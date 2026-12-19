@@ -1010,6 +1010,37 @@ impl<'a> Joiner<'a> {
 
     /// Every building and every dormer prepared, the buildings and then
     /// the dormers as buildings.
+    /// Each of `dormers` taken alone, as prepared for the join: the
+    /// sloped area of its roof above its host plane before any building
+    /// or other dormer cuts it, and the highest point of that roof
+    /// (negative infinity where it has none). Where the other dormers or
+    /// the join leave of it is no matter here, so neither depends on the
+    /// pose (MODEL-020).
+    pub fn dormers_alone(&mut self, dormers: &[Dormer<'a>]) -> Result<Vec<(f64, f64)>, RoofError> {
+        self.ready(dormers)?;
+        let houses = self.buildings.len();
+        let mut out = Vec::with_capacity(dormers.len());
+        for part in &self.parts[houses..houses + dormers.len()] {
+            let (mut total, mut top) = (0.0, f64::NEG_INFINITY);
+            for (fi, (plan, plane)) in part.faces.iter().enumerate() {
+                if plan.len() < 3 {
+                    continue;
+                }
+                let rise = (1.0 + plane.g.dot(plane.g)).sqrt();
+                let (pieces, _) = start(part, fi)?;
+                for p in &pieces {
+                    let a = area(p);
+                    if a > 0.0 {
+                        total += a * rise;
+                        top = p.iter().map(|(q, _)| plane.at(*q)).fold(top, f64::max);
+                    }
+                }
+            }
+            out.push((total, top));
+        }
+        Ok(out)
+    }
+
     fn ready(&mut self, dormers: &[Dormer<'a>]) -> Result<Vec<Building<'a>>, RoofError> {
         let houses = self.buildings.len();
         let all: Vec<Building<'a>> = self
@@ -1447,34 +1478,6 @@ fn joined(
         }
     }
     Ok(out)
-}
-
-/// The sloped area of `dormer`'s roof that lies above its host plane,
-/// taken alone: before any building or other dormer cuts it (MODEL-020).
-/// A dormer with none has no roof of its own.
-pub fn above_its_host(dormer: &Dormer<'_>) -> Result<f64, RoofError> {
-    if dormer.host.iter().any(|v| !v.is_finite()) {
-        return Err(RoofError::Input("a dormer without a host plane"));
-    }
-    let host = Plane {
-        g: V2::new(dormer.host[0], dormer.host[1]),
-        c: dormer.host[2],
-    };
-    let building = Building {
-        walls: dormer.walls,
-        roof: dormer.roof,
-    };
-    let part = prepare(0, &building, Some(host))?;
-    let mut total = 0.0;
-    for (fi, (plan, plane)) in part.faces.iter().enumerate() {
-        if plan.len() < 3 {
-            continue;
-        }
-        let rise = (1.0 + plane.g.dot(plane.g)).sqrt();
-        let (pieces, _) = start(&part, fi)?;
-        total += pieces.iter().map(area).sum::<f64>() * rise;
-    }
-    Ok(total)
 }
 
 /// A met line's names as a whole: if level, and if not (`MODEL-010`).

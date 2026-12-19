@@ -1804,8 +1804,10 @@ side away from the dormer's own face (`SIDE_PROBE`), so a face that ends
 on the line counts where it lies on that side and never on the dormer's,
 and neither the height nor the name depends on the pose (`MODEL-012`).
 `DormerAboveRoof` means what it means for any roof (`check`): the
-dormer's top, the highest point of its faces, above the highest point of
-its building's roof without dormers, reported over
+dormer's top, the highest point of its roof taken alone above its host
+(whatever other dormers leave of it, so that it does not depend on the
+pose), above the highest point of its building's roof without dormers,
+reported over
 `DORMER_ABOVE_TOL` (0.05 m); the own core tells it on that dormer, and
 the check after the calculation does not tell it again for the building
 (a dormer top 8.5 m on a roof whose top is 7 m: 1.5 m, whatever its end
@@ -1924,6 +1926,7 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_lower_eave_under_the_overhang_a_dormer_stands_on_stays_whole`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_above_the_roof_is_told_once_through_the_calculation`
 - Oracle: `crates/tectora-mcp/src/tests/present.rs::a_dormer_end_above_the_roof_is_told_by_its_dormer`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_top_is_taken_alone_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_leaves_a_lower_buildings_roof_under_the_overhang_it_stands_on`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_footprint_keeps_what_a_lower_face_hides_under_the_roof_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::what_the_dormers_take_adds_up_to_what_the_faces_lose`

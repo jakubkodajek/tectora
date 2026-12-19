@@ -3113,3 +3113,50 @@ fn what_a_chimney_takes_of_a_strip_not_built_is_not_listed() {
         );
     }
 }
+
+/// MODEL-020 (random seed 63763: 1.974 m as drawn, 0.65 m less mirrored):
+/// a dormer's top is taken alone, above its host, whatever other dormers
+/// leave of it, so `DormerAboveRoof` does not depend on the pose. The
+/// house of `a_dormer_above_the_roof_is_told_once_through_the_calculation`
+/// (gable, 45 degrees from 3 m, ridge 7 m) with its dormer (front on
+/// y = 4.001 from x = 6 to 4, cheeks at 45 degrees from 7.5 m, ridge 8.5)
+/// and the same dormer again from 8 m (ridge 9), which covers it whole:
+/// dormer 0 stands 1.5 m above the roof's top, dormer 1 2 m, as drawn,
+/// moved, turned, turned by 90 degrees and mirrored. Before, dormer 0's
+/// top was taken from what the other left of it, here nothing: no
+/// finding.
+#[test]
+fn a_dormer_top_is_taken_alone_in_every_pose() {
+    use tectora_core::check::WarningKind;
+    let w = |x, y, q| (x, y, q, 3.0, 0.0);
+    let house: &[Wall5] = &[
+        w(0.0, 0.0, 45.0),
+        w(10.0, 0.0, 90.0),
+        w(10.0, 8.0, 45.0),
+        w(0.0, 8.0, 90.0),
+    ];
+    let (low, high) = (
+        gable_dormer((6.0, 4.001), (4.0, 4.001), 7.5),
+        gable_dormer((6.0, 4.001), (4.0, 4.001), 8.0),
+    );
+    let p = job_of(&[house], &[(&low, (4.0, 4.001)), (&high, (4.0, 4.001))]);
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let g = generate_project(&q).expect("the own core calculates the roof");
+        let mut above: Vec<(Option<usize>, f64)> = g
+            .iter()
+            .flat_map(|g| &g.warnings)
+            .filter(|w| w.kind == WarningKind::DormerAboveRoof)
+            .map(|w| (w.dormer, w.value))
+            .collect();
+        above.sort_by_key(|w| w.0);
+        assert_eq!(above.len(), 2, "{pose}: {above:?}");
+        assert_eq!((above[0].0, above[1].0), (Some(0), Some(1)), "{pose}");
+        assert!((above[0].1 - 1.5).abs() < 1e-6, "{pose}: {above:?}");
+        assert!((above[1].1 - 2.0).abs() < 1e-6, "{pose}: {above:?}");
+    }
+}
