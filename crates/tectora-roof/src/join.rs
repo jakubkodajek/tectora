@@ -3075,12 +3075,8 @@ mod tests {
         }
     }
 
-    /// MODEL-018: a hip of one building from (0, 0, 3) to (1, 0, 3.5) and
-    /// a valley of another. Drawn 1.7 mm beside it all along, the valley
-    /// runs side by side with it over 1 m and is one line with it: the
-    /// hip, named first in MODEL-010, stays alone. Starting at the hip's
-    /// own start and ending 4 mm beside its end, the valley meets the hip
-    /// there and runs apart from it: no pair, both lines stay.
+    /// MODEL-018: a line both of whose ends lie within `SURFACE_EPS` of a
+    /// plane lies in it and passes through it nowhere.
     #[test]
     fn a_line_lying_in_a_plane_does_not_pass_through_it() {
         // Its two ends in the plane up to rounding, of either sign, and
@@ -3129,8 +3125,18 @@ mod tests {
         assert!(!runs_along(p0, d, p0, p0 + n));
     }
 
+    /// MODEL-018 (definition changed in own-core-41, MATH-007 /
+    /// GAP-MATH-001): a hip of one building from (0, 0, 3) to (1, 0, 3.5)
+    /// and a valley of another. Drawn 1.7 mm beside it all along, the
+    /// valley runs side by side with it over 1 m and is one line with it:
+    /// the hip, named first in MODEL-010, stays alone. Starting at the
+    /// hip's own start and ending 4 mm beside its end, the valley meets the
+    /// hip there and is never more than 4 mm from it over the metre they
+    /// share: one line too, the hip alone. Ending 6 mm beside the hip's
+    /// end, it is more than `DRAWN_EPS` from it there: two lines, both
+    /// whole.
     #[test]
-    fn lines_that_meet_at_an_end_are_not_side_by_side() {
+    fn lines_that_meet_at_an_end_and_stay_within_drawn_are_one_line() {
         let hip = line(0, LineKind::Hip, [0.0, 0.0, 3.0], [1.0, 0.0, 3.5]);
         let of = [(0, None), (1, None)];
         let beside = line(1, LineKind::Valley, [0.0, 0.0017, 3.0], [1.0, 0.0017, 3.5]);
@@ -3143,9 +3149,11 @@ mod tests {
         assert_eq!(kinds, vec![LineKind::Hip]);
         assert!(strips.is_empty());
         let meeting = line(1, LineKind::Valley, [0.0, 0.0, 3.0], [1.0, 0.004, 3.5]);
-        let (kept, _) = side_by_side(vec![hip, meeting.clone()], &of);
-        assert_eq!(kept.len(), 2, "{kept:?}");
-        assert_eq!(kept[1], meeting);
+        let (kept, _) = side_by_side(vec![hip.clone(), meeting], &of);
+        assert_eq!(kept, vec![hip.clone()]);
+        let apart = line(1, LineKind::Valley, [0.0, 0.0, 3.0], [1.0, 0.006, 3.5]);
+        let (kept, _) = side_by_side(vec![hip.clone(), apart.clone()], &of);
+        assert_eq!(kept, vec![hip, apart]);
     }
 
     /// MODEL-018: lines that meet and run apart are not side by side, also
@@ -3182,36 +3190,24 @@ mod tests {
         assert!(strips.is_empty(), "{strips:?}");
     }
 
-    /// MODEL-018: lines that cross within the stretch where they run
-    /// beside each other and run apart along it by more than `DRAWN_EPS`
-    /// are not side by side. A hip of one building along y = 0 from
-    /// x = −10 to 10 (z = 3 + 0.1 x) and a valley of another along
-    /// y = 0.00035 x, 0.02° off it, at the same heights: they cross at
-    /// (0, 0, 3), and are 0.35 mm · |x| apart, at most 3.5 mm on either
-    /// side, so the valley runs 7 mm across the hip from one end to the
-    /// other, more than `DRAWN_EPS`. Whole, and in pieces (the hip parted
-    /// at x = −5, the valley at x = −4), every line stays as it is and no
-    /// strip is cut. Before own-core-39, the valley lost the 20 m whole,
-    /// and the 14 m of its second piece.
+    /// MODEL-018 (definition changed in own-core-41, MATH-007): lines
+    /// that cross where they run beside each other are one line where they
+    /// stay within `DRAWN_EPS` of each other over the stretch they share,
+    /// and two lines where they do not. A hip of one building along y = 0
+    /// from x = −10 to 10 (z = 3 + 0.1 x, sqrt(20² + 2²) = 20.099751 m)
+    /// and a valley of another along y = k x at the same heights: they
+    /// cross at (0, 0, 3) and are |k x| apart, at most 10 |k| at the ends.
+    /// With k = 0.00035 (0.02°) that is 3.5 mm: one line, the hip alone
+    /// (20.099751 m), whole and in pieces (the hip parted at x = −5, the
+    /// valley at x = −4). With k = 0.00052 it is 5.2 mm: two lines, every
+    /// line as it is and no strip cut, whole and in pieces. Before, the
+    /// first pair was two lines (40.199502 m), measured by how far the
+    /// valley runs across the hip (7 mm) rather than by how far from it
+    /// it is.
     #[test]
-    fn lines_that_cross_where_they_run_beside_each_other_are_not_side_by_side() {
+    fn lines_that_cross_are_one_line_only_where_they_stay_within_drawn() {
         let p = |x: f64, y: f64| [x, y * x, 3.0 + 0.1 * x];
-        let (hip, valley) = (0.0, 0.00035);
-        let whole = vec![
-            line(0, LineKind::Hip, p(-10.0, hip), p(10.0, hip)),
-            line(1, LineKind::Valley, p(-10.0, valley), p(10.0, valley)),
-        ];
-        let (kept, strips) = side_by_side(whole.clone(), &[(0, None), (1, None)]);
-        assert_eq!(kept, whole);
-        assert!(strips.is_empty(), "{strips:?}");
-        let pieces = vec![
-            line(0, LineKind::Hip, p(-10.0, hip), p(-5.0, hip)),
-            line(0, LineKind::Hip, p(-5.0, hip), p(10.0, hip)),
-            line(1, LineKind::Valley, p(-10.0, valley), p(-4.0, valley)),
-            line(1, LineKind::Valley, p(-4.0, valley), p(10.0, valley)),
-        ];
-        let of = [(0, Some(0)), (0, Some(0)), (1, Some(0)), (1, Some(0))];
-        let (kept, strips) = side_by_side(pieces.clone(), &of);
+        let hip = 20.0f64.hypot(2.0);
         // The same lines, made again from their ends (to the last bit).
         let same = |a: &JoinedLine, b: &JoinedLine| {
             a.part == b.part
@@ -3221,12 +3217,39 @@ mod tests {
                         && (a.line.b[k] - b.line.b[k]).abs() <= 1e-15
                 })
         };
-        assert_eq!(kept.len(), pieces.len(), "{kept:?}");
-        assert!(
-            kept.iter().zip(&pieces).all(|(a, b)| same(a, b)),
-            "{kept:?}"
-        );
-        assert!(strips.is_empty(), "{strips:?}");
+        for (k, one) in [(0.00035, true), (0.00052, false)] {
+            let whole = vec![
+                line(0, LineKind::Hip, p(-10.0, 0.0), p(10.0, 0.0)),
+                line(1, LineKind::Valley, p(-10.0, k), p(10.0, k)),
+            ];
+            let (kept, strips) = side_by_side(whole.clone(), &[(0, None), (1, None)]);
+            if one {
+                assert_eq!(kept, whole[..1].to_vec(), "{k}");
+            } else {
+                assert_eq!(kept, whole, "{k}");
+                assert!(strips.is_empty(), "{k}: {strips:?}");
+            }
+            let pieces = vec![
+                line(0, LineKind::Hip, p(-10.0, 0.0), p(-5.0, 0.0)),
+                line(0, LineKind::Hip, p(-5.0, 0.0), p(10.0, 0.0)),
+                line(1, LineKind::Valley, p(-10.0, k), p(-4.0, k)),
+                line(1, LineKind::Valley, p(-4.0, k), p(10.0, k)),
+            ];
+            let of = [(0, Some(0)), (0, Some(0)), (1, Some(0)), (1, Some(0))];
+            let (kept, strips) = side_by_side(pieces.clone(), &of);
+            if one {
+                let total: f64 = kept.iter().map(|l| l.line.length()).sum();
+                assert!((total - hip).abs() < 1e-9, "{k}: {total} {kept:?}");
+                assert!(kept.iter().all(|l| l.line.kind == LineKind::Hip), "{k}");
+            } else {
+                assert_eq!(kept.len(), pieces.len(), "{k}: {kept:?}");
+                assert!(
+                    kept.iter().zip(&pieces).all(|(a, b)| same(a, b)),
+                    "{k}: {kept:?}"
+                );
+                assert!(strips.is_empty(), "{k}: {strips:?}");
+            }
+        }
     }
 
     /// MODEL-018 (GAP-MATH-003 of own-core-40, decided): two lines that

@@ -1480,18 +1480,21 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   and a line of one building that lies that close to such a surface with
   the surface on both sides of it is no line. Lines of two buildings are
   one line only where they lie on each other, or where two of them that
-  are no edges of a roof run side by side, no more than `DRAWN_EPS` apart
-  in space, over more than `DRAWN_EPS` (one roof meets the other within
-  that of the other building's wall; two lines that meet at an end of
-  that stretch, or beyond it where each line goes on in pieces, run apart
-  from there and are no such pair; two that stay within `DRAWN_EPS` of
-  each other over the stretch the two lines share, each taken whole as
-  the join parts it, are such a pair whether or not they cross in it,
-  and two that run apart over it by more than `DRAWN_EPS`, from one end
-  to the other, are not): the strip between them is narrower
-  than drawn and is not built, and of the two the line of the kind named
-  first in `MODEL-010` stays (a gutter, not the rear abutment 1.7 mm
-  beside it). What is drawn farther apart is built as drawn. A face is one surface with
+  are no edges of a roof run side by side within `DRAWN_EPS` of each
+  other (one roof meets the other within that of the other building's
+  wall). Each of the two is taken as its whole line: all its pieces of
+  its building and kind that lie on it and touch, however the join parts
+  it. Over the stretch the two whole lines share, if it is longer than
+  `DRAWN_EPS`, they are one line where their distance in space stays
+  within `DRAWN_EPS` everywhere on it, whether they cross in it, meet at
+  an end of it or neither; where it exceeds `DRAWN_EPS` anywhere on it
+  they are two lines over all of it. (Both are straight, so the distance
+  at the two ends of the stretch decides.) Where they are one, the strip
+  between them is narrower than drawn and is not built, and of the two
+  the line of the kind named first in `MODEL-010` stays (a gutter, not
+  the rear abutment 1.7 mm beside it); the line that goes goes to its
+  end where no more than `DRAWN_EPS` of it is left beyond the stretch.
+  What is drawn farther apart is built as drawn. A face is one surface with
   an earlier building's only where that building's face is counted, so
   that no plan is left without a roof; a face that lies within a later
   building's is cut by the whole of that face. Open: where three buildings give
@@ -1603,13 +1606,13 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-roof/tests/join.rs::a_plane_given_again_millimetres_above_another_buildings_is_that_plane`
 - Oracle: `crates/tectora-roof/tests/join.rs::planes_given_again_step_by_step_leave_no_plan_without_a_roof`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_gutter_millimetres_beside_a_rear_abutment_is_one_line`
-- Oracle: `crates/tectora-roof/src/join.rs::lines_that_meet_at_an_end_are_not_side_by_side`
+- Oracle: `crates/tectora-roof/src/join.rs::lines_that_meet_at_an_end_and_stay_within_drawn_are_one_line`
 - Oracle: `crates/tectora-roof/tests/join.rs::a_box_in_the_house_plane_is_counted_with_the_box`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::a_box_in_the_house_plane_is_counted_with_the_box_by_the_own_core`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::a_comb_of_long_buildings_is_held_in_bounded_memory`
 - Oracle: `crates/tectora-roof/src/join.rs::lines_are_paired_as_the_sweep_paired_them`
 - Oracle: `crates/tectora-roof/src/join.rs::lines_that_meet_and_run_apart_in_pieces_are_not_side_by_side`
-- Oracle: `crates/tectora-roof/src/join.rs::lines_that_cross_where_they_run_beside_each_other_are_not_side_by_side`
+- Oracle: `crates/tectora-roof/src/join.rs::lines_that_cross_are_one_line_only_where_they_stay_within_drawn`
 - Oracle: `crates/tectora-roof/src/join.rs::lines_within_drawn_of_each_other_are_one_whether_or_not_they_cross`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_line_where_two_planes_meet_is_level_or_not_as_a_whole_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_level_gutter_stays_level_where_a_short_valley_leaves_its_end_in_every_pose`
