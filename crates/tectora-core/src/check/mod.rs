@@ -277,6 +277,26 @@ pub enum WarningKind {
     /// building's error. `edges`: the gable wall, then the eave wall.
     /// `value`: 0.
     GableInLine,
+    /// Tectora's own core (MODEL-017, MODEL-024): the roof closes below
+    /// the eave of these walls, so they carry no roof plane and their
+    /// overhang would be the lower end of a plane that is not there. They
+    /// are calculated without their overhang, standing on their wall line.
+    /// A notice: the roof is sound and the figures are kept. `edges`: the
+    /// walls given an overhang that is left out (none for a dormer's wall:
+    /// `dormer` names the dormer instead). `value`: the largest overhang
+    /// left out, m.
+    OverhangLeftOut,
+    /// Tectora's own core (MODEL-020): part of a dormer's front lies
+    /// beside its building, where no line of the dormer's roof passes over
+    /// the building's eave outline, so that part of the dormer has no roof
+    /// and adds nothing. `dormer`: the dormer. `value`: how wide that part
+    /// is along the dormer's front, m.
+    DormerBesideBuilding,
+    /// Tectora's own core (MODEL-020): no roof of the dormer is built,
+    /// because none of it lies above the roof plane it stands on (it stands
+    /// wholly below that plane) or beside its building's roof, so it adds
+    /// nothing. `dormer`: the dormer. `value`: its width along its front, m.
+    DormerWithoutRoof,
 }
 
 /// Plan area two hand-drawn faces may share (or a hand-drawn face and the
@@ -320,6 +340,7 @@ impl WarningKind {
                 | WarningKind::GablesLowered
                 | WarningKind::FarFromOrigin
                 | WarningKind::ManualFaceOverRoof
+                | WarningKind::OverhangLeftOut
         )
     }
 }
@@ -621,7 +642,12 @@ pub fn check_cut(
                     }
                 }
             }
-            w.extend(dormer_above_roof(geo));
+            // The own core tells each dormer above the roof itself, by how
+            // far its end rises above the roof under it (MODEL-020), and a
+            // dormer has one finding of each kind.
+            if geo.calculated_by != crate::calc::Engine::Own {
+                w.extend(dormer_above_roof(geo));
+            }
             if let Some(part) = parts.get(i) {
                 w.extend(merged_materials(part, geo));
                 w.extend(break_on_gable(part));
