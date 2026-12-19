@@ -165,7 +165,10 @@ pub enum WarningKind {
     /// A dormer's roof rises above the highest point of the roof it sits
     /// on: its pitch or eave height lets it miss the roof face before the
     /// ridge, and it is cut with that face's plane continued past the
-    /// ridge (audit MATH-004). `value`: how far above, m.
+    /// ridge (audit MATH-004). Tectora's own core tells it by the dormer
+    /// (`dormer`), with the same meaning: the dormer's top above the
+    /// highest point of its building's roof without dormers (MODEL-020).
+    /// `value`: how far above, m.
     DormerAboveRoof,
     /// The building's walls lie wholly within the walls of another
     /// building of the job (a copy left on its original, a building drawn
@@ -297,6 +300,12 @@ pub enum WarningKind {
     /// wholly below that plane) or beside its building's roof, so it adds
     /// nothing. `dormer`: the dormer. `value`: its width along its front, m.
     DormerWithoutRoof,
+    /// Tectora's own core (MODEL-020): where the dormer's roof comes down
+    /// to the roof it stands on, its end stands above the roof under it
+    /// and is closed with an upright face; area and lines are as built.
+    /// `dormer`: the dormer. `value`: the greatest height of that end above
+    /// its building's roof without other dormers, m.
+    DormerEndAboveRoof,
 }
 
 /// Plan area two hand-drawn faces may share (or a hand-drawn face and the
@@ -642,9 +651,9 @@ pub fn check_cut(
                     }
                 }
             }
-            // The own core tells each dormer above the roof itself, by how
-            // far its end rises above the roof under it (MODEL-020), and a
-            // dormer has one finding of each kind.
+            // The own core tells each dormer above the roof itself, by the
+            // dormer and with this meaning (MODEL-020), and a dormer has one
+            // finding of each kind: here it would be told twice.
             if geo.calculated_by != crate::calc::Engine::Own {
                 w.extend(dormer_above_roof(geo));
             }

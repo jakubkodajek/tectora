@@ -1785,12 +1785,24 @@ slopes a verge (OS; OL or OR where it runs along the fall line); where it
 is level an eave (T) where it is the lowest edge of the dormer's face (the
 face rises from it) and a shed top (P) where it is the highest edge of
 its face (the face falls away from it), and the roof carries
-`DormerAboveRoof` on that dormer with the largest height (m). The line is
+`DormerEndAboveRoof` on that dormer: the greatest height of such an end
+above its building's roof without other dormers (m), where nothing
+another dormer puts there can make it depend on the pose; area and
+lines are as built. The line is
 taken whole, however the join parts it where other lines meet it, and
 named once per stretch; the roof under it is the roof beside it on the
 side away from the dormer's own face (`SIDE_PROBE`), so a face that ends
 on the line counts where it lies on that side and never on the dormer's,
 and neither the height nor the name depends on the pose (`MODEL-012`).
+`DormerAboveRoof` means what it means for any roof (`check`): the
+dormer's top, the highest point of its faces, above the highest point of
+its building's roof without dormers, reported over
+`DORMER_ABOVE_TOL` (0.05 m); the own core tells it on that dormer, and
+the check after the calculation does not tell it again for the building
+(a dormer top 8.5 m on a roof whose top is 7 m: 1.5 m, whatever its end
+stands on). Before (review own-core-41 MATH-005) the own core gave
+`DormerAboveRoof` the end's height above the roof under it, other
+dormers included, which depended on the pose.
 Areas and extents stay as they are.
 Open: where the middle of a dormer's front crosses a ridge, its host
 changes from one plane to the other and what it adds jumps. A shed dormer
@@ -1902,6 +1914,7 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_over_two_buildings_stands_on_the_higher_in_either_order`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_lower_eave_under_the_overhang_a_dormer_stands_on_stays_whole`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_above_the_roof_is_told_once_through_the_calculation`
+- Oracle: `crates/tectora-mcp/src/tests/present.rs::a_dormer_end_above_the_roof_is_told_by_its_dormer`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_leaves_a_lower_buildings_roof_under_the_overhang_it_stands_on`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_footprint_keeps_what_a_lower_face_hides_under_the_roof_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::what_the_dormers_take_adds_up_to_what_the_faces_lose`

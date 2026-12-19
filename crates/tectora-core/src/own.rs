@@ -2308,22 +2308,63 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
             None => out[home(l.part)].lines.push(line_out(&l.line)),
         }
     }
+    // Each building's roof alone, without dormers: what a dormer's height
+    // is told against, whatever other dormers stand there (MODEL-020).
+    let bare_of = |k: usize| -> Vec<Under<'_>> {
+        bare.pieces
+            .iter()
+            .filter(|p| p.part == k)
+            .filter_map(|p| piece_plane(&p.polygon).map(|pl| (p.part, p.polygon.as_slice(), pl)))
+            .collect()
+    };
+    // How far above its building's roof alone each dormer's end rises, m.
+    let mut end_above = vec![0.0f64; project.dormers.len()];
     for (d, line, of) in whole_lines(on_host) {
         let pieces = above_roof(&line, &of, parts.len() + d, &under, &joined.pieces);
+        let home = dormer_hosts[d].part;
+        if pieces.iter().any(|p| p.2 > 0.0) {
+            let alone = above_roof(&line, &of, parts.len() + d, &bare_of(home), &joined.pieces);
+            end_above[d] = alone.iter().map(|p| p.2).fold(end_above[d], f64::max);
+        }
         for (line, gable, h) in pieces {
             raised_by[d] = raised_by[d].max(h);
-            let home = dormer_hosts[d].part;
             if let Some(g) = gable {
                 out[home].gables.push(g);
             }
             out[home].lines.push(line_out(&line));
         }
     }
+    // A dormer whose end stands above the roof under it, closed with an
+    // upright face (MODEL-020): the finding names it with the greatest
+    // height of that end above its building's roof alone.
     for (d, &h) in raised_by.iter().enumerate() {
         if h > tectora_roof::predicates::DRAWN_EPS {
             out[dormer_hosts[d].part].warnings.push(RoofWarning {
                 dormer: Some(d),
-                ..RoofWarning::new(WarningKind::DormerAboveRoof, h)
+                ..RoofWarning::new(WarningKind::DormerEndAboveRoof, end_above[d].max(h))
+            });
+        }
+    }
+    // A dormer whose top stands above the highest point of its building's
+    // roof (without dormers), as the check of any roof tells it
+    // (`check::dormer_above_roof`), by the dormer.
+    let top = |pieces: &[tectora_roof::Piece], k: usize| {
+        pieces
+            .iter()
+            .filter(|p| p.part == k)
+            .flat_map(|p| p.polygon.iter().map(|q| q[2]))
+            .filter(|z| z.is_finite())
+            .fold(f64::NEG_INFINITY, f64::max)
+    };
+    for d in 0..project.dormers.len() {
+        let Some(host) = dormer_hosts.get(d) else {
+            continue;
+        };
+        let above = top(&with_dormers.pieces, parts.len() + d) - top(&bare.pieces, host.part);
+        if above.is_finite() && above > crate::check::DORMER_ABOVE_TOL {
+            out[host.part].warnings.push(RoofWarning {
+                dormer: Some(d),
+                ..RoofWarning::new(WarningKind::DormerAboveRoof, above)
             });
         }
     }

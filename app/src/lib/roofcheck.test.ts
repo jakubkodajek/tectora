@@ -381,6 +381,7 @@ describe("a calculation warning's row says what the Results tab says (ERR-002)",
     overhang_left_out: { kind: "overhang_left_out", value: 0.5, edges: [2] },
     dormer_beside_building: { kind: "dormer_beside_building", value: 0.6, dormer: 1 },
     dormer_without_roof: { kind: "dormer_without_roof", value: 2, dormer: 1 },
+    dormer_end_above_roof: { kind: "dormer_end_above_roof", value: 3, dormer: 0 },
   };
   const notices = new Set(["plane_over_wall", "merged_planes", "wing_joined", "gables_lowered", "far_from_origin", "manual_face_over_roof", "overhang_left_out"]);
   /** The item the core makes of `w` (`roofcheck/calc.rs` `warning_item`). */

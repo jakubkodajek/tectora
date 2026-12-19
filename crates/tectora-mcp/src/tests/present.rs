@@ -63,6 +63,27 @@ fn a_dormer_beside_its_building_is_told_as_a_width() {
     assert!(!text.contains("above") && !text.contains("pitch"), "{text}");
 }
 
+/// MODEL-020 (own-core-41 MATH-005): a dormer whose end stands above the
+/// roof under it is told by its dormer, with that height, as built.
+#[test]
+fn a_dormer_end_above_the_roof_is_told_by_its_dormer() {
+    use tectora_core::check::{RoofWarning, WarningKind};
+    let w = RoofWarning {
+        dormer: Some(0),
+        ..RoofWarning::new(WarningKind::DormerEndAboveRoof, 3.0)
+    };
+    let v = crate::present::warning(&w);
+    assert_eq!(v["kind"], "dormer_end_above_roof");
+    assert_eq!(v["dormer"], 0);
+    let text = v["message"].as_str().unwrap();
+    assert!(
+        text.starts_with("dormer 0 (0-based)")
+            && text.contains("3.00 m above the roof under it")
+            && text.contains("as built"),
+        "{text}"
+    );
+}
+
 /// MODEL-020 (GAP-MATH-001 of own-core-40): a dormer of which no roof is
 /// built is told by its dormer, with its width.
 #[test]

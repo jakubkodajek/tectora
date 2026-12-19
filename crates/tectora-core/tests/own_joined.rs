@@ -896,8 +896,11 @@ fn a_dormer_hanging_past_the_side_ends_where_its_other_cheek_leaves_the_outline(
 /// line lies above the north plane `z = 3 + (8 - y) t`, by up to
 /// `6 - 8t` = 0.398340 m at the apex. So: K = 2 sqrt(2 (4t - 2)^2 +
 /// (4 - 2/t)^2) = 3.219141 m, verges (oblique, OS) 2 sqrt(2 (3 - 4t)^2 +
-/// (3/t - 4)^2) = 0.800614 m, the finding DormerAboveRoof on the dormer
-/// with 0.398340, and the area as before: the house 80 / cos 35 plus
+/// (3/t - 4)^2) = 0.800614 m, the finding DormerEndAboveRoof on the
+/// dormer with 0.398340, DormerAboveRoof with how far its top (6) is above
+/// the house's ridge `3 + 4t`, `3 - 4t` = 0.199170 m (before, 26481f63,
+/// DormerAboveRoof said 0.398340, the end's height), and the area as
+/// before: the house 80 / cos 35 plus
 /// the dormer's plan `2 (2.5/t - 1)` at 45 degrees less the same plan at
 /// 35, 98.656387 m². Before (9430179c) the whole line was K (4.019755 m),
 /// with no finding.
@@ -934,17 +937,22 @@ fn a_dormer_end_above_the_roof_past_the_ridge_is_a_verge() {
     let g = generate_project(&p).expect("the own core calculates the roof");
     let total: f64 = g.iter().flat_map(|g| &g.faces).map(|f| f.area).sum();
     assert!((total - area).abs() < 1e-6, "area {total}, want {area}");
-    let found: Vec<_> = g
-        .iter()
-        .flat_map(|g| &g.warnings)
-        .filter(|w| w.kind == WarningKind::DormerAboveRoof)
-        .collect();
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert_eq!(found[0].dormer, Some(0));
-    assert!(
-        (found[0].value - high).abs() < 1e-6,
-        "{found:?}, want {high}"
-    );
+    for (kind, want) in [
+        (WarningKind::DormerEndAboveRoof, high),
+        (WarningKind::DormerAboveRoof, 3.0 - 4.0 * t),
+    ] {
+        let found: Vec<_> = g
+            .iter()
+            .flat_map(|g| &g.warnings)
+            .filter(|w| w.kind == kind)
+            .collect();
+        assert_eq!(found.len(), 1, "{kind:?}: {found:?}");
+        assert_eq!(found[0].dormer, Some(0));
+        assert!(
+            (found[0].value - want).abs() < 1e-6,
+            "{found:?}, want {want}"
+        );
+    }
 }
 
 /// MODEL-020: the dormer of the test above, 0.6 m of whose run lies
@@ -1012,14 +1020,17 @@ fn a_dormer_beside_its_building_has_no_roof_there_and_says_so() {
 
 /// MODEL-020 (CODE-001, MATH-004): the dormer of the test above with its
 /// eave at 6 m both stands 0.6 m beside the house and rises above the
-/// roof, and the two are two findings of two kinds, one each. The house's
+/// roof, and these are findings of three kinds, one each. The house's
 /// south plane is `z = 3 + t y` (t = tan 35), its north plane
 /// `z = 3 + t (9 - y)`, the ridge on y = 4.5. The dormer's ridge at
 /// x = 9.6 lies at 7 m (6 + 1 at 45 degrees) and meets the south plane
 /// carried on past the ridge at y = 4 / t; the north plane lies there at
-/// `3 + t (9 - 4 / t)`, so the dormer stands `8 - 9 t` = 1.698126 m above
-/// it: `DormerAboveRoof` with that height; `DormerBesideBuilding` with the
-/// width 0.6 m (x from 10 to 10.6).
+/// `3 + t (9 - 4 / t)`, so the dormer's end stands `8 - 9 t` = 1.698126 m
+/// above it: `DormerEndAboveRoof` with that height; its top, 7 m, stands
+/// above the house's ridge `3 + 4.5 t` by `4 - 4.5 t` = 0.849066 m:
+/// `DormerAboveRoof` with that (before, 26481f63, it said 1.698126, the
+/// end's height); `DormerBesideBuilding` with the width 0.6 m (x from 10
+/// to 10.6).
 #[test]
 fn a_dormer_beside_its_building_and_above_the_roof_has_one_finding_of_each_kind() {
     use tectora_core::check::WarningKind;
@@ -1048,13 +1059,17 @@ fn a_dormer_beside_its_building_and_above_the_roof_has_one_finding_of_each_kind(
             .collect()
     };
     let t = 35f64.to_radians().tan();
-    let (above, beside) = (
+    let (end, above, beside) = (
+        of(WarningKind::DormerEndAboveRoof),
         of(WarningKind::DormerAboveRoof),
         of(WarningKind::DormerBesideBuilding),
     );
+    assert_eq!(end.len(), 1, "{end:?}");
+    assert_eq!(end[0].dormer, Some(0));
+    assert!((end[0].value - (8.0 - 9.0 * t)).abs() < 1e-6, "{end:?}");
     assert_eq!(above.len(), 1, "{above:?}");
     assert_eq!(above[0].dormer, Some(0));
-    assert!((above[0].value - (8.0 - 9.0 * t)).abs() < 1e-6, "{above:?}");
+    assert!((above[0].value - (4.0 - 4.5 * t)).abs() < 1e-6, "{above:?}");
     assert_eq!(beside.len(), 1, "{beside:?}");
     assert_eq!(beside[0].dormer, Some(0));
     assert!((beside[0].value - 0.6).abs() < 1e-9, "{beside:?}");
@@ -1662,9 +1677,10 @@ fn in_pose(p: &tectora_core::Project, pose: &str) -> tectora_core::Project {
 }
 
 /// MODEL-012, MODEL-020 (review own-core-39 MATH-002, its job 410): the
-/// height of a dormer's end above the roof is measured against the roof
-/// under the line, away from the dormer's own face, also where a face of
-/// another dormer ends exactly on the line. An L house at 40 degrees from
+/// height of a dormer's end above the roof is measured against its
+/// building's roof under the line, away from the dormer's own face,
+/// without the other dormers, also where a face of another dormer ends
+/// exactly on the line. An L house at 40 degrees from
 /// 3 m (t = tan 40); five dormers. Dormer 3 (front on x = 7.531 from
 /// y = 0.948 to 3.348, cheeks at 45 degrees with 0.2 m overhang, eave
 /// 5.234, running west) ends on its host, the south plane `3 + t y`
@@ -1674,10 +1690,15 @@ fn in_pose(p: &tectora_core::Project, pose: &str) -> tectora_core::Project {
 /// North of it, for x below x_c, lies dormer 2's face, cut by dormer 3 and
 /// ending on the line: dormer 2's last cheek eave (level at 3.869, from
 /// (1.391, 2.581) moved out 0.2 m, direction 2.6286843 rad) reaches y_l
-/// at x_c. So the line is highest above the roof under it at x_c:
-/// `t (y_l - x_c)` = 1.967612 m (the core said 2.638, the height at
-/// x = 0 above the west plane, when turned: the point it asked lay on
-/// the border of dormer 2's face). The same as drawn, moved, turned and
+/// at x_c. Against the house's roof without dormers the line is highest
+/// at x = 0, above the west plane at 3: `DormerEndAboveRoof` t y_l =
+/// 2.638043 m. (Before, 26481f63, `DormerAboveRoof` told the height above
+/// the roof with the other dormers, highest at x_c, `t (y_l - x_c)` =
+/// 1.967612 m; review own-core-41 MATH-005 found such a height
+/// pose-dependent.) Its top, the ridge `5.234 + 1.4` (the eave line lies
+/// 0.2 m out from the wall), stands above the house's highest point, the
+/// ridge `3 + 4t` of the 10 x 8 m part, by `3.634 - 4t` = 0.277598 m:
+/// `DormerAboveRoof` with that. The same as drawn, moved, turned and
 /// mirrored.
 #[test]
 fn a_dormer_end_above_the_roof_is_as_high_in_every_pose() {
@@ -1745,8 +1766,9 @@ fn a_dormer_end_above_the_roof_is_as_high_in_every_pose() {
     let (dx, dy) = (a1.cos(), a1.sin());
     let (ex, ey) = (1.391 + 0.2 * dy, 2.581 - 0.2 * dx);
     let x_c = ex + dx * (y_l - ey) / dy;
-    let want = t * (y_l - x_c);
-    assert!((want - 1.967612).abs() < 1e-5, "{want}");
+    assert!((t * (y_l - x_c) - 1.967612).abs() < 1e-5, "{x_c}");
+    let want = t * y_l;
+    let top = 3.634 - 4.0 * t;
     for pose in ["drawn", "moved", "turned", "mirrored"] {
         let q = if pose == "drawn" {
             p.clone()
@@ -1754,16 +1776,24 @@ fn a_dormer_end_above_the_roof_is_as_high_in_every_pose() {
             in_pose(&p, pose)
         };
         let g = generate_project(&q).expect("the own core calculates the roof");
-        let high: Vec<f64> = g
-            .iter()
-            .flat_map(|g| &g.warnings)
-            .filter(|w| w.kind == WarningKind::DormerAboveRoof && w.dormer == Some(3))
-            .map(|w| w.value)
-            .collect();
+        let of = |kind: WarningKind| -> Vec<f64> {
+            g.iter()
+                .flat_map(|g| &g.warnings)
+                .filter(|w| w.kind == kind && w.dormer == Some(3))
+                .map(|w| w.value)
+                .collect()
+        };
+        let high = of(WarningKind::DormerEndAboveRoof);
         assert_eq!(high.len(), 1, "{pose}: {high:?}");
         assert!(
             (high[0] - want).abs() < 1e-6,
             "{pose}: {high:?}, want {want}"
+        );
+        let above = of(WarningKind::DormerAboveRoof);
+        assert_eq!(above.len(), 1, "{pose}: {above:?}");
+        assert!(
+            (above[0] - top).abs() < 1e-6,
+            "{pose}: {above:?}, want {top}"
         );
     }
 }
@@ -1850,7 +1880,10 @@ fn a_dormer_end_above_the_roof_is_named_as_a_whole_in_every_pose() {
 /// y_s and y_n long, and each cheek rises from its line: eave (T). The
 /// house's west eave under the dormer (y from y_s to y_n) is under its
 /// solid and goes. T: 40 - (y_n - y_s) + y_s + y_n = 40 + 2 y_s =
-/// 43.366025; `DormerAboveRoof` y_n (at x = 0, above the west plane at 3).
+/// 43.366025; `DormerEndAboveRoof` y_n (at x = 0, above the west plane at
+/// 3), and no `DormerAboveRoof`: its top, the ridge at `3.5 + r` =
+/// 5.232051, is below the house's ridge at 7 (before, 26481f63,
+/// `DormerAboveRoof` said y_n, the end's height).
 #[test]
 fn a_level_dormer_end_above_the_roof_that_its_face_rises_from_is_an_eave() {
     use std::f64::consts::PI;
@@ -1884,14 +1917,21 @@ fn a_level_dormer_end_above_the_roof_that_its_face_rises_from_is_an_eave() {
     let c = codes(&p);
     assert!((c["T"] - (40.0 + 2.0 * ys)).abs() < 1e-6, "{c:?}");
     assert!(!c.contains_key("P"), "{c:?}");
-    let high: Vec<f64> = g
-        .iter()
-        .flat_map(|g| &g.warnings)
-        .filter(|w| w.kind == WarningKind::DormerAboveRoof)
-        .map(|w| w.value)
-        .collect();
+    let of = |kind: WarningKind| -> Vec<f64> {
+        g.iter()
+            .flat_map(|g| &g.warnings)
+            .filter(|w| w.kind == kind)
+            .map(|w| w.value)
+            .collect()
+    };
+    let high = of(WarningKind::DormerEndAboveRoof);
     assert_eq!(high.len(), 1, "{high:?}");
     assert!((high[0] - yn).abs() < 1e-6, "{high:?}");
+    assert!(
+        of(WarningKind::DormerAboveRoof).is_empty(),
+        "{:?}",
+        g[0].warnings
+    );
 }
 
 /// MODEL-020 (review own-core-39 MATH-003, decided): a level dormer end
@@ -1907,7 +1947,10 @@ fn a_level_dormer_end_above_the_roof_that_its_face_rises_from_is_an_eave() {
 /// line is level and the dormer's roof rises to it from the front (6.5 at
 /// y = 1, 3 + y_t = 7.930634 at y_t): the highest edge of its face, which
 /// falls away from it: a shed top (P), 2 m. T: the two eaves 2 x 10 and the dormer's front 2 = 22;
-/// the ridge loses the 2 m under the dormer: F 8.
+/// the ridge loses the 2 m under the dormer: F 8. `DormerEndAboveRoof`
+/// 2 y_t - 8; `DormerAboveRoof` its top `3 + y_t` less the house's ridge
+/// 7, y_t - 4 = 0.930634 (before, 26481f63, it said 2 y_t - 8, the end's
+/// height).
 #[test]
 fn a_level_dormer_end_above_the_roof_that_its_face_falls_away_from_is_a_shed_top() {
     use std::f64::consts::PI;
@@ -1947,14 +1990,19 @@ fn a_level_dormer_end_above_the_roof_that_its_face_falls_away_from_is_a_shed_top
     assert!((c["P"] - 2.0).abs() < 1e-9, "{c:?}");
     assert!((c["T"] - 22.0).abs() < 1e-9, "{c:?}");
     assert!((c["F"] - 8.0).abs() < 1e-9, "{c:?}");
-    let high: Vec<f64> = g
-        .iter()
-        .flat_map(|g| &g.warnings)
-        .filter(|w| w.kind == WarningKind::DormerAboveRoof)
-        .map(|w| w.value)
-        .collect();
+    let of = |kind: WarningKind| -> Vec<f64> {
+        g.iter()
+            .flat_map(|g| &g.warnings)
+            .filter(|w| w.kind == kind)
+            .map(|w| w.value)
+            .collect()
+    };
+    let high = of(WarningKind::DormerEndAboveRoof);
     assert_eq!(high.len(), 1, "{high:?}");
     assert!((high[0] - (2.0 * yt - 8.0)).abs() < 1e-6, "{high:?}");
+    let top = of(WarningKind::DormerAboveRoof);
+    assert_eq!(top.len(), 1, "{top:?}");
+    assert!((top[0] - (yt - 4.0)).abs() < 1e-6, "{top:?}");
 }
 
 /// MODEL-020 (review own-core-39 GAP-MATH-001, decided): a dormer takes
@@ -2259,12 +2307,13 @@ fn level_on(g: &[tectora_core::roof::RoofGeometry], n: (f64, f64), c: f64, z: f6
         .sum()
 }
 
-/// The `DormerAboveRoof` findings of dormer 0.
+/// The `DormerEndAboveRoof` findings of dormer 0 (`DormerAboveRoof`
+/// before 26481f63, which now tells the dormer's top: MODEL-020).
 fn above_roof(g: &[tectora_core::roof::RoofGeometry]) -> Vec<f64> {
     g.iter()
         .flat_map(|g| &g.warnings)
         .filter(|w| {
-            w.kind == tectora_core::check::WarningKind::DormerAboveRoof && w.dormer == Some(0)
+            w.kind == tectora_core::check::WarningKind::DormerEndAboveRoof && w.dormer == Some(0)
         })
         .map(|w| w.value)
         .collect()
@@ -2492,13 +2541,17 @@ fn a_lower_eave_under_the_overhang_a_dormer_stands_on_stays_whole() {
     assert!((north[0].length() - 4.0).abs() < 1e-9, "{north:?}");
 }
 
-/// MODEL-020 (review own-core-40, to check): a dormer has at most one
-/// finding of each kind also through the calculation the app runs with
-/// the own core, which checks the roof afterwards: the job of
+/// MODEL-020 (review own-core-40, to check; own-core-41 MATH-005): a
+/// dormer has at most one finding of each kind also through the
+/// calculation the app runs with the own core, which checks the roof
+/// afterwards, and `DormerAboveRoof` means under the own core what it
+/// means under the standard calculation: the job of
 /// `a_dormer_with_its_front_beside_a_ridge_stands_on_the_face_under_its_front`
-/// (front facing north) has the one `DormerAboveRoof` of its dormer, 3 m,
-/// and none for the building as a whole (before, a second one said the
-/// dormer's ridge, 8.5 m, rose 1.5 m above the house's, 7 m).
+/// (front facing north) has the one `DormerAboveRoof` of its dormer, its
+/// ridge 8.5 m above the house's 7 m by 1.5 m, and the one
+/// `DormerEndAboveRoof`, its end 3 m above the roof under it, and none
+/// for the building as a whole. (Before, 26481f63, `DormerAboveRoof` said
+/// 3 m, the end's height.)
 #[test]
 fn a_dormer_above_the_roof_is_told_once_through_the_calculation() {
     use tectora_core::calc::{Engine, generate_project_with};
@@ -2514,15 +2567,20 @@ fn a_dormer_above_the_roof_is_told_once_through_the_calculation() {
     let p = job_of(&[house], &[(&d, (4.0, 4.001))]);
     let g = generate_project_with(&p, Engine::Own);
     assert!(g.iter().all(|g| g.calculated_by == Engine::Own));
-    let high: Vec<_> = g
-        .iter()
-        .flat_map(|g| &g.warnings)
-        .filter(|w| w.kind == WarningKind::DormerAboveRoof)
-        .map(|w| (w.dormer, w.value))
-        .collect();
-    assert_eq!(high.len(), 1, "{high:?}");
-    assert_eq!(high[0].0, Some(0), "{high:?}");
-    assert!((high[0].1 - 3.0).abs() < 1e-6, "{high:?}");
+    for (kind, want) in [
+        (WarningKind::DormerAboveRoof, 1.5),
+        (WarningKind::DormerEndAboveRoof, 3.0),
+    ] {
+        let high: Vec<_> = g
+            .iter()
+            .flat_map(|g| &g.warnings)
+            .filter(|w| w.kind == kind)
+            .map(|w| (w.dormer, w.value))
+            .collect();
+        assert_eq!(high.len(), 1, "{kind:?}: {high:?}");
+        assert_eq!(high[0].0, Some(0), "{high:?}");
+        assert!((high[0].1 - want).abs() < 1e-6, "{kind:?}: {high:?}");
+    }
 }
 
 /// Where the point `v` of a job as drawn lies in `pose` (as `in_pose`

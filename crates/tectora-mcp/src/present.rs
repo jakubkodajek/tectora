@@ -305,6 +305,11 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
             w.dormer.map_or(0, |d| d),
             w.value
         ),
+        WarningKind::DormerEndAboveRoof => format!(
+            "dormer {} (0-based): its end, where its roof comes down to the roof it stands on, stands {:.2} m above the roof under it and is closed with an upright face; area and lines are as built. Tell the user",
+            w.dormer.map_or(0, |d| d),
+            w.value
+        ),
         WarningKind::NoEaveWall => "no wall of this building carries a roof plane: every wall is a gable without a half-hip, so the roof cannot close. Make the walls the roof rises from eaves (update_edges gable: false), e.g. the long sides of a gable roof".to_string(),
         WarningKind::ManualFaceTooFewCorners => format!(
             "hand-drawn face {} (0-based) has {:.0} corner(s), fewer than three, so it has no area and is left out of the result. Tell the user; set it again with set_manual (three corners or more) or remove it",
