@@ -239,6 +239,11 @@ pub struct Waiting {
     /// Where several walls of one run may come in at one corner, the
     /// one with the lowest number comes first.
     pub rank: usize,
+    /// An edge in line with `before` (true) or `after` (false) that is one
+    /// plane with it in space and has no side either. The waiting edge
+    /// then comes in where its line reaches the upright step between
+    /// `before` and `after`, and this edge with it (MODEL-017): only so.
+    pub with: Option<(usize, bool)>,
 }
 
 /// [`sweep`] with edges that come into the front later (`waiting`).
@@ -262,6 +267,7 @@ pub fn sweep_with(
         in_line,
         end: z_end,
         waiting,
+        fresh: Vec::new(),
         out: Sweep {
             edges: edges
                 .into_iter()
@@ -366,6 +372,10 @@ struct State {
     end: Option<f64>,
     /// The edges that have not come into the front yet.
     waiting: Vec<Waiting>,
+    /// The slots opened at a height ([`State::pocket`]): the step's face
+    /// and the waiting edge, which touch there along a stretch and part
+    /// above it. That touch parts no loop.
+    fresh: Vec<(usize, usize, f64)>,
     out: Sweep,
 }
 
@@ -494,7 +504,17 @@ impl State {
                 let before = l[(i + n - 1) % n].e;
                 crate::work::tick(self.waiting.len());
                 for w in &self.waiting {
-                    if w.before != before || w.after != l[i].e {
+                    if w.with.is_some() {
+                        // It comes in on the step between the two.
+                        let h = (i + n - 1) % n;
+                        if n < 3
+                            || w.after != l[i].e
+                            || l[(h + n - 1) % n].e != w.before
+                            || !self.upright_along(l[h].e, w.edge, z)
+                        {
+                            continue;
+                        }
+                    } else if w.before != before || w.after != l[i].e {
                         continue;
                     }
                     let f = self.edge(w.edge);
@@ -533,6 +553,17 @@ impl State {
                     }
                     let dt = (gap.max(0.0)) / -closing;
                     if knot.is_some_and(|kz| z + dt > kz + HEIGHT_EPS) {
+                        continue;
+                    }
+                    // A slot opened here parts from the step it touches.
+                    let h = (i + n - 1) % n;
+                    if dt <= HEIGHT_EPS
+                        && self.fresh.iter().any(|&(s, y, at)| {
+                            (at - z).abs() <= HEIGHT_EPS
+                                && l[k].e == y
+                                && (l[i].e == s || l[h].e == s)
+                        })
+                    {
                         continue;
                     }
                     let q = l[i].p + v[i] * dt;
@@ -623,7 +654,8 @@ impl State {
                         let f = self.edge(w.edge);
                         let gap = f.n.dot(l[i].p) - f.k(z);
                         let reached = gap.abs() <= POINT_EPS;
-                        (w.before == before
+                        (w.with.is_none()
+                            && w.before == before
                             && w.after == l[i].e
                             && (reached || (in_line && gap > 0.0)))
                             .then_some((k, (!reached, w.rank), if reached { 0.0 } else { gap }))
@@ -642,6 +674,10 @@ impl State {
                 // line, and the wall is that step's face. It takes the
                 // step's place, the first of its run.
                 let h1 = (i + n - 1) % n;
+                if found.is_none() && self.pocket(l, i, z) {
+                    i += 1;
+                    continue;
+                }
                 let on_step = if found.is_none() && h1 != i {
                     let step = self.edge(l[h1].e);
                     step.step.and_then(|(a, b)| {
@@ -651,7 +687,8 @@ impl State {
                             .enumerate()
                             .filter(|(_, w)| {
                                 let f = self.edge(w.edge);
-                                w.before == a
+                                w.with.is_none()
+                                    && w.before == a
                                     && w.after == b
                                     && l[i].e == b
                                     && l[(h1 + n - 1) % n].e == a
@@ -716,14 +753,169 @@ impl State {
                             }
                         }
                         l[i].p = at;
+                        // Edges before it that now start where it comes
+                        // in have no length left: they go, as those after
+                        // it do when it comes in at their far end
+                        // (MODEL-012).
+                        while l.len() > 3 {
+                            let j = (i + l.len() - 1) % l.len();
+                            if j == i
+                                || !same_point(l[j].p, at)
+                                || self.edge(l[j].e).point && self.point_holds(l, j, z)
+                            {
+                                break;
+                            }
+                            l.remove(j);
+                            if j < i {
+                                i -= 1;
+                            }
+                        }
                     }
                     l.insert(i, Node { p: at, e: w.edge });
+                    if in_line {
+                        // And edges after it, from where it comes in to
+                        // where it comes in.
+                        while l.len() > 3 {
+                            let j = (i + 1) % l.len();
+                            let k = (j + 1) % l.len();
+                            if j == i
+                                || !same_point(l[j].p, at)
+                                || !same_point(l[k].p, at)
+                                || self.edge(l[j].e).point && self.point_holds(l, j, z)
+                            {
+                                break;
+                            }
+                            l.remove(j);
+                            if j < i {
+                                i -= 1;
+                            }
+                        }
+                    }
                     i += 1;
                 }
                 i += 1;
             }
         }
         loops
+    }
+
+    /// Whether the edge `s` is upright at `z` and for good, and in line
+    /// with the edge `e` (either way round).
+    fn upright_along(&self, s: usize, e: usize, z: f64) -> bool {
+        let (s, e) = (self.edge(s), self.edge(e));
+        s.profile.slope_after(z) == 0.0
+            && s.profile.next_knot(z).is_none()
+            && s.u.cross(e.u).abs() <= crate::predicates::PARALLEL_EPS
+    }
+
+    /// A waiting edge whose line has reached the upright step between the
+    /// two edges it waits between, `l[i - 2]` and `l[i]`, with the step
+    /// `l[i - 1]` running its way: it comes in on that step, and the edge
+    /// in line with one of the two that is one plane with it comes in
+    /// with it (MODEL-017). The step's face goes on from the corner of the
+    /// one to the line of the other, the new edge stands on that line, and
+    /// the waiting edge runs from there back to the other one: a slot that
+    /// opens where the waiting plane falls below the plane beside the step.
+    /// Returns whether it came in at `i`.
+    fn pocket(&mut self, l: &mut Vec<Node>, i: usize, z: f64) -> bool {
+        let n = l.len();
+        if n < 3 {
+            return false;
+        }
+        let (h, g) = ((i + n - 1) % n, (i + n - 2) % n);
+        let (a, s, b) = (l[g].e, l[h].e, l[i].e);
+        let (ac, bc) = (l[h].p, l[i].p);
+        let found = self.waiting.iter().enumerate().find_map(|(k, w)| {
+            let (x, first) = w.with?;
+            let f = self.edge(w.edge);
+            let along = bc - ac;
+            (w.before == a
+                && w.after == b
+                && self.upright_along(s, w.edge, z)
+                && along.dot(f.u) > POINT_EPS
+                && [ac, bc]
+                    .iter()
+                    .all(|p| (f.n.dot(*p) - f.k(z)).abs() <= POINT_EPS))
+            .then_some((k, x, first))
+        });
+        let Some((k, x, first)) = found else {
+            return false;
+        };
+        let (y, ex) = (self.waiting[k].edge, self.edge(x).clone());
+        // The edge that comes in with it is still upright here, short of
+        // where its plane starts.
+        if ex.profile.slope_after(z) != 0.0 || ex.profile.next_knot(z).is_none() {
+            return false;
+        }
+        let ey = self.edge(y).clone();
+        // The line of the edge that comes with it lies beyond the corner of
+        // its own neighbour, away from the other one.
+        let (near, far) = if first { (ac, bc) } else { (bc, ac) };
+        let Some(xc) = meet(ey.n, ey.k(z), ex.n, ex.k(z)) else {
+            return false;
+        };
+        if (xc - near).dot(far - near) >= -POINT_EPS {
+            return false;
+        }
+        let w = self.waiting.remove(k);
+        if w.wall.is_some() {
+            self.waiting.retain(|o| o.wall != w.wall);
+        }
+        self.waiting.retain(|o| o.edge != x);
+        // The step's face from the corner of the one to the new edge's line.
+        let u = (xc - near).unit().unwrap_or(ey.u);
+        let step = Edge {
+            u,
+            axis: u,
+            n: u.left(),
+            c: u.left().dot(near),
+            profile: Profile::vertical(),
+            yields: false,
+            ends: false,
+            step: Some(if first { (a, x) } else { (x, b) }),
+            point: false,
+            stands: false,
+            over: 0.0,
+        };
+        self.out.edges.push(step);
+        let s2 = self.out.edges.len() - 1;
+        self.fresh.push((s2, y, z));
+        self.out.edges[x].point = true;
+        // Where the waiting plane passes over the step's top: an eave on
+        // the upright face (MODEL-008).
+        self.out.cuts.push(Cut {
+            loser: s,
+            winner: y,
+            z,
+            p: ac,
+            q: bc,
+        });
+        // Where it runs along the step's face that rises above it.
+        self.out.creases.push(Crease {
+            first: if first { s2 } else { y },
+            second: if first { y } else { s2 },
+            z0: z,
+            z1: z,
+            p0: near,
+            p1: xc,
+            convex: false,
+            joint: false,
+        });
+        let put = if first {
+            [
+                Node { p: ac, e: s2 },
+                Node { p: xc, e: x },
+                Node { p: xc, e: y },
+            ]
+        } else {
+            [
+                Node { p: ac, e: y },
+                Node { p: xc, e: x },
+                Node { p: xc, e: s2 },
+            ]
+        };
+        l.splice(h..=h, put);
+        true
     }
 
     /// Keeps what the front swept between `z0` and `z1`.
@@ -1044,6 +1236,14 @@ impl State {
             // parted at another corner, or goes on as one.
             let parted = pinches(&l).into_iter().find_map(|(i, k)| {
                 let n = l.len();
+                let fresh = self.fresh.iter().any(|&(s, y, at)| {
+                    (at - z).abs() <= HEIGHT_EPS
+                        && l[k].e == y
+                        && (l[i].e == s || l[(i + n - 1) % n].e == s)
+                });
+                if fresh {
+                    return None;
+                }
                 let q = l[i].p;
                 let mut a = Vec::new();
                 let mut x = i;

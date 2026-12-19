@@ -633,6 +633,28 @@ fn stand_back(groups: &mut [Group], reach: u8) {
     }
 }
 
+/// Whether two eave walls carry one plane in space: the same profile once
+/// each is over its wall line, the same pitches from the same height on
+/// the wall line within `SURFACE_EPS`, whatever their overhangs and eave
+/// lines (MODEL-008).
+fn one_in_space(a: &Group, b: &Group) -> bool {
+    if !a.eave_wall || !b.eave_wall {
+        return false;
+    }
+    let (Some((p, za, _)), Some((q, zb, _))) =
+        (a.profile.delayed(a.overhang), b.profile.delayed(b.overhang))
+    else {
+        return false;
+    };
+    let (kp, kq) = (p.knots(), q.knots());
+    (za - zb).abs() <= SURFACE_EPS
+        && kp.len() == kq.len()
+        && kp.iter().zip(kq).enumerate().all(|(i, (x, y))| {
+            (i == 0 || (x.z - y.z).abs() <= SURFACE_EPS)
+                && crate::predicates::same_slope(x.slope, y.slope)
+        })
+}
+
 /// Starts the plane of a wall without length from the corner of the eave
 /// lines beside it where its own eave line passes that corner closer than
 /// `DRAWN_EPS` (MODEL-021): its overhang becomes what reaches the corner.
@@ -2981,7 +3003,30 @@ fn layer(
                 }
                 (i, walls)
             };
-            let ((p, before), (q, after)) = (run(m - 1), run(1));
+            let ((p, mut before), (q, mut after)) = (run(m - 1), run(1));
+            // A wall of the run in line with the wall beyond it that has a
+            // side, and one plane with it in space, is that wall inside
+            // the walls (MODEL-008): the rest of the run waits between the
+            // two, and it comes into the front with them where the rest
+            // reaches the step between the two (MODEL-017).
+            let one = |i: usize, o: usize| {
+                let (a, b) = (&groups[i], &groups[o]);
+                !a.point
+                    && !b.point
+                    && same_direction(a.u, b.u)
+                    && a.u.left().dot(b.a - a.a).abs() <= POINT_EPS
+                    && one_in_space(a, b)
+                    && plane[i] == i
+                    && (0..m).all(|h| h == i || plane[h] != i)
+            };
+            let mut with = None;
+            if before.len() == 1 && one(before[0], p) && !after.iter().any(|&i| one(i, q)) {
+                with = Some((plane[before[0]], true));
+                before.clear();
+            } else if after.len() == 1 && one(after[0], q) && !before.iter().any(|&i| one(i, p)) {
+                with = Some((plane[after[0]], false));
+                after.clear();
+            }
             let in_line = |i: &usize| {
                 let o = &groups[*i];
                 !o.point
@@ -3044,6 +3089,7 @@ fn layer(
                         after: plane[*a],
                         wall: Some(g),
                         rank,
+                        with,
                     };
                     // Walls of a run that are one plane are one edge: it
                     // comes in as the first of them.
@@ -3089,6 +3135,7 @@ fn layer(
                 after: plane[k],
                 wall: None,
                 rank: 0,
+                with: None,
             });
             // A wall that stands back above the eave that passes it is
             // a wall the roof is none without.
@@ -3128,6 +3175,7 @@ fn layer(
                 after: plane[k],
                 wall: None,
                 rank: 0,
+                with: None,
             });
         }
     }

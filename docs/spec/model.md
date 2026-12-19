@@ -205,6 +205,12 @@ differ, there are two cases.
   with it and then the flattest, and every plane it has caught up with, or
   that has caught up with it, ends on the line over its own stretch.
 
+Walls in line whose planes are one plane in space (the same pitches and,
+within `SURFACE_EPS`, the same height on the wall line) carry one plane:
+inside the walls they are one wall, whatever their overhangs; different
+overhangs only bound their strips outside the walls (`MODEL-017`, where
+the overhangs pass one of them).
+
 A step stands only between its two walls. Once one of them has ended and a
 plane with a side of its own arrives in the step's line, that plane passes
 over the step's top and goes on: the top is the plane's lower edge there,
@@ -231,6 +237,7 @@ DACAD's core joins walls in line before it compares their pitches
 - Oracle: `crates/tectora-roof/tests/invariance.rs::walls_that_meet_in_one_line_at_one_height`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_plane_passes_over_the_cheek_of_a_lower_one`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::right_angled_outlines_with_walls_in_line_and_priority`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_beside_one_of_its_plane_in_line_comes_in_on_the_step_from_every_pose`
 
 ### MODEL-009 Everything that happens at one height is one event
 
@@ -325,6 +332,7 @@ such drawings for the drawn `k` instead of measuring them.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_cheek_line_through_a_corner_of_the_kept_plan_is_kept_wherever_the_job_lies`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_whose_front_middle_lies_on_the_eave_outline_has_its_host_in_every_pose`
 - Oracle: `crates/tectora-core/tests/properties.rs::moving_a_dormer_job_changes_no_total`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_that_comes_in_on_its_line_between_edges_in_line_does_so_in_every_pose`
 
 ### MODEL-013 One table of tolerances
 
@@ -952,6 +960,66 @@ of such a wall start in mid-roof, on the extension of its wall line,
 wherever it is below the planes there (captures R2_0236, R2_0850); no
 wall is under that plane and the own core does not follow it.
 
+Walls in line whose planes are one plane in space are one wall inside
+the walls (`MODEL-008`), whatever their overhangs. Where the overhangs
+pass one of them (it has no side in the eave outline) and the one beside
+it in line has its side there, the passed wall waits between the
+neighbours of the step in the eave outline that the different overhangs
+make, and comes in on that step: where its line reaches the step's
+upright face, the plane beside it in line (its own plane in space) is
+there too, and from there the passed wall's plane is the roof on its side
+of the step. The plane that reached the step ends on its top in an eave
+and along its face in a wall valley; along the passed wall's line the
+plane runs against the wall beside it in a wall valley (`MODEL-010`).
+Built 2026-12-19 for the case of exactly one such wall in line on the
+step's side of the run (the smallest plate, 1/1/5494, and 1/1/5935 are
+derived by hand in the oracles below). Gate of 54,000 plate roofs: 126
+wrong and 228 refused ones right (right 34,970 to 35,324), none right
+wrong or refused, 9 refused ones now wrong and 2 wrong ones now refused
+(by the other mechanisms of the table, among them 4/1/5147 and, by the
+bound below, 4/1/2214); of 30,000 mixed roofs one changed (mode 2, seed
+21, case 3023, built both times): the plane of the bump's south wall
+`(8, 0.5)-(8.5, 0.5)` (eave 3.5, overhang 0.5) now roofs its strip from
+its eave `y = 0` up to its hip with the bump's front `x = 8.5` and ends
+in a verge on `x = 8`, the line of the two walls in line `(8, 0)-(8,
+0.5)` (one plane in space, at 3.5 on their wall line); before, the
+house's south plane ran on over that strip and the bump (verge on `x =
+8.5` from `y = 0` to `1.232`), which no wall carries there; no outline
+spike more. Not in force: the rule as decided, with the walls of one
+plane in space standing back together as one wall (`stand_back`):
+screened on 18,000 plate roofs and 15,000 mixed ones it refused about
+260 right plates and put 4 right ones wrong, turned 3 wrong and 3 refused
+ones right, changed 11 mixed roofs (5 from built to refused), and
+refused 1/1/5494 itself ("the overhang of a higher eave ends above a
+lower roof"); and dropping the passed wall from the run so that it waits
+between the two parallel planes and comes in on its line as a run in
+line does (103 wrong and 38 refused plates right, none right changed,
+12 wrong ones refused, 3 mixed roofs changed) puts the plane in line in
+front of the passed wall and the passed wall's plane in that wall's
+strip, which the overhangs bound. Open: two walls of one plane in space
+beside the passed one, or the passed one between two runs of it (90 of
+the plates the second try put right and the step does not, among them
+0/1/2369, 1/1/2970 and 4/1/2617); the faces of walls of one plane in
+space keep their own labels.
+
+A wall that waits between two edges in line and comes in on its own
+line takes the place of the steps between them, and the piece of the
+edge in line at whose end it comes in has no length left: that piece
+goes, and the steps beside it with it, whether it lies before the
+waiting wall in the front or after it (`MODEL-012`). Until 2026-12-19
+only the piece after it went at once; a piece before it stayed and took
+the waiting wall's face with it, so plate 4/3/1771 (oracle below) was
+right as drawn and refused mirrored once the step above put it right.
+Gate with the step: right 34,970 to 35,355 (126 wrong and 259 refused
+ones right), none right wrong or refused, 13 refused ones wrong and 2
+wrong ones refused; 4 of 30,000 mixed roofs changed, 3023 as above and
+three from refused to built (mode 2, seed 21, case 3133; mode 2, seed 22,
+case 2279; mode 3, seed 23, case 4082). Open: those three are built as
+drawn and from every start but still refused mirrored, where both sides
+of a recess lose their faces in the first sweep (in 3133 the notch's
+sides `(0.5, 0)-(0.5, 1.5)` and `(3.5, 1.5)-(3.5, 0)` mirrored, only the
+first as drawn).
+
 Open, by mechanism: of the 54,000 plate roofs (modes 0, 1 and 4, seeds
 1, 3 and 9, 6,000 each) 39,666 have a notch, bay or wing; 34,344 of
 them are right, 1,763 wrong and 3,559 refused (2026-12-19). Every plate
@@ -966,19 +1034,27 @@ hand as a wavefront from the walls (heights above ground):
 
 | Mechanism | Wrong | Refused | Smallest example (mode/seed/case) | The walls' roof by hand |
 |---|---:|---:|---|---|
-| A wall taken without its overhang (the roof closes below its eave in its sweep) still carries a plane ("the overhang of a higher eave has no plane") | 0 | 1,388 | 4/1/1557: `(0,0) (8,0) (8,6) (0,6) (0,4) (-1,4) (-1,3.5) (0,3.5)`, overhangs 0.5, 0.4, 0, 1, 3, 0, 0, 1.5 | ridge `(3,3)-(5,3)` at 9; wing ridge `(-0.75,3.75)-(0.25,3.75)` at 6.25 (1.0 long), valleys from `(0,3.5)` and `(0,4)` to `(0.25,3.75)` |
-| An overhang reaches exactly to a facing eave line or to the building: `MODEL-002`'s closure decides (judged below) | 90 | 491 | 1/3/1412: `(0,0) (3,0) (6,0) (6,8) (5.5,8) (5.5,7.6) (5,7.6) (5,8) (0,8)`, overhangs 0, 1.5, 2.5, 2.5, 0.5, 2.5, 0, 0.3, 0.5 | the east side's eave line meets the west side's wall line `x = 5` as the back's eave (at `y = 10.1`) has passed the west main wall's (8.3) but not the east one's (10.5); with the eaves of `MODEL-017` under the notch not derived |
-| An overhang would lie below the roof under it ("ENDS", refused as outside the model, below) | 0 | 1,006 | 4/3/1396: `(0,0) (10,0) (10,6) (0,6) (0,4) (-0.25,4) (-0.25,2) (0,2)`, overhangs 1.5, 3, 0, 2, 2.25, 0.25, 0.75, 3 | ridge `(3,3)-(7,3)` at 9; bay ridge `(0.75,3)-(1,3)` at 7 (0.25 long), hips from `(-0.25,2)`, `(-0.25,4)` and valleys from `(0,2)`, `(0,4)` to its ends |
-| A wall taken without its overhang carries no plane, but its recess is not closed and the roof along it is not below its plane's start | 0 | 553 | 1/1/351: `(0,0) (10,0) (10,8) (9,8) (9,8.4) (8,8.4) (8,8) (7,8) (0,8)`, overhangs 2.5, 1.5, 0.8, 0.01, 0, 2.5, 0.5, 2.5, 1.5 | ridge `(4,4)-(6,4)` at 10; bay ridge `(8.5,7.5)-(8.5,7.9)` at 6.5 (0.4 long) |
-| A wall without a side in the eave outline is not put to wait (passed by an overhang that is not beside it, or by a run not in one line) | 494 | 51 | 1/1/5494: `(0,0) (0.25,0) (0.5,0) (0.5,-0.25) (1,-0.25) (1,0) (6,0) (6,8) (0,8)`, overhangs 2.5, 0, 1.5, 0.3, 1.5, 0.01, 0.5, 1.5, 1.5 | ridge `(3,3)-(3,5)` at 9; bay ridge `(0.75,0)-(0.75,0.25)` at 6.25 |
-| A piece of an overhang's sweep is taken inside the walls, in the strip of a wall that stands back | 324 | 9 | 4/1/697: `(0,0) (0.5,0) (0.5,-1.5) (2.5,-1.5) (2.5,0) (6,0) (6,8) (0,8)`, overhangs 2, 1, 1.5, 1, 0.4, 0, 0.25, 0 | ridge `(3,3)-(3,5)` at 9; bay ridge `(1.5,-0.5)-(1.5,1)` at 7 (1.5 long; ridges 3.5 in all, the kernel gives 3.35) |
-| A passed wall that stands back waits and never comes in (refused) | 0 | 123 | 0/3/4364: `(0,0) (0.25,0) (0.5,0) (0.5,-3) (2.5,-3) (2.5,0) (8,0) (8,6) (0,6)`, overhangs 1.5, 0.5, 0.8, 1.5, 0, 1.5, 0.8, 0.5, 0.01 | ridge `(3,3)-(5,3)` at 9; bay ridge `(1.5,-2)-(1.5,1)` at 7 |
-| A wall with a side in the eave outline loses it to the overhangs before its plane is over its wall line | 12 | 71 | 1/9/2905: `(0,0) (8,0) (8,0.5) (9,0.5) (9,3.5) (8,3.5) (8,4.5) (8,6) (0,6)`, overhangs 0.5, 1.5, 1.5, 0, 1.5, 0.8, 0, 0.01, 0 | ridge `(3,3)-(5,3)` at 9; bay ridge `(6.5,2)-(7.5,2)` at 7.5 |
-| A passed wall waits and never comes in, and the roof is built without it | 31 | 48 | 0/3/1466: `(0,0) (10,0) (10,0.25) (10,0.5) (13,0.5) (13,2.5) (10,2.5) (10,6) (0,6)`, overhangs 0, 1.5, 0, 0.5, 1.5, 1.5, 0.5, 0.01, 0.5 | ridge `(3,3)-(7,3)` at 9; wing ridge `(9,1.5)-(12,1.5)` at 7 (the kernel's ridges come to 7.25 in all) |
+| A wall taken without its overhang (the roof closes below its eave in its sweep) still carries a plane ("the overhang of a higher eave has no plane") | 0 | 1,248 | 4/1/1557: `(0,0) (8,0) (8,6) (0,6) (0,4) (-1,4) (-1,3.5) (0,3.5)`, overhangs 0.5, 0.4, 0, 1, 3, 0, 0, 1.5 | ridge `(3,3)-(5,3)` at 9; wing ridge `(-0.75,3.75)-(0.25,3.75)` at 6.25 (1.0 long), valleys from `(0,3.5)` and `(0,4)` to `(0.25,3.75)` |
+| An overhang reaches exactly to a facing eave line or to the building: `MODEL-002`'s closure decides (judged below) | 87 | 483 | 1/3/1412: `(0,0) (3,0) (6,0) (6,8) (5.5,8) (5.5,7.6) (5,7.6) (5,8) (0,8)`, overhangs 0, 1.5, 2.5, 2.5, 0.5, 2.5, 0, 0.3, 0.5 | the east side's eave line meets the west side's wall line `x = 5` as the back's eave (at `y = 10.1`) has passed the west main wall's (8.3) but not the east one's (10.5); with the eaves of `MODEL-017` under the notch not derived |
+| An overhang would lie below the roof under it ("ENDS", refused as outside the model, below) | 0 | 1,005 | 4/3/1396: `(0,0) (10,0) (10,6) (0,6) (0,4) (-0.25,4) (-0.25,2) (0,2)`, overhangs 1.5, 3, 0, 2, 2.25, 0.25, 0.75, 3 | ridge `(3,3)-(7,3)` at 9; bay ridge `(0.75,3)-(1,3)` at 7 (0.25 long), hips from `(-0.25,2)`, `(-0.25,4)` and valleys from `(0,2)`, `(0,4)` to its ends |
+| A wall taken without its overhang carries no plane, but its recess is not closed and the roof along it is not below its plane's start | 0 | 346 | 1/1/351: `(0,0) (10,0) (10,8) (9,8) (9,8.4) (8,8.4) (8,8) (7,8) (0,8)`, overhangs 2.5, 1.5, 0.8, 0.01, 0, 2.5, 0.5, 2.5, 1.5 | ridge `(4,4)-(6,4)` at 10; bay ridge `(8.5,7.5)-(8.5,7.9)` at 6.5 (0.4 long) |
+| A wall without a side in the eave outline is not put to wait (passed by an overhang that is not beside it, or by a run not in one line) | 247 | 27 | 1/3/5799: `(0,0) (10,0) (10,0.25) (10,0.5) (11,0.5) (11,1.5) (10,1.5) (10,6) (0,6)`, overhangs 0.5, 1.5, 0.5, 0.5, 0.3, 0, 0.5, 0, 0.01 | ridge `(3,3)-(7,3)` at 9; bay ridge `(9.5,1)-(10.5,1)` at 6.5, valleys from `(10,0.5)` and `(10,1.5)` to `(9.5,1)` |
+| A piece of an overhang's sweep is taken inside the walls, in the strip of a wall that stands back | 332 | 11 | 4/1/697: `(0,0) (0.5,0) (0.5,-1.5) (2.5,-1.5) (2.5,0) (6,0) (6,8) (0,8)`, overhangs 2, 1, 1.5, 1, 0.4, 0, 0.25, 0 | ridge `(3,3)-(3,5)` at 9; bay ridge `(1.5,-0.5)-(1.5,1)` at 7 (1.5 long; ridges 3.5 in all, the kernel gives 3.35) |
+| A passed wall that stands back waits and never comes in (refused) | 0 | 218 | 0/3/4364: `(0,0) (0.25,0) (0.5,0) (0.5,-3) (2.5,-3) (2.5,0) (8,0) (8,6) (0,6)`, overhangs 1.5, 0.5, 0.8, 1.5, 0, 1.5, 0.8, 0.5, 0.01 | ridge `(3,3)-(5,3)` at 9; bay ridge `(1.5,-2)-(1.5,1)` at 7 |
+| A wall with a side in the eave outline loses it to the overhangs before its plane is over its wall line | 12 | 72 | 1/9/2905: `(0,0) (8,0) (8,0.5) (9,0.5) (9,3.5) (8,3.5) (8,4.5) (8,6) (0,6)`, overhangs 0.5, 1.5, 1.5, 0, 1.5, 0.8, 0, 0.01, 0 | ridge `(3,3)-(5,3)` at 9; bay ridge `(6.5,2)-(7.5,2)` at 7.5 |
+| A passed wall waits and never comes in, and the roof is built without it | 158 | 59 | 0/3/1466: `(0,0) (10,0) (10,0.25) (10,0.5) (13,0.5) (13,2.5) (10,2.5) (10,6) (0,6)`, overhangs 0, 1.5, 0, 0.5, 1.5, 1.5, 0.5, 0.01, 0.5 | ridge `(3,3)-(7,3)` at 9; wing ridge `(9,1.5)-(12,1.5)` at 7 (the kernel's ridges come to 7.25 in all) |
 | The roof below the overhangs is right at the walls' height, but its lines are put together wrong | 3 | 0 | 1/9/5121: `(0,0) (0.25,0) (0.5,0) (0.5,-1) (1.5,-1) (1.5,0) (2.5,0) (8,0) (8,2) (8.75,2) (8.75,5) (8,5) (8,6) (7,6) (0,6)`, overhangs 0.5, 0.01, 0.5, 0.01, 0.5, 2.5, 0.01, 0.5, 2.5, 1.5, 0.8, 2.5, 0.5, 0.5, 0 | ridges `(3,3)-(5,3)` at 9, `(1,-0.5)-(1,0.5)` at 6.5, `(6.5,3.5)-(7.25,3.5)` at 7.5 (3.75 in all; the kernel gives 4) |
 | Other refusal of a wall taken without its overhang | 0 | 1 | 4/1/2040 (18 walls) | not derived |
+| Refused by the bound below, right without it | 0 | 2 | | |
 
-The first three classes are refusals that a closure or a wall taken
+The counts are those after the step that a wall of one plane in space
+comes in on and the wake in line on either side (above, 2026-12-19):
+before, they were 1,388; 90 and 491; 1,006; 553; 494 and 51; 324 and 9; 123; 12 and 71; 31 and 48 (3,741 of the
+3,742 refusals then; of 54,000: 954 wrong, 3,742 refused; now 839 and
+3,472). Of the walls not put to wait, 124 wait now
+and never come in (the roof as before): they moved to that class. The
+refusals the bound below makes are counted in the class the roof falls in
+without it. The first three classes are refusals that a closure or a wall taken
 without its overhang leads to, the next five the general rule for passed
 walls (above). Tried on 2026-12-19 and not in force: a band whose pieces
 run past the ends of its own eave walls keeps there, inside the walls,
@@ -1147,6 +1223,8 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_short_wall_whose_eave_the_roof_closes_below_has_no_overhang`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_recess_closed_by_its_sides_overhangs_is_roofed_over_whatever_its_depth`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::right_angled_outlines_with_overhangs_above_lower_roofs`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_beside_one_of_its_plane_in_line_comes_in_on_the_step_from_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_beyond_one_of_its_plane_in_line_comes_in_on_the_step_from_every_pose`
 - Oracle: `crates/tectora-roof/tests/points.rs::an_eave_millimetres_below_another_is_no_lower_roof_under_its_overhang`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::own_core_differs_from_dacad_only_where_listed`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wing_plane_millimetres_under_the_house_overhang_is_one_plane_with_it`

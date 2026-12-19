@@ -3924,3 +3924,344 @@ fn a_roof_above_a_walls_own_plane_is_found_whichever_wall_labels_the_plane() {
         "drawn from wall 0: {first}; differing: {odd:?}"
     );
 }
+
+/// Whether lines of `kind` lie along the whole of `a`-`b` (in pieces or
+/// one), to 1e-6.
+fn covered(r: &Roof, kind: tectora_roof::LineKind, a: [f64; 3], b: [f64; 3]) -> bool {
+    let on = |p: [f64; 3], s: [f64; 3], t: [f64; 3]| {
+        let d = [t[0] - s[0], t[1] - s[1], t[2] - s[2]];
+        let l2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+        let k = ((p[0] - s[0]) * d[0] + (p[1] - s[1]) * d[1] + (p[2] - s[2]) * d[2]) / l2;
+        let q = [s[0] + d[0] * k, s[1] + d[1] * k, s[2] + d[2] * k];
+        let e = ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt();
+        e <= 1e-6 && (-1e-6..=1.0 + 1e-6).contains(&k)
+    };
+    (0..=16).all(|i| {
+        let t = i as f64 / 16.0;
+        let p = [
+            a[0] + (b[0] - a[0]) * t,
+            a[1] + (b[1] - a[1]) * t,
+            a[2] + (b[2] - a[2]) * t,
+        ];
+        r.lines.iter().any(|l| l.kind == kind && on(p, l.a, l.b))
+    })
+}
+
+/// A plate (45 degrees, eaves at `6 - overhang`, so every plane is at 6
+/// on its wall line) in every pose: as drawn, mirrored, turned by 33
+/// degrees and moved, turned by 90 degrees, each from every start wall.
+/// Each roof comes with the map of the drawn plan into its pose and
+/// whether the pose is mirrored.
+type PlanMap = Box<dyn Fn(f64, f64) -> (f64, f64)>;
+type Posed = (String, Result<Roof, tectora_roof::RoofError>, PlanMap, bool);
+fn every_pose(pts: &[(f64, f64)], over: &[f64]) -> Vec<Posed> {
+    let n = pts.len();
+    let defs: Vec<_> = over.iter().map(|&o| (eave(45.0, 6.0 - o), o)).collect();
+    let (c, s) = (33f64.to_radians().cos(), 33f64.to_radians().sin());
+    let maps: Vec<(&str, bool, PlanMap)> = vec![
+        ("drawn", false, Box::new(|x, y| (x, y))),
+        ("mirrored", true, Box::new(|x, y| (-x, y))),
+        (
+            "turned 33",
+            false,
+            Box::new(move |x, y| (c * x - s * y + 101.3, s * x + c * y - 47.9)),
+        ),
+        ("turned 90", false, Box::new(|x, y| (-y, x))),
+    ];
+    let mut out: Vec<Posed> = Vec::new();
+    for (name, mirrored, f) in maps {
+        let p: Vec<(f64, f64)> = pts.iter().map(|q| f(q.0, q.1)).collect();
+        // Mirrored, the outline runs the other way round: walls reversed.
+        let (p, d): (Vec<_>, Vec<_>) = if mirrored {
+            (
+                (0..n).map(|i| p[n - 1 - i]).collect(),
+                (0..n).map(|i| defs[(2 * n - 2 - i) % n].clone()).collect(),
+            )
+        } else {
+            (p, defs.clone())
+        };
+        for start in 0..n {
+            let mut ws = walls(&p, &d);
+            ws.rotate_left(start);
+            let g: Box<dyn Fn(f64, f64) -> (f64, f64)> = match name {
+                "drawn" => Box::new(|x, y| (x, y)),
+                "mirrored" => Box::new(|x, y| (-x, y)),
+                "turned 33" => Box::new(move |x, y| (c * x - s * y + 101.3, s * x + c * y - 47.9)),
+                _ => Box::new(|x, y| (-y, x)),
+            };
+            out.push((format!("{name} from wall {start}"), roof(&ws), g, mirrored));
+        }
+    }
+    out
+}
+
+/// Checks a plate in every pose: built, its area and what it roofs twice,
+/// and the lines expected (drawn plan, heights above ground).
+fn plate_lines_in_every_pose(
+    pts: &[(f64, f64)],
+    over: &[f64],
+    area: f64,
+    under: f64,
+    lines: &[(tectora_roof::LineKind, [f64; 3], [f64; 3])],
+) {
+    for (pose, r, f, mirrored) in every_pose(pts, over) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        assert!(
+            (r.area() - area).abs() <= 1e-9,
+            "{pose}: area {} for {area}",
+            r.area()
+        );
+        assert!(
+            (r.under_overhangs - under).abs() <= 1e-9,
+            "{pose}: roofed twice {} for {under}",
+            r.under_overhangs
+        );
+        for &(kind, a, b) in lines {
+            let kind = match (kind, mirrored) {
+                (VergeLeft, true) => VergeRight,
+                (VergeRight, true) => VergeLeft,
+                (k, _) => k,
+            };
+            let (pa, pb) = (f(a[0], a[1]), f(b[0], b[1]));
+            assert!(
+                covered(&r, kind, [pa.0, pa.1, a[2]], [pb.0, pb.1, b[2]]),
+                "{pose}: no {kind:?} {a:?}-{b:?}"
+            );
+        }
+    }
+}
+
+/// MODEL-008, MODEL-017: a wall in the line of another that carries the
+/// same plane in space, with another overhang, has no side in the eave
+/// outline when the overhang of the wall round its other end passes it:
+/// the two waiting walls come in where the plane of the far one reaches
+/// the step between the planes beside them, and the near one with it, on
+/// its own line. Inside the walls the two in line are one plane; their
+/// different overhangs bound only what lies outside the walls (plate
+/// 1/1/5494 of the plate probe, the smallest example of its class).
+///
+/// The house `[0, 6] x [0, 8]` with a bay `[0.5, 1] x [-0.25, 0]` on its
+/// south wall. Overhangs from `(0, 0)` anticlockwise: 2.5 on `(0, 0)-(0.25,
+/// 0)`, 0 on `(0.25, 0)-(0.5, 0)`, 1.5 on the bay's west wall, 0.3 on its
+/// front, 1.5 on its east wall, 0.01 on the south wall east of the bay,
+/// 0.5 east, 1.5 north and west. 45 degrees, eaves at `6 - overhang`:
+/// every plane is at 6 on its wall line, and the south walls are one
+/// plane `z = 6 + y`.
+///
+/// Above the walls the roof without overhangs: the house's ridge `(3, 3)`
+/// to `(3, 5)` at 9 and the hips from its corners; the bay's planes
+/// `z = 5.5 + x` (west), `z = 6.25 + y` (front) and `z = 7 - x` (east)
+/// have the hips from `(0.5, -0.25)` and `(1, -0.25)` to `(0.75, 0)` at
+/// 6.25, the ridge from there to `(0.75, 0.25)` and the valleys from
+/// `(0.5, 0)` and `(1, 0)` to it. Before, the bay's west wall never came
+/// into the roof: its front plane ran on west to `x = 0.25`, where the
+/// main plane came in from the west wall (ridge `(0.5, 0.25)-(0.5, 0.5)`
+/// at 6.5).
+///
+/// Outside the walls the eave outline steps at `x = 0.25` from the main
+/// overhang (`y = -2.5`) to the bay's front (`y = -0.55`): the overhang of
+/// 2.5 ends there, and in front of the wall without overhang no plane of
+/// the south walls lies. The bay's west plane (eave line `x = -1`, inside
+/// the main overhang) reaches the step at 5.75: from there it is the roof
+/// east of the step. Its lower edge lies on the step at 5.75: an eave on
+/// the cheek from `y = -0.5` (its hip with the front) to `y = -0.25`, where
+/// the main plane is at 5.75 too, and a wall valley from there to `y = 0`
+/// along the step's face, which rises to the main plane (verge from
+/// `(0.25, -0.25, 5.75)` to `(0.25, 0, 6)`); along `y = 0` it runs against
+/// the wall without overhang, upright to 6: a wall valley from `(0.25, 0,
+/// 5.75)` to `(0.5, 0, 6)`. Its hip with the front runs from `(0.25,
+/// -0.5, 5.75)` to `(0.75, 0, 6.25)`.
+///
+/// Every plane is at 45 degrees, so the area is the plan over the cosine:
+/// the eave outline `[-1.5, 6.5] x [0, 9.5]` (76), the main overhang
+/// `[-1.5, 0.25] x [-2.5, 0]` (4.375), the bay's `[0.25, 2.5] x [-0.55, 0]`
+/// (1.2375) and the strip `[2.5, 6.5] x [-0.01, 0]` (0.04), 81.6525, and
+/// what lies twice: the bay's east plane `7 - x` runs under the overhang
+/// of 1 cm east of it, `6 + y`, to the wall line, where it is the lower
+/// one (`x > 1 - y`) up to its eave line `x = 2.5`: the integral of
+/// `1.5 + y` over `y` from -0.01 to 0, 0.01495.
+#[test]
+fn a_wall_beside_one_of_its_plane_in_line_comes_in_on_the_step_from_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (0.25, 0.0),
+        (0.5, 0.0),
+        (0.5, -0.25),
+        (1.0, -0.25),
+        (1.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let over = [2.5, 0.0, 1.5, 0.3, 1.5, 0.01, 0.5, 1.5, 1.5];
+    let under = 1.5 * 0.01 - 0.01 * 0.01 / 2.0;
+    let area = (81.6525 + under) * 2f64.sqrt();
+    plate_lines_in_every_pose(
+        &pts,
+        &over,
+        area,
+        under,
+        &[
+            (Ridge, [3.0, 3.0, 9.0], [3.0, 5.0, 9.0]),
+            (Hip, [0.0, 0.0, 6.0], [3.0, 3.0, 9.0]),
+            (Hip, [6.0, 0.0, 6.0], [3.0, 3.0, 9.0]),
+            (Hip, [0.0, 8.0, 6.0], [3.0, 5.0, 9.0]),
+            (Hip, [6.0, 8.0, 6.0], [3.0, 5.0, 9.0]),
+            (Ridge, [0.75, 0.0, 6.25], [0.75, 0.25, 6.25]),
+            (Hip, [0.5, -0.25, 6.0], [0.75, 0.0, 6.25]),
+            (Hip, [1.0, -0.25, 6.0], [0.75, 0.0, 6.25]),
+            (Valley, [0.5, 0.0, 6.0], [0.75, 0.25, 6.25]),
+            (Valley, [1.0, 0.0, 6.0], [0.75, 0.25, 6.25]),
+            (Hip, [0.25, -0.5, 5.75], [0.75, 0.0, 6.25]),
+            (Eave, [0.25, -0.5, 5.75], [0.25, -0.25, 5.75]),
+            (WallValley, [0.25, -0.25, 5.75], [0.25, 0.0, 5.75]),
+            (VergeRight, [0.25, -0.25, 5.75], [0.25, 0.0, 6.0]),
+            (WallValley, [0.25, 0.0, 5.75], [0.5, 0.0, 6.0]),
+        ],
+    );
+}
+
+/// MODEL-008, MODEL-017: the same on a larger bay, the wall in line on the
+/// far side of the passed wall, and with an overhang of its own (plate
+/// 1/1/5935 of the plate probe). The house `[0, 8] x [0, 8]` with a bay
+/// `[2, 5] x [-0.75, 0]` on its south wall. Overhangs from `(0, 0)`
+/// anticlockwise: 0.3 on `(0, 0)-(2, 0)`, 0.5 on the bay's west wall and
+/// front, 2.5 on its east wall, 0.5 on `(5, 0)-(6, 0)`, 2.5 on `(6, 0)-(8,
+/// 0)`, 0.5 east, none north and west. 45 degrees, eaves at `6 -
+/// overhang`: the south walls are one plane `z = 6 + y`.
+///
+/// Above the walls the roof without overhangs: the house is a pyramid
+/// (hips from its corners to `(4, 4)` at 10); the bay's planes `z = 4 +
+/// x` (west), `z = 6.75 + y` (front) and `z = 11 - x` (east) have the hips
+/// from `(2, -0.75)` and `(5, -0.75)` to `(3.5, 0.75)` at 7.5, the ridge
+/// from there to `(3.5, 1.5)` and the valleys from `(2, 0)` and `(5, 0)` to
+/// it.
+///
+/// Outside the walls: the bay's east wall (eave line `x = 7.5`) and the
+/// wall `(5, 0)-(6, 0)` have no side in the eave outline, which steps at
+/// `x = 6` from the bay's front (`y = -1.25`) to the overhang of 2.5
+/// (`y = -2.5`). The bay's east plane reaches that step at 5: there it
+/// passes over the step's top from `y = -1.25` to `y = -1` (an eave), and
+/// runs along the step's face from `y = -1` to `y = 0` (a wall valley),
+/// the face rising to the south plane (verge from `(6, -1, 5)` to `(6,
+/// -0.5, 5.5)`; beyond, the overhang of `(5, 0)-(6, 0)` is that plane). A
+/// lower eave meets `(5, 0)-(6, 0)` at its inside corner, so it stands on
+/// its wall line (MODEL-017): the east plane runs to it, a wall valley
+/// from `(6, 0, 5)` to `(5, 0, 6)`, and its overhang lies above from its
+/// eave `(5.5, -0.5, 5.5)-(6, -0.5, 5.5)` to the valley with the east
+/// plane, `(5.5, -0.5, 5.5)` to `(5, 0, 6)`.
+///
+/// Area: the eave outline `[0, 8.5] x [0, 8]` (68), `[0, 1.5] x [-0.3, 0]`
+/// (0.45), `[1.5, 6] x [-1.25, 0]` (5.625) and `[6, 8.5] x [-2.5, 0]`
+/// (6.25), 80.325 in plan, and twice: the bay's east plane `11 - x` under
+/// the overhang `6 + y` of `(5, 0)-(6, 0)`, where `x > 5 - y`: the
+/// integral of `1 + y` from -0.5 to 0, 0.375; the bay's west plane `4 + x`
+/// under the overhang `6 + y` of `(0, 0)-(2, 0)` (eave 5.7 above the bay's
+/// 5.5), where `x < 2 + y`, from `x = 1.5`: the integral of `0.5 + y`
+/// from -0.3 to 0, 0.105. Over the cosine: `80.805·√2`.
+#[test]
+fn a_wall_beyond_one_of_its_plane_in_line_comes_in_on_the_step_from_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (2.0, -0.75),
+        (5.0, -0.75),
+        (5.0, 0.0),
+        (6.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let over = [0.3, 0.5, 0.5, 2.5, 0.5, 2.5, 0.5, 0.0, 0.0];
+    let under = (0.5 - 0.125) + (0.15 - 0.045);
+    let area = (80.325 + under) * 2f64.sqrt();
+    plate_lines_in_every_pose(
+        &pts,
+        &over,
+        area,
+        under,
+        &[
+            (Hip, [0.0, 0.0, 6.0], [4.0, 4.0, 10.0]),
+            (Hip, [8.0, 0.0, 6.0], [4.0, 4.0, 10.0]),
+            (Hip, [8.0, 8.0, 6.0], [4.0, 4.0, 10.0]),
+            (Hip, [0.0, 8.0, 6.0], [4.0, 4.0, 10.0]),
+            (Hip, [2.0, -0.75, 6.0], [3.5, 0.75, 7.5]),
+            (Hip, [5.0, -0.75, 6.0], [3.5, 0.75, 7.5]),
+            (Ridge, [3.5, 0.75, 7.5], [3.5, 1.5, 7.5]),
+            (Valley, [2.0, 0.0, 6.0], [3.5, 1.5, 7.5]),
+            (Valley, [5.0, 0.0, 6.0], [3.5, 1.5, 7.5]),
+            (Eave, [6.0, -1.25, 5.0], [6.0, -1.0, 5.0]),
+            (WallValley, [6.0, -1.0, 5.0], [6.0, 0.0, 5.0]),
+            (VergeLeft, [6.0, -1.0, 5.0], [6.0, -0.5, 5.5]),
+            (WallValley, [6.0, 0.0, 5.0], [5.0, 0.0, 6.0]),
+            (Eave, [5.5, -0.5, 5.5], [6.0, -0.5, 5.5]),
+            (Valley, [5.5, -0.5, 5.5], [5.0, 0.0, 6.0]),
+        ],
+    );
+}
+
+/// MODEL-012, MODEL-017: a wall that waits between two edges in line and
+/// comes in on its own line takes the place of the steps between them
+/// alike on either side: the piece of the edge in line it comes in at the
+/// end of has no length left, whether that piece lies before it or after
+/// it in the front (plate 4/3/1771 of the plate probe, built only as drawn
+/// and refused mirrored until 2026-12-19).
+///
+/// The house `[0, 10] x [0, 8]` with a bay `[1, 2] x [-0.5, 0]` on its
+/// south wall. Overhangs from `(0, 0)` anticlockwise: 3 on `(0, 0)-(0.5,
+/// 0)`, 0.25 on `(0.5, 0)-(1, 0)`, 1.5 on the bay's west wall, 0.5 on its
+/// front, 2.25 on its east wall, 3 on `(2, 0)-(3, 0)`, 1.5 on `(3, 0)-(10,
+/// 0)` and on `(10, 0)-(10, 2)`, 2 on `(10, 2)-(10, 8)`, 1 north, 0.4
+/// west. 45 degrees, eaves at `6 - overhang`: every plane is at 6 on its
+/// wall line. Above the walls the roof without overhangs: the house's
+/// ridge `(4, 4)-(6, 4)` at 10 and the hips from its corners; the bay's
+/// planes `z = 5 + x` (west), `z = 6.5 + y` (front) and `z = 8 - x` (east)
+/// have the hips from `(1, -0.5)` and `(2, -0.5)` to `(1.5, 0)` at 6.5, the
+/// ridge from there to `(1.5, 0.5)` and the valleys from `(1, 0)` and `(2,
+/// 0)` to it. The roof is the same in every pose.
+#[test]
+fn a_wall_that_comes_in_on_its_line_between_edges_in_line_does_so_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (0.5, 0.0),
+        (1.0, 0.0),
+        (1.0, -0.5),
+        (2.0, -0.5),
+        (2.0, 0.0),
+        (3.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 2.0),
+        (10.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let over = [3.0, 0.25, 1.5, 0.5, 2.25, 3.0, 1.5, 1.5, 2.0, 1.0, 0.4];
+    let lines = [
+        (Ridge, [4.0, 4.0, 10.0], [6.0, 4.0, 10.0]),
+        (Hip, [0.0, 0.0, 6.0], [4.0, 4.0, 10.0]),
+        (Hip, [10.0, 0.0, 6.0], [6.0, 4.0, 10.0]),
+        (Hip, [10.0, 8.0, 6.0], [6.0, 4.0, 10.0]),
+        (Hip, [0.0, 8.0, 6.0], [4.0, 4.0, 10.0]),
+        (Ridge, [1.5, 0.0, 6.5], [1.5, 0.5, 6.5]),
+        (Hip, [1.0, -0.5, 6.0], [1.5, 0.0, 6.5]),
+        (Hip, [2.0, -0.5, 6.0], [1.5, 0.0, 6.5]),
+        (Valley, [1.0, 0.0, 6.0], [1.5, 0.5, 6.5]),
+        (Valley, [2.0, 0.0, 6.0], [1.5, 0.5, 6.5]),
+    ];
+    let mut area = None;
+    for (pose, r, f, _) in every_pose(&pts, &over) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let a = *area.get_or_insert(r.area());
+        assert!(
+            (r.area() - a).abs() <= 1e-9,
+            "{pose}: area {} for {a}",
+            r.area()
+        );
+        for &(kind, a, b) in &lines {
+            let (pa, pb) = (f(a[0], a[1]), f(b[0], b[1]));
+            assert!(
+                covered(&r, kind, [pa.0, pa.1, a[2]], [pb.0, pb.1, b[2]]),
+                "{pose}: no {kind:?} {a:?}-{b:?}"
+            );
+        }
+    }
+}
