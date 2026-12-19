@@ -2486,3 +2486,36 @@ fn a_lower_eave_under_the_overhang_a_dormer_stands_on_stays_whole() {
     assert_eq!(north.len(), 1, "{north:?}");
     assert!((north[0].length() - 4.0).abs() < 1e-9, "{north:?}");
 }
+
+/// MODEL-020 (review own-core-40, to check): a dormer has at most one
+/// finding of each kind also through the calculation the app runs with
+/// the own core, which checks the roof afterwards: the job of
+/// `a_dormer_with_its_front_beside_a_ridge_stands_on_the_face_under_its_front`
+/// (front facing north) has the one `DormerAboveRoof` of its dormer, 3 m,
+/// and none for the building as a whole (before, a second one said the
+/// dormer's ridge, 8.5 m, rose 1.5 m above the house's, 7 m).
+#[test]
+fn a_dormer_above_the_roof_is_told_once_through_the_calculation() {
+    use tectora_core::calc::{Engine, generate_project_with};
+    use tectora_core::check::WarningKind;
+    let w = |x, y, q| (x, y, q, 3.0, 0.0);
+    let house: &[Wall5] = &[
+        w(0.0, 0.0, 45.0),
+        w(10.0, 0.0, 90.0),
+        w(10.0, 8.0, 45.0),
+        w(0.0, 8.0, 90.0),
+    ];
+    let d = gable_dormer((6.0, 4.001), (4.0, 4.001), 7.5);
+    let p = job_of(&[house], &[(&d, (4.0, 4.001))]);
+    let g = generate_project_with(&p, Engine::Own);
+    assert!(g.iter().all(|g| g.calculated_by == Engine::Own));
+    let high: Vec<_> = g
+        .iter()
+        .flat_map(|g| &g.warnings)
+        .filter(|w| w.kind == WarningKind::DormerAboveRoof)
+        .map(|w| (w.dormer, w.value))
+        .collect();
+    assert_eq!(high.len(), 1, "{high:?}");
+    assert_eq!(high[0].0, Some(0), "{high:?}");
+    assert!((high[0].1 - 3.0).abs() < 1e-6, "{high:?}");
+}

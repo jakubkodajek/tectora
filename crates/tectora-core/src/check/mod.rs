@@ -642,7 +642,12 @@ pub fn check_cut(
                     }
                 }
             }
-            w.extend(dormer_above_roof(geo));
+            // The own core tells each dormer above the roof itself, by how
+            // far its end rises above the roof under it (MODEL-020), and a
+            // dormer has one finding of each kind.
+            if geo.calculated_by != crate::calc::Engine::Own {
+                w.extend(dormer_above_roof(geo));
+            }
             if let Some(part) = parts.get(i) {
                 w.extend(merged_materials(part, geo));
                 w.extend(break_on_gable(part));
