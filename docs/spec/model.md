@@ -1150,6 +1150,34 @@ R1_0543, R2_0170, R2_0467, R2_0813, R2_0900, R2_0989), among them the
 plane of a bay's front past the end of the bay's higher side wall, which
 DACAD keeps (above).
 
+Open, the first class (a wall taken without its overhang that still
+carries a plane, 1,238 refused), split 2026-12-19 by what the carrying
+wall does in the sweep of all eave lines: it waits and comes in on its
+own line between edges in line (783; smallest 4/1/1557, 8 walls), it has
+no side and is not put to wait (411; 4/9/3879, two walls in a row both
+lose their sides and the first is not put to wait), it has a side (22),
+it waits and comes in at a corner (13), it waits and never comes in (7),
+mixed (2). Of the 783, by where its line meets the run in line: on the
+side before it (255; 4/3/2395), past the start of that side (248;
+1/9/2160), on the side after it (155; 1557), past the end of that side
+(121; 1/1/729), elsewhere 43 (the other 416 of the 1,238 come in at no
+point in line). 234 have their eave line on the eave line of a wall
+facing the same way (in 1557 the bay's front `x = -1` and the wing's
+west wall's eave line), which the cleanup takes for a side that does not
+grow. By hand on 1557 the wing wall's overhang is the part `x + y > 4`
+of its strip, with a valley from `(-1, 5, 5)` to `(0, 4, 6)` and the
+bay's north plane `10 - y` under it; on 729 the wing's north wall
+(eave 4.5 on `y = 6.5`, past the main north eave line `y = 6.3`) carries
+the triangle `(10, 5) (11.5, 5) (11.5, 6.5)` east of the valley `y = x - 5`
+with the east wall's plane `16 - x`, from `(11.5, 6.5, 4.5)` to
+`(10, 5, 6)`. In both the sweep of all eave lines never has that wall's
+eave as a side: the east walls on one line (`x = 12.5`) are joined into
+one edge and the wing's north wall waits between it and the wing's east
+wall, then comes in at 4.2 on the line of that edge 0.2 past the end of
+its piece. No sub-class has been tied to a change local to the wake: the
+roof the walls want needs the eave outline to keep the passed eave as a
+side from the start, not a different wake.
+
 Decided 2026-12-19 for the class of an overhang that reaches exactly to a
 facing eave line or to the building: within `DRAWN_EPS` it meets it
 (`MODEL-002`), and the plate oracle does not apply. Such a plate is
