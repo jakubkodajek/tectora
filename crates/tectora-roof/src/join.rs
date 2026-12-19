@@ -3268,7 +3268,9 @@ mod tests {
         }
         let low = -f64::NAN;
         let high = f64::NAN;
-        let cases: Vec<(&str, Vec<(f64, f64)>, usize)> = vec![
+        // (name, the runs' spans, how many of the first are asked about)
+        type Case = (&'static str, Vec<(f64, f64)>, usize);
+        let cases: Vec<Case> = vec![
             ("negative NaNs", vec![(low, low); 150], 150),
             ("positive NaNs", vec![(high, high); 150], 150),
             (
