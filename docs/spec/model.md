@@ -1028,7 +1028,38 @@ of the bay, where the walls' roof is at 6 along every wall line (decided
 roof's lines appear, and the refusal stands); of the
 30,000 mixed roofs it refuses 73, among them 2/22/1363, whose west plane
 rises to 14.4 m over a north wall whose plane is at 8.33 on its line. No
-captured roof and no oracle of the repository is refused by it. Tried
+captured roof and no oracle of the repository is refused by it. The 73
+mixed roofs it refuses were all read on 2026-12-19, at the point where
+the face lies highest above the wall's plane: none is right. By what
+lies there they are a neighbour's plane round the wall's corner (26), a
+plane of a wall in another direction (23), a parallel plane of the same
+pitch from a wall further out (19) and the plane of the wall opposite
+(5). Read by hand in full: 2/21/1460 (a 1 m bay whose east side's plane
+runs across to the west corner of its front, 3.995 there where the
+front's is 3.8 and the west side's 3.009), 2/21/1402 (the house's north
+plane runs 0.47 m west over the north wall of a wing, 0.5 above that
+wall's plane, which is the lowest there), 2/22/1888 (the east wall's
+plane lies at 6.5 over the south wall `(3.5,0)-(4.5,0)`, whose own plane
+is at 4.44), 2/21/3732 (a 30 degree side of a bump runs across it over
+the 60 degree side opposite, 0.75 above), 2/23/604 (a 30 degree plane
+runs 1.7 cm past the hip where it should meet the wall line, 1 cm
+above), 2/23/1155 (two walls in one line with planes 1 cm apart, the
+higher running past the notch between them over the lower's line,
+where `MODEL-008` puts a step), 3/21/1225 (the 60 degree south side of a
+0.5 m bump runs over its front, which is lower, and so is the north
+side). In 24 of the 73 the wall's own plane is the lowest of all walls'
+planes there, in the other 49 the face is above the wall's plane and
+another wall's plane is lower still. No exception was added.
+
+Measured and not taken, 2026-12-19: a second bound, that every face lies
+in the band of a wall of its plane (between the perpendiculars at the
+ends of its eave line, open past an inside corner, within its eave line,
+5 mm allowed). On the 54,000 plate roofs it fires on 4,280 of the
+34,970 right ones (and 2,773 of the 9,089 closed ones), where an edge
+of the wavefront has collapsed and the faces beside it run on past
+their walls' ends, as the walls' roof has them; it catches 187 of the
+954 wrong ones. Which collapses a rule carries a plane past is the
+roof itself, so the bound is no cheaper than building it again. Tried
 first without the exceptions for two faces, for a face's edge, for a
 wall's ends and for a closed recess, it refused oracles of the
 repository (the notch whose back's overhang lies over the low side 1 cm
