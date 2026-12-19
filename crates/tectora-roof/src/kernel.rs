@@ -910,6 +910,15 @@ impl State {
             if w.wall.is_some() {
                 self.waiting.retain(|o| o.wall != w.wall);
             }
+            // Where it passes over the step's top: an eave on the upright
+            // face (MODEL-008), as in the slot below.
+            self.out.cuts.push(Cut {
+                loser: s,
+                winner: y,
+                z,
+                p: ac,
+                q: bc,
+            });
             l[h].e = y;
             return true;
         }

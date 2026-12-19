@@ -1023,6 +1023,23 @@ wrong or refused, one refused one wrong (4/1/5282, 20 walls) and two
 wrong ones refused (4/1/5488, 4/3/446); none of 30,000 mixed roofs and
 none of the captured roofs changed.
 
+Outside the walls the passed wall's plane starts on the step's top, as
+the plane that comes in on a step does elsewhere: its lower edge there is
+an eave on the upright cheek (`MODEL-008`), from its valley with the
+plane below to the end of the step. Until 2026-12-19 (math review
+own-core-42, MATH-001) the place was taken with no line on the step's
+top: on 1/3/5799 the eave from `(10 + 5/12, 1/12, 5.5 + 1/12)` to
+`(11.3, 1/12, 5.5 + 1/12)` was missing (eaves 33.9033 for 34.7867 by
+hand), on 1/1/2970 the one from `(6.25, 0.25, 5.75)` to `(7, 0.25, 5.75)`.
+Open: on 1/1/2970 the plane below runs along the cheek as a verge from
+`x = 7.5` to 6.5 and has no line from 6.5 to 6.25, where by hand it has
+a verge only on the outline's step (7.5 to 7.0) and a wall valley from
+7.0 to 6.25, where the cheek rises above it; on 1/3/5799 those lines
+are right. Gate against the roofs before: 114 of 54,000 plates have
+other lines (92 of them right before and after, the eave added; 2 wrong
+before and after), none right wrong or refused, no mixed and no captured
+roof changed.
+
 A wall that waits between two edges in line and comes in on its own
 line takes the place of the steps between them, and the piece of the
 edge in line at whose end it comes in has no length left: that piece
@@ -1380,6 +1397,8 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::notch_sides_that_come_in_with_the_back_at_one_point_keep_their_overhangs_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::the_notch_side_its_roof_closes_below_has_no_overhang_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::of_two_notch_sides_only_the_one_its_roof_closes_below_loses_its_overhang_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::the_plane_that_takes_the_place_of_a_step_has_its_eave_on_the_steps_top`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::the_plane_that_takes_the_place_of_a_step_beside_a_narrow_bay_has_its_eave_on_the_steps_top`
 - Oracle: `crates/tectora-roof/tests/points.rs::an_eave_millimetres_below_another_is_no_lower_roof_under_its_overhang`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::own_core_differs_from_dacad_only_where_listed`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wing_plane_millimetres_under_the_house_overhang_is_one_plane_with_it`

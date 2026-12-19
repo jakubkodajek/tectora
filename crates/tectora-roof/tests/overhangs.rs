@@ -4747,6 +4747,118 @@ fn the_notch_side_its_roof_closes_below_has_no_overhang_in_every_pose() {
     }
 }
 
+/// A plate (45 degrees, every eave at `6 - overhang`, so every plane at 6
+/// on its wall line): a bay `[10, 11] x [0.5, 1.5]` east of a house
+/// `[0, 10] x [0, 6]`, with the house's east wall in two pieces,
+/// `(10, 0)-(10, 0.25)` (overhang 1.5) and `(10, 0.25)-(10, 0.5)` (0.5),
+/// mode 1, seed 3, case 5799. By `MODEL-002` the bay's south eave line
+/// `y = 0.5 - 0.5 t` passes the step `y = 0.25` at `t = 0.5`; what is left
+/// of it loses its length where the long overhang's line `x = 10 + 1.5 t`
+/// passes the front's `x = 11 + 0.3 t`, at `t = 5/6`, `y = 1/12`, and the
+/// step of the eave outline stands there. Plan `10.51·6.5 + 1·7/12 +
+/// 0.8·17/12`, nothing twice. The bay's south plane `5.5 + y` takes the
+/// step's place at `5.5 + 1/12`: its lower edge on the step's top, from
+/// its valley with the east plane `16 - x` (`x = 10 + 5/12`) to the
+/// front's line `x = 11.3`, is an eave on the upright cheek (`MODEL-008`),
+/// and the east plane below runs along the cheek from 4.7, where the front
+/// stands on `x = 11.3`, in a wall valley. Ridges: the house's `(3, 3)-(7,
+/// 3)` at 9 and the bay's `y = 1` from the front's hips (`x = 10.5`) to its
+/// valley with the house's east plane (`x = 9.5`), 5 in all. Valleys: the
+/// bay's south plane with the east plane `y = 10.5 - x` from
+/// `(10 + 5/12, 1/12)` to `(9.5, 1)`, and its north plane `7.5 - y` with
+/// the house's east plane `16 - x` from `(10, 1.5)` to `(9.5, 1)`:
+/// `(11/12 + 0.5)·√3`. Wall valleys: that one, `(1.3 - 5/12)·√2`, and the
+/// house's east plane along the bay's north wall
+/// without overhang from `(10.5, 1.5, 5.5)` to `(10, 1.5, 6)`, `0.5·√2`.
+#[test]
+fn the_plane_that_takes_the_place_of_a_step_has_its_eave_on_the_steps_top() {
+    let pts = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 0.25),
+        (10.0, 0.5),
+        (11.0, 0.5),
+        (11.0, 1.5),
+        (10.0, 1.5),
+        (10.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let over = [0.5, 1.5, 0.5, 0.5, 0.3, 0.0, 0.5, 0.0, 0.01];
+    let defs: Vec<_> = over.iter().map(|&o| (eave(45.0, 6.0 - o), o)).collect();
+    let r = build(&pts, &defs).unwrap();
+    let (s2, s3) = (2f64.sqrt(), 3f64.sqrt());
+    let y = 1.0 / 12.0;
+    let mut c = Case::new("1/3/5799".into());
+    c.eq(
+        "area",
+        r.area(),
+        (10.51 * 6.5 + 7.0 / 12.0 + 0.8 * 17.0 / 12.0) * s2,
+    );
+    c.eq("twice", r.under_overhangs, 0.0);
+    c.len(&r, Ridge, 5.0);
+    c.len(&r, Valley, (11.0 / 12.0 + 0.5) * s3);
+    c.len(&r, WallValley, (1.3 - 5.0 / 12.0 + 0.5) * s2);
+    let mut rep = Report::default();
+    rep.add(c);
+    rep.finish("1/3/5799");
+    assert!(
+        covered(
+            &r,
+            Eave,
+            [10.0 + 5.0 / 12.0, y, 5.5 + y],
+            [11.3, y, 5.5 + y]
+        ),
+        "no eave on the step's top"
+    );
+    assert!(
+        covered(
+            &r,
+            WallValley,
+            [11.3, y, 4.7],
+            [10.0 + 5.0 / 12.0, y, 5.5 + y]
+        ),
+        "no wall valley along the cheek"
+    );
+}
+
+/// Plate 1/1/2970: a bay `[6, 7] x [0.5, 1]` east of a house `[0, 6] x
+/// [0, 8]` whose east wall is in pieces, the first `(6, 0)-(6, 0.25)` with
+/// an overhang of 1.5, the bay's south wall 0.3. The piece `(6, 0.25)-(6,
+/// 0.5)` (0.3) loses its side at `t = 5/6`, where what is left of the bay's
+/// south eave line lies within the step: the step stays at `y = 0.25`.
+/// Plan `7.8·10.3 + 1.2·1.05 + 0.7·0.75 + 0.2·1 = 82.325`, nothing twice.
+/// The bay's south plane `5.5 + y` takes the step's place at 5.75, `x`
+/// 6.25 (its valley with the east plane `12 - x`) to 7 (the front's
+/// line, no overhang): an eave on the step's top.
+#[test]
+fn the_plane_that_takes_the_place_of_a_step_beside_a_narrow_bay_has_its_eave_on_the_steps_top() {
+    let pts = [
+        (0.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 0.25),
+        (6.0, 0.5),
+        (7.0, 0.5),
+        (7.0, 1.0),
+        (6.0, 1.0),
+        (6.0, 2.0),
+        (6.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let over = [0.8, 1.5, 0.5, 0.3, 0.0, 0.0, 0.5, 0.3, 1.5, 1.5];
+    let defs: Vec<_> = over.iter().map(|&o| (eave(45.0, 6.0 - o), o)).collect();
+    let r = build(&pts, &defs).unwrap();
+    let mut c = Case::new("1/1/2970".into());
+    c.eq("area", r.area(), 82.325 * 2f64.sqrt());
+    c.eq("twice", r.under_overhangs, 0.0);
+    let mut rep = Report::default();
+    rep.add(c);
+    rep.finish("1/1/2970");
+    assert!(
+        covered(&r, Eave, [6.25, 0.25, 5.75], [7.0, 0.25, 5.75]),
+        "no eave on the step's top"
+    );
+}
+
 /// A notch `[9.6, 10] x [1, 3]` in the east side whose sides' eave lines
 /// lie on each other (`y = 1.5`: the south side `(10, 1)-(9.6, 1)` at 60
 /// degrees with an overhang of 0.5, the north side `(9.6, 3)-(10, 3)` at
