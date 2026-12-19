@@ -2044,7 +2044,7 @@ fn seen(
             let (a, b) = (poly[i], poly[(i + 1) % n]);
             let e = b - a;
             let det = d.cross(e);
-            if det.abs() <= PARALLEL_EPS * (dlen * e.dot(e).sqrt()).max(POINT_EPS) {
+            if runs_along(p0, d, a, b) {
                 // Along the side: its ends are where anything changes.
                 if dlen > POINT_EPS {
                     for q in [a, b] {
@@ -2086,9 +2086,7 @@ fn seen(
             cross(&mut cuts, plan);
             // Where the line passes through the plane.
             let (h0, h1) = (l.a[2] - plane.at(p0), l.b[2] - plane.at(p1));
-            if (h0 > 0.0) != (h1 > 0.0) && (h0 - h1).abs() > 0.0 {
-                cuts.push(h0 / (h0 - h1));
-            }
+            cuts.extend(through(h0, h1));
         }
     }
     for hole in my_holes.iter().filter_map(|&k| holes.get(k)) {
@@ -2392,6 +2390,26 @@ fn seen(
         }
     }
     out
+}
+
+/// Whether the side `a`-`b` of an outline runs along the line from `p0`
+/// along `d` (in plan): parallel to it, or with both its ends on it (to
+/// `POINT_EPS`), however small its angle with it, since where such a side
+/// would cross the line is rounding noise (MATH-003 of own-core-40).
+fn runs_along(p0: V2, d: V2, a: V2, b: V2) -> bool {
+    let e = b - a;
+    let dlen = d.len();
+    let on = |q: V2| (q - p0).cross(d).abs() <= POINT_EPS * dlen;
+    d.cross(e).abs() <= PARALLEL_EPS * (dlen * e.dot(e).sqrt()).max(POINT_EPS) || (on(a) && on(b))
+}
+
+/// Where (0 to 1) a line `h0` above a plane at one end and `h1` at the
+/// other passes through it. A line both of whose ends are within
+/// `SURFACE_EPS` of the plane lies in it and passes through nowhere: the
+/// signs of rounding noise there decide nothing (MATH-003 of own-core-40).
+fn through(h0: f64, h1: f64) -> Option<f64> {
+    ((h0 > 0.0) != (h1 > 0.0) && (h0 - h1).abs() > 0.0 && h0.abs().max(h1.abs()) > SURFACE_EPS)
+        .then(|| h0 / (h0 - h1))
 }
 
 /// The overlap of two lines that lie on one line in space, along `a`
@@ -2908,6 +2926,54 @@ mod tests {
     /// hip, named first in MODEL-010, stays alone. Starting at the hip's
     /// own start and ending 4 mm beside its end, the valley meets the hip
     /// there and runs apart from it: no pair, both lines stay.
+    #[test]
+    fn a_line_lying_in_a_plane_does_not_pass_through_it() {
+        // Its two ends in the plane up to rounding, of either sign, and
+        // either way round (MATH-003 of own-core-40: 4.4e-16 and
+        // -1.8e-15 put a cut at 0.2 of a valley in its own plane).
+        for (h0, h1) in [
+            (4.4e-16, -1.8e-15),
+            (-1.8e-15, 4.4e-16),
+            (-4.4e-16, 1.8e-15),
+            (1e-9, -1e-9),
+            (0.0, -1e-12),
+            (SURFACE_EPS, -SURFACE_EPS),
+        ] {
+            assert_eq!(through(h0, h1), None, "{h0} {h1}");
+        }
+        // A line that leaves the plane is cut where it passes through:
+        // 1 mm above at one end, 3 mm below at the other, at 1 / 4.
+        assert_eq!(through(1e-3, -3e-3), Some(0.25));
+        assert_eq!(through(-3e-3, 1e-3), Some(0.75));
+        // One end in the plane, the other 2 µm below: no cut inside it.
+        assert_eq!(through(0.0, -2e-6).filter(|t| *t > 0.0 && *t < 1.0), None);
+    }
+
+    #[test]
+    fn a_side_on_a_line_runs_along_it_at_any_angle() {
+        // A line 1.0345 m long, and the side of a face from its start to
+        // 1.9e-9 m beside its end (MATH-003 of own-core-40: taken as
+        // crossing, it cut the line 1.1 µm from its start, and that
+        // stretch was lost as drawn and kept when moved).
+        let (p0, p1) = (
+            V2::new(11.687408854223618, 8.02173013069373),
+            V2::new(11.492382377645207, 9.037730130693731),
+        );
+        let d = p1 - p0;
+        let off = V2::new(11.492382375731202, 9.03773013032605);
+        assert!(runs_along(p0, d, p0, off));
+        assert!(runs_along(p0, d, off, p0));
+        // Moved by (1, 0), and with the side's ends 0.9e-7 m off on
+        // either side of the line.
+        let one = V2::new(1.0, 0.0);
+        assert!(runs_along(p0 + one, d, p0 + one, off + one));
+        let n = d.unit().map(V2::left).expect("a line with a length");
+        assert!(runs_along(p0, d, p0 + n * 0.9e-7, p1 - n * 0.9e-7));
+        // A side that leaves the line by more than that crosses it.
+        assert!(!runs_along(p0, d, p0 + n * 2e-7, p1 - n * 2e-7));
+        assert!(!runs_along(p0, d, p0, p0 + n));
+    }
+
     #[test]
     fn lines_that_meet_at_an_end_are_not_side_by_side() {
         let hip = line(0, LineKind::Hip, [0.0, 0.0, 3.0], [1.0, 0.0, 3.5]);

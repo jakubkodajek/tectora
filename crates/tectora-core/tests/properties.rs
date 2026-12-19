@@ -1342,7 +1342,9 @@ proptest! {
     /// MODEL-012 (review own-core-39 MATH-001): a job with dormers moved
     /// by a metre or by a nanometre has the same area and the same total
     /// of every line code; by the own core to rounding, by the port to
-    /// DACAD's resolution.
+    /// DACAD's resolution. Line totals to 0.1 µm since a line in a plane
+    /// is no longer cut by the sign of rounding noise (own-core-40
+    /// MATH-003: on 71,082 random jobs the largest difference is 0.07 µm).
     #[test]
     fn moving_a_dormer_job_changes_no_total(p in turned_dormer_project()) {
         // About the own core: the port gives DACAD's result, which moves
@@ -1352,7 +1354,7 @@ proptest! {
         if support::engine() != tectora_core::calc::Engine::Own {
             return Ok(());
         }
-        let (line_tol, area_tol) = (1e-6, 1e-6);
+        let (line_tol, area_tol) = (1e-7, 1e-6);
         for dx in [1.0, 1e-9] {
             let q = transform(&p, |v| Point2::new(v.x + dx, v.y), |a| a);
             let (a, b) = poses(&p, &q)?;
