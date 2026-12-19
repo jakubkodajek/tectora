@@ -58,15 +58,49 @@ impl Engine {
 /// owner's decision (ADR-0014): until then the port ships.
 pub const DEFAULT_ENGINE: Engine = Engine::Port;
 
+thread_local! {
+    /// The engine a test asked for on this thread ([`with_engine`]);
+    /// `None`, always outside tests: [`DEFAULT_ENGINE`].
+    static ENGINE_FOR_TESTS: std::cell::Cell<Option<Engine>> = const { std::cell::Cell::new(None) };
+}
+
+/// The engine [`generate_project`] and [`wall_area`] calculate by on this
+/// thread: [`DEFAULT_ENGINE`] unless a test runs inside [`with_engine`].
+pub fn current_engine() -> Engine {
+    ENGINE_FOR_TESTS
+        .with(std::cell::Cell::get)
+        .unwrap_or(DEFAULT_ENGINE)
+}
+
+/// For tests only: runs `f` with every calculation it starts on this
+/// thread through [`generate_project`] (and [`wall_area`]) by `engine`,
+/// so a test reads what the consumers that take no engine argument (the
+/// report, the breakdown, the stored result, the roof check, the MCP
+/// tools) show for a roof of that core. The engine before is put back
+/// afterwards, also when `f` panics. The shipping engine stays
+/// [`DEFAULT_ENGINE`]: nothing outside tests calls this.
+#[doc(hidden)]
+pub fn with_engine<T>(engine: Engine, f: impl FnOnce() -> T) -> T {
+    struct Back(Option<Engine>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            ENGINE_FOR_TESTS.with(|e| e.set(self.0));
+        }
+    }
+    let _back = Back(ENGINE_FOR_TESTS.with(|e| e.replace(Some(engine))));
+    f()
+}
+
 /// Generates every part of the project with its dormers, windows and
-/// chimneys applied, one geometry per part, by [`DEFAULT_ENGINE`].
+/// chimneys applied, one geometry per part, by [`current_engine`]
+/// ([`DEFAULT_ENGINE`] outside tests).
 ///
 /// Parts entered clockwise are generated as their counter-clockwise
 /// equivalent (face edge indices still refer to the part as given). Input
 /// that [`Project::validate`] rejects is left out instead of producing NaN:
 /// an invalid part gets an empty geometry.
 pub fn generate_project(project: &Project) -> Vec<RoofGeometry> {
-    generate_project_with(project, DEFAULT_ENGINE)
+    generate_project_with(project, current_engine())
 }
 
 /// [`generate_project`] by the roof core `engine`: tests and tools name

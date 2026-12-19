@@ -16,7 +16,7 @@ use crate::result::RoofGeometry;
 /// ([`depart`]), that building's walls are measured under the roof it got
 /// ([`wall_area_under`]), the same way the wall stage measures them.
 pub fn wall_area(project: &Project) -> Option<f64> {
-    wall_area_with(project, super::DEFAULT_ENGINE)
+    wall_area_with(project, super::current_engine())
 }
 
 /// [`wall_area`] under the roofs the roof core `engine` gives
