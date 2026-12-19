@@ -3250,10 +3250,15 @@ mod tests {
     }
 
     /// INP-004: every pair the reach in x gives is counted, also those of
-    /// a run whose start is NaN of either sign. 150 runs, a third from 0
-    /// to 1, a third with a negative NaN start (paired with every later
-    /// line) and a third with a positive one: the pairs given are at
-    /// least as many as the steps counted.
+    /// a run whose start is NaN of either sign, in each way such a pair is
+    /// found: the calls for the lines asked about give at least as many
+    /// steps as pairs. 150 runs with a negative NaN start (each paired with
+    /// every later line), 150 with a positive one (with every later NaN);
+    /// 75 runs 2 m apart before 75 with a negative NaN start (each of the
+    /// first paired with the 75 NaNs alone); 75 runs from 0 to 1 before 75
+    /// with a positive NaN start (each of the first paired with the later
+    /// runs and the 75 NaNs); and 150 runs, a third from 0 to 1, a third
+    /// with a negative NaN start and a third with a positive one.
     #[test]
     fn lines_paired_through_a_nan_start_are_counted() {
         use std::sync::atomic::{AtomicU64, Ordering};
@@ -3261,24 +3266,55 @@ mod tests {
         fn charge(n: u64) {
             STEPS.fetch_add(n, Ordering::Relaxed);
         }
-        let spans: Vec<(f64, f64)> = (0..150)
-            .map(|i| match i % 3 {
-                0 => (-f64::NAN, -f64::NAN),
-                1 => (f64::NAN, f64::NAN),
-                _ => (0.0, 1.0),
-            })
-            .collect();
-        let pairs = crate::work::metered(charge, || {
+        let low = -f64::NAN;
+        let high = f64::NAN;
+        let cases: Vec<(&str, Vec<(f64, f64)>, usize)> = vec![
+            ("negative NaNs", vec![(low, low); 150], 150),
+            ("positive NaNs", vec![(high, high); 150], 150),
+            (
+                "runs before negative NaNs",
+                (0..150)
+                    .map(|i| {
+                        if i < 75 {
+                            (2.0 * i as f64, 2.0 * i as f64 + 1.0)
+                        } else {
+                            (low, low)
+                        }
+                    })
+                    .collect(),
+                75,
+            ),
+            (
+                "runs before positive NaNs",
+                (0..150)
+                    .map(|i| if i < 75 { (0.0, 1.0) } else { (high, high) })
+                    .collect(),
+                75,
+            ),
+            (
+                "mixed",
+                (0..150)
+                    .map(|i| match i % 3 {
+                        0 => (low, low),
+                        1 => (high, high),
+                        _ => (0.0, 1.0),
+                    })
+                    .collect(),
+                150,
+            ),
+        ];
+        for (name, spans, asked) in cases {
             let mut reach = XReach::new(&spans, 2.0 * DRAWN_EPS);
-            (0..spans.len())
-                .map(|i| reach.of(i).len() as u64)
-                .sum::<u64>()
-        });
-        let steps = STEPS.load(Ordering::Relaxed);
-        assert!(
-            pairs > 0 && steps >= pairs,
-            "{steps} steps for {pairs} pairs"
-        );
+            STEPS.store(0, Ordering::Relaxed);
+            let pairs = crate::work::metered(charge, || {
+                (0..asked).map(|i| reach.of(i).len() as u64).sum::<u64>()
+            });
+            let steps = STEPS.load(Ordering::Relaxed);
+            assert!(
+                pairs > 0 && steps >= pairs,
+                "{name}: {steps} steps for {pairs} pairs"
+            );
+        }
     }
 
     /// INP-004: a thousand hips 1 m long, each 2 m on in x from the one
