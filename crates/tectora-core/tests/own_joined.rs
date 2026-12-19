@@ -2239,3 +2239,198 @@ fn a_dormer_with_no_roof_above_its_host_plane_says_so() {
         assert!((none[0].value - 2.0).abs() < 1e-9, "{pose}: {none:?}");
     }
 }
+
+/// The length of the lines of `g` that lie level at height `z` on the
+/// vertical plane `n . (x, y) = c` (m), and the largest `DormerAboveRoof`
+/// of dormer 0.
+fn level_on(g: &[tectora_core::roof::RoofGeometry], n: (f64, f64), c: f64, z: f64) -> f64 {
+    g.iter()
+        .flat_map(|g| &g.lines)
+        .filter(|l| {
+            [l.a, l.b]
+                .iter()
+                .all(|v| (v[2] - z).abs() < 1e-6 && (n.0 * v[0] + n.1 * v[1] - c).abs() < 1e-6)
+        })
+        .map(|l| l.length())
+        .sum()
+}
+
+fn above_roof(g: &[tectora_core::roof::RoofGeometry]) -> Vec<f64> {
+    g.iter()
+        .flat_map(|g| &g.warnings)
+        .filter(|w| {
+            w.kind == tectora_core::check::WarningKind::DormerAboveRoof && w.dormer == Some(0)
+        })
+        .map(|w| w.value)
+        .collect()
+}
+
+/// A gable dormer 2 m wide with cheeks at 45 degrees from `eave` m, no
+/// overhang, its front from `a` to `b` (the dormer lies on the left of
+/// that), its cheeks running back square to it.
+fn gable_dormer(a: (f64, f64), b: (f64, f64), eave: f64) -> Vec<DormerWall> {
+    let back = (b.1 - a.1).atan2(b.0 - a.0) + std::f64::consts::FRAC_PI_2;
+    let to_front = back + std::f64::consts::PI;
+    vec![
+        (a.0, a.1, 45.0, eave, 0.0, Some(to_front)),
+        (a.0, a.1, 90.0, eave, 0.0, None),
+        (b.0, b.1, 45.0, eave, 0.0, Some(back)),
+    ]
+}
+
+/// MODEL-020 (review own-core-40 CODE-001): of two faces as high over the
+/// point a hair behind a dormer's front middle (here on a ridge), the
+/// dormer stands on the one under its front. A gable house of 10 x 8 m at
+/// 45 degrees from 3 m (south plane `3 + y`, north plane `11 - y`, ridge
+/// y = 4 at 7 m); a gable dormer 2 m wide (x from 4 to 6) from 7.5 m, its
+/// ridge 8.5 m on x = 5, its front 1 mm north of the ridge facing north
+/// and its cheeks running south, so the point 1 mm behind the front
+/// middle is (5, 4) on the ridge. It stands on the north plane, carried on
+/// past the ridge: its cheeks' eaves meet it on y = 3.5, its ridge on
+/// y = 2.5, so its ridge runs from y = 4.001 to 2.5, 1.501 m, and its end
+/// (valleys from (4, 3.5, 7.5) to (5, 2.5, 8.5)) stands above the south
+/// plane by at most `8.5 - (3 + 2.5)` = 3 m. On the south plane it would
+/// never come down and would run to the south eave. The same mirrored in
+/// the ridge (front 1 mm south of it facing south: the south plane, ridge
+/// from y = 3.999 to 5.5), so a choice that does not ask which face lies
+/// under the front gets one of the two wrong whatever order the faces
+/// come in.
+#[test]
+fn a_dormer_with_its_front_beside_a_ridge_stands_on_the_face_under_its_front() {
+    let w = |x, y, q| (x, y, q, 3.0, 0.0);
+    let house: &[Wall5] = &[
+        w(0.0, 0.0, 45.0),
+        w(10.0, 0.0, 90.0),
+        w(10.0, 8.0, 45.0),
+        w(0.0, 8.0, 90.0),
+    ];
+    for (front, a, b) in [
+        ("north", (6.0, 4.001), (4.0, 4.001)),
+        ("south", (4.0, 3.999), (6.0, 3.999)),
+    ] {
+        let d = gable_dormer(a, b, 7.5);
+        let p = job_of(&[house], &[(&d, b)]);
+        for pose in ["drawn", "moved", "turned", "mirrored"] {
+            let q = if pose == "drawn" {
+                p.clone()
+            } else {
+                in_pose(&p, pose)
+            };
+            let g = generate_project(&q)
+                .unwrap_or_else(|e| panic!("{front}, {pose}: the own core refuses it: {e:?}"));
+            if pose == "drawn" {
+                let ridge = level_on(&g, (1.0, 0.0), 5.0, 8.5);
+                assert!(
+                    (ridge - 1.501).abs() < 1e-6,
+                    "{front}: dormer ridge {ridge}"
+                );
+            }
+            let high = above_roof(&g);
+            assert_eq!(high.len(), 1, "{front}, {pose}: {high:?}");
+            assert!((high[0] - 3.0).abs() < 1e-6, "{front}, {pose}: {high:?}");
+        }
+    }
+}
+
+/// MODEL-020 (review own-core-40 CODE-001): the same on a hip. A hip house
+/// of 12 x 8 m at 45 degrees from 3 m (south plane `3 + y`, west plane
+/// `3 + x`, their hip y = x); a gable dormer 2 m wide from 6 m (ridge 7 m)
+/// with its front facing south on y = 2.499 from x = 1.5 to 3.5, running
+/// north, so the point 1 mm behind its front middle is (2.5, 2.5) on the
+/// hip. It stands on the south plane: its cheeks' eaves meet it on y = 3,
+/// its ridge on y = 4, so its ridge (x = 2.5) runs from y = 2.499 to 4,
+/// 1.501 m. Its end west of the hip, the valley from (1.5, 3, 6) to
+/// (2.5, 4, 7), is `z - (3 + x)` = 1.5 m above the west plane all along,
+/// the most of it. On the west plane (3 + x, lower there than its ridge
+/// all the way north) it would run to the north eave. The same with the
+/// dormer mirrored in the hip (front facing west on x = 2.499 from
+/// y = 3.5 to 1.5, running east): the west plane, ridge on y = 2.5 from
+/// x = 2.499 to 4.
+#[test]
+fn a_dormer_with_its_front_beside_a_hip_stands_on_the_face_under_its_front() {
+    let w = |x, y| (x, y, 45.0, 3.0, 0.0);
+    let house: &[Wall5] = &[w(0.0, 0.0), w(12.0, 0.0), w(12.0, 8.0), w(0.0, 8.0)];
+    for (front, a, b, n, c) in [
+        ("south", (1.5, 2.499), (3.5, 2.499), (1.0, 0.0), 2.5),
+        ("west", (2.499, 3.5), (2.499, 1.5), (0.0, 1.0), 2.5),
+    ] {
+        let d = gable_dormer(a, b, 6.0);
+        let p = job_of(&[house], &[(&d, b)]);
+        for pose in ["drawn", "moved", "turned", "mirrored"] {
+            let q = if pose == "drawn" {
+                p.clone()
+            } else {
+                in_pose(&p, pose)
+            };
+            let g = generate_project(&q)
+                .unwrap_or_else(|e| panic!("{front}, {pose}: the own core refuses it: {e:?}"));
+            if pose == "drawn" {
+                let ridge = level_on(&g, n, c, 7.0);
+                assert!(
+                    (ridge - 1.501).abs() < 1e-6,
+                    "{front}: dormer ridge {ridge}"
+                );
+            }
+            let high = above_roof(&g);
+            assert_eq!(high.len(), 1, "{front}, {pose}: {high:?}");
+            assert!((high[0] - 1.5).abs() < 1e-6, "{front}, {pose}: {high:?}");
+        }
+    }
+}
+
+/// MODEL-020 (review own-core-40 CODE-001): of the faces of two buildings
+/// over the point behind a dormer's front middle the dormer stands on the
+/// highest, in whichever order the buildings are drawn. The job of
+/// `a_dormer_leaves_a_lower_buildings_roof_under_the_overhang_it_stands_on`
+/// with building B (its hip roof running under A's south overhang, 2.0 to
+/// 2.23 m under A's 3.0 to 3.19 m at the point (5, -0.399)) drawn before
+/// A: the dormer stands on A's overhang all the same, so A has
+/// `90 / cos 25 - 3.816594 / cos 25 + 3.816594 / cos 10` m² and B its
+/// whole 11.6 / cos 30 m², with that derivation.
+#[test]
+fn a_dormer_over_two_buildings_stands_on_the_higher_in_either_order() {
+    use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
+    let a_walls: &[Wall5] = &[
+        (0.0, 0.0, 25.0, 3.0, 0.5),
+        (10.0, 0.0, 90.0, 3.0, 0.0),
+        (10.0, 8.0, 25.0, 3.0, 0.5),
+        (0.0, 8.0, 90.0, 3.0, 0.0),
+    ];
+    let b_walls: &[Wall5] = &[
+        (3.0, -3.0, 30.0, 2.0, 0.0),
+        (7.0, -3.0, 30.0, 2.0, 0.0),
+        (7.0, -0.1, 30.0, 2.0, 0.0),
+        (3.0, -0.1, 30.0, 2.0, 0.0),
+    ];
+    let (a, b) = (25f64.to_radians().tan(), 10f64.to_radians().tan());
+    let cos = |deg: f64| deg.to_radians().cos();
+    let plan = 2.0 * ((0.6 + 0.4 * b - 0.5 * a) / (a - b) + 0.4);
+    let want_a = 90.0 / cos(25.0) - plan / cos(25.0) + plan / cos(10.0);
+    let want_b = 11.6 / cos(30.0);
+    for (order, parts, ia, ib) in [
+        ("A first", [a_walls, b_walls], 0, 1),
+        ("B first", [b_walls, a_walls], 1, 0),
+    ] {
+        let mut p = job_of(&parts, &[]);
+        let mut d = default_params(DormerKind::Shed, Point2::new(4.0, -0.4), 0.0, 3.6);
+        d.width = 2.0;
+        d.front_pitch_deg = 10.0;
+        d.side_overhang = 0.0;
+        d.overhang = 0.0;
+        p.dormers.push(build_dormer(&d));
+        let g = generate_project(&p)
+            .unwrap_or_else(|e| panic!("{order}: the own core refuses it: {e:?}"));
+        let area: Vec<f64> = g
+            .iter()
+            .map(|g| g.faces.iter().map(|f| f.area).sum())
+            .collect();
+        assert!(
+            (area[ia] - want_a).abs() < 1e-6,
+            "{order}: {area:?}, A {want_a}"
+        );
+        assert!(
+            (area[ib] - want_b).abs() < 1e-6,
+            "{order}: {area:?}, B {want_b}"
+        );
+    }
+}

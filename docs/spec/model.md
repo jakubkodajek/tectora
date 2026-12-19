@@ -1569,6 +1569,9 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_level_dormer_end_above_the_roof_that_its_face_rises_from_is_an_eave`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_level_dormer_end_above_the_roof_that_its_face_falls_away_from_is_a_shed_top`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_with_no_roof_above_its_host_plane_says_so`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_with_its_front_beside_a_ridge_stands_on_the_face_under_its_front`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_with_its_front_beside_a_hip_stands_on_the_face_under_its_front`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_over_two_buildings_stands_on_the_higher_in_either_order`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_leaves_a_lower_buildings_roof_under_the_overhang_it_stands_on`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_footprint_keeps_what_a_lower_face_hides_under_the_roof_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::what_the_dormers_take_adds_up_to_what_the_faces_lose`
