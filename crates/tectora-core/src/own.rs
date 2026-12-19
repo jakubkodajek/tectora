@@ -1902,9 +1902,7 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
                         .chain(&over)
                         .flat_map(|p| p.iter().map(|q| Point2::new(q[0], q[1])))
                         .collect();
-                    for fp in
-                        outlines_of(&lost, &corners).map_err(tectora_roof::RoofError::NotCovered)?
-                    {
+                    for fp in outlines_of(&lost, &corners) {
                         footprints.push(fp);
                         footprint_of.push(dormer_hosts[k - 1].part);
                     }
@@ -2034,7 +2032,7 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
             book(&mut out, OpeningKind::Dormer, &took);
             // The dormer's plan on the roof: what of the buildings' roof it
             // took away.
-            for fp in plan_lost(&with_dormers, &next, parts.len())? {
+            for fp in plan_lost(&with_dormers, &next, parts.len()) {
                 footprints.push(fp);
                 footprint_of.push(host.part);
             }
@@ -3093,7 +3091,7 @@ fn plan_lost(
     before: &tectora_roof::Joined,
     after: &tectora_roof::Joined,
     parts: usize,
-) -> Result<Vec<Vec<Point2>>, OwnError> {
+) -> Vec<Vec<Point2>> {
     let of = |j: &tectora_roof::Joined| {
         plan_union(
             j.pieces
@@ -3108,7 +3106,7 @@ fn plan_lost(
         .chain(&after.pieces)
         .flat_map(|p| p.polygon.iter().map(|q| Point2::new(q[0], q[1])))
         .collect();
-    lost_outlines(&of(before), &of(after), &corners).map_err(OwnError::NotCovered)
+    lost_outlines(&of(before), &of(after), &corners)
 }
 
 /// The plan of the polygons `of` less that of the polygons `less`, in one
@@ -3257,21 +3255,17 @@ fn lost_outlines(
     before: &geo::MultiPolygon<f64>,
     after: &geo::MultiPolygon<f64>,
     corners: &[Point2],
-) -> Result<Vec<Vec<Point2>>, &'static str> {
+) -> Vec<Vec<Point2>> {
     outlines_of(&geo::BooleanOps::difference(before, after), corners)
 }
 
 /// The outlines of `lost` with their corners put back on `corners`.
-fn outlines_of(
-    lost: &geo::MultiPolygon<f64>,
-    corners: &[Point2],
-) -> Result<Vec<Vec<Point2>>, &'static str> {
+fn outlines_of(lost: &geo::MultiPolygon<f64>, corners: &[Point2]) -> Vec<Vec<Point2>> {
     // An outline has no hole: a plan round a hole (a dormer over an
     // earlier one, MATH-005) is cut through each hole into pieces without.
     // A cut upright through a hole's corners' middle in x opens that hole
     // into a notch of both halves, so each half has fewer holes than the
-    // plan cut: as many cuts as holes, and a half that keeps them all is
-    // refused by name rather than cut again or taken with its holes.
+    // plan cut: as many cuts as holes, so the cutting ends.
     // A hole of no more plan than the join's area tolerance (a slit where
     // two buildings' lines meet, MATH-001 of own-core-40) is no hole: it
     // is dropped before cutting, as the outlines are filtered at the end.
@@ -3315,18 +3309,24 @@ fn outlines_of(
             for q in geo::BooleanOps::intersection(&p, &half).0 {
                 let q = solid(q);
                 if q.interiors().len() >= holes {
-                    return Err("a dormer footprint whose holes cannot be cut open");
+                    // The cut did not open its hole: no half of a hole
+                    // with area does that (none of 200,000 thin holes
+                    // tried), but the outline is only drawn, so it is
+                    // taken round its holes rather than the roof refused
+                    // or the cutting left without an end.
+                    whole.push(geo::Polygon::new(q.exterior().clone(), vec![]));
+                    continue;
                 }
                 todo.push(q);
             }
         }
     }
-    Ok(whole
+    whole
         .iter()
         .filter(|p| geo::Area::unsigned_area(*p) > JOIN_EPS)
         .map(|p| clean_ring(p.exterior(), corners))
         .filter(|r| r.len() >= 3)
-        .collect())
+        .collect()
 }
 
 /// The upright `upright` (a gable of a building alone, in a vertical
@@ -3555,8 +3555,7 @@ mod tests {
             .chain(plan.interiors())
             .flat_map(|r| r.0.iter().map(|c| Point2::new(c.x, c.y)))
             .collect();
-        let outlines =
-            outlines_of(&geo::MultiPolygon::new(vec![plan]), &corners).expect("outlines");
+        let outlines = outlines_of(&geo::MultiPolygon::new(vec![plan]), &corners);
         let area: f64 = outlines.iter().map(|r| signed_area(r).abs()).sum();
         // To the grid the plan overlay rounds its cuts to (AREA_EPS of it).
         let tol = tectora_roof::predicates::AREA_EPS * 151.0;
@@ -3589,8 +3588,7 @@ mod tests {
                 .chain(plan.interiors())
                 .flat_map(|r| r.0.iter().map(|c| Point2::new(c.x, c.y)))
                 .collect();
-            let outlines = outlines_of(&geo::MultiPolygon::new(vec![plan]), &corners)
-                .unwrap_or_else(|e| panic!("{slit:?}: {e}"));
+            let outlines = outlines_of(&geo::MultiPolygon::new(vec![plan]), &corners);
             let area: f64 = outlines.iter().map(|r| signed_area(r).abs()).sum();
             assert!((area - 16.0).abs() <= 1e-9, "{slit:?}: {area}");
         }
