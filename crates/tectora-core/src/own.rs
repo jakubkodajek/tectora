@@ -2612,15 +2612,15 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
 }
 
 /// The lines of one part's result whole: pieces of one code that lie on
-/// one straight line in space (within `POINT_EPS`) and share an end are
-/// one line, from the one's far end to the other's, wherever the join
+/// one straight line in space (within `SURFACE_EPS`, the longer one's
+/// line) and share an end are one line, from the one's far end to the other's, wherever the join
 /// parted them and whatever faces lie beside each piece (MODEL-025). The
 /// count of a code is then its straight lines; its length is unchanged.
 /// Each line stays where its first piece was in the list. The ends are
 /// paired by a sweep in x, so the work grows with the pairs of ends
-/// within `POINT_EPS`, not with all pairs of lines.
+/// within `SURFACE_EPS`, not with all pairs of lines.
 fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
-    use tectora_roof::predicates::POINT_EPS;
+    use tectora_roof::predicates::{POINT_EPS, SURFACE_EPS};
     let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
     let len = |v: [f64; 3]| v[0].hypot(v[1]).hypot(v[2]);
     let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -2637,19 +2637,26 @@ fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
         let n = l.length();
         n.is_finite() && n > POINT_EPS && l.a.iter().chain(&l.b).all(|v| v.is_finite())
     };
-    // One straight line on from the other's end: on its line, on the
-    // far side of the shared end.
+    // One straight line on from the other's end: on the longer one's
+    // line (a short piece's direction is the less certain), on the far
+    // side of the shared end, within SURFACE_EPS: the join leaves the
+    // ends of its pieces up to a micrometre apart.
     let runs_on = |x: &RoofLine, y: &RoofLine| {
         if x.kind != y.kind || x.side != y.side || !usable(x) || !usable(y) {
             return false;
         }
+        let (x, y) = if y.length() > x.length() {
+            (y, x)
+        } else {
+            (x, y)
+        };
         let n = x.length();
         let ((ta, oa), (tb, ob)) = (from(x, y.a), from(x, y.b));
-        if !(oa <= POINT_EPS && ob <= POINT_EPS) {
+        if !(oa <= SURFACE_EPS && ob <= SURFACE_EPS) {
             return false;
         }
         let (lo, hi) = (ta.min(tb), ta.max(tb));
-        lo >= n - POINT_EPS || hi <= POINT_EPS
+        lo >= n - SURFACE_EPS || hi <= SURFACE_EPS
     };
     let n = lines.len();
     let mut root: Vec<usize> = (0..n).collect();
@@ -2671,10 +2678,10 @@ fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
         let (p, i) = ends[k];
         for &(q, j) in ends[k + 1..]
             .iter()
-            .take_while(|e| e.0[0] - p[0] <= POINT_EPS)
+            .take_while(|e| e.0[0] - p[0] <= SURFACE_EPS)
         {
             crate::work::tick(1);
-            if i != j && len(sub(p, q)) <= POINT_EPS && runs_on(&lines[i], &lines[j]) {
+            if i != j && len(sub(p, q)) <= SURFACE_EPS && runs_on(&lines[i], &lines[j]) {
                 let (x, y) = (find(&mut root, i), find(&mut root, j));
                 root[x.max(y)] = x.min(y);
             }
@@ -3811,6 +3818,45 @@ fn generate_metered(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
 mod tests {
     use super::*;
     use crate::model::DEFAULT_MATERIAL;
+
+    /// MODEL-025: pieces of one line whose ends the join leaves under a
+    /// micrometre apart are one line. The pieces are those of a left verge
+    /// a 5000-case property run found: a piece 1.4 mm long from
+    /// (2.649, 6, 6.030347) and one 0.33 m long from (2.648, 6, 6.029347),
+    /// both falling 0.99931 m per metre in x; the first ends 0.49 µm from
+    /// where the second starts (Δx = Δz = 3.4e-7). By hand the line is
+    /// one, from (2.649, 6, 6.030347) to (2.416339, 6, 5.797845), 0.328920
+    /// m long (√(0.232661² + 0.232502²)). Before, ends were one only within
+    /// `POINT_EPS`, so the verge stayed two lines.
+    #[test]
+    fn pieces_of_a_line_a_micrometre_apart_are_one_line() {
+        let verge = |a: [f64; 3], b: [f64; 3]| RoofLine {
+            kind: LineKind::Verge,
+            a,
+            b,
+            side: Some(crate::result::VergeSide::Left),
+        };
+        let lines = vec![
+            verge(
+                [2.649, 6.0, 6.030346896951439],
+                [2.6479996555115672, 6.0, 6.029347241677382],
+            ),
+            verge(
+                [2.6480000000000006, 6.0, 6.02934689695144],
+                [2.4163387537239864, 6.0, 5.797845259952961],
+            ),
+        ];
+        let whole = whole_roof_lines(lines);
+        assert_eq!(whole.len(), 1, "{whole:?}");
+        let l = &whole[0];
+        let (lo, hi) = if l.a[0] < l.b[0] {
+            (l.a, l.b)
+        } else {
+            (l.b, l.a)
+        };
+        assert!((hi[0] - 2.649).abs() < 1e-9 && (lo[0] - 2.4163387537239864).abs() < 1e-9);
+        assert!((l.length() - 0.232661f64.hypot(0.232502)).abs() < 1e-5);
+    }
 
     /// MATH-005, MODEL-025: a plan with many holes is cut into outlines
     /// without any, however many there are. A strip 201 × 1 m with 100
