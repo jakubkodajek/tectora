@@ -3955,8 +3955,13 @@ fn covered(r: &Roof, kind: tectora_roof::LineKind, a: [f64; 3], b: [f64; 3]) -> 
 type PlanMap = Box<dyn Fn(f64, f64) -> (f64, f64)>;
 type Posed = (String, Result<Roof, tectora_roof::RoofError>, PlanMap, bool);
 fn every_pose(pts: &[(f64, f64)], over: &[f64]) -> Vec<Posed> {
-    let n = pts.len();
     let defs: Vec<_> = over.iter().map(|&o| (eave(45.0, 6.0 - o), o)).collect();
+    every_pose_of(pts, &defs)
+}
+
+/// [`every_pose`] with any walls.
+fn every_pose_of(pts: &[(f64, f64)], defs: &[(Profile, f64)]) -> Vec<Posed> {
+    let n = pts.len();
     let (c, s) = (33f64.to_radians().cos(), 33f64.to_radians().sin());
     let maps: Vec<(&str, bool, PlanMap)> = vec![
         ("drawn", false, Box::new(|x, y| (x, y))),
@@ -3978,7 +3983,7 @@ fn every_pose(pts: &[(f64, f64)], over: &[f64]) -> Vec<Posed> {
                 (0..n).map(|i| defs[(2 * n - 2 - i) % n].clone()).collect(),
             )
         } else {
-            (p, defs.clone())
+            (p, defs.to_vec())
         };
         for start in 0..n {
             let mut ws = walls(&p, &d);
@@ -4451,4 +4456,188 @@ fn twin_walls_in_the_line_of_a_wing_do_not_stand_back_together() {
             (Valley, [0.0, 5.5, 6.0], [1.5, 4.0, 7.5]),
         ],
     );
+}
+
+/// MODEL-012, MODEL-017: the side walls of a notch whose overhangs meet in
+/// its middle, exactly where the back's plane comes into the line of the
+/// eaves beside the notch, both come into the overhangs' sweep there, at
+/// one point and one height, with the back's piece between them: that
+/// piece has no length yet, but it grows from there. Until 2026-12-19 the
+/// clean-up after the second side took the back's piece and the first
+/// side out again, so which side kept its overhang depended on the pose,
+/// and here, where neither came out, the roof was refused ("the overhang
+/// of a higher eave has no plane").
+///
+/// The house `[0, 8] x [0, 6]` with a notch `[2, 4] x [0, 1.5]` in its
+/// south wall, every wall at 45 degrees. The house walls have their eaves
+/// at 4 with an overhang of 0.5 (eave lines `y = -0.5`, `x = -0.5`,
+/// `x = 8.5`, `y = 6.5`), the notch's sides at 3.5 with 1 (both eave lines
+/// on `x = 3`), its back at 3 with 2.5 (eave line `y = -1`). Every plane
+/// but the back's is at 4.5 on its wall line, the back's at 5.5. By hand,
+/// heights above ground:
+///
+/// - Inside the walls: south `z = 4.5 + y`, west `4.5 + x`, east
+///   `12.5 - x`, north `10.5 - y`, the notch's west side `6.5 - x`, its
+///   east side `x + 0.5`, the back `4 + y`. Ridges west/west side `x = 1`
+///   (0.5 long), east/east side `x = 6` (0.5), back/north `y = 3.25` from
+///   `x = 2.75` to `5.25` (2.5): 3.5 in all. Hips 17·√3 (west/south 1.5,
+///   south/west side 1.5, west/back 1.75, north/west 3.25, back/east 0.75,
+///   east/north 3.25, south/east side 2.5, east/south 2.5, as plan
+///   diagonals of 45-degree planes).
+/// - In the notch: the back's plane rises from its eave `y = -1` (3) and
+///   comes into the line `y = -0.5` of the south eaves at 3.5, at the
+///   height of both sides' eaves on `x = 3`. Each side's plane meets the
+///   back's in a valley from `(3, -0.5, 3.5)` to the side's wall line at
+///   4.5: to `(2, 0.5)` and `(4, 0.5)`, and goes on inside the walls (the
+///   valleys west side/back to `(1, 1.5, 5.5)`, east side/back to
+///   `(6, 2.5, 6.5)`: valleys 5·√3). Each side's overhang meets the south
+///   plane round the outside corner in a hip from the south eave line,
+///   `x + y = 2` from `(2.5, -0.5, 4)` and `x - y = 4` from `(3.5, -0.5,
+///   4)`, and ends on the south eave line beside the corner in a verge,
+///   from `(3, -0.5, 3.5)` to `(2.5, -0.5, 4)` and to `(3.5, -0.5, 4)`. The
+///   back's overhang past the south eave line ends in verges on `x = 2`
+///   and `x = 4` from `y = -1` to `y = -0.5`. Verges `4·√0.5`.
+/// - Eaves: south `-0.5..2.5` and `3.5..8.5` (8), back `2..4` (2), west,
+///   north and east 7, 9, 7: 33. The back's plane runs under no overhang
+///   along a stretch of a side's eave line (it is above both from `y =
+///   -0.5` on), so nothing is roofed twice: plan 9·7 + 2·0.5 = 64, area
+///   `64·√2`.
+#[test]
+fn notch_sides_that_come_in_with_the_back_at_one_point_keep_their_overhangs_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (2.0, 1.5),
+        (4.0, 1.5),
+        (4.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let house = (eave(45.0, 4.0), 0.5);
+    let side = (eave(45.0, 3.5), 1.0);
+    let defs = [
+        house.clone(),
+        side.clone(),
+        (eave(45.0, 3.0), 2.5),
+        side,
+        house.clone(),
+        house.clone(),
+        house.clone(),
+        house,
+    ];
+    let r3 = 3f64.sqrt();
+    let h = 0.5f64.sqrt();
+    let lines = [
+        (Valley, [3.0, -0.5, 3.5], [1.0, 1.5, 5.5]),
+        (Valley, [3.0, -0.5, 3.5], [6.0, 2.5, 6.5]),
+        (Hip, [2.5, -0.5, 4.0], [1.0, 1.0, 5.5]),
+        (Hip, [3.5, -0.5, 4.0], [6.0, 2.0, 6.5]),
+        (VergeLeft, [3.0, -0.5, 3.5], [2.5, -0.5, 4.0]),
+        (VergeRight, [3.0, -0.5, 3.5], [3.5, -0.5, 4.0]),
+        (VergeLeft, [2.0, -1.0, 3.0], [2.0, -0.5, 3.5]),
+        (VergeRight, [4.0, -1.0, 3.0], [4.0, -0.5, 3.5]),
+        (Eave, [2.0, -1.0, 3.0], [4.0, -1.0, 3.0]),
+        (Eave, [-0.5, -0.5, 4.0], [2.5, -0.5, 4.0]),
+        (Eave, [3.5, -0.5, 4.0], [8.5, -0.5, 4.0]),
+        (Ridge, [2.75, 3.25, 7.25], [5.25, 3.25, 7.25]),
+    ];
+    let totals = [
+        (Eave, 33.0),
+        (Hip, 17.0 * r3),
+        (Ridge, 3.5),
+        (Valley, 5.0 * r3),
+    ];
+    for (pose, r, f, mirrored) in every_pose_of(&pts, &defs) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let area = 64.0 * 2f64.sqrt();
+        assert!(
+            (r.area() - area).abs() <= 1e-9,
+            "{pose}: area {} for {area}",
+            r.area()
+        );
+        assert!(r.under_overhangs.abs() <= 1e-9, "{pose}: roofed twice");
+        for (kind, want) in totals {
+            let got = r.length(kind);
+            assert!(
+                (got - want).abs() <= 1e-9,
+                "{pose}: {kind:?} {got} for {want}"
+            );
+        }
+        let verges = r.length(VergeLeft) + r.length(VergeRight);
+        assert!((verges - 4.0 * h).abs() <= 1e-9, "{pose}: verges {verges}");
+        for &(kind, a, b) in &lines {
+            let kind = match (kind, mirrored) {
+                (VergeLeft, true) => VergeRight,
+                (VergeRight, true) => VergeLeft,
+                (k, _) => k,
+            };
+            let (pa, pb) = (f(a[0], a[1]), f(b[0], b[1]));
+            assert!(
+                covered(&r, kind, [pa.0, pa.1, a[2]], [pb.0, pb.1, b[2]]),
+                "{pose}: no {kind:?} {a:?}-{b:?}"
+            );
+        }
+    }
+}
+
+/// MODEL-012: the notch above with sides of two pitches (60 and 30
+/// degrees): the two still come in at one point and one height with the
+/// back's piece between them, and the roof is one roof in every pose. On
+/// the sides' line `x = 3` the back's plane is at 3.5 where it comes into
+/// the line of the south eaves, so its valleys with the sides still start
+/// at `(3, -0.5, 3.5)`, and they reach the sides' wall lines where each
+/// side's plane is over its wall: the west side's at `3.5 + tan 60` on
+/// `x = 2`, `y = tan 60 - 0.5`; the east side's at `3.5 + tan 30` on
+/// `x = 4`, `y = tan 30 - 0.5`.
+#[test]
+fn notch_sides_of_two_pitches_that_come_in_at_one_point_give_one_roof_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (2.0, 1.5),
+        (4.0, 1.5),
+        (4.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let house = (eave(45.0, 4.0), 0.5);
+    let defs = [
+        house.clone(),
+        (eave(60.0, 3.5), 1.0),
+        (eave(45.0, 3.0), 2.5),
+        (eave(30.0, 3.5), 1.0),
+        house.clone(),
+        house.clone(),
+        house.clone(),
+        house,
+    ];
+    let (t60, t30) = (tan(60.0), tan(30.0));
+    let lines = [
+        (Valley, [3.0, -0.5, 3.5], [2.0, t60 - 0.5, 3.5 + t60]),
+        (Valley, [3.0, -0.5, 3.5], [4.0, t30 - 0.5, 3.5 + t30]),
+    ];
+    let mut first: Option<(f64, f64)> = None;
+    for (pose, r, f, _) in every_pose_of(&pts, &defs) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let (a, u) = *first.get_or_insert((r.area(), r.under_overhangs));
+        assert!(
+            (r.area() - a).abs() <= 1e-9,
+            "{pose}: area {} for {a}",
+            r.area()
+        );
+        assert!(
+            (r.under_overhangs - u).abs() <= 1e-9,
+            "{pose}: roofed twice {} for {u}",
+            r.under_overhangs
+        );
+        for &(kind, a, b) in &lines {
+            let (pa, pb) = (f(a[0], a[1]), f(b[0], b[1]));
+            assert!(
+                covered(&r, kind, [pa.0, pa.1, a[2]], [pb.0, pb.1, b[2]]),
+                "{pose}: no {kind:?} {a:?}-{b:?}"
+            );
+        }
+    }
 }

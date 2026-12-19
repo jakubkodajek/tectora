@@ -268,6 +268,7 @@ pub fn sweep_with(
         end: z_end,
         waiting,
         fresh: Vec::new(),
+        woke: Vec::new(),
         out: Sweep {
             edges: edges
                 .into_iter()
@@ -376,6 +377,11 @@ struct State {
     /// and the waiting edge, which touch there along a stretch and part
     /// above it. That touch parts no loop.
     fresh: Vec<(usize, usize, f64)>,
+    /// Where several waiting edges came in on their own line at one point
+    /// and height ([`State::wake`]): the side of no length between two of
+    /// them that grows from there, which stays in the front at that
+    /// height (MODEL-012).
+    woke: Vec<(usize, V2, f64)>,
     out: Sweep,
 }
 
@@ -617,6 +623,8 @@ impl State {
             return loops;
         }
         for l in &mut loops {
+            // The edges that came in on their own line here, and where.
+            let mut came: Vec<(usize, V2)> = Vec::new();
             let mut i = 0;
             while i < l.len() {
                 let n = l.len();
@@ -756,13 +764,24 @@ impl State {
                         // Edges before it that now start where it comes
                         // in have no length left: they go, as those after
                         // it do when it comes in at their far end
-                        // (MODEL-012).
+                        // (MODEL-012). Not the side between it and an edge
+                        // that came in at this point before it, if that
+                        // side grows from here: all that come in at one
+                        // point and height are one event, whichever is
+                        // first, and the side between two of them (the
+                        // back of a notch between its two sides) is judged
+                        // by the directions of the three edges, not by its
+                        // length now.
                         while l.len() > 3 {
                             let j = (i + l.len() - 1) % l.len();
                             if j == i
                                 || !same_point(l[j].p, at)
                                 || self.edge(l[j].e).point && self.point_holds(l, j, z)
                             {
+                                break;
+                            }
+                            let h = (j + l.len() - 1) % l.len();
+                            if self.keeps(&came, l[h].e, l[j].e, w.edge, at, z) {
                                 break;
                             }
                             l.remove(j);
@@ -782,6 +801,7 @@ impl State {
                                 || !same_point(l[j].p, at)
                                 || !same_point(l[k].p, at)
                                 || self.edge(l[j].e).point && self.point_holds(l, j, z)
+                                || self.keeps(&came, w.edge, l[j].e, l[k].e, at, z)
                             {
                                 break;
                             }
@@ -790,6 +810,7 @@ impl State {
                                 i -= 1;
                             }
                         }
+                        came.push((w.edge, at));
                     }
                     i += 1;
                 }
@@ -797,6 +818,39 @@ impl State {
             }
         }
         loops
+    }
+
+    /// Whether the side of edge `e` without length at `at`, between the
+    /// edges `a` and `b` of which one comes in on its own line there now
+    /// and the other came in there before (`came`), stays: it does where
+    /// the eave lines of the two lie on each other (the sides of a recess
+    /// whose overhangs just close it, `MODEL-002`, the back's eave having
+    /// gone out past the eaves beside it first) and it grows from here
+    /// between the two. It is then kept at this height.
+    fn keeps(
+        &mut self,
+        came: &[(usize, V2)],
+        a: usize,
+        e: usize,
+        b: usize,
+        at: V2,
+        z: f64,
+    ) -> bool {
+        let before = |x: usize| came.iter().any(|&(c, p)| c == x && same_point(p, at));
+        if !(before(a) || before(b)) || self.edge(e).is_step() || self.edge(e).point {
+            return false;
+        }
+        let (ea, eb) = (self.edge(a), self.edge(b));
+        let on_each_other = (ea.n + eb.n).len() <= crate::predicates::PARALLEL_EPS
+            && (ea.c + eb.c).abs() <= 16.0 * POINT_EPS;
+        if !on_each_other {
+            return false;
+        }
+        if self.grows(a, e, b, z) != Some(true) {
+            return false;
+        }
+        self.woke.push((e, at, z));
+        true
     }
 
     /// Whether the edge `s` is upright at `z` and for good, and in line
@@ -1050,11 +1104,18 @@ impl State {
     /// a roof.
     fn point_holds(&self, l: &[Node], i: usize, z: f64) -> bool {
         let n = l.len();
-        let e = self.edge(l[i].e);
-        if n < 3 || !e.point {
+        if n < 3 || !self.edge(l[i].e).point {
             return false;
         }
-        let (a, b) = (self.edge(l[(i + n - 1) % n].e), self.edge(l[(i + 1) % n].e));
+        self.grows(l[(i + n - 1) % n].e, l[i].e, l[(i + 1) % n].e, z)
+            .unwrap_or(self.in_line == InLine::Step)
+    }
+
+    /// Whether a side of edge `e` between the edges `a` and `b` is about
+    /// to grow, by the directions of the three; `None` where nothing moves
+    /// up to the last knot of their profiles.
+    fn grows(&self, a: usize, e: usize, b: usize, z: f64) -> Option<bool> {
+        let (a, e, b) = (self.edge(a), self.edge(e), self.edge(b));
         // How fast the corner with `o` moves along the side; none where
         // `o` is folded back onto it. A neighbour in line is parted from
         // it by a step that stands still.
@@ -1074,11 +1135,11 @@ impl State {
         let mut z = z;
         for _ in 0..64 {
             let (Some(va), Some(vb)) = (along(a, z), along(b, z)) else {
-                return false;
+                return Some(false);
             };
             let rate = vb - va;
             if rate.abs() > still {
-                return rate > 0.0;
+                return Some(rate > 0.0);
             }
             let next = [a, b, e]
                 .iter()
@@ -1089,7 +1150,18 @@ impl State {
                 _ => break,
             }
         }
-        self.in_line == InLine::Step
+        None
+    }
+
+    /// Whether the side `i` without length is one [`State::keeps`] kept at
+    /// this height, and still grows between the neighbours it has.
+    fn woken(&self, l: &[Node], i: usize, z: f64) -> bool {
+        let n = l.len();
+        n >= 3
+            && self.woke.iter().any(|&(e, p, at)| {
+                (at - z).abs() <= HEIGHT_EPS && e == l[i].e && same_point(p, l[i].p)
+            })
+            && self.grows(l[(i + n - 1) % n].e, l[i].e, l[(i + 1) % n].e, z) == Some(true)
     }
 
     /// Whether the side `i` has come down to a point just as the walls
@@ -1119,6 +1191,7 @@ impl State {
                     if same_point(l[i].p, l[j].p)
                         && !self.step_holds(l, i)
                         && !self.point_holds(l, i, z)
+                        && !self.woken(l, i, z)
                         && !self.ends_as_point(l, i, z)
                     {
                         // The side i is gone; the next side starts here.

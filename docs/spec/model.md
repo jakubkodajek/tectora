@@ -333,6 +333,7 @@ such drawings for the drawn `k` instead of measuring them.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_whose_front_middle_lies_on_the_eave_outline_has_its_host_in_every_pose`
 - Oracle: `crates/tectora-core/tests/properties.rs::moving_a_dormer_job_changes_no_total`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_that_comes_in_on_its_line_between_edges_in_line_does_so_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::notch_sides_of_two_pitches_that_come_in_at_one_point_give_one_roof_in_every_pose`
 
 ### MODEL-013 One table of tolerances
 
@@ -1034,20 +1035,63 @@ Gate with the step: right 34,970 to 35,355 (126 wrong and 259 refused
 ones right), none right wrong or refused, 13 refused ones wrong and 2
 wrong ones refused; 4 of 30,000 mixed roofs changed, 3023 as above and
 three from refused to built (mode 2, seed 21, case 3133; mode 2, seed 22,
-case 2279; mode 3, seed 23, case 4082). Open: those three are built as
-drawn and from every start but still refused mirrored, where both sides
-of a recess lose their faces in the first sweep (in 3133 the notch's
-sides `(0.5, 0)-(0.5, 1.5)` and `(3.5, 1.5)-(3.5, 0)` mirrored, only the
-first as drawn). Traced 2026-12-19 on 3133: at 3.5 the back's eave
-comes into the line of the walls beside the notch and both sides' eave
-lines meet at `x = 2`, so both sides come in on their own line at one
-point in one event; the cleanup after the second takes out the back's
-piece (no length at that moment, though it grows as the sides part) and
-the first side with it, and which side is second depends on the pose.
-Keeping the sides and the back's piece of an earlier wake in that event
-(tried, not in force) swaps the poses instead of settling them: the roof
-with all three is refused, so these three are refused roofs that one
-pose gets built by losing a side, not built roofs that a pose refuses.
+case 2279; mode 3, seed 23, case 4082). Those three were built as drawn
+and refused mirrored, where both sides of a recess lost their faces in
+the first sweep. Traced 2026-12-19 on 3133: at 3.5 the back's eave comes
+into the line of the walls beside the notch and both sides' eave lines
+meet at `x = 2`, so both sides come in on their own line at one point in
+one event; the cleanup after the second took out the back's piece (no
+length at that moment, though it grows as the sides part) and the first
+side with it, and which side was second depended on the pose.
+
+Decided 2026-12-19 and built: all waiting walls that come in on their own
+line at one point and one height are one event (`MODEL-009`,
+`MODEL-012`). Each is in the front before the sides without length there
+are cleared, and a side between two of them whose eave lines lie on each
+other (the sides of a recess whose overhangs just close it, `MODEL-002`,
+the back's eave having gone out past the eaves beside the recess first)
+is not cleared if it grows from there, judged by the directions of the
+three edges and not by its length at that height; whichever of the two
+came in first. Every other side without length there goes as before. The
+smallest roof of the kind is derived by hand in the oracles below: a
+notch `[2, 4] x [0, 1.5]` in a house `[0, 8] x [0, 6]` whose sides'
+overhangs of 1 meet on `x = 3` at their eave height 3.5, where the back's
+plane (eave 3, overhang 2.5) comes into the line of the south eaves:
+before, it was refused in every pose ("the overhang of a higher eave has
+no plane"); now each side's overhang meets the back's plane in a valley
+from `(3, -0.5, 3.5)` to the side's wall line, area `64·√2`. On 3133
+the lines in the notch are those of the same reading: the west side's
+plane `3.5 + (2 - x)·tan 60` meets the back's `4 + y` in a valley from
+`(2, -0.5, 3.5)`, the house's south plane round the outside corner in a
+hip from `(2 - 0.5/tan 60, -0.5, 4)` (`(1.711, -0.5, 4)`), the west
+plane `3.8 + x` in a ridge at `x = 1.158`, `z = 4.958`, as the sweep of
+the eave lines has them; it is built in every pose (64.4316 m², 0.8621
+under). Holding the side between any two such walls, also where their
+eave lines do not lie on each other, put the back's plane of a notch
+that the overhang of one side closes behind the notch, above the walls
+(the oracle `walls_waiting_between_the_same_planes_come_in_nearest_first`
+in half its poses); holding any growing side at a single wake in line
+broke that oracle and the bay of 1/9/2905 in every pose. Gate against
+the roofs before: plates right 35,546 to 35,547 (4/3/5000, a touch,
+from refused), none right wrong or refused, refused 3,417 to 3,416; of
+30,000 mixed roofs three changed, the three above: 3133 now built in
+every pose, 2279 and 4082 now refused in every pose ("the overhang of a
+higher eave has no plane"), no outline spike more; the five captured
+sets give the same figures for every roof. Of the 125 pose-dependent
+roofs of the pose check (modes 0 to 4, seeds 1 and 3, 3,000 each) it
+explains none: the same 125 depend on the pose after it (80 mirrored, 28
+at another start, 28 turned, 18 turned by 90 degrees, 8 mirrored at
+another start), no new one. Open: 2279 and 4082
+are refused although a roof exists. In 2279 the sides of an east notch
+`[7.75, 8] x [2, 4]` (eave lines on `y = 3.5`) come in where the back's
+plane (60 degrees, eave 3 on `x = 8.05`) reaches the line `x = 8.01` of
+the walls beside the notch at 3.069, below the sides' eave 3.5; between
+the two heights the sides stand and the back's piece between them moves
+on, a slit between two sides on one line, and the front is parted at the
+slit's mouth and the slit dropped, with the sides' faces. By hand the
+sides' overhangs lie above the back's plane over the notch (both sides'
+planes start at 3.5 on `y = 3.5`, the back's plane is below 3.52 over the
+whole notch), so the roof has both overhangs over the back's.
 
 Open, by mechanism: of the 54,000 plate roofs (modes 0, 1 and 4, seeds
 1, 3 and 9, 6,000 each) 39,666 have a notch, bay or wing; 34,344 of
@@ -1064,7 +1108,7 @@ hand as a wavefront from the walls (heights above ground):
 | Mechanism | Wrong | Refused | Smallest example (mode/seed/case) | The walls' roof by hand |
 |---|---:|---:|---|---|
 | A wall taken without its overhang (the roof closes below its eave in its sweep) still carries a plane ("the overhang of a higher eave has no plane") | 0 | 1,238 | 4/1/1557: `(0,0) (8,0) (8,6) (0,6) (0,4) (-1,4) (-1,3.5) (0,3.5)`, overhangs 0.5, 0.4, 0, 1, 3, 0, 0, 1.5 | ridge `(3,3)-(5,3)` at 9; wing ridge `(-0.75,3.75)-(0.25,3.75)` at 6.25 (1.0 long), valleys from `(0,3.5)` and `(0,4)` to `(0.25,3.75)` |
-| An overhang reaches exactly to a facing eave line or to the building: `MODEL-002`'s closure decides (judged below) | 82 | 483 | 1/3/1412: `(0,0) (3,0) (6,0) (6,8) (5.5,8) (5.5,7.6) (5,7.6) (5,8) (0,8)`, overhangs 0, 1.5, 2.5, 2.5, 0.5, 2.5, 0, 0.3, 0.5 | the east side's eave line meets the west side's wall line `x = 5` as the back's eave (at `y = 10.1`) has passed the west main wall's (8.3) but not the east one's (10.5); with the eaves of `MODEL-017` under the notch not derived |
+| An overhang reaches exactly to a facing eave line or to the building: `MODEL-002`'s closure decides (judged below) | 82 | 482 | 1/3/1412: `(0,0) (3,0) (6,0) (6,8) (5.5,8) (5.5,7.6) (5,7.6) (5,8) (0,8)`, overhangs 0, 1.5, 2.5, 2.5, 0.5, 2.5, 0, 0.3, 0.5 | the east side's eave line meets the west side's wall line `x = 5` as the back's eave (at `y = 10.1`) has passed the west main wall's (8.3) but not the east one's (10.5); with the eaves of `MODEL-017` under the notch not derived |
 | An overhang would lie below the roof under it ("ENDS", refused as outside the model, below) | 0 | 1,061 | 4/3/1396: `(0,0) (10,0) (10,6) (0,6) (0,4) (-0.25,4) (-0.25,2) (0,2)`, overhangs 1.5, 3, 0, 2, 2.25, 0.25, 0.75, 3 | ridge `(3,3)-(7,3)` at 9; bay ridge `(0.75,3)-(1,3)` at 7 (0.25 long), hips from `(-0.25,2)`, `(-0.25,4)` and valleys from `(0,2)`, `(0,4)` to its ends |
 | A wall taken without its overhang carries no plane, but its recess is not closed and the roof along it is not below its plane's start | 0 | 340 | 1/1/351: `(0,0) (10,0) (10,8) (9,8) (9,8.4) (8,8.4) (8,8) (7,8) (0,8)`, overhangs 2.5, 1.5, 0.8, 0.01, 0, 2.5, 0.5, 2.5, 1.5 | ridge `(4,4)-(6,4)` at 10; bay ridge `(8.5,7.5)-(8.5,7.9)` at 6.5 (0.4 long) |
 | A wall without a side in the eave outline is not put to wait (passed by an overhang that is not beside it, or by a run not in one line) | 128 | 11 | 4/9/4024: `(0,0) (0.5,0) (1,0) (1,-0.4) (2,-0.4) (2,0) (6,0) (6,8) (0,8)`, overhangs 0.4, 0, 1.5, 0, 0.5, 0.4, 0, 0.5, 1 | ridge `(3,3)-(3,5)` at 9; bay ridge `(1.5,0.1)-(1.5,0.5)` at 6.5 |
@@ -1077,8 +1121,10 @@ hand as a wavefront from the walls (heights above ground):
 | Refused by the bound below, right without it | 0 | 2 | | |
 
 The counts are those after the step that a wall of one plane in space
-comes in on, the wake in line on either side and the step a passed
-wall takes where the plane in line has come out (above, 2026-12-19). Of
+comes in on, the wake in line on either side, the step a passed wall
+takes where the plane in line has come out and the wakes at one point
+as one event (above, 2026-12-19; the last put one refused roof of the
+second class right, 4/3/5000: of 54,000 now 703 wrong, 3,416 refused). Of
 the 124 roofs whose passed wall waits since the first and never comes
 in, 36 are right now; 85 still wait (with 30 more not put to wait before
 that wait now). Of the 95 refusals that moved to the waiting class with
@@ -1264,6 +1310,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_passed_wall_takes_the_step_where_the_plane_in_line_has_come_out`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_passed_wall_takes_the_step_beside_a_narrow_bay_from_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::twin_walls_in_the_line_of_a_wing_do_not_stand_back_together`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::notch_sides_that_come_in_with_the_back_at_one_point_keep_their_overhangs_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/points.rs::an_eave_millimetres_below_another_is_no_lower_roof_under_its_overhang`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::own_core_differs_from_dacad_only_where_listed`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wing_plane_millimetres_under_the_house_overhang_is_one_plane_with_it`
