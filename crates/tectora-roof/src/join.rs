@@ -1287,6 +1287,8 @@ fn joined(
     level_as_a_whole(&mut met, &met_whole);
     // The lines each roof has alone, where no other building hides them.
     let mut own: Vec<JoinedLine> = Vec::new();
+    // The one face beside each of them, where it has one.
+    let mut own_face: Vec<Option<usize>> = Vec::new();
     for (a, b) in buildings.iter().enumerate() {
         for l in &b.roof.lines {
             crate::work::tick(b.roof.faces.len());
@@ -1318,12 +1320,36 @@ fn joined(
                             line.kind = kind;
                         }
                         own.push(JoinedLine { part: a, line });
+                        own_face.push(match mine.as_slice() {
+                            [f] => Some(*f),
+                            _ => None,
+                        });
                     }
                 }
             }
         }
     }
-    let own = lying_on_each_other(buildings, own);
+    // Of each such face, what of it is built and how high it lies: its
+    // area and the height of its middle (MODEL-018, a left and a right
+    // verge on one line).
+    let mut built: std::collections::BTreeMap<(usize, usize), (f64, f64)> =
+        std::collections::BTreeMap::new();
+    for p in &out.pieces {
+        let n = p.polygon.len().max(1) as f64;
+        let e = built.entry((p.part, p.face)).or_default();
+        e.0 += p.area;
+        e.1 += p.area * p.polygon.iter().map(|q| q[2]).sum::<f64>() / n;
+    }
+    let built = |part: usize, face: usize| match built.get(&(part, face)) {
+        Some(&(area, z)) if area > 0.0 => (area, z / area),
+        _ => (0.0, f64::INFINITY),
+    };
+    let faces: Vec<Option<(f64, f64)>> = own
+        .iter()
+        .zip(&own_face)
+        .map(|(l, f)| f.map(|f| built(l.part, f)))
+        .collect();
+    let own = lying_on_each_other(buildings, own, &faces);
     let of: Vec<(usize, Option<usize>)> =
         own.iter().map(|l| (l.part, None)).chain(met_of).collect();
     let mut lines = own;
@@ -2632,7 +2658,11 @@ fn is_edge(kind: LineKind) -> bool {
 /// eaves that face each other are a gutter, an edge of one roof on a line
 /// within the other is that line, and anything else is the line of the
 /// first building.
-fn lying_on_each_other(buildings: &[Building<'_>], lines: Vec<JoinedLine>) -> Vec<JoinedLine> {
+fn lying_on_each_other(
+    buildings: &[Building<'_>],
+    lines: Vec<JoinedLine>,
+    faces: &[Option<(f64, f64)>],
+) -> Vec<JoinedLine> {
     let dir = |l: &JoinedLine| {
         l.line.walls[0]
             .and_then(|w| buildings[l.part].walls.get(w))
@@ -2671,8 +2701,32 @@ fn lying_on_each_other(buildings: &[Building<'_>], lines: Vec<JoinedLine>) -> Ve
                     },
                 });
             } else if a.line.kind == b.line.kind || is_edge(a.line.kind) == is_edge(b.line.kind) {
-                // One line both have; of two kinds the one named first.
-                if a.line.kind <= b.line.kind {
+                // One line both have; of a left and a right verge the
+                // verge of the face with the larger built area, of two as
+                // large the lower face's (GAP-MATH-002 of own-core-41,
+                // decided); else of two kinds the one named first.
+                let verges = matches!(
+                    (a.line.kind, b.line.kind),
+                    (LineKind::VergeLeft, LineKind::VergeRight)
+                        | (LineKind::VergeRight, LineKind::VergeLeft)
+                );
+                let by_face = match (
+                    faces.get(i).copied().flatten(),
+                    faces.get(j).copied().flatten(),
+                ) {
+                    (Some((aa, az)), Some((ba, bz))) if verges => {
+                        let tol = AREA_EPS * aa.max(ba).max(1.0);
+                        if (aa - ba).abs() > tol {
+                            Some(aa > ba)
+                        } else if (az - bz).abs() > SURFACE_EPS {
+                            Some(az < bz)
+                        } else {
+                            None
+                        }
+                    }
+                    _ => None,
+                };
+                if by_face.unwrap_or(a.line.kind <= b.line.kind) {
                     cut[j].push((blo, bhi));
                 } else {
                     cut[i].push((lo, hi));

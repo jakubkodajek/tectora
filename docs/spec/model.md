@@ -1547,8 +1547,13 @@ roof of another solid lies on it, not in it) and where the joined roof does
 not go on in one plane on both of its sides with no other plane ending on
 it: a house cut in two has no line on the cut. A line with no roof left
 beside it is gone. Of two lines of two buildings that lie on each other one stays:
-the edge of a roof on a line within another roof is that line, otherwise
-the line of the kind named first in `MODEL-010`.
+the edge of a roof on a line within another roof is that line; of a left
+and a right verge (`OL`, `OR`) the verge of the face with the larger area
+as built, and of two faces as large (within `AREA_EPS`) the lower face's
+(the height of its middle), so that the name does not depend on the pose
+(a dormer's verge on the verge of a dormer hidden under a third one was
+`OL` in every pose, the kind named first); otherwise the line of the kind
+named first in `MODEL-010`.
 
 The buildings may be given in any order: only what two roofs share is
 reported with the first of them.
@@ -1635,6 +1640,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wall_abutment_is_level_or_not_as_a_whole_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_ridge_two_dormers_of_one_building_share_is_booked_once`
 - Oracle: `crates/tectora-core/tests/properties.rs::no_two_lines_of_a_roof_lie_on_each_other`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::of_a_left_and_a_right_verge_on_one_line_the_larger_faces_stays_in_every_pose`
 
 ### MODEL-019 Chimneys, openings and roof windows
 

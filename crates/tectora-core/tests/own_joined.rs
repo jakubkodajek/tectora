@@ -2923,3 +2923,74 @@ fn a_ridge_two_dormers_of_one_building_share_is_booked_once() {
         );
     }
 }
+
+/// MODEL-018 (review own-core-41 GAP-MATH-002, decided; seed 46030): of a
+/// left and a right verge on one line the verge of the face with the
+/// larger area stays (of two as large, the lower face's), so the name
+/// does not depend on the pose. A house of 14 x 8 m at 30 degrees from
+/// 3 m with 0.3 m overhang (its south plane `3 + u (y + 0.3)`, u = tan 30);
+/// three shed dormers at 15 degrees (s = tan 15) from 3.367 m with a front
+/// overhang of 0.2 m, running east: d1 with its front on x = 2.51 from
+/// y = 0.805 to 2.805, d2 on x = 2.51 from y = -1.195 to 0.805, d3 the
+/// same as d2 on x = 2.31. d1's and d2's roofs are the plane
+/// `3.367 + s (x - 2.31)`, d3's lies 0.2 s higher and hides d2's whole.
+/// On y = 0.805 d1's south verge and d2's north verge lie on each other,
+/// from where that plane leaves the house's, x_s = 2.31 + (u 1.105 -
+/// 0.367) / s, to the house's eave line x = 14.3: (14.3 - x_s) / cos 15
+/// = 11.37 m. d2's face has no area left, so the verge is d1's, which
+/// has its face on its left looking down the fall line (north) like
+/// d1's north verge on y = 2.805 has its face on its right: OR as drawn
+/// and OL mirrored. Before, the kind named first (OL) stayed in both
+/// poses.
+#[test]
+fn of_a_left_and_a_right_verge_on_one_line_the_larger_faces_stays_in_every_pose() {
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 30.0, 3.0, 0.3),
+        (14.0, 0.0, 30.0, 3.0, 0.3),
+        (14.0, 8.0, 30.0, 3.0, 0.3),
+        (0.0, 8.0, 30.0, 3.0, 0.3),
+    ];
+    let (west, east) = (std::f64::consts::PI, 0.0);
+    let shed = |x: f64, y0: f64, y1: f64| -> Vec<DormerWall> {
+        vec![
+            (x, y1, 90.0, 3.367, 0.0, Some(west)),
+            (x, y1, 15.0, 3.367, 0.2, None),
+            (x, y0, 90.0, 3.367, 0.0, Some(east)),
+        ]
+    };
+    let (d1, d2, d3) = (
+        shed(2.51, 0.805, 2.805),
+        shed(2.51, -1.195, 0.805),
+        shed(2.31, -1.195, 0.805),
+    );
+    let p = job_of(
+        &[house],
+        &[
+            (&d1, (2.51, 0.805)),
+            (&d2, (2.51, -1.195)),
+            (&d3, (2.31, -1.195)),
+        ],
+    );
+    let (u, s) = (30f64.to_radians().tan(), 15f64.to_radians().tan());
+    let xs = 2.31 + (u * 1.105 - 0.367) / s;
+    let want = (14.3 - xs) / 15f64.to_radians().cos();
+    assert!((want - 11.37).abs() < 5e-3, "{want}");
+    let z = |x: f64| 3.367 + s * (x - 2.31);
+    for (pose, code) in [("drawn", "OR"), ("mirrored", "OL")] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let g = generate_project(&q).expect("the own core calculates the roof");
+        let end = |x: f64| {
+            let (px, py) = posed_point((x, 0.805), pose);
+            [px, py, z(x)]
+        };
+        let on = on_segment(&g, end(xs), end(14.3));
+        assert!(
+            (on.get(code).copied().unwrap_or(0.0) - want).abs() < 1e-6 && on.len() == 1,
+            "{pose}: {on:?}, want {code} {want}"
+        );
+    }
+}
