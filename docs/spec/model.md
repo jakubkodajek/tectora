@@ -1446,8 +1446,9 @@ above it, past the edge of the host face, that stretch is no valley: an
 upright face closes the dormer from it down to that roof, the line is
 named by its geometry as the dormer's end at the eave outline is: where it
 slopes a verge (OS; OL or OR where it runs along the fall line); where it
-is level an eave (T) where the dormer's face rises from it and a shed top
-(P) where the face falls to it, and the roof carries
+is level an eave (T) where it is the lowest edge of the dormer's face (the
+face rises from it) and a shed top (P) where it is the highest edge of
+its face (the face falls away from it), and the roof carries
 `DormerAboveRoof` on that dormer with the largest height (m). The line is
 taken whole, however the join parts it where other lines meet it, and
 named once per stretch; the roof under it is the roof beside it on the
@@ -1528,7 +1529,7 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_above_the_roof_is_as_high_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_above_the_roof_is_named_as_a_whole_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_level_dormer_end_above_the_roof_that_its_face_rises_from_is_an_eave`
-- Oracle: `crates/tectora-core/tests/own_joined.rs::a_level_dormer_end_above_the_roof_that_its_face_falls_to_is_a_shed_top`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_level_dormer_end_above_the_roof_that_its_face_falls_away_from_is_a_shed_top`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_leaves_a_lower_buildings_roof_under_the_overhang_it_stands_on`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::what_the_dormers_take_adds_up_to_what_the_faces_lose`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::own_core_differs_from_dacad_only_where_listed`

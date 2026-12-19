@@ -1114,9 +1114,10 @@ fn meet(a: V2, b: V2, c: V2, d: V2) -> Option<V2> {
 
 /// The name of a line where a face of plane gradient `g` ends on the
 /// border from `a` to `b` of the plan it is kept in, the face on the
-/// line's left: as a side of an opening is named (MODEL-019), an eave
-/// where the plane rises from it level, a shed top where it falls to it
-/// level, else a verge.
+/// line's left: as a side of an opening is named (MODEL-019), level an
+/// eave where it is the lowest edge of the face (the plane rises from it)
+/// and a shed top where it is the highest (the plane falls away from it),
+/// else a verge.
 fn edge_kind(g: V2, a: [f64; 3], b: [f64; 3]) -> K {
     let u = V2::new(b[0] - a[0], b[1] - a[1]);
     let into = u.left();

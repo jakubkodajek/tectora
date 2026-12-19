@@ -1890,7 +1890,8 @@ fn a_level_dormer_end_above_the_roof_that_its_face_rises_from_is_an_eave() {
 }
 
 /// MODEL-020 (review own-core-39 MATH-003, decided): a level dormer end
-/// above the roof that its face falls to is a shed top. A gable house of
+/// above the roof that is the highest edge of its face (the face falls
+/// away from it) is a shed top. A gable house of
 /// 10 x 8 m at 45 degrees from 3 m (south plane `3 + y`, north plane
 /// `11 - y`, ridge on y = 4 at 7); a shed dormer with its front on y = 1
 /// from x = 4 to 6, its roof at 20 degrees (s = tan 20) from 6.5 m running
@@ -1898,11 +1899,12 @@ fn a_level_dormer_end_above_the_roof_that_its_face_rises_from_is_an_eave() {
 /// host, the south plane carried on past the ridge, on y_t = (3.5 - s) /
 /// (1 - s) = 4.930634, beyond the ridge: there the roof is the north
 /// plane, lower by `(3 + y_t) - (11 - y_t)` = 2 y_t - 8 = 1.861267 m. The
-/// line is level and the dormer's roof falls to it from the front: a shed
-/// top (P), 2 m. T: the two eaves 2 x 10 and the dormer's front 2 = 22;
+/// line is level and the dormer's roof rises to it from the front (6.5 at
+/// y = 1, 3 + y_t = 7.930634 at y_t): the highest edge of its face, which
+/// falls away from it: a shed top (P), 2 m. T: the two eaves 2 x 10 and the dormer's front 2 = 22;
 /// the ridge loses the 2 m under the dormer: F 8.
 #[test]
-fn a_level_dormer_end_above_the_roof_that_its_face_falls_to_is_a_shed_top() {
+fn a_level_dormer_end_above_the_roof_that_its_face_falls_away_from_is_a_shed_top() {
     use std::f64::consts::PI;
     use tectora_core::check::WarningKind;
     let p = job_of(
