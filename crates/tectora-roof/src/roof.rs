@@ -100,7 +100,11 @@ impl Line {
 /// A roof plane.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Face {
-    /// The first of the walls it belongs to ([`Roof::walls_of`]).
+    /// The first of the walls it belongs to ([`Roof::walls_of`]): walls
+    /// in one plane share one label, that of the first of them in drawing
+    /// order, so which wall labels a shared plane depends on the wall drawn
+    /// first. Compare it with `Roof::lead` of a wall, never with the wall's
+    /// own index.
     pub wall: usize,
     /// Segment of the wall's profile (1 above the first knot).
     pub segment: usize,

@@ -1023,7 +1023,9 @@ an overhang's sweep in the strip of a wall that stands back, 3 of 93 of
 an overhang that reaches exactly) and one counted right by the plate
 oracle that is wrong: plate 4/1/4559, where the front of a bay `[0.5, 1]
 x [-0.25, 0]` lies at 6.25 on the house wall `(0, 0)-(0.5, 0)` just west
-of the bay, where the walls' roof is at 6 along every wall line; of the
+of the bay, where the walls' roof is at 6 along every wall line (decided
+2026-12-19: an oracle miss, the plate oracle asks only that the walls'
+roof's lines appear, and the refusal stands); of the
 30,000 mixed roofs it refuses 73, among them 2/22/1363, whose west plane
 rises to 14.4 m over a north wall whose plane is at 8.33 on its line. No
 captured roof and no oracle of the repository is refused by it. Tried
