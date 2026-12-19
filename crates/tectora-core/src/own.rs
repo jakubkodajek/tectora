@@ -2540,7 +2540,9 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
     // names it, with its width along its front (GAP-MATH-001 of
     // own-core-40, decided). One that has roof alone but lies wholly
     // under later dormers is no such dormer: its opening says what it
-    // took (MATH-002 of own-core-41).
+    // took (MATH-002 of own-core-41). A dormer with roof in the joined
+    // result has roof alone (its pieces lie above its host), so only one
+    // without is taken alone: preparing a dormer again is not free.
     for (d, dormer) in project.dormers.iter().enumerate() {
         let Some(host) = dormer_hosts.get(d) else {
             continue;
@@ -2548,6 +2550,13 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
         let Some(alone) = dormers.get(d) else {
             continue;
         };
+        let built = with_dormers
+            .pieces
+            .iter()
+            .any(|p| p.part == parts.len() + d && p.area > ROOF_EPS);
+        if built {
+            continue;
+        }
         let above = tectora_roof::join::above_its_host(alone).map_err(OwnError::Roof)?;
         if above <= ROOF_EPS {
             let n = dormer.edges.len();
