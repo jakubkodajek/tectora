@@ -842,6 +842,23 @@ impl State {
             return false;
         };
         let (y, ex) = (self.waiting[k].edge, self.edge(x).clone());
+        let near = if first { ac } else { bc };
+        // The plane of the edge in line has come out already, below this
+        // height, and is the plane beside the step there, one plane in
+        // space with it: the waiting edge is the step's face from here and
+        // takes its place, and the edge in line needs no side of its own.
+        // Not where that plane only comes out here, on its wall line.
+        if ex.profile.slope_after(z) > 0.0
+            && ex.profile.first_knot().is_some_and(|k| k < z - HEIGHT_EPS)
+            && (ex.n.dot(near) - ex.k(z)).abs() <= POINT_EPS
+        {
+            let w = self.waiting.remove(k);
+            if w.wall.is_some() {
+                self.waiting.retain(|o| o.wall != w.wall);
+            }
+            l[h].e = y;
+            return true;
+        }
         // The edge that comes in with it is still upright here, short of
         // where its plane starts.
         if ex.profile.slope_after(z) != 0.0 || ex.profile.next_knot(z).is_none() {

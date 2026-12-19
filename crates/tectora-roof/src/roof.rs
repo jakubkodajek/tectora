@@ -3016,8 +3016,6 @@ fn layer(
                     && same_direction(a.u, b.u)
                     && a.u.left().dot(b.a - a.a).abs() <= POINT_EPS
                     && one_in_space(a, b)
-                    && plane[i] == i
-                    && (0..m).all(|h| h == i || plane[h] != i)
             };
             let mut with = None;
             if before.len() == 1 && one(before[0], p) && !after.iter().any(|&i| one(i, q)) {

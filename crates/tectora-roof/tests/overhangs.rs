@@ -4265,3 +4265,126 @@ fn a_wall_that_comes_in_on_its_line_between_edges_in_line_does_so_in_every_pose(
         }
     }
 }
+
+/// A plate in every pose and from every start: built, the same area in
+/// all of them, and the given lines of the walls' roof there.
+fn walls_lines_in_every_pose(
+    pts: &[(f64, f64)],
+    over: &[f64],
+    lines: &[(tectora_roof::LineKind, [f64; 3], [f64; 3])],
+) {
+    let mut area = None;
+    for (pose, r, f, _) in every_pose(pts, over) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let a = *area.get_or_insert(r.area());
+        assert!(
+            (r.area() - a).abs() <= 1e-9,
+            "{pose}: area {} for {a}",
+            r.area()
+        );
+        for &(kind, a, b) in lines {
+            let (pa, pb) = (f(a[0], a[1]), f(b[0], b[1]));
+            assert!(
+                covered(&r, kind, [pa.0, pa.1, a[2]], [pb.0, pb.1, b[2]]),
+                "{pose}: no {kind:?} {a:?}-{b:?}"
+            );
+        }
+    }
+}
+
+/// MODEL-008, MODEL-017: the wall in line beside a passed wall carries the
+/// same plane in space, and that plane has come out below the height at
+/// which the passed wall's line reaches the step between the planes it
+/// waits between: the passed wall takes the step's place there, and the
+/// wall in line needs no side of its own (plate 1/3/5799 of the plate
+/// probe, the smallest of its class).
+///
+/// The house `[0, 10] x [0, 6]` with a bay `[10, 11] x [0.5, 1.5]` on its
+/// east wall. Overhangs from `(0, 0)` anticlockwise: 0.5 south, 1.5 on
+/// `(10, 0)-(10, 0.25)`, 0.5 on `(10, 0.25)-(10, 0.5)`, 0.5 on the bay's
+/// south wall, 0.3 on its front, none on its north wall, 0.5 on `(10,
+/// 1.5)-(10, 6)`, none north, 0.01 west. 45 degrees, eaves at `6 -
+/// overhang`: every plane is at 6 on its wall line, and the east walls of
+/// the house are one plane `z = 16 - x`. Above the walls the roof without
+/// overhangs: the house's ridge `(3, 3)-(7, 3)` at 9 and the hips from its
+/// corners; the bay's planes `z = 5.5 + y` (south), `z = 17 - x` (front)
+/// and `z = 7.5 - y` (north) have the hips from `(11, 0.5)` and `(11,
+/// 1.5)` to `(10.5, 1)` at 6.5, the ridge from there to `(9.5, 1)`, where
+/// the house's east plane is at 6.5 too, and the valleys from `(10, 0.5)`
+/// and `(10, 1.5)` to it. Before, the bay's south wall never came in and
+/// the house's east plane ran over the bay's south half.
+#[test]
+fn a_passed_wall_takes_the_step_where_the_plane_in_line_has_come_out() {
+    let pts = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 0.25),
+        (10.0, 0.5),
+        (11.0, 0.5),
+        (11.0, 1.5),
+        (10.0, 1.5),
+        (10.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let over = [0.5, 1.5, 0.5, 0.5, 0.3, 0.0, 0.5, 0.0, 0.01];
+    walls_lines_in_every_pose(
+        &pts,
+        &over,
+        &[
+            (Ridge, [3.0, 3.0, 9.0], [7.0, 3.0, 9.0]),
+            (Hip, [0.0, 0.0, 6.0], [3.0, 3.0, 9.0]),
+            (Hip, [10.0, 0.0, 6.0], [7.0, 3.0, 9.0]),
+            (Hip, [10.0, 6.0, 6.0], [7.0, 3.0, 9.0]),
+            (Hip, [0.0, 6.0, 6.0], [3.0, 3.0, 9.0]),
+            (Ridge, [9.5, 1.0, 6.5], [10.5, 1.0, 6.5]),
+            (Hip, [11.0, 0.5, 6.0], [10.5, 1.0, 6.5]),
+            (Hip, [11.0, 1.5, 6.0], [10.5, 1.0, 6.5]),
+            (Valley, [10.0, 0.5, 6.0], [9.5, 1.0, 6.5]),
+            (Valley, [10.0, 1.5, 6.0], [9.5, 1.0, 6.5]),
+        ],
+    );
+}
+
+/// MODEL-008, MODEL-017: the same on a bay half as wide, with an overhang
+/// on its north wall too (plate 1/1/2970 of the plate probe, refused
+/// before). The house `[0, 6] x [0, 8]` with a bay `[6, 7] x [0.5, 1]` on
+/// its east wall. Overhangs from `(0, 0)` anticlockwise: 0.8 south, 1.5
+/// on `(6, 0)-(6, 0.25)`, 0.5 on `(6, 0.25)-(6, 0.5)`, 0.3 on the bay's
+/// south wall, none on its front and north wall, 0.5 on `(6, 1)-(6, 2)`,
+/// 0.3 on `(6, 2)-(6, 8)`, 1.5 north and west. 45 degrees, eaves at `6 -
+/// overhang`. Above the walls: the house's ridge `(3, 3)-(3, 5)` at 9 and
+/// the hips from its corners; the bay's ridge from `(6.75, 0.75)` to
+/// `(5.75, 0.75)` at 6.25, the hips from `(7, 0.5)` and `(7, 1)` to its
+/// east end and the valleys from `(6, 0.5)` and `(6, 1)` to its west end.
+#[test]
+fn a_passed_wall_takes_the_step_beside_a_narrow_bay_from_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 0.25),
+        (6.0, 0.5),
+        (7.0, 0.5),
+        (7.0, 1.0),
+        (6.0, 1.0),
+        (6.0, 2.0),
+        (6.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let over = [0.8, 1.5, 0.5, 0.3, 0.0, 0.0, 0.5, 0.3, 1.5, 1.5];
+    walls_lines_in_every_pose(
+        &pts,
+        &over,
+        &[
+            (Ridge, [3.0, 3.0, 9.0], [3.0, 5.0, 9.0]),
+            (Hip, [0.0, 0.0, 6.0], [3.0, 3.0, 9.0]),
+            (Hip, [6.0, 0.0, 6.0], [3.0, 3.0, 9.0]),
+            (Hip, [6.0, 8.0, 6.0], [3.0, 5.0, 9.0]),
+            (Hip, [0.0, 8.0, 6.0], [3.0, 5.0, 9.0]),
+            (Ridge, [5.75, 0.75, 6.25], [6.75, 0.75, 6.25]),
+            (Hip, [7.0, 0.5, 6.0], [6.75, 0.75, 6.25]),
+            (Hip, [7.0, 1.0, 6.0], [6.75, 0.75, 6.25]),
+            (Valley, [6.0, 0.5, 6.0], [5.75, 0.75, 6.25]),
+            (Valley, [6.0, 1.0, 6.0], [5.75, 0.75, 6.25]),
+        ],
+    );
+}
