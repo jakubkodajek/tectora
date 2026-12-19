@@ -1572,6 +1572,7 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_with_its_front_beside_a_ridge_stands_on_the_face_under_its_front`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_with_its_front_beside_a_hip_stands_on_the_face_under_its_front`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_over_two_buildings_stands_on_the_higher_in_either_order`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_lower_eave_under_the_overhang_a_dormer_stands_on_stays_whole`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_leaves_a_lower_buildings_roof_under_the_overhang_it_stands_on`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_footprint_keeps_what_a_lower_face_hides_under_the_roof_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::what_the_dormers_take_adds_up_to_what_the_faces_lose`

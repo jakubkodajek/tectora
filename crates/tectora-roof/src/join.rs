@@ -2431,6 +2431,7 @@ fn seen(
                     // another one.
                     let covered = pb.above.is_some()
                         && parts.iter().enumerate().any(|(h, ph)| {
+                            crate::work::tick(1);
                             let m = &ph.around;
                             (h == me
                                 || (ph.above.is_none()

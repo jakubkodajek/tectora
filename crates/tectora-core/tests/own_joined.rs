@@ -2241,8 +2241,7 @@ fn a_dormer_with_no_roof_above_its_host_plane_says_so() {
 }
 
 /// The length of the lines of `g` that lie level at height `z` on the
-/// vertical plane `n . (x, y) = c` (m), and the largest `DormerAboveRoof`
-/// of dormer 0.
+/// vertical plane `n . (x, y) = c` (m).
 fn level_on(g: &[tectora_core::roof::RoofGeometry], n: (f64, f64), c: f64, z: f64) -> f64 {
     g.iter()
         .flat_map(|g| &g.lines)
@@ -2255,6 +2254,7 @@ fn level_on(g: &[tectora_core::roof::RoofGeometry], n: (f64, f64), c: f64, z: f6
         .sum()
 }
 
+/// The `DormerAboveRoof` findings of dormer 0.
 fn above_roof(g: &[tectora_core::roof::RoofGeometry]) -> Vec<f64> {
     g.iter()
         .flat_map(|g| &g.warnings)
@@ -2433,4 +2433,56 @@ fn a_dormer_over_two_buildings_stands_on_the_higher_in_either_order() {
             "{order}: {area:?}, B {want_b}"
         );
     }
+}
+
+/// MODEL-020 (review own-core-40 CODE-003): what of a lower building lies
+/// under the overhang of another building that a dormer stands on stays,
+/// lines included, though it lies inside the dormer's walls and below its
+/// roof. The job of
+/// `a_dormer_leaves_a_lower_buildings_roof_under_the_overhang_it_stands_on`:
+/// B's north eave (y = -0.1 at 2 m, x from 3 to 7) runs under A's south
+/// overhang (3.19 m there) and under the dormer (x from 4 to 6, from
+/// y = -0.4 back); it stays whole, so B's eaves (T) are its whole eave
+/// outline, 2 (4 + 2.9) = 13.8 m. Before, the 2 m under the dormer went.
+#[test]
+fn a_lower_eave_under_the_overhang_a_dormer_stands_on_stays_whole() {
+    use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
+    let mut p = job_of(
+        &[
+            &[
+                (0.0, 0.0, 25.0, 3.0, 0.5),
+                (10.0, 0.0, 90.0, 3.0, 0.0),
+                (10.0, 8.0, 25.0, 3.0, 0.5),
+                (0.0, 8.0, 90.0, 3.0, 0.0),
+            ],
+            &[
+                (3.0, -3.0, 30.0, 2.0, 0.0),
+                (7.0, -3.0, 30.0, 2.0, 0.0),
+                (7.0, -0.1, 30.0, 2.0, 0.0),
+                (3.0, -0.1, 30.0, 2.0, 0.0),
+            ],
+        ],
+        &[],
+    );
+    let mut d = default_params(DormerKind::Shed, Point2::new(4.0, -0.4), 0.0, 3.6);
+    d.width = 2.0;
+    d.front_pitch_deg = 10.0;
+    d.side_overhang = 0.0;
+    d.overhang = 0.0;
+    p.dormers.push(build_dormer(&d));
+    let g = generate_project(&p).expect("the own core calculates the roof");
+    let eave: f64 = g[1]
+        .lines
+        .iter()
+        .filter(|l| l.dacad_code() == "T")
+        .map(|l| l.length())
+        .sum();
+    assert!((eave - 13.8).abs() < 1e-6, "B's eaves {eave}");
+    let north: Vec<_> = g[1]
+        .lines
+        .iter()
+        .filter(|l| (l.a[1] + 0.1).abs() < 1e-9 && (l.b[1] + 0.1).abs() < 1e-9)
+        .collect();
+    assert_eq!(north.len(), 1, "{north:?}");
+    assert!((north[0].length() - 4.0).abs() < 1e-9, "{north:?}");
 }
