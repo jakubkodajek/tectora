@@ -2550,13 +2550,24 @@ fn on_segment(
     a: [f64; 3],
     b: [f64; 3],
 ) -> BTreeMap<String, f64> {
+    near_segment(g, a, b, 1e-6)
+}
+
+/// The lengths per code of the lines with both ends within `tol` of the
+/// segment a-b (lines shorter than a micrometre left out, as above).
+fn near_segment(
+    g: &[tectora_core::roof::RoofGeometry],
+    a: [f64; 3],
+    b: [f64; 3],
+    tol: f64,
+) -> BTreeMap<String, f64> {
     let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
     let on = |v: &[f64; 3]| {
         let w = [v[0] - a[0], v[1] - a[1], v[2] - a[2]];
         let t = (w[0] * d[0] + w[1] * d[1] + w[2] * d[2]) / len;
         let off2 = w[0] * w[0] + w[1] * w[1] + w[2] * w[2] - t * t;
-        off2 < 1e-12 && t > -1e-6 && t < len + 1e-6
+        off2 < tol * tol && t > -tol && t < len + tol
     };
     let mut out = BTreeMap::new();
     for l in g.iter().flat_map(|g| &g.lines) {
@@ -2784,6 +2795,73 @@ fn a_wall_abutment_is_level_or_not_as_a_whole_in_every_pose() {
         assert!(
             (on.get("WS").copied().unwrap_or(0.0) - want).abs() < 1e-6 && on.len() == 1,
             "{pose}: {on:?}, want WS {want}"
+        );
+    }
+}
+
+/// MODEL-018, MODEL-020 (review own-core-41 MATH-004, seed 30247): a line
+/// two dormers of one building both have is booked once. A hip house of
+/// 14 x 9 m at 25 degrees from 3 m; dormer 0 a gable dormer with its front
+/// from (8.217, 0.621) to (8.229, 3.021) (length n = sqrt(0.012² + 2.4²)),
+/// cheeks at 35 degrees from 4.334 m, running west to the house's west
+/// wall x = 0 high above the house roof; dormer 1 the same dormer 0.2 m
+/// further along its own axis ((8.417, 0.62), (8.429, 3.02): moved by
+/// 0.2 (2.4, -0.012) / n, to the millimetre the job is drawn to). Their
+/// cheeks run parallel at the angle a = 6.278254413898601 - 2 pi (the
+/// walls' direction), h = |(cos a, sin a) x (0.012, 2.4)| / 2 to either
+/// side of the midline through the front middle (8.223, 1.821); the
+/// ridges lie on that midline at `4.334 + h tan 35`, and the faces are
+/// one plane as drawn on either side. The line is ridge (F) from x = 0 to
+/// the fronts, at least 8 / cos a m of it, and no gutter (S) lies within
+/// `DRAWN_EPS` (5 mm) of it: before, the gutter where the second dormer's
+/// face passes the first's (micrometres off the ridge, as the drawn
+/// millimetres leave it) was booked beside it too, 8.423 m from x = 0 to
+/// the first dormer's front. The same as drawn, moved, turned, turned by
+/// 90 degrees and mirrored.
+#[test]
+fn a_ridge_two_dormers_of_one_building_share_is_booked_once() {
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 25.0, 3.0, 0.0),
+        (14.0, 0.0, 25.0, 3.0, 0.0),
+        (14.0, 9.0, 25.0, 3.0, 0.0),
+        (0.0, 9.0, 25.0, 3.0, 0.0),
+    ];
+    let (east, west) = (6.278254413898601, 3.136661760308808);
+    let d0: &[DormerWall] = &[
+        (8.217, 0.621, 35.0, 4.334, 0.0, Some(east)),
+        (8.217, 0.621, 90.0, 4.334, 0.2, None),
+        (8.229, 3.021, 35.0, 4.334, 0.0, Some(west)),
+    ];
+    let d1: &[DormerWall] = &[
+        (8.417, 0.62, 35.0, 4.334, 0.0, Some(east)),
+        (8.417, 0.62, 90.0, 4.334, 0.2, None),
+        (8.429, 3.02, 35.0, 4.334, 0.0, Some(west)),
+    ];
+    let p = job_of(&[house], &[(d0, (8.229, 3.021)), (d1, (8.429, 3.02))]);
+    let a = east - std::f64::consts::TAU;
+    let h = (a.cos() * 2.4 - a.sin() * 0.012).abs() / 2.0;
+    let z = 4.334 + h * 35f64.to_radians().tan();
+    // The ridge line at x: through the front middle at the angle a.
+    let at_x = |x: f64| (x, 1.821 + (x - 8.223) * a.tan());
+    let want = 8.0 / a.cos();
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let g = generate_project(&q).expect("the own core calculates the roof");
+        let end = |x: f64| {
+            let (x, y) = posed_point(at_x(x), pose);
+            [x, y, z]
+        };
+        // (The ridges run on to the dormers' fronts, x 8.42 and 8.62.)
+        let on = on_segment(&g, end(0.0), end(9.0));
+        let near = near_segment(&g, end(0.0), end(9.0), 5e-3);
+        assert!(!near.contains_key("S"), "{pose}: {near:?}");
+        assert!(
+            on.get("F").copied().unwrap_or(0.0) >= want - 1e-6,
+            "{pose}: {on:?}, want F {want}"
         );
     }
 }

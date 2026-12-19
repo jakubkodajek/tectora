@@ -1098,7 +1098,7 @@ fn joined(
     // and the line; for a line where two planes meet or a face ends on a
     // wall, its names if it is level and if not (it is named once it is
     // known whole, `level_as_a_whole`).
-    let mut found: Vec<(usize, usize, usize, Line, Option<(LineKind, LineKind)>)> = Vec::new();
+    let mut found: Vec<(usize, usize, usize, Line, Named)> = Vec::new();
     // What is left of each face of the buildings gone through, before
     // chimneys and openings are cut out of it.
     let mut kept: Vec<Vec<Vec<Poly>>> = parts
@@ -1265,7 +1265,7 @@ fn joined(
     let mut met_of: Vec<(usize, Option<usize>)> = Vec::new();
     // For every line of `met`: its names if level and if not, where it is
     // named whole.
-    let mut met_whole: Vec<Option<(LineKind, LineKind)>> = Vec::new();
+    let mut met_whole: Vec<Named> = Vec::new();
     for (a, fi, other, line, whole) in &found {
         for (s, t) in seen(
             parts,
@@ -1438,6 +1438,9 @@ pub fn above_its_host(dormer: &Dormer<'_>) -> Result<f64, RoofError> {
     }
     Ok(total)
 }
+
+/// A met line's names as a whole: if level, and if not (`MODEL-010`).
+type Named = Option<(LineKind, LineKind)>;
 
 /// The convex pieces of a face and the marks along its sides.
 type Started = (Vec<Poly>, Vec<(V2, V2, Tag)>);
@@ -1681,7 +1684,7 @@ fn stretch(l: &Line, s: f64, t: f64) -> Line {
 /// leaving its end were one line, and 3.73 m of gutter was named a valley
 /// in one pose (MATH-001 of own-core-41). Such a piece takes no part in
 /// the grouping; it is named as the longest group it lies on.
-fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Option<(LineKind, LineKind)>]) {
+fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Named]) {
     /// How far off the line through another a line's ends may be for the
     /// two to lie on one line.
     const ON_LINE: f64 = 4.0 * POINT_EPS;
@@ -2642,7 +2645,10 @@ fn lying_on_each_other(buildings: &[Building<'_>], lines: Vec<JoinedLine>) -> Ve
         crate::work::tick(n);
         for j in 0..n {
             let (a, b) = (&lines[i], &lines[j]);
-            if a.part >= b.part {
+            // Every pair once: of two buildings, the first building's line
+            // as `a`; of one building (two dormers of one part, MATH-004
+            // of own-core-41), the first line.
+            if a.part > b.part || (a.part == b.part && i >= j) {
                 continue;
             }
             let Some((lo, hi)) = overlap(&a.line, &b.line) else {
@@ -2766,10 +2772,20 @@ fn side_by_side(
                 let (x, y) = (find(&mut root, i), find(&mut root, j));
                 root[x.max(y)] = x.min(y);
             }
-            let (Some(&(bi, _)), Some(&(bj, _))) = (of.get(i), of.get(j)) else {
+            let (Some(&(bi, fi)), Some(&(bj, fj))) = (of.get(i), of.get(j)) else {
                 continue;
             };
-            if bi != bj && !is_edge(a.line.kind) && !is_edge(b.line.kind) {
+            // Lines of two buildings, and of one building a line its roof
+            // has alone and one where a face of it ends on another (a
+            // dormer's ridge and the gutter where its face meets the next
+            // dormer's, MATH-004 of own-core-41), may be one. Two lines a
+            // roof has alone are its own business, and two where its faces
+            // end on others bound a strip of its own roof (two dormer
+            // walls 3 mm apart): both stay (see MODEL-018).
+            if !is_edge(a.line.kind)
+                && !is_edge(b.line.kind)
+                && (bi != bj || fi.is_some() != fj.is_some())
+            {
                 pairs.push((i, j));
             }
         }
@@ -2809,16 +2825,20 @@ fn side_by_side(
         };
         let ((ilo, ihi), (jlo, jhi)) = (extent(i), extent(j));
         let (clo, chi) = (ilo.max(jlo), ihi.min(jhi));
-        let shared = (chi - clo) * len;
-        if shared.is_nan() || shared <= DRAWN_EPS {
-            continue;
-        }
         // Within `DRAWN_EPS` at both ends of the shared stretch, so
-        // all along it (both are straight): one line; else two.
+        // all along it (both are straight): one line; else two. Side by
+        // side over more than `DRAWN_EPS` (a line that short runs beside
+        // anything near it), or over any length lying on each other.
         let along_j = |s: f64| (s - sa) / (sb - sa);
         let far = |s: f64| from(li, at(lj, along_j(s))).1;
         let (far_lo, far_hi) = (far(clo), far(chi));
-        if far_lo.is_nan() || far_hi.is_nan() || far_lo.max(far_hi) > DRAWN_EPS {
+        let (shared, far) = ((chi - clo) * len, far_lo.max(far_hi));
+        if shared.is_nan()
+            || far.is_nan()
+            || shared <= POINT_EPS
+            || far > DRAWN_EPS
+            || (shared <= DRAWN_EPS && far > SURFACE_EPS)
+        {
             continue;
         }
         let (c0, c1) = (lo.max(clo), hi.min(chi));
@@ -2826,8 +2846,11 @@ fn side_by_side(
             continue;
         }
         // The line that goes: to its whole line's end where no more
-        // than `DRAWN_EPS` of it is left beyond the shared stretch.
-        let j_goes = (lj.kind, bj) > (li.kind, bi);
+        // than `DRAWN_EPS` of it is left beyond the shared stretch. The
+        // kind named later goes, of one kind the later building's line,
+        // and of one building and kind the line where its face ends on
+        // another: the line its roof has alone stays.
+        let j_goes = (lj.kind, bj, fj.is_some()) > (li.kind, bi, fi.is_some());
         let (glo, ghi) = if j_goes { (jlo, jhi) } else { (ilo, ihi) };
         let to_lo = if (clo - glo) * len <= DRAWN_EPS {
             glo

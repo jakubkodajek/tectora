@@ -1495,6 +1495,18 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   the line of the kind named first in `MODEL-010` stays (a gutter, not
   the rear abutment 1.7 mm beside it); the line that goes goes to its
   end where no more than `DRAWN_EPS` of it is left beyond the stretch.
+  So too within one building, between a line its roof has alone and a
+  line where a face of it ends on another (a dormer's ridge and the
+  gutter, micrometres beside it, where the next dormer of the same
+  building passes it: one ridge, not a ridge and a gutter); of one kind
+  the line its roof has alone stays. Two lines a roof has alone are its
+  own (`MODEL-010`), and two lines where its faces end on others bound a
+  strip of its own roof (two dormer walls 3 mm apart): both stay. Lines
+  that lie on each other, within `SURFACE_EPS`, are one over any length,
+  also over less than `DRAWN_EPS`, of two buildings or of one. Open: an
+  edge of a roof (an eave, a verge) beside a line where another roof ends
+  on it (an eave beside a wall abutment, two eaves side by side) is not
+  compared, and both are booked.
   What is drawn farther apart is built as drawn. A face is one surface with
   an earlier building's only where that building's face is counted, so
   that no plan is left without a roof; a face that lies within a later
@@ -1621,6 +1633,8 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_line_where_two_planes_meet_is_level_or_not_as_a_whole_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_level_gutter_stays_level_where_a_short_valley_leaves_its_end_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wall_abutment_is_level_or_not_as_a_whole_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_ridge_two_dormers_of_one_building_share_is_booked_once`
+- Oracle: `crates/tectora-core/tests/properties.rs::no_two_lines_of_a_roof_lie_on_each_other`
 
 ### MODEL-019 Chimneys, openings and roof windows
 

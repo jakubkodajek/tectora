@@ -1368,6 +1368,144 @@ proptest! {
     }
 }
 
+/// A gable or hip house with a dormer and copies of it a few millimetres
+/// off: beside it, along it, a little higher, or side by side with a gap
+/// of up to a few millimetres (the piles of the random jobs of review
+/// own-core-41, MATH-004).
+fn dormer_copies_project() -> impl Strategy<Value = Project> {
+    (
+        (8.0..14.0f64, 6.0..10.0f64, 25.0..50.0f64, any::<bool>()),
+        (
+            (0.2..0.8f64, 0.2..0.8f64, 0usize..4),
+            (0.8..2.5f64, 30.0..60.0f64, 0.3..1.5f64, 0usize..4),
+        ),
+        prop::collection::vec(
+            (
+                0usize..3,
+                prop_oneof![
+                    Just(0.0),
+                    Just(0.001),
+                    Just(-0.001),
+                    Just(0.002),
+                    Just(0.004)
+                ],
+                prop_oneof![Just(0.0), Just(0.2), Just(-0.2)],
+                prop_oneof![Just(0.0), Just(0.001), Just(0.2)],
+            ),
+            1..3,
+        ),
+    )
+        .prop_map(|((w, d, pitch, hip), ((u, v, turn), first), copies)| {
+            use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
+            let side = if hip { pitch } else { 90.0 };
+            let mut p = project(vec![
+                edge(Point2::new(0.0, 0.0), pitch, 3.0, 0.0),
+                edge(Point2::new(w, 0.0), side, 3.0, 0.0),
+                edge(Point2::new(w, d), pitch, 3.0, 0.0),
+                edge(Point2::new(0.0, d), side, 3.0, 0.0),
+            ]);
+            let (width, dpitch, lift, kind) = first;
+            let kind = [
+                DormerKind::Gable,
+                DormerKind::Shed,
+                DormerKind::Hip,
+                DormerKind::Trapezoid,
+            ][kind];
+            let angle = turn as f64 * std::f64::consts::FRAC_PI_2;
+            let at = Point2::new((u * w * 1e3).round() / 1e3, (v * d * 1e3).round() / 1e3);
+            let eave = 3.0 + (d / 2.0).min(w / 2.0) * pitch.to_radians().tan() / 2.0 + lift;
+            let mut dp = default_params(kind, at, angle, eave);
+            dp.width = width;
+            dp.pitch_deg = dpitch;
+            p.dormers.push(build_dormer(&dp));
+            let (s, c) = angle.sin_cos();
+            for (how, gap, along, up) in copies {
+                let mut q = dp.clone();
+                // Beside it (square to its front), side by side (along its
+                // front, a gap apart) or on it (along and beside).
+                let (dx, dy) = match how {
+                    0 => (gap, along),
+                    1 => (width + gap, 0.0),
+                    _ => (along, gap),
+                };
+                q.start = Point2::new(
+                    ((at.x + c * dx - s * dy) * 1e3).round() / 1e3,
+                    ((at.y + s * dx + c * dy) * 1e3).round() / 1e3,
+                );
+                q.eave_height = eave + up;
+                p.dormers.push(build_dormer(&q));
+            }
+            p
+        })
+}
+
+/// The pairs of lines of `geos` that lie on each other: both ends of one
+/// within 10 µm of the line through the other, overlapping by more than
+/// 0.1 mm (by code). A roof edge (`T`, `OL`, `OR`, `OS`, `P`) on a wall
+/// abutment (`WS`, `WV`, `WH`) is the edge of one roof on the wall the
+/// other ends on, two lines (MODEL-018), and is not counted.
+fn lines_on_each_other(geos: &[RoofGeometry]) -> Vec<String> {
+    let lines: Vec<(&str, [f64; 3], [f64; 3])> = geos
+        .iter()
+        .flat_map(|g| &g.lines)
+        .map(|l| (l.dacad_code(), l.a, l.b))
+        .collect();
+    let edge = |c: &str| matches!(c, "T" | "OL" | "OR" | "OS" | "P");
+    let wall = |c: &str| matches!(c, "WS" | "WV" | "WH");
+    let mut out = Vec::new();
+    for i in 0..lines.len() {
+        let (ci, a, b) = lines[i];
+        let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        let n = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+        if n < 1e-6 {
+            continue;
+        }
+        let u = [d[0] / n, d[1] / n, d[2] / n];
+        for &(cj, p, q) in &lines[..i] {
+            if (edge(ci) && wall(cj)) || (wall(ci) && edge(cj)) {
+                continue;
+            }
+            let mut ts = [0.0; 2];
+            let mut off = 0.0f64;
+            for (k, e) in [p, q].iter().enumerate() {
+                let v = [e[0] - a[0], e[1] - a[1], e[2] - a[2]];
+                let t = v[0] * u[0] + v[1] * u[1] + v[2] * u[2];
+                let w = [v[0] - t * u[0], v[1] - t * u[1], v[2] - t * u[2]];
+                off = off.max((w[0] * w[0] + w[1] * w[1] + w[2] * w[2]).sqrt());
+                ts[k] = t;
+            }
+            let (lo, hi) = (ts[0].min(ts[1]).max(0.0), ts[0].max(ts[1]).min(n));
+            if off <= 1e-5 && hi - lo > 1e-4 {
+                out.push(format!(
+                    "{ci} {a:?}-{b:?} on {cj} {p:?}-{q:?}, {:.6} m",
+                    hi - lo
+                ));
+            }
+        }
+    }
+    out
+}
+
+proptest! {
+    #![proptest_config(config(256))]
+
+    /// MODEL-018 (review own-core-41 MATH-004): no two lines of a roof lie
+    /// on each other, also where two dormers of one building have them.
+    #[test]
+    fn no_two_lines_of_a_roof_lie_on_each_other(p in dormer_copies_project()) {
+        // About the own core's join: the port gives DACAD's lines.
+        if support::engine() != tectora_core::calc::Engine::Own {
+            return Ok(());
+        }
+        let geos = run(&p).map_err(|e| fail(&p, e))?;
+        if geos.is_empty() || geos.iter().any(|g| g.calculated_by != tectora_core::calc::Engine::Own) {
+            return Err(TestCaseError::reject("the own core refuses the job"));
+        }
+        let on = lines_on_each_other(&geos);
+        prop_assert!(on.is_empty(), "{}\n{}", on.join("\n"), describe(&p));
+    }
+}
+
 /// Pushes a CCW polygon out by `d` with mitred corners.
 fn offset(pts: &[Point2], d: f64) -> Vec<Point2> {
     let n = pts.len();
@@ -1962,6 +2100,7 @@ by_the_own_core!(
     openings_only_remove_area,
     what_the_faces_lose_is_listed,
     moving_a_dormer_job_changes_no_total,
+    no_two_lines_of_a_roof_lie_on_each_other,
     regular_start_vertex_does_not_matter = super::regular::call::start_vertex_does_not_matter,
     regular_orientation_does_not_matter = super::regular::call::orientation_does_not_matter,
     regular_translation_does_not_matter = super::regular::call::translation_does_not_matter,
