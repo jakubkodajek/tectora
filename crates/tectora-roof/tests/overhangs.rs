@@ -4388,3 +4388,67 @@ fn a_passed_wall_takes_the_step_beside_a_narrow_bay_from_every_pose() {
         ],
     );
 }
+
+/// MODEL-017: a wall without an overhang that a lower eave meets passes
+/// standing back on to the wall beside it, but not where a wall in that
+/// wall's line with its definition stands back already: the two would be
+/// one plane across the wing between them (plate 0/3/3613 of the plate
+/// probe). The house `[0, 10] x [0, 6]` with a bay `[1, 4] x [-0.5, 0]`
+/// south, a bump `[10, 10.5] x [2, 4]` east, a wing `[6, 9] x [6, 8]`
+/// north and a wing `[-1, 0] x [2.5, 5.5]` west, whose twin walls in the
+/// house's west line, `(0, 5.75)-(0, 5.5)` and `(0, 1.5)-(0, 0)`, have
+/// 1 cm of overhang each. 45 degrees, eaves at `6 - overhang`: every plane
+/// is at 6 on its wall line. Above the walls the roof without overhangs:
+/// the house's ridge `(3, 3)-(7, 3)` at 9; the west wing's planes `z = 7 +
+/// x` (west), `z = 3.5 + y` (south) and `z = 11.5 - y` (north) have the
+/// hips from `(-1, 2.5)` and `(-1, 5.5)` to `(0.5, 4)` at 7.5 and the ridge
+/// from there to `(1.5, 4)`, where the house's west plane `z = 6 + x` is at
+/// 7.5 too, with the valleys from `(0, 2.5)` and `(0, 5.5)` to it. Standing
+/// back together, the twin walls put the house's north plane over the
+/// wing.
+#[test]
+fn twin_walls_in_the_line_of_a_wing_do_not_stand_back_together() {
+    let pts = [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (1.0, -0.5),
+        (4.0, -0.5),
+        (4.0, 0.0),
+        (5.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 2.0),
+        (10.5, 2.0),
+        (10.5, 4.0),
+        (10.0, 4.0),
+        (10.0, 6.0),
+        (9.5, 6.0),
+        (9.0, 6.0),
+        (9.0, 8.0),
+        (6.0, 8.0),
+        (6.0, 6.0),
+        (5.0, 6.0),
+        (0.0, 6.0),
+        (0.0, 5.75),
+        (0.0, 5.5),
+        (-1.0, 5.5),
+        (-1.0, 2.5),
+        (0.0, 2.5),
+        (0.0, 1.5),
+    ];
+    let over = [
+        0.01, 0.0, 0.8, 0.5, 1.5, 1.5, 0.8, 0.8, 1.5, 0.0, 0.01, 1.5, 0.3, 0.8, 0.8, 1.5, 0.01,
+        0.0, 0.0, 0.01, 0.5, 0.0, 1.5, 0.0, 0.01,
+    ];
+    walls_lines_in_every_pose(
+        &pts,
+        &over,
+        &[
+            (Ridge, [3.0, 3.0, 9.0], [7.0, 3.0, 9.0]),
+            (Hip, [-1.0, 2.5, 6.0], [0.5, 4.0, 7.5]),
+            (Hip, [-1.0, 5.5, 6.0], [0.5, 4.0, 7.5]),
+            (Ridge, [0.5, 4.0, 7.5], [1.5, 4.0, 7.5]),
+            (Valley, [0.0, 2.5, 6.0], [1.5, 4.0, 7.5]),
+            (Valley, [0.0, 5.5, 6.0], [1.5, 4.0, 7.5]),
+        ],
+    );
+}

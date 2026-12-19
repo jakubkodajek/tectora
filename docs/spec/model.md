@@ -873,6 +873,8 @@ wall's line with its definition stands back already (plate seed 3, mode
 `(0, 1.5)-(0, 0)`, both 0.01 overhang, one plane edge across the wing;
 standing back together they put the house's north plane over the wing);
 what the roof is when both should stand back is not derived by hand. The
+roof without overhangs that 0/3/3613 has inside its walls holds with the
+rule and not without it (oracle below). The
 rule is live: a house `[0, 8] x [0, 6]` with a west wing
 `[-1.2, 0] x [2.2, 5.4]` (45 degrees, eaves at `6 - overhang`; overhangs
 from `(0, 0)` anticlockwise 0, 0, 0, 0, 0.02 on `(0, 5.7)-(0, 5.4)`, 0.4,
@@ -1252,6 +1254,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_beyond_one_of_its_plane_in_line_comes_in_on_the_step_from_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_passed_wall_takes_the_step_where_the_plane_in_line_has_come_out`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_passed_wall_takes_the_step_beside_a_narrow_bay_from_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::twin_walls_in_the_line_of_a_wing_do_not_stand_back_together`
 - Oracle: `crates/tectora-roof/tests/points.rs::an_eave_millimetres_below_another_is_no_lower_roof_under_its_overhang`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::own_core_differs_from_dacad_only_where_listed`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wing_plane_millimetres_under_the_house_overhang_is_one_plane_with_it`
