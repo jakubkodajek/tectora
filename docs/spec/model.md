@@ -879,7 +879,20 @@ area `54.0298·√2 = 76.4093`, 0.0138 under. The kernel instead carries the
 south strip on to `y = 2.18` in front of `(0, 2.2)-(0, 1.2)`, which has no
 overhang, because both walls stand back (the strips of walls that stand
 back come from the sweep, not from the bounded strip); this belongs to
-the general rule for passed walls (open, above). A wall that stands back for either reason, and
+the general rule for passed walls (open, above). Tried 2026-12-19, not
+in force: the strips of `(0, 5.7)-(0, 5.4)` and `(0, 1.2)-(0, 0)` are
+one band (one line, one profile), and the band of the first is not
+bounded at its inside corner with the wing's north wall, so it runs on
+along `x = 0` in front of `(0, 2.2)-(0, 1.2)`; merging only bands whose
+stretches meet changes nothing here. Bounding every strip at an end
+where its wall meets the next at an inside corner, with both walls
+standing back and bands merged only where they meet, gives 76.4015 m²,
+0.008 under: the south strip ends at `y = 1.2` as by hand, the strip of
+`(0, 5.7)-(0, 5.4)` over the wing's north overhang (0.0058 in plan) is
+still missing. That bound alone, screened on 18,000 plate roofs (modes
+0, 1, 4, seed 1) and 15,000 mixed ones, turned 85 wrong plate roofs
+right but 6 right ones wrong, changed 7,114 mixed roofs, 797 of them
+from refused to built, with 56 more outline spikes. A wall that stands back for either reason, and
 one that stands back with it as one eave, does not carry that on across a
 wing. Like the wall beyond a wing, these two
 hold only on a roof that then comes out: a roof that would be refused
