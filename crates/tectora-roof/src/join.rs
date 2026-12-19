@@ -1095,9 +1095,10 @@ fn joined(
     }
     let mut out = Joined::default();
     // The lines where a face ends on another building: the two buildings
-    // and the line; for a line where two planes meet, its name if it is
-    // level (it is named once it is known whole, `level_as_a_whole`).
-    let mut found: Vec<(usize, usize, usize, Line, Option<LineKind>)> = Vec::new();
+    // and the line; for a line where two planes meet or a face ends on a
+    // wall, its names if it is level and if not (it is named once it is
+    // known whole, `level_as_a_whole`).
+    let mut found: Vec<(usize, usize, usize, Line, Option<(LineKind, LineKind)>)> = Vec::new();
     // What is left of each face of the buildings gone through, before
     // chimneys and openings are cut out of it.
     let mut kept: Vec<Vec<Vec<Poly>>> = parts
@@ -1183,23 +1184,22 @@ fn joined(
                     let (kind, other) = match tag {
                         Tag::Plane(b, gi) => {
                             let lk = if_level(parts[b].faces[gi].1.g);
-                            named_whole = Some(lk);
+                            named_whole = Some((lk, LineKind::Valley));
                             (if level { lk } else { LineKind::Valley }, b)
                         }
                         Tag::Host => {
                             let lk = if_level(pa.above.map_or(V2::new(0.0, 0.0), |h| h.g));
-                            named_whole = Some(lk);
+                            named_whole = Some((lk, LineKind::Valley));
                             (if level { lk } else { LineKind::Valley }, a)
                         }
                         Tag::Wall(b, _) => {
-                            let kind = if !level {
-                                LineKind::WallValley
-                            } else if plane.g.dot(into) > 0.0 {
+                            let lk = if plane.g.dot(into) > 0.0 {
                                 LineKind::WallRear
                             } else {
                                 LineKind::WallFront
                             };
-                            (kind, b)
+                            named_whole = Some((lk, LineKind::WallValley));
+                            (if level { lk } else { LineKind::WallValley }, b)
                         }
                         Tag::Block(k) if blocks[k].kind == BlockKind::Chimney => {
                             let kind = if !level {
@@ -1263,8 +1263,9 @@ fn joined(
     let mut met: Vec<JoinedLine> = Vec::new();
     // For every line of `met`: the building and face it is the edge of.
     let mut met_of: Vec<(usize, Option<usize>)> = Vec::new();
-    // For every line of `met`: its name if level, where it is named whole.
-    let mut met_whole: Vec<Option<LineKind>> = Vec::new();
+    // For every line of `met`: its names if level and if not, where it is
+    // named whole.
+    let mut met_whole: Vec<Option<(LineKind, LineKind)>> = Vec::new();
     for (a, fi, other, line, whole) in &found {
         for (s, t) in seen(
             parts,
@@ -1660,14 +1661,17 @@ fn stretch(l: &Line, s: f64, t: f64) -> Line {
     }
 }
 
-/// Names each line of `lines` where two planes meet (`whole`: its name if
-/// it is level) as level or not as the whole line is (MODEL-010): all such
-/// lines on one line in space that touch or overlap one another, from
-/// the faces on both of its sides, taken together, so that its name does
-/// not depend on how the join cut the faces into pieces (MATH-004 of
-/// own-core-40: the pieces of one valley falling 4.9 mm per metre were
-/// gutters where they were shorter than about 1 m). Whether a group is
-/// level is asked of its two outermost points.
+/// Names each line of `lines` where two planes meet or a face ends on a
+/// wall (`whole`: its names if it is level and if it is not) as level or
+/// not as the whole line is (MODEL-010): all such lines of one kind (a
+/// line between planes, a wall abutment) on one line in space that touch
+/// or overlap one another, from the faces on both of its sides, taken
+/// together, so that its name does not depend on how the join cut the
+/// faces into pieces (MATH-004 of own-core-40: the pieces of one valley
+/// falling 4.9 mm per metre were gutters where they were shorter than
+/// about 1 m; MATH-003 of own-core-41: a wall abutment rising 6 mm was
+/// level in pieces). Whether a group is level is asked of its two
+/// outermost points.
 ///
 /// Two lines are on one line where each lies on the line through the
 /// other: the ends of each within `ON_LINE` of the other's line. A piece a
@@ -1677,7 +1681,7 @@ fn stretch(l: &Line, s: f64, t: f64) -> Line {
 /// leaving its end were one line, and 3.73 m of gutter was named a valley
 /// in one pose (MATH-001 of own-core-41). Such a piece takes no part in
 /// the grouping; it is named as the longest group it lies on.
-fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Option<LineKind>]) {
+fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Option<(LineKind, LineKind)>]) {
     /// How far off the line through another a line's ends may be for the
     /// two to lie on one line.
     const ON_LINE: f64 = 4.0 * POINT_EPS;
@@ -1727,6 +1731,9 @@ fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Option<LineKind>]) {
             let lj = &lines[named[y]].line;
             if low(lj) > high(li) + 2.0 * POINT_EPS {
                 break;
+            }
+            if whole[named[x]].map(|w| w.1) != whole[named[y]].map(|w| w.1) {
+                continue;
             }
             match (on(li, lj), on(lj, li)) {
                 (true, true) => {
@@ -1780,8 +1787,8 @@ fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Option<LineKind>]) {
     }
     for x in 0..named.len() {
         let r = find(&mut root, x);
-        if let Some(lk) = whole[named[x]] {
-            lines[named[x]].line.kind = if level[r] { lk } else { LineKind::Valley };
+        if let Some((lk, nk)) = whole[named[x]] {
+            lines[named[x]].line.kind = if level[r] { lk } else { nk };
         }
     }
 }

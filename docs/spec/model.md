@@ -1511,8 +1511,10 @@ line in space that touch, from the faces on both its sides, taken
 together, however the join cuts the faces into pieces (a valley falling
 4.9 mm per metre was a gutter in its pieces under a metre, which lay
 otherwise in another pose); so too where a dormer meets the roof it
-stands on (`MODEL-020`). Such a line is level as its two outermost
-points are. Two stretches are on one line where each lies on the line
+stands on (`MODEL-020`), and where a roof ends on another building's
+wall (a wall abutment rising 6 mm over 6 m is `WS` in every pose, not
+level in pieces). Such a line is level as its two outermost points
+are. Two stretches are on one line where each lies on the line
 through the other: a piece a few tenths of a micrometre long where a
 valley leaves the end of a gutter lies on both, but neither lies on it,
 and it joins nothing (it is named as the longest line it lies on). Where a roof ends on
@@ -1618,6 +1620,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-roof/src/join.rs::lines_side_by_side_do_not_depend_on_where_the_join_parts_them`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_line_where_two_planes_meet_is_level_or_not_as_a_whole_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_level_gutter_stays_level_where_a_short_valley_leaves_its_end_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_wall_abutment_is_level_or_not_as_a_whole_in_every_pose`
 
 ### MODEL-019 Chimneys, openings and roof windows
 

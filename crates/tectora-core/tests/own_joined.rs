@@ -2736,3 +2736,54 @@ fn a_dormer_covered_by_another_has_roof_of_its_own_and_no_finding() {
         assert!((none[0].value - 2.0).abs() < 1e-9, "{pose}: {none:?}");
     }
 }
+
+/// MODEL-010, MODEL-012, MODEL-018 (review own-core-41 MATH-003): a line
+/// where a roof ends on another building's wall is level or not as the
+/// whole line is, however the join parts it. House A of 10 x 4 m, a gable
+/// roof at 45 degrees from 3 m with its eave on y = 0 (south plane
+/// `3 + y`; it closes at y = 4, its north wall). Building B from (2, -2)
+/// to (8, -2), (8, 1.0) and (2, 1.006), a hip roof at 45 degrees from
+/// 6 m, rises above A's plane (at most 4.006 m over B). A's south plane
+/// ends on B's north wall, from (8, 1.0, 4.0) to (2, 1.006, 4.006): 6 mm
+/// of rise, more than `FLAT_RISE`, so a wall abutment on a slope (WS),
+/// sqrt(6² + 2 · 0.006²) = 6.000006 m, and no level abutment (WH, WV) on
+/// it, as drawn, moved, turned, turned by 90 degrees and mirrored. Before,
+/// a piece of it under 5 mm of rise was level.
+#[test]
+fn a_wall_abutment_is_level_or_not_as_a_whole_in_every_pose() {
+    let p = job_of(
+        &[
+            &[
+                (0.0, 0.0, 45.0, 3.0, 0.0),
+                (10.0, 0.0, 90.0, 3.0, 0.0),
+                (10.0, 4.0, 45.0, 3.0, 0.0),
+                (0.0, 4.0, 90.0, 3.0, 0.0),
+            ],
+            &[
+                (2.0, -2.0, 45.0, 6.0, 0.0),
+                (8.0, -2.0, 45.0, 6.0, 0.0),
+                (8.0, 1.0, 45.0, 6.0, 0.0),
+                (2.0, 1.006, 45.0, 6.0, 0.0),
+            ],
+        ],
+        &[],
+    );
+    let want = (36.0f64 + 2.0 * 0.006 * 0.006).sqrt();
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let g = generate_project(&q).expect("the own core calculates the roof");
+        let at = |v: (f64, f64), z: f64| {
+            let (x, y) = posed_point(v, pose);
+            [x, y, z]
+        };
+        let on = on_segment(&g, at((8.0, 1.0), 4.0), at((2.0, 1.006), 4.006));
+        assert!(
+            (on.get("WS").copied().unwrap_or(0.0) - want).abs() < 1e-6 && on.len() == 1,
+            "{pose}: {on:?}, want WS {want}"
+        );
+    }
+}
