@@ -1507,7 +1507,11 @@ line in space that touch, from the faces on both its sides, taken
 together, however the join cuts the faces into pieces (a valley falling
 4.9 mm per metre was a gutter in its pieces under a metre, which lay
 otherwise in another pose); so too where a dormer meets the roof it
-stands on (`MODEL-020`). Where a roof ends on
+stands on (`MODEL-020`). Such a line is level as its two outermost
+points are. Two stretches are on one line where each lies on the line
+through the other: a piece a few tenths of a micrometre long where a
+valley leaves the end of a gutter lies on both, but neither lies on it,
+and it joins nothing (it is named as the longest line it lies on). Where a roof ends on
 another building's wall the line is a wall abutment: `WS` on a slope, level
 at the top of the plane `WV`, level at its bottom `WH`. So is an eave that
 lies on the wall of another building where that building stands above it
@@ -1608,6 +1612,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-roof/src/join.rs::lines_that_cross_where_they_run_beside_each_other_are_not_side_by_side`
 - Oracle: `crates/tectora-roof/src/join.rs::lines_within_drawn_of_each_other_are_one_whether_or_not_they_cross`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_line_where_two_planes_meet_is_level_or_not_as_a_whole_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_level_gutter_stays_level_where_a_short_valley_leaves_its_end_in_every_pose`
 
 ### MODEL-019 Chimneys, openings and roof windows
 

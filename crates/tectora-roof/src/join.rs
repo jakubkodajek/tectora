@@ -1638,8 +1638,21 @@ fn stretch(l: &Line, s: f64, t: f64) -> Line {
 /// the faces on both of its sides, taken together, so that its name does
 /// not depend on how the join cut the faces into pieces (MATH-004 of
 /// own-core-40: the pieces of one valley falling 4.9 mm per metre were
-/// gutters where they were shorter than about 1 m).
+/// gutters where they were shorter than about 1 m). Whether a group is
+/// level is asked of its two outermost points.
+///
+/// Two lines are on one line where each lies on the line through the
+/// other: the ends of each within `ON_LINE` of the other's line. A piece a
+/// few tenths of a micrometre long at a corner lies on the lines on both
+/// sides of the corner, but they do not lie on its line, which points
+/// nowhere in particular: grouped through it, a level gutter and a valley
+/// leaving its end were one line, and 3.73 m of gutter was named a valley
+/// in one pose (MATH-001 of own-core-41). Such a piece takes no part in
+/// the grouping; it is named as the longest group it lies on.
 fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Option<LineKind>]) {
+    /// How far off the line through another a line's ends may be for the
+    /// two to lie on one line.
+    const ON_LINE: f64 = 4.0 * POINT_EPS;
     let mut named: Vec<usize> = (0..lines.len().min(whole.len()))
         .filter(|&i| whole[i].is_some() && lines[i].line.length() > POINT_EPS)
         .collect();
@@ -1658,8 +1671,18 @@ fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Option<LineKind>]) {
         let w = [v[0] - t * u[0], v[1] - t * u[1], v[2] - t * u[2]];
         (t, (w[0] * w[0] + w[1] * w[1] + w[2] * w[2]).sqrt())
     };
+    // Whether `m` lies on the line through `l` and touches or overlaps
+    // `l`.
+    let on = |l: &Line, m: &Line| {
+        let ((s, ds), (t, dt)) = (along(l, m.a), along(l, m.b));
+        ds <= ON_LINE
+            && dt <= ON_LINE
+            && s.min(t) <= l.length() + POINT_EPS
+            && s.max(t) >= -POINT_EPS
+    };
     // The lines that lie on one line in space and touch or overlap, as
-    // groups (each line's root).
+    // groups (each line's root); and the pairs `(x, y)` where only `x`
+    // lies on `y`.
     let mut root: Vec<usize> = (0..named.len()).collect();
     fn find(root: &mut [usize], mut k: usize) -> usize {
         while root[k] != k {
@@ -1668,62 +1691,70 @@ fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Option<LineKind>]) {
         }
         k
     }
+    let mut one_way: Vec<(usize, usize)> = Vec::new();
     for x in 0..named.len() {
         let li = &lines[named[x]].line;
-        let len = li.length();
         for y in x + 1..named.len() {
             crate::work::tick(1);
             let lj = &lines[named[y]].line;
             if low(lj) > high(li) + 2.0 * POINT_EPS {
                 break;
             }
-            let ((s, ds), (t, dt)) = (along(li, lj.a), along(li, lj.b));
-            if ds > 4.0 * POINT_EPS
-                || dt > 4.0 * POINT_EPS
-                || s.min(t) > len + POINT_EPS
-                || s.max(t) < -POINT_EPS
-            {
-                continue;
+            match (on(li, lj), on(lj, li)) {
+                (true, true) => {
+                    let (a, b) = (find(&mut root, x), find(&mut root, y));
+                    root[a.max(b)] = a.min(b);
+                }
+                (true, false) => one_way.push((y, x)),
+                (false, true) => one_way.push((x, y)),
+                (false, false) => {}
             }
-            let (a, b) = (find(&mut root, x), find(&mut root, y));
-            root[a.max(b)] = a.min(b);
         }
     }
-    // Each group's extent along its first line, and whether it is level.
-    let mut extent: Vec<Option<(f64, f64)>> = vec![None; named.len()];
+    // Each group's two outermost points along its root line.
+    type Ends = ((f64, [f64; 3]), (f64, [f64; 3]));
+    let mut ends: Vec<Option<Ends>> = vec![None; named.len()];
     for x in 0..named.len() {
         let r = find(&mut root, x);
         let (base, l) = (&lines[named[r]].line, &lines[named[x]].line);
-        let (s, t) = (along(base, l.a).0, along(base, l.b).0);
-        let e = extent[r].get_or_insert((s.min(t), s.max(t)));
-        *e = (e.0.min(s.min(t)), e.1.max(s.max(t)));
+        for p in [l.a, l.b] {
+            let s = along(base, p).0;
+            let e = ends[r].get_or_insert(((s, p), (s, p)));
+            if s < e.0.0 {
+                e.0 = (s, p);
+            }
+            if s > e.1.0 {
+                e.1 = (s, p);
+            }
+        }
     }
-    let mut kinds: Vec<(usize, LineKind)> = Vec::new();
+    let extent = |e: &Option<Ends>| e.map_or(0.0, |e| e.1.0 - e.0.0);
+    let mut level: Vec<bool> = ends
+        .iter()
+        .map(|e| {
+            e.is_some_and(|((_, p), (_, q))| flat(q[2] - p[2], (q[0] - p[0]).hypot(q[1] - p[1])))
+        })
+        .collect();
+    // A group that lies on a longer one without that one lying on it is
+    // named as the longest such group.
+    let mut adopted: Vec<Option<(f64, bool)>> = vec![None; named.len()];
+    for &(x, y) in &one_way {
+        let (rx, ry) = (find(&mut root, x), find(&mut root, y));
+        let (ex, ey) = (extent(&ends[rx]), extent(&ends[ry]));
+        if rx != ry && ey > ex && adopted[rx].is_none_or(|(b, _)| ey > b) {
+            adopted[rx] = Some((ey, level[ry]));
+        }
+    }
+    for (r, a) in adopted.iter().enumerate() {
+        if let Some((_, l)) = a {
+            level[r] = *l;
+        }
+    }
     for x in 0..named.len() {
         let r = find(&mut root, x);
-        let (Some((lo, hi)), Some(lk)) = (extent[r], whole[named[x]]) else {
-            continue;
-        };
-        let base = &lines[named[r]].line;
-        let len = base.length();
-        let u = [
-            (base.b[0] - base.a[0]) / len,
-            (base.b[1] - base.a[1]) / len,
-            (base.b[2] - base.a[2]) / len,
-        ];
-        let rise = u[2] * (hi - lo);
-        let run = u[0].hypot(u[1]) * (hi - lo);
-        kinds.push((
-            named[x],
-            if flat(rise, run) {
-                lk
-            } else {
-                LineKind::Valley
-            },
-        ));
-    }
-    for (i, kind) in kinds {
-        lines[i].line.kind = kind;
+        if let Some(lk) = whole[named[x]] {
+            lines[named[x]].line.kind = if level[r] { lk } else { LineKind::Valley };
+        }
     }
 }
 

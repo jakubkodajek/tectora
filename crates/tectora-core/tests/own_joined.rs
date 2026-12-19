@@ -1583,7 +1583,8 @@ fn job_of(parts: &[&[Wall5]], dormers: &[(&[DormerWall], (f64, f64))]) -> tector
     p
 }
 
-/// `p` moved, turned by 37 degrees about (3, -2) or mirrored in x = 0
+/// `p` moved, turned by 37 degrees about (3, -2), turned by 90 degrees
+/// about the origin (`turned90`) or mirrored in x = 0
 /// (every building's and dormer's walls then given the other way round,
 /// so that what lay on their left still does).
 fn in_pose(p: &tectora_core::Project, pose: &str) -> tectora_core::Project {
@@ -1605,6 +1606,10 @@ fn in_pose(p: &tectora_core::Project, pose: &str) -> tectora_core::Project {
                 )
             }),
             Box::new(|a| a + 37f64.to_radians()),
+        ),
+        "turned90" => (
+            Box::new(|v: Point2| Point2::new(-v.y, v.x)),
+            Box::new(|a| a + std::f64::consts::FRAC_PI_2),
         ),
         _ => (
             Box::new(|v: Point2| Point2::new(-v.x, v.y)),
@@ -2518,4 +2523,139 @@ fn a_dormer_above_the_roof_is_told_once_through_the_calculation() {
     assert_eq!(high.len(), 1, "{high:?}");
     assert_eq!(high[0].0, Some(0), "{high:?}");
     assert!((high[0].1 - 3.0).abs() < 1e-6, "{high:?}");
+}
+
+/// Where the point `v` of a job as drawn lies in `pose` (as `in_pose`
+/// places the walls).
+fn posed_point(v: (f64, f64), pose: &str) -> (f64, f64) {
+    let (s, c) = 37f64.to_radians().sin_cos();
+    match pose {
+        "moved" => (v.0 - 350.0, v.1 + 720.0),
+        "turned" => (
+            3.0 + c * (v.0 - 3.0) - s * (v.1 + 2.0),
+            -2.0 + s * (v.0 - 3.0) + c * (v.1 + 2.0),
+        ),
+        "turned90" => (-v.1, v.0),
+        "mirrored" => (-v.0, v.1),
+        _ => v,
+    }
+}
+
+/// The lines of `g` that lie on the segment from `a` to `b` in space, by
+/// DACAD code (m). Pieces shorter than 1e-6 m, below what any figure is
+/// compared to (`MODEL-012`), are left out: at a corner they lie on the
+/// lines on both of its sides.
+fn on_segment(
+    g: &[tectora_core::roof::RoofGeometry],
+    a: [f64; 3],
+    b: [f64; 3],
+) -> BTreeMap<String, f64> {
+    let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+    let on = |v: &[f64; 3]| {
+        let w = [v[0] - a[0], v[1] - a[1], v[2] - a[2]];
+        let t = (w[0] * d[0] + w[1] * d[1] + w[2] * d[2]) / len;
+        let off2 = w[0] * w[0] + w[1] * w[1] + w[2] * w[2] - t * t;
+        off2 < 1e-12 && t > -1e-6 && t < len + 1e-6
+    };
+    let mut out = BTreeMap::new();
+    for l in g.iter().flat_map(|g| &g.lines) {
+        if l.length() >= 1e-6 && on(&l.a) && on(&l.b) {
+            *out.entry(l.dacad_code().to_string()).or_default() += l.length();
+        }
+    }
+    out
+}
+
+/// MODEL-010, MODEL-012 (review own-core-41 MATH-001, seed 32631): a level
+/// gutter stays a gutter where a valley a few millimetres long leaves its
+/// end, in every pose. A gable house of 12 x 7 m at 45 degrees from 3 m,
+/// four dormers (the random job as drawn). Dormer 2 (front on x = 3.733
+/// from y = 4.882 to 5.882, a shed whose roof rises west from it at 15
+/// degrees, t = tan 15, cheeks at 45 degrees from 5.06 m) and dormer 3
+/// (front on x = 3.733 from y = 5.881 to 6.881, a gable, cheeks at 45
+/// degrees from 5.06 m) both run west to the gable x = 0, high above the
+/// house's north plane `10 - y`. Dormer 2's north cheek `5.06 + (5.882 -
+/// y)` and dormer 3's south cheek `5.06 + (y - 5.881)` meet level on
+/// y = 5.8815 at 5.0605, both rising away from it: a gutter, from x = 0 to
+/// where dormer 2's front plane `5.06 + t (3.733 - x)` takes over from its
+/// cheek, `t (3.733 - x) = 0.0005`, x_e = 3.733 - 0.0005 / t: 3.731134 m
+/// of gutter (S) and no valley on it. From there the front plane and
+/// dormer 3's cheek meet in a valley to (3.733, 5.881, 5.06): rising 0.5
+/// mm over its plan run of sqrt(0.001866^2 + 0.0005^2), not level by grade,
+/// sqrt(0.001866^2 + 2 * 0.0005^2) = 1.9955 mm (K). The join leaves pieces
+/// of a few tenths of a micrometre at that corner; through them the 2 mm
+/// valley named the 3.73 m gutter a valley when mirrored.
+#[test]
+fn a_level_gutter_stays_level_where_a_short_valley_leaves_its_end_in_every_pose() {
+    let pi = std::f64::consts::PI;
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 45.0, 3.0, 0.0),
+        (12.0, 0.0, 90.0, 3.0, 0.0),
+        (12.0, 7.0, 45.0, 3.0, 0.0),
+        (0.0, 7.0, 90.0, 3.0, 0.0),
+    ];
+    let (d1, d2) = (2.7805939218818265, 5.92218657547162);
+    let d0: &[DormerWall] = &[
+        (4.302, 4.218, 55.0, 3.79, 0.0, Some(d1)),
+        (4.302, 4.218, 90.0, 3.79, 0.0, None),
+        (3.949, 3.282, 55.0, 3.79, 0.0, Some(d2)),
+    ];
+    let dm1: &[DormerWall] = &[
+        (3.948, 3.281, 55.0, 3.79, 0.0, Some(d1)),
+        (3.948, 3.281, 90.0, 3.79, 0.0, None),
+        (3.595, 2.345, 55.0, 3.79, 0.0, Some(d2)),
+    ];
+    let dm2: &[DormerWall] = &[
+        (3.733, 4.882, 45.0, 5.06, 0.0, Some(0.0)),
+        (3.733, 4.882, 15.0, 5.06, 0.0, None),
+        (3.733, 5.882, 45.0, 5.06, 0.0, Some(pi)),
+    ];
+    let dm3: &[DormerWall] = &[
+        (3.733, 5.881, 45.0, 5.06, 0.0, Some(0.0)),
+        (3.733, 5.881, 90.0, 5.06, 0.0, None),
+        (3.733, 6.881, 45.0, 5.06, 0.0, Some(pi)),
+    ];
+    let p = job_of(
+        &[house],
+        &[
+            (d0, (3.949, 3.282)),
+            (dm1, (3.595, 2.345)),
+            (dm2, (3.733, 5.882)),
+            (dm3, (3.733, 6.881)),
+        ],
+    );
+    let t = 15f64.to_radians().tan();
+    let xe = 3.733 - 0.0005 / t;
+    assert!((xe - 3.731134).abs() < 1e-6, "{xe}");
+    let run = 0.0005 / t;
+    let valley = (run * run + 2.0 * 0.0005 * 0.0005).sqrt();
+    assert!((valley - 0.0019955).abs() < 1e-7, "{valley}");
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let g = generate_project(&q).expect("the own core calculates the roof");
+        let at = |v: (f64, f64), z: f64| {
+            let (x, y) = posed_point(v, pose);
+            [x, y, z]
+        };
+        let (w, e, f) = (
+            at((0.0, 5.8815), 5.0605),
+            at((xe, 5.8815), 5.0605),
+            at((3.733, 5.881), 5.06),
+        );
+        let gutter = on_segment(&g, w, e);
+        assert!(
+            (gutter.get("S").copied().unwrap_or(0.0) - xe).abs() < 1e-6 && gutter.len() == 1,
+            "{pose}: {gutter:?}, want S {xe}"
+        );
+        let short = on_segment(&g, e, f);
+        assert!(
+            (short.get("K").copied().unwrap_or(0.0) - valley).abs() < 1e-6 && short.len() == 1,
+            "{pose}: {short:?}, want K {valley}"
+        );
+    }
 }
