@@ -3056,3 +3056,60 @@ fn a_roof_line_is_whole_in_the_result_in_every_pose() {
         }
     }
 }
+
+/// MODEL-018, MODEL-019 (seed 6330 of the random jobs): what a chimney
+/// takes of a strip of roof narrower than drawn, which is not built, is
+/// not listed either, so the faces lose what the openings list. A house of
+/// 12 x 8 m at 35 degrees from 3 m with 0.3 m overhang, gables east and
+/// west; a half-hip dormer from 5.436 m (half-hip from 6.036 m at 60
+/// degrees), its front on x = 4.97 from y = 3.615 to 4.615, running east
+/// to the gable above the house's ridge, where its faces leave a strip
+/// about 4.7 mm wide between a break and a gutter; a chimney of 0.5 x 0.6
+/// m on that strip's line and one on the west plane. Before, the strip
+/// went with 2.342 cm² of chimney still listed on it: the faces lost
+/// 0.921895 m², the openings listed 0.924237. The same as drawn and
+/// mirrored.
+#[test]
+fn what_a_chimney_takes_of_a_strip_not_built_is_not_listed() {
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 35.0, 3.0, 0.3),
+        (12.0, 0.0, 90.0, 3.0, 0.0),
+        (12.0, 8.0, 35.0, 3.0, 0.3),
+        (0.0, 8.0, 90.0, 3.0, 0.0),
+    ];
+    let d: &[DormerWall] = &[
+        (4.97, 4.615, 45.0, 5.436, 0.0, Some(std::f64::consts::PI)),
+        (4.97, 4.615, 90.0, 5.436, 0.0, None),
+        (4.97, 3.615, 45.0, 5.436, 0.0, Some(0.0)),
+    ];
+    let mut p = job_of(&[house], &[(d, (4.97, 3.615))]);
+    p.dormers[0].edges[1].half_hip = Some(tectora_core::model::HalfHip {
+        height: 6.036,
+        pitch_deg: 60.0,
+    });
+    for (x, y) in [(4.192, 4.49), (5.386, 3.647)] {
+        p.chimneys.push(Chimney {
+            corners: vec![
+                Point2::new(x, y),
+                Point2::new(x + 0.5, y),
+                Point2::new(x + 0.5, y + 0.6),
+                Point2::new(x, y + 0.6),
+            ],
+            height: 9.0,
+        });
+    }
+    for pose in ["drawn", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let g = generate_project(&q).expect("the own core calculates the roof");
+        let lost: f64 = g.iter().flat_map(|g| &g.faces).map(|f| f.deducted).sum();
+        let listed: f64 = g.iter().flat_map(|g| &g.openings).map(|o| o.area).sum();
+        assert!(
+            (lost - listed).abs() < 1e-9,
+            "{pose}: the faces lose {lost}, the openings list {listed}"
+        );
+    }
+}

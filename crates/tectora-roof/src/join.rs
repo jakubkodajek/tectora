@@ -1357,6 +1357,8 @@ fn joined(
     // Lines of two buildings side by side closer than drawn are one, and
     // the strip between them is not built (MODEL-018).
     let (lines, strips) = side_by_side(lines, &of);
+    let before_strips: std::collections::BTreeSet<(usize, usize)> =
+        out.pieces.iter().map(|p| (p.part, p.face)).collect();
     for (b, f, strip) in strips {
         let Some((_, plane)) = parts.get(b).and_then(|pb| pb.faces.get(f)) else {
             continue;
@@ -1396,6 +1398,16 @@ fn joined(
             });
         }
     }
+    // A face the strips took whole is not built: what a chimney or opening
+    // took of it is not listed either, so the openings list what the
+    // faces lose (MODEL-019). (A face a chimney took whole has no pieces
+    // before the strips either, and keeps what it lists.)
+    let built: std::collections::BTreeSet<(usize, usize)> =
+        out.pieces.iter().map(|p| (p.part, p.face)).collect();
+    out.taken.retain(|t| {
+        let at = (t.part, t.face);
+        built.contains(&at) || !before_strips.contains(&at)
+    });
     // A line found where a face ends on another building may be one a
     // roof has alone already: it is counted once.
     out.lines = lines;

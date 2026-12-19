@@ -1491,7 +1491,9 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   an end of it or neither; where it exceeds `DRAWN_EPS` anywhere on it
   they are two lines over all of it. (Both are straight, so the distance
   at the two ends of the stretch decides.) Where they are one, the strip
-  between them is narrower than drawn and is not built, and of the two
+  between them is narrower than drawn and is not built (a face the
+  strips take whole is not built, and what a chimney or opening took of
+  it is not listed: the openings list what the faces lose), and of the two
   the line of the kind named first in `MODEL-010` stays (a gutter, not
   the rear abutment 1.7 mm beside it); the line that goes goes to its
   end where no more than `DRAWN_EPS` of it is left beyond the stretch.
@@ -1641,6 +1643,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_ridge_two_dormers_of_one_building_share_is_booked_once`
 - Oracle: `crates/tectora-core/tests/properties.rs::no_two_lines_of_a_roof_lie_on_each_other`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::of_a_left_and_a_right_verge_on_one_line_the_larger_faces_stays_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::what_a_chimney_takes_of_a_strip_not_built_is_not_listed`
 
 ### MODEL-019 Chimneys, openings and roof windows
 
