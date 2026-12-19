@@ -2698,9 +2698,14 @@ fn side_by_side(
             {
                 continue;
             }
-            // Nor are two that cross within the stretch: they meet there
-            // and run apart both ways. How far `lj` lies from `li` changes
-            // linearly along the stretch as a vector; its nearest point.
+            // Two that cross within the stretch are one line where they
+            // stay within `DRAWN_EPS` of each other over the stretch the two
+            // lines share, each taken whole (with the pieces of its
+            // building and kind in its line, as the join parts it), and
+            // two lines where they run apart by more than that over it, from
+            // one end to the other (GAP-MATH-003 of own-core-40, decided).
+            // How far `lj` lies from `li` changes linearly along the stretch
+            // as a vector; its nearest point.
             let off = |t: f64| {
                 let p = at(lj, t);
                 sub(p, at(li, from(li, p).0))
@@ -2708,10 +2713,31 @@ fn side_by_side(
             let (w0, w1) = (off(tlo), off(thi));
             let dw = sub(w1, w0);
             let dd = dot(dw, dw);
-            if dd > 0.0 {
+            let crossing = dd > 0.0 && {
                 let u = (-dot(w0, dw) / dd).clamp(0.0, 1.0);
                 let w = [w0[0] + dw[0] * u, w0[1] + dw[1] * u, w0[2] + dw[2] * u];
-                if dot(w, w).sqrt() <= SURFACE_EPS {
+                dot(w, w).sqrt() <= SURFACE_EPS
+            };
+            if crossing {
+                let whole = |k0: usize| -> (f64, f64) {
+                    let l0 = &lines[k0];
+                    crate::work::tick(n);
+                    lines
+                        .iter()
+                        .filter(|l| {
+                            l.part == l0.part
+                                && l.line.kind == l0.line.kind
+                                && l.line.length() > POINT_EPS
+                                && from(&l0.line, l.line.a).1 <= SURFACE_EPS
+                                && from(&l0.line, l.line.b).1 <= SURFACE_EPS
+                        })
+                        .flat_map(|l| [from(li, l.line.a).0, from(li, l.line.b).0])
+                        .fold((lo, hi), |(a, b), t| (a.min(t), b.max(t)))
+                };
+                let ((ilo, ihi), (jlo, jhi)) = (whole(i), whole(j));
+                let (clo, chi) = (ilo.max(jlo), ihi.min(jhi));
+                let apart = sub(off(along_j(chi)), off(along_j(clo)));
+                if dot(apart, apart).sqrt() > DRAWN_EPS {
                     continue;
                 }
             }
@@ -3125,14 +3151,16 @@ mod tests {
     }
 
     /// MODEL-018: lines that cross within the stretch where they run
-    /// beside each other meet there and run apart both ways: they are not
-    /// side by side. A hip of one building along y = 0 from x = −10 to 10
-    /// (z = 3 + 0.1 x) and a valley of another along y = 0.00035 x, 0.02°
-    /// off it, at the same heights: they cross at (0, 0, 3), and are
-    /// 0.35 mm · |x| apart, at most 3.5 mm, under `DRAWN_EPS` all along.
-    /// Whole, and in pieces (the hip parted at x = −5, the valley at
-    /// x = −4), every line stays as it is and no strip is cut. Before, the
-    /// valley lost the 20 m whole, and the 14 m of its second piece.
+    /// beside each other and run apart along it by more than `DRAWN_EPS`
+    /// are not side by side. A hip of one building along y = 0 from
+    /// x = −10 to 10 (z = 3 + 0.1 x) and a valley of another along
+    /// y = 0.00035 x, 0.02° off it, at the same heights: they cross at
+    /// (0, 0, 3), and are 0.35 mm · |x| apart, at most 3.5 mm on either
+    /// side, so the valley runs 7 mm across the hip from one end to the
+    /// other, more than `DRAWN_EPS`. Whole, and in pieces (the hip parted
+    /// at x = −5, the valley at x = −4), every line stays as it is and no
+    /// strip is cut. Before own-core-39, the valley lost the 20 m whole,
+    /// and the 14 m of its second piece.
     #[test]
     fn lines_that_cross_where_they_run_beside_each_other_are_not_side_by_side() {
         let p = |x: f64, y: f64| [x, y * x, 3.0 + 0.1 * x];
@@ -3167,6 +3195,33 @@ mod tests {
             "{kept:?}"
         );
         assert!(strips.is_empty(), "{strips:?}");
+    }
+
+    /// MODEL-018 (GAP-MATH-003 of own-core-40, decided): two lines that
+    /// stay within `DRAWN_EPS` of each other over their common stretch are
+    /// one line whether or not they cross in it. A hip of one building
+    /// along y = 0 from x = −10 to 10 (z = 3 + 0.1 x, sqrt(20² + 2²) =
+    /// 20.099751 m long) and a valley of another at the same heights,
+    /// 0.1 mm from it at x = −10 and 3.1 mm at x = 10: on the same side
+    /// (no crossing), and 0.1 mm on the other side at x = −10 (they cross
+    /// 0.6 m from there; 3.2 mm from one end to the other). Both are one
+    /// line: of the two the hip (named first) stays whole, the valley
+    /// goes, and the total is 20.099751 m. Before, the crossing pair was
+    /// kept twice, 40.199502 m.
+    #[test]
+    fn lines_within_drawn_of_each_other_are_one_whether_or_not_they_cross() {
+        let p = |x: f64, y: f64| [x, y, 3.0 + 0.1 * x];
+        let hip = 20.0f64.hypot(2.0);
+        for y0 in [0.0001, -0.0001] {
+            let lines = vec![
+                line(0, LineKind::Hip, p(-10.0, 0.0), p(10.0, 0.0)),
+                line(1, LineKind::Valley, p(-10.0, y0), p(10.0, 0.0031)),
+            ];
+            let (kept, _) = side_by_side(lines.clone(), &[(0, None), (1, None)]);
+            let total: f64 = kept.iter().map(|l| l.line.length()).sum();
+            assert_eq!(kept, lines[..1].to_vec(), "{y0}");
+            assert!((total - hip).abs() < 1e-12, "{y0}: {total}");
+        }
     }
 
     /// INP-004: hips of a hundred buildings, each from x = 0 to x = 1 and
