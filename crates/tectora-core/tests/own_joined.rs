@@ -2025,3 +2025,80 @@ fn a_dormer_leaves_a_lower_buildings_roof_under_the_overhang_it_stands_on() {
         .sum();
     assert!((footprint - plan).abs() < 1e-6, "{footprint}");
 }
+
+/// MODEL-010, MODEL-012 (review own-core-40 MATH-004): whether the line
+/// where two planes meet is level is asked of the whole line, not of each
+/// piece the join parts it into, so it has one name in every pose. House A
+/// of 20 x 8 m, gables east and west, its long sides at 45 degrees from
+/// 3 m (north plane `11 - y`); building B north of it, 24 x 8 m from
+/// (-2, 7.2), turned by phi = 0.0008 rad (u = (cos phi, sin phi), n = (-sin
+/// phi, cos phi)), gables at its ends, its south plane at 45 degrees from
+/// 3 m: `3 + n . (p - (-2, 7.2))`. They meet in the valley `11 - y = 3 -
+/// sin phi (x + 2) + cos phi (y - 7.2)`: y(x) = (8 + 7.2 cos phi + sin phi
+/// (x + 2)) / (1 + cos phi), rising by k = sin phi / (1 + cos phi) =
+/// tan(phi / 2) per metre in x and falling as much in height, from A's
+/// west gable x = 0 to its east gable x = 20: 20 k = 8.0 mm of fall, more
+/// than `FLAT_RISE`, so a valley (K), 20 sqrt(1 + 2 k^2) long, and no
+/// gutter. Before, a piece of it under 5 mm of fall was a gutter (S).
+#[test]
+fn a_line_where_two_planes_meet_is_level_or_not_as_a_whole_in_every_pose() {
+    let phi: f64 = 0.0008;
+    let (u, n) = ((phi.cos(), phi.sin()), (-phi.sin(), phi.cos()));
+    let p0 = (-2.0, 7.2);
+    let p1 = (p0.0 + 24.0 * u.0, p0.1 + 24.0 * u.1);
+    let p2 = (p1.0 + 8.0 * n.0, p1.1 + 8.0 * n.1);
+    let p3 = (p0.0 + 8.0 * n.0, p0.1 + 8.0 * n.1);
+    let p = job_of(
+        &[
+            &[
+                (0.0, 0.0, 45.0, 3.0, 0.0),
+                (20.0, 0.0, 90.0, 3.0, 0.0),
+                (20.0, 8.0, 45.0, 3.0, 0.0),
+                (0.0, 8.0, 90.0, 3.0, 0.0),
+            ],
+            &[
+                (p0.0, p0.1, 45.0, 3.0, 0.0),
+                (p1.0, p1.1, 90.0, 3.0, 0.0),
+                (p2.0, p2.1, 45.0, 3.0, 0.0),
+                (p3.0, p3.1, 90.0, 3.0, 0.0),
+            ],
+        ],
+        &[],
+    );
+    let k = (phi / 2.0).tan();
+    assert!((k - phi.sin() / (1.0 + phi.cos())).abs() < 1e-15);
+    let fall = 20.0 * k;
+    assert!(fall > tectora_roof::predicates::FLAT_RISE, "{fall}");
+    let y = |x: f64| (8.0 + 7.2 * phi.cos() + phi.sin() * (x + 2.0)) / (1.0 + phi.cos());
+    let want = 20.0 * (1.0 + 2.0 * k * k).sqrt();
+    for pose in ["drawn", "moved", "turned", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let c = codes(&q);
+        assert!(!c.contains_key("S"), "{pose}: {c:?}");
+        assert!(
+            (c.get("K").copied().unwrap_or(0.0) - want).abs() < 1e-6,
+            "{pose}: {c:?}, want K {want}"
+        );
+    }
+    // As drawn, the valley runs from (0, y(0), 11 - y(0)) to
+    // (20, y(20), 11 - y(20)).
+    let g = generate_project(&p).expect("the own core calculates the roof");
+    let ends: Vec<[f64; 3]> = g
+        .iter()
+        .flat_map(|g| &g.lines)
+        .filter(|l| l.dacad_code() == "K")
+        .flat_map(|l| [l.a, l.b])
+        .collect();
+    for x in [0.0, 20.0] {
+        assert!(
+            ends.iter().any(|v| (v[0] - x).abs() < 1e-9
+                && (v[1] - y(x)).abs() < 1e-9
+                && (v[2] - (11.0 - y(x))).abs() < 1e-9),
+            "{x}: {ends:?}"
+        );
+    }
+}

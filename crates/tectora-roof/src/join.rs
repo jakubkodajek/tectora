@@ -1095,8 +1095,9 @@ fn joined(
     }
     let mut out = Joined::default();
     // The lines where a face ends on another building: the two buildings
-    // and the line.
-    let mut found: Vec<(usize, usize, usize, Line)> = Vec::new();
+    // and the line; for a line where two planes meet, its name if it is
+    // level (it is named once it is known whole, `level_as_a_whole`).
+    let mut found: Vec<(usize, usize, usize, Line, Option<LineKind>)> = Vec::new();
     // What is left of each face of the buildings gone through, before
     // chimneys and openings are cut out of it.
     let mut kept: Vec<Vec<Vec<Poly>>> = parts
@@ -1167,31 +1168,28 @@ fn joined(
                 for (q, r) in against(&pieces, ma, mb) {
                     let level =
                         whole.unwrap_or_else(|| flat(plane.at(q) - plane.at(r), (r - q).len()));
+                    // Where the face meets another plane or its host: a
+                    // gutter where both planes rise away from it, else a
+                    // break (one goes on rising at another pitch), if it is
+                    // level; level or not as the whole line is.
+                    let if_level = |other: V2| {
+                        if plane.g.dot(into) > 0.0 && other.dot(into) < 0.0 {
+                            LineKind::Gutter
+                        } else {
+                            LineKind::Break
+                        }
+                    };
+                    let mut named_whole = None;
                     let (kind, other) = match tag {
                         Tag::Plane(b, gi) => {
-                            let kind = if !level {
-                                LineKind::Valley
-                            } else if plane.g.dot(into) > 0.0
-                                && parts[b].faces[gi].1.g.dot(into) < 0.0
-                            {
-                                // Both planes rise away from a gutter.
-                                LineKind::Gutter
-                            } else {
-                                // One goes on rising at another pitch.
-                                LineKind::Break
-                            };
-                            (kind, b)
+                            let lk = if_level(parts[b].faces[gi].1.g);
+                            named_whole = Some(lk);
+                            (if level { lk } else { LineKind::Valley }, b)
                         }
                         Tag::Host => {
-                            let host = pa.above.map_or(V2::new(0.0, 0.0), |h| h.g);
-                            let kind = if !level {
-                                LineKind::Valley
-                            } else if plane.g.dot(into) > 0.0 && host.dot(into) < 0.0 {
-                                LineKind::Gutter
-                            } else {
-                                LineKind::Break
-                            };
-                            (kind, a)
+                            let lk = if_level(pa.above.map_or(V2::new(0.0, 0.0), |h| h.g));
+                            named_whole = Some(lk);
+                            (if level { lk } else { LineKind::Valley }, a)
                         }
                         Tag::Wall(b, _) => {
                             let kind = if !level {
@@ -1239,7 +1237,7 @@ fn joined(
                         b: at(r),
                         walls: [Some(buildings[a].roof.faces[fi].wall), None],
                     };
-                    found.push((a, fi, other, line));
+                    found.push((a, fi, other, line, named_whole));
                 }
             }
         }
@@ -1265,7 +1263,9 @@ fn joined(
     let mut met: Vec<JoinedLine> = Vec::new();
     // For every line of `met`: the building and face it is the edge of.
     let mut met_of: Vec<(usize, Option<usize>)> = Vec::new();
-    for (a, fi, other, line) in &found {
+    // For every line of `met`: its name if level, where it is named whole.
+    let mut met_whole: Vec<Option<LineKind>> = Vec::new();
+    for (a, fi, other, line, whole) in &found {
         for (s, t) in seen(
             parts,
             &holes,
@@ -1280,8 +1280,10 @@ fn joined(
                 line: stretch(line, s, t),
             });
             met_of.push((*a, Some(*fi)));
+            met_whole.push(*whole);
         }
     }
+    level_as_a_whole(&mut met, &met_whole);
     // The lines each roof has alone, where no other building hides them.
     let mut own: Vec<JoinedLine> = Vec::new();
     for (a, b) in buildings.iter().enumerate() {
@@ -1627,6 +1629,101 @@ fn stretch(l: &Line, s: f64, t: f64) -> Line {
         a: at(s),
         b: at(t),
         ..l.clone()
+    }
+}
+
+/// Names each line of `lines` where two planes meet (`whole`: its name if
+/// it is level) as level or not as the whole line is (MODEL-010): all such
+/// lines on one line in space that touch or overlap one another, from
+/// the faces on both of its sides, taken together, so that its name does
+/// not depend on how the join cut the faces into pieces (MATH-004 of
+/// own-core-40: the pieces of one valley falling 4.9 mm per metre were
+/// gutters where they were shorter than about 1 m).
+fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Option<LineKind>]) {
+    let mut named: Vec<usize> = (0..lines.len().min(whole.len()))
+        .filter(|&i| whole[i].is_some() && lines[i].line.length() > POINT_EPS)
+        .collect();
+    // In order of their least x in plan: two lines that touch reach each
+    // other in x.
+    let low = |l: &Line| l.a[0].min(l.b[0]);
+    let high = |l: &Line| l.a[0].max(l.b[0]);
+    named.sort_by(|&i, &j| low(&lines[i].line).total_cmp(&low(&lines[j].line)));
+    // Where `p` is along `l` from its start, and how far off it.
+    let along = |l: &Line, p: [f64; 3]| {
+        let d = [l.b[0] - l.a[0], l.b[1] - l.a[1], l.b[2] - l.a[2]];
+        let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+        let u = [d[0] / len, d[1] / len, d[2] / len];
+        let v = [p[0] - l.a[0], p[1] - l.a[1], p[2] - l.a[2]];
+        let t = v[0] * u[0] + v[1] * u[1] + v[2] * u[2];
+        let w = [v[0] - t * u[0], v[1] - t * u[1], v[2] - t * u[2]];
+        (t, (w[0] * w[0] + w[1] * w[1] + w[2] * w[2]).sqrt())
+    };
+    // The lines that lie on one line in space and touch or overlap, as
+    // groups (each line's root).
+    let mut root: Vec<usize> = (0..named.len()).collect();
+    fn find(root: &mut [usize], mut k: usize) -> usize {
+        while root[k] != k {
+            root[k] = root[root[k]];
+            k = root[k];
+        }
+        k
+    }
+    for x in 0..named.len() {
+        let li = &lines[named[x]].line;
+        let len = li.length();
+        for y in x + 1..named.len() {
+            crate::work::tick(1);
+            let lj = &lines[named[y]].line;
+            if low(lj) > high(li) + 2.0 * POINT_EPS {
+                break;
+            }
+            let ((s, ds), (t, dt)) = (along(li, lj.a), along(li, lj.b));
+            if ds > 4.0 * POINT_EPS
+                || dt > 4.0 * POINT_EPS
+                || s.min(t) > len + POINT_EPS
+                || s.max(t) < -POINT_EPS
+            {
+                continue;
+            }
+            let (a, b) = (find(&mut root, x), find(&mut root, y));
+            root[a.max(b)] = a.min(b);
+        }
+    }
+    // Each group's extent along its first line, and whether it is level.
+    let mut extent: Vec<Option<(f64, f64)>> = vec![None; named.len()];
+    for x in 0..named.len() {
+        let r = find(&mut root, x);
+        let (base, l) = (&lines[named[r]].line, &lines[named[x]].line);
+        let (s, t) = (along(base, l.a).0, along(base, l.b).0);
+        let e = extent[r].get_or_insert((s.min(t), s.max(t)));
+        *e = (e.0.min(s.min(t)), e.1.max(s.max(t)));
+    }
+    let mut kinds: Vec<(usize, LineKind)> = Vec::new();
+    for x in 0..named.len() {
+        let r = find(&mut root, x);
+        let (Some((lo, hi)), Some(lk)) = (extent[r], whole[named[x]]) else {
+            continue;
+        };
+        let base = &lines[named[r]].line;
+        let len = base.length();
+        let u = [
+            (base.b[0] - base.a[0]) / len,
+            (base.b[1] - base.a[1]) / len,
+            (base.b[2] - base.a[2]) / len,
+        ];
+        let rise = u[2] * (hi - lo);
+        let run = u[0].hypot(u[1]) * (hi - lo);
+        kinds.push((
+            named[x],
+            if flat(rise, run) {
+                lk
+            } else {
+                LineKind::Valley
+            },
+        ));
+    }
+    for (i, kind) in kinds {
+        lines[i].line.kind = kind;
     }
 }
 
