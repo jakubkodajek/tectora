@@ -3272,8 +3272,19 @@ fn outlines_of(
     // into a notch of both halves, so each half has fewer holes than the
     // plan cut: as many cuts as holes, and a half that keeps them all is
     // refused by name rather than cut again or taken with its holes.
+    // A hole of no more plan than the join's area tolerance (a slit where
+    // two buildings' lines meet, MATH-001 of own-core-40) is no hole: it
+    // is dropped before cutting, as the outlines are filtered at the end.
+    let solid = |p: geo::Polygon<f64>| -> geo::Polygon<f64> {
+        let (outer, holes) = p.into_inner();
+        let holes = holes
+            .into_iter()
+            .filter(|r| geo::Area::unsigned_area(&geo::Polygon::new(r.clone(), vec![])) > JOIN_EPS)
+            .collect();
+        geo::Polygon::new(outer, holes)
+    };
     let mut whole: Vec<geo::Polygon<f64>> = Vec::new();
-    let mut todo: Vec<geo::Polygon<f64>> = lost.0.clone();
+    let mut todo: Vec<geo::Polygon<f64>> = lost.0.iter().cloned().map(solid).collect();
     while let Some(p) = todo.pop() {
         crate::work::tick(p.exterior().0.len() + p.interiors().len() + 1);
         let holes = p.interiors().len();
@@ -3302,6 +3313,7 @@ fn outlines_of(
         };
         for half in [side(lo.x - 1.0, cut), side(cut, hi.x + 1.0)] {
             for q in geo::BooleanOps::intersection(&p, &half).0 {
+                let q = solid(q);
                 if q.interiors().len() >= holes {
                     return Err("a dormer footprint whose holes cannot be cut open");
                 }
@@ -3550,6 +3562,38 @@ mod tests {
         let tol = tectora_roof::predicates::AREA_EPS * 151.0;
         assert!((area - 151.0).abs() <= tol, "{area}");
         assert!(outlines.len() >= 101, "{}", outlines.len());
+    }
+
+    /// MATH-001 (own-core-40), MODEL-025: a hole without area (three
+    /// corners on one line, or off it by rounding: a slit where two
+    /// buildings' lines meet) is no hole: the plan is the square
+    /// 4 × 4 = 16 m² it was, less at most the slit's 2e-9 m², and is not
+    /// refused. Before, the cut through the slit left it in one half and
+    /// the plan was refused by name.
+    #[test]
+    fn a_hole_without_area_is_no_hole_of_the_footprint() {
+        let ring = |pts: Vec<(f64, f64)>| geo::LineString::from(pts);
+        for slit in [
+            vec![(1.0, 1.0), (3.0, 3.0), (2.5, 2.5)],
+            vec![(1.0, 2.0), (3.0, 2.0), (1.5, 2.0)],
+            // On y = x - 0.998 to 1e-8, on either side of it.
+            vec![(1.8225, 0.8245), (2.2472, 1.2492), (2.187, 1.18900001)],
+            vec![(1.8225, 0.8245), (2.2472, 1.2492), (2.187, 1.18899999)],
+            vec![(1.8225, 0.8245), (2.187, 1.18900001), (2.2472, 1.2492)],
+        ] {
+            let plan = geo::Polygon::new(
+                ring(vec![(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)]),
+                vec![ring(slit.clone())],
+            );
+            let corners: Vec<Point2> = std::iter::once(plan.exterior())
+                .chain(plan.interiors())
+                .flat_map(|r| r.0.iter().map(|c| Point2::new(c.x, c.y)))
+                .collect();
+            let outlines = outlines_of(&geo::MultiPolygon::new(vec![plan]), &corners)
+                .unwrap_or_else(|e| panic!("{slit:?}: {e}"));
+            let area: f64 = outlines.iter().map(|r| signed_area(r).abs()).sum();
+            assert!((area - 16.0).abs() <= 1e-9, "{slit:?}: {area}");
+        }
     }
 
     fn part(overhangs: &[f64]) -> RoofPart {
