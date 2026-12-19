@@ -1215,9 +1215,14 @@ fn roof_without(groups: &[Group], lead: &[usize], reach: u8) -> Result<Roof, Roo
     let m = groups.len();
     let mut now = groups.to_vec();
     let mut without: Vec<(usize, f64)> = Vec::new();
-    loop {
+    // Sides of a recess taken as having no face in the sweep of their
+    // height because the roof below the overhangs has none of theirs
+    // (`roof_of`), and those of them for which that does not hold: their
+    // face stays.
+    let (mut tried, mut keep): (Vec<usize>, Vec<usize>) = (Vec::new(), Vec::new());
+    'again: loop {
         let mut bare = Vec::new();
-        let out = roof_of(now.clone(), lead, reach, &mut bare);
+        let out = roof_of(now.clone(), lead, reach, &mut bare, &mut tried, &keep);
         if out.is_ok() || bare.is_empty() || without.len() + bare.len() > m {
             let mut roof = out?;
             for &(g, start) in &without {
@@ -1226,6 +1231,12 @@ fn roof_without(groups: &[Group], lead: &[usize], reach: u8) -> Result<Roof, Roo
                 let closed = recess_closed(groups, g)
                     || highest_inside(&roof, &now[g]).is_some_and(|z| z < start - DRAWN_EPS);
                 if carries || !closed {
+                    if tried.contains(&g) && !keep.contains(&g) {
+                        keep.push(g);
+                        now = groups.to_vec();
+                        without.clear();
+                        continue 'again;
+                    }
                     return Err(RoofError::NotCovered(BARE));
                 }
             }
@@ -1313,6 +1324,8 @@ fn roof_of(
     lead: &[usize],
     reach: u8,
     bare: &mut Vec<usize>,
+    tried: &mut Vec<usize>,
+    keep: &[usize],
 ) -> Result<Roof, RoofError> {
     let lead = lead.to_vec();
     stand_back(&mut groups, reach);
@@ -1537,7 +1550,8 @@ fn roof_of(
                 (s.min(t), s.max(t))
             };
             let own = span(g);
-            !has_face(&below, g)
+            !keep.contains(&i)
+                && !has_face(&below, g)
                 && groups.iter().enumerate().any(|(j, o)| {
                     let other = span(o);
                     j != i
@@ -1558,6 +1572,11 @@ fn roof_of(
                 && (g.level - level).abs() <= LEVEL_EPS
                 && (!has_face(over, g) || closing(i))
         }));
+        tried.extend(
+            bare[found..]
+                .iter()
+                .filter(|&&i| has_face(over, &groups[i])),
+        );
         if bare.len() > found {
             return Err(RoofError::NotCovered(BARE));
         }

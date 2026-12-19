@@ -4746,3 +4746,76 @@ fn the_notch_side_its_roof_closes_below_has_no_overhang_in_every_pose() {
         }
     }
 }
+
+/// A notch `[9.6, 10] x [1, 3]` in the east side whose sides' eave lines
+/// lie on each other (`y = 1.5`: the south side `(10, 1)-(9.6, 1)` at 60
+/// degrees with an overhang of 0.5, the north side `(9.6, 3)-(10, 3)` at
+/// 45 with 1.5, both eaves at 3.5) and whose back is a gable with an
+/// overhang of 0.8, longer than the sides: they come in at one point, and
+/// neither has a face in the roof below the overhangs. Just inside the
+/// south side the roof closes below the start of its plane over its wall
+/// line, `3.5 + 0.5·tan 60 = 4.366`: the east wall's plane (60 degrees,
+/// eave 3.5 on `x = 10.3`) is at 4.02 to 4.71 there and the south wall's
+/// (30 degrees, eave 3.5 on `y = -0.01`) at `3.5 + 1.01·tan 30 = 4.083`, so
+/// below 4.366 all along: it is taken without its overhang (MODEL-017). Just
+/// inside the north side the roof is not below the start of its plane,
+/// `3.5 + 1.5 = 5`, all along (the plane of `(10, 3)-(10, 4)`, 60 degrees,
+/// eave 4 on `x = 10.5`, is at 4.87 to 5.56): it keeps its overhang. One
+/// roof in every pose. Mixed roof 2/1/2345.
+#[test]
+fn of_two_notch_sides_only_the_one_its_roof_closes_below_loses_its_overhang_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 1.0),
+        (9.6, 1.0),
+        (9.6, 3.0),
+        (10.0, 3.0),
+        (10.0, 4.0),
+        (10.0, 6.0),
+        (0.0, 6.0),
+        (0.0, 5.5),
+        (-1.0, 5.5),
+        (-1.0, 5.0),
+        (0.0, 5.0),
+        (0.0, 4.0),
+    ];
+    let defs = [
+        (eave(30.0, 3.5), 0.01),
+        (eave(60.0, 3.5), 0.3),
+        (eave(60.0, 3.5), 0.5),
+        (gable(), 0.8),
+        (eave(45.0, 3.5), 1.5),
+        (eave(60.0, 4.0), 0.5),
+        (eave(60.0, 3.0), 2.5),
+        (gable(), 0.3),
+        (eave(30.0, 4.0), 0.0),
+        (eave(45.0, 3.0), 0.01),
+        (eave(60.0, 3.5), 0.8),
+        (eave(45.0, 3.5), 0.01),
+        (eave(45.0, 3.5), 0.3),
+        (eave(30.0, 3.0), 0.3),
+    ];
+    let n = pts.len();
+    let mut first: Option<(f64, f64)> = None;
+    for (i, (pose, r, _, mirrored)) in every_pose_of(&pts, &defs).into_iter().enumerate() {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let south = if mirrored { n - 4 } else { 2 };
+        assert_eq!(
+            r.without_overhang,
+            vec![(south + n - i % n) % n],
+            "{pose}: taken without overhang"
+        );
+        let (a, u) = *first.get_or_insert((r.area(), r.under_overhangs));
+        assert!(
+            (r.area() - a).abs() <= 1e-9,
+            "{pose}: area {} for {a}",
+            r.area()
+        );
+        assert!(
+            (r.under_overhangs - u).abs() <= 1e-9,
+            "{pose}: roofed twice {} for {u}",
+            r.under_overhangs
+        );
+    }
+}

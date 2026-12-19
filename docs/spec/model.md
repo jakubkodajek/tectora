@@ -1097,6 +1097,14 @@ any two such sides, also ones on one line that do not face each other
 across a recess, it changed two more mixed roofs (2/23/2672 built with
 10.4 m² less, 3/21/1241 built from refused): it is asked only of sides
 whose walls overlap along the line.
+Where the roof without such a side's overhang does not meet the rule
+above (it carries a plane, or the roof along it is not below its plane's
+start all along it), the side keeps its face and the roof is built with
+its overhang: so on mixed roof 2/1/2345 (oracle below), whose north
+notch side (45 degrees, over its wall line at 5) has the plane of the
+wall beside it at 4.87 to 5.56 just inside, and only the south side
+(60 degrees, start 4.366, the roof just inside at 4.02 to 4.08) is taken
+without its overhang, in every pose; taking both refused it.
 Holding the side between any two such walls, also where their
 eave lines do not lie on each other, put the back's plane of a notch
 that the overhang of one side closes behind the notch, above the walls
@@ -1371,6 +1379,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::twin_walls_in_the_line_of_a_wing_do_not_stand_back_together`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::notch_sides_that_come_in_with_the_back_at_one_point_keep_their_overhangs_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::the_notch_side_its_roof_closes_below_has_no_overhang_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::of_two_notch_sides_only_the_one_its_roof_closes_below_loses_its_overhang_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/points.rs::an_eave_millimetres_below_another_is_no_lower_roof_under_its_overhang`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::own_core_differs_from_dacad_only_where_listed`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wing_plane_millimetres_under_the_house_overhang_is_one_plane_with_it`
