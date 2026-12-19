@@ -2174,7 +2174,7 @@ fn a_line_where_two_planes_meet_is_level_or_not_as_a_whole_in_every_pose() {
 /// from 3.6 m, comes down to A's plane on y_t = (0.6 + 0.4 b - 0.5 a) /
 /// (a - b) = 1.508297: its plan is 2 (y_t + 0.4) = 3.816594 m², all of it
 /// north of y_c, where B is hidden. So the footprint is 3.816594 m², and B
-/// keeps its whole plan 4 x 8.9 = 35.6 m², `/ cos 30` = 41.107258 m²: the
+/// keeps its whole plan 4 x 8.9 = 35.6 m², `/ cos 30` = 41.107339 m²: the
 /// same as drawn, moved, turned and mirrored. Before, B's whole north face
 /// counted as above A's plane by its middle, and the footprint lost the
 /// 2 x 0.3 = 0.6 m² of it under the dormer, 3.216594 m².

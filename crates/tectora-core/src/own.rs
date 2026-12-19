@@ -2942,7 +2942,6 @@ fn above_roof(
     out
 }
 
-/// The middle of a polygon's corners, in plan.
 /// The part of the plane polygon `poly` below the plane `z = p[0] x +
 /// p[1] y + p[2]` by more than `SURFACE_EPS`: the polygon cut where its
 /// own plane passes through that one, which is a straight line across it.
@@ -3016,6 +3015,7 @@ fn hidden_under(poly: &[[f64; 3]], over: &[&[[f64; 3]]]) -> geo::MultiPolygon<f6
     out
 }
 
+/// The middle of a polygon's corners, in plan.
 fn centroid(polygon: &[[f64; 3]]) -> Point2 {
     let n = polygon.len().max(1) as f64;
     Point2::new(
@@ -3490,9 +3490,11 @@ fn outlines_of(lost: &geo::MultiPolygon<f64>, corners: &[Point2]) -> Vec<Vec<Poi
                 if q.interiors().len() >= holes {
                     // The cut did not open its hole: no half of a hole
                     // with area does that (none of 200,000 thin holes
-                    // tried), but the outline is only drawn, so it is
-                    // taken round its holes rather than the roof refused
-                    // or the cutting left without an end.
+                    // tried, and no job found that reaches here). Should
+                    // one, the outline is taken round its holes rather
+                    // than the roof refused or the cutting left without an
+                    // end: the footprint, a figure the job reports, then
+                    // counts the plan of those holes too.
                     whole.push(geo::Polygon::new(q.exterior().clone(), vec![]));
                     continue;
                 }
