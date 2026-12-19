@@ -1469,6 +1469,34 @@ plane meets the north plane: 0.29631, 0.29591 and 0.29552 m², continuous.
 It is not in force: it would stand a level lower edge that lies in the
 air on the roof below it, against the eave the rule above gives it, and
 it needs a different join of the dormer with its building.
+The jump has a closed form (review own-core-40 GAP-MATH-002): with the
+house's planes `S = 4.2 + a (y + 0.3)` and `N = 4.2 + a (8.71 − y)`
+(a = tan 15°) and the dormer's `D = 5.3 + b (y − Y0)` (b = tan 20°, front
+on y = Y0), on host S its roof begins where D comes out of S carried on,
+y1 = (b Y0 + 0.3 a − 1.1) / (b − a), and on the real roof past the ridge
+where it comes out of N, y2 = (8.71 a + b Y0 − 1.1) / (a + b); they are
+the ridge at Y0 = 3.9107. For Y0 between that and the ridge the roof on
+host S begins on a level edge in the air h = a (2 y1 − 8.41) above the
+north plane (the raised end, an eave above), and y1 − y2 = h / (a + b),
+so the jump where the host changes is w h k / (a + b), w the dormer's
+width and k = 1/cos 20° − 1/cos 15°: 2.36 · 0.5876 · 0.0289016 /
+0.63192 = 0.0634 m² at Y0 = 4.20 (the core: 0.295518 − 0.232483). It is
+zero exactly where no raised end exists when the host changes: a raised
+end is a line whose roof depends on which plane is the host, so every
+rule with one host plane and raised ends jumps where the host changes
+while one exists. Taking as host the face under the first point, along
+the middle line back from the front, where the dormer's roof is above the
+roof would remove this jump but not every jump: on a gable house 10 × 8 m
+at 45° from 3 m (S = 3 + y, N = 11 − y, ridge at 7) a gable dormer with
+its front on y = Y0, x from 4 to 6, cheeks at 45° from 5, ridge level
+at 6, running north, has a ridge above S for y < 3 and above N for
+y > 5: two separate pieces of roof, at most 1 m² of plan over the south
+face and 5 m² over the north one. Host S keeps only the first and host N
+only the second, so wherever the host changes between Y0 = 2 and 4 the
+footprint jumps from at most 1 m² to 5 m². No rule with one host plane is
+continuous for every position and turn; continuity would need the
+dormer's roof on the real roof face by face, at its lower and its upper
+end, which gives up the raised ends of this rule. To be decided.
 
 - Of the dormer there is what lies above its host plane, and nothing of it
   inside a building.
