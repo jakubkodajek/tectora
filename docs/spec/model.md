@@ -1038,7 +1038,16 @@ case 2279; mode 3, seed 23, case 4082). Open: those three are built as
 drawn and from every start but still refused mirrored, where both sides
 of a recess lose their faces in the first sweep (in 3133 the notch's
 sides `(0.5, 0)-(0.5, 1.5)` and `(3.5, 1.5)-(3.5, 0)` mirrored, only the
-first as drawn).
+first as drawn). Traced 2026-12-19 on 3133: at 3.5 the back's eave
+comes into the line of the walls beside the notch and both sides' eave
+lines meet at `x = 2`, so both sides come in on their own line at one
+point in one event; the cleanup after the second takes out the back's
+piece (no length at that moment, though it grows as the sides part) and
+the first side with it, and which side is second depends on the pose.
+Keeping the sides and the back's piece of an earlier wake in that event
+(tried, not in force) swaps the poses instead of settling them: the roof
+with all three is refused, so these three are refused roofs that one
+pose gets built by losing a side, not built roofs that a pose refuses.
 
 Open, by mechanism: of the 54,000 plate roofs (modes 0, 1 and 4, seeds
 1, 3 and 9, 6,000 each) 39,666 have a notch, bay or wing; 34,344 of
