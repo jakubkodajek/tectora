@@ -2655,13 +2655,18 @@ fn lying_on_each_other(buildings: &[Building<'_>], lines: Vec<JoinedLine>) -> Ve
 
 /// Lines of two buildings (`of`: the building of each line and, for a
 /// line where a face of it ends on another building, that face) that are
-/// no edges of a roof and run side by side no more than `DRAWN_EPS` apart
-/// in space are one line where they run beside each other: the strip
-/// between them is narrower than drawn and is not built (MODEL-018). Of
-/// the two the line of the kind named first in MODEL-010 stays, and of two
-/// of one kind the earlier building's. Returns the lines and, for every
-/// line that went with a face of its own, that face's building, the face
-/// and the strip in plan, convex and counter-clockwise.
+/// no edges of a roof and run side by side within `DRAWN_EPS` of each
+/// other are one line there: the strip between them is narrower than
+/// drawn and is not built (MODEL-018). Each is taken as its whole line
+/// (`whole_lines`); over the stretch the two whole lines share, longer
+/// than `DRAWN_EPS`, they are one line if they are within `DRAWN_EPS` of
+/// each other at both of its ends (so everywhere on it), and two lines
+/// over all of it if not, whether they cross, meet at an end or neither
+/// (MATH-007 and GAP-MATH-001 of own-core-41, decided). Of the two the
+/// line of the kind named first in MODEL-010 stays, and of two of one
+/// kind the earlier building's. Returns the lines and, for every line
+/// that went with a face of its own, that face's building, the face and
+/// the strip in plan, convex and counter-clockwise.
 fn side_by_side(
     lines: Vec<JoinedLine>,
     of: &[(usize, Option<usize>)],
@@ -2689,153 +2694,152 @@ fn side_by_side(
     // a time.
     let span = |l: &Line| (l.a[0].min(l.b[0]), l.a[0].max(l.b[0]));
     let spans: Vec<(f64, f64)> = lines.iter().map(|l| span(&l.line)).collect();
+    // Each line's whole line (MODEL-018): the lines of its building and
+    // kind that lie on the line through it, each on the other's to
+    // `SURFACE_EPS`, and touch it or one that does, however the join
+    // parted it (as groups, each line's root); and the pairs that may run
+    // side by side.
+    let on = |l: &Line, m: &Line| {
+        let ((s, ds), (t, dt)) = (from(l, m.a), from(l, m.b));
+        let len = l.length();
+        ds <= SURFACE_EPS
+            && dt <= SURFACE_EPS
+            && s.min(t) * len <= len + POINT_EPS
+            && s.max(t) * len >= -POINT_EPS
+    };
+    let mut root: Vec<usize> = (0..n).collect();
+    fn find(root: &mut [usize], mut k: usize) -> usize {
+        while root[k] != k {
+            root[k] = root[root[k]];
+            k = root[k];
+        }
+        k
+    }
+    let mut pairs: Vec<(usize, usize)> = Vec::new();
     let mut reach = XReach::new(&spans, 2.0 * DRAWN_EPS);
     for i in 0..n {
         for &j in reach.of(i) {
-            let (li, lj) = (&lines[i].line, &lines[j].line);
-            let (Some(&(bi, fi)), Some(&(bj, fj))) = (of.get(i), of.get(j)) else {
+            let (a, b) = (&lines[i], &lines[j]);
+            if a.line.length() <= POINT_EPS || b.line.length() <= POINT_EPS {
                 continue;
-            };
-            if bi == bj
-                || is_edge(li.kind)
-                || is_edge(lj.kind)
-                || li.length() <= POINT_EPS
-                || lj.length() <= POINT_EPS
+            }
+            if a.part == b.part
+                && a.line.kind == b.line.kind
+                && on(&a.line, &b.line)
+                && on(&b.line, &a.line)
             {
-                continue;
+                let (x, y) = (find(&mut root, i), find(&mut root, j));
+                root[x.max(y)] = x.min(y);
             }
-            // Where `lj` runs beside `li`, along `li`.
-            let ((sa, da), (sb, db)) = (from(li, lj.a), from(li, lj.b));
-            if (sb - sa).abs() * li.length() <= POINT_EPS {
+            let (Some(&(bi, _)), Some(&(bj, _))) = (of.get(i), of.get(j)) else {
                 continue;
-            }
-            // Side by side over more than `DRAWN_EPS`: a line that short
-            // runs beside anything near it.
-            let (lo, hi) = (sa.min(sb).max(0.0), sa.max(sb).min(1.0));
-            if (hi - lo) * li.length() <= DRAWN_EPS {
-                continue;
-            }
-            // The same stretch along `lj`, and its ends' distance from `li`.
-            let along_j = |s: f64| (s - sa) / (sb - sa);
-            let (tlo, thi) = (along_j(lo), along_j(hi));
-            let far = |t: f64| from(li, at(lj, t)).1;
-            let (near_lo, near_hi) = (far(tlo), far(thi));
-            // Lines that lie on each other are one line already
-            // (`lying_on_each_other`, `once`), and two that meet at an end
-            // of the stretch run apart from there: neither is side by side.
-            if da.max(db) > DRAWN_EPS + li.length().max(lj.length())
-                || near_lo > DRAWN_EPS
-                || near_hi > DRAWN_EPS
-                || near_lo.min(near_hi) <= SURFACE_EPS
-            {
-                continue;
-            }
-            // Two that cross within the stretch are one line where they
-            // stay within `DRAWN_EPS` of each other over the stretch the two
-            // lines share, each taken whole (with the pieces of its
-            // building and kind in its line, as the join parts it), and
-            // two lines where they run apart by more than that over it, from
-            // one end to the other (GAP-MATH-003 of own-core-40, decided).
-            // How far `lj` lies from `li` changes linearly along the stretch
-            // as a vector; its nearest point.
-            let off = |t: f64| {
-                let p = at(lj, t);
-                sub(p, at(li, from(li, p).0))
             };
-            let (w0, w1) = (off(tlo), off(thi));
-            let dw = sub(w1, w0);
-            let dd = dot(dw, dw);
-            let crossing = dd > 0.0 && {
-                let u = (-dot(w0, dw) / dd).clamp(0.0, 1.0);
-                let w = [w0[0] + dw[0] * u, w0[1] + dw[1] * u, w0[2] + dw[2] * u];
-                dot(w, w).sqrt() <= SURFACE_EPS
-            };
-            if crossing {
-                let whole = |k0: usize| -> (f64, f64) {
-                    let l0 = &lines[k0];
-                    crate::work::tick(n);
-                    lines
-                        .iter()
-                        .filter(|l| {
-                            l.part == l0.part
-                                && l.line.kind == l0.line.kind
-                                && l.line.length() > POINT_EPS
-                                && from(&l0.line, l.line.a).1 <= SURFACE_EPS
-                                && from(&l0.line, l.line.b).1 <= SURFACE_EPS
-                        })
-                        .flat_map(|l| [from(li, l.line.a).0, from(li, l.line.b).0])
-                        .fold((lo, hi), |(a, b), t| (a.min(t), b.max(t)))
-                };
-                let ((ilo, ihi), (jlo, jhi)) = (whole(i), whole(j));
-                let (clo, chi) = (ilo.max(jlo), ihi.min(jhi));
-                let apart = sub(off(along_j(chi)), off(along_j(clo)));
-                if dot(apart, apart).sqrt() > DRAWN_EPS {
-                    continue;
-                }
+            if bi != bj && !is_edge(a.line.kind) && !is_edge(b.line.kind) {
+                pairs.push((i, j));
             }
-            // Nor are two lines that meet beyond the stretch and run apart
-            // from there, where each comes in pieces: the point where they
-            // meet, carried on from the stretch, lies on a piece of each
-            // (of its building and kind, in its line).
-            if (near_hi - near_lo).abs() > SURFACE_EPS {
-                let s0 = lo - near_lo * (hi - lo) / (near_hi - near_lo);
-                let (mi, mj) = (at(li, s0), at(lj, along_j(s0)));
-                let d = sub(mi, mj);
-                let on_chain = |k0: usize, m: [f64; 3]| {
-                    let l0 = &lines[k0];
-                    crate::work::tick(n);
-                    lines.iter().any(|l| {
-                        l.part == l0.part
-                            && l.line.kind == l0.line.kind
-                            && l.line.length() > POINT_EPS
-                            && {
-                                let (t, off) = from(&l.line, m);
-                                let (_, a_off) = from(&l0.line, l.line.a);
-                                let (_, b_off) = from(&l0.line, l.line.b);
-                                off <= SURFACE_EPS
-                                    && a_off <= SURFACE_EPS
-                                    && b_off <= SURFACE_EPS
-                                    && t * l.line.length() >= -SURFACE_EPS
-                                    && (t - 1.0) * l.line.length() <= SURFACE_EPS
-                            }
-                    })
-                };
-                if dot(d, d).sqrt() <= SURFACE_EPS && on_chain(i, mi) && on_chain(j, mj) {
-                    continue;
-                }
-            }
-            // The line that goes, its stretch (to its end where less than
-            // `DRAWN_EPS` of it is left there), the stretch of the line
-            // that stays, and the face of the one that goes.
-            let j_stretch = (tlo.min(thi), tlo.max(thi));
-            let (gone, kept, mut g, k, face, building) = if (lj.kind, bj) > (li.kind, bi) {
-                (lj, li, j_stretch, (lo, hi), fj, bj)
-            } else {
-                (li, lj, (lo, hi), j_stretch, fi, bi)
-            };
-            let len = gone.length();
-            if g.0 * len <= DRAWN_EPS {
-                g.0 = 0.0;
-            }
-            if (1.0 - g.1) * len <= DRAWN_EPS {
-                g.1 = 1.0;
-            }
-            cut[if std::ptr::eq(gone, li) { i } else { j }].push(g);
-            if let Some(face) = face {
-                let plan = |p: [f64; 3]| V2::new(p[0], p[1]);
-                let corners = [
-                    plan(at(kept, k.0)),
-                    plan(at(kept, k.1)),
-                    plan(at(gone, g.0)),
-                    plan(at(gone, g.1)),
-                ];
-                let strip: Poly = hull(&corners)
-                    .into_iter()
-                    .map(|q| (q, Tag::Inner))
-                    .collect();
-                if area(&strip) > POINT_EPS * POINT_EPS {
-                    strips.push((building, face, strip));
-                }
+        }
+    }
+    let group: Vec<usize> = (0..n).map(|k| find(&mut root, k)).collect();
+    let mut whole: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for k in 0..n {
+        whole[group[k]].push(k);
+    }
+    for (i, j) in pairs {
+        crate::work::tick(1);
+        let (li, lj) = (&lines[i].line, &lines[j].line);
+        let (Some(&(bi, fi)), Some(&(bj, fj))) = (of.get(i), of.get(j)) else {
+            continue;
+        };
+        let len = li.length();
+        // Where `lj` runs beside `li`, along `li`.
+        let ((sa, da), (sb, db)) = (from(li, lj.a), from(li, lj.b));
+        if (sb - sa).abs() * len <= POINT_EPS || da.max(db) > DRAWN_EPS + len.max(lj.length()) {
+            continue;
+        }
+        // The two pieces' common stretch along `li`.
+        let (lo, hi) = (sa.min(sb).max(0.0), sa.max(sb).min(1.0));
+        if (hi - lo) * len <= POINT_EPS {
+            continue;
+        }
+        // The two whole lines along `li`, and the stretch they share.
+        let extent = |k: usize| -> (f64, f64) {
+            let members = &whole[group[k]];
+            crate::work::tick(members.len());
+            members
+                .iter()
+                .flat_map(|&m| [from(li, lines[m].line.a).0, from(li, lines[m].line.b).0])
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), t| {
+                    (a.min(t), b.max(t))
+                })
+        };
+        let ((ilo, ihi), (jlo, jhi)) = (extent(i), extent(j));
+        let (clo, chi) = (ilo.max(jlo), ihi.min(jhi));
+        let shared = (chi - clo) * len;
+        if shared.is_nan() || shared <= DRAWN_EPS {
+            continue;
+        }
+        // Within `DRAWN_EPS` at both ends of the shared stretch, so
+        // all along it (both are straight): one line; else two.
+        let along_j = |s: f64| (s - sa) / (sb - sa);
+        let far = |s: f64| from(li, at(lj, along_j(s))).1;
+        let (far_lo, far_hi) = (far(clo), far(chi));
+        if far_lo.is_nan() || far_hi.is_nan() || far_lo.max(far_hi) > DRAWN_EPS {
+            continue;
+        }
+        let (c0, c1) = (lo.max(clo), hi.min(chi));
+        if (c1 - c0) * len <= POINT_EPS {
+            continue;
+        }
+        // The line that goes: to its whole line's end where no more
+        // than `DRAWN_EPS` of it is left beyond the shared stretch.
+        let j_goes = (lj.kind, bj) > (li.kind, bi);
+        let (glo, ghi) = if j_goes { (jlo, jhi) } else { (ilo, ihi) };
+        let to_lo = if (clo - glo) * len <= DRAWN_EPS {
+            glo
+        } else {
+            clo
+        };
+        let to_hi = if (ghi - chi) * len <= DRAWN_EPS {
+            ghi
+        } else {
+            chi
+        };
+        let (g0, g1) = (
+            if lo <= clo { to_lo } else { c0 },
+            if hi >= chi { to_hi } else { c1 },
+        );
+        let order = |a: f64, b: f64| (a.min(b).max(0.0), a.max(b).min(1.0));
+        let (gone, kept, g, k, face, building, which) = if j_goes {
+            (lj, li, order(along_j(g0), along_j(g1)), (c0, c1), fj, bj, j)
+        } else {
+            (
+                li,
+                lj,
+                order(g0, g1),
+                order(along_j(c0), along_j(c1)),
+                fi,
+                bi,
+                i,
+            )
+        };
+        if g.1 <= g.0 {
+            continue;
+        }
+        cut[which].push(g);
+        if let Some(face) = face {
+            let plan = |p: [f64; 3]| V2::new(p[0], p[1]);
+            let corners = [
+                plan(at(kept, k.0)),
+                plan(at(kept, k.1)),
+                plan(at(gone, g.0)),
+                plan(at(gone, g.1)),
+            ];
+            let strip: Poly = hull(&corners)
+                .into_iter()
+                .map(|q| (q, Tag::Inner))
+                .collect();
+            if area(&strip) > POINT_EPS * POINT_EPS {
+                strips.push((building, face, strip));
             }
         }
     }
@@ -3276,6 +3280,90 @@ mod tests {
             let total: f64 = kept.iter().map(|l| l.line.length()).sum();
             assert_eq!(kept, lines[..1].to_vec(), "{y0}");
             assert!((total - hip).abs() < 1e-12, "{y0}: {total}");
+        }
+    }
+
+    /// MODEL-018 (review own-core-41 MATH-007, decided): one measure for
+    /// every pair, and the result does not depend on where the join parts
+    /// a line. A hip of one building along y = 0 from x = −10 to 10
+    /// (z = 3 + 0.1 x, sqrt(20² + 2²) = 20.099751 m) and a valley of
+    /// another at the same heights, y0 beside it at x = −10 and y1 at
+    /// x = 10 (in mm), or at heights h0 .. h1 mm off the hip's and 0.5 mm
+    /// beside it in plan. Its distance from the hip changes linearly along
+    /// the 20 m they share, so the larger of the distances at x = ±10
+    /// decides: within 5 mm one line, the hip alone (20.099751 m); more,
+    /// two lines, the hip and the valley whole (20.099751 m + the valley's
+    /// sqrt(20² + (y1 − y0)² + (2 + h1 − h0)²)). Each whole, the valley
+    /// parted at x = −9, at x = 3 and where it crosses the hip, and the
+    /// hip parted at x = −5 with the valley at x = −4: the same total.
+    /// Before, ±3.5, ±3 and ±2.6 mm and 0 .. 4 mm were two lines, ±2.4 mm
+    /// and 0.002 .. 4 mm one, and −0.1 .. 3.1 mm gave 20.0998, 39.1945 or
+    /// 40.1995 m by where the valley was parted.
+    #[test]
+    fn lines_side_by_side_do_not_depend_on_where_the_join_parts_them() {
+        let hip_len = 20.0f64.hypot(2.0);
+        // (y0, y1, h0, h1) in mm, and whether the pair is one line.
+        let rows: [(f64, f64, f64, f64, bool); 12] = [
+            (-3.5, 3.5, 0.0, 0.0, true),
+            (-3.0, 3.0, 0.0, 0.0, true),
+            (-2.4, 2.4, 0.0, 0.0, true),
+            (-2.6, 2.6, 0.0, 0.0, true),
+            (-0.2, 4.9, 0.0, 0.0, true),
+            (0.1, 4.9, 0.0, 0.0, true),
+            (0.5, 0.5, -3.0, 3.0, true),
+            (-0.1, 3.1, 0.0, 0.0, true),
+            (0.0, 4.0, 0.0, 0.0, true),
+            (0.002, 4.0, 0.0, 0.0, true),
+            (-0.2, 5.2, 0.0, 0.0, false),
+            (0.0, 6.0, 0.0, 0.0, false),
+        ];
+        for (y0, y1, h0, h1, one) in rows {
+            let (y0, y1, h0, h1) = (y0 / 1e3, y1 / 1e3, h0 / 1e3, h1 / 1e3);
+            let hip = |x: f64| [x, 0.0, 3.0 + 0.1 * x];
+            let valley = |x: f64| {
+                let t = (x + 10.0) / 20.0;
+                [x, y0 + (y1 - y0) * t, 3.0 + 0.1 * x + h0 + (h1 - h0) * t]
+            };
+            let valley_len = (400.0 + (y1 - y0).powi(2) + (2.0 + h1 - h0).powi(2)).sqrt();
+            let want = if one { hip_len } else { hip_len + valley_len };
+            // Where the valley crosses the hip in plan, if it does there.
+            let cross = (y1 != y0).then(|| -10.0 - 20.0 * y0 / (y1 - y0));
+            let mut partings: Vec<(Vec<f64>, Vec<f64>)> = vec![
+                (vec![], vec![]),
+                (vec![], vec![-9.0]),
+                (vec![], vec![3.0]),
+                (vec![-5.0], vec![-4.0]),
+            ];
+            if let Some(c) = cross.filter(|c| *c > -10.0 && *c < 10.0) {
+                partings.push((vec![], vec![c]));
+            }
+            for (hip_at, valley_at) in partings {
+                let mut lines = Vec::new();
+                let mut of = Vec::new();
+                for (part, kind, at, cuts) in [
+                    (0, LineKind::Hip, &hip as &dyn Fn(f64) -> [f64; 3], &hip_at),
+                    (1, LineKind::Valley, &valley, &valley_at),
+                ] {
+                    let xs: Vec<f64> = [-10.0]
+                        .into_iter()
+                        .chain(cuts.iter().copied())
+                        .chain([10.0])
+                        .collect();
+                    for w in xs.windows(2) {
+                        lines.push(line(part, kind, at(w[0]), at(w[1])));
+                        of.push((part, Some(0)));
+                    }
+                }
+                let (kept, _) = side_by_side(lines, &of);
+                let total: f64 = kept.iter().map(|l| l.line.length()).sum();
+                assert!(
+                    (total - want).abs() < 1e-9,
+                    "{y0} {y1} {h0} {h1} parted {hip_at:?} {valley_at:?}: {total}, want {want}"
+                );
+                if one {
+                    assert!(kept.iter().all(|l| l.line.kind == LineKind::Hip));
+                }
+            }
         }
     }
 

@@ -1614,6 +1614,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-roof/src/join.rs::lines_that_meet_and_run_apart_in_pieces_are_not_side_by_side`
 - Oracle: `crates/tectora-roof/src/join.rs::lines_that_cross_are_one_line_only_where_they_stay_within_drawn`
 - Oracle: `crates/tectora-roof/src/join.rs::lines_within_drawn_of_each_other_are_one_whether_or_not_they_cross`
+- Oracle: `crates/tectora-roof/src/join.rs::lines_side_by_side_do_not_depend_on_where_the_join_parts_them`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_line_where_two_planes_meet_is_level_or_not_as_a_whole_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_level_gutter_stays_level_where_a_short_valley_leaves_its_end_in_every_pose`
 
