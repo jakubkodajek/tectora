@@ -1040,6 +1040,24 @@ other lines (92 of them right before and after, the eave added; 2 wrong
 before and after), none right wrong or refused, no mixed and no captured
 roof changed.
 
+Open (math review own-core-42, MATH-002; decided: the wall comes in where
+the step has just lost its length, a step of no length being the corner
+itself, and until then the roof is refused by name, never built without
+it): on plate 1/1/5494 with the bay front's overhang 0 the bay's west
+plane reaches the step `x = 0.25` at 5.75 just as the step loses its
+length (the front is upright on `y = -0.25` to 6), the wall never comes
+in, and the roof is built without its plane (no bay ridge `(0.75, 0)-
+(0.75, 0.25)` at 6.25; with the overhang 0.001 it is right). Tried
+2026-12-19 and not kept: refusing ("the overhang of a higher eave has no
+plane") wherever a wall waiting to come in on a step is still waiting at
+the end of a sweep refused 5494 so, but on the plates also 27 right ones
+(138 wrong ones and 59 refused ones refused, 6 mixed roofs changed, 5 of
+them built to refused), because such a wall also waits on in the sweep
+of one height where it has its face from another (0/1/5202); asking also
+that it has no strip in that sweep left the 27. Letting it come in at the
+corner it has reached, where the edges it waits between meet, changed
+nothing on 5494 (not traced further).
+
 Open, to be decided (math review own-core-42, GAP-MATH-001 to 003; not
 built):
 
