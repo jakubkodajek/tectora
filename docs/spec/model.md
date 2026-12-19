@@ -1040,6 +1040,35 @@ other lines (92 of them right before and after, the eave added; 2 wrong
 before and after), none right wrong or refused, no mixed and no captured
 roof changed.
 
+Open, to be decided (math review own-core-42, GAP-MATH-001 to 003; not
+built):
+
+- Where the step of the eave outline stands beside a passed wall. By
+  `MODEL-002` as written (all walls move out together) the step on
+  1/3/5799 stands at `y = 0.5 - (5/6)·c` for the overhang `c` of the
+  bay's south wall, a wall that gets no eave: `y = 1/12` for `c = 0.5`.
+  Reading A (in force): the long overhang of `(10, 0)-(10, 0.25)` ends at
+  `y = 1/12`, plan 70.031667, area `70.031667·√2 = 99.039733`. Reading
+  B (a wall with no side in the eave outline does not bound the strip of
+  another; the strip ends at the end of its own wall, as `MODEL-017` has
+  it for a passed wall): it ends at `y = 0.25`, plan
+  `70.031667 + 0.2·(0.25 - 1/12) = 70.065`, area 99.086874.
+- Whether a passed wall's overhang is built from its eave line or only
+  from the step. Reading A (built): its plane starts on the step. Reading
+  B: from its eave line, over the plane below where it is higher; on
+  1/1/2970 the bay's south wall (overhang 0.3, eave line `y = 0.2` at
+  5.7) adds the strip `[6.3, 7] x [0.2, 0.25]` roofed twice, plan twice
+  `0.035`, area `116.425132 + 0.035·√2 = 116.474629`.
+- The step rule asks that the eave that passes the wall is no higher than
+  the passed wall's. On 1/1/5494 with the bay's west wall at 60 degrees
+  (its plane still at 6 on its wall line, its eave 3.402 below the 3.5
+  of the eave that passes it, the reviewer's G2) the wall is not put to
+  wait and the roof is built without it, 0.25 m above the walls' roof at
+  19 of the review's samples in both hands; with the south walls at 30
+  degrees as one plane (G3) the same, 0.34 m. Both readings give the
+  walls' roof inside the walls (the plate oracle), so the roof is wrong
+  either way; what is open is the rule for the eave order.
+
 A wall that waits between two edges in line and comes in on its own
 line takes the place of the steps between them, and the piece of the
 edge in line at whose end it comes in has no length left: that piece
