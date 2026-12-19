@@ -1410,6 +1410,34 @@ fn joined(
     Ok(out)
 }
 
+/// The sloped area of `dormer`'s roof that lies above its host plane,
+/// taken alone: before any building or other dormer cuts it (MODEL-020).
+/// A dormer with none has no roof of its own.
+pub fn above_its_host(dormer: &Dormer<'_>) -> Result<f64, RoofError> {
+    if dormer.host.iter().any(|v| !v.is_finite()) {
+        return Err(RoofError::Input("a dormer without a host plane"));
+    }
+    let host = Plane {
+        g: V2::new(dormer.host[0], dormer.host[1]),
+        c: dormer.host[2],
+    };
+    let building = Building {
+        walls: dormer.walls,
+        roof: dormer.roof,
+    };
+    let part = prepare(0, &building, Some(host))?;
+    let mut total = 0.0;
+    for (fi, (plan, plane)) in part.faces.iter().enumerate() {
+        if plan.len() < 3 {
+            continue;
+        }
+        let rise = (1.0 + plane.g.dot(plane.g)).sqrt();
+        let (pieces, _) = start(&part, fi)?;
+        total += pieces.iter().map(area).sum::<f64>() * rise;
+    }
+    Ok(total)
+}
+
 /// The convex pieces of a face and the marks along its sides.
 type Started = (Vec<Poly>, Vec<(V2, V2, Tag)>);
 

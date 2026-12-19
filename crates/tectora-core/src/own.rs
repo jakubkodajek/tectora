@@ -2535,18 +2535,21 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
             });
         }
     }
-    // A dormer of which no roof is built (it stands wholly below the plane
-    // it stands on) does not vanish silently: the finding names it, with
-    // its width along its front (GAP-MATH-001 of own-core-40, decided).
+    // A dormer no part of which, taken alone, lies above the plane it
+    // stands on has no roof and does not vanish silently: the finding
+    // names it, with its width along its front (GAP-MATH-001 of
+    // own-core-40, decided). One that has roof alone but lies wholly
+    // under later dormers is no such dormer: its opening says what it
+    // took (MATH-002 of own-core-41).
     for (d, dormer) in project.dormers.iter().enumerate() {
-        let built = with_dormers
-            .pieces
-            .iter()
-            .any(|p| p.part == parts.len() + d && p.area > OUTLINE_EPS);
         let Some(host) = dormer_hosts.get(d) else {
             continue;
         };
-        if !built {
+        let Some(alone) = dormers.get(d) else {
+            continue;
+        };
+        let above = tectora_roof::join::above_its_host(alone).map_err(OwnError::Roof)?;
+        if above <= ROOF_EPS {
             let n = dormer.edges.len();
             let f = dormer.edges.get(1).map_or(dormer.end, |e| e.start);
             let l = dormer
@@ -2565,6 +2568,9 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
 /// How far apart points of one outline may lie, and the relative rounding
 /// of the areas of a face put together from its pieces.
 const OUTLINE_EPS: f64 = 1e-9;
+/// Sloped area, m², of a dormer's roof above its host plane below which
+/// it has none (MODEL-020).
+const ROOF_EPS: f64 = 1e-9;
 /// Plan area two buildings' roofs must lose to each other to be joined,
 /// m².
 const JOIN_EPS: f64 = 1e-4;

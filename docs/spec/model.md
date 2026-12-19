@@ -370,6 +370,7 @@ each for one step it takes outside the kernel:
 | `CLAD_EPS` | 1e-6 m | a roof edge lies over a gable's eave line (`MODEL-022`) |
 | `STRETCH_EPS` | 1e-6 m | a dormer's host plane stays on one stretch of its wall's profile (`MODEL-020`) |
 | `OUTLINE_EPS` | 1e-9 m, relative | points of one face outline are one; a face lost nothing (`MODEL-025`) |
+| `ROOF_EPS` | 1e-9 m² | a dormer with no more of its roof above its host plane, taken alone, has none (`MODEL-020`) |
 | `JOIN_EPS` | 1e-4 m² | two buildings are joined (`MODEL-025`) |
 | `CORNER_EPS` | 1e-7 m | two corners of the pieces of one face are one, and a corner lies on a side of another piece (`MODEL-025`) |
 | `CELL` | 1e-6 m | the grid that finds those corners (it only speeds the search) |
@@ -1745,10 +1746,12 @@ to where it meets its plane, over the eave into the air (its capture
 R2_0243: a shed dormer over the ridge meeting the house's plane 0.24 m
 past its rear eave, in a break). A dormer none of whose lines passes
 over the outline (it stands wholly beside or beyond its building's eave
-outline) is refused by name. A dormer of which no roof is built (all of
-it lies below its host plane, so the roof above hides it) is calculated,
-and the roof says so with the finding `DormerWithoutRoof` on that dormer,
-its value the dormer's width along its front (m).
+outline) is refused by name. A dormer no part of which, taken alone,
+lies above its host plane (no more than `ROOF_EPS` of its sloped area), so
+that the roof above hides it, is calculated, and the roof says so with
+the finding `DormerWithoutRoof` on that dormer, its value the dormer's
+width along its front (m). A dormer that has roof alone but lies wholly
+under later dormers has no such finding: its opening says what it took.
 The dormer stands on one plane of the roof, its host: the plane of
 the wall it was placed on, else the plane of the roof just behind the
 middle of its first wall (`HOST_PROBE`), on a face's border too: of the
@@ -1886,6 +1889,7 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_footprint_keeps_what_a_lower_face_hides_under_the_roof_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::what_the_dormers_take_adds_up_to_what_the_faces_lose`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::own_core_differs_from_dacad_only_where_listed`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_covered_by_another_has_roof_of_its_own_and_no_finding`
 
 ### MODEL-021 A wall without length is a plane from a point
 

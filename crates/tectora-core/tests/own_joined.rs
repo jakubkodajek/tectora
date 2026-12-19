@@ -2659,3 +2659,80 @@ fn a_level_gutter_stays_level_where_a_short_valley_leaves_its_end_in_every_pose(
         );
     }
 }
+
+/// MODEL-020 (review own-core-41 MATH-002): `DormerWithoutRoof` means what
+/// its text says, no part of the dormer, taken alone, lies above its host
+/// plane; a dormer that has roof alone but is covered by another dormer
+/// gets no such finding. A gable house of 12 x 7 m at 25 degrees from 3 m
+/// (a = tan 25; south plane `3 + a y`, north plane `3 + a (7 - y)`).
+/// Dormer 0, a shed with its front on y = 1.42 from x = 1.696 to 2.696,
+/// its roof `5.411 + tan 10 (y - 1.42)`: at its front 5.411 m, its host
+/// the south plane 3 + 1.42 a = 3.662 m, 1.749 m below it. Dormer 1, the
+/// same 0.5 m behind it at 15 degrees, and dormer 2 (a gable dormer on the
+/// north plane, from the random job seed 168) take over it in the join,
+/// but dormer 0 alone lies above its host. Dormer 3, a shed with its
+/// front on y = 5 from x = 7 to 5 running south, its roof
+/// `3.2 + tan 20 (5 - y)` from 3.2 m, stands on the north plane,
+/// `3 + 2 a + a (5 - y)` = 3.932 m at the front and rising faster
+/// (a > tan 20): nothing of it lies above its host, so it has no roof and
+/// the finding names it with its width, 2 m. The same as drawn, moved,
+/// turned, turned by 90 degrees and mirrored.
+#[test]
+fn a_dormer_covered_by_another_has_roof_of_its_own_and_no_finding() {
+    use std::f64::consts::PI;
+    use tectora_core::check::WarningKind;
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 25.0, 3.0, 0.0),
+        (12.0, 0.0, 90.0, 3.0, 0.0),
+        (12.0, 7.0, 25.0, 3.0, 0.0),
+        (0.0, 7.0, 90.0, 3.0, 0.0),
+    ];
+    let d0: &[DormerWall] = &[
+        (2.696, 1.42, 90.0, 5.411, 0.0, Some(0.5 * PI)),
+        (2.696, 1.42, 10.0, 5.411, 0.0, None),
+        (1.696, 1.42, 90.0, 5.411, 0.0, Some(1.5 * PI)),
+    ];
+    let d1: &[DormerWall] = &[
+        (2.696, 1.92, 90.0, 5.411, 0.0, Some(0.5 * PI)),
+        (2.696, 1.92, 15.0, 5.411, 0.0, None),
+        (1.696, 1.92, 90.0, 5.411, 0.0, Some(1.5 * PI)),
+    ];
+    let d2: &[DormerWall] = &[
+        (9.495, 5.432, 45.0, 3.264, 0.2, Some(3.988150540712417)),
+        (9.495, 5.432, 20.0, 3.264, 0.0, None),
+        (10.244, 4.769, 45.0, 3.264, 0.2, Some(0.846557887122624)),
+    ];
+    let d3: &[DormerWall] = &[
+        (7.0, 5.0, 90.0, 3.2, 0.0, Some(0.5 * PI)),
+        (7.0, 5.0, 20.0, 3.2, 0.0, None),
+        (5.0, 5.0, 90.0, 3.2, 0.0, Some(1.5 * PI)),
+    ];
+    let p = job_of(
+        &[house],
+        &[
+            (d0, (1.696, 1.42)),
+            (d1, (1.696, 1.92)),
+            (d2, (10.244, 4.769)),
+            (d3, (5.0, 5.0)),
+        ],
+    );
+    let a = 25f64.to_radians().tan();
+    assert!((5.411 - (3.0 + 1.42 * a) - 1.749).abs() < 1e-3);
+    assert!(a > 20f64.to_radians().tan() && 3.0 + 2.0 * a > 3.2);
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let g = generate_project(&q).expect("the own core calculates the roof");
+        let none: Vec<_> = g
+            .iter()
+            .flat_map(|g| &g.warnings)
+            .filter(|w| w.kind == WarningKind::DormerWithoutRoof)
+            .collect();
+        assert_eq!(none.len(), 1, "{pose}: {none:?}");
+        assert_eq!(none[0].dormer, Some(3), "{pose}");
+        assert!((none[0].value - 2.0).abs() < 1e-9, "{pose}: {none:?}");
+    }
+}
