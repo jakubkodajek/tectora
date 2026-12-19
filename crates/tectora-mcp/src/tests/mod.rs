@@ -10,6 +10,7 @@ mod editor_tools;
 mod guide;
 mod input;
 mod material_names;
+mod own_consumers;
 mod parity;
 mod present;
 mod relay;
