@@ -62,3 +62,22 @@ fn a_dormer_beside_its_building_is_told_as_a_width() {
     );
     assert!(!text.contains("above") && !text.contains("pitch"), "{text}");
 }
+
+/// MODEL-020 (GAP-MATH-001 of own-core-40): a dormer of which no roof is
+/// built is told by its dormer, with its width.
+#[test]
+fn a_dormer_without_roof_is_told_by_its_dormer() {
+    use tectora_core::check::{RoofWarning, WarningKind};
+    let w = RoofWarning {
+        dormer: Some(1),
+        ..RoofWarning::new(WarningKind::DormerWithoutRoof, 2.0)
+    };
+    let v = crate::present::warning(&w);
+    assert_eq!(v["kind"], "dormer_without_roof");
+    assert_eq!(v["dormer"], 1);
+    let text = v["message"].as_str().unwrap();
+    assert!(
+        text.starts_with("dormer 1 (0-based, 2.00 m wide)") && text.contains("no roof"),
+        "{text}"
+    );
+}

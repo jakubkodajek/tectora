@@ -2535,6 +2535,30 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
             });
         }
     }
+    // A dormer of which no roof is built (it stands wholly below the plane
+    // it stands on) does not vanish silently: the finding names it, with
+    // its width along its front (GAP-MATH-001 of own-core-40, decided).
+    for (d, dormer) in project.dormers.iter().enumerate() {
+        let built = with_dormers
+            .pieces
+            .iter()
+            .any(|p| p.part == parts.len() + d && p.area > OUTLINE_EPS);
+        let Some(host) = dormer_hosts.get(d) else {
+            continue;
+        };
+        if !built {
+            let n = dormer.edges.len();
+            let f = dormer.edges.get(1).map_or(dormer.end, |e| e.start);
+            let l = dormer
+                .edges
+                .get(n.saturating_sub(1))
+                .map_or(dormer.end, |e| e.start);
+            out[host.part].warnings.push(RoofWarning {
+                dormer: Some(d),
+                ..RoofWarning::new(WarningKind::DormerWithoutRoof, f.distance(l))
+            });
+        }
+    }
     Ok(out)
 }
 

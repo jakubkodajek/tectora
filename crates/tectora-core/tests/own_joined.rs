@@ -2184,3 +2184,58 @@ fn a_dormer_footprint_keeps_what_a_lower_face_hides_under_the_roof_in_every_pose
         );
     }
 }
+
+/// MODEL-020 (review own-core-40 GAP-MATH-001, decided): a dormer of which
+/// no roof is built does not vanish silently: the roof carries
+/// `DormerWithoutRoof` on it, its value the dormer's width along its front.
+/// A gable house of 10 x 8 m at 45 degrees from 3 m (south plane `3 + y`,
+/// north plane `11 - y`); a shed dormer with its front on y = 3 from x = 4
+/// to 6, its roof at 20 degrees (s = tan 20) from 3.5 m running north.
+/// Its host is the south plane, 6 m high at its front; its roof
+/// `3.5 + s (y - 3)` never comes up to that plane carried on (`3 + y`,
+/// rising faster): nothing of it lies above its host, so it has no roof.
+/// The roof is the house's alone, 2 x 10 x 4 / cos 45 = 113.137085 m²,
+/// with no opening and no footprint, the same as drawn, moved, turned and
+/// mirrored; the finding names dormer 0 with its width, 2 m.
+#[test]
+fn a_dormer_with_no_roof_above_its_host_plane_says_so() {
+    use std::f64::consts::PI;
+    use tectora_core::check::WarningKind;
+    let p = job_of(
+        &[&[
+            (0.0, 0.0, 45.0, 3.0, 0.0),
+            (10.0, 0.0, 90.0, 3.0, 0.0),
+            (10.0, 8.0, 45.0, 3.0, 0.0),
+            (0.0, 8.0, 90.0, 3.0, 0.0),
+        ]],
+        &[(
+            &[
+                (4.0, 3.0, 90.0, 3.5, 0.0, Some(1.5 * PI)),
+                (4.0, 3.0, 20.0, 3.5, 0.0, None),
+                (6.0, 3.0, 90.0, 3.5, 0.0, Some(0.5 * PI)),
+            ],
+            (6.0, 3.0),
+        )],
+    );
+    let want = 80.0 / 45f64.to_radians().cos();
+    for pose in ["drawn", "moved", "turned", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let g = generate_project(&q).expect("the own core calculates the roof");
+        let area: f64 = g.iter().flat_map(|g| &g.faces).map(|f| f.area).sum();
+        assert!((area - want).abs() < 1e-6, "{pose}: {area}, want {want}");
+        assert!(g.iter().all(|g| g.openings.is_empty()), "{pose}");
+        assert!(g.iter().all(|g| g.footprints.is_empty()), "{pose}");
+        let none: Vec<_> = g
+            .iter()
+            .flat_map(|g| &g.warnings)
+            .filter(|w| w.kind == WarningKind::DormerWithoutRoof)
+            .collect();
+        assert_eq!(none.len(), 1, "{pose}: {none:?}");
+        assert_eq!(none[0].dormer, Some(0), "{pose}");
+        assert!((none[0].value - 2.0).abs() < 1e-9, "{pose}: {none:?}");
+    }
+}

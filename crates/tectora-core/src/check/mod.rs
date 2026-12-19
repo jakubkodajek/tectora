@@ -292,6 +292,11 @@ pub enum WarningKind {
     /// and adds nothing. `dormer`: the dormer. `value`: how wide that part
     /// is along the dormer's front, m.
     DormerBesideBuilding,
+    /// Tectora's own core (MODEL-020): no roof of the dormer is built,
+    /// because none of it lies above the roof plane it stands on (it stands
+    /// wholly below that plane) or beside its building's roof, so it adds
+    /// nothing. `dormer`: the dormer. `value`: its width along its front, m.
+    DormerWithoutRoof,
 }
 
 /// Plan area two hand-drawn faces may share (or a hand-drawn face and the

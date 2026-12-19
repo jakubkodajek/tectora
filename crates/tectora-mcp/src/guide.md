@@ -777,6 +777,11 @@ warning of Tectora's own roof core: that much of the dormer's front lies
 beside its building, where no roof of the building is under it, so that
 part of the dormer has no roof and adds nothing. It is a width, not a
 height. Moving the dormer onto the roof, or narrowing it, removes it.
+`dormer_without_roof` (`dormer`; `value` its width along its front, m) is
+a warning of Tectora's own roof core: no roof of that dormer is built,
+because none of it lies above the roof plane it stands on (it stands
+wholly below that plane, e.g. its eave too low behind a ridge), so it
+adds no area or lines. Raising its eave height, or moving it, removes it.
 `retries_skipped` beside a building's `error`: the job is too large for
 those tries (they are counted against a budget), so the building keeps
 the error, which may not name the real cause; check that building's

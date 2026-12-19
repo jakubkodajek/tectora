@@ -67,6 +67,8 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
     }
     case "dormer_beside_building":
       return t("res.warn.dormer_beside_building", { n: (w.dormer ?? 0) + 1, v: num(w.value) });
+    case "dormer_without_roof":
+      return t("res.warn.dormer_without_roof", { n: (w.dormer ?? 0) + 1, v: num(w.value) });
     case "break_below_half_hip":
       return t(`res.warn.${w.kind}`, { walls: (w.edges ?? []).map((e) => e + 1).join(", ") });
     case "manual_faces_overlap":
