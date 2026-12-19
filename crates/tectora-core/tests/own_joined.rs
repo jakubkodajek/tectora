@@ -2104,3 +2104,83 @@ fn a_line_where_two_planes_meet_is_level_or_not_as_a_whole_in_every_pose() {
         );
     }
 }
+
+/// MODEL-020 (review own-core-40 MATH-002): the dormer's footprint is the
+/// plan it takes, also where a face of a lower building lies partly
+/// hidden under the roof it stands on and partly above that roof's plane
+/// carried on. House A of 10 x 8 m, its long sides at 25 degrees from 3 m
+/// with 0.5 m overhang (south plane `3 + a (y + 0.5)`, a = tan 25), gables
+/// east and west; building B from (3, -9) to (7, -0.1), a hip roof at 30
+/// degrees (t = tan 30) from 2.6 m: its north face is the triangle from
+/// (3, -0.1) and (7, -0.1) to (5, -2.1), at `2.6 + t (-0.1 - y)`. It is
+/// below A's plane (hidden under A's overhang) north of y_c, where
+/// `2.6 + t (-0.1 - y) = 3 + a (y + 0.5)`: y_c = -(0.4 + 0.1 t + 0.5 a) /
+/// (a + t) = -0.661988, and above it south of there, where its middle
+/// (5, -0.767) lies. A shed dormer 2 m wide (x from 4 to 6) with its
+/// front on y = -0.4 on A's overhang, its roof at 10 degrees (b = tan 10)
+/// from 3.6 m, comes down to A's plane on y_t = (0.6 + 0.4 b - 0.5 a) /
+/// (a - b) = 1.508297: its plan is 2 (y_t + 0.4) = 3.816594 m², all of it
+/// north of y_c, where B is hidden. So the footprint is 3.816594 m², and B
+/// keeps its whole plan 4 x 8.9 = 35.6 m², `/ cos 30` = 41.107258 m²: the
+/// same as drawn, moved, turned and mirrored. Before, B's whole north face
+/// counted as above A's plane by its middle, and the footprint lost the
+/// 2 x 0.3 = 0.6 m² of it under the dormer, 3.216594 m².
+#[test]
+fn a_dormer_footprint_keeps_what_a_lower_face_hides_under_the_roof_in_every_pose() {
+    use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
+    let mut p = job_of(
+        &[
+            &[
+                (0.0, 0.0, 25.0, 3.0, 0.5),
+                (10.0, 0.0, 90.0, 3.0, 0.0),
+                (10.0, 8.0, 25.0, 3.0, 0.5),
+                (0.0, 8.0, 90.0, 3.0, 0.0),
+            ],
+            &[
+                (3.0, -9.0, 30.0, 2.6, 0.0),
+                (7.0, -9.0, 30.0, 2.6, 0.0),
+                (7.0, -0.1, 30.0, 2.6, 0.0),
+                (3.0, -0.1, 30.0, 2.6, 0.0),
+            ],
+        ],
+        &[],
+    );
+    let mut d = default_params(DormerKind::Shed, Point2::new(4.0, -0.4), 0.0, 3.6);
+    d.width = 2.0;
+    d.front_pitch_deg = 10.0;
+    d.side_overhang = 0.0;
+    d.overhang = 0.0;
+    p.dormers.push(build_dormer(&d));
+    let (a, b, t) = (
+        25f64.to_radians().tan(),
+        10f64.to_radians().tan(),
+        30f64.to_radians().tan(),
+    );
+    let yc = -(0.4 + 0.1 * t + 0.5 * a) / (a + t);
+    assert!((yc + 0.661988).abs() < 1e-6, "{yc}");
+    // The middle of B's north face is south of y_c, above A's plane.
+    assert!(-(0.2 + 2.1) / 3.0 < yc);
+    let yt = (0.6 + 0.4 * b - 0.5 * a) / (a - b);
+    let plan = 2.0 * (yt + 0.4);
+    assert!((plan - 3.816594).abs() < 1e-6, "{plan}");
+    let want_b = 35.6 / 30f64.to_radians().cos();
+    for pose in ["drawn", "moved", "turned", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let g = generate_project(&q).expect("the own core calculates the roof");
+        let footprint: f64 = g
+            .iter()
+            .flat_map(|g| &g.footprints)
+            .map(|f| tectora_core::geom::signed_area(f).abs())
+            .sum();
+        assert!((footprint - plan).abs() < 1e-6, "{pose}: {footprint}");
+        let area_b: f64 = g[1].faces.iter().map(|f| f.area).sum();
+        assert!(
+            (area_b - want_b).abs() < 1e-6,
+            "{pose}: B {area_b}, want {want_b}"
+        );
+    }
+}

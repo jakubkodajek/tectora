@@ -1863,26 +1863,47 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
                     }
                     // What of the faces lies near what it took: within
                     // the box of what cut them.
-                    // A face below the roof the dormer stands on (under
-                    // an overhang there, of its building or of another)
-                    // is not seen from above and covers nothing of what
-                    // the dormer took (MODEL-020).
                     let reach = lost.unwrap_or_default();
-                    let host = dormer_hosts[k - 1].plane;
                     let over: Vec<&[[f64; 3]]> = same
                         .into_iter()
                         .filter(|p| {
                             let m = boxed3(p);
-                            let c = centroid(p);
-                            let z = p.iter().map(|q| q[2]).sum::<f64>() / p.len().max(1) as f64;
                             !(m[0] > reach[2] + LOST_NEAR
                                 || reach[0] > m[2] + LOST_NEAR
                                 || m[1] > reach[3] + LOST_NEAR
                                 || reach[1] > m[3] + LOST_NEAR)
-                                && z >= host[0] * c.x + host[1] * c.y + host[2]
-                                    - tectora_roof::predicates::SURFACE_EPS
                         })
                         .collect();
+                    // A face that lies below the roof the dormer took (under
+                    // an overhang there, of its building or of another) was
+                    // not seen from above and covers nothing of what the
+                    // dormer took (MODEL-020): of each face left there, the
+                    // part below a piece the dormer took is in its
+                    // footprint, unless another face left there lies over
+                    // it. Decided point by point, by where the planes pass
+                    // each other (MATH-002 of own-core-40: decided by a
+                    // piece's middle against the host plane, a piece of a
+                    // lower building hidden under the roof there and in the
+                    // open beyond counted whole, or not at all, as the join
+                    // had cut it).
+                    let left: Vec<&[[f64; 3]]> = new.iter().chain(&over).copied().collect();
+                    let hidden: Vec<geo::MultiPolygon<f64>> =
+                        left.iter().map(|p| hidden_under(p, &gone)).collect();
+                    let hidden = hidden.iter().any(|h| !h.0.is_empty()).then(|| {
+                        let all = hidden
+                            .iter()
+                            .fold(geo::MultiPolygon::new(Vec::new()), |a, h| {
+                                geo::BooleanOps::union(&a, h)
+                            });
+                        let seen = left.iter().zip(&hidden).fold(
+                            geo::MultiPolygon::new(Vec::new()),
+                            |a, (p, h)| {
+                                let plan = plan_overlay(std::iter::once(*p), std::iter::empty());
+                                geo::BooleanOps::union(&a, &geo::BooleanOps::difference(&plan, h))
+                            },
+                        );
+                        geo::BooleanOps::difference(&all, &seen)
+                    });
                     // The pieces before and after the cut share their
                     // sides only up to rounding: made seamless first, or
                     // the difference keeps slits along those sides that
@@ -1896,7 +1917,11 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
                     // to one grid: a union built up one piece at a time
                     // rounds each step to a grid of its own and leaves
                     // slits between pieces that share a side.
-                    let lost = plan_overlay(gone.iter().copied(), new.iter().chain(&over).copied());
+                    let mut lost =
+                        plan_overlay(gone.iter().copied(), new.iter().chain(&over).copied());
+                    if let Some(hidden) = hidden {
+                        lost = geo::BooleanOps::union(&lost, &hidden);
+                    }
                     let corners: Vec<Point2> = gone
                         .iter()
                         .chain(&new)
@@ -2838,6 +2863,79 @@ fn above_roof(
 }
 
 /// The middle of a polygon's corners, in plan.
+/// The part of the plane polygon `poly` below the plane `z = p[0] x +
+/// p[1] y + p[2]` by more than `SURFACE_EPS`: the polygon cut where its
+/// own plane passes through that one, which is a straight line across it.
+fn below_plane(poly: &[[f64; 3]], p: [f64; 3]) -> Vec<[f64; 3]> {
+    let h = |q: &[f64; 3]| {
+        (p[0] * q[0] + p[1] * q[1] + p[2]) - q[2] - tectora_roof::predicates::SURFACE_EPS
+    };
+    let n = poly.len();
+    crate::work::tick(n);
+    let mut out = Vec::with_capacity(n + 1);
+    for i in 0..n {
+        let (a, b) = (poly[i], poly[(i + 1) % n]);
+        let (ha, hb) = (h(&a), h(&b));
+        if ha > 0.0 {
+            out.push(a);
+        }
+        if (ha > 0.0) != (hb > 0.0) {
+            let t = ha / (ha - hb);
+            out.push([
+                a[0] + (b[0] - a[0]) * t,
+                a[1] + (b[1] - a[1]) * t,
+                a[2] + (b[2] - a[2]) * t,
+            ]);
+        }
+    }
+    out
+}
+
+/// The plane `z = a x + b y + c` of the plane polygon `poly` (by Newell's
+/// normal); none for an upright one.
+fn plane_of(poly: &[[f64; 3]]) -> Option<[f64; 3]> {
+    let n = poly.len();
+    let mut m = [0.0f64; 3];
+    for i in 0..n {
+        let (u, v) = (poly[i], poly[(i + 1) % n]);
+        m[0] += (u[1] - v[1]) * (u[2] + v[2]);
+        m[1] += (u[2] - v[2]) * (u[0] + v[0]);
+        m[2] += (u[0] - v[0]) * (u[1] + v[1]);
+    }
+    let len = (m[0] * m[0] + m[1] * m[1] + m[2] * m[2]).sqrt();
+    if n < 3 || m[2].abs() <= 1e-9 * len.max(f64::MIN_POSITIVE) {
+        return None;
+    }
+    let (a, b) = (-m[0] / m[2], -m[1] / m[2]);
+    let c = poly.iter().map(|q| q[2] - a * q[0] - b * q[1]).sum::<f64>() / n as f64;
+    Some([a, b, c])
+}
+
+/// The plan of what of the face piece `poly` lies under one of the pieces
+/// `over` (below its plane by more than `SURFACE_EPS`, within its plan).
+fn hidden_under(poly: &[[f64; 3]], over: &[&[[f64; 3]]]) -> geo::MultiPolygon<f64> {
+    let m = boxed3(poly);
+    let mut out = geo::MultiPolygon::new(Vec::new());
+    for g in over {
+        crate::work::tick(g.len());
+        let b = boxed3(g);
+        if b[0] > m[2] || m[0] > b[2] || b[1] > m[3] || m[1] > b[3] {
+            continue;
+        }
+        let Some(plane) = plane_of(g) else { continue };
+        let under = below_plane(poly, plane);
+        if under.len() < 3 {
+            continue;
+        }
+        let part = geo::BooleanOps::intersection(
+            &plan_overlay(std::iter::once(under.as_slice()), std::iter::empty()),
+            &plan_overlay(std::iter::once(*g), std::iter::empty()),
+        );
+        out = geo::BooleanOps::union(&out, &part);
+    }
+    out
+}
+
 fn centroid(polygon: &[[f64; 3]]) -> Point2 {
     let n = polygon.len().max(1) as f64;
     Point2::new(
