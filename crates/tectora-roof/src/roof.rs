@@ -1518,16 +1518,45 @@ fn roof_of(
         // An eave so high that the roof closes below it has no plane
         // for its overhang to be the lower end of.
         let found = bare.len();
+        let has_face =
+            |r: &Roof, g: &Group| r.faces.iter().any(|f| r.lead.get(g.lead) == Some(&f.wall));
+        // One of two sides of a recess whose eave lines lie on each other
+        // (their overhangs just close it, MODEL-002): their eaves come in
+        // at one point in one event and both have a face in the sweep of
+        // their height whichever came first (MODEL-012). Of the two, one
+        // whose roof closes below its plane over its wall line (no face
+        // in the roof below the overhangs) has no plane its overhang would
+        // be the lower end of, as if it had no face there (MODEL-017).
+        let closing = |i: usize| {
+            let g = &groups[i];
+            let n = g.u.left();
+            let eave = n.dot(g.a) - g.overhang;
+            // Along the wall: the two face each other across the recess.
+            let span = |o: &Group| {
+                let (s, t) = (g.u.dot(o.a), g.u.dot(o.b));
+                (s.min(t), s.max(t))
+            };
+            let own = span(g);
+            !has_face(&below, g)
+                && groups.iter().enumerate().any(|(j, o)| {
+                    let other = span(o);
+                    j != i
+                        && o.met
+                        && o.eave_wall
+                        && !o.point
+                        && (o.level - level).abs() <= LEVEL_EPS
+                        && (o.u + g.u).len() <= PARALLEL_EPS
+                        && (n.dot(o.a) + o.overhang - eave).abs() <= 16.0 * POINT_EPS
+                        && own.1.min(other.1) - own.0.max(other.0) > POINT_EPS
+                })
+        };
         bare.extend((0..m).filter(|&i| {
             let g = &groups[i];
             g.met
                 && g.eave_wall
                 && !g.point
                 && (g.level - level).abs() <= LEVEL_EPS
-                && !over
-                    .faces
-                    .iter()
-                    .any(|f| over.lead.get(g.lead) == Some(&f.wall))
+                && (!has_face(over, g) || closing(i))
         }));
         if bare.len() > found {
             return Err(RoofError::NotCovered(BARE));

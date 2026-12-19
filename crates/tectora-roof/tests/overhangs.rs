@@ -4641,3 +4641,108 @@ fn notch_sides_of_two_pitches_that_come_in_at_one_point_give_one_roof_in_every_p
         }
     }
 }
+
+/// A notch `[0.5, 3.5] x [0, 1.5]` whose sides' eave lines lie on each
+/// other (`x = 2`, overhangs 1.5, eave 3.5) and come in at one point,
+/// `(2, -0.5)`, at 3.5, where the back's plane (45 degrees, eave 3 on
+/// `y = -1`, `4 + y`) reaches the line of the eaves beside the notch. The
+/// west side (60 degrees) would be over its wall line `x = 0.5` at
+/// `3.5 + 1.5·tan 60 = 6.098`, but the roof along that line closes far
+/// below it: the house's west plane (eave 3.5 on `x = -0.3`, `3.8 + x`) is
+/// at 4.3 there and the back's plane at `4 + y`, 4 to 5.5. So it carries
+/// no plane and is taken without its overhang (MODEL-017), whichever of
+/// the two sides came in first (MODEL-012). The east side (30 degrees) is
+/// over its wall line `x = 3.5` at `3.5 + 1.5·tan 30 = 4.366`, below the
+/// back's plane for `y > 0.366`: it keeps its overhang, which meets the
+/// back's plane in a valley from `(2, -0.5, 3.5)` to
+/// `(3.5, 1.5·tan 30 - 0.5, 4.366)`. By hand round the west side: the
+/// west plane ends on `x = 0.5` in a shed top at 4.3, from where the
+/// south wall's plane (60 degrees, eave 4 on `y = -0.5`) is as high,
+/// `y = 0.3/tan 60 - 0.5`, to where the back's is, `y = 0.3`; the back's
+/// plane runs along the wall below it in a wall valley from
+/// `(0.5, -0.5, 3.5)`; the west plane meets the south wall's in a hip from
+/// `(0.2, -0.5, 4)` (its eave 0.3 long) and the back's in a hip on
+/// `y = x - 0.2` from `(0.5, 0.3, 4.3)` to where the east house plane
+/// (30 degrees, eave 3 on `x = 6.8`) is as high, `x + 0.8 = (6.8 - x)·tan 30`.
+/// The back's eave is `(0.5, -1)-(3.5, -1)` at 3. Mixed roof 2/21/3133.
+#[test]
+fn the_notch_side_its_roof_closes_below_has_no_overhang_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (0.5, 0.0),
+        (0.5, 1.5),
+        (3.5, 1.5),
+        (3.5, 0.0),
+        (6.0, 0.0),
+        (6.0, 2.0),
+        (6.0, 6.0),
+        (5.0, 6.0),
+        (4.0, 6.0),
+        (4.0, 5.75),
+        (3.0, 5.75),
+        (3.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let defs = [
+        (eave(60.0, 4.0), 0.5),
+        (eave(60.0, 3.5), 1.5),
+        (eave(45.0, 3.0), 2.5),
+        (eave(30.0, 3.5), 1.5),
+        (gable(), 0.5),
+        (eave(30.0, 3.0), 0.8),
+        (eave(45.0, 4.0), 0.01),
+        (eave(30.0, 3.5), 1.5),
+        (eave(30.0, 3.0), 0.5),
+        (eave(45.0, 3.5), 0.01),
+        (eave(30.0, 3.5), 1.5),
+        (eave(45.0, 3.0), 0.0),
+        (eave(30.0, 4.0), 0.5),
+        (eave(45.0, 3.5), 0.3),
+    ];
+    let n = pts.len();
+    let (t60, t30) = (tan(60.0), tan(30.0));
+    let shed = 0.3 / t60 - 0.5;
+    let hx = (6.8 * t30 - 0.8) / (1.0 + t30);
+    let lines = [
+        (
+            Valley,
+            [2.0, -0.5, 3.5],
+            [3.5, 1.5 * t30 - 0.5, 3.5 + 1.5 * t30],
+        ),
+        (ShedTop, [0.5, shed, 4.3], [0.5, 0.3, 4.3]),
+        (WallValley, [0.5, -0.5, 3.5], [0.5, 0.3, 4.3]),
+        (Hip, [0.2, -0.5, 4.0], [0.5, shed, 4.3]),
+        (Hip, [0.5, 0.3, 4.3], [hx, hx - 0.2, hx + 3.8]),
+        (Eave, [0.2, -0.5, 4.0], [0.5, -0.5, 4.0]),
+        (Eave, [0.5, -1.0, 3.0], [3.5, -1.0, 3.0]),
+    ];
+    let mut first: Option<(f64, f64)> = None;
+    for (i, (pose, r, f, mirrored)) in every_pose_of(&pts, &defs).into_iter().enumerate() {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let start = i % n;
+        let west = if mirrored { n - 3 } else { 1 };
+        assert_eq!(
+            r.without_overhang,
+            vec![(west + n - start) % n],
+            "{pose}: taken without overhang"
+        );
+        let (a, u) = *first.get_or_insert((r.area(), r.under_overhangs));
+        assert!(
+            (r.area() - a).abs() <= 1e-9,
+            "{pose}: area {} for {a}",
+            r.area()
+        );
+        assert!(
+            (r.under_overhangs - u).abs() <= 1e-9,
+            "{pose}: roofed twice {} for {u}",
+            r.under_overhangs
+        );
+        for &(kind, a, b) in &lines {
+            let (pa, pb) = (f(a[0], a[1]), f(b[0], b[1]));
+            assert!(
+                covered(&r, kind, [pa.0, pa.1, a[2]], [pb.0, pb.1, b[2]]),
+                "{pose}: no {kind:?} {a:?}-{b:?}"
+            );
+        }
+    }
+}
