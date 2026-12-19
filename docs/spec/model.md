@@ -2196,6 +2196,18 @@ faces have over it in the joined roof (none where its building's roof is
 hidden there). Two buildings are joined where the join takes away of one's
 roof what lies over the other's eave outline.
 
+So is a line: in the result a roof line is whole. Pieces of one code in
+one part that lie on one straight line in space (within `POINT_EPS`) and
+share an end are one line, from the one's far end to the other's,
+wherever the join parted them (where other lines meet it, where the
+faces beside it change), so a count of lines (`valley_count`,
+`hip_count`) counts straight lines and no length changes. Where the
+faces beside its pieces differ the line is still one; the faces it names
+(line details, the lines per material) are those at its middle, the rule
+every line is read by (`lineinfo`, `quantities::bounds`). Before (an
+end-to-end check of the own core's figures, 2026-12-19) a valley of two
+joined buildings came in three pieces and counted three.
+
 - Status: enforced
 - Kind: decision
 - Source: plan `own-core-switch` gaps 1 to 4 (2026-12-17); the port's result as the consumers read it (`result.rs`)
@@ -2205,3 +2217,5 @@ roof what lies over the other's eave outline.
 - Oracle: `crates/tectora-core/tests/own_cases.rs::the_gables_of_a_joined_roof_stand_and_its_joins_are_named`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_dormer_leaves_its_footprint_on_its_host`
 - Oracle: `crates/tectora-core/tests/engine_choice.rs::an_own_roof_with_objects_carries_no_warning`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_roof_line_is_whole_in_the_result_in_every_pose`
+- Oracle: `crates/tectora-core/tests/properties.rs::no_line_of_a_roof_is_given_in_pieces`

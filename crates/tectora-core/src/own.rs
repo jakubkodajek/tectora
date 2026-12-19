@@ -2612,7 +2612,116 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
             });
         }
     }
+    // In the result a roof line is whole, wherever the join parted it
+    // (MODEL-018, MODEL-025).
+    for g in &mut out {
+        g.lines = whole_roof_lines(std::mem::take(&mut g.lines));
+    }
     Ok(out)
+}
+
+/// The lines of one part's result whole: pieces of one code that lie on
+/// one straight line in space (within `POINT_EPS`) and share an end are
+/// one line, from the one's far end to the other's, wherever the join
+/// parted them and whatever faces lie beside each piece (MODEL-025). The
+/// count of a code is then its straight lines; its length is unchanged.
+/// Each line stays where its first piece was in the list. The ends are
+/// paired by a sweep in x, so the work grows with the pairs of ends
+/// within `POINT_EPS`, not with all pairs of lines.
+fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
+    use tectora_roof::predicates::POINT_EPS;
+    let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let len = |v: [f64; 3]| v[0].hypot(v[1]).hypot(v[2]);
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    // Where `p` lies along the line through `x` (m from `x.a`), and how
+    // far from it.
+    let from = |x: &RoofLine, p: [f64; 3]| {
+        let d = sub(x.b, x.a);
+        let n = len(d);
+        let t = dot(sub(p, x.a), d) / n;
+        let w = sub(sub(p, x.a), [d[0] * t / n, d[1] * t / n, d[2] * t / n]);
+        (t, len(w))
+    };
+    let usable = |l: &RoofLine| {
+        let n = l.length();
+        n.is_finite() && n > POINT_EPS && l.a.iter().chain(&l.b).all(|v| v.is_finite())
+    };
+    // One straight line on from the other's end: on its line, on the
+    // far side of the shared end.
+    let runs_on = |x: &RoofLine, y: &RoofLine| {
+        if x.kind != y.kind || x.side != y.side || !usable(x) || !usable(y) {
+            return false;
+        }
+        let n = x.length();
+        let ((ta, oa), (tb, ob)) = (from(x, y.a), from(x, y.b));
+        if !(oa <= POINT_EPS && ob <= POINT_EPS) {
+            return false;
+        }
+        let (lo, hi) = (ta.min(tb), ta.max(tb));
+        lo >= n - POINT_EPS || hi <= POINT_EPS
+    };
+    let n = lines.len();
+    let mut root: Vec<usize> = (0..n).collect();
+    fn find(root: &mut [usize], mut i: usize) -> usize {
+        while root[i] != i {
+            root[i] = root[root[i]];
+            i = root[i];
+        }
+        i
+    }
+    let mut ends: Vec<([f64; 3], usize)> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| usable(l))
+        .flat_map(|(i, l)| [(l.a, i), (l.b, i)])
+        .collect();
+    ends.sort_by(|p, q| p.0[0].total_cmp(&q.0[0]));
+    for k in 0..ends.len() {
+        let (p, i) = ends[k];
+        for &(q, j) in ends[k + 1..]
+            .iter()
+            .take_while(|e| e.0[0] - p[0] <= POINT_EPS)
+        {
+            crate::work::tick(1);
+            if i != j && len(sub(p, q)) <= POINT_EPS && runs_on(&lines[i], &lines[j]) {
+                let (x, y) = (find(&mut root, i), find(&mut root, j));
+                root[x.max(y)] = x.min(y);
+            }
+        }
+    }
+    // Each set from its first line: from the lowest to the highest end
+    // along that line.
+    // Of each set: its lowest end along its first line and that end, its
+    // highest and that end.
+    type Span = (f64, [f64; 3], f64, [f64; 3]);
+    let mut span: Vec<Option<Span>> = vec![None; n];
+    for i in 0..n {
+        let r = find(&mut root, i);
+        if r == i {
+            continue;
+        }
+        for e in [lines[i].a, lines[i].b] {
+            let t = from(&lines[r], e).0;
+            let s = span[r].get_or_insert((0.0, lines[r].a, lines[r].length(), lines[r].b));
+            if t < s.0 {
+                (s.0, s.1) = (t, e);
+            }
+            if t > s.2 {
+                (s.2, s.3) = (t, e);
+            }
+        }
+    }
+    let mut out = Vec::with_capacity(n);
+    for (i, mut l) in lines.into_iter().enumerate() {
+        if find(&mut root, i) != i {
+            continue;
+        }
+        if let Some((_, a, _, b)) = span[i] {
+            (l.a, l.b) = (a, b);
+        }
+        out.push(l);
+    }
+    out
 }
 
 /// How far apart points of one outline may lie, and the relative rounding

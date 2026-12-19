@@ -2994,3 +2994,65 @@ fn of_a_left_and_a_right_verge_on_one_line_the_larger_faces_stays_in_every_pose(
         );
     }
 }
+
+/// MODEL-018, MODEL-025 (end-to-end check of the own core's figures,
+/// decided): in the result a roof line is whole, so a count of lines is
+/// the count of straight lines, wherever the join parted them. House A of
+/// 10 x 8 m at 45 degrees from 3 m (south plane `3 + y`), gables east and
+/// west; (1) wing B of 4 m (x from 3 to 7) from y = -6 into A to y = 2 at
+/// 45 degrees from 3 m (planes `3 + (x - 3)` and `3 + (7 - x)`), a gable at
+/// its south end: two valleys, each from the wing's eave corner on A's
+/// eave to where the wing's ridge (x = 5, at 5) meets A's south plane,
+/// (3, 0, 3) to (5, 2, 5) and (7, 0, 3) to (5, 2, 5), 2 sqrt 3 each; the
+/// join gave the west one in three pieces (count 4). (2) a gable dormer
+/// 2 m wide on A, its front on y = 1 from x = 4 to 6, cheeks at 45
+/// degrees from 4 m (its eave where the roof under the front is, 3 + 1):
+/// its cheeks `4 + (x - 4)` and `4 + (6 - x)` meet the south plane in two
+/// valleys from (4, 1, 4) and (6, 1, 4) to the dormer's ridge end
+/// (5, 2, 5), sqrt 3 each: count 2. As drawn, moved, turned and mirrored;
+/// the valley length is unchanged.
+#[test]
+fn a_roof_line_is_whole_in_the_result_in_every_pose() {
+    use tectora_core::roof::LineKind;
+    let a: &[Wall5] = &[
+        (0.0, 0.0, 45.0, 3.0, 0.0),
+        (10.0, 0.0, 90.0, 3.0, 0.0),
+        (10.0, 8.0, 45.0, 3.0, 0.0),
+        (0.0, 8.0, 90.0, 3.0, 0.0),
+    ];
+    let b: &[Wall5] = &[
+        (3.0, -6.0, 90.0, 3.0, 0.0),
+        (7.0, -6.0, 45.0, 3.0, 0.0),
+        (7.0, 2.0, 90.0, 3.0, 0.0),
+        (3.0, 2.0, 45.0, 3.0, 0.0),
+    ];
+    let d = gable_dormer((4.0, 1.0), (6.0, 1.0), 4.0);
+    let r3 = 3f64.sqrt();
+    for (job, p, want) in [
+        ("wing", job_of(&[a, b], &[]), 4.0 * r3),
+        ("dormer", job_of(&[a], &[(&d, (6.0, 1.0))]), 2.0 * r3),
+    ] {
+        for pose in ["drawn", "moved", "turned", "mirrored"] {
+            let q = if pose == "drawn" {
+                p.clone()
+            } else {
+                in_pose(&p, pose)
+            };
+            let g = generate_project(&q).expect("the own core calculates the roof");
+            let k: Vec<f64> = g
+                .iter()
+                .flat_map(|g| &g.lines)
+                .filter(|l| l.kind == LineKind::Valley)
+                .map(|l| l.length())
+                .collect();
+            let total: f64 = k.iter().sum();
+            assert!(
+                (total - want).abs() < 1e-6,
+                "{job}, {pose}: K {k:?}, want {want}"
+            );
+            assert_eq!(k.len(), 2, "{job}, {pose}: K {k:?}");
+            let count: usize = g.iter().map(|g| g.quantities().valley_count).sum();
+            assert_eq!(count, 2, "{job}, {pose}");
+        }
+    }
+}

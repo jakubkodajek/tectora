@@ -1506,6 +1506,68 @@ proptest! {
     }
 }
 
+/// The pairs of lines of one part of `geos` of one code that lie on one
+/// straight line (both ends of one within 1 µm of the line through the
+/// other) and share an end (within 1 µm) without overlapping: one line
+/// given in pieces.
+fn lines_in_pieces(geos: &[RoofGeometry]) -> Vec<String> {
+    let mut out = Vec::new();
+    for (k, g) in geos.iter().enumerate() {
+        let lines: Vec<(&str, [f64; 3], [f64; 3])> =
+            g.lines.iter().map(|l| (l.dacad_code(), l.a, l.b)).collect();
+        for i in 0..lines.len() {
+            let (ci, a, b) = lines[i];
+            let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+            let n = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+            if n < 1e-6 {
+                continue;
+            }
+            let u = [d[0] / n, d[1] / n, d[2] / n];
+            for &(cj, p, q) in &lines[..i] {
+                if cj != ci {
+                    continue;
+                }
+                let mut ts = [0.0; 2];
+                let mut off = 0.0f64;
+                for (m, e) in [p, q].iter().enumerate() {
+                    let v = [e[0] - a[0], e[1] - a[1], e[2] - a[2]];
+                    let t = v[0] * u[0] + v[1] * u[1] + v[2] * u[2];
+                    let w = [v[0] - t * u[0], v[1] - t * u[1], v[2] - t * u[2]];
+                    off = off.max((w[0] * w[0] + w[1] * w[1] + w[2] * w[2]).sqrt());
+                    ts[m] = t;
+                }
+                let (lo, hi) = (ts[0].min(ts[1]), ts[0].max(ts[1]));
+                let shares = (lo - n).abs() <= 1e-6 || hi.abs() <= 1e-6;
+                let len = hi - lo;
+                if off <= 1e-6 && shares && len > 1e-6 && (lo >= n - 1e-6 || hi <= 1e-6) {
+                    out.push(format!("part {k}: {ci} {a:?}-{b:?} and {p:?}-{q:?}"));
+                }
+            }
+        }
+    }
+    out
+}
+
+proptest! {
+    #![proptest_config(config(256))]
+
+    /// MODEL-018, MODEL-025 (end-to-end check of the own core's figures):
+    /// in the result a roof line is whole: no two lines of one code in
+    /// one part lie on one straight line and share an end.
+    #[test]
+    fn no_line_of_a_roof_is_given_in_pieces(p in dormer_copies_project()) {
+        if support::engine() != tectora_core::calc::Engine::Own {
+            return Ok(());
+        }
+        let geos = run(&p).map_err(|e| fail(&p, e))?;
+        if geos.is_empty() || geos.iter().any(|g| g.calculated_by != tectora_core::calc::Engine::Own) {
+            return Err(TestCaseError::reject("the own core refuses the job"));
+        }
+        let pieces = lines_in_pieces(&geos);
+        prop_assert!(pieces.is_empty(), "{}\n{}", pieces.join("\n"), describe(&p));
+    }
+}
+
 /// Pushes a CCW polygon out by `d` with mitred corners.
 fn offset(pts: &[Point2], d: f64) -> Vec<Point2> {
     let n = pts.len();
@@ -2101,6 +2163,7 @@ by_the_own_core!(
     what_the_faces_lose_is_listed,
     moving_a_dormer_job_changes_no_total,
     no_two_lines_of_a_roof_lie_on_each_other,
+    no_line_of_a_roof_is_given_in_pieces,
     regular_start_vertex_does_not_matter = super::regular::call::start_vertex_does_not_matter,
     regular_orientation_does_not_matter = super::regular::call::orientation_does_not_matter,
     regular_translation_does_not_matter = super::regular::call::translation_does_not_matter,
