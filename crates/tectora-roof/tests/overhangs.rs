@@ -6577,3 +6577,82 @@ fn a_ridge_between_eaves_out_of_parallel_by_less_than_a_point_is_kept_in_every_p
         }
     }
 }
+
+/// Math review own-core-47, MATH-003 (MODEL-002): within `DRAWN_EPS` is
+/// the same place for any two walls that face each other across open
+/// plan, in every shape of the recess. House `[0, 8] x [0, 6]`, a notch
+/// `x` in `[3, 5]` in its south side, every wall 45 degrees, eave 3, the
+/// house's overhangs 0.5. Jog: the back `(3, 2)-(4, 2)`, `(4, 2)-(4,
+/// 2.1)`, `(4, 2.1)-(5, 2.1)` without overhangs, the sides `(3, 0)-(3, 2)`
+/// and `(5, 2.1)-(5, 0)` with `h` each: at `h = 1` their eave lines lie
+/// on each other on `x = 4` and close the notch over its whole depth, so
+/// the eave outline is the rectangle `[-0.5, 8.5] x [-0.5, 6.5]`: area
+/// `63·√2`, eaves 32, the ridge `9 - 7 = 2`. Mouth: the sides
+/// `(3, 0)-(3, 1)` and `(5, 1)-(5, 0)` with `h`, `(3, 1)-(3, 2)` and
+/// `(5, 2)-(5, 1)` with 0.6, the back `(3, 2)-(5, 2)` with none: at `h =
+/// 1` the mouth closes on `x = 4` and leaves the courtyard `[3.6, 4.4] x
+/// [1, 2]`, whose eaves run on `x = 3.6`, `x = 4.4` and `y = 2`: eaves
+/// `32 + 1 + 1 + 0.8 = 34.8`. For `h` from `1 - 2 mm` to `1 + 0.5 mm`
+/// (the pair from 4 mm short to 1 mm past) the roof is the one at `h =
+/// 1`. Before, the walls beside a back that is one line were the only
+/// pair put on each other: these were built as a recess (eaves 37, 37.8).
+#[test]
+fn a_recess_with_a_jog_or_a_facing_pair_at_its_mouth_closes_within_drawn_eps_in_every_pose() {
+    let s2 = 2f64.sqrt();
+    let jog = [
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (3.0, 2.0),
+        (4.0, 2.0),
+        (4.0, 2.1),
+        (5.0, 2.1),
+        (5.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let mouth = [
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (3.0, 1.0),
+        (3.0, 2.0),
+        (5.0, 2.0),
+        (5.0, 1.0),
+        (5.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let mouth_at = |h: f64| -> Vec<_> {
+        [0.5, h, 0.6, 0.0, 0.6, h, 0.5, 0.5, 0.5, 0.5]
+            .iter()
+            .map(|&o| (eave(45.0, 3.0), o))
+            .collect()
+    };
+    let closed = build(&mouth, &mouth_at(1.0)).unwrap();
+    for h in [1.0 - 5e-7, 1.0 - 5e-4, 1.0 - 2e-3, 1.0 + 5e-4] {
+        let defs: Vec<_> = [0.5, h, 0.0, 0.0, 0.0, h, 0.5, 0.5, 0.5, 0.5]
+            .iter()
+            .map(|&o| (eave(45.0, 3.0), o))
+            .collect();
+        for (pose, r, _, _) in every_pose_of(&jog, &defs) {
+            let r = r.unwrap_or_else(|e| panic!("jog {h}, {pose}: {e:?}"));
+            let mut k = Case::new(format!("jog {h}, {pose}"));
+            k.eq("area", r.area(), 63.0 * s2);
+            k.len(&r, Eave, 32.0);
+            k.len(&r, Ridge, 2.0);
+            let mut rep = Report::default();
+            rep.add(k);
+            rep.finish("back with a jog");
+        }
+        for (pose, r, _, _) in every_pose_of(&mouth, &mouth_at(h)) {
+            let r = r.unwrap_or_else(|e| panic!("mouth {h}, {pose}: {e:?}"));
+            let mut k = Case::new(format!("mouth {h}, {pose}"));
+            k.eq("area", r.area(), closed.area());
+            k.len(&r, Eave, 34.8);
+            let mut rep = Report::default();
+            rep.add(k);
+            rep.finish("facing pair at the mouth");
+        }
+    }
+}

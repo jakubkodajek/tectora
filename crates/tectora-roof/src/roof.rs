@@ -738,56 +738,95 @@ fn from_corners(groups: &mut [Group]) {
 
 /// An overhang that reaches a facing eave line or the facing wall within
 /// `DRAWN_EPS` meets it (MODEL-002): within `DRAWN_EPS` is the same
-/// place. Where the sides of a recess (inside corners at both ends of its
-/// back, one wall or several in one line, the sides facing each other) have overhangs that together come
-/// within `DRAWN_EPS` of their distance apart, the two are put on each
-/// other, each in its share, so that the recess is the same whether they
-/// were drawn short of each other, on each other or past.
+/// place. Where two walls face each other across open plan and their
+/// overhangs together come within `DRAWN_EPS` of their distance apart,
+/// the two are put on each other, each in its share, so that the recess
+/// is the same whether they were drawn short of each other, on each other
+/// or past.
 fn meet_facing(groups: &mut [Group]) {
     let m = groups.len();
     if m < 3 {
         return;
     }
-    for g in 0..m {
-        crate::work::tick(1);
-        // The back: `g` and the walls after it in its line, so that a
-        // back drawn as several walls is one back, whatever their
-        // overhangs (math review own-core-46, MATH-006).
-        let mut last = g;
-        loop {
-            let j = (last + 1) % m;
-            let (w, o) = (&groups[g], &groups[j]);
-            if j == (g + m - 1) % m
-                || o.point
-                || !same_direction(w.u, o.u)
-                || w.u.left().dot(o.a - w.a).abs() > POINT_EPS
-            {
-                break;
+    // Any two walls that face each other across open plan: the strip
+    // between them, over the stretch they share, holds no other wall
+    // (math review own-core-47, MATH-003: the back may have a jog, the
+    // pair may be at the mouth with a wider part behind).
+    let open = |i: usize, j: usize, s0: f64, s1: f64, gap: f64| {
+        let (a, u) = (groups[i].a, groups[i].u);
+        let n = -u.left();
+        (0..m).filter(|&k| k != i && k != j).all(|k| {
+            crate::work::tick(1);
+            let g = &groups[k];
+            let (p, q) = (g.a - a, g.b - a);
+            let (ps, pd, qs, qd) = (u.dot(p), n.dot(p), u.dot(q), n.dot(q));
+            // Clip the segment to the open rectangle (s0, s1) x (0, gap).
+            let (mut t0, mut t1) = (0.0f64, 1.0f64);
+            for (x0, dx, lo, hi) in [
+                (ps, qs - ps, s0 + POINT_EPS, s1 - POINT_EPS),
+                (pd, qd - pd, POINT_EPS, gap - POINT_EPS),
+            ] {
+                if dx.abs() <= f64::EPSILON {
+                    if x0 <= lo || x0 >= hi {
+                        return true;
+                    }
+                } else {
+                    let (ta, tb) = ((lo - x0) / dx, (hi - x0) / dx);
+                    t0 = t0.max(ta.min(tb));
+                    t1 = t1.min(ta.max(tb));
+                }
             }
-            last = j;
+            t0 >= t1
+        })
+    };
+    let mut pairs: Vec<(usize, usize, f64)> = Vec::new();
+    for i in 0..m {
+        for j in i + 1..m {
+            crate::work::tick(1);
+            let (a, b) = (&groups[i], &groups[j]);
+            if a.point || b.point || (a.u + b.u).len() > PARALLEL_EPS {
+                continue;
+            }
+            let both = a.overhang + b.overhang;
+            let gap = -a.u.left().dot(b.a - a.a);
+            if both <= POINT_EPS || gap <= POINT_EPS || (gap - both).abs() > DRAWN_EPS {
+                continue;
+            }
+            let len = (a.b - a.a).len();
+            let (t1, t2) = (a.u.dot(b.a - a.a), a.u.dot(b.b - a.a));
+            let (s0, s1) = (t1.min(t2).max(0.0), t1.max(t2).min(len));
+            if s1 - s0 > POINT_EPS && open(i, j, s0, s1, gap) {
+                pairs.push((i, j, gap / both));
+            }
         }
-        let (p, q) = ((g + m - 1) % m, (last + 1) % m);
-        if p == q {
-            continue;
+    }
+    // Pairs of two overhangs first, then an overhang that reaches a wall
+    // without one; a wall that faces two such walls of one kind is left
+    // as drawn, since which of them it meets would be the order's.
+    let bare: Vec<bool> = pairs
+        .iter()
+        .map(|&(i, j, _)| groups[i].overhang <= POINT_EPS || groups[j].overhang <= POINT_EPS)
+        .collect();
+    let mut done = vec![false; m];
+    for zero in [false, true] {
+        let kind: Vec<(usize, usize, f64)> = pairs
+            .iter()
+            .zip(&bare)
+            .filter(|(_, b)| **b == zero)
+            .map(|(p, _)| *p)
+            .collect();
+        let once = |w: usize| kind.iter().filter(|&&(i, j, _)| i == w || j == w).count() == 1;
+        let fit: Vec<(usize, usize, f64)> = kind
+            .iter()
+            .copied()
+            .filter(|&(i, j, _)| once(i) && once(j) && !done[i] && !done[j])
+            .collect();
+        for (i, j, k) in fit {
+            groups[i].overhang *= k;
+            groups[j].overhang *= k;
+            done[i] = true;
+            done[j] = true;
         }
-        let (w, a, b) = (&groups[g], &groups[p], &groups[q]);
-        let inside = a.u.cross(w.u) < -PARALLEL_EPS && groups[last].u.cross(b.u) < -PARALLEL_EPS;
-        let facing = (a.u + b.u).len() <= PARALLEL_EPS;
-        let apart = a.u.left().dot(b.a - a.a).abs();
-        let both = a.overhang + b.overhang;
-        if w.point
-            || a.point
-            || b.point
-            || !inside
-            || !facing
-            || both <= POINT_EPS
-            || (apart - both).abs() > DRAWN_EPS
-        {
-            continue;
-        }
-        let k = apart / both;
-        groups[p].overhang *= k;
-        groups[q].overhang *= k;
     }
 }
 

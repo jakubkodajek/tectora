@@ -74,8 +74,20 @@ come that close to the distance between the sides, they are put on each
 other (each in its share), so the recess is the same whether they were
 drawn short of each other, on each other or past (by less than
 `DRAWN_EPS`), and the closure above decides; for such a roof the plate
-oracle (`MODEL-017`) does not apply. The back of such a recess may be
-several walls in one line: a recess or a courtyard that the overhangs
+oracle (`MODEL-017`) does not apply. Any two walls with overhangs that
+face each other across open plan (nothing of the outline in the strip
+between them over the stretch they share) are such sides, whatever the
+back between them is (several walls in one line, a jog) and wherever
+they lie along the recess (at its mouth, a wider part behind). Two
+overhangs are put on each other before an overhang and a facing wall
+without one (where a side faces both, as across a jog of the back, the
+two overhangs decide), and a wall that faces two walls of one kind is
+left as drawn, since which it meets would be the order's (decided
+2026-12-20, math review own-core-47, MATH-003: with a back with a jog or
+a facing pair at the mouth, a recess 1 µm to 4 mm short was built as a
+recess, eaves 37 or 37.8 for the closed roof's 32 or 34.8; of a family of
+288 such recesses 108 differed from the closed roof, now none). GATE-M13-3.
+A recess or a courtyard that the overhangs
 leave narrower than `DRAWN_EPS` is closed, in every pose (decided
 2026-12-20; math review own-core-46, MATH-006: with a back of two walls
 in one line, a slot from 2e-7 m to 5 mm wide was built as a recess or a
@@ -108,6 +120,7 @@ DACAD's core instead keeps each wall upright to its own wall top
 - Oracle: `crates/tectora-roof/tests/invariance.rs::a_notch_the_overhangs_just_close_gives_the_same_roof_turned`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::an_overhang_that_reaches_the_facing_wall_closes_the_notch_within_drawn_eps`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_recess_or_courtyard_narrower_than_drawn_eps_is_closed_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_recess_with_a_jog_or_a_facing_pair_at_its_mouth_closes_within_drawn_eps_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_courtyard_the_overhangs_close_is_roofed_round`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_courtyard_whose_roof_does_not_come_out_is_refused_by_name`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_courtyard_the_overhangs_close_is_roofed_round_by_the_own_core`
