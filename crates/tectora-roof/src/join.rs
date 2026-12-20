@@ -2332,17 +2332,10 @@ fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Named]) {
         for y in x + 1..named.len() {
             crate::work::tick(1);
             let lj = &lines[named[y]].line;
-            // (Lines beside each other reach each other in x within
-            // `DRAWN_EPS`.)
-            if low(lj) > high(li) + DRAWN_EPS + SURFACE_EPS + 2.0 * PIECE_EPS {
+            if low(lj) > high(li) + 2.0 * PIECE_EPS {
                 break;
             }
             if whole[named[x]].map(|w| w.1) != whole[named[y]].map(|w| w.1) {
-                continue;
-            }
-            if beside(li, lj) && beside(lj, li) {
-                let (a, b) = (find(&mut root, x), find(&mut root, y));
-                root[a.max(b)] = a.min(b);
                 continue;
             }
             match (on(li, lj), on(lj, li)) {
@@ -2358,20 +2351,57 @@ fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Named]) {
     }
     // Each group's two outermost points along its root line.
     type Ends = ((f64, [f64; 3]), (f64, [f64; 3]));
-    let mut ends: Vec<Option<Ends>> = vec![None; named.len()];
-    for x in 0..named.len() {
-        let r = find(&mut root, x);
-        let (base, l) = (&lines[named[r]].line, &lines[named[x]].line);
-        for p in [l.a, l.b] {
-            let s = along(base, p).0;
-            let e = ends[r].get_or_insert(((s, p), (s, p)));
-            if s < e.0.0 {
-                e.0 = (s, p);
-            }
-            if s > e.1.0 {
-                e.1 = (s, p);
+    let ends_of = |root: &mut Vec<usize>| {
+        let mut ends: Vec<Option<Ends>> = vec![None; named.len()];
+        for x in 0..named.len() {
+            let r = find(root, x);
+            let (base, l) = (&lines[named[r]].line, &lines[named[x]].line);
+            for p in [l.a, l.b] {
+                let s = along(base, p).0;
+                let e = ends[r].get_or_insert(((s, p), (s, p)));
+                if s < e.0.0 {
+                    e.0 = (s, p);
+                }
+                if s > e.1.0 {
+                    e.1 = (s, p);
+                }
             }
         }
+        ends
+    };
+    let mut ends = ends_of(&mut root);
+    // Whole lines where two planes meet within `DRAWN_EPS` of each other
+    // are one line too: the groups, each from its outermost points, so
+    // that where the join parts them decides nothing.
+    let mut whole_lines: Vec<(usize, Line)> = (0..named.len())
+        .filter_map(|x| {
+            let e = ends[x]?;
+            let mut l = lines[named[x]].line.clone();
+            (l.a, l.b) = (e.0.1, e.1.1);
+            Some((x, l))
+        })
+        .collect();
+    whole_lines.sort_by(|p, q| low(&p.1).total_cmp(&low(&q.1)));
+    let mut merged = false;
+    for i in 0..whole_lines.len() {
+        let (x, lx) = &whole_lines[i];
+        for (y, ly) in &whole_lines[i + 1..] {
+            crate::work::tick(1);
+            if low(ly) > high(lx) + DRAWN_EPS + SURFACE_EPS {
+                break;
+            }
+            // Of lines where two planes meet: two abutments side by side
+            // bound a strip of roof and stay two (MODEL-018).
+            let valley = |k: usize| whole[named[k]].map(|w| w.1) == Some(LineKind::Valley);
+            if valley(*x) && valley(*y) && beside(lx, ly) && beside(ly, lx) {
+                let (a, b) = (find(&mut root, *x), find(&mut root, *y));
+                root[a.max(b)] = a.min(b);
+                merged = true;
+            }
+        }
+    }
+    if merged {
+        ends = ends_of(&mut root);
     }
     let extent = |e: &Option<Ends>| e.map_or(0.0, |e| e.1.0 - e.0.0);
     let mut level: Vec<bool> = ends

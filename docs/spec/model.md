@@ -2125,10 +2125,12 @@ are. Two stretches are on one line where each lies on the line
 through the other: a piece a few tenths of a micrometre long where a
 valley leaves the end of a gutter lies on both, but neither lies on it,
 and it joins nothing (it is named as the longest line it lies on).
-Lines within `DRAWN_EPS` of each other are one line here too: two
-stretches each longer than `DRAWN_EPS`, in line within a degree, each
-within `DRAWN_EPS` of the line through the other, that touch or overlap,
-are named together (decided; the harness job 89580: a second dormer's
+Lines where two planes meet within `DRAWN_EPS` of each other are one
+line here too: two such whole lines (each its stretches on one line in
+space, from its outermost points), each longer than `DRAWN_EPS`, in line
+within a degree, each within `DRAWN_EPS` of the line through the other,
+that touch or overlap, are named together; two wall abutments side by
+side bound a strip of roof and stay two (above) (decided; the harness job 89580: a second dormer's
 0.2001 m of valley with the house, 0.1 mm beside the first one's 8.2614 m
 and going on from its end, was named a level gutter alone; together they
 fall 6.35 cm: one valley;
