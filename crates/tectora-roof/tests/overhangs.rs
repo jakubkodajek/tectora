@@ -5948,3 +5948,156 @@ fn a_back_between_sides_whose_eave_lines_lie_on_each_other_stays_under_the_house
         the_walls_roof_inside(&pose, &r, &pts, &f);
     }
 }
+
+/// The heights of every face over the plan point `(x, y)`, lowest first,
+/// from the plane through each outline (Newell's normal).
+fn heights_over(r: &Roof, x: f64, y: f64) -> Vec<f64> {
+    let mut zs: Vec<f64> = r
+        .faces
+        .iter()
+        .filter_map(|f| {
+            let p = &f.polygon;
+            let n = p.len();
+            let mut inside = false;
+            let mut nm = [0.0; 3];
+            for i in 0..n {
+                let (a, b) = (p[i], p[(i + 1) % n]);
+                if (a[1] > y) != (b[1] > y) && x < a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1])
+                {
+                    inside = !inside;
+                }
+                nm[0] += (a[1] - b[1]) * (a[2] + b[2]);
+                nm[1] += (a[2] - b[2]) * (a[0] + b[0]);
+                nm[2] += (a[0] - b[0]) * (a[1] + b[1]);
+            }
+            if !inside || nm[2].abs() <= 1e-9 {
+                return None;
+            }
+            let c = p[0];
+            Some(c[2] - (nm[0] * (x - c[0]) + nm[1] * (y - c[1])) / nm[2])
+        })
+        .collect();
+    zs.sort_by(f64::total_cmp);
+    zs
+}
+
+/// Math review own-core-46, MATH-001 (the smallest roof of mixed roof
+/// 2/22/2998): a house `[0, 10] x [0, 8]` with a bay `[1, 2] x [-2, 0]`
+/// on its south wall and a wing `[-1, 0] x [4.5, 7.5]` on its west wall.
+/// Wall 0 `(0, 0)-(1, 0)`: 30 degrees, eave 3, no overhang, the plane
+/// `z = 3 + y·tan 30`. Wall 1, the bay's west wall `(1, 0)-(1, -2)`: 45
+/// degrees, eave 3.5, overhang 1.5, eave line `x = -0.5`, the plane
+/// `z = 4 + x`; wall 7 `(0, 8)-(0, 7.5)` (45 degrees, eave 3.5, overhang
+/// 0.5) has the same eave line and the same plane on another wall line.
+/// Wall 12 `(0, 3.5)-(0, 0)`: 60 degrees, eave 3.5, overhang 1.5, eave
+/// line `x = -1.5`, the plane `z = 3.5 + (x + 1.5)·tan 60`.
+///
+/// At the inside corner `(1, 0)` wall 0's eave (3) is below wall 1's
+/// (3.5): its plane runs on under wall 1's overhang to the wall line
+/// `x = 1` (MODEL-017) and meets wall 1's plane in the valley from its
+/// eave line, `(-0.5, 0.5·√3, 3.5)`, to the wall line, `(1, 2·√3, 5)`.
+/// Roofed twice: the trapezoid `(-0.5, 0)`, `(1, 0)`, `(1, 2·√3)`,
+/// `(-0.5, 0.5·√3)`, `1.5·(0.5·√3 + 2·√3)/2 = 3.247595` in plan. At its
+/// sample points two faces lie, wall 0's plane under wall 1's. West of
+/// `x = -0.5` wall 0's plane passes over wall 12 (an outside corner) and
+/// ends in a verge on `x = -1.5`, so its face is the plan polygon
+/// `(-1.5, 0)`, `(1, 0)`, `(1, 2·√3)`,
+/// `(1.020726, 3.5)`: where its valley with wall 1's plane reaches the
+/// shed top `y = 3.5` (both at `3 + 3.5/√3 = 5.020726`), `(-0.622008,
+/// 3.5)` on its hip with wall 12's plane, `(-1.5, 0.5·√3)` where it is at
+/// 3.5 on wall 12's eave line: plan 7.594068 by the shoelace, area
+/// `7.594068 / cos 30 = 8.768875`. Its eave runs from `(-1.5, 0)` to the
+/// wall line `(1, 0)`, 2.5, and its abutment on wall 1's face from
+/// `(1, 0, 3)` to `(1, 2·√3, 5)`, 4. Before, the lower roof under wall 1's
+/// overhang was lost (3.75 m² less, wall 0's plane ending on `x = -0.5`):
+/// wall 12, whose overhang passes the short wall 11 `(0, 4.5)-(0, 3.5)`
+/// (eave 4) beside it, stood back for it, upright on `x = 0`, and the
+/// sweep of the eaves at 3.5 had wall 1 upright on its eave line, so no
+/// sweep carried wall 0's plane under wall 1's overhang west of `x = 0`.
+#[test]
+fn a_lower_roof_runs_under_an_overhang_beside_a_wall_that_stands_back_for_a_short_wall() {
+    let pts = [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (1.0, -2.0),
+        (2.0, -2.0),
+        (2.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 8.0),
+        (0.0, 8.0),
+        (0.0, 7.5),
+        (-1.0, 7.5),
+        (-1.0, 4.5),
+        (0.0, 4.5),
+        (0.0, 3.5),
+    ];
+    let defs = [
+        (eave(30.0, 3.0), 0.0),
+        (eave(45.0, 3.5), 1.5),
+        (eave(45.0, 3.0), 0.01),
+        (eave(45.0, 3.5), 0.01),
+        (eave(60.0, 3.5), 0.5),
+        (eave(45.0, 3.5), 0.5),
+        (eave(45.0, 4.0), 0.5),
+        (eave(45.0, 3.5), 0.5),
+        (eave(45.0, 3.5), 0.8),
+        (eave(45.0, 3.0), 2.5),
+        (eave(60.0, 3.5), 0.5),
+        (eave(30.0, 4.0), 0.3),
+        (eave(60.0, 3.5), 1.5),
+    ];
+    let (s3, t30) = (3f64.sqrt(), tan(30.0));
+    let low = |y: f64| 3.0 + y * t30;
+    let high = |x: f64| 4.0 + x;
+    let samples = [(-0.4, 0.1), (-0.3, 0.8), (0.5, 0.5), (0.9, 3.0)];
+    for (pose, r, f, _) in every_pose_of(&pts, &defs) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        for &(x, y) in &samples {
+            let (px, py) = f(x, y);
+            let zs = heights_over(&r, px, py);
+            let want = [low(y), high(x)];
+            assert!(
+                zs.len() == 2 && zs.iter().zip(want).all(|(z, w)| (z - w).abs() <= 1e-6),
+                "{pose}: at ({x}, {y}) faces at {zs:?} for {want:?}"
+            );
+        }
+        assert!(
+            r.under_overhangs >= 1.5 * (0.5 * s3 + 2.0 * s3) / 2.0 - 1e-6,
+            "{pose}: roofed twice {}",
+            r.under_overhangs
+        );
+    }
+    let r = build(&pts, &defs).unwrap();
+    let own: f64 = r
+        .faces
+        .iter()
+        .filter(|f| f.wall == r.lead[0])
+        .map(|f| f.area)
+        .sum();
+    let plan = [
+        (-1.5, 0.0),
+        (1.0, 0.0),
+        (1.0, 2.0 * s3),
+        (1.0 + (3.0 + 3.5 / s3 - 5.0), 3.5),
+        (-1.5 + (3.0 + 3.5 / s3 - 3.5) / s3, 3.5),
+        (-1.5, 0.5 * s3),
+    ];
+    let shoelace = 0.5
+        * (0..6)
+            .map(|i| plan[i].0 * plan[(i + 1) % 6].1 - plan[(i + 1) % 6].0 * plan[i].1)
+            .sum::<f64>();
+    let mut k = Case::new("lower roof under a twin's overhang".into());
+    k.eq("wall 0's face", own, shoelace / cos(30.0));
+    k.eq("wall 0's plan", shoelace, 7.594068);
+    let mut r2 = Report::default();
+    r2.add(k);
+    r2.finish("lower roof under a twin's overhang");
+    assert!(
+        has_line(&r, Eave, [-1.5, 0.0, 3.0], [1.0, 0.0, 3.0]),
+        "eave of wall 0"
+    );
+    assert!(
+        has_line(&r, WallValley, [1.0, 0.0, 3.0], [1.0, 2.0 * s3, 5.0]),
+        "abutment on wall 1's face"
+    );
+}

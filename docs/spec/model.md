@@ -658,10 +658,33 @@ by name in every pose, "the overhang of a higher eave has no plane").
 Of 30,000 generated mixed roofs the 15 that stopped with that internal
 error are now built (6; three of them, 2/21/384, 2/23/2512 and 2/23/4336,
 with one face more mirrored and the same figures) or refused by name
-(9), and one more is built
-differently (2/22/2998: the bay's west wall had been put on the wall
-line of a house wall with the same eave line, 1.5 m less eave and 3 m
-less wall valley now); no plate changed.
+(9), and one more was built differently (2/22/2998, 187.70 to 183.95:
+math review own-core-46, MATH-001, below); no plate changed.
+
+A wall stands back for the short wall beside it (the walls that are
+asked last, after those across a wing) only on a roof that keeps the
+lower roof under the overhangs that the roof without it keeps: where the
+roof with it has less plan roofed twice (`AREA_EPS`), it is calculated
+without it. Standing back that way puts such a wall's face upright on its
+wall line below the overhangs, and a lower plane that passes over its
+outside corner is cut there; where the overhang of another wall at its
+height lies over that plane beside it, no sweep then carries the lower
+plane under that overhang (the sweep of their height has the other wall
+upright on its eave line), and the lower roof under that overhang went
+as roof that does not come in under its edge (math review own-core-46,
+MATH-001). On mixed roof 2/22/2998 (and the smallest roof of its kind,
+oracle below) the plane of a lower wall at an inside corner with the
+bay's west wall (overhang 1.5) runs under that wall's overhang to its wall
+line: 3.75 m² roofed twice that the roof had lost since the walls of one
+plane were kept on their own wall lines (2026-12-20, above), 187.70 m²
+again. Before that change the same roof came out only because the sweep
+with the short wall's neighbour standing back stopped with an internal
+error and the roof was calculated without it. Gate against the roofs
+before: of the 54,000 generated plates 8 changed, each with more plan
+roofed twice and none judged worse (7 right before and after, plate
+4/3/610 wrong before and right now); of the 30,000 mixed roofs 8 changed,
+each built before and after with more plan roofed twice (2/22/2998 among
+them); POSE-MATH-001.
 
 The roof is put together from sweeps of one building, each checked by
 itself (`MODEL-014`):
@@ -1808,6 +1831,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::notch_sides_whose_eave_lines_leave_the_notch_open_keep_their_overhangs_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_back_between_sides_whose_eave_lines_lie_on_each_other_keeps_its_plane_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_back_between_sides_whose_eave_lines_lie_on_each_other_stays_under_the_house_roof`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_lower_roof_runs_under_an_overhang_beside_a_wall_that_stands_back_for_a_short_wall`
 
 ### MODEL-018 Several buildings are one roof
 

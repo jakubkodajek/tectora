@@ -1165,6 +1165,16 @@ fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {
             g.iter().map(|g| g.back).collect::<Vec<_>>()
         };
         let mut out = roof_without(groups, &lead, 2);
+        // A wall stands back for the short wall beside it only on a
+        // roof that keeps the lower roof under the overhangs that the
+        // roof without it has (MODEL-017).
+        if let Ok(two) = &out
+            && backs(1) != backs(2)
+            && let Ok(one) = roof_without(groups, &lead, 1)
+            && one.under_overhangs > two.under_overhangs + AREA_EPS * one.under_overhangs.max(1.0)
+        {
+            out = Ok(one);
+        }
         for reach in [1, 0] {
             if out.is_ok() {
                 break;
