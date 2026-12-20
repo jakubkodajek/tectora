@@ -5502,6 +5502,96 @@ fn a_valley_beside_a_strip_taken_of_a_dormer_drawn_along_another_stays() {
     });
 }
 
+/// MODEL-018 (decided; the harness job 89580): lines within `DRAWN_EPS`
+/// are one line where it is asked whether a line is level. The house and
+/// dormers of the test above, with fronts overhanging 0.2 m: the first
+/// dormer's face ends on the line F0 + 0.2 u + k (G0 - F0), u = (cos t,
+/// sin t), the second's on F1 + 0.2 u + k (G1 - F1), and the second's
+/// south cheek face is the first's 0.1 mm higher, `5.293 + (P - F1) . (-sin
+/// t, cos t)`. Its valley with the house, `y (cos t + 1/sqrt 3) = 3 + 9 /
+/// sqrt 3 - 5.293 + (x - x1) sin t + y1 cos t` for F1 = (x1, y1), lies 0.1
+/// mm beside the first one's. The first one's face is counted to its end
+/// line, the second's beyond it, so the valley is the first one's from the
+/// verge x = 0 to that end line, 8.2614 m, and the second one's from there
+/// to its own end line, 0.2001 m, which alone rises 1.5 mm; as a whole it
+/// falls 6.35 cm: a valley (`K`) on both stretches, no gutter.
+#[test]
+fn a_valley_of_two_dormers_in_one_surface_is_named_as_a_whole_in_every_pose() {
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 30.0, 3.0, 0.0),
+        (10.0, 0.0, 90.0, 3.0, 0.0),
+        (10.0, 9.0, 30.0, 3.0, 0.0),
+        (0.0, 9.0, 90.0, 3.0, 0.0),
+    ];
+    let t = 0.020502719578424422_f64;
+    let back = 3.1620953731682175_f64;
+    let dormer = |f: (f64, f64), g: (f64, f64)| -> Vec<DormerWall> {
+        vec![
+            (f.0, f.1, 45.0, 5.293, 0.0, Some(t)),
+            (f.0, f.1, 90.0, 5.293, 0.2, None),
+            (g.0, g.1, 45.0, 5.293, 0.0, Some(back)),
+        ]
+    };
+    let (f0, g0, f1, g1) = (
+        (8.062, 4.823),
+        (8.021, 6.823),
+        (8.262, 4.827),
+        (8.221, 6.827),
+    );
+    let (d0, d1) = (dormer(f0, g0), dormer(f1, g1));
+    let p = job_of(&[house], &[(&d0, g0), (&d1, g1)]);
+    let (s, c) = t.sin_cos();
+    let r3 = 3f64.sqrt();
+    let y_at =
+        |f: (f64, f64), x: f64| (3.0 + 9.0 / r3 - 5.293 + s * (x - f.0) + f.1 * c) / (c + 1.0 / r3);
+    let z_at = |y: f64| 3.0 + (9.0 - y) / r3;
+    // Where the valley of the dormer with front `f` meets the end line of
+    // the dormer with front `e` to `g`: F + 0.2 u + k (G - F).
+    let meet = |f: (f64, f64), e: (f64, f64), g: (f64, f64)| {
+        let at = |k: f64| {
+            (
+                e.0 + 0.2 * c + k * (g.0 - e.0),
+                e.1 + 0.2 * s + k * (g.1 - e.1),
+            )
+        };
+        let h = |k: f64| at(k).1 - y_at(f, at(k).0);
+        let (mut lo, mut hi) = (-1.0, 1.0);
+        for _ in 0..200 {
+            let m = 0.5 * (lo + hi);
+            if h(lo) * h(m) > 0.0 { lo = m } else { hi = m }
+        }
+        let (x, y) = at(lo);
+        (x, y, z_at(y))
+    };
+    let a = (0.0, y_at(f0, 0.0), z_at(y_at(f0, 0.0)));
+    let b = meet(f0, f0, g0);
+    let b2 = meet(f1, f0, g0);
+    let e = meet(f1, f1, g1);
+    let d = |p: (f64, f64, f64), q: (f64, f64, f64)| {
+        ((q.0 - p.0).powi(2) + (q.1 - p.1).powi(2) + (q.2 - p.2).powi(2)).sqrt()
+    };
+    let (l1, l2) = (d(a, b), d(b2, e));
+    assert!(
+        (l1 - 8.2614).abs() < 1e-4 && (l2 - 0.2001).abs() < 1e-4,
+        "{l1} {l2}"
+    );
+    assert!(
+        (b.2 - e.2).abs() < 0.005 && (a.2 - e.2).abs() > 0.06,
+        "{a:?} {e:?}"
+    );
+    on_segment_in_every_pose(&p, a, b, |pose, on| {
+        let k = on.get("K").copied().unwrap_or(0.0);
+        assert!((k - l1).abs() < 1e-5, "{pose}: {on:?}, want K {l1}");
+    });
+    on_segment_in_every_pose(&p, b2, e, |pose, on| {
+        let k = on.get("K").copied().unwrap_or(0.0);
+        assert!(
+            (k - l2).abs() < 1e-5 && on.get("S").is_none(),
+            "{pose}: {on:?}, want K {l2}"
+        );
+    });
+}
+
 /// MODEL-018 (decided; the harness job 67): the line on a side of a strip
 /// taken out goes to the face beyond the strip's other side. A gable house
 /// of 10 x 7 m at 25 degrees from 3 m. A shed dormer C with upright cheeks

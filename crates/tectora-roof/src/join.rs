@@ -2252,6 +2252,34 @@ fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Named]) {
             && s.min(t) <= l.length() + PIECE_EPS
             && s.max(t) >= -PIECE_EPS
     };
+    // Lines within `DRAWN_EPS` of each other are one line too (MODEL-018;
+    // the harness job 89580): `m`, in line with `l` within a degree, both
+    // longer than `DRAWN_EPS`, its ends within it of the line through `l`,
+    // touching or overlapping `l`.
+    let beside = |l: &Line, m: &Line| {
+        let ((s, ds), (t, dt)) = (along(l, m.a), along(l, m.b));
+        let (ll, lm) = (l.length(), m.length());
+        let d = |k: &Line, n: f64| {
+            [
+                (k.b[0] - k.a[0]) / n,
+                (k.b[1] - k.a[1]) / n,
+                (k.b[2] - k.a[2]) / n,
+            ]
+        };
+        let (u, v) = (d(l, ll), d(m, lm));
+        let w = [
+            u[1] * v[2] - u[2] * v[1],
+            u[2] * v[0] - u[0] * v[2],
+            u[0] * v[1] - u[1] * v[0],
+        ];
+        ll > DRAWN_EPS
+            && lm > DRAWN_EPS
+            && (w[0] * w[0] + w[1] * w[1] + w[2] * w[2]).sqrt() <= CORNER_SIN
+            && ds <= DRAWN_EPS + SURFACE_EPS
+            && dt <= DRAWN_EPS + SURFACE_EPS
+            && s.min(t) <= ll + PIECE_EPS
+            && s.max(t) >= -PIECE_EPS
+    };
     // The lines that lie on one line in space and touch or overlap, as
     // groups (each line's root); and the pairs `(x, y)` where only `x`
     // lies on `y`.
@@ -2269,10 +2297,17 @@ fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Named]) {
         for y in x + 1..named.len() {
             crate::work::tick(1);
             let lj = &lines[named[y]].line;
-            if low(lj) > high(li) + 2.0 * PIECE_EPS {
+            // (Lines beside each other reach each other in x within
+            // `DRAWN_EPS`.)
+            if low(lj) > high(li) + DRAWN_EPS + SURFACE_EPS + 2.0 * PIECE_EPS {
                 break;
             }
             if whole[named[x]].map(|w| w.1) != whole[named[y]].map(|w| w.1) {
+                continue;
+            }
+            if beside(li, lj) && beside(lj, li) {
+                let (a, b) = (find(&mut root, x), find(&mut root, y));
+                root[a.max(b)] = a.min(b);
                 continue;
             }
             match (on(li, lj), on(lj, li)) {

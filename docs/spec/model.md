@@ -2124,7 +2124,15 @@ level in pieces). Such a line is level as its two outermost points
 are. Two stretches are on one line where each lies on the line
 through the other: a piece a few tenths of a micrometre long where a
 valley leaves the end of a gutter lies on both, but neither lies on it,
-and it joins nothing (it is named as the longest line it lies on). A
+and it joins nothing (it is named as the longest line it lies on).
+Lines within `DRAWN_EPS` of each other are one line here too: two
+stretches each longer than `DRAWN_EPS`, in line within a degree, each
+within `DRAWN_EPS` of the line through the other, that touch or overlap,
+are named together (decided; the harness job 89580: a second dormer's
+0.2001 m of valley with the house, 0.1 mm beside the first one's 8.2614 m
+and going on from its end, was named a level gutter alone; together they
+fall 6.35 cm: one valley;
+`own_joined.rs::a_valley_of_two_dormers_in_one_surface_is_named_as_a_whole_in_every_pose`). A
 line takes the name of a longer one only where that one's line passes
 through both of its outermost points (review own-core-47 MATH-003; the
 harness job 88500: a level gutter of 0.956 m with a piece 0.35 um long
@@ -2391,6 +2399,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_under_another_dormers_face_in_one_surface_with_its_own_stays_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_valley_beside_a_strip_taken_of_a_dormer_drawn_along_another_stays`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_on_a_strip_taken_goes_to_the_face_beyond_it_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_valley_of_two_dormers_in_one_surface_is_named_as_a_whole_in_every_pose`
 - Oracle: `crates/tectora-roof/src/join.rs::a_gutter_with_a_piece_at_a_valleys_corner_keeps_its_name`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_verge_beside_a_face_narrowing_to_a_corner_is_whole_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_overhang_under_another_buildings_overhang_from_another_height_keeps_its_eave`
