@@ -324,6 +324,18 @@ A face is a connected piece of one wall's plane at one pitch. Pieces of one
 plane that touch only in a point are separate faces. A face's area is the
 area of its polygon in space; no other figure is reported for it.
 
+Where pieces of one plane that lie side by side are joined into one face,
+its outline is traced turning furthest left at every corner, and it closes
+where the side it started with is the next to take, not where it first
+comes back to its starting point: an outline that passes one point twice
+(round a hole in the plane that touches the outline there) is then the
+same whichever piece and corner the joining starts from, and in either
+hand (`MODEL-012`). Before 2026-12-20 the ring closed at its starting
+point, so started at the point the hole touches it closed round the
+outside alone and the pieces stayed apart, and started elsewhere they
+were one face: plate 0/1/2469 had 21 faces as drawn and 14 mirrored (the
+plane of the north bay's east side in ten pieces or in one face). NUMBERS_FACES
+
 DACAD's core takes a face's area from its edge list (`DEV-003`); the own
 core does not follow it.
 
@@ -331,6 +343,7 @@ core does not follow it.
 - Kind: closed-form
 - Source: plane geometry
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::arms_of_one_width`
+- Oracle: `crates/tectora-roof/tests/faces.rs::pieces_round_a_hole_that_touches_their_outline_join_alike_from_every_start`
 
 ### MODEL-012 The figures do not depend on the pose
 

@@ -274,18 +274,23 @@ pub fn union(polys: &[Vec<V2>]) -> Option<Vec<Vec<V2>>> {
         let mut closed = false;
         for _ in 0..segs.len() {
             crate::work::tick(segs.len());
-            if near(at, ring[0]) {
-                closed = true;
-                break;
-            }
             let back = at - *ring.last()?;
             let turn = |i: usize| {
                 let d = segs[i].1 - at;
                 back.cross(d).atan2(back.dot(d))
             };
+            // At every corner the side that turns furthest left goes on,
+            // and the ring closes where that is the side it started with:
+            // where the outline passes a point twice (round a hole that
+            // touches it there) the ring is the same whichever side it
+            // started with (MODEL-011, MODEL-012).
             let next = (0..segs.len())
-                .filter(|&i| !used[i] && near(segs[i].0, at))
+                .filter(|&i| (!used[i] || i == start) && near(segs[i].0, at))
                 .max_by(|&a, &b| turn(a).total_cmp(&turn(b)))?;
+            if next == start {
+                closed = true;
+                break;
+            }
             used[next] = true;
             ring.push(at);
             at = segs[next].1;

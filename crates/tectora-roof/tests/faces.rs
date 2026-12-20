@@ -59,3 +59,74 @@ fn a_notch_deeper_than_a_sliver_stays_in_the_joined_outline() {
     assert!(has_notch(&rings, d), "{rings:?}");
     assert_eq!(rings[0].len(), 5, "{rings:?}");
 }
+
+/// MODEL-011, MODEL-012: pieces of one plane that together make one
+/// connected piece are one face, whichever piece and corner the joining
+/// starts from and in either hand. Here the L `(1, 0) (2, 0) (2, 2) (0, 2)
+/// (0, 1) (1, 1)` without the triangle `(1, 1) (1.5, 1.5) (1, 1.5)`, which
+/// touches the L's inside corner `(1, 1)`, in two pieces: `(1, 0) (2, 0)
+/// (2, 2) (1.5, 1.5) (1, 1)` (1.5 m²) and `(0, 1) (1, 1) (1, 1.5) (1.5,
+/// 1.5) (2, 2) (0, 2)` (1.375 m²). They share the side `(1.5, 1.5)-(2,
+/// 2)`; what is left is one outline that passes `(1, 1)` twice, round the
+/// L and round the triangle: one face of `3 - 0.125 = 2.875` m². Before,
+/// a ring closed as soon as it came back to the point it started from, so
+/// started at `(1, 1)` it closed round the L alone, the triangle was left
+/// as an outline the wrong way round and the pieces stayed apart.
+#[test]
+fn pieces_round_a_hole_that_touches_their_outline_join_alike_from_every_start() {
+    let a = [(1.0, 0.0), (2.0, 0.0), (2.0, 2.0), (1.5, 1.5), (1.0, 1.0)];
+    let b = [
+        (0.0, 1.0),
+        (1.0, 1.0),
+        (1.0, 1.5),
+        (1.5, 1.5),
+        (2.0, 2.0),
+        (0.0, 2.0),
+    ];
+    let area = |r: &[V2]| {
+        (0..r.len())
+            .map(|i| r[i].cross(r[(i + 1) % r.len()]))
+            .sum::<f64>()
+            / 2.0
+    };
+    for mirrored in [false, true] {
+        let poly = |p: &[(f64, f64)], s: usize| -> Vec<V2> {
+            let mut v: Vec<V2> = p
+                .iter()
+                .map(|q| {
+                    if mirrored {
+                        V2::new(-q.0, q.1)
+                    } else {
+                        V2::new(q.0, q.1)
+                    }
+                })
+                .collect();
+            if mirrored {
+                v.reverse();
+            }
+            let n = v.len();
+            v.rotate_left(s % n);
+            v
+        };
+        for sa in 0..a.len() {
+            for sb in 0..b.len() {
+                for swap in [false, true] {
+                    let (pa, pb) = (poly(&a, sa), poly(&b, sb));
+                    let pieces = if swap { vec![pb, pa] } else { vec![pa, pb] };
+                    let rings = union(&pieces).unwrap_or_else(|| {
+                        panic!("mirrored {mirrored}, starts {sa} {sb}, swapped {swap}: not joined")
+                    });
+                    assert_eq!(
+                        rings.len(),
+                        1,
+                        "mirrored {mirrored}, starts {sa} {sb}: {rings:?}"
+                    );
+                    assert!(
+                        (area(&rings[0]) - 2.875).abs() <= 1e-12,
+                        "mirrored {mirrored}, starts {sa} {sb}: {rings:?}"
+                    );
+                }
+            }
+        }
+    }
+}
