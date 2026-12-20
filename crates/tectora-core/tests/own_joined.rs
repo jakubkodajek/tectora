@@ -2004,6 +2004,51 @@ fn a_dormer_end_above_the_roof_over_less_than_drawn_is_no_finding() {
     }
 }
 
+/// MODEL-020 (review own-core-43 mutant O05): `DormerAboveRoof` is told
+/// against the highest point of the building's roof without dormers, not
+/// of what the dormers leave of it. A triangular lean-to: its eave wall
+/// from (0, 0) to (8, 0) at 30 degrees from 3 m (s = tan 30, plane
+/// `3 + s y`), gable walls to the top corner (4, 6) and back: its top is
+/// that corner, `3 + 6 s` = 6.464102. A gable dormer with its front on
+/// y = 3 from x = 3.2 to 5.2, cheeks at 45 degrees from 6 m (ridge 7 on
+/// x = 4.2) running north. Its cheeks' eaves (6) stay above the plane as
+/// far as the outline (it leaves them at y = 4.8 and 4.2, where the plane
+/// is 5.771 and 5.425), and over the top corner its roof is 6 + 0.8 = 6.8
+/// on x = 4: the dormer takes the corner, and of the building's roof
+/// there is left nothing higher than 5.771. The dormer's top, 7, stands
+/// above the building's top by `4 - 6 s` = 0.535898 m (and above what the
+/// dormer leaves by 1.229 m, which is not the finding).
+#[test]
+fn a_dormer_top_is_told_against_the_building_top_it_covers() {
+    use tectora_core::check::WarningKind;
+    let s = 30f64.to_radians().tan();
+    let p = job_of(
+        &[&[
+            (0.0, 0.0, 30.0, 3.0, 0.0),
+            (8.0, 0.0, 90.0, 3.0, 0.0),
+            (4.0, 6.0, 90.0, 3.0, 0.0),
+        ]],
+        &[(&gable_dormer((3.2, 3.0), (5.2, 3.0), 6.0), (5.2, 3.0))],
+    );
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let g = generate_project(&q).expect("the own core calculates the roof");
+        let above: Vec<(Option<usize>, f64)> = g
+            .iter()
+            .flat_map(|g| &g.warnings)
+            .filter(|w| w.kind == WarningKind::DormerAboveRoof)
+            .map(|w| (w.dormer, w.value))
+            .collect();
+        assert_eq!(above.len(), 1, "{pose}: {above:?}");
+        assert_eq!(above[0].0, Some(0), "{pose}: {above:?}");
+        assert!((above[0].1 - (4.0 - 6.0 * s)).abs() < 1e-6, "{pose}: {above:?}");
+    }
+}
+
 /// MODEL-020 (review own-core-39 MATH-003, decided): a level dormer end
 /// above the roof that is the highest edge of its face (the face falls
 /// away from it) is a shed top. A gable house of
