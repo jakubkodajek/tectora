@@ -6891,3 +6891,49 @@ fn a_notch_whose_gable_sides_just_close_it_is_roofed_over_in_every_pose() {
         rep.finish("gable sides that just close a notch");
     }
 }
+
+/// A silently wrong roof is refused by name or built right (MODEL-017).
+/// Plate 4/1/186 of the generated plates: a house `[0, 10] x [0, 6]` with
+/// a bay `[-0.4, 0] x [2, 4]` on its west side, every wall 45 degrees with
+/// its plane at 6 on its wall line; the bay's north side `(0, 4)-(-0.4,
+/// 4)` has an overhang of 3, the west walls `(0, 6)-(0, 5)` 0.4 and
+/// `(0, 5)-(0, 4)` none. Inside the walls the roof is the walls' roof: at
+/// `(-0.2, 3.9)`, 0.1 from the bay's north wall and farther from every
+/// other, `6 + 0.1 = 6.1`; at `(0.05, 5.5)`, 0.05 from the wall `(0, 6)-
+/// (0, 5)`, `6 + 0.05 = 6.05`. The roof on which no wall stands back for
+/// the short wall gave neither wall a face and carried the bay's west
+/// plane (6.2) and the north plane `12 - y` (6.5) there: above the two
+/// walls' own planes over their wall lines, which was asked only of a
+/// wall with a face of its own.
+#[test]
+fn a_roof_above_the_own_plane_of_a_wall_without_a_face_is_refused_by_name_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 6.0),
+        (8.0, 6.0),
+        (0.0, 6.0),
+        (0.0, 5.0),
+        (0.0, 4.0),
+        (-0.4, 4.0),
+        (-0.4, 2.0),
+        (0.0, 2.0),
+    ];
+    let over = [1.5, 0.0, 3.0, 1.0, 0.4, 0.0, 3.0, 0.0, 0.25, 1.5];
+    for (pose, r, g, _) in every_pose(&pts, &over) {
+        match r {
+            Ok(r) => {
+                for (x, y, want) in [(-0.2, 3.9, 6.1), (0.05, 5.5, 6.05)] {
+                    let (px, py) = g(x, y);
+                    let z = height_at(&r, px, py);
+                    assert!(
+                        z.is_some_and(|z| (z - want).abs() < 1e-6),
+                        "{pose}: at ({x}, {y}) {z:?}, want {want}"
+                    );
+                }
+            }
+            Err(tectora_roof::RoofError::NotCovered(_)) => {}
+            Err(e) => panic!("{pose}: {e:?}"),
+        }
+    }
+}

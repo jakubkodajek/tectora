@@ -1355,8 +1355,9 @@ fn face_over(f: &Face, p: V2) -> Option<f64> {
 /// plane to reach a point of a wall's line is at most that wall's own.
 /// Not asked of a wall that a parallel plane of another pitch takes over
 /// (`MODEL-008`), of a wall with priority, of a wall that leans, of a
-/// wall without a face of its own (closed in front, passed, or taken
-/// without its overhang): for those another plane is meant to be there.
+/// wall closed in front or taken without its overhang: for those another
+/// plane is meant to be there. A wall without a face of its own is asked
+/// like any other: a passed wall's eave line is no side of the outline.
 /// Returns the first wall that fails.
 fn above_its_wall_line(groups: &[Group], roof: &Roof) -> Option<usize> {
     let m = groups.len();
@@ -1409,7 +1410,6 @@ fn above_its_wall_line(groups: &[Group], roof: &Roof) -> Option<usize> {
             || len < 4.0 * DRAWN_EPS
             || w.profile.knots().iter().any(|k| k.slope < 0.0)
             || roof.without_overhang.contains(&w.lead)
-            || !roof.faces.iter().any(|f| f.wall == label(w))
         {
             continue;
         }

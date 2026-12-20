@@ -1833,9 +1833,24 @@ own. The bound is not asked within `DRAWN_EPS` of a wall's ends, at a
 point that two faces lie over (an overhang over a lower roof: roof
 twice), at a point on the edge of a face, of a wall that a parallel plane
 of another pitch takes over (`MODEL-008`), of a wall with priority or a
-lean, of a wall without a face of its own (closed in front, passed, or
-taken without its overhang), nor of the back of a recess the overhangs
-close and its sides (`MODEL-002`). A roof that breaks it is refused by
+lean, of a wall taken without its overhang, nor of the back of a recess
+the overhangs close and its sides (`MODEL-002`). It is asked of a wall
+without a face of its own as of any other: a passed wall's eave line is
+no side of the outline, so nothing is asked of it there, and where its
+eave line is a side the argument holds whatever plane came to lie
+there (decided 2026-12-20, the principle that a silently wrong roof is
+refused by name or built right: until then a wall without a face was
+not asked, and plate 4/1/186, a bay `[-0.4, 0] x [2, 4]` whose 0.4 m
+north side has an overhang of 3, was built with neither that side nor
+the house wall `(0, 6)-(0, 5)` beside it carrying a face, the bay's west
+plane at 6.2 at `(-0.2, 3.9)` where the walls' roof is at 6.1 and the
+north plane `12 - y` at 6.5 at `(0.05, 5.5)` where it is at 6.05; it is
+refused by name in every pose now). Gate against the roofs before
+(cfa7c8b0): of the 54,000 generated plates 29 changed, each from wrong
+to refused by name; of the 30,000 mixed roofs 6 changed, from built to
+refused by name, each with a face above a wall's own plane on its wall
+line by 8 mm (2/22/1729) to 4.2 m (2/21/503); the cut pose check (1,000 roofs each of four kinds) has the same 14
+roofs that depend on the pose, and none of the five captured sets changed. A roof that breaks it is refused by
 name ("the roof is above a wall's own plane over its wall line"); it
 holds for any pitches and eave heights. Measured 2026-12-19 on the plate
 roofs it refuses 182 of the 1,136 wrong ones (by mechanism: 71 of 83 that
