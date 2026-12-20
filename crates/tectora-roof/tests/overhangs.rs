@@ -5234,6 +5234,52 @@ fn a_plate_with_a_notch_whose_sides_come_in_at_one_point_is_one_roof_in_every_po
     }
 }
 
+/// Plate 4/3/1625 (45 degrees, every plane at 6 on its wall line): a
+/// house `[0, 6] x [0, 8]` with a bay `[6, 6.5] x [2, 4]` in the east, a
+/// bay `[3, 4] x [8, 8.75]` in the north and a notch `[0, 1.5] x [5, 7]`
+/// in the west, twenty walls with overhangs from 0 to 3. Which wall is
+/// drawn first must not decide the roof (MODEL-017, one result in every
+/// pose): the sweep starts from a wall fixed by the outline itself. Before,
+/// it was built (118.4457) from two of the twenty drawn starts and refused
+/// from the others; it is now refused by name in every pose, as from the
+/// drawn start.
+#[test]
+fn the_wall_drawn_first_does_not_decide_the_roof() {
+    let pts = [
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 1.0),
+        (6.0, 2.0),
+        (6.5, 2.0),
+        (6.5, 4.0),
+        (6.0, 4.0),
+        (6.0, 5.0),
+        (6.0, 8.0),
+        (5.0, 8.0),
+        (4.0, 8.0),
+        (4.0, 8.75),
+        (3.0, 8.75),
+        (3.0, 8.0),
+        (0.0, 8.0),
+        (0.0, 7.0),
+        (1.5, 7.0),
+        (1.5, 5.0),
+        (0.0, 5.0),
+    ];
+    let over = [
+        0.4, 0.4, 3.0, 1.5, 0.0, 1.0, 0.0, 0.0, 1.0, 3.0, 2.25, 1.5, 0.75, 0.25, 3.0, 0.0, 2.25,
+        1.0, 1.0, 0.4,
+    ];
+    let name = "the overhang of a higher eave has no plane";
+    for (pose, r, _, _) in every_pose(&pts, &over) {
+        match r {
+            Err(tectora_roof::RoofError::NotCovered(s)) if s == name => {}
+            other => panic!("{pose}: {:?}", other.map(|r| r.area())),
+        }
+    }
+}
+
 /// The notch of mixed roof 2/21/3133 with its sides' overhangs passing
 /// each other (math review own-core-43, MATH-004): the west side (60
 /// degrees, eave 3.5) on `x = 0.5`, the east side (30 degrees, eave 3.5)

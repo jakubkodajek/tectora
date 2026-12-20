@@ -983,6 +983,116 @@ fn swept_without(
 
 /// The roof of `walls` (counter-clockwise, closed).
 pub fn roof(walls: &[Wall]) -> Result<Roof, RoofError> {
+    // The sweep is run from a start fixed by the outline itself, so the
+    // wall drawn first does not decide the roof (MODEL-017, one result in
+    // every pose); the labels are then those of the walls as drawn.
+    let k = canonical_start(walls);
+    if k == 0 {
+        return roof_from(walls);
+    }
+    let n = walls.len();
+    let mut turned = walls.to_vec();
+    turned.rotate_left(k);
+    let mut r = roof_from(&turned)?;
+    let Ok((_, drawn)) = groups(walls) else {
+        return Err(RoofError::Internal(
+            "the walls group differently from another start",
+        ));
+    };
+    let label = |i: usize| drawn[(i + k) % n];
+    for f in &mut r.faces {
+        f.wall = label(f.wall);
+    }
+    for u in &mut r.uprights {
+        u.wall = u.wall.map(label);
+    }
+    for l in &mut r.lines {
+        l.walls = l.walls.map(|w| w.map(label));
+    }
+    let mut lead = vec![0; n];
+    for (i, &l) in r.lead.iter().enumerate() {
+        lead[(i + k) % n] = label(l);
+    }
+    r.lead = lead;
+    for w in &mut r.without_overhang {
+        *w = label(*w);
+    }
+    r.without_overhang.sort_unstable();
+    Ok(r)
+}
+
+/// The wall the sweep starts from: of the walls that begin a run of walls
+/// in line, the one from which the walls, read in drawing direction, are
+/// least by what does not change when the plan is moved or turned (each
+/// wall's length, the turn into it, its overhang, profile and kind,
+/// rounded to a micrometre); 0 where the walls are no closed outline.
+fn canonical_start(walls: &[Wall]) -> usize {
+    let n = walls.len();
+    if n < 3 || walls.iter().any(|w| !w.a.is_finite() || !w.b.is_finite()) {
+        return 0;
+    }
+    let q = |x: f64| (x * 1e6).round() as i64;
+    let dir = |w: &Wall| {
+        (w.b - w.a)
+            .unit()
+            .or(w.direction.filter(|d| d.is_finite()).and_then(|d| d.unit()))
+    };
+    let dirs: Vec<Option<V2>> = walls.iter().map(dir).collect();
+    // The direction of the last wall with one before `i`.
+    let before = |i: usize| (1..=n).find_map(|s| dirs[(i + n - s) % n]);
+    type Key = (i64, i64, i64, i64, String, bool, bool, Option<(i64, i64)>);
+    let key: Vec<Key> = (0..n)
+        .map(|i| {
+            let w = &walls[i];
+            let (t, c) = match (before(i), dirs[i]) {
+                (Some(p), Some(u)) => (q(p.cross(u)), q(p.dot(u))),
+                _ => (0, 0),
+            };
+            let d = match (w.direction, dirs[i]) {
+                (Some(d), Some(u)) if d.is_finite() => Some((q(u.dot(d)), q(u.cross(d)))),
+                _ => None,
+            };
+            (
+                q((w.b - w.a).len()),
+                t,
+                c,
+                q(w.overhang),
+                format!("{:?}", w.profile),
+                w.yields,
+                w.eave_wall,
+                d,
+            )
+        })
+        .collect();
+    // A run of walls in line goes on where a wall turns by nothing and
+    // has the overhang, profile and kind of the wall before.
+    let begins = |i: usize| {
+        let h = (i + n - 1) % n;
+        !(dirs[i].is_some()
+            && key[i].1 == 0
+            && key[i].2 > 0
+            && key[i].3 == key[h].3
+            && key[i].4 == key[h].4
+            && key[i].5 == key[h].5
+            && key[i].6 == key[h].6)
+    };
+    let mut best: Option<usize> = None;
+    for c in (0..n).filter(|&c| begins(c)) {
+        best = match best {
+            Some(b)
+                if (0..n)
+                    .map(|s| &key[(b + s) % n])
+                    .le((0..n).map(|s| &key[(c + s) % n])) =>
+            {
+                Some(b)
+            }
+            _ => Some(c),
+        };
+    }
+    best.unwrap_or(0)
+}
+
+fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {
     let (mut groups, lead) = groups(walls)?;
     from_corners(&mut groups);
     meet_facing(&mut groups);

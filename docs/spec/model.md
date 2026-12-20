@@ -244,7 +244,11 @@ DACAD's core joins walls in line before it compares their pitches
 All sides that lose their length, close or are reached at one height (within
 `MODEL-013`) are resolved together from the cross-section at that height,
 not one after another. The result does not depend on the order the walls are
-stored in.
+stored in: the sweep starts from a wall fixed by the outline itself (of the
+walls that begin a run of walls in line, the one from which the walls, read
+in drawing direction, are least by what does not change when the plan is
+moved or turned: length, the turn into the wall, overhang, profile and kind,
+to a micrometre), and the result is labelled by the walls as drawn.
 
 - Status: enforced
 - Kind: closed-form
@@ -254,6 +258,7 @@ stored in.
 - Oracle: `crates/tectora-roof/tests/invariance.rs::right_angled_outlines_with_hips_only`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::both_sides_of_a_notch_that_come_in_at_one_point_are_one_event_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plate_with_a_notch_whose_sides_come_in_at_one_point_is_one_roof_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::the_wall_drawn_first_does_not_decide_the_roof`
 
 ### MODEL-010 Lines are named by what meets in them
 
@@ -1367,6 +1372,35 @@ for every passed side turned 73 plates from refused to built and judged
 wrong, and 1/1/153 from right to wrong; limited to sides beyond which the edge came in at that height
 it still refused mixed roof 2/23/3085, built in every pose before; with
 both eaves at that height, as built, nothing changed.
+
+One start for every pose (math review own-core-43, built 2026-12-20,
+`MODEL-009`): the sweep starts from a wall fixed by the outline, so the
+wall drawn first no longer decides the roof; the hand (an outline drawn
+the other way round) still can. Of the 124 pose-dependent roofs of the
+pose check 108 remain: the 16 that depended only on the start are one
+roof from every start, the 87 that depend on the hand and the 21 turned
+ones stay. 32 more now differ when turned by 33 degrees: each of them was
+refused today from 2 to 5 starts of its turned plan (mostly "the eave
+outline is two outlines", an internal refusal), which the check had not
+tried, and the start fixed by the outline is one of those. Gate, each
+roof against its own result from its drawn start: of 54,000 plates and
+30,000 mixed roofs 32 differ by more than 2e-5 or in the judgement,
+every one depending on the start before (31) or differing only in the
+last digit of a refusal's figures (1). Plate 1/3/3927, wrong before, is
+right: what it roofs twice differs by 1e-6 between its starts, and only
+one of the two values matches its plan.
+Plates refused as drawn and now built: right 19 (1/1/2508, 1/9/3892,
+4/1/669, 735, 1966, 2385, 4839, 4/3/1633, 1724, 3547, 3654, 4023, 4126,
+5244, 5712, 4/9/1972, 2469, 2534, 3163), wrong 5 (1/1/1295, 1/1/5867,
+4/1/3103, 4/9/554, 4/9/677, each built wrong from other starts before);
+refused before and after by another name: 1/3/2826, 4/1/57, 4/9/1747,
+4/9/5100; mixed 2/22/1657 refused by another name (internal), 2/22/4109
+built with other line lengths (as from its other starts before); no
+plate right before is wrong or refused, no mixed roof built before is
+refused. Plate 4/3/1625 (oracle above) was built from 2 of its 20 starts
+and is refused by name from every one. Of the five captured sets one roof
+changes: 3D_TIF_O's valleys 3.814038 to 3.814059 (the value from its
+other starts before; DACAD 3.8077).
 
 Judged by the surface (math review own-core-42, MATH-005, 2026-12-20):
 the plate oracle above compared lines only, so a roof with the right
