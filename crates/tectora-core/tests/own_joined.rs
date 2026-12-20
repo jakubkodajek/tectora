@@ -4197,3 +4197,167 @@ fn a_wall_abutment_rising_exactly_flat_rise_is_level_in_every_pose() {
         );
     });
 }
+
+/// Two gable dormers wall to wall on the west plane of a hip house of
+/// 12 x 9 m at 25 degrees from 3 m with 0.5 m overhang (eave outline
+/// x = -0.5): fronts on x = 0.794 from y = 3.999 to 6.399 and from 6.399
+/// to 8.799, cheeks at 55 degrees from `eave0` and `eave1`, fronts with
+/// 0.2 m overhang, cheeks with `cheek_ov`, running west.
+fn dormers_wall_to_wall(eave0: f64, eave1: f64, cheek_ov: f64) -> tectora_core::Project {
+    use std::f64::consts::PI;
+    let dormer = |y0: f64, eave: f64| -> Vec<DormerWall> {
+        vec![
+            (0.794, y0, 55.0, eave, cheek_ov, Some(0.0)),
+            (0.794, y0, 90.0, eave, 0.2, None),
+            (0.794, y0 + 2.4, 55.0, eave, cheek_ov, Some(PI)),
+        ]
+    };
+    let (d0, d1) = (dormer(3.999, eave0), dormer(6.399, eave1));
+    job_of(
+        &[&[
+            (0.0, 0.0, 25.0, 3.0, 0.5),
+            (12.0, 0.0, 25.0, 3.0, 0.5),
+            (12.0, 9.0, 25.0, 3.0, 0.5),
+            (0.0, 9.0, 25.0, 3.0, 0.5),
+        ]],
+        &[(&d0, (0.794, 6.399)), (&d1, (0.794, 8.799))],
+    )
+}
+
+/// MODEL-018, MODEL-012 (review own-core-44 MATH-001): two dormers whose
+/// walls touch and whose eave heights differ meet in a gutter over the
+/// whole length their roofs meet, overhangs included, and neither eave
+/// runs on under the other's overhang. The dormers of
+/// `dormers_wall_to_wall` with 0.2 m cheek overhangs, dormer 0 from 4.982 m
+/// and dormer 1 from 4.982 + dh (dh = 1 mm, 2 mm, -2 mm, 5 mm, 0.2 m).
+/// Dormer 0's north face `4.982 + r (6.599 - y)` and dormer 1's south face
+/// `4.982 + dh + r (y - 6.199)` (r = tan 55, their eave lines 0.2 m out
+/// from the walls) cross on y = 6.399 - dh / (2 r) at
+/// `4.982 + 0.2 r + dh / 2`, both rising away from that line, from the
+/// eave outline x = -0.5 to the fronts' overhang x = 0.994: S 1.494 m.
+/// Over the fronts' overhang (x = 0.794 to 0.994) each face lies under the
+/// other's beyond that line, so neither cheek eave (dormer 0's on y = 6.599
+/// at 4.982, dormer 1's on y = 6.199 at 4.982 + dh) is a line there.
+/// Before, two overhangs met only from eaves at one height: at a
+/// millimetre the gutter stopped at the fronts (S 1.294) and both eaves
+/// were booked 0.2 m under the other roof.
+#[test]
+fn dormers_wall_to_wall_at_two_eave_heights_have_one_gutter_in_every_pose() {
+    let r = 55f64.to_radians().tan();
+    for dh in [0.001, 0.002, -0.002, 0.005, 0.2] {
+        let p = dormers_wall_to_wall(4.982, 4.982 + dh, 0.2);
+        let (y, z) = (6.399 - dh / (2.0 * r), 4.982 + 0.2 * r + dh / 2.0);
+        on_segment_in_every_pose(&p, (-0.5, y, z), (0.994, y, z), |pose, on| {
+            assert_eq!(on.len(), 1, "{dh} {pose}: {on:?}");
+            assert!(
+                (on.get("S").copied().unwrap_or(0.0) - 1.494).abs() < 1e-6,
+                "{dh} {pose}: {on:?}"
+            );
+        });
+        for (ye, ze) in [(6.599, 4.982), (6.199, 4.982 + dh)] {
+            on_segment_in_every_pose(&p, (0.794, ye, ze), (0.994, ye, ze), |pose, on| {
+                assert!(on.is_empty(), "{dh} {pose} eave on y = {ye}: {on:?}");
+            });
+        }
+    }
+}
+
+/// MODEL-018 (review own-core-44 GAP-MATH-002): a dormer's eave on the wall
+/// of the next dormer where that one stands above it is a rear abutment,
+/// as on another building's wall. The dormers of `dormers_wall_to_wall`
+/// without cheek overhangs, dormer 1 0.2 m higher (eaves 4.982 and 5.182).
+/// Dormer 0's north eave lies on the common wall y = 6.399 at 4.982 from
+/// the eave outline x = -0.5 to the end of the front overhang x = 0.994.
+/// Over the walls (x up to 0.794) just north of it is inside dormer 1's
+/// walls, whose roof stands 0.2 m above it there: WH 1.294 m. Over the
+/// fronts' overhang nothing stands above it: T 0.2 m. Dormer 1's south
+/// eave at 5.182 m stands above dormer 0's roof: T 1.494 m. Before, both
+/// eaves were T 1.494 m.
+#[test]
+fn a_dormer_eave_on_the_wall_of_a_higher_dormer_is_a_rear_abutment_in_every_pose() {
+    let p = dormers_wall_to_wall(4.982, 5.182, 0.0);
+    on_segment_in_every_pose(
+        &p,
+        (-0.5, 6.399, 4.982),
+        (0.794, 6.399, 4.982),
+        |pose, on| {
+            assert_eq!(on.len(), 1, "{pose}: {on:?}");
+            assert!(
+                (on.get("WH").copied().unwrap_or(0.0) - 1.294).abs() < 1e-6,
+                "{pose}: {on:?}"
+            );
+        },
+    );
+    on_segment_in_every_pose(
+        &p,
+        (0.794, 6.399, 4.982),
+        (0.994, 6.399, 4.982),
+        |pose, on| {
+            assert_eq!(on.len(), 1, "{pose}: {on:?}");
+            assert!(
+                (on.get("T").copied().unwrap_or(0.0) - 0.2).abs() < 1e-6,
+                "{pose}: {on:?}"
+            );
+        },
+    );
+    on_segment_in_every_pose(
+        &p,
+        (-0.5, 6.399, 5.182),
+        (0.994, 6.399, 5.182),
+        |pose, on| {
+            assert_eq!(on.len(), 1, "{pose}: {on:?}");
+            assert!(
+                (on.get("T").copied().unwrap_or(0.0) - 1.494).abs() < 1e-6,
+                "{pose}: {on:?}"
+            );
+        },
+    );
+}
+
+/// MODEL-018 (review own-core-44 GAP-MATH-002): a dormer's eave under the
+/// upright cheek of a shed dormer beside it is a rear abutment, as under
+/// the wall of a higher building. The dormers of `dormers_wall_to_wall`
+/// without any overhang; dormer 1 a shed instead, its cheeks upright, its
+/// roof rising west from its front at 15 degrees from 4.982 m:
+/// `4.982 + tan 15 (0.794 - x)` on the common wall y = 6.399. Dormer 0's
+/// north eave lies on that wall at 4.982 from x = -0.5 to the front
+/// x = 0.794, and the cheek stands above it, from nothing at the front to
+/// 1.294 tan 15 = 0.347 m at the eave outline: just north of the eave is
+/// inside the shed's walls, under a roof more than `DRAWN_EPS` above the
+/// eave over the stretch (judged at its middle, 0.173 m, as for another
+/// building's wall): WH 1.294 m and no eave. Before, T 1.294 m.
+#[test]
+fn a_dormer_eave_under_the_upright_cheek_of_a_shed_dormer_is_a_rear_abutment_in_every_pose() {
+    use std::f64::consts::PI;
+    let gable: Vec<DormerWall> = vec![
+        (0.794, 3.999, 55.0, 4.982, 0.0, Some(0.0)),
+        (0.794, 3.999, 90.0, 4.982, 0.0, None),
+        (0.794, 6.399, 55.0, 4.982, 0.0, Some(PI)),
+    ];
+    let shed: Vec<DormerWall> = vec![
+        (0.794, 6.399, 90.0, 4.982, 0.0, Some(0.0)),
+        (0.794, 6.399, 15.0, 4.982, 0.0, None),
+        (0.794, 8.799, 90.0, 4.982, 0.0, Some(PI)),
+    ];
+    let p = job_of(
+        &[&[
+            (0.0, 0.0, 25.0, 3.0, 0.5),
+            (12.0, 0.0, 25.0, 3.0, 0.5),
+            (12.0, 9.0, 25.0, 3.0, 0.5),
+            (0.0, 9.0, 25.0, 3.0, 0.5),
+        ]],
+        &[(&gable, (0.794, 6.399)), (&shed, (0.794, 8.799))],
+    );
+    on_segment_in_every_pose(
+        &p,
+        (-0.5, 6.399, 4.982),
+        (0.794, 6.399, 4.982),
+        |pose, on| {
+            assert_eq!(on.len(), 1, "{pose}: {on:?}");
+            assert!(
+                (on.get("WH").copied().unwrap_or(0.0) - 1.294).abs() < 1e-6,
+                "{pose}: {on:?}"
+            );
+        },
+    );
+}

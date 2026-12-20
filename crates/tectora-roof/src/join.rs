@@ -849,6 +849,16 @@ fn crosses(pa: &Part, fi: usize, pb: &Part, gi: usize) -> bool {
     lo < -SURFACE_EPS && hi > SURFACE_EPS
 }
 
+/// The overhangs of face `fi` of `pa` and face `gi` of `pb` end on each
+/// other: they cross each other, from eaves at one height, or of two
+/// dormers whatever the heights of their eaves (MODEL-018; review
+/// own-core-44 MATH-001: two dormers wall to wall with eaves a millimetre
+/// apart met only over their walls).
+fn overhangs_meet(pa: &Part, fi: usize, pb: &Part, gi: usize) -> bool {
+    let dormers = pa.above.is_some() && pb.above.is_some();
+    (dormers || (pa.eave[fi] - pb.eave[gi]).abs() <= SURFACE_EPS) && crosses(pa, fi, pb, gi)
+}
+
 /// The face of the triangles `inner` lies within the face of `outer` in
 /// plan: what of it lies outside is no more than `AREA_EPS` of its area
 /// (or of 1 m²), and it has an area (MODEL-018).
@@ -1612,12 +1622,13 @@ fn cut_by(
         let d = gplane.g - plane.g;
         // What of the other face can cut this one: the part
         // over its building's solid, and where two overhangs
-        // from eaves at one height cross each other the other
-        // overhang. From eaves at two heights each runs on
-        // under the other to that building's wall.
+        // from eaves at one height, or of two dormers at any
+        // heights, cross each other the other overhang. Of two
+        // buildings from eaves at two heights each runs on under
+        // the other to that building's wall.
         let over = |pb: &Part| -> Vec<Poly> {
             let mut all = pb.solid[gi].clone();
-            if (pa.eave[fi] - pb.eave[gi]).abs() <= SURFACE_EPS && crosses(pa, fi, pb, gi) {
+            if overhangs_meet(pa, fi, pb, gi) {
                 all.extend(
                     pa.strip[fi]
                         .iter()
@@ -1992,7 +2003,10 @@ fn against_a_block(
 /// The stretch `s` to `t` of the line `l` of building `a`, in pieces, each
 /// with whether it is a gutter: an eave of the faces `mine` that lies on
 /// the roof of another building, no more than `DRAWN_EPS` above it and
-/// level along it, where that roof rises away from it (MODEL-018).
+/// level along it, where that roof rises away from it, or a rear abutment:
+/// an eave on the wall of another building that stands above it
+/// (MODEL-018). A dormer's eave is asked of the other dormers, a
+/// building's of the other buildings (review own-core-44 GAP-MATH-002).
 fn on_a_roof(
     parts: &[Part],
     a: usize,
@@ -2006,7 +2020,7 @@ fn on_a_roof(
         return whole;
     };
     let level = (l.a[2] - l.b[2]).abs() <= SURFACE_EPS;
-    if l.kind != LineKind::Eave || !level || pa.above.is_some() || fi >= pa.faces.len() {
+    if l.kind != LineKind::Eave || !level || fi >= pa.faces.len() {
         return whole;
     }
     let rises = pa.faces[fi].1.g;
@@ -2017,7 +2031,9 @@ fn on_a_roof(
     let near: Vec<&Part> = parts
         .iter()
         .enumerate()
-        .filter(|(b, pb)| *b != a && pb.above.is_none() && !apart(&m, &pb.around, POINT_EPS))
+        .filter(|(b, pb)| {
+            *b != a && pb.above.is_some() == pa.above.is_some() && !apart(&m, &pb.around, POINT_EPS)
+        })
         .map(|(_, pb)| pb)
         .collect();
     if near.is_empty() {
@@ -2708,10 +2724,9 @@ fn seen(
                             && !on_walls
                             && at == Where::Inside
                             && z < h - SURFACE_EPS
-                            && mine.iter().any(|&fi| {
-                                (parts[me].eave[fi] - pb.eave[gi]).abs() <= SURFACE_EPS
-                                    && crosses(&parts[me], fi, pb, gi)
-                            })
+                            && mine
+                                .iter()
+                                .any(|&fi| overhangs_meet(&parts[me], fi, pb, gi))
                         {
                             return true;
                         }

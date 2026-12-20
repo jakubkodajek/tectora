@@ -1713,7 +1713,8 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   gutter where they meet level. Overhangs from eaves at two heights cut
   nothing: each runs on under the other as far as that building's wall,
   and its eave is counted there (DACAD's sample 3D_TIE: a turret's roof
-  under the verge overhang of the house beside it).
+  under the verge overhang of the house beside it). Of two dormers see
+  below.
 - Where faces of two buildings are one plane as drawn, the common part is
   counted once: with the building whose face lies within the other's in
   plan (a box drawn in the house's own roof plane keeps its face, and the
@@ -1795,7 +1796,16 @@ at the top of the plane `WV`, level at its bottom `WH`. So is an eave that
 lies on the wall of another building where that building stands above it
 (just outside the eave is inside its walls, under a roof that is more
 than `DRAWN_EPS` above the eave on the eave's own line): a rear abutment, no eave. DACAD books an
-eave there. Two eaves of two
+eave there. So too a dormer's eave on the wall of another dormer that
+stands above it (a dormer 0.2 m higher wall to wall, or the upright
+cheek of a shed dormer, review own-core-44 GAP-MATH-002). Overhangs of
+two dormers that cross each other end on each other whatever the
+heights of their eaves: two dormers wall to wall whose eaves differ meet
+in one gutter over the whole length their roofs meet, and neither eave
+runs on under the other's overhang (review own-core-44 MATH-001; before,
+at a millimetre the gutter stopped at the fronts and both cheek eaves
+were booked 0.2 m under the other roof over the fronts' overhang). Of
+two buildings, overhangs from eaves at two heights still cut nothing. Two eaves of two
 buildings on one line, facing each other, are one gutter. A face that
 ends on another building's wall exactly where the roof that starts from
 that wall meets it (two dormers whose walls touch: each face ends on the
@@ -1947,6 +1957,9 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-roof/src/join.rs::of_two_lines_of_one_building_beside_each_other_its_own_stays`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::what_a_chimney_takes_of_a_strip_not_built_is_not_listed`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wall_abutment_rising_exactly_flat_rise_is_level_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::dormers_wall_to_wall_at_two_eave_heights_have_one_gutter_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_eave_on_the_wall_of_a_higher_dormer_is_a_rear_abutment_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_eave_under_the_upright_cheek_of_a_shed_dormer_is_a_rear_abutment_in_every_pose`
 
 ### MODEL-019 Chimneys, openings and roof windows
 
