@@ -764,7 +764,7 @@ impl State {
                                     break;
                                 }
                                 let h = (j + l.len() - 1) % l.len();
-                                if self.keeps(&came, l[h].e, l[j].e, w.edge, at, z) {
+                                if self.keeps(l[h].e, l[j].e, w.edge, at, z) {
                                     break;
                                 }
                                 l.remove(j);
@@ -784,7 +784,7 @@ impl State {
                                     || !same_point(l[j].p, at)
                                     || !same_point(l[k].p, at)
                                     || self.edge(l[j].e).point && self.point_holds(l, j, z)
-                                    || self.keeps(&came, w.edge, l[j].e, l[k].e, at, z)
+                                    || self.keeps(w.edge, l[j].e, l[k].e, at, z)
                                 {
                                     break;
                                 }
@@ -940,23 +940,15 @@ impl State {
     }
 
     /// Whether the side of edge `e` without length at `at`, between the
-    /// edges `a` and `b` of which one comes in on its own line there now
-    /// and the other came in there before (`came`), stays: it does where
-    /// the eave lines of the two lie on each other (the sides of a recess
-    /// whose overhangs just close it, `MODEL-002`, the back's eave having
-    /// gone out past the eaves beside it first) and it grows from here
-    /// between the two. It is then kept at this height.
-    fn keeps(
-        &mut self,
-        came: &[(usize, V2)],
-        a: usize,
-        e: usize,
-        b: usize,
-        at: V2,
-        z: f64,
-    ) -> bool {
-        let before = |x: usize| came.iter().any(|&(c, p)| c == x && same_point(p, at));
-        if !(before(a) || before(b)) || self.edge(e).is_step() || self.edge(e).point {
+    /// edges `a` and `b` of which one comes in on its own line there now,
+    /// stays: it does where the eave lines of the two lie on each other
+    /// (the sides of a recess whose overhangs just close it, `MODEL-002`,
+    /// the back's eave having gone out past the eaves beside it first) and
+    /// it grows from here between the two, whether the other came in there
+    /// at this height too or stood on that line already (MODEL-017). It is
+    /// then kept at this height.
+    fn keeps(&mut self, a: usize, e: usize, b: usize, at: V2, z: f64) -> bool {
+        if self.edge(e).is_step() || self.edge(e).point {
             return false;
         }
         let (ea, eb) = (self.edge(a), self.edge(b));

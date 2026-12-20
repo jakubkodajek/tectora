@@ -5678,3 +5678,273 @@ fn notch_sides_whose_eave_lines_leave_the_notch_open_keep_their_overhangs_in_eve
         );
     }
 }
+
+/// The roof of the walls of a plate whose plan is drawn in axis-parallel
+/// walls (45 degrees, every plane at 6 on its wall line): inside the walls
+/// the roof is `6 +` the Chebyshev distance of the point to the walls,
+/// the closed form of the straight skeleton of an axis-parallel outline
+/// with all pitches 45 degrees (each plane rises by the distance from its
+/// wall line, and the nearest wall line in the maximum norm is the one
+/// whose plane is lowest there). Checks a grid of 0.083 m inside the
+/// walls (drawn plan) in a posed roof: exactly one face over each sample,
+/// at that height.
+fn the_walls_roof_inside(pose: &str, r: &Roof, pts: &[(f64, f64)], f: &PlanMap) {
+    let inside = |q: &[(f64, f64)], x: f64, y: f64| {
+        let n = q.len();
+        let mut c = false;
+        for i in 0..n {
+            let (a, b) = (q[i], q[(i + 1) % n]);
+            if (a.1 > y) != (b.1 > y) && x < a.0 + (y - a.1) / (b.1 - a.1) * (b.0 - a.0) {
+                c = !c;
+            }
+        }
+        c
+    };
+    let cheb = |x: f64, y: f64| {
+        let n = pts.len();
+        (0..n)
+            .map(|i| {
+                let (a, b) = (pts[i], pts[(i + 1) % n]);
+                let cx = x.clamp(a.0.min(b.0), a.0.max(b.0));
+                let cy = y.clamp(a.1.min(b.1), a.1.max(b.1));
+                (x - cx).abs().max((y - cy).abs())
+            })
+            .fold(f64::INFINITY, f64::min)
+    };
+    let z_of = |q: &[[f64; 3]], x: f64, y: f64| {
+        let n = q.len();
+        let (mut nn, mut c) = ([0.0; 3], [0.0; 3]);
+        for i in 0..n {
+            let (a, b) = (q[i], q[(i + 1) % n]);
+            nn[0] += (a[1] - b[1]) * (a[2] + b[2]);
+            nn[1] += (a[2] - b[2]) * (a[0] + b[0]);
+            nn[2] += (a[0] - b[0]) * (a[1] + b[1]);
+            for k in 0..3 {
+                c[k] += a[k] / n as f64;
+            }
+        }
+        c[2] - nn[0] / nn[2] * (x - c[0]) - nn[1] / nn[2] * (y - c[1])
+    };
+    let plans: Vec<Vec<(f64, f64)>> = r
+        .faces
+        .iter()
+        .map(|g| g.polygon.iter().map(|p| (p[0], p[1])).collect())
+        .collect();
+    let (x0, x1) = pts
+        .iter()
+        .fold((f64::MAX, f64::MIN), |m, p| (m.0.min(p.0), m.1.max(p.0)));
+    let (y0, y1) = pts
+        .iter()
+        .fold((f64::MAX, f64::MIN), |m, p| (m.0.min(p.1), m.1.max(p.1)));
+    let mut x = x0 + 0.0137;
+    while x < x1 {
+        let mut y = y0 + 0.0211;
+        while y < y1 {
+            if inside(pts, x, y) {
+                let want = 6.0 + cheb(x, y);
+                let (px, py) = f(x, y);
+                let zs: Vec<f64> = r
+                    .faces
+                    .iter()
+                    .zip(&plans)
+                    .filter(|(_, q)| inside(q, px, py))
+                    .map(|(g, _)| z_of(&g.polygon, px, py))
+                    .collect();
+                assert!(
+                    zs.len() == 1 && (zs[0] - want).abs() <= 1e-6,
+                    "{pose}: at ({x:.3}, {y:.3}) faces at {zs:?}, the walls' roof at {want}"
+                );
+            }
+            y += 0.083;
+        }
+        x += 0.083 * 1.0731;
+    }
+}
+
+/// MODEL-002, MODEL-017 (keeps): the sides of a recess whose eave lines
+/// lie on each other keep the back's side between them where it grows,
+/// also where only one of them comes in there and the other stood on that
+/// line already (plate 1/1/5427 of the plate probe, refused before as "the
+/// overhang of a higher eave has no plane").
+///
+/// The house `[0, 8] x [0, 8]` with a notch `[1, 1.5] x [0, 0.5]` in its
+/// south wall. 45 degrees, eaves at `6 - overhang`, so every plane is at 6
+/// on its wall line. Overhangs from `(0, 0)` anticlockwise: 2.5 on `(0,
+/// 0)-(0.5, 0)` and `(0.5, 0)-(1, 0)`, 0 on the notch's west side `(1,
+/// 0)-(1, 0.5)` (plane `7 - x`), 2.5 on the back `(1, 0.5)-(1.5, 0.5)`
+/// (plane `5.5 + y`, eave 3.5 on `y = -2`), 0.5 on the east side `(1.5,
+/// 0.5)-(1.5, 0)` (plane `4.5 + x`, eave 5.5 on `x = 1`), 0 on `(1.5,
+/// 0)-(8, 0)`, 2.5 on `(8, 0)-(8, 1)`, 0 on `(8, 1)-(8, 8)`, 0.8 on the
+/// two north walls and 0.3 on the west wall.
+///
+/// The two sides' eave lines lie on each other on `x = 1`: the west side
+/// stands there from the start, and the east side comes in there at its
+/// eave 5.5, where the back's plane has come into the line `y = 0` of the
+/// south wall beside the notch. Between the two the back's side grows
+/// from that point (the west side falls back east, the east side rises
+/// east, the back rises north), so it stays, and the back has its plane.
+///
+/// Inside the walls the walls' roof (the closed form of
+/// [`the_walls_roof_inside`]): the ridges `(0.5, 0.5)-(0.5, 1)` at 6.5
+/// (between the west wall and the notch's west side), `(3.75, 4.25)-(4.25,
+/// 4.25)` at 9.75 (north wall, west and east walls and the notch's
+/// corner `(1.5, 0.5)` all 3.75 away) and `(4.75, 3.25)-(4.75, 3.75)` at
+/// 9.25 (east wall, south wall and that corner 3.25 away): 1.5 in all;
+/// the valley of the back and the east side from the corner `(1.5, 0.5)`
+/// to `(4.75, 3.75, 9.25)`.
+///
+/// Outside the walls: the east side (eave 5.5) stands back for the back
+/// (eave 3.5) and is shorter (0.5) than the back's overhang (2.5), so the
+/// back's overhang ends square on the east side's wall line `x = 1.5`; the
+/// west side has no overhang, so its face goes on as the cheek `x = 1` the
+/// back's plane runs along (wall valley from `(1, -2, 3.5)` to `(1, 0.5,
+/// 6)`), and the south-west plane `6 + y` ends above it on `x = 1`. Over
+/// the notch the east side's overhang is above the back's plane where `y <
+/// x - 1`, the back above it elsewhere: their valley from `(1, 0, 5.5)` to
+/// `(1.5, 0.5, 6)`. The back's plane meets the east side's eave line `x =
+/// 1` only at the corner `(1, 0)`, so it does not come in under that
+/// overhang and nothing is roofed twice (reading A, in force: MODEL-017,
+/// GAP-MATH-001).
+///
+/// The eave outline: `[-0.3, 8] x [0, 8.8]` (73.04), the south overhang
+/// `[-0.3, 1] x [-2.5, 0]` (3.25), the back's `[1, 1.5] x [-2, 0]` (1.0) and
+/// the east overhang `[8, 10.5] x [0, 1]` (2.5): 79.79, every plane at 45
+/// degrees, area `79.79·√2`. Eaves: south `-0.3..1` (1.3), the back (0.5),
+/// `(1.5, 0)-(8, 0)` (6.5), the notch's west side (0.5), east 1 and 7,
+/// north `-0.3..8` (8.3), west from `y = -0.3` (where the plane `6 + y`
+/// comes up to its eave 5.7) to 8.3: 8.6; 33.7.
+#[test]
+fn a_back_between_sides_whose_eave_lines_lie_on_each_other_keeps_its_plane_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (0.5, 0.0),
+        (1.0, 0.0),
+        (1.0, 0.5),
+        (1.5, 0.5),
+        (1.5, 0.0),
+        (8.0, 0.0),
+        (8.0, 1.0),
+        (8.0, 8.0),
+        (7.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let o = [2.5, 2.5, 0.0, 2.5, 0.5, 0.0, 2.5, 0.0, 0.8, 0.8, 0.3];
+    let lines = [
+        (Ridge, [0.5, 0.5, 6.5], [0.5, 1.0, 6.5]),
+        (Ridge, [3.75, 4.25, 9.75], [4.25, 4.25, 9.75]),
+        (Ridge, [4.75, 3.25, 9.25], [4.75, 3.75, 9.25]),
+        (Valley, [1.0, 0.0, 5.5], [1.5, 0.5, 6.0]),
+        (Valley, [1.5, 0.5, 6.0], [4.75, 3.75, 9.25]),
+        (WallValley, [1.0, -2.0, 3.5], [1.0, 0.5, 6.0]),
+        (Eave, [1.0, -2.0, 3.5], [1.5, -2.0, 3.5]),
+    ];
+    for (pose, r, f, _) in every_pose(&pts, &o) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let area = 79.79 * 2f64.sqrt();
+        assert!(
+            (r.area() - area).abs() <= 1e-9,
+            "{pose}: area {} for {area}",
+            r.area()
+        );
+        assert!(
+            r.under_overhangs.abs() <= 1e-9,
+            "{pose}: roofed twice {}",
+            r.under_overhangs
+        );
+        assert!(
+            (r.length(Ridge) - 1.5).abs() <= 1e-9,
+            "{pose}: ridges {}",
+            r.length(Ridge)
+        );
+        assert!(
+            (r.length(Eave) - 33.7).abs() <= 1e-9,
+            "{pose}: eaves {}",
+            r.length(Eave)
+        );
+        for &(kind, a, b) in &lines {
+            let (pa, pb) = (f(a[0], a[1]), f(b[0], b[1]));
+            assert!(
+                covered(&r, kind, [pa.0, pa.1, a[2]], [pb.0, pb.1, b[2]]),
+                "{pose}: no {kind:?} {a:?}-{b:?}"
+            );
+        }
+        the_walls_roof_inside(&pose, &r, &pts, &f);
+    }
+}
+
+/// The same rule on plate 4/1/2388 of the plate probe, built before with
+/// the north-west plane over the back of the north notch (a ridge
+/// `(2.875, 4.5)-(2.875, 5)` at 8.875 inside the walls, ridges 4.25 for
+/// 3.75).
+///
+/// The house `[0, 6] x [0, 8]` with an east notch `[5.75, 6] x [2, 5]` and
+/// a north notch `[1, 4] x [6.5, 8]`. 45 degrees, eaves at `6 - overhang`.
+/// Overhangs from `(0, 0)` anticlockwise: 1.5, 3, 1.5, 3, 0.5, 0.25, 0.75,
+/// 2 on `(6, 8)-(4, 8)`, 1 on the north notch's east side `(4, 8)-(4,
+/// 6.5)` (eave line `x = 3`, eave 5), 2.25 on its back (eave 3.75), 2 on
+/// its west side `(1, 6.5)-(1, 8)` (eave line `x = 3`, eave 4), 0.5, 2,
+/// 1.5. The two sides' eave lines lie on each other on `x = 3`; the west
+/// side comes in there at 4, where the east side stands on that line
+/// below its eave 5, and the back's side between the two grows from
+/// there (west side `7 - x`, east side `2 + x` once out, back `12.5 - y`):
+/// it stays.
+///
+/// Inside the walls the walls' roof (closed form of
+/// [`the_walls_roof_inside`]); its ridges by the Chebyshev distance:
+/// `(2.875, 2.875)-(2.875, 3.625)` at 8.875 (west wall and the notch's
+/// back `x = 5.75` 2.875 away, up to the south wall and the north notch's
+/// back `y = 6.5`), `(4.75, 1)-(5, 1)` at 7 (south wall, east wall and the
+/// east notch's south side 1 away), `(5, 6)-(5, 7)` at 7 (east wall and
+/// the north notch's east side `x = 4`, from the east notch's north side
+/// to the north wall), `(4.875, 5.625)-(4.875, 5.875)` at 6.875 (the
+/// corners `(5.75, 5)` and `(4, 6.5)`, 1.75 apart in `x` and 1.5 in `y`:
+/// their bisector is upright for `0.875 - 0.75` either side of `y =
+/// 5.75`), and `(0.5, 6)-(0.5, 7.5)` at 6.5 (west wall and the north
+/// notch's west side): 3.75 in all. Outside the walls no ridge: there two
+/// planes meet only between facing walls' overhangs, which rise away from
+/// each other towards their walls.
+#[test]
+fn a_back_between_sides_whose_eave_lines_lie_on_each_other_stays_under_the_house_roof() {
+    let pts = [
+        (0.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 2.0),
+        (5.75, 2.0),
+        (5.75, 5.0),
+        (6.0, 5.0),
+        (6.0, 6.0),
+        (6.0, 8.0),
+        (4.0, 8.0),
+        (4.0, 6.5),
+        (1.0, 6.5),
+        (1.0, 8.0),
+        (0.0, 8.0),
+        (0.0, 5.0),
+    ];
+    let o = [
+        1.5, 3.0, 1.5, 3.0, 0.5, 0.25, 0.75, 2.0, 1.0, 2.25, 2.0, 0.5, 2.0, 1.5,
+    ];
+    let ridges = [
+        ([2.875, 2.875, 8.875], [2.875, 3.625, 8.875]),
+        ([4.75, 1.0, 7.0], [5.0, 1.0, 7.0]),
+        ([5.0, 6.0, 7.0], [5.0, 7.0, 7.0]),
+        ([4.875, 5.625, 6.875], [4.875, 5.875, 6.875]),
+        ([0.5, 6.0, 6.5], [0.5, 7.5, 6.5]),
+    ];
+    for (pose, r, f, _) in every_pose(&pts, &o) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        assert!(
+            (r.length(Ridge) - 3.75).abs() <= 1e-9,
+            "{pose}: ridges {}",
+            r.length(Ridge)
+        );
+        for &(a, b) in &ridges {
+            let (pa, pb) = (f(a[0], a[1]), f(b[0], b[1]));
+            assert!(
+                covered(&r, Ridge, [pa.0, pa.1, a[2]], [pb.0, pb.1, b[2]]),
+                "{pose}: no ridge {a:?}-{b:?}"
+            );
+        }
+        the_walls_roof_inside(&pose, &r, &pts, &f);
+    }
+}

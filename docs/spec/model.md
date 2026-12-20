@@ -1296,6 +1296,20 @@ any two such sides, also ones on one line that do not face each other
 across a recess, it changed two more mixed roofs (2/23/2672 built with
 10.4 m² less, 3/21/1241 built from refused): it is asked only of sides
 whose walls overlap along the line.
+The side between the two is kept also where only one of the two comes
+in there and the other stood on that line already (decided 2026-12-20,
+mutant N01 of the plate probe): the west side of a notch drawn without
+an overhang stands on its wall line from the start, and the east side,
+whose overhang reaches that line exactly, comes in on it at its eave,
+where the back's plane has come into the line of the wall beside the
+notch; the back's side between them grows from there and stays. Before,
+it was kept only where both came in at that point at that height, so
+the back's side went and the roof was refused ("the overhang of a higher
+eave has no plane", plate 1/1/5427, oracle below) or built with a plane
+of the house over the back's place inside the walls (plate 4/1/2388: a
+ridge `(2.875, 4.5)-(2.875, 5)` at 8.875 where the walls' roof has none,
+ridges 4.25 for 3.75; oracle below). Gate against the roofs before:
+NUMBERS_PLATES; NUMBERS_MIXED; NUMBERS_POSE; NUMBERS_CAPS.
 Where the roof without such a side's overhang does not meet the rule
 above (it carries a plane, or the roof along it is not below its plane's
 start all along it), the side keeps its face and the roof is built with
@@ -1754,6 +1768,8 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_notch_side_that_carries_a_plane_without_its_overhang_keeps_it_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::walls_of_one_plane_that_stand_back_on_two_wall_lines_are_two_edges_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::notch_sides_whose_eave_lines_leave_the_notch_open_keep_their_overhangs_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_back_between_sides_whose_eave_lines_lie_on_each_other_keeps_its_plane_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_back_between_sides_whose_eave_lines_lie_on_each_other_stays_under_the_house_roof`
 
 ### MODEL-018 Several buildings are one roof
 
