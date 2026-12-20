@@ -922,7 +922,7 @@ impl State {
                 let sloping = f.profile.slope_after(z) > 0.0
                     && f.profile.first_knot().is_some_and(|k| k < z - HEIGHT_EPS);
                 (only.is_none_or(|e| e == w.edge)
-                    && (w.with.is_none() || (reached && in_line && sloping))
+                    && (w.with.is_none() || (reached && sloping))
                     && w.before == before
                     && w.after == l[i].e
                     && (reached || (in_line && gap > 0.0 && within(f))))
