@@ -232,6 +232,11 @@ struct Group {
     met: bool,
     /// A wall without length (MODEL-021).
     point: bool,
+    /// Whether it may stand back for a short wall beside it (MODEL-017):
+    /// each such wall is decided by itself.
+    short_ok: bool,
+    /// It would stand back for a short wall beside it.
+    for_short: bool,
 }
 
 /// A gable drawn as several walls in one line is one gable (MODEL-007):
@@ -413,6 +418,8 @@ fn groups(walls: &[Wall]) -> Result<(Vec<Group>, Vec<usize>), RoofError> {
                     back: false,
                     met: false,
                     point: false,
+                    short_ok: true,
+                    for_short: false,
                 });
             }
         }
@@ -615,6 +622,7 @@ fn stand_back(groups: &mut [Group], reach: u8) {
     // The walls that stand back for a short wall beside them: they do
     // not carry that on across a wing.
     let mut beside_short = vec![false; m];
+    let mut for_short = vec![false; m];
     loop {
         let mut changed = false;
         for k in 0..m {
@@ -627,6 +635,7 @@ fn stand_back(groups: &mut [Group], reach: u8) {
                     continue;
                 }
                 let short = shorts
+                    && groups[o].short_ok
                     && (marks[k].1 && beside(k, o) && past(k, o, marks[k].0, marks[o].0)
                         || beside(k, o) && under(k, o, marks[o].0));
                 if !marks[k].1 {
@@ -646,6 +655,7 @@ fn stand_back(groups: &mut [Group], reach: u8) {
                     if short && !twin {
                         marks[o].1 = true;
                         beside_short[o] = true;
+                        for_short[o] = true;
                         changed = true;
                     }
                     continue;
@@ -659,6 +669,7 @@ fn stand_back(groups: &mut [Group], reach: u8) {
                         && wing(k, o, marks[k].0, marks[o].0)
                 {
                     marks[o].1 = true;
+                    for_short[o] |= short;
                     beside_short[o] = short || beside_short[k];
                     changed = true;
                 }
@@ -668,10 +679,11 @@ fn stand_back(groups: &mut [Group], reach: u8) {
             break;
         }
     }
-    for ((g, (level, back)), met) in groups.iter_mut().zip(marks).zip(met) {
+    for (((g, (level, back)), met), short) in groups.iter_mut().zip(marks).zip(met).zip(for_short) {
         g.level = level;
         g.back = back;
         g.met = met;
+        g.for_short = short;
     }
 }
 
@@ -1183,16 +1195,40 @@ fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {
             stand_back(&mut g, reach);
             g.iter().map(|g| g.back).collect::<Vec<_>>()
         };
+        // A wall stands back for the short wall beside it only where
+        // that keeps the lower roof under the overhangs that the roof
+        // without it has: each such wall is decided by itself, against
+        // the roof on which no wall does (MODEL-017).
+        let shorts: Vec<usize> = {
+            let mut g = groups.to_vec();
+            stand_back(&mut g, 2);
+            (0..g.len()).filter(|&k| g[k].for_short).collect()
+        };
+        let only = |keep: &[usize]| {
+            let mut g = groups.to_vec();
+            for (k, w) in g.iter_mut().enumerate() {
+                w.short_ok = keep.contains(&k);
+            }
+            g
+        };
         let mut out = roof_without(groups, &lead, 2);
-        // A wall stands back for the short wall beside it only on a
-        // roof that keeps the lower roof under the overhangs that the
-        // roof without it has (MODEL-017).
-        if let Ok(two) = &out
-            && backs(1) != backs(2)
-            && let Ok(one) = roof_without(groups, &lead, 1)
-            && one.under_overhangs > two.under_overhangs + AREA_EPS * one.under_overhangs.max(1.0)
+        if !shorts.is_empty()
+            && let Ok(none) = roof_without(&only(&[]), &lead, 2)
         {
-            out = Ok(one);
+            let enough = |r: &Roof| {
+                r.under_overhangs + AREA_EPS * none.under_overhangs.max(1.0) >= none.under_overhangs
+            };
+            let kept: Vec<usize> = shorts
+                .iter()
+                .copied()
+                .filter(|&k| roof_without(&only(&[k]), &lead, 2).is_ok_and(|r| enough(&r)))
+                .collect();
+            if kept.len() < shorts.len() {
+                out = match roof_without(&only(&kept), &lead, 2) {
+                    Ok(r) => Ok(r),
+                    Err(_) => Ok(none),
+                };
+            }
         }
         for reach in [1, 0] {
             if out.is_ok() {

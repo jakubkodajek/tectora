@@ -723,10 +723,20 @@ with one face more mirrored and the same figures) or refused by name
 math review own-core-46, MATH-001, below); no plate changed.
 
 A wall stands back for the short wall beside it (the walls that are
-asked last, after those across a wing) only on a roof that keeps the
-lower roof under the overhangs that the roof without it keeps: where the
-roof with it has less plan roofed twice (`AREA_EPS`), it is calculated
-without it. Standing back that way puts such a wall's face upright on its
+asked last, after those across a wing) only where that keeps the lower
+roof under the overhangs that the roof without it keeps. What lies under
+an overhang is decided at that overhang, whatever another wall does, so
+each such wall is decided by itself: it stands back where the roof with
+it alone standing back for a short wall has no less plan roofed twice
+(`AREA_EPS`) than the roof on which none does, and the roof is
+calculated with the walls that pass (decided 2026-12-20, math review
+own-core-47, MATH-001; until then all such walls stood back or none,
+whichever roof had more plan roofed twice, so a roof with two such
+places kept the lower roof under only one of them: with a bay on the
+east wall of the smallest roof below, 0.4 m² in plan roofed twice and
+0.5657 m² of roof went under the overhang beside the bay's short wall;
+oracle below). This compares whole roofs one wall at a time: an interim
+form of the geometric rule. GATE-M13-1. Standing back that way puts such a wall's face upright on its
 wall line below the overhangs, and a lower plane that passes over its
 outside corner is cut there; where the overhang of another wall at its
 height lies over that plane beside it, no sweep then carries the lower
@@ -1898,6 +1908,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_back_between_sides_whose_eave_lines_lie_on_each_other_keeps_its_plane_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_back_between_sides_whose_eave_lines_lie_on_each_other_stays_under_the_house_roof`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_lower_roof_runs_under_an_overhang_beside_a_wall_that_stands_back_for_a_short_wall`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::an_overhang_beside_a_short_wall_is_decided_at_that_overhang_in_every_pose`
 
 ### MODEL-018 Several buildings are one roof
 

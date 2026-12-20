@@ -6102,6 +6102,147 @@ fn a_lower_roof_runs_under_an_overhang_beside_a_wall_that_stands_back_for_a_shor
     );
 }
 
+/// Math review own-core-47, MATH-001: what lies under an overhang is
+/// decided at that overhang, whatever another wall does (MODEL-017). The
+/// roof of
+/// `a_lower_roof_runs_under_an_overhang_beside_a_wall_that_stands_back_for_a_short_wall`
+/// (place A, south-west) with a bay `[10, 11] x [2, 4]` on its east wall
+/// (place B). At B the bay's north wall `(11, 4)-(10, 4)` (45 degrees,
+/// eave 2.5, overhang 1.5: eave line `y = 5.5`, the plane `z = 8 - y`)
+/// meets the 1 m wall `(10, 4)-(10, 5)` (eave 4, no overhang) at an inside
+/// corner; in its line `(10, 5)-(10, 8)` has eave 3.2 and overhang 0.8
+/// (eave line `x = 10.8`, the plane `z = 14 - x`). The bay's overhang
+/// (1.5) is longer than the short wall (1) and its eave is below 3.2, so
+/// the lower roof runs on past the short wall and under the overhang of
+/// `(10, 5)-(10, 8)` to its wall line; in front of the wall without an
+/// overhang there is only the lower roof, and the overhang ends square at
+/// `y = 5` in a verge from `(10, 5, 4)` to `(10.8, 5, 3.2)` (MODEL-017,
+/// "a wall in the line of one that stands back"). So over `x` in
+/// `[10, 10.8]`, `y` in `[5, 5.5]` two faces lie, `8 - y` (2.5 to 3) under
+/// `14 - x` (3.2 to 4): plan `0.8 · 0.5 = 0.4` roofed twice; south of
+/// `y = 5` only the lower plane, and no valley `(10.8, 4.8)-(10, 4)`. The
+/// eave of `(10, 5)-(10, 8)` runs from `(10.8, 5)` to `(10.8, 8.5)`, 3.5.
+/// At A the samples of that test still have the lower plane `3 + y·tan
+/// 30` under `4 + x`. Nothing else differs from the 13-wall roof, so what
+/// is roofed twice is that roof's and the 0.4 of B. Before, the roof was
+/// built with every wall that stands back for a short wall or with none:
+/// with none, B carried the overhang on to the valley (0.4 m² less in
+/// plan roofed twice, 0.5657 m² less roof); with all, A lost 3.75 m².
+#[test]
+fn an_overhang_beside_a_short_wall_is_decided_at_that_overhang_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (1.0, -2.0),
+        (2.0, -2.0),
+        (2.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 2.0),
+        (11.0, 2.0),
+        (11.0, 4.0),
+        (10.0, 4.0),
+        (10.0, 5.0),
+        (10.0, 8.0),
+        (0.0, 8.0),
+        (0.0, 7.5),
+        (-1.0, 7.5),
+        (-1.0, 4.5),
+        (0.0, 4.5),
+        (0.0, 3.5),
+    ];
+    let defs = [
+        (eave(30.0, 3.0), 0.0),
+        (eave(45.0, 3.5), 1.5),
+        (eave(45.0, 3.0), 0.01),
+        (eave(45.0, 3.5), 0.01),
+        (eave(60.0, 3.5), 0.5),
+        (eave(45.0, 3.5), 0.5),
+        (eave(45.0, 3.5), 0.5),
+        (eave(45.0, 4.0), 0.0),
+        (eave(45.0, 2.5), 1.5),
+        (eave(45.0, 4.0), 0.0),
+        (eave(45.0, 3.2), 0.8),
+        (eave(45.0, 4.0), 0.5),
+        (eave(45.0, 3.5), 0.5),
+        (eave(45.0, 3.5), 0.8),
+        (eave(45.0, 3.0), 2.5),
+        (eave(60.0, 3.5), 0.5),
+        (eave(30.0, 4.0), 0.3),
+        (eave(60.0, 3.5), 1.5),
+    ];
+    // The 13-wall roof: the same without the bay.
+    let mut pts13: Vec<(f64, f64)> = pts[..6].to_vec();
+    pts13.extend_from_slice(&pts[11..]);
+    let mut defs13: Vec<_> = defs[..5].to_vec();
+    defs13.push(defs[5].clone());
+    defs13.extend_from_slice(&defs[11..]);
+    let under13 = build(&pts13, &defs13).unwrap().under_overhangs;
+    let t30 = tan(30.0);
+    let twice = [
+        ((-0.4, 0.1), [3.0 + 0.1 * t30, 3.6]),
+        ((-0.3, 0.8), [3.0 + 0.8 * t30, 3.7]),
+        ((0.5, 0.5), [3.0 + 0.5 * t30, 4.5]),
+        ((0.9, 3.0), [3.0 + 3.0 * t30, 4.9]),
+        ((10.4, 5.25), [8.0 - 5.25, 14.0 - 10.4]),
+        ((10.7, 5.45), [8.0 - 5.45, 14.0 - 10.7]),
+    ];
+    let once = [((10.4, 4.6), 8.0 - 4.6), ((10.7, 4.9), 8.0 - 4.9)];
+    let mut area = None;
+    for (pose, r, f, _) in every_pose_of(&pts, &defs) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        for &((x, y), want) in &twice {
+            let (px, py) = f(x, y);
+            let zs = heights_over(&r, px, py);
+            assert!(
+                zs.len() == 2 && zs.iter().zip(want).all(|(z, w)| (z - w).abs() <= 1e-6),
+                "{pose}: at ({x}, {y}) faces at {zs:?} for {want:?}"
+            );
+        }
+        for &((x, y), want) in &once {
+            let (px, py) = f(x, y);
+            let zs = heights_over(&r, px, py);
+            assert!(
+                zs.len() == 1 && (zs[0] - want).abs() <= 1e-6,
+                "{pose}: at ({x}, {y}) faces at {zs:?} for {want}"
+            );
+        }
+        let at = |x: f64, y: f64, z: f64| {
+            let (px, py) = f(x, y);
+            [px, py, z]
+        };
+        let near = |p: [f64; 3], q: [f64; 3]| (0..3).all(|i| (p[i] - q[i]).abs() <= 1e-6);
+        let any = |a: [f64; 3], b: [f64; 3]| {
+            r.lines
+                .iter()
+                .any(|l| near(l.a, a) && near(l.b, b) || near(l.a, b) && near(l.b, a))
+        };
+        assert!(
+            any(at(10.0, 5.0, 4.0), at(10.8, 5.0, 3.2)),
+            "{pose}: the verge of the overhang on y = 5"
+        );
+        assert!(
+            has_line(&r, Eave, at(10.8, 5.0, 3.2), at(10.8, 8.5, 3.2)),
+            "{pose}: the eave of (10, 5)-(10, 8)"
+        );
+        assert!(
+            !any(at(10.8, 4.8, 3.2), at(10.0, 4.0, 4.0)),
+            "{pose}: a valley in front of the wall without an overhang"
+        );
+        assert!(
+            (r.under_overhangs - (under13 + 0.4)).abs() <= 1e-6,
+            "{pose}: roofed twice {} for {} + 0.4",
+            r.under_overhangs,
+            under13
+        );
+        let a = *area.get_or_insert(r.area());
+        assert!(
+            (r.area() - a).abs() <= 1e-6 * a,
+            "{pose}: area {} for {a}",
+            r.area()
+        );
+    }
+}
+
 /// Math review own-core-46, MATH-002 (mixed roof 2/23/1474 of the plate
 /// probe): a house `[0, 10] x [0, 8]` with a bay `[10, 10.5] x [2, 4]` in
 /// the east. The south wall `(0, 0)-(10, 0)`: 60 degrees, eave 3.5, no
