@@ -4791,3 +4791,68 @@ fn overhangs_of_two_dormers_change_continuously_with_their_eave_heights() {
         assert!((x - y).abs() < 0.1, "{k}: {x} at 4.999, {y} at 5.001");
     }
 }
+
+/// MODEL-018, MODEL-012 (review own-core-45 MATH-004, the harness job
+/// 68743 without its chimneys): a line has roof beside it where its face
+/// lies beside it, also where that face narrows to a corner on the line,
+/// wherever the join cuts the line. A gable house of 12 x 9 m at 35
+/// degrees from 3 m and a hip roof of 4 x 5 m at 30 degrees from 3 m
+/// beside it; a gable dormer (cheeks at 55 degrees from 5.109 m with 0.2 m
+/// overhang, turned to 3.9158701 rad) and 1 m behind it, 0.6 mm sideways,
+/// a shed dormer with upright cheeks from 5.309 m. The gable dormer's
+/// cheek strip is cut where it lies under the shed's verge strip, 0.196
+/// mm inside its eave, and its face meets the eave at the far corner at
+/// 10.65 degrees: the face is narrower than `BESIDE_EPS` over the eave's
+/// last 0.53 mm. Turned by 90 degrees the join cut the eave 1.04 mm from
+/// that corner and the roof beside its last stretch was asked at one
+/// point, 0.1 mm beside its middle, where there is none: 1.035 mm of eave
+/// went. The eaves, their count and total length, are the same in every
+/// pose (within 1 µm).
+#[test]
+fn a_line_keeps_its_roof_where_its_face_narrows_to_a_corner_in_every_pose() {
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 35.0, 3.0, 0.0),
+        (12.0, 0.0, 90.0, 3.0, 0.0),
+        (12.0, 9.0, 35.0, 3.0, 0.0),
+        (0.0, 9.0, 90.0, 3.0, 0.0),
+    ];
+    let hip: &[Wall5] = &[
+        (8.644, -1.865, 30.0, 3.0, 0.0),
+        (12.644, -1.865, 30.0, 3.0, 0.0),
+        (12.644, 3.135, 30.0, 3.0, 0.0),
+        (8.644, 3.135, 30.0, 3.0, 0.0),
+    ];
+    let (a, b) = (3.915_870_058_240_753_5, 0.774_277_404_650_960_4);
+    let gable: &[DormerWall] = &[
+        (5.993, 2.046, 55.0, 5.109, 0.2, Some(a)),
+        (5.993, 2.046, 15.0, 5.109, 0.2, None),
+        (6.692, 1.331, 55.0, 5.109, 0.2, Some(b)),
+    ];
+    let shed: &[DormerWall] = &[
+        (6.708, 2.745, 90.0, 5.309, 0.2, Some(a)),
+        (6.708, 2.745, 15.0, 5.309, 0.2, None),
+        (7.407, 2.03, 90.0, 5.309, 0.2, Some(b)),
+    ];
+    let p = job_of(
+        &[house, hip],
+        &[(gable, (6.692, 1.331)), (shed, (7.407, 2.03))],
+    );
+    let eaves = |q: &tectora_core::Project| {
+        let g = generate_project(q).expect("the own core calculates the roof");
+        let e: Vec<f64> = g
+            .iter()
+            .flat_map(|g| &g.lines)
+            .filter(|l| l.dacad_code() == "T")
+            .map(|l| l.length())
+            .collect();
+        (e.len(), e.iter().sum::<f64>())
+    };
+    let (n, len) = eaves(&p);
+    for pose in ["moved", "turned", "turned90", "mirrored"] {
+        let (m, l) = eaves(&in_pose(&p, pose));
+        assert!(
+            n == m && (len - l).abs() < 1e-6,
+            "{pose}: {m} eaves {l} m, as drawn {n} eaves {len} m"
+        );
+    }
+}

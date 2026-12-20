@@ -1914,7 +1914,16 @@ stays where it is not inside another solid (a line on the wall or on the
 roof of another solid lies on it, not in it) and where the joined roof does
 not go on in one plane on both of its sides with no other plane ending on
 it: a house cut in two has no line on the cut. A line with no roof left
-beside it is gone. Of two lines of two buildings that lie on each other one stays:
+beside it is gone. Roof beside a line is the roof of its plane within
+`BESIDE_EPS` of it on either side, asked of that whole band along the
+line, not at a point: a run of it counts where the roof reaches across
+the band, and beyond that where it is narrower over no more than
+`DRAWN_EPS` along the line (a face narrowing to a corner of more than a
+degree on the line); a sliver narrower than `BESIDE_EPS` over more than
+that is no roof beside it (review own-core-45 MATH-004: asked 0.1 mm
+beside the middle of each stretch, 1.04 mm of eave at a corner of 10.65
+degrees went in one pose, where the join happened to cut the eave near
+the corner). Of two lines of two buildings that lie on each other one stays:
 the edge of a roof on a line within another roof is that line; of a left
 and a right verge (`OL`, `OR`) the verge of the face with the larger area
 as built, and of two faces as large (within `AREA_EPS`) the lower face's
@@ -2053,6 +2062,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_on_a_break_stays_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_overhang_under_another_dormers_roof_is_not_built_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::overhangs_of_two_dormers_change_continuously_with_their_eave_heights`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_line_keeps_its_roof_where_its_face_narrows_to_a_corner_in_every_pose`
 
 ### MODEL-019 Chimneys, openings and roof windows
 

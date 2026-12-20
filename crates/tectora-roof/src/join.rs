@@ -2468,9 +2468,105 @@ fn seen(
             }
         }
     }
+    let side = d.unit().map(V2::left);
+    // Where along the line the roof in its own plane lies beside it: on
+    // each side, the stretches of the line that the pieces' parts in a
+    // band `BESIDE_EPS` wide beside it span (the pieces are convex), each
+    // run of them that touches one another counted where the roof reaches
+    // `BESIDE_EPS` from the line somewhere along it (a sliver narrower than
+    // that the join leaves along an edge is no roof, as a point that far
+    // beside the line says). Asked of the whole band, not of a point
+    // beside the middle of a stretch, so that where the face beside a line
+    // narrows to a corner its last stretch keeps its roof wherever the join
+    // cuts the line (review own-core-45 MATH-004: 1.04 mm of eave went at
+    // a corner of 10.65 degrees in one pose). (The ends are no cuts: where
+    // the roof beside a line begins or ends a side of a piece crosses it,
+    // and a cut there already.)
+    let mut roofed: Vec<(f64, f64)> = Vec::new();
+    if let Some(n) = side {
+        let along = |q: V2| (q - p0).dot(d) / d.dot(d);
+        for w in [BESIDE_EPS, -BESIDE_EPS] {
+            let band: Poly = if w > 0.0 {
+                vec![p0, p1, p1 + n * w, p0 + n * w]
+            } else {
+                vec![p0, p0 + n * w, p1 + n * w, p1]
+            }
+            .into_iter()
+            .map(|q| (q, Tag::Inner))
+            .collect();
+            // The stretches of the band, and those where the roof reaches
+            // across it (its far side, the line moved by `w`).
+            let (mut runs, mut far): (Vec<(f64, f64)>, Vec<(f64, f64)>) = (Vec::new(), Vec::new());
+            for (piece, _) in &near {
+                let plane = &piece.plane;
+                if (plane.at(p0) - l.a[2]).abs() > SURFACE_EPS
+                    || (plane.at(p1) - l.b[2]).abs() > SURFACE_EPS
+                {
+                    continue;
+                }
+                let poly: Poly = piece.plan.iter().map(|q| (*q, Tag::Inner)).collect();
+                let c = common(&poly, &band);
+                if c.is_empty() {
+                    continue;
+                }
+                let span_of = |pts: &mut dyn Iterator<Item = V2>| {
+                    pts.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), q| {
+                        let t = along(q);
+                        (lo.min(t), hi.max(t))
+                    })
+                };
+                runs.push(span_of(&mut c.iter().map(|(q, _)| *q)));
+                // Where the piece meets the band's far side.
+                let edge: Vec<V2> = c
+                    .iter()
+                    .map(|(q, _)| *q)
+                    .filter(|q| (n.dot(*q - p0) - w).abs() <= 4.0 * POINT_EPS)
+                    .collect();
+                if !edge.is_empty() {
+                    far.push(span_of(&mut edge.into_iter()));
+                }
+            }
+            // (Pieces side by side touch to the rounding of their cuts.)
+            let gap = 8.0 * POINT_EPS / len3;
+            runs.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut merged: Vec<(f64, f64)> = Vec::new();
+            for r in runs {
+                match merged.last_mut() {
+                    Some(last) if r.0 <= last.1 + gap => last.1 = last.1.max(r.1),
+                    _ => merged.push(r),
+                }
+            }
+            // Of each run: where the roof reaches across the band, and
+            // between and beyond those stretches what is narrower over no
+            // more than `DRAWN_EPS` (where the face narrows to a corner of
+            // more than a degree); narrower than that over more is a strip
+            // of no roof.
+            far.sort_by(|a, b| a.0.total_cmp(&b.0));
+            for r in merged {
+                let mut wide: Vec<(f64, f64)> = Vec::new();
+                for f in far.iter().filter(|f| f.0 <= r.1 + gap && f.1 >= r.0 - gap) {
+                    let f = (f.0.max(r.0), f.1.min(r.1));
+                    match wide.last_mut() {
+                        Some(last) if f.0 <= last.1 + gap => last.1 = last.1.max(f.1),
+                        _ => wide.push(f),
+                    }
+                }
+                let short = |a: f64, b: f64| (b - a) * len3 <= DRAWN_EPS + SURFACE_EPS;
+                let mut at = r.0;
+                for (k, f) in wide.iter().enumerate() {
+                    let from = if short(at, f.0) { at } else { f.0 };
+                    let mut to = f.1;
+                    if k + 1 == wide.len() && short(f.1, r.1) {
+                        to = r.1;
+                    }
+                    roofed.push((from, to));
+                    at = f.1;
+                }
+            }
+        }
+    }
     cuts.retain(|t| t.is_finite() && *t >= 0.0 && *t <= 1.0);
     cuts.sort_by(f64::total_cmp);
-    let side = d.unit().map(V2::left);
     let mut out: Vec<(f64, f64)> = Vec::new();
     // Whether each piece near the line lies just beside the point, to
     // its left and to its right: asked once at each point, and only of a
@@ -2570,16 +2666,7 @@ fn seen(
         };
         // No line without a roof beside it, and of a dormer only what
         // lies above the roof it stands on.
-        let bare = || {
-            side.is_some_and(|n| {
-                !(0..near.len()).any(|i| {
-                    let plane = &near[i].0.plane;
-                    (plane.at(p0) - l.a[2]).abs() <= SURFACE_EPS
-                        && (plane.at(p1) - l.b[2]).abs() <= SURFACE_EPS
-                        && (beside(i, 0, n) || beside(i, 1, n))
-                })
-            })
-        };
+        let bare = || side.is_some() && !roofed.iter().any(|&(lo, hi)| lo <= m && m <= hi);
         let under = parts
             .get(me)
             .and_then(|pa| pa.above)
