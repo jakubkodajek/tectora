@@ -1687,12 +1687,25 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   building passes it: one ridge, not a ridge and a gutter); of one kind
   the line its roof has alone stays. Two lines a roof has alone are its
   own (`MODEL-010`), and two lines where its faces end on others bound a
-  strip of its own roof (two dormer walls 3 mm apart): both stay. Lines
+  strip of its own roof (two dormer walls 3 mm apart): both stay.
+  Decided, not built (review own-core-43 GAP-MATH-003): two such
+  abutments parallel within `DRAWN_EPS` of each other over more than
+  `DRAWN_EPS` bound a strip narrower than drawn: it is not built and they
+  are one `WS`. Two gable dormers of a hip house (12 x 9 m at 25 degrees
+  from 3 m, 0.5 m overhang) with their fronts on x = 0.794 from y = 3.999
+  to 6.399 and from 6.4 to 8.8, cheeks at 55 degrees from 4.982 m, running
+  west to the eave outline x = -0.5: their facing walls on y = 6.399 and
+  6.4 each give a `WS` along the house's west plane `3 + tan 25 (x +
+  0.5)`, from the fronts (x = 0.794, 3.603402) down to the eave outline
+  (x = -0.5, 3), 1.294 / cos 25 = 1.427771 m, and an eave piece of 1 mm
+  between them; the decided roof has one `WS` of 1.427771 m there and no
+  eave piece. Lines
   that lie on each other, within `SURFACE_EPS`, are one over any length,
   also over less than `DRAWN_EPS`, of two buildings or of one. Open: an
   edge of a roof (an eave, a verge) beside a line where another roof ends
-  on it (an eave beside a wall abutment, two eaves side by side) is not
-  compared, and both are booked.
+  on it farther than `SURFACE_EPS` from it (an eave beside a wall
+  abutment) is not compared, and both are booked; two eaves side by side
+  within `DRAWN_EPS` are (below).
   What is drawn farther apart is built as drawn. A face is one surface with
   an earlier building's only where that building's face is counted, so
   that no plan is left without a roof; a face that lies within a later
@@ -2087,7 +2100,21 @@ end, which gives up the raised ends of this rule. To be decided.
   cheeks in some poses). A line on the side of the dormer's solid lies
   on it, not in it, also where that side is the end of the dormer's roof
   on its building's eave outline: the solid hides a line only where it
-  lies on both sides of it. What stays keeps its faces
+  lies on both sides of it, asked where the line runs along such a side
+  (a line crossing a wall at a small angle is hidden from where it
+  crosses it). Open (review own-core-43 GAP-MATH-004): no rule decides
+  whether a dormer's solid reaches down through the overhang it stands
+  on. Seed 60078 (`own_joined.rs::a_wall_abutment_under_the_overhang_a_dormer_stands_on_stays_in_every_pose`):
+  building B's west plane ends on the house's wall x = 10 under the
+  house's 0.5 m overhang, at 3.112, from y = 0.574 to 5.254; a gable
+  dormer 2.4 m wide, turned by 16.4 degrees, stands on that overhang, its
+  cheek walls crossing x = 10 at y = 2.366 and 4.868 (2.4 / cos 16.4 =
+  2.502 m apart). Read as built (A, the sentence above: what is under the
+  overhang is not under the dormer): WH 4.680 m whole. Read as a solid
+  down to the ground within its walls (B): WH 4.680 - 2.502 = 2.178 m in
+  two pieces, y 0.574 to 2.366 and 4.868 to 5.254. Reading A is what the
+  own core gives, in every pose since MATH-002; B is not built.
+  What stays keeps its faces
   and its lines, and the dormer's footprint is the plan it takes, for one
   building or several: where the roof seen from above changed, point by
   point (a face left under the roof the dormer took is in it, the part of
