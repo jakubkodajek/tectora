@@ -727,7 +727,7 @@ fn from_corners(groups: &mut [Group]) {
 /// An overhang that reaches a facing eave line or the facing wall within
 /// `DRAWN_EPS` meets it (MODEL-002): within `DRAWN_EPS` is the same
 /// place. Where the sides of a recess (inside corners at both ends of its
-/// back, the sides facing each other) have overhangs that together come
+/// back, one wall or several in one line, the sides facing each other) have overhangs that together come
 /// within `DRAWN_EPS` of their distance apart, the two are put on each
 /// other, each in its share, so that the recess is the same whether they
 /// were drawn short of each other, on each other or past.
@@ -738,9 +738,28 @@ fn meet_facing(groups: &mut [Group]) {
     }
     for g in 0..m {
         crate::work::tick(1);
-        let (p, q) = ((g + m - 1) % m, (g + 1) % m);
+        // The back: `g` and the walls after it in its line, so that a
+        // back drawn as several walls is one back, whatever their
+        // overhangs (math review own-core-46, MATH-006).
+        let mut last = g;
+        loop {
+            let j = (last + 1) % m;
+            let (w, o) = (&groups[g], &groups[j]);
+            if j == (g + m - 1) % m
+                || o.point
+                || !same_direction(w.u, o.u)
+                || w.u.left().dot(o.a - w.a).abs() > POINT_EPS
+            {
+                break;
+            }
+            last = j;
+        }
+        let (p, q) = ((g + m - 1) % m, (last + 1) % m);
+        if p == q {
+            continue;
+        }
         let (w, a, b) = (&groups[g], &groups[p], &groups[q]);
-        let inside = a.u.cross(w.u) < -PARALLEL_EPS && w.u.cross(b.u) < -PARALLEL_EPS;
+        let inside = a.u.cross(w.u) < -PARALLEL_EPS && groups[last].u.cross(b.u) < -PARALLEL_EPS;
         let facing = (a.u + b.u).len() <= PARALLEL_EPS;
         let apart = a.u.left().dot(b.a - a.a).abs();
         let both = a.overhang + b.overhang;

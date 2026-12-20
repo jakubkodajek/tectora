@@ -74,7 +74,13 @@ come that close to the distance between the sides, they are put on each
 other (each in its share), so the recess is the same whether they were
 drawn short of each other, on each other or past (by less than
 `DRAWN_EPS`), and the closure above decides; for such a roof the plate
-oracle (`MODEL-017`) does not apply.
+oracle (`MODEL-017`) does not apply. The back of such a recess may be
+several walls in one line: a recess or a courtyard that the overhangs
+leave narrower than `DRAWN_EPS` is closed, in every pose (decided
+2026-12-20; math review own-core-46, MATH-006: with a back of two walls
+in one line, a slot from 2e-7 m to 5 mm wide was built as a recess or a
+courtyard, eaves 35.9 or 36.8 where the closed roof has 32). Gate against the roofs before: none of 54,000
+plates and 30,000 mixed roofs changed.
 Every roof plane starts on its wall's eave line. With one pitch and
 one eave height the roof is therefore the roof of the eave outline whatever
 the overhangs are, and its area is the outline's area over the cosine.
@@ -101,6 +107,7 @@ DACAD's core instead keeps each wall upright to its own wall top
 - Oracle: `crates/tectora-roof/tests/invariance.rs::a_recess_the_overhangs_just_close_from_every_corner`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::a_notch_the_overhangs_just_close_gives_the_same_roof_turned`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::an_overhang_that_reaches_the_facing_wall_closes_the_notch_within_drawn_eps`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_recess_or_courtyard_narrower_than_drawn_eps_is_closed_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_courtyard_the_overhangs_close_is_roofed_round`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_courtyard_whose_roof_does_not_come_out_is_refused_by_name`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_courtyard_the_overhangs_close_is_roofed_round_by_the_own_core`

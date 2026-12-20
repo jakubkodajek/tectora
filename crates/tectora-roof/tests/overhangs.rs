@@ -6216,3 +6216,88 @@ fn a_plane_of_two_walls_that_catches_up_with_a_gables_line_goes_on_over_it_in_ev
         );
     }
 }
+
+/// Math review own-core-46, MATH-006 (MODEL-002, decided 2026-12-20): a
+/// recess or a courtyard that the overhangs leave narrower than
+/// `DRAWN_EPS` is closed, in every pose. The house `[0, 8] x [0, 6]`, a
+/// notch `[3, 5] x [0, 3]` in its south side; every wall 45 degrees with
+/// its eave at 3. Courtyard: the notch's sides `(3, 0)-(3, 1)` and
+/// `(5, 1)-(5, 0)` have overhangs of 1 and close its mouth on `x = 4`;
+/// `(3, 1)-(3, 3)` and `(5, 3)-(5, 1)` have `1 - w/2` and leave a slot
+/// `w` wide between `x = 4 - w/2` and `4 + w/2`; the back `(3, 3)-(4, 3)`
+/// and `(4, 3)-(5, 3)` has 0 and 0.1, the house 0.5. Open slot: the
+/// notch `[3, 5] x [0, 2]`, its west side's overhang 1 (eave line
+/// `x = 4`), its east side's `1 - g` (eave line `x = 4 + g`), the back
+/// `(3, 2)-(4, 2)` and `(4, 2)-(5, 2)` with 0 and 0.1. For `w` and `g`
+/// from a micrometre to 4 mm the eave outline is the rectangle `[-0.5,
+/// 8.5] x [-0.5, 6.5]`, 9 by 7, with one pitch and one eave height: its
+/// hipped roof, area `63·√2`, eaves `2·(9 + 7) = 32`, the ridge
+/// `9 - 7 = 2` long at `3 + 3.5`. Before, from 2e-7 m on the slot was
+/// built as a recess or a courtyard (eaves 35.9 or 36.8).
+#[test]
+fn a_recess_or_courtyard_narrower_than_drawn_eps_is_closed_in_every_pose() {
+    let s2 = 2f64.sqrt();
+    for w in [1e-6, 1e-4, 4e-3] {
+        let pts = [
+            (0.0, 0.0),
+            (3.0, 0.0),
+            (3.0, 1.0),
+            (3.0, 3.0),
+            (4.0, 3.0),
+            (5.0, 3.0),
+            (5.0, 1.0),
+            (5.0, 0.0),
+            (8.0, 0.0),
+            (8.0, 6.0),
+            (0.0, 6.0),
+        ];
+        let o = [
+            0.5,
+            1.0,
+            1.0 - w / 2.0,
+            0.0,
+            0.1,
+            1.0 - w / 2.0,
+            1.0,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+        ];
+        let defs: Vec<_> = o.iter().map(|&v| (eave(45.0, 3.0), v)).collect();
+        for (pose, r, _, _) in every_pose_of(&pts, &defs) {
+            let r = r.unwrap_or_else(|e| panic!("courtyard {w}, {pose}: {e:?}"));
+            let mut k = Case::new(format!("courtyard {w}, {pose}"));
+            k.eq("area", r.area(), 63.0 * s2);
+            k.len(&r, Eave, 32.0);
+            k.len(&r, Ridge, 2.0);
+            let mut rep = Report::default();
+            rep.add(k);
+            rep.finish("courtyard narrower than DRAWN_EPS");
+        }
+        let g = w;
+        let pts = [
+            (0.0, 0.0),
+            (3.0, 0.0),
+            (3.0, 2.0),
+            (4.0, 2.0),
+            (5.0, 2.0),
+            (5.0, 0.0),
+            (8.0, 0.0),
+            (8.0, 6.0),
+            (0.0, 6.0),
+        ];
+        let o = [0.5, 1.0, 0.0, 0.1, 1.0 - g, 0.5, 0.5, 0.5, 0.5];
+        let defs: Vec<_> = o.iter().map(|&v| (eave(45.0, 3.0), v)).collect();
+        for (pose, r, _, _) in every_pose_of(&pts, &defs) {
+            let r = r.unwrap_or_else(|e| panic!("slot {g}, {pose}: {e:?}"));
+            let mut k = Case::new(format!("slot {g}, {pose}"));
+            k.eq("area", r.area(), 63.0 * s2);
+            k.len(&r, Eave, 32.0);
+            k.len(&r, Ridge, 2.0);
+            let mut rep = Report::default();
+            rep.add(k);
+            rep.finish("slot narrower than DRAWN_EPS");
+        }
+    }
+}
