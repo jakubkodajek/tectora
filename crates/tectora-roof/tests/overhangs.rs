@@ -6721,8 +6721,8 @@ fn a_recess_with_a_jog_or_a_facing_pair_at_its_mouth_closes_within_drawn_eps_in_
 /// at 45 degrees, eave 3, overhang 1 (eave line `y = 7`, the plane `z =
 /// 10 - y`, at 4 over `y = 6`), and `(5, 6)-(0, 6)` at 60 degrees with no
 /// overhang and its eave at 4, so its plane starts on `y = 6` at the
-/// height the plane `10 - y` arrives there. The 60 degree plane ends; `10
-/// - y` goes on over its stretch too and meets the south plane in the
+/// height the plane `10 - y` arrives there. The 60 degree plane ends;
+/// `10 - y` goes on over its stretch too and meets the south plane in the
 /// ridge `y = 3` at 7, from `x = 0` to 10. Plan: the south plane `10 x
 /// 4 = 40`, the north plane `5 x 4 + 5 x 3 = 35`; area `75·√2`. With the
 /// eave a millimetre lower the 60 degree plane is caught up with just
