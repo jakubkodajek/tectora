@@ -2179,9 +2179,14 @@ end, which gives up the raised ends of this rule. To be decided.
   on its building's eave outline: the solid hides a line only where it
   lies on both sides of it, asked where the line runs along such a side
   (a line crossing a wall at a small angle is hidden from where it
-  crosses it). Open (review own-core-43 GAP-MATH-004): no rule decides
-  whether a dormer's solid reaches down through the overhang it stands
-  on. Seed 60078 (`own_joined.rs::a_wall_abutment_under_the_overhang_a_dormer_stands_on_stays_in_every_pose`):
+  crosses it). Decided (review own-core-43 GAP-MATH-004, reading A): a
+  dormer's solid does not reach down through the overhang it stands on;
+  of a dormer there is only what lies above its host plane, and what lies
+  under an overhang stays (review own-core-44: an overhang is surface
+  only, so under the dormer's roof outside the wall is air and the other
+  roof meets the wall along all of its width, as a captured roof of
+  DACAD's books a gutter where a neighbour's overhang meets the roof and
+  the rear abutment on the wall under that overhang). Seed 60078 (`own_joined.rs::a_wall_abutment_under_the_overhang_a_dormer_stands_on_stays_in_every_pose`):
   building B's west plane ends on the house's wall x = 10 under the
   house's 0.5 m overhang, at 3.112, from y = 0.574 to 5.254; a gable
   dormer 2.4 m wide, turned by 16.4 degrees, stands on that overhang, its
@@ -2190,7 +2195,14 @@ end, which gives up the raised ends of this rule. To be decided.
   overhang is not under the dormer): WH 4.680 m whole. Read as a solid
   down to the ground within its walls (B): WH 4.680 - 2.502 = 2.178 m in
   two pieces, y 0.574 to 2.366 and 4.868 to 5.254. Reading A is what the
-  own core gives, in every pose since MATH-002; B is not built.
+  own core gives, in every pose since MATH-002; B is not built. Above
+  the host plane B's face is in the dormer's solid: east of x = 10.17,
+  where B's plane `3 + tan 35 (x - 9.84)` rises above the overhang
+  `3 + tan 35 (10.5 - x)`, it ends on the dormer's cheek (WS 0.4144 m)
+  and on the dormer's upright end on the eave outline x = 10.5 at
+  3.4621, a wall standing from there up to the dormer's eaves at 5.405:
+  a rear abutment, WH 1.936 m, 0.33 m from the gutter on x = 10.17, two
+  edges of B's face, each booked once (review own-core-44 GAP-MATH-001).
   What stays keeps its faces
   and its lines, and the dormer's footprint is the plan it takes, for one
   building or several: where the roof seen from above changed, point by
