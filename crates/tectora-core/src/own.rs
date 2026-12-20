@@ -2616,17 +2616,19 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
 
 /// The lines of one part's result whole: pieces of one code that lie on
 /// one straight line in space (within `PIECE_EPS`, the longer one's
-/// line) and share an end (within `PIECE_EPS`) are one line, from the
+/// line) and share an end (within `PIECE_EPS`), or overlap with the one
+/// going on past the other's end, are one line, from the
 /// one's far end to the other's, measured along its longest piece,
 /// wherever the join parted them and whatever faces lie beside each piece
 /// (MODEL-025; review own-core-43 MATH-005 and MATH-007). The count of a
 /// code is then its straight lines; its length is unchanged but for the
 /// gaps of up to `PIECE_EPS` the join left between the pieces. A piece
-/// that lies over another rather than going on from its end is not
-/// joined to it; joined to both through a third piece, the set is one line
+/// that lies wholly over another rather than going on from or past its
+/// end is not joined to it; joined to both through a third piece, the set is one line
 /// from its lowest to its highest end (a piece left doubled counts once).
-/// Each line stays where its first piece was in the list. The ends are paired by a sweep in x, so the work grows with the
-/// pairs of ends within `PIECE_EPS`, not with all pairs of lines.
+/// Each line stays where its first piece was in the list. The pieces are paired by a sweep of
+/// their runs in x, so the work grows with the pairs whose boxes meet, not
+/// with all pairs of lines.
 fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
     use tectora_roof::join::PIECE_EPS;
     use tectora_roof::predicates::POINT_EPS;
@@ -2665,7 +2667,13 @@ fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
             return false;
         }
         let (lo, hi) = (ta.min(tb), ta.max(tb));
-        lo >= n - PIECE_EPS || hi <= PIECE_EPS
+        // From the end or overlapping it, and on past it (review
+        // own-core-45 MATH-002: pieces the join left overlapping by half
+        // a millimetre stayed two, by pose).
+        (lo - n).abs() <= PIECE_EPS
+            || hi.abs() <= PIECE_EPS
+            || (lo <= n + PIECE_EPS && hi > n + PIECE_EPS)
+            || (hi >= -PIECE_EPS && lo < -PIECE_EPS)
     };
     // Both lie on the longer one's line.
     let in_line = |x: &RoofLine, y: &RoofLine| {
@@ -2687,34 +2695,40 @@ fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
         }
         i
     }
-    let mut ends: Vec<([f64; 3], usize)> = lines
-        .iter()
-        .enumerate()
-        .filter(|(_, l)| usable(l))
-        .flat_map(|(i, l)| [(l.a, i), (l.b, i)])
-        .collect();
-    ends.sort_by(|p, q| p.0[0].total_cmp(&q.0[0]));
-    for k in 0..ends.len() {
-        let (p, i) = ends[k];
-        for &(q, j) in ends[k + 1..]
-            .iter()
-            .take_while(|e| e.0[0] - p[0] <= PIECE_EPS)
-        {
+    // The pairs asked: two pieces of one code whose boxes meet, by a sweep
+    // of their runs in x (the work grows with the pairs of pieces whose
+    // runs overlap, not with all pairs of lines).
+    let run = |l: &RoofLine, k: usize| (l.a[k].min(l.b[k]), l.a[k].max(l.b[k]));
+    let mut runs: Vec<usize> = (0..n).filter(|&i| usable(&lines[i])).collect();
+    runs.sort_by(|&i, &j| run(&lines[i], 0).0.total_cmp(&run(&lines[j], 0).0));
+    for (k, &i) in runs.iter().enumerate() {
+        let x = &lines[i];
+        let (_, xhi) = run(x, 0);
+        for &j in &runs[k + 1..] {
+            let y = &lines[j];
+            if run(y, 0).0 > xhi + PIECE_EPS {
+                break;
+            }
             crate::work::tick(1);
-            if i != j && len(sub(p, q)) <= PIECE_EPS && runs_on(&lines[i], &lines[j]) {
-                let (x, y) = (find(&mut root, i), find(&mut root, j));
-                // A piece shorter than PIECE_EPS lies on every line
-                // through its end: two sets are one only where their
-                // longest pieces lie on one line, so such a piece never
-                // joins two lines at an angle.
-                if x == y || !in_line(&lines[longest[x]], &lines[longest[y]]) {
-                    continue;
-                }
-                let (keep, gone) = (x.min(y), x.max(y));
-                root[gone] = keep;
-                if lines[longest[gone]].length() > lines[longest[keep]].length() {
-                    longest[keep] = longest[gone];
-                }
+            let apart = |c: usize| {
+                let ((a0, a1), (b0, b1)) = (run(x, c), run(y, c));
+                b0 > a1 + PIECE_EPS || a0 > b1 + PIECE_EPS
+            };
+            if apart(1) || apart(2) || !runs_on(x, y) {
+                continue;
+            }
+            let (x, y) = (find(&mut root, i), find(&mut root, j));
+            // A piece shorter than PIECE_EPS lies on every line
+            // through its end: two sets are one only where their
+            // longest pieces lie on one line, so such a piece never
+            // joins two lines at an angle.
+            if x == y || !in_line(&lines[longest[x]], &lines[longest[y]]) {
+                continue;
+            }
+            let (keep, gone) = (x.min(y), x.max(y));
+            root[gone] = keep;
+            if lines[longest[gone]].length() > lines[longest[keep]].length() {
+                longest[keep] = longest[gone];
             }
         }
     }
@@ -3981,6 +3995,30 @@ mod tests {
         assert_eq!(whole.len(), 2, "{whole:?}");
         let total: f64 = whole.iter().map(RoofLine::length).sum();
         assert!((total - 1.5).abs() < 1e-12, "{whole:?}");
+    }
+
+    /// MODEL-025 (review own-core-45 MATH-002, the harness job 12886): a
+    /// piece that overlaps another and goes on past its end is one line
+    /// with it, from the one's far end to the other's. Eaves
+    /// (0,0,0)-(1,0,0) and (0.9995,0.000007,0)-(1.003,0.000007,0), 7 µm
+    /// beside its line and overlapping it by 0.5 mm: one line from x = 0
+    /// to 1.003, 1.003 m long (by hand: the union of [0, 1] and
+    /// [0.9995, 1.003]); not a line of 1 m and one of 3.5 mm, which the
+    /// stub rule would then drop. The same with the pieces the other way
+    /// round and in the other order.
+    #[test]
+    fn a_piece_overlapping_another_past_its_end_is_one_line_with_it() {
+        let eave = |a: [f64; 3], b: [f64; 3]| RoofLine::new(LineKind::Eave, a, b);
+        let long = ([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+        let short = ([0.9995, 0.000_007, 0.0], [1.003, 0.000_007, 0.0]);
+        for lines in [
+            vec![eave(long.0, long.1), eave(short.0, short.1)],
+            vec![eave(short.1, short.0), eave(long.1, long.0)],
+        ] {
+            let whole = whole_roof_lines(lines);
+            assert_eq!(whole.len(), 1, "{whole:?}");
+            assert!((whole[0].length() - 1.003).abs() < 1e-9, "{whole:?}");
+        }
     }
 
     /// MATH-005, MODEL-025: a plan with many holes is cut into outlines

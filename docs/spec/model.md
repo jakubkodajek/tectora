@@ -2648,8 +2648,14 @@ roof what lies over the other's eave outline.
 So is a line: in the result a roof line is whole. Pieces of one code in
 one part that lie on one straight line in space (within `PIECE_EPS` of
 the longer one's line) and share an end (within `PIECE_EPS`), the one
-going on from the other's end, are one line (a piece lying over another
-is not a piece of it);
+going on from the other's end, or overlap, the one going on past the
+other's end, are one line (a piece lying wholly over another is not a
+piece of it; review own-core-45 MATH-002: in the harness job 12886, mirrored,
+`seen` hid a dormer's cheek eave from 0.53 mm later than as drawn, where the
+face beside it is a sliver narrower than `BESIDE_EPS` and its middle is
+asked at another point by pose, so the eave piece of the dormer beside it,
+3.5 mm on the same line, overlapped it; the two stayed two lines and the
+short one went as a stub, 2.97 mm of eave by pose);
 a piece shorter than that lies on every line through its end, so it
 joins one line and never two that meet at an angle (pieces are one only
 where the longest of each lie on one line). `PIECE_EPS` (10 µm) is the one
@@ -2703,3 +2709,5 @@ plane (seed 64182), which some poses booked and others not.
 - Oracle: `crates/tectora-core/src/own.rs::a_piece_lying_over_another_is_not_joined_to_it`
 - Oracle: `crates/tectora-roof/src/join.rs::pieces_of_a_valley_a_fraction_of_a_micrometre_apart_are_one_valley`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_line_no_longer_than_drawn_is_no_line_in_every_pose`
+- Oracle: `crates/tectora-core/src/own.rs::a_piece_overlapping_another_past_its_end_is_one_line_with_it`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::pieces_of_a_line_that_overlap_are_one_line_in_every_pose`

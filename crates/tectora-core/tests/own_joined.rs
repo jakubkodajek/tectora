@@ -4574,3 +4574,76 @@ fn a_dormer_end_exactly_drawn_eps_above_the_roof_is_no_end_in_every_pose() {
         assert!(ends.is_empty(), "{pose}: {ends:?}");
     }
 }
+
+/// MODEL-025, MODEL-012 (review own-core-45 MATH-002, the harness job
+/// 12886): pieces of one line that overlap are one line, so a short piece
+/// is not dropped as a stub where it goes on past a longer piece of its
+/// line. A gable house of 14 x 9 m at 30 degrees from 3 m, no overhang;
+/// three dormers on its north plane, every cheek at 45 degrees from 4.248
+/// m turned to 0.9861073 rad, fronts 1.5 m wide with 0.2 m overhang
+/// (dormers 0 and 1 at 20 degrees, dormer 2 a gable). Dormer 1's first
+/// cheek eave runs on in line with dormer 2's (7 µm apart), over the
+/// fronts' overhang. Mirrored, the join left dormer 2's eave piece ending
+/// 0.526 mm past the start of dormer 1's piece of 3.487 mm: the two
+/// overlapped, stayed two lines, and the stub rule dropped the short one,
+/// 2.966 mm of eave less than as drawn (where they touch and are one).
+/// The eaves, their count and their total length, are the same in every
+/// pose (within 1 µm, the rounding of a pose). (The roof's hips and
+/// gutters still differ by 0.29 mm moved and turned 37 degrees: a piece
+/// of 0.28 mm at the node where the cheeks meet is parted from its line
+/// by 11 µm that `seen` hides as the middle of one surface, by pose; not
+/// this rule.)
+#[test]
+fn pieces_of_a_line_that_overlap_are_one_line_in_every_pose() {
+    let a = 0.986_107_347_670_565_3;
+    let b = 4.127_700_001_260_358;
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 30.0, 3.0, 0.0),
+        (14.0, 0.0, 90.0, 3.0, 0.0),
+        (14.0, 9.0, 30.0, 3.0, 0.0),
+        (0.0, 9.0, 90.0, 3.0, 0.0),
+    ];
+    let dormer = |x0: f64, y0: f64, x1: f64, y1: f64, front: f64| -> Vec<DormerWall> {
+        vec![
+            (x0, y0, 45.0, 4.248, 0.0, Some(a)),
+            (x0, y0, front, 4.248, 0.2, None),
+            (x1, y1, 45.0, 4.248, 0.0, Some(b)),
+        ]
+    };
+    let d0 = dormer(11.903, 6.244, 10.652, 7.072, 20.0);
+    let d1 = dormer(10.653, 7.071, 9.402, 7.899, 20.0);
+    let d2 = dormer(10.929, 7.488, 9.678, 8.316, 90.0);
+    let p = job_of(
+        &[house],
+        &[
+            (&d0, (10.652, 7.072)),
+            (&d1, (9.402, 7.899)),
+            (&d2, (9.678, 8.316)),
+        ],
+    );
+    let of = |q: &tectora_core::Project| {
+        let g = generate_project(q).expect("the own core calculates the roof");
+        let mut out: BTreeMap<String, (usize, f64)> = BTreeMap::new();
+        for l in g.iter().flat_map(|g| &g.lines) {
+            let code = match l.dacad_code() {
+                "OL" | "OR" => "O",
+                c => c,
+            };
+            let e = out.entry(code.to_string()).or_default();
+            e.0 += 1;
+            e.1 += l.length();
+        }
+        out
+    };
+    let drawn = of(&p);
+    for pose in ["moved", "turned", "turned90", "mirrored"] {
+        let posed = of(&in_pose(&p, pose));
+        for (code, (n, len)) in drawn.iter().filter(|(c, _)| *c == "T") {
+            let (m, l) = posed[code];
+            assert!(
+                *n == m && (len - l).abs() < 1e-6,
+                "{pose} {code}: {n} lines {len} as drawn, {m} lines {l}"
+            );
+        }
+    }
+}
