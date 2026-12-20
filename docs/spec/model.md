@@ -1777,9 +1777,11 @@ one eave, and what is left of one beyond the other's end, no more than
 
 Within a tolerance, in this rule, is no more than the tolerance and
 `SURFACE_EPS`: a roof drawn exactly the tolerance apart (two eaves 5 mm
-apart, a dormer end 5 mm above the roof) lies within it, so rounding,
-which differs from pose to pose, does not decide it (review own-core-43
-GAP-MATH-001, decided).
+apart, an eave 5 mm above a roof, two lines side by side 5 mm apart, a
+wall step of 5 mm, a dormer end 5 mm above the roof or a dormer top
+`DORMER_ABOVE_TOL` above its building's, `MODEL-020`) lies within it, so
+rounding, which differs from pose to pose, does not decide it (review
+own-core-43 GAP-MATH-001, decided).
 
 The buildings may be given in any order: only what two roofs share is
 reported with the first of them.
@@ -1873,6 +1875,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_with_no_roof_left_beside_it_is_gone_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::two_eaves_of_two_roofs_a_micrometre_apart_are_one_eave_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::two_eaves_drawn_apart_exactly_drawn_eps_are_one_eave_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_exactly_drawn_eps_above_a_roof_is_a_gutter_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_gutter_whose_face_is_not_built_gives_way_to_the_wall_abutment_in_every_pose`
 - Oracle: `crates/tectora-roof/src/join.rs::of_two_verges_with_faces_as_large_the_lower_faces_stays`
 - Oracle: `crates/tectora-roof/src/join.rs::lines_side_by_side_over_less_than_drawn_stay_two`
@@ -2050,7 +2053,7 @@ dormer's top, the highest point of its roof taken alone above its host
 (whatever other dormers leave of it, so that it does not depend on the
 pose), above the highest point of its building's roof without dormers,
 reported over
-`DORMER_ABOVE_TOL` (0.05 m); the own core tells it on that dormer (its
+`DORMER_ABOVE_TOL` (0.05 m; exactly that is within it, `MODEL-018`); the own core tells it on that dormer (its
 text names the dormer and says the area and lines are as built), and
 the check after the calculation does not tell it again for the building
 (a dormer top 8.5 m on a roof whose top is 7 m: 1.5 m, whatever its end
@@ -2185,6 +2188,7 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_above_the_roof_over_less_than_drawn_is_no_finding`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_leaving_another_dormer_at_its_corner_is_as_high_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_top_is_told_against_the_building_top_it_covers`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_top_exactly_the_tolerance_above_the_roof_is_no_finding_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_with_a_sliver_of_roof_has_a_roof`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wall_abutment_on_the_wall_a_dormer_ends_on_stays_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wall_abutment_under_the_overhang_a_dormer_stands_on_stays_in_every_pose`

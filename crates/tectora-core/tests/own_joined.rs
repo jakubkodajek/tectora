@@ -2121,6 +2121,109 @@ fn a_dormer_top_is_told_against_the_building_top_it_covers() {
     }
 }
 
+/// MODEL-020, MODEL-018 (review own-core-43 GAP-MATH-001, decided; seed
+/// 66085): a dormer whose top stands exactly `DORMER_ABOVE_TOL` above its
+/// building's top stands within it: no finding, in every pose. The lean-to
+/// of the test above (top `3 + 6 s`), the gable dormer's cheeks from
+/// `e = 2.05 + 6 s` = 5.514102 m: its top `e + 1` is 0.05 m above the
+/// building's top. A dormer a tenth of a millimetre higher is told, 0.0501.
+#[test]
+fn a_dormer_top_exactly_the_tolerance_above_the_roof_is_no_finding_in_every_pose() {
+    use tectora_core::check::WarningKind;
+    let s = 30f64.to_radians().tan();
+    for (rise, want) in [(0.0, None), (0.0001, Some(0.0501))] {
+        let e = 2.05 + 6.0 * s + rise;
+        let p = job_of(
+            &[&[
+                (0.0, 0.0, 30.0, 3.0, 0.0),
+                (8.0, 0.0, 90.0, 3.0, 0.0),
+                (4.0, 6.0, 90.0, 3.0, 0.0),
+            ]],
+            &[(&gable_dormer((3.2, 3.0), (5.2, 3.0), e), (5.2, 3.0))],
+        );
+        for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+            let q = if pose == "drawn" {
+                p.clone()
+            } else {
+                in_pose(&p, pose)
+            };
+            let g = generate_project(&q).expect("the own core calculates the roof");
+            let above: Vec<f64> = g
+                .iter()
+                .flat_map(|g| &g.warnings)
+                .filter(|w| w.kind == WarningKind::DormerAboveRoof)
+                .map(|w| w.value)
+                .collect();
+            match want {
+                None => assert!(above.is_empty(), "{rise} {pose}: {above:?}"),
+                Some(v) => {
+                    assert_eq!(above.len(), 1, "{rise} {pose}: {above:?}");
+                    assert!((above[0] - v).abs() < 1e-6, "{rise} {pose}: {above:?}");
+                }
+            }
+        }
+    }
+}
+
+/// MODEL-018 (review own-core-43 GAP-MATH-001, decided; seed 85529): an
+/// eave exactly `DRAWN_EPS` above the roof of another building that rises
+/// away from it lies on it as drawn, a gutter, and the wall step under it
+/// is the same line, in every pose. An L-shaped hip house at 45 degrees
+/// from 3 m, no overhangs (east plane of its wing `3 + (12 - x)`, from its
+/// hip at y = 12 - x); a block of 4 x 5 m from (11.005, -1.531), hips at 45
+/// degrees from 4 m, no overhang. The block's west eave on x = 11.005 at
+/// 4 m lies 5 mm above the house's east plane (3.995) from the hip, y =
+/// 0.995, to its corner y = 3.469: a gutter (S) of 2.474 m, and no wall
+/// abutment (WH) beside it; south of the hip it is an eave (T), 2.526 m.
+#[test]
+fn an_eave_exactly_drawn_eps_above_a_roof_is_a_gutter_in_every_pose() {
+    let p = job_of(
+        &[
+            &[
+                (0.0, 0.0, 45.0, 3.0, 0.0),
+                (12.0, 0.0, 45.0, 3.0, 0.0),
+                (12.0, 9.0, 45.0, 3.0, 0.0),
+                (7.0, 9.0, 45.0, 3.0, 0.0),
+                (7.0, 14.0, 45.0, 3.0, 0.0),
+                (0.0, 14.0, 45.0, 3.0, 0.0),
+            ],
+            &[
+                (11.005, -1.531, 45.0, 4.0, 0.0),
+                (15.005, -1.531, 45.0, 4.0, 0.0),
+                (15.005, 3.469, 45.0, 4.0, 0.0),
+                (11.005, 3.469, 45.0, 4.0, 0.0),
+            ],
+        ],
+        &[],
+    );
+    on_segment_in_every_pose(
+        &p,
+        (11.005, 0.995, 4.0),
+        (11.005, 3.469, 4.0),
+        |pose, on| {
+            assert_eq!(on.len(), 1, "{pose}: {on:?}");
+            assert!((on["S"] - 2.474).abs() < 1e-6, "{pose}: {on:?}");
+        },
+    );
+    on_segment_in_every_pose(
+        &p,
+        (11.005, -1.531, 4.0),
+        (11.005, 0.995, 4.0),
+        |pose, on| {
+            assert_eq!(on.len(), 1, "{pose}: {on:?}");
+            assert!((on["T"] - 2.526).abs() < 1e-6, "{pose}: {on:?}");
+        },
+    );
+    on_segment_in_every_pose(
+        &p,
+        (11.005, 0.995, 3.995),
+        (11.005, 3.469, 3.995),
+        |pose, on| {
+            assert!(on.is_empty(), "{pose}: {on:?}");
+        },
+    );
+}
+
 /// MODEL-018, MODEL-020, MODEL-012 (review own-core-43 MATH-002, seed
 /// 2149): a wall abutment on another building's wall stays where a dormer
 /// of that building ends on the same wall line: it lies on the side of the

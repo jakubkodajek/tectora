@@ -2078,9 +2078,10 @@ fn on_a_roof(
                     .is_some_and(|(_, plane)| {
                         plane.g.dot(rises) < 0.0
                             && plane.g.dot(d).abs() < FLAT_GRADE * d.len()
-                            && [at(u), mid, at(v)]
-                                .iter()
-                                .all(|q| (-SURFACE_EPS..=DRAWN_EPS).contains(&(z - plane.at(*q))))
+                            && [at(u), mid, at(v)].iter().all(|q| {
+                                (-SURFACE_EPS..=DRAWN_EPS + SURFACE_EPS)
+                                    .contains(&(z - plane.at(*q)))
+                            })
                     })
         });
         // Or the line lies on a wall of another building that stands
@@ -2100,7 +2101,7 @@ fn on_a_roof(
                             plan.len() >= 3 && locate(plan, below) != Where::Outside
                         })
                         .min_by(|(_, f), (_, g)| f.at(below).total_cmp(&g.at(below)))
-                        .is_some_and(|(_, plane)| plane.at(mid) - z > DRAWN_EPS)
+                        .is_some_and(|(_, plane)| plane.at(mid) - z > DRAWN_EPS + SURFACE_EPS)
             });
         let kind = if gutter {
             Some(LineKind::Gutter)
@@ -3147,7 +3148,8 @@ fn side_by_side(
         let ((ilo, ihi), (jlo, jhi)) = (extent(i), extent(j));
         let (clo, chi) = (ilo.max(jlo), ihi.min(jhi));
         // Within `DRAWN_EPS` at both ends of the shared stretch, so
-        // all along it (both are straight): one line; else two. Side by
+        // all along it (both are straight): one line; else two. (Within:
+        // no more than it and `SURFACE_EPS`, GAP-MATH-001 of own-core-43.) Side by
         // side over more than `DRAWN_EPS` (a line that short runs beside
         // anything near it), or over any length lying on each other.
         let along_j = |s: f64| (s - sa) / (sb - sa);
@@ -3157,7 +3159,7 @@ fn side_by_side(
         if shared.is_nan()
             || far.is_nan()
             || shared <= POINT_EPS
-            || far > DRAWN_EPS
+            || far > DRAWN_EPS + SURFACE_EPS
             || (shared <= DRAWN_EPS && far > SURFACE_EPS)
         {
             continue;

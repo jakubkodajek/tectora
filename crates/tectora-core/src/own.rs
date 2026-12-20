@@ -2292,6 +2292,11 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
         .chain(with_dormers.pieces.iter().filter(|p| p.part >= parts.len()))
         .filter_map(|p| piece_plane(&p.polygon).map(|pl| (p.part, p.polygon.as_slice(), pl)))
         .collect();
+    // A difference counts as within a tolerance where it is no more than
+    // the tolerance and `SURFACE_EPS` (MODEL-018, GAP-MATH-001 of
+    // own-core-43, decided): typed to the tolerance, every pose answers
+    // alike.
+    use tectora_roof::predicates::{DRAWN_EPS, SURFACE_EPS};
     // How far above that roof each dormer's end lines rise, m.
     let mut raised_by = vec![0.0f64; project.dormers.len()];
     // A dormer's end lines on its host plane, whole: the join may part one
@@ -2320,7 +2325,7 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
             // drawn: a stretch shorter than `DRAWN_EPS` is a stub of the
             // join, there in one pose and gone in another (review
             // own-core-43 MATH-006).
-            if h > 0.0 && line.length() > tectora_roof::predicates::DRAWN_EPS {
+            if h > 0.0 && line.length() > DRAWN_EPS + SURFACE_EPS {
                 raised_by[d] = raised_by[d].max(h);
             }
             if let Some(g) = gable {
@@ -2357,7 +2362,7 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
             continue;
         };
         let above = high - top(&bare.pieces, host.part);
-        if above.is_finite() && above > crate::check::DORMER_ABOVE_TOL {
+        if above.is_finite() && above > crate::check::DORMER_ABOVE_TOL + SURFACE_EPS {
             out[host.part].warnings.push(RoofWarning {
                 dormer: Some(d),
                 ..RoofWarning::new(WarningKind::DormerAboveRoof, above)
@@ -2856,7 +2861,7 @@ fn above_roof(
     under: &[Under<'_>],
     pieces: &[tectora_roof::Piece],
 ) -> Vec<EndPiece> {
-    use tectora_roof::predicates::DRAWN_EPS;
+    use tectora_roof::predicates::{DRAWN_EPS, SURFACE_EPS};
     let (a, b) = (line.a, line.b);
     let (p, q) = (V2::new(a[0], a[1]), V2::new(b[0], b[1]));
     let as_is = || {
@@ -2983,7 +2988,7 @@ fn above_roof(
                     Some((at(c0)[2] - roof_at(pl, c0)[2]).max(at(c1)[2] - roof_at(pl, c1)[2]))
                 })
                 .fold(0.0f64, f64::max);
-            if high <= DRAWN_EPS {
+            if high <= DRAWN_EPS + SURFACE_EPS {
                 for c in &mut cut[i..=j] {
                     c.3 = false;
                 }
