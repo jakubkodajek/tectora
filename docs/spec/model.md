@@ -251,6 +251,17 @@ differ, there are two cases.
   2026-12-20, math review own-core-47, GAP-MATH-K2: between the limits of
   an eave a millimetre lower, this case, and a millimetre higher, the
   first case; mixed roof 2/23/167 has the event; oracle below).
+  Where the wall caught up with was upright up to that height, the
+  line is the lower edge of the plane that goes on on the top of its
+  upright face: an eave on an upright face, as in the second case, not
+  a break (decided 2026-12-20; on the oracle's house the edge `y = 6`
+  at 4 over `x` in `[0, 5]`, eaves 20 as a millimetre below and above
+  the tie, where it had no line and the eaves were 15). Gate against
+  the roofs before: no plate changed; of the 30,000 mixed roofs 138
+  changed, each in its eave length alone (a tie of the same kind, as
+  on 2/21/32, where the plane `4 + y` of a bay's south wall with an
+  overhang of 1.5 reaches the house's 60 degree south wall at its eave
+  4); the pose check and the five captured sets are unchanged.
 
 Walls in line whose planes are one plane in space (the same pitches and,
 within `SURFACE_EPS`, the same height on the wall line) carry one plane:

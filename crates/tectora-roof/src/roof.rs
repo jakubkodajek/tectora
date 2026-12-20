@@ -3812,8 +3812,9 @@ fn assemble(roof: &mut Roof, layer: &Layer) {
     let mut over: Vec<Line> = Vec::new();
     for c in &out.cuts {
         let (loser, winner) = (&out.edges[c.loser], &out.edges[c.winner]);
-        let upright =
-            loser.profile.slope_before(c.z) <= 0.0 && loser.profile.slope_after(c.z) <= 0.0;
+        // A loser upright up to this height has no plane below the line,
+        // whether or not its plane would start there (MODEL-008).
+        let upright = loser.profile.slope_before(c.z) <= 0.0;
         if loser.is_step() || upright {
             // The top of a cheek or of an upright wall a plane passes
             // over: the plane's lower edge there, an eave on an upright

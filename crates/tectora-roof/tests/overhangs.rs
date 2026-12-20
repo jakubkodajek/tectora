@@ -6744,6 +6744,14 @@ fn a_recess_with_a_jog_or_a_facing_pair_at_its_mouth_closes_within_drawn_eps_in_
 /// above its eave (the same plane `10 - y` above a sliver); a millimetre
 /// higher it is still upright when the other arrives: a step, and it
 /// keeps its plane.
+///
+/// The edge of `10 - y` on `y = 6` at 4 over `x` in `[0, 5]` lies on the
+/// top of the 60 degree wall, upright up to 4 and without a face: the
+/// plane's lower edge on an upright face, an eave (MODEL-008, second
+/// case). Eaves: the south `y = -1` 10, the north `y = 7` over `x` in
+/// `[5, 10]` 5, and that edge 5: 20, as on both sides of the tie (a
+/// millimetre lower the eave of the sliver, a millimetre higher that of
+/// the 60 degree plane).
 #[test]
 fn a_plane_that_starts_on_a_line_at_the_height_another_arrives_is_caught_up_with_in_every_pose() {
     let pts = [(0.0, 0.0), (10.0, 0.0), (10.0, 6.0), (5.0, 6.0), (0.0, 6.0)];
@@ -6760,9 +6768,15 @@ fn a_plane_that_starts_on_a_line_at_the_height_another_arrives_is_caught_up_with
         let mut k = Case::new(pose.clone());
         k.eq("area", r.area(), 75.0 * s2);
         k.len(&r, Ridge, 10.0);
+        k.len(&r, Eave, 20.0);
         let mut rep = Report::default();
         rep.add(k);
         rep.finish("a plane that starts at the height another arrives");
+        let (c, d) = (f(0.0, 6.0), f(5.0, 6.0));
+        assert!(
+            has_line(&r, Eave, [c.0, c.1, 4.0], [d.0, d.1, 4.0]),
+            "{pose}: the eave on the top of the 60 degree wall"
+        );
         let (a, b) = (f(0.0, 3.0), f(10.0, 3.0));
         assert!(
             has_line(&r, Ridge, [a.0, a.1, 7.0], [b.0, b.1, 7.0]),
