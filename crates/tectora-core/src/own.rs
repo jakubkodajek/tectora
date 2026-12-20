@@ -2913,7 +2913,12 @@ fn above_roof(
             }
             let u = (c - p).cross(sd) / den;
             let v = (c - p).cross(r) / den;
-            if u > 0.0 && u < 1.0 && (-ALONG_EPS..=1.0 + ALONG_EPS).contains(&v) {
+            // Where the line passes a corner of the face, the crossing is
+            // on the side within a length, not within a share of the side:
+            // a short side was missed in one pose and found in another
+            // (harness seed 6133 of review own-core-43).
+            let slack = ALONG_EPS.max(MARKER_EPS / sd.len());
+            if u > 0.0 && u < 1.0 && (-slack..=1.0 + slack).contains(&v) {
                 breaks.push(u);
             }
         }

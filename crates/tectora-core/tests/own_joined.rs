@@ -2004,6 +2004,75 @@ fn a_dormer_end_above_the_roof_over_less_than_drawn_is_no_finding() {
     }
 }
 
+/// MODEL-020 (harness seed 6133 of review own-core-43): where a dormer's
+/// end line leaves another dormer's face exactly at a corner of that face
+/// in plan, the end is measured on the roof under it on both sides of the
+/// corner in every pose. A hip house of 12 x 9 m at 45 degrees from 3 m
+/// (west plane `3 + x`, south plane `3 + y`). A shed dormer with its front
+/// on x = 5.17 from y = 2.754 to 5.754, upright cheeks from 4.489 m running
+/// west, its roof at 45 degrees with a 0.2 m overhang: eave on x = 5.37 at
+/// 4.489, plane `9.859 - x`. It meets the south plane on `y = 6.859 - x`,
+/// its end line, from the cheek (1.105, 5.754) to the hip (3.4295, 3.4295).
+/// A second shed dormer with its front on x = 1.367 from y = 5.72 to 8.72,
+/// upright cheeks from 5.38 m with 0.2 m overhangs, so its roof reaches
+/// y = 5.52; the first dormer's end line leaves it there, at x = 1.339, a
+/// corner of what is left of that roof. From there to the hip the roof
+/// under the line is the west plane, and the line stands highest at that
+/// corner: `9.859 - 1.339 - (3 + 1.339)` = 4.181 m. West of it the roof under
+/// it is the second dormer's, higher (3.13 m under the line at the corner);
+/// over the west plane carried on to the line's end it would be 4.649 m,
+/// which the moved pose told.
+#[test]
+fn a_dormer_end_leaving_another_dormer_at_its_corner_is_as_high_in_every_pose() {
+    use std::f64::consts::PI;
+    use tectora_core::check::WarningKind;
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 45.0, 3.0, 0.0),
+        (12.0, 0.0, 45.0, 3.0, 0.0),
+        (12.0, 9.0, 45.0, 3.0, 0.0),
+        (0.0, 9.0, 45.0, 3.0, 0.0),
+    ];
+    let p = job_of(
+        &[house],
+        &[
+            (
+                &[
+                    (5.17, 2.754, 90.0, 4.489, 0.0, Some(0.0)),
+                    (5.17, 2.754, 45.0, 4.489, 0.2, None),
+                    (5.17, 5.754, 90.0, 4.489, 0.0, Some(PI)),
+                ],
+                (5.17, 5.754),
+            ),
+            (
+                &[
+                    (1.367, 5.72, 90.0, 5.38, 0.2, Some(0.0)),
+                    (1.367, 5.72, 20.0, 5.38, 0.0, None),
+                    (1.367, 8.72, 90.0, 5.38, 0.2, Some(PI)),
+                ],
+                (1.367, 8.72),
+            ),
+        ],
+    );
+    let want = 9.859 - 1.339 - (3.0 + 1.339);
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let g = generate_project(&q).expect("the own core calculates the roof");
+        let high: Vec<(Option<usize>, f64)> = g
+            .iter()
+            .flat_map(|g| &g.warnings)
+            .filter(|w| w.kind == WarningKind::DormerEndAboveRoof)
+            .map(|w| (w.dormer, w.value))
+            .collect();
+        assert_eq!(high.len(), 1, "{pose}: {high:?}");
+        assert_eq!(high[0].0, Some(0), "{pose}: {high:?}");
+        assert!((high[0].1 - want).abs() < 1e-6, "{pose}: {high:?}");
+    }
+}
+
 /// MODEL-020 (review own-core-43 mutant O05): `DormerAboveRoof` is told
 /// against the highest point of the building's roof without dormers, not
 /// of what the dormers leave of it. A triangular lean-to: its eave wall
