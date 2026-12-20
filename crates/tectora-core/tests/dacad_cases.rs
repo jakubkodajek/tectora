@@ -2284,13 +2284,13 @@ fn own_core_on_roofs_outside_the_repository() {
         ),
         (
             "E008",
-            &["OL", "OR", "T", "WS", "WV", "c", "area"],
-            "decision (MODEL-023): the upper roof starts above the soffit of the storey in an eave (2 x 24.2 m), where DACAD books no line; under the fronts of the eight dormers that stand on the break line at 13.8 the roof below ends in a wall abutment (8 x 1.6 m), where DACAD books the break line through. A drawing trick: the skirt roofs at both ends are drawn 0.5 m longer than the wall they stand against, and DACAD books that stretch twice (4 x 0.81 m of abutment, 2 x 0.81 m of each verge, 2.0 m of eave and of break line, 1.62 m2). The other 0.085 m2 of 709 lie, plane by plane against the port, in strips 2 mm wide along the break lines at 13.8 (planes at 30 and 35 degrees): the dormer fronts are drawn at y = 1.710 and 11.490, the break lines run at 1.712 and 11.488, and the own core takes both as drawn",
+            &["K", "OL", "OR", "T", "WS", "WV", "c", "area"],
+            "decision (MODEL-023): the upper roof starts above the soffit of the storey in an eave (2 x 24.2 m), where DACAD books no line; under the fronts of the eight dormers that stand on the break line at 13.8 the roof below ends in a wall abutment (8 x 1.6 m), where DACAD books the break line through. A drawing trick: the skirt roofs at both ends are drawn 0.5 m longer than the wall they stand against, and DACAD books that stretch twice (4 x 0.81 m of abutment, 2 x 0.81 m of each verge, 2.0 m of eave and of break line, 1.62 m2). The other 0.085 m2 of 709 lie, plane by plane against the port, in strips 2 mm wide along the break lines at 13.8 (planes at 30 and 35 degrees): the dormer fronts are drawn at y = 1.710 and 11.490, the break lines run at 1.712 and 11.488, and the own core takes both as drawn. Across that strip each dormer valley goes on in a piece of 3.0 mm, no line (MODEL-025: a whole line no longer than DRAWN_EPS); DACAD books all sixteen (4.9 cm of K)",
         ),
         (
             "3314_A",
-            &["F", "OL", "P", "T", "WS"],
-            "DACAD defects. The canopy of the main roof (an overhang of 4.67 m out of a notch) and the lean-to of the second building are one plane, drawn 2 mm apart in height and up to 3 mm in plan along their common edge. No line belongs there (MODEL-018: one surface); DACAD books the lean-to's verge on it (2.31 m, OL). Of the lean-to's top against the main building's wall (3.23 m, P) it books the two ends (2 x 0.54 m) and nothing between. F, T and WS differ by DACAD's point merge alone (0.7, 1.4 and 1.2 cm in sum)",
+            &["F", "G", "OL", "P", "T", "WS"],
+            "DACAD defects. The canopy of the main roof (an overhang of 4.67 m out of a notch) and the lean-to of the second building are one plane, drawn 2 mm apart in height and up to 3 mm in plan along their common edge. No line belongs there (MODEL-018: one surface); DACAD books the lean-to's verge on it (2.31 m, OL). Of the lean-to's top against the main building's wall (3.23 m, P) it books the two ends (2 x 0.54 m) and nothing between. F, T and WS differ by DACAD's point merge alone (0.7, 1.4 and 1.2 cm in sum). G: a hip of the second building ends in two pieces of 2.8 and 1.6 mm at (2.09, 3.06, 6.815), no line (MODEL-025: a whole line no longer than DRAWN_EPS); DACAD's merge books them in the hip (0.9 cm in sum with the merge)",
         ),
         (
             "92091101",
