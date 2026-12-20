@@ -1272,14 +1272,13 @@ impl State {
     }
 
     /// Whether the side `i` without length is one [`State::keeps`] kept at
-    /// this height, and still grows between the neighbours it has.
+    /// this height (it grows between the neighbours it has).
     fn woken(&self, l: &[Node], i: usize, z: f64) -> bool {
         let n = l.len();
         n >= 3
             && self.woke.iter().any(|&(e, p, at)| {
                 (at - z).abs() <= HEIGHT_EPS && e == l[i].e && same_point(p, l[i].p)
             })
-            && self.grows(l[(i + n - 1) % n].e, l[i].e, l[(i + 1) % n].e, z) == Some(true)
     }
 
     /// Whether the side `i` has come down to a point just as the walls
