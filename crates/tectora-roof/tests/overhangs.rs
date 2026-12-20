@@ -5164,3 +5164,63 @@ fn both_sides_of_a_notch_that_come_in_at_one_point_are_one_event_in_every_pose()
         }
     }
 }
+
+/// The notch of mixed roof 2/21/3133 with its sides' overhangs passing
+/// each other (math review own-core-43, MATH-004): the west side (60
+/// degrees, eave 3.5) on `x = 0.5`, the east side (30 degrees, eave 3.5)
+/// on `x = 3.5`, the back's plane (eave 3, overhang 2.5) reaching the line
+/// of the south eaves `y = -0.5` at 3.5. With overhangs 1.6 and 1.5 the
+/// eave lines are `x = 2.1` and `x = 2`, with 1.5 and 1.6 `x = 2` and
+/// `x = 1.9`: both sides come in at 3.5 on their own lines, which pass
+/// each other by 0.1, and the back between them would run backwards.
+/// Which side the sweep met first decided the roof: built from two drawn
+/// starts, refused in the other 26 poses. Now the nearer line comes in
+/// first in every pose and the other, whose line lies beyond the back's
+/// far end, does not come in there: the roof is refused by name in every
+/// pose, as the overhangs' passing is a spec question still open
+/// (MODEL-017). With both 1.5 the lines lie on each other and the roof is
+/// built in every pose (the test above).
+#[test]
+fn notch_sides_whose_overhangs_pass_each_other_give_one_result_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (0.5, 0.0),
+        (0.5, 1.5),
+        (3.5, 1.5),
+        (3.5, 0.0),
+        (6.0, 0.0),
+        (6.0, 2.0),
+        (6.0, 6.0),
+        (5.0, 6.0),
+        (4.0, 6.0),
+        (4.0, 5.75),
+        (3.0, 5.75),
+        (3.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let name = "the overhang of a higher eave has no plane";
+    for (west, east) in [(1.6, 1.5), (1.5, 1.6)] {
+        let defs = [
+            (eave(60.0, 4.0), 0.5),
+            (eave(60.0, 3.5), west),
+            (eave(45.0, 3.0), 2.5),
+            (eave(30.0, 3.5), east),
+            (gable(), 0.5),
+            (eave(30.0, 3.0), 0.8),
+            (eave(45.0, 4.0), 0.01),
+            (eave(30.0, 3.5), 1.5),
+            (eave(30.0, 3.0), 0.5),
+            (eave(45.0, 3.5), 0.01),
+            (eave(30.0, 3.5), 1.5),
+            (eave(45.0, 3.0), 0.0),
+            (eave(30.0, 4.0), 0.5),
+            (eave(45.0, 3.5), 0.3),
+        ];
+        for (pose, r, _, _) in every_pose_of(&pts, &defs) {
+            match r {
+                Err(tectora_roof::RoofError::NotCovered(s)) if s == name => {}
+                other => panic!("{west}/{east} {pose}: {:?}", other.map(|r| r.area())),
+            }
+        }
+    }
+}

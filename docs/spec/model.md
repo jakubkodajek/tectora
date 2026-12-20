@@ -345,6 +345,7 @@ such drawings for the drawn `k` instead of measuring them.
 - Oracle: `crates/tectora-core/tests/properties.rs::moving_a_dormer_job_changes_no_total`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_that_comes_in_on_its_line_between_edges_in_line_does_so_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::notch_sides_of_two_pitches_that_come_in_at_one_point_give_one_roof_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::notch_sides_whose_overhangs_pass_each_other_give_one_result_in_every_pose`
 
 ### MODEL-013 One table of tolerances
 
@@ -1142,7 +1143,8 @@ gives 63.9049 and 1.5 gives 63.9054 (taken without its overhang), but
 no plane of its own behind it, and the east side's eave 3.501 gives
 65.3517 (1.5132 twice); with both sides' overhangs 1.6 (passing each
 other by 0.1, MATH-004 of that review) the roof is built from 2 of 28
-poses, also at base.
+poses, also at base (refused by name in every pose since 2026-12-20,
+below).
 
 Decided, not built (math review own-core-42, GAP-MATH-001 and 002,
 decided 2026-12-20 for reading B: a passed wall's overhang is built from
@@ -1319,6 +1321,24 @@ which no hand reading backs: whether that roof is right is open). Plate
 4/3/5000 is built in all 126 poses (105.89101, 0.93875 twice; 63 before).
 Gate against the roofs before: no plate changed; of 30,000 mixed roofs
 one, 2135, built as drawn before and now refused.
+
+Notch sides whose overhangs pass each other (math review own-core-43,
+MATH-004; one result in every pose built 2026-12-20, which reading is
+right still open): of two sides facing each other that come in on their
+own lines at one height past their corners, the one whose line the
+corner has passed by less comes in first, the same in every pose; where
+both have their eaves at that height, the other does not come in beyond
+the end of the back that the first ends. On mixed roof 2/21/3133 with
+the sides' overhangs 1.6 and 1.5 (eave lines `x = 2.1` and `x = 2`) or
+1.5 and 1.6 (`x = 2` and `x = 1.9`) the roof is now refused by name in
+every pose ("the overhang of a higher eave has no plane"); before, it
+was built from drawn starts 3 and 4 only (63.9054 and 63.8786), the
+back between the two having been turned the other way by whichever came
+second. With the eaves at different heights the sides come in as before:
+the east notch of mixed roof 2/23/3085 (the south side's plane out since
+3.5, the north side still upright at 3.933 where their lines pass by
+0.05) is built 90.3207 in every pose, before and after. Gate against the
+roofs before: no plate and no mixed roof changed.
 
 Judged by the surface (math review own-core-42, MATH-005, 2026-12-20):
 the plate oracle above compared lines only, so a roof with the right

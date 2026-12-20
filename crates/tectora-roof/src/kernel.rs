@@ -635,19 +635,20 @@ impl State {
                 while i < l.len() {
                     let n = l.len();
                     crate::work::tick(self.waiting.len() + 1);
-                    let (h, in_line, found) = self.coming(l, i, z, only);
+                    let (h, in_line, found) = self.coming(l, i, z, only, &came);
                     // All that come in at one point and height are one
                     // event (MODEL-009), and which of them the front meets
                     // first depends on the wall drawn first and on the
                     // hand (MODEL-012). So one whose line the corner has
                     // passed waits, at this height, for one whose line a
-                    // corner has reached where it would come in: then all
-                    // those that waited, in the order of how far, which is
-                    // the same in every pose.
+                    // corner has reached where it would come in, and for
+                    // one facing it whose line is nearer: then all those
+                    // in the order of how far, which is the same in every
+                    // pose.
                     if only.is_none()
                         && let Some((k, g)) = found
                         && g > 0.0
-                        && self.waits_here(l, i, z, k)
+                        && self.waits_here(l, i, z, k, g, &came)
                     {
                         deferred.push((g, self.waiting[k].edge));
                         i += 1;
@@ -816,9 +817,19 @@ impl State {
     }
 
     /// Whether the waiting edge `k`, whose line the corner `l[i]` has
-    /// passed, waits at this height for one whose line a corner has
-    /// reached at the point where `k` would come in.
-    fn waits_here(&self, l: &[Node], i: usize, z: f64, k: usize) -> bool {
+    /// passed by `g`, waits at this height for others: for one whose line
+    /// a corner has reached at the point where `k` would come in, or for
+    /// one facing it whose line the corner it would come in at has passed
+    /// by less.
+    fn waits_here(
+        &self,
+        l: &[Node],
+        i: usize,
+        z: f64,
+        k: usize,
+        g: f64,
+        came: &[(usize, V2)],
+    ) -> bool {
         let f = self.edge(self.waiting[k].edge);
         let a = self.edge(l[i].e);
         let Some(at) = meet(f.n, f.k(z), a.n, a.k(z)) else {
@@ -826,10 +837,13 @@ impl State {
         };
         (0..l.len()).any(|j| {
             j != i
-                && self
-                    .coming(l, j, z, None)
-                    .2
-                    .is_some_and(|(_, g2)| g2 <= 0.0 && same_point(l[j].p, at))
+                && self.coming(l, j, z, None, came).2.is_some_and(|(k2, g2)| {
+                    let o = self.edge(self.waiting[k2].edge);
+                    (g2 <= 0.0 && same_point(l[j].p, at))
+                        || (g2 > 0.0
+                            && g2 < g - POINT_EPS
+                            && (o.n + f.n).len() <= crate::predicates::PARALLEL_EPS)
+                })
         })
     }
 
@@ -843,6 +857,7 @@ impl State {
         i: usize,
         z: f64,
         only: Option<usize>,
+        came: &[(usize, V2)],
     ) -> (usize, bool, Option<(usize, f64)>) {
         let n = l.len();
         // The edge before, past sides that have just lost their
@@ -876,6 +891,26 @@ impl State {
             .enumerate()
             .filter_map(|(k, w)| {
                 let f = self.edge(w.edge);
+                // A line the corner has passed crosses the front on the
+                // two edges in line, not beyond the end of either where
+                // an edge that came in here ends it, both with their
+                // eaves at this height: there the two sides' overhangs
+                // pass each other, and it does not come in there.
+                let within = |f: &Edge| {
+                    let (a, b) = (self.edge(l[i].e), self.edge(before));
+                    let eave_here = |e: &Edge| {
+                        e.profile
+                            .first_knot()
+                            .is_some_and(|k| (k - z).abs() <= HEIGHT_EPS)
+                    };
+                    let here = |e: usize| {
+                        eave_here(f) && eave_here(self.edge(e)) && came.iter().any(|&(c, _)| c == e)
+                    };
+                    meet(f.n, f.k(z), a.n, a.k(z)).is_some_and(|at| {
+                        (!here(l[(i + 1) % n].e) || (l[(i + 1) % n].p - at).dot(a.u) >= -POINT_EPS)
+                            && (!here(l[(h + n - 1) % n].e) || (at - l[h].p).dot(b.u) >= -POINT_EPS)
+                    })
+                };
                 let gap = f.n.dot(l[i].p) - f.k(z);
                 let reached = gap.abs() <= POINT_EPS;
                 // One that comes in with an edge in line comes in
@@ -890,8 +925,8 @@ impl State {
                     && (w.with.is_none() || (reached && in_line && sloping))
                     && w.before == before
                     && w.after == l[i].e
-                    && (reached || (in_line && gap > 0.0)))
-                    .then_some((k, (!reached, w.rank), if reached { 0.0 } else { gap }))
+                    && (reached || (in_line && gap > 0.0 && within(f))))
+                .then_some((k, (!reached, w.rank), if reached { 0.0 } else { gap }))
             })
             .min_by(|a, b| {
                 a.1.cmp(&b.1).then(if (a.2 - b.2).abs() > POINT_EPS {
