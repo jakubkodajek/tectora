@@ -3002,6 +3002,240 @@ fn on_segment(
     near_segment(g, a, b, 1e-6)
 }
 
+/// The lines of a roof on the segment `a`-`b`, in every pose.
+fn on_segment_in_every_pose(
+    p: &tectora_core::Project,
+    a: (f64, f64, f64),
+    b: (f64, f64, f64),
+    check: impl Fn(&str, &BTreeMap<String, f64>),
+) {
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(p, pose)
+        };
+        let geo = generate_project(&q).expect("the own core calculates the roof");
+        let (pa, pb) = (posed_point((a.0, a.1), pose), posed_point((b.0, b.1), pose));
+        let mut on = near_segment(&geo, [pa.0, pa.1, a.2], [pb.0, pb.1, b.2], 1e-5);
+        if pose == "mirrored" {
+            on = on
+                .into_iter()
+                .map(|(k, v)| {
+                    let k = match k.as_str() {
+                        "OL" => "OR".to_string(),
+                        "OR" => "OL".to_string(),
+                        _ => k,
+                    };
+                    (k, v)
+                })
+                .collect();
+        }
+        check(pose, &on);
+    }
+}
+
+/// MODEL-018 (review own-core-43 GAP-MATH-002, decided, seed 60959): an
+/// eave on the line where another roof rises away from it is no eave but
+/// one gutter. A hip house of 14 x 7 m at 25 degrees from 3 m with 0.5 m
+/// overhangs (eave outline x = 14.5). A gable dormer with its front on
+/// x = 5.067 from y = 4.164 to 5.164, cheeks at 45 degrees from 5.432 m,
+/// running east: its south face `5.432 + (y - 4.164)`. A hipped dormer
+/// with its front on x = 5.567 from y = 2.864 to 4.364, every wall at 45
+/// degrees from 5.632 m, running east: its north eave on y = 4.364 at
+/// 5.632, where the first dormer's south face is `5.432 + 0.2` = 5.632 too.
+/// Its north face rises south from that line, the other's south face rises
+/// north from it: one gutter from the front corner x = 5.567 to the eave
+/// outline, S 8.933 m, and no eave on it.
+#[test]
+fn an_eave_on_the_line_where_another_roof_rises_away_is_one_gutter_in_every_pose() {
+    use std::f64::consts::PI;
+    let p = job_of(
+        &[&[
+            (0.0, 0.0, 25.0, 3.0, 0.5),
+            (14.0, 0.0, 25.0, 3.0, 0.5),
+            (14.0, 7.0, 25.0, 3.0, 0.5),
+            (0.0, 7.0, 25.0, 3.0, 0.5),
+        ]],
+        &[
+            (
+                &[
+                    (5.067, 5.164, 45.0, 5.432, 0.0, Some(PI)),
+                    (5.067, 5.164, 90.0, 5.432, 0.0, None),
+                    (5.067, 4.164, 45.0, 5.432, 0.0, Some(0.0)),
+                ],
+                (5.067, 4.164),
+            ),
+            (
+                &[
+                    (5.567, 4.364, 45.0, 5.632, 0.0, Some(PI)),
+                    (5.567, 4.364, 45.0, 5.632, 0.0, None),
+                    (5.567, 2.864, 45.0, 5.632, 0.0, Some(0.0)),
+                ],
+                (5.567, 2.864),
+            ),
+        ],
+    );
+    let want = 14.5 - 5.567;
+    on_segment_in_every_pose(
+        &p,
+        (5.567, 4.364, 5.632),
+        (14.5, 4.364, 5.632),
+        |pose, on| {
+            assert_eq!(on.len(), 1, "{pose}: {on:?}");
+            assert!((on["S"] - want).abs() < 1e-6, "{pose}: {on:?}");
+        },
+    );
+}
+
+/// MODEL-018 (review own-core-43 GAP-MATH-002, decided, seed 51749): an
+/// eave with no face of its own roof left beside it is gone, and the line
+/// where another roof ends on a wall there is booked alone. An L house at
+/// 25 degrees from 3 m, no overhangs (its north eave y = 12). Three hipped
+/// dormers, every wall at 45 degrees, running north: the first with its
+/// front on y = 4.288 from x = 1.37 to 3.37 from 5.066 m (west face
+/// `5.066 + (x - 1.37)`); the second on y = 5.288 from x = 1.57 to 2.57 from
+/// 5.266 m (west face `5.266 + (x - 1.57)`, the same plane, its west eave on
+/// x = 1.57 at 5.266); the third on y = 5.788 over the same x from 5.466 m.
+/// From y = 5.788 north the third dormer, 0.2 m higher, covers the second
+/// one's roof in plan whole: no roof is left beside the second one's west
+/// eave. The first one's west face rises to x = 1.57 at 5.266 and ends
+/// there on the third one's west wall (its eave 5.466): WV from y = 5.788
+/// to 12, 6.212 m, and no eave on it.
+#[test]
+fn an_eave_with_no_roof_left_beside_it_is_gone_in_every_pose() {
+    use std::f64::consts::FRAC_PI_2;
+    let hipped = |x0: f64, x1: f64, y: f64, eave: f64| -> Vec<DormerWall> {
+        vec![
+            (x0, y, 45.0, eave, 0.0, Some(3.0 * FRAC_PI_2)),
+            (x0, y, 45.0, eave, 0.0, None),
+            (x1, y, 45.0, eave, 0.0, Some(FRAC_PI_2)),
+        ]
+    };
+    let (d1, d2, d3) = (
+        hipped(1.37, 3.37, 4.288, 5.066),
+        hipped(1.57, 2.57, 5.288, 5.266),
+        hipped(1.57, 2.57, 5.788, 5.466),
+    );
+    let p = job_of(
+        &[&[
+            (0.0, 0.0, 25.0, 3.0, 0.0),
+            (14.0, 0.0, 25.0, 3.0, 0.0),
+            (14.0, 7.0, 25.0, 3.0, 0.0),
+            (9.0, 7.0, 25.0, 3.0, 0.0),
+            (9.0, 12.0, 25.0, 3.0, 0.0),
+            (0.0, 12.0, 25.0, 3.0, 0.0),
+        ]],
+        &[
+            (&d1, (3.37, 4.288)),
+            (&d2, (2.57, 5.288)),
+            (&d3, (2.57, 5.788)),
+        ],
+    );
+    let want = 12.0 - 5.788;
+    on_segment_in_every_pose(&p, (1.57, 5.788, 5.266), (1.57, 12.0, 5.266), |pose, on| {
+        assert_eq!(on.len(), 1, "{pose}: {on:?}");
+        assert!((on["WV"] - want).abs() < 1e-6, "{pose}: {on:?}");
+    });
+}
+
+/// MODEL-018 (review own-core-43 GAP-MATH-002, decided, after seed
+/// 35779): two eaves of two roofs within `DRAWN_EPS` of each other over
+/// more than `DRAWN_EPS`, facing the same way, are one eave. A hip house
+/// of 12 x 9 m at 25 degrees from 3 m with 0.5 m overhangs (south plane
+/// `3 + tan 25 (y + 0.5)`). A dormer with a hipped front at 25 degrees on
+/// y = 2 from x = 4 to 6, cheeks at 35 degrees from 5 m running north, a
+/// 0.2 m overhang at the front; a second one with an upright front 0.5 m
+/// further south, on y = 1.5, and a micrometre east, from x = 4.000001 to
+/// 6.000001, the same otherwise. Their west cheeks' eaves lie on x = 4
+/// and 4.000001 at 5 m, and the two cheeks are one plane as drawn: one
+/// eave, from the second one's front less its overhang, y = 1.3, to where
+/// 5 m meets the south plane, y_e = 2 / tan 25 - 0.5 = 3.789014: 2.489014 m,
+/// booked once (it was 1.989 + 2.489).
+#[test]
+fn two_eaves_of_two_roofs_a_micrometre_apart_are_one_eave_in_every_pose() {
+    use std::f64::consts::FRAC_PI_2;
+    let dormer = |x0: f64, y: f64, front: f64| -> Vec<DormerWall> {
+        vec![
+            (x0, y, 35.0, 5.0, 0.0, Some(3.0 * FRAC_PI_2)),
+            (x0, y, front, 5.0, 0.2, None),
+            (x0 + 2.0, y, 35.0, 5.0, 0.0, Some(FRAC_PI_2)),
+        ]
+    };
+    let (d0, d1) = (dormer(4.0, 2.0, 25.0), dormer(4.000001, 1.5, 90.0));
+    let p = job_of(
+        &[&[
+            (0.0, 0.0, 25.0, 3.0, 0.5),
+            (12.0, 0.0, 25.0, 3.0, 0.5),
+            (12.0, 9.0, 25.0, 3.0, 0.5),
+            (0.0, 9.0, 25.0, 3.0, 0.5),
+        ]],
+        &[(&d0, (6.0, 2.0)), (&d1, (6.000001, 1.5))],
+    );
+    let y_e = 2.0 / 25f64.to_radians().tan() - 0.5;
+    let want = y_e - 1.3;
+    // (The second front's ends, a micrometre long, lie on it too.)
+    on_segment_in_every_pose(&p, (4.0, 1.3, 5.0), (4.0, y_e, 5.0), |pose, on| {
+        let others = on.iter().filter(|(k, _)| k.as_str() != "T");
+        assert!(others.clone().all(|(_, v)| *v < 1e-5), "{pose}: {on:?}");
+        assert!((on["T"] - want).abs() < 1e-5, "{pose}: {on:?}");
+    });
+}
+
+/// MODEL-018 (review own-core-43 MATH-004, seed 52665): of a gutter and a
+/// wall abutment that lie on each other, the line whose faces are built
+/// beside it stays. A house at 35 degrees (t = tan 35) from 3 m, its east
+/// wing ending on y = 8. A shed dormer with its front on y = 0.882 from
+/// x = 9.46 to 11.46, its roof at 35 degrees from 5.565 m running north
+/// (`5.565 + t (y - 0.882)`), upright cheeks; two gable dormers with their
+/// fronts on y = 1.882, from x = 10.46 to 11.96 and from 10.96 to 12.46,
+/// cheeks at 35 degrees from 5.565 m running north. The second one's east
+/// face `5.565 + t (11.96 - x)` and the third one's west face `5.565 + t (x
+/// - 10.96)` cross on x = 11.46 at 5.565 + 0.5 t = 5.915104, which is the
+/// shed's east wall: the shed's roof is 6.265 and more there, so west of
+/// it the second one's east face lies inside the shed and east of it under
+/// the third one's west face: it is built nowhere there. The third one's
+/// west face falls to the shed's wall and ends on it: WH from y = 1.882 to
+/// 8, 6.118 m, and no gutter on it.
+#[test]
+fn a_gutter_whose_face_is_not_built_gives_way_to_the_wall_abutment_in_every_pose() {
+    use std::f64::consts::FRAC_PI_2;
+    let t = 35f64.to_radians().tan();
+    let gable = |x0: f64, x1: f64| -> Vec<DormerWall> {
+        vec![
+            (x0, 1.882, 35.0, 5.565, 0.0, Some(3.0 * FRAC_PI_2)),
+            (x0, 1.882, 90.0, 5.565, 0.0, None),
+            (x1, 1.882, 35.0, 5.565, 0.0, Some(FRAC_PI_2)),
+        ]
+    };
+    let shed: Vec<DormerWall> = vec![
+        (9.46, 0.882, 90.0, 5.565, 0.0, Some(3.0 * FRAC_PI_2)),
+        (9.46, 0.882, 35.0, 5.565, 0.0, None),
+        (11.46, 0.882, 90.0, 5.565, 0.0, Some(FRAC_PI_2)),
+    ];
+    let (d3, d4) = (gable(10.46, 11.96), gable(10.96, 12.46));
+    let p = job_of(
+        &[&[
+            (0.0, 0.0, 35.0, 3.0, 0.0),
+            (12.0, 0.0, 35.0, 3.0, 0.0),
+            (12.0, 8.0, 35.0, 3.0, 0.0),
+            (7.0, 8.0, 35.0, 3.0, 0.0),
+            (7.0, 13.0, 35.0, 3.0, 0.0),
+            (0.0, 13.0, 35.0, 3.0, 0.0),
+        ]],
+        &[
+            (&shed, (11.46, 0.882)),
+            (&d3, (11.96, 1.882)),
+            (&d4, (12.46, 1.882)),
+        ],
+    );
+    let z = 5.565 + 0.5 * t;
+    on_segment_in_every_pose(&p, (11.46, 1.882, z), (11.46, 8.0, z), |pose, on| {
+        assert_eq!(on.len(), 1, "{pose}: {on:?}");
+        assert!((on["WH"] - 6.118).abs() < 1e-6, "{pose}: {on:?}");
+    });
+}
+
 /// The lengths per code of the lines with both ends within `tol` of the
 /// segment a-b (lines shorter than a micrometre left out, as above).
 fn near_segment(

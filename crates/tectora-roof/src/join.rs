@@ -1152,7 +1152,9 @@ fn joined(
     // and the line; for a line where two planes meet or a face ends on a
     // wall, its names if it is level and if not (it is named once it is
     // known whole, `level_as_a_whole`).
-    let mut found: Vec<(usize, usize, usize, Line, Named)> = Vec::new();
+    // And the face of the other building the face meets, where it meets
+    // a plane.
+    let mut found: Vec<(usize, usize, usize, Line, Named, Option<(usize, usize)>)> = Vec::new();
     // What is left of each face of the buildings gone through, before
     // chimneys and openings are cut out of it.
     let mut kept: Vec<Vec<Vec<Poly>>> = parts
@@ -1235,6 +1237,10 @@ fn joined(
                         }
                     };
                     let mut named_whole = None;
+                    let met_face = match tag {
+                        Tag::Plane(b, gi) => Some((b, gi)),
+                        _ => None,
+                    };
                     let (kind, other) = match tag {
                         Tag::Plane(b, gi) => {
                             let lk = if_level(parts[b].faces[gi].1.g);
@@ -1291,7 +1297,7 @@ fn joined(
                         b: at(r),
                         walls: [Some(buildings[a].roof.faces[fi].wall), None],
                     };
-                    found.push((a, fi, other, line, named_whole));
+                    found.push((a, fi, other, line, named_whole, met_face));
                 }
             }
         }
@@ -1320,7 +1326,9 @@ fn joined(
     // For every line of `met`: its names if level and if not, where it is
     // named whole.
     let mut met_whole: Vec<Named> = Vec::new();
-    for (a, fi, other, line, whole) in &found {
+    // For every line of `met`: the faces it is a line of.
+    let mut met_faces: Vec<Vec<(usize, usize)>> = Vec::new();
+    for (a, fi, other, line, whole, met_face) in &found {
         for (s, t) in seen(
             parts,
             &holes,
@@ -1336,6 +1344,7 @@ fn joined(
             });
             met_of.push((*a, Some(*fi)));
             met_whole.push(*whole);
+            met_faces.push(std::iter::once((*a, *fi)).chain(*met_face).collect());
         }
     }
     level_as_a_whole(&mut met, &met_whole);
@@ -1406,8 +1415,26 @@ fn joined(
     let own = lying_on_each_other(buildings, own, &faces);
     let of: Vec<(usize, Option<usize>)> =
         own.iter().map(|l| (l.part, None)).chain(met_of).collect();
+    // The faces each line is a line of: of a line a roof has alone, its
+    // building's faces of its walls.
+    let line_faces: Vec<Vec<(usize, usize)>> = own
+        .iter()
+        .map(|l| {
+            buildings[l.part]
+                .roof
+                .faces
+                .iter()
+                .enumerate()
+                .filter(|(_, f)| l.line.walls.contains(&Some(f.wall)))
+                .map(|(i, _)| (l.part, i))
+                .collect()
+        })
+        .chain(met_faces)
+        .collect();
     let mut lines = own;
     lines.extend(met);
+    // Lines that lie on each other are one line, as built (MODEL-018).
+    let (lines, of) = one_as_built(lines, of, &line_faces, &out.pieces);
     // Lines of two buildings side by side closer than drawn are one, and
     // the strip between them is not built (MODEL-018).
     let (lines, strips) = side_by_side(lines, &of);
@@ -2675,6 +2702,12 @@ fn through(h0: f64, h1: f64) -> Option<f64> {
 /// The overlap of two lines that lie on one line in space, along `a`
 /// (0 to 1).
 fn overlap(a: &Line, b: &Line) -> Option<(f64, f64)> {
+    overlap_within(a, b, SURFACE_EPS)
+}
+
+/// The overlap of two lines within `tol` of one line in space, along `a`
+/// (0 to 1).
+fn overlap_within(a: &Line, b: &Line, tol: f64) -> Option<(f64, f64)> {
     let d = [a.b[0] - a.a[0], a.b[1] - a.a[1], a.b[2] - a.a[2]];
     let l2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
     if l2 <= POINT_EPS * POINT_EPS {
@@ -2687,7 +2720,7 @@ fn overlap(a: &Line, b: &Line) -> Option<(f64, f64)> {
         (t, (w[0] * w[0] + w[1] * w[1] + w[2] * w[2]).sqrt())
     };
     let ((s, ds), (t, dt)) = (along(b.a), along(b.b));
-    if ds > SURFACE_EPS || dt > SURFACE_EPS {
+    if ds > tol || dt > tol {
         return None;
     }
     let (lo, hi) = (s.min(t).max(0.0), s.max(t).min(1.0));
@@ -2748,10 +2781,33 @@ fn lying_on_each_other(
             if a.part > b.part || (a.part == b.part && i >= j) {
                 continue;
             }
-            let Some((lo, hi)) = overlap(&a.line, &b.line) else {
+            // Two eaves within `DRAWN_EPS` of each other over more than
+            // `DRAWN_EPS` are one line as drawn (review own-core-43
+            // GAP-MATH-002, decided); any other two within `SURFACE_EPS`.
+            let eaves = a.line.kind == LineKind::Eave && b.line.kind == LineKind::Eave;
+            // (Of those, what is left of a line beyond the other's end,
+            // no more than `DRAWN_EPS`, goes with it.)
+            let near = |x: &Line, y: &Line| {
+                overlap(x, y).or_else(|| {
+                    let len = x.length();
+                    overlap_within(x, y, DRAWN_EPS)
+                        .filter(|&(lo, hi)| eaves && (hi - lo) * len > DRAWN_EPS)
+                        .map(|(lo, hi)| {
+                            (
+                                if lo * len <= DRAWN_EPS { 0.0 } else { lo },
+                                if (1.0 - hi) * len <= DRAWN_EPS {
+                                    1.0
+                                } else {
+                                    hi
+                                },
+                            )
+                        })
+                })
+            };
+            let Some((lo, hi)) = near(&a.line, &b.line) else {
                 continue;
             };
-            let Some((blo, bhi)) = overlap(&b.line, &a.line) else {
+            let Some((blo, bhi)) = near(&b.line, &a.line) else {
                 continue;
             };
             let facing = a.line.kind == LineKind::Eave
@@ -2813,6 +2869,99 @@ fn lying_on_each_other(
     }
     out.extend(once(gutters));
     out
+}
+
+/// Lines that lie on each other (within `SURFACE_EPS`), of any building
+/// and found either way, where `lying_on_each_other` and `once` have not
+/// made them one, are one line as built (MODEL-018; review own-core-43
+/// MATH-004 and GAP-MATH-002, decided): a line beside which a face it is a
+/// line of (`faces`) is not built goes where the other has all of its
+/// faces; of an edge of a roof and a line where two faces meet or a face
+/// ends on a wall, both with their faces, the edge goes, but an eave stays
+/// where the other roof goes on rising from it at another pitch (a level
+/// break, not a gutter). `of` goes with the lines.
+fn one_as_built(
+    lines: Vec<JoinedLine>,
+    of: Vec<(usize, Option<usize>)>,
+    faces: &[Vec<(usize, usize)>],
+    pieces: &[Piece],
+) -> (Vec<JoinedLine>, Vec<(usize, Option<usize>)>) {
+    let n = lines.len();
+    let mut cut: Vec<Vec<(f64, f64)>> = vec![Vec::new(); n];
+    // The pieces of every face, in plan, with their boxes.
+    let mut of_face: std::collections::BTreeMap<(usize, usize), Vec<(Vec<V2>, [f64; 4])>> =
+        std::collections::BTreeMap::new();
+    for p in pieces {
+        crate::work::tick(p.polygon.len());
+        let plan: Vec<V2> = p.polygon.iter().map(|q| V2::new(q[0], q[1])).collect();
+        let m = boxed(&plan);
+        of_face.entry((p.part, p.face)).or_default().push((plan, m));
+    }
+    // Whether every face of line `k` is built beside it at `p` (in plan,
+    // `n` square to it).
+    let built_beside = |k: usize, p: V2, n: V2| -> bool {
+        faces.get(k).is_some_and(|fs| {
+            fs.iter().all(|f| {
+                of_face.get(f).is_some_and(|ps| {
+                    ps.iter().any(|(poly, m)| {
+                        crate::work::tick(poly.len());
+                        [BESIDE_EPS, -BESIDE_EPS].iter().any(|&by| {
+                            let q = p + n * by;
+                            let r = 8.0 * POINT_EPS;
+                            !(q.x < m[0] - r || q.y < m[1] - r || q.x > m[2] + r || q.y > m[3] + r)
+                                && locate(poly, q) != Where::Outside
+                        })
+                    })
+                })
+            })
+        })
+    };
+    let spans: Vec<(f64, f64)> = lines
+        .iter()
+        .map(|l| (l.line.a[0].min(l.line.b[0]), l.line.a[0].max(l.line.b[0])))
+        .collect();
+    let mut reach = XReach::new(&spans, SURFACE_EPS + POINT_EPS);
+    for i in 0..n {
+        for &j in reach.of(i) {
+            crate::work::tick(1);
+            let (a, b) = (&lines[i].line, &lines[j].line);
+            if a.kind == b.kind {
+                continue;
+            }
+            let (Some((lo, hi)), Some((blo, bhi))) = (overlap(a, b), overlap(b, a)) else {
+                continue;
+            };
+            let d = V2::new(a.b[0] - a.a[0], a.b[1] - a.a[1]);
+            let Some(u) = d.unit() else { continue };
+            let m = 0.5 * (lo + hi);
+            let p = V2::new(a.a[0], a.a[1]) + d * m;
+            let (si, sj) = (built_beside(i, p, u.left()), built_beside(j, p, u.left()));
+            let i_goes = match (si, sj) {
+                (true, false) => false,
+                (false, true) => true,
+                (true, true) if is_edge(a.kind) != is_edge(b.kind) => {
+                    let (edge, other) = if is_edge(a.kind) { (a, b) } else { (b, a) };
+                    let edge_goes = !(edge.kind == LineKind::Eave && other.kind == LineKind::Break);
+                    edge_goes == is_edge(a.kind)
+                }
+                _ => continue,
+            };
+            if i_goes {
+                cut[i].push((lo, hi));
+            } else {
+                cut[j].push((blo, bhi));
+            }
+        }
+    }
+    let mut out = Vec::with_capacity(n);
+    let mut out_of = Vec::with_capacity(n);
+    for ((l, c), o) in lines.into_iter().zip(cut).zip(of) {
+        for line in less(&l.line, c) {
+            out.push(JoinedLine { part: l.part, line });
+            out_of.push(o);
+        }
+    }
+    (out, out_of)
 }
 
 /// Lines of two buildings (`of`: the building of each line and, for a

@@ -1745,7 +1745,20 @@ as built, and of two faces as large (within `AREA_EPS`) the lower face's
 (the height of its middle), so that the name does not depend on the pose
 (a dormer's verge on the verge of a dormer hidden under a third one was
 `OL` in every pose, the kind named first); otherwise the line of the kind
-named first in `MODEL-010`.
+named first in `MODEL-010`. Lines that lie on each other are compared
+whatever building they belong to and however they were found, as built
+(review own-core-43 MATH-004 and GAP-MATH-002, decided): a line beside
+which a face it is a line of is built nowhere is gone where the other has
+all of its faces (an eave whose roof another dormer covers whole; a gutter
+of a face hidden in a third roof, where the other face ends on that roof's
+wall: the abutment stays); of an edge of a roof and a line where two faces
+meet or a face ends on a wall, both with their faces, the edge goes (an
+eave on the line where another roof rises away from it is one gutter),
+but an eave stays where the other roof goes on rising from it at another
+pitch. Two eaves within `DRAWN_EPS` of each other over more than
+`DRAWN_EPS` lie on each other as drawn: facing each other one gutter, else
+one eave, and what is left of one beyond the other's end, no more than
+`DRAWN_EPS`, goes with it.
 
 The buildings may be given in any order: only what two roofs share is
 reported with the first of them.
@@ -1834,6 +1847,10 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/properties.rs::no_two_lines_of_a_roof_lie_on_each_other`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::of_a_left_and_a_right_verge_on_one_line_the_larger_faces_stays_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::two_dormers_wall_to_wall_have_a_gutter_between_them_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_on_the_line_where_another_roof_rises_away_is_one_gutter_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_with_no_roof_left_beside_it_is_gone_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::two_eaves_of_two_roofs_a_micrometre_apart_are_one_eave_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_gutter_whose_face_is_not_built_gives_way_to_the_wall_abutment_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::what_a_chimney_takes_of_a_strip_not_built_is_not_listed`
 
 ### MODEL-019 Chimneys, openings and roof windows

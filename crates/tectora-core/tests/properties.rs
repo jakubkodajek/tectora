@@ -1441,17 +1441,14 @@ fn dormer_copies_project() -> impl Strategy<Value = Project> {
 
 /// The pairs of lines of `geos` that lie on each other: both ends of one
 /// within 10 µm of the line through the other, overlapping by more than
-/// 0.1 mm (by code). A roof edge (`T`, `OL`, `OR`, `OS`, `P`) on a wall
-/// abutment (`WS`, `WV`, `WH`) is the edge of one roof on the wall the
-/// other ends on, two lines (MODEL-018), and is not counted.
+/// 0.1 mm, whatever their codes (MODEL-018: an edge of a roof on a wall
+/// abutment too, review own-core-43 GAP-MATH-002).
 fn lines_on_each_other(geos: &[RoofGeometry]) -> Vec<String> {
     let lines: Vec<(&str, [f64; 3], [f64; 3])> = geos
         .iter()
         .flat_map(|g| &g.lines)
         .map(|l| (l.dacad_code(), l.a, l.b))
         .collect();
-    let edge = |c: &str| matches!(c, "T" | "OL" | "OR" | "OS" | "P");
-    let wall = |c: &str| matches!(c, "WS" | "WV" | "WH");
     let mut out = Vec::new();
     for i in 0..lines.len() {
         let (ci, a, b) = lines[i];
@@ -1462,9 +1459,6 @@ fn lines_on_each_other(geos: &[RoofGeometry]) -> Vec<String> {
         }
         let u = [d[0] / n, d[1] / n, d[2] / n];
         for &(cj, p, q) in &lines[..i] {
-            if (edge(ci) && wall(cj)) || (wall(ci) && edge(cj)) {
-                continue;
-            }
             let mut ts = [0.0; 2];
             let mut off = 0.0f64;
             for (k, e) in [p, q].iter().enumerate() {
