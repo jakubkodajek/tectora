@@ -1736,6 +1736,16 @@ fn cut_by(
     took
 }
 
+/// How near the join leaves the ends of the pieces of one line, and how
+/// far off the line through each other they may lie, m: the pieces of one
+/// line are one line within it wherever they are put together (MODEL-025;
+/// review own-core-43 MATH-003 and MATH-007: the join cuts faces in an
+/// order that depends on the pose, and the ends it leaves differ by up to
+/// a few micrometres, 1.04e-7 m and 1.26e-6 m seen; ten micrometres is
+/// still a hundredth of what is drawn, `DRAWN_EPS`, so no line drawn apart
+/// is one).
+pub const PIECE_EPS: f64 = 1e-5;
+
 const UNDER_A_LEAN: &str =
     "a dormer, a chimney, an opening or a second building under a wall that leans outward";
 
@@ -1768,17 +1778,15 @@ fn stretch(l: &Line, s: f64, t: f64) -> Line {
 /// outermost points.
 ///
 /// Two lines are on one line where each lies on the line through the
-/// other: the ends of each within `ON_LINE` of the other's line. A piece a
-/// few tenths of a micrometre long at a corner lies on the lines on both
+/// other: the ends of each within `PIECE_EPS` of the other's line, and
+/// touching within it (MATH-003 of own-core-43). A piece a
+/// few micrometres long at a corner lies on the lines on both
 /// sides of the corner, but they do not lie on its line, which points
 /// nowhere in particular: grouped through it, a level gutter and a valley
 /// leaving its end were one line, and 3.73 m of gutter was named a valley
 /// in one pose (MATH-001 of own-core-41). Such a piece takes no part in
 /// the grouping; it is named as the longest group it lies on.
 fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Named]) {
-    /// How far off the line through another a line's ends may be for the
-    /// two to lie on one line.
-    const ON_LINE: f64 = 4.0 * POINT_EPS;
     let mut named: Vec<usize> = (0..lines.len().min(whole.len()))
         .filter(|&i| whole[i].is_some() && lines[i].line.length() > POINT_EPS)
         .collect();
@@ -1801,10 +1809,10 @@ fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Named]) {
     // `l`.
     let on = |l: &Line, m: &Line| {
         let ((s, ds), (t, dt)) = (along(l, m.a), along(l, m.b));
-        ds <= ON_LINE
-            && dt <= ON_LINE
-            && s.min(t) <= l.length() + POINT_EPS
-            && s.max(t) >= -POINT_EPS
+        ds <= PIECE_EPS
+            && dt <= PIECE_EPS
+            && s.min(t) <= l.length() + PIECE_EPS
+            && s.max(t) >= -PIECE_EPS
     };
     // The lines that lie on one line in space and touch or overlap, as
     // groups (each line's root); and the pairs `(x, y)` where only `x`
@@ -1823,7 +1831,7 @@ fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Named]) {
         for y in x + 1..named.len() {
             crate::work::tick(1);
             let lj = &lines[named[y]].line;
-            if low(lj) > high(li) + 2.0 * POINT_EPS {
+            if low(lj) > high(li) + 2.0 * PIECE_EPS {
                 break;
             }
             if whole[named[x]].map(|w| w.1) != whole[named[y]].map(|w| w.1) {
@@ -3007,16 +3015,16 @@ fn side_by_side(
     let spans: Vec<(f64, f64)> = lines.iter().map(|l| span(&l.line)).collect();
     // Each line's whole line (MODEL-018): the lines of its building and
     // kind that lie on the line through it, each on the other's to
-    // `SURFACE_EPS`, and touch it or one that does, however the join
-    // parted it (as groups, each line's root); and the pairs that may run
-    // side by side.
+    // `PIECE_EPS`, and touch it or one that does within it, however the
+    // join parted it (as groups, each line's root); and the pairs that may
+    // run side by side.
     let on = |l: &Line, m: &Line| {
         let ((s, ds), (t, dt)) = (from(l, m.a), from(l, m.b));
         let len = l.length();
-        ds <= SURFACE_EPS
-            && dt <= SURFACE_EPS
-            && s.min(t) * len <= len + POINT_EPS
-            && s.max(t) * len >= -POINT_EPS
+        ds <= PIECE_EPS
+            && dt <= PIECE_EPS
+            && s.min(t) * len <= len + PIECE_EPS
+            && s.max(t) * len >= -PIECE_EPS
     };
     let mut root: Vec<usize> = (0..n).collect();
     fn find(root: &mut [usize], mut k: usize) -> usize {
@@ -3409,6 +3417,44 @@ mod tests {
 
     /// MODEL-018: a line both of whose ends lie within `SURFACE_EPS` of a
     /// plane lies in it and passes through it nowhere.
+    /// MODEL-018, MODEL-025 (review own-core-43 MATH-003, seed 25403):
+    /// pieces of one line whose ends the join leaves a fraction of a
+    /// micrometre apart are one line, level or not as a whole. A valley
+    /// piece from p = (7.65285608, 6.65285608, 4.99359164) to q =
+    /// (5.39869261, 6.63973878, 5.00277647) and a piece on its line from
+    /// 0.2 µm beyond q (the seed had 0.104 µm) to (5.33072658, 6.63934327,
+    /// 5.00305341): by hand one line 2.322188 m long falling 5.00305341 -
+    /// 4.99359164 = 9.46 mm, more than `FLAT_RISE`: a valley over both
+    /// pieces. Alone the short piece (0.068 m, 0.28 mm) is level: it was a
+    /// gutter in one pose.
+    #[test]
+    fn pieces_of_a_valley_a_fraction_of_a_micrometre_apart_are_one_valley() {
+        let named = Some((LineKind::Gutter, LineKind::Valley));
+        let (p, q): ([f64; 3], [f64; 3]) = (
+            [7.65285608, 6.65285608, 4.99359164],
+            [5.39869261, 6.63973878, 5.00277647],
+        );
+        let d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+        let n = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+        let beyond = [0, 1, 2].map(|k| q[k] + d[k] / n * 2e-7);
+        let mut lines = vec![
+            line(0, LineKind::Valley, p, q),
+            line(
+                0,
+                LineKind::Gutter,
+                beyond,
+                [5.33072658, 6.63934327, 5.00305341],
+            ),
+        ];
+        let rise = 5.00305341f64 - 4.99359164;
+        assert!(rise > crate::predicates::FLAT_RISE);
+        level_as_a_whole(&mut lines, &[named, named]);
+        assert!(
+            lines.iter().all(|l| l.line.kind == LineKind::Valley),
+            "{lines:?}"
+        );
+    }
+
     #[test]
     fn a_line_lying_in_a_plane_does_not_pass_through_it() {
         // Its two ends in the plane up to rounding, of either sign, and

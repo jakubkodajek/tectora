@@ -2432,13 +2432,22 @@ hidden there). Two buildings are joined where the join takes away of one's
 roof what lies over the other's eave outline.
 
 So is a line: in the result a roof line is whole. Pieces of one code in
-one part that lie on one straight line in space (within `SURFACE_EPS` of
-the longer one's line) and share an end (within `SURFACE_EPS`: the join
-leaves the ends of its pieces up to a micrometre apart) are one line;
+one part that lie on one straight line in space (within `PIECE_EPS` of
+the longer one's line) and share an end (within `PIECE_EPS`) are one line;
 a piece shorter than that lies on every line through its end, so it
 joins one line and never two that meet at an angle (pieces are one only
-where the longest of each lie on one line). The line runs from the
-one's far end to the other's, wherever the join parted them (where other lines meet it, where the
+where the longest of each lie on one line). `PIECE_EPS` (10 µm) is the one
+nearness of the pieces of one line wherever they are put together: here,
+in naming a line level or not as a whole and in taking a line whole to
+compare it with the lines beside it (`MODEL-018`). The join cuts the faces
+in an order that depends on the pose, and the ends it leaves differ by up
+to a few micrometres (0.104 µm left a valley piece a gutter in one pose,
+1.26 µm left an eave two lines; review own-core-43 MATH-003 and
+MATH-007); ten micrometres is a five-hundredth of `DRAWN_EPS`, so no two
+lines drawn apart become one. The line runs from the one's far end to the
+other's, measured along its longest piece (a piece under a micrometre long
+and square to the line points nowhere in particular; MATH-005), wherever
+the join parted them (where other lines meet it, where the
 faces beside it change), so a count of lines (`valley_count`,
 `hip_count`) counts straight lines and no length changes. Where the
 faces beside its pieces differ the line is still one; the faces it names
@@ -2460,3 +2469,6 @@ joined buildings came in three pieces and counted three.
 - Oracle: `crates/tectora-core/tests/properties.rs::no_line_of_a_roof_is_given_in_pieces`
 - Oracle: `crates/tectora-core/src/own.rs::pieces_of_a_line_a_micrometre_apart_are_one_line`
 - Oracle: `crates/tectora-core/src/own.rs::a_piece_shorter_than_a_micrometre_joins_no_two_lines_at_an_angle`
+- Oracle: `crates/tectora-core/src/own.rs::a_line_is_measured_along_its_longest_piece`
+- Oracle: `crates/tectora-core/src/own.rs::pieces_of_a_line_micrometres_apart_are_one_line`
+- Oracle: `crates/tectora-roof/src/join.rs::pieces_of_a_valley_a_fraction_of_a_micrometre_apart_are_one_valley`

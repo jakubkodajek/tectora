@@ -2604,15 +2604,20 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
 }
 
 /// The lines of one part's result whole: pieces of one code that lie on
-/// one straight line in space (within `SURFACE_EPS`, the longer one's
-/// line) and share an end are one line, from the one's far end to the other's, wherever the join
-/// parted them and whatever faces lie beside each piece (MODEL-025). The
-/// count of a code is then its straight lines; its length is unchanged.
-/// Each line stays where its first piece was in the list. The ends are
-/// paired by a sweep in x, so the work grows with the pairs of ends
-/// within `SURFACE_EPS`, not with all pairs of lines.
+/// one straight line in space (within `PIECE_EPS`, the longer one's
+/// line) and share an end (within `PIECE_EPS`) are one line, from the
+/// one's far end to the other's, measured along its longest piece,
+/// wherever the join parted them and whatever faces lie beside each piece
+/// (MODEL-025; review own-core-43 MATH-005 and MATH-007). The count of a
+/// code is then its straight lines; its length is unchanged but for the
+/// gaps of up to `PIECE_EPS` the join left between the pieces. Pieces that
+/// lie over each other are taken as one line too (a line left doubled
+/// counts once here). Each line stays where its first piece was in the
+/// list. The ends are paired by a sweep in x, so the work grows with the
+/// pairs of ends within `PIECE_EPS`, not with all pairs of lines.
 fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
-    use tectora_roof::predicates::{POINT_EPS, SURFACE_EPS};
+    use tectora_roof::join::PIECE_EPS;
+    use tectora_roof::predicates::POINT_EPS;
     let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
     let len = |v: [f64; 3]| v[0].hypot(v[1]).hypot(v[2]);
     let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -2631,8 +2636,8 @@ fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
     };
     // One straight line on from the other's end: on the longer one's
     // line (a short piece's direction is the less certain), on the far
-    // side of the shared end, within SURFACE_EPS: the join leaves the
-    // ends of its pieces up to a micrometre apart.
+    // side of the shared end, within PIECE_EPS: the join leaves the
+    // ends of its pieces micrometres apart.
     let runs_on = |x: &RoofLine, y: &RoofLine| {
         if x.kind != y.kind || x.side != y.side || !usable(x) || !usable(y) {
             return false;
@@ -2644,11 +2649,11 @@ fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
         };
         let n = x.length();
         let ((ta, oa), (tb, ob)) = (from(x, y.a), from(x, y.b));
-        if !(oa <= SURFACE_EPS && ob <= SURFACE_EPS) {
+        if !(oa <= PIECE_EPS && ob <= PIECE_EPS) {
             return false;
         }
         let (lo, hi) = (ta.min(tb), ta.max(tb));
-        lo >= n - SURFACE_EPS || hi <= SURFACE_EPS
+        lo >= n - PIECE_EPS || hi <= PIECE_EPS
     };
     // Both lie on the longer one's line.
     let in_line = |x: &RoofLine, y: &RoofLine| {
@@ -2657,7 +2662,7 @@ fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
         } else {
             (x, y)
         };
-        from(x, y.a).1 <= SURFACE_EPS && from(x, y.b).1 <= SURFACE_EPS
+        from(x, y.a).1 <= PIECE_EPS && from(x, y.b).1 <= PIECE_EPS
     };
     let n = lines.len();
     let mut root: Vec<usize> = (0..n).collect();
@@ -2681,12 +2686,12 @@ fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
         let (p, i) = ends[k];
         for &(q, j) in ends[k + 1..]
             .iter()
-            .take_while(|e| e.0[0] - p[0] <= SURFACE_EPS)
+            .take_while(|e| e.0[0] - p[0] <= PIECE_EPS)
         {
             crate::work::tick(1);
-            if i != j && len(sub(p, q)) <= SURFACE_EPS && runs_on(&lines[i], &lines[j]) {
+            if i != j && len(sub(p, q)) <= PIECE_EPS && runs_on(&lines[i], &lines[j]) {
                 let (x, y) = (find(&mut root, i), find(&mut root, j));
-                // A piece shorter than SURFACE_EPS lies on every line
+                // A piece shorter than PIECE_EPS lies on every line
                 // through its end: two sets are one only where their
                 // longest pieces lie on one line, so such a piece never
                 // joins two lines at an angle.
@@ -2701,20 +2706,21 @@ fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
             }
         }
     }
-    // Each set from its first line: from the lowest to the highest end
-    // along that line.
-    // Of each set: its lowest end along its first line and that end, its
-    // highest and that end.
+    // Of each set: its lowest end along its longest line and that end,
+    // its highest and that end (along its first line a piece square to the
+    // line and under a micrometre long would give it that piece's ends,
+    // MATH-005 of own-core-43).
     type Span = (f64, [f64; 3], f64, [f64; 3]);
     let mut span: Vec<Option<Span>> = vec![None; n];
     for i in 0..n {
         let r = find(&mut root, i);
-        if r == i {
+        if r == i && longest[r] == r {
             continue;
         }
+        let base = &lines[longest[r]];
         for e in [lines[i].a, lines[i].b] {
-            let t = from(&lines[r], e).0;
-            let s = span[r].get_or_insert((0.0, lines[r].a, lines[r].length(), lines[r].b));
+            let t = from(base, e).0;
+            let s = span[r].get_or_insert((0.0, base.a, base.length(), base.b));
             if t < s.0 {
                 (s.0, s.1) = (t, e);
             }
@@ -3907,6 +3913,44 @@ mod tests {
                 "{whole:?}"
             );
         }
+    }
+
+    /// MODEL-025 (review own-core-43 MATH-005): a set of pieces is
+    /// measured along its longest piece. Eaves (1,0,0)-(1,5e-7,0), a piece
+    /// 0.5 µm long square to the line, then (0,0,0)-(1,0,0) and
+    /// (1,0,0)-(2,0,0): by hand one line from (0,0,0) to (2,0,0), 2 m (the
+    /// short piece lies within 0.5 µm of it). Measured along the first
+    /// piece every end of the two others lies at 0 on it, and the line was
+    /// that piece, 0.5 µm.
+    #[test]
+    fn a_line_is_measured_along_its_longest_piece() {
+        let eave = |a: [f64; 3], b: [f64; 3]| RoofLine::new(LineKind::Eave, a, b);
+        let lines = vec![
+            eave([1.0, 0.0, 0.0], [1.0, 5e-7, 0.0]),
+            eave([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
+            eave([1.0, 0.0, 0.0], [2.0, 0.0, 0.0]),
+        ];
+        let whole = whole_roof_lines(lines);
+        assert_eq!(whole.len(), 1, "{whole:?}");
+        assert!((whole[0].length() - 2.0).abs() < 1e-9, "{whole:?}");
+    }
+
+    /// MODEL-025 (review own-core-43 MATH-007, seed 560): pieces of one
+    /// line whose ends the join leaves micrometres apart are one line,
+    /// within `PIECE_EPS`. Eaves (0,0,0)-(1,0,0) and (1.000002, 0.000002,
+    /// 0)-(2, 0.000002, 0), their ends 2.8 µm apart and the second 2 µm off
+    /// the first one's line: by hand one line from (0,0,0) to (2, 2e-6, 0),
+    /// 2 m to a micrometre. Ends 1.26 µm apart were two lines in some poses.
+    #[test]
+    fn pieces_of_a_line_micrometres_apart_are_one_line() {
+        let eave = |a: [f64; 3], b: [f64; 3]| RoofLine::new(LineKind::Eave, a, b);
+        let lines = vec![
+            eave([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
+            eave([1.000002, 0.000002, 0.0], [2.0, 0.000002, 0.0]),
+        ];
+        let whole = whole_roof_lines(lines);
+        assert_eq!(whole.len(), 1, "{whole:?}");
+        assert!((whole[0].length() - 2.0).abs() < 1e-6, "{whole:?}");
     }
 
     /// MATH-005, MODEL-025: a plan with many holes is cut into outlines
