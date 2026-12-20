@@ -2198,7 +2198,9 @@ solid, so the face edge had no line in any pose;
 `own_joined.rs::a_valley_beside_a_strip_taken_of_a_dormer_drawn_along_another_stays`).
 Where the strip's other side is a cut that is no line, with a face of the
 roof beyond it, the line on the strip's side goes over to that face's
-edge, in that face's plane, as far as nothing else books it there; where
+edge, in that face's plane, as far as nothing else books it there, over a
+stretch longer than `DRAWN_EPS` (a shorter one is no line as drawn, and
+the harness job 89787 moved a verge's end by 4.2 mm with the pose); where
 the other side is an edge of the roof or itself a line, nothing goes over
 (decided; the harness job 67: a shed dormer with upright cheeks 1 mm
 beside the cheek wall of a gable dormer, and a second gable dormer drawn

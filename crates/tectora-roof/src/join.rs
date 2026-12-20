@@ -2061,16 +2061,21 @@ fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Tag)]) -> Vec
             // The line on one side goes to the face beyond the other.
             let line_of = |k: &Side| if k.own { Some(Tag::Own) } else { k.ends };
             let beyond = |k: &Side| k.inner && k.ends.is_none();
+            // Square across to the other side's line.
+            let onto = |k: &Side, p: V2| {
+                let d = k.b - k.a;
+                k.a + d * ((p - k.a).dot(d) / d.dot(d))
+            };
             if let (Some(tag), true) = (line_of(si), beyond(sj)) {
                 carries.push(Carry {
                     from: (at_i(c0), at_i(c1)),
-                    to: (at_j(c0), at_j(c1)),
+                    to: (onto(sj, at_i(c0)), onto(sj, at_i(c1))),
                     tag,
                 });
             } else if let (Some(tag), true) = (line_of(sj), beyond(si)) {
                 carries.push(Carry {
                     from: (at_j(c1), at_j(c0)),
-                    to: (at_i(c1), at_i(c0)),
+                    to: (onto(si, at_j(c1)), onto(si, at_j(c0))),
                     tag,
                 });
             }
@@ -2079,7 +2084,37 @@ fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Tag)]) -> Vec
     for strip in &strips {
         all_without(pieces, strip);
     }
-    carries
+    // Only over more than `DRAWN_EPS` in all, the carries of one line that
+    // touch taken together: a shorter stretch is no line as drawn, and
+    // where the pieces part it depends on the pose.
+    let m = carries.len();
+    let mut root: Vec<usize> = (0..m).collect();
+    for i in 0..m {
+        for j in i + 1..m {
+            let (p, q) = (&carries[i].from, &carries[j].from);
+            let Some(u) = (p.1 - p.0).unit() else {
+                continue;
+            };
+            let (s, t) = (u.dot(q.0 - p.0), u.dot(q.1 - p.0));
+            if u.cross(q.0 - p.0).abs() <= PIECE_EPS
+                && u.cross(q.1 - p.0).abs() <= PIECE_EPS
+                && s.min(t) <= (p.1 - p.0).len() + PIECE_EPS
+                && s.max(t) >= -PIECE_EPS
+            {
+                let (x, y) = (find(&mut root, i), find(&mut root, j));
+                root[x.max(y)] = x.min(y);
+            }
+        }
+    }
+    let mut total = vec![0.0; m];
+    for k in 0..m {
+        let r = find(&mut root, k);
+        total[r] += (carries[k].from.1 - carries[k].from.0).len();
+    }
+    (0..m)
+        .filter(|&k| total[find(&mut root, k)] > DRAWN_EPS)
+        .map(|k| carries[k])
+        .collect()
 }
 
 /// The stretches of `l` (0 to 1 along it) that run along the side a strip
