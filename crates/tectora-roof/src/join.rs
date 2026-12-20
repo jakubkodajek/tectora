@@ -273,6 +273,29 @@ pub(crate) fn clip(poly: &Poly, n: V2, c: f64, tag: Tag) -> Poly {
     out
 }
 
+/// `clip` where the new side is the line two planes meet in: a side of
+/// `poly` that lies on that line (a wall of the other building, or a cut
+/// that is no line, exactly where the two planes meet) is that line too.
+/// Two dormers whose walls touch: each face ends on the other's wall at the
+/// height of the roof that starts from that wall, so the wall shows nothing
+/// and the line is where the two planes meet, a gutter, over the walls and
+/// over the overhangs beyond them, as with a gap between them (MODEL-018,
+/// MODEL-010; review own-core-43 MATH-001, decided).
+fn clip_meeting(poly: &Poly, n: V2, c: f64, tag: Tag) -> Poly {
+    let mut out = clip(poly, n, c, tag);
+    let m = out.len();
+    for i in 0..m {
+        let (a, b) = (out[i].0, out[(i + 1) % m].0);
+        if matches!(out[i].1, Tag::Wall(..) | Tag::Inner)
+            && (n.dot(a) - c).abs() <= POINT_EPS
+            && (n.dot(b) - c).abs() <= POINT_EPS
+        {
+            out[i].1 = tag;
+        }
+    }
+    out
+}
+
 /// `clip` written into `out`, whatever it held before.
 fn clip_into(poly: &Poly, n: V2, c: f64, tag: Tag, out: &mut Poly) {
     out.clear();
@@ -1609,7 +1632,7 @@ fn cut_by(
             let c = (gplane.c - plane.c) / l;
             over(pb)
                 .iter()
-                .map(|s| clip(s, n, c, Tag::Plane(b, gi)))
+                .map(|s| clip_meeting(s, n, c, Tag::Plane(b, gi)))
                 .filter(|s| !s.is_empty())
                 .collect()
         };

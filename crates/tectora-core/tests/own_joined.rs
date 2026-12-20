@@ -2194,6 +2194,68 @@ fn a_wall_abutment_under_the_overhang_a_dormer_stands_on_stays_in_every_pose() {
     }
 }
 
+/// MODEL-018, MODEL-010, MODEL-012 (review own-core-43 MATH-001, decided):
+/// two dormers whose walls touch give the roof they give a millimetre
+/// apart: a gutter between their roofs over the whole length they meet,
+/// overhangs included, and no wall abutment between their walls. A hip
+/// house of 12 x 9 m at 25 degrees from 3 m with 0.5 m overhang (its west
+/// eave outline x = -0.5); two gable dormers, fronts on x = 0.794 from
+/// y = 3.999 to 6.399 and from 6.399 + g to 8.799 + g, cheeks at 55
+/// degrees (r = tan 55) from 4.982 m with 0.2 m overhang on cheeks and
+/// fronts, running west to the eave outline. Dormer 0's north cheek
+/// `4.982 + r (6.599 - y)` and dormer 1's south cheek `4.982 + r (y -
+/// 6.199 - g)` meet on y = 6.399 + g / 2 at `4.982 + r (0.2 - g / 2)`,
+/// both rising away from it, from x = -0.5 to the fronts' overhang x =
+/// 0.994: S 1.494 m and nothing else on that line, at g = 0 and 1 mm
+/// either way, in every pose (before, at g = 0, WH 1.294 m between the
+/// walls and no line over the 0.2 m of overhang).
+#[test]
+fn two_dormers_wall_to_wall_have_a_gutter_between_them_in_every_pose() {
+    use std::f64::consts::PI;
+    let r = 55f64.to_radians().tan();
+    for g in [0.0, 0.001, -0.001] {
+        let p = job_of(
+            &[&[
+                (0.0, 0.0, 25.0, 3.0, 0.5),
+                (12.0, 0.0, 25.0, 3.0, 0.5),
+                (12.0, 9.0, 25.0, 3.0, 0.5),
+                (0.0, 9.0, 25.0, 3.0, 0.5),
+            ]],
+            &[
+                (
+                    &[
+                        (0.794, 3.999, 55.0, 4.982, 0.2, Some(0.0)),
+                        (0.794, 3.999, 90.0, 4.982, 0.2, None),
+                        (0.794, 6.399, 55.0, 4.982, 0.2, Some(PI)),
+                    ],
+                    (0.794, 6.399),
+                ),
+                (
+                    &[
+                        (0.794, 6.399 + g, 55.0, 4.982, 0.2, Some(0.0)),
+                        (0.794, 6.399 + g, 90.0, 4.982, 0.2, None),
+                        (0.794, 8.799 + g, 55.0, 4.982, 0.2, Some(PI)),
+                    ],
+                    (0.794, 8.799 + g),
+                ),
+            ],
+        );
+        let (y, z) = (6.399 + g / 2.0, 4.982 + r * (0.2 - g / 2.0));
+        for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+            let q = if pose == "drawn" {
+                p.clone()
+            } else {
+                in_pose(&p, pose)
+            };
+            let geo = generate_project(&q).expect("the own core calculates the roof");
+            let (a, b) = (posed_point((-0.5, y), pose), posed_point((0.994, y), pose));
+            let on = near_segment(&geo, [a.0, a.1, z], [b.0, b.1, z], 1e-5);
+            assert_eq!(on.len(), 1, "{g} {pose}: {on:?}");
+            assert!((on["S"] - 1.494).abs() < 1e-6, "{g} {pose}: {on:?}");
+        }
+    }
+}
+
 /// MODEL-020 (review own-core-39 MATH-003, decided): a level dormer end
 /// above the roof that is the highest edge of its face (the face falls
 /// away from it) is a shed top. A gable house of

@@ -1722,7 +1722,13 @@ lies on the wall of another building where that building stands above it
 (just outside the eave is inside its walls, under a roof that is more
 than `DRAWN_EPS` above the eave on the eave's own line): a rear abutment, no eave. DACAD books an
 eave there. Two eaves of two
-buildings on one line, facing each other, are one gutter. An eave that
+buildings on one line, facing each other, are one gutter. A face that
+ends on another building's wall exactly where the roof that starts from
+that wall meets it (two dormers whose walls touch: each face ends on the
+other's wall at the height of the other's face) shows no wall there: the
+line is where two planes meet, a gutter over the walls and the overhangs
+alike, as it is a millimetre either way (review own-core-43 MATH-001,
+decided). An eave that
 lies on the roof of another building, no more than `DRAWN_EPS` above it
 and level along it, where that roof rises away from it is a gutter too: a roof drawn to the
 centimetre to end on another one (DACAD's sample TRAING07, 3 mm above);
@@ -1827,6 +1833,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_ridge_two_dormers_of_one_building_share_is_booked_once`
 - Oracle: `crates/tectora-core/tests/properties.rs::no_two_lines_of_a_roof_lie_on_each_other`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::of_a_left_and_a_right_verge_on_one_line_the_larger_faces_stays_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::two_dormers_wall_to_wall_have_a_gutter_between_them_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::what_a_chimney_takes_of_a_strip_not_built_is_not_listed`
 
 ### MODEL-019 Chimneys, openings and roof windows
