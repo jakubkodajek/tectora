@@ -129,9 +129,11 @@ pub fn same_height(a: f64, b: f64) -> bool {
 }
 
 /// A line of plan length `run` that rises `rise` is horizontal for its
-/// name (`MODEL-010`).
+/// name (`MODEL-010`). A rise of exactly `FLAT_RISE` is within it, with
+/// `SURFACE_EPS` for the rounding that differs from pose to pose
+/// (`MODEL-018`).
 pub fn flat(rise: f64, run: f64) -> bool {
-    rise.abs() <= FLAT_RISE && rise.abs() < FLAT_GRADE * run
+    rise.abs() <= FLAT_RISE + SURFACE_EPS && rise.abs() < FLAT_GRADE * run
 }
 
 pub fn same_slope(a: f64, b: f64) -> bool {

@@ -4165,3 +4165,35 @@ fn a_dormer_top_is_taken_alone_in_every_pose() {
         assert!((above[1].1 - 2.0).abs() < 1e-6, "{pose}: {above:?}");
     }
 }
+
+/// MODEL-010, MODEL-018, MODEL-012 (review own-core-44 MATH-002): a line
+/// whose ends differ in height by exactly `FLAT_RISE` is level in every
+/// pose, as every tolerance is met within itself and `SURFACE_EPS`. A hip
+/// house of 12 x 8 m at 45 degrees from 3 m, no overhang (south plane
+/// `3 + y`); building B with its south wall from (2, 1.005) to (8, 1),
+/// every wall at 45 degrees from 5 m. The house's south plane ends on that
+/// wall from (8, 1, 4) to (2, 1.005, 4.005), below B's eave: it rises 5 mm
+/// over 6 m, level, and the plane rises towards the wall, so a front wall
+/// abutment, WV sqrt(36 + 2 * 0.005^2) = 6.000004 m, and nothing else on
+/// that line. Before, it was WV as drawn, moved, mirrored and turned by 90
+/// degrees and WS turned by 37 degrees.
+#[test]
+fn a_wall_abutment_rising_exactly_flat_rise_is_level_in_every_pose() {
+    let w = |x, y| (x, y, 45.0, 3.0, 0.0);
+    let b = |x, y| (x, y, 45.0, 5.0, 0.0);
+    let p = job_of(
+        &[
+            &[w(0.0, 0.0), w(12.0, 0.0), w(12.0, 8.0), w(0.0, 8.0)],
+            &[b(2.0, 1.005), b(8.0, 1.0), b(8.0, 3.5), b(2.0, 3.5)],
+        ],
+        &[],
+    );
+    let want = (36.0f64 + 2.0 * 0.005 * 0.005).sqrt();
+    on_segment_in_every_pose(&p, (8.0, 1.0, 4.0), (2.0, 1.005, 4.005), |pose, on| {
+        assert_eq!(on.len(), 1, "{pose}: {on:?}");
+        assert!(
+            (on.get("WV").copied().unwrap_or(0.0) - want).abs() < 1e-6,
+            "{pose}: {on:?}, want WV {want}"
+        );
+    });
+}

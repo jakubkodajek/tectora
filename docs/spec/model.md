@@ -1842,7 +1842,11 @@ apart, an eave 5 mm above a roof, two lines side by side 5 mm apart, a
 wall step of 5 mm, a dormer end 5 mm above the roof or a dormer top
 `DORMER_ABOVE_TOL` above its building's, `MODEL-020`) lies within it, so
 rounding, which differs from pose to pose, does not decide it (review
-own-core-43 GAP-MATH-001, decided).
+own-core-43 GAP-MATH-001, decided). So does `FLAT_RISE` wherever a line
+is named (`MODEL-010`): a wall abutment whose ends differ in height by
+exactly 5 mm is level in every pose (review own-core-44 MATH-002: a
+house's plane `3 + y` ending on a wall from (8, 1) to (2, 1.005) was `WV`
+6.000004 m in five poses and `WS` turned by 37 degrees).
 
 The buildings may be given in any order: only what two roofs share is
 reported with the first of them.
@@ -1942,6 +1946,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-roof/src/join.rs::lines_side_by_side_over_less_than_drawn_stay_two`
 - Oracle: `crates/tectora-roof/src/join.rs::of_two_lines_of_one_building_beside_each_other_its_own_stays`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::what_a_chimney_takes_of_a_strip_not_built_is_not_listed`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_wall_abutment_rising_exactly_flat_rise_is_level_in_every_pose`
 
 ### MODEL-019 Chimneys, openings and roof windows
 
