@@ -1300,7 +1300,17 @@ below its eave 5.0, so by this rule that side has no overhang and the
 north side keeps its own: valley `(7.7613, 3.5, 3.5)-(7.4726, 4, 4)`,
 0.196506 roofed twice, area 88.081859 (math review own-core-43,
 MATH-005; until 2026-12-20 this said the roof has both overhangs over
-the back's). Open: built in no pose.
+the back's). Built in every pose since 2026-12-20 (oracle below): a
+wall taken without its overhang together with walls for which that
+holds, that then carries a plane or along which the roof is not below
+its plane's start, keeps its overhang, and the others stay without
+theirs; before, all were taken back at once only where the wall had a
+face in the sweep of its height, and 2279's north side has none there
+(its plane comes out only above the back's at 3.069), so the roof was
+refused. Gate against the roofs before: no plate changed; of 30,000
+mixed roofs 18 refused before are now built (2279 among them) and none
+built before is refused; the pose check and the captured roofs are
+unchanged.
 
 One event in every pose (math review own-core-43, MATH-001, built
 2026-12-20): of the walls that come in on their own line at one height,
@@ -1619,6 +1629,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/points.rs::an_eave_millimetres_below_another_is_no_lower_roof_under_its_overhang`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::own_core_differs_from_dacad_only_where_listed`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wing_plane_millimetres_under_the_house_overhang_is_one_plane_with_it`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_notch_side_that_carries_a_plane_without_its_overhang_keeps_it_in_every_pose`
 
 ### MODEL-018 Several buildings are one roof
 

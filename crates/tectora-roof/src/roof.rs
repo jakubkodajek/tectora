@@ -1225,20 +1225,48 @@ fn roof_without(groups: &[Group], lead: &[usize], reach: u8) -> Result<Roof, Roo
         let out = roof_of(now.clone(), lead, reach, &mut bare, &mut tried, &keep);
         if out.is_ok() || bare.is_empty() || without.len() + bare.len() > m {
             let mut roof = out?;
-            for &(g, start) in &without {
+            let holds = |g: usize, start: f64| {
                 let wall = roof.lead.get(now[g].lead);
                 let carries = roof.faces.iter().any(|f| wall == Some(&f.wall));
                 let closed = recess_closed(groups, g)
                     || highest_inside(&roof, &now[g]).is_some_and(|z| z < start - DRAWN_EPS);
-                if carries || !closed {
-                    if tried.contains(&g) && !keep.contains(&g) {
-                        keep.push(g);
-                        now = groups.to_vec();
-                        without.clear();
-                        continue 'again;
-                    }
-                    return Err(RoofError::NotCovered(BARE));
+                !carries && closed
+            };
+            let good: Vec<(usize, f64)> = without
+                .iter()
+                .copied()
+                .filter(|&(g, s)| holds(g, s))
+                .collect();
+            for &(g, start) in &without {
+                if holds(g, start) {
+                    continue;
                 }
+                if tried.contains(&g) && !keep.contains(&g) {
+                    keep.push(g);
+                    now = groups.to_vec();
+                    without.clear();
+                    continue 'again;
+                }
+                // Taken without its overhang together with walls for which
+                // that holds, it carries a plane: those stay without
+                // theirs and it keeps its own (math review own-core-43,
+                // MATH-005).
+                if !keep.contains(&g) && !good.is_empty() {
+                    keep.push(g);
+                    now = groups.to_vec();
+                    without.clear();
+                    for &(o, _) in &good {
+                        let Some((profile, start, _)) = now[o].profile.delayed(now[o].overhang)
+                        else {
+                            return Err(RoofError::NotCovered(BARE));
+                        };
+                        now[o].profile = profile;
+                        now[o].overhang = 0.0;
+                        without.push((o, start));
+                    }
+                    continue 'again;
+                }
+                return Err(RoofError::NotCovered(BARE));
             }
             roof.without_overhang = without.iter().map(|(g, _)| now[*g].lead).collect();
             roof.without_overhang.sort_unstable();

@@ -5224,3 +5224,81 @@ fn notch_sides_whose_overhangs_pass_each_other_give_one_result_in_every_pose() {
         }
     }
 }
+
+/// Mixed roof 2/22/2279 (math review own-core-43, MATH-005): an east notch
+/// `[7.75, 8] x [2, 4]` whose sides' eave lines lie on each other on
+/// `y = 3.5` at 3.5, the south side (45 degrees) with an overhang of 1.5,
+/// the north side (45 degrees) with 0.5; the back (60 degrees, eave 3,
+/// overhang 0.3, eave line `x = 8.05`). Along the south side's wall line
+/// the roof is the back's plane at 3.51 to 3.76, below where the south
+/// side's plane `3.5 + (3.5 - y)` stands on it (5): the south side has no
+/// plane its overhang would be the lower end of and is taken without it
+/// (MODEL-017). Taken so together with the north side, the north side's
+/// plane comes out above its wall line: it keeps its overhang. Its plane
+/// `3.5 + (y - 3.5)` meets the back's `3 + (8.05 - x)·tan 60` in a valley
+/// from `(8.05 - 0.5/tan 60, 3.5, 3.5)` to `(8.05 - 1/tan 60, 4, 4)`, and
+/// its overhang lies over the back's plane from that valley to the east
+/// walls' eave line `x = 8.01`: a trapezoid of height 0.5 roofed twice,
+/// `0.25·(2·(8.01 - 8.05) + 1.5/tan 60)` = 0.196506. The area 88.081859 is
+/// the review's; it was built so before the one-event wake, and refused in
+/// every pose after it, both sides having been taken without overhangs.
+#[test]
+fn a_notch_side_that_carries_a_plane_without_its_overhang_keeps_it_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 1.0),
+        (8.0, 2.0),
+        (7.75, 2.0),
+        (7.75, 4.0),
+        (8.0, 4.0),
+        (8.0, 5.0),
+        (8.0, 6.0),
+        (7.0, 6.0),
+        (0.0, 6.0),
+        (0.0, 5.75),
+        (0.0, 5.5),
+        (-0.5, 5.5),
+        (-0.5, 2.5),
+        (0.0, 2.5),
+    ];
+    let defs = [
+        (eave(30.0, 4.0), 0.0),
+        (eave(60.0, 3.5), 0.5),
+        (eave(45.0, 3.5), 0.01),
+        (eave(45.0, 3.5), 1.5),
+        (eave(60.0, 3.0), 0.3),
+        (eave(45.0, 3.5), 0.5),
+        (gable(), 0.01),
+        (eave(45.0, 3.5), 2.5),
+        (eave(45.0, 3.0), 1.5),
+        (eave(45.0, 3.0), 0.5),
+        (eave(45.0, 4.0), 0.3),
+        (gable(), 0.5),
+        (eave(45.0, 4.0), 0.01),
+        (gable(), 0.5),
+        (eave(45.0, 3.5), 1.5),
+        (eave(45.0, 3.5), 0.0),
+    ];
+    let t60 = tan(60.0);
+    let under = 0.25 * (2.0 * (8.01 - 8.05) + 1.5 / t60);
+    let (a, b) = ([8.05 - 0.5 / t60, 3.5, 3.5], [8.05 - 1.0 / t60, 4.0, 4.0]);
+    for (pose, r, f, _) in every_pose_of(&pts, &defs) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        assert!(
+            (r.area() - 88.081859).abs() <= 1e-6,
+            "{pose}: area {}",
+            r.area()
+        );
+        assert!(
+            (r.under_overhangs - under).abs() <= 1e-9,
+            "{pose}: roofed twice {} for {under}",
+            r.under_overhangs
+        );
+        let (pa, pb) = (f(a[0], a[1]), f(b[0], b[1]));
+        assert!(
+            covered(&r, Valley, [pa.0, pa.1, a[2]], [pb.0, pb.1, b[2]]),
+            "{pose}: no valley {a:?}-{b:?}"
+        );
+    }
+}
