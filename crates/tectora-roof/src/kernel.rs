@@ -1689,10 +1689,20 @@ impl State {
                 .iter()
                 .map(|&t| self.edge(l[t].e).profile.slope_before(z))
                 .collect();
+            // A wall that was upright before moved with the plane only if
+            // every wall of it did; one that was sloping, if a sloping wall
+            // of it had its slope: it then parts from that plane (at its
+            // pitch break, say) and keeps a step (MODEL-008).
             let with_it = |bx: f64| {
-                before
-                    .iter()
-                    .all(|&bw| crate::predicates::same_slope(bx, bw))
+                if bx > 0.0 {
+                    before
+                        .iter()
+                        .any(|&bw| bw > 0.0 && crate::predicates::same_slope(bx, bw))
+                } else {
+                    before
+                        .iter()
+                        .all(|&bw| crate::predicates::same_slope(bx, bw))
+                }
             };
             let mut changed = false;
             for &k in &run {

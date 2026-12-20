@@ -6358,6 +6358,98 @@ fn a_plane_of_two_walls_that_catches_up_with_a_gables_line_goes_on_over_it_in_ev
     }
 }
 
+/// Math review own-core-47, MATH-002 (MODEL-008, MODEL-006): the roof of
+/// `a_plane_of_two_walls_that_catches_up_with_a_gables_line_goes_on_over_it_in_every_pose`
+/// with its gable `(10, 0)-(10, 1)` an eave wall: 45 degrees, eave 3.5,
+/// overhang 1 (eave line `x = 11`), 60 degrees from 4.5, one metre above
+/// its eave, which is where its plane is over its wall line `x = 10`.
+/// Below 4.5 its plane is `z = 14.5 - x`, the plane of the house wall
+/// `(10, 1)-(10, 2)` (eave 4, overhang 0.5) and the bay's front; at 4.5 it
+/// turns to 60 degrees, `z = 4.5 + √3·(10 - x)`, and so parts from that
+/// plane: a step on `y = 1`, and its own plane over its stretch of the
+/// line `x = 10` above 4.5, `y` from `1/√3` (where the south plane `z =
+/// 3.5 + √3·y` is at 4.5) to 1, a break line `1 - 1/√3 = 0.422650` long.
+/// Its plane meets the south plane in the hip `y = 10 + 1/√3 - x`, at 45
+/// degrees in plan, from `(10, 1/√3)` to `(9.577350, 1)`. So at
+/// `(9.9, 0.9)` the roof is that plane, `4.5 + 0.1·√3`, and at `(9.5,
+/// 0.95)`, west of the hip and below `y = 1`, the south plane, `3.5 +
+/// 0.95·√3`. Before, the 45 degree plane `14.5 - x` went on over all of
+/// it (4.6 and 5.0 there), with no break.
+#[test]
+fn a_wall_that_parts_from_a_plane_of_two_walls_at_its_pitch_break_keeps_its_pitch_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 1.0),
+        (10.0, 2.0),
+        (10.5, 2.0),
+        (10.5, 4.0),
+        (10.0, 4.0),
+        (10.0, 5.0),
+        (10.0, 8.0),
+        (9.5, 8.0),
+        (9.0, 8.0),
+        (9.0, 8.5),
+        (7.0, 8.5),
+        (7.0, 8.0),
+        (6.0, 8.0),
+        (0.0, 8.0),
+        (0.0, 6.0),
+        (-3.0, 6.0),
+        (-3.0, 4.0),
+        (0.0, 4.0),
+        (0.0, 3.0),
+    ];
+    let e = |p: f64, z: f64, o: f64| (eave(p, z), o);
+    let defs = [
+        e(60.0, 3.5, 0.0),
+        (broken(45.0, 3.5, &[(4.5, 60.0)]), 1.0),
+        e(45.0, 4.0, 0.5),
+        e(45.0, 3.5, 0.5),
+        e(45.0, 3.5, 0.5),
+        (gable(), 0.8),
+        e(45.0, 3.5, 0.5),
+        e(60.0, 3.0, 0.8),
+        e(60.0, 3.0, 0.5),
+        e(45.0, 3.5, 0.01),
+        e(45.0, 3.5, 0.5),
+        e(45.0, 3.0, 1.5),
+        e(45.0, 3.5, 1.5),
+        e(45.0, 3.0, 0.01),
+        e(45.0, 3.0, 1.5),
+        e(45.0, 3.5, 0.5),
+        e(45.0, 4.0, 0.0),
+        e(60.0, 3.0, 0.5),
+        e(45.0, 4.0, 1.5),
+        e(30.0, 3.5, 0.0),
+        e(45.0, 3.5, 0.0),
+    ];
+    let s3 = 3f64.sqrt();
+    let mut area = None;
+    for (pose, r, f, _) in every_pose_of(&pts, &defs) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        for ((x, y), want) in [((9.9, 0.9), 4.5 + 0.1 * s3), ((9.5, 0.95), 3.5 + 0.95 * s3)] {
+            let (px, py) = f(x, y);
+            let zs = heights_over(&r, px, py);
+            assert!(
+                zs.len() == 1 && (zs[0] - want).abs() <= 1e-6,
+                "{pose}: at ({x}, {y}) faces at {zs:?} for {want}"
+            );
+        }
+        let (a, b) = (f(10.0, 1.0 / s3), f(10.0, 1.0));
+        assert!(
+            has_line(&r, Break, [a.0, a.1, 4.5], [b.0, b.1, 4.5]),
+            "{pose}: the break of (10, 0)-(10, 1)"
+        );
+        let a = *area.get_or_insert(r.area());
+        assert!(
+            (r.area() - a).abs() <= 1e-6 * a,
+            "{pose}: area {} for {a}",
+            r.area()
+        );
+    }
+}
+
 /// Math review own-core-46, MATH-006 (MODEL-002, decided 2026-12-20): a
 /// recess or a courtyard that the overhangs leave narrower than
 /// `DRAWN_EPS` is closed, in every pose. The house `[0, 8] x [0, 6]`, a

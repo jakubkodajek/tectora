@@ -263,6 +263,16 @@ two built before as drawn and now refused by name in every pose,
 and after with the same area and other lines (2/22/2012 and 2/23/3775:
 the plane now goes on over the gable's top where a step stood).
 
+"Every one of them moved with it" is asked so of a face that was
+upright before. A wall that was sloping before and parts there from the
+plane (its pitch breaks at that height, say) moved with the plane if a
+sloping wall of the plane had its slope: it parts from one line, keeps a
+step and goes on at its own pitch (decided 2026-12-20, math review
+own-core-47, MATH-002: with the gable of 2/23/1474 an eave wall of the
+plane's pitch that turns to 60 degrees at 4.5, its 60 degree plane above
+the break was lost to the 45 degree plane in every pose, 0.0906 m² and
+the break 0.4226 m long; oracle below). GATE-M13-2.
+
 A step stands only between its two walls. Once one of them has ended and a
 plane with a side of its own arrives in the step's line, that plane passes
 over the step's top and goes on: the top is the plane's lower edge there,
@@ -291,6 +301,7 @@ DACAD's core joins walls in line before it compares their pitches
 - Oracle: `crates/tectora-roof/tests/invariance.rs::right_angled_outlines_with_walls_in_line_and_priority`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_beside_one_of_its_plane_in_line_comes_in_on_the_step_from_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_of_two_walls_that_catches_up_with_a_gables_line_goes_on_over_it_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_that_parts_from_a_plane_of_two_walls_at_its_pitch_break_keeps_its_pitch_in_every_pose`
 
 ### MODEL-009 Everything that happens at one height is one event
 
