@@ -1386,6 +1386,41 @@ roofs built (reading A) and name the decided targets:
   walls' roof inside the walls (the plate oracle), so the roof is wrong
   either way; what is open is the rule for the eave order.
 
+Decided, not built (math review own-core-47, item 6a; tried
+2026-12-20): reading B above for a lower wall that a higher overhang
+passes. On mixed roof 2/22/3807 the wall `(8, 6)-(6, 6)` (45 degrees,
+eave 3, overhang 0.5) is beside `(6, 6)-(6, 7)` (30 degrees, eave 3.5,
+overhang 2.5, eave line `x = 8.5`, one plane with `(8, 0)-(8, 1)`) at an
+inside corner. That plane lies over the lower wall's roof east of the
+hip `y = 7.5 - (8.5 - x)·tan 30` with the plane of `(6, 7)-(3, 7)`; its
+edge is on `x = 8` up to the step `y = 6.4` and on `x = 8.5` from there,
+so the lower plane's strip `y` in `[6.4, 6.5]` east of that hip goes as
+roof that does not come in under the edge (reading A, built): the
+quadrilateral `(8.5 - 1.1·√3, 6.4) (8, 6.4) (8, 6.5) (8.5 - √3, 6.5)`,
+plan 0.131865. By reading B (the wall's own overhang is built from its
+eave line) the lower face is `(6, 6.5) (6, 4.5566) (7.3170, 5.3170) (8,
+6) (8, 6.5)`, plan 2.633466, area 3.724284, its eave 2.0 on `y = 6.5`
+and a verge from `(8, 6.5, 3)` to `(8, 6, 3.5)`; the roof 99.5236 +
+0.131865·√2 = 99.7101 (the decided target), roofed twice 4.4502 + 0.1319
+= 4.5821, eaves 44.7040. Tried and not kept: counting as the edge of an
+overhang the eave line of a lower wall that the overhang of a wall
+standing back beside it passes (shorter than that overhang), for what
+of the lower wall's plane lies within its own strip, gives that roof in
+all 36 poses, but changes 524 of the 54,000 generated plates and 254 of
+the 30,000 mixed roofs, nearly all with more plan roofed twice, among
+them 4/3/610 from right to wrong inside the walls (the plane of `(3.5,
+6)-(0, 6)` over `(0.028, 5.582)` at 6.418 where the plate has 6.028) and
+4/1/4559 and 4/1/4974 from refused to wrong; limited to the overhang of
+that wall and the walls of its plane, the same. The rule needs the
+reach of the passing overhang decided before it is built.
+
+Open, to be decided (same review): reading B would also end the
+overhang of `(6, 6)-(6, 7)` at its wall's end `y = 6` rather than on
+the step at `y = 6.4` (reading A's step, still built): over `x` in
+`[8, 8.5]`, `y` in `[6, 6.4]` 0.5 · 0.4 = 0.2 more plan at 30 degrees,
+0.2309 more roof, 99.9410; the same reading moves the step of `(3, 6)-
+(0, 6)` from `x = 2.85` to 3 (not derived).
+
 A wall that waits between two edges in line and comes in on its own
 line takes the place of the steps between them, and the piece of the
 edge in line at whose end it comes in has no length left: that piece
