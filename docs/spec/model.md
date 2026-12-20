@@ -2205,8 +2205,11 @@ roof what lies over the other's eave outline.
 So is a line: in the result a roof line is whole. Pieces of one code in
 one part that lie on one straight line in space (within `SURFACE_EPS` of
 the longer one's line) and share an end (within `SURFACE_EPS`: the join
-leaves the ends of its pieces up to a micrometre apart) are one line,
-from the one's far end to the other's, wherever the join parted them (where other lines meet it, where the
+leaves the ends of its pieces up to a micrometre apart) are one line;
+a piece shorter than that lies on every line through its end, so it
+joins one line and never two that meet at an angle (pieces are one only
+where the longest of each lie on one line). The line runs from the
+one's far end to the other's, wherever the join parted them (where other lines meet it, where the
 faces beside it change), so a count of lines (`valley_count`,
 `hip_count`) counts straight lines and no length changes. Where the
 faces beside its pieces differ the line is still one; the faces it names
@@ -2227,3 +2230,4 @@ joined buildings came in three pieces and counted three.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_roof_line_is_whole_in_the_result_in_every_pose`
 - Oracle: `crates/tectora-core/tests/properties.rs::no_line_of_a_roof_is_given_in_pieces`
 - Oracle: `crates/tectora-core/src/own.rs::pieces_of_a_line_a_micrometre_apart_are_one_line`
+- Oracle: `crates/tectora-core/src/own.rs::a_piece_shorter_than_a_micrometre_joins_no_two_lines_at_an_angle`

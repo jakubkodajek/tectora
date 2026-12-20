@@ -2658,8 +2658,19 @@ fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
         let (lo, hi) = (ta.min(tb), ta.max(tb));
         lo >= n - SURFACE_EPS || hi <= SURFACE_EPS
     };
+    // Both lie on the longer one's line.
+    let in_line = |x: &RoofLine, y: &RoofLine| {
+        let (x, y) = if y.length() > x.length() {
+            (y, x)
+        } else {
+            (x, y)
+        };
+        from(x, y.a).1 <= SURFACE_EPS && from(x, y.b).1 <= SURFACE_EPS
+    };
     let n = lines.len();
     let mut root: Vec<usize> = (0..n).collect();
+    // The longest piece of each set, at its root.
+    let mut longest: Vec<usize> = (0..n).collect();
     fn find(root: &mut [usize], mut i: usize) -> usize {
         while root[i] != i {
             root[i] = root[root[i]];
@@ -2683,7 +2694,18 @@ fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
             crate::work::tick(1);
             if i != j && len(sub(p, q)) <= SURFACE_EPS && runs_on(&lines[i], &lines[j]) {
                 let (x, y) = (find(&mut root, i), find(&mut root, j));
-                root[x.max(y)] = x.min(y);
+                // A piece shorter than SURFACE_EPS lies on every line
+                // through its end: two sets are one only where their
+                // longest pieces lie on one line, so such a piece never
+                // joins two lines at an angle.
+                if x == y || !in_line(&lines[longest[x]], &lines[longest[y]]) {
+                    continue;
+                }
+                let (keep, gone) = (x.min(y), x.max(y));
+                root[gone] = keep;
+                if lines[longest[gone]].length() > lines[longest[keep]].length() {
+                    longest[keep] = longest[gone];
+                }
             }
         }
     }
@@ -3856,6 +3878,38 @@ mod tests {
         };
         assert!((hi[0] - 2.649).abs() < 1e-9 && (lo[0] - 2.4163387537239864).abs() < 1e-9);
         assert!((l.length() - 0.232661f64.hypot(0.232502)).abs() < 1e-5);
+    }
+
+    /// MODEL-025: a piece shorter than a micrometre lies on every line
+    /// through its end, so it joins one line and never two lines that
+    /// meet at an angle. Eaves (0,0,0)–(1,0,0) and (1,0,0)–(1,1,0) meet at
+    /// a right angle; a piece 0.71 µm long from (1,0,0) to
+    /// (1 + 5e-7, 5e-7, 0) lies within 5e-7 of both. By hand: two lines,
+    /// the piece taken by one of them; neither runs from (0,0,0) to
+    /// (1,1,0) and they are 2 m long in all to within a micrometre (the
+    /// piece joined to the first eave makes it 1.0000005 m).
+    /// Before (a seeded job, 2026-12-19) such a piece joined two pieces
+    /// of an eave at an angle into one line 0.40 m short.
+    #[test]
+    fn a_piece_shorter_than_a_micrometre_joins_no_two_lines_at_an_angle() {
+        let eave = |a: [f64; 3], b: [f64; 3]| RoofLine::new(LineKind::Eave, a, b);
+        let lines = vec![
+            eave([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
+            eave([1.0, 0.0, 0.0], [1.0, 1.0, 0.0]),
+            eave([1.0, 0.0, 0.0], [1.0 + 5e-7, 5e-7, 0.0]),
+        ];
+        let whole = whole_roof_lines(lines);
+        assert_eq!(whole.len(), 2, "{whole:?}");
+        let total: f64 = whole.iter().map(RoofLine::length).sum();
+        assert!((total - 2.0).abs() < 1e-6, "{whole:?}");
+        for l in &whole {
+            let at = |p: [f64; 3], q: [f64; 3]| (p[0] - q[0]).hypot(p[1] - q[1]) < 1e-6;
+            let (o, c) = ([0.0, 0.0, 0.0], [1.0, 1.0, 0.0]);
+            assert!(
+                !(at(l.a, o) && at(l.b, c) || at(l.a, c) && at(l.b, o)),
+                "{whole:?}"
+            );
+        }
     }
 
     /// MATH-005, MODEL-025: a plan with many holes is cut into outlines
