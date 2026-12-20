@@ -6708,3 +6708,131 @@ fn a_plane_that_starts_on_a_line_at_the_height_another_arrives_is_caught_up_with
         }
     }
 }
+
+/// Math review own-core-47 (mutant N15, the check `o.met` in `closing`):
+/// a house `[0, 8] x [0, 6]` with a chamber `[3, 5] x [1, 2]` behind a
+/// tongue `[3.1, 5] x [0, 1]` across its mouth; the house walls 30
+/// degrees, eave 3, no overhang. What is roofed twice, by the reviewer's
+/// hand derivation: wall 1's plane (`(3, 0)-(3, 2)`, 45 degrees, eave 3)
+/// under the south plane between `y = 1.616` and 2, 0.2904, and under
+/// the strip of wall 2 (`(3, 2)-(5, 2)`, 75 degrees, eave 3.5, overhang
+/// 0.5), 0.1076 and 0.0831: 0.4812 in every pose. Without the check
+/// nothing was roofed twice. The area (56.3787 as built) is not pinned:
+/// over the chamber the south plane starts on `y = 1.5` at 3.866, above
+/// wall 2's own plane there, an edge that is no line (to be decided).
+#[test]
+fn a_wall_facing_the_back_of_a_notch_across_a_tongue_keeps_what_lies_under_it_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (3.0, 2.0),
+        (5.0, 2.0),
+        (5.0, 1.0),
+        (3.1, 1.0),
+        (3.1, 0.0),
+        (8.0, 0.0),
+        (8.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let defs = [
+        (eave(30.0, 3.0), 0.0),
+        (eave(45.0, 3.0), 0.0),
+        (eave(75.0, 3.5), 0.5),
+        (eave(45.0, 3.5), 0.3),
+        (eave(30.0, 3.5), 0.5),
+        (eave(60.0, 4.0), 0.0),
+        (eave(30.0, 3.0), 0.0),
+        (eave(30.0, 3.0), 0.0),
+        (eave(30.0, 3.0), 0.0),
+        (eave(30.0, 3.0), 0.0),
+    ];
+    for (pose, r, _, _) in every_pose_of(&pts, &defs) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        assert!(
+            (r.under_overhangs - (0.2904 + 0.1076 + 0.0831)).abs() <= 1e-4,
+            "{pose}: roofed twice {}",
+            r.under_overhangs
+        );
+    }
+}
+
+/// Math review own-core-47 (mutant N12, the check `!has_face(&below, g)`
+/// in `closing`): a house `[0, 8] x [0, 6]`, 45 degrees, eave 3.5,
+/// overhang 0.8, with a notch `[2, 3.5] x [0, 0.5]` in its south side
+/// whose west side is two walls of other eaves and pitches. It is built
+/// in every pose; without the check it was refused. Only that is pinned:
+/// the figures (103.4575 as built) are not derived, and wall 2's plane
+/// starts on `x = 2` between `y = 0.866` and 1.116, off its own wall
+/// `y` 0.375 to 0.5 (to be decided).
+#[test]
+fn a_notch_whose_side_is_two_walls_of_other_eaves_is_built_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (2.0, 0.375),
+        (2.0, 0.5),
+        (3.5, 0.5),
+        (3.5, 0.0),
+        (8.0, 0.0),
+        (8.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let defs = [
+        (eave(45.0, 3.5), 0.8),
+        (eave(45.0, 4.0), 0.5),
+        (eave(30.0, 3.5), 0.25),
+        (eave(30.0, 3.0), 0.5),
+        (eave(45.0, 3.5), 1.25),
+        (eave(45.0, 3.5), 0.8),
+        (eave(45.0, 3.5), 0.8),
+        (eave(45.0, 3.5), 0.8),
+        (eave(45.0, 3.5), 0.8),
+    ];
+    for (pose, r, _, _) in every_pose_of(&pts, &defs) {
+        assert!(r.is_ok(), "{pose}: {:?}", r.err());
+    }
+}
+
+/// Code review own-core-47 (the checks of `grows` taken out of `keeps`
+/// and `woken`): a notch whose two sides are gables, upright for good,
+/// and whose overhangs just close it. House `[0, 8] x [0, 6]`, 45
+/// degrees, eave 3, overhang 0.5; the notch `[3, 5] x [0, 2]`, its sides
+/// `(3, 0)-(3, 2)` and `(5, 2)-(5, 0)` gables with overhangs of 1, its
+/// back `(3, 2)-(5, 2)` an eave wall without one. The sides' overhangs
+/// lie on each other on `x = 4` and close the notch (MODEL-002): the
+/// eave outline is the rectangle `[-0.5, 8.5] x [-0.5, 6.5]` and the roof
+/// is its hipped roof, area `63·√2`, eaves `2·(9 + 7) = 32`, the ridge
+/// `9 - 7 = 2`, in every pose.
+#[test]
+fn a_notch_whose_gable_sides_just_close_it_is_roofed_over_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (3.0, 2.0),
+        (5.0, 2.0),
+        (5.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let defs = [
+        (eave(45.0, 3.0), 0.5),
+        (gable(), 1.0),
+        (eave(45.0, 3.0), 0.0),
+        (gable(), 1.0),
+        (eave(45.0, 3.0), 0.5),
+        (eave(45.0, 3.0), 0.5),
+        (eave(45.0, 3.0), 0.5),
+        (eave(45.0, 3.0), 0.5),
+    ];
+    for (pose, r, _, _) in every_pose_of(&pts, &defs) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let mut k = Case::new(pose.clone());
+        k.eq("area", r.area(), 63.0 * 2f64.sqrt());
+        k.len(&r, Eave, 32.0);
+        k.len(&r, Ridge, 2.0);
+        let mut rep = Report::default();
+        rep.add(k);
+        rep.finish("gable sides that just close a notch");
+    }
+}
