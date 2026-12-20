@@ -5417,3 +5417,66 @@ fn a_notch_side_that_carries_a_plane_without_its_overhang_keeps_it_in_every_pose
         );
     }
 }
+
+/// Mixed roof 2/22/1657: a house `[0, 6] x [0, 6]` with a bay `[2, 4] x
+/// [-0.75, 0]` in the south and a notch `[0, 1.5] x [4.5, 5.5]` in the
+/// west. The bay's west side `(2, 0)-(2, -0.75)` (45 degrees, eave 3.5,
+/// overhang 0.8) and the notch's east side `(1.5, 5.5)-(1.5, 4.5)` (45
+/// degrees, eave 3.5, overhang 0.3) both face west and have their eave
+/// lines on `x = 1.2`: one plane in space, `3.5 + (x - 1.2)`. A lower
+/// roof runs into each at the inside corner at its north end (over the
+/// gable `(0, 0)-(2, 0)` the west plane, eave 3; the notch's back, eave
+/// 3), so below the overhangs each stands on its own wall line until that
+/// plane is over it: `x = 2` up to 4.3 and `x = 1.5` up to 3.8
+/// (`MODEL-017`). There they are two edges, not one:
+/// taken as one, the corner of the bay's west side was put on `x = 1.5`
+/// and the sweep stopped with an internal error ("a corner is not where
+/// its lines meet") as drawn, and refused it by name mirrored. Taken as
+/// two, the bay's east side `(4, -0.75)-(4, 0)` (eave 3.5, overhang 0.8)
+/// is left with no plane in the sweep of its height, and without its
+/// overhang it carries one: the roof is refused by name in every pose,
+/// as it was mirrored.
+#[test]
+fn walls_of_one_plane_that_stand_back_on_two_wall_lines_are_two_edges_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (2.0, -0.75),
+        (4.0, -0.75),
+        (4.0, 0.0),
+        (5.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 1.0),
+        (6.0, 6.0),
+        (0.0, 6.0),
+        (0.0, 5.75),
+        (0.0, 5.5),
+        (1.5, 5.5),
+        (1.5, 4.5),
+        (0.0, 4.5),
+    ];
+    let defs = [
+        (gable(), 0.5),
+        (eave(45.0, 3.5), 0.8),
+        (eave(60.0, 3.0), 0.5),
+        (eave(45.0, 3.5), 0.8),
+        (gable(), 2.5),
+        (eave(45.0, 3.0), 0.0),
+        (eave(45.0, 3.5), 0.5),
+        (eave(45.0, 3.0), 1.5),
+        (eave(30.0, 3.5), 0.8),
+        (eave(60.0, 4.0), 2.5),
+        (eave(30.0, 4.0), 0.3),
+        (eave(30.0, 3.0), 2.5),
+        (eave(45.0, 3.5), 0.3),
+        (gable(), 1.5),
+        (eave(45.0, 3.0), 2.5),
+    ];
+    let name = "the overhang of a higher eave has no plane";
+    for (pose, r, _, _) in every_pose_of(&pts, &defs) {
+        match r {
+            Err(tectora_roof::RoofError::NotCovered(s)) if s == name => {}
+            other => panic!("{pose}: {:?}", other.map(|r| r.area())),
+        }
+    }
+}

@@ -982,6 +982,12 @@ fn swept_without(
                         && groups[h].profile == groups[g].profile
                         && groups[h].yields == groups[g].yields
                         && stands[h] == stands[g]
+                        // Walls that stand on their wall lines are one
+                        // edge only where those lines are one line too:
+                        // one eave line with two overhangs is two wall
+                        // lines (MODEL-017).
+                        && (!stands[g]
+                            || (groups[h].overhang - groups[g].overhang).abs() <= POINT_EPS)
                         // One edge is one wall to the sweep: it stands
                         // back as a whole or not at all (MODEL-017).
                         && groups[h].back == groups[g].back

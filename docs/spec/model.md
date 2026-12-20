@@ -611,7 +611,24 @@ stays on its eave line as before. A wing whose eaves are all at the
 height of the lower wall is no lower roof for the house wall to go on
 above: that wall keeps its eave line and meets the wing in a valley. Two walls in one line that both stand
 back and have one definition are one plane, and one of them that a lower
-overhang passes still comes into the roof by itself.
+overhang passes still comes into the roof by itself. Two walls that both
+stand back, with one definition and their eave lines on one line but
+different overhangs, are one plane in space but stand on two wall lines:
+below the overhangs each stands on its own until that plane is over it,
+so there they are two walls, not one (mixed roof 2/22/1657: the bay's
+west side on `x = 2`, overhang 0.8, and the notch's east side on
+`x = 1.5`, overhang 0.3, both with the eave line `x = 1.2`; taken as one,
+the corner of the one was put on the other's wall line and the sweep
+stopped with an internal error, "a corner is not where its lines meet",
+as drawn, while mirrored the roof was refused by name; now it is refused
+by name in every pose, "the overhang of a higher eave has no plane").
+Of 30,000 generated mixed roofs the 15 that stopped with that internal
+error are now built (6; three of them, 2/21/384, 2/23/2512 and 2/23/4336,
+with one face more mirrored and the same figures) or refused by name
+(9), and one more is built
+differently (2/22/2998: the bay's west wall had been put on the wall
+line of a house wall with the same eave line, 1.5 m less eave and 3 m
+less wall valley now); no plate changed.
 
 The roof is put together from sweeps of one building, each checked by
 itself (`MODEL-014`):
@@ -1706,6 +1723,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::own_core_differs_from_dacad_only_where_listed`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wing_plane_millimetres_under_the_house_overhang_is_one_plane_with_it`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_notch_side_that_carries_a_plane_without_its_overhang_keeps_it_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::walls_of_one_plane_that_stand_back_on_two_wall_lines_are_two_edges_in_every_pose`
 
 ### MODEL-018 Several buildings are one roof
 
