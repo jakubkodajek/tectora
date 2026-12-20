@@ -2080,6 +2080,13 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   on one side only (the harness job 15316: asked of it too, one pose lost
   2.7 cm of a dormer's wall on another dormer's cheek;
   `own_joined.rs::an_abutment_beside_another_dormers_overhang_is_the_same_in_every_pose`).
+  It is asked only across an edge of the other face that runs along the
+  line within a degree: what lies between the line and an edge turning from it by more
+  is a face narrowing to a corner, built, and the line beside it stays
+  (review own-core-47 MATH-002; the harness job 65765: a verge of
+  0.14489 m beside a cheek face narrowing at 6.98 degrees lost 3.8 cm
+  where a chimney's side cut it in one pose;
+  `own_joined.rs::a_verge_beside_a_face_narrowing_to_a_corner_is_whole_in_every_pose`).
   A face is one surface with
   an earlier building's only where that building's face is counted, so
   that no plan is left without a roof; a face that lies within a later
@@ -2359,6 +2366,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_under_another_dormers_face_in_one_surface_with_its_own_stays_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_valley_beside_a_strip_taken_of_a_dormer_drawn_along_another_stays`
 - Oracle: `crates/tectora-roof/src/join.rs::a_gutter_with_a_piece_at_a_valleys_corner_keeps_its_name`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_verge_beside_a_face_narrowing_to_a_corner_is_whole_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_overhang_under_another_buildings_overhang_from_another_height_keeps_its_eave`
 
 ### MODEL-019 Chimneys, openings and roof windows

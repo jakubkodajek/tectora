@@ -5501,3 +5501,88 @@ fn a_valley_beside_a_strip_taken_of_a_dormer_drawn_along_another_stays() {
         assert!((v - len).abs() < 1e-5, "{pose}: {on:?}, want K {len}");
     });
 }
+
+/// MODEL-018 (review own-core-47 MATH-002; the harness job 65765): the
+/// one-surface-across-a-gap test changes its answer only where a cut is
+/// made, and a face narrowing to a corner of more than a degree is no gap.
+/// A hip house of 10 x 9 m at 30 degrees from 3 m: its south plane
+/// `3 + y tan 30`, its west plane `3 + x tan 30`. Five dormers with cheeks
+/// at 45 degrees, 0.2 m cheek overhangs; the third and the fourth have
+/// fronts on y = 3.832 at 4.85 m with shed faces at 10 degrees falling to
+/// them, `4.85 + (3.832 - y) tan 10`, over x = 3.484 to 4.984 and 1.985 to
+/// 3.485. The fourth's shed face meets the west plane in a line from the
+/// hip x = y, where `4.85 + (3.832 - y) tan 10 = 3 + y tan 30`, to the
+/// corner where the third's west cheek face `4.85 + (x - 3.284)` meets
+/// both: `x = (3 - 4.85 + 3.284) / (1 - tan 30)`, `y = 3.832 - (x -
+/// 3.284) / tan 10`. Beside it the third's cheek face is a triangle that
+/// narrows to that corner at 6.98 degrees: it is built and the line is
+/// whole, 0.14489 m of `OS`, whatever cuts it: mirrored, a chimney's side
+/// on y = 3.25 cut it and it lost 3.8 cm.
+#[test]
+fn a_verge_beside_a_face_narrowing_to_a_corner_is_whole_in_every_pose() {
+    // The job, or (m = -1) it mirrored in x = 0 with each outline walked
+    // from the same first corner, as the harness mirrors it.
+    let job = |m: f64| {
+        let h = |x: f64, y: f64| (m * x, y, 30.0, 3.0, 0.0);
+        let house: Vec<Wall5> = if m > 0.0 {
+            vec![h(0.0, 0.0), h(10.0, 0.0), h(10.0, 9.0), h(0.0, 9.0)]
+        } else {
+            vec![h(0.0, 0.0), h(0.0, 9.0), h(10.0, 9.0), h(10.0, 0.0)]
+        };
+        let (up, down) = (
+            std::f64::consts::FRAC_PI_2,
+            3.0 * std::f64::consts::FRAC_PI_2,
+        );
+        let ends = [
+            ((5.684, 4.432), (3.684, 4.432), 4.65, 10.0),
+            ((5.184, 4.132), (3.184, 4.132), 4.65, 10.0),
+            ((4.984, 3.832), (3.484, 3.832), 4.85, 10.0),
+            ((3.485, 3.832), (1.985, 3.832), 4.85, 10.0),
+            ((2.985, 3.332), (1.985, 3.332), 4.85, 15.0),
+        ];
+        let walls: Vec<(Vec<DormerWall>, (f64, f64))> = ends
+            .iter()
+            .map(|&(f, g, e, q)| {
+                let (f, g) = if m > 0.0 {
+                    (f, g)
+                } else {
+                    ((-g.0, g.1), (-f.0, f.1))
+                };
+                let w = vec![
+                    (f.0, f.1, 45.0, e, 0.2, Some(up)),
+                    (f.0, f.1, q, e, 0.0, None),
+                    (g.0, g.1, 45.0, e, 0.2, Some(down)),
+                ];
+                (w, g)
+            })
+            .collect();
+        let dormers: Vec<(&[DormerWall], (f64, f64))> =
+            walls.iter().map(|(w, g)| (w.as_slice(), *g)).collect();
+        let mut p = job_of(&[&house], &dormers);
+        // A chimney south-west of the corner: its north side, y = 3.25,
+        // cut the line in one pose.
+        p.chimneys.push(Chimney {
+            corners: [(2.182, 2.65), (2.682, 2.65), (2.682, 3.25), (2.182, 3.25)]
+                .iter()
+                .map(|&(x, y)| Point2::new(m * x, y))
+                .collect(),
+            height: 9.0,
+        });
+        p
+    };
+    let (t10, t30) = (10f64.to_radians().tan(), 30f64.to_radians().tan());
+    let yh = (4.85 + 3.832 * t10 - 3.0) / (t10 + t30);
+    let a = (yh, yh, 3.0 + yh * t30);
+    let xc = (3.0 - 4.85 + 3.284) / (1.0 - t30);
+    let b = (xc, 3.832 - (xc - 3.284) / t10, 3.0 + xc * t30);
+    let len = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2) + (b.2 - a.2).powi(2)).sqrt();
+    assert!((len - 0.14489).abs() < 1e-5, "{len}");
+    on_segment_in_every_pose(&job(1.0), a, b, |pose, on| {
+        let v = on.get("OS").copied().unwrap_or(0.0);
+        assert!((v - len).abs() < 1e-5, "{pose}: {on:?}, want OS {len}");
+    });
+    let geo = generate_project(&job(-1.0)).expect("the own core calculates the roof");
+    let on = near_segment(&geo, [-a.0, a.1, a.2], [-b.0, b.1, b.2], 1e-5);
+    let v = on.get("OS").copied().unwrap_or(0.0);
+    assert!((v - len).abs() < 1e-5, "mirrored: {on:?}, want OS {len}");
+}

@@ -1791,10 +1791,11 @@ fn cut_by(
 /// where faces meet are found along it. Nor is a strip both of whose
 /// sides end on another roof, wall or the host: between two abutments the
 /// lines side by side decide.
+/// The sine of a degree (MODEL-018: a face narrowing to a corner of more
+/// than a degree on a line keeps its roof there, and is no strip).
+const CORNER_SIN: f64 = 0.017_452_406_437_283_51;
+
 fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Tag)]) {
-    // A degree (MODEL-018: a face narrowing to a corner of more than a
-    // degree on a line keeps its roof there).
-    const CORNER_SIN: f64 = 0.017_452_406_437_283_51;
     // The sides of the outline: the stretches of the pieces' sides that no
     // other piece lies against, with whether they are the face's own.
     struct Side {
@@ -2864,14 +2865,19 @@ fn seen(
             // An edge of the face that runs along the line (turning from
             // it by no more than 1 in 2) and passes the point on that
             // side no more than `DRAWN_EPS` from it, square to the line,
-            // with the face beyond it.
+            // with the face beyond it. What lies between an edge that
+            // turns from the line by more than a degree and the line is a
+            // corner of a face, no gap (review own-core-47 MATH-002: a
+            // cheek face narrowing at 6.98 degrees beside a verge).
             let n = if k == 0 { n } else { -n };
             let count = poly.len();
             crate::work::tick(count);
             (0..count).any(|j| {
                 let (a, b) = (poly[j], poly[(j + 1) % count]);
                 let e = b - a;
-                if d.cross(e).abs() > 0.5 * d.dot(e).abs() {
+                if d.cross(e).abs() > 0.5 * d.dot(e).abs()
+                    || d.cross(e).abs() > CORNER_SIN * dlen * e.len()
+                {
                     return false;
                 }
                 // Where the square through the point meets the edge.
