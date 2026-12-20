@@ -1817,6 +1817,12 @@ fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Tag)]) {
         })
     };
     let boxes: Vec<[f64; 4]> = pieces.iter().map(span).collect();
+    // Only pieces whose box reaches a side can lie against it.
+    let mut grid = Grid::new();
+    for m in &boxes {
+        grid.push(m);
+    }
+    let grown = |m: [f64; 4], by: f64| [m[0] - by, m[1] - by, m[2] + by, m[3] + by];
     let mut out: Vec<Side> = Vec::new();
     for (i, p) in pieces.iter().enumerate() {
         let n = p.len();
@@ -1826,9 +1832,12 @@ fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Tag)]) {
             let len = (r - q).len();
             let m = boxed(&[q, r]);
             let mut cover: Vec<(f64, f64)> = Vec::new();
-            for (j, o) in pieces.iter().enumerate() {
+            for j in grid.near(&grown(m, 4.0 * POINT_EPS)) {
+                let (Some(o), Some(bj)) = (pieces.get(j), boxes.get(j)) else {
+                    continue;
+                };
                 crate::work::tick(1);
-                if j == i || apart(&m, &boxes[j], 4.0 * POINT_EPS) {
+                if j == i || apart(&m, bj, 4.0 * POINT_EPS) {
                     continue;
                 }
                 let no = o.len();
@@ -1890,9 +1899,16 @@ fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Tag)]) {
         k
     }
     let sides: Vec<[f64; 4]> = out.iter().map(|s| boxed(&[s.a, s.b])).collect();
+    let mut by_side = Grid::new();
+    for m in &sides {
+        by_side.push(m);
+    }
     let mut pairs: Vec<(usize, usize)> = Vec::new();
     for i in 0..n {
-        for j in i + 1..n {
+        for j in by_side.near(&grown(sides[i], DRAWN_EPS + SURFACE_EPS)) {
+            if j <= i || j >= n {
+                continue;
+            }
             crate::work::tick(1);
             if apart(&sides[i], &sides[j], DRAWN_EPS + SURFACE_EPS) {
                 continue;
