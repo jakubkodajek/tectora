@@ -6656,3 +6656,55 @@ fn a_recess_with_a_jog_or_a_facing_pair_at_its_mouth_closes_within_drawn_eps_in_
         }
     }
 }
+
+/// Math review own-core-47, GAP-MATH-K2 (MODEL-008, decided 2026-12-20):
+/// a wall whose own plane starts on a line at the height another plane
+/// arrives there has been caught up with, and the steeper of the two ends
+/// on the line. House `[0, 10] x [0, 6]`, gables without overhangs on
+/// `x = 0` and `x = 10`; the south wall 45 degrees, eave 3, overhang 1:
+/// `z = 4 + y`. On the north side two walls in one line: `(10, 6)-(5, 6)`
+/// at 45 degrees, eave 3, overhang 1 (eave line `y = 7`, the plane `z =
+/// 10 - y`, at 4 over `y = 6`), and `(5, 6)-(0, 6)` at 60 degrees with no
+/// overhang and its eave at 4, so its plane starts on `y = 6` at the
+/// height the plane `10 - y` arrives there. The 60 degree plane ends; `10
+/// - y` goes on over its stretch too and meets the south plane in the
+/// ridge `y = 3` at 7, from `x = 0` to 10. Plan: the south plane `10 x
+/// 4 = 40`, the north plane `5 x 4 + 5 x 3 = 35`; area `75·√2`. With the
+/// eave a millimetre lower the 60 degree plane is caught up with just
+/// above its eave (the same plane `10 - y` above a sliver); a millimetre
+/// higher it is still upright when the other arrives: a step, and it
+/// keeps its plane.
+#[test]
+fn a_plane_that_starts_on_a_line_at_the_height_another_arrives_is_caught_up_with_in_every_pose() {
+    let pts = [(0.0, 0.0), (10.0, 0.0), (10.0, 6.0), (5.0, 6.0), (0.0, 6.0)];
+    let defs = [
+        (eave(45.0, 3.0), 1.0),
+        (gable(), 0.0),
+        (eave(45.0, 3.0), 1.0),
+        (eave(60.0, 4.0), 0.0),
+        (gable(), 0.0),
+    ];
+    let s2 = 2f64.sqrt();
+    for (pose, r, f, _) in every_pose_of(&pts, &defs) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let mut k = Case::new(pose.clone());
+        k.eq("area", r.area(), 75.0 * s2);
+        k.len(&r, Ridge, 10.0);
+        let mut rep = Report::default();
+        rep.add(k);
+        rep.finish("a plane that starts at the height another arrives");
+        let (a, b) = (f(0.0, 3.0), f(10.0, 3.0));
+        assert!(
+            has_line(&r, Ridge, [a.0, a.1, 7.0], [b.0, b.1, 7.0]),
+            "{pose}: the ridge on y = 3"
+        );
+        for (x, y) in [(2.5, 4.5), (2.5, 5.9)] {
+            let (px, py) = f(x, y);
+            let zs = heights_over(&r, px, py);
+            assert!(
+                zs.len() == 1 && (zs[0] - (10.0 - y)).abs() <= 1e-6,
+                "{pose}: at ({x}, {y}) faces at {zs:?}"
+            );
+        }
+    }
+}

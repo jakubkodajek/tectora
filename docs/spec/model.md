@@ -245,6 +245,12 @@ differ, there are two cases.
   settled together: one plane goes on, a wall without priority before one
   with it and then the flattest, and every plane it has caught up with, or
   that has caught up with it, ends on the line over its own stretch.
+  A wall whose own plane starts on the line at the height (within
+  `SURFACE_EPS`) at which another plane arrives there has been caught up
+  with: this case, and the steeper of the two ends on the line (decided
+  2026-12-20, math review own-core-47, GAP-MATH-K2: between the limits of
+  an eave a millimetre lower, this case, and a millimetre higher, the
+  first case; mixed roof 2/23/167 has the event; oracle below).
 
 Walls in line whose planes are one plane in space (the same pitches and,
 within `SURFACE_EPS`, the same height on the wall line) carry one plane:
@@ -315,6 +321,7 @@ DACAD's core joins walls in line before it compares their pitches
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_beside_one_of_its_plane_in_line_comes_in_on_the_step_from_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_of_two_walls_that_catches_up_with_a_gables_line_goes_on_over_it_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_that_parts_from_a_plane_of_two_walls_at_its_pitch_break_keeps_its_pitch_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_that_starts_on_a_line_at_the_height_another_arrives_is_caught_up_with_in_every_pose`
 
 ### MODEL-009 Everything that happens at one height is one event
 
