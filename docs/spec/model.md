@@ -281,6 +281,15 @@ and the ridge between them then rises by millimetres; it is covered as a
 ridge. Only the name follows this; the line's ends, its length and the faces
 are the planes' own.
 
+One edge is one line. Where two planes meet in a ridge on the line of a
+wall that stands back, the top of that wall's upright face in a sweep
+below the overhangs is that ridge, not a shed top as well (until
+2026-12-20 the same stretch was booked under both names, math review
+own-core-43 MATH-003). Gate against the roofs before: no plate changed
+class; 112 of 30,000 mixed roofs lost shed top (0.25 to 6.25 m each)
+lying on one of their ridges, with the same area and every other line
+total the same; the captured roofs are the same.
+
 - Status: enforced
 - Kind: decision
 - Source: owner requirement 2026-11-08 (results by DACAD line code); coordinator note 2026-12-14
@@ -289,6 +298,7 @@ are the planes' own.
 - Oracle: `crates/tectora-core/tests/own_cases.rs::line_codes_of_the_own_core`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::verge_sides_do_not_depend_on_the_way_round`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_ridge_between_eaves_a_centimetre_out_of_parallel`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_ridge_on_the_line_of_a_wall_that_stands_back_is_booked_once_in_every_pose`
 
 ### MODEL-011 A face is one plane piece and its area is its polygon's
 

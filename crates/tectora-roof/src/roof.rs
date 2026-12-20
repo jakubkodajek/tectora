@@ -1621,6 +1621,33 @@ fn roof_of(
             kept.extend(rest);
         }
     }
+    // One edge is one line (MODEL-010): where two planes meet in a ridge,
+    // the top of an upright face one sweep has there is that ridge, not a
+    // shed top as well (math review own-core-43, MATH-003).
+    let ridges: Vec<Line> = kept
+        .iter()
+        .filter(|l| l.kind == LineKind::Ridge)
+        .cloned()
+        .collect();
+    let kept: Vec<Line> = kept
+        .into_iter()
+        .flat_map(|l| {
+            if l.kind != LineKind::ShedTop {
+                return vec![l];
+            }
+            let mut rest = vec![l];
+            for o in &ridges {
+                rest = rest
+                    .into_iter()
+                    .flat_map(|r| match lying_on(&r, o) {
+                        Some(c) => less(&r, c),
+                        None => vec![r],
+                    })
+                    .collect();
+            }
+            rest
+        })
+        .collect();
     roof.lines = join_lines(kept);
     // The pieces of one plane that lie side by side are one face.
     let mut cover = 0.0;

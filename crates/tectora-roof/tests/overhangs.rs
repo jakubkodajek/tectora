@@ -5069,3 +5069,49 @@ fn a_passed_wall_still_upright_where_the_edges_beside_it_meet_in_line_waits_for_
         ],
     );
 }
+
+/// MODEL-010, MODEL-017: one edge is one line. The house `[0, 8] x [0, 6]`
+/// with a notch `[0.5, 2.5] x [0, 0.5]` in its south wall; 45 degrees, the
+/// house's eaves at 4 with overhangs of 0.5, the notch's west side at 3.5
+/// with 1.5, its east side at 3.5 with 0.5, its back at 3 with 1.5 (math
+/// review own-core-43, MATH-003). The west side's plane is at 5 on its wall
+/// line `x = 0.5` and rises west, `5.5 - x`; the house's west plane is
+/// `4.5 + x`: the two are at one height, 5, all along `x = 0.5`, and meet
+/// there in a level line from the back's wall line `y = 0.5` to where the
+/// back's plane `4 + y` reaches 5, `y = 1`. That is a ridge between two
+/// planes, and the wall that stands back below it gives no shed top there
+/// as well (before, the same 0.5 m was booked as both).
+#[test]
+fn a_ridge_on_the_line_of_a_wall_that_stands_back_is_booked_once_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (0.5, 0.0),
+        (0.5, 0.5),
+        (2.5, 0.5),
+        (2.5, 0.0),
+        (8.0, 0.0),
+        (8.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let h = (eave(45.0, 4.0), 0.5);
+    let defs = [
+        h.clone(),
+        (eave(45.0, 3.5), 1.5),
+        (eave(45.0, 3.0), 1.5),
+        (eave(45.0, 3.5), 0.5),
+        h.clone(),
+        h.clone(),
+        h.clone(),
+        h,
+    ];
+    for (pose, r, f, _) in every_pose_of(&pts, &defs) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let (pa, pb) = (f(0.5, 0.5), f(0.5, 1.0));
+        let (a, b) = ([pa.0, pa.1, 5.0], [pb.0, pb.1, 5.0]);
+        assert!(covered(&r, Ridge, a, b), "{pose}: no ridge on x = 0.5");
+        assert!(
+            !covered(&r, ShedTop, a, b),
+            "{pose}: a shed top on the ridge"
+        );
+    }
+}
