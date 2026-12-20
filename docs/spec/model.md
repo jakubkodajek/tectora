@@ -1085,7 +1085,8 @@ roofs and none of the captured roofs changed; of the 125 pose-dependent
 roofs of the pose check 124 still are and 0/3/1583 (one of the 29) is
 now one roof in every pose, no new one.
 
-Open, to be decided (math review own-core-42, MATH-004; not built): on
+Decided 2026-12-20, reading B, not built (math review own-core-42,
+MATH-004; target area 185.465270): on
 plate 4/3/1771 (the house `[0, 10] x [0, 8]`, the bay `[1, 2] x [-0.5,
 0]`; overhangs 3, 0.25, 1.5, 0.5, 2.25, 3, 1.5, 1.5, 2, 1, 0.4 from `(0,
 0)`) the plane `6 + y` of `(2, 0)-(3, 0)` (eave 3) runs into the bay's
@@ -1110,7 +1111,10 @@ gives reading B on 1771 in every pose, but by the same token the back of
 comes in under the house's eave beside the notch and runs on under both
 sides' overhangs (1.0 roofed twice where that oracle, by reading A, has
 none): the two plates have the same structure, so one reading has to be
-chosen for both (Fable / Jakub).
+chosen for both. Reading B is chosen for 1771; it is not built because
+the one change found that gives it also changes the area that oracle
+asserts, which hangs on GAP-MATH-001 below, still open; the change is
+not narrow, so the target stands until that gap is decided.
 
 Open, to be decided (math review own-core-43, GAP-MATH-001): a lower
 roof that reaches the edge of an overhang above it only at a corner. On
