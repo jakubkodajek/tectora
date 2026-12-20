@@ -1960,6 +1960,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::dormers_wall_to_wall_at_two_eave_heights_have_one_gutter_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_eave_on_the_wall_of_a_higher_dormer_is_a_rear_abutment_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_eave_under_the_upright_cheek_of_a_shed_dormer_is_a_rear_abutment_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_on_a_break_stays_in_every_pose`
 
 ### MODEL-019 Chimneys, openings and roof windows
 
@@ -2298,6 +2299,8 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::what_the_dormers_take_adds_up_to_what_the_faces_lose`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::own_core_differs_from_dacad_only_where_listed`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_covered_by_another_has_roof_of_its_own_and_no_finding`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_wall_abutment_on_the_side_of_a_dormer_solid_stays_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_exactly_drawn_eps_above_the_roof_is_no_end_in_every_pose`
 
 ### MODEL-021 A wall without length is a plane from a point
 

@@ -4427,3 +4427,149 @@ fn a_line_no_longer_than_drawn_is_no_line_in_every_pose() {
         assert!(short.is_empty(), "{pose}: {short:?}");
     }
 }
+
+/// MODEL-020, MODEL-018 (review own-core-44 mutant M07; the harness job
+/// 8486): a line on the side of a dormer's solid lies on it, not in it. A
+/// gable house of 14 x 8 m at 35 degrees from 3 m, its gables on x = 0 and
+/// x = 14; building B of 4 x 5 m from (13.784, -1.402), hipped at 45
+/// degrees from 3 m. A dormer with a hipped front on y = 1.551 from
+/// x = 12.87 to 14.37, every wall at 45 degrees from 4.748 m, running north
+/// to the gable, which is its end on the eave outline. B's west plane
+/// `3 + (x - 13.784)` is 3.216 on the gable wall x = 14; it lies inside
+/// the house, under its south plane `3 + tan 35 y`, from
+/// y = 0.216 / tan 35 = 0.308478, and its west face reaches the wall up to
+/// its hip at y = 3.598 - 0.216 = 3.382. It falls to the wall: WH
+/// 3.382 - 0.216 / tan 35 = 3.073522 m whole, also where the dormer's end
+/// stands on the gable above it, as drawn, moved, turned, turned by 90
+/// degrees and mirrored.
+#[test]
+fn a_wall_abutment_on_the_side_of_a_dormer_solid_stays_in_every_pose() {
+    use std::f64::consts::FRAC_PI_2;
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 35.0, 3.0, 0.0),
+        (14.0, 0.0, 90.0, 3.0, 0.0),
+        (14.0, 8.0, 35.0, 3.0, 0.0),
+        (0.0, 8.0, 90.0, 3.0, 0.0),
+    ];
+    let b = |x, y| (x, y, 45.0, 3.0, 0.0);
+    let block: &[Wall5] = &[
+        b(13.784, -1.402),
+        b(17.784, -1.402),
+        b(17.784, 3.598),
+        b(13.784, 3.598),
+    ];
+    let dormer: &[DormerWall] = &[
+        (12.87, 1.551, 45.0, 4.748, 0.0, Some(3.0 * FRAC_PI_2)),
+        (12.87, 1.551, 45.0, 4.748, 0.0, None),
+        (14.37, 1.551, 45.0, 4.748, 0.0, Some(FRAC_PI_2)),
+    ];
+    let p = job_of(&[house, block], &[(dormer, (14.37, 1.551))]);
+    let y0 = 0.216 / 35f64.to_radians().tan();
+    on_segment_in_every_pose(&p, (14.0, y0, 3.216), (14.0, 3.382, 3.216), |pose, on| {
+        assert_eq!(on.len(), 1, "{pose}: {on:?}");
+        assert!(
+            (on.get("WH").copied().unwrap_or(0.0) - (3.382 - y0)).abs() < 1e-6,
+            "{pose}: {on:?}"
+        );
+    });
+}
+
+/// MODEL-018 (review own-core-44 mutant M14; the harness job 45657): an
+/// eave stays where the other roof goes on from it at another pitch. A hip
+/// house of 12 x 9 m at 45 degrees from 3 m with 0.3 m overhangs: its east
+/// plane `3 + (12.3 - x)`, its north plane `3 + (9.3 - y)`, their hip
+/// `12.3 - x = 9.3 - y`. A gable dormer with a half-hipped front on
+/// y = 6.753 from x = 9.307 to 10.307, cheeks at 55 degrees from 4.993 m,
+/// no overhang, running north to the eave outline. Its east cheek's eave
+/// on x = 10.307 at 4.993 lies on the east plane, `3 + 1.993` there, from
+/// the front to the hip at y = 7.307: the dormer's face rises west from
+/// it at 55 degrees and the house's goes on down east at 45: a break with
+/// the dormer's eave on it, 0.554 m of eave. North of the hip the north
+/// plane lies below the eave (the house's face ends on the dormer's wall
+/// under it): eave too, to the eave outline y = 9.3. T 2.547 m whole and
+/// no other line on it (with the eave on the break taken away, 1.993 m).
+#[test]
+fn an_eave_on_a_break_stays_in_every_pose() {
+    use std::f64::consts::FRAC_PI_2;
+    let w = |x, y| (x, y, 45.0, 3.0, 0.3);
+    let house: &[Wall5] = &[w(0.0, 0.0), w(12.0, 0.0), w(12.0, 9.0), w(0.0, 9.0)];
+    let mut p = job_of(
+        &[house],
+        &[(
+            &[
+                (9.307, 6.753, 55.0, 4.993, 0.0, Some(3.0 * FRAC_PI_2)),
+                (9.307, 6.753, 90.0, 4.993, 0.0, None),
+                (10.307, 6.753, 55.0, 4.993, 0.0, Some(FRAC_PI_2)),
+            ],
+            (10.307, 6.753),
+        )],
+    );
+    p.dormers[0].edges[1].half_hip = Some(tectora_core::model::HalfHip {
+        height: 5.593,
+        pitch_deg: 60.0,
+    });
+    on_segment_in_every_pose(
+        &p,
+        (10.307, 6.753, 4.993),
+        (10.307, 9.3, 4.993),
+        |pose, on| {
+            assert_eq!(on.len(), 1, "{pose}: {on:?}");
+            assert!(
+                (on.get("T").copied().unwrap_or(0.0) - 2.547).abs() < 1e-6,
+                "{pose}: {on:?}"
+            );
+        },
+    );
+}
+
+/// MODEL-020, MODEL-018 (review own-core-44 mutant N04, own-core-43
+/// GAP-MATH-001; the harness job 75331): a dormer end exactly `DRAWN_EPS`
+/// above the roof is no end above the roof. A hip house of 14 x 7 m at 45
+/// degrees from 3 m with 0.3 m overhangs: south plane `3.3 + y`, east
+/// plane `17.3 - x`. A dormer with a hipped front on x = 12.031 from
+/// y = 2.11 to 4.11, every wall at 45 degrees from 5.415 m, running west:
+/// its south cheek `3.305 + y` is the south plane given 5 mm higher (one
+/// surface as drawn), its north cheek `9.525 - y` meets the east plane in
+/// a valley from (11.885, 4.11, 5.415) up to the apex (10.885, 3.11,
+/// 6.415), 5.000 mm above the south plane there (6.41): K sqrt 3 =
+/// 1.732051 m whole and no `DormerEndAboveRoof`, as drawn, moved, turned,
+/// turned by 90 degrees and mirrored.
+#[test]
+fn a_dormer_end_exactly_drawn_eps_above_the_roof_is_no_end_in_every_pose() {
+    use tectora_core::check::WarningKind;
+    let w = |x, y| (x, y, 45.0, 3.0, 0.3);
+    let house: &[Wall5] = &[w(0.0, 0.0), w(14.0, 0.0), w(14.0, 7.0), w(0.0, 7.0)];
+    let dormer: &[DormerWall] = &[
+        (12.031, 2.11, 45.0, 5.415, 0.0, Some(0.0)),
+        (12.031, 2.11, 45.0, 5.415, 0.0, None),
+        (12.031, 4.11, 45.0, 5.415, 0.0, Some(std::f64::consts::PI)),
+    ];
+    let p = job_of(&[house], &[(dormer, (12.031, 4.11))]);
+    on_segment_in_every_pose(
+        &p,
+        (10.885, 3.11, 6.415),
+        (11.885, 4.11, 5.415),
+        |pose, on| {
+            assert_eq!(on.len(), 1, "{pose}: {on:?}");
+            assert!(
+                (on.get("K").copied().unwrap_or(0.0) - 3f64.sqrt()).abs() < 1e-6,
+                "{pose}: {on:?}"
+            );
+        },
+    );
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let g = generate_project(&q).expect("the own core calculates the roof");
+        let ends: Vec<_> = g
+            .iter()
+            .flat_map(|g| &g.warnings)
+            .filter(|w| w.kind == WarningKind::DormerEndAboveRoof)
+            .map(|w| (w.dormer, w.value))
+            .collect();
+        assert!(ends.is_empty(), "{pose}: {ends:?}");
+    }
+}
