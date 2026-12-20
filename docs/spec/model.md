@@ -1880,6 +1880,14 @@ up to where B's second face crosses A's first, x_g = 2.5 + 0.2 / tan 35
 from the common cheek, and B's strip beyond the second face's cheek
 lies 0.3 m under A and is not built either
 (`own_joined.rs::a_dormer_overhang_under_another_dormers_roof_is_not_built_in_every_pose`).
+Another dormer's roof is there only where that dormer has a roof, above
+the roof it stands on: under its cheek overhang as drawn where it lies
+below that roof, a dormer's overhang and its lines stay (review
+own-core-45 MATH-005, decided; the harness job 65160, a verge OR of
+3.4068 m that went under the other dormer's alone roof by 39 mm while
+the face beside it was kept; the same question moved 16 harness jobs by
+centimetres with the pose;
+`own_joined.rs::a_dormer_overhang_is_hidden_only_where_the_other_dormer_has_a_roof`).
 Of two buildings, overhangs from eaves at two heights still cut nothing. Two eaves of two
 buildings on one line, facing each other, are one gutter. A face that
 ends on another building's wall exactly where the roof that starts from
@@ -2061,6 +2069,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_eave_under_the_upright_cheek_of_a_shed_dormer_is_a_rear_abutment_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_on_a_break_stays_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_overhang_under_another_dormers_roof_is_not_built_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_overhang_is_hidden_only_where_the_other_dormer_has_a_roof`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::overhangs_of_two_dormers_change_continuously_with_their_eave_heights`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_line_keeps_its_roof_where_its_face_narrows_to_a_corner_in_every_pose`
 

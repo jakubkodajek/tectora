@@ -2328,7 +2328,8 @@ fn sheets(surface: &[Surface]) -> Vec<Sheet> {
 /// lies on a line of another roof is settled by `lying_on_each_other`). On
 /// an overhang of its own building it is also hidden under an
 /// overhang of another roof that crosses the overhang of one of its faces
-/// `mine` from an eave at the same height.
+/// `mine` from an eave at the same height, and a dormer's under another
+/// dormer's roof where that dormer has a roof, above the roof it stands on.
 fn seen(
     parts: &[Part],
     holes: &[Vec<V2>],
@@ -2811,8 +2812,15 @@ fn seen(
                         }
                         let h = plane.at(p);
                         // Under another overhang that crosses the overhang of one
-                        // of its own faces from an eave at the same height.
+                        // of its own faces from an eave at the same height, or
+                        // under another dormer's roof. Only where that roof is:
+                        // a dormer has none where it lies below the roof it
+                        // stands on (review own-core-45 MATH-005, decided: a
+                        // verge went under another dormer's alone roof where
+                        // the face beside it was kept, and 16 harness jobs moved
+                        // by centimetres with the pose).
                         if free
+                            && stands
                             && !in_walls
                             && !on_walls
                             && at == Where::Inside

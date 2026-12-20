@@ -4856,3 +4856,66 @@ fn a_line_keeps_its_roof_where_its_face_narrows_to_a_corner_in_every_pose() {
         );
     }
 }
+
+/// MODEL-018 (review own-core-45 MATH-005, decided; the harness job 65160
+/// without its second building, two dormers and chimneys): a dormer's
+/// overhang is hidden under another dormer's roof only where that dormer
+/// has a roof, above the roof it stands on. An L house (0,0)-(12,0)-(12,8)-
+/// (7,8)-(7,13)-(0,13) at 30 degrees from 3 m with 0.3 m overhang (eave
+/// heights at the eave outline): its south face z = 3 + (y + 0.3) tan 30,
+/// its west face z = 3 + (x + 0.3) tan 30. A shed dormer B, front on x =
+/// 4.529 from y = 1.487 to 3.487 at 4.658 m, its roof rising west at 15
+/// degrees, z = 4.658 + (4.529 - x) tan 15, upright cheeks with 0.2 m
+/// overhang to y = 3.687; it stands on the south face. A shed dormer A,
+/// front on y = 7.003 from x = 3.41 to 2.41 at 4.452 m, its roof rising
+/// south at 10 degrees, z = 4.452 + (7.003 - y) tan 10, upright cheeks
+/// with 0.2 m overhang: its west verge on x = 2.21. B has a roof only
+/// where it lies above the south face: at x = 2.21 for y below
+/// 3 + (y + 0.3) tan 30 = 4.658 + 2.319 tan 15, y = 3.647992. Beyond it,
+/// under B's cheek overhang as drawn, there is no roof of B, and A's verge
+/// stays there: OR from y = 7.003 down to 3.647992, (7.003 - 3.647992) /
+/// cos 10 = 3.406765 m, the same in every pose. Before, A's verge was
+/// hidden under B's alone roof down to y = 3.687 (OR 3.367155 m) while the
+/// face beside it was kept.
+#[test]
+fn a_dormer_overhang_is_hidden_only_where_the_other_dormer_has_a_roof() {
+    use std::f64::consts::{FRAC_PI_2, PI};
+    let (t10, t15, t30) = (
+        10f64.to_radians().tan(),
+        15f64.to_radians().tan(),
+        30f64.to_radians().tan(),
+    );
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 30.0, 3.0, 0.3),
+        (12.0, 0.0, 30.0, 3.0, 0.3),
+        (12.0, 8.0, 30.0, 3.0, 0.3),
+        (7.0, 8.0, 30.0, 3.0, 0.3),
+        (7.0, 13.0, 30.0, 3.0, 0.3),
+        (0.0, 13.0, 30.0, 3.0, 0.3),
+    ];
+    let b: &[DormerWall] = &[
+        (4.529, 1.487, 90.0, 4.658, 0.2, Some(0.0)),
+        (4.529, 1.487, 15.0, 4.658, 0.0, None),
+        (4.529, 3.487, 90.0, 4.658, 0.2, Some(PI)),
+    ];
+    let a: &[DormerWall] = &[
+        (3.41, 7.003, 90.0, 4.452, 0.2, Some(FRAC_PI_2)),
+        (3.41, 7.003, 10.0, 4.452, 0.0, None),
+        (2.41, 7.003, 90.0, 4.452, 0.2, Some(3.0 * FRAC_PI_2)),
+    ];
+    let p = job_of(&[house], &[(b, (4.529, 3.487)), (a, (2.41, 7.003))]);
+    let y = (4.658 + (4.529 - 2.21) * t15 - 3.0) / t30 - 0.3;
+    let len = (7.003 - y) / 10f64.to_radians().cos();
+    on_segment_in_every_pose(
+        &p,
+        (2.21, 7.003, 4.452),
+        (2.21, y, 4.452 + (7.003 - y) * t10),
+        |pose, on| {
+            let v: f64 = on.values().sum();
+            assert!(
+                on.len() == 1 && (v - len).abs() < 1e-5,
+                "{pose}: {on:?}, want A's verge of {len}"
+            );
+        },
+    );
+}
