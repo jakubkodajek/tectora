@@ -943,10 +943,11 @@ impl State {
     /// edges `a` and `b` of which one comes in on its own line there now,
     /// stays: it does where the eave lines of the two lie on each other
     /// (the sides of a recess whose overhangs just close it, `MODEL-002`,
-    /// the back's eave having gone out past the eaves beside it first) and
-    /// it grows from here between the two, whether the other came in there
-    /// at this height too or stood on that line already (MODEL-017). It is
-    /// then kept at this height.
+    /// the back's eave having gone out past the eaves beside it first),
+    /// whether the other came in there at this height too or stood on that
+    /// line already (MODEL-017). It then grows from here between the two,
+    /// which point opposite ways on one line and move apart, and it is kept
+    /// at this height.
     fn keeps(&mut self, a: usize, e: usize, b: usize, at: V2, z: f64) -> bool {
         if self.edge(e).is_step() || self.edge(e).point {
             return false;
@@ -955,9 +956,6 @@ impl State {
         let on_each_other = (ea.n + eb.n).len() <= crate::predicates::PARALLEL_EPS
             && (ea.c + eb.c).abs() <= 16.0 * POINT_EPS;
         if !on_each_other {
-            return false;
-        }
-        if self.grows(a, e, b, z) != Some(true) {
             return false;
         }
         self.woke.push((e, at, z));
