@@ -1356,8 +1356,7 @@ fn joined(
             line,
             &[*a, *other],
             usize::MAX,
-            &[],
-            Some((*a, *fi)),
+            (&[], Some((*a, *fi))),
         ) {
             met.push(JoinedLine {
                 part: *a.min(other),
@@ -1392,8 +1391,7 @@ fn joined(
                 l,
                 &[a],
                 a,
-                &mine,
-                None,
+                (&mine, None),
             ) {
                 for (s, t, met) in on_a_roof(parts, a, &mine, l, s, t) {
                     for (s, t, kind) in against_a_block(&holes, blocks, l, s, t) {
@@ -2574,8 +2572,7 @@ fn seen(
     l: &Line,
     skip: &[usize],
     me: usize,
-    mine: &[usize],
-    face: Option<(usize, usize)>,
+    (mine, face): (&[usize], Option<(usize, usize)>),
 ) -> Vec<(f64, f64)> {
     let (p0, p1) = (V2::new(l.a[0], l.a[1]), V2::new(l.b[0], l.b[1]));
     let d = p1 - p0;
