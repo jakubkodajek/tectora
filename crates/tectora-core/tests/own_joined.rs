@@ -2325,6 +2325,69 @@ fn two_dormers_wall_to_wall_have_a_gutter_between_them_in_every_pose() {
     }
 }
 
+/// MODEL-018 (seed 4213 of the own-core harness): a side of a face is taken
+/// for the line where two planes meet only on a wall line of the other
+/// building, so a line where a dormer leaves the host's roof is the same in
+/// every pose. A gable house of 12 x 9 m at 30 degrees from 3 m with a
+/// 0.3 m overhang (south plane `3 + tan 30 (y + 0.3)`, ridge on y = 4.5 at
+/// 5.771281); a hipped dormer at 45 degrees from 5.09 m with its front on
+/// x = 8.656 from y = 2.983 to 4.983, running east past the house end. Its
+/// front face rises east from the front, `5.09 + (x - 8.656)`, and meets
+/// the south plane in a hip from the front at y = 2.09 / tan 30 - 0.3 =
+/// 3.319986 up to the ridge; its north face `6.29 - (y - 3.983)` passes
+/// 1.7 mm over the house ridge, so the hip's top end is a knife edge of a
+/// millimetre. Whichever end the join gives it, it gives it in every pose:
+/// the cut along the line where the dormer's front face meets the south
+/// plane is no wall of the house, so a face side lying on it stays a side.
+#[test]
+fn a_hip_where_a_dormer_leaves_the_roof_over_a_ridge_is_the_same_in_every_pose() {
+    use std::f64::consts::PI;
+    let p = job_of(
+        &[&[
+            (0.0, 0.0, 30.0, 3.0, 0.3),
+            (12.0, 0.0, 90.0, 3.0, 0.0),
+            (12.0, 9.0, 30.0, 3.0, 0.3),
+            (0.0, 9.0, 90.0, 3.0, 0.0),
+        ]],
+        &[(
+            &[
+                (8.656, 4.983, 45.0, 5.09, 0.2, Some(PI)),
+                (8.656, 4.983, 45.0, 5.09, 0.0, None),
+                (8.656, 2.983, 45.0, 5.09, 0.2, Some(0.0)),
+            ],
+            (8.656, 2.983),
+        )],
+    );
+    let drawn = generate_project(&p).expect("the own core calculates the roof");
+    let y0 = 2.09 / 30f64.to_radians().tan() - 0.3;
+    let k = |g: &[tectora_core::roof::RoofGeometry]| -> Vec<f64> {
+        g.iter()
+            .flat_map(|g| &g.lines)
+            .filter(|l| l.dacad_code() == "K")
+            .map(|l| l.length())
+            .collect()
+    };
+    let hip = k(&drawn);
+    assert_eq!(hip.len(), 1, "{hip:?}");
+    let a = [8.656, y0, 5.09];
+    let b = [9.3373, 4.5, 5.7713];
+    assert!(
+        (near_segment(&drawn, a, b, 2e-3)["K"] - hip[0]).abs() < 1e-9,
+        "the hip runs from the front up to the ridge"
+    );
+    for pose in ["moved", "turned", "turned90", "mirrored"] {
+        let geo = generate_project(&in_pose(&p, pose)).expect("the own core calculates the roof");
+        let posed = k(&geo);
+        assert_eq!(posed.len(), 1, "{pose}: {posed:?}");
+        assert!(
+            (posed[0] - hip[0]).abs() < 1e-6,
+            "{pose}: {} against {}",
+            posed[0],
+            hip[0]
+        );
+    }
+}
+
 /// MODEL-020 (review own-core-39 MATH-003, decided): a level dormer end
 /// above the roof that is the highest edge of its face (the face falls
 /// away from it) is a shed top. A gable house of

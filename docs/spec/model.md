@@ -1741,7 +1741,9 @@ that wall meets it (two dormers whose walls touch: each face ends on the
 other's wall at the height of the other's face) shows no wall there: the
 line is where two planes meet, a gutter over the walls and the overhangs
 alike, as it is a millimetre either way (review own-core-43 MATH-001,
-decided). An eave that
+decided). Only on such a wall: elsewhere a side of a face that lies on the
+line where two planes meet stays the side it is, so a hip where a dormer
+leaves the roof ends where it does in every pose. An eave that
 lies on the roof of another building, no more than `DRAWN_EPS` above it
 and level along it, where that roof rises away from it is a gutter too: a roof drawn to the
 centimetre to end on another one (DACAD's sample TRAING07, 3 mm above);
@@ -1860,6 +1862,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/properties.rs::no_two_lines_of_a_roof_lie_on_each_other`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::of_a_left_and_a_right_verge_on_one_line_the_larger_faces_stays_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::two_dormers_wall_to_wall_have_a_gutter_between_them_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_hip_where_a_dormer_leaves_the_roof_over_a_ridge_is_the_same_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_on_the_line_where_another_roof_rises_away_is_one_gutter_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_with_no_roof_left_beside_it_is_gone_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::two_eaves_of_two_roofs_a_micrometre_apart_are_one_eave_in_every_pose`
