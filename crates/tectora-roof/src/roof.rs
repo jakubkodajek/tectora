@@ -814,7 +814,16 @@ fn eave_loops(groups: &[Group], stands: &[bool]) -> Result<Vec<Outline>, RoofErr
     let mut outer: Option<Outline> = None;
     let mut yards: Vec<Outline> = Vec::new();
     for l in &out.front {
-        let area = signed_area(&l.iter().map(|n| n.p).collect::<Vec<_>>());
+        let pts: Vec<V2> = l.iter().map(|n| n.p).collect();
+        let area = signed_area(&pts);
+        // A loop with no width is where the overhangs closed a recess
+        // exactly: a line, not an outline or a courtyard (MODEL-002).
+        let around: f64 = (0..pts.len())
+            .map(|k| (pts[(k + 1) % pts.len()] - pts[k]).len())
+            .sum();
+        if area.abs() <= POINT_EPS * around {
+            continue;
+        }
         let n = l.len();
         let sides: Outline = (0..n)
             .rev()

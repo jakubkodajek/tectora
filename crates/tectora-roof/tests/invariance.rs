@@ -1143,3 +1143,76 @@ fn joining_faces_with_two_dropped_sides_in_a_row_never_opens_an_outline() {
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+/// A notch whose sides' overhangs just close it gives the roof of the eave
+/// outline turned, too (MODEL-002, MODEL-012). The plan is the rectangle
+/// [0,10]x[0,6] with the notch [0,1.5]x[3.5,4] cut in from the west, every
+/// wall at 45 degrees with its wall top at 6; the notch's north side has an
+/// overhang of 0.5 and its south side one of 0.01, which together come
+/// within `DRAWN_EPS` of the notch's width of 0.5 and are put on each other.
+/// The eave outline is then the rectangle [-0.5,10.5]x[-0.5,6.5], 11 by 7,
+/// and the roof is its hipped roof: plan 77, area 77·√2; eaves 2·(11+7) =
+/// 36; ridge 11 − 7 = 4 at height 5.5 + 3.5; four hips, each 3.5·√2 across
+/// and 3.5 up, 4·3.5·√3 = 14·√3. Turned by 33 degrees the sweep closing the
+/// notch left a loop without area beside the outline, which was refused as
+/// "the eave outline is two outlines".
+#[test]
+fn a_notch_the_overhangs_just_close_gives_the_same_roof_turned() {
+    let pts = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 6.0),
+        (0.0, 6.0),
+        (0.0, 4.0),
+        (1.5, 4.0),
+        (1.5, 3.5),
+        (0.0, 3.5),
+    ];
+    let o = [0.5, 0.5, 0.5, 0.5, 0.5, 0.3, 0.01, 0.5];
+    let defs: Vec<(Profile, f64)> = o.iter().map(|&o| (eave(45.0, 6.0 - o), o)).collect();
+    let ws = walls(&pts, &defs);
+    let (c, s) = (33f64.to_radians().cos(), 33f64.to_radians().sin());
+    let mut poses: Vec<(String, Vec<Wall>, bool)> = Vec::new();
+    let n = ws.len();
+    for start in 0..n {
+        let from: Vec<Wall> = (0..n).map(|i| ws[(i + start) % n].clone()).collect();
+        let turned = map(&from, |p| {
+            V2::new(p.x * c - p.y * s + 101.3, p.x * s + p.y * c - 47.9)
+        });
+        poses.push((format!("start {start}"), from.clone(), false));
+        poses.push((format!("mirrored from {start}"), mirror(&from), true));
+        poses.push((format!("turned from {start}"), turned.clone(), false));
+        poses.push((
+            format!("turned and mirrored from {start}"),
+            mirror(&turned),
+            true,
+        ));
+    }
+    let r2 = 2f64.sqrt();
+    let want = [
+        (Eave, 36.0),
+        (Ridge, 4.0),
+        (Hip, 14.0 * 3f64.sqrt()),
+        (Valley, 0.0),
+        (VergeLeft, 0.0),
+        (VergeRight, 0.0),
+        (WallValley, 0.0),
+    ];
+    let mut bad = Vec::new();
+    for (what, v, _) in poses {
+        match roof(&v) {
+            Ok(r) => {
+                if (r.area() - 77.0 * r2).abs() > 1e-6 {
+                    bad.push(format!("{what}: area {}", r.area()));
+                }
+                for (k, l) in want {
+                    if (r.length(k) - l).abs() > 1e-6 {
+                        bad.push(format!("{what}: {k:?} {} want {l}", r.length(k)));
+                    }
+                }
+            }
+            Err(e) => bad.push(format!("{what}: {e:?}")),
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}

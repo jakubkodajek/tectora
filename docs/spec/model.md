@@ -47,7 +47,12 @@ roofed over; a wall whose neighbours close in front of it has no eave and no
 plane. Where the overhangs just close a recess, the eave lines of its two
 sides lie on each other and neither is an eave: no side of the recess is
 left in the outline, not even as a point (`MODEL-021` is about a side that
-shrinks between the walls beside its own). Where the overhangs close only
+shrinks between the walls beside its own). Nor is the line where they meet a
+loop of its own: a loop of the outline whose area is no more than
+`POINT_EPS` times its length round is that line, in whatever pose it
+comes out of the sweep, and is left out (until 2026-12-20 a turned plan
+could keep it and was refused with an internal error, "the eave outline
+is two outlines", or as a courtyard). Where the overhangs close only
 the mouth of a recess, what is left of it is a courtyard: the eaves run
 round it, the roof is the roof between the outline and the courtyard's
 eaves, and its planes fall into the courtyard as they fall outward (the
@@ -90,6 +95,7 @@ DACAD's core instead keeps each wall upright to its own wall top
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_recess_under_the_overhang_is_roofed_over`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_recess_the_overhangs_just_close_is_roofed_over`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::a_recess_the_overhangs_just_close_from_every_corner`
+- Oracle: `crates/tectora-roof/tests/invariance.rs::a_notch_the_overhangs_just_close_gives_the_same_roof_turned`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::an_overhang_that_reaches_the_facing_wall_closes_the_notch_within_drawn_eps`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_courtyard_the_overhangs_close_is_roofed_round`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_courtyard_whose_roof_does_not_come_out_is_refused_by_name`
