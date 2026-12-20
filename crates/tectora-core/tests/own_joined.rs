@@ -2045,7 +2045,152 @@ fn a_dormer_top_is_told_against_the_building_top_it_covers() {
             .collect();
         assert_eq!(above.len(), 1, "{pose}: {above:?}");
         assert_eq!(above[0].0, Some(0), "{pose}: {above:?}");
-        assert!((above[0].1 - (4.0 - 6.0 * s)).abs() < 1e-6, "{pose}: {above:?}");
+        assert!(
+            (above[0].1 - (4.0 - 6.0 * s)).abs() < 1e-6,
+            "{pose}: {above:?}"
+        );
+    }
+}
+
+/// MODEL-018, MODEL-020, MODEL-012 (review own-core-43 MATH-002, seed
+/// 2149): a wall abutment on another building's wall stays where a dormer
+/// of that building ends on the same wall line: it lies on the side of the
+/// dormer's solid, not in it. A hip house of 10 x 9 m at 35 degrees from
+/// 3 m (t = tan 35, east plane `3 + t (10 - x)`, its east hips from
+/// (10, 0) and (10, 9)); building B of 4 x 5 m from (4.634, 0.791), hips
+/// at 30 degrees from 4 m, no overhang; a gable dormer on B with its front
+/// on x = 6.021 running east to B's eave outline, its east wall x = 8.634,
+/// where it ends in a gable. The house's east plane ends on B's east wall
+/// at `3 + 1.366 t` = 3.956483, between its hips from y = 1.366 to B's
+/// corner y = 5.791, and B's wall stands above it all along (B's eave 4,
+/// and from y = 1.366 to 1.873 the dormer's gable end above that): one
+/// level line, the plane rising towards the wall: WV 4.425 m, in every
+/// pose (turned by 37 degrees it lost the 0.507 m under the dormer's end).
+/// So too on B's south wall y = 0.791, where the dormer's roof begins (its
+/// part south of it lies beside B and has no roof): the house's south
+/// plane `3 + t y` ends on it at 3.553865 from x = 4.634 to 8.634, rising
+/// towards it: WV 4 m (before, only the 1.387 m west of the dormer's
+/// front), and on B's east wall from y = 0.791 to the hip at 1.366,
+/// rising from 3.553865 to 3.956483: WS `0.575 sqrt(1 + t^2)` = 0.701945
+/// m (before, none).
+#[test]
+fn a_wall_abutment_on_the_wall_a_dormer_ends_on_stays_in_every_pose() {
+    use std::f64::consts::PI;
+    let w = |x, y| (x, y, 35.0, 3.0, 0.0);
+    let b = |x, y| (x, y, 30.0, 4.0, 0.0);
+    let p = job_of(
+        &[
+            &[w(0.0, 0.0), w(10.0, 0.0), w(10.0, 9.0), w(0.0, 9.0)],
+            &[
+                b(4.634, 0.791),
+                b(8.634, 0.791),
+                b(8.634, 5.791),
+                b(4.634, 5.791),
+            ],
+        ],
+        &[(
+            &[
+                (6.021, 2.43, 45.0, 3.867, 0.2, Some(PI)),
+                (6.021, 2.43, 90.0, 3.867, 0.0, None),
+                (6.021, -0.57, 45.0, 3.867, 0.2, Some(0.0)),
+            ],
+            (6.021, -0.57),
+        )],
+    );
+    let t = 35f64.to_radians().tan();
+    let z = 3.0 + t * (10.0 - 8.634);
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let g = generate_project(&q).expect("the own core calculates the roof");
+        let (a, e) = (
+            posed_point((8.634, 1.366), pose),
+            posed_point((8.634, 5.791), pose),
+        );
+        let on = near_segment(&g, [a.0, a.1, z], [e.0, e.1, z], 1e-5);
+        assert_eq!(on.len(), 1, "{pose}: {on:?}");
+        assert!((on["WV"] - 4.425).abs() < 1e-6, "{pose}: {on:?}");
+        let zs = 3.0 + t * 0.791;
+        let (a, e) = (
+            posed_point((4.634, 0.791), pose),
+            posed_point((8.634, 0.791), pose),
+        );
+        let on = near_segment(&g, [a.0, a.1, zs], [e.0, e.1, zs], 1e-5);
+        assert_eq!(on.len(), 1, "{pose}: {on:?}");
+        assert!((on["WV"] - 4.0).abs() < 1e-6, "{pose}: {on:?}");
+        let e = posed_point((8.634, 1.366), pose);
+        let s = posed_point((8.634, 0.791), pose);
+        let on = near_segment(&g, [s.0, s.1, zs], [e.0, e.1, z], 1e-5);
+        assert_eq!(on.len(), 1, "{pose}: {on:?}");
+        assert!(
+            (on["WS"] - 0.575 * (1.0 + t * t).sqrt()).abs() < 1e-6,
+            "{pose}: {on:?}"
+        );
+    }
+}
+
+/// MODEL-020, MODEL-012 (review own-core-43 MATH-002, seed 60078): what
+/// lies under the overhang a dormer stands on stays, also a line where
+/// another building's roof ends on the wall under that overhang, in every
+/// pose. An L house at 35 degrees from 3 m with 0.5 m overhang (t =
+/// tan 35); building B of 4 x 5 m from (9.84, 0.414), hips at 35 degrees
+/// from 3 m, no overhang, against the house's east wall x = 10; a gable
+/// dormer on the house, turned by 16.4 degrees, running east over that
+/// wall to the eave outline x = 10.5. B's west plane `3 + t (x - 9.84)`
+/// ends on the house's wall at `3 + 0.16 t` = 3.112033, under the
+/// house's overhang (there `3 + 0.5 t` = 3.350), between B's west hips
+/// from y = 0.414 + 0.16 to 5.414 - 0.16: a level line, the plane falling
+/// towards the wall: WH 4.680 m, whole, the dormer standing on the
+/// overhang above it (as drawn it lost 1.986 m between the dormer's
+/// cheeks, mirrored 2.502 m).
+#[test]
+fn a_wall_abutment_under_the_overhang_a_dormer_stands_on_stays_in_every_pose() {
+    let w = |x, y| (x, y, 35.0, 3.0, 0.5);
+    let b = |x, y| (x, y, 35.0, 3.0, 0.0);
+    let p = job_of(
+        &[
+            &[
+                w(0.0, 0.0),
+                w(10.0, 0.0),
+                w(10.0, 7.0),
+                w(5.0, 7.0),
+                w(5.0, 12.0),
+                w(0.0, 12.0),
+            ],
+            &[
+                b(9.84, 0.414),
+                b(13.84, 0.414),
+                b(13.84, 5.414),
+                b(9.84, 5.414),
+            ],
+        ],
+        &[(
+            &[
+                (4.71, 3.31, 55.0, 5.405, 0.2, Some(3.427994994132841)),
+                (4.71, 3.31, 90.0, 5.405, 0.0, None),
+                (5.388, 1.008, 55.0, 5.405, 0.2, Some(0.2864023405430478)),
+            ],
+            (5.388, 1.008),
+        )],
+    );
+    let z = 3.0 + 35f64.to_radians().tan() * 0.16;
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let g = generate_project(&q).expect("the own core calculates the roof");
+        let (a, e) = (
+            posed_point((10.0, 0.574), pose),
+            posed_point((10.0, 5.254), pose),
+        );
+        let on = near_segment(&g, [a.0, a.1, z], [e.0, e.1, z], 1e-5);
+        assert_eq!(on.len(), 1, "{pose}: {on:?}");
+        assert!((on["WH"] - 4.680).abs() < 1e-6, "{pose}: {on:?}");
     }
 }
 

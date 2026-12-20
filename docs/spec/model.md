@@ -2057,7 +2057,13 @@ end, which gives up the raised ends of this rule. To be decided.
   every face; the roof under its overhang stays. So does a roof that lies
   under an overhang of its building there (`MODEL-017`), the roof of
   another building too: the dormer stands on that overhang, and what is
-  under the overhang is not under the dormer. What stays keeps its faces
+  under the overhang is not under the dormer (also a line where a third
+  roof ends on the wall under that overhang: review own-core-43
+  MATH-002, a wall abutment there was hidden between the dormer's
+  cheeks in some poses). A line on the side of the dormer's solid lies
+  on it, not in it, also where that side is the end of the dormer's roof
+  on its building's eave outline: the solid hides a line only where it
+  lies on both sides of it. What stays keeps its faces
   and its lines, and the dormer's footprint is the plan it takes, for one
   building or several: where the roof seen from above changed, point by
   point (a face left under the roof the dormer took is in it, the part of
@@ -2114,6 +2120,8 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_level_dormer_end_above_the_roof_that_its_face_falls_away_from_is_a_shed_top`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_above_the_roof_over_less_than_drawn_is_no_finding`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_top_is_told_against_the_building_top_it_covers`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_wall_abutment_on_the_wall_a_dormer_ends_on_stays_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_wall_abutment_under_the_overhang_a_dormer_stands_on_stays_in_every_pose`
 - Oracle: `crates/tectora-mcp/src/tests/present.rs::a_dormer_above_the_roof_is_told_by_its_dormer_under_the_own_core`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_with_no_roof_above_its_host_plane_says_so`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_with_its_front_beside_a_ridge_stands_on_the_face_under_its_front`

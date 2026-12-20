@@ -2538,14 +2538,20 @@ fn seen(
                     let stands = pb.above.is_none_or(|host| top > host.at(p) + SURFACE_EPS);
                     // What lies under the roof a dormer stands on stays, as
                     // the faces do: under a face of its own building or of
-                    // another one.
+                    // another one. The line's own buildings are `skip`: its
+                    // building, or the two of a line where a face of one
+                    // ends on the other (review own-core-43 MATH-002: such a
+                    // line under the overhang a dormer stands on was hidden
+                    // by the dormer, by pose).
+                    let of_buildings = !skip.is_empty()
+                        && skip
+                            .iter()
+                            .all(|&k| parts.get(k).is_some_and(|pk| pk.above.is_none()));
                     let covered = pb.above.is_some()
                         && parts.iter().enumerate().any(|(h, ph)| {
                             crate::work::tick(1);
                             let m = &ph.around;
-                            (h == me
-                                || (ph.above.is_none()
-                                    && parts.get(me).is_some_and(|pm| pm.above.is_none())))
+                            (skip.contains(&h) || (ph.above.is_none() && of_buildings))
                                 && p.x >= m[0] - r
                                 && p.y >= m[1] - r
                                 && p.x <= m[2] + r
@@ -2558,7 +2564,30 @@ fn seen(
                                         && locate(plan, p) != Where::Outside
                                 })
                         });
-                    if in_walls && stands && !covered && top.is_finite() && z < top - SURFACE_EPS {
+                    // Inside the solid on both sides of the line: a line
+                    // on the side of a solid lies on it, not in it, also
+                    // where that side is the end of a dormer's roof within
+                    // the dormer's walls (review own-core-43 MATH-002: a
+                    // wall abutment under a dormer's gable end on the same
+                    // wall line was hidden or not by the pose).
+                    let both_sides = || {
+                        side.is_none_or(|n| {
+                            [1.0, -1.0].iter().all(|&k| {
+                                let q = p + n * (k * BESIDE_EPS);
+                                locate(&pb.walls, q) != Where::Outside
+                                    && pb.faces.iter().any(|(plan, _)| {
+                                        plan.len() >= 3 && locate(plan, q) != Where::Outside
+                                    })
+                            })
+                        })
+                    };
+                    if in_walls
+                        && stands
+                        && !covered
+                        && top.is_finite()
+                        && z < top - SURFACE_EPS
+                        && both_sides()
+                    {
                         return true;
                     }
                     pb.faces.iter().enumerate().any(|(gi, (plan, plane))| {
