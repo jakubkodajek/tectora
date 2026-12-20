@@ -742,7 +742,12 @@ before: of the 54,000 generated plates 8 changed, each with more plan
 roofed twice and none judged worse (7 right before and after, plate
 4/3/610 wrong before and right now); of the 30,000 mixed roofs 8 changed,
 each built before and after with more plan roofed twice (2/22/2998 among
-them); POSE-MATH-001.
+them); the five captured sets give every roof as before. The pose
+check, run once after this change and the four that follow it in the
+math review (MATH-002, MATH-005, MATH-006 and the ridge between eaves
+out of parallel by less than a point, `MODEL-010`): of the 30,000 roofs
+checked 88 depend on the pose, 91 before; three are now the same in
+every pose and none came in.
 
 The roof is put together from sweeps of one building, each checked by
 itself (`MODEL-014`):
