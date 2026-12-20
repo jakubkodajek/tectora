@@ -2020,7 +2020,11 @@ lies on the wall of another building where that building stands above it
 than `DRAWN_EPS` above the eave on the eave's own line): a rear abutment, no eave. DACAD books an
 eave there. So too a dormer's eave on the wall of another dormer that
 stands above it (a dormer 0.2 m higher wall to wall, or the upright
-cheek of a shed dormer, review own-core-44 GAP-MATH-002). Of two
+cheek of a shed dormer, review own-core-44 GAP-MATH-002), and a
+dormer's eave on the wall of another building that stands above it,
+where the wall shows above the eave by more than `DRAWN_EPS` (review
+own-core-45 GAP-MATH-003, decided: a gable dormer's eave of 0.7321 m on
+the wall of a building whose roof stands 2 m above it was an eave). Of two
 dormers an overhang is counted only where no roof of the other dormer
 lies above it, whatever the heights of their eaves and whether or not
 the two overhangs cross; where they cross they meet in a gutter or a
@@ -2051,7 +2055,7 @@ own-core-45 MATH-005, decided; the harness job 65160, a verge OR of
 the face beside it was kept; the same question moved 16 harness jobs by
 centimetres with the pose;
 `own_joined.rs::a_dormer_overhang_is_hidden_only_where_the_other_dormer_has_a_roof`).
-Of two buildings, overhangs from eaves at two heights still cut nothing. Two eaves of two
+Of two buildings, and of a dormer and another building, overhangs from eaves at two heights still cut nothing. Two eaves of two
 buildings on one line, facing each other, are one gutter. A face that
 ends on another building's wall exactly where the roof that starts from
 that wall meets it (two dormers whose walls touch: each face ends on the
@@ -2238,6 +2242,8 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_line_keeps_its_roof_where_its_face_narrows_to_a_corner_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_strip_narrower_than_drawn_left_beside_another_dormers_overhang_has_no_lines`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::hips_of_a_dormer_drawn_beside_another_dormers_cheeks_are_no_lines`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_eave_on_the_wall_of_a_higher_building_is_a_rear_abutment_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_overhang_under_another_buildings_overhang_from_another_height_keeps_its_eave`
 
 ### MODEL-019 Chimneys, openings and roof windows
 

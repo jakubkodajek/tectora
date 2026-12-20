@@ -2193,8 +2193,11 @@ fn against_a_block(
 /// the roof of another building, no more than `DRAWN_EPS` above it and
 /// level along it, where that roof rises away from it, or a rear abutment:
 /// an eave on the wall of another building that stands above it
-/// (MODEL-018). A dormer's eave is asked of the other dormers, a
-/// building's of the other buildings (review own-core-44 GAP-MATH-002).
+/// (MODEL-018). A building's eave is asked of the other buildings, a
+/// dormer's of the other dormers (review own-core-44 GAP-MATH-002) and, for
+/// a wall, of the buildings too (review own-core-45 GAP-MATH-003, decided:
+/// a dormer's eave on the wall of another building that stands above it
+/// is a rear abutment, as between buildings and between dormers).
 fn on_a_roof(
     parts: &[Part],
     a: usize,
@@ -2216,20 +2219,24 @@ fn on_a_roof(
     let d = p1 - p0;
     let m = boxed(&[p0, p1]);
     crate::work::tick(parts.len());
-    let near: Vec<&Part> = parts
+    // The others asked, each with whether it is of the line's kind (a
+    // gutter is asked only of those).
+    let near: Vec<(&Part, bool)> = parts
         .iter()
         .enumerate()
         .filter(|(b, pb)| {
-            *b != a && pb.above.is_some() == pa.above.is_some() && !apart(&m, &pb.around, POINT_EPS)
+            *b != a
+                && (pb.above.is_some() == pa.above.is_some() || pb.above.is_none())
+                && !apart(&m, &pb.around, POINT_EPS)
         })
-        .map(|(_, pb)| pb)
+        .map(|(_, pb)| (pb, pb.above.is_some() == pa.above.is_some()))
         .collect();
     if near.is_empty() {
         return whole;
     }
     // Where the line passes a wall or the side of a face of the others.
     let mut cuts = vec![s, t];
-    for pb in &near {
+    for (pb, _) in &near {
         for poly in std::iter::once(&pb.walls).chain(pb.faces.iter().map(|(plan, _)| plan)) {
             let n = poly.len();
             crate::work::tick(n);
@@ -2260,7 +2267,7 @@ fn on_a_roof(
     let len = l.length();
     let mut out: Vec<(f64, f64, Option<LineKind>)> = Vec::new();
     for w in cuts.windows(2) {
-        crate::work::tick(near.iter().map(|pb| pb.faces.len()).sum());
+        crate::work::tick(near.iter().map(|(pb, _)| pb.faces.len()).sum());
         let (u, v) = (w[0], w[1]);
         if (v - u) * len <= POINT_EPS {
             continue;
@@ -2275,8 +2282,8 @@ fn on_a_roof(
             Some(n) => mid - n * BESIDE_EPS,
             None => mid,
         };
-        let gutter = near.iter().any(|pb| {
-            locate(&pb.walls, mid) == Where::Inside
+        let gutter = near.iter().any(|&(pb, same)| {
+            same && locate(&pb.walls, mid) == Where::Inside
                 && pb
                     .faces
                     .iter()
@@ -2298,7 +2305,7 @@ fn on_a_roof(
         // wall.
         let wall = !gutter
             && rises.unit().is_some()
-            && near.iter().any(|pb| {
+            && near.iter().any(|(pb, _)| {
                 locate(&pb.walls, mid) == Where::OnSide
                     && locate(&pb.walls, below) == Where::Inside
                     && pb

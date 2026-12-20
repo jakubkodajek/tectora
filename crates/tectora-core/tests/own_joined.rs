@@ -5144,3 +5144,100 @@ fn hips_of_a_dormer_drawn_beside_another_dormers_cheeks_are_no_lines() {
         }
     }
 }
+
+/// MODEL-018 (review own-core-45 GAP-MATH-003, decided): a dormer's eave on
+/// the wall of another building that stands above it is a rear abutment,
+/// as between buildings and between dormers, where the wall shows above
+/// the eave by more than `DRAWN_EPS`. A hip house of 12 x 8 m at 30
+/// degrees from 3 m (south plane `3 + tan 30 y`), no overhangs. Building B
+/// from (5, 0.5) to (9, 6), every wall at 45 degrees from height h, no
+/// overhangs: its west plane `h + (x - 5)` stands h above the ground on
+/// its wall x = 5. A gable dormer on the house's south plane with its
+/// front on y = 1 from x = 3 to 5, cheeks at 45 degrees from 4.0 m, no
+/// overhang, running north: its east eave lies on B's wall x = 5 from the
+/// front to where it meets the south plane, 3 + tan 30 y = 4 at y = 1 /
+/// tan 30 = 1.7320508. Just outside it, inside B's walls, B's roof stands
+/// h - 4.0 above it: 2 m with h = 6 and 2 cm with h = 4.02, both more than
+/// `DRAWN_EPS`. So the line is a rear abutment of 1 / tan 30 - 1 =
+/// 0.7320508 m and no eave, in every pose. Before, a dormer's eave was
+/// asked of other dormers' walls only and stayed an eave.
+#[test]
+fn a_dormer_eave_on_the_wall_of_a_higher_building_is_a_rear_abutment_in_every_pose() {
+    use std::f64::consts::FRAC_PI_2;
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 30.0, 3.0, 0.0),
+        (12.0, 0.0, 30.0, 3.0, 0.0),
+        (12.0, 8.0, 30.0, 3.0, 0.0),
+        (0.0, 8.0, 30.0, 3.0, 0.0),
+    ];
+    let dormer: &[DormerWall] = &[
+        (3.0, 1.0, 45.0, 4.0, 0.0, Some(3.0 * FRAC_PI_2)),
+        (3.0, 1.0, 90.0, 4.0, 0.0, None),
+        (5.0, 1.0, 45.0, 4.0, 0.0, Some(FRAC_PI_2)),
+    ];
+    let y = 1.0 / 30f64.to_radians().tan();
+    for h in [6.0, 4.02] {
+        let b: &[Wall5] = &[
+            (5.0, 0.5, 45.0, h, 0.0),
+            (9.0, 0.5, 45.0, h, 0.0),
+            (9.0, 6.0, 45.0, h, 0.0),
+            (5.0, 6.0, 45.0, h, 0.0),
+        ];
+        let p = job_of(&[house, b], &[(dormer, (5.0, 1.0))]);
+        on_segment_in_every_pose(&p, (5.0, 1.0, 4.0), (5.0, y, 4.0), |pose, on| {
+            let wh = on.get("WH").copied().unwrap_or(0.0);
+            assert!(
+                on.len() == 1 && (wh - (y - 1.0)).abs() < 1e-6,
+                "h = {h}, {pose}: {on:?}, want WH {}",
+                y - 1.0
+            );
+        });
+    }
+}
+
+/// MODEL-018: of a dormer and another building, as of two buildings,
+/// overhangs from eaves at two heights cut nothing: the dormer's overhang
+/// runs on under the building's as far as that building's wall, and its
+/// eave is counted there (review own-core-45, mutant A3: overhangs meeting
+/// at any heights where either part is a dormer survived every oracle). The
+/// house and the dormer of
+/// `a_dormer_eave_on_the_wall_of_a_higher_building_is_a_rear_abutment_in_every_pose`,
+/// the dormer 1.6 m wide (cheeks x = 3 and 4.6) with 0.2 m cheek overhangs;
+/// building B from (5, 0.5) to (9, 6) at 45 degrees from 6 m with a 0.5 m
+/// overhang, its west overhang `6 + (x - 5)` from x = 4.5 to 5, 5.5 m and
+/// more. The dormer's east cheek strip, x = 4.6 to 4.8, `4.0 + (4.8 - x)`,
+/// at most 4.2 m, lies under it, outside B's walls: it stays, and so does
+/// its eave on x = 4.8 at 4.0 m from the front y = 1 to the south plane
+/// `3 + tan 30 y` = 4.0 at y = 1 / tan 30: an eave of 1 / tan 30 - 1 =
+/// 0.7320508 m in every pose.
+#[test]
+fn a_dormer_overhang_under_another_buildings_overhang_from_another_height_keeps_its_eave() {
+    use std::f64::consts::FRAC_PI_2;
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 30.0, 3.0, 0.0),
+        (12.0, 0.0, 30.0, 3.0, 0.0),
+        (12.0, 8.0, 30.0, 3.0, 0.0),
+        (0.0, 8.0, 30.0, 3.0, 0.0),
+    ];
+    let b: &[Wall5] = &[
+        (5.0, 0.5, 45.0, 6.0, 0.5),
+        (9.0, 0.5, 45.0, 6.0, 0.5),
+        (9.0, 6.0, 45.0, 6.0, 0.5),
+        (5.0, 6.0, 45.0, 6.0, 0.5),
+    ];
+    let dormer: &[DormerWall] = &[
+        (3.0, 1.0, 45.0, 4.0, 0.2, Some(3.0 * FRAC_PI_2)),
+        (3.0, 1.0, 90.0, 4.0, 0.0, None),
+        (4.6, 1.0, 45.0, 4.0, 0.2, Some(FRAC_PI_2)),
+    ];
+    let y = 1.0 / 30f64.to_radians().tan();
+    let p = job_of(&[house, b], &[(dormer, (4.6, 1.0))]);
+    on_segment_in_every_pose(&p, (4.8, 1.0, 4.0), (4.8, y, 4.0), |pose, on| {
+        let t = on.get("T").copied().unwrap_or(0.0);
+        assert!(
+            on.len() == 1 && (t - (y - 1.0)).abs() < 1e-6,
+            "{pose}: {on:?}, want T {}",
+            y - 1.0
+        );
+    });
+}
