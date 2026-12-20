@@ -2107,9 +2107,9 @@ fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Tag)]) -> Vec
         }
     }
     let mut total = vec![0.0; m];
-    for k in 0..m {
+    for (k, c) in carries.iter().enumerate() {
         let r = find(&mut root, k);
-        total[r] += (carries[k].from.1 - carries[k].from.0).len();
+        total[r] += (c.from.1 - c.from.0).len();
     }
     (0..m)
         .filter(|&k| total[find(&mut root, k)] > DRAWN_EPS)
@@ -2174,16 +2174,14 @@ fn onto_the_face_beyond(
             if u.cross(p - s).abs() <= PIECE_EPS
                 && u.cross(q - s).abs() <= PIECE_EPS
                 && x.max(y).min((t - s).len()) - x.min(y).max(0.0) > POINT_EPS
-            {
-                if let Some((_, plane)) = parts
+                && let Some((_, plane)) = parts
                     .get(piece.part)
                     .and_then(|pp| pp.faces.get(piece.face))
-                {
-                    let (zp, zq) = (plane.at(p), plane.at(q));
-                    let off = (zp - mine.at(p)).abs().max((zq - mine.at(q)).abs());
-                    if off <= near && best.is_none_or(|b| off < b.0) {
-                        best = Some((off, zp, zq));
-                    }
+            {
+                let (zp, zq) = (plane.at(p), plane.at(q));
+                let off = (zp - mine.at(p)).abs().max((zq - mine.at(q)).abs());
+                if off <= near && best.is_none_or(|b| off < b.0) {
+                    best = Some((off, zp, zq));
                 }
             }
         }
