@@ -4428,8 +4428,9 @@ fn a_line_no_longer_than_drawn_is_no_line_in_every_pose() {
     }
 }
 
-/// MODEL-020, MODEL-018 (review own-core-44 mutant M07; the harness job
-/// 8486): a line on the side of a dormer's solid lies on it, not in it. A
+/// MODEL-020, MODEL-018 (review own-core-44, the harness job 8486, named
+/// there for mutant M07, which this roof does not decide): a line on the
+/// side of a dormer's solid lies on it, not in it. A
 /// gable house of 14 x 8 m at 35 degrees from 3 m, its gables on x = 0 and
 /// x = 14; building B of 4 x 5 m from (13.784, -1.402), hipped at 45
 /// degrees from 3 m. A dormer with a hipped front on y = 1.551 from
