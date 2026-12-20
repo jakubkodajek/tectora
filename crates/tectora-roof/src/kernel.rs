@@ -1549,6 +1549,8 @@ impl State {
             if run.len() < 2 {
                 continue;
             }
+            // What follows compares the sides of the run with each other.
+            crate::work::tick(run.len() * run.len());
             // The plane that goes on: one without priority before one with
             // it, then the flattest; what is left is decided by the rest
             // of the profiles, which is the same however the outline is

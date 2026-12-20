@@ -308,13 +308,13 @@ fn one_gable(walls: &[Wall]) -> Vec<Wall> {
     out
 }
 
-/// The refusal of an outline whose walls cross or touch (MODEL-014).
+/// The refusal of an outline whose walls cross or touch (MODEL-002).
 pub const CROSSES: &str = "the walls cross or touch each other";
 
 /// Whether two walls with length that are not next to each other along
 /// the outline (walls without length between them do not count) cross or
 /// come within `POINT_EPS` of each other: the outline is then no single
-/// region, and its eave outline could part into two (MODEL-014).
+/// region, and its eave outline could part into two (MODEL-002).
 fn crosses_itself(walls: &[Wall]) -> bool {
     let sides: Vec<(V2, V2)> = walls
         .iter()
