@@ -1299,6 +1299,30 @@ north side keeps its own: valley `(7.7613, 3.5, 3.5)-(7.4726, 4, 4)`,
 MATH-005; until 2026-12-20 this said the roof has both overhangs over
 the back's). Open: built in no pose.
 
+Judged by the surface (math review own-core-42, MATH-005, 2026-12-20):
+the plate oracle above compared lines only, so a roof with the right
+lines and a face where none belongs inside the walls counted as right
+(4/3/5919 and 4/3/2121). The plates are now judged by sampling a grid of
+0.083 m inside the walls: exactly one face over each sample, at `6 +`
+its Chebyshev distance to the outline of the walls (of the walls with
+the closed recess filled where `MODEL-002` closes one), and the plan of
+the faces equal to the eave outline plus what is roofed twice. At the
+roofs of 2026-12-19 that gives right 35,498, wrong 752, refused 3,416
+(by lines 35,547, 703, 3,416): 49 more wrong, not yet put in the classes
+of the table, whose counts are by lines. The 38 plates the review found
+wrong and the probe did not are wrong by this oracle too; 5 of them only
+by plan, each by 2.3e-5 m2 on plates with overhangs of 0.01 (not read
+further). Not built: the review's bound for walls whose eave line is not
+a side of the eave outline. Asking the bound at every sample just inside
+a wall line wherever it lies fails 4 tests
+(`a_courtyard_whose_roof_does_not_come_out_is_refused_by_name`,
+`a_wall_does_not_stand_back_across_a_wing_as_high_as_itself`,
+`a_wall_that_stands_back_with_its_neighbour_is_not_refused_for_having_no_plane`,
+`an_overhang_stays_inside_the_eave_outline`): there a plane of another
+pitch or height is above the wall's own just inside its line (1.6 m on
+the wing); asking it only of walls with a sided stretch, or of walls
+without a face all along, failed 4 and 6 tests (2026-12-19).
+
 Open, by mechanism: of the 54,000 plate roofs (modes 0, 1 and 4, seeds
 1, 3 and 9, 6,000 each) 39,666 have a notch, bay or wing; 34,344 of
 them are right, 1,763 wrong and 3,559 refused (2026-12-19). Every plate
