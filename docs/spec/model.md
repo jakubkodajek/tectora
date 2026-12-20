@@ -252,6 +252,7 @@ stored in.
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::pyramid_regular_polygon`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::arms_of_one_width`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::right_angled_outlines_with_hips_only`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::both_sides_of_a_notch_that_come_in_at_one_point_are_one_event_in_every_pose`
 
 ### MODEL-010 Lines are named by what meets in them
 
@@ -1298,6 +1299,26 @@ north side keeps its own: valley `(7.7613, 3.5, 3.5)-(7.4726, 4, 4)`,
 0.196506 roofed twice, area 88.081859 (math review own-core-43,
 MATH-005; until 2026-12-20 this said the roof has both overhangs over
 the back's). Open: built in no pose.
+
+One event in every pose (math review own-core-43, MATH-001, built
+2026-12-20): of the walls that come in on their own line at one height,
+one whose line the corner has passed (it comes in where its line crosses
+the two edges in line, past the corner) waits within that height for one
+whose line a corner has reached at the point where it would come in; the
+ones that waited then come in nearest first, which is the same in every
+pose. Before, the one the sweep met first came in alone and cleared the
+side between it and the point where the other was to come in, so the
+side never came. In the east notch of mixed roof 3/21/2135 both sides
+come in at `(8, 2.5)` at 3.297, the south one (overhang 0.5, eave line
+`y = 2.5`) past the corner `(8, 2)`, the north one (no overhang) at the
+corner: the back between them grows from there and stays, and the roof
+is refused by name ("the overhang of a higher eave has no plane") in
+every pose, as the same notch with all pitches 45 degrees always was
+(the oracle below; 2135 was built in 51 of its 102 poses, area 100.7196,
+which no hand reading backs: whether that roof is right is open). Plate
+4/3/5000 is built in all 126 poses (105.89101, 0.93875 twice; 63 before).
+Gate against the roofs before: no plate changed; of 30,000 mixed roofs
+one, 2135, built as drawn before and now refused.
 
 Judged by the surface (math review own-core-42, MATH-005, 2026-12-20):
 the plate oracle above compared lines only, so a roof with the right

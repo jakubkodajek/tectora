@@ -5115,3 +5115,52 @@ fn a_ridge_on_the_line_of_a_wall_that_stands_back_is_booked_once_in_every_pose()
         );
     }
 }
+
+/// Both sides of a notch come in on their own line at one point and one
+/// height, and which of them the sweep meets first must not decide the
+/// roof (`MODEL-009`, `MODEL-012`; math review own-core-43, MATH-001, the
+/// east notch of mixed roof 3/21/2135 on its own). House `[0, 8] x [0, 8]`,
+/// notch `[7.5, 8] x [2, 2.5]` in the east wall; the east walls have no
+/// overhang and their eaves at 3.5. The notch's south side (60 degrees,
+/// eave 3.5) has an overhang of 0.5, so its eave line is `y = 2.5`, the
+/// line of the north side (30 degrees, eave 3.501, no overhang): the two
+/// eave lines lie on each other. The back (45 degrees, eave 2.997) has an
+/// overhang of 0.8, its eave line `x = 8.3`. At 2.997 + 0.3 = 3.297 the
+/// back's line reaches `x = 8`, the line of the east walls, which stand
+/// upright to 3.5: the steps between them and the back lose their length,
+/// and both sides come in on their own line at `(8, 2.5)` in one event.
+/// The back between them grows from there as they part (it is lower than
+/// both), so it stays. From there the roof is refused by name, as the
+/// same notch with all pitches 45 is in every pose. Before, the side met
+/// first came in alone and cleared the back, and the roof was built in
+/// some poses (6 drawn and 2 mirrored of 16) and refused in the others.
+#[test]
+fn both_sides_of_a_notch_that_come_in_at_one_point_are_one_event_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 2.0),
+        (7.5, 2.0),
+        (7.5, 2.5),
+        (8.0, 2.5),
+        (8.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let defs = [
+        (eave(45.0, 3.5), 0.0),
+        (eave(45.0, 3.5), 0.0),
+        (eave(60.0, 3.5), 0.5),
+        (eave(45.0, 2.997), 0.8),
+        (eave(30.0, 3.501), 0.0),
+        (eave(30.0, 3.5), 0.0),
+        (eave(45.0, 3.5), 0.0),
+        (eave(45.0, 3.5), 0.0),
+    ];
+    let name = "the overhang of a higher eave has no plane";
+    for (pose, r, _, _) in every_pose_of(&pts, &defs) {
+        match r {
+            Err(tectora_roof::RoofError::NotCovered(s)) if s == name => {}
+            other => panic!("{pose}: {:?}", other.map(|r| r.area())),
+        }
+    }
+}

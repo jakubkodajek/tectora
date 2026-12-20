@@ -625,207 +625,283 @@ impl State {
         for l in &mut loops {
             // The edges that came in on their own line here, and where.
             let mut came: Vec<(usize, V2)> = Vec::new();
-            let mut i = 0;
-            while i < l.len() {
-                let n = l.len();
-                crate::work::tick(self.waiting.len() + 1);
-                // The edge before, past sides that have just lost their
-                // length here (the step an overhang left beside the end
-                // of the waiting wall). Not past a wall without length
-                // that stays in the front: that is a side however short
-                // (MODEL-021), and the edges beside it are not in line
-                // across it.
-                let mut h = (i + n - 1) % n;
-                while h != i
-                    && same_point(l[h].p, l[i].p)
-                    && !(self.edge(l[h].e).point && self.point_holds(l, h, z))
-                {
-                    h = (h + n - 1) % n;
-                }
-                let before = l[h].e;
-                // Where such a step has gone and the two edges are in
-                // line there, the waiting edge comes in on its own
-                // line, with the front on its inner side.
-                let in_line = h != (i + n - 1) % n
-                    && self.edge(before).u.cross(self.edge(l[i].e).u).abs()
-                        <= crate::predicates::PARALLEL_EPS;
-                // Of several that may come in here: one whose line the
-                // corner has reached before one the corner has passed,
-                // then the first of its run, then the nearest line.
-                // Which that is does not depend on the order the walls
-                // were given in (MODEL-012).
-                let found = self
-                    .waiting
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(k, w)| {
-                        let f = self.edge(w.edge);
-                        let gap = f.n.dot(l[i].p) - f.k(z);
-                        let reached = gap.abs() <= POINT_EPS;
-                        // One that comes in with an edge in line comes in
-                        // here only where the step between the two has
-                        // just lost its length at its line and its own
-                        // plane has come out below this height: it comes
-                        // in sloping at the corner the step leaves. While
-                        // it stands upright it waits for the step.
-                        let sloping = f.profile.slope_after(z) > 0.0
-                            && f.profile.first_knot().is_some_and(|k| k < z - HEIGHT_EPS);
-                        ((w.with.is_none() || (reached && in_line && sloping))
-                            && w.before == before
-                            && w.after == l[i].e
-                            && (reached || (in_line && gap > 0.0)))
-                            .then_some((k, (!reached, w.rank), if reached { 0.0 } else { gap }))
-                    })
-                    .min_by(|a, b| {
-                        a.1.cmp(&b.1).then(if (a.2 - b.2).abs() > POINT_EPS {
-                            a.2.total_cmp(&b.2)
-                        } else {
-                            std::cmp::Ordering::Equal
+            // Those whose line the corner has passed that wait for others
+            // at this height, nearest first, and the one coming in now of
+            // them.
+            let mut deferred: Vec<(f64, usize)> = Vec::new();
+            let mut only: Option<usize> = None;
+            loop {
+                let mut i = 0;
+                while i < l.len() {
+                    let n = l.len();
+                    crate::work::tick(self.waiting.len() + 1);
+                    let (h, in_line, found) = self.coming(l, i, z, only);
+                    // All that come in at one point and height are one
+                    // event (MODEL-009), and which of them the front meets
+                    // first depends on the wall drawn first and on the
+                    // hand (MODEL-012). So one whose line the corner has
+                    // passed waits, at this height, for one whose line a
+                    // corner has reached where it would come in: then all
+                    // those that waited, in the order of how far, which is
+                    // the same in every pose.
+                    if only.is_none()
+                        && let Some((k, g)) = found
+                        && g > 0.0
+                        && self.waits_here(l, i, z, k)
+                    {
+                        deferred.push((g, self.waiting[k].edge));
+                        i += 1;
+                        continue;
+                    }
+                    // A step between the two edges a wall waits between, where
+                    // their lines are one line (an overhang that passes the run
+                    // exactly, MODEL-017): the step lies on the waiting wall's
+                    // line, and the wall is that step's face. It takes the
+                    // step's place, the first of its run.
+                    let h1 = (i + n - 1) % n;
+                    let found = found.map(|(k, _)| k);
+                    if found.is_none() && only.is_some() {
+                        i += 1;
+                        continue;
+                    }
+                    if found.is_none() && self.pocket(l, i, z) {
+                        i += 1;
+                        continue;
+                    }
+                    let on_step = if found.is_none() && h1 != i {
+                        let step = self.edge(l[h1].e);
+                        step.step.and_then(|(a, b)| {
+                            let along = l[i].p - l[h1].p;
+                            self.waiting
+                                .iter()
+                                .enumerate()
+                                .filter(|(_, w)| {
+                                    let f = self.edge(w.edge);
+                                    w.with.is_none()
+                                        && w.before == a
+                                        && w.after == b
+                                        && l[i].e == b
+                                        && l[(h1 + n - 1) % n].e == a
+                                        && along.dot(f.u) > POINT_EPS
+                                        && [l[h1].p, l[i].p]
+                                            .iter()
+                                            .all(|p| (f.n.dot(*p) - f.k(z)).abs() <= POINT_EPS)
+                                })
+                                .min_by_key(|(_, w)| w.rank)
+                                .map(|(k, _)| k)
                         })
+                    } else {
+                        None
+                    };
+                    if let Some(k) = on_step {
+                        let w = self.waiting.remove(k);
+                        if w.wall.is_some() {
+                            self.waiting.retain(|x| x.wall != w.wall);
+                        }
+                        // The walls of the run whose lines it has reached are
+                        // in its face.
+                        let f = self.edge(w.edge);
+                        let (fn_, fk) = (f.n, f.k(z));
+                        let edges = &self.out.edges;
+                        // Only the walls of this run, which wait beside the
+                        // edges it waited between or beside it: a run in the
+                        // same line elsewhere waits on (code review
+                        // own-core-37).
+                        self.waiting.retain(|x| {
+                            let o = &edges[x.edge];
+                            let run = x.before == w.before
+                                || x.after == w.after
+                                || x.before == w.edge
+                                || x.after == w.edge;
+                            !(run
+                                && (o.n - fn_).len() <= crate::predicates::PARALLEL_EPS
+                                && (o.k(z) - fk).abs() <= POINT_EPS)
+                        });
+                        l[h1].e = w.edge;
+                        i += 1;
+                        continue;
+                    }
+                    if let Some(k) = found {
+                        let w = self.waiting.remove(k);
+                        if w.wall.is_some() {
+                            self.waiting.retain(|x| x.wall != w.wall);
+                        }
+                        self.out.edges[w.edge].point = true;
+                        let mut at = l[i].p;
+                        if in_line {
+                            // It takes the place of the steps, where its
+                            // line crosses the two.
+                            let (f, a) = (self.edge(w.edge), self.edge(l[i].e));
+                            if let Some(p) = meet(f.n, f.k(z), a.n, a.k(z)) {
+                                at = p;
+                            }
+                            for _ in 0..(i + n - 1 - h) % n {
+                                let j = (i + l.len() - 1) % l.len();
+                                l.remove(j);
+                                if j < i {
+                                    i -= 1;
+                                }
+                            }
+                            l[i].p = at;
+                            // Edges before it that now start where it comes
+                            // in have no length left: they go, as those after
+                            // it do when it comes in at their far end
+                            // (MODEL-012). Not the side between it and an edge
+                            // that came in at this point before it, if that
+                            // side grows from here: all that come in at one
+                            // point and height are one event, whichever is
+                            // first, and the side between two of them (the
+                            // back of a notch between its two sides) is judged
+                            // by the directions of the three edges, not by its
+                            // length now.
+                            while l.len() > 3 {
+                                let j = (i + l.len() - 1) % l.len();
+                                if j == i
+                                    || !same_point(l[j].p, at)
+                                    || self.edge(l[j].e).point && self.point_holds(l, j, z)
+                                {
+                                    break;
+                                }
+                                let h = (j + l.len() - 1) % l.len();
+                                if self.keeps(&came, l[h].e, l[j].e, w.edge, at, z) {
+                                    break;
+                                }
+                                l.remove(j);
+                                if j < i {
+                                    i -= 1;
+                                }
+                            }
+                        }
+                        l.insert(i, Node { p: at, e: w.edge });
+                        if in_line {
+                            // And edges after it, from where it comes in to
+                            // where it comes in.
+                            while l.len() > 3 {
+                                let j = (i + 1) % l.len();
+                                let k = (j + 1) % l.len();
+                                if j == i
+                                    || !same_point(l[j].p, at)
+                                    || !same_point(l[k].p, at)
+                                    || self.edge(l[j].e).point && self.point_holds(l, j, z)
+                                    || self.keeps(&came, w.edge, l[j].e, l[k].e, at, z)
+                                {
+                                    break;
+                                }
+                                l.remove(j);
+                                if j < i {
+                                    i -= 1;
+                                }
+                            }
+                            came.push((w.edge, at));
+                        }
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                if deferred.is_empty() {
+                    break;
+                }
+                let next = (0..deferred.len())
+                    .min_by(|&a, &b| {
+                        deferred[a]
+                            .0
+                            .total_cmp(&deferred[b].0)
+                            .then(deferred[a].1.cmp(&deferred[b].1))
                     })
-                    .map(|(k, _, _)| k);
-                // A step between the two edges a wall waits between, where
-                // their lines are one line (an overhang that passes the run
-                // exactly, MODEL-017): the step lies on the waiting wall's
-                // line, and the wall is that step's face. It takes the
-                // step's place, the first of its run.
-                let h1 = (i + n - 1) % n;
-                if found.is_none() && self.pocket(l, i, z) {
-                    i += 1;
-                    continue;
-                }
-                let on_step = if found.is_none() && h1 != i {
-                    let step = self.edge(l[h1].e);
-                    step.step.and_then(|(a, b)| {
-                        let along = l[i].p - l[h1].p;
-                        self.waiting
-                            .iter()
-                            .enumerate()
-                            .filter(|(_, w)| {
-                                let f = self.edge(w.edge);
-                                w.with.is_none()
-                                    && w.before == a
-                                    && w.after == b
-                                    && l[i].e == b
-                                    && l[(h1 + n - 1) % n].e == a
-                                    && along.dot(f.u) > POINT_EPS
-                                    && [l[h1].p, l[i].p]
-                                        .iter()
-                                        .all(|p| (f.n.dot(*p) - f.k(z)).abs() <= POINT_EPS)
-                            })
-                            .min_by_key(|(_, w)| w.rank)
-                            .map(|(k, _)| k)
-                    })
-                } else {
-                    None
-                };
-                if let Some(k) = on_step {
-                    let w = self.waiting.remove(k);
-                    if w.wall.is_some() {
-                        self.waiting.retain(|x| x.wall != w.wall);
-                    }
-                    // The walls of the run whose lines it has reached are
-                    // in its face.
-                    let f = self.edge(w.edge);
-                    let (fn_, fk) = (f.n, f.k(z));
-                    let edges = &self.out.edges;
-                    // Only the walls of this run, which wait beside the
-                    // edges it waited between or beside it: a run in the
-                    // same line elsewhere waits on (code review
-                    // own-core-37).
-                    self.waiting.retain(|x| {
-                        let o = &edges[x.edge];
-                        let run = x.before == w.before
-                            || x.after == w.after
-                            || x.before == w.edge
-                            || x.after == w.edge;
-                        !(run
-                            && (o.n - fn_).len() <= crate::predicates::PARALLEL_EPS
-                            && (o.k(z) - fk).abs() <= POINT_EPS)
-                    });
-                    l[h1].e = w.edge;
-                    i += 1;
-                    continue;
-                }
-                if let Some(k) = found {
-                    let w = self.waiting.remove(k);
-                    if w.wall.is_some() {
-                        self.waiting.retain(|x| x.wall != w.wall);
-                    }
-                    self.out.edges[w.edge].point = true;
-                    let mut at = l[i].p;
-                    if in_line {
-                        // It takes the place of the steps, where its
-                        // line crosses the two.
-                        let (f, a) = (self.edge(w.edge), self.edge(l[i].e));
-                        if let Some(p) = meet(f.n, f.k(z), a.n, a.k(z)) {
-                            at = p;
-                        }
-                        for _ in 0..(i + n - 1 - h) % n {
-                            let j = (i + l.len() - 1) % l.len();
-                            l.remove(j);
-                            if j < i {
-                                i -= 1;
-                            }
-                        }
-                        l[i].p = at;
-                        // Edges before it that now start where it comes
-                        // in have no length left: they go, as those after
-                        // it do when it comes in at their far end
-                        // (MODEL-012). Not the side between it and an edge
-                        // that came in at this point before it, if that
-                        // side grows from here: all that come in at one
-                        // point and height are one event, whichever is
-                        // first, and the side between two of them (the
-                        // back of a notch between its two sides) is judged
-                        // by the directions of the three edges, not by its
-                        // length now.
-                        while l.len() > 3 {
-                            let j = (i + l.len() - 1) % l.len();
-                            if j == i
-                                || !same_point(l[j].p, at)
-                                || self.edge(l[j].e).point && self.point_holds(l, j, z)
-                            {
-                                break;
-                            }
-                            let h = (j + l.len() - 1) % l.len();
-                            if self.keeps(&came, l[h].e, l[j].e, w.edge, at, z) {
-                                break;
-                            }
-                            l.remove(j);
-                            if j < i {
-                                i -= 1;
-                            }
-                        }
-                    }
-                    l.insert(i, Node { p: at, e: w.edge });
-                    if in_line {
-                        // And edges after it, from where it comes in to
-                        // where it comes in.
-                        while l.len() > 3 {
-                            let j = (i + 1) % l.len();
-                            let k = (j + 1) % l.len();
-                            if j == i
-                                || !same_point(l[j].p, at)
-                                || !same_point(l[k].p, at)
-                                || self.edge(l[j].e).point && self.point_holds(l, j, z)
-                                || self.keeps(&came, w.edge, l[j].e, l[k].e, at, z)
-                            {
-                                break;
-                            }
-                            l.remove(j);
-                            if j < i {
-                                i -= 1;
-                            }
-                        }
-                        came.push((w.edge, at));
-                    }
-                    i += 1;
-                }
-                i += 1;
+                    .map(|a| deferred.remove(a).1);
+                only = next;
             }
         }
         loops
+    }
+
+    /// Whether the waiting edge `k`, whose line the corner `l[i]` has
+    /// passed, waits at this height for one whose line a corner has
+    /// reached at the point where `k` would come in.
+    fn waits_here(&self, l: &[Node], i: usize, z: f64, k: usize) -> bool {
+        let f = self.edge(self.waiting[k].edge);
+        let a = self.edge(l[i].e);
+        let Some(at) = meet(f.n, f.k(z), a.n, a.k(z)) else {
+            return false;
+        };
+        (0..l.len()).any(|j| {
+            j != i
+                && self
+                    .coming(l, j, z, None)
+                    .2
+                    .is_some_and(|(_, g2)| g2 <= 0.0 && same_point(l[j].p, at))
+        })
+    }
+
+    /// The edge before `l[i]` past sides that have just lost their length
+    /// there, whether the two are in line across them, and the waiting
+    /// edge that comes in at `l[i]` (of `only`, if given) with how far the
+    /// corner has passed its line.
+    fn coming(
+        &self,
+        l: &[Node],
+        i: usize,
+        z: f64,
+        only: Option<usize>,
+    ) -> (usize, bool, Option<(usize, f64)>) {
+        let n = l.len();
+        // The edge before, past sides that have just lost their
+        // length here (the step an overhang left beside the end
+        // of the waiting wall). Not past a wall without length
+        // that stays in the front: that is a side however short
+        // (MODEL-021), and the edges beside it are not in line
+        // across it.
+        let mut h = (i + n - 1) % n;
+        while h != i
+            && same_point(l[h].p, l[i].p)
+            && !(self.edge(l[h].e).point && self.point_holds(l, h, z))
+        {
+            h = (h + n - 1) % n;
+        }
+        let before = l[h].e;
+        // Where such a step has gone and the two edges are in
+        // line there, the waiting edge comes in on its own
+        // line, with the front on its inner side.
+        let in_line = h != (i + n - 1) % n
+            && self.edge(before).u.cross(self.edge(l[i].e).u).abs()
+                <= crate::predicates::PARALLEL_EPS;
+        // Of several that may come in here: one whose line the
+        // corner has reached before one the corner has passed,
+        // then the first of its run, then the nearest line.
+        // Which that is does not depend on the order the walls
+        // were given in (MODEL-012).
+        let found = self
+            .waiting
+            .iter()
+            .enumerate()
+            .filter_map(|(k, w)| {
+                let f = self.edge(w.edge);
+                let gap = f.n.dot(l[i].p) - f.k(z);
+                let reached = gap.abs() <= POINT_EPS;
+                // One that comes in with an edge in line comes in
+                // here only where the step between the two has
+                // just lost its length at its line and its own
+                // plane has come out below this height: it comes
+                // in sloping at the corner the step leaves. While
+                // it stands upright it waits for the step.
+                let sloping = f.profile.slope_after(z) > 0.0
+                    && f.profile.first_knot().is_some_and(|k| k < z - HEIGHT_EPS);
+                (only.is_none_or(|e| e == w.edge)
+                    && (w.with.is_none() || (reached && in_line && sloping))
+                    && w.before == before
+                    && w.after == l[i].e
+                    && (reached || (in_line && gap > 0.0)))
+                    .then_some((k, (!reached, w.rank), if reached { 0.0 } else { gap }))
+            })
+            .min_by(|a, b| {
+                a.1.cmp(&b.1).then(if (a.2 - b.2).abs() > POINT_EPS {
+                    a.2.total_cmp(&b.2)
+                } else {
+                    std::cmp::Ordering::Equal
+                })
+            })
+            .map(|(k, _, g)| (k, g));
+        (h, in_line, found)
     }
 
     /// Whether the side of edge `e` without length at `at`, between the
