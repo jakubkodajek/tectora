@@ -2152,6 +2152,15 @@ that is built is booked (review own-core-46 MATH-001; the harness job
 lie 0.026 mm apart in height, lost the 7.6577 m eave of the lower one in
 every pose while the face that carries it was whole;
 `own_joined.rs::an_eave_under_another_dormers_face_in_one_surface_with_its_own_stays_in_every_pose`).
+So too a line where the face ends on another roof: taking out a strip
+narrower than drawn leaves no face edge without a line, and the line
+the strip's face had there is the line of the face that remains beside
+it (decided; the harness job 89580, a dormer drawn 0.2 m along its run
+and 0.1 mm sideways from another, its cheek face 0.1 mm higher: the
+strip of it the first one's face left beside the house was taken, and
+the first one's valley with the house, 8.0614 m, lay under the second's
+solid, so the face edge had no line in any pose;
+`own_joined.rs::a_valley_beside_a_strip_taken_of_a_dormer_drawn_along_another_stays`).
 Of two buildings, and of a dormer and another building, overhangs from eaves at two heights still cut nothing. Two eaves of two
 buildings on one line, facing each other, are one gutter. A face that
 ends on another building's wall exactly where the roof that starts from
@@ -2343,6 +2352,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_abutment_beside_another_dormers_overhang_is_the_same_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_eave_on_the_wall_of_a_higher_building_is_a_rear_abutment_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_under_another_dormers_face_in_one_surface_with_its_own_stays_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_valley_beside_a_strip_taken_of_a_dormer_drawn_along_another_stays`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_overhang_under_another_buildings_overhang_from_another_height_keeps_its_eave`
 
 ### MODEL-019 Chimneys, openings and roof windows

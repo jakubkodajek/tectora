@@ -5436,3 +5436,68 @@ fn an_abutment_beside_another_dormers_overhang_is_the_same_in_every_pose() {
         assert!((wv - len).abs() < 1e-5, "{pose}: {on:?}, want WV {len}");
     });
 }
+
+/// MODEL-018 (decided; the harness job 89580): taking out a strip narrower
+/// than drawn leaves no face edge without a line. A gable house of 10 x 9 m
+/// at 30 degrees from 3 m, verges on x = 0 and x = 10: its north plane
+/// `3 + (9 - y) / sqrt(3)`. A gable dormer with cheeks at 45 degrees from
+/// 5.293 m, front from F = (8.062, 4.823) to (8.021, 6.823), its south
+/// cheek along u = (cos t, sin t), t = 0.0205027 rad, its face
+/// `5.293 + (P - F) . (-sin t, cos t)`; a second one drawn 0.2 m along u
+/// and 0.1 mm sideways (front from (8.262, 4.827)), its south cheek face
+/// 0.1 mm higher. The first one's valley with the house is where
+/// `y (cos t + 1/sqrt 3) = 3 + 9/sqrt 3 - 5.293 + x sin t - 8.062 sin t +
+/// 4.823 cos t`: from (0, 4.7933962, 5.4286838) at the verge to its front
+/// wall, (8.0604589, 4.8981743, 5.3681901), 8.0613669 m. The second one's
+/// face beside it was left as a strip 0.064 mm wide and taken; before, the
+/// first one's valley lay under the second's solid and had no line.
+#[test]
+fn a_valley_beside_a_strip_taken_of_a_dormer_drawn_along_another_stays() {
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 30.0, 3.0, 0.0),
+        (10.0, 0.0, 90.0, 3.0, 0.0),
+        (10.0, 9.0, 30.0, 3.0, 0.0),
+        (0.0, 9.0, 90.0, 3.0, 0.0),
+    ];
+    let t = 0.020502719578424422_f64;
+    let back = 3.1620953731682175_f64;
+    let dormer = |f: (f64, f64), g: (f64, f64)| -> Vec<DormerWall> {
+        vec![
+            (f.0, f.1, 45.0, 5.293, 0.0, Some(t)),
+            (f.0, f.1, 90.0, 5.293, 0.0, None),
+            (g.0, g.1, 45.0, 5.293, 0.0, Some(back)),
+        ]
+    };
+    let (f0, g0, f1, g1) = (
+        (8.062, 4.823),
+        (8.021, 6.823),
+        (8.262, 4.827),
+        (8.221, 6.827),
+    );
+    let (d0, d1) = (dormer(f0, g0), dormer(f1, g1));
+    let p = job_of(&[house], &[(&d0, g0), (&d1, g1)]);
+    let (s, c) = t.sin_cos();
+    let r3 = 3f64.sqrt();
+    let y_at = |x: f64| (3.0 + 9.0 / r3 - 5.293 + s * (x - 8.062) + 4.823 * c) / (c + 1.0 / r3);
+    let z_at = |y: f64| 3.0 + (9.0 - y) / r3;
+    // The front wall F + k (G - F) meets the valley where y = y_at(x).
+    let k = {
+        let f = |k: f64| 4.823 + 2.0 * k - y_at(8.062 - 0.041 * k);
+        let (mut lo, mut hi) = (0.0, 1.0);
+        for _ in 0..100 {
+            let m = 0.5 * (lo + hi);
+            if f(lo) * f(m) > 0.0 { lo = m } else { hi = m }
+        }
+        lo
+    };
+    let (xa, y0) = (8.062 - 0.041 * k, y_at(0.0));
+    let ya = y_at(xa);
+    let a = (0.0, y0, z_at(y0));
+    let b = (xa, ya, z_at(ya));
+    let len = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2) + (b.2 - a.2).powi(2)).sqrt();
+    assert!((len - 8.0613669).abs() < 1e-6, "{len}");
+    on_segment_in_every_pose(&p, a, b, |pose, on| {
+        let v = on.get("K").copied().unwrap_or(0.0);
+        assert!((v - len).abs() < 1e-5, "{pose}: {on:?}, want K {len}");
+    });
+}

@@ -1357,6 +1357,7 @@ fn joined(
             &[*a, *other],
             usize::MAX,
             &[],
+            Some((*a, *fi)),
         ) {
             met.push(JoinedLine {
                 part: *a.min(other),
@@ -1392,6 +1393,7 @@ fn joined(
                 &[a],
                 a,
                 &mine,
+                None,
             ) {
                 for (s, t, met) in on_a_roof(parts, a, &mine, l, s, t) {
                     for (s, t, kind) in against_a_block(&holes, blocks, l, s, t) {
@@ -2555,6 +2557,9 @@ fn sheets(surface: &[Surface]) -> Vec<Sheet> {
 /// overhang of another roof that crosses the overhang of one of its faces
 /// `mine` from an eave at the same height, and a dormer's under another
 /// dormer's roof where that dormer has a roof, above the roof it stands on.
+/// A building whose roof over a point is one plane as drawn with a face of
+/// the line's own (`mine` of `me`, or `face`, the face whose end on another
+/// building the line is) hides none of it there (MODEL-018).
 fn seen(
     parts: &[Part],
     holes: &[Vec<V2>],
@@ -2563,6 +2568,7 @@ fn seen(
     skip: &[usize],
     me: usize,
     mine: &[usize],
+    face: Option<(usize, usize)>,
 ) -> Vec<(f64, f64)> {
     let (p0, p1) = (V2::new(l.a[0], l.a[1]), V2::new(l.b[0], l.b[1]));
     let d = p1 - p0;
@@ -2954,10 +2960,10 @@ fn seen(
                         .peekable();
                     if over.peek().is_some()
                         && over.all(|((_, plane), _)| {
-                            mine.iter().any(|&fi| {
+                            mine.iter().map(|&fi| (me, fi)).chain(face).any(|(k, fi)| {
                                 parts
-                                    .get(me)
-                                    .and_then(|pa| pa.faces.get(fi))
+                                    .get(k)
+                                    .and_then(|pk| pk.faces.get(fi))
                                     .is_some_and(|f| one_plane(&f.1, plane, p))
                             })
                         })
