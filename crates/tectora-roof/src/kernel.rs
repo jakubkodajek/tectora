@@ -949,9 +949,6 @@ impl State {
     /// which point opposite ways on one line and move apart, and it is kept
     /// at this height.
     fn keeps(&mut self, a: usize, e: usize, b: usize, at: V2, z: f64) -> bool {
-        if self.edge(e).is_step() || self.edge(e).point {
-            return false;
-        }
         let (ea, eb) = (self.edge(a), self.edge(b));
         let on_each_other = (ea.n + eb.n).len() <= crate::predicates::PARALLEL_EPS
             && (ea.c + eb.c).abs() <= 16.0 * POINT_EPS;
