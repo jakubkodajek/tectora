@@ -348,7 +348,10 @@ ridge, in every pose (decided 2026-12-20; math review own-core-46,
 MATH-006: a house with one corner raised 2e-8 to 1e-7 m, or with a step
 wall that short in a side, had no ridge, because its two sides were not
 parallel to `PARALLEL_EPS` yet closed at one point). Gate against the roofs before: none of 54,000
-plates and 30,000 mixed roofs changed.
+plates and 30,000 mixed roofs changed. Of the captured roofs one changed: golden roof
+E009 books its shed top as DACAD does (DACAD 14.3948 m, own 14.3765
+before, now equal within the comparison's tolerance), the
+rest of it as before; its listed difference still names the shed top.
 
 One edge is one line. Where two planes meet in a ridge on the line of a
 wall that stands back, the top of that wall's upright face in a sweep
