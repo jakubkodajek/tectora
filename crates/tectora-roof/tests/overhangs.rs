@@ -4851,10 +4851,20 @@ fn the_plane_that_takes_the_place_of_a_step_has_its_eave_on_the_steps_top() {
 /// an overhang of 1.5, the bay's south wall 0.3. The piece `(6, 0.25)-(6,
 /// 0.5)` (0.3) loses its side at `t = 5/6`, where what is left of the bay's
 /// south eave line lies within the step: the step stays at `y = 0.25`.
-/// Plan `7.8·10.3 + 1.2·1.05 + 0.7·0.75 + 0.2·1 = 82.325`, nothing twice.
-/// The bay's south plane `5.5 + y` takes the step's place at 5.75, `x`
+/// The eave outline's plan `7.8·10.3 + 1.2·1.05 + 0.7·0.75 + 0.2·1 =
+/// 82.325`. The bay's south plane `5.5 + y` takes the step's place at 5.75, `x`
 /// 6.25 (its valley with the east plane `12 - x`) to 7 (the front's
 /// line, no overhang): an eave on the step's top.
+///
+/// Roofed twice (MODEL-017, reading B, decided 2026-12-20): the piece
+/// `(6, 0.25)-(6, 0.5)` (eave 5.5, overhang 0.5, plane `12 - x`) has its
+/// whole eave line `x = 6.5`, `y` in `[0.25, 0.5]`, in the strip of the
+/// bay's south wall (eave 5.7 > 5.5, overhang 0.3, strip `y` in `[0.2,
+/// 0.5]`, `x` in `[5.5, 7]`): that overhang passes it, and its plane runs
+/// on under it in its own strip, from the valley `12 - x = 5.5 + y`,
+/// `x = 6.5 - y`, east to its eave line `x = 6.5`. Plan `∫ y dy` over
+/// `[0.25, 0.5]` = `(0.25 - 0.0625)/2 = 0.09375`, roofed twice, on a 45
+/// degree plane: area `(82.325 + 0.09375)·√2 = 116.557714`.
 #[test]
 fn the_plane_that_takes_the_place_of_a_step_beside_a_narrow_bay_has_its_eave_on_the_steps_top() {
     let pts = [
@@ -4873,8 +4883,8 @@ fn the_plane_that_takes_the_place_of_a_step_beside_a_narrow_bay_has_its_eave_on_
     let defs: Vec<_> = over.iter().map(|&o| (eave(45.0, 6.0 - o), o)).collect();
     let r = build(&pts, &defs).unwrap();
     let mut c = Case::new("1/1/2970".into());
-    c.eq("area", r.area(), 82.325 * 2f64.sqrt());
-    c.eq("twice", r.under_overhangs, 0.0);
+    c.eq("area", r.area(), (82.325 + 0.09375) * 2f64.sqrt());
+    c.eq("twice", r.under_overhangs, 0.09375);
     let mut rep = Report::default();
     rep.add(c);
     rep.finish("1/1/2970");
@@ -4884,12 +4894,17 @@ fn the_plane_that_takes_the_place_of_a_step_beside_a_narrow_bay_has_its_eave_on_
     );
     // The same in every pose. Decided (math review own-core-42 GAP-MATH-002,
     // reading B, not built): the passed wall's overhang is built from its
-    // eave line, twice 0.03625, area 116.476397; this asserts the roof built.
+    // eave line, twice 0.03625 more, area 116.608980; this asserts the roof
+    // built.
     for (pose, r, f, _) in every_pose_of(&pts, &defs) {
         let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
-        let area = 82.325 * 2f64.sqrt();
+        let area = (82.325 + 0.09375) * 2f64.sqrt();
         assert!((r.area() - area).abs() <= 1e-6, "{pose}: area {}", r.area());
-        assert!(r.under_overhangs.abs() <= 1e-9, "{pose}: roofed twice");
+        assert!(
+            (r.under_overhangs - 0.09375).abs() <= 1e-9,
+            "{pose}: roofed twice {}",
+            r.under_overhangs
+        );
         let (pa, pb) = (f(6.25, 0.25), f(7.0, 0.25));
         assert!(
             covered(&r, Eave, [pa.0, pa.1, 5.75], [pb.0, pb.1, 5.75]),
@@ -6935,5 +6950,127 @@ fn a_roof_above_the_own_plane_of_a_wall_without_a_face_is_refused_by_name_in_eve
             Err(tectora_roof::RoofError::NotCovered(_)) => {}
             Err(e) => panic!("{pose}: {e:?}"),
         }
+    }
+}
+
+/// A lower wall's own roof lies under an overhang that passes it wherever
+/// that overhang's face covers it (MODEL-017, reading B). Mixed roof
+/// 2/22/3807: the wall `(8, 6)-(6, 6)` (45 degrees, eave 3, overhang 0.5,
+/// plane `9.5 - y`) is beside `(6, 6)-(6, 7)` (30 degrees, eave 3.5,
+/// overhang 2.5, eave line `x = 8.5`, one plane with `(8, 0)-(8, 1)`),
+/// whose overhang passes the whole of its eave line. That plane's face
+/// has its edge on `x = 8` up to the step `y = 6.4` and on `x = 8.5`
+/// beyond; the lower wall's strip `y` in `[6.4, 6.5]` east of the hip `y
+/// = 7.5 - (8.5 - x)·tan 30` with the plane of `(6, 7)-(3, 7)` lies under
+/// it too: the quadrilateral `(8.5 - 1.1·√3, 6.4) (8, 6.4) (8, 6.5) (8.5 -
+/// √3, 6.5)`, a trapezoid 0.1 high with sides `1.1·√3 - 0.5` on `y = 6.4`
+/// and `√3 - 0.5` on `y = 6.5`: plan `0.1·(2.1·√3 - 1)/2 = 0.131865`.
+/// Reading A left it out (99.5236, roofed twice
+/// 4.4502); now `99.5236 + 0.131865·√2 = 99.7101`, roofed twice `4.4502 +
+/// 0.1319 = 4.5821`, and the lower face's eave on `y = 6.5` from `x =
+/// 8.5 - √3` to 8 adds to the eaves (44.7040), in every pose.
+#[test]
+fn a_lower_walls_own_strip_lies_under_the_overhang_that_passes_it_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 1.0),
+        (8.25, 1.0),
+        (8.25, 1.5),
+        (8.0, 1.5),
+        (8.0, 6.0),
+        (6.0, 6.0),
+        (6.0, 7.0),
+        (3.0, 7.0),
+        (3.0, 6.0),
+        (0.0, 6.0),
+        (0.0, 5.5),
+        (-0.5, 5.5),
+        (-0.5, 3.5),
+        (0.0, 3.5),
+    ];
+    let d = [
+        (60.0, 3.0, 2.5),
+        (30.0, 4.0, 0.01),
+        (30.0, 3.5, 0.5),
+        (45.0, 3.5, 0.5),
+        (45.0, 3.5, 1.5),
+        (45.0, 3.5, 0.0),
+        (45.0, 3.5, 0.0),
+        (45.0, 3.0, 0.5),
+        (30.0, 3.5, 2.5),
+        (45.0, 3.5, 0.5),
+        (30.0, 3.5, 0.3),
+        (45.0, 4.0, 2.5),
+        (45.0, 3.5, 0.0),
+        (45.0, 3.0, 0.01),
+        (30.0, 3.5, 1.5),
+        (45.0, 3.0, 0.0),
+        (30.0, 3.5, 0.0),
+    ];
+    let defs: Vec<(Profile, f64)> = d.iter().map(|&(p, e, o)| (eave(p, e), o)).collect();
+    let strip = 0.1 * ((1.1 * 3f64.sqrt() - 0.5) + (3f64.sqrt() - 0.5)) / 2.0;
+    assert!((strip - 0.131865).abs() < 1e-6, "{strip}");
+    for (pose, r, _, _) in every_pose_of(&pts, &defs) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        assert!(
+            (r.area() - 99.7101).abs() < 1e-4,
+            "{pose}: area {}",
+            r.area()
+        );
+        assert!(
+            (r.under_overhangs - 4.5821).abs() < 1e-4,
+            "{pose}: under {}",
+            r.under_overhangs
+        );
+        let eaves = r.length(tectora_roof::LineKind::Eave);
+        assert!((eaves - 44.7040).abs() < 1e-4, "{pose}: eaves {eaves}");
+    }
+}
+
+/// Plate 4/3/610 stays right where a lower wall's own strip lies under the
+/// overhang that passes it (MODEL-017): the roof with the house wall
+/// `(3.5, 6)-(0, 6)` standing back for the short wall `(0, 6)-(0, 5.5)`
+/// has more plan roofed twice now, but carries the plane `12 - y` of
+/// that wall over the short wall's line, 6.418 at `(0.028, 5.582)`, where
+/// the walls' roof is `6 + 0.028` (the short wall, 0.028 away, is the
+/// nearest). The short wall is passed by the overhang of `(0, 5.5)-
+/// (-1.5, 5.5)` (eave 5.25 over its 5); a roof chosen for its plan roofed
+/// twice is asked the bound of its own plane over its wall line for such
+/// a wall too.
+#[test]
+fn a_wall_does_not_stand_back_for_a_short_wall_whose_plane_it_would_cover_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (2.0, 0.4),
+        (4.0, 0.4),
+        (4.0, 0.0),
+        (5.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 6.0),
+        (5.5, 6.0),
+        (5.5, 6.25),
+        (4.5, 6.25),
+        (4.5, 6.0),
+        (3.5, 6.0),
+        (0.0, 6.0),
+        (0.0, 5.5),
+        (-1.5, 5.5),
+        (-1.5, 4.5),
+        (0.0, 4.5),
+    ];
+    let over = [
+        0.4, 1.0, 1.5, 0.4, 0.4, 0.75, 3.0, 0.4, 0.5, 0.4, 1.5, 0.0, 0.5, 1.0, 0.75, 0.0, 0.5, 1.0,
+    ];
+    for (pose, r, g, _) in every_pose(&pts, &over) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let (px, py) = g(0.028, 5.582);
+        let z = height_at(&r, px, py);
+        assert!(
+            z.is_some_and(|z| (z - 6.028).abs() < 1e-6),
+            "{pose}: at (0.028, 5.582) {z:?}, want 6.028"
+        );
     }
 }

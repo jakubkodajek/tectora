@@ -1372,10 +1372,13 @@ roofs built (reading A) and name the decided targets:
   B: from its eave line, over the plane below where it is higher; on
   1/1/2970 the bay's south wall (overhang 0.3, eave line `y = 0.2` at
   5.7) adds the strip between `y = 0.2` and 0.25 roofed twice, bounded
-  by its valley `x = 6.5 - y` with the plane below, plan twice 0.03625,
-  area `116.425132 + 0.03625·√2 = 116.476397` (the decided target; until
-  2026-12-20 written here as 0.035 and 116.474629, math review
-  own-core-43 MATH-006).
+  by its valley `x = 6.5 - y` with the plane below and by its strip's
+  end `x = 7`, plan twice `∫ (0.5 + y) dy` over `[0.2, 0.25]` = 0.03625
+  (until 2026-12-20 written here as 0.035, math review own-core-43
+  MATH-006). Together with the house wall's piece under that overhang
+  (built, below: 0.09375) the decided target is `116.425132 + (0.09375 +
+  0.03625)·√2 = 116.608980`, 0.13 roofed twice; built today 116.557714,
+  0.09375 roofed twice.
 - The step rule asks that the eave that passes the wall is no higher than
   the passed wall's. On 1/1/5494 with the bay's west wall at 60 degrees
   (its plane still at 6 on its wall line, its eave 3.402 below the 3.5
@@ -1386,9 +1389,8 @@ roofs built (reading A) and name the decided targets:
   walls' roof inside the walls (the plate oracle), so the roof is wrong
   either way; what is open is the rule for the eave order.
 
-Decided, not built (math review own-core-47, item 6a; tried
-2026-12-20): reading B above for a lower wall that a higher overhang
-passes. On mixed roof 2/22/3807 the wall `(8, 6)-(6, 6)` (45 degrees,
+Decided 2026-12-20 and built (math review own-core-47, item 6a):
+reading B above for a lower wall that a higher overhang passes. On mixed roof 2/22/3807 the wall `(8, 6)-(6, 6)` (45 degrees,
 eave 3, overhang 0.5) is beside `(6, 6)-(6, 7)` (30 degrees, eave 3.5,
 overhang 2.5, eave line `x = 8.5`, one plane with `(8, 0)-(8, 1)`) at an
 inside corner. That plane lies over the lower wall's roof east of the
@@ -1402,7 +1404,35 @@ eave line) the lower face is `(6, 6.5) (6, 4.5566) (7.3170, 5.3170) (8,
 6) (8, 6.5)`, plan 2.633466, area 3.724284, its eave 2.0 on `y = 6.5`
 and a verge from `(8, 6.5, 3)` to `(8, 6, 3.5)`; the roof 99.5236 +
 0.131865·√2 = 99.7101 (the decided target), roofed twice 4.4502 + 0.1319
-= 4.5821, eaves 44.7040. Tried and not kept: counting as the edge of an
+= 4.5821, eaves 44.7040. Built so, in every pose: what of a lower
+wall's plane lies in that wall's own strip (between its wall line and
+its eave line, along it as far as the overhangs of the walls beside it)
+is not cut where the overhang above it is that of a wall with a higher
+eave whose strip holds the whole of the lower wall's eave line; and a
+roof in which a wall stands back for a short wall is chosen only if it
+is not above the own plane of such a passed wall over its wall line
+(the bound below, asked of passed walls too), which keeps plate 4/3/610
+right (the plane `12 - y` of `(3.5, 6)-(0, 6)` standing back for the
+short wall `(0, 6)-(0, 5.5)` would lie at 6.418 at `(0.028, 5.582)`
+over that wall's line, where the walls' roof is at 6.028). On plate
+1/1/2970 this puts the house wall's piece `(6, 0.25)-(6, 0.5)` (eave
+5.5, overhang 0.5, plane `12 - x`), whose eave line `x = 6.5` lies
+wholly in the strip of the bay's south wall (eave 5.7, overhang 0.3),
+under that overhang from their valley `x = 6.5 - y` east to its eave
+line for `y` in `[0.25, 0.5]`: plan `∫ y dy = 0.09375` roofed twice,
+area `116.425132 + 0.09375·√2 = 116.557714` (until then 116.425132 with
+nothing roofed twice; decided by the orchestrator of the kernel work as
+right and consistent with 3807 and the first paragraph of this rule).
+Gate against the roofs before (5054e476): of the 54,000 generated plates
+788 changed, all built before and after, none right before and wrong or
+refused now, two wrong before and right now (0/1/5316, 0/3/2380); of
+the 30,000 mixed roofs 822 changed, all built before and after; ten of
+them read by hand (plates 0/3/1505, 4/1/5957, 4/9/5890, 1/3/2087, mixed
+3/21/920, 2/22/4123, 3/23/1751, 2/21/4973, 3/22/635, 3/23/3156) add
+exactly the lower wall's plane under the passing overhang in its own
+strip; the cut pose check has 13 roofs that depend on the pose (4/1/952
+no longer does), and none of the five captured sets changed.
+Tried and not kept: counting as the edge of an
 overhang the eave line of a lower wall that the overhang of a wall
 standing back beside it passes (shorter than that overhang), for what
 of the lower wall's plane lies within its own strip, gives that roof in
@@ -1994,6 +2024,8 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_lower_roof_runs_under_an_overhang_beside_a_wall_that_stands_back_for_a_short_wall`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::an_overhang_beside_a_short_wall_is_decided_at_that_overhang_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_does_not_stand_back_for_a_short_wall_on_a_roof_that_is_refused_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_lower_walls_own_strip_lies_under_the_overhang_that_passes_it_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_does_not_stand_back_for_a_short_wall_whose_plane_it_would_cover_in_every_pose`
 
 ### MODEL-018 Several buildings are one roof
 
