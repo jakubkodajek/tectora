@@ -3476,8 +3476,8 @@ fn two_eaves_drawn_apart_exactly_drawn_eps_are_one_eave_in_every_pose() {
 /// (`5.565 + t (y - 0.882)`), upright cheeks; two gable dormers with their
 /// fronts on y = 1.882, from x = 10.46 to 11.96 and from 10.96 to 12.46,
 /// cheeks at 35 degrees from 5.565 m running north. The second one's east
-/// face `5.565 + t (11.96 - x)` and the third one's west face `5.565 + t (x
-/// - 10.96)` cross on x = 11.46 at 5.565 + 0.5 t = 5.915104, which is the
+/// face `5.565 + t (11.96 - x)` and the third one's west face
+/// `5.565 + t (x - 10.96)` cross on x = 11.46 at 5.565 + 0.5 t = 5.915104, which is the
 /// shed's east wall: the shed's roof is 6.265 and more there, so west of
 /// it the second one's east face lies inside the shed and east of it under
 /// the third one's west face: it is built nowhere there. The third one's
