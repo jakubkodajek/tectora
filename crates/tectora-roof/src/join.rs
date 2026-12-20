@@ -2650,9 +2650,9 @@ fn seen(
         cross(&mut cuts, &piece.plan);
     }
     // Where another building's face in the line's plane comes within
-    // `DRAWN_EPS` of the line or leaves it: the line moved sideways by
+    // `DRAWN_EPS` of an edge or leaves it: the line moved sideways by
     // that much crosses the face's outline there.
-    if dlen > POINT_EPS {
+    if is_edge(l.kind) && dlen > POINT_EPS {
         let n = d.left() * (DRAWN_EPS / dlen);
         for (piece, _) in &near {
             if piece.part == me {
@@ -2822,14 +2822,15 @@ fn seen(
         // surface with the roof on its other side (MODEL-018), where the
         // line is an edge of its roof and where the strip between them,
         // narrower than drawn, is not built (review own-core-45 MATH-003:
-        // a hip with another dormer's cheek face 0.18 mm beside it).
+        // a hip with another dormer's cheek face 0.18 mm beside it). Not
+        // where the line is an abutment: a wall stands on its one side.
         let across = |i: usize, k: usize, n: V2| -> bool {
             if beside(i, k, n) {
                 return true;
             }
             let (piece, m) = &near[i];
             let poly = &piece.plan;
-            if piece.part == me {
+            if is_abutment(l.kind) || piece.part == me {
                 return false;
             }
             // An edge of the face that runs along the line (turning from
@@ -3148,6 +3149,14 @@ fn less(l: &Line, mut cut: Vec<(f64, f64)>) -> Vec<Line> {
 }
 
 /// A boundary line of a roof: where its surface ends.
+/// A line where a face meets a wall: it has roof on one side only.
+fn is_abutment(kind: LineKind) -> bool {
+    matches!(
+        kind,
+        LineKind::WallValley | LineKind::WallFront | LineKind::WallRear
+    )
+}
+
 fn is_edge(kind: LineKind) -> bool {
     matches!(
         kind,

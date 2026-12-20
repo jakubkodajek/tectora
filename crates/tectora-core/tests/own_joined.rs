@@ -5396,3 +5396,43 @@ fn a_dormer_on_a_ridge_whose_front_faces_down_neither_plane_is_refused_in_every_
         );
     }
 }
+
+/// MODEL-018 (the harness job 15316, reduced): a line where a face meets
+/// a wall has roof on one side only and is not in the middle of one
+/// surface across a gap: it is booked the same in every pose. A hip house
+/// of 10 x 8 m at 30 degrees from 3 m with 0.3 m overhang, its eave
+/// outline at x = 10.3. Dormer A, cheeks at 55 degrees from 3.745 m with
+/// 0.2 m overhangs, its front on x = 7.042 from y = 0.734 to 3.734,
+/// running east to the outline: its south cheek face, from its eave on
+/// y = 0.534, stands at 3.745 + 0.5 tan 55 = 4.459074 on y = 1.034. Shed
+/// dormer B with upright cheeks, its front on x = 8.042 from y = 1.034 to
+/// 2.034, its roof `3.945 + (x - 8.042) tan 15`: its south cheek stands on
+/// A's cheek face where its roof is above it, from
+/// x_s = 8.042 + (4.459074 - 3.945) / tan 15 = 9.960550 to the outline,
+/// a level abutment 0.339450 m long. One pose lost 2.7 cm of it when the
+/// gap test was asked of abutments too.
+#[test]
+fn an_abutment_beside_another_dormers_overhang_is_the_same_in_every_pose() {
+    use std::f64::consts::PI;
+    let w = |x, y| (x, y, 30.0, 3.0, 0.3);
+    let house: &[Wall5] = &[w(0.0, 0.0), w(10.0, 0.0), w(10.0, 8.0), w(0.0, 8.0)];
+    let a: &[DormerWall] = &[
+        (7.042, 3.734, 55.0, 3.745, 0.2, Some(PI)),
+        (7.042, 3.734, 90.0, 3.745, 0.0, None),
+        (7.042, 0.734, 55.0, 3.745, 0.2, Some(0.0)),
+    ];
+    let b: &[DormerWall] = &[
+        (8.042, 2.034, 90.0, 3.945, 0.2, Some(PI)),
+        (8.042, 2.034, 15.0, 3.945, 0.0, None),
+        (8.042, 1.034, 90.0, 3.945, 0.2, Some(0.0)),
+    ];
+    let p = job_of(&[house], &[(a, (7.042, 0.734)), (b, (8.042, 1.034))]);
+    let z = 3.745 + 0.5 * 55f64.to_radians().tan();
+    let xs = 8.042 + (z - 3.945) / 15f64.to_radians().tan();
+    assert!((xs - 9.960550).abs() < 1e-6, "{xs}");
+    let len = 10.3 - xs;
+    on_segment_in_every_pose(&p, (xs, 1.034, z), (10.3, 1.034, z), |pose, on| {
+        let wv = on.get("WV").copied().unwrap_or(0.0);
+        assert!((wv - len).abs() < 1e-5, "{pose}: {on:?}, want WV {len}");
+    });
+}

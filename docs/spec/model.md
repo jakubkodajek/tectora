@@ -1994,7 +1994,11 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   shift), and a face of another building in the plane of the roof on a
   line's other side, across such a strip, is one surface with it: a hip
   of a dormer whose front lies a fraction of a millimetre above another
-  dormer's cheek face beside it is no line (the harness job 4645).
+  dormer's cheek face beside it is no line (the harness job 4645). That
+  is asked of lines where faces meet, not of an abutment, which has roof
+  on one side only (the harness job 15316: asked of it too, one pose lost
+  2.7 cm of a dormer's wall on another dormer's cheek;
+  `own_joined.rs::an_abutment_beside_another_dormers_overhang_is_the_same_in_every_pose`).
   A face is one surface with
   an earlier building's only where that building's face is counted, so
   that no plan is left without a roof; a face that lies within a later
@@ -2255,6 +2259,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_strip_narrower_than_drawn_left_beside_another_dormers_overhang_has_no_lines`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::hips_of_a_dormer_drawn_beside_another_dormers_cheeks_are_no_lines`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_strip_narrower_than_drawn_between_two_abutments_keeps_an_abutment`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::an_abutment_beside_another_dormers_overhang_is_the_same_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_eave_on_the_wall_of_a_higher_building_is_a_rear_abutment_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_under_another_dormers_face_in_one_surface_with_its_own_stays_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_overhang_under_another_buildings_overhang_from_another_height_keeps_its_eave`
