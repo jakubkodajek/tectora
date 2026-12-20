@@ -1250,9 +1250,18 @@ fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {
             }
             g
         };
+        // A roof that comes out: one that is refused, also for a roof
+        // above a wall's own plane over its wall line, keeps no wall
+        // standing back.
+        let comes_out = |g: &[Group]| {
+            roof_without(g, &lead, 2).and_then(|r| match above_its_wall_line(g, &r) {
+                Some(_) => Err(RoofError::NotCovered(ABOVE)),
+                None => Ok(r),
+            })
+        };
         let mut out = roof_without(groups, &lead, 2);
         if !shorts.is_empty()
-            && let Ok(none) = roof_without(&only(&[]), &lead, 2)
+            && let Ok(none) = comes_out(&only(&[]))
         {
             let enough = |r: &Roof| {
                 r.under_overhangs + AREA_EPS * none.under_overhangs.max(1.0) >= none.under_overhangs
@@ -1260,14 +1269,12 @@ fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {
             let kept: Vec<usize> = shorts
                 .iter()
                 .copied()
-                .filter(|&k| roof_without(&only(&[k]), &lead, 2).is_ok_and(|r| enough(&r)))
+                .filter(|&k| comes_out(&only(&[k])).is_ok_and(|r| enough(&r)))
                 .collect();
-            if kept.len() < shorts.len() {
-                out = match roof_without(&only(&kept), &lead, 2) {
-                    Ok(r) => Ok(r),
-                    Err(_) => Ok(none),
-                };
-            }
+            out = match comes_out(&only(&kept)) {
+                Ok(r) => Ok(r),
+                Err(_) => Ok(none),
+            };
         }
         for reach in [1, 0] {
             if out.is_ok() {

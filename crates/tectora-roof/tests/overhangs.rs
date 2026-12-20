@@ -6102,6 +6102,61 @@ fn a_lower_roof_runs_under_an_overhang_beside_a_wall_that_stands_back_for_a_shor
     );
 }
 
+/// A wall stands back for a short wall only on a roof that comes out
+/// (MODEL-017). Plate 1/9/1219 of the generated plates: a house `[0, 8] x
+/// [0, 6]` with a bay `[1, 1.5] x [-0.75, 0]` on its south side, notches
+/// in its north side, a bay `[-1, 0] x [4, 5]` on its west side, every
+/// wall 45 degrees with its eave line at 6 (eave plus overhang 6). Two
+/// walls stand back for a short wall beside them; with the one of them
+/// that by itself keeps what the roof without either has roofed twice
+/// the sweep comes out, but that roof is above a wall's own plane over
+/// its wall line and is refused. Such a roof keeps no wall standing back,
+/// so the roof on which none does is the roof, as it was before each wall
+/// was decided by itself; it was refused in every pose after. Pinned:
+/// built, and the same, in every pose (the figures are not derived).
+#[test]
+fn a_wall_does_not_stand_back_for_a_short_wall_on_a_roof_that_is_refused_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (1.0, -0.75),
+        (1.5, -0.75),
+        (1.5, 0.0),
+        (8.0, 0.0),
+        (8.0, 1.0),
+        (8.0, 6.0),
+        (7.75, 6.0),
+        (7.5, 6.0),
+        (7.5, 6.5),
+        (4.5, 6.5),
+        (4.5, 6.0),
+        (3.5, 6.0),
+        (0.0, 6.0),
+        (0.0, 5.5),
+        (0.0, 5.0),
+        (-1.0, 5.0),
+        (-1.0, 4.0),
+        (0.0, 4.0),
+        (0.0, 3.0),
+    ];
+    let over = [
+        2.5, 2.5, 0.5, 0.5, 0.5, 0.0, 0.0, 2.5, 0.3, 0.5, 0.8, 0.8, 0.8, 0.3, 0.0, 0.5, 1.5, 0.0,
+        0.8, 0.5, 1.5,
+    ];
+    let defs: Vec<(Profile, f64)> = over.iter().map(|&o| (eave(45.0, 6.0 - o), o)).collect();
+    let posed = every_pose_of(&pts, &defs);
+    let mut first = None;
+    for (pose, r, _, _) in posed {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let a = *first.get_or_insert(r.area());
+        assert!(
+            (r.area() - a).abs() <= 1e-6 * a,
+            "{pose}: area {} against {a}",
+            r.area()
+        );
+    }
+}
+
 /// Math review own-core-47, MATH-001: what lies under an overhang is
 /// decided at that overhang, whatever another wall does (MODEL-017). The
 /// roof of

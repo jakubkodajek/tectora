@@ -760,7 +760,10 @@ an overhang is decided at that overhang, whatever another wall does, so
 each such wall is decided by itself: it stands back where the roof with
 it alone standing back for a short wall has no less plan roofed twice
 (`AREA_EPS`) than the roof on which none does, and the roof is
-calculated with the walls that pass (decided 2026-12-20, math review
+calculated with the walls that pass; a roof that is refused, also by the
+check that no roof is above a wall's own plane over its wall line, keeps
+no wall standing back, and where the roof with the walls that pass is
+refused, the roof on which none does is the roof (decided 2026-12-20, math review
 own-core-47, MATH-001; until then all such walls stood back or none,
 whichever roof had more plan roofed twice, so a roof with two such
 places kept the lower roof under only one of them: with a bay on the
@@ -1940,6 +1943,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_back_between_sides_whose_eave_lines_lie_on_each_other_stays_under_the_house_roof`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_lower_roof_runs_under_an_overhang_beside_a_wall_that_stands_back_for_a_short_wall`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::an_overhang_beside_a_short_wall_is_decided_at_that_overhang_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_does_not_stand_back_for_a_short_wall_on_a_roof_that_is_refused_in_every_pose`
 
 ### MODEL-018 Several buildings are one roof
 
