@@ -3236,6 +3236,61 @@ fn a_gutter_whose_face_is_not_built_gives_way_to_the_wall_abutment_in_every_pose
     });
 }
 
+/// MODEL-018, MODEL-020 (harness seed 50547 of review own-core-43): a
+/// line that runs into another building's walls at a small angle is hidden
+/// from where it crosses them, in every pose. A house of 12 x 9 m, its
+/// long walls at 45 degrees from 3 m, upright gables. Two gable dormers
+/// side by side with their fronts from (7.234, 1.679) to (4.838, 1.81) and
+/// from (4.839, 1.81) to (2.443, 1.941), cheeks at 55 degrees from 5.431 m;
+/// a third with its front on x = 8.793 from y = 1.872 to 4.872, an upright
+/// front with a 0.2 m overhang, cheeks at 35 degrees from 5.443 m running
+/// west. Its south cheek's eave on y = 1.872 at 5.443 runs from the
+/// overhang, x = 8.993, west into the second dormer's walls, whose front
+/// crosses y = 1.872 at 3.1 degrees: x_c = 4.839 - 0.062 x 2.396 / 0.131
+/// = 3.705015. T 8.993 - x_c = 5.287985 m; it was 1 mm longer turned by 37
+/// degrees, where a probe beside the line found the front.
+#[test]
+fn a_line_running_into_walls_at_a_small_angle_ends_where_it_crosses_them_in_every_pose() {
+    let x_c = 4.839 - 0.062 * 2.396 / 0.131;
+    let p = job_of(
+        &[&[
+            (0.0, 0.0, 45.0, 3.0, 0.0),
+            (12.0, 0.0, 90.0, 3.0, 0.0),
+            (12.0, 9.0, 45.0, 3.0, 0.0),
+            (0.0, 9.0, 90.0, 3.0, 0.0),
+        ]],
+        &[
+            (
+                &[
+                    (7.234, 1.679, 55.0, 5.431, 0.0, Some(1.5164)),
+                    (7.234, 1.679, 90.0, 5.431, 0.0, None),
+                    (4.838, 1.81, 55.0, 5.431, 0.0, Some(4.658)),
+                ],
+                (4.838, 1.81),
+            ),
+            (
+                &[
+                    (4.839, 1.81, 55.0, 5.431, 0.0, Some(1.5164)),
+                    (4.839, 1.81, 90.0, 5.431, 0.0, None),
+                    (2.443, 1.941, 55.0, 5.431, 0.0, Some(4.658)),
+                ],
+                (2.443, 1.941),
+            ),
+            (
+                &[
+                    (8.793, 1.872, 35.0, 5.443, 0.0, Some(0.0)),
+                    (8.793, 1.872, 90.0, 5.443, 0.2, None),
+                    (8.793, 4.872, 35.0, 5.443, 0.0, Some(std::f64::consts::PI)),
+                ],
+                (8.793, 4.872),
+            ),
+        ],
+    );
+    on_segment_in_every_pose(&p, (2.6, 1.872, 5.443), (9.2, 1.872, 5.443), |pose, on| {
+        assert!((on["T"] - (8.993 - x_c)).abs() < 1e-6, "{pose}: {on:?}");
+    });
+}
+
 /// The lengths per code of the lines with both ends within `tol` of the
 /// segment a-b (lines shorter than a micrometre left out, as above).
 fn near_segment(

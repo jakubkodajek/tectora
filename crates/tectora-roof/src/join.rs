@@ -2628,16 +2628,37 @@ fn seen(
                     // the dormer's walls (review own-core-43 MATH-002: a
                     // wall abutment under a dormer's gable end on the same
                     // wall line was hidden or not by the pose).
-                    let both_sides = || {
-                        side.is_none_or(|n| {
-                            [1.0, -1.0].iter().all(|&k| {
-                                let q = p + n * (k * BESIDE_EPS);
-                                locate(&pb.walls, q) != Where::Outside
-                                    && pb.faces.iter().any(|(plan, _)| {
-                                        plan.len() >= 3 && locate(plan, q) != Where::Outside
-                                    })
+                    // (Asked only where the line runs along a side of the
+                    // walls or of a face: where it crosses one at a small
+                    // angle a probe beside it would move the end of what
+                    // the solid hides by the pose.)
+                    let along_a_side = || {
+                        let runs = |poly: &[V2]| {
+                            let m = poly.len();
+                            (0..m).any(|i| {
+                                let (a, b) = (poly[i], poly[(i + 1) % m]);
+                                runs_along(p0, d, a, b)
+                                    && crate::predicates::segment_distance2(p, a, b)
+                                        <= 16.0 * POINT_EPS * POINT_EPS
                             })
-                        })
+                        };
+                        runs(&pb.walls)
+                            || pb
+                                .faces
+                                .iter()
+                                .any(|(plan, _)| plan.len() >= 3 && runs(plan))
+                    };
+                    let both_sides = || {
+                        !along_a_side()
+                            || side.is_none_or(|n| {
+                                [1.0, -1.0].iter().all(|&k| {
+                                    let q = p + n * (k * BESIDE_EPS);
+                                    locate(&pb.walls, q) != Where::Outside
+                                        && pb.faces.iter().any(|(plan, _)| {
+                                            plan.len() >= 3 && locate(plan, q) != Where::Outside
+                                        })
+                                })
+                            })
                     };
                     if in_walls
                         && stands

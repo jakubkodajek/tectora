@@ -2147,6 +2147,7 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_top_is_told_against_the_building_top_it_covers`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wall_abutment_on_the_wall_a_dormer_ends_on_stays_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wall_abutment_under_the_overhang_a_dormer_stands_on_stays_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_line_running_into_walls_at_a_small_angle_ends_where_it_crosses_them_in_every_pose`
 - Oracle: `crates/tectora-mcp/src/tests/present.rs::a_dormer_above_the_roof_is_told_by_its_dormer_under_the_own_core`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_with_no_roof_above_its_host_plane_says_so`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_with_its_front_beside_a_ridge_stands_on_the_face_under_its_front`
