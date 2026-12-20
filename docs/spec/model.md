@@ -1971,7 +1971,26 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   on it farther than `SURFACE_EPS` from it (an eave beside a wall
   abutment) is not compared, and both are booked; two eaves side by side
   within `DRAWN_EPS` are (below).
-  What is drawn farther apart is built as drawn. A face is one surface with
+  What is drawn farther apart is built as drawn. A strip of roof
+  narrower than `DRAWN_EPS` that the join leaves of a face is no roof and
+  carries no lines (review own-core-45 GAP-MATH-002 and MATH-003,
+  decided): between two sides of what is left of the face that face each
+  other and run side by side within `DRAWN_EPS` in plan, measured as lines
+  are above (whole sides, within it at both ends of the stretch they
+  share, over more than `DRAWN_EPS`), at least one of them where another
+  roof or wall took the face, the face is not built, and the lines on the
+  strip's two sides are one line, the other roof's. A face narrowing to a
+  corner of more than a degree is no strip (its two sides meet at an end
+  of what they share), and a strip no wider than `PIECE_EPS` is the
+  join's rounding, not drawn. So a dormer's cheek strip left 0.1 mm wide
+  beside the verge overhang of another dormer above it has no eave and
+  no abutment, as with no strip (the harness job 68743: 1.81 m of eave
+  and 1.87 m of front abutment came and went with 0.1 mm of sideways
+  shift), and a face of another building in the plane of the roof on a
+  line's other side, across such a strip, is one surface with it: a hip
+  of a dormer whose front lies a fraction of a millimetre above another
+  dormer's cheek face beside it is no line (the harness job 4645).
+  A face is one surface with
   an earlier building's only where that building's face is counted, so
   that no plan is left without a roof; a face that lies within a later
   building's is cut by the whole of that face. Open: where three buildings give
@@ -2217,6 +2236,8 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::hips_of_a_dormer_in_another_dormers_cheeks_are_no_lines`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::overhangs_of_two_dormers_change_continuously_with_their_eave_heights`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_line_keeps_its_roof_where_its_face_narrows_to_a_corner_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_strip_narrower_than_drawn_left_beside_another_dormers_overhang_has_no_lines`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::hips_of_a_dormer_drawn_beside_another_dormers_cheeks_are_no_lines`
 
 ### MODEL-019 Chimneys, openings and roof windows
 

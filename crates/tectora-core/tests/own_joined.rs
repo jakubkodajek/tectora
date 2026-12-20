@@ -4997,3 +4997,150 @@ fn hips_of_a_dormer_in_another_dormers_cheeks_are_no_lines() {
         assert_eq!(n, 1, "{pose}: {n} verges of {os} on the eave outline");
     }
 }
+
+/// MODEL-018 (review own-core-45 GAP-MATH-002, decided; the harness job
+/// 68743 with its shed moved 0.2 and 0.3 mm sideways): a strip of roof
+/// narrower than `DRAWN_EPS` is no roof and carries no lines. A gable
+/// house of 12 x 9 m at 35 degrees from 3 m. Dormer A: a gable dormer with
+/// its front on y = 1 from x = 4 to 5, cheeks at 55 degrees from 4.6 m with
+/// 0.2 m overhangs, running south to the house's eave y = 0: its east face
+/// `4.6 + tan 55 (5.2 - x)` over its cheek strip x = 5 to 5.2, at most
+/// 4.6 + 0.2 tan 55 = 4.8856 on the wall line. Dormer B: a shed with its
+/// front on y = 2 from x = 4 + s to 5 + s, upright cheeks with 0.2 m verge
+/// overhangs, its roof `4.8 + tan 15 (2 - y)` rising south from 4.8 m. Over
+/// A's strips (y <= 1.2, A's front overhang) B's roof is at least 4.8 +
+/// 0.8 tan 15 = 5.0144, above all of A's strips. With s = 0 B's verge
+/// overhangs cover A's cheek strips whole: A has no eave on x = 5.2 and
+/// x = 3.8 and no abutment on its wall lines. With B moved by s sideways,
+/// |s| up to `DRAWN_EPS`, on the side B moved away from a strip of A |s|
+/// wide is left between A's eave and B's verge outline, and between A's
+/// wall line and B's wall: narrower than drawn, not built, so the same
+/// holds: no line within 6 mm of A's eave lines (at 4.6) or its wall
+/// tops (at 4.8856) from y = 0 to the front overhang, in every pose.
+/// Before, a strip 0.1 mm wide kept 1.2 m of eave and 1 m of front
+/// abutment and one 0.006 mm wide kept nothing.
+#[test]
+fn a_strip_narrower_than_drawn_left_beside_another_dormers_overhang_has_no_lines() {
+    use std::f64::consts::FRAC_PI_2;
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 35.0, 3.0, 0.0),
+        (12.0, 0.0, 90.0, 3.0, 0.0),
+        (12.0, 9.0, 35.0, 3.0, 0.0),
+        (0.0, 9.0, 90.0, 3.0, 0.0),
+    ];
+    let a: &[DormerWall] = &[
+        (5.0, 1.0, 55.0, 4.6, 0.2, Some(FRAC_PI_2)),
+        (5.0, 1.0, 90.0, 4.6, 0.2, None),
+        (4.0, 1.0, 55.0, 4.6, 0.2, Some(3.0 * FRAC_PI_2)),
+    ];
+    let top = 4.6 + 0.2 * 55f64.to_radians().tan();
+    for s in [
+        0.0, 1e-4, -1e-4, 2e-4, -2e-4, 5e-4, -5e-4, 2e-3, -2e-3, 4e-3, -4e-3,
+    ] {
+        let b: &[DormerWall] = &[
+            (5.0 + s, 2.0, 90.0, 4.8, 0.2, Some(FRAC_PI_2)),
+            (5.0 + s, 2.0, 15.0, 4.8, 0.2, None),
+            (4.0 + s, 2.0, 90.0, 4.8, 0.2, Some(3.0 * FRAC_PI_2)),
+        ];
+        let p = job_of(&[house], &[(a, (4.0, 1.0)), (b, (4.0 + s, 2.0))]);
+        for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+            let q = if pose == "drawn" {
+                p.clone()
+            } else {
+                in_pose(&p, pose)
+            };
+            let geo = generate_project(&q).expect("the own core calculates the roof");
+            for (x, z) in [(5.2, 4.6), (3.8, 4.6), (5.0, top), (4.0, top)] {
+                let (pa, pb) = (posed_point((x, 0.0), pose), posed_point((x, 1.2), pose));
+                let on = near_segment(&geo, [pa.0, pa.1, z], [pb.0, pb.1, z], 6e-3);
+                assert!(
+                    on.is_empty(),
+                    "s = {s}, {pose}: {on:?} on x = {x} at {z}, want no line"
+                );
+            }
+        }
+    }
+}
+
+/// MODEL-018 (review own-core-45 MATH-003 and GAP-MATH-002, decided; the
+/// harness job 4645 as drawn, its second dormer 0.25 mm beside the line of
+/// the first): a strip of roof narrower than `DRAWN_EPS` is no roof and
+/// carries no lines. The two hipped dormers of
+/// `hips_of_a_dormer_in_another_dormers_cheeks_are_no_lines`, the second
+/// moved by 0.5 e and by v square to the cheeks, along n = (-sin a, cos a).
+/// Their cheek faces are then v tan 45 = v apart in height, v / sqrt 2
+/// square to them: one surface for |v| up to 4 mm. Beside each hip of the
+/// first, its front face lies above the second's cheek face where
+/// `front - cheek` = v - sqrt 2 times the distance from the hip is
+/// positive: a strip |v| / sqrt 2 wide (0.18 mm and 2.8 mm), narrower than
+/// drawn, not built. So the first's hips have the one cheek surface on
+/// both sides and are no lines, as with v = 0: G is the second's two hips,
+/// sqrt 3 w (1 + R_x / (R_x - W_x)) with the second's R and W, and the east
+/// cheek has one verge on the eave outline, sqrt(d^2 + w^2) as in line to
+/// within |v| sqrt 2 (on the outline the top of the one surface lies where
+/// the first's east cheek meets the second's west one, which is |v| higher
+/// or lower than the first's own: by the 45 degrees of both, the verge's
+/// end moves by up to |v| in height and in plan). Before, the
+/// first's west hip stayed with v = 0.25 mm (1.176 m) and its east one with
+/// v = -0.25 mm (2.079 m).
+#[test]
+fn hips_of_a_dormer_drawn_beside_another_dormers_cheeks_are_no_lines() {
+    let a: f64 = 1.5552813889907622;
+    let e = (a.cos(), a.sin());
+    let n = (-a.sin(), a.cos());
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 25.0, 3.0, 0.3),
+        (12.0, 0.0, 90.0, 3.0, 0.0),
+        (12.0, 7.0, 25.0, 3.0, 0.3),
+        (0.0, 7.0, 90.0, 3.0, 0.0),
+    ];
+    let dormer = |f: (f64, f64), w: (f64, f64)| -> Vec<DormerWall> {
+        vec![
+            (f.0, f.1, 45.0, 4.03, 0.0, Some(a)),
+            (f.0, f.1, 45.0, 4.03, 0.0, None),
+            (w.0, w.1, 45.0, 4.03, 0.0, Some(a + std::f64::consts::PI)),
+        ]
+    };
+    let w = 2.400285 / 2.0;
+    let f0 = (1.887, 0.948);
+    let w0 = (f0.0 + 2.0 * w * n.0, f0.1 + 2.0 * w * n.1);
+    let d = w / (a - std::f64::consts::FRAC_PI_2).cos();
+    let os = (d * d + w * w).sqrt();
+    for v in [2.5e-4, -2.5e-4, 4e-3, -4e-3] {
+        let by = (0.5 * e.0 + v * n.0, 0.5 * e.1 + v * n.1);
+        let (f1, w1) = ((f0.0 + by.0, f0.1 + by.1), (w0.0 + by.0, w0.1 + by.1));
+        let (d0, d1) = (dormer(f0, w0), dormer(f1, w1));
+        let p = job_of(&[house], &[(&d0, w0), (&d1, w1)]);
+        let rx = (f1.0 + w1.0) / 2.0 - w * e.0;
+        let g = 3f64.sqrt() * w * (1.0 + rx / (rx - w1.0));
+        for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+            let q = if pose == "drawn" {
+                p.clone()
+            } else {
+                in_pose(&p, pose)
+            };
+            let geo = generate_project(&q).expect("the own core calculates the roof");
+            let lines: Vec<_> = geo.iter().flat_map(|g| &g.lines).collect();
+            let total: f64 = lines
+                .iter()
+                .filter(|l| l.dacad_code() == "G")
+                .map(|l| l.length())
+                .sum();
+            assert!(
+                (total - g).abs() < 1e-5,
+                "v = {v}, {pose}: G {total}, want {g}"
+            );
+            let k = lines
+                .iter()
+                .filter(|l| {
+                    l.dacad_code() == "OS"
+                        && (l.length() - os).abs() <= 2f64.sqrt() * v.abs() + 1e-5
+                })
+                .count();
+            assert_eq!(
+                k, 1,
+                "v = {v}, {pose}: {k} verges of {os} on the eave outline"
+            );
+        }
+    }
+}

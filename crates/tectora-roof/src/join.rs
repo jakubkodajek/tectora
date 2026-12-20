@@ -1194,6 +1194,7 @@ fn joined(
             for b in 0..parts.len() {
                 let _ = cut_by(parts, &kept, a, fi, b, &mut pieces, &mut marks);
             }
+            without_narrow_strips(&mut pieces);
             kept[a][fi] = pieces
                 .iter()
                 .map(|p| p.iter().map(|(q, _)| (*q, Tag::Inner)).collect())
@@ -1768,6 +1769,187 @@ fn cut_by(
         }
     }
     took
+}
+
+/// The convex pieces of one face without the strips narrower than drawn
+/// that the join left of it (MODEL-018; review own-core-45 GAP-MATH-002 and
+/// MATH-003, decided): a strip of roof narrower than `DRAWN_EPS` is no roof
+/// and carries no lines. A strip is what lies between two sides of the
+/// outline of the pieces that face each other and run side by side within
+/// `DRAWN_EPS` of each other, as lines do (MODEL-018): each side taken as
+/// its whole side (the sides of its direction on the line through it, each
+/// on the other's line to `PIECE_EPS`, that touch), over the stretch the
+/// two whole sides share, longer than `DRAWN_EPS`, within `DRAWN_EPS` at
+/// both of its ends, measured in plan. A face that narrows to a corner is
+/// no strip: two sides that meet at an end of what they share at more than
+/// a degree bound a corner, however short they are.
+/// At least one of the two sides is one the join made: a face's own
+/// outline is its building's roof (MODEL-001 to MODEL-017). A strip no
+/// wider than `PIECE_EPS` is the join's rounding, not drawn: the lines
+/// where faces meet are found along it.
+fn without_narrow_strips(pieces: &mut Vec<Poly>) {
+    // A degree (MODEL-018: a face narrowing to a corner of more than a
+    // degree on a line keeps its roof there).
+    const CORNER_SIN: f64 = 0.017_452_406_437_283_51;
+    // The sides of the outline: the stretches of the pieces' sides that no
+    // other piece lies against, with whether they are the face's own.
+    struct Side {
+        a: V2,
+        b: V2,
+        own: bool,
+    }
+    let boxes: Vec<[f64; 4]> = pieces.iter().map(span).collect();
+    let mut out: Vec<Side> = Vec::new();
+    for (i, p) in pieces.iter().enumerate() {
+        let n = p.len();
+        for k in 0..n {
+            let ((q, tag), r) = (p[k], p[(k + 1) % n].0);
+            let Some(u) = (r - q).unit() else { continue };
+            let len = (r - q).len();
+            let m = boxed(&[q, r]);
+            let mut cover: Vec<(f64, f64)> = Vec::new();
+            for (j, o) in pieces.iter().enumerate() {
+                crate::work::tick(1);
+                if j == i || apart(&m, &boxes[j], 4.0 * POINT_EPS) {
+                    continue;
+                }
+                let no = o.len();
+                for h in 0..no {
+                    let (s, t) = (o[h].0, o[(h + 1) % no].0);
+                    if (t - s).dot(u) >= 0.0
+                        || u.cross(s - q).abs() > 4.0 * POINT_EPS
+                        || u.cross(t - q).abs() > 4.0 * POINT_EPS
+                    {
+                        continue;
+                    }
+                    let (x, y) = (u.dot(s - q), u.dot(t - q));
+                    cover.push((x.min(y), x.max(y)));
+                }
+            }
+            cover.sort_by(|x, y| x.0.total_cmp(&y.0));
+            let mut at = 0.0;
+            for (lo, hi) in cover.into_iter().chain([(len, len)]) {
+                if lo - at > POINT_EPS {
+                    out.push(Side {
+                        a: q + u * at,
+                        b: q + u * lo.min(len),
+                        own: tag == Tag::Own,
+                    });
+                }
+                at = at.max(hi);
+                if at >= len {
+                    break;
+                }
+            }
+        }
+    }
+    if out.iter().all(|s| s.own) {
+        return;
+    }
+    let n = out.len();
+    // Where `p` lies along side `k` (0 to 1) and how far from its line.
+    let from = |k: &Side, p: V2| {
+        let d = k.b - k.a;
+        let t = (p - k.a).dot(d) / d.dot(d);
+        (t, (p - (k.a + d * t)).len())
+    };
+    let on = |k: &Side, m: &Side| {
+        let ((s, ds), (t, dt)) = (from(k, m.a), from(k, m.b));
+        let len = (k.b - k.a).len();
+        ds <= PIECE_EPS
+            && dt <= PIECE_EPS
+            && s.min(t) * len <= len + PIECE_EPS
+            && s.max(t) * len >= -PIECE_EPS
+    };
+    let mut root: Vec<usize> = (0..n).collect();
+    fn find(root: &mut [usize], mut k: usize) -> usize {
+        while root[k] != k {
+            root[k] = root[root[k]];
+            k = root[k];
+        }
+        k
+    }
+    let sides: Vec<[f64; 4]> = out.iter().map(|s| boxed(&[s.a, s.b])).collect();
+    let mut pairs: Vec<(usize, usize)> = Vec::new();
+    for i in 0..n {
+        for j in i + 1..n {
+            crate::work::tick(1);
+            if apart(&sides[i], &sides[j], DRAWN_EPS + SURFACE_EPS) {
+                continue;
+            }
+            let (si, sj) = (&out[i], &out[j]);
+            let along = (si.b - si.a).dot(sj.b - sj.a);
+            if along > 0.0 && on(si, sj) && on(sj, si) {
+                let (x, y) = (find(&mut root, i), find(&mut root, j));
+                root[x.max(y)] = x.min(y);
+            } else if along < 0.0 && !(si.own && sj.own) {
+                pairs.push((i, j));
+            }
+        }
+    }
+    let group: Vec<usize> = (0..n).map(|k| find(&mut root, k)).collect();
+    let mut strips: Vec<Poly> = Vec::new();
+    for (i, j) in pairs {
+        crate::work::tick(n);
+        let (si, sj) = (&out[i], &out[j]);
+        let len = (si.b - si.a).len();
+        let ((sa, da), (sb, db)) = (from(si, sj.a), from(si, sj.b));
+        if (sb - sa).abs() * len <= POINT_EPS || da.min(db) > DRAWN_EPS + len {
+            continue;
+        }
+        // The other side lies on the inner side of this one, where the
+        // pieces are (they are counter-clockwise).
+        let inner = (si.b - si.a).left();
+        if inner.dot((sj.a + sj.b) * 0.5 - si.a) <= 0.0 {
+            continue;
+        }
+        // The two whole sides along `si`, and the stretch they share.
+        let extent = |k: usize| {
+            (0..n)
+                .filter(|&m| group[m] == group[k])
+                .flat_map(|m| [from(si, out[m].a).0, from(si, out[m].b).0])
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), t| {
+                    (a.min(t), b.max(t))
+                })
+        };
+        let ((ilo, ihi), (jlo, jhi)) = (extent(i), extent(j));
+        let (clo, chi) = (ilo.max(jlo), ihi.min(jhi));
+        let along_j = |s: f64| (s - sa) / (sb - sa);
+        let at_j = |s: f64| sj.a + (sj.b - sj.a) * along_j(s);
+        let far = |s: f64| from(si, at_j(s)).1;
+        let shared = (chi - clo) * len;
+        let (near, wide) = (far(clo).min(far(chi)), far(clo).max(far(chi)));
+        // Two sides that meet at an end of what they share at more than
+        // a degree are a corner of the face, however short they are.
+        let ui = (si.b - si.a) * (1.0 / len);
+        let uj = (sj.b - sj.a) * (1.0 / (sj.b - sj.a).len());
+        let corner = near <= PIECE_EPS && ui.cross(uj).abs() > CORNER_SIN;
+        if shared.is_nan()
+            || shared <= DRAWN_EPS
+            || wide > DRAWN_EPS + SURFACE_EPS
+            || wide <= PIECE_EPS
+            || corner
+        {
+            continue;
+        }
+        // What lies between the two sides over the stretch both of them
+        // have of it.
+        let (c0, c1) = (sa.min(sb).max(0.0).max(clo), sa.max(sb).min(1.0).min(chi));
+        if (c1 - c0) * len <= POINT_EPS {
+            continue;
+        }
+        let at_i = |s: f64| si.a + (si.b - si.a) * s;
+        let strip: Poly = hull(&[at_i(c0), at_i(c1), at_j(c0), at_j(c1)])
+            .into_iter()
+            .map(|q| (q, Tag::Inner))
+            .collect();
+        if area(&strip) > POINT_EPS * POINT_EPS {
+            strips.push(strip);
+        }
+    }
+    for strip in &strips {
+        all_without(pieces, strip);
+    }
 }
 
 /// How near the join leaves the ends of the pieces of one line, and how
@@ -2441,9 +2623,9 @@ fn seen(
         cross(&mut cuts, &piece.plan);
     }
     // Where another building's face in the line's plane comes within
-    // `DRAWN_EPS` of an edge or leaves it: the line moved sideways by
+    // `DRAWN_EPS` of the line or leaves it: the line moved sideways by
     // that much crosses the face's outline there.
-    if is_edge(l.kind) && dlen > POINT_EPS {
+    if dlen > POINT_EPS {
         let n = d.left() * (DRAWN_EPS / dlen);
         for (piece, _) in &near {
             if piece.part == me {
@@ -2608,16 +2790,19 @@ fn seen(
             asked[i][k].set(Some(is));
             is
         };
-        // The same across a gap as drawn: where the line is an edge of
-        // its roof, a face of another building in the same plane up to
-        // `DRAWN_EPS` from it in plan is one surface with it (MODEL-018).
+        // The same across a gap as drawn: a face of another building in
+        // the same plane up to `DRAWN_EPS` from the line in plan is one
+        // surface with the roof on its other side (MODEL-018), where the
+        // line is an edge of its roof and where the strip between them,
+        // narrower than drawn, is not built (review own-core-45 MATH-003:
+        // a hip with another dormer's cheek face 0.18 mm beside it).
         let across = |i: usize, k: usize, n: V2| -> bool {
             if beside(i, k, n) {
                 return true;
             }
             let (piece, m) = &near[i];
             let poly = &piece.plan;
-            if !is_edge(l.kind) || piece.part == me {
+            if piece.part == me {
                 return false;
             }
             // An edge of the face that runs along the line (turning from
