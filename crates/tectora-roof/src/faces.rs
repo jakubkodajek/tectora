@@ -122,12 +122,12 @@ pub fn outlines(edge: &Edge, strips: &[&Strip]) -> Vec<Vec<[f64; 3]>> {
         for _ in 0..segs.len() {
             let here = from_here(at);
             crate::work::tick(1 + here.len());
-            if near(at, ring[0]) {
-                closed = true;
-                break;
-            }
             // Where outlines touch in a point, the piece that turns
-            // furthest left stays with this outline.
+            // furthest left stays with this outline, and the ring closes
+            // where that is the piece it started with, not where it first
+            // comes back to its starting point: round a hole that touches
+            // the outline there it is then the same ring whichever piece
+            // it started with (MODEL-011, MODEL-012; as `union` does).
             let from = *ring.last().unwrap_or(&at);
             let back = V2::new(at.s - from.s, at.z - from.z);
             let turn = |i: usize| {
@@ -137,11 +137,15 @@ pub fn outlines(edge: &Edge, strips: &[&Strip]) -> Vec<Vec<[f64; 3]>> {
             let Some(next) = here
                 .iter()
                 .copied()
-                .filter(|&i| !used[i] && near(segs[i].0, at))
+                .filter(|&i| (!used[i] || i == start) && near(segs[i].0, at))
                 .max_by(|&a, &b| turn(a).total_cmp(&turn(b)))
             else {
                 break;
             };
+            if next == start {
+                closed = true;
+                break;
+            }
             used[next] = true;
             ring.push(at);
             at = segs[next].1;
@@ -262,6 +266,31 @@ pub fn union(polys: &[Vec<V2>]) -> Option<Vec<Vec<V2>>> {
     // of the arithmetic.
     let near = |a: V2, b: V2| (a - b).len() <= 4.0 * EPS;
     segs.retain(|(a, b)| !near(*a, *b));
+    // A side on which a corner of another side lies is parted there:
+    // where a hole touches the middle of a side of the outline, the sides
+    // of the hole go on from that point (MODEL-011, MODEL-012).
+    let ends: Vec<V2> = segs.iter().flat_map(|(a, b)| [*a, *b]).collect();
+    let mut parted: Vec<(V2, V2)> = Vec::with_capacity(segs.len());
+    for &(a, b) in &segs {
+        crate::work::tick(ends.len());
+        let Some(u) = (b - a).unit() else { continue };
+        let len = (b - a).dot(u);
+        let mut at: Vec<(f64, V2)> = ends
+            .iter()
+            .filter(|&&p| u.cross(p - a).abs() <= EPS)
+            .map(|&p| ((p - a).dot(u), p))
+            .filter(|&(t, _)| t > 4.0 * EPS && t < len - 4.0 * EPS)
+            .collect();
+        at.sort_by(|x, y| x.0.total_cmp(&y.0).then(x.1.x.total_cmp(&y.1.x)));
+        at.dedup_by(|x, y| (x.0 - y.0).abs() <= 4.0 * EPS);
+        let mut from = a;
+        for (_, p) in at {
+            parted.push((from, p));
+            from = p;
+        }
+        parted.push((from, b));
+    }
+    let segs = parted;
     let mut used = vec![false; segs.len()];
     let mut out: Vec<Vec<V2>> = Vec::new();
     for start in 0..segs.len() {

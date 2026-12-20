@@ -379,6 +379,20 @@ depend on the pose went from 136 to 133 of the 30,000 checked (0/1/2469,
 2/3/725 and 2/3/2136 are now the same in every pose, and none came in);
 the five captured sets give every roof as before.
 
+The outline of a face made of the strips of one sweep closes by the same
+rule, and a side on which a corner of another side lies is parted at that
+corner before the outline is traced, so a hole that touches the middle of
+a side gives one face whose outline passes that point twice (math review
+own-core-46, MATH-005: the strips of a face pinched at a point gave two
+outlines, the hole counted twice, when the first strip started at that
+point; the square `[0, 4]²` without a triangle whose corner lies on the
+middle of a side, as three pieces, gave no face, and the pieces stayed
+apart). Gate against the roofs before: 18 of the 54,000 generated plates
+and 6 of the 30,000 mixed roofs changed, each in its face count alone
+(fewer faces, pieces of one plane joined; 4/1/5822 from 48 faces to 27),
+with the same area, the same plan roofed twice and the same line
+totals.
+
 DACAD's core takes a face's area from its edge list (`DEV-003`); the own
 core does not follow it.
 
@@ -387,6 +401,8 @@ core does not follow it.
 - Source: plane geometry
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::arms_of_one_width`
 - Oracle: `crates/tectora-roof/tests/faces.rs::pieces_round_a_hole_that_touches_their_outline_join_alike_from_every_start`
+- Oracle: `crates/tectora-roof/tests/faces.rs::pieces_round_a_hole_that_touches_the_middle_of_a_side_join_from_every_start`
+- Oracle: `crates/tectora-roof/src/kernel.rs::a_face_pinched_at_a_point_is_one_outline_from_every_strip_order`
 
 ### MODEL-012 The figures do not depend on the pose
 
