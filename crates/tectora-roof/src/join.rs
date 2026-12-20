@@ -1792,15 +1792,20 @@ fn stretch(l: &Line, s: f64, t: f64) -> Line {
 /// outermost points.
 ///
 /// Two lines are on one line where each lies on the line through the
-/// other: the ends of each within `PIECE_EPS` of the other's line, and
-/// touching within it (MATH-003 of own-core-43). A piece a
-/// few micrometres long at a corner lies on the lines on both
+/// other: the ends of each within `ON_LINE` of the other's line, touching
+/// within `PIECE_EPS` (MATH-003 of own-core-43). A piece a
+/// few tenths of a micrometre long at a corner lies on the lines on both
 /// sides of the corner, but they do not lie on its line, which points
 /// nowhere in particular: grouped through it, a level gutter and a valley
 /// leaving its end were one line, and 3.73 m of gutter was named a valley
 /// in one pose (MATH-001 of own-core-41). Such a piece takes no part in
 /// the grouping; it is named as the longest group it lies on.
 fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Named]) {
+    /// How far off the line through another a line's ends may be for the
+    /// two to lie on one line: a line between two planes is exact to
+    /// rounding, and a piece micrometres long at a corner lies on the lines
+    /// on both sides of it within `PIECE_EPS`.
+    const ON_LINE: f64 = 4.0 * POINT_EPS;
     let mut named: Vec<usize> = (0..lines.len().min(whole.len()))
         .filter(|&i| whole[i].is_some() && lines[i].line.length() > POINT_EPS)
         .collect();
@@ -1823,8 +1828,8 @@ fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Named]) {
     // `l`.
     let on = |l: &Line, m: &Line| {
         let ((s, ds), (t, dt)) = (along(l, m.a), along(l, m.b));
-        ds <= PIECE_EPS
-            && dt <= PIECE_EPS
+        ds <= ON_LINE
+            && dt <= ON_LINE
             && s.min(t) <= l.length() + PIECE_EPS
             && s.max(t) >= -PIECE_EPS
     };

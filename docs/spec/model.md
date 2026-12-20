@@ -2475,8 +2475,11 @@ a piece shorter than that lies on every line through its end, so it
 joins one line and never two that meet at an angle (pieces are one only
 where the longest of each lie on one line). `PIECE_EPS` (10 µm) is the one
 nearness of the pieces of one line wherever they are put together: here,
-in naming a line level or not as a whole and in taking a line whole to
-compare it with the lines beside it (`MODEL-018`). The join cuts the faces
+in taking a line whole to compare it with the lines beside it
+(`MODEL-018`) and in naming a line level or not as a whole (there two
+pieces are one where they touch within `PIECE_EPS` and lie on one line to
+rounding, `4·POINT_EPS`, since a piece a few micrometres off another's line
+in height is not level with it). The join cuts the faces
 in an order that depends on the pose, and the ends it leaves differ by up
 to a few micrometres (0.104 µm left a valley piece a gutter in one pose,
 1.26 µm left an eave two lines; review own-core-43 MATH-003 and
@@ -2508,5 +2511,6 @@ joined buildings came in three pieces and counted three.
 - Oracle: `crates/tectora-core/src/own.rs::a_piece_shorter_than_a_micrometre_joins_no_two_lines_at_an_angle`
 - Oracle: `crates/tectora-core/src/own.rs::a_line_is_measured_along_its_longest_piece`
 - Oracle: `crates/tectora-core/src/own.rs::pieces_of_a_line_micrometres_apart_are_one_line`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::valleys_meeting_at_a_dormer_top_are_valleys_in_every_pose`
 - Oracle: `crates/tectora-core/src/own.rs::a_piece_lying_over_another_is_not_joined_to_it`
 - Oracle: `crates/tectora-roof/src/join.rs::pieces_of_a_valley_a_fraction_of_a_micrometre_apart_are_one_valley`

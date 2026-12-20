@@ -2612,6 +2612,82 @@ fn a_line_where_two_planes_meet_is_level_or_not_as_a_whole_in_every_pose() {
     }
 }
 
+/// MODEL-010, MODEL-025 (seed 76942 of the own-core harness): pieces lie on
+/// one line for naming it level only where each lies on the other's line to
+/// rounding; touching within `PIECE_EPS` is not enough. A hip house of 10 x
+/// 9 m at 40 degrees from 3 m with a 0.3 m overhang (west plane `3 + tan 40
+/// (x + 0.3)`); two gable dormers at 35 degrees from 3.904 m, their fronts
+/// turned a little off north, the second half a metre east of the first.
+/// The first dormer's faces come down to the west plane in two valleys from
+/// their top on it down to its eave height 3.904 m, at x = 0.904 / tan 40 -
+/// 0.3 = 0.777345: each falls by more than a metre, so they are valleys (K)
+/// and no gutter in every pose. Before, a pose gave both as gutters (S).
+#[test]
+fn valleys_meeting_at_a_dormer_top_are_valleys_in_every_pose() {
+    let p = job_of(
+        &[&[
+            (0.0, 0.0, 40.0, 3.0, 0.3),
+            (10.0, 0.0, 40.0, 3.0, 0.3),
+            (10.0, 9.0, 40.0, 3.0, 0.3),
+            (0.0, 9.0, 40.0, 3.0, 0.3),
+        ]],
+        &[
+            (
+                &[
+                    (1.998, 4.698, 35.0, 3.904, 0.0, Some(6.138759705442897)),
+                    (1.998, 4.698, 90.0, 3.904, 0.2, None),
+                    (2.43, 7.667, 35.0, 3.904, 0.0, Some(2.997167051853104)),
+                ],
+                (2.43, 7.667),
+            ),
+            (
+                &[
+                    (2.493, 4.626, 35.0, 3.904, 0.0, Some(6.138759705442897)),
+                    (2.493, 4.626, 90.0, 3.904, 0.2, None),
+                    (2.925, 7.595, 35.0, 3.904, 0.0, Some(2.997167051853104)),
+                ],
+                (2.925, 7.595),
+            ),
+        ],
+    );
+    let x0 = 0.904 / 40f64.to_radians().tan() - 0.3;
+    let mut drawn = None;
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let c = codes(&q);
+        assert!(!c.contains_key("S"), "{pose}: {c:?}");
+        let geo = generate_project(&q).expect("the own core calculates the roof");
+        let low: Vec<_> = geo
+            .iter()
+            .flat_map(|g| &g.lines)
+            .filter(|l| l.dacad_code() == "K")
+            .filter(|l| {
+                let (lo, hi) = if l.a[2] < l.b[2] {
+                    (l.a, l.b)
+                } else {
+                    (l.b, l.a)
+                };
+                let x = posed_point((x0, 0.0), pose).0;
+                let at = if pose == "turned90" || pose == "turned" {
+                    true
+                } else {
+                    (lo[0] - x).abs() < 1e-6
+                };
+                at && (lo[2] - 3.904).abs() < 1e-9 && hi[2] - lo[2] > 1.0
+            })
+            .map(|l| l.length())
+            .collect();
+        assert_eq!(low.len(), 2, "{pose}: {low:?}");
+        let total = low[0] + low[1];
+        let k = *drawn.get_or_insert(total);
+        assert!((total - k).abs() < 1e-6, "{pose}: {total} against {k}");
+    }
+}
+
 /// MODEL-020 (review own-core-40 MATH-002): the dormer's footprint is the
 /// plan it takes, also where a face of a lower building lies partly
 /// hidden under the roof it stands on and partly above that roof's plane
