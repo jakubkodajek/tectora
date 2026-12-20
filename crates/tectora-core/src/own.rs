@@ -1593,16 +1593,24 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
                     })
                     .flatten()
                     .unwrap_or(V2::new(0.0, 0.0));
-                seed.and_then(|seed| {
+                // On a ridge, hip or valley: the probe on faces of more
+                // than one plane (on their border too, as below). Of those the
+                // plane the front faces down (its fall has the larger part
+                // along the front's outward square), so that where the
+                // job lies, and on which side of the line the probe falls
+                // by a fraction of a millimetre, decides nothing; a front
+                // that faces down none of them, or down two alike, stands
+                // on no one plane and is refused (MODEL-020; review
+                // own-core-46 GAP-MATH-003, decided: the harness job 87665
+                // took the north plane as drawn and the south one turned).
+                let on_ridge = seed.and_then(|seed| {
+                    use tectora_roof::predicates::DRAWN_EPS;
                     let at = V2::new(seed.x, seed.y);
-                    let near = |q: V2| Point2::new(q.x, q.y);
-                    let (before, behind) =
-                        (near(at - into * SIDE_PROBE), near(at + into * SIDE_PROBE));
-                    let mut best: Option<(f64, u8, Host)> = None;
+                    let mut planes: Vec<(usize, [f64; 3])> = Vec::new();
                     for p in bare.iter().flat_map(|j| j.pieces.iter()) {
                         let n = p.polygon.len();
                         crate::work::tick(n);
-                        let on = inside_plan(&p.polygon, seed)
+                        let near = inside_plan(&p.polygon, seed)
                             || (0..n).any(|i| {
                                 let (a, b) = (p.polygon[i], p.polygon[(i + 1) % n]);
                                 tectora_roof::predicates::segment_distance(
@@ -1611,32 +1619,103 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
                                     V2::new(b[0], b[1]),
                                 ) <= KEEP_EPS
                             });
-                        let Some(plane) = on.then(|| piece_plane(&p.polygon)).flatten() else {
+                        let Some(plane) = near.then(|| piece_plane(&p.polygon)).flatten() else {
                             continue;
                         };
-                        let z = plane[0] * at.x + plane[1] * at.y + plane[2];
-                        let rank = if inside_plan(&p.polygon, before) {
-                            2
-                        } else if inside_plan(&p.polygon, behind) {
-                            1
-                        } else {
-                            0
+                        let z = |q: [f64; 3]| q[0] * at.x + q[1] * at.y + q[2];
+                        let same = |q: &[f64; 3]| {
+                            (q[0] - plane[0]).hypot(q[1] - plane[1]) <= 1e-9
+                                && (z(*q) - z(plane)).abs()
+                                    <= DRAWN_EPS
+                                        * (1.0 + plane[0] * plane[0] + plane[1] * plane[1]).sqrt()
                         };
-                        if best.as_ref().is_none_or(|(bz, br, _)| {
-                            z > bz + KEEP_EPS || (z >= bz - KEEP_EPS && rank > *br)
-                        }) {
-                            best = Some((
-                                z,
-                                rank,
-                                Host {
-                                    part: p.part,
-                                    plane,
-                                    stretch: None,
-                                },
-                            ));
+                        if !planes.iter().any(|(_, q)| same(q)) {
+                            planes.push((p.part, plane));
                         }
                     }
-                    best.map(|b| b.2)
+                    // Of the faces there the highest: only planes as high
+                    // as it at the probe are on a ridge with it.
+                    let height = |q: &[f64; 3]| q[0] * at.x + q[1] * at.y + q[2];
+                    let top = planes
+                        .iter()
+                        .map(|(_, q)| height(q))
+                        .fold(f64::NEG_INFINITY, f64::max);
+                    planes.retain(|(_, q)| height(q) >= top - KEEP_EPS);
+                    if planes.len() < 2 {
+                        return None;
+                    }
+                    // How far each plane falls along the front's outward
+                    // square, per metre of its fall.
+                    let down = |q: &[f64; 3]| {
+                        let g = q[0].hypot(q[1]);
+                        if g <= 1e-9 {
+                            0.0
+                        } else {
+                            (q[0] * into.x + q[1] * into.y) / g
+                        }
+                    };
+                    let mut by: Vec<(f64, usize, [f64; 3])> =
+                        planes.iter().map(|&(k, q)| (down(&q), k, q)).collect();
+                    by.sort_by(|x, y| y.0.total_cmp(&x.0));
+                    let first = *by.first()?;
+                    let alike = by.get(1).is_some_and(|second| first.0 - second.0 <= 1e-9);
+                    Some((first.0 > 1e-9 && !alike).then_some(Host {
+                        part: first.1,
+                        plane: first.2,
+                        stretch: None,
+                    }))
+                });
+                if let Some(None) = on_ridge {
+                    return Err(OwnError::NotCovered(
+                        "a dormer on a ridge, hip or valley whose front faces down none of its planes alone",
+                    ));
+                }
+                on_ridge.flatten().or_else(|| {
+                    seed.and_then(|seed| {
+                        let at = V2::new(seed.x, seed.y);
+                        let near = |q: V2| Point2::new(q.x, q.y);
+                        let (before, behind) =
+                            (near(at - into * SIDE_PROBE), near(at + into * SIDE_PROBE));
+                        let mut best: Option<(f64, u8, Host)> = None;
+                        for p in bare.iter().flat_map(|j| j.pieces.iter()) {
+                            let n = p.polygon.len();
+                            crate::work::tick(n);
+                            let on = inside_plan(&p.polygon, seed)
+                                || (0..n).any(|i| {
+                                    let (a, b) = (p.polygon[i], p.polygon[(i + 1) % n]);
+                                    tectora_roof::predicates::segment_distance(
+                                        at,
+                                        V2::new(a[0], a[1]),
+                                        V2::new(b[0], b[1]),
+                                    ) <= KEEP_EPS
+                                });
+                            let Some(plane) = on.then(|| piece_plane(&p.polygon)).flatten() else {
+                                continue;
+                            };
+                            let z = plane[0] * at.x + plane[1] * at.y + plane[2];
+                            let rank = if inside_plan(&p.polygon, before) {
+                                2
+                            } else if inside_plan(&p.polygon, behind) {
+                                1
+                            } else {
+                                0
+                            };
+                            if best.as_ref().is_none_or(|(bz, br, _)| {
+                                z > bz + KEEP_EPS || (z >= bz - KEEP_EPS && rank > *br)
+                            }) {
+                                best = Some((
+                                    z,
+                                    rank,
+                                    Host {
+                                        part: p.part,
+                                        plane,
+                                        stretch: None,
+                                    },
+                                ));
+                            }
+                        }
+                        best.map(|b| b.2)
+                    })
                 })
             }
         };

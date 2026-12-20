@@ -2396,7 +2396,18 @@ The dormer stands on one plane of the roof, its host: the plane of
 the wall it was placed on, else the plane of the roof just behind the
 middle of its first wall (`HOST_PROBE`), on a face's border too: of the
 faces there the highest, and of two as high (on a ridge, hip or valley)
-the one under the front, so that where the job lies decides nothing. That plane counts beyond its face, also past the ridge: there it
+the one the front faces down: whose fall has the larger part along the
+front's outward square, so that where the job lies decides nothing. A
+front that faces down none of them, or two alike, stands on no one plane,
+and the dormer is refused by name (review own-core-46 GAP-MATH-003,
+decided: the harness job 87665, a dormer whose front runs square to a
+ridge with its middle on it, took the north plane as drawn and the south
+one turned;
+`own_joined.rs::a_dormer_on_a_ridge_whose_front_faces_down_neither_plane_is_refused_in_every_pose`).
+Open: the decision says on the ridge within `DRAWN_EPS`; the core asks
+it of the probe on the faces' border, as before, because within
+`DRAWN_EPS` a dormer drawn 3 mm off a hip on the plane its front does
+not face down would change host (own-core-39 MATH-002's job). That plane counts beyond its face, also past the ridge: there it
 still ends the dormer's roof. Where the line in which a dormer face ends
 on its host plane lies on the roof of its building (the buildings' faces
 without dormers, and the other dormers' faces), it is a valley (or a
@@ -2572,6 +2583,7 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_above_the_roof_past_the_ridge_is_a_verge`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_above_the_roof_is_as_high_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_above_the_roof_is_named_as_a_whole_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_on_a_ridge_whose_front_faces_down_neither_plane_is_refused_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_level_dormer_end_above_the_roof_that_its_face_rises_from_is_an_eave`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_level_dormer_end_above_the_roof_that_its_face_falls_away_from_is_a_shed_top`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_above_the_roof_over_less_than_drawn_is_no_finding`

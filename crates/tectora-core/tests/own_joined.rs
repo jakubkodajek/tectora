@@ -5356,3 +5356,43 @@ fn an_eave_under_another_dormers_face_in_one_surface_with_its_own_stays_in_every
         });
     }
 }
+
+/// MODEL-020 (review own-core-46 GAP-MATH-003, decided; the harness job
+/// 87665): a dormer standing on a ridge as drawn takes as its host the
+/// plane its front faces down, in every pose, and one whose front faces
+/// down neither is refused. A gable house of 10 x 8 m, eaves on y = 0 and
+/// y = 8 at 25 degrees from 3 m: its planes fall along -y and +y from the
+/// ridge y = 4. A gable dormer whose front runs from (5.644, 2.5) to
+/// (5.644, 5.5) runs west into the roof: its front faces +x, square to
+/// both falls (0 along it for each), and the probe 1 mm behind the front's
+/// middle (5.643, 4.0) lies on the ridge. Before, it took the north plane
+/// as drawn and the south one turned.
+#[test]
+fn a_dormer_on_a_ridge_whose_front_faces_down_neither_plane_is_refused_in_every_pose() {
+    use std::f64::consts::PI;
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 25.0, 3.0, 0.5),
+        (10.0, 0.0, 90.0, 3.0, 0.0),
+        (10.0, 8.0, 25.0, 3.0, 0.5),
+        (0.0, 8.0, 90.0, 3.0, 0.0),
+    ];
+    let dormer: &[DormerWall] = &[
+        (5.644, 2.5, 45.0, 4.097, 0.0, Some(0.0)),
+        (5.644, 2.5, 90.0, 4.097, 0.0, None),
+        (5.644, 5.5, 45.0, 4.097, 0.0, Some(PI)),
+    ];
+    let p = job_of(&[house], &[(dormer, (5.644, 5.5))]);
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let r = tectora_core::own::generate_project(&q);
+        assert!(
+            matches!(&r, Err(e) if e.to_string().contains("on a ridge")),
+            "{pose}: {:?}",
+            r.as_ref().map(|g| g.len())
+        );
+    }
+}
