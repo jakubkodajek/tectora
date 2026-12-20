@@ -1154,7 +1154,10 @@ fn joined(
     // known whole, `level_as_a_whole`).
     // And the face of the other building the face meets, where it meets
     // a plane.
-    let mut found: Vec<(usize, usize, usize, Line, Named, Option<(usize, usize)>)> = Vec::new();
+    // Of each line found: its building, face, the other building, the
+    // line, its name as a whole and the other's face it meets.
+    type Found = (usize, usize, usize, Line, Named, Option<(usize, usize)>);
+    let mut found: Vec<Found> = Vec::new();
     // What is left of each face of the buildings gone through, before
     // chimneys and openings are cut out of it.
     let mut kept: Vec<Vec<Vec<Poly>>> = parts
@@ -2941,7 +2944,8 @@ fn one_as_built(
     let n = lines.len();
     let mut cut: Vec<Vec<(f64, f64)>> = vec![Vec::new(); n];
     // The pieces of every face, in plan, with their boxes.
-    let mut of_face: std::collections::BTreeMap<(usize, usize), Vec<(Vec<V2>, [f64; 4])>> =
+    type Plans = Vec<(Vec<V2>, [f64; 4])>;
+    let mut of_face: std::collections::BTreeMap<(usize, usize), Plans> =
         std::collections::BTreeMap::new();
     for p in pieces {
         crate::work::tick(p.polygon.len());
