@@ -363,6 +363,7 @@ such drawings for the drawn `k` instead of measuring them.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_that_comes_in_on_its_line_between_edges_in_line_does_so_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::notch_sides_of_two_pitches_that_come_in_at_one_point_give_one_roof_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::notch_sides_whose_overhangs_pass_each_other_give_one_result_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_side_two_planes_in_one_line_could_take_goes_to_the_nearer_in_every_pose`
 
 ### MODEL-013 One table of tolerances
 
@@ -1436,12 +1437,28 @@ those at the same distance go in the order of their numbers; in `reduce`
 sides without length go and folded sides close in the order of the
 front, and a step its two neighbours could both pass over goes to the one
 before it; in `normalize` the first of several pinches parts the front,
-and in `take_over` planes alike by every key go to the last of the run
-(the upright face to the first); in `settle` loops are joined in the
+and in `take_over` the plane that goes on is the last of the run of
+those alike by every key, which decides whether it has arrived (the
+upright face to the first); in `settle` loops are joined in the
 order they come. Tried 2026-12-20 and not kept: the step that both
 neighbours could pass over going to the one `take_over` would choose
 (the one before it where they are alike) changed no plate, no mixed roof
 and no case of the pose check.
+A side that ends where planes alike by every key lie in one line went to
+the last of them in the order of the front; it now goes to the one of
+them nearest to it along the line, then to the one with the longer side
+(mixed roof 2/1/2393: the gable between the bay's front and the house
+wall north of it, both the plane `14 - x`, went to the house wall as
+drawn, a triangle of its plane that touched none of its face, four faces;
+to the front mirrored, three). Of 54,000 plates and
+30,000 mixed roofs 25 change. 23 of them depended on the pose before and
+21 of those are alike in every pose now: plate 0/9/382 (wrong before and
+after) and 19 mixed roofs in their face count only, 2/22/3807 in its
+figures too (area 99.4693 to 99.5236, those of its mirror image before);
+2/23/1474 and 2/23/3793 still depend on the pose through another
+decision. Of the other two 2/23/3101 has one face less and 2/21/3950
+changes below 1e-4. No plate right before is wrong or refused, and no
+mixed roof built before is refused.
 
 Judged by the surface (math review own-core-42, MATH-005, 2026-12-20):
 the plate oracle above compared lines only, so a roof with the right

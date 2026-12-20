@@ -1572,18 +1572,20 @@ impl State {
                     .collect();
                 (!e.yields, e.profile.slope_after(z), rest)
             };
+            let order = |s: &Self, x: usize, y: usize| {
+                let (a, b) = (key(s, x), key(s, y));
+                a.0.cmp(&b.0)
+                    .then(a.1.total_cmp(&b.1))
+                    .then_with(|| a.2.partial_cmp(&b.2).unwrap_or(std::cmp::Ordering::Equal))
+            };
             let Some(&best) = run
                 .iter()
                 .filter(|&&k| self.edge(l[k].e).profile.slope_after(z) > 0.0)
-                .max_by(|&&x, &&y| {
-                    let (a, b) = (key(self, x), key(self, y));
-                    a.0.cmp(&b.0)
-                        .then(a.1.total_cmp(&b.1))
-                        .then_with(|| a.2.partial_cmp(&b.2).unwrap_or(std::cmp::Ordering::Equal))
-                })
+                .max_by(|&&x, &&y| order(self, x, y))
             else {
                 continue;
             };
+            let plain = best;
             // A plane whose wall has priority does not pass over an
             // upright face that never becomes a plane: it ends on it, and
             // the face goes on along its line (MODEL-008).
@@ -1634,6 +1636,46 @@ impl State {
                 Some(s) if arrived && between => s,
                 _ => best,
             };
+            // Planes alike by every key lie in one line here and are one
+            // plane in space from here on. A side that ends goes to the one
+            // of them nearest to it along the line, then to the one with the
+            // longer side, not to the last in the order of the front, which
+            // the hand of the outline decides (MODEL-012).
+            let alike: Vec<usize> = if best == plain {
+                run.iter()
+                    .copied()
+                    .filter(|&k| {
+                        self.edge(l[k].e).profile.slope_after(z) > 0.0
+                            && order(self, k, best) == std::cmp::Ordering::Equal
+                    })
+                    .collect()
+            } else {
+                vec![best]
+            };
+            let span = |k: usize| {
+                let (a, b) = (u.dot(front[k].p), u.dot(front[(k + 1) % n].p));
+                (a.min(b), a.max(b))
+            };
+            let nearest = |k: usize| {
+                let (a0, a1) = span(k);
+                let gap = |t: usize| {
+                    let (b0, b1) = span(t);
+                    (b0 - a1).max(a0 - b1).max(0.0)
+                };
+                let len = |t: usize| span(t).1 - span(t).0;
+                alike
+                    .iter()
+                    .copied()
+                    .min_by(|&x, &y| {
+                        let (gx, gy) = (gap(x), gap(y));
+                        if (gx - gy).abs() > POINT_EPS {
+                            gx.total_cmp(&gy)
+                        } else {
+                            len(y).total_cmp(&len(x))
+                        }
+                    })
+                    .unwrap_or(best)
+            };
             let winner = l[best].e;
             let (sw, bw) = {
                 let e = self.edge(winner);
@@ -1642,9 +1684,10 @@ impl State {
             let mut changed = false;
             for &k in &run {
                 let x = l[k].e;
-                if x == winner {
+                if x == winner || alike.iter().any(|&t| l[t].e == x) {
                     continue;
                 }
+                let winner = l[nearest(k)].e;
                 let e = self.edge(x);
                 let (sx, bx) = (e.profile.slope_after(z), e.profile.slope_before(z));
                 // Only a plane that has caught up with the other, or been

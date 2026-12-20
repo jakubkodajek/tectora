@@ -5480,3 +5480,59 @@ fn walls_of_one_plane_that_stand_back_on_two_wall_lines_are_two_edges_in_every_p
         }
     }
 }
+
+/// Mixed roof 2/1/2393: a house `[0, 10] x [0, 8]` with a bay `[10, 11]
+/// x [0.5, 3.5]` in the east; the west, north and the house's east wall
+/// south of the bay are gables. Every plane is at 45 degrees but the bay's
+/// south wall (60): the house's south plane `z = 4.5 + y` (eave 4 on
+/// `y = -0.5`), and the bay's front `(11, 0.5)-(11, 3.5)` (eave 3, no
+/// overhang) and the house's east wall north of the bay (eave 3.5 on
+/// `x = 10.5`) carry one plane in space, `z = 14 - x`. The two meet in
+/// the hip `x + y = 9.5` from `(10, -0.5, 4)` to `(1, 8.5, 13)`, `9·√3`
+/// long, and the eave outline (`(0, -0.5)`, `(10.8, -0.5)`, `(10.8, 0.5)`,
+/// `(11, 0.5)`, `(11, 4)`, `(10.5, 4)`, `(10.5, 8.5)`, `(0, 8.5)`) has the
+/// plan `10.5·9 + 0.3·1 + 0.5·3.5 = 96.55`: area `96.55·√2`. East of the
+/// hip the plane `14 - x` is one connected piece: south of `y = 4` the
+/// front's and north of it the house wall's, three faces in all. The
+/// sweep has the two in one line once the house wall's plane starts on its
+/// wall line at 4, with the gable `(10, 0)-(10, 0.5)` between them, and
+/// the gable's side went to whichever of the two came last in the order of
+/// the front: as drawn to the house wall, a triangle `(10, -0.5)`,
+/// `(10, 0.5)`, `(9, 0.5)` of its plane that touches none of its face
+/// (four faces), mirrored to the front (three). It goes to the one nearest
+/// to it along the line (MODEL-012).
+#[test]
+fn a_side_two_planes_in_one_line_could_take_goes_to_the_nearer_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 0.5),
+        (11.0, 0.5),
+        (11.0, 3.5),
+        (10.0, 3.5),
+        (10.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let defs = [
+        (eave(45.0, 4.0), 0.5),
+        (gable(), 0.8),
+        (eave(60.0, 3.5), 0.0),
+        (eave(45.0, 3.0), 0.0),
+        (eave(45.0, 3.5), 0.5),
+        (eave(45.0, 3.5), 0.5),
+        (gable(), 0.5),
+        (gable(), 0.0),
+    ];
+    let area = 96.55 * 2f64.sqrt();
+    let hip = 9.0 * 3f64.sqrt();
+    for (pose, r, _, _) in every_pose_of(&pts, &defs) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        assert!((r.area() - area).abs() <= 1e-9, "{pose}: area {}", r.area());
+        assert!(
+            (r.length(Hip) - hip).abs() <= 1e-9,
+            "{pose}: hips {}",
+            r.length(Hip)
+        );
+        assert_eq!(r.faces.len(), 3, "{pose}: faces");
+    }
+}
