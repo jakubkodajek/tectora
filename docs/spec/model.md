@@ -86,7 +86,7 @@ left as drawn, since which it meets would be the order's (decided
 2026-12-20, math review own-core-47, MATH-003: with a back with a jog or
 a facing pair at the mouth, a recess 1 µm to 4 mm short was built as a
 recess, eaves 37 or 37.8 for the closed roof's 32 or 34.8; of a family of
-288 such recesses 108 differed from the closed roof, now none). GATE-M13-3.
+288 such recesses 108 differed from the closed roof, now none). Gate against the roofs before (0b44b617): none of the 54,000 generated plates and 30,000 mixed roofs changed beyond the change of `MODEL-017` of the same day, the cut pose check (1,000 roofs each of four kinds) has the same 14 roofs that depend on the pose, and none of the five captured sets changed.
 A recess or a courtyard that the overhangs
 leave narrower than `DRAWN_EPS` is closed, in every pose (decided
 2026-12-20; math review own-core-46, MATH-006: with a back of two walls
@@ -290,7 +290,7 @@ step and goes on at its own pitch (decided 2026-12-20, math review
 own-core-47, MATH-002: with the gable of 2/23/1474 an eave wall of the
 plane's pitch that turns to 60 degrees at 4.5, its 60 degree plane above
 the break was lost to the 45 degree plane in every pose, 0.0906 m² and
-the break 0.4226 m long; oracle below). GATE-M13-2.
+the break 0.4226 m long; oracle below). Gate against the roofs before (0b44b617): none of the 54,000 generated plates and 30,000 mixed roofs changed beyond the change of `MODEL-017` of the same day, the cut pose check (1,000 roofs each of four kinds) has the same 14 roofs that depend on the pose, and none of the five captured sets changed.
 
 A step stands only between its two walls. Once one of them has ended and a
 plane with a side of its own arrives in the step's line, that plane passes
@@ -770,7 +770,7 @@ places kept the lower roof under only one of them: with a bay on the
 east wall of the smallest roof below, 0.4 m² in plan roofed twice and
 0.5657 m² of roof went under the overhang beside the bay's short wall;
 oracle below). This compares whole roofs one wall at a time: an interim
-form of the geometric rule. GATE-M13-1. Standing back that way puts such a wall's face upright on its
+form of the geometric rule. Gate against the roofs before (0b44b617): of the 54,000 generated plates 128 changed: 126 built before and after, each with no less plan roofed twice to 1e-4 (89 right before and after, 28 closed courtyards, 7 wrong before and after, 2 from wrong to right), 4/9/4814 from refused to built (a closed courtyard) and 4/1/186 from refused to wrong: there the roof on which no wall stands back is wrong inside the walls (a bay `[-0.4, 0] x [2, 4]` with overhangs of 3 on its 0.4 m walls), and the roof was refused before only because the roof on which the wall does was above a wall's own plane (open). Of the 30,000 mixed roofs 5 changed, 3 of them from refused to built; 2/22/2998 is 187.70 as before. The cut pose check (1,000 roofs each of four kinds) has the same 14 roofs that depend on the pose; none of the five captured sets changed. Before the refused roof was taken as keeping no wall standing back, plate 1/9/1219 went from right to refused and 4/1/826 from refused to wrong; both are as before now. Standing back that way puts such a wall's face upright on its
 wall line below the overhangs, and a lower plane that passes over its
 outside corner is cut there; where the overhang of another wall at its
 height lies over that plane beside it, no sweep then carries the lower
