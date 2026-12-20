@@ -52,7 +52,11 @@ loop of its own: a loop of the outline whose area is no more than
 `POINT_EPS` times its length round is that line, in whatever pose it
 comes out of the sweep, and is left out (until 2026-12-20 a turned plan
 could keep it and was refused with an internal error, "the eave outline
-is two outlines", or as a courtyard). Where the overhangs close only
+is two outlines", or as a courtyard). Gate against the roofs before: none
+of the 54,000 generated plates and none of the 30,000 mixed roofs changed
+as drawn; the roofs whose figures depend on the pose went from 133 to 91
+of the 30,000 checked (42 are now the same in every pose, none came in);
+the five captured sets give every roof as before. Where the overhangs close only
 the mouth of a recess, what is left of it is a courtyard: the eaves run
 round it, the roof is the roof between the outline and the courtyard's
 eaves, and its planes fall into the courtyard as they fall outward (the
@@ -340,7 +344,15 @@ hand (`MODEL-012`). Before 2026-12-20 the ring closed at its starting
 point, so started at the point the hole touches it closed round the
 outside alone and the pieces stayed apart, and started elsewhere they
 were one face: plate 0/1/2469 had 21 faces as drawn and 14 mirrored (the
-plane of the north bay's east side in ten pieces or in one face). NUMBERS_FACES
+plane of the north bay's east side in ten pieces or in one face).
+Gate against the roofs before: of the 54,000 generated plates one more
+changed (0/1/2469, its face count, the plate oracle's verdict the same);
+of the 30,000 mixed roofs three changed their face count alone (2/21/582,
+2/21/2368, 2/22/1042, each with a face count that depended on the pose
+before and is the same in every pose now); the roofs whose figures
+depend on the pose went from 136 to 133 of the 30,000 checked (0/1/2469,
+2/3/725 and 2/3/2136 are now the same in every pose, and none came in);
+the five captured sets give every roof as before.
 
 DACAD's core takes a face's area from its edge list (`DEV-003`); the own
 core does not follow it.
@@ -1328,7 +1340,14 @@ eave has no plane", plate 1/1/5427, oracle below) or built with a plane
 of the house over the back's place inside the walls (plate 4/1/2388: a
 ridge `(2.875, 4.5)-(2.875, 5)` at 8.875 where the walls' roof has none,
 ridges 4.25 for 3.75; oracle below). Gate against the roofs before:
-NUMBERS_PLATES; NUMBERS_MIXED; NUMBERS_POSE; NUMBERS_CAPS.
+of the 54,000 generated plates 32 changed, 11 refused before and right
+now, one wrong before and right now (4/1/2388), four right before and
+after with other lines, 16 that the plate oracle does not judge (nine
+refused before and built now, three refused by another name, four built
+otherwise), and none right before and wrong or refused now; none of the
+30,000 mixed roofs changed; the roofs whose figures depend on the pose
+are the same 136 of the 30,000 checked; the five captured sets give every
+roof as before.
 Where the roof without such a side's overhang does not meet the rule
 above (it carries a plane, or the roof along it is not below its plane's
 start all along it), the side keeps its face and the roof is built with
