@@ -2832,13 +2832,16 @@ fn lying_on_each_other(
             // Two eaves within `DRAWN_EPS` of each other over more than
             // `DRAWN_EPS` are one line as drawn (review own-core-43
             // GAP-MATH-002, decided); any other two within `SURFACE_EPS`.
+            // Within is no more than `DRAWN_EPS` and `SURFACE_EPS`, so two
+            // eaves drawn exactly `DRAWN_EPS` apart are one in every pose
+            // (GAP-MATH-001, decided).
             let eaves = a.line.kind == LineKind::Eave && b.line.kind == LineKind::Eave;
             // (Of those, what is left of a line beyond the other's end,
             // no more than `DRAWN_EPS`, goes with it.)
             let near = |x: &Line, y: &Line| {
                 overlap(x, y).or_else(|| {
                     let len = x.length();
-                    overlap_within(x, y, DRAWN_EPS)
+                    overlap_within(x, y, DRAWN_EPS + SURFACE_EPS)
                         .filter(|&(lo, hi)| eaves && (hi - lo) * len > DRAWN_EPS)
                         .map(|(lo, hi)| {
                             (

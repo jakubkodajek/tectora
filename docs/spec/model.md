@@ -1775,6 +1775,12 @@ pitch. Two eaves within `DRAWN_EPS` of each other over more than
 one eave, and what is left of one beyond the other's end, no more than
 `DRAWN_EPS`, goes with it.
 
+Within a tolerance, in this rule, is no more than the tolerance and
+`SURFACE_EPS`: a roof drawn exactly the tolerance apart (two eaves 5 mm
+apart, a dormer end 5 mm above the roof) lies within it, so rounding,
+which differs from pose to pose, does not decide it (review own-core-43
+GAP-MATH-001, decided).
+
 The buildings may be given in any order: only what two roofs share is
 reported with the first of them.
 
@@ -1866,6 +1872,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_on_the_line_where_another_roof_rises_away_is_one_gutter_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_with_no_roof_left_beside_it_is_gone_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::two_eaves_of_two_roofs_a_micrometre_apart_are_one_eave_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::two_eaves_drawn_apart_exactly_drawn_eps_are_one_eave_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_gutter_whose_face_is_not_built_gives_way_to_the_wall_abutment_in_every_pose`
 - Oracle: `crates/tectora-roof/src/join.rs::of_two_verges_with_faces_as_large_the_lower_faces_stays`
 - Oracle: `crates/tectora-roof/src/join.rs::lines_side_by_side_over_less_than_drawn_stay_two`

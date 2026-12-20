@@ -3321,6 +3321,50 @@ fn two_eaves_of_two_roofs_a_micrometre_apart_are_one_eave_in_every_pose() {
     });
 }
 
+/// MODEL-018 (review own-core-43 GAP-MATH-001 and GAP-MATH-002, decided;
+/// seed 13386): two eaves exactly `DRAWN_EPS` apart are within it, so one
+/// eave, in every pose ("within" is no more than the tolerance and
+/// `SURFACE_EPS`, against rounding). A hip house of 10 x 9 m at 45 degrees
+/// from 3 m with 0.3 m overhangs: its south eave on y = -0.3 from x = -0.3
+/// to 10.3 at 3 m. A block of 4 x 5 m from (6.396, -0.295) at 30 degrees
+/// from 3 m, no overhang: its south eave on y = -0.295 from x = 6.396 to
+/// 10.396 at 3 m, 5 mm from the house's. The house's eave stays, 10.6 m;
+/// of the block's only what goes on past it, from x = 10.3 to 10.396:
+/// 0.096 m (it was 4 m in one pose, 0.096 in another).
+#[test]
+fn two_eaves_drawn_apart_exactly_drawn_eps_are_one_eave_in_every_pose() {
+    let p = job_of(
+        &[
+            &[
+                (0.0, 0.0, 45.0, 3.0, 0.3),
+                (10.0, 0.0, 45.0, 3.0, 0.3),
+                (10.0, 9.0, 45.0, 3.0, 0.3),
+                (0.0, 9.0, 45.0, 3.0, 0.3),
+            ],
+            &[
+                (6.396, -0.295, 30.0, 3.0, 0.0),
+                (10.396, -0.295, 30.0, 3.0, 0.0),
+                (10.396, 4.705, 30.0, 3.0, 0.0),
+                (6.396, 4.705, 30.0, 3.0, 0.0),
+            ],
+        ],
+        &[],
+    );
+    on_segment_in_every_pose(&p, (-0.3, -0.3, 3.0), (10.3, -0.3, 3.0), |pose, on| {
+        assert_eq!(on.len(), 1, "{pose}: {on:?}");
+        assert!((on["T"] - 10.6).abs() < 1e-6, "{pose}: {on:?}");
+    });
+    on_segment_in_every_pose(
+        &p,
+        (6.396, -0.295, 3.0),
+        (10.396, -0.295, 3.0),
+        |pose, on| {
+            assert_eq!(on.len(), 1, "{pose}: {on:?}");
+            assert!((on["T"] - 0.096).abs() < 1e-6, "{pose}: {on:?}");
+        },
+    );
+}
+
 /// MODEL-018 (review own-core-43 MATH-004, seed 52665): of a gutter and a
 /// wall abutment that lie on each other, the line whose faces are built
 /// beside it stays. A house at 35 degrees (t = tan 35) from 3 m, its east
