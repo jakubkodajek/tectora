@@ -4919,3 +4919,80 @@ fn a_dormer_overhang_is_hidden_only_where_the_other_dormer_has_a_roof() {
         },
     );
 }
+
+/// MODEL-018, MODEL-020 (review own-core-45 MATH-003; the harness job 4645
+/// with its second dormer moved into line, 0.24 mm, with the first): of two
+/// hipped dormers in line, the hips of the one whose front lies inside the
+/// other are in the other's cheek faces, one surface: no line. A gable
+/// house of 12 x 7 m at 25 degrees from 3 m with 0.3 m eave overhangs. Two
+/// hipped dormers, every roof at 45 degrees from 4.03 m without overhang,
+/// cheeks along e = (cos a, sin a), a = 1.5552814 rad, their bodies running
+/// along -e: the first with its front from F = (1.887, 0.948) square to
+/// the cheeks to W = F + 2 w (-sin a, cos a), w = 1.2001425 (W = (-0.513,
+/// 0.985) to 0.1 mm, as in the job), the second the same moved by 0.5 e.
+/// Their ridge ends R = (F + W) / 2 - w e. The lines on
+/// the second's front: its hips from its front corners to R, each sqrt 3 w
+/// long, the west one only from the gable x = 0 on: G = sqrt 3 w (1 +
+/// R_x / (R_x - W_x)), with the second's R and W. The first's hips lie in
+/// the second's cheeks: no more G. The cheeks' verges on the eave outline
+/// y = -0.3: the east one from the east wall to the ridge line, rising w
+/// over the plan run d = w / cos(a - 90 degrees) (the outline crosses the
+/// cheek at that angle), one line of sqrt(d^2 + w^2).
+#[test]
+fn hips_of_a_dormer_in_another_dormers_cheeks_are_no_lines() {
+    let a: f64 = 1.5552813889907622;
+    let e = (a.cos(), a.sin());
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 25.0, 3.0, 0.3),
+        (12.0, 0.0, 90.0, 3.0, 0.0),
+        (12.0, 7.0, 25.0, 3.0, 0.3),
+        (0.0, 7.0, 90.0, 3.0, 0.0),
+    ];
+    let dormer = |f: (f64, f64), w: (f64, f64)| -> Vec<DormerWall> {
+        vec![
+            (f.0, f.1, 45.0, 4.03, 0.0, Some(a)),
+            (f.0, f.1, 45.0, 4.03, 0.0, None),
+            (w.0, w.1, 45.0, 4.03, 0.0, Some(a + std::f64::consts::PI)),
+        ]
+    };
+    // The front square to the cheeks, 2.400285 m wide as in the job.
+    let w = 2.400285 / 2.0;
+    let f0 = (1.887, 0.948);
+    let w0 = (f0.0 - 2.0 * w * e.1, f0.1 + 2.0 * w * e.0);
+    let (f1, w1) = (
+        (f0.0 + 0.5 * e.0, f0.1 + 0.5 * e.1),
+        (w0.0 + 0.5 * e.0, w0.1 + 0.5 * e.1),
+    );
+    let (d0, d1) = (dormer(f0, w0), dormer(f1, w1));
+    let p = job_of(&[house], &[(&d0, w0), (&d1, w1)]);
+    let rx = (f1.0 + w1.0) / 2.0 - w * e.0;
+    let g = 3f64.sqrt() * w * (1.0 + rx / (rx - w1.0));
+    let d = w / (a - std::f64::consts::FRAC_PI_2).cos();
+    let os = (d * d + w * w).sqrt();
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let geo = generate_project(&q).expect("the own core calculates the roof");
+        let lines: Vec<_> = geo.iter().flat_map(|g| &g.lines).collect();
+        let total = |code: &str| -> f64 {
+            lines
+                .iter()
+                .filter(|l| l.dacad_code() == code)
+                .map(|l| l.length())
+                .sum()
+        };
+        assert!(
+            (total("G") - g).abs() < 1e-5,
+            "{pose}: G {}, want {g}",
+            total("G")
+        );
+        let n = lines
+            .iter()
+            .filter(|l| l.dacad_code() == "OS" && (l.length() - os).abs() < 1e-5)
+            .count();
+        assert_eq!(n, 1, "{pose}: {n} verges of {os} on the eave outline");
+    }
+}
