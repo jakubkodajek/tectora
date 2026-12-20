@@ -253,6 +253,7 @@ stored in.
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::arms_of_one_width`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::right_angled_outlines_with_hips_only`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::both_sides_of_a_notch_that_come_in_at_one_point_are_one_event_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plate_with_a_notch_whose_sides_come_in_at_one_point_is_one_roof_in_every_pose`
 
 ### MODEL-010 Lines are named by what meets in them
 
@@ -1335,6 +1336,12 @@ which no hand reading backs: whether that roof is right is open). Plate
 4/3/5000 is built in all 126 poses (105.89101, 0.93875 twice; 63 before).
 Gate against the roofs before: no plate changed; of 30,000 mixed roofs
 one, 2135, built as drawn before and now refused.
+Tried and not kept: two passes in one event, first the walls whose line
+a corner has reached, then those whose line a corner has passed; the
+second pass also brought in walls at that height that the event before
+had left to the next one, and 8 plates judged right were judged wrong
+(0/9/24, 0/1/1675, 4/1/5510 among them). Waiting only where a reached
+wall comes in at the same point, as built, changes no plate.
 
 Notch sides whose overhangs pass each other (math review own-core-43,
 MATH-004; one result in every pose built 2026-12-20, which reading is
@@ -1353,6 +1360,13 @@ the east notch of mixed roof 2/23/3085 (the south side's plane out since
 3.5, the north side still upright at 3.933 where their lines pass by
 0.05) is built 90.3207 in every pose, before and after. Gate against the
 roofs before: no plate and no mixed roof changed.
+Tried and not kept: nearest first alone left 3133 depending on the
+pose (the back turned the other way when the front was put in order,
+not when the sides came in). Not coming in beyond the end of the back
+for every passed side turned 73 plates from refused to built and judged
+wrong, and 1/1/153 from right to wrong; limited to sides beyond which the edge came in at that height
+it still refused mixed roof 2/23/3085, built in every pose before; with
+both eaves at that height, as built, nothing changed.
 
 Judged by the surface (math review own-core-42, MATH-005, 2026-12-20):
 the plate oracle above compared lines only, so a roof with the right

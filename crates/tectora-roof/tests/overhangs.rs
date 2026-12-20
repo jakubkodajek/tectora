@@ -5165,6 +5165,75 @@ fn both_sides_of_a_notch_that_come_in_at_one_point_are_one_event_in_every_pose()
     }
 }
 
+/// Plate 4/3/5000 (45 degrees, every plane at 6 on its wall line): a
+/// house `[0, 8] x [0, 6]` with a bay `[2, 4] x [-0.5, 0]` in the south,
+/// a notch `[7.5, 8] x [2, 2.5]` in the east, a recess `[3, 6] x [5.75,
+/// 6]` in the north and a bay `[-1, 0] x [2.5, 5.5]` in the west, twenty
+/// one walls with overhangs from 0 to 2.25. Mirrored it was refused (the
+/// overhang of a higher eave has no plane) where it is built as drawn:
+/// the east notch's sides come in at one point in one event (math review
+/// own-core-43, MATH-001), and which of them the sweep met first decided
+/// the roof. It is now one roof in every pose: built from every start,
+/// as drawn, mirrored and turned, with the same area, the same area
+/// roofed twice and the same lengths of every kind of line (left and
+/// right verges trading places in the mirror).
+#[test]
+fn a_plate_with_a_notch_whose_sides_come_in_at_one_point_is_one_roof_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (2.0, 0.0),
+        (2.0, -0.5),
+        (4.0, -0.5),
+        (4.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 2.0),
+        (7.5, 2.0),
+        (7.5, 2.5),
+        (8.0, 2.5),
+        (8.0, 6.0),
+        (6.0, 6.0),
+        (6.0, 5.75),
+        (3.0, 5.75),
+        (3.0, 6.0),
+        (0.0, 6.0),
+        (0.0, 5.5),
+        (-1.0, 5.5),
+        (-1.0, 2.5),
+        (0.0, 2.5),
+    ];
+    let over = [
+        0.25, 0.75, 0.5, 0.25, 0.4, 1.5, 0.0, 0.0, 0.75, 0.5, 0.0, 0.0, 2.0, 1.0, 0.5, 0.0, 0.0,
+        0.75, 2.25, 1.0, 0.0,
+    ];
+    let kinds = [Eave, Ridge, Hip, Valley, WallValley, VergeOblique, Break];
+    let figures = |r: &Roof, mirrored: bool| {
+        let (faces, outline) = plan(r);
+        let (left, right) = (r.length(VergeLeft), r.length(VergeRight));
+        let mut v = vec![r.area(), faces - outline];
+        v.extend(kinds.iter().map(|&k| r.length(k)));
+        v.extend(if mirrored {
+            [right, left]
+        } else {
+            [left, right]
+        });
+        v
+    };
+    let mut first: Option<(String, Vec<f64>)> = None;
+    for (pose, r, _, mirrored) in every_pose(&pts, &over) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let got = figures(&r, mirrored);
+        match &first {
+            None => first = Some((pose, got)),
+            Some((p0, want)) => {
+                for (g, w) in got.iter().zip(want) {
+                    assert!((g - w).abs() <= 1e-6, "{pose}: {got:?}, {p0}: {want:?}");
+                }
+            }
+        }
+    }
+}
+
 /// The notch of mixed roof 2/21/3133 with its sides' overhangs passing
 /// each other (math review own-core-43, MATH-004): the west side (60
 /// degrees, eave 3.5) on `x = 0.5`, the east side (30 degrees, eave 3.5)
