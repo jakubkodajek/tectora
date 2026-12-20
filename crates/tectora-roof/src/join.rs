@@ -2923,6 +2923,30 @@ fn seen(
                             locate(plan, p)
                         }
                     }));
+                    // A building whose roof over the point is one plane with
+                    // a face of the line's own, as drawn, is one surface with
+                    // it there and hides none of it: a line of a face that is
+                    // built is booked (review own-core-46 MATH-001: the
+                    // eave of a dormer under a copy of it moved along its
+                    // run, its face 0.026 mm above, went in every pose).
+                    let mut over = pb
+                        .faces
+                        .iter()
+                        .zip(&ats)
+                        .filter(|((plan, _), at)| plan.len() >= 3 && **at != Where::Outside)
+                        .peekable();
+                    if over.peek().is_some()
+                        && over.all(|((_, plane), _)| {
+                            mine.iter().any(|&fi| {
+                                parts
+                                    .get(me)
+                                    .and_then(|pa| pa.faces.get(fi))
+                                    .is_some_and(|f| one_plane(&f.1, plane, p))
+                            })
+                        })
+                    {
+                        return false;
+                    }
                     let at_walls = locate(&pb.walls, p);
                     let in_walls = at_walls == Where::Inside;
                     let on_walls = at_walls == Where::OnSide;

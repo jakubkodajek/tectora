@@ -5295,3 +5295,64 @@ fn a_strip_narrower_than_drawn_between_two_abutments_keeps_an_abutment() {
         }
     }
 }
+
+/// MODEL-018 (review own-core-46 MATH-001; the harness job 14649): a line
+/// of a face that is built is booked; a face of another dormer that is one
+/// surface as drawn with it does not hide it. A hip house of 14 x 7 m at
+/// 45 degrees from 3 m, no overhangs: its north plane `3 + (7 - y)`. Two
+/// gable dormers, cheeks at 55 degrees from 4.622 m with 0.2 m overhangs,
+/// their fronts from F = (11.357, 5.167) to (11.865, 7.513) and from
+/// (11.846, 5.061) to (12.354, 7.407): the second is the first moved
+/// 0.500357 m along the run and 0.018 mm sideways, so their south cheek
+/// faces are 0.026 mm apart in height, one surface as drawn. The first's
+/// south cheek eave runs 0.2 m outside its cheek wall, along u = (cos t,
+/// sin t), t = 2.9281615 rad (square to the front), level at 4.622 m: its
+/// face lies above the north plane from y = 7 - 1.622 = 5.378 on, to the
+/// house's eave y = 7, so the eave is 1.622 / sin t = 7.6577 m long, from
+/// (9.4392, 5.378) to (1.9553, 7). Before, the second's face 0.026 mm
+/// above it hid it in every pose and the face beside it was whole. So
+/// too with no overhangs, the eave then on the cheek wall's foot, which
+/// the second's wall stands on: the second's solid hid it.
+#[test]
+fn an_eave_under_another_dormers_face_in_one_surface_with_its_own_stays_in_every_pose() {
+    let (t, ft): (f64, f64) = (2.9281614620751406, 6.069754115664933);
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 45.0, 3.0, 0.0),
+        (14.0, 0.0, 45.0, 3.0, 0.0),
+        (14.0, 7.0, 45.0, 3.0, 0.0),
+        (0.0, 7.0, 45.0, 3.0, 0.0),
+    ];
+    let (f0, g0, f1, g1) = (
+        (11.357, 5.167),
+        (11.865, 7.513),
+        (11.846, 5.061),
+        (12.354, 7.407),
+    );
+    for ov in [0.2, 0.0] {
+        let dormer = |f: (f64, f64), g: (f64, f64)| -> Vec<DormerWall> {
+            vec![
+                (f.0, f.1, 55.0, 4.622, ov, Some(ft)),
+                (f.0, f.1, 90.0, 4.622, 0.0, None),
+                (g.0, g.1, 55.0, 4.622, ov, Some(t)),
+            ]
+        };
+        let (d0, d1) = (dormer(f0, g0), dormer(f1, g1));
+        let p = job_of(&[house], &[(&d0, g0), (&d1, g1)]);
+        // The eave line: the south cheek wall through F moved `ov` away
+        // from the front's other end.
+        let n = ((g0.0 - f0.0), (g0.1 - f0.1));
+        let k = ov / (n.0 * n.0 + n.1 * n.1).sqrt();
+        let o = (f0.0 - n.0 * k, f0.1 - n.1 * k);
+        let u = (t.cos(), t.sin());
+        let at = |y: f64| (o.0 + u.0 * (y - o.1) / u.1, y);
+        let (a, b) = (at(5.378), at(7.0));
+        let len = 1.622 / t.sin();
+        on_segment_in_every_pose(&p, (a.0, a.1, 4.622), (b.0, b.1, 4.622), |pose, on| {
+            let e = on.get("T").copied().unwrap_or(0.0);
+            assert!(
+                (e - len).abs() < 1e-5,
+                "ov = {ov}, {pose}: {on:?}, want T {len}"
+            );
+        });
+    }
+}
