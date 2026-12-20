@@ -1025,10 +1025,10 @@ fn a_dormer_beside_its_building_has_no_roof_there_and_says_so() {
 /// `z = 3 + t (9 - y)`, the ridge on y = 4.5. The dormer's ridge at
 /// x = 9.6 lies at 7 m (6 + 1 at 45 degrees) and meets the south plane
 /// carried on past the ridge at y = 4 / t; the north plane lies there at
-/// `3 + t (9 - 4 / t)`, so the dormer's end stands `8 - 9 t` = 1.698126 m
+/// `3 + t (9 - 4 / t)`, so the dormer's end stands `8 - 9 t` = 1.698132 m
 /// above it: `DormerEndAboveRoof` with that height; its top, 7 m, stands
 /// above the house's ridge `3 + 4.5 t` by `4 - 4.5 t` = 0.849066 m:
-/// `DormerAboveRoof` with that (before, 26481f63, it said 1.698126, the
+/// `DormerAboveRoof` with that (before, 26481f63, it said 1.698132, the
 /// end's height); `DormerBesideBuilding` with the width 0.6 m (x from 10
 /// to 10.6).
 #[test]
@@ -3289,6 +3289,45 @@ fn a_line_running_into_walls_at_a_small_angle_ends_where_it_crosses_them_in_ever
     on_segment_in_every_pose(&p, (2.6, 1.872, 5.443), (9.2, 1.872, 5.443), |pose, on| {
         assert!((on["T"] - (8.993 - x_c)).abs() < 1e-6, "{pose}: {on:?}");
     });
+}
+
+/// MODEL-020 (review own-core-43 mutant O01): a dormer with a sliver of
+/// roof above its host has a roof. A gable house of 12 x 8 m at 45
+/// degrees from 3 m (south plane `3 + y`); a gable dormer with its front
+/// on y = 1 from x = 4 to 6, cheeks at 45 degrees from `e`, running north.
+/// Its roof `e + 1 - |x - 5|` lies above the south plane where `|x - 5| <
+/// e - 2 - y`, a triangle 2 (e - 3) wide at the front and e - 3 long: at
+/// e = 3.05 its plan is 0.05² = 0.0025 m², 0.003536 m² at 45 degrees
+/// (times sqrt 2): no `DormerWithoutRoof`. At e = 2.99 its ridge stays
+/// under the plane: `DormerWithoutRoof` with the front's width, 2 m.
+#[test]
+fn a_dormer_with_a_sliver_of_roof_has_a_roof() {
+    use tectora_core::check::WarningKind;
+    for (e, want) in [(3.05, None), (2.99, Some(2.0))] {
+        let p = job_of(
+            &[&[
+                (0.0, 0.0, 45.0, 3.0, 0.0),
+                (12.0, 0.0, 45.0, 3.0, 0.0),
+                (12.0, 8.0, 45.0, 3.0, 0.0),
+                (0.0, 8.0, 45.0, 3.0, 0.0),
+            ]],
+            &[(&gable_dormer((4.0, 1.0), (6.0, 1.0), e), (6.0, 1.0))],
+        );
+        let g = generate_project(&p).expect("the own core calculates the roof");
+        let without: Vec<f64> = g
+            .iter()
+            .flat_map(|g| &g.warnings)
+            .filter(|w| w.kind == WarningKind::DormerWithoutRoof)
+            .map(|w| w.value)
+            .collect();
+        match want {
+            None => assert!(without.is_empty(), "{e}: {without:?}"),
+            Some(v) => assert!(
+                without.len() == 1 && (without[0] - v).abs() < 1e-9,
+                "{e}: {without:?}"
+            ),
+        }
+    }
 }
 
 /// The lengths per code of the lines with both ends within `tol` of the

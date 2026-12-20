@@ -3566,6 +3566,60 @@ mod tests {
     /// stays whole and no strip is cut. Before, the hip's first piece lost
     /// that stretch to the valley (the turned chimney side beside a dormer
     /// valley of capture R2_0610).
+    /// MODEL-018 (review own-core-43 mutant J07): of a left and a right
+    /// verge of two buildings on one line, their faces as large as built,
+    /// the lower face's verge stays. A left verge of building 0 and a right
+    /// verge of building 1 from (0, 0, 3) to (0, 4, 5); both faces 10 m²,
+    /// their middles at 5 m and 4 m: building 1's verge stays, 4.472136 m
+    /// (sqrt(16 + 4)), and building 0's goes.
+    #[test]
+    fn of_two_verges_with_faces_as_large_the_lower_faces_stays() {
+        let (a, b) = ([0.0, 0.0, 3.0], [0.0, 4.0, 5.0]);
+        let lines = vec![
+            line(0, LineKind::VergeLeft, a, b),
+            line(1, LineKind::VergeRight, a, b),
+        ];
+        let kept = lying_on_each_other(&[], lines, &[Some((10.0, 5.0)), Some((10.0, 4.0))]);
+        assert_eq!(kept.len(), 1, "{kept:?}");
+        assert_eq!((kept[0].part, kept[0].line.kind), (1, LineKind::VergeRight));
+    }
+
+    /// MODEL-018 (review own-core-43 mutant J12): lines of two buildings
+    /// that run side by side over less than `DRAWN_EPS` are one only where
+    /// they lie on each other. A valley of building 0 from (0, 0, 3) to
+    /// (1, 0, 3.5) and a hip of building 1 from (0.997, 0.002, 3.4985) to
+    /// (2, 0.002, 4): they share 3 mm along x, 2 mm apart in plan: two
+    /// lines, both whole.
+    #[test]
+    fn lines_side_by_side_over_less_than_drawn_stay_two() {
+        let lines = vec![
+            line(0, LineKind::Valley, [0.0, 0.0, 3.0], [1.0, 0.0, 3.5]),
+            line(1, LineKind::Hip, [0.997, 0.002, 3.4985], [2.0, 0.002, 4.0]),
+        ];
+        let of = [(0, None), (1, None)];
+        let (kept, strips) = side_by_side(lines.clone(), &of);
+        assert_eq!(kept, lines);
+        assert!(strips.is_empty(), "{strips:?}");
+    }
+
+    /// MODEL-018 (review own-core-43 mutant J15): of two lines of one
+    /// building and kind side by side within `DRAWN_EPS`, the line its
+    /// roof has alone stays and the one where a face of it ends on another
+    /// goes. A ridge building 0 has alone from (0, 0, 5) to (4, 0, 5) and a
+    /// ridge where its face 2 ends on another building, 2 mm beside it,
+    /// from (0, 0.002, 5) to (4, 0.002, 5): the first stays, 4 m, the
+    /// second goes.
+    #[test]
+    fn of_two_lines_of_one_building_beside_each_other_its_own_stays() {
+        let lines = vec![
+            line(0, LineKind::Ridge, [0.0, 0.0, 5.0], [4.0, 0.0, 5.0]),
+            line(0, LineKind::Ridge, [0.0, 0.002, 5.0], [4.0, 0.002, 5.0]),
+        ];
+        let of = [(0, None), (0, Some(2))];
+        let (kept, _) = side_by_side(lines.clone(), &of);
+        assert_eq!(kept, vec![lines[0].clone()]);
+    }
+
     #[test]
     fn lines_that_meet_and_run_apart_in_pieces_are_not_side_by_side() {
         let at = |a: [f64; 3], b: [f64; 3], t: f64| {

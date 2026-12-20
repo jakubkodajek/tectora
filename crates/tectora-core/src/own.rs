@@ -2610,10 +2610,11 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
 /// wherever the join parted them and whatever faces lie beside each piece
 /// (MODEL-025; review own-core-43 MATH-005 and MATH-007). The count of a
 /// code is then its straight lines; its length is unchanged but for the
-/// gaps of up to `PIECE_EPS` the join left between the pieces. Pieces that
-/// lie over each other are taken as one line too (a line left doubled
-/// counts once here). Each line stays where its first piece was in the
-/// list. The ends are paired by a sweep in x, so the work grows with the
+/// gaps of up to `PIECE_EPS` the join left between the pieces. A piece
+/// that lies over another rather than going on from its end is not
+/// joined to it; joined to both through a third piece, the set is one line
+/// from its lowest to its highest end (a piece left doubled counts once).
+/// Each line stays where its first piece was in the list. The ends are paired by a sweep in x, so the work grows with the
 /// pairs of ends within `PIECE_EPS`, not with all pairs of lines.
 fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
     use tectora_roof::join::PIECE_EPS;
@@ -3951,6 +3952,24 @@ mod tests {
         let whole = whole_roof_lines(lines);
         assert_eq!(whole.len(), 1, "{whole:?}");
         assert!((whole[0].length() - 2.0).abs() < 1e-6, "{whole:?}");
+    }
+
+    /// MODEL-025 (review own-core-43 mutant O07): a piece that lies over
+    /// another rather than going on from its end is not joined to it.
+    /// Eaves (0,0,0)-(1,0,0) and (0,0,0)-(0.5,0,0): two lines, 1 m and
+    /// 0.5 m (the second is a double the join left, not a piece of the
+    /// first), not one line of 1 m.
+    #[test]
+    fn a_piece_lying_over_another_is_not_joined_to_it() {
+        let eave = |a: [f64; 3], b: [f64; 3]| RoofLine::new(LineKind::Eave, a, b);
+        let lines = vec![
+            eave([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
+            eave([0.0, 0.0, 0.0], [0.5, 0.0, 0.0]),
+        ];
+        let whole = whole_roof_lines(lines);
+        assert_eq!(whole.len(), 2, "{whole:?}");
+        let total: f64 = whole.iter().map(RoofLine::length).sum();
+        assert!((total - 1.5).abs() < 1e-12, "{whole:?}");
     }
 
     /// MATH-005, MODEL-025: a plan with many holes is cut into outlines

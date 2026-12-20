@@ -1864,6 +1864,9 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_with_no_roof_left_beside_it_is_gone_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::two_eaves_of_two_roofs_a_micrometre_apart_are_one_eave_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_gutter_whose_face_is_not_built_gives_way_to_the_wall_abutment_in_every_pose`
+- Oracle: `crates/tectora-roof/src/join.rs::of_two_verges_with_faces_as_large_the_lower_faces_stays`
+- Oracle: `crates/tectora-roof/src/join.rs::lines_side_by_side_over_less_than_drawn_stay_two`
+- Oracle: `crates/tectora-roof/src/join.rs::of_two_lines_of_one_building_beside_each_other_its_own_stays`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::what_a_chimney_takes_of_a_strip_not_built_is_not_listed`
 
 ### MODEL-019 Chimneys, openings and roof windows
@@ -2172,6 +2175,7 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_above_the_roof_over_less_than_drawn_is_no_finding`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_leaving_another_dormer_at_its_corner_is_as_high_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_top_is_told_against_the_building_top_it_covers`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_with_a_sliver_of_roof_has_a_roof`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wall_abutment_on_the_wall_a_dormer_ends_on_stays_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wall_abutment_under_the_overhang_a_dormer_stands_on_stays_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_line_running_into_walls_at_a_small_angle_ends_where_it_crosses_them_in_every_pose`
@@ -2461,7 +2465,9 @@ roof what lies over the other's eave outline.
 
 So is a line: in the result a roof line is whole. Pieces of one code in
 one part that lie on one straight line in space (within `PIECE_EPS` of
-the longer one's line) and share an end (within `PIECE_EPS`) are one line;
+the longer one's line) and share an end (within `PIECE_EPS`), the one
+going on from the other's end, are one line (a piece lying over another
+is not a piece of it);
 a piece shorter than that lies on every line through its end, so it
 joins one line and never two that meet at an angle (pieces are one only
 where the longest of each lie on one line). `PIECE_EPS` (10 µm) is the one
@@ -2499,4 +2505,5 @@ joined buildings came in three pieces and counted three.
 - Oracle: `crates/tectora-core/src/own.rs::a_piece_shorter_than_a_micrometre_joins_no_two_lines_at_an_angle`
 - Oracle: `crates/tectora-core/src/own.rs::a_line_is_measured_along_its_longest_piece`
 - Oracle: `crates/tectora-core/src/own.rs::pieces_of_a_line_micrometres_apart_are_one_line`
+- Oracle: `crates/tectora-core/src/own.rs::a_piece_lying_over_another_is_not_joined_to_it`
 - Oracle: `crates/tectora-roof/src/join.rs::pieces_of_a_valley_a_fraction_of_a_micrometre_apart_are_one_valley`
