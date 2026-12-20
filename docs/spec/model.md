@@ -1401,6 +1401,19 @@ refused. Plate 4/3/1625 (oracle above) was built from 2 of its 20 starts
 and is refused by name from every one. Of the five captured sets one roof
 changes: 3D_TIF_O's valleys 3.814038 to 3.814059 (the value from its
 other starts before; DACAD 3.8077).
+The hand is still read where the front is cleaned up and woken in the
+order it runs: in `wake` the front is walked once from its first corner
+and changed at once, and of edges coming in at one point after waiting
+those at the same distance go in the order of their numbers; in `reduce`
+sides without length go and folded sides close in the order of the
+front, and a step its two neighbours could both pass over goes to the one
+before it; in `normalize` the first of several pinches parts the front,
+and in `take_over` planes alike by every key go to the last of the run
+(the upright face to the first); in `settle` loops are joined in the
+order they come. Tried 2026-12-20 and not kept: the step that both
+neighbours could pass over going to the one `take_over` would choose
+(the one before it where they are alike) changed no plate, no mixed roof
+and no case of the pose check.
 
 Judged by the surface (math review own-core-42, MATH-005, 2026-12-20):
 the plate oracle above compared lines only, so a roof with the right
