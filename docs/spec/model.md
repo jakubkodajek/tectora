@@ -1982,7 +1982,12 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   strip's two sides are one line, the other roof's. A face narrowing to a
   corner of more than a degree is no strip (its two sides meet at an end
   of what they share), and a strip no wider than `PIECE_EPS` is the
-  join's rounding, not drawn. So a dormer's cheek strip left 0.1 mm wide
+  join's rounding, not drawn. Nor is a strip both of whose sides end on
+  another roof, wall or the host (a face between two abutments drawn
+  closer than `DRAWN_EPS`): taken out, it took both abutments with it and
+  left no line between the two roofs (the harness job 62, two
+  abutments 3 mm apart); what is booked there is what the lines side
+  by side above give. So a dormer's cheek strip left 0.1 mm wide
   beside the verge overhang of another dormer above it has no eave and
   no abutment, as with no strip (the harness job 68743: 1.81 m of eave
   and 1.87 m of front abutment came and went with 0.1 mm of sideways
@@ -2242,6 +2247,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_line_keeps_its_roof_where_its_face_narrows_to_a_corner_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_strip_narrower_than_drawn_left_beside_another_dormers_overhang_has_no_lines`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::hips_of_a_dormer_drawn_beside_another_dormers_cheeks_are_no_lines`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_strip_narrower_than_drawn_between_two_abutments_keeps_an_abutment`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_eave_on_the_wall_of_a_higher_building_is_a_rear_abutment_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_overhang_under_another_buildings_overhang_from_another_height_keeps_its_eave`
 

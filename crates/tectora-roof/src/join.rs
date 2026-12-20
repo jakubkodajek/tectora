@@ -1194,7 +1194,7 @@ fn joined(
             for b in 0..parts.len() {
                 let _ = cut_by(parts, &kept, a, fi, b, &mut pieces, &mut marks);
             }
-            without_narrow_strips(&mut pieces);
+            without_narrow_strips(&mut pieces, &marks);
             kept[a][fi] = pieces
                 .iter()
                 .map(|p| p.iter().map(|(q, _)| (*q, Tag::Inner)).collect())
@@ -1786,8 +1786,10 @@ fn cut_by(
 /// At least one of the two sides is one the join made: a face's own
 /// outline is its building's roof (MODEL-001 to MODEL-017). A strip no
 /// wider than `PIECE_EPS` is the join's rounding, not drawn: the lines
-/// where faces meet are found along it.
-fn without_narrow_strips(pieces: &mut Vec<Poly>) {
+/// where faces meet are found along it. Nor is a strip both of whose
+/// sides end on another roof, wall or the host: between two abutments the
+/// lines side by side decide.
+fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Tag)]) {
     // A degree (MODEL-018: a face narrowing to a corner of more than a
     // degree on a line keeps its roof there).
     const CORNER_SIN: f64 = 0.017_452_406_437_283_51;
@@ -1797,7 +1799,23 @@ fn without_narrow_strips(pieces: &mut Vec<Poly>) {
         a: V2,
         b: V2,
         own: bool,
+        /// Where the face ends on another roof, wall or its host.
+        ends: bool,
     }
+    // A side lies on a mark of where the face ends on something.
+    let ends_on = |q: V2, r: V2| {
+        marks.iter().any(|&(ma, mb, tag)| {
+            let Some(u) = (mb - ma).unit() else {
+                return false;
+            };
+            let len = (mb - ma).len();
+            let (s, t) = (u.dot(q - ma), u.dot(r - ma));
+            matches!(tag, Tag::Plane(..) | Tag::Wall(..) | Tag::Host)
+                && u.cross(q - ma).abs() <= 4.0 * POINT_EPS
+                && u.cross(r - ma).abs() <= 4.0 * POINT_EPS
+                && s.max(t).min(len) - s.min(t).max(0.0) > POINT_EPS
+        })
+    };
     let boxes: Vec<[f64; 4]> = pieces.iter().map(span).collect();
     let mut out: Vec<Side> = Vec::new();
     for (i, p) in pieces.iter().enumerate() {
@@ -1830,10 +1848,12 @@ fn without_narrow_strips(pieces: &mut Vec<Poly>) {
             let mut at = 0.0;
             for (lo, hi) in cover.into_iter().chain([(len, len)]) {
                 if lo - at > POINT_EPS {
+                    let (a, b) = (q + u * at, q + u * lo.min(len));
                     out.push(Side {
-                        a: q + u * at,
-                        b: q + u * lo.min(len),
+                        a,
+                        b,
                         own: tag == Tag::Own,
+                        ends: tag != Tag::Own && ends_on(a, b),
                     });
                 }
                 at = at.max(hi);
@@ -1882,7 +1902,7 @@ fn without_narrow_strips(pieces: &mut Vec<Poly>) {
             if along > 0.0 && on(si, sj) && on(sj, si) {
                 let (x, y) = (find(&mut root, i), find(&mut root, j));
                 root[x.max(y)] = x.min(y);
-            } else if along < 0.0 && !(si.own && sj.own) {
+            } else if along < 0.0 && !(si.own && sj.own) && !(si.ends && sj.ends) {
                 pairs.push((i, j));
             }
         }

@@ -5241,3 +5241,57 @@ fn a_dormer_overhang_under_another_buildings_overhang_from_another_height_keeps_
         );
     });
 }
+
+/// MODEL-018 (review own-core-45 GAP-MATH-002, decided; the harness job
+/// 62): a strip narrower than `DRAWN_EPS` between two abutments is not
+/// taken out with both of them. A gable house of 12 x 9 m at 35 degrees
+/// from 3 m, no overhang: its south plane `3 + y tan 35`. Two shed
+/// dormers with upright cheeks and no overhang, fronts on y = 1 drawn
+/// westwards (so they run south, to the house's eave y = 0), roofs at 15
+/// degrees from 4.8 m, A from x = 3 to 5 and B from 5 + g to 7, g = 3 mm
+/// and 1 mm: the house's roof between them is a strip g wide. A's east
+/// cheek stands on the house's plane from (5, 0, 3) to (5, 1, 3 + tan 35):
+/// an abutment sqrt(1 + tan^2 35) = 1.220775 m long, and B's west one the
+/// same g beside it. Within 6 mm of A's east cheek's foot there is
+/// abutment over that whole length and no other line, in every pose. The
+/// strip rule as first built took the house's strip away with both
+/// abutments and left no line between the two dormers.
+#[test]
+fn a_strip_narrower_than_drawn_between_two_abutments_keeps_an_abutment() {
+    use std::f64::consts::FRAC_PI_2;
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 35.0, 3.0, 0.0),
+        (12.0, 0.0, 90.0, 3.0, 0.0),
+        (12.0, 9.0, 35.0, 3.0, 0.0),
+        (0.0, 9.0, 90.0, 3.0, 0.0),
+    ];
+    let t35 = 35f64.to_radians().tan();
+    let len = (1.0 + t35 * t35).sqrt();
+    assert!((len - 1.220775).abs() < 1e-6);
+    let shed = |x0: f64, x1: f64| -> Vec<DormerWall> {
+        vec![
+            (x1, 1.0, 90.0, 4.8, 0.0, Some(FRAC_PI_2)),
+            (x1, 1.0, 15.0, 4.8, 0.0, None),
+            (x0, 1.0, 90.0, 4.8, 0.0, Some(3.0 * FRAC_PI_2)),
+        ]
+    };
+    for g in [3e-3, 1e-3] {
+        let (a, b) = (shed(3.0, 5.0), shed(5.0 + g, 7.0));
+        let p = job_of(&[house], &[(&a, (3.0, 1.0)), (&b, (5.0 + g, 1.0))]);
+        for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+            let q = if pose == "drawn" {
+                p.clone()
+            } else {
+                in_pose(&p, pose)
+            };
+            let geo = generate_project(&q).expect("the own core calculates the roof");
+            let (pa, pb) = (posed_point((5.0, 0.0), pose), posed_point((5.0, 1.0), pose));
+            let on = near_segment(&geo, [pa.0, pa.1, 3.0], [pb.0, pb.1, 3.0 + t35], 6e-3);
+            let ws = on.get("WS").copied().unwrap_or(0.0);
+            assert!(
+                ws >= len - 1e-5 && on.keys().all(|k| k == "WS"),
+                "g = {g}, {pose}: {on:?}, want WS over {len}"
+            );
+        }
+    }
+}
