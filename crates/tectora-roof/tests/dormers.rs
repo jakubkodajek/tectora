@@ -183,7 +183,12 @@ fn a_dormer_on_the_eave_takes_the_eave_under_its_front() {
 /// `sqrt(3)` each. The house's ridge is gone between the cheeks (2 m). The
 /// south plane runs up along the cheeks to the ridge (`4 * sqrt(2)` each),
 /// the north plane up to them from where they end to the ridge
-/// (`0.5 * sqrt(2)` each).
+/// (`0.5 * sqrt(2)` each). Beyond the ridge the dormer's ends stand above
+/// the north plane (`z = 10 - y`), 1 m at `y = 5.5` and 3 m at `y = 6.5`:
+/// the upright faces under them stand on that plane along
+/// `(5, 5.5, 4.5)-(6, 6.5, 3.5)` and `(7, 5.5, 4.5)-(6, 6.5, 3.5)`,
+/// `sqrt(3)` each, and a roof that ends at the foot of an upright face
+/// ends in an abutment (MODEL-020).
 #[test]
 fn a_dormer_above_the_ridge_ends_on_the_plane_it_stands_on() {
     let j = with(&[
@@ -196,7 +201,7 @@ fn a_dormer_above_the_ridge_ends_on_the_plane_it_stands_on() {
     close("ridge", j.length(Ridge), 10.0 + 5.5);
     close("eave", j.length(Eave), 24.0 + 9.0);
     close("WV", j.length(WallFront), 2.0);
-    close("WS", j.length(WallValley), 8.0 * R2 + R2);
+    close("WS", j.length(WallValley), 8.0 * R2 + R2 + 2.0 * 3f64.sqrt());
 }
 
 /// A dormer on an overhang that a lower roof runs under (MODEL-017): the

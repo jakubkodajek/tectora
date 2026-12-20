@@ -2573,6 +2573,17 @@ its face (the face falls away from it), and the roof carries
 above the roof under it (m), told and measured on the same roof, the
 roof as built with the other dormers, over the stretches that stand more
 than `DRAWN_EPS` above it: the height of the upright face the user sees.
+The foot of that upright face, where it stands on the roof below it
+(whatever roof that is: of its building, of another building or of
+another dormer), is a wall abutment along its whole length, from where
+the end comes off that roof, on a stretch of the end that stands more
+than `DRAWN_EPS` above it, booked once: `WS` where it
+slopes; level, `WV` where the roof below falls away from the face and `WH`
+where it falls toward it, as round a chimney (decided, review own-core-45
+GAP-MATH-004 and own-core-47 section 6a; the review's job `abut60078`:
+0.4080 m on the second building's face, 1.1129 m on the house's north
+plane and 4.2762 m on its east plane, all `WS`;
+`own_joined.rs::the_foot_of_a_dormer_end_above_the_roof_is_a_wall_abutment_in_every_pose`).
 A stretch shorter than `DRAWN_EPS` is no end above the roof as drawn and
 gives no finding (a stub of 0.44 mm was told as 0.46 m in one pose; and
 measured on the building's roof without other dormers the finding gave a
@@ -2760,6 +2771,7 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_covered_by_another_has_roof_of_its_own_and_no_finding`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wall_abutment_on_the_side_of_a_dormer_solid_stays_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_exactly_drawn_eps_above_the_roof_is_no_end_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::the_foot_of_a_dormer_end_above_the_roof_is_a_wall_abutment_in_every_pose`
 
 ### MODEL-021 A wall without length is a plane from a point
 

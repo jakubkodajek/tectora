@@ -252,6 +252,10 @@ pub(crate) enum Tag {
     Block(usize),
     /// Where a dormer meets the plane of the roof it stands on.
     Host,
+    /// Where a dormer's solid ends on the plane of the roof it stands on:
+    /// the upright face under an end above the roof (MODEL-020). The
+    /// dormer's part.
+    End(usize),
 }
 
 /// A convex polygon, counter-clockwise; the tag names the side that starts
@@ -286,7 +290,7 @@ fn clip_meeting(poly: &Poly, n: V2, c: f64, tag: Tag) -> Poly {
     let m = out.len();
     for i in 0..m {
         let (a, b) = (out[i].0, out[(i + 1) % m].0);
-        if matches!(out[i].1, Tag::Wall(..) | Tag::Inner)
+        if matches!(out[i].1, Tag::Wall(..) | Tag::Inner | Tag::End(..))
             && (n.dot(a) - c).abs() <= POINT_EPS
             && (n.dot(b) - c).abs() <= POINT_EPS
         {
@@ -800,9 +804,10 @@ fn prepare(k: usize, b: &Building<'_>, above: Option<Plane>) -> Result<Part, Roo
     }
     if let Some(host) = &above {
         for (gi, (_, plane)) in faces.iter().enumerate() {
-            for set in [&mut whole, &mut solid, &mut strip] {
+            for set in [&mut whole, &mut strip] {
                 set[gi] = above_host(&set[gi], plane, host, Tag::Inner);
             }
+            solid[gi] = above_host(&solid[gi], plane, host, Tag::End(k));
         }
     }
     let eaves = clean(&b.roof.outline);
@@ -1294,7 +1299,7 @@ fn joined(
                             named_whole = Some((lk, LineKind::Valley));
                             (if level { lk } else { LineKind::Valley }, a)
                         }
-                        Tag::Wall(b, _) => {
+                        Tag::Wall(b, _) | Tag::End(b) => {
                             let lk = if plane.g.dot(into) > 0.0 {
                                 LineKind::WallRear
                             } else {
@@ -1820,8 +1825,33 @@ fn cut_by(
         for cutter in &cutters {
             let m = cutter.len();
             for i in 0..m {
-                if matches!(cutter[i].1, Tag::Plane(..) | Tag::Wall(..)) {
-                    marks.push((cutter[i].0, cutter[(i + 1) % m].0, cutter[i].1));
+                let (p, q) = (cutter[i].0, cutter[(i + 1) % m].0);
+                match cutter[i].1 {
+                    Tag::Plane(..) | Tag::Wall(..) => marks.push((p, q, cutter[i].1)),
+                    // The upright face under the dormer's end stands on this
+                    // face where the end comes off it, on a stretch that
+                    // rises more than `DRAWN_EPS` above it (MODEL-020): its
+                    // foot is a wall abutment.
+                    Tag::End(_) => {
+                        if let Some(host) = &pb.above {
+                            let h = |v: V2| host.at(v) - plane.at(v) - SURFACE_EPS;
+                            let (hp, hq) = (h(p), h(q));
+                            if hp.max(hq) > DRAWN_EPS {
+                                let cut = |k: f64| p + (q - p) * k;
+                                let (a, b) = if hp > 0.0 && hq > 0.0 {
+                                    (p, q)
+                                } else if hp > 0.0 {
+                                    (p, cut(hp / (hp - hq)))
+                                } else {
+                                    (cut(hp / (hp - hq)), q)
+                                };
+                                if (b - a).len() > POINT_EPS {
+                                    marks.push((a, b, cutter[i].1));
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
                 }
             }
             if all_without(pieces, cutter) {
@@ -1881,8 +1911,10 @@ fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Tag)]) -> Vec
             let u = (mb - ma).unit()?;
             let len = (mb - ma).len();
             let (s, t) = (u.dot(q - ma), u.dot(r - ma));
-            (matches!(tag, Tag::Plane(..) | Tag::Wall(..) | Tag::Host)
-                && u.cross(q - ma).abs() <= 4.0 * POINT_EPS
+            (matches!(
+                tag,
+                Tag::Plane(..) | Tag::Wall(..) | Tag::End(..) | Tag::Host
+            ) && u.cross(q - ma).abs() <= 4.0 * POINT_EPS
                 && u.cross(r - ma).abs() <= 4.0 * POINT_EPS
                 && s.max(t).min(len) - s.min(t).max(0.0) > POINT_EPS)
                 .then_some(tag)

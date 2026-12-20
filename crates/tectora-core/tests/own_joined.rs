@@ -5502,6 +5502,43 @@ fn a_valley_beside_a_strip_taken_of_a_dormer_drawn_along_another_stays() {
     });
 }
 
+/// MODEL-020 (decided, review own-core-45 GAP-MATH-004, own-core-47 6a):
+/// the foot of the upright face under a dormer end above the roof is a
+/// wall abutment. A gable house of 10 x 8 m at 45 degrees from 3 m: its
+/// south plane `3 + y`, its north plane `11 - y`, the ridge y = 4 at 7 m.
+/// A shed dormer with upright cheeks on x = 4 and 6, its front on y = 2
+/// with its eave at 6.5 m, its roof `6.5 + (y - 2) tan 20` rising north,
+/// stands on the south plane and ends on it, carried on past the ridge,
+/// where `6.5 + (y - 2) tan 20 = 3 + y`: y_e = (3.5 - 2 tan 20) / (1 - tan
+/// 20) = 4.358380, at 7.358380, 0.716760 m above the north plane (11 - y_e
+/// = 6.641620). The upright face under that end stands on the north plane
+/// from x = 4 to 6, level, the north plane falling away from it: a front
+/// abutment `WV` of 2 m, and no other line on its foot.
+#[test]
+fn the_foot_of_a_dormer_end_above_the_roof_is_a_wall_abutment_in_every_pose() {
+    use std::f64::consts::FRAC_PI_2;
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 45.0, 3.0, 0.0),
+        (10.0, 0.0, 90.0, 3.0, 0.0),
+        (10.0, 8.0, 45.0, 3.0, 0.0),
+        (0.0, 8.0, 90.0, 3.0, 0.0),
+    ];
+    let shed: &[DormerWall] = &[
+        (4.0, 2.0, 90.0, 6.5, 0.0, Some(3.0 * FRAC_PI_2)),
+        (4.0, 2.0, 20.0, 6.5, 0.0, None),
+        (6.0, 2.0, 90.0, 6.5, 0.0, Some(FRAC_PI_2)),
+    ];
+    let p = job_of(&[house], &[(shed, (6.0, 2.0))]);
+    let t = 20f64.to_radians().tan();
+    let y = (3.5 - 2.0 * t) / (1.0 - t);
+    let z = 11.0 - y;
+    assert!((y - 4.358380).abs() < 1e-6 && (3.0 + y - z - 0.716760).abs() < 1e-6, "{y}");
+    on_segment_in_every_pose(&p, (4.0, y, z), (6.0, y, z), |pose, on| {
+        let wv = on.get("WV").copied().unwrap_or(0.0);
+        assert!((wv - 2.0).abs() < 1e-5 && on.len() == 1, "{pose}: {on:?}, want WV 2");
+    });
+}
+
 /// MODEL-018 (decided; the harness job 89580): lines within `DRAWN_EPS`
 /// are one line where it is asked whether a line is level. The house and
 /// dormers of the test above, with fronts overhanging 0.2 m: the first
