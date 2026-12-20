@@ -2370,8 +2370,7 @@ fn an_outline_whose_walls_touch_is_refused_as_input() {
             let mut ws = walls(&pts, &vec![(eave(45.0, 3.0), over); n]);
             ws.rotate_left(start);
             match tectora_roof::roof(&ws) {
-                Err(tectora_roof::RoofError::Input(s))
-                    if s == "the walls cross or touch each other" => {}
+                Err(tectora_roof::RoofError::Input("the walls cross or touch each other")) => {}
                 other => panic!(
                     "overhang {over}, from wall {start}: {:?}",
                     other.map(|r| r.area())
