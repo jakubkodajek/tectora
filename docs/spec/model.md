@@ -2409,10 +2409,11 @@ decided: the harness job 87665, a dormer whose front runs square to a
 ridge with its middle on it, took the north plane as drawn and the south
 one turned;
 `own_joined.rs::a_dormer_on_a_ridge_whose_front_faces_down_neither_plane_is_refused_in_every_pose`).
-Open: the decision says on the ridge within `DRAWN_EPS`; the core asks
-it of the probe on the faces' border, as before, because within
-`DRAWN_EPS` a dormer drawn 3 mm off a hip on the plane its front does
-not face down would change host (own-core-39 MATH-002's job). That plane counts beyond its face, also past the ridge: there it
+On the ridge means on the faces' border, as for the faces there
+(decided, joins round eleven): within `DRAWN_EPS` of it 255 harness jobs
+were refused, and a dormer drawn 3 mm off a hip on the plane its front
+does not face down changed host (own-core-39 MATH-002's job,
+`own_joined.rs::a_dormer_end_above_the_roof_is_named_as_a_whole_in_every_pose`). That plane counts beyond its face, also past the ridge: there it
 still ends the dormer's roof. Where the line in which a dormer face ends
 on its host plane lies on the roof of its building (the buildings' faces
 without dormers, and the other dormers' faces), it is a valley (or a
