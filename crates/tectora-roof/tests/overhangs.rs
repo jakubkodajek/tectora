@@ -5536,3 +5536,102 @@ fn a_side_two_planes_in_one_line_could_take_goes_to_the_nearer_in_every_pose() {
         assert_eq!(r.faces.len(), 3, "{pose}: faces");
     }
 }
+
+/// The height of the lowest face over the plan point `(x, y)`, from the
+/// plane through its outline (Newell's normal); `None` where no face
+/// with a plan lies over it.
+fn height_at(r: &Roof, x: f64, y: f64) -> Option<f64> {
+    r.faces
+        .iter()
+        .filter_map(|f| {
+            let p = &f.polygon;
+            let n = p.len();
+            let mut inside = false;
+            let mut nm = [0.0; 3];
+            for i in 0..n {
+                let (a, b) = (p[i], p[(i + 1) % n]);
+                if (a[1] > y) != (b[1] > y) && x < a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1])
+                {
+                    inside = !inside;
+                }
+                nm[0] += (a[1] - b[1]) * (a[2] + b[2]);
+                nm[1] += (a[2] - b[2]) * (a[0] + b[0]);
+                nm[2] += (a[0] - b[0]) * (a[1] + b[1]);
+            }
+            if !inside || nm[2].abs() <= 1e-9 {
+                return None;
+            }
+            let c = p[0];
+            Some(c[2] - (nm[0] * (x - c[0]) + nm[1] * (y - c[1])) / nm[2])
+        })
+        .min_by(f64::total_cmp)
+}
+
+/// Mixed roof 2/1/2960: a house `[0, 6] x [0, 6]` with a bay `[6, 6.5] x
+/// [2, 4]` in the east. The house wall south of the bay `(6, 1)-(6, 2)`
+/// (45 degrees, eave 3.5, overhang 0.5) and the bay's front `(6.5, 2)-(6.5,
+/// 4)` (45 degrees, eave 3, overhang 0.5) carry one plane in space,
+/// `z = 10 - x`: 3.5 on `x = 6.5`, 3 on `x = 7`. The house wall north of
+/// the bay `(6, 4)-(6, 6)` (45 degrees, eave 4, overhang 0.5) has the plane
+/// `10.5 - x`, half a metre higher, and stands on its wall line `x = 6` from 4 to
+/// 4.5; the house wall `(6, 0)-(6, 1)` (eave 3.5, overhang 2.5) has `12 - x`
+/// and stands to 6. At 4 the plane `10 - x` is on `x = 6` over the bay and
+/// over the south wall's own line, where that wall's plane starts: it has
+/// not come in over that wall, so no higher building lies behind it there,
+/// and it goes on west over the house (`MODEL-017`). Every other plane is
+/// higher at `(5.9, 3)` (the west `4 + 6.4·tan 30 = 7.7`, the south 7.5 and `3.5 + 4.5·tan 30 = 6.1`,
+/// the north `3.5 + 3.8·tan 60 = 10.1`, the house wall north of the bay
+/// 4.6), so the roof there is at `10 - 5.9 = 4.1`, and no wall front stands
+/// on `x = 6`. As drawn the run was judged by the bay's plane, the last of
+/// the two in the order of the front, which had come in: the north wall's
+/// upright face went on across the bay to 4.5 (a wall front 3.1 long, area
+/// 76.9795); mirrored and turned by the house wall's plane, which had not
+/// (area 77.3269).
+#[test]
+fn planes_alike_in_one_line_are_judged_together_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 1.0),
+        (6.0, 2.0),
+        (6.5, 2.0),
+        (6.5, 4.0),
+        (6.0, 4.0),
+        (6.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let defs = [
+        (eave(30.0, 3.5), 1.5),
+        (eave(45.0, 4.0), 0.5),
+        (eave(45.0, 3.5), 2.5),
+        (eave(45.0, 3.5), 0.5),
+        (eave(45.0, 3.5), 0.3),
+        (eave(45.0, 3.0), 0.5),
+        (eave(45.0, 3.5), 0.8),
+        (eave(45.0, 4.0), 0.5),
+        (eave(60.0, 3.5), 0.8),
+        (eave(30.0, 4.0), 0.5),
+    ];
+    let mut area = None;
+    for (pose, r, f, _) in every_pose_of(&pts, &defs) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let (x, y) = f(5.9, 3.0);
+        let z = height_at(&r, x, y);
+        assert!(
+            z.is_some_and(|z| (z - 4.1).abs() <= 1e-9),
+            "{pose}: height {z:?}"
+        );
+        assert!(
+            r.length(WallFront) <= 1e-9,
+            "{pose}: wall front {}",
+            r.length(WallFront)
+        );
+        let a = *area.get_or_insert(r.area());
+        assert!(
+            (r.area() - a).abs() <= 1e-6 * a,
+            "{pose}: area {} for {a}",
+            r.area()
+        );
+    }
+}

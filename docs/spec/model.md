@@ -364,6 +364,7 @@ such drawings for the drawn `k` instead of measuring them.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::notch_sides_of_two_pitches_that_come_in_at_one_point_give_one_roof_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::notch_sides_whose_overhangs_pass_each_other_give_one_result_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_side_two_planes_in_one_line_could_take_goes_to_the_nearer_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::planes_alike_in_one_line_are_judged_together_in_every_pose`
 
 ### MODEL-013 One table of tolerances
 
@@ -1437,9 +1438,8 @@ those at the same distance go in the order of their numbers; in `reduce`
 sides without length go and folded sides close in the order of the
 front, and a step its two neighbours could both pass over goes to the one
 before it; in `normalize` the first of several pinches parts the front,
-and in `take_over` the plane that goes on is the last of the run of
-those alike by every key, which decides whether it has arrived (the
-upright face to the first); in `settle` loops are joined in the
+and in `take_over` the upright face that ends a plane is the first of
+the run; in `settle` loops are joined in the
 order they come. Tried 2026-12-20 and not kept: the step that both
 neighbours could pass over going to the one `take_over` would choose
 (the one before it where they are alike) changed no plate, no mixed roof
@@ -1459,6 +1459,18 @@ figures too (area 99.4693 to 99.5236, those of its mirror image before);
 decision. Of the other two 2/23/3101 has one face less and 2/21/3950
 changes below 1e-4. No plate right before is wrong or refused, and no
 mixed roof built before is refused.
+Planes alike by every key were judged by the last of them in the order of
+the front: whether the plane had come in over its own wall up to walls
+that stand back, and whether those lie on both sides of it. They are now
+judged together: the plane has come in only where each of them has, and
+the walls that stand back lie before the first of them and after the last
+(mixed roof 2/1/2960: the plane `10 - x` of a bay's front and of the house
+wall beside it, which starts on that wall's line; as drawn the bay's,
+which had come in, ended it on the house wall line and a wall front stood
+across the bay, mirrored and turned the house wall's, which had not, let it
+go on). No plate and no mixed roof of
+the gate (54,000 and 30,000) changes; of the 140 roofs the pose check
+found depending on the pose, 2/1/2960 and 2/3/2994 no longer do.
 
 Judged by the surface (math review own-core-42, MATH-005, 2026-12-20):
 the plate oracle above compared lines only, so a roof with the right

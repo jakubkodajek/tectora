@@ -1612,9 +1612,29 @@ impl State {
                     && e.profile.slope_after(z) <= 0.0
                     && e.profile.next_knot(z).is_some()
             };
-            let at = run.iter().position(|&k| k == best).unwrap_or(0);
-            let between =
-                run[..at].iter().any(|&k| upright(k)) && run[at + 1..].iter().any(|&k| upright(k));
+            // Planes alike by every key lie in one line here and are one
+            // plane in space from here on: they are judged together, not
+            // by the last of them in the order of the front, which the
+            // hand of the outline decides (MODEL-012). The plane has come
+            // in only where each of them has, and the walls that stand
+            // back lie on both sides of all of them.
+            let tied: Vec<usize> = run
+                .iter()
+                .copied()
+                .filter(|&k| {
+                    self.edge(l[k].e).profile.slope_after(z) > 0.0
+                        && order(self, k, plain) == std::cmp::Ordering::Equal
+                })
+                .collect();
+            let group: Vec<usize> = if best == plain {
+                tied.clone()
+            } else {
+                vec![best]
+            };
+            let first = run.iter().position(|k| group.contains(k)).unwrap_or(0);
+            let last = run.iter().rposition(|k| group.contains(k)).unwrap_or(first);
+            let between = run[..first].iter().any(|&k| upright(k))
+                && run[last + 1..].iter().any(|&k| upright(k));
             let stands = run
                 .iter()
                 .copied()
@@ -1628,30 +1648,18 @@ impl State {
                     let (a, b) = (key(x), key(y));
                     a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1))
                 });
-            let arrived = {
-                let e = self.edge(l[best].e);
+            let arrived = group.iter().all(|&k| {
+                let e = self.edge(l[k].e);
                 e.profile.slope_before(z) > 0.0 && e.profile.offset(z) >= e.over - POINT_EPS
-            };
+            });
             let best = match stands {
                 Some(s) if arrived && between => s,
                 _ => best,
             };
-            // Planes alike by every key lie in one line here and are one
-            // plane in space from here on. A side that ends goes to the one
-            // of them nearest to it along the line, then to the one with the
-            // longer side, not to the last in the order of the front, which
-            // the hand of the outline decides (MODEL-012).
-            let alike: Vec<usize> = if best == plain {
-                run.iter()
-                    .copied()
-                    .filter(|&k| {
-                        self.edge(l[k].e).profile.slope_after(z) > 0.0
-                            && order(self, k, best) == std::cmp::Ordering::Equal
-                    })
-                    .collect()
-            } else {
-                vec![best]
-            };
+            // A side that ends goes to the one of the planes alike nearest
+            // to it along the line, then to the one with the longer side,
+            // not to the last in the order of the front (MODEL-012).
+            let alike: Vec<usize> = if best == plain { tied } else { vec![best] };
             let span = |k: usize| {
                 let (a, b) = (u.dot(front[k].p), u.dot(front[(k + 1) % n].p));
                 (a.min(b), a.max(b))
