@@ -4931,3 +4931,102 @@ fn of_two_notch_sides_only_the_one_its_roof_closes_below_loses_its_overhang_in_e
         );
     }
 }
+
+/// Plate 1/1/5494 (45 degrees, every eave at `6 - overhang`) with the bay
+/// front's overhang 0.001 and 0: the bay `[0.5, 1] x [-0.25, 0]` west of
+/// which the house wall `(0.25, 0)-(0.5, 0)` has no overhang and `(0, 0)-
+/// (0.25, 0)` one of 2.5. The bay's west plane `5.5 + x` (overhang 1.5)
+/// reaches the step `x = 0.25` at 5.75, where the main plane `6 + y` is at
+/// `y = -0.25`, the line of the front. With an overhang of 0.001 the
+/// front's eave line `y = -0.251` leaves the step a millimetre of length
+/// there and the west wall comes in on it: above the walls the bay has
+/// its ridge `(0.75, 0)-(0.75, 0.25)` at 6.25 (the front's hips meet
+/// 0.25 inside it; the main plane is at 6.25 at `y = 0.25`) and the valley
+/// `(0.5, 0, 6)-(0.75, 0.25, 6.25)`. With an overhang of 0 the step has
+/// just lost its length at that height: a step of no length is the corner
+/// itself, and the wall comes in at that corner, `(0.25, -0.25)` at 5.75,
+/// where the line of the front and that of the main plane meet on its
+/// line, with the same roof above the walls (math review own-core-42,
+/// MATH-002); before, the roof was built without the bay's west plane.
+#[test]
+fn a_passed_wall_whose_step_has_no_length_where_its_line_reaches_it_comes_in_at_the_corner() {
+    let pts = [
+        (0.0, 0.0),
+        (0.25, 0.0),
+        (0.5, 0.0),
+        (0.5, -0.25),
+        (1.0, -0.25),
+        (1.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 8.0),
+        (0.0, 8.0),
+    ];
+    for front in [0.001, 0.0] {
+        let over = [2.5, 0.0, 1.5, front, 1.5, 0.01, 0.5, 1.5, 1.5];
+        let defs: Vec<_> = over.iter().map(|&o| (eave(45.0, 6.0 - o), o)).collect();
+        for (pose, r, f, _) in every_pose_of(&pts, &defs) {
+            let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+            for (kind, a, b) in [
+                (Ridge, [0.75, 0.0, 6.25], [0.75, 0.25, 6.25]),
+                (Valley, [0.5, 0.0, 6.0], [0.75, 0.25, 6.25]),
+            ] {
+                let (pa, pb) = (f(a[0], a[1]), f(b[0], b[1]));
+                assert!(
+                    covered(&r, kind, [pa.0, pa.1, a[2]], [pb.0, pb.1, b[2]]),
+                    "{pose}: front {front}: no {kind:?} {a:?}-{b:?}"
+                );
+            }
+        }
+    }
+}
+
+/// MODEL-017: a passed wall that waits to come in with an edge in line
+/// does not come in at a corner where the edges it waits between meet in
+/// line while its own plane is still upright there: it waits for the step
+/// (plate 4/1/4406 of the plate probe, refused by an attempt at MATH-002
+/// of math review own-core-42 that let it come in there). The house `[0,
+/// 10] x [0, 6]` with a bay `[6, 8] x [6, 6.25]` north; the bay's west
+/// wall (overhang 1, eave 5) waits beside `(6, 6)-(5, 6)` (overhang 0.25),
+/// which is one plane with `(5, 6)-(0, 6)` (overhang 1.5); at 4.75 the
+/// line of `(5, 6)-(0, 6)` meets the bay's north eave line `y = 7.25`, where
+/// the west wall is still upright below its eave. 45 degrees, eaves at
+/// `6 - overhang`: every plane is at 6 on its wall line. Above the walls the
+/// roof without overhangs: the house's ridge `(3, 3)-(7, 3)` at 9 and the
+/// hips from its corners; the bay's fronts close at offset 1, where its
+/// west and east sides (0.25 long, `z = x` and `z = 14 - x`) meet on `x =
+/// 7`: the ridge `(7, 5)-(7, 5.25)` at 7, the hips from `(6, 6.25)` and
+/// `(8, 6.25)` and the valleys from `(6, 6)` and `(8, 6)` to its ends.
+#[test]
+fn a_passed_wall_still_upright_where_the_edges_beside_it_meet_in_line_waits_for_the_step() {
+    let pts = [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 3.0),
+        (10.0, 6.0),
+        (8.0, 6.0),
+        (8.0, 6.25),
+        (6.0, 6.25),
+        (6.0, 6.0),
+        (5.0, 6.0),
+        (0.0, 6.0),
+        (0.0, 3.0),
+    ];
+    let over = [3.0, 0.25, 0.5, 1.5, 1.0, 0.5, 1.0, 1.0, 0.25, 1.5, 0.5, 0.0];
+    walls_lines_in_every_pose(
+        &pts,
+        &over,
+        &[
+            (Ridge, [3.0, 3.0, 9.0], [7.0, 3.0, 9.0]),
+            (Hip, [0.0, 0.0, 6.0], [3.0, 3.0, 9.0]),
+            (Hip, [10.0, 0.0, 6.0], [7.0, 3.0, 9.0]),
+            (Hip, [10.0, 6.0, 6.0], [7.0, 3.0, 9.0]),
+            (Hip, [0.0, 6.0, 6.0], [3.0, 3.0, 9.0]),
+            (Ridge, [7.0, 5.0, 7.0], [7.0, 5.25, 7.0]),
+            (Hip, [6.0, 6.25, 6.0], [7.0, 5.25, 7.0]),
+            (Hip, [8.0, 6.25, 6.0], [7.0, 5.25, 7.0]),
+            (Valley, [6.0, 6.0, 6.0], [7.0, 5.0, 7.0]),
+            (Valley, [8.0, 6.0, 6.0], [7.0, 5.0, 7.0]),
+        ],
+    );
+}

@@ -1041,23 +1041,37 @@ other lines (92 of them right before and after, the eave added; 2 wrong
 before and after), none right wrong or refused, no mixed and no captured
 roof changed.
 
-Open (math review own-core-42, MATH-002; decided: the wall comes in where
-the step has just lost its length, a step of no length being the corner
-itself, and until then the roof is refused by name, never built without
-it): on plate 1/1/5494 with the bay front's overhang 0 the bay's west
-plane reaches the step `x = 0.25` at 5.75 just as the step loses its
-length (the front is upright on `y = -0.25` to 6), the wall never comes
-in, and the roof is built without its plane (no bay ridge `(0.75, 0)-
-(0.75, 0.25)` at 6.25; with the overhang 0.001 it is right). Tried
-2026-12-19 and not kept: refusing ("the overhang of a higher eave has no
-plane") wherever a wall waiting to come in on a step is still waiting at
-the end of a sweep refused 5494 so, but on the plates also 27 right ones
-(138 wrong ones and 59 refused ones refused, 6 mixed roofs changed, 5 of
-them built to refused), because such a wall also waits on in the sweep
-of one height where it has its face from another (0/1/5202); asking also
-that it has no strip in that sweep left the 27. Letting it come in at the
-corner it has reached, where the edges it waits between meet, changed
-nothing on 5494 (not traced further).
+A passed wall that waits to come in with an edge in line (on the step
+between the two) comes in where that step has just lost its length at its
+line, a step of no length being the corner itself: where the edges it
+waits between meet in line on its line, at a corner its plane has reached,
+and only where its own plane has come out below that height (math review
+own-core-42, MATH-002, decided 2026-12-19). While its plane is still
+upright there it waits for the step. On plate 1/1/5494 with the bay
+front's overhang 0 the bay's west plane `5.5 + x` (overhang 1.5) reaches
+the step `x = 0.25` at 5.75 just as the step loses its length (the front
+is upright on `y = -0.25` to 6): the wall comes in at `(0.25, -0.25)` at
+5.75 and the bay has its ridge `(0.75, 0)-(0.75, 0.25)` at 6.25 and the
+valley `(0.5, 0, 6)-(0.75, 0.25, 6.25)`, as with the overhang 0.001.
+Until 2026-12-20 the wall never came in there and the roof was built
+without its plane (area 114.540621, the front's plane from `x = 0.25`,
+ridge `(0.5, 0.25)-(0.5, 0.5)` at 6.5). Tried and not kept: letting every
+such wall come in at the corner it has reached refused 22 right plates
+("the overhang of a higher eave has no plane", 4/1/4406: the bay's west
+wall, still upright below its eave at 5, came in at 4.75 where the house
+wall in line and the bay's north wall meet); asking also that the two
+edges be in line refused the same 22. Earlier (2026-12-19) refusing
+wherever such a wall is still waiting at the end of a sweep refused 27
+right plates. Gate against the roofs before, judged by the surface inside
+the walls (every sample of a grid of 0.083 m inside the walls under
+exactly one face, at `6 +` its Chebyshev distance to the outline, and the
+plan of the faces the eave outline plus what is roofed twice): 29 of
+54,000 plates wrong to right (none in a closed recess), none right to
+wrong or refused, 43 changed in all (12 of them with every notch closed
+by its overhangs, which the oracle does not judge); none of 30,000 mixed
+roofs and none of the captured roofs changed; of the 125 pose-dependent
+roofs of the pose check 124 still are and 0/3/1583 (one of the 29) is
+now one roof in every pose, no new one.
 
 Open, to be decided (math review own-core-42, GAP-MATH-001 to 003; not
 built):
@@ -1447,6 +1461,8 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::of_two_notch_sides_only_the_one_its_roof_closes_below_loses_its_overhang_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::the_plane_that_takes_the_place_of_a_step_has_its_eave_on_the_steps_top`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::the_plane_that_takes_the_place_of_a_step_beside_a_narrow_bay_has_its_eave_on_the_steps_top`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_passed_wall_whose_step_has_no_length_where_its_line_reaches_it_comes_in_at_the_corner`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_passed_wall_still_upright_where_the_edges_beside_it_meet_in_line_waits_for_the_step`
 - Oracle: `crates/tectora-roof/tests/points.rs::an_eave_millimetres_below_another_is_no_lower_roof_under_its_overhang`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::own_core_differs_from_dacad_only_where_listed`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wing_plane_millimetres_under_the_house_overhang_is_one_plane_with_it`

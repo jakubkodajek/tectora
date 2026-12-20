@@ -662,7 +662,15 @@ impl State {
                         let f = self.edge(w.edge);
                         let gap = f.n.dot(l[i].p) - f.k(z);
                         let reached = gap.abs() <= POINT_EPS;
-                        (w.with.is_none()
+                        // One that comes in with an edge in line comes in
+                        // here only where the step between the two has
+                        // just lost its length at its line and its own
+                        // plane has come out below this height: it comes
+                        // in sloping at the corner the step leaves. While
+                        // it stands upright it waits for the step.
+                        let sloping = f.profile.slope_after(z) > 0.0
+                            && f.profile.first_knot().is_some_and(|k| k < z - HEIGHT_EPS);
+                        ((w.with.is_none() || (reached && in_line && sloping))
                             && w.before == before
                             && w.after == l[i].e
                             && (reached || (in_line && gap > 0.0)))
