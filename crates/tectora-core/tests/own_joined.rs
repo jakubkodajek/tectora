@@ -4678,6 +4678,7 @@ fn pieces_of_a_line_that_overlap_are_one_line_in_every_pose() {
 ///   (`4 + t (4.2 - x)` - `4.4 + t (3.2 - x)` = t - 0.4): no island of
 ///   overhang beyond the gutter, no verge, eave or abutment there (each
 ///   0.2 m or 0.244 m before).
+///
 /// The same as drawn, moved, turned, turned by 90 degrees and mirrored.
 #[test]
 fn a_dormer_overhang_under_another_dormers_roof_is_not_built_in_every_pose() {
