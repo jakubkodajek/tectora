@@ -341,6 +341,15 @@ and the ridge between them then rises by millimetres; it is covered as a
 ridge. Only the name follows this; the line's ends, its length and the faces
 are the planes' own.
 
+Two planes whose eaves are out of parallel by so little that, over the
+line where they close, the one's side is off the other's by no more than
+a point (`POINT_EPS`) close in that line like two parallel ones: it is a
+ridge, in every pose (decided 2026-12-20; math review own-core-46,
+MATH-006: a house with one corner raised 2e-8 to 1e-7 m, or with a step
+wall that short in a side, had no ridge, because its two sides were not
+parallel to `PARALLEL_EPS` yet closed at one point). Gate against the roofs before: none of 54,000
+plates and 30,000 mixed roofs changed.
+
 One edge is one line. Where two planes meet in a ridge on the line of a
 wall that stands back, the top of that wall's upright face in a sweep
 below the overhangs is that ridge, not a shed top as well (until
@@ -359,6 +368,7 @@ total the same; the captured roofs are the same.
 - Oracle: `crates/tectora-core/tests/own_cases.rs::verge_sides_do_not_depend_on_the_way_round`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_ridge_between_eaves_a_centimetre_out_of_parallel`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_ridge_on_the_line_of_a_wall_that_stands_back_is_booked_once_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_ridge_between_eaves_out_of_parallel_by_less_than_a_point_is_kept_in_every_pose`
 
 ### MODEL-011 A face is one plane piece and its area is its polygon's
 

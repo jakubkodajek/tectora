@@ -6301,3 +6301,46 @@ fn a_recess_or_courtyard_narrower_than_drawn_eps_is_closed_in_every_pose() {
         }
     }
 }
+
+/// Math review own-core-46, MATH-006 (MODEL-010, decided 2026-12-20): two
+/// eaves out of parallel by less than a point over the ridge between them
+/// still close in that ridge, in every pose. The house `[0, 8] x [0, 6]`
+/// with its south-east corner raised by `d` (or a step wall `d` long
+/// halfway along the south side, which is no wall, `MODEL-021`); every
+/// wall 45 degrees, eave 3, overhang 0.5. The eave outline is the
+/// rectangle `[-0.5, 8.5] x [-0.5, 6.5]` to within `d`: its hipped roof
+/// has area `9·7·√2 = 63·√2`, eaves `2·(9 + 7) = 32`, four hips each from
+/// an eave corner up to `3.5` above it, `3.5·√3` long, and the ridge
+/// `9 - 7 = 2` long at `3 + 3.5`. The south plane is out of parallel with
+/// the north one by `d / 8`, so its two hips' tops are `2·d/8` apart in
+/// height: less than a point. Before, for `d` from 1e-8 to 1e-7 the front
+/// closed without the ridge (the two sides not parallel to `PARALLEL_EPS`,
+/// yet ending at one point), and the roof had no ridge.
+#[test]
+fn a_ridge_between_eaves_out_of_parallel_by_less_than_a_point_is_kept_in_every_pose() {
+    let s2 = 2f64.sqrt();
+    let quads =
+        [2e-8, 5e-8, 9e-8, 3e-7, 1e-6].map(|d| vec![(0.0, 0.0), (8.0, d), (8.0, 6.0), (0.0, 6.0)]);
+    let step = vec![
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 9e-8),
+        (8.0, 9e-8),
+        (8.0, 6.0),
+        (0.0, 6.0),
+    ];
+    for pts in quads.iter().chain([&step]) {
+        let defs: Vec<_> = pts.iter().map(|_| (eave(45.0, 3.0), 0.5)).collect();
+        for (pose, r, _, _) in every_pose_of(pts, &defs) {
+            let r = r.unwrap_or_else(|e| panic!("{pts:?}, {pose}: {e:?}"));
+            let mut k = Case::new(format!("{pts:?}, {pose}"));
+            k.eq("area", r.area(), 63.0 * s2);
+            k.len(&r, Eave, 32.0);
+            k.len(&r, Hip, 4.0 * 3.5 * 3f64.sqrt());
+            k.len(&r, Ridge, 2.0);
+            let mut rep = Report::default();
+            rep.add(k);
+            rep.finish("ridge between eaves out of parallel by less than a point");
+        }
+    }
+}

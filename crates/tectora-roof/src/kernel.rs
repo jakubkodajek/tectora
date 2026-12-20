@@ -1384,11 +1384,17 @@ impl State {
                 let j = (i + 1) % n;
                 let k = (j + 1) % n;
                 let (la, lb) = ((l[j].p - l[i].p).len(), (l[k].p - l[j].p).len());
-                if la <= POINT_EPS || lb <= POINT_EPS || !opposite(self.run(l, i), self.run(l, j)) {
+                let over = la.min(lb);
+                // Two sides close in one line when they point opposite
+                // ways and the shorter one's far end is off the other's
+                // line by no more than a point (MODEL-010).
+                let (ra, rb) = (self.run(l, i), self.run(l, j));
+                let closes = opposite(ra, rb)
+                    || (ra.dot(rb) < 0.0 && ra.cross(rb).abs() * over <= POINT_EPS);
+                if la <= POINT_EPS || lb <= POINT_EPS || !closes {
                     i += 1;
                     continue;
                 }
-                let over = la.min(lb);
                 self.out.tops.push(Top {
                     a: l[i].e,
                     b: l[j].e,
