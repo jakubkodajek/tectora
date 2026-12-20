@@ -5502,6 +5502,65 @@ fn a_valley_beside_a_strip_taken_of_a_dormer_drawn_along_another_stays() {
     });
 }
 
+/// MODEL-018 (decided; the harness job 67): the line on a side of a strip
+/// taken out goes to the face beyond the strip's other side. A gable house
+/// of 10 x 7 m at 25 degrees from 3 m. A shed dormer C with upright cheeks
+/// on x = 4.234 and 5.234, its front on y = 2.093 with a 0.2 m overhang, its
+/// roof `5.165 + (2.293 - y) tan 15` falling to its eave y = 2.293. A gable
+/// dormer A with cheeks at 45 degrees from 5.165 m, its east cheek wall on
+/// x = 4.235: its face `5.165 + (4.235 - x)`, its front on y = 2.093 with
+/// a 0.2 m overhang; and B, A drawn 0.2 m along its run (front y = 2.293),
+/// in the same plane. C's wall takes A's face to x <= 4.234 up to y =
+/// 2.093; beyond it C's overhang lies above A's front overhang between x =
+/// 4.234 and 4.235 until it comes down to 5.166, at y1 = 2.293 - 0.001 /
+/// tan 15 = 2.2892679. There B's roof, within its walls, is a strip 1 mm
+/// wide between A's face and B's eave x = 4.235, narrower than drawn: taken.
+/// A's face then ends level at 5.166 on x = 4.234 from y = 2.093 to y1,
+/// falling to it: an eave of y1 - 2.093 = 0.1962679 m, and none on x =
+/// 4.235 beside it.
+#[test]
+fn an_eave_on_a_strip_taken_goes_to_the_face_beyond_it_in_every_pose() {
+    use std::f64::consts::FRAC_PI_2;
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 25.0, 3.0, 0.0),
+        (10.0, 0.0, 90.0, 3.0, 0.0),
+        (10.0, 7.0, 25.0, 3.0, 0.0),
+        (0.0, 7.0, 90.0, 3.0, 0.0),
+    ];
+    let (up, down) = (Some(FRAC_PI_2), Some(3.0 * FRAC_PI_2));
+    let shed: &[DormerWall] = &[
+        (5.234, 2.093, 90.0, 5.165, 0.0, up),
+        (5.234, 2.093, 15.0, 5.165, 0.2, None),
+        (4.234, 2.093, 90.0, 5.165, 0.0, down),
+    ];
+    let gable = |y: f64| -> Vec<DormerWall> {
+        vec![
+            (4.235, y, 45.0, 5.165, 0.0, up),
+            (4.235, y, 90.0, 5.165, 0.2, None),
+            (3.235, y, 45.0, 5.165, 0.0, down),
+        ]
+    };
+    let (a, b) = (gable(2.093), gable(2.293));
+    let p = job_of(
+        &[house],
+        &[
+            (shed, (4.234, 2.093)),
+            (&a, (3.235, 2.093)),
+            (&b, (3.235, 2.293)),
+        ],
+    );
+    let y1 = 2.293 - 0.001 / 15f64.to_radians().tan();
+    let len = y1 - 2.093;
+    assert!((len - 0.1962679).abs() < 1e-7, "{len}");
+    on_segment_in_every_pose(&p, (4.234, 2.093, 5.166), (4.234, y1, 5.166), |pose, on| {
+        let t = on.get("T").copied().unwrap_or(0.0);
+        assert!((t - len).abs() < 1e-5, "{pose}: {on:?}, want T {len}");
+    });
+    on_segment_in_every_pose(&p, (4.235, 2.093, 5.165), (4.235, y1, 5.165), |pose, on| {
+        assert!(on.get("T").is_none(), "{pose}: {on:?}, want no T beside");
+    });
+}
+
 /// MODEL-018 (review own-core-47 MATH-002; the harness job 65765): the
 /// one-surface-across-a-gap test changes its answer only where a cut is
 /// made, and a face narrowing to a corner of more than a degree is no gap.

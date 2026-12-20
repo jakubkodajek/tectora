@@ -2188,6 +2188,16 @@ strip of it the first one's face left beside the house was taken, and
 the first one's valley with the house, 8.0614 m, lay under the second's
 solid, so the face edge had no line in any pose;
 `own_joined.rs::a_valley_beside_a_strip_taken_of_a_dormer_drawn_along_another_stays`).
+Where the strip's other side is a cut that is no line, with a face of the
+roof beyond it, the line on the strip's side goes over to that face's
+edge, in that face's plane, as far as nothing else books it there; where
+the other side is an edge of the roof or itself a line, nothing goes over
+(decided; the harness job 67: a shed dormer with upright cheeks 1 mm
+beside the cheek wall of a gable dormer, and a second gable dormer drawn
+0.2 m along the first in one plane with it, whose cheek keeps a strip
+1 mm wide under the shed's front overhang; taken, its eave of 0.1963 m is
+booked on the first one's face edge, which had no line;
+`own_joined.rs::an_eave_on_a_strip_taken_goes_to_the_face_beyond_it_in_every_pose`).
 Of two buildings, and of a dormer and another building, overhangs from eaves at two heights still cut nothing. Two eaves of two
 buildings on one line, facing each other, are one gutter. A face that
 ends on another building's wall exactly where the roof that starts from
@@ -2380,6 +2390,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_eave_on_the_wall_of_a_higher_building_is_a_rear_abutment_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_under_another_dormers_face_in_one_surface_with_its_own_stays_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_valley_beside_a_strip_taken_of_a_dormer_drawn_along_another_stays`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_on_a_strip_taken_goes_to_the_face_beyond_it_in_every_pose`
 - Oracle: `crates/tectora-roof/src/join.rs::a_gutter_with_a_piece_at_a_valleys_corner_keeps_its_name`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_verge_beside_a_face_narrowing_to_a_corner_is_whole_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_overhang_under_another_buildings_overhang_from_another_height_keeps_its_eave`

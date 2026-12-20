@@ -1174,6 +1174,12 @@ fn joined(
     // line, its name as a whole and the other's face it meets.
     type Found = (usize, usize, usize, Line, Named, Option<(usize, usize)>);
     let mut found: Vec<Found> = Vec::new();
+    // Of the lines found, those a strip taken out carried to the face
+    // beyond it.
+    let mut found_carried: Vec<bool> = Vec::new();
+    // The lines a roof has alone that run along a side of a strip taken
+    // out of a face (its building and face) go to the face beyond it.
+    let mut carried_own: Vec<(usize, usize, Carry)> = Vec::new();
     // What is left of each face of the buildings gone through, before
     // chimneys and openings are cut out of it.
     let mut kept: Vec<Vec<Vec<Poly>>> = parts
@@ -1194,7 +1200,17 @@ fn joined(
             for b in 0..parts.len() {
                 let _ = cut_by(parts, &kept, a, fi, b, &mut pieces, &mut marks);
             }
-            without_narrow_strips(&mut pieces, &marks);
+            let carries = without_narrow_strips(&mut pieces, &marks);
+            for c in &carries {
+                if c.tag == Tag::Own {
+                    carried_own.push((a, fi, *c));
+                }
+            }
+            let carried: Vec<(V2, V2, Tag)> = carries
+                .iter()
+                .filter(|c| c.tag != Tag::Own)
+                .map(|c| (c.to.1, c.to.0, c.tag))
+                .collect();
             kept[a][fi] = pieces
                 .iter()
                 .map(|p| p.iter().map(|(q, _)| (*q, Tag::Inner)).collect())
@@ -1232,7 +1248,8 @@ fn joined(
                     area: area(p) * rise,
                 });
             }
-            for &(ma, mb, tag) in &marks {
+            for (k, &(ma, mb, tag)) in marks.iter().chain(&carried).enumerate() {
+                let is_carried = k >= marks.len();
                 crate::work::tick(1);
                 let Some(u) = (mb - ma).unit() else { continue };
                 // The side the pieces lie on.
@@ -1242,7 +1259,12 @@ fn joined(
                 // however the pieces of the face it runs along are cut.
                 let whole = matches!(tag, Tag::Block(_))
                     .then(|| flat(plane.at(ma) - plane.at(mb), (mb - ma).len()));
-                for (q, r) in against(&pieces, ma, mb) {
+                let along = if is_carried {
+                    vec![(ma, mb)]
+                } else {
+                    against(&pieces, ma, mb)
+                };
+                for (q, r) in along {
                     let level =
                         whole.unwrap_or_else(|| flat(plane.at(q) - plane.at(r), (r - q).len()));
                     // Where the face meets another plane or its host: a
@@ -1318,8 +1340,16 @@ fn joined(
                         walls: [Some(buildings[a].roof.faces[fi].wall), None],
                     };
                     found.push((a, fi, other, line, named_whole, met_face));
+                    found_carried.push(is_carried);
                 }
             }
+        }
+    }
+    // A line carried over a strip lies on the edge of the face beyond it,
+    // in that face's plane.
+    for ((a, fi, _, line, _, _), carried) in found.iter_mut().zip(&found_carried) {
+        if *carried {
+            onto_the_face_beyond(&out.pieces, parts, (*a, *fi), line);
         }
     }
     let surface: Vec<Surface> = out
@@ -1384,7 +1414,7 @@ fn joined(
                 .filter(|(_, f)| l.walls.contains(&Some(f.wall)))
                 .map(|(i, _)| i)
                 .collect();
-            for (s, t) in seen(
+            let shown = seen(
                 parts,
                 &holes,
                 (&surface, &sheets, &filed),
@@ -1392,21 +1422,60 @@ fn joined(
                 &[a],
                 a,
                 (&mine, None),
-            ) {
-                for (s, t, met) in on_a_roof(parts, a, &mine, l, s, t) {
-                    for (s, t, kind) in against_a_block(&holes, blocks, l, s, t) {
-                        let mut line = stretch(l, s, t);
-                        if let Some(met) = met {
-                            line.kind = met;
+            );
+            // Where a strip taken out of one of its faces had it on its
+            // side and nothing else shows it: on the edge of the face
+            // beyond the strip.
+            let mut moved: Vec<Line> = Vec::new();
+            for (_, f, c) in carried_own
+                .iter()
+                .filter(|(p, f, _)| *p == a && mine.contains(f))
+            {
+                for (u, v) in carried_stretch(l, c, &shown) {
+                    let mut m = l.clone();
+                    let (p, q) = (stretch(l, u, v), c);
+                    let to = |x: [f64; 3]| {
+                        let d = q.from.1 - q.from.0;
+                        let k = (V2::new(x[0], x[1]) - q.from.0).dot(d) / d.dot(d);
+                        let w = q.to.0 + (q.to.1 - q.to.0) * k;
+                        [w.x, w.y, x[2]]
+                    };
+                    m.a = to(p.a);
+                    m.b = to(p.b);
+                    onto_the_face_beyond(&out.pieces, parts, (a, *f), &mut m);
+                    moved.push(m);
+                }
+            }
+            let mut each = vec![(l.clone(), shown)];
+            for m in moved {
+                let shown = seen(
+                    parts,
+                    &holes,
+                    (&surface, &sheets, &filed),
+                    &m,
+                    &[a],
+                    a,
+                    (&mine, None),
+                );
+                each.push((m, shown));
+            }
+            for (l, shown) in &each {
+                for &(s, t) in shown {
+                    for (s, t, met) in on_a_roof(parts, a, &mine, l, s, t) {
+                        for (s, t, kind) in against_a_block(&holes, blocks, l, s, t) {
+                            let mut line = stretch(l, s, t);
+                            if let Some(met) = met {
+                                line.kind = met;
+                            }
+                            if let Some(kind) = kind {
+                                line.kind = kind;
+                            }
+                            own.push(JoinedLine { part: a, line });
+                            own_face.push(match mine.as_slice() {
+                                [f] => Some(*f),
+                                _ => None,
+                            });
                         }
-                        if let Some(kind) = kind {
-                            line.kind = kind;
-                        }
-                        own.push(JoinedLine { part: a, line });
-                        own_face.push(match mine.as_slice() {
-                            [f] => Some(*f),
-                            _ => None,
-                        });
                     }
                 }
             }
@@ -1793,28 +1862,30 @@ fn cut_by(
 /// than a degree on a line keeps its roof there, and is no strip).
 const CORNER_SIN: f64 = 0.017_452_406_437_283_51;
 
-fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Tag)]) {
+fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Tag)]) -> Vec<Carry> {
     // The sides of the outline: the stretches of the pieces' sides that no
     // other piece lies against, with whether they are the face's own.
     struct Side {
         a: V2,
         b: V2,
         own: bool,
-        /// Where the face ends on another roof, wall or its host.
-        ends: bool,
+        /// Where the face ends on another roof, wall or its host: the
+        /// mark it lies on.
+        ends: Option<Tag>,
+        /// A cut that is no line: a face of the roof lies beyond it.
+        inner: bool,
     }
-    // A side lies on a mark of where the face ends on something.
+    // The mark of where the face ends on something that a side lies on.
     let ends_on = |q: V2, r: V2| {
-        marks.iter().any(|&(ma, mb, tag)| {
-            let Some(u) = (mb - ma).unit() else {
-                return false;
-            };
+        marks.iter().find_map(|&(ma, mb, tag)| {
+            let u = (mb - ma).unit()?;
             let len = (mb - ma).len();
             let (s, t) = (u.dot(q - ma), u.dot(r - ma));
-            matches!(tag, Tag::Plane(..) | Tag::Wall(..) | Tag::Host)
+            (matches!(tag, Tag::Plane(..) | Tag::Wall(..) | Tag::Host)
                 && u.cross(q - ma).abs() <= 4.0 * POINT_EPS
                 && u.cross(r - ma).abs() <= 4.0 * POINT_EPS
-                && s.max(t).min(len) - s.min(t).max(0.0) > POINT_EPS
+                && s.max(t).min(len) - s.min(t).max(0.0) > POINT_EPS)
+                .then_some(tag)
         })
     };
     let boxes: Vec<[f64; 4]> = pieces.iter().map(span).collect();
@@ -1863,7 +1934,8 @@ fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Tag)]) {
                         a,
                         b,
                         own: tag == Tag::Own,
-                        ends: tag != Tag::Own && ends_on(a, b),
+                        ends: if tag == Tag::Own { None } else { ends_on(a, b) },
+                        inner: tag == Tag::Inner,
                     });
                 }
                 at = at.max(hi);
@@ -1874,7 +1946,7 @@ fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Tag)]) {
         }
     }
     if out.iter().all(|s| s.own) {
-        return;
+        return Vec::new();
     }
     let n = out.len();
     // Where `p` lies along side `k` (0 to 1) and how far from its line.
@@ -1919,13 +1991,17 @@ fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Tag)]) {
             if along > 0.0 && on(si, sj) && on(sj, si) {
                 let (x, y) = (find(&mut root, i), find(&mut root, j));
                 root[x.max(y)] = x.min(y);
-            } else if along < 0.0 && !(si.own && sj.own) && !(si.ends && sj.ends) {
+            } else if along < 0.0
+                && !(si.own && sj.own)
+                && !(si.ends.is_some() && sj.ends.is_some())
+            {
                 pairs.push((i, j));
             }
         }
     }
     let group: Vec<usize> = (0..n).map(|k| find(&mut root, k)).collect();
     let mut strips: Vec<Poly> = Vec::new();
+    let mut carries: Vec<Carry> = Vec::new();
     for (i, j) in pairs {
         crate::work::tick(n);
         let (si, sj) = (&out[i], &out[j]);
@@ -1982,11 +2058,115 @@ fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Tag)]) {
             .collect();
         if area(&strip) > POINT_EPS * POINT_EPS {
             strips.push(strip);
+            // The line on one side goes to the face beyond the other.
+            let line_of = |k: &Side| if k.own { Some(Tag::Own) } else { k.ends };
+            let beyond = |k: &Side| k.inner && k.ends.is_none();
+            if let (Some(tag), true) = (line_of(si), beyond(sj)) {
+                carries.push(Carry {
+                    from: (at_i(c0), at_i(c1)),
+                    to: (at_j(c0), at_j(c1)),
+                    tag,
+                });
+            } else if let (Some(tag), true) = (line_of(sj), beyond(si)) {
+                carries.push(Carry {
+                    from: (at_j(c1), at_j(c0)),
+                    to: (at_i(c1), at_i(c0)),
+                    tag,
+                });
+            }
         }
     }
     for strip in &strips {
         all_without(pieces, strip);
     }
+    carries
+}
+
+/// The stretches of `l` (0 to 1 along it) that run along the side a strip
+/// was taken from (`c.from`) and that `shown` does not keep.
+fn carried_stretch(l: &Line, c: &Carry, shown: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    let (p0, p1) = (V2::new(l.a[0], l.a[1]), V2::new(l.b[0], l.b[1]));
+    let d = p1 - p0;
+    let (Some(u), len) = (d.unit(), d.len()) else {
+        return Vec::new();
+    };
+    if u.cross(c.from.0 - p0).abs() > PIECE_EPS || u.cross(c.from.1 - p0).abs() > PIECE_EPS {
+        return Vec::new();
+    }
+    let (s, t) = (u.dot(c.from.0 - p0) / len, u.dot(c.from.1 - p0) / len);
+    let (mut lo, hi) = (s.min(t).max(0.0), s.max(t).min(1.0));
+    let mut out = Vec::new();
+    let mut kept: Vec<(f64, f64)> = shown.to_vec();
+    kept.sort_by(|x, y| x.0.total_cmp(&y.0));
+    for (a, b) in kept.into_iter().chain([(hi, hi)]) {
+        if a.min(hi) - lo > POINT_EPS / len {
+            out.push((lo, a.min(hi)));
+        }
+        lo = lo.max(b);
+        if lo >= hi {
+            break;
+        }
+    }
+    out
+}
+
+/// Puts `line`, carried over a strip taken out of face `fi` of part `a`,
+/// in the plane of the face whose edge it lies on beyond the strip.
+fn onto_the_face_beyond(
+    pieces: &[Piece],
+    parts: &[Part],
+    (a, fi): (usize, usize),
+    line: &mut Line,
+) {
+    let (p, q) = (V2::new(line.a[0], line.a[1]), V2::new(line.b[0], line.b[1]));
+    let Some((_, mine)) = parts.get(a).and_then(|pa| pa.faces.get(fi)) else {
+        return;
+    };
+    // One surface with the face as drawn: no farther than `DRAWN_EPS`
+    // from it, square to it.
+    let near = DRAWN_EPS * (1.0 + mine.g.dot(mine.g)).sqrt() + SURFACE_EPS;
+    let mut best: Option<(f64, f64, f64)> = None;
+    for piece in pieces {
+        if (piece.part, piece.face) == (a, fi) {
+            continue;
+        }
+        let n = piece.polygon.len();
+        for i in 0..n {
+            let (s, t) = (piece.polygon[i], piece.polygon[(i + 1) % n]);
+            let (s, t) = (V2::new(s[0], s[1]), V2::new(t[0], t[1]));
+            let Some(u) = (t - s).unit() else { continue };
+            let (x, y) = (u.dot(p - s), u.dot(q - s));
+            if u.cross(p - s).abs() <= PIECE_EPS
+                && u.cross(q - s).abs() <= PIECE_EPS
+                && x.max(y).min((t - s).len()) - x.min(y).max(0.0) > POINT_EPS
+            {
+                if let Some((_, plane)) = parts
+                    .get(piece.part)
+                    .and_then(|pp| pp.faces.get(piece.face))
+                {
+                    let (zp, zq) = (plane.at(p), plane.at(q));
+                    let off = (zp - mine.at(p)).abs().max((zq - mine.at(q)).abs());
+                    if off <= near && best.is_none_or(|b| off < b.0) {
+                        best = Some((off, zp, zq));
+                    }
+                }
+            }
+        }
+    }
+    if let Some((_, zp, zq)) = best {
+        line.a[2] = zp;
+        line.b[2] = zq;
+    }
+}
+
+/// A line that ran along a side of a strip taken out (`from`, the way the
+/// face's pieces ran along it) and goes to the side across it (`to`), where
+/// another face of the roof lies beyond: its tag is the side's (MODEL-018).
+#[derive(Clone, Copy, Debug)]
+struct Carry {
+    from: (V2, V2),
+    to: (V2, V2),
+    tag: Tag,
 }
 
 /// How near the join leaves the ends of the pieces of one line, and how
