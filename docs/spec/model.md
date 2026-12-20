@@ -1979,9 +1979,17 @@ is level an eave (T) where it is the lowest edge of the dormer's face (the
 face rises from it) and a shed top (P) where it is the highest edge of
 its face (the face falls away from it), and the roof carries
 `DormerEndAboveRoof` on that dormer: the greatest height of such an end
-above its building's roof without other dormers (m), where nothing
-another dormer puts there can make it depend on the pose; area and
-lines are as built. The line is
+above the roof under it (m), told and measured on the same roof, the
+roof as built with the other dormers, over the stretches that stand more
+than `DRAWN_EPS` above it: the height of the upright face the user sees.
+A stretch shorter than `DRAWN_EPS` is no end above the roof as drawn and
+gives no finding (a stub of 0.44 mm was told as 0.46 m in one pose; and
+measured on the building's roof without other dormers the finding gave a
+height where another dormer's face lies under the end, 2.638 m where the
+face built is 1.968 m: review own-core-43 MATH-006, decided). It is a
+warning, not a notice (`is_notice`): the roof is built as drawn, but an
+end that stands open above the roof is worth a look; area and lines are
+as built. The line is
 taken whole, however the join parts it where other lines meet it, and
 named once per stretch; the roof under it is the roof beside it on the
 side away from the dormer's own face (`SIDE_PROBE`), so a face that ends
@@ -2103,6 +2111,7 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_above_the_roof_is_named_as_a_whole_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_level_dormer_end_above_the_roof_that_its_face_rises_from_is_an_eave`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_level_dormer_end_above_the_roof_that_its_face_falls_away_from_is_a_shed_top`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_above_the_roof_over_less_than_drawn_is_no_finding`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_with_no_roof_above_its_host_plane_says_so`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_with_its_front_beside_a_ridge_stands_on_the_face_under_its_front`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_with_its_front_beside_a_hip_stands_on_the_face_under_its_front`

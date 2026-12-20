@@ -1690,16 +1690,17 @@ fn in_pose(p: &tectora_core::Project, pose: &str) -> tectora_core::Project {
 /// North of it, for x below x_c, lies dormer 2's face, cut by dormer 3 and
 /// ending on the line: dormer 2's last cheek eave (level at 3.869, from
 /// (1.391, 2.581) moved out 0.2 m, direction 2.6286843 rad) reaches y_l
-/// at x_c. Against the house's roof without dormers the line is highest
-/// at x = 0, above the west plane at 3: `DormerEndAboveRoof` t y_l =
-/// 2.638043 m. (Before, 26481f63, `DormerAboveRoof` told the height above
-/// the roof with the other dormers, highest at x_c, `t (y_l - x_c)` =
-/// 1.967612 m; review own-core-41 MATH-005 found such a height
-/// pose-dependent.) Its top, the ridge `5.234 + 1.4` (the eave line lies
-/// 0.2 m out from the wall), stands above the house's highest point, the
-/// ridge `3 + 4t` of the 10 x 8 m part, by `3.634 - 4t` = 0.277598 m:
-/// `DormerAboveRoof` with that. The same as drawn, moved, turned and
-/// mirrored.
+/// at x_c. West of x_c the line lies on dormer 2's face and is no end
+/// above the roof; from x_c east to the hip it stands above the west
+/// plane, highest at x_c: `DormerEndAboveRoof` `t (y_l - x_c)` =
+/// 1.967612 m, the upright face as built (review own-core-43 MATH-006,
+/// decided: told and measured on the roof under the end; before, it was
+/// measured on the house's roof without dormers, highest at x = 0,
+/// t y_l = 2.638070 m, where no end stands above the roof). Its top, the
+/// ridge `5.234 + 1.4` (the eave line lies 0.2 m out from the wall),
+/// stands above the house's highest point, the ridge `3 + 4t` of the
+/// 10 x 8 m part, by `3.634 - 4t` = 0.277601 m: `DormerAboveRoof` with
+/// that. The same as drawn, moved, turned and mirrored.
 #[test]
 fn a_dormer_end_above_the_roof_is_as_high_in_every_pose() {
     use tectora_core::check::WarningKind;
@@ -1767,7 +1768,7 @@ fn a_dormer_end_above_the_roof_is_as_high_in_every_pose() {
     let (ex, ey) = (1.391 + 0.2 * dy, 2.581 - 0.2 * dx);
     let x_c = ex + dx * (y_l - ey) / dy;
     assert!((t * (y_l - x_c) - 1.967612).abs() < 1e-5, "{x_c}");
-    let want = t * y_l;
+    let want = t * (y_l - x_c);
     let top = 3.634 - 4.0 * t;
     for pose in ["drawn", "moved", "turned", "mirrored"] {
         let q = if pose == "drawn" {
@@ -1932,6 +1933,75 @@ fn a_level_dormer_end_above_the_roof_that_its_face_rises_from_is_an_eave() {
         "{:?}",
         g[0].warnings
     );
+}
+
+/// MODEL-020 (review own-core-43 MATH-006, decided): `DormerEndAboveRoof`
+/// is told only where the end stands above the roof under it over more
+/// than `DRAWN_EPS`; a shorter stretch is a stub, there in one pose and
+/// gone in another (seed 62771: 0.44 mm told as 0.46 m). A house of
+/// 12 x 8 m from 3 m, its south wall at 45 degrees (south plane `3 + y`),
+/// its west wall at `west` degrees (w = tan west, west plane `3 + w x`,
+/// their hip `y = w x`), the rest at 45; a gable dormer with its front on
+/// x = 4 from y = 0.05 to 0.25, cheeks at 60 degrees (r = tan 60) from
+/// 3 m, running west to the eave outline x = 0 (its ridge `3 + 0.1 r` =
+/// 3.173 on y = 0.15 stays above the south plane, 3.15). Its cheeks meet
+/// the south plane in level lines: `3 + r (y - 0.05) = 3 + y` on y_s =
+/// 0.05 r / (r - 1) = 0.118301 and `3 + r (0.25 - y) = 3 + y` on y_n =
+/// 0.25 r / (1 + r) = 0.158494. West of the hip (x < y / w) the roof under
+/// each line is the west plane, lower: the line stands above it from the
+/// hip to x = 0, y / w long, at most y (at x = 0, over 3) high. At 89
+/// degrees those stretches are y_s / w = 2.07 mm and y_n / w = 2.77 mm,
+/// shorter than drawn: no finding. At 80 degrees they are 20.9 and
+/// 27.9 mm: the finding, y_n = 0.158494 m, the north line at x = 0.
+#[test]
+fn a_dormer_end_above_the_roof_over_less_than_drawn_is_no_finding() {
+    use std::f64::consts::PI;
+    use tectora_core::check::WarningKind;
+    let r = 3f64.sqrt();
+    let (ys, yn) = (0.05 * r / (r - 1.0), 0.25 * r / (1.0 + r));
+    for (west, want) in [(89.0f64, None), (80.0, Some(yn))] {
+        let w = west.to_radians().tan();
+        let short = ys.min(yn) / w;
+        assert_eq!(short <= tectora_roof::predicates::DRAWN_EPS, want.is_none());
+        let house: &[Wall5] = &[
+            (0.0, 0.0, 45.0, 3.0, 0.0),
+            (12.0, 0.0, 45.0, 3.0, 0.0),
+            (12.0, 8.0, 45.0, 3.0, 0.0),
+            (0.0, 8.0, west, 3.0, 0.0),
+        ];
+        let p = job_of(
+            &[house],
+            &[(
+                &[
+                    (4.0, 0.05, 60.0, 3.0, 0.0, Some(0.0)),
+                    (4.0, 0.05, 90.0, 3.0, 0.0, None),
+                    (4.0, 0.25, 60.0, 3.0, 0.0, Some(PI)),
+                ],
+                (4.0, 0.25),
+            )],
+        );
+        for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+            let q = if pose == "drawn" {
+                p.clone()
+            } else {
+                in_pose(&p, pose)
+            };
+            let g = generate_project(&q).expect("the own core calculates the roof");
+            let high: Vec<f64> = g
+                .iter()
+                .flat_map(|g| &g.warnings)
+                .filter(|w| w.kind == WarningKind::DormerEndAboveRoof)
+                .map(|w| w.value)
+                .collect();
+            match want {
+                None => assert!(high.is_empty(), "{west} {pose}: {high:?}"),
+                Some(v) => {
+                    assert_eq!(high.len(), 1, "{west} {pose}: {high:?}");
+                    assert!((high[0] - v).abs() < 1e-6, "{west} {pose}: {high:?}");
+                }
+            }
+        }
+    }
 }
 
 /// MODEL-020 (review own-core-39 MATH-003, decided): a level dormer end

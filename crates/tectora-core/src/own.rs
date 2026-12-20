@@ -2311,26 +2311,18 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
             None => out[home(l.part)].lines.push(line_out(&l.line)),
         }
     }
-    // Each building's roof alone, without dormers: what a dormer's height
-    // is told against, whatever other dormers stand there (MODEL-020).
-    let bare_of = |k: usize| -> Vec<Under<'_>> {
-        bare.pieces
-            .iter()
-            .filter(|p| p.part == k)
-            .filter_map(|p| piece_plane(&p.polygon).map(|pl| (p.part, p.polygon.as_slice(), pl)))
-            .collect()
-    };
-    // How far above its building's roof alone each dormer's end rises, m.
-    let mut end_above = vec![0.0f64; project.dormers.len()];
     for (d, line, of) in whole_lines(on_host) {
         let pieces = above_roof(&line, &of, parts.len() + d, &under, &joined.pieces);
         let home = dormer_hosts[d].part;
-        if pieces.iter().any(|p| p.2 > 0.0) {
-            let alone = above_roof(&line, &of, parts.len() + d, &bare_of(home), &joined.pieces);
-            end_above[d] = alone.iter().map(|p| p.2).fold(end_above[d], f64::max);
-        }
         for (line, gable, h) in pieces {
-            raised_by[d] = raised_by[d].max(h);
+            // The finding is told and measured on the roof the end is
+            // built over, where it stands above it over more than is
+            // drawn: a stretch shorter than `DRAWN_EPS` is a stub of the
+            // join, there in one pose and gone in another (review
+            // own-core-43 MATH-006).
+            if h > 0.0 && line.length() > tectora_roof::predicates::DRAWN_EPS {
+                raised_by[d] = raised_by[d].max(h);
+            }
             if let Some(g) = gable {
                 out[home].gables.push(g);
             }
@@ -2339,12 +2331,12 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
     }
     // A dormer whose end stands above the roof under it, closed with an
     // upright face (MODEL-020): the finding names it with the greatest
-    // height of that end above its building's roof alone.
+    // height of that end above the roof under it.
     for (d, &h) in raised_by.iter().enumerate() {
-        if h > tectora_roof::predicates::DRAWN_EPS {
+        if h > 0.0 {
             out[dormer_hosts[d].part].warnings.push(RoofWarning {
                 dormer: Some(d),
-                ..RoofWarning::new(WarningKind::DormerEndAboveRoof, end_above[d].max(h))
+                ..RoofWarning::new(WarningKind::DormerEndAboveRoof, h)
             });
         }
     }

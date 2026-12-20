@@ -784,12 +784,13 @@ wholly below that plane, e.g. its eave too low behind a ridge), so it
 adds no area or lines. Raising its eave height, or moving it, removes it.
 `dormer_end_above_roof` (`dormer`; `value` m) is a warning of Tectora's
 own roof core: where the dormer's roof comes down to the roof it stands
-on, its end stands that high above the roof under it (measured on its
-building's roof without other dormers) and is closed with an upright
-face; area and lines are as built. Pass it on. Under Tectora's own core
-`dormer_above_roof` names its dormer too and means what it means under
-the standard calculation: the dormer's top above the highest point of its
-building's roof.
+on, its end stands that high above the roof under it (the roof as built,
+other dormers included; the greatest height of the upright face that
+closes it, told only where it is longer than 5 mm) and is closed with an
+upright face; area and lines are as built. Pass it on. Under Tectora's
+own core `dormer_above_roof` names its dormer too and means what it means
+under the standard calculation: the dormer's top above the highest point
+of its building's roof.
 `retries_skipped` beside a building's `error`: the job is too large for
 those tries (they are counted against a budget), so the building keeps
 the error, which may not name the real cause; check that building's

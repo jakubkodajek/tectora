@@ -304,7 +304,8 @@ pub enum WarningKind {
     /// to the roof it stands on, its end stands above the roof under it
     /// and is closed with an upright face; area and lines are as built.
     /// `dormer`: the dormer. `value`: the greatest height of that end above
-    /// its building's roof without other dormers, m.
+    /// the roof under it as built (other dormers included), over the
+    /// stretches longer than `DRAWN_EPS`, m. A warning, not a notice.
     DormerEndAboveRoof,
 }
 
