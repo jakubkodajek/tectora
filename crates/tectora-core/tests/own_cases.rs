@@ -1899,3 +1899,50 @@ fn a_dormer_leaves_its_footprint_on_its_host() {
         "port {by_port:?}"
     );
 }
+
+/// MODEL-025 (review own-core-45, "To check" 1 of the code review, and
+/// its mutants A1, A2, A9): a whole line no longer than `DRAWN_EPS` with
+/// `SURFACE_EPS` (5.001 mm) is no line of any result of the own core, also
+/// of a single building without objects. A hip roof of L x 10 m, every
+/// wall at 45 degrees from 3 m, no overhang: four hips from the corners,
+/// each over (5, 5) in plan rising 5 m, `sqrt(75)` = 8.660254 m, meeting
+/// at the two ends of a ridge L - 10 long; eaves 2 (L + 10). By hand:
+/// L = 10.004 (the review's job), 10.005 (exactly the tolerance) and
+/// 10.0050009 have no ridge; 10.0050011 has a ridge of 5.0011 mm and
+/// 10.0099 one of 9.9 mm. Before, the plain roof kept its 4 mm ridge and
+/// lost it only once a chimney sent it through the join.
+#[test]
+fn a_line_no_longer_than_drawn_is_no_line_of_a_plain_roof() {
+    let hips = 4.0 * 75f64.sqrt();
+    for (l, ridge) in [
+        (10.004, None),
+        (10.005, None),
+        (10.005_000_9, None),
+        (10.005_001_1, Some(0.005_001_1)),
+        (10.0099, Some(0.0099)),
+    ] {
+        let p = uniform(
+            &[(0.0, 0.0), (l, 0.0), (l, 10.0), (0.0, 10.0)],
+            45.0,
+            3.0,
+            0.0,
+        );
+        let got = codes(&p);
+        let mut want = vec![("G", hips), ("T", 2.0 * (l + 10.0))];
+        let ridge_has = got.get("F").copied();
+        match ridge {
+            Some(f) => {
+                want.push(("F", f));
+                // A ridge of millimetres is measured to the micrometre.
+                assert!(
+                    ridge_has.is_some_and(|g| (g - f).abs() < 1e-9),
+                    "{l}: F {ridge_has:?}, want {f}"
+                );
+            }
+            None => assert!(ridge_has.is_none(), "{l}: F {ridge_has:?}, want none"),
+        }
+        let want: Vec<(&str, f64)> = want.into_iter().filter(|(k, _)| *k != "F").collect();
+        let got: BTreeMap<String, f64> = got.into_iter().filter(|(k, _)| k != "F").collect();
+        expect(&format!("hip roof {l} x 10"), &got, &want);
+    }
+}

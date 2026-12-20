@@ -2606,12 +2606,21 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
     // own-core-44 GAP-MATH-004, decided): what the join leaves of a cut at
     // the end of a line that went, there in one pose and not in another.
     for g in &mut out {
-        g.lines = whole_roof_lines(std::mem::take(&mut g.lines));
-        g.lines.retain(|l| {
-            l.length() > tectora_roof::predicates::DRAWN_EPS + tectora_roof::predicates::SURFACE_EPS
-        });
+        whole_and_drawn(g);
     }
     Ok(out)
+}
+
+/// The lines of `g` whole (`whole_roof_lines`), without a whole line no
+/// longer than `DRAWN_EPS` (with `SURFACE_EPS`): shorter than is drawn,
+/// it is no line of the roof, in any result of the own core (MODEL-025;
+/// review own-core-44 GAP-MATH-004 and own-core-45, decided: a hip roof
+/// 10.004 x 10 m kept a ridge of 4 mm alone and lost it with a chimney).
+fn whole_and_drawn(g: &mut RoofGeometry) {
+    g.lines = whole_roof_lines(std::mem::take(&mut g.lines));
+    g.lines.retain(|l| {
+        l.length() > tectora_roof::predicates::DRAWN_EPS + tectora_roof::predicates::SURFACE_EPS
+    });
 }
 
 /// The lines of one part's result whole: pieces of one code that lie on
@@ -3834,8 +3843,9 @@ fn generate_metered(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
         && project.roof_openings.is_empty();
     if project.parts.len() == 1
         && plain
-        && let Some(geo) = generate_part(&project.parts[0])?
+        && let Some(mut geo) = generate_part(&project.parts[0])?
     {
+        whole_and_drawn(&mut geo);
         return Ok(vec![geo]);
     }
     // Under a wall that leans outward two planes lie over each other;

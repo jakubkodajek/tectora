@@ -2682,9 +2682,14 @@ end-to-end check of the own core's figures, 2026-12-19) a valley of two
 joined buildings came in three pieces and counted three.
 
 A whole line no longer than `DRAWN_EPS` (with `SURFACE_EPS`, 5.001 mm) is
-no line of the joined roof: shorter than is drawn, it is what a cut leaves
-at the end of a line that went, and it is there in one pose and not in
-another (review own-core-44 GAP-MATH-004, decided). Of the jobs of the
+no line of the roof, in every result of the own core, joined or not:
+shorter than is drawn, it is what a cut leaves at the end of a line that
+went, and it is there in one pose and not in another (review own-core-44
+GAP-MATH-004, decided). So too of a single building without objects
+(review own-core-45, decided): a hip roof 10.004 x 10 m at 45 degrees has
+four hips and no ridge of 4 mm, as with a chimney on it; at 10.005 m
+(exactly the tolerance) none either, at 10.0050011 m a ridge of
+5.0011 mm and at 10.0099 m one of 9.9 mm. Of the jobs of the
 own-core harness: a front abutment 1.3 mm long where a verge and a valley
 meet (seed 58739), and the gutter 5.3 mm long where the cheek eaves of two
 shed dormers pass each other by a millimetre under their common front
@@ -2710,4 +2715,5 @@ plane (seed 64182), which some poses booked and others not.
 - Oracle: `crates/tectora-roof/src/join.rs::pieces_of_a_valley_a_fraction_of_a_micrometre_apart_are_one_valley`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_line_no_longer_than_drawn_is_no_line_in_every_pose`
 - Oracle: `crates/tectora-core/src/own.rs::a_piece_overlapping_another_past_its_end_is_one_line_with_it`
+- Oracle: `crates/tectora-core/tests/own_cases.rs::a_line_no_longer_than_drawn_is_no_line_of_a_plain_roof`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::pieces_of_a_line_that_overlap_are_one_line_in_every_pose`
