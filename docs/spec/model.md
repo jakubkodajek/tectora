@@ -1753,6 +1753,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wing_plane_millimetres_under_the_house_overhang_is_one_plane_with_it`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_notch_side_that_carries_a_plane_without_its_overhang_keeps_it_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::walls_of_one_plane_that_stand_back_on_two_wall_lines_are_two_edges_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::notch_sides_whose_eave_lines_leave_the_notch_open_keep_their_overhangs_in_every_pose`
 
 ### MODEL-018 Several buildings are one roof
 

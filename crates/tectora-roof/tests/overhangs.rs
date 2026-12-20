@@ -5635,3 +5635,46 @@ fn planes_alike_in_one_line_are_judged_together_in_every_pose() {
         );
     }
 }
+
+/// Mixed roof 2/21/787: a house `[0, 6] x [0, 6]` with a notch `[3, 5] x
+/// [5.25, 6]` in the north. Its sides are at one eave height, 3.5: the east
+/// side `(5, 6)-(5, 5.25)` (45 degrees, overhang 0.8) has its eave line on
+/// `x = 4.2`, the west side `(3, 5.25)-(3, 6)` (30 degrees, overhang 0.3) on
+/// `x = 3.3`. The two overhangs leave 0.9 of the notch open between them,
+/// so their eave lines do not lie on each other and do not close the notch
+/// (`MODEL-002`): neither is one of the two sides of a recess its roof
+/// closes below, and each plane rises from its eave line into the house,
+/// so each keeps its overhang (`MODEL-017`), in every pose.
+#[test]
+fn notch_sides_whose_eave_lines_leave_the_notch_open_keep_their_overhangs_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 6.0),
+        (5.0, 6.0),
+        (5.0, 5.25),
+        (3.0, 5.25),
+        (3.0, 6.0),
+        (0.0, 6.0),
+        (0.0, 4.0),
+    ];
+    let defs = [
+        (eave(60.0, 3.5), 0.8),
+        (eave(30.0, 3.5), 0.0),
+        (eave(30.0, 4.0), 0.0),
+        (eave(45.0, 3.5), 0.8),
+        (eave(60.0, 3.0), 0.0),
+        (eave(30.0, 3.5), 0.3),
+        (gable(), 0.0),
+        (eave(60.0, 3.5), 0.0),
+        (eave(60.0, 3.5), 0.8),
+    ];
+    for (pose, r, _, _) in every_pose_of(&pts, &defs) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        assert!(
+            r.without_overhang.is_empty(),
+            "{pose}: taken without overhang {:?}",
+            r.without_overhang
+        );
+    }
+}
