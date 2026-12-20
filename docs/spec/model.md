@@ -1812,7 +1812,22 @@ that wall meets it (two dormers whose walls touch: each face ends on the
 other's wall at the height of the other's face) shows no wall there: the
 line is where two planes meet, a gutter over the walls and the overhangs
 alike, as it is a millimetre either way (review own-core-43 MATH-001,
-decided). Only on such a wall: elsewhere a side of a face that lies on the
+decided). So on a wall two buildings have in common, where the
+roof falls to the line from both sides (each face comes down to the wall
+at the height the other roof starts from it, both rise away, no wall
+shows), the line is a gutter (`S`): nothing stands above either face to
+flash against, and the water of both runs to it. Five of the captured
+sets of two buildings are this case, hip and gable roofs at 22 to 48
+degrees with 0.3 or 0.5 m overhang on the common wall, one with a
+chimney on it; by hand each is one gutter over the stretch where both
+faces reach the wall (review own-core-44 MATH-003 and GAP-MATH-003).
+DACAD books three of them as a gutter on the wall (and a rear abutment
+for what lies over a verge overhang beyond its corner), one as a rear
+abutment and one not at all (a line type no group of its list books): it
+gives two answers for one cross-section. The own core departs from it on
+the last two, decided: the gutter, of the same length and place (the
+survey of the captured sets lists them by kind as a level line on a
+common wall). Only on such a wall: elsewhere a side of a face that lies on the
 line where two planes meet stays the side it is, so a hip where a dormer
 leaves the roof ends where it does in every pose. An eave that
 lies on the roof of another building, no more than `DRAWN_EPS` above it
