@@ -231,6 +231,30 @@ within `SURFACE_EPS`, the same height on the wall line) carry one plane:
 inside the walls they are one wall, whatever their overhangs; different
 overhangs only bound their strips outside the walls (`MODEL-017`, where
 the overhangs pass one of them).
+Such walls have caught up with the line of an upright face as one plane:
+where one of them has come in sweeping and another has stood upright on
+that line until its plane started there, at that height, the plane has
+caught up and goes on over the face (the second case above), whichever
+of them comes first in the front; the face keeps a step only where every
+one of them moved with it before. They are alike also where a knot of
+one lies within `HEIGHT_EPS` of the height they meet at, which the
+arithmetic of a turned plan puts a little apart (math review own-core-46,
+MATH-002: on mixed roof 2/23/1474 the plane `14.5 - x` of a house wall
+that stood back on `x = 10` to 4.5 and of the bay's front that came in
+from `x = 11` reaches the line of the gable `(10, 0)-(10, 1)` at 4.5;
+as drawn it went on over the gable, mirrored and turned the house wall,
+upright like the gable before, was asked alone and a step stood on
+`y = 1`, 0.0906 m² more on the 60 degree south plane). Gate against the roofs
+before: no plate changed; of the 30,000 mixed roofs 13 changed, 11 of
+them depending on the pose before and the same in every pose now (four
+built with other figures, among them 2/21/1422 with 119.2255 m² from
+every pose where half its poses gave 124.1947; four refused before as
+drawn and built now, 2/22/383, 560, 3604 and 2/23/3424, and 3/23/1722;
+two built before as drawn and now refused by name in every pose,
+2/23/167 and 2/23/4406, refused in 15 of 31 and 19 of 39 poses before;
+2/21/140 refused by another name), and two alike in every pose before
+and after with the same area and other lines (2/22/2012 and 2/23/3775:
+the plane now goes on over the gable's top where a step stood).
 
 A step stands only between its two walls. Once one of them has ended and a
 plane with a side of its own arrives in the step's line, that plane passes
@@ -259,6 +283,7 @@ DACAD's core joins walls in line before it compares their pitches
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_plane_passes_over_the_cheek_of_a_lower_one`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::right_angled_outlines_with_walls_in_line_and_priority`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_beside_one_of_its_plane_in_line_comes_in_on_the_step_from_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_of_two_walls_that_catches_up_with_a_gables_line_goes_on_over_it_in_every_pose`
 
 ### MODEL-009 Everything that happens at one height is one event
 
@@ -1530,8 +1555,8 @@ to the front mirrored, three). Of 54,000 plates and
 21 of those are alike in every pose now: plate 0/9/382 (wrong before and
 after) and 19 mixed roofs in their face count only, 2/22/3807 in its
 figures too (area 99.4693 to 99.5236, those of its mirror image before);
-2/23/1474 and 2/23/3793 still depend on the pose through another
-decision. Of the other two 2/23/3101 has one face less and 2/21/3950
+2/23/1474 and 2/23/3793 still depended on the pose through another
+decision (1474 since then no more, MODEL-008). Of the other two 2/23/3101 has one face less and 2/21/3950
 changes below 1e-4. No plate right before is wrong or refused, and no
 mixed roof built before is refused.
 Planes alike by every key were judged by the last of them in the order of

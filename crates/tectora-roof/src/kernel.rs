@@ -1559,7 +1559,10 @@ impl State {
                     .profile
                     .knots()
                     .iter()
-                    .filter(|kn| kn.z > z)
+                    // A knot at this height within `HEIGHT_EPS` is passed:
+                    // the event's height and a delayed knot come out of
+                    // the arithmetic a little apart (MODEL-012).
+                    .filter(|kn| kn.z > z + HEIGHT_EPS)
                     .map(|kn| (kn.z, kn.slope))
                     .collect();
                 (!e.yields, e.profile.slope_after(z), rest)
@@ -1677,9 +1680,19 @@ impl State {
                     .unwrap_or(best)
             };
             let winner = l[best].e;
-            let (sw, bw) = {
-                let e = self.edge(winner);
-                (e.profile.slope_after(z), e.profile.slope_before(z))
+            let sw = self.edge(winner).profile.slope_after(z);
+            // Whether the planes alike moved with an upright face before:
+            // judged of all of them, not of one the order of the front
+            // picks. One plane in space has caught up with a line if any
+            // wall of it has (MODEL-008, MODEL-012).
+            let before: Vec<f64> = alike
+                .iter()
+                .map(|&t| self.edge(l[t].e).profile.slope_before(z))
+                .collect();
+            let with_it = |bx: f64| {
+                before
+                    .iter()
+                    .all(|&bw| crate::predicates::same_slope(bx, bw))
             };
             let mut changed = false;
             for &k in &run {
@@ -1695,7 +1708,7 @@ impl State {
                 // that is still upright, keep a step (MODEL-008).
                 if (sx <= 0.0 && e.profile.next_knot(z).is_some())
                     || crate::predicates::same_slope(sx, sw)
-                    || crate::predicates::same_slope(bx, bw)
+                    || with_it(bx)
                 {
                     continue;
                 }

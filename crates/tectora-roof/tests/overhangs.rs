@@ -6101,3 +6101,118 @@ fn a_lower_roof_runs_under_an_overhang_beside_a_wall_that_stands_back_for_a_shor
         "abutment on wall 1's face"
     );
 }
+
+/// Math review own-core-46, MATH-002 (mixed roof 2/23/1474 of the plate
+/// probe): a house `[0, 10] x [0, 8]` with a bay `[10, 10.5] x [2, 4]` in
+/// the east. The south wall `(0, 0)-(10, 0)`: 60 degrees, eave 3.5, no
+/// overhang, the plane `z = 3.5 + y·tan 60`; `(10, 0)-(10, 1)` a gable
+/// without an overhang. The house wall `(10, 1)-(10, 2)` (45 degrees,
+/// eave 4, overhang 0.5, eave line `x = 10.5`) and the bay's front
+/// `(10.5, 2)-(10.5, 4)` (45 degrees, eave 3.5, overhang 0.5, eave line
+/// `x = 11`) carry one plane in space, `z = 14.5 - x`. The house wall
+/// stands back (the bay's south wall, eave 3.5, is lower at the inside
+/// corner `(10, 2)`) and is upright on `x = 10` up to 4.5, where its
+/// plane is over its wall line; the bay's plane has come in from
+/// `x = 11` and reaches `x = 10` at 4.5 too. The plane `14.5 - x` has
+/// caught up with the gable's line there (MODEL-008, the second case):
+/// it goes on over the gable's top, an eave on the gable from where the
+/// south plane is at 4.5, `y = 1/tan 60 = 0.577350`, to `y = 1`
+/// (`1 - 0.577350 = 0.422650` long), and meets the south plane in a hip
+/// that starts at `(10, 0.577350, 4.5)` and runs along both planes,
+/// direction `(-1, 1/tan 60, 1)` per metre west. No step stands on
+/// `y = 1` west of the gable. Before, which of the two walls of the
+/// plane came last in the front decided it: mirrored, the house wall
+/// came last, upright before 4.5 like the gable, and a step stood on
+/// `y = 1` (a shed top and a wall valley to `x = 9.268`) with the
+/// triangle beside it on the 60 degree plane (area 0.0906 more).
+#[test]
+fn a_plane_of_two_walls_that_catches_up_with_a_gables_line_goes_on_over_it_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 1.0),
+        (10.0, 2.0),
+        (10.5, 2.0),
+        (10.5, 4.0),
+        (10.0, 4.0),
+        (10.0, 5.0),
+        (10.0, 8.0),
+        (9.5, 8.0),
+        (9.0, 8.0),
+        (9.0, 8.5),
+        (7.0, 8.5),
+        (7.0, 8.0),
+        (6.0, 8.0),
+        (0.0, 8.0),
+        (0.0, 6.0),
+        (-3.0, 6.0),
+        (-3.0, 4.0),
+        (0.0, 4.0),
+        (0.0, 3.0),
+    ];
+    let e = |p: f64, z: f64, o: f64| (eave(p, z), o);
+    let defs = [
+        e(60.0, 3.5, 0.0),
+        (gable(), 0.0),
+        e(45.0, 4.0, 0.5),
+        e(45.0, 3.5, 0.5),
+        e(45.0, 3.5, 0.5),
+        (gable(), 0.8),
+        e(45.0, 3.5, 0.5),
+        e(60.0, 3.0, 0.8),
+        e(60.0, 3.0, 0.5),
+        e(45.0, 3.5, 0.01),
+        e(45.0, 3.5, 0.5),
+        e(45.0, 3.0, 1.5),
+        e(45.0, 3.5, 1.5),
+        e(45.0, 3.0, 0.01),
+        e(45.0, 3.0, 1.5),
+        e(45.0, 3.5, 0.5),
+        e(45.0, 4.0, 0.0),
+        e(60.0, 3.0, 0.5),
+        e(45.0, 4.0, 1.5),
+        e(30.0, 3.5, 0.0),
+        e(45.0, 3.5, 0.0),
+    ];
+    let c = 1.0 / tan(60.0);
+    let mut area = None;
+    for (pose, r, f, _) in every_pose_of(&pts, &defs) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let at = |x: f64, y: f64, z: f64| {
+            let (px, py) = f(x, y);
+            [px, py, z]
+        };
+        assert!(
+            has_line(&r, Eave, at(10.0, c, 4.5), at(10.0, 1.0, 4.5)),
+            "{pose}: no eave on the gable's top"
+        );
+        assert!(
+            covered(&r, Hip, at(10.0, c, 4.5), at(9.0, c + c, 5.5)),
+            "{pose}: no hip from the gable's top"
+        );
+        assert!(
+            !r.lines.iter().any(|l| {
+                let (p, q) = (at(9.6, 1.0, 0.0), at(9.4, 1.0, 0.0));
+                let on = |a: [f64; 3]| {
+                    let (d, w) = (
+                        [l.b[0] - l.a[0], l.b[1] - l.a[1]],
+                        [a[0] - l.a[0], a[1] - l.a[1]],
+                    );
+                    let len = d[0].hypot(d[1]);
+                    len > 1e-9
+                        && (d[0] * w[1] - d[1] * w[0]).abs() / len <= 1e-6
+                        && (d[0] * w[0] + d[1] * w[1]) / len >= -1e-6
+                        && (d[0] * w[0] + d[1] * w[1]) / len <= len + 1e-6
+                };
+                on(p) && on(q)
+            }),
+            "{pose}: a line on y = 1 west of the gable"
+        );
+        let a = *area.get_or_insert(r.area());
+        assert!(
+            (r.area() - a).abs() <= 1e-6 * a,
+            "{pose}: area {} for {a}",
+            r.area()
+        );
+    }
+}
