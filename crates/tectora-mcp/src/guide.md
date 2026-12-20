@@ -790,7 +790,8 @@ closes it, told only where it is longer than 5 mm) and is closed with an
 upright face; area and lines are as built. Pass it on. Under Tectora's
 own core `dormer_above_roof` names its dormer too and means what it means
 under the standard calculation: the dormer's top above the highest point
-of its building's roof.
+of its building's roof; there the area and lines are as built, not too
+large.
 `retries_skipped` beside a building's `error`: the job is too large for
 those tries (they are counted against a budget), so the building keeps
 the error, which may not name the real cause; check that building's

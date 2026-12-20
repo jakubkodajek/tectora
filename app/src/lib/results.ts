@@ -69,6 +69,12 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
       return t("res.warn.dormer_beside_building", { n: (w.dormer ?? 0) + 1, v: num(w.value) });
     case "dormer_without_roof":
       return t("res.warn.dormer_without_roof", { n: (w.dormer ?? 0) + 1, v: num(w.value) });
+    case "dormer_above_roof":
+      // The own core names the dormer and builds it as it is (MODEL-020, review own-core-43 CODE-001);
+      // the standard calculation's text stays for a roof without a dormer named.
+      return w.dormer != null
+        ? t("res.warn.dormer_above_roof_dormer", { n: w.dormer + 1, v: num(w.value) })
+        : t("res.warn.dormer_above_roof", { v: num(w.value) });
     case "dormer_end_above_roof":
       return t("res.warn.dormer_end_above_roof", { n: (w.dormer ?? 0) + 1, v: num(w.value) });
     case "break_below_half_hip":

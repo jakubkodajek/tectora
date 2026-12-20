@@ -102,3 +102,30 @@ fn a_dormer_without_roof_is_told_by_its_dormer() {
         "{text}"
     );
 }
+
+/// MODEL-020 (review own-core-43 CODE-001): under the own core a dormer
+/// whose top stands above its building's roof is told by its dormer, as
+/// built; without a dormer named (the standard calculation) the text says
+/// the area and lines are too large.
+#[test]
+fn a_dormer_above_the_roof_is_told_by_its_dormer_under_the_own_core() {
+    use tectora_core::check::{RoofWarning, WarningKind};
+    let w = RoofWarning {
+        dormer: Some(1),
+        ..RoofWarning::new(WarningKind::DormerAboveRoof, 1.5)
+    };
+    let v = crate::present::warning(&w);
+    assert_eq!(v["kind"], "dormer_above_roof");
+    assert_eq!(v["dormer"], 1);
+    let text = v["message"].as_str().unwrap();
+    assert!(
+        text.starts_with("dormer 1 (0-based)")
+            && text.contains("1.50 m above the highest point of its building's roof")
+            && text.contains("as built")
+            && !text.contains("too large"),
+        "{text}"
+    );
+    let port = crate::present::warning(&RoofWarning::new(WarningKind::DormerAboveRoof, 1.5));
+    let text = port["message"].as_str().unwrap();
+    assert!(text.contains("too large"), "{text}");
+}

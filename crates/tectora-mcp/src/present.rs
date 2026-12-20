@@ -223,10 +223,16 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
             "{:.0} pair(s) of objects on this roof lie on top of each other in plan (windows, chimneys, roof openings, dormers, tower shafts, also a dormer running into a shaft); each is still deducted and its lines counted in full. Usually one object was added twice: delete the duplicate; a dormer in a shaft: move it clear of the tower",
             w.value
         ),
-        WarningKind::DormerAboveRoof => format!(
-            "a dormer rises {:.2} m above the highest point of the roof it sits on: its roof misses the roof face before the ridge, so the area and line lengths are too large; lower the dormer's pitch or eave height",
-            w.value
-        ),
+        WarningKind::DormerAboveRoof => match w.dormer {
+            Some(d) => format!(
+                "dormer {d} (0-based): its roof rises {:.2} m above the highest point of its building's roof; area and lines are as built (Tectora's own core). Tell the user",
+                w.value
+            ),
+            None => format!(
+                "a dormer rises {:.2} m above the highest point of the roof it sits on: its roof misses the roof face before the ridge, so the area and line lengths are too large; lower the dormer's pitch or eave height",
+                w.value
+            ),
+        },
         WarningKind::InsideAnother => "this building's walls lie wholly within another building's walls and its roof, outside the other roof's planes, still adds area and lines; check whether it is a copy left on its original or a building added twice. A building that marks part of a roof face (for example another material) is meant: keep it and give it the pitch and eave height of the roof around it".to_string(),
         WarningKind::MergedMaterials => {
             let (kept, lost) = (w.edges.first(), w.edges.get(1));

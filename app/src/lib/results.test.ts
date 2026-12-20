@@ -125,6 +125,27 @@ describe("warningText", () => {
     i18n.locale = "cs";
   });
 
+  it("names the dormer whose top stands above its building's roof from 1, as built, under the own core (MODEL-020, CODE-001)", () => {
+    const w: RoofWarning = { kind: "dormer_above_roof", value: 1.5, dormer: 0 };
+    i18n.locale = "cs";
+    expect(warningText(w)).toContain("Vikýř 1");
+    expect(warningText(w)).toContain("1,50 m");
+    i18n.locale = "en";
+    expect(warningText(w)).toContain("Dormer 1");
+    expect(warningText(w)).toContain("1.50 m above the highest point of its building's roof");
+    expect(warningText(w)).not.toContain("too large");
+    for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
+      i18n.locale = locale;
+      const text = warningText(w);
+      expect(text, locale).not.toContain("{");
+      expect(text, locale).not.toMatch(/dacad|res\.warn/i);
+    }
+    // Without a dormer named (the standard calculation) the text stays.
+    i18n.locale = "en";
+    expect(warningText({ kind: "dormer_above_roof", value: 1.5 })).toContain("too large");
+    i18n.locale = "cs";
+  });
+
   it("names the dormer whose end stands above the roof from 1 with that height, as built (MODEL-020)", () => {
     const w: RoofWarning = { kind: "dormer_end_above_roof", value: 3, dormer: 0 };
     i18n.locale = "cs";

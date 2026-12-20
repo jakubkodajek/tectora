@@ -2000,7 +2000,8 @@ dormer's top, the highest point of its roof taken alone above its host
 (whatever other dormers leave of it, so that it does not depend on the
 pose), above the highest point of its building's roof without dormers,
 reported over
-`DORMER_ABOVE_TOL` (0.05 m); the own core tells it on that dormer, and
+`DORMER_ABOVE_TOL` (0.05 m); the own core tells it on that dormer (its
+text names the dormer and says the area and lines are as built), and
 the check after the calculation does not tell it again for the building
 (a dormer top 8.5 m on a roof whose top is 7 m: 1.5 m, whatever its end
 stands on). Before (review own-core-41 MATH-005) the own core gave
@@ -2112,6 +2113,7 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_level_dormer_end_above_the_roof_that_its_face_rises_from_is_an_eave`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_level_dormer_end_above_the_roof_that_its_face_falls_away_from_is_a_shed_top`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_above_the_roof_over_less_than_drawn_is_no_finding`
+- Oracle: `crates/tectora-mcp/src/tests/present.rs::a_dormer_above_the_roof_is_told_by_its_dormer_under_the_own_core`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_with_no_roof_above_its_host_plane_says_so`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_with_its_front_beside_a_ridge_stands_on_the_face_under_its_front`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_with_its_front_beside_a_hip_stands_on_the_face_under_its_front`
