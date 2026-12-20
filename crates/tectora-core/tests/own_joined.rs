@@ -3657,9 +3657,11 @@ fn near_segment(
 /// of gutter (S) and no valley on it. From there the front plane and
 /// dormer 3's cheek meet in a valley to (3.733, 5.881, 5.06): rising 0.5
 /// mm over its plan run of sqrt(0.001866^2 + 0.0005^2), not level by grade,
-/// sqrt(0.001866^2 + 2 * 0.0005^2) = 1.9955 mm (K). The join leaves pieces
-/// of a few tenths of a micrometre at that corner; through them the 2 mm
-/// valley named the 3.73 m gutter a valley when mirrored.
+/// sqrt(0.001866^2 + 2 * 0.0005^2) = 1.9955 mm, no longer than `DRAWN_EPS`:
+/// no line of the roof as drawn (review own-core-44 GAP-MATH-004, decided;
+/// before, K 1.9955 mm). The join leaves pieces of a few tenths of a
+/// micrometre at that corner; through them the 2 mm valley named the
+/// 3.73 m gutter a valley when mirrored.
 #[test]
 fn a_level_gutter_stays_level_where_a_short_valley_leaves_its_end_in_every_pose() {
     let pi = std::f64::consts::PI;
@@ -3728,8 +3730,8 @@ fn a_level_gutter_stays_level_where_a_short_valley_leaves_its_end_in_every_pose(
         );
         let short = on_segment(&g, e, f);
         assert!(
-            (short.get("K").copied().unwrap_or(0.0) - valley).abs() < 1e-6 && short.len() == 1,
-            "{pose}: {short:?}, want K {valley}"
+            valley <= 0.005 && short.is_empty(),
+            "{pose}: {short:?}, want no line of {valley} m"
         );
     }
 }
