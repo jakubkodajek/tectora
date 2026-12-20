@@ -1073,8 +1073,71 @@ roofs and none of the captured roofs changed; of the 125 pose-dependent
 roofs of the pose check 124 still are and 0/3/1583 (one of the 29) is
 now one roof in every pose, no new one.
 
-Open, to be decided (math review own-core-42, GAP-MATH-001 to 003; not
-built):
+Open, to be decided (math review own-core-42, MATH-004; not built): on
+plate 4/3/1771 (the house `[0, 10] x [0, 8]`, the bay `[1, 2] x [-0.5,
+0]`; overhangs 3, 0.25, 1.5, 0.5, 2.25, 3, 1.5, 1.5, 2, 1, 0.4 from `(0,
+0)`) the plane `6 + y` of `(2, 0)-(3, 0)` (eave 3) runs into the bay's
+east wall (eave 3.75, passed: its eave line `x = 4.25` lies under the
+strip of `(3, 0)-(10, 0)`) at the inside corner `(2, 0)`. Reading A (in
+force, "only what comes in under the edge of an overhang lies under it",
+the edge being a line of the overhang's sweep on the eave line of a wall
+of that height): the passed wall's eave line has no line, so the lower
+plane under the bay's overhang goes; it ends at `y = -1` under the
+front's eave, plan `130.55 + 0.09375`, area 184.758163. Reading B (the
+first paragraph of this rule: a lower roof that runs into a higher wall
+at an inside corner runs on under its overhang to the wall): over the
+triangle `(2, -1) (3, -1) (2, 0)` the lower plane lies under the bay's
+front and east planes and comes in under the front's eave `y = -1` (5.0
+under 5.5 from `x = 2` to 2.5); 0.5 roofed twice, the abutment `(2, -1,
+5)-(2, 0, 6)` on the cheek of the bay's east wall, the valley `(3, -1,
+5)-(2, 0, 6)`; plan `130.55 + 0.5 + 0.09375 = 131.14375`, area
+185.465270. Tried 2026-12-20 and not kept: counting as the edge of an
+overhang also the eave of another wall's plane that lies over the strip
+gives reading B on 1771 in every pose, but by the same token the back of
+`notch_sides_that_come_in_with_the_back_at_one_point_keep_their_overhangs_in_every_pose`
+comes in under the house's eave beside the notch and runs on under both
+sides' overhangs (1.0 roofed twice where that oracle, by reading A, has
+none): the two plates have the same structure, so one reading has to be
+chosen for both (Fable / Jakub).
+
+Open, to be decided (math review own-core-43, GAP-MATH-001): a lower
+roof that reaches the edge of an overhang above it only at a corner. On
+`notch_sides_that_come_in_with_the_back_at_one_point_keep_their_overhangs_in_every_pose`
+the back's plane meets the sides' eave line `x = 3` only at `(3, -0.5,
+3.5)`. Reading A (in force, the letter of "only what comes in under the
+edge of an overhang lies under it"): nothing lies under the sides'
+overhangs, area `64·√2 = 90.509668`, nothing twice. Reading B (what lies
+below an overhang it reaches at a corner is under it): about 1.0 m2 of
+the back's plane lies below both sides' overhangs, roofed twice. With one
+side's eave 1 mm higher the roof has 0.501 roofed twice and 0.71 m2 more
+area (91.2182), so under reading A the figure jumps at equal eaves.
+
+Open, to be decided (math review own-core-43, GAP-MATH-002): the
+north-west corner of mixed roof 2/21/3133. Reading A (built, asserted):
+63.905400, 0.862139 roofed twice: wall 12's plane lies 6.7 cm above wall
+10's on `[2, 3] x [2, 5.75]` with a step on no line, and wall 10's
+overhang runs west past its wall's end over wall 11's plane to a level
+eave on `y = 6.5` at 3.933. Reading B (a single sweep of the eave outline
+there): 62.886866, nothing twice.
+
+Decided, not built (math review own-core-43, MATH-002, decided
+2026-12-20): two notch sides' eave lines lie on each other when they are
+within `DRAWN_EPS` in plan and their eaves within `DRAWN_EPS` in height,
+as everywhere in `MODEL-012`; the rule above now asks 1.6e-6 m and
+1e-9. Beyond `DRAWN_EPS` the roof is right or refused by name, never an
+overhang with no plane behind it. On 3133 the west side's overhang 1.496
+gives 63.9049 and 1.5 gives 63.9054 (taken without its overhang), but
+1.494 gives 64.4283 with wall 1's face wholly outside its wall line and
+no plane of its own behind it, and the east side's eave 3.501 gives
+65.3517 (1.5132 twice); with both sides' overhangs 1.6 (passing each
+other by 0.1, MATH-004 of that review) the roof is built from 2 of 28
+poses, also at base.
+
+Decided, not built (math review own-core-42, GAP-MATH-001 and 002,
+decided 2026-12-20 for reading B: a passed wall's overhang is built from
+its eave line, and where the step stands does not depend on the overhang
+of a wall that gets no eave); open (GAP-MATH-003). The oracles assert the
+roofs built (reading A) and name the decided targets:
 
 - Where the step of the eave outline stands beside a passed wall. By
   `MODEL-002` as written (all walls move out together) the step on
@@ -1085,13 +1148,17 @@ built):
   B (a wall with no side in the eave outline does not bound the strip of
   another; the strip ends at the end of its own wall, as `MODEL-017` has
   it for a passed wall): it ends at `y = 0.25`, plan
-  `70.031667 + 0.2·(0.25 - 1/12) = 70.065`, area 99.086874.
+  `70.031667 + 0.2·(0.25 - 1/12) = 70.065`, area 99.086873 (the decided
+  target).
 - Whether a passed wall's overhang is built from its eave line or only
   from the step. Reading A (built): its plane starts on the step. Reading
   B: from its eave line, over the plane below where it is higher; on
   1/1/2970 the bay's south wall (overhang 0.3, eave line `y = 0.2` at
-  5.7) adds the strip `[6.3, 7] x [0.2, 0.25]` roofed twice, plan twice
-  `0.035`, area `116.425132 + 0.035·√2 = 116.474629`.
+  5.7) adds the strip between `y = 0.2` and 0.25 roofed twice, bounded
+  by its valley `x = 6.5 - y` with the plane below, plan twice 0.03625,
+  area `116.425132 + 0.03625·√2 = 116.476397` (the decided target; until
+  2026-12-20 written here as 0.035 and 116.474629, math review
+  own-core-43 MATH-006).
 - The step rule asks that the eave that passes the wall is no higher than
   the passed wall's. On 1/1/5494 with the bay's west wall at 60 degrees
   (its plane still at 6 on its wall line, its eave 3.402 below the 3.5
@@ -1192,7 +1259,13 @@ in half its poses); holding any growing side at a single wake in line
 broke that oracle and the bay of 1/9/2905 in every pose. Gate against
 the roofs before: plates right 35,546 to 35,547 (4/3/5000, a touch,
 from refused), none right wrong or refused, refused 3,417 to 3,416; of
-30,000 mixed roofs three changed, the three above: 3133 now built in
+30,000 mixed roofs four changed (written here first as three; math
+review own-core-43, MATH-001): 3/21/2135, built alike in all 102 poses
+before, is now built in 51 and refused by name in 51 (drawn starts 8 and
+9 and every mirrored start but 9 and 10; its east notch has both sides'
+eave lines on `y = 2.5`, eaves 3.5 and 3.501), and plate 4/3/5000 is
+built in 63 of its 126 poses: open, the event still depends on the
+order the edges are met; and the three above: 3133 now built in
 every pose (as drawn before), 2279 and 4082 now refused in every pose ("the overhang of a
 higher eave has no plane"), no outline spike more; the five captured
 sets give the same figures for every roof. Of the 125 pose-dependent
@@ -1209,7 +1282,12 @@ on, a slit between two sides on one line, and the front is parted at the
 slit's mouth and the slit dropped, with the sides' faces. By hand the
 sides' overhangs lie above the back's plane over the notch (both sides'
 planes start at 3.5 on `y = 3.5`, the back's plane is below 3.52 over the
-whole notch), so the roof has both overhangs over the back's.
+whole notch), but the south side's roof runs at 3.51 to 3.76 along it,
+below its eave 5.0, so by this rule that side has no overhang and the
+north side keeps its own: valley `(7.7613, 3.5, 3.5)-(7.4726, 4, 4)`,
+0.196506 roofed twice, area 88.081859 (math review own-core-43,
+MATH-005; until 2026-12-20 this said the roof has both overhangs over
+the back's). Open: built in no pose.
 
 Open, by mechanism: of the 54,000 plate roofs (modes 0, 1 and 4, seeds
 1, 3 and 9, 6,000 each) 39,666 have a notch, bay or wing; 34,344 of

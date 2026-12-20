@@ -4622,6 +4622,11 @@ fn notch_sides_of_two_pitches_that_come_in_at_one_point_give_one_roof_in_every_p
     for (pose, r, f, _) in every_pose_of(&pts, &defs) {
         let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
         let (a, u) = *first.get_or_insert((r.area(), r.under_overhangs));
+        // The plan is that of the notch at 45 degrees, 64, nothing twice;
+        // the area of the faces by their pitches is 90.458830 by the hand
+        // reading of math review own-core-43 (T2), not re-derived here.
+        assert!((a - 90.458830).abs() <= 1e-6, "{pose}: area {a}");
+        assert!(u.abs() <= 1e-9, "{pose}: roofed twice {u}");
         assert!(
             (r.area() - a).abs() <= 1e-9,
             "{pose}: area {} for {a}",
@@ -4819,6 +4824,26 @@ fn the_plane_that_takes_the_place_of_a_step_has_its_eave_on_the_steps_top() {
         ),
         "no wall valley along the cheek"
     );
+    // The same in every pose. Decided (math review own-core-42 GAP-MATH-001
+    // and -002, reading B, not built): the long overhang ends with its own
+    // wall at `y = 0.25` and the passed wall's overhang is built from its
+    // eave line, area `70.065·√2 = 99.086873`; this asserts the roof built.
+    let area = (10.51 * 6.5 + 7.0 / 12.0 + 0.8 * 17.0 / 12.0) * s2;
+    for (pose, r, f, _) in every_pose_of(&pts, &defs) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        assert!((r.area() - area).abs() <= 1e-6, "{pose}: area {}", r.area());
+        assert!(r.under_overhangs.abs() <= 1e-9, "{pose}: roofed twice");
+        for (kind, a, b) in [
+            (Eave, [10.0 + 5.0 / 12.0, y, 5.5 + y], [11.3, y, 5.5 + y]),
+            (WallValley, [11.3, y, 4.7], [10.0 + 5.0 / 12.0, y, 5.5 + y]),
+        ] {
+            let (pa, pb) = (f(a[0], a[1]), f(b[0], b[1]));
+            assert!(
+                covered(&r, kind, [pa.0, pa.1, a[2]], [pb.0, pb.1, b[2]]),
+                "{pose}: no {kind:?} {a:?}-{b:?}"
+            );
+        }
+    }
 }
 
 /// Plate 1/1/2970: a bay `[6, 7] x [0.5, 1]` east of a house `[0, 6] x
@@ -4857,6 +4882,20 @@ fn the_plane_that_takes_the_place_of_a_step_beside_a_narrow_bay_has_its_eave_on_
         covered(&r, Eave, [6.25, 0.25, 5.75], [7.0, 0.25, 5.75]),
         "no eave on the step's top"
     );
+    // The same in every pose. Decided (math review own-core-42 GAP-MATH-002,
+    // reading B, not built): the passed wall's overhang is built from its
+    // eave line, twice 0.03625, area 116.476397; this asserts the roof built.
+    for (pose, r, f, _) in every_pose_of(&pts, &defs) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let area = 82.325 * 2f64.sqrt();
+        assert!((r.area() - area).abs() <= 1e-6, "{pose}: area {}", r.area());
+        assert!(r.under_overhangs.abs() <= 1e-9, "{pose}: roofed twice");
+        let (pa, pb) = (f(6.25, 0.25), f(7.0, 0.25));
+        assert!(
+            covered(&r, Eave, [pa.0, pa.1, 5.75], [pb.0, pb.1, 5.75]),
+            "{pose}: no eave on the step's top"
+        );
+    }
 }
 
 /// A notch `[9.6, 10] x [1, 3]` in the east side whose sides' eave lines
