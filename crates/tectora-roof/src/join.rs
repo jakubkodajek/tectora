@@ -2132,12 +2132,18 @@ fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Named]) {
         })
         .collect();
     // A group that lies on a longer one without that one lying on it is
-    // named as the longest such group.
+    // named as the longest such group: the whole group, both of its
+    // outermost points on that one's line (review own-core-47 MATH-003: a
+    // gutter with a piece 0.35 um long at the corner of a valley took the
+    // valley's name in one pose).
     let mut adopted: Vec<Option<(f64, bool)>> = vec![None; named.len()];
     for &(x, y) in &one_way {
         let (rx, ry) = (find(&mut root, x), find(&mut root, y));
         let (ex, ey) = (extent(&ends[rx]), extent(&ends[ry]));
-        if rx != ry && ey > ex && adopted[rx].is_none_or(|(b, _)| ey > b) {
+        let ly = &lines[named[y]].line;
+        let whole_on = ends[rx]
+            .is_some_and(|e| along(ly, e.0.1).1 <= ON_LINE && along(ly, e.1.1).1 <= ON_LINE);
+        if whole_on && rx != ry && ey > ex && adopted[rx].is_none_or(|(b, _)| ey > b) {
             adopted[rx] = Some((ey, level[ry]));
         }
     }
@@ -3884,6 +3890,39 @@ mod tests {
         level_as_a_whole(&mut lines, &[named, named]);
         assert!(
             lines.iter().all(|l| l.line.kind == LineKind::Valley),
+            "{lines:?}"
+        );
+    }
+
+    /// MODEL-018 (review own-core-47 MATH-003, the harness job 88500): a
+    /// line is named as a longer one only where that one's line passes
+    /// through both of its outermost points. A level gutter at 4.11202 m
+    /// from c = (13.5448347, 0.6120198) to (14.5, 0.57398), 0.955922 m,
+    /// with a piece 0.35 um long at c on its line, and a valley leaving c
+    /// up to (4.1977, 0.7981, 4.2981), 9.35 m in plan, falling 0.186 m: the
+    /// short piece lies within `ON_LINE` of the valley's line, the gutter
+    /// does not (its far end is 0.96 m off it). By hand the gutter is level
+    /// (it rises 0): `S`, and so is the short piece with it; the valley
+    /// stays a valley. As drawn the gutter took the valley's name.
+    #[test]
+    fn a_gutter_with_a_piece_at_a_valleys_corner_keeps_its_name() {
+        let named = Some((LineKind::Gutter, LineKind::Valley));
+        let z: f64 = 4.11202;
+        let c = [13.5448347, 0.6120198, z];
+        let e = [14.5, 0.57398, z];
+        let d: [f64; 2] = [e[0] - c[0], e[1] - c[1]];
+        let n = d[0].hypot(d[1]);
+        let tiny = [c[0] - d[0] / n * 3.5e-7, c[1] - d[1] / n * 3.5e-7, z];
+        let mut lines = vec![
+            line(0, LineKind::Valley, [4.1977, 0.7981, 4.2981], c),
+            line(0, LineKind::Gutter, tiny, c),
+            line(0, LineKind::Gutter, c, e),
+        ];
+        level_as_a_whole(&mut lines, &[named, named, named]);
+        let kinds: Vec<LineKind> = lines.iter().map(|l| l.line.kind).collect();
+        assert_eq!(
+            kinds,
+            [LineKind::Valley, LineKind::Gutter, LineKind::Gutter],
             "{lines:?}"
         );
     }

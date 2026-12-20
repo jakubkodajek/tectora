@@ -2102,7 +2102,12 @@ level in pieces). Such a line is level as its two outermost points
 are. Two stretches are on one line where each lies on the line
 through the other: a piece a few tenths of a micrometre long where a
 valley leaves the end of a gutter lies on both, but neither lies on it,
-and it joins nothing (it is named as the longest line it lies on). Where a roof ends on
+and it joins nothing (it is named as the longest line it lies on). A
+line takes the name of a longer one only where that one's line passes
+through both of its outermost points (review own-core-47 MATH-003; the
+harness job 88500: a level gutter of 0.956 m with a piece 0.35 um long
+at the corner of a valley was a valley as drawn and a gutter moved;
+`join.rs::tests::a_gutter_with_a_piece_at_a_valleys_corner_keeps_its_name`). Where a roof ends on
 another building's wall the line is a wall abutment: `WS` on a slope, level
 at the top of the plane `WV`, level at its bottom `WH`. So is an eave that
 lies on the wall of another building where that building stands above it
@@ -2353,6 +2358,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_eave_on_the_wall_of_a_higher_building_is_a_rear_abutment_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_under_another_dormers_face_in_one_surface_with_its_own_stays_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_valley_beside_a_strip_taken_of_a_dormer_drawn_along_another_stays`
+- Oracle: `crates/tectora-roof/src/join.rs::a_gutter_with_a_piece_at_a_valleys_corner_keeps_its_name`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_overhang_under_another_buildings_overhang_from_another_height_keeps_its_eave`
 
 ### MODEL-019 Chimneys, openings and roof windows
