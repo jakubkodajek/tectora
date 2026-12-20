@@ -20,7 +20,30 @@ use tectora_core::store::{Store, now_ms};
 
 use crate::Server;
 
-fn server() -> Server {
+/// A server on a scratch store that is removed when it goes, also on an
+/// early return or a failed assertion (review own-core-43 code.md).
+struct Scratch(Server);
+
+impl std::ops::Deref for Scratch {
+    type Target = Server;
+    fn deref(&self) -> &Server {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for Scratch {
+    fn deref_mut(&mut self) -> &mut Server {
+        &mut self.0
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0.store.dir);
+    }
+}
+
+fn server() -> Scratch {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!(
@@ -28,7 +51,7 @@ fn server() -> Server {
         now_ms(),
         std::process::id()
     ));
-    Server::new(Store::new(dir).unwrap())
+    Scratch(Server::new(Store::new(dir).unwrap()))
 }
 
 /// Tool `name` with every calculation of this thread by the own core.
@@ -283,7 +306,6 @@ fn mismatches(s: &mut Server, p: &Project, geos: &[RoofGeometry]) -> Vec<String>
         }
         Err(e) => say("store_result", format!("refused: {e}")),
     }
-    let _ = std::fs::remove_dir_all(&s.store.dir);
     out
 }
 
@@ -330,5 +352,4 @@ fn the_tools_follow_the_engine_of_their_thread() {
     assert_eq!(by_default["total"]["roof_area_m2"].as_f64(), Some(port));
     let by_own = call(&mut s, "calc", json!({ "id": id })).unwrap();
     assert_eq!(by_own["total"]["roof_area_m2"].as_f64(), Some(own));
-    let _ = std::fs::remove_dir_all(&s.store.dir);
 }
