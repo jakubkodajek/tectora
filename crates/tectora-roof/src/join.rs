@@ -2497,7 +2497,8 @@ fn seen(
             .collect();
             // The stretches of the band, and those where the roof reaches
             // across it (its far side, the line moved by `w`).
-            let (mut runs, mut far): (Vec<(f64, f64)>, Vec<(f64, f64)>) = (Vec::new(), Vec::new());
+            let mut runs: Vec<(f64, f64)> = Vec::new();
+            let mut far: Vec<(f64, f64)> = Vec::new();
             for (piece, _) in &near {
                 let plane = &piece.plane;
                 if (plane.at(p0) - l.a[2]).abs() > SURFACE_EPS
