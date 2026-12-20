@@ -201,7 +201,11 @@ fn a_dormer_above_the_ridge_ends_on_the_plane_it_stands_on() {
     close("ridge", j.length(Ridge), 10.0 + 5.5);
     close("eave", j.length(Eave), 24.0 + 9.0);
     close("WV", j.length(WallFront), 2.0);
-    close("WS", j.length(WallValley), 8.0 * R2 + R2 + 2.0 * 3f64.sqrt());
+    close(
+        "WS",
+        j.length(WallValley),
+        8.0 * R2 + R2 + 2.0 * 3f64.sqrt(),
+    );
 }
 
 /// A dormer on an overhang that a lower roof runs under (MODEL-017): the

@@ -5532,10 +5532,16 @@ fn the_foot_of_a_dormer_end_above_the_roof_is_a_wall_abutment_in_every_pose() {
     let t = 20f64.to_radians().tan();
     let y = (3.5 - 2.0 * t) / (1.0 - t);
     let z = 11.0 - y;
-    assert!((y - 4.358380).abs() < 1e-6 && (3.0 + y - z - 0.716760).abs() < 1e-6, "{y}");
+    assert!(
+        (y - 4.358380).abs() < 1e-6 && (3.0 + y - z - 0.716760).abs() < 1e-6,
+        "{y}"
+    );
     on_segment_in_every_pose(&p, (4.0, y, z), (6.0, y, z), |pose, on| {
         let wv = on.get("WV").copied().unwrap_or(0.0);
-        assert!((wv - 2.0).abs() < 1e-5 && on.len() == 1, "{pose}: {on:?}, want WV 2");
+        assert!(
+            (wv - 2.0).abs() < 1e-5 && on.len() == 1,
+            "{pose}: {on:?}, want WV 2"
+        );
     });
 }
 
