@@ -2343,3 +2343,40 @@ fn an_overhang_that_reaches_the_facing_wall_closes_the_notch_within_drawn_eps() 
     }
     r.finish("an_overhang_that_reaches_the_facing_wall_closes_the_notch_within_drawn_eps");
 }
+
+/// Two squares `[0, 2] x [0, 2]` and `[2, 4] x [2, 4]` drawn as one
+/// outline through their common corner `(2, 2)`: the walls
+/// `(2, 0)-(2, 2)` and `(2, 4)-(2, 2)` are not next to each other and
+/// touch there, so the outline is no single region and its eave outline
+/// parts in two at once. It is refused as input in every pose, never by
+/// an internal error (MODEL-014; before, "the eave outline is two
+/// outlines", an internal refusal, on 78 of the generated plans whose
+/// bays and notches overlap).
+#[test]
+fn an_outline_whose_walls_touch_is_refused_as_input() {
+    let pts = [
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (2.0, 2.0),
+        (4.0, 2.0),
+        (4.0, 4.0),
+        (2.0, 4.0),
+        (2.0, 2.0),
+        (0.0, 2.0),
+    ];
+    let n = pts.len();
+    for over in [0.0, 0.5] {
+        for start in 0..n {
+            let mut ws = walls(&pts, &vec![(eave(45.0, 3.0), over); n]);
+            ws.rotate_left(start);
+            match tectora_roof::roof(&ws) {
+                Err(tectora_roof::RoofError::Input(s))
+                    if s == "the walls cross or touch each other" => {}
+                other => panic!(
+                    "overhang {over}, from wall {start}: {:?}",
+                    other.map(|r| r.area())
+                ),
+            }
+        }
+    }
+}

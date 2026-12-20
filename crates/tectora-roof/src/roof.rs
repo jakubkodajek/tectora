@@ -303,6 +303,45 @@ fn one_gable(walls: &[Wall]) -> Vec<Wall> {
     out
 }
 
+/// The refusal of an outline whose walls cross or touch (MODEL-014).
+pub const CROSSES: &str = "the walls cross or touch each other";
+
+/// Whether two walls with length that are not next to each other along
+/// the outline (walls without length between them do not count) cross or
+/// come within `POINT_EPS` of each other: the outline is then no single
+/// region, and its eave outline could part into two (MODEL-014).
+fn crosses_itself(walls: &[Wall]) -> bool {
+    let sides: Vec<(V2, V2)> = walls
+        .iter()
+        .filter(|w| (w.b - w.a).len() > POINT_EPS)
+        .map(|w| (w.a, w.b))
+        .collect();
+    let n = sides.len();
+    let side = |a: V2, b: V2, p: V2| (b - a).cross(p - a);
+    for i in 0..n {
+        crate::work::tick(n);
+        for j in i + 2..n {
+            if i == 0 && j == n - 1 {
+                continue;
+            }
+            let ((a, b), (c, d)) = (sides[i], sides[j]);
+            let proper = side(a, b, c) * side(a, b, d) < 0.0 && side(c, d, a) * side(c, d, b) < 0.0;
+            let near = [
+                segment_distance(c, a, b),
+                segment_distance(d, a, b),
+                segment_distance(a, c, d),
+                segment_distance(b, c, d),
+            ]
+            .into_iter()
+            .any(|x| x <= POINT_EPS);
+            if proper || near {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn groups(walls: &[Wall]) -> Result<(Vec<Group>, Vec<usize>), RoofError> {
     let walls = &one_gable(walls)[..];
     let mut real = Vec::new();
@@ -330,6 +369,9 @@ fn groups(walls: &[Wall]) -> Result<(Vec<Group>, Vec<usize>), RoofError> {
     let pts: Vec<V2> = real.iter().map(|(i, _)| walls[*i].a).collect();
     if signed_area(&pts) <= POINT_EPS {
         return Err(RoofError::Input("the outline is not counter-clockwise"));
+    }
+    if crosses_itself(walls) {
+        return Err(RoofError::Input(CROSSES));
     }
     let joins = |k: usize| {
         let (h, _) = real[(k + real.len() - 1) % real.len()];

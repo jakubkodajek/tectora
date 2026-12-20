@@ -70,6 +70,16 @@ Every roof plane starts on its wall's eave line. With one pitch and
 one eave height the roof is therefore the roof of the eave outline whatever
 the overhangs are, and its area is the outline's area over the cosine.
 
+The outline is one region: two walls with length that are not next to each
+other along it (walls without length between them do not count) neither
+cross nor come within `POINT_EPS` of each other. An outline whose walls
+cross or touch is refused as input ("the walls cross or touch each
+other"), in every pose. Until 2026-12-20 such an outline was refused with
+an internal error ("the eave outline is two outlines") once its eave
+outline had parted: 58 of the 54,000 generated plates and 20 of the
+30,000 mixed roofs, all of them plans whose bays and notches the
+generator laid over each other.
+
 DACAD's core instead keeps each wall upright to its own wall top
 (`DEV-001`); the own core does not follow it.
 
@@ -84,6 +94,7 @@ DACAD's core instead keeps each wall upright to its own wall top
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_courtyard_the_overhangs_close_is_roofed_round`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_courtyard_whose_roof_does_not_come_out_is_refused_by_name`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_courtyard_the_overhangs_close_is_roofed_round_by_the_own_core`
+- Oracle: `crates/tectora-roof/tests/closed_forms.rs::an_outline_whose_walls_touch_is_refused_as_input`
 
 ### MODEL-003 The roof is what the eave outline sweeps as it rises
 
