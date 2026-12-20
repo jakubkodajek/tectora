@@ -2598,6 +2598,15 @@ every line is read by (`lineinfo`, `quantities::bounds`). Before (an
 end-to-end check of the own core's figures, 2026-12-19) a valley of two
 joined buildings came in three pieces and counted three.
 
+A whole line no longer than `DRAWN_EPS` (with `SURFACE_EPS`, 5.001 mm) is
+no line of the joined roof: shorter than is drawn, it is what a cut leaves
+at the end of a line that went, and it is there in one pose and not in
+another (review own-core-44 GAP-MATH-004, decided). Of the jobs of the
+own-core harness: a front abutment 1.3 mm long where a verge and a valley
+meet (seed 58739), and the gutter 5.3 mm long where the cheek eaves of two
+shed dormers pass each other by a millimetre under their common front
+plane (seed 64182), which some poses booked and others not.
+
 - Status: enforced
 - Kind: decision
 - Source: plan `own-core-switch` gaps 1 to 4 (2026-12-17); the port's result as the consumers read it (`result.rs`)
@@ -2616,3 +2625,4 @@ joined buildings came in three pieces and counted three.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::valleys_meeting_at_a_dormer_top_are_valleys_in_every_pose`
 - Oracle: `crates/tectora-core/src/own.rs::a_piece_lying_over_another_is_not_joined_to_it`
 - Oracle: `crates/tectora-roof/src/join.rs::pieces_of_a_valley_a_fraction_of_a_micrometre_apart_are_one_valley`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_line_no_longer_than_drawn_is_no_line_in_every_pose`

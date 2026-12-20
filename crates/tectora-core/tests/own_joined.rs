@@ -4361,3 +4361,67 @@ fn a_dormer_eave_under_the_upright_cheek_of_a_shed_dormer_is_a_rear_abutment_in_
         },
     );
 }
+
+/// MODEL-018, MODEL-025, MODEL-012 (review own-core-44 GAP-MATH-004,
+/// decided; the harness job 64182): a whole line no longer than
+/// `DRAWN_EPS` + `SURFACE_EPS` is no line. The L house of 10 x 8 m and
+/// 5 x 13 m at 30 degrees from 3 m, no overhang (north eave of its east
+/// wing on y = 8); two shed dormers side by side, fronts on y = 6.852 from
+/// x = 5.441 to 7.841 and from 8.24 to 10.64, their roofs rising north
+/// from 4.949 m at 15 degrees, one plane `4.949 + tan 15 (y - 6.852)`,
+/// cheeks at 55 degrees with 0.2 m overhang: the facing cheek eaves on
+/// x = 8.041 and 8.040, 1 mm past each other. The cheek planes
+/// `4.949 + tan 55 (8.041 - x)` and `4.949 + tan 55 (x - 8.040)` cross on
+/// x = 8.0405 at z = 4.949 + 0.0005 tan 55, both rising away: a gutter
+/// from where that line leaves the front plane, y0 = 6.852 + 0.0005
+/// tan 55 / tan 15 = 6.854665, to the eave y = 8: S 1.145335 m. South of
+/// y0 both dormers are the one front plane, and each cheek eave lies under
+/// the other's front plane for 2.7 mm: nothing is built there. Before,
+/// mirrored and turned, a gutter 5.3 mm long was booked there.
+#[test]
+fn a_line_no_longer_than_drawn_is_no_line_in_every_pose() {
+    use std::f64::consts::FRAC_PI_2;
+    let w = |x, y| (x, y, 30.0, 3.0, 0.0);
+    let house: &[Wall5] = &[
+        w(0.0, 0.0),
+        w(10.0, 0.0),
+        w(10.0, 8.0),
+        w(5.0, 8.0),
+        w(5.0, 13.0),
+        w(0.0, 13.0),
+    ];
+    let shed = |x0: f64| -> Vec<DormerWall> {
+        vec![
+            (x0, 6.852, 55.0, 4.949, 0.2, Some(3.0 * FRAC_PI_2)),
+            (x0, 6.852, 15.0, 4.949, 0.0, None),
+            (x0 + 2.4, 6.852, 55.0, 4.949, 0.2, Some(FRAC_PI_2)),
+        ]
+    };
+    let (d0, d1) = (shed(5.441), shed(8.24));
+    let p = job_of(&[house], &[(&d0, (7.841, 6.852)), (&d1, (10.64, 6.852))]);
+    let (t55, t15) = (55f64.to_radians().tan(), 15f64.to_radians().tan());
+    let z = 4.949 + 0.0005 * t55;
+    let y0 = 6.852 + 0.0005 * t55 / t15;
+    on_segment_in_every_pose(&p, (8.0405, y0, z), (8.0405, 8.0, z), |pose, on| {
+        assert_eq!(on.len(), 1, "{pose}: {on:?}");
+        assert!(
+            (on.get("S").copied().unwrap_or(0.0) - (8.0 - y0)).abs() < 1e-6,
+            "{pose}: {on:?}"
+        );
+    });
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let g = generate_project(&q).expect("the own core calculates the roof");
+        let short: Vec<_> = g
+            .iter()
+            .flat_map(|g| &g.lines)
+            .filter(|l| l.length() <= 0.005 + 1e-6)
+            .map(|l| (l.dacad_code().to_string(), l.length()))
+            .collect();
+        assert!(short.is_empty(), "{pose}: {short:?}");
+    }
+}

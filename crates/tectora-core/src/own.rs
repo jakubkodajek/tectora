@@ -2601,9 +2601,15 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
         }
     }
     // In the result a roof line is whole, wherever the join parted it
-    // (MODEL-018, MODEL-025).
+    // (MODEL-018, MODEL-025); a whole line no longer than `DRAWN_EPS`
+    // (with `SURFACE_EPS`) is no line of the roof as drawn (review
+    // own-core-44 GAP-MATH-004, decided): what the join leaves of a cut at
+    // the end of a line that went, there in one pose and not in another.
     for g in &mut out {
         g.lines = whole_roof_lines(std::mem::take(&mut g.lines));
+        g.lines.retain(|l| {
+            l.length() > tectora_roof::predicates::DRAWN_EPS + tectora_roof::predicates::SURFACE_EPS
+        });
     }
     Ok(out)
 }
