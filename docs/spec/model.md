@@ -1857,14 +1857,30 @@ lies on the wall of another building where that building stands above it
 than `DRAWN_EPS` above the eave on the eave's own line): a rear abutment, no eave. DACAD books an
 eave there. So too a dormer's eave on the wall of another dormer that
 stands above it (a dormer 0.2 m higher wall to wall, or the upright
-cheek of a shed dormer, review own-core-44 GAP-MATH-002). Overhangs of
-two dormers that cross each other end on each other whatever the
-heights of their eaves: two dormers wall to wall whose eaves differ meet
-in one gutter over the whole length their roofs meet, and neither eave
-runs on under the other's overhang (review own-core-44 MATH-001; before,
-at a millimetre the gutter stopped at the fronts and both cheek eaves
-were booked 0.2 m under the other roof over the fronts' overhang). Of
-two buildings, overhangs from eaves at two heights still cut nothing. Two eaves of two
+cheek of a shed dormer, review own-core-44 GAP-MATH-002). Of two
+dormers an overhang is counted only where no roof of the other dormer
+lies above it, whatever the heights of their eaves and whether or not
+the two overhangs cross; where they cross they meet in a gutter or a
+valley (review own-core-45 MATH-001 and GAP-MATH-001, decided). So two
+dormers wall to wall whose eaves differ meet in one gutter over the
+whole length their roofs meet, and neither eave runs on under the
+other's overhang (review own-core-44 MATH-001). What stays is the roof
+seen from above, so it changes continuously with the dormers' heights
+and positions: before, it was asked face pair by face pair whether two
+overhangs cross, and a gable dormer nested in a shed dormer on common
+cheek lines kept 3.5 m2 of overhang under the shed's with eaves at
+4.999 m and lost it at 5.001 m (the harness job 62473); a lower
+dormer's front strip stopped in the air under the higher one's ridge,
+and an island of the higher one's overhang stayed beyond the gutter
+(5119). Two gable dormers on one first cheek, A 2 m wide from 4.0 m and
+B 1 m wide from 4.4 m, cheeks at 35 degrees with 0.2 m overhangs: A's
+first cheek strip lies 0.4 m under B's all along and is not built (no
+eave, valley or front abutment of its own), A's front strip is under B
+up to where B's second face crosses A's first, x_g = 2.5 + 0.2 / tan 35
+from the common cheek, and B's strip beyond the second face's cheek
+lies 0.3 m under A and is not built either
+(`own_joined.rs::a_dormer_overhang_under_another_dormers_roof_is_not_built_in_every_pose`).
+Of two buildings, overhangs from eaves at two heights still cut nothing. Two eaves of two
 buildings on one line, facing each other, are one gutter. A face that
 ends on another building's wall exactly where the roof that starts from
 that wall meets it (two dormers whose walls touch: each face ends on the
@@ -2035,6 +2051,8 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_eave_on_the_wall_of_a_higher_dormer_is_a_rear_abutment_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_eave_under_the_upright_cheek_of_a_shed_dormer_is_a_rear_abutment_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_on_a_break_stays_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_overhang_under_another_dormers_roof_is_not_built_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::overhangs_of_two_dormers_change_continuously_with_their_eave_heights`
 
 ### MODEL-019 Chimneys, openings and roof windows
 
@@ -2691,9 +2709,13 @@ four hips and no ridge of 4 mm, as with a chimney on it; at 10.005 m
 (exactly the tolerance) none either, at 10.0050011 m a ridge of
 5.0011 mm and at 10.0099 m one of 9.9 mm. Of the jobs of the
 own-core harness: a front abutment 1.3 mm long where a verge and a valley
-meet (seed 58739), and the gutter 5.3 mm long where the cheek eaves of two
-shed dormers pass each other by a millimetre under their common front
-plane (seed 64182), which some poses booked and others not.
+meet (seed 58739), which some poses booked and others not. The gutter
+5.33 mm long where the cheek eaves of two shed dormers pass each other
+by a millimetre under their common front plane (seed 64182) is longer
+than that and is no stub: each cheek's overhang lies there under the
+other dormer's front plane, and by the rule of two dormers' overhangs
+(`MODEL-018`) it is not built in any pose (review own-core-45 CODE-001:
+mirrored and turned it was still booked).
 
 - Status: enforced
 - Kind: decision

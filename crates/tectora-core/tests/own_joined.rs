@@ -4378,8 +4378,14 @@ fn a_dormer_eave_under_the_upright_cheek_of_a_shed_dormer_is_a_rear_abutment_in_
 /// from where that line leaves the front plane, y0 = 6.852 + 0.0005
 /// tan 55 / tan 15 = 6.854665, to the eave y = 8: S 1.145335 m. South of
 /// y0 both dormers are the one front plane, and each cheek eave lies under
-/// the other's front plane for 2.7 mm: nothing is built there. Before,
-/// mirrored and turned, a gutter 5.3 mm long was booked there.
+/// the other's front plane for 5.33 mm (`0.001 tan 55 / tan 15`, from the
+/// front to where that plane passes the other cheek plane, 1.43 mm above
+/// the eave): each cheek's overhang lies there under the other dormer's
+/// roof, so nothing is built there and no line is left shorter than 2 cm
+/// (review own-core-45 CODE-001: mirrored, turned and turned by 90 degrees
+/// a gutter of 5.33 mm was still booked there, longer than the rule for
+/// lines shorter than drawn; the decided rule of overhangs of two dormers,
+/// MODEL-018, takes it).
 #[test]
 fn a_line_no_longer_than_drawn_is_no_line_in_every_pose() {
     use std::f64::consts::FRAC_PI_2;
@@ -4421,7 +4427,7 @@ fn a_line_no_longer_than_drawn_is_no_line_in_every_pose() {
         let short: Vec<_> = g
             .iter()
             .flat_map(|g| &g.lines)
-            .filter(|l| l.length() <= 0.005 + 1e-6)
+            .filter(|l| l.length() <= 0.02)
             .map(|l| (l.dacad_code().to_string(), l.length()))
             .collect();
         assert!(short.is_empty(), "{pose}: {short:?}");
@@ -4645,5 +4651,143 @@ fn pieces_of_a_line_that_overlap_are_one_line_in_every_pose() {
                 "{pose} {code}: {n} lines {len} as drawn, {m} lines {l}"
             );
         }
+    }
+}
+
+/// MODEL-018 (review own-core-45 MATH-001 and GAP-MATH-001, decided): a
+/// dormer's overhang counts only where no roof of another dormer lies
+/// above it, whether or not the two overhangs cross. A gable house of
+/// 12 x 10 m at 30 degrees from 3 m, no overhang (south plane
+/// `3 + tan 30 y`); two gable dormers running north from fronts on y = 1,
+/// cheeks at 35 degrees (t = tan 35) with 0.2 m overhang on the cheeks and
+/// the front: A from x = 2 to 4 from 4.0 m (faces `4 + t (x - 1.8)` and
+/// `4 + t (4.2 - x)`), B from x = 2 to 3 from 4.4 m on the same first
+/// cheek (`4.4 + t (x - 1.8)` and `4.4 + t (3.2 - x)`). B's second face
+/// and A's first cross on x_g = 2.5 + 0.2 / t = 2.785628. By hand:
+/// - A's first cheek strip (x 1.8 to 2) lies 0.4 m under B's all along,
+///   from the front overhang y = 0.8 to where A's face meets the house,
+///   y = (1 + t (x - 1.8)) / tan 30: none of it is built, no eave on
+///   x = 1.8 (0.932 m before), no valley at its end, no front abutment on
+///   B's cheek wall x = 2 (0.975 m before);
+/// - over the front overhang (y 0.8 to 1) A's strip is under B's roof up
+///   to x_g: no verge of A on y = 0.8 from 1.8 to 2.5 (0.855 m before) and
+///   no abutment on B's front y = 1 from 2 to 2.5 (0.610 m before); B's
+///   own verges there stay, 0.7 / cos 35 = 0.854542 m from 1.8 to 2.5 and
+///   (x_g - 2.5) / cos 35 = 0.348696 m from 2.5 to x_g;
+/// - B's strip from x = 3 to 3.2 lies 0.3 m under A's second face
+///   (`4 + t (4.2 - x)` - `4.4 + t (3.2 - x)` = t - 0.4): no island of
+///   overhang beyond the gutter, no verge, eave or abutment there (each
+///   0.2 m or 0.244 m before).
+/// The same as drawn, moved, turned, turned by 90 degrees and mirrored.
+#[test]
+fn a_dormer_overhang_under_another_dormers_roof_is_not_built_in_every_pose() {
+    use std::f64::consts::FRAC_PI_2;
+    let t = 35f64.to_radians().tan();
+    let c = 35f64.to_radians().cos();
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 30.0, 3.0, 0.0),
+        (12.0, 0.0, 90.0, 3.0, 0.0),
+        (12.0, 10.0, 30.0, 3.0, 0.0),
+        (0.0, 10.0, 90.0, 3.0, 0.0),
+    ];
+    let gable = |x1: f64, h: f64| -> Vec<DormerWall> {
+        vec![
+            (2.0, 1.0, 35.0, h, 0.2, Some(3.0 * FRAC_PI_2)),
+            (2.0, 1.0, 90.0, h, 0.2, None),
+            (x1, 1.0, 35.0, h, 0.2, Some(FRAC_PI_2)),
+        ]
+    };
+    let (a, b) = (gable(4.0, 4.0), gable(3.0, 4.4));
+    let p = job_of(&[house], &[(&a, (4.0, 1.0)), (&b, (3.0, 1.0))]);
+    let xg = 2.5 + 0.2 / t;
+    let t30 = 30f64.to_radians().tan();
+    let nothing = |a: (f64, f64, f64), b: (f64, f64, f64)| {
+        on_segment_in_every_pose(&p, a, b, |pose, on| {
+            assert!(on.is_empty(), "{pose} {a:?}-{b:?}: {on:?}");
+        });
+    };
+    // A's first cheek strip.
+    nothing((1.8, 0.8, 4.0), (1.8, 1.0 / t30, 4.0));
+    nothing(
+        (2.0, 1.0, 4.0 + 0.2 * t),
+        (2.0, (1.0 + 0.2 * t) / t30, 4.0 + 0.2 * t),
+    );
+    // A's front strip under B.
+    nothing((1.8, 0.8, 4.0), (2.5, 0.8, 4.0 + 0.7 * t));
+    nothing((2.0, 1.0, 4.0 + 0.2 * t), (2.5, 1.0, 4.0 + 0.7 * t));
+    // B's island beyond the gutter.
+    nothing((3.0, 0.8, 4.4 + 0.2 * t), (3.2, 0.8, 4.4));
+    nothing((3.2, 0.8, 4.4), (3.2, 1.0, 4.4));
+    nothing((3.0, 1.0, 4.4 + 0.2 * t), (3.2, 1.0, 4.4));
+    // B's front verges stay.
+    for (from, to, len) in [
+        ((1.8, 0.8, 4.4), (2.5, 0.8, 4.4 + 0.7 * t), 0.7 / c),
+        (
+            (2.5, 0.8, 4.4 + 0.7 * t),
+            (xg, 0.8, 4.4 + t * (3.2 - xg)),
+            (xg - 2.5) / c,
+        ),
+    ] {
+        on_segment_in_every_pose(&p, from, to, |pose, on| {
+            let v: f64 = on.values().sum();
+            assert!(
+                on.keys().all(|k| k == "OL" || k == "OR") && (v - len).abs() < 1e-6,
+                "{pose} {from:?}-{to:?}: {on:?}, want a verge of {len}"
+            );
+        });
+    }
+}
+
+/// MODEL-018 (review own-core-45 GAP-MATH-001, decided; the harness job
+/// 62473 without its third dormer and chimneys): what two dormers' roofs
+/// keep of each other changes continuously with the height of their
+/// eaves. An L house at 25 degrees from 3 m with 0.5 m overhang; a shed
+/// dormer rising south at 25 degrees from 4.819 m (front on y = 5.377 to
+/// 5.343, 1.5 m wide, upright cheeks with 0.2 m overhang) and a gable
+/// dormer inside it on its cheek lines 0.3 mm apart (front 1 m farther
+/// south, cheeks at 55 degrees with 0.2 m overhang) from 4.999 m, then
+/// 5.001 m. The shed's verge overhang is 5.2853 m over the gable's front
+/// verge, which reaches 5.2856 m from eaves at 5.000: there the two
+/// overhangs start to cross. By hand, 2 mm of eave height moves each edge
+/// of the gable by at most 0.002 / tan 25 = 4.3 mm in plan, which over the
+/// gable's edges (under 25 m) is under 0.11 m2 and 0.1 m of any line.
+/// Before, the gable's two overhang strips under the shed's (3.52 m2, 5.04
+/// m of eave, 5.24 m of front abutment) counted below 5.000 m and not
+/// above.
+#[test]
+fn overhangs_of_two_dormers_change_continuously_with_their_eave_heights() {
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 25.0, 3.0, 0.5),
+        (12.0, 0.0, 25.0, 3.0, 0.5),
+        (12.0, 7.0, 25.0, 3.0, 0.5),
+        (7.0, 7.0, 25.0, 3.0, 0.5),
+        (7.0, 12.0, 25.0, 3.0, 0.5),
+        (0.0, 12.0, 25.0, 3.0, 0.5),
+    ];
+    let shed: &[DormerWall] = &[
+        (3.126, 5.377, 90.0, 4.819, 0.2, Some(1.5935)),
+        (3.126, 5.377, 25.0, 4.819, 0.2, None),
+        (1.626, 5.343, 90.0, 4.819, 0.2, Some(4.735)),
+    ];
+    let gable = |h: f64| -> Vec<DormerWall> {
+        vec![
+            (3.149, 4.377, 55.0, h, 0.2, Some(1.5935)),
+            (3.149, 4.377, 90.0, h, 0.2, None),
+            (1.649, 4.343, 55.0, h, 0.2, Some(4.735)),
+        ]
+    };
+    let (low, high) = (gable(4.999), gable(5.001));
+    let roof = |g: &[DormerWall]| {
+        let p = job_of(&[house], &[(shed, (1.626, 5.343)), (g, (1.649, 4.343))]);
+        (total_area(&p), codes(&p))
+    };
+    let ((a0, c0), (a1, c1)) = (roof(&low), roof(&high));
+    assert!((a0 - a1).abs() < 0.11, "area {a0} at 4.999, {a1} at 5.001");
+    for k in c0.keys().chain(c1.keys()) {
+        let (x, y) = (
+            c0.get(k).copied().unwrap_or(0.0),
+            c1.get(k).copied().unwrap_or(0.0),
+        );
+        assert!((x - y).abs() < 0.1, "{k}: {x} at 4.999, {y} at 5.001");
     }
 }

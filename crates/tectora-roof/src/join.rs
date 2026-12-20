@@ -849,14 +849,20 @@ fn crosses(pa: &Part, fi: usize, pb: &Part, gi: usize) -> bool {
     lo < -SURFACE_EPS && hi > SURFACE_EPS
 }
 
-/// The overhangs of face `fi` of `pa` and face `gi` of `pb` end on each
-/// other: they cross each other, from eaves at one height, or of two
-/// dormers whatever the heights of their eaves (MODEL-018; review
-/// own-core-44 MATH-001: two dormers wall to wall with eaves a millimetre
-/// apart met only over their walls).
+/// The overhang of face `fi` of `pa` ends where the overhang of face `gi`
+/// of `pb` lies above it: of two dormers always, whether or not they cross
+/// and whatever the heights of their eaves (a dormer's overhang counts
+/// only where no roof of another dormer lies above it); of two buildings
+/// where they cross each other from eaves at one height (MODEL-018; review
+/// own-core-44 MATH-001, two dormers wall to wall with eaves a millimetre
+/// apart met only over their walls; review own-core-45 MATH-001 and
+/// GAP-MATH-001, decided: asked face pair by face pair whether they cross,
+/// a strip stopped in the air under the other dormer's ridge, an island of
+/// overhang stayed beyond the gutter, and the roof jumped where two
+/// overhangs started to cross).
 fn overhangs_meet(pa: &Part, fi: usize, pb: &Part, gi: usize) -> bool {
     let dormers = pa.above.is_some() && pb.above.is_some();
-    (dormers || (pa.eave[fi] - pb.eave[gi]).abs() <= SURFACE_EPS) && crosses(pa, fi, pb, gi)
+    dormers || ((pa.eave[fi] - pb.eave[gi]).abs() <= SURFACE_EPS && crosses(pa, fi, pb, gi))
 }
 
 /// The face of the triangles `inner` lies within the face of `outer` in
