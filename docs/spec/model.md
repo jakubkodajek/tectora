@@ -768,7 +768,13 @@ candidate there, whatever their eaves, as round a corner. A wall's own
 plane in its Front that is the lower beside a joined Wrap in front of it is
 joined across their level line, the hip continued as `MODEL-002`'s roof has
 it, and from there along its run. The level upper end of a piece that
-nothing goes on from is a `ShedTop` (`MODEL-010`).
+nothing goes on from is a `ShedTop` (`MODEL-010`). A band carried past its
+wall's end that goes on from a face of the walls' roof of its own plane
+(two walls not in line with one plane in space) over the face beside that
+face lies over the line between the two: the surface goes on across it in
+one plane, so neither that line nor the band's side on it is a line of
+the roof (`MODEL-010`), whatever order or hand the walls are drawn in
+(review own-core-55, CODE-001).
 
 Rules 1 and 2 refer to each other: rule 1 asks for the surfaces over `p`,
 which rules 1 and 2 decide. The roof outside the walls is the fixpoint of
@@ -2245,6 +2251,8 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_roof_whose_overhang_rule_2_leaves_bare_keeps_the_sweeps_refusal`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_roof_with_a_plane_its_walls_do_not_carry_keeps_the_sweeps_refusal`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_covered_sloping_side_of_a_lower_strip_from_the_definition_is_a_verge`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_band_on_the_hip_of_a_plane_shared_by_two_parallel_walls_is_named_alike_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_sweep_refusal_by_its_self_check_is_not_answered_from_the_definition`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_roof_above_a_walls_own_plane_is_found_whichever_wall_labels_the_plane`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::an_overhang_whose_eave_is_above_the_roof_is_left_out`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_short_wall_whose_eave_the_roof_closes_below_has_no_overhang`

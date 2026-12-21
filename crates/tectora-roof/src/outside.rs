@@ -585,10 +585,29 @@ fn rule_2(
     Ok(out)
 }
 
+/// Whether two rounds keep the same regions: per cell the same area, and
+/// as much in common as each has (a cell's pieces do not overlap), so two
+/// regions of equal area in different places are not taken for one.
 fn same(a: &[Vec<Poly>], b: &[Vec<Poly>]) -> bool {
     a.iter().zip(b).all(|(x, y)| {
         let (p, q): (f64, f64) = (x.iter().map(area).sum(), y.iter().map(area).sum());
-        (p - q).abs() <= AREA_EPS * p.abs().max(1.0)
+        let tol = AREA_EPS * p.abs().max(1.0);
+        if (p - q).abs() > tol {
+            return false;
+        }
+        crate::work::tick(x.len() * y.len());
+        let both: f64 = x
+            .iter()
+            .flat_map(|u| y.iter().map(move |v| (u, v)))
+            .filter(|(u, v)| {
+                !apart(
+                    poly_bounds(std::slice::from_ref(*u)),
+                    poly_bounds(std::slice::from_ref(*v)),
+                )
+            })
+            .map(|(u, v)| area(&common(u, v)))
+            .sum();
+        (p - both).abs() <= tol
     })
 }
 
@@ -855,6 +874,7 @@ fn undecided_here(
             let out_dir = if end == 0.0 { -1.0 } else { 1.0 };
             for x in k {
                 let n = x.len();
+                crate::work::tick(n * cs.len());
                 for j in 0..n {
                     let (p, q) = (x[j].0, x[(j + 1) % n].0);
                     if (ft.s(p) - end).abs() > 16.0 * POINT_EPS
@@ -1358,9 +1378,45 @@ pub(super) fn roof_direct(
         &carried_plans,
         &roof.faces,
     );
-    roof.lines = continued(join_lines(std::mem::take(&mut roof.lines)));
+    roof.lines = once_each(continued(join_lines(std::mem::take(&mut roof.lines))));
     without_seams(&mut roof);
     check(roof, cover)
+}
+
+/// The lines with every stretch of a seam (`Hip`, `Valley`, `Ridge`,
+/// `Break`) that lies on a seam of the same kind before it left out: two
+/// faces name the seam between them once, whichever of them comes first.
+fn once_each(lines: Vec<Line>) -> Vec<Line> {
+    let seam = |k: LineKind| {
+        matches!(
+            k,
+            LineKind::Hip | LineKind::Valley | LineKind::Ridge | LineKind::Break
+        )
+    };
+    let mut out: Vec<Line> = Vec::with_capacity(lines.len());
+    for l in lines {
+        if !seam(l.kind) {
+            out.push(l);
+            continue;
+        }
+        let kind = l.kind;
+        let mut rest = vec![l];
+        crate::work::tick(out.len());
+        for o in out.iter().filter(|o| o.kind == kind) {
+            rest = rest
+                .into_iter()
+                .flat_map(|r| match lying_on(&r, o) {
+                    Some(c) => less(&r, c),
+                    None => vec![r],
+                })
+                .collect();
+            if rest.is_empty() {
+                break;
+            }
+        }
+        out.extend(rest);
+    }
+    out
 }
 
 /// The stretch (0 to 1 along it) of the line `l` that lies in plan in the
@@ -1694,6 +1750,59 @@ fn lines(
             })
             .collect();
     }
+    // A band carried on from a face of the walls' roof of its own plane
+    // over the face beside it: the line of the walls' roof between the two
+    // faces lies under the band's side, and the surface goes on across it
+    // in one plane, so it is no line there (`MODEL-010`), as the band's
+    // side is none.
+    for (x, pl) in carried {
+        let n = x.len();
+        crate::work::tick(n * inner.len());
+        for k in 0..n {
+            let (p, q) = (x[k], x[(k + 1) % n]);
+            let Some(t) = (q - p).unit() else { continue };
+            let mid = (p + q) * 0.5;
+            let off = t.left() * (4.0 * BESIDE_EPS);
+            let (under, z) = if matches!(locate(x, mid + off), Where::Inside) {
+                (mid + off, mid - off)
+            } else {
+                (mid - off, mid + off)
+            };
+            // Across the side a face of the band's plane, under the band a
+            // face of another plane below it.
+            let across = inner.iter().any(|(plan, ipl, _)| {
+                matches!(locate(plan, z), Where::Inside) && one_plane(ipl, pl, &[p, q])
+            });
+            let below = inner.iter().any(|(plan, ipl, _)| {
+                matches!(locate(plan, under), Where::Inside)
+                    && ipl.at(under) < pl.at(under) - SEAM_EPS
+            });
+            // Not a side between two pieces of the bands.
+            let banded = carried
+                .iter()
+                .any(|(y, _)| !matches!(locate(y, z), Where::Outside));
+            if banded || !across || !below {
+                continue;
+            }
+            let seam = Line {
+                kind: LineKind::Hip,
+                a: [p.x, p.y, pl.at(p)],
+                b: [q.x, q.y, pl.at(q)],
+                walls: [None, None],
+            };
+            w_lines = w_lines
+                .into_iter()
+                .flat_map(|l| {
+                    match lying_on(&l, &seam).filter(|_| {
+                        matches!(l.kind, LineKind::Hip | LineKind::Valley | LineKind::Ridge)
+                    }) {
+                        Some(c) => less(&l, c),
+                        None => vec![l],
+                    }
+                })
+                .collect();
+        }
+    }
     // The walls' roof's edges on wall lines, named once the cheeks over
     // them are known.
     let mut w_edges: Vec<Line> = Vec::new();
@@ -1852,38 +1961,72 @@ fn lines(
                 }
                 let (a, b) = (p + t * s0, p + t * s1);
                 let mid = (a + b) * 0.5;
-                // Outside the walls, or a side of a band carried over the
-                // walls' roof.
-                if !matches!(locate(&walls, mid), Where::Outside)
-                    && !carried
-                        .iter()
-                        .any(|(x, pl)| on_side(x, mid) && one_plane(pl, &pf, &[a, b]))
+                // Into this face from the side, whichever way round its
+                // polygon runs.
+                let inward = if matches!(
+                    locate(&f.plan, mid + t.left() * (4.0 * BESIDE_EPS)),
+                    Where::Inside
+                ) {
+                    t.left()
+                } else {
+                    -t.left()
+                };
+                // Outside the walls, or on a side of a band carried over the
+                // walls' roof, of the band's plane (not only level with it
+                // along the side).
+                let outside_walls = matches!(locate(&walls, mid), Where::Outside);
+                if !outside_walls
+                    && !carried.iter().any(|(x, pl)| {
+                        on_side(x, mid)
+                            && one_plane(pl, &pf, &[a, b])
+                            && (pl.g - pf.g).len() <= SEAM_EPS
+                    })
                 {
                     continue;
                 }
-                let inward = t.left();
                 // A face across with this side: the seam between the two.
                 // Or the face below it that it meets on their level line
                 // and that goes on beyond: a carried band, or an upper
                 // plane that ends on its level line with a lower one.
                 let across_side = mid - inward * (4.0 * BESIDE_EPS);
-                let partner = fs_near.iter().copied().find(|(oi, o)| {
-                    *oi != fi
-                        && o.plane.is_some_and(|po| {
-                            [a, mid, b]
-                                .iter()
-                                .all(|q| (po.at(*q) - pf.at(*q)).abs() <= 1e2 * SURFACE_EPS)
-                        })
-                        && ({
-                            let m = o.plan.len();
-                            (0..m).any(|j| {
-                                let (c, d) = (o.plan[j], o.plan[(j + 1) % m]);
-                                segment_distance(mid, c, d) <= 16.0 * POINT_EPS
-                                    && t.cross(d - c).abs()
-                                        <= 16.0 * POINT_EPS * (d - c).len().max(1.0)
+                let partners: Vec<(usize, &F)> = fs_near
+                    .iter()
+                    .copied()
+                    .filter(|(oi, o)| {
+                        *oi != fi
+                            && o.plane.is_some_and(|po| {
+                                [a, mid, b]
+                                    .iter()
+                                    .all(|q| (po.at(*q) - pf.at(*q)).abs() <= 1e2 * SURFACE_EPS)
                             })
-                        } || matches!(locate(&o.plan, across_side), Where::Inside))
-                });
+                            && ({
+                                let m = o.plan.len();
+                                (0..m).any(|j| {
+                                    let (c, d) = (o.plan[j], o.plan[(j + 1) % m]);
+                                    segment_distance(mid, c, d) <= 16.0 * POINT_EPS
+                                        && t.cross(d - c).abs()
+                                            <= 16.0 * POINT_EPS * (d - c).len().max(1.0)
+                                })
+                            } || matches!(locate(&o.plan, across_side), Where::Inside))
+                    })
+                    .collect();
+                // A band's side across which a face of its own plane lies,
+                // where a face of another plane meets it on their level line
+                // too (the band carried on from a face of its plane over a
+                // lower one): the surface goes on across the side in one
+                // plane, no line, whatever order the faces come in
+                // (`MODEL-010`, `MODEL-017`).
+                let q1 = mid + inward * 0.01;
+                let partner = partners
+                    .iter()
+                    .copied()
+                    .find(|(_, o)| {
+                        !outside_walls
+                            && o.plane.is_some_and(|po| {
+                                (po.at(q1) - pf.at(q1)).abs() <= 1e2 * SURFACE_EPS
+                            })
+                    })
+                    .or(partners.first().copied());
                 let (za, zb) = (pf.at(a), pf.at(b));
                 let line = |kind: LineKind, other: Option<usize>| Line {
                     kind,
@@ -1892,25 +2035,12 @@ fn lines(
                     walls: [Some(f.wall), other],
                 };
                 if let Some((oi, o)) = partner {
-                    // Each seam once, from the face with the lower index;
-                    // a carried band's from the band, the face below
-                    // having no side there (a side of it that only crosses
-                    // this one is not this side).
-                    let shares = {
-                        let m = o.plan.len();
-                        (0..m).any(|j| {
-                            let (c, d) = (o.plan[j], o.plan[(j + 1) % m]);
-                            segment_distance(mid, c, d) <= 16.0 * POINT_EPS
-                                && t.cross(d - c).abs() <= 16.0 * POINT_EPS * (d - c).len().max(1.0)
-                        })
-                    };
-                    if oi < fi && shares {
-                        continue;
-                    }
+                    // Each face names the seam with its partner; a seam
+                    // both name is kept once (`once_each`).
+                    let _ = oi;
                     let po = o.plane.unwrap_or(pf);
                     // Faces of one plane in space (walls of one run) have
                     // no line between them.
-                    let q1 = mid + inward * 0.01;
                     if (po.at(q1) - pf.at(q1)).abs() <= 1e2 * SURFACE_EPS {
                         continue;
                     }
@@ -2017,6 +2147,35 @@ fn lines(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `roof()` builds from the definition only after the sweeps refused a
+    /// roof for its geometry outside the walls (`MODEL-017`, first switch):
+    /// a refusal for the work bound, for the self-check or for the input,
+    /// and any other refusal by name, is the answer as it is.
+    #[test]
+    fn only_a_refusal_for_the_geometry_outside_the_walls_goes_to_the_definition() {
+        use super::super::{ABOVE, BARE, ENDS, geometric};
+        for s in [ABOVE, ENDS, BARE] {
+            assert!(geometric(&RoofError::NotCovered(s)), "{s}");
+        }
+        for e in [
+            RoofError::Budget,
+            RoofError::Open,
+            RoofError::NoPlanes,
+            RoofError::NotFinite,
+            RoofError::Courtyard,
+            RoofError::Unsound {
+                cover: 1.0,
+                outline: 2.0,
+            },
+            RoofError::Input("not counter-clockwise"),
+            RoofError::Internal("x"),
+            RoofError::NotCovered(UNDECIDED),
+            RoofError::NotCovered("a wall stands back beside a courtyard"),
+        ] {
+            assert!(!geometric(&e), "{e:?}");
+        }
+    }
 
     fn sq(x0: f64, y0: f64, x1: f64, y1: f64) -> Poly {
         [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]

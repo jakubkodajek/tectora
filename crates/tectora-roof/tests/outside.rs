@@ -2080,3 +2080,145 @@ fn a_wrap_ending_square_with_a_step_or_an_uncarried_plane_is_left_to_the_sweep()
     ]);
     held("2/23/5186", &b, NOT_CARRIED, None);
 }
+
+/// Walls round `pts` at 45 degrees with overhangs `over` and eaves `eave`.
+fn ring45(pts: &[(f64, f64)], over: &[f64], eave: &[f64]) -> Vec<tectora_roof::Wall> {
+    let n = pts.len();
+    let r: Vec<[f64; 7]> = (0..n)
+        .map(|i| {
+            let (a, b) = (pts[i], pts[(i + 1) % n]);
+            [a.0, a.1, b.0, b.1, over[i], eave[i], 1.0]
+        })
+        .collect();
+    rows(&r)
+}
+
+/// Asserts that `roof()` builds `input` (which the sweep refuses) with the
+/// figures it has as drawn in every pose, line lengths by kind (the
+/// verges together) to 1e-6, and with `hip` of hips.
+fn one_roof_in_every_pose(name: &str, input: &[tectora_roof::Wall], hip: f64) {
+    use tectora_roof::LineKind::*;
+    assert!(
+        matches!(
+            tectora_roof::roof_with(input, tectora_roof::Path::Sweep),
+            Err(tectora_roof::RoofError::NotCovered(_))
+        ),
+        "{name}: the sweep builds it"
+    );
+    let kinds = [Eave, Hip, Ridge, Valley, ShedTop, WallValley, Break];
+    let figs = |r: &tectora_roof::Roof| {
+        let mut f = vec![r.area(), r.under_overhangs];
+        f.extend(kinds.iter().map(|&k| r.length(k)));
+        f.push(r.length(VergeLeft) + r.length(VergeRight) + r.length(VergeOblique));
+        f
+    };
+    let drawn = figs(&tectora_roof::roof(input).unwrap_or_else(|e| panic!("{name}: {e:?}")));
+    let mut rep = Report::default();
+    for (pose, ws) in poses(input) {
+        let mut c = Case::new(format!("{name} {pose}"));
+        match tectora_roof::roof(&ws) {
+            Ok(r) => {
+                c.len(&r, Hip, hip);
+                for (k, (got, want)) in figs(&r).iter().zip(&drawn).enumerate() {
+                    c.eq(&format!("figure {k} as drawn"), *got, *want);
+                }
+            }
+            Err(e) => c.eq(&format!("{e:?}"), 1.0, 0.0),
+        }
+        rep.add(c);
+    }
+    rep.finish(name);
+}
+
+/// Review own-core-55, CODE-001: two roofs the sweep refuses ("the overhang
+/// of a higher eave has no plane") on which two parallel walls not in line
+/// have one plane in space, and a band carried past the end of one of them
+/// lies over the walls' roof beside it. The lines are the same in every
+/// pose and hand.
+///
+/// First roof, 45 degrees on every wall, points `(0,0) (6.75,0) (6.75,6.25)
+/// (4.5,6.25) (4.5,6.75) (2.25,6.75) (2.25,6.25) (0,6.25)`, overhangs 0,
+/// 0.25, 3, 3, 0, 1, 0, 0.25, eaves 5, 4, 3, 4.5, 3, 4.5, 3, 3. Walls 5
+/// (`x = 2.25`, eave 4.5, overhang 1) and 7 (`x = 0`, eave 3, overhang
+/// 0.25) both have the plane `z = x + 3.25`; wall 6 (`y = 6.25`, eave 3, no
+/// overhang) has `z = 9.25 - y`. Their hip `x + y = 6` starts at the corner
+/// of the eave lines `(-0.25, 6.25, 3)`. Wall 5's band, carried past its
+/// end between `x = 1.25` and `x = 2.25` over the face of wall 6, lies
+/// above it where `x + 3.25 > 9.25 - y`, from that very hip: from
+/// `(1.25, 4.75, 4.5)` to `(2.25, 3.75, 5.5)` the band's side and the hip
+/// lie on each other, with the plane `x + 3.25` on both sides above them
+/// (the face of wall 7 and the band): a plane without width between faces
+/// of one plane, no line (`MODEL-010`). The hip is `1.5·√3` long; with the
+/// other hips (`7|0` and `0|1` `2.125·√3` each, `4|5` 1.5, `4|7` 1.125,
+/// `1|2` 2.5, `1|4` 0.625, times `√3`) the hips are `11.5·√3 = 19.918584`;
+/// the other hand had kept the covered stretch, `1·√3` more.
+///
+/// Second roof, points `(0,0) (10.5,0) (10.5,7.25) (3,7.25) (3,7.5)
+/// (0.75,7.5) (0.75,7.25) (0,7.25)`, overhangs 0.5, 0.25, 1, 1.5, 0.5,
+/// 0.75, 0.75, 1.5, eaves 3.004, 3.004, 5, 3.004, 5, 4.5, 4, 3: walls 5 and
+/// 7 have `z = x + 4.5`, wall 6 `z = 12 - y`, their hip `x + y = 7.5`; wall
+/// 5's band lies on it from `(0.25, 7.25)` to `(0.75, 6.75)`, `0.5·√3` that
+/// is no line. Hips `19·√3 = 32.908965`.
+#[test]
+fn a_band_on_the_hip_of_a_plane_shared_by_two_parallel_walls_is_named_alike_in_every_pose() {
+    let a = ring45(
+        &[
+            (0.0, 0.0),
+            (6.75, 0.0),
+            (6.75, 6.25),
+            (4.5, 6.25),
+            (4.5, 6.75),
+            (2.25, 6.75),
+            (2.25, 6.25),
+            (0.0, 6.25),
+        ],
+        &[0.0, 0.25, 3.0, 3.0, 0.0, 1.0, 0.0, 0.25],
+        &[5.0, 4.0, 3.0, 4.5, 3.0, 4.5, 3.0, 3.0],
+    );
+    one_roof_in_every_pose("review 55 first", &a, 11.5 * 3f64.sqrt());
+    let b = ring45(
+        &[
+            (0.0, 0.0),
+            (10.5, 0.0),
+            (10.5, 7.25),
+            (3.0, 7.25),
+            (3.0, 7.5),
+            (0.75, 7.5),
+            (0.75, 7.25),
+            (0.0, 7.25),
+        ],
+        &[0.5, 0.25, 1.0, 1.5, 0.5, 0.75, 0.75, 1.5],
+        &[3.004, 3.004, 5.0, 3.004, 5.0, 4.5, 4.0, 3.0],
+    );
+    one_roof_in_every_pose("review 55 second", &b, 19.0 * 3f64.sqrt());
+}
+
+/// Review own-core-55: a plate with a bump whose eaves differ by `1e-9·i`
+/// fails the sweep's self-check; that refusal is not one for the geometry
+/// outside the walls, so `roof()` answers it as the sweep does, whatever
+/// the definition would give.
+#[test]
+fn a_sweep_refusal_by_its_self_check_is_not_answered_from_the_definition() {
+    let p = [
+        (0.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 6.0),
+        (7.0, 6.0),
+        (7.0, 6.25),
+        (4.0, 6.25),
+        (4.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let o = [1.0, 0.0, 2.0, 1.0, 0.75, 0.75, 0.0, 2.25];
+    let e: Vec<f64> = (0..8).map(|i| 6.0 - o[i] + 1e-9 * i as f64).collect();
+    let input = ring45(&p, &o, &e);
+    let sweep = tectora_roof::roof_with(&input, tectora_roof::Path::Sweep);
+    assert!(
+        matches!(sweep, Err(tectora_roof::RoofError::Unsound { .. })),
+        "the sweep gives {sweep:?}"
+    );
+    assert_eq!(
+        format!("{:?}", tectora_roof::roof(&input)),
+        format!("{sweep:?}")
+    );
+}
