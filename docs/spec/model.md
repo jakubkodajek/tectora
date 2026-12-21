@@ -2179,6 +2179,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_plate_with_a_bay_agrees_with_the_definition`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_rectangle_with_two_pitches_agrees_with_the_definition`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_jog_with_a_straight_eave_from_the_definition_is_one_plane_counted_once`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_hip_continued_outside_the_walls_from_the_definition_is_one_line`
 
 ### MODEL-018 Several buildings are one roof
 

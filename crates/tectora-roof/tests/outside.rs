@@ -745,3 +745,35 @@ fn a_jog_with_a_straight_eave_from_the_definition_is_one_plane_counted_once() {
     let verges = get("Verge") + get("VergeOblique");
     assert!(verges.abs() <= 1e-6, "verges {verges:.6}");
 }
+
+/// A rectangle `10 x 8`, overhangs 0.5, 45 degrees, the south wall's eave
+/// 3.5 and the others' 3: each hip continued outside the walls is one line
+/// with its part inside (`MODEL-010`). By hand: the south plane `4 + y`
+/// meets the west plane `3.5 + x` on `y = x - 0.5`, from `(0, -0.5, 3.5)`
+/// on the south eave line up to `(4.25, 3.75, 7.75)`, `4.25·√3`; the north
+/// plane `11.5 - y` meets it on `x + y = 8`, from the eave corner
+/// `(-0.5, 8.5, 3)` up to the same point, `4.75·√3`; the east side alike:
+/// four hips, `18·√3 = 31.176915`.
+#[test]
+fn a_hip_continued_outside_the_walls_from_the_definition_is_one_line() {
+    let defs = [
+        (eave(45.0, 3.5), 0.5),
+        (eave(45.0, 3.0), 0.5),
+        (eave(45.0, 3.0), 0.5),
+        (eave(45.0, 3.0), 0.5),
+    ];
+    let r = direct("raised south", &rect(10.0, 8.0), &defs);
+    let hips: Vec<f64> = r
+        .lines
+        .iter()
+        .filter(|l| l.kind == tectora_roof::LineKind::Hip)
+        .map(|l| l.length())
+        .collect();
+    let total: f64 = hips.iter().sum();
+    let want = 18.0 * 3f64.sqrt();
+    assert!(
+        (total - want).abs() <= 1e-6,
+        "hips {total:.6}, by hand {want:.6}"
+    );
+    assert_eq!(hips.len(), 4, "hips {hips:?}");
+}

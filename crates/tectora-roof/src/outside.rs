@@ -788,9 +788,82 @@ pub(super) fn roof_direct(groups: &[Group], lead: &[usize]) -> Result<Roof, Roof
         }
     }
     roof.lines = lines(groups, &w, &parts[first_outside..], &roof.faces);
-    roof.lines = join_lines(std::mem::take(&mut roof.lines));
+    roof.lines = continued(join_lines(std::mem::take(&mut roof.lines)));
     without_seams(&mut roof);
     check(roof, cover)
+}
+
+/// Hips, valleys, ridges and breaks between the same surfaces that go on from each other
+/// in one direction, as one line, whichever way each was found: a hip
+/// continued outside the walls is one line with its part inside
+/// (`MODEL-010`).
+fn continued(mut lines: Vec<Line>) -> Vec<Line> {
+    let near = |a: [f64; 3], b: [f64; 3]| {
+        (a[0] - b[0]).hypot(a[1] - b[1]) <= 4.0 * POINT_EPS && (a[2] - b[2]).abs() <= SEAM_EPS
+    };
+    let between = |x: &Line, y: &Line| {
+        matches!(
+            x.kind,
+            LineKind::Hip | LineKind::Valley | LineKind::Ridge | LineKind::Break
+        ) && (x.walls == y.walls || x.walls == [y.walls[1], y.walls[0]])
+    };
+    let dir = |l: &Line| {
+        let d = [l.b[0] - l.a[0], l.b[1] - l.a[1], l.b[2] - l.a[2]];
+        let n = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+        [d[0] / n, d[1] / n, d[2] / n]
+    };
+    let mut k = 0;
+    while k < lines.len() {
+        let mut merged = false;
+        for j in 0..lines.len() {
+            crate::work::tick(1);
+            if j == k || lines[j].kind != lines[k].kind || !between(&lines[j], &lines[k]) {
+                continue;
+            }
+            let (x, y) = (&lines[k], &lines[j]);
+            let (dx, dy) = (dir(x), dir(y));
+            let dot = dx[0] * dy[0] + dx[1] * dy[1] + dx[2] * dy[2];
+            if dot.abs() < 1.0 - 1e-9 {
+                continue;
+            }
+            // The two far ends, where the near ends meet.
+            let ends = if near(x.b, y.a) {
+                Some((x.a, y.b))
+            } else if near(x.b, y.b) {
+                Some((x.a, y.a))
+            } else if near(x.a, y.b) {
+                Some((y.a, x.b))
+            } else if near(x.a, y.a) {
+                Some((y.b, x.b))
+            } else {
+                None
+            };
+            let Some((a, b)) = ends else { continue };
+            // On one line and going on, not folding back.
+            let (la, lb) = (x.length() + y.length(), {
+                let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+                (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
+            });
+            if (la - lb).abs() > 1e-9 * la.max(1.0) {
+                continue;
+            }
+            let mut l = lines[k].clone();
+            l.a = a;
+            l.b = b;
+            lines[k] = l;
+            lines.swap_remove(j);
+            merged = true;
+            break;
+        }
+        if !merged {
+            k += 1;
+        } else if k >= lines.len() {
+            break;
+        } else {
+            k = 0;
+        }
+    }
+    lines
 }
 
 /// The walls with an overhang whose plane the walls' roof does not carry
