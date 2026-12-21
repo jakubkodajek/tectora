@@ -1526,3 +1526,42 @@ fn an_inside_corner_that_is_no_right_angle_is_not_built_from_the_definition() {
         Some("inside corner that is no right angle")
     );
 }
+
+/// A comb of 50 teeth (1 wide, 3 deep, 1 apart) on a back 2 deep, square at
+/// both ends, overhangs 0.3, 0.2, 0.25, 0.1 in turn on a plate (202 walls,
+/// in the direct scope): the roof from the definition needs no more than
+/// half as many steps again as the sweep (`MODEL-014`). A band carried past
+/// a wall's end is built only as far as the faces of the walls' roof it can
+/// lie over reach (it was 1.94 times the sweep's, 2.5 times on 100 teeth).
+#[test]
+fn a_long_comb_from_the_definition_needs_about_the_sweeps_work() {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static N: AtomicU64 = AtomicU64::new(0);
+    fn charge(k: u64) {
+        N.fetch_add(k, Ordering::Relaxed);
+    }
+    let teeth = 50;
+    let mut pts = vec![(0.0, -2.0), (2.0 * teeth as f64 - 1.0, -2.0)];
+    for t in (0..teeth).rev() {
+        let x = 2.0 * t as f64;
+        pts.extend([(x + 1.0, 0.0), (x + 1.0, 3.0), (x, 3.0), (x, 0.0)]);
+    }
+    pts.dedup();
+    let over: Vec<f64> = (0..pts.len())
+        .map(|i| [0.3, 0.2, 0.25, 0.1][i % 4])
+        .collect();
+    let input = walls(&pts, &plate(&over));
+    assert!(tectora_roof::outside_pieces(&input).unwrap().is_some());
+    let steps = |path| {
+        N.store(0, Ordering::Relaxed);
+        let r = tectora_roof::work::metered(charge, || tectora_roof::roof_with(&input, path));
+        (r.unwrap().area(), N.load(Ordering::Relaxed))
+    };
+    let (a, sweep) = steps(tectora_roof::Path::Sweep);
+    let (b, direct) = steps(tectora_roof::Path::Direct);
+    assert!((a - b).abs() < 1e-6, "{a} {b}");
+    assert!(
+        direct as f64 <= 1.5 * sweep as f64,
+        "direct {direct} sweep {sweep}"
+    );
+}

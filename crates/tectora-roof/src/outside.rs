@@ -927,6 +927,47 @@ fn carry_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, 
             } else {
                 f.rect(-big, 0.0, -v, 0.0)
             };
+            // The band lies only over faces of the walls' roof of the wall
+            // beside that end (every other face is cut out of it below), so
+            // only past the end as far as those faces reach.
+            let beside = w.lead.get(groups[if at_end { k } else { h }].lead).copied();
+            let reach = {
+                let mut r = [
+                    f64::INFINITY,
+                    f64::INFINITY,
+                    f64::NEG_INFINITY,
+                    f64::NEG_INFINITY,
+                ];
+                crate::work::tick(below.len());
+                for (_, t, _, wl) in &below {
+                    if Some(*wl) == beside {
+                        let b = poly_bounds(std::slice::from_ref(t));
+                        r = [
+                            r[0].min(b[0]),
+                            r[1].min(b[1]),
+                            r[2].max(b[2]),
+                            r[3].max(b[3]),
+                        ];
+                    }
+                }
+                r
+            };
+            if !(reach[0] <= reach[2] && reach[1] <= reach[3]) {
+                continue;
+            }
+            let reach: Poly = [
+                (reach[0], reach[1]),
+                (reach[2], reach[1]),
+                (reach[2], reach[3]),
+                (reach[0], reach[3]),
+            ]
+            .iter()
+            .map(|&(x, y)| (V2::new(x, y), Tag::Inner))
+            .collect();
+            let past = common(&past, &reach);
+            if area(&past) <= POINT_EPS * POINT_EPS {
+                continue;
+            }
             for &(o, band) in &over {
                 let mut base = vec![in_band(&frames[o], &band, &past)];
                 if base[0].is_empty() {
@@ -947,7 +988,6 @@ fn carry_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, 
                 // Over the roof beside the end, the faces of the walls' roof
                 // of the wall there; where the band is that roof's own plane
                 // it is no band carried over it.
-                let beside = w.lead.get(groups[if at_end { k } else { h }].lead).copied();
                 if base.is_empty() {
                     continue;
                 }
