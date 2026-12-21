@@ -2875,7 +2875,21 @@ A stretch shorter than `DRAWN_EPS` is no end above the roof as drawn and
 gives no finding (a stub of 0.44 mm was told as 0.46 m in one pose; and
 measured on the building's roof without other dormers the finding gave a
 height where another dormer's face lies under the end, 2.638 m where the
-face built is 1.968 m: review own-core-43 MATH-006, decided). It is a
+face built is 1.968 m: review own-core-43 MATH-006, decided). The roof
+as built is read only where something is built: inside another dormer's
+solid (within its walls, where its roof taken alone stands above its
+host) whose roof stands over the end by more than `DRAWN_EPS`, the roof
+under the end is the plane that dormer stands on; where that dormer's
+roof is one surface with the end (the two share it), what lies under
+that roof (the other dormers' roofs taken alone and the buildings' faces
+without dormers); across a slot narrower than `DRAWN_EPS` taken out
+beside the end, the roof beyond it; and where nothing lies there, no roof
+(decided, review own-core-51 MATH-002: the harness job 2819, 1.57 mm of
+an end over a 2 mm slot read the house's plane 0.52 m inside another
+dormer's solid, 1.272570 for 1.246463; the harness job 34089, an end
+read through a 0.435 mm strip of a dormer in one surface with it,
+2.152572 for 1.827457;
+`own_joined.rs::a_raised_end_under_another_dormers_face_millimetres_above_is_no_valley_in_every_pose`). It is a
 warning, not a notice (`is_notice`): the roof is built as drawn, but an
 end that stands open above the roof is worth a look; area and lines are
 as built. The line is

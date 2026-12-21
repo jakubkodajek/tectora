@@ -5975,6 +5975,21 @@ fn a_raised_end_over_a_dormers_overhang_has_no_foot_and_keeps_the_finding() {
 /// 4.983)` passes 1 to 7 mm above part of it and is no roof under it. No
 /// valley lies within 2 mm of that stretch, in every pose. Before, 5.5 to
 /// 7.8 mm of it were valleys, by the pose.
+///
+/// The finding is measured on the roof as built (decided, review
+/// own-core-51 MATH-002). Dormer 1's east plane, rising at 55 degrees
+/// from its east cheek wall (through (6.348, 2.383) along a1), ends on the
+/// host from the apex down to its eave; inside dormer 3's walls
+/// (x from 5.574) dormer 3's roof stands over it up to its front, and
+/// beyond that front its end stands above the north plane `3 + t (8 - y)`
+/// by `t (2 y - 8)`, greatest where it comes out of that front: on x =
+/// 5.574 at (5.574, 5.582623, 6.223129), t (2 x 5.582623 - 8) = 1.827457.
+/// From the apex to where it comes off dormer 3's north cheek face, the end
+/// stands at most the apex's 6.386309 - (4.738 + s (6.883 - 5.865259)) =
+/// 0.194824 above that face. So dormers 1 and 2 (one surface, sharing the
+/// end) both get `DormerEndAboveRoof` 1.827457, in every pose. Before,
+/// the end read the house's plane where dormer 2 is not built (a strip of
+/// 0.435 mm) and inside dormers 3 and 4: 2.152572.
 #[test]
 fn a_raised_end_under_another_dormers_face_millimetres_above_is_no_valley_in_every_pose() {
     let house: &[Wall5] = &[
@@ -6034,6 +6049,19 @@ fn a_raised_end_under_another_dormers_face_millimetres_above_is_no_valley_in_eve
     let (a, b) = (end(lo), end(w / 2.0));
     assert!((a.0 - 5.426516).abs() < 1e-6 && (a.1 - 5.768114).abs() < 1e-6);
     assert!((b.0 - 5.469214).abs() < 1e-6 && (b.2 - 6.386309).abs() < 1e-6);
+    // Where dormer 1's east plane ends on the host at x = 5.574: that plane
+    // rises at s from its east cheek wall, through G along a1, so on the
+    // host 3 + t y = 4.958 + s ((5.574 - G.x) n.x + (y - G.y) n.y), n the
+    // wall's left square (pointing into the dormer).
+    let n = (-a1.sin(), a1.cos());
+    let cy = (4.958 + s * ((5.574 - g.0) * n.0 - g.1 * n.1) - 3.0) / (t - s * n.1);
+    let c = (5.574, cy, 3.0 + t * cy);
+    let high = t * (2.0 * c.1 - 8.0);
+    assert!((c.1 - 5.582623).abs() < 1e-6 && (c.2 - 6.223129).abs() < 1e-6);
+    assert!((high - 1.827457).abs() < 1e-6);
+    let apex = b.2 - (4.738 + s * (6.883 - b.1));
+    assert!((apex - 0.194824).abs() < 1e-6);
+    use tectora_core::check::WarningKind;
     for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
         let q = if pose == "drawn" {
             p.clone()
@@ -6046,6 +6074,19 @@ fn a_raised_end_under_another_dormers_face_millimetres_above_is_no_valley_in_eve
         assert!(
             !on.contains_key("K") && on.contains_key("OS"),
             "{pose}: {on:?}"
+        );
+        let mut end: Vec<(Option<usize>, f64)> = geo
+            .iter()
+            .flat_map(|g| &g.warnings)
+            .filter(|w| {
+                w.kind == WarningKind::DormerEndAboveRoof && matches!(w.dormer, Some(1 | 2))
+            })
+            .map(|w| (w.dormer, w.value))
+            .collect();
+        end.sort_by_key(|x| x.0);
+        assert!(
+            end.len() == 2 && end.iter().all(|e| (e.1 - high).abs() < 1e-6),
+            "{pose}: {end:?}, want dormers 1 and 2 at {high}"
         );
     }
 }

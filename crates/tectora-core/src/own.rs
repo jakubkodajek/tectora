@@ -2362,14 +2362,38 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
     for (fp, k) in footprints.into_iter().zip(footprint_of) {
         out[k].footprints.push(fp);
     }
-    // The roof a dormer's line may lie above: the buildings' faces without
-    // dormers and the other dormers' faces (MODEL-020).
-    let under: Vec<Under<'_>> = bare
+    // The roof a dormer's line may lie above: the roof as built, the
+    // buildings' and the other dormers' faces where they are built (MODEL-020:
+    // nothing is read inside another dormer's solid or in a slot taken out,
+    // review own-core-51 MATH-002).
+    let under: Vec<Under<'_>> = with_dormers
+        .pieces
+        .iter()
+        .filter_map(|p| piece_plane(&p.polygon).map(|pl| (p.part, p.polygon.as_slice(), pl)))
+        .collect();
+    // Where nothing is built under a point: inside another dormer's solid
+    // (within its walls, where its roof taken alone stands above its host)
+    // the roof that dormer stands on, its host plane; elsewhere (a slot
+    // taken out) the buildings' faces without dormers.
+    let bare_under: Vec<Under<'_>> = bare
         .pieces
         .iter()
         .filter(|p| p.part < parts.len())
-        .chain(with_dormers.pieces.iter().filter(|p| p.part >= parts.len()))
         .filter_map(|p| piece_plane(&p.polygon).map(|pl| (p.part, p.polygon.as_slice(), pl)))
+        .collect();
+    let solids: Vec<Solid<'_>> = dormer_parts
+        .iter()
+        .zip(&dormer_roofs)
+        .zip(&dormer_hosts)
+        .enumerate()
+        .map(|(d, (((part, _), roof), host))| {
+            let walls: Vec<[f64; 3]> = part
+                .edges
+                .iter()
+                .map(|e| [e.start.x, e.start.y, 0.0])
+                .collect();
+            (parts.len() + d, walls, roof, host.plane)
+        })
         .collect();
     // A difference counts as within a tolerance where it is no more than
     // the tolerance and `SURFACE_EPS` (MODEL-018, GAP-MATH-001 of
@@ -2405,7 +2429,13 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
     // part, end line and face.
     let mut faces_up: Vec<(usize, tectora_roof::Line, Vec<[f64; 3]>)> = Vec::new();
     for (d, line, of) in whole_lines(on_host) {
-        let pieces = above_roof(&line, &of, parts.len() + d, &under, &joined.pieces);
+        let pieces = above_roof(
+            &line,
+            &of,
+            parts.len() + d,
+            (&under, &solids, &bare_under),
+            &joined.pieces,
+        );
         let home = dormer_hosts[d].part;
         for (line, gable, h) in pieces {
             // The finding is told and measured on the roof the end is
@@ -2925,6 +2955,12 @@ struct Outline {
 
 /// A face of the roof under a dormer's line: its part, outline and plane.
 type Under<'a> = (usize, &'a [[f64; 3]], [f64; 3]);
+/// A dormer's solid: its part, its walls in plan (z unused), its roof taken
+/// alone and its host plane.
+type Solid<'a> = (usize, Vec<[f64; 3]>, &'a Roof, [f64; 3]);
+/// The roof under a dormer's line: the faces as built, the dormers'
+/// solids and the buildings' faces without dormers.
+type Roofs<'a, 'b> = (&'b [Under<'a>], &'b [Solid<'a>], &'b [Under<'a>]);
 /// A stretch of a dormer's end line, the upright face under it where it
 /// lies above the roof, and how far above, m.
 type EndPiece = (tectora_roof::Line, Option<Vec<[f64; 3]>>, f64);
@@ -3015,10 +3051,11 @@ fn above_roof(
     line: &tectora_roof::Line,
     of: &[tectora_roof::Line],
     part: usize,
-    under: &[Under<'_>],
+    roofs: Roofs<'_, '_>,
     pieces: &[tectora_roof::Piece],
 ) -> Vec<EndPiece> {
     use tectora_roof::predicates::{DRAWN_EPS, SURFACE_EPS};
+    let (under, solids, bare) = roofs;
     let (a, b) = (line.a, line.b);
     let (p, q) = (V2::new(a[0], a[1]), V2::new(b[0], b[1]));
     let as_is = || {
@@ -3071,8 +3108,13 @@ fn above_roof(
     // own-core-48 MATH-003: a stretch over another dormer's face was read
     // on the house's plane in one pose).
     let mut breaks = vec![0.0, 1.0];
-    for (k, polygon, _) in under {
-        if *k == part {
+    let sides = under
+        .iter()
+        .chain(bare)
+        .map(|(k, polygon, _)| (*k, *polygon))
+        .chain(solids.iter().map(|(k, walls, _, _)| (*k, walls.as_slice())));
+    for (k, polygon) in sides {
+        if k == part {
             continue;
         }
         let n = polygon.len();
@@ -3111,21 +3153,89 @@ fn above_roof(
     // in the plane of the highest face under its middle. A face that lies
     // above the end there (another dormer's overhang or face over it), by
     // however little, is no roof under it (MODEL-020).
-    let plane_under = |u: f64| -> Option<[f64; 3]> {
+    // At `far` times `SIDE_PROBE` beside the end: `None` where nothing is
+    // there at all (a slot taken out), else the plane read.
+    let read = |u: f64, far: f64| -> Option<Option<[f64; 3]>> {
         crate::work::tick(under.len());
         let m = at(u);
-        let pt = Point2::new(m[0] + away.x, m[1] + away.y);
-        under
+        let pt = Point2::new(m[0] + away.x * far, m[1] + away.y * far);
+        let z = |pl: &[f64; 3]| pl[0] * m[0] + pl[1] * m[1] + pl[2];
+        let below = |pl: &[f64; 3]| z(pl) <= m[2] + SURFACE_EPS;
+        let highest = |x: &[f64; 3], y: &[f64; 3]| z(x).total_cmp(&z(y));
+        let on = |faces: &[Under<'_>]| {
+            faces
+                .iter()
+                .filter(|(k, polygon, pl)| *k != part && inside_plan(polygon, pt) && below(pl))
+                .map(|(_, _, pl)| *pl)
+                .max_by(highest)
+        };
+        if let Some(pl) = on(under) {
+            return Some(Some(pl));
+        }
+        // Nothing built there: inside another dormer's solid, where its
+        // roof (taken alone, above its host) stands over the end by more
+        // than `DRAWN_EPS`, the plane that dormer stands on; where its roof
+        // is one surface with the end (the dormers share it), what lies
+        // under that roof: the other dormers' roofs taken alone and the
+        // buildings' faces without dormers; elsewhere (a slot taken out)
+        // the buildings' faces.
+        crate::work::tick(solids.len());
+        let alone = |k: usize, roof: &Roof, plane: &[f64; 3]| {
+            roof.faces
+                .iter()
+                .filter(|f| inside_plan(&f.polygon, pt))
+                .filter_map(|f| piece_plane(&f.polygon))
+                .filter(|fp| z(fp) > z(plane) + SURFACE_EPS)
+                .map(|fp| (k, fp))
+                .collect::<Vec<_>>()
+        };
+        let (mut over, mut shared) = (false, Vec::new());
+        let mut host: Option<[f64; 3]> = None;
+        for (k, walls, roof, plane) in solids {
+            if *k == part || !inside_plan(walls, pt) {
+                continue;
+            }
+            let Some(top) = alone(*k, roof, plane)
+                .into_iter()
+                .map(|(_, fp)| z(&fp))
+                .max_by(f64::total_cmp)
+            else {
+                continue;
+            };
+            if top > m[2] + DRAWN_EPS + SURFACE_EPS {
+                over = true;
+                if below(plane) && host.is_none_or(|h| highest(plane, &h).is_gt()) {
+                    host = Some(*plane);
+                }
+            } else if top >= m[2] - DRAWN_EPS - SURFACE_EPS {
+                shared.push(*k);
+            }
+        }
+        if over {
+            return Some(host);
+        }
+        if shared.is_empty() {
+            return None;
+        }
+        let pl = solids
             .iter()
-            .filter(|(k, polygon, pl)| {
-                *k != part
-                    && inside_plan(polygon, pt)
-                    && pl[0] * m[0] + pl[1] * m[1] + pl[2] <= m[2] + SURFACE_EPS
-            })
-            .map(|(_, _, pl)| *pl)
-            .max_by(|x, y| {
-                (x[0] * m[0] + x[1] * m[1] + x[2]).total_cmp(&(y[0] * m[0] + y[1] * m[1] + y[2]))
-            })
+            .filter(|(k, walls, _, _)| *k != part && !shared.contains(k) && inside_plan(walls, pt))
+            .flat_map(|(k, _, roof, plane)| alone(*k, roof, plane))
+            .map(|(_, fp)| fp)
+            .filter(below)
+            .chain(on(bare))
+            .max_by(highest);
+        Some(pl)
+    };
+    // The roof under the end: beside it, or across a slot narrower than
+    // `DRAWN_EPS` taken out beside it, the roof beyond (a slot is no roof,
+    // review own-core-51 MATH-002); nothing where nothing is there.
+    let plane_under = |u: f64| -> Option<[f64; 3]> {
+        let steps = (DRAWN_EPS / SIDE_PROBE / 5.0).ceil().max(1.0) as usize;
+        (0..=steps)
+            .map(|k| 1.0 + 5.0 * k as f64)
+            .find_map(|far| read(u, far))
+            .flatten()
     };
     let roof_at = |pl: [f64; 3], u: f64| {
         let m = at(u);
