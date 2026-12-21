@@ -3275,18 +3275,40 @@ fn above_roof(
     // own-core-48 MATH-003: a stretch over another dormer's face was read
     // on the house's plane in one pose).
     let mut breaks = vec![0.0, 1.0];
+    // Which faces of `under`, then of `bare`, come within `reach` of the
+    // line in plan (by their bounds, read on the corners visited here):
+    // only those can lie beside it where the roof under it is read, so
+    // only those are asked for a face's extent along it, not every piece
+    // of the roof (500 dormers on one roof, INP-004).
+    let steps = (DRAWN_EPS / SIDE_PROBE / 5.0).ceil().max(1.0);
+    let reach = SIDE_PROBE * (1.0 + 5.0 * steps) + DRAWN_EPS;
+    let (lo_x, hi_x) = (p.x.min(q.x) - reach, p.x.max(q.x) + reach);
+    let (lo_y, hi_y) = (p.y.min(q.y) - reach, p.y.max(q.y) + reach);
+    let mut near = vec![false; under.len() + bare.len()];
     let sides = under
         .iter()
         .chain(bare)
         .map(|(k, polygon, _)| (*k, *polygon))
         .chain(solids.iter().map(|(k, walls, _, _)| (*k, walls.as_slice())));
-    for (k, polygon) in sides {
+    for (i, (k, polygon)) in sides.enumerate() {
         if k == part {
             continue;
         }
         let n = polygon.len();
         crate::work::tick(n);
+        let mut bounds = [
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+        ];
         for c in polygon.iter() {
+            bounds = [
+                bounds[0].min(c[0]),
+                bounds[1].max(c[0]),
+                bounds[2].min(c[1]),
+                bounds[3].max(c[1]),
+            ];
             let c = V2::new(c[0], c[1]) - p;
             let r = q - p;
             let u = c.dot(r) / (len * len);
@@ -3313,7 +3335,12 @@ fn above_roof(
                 breaks.push(u);
             }
         }
+        if let Some(near) = near.get_mut(i) {
+            *near =
+                bounds[0] <= hi_x && bounds[1] >= lo_x && bounds[2] <= hi_y && bounds[3] >= lo_y;
+        }
     }
+    let (near_under, near_bare) = near.split_at(under.len());
     // Where the line passes through the plane of a face beside it, so that
     // on each stretch every face lies wholly above or wholly below it
     // (review own-core-51 MATH-005, decided).
@@ -3356,7 +3383,10 @@ fn above_roof(
     // of that face together (the join cuts a face into pieces by the
     // pose); not the projection of the whole face, which reaches where
     // another face lies beside the line (review own-core-53 MATH-001).
-    let extent = |faces: &[Under<'_>], k: usize, pl: &[f64; 3], far: f64, um: f64| {
+    // `of`: the faces and which of them come near the line (above); the
+    // others lie nowhere beside it.
+    let extent = |of: (&[Under<'_>], &[bool]), k: usize, pl: &[f64; 3], far: f64, um: f64| {
+        let (faces, near) = of;
         let (p0, r) = (p + away * far, q - p);
         let same = |o: &[f64; 3]| {
             [a, b].iter().all(|v| {
@@ -3364,7 +3394,7 @@ fn above_roof(
             })
         };
         let mut runs: Vec<(f64, f64)> = Vec::new();
-        for (kk, polygon, opl) in faces {
+        for ((kk, polygon, opl), _) in faces.iter().zip(near).filter(|(_, n)| **n) {
             if *kk != k || !same(opl) {
                 continue;
             }
@@ -3444,18 +3474,18 @@ fn above_roof(
             |pl: &[f64; 3], ext: (f64, f64)| over_by(pl, u0, u1, ext) <= DRAWN_EPS + SURFACE_EPS;
         let below = |pl: &[f64; 3]| below_in(pl, (0.0, 1.0));
         let highest = |x: &[f64; 3], y: &[f64; 3]| z(x).total_cmp(&z(y));
-        let on = |faces: &[Under<'_>]| {
+        let on = |faces: &[Under<'_>], near: &[bool]| {
             faces
                 .iter()
                 .filter(|(k, polygon, pl)| {
                     *k != part
                         && inside_plan(polygon, pt)
-                        && below_in(pl, extent(faces, *k, pl, far, (u0 + u1) / 2.0))
+                        && below_in(pl, extent((faces, near), *k, pl, far, (u0 + u1) / 2.0))
                 })
                 .map(|(_, _, pl)| *pl)
                 .max_by(highest)
         };
-        if let Some(pl) = on(under) {
+        if let Some(pl) = on(under, near_under) {
             return Some(Some(pl));
         }
         // Nothing built there: inside another dormer's solid, where its
@@ -3509,7 +3539,7 @@ fn above_roof(
             .flat_map(|(k, _, roof, plane)| alone(*k, roof, plane))
             .map(|(_, fp)| fp)
             .filter(below)
-            .chain(on(bare))
+            .chain(on(bare, near_bare))
             .max_by(highest);
         Some(pl)
     };
