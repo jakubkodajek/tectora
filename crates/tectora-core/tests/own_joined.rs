@@ -3173,6 +3173,66 @@ fn a_dormer_wall_within_drawn_inside_the_eave_takes_that_stretch_of_eave_in_ever
     });
 }
 
+/// MODEL-018 (review own-core-48 MATH-007; the harness job 58822): one
+/// edge of one surface is one line. An L house at 25 degrees from 3 m with
+/// 0.3 m overhangs; hipped dormers A and B at 45 degrees from 4.869 m whose
+/// fronts lie on one line and meet at (7.448, 2.693), so that they share the
+/// cheek line from there, running north-east to the eave outline x = 10.3
+/// at y = 6.7961; and C, A drawn 0.2 m along its run, in one surface with
+/// A and counted there. Where C's face meets B's on that line their eaves
+/// face each other: one gutter. A's cheek eave lies there too, micrometres
+/// beside it, under C's face and with no face of A built beside it: it is
+/// that gutter, not an eave on it. On the cheek line every stretch is
+/// booked once: the lines on it add up to its length, and none is an eave
+/// on the gutter.
+#[test]
+fn an_eave_of_a_face_not_built_on_a_gutter_of_its_surface_is_that_gutter_in_every_pose() {
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 25.0, 3.0, 0.3),
+        (10.0, 0.0, 25.0, 3.0, 0.3),
+        (10.0, 7.0, 25.0, 3.0, 0.3),
+        (5.0, 7.0, 25.0, 3.0, 0.3),
+        (5.0, 12.0, 25.0, 3.0, 0.3),
+        (0.0, 12.0, 25.0, 3.0, 0.3),
+    ];
+    let hipped = |f: (f64, f64), g: (f64, f64)| -> Vec<DormerWall> {
+        vec![
+            (f.0, f.1, 45.0, 4.869, 0.0, Some(4.104972629610265)),
+            (f.0, f.1, 45.0, 4.869, 0.0, None),
+            (g.0, g.1, 45.0, 4.869, 0.0, Some(0.9633799760204722)),
+        ]
+    };
+    let c = hipped((5.099, 4.569), (7.562, 2.857));
+    let a = hipped((4.985, 4.405), (7.448, 2.693));
+    let b = hipped((7.448, 2.693), (9.911, 0.981));
+    let p = job_of(
+        &[house],
+        &[
+            (&c, (7.562, 2.857)),
+            (&a, (7.448, 2.693)),
+            (&b, (9.911, 0.981)),
+        ],
+    );
+    let (s, e): ((f64, f64, f64), (f64, f64, f64)) = ((7.448, 2.693, 4.869), (10.3, 6.7961, 4.869));
+    let len = ((e.0 - s.0).powi(2) + (e.1 - s.1).powi(2)).sqrt();
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let geo = generate_project(&q).expect("the own core calculates the roof");
+        let (pa, pb) = (posed_point((s.0, s.1), pose), posed_point((e.0, e.1), pose));
+        let on = near_segment(&geo, [pa.0, pa.1, s.2], [pb.0, pb.1, e.2], 1e-4);
+        let sum: f64 = on.values().sum();
+        let gutter = on.get("S").copied().unwrap_or(0.0);
+        assert!(
+            (sum - len).abs() < 1e-4 && gutter > 4.2,
+            "{pose}: {on:?}, want {len} in all, booked once"
+        );
+    }
+}
+
 /// The length of the lines of `g` that lie level at height `z` on the
 /// vertical plane `n . (x, y) = c` (m).
 fn level_on(g: &[tectora_core::roof::RoofGeometry], n: (f64, f64), c: f64, z: f64) -> f64 {

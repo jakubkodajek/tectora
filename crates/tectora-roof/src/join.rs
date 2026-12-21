@@ -3770,7 +3770,7 @@ fn one_as_built(
         .iter()
         .map(|l| (l.line.a[0].min(l.line.b[0]), l.line.a[0].max(l.line.b[0])))
         .collect();
-    let mut reach = XReach::new(&spans, SURFACE_EPS + POINT_EPS);
+    let mut reach = XReach::new(&spans, DRAWN_EPS + SURFACE_EPS + POINT_EPS);
     for i in 0..n {
         for &j in reach.of(i) {
             crate::work::tick(1);
@@ -3778,14 +3778,30 @@ fn one_as_built(
             if a.kind == b.kind {
                 continue;
             }
-            let (Some((lo, hi)), Some((blo, bhi))) = (overlap(a, b), overlap(b, a)) else {
-                continue;
+            // On each other; or an edge within `DRAWN_EPS` of a gutter,
+            // asked below (review own-core-48 MATH-007).
+            let within = |x: &Line, y: &Line| overlap_within(x, y, DRAWN_EPS + SURFACE_EPS);
+            let gutter = (is_edge(a.kind) && b.kind == LineKind::Gutter)
+                || (is_edge(b.kind) && a.kind == LineKind::Gutter);
+            let (exact, (lo, hi), (blo, bhi)) = match (overlap(a, b), overlap(b, a)) {
+                (Some(x), Some(y)) => (true, x, y),
+                _ if gutter => match (within(a, b), within(b, a)) {
+                    (Some(x), Some(y)) => (false, x, y),
+                    _ => continue,
+                },
+                _ => continue,
             };
             let d = V2::new(a.b[0] - a.a[0], a.b[1] - a.a[1]);
             let Some(u) = d.unit() else { continue };
             let m = 0.5 * (lo + hi);
             let p = V2::new(a.a[0], a.a[1]) + d * m;
             let (si, sj) = (built_beside(i, p, u.left()), built_beside(j, p, u.left()));
+            // Apart by more than `SURFACE_EPS`, an edge is that gutter only
+            // where it has no face of its own built beside it and the
+            // gutter has its faces: one edge of one surface is one line.
+            if !exact && (si || !sj || !is_edge(a.kind)) && (sj || !si || !is_edge(b.kind)) {
+                continue;
+            }
             let i_goes = match (si, sj) {
                 (true, false) => false,
                 (false, true) => true,

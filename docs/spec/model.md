@@ -2337,7 +2337,17 @@ wall: the abutment stays); of an edge of a roof and a line where two faces
 meet or a face ends on a wall, both with their faces, the edge goes (an
 eave on the line where another roof rises away from it is one gutter),
 but an eave stays where the other roof goes on rising from it at another
-pitch. Two eaves within `DRAWN_EPS` of each other over more than
+pitch. So too an edge of a roof none of whose faces is built beside it
+(it is booked because its face is one surface as drawn with another
+building's face there) within `DRAWN_EPS` of a gutter whose faces are
+built: one edge of that surface is one line, the gutter (review
+own-core-48 MATH-007, from the one-surface rule of review own-core-46
+MATH-001; the harness job 58822: two hipped dormers on one cheek line,
+and a third drawn 0.2 m along the first in one surface with it, booked
+the first one's cheek eave, 4.2676 m, on the gutter where the third
+one's face meets the second's, micrometres beside it;
+`own_joined.rs::an_eave_of_a_face_not_built_on_a_gutter_of_its_surface_is_that_gutter_in_every_pose`).
+Two eaves within `DRAWN_EPS` of each other over more than
 `DRAWN_EPS` lie on each other as drawn: facing each other one gutter, else
 one eave, and what is left of one beyond the other's end, no more than
 `DRAWN_EPS`, goes with it.
@@ -2474,6 +2484,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-roof/src/join.rs::a_gutter_with_a_piece_at_a_valleys_corner_keeps_its_name`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_verge_beside_a_face_narrowing_to_a_corner_is_whole_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_overhang_under_another_buildings_overhang_from_another_height_keeps_its_eave`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_of_a_face_not_built_on_a_gutter_of_its_surface_is_that_gutter_in_every_pose`
 
 ### MODEL-019 Chimneys, openings and roof windows
 
