@@ -554,3 +554,57 @@ fn the_direct_construction_takes_only_the_roofs_of_its_scope() {
     };
     assert!(!scope(&l, &mixed(45.0)), "inside corner, eaves 4 mm apart");
 }
+
+/// Line lengths of a roof per kind, a verge's side left out because a
+/// mirror swaps it.
+fn line_totals(r: &tectora_roof::Roof) -> Vec<(String, f64)> {
+    let mut t: std::collections::BTreeMap<String, f64> = Default::default();
+    for l in &r.lines {
+        let k = match l.kind {
+            tectora_roof::LineKind::VergeLeft | tectora_roof::LineKind::VergeRight => {
+                "Verge".to_string()
+            }
+            k => format!("{k:?}"),
+        };
+        *t.entry(k).or_default() += l.length();
+    }
+    t.into_iter().collect()
+}
+
+/// Generated plate 0/7/0 and its mirror image give the same lines from
+/// the definition: a seam between two faces of one plane in space is no
+/// line, whichever wall each face belongs to (`MODEL-017`).
+#[test]
+fn a_mirrored_plate_from_the_definition_has_the_same_lines() {
+    let pts = [
+        (0.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 6.0),
+        (4.0, 6.0),
+        (0.0, 6.0),
+        (0.0, 4.0),
+        (-3.0, 4.0),
+        (-3.0, 3.5),
+        (0.0, 3.5),
+        (0.0, 2.5),
+    ];
+    let over = [0.01, 0.5, 0.0, 0.01, 0.5, 0.5, 0.5, 0.0, 0.3, 1.5];
+    let n = pts.len();
+    let m_pts: Vec<(f64, f64)> = (0..n)
+        .map(|i| (-pts[n - 1 - i].0, pts[n - 1 - i].1))
+        .collect();
+    let m_over: Vec<f64> = (0..n).map(|i| over[(2 * n - 2 - i) % n]).collect();
+    let a = line_totals(&direct("0/7/0", &pts, &plate(&over)));
+    let b = line_totals(&direct("0/7/0 mirrored", &m_pts, &plate(&m_over)));
+    let kinds = |t: &[(String, f64)]| t.iter().map(|x| x.0.clone()).collect::<Vec<_>>();
+    assert_eq!(kinds(&a), kinds(&b), "line kinds");
+    for (x, y) in a.iter().zip(&b) {
+        assert!(
+            (x.1 - y.1).abs() <= 1e-6,
+            "{}: {:.6} mirrored {:.6}",
+            x.0,
+            x.1,
+            y.1
+        );
+    }
+}

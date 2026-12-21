@@ -892,8 +892,11 @@ fn lines(groups: &[Group], w: &Roof, outside: &[Part], faces: &[Face]) -> Vec<Li
                 // A face across with this side: the seam between the two.
                 let partner = fs.iter().enumerate().find(|(oi, o)| {
                     *oi != fi
-                        && o.plane
-                            .is_some_and(|po| (po.at(mid) - pf.at(mid)).abs() <= 1e2 * SURFACE_EPS)
+                        && o.plane.is_some_and(|po| {
+                            [a, mid, b]
+                                .iter()
+                                .all(|q| (po.at(*q) - pf.at(*q)).abs() <= 1e2 * SURFACE_EPS)
+                        })
                         && {
                             let m = o.plan.len();
                             (0..m).any(|j| {
@@ -916,10 +919,15 @@ fn lines(groups: &[Group], w: &Roof, outside: &[Part], faces: &[Face]) -> Vec<Li
                         continue;
                     }
                     let po = o.plane.unwrap_or(pf);
+                    // Faces of one plane in space (walls of one run) have
+                    // no line between them.
+                    let q1 = mid + inward * 0.01;
+                    if (po.at(q1) - pf.at(q1)).abs() <= 1e2 * SURFACE_EPS {
+                        continue;
+                    }
                     let kind = if o.wall == f.wall && o.seg != f.seg {
                         LineKind::Break
                     } else {
-                        let q1 = mid + inward * 0.01;
                         let convex_up = po.at(q1) > pf.at(q1);
                         if convex_up {
                             if flat(zb - za, s1 - s0) {
