@@ -1,0 +1,4 @@
+//! Geometry the roof is built from: polygons in the plan and the planes
+//! over them.
+
+pub(crate) mod poly;

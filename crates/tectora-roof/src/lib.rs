@@ -15,6 +15,7 @@
 //!   caller.
 
 pub mod faces;
+mod geom;
 pub mod join;
 pub mod kernel;
 mod overlap;
