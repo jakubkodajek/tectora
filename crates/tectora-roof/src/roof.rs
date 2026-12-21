@@ -2097,7 +2097,7 @@ fn roof_of(
                 rest = rest
                     .into_iter()
                     .flat_map(|r| match lying_on(&r, o) {
-                        Some(c) => less(&r, c),
+                        Some(c) => without_stretch(&r, c),
                         None => vec![r],
                     })
                     .collect();
@@ -2124,7 +2124,7 @@ fn roof_of(
                 rest = rest
                     .into_iter()
                     .flat_map(|r| match lying_on(&r, o) {
-                        Some(c) => less(&r, c),
+                        Some(c) => without_stretch(&r, c),
                         None => vec![r],
                     })
                     .collect();
@@ -2146,7 +2146,7 @@ fn roof_of(
                 !done[j]
                     && parts[j].wall == parts[i].wall
                     && parts[j].segment == parts[i].segment
-                    && one_plane(&parts[i].plane, &parts[j].plane, &parts[j].plan)
+                    && one_plane_at_points(&parts[i].plane, &parts[j].plane, &parts[j].plan)
             })
             .collect();
         for &j in &same {
@@ -2399,7 +2399,7 @@ impl Part {
 
 /// Two planes are one over the points `at`: heights and pitches come with
 /// four decimals (`SEAM_EPS`).
-fn one_plane(a: &Plane, b: &Plane, at: &[V2]) -> bool {
+fn one_plane_at_points(a: &Plane, b: &Plane, at: &[V2]) -> bool {
     at.iter().all(|q| (a.at(*q) - b.at(*q)).abs() <= SEAM_EPS)
 }
 
@@ -2571,7 +2571,7 @@ fn overhangs(
         }
         // Without what the roof has of this plane already.
         for s in parts.iter() {
-            if !one_plane(&s.plane, &whole.plane, &s.plan)
+            if !one_plane_at_points(&s.plane, &whole.plane, &s.plan)
                 || apart(&s.bounds(), &whole.bounds(), POINT_EPS)
             {
                 continue;
@@ -2586,7 +2586,7 @@ fn overhangs(
             let at: Vec<V2> = x.iter().map(|(q, _)| *q).collect();
             for s in parts.iter() {
                 if apart(&s.bounds(), &boxed(&at), POINT_EPS)
-                    || one_plane(&s.plane, &whole.plane, &at)
+                    || one_plane_at_points(&s.plane, &whole.plane, &at)
                 {
                     continue;
                 }
@@ -3271,7 +3271,8 @@ fn along(parts: &[Part], l: &Line, layer: usize) -> Vec<(f64, f64)> {
         // here, and drop them together in `without_seams` (MODEL-013).
         let at = [mid];
         let same = |a: &Part, b: &Part| {
-            one_plane(&a.plane, &b.plane, &at) && (a.plane.g - b.plane.g).len() <= SEAM_EPS
+            one_plane_at_points(&a.plane, &b.plane, &at)
+                && (a.plane.g - b.plane.g).len() <= SEAM_EPS
         };
         // The plane going on may lie on either side. Asked from one side
         // the test is the same as from the other: a plane `over` on the
@@ -3333,7 +3334,7 @@ fn lying_on(a: &Line, b: &Line) -> Option<(f64, f64)> {
 }
 
 /// `l` without its stretch `cut` (0 to 1 along it).
-fn less(l: &Line, cut: (f64, f64)) -> Vec<Line> {
+fn without_stretch(l: &Line, cut: (f64, f64)) -> Vec<Line> {
     let len = l.length();
     let mut out = Vec::new();
     if cut.0 * len > POINT_EPS {

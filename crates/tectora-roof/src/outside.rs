@@ -15,9 +15,9 @@
 //! construction of `roof_from`.
 
 use super::{
-    Face, Group, Line, LineKind, Part, Roof, RoofError, check, join_lines, joined_faces, less,
-    lying_on, one_as_drawn, one_in_space, one_plane, share_a_side, side_by_side, swept,
-    without_seams,
+    Face, Group, Line, LineKind, Part, Roof, RoofError, check, join_lines, joined_faces, lying_on,
+    one_as_drawn, one_in_space, one_plane_at_points, share_a_side, side_by_side, swept,
+    without_seams, without_stretch,
 };
 use crate::geom::boxes::{apart, boxed};
 use crate::geom::lines::stretch;
@@ -1642,7 +1642,7 @@ pub(super) fn roof_direct(
                 !done[j]
                     && parts[j].wall == parts[i].wall
                     && parts[j].segment == parts[i].segment
-                    && one_plane(&parts[i].plane, &parts[j].plane, &parts[j].plan)
+                    && one_plane_at_points(&parts[i].plane, &parts[j].plane, &parts[j].plan)
             })
             .collect();
         for &j in &same {
@@ -1699,7 +1699,7 @@ fn once_each(lines: Vec<Line>) -> Vec<Line> {
             rest = rest
                 .into_iter()
                 .flat_map(|r| match lying_on(&r, o) {
-                    Some(c) => less(&r, c),
+                    Some(c) => without_stretch(&r, c),
                     None => vec![r],
                 })
                 .collect();
@@ -1714,7 +1714,7 @@ fn once_each(lines: Vec<Line>) -> Vec<Line> {
 
 /// The stretch (0 to 1 along it) of the line `l` that lies in plan in the
 /// closed convex `y`, if any.
-fn within_convex(l: &Line, y: &Poly) -> Option<(f64, f64)> {
+fn stretch_near_convex(l: &Line, y: &Poly) -> Option<(f64, f64)> {
     let (a, b) = (V2::new(l.a[0], l.a[1]), V2::new(l.b[0], l.b[1]));
     let n = y.len();
     let turn = signed_area(&y.iter().map(|(q, _)| *q).collect::<Vec<_>>()).signum();
@@ -1961,7 +1961,7 @@ fn lines(
                         // A band carried on across it, or a face that yields
                         // to one there: no step.
                         if carried.iter().any(|(x, pl)| {
-                            one_plane(pl, &p.plane, &[u, v])
+                            one_plane_at_points(pl, &p.plane, &[u, v])
                                 && matches!(locate(x, q), Where::Inside)
                         }) || yields.iter().any(|y| {
                             matches!(
@@ -2038,8 +2038,8 @@ fn lines(
     for y in yields {
         w_lines = w_lines
             .into_iter()
-            .flat_map(|l| match within_convex(&l, y) {
-                Some(c) => less(&l, c),
+            .flat_map(|l| match stretch_near_convex(&l, y) {
+                Some(c) => without_stretch(&l, c),
                 None => vec![l],
             })
             .collect();
@@ -2065,7 +2065,7 @@ fn lines(
             // Across the side a face of the band's plane, under the band a
             // face of another plane below it.
             let across = inner.iter().any(|(plan, ipl, _)| {
-                matches!(locate(plan, z), Where::Inside) && one_plane(ipl, pl, &[p, q])
+                matches!(locate(plan, z), Where::Inside) && one_plane_at_points(ipl, pl, &[p, q])
             });
             let below = inner.iter().any(|(plan, ipl, _)| {
                 matches!(locate(plan, under), Where::Inside)
@@ -2090,7 +2090,7 @@ fn lines(
                     match lying_on(&l, &seam).filter(|_| {
                         matches!(l.kind, LineKind::Hip | LineKind::Valley | LineKind::Ridge)
                     }) {
-                        Some(c) => less(&l, c),
+                        Some(c) => without_stretch(&l, c),
                         None => vec![l],
                     }
                 })
@@ -2139,7 +2139,7 @@ fn lines(
                     b.kind = LineKind::Break;
                     out.push(b);
                 }
-                next.extend(less(&r, c));
+                next.extend(without_stretch(&r, c));
             }
             rest = next;
         }
@@ -2272,7 +2272,7 @@ fn lines(
                 if !outside_walls
                     && !carried.iter().any(|(x, pl)| {
                         on_side(x, mid)
-                            && one_plane(pl, &pf, &[a, b])
+                            && one_plane_at_points(pl, &pf, &[a, b])
                             && (pl.g - pf.g).len() <= SEAM_EPS
                     })
                 {
@@ -2433,7 +2433,7 @@ fn lines(
                     foot.kind = LineKind::WallValley;
                     foot.walls = [r.walls[0], top.walls[0]];
                     next.push(foot);
-                    next.extend(less(&r, c));
+                    next.extend(without_stretch(&r, c));
                 }
                 _ => next.push(r),
             }

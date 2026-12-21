@@ -11,7 +11,7 @@ use crate::predicates::{POINT_EPS_X4, POINT_EPS_X8, POINT_EPS_X16};
 use crate::roof::{Line, LineKind};
 
 use super::pairs::{is_abutment, is_edge};
-use super::prepare::{Part, one_plane, overhangs_meet};
+use super::prepare::{Part, one_plane_measured_square, overhangs_meet};
 use super::strips::CORNER_SIN;
 
 /// The stretch `s` to `t` of the line `l` of building `a`, in pieces, each
@@ -589,10 +589,11 @@ pub(super) fn seen(
                 planes.iter().any(|plane| {
                     [0, 1].iter().all(|&k| {
                         near.iter().enumerate().any(|(i, (other, _))| {
-                            one_plane(plane, &other.plane, p) && across(i, k, n)
+                            one_plane_measured_square(plane, &other.plane, p) && across(i, k, n)
                         })
                     }) && near.iter().enumerate().all(|(i, (other, _))| {
-                        one_plane(plane, &other.plane, p) || !(beside(i, 0, n) || beside(i, 1, n))
+                        one_plane_measured_square(plane, &other.plane, p)
+                            || !(beside(i, 0, n) || beside(i, 1, n))
                     })
                 })
             })
@@ -660,7 +661,7 @@ pub(super) fn seen(
                                 parts
                                     .get(k)
                                     .and_then(|pk| pk.faces.get(fi))
-                                    .is_some_and(|f| one_plane(&f.1, plane, p))
+                                    .is_some_and(|f| one_plane_measured_square(&f.1, plane, p))
                             })
                         })
                     {

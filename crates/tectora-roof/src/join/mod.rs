@@ -27,7 +27,7 @@ use crate::roof::{Line, LineKind, Roof, RoofError, Wall};
 
 pub use cut::FaceCut;
 use cut::{cut_by, joined, start};
-use prepare::{Part, one_plane, prepare};
+use prepare::{Part, one_plane_measured_square, prepare};
 
 /// One building: its walls and the roof they give alone.
 #[derive(Debug, Clone, Copy)]
@@ -231,7 +231,7 @@ impl<'a> Joiner<'a> {
                         gplan.len() >= 3
                             && plan.len() >= 3
                             && !apart(&parts[a].boxes[fi], m, POINT_EPS_X16)
-                            && one_plane(plane, gplane, gplan[0])
+                            && one_plane_measured_square(plane, gplane, gplan[0])
                     });
                     if one {
                         return Ok(false);

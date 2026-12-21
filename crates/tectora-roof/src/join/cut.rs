@@ -10,8 +10,8 @@ use crate::predicates::{DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2, fla
 use crate::roof::{Line, LineKind, RoofError};
 
 use super::hidden::{Filed, Surface, on_a_roof, seen, sheets};
-use super::pairs::{less, lying_on_each_other, once, one_as_built, side_by_side};
-use super::prepare::{Part, above_host, one_plane, overhangs_meet, within};
+use super::pairs::{lying_on_each_other, once, one_as_built, side_by_side, without_stretches};
+use super::prepare::{Part, above_host, one_plane_measured_square, overhangs_meet, within};
 use super::strips::{
     Carry, UNDER_A_LEAN, against_a_block, carried_stretch, level_as_a_whole, onto_the_face_beyond,
     own_on, without_narrow_strips,
@@ -336,7 +336,7 @@ pub(super) fn joined(
                     // edge, nothing goes over (MODEL-018; review
                     // own-core-48 MATH-006).
                     let taken = own_on(buildings, parts, a, *f, &m);
-                    moved.extend(less(&m, taken));
+                    moved.extend(without_stretches(&m, taken));
                 }
             }
             let mut each = vec![(l.clone(), shown)];
@@ -548,7 +548,7 @@ pub(super) fn start(pa: &Part, fi: usize) -> Result<Started, RoofError> {
         if gi == fi
             || gplan.len() < 3
             || apart(&pa.boxes[fi], &pa.boxes[gi], POINT_EPS_X16)
-            || !one_plane(plane, gplane, gplan[0])
+            || !one_plane_measured_square(plane, gplane, gplan[0])
             || gplane.at(gplan[0]) - plane.at(gplan[0]) <= SURFACE_EPS
         {
             continue;
@@ -607,7 +607,7 @@ pub(super) fn cut_by(
             }
             all
         };
-        let cutters: Vec<Poly> = if one_plane(plane, gplane, gplan[0]) {
+        let cutters: Vec<Poly> = if one_plane_measured_square(plane, gplane, gplan[0]) {
             // One surface: it is counted with the building
             // whose face lies within the other's, else with
             // the first of the two.
@@ -684,7 +684,10 @@ pub(super) fn cut_by(
                 });
             for (h, ph, hi, (hplan, hplane)) in covering {
                 crate::work::tick(1);
-                if (h == a && hi == fi) || hplan.len() < 3 || one_plane(plane, hplane, hplan[0]) {
+                if (h == a && hi == fi)
+                    || hplan.len() < 3
+                    || one_plane_measured_square(plane, hplane, hplan[0])
+                {
                     continue;
                 }
                 let e = hplane.g - plane.g;
@@ -727,7 +730,7 @@ pub(super) fn cut_by(
                 .flat_map(|(p, q)| {
                     pa.whole[fi]
                         .iter()
-                        .filter_map(move |t| within_convex(p, q, t))
+                        .filter_map(move |t| segment_within_convex(p, q, t))
                 })
                 .flat_map(|(p, q)| [p, q])
                 .map(|v| host.at(v) - plane.at(v) - SURFACE_EPS)
@@ -784,7 +787,7 @@ pub(super) fn cut_by(
 }
 
 /// What of the segment `p`-`q` lies within the convex polygon `t`, if any.
-fn within_convex(p: V2, q: V2, t: &Poly) -> Option<(V2, V2)> {
+fn segment_within_convex(p: V2, q: V2, t: &Poly) -> Option<(V2, V2)> {
     let m = t.len();
     if m < 3 {
         return None;

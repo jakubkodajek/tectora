@@ -41,7 +41,7 @@ fn overlap_within(a: &Line, b: &Line, tol: f64) -> Option<(f64, f64)> {
 }
 
 /// `l` without the stretches `cut` (0 to 1 along it).
-pub(super) fn less(l: &Line, mut cut: Vec<(f64, f64)>) -> Vec<Line> {
+pub(super) fn without_stretches(l: &Line, mut cut: Vec<(f64, f64)>) -> Vec<Line> {
     cut.sort_by(|a, b| a.0.total_cmp(&b.0));
     let len = l.length();
     let mut out = Vec::new();
@@ -187,7 +187,7 @@ pub(super) fn lying_on_each_other(
     }
     let mut out = Vec::with_capacity(n);
     for (l, c) in lines.into_iter().zip(cut) {
-        for line in less(&l.line, c) {
+        for line in without_stretches(&l.line, c) {
             out.push(JoinedLine { part: l.part, line });
         }
     }
@@ -297,7 +297,7 @@ pub(super) fn one_as_built(
     let mut out = Vec::with_capacity(n);
     let mut out_of = Vec::with_capacity(n);
     for ((l, c), o) in lines.into_iter().zip(cut).zip(of) {
-        for line in less(&l.line, c) {
+        for line in without_stretches(&l.line, c) {
             out.push(JoinedLine { part: l.part, line });
             out_of.push(o);
         }
@@ -508,7 +508,7 @@ pub(super) fn side_by_side(
     }
     let mut out = Vec::with_capacity(n);
     for (l, c) in lines.into_iter().zip(cut) {
-        for line in less(&l.line, c) {
+        for line in without_stretches(&l.line, c) {
             out.push(JoinedLine { part: l.part, line });
         }
     }
@@ -713,7 +713,7 @@ pub(super) fn once(lines: Vec<JoinedLine>) -> Vec<JoinedLine> {
             rest = rest
                 .into_iter()
                 .flat_map(|r| match overlap(&r, &o.line) {
-                    Some(c) => less(&r, vec![c]),
+                    Some(c) => without_stretches(&r, vec![c]),
                     None => vec![r],
                 })
                 .collect();

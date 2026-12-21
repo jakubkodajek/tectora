@@ -127,7 +127,7 @@ pub(super) fn prepare(k: usize, b: &Building<'_>, above: Option<Plane>) -> Resul
         let mut under_boxes: Vec<[f64; 4]> = under.iter().map(span).collect();
         for (hi, (hplan, hplane)) in faces.iter().enumerate() {
             crate::work::tick(1);
-            if hi == gi || hplan.len() < 3 || one_plane(gplane, hplane, hplan[0]) {
+            if hi == gi || hplan.len() < 3 || one_plane_measured_square(gplane, hplane, hplan[0]) {
                 continue;
             }
             // Two faces whose boxes lie clear of each other cut nothing
@@ -278,7 +278,7 @@ pub(super) fn within(inner: &[Poly], outer: &[Poly]) -> bool {
 
 /// Two planes are one plane as drawn: parallel and no more than
 /// `DRAWN_EPS` apart, measured square to them (MODEL-018).
-pub(super) fn one_plane(a: &Plane, b: &Plane, at: V2) -> bool {
+pub(super) fn one_plane_measured_square(a: &Plane, b: &Plane, at: V2) -> bool {
     let d = a.g - b.g;
     d.dot(d) <= PARALLEL_EPS * PARALLEL_EPS
         && (a.at(at) - b.at(at)).abs() <= DRAWN_EPS * (1.0 + a.g.dot(a.g)).sqrt()
