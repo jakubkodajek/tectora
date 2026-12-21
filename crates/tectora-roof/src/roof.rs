@@ -4,6 +4,7 @@
 
 use crate::faces::{area3, outlines, plan_area, union};
 use crate::geom::boxes::{apart, boxed};
+use crate::geom::grid::Cells;
 use crate::geom::sets;
 use crate::join::{
     Plane, Poly, Tag, Where, area, clean, clip, common, locate, triangles, without as cut_out,
@@ -4033,17 +4034,9 @@ fn join_lines(mut lines: Vec<Line>) -> Vec<Line> {
             (p[1] / (8.0 * POINT_EPS)).floor() as i64,
         )
     };
-    let mut ends: std::collections::HashMap<(i64, i64), Vec<usize>> =
-        std::collections::HashMap::new();
+    let mut ends = Cells::new();
     'next: for l in lines {
-        let (cx, cy) = cell(l.a);
-        let mut here: Vec<usize> = (-1..=1)
-            .flat_map(|dx| (-1..=1).map(move |dy| (cx.saturating_add(dx), cy.saturating_add(dy))))
-            .filter_map(|c| ends.get(&c))
-            .flatten()
-            .copied()
-            .collect();
-        here.sort_unstable();
+        let here = ends.around(cell(l.a));
         crate::work::tick(1 + here.len());
         for k in here {
             let o = &mut out[k];
@@ -4063,14 +4056,12 @@ fn join_lines(mut lines: Vec<Line>) -> Vec<Line> {
             if c <= 1e-9 * o.length() * l.length() + 1e-12 {
                 let was = cell(o.b);
                 o.b = l.b;
-                if let Some(v) = ends.get_mut(&was) {
-                    v.retain(|&x| x != k);
-                }
-                ends.entry(cell(l.b)).or_default().push(k);
+                ends.remove(was, k);
+                ends.push(cell(l.b), k);
                 continue 'next;
             }
         }
-        ends.entry(cell(l.b)).or_default().push(out.len());
+        ends.push(cell(l.b), out.len());
         out.push(l);
     }
     out

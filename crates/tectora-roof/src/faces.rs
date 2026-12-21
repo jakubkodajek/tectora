@@ -1,5 +1,6 @@
 //! Joins the strips one edge swept into the outlines of its faces.
 
+use crate::geom::grid::Cells;
 use crate::kernel::{Edge, Strip};
 use crate::predicates::{ALIGNED_EPS, AREA_EPS, BESIDE_EPS, HEIGHT_EPS, POINT_EPS, V2};
 
@@ -93,22 +94,11 @@ pub(crate) fn outlines(edge: &Edge, strips: &[&Strip]) -> Vec<Vec<[f64; 3]>> {
             (p.z / (8.0 * HEIGHT_EPS)).floor() as i64,
         )
     };
-    let mut starts: std::collections::HashMap<(i64, i64), Vec<usize>> =
-        std::collections::HashMap::new();
+    let mut starts = Cells::new();
     for (i, (a, _)) in segs.iter().enumerate() {
-        starts.entry(cell(*a)).or_default().push(i);
+        starts.push(cell(*a), i);
     }
-    let from_here = |p: Sz| {
-        let (cs, cz) = cell(p);
-        let mut found: Vec<usize> = (-1..=1)
-            .flat_map(|ds| (-1..=1).map(move |dz| (cs.saturating_add(ds), cz.saturating_add(dz))))
-            .filter_map(|c| starts.get(&c))
-            .flatten()
-            .copied()
-            .collect();
-        found.sort_unstable();
-        found
-    };
+    let from_here = |p: Sz| starts.around(cell(p));
     let mut used = vec![false; segs.len()];
     let mut out = Vec::new();
     for start in 0..segs.len() {

@@ -2,5 +2,6 @@
 //! over them.
 
 pub(crate) mod boxes;
+pub(crate) mod grid;
 pub(crate) mod poly;
 pub(crate) mod sets;
