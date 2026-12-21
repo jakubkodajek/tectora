@@ -915,7 +915,16 @@ fn carry_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, 
                 // of the wall there; where the band is that roof's own plane
                 // it is no band carried over it.
                 let beside = w.lead.get(groups[if at_end { k } else { h }].lead).copied();
-                for (pl, t, _, wl) in &below {
+                if base.is_empty() {
+                    continue;
+                }
+                let bb = poly_bounds(&base);
+                let near: Vec<&(Plane, Poly, f64, usize)> = below
+                    .iter()
+                    .filter(|(_, t, _, _)| !apart(bb, poly_bounds(std::slice::from_ref(t))))
+                    .collect();
+                crate::work::tick(below.len());
+                for &(pl, t, _, wl) in &near {
                     if one_as_drawn(pl, &band.plane) || Some(*wl) != beside {
                         base = base.iter().flat_map(|x| cut_out(x, t)).collect();
                     } else {
@@ -924,7 +933,7 @@ fn carry_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, 
                 }
                 let mut cand: Vec<Poly> = Vec::new();
                 let mut rest = base;
-                for (_, t, _, _) in &below {
+                for &(_, t, _, _) in &near {
                     crate::work::tick(rest.len());
                     let mut next = Vec::with_capacity(rest.len());
                     for x in rest {
@@ -1177,7 +1186,29 @@ fn within_convex(l: &Line, y: &Poly) -> Option<(f64, f64)> {
 /// in one direction, as one line, whichever way each was found: a hip
 /// continued outside the walls is one line with its part inside
 /// (`MODEL-010`).
-fn continued(mut lines: Vec<Line>) -> Vec<Line> {
+fn continued(lines: Vec<Line>) -> Vec<Line> {
+    // Only lines of one kind between the same two walls go on from each
+    // other: merge within each such group, the groups where they first
+    // appear.
+    let key = |l: &Line| {
+        let (a, b) = (l.walls[0], l.walls[1]);
+        (std::mem::discriminant(&l.kind), a.min(b), a.max(b))
+    };
+    let mut groups: Vec<Vec<Line>> = Vec::new();
+    let mut index = std::collections::HashMap::new();
+    for l in lines {
+        crate::work::tick(1);
+        let g = *index.entry(key(&l)).or_insert_with(|| {
+            groups.push(Vec::new());
+            groups.len() - 1
+        });
+        groups[g].push(l);
+    }
+    groups.into_iter().flat_map(continued_in).collect()
+}
+
+/// `continued` within one group of lines of one kind between two walls.
+fn continued_in(mut lines: Vec<Line>) -> Vec<Line> {
     let near = |a: [f64; 3], b: [f64; 3]| {
         (a[0] - b[0]).hypot(a[1] - b[1]) <= 4.0 * POINT_EPS && (a[2] - b[2]).abs() <= SEAM_EPS
     };
@@ -1464,8 +1495,26 @@ fn lines(
             .find(|g| w.lead.get(g.lead) == Some(&label))
             .map(|g| g.u)
     };
+    let boxes: Vec<[f64; 4]> = fs.iter().map(|f| bounds(&f.plan)).collect();
+    let wall_boxes: Vec<[f64; 4]> = groups.iter().map(|g| bounds(&[g.a, g.b])).collect();
     for (fi, f) in fs.iter().enumerate() {
         let Some(pf) = f.plane else { continue };
+        // The faces and walls near this face: the only ones its sides can
+        // meet.
+        let fb = boxes[fi];
+        let wide = [fb[0] - 0.01, fb[1] - 0.01, fb[2] + 0.01, fb[3] + 0.01];
+        crate::work::tick(fs.len() + groups.len());
+        let fs_near: Vec<(usize, &F)> = fs
+            .iter()
+            .enumerate()
+            .filter(|(oi, _)| !apart(wide, boxes[*oi]))
+            .collect();
+        let groups_near: Vec<&Group> = groups
+            .iter()
+            .zip(&wall_boxes)
+            .filter(|(_, b)| !apart(wide, **b))
+            .map(|(g, _)| g)
+            .collect();
         let n = f.plan.len();
         for k in 0..n {
             let (p, q) = (f.plan[k], f.plan[(k + 1) % n]);
@@ -1473,7 +1522,7 @@ fn lines(
             let len = (q - p).len();
             // Cut where the side crosses a wall or passes a corner of a face.
             let mut cuts = vec![0.0, len];
-            for g in groups {
+            for g in groups_near.iter().copied() {
                 let (a, b) = (g.a, g.b);
                 let da = t.cross(a - p);
                 let db = t.cross(b - p);
@@ -1487,9 +1536,9 @@ fn lines(
                     }
                 }
             }
-            for c in fs
+            for c in fs_near
                 .iter()
-                .flat_map(|o| &o.plan)
+                .flat_map(|(_, o)| &o.plan)
                 .chain(carried.iter().flat_map(|x| &x.0))
             {
                 if t.cross(*c - p).abs() <= 16.0 * POINT_EPS {
@@ -1498,7 +1547,7 @@ fn lines(
             }
             cuts.retain(|s| *s >= 0.0 && *s <= len);
             cuts.sort_by(f64::total_cmp);
-            crate::work::tick(cuts.len() * fs.len());
+            crate::work::tick(cuts.len() * fs_near.len());
             for c in cuts.windows(2) {
                 let (s0, s1) = (c[0], c[1]);
                 if s1 - s0 <= POINT_EPS {
@@ -1521,7 +1570,7 @@ fn lines(
                 // and that goes on beyond: a carried band, or an upper
                 // plane that ends on its level line with a lower one.
                 let across_side = mid - inward * (4.0 * BESIDE_EPS);
-                let partner = fs.iter().enumerate().find(|(oi, o)| {
+                let partner = fs_near.iter().copied().find(|(oi, o)| {
                     *oi != fi
                         && o.plane.is_some_and(|po| {
                             [a, mid, b]
@@ -1590,7 +1639,7 @@ fn lines(
                 // upright face there.
                 let across = mid - inward * (4.0 * BESIDE_EPS);
                 let here = mid + inward * (4.0 * BESIDE_EPS);
-                let higher = fs.iter().enumerate().find(|(oi, o)| {
+                let higher = fs_near.iter().copied().find(|(oi, o)| {
                     *oi != fi
                         && matches!(locate(&o.plan, across), Where::Inside)
                         && o.plane
