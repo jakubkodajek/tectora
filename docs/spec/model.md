@@ -2171,19 +2171,18 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   building passes it: one ridge, not a ridge and a gutter); of one kind
   the line its roof has alone stays. Two lines a roof has alone are its
   own (`MODEL-010`), and two lines where its faces end on others bound a
-  strip of its own roof (two dormer walls 3 mm apart): both stay.
-  Decided, not built (review own-core-43 GAP-MATH-003): two such
-  abutments parallel within `DRAWN_EPS` of each other over more than
-  `DRAWN_EPS` bound a strip narrower than drawn: it is not built and they
-  are one `WS`. Two gable dormers of a hip house (12 x 9 m at 25 degrees
-  from 3 m, 0.5 m overhang) with their fronts on x = 0.794 from y = 3.999
-  to 6.399 and from 6.4 to 8.8, cheeks at 55 degrees from 4.982 m, running
-  west to the eave outline x = -0.5: their facing walls on y = 6.399 and
-  6.4 each give a `WS` along the house's west plane `3 + tan 25 (x +
-  0.5)`, from the fronts (x = 0.794, 3.603402) down to the eave outline
-  (x = -0.5, 3), 1.294 / cos 25 = 1.427771 m, and an eave piece of 1 mm
-  between them; the decided roof has one `WS` of 1.427771 m there and no
-  eave piece. Lines
+  strip of its own roof: both stay where that strip is roof as drawn.
+  Abutments of two roof faces that each end on a wall, at lines within
+  `DRAWN_EPS` of each other with the roof faces on their outer sides (two
+  roofs meeting on one wall line), are one line, as above. Two upright
+  faces facing each other with only a slot of roof narrower than
+  `DRAWN_EPS` between them (two dormer walls 3 mm apart, a wall beside
+  the upright face under a raised dormer end) carry none: the slot is no
+  roof (the strip rule below) and no roof meets either wall there, so
+  neither has an abutment, for every gap up to `DRAWN_EPS`; at a gap of 0
+  they are wall to wall. It is the rule by which a wall within
+  `DRAWN_EPS` inside an eave takes that stretch of eave (`MODEL-020`).
+  Lines
   that lie on each other, within `SURFACE_EPS`, are one over any length,
   also over less than `DRAWN_EPS`, of two buildings or of one. Open: an
   edge of a roof (an eave, a verge) beside a line where another roof ends
@@ -2202,11 +2201,17 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   corner of more than a degree is no strip (its two sides meet at an end
   of what they share), and a strip no wider than `PIECE_EPS` is the
   join's rounding, not drawn. Nor is a strip both of whose sides end on
-  another roof, wall or the host (a face between two abutments drawn
-  closer than `DRAWN_EPS`): taken out, it took both abutments with it and
-  left no line between the two roofs (the harness job 62, two
-  abutments 3 mm apart); what is booked there is what the lines side
-  by side above give. So a dormer's cheek strip left 0.1 mm wide
+  another roof or the host: what is booked there is what the lines side
+  by side above give. A strip both of whose sides end on upright faces
+  (walls, or the upright face under a raised dormer end) is a slot
+  between two walls: it is not built and carries nothing, no abutment
+  on either side and nothing carried over it (decided, replacing the
+  earlier decisions of review own-core-43 GAP-MATH-003 and own-core-45
+  GAP-MATH-002 for this case: the harness job 62, two dormer walls 3 mm
+  apart, kept an abutment in the slot; review own-core-48 GAP-MATH-003;
+  `own_joined.rs::two_walls_facing_each_other_across_a_slot_narrower_than_drawn_carry_no_abutment`:
+  two shed dormers' upright cheeks 0 to 5 mm apart carry no line along
+  their feet, 6 mm apart each its `WS` of 1 / cos 35 = 1.220775 m). So a dormer's cheek strip left 0.1 mm wide
   beside the verge overhang of another dormer above it has no eave and
   no abutment, as with no strip (the harness job 68743: 1.81 m of eave
   and 1.87 m of front abutment came and went with 0.1 mm of sideways
@@ -2252,8 +2257,8 @@ Lines where two planes meet within `DRAWN_EPS` of each other are one
 line here too: two such whole lines (each its stretches on one line in
 space, from its outermost points), each longer than `DRAWN_EPS`, in line
 within a degree, each within `DRAWN_EPS` of the line through the other,
-that touch or overlap, are named together; two wall abutments side by
-side bound a strip of roof and stay two (above) (decided; the harness job 89580: a second dormer's
+that touch or overlap, are named together; wall abutments are not
+named so (above) (decided; the harness job 89580: a second dormer's
 0.2001 m of valley with the house, 0.1 mm beside the first one's 8.2614 m
 and going on from its end, was named a level gutter alone; together they
 fall 6.35 cm: one valley;
@@ -2541,7 +2546,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_line_keeps_its_roof_where_its_face_narrows_to_a_corner_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_strip_narrower_than_drawn_left_beside_another_dormers_overhang_has_no_lines`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::hips_of_a_dormer_drawn_beside_another_dormers_cheeks_are_no_lines`
-- Oracle: `crates/tectora-core/tests/own_joined.rs::a_strip_narrower_than_drawn_between_two_abutments_keeps_an_abutment`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::two_walls_facing_each_other_across_a_slot_narrower_than_drawn_carry_no_abutment`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_abutment_beside_another_dormers_overhang_is_the_same_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_eave_on_the_wall_of_a_higher_building_is_a_rear_abutment_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_under_another_dormers_face_in_one_surface_with_its_own_stays_in_every_pose`

@@ -1981,8 +1981,11 @@ fn within_convex(p: V2, q: V2, t: &Poly) -> Option<(V2, V2)> {
 /// outline is its building's roof (MODEL-001 to MODEL-017). A strip no
 /// wider than `PIECE_EPS` is the join's rounding, not drawn: the lines
 /// where faces meet are found along it. Nor is a strip both of whose
-/// sides end on another roof, wall or the host: between two abutments the
-/// lines side by side decide.
+/// sides end on another roof or the host: there the lines side by side
+/// decide. But a strip between two upright faces facing each other (two
+/// walls, or a wall and the upright face under a raised dormer end) is a
+/// slot that is no roof: no roof meets either wall there, so it carries
+/// no abutment on either and nothing is carried over it.
 /// The sine of a degree (MODEL-018: a face narrowing to a corner of more
 /// than a degree on a line keeps its roof there, and is no strip).
 const CORNER_SIN: f64 = 0.017_452_406_437_283_51;
@@ -2104,6 +2107,9 @@ fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Tag)]) -> Vec
         by_side.push(m);
     }
     let mut pairs: Vec<(usize, usize)> = Vec::new();
+    // A side where the face ends on an upright face: a wall, or the
+    // upright face under a raised dormer end.
+    let upright = |s: &Side| matches!(s.ends, Some(Tag::Wall(..) | Tag::End(..)));
     for i in 0..n {
         for j in by_side.near(&grown(sides[i], DRAWN_EPS + SURFACE_EPS)) {
             if j <= i || j >= n {
@@ -2120,7 +2126,7 @@ fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Tag)]) -> Vec
                 root[x.max(y)] = x.min(y);
             } else if along < 0.0
                 && !(si.own && sj.own)
-                && !(si.ends.is_some() && sj.ends.is_some())
+                && (!(si.ends.is_some() && sj.ends.is_some()) || upright(si) && upright(sj))
             {
                 pairs.push((i, j));
             }
