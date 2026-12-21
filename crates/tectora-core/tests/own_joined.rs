@@ -7181,3 +7181,68 @@ fn a_dormer_end_past_a_face_that_is_not_built_is_its_end_in_every_pose() {
         );
     });
 }
+
+/// MODEL-020, MODEL-012 (decided, review own-core-51 MATH-003; the harness
+/// job 5654): a raised end shares another dormer's end as a whole line,
+/// however the join parts it. A hip house of 10 x 8 m at 45 degrees from
+/// 3 m: north plane `3 + (8 - y)`, west plane `3 + x`, their hip x = 8 -
+/// y. Dormer A, cheeks on y = 5.577 and 7.577 at 45 degrees from 3.617 m,
+/// front x = 3.177 with a half-hip from 4.217 m, running west: its south
+/// cheek `3.617 + (y - 5.577)` ends on the north plane at y = 6.48 (z =
+/// 4.52), past the hip x = 1.52 above the west plane. Dormer B, a shed
+/// dormer with upright cheeks on y = 5.777 and 7.277 and a front x = 2.677
+/// at 15 degrees (u = tan 15) from 4.017 m, running west: its roof `4.017 +
+/// u (2.677 - x)` is A's end's height at x_c = 2.677 - 0.503 / u =
+/// 0.799778 and covers it west of there; it meets the north plane in a
+/// line rising to 4.017 + 2.677 u = 4.734299 at x = 0. A's finding is its
+/// end's height over the west plane at x_c, 1.52 - x_c = 0.720222; B's is
+/// its end's at the gable x = 0, 4.734299 - 3 = 1.734299, in every pose.
+/// Before, turned, the last centimetre of B's end at the corner, within
+/// `DRAWN_EPS` of A's end, was taken as shared with it: A 0.732121.
+#[test]
+fn a_raised_end_meeting_another_at_a_corner_shares_nothing_in_every_pose() {
+    let u = 15f64.to_radians().tan();
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 45.0, 3.0, 0.0),
+        (10.0, 0.0, 45.0, 3.0, 0.0),
+        (10.0, 8.0, 45.0, 3.0, 0.0),
+        (0.0, 8.0, 45.0, 3.0, 0.0),
+    ];
+    let a: &[DormerWall] = &[
+        (3.177, 5.577, 45.0, 3.617, 0.0, Some(0.0)),
+        (3.177, 5.577, 90.0, 3.617, 0.0, None),
+        (3.177, 7.577, 45.0, 3.617, 0.0, Some(std::f64::consts::PI)),
+    ];
+    let b: &[DormerWall] = &[
+        (2.677, 5.777, 90.0, 4.017, 0.0, Some(0.0)),
+        (2.677, 5.777, 15.0, 4.017, 0.0, None),
+        (2.677, 7.277, 90.0, 4.017, 0.0, Some(std::f64::consts::PI)),
+    ];
+    let mut p = job_of(&[house], &[(a, (3.177, 7.577)), (b, (2.677, 7.277))]);
+    p.dormers[0].edges[1].half_hip = Some(tectora_core::model::HalfHip {
+        height: 4.217,
+        pitch_deg: 60.0,
+    });
+    let xc = 2.677 - 0.503 / u;
+    let zb = 4.017 + 2.677 * u;
+    assert!((xc - 0.799778).abs() < 1e-6 && (zb - 4.734299).abs() < 1e-6);
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let g = generate_project(&q).expect("the own core calculates the roof");
+        let end = end_findings(&g);
+        assert!(
+            end.len() == 2
+                && end[0].0 == Some(0)
+                && (end[0].1 - (1.52 - xc)).abs() < 1e-6
+                && end[1].0 == Some(1)
+                && (end[1].1 - (zb - 3.0)).abs() < 1e-6,
+            "{pose}: {end:?}, want A {} and B {}",
+            1.52 - xc,
+            zb - 3.0
+        );
+    }
+}

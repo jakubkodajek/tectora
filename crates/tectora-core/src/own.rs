@@ -2603,17 +2603,53 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
         })
         .collect();
     for (e, over) in &raised {
+        // The raised stretches of one end lie on one line: shared as a
+        // whole line, so that how the end is parted (by the pose) does not
+        // make a piece at a corner, within `DRAWN_EPS` of another line
+        // over a centimetre, share it (harness 5654, turned).
+        let Some(&(a0, b0, _, _)) = over.first() else {
+            continue;
+        };
+        let dir = [b0[0] - a0[0], b0[1] - a0[1], b0[2] - a0[2]];
+        let key = |v: [f64; 3]| {
+            (v[0] - a0[0]) * dir[0] + (v[1] - a0[1]) * dir[1] + (v[2] - a0[2]) * dir[2]
+        };
+        let ends = over.iter().flat_map(|&(a, b, _, _)| [a, b]);
+        let (Some(wa), Some(wb)) = (
+            ends.clone().min_by(|x, y| key(*x).total_cmp(&key(*y))),
+            ends.max_by(|x, y| key(*x).total_cmp(&key(*y))),
+        ) else {
+            continue;
+        };
+        let w = [wb[0] - wa[0], wb[1] - wa[1], wb[2] - wa[2]];
+        let ww = w[0] * w[0] + w[1] * w[1] + w[2] * w[2];
+        if ww.is_nan() || ww <= 0.0 {
+            continue;
+        }
+        let along = |v: [f64; 3]| {
+            ((v[0] - wa[0]) * w[0] + (v[1] - wa[1]) * w[1] + (v[2] - wa[2]) * w[2]) / ww
+        };
         for (d, own) in own_ends.iter().enumerate() {
             if d == *e {
                 continue;
             }
             crate::work::tick(own.len() * over.len());
-            for &(a, b, ha, hb) in over {
-                for &o in own {
-                    if let Some((lo, hi)) = shared_stretch((a, b), o) {
-                        let h = (ha + (hb - ha) * lo).max(ha + (hb - ha) * hi);
-                        raised_by[d] = raised_by[d].max(h);
+            for &o in own {
+                let Some((lo, hi)) = shared_stretch((wa, wb), o) else {
+                    continue;
+                };
+                // The greatest height of the raised stretches over it.
+                for &(a, b, ha, hb) in over {
+                    let (sa, sb) = (along(a), along(b));
+                    if (sb - sa).abs() <= 0.0 {
+                        continue;
                     }
+                    let (c0, c1) = (sa.min(sb).max(lo), sa.max(sb).min(hi));
+                    if c0 > c1 {
+                        continue;
+                    }
+                    let h = |c: f64| ha + (hb - ha) * (c - sa) / (sb - sa);
+                    raised_by[d] = raised_by[d].max(h(c0)).max(h(c1));
                 }
             }
         }

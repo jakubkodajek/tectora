@@ -2835,7 +2835,12 @@ own face ends there, the end's height measured above the foot of its own
 upright face: to a dormer for the part its own end (the dormer taken
 alone above its own host) shares with the raised stretches, within
 `DRAWN_EPS` in plan and height over more than `DRAWN_EPS`, the greatest
-height of the end over that part; a dormer without roof
+height of the end over that part; the raised stretches of one end are
+asked as the whole line they lie on, however the join parts it (the
+harness job 5654: turned, the last centimetre of an end meeting another
+at a corner was shared with it, 0.732121 against 0.720222 drawn;
+`own_joined.rs::a_raised_end_meeting_another_at_a_corner_shares_nothing_in_every_pose`);
+a dormer without roof
 (`DormerWithoutRoof`) gets none (decided, review own-core-51 MATH-003:
 the harness job 8115, two dormers whose faces ended 3.5 m short of a
 raised stretch got its 2.069890 because their planes carried on reached
@@ -3143,6 +3148,7 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_dormer_end_under_another_dormers_overhang_is_a_verge_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::two_dormers_sharing_a_raised_end_both_get_the_finding_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_whose_own_end_is_not_the_raised_stretch_gets_no_finding_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_end_meeting_another_at_a_corner_shares_nothing_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_without_roof_gets_no_end_finding_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_end_over_a_dormers_overhang_has_no_foot_and_keeps_the_finding`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_end_under_another_dormers_face_millimetres_above_is_no_valley_in_every_pose`
