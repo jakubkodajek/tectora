@@ -7406,3 +7406,60 @@ fn a_raised_ends_upright_face_and_a_wall_across_a_slot_carry_no_abutment_in_ever
         }
     }
 }
+
+/// MODEL-020, MODEL-018, MODEL-012 (review own-core-53 MATH-001): a face
+/// is under a dormer's end where it lies beside the end, not wherever the
+/// projection of its whole piece reaches along it. A hip house of 12 x 9 m
+/// at 35 degrees (t = tan 35) from 3 m without overhangs: south plane `3 +
+/// t y`, north plane `3 + t (9 - y)`, the ridge y = 4.5 to (7.5, 4.5), the
+/// south-east hip on y = 12 - x, the north-east one on y = x - 3. A shed
+/// dormer, front x = 5.9 from y = 3.916 to 4.916 at 35 degrees from
+/// h = 3 + 2.897 t, running east, upright cheeks with 0.2 m overhangs: its face
+/// `h + t (x - 5.9)` meets the south plane on y = x - 3.003, 2.1 mm east of
+/// the north-east hip. Its end runs from (6.719, 3.716) on the south plane;
+/// past the south-east hip (7.5015, 4.4985) the east face beside it is a
+/// strip 2.1 mm wide, narrower than `DRAWN_EPS` and not built (MODEL-018),
+/// and beyond it lies the north face, above the end by (9 - 2 y) t up to
+/// 2.1 mm to y = 4.5 and under it from there, by up to 0.8627 m at y =
+/// 5.116: a raised end from (7.503, 4.5) to (8.119, 5.116). Per metre of y
+/// the end runs sqrt(2 + t^2) = 1.578065: `K` (4.5 - 3.716) x 1.578065 =
+/// 1.237203, `OS` (5.116 - 4.5) x 1.578065 = 0.972088, in every pose.
+/// Before, the north face, which rises 1.098 m above the end at its start
+/// where it does not lie beside it, was read as no roof: `K` 1.893679 to
+/// the cheek at y = 4.916.
+#[test]
+fn a_raised_end_beside_a_hip_is_measured_on_the_face_beside_it_in_every_pose() {
+    use std::f64::consts::PI;
+    let t = 35f64.to_radians().tan();
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 35.0, 3.0, 0.0),
+        (12.0, 0.0, 35.0, 3.0, 0.0),
+        (12.0, 9.0, 35.0, 3.0, 0.0),
+        (0.0, 9.0, 35.0, 3.0, 0.0),
+    ];
+    let h = 3.0 + 2.897 * t;
+    let d: &[DormerWall] = &[
+        (5.9, 4.916, 90.0, h, 0.2, Some(PI)),
+        (5.9, 4.916, 35.0, h, 0.0, None),
+        (5.9, 3.916, 90.0, h, 0.2, Some(0.0)),
+    ];
+    let p = job_of(&[house], &[(d, (5.9, 3.916))]);
+    let per = (2.0 + t * t).sqrt();
+    let (k, os) = ((4.5 - 3.716) * per, (5.116 - 4.5) * per);
+    assert!((k - 1.237203).abs() < 1e-6 && (os - 0.972088).abs() < 1e-6);
+    let at = |y: f64| (y + 3.003, y, 3.0 + t * y);
+    on_segment_in_every_pose(&p, at(3.716), at(4.5), |pose, on| {
+        let got = on.get("K").copied().unwrap_or(0.0);
+        assert!(
+            on.len() == 1 && (got - k).abs() < 1e-6,
+            "{pose}: {on:?}, want K {k}"
+        );
+    });
+    on_segment_in_every_pose(&p, at(4.5), at(5.116), |pose, on| {
+        let got = on.get("OS").copied().unwrap_or(0.0);
+        assert!(
+            on.len() == 1 && (got - os).abs() < 1e-6,
+            "{pose}: {on:?}, want OS {os}"
+        );
+    });
+}

@@ -3350,13 +3350,63 @@ fn above_roof(
     // along the line (0 to 1; the plane is linear along the line, so
     // greatest at one of its ends), where it lies above the stretch from
     // `u0` to `u1`; else how far above it there (0 or less).
-    let extent = |polygon: &[[f64; 3]]| {
-        polygon
-            .iter()
-            .map(|c| (V2::new(c[0], c[1]) - p).dot(q - p) / (len * len))
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), u| {
-                (lo.min(u), hi.max(u))
+    // The extent along the line of the face of part `k` in the plane `pl`
+    // among `faces`: where it lies beside the line, on the line `far`
+    // times `SIDE_PROBE` beside it, in the run through `um`, every piece
+    // of that face together (the join cuts a face into pieces by the
+    // pose); not the projection of the whole face, which reaches where
+    // another face lies beside the line (review own-core-53 MATH-001).
+    let extent = |faces: &[Under<'_>], k: usize, pl: &[f64; 3], far: f64, um: f64| {
+        let (p0, r) = (p + away * far, q - p);
+        let same = |o: &[f64; 3]| {
+            [a, b].iter().all(|v| {
+                ((o[0] - pl[0]) * v[0] + (o[1] - pl[1]) * v[1] + o[2] - pl[2]).abs() <= SURFACE_EPS
             })
+        };
+        let mut runs: Vec<(f64, f64)> = Vec::new();
+        for (kk, polygon, opl) in faces {
+            if *kk != k || !same(opl) {
+                continue;
+            }
+            let n = polygon.len();
+            crate::work::tick(n);
+            let mut us = Vec::new();
+            for i in 0..n {
+                let (c, e) = (polygon[i], polygon[(i + 1) % n]);
+                let (c, sd) = (V2::new(c[0], c[1]), V2::new(e[0] - c[0], e[1] - c[1]));
+                let den = r.cross(sd);
+                if den.abs() <= CROSS_EPS * (r.len() * sd.len()).max(1e-300) {
+                    continue;
+                }
+                let v = (c - p0).cross(r) / den;
+                if (0.0..=1.0).contains(&v) {
+                    us.push((c - p0).cross(sd) / den);
+                }
+            }
+            us.sort_by(f64::total_cmp);
+            for w in us.windows(2) {
+                let m = p0 + r * ((w[0] + w[1]) / 2.0);
+                if w[1] > w[0] && inside_plan(polygon, Point2::new(m.x, m.y)) {
+                    runs.push((w[0], w[1]));
+                }
+            }
+        }
+        // The run through `um`, pieces meeting within `MARKER_EPS` one.
+        let gap = MARKER_EPS / len;
+        let (mut lo, mut hi) = (um, um);
+        let mut grown = true;
+        while grown {
+            grown = false;
+            runs.retain(|&(r0, r1)| {
+                let joins = r0 <= hi + gap && r1 >= lo - gap;
+                if joins {
+                    (lo, hi) = (lo.min(r0), hi.max(r1));
+                    grown = true;
+                }
+                !joins
+            });
+        }
+        (lo.max(0.0), hi.min(1.0))
     };
     let over_by = |pl: &[f64; 3], u0: f64, u1: f64, ext: (f64, f64)| {
         let g = |u: f64| {
@@ -3398,7 +3448,9 @@ fn above_roof(
             faces
                 .iter()
                 .filter(|(k, polygon, pl)| {
-                    *k != part && inside_plan(polygon, pt) && below_in(pl, extent(polygon))
+                    *k != part
+                        && inside_plan(polygon, pt)
+                        && below_in(pl, extent(faces, *k, pl, far, (u0 + u1) / 2.0))
                 })
                 .map(|(_, _, pl)| *pl)
                 .max_by(highest)
