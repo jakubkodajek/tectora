@@ -2768,3 +2768,111 @@ fn a_half_hip_above_the_roof_from_the_definition_keeps_its_overhang() {
     gives_in_every_pose("bay, half-hip at 9", &input, None, 78.74 * r2, 1.76, &want);
     none_without_overhang("bay, half-hip at 9", &input, None);
 }
+
+/// The roofs in front of a gable against the test oracle (`MODEL-017`, in
+/// front of a gable; math review own-core-57, MATH-005): on a grid of 0.1 m
+/// the surfaces `roof()` builds outside the walls are the oracle's, with
+/// `behind` (where a wall carries its plane just inside its wall line) in
+/// closed form from the walls alone, so the oracle's gable strips are asked
+/// independently of the kernel. The walls' roof of each, at 45 degrees:
+///
+/// - the gable bay of
+///   `a_gable_fronted_bay_under_a_higher_eave_is_built_from_the_definition`:
+///   the house `min(4.8 + y, 10.5 - y)`, the bay `min(0.8 + x, 10.8 - x)`,
+///   the bay's roof where it is the higher over `3 <= x <= 7` (it rises
+///   into the house to the valleys) and alone in the bay (`y < 0`), where
+///   the south walls carry nothing;
+/// - the bay whose sides have no overhang of
+///   `a_gable_fronted_bay_whose_sides_have_no_overhang_is_built_from_the_definition`:
+///   the hip roof `4.8 + min(y, 8 - y, x, 10 - x)`, the bay `min(x - 1,
+///   11 - x)`, alike;
+/// - the two gables of
+///   `gables_between_two_eave_heights_from_the_definition_have_the_eave_walls_planes_in_front`:
+///   `min(3.5 + y, 11 - y)`.
+#[test]
+fn roofs_in_front_of_a_gable_agree_with_the_oracle() {
+    type Height = fn((f64, f64)) -> f64;
+    let bay_pts = |a: f64, b: f64| {
+        [
+            (0.0, 0.0),
+            (a, 0.0),
+            (a, -0.4),
+            (b, -0.4),
+            (b, 0.0),
+            (10.0, 0.0),
+            (10.0, if a == 3.0 { 6.0 } else { 8.0 }),
+            (0.0, if a == 3.0 { 6.0 } else { 8.0 }),
+        ]
+    };
+    let bay = {
+        let defs = [
+            (eave(45.0, 4.0), 0.8),
+            (eave(45.0, 3.0), 0.8),
+            (common::gable(), 0.3),
+            (eave(45.0, 3.0), 0.8),
+            (eave(45.0, 4.0), 0.8),
+            (common::gable(), 0.3),
+            (eave(45.0, 4.0), 0.5),
+            (common::gable(), 0.3),
+        ];
+        walls(&bay_pts(3.0, 7.0), &defs)
+    };
+    let bay_h: Height = |(x, y)| {
+        let (main, b) = ((4.8 + y).min(10.5 - y), (0.8 + x).min(10.8 - x));
+        if y < 0.0 {
+            b
+        } else if (3.0..=7.0).contains(&x) {
+            main.max(b)
+        } else {
+            main
+        }
+    };
+    let bare = {
+        let mut defs = vec![(eave(45.0, 4.0), 0.8); 8];
+        defs[1] = (eave(45.0, 3.0), 0.0);
+        defs[2] = (common::gable(), 0.3);
+        defs[3] = (eave(45.0, 3.0), 0.0);
+        walls(&bay_pts(4.0, 8.0), &defs)
+    };
+    let bare_h: Height = |(x, y)| {
+        let main = 4.8 + y.min(8.0 - y).min(x).min(10.0 - x);
+        let b = (x - 1.0).min(11.0 - x);
+        if y < 0.0 {
+            b
+        } else if (4.0..=8.0).contains(&x) {
+            main.max(b)
+        } else {
+            main
+        }
+    };
+    let two = {
+        let defs = [
+            (eave(45.0, 3.0), 0.5),
+            (common::gable(), 0.3),
+            (eave(45.0, 4.0), 1.0),
+            (common::gable(), 0.8),
+        ];
+        walls(&rect(10.0, 6.0), &defs)
+    };
+    let two_h: Height = |(_, y)| (3.5 + y).min(11.0 - y);
+    let bay_walls: [usize; 2] = [1, 3];
+    for (name, input, h, in_bay) in [
+        ("gable bay", &bay, bay_h, Some(bay_walls)),
+        ("bay sides without overhang", &bare, bare_h, Some(bay_walls)),
+        ("two gables", &two, two_h, None),
+    ] {
+        let r = tectora_roof::roof(input).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        let ws = outside::walls(input);
+        let behind = |i: usize, p: (f64, f64)| {
+            (ws[i].z(p) - h(p)).abs() < 1e-7
+                && !(p.1 < 0.0 && in_bay.is_some_and(|b| !b.contains(&i)))
+        };
+        let diff = outside::differences(input, &r, &behind, 0.1, 2e-5);
+        assert!(
+            diff.is_empty(),
+            "{name}: {} grid points differ outside the walls, first {:?}",
+            diff.len(),
+            &diff[..diff.len().min(4)]
+        );
+    }
+}

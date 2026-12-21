@@ -886,7 +886,10 @@ stays refused (b). With gables between outside corners in scope
 11 house-like roofs and one mixed roof (2/21/4700) the sweep refused are
 built, and with half-hips two more house-like roofs (against f776f429,
 nothing else changed), each the same in eight poses and agreeing with the test oracle
-outside the walls and with the roof without overhangs inside them.
+outside the walls and with the roof without overhangs inside them; the
+oracle's gable strips run in CI on three of them with the walls' roof in
+closed form (`roofs_in_front_of_a_gable_agree_with_the_oracle`, math review
+own-core-57, MATH-005).
 
 The surfaces over `p` are all such planes; plan roofed twice is where there
 are two or more. Nothing else is roof outside the walls: no plane in front
@@ -2298,6 +2301,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_l_shaped_hip_roof_with_a_gable_fronted_bay_is_built_from_the_definition`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_gable_fronted_bay_whose_sides_have_no_overhang_is_built_from_the_definition`
 - Oracle: `crates/tectora-roof/tests/outside.rs::half_hips_from_the_definition_are_eave_walls_at_their_height`
+- Oracle: `crates/tectora-roof/tests/outside.rs::roofs_in_front_of_a_gable_agree_with_the_oracle`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_roof_above_a_walls_own_plane_is_found_whichever_wall_labels_the_plane`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::an_overhang_whose_eave_is_above_the_roof_is_left_out`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_short_wall_whose_eave_the_roof_closes_below_has_no_overhang`
