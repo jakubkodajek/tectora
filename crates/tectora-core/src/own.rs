@@ -3577,16 +3577,20 @@ fn on_walls(
                     if off(w0, wu, c2) > SNAP_EPS || off(w0, wu, e2) > SNAP_EPS {
                         continue;
                     }
-                    // The wall stands from its host, below the end.
-                    let mid = (c2 + e2) * 0.5;
-                    let foot = host[0] * mid.x + host[1] * mid.y + host[2];
-                    let s = (mid - p).dot(u) / (q - p).len();
-                    let z = line.a[2] + (line.b[2] - line.a[2]) * s;
-                    if foot > z + tol {
-                        continue;
-                    }
-                    if let Some(st) = higher_stretch(line, (c, e)) {
-                        on.push(st);
+                    // Where the wall stands from its host below the end.
+                    let g = |v: [f64; 3]| v[2] - (host[0] * v[0] + host[1] * v[1] + host[2]) + tol;
+                    let (g0, g1) = (g(line.a), g(line.b));
+                    let (f0, f1) = match (g0 >= 0.0, g1 >= 0.0) {
+                        (true, true) => (0.0, 1.0),
+                        (false, false) => continue,
+                        (true, false) => (0.0, g0 / (g0 - g1)),
+                        (false, true) => (g0 / (g0 - g1), 1.0),
+                    };
+                    if let Some((lo, hi)) = higher_stretch(line, (c, e)) {
+                        let (lo, hi) = (lo.max(f0), hi.min(f1));
+                        if hi > lo {
+                            on.push((lo, hi));
+                        }
                     }
                 }
             }

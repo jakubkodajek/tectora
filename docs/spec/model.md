@@ -2352,6 +2352,10 @@ and GAP-MATH-002; the harness job 41753: a gable dormer's raised end
 below `OR` / `OL` 0.732527;
 `own_joined.rs::a_raised_dormer_end_on_the_wall_of_a_higher_dormer_is_a_rear_abutment_in_every_pose`,
 `own_joined.rs::a_verge_against_the_upright_face_under_a_raised_dormer_end_is_a_wall_abutment_in_every_pose`).
+The abutment runs as far as the end stands above the roof, wherever that
+wall's own host lies (the harness job 40770: `WH` 1.139925 up to the hip
+where the end meets the roof, not 1.0 up to the wall's ridge;
+`own_joined.rs::a_raised_end_on_a_higher_dormers_wall_is_an_abutment_as_far_as_it_stands_above_the_roof`).
 Of two
 dormers an overhang is counted only where no roof of the other dormer
 lies above it, whatever the heights of their eaves and whether or not
@@ -2641,6 +2645,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_dormer_end_facing_another_dormers_eave_is_one_gutter_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_dormer_end_on_the_wall_of_a_higher_dormer_is_a_rear_abutment_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_verge_against_the_upright_face_under_a_raised_dormer_end_is_a_wall_abutment_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_end_on_a_higher_dormers_wall_is_an_abutment_as_far_as_it_stands_above_the_roof`
 
 ### MODEL-019 Chimneys, openings and roof windows
 

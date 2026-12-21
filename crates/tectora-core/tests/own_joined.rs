@@ -6782,3 +6782,60 @@ fn a_verge_against_the_upright_face_under_a_raised_dormer_end_is_a_wall_abutment
         });
     }
 }
+
+/// MODEL-018, MODEL-020 (decided, review own-core-51 MATH-001; the harness
+/// job 40770): the rear abutment of a raised end on a higher dormer's wall
+/// runs as far as the end stands above the roof, wherever that wall's own
+/// host lies. A hip house of 12 x 9 m at 30 degrees from 3 m with 0.5 m
+/// overhangs (t = tan 30): south plane `3 + t (y + 0.5)`, east plane `3 + t
+/// (12.5 - x)`, their hip `y + 0.5 = 12.5 - x`. Dormer A, a gable dormer
+/// with its front on y = 5.946 from x = 8.958 to 11.358, cheeks at 55
+/// degrees (s = tan 55) from 4.014 m, running south: its west cheek
+/// `4.014 + s (x - 8.958)` ends level on its host, the east plane carried on, on
+/// x_e = (12.5 t - 1.014 + 8.958 s) / (s + t) = 9.472074 at z_e = 4.748174:
+/// above the south plane south of the hip, y < y_h = 12 - x_e = 2.527925.
+/// Dormer B, a gable dormer with its front on x = 9.47 (2.07 mm west of the
+/// end) from y = 1.388 to 3.388, cheeks at 45 degrees from 5.186 m,
+/// running west: its front wall's top, at least 5.186 m, stands more than
+/// 5 mm above the end all along. So `WH` from y = 1.388 to y_h, 1.139925 m,
+/// and `T` from the eave outline y = -0.5 to 1.388, in every pose. Before,
+/// the abutment stopped at B's ridge y = 2.388 (B's host, read at the
+/// middle of its wall's top edge, stood above the end) and left 0.14 m of
+/// eave on the wall.
+#[test]
+fn a_raised_end_on_a_higher_dormers_wall_is_an_abutment_as_far_as_it_stands_above_the_roof() {
+    use std::f64::consts::{FRAC_PI_2, PI};
+    let (t, s) = (30f64.to_radians().tan(), 55f64.to_radians().tan());
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 30.0, 3.0, 0.5),
+        (12.0, 0.0, 30.0, 3.0, 0.5),
+        (12.0, 9.0, 30.0, 3.0, 0.5),
+        (0.0, 9.0, 30.0, 3.0, 0.5),
+    ];
+    let a: &[DormerWall] = &[
+        (11.358, 5.946, 55.0, 4.014, 0.0, Some(FRAC_PI_2)),
+        (11.358, 5.946, 90.0, 4.014, 0.0, None),
+        (8.958, 5.946, 55.0, 4.014, 0.0, Some(3.0 * FRAC_PI_2)),
+    ];
+    let b: &[DormerWall] = &[
+        (9.47, 1.388, 45.0, 5.186, 0.0, Some(0.0)),
+        (9.47, 1.388, 90.0, 5.186, 0.0, None),
+        (9.47, 3.388, 45.0, 5.186, 0.0, Some(PI)),
+    ];
+    let p = job_of(&[house], &[(a, (8.958, 5.946)), (b, (9.47, 3.388))]);
+    let xe = (12.5 * t - 1.014 + 8.958 * s) / (s + t);
+    let ze = 4.014 + s * (xe - 8.958);
+    let yh = 12.0 - xe;
+    assert!((xe - 9.472074).abs() < 1e-6 && (ze - 4.748174).abs() < 1e-6);
+    assert!((yh - 2.527925).abs() < 1e-6);
+    for (from, to, code) in [(-0.5, 1.388, "T"), (1.388, yh, "WH")] {
+        on_segment_in_every_pose(&p, (xe, from, ze), (xe, to, ze), |pose, on| {
+            let got = on.get(code).copied().unwrap_or(0.0);
+            assert!(
+                on.len() == 1 && (got - (to - from)).abs() < 1e-6,
+                "{pose}: {on:?}, want {code} {}",
+                to - from
+            );
+        });
+    }
+}
