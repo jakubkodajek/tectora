@@ -464,7 +464,7 @@ core does not follow it.
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::arms_of_one_width`
 - Oracle: `crates/tectora-roof/tests/faces.rs::pieces_round_a_hole_that_touches_their_outline_join_alike_from_every_start`
 - Oracle: `crates/tectora-roof/tests/faces.rs::pieces_round_a_hole_that_touches_the_middle_of_a_side_join_from_every_start`
-- Oracle: `crates/tectora-roof/src/kernel.rs::a_face_pinched_at_a_point_is_one_outline_from_every_strip_order`
+- Oracle: `crates/tectora-roof/src/sweep/tests.rs::a_face_pinched_at_a_point_is_one_outline_from_every_strip_order`
 
 ### MODEL-012 The figures do not depend on the pose
 

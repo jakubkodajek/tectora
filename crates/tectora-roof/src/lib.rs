@@ -17,11 +17,11 @@
 pub mod faces;
 mod geom;
 pub mod join;
-pub mod kernel;
 mod overlap;
 pub mod predicates;
 pub mod profile;
 mod roof;
+pub mod sweep;
 pub mod work;
 
 pub use join::{
@@ -34,3 +34,4 @@ pub use roof::{
     Face, Line, LineKind, Path, Roof, RoofError, Upright, Wall, outside_out_of_scope,
     outside_pieces, roof, roof_with,
 };
+pub use sweep as kernel;
