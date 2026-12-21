@@ -2876,3 +2876,59 @@ fn roofs_in_front_of_a_gable_agree_with_the_oracle() {
         );
     }
 }
+
+/// A face of the walls' roof whose side on a gable's wall line is no
+/// longer than `DRAWN_EPS` does not go on as a piece of its own; at the
+/// gable's end, of the plane of the eave wall round that corner, it goes
+/// on into that wall's Corner piece (`MODEL-017`, in front of a gable;
+/// math review own-core-57, MATH-004: the strip was left bare and the
+/// ridge booked as two shed tops).
+///
+/// The gable bay of
+/// `a_gable_fronted_bay_under_a_higher_eave_is_built_from_the_definition`
+/// with the north eave raised to `10.3 - 2·side`: `z_N = 16.8 - 2·side -
+/// y`, level with `z_S = 4.8 + y` on `y = 6 - side`, so the north face has
+/// a side `side` long on each gable's wall line. The plan is that roof's:
+/// S `[-0.3, 10.3] x [-0.8, 6 - side]` less 3.56, N `10.6 x (0.5 + side)`,
+/// the bay's faces 4.92: 78.74, area `78.74·√2`, 1.76 twice. Ridge
+/// `10.6 + 1.7 = 12.3` (the ridge goes on in front of each gable to its
+/// eave line), on each gable's eave line verges `(6.8 - side)·√2` and `(0.5 +
+/// side)·√2`, so every line total is that roof's, at `side` 6 mm and at
+/// 4.9 mm alike.
+#[test]
+fn a_ridge_within_drawn_of_a_gables_end_from_the_definition_goes_on_in_front() {
+    let pts = [
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (3.0, -0.4),
+        (7.0, -0.4),
+        (7.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
+    let want = [
+        ("Eave", 19.8),
+        ("Ridge", 12.3),
+        ("Valley", 2.8 * r3),
+        ("VergeLeft", 10.5 * r2),
+        ("VergeRight", 10.5 * r2),
+        ("WallValley", 3.6 * r2),
+    ];
+    for side in [0.006, 0.0049] {
+        let defs = [
+            (eave(45.0, 4.0), 0.8),
+            (eave(45.0, 3.0), 0.8),
+            (common::gable(), 0.3),
+            (eave(45.0, 3.0), 0.8),
+            (eave(45.0, 4.0), 0.8),
+            (common::gable(), 0.3),
+            (eave(45.0, 10.3 - 2.0 * side), 0.5),
+            (common::gable(), 0.3),
+        ];
+        let name = format!("ridge {side} from the gables' end");
+        let input = refused_by_the_sweep(&name, &pts, &defs);
+        gives_in_every_pose(&name, &input, None, 78.74 * r2, 1.76, &want);
+    }
+}

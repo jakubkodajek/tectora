@@ -438,9 +438,20 @@ impl Strip {
         }
         cuts.push((w.len, None));
         // Faces whose side on the wall line is no longer than `DRAWN_EPS`
-        // do not go on (and the probes see slivers where faces meet).
+        // do not go on (and the probes see slivers where faces meet), but
+        // for one at an end of the gable of the plane of the eave wall round
+        // that corner, which goes on into that wall's Corner piece.
+        let n = ws.len();
+        let into_corner = |k: usize, planes: &[Option<usize>]| {
+            (k + 1 == planes.len() && planes[k] == Some((g + 1) % n))
+                || (k == 0 && planes[k] == Some((g + n - 1) % n))
+        };
         while let Some(k) = (0..planes.len())
-            .filter(|&k| cuts[k + 1].0 - cuts[k].0 <= DRAWN_EPS && planes.len() > 1)
+            .filter(|&k| {
+                cuts[k + 1].0 - cuts[k].0 <= DRAWN_EPS
+                    && planes.len() > 1
+                    && !into_corner(k, &planes)
+            })
             .min_by(|&a, &b| (cuts[a + 1].0 - cuts[a].0).total_cmp(&(cuts[b + 1].0 - cuts[b].0)))
         {
             let c = 0.5 * (cuts[k].0 + cuts[k + 1].0);

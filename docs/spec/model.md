@@ -784,7 +784,19 @@ wall line longer than `DRAWN_EPS` goes on over it as the same plane,
 between the straight continuations of the two lines that bound that side
 (a line where the face is level with the face beside it, or the gable's
 end); a band carried over the walls' roof (above) is no face of it and
-ends on the gable's wall line. Round an outside corner of a gable and an
+ends on the gable's wall line. A face whose side there is no longer than
+`DRAWN_EPS` is not drawn and has no piece of its own: its neighbours on
+the wall line take its width, two of them up to the line where their
+planes are level (square at its middle where they are not level within
+`DRAWN_EPS` of it), one at the gable's end up to that end; but such a face
+at an end of the gable whose plane is that of the eave wall round that
+corner goes on into that wall's Corner piece, its neighbour across the
+end, so the line where it meets the face beside it goes on as it does
+inside (decided 2026-12-21, math review own-core-57, MATH-004: with the
+ridge 4.9 mm from the gables' end the strip was left bare and 0.6 m of
+ridge booked as 1.2 m of shed top; given to the face beside it, it would
+stand up to 9.8 mm above the Corner piece and book shed top and wall
+valley instead of the ridge). Round an outside corner of a gable and an
 eave wall the eave wall's plane is the candidate in the Corner zone: an
 upright wall is never the lower of the two. Rule 1 asks these pieces with
 the eave of the wall whose plane they are; rule 2 joins a piece in front of
@@ -2302,6 +2314,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_gable_fronted_bay_whose_sides_have_no_overhang_is_built_from_the_definition`
 - Oracle: `crates/tectora-roof/tests/outside.rs::half_hips_from_the_definition_are_eave_walls_at_their_height`
 - Oracle: `crates/tectora-roof/tests/outside.rs::roofs_in_front_of_a_gable_agree_with_the_oracle`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_ridge_within_drawn_of_a_gables_end_from_the_definition_goes_on_in_front`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_roof_above_a_walls_own_plane_is_found_whichever_wall_labels_the_plane`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::an_overhang_whose_eave_is_above_the_roof_is_left_out`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_short_wall_whose_eave_the_roof_closes_below_has_no_overhang`

@@ -1247,9 +1247,26 @@ pub(crate) const GABLE_UNDECIDED: &str = "the roof in front of a gable is not de
 /// front of a gable): every face of the walls' roof `w` with a side on the
 /// gable's wall line longer than `DRAWN_EPS` goes on over the gable's Front
 /// as the same plane, between the straight continuations of the two sides
-/// of the face that bound that side, joined to it across the side. Rule 1
-/// asks them with the eave of the wall whose plane they are.
+/// of the face that bound that side, joined to it across the side. A face
+/// whose side there is no longer than `DRAWN_EPS` does not go on: its
+/// neighbour on the wall line takes its width, to the gable's end where it
+/// lies at an end, and to the line where the two neighbours are level (or
+/// square at its middle) between two (as the oracle's `Strip`; math review
+/// own-core-57, MATH-004). Rule 1 asks them with the eave of the wall whose
+/// plane they are.
 fn gable_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, RoofError> {
+    /// A face's side on the gable's wall line, from `s` `lo` to `hi`, and
+    /// the lines bounding its piece in front: each a point on the wall
+    /// line and one on the eave line.
+    struct Chain {
+        o: usize,
+        band: Band,
+        side: (V2, V2),
+        lo: f64,
+        hi: f64,
+        lo_line: Option<(V2, V2)>,
+        hi_line: Option<(V2, V2)>,
+    }
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
     let label = |g: &Group| w.lead.get(g.lead).copied().unwrap_or(g.lead);
     let on = |f: &Frame, p: V2| f.d(p).abs() <= 16.0 * POINT_EPS;
@@ -1260,6 +1277,7 @@ fn gable_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, 
             continue;
         }
         let f = &frames[i];
+        let mut chains: Vec<Chain> = Vec::new();
         for face in &w.faces {
             let plan: Vec<V2> = face.polygon.iter().map(|p| V2::new(p[0], p[1])).collect();
             let n = plan.len();
@@ -1298,11 +1316,13 @@ fn gable_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, 
                 k += len;
                 let (p, q) = (plan[first], plan[(first + len) % n]);
                 let (sp, sq) = (f.s(p), f.s(q));
-                if sp.max(sq).min(f.len) - sp.min(sq).max(0.0) <= DRAWN_EPS {
+                let (lo, hi) = (sp.min(sq).max(0.0), sp.max(sq).min(f.len));
+                if hi - lo <= POINT_EPS {
                     continue;
                 }
                 // The face's sides that bound it, continued past the wall
-                // line to the eave line `d = -v`.
+                // line to the eave line `d = -v`; a face too narrow to go
+                // on needs none.
                 let prev = plan[(first + n - 1) % n];
                 let next = plan[(first + len + 1) % n];
                 let reach = |from: V2, at: V2| -> Option<V2> {
@@ -1311,37 +1331,125 @@ fn gable_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, 
                     (dd < -PARALLEL_EPS * dir.len().max(1.0))
                         .then(|| at + dir * ((-v - f.d(at)) / dd))
                 };
-                let (Some(p2), Some(q2)) = (reach(prev, p), reach(next, q)) else {
-                    return Err(RoofError::NotCovered(GABLE_UNDECIDED));
+                let lines = match (reach(prev, p), reach(next, q)) {
+                    (Some(p2), Some(q2)) => Some(((p, p2), (q, q2))),
+                    _ if hi - lo <= DRAWN_EPS => None,
+                    _ => return Err(RoofError::NotCovered(GABLE_UNDECIDED)),
                 };
-                let inside =
-                    |x: V2| f.s(x) >= -16.0 * POINT_EPS && f.s(x) <= f.len + 16.0 * POINT_EPS;
-                if (f.s(p2) - f.s(q2)) * (sp - sq) <= 0.0 || !inside(p2) || !inside(q2) {
-                    return Err(RoofError::NotCovered(GABLE_UNDECIDED));
-                }
-                let mut quad: Poly = [p, q, q2, p2].iter().map(|&x| (x, Tag::Inner)).collect();
-                if signed_area(&quad.iter().map(|x| x.0).collect::<Vec<_>>()) < 0.0 {
-                    quad.reverse();
-                }
-                let quad = f.s_at_most(&f.s_at_least(&quad, 0.0), f.len);
-                if area(&quad) <= POINT_EPS * POINT_EPS {
-                    continue;
-                }
-                out.push(Cell {
-                    g: o,
-                    seg: band.seg,
-                    slope: band.slope,
-                    plane: band.plane,
-                    e: groups[o].profile.first_knot().unwrap_or(f64::NAN),
-                    over_e: groups[o].profile.first_knot().unwrap_or(f64::NAN),
-                    kind: Kind::Gable,
-                    bbox: poly_bounds(std::slice::from_ref(&quad)),
-                    pieces: vec![quad],
-                    run: runs[o],
-                    joined_to: vec![vec![(p, Tag::Inner), (q, Tag::Inner)]],
-                    into: None,
+                let (lo_line, hi_line) = match lines {
+                    Some((pl, ql)) if sp <= sq => (Some(pl), Some(ql)),
+                    Some((pl, ql)) => (Some(ql), Some(pl)),
+                    None => (None, None),
+                };
+                chains.push(Chain {
+                    o,
+                    band,
+                    side: (p, q),
+                    lo,
+                    hi,
+                    lo_line,
+                    hi_line,
                 });
             }
+        }
+        chains.sort_by(|a, b| a.lo.total_cmp(&b.lo));
+        // The faces too narrow to go on, narrowest first: their neighbours
+        // take their width. One at an end of the gable of the plane of the
+        // eave wall round that corner goes on into that wall's Corner
+        // piece, its neighbour across the end.
+        let square = |s: f64| Some((f.at(s, 0.0), f.at(s, -v)));
+        let touch = |a: f64, b: f64| (a - b).abs() <= 16.0 * POINT_EPS;
+        let m = groups.len();
+        let into_corner = |c: &Chain| {
+            c.lo_line.is_some()
+                && ((touch(c.hi, f.len) && c.o == (i + 1) % m)
+                    || (touch(c.lo, 0.0) && c.o == (i + m - 1) % m))
+        };
+        let mut kept: Vec<Chain> = Vec::new();
+        while let Some(k) = (0..chains.len())
+            .filter(|&k| chains[k].hi - chains[k].lo <= DRAWN_EPS)
+            .min_by(|&a, &b| {
+                (chains[a].hi - chains[a].lo).total_cmp(&(chains[b].hi - chains[b].lo))
+            })
+        {
+            crate::work::tick(chains.len());
+            let c = chains.remove(k);
+            if into_corner(&c) {
+                kept.push(c);
+                continue;
+            }
+            let before = k.checked_sub(1).filter(|&x| touch(chains[x].hi, c.lo));
+            let after = (k < chains.len() && touch(chains[k].lo, c.hi)).then_some(k);
+            match (before, after) {
+                (None, None) => {}
+                (Some(a), None) => {
+                    chains[a].hi = c.hi;
+                    chains[a].hi_line = square(c.hi);
+                }
+                (None, Some(b)) => {
+                    chains[b].lo = c.lo;
+                    chains[b].lo_line = square(c.lo);
+                }
+                (Some(a), Some(b)) => {
+                    let mid = 0.5 * (c.lo + c.hi);
+                    let (pa, pb) = (chains[a].band.plane, chains[b].band.plane);
+                    // Where the two planes are level on the wall line and
+                    // on the eave line, if near the face that went.
+                    let level = |d: f64| {
+                        let (x0, x1) = (f.at(0.0, d), f.at(1.0, d));
+                        let (y0, y1) = (pa.at(x0) - pb.at(x0), pa.at(x1) - pb.at(x1));
+                        let t = y0 / (y0 - y1);
+                        t.is_finite().then_some(t)
+                    };
+                    let line = match (level(0.0), level(-v)) {
+                        (Some(s0), Some(s1))
+                            if !one_as_drawn(&pa, &pb)
+                                && s0 >= c.lo - DRAWN_EPS
+                                && s0 <= c.hi + DRAWN_EPS =>
+                        {
+                            (f.at(s0, 0.0), f.at(s1, -v))
+                        }
+                        _ => (f.at(mid, 0.0), f.at(mid, -v)),
+                    };
+                    let s0 = f.s(line.0);
+                    chains[a].hi = s0;
+                    chains[a].hi_line = Some(line);
+                    chains[b].lo = s0;
+                    chains[b].lo_line = Some(line);
+                }
+            }
+        }
+        for c in chains.into_iter().chain(kept) {
+            let (Some((p, p2)), Some((q, q2))) = (c.lo_line, c.hi_line) else {
+                return Err(RoofError::NotCovered(GABLE_UNDECIDED));
+            };
+            let inside = |x: V2| f.s(x) >= -16.0 * POINT_EPS && f.s(x) <= f.len + 16.0 * POINT_EPS;
+            if f.s(p2) >= f.s(q2) || !inside(p2) || !inside(q2) {
+                return Err(RoofError::NotCovered(GABLE_UNDECIDED));
+            }
+            let mut quad: Poly = [p, q, q2, p2].iter().map(|&x| (x, Tag::Inner)).collect();
+            if signed_area(&quad.iter().map(|x| x.0).collect::<Vec<_>>()) < 0.0 {
+                quad.reverse();
+            }
+            let quad = f.s_at_most(&f.s_at_least(&quad, 0.0), f.len);
+            if area(&quad) <= POINT_EPS * POINT_EPS {
+                continue;
+            }
+            let (o, band) = (c.o, c.band);
+            out.push(Cell {
+                g: o,
+                seg: band.seg,
+                slope: band.slope,
+                plane: band.plane,
+                e: groups[o].profile.first_knot().unwrap_or(f64::NAN),
+                over_e: groups[o].profile.first_knot().unwrap_or(f64::NAN),
+                kind: Kind::Gable,
+                bbox: poly_bounds(std::slice::from_ref(&quad)),
+                pieces: vec![quad],
+                run: runs[o],
+                joined_to: vec![vec![(c.side.0, Tag::Inner), (c.side.1, Tag::Inner)]],
+                into: None,
+            });
         }
     }
     Ok(out)
