@@ -1,0 +1,619 @@
+//! The clean-up of the front at an event (MODEL-009): sides of no length
+//! go, folded sides close into a top line, touching corners split a loop.
+
+use crate::predicates::{
+    HEIGHT_EPS, POINT_EPS, V2, on_segment, opposite, same_direction, same_point, signed_area,
+};
+use crate::profile::Profile;
+
+use super::{Cut, Edge, InLine, Node, State, SweepError, Top};
+
+impl State {
+    /// Sides without length go, sides folded back close into a top line;
+    /// repeated until nothing changes.
+    fn reduce(&mut self, l: &mut Vec<Node>, z: f64) {
+        loop {
+            let mut changed = false;
+            // Until nothing changes, so that a side is judged by the
+            // neighbours it has once every side without length is gone.
+            let mut again = true;
+            while again {
+                again = false;
+                crate::work::tick(l.len());
+                let mut i = 0;
+                while i < l.len() && l.len() > 1 {
+                    let j = (i + 1) % l.len();
+                    if same_point(l[i].p, l[j].p)
+                        && !self.step_holds(l, i)
+                        && !self.point_holds(l, i, z)
+                        && !self.woken(l, i, z)
+                        && !self.ends_as_point(l, i, z)
+                    {
+                        // The side i is gone; the next side starts here.
+                        l.remove(i);
+                        changed = true;
+                        again = true;
+                        continue;
+                    }
+                    if l[i].e == l[j].e {
+                        l.remove(j);
+                        changed = true;
+                        again = true;
+                        continue;
+                    }
+                    i += 1;
+                }
+            }
+            // A plane with a side of its own can pass over a step; one
+            // whose side has just gone cannot, so this comes after the
+            // sides without length are out.
+            let mut passed = false;
+            crate::work::tick(2 * l.len());
+            let mut i = 0;
+            while i < l.len() {
+                let j = (i + 1) % l.len();
+                if l.len() > 2 && self.edge(l[i].e).is_step() && !self.step_holds(l, i) {
+                    // A step that no longer stands between its two walls
+                    // and has a plane arriving in its own line: the plane
+                    // passes over its top and goes on (MODEL-008).
+                    let n = l.len();
+                    let h = (i + n - 1) % n;
+                    let r = self.run(l, i);
+                    let over = |s: &Self, k: usize| {
+                        let e = s.edge(l[k].e);
+                        !e.is_step() && e.profile.slope_after(z) > 0.0 && same_direction(e.u, r)
+                    };
+                    let by = if over(self, h) {
+                        Some(h)
+                    } else if over(self, j) {
+                        Some(j)
+                    } else {
+                        None
+                    };
+                    if let Some(k) = by {
+                        self.out.cuts.push(Cut {
+                            loser: l[i].e,
+                            winner: l[k].e,
+                            z,
+                            p: l[i].p,
+                            q: l[j].p,
+                        });
+                        if k == h {
+                            l.remove(i);
+                        } else {
+                            l[i].e = l[j].e;
+                            l.remove(j);
+                        }
+                        passed = true;
+                        break;
+                    }
+                }
+                i += 1;
+            }
+            if passed {
+                continue;
+            }
+            let mut i = 0;
+            while l.len() >= 2 && i < l.len() {
+                let n = l.len();
+                let j = (i + 1) % n;
+                let k = (j + 1) % n;
+                let (la, lb) = ((l[j].p - l[i].p).len(), (l[k].p - l[j].p).len());
+                let over = la.min(lb);
+                // Two sides close in one line when they point opposite
+                // ways and the shorter one's far end is off the other's
+                // line by no more than a point (MODEL-010).
+                let (ra, rb) = (self.run(l, i), self.run(l, j));
+                let closes = opposite(ra, rb)
+                    || (ra.dot(rb) < 0.0 && ra.cross(rb).abs() * over <= POINT_EPS);
+                if la <= POINT_EPS || lb <= POINT_EPS || !closes {
+                    i += 1;
+                    continue;
+                }
+                self.out.tops.push(Top {
+                    a: l[i].e,
+                    b: l[j].e,
+                    z,
+                    p: l[j].p,
+                    q: l[j].p - self.run(l, i) * over,
+                });
+                if (la - lb).abs() <= POINT_EPS {
+                    // Both sides are used up.
+                    if j > i {
+                        l.remove(j);
+                        l.remove(i);
+                    } else {
+                        l.remove(i);
+                        l.remove(j);
+                    }
+                } else if la > lb {
+                    l.remove(j);
+                } else {
+                    l[j].p = l[i].p;
+                    l.remove(i);
+                }
+                changed = true;
+                break;
+            }
+            if !changed || l.is_empty() {
+                break;
+            }
+        }
+    }
+
+    /// `glued`: the points where `joined` has made one front of the roof's
+    /// and a courtyard's; there the front is not parted into those two again.
+    pub(super) fn normalize(
+        &mut self,
+        l: Vec<Node>,
+        z: f64,
+        glued: &[V2],
+    ) -> Result<Vec<Vec<Node>>, SweepError> {
+        let mut work = vec![l];
+        let mut done = Vec::new();
+        let mut rounds = 0usize;
+        while let Some(mut l) = work.pop() {
+            rounds += 1;
+            crate::work::tick(l.len());
+            if rounds > 100_000 {
+                return Err(SweepError::Budget);
+            }
+            self.reduce(&mut l, z);
+            if l.len() < 3 {
+                continue;
+            }
+            // The corner i lies on the side k: two loops. Not where
+            // `joined` has just made one front of two: that one is
+            // parted at another corner, or goes on as one.
+            let parted = pinches(&l).into_iter().find_map(|(i, k)| {
+                let n = l.len();
+                let fresh = self.fresh.iter().any(|&(s, y, at)| {
+                    (at - z).abs() <= HEIGHT_EPS
+                        && l[k].e == y
+                        && (l[i].e == s || l[(i + n - 1) % n].e == s)
+                });
+                if fresh {
+                    return None;
+                }
+                let q = l[i].p;
+                let mut a = Vec::new();
+                let mut x = i;
+                loop {
+                    a.push(l[x]);
+                    if x == k {
+                        break;
+                    }
+                    x = (x + 1) % n;
+                }
+                let mut b = vec![Node { p: q, e: l[k].e }];
+                let mut x = (k + 1) % n;
+                while x != i {
+                    b.push(l[x]);
+                    x = (x + 1) % n;
+                }
+                let undone = glued.iter().any(|g| same_point(*g, q)) && round_each_other(&a, &b);
+                (!undone).then_some((a, b))
+            });
+            if let Some((a, b)) = parted {
+                work.push(a);
+                work.push(b);
+                continue;
+            }
+            if self.in_line == InLine::TakeOver && self.take_over(&mut l, z) {
+                // A side changed hands: clean up again.
+                work.push(l);
+                continue;
+            }
+            self.insert_steps(&mut l);
+            if signed_area(&l.iter().map(|n| n.p).collect::<Vec<_>>()).abs()
+                <= POINT_EPS * POINT_EPS
+            {
+                continue;
+            }
+            done.push(l);
+        }
+        Ok(done)
+    }
+
+    /// Where planes have caught up with parallel ones and lie in one line
+    /// with them, one plane goes on over their stretches and the others end
+    /// (MODEL-008). All the sides in one line are settled together, so the
+    /// outcome does not depend on where the outline starts (MODEL-009).
+    /// Returns whether a side changed hands.
+    fn take_over(&mut self, l: &mut [Node], z: f64) -> bool {
+        let n = l.len();
+        let front: Vec<Node> = l.to_vec();
+        // A step without length between two sides does not part them.
+        let passed = |s: &Self, k: usize| {
+            s.edge(front[k].e).is_step() && same_point(front[k].p, front[(k + 1) % n].p)
+        };
+        let mut seen = vec![false; n];
+        for start in 0..n {
+            crate::work::tick(1);
+            if seen[start] || self.edge(l[start].e).is_step() {
+                continue;
+            }
+            // The run of sides in one line that `start` belongs to, begun
+            // at its first side.
+            let u = self.edge(l[start].e).u;
+            let in_run = |s: &Self, k: usize| {
+                !s.edge(front[k].e).is_step() && same_direction(s.edge(front[k].e).u, u)
+            };
+            let mut first = start;
+            for _ in 0..n {
+                let mut k = (first + n - 1) % n;
+                if passed(self, k) && k != start {
+                    k = (k + n - 1) % n;
+                }
+                if k == start || !in_run(self, k) {
+                    break;
+                }
+                first = k;
+            }
+            crate::work::tick(n);
+            let mut run = vec![first];
+            let mut k = first;
+            for _ in 0..n {
+                let mut j = (k + 1) % n;
+                if passed(self, j) && j != first {
+                    j = (j + 1) % n;
+                }
+                if j == first || !in_run(self, j) {
+                    break;
+                }
+                run.push(j);
+                k = j;
+            }
+            for &k in &run {
+                seen[k] = true;
+            }
+            if run.len() < 2 {
+                continue;
+            }
+            // What follows compares the sides of the run with each other.
+            crate::work::tick(run.len() * run.len());
+            // The plane that goes on: one without priority before one with
+            // it, then the flattest; what is left is decided by the rest
+            // of the profiles, which is the same however the outline is
+            // drawn.
+            let key = |s: &Self, k: usize| {
+                let e = s.edge(front[k].e);
+                let rest: Vec<(f64, f64)> = e
+                    .profile
+                    .knots()
+                    .iter()
+                    // A knot at this height within `HEIGHT_EPS` is passed:
+                    // the event's height and a delayed knot come out of
+                    // the arithmetic a little apart (MODEL-012).
+                    .filter(|kn| kn.z > z + HEIGHT_EPS)
+                    .map(|kn| (kn.z, kn.slope))
+                    .collect();
+                (!e.yields, e.profile.slope_after(z), rest)
+            };
+            let order = |s: &Self, x: usize, y: usize| {
+                let (a, b) = (key(s, x), key(s, y));
+                a.0.cmp(&b.0)
+                    .then(a.1.total_cmp(&b.1))
+                    .then_with(|| a.2.partial_cmp(&b.2).unwrap_or(std::cmp::Ordering::Equal))
+            };
+            let Some(&best) = run
+                .iter()
+                .filter(|&&k| self.edge(l[k].e).profile.slope_after(z) > 0.0)
+                .max_by(|&&x, &&y| order(self, x, y))
+            else {
+                continue;
+            };
+            let plain = best;
+            // A plane whose wall has priority does not pass over an
+            // upright face that never becomes a plane: it ends on it, and
+            // the face goes on along its line (MODEL-008).
+            let upright = run.iter().copied().find(|&k| {
+                let e = self.edge(l[k].e);
+                !e.is_step() && e.profile.slope_after(z) <= 0.0 && e.profile.next_knot(z).is_none()
+            });
+            let best = match upright {
+                Some(u) if self.edge(l[best].e).ends => u,
+                _ => best,
+            };
+            // A plane that has come in over its own wall up to the line
+            // of walls that stand back on both sides of it, whose faces
+            // are still upright, ends on that line: the higher building
+            // lies behind it, and the face goes on across the gap between
+            // the two walls (MODEL-017). With such a wall on one side
+            // only, the plane has its own ground ahead and goes on beside
+            // it. Of several the one whose plane starts lowest, whatever
+            // the order of the walls (MODEL-009).
+            let upright = |k: usize| {
+                let e = self.edge(l[k].e);
+                e.stands
+                    && e.profile.slope_before(z) <= 0.0
+                    && e.profile.slope_after(z) <= 0.0
+                    && e.profile.next_knot(z).is_some()
+            };
+            // Planes alike by every key lie in one line here and are one
+            // plane in space from here on: they are judged together, not
+            // by the last of them in the order of the front, which the
+            // hand of the outline decides (MODEL-012). The plane has come
+            // in only where each of them has, and the walls that stand
+            // back lie on both sides of all of them.
+            let tied: Vec<usize> = run
+                .iter()
+                .copied()
+                .filter(|&k| {
+                    self.edge(l[k].e).profile.slope_after(z) > 0.0
+                        && order(self, k, plain) == std::cmp::Ordering::Equal
+                })
+                .collect();
+            let group: Vec<usize> = if best == plain {
+                tied.clone()
+            } else {
+                vec![best]
+            };
+            let first = run.iter().position(|k| group.contains(k)).unwrap_or(0);
+            let last = run.iter().rposition(|k| group.contains(k)).unwrap_or(first);
+            let between = run[..first].iter().any(|&k| upright(k))
+                && run[last + 1..].iter().any(|&k| upright(k));
+            let stands = run
+                .iter()
+                .copied()
+                .filter(|&k| upright(k))
+                .min_by(|&x, &y| {
+                    let key = |k: usize| {
+                        let p = &self.edge(l[k].e).profile;
+                        let at = p.next_knot(z).unwrap_or(f64::INFINITY);
+                        (at, p.slope_after(at))
+                    };
+                    let (a, b) = (key(x), key(y));
+                    a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1))
+                });
+            let arrived = group.iter().all(|&k| {
+                let e = self.edge(l[k].e);
+                e.profile.slope_before(z) > 0.0 && e.profile.offset(z) >= e.over - POINT_EPS
+            });
+            let best = match stands {
+                Some(s) if arrived && between => s,
+                _ => best,
+            };
+            // A side that ends goes to the one of the planes alike nearest
+            // to it along the line, then to the one with the longer side,
+            // not to the last in the order of the front (MODEL-012).
+            let alike: Vec<usize> = if best == plain { tied } else { vec![best] };
+            let span = |k: usize| {
+                let (a, b) = (u.dot(front[k].p), u.dot(front[(k + 1) % n].p));
+                (a.min(b), a.max(b))
+            };
+            let nearest = |k: usize| {
+                let (a0, a1) = span(k);
+                let gap = |t: usize| {
+                    let (b0, b1) = span(t);
+                    (b0 - a1).max(a0 - b1).max(0.0)
+                };
+                let len = |t: usize| span(t).1 - span(t).0;
+                alike
+                    .iter()
+                    .copied()
+                    .min_by(|&x, &y| {
+                        let (gx, gy) = (gap(x), gap(y));
+                        if (gx - gy).abs() > POINT_EPS {
+                            gx.total_cmp(&gy)
+                        } else {
+                            len(y).total_cmp(&len(x))
+                        }
+                    })
+                    .unwrap_or(best)
+            };
+            let winner = l[best].e;
+            let sw = self.edge(winner).profile.slope_after(z);
+            // Whether the planes alike moved with an upright face before:
+            // judged of all of them, not of one the order of the front
+            // picks. One plane in space has caught up with a line if any
+            // wall of it has (MODEL-008, MODEL-012).
+            let before: Vec<f64> = alike
+                .iter()
+                .map(|&t| self.edge(l[t].e).profile.slope_before(z))
+                .collect();
+            // A wall that was upright before moved with the plane only if
+            // every wall of it did; one that was sloping, if a sloping wall
+            // of it had its slope: it then parts from that plane (at its
+            // pitch break, say) and keeps a step (MODEL-008).
+            let with_it = |bx: f64| {
+                if bx > 0.0 {
+                    before
+                        .iter()
+                        .any(|&bw| bw > 0.0 && crate::predicates::same_slope(bx, bw))
+                } else {
+                    before
+                        .iter()
+                        .all(|&bw| crate::predicates::same_slope(bx, bw))
+                }
+            };
+            let mut changed = false;
+            for &k in &run {
+                let x = l[k].e;
+                if x == winner || alike.iter().any(|&t| l[t].e == x) {
+                    continue;
+                }
+                let winner = l[nearest(k)].e;
+                let e = self.edge(x);
+                let (sx, bx) = (e.profile.slope_after(z), e.profile.slope_before(z));
+                // Only a plane that has caught up with the other, or been
+                // caught up with: walls that part from one line, and a face
+                // that is still upright, keep a step (MODEL-008).
+                if (sx <= 0.0 && e.profile.next_knot(z).is_some())
+                    || crate::predicates::same_slope(sx, sw)
+                    || with_it(bx)
+                {
+                    continue;
+                }
+                self.out.cuts.push(Cut {
+                    loser: x,
+                    winner,
+                    z,
+                    p: l[k].p,
+                    q: l[(k + 1) % n].p,
+                });
+                l[k].e = winner;
+                changed = true;
+            }
+            if changed {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Puts a step between neighbours in line (MODEL-008).
+    fn insert_steps(&mut self, l: &mut Vec<Node>) {
+        let n = l.len();
+        let wanted: Vec<bool> = (0..n)
+            .map(|i| {
+                let j = (i + 1) % n;
+                l[i].e != l[j].e && same_direction(self.run(l, i), self.run(l, j))
+            })
+            .collect();
+        if !wanted.contains(&true) {
+            return;
+        }
+        let mut out = Vec::with_capacity(n + 2);
+        for i in 0..n {
+            out.push(l[i]);
+            if wanted[i] {
+                let (a, b) = (l[i].e, l[(i + 1) % n].e);
+                let u = self.edge(a).n;
+                let normal = u.left();
+                let q = l[(i + 1) % n].p;
+                self.out.edges.push(Edge {
+                    u,
+                    axis: u,
+                    n: normal,
+                    c: normal.dot(q),
+                    profile: Profile::vertical(),
+                    yields: false,
+                    ends: false,
+                    step: Some((a, b)),
+                    point: false,
+                    stands: false,
+                    over: 0.0,
+                });
+                out.push(Node {
+                    p: q,
+                    e: self.out.edges.len() - 1,
+                });
+            }
+        }
+        *l = out;
+    }
+}
+
+/// Numbers the runs of corners that lie on one point.
+pub(super) fn clusters(l: &[Node]) -> Vec<usize> {
+    let n = l.len();
+    let mut id = vec![0usize; n];
+    for i in 1..n {
+        id[i] = if same_point(l[i].p, l[i - 1].p) {
+            id[i - 1]
+        } else {
+            id[i - 1] + 1
+        };
+    }
+    if n > 1 && same_point(l[0].p, l[n - 1].p) {
+        let last = id[n - 1];
+        for v in id.iter_mut().filter(|v| **v == last) {
+            *v = 0;
+        }
+    }
+    id
+}
+
+/// One loop runs round a courtyard and the other round the roof: they
+/// run opposite ways, and neither has closed to a line (a loop without
+/// area runs no way round).
+pub(super) fn round_each_other(a: &[Node], b: &[Node]) -> bool {
+    let way = |l: &[Node]| {
+        let pts: Vec<V2> = l.iter().map(|n| n.p).collect();
+        let around: f64 = (0..pts.len())
+            .map(|i| (pts[(i + 1) % pts.len()] - pts[i]).len())
+            .sum();
+        let area = signed_area(&pts);
+        if area.abs() <= POINT_EPS * around {
+            0.0
+        } else {
+            area.signum()
+        }
+    };
+    way(a) * way(b) < 0.0
+}
+
+/// A loop round a courtyard and the loop round it are one loop through
+/// the point where a corner of the one lies on the other: the two fronts
+/// have met there (MODEL-002). The two run opposite ways round; loops a
+/// front has parted into run the same way and stay apart.
+pub(super) fn joined(mut loops: Vec<Vec<Node>>) -> (Vec<Vec<Node>>, Vec<V2>) {
+    let mut glued = Vec::new();
+    if loops.len() < 2 {
+        return (loops, glued);
+    }
+    'again: loop {
+        for a in 0..loops.len() {
+            for b in 0..loops.len() {
+                crate::work::tick(loops[a].len() + loops[b].len());
+                if a == b || !round_each_other(&loops[a], &loops[b]) {
+                    continue;
+                }
+                let (la, lb) = (&loops[a], &loops[b]);
+                let n = lb.len();
+                for i in 0..la.len() {
+                    crate::work::tick(n);
+                    let q = la[i].p;
+                    for k in 0..n {
+                        let (s, t) = (lb[k].p, lb[(k + 1) % n].p);
+                        // At the end of the side the next side has it.
+                        if (same_point(q, t) && !same_point(q, s)) || !on_segment(q, s, t) {
+                            continue;
+                        }
+                        let mut one = Vec::with_capacity(la.len() + n + 1);
+                        if same_point(q, s) {
+                            one.extend_from_slice(&lb[..k]);
+                            one.extend_from_slice(&la[i..]);
+                            one.extend_from_slice(&la[..i]);
+                            one.extend_from_slice(&lb[k..]);
+                        } else {
+                            one.extend_from_slice(&lb[..=k]);
+                            one.extend_from_slice(&la[i..]);
+                            one.extend_from_slice(&la[..i]);
+                            one.push(Node { p: q, e: lb[k].e });
+                            one.extend_from_slice(&lb[k + 1..]);
+                        }
+                        let (lo, hi) = (a.min(b), a.max(b));
+                        loops.remove(hi);
+                        loops[lo] = one;
+                        glued.push(q);
+                        continue 'again;
+                    }
+                }
+            }
+        }
+        return (loops, glued);
+    }
+}
+
+/// The corners that lie on a side they do not belong to, each with the
+/// side.
+fn pinches(l: &[Node]) -> Vec<(usize, usize)> {
+    let n = l.len();
+    let cluster = clusters(l);
+    let mut out = Vec::new();
+    for i in 0..n {
+        crate::work::tick(n);
+        for k in 0..n {
+            let k1 = (k + 1) % n;
+            if cluster[k] == cluster[i] || cluster[k1] == cluster[i] {
+                continue;
+            }
+            if on_segment(l[i].p, l[k].p, l[k1].p) {
+                out.push((i, k));
+            }
+        }
+    }
+    out
+}

@@ -4,7 +4,8 @@
 use crate::predicates::{HEIGHT_EPS, POINT_EPS, RATE_EPS, V2, meet, on_segment, same_point};
 use crate::profile::Profile;
 
-use super::{Crease, Cut, Edge, Node, State, clusters, round_each_other};
+use super::normalize::{clusters, round_each_other};
+use super::{Crease, Cut, Edge, Node, State};
 
 impl State {
     /// The lowest height above `z` at which a side loses its length, a
