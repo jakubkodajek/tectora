@@ -834,3 +834,140 @@ fn a_cheek_top_from_the_definition_ends_at_its_walls_end() {
         );
     }
 }
+
+/// Whether lines of `kind` cover the stretch from `a` to `b` in plan (to
+/// 1e-6), whichever way and in however many parts.
+fn line_between(
+    r: &tectora_roof::Roof,
+    kind: tectora_roof::LineKind,
+    a: (f64, f64),
+    b: (f64, f64),
+) -> bool {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let len = dx.hypot(dy);
+    let (ux, uy) = (dx / len, dy / len);
+    let off = |p: [f64; 3]| ((p[0] - a.0) * uy - (p[1] - a.1) * ux).abs();
+    let along = |p: [f64; 3]| (p[0] - a.0) * ux + (p[1] - a.1) * uy;
+    let covered: f64 = r
+        .lines
+        .iter()
+        .filter(|l| l.kind == kind && off(l.a) < 1e-6 && off(l.b) < 1e-6)
+        .map(|l| {
+            let (s, t) = (along(l.a), along(l.b));
+            (s.max(t).min(len) - s.min(t).max(0.0)).max(0.0)
+        })
+        .sum();
+    (covered - len).abs() < 1e-6
+}
+
+/// The L of `a_cheek_top_from_the_definition_ends_at_its_walls_end`: the
+/// wing's west wall `(6,4)-(6,12)` (eave 3.1, overhang 0.3, plane `9.4 - x`)
+/// is higher at the inside corner `(6, 4)` than the south wing's roof there,
+/// wall `(12,4)-(6,4)`'s plane `6.5 - y` (eave 2.5, no overhang). Past the
+/// wall's start its eave band `[6, 6.3]` goes on along its eave line over
+/// that roof, as long as it lies above it, to their valley `y = x - 2.9`;
+/// the band's eave being the higher, the roof under it stays (`MODEL-017`).
+/// By hand, all at 45 degrees: plan once the walls' 96 m², the south strip
+/// `12 · 0.5` and the wing's strip `0.3 · 8`, 104.4; twice the band past the
+/// start, `∫ (4 - (x - 2.9)) dx` over `[6, 6.3]` = 0.225; area
+/// `(104.4 + 0.225)·√2 = 147.962094`; the valley `(6, 3.1)-(6.3, 3.4)` and
+/// the band's eave from `(6.3, 3.4)`.
+#[test]
+fn a_higher_band_from_the_definition_goes_on_past_its_walls_end_over_the_lower_roof() {
+    let pts = [
+        (0.0, 0.0),
+        (12.0, 0.0),
+        (12.0, 4.0),
+        (6.0, 4.0),
+        (6.0, 12.0),
+        (0.0, 12.0),
+    ];
+    let defs = [
+        (eave(45.0, 2.5), 0.5),
+        (eave(45.0, 2.5), 0.0),
+        (eave(45.0, 2.5), 0.0),
+        (eave(45.0, 3.1), 0.3),
+        (eave(45.0, 2.5), 0.0),
+        (eave(45.0, 2.5), 0.0),
+    ];
+    let r = direct("L with a higher wing", &pts, &defs);
+    let want = (104.4 + 0.225) * 2f64.sqrt();
+    assert!(
+        (r.area() - want).abs() <= 1e-6,
+        "area {:.6}, by hand {want:.6}",
+        r.area()
+    );
+    assert!(
+        (r.under_overhangs - 0.225).abs() <= 1e-6,
+        "twice {:.6}",
+        r.under_overhangs
+    );
+    use tectora_roof::LineKind::{Eave, Valley};
+    assert!(
+        line_between(&r, Valley, (6.0, 3.1), (6.3, 3.4)),
+        "the band's valley"
+    );
+    let eave_x: f64 = r
+        .lines
+        .iter()
+        .filter(|l| l.kind == Eave && (l.a[0] - 6.3).abs() < 1e-6 && (l.b[0] - 6.3).abs() < 1e-6)
+        .map(|l| l.length())
+        .sum();
+    assert!(
+        (eave_x - 8.0).abs() <= 1e-6,
+        "the band's eave {eave_x:.6}, by hand 8 from y = 3.4"
+    );
+}
+
+/// The same L with the wing's west wall at eave 2.4 and overhang 0.5
+/// (plane `8.9 - x`, 2.9 at its wall line): higher at the corner than the
+/// south wing's 2.5, with the lower eave. Its band goes on past the wall's
+/// start over the triangle `(6, 3.6) (6, 4) (6.4, 4)` to the valley
+/// `y = x - 2.4`; the roof below does not lie under the overhang of a lower
+/// eave (rule 1), so it ends at that valley and nothing is roofed twice.
+/// By hand: plan `96 + 6 + 0.5 · 8 = 106` once, area `106·√2 = 149.906638`,
+/// the valley `(6, 3.6)-(6.4, 4)` of `0.4·√3`, and no step on `y = 4` short
+/// of `x = 6.4`.
+#[test]
+fn a_higher_band_of_a_lower_eave_from_the_definition_goes_on_and_the_roof_below_ends() {
+    let pts = [
+        (0.0, 0.0),
+        (12.0, 0.0),
+        (12.0, 4.0),
+        (6.0, 4.0),
+        (6.0, 12.0),
+        (0.0, 12.0),
+    ];
+    let defs = [
+        (eave(45.0, 2.5), 0.5),
+        (eave(45.0, 2.5), 0.0),
+        (eave(45.0, 2.5), 0.0),
+        (eave(45.0, 2.4), 0.5),
+        (eave(45.0, 2.5), 0.0),
+        (eave(45.0, 2.5), 0.0),
+    ];
+    let r = direct("L with a higher wing of a lower eave", &pts, &defs);
+    let want = 106.0 * 2f64.sqrt();
+    assert!(
+        (r.area() - want).abs() <= 1e-6,
+        "area {:.6}, by hand {want:.6}",
+        r.area()
+    );
+    assert!(
+        r.under_overhangs.abs() <= 1e-6,
+        "twice {:.6}",
+        r.under_overhangs
+    );
+    use tectora_roof::LineKind::{Valley, WallValley};
+    assert!(
+        line_between(&r, Valley, (6.0, 3.6), (6.4, 4.0)),
+        "the band's valley"
+    );
+    for l in &r.lines {
+        let on = (l.a[1] - 4.0).abs() < 1e-6 && (l.b[1] - 4.0).abs() < 1e-6;
+        assert!(
+            !(on && l.kind == WallValley && l.a[0].min(l.b[0]) < 6.4 - 1e-6),
+            "a step under the band: {l:?}"
+        );
+    }
+}

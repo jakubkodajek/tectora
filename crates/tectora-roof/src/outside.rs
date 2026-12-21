@@ -19,7 +19,9 @@ use super::{
     joined_faces, less, lying_on, one_as_drawn, one_in_space, one_plane, share_a_side,
     side_by_side, swept, without_seams,
 };
-use crate::join::{Plane, Poly, Tag, Where, area, clip, common, locate, without as cut_out};
+use crate::join::{
+    Plane, Poly, Tag, Where, area, clip, common, locate, triangles, without as cut_out,
+};
 use crate::predicates::{
     AREA_EPS, BESIDE_EPS, DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SEAM_EPS, SURFACE_EPS, V2, flat,
     same_direction, segment_distance, signed_area,
@@ -170,6 +172,8 @@ enum Kind {
     /// joined to its wall across the wall line beyond the corner (a wall
     /// without overhang, whose Corner zone has no width).
     Wrap(bool),
+    /// The eave band carried past the wall's end over the walls' roof.
+    Carry,
 }
 
 /// A candidate: one plane of one wall over convex pieces of plan.
@@ -181,10 +185,18 @@ struct Cell {
     plane: Plane,
     /// The wall's eave (rule 1).
     e: f64,
+    /// The eave of the overhang the piece lies in: its wall's, but for a
+    /// Wrap, which lies in its neighbour's overhang (rule 1: what lies
+    /// under it lies under the overhang of that eave).
+    over_e: f64,
     kind: Kind,
     pieces: Vec<Poly>,
     run: usize,
     bbox: [f64; 4],
+    /// A carried band's sides of the faces of the walls' roof of its plane
+    /// on its wall's line past its end, across which it is joined to its
+    /// wall.
+    joined_to: Vec<Poly>,
 }
 
 fn poly_bounds(p: &[Poly]) -> [f64; 4] {
@@ -208,7 +220,7 @@ fn cells(groups: &[Group], runs: &[usize]) -> Vec<Cell> {
         .collect();
     let eave = |g: &Group| g.profile.first_knot().unwrap_or(f64::NAN);
     let mut out = Vec::new();
-    let mut push = |g: usize, b: &Band, kind: Kind, pieces: Vec<Poly>| {
+    let mut push = |g: usize, b: &Band, kind: Kind, pieces: Vec<Poly>, over_e: f64| {
         let pieces: Vec<Poly> = pieces
             .into_iter()
             .filter(|x| area(x) > POINT_EPS * POINT_EPS)
@@ -220,10 +232,12 @@ fn cells(groups: &[Group], runs: &[usize]) -> Vec<Cell> {
                 slope: b.slope,
                 plane: b.plane,
                 e: eave(&groups[g]),
+                over_e,
                 kind,
                 bbox: poly_bounds(&pieces),
                 pieces,
                 run: runs[g],
+                joined_to: Vec::new(),
             });
         }
     };
@@ -262,7 +276,7 @@ fn cells(groups: &[Group], runs: &[usize]) -> Vec<Cell> {
                         }
                     }
                 }
-                push(i, b, Kind::Front, pieces);
+                push(i, b, Kind::Front, pieces, eave(g));
             }
             for &(o, at_end) in &ends {
                 let (go, fo) = (&groups[o], &frames[o]);
@@ -292,7 +306,7 @@ fn cells(groups: &[Group], runs: &[usize]) -> Vec<Cell> {
                             pieces = less_where_above(pieces, &within, &b.plane, &bo.plane);
                         }
                     }
-                    push(i, b, Kind::Corner, pieces);
+                    push(i, b, Kind::Corner, pieces, eave(g));
                 }
             }
         }
@@ -323,7 +337,7 @@ fn cells(groups: &[Group], runs: &[usize]) -> Vec<Cell> {
                         pieces.push(lower);
                     }
                 }
-                push(i, b, Kind::Wrap(v <= POINT_EPS), pieces);
+                push(i, b, Kind::Wrap(v <= POINT_EPS), pieces, eave(go));
             }
         }
     }
@@ -402,7 +416,7 @@ fn seeds(c: &Cell, f: &Frame, carries: &[(f64, f64)], x: &Poly) -> bool {
             }
             _ => false,
         }
-    })
+    }) || (c.kind == Kind::Carry && c.joined_to.iter().any(|t| share_a_side(x, t)))
 }
 
 /// The pieces of each cell that rules 1 and 2 keep when the surfaces are
@@ -419,7 +433,7 @@ fn round(
         let mut pieces = c.pieces.clone();
         for (m, o) in cells.iter().enumerate() {
             if o.g == c.g
-                || o.e > c.e + DRAWN_EPS
+                || o.over_e > c.e + DRAWN_EPS
                 || e[m].is_empty()
                 || apart(o.bbox, c.bbox)
                 || one_as_drawn(&o.plane, &c.plane)
@@ -638,13 +652,45 @@ pub(super) type Piece = (usize, usize, f64, Plane, Poly);
 /// The pieces outside the walls of an in-scope roof: (group lead wall,
 /// segment, plan) for each convex piece.
 pub(super) fn pieces_of(groups: &[Group], lead: &[usize]) -> Result<(Roof, Vec<Piece>), RoofError> {
+    let (w, pieces, _) = built(groups, lead)?;
+    Ok((w, pieces))
+}
+
+type Built = (Roof, Vec<Piece>, Vec<(Piece, f64)>);
+
+/// The walls' roof, the pieces outside the walls and the bands carried
+/// over the walls' roof with the eave of the wall whose band each is.
+fn built(groups: &[Group], lead: &[usize]) -> Result<Built, RoofError> {
     let w = walls_roof(groups, lead)?;
     let runs = runs_of(groups);
-    let cs = cells(groups, &runs);
+    let mut cs = cells(groups, &runs);
+    cs.extend(carry_cells(groups, &w, &runs)?);
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
     let carries = carried(groups, &w);
-    let e = fixpoint(&cs, &frames, &carries)?;
-    Ok((w, once_per_plane(&cs, e)))
+    let mut e = fixpoint(&cs, &frames, &carries)?;
+    // The carried bands, each part once where bands of one plane as drawn
+    // are carried over it from both sides.
+    let mut carried_out: Vec<(Piece, f64)> = Vec::new();
+    for (c, ps) in cs.iter().zip(e.iter_mut()) {
+        if c.kind != Kind::Carry {
+            continue;
+        }
+        for p in std::mem::take(ps) {
+            let mut rest = vec![p];
+            for ((_, _, _, plane, q), _) in &carried_out {
+                if one_as_drawn(plane, &c.plane) {
+                    crate::work::tick(rest.len());
+                    rest = rest.iter().flat_map(|r| cut_out(r, q)).collect();
+                }
+            }
+            for r in rest {
+                if area(&r) > POINT_EPS * POINT_EPS {
+                    carried_out.push(((c.g, c.seg, c.slope, c.plane, r), c.over_e));
+                }
+            }
+        }
+    }
+    Ok((w, once_per_plane(&cs, e), carried_out))
 }
 
 /// The kept pieces, where pieces of planes that are one as drawn lie over
@@ -656,6 +702,7 @@ fn once_per_plane(cs: &[Cell], e: Vec<Vec<Poly>>) -> Vec<Piece> {
         Kind::Front => 0,
         Kind::Corner => 1,
         Kind::Wrap(_) => 2,
+        Kind::Carry => 3,
     };
     let mut order: Vec<usize> = (0..cs.len()).collect();
     order.sort_by_key(|&i| (rank(cs[i].kind), cs[i].g, i));
@@ -685,6 +732,164 @@ fn once_per_plane(cs: &[Cell], e: Vec<Vec<Poly>>) -> Vec<Piece> {
     out
 }
 
+/// The faces of the walls' roof as convex pieces: plane, plan and the eave
+/// of their wall.
+fn below_faces(groups: &[Group], w: &Roof) -> Result<Vec<(Plane, Poly, f64)>, RoofError> {
+    let eave_of = |label: usize| {
+        groups
+            .iter()
+            .find(|g| w.lead.get(g.lead).copied().unwrap_or(g.lead) == label)
+            .and_then(|g| g.profile.first_knot())
+            .unwrap_or(f64::NAN)
+    };
+    let mut below: Vec<(Plane, Poly, f64)> = Vec::new();
+    for f in &w.faces {
+        let Some(pl) = Plane::of(&f.polygon) else {
+            continue;
+        };
+        let e = eave_of(f.wall);
+        let plan: Vec<V2> = f.polygon.iter().map(|p| V2::new(p[0], p[1])).collect();
+        crate::work::tick(plan.len());
+        for t in triangles(&plan, |_| Tag::Inner)? {
+            below.push((pl, t, e));
+        }
+    }
+    Ok(below)
+}
+
+/// The eave band of a wall carried past its end where that end is not an
+/// outside corner (`MODEL-017`): between its wall line and its eave line,
+/// along both past the wall's end, over the walls' roof `w` where it lies
+/// above it: candidates of the wall's run, joined like its Front (rule 2),
+/// also across the sides of the walls' roof's faces of its plane. Over the band are the planes over it in
+/// front of its wall, its own and those of its neighbours round an outside
+/// corner, each where it is the lowest of them, as in front of the wall;
+/// the band ends where it meets the roof below it (the valley), and that
+/// roof stays under it.
+fn carry_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, RoofError> {
+    let m = groups.len();
+    let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
+    let bs: Vec<Vec<Band>> = groups
+        .iter()
+        .zip(&frames)
+        .map(|(g, f)| bands(g, f))
+        .collect();
+    let below = below_faces(groups, w)?;
+    let pts: Vec<V2> = groups.iter().map(|g| g.a).collect();
+    let b = bounds(&pts);
+    let big = (b[2] - b[0]) + (b[3] - b[1]) + 1.0;
+    let mut out: Vec<Cell> = Vec::new();
+    for i in 0..m {
+        let g = &groups[i];
+        let v = g.overhang;
+        if v <= POINT_EPS {
+            continue;
+        }
+        let f = &frames[i];
+        let (h, k) = ((i + m - 1) % m, (i + 1) % m);
+        // The planes over the band: its own and those that wrap into it.
+        let mut over: Vec<(usize, Band)> = bs[i].iter().map(|b| (i, *b)).collect();
+        if convex(&groups[h], g) {
+            over.extend(bs[h].iter().map(|b| (h, *b)));
+        }
+        if convex(g, &groups[k]) && k != h {
+            over.extend(bs[k].iter().map(|b| (k, *b)));
+        }
+        for at_end in [false, true] {
+            if (at_end && convex(g, &groups[k])) || (!at_end && convex(&groups[h], g)) {
+                continue;
+            }
+            let past = if at_end {
+                f.rect(f.len, f.len + big, -v, 0.0)
+            } else {
+                f.rect(-big, 0.0, -v, 0.0)
+            };
+            for &(o, band) in &over {
+                let mut base = vec![in_band(&frames[o], &band, &past)];
+                if base[0].is_empty() {
+                    continue;
+                }
+                // The lowest of the planes over the band.
+                for &(q, other) in &over {
+                    if q == o {
+                        continue;
+                    }
+                    let within = in_band(&frames[q], &other, &past);
+                    if !within.is_empty() {
+                        base = less_where_above(base, &within, &band.plane, &other.plane);
+                    }
+                }
+                // Above every face of the walls' roof under it, and over
+                // one of them (inside the walls), each part once.
+                // Where the walls' roof is the band's plane itself the band
+                // is no band carried over it.
+                for (pl, t, _) in &below {
+                    if one_as_drawn(pl, &band.plane) {
+                        base = base.iter().flat_map(|x| cut_out(x, t)).collect();
+                    } else {
+                        base = less_where_above(base, t, pl, &band.plane);
+                    }
+                }
+                let mut cand: Vec<Poly> = Vec::new();
+                let mut rest = base;
+                for (_, t, _) in &below {
+                    crate::work::tick(rest.len());
+                    let mut next = Vec::with_capacity(rest.len());
+                    for x in rest {
+                        let y = common(&x, t);
+                        if area(&y) <= POINT_EPS * POINT_EPS {
+                            next.push(x);
+                            continue;
+                        }
+                        cand.push(y);
+                        next.extend(cut_out(&x, t));
+                    }
+                    rest = next;
+                    if rest.is_empty() || cand.len() > MAX_PIECES {
+                        break;
+                    }
+                }
+                cand.retain(|x| area(x) > POINT_EPS * POINT_EPS);
+                if cand.len() > MAX_PIECES {
+                    return Err(RoofError::NotCovered(TOO_MANY));
+                }
+                if cand.is_empty() {
+                    continue;
+                }
+                // The sides on the band's wall line, past its end, of the
+                // faces of the walls' roof of its plane.
+                let mut joined_to: Vec<Poly> = Vec::new();
+                for (_, t, _) in below
+                    .iter()
+                    .filter(|(pl, _, _)| one_as_drawn(pl, &band.plane))
+                {
+                    let n = t.len();
+                    for j in 0..n {
+                        let (p, q) = (t[j].0, t[(j + 1) % n].0);
+                        if f.d(p).abs() <= 16.0 * POINT_EPS && f.d(q).abs() <= 16.0 * POINT_EPS {
+                            joined_to.push(vec![(p, Tag::Inner), (q, Tag::Inner)]);
+                        }
+                    }
+                }
+                out.push(Cell {
+                    g: o,
+                    seg: band.seg,
+                    slope: band.slope,
+                    plane: band.plane,
+                    e: groups[o].profile.first_knot().unwrap_or(f64::NAN),
+                    over_e: g.profile.first_knot().unwrap_or(f64::NAN),
+                    kind: Kind::Carry,
+                    bbox: poly_bounds(&cand),
+                    pieces: cand,
+                    run: runs[o],
+                    joined_to,
+                });
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Convex pieces that may lie over each other, as pieces that do not.
 fn disjoint(pieces: &[&Poly]) -> Vec<Poly> {
     let mut out: Vec<Poly> = Vec::new();
@@ -704,7 +909,7 @@ fn disjoint(pieces: &[&Poly]) -> Vec<Poly> {
 
 /// The roof of an in-scope building from the definition.
 pub(super) fn roof_direct(groups: &[Group], lead: &[usize]) -> Result<Roof, RoofError> {
-    let (w, pieces) = pieces_of(groups, lead)?;
+    let (w, pieces, carried) = built(groups, lead)?;
     let label = |g: usize| {
         w.lead
             .get(groups[g].lead)
@@ -727,12 +932,58 @@ pub(super) fn roof_direct(groups: &[Group], lead: &[usize]) -> Result<Roof, Roof
         Some(mut rings) if rings.len() == 1 => rings.swap_remove(0),
         _ => return Err(RoofError::NotCovered(NOT_OUTLINE)),
     };
-    let twice =
-        pieces.iter().map(|p| area(&p.4)).sum::<f64>() - apart_pieces.iter().map(area).sum::<f64>();
+    // Under a carried band the walls' roof stays where the band's eave is
+    // higher than its wall's (rule 1), and is cut away elsewhere.
+    let below = below_faces(groups, &w)?;
+    let mut yields: Vec<Poly> = Vec::new();
+    for ((_, _, _, _, x), oe) in &carried {
+        for (_, t, e) in &below {
+            crate::work::tick(t.len());
+            if *oe > e + DRAWN_EPS {
+                continue;
+            }
+            let y = common(x, t);
+            if area(&y) > POINT_EPS * POINT_EPS {
+                yields.push(y);
+            }
+        }
+    }
+    let carried: Vec<Piece> = carried.into_iter().map(|(p, _)| p).collect();
+    let twice = pieces.iter().map(|p| area(&p.4)).sum::<f64>()
+        - apart_pieces.iter().map(area).sum::<f64>()
+        + carried.iter().map(|p| area(&p.4)).sum::<f64>()
+        - yields.iter().map(area).sum::<f64>();
+    let n_carried = carried.len();
+    let pieces: Vec<Piece> = pieces.into_iter().chain(carried).collect();
     let mut parts: Vec<Part> = Vec::new();
     for f in &w.faces {
-        if let Some(p) = Part::of(f, 0)? {
+        let Some(p) = Part::of(f, 0)? else { continue };
+        let bb = bounds(&p.plan);
+        if !yields
+            .iter()
+            .any(|y| !apart(poly_bounds(std::slice::from_ref(y)), bb))
+        {
             parts.push(p);
+            continue;
+        }
+        // The face less what yields to a band carried over it.
+        let mut rest = triangles(&p.plan, |_| Tag::Inner)?;
+        for y in &yields {
+            crate::work::tick(rest.len());
+            rest = rest.iter().flat_map(|r| cut_out(r, y)).collect();
+        }
+        for r in rest {
+            if area(&r) > POINT_EPS * POINT_EPS {
+                parts.push(Part {
+                    wall: p.wall,
+                    segment: p.segment,
+                    slope: p.slope,
+                    plane: p.plane,
+                    plan: r.iter().map(|(q, _)| *q).collect(),
+                    whole: None,
+                    layer: p.layer,
+                });
+            }
         }
     }
     let first_outside = parts.len();
@@ -787,10 +1038,46 @@ pub(super) fn roof_direct(groups: &[Group], lead: &[usize]) -> Result<Roof, Roof
             joined_faces(&parts, &set, &mut roof.faces);
         }
     }
-    roof.lines = lines(groups, &w, &parts[first_outside..], &roof.faces);
+    let carried_plans: Vec<(Vec<V2>, Plane)> = parts[parts.len() - n_carried..]
+        .iter()
+        .map(|p| (p.plan.clone(), p.plane))
+        .collect();
+    roof.lines = lines(
+        groups,
+        &w,
+        &yields,
+        &parts[first_outside..],
+        &carried_plans,
+        &roof.faces,
+    );
     roof.lines = continued(join_lines(std::mem::take(&mut roof.lines)));
     without_seams(&mut roof);
     check(roof, cover)
+}
+
+/// The stretch (0 to 1 along it) of the line `l` that lies in plan in the
+/// closed convex `y`, if any.
+fn within_convex(l: &Line, y: &Poly) -> Option<(f64, f64)> {
+    let (a, b) = (V2::new(l.a[0], l.a[1]), V2::new(l.b[0], l.b[1]));
+    let n = y.len();
+    let turn = signed_area(&y.iter().map(|(q, _)| *q).collect::<Vec<_>>()).signum();
+    let (mut lo, mut hi) = (0.0f64, 1.0f64);
+    for k in 0..n {
+        let (p, q) = (y[k].0, y[(k + 1) % n].0);
+        let Some(t) = (q - p).unit() else { continue };
+        // Inside: turn·t × (x - p) >= -eps.
+        let fa = turn * t.cross(a - p) + 16.0 * POINT_EPS;
+        let fb = turn * t.cross(b - p) + 16.0 * POINT_EPS;
+        if fa < 0.0 && fb < 0.0 {
+            return None;
+        }
+        if fa < 0.0 {
+            lo = lo.max(fa / (fa - fb));
+        } else if fb < 0.0 {
+            hi = hi.min(fa / (fa - fb));
+        }
+    }
+    ((hi - lo) * l.length() > POINT_EPS).then_some((lo, hi))
 }
 
 /// Hips, valleys, ridges and breaks between the same surfaces that go on from each other
@@ -884,7 +1171,18 @@ fn without_overhang(groups: &[Group], w: &Roof) -> Vec<usize> {
 /// The roof's lines: those of the walls' roof, but for its lines on a wall
 /// line where a piece outside goes on from them, and the lines of the faces' sides
 /// outside the walls, named by what is across them (`MODEL-010`).
-fn lines(groups: &[Group], w: &Roof, outside: &[Part], faces: &[Face]) -> Vec<Line> {
+fn lines(
+    groups: &[Group],
+    w: &Roof,
+    yields: &[Poly],
+    outside: &[Part],
+    carried: &[(Vec<V2>, Plane)],
+    faces: &[Face],
+) -> Vec<Line> {
+    let on_side = |x: &Vec<V2>, p: V2| {
+        let n = x.len();
+        (0..n).any(|k| segment_distance(p, x[k], x[(k + 1) % n]) <= 16.0 * POINT_EPS)
+    };
     let walls: Vec<V2> = groups.iter().map(|g| g.a).collect();
     // On the line of a wall, also past its ends: a line of the walls'
     // roof along a cheek top may run on past the wall it stands on.
@@ -945,33 +1243,81 @@ fn lines(groups: &[Group], w: &Roof, outside: &[Part], faces: &[Face]) -> Vec<Li
                 };
                 // A face of the walls' roof across the wall line that rises
                 // above the piece: the piece runs into its upright face.
-                let mid = (a + b) * 0.5;
+                // Decided along the whole side: cut where the piece and a
+                // face across are level, or a carried band begins or ends.
                 if let Some(t) = (b - a).unit() {
-                    // Just across the side, inside the walls.
+                    let len = (b - a).len();
                     let off = t.left() * (4.0 * BESIDE_EPS);
-                    let q = if matches!(locate(&walls, mid + off), Where::Inside) {
-                        mid + off
-                    } else {
-                        mid - off
-                    };
+                    let mut cuts = vec![0.0, len];
                     crate::work::tick(inner.len());
-                    let up = inner.iter().find(|(plan, pl, _)| {
-                        matches!(locate(plan, q), Where::Inside)
-                            && pl.at(mid) > p.plane.at(mid) + SEAM_EPS
-                    });
-                    if let Some((_, _, wall)) = up {
-                        steps.push(Line {
-                            kind: LineKind::WallValley,
-                            walls: [Some(p.wall), Some(*wall)],
-                            ..side.clone()
+                    for (_, pl, _) in &inner {
+                        let (fa, fb) = (pl.at(a) - p.plane.at(a), pl.at(b) - p.plane.at(b));
+                        if (fa > 0.0) != (fb > 0.0) && (fa - fb).abs() > 0.0 {
+                            cuts.push(len * fa / (fa - fb));
+                        }
+                    }
+                    for c in carried.iter().flat_map(|x| &x.0) {
+                        if t.cross(*c - a).abs() <= 16.0 * POINT_EPS {
+                            cuts.push(t.dot(*c - a));
+                        }
+                    }
+                    cuts.retain(|c| *c >= 0.0 && *c <= len);
+                    cuts.sort_by(f64::total_cmp);
+                    for c in cuts.windows(2) {
+                        if c[1] - c[0] <= POINT_EPS {
+                            continue;
+                        }
+                        let (u, v) = (a + t * c[0], a + t * c[1]);
+                        let mid = (u + v) * 0.5;
+                        // Just across the side, inside the walls.
+                        let q = if matches!(locate(&walls, mid + off), Where::Inside) {
+                            mid + off
+                        } else {
+                            mid - off
+                        };
+                        // A band carried on across it, or a face that yields
+                        // to one there: no step.
+                        if carried.iter().any(|(x, pl)| {
+                            one_plane(pl, &p.plane, &[u, v])
+                                && matches!(locate(x, q), Where::Inside)
+                        }) || yields.iter().any(|y| {
+                            matches!(
+                                locate(&y.iter().map(|(z, _)| *z).collect::<Vec<_>>(), q),
+                                Where::Inside
+                            )
+                        }) {
+                            continue;
+                        }
+                        let up = inner.iter().find(|(plan, pl, _)| {
+                            matches!(locate(plan, q), Where::Inside)
+                                && pl.at(mid) > p.plane.at(mid) + SEAM_EPS
                         });
+                        if let Some((_, _, wall)) = up {
+                            steps.push(Line {
+                                kind: LineKind::WallValley,
+                                a: [u.x, u.y, p.plane.at(u)],
+                                b: [v.x, v.y, p.plane.at(v)],
+                                walls: [Some(p.wall), Some(*wall)],
+                            });
+                        }
                     }
                 }
                 attached.push(side);
             }
         }
     }
-    for l in &w.lines {
+    // The walls' roof's lines, but where its faces yield to a carried band.
+    let mut w_lines: Vec<Line> = w.lines.clone();
+    for y in yields {
+        w_lines = w_lines
+            .into_iter()
+            .flat_map(|l| match within_convex(&l, y) {
+                Some(c) => less(&l, c),
+                None => vec![l],
+            })
+            .collect();
+    }
+    for l in &w_lines {
         let (a, b) = (V2::new(l.a[0], l.a[1]), V2::new(l.b[0], l.b[1]));
         let edge = matches!(
             l.kind,
@@ -1048,11 +1394,13 @@ fn lines(groups: &[Group], w: &Roof, outside: &[Part], faces: &[Face]) -> Vec<Li
                     }
                 }
             }
-            for o in &fs {
-                for c in &o.plan {
-                    if t.cross(*c - p).abs() <= 16.0 * POINT_EPS {
-                        cuts.push(t.dot(*c - p));
-                    }
+            for c in fs
+                .iter()
+                .flat_map(|o| &o.plan)
+                .chain(carried.iter().flat_map(|x| &x.0))
+            {
+                if t.cross(*c - p).abs() <= 16.0 * POINT_EPS {
+                    cuts.push(t.dot(*c - p));
                 }
             }
             cuts.retain(|s| *s >= 0.0 && *s <= len);
@@ -1065,11 +1413,21 @@ fn lines(groups: &[Group], w: &Roof, outside: &[Part], faces: &[Face]) -> Vec<Li
                 }
                 let (a, b) = (p + t * s0, p + t * s1);
                 let mid = (a + b) * 0.5;
-                if !matches!(locate(&walls, mid), Where::Outside) {
+                // Outside the walls, or a side of a band carried over the
+                // walls' roof.
+                if !matches!(locate(&walls, mid), Where::Outside)
+                    && !carried
+                        .iter()
+                        .any(|(x, pl)| on_side(x, mid) && one_plane(pl, &pf, &[a, b]))
+                {
                     continue;
                 }
                 let inward = t.left();
                 // A face across with this side: the seam between the two.
+                // Or the face below it that it meets on their level line
+                // and that goes on beyond: a carried band, or an upper
+                // plane that ends on its level line with a lower one.
+                let across_side = mid - inward * (4.0 * BESIDE_EPS);
                 let partner = fs.iter().enumerate().find(|(oi, o)| {
                     *oi != fi
                         && o.plane.is_some_and(|po| {
@@ -1077,7 +1435,7 @@ fn lines(groups: &[Group], w: &Roof, outside: &[Part], faces: &[Face]) -> Vec<Li
                                 .iter()
                                 .all(|q| (po.at(*q) - pf.at(*q)).abs() <= 1e2 * SURFACE_EPS)
                         })
-                        && {
+                        && ({
                             let m = o.plan.len();
                             (0..m).any(|j| {
                                 let (c, d) = (o.plan[j], o.plan[(j + 1) % m]);
@@ -1085,7 +1443,7 @@ fn lines(groups: &[Group], w: &Roof, outside: &[Part], faces: &[Face]) -> Vec<Li
                                     && t.cross(d - c).abs()
                                         <= 16.0 * POINT_EPS * (d - c).len().max(1.0)
                             })
-                        }
+                        } || matches!(locate(&o.plan, across_side), Where::Inside))
                 });
                 let (za, zb) = (pf.at(a), pf.at(b));
                 let line = |kind: LineKind, other: Option<usize>| Line {
@@ -1095,7 +1453,17 @@ fn lines(groups: &[Group], w: &Roof, outside: &[Part], faces: &[Face]) -> Vec<Li
                     walls: [Some(f.wall), other],
                 };
                 if let Some((oi, o)) = partner {
-                    if oi < fi {
+                    // Each seam once, from the face with the lower index;
+                    // a carried band's from the band, the face below
+                    // having no side there.
+                    let shares = {
+                        let m = o.plan.len();
+                        (0..m).any(|j| {
+                            segment_distance(mid, o.plan[j], o.plan[(j + 1) % m])
+                                <= 16.0 * POINT_EPS
+                        })
+                    };
+                    if oi < fi && shares {
                         continue;
                     }
                     let po = o.plane.unwrap_or(pf);
@@ -1130,7 +1498,7 @@ fn lines(groups: &[Group], w: &Roof, outside: &[Part], faces: &[Face]) -> Vec<Li
                         && o.plane
                             .is_some_and(|po| po.at(mid) > pf.at(mid) + SURFACE_EPS)
                 });
-                if covered {
+                if covered && !flat(zb - za, s1 - s0) {
                     continue;
                 }
                 let kind = if flat(zb - za, s1 - s0) {

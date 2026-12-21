@@ -666,15 +666,28 @@ corner, the two planes meet from their eave lines (`MODEL-002`,
 plane with the higher top lies over a part of the walls past its wall's
 end, as the roof of the eave outline has it; no upright cheek stands on the
 wall line there (decided 2026-12-21, overhang-build D1; `DEV-001` stays
-declined). Inside the walls nothing is roofed twice: a plane that is higher
-at an inside corner ends square at its wall's end, on the wall line of the
-wall beside it, and does not go on over the lower roof inside the walls
-(D4). Where the walls' roof has an upright step on a wall line, beside a
-notch or at a wall whose top is below its neighbour's, the step stands on
-that wall line, not on an eave line (D5). The top of such an upright cheek
-is the level lower end of the higher plane where nothing of that plane lies
-in front of it, an `Eave` (`MODEL-010`); the lower plane's edge at the
-cheek's foot is a `WallValley` (D6).
+declined). At the end of a wall that is not an outside corner (an inside
+corner or a joint in line), where the wall's eave band is higher than the
+walls' roof beside it, the band goes on past the wall's end along its eave
+line, between its wall line and its eave line, over that roof, as long as
+it lies above it, and ends where it meets it (the valley). Over the band
+past the end lie the planes that lie over it in front of the wall (its own,
+and a neighbour's round its other end where that is the lower), each where
+it is the lowest of them; the band is joined to its wall as a Front is
+(rule 2), across its own wall line past the end where the walls' roof has
+its plane just inside. The roof below the band stays under it, roofed
+twice, where the band's wall's eave is higher than that roof's wall's by
+more than `DRAWN_EPS` (rule 1: a plane lies under the overhang of a higher
+eave), and ends at the valley elsewhere. So a lower roof also stays under
+the overhang of a wall whose band a neighbour's plane wraps into: that
+overhang's eave is the wall's. The walls' roof's upright step beside such
+an end (on the wall line of the wall whose top is lower, beside a notch)
+stands only where no band goes on over it; the top of an upright cheek that
+nothing lies over is the level lower end of the higher plane, an `Eave`
+(`MODEL-010`), and the lower plane's edge at the cheek's foot is a
+`WallValley`, cut where the two are level. Where a plane ends on its level
+line with a plane that goes on beneath it the line is a `Valley`; the eave
+of a plane is its eave also where a higher overhang lies over it.
 Outside the walls the roof is defined point by point from the drawn walls
 alone. For an eave wall `i` with overhang `v_i > 0` and eave `e_i`, let
 `d_i(p)` be the distance of `p` inward of its wall line (negative in front
@@ -2181,6 +2194,8 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_jog_with_a_straight_eave_from_the_definition_is_one_plane_counted_once`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_hip_continued_outside_the_walls_from_the_definition_is_one_line`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_cheek_top_from_the_definition_ends_at_its_walls_end`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_higher_band_from_the_definition_goes_on_past_its_walls_end_over_the_lower_roof`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_higher_band_of_a_lower_eave_from_the_definition_goes_on_and_the_roof_below_ends`
 
 ### MODEL-018 Several buildings are one roof
 
