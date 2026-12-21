@@ -3711,20 +3711,25 @@ fn facing_ends_as_gutters(
     use tectora_roof::predicates::{DRAWN_EPS, SURFACE_EPS};
     let tol = DRAWN_EPS + SURFACE_EPS;
     let eave = |l: &tectora_roof::Line| l.kind == K::Eave;
+    // The dormers' ends named eaves, and those named gutters already (a
+    // gutter the end makes over a slot: the eave across it is the same
+    // gutter, review own-core-51 MATH-004).
     let ends: Vec<usize> = (0..lines.len())
-        .filter(|&i| lines[i].2 && eave(&lines[i].1))
+        .filter(|&i| lines[i].2 && matches!(lines[i].1.kind, K::Eave | K::Gutter))
         .collect();
     if ends.is_empty() {
         return lines.into_iter().map(|(p, l, _)| (p, l)).collect();
     }
-    // Where `v` lies along `l` (0 to 1) and how far from its line, in space.
+    // Where `v` lies along `l` (0 to 1) and whether it is within `tol` of
+    // its line in plan and in height, as a slot is asked (MODEL-018;
+    // review own-core-51 GAP-MATH-001, decided).
     let along = |l: &tectora_roof::Line, v: [f64; 3]| {
         let d = [l.b[0] - l.a[0], l.b[1] - l.a[1], l.b[2] - l.a[2]];
         let l2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
         let w = [v[0] - l.a[0], v[1] - l.a[1], v[2] - l.a[2]];
         let t = (w[0] * d[0] + w[1] * d[1] + w[2] * d[2]) / l2;
         let r = [w[0] - t * d[0], w[1] - t * d[1], w[2] - t * d[2]];
-        (t, (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt())
+        (t, r[0].hypot(r[1]) <= tol && r[2].abs() <= tol)
     };
     let point = |l: &tectora_roof::Line, t: f64| {
         [
@@ -3743,10 +3748,7 @@ fn facing_ends_as_gutters(
         }
         let ((s, _), (t, _)) = (along(x, y.a), along(x, y.b));
         let (lo, hi) = (s.min(t).max(0.0), s.max(t).min(1.0));
-        if (hi - lo) * len <= DRAWN_EPS
-            || along(y, point(x, lo)).1 > tol
-            || along(y, point(x, hi)).1 > tol
-        {
+        if (hi - lo) * len <= DRAWN_EPS || !along(y, point(x, lo)).1 || !along(y, point(x, hi)).1 {
             return None;
         }
         Some((
@@ -3794,8 +3796,12 @@ fn facing_ends_as_gutters(
                 (Some(x), Some(y)) if x != y => {}
                 _ => continue,
             }
-            cut[i].push((lo, hi));
             cut[j].push((blo, bhi));
+            if li.kind == K::Gutter {
+                // The end is the gutter already.
+                continue;
+            }
+            cut[i].push((lo, hi));
             let (first, l, (s, t)) = if pi <= pj {
                 (*pi, li, (lo, hi))
             } else {

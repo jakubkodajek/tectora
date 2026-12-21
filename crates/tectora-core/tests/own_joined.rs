@@ -7246,3 +7246,63 @@ fn a_raised_end_meeting_another_at_a_corner_shares_nothing_in_every_pose() {
         );
     }
 }
+
+/// MODEL-018, MODEL-020, MODEL-012 (decided, review own-core-51 MATH-004
+/// and GAP-MATH-001): a dormer's end and another dormer's eave facing it
+/// are one gutter where they lie within `DRAWN_EPS` of each other in plan
+/// and in height, as a slot is asked, whether the end is named a gutter
+/// or an eave before they are paired. A house of 12 x 7 m with gables east
+/// and west, 25 degrees (t = tan 25) from 3 m with 0.5 m overhangs: south
+/// plane `3 + t (y + 0.5)`. Dormer A, cheeks on y = 2.5 and 4.0 at 45
+/// degrees from 5.094 m, front x = 5.695, running west to the gable: its
+/// north cheek `5.094 + (4 - y)` ends on the south plane at y_e = (6.094 -
+/// 0.5 t) / (1 + t) = 3.997010 (z = 5.096990). Dormer B, its south cheek's
+/// eave on y_b at 5.094 m, the same: 0.09 mm (y_b = 3.9971) or 4.99 mm
+/// (y_b = 4.002) beyond A's end in plan and 2.99 mm below it. Both are
+/// one gutter `S` along A's end, 5.695 m, and B's eave is no eave there,
+/// in every pose. Before, 3.9971 booked the gutter and B's eave `T` 5.695
+/// beside it, and 4.002 two eaves (5.82 mm apart in space).
+#[test]
+fn an_end_and_an_eave_within_drawn_in_plan_and_height_are_one_gutter_in_every_pose() {
+    let t = 25f64.to_radians().tan();
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 25.0, 3.0, 0.5),
+        (12.0, 0.0, 90.0, 3.0, 0.0),
+        (12.0, 7.0, 25.0, 3.0, 0.5),
+        (0.0, 7.0, 90.0, 3.0, 0.0),
+    ];
+    let dormer = |y0: f64| -> Vec<DormerWall> {
+        vec![
+            (5.695, y0, 45.0, 5.094, 0.0, Some(0.0)),
+            (5.695, y0, 90.0, 5.094, 0.0, None),
+            (
+                5.695,
+                y0 + 1.5,
+                45.0,
+                5.094,
+                0.0,
+                Some(std::f64::consts::PI),
+            ),
+        ]
+    };
+    let ye = (6.094 - 0.5 * t) / (1.0 + t);
+    let ze = 5.094 + (4.0 - ye);
+    assert!((ye - 3.997010).abs() < 1e-6 && (ze - 5.096990).abs() < 1e-6);
+    for yb in [3.9971, 4.002] {
+        let (a, b) = (dormer(2.5), dormer(yb));
+        let p = job_of(&[house], &[(&a, (5.695, 4.0)), (&b, (5.695, yb + 1.5))]);
+        on_segment_in_every_pose(&p, (0.0, ye, ze), (5.695, ye, ze), |pose, on| {
+            let got = on.get("S").copied().unwrap_or(0.0);
+            assert!(
+                on.len() == 1 && (got - 5.695).abs() < 1e-6,
+                "{yb} {pose}: {on:?}, want S 5.695"
+            );
+        });
+        on_segment_in_every_pose(&p, (0.0, yb, 5.094), (5.695, yb, 5.094), |pose, on| {
+            assert!(
+                on.is_empty(),
+                "{yb} {pose}: {on:?}, want nothing on B's eave"
+            );
+        });
+    }
+}
