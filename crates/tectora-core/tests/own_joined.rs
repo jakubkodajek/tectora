@@ -2926,6 +2926,139 @@ fn a_dormer_with_no_roof_above_its_host_plane_says_so() {
     }
 }
 
+/// MODEL-020 (review own-core-48 MATH-002 and GAP-MATH-004, decided; the
+/// harness job 44982): a dormer whose roof above its host plane, taken
+/// alone, is nowhere wider than `DRAWN_EPS` has no roof as drawn. An L
+/// house at 45 degrees from 3 m with 0.5 m overhangs; a gable dormer with
+/// its front on x = 8.255 from y = 4.912 to 5.912, cheeks at 55 degrees
+/// from 5.375 m, running east on the east wing's north plane `11.5 - y`.
+/// Its planes `5.375 + tan 55 (y - 4.912)` and `5.375 + tan 55 (5.912 -
+/// y)` are above that plane only from y = (6.125 + 4.912 tan 55) / (1 +
+/// tan 55) = 5.411557 to (5.375 + 5.912 tan 55 - 11.5) / (tan 55 - 1) =
+/// 5.414508, 2.95 mm, and at most 1.07 mm high. So the roof is the house's
+/// alone, area and lines as without the dormer, and the dormer is told
+/// `DormerWithoutRoof`, its front's width 1 m.
+#[test]
+fn a_dormer_whose_roof_is_nowhere_wider_than_drawn_takes_nothing_and_says_so() {
+    use tectora_core::check::WarningKind;
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 45.0, 3.0, 0.5),
+        (14.0, 0.0, 45.0, 3.0, 0.5),
+        (14.0, 8.0, 45.0, 3.0, 0.5),
+        (9.0, 8.0, 45.0, 3.0, 0.5),
+        (9.0, 13.0, 45.0, 3.0, 0.5),
+        (0.0, 13.0, 45.0, 3.0, 0.5),
+    ];
+    let gable: &[DormerWall] = &[
+        (8.255, 5.912, 55.0, 5.375, 0.0, Some(std::f64::consts::PI)),
+        (8.255, 5.912, 90.0, 5.375, 0.0, None),
+        (8.255, 4.912, 55.0, 5.375, 0.0, Some(0.0)),
+    ];
+    let k = 55f64.to_radians().tan();
+    let (lo, hi) = (
+        (6.125 + 4.912 * k) / (1.0 + k),
+        (5.375 + 5.912 * k - 11.5) / (k - 1.0),
+    );
+    assert!(
+        (lo - 5.411557).abs() < 1e-6 && (hi - 5.414508).abs() < 1e-6 && hi - lo < 0.005,
+        "{lo} {hi}"
+    );
+    let p = job_of(&[house], &[(gable, (8.255, 4.912))]);
+    let bare = job_of(&[house], &[]);
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let (q, r) = if pose == "drawn" {
+            (p.clone(), bare.clone())
+        } else {
+            (in_pose(&p, pose), in_pose(&bare, pose))
+        };
+        let g = generate_project(&q).expect("the own core calculates the roof");
+        let h = generate_project(&r).expect("the own core calculates the roof");
+        let area = |g: &[tectora_core::roof::RoofGeometry]| -> f64 {
+            g.iter().flat_map(|g| &g.faces).map(|f| f.area).sum()
+        };
+        assert!(
+            (area(&g) - area(&h)).abs() < 1e-9,
+            "{pose}: {} against {}",
+            area(&g),
+            area(&h)
+        );
+        let (a, b) = (codes(&q), codes(&r));
+        assert!(
+            a.len() == b.len()
+                && a.iter()
+                    .all(|(c, v)| b.get(c).is_some_and(|w| (v - w).abs() < 1e-9)),
+            "{pose}: {a:?} against {b:?}"
+        );
+        let none: Vec<_> = g
+            .iter()
+            .flat_map(|g| &g.warnings)
+            .filter(|w| w.kind == WarningKind::DormerWithoutRoof)
+            .collect();
+        assert_eq!(none.len(), 1, "{pose}: {none:?}");
+        assert_eq!(none[0].dormer, Some(0), "{pose}");
+        assert!((none[0].value - 1.0).abs() < 1e-9, "{pose}: {none:?}");
+    }
+}
+
+/// MODEL-020 (review own-core-48 GAP-MATH-004, decided; the harness job
+/// 29536): a dormer with no roof takes nothing, also where nothing of it
+/// lies above its host. A hip house of 12 x 7 m at 45 degrees from 3 m;
+/// dormer A, a gable dormer with its front on x = 7.712 from y = 4.194 to
+/// 5.694, cheeks at 45 degrees from 3.33 m, running east on the north plane
+/// `10 - y`: its ridge at 3.33 + 0.75 = 4.08 lies under that plane (5.056
+/// on y = 4.944), so it has no roof. Dormer B, a hipped dormer with its
+/// front on x = 8.712 from y = 2.894 to 4.394, every wall at 45 degrees
+/// from 3.53 m, running east. B's north eave on y = 4.394 lies where A's
+/// south face, under the roof, would be (3.33 + 0.2 = 3.53): it was booked
+/// a gutter of 0.53 m with that face. With A the roof is the roof with B
+/// alone, and A is told `DormerWithoutRoof`, 1.5 m.
+#[test]
+fn a_dormer_without_roof_takes_nothing_of_another_dormers_lines() {
+    use tectora_core::check::WarningKind;
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 45.0, 3.0, 0.0),
+        (12.0, 0.0, 45.0, 3.0, 0.0),
+        (12.0, 7.0, 45.0, 3.0, 0.0),
+        (0.0, 7.0, 45.0, 3.0, 0.0),
+    ];
+    let a: &[DormerWall] = &[
+        (7.712, 5.694, 45.0, 3.33, 0.0, Some(std::f64::consts::PI)),
+        (7.712, 5.694, 90.0, 3.33, 0.0, None),
+        (7.712, 4.194, 45.0, 3.33, 0.0, Some(0.0)),
+    ];
+    let b: &[DormerWall] = &[
+        (8.712, 4.394, 45.0, 3.53, 0.0, Some(std::f64::consts::PI)),
+        (8.712, 4.394, 45.0, 3.53, 0.0, None),
+        (8.712, 2.894, 45.0, 3.53, 0.0, Some(0.0)),
+    ];
+    assert!(3.33 + 0.75 < 10.0 - 4.944);
+    let p = job_of(&[house], &[(a, (7.712, 4.194)), (b, (8.712, 2.894))]);
+    let alone = job_of(&[house], &[(b, (8.712, 2.894))]);
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let (q, r) = if pose == "drawn" {
+            (p.clone(), alone.clone())
+        } else {
+            (in_pose(&p, pose), in_pose(&alone, pose))
+        };
+        let g = generate_project(&q).expect("the own core calculates the roof");
+        let (x, y) = (codes(&q), codes(&r));
+        assert!(
+            x.len() == y.len()
+                && x.iter()
+                    .all(|(c, v)| y.get(c).is_some_and(|w| (v - w).abs() < 1e-9)),
+            "{pose}: {x:?} against {y:?}"
+        );
+        let none: Vec<_> = g
+            .iter()
+            .flat_map(|g| &g.warnings)
+            .filter(|w| w.kind == WarningKind::DormerWithoutRoof)
+            .collect();
+        assert_eq!(none.len(), 1, "{pose}: {none:?}");
+        assert_eq!(none[0].dormer, Some(0), "{pose}");
+        assert!((none[0].value - 1.5).abs() < 1e-9, "{pose}: {none:?}");
+    }
+}
+
 /// The length of the lines of `g` that lie level at height `z` on the
 /// vertical plane `n . (x, y) = c` (m).
 fn level_on(g: &[tectora_core::roof::RoofGeometry], n: (f64, f64), c: f64, z: f64) -> f64 {

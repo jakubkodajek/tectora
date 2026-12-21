@@ -2606,7 +2606,23 @@ outline) is refused by name. A dormer no part of which, taken alone,
 lies above its host plane (no more than `ROOF_EPS` of its sloped area), so
 that the roof above hides it, is calculated, and the roof says so with
 the finding `DormerWithoutRoof` on that dormer, its value the dormer's
-width along its front (m). A dormer that has roof alone but lies wholly
+width along its front (m). So is a dormer whose roof above its host
+plane, taken alone, is nowhere wider than drawn: every face of it is a
+strip narrower than `DRAWN_EPS` (`MODEL-018`), so it has no roof as
+drawn; it takes nothing of the roof and books no line and no abutment
+(review own-core-48 MATH-002 and GAP-MATH-004, decided: the harness job
+44982, a gable dormer at 55 degrees from 5.375 m between y = 4.912 and
+5.912 on a plane `11.5 - y`, above it only from y = 5.411557 to 5.414508
+and at most 1.1 mm, built nothing, took a slot 3 mm wide out of the
+house and booked two `WS` of 4.37 m 3 mm apart, with no finding;
+`own_joined.rs::a_dormer_whose_roof_is_nowhere_wider_than_drawn_takes_nothing_and_says_so`).
+A dormer without roof, of either kind, takes nothing: no line of the
+roof ends on its walls or meets its faces (the harness job 29536: a
+dormer's eave lying where the face of a dormer under the roof would be
+was a gutter of 0.53 m with that face, and the harness job 960 booked an
+eave of 2.32 m as a rear abutment on such a dormer's wall;
+`own_joined.rs::a_dormer_without_roof_takes_nothing_of_another_dormers_lines`).
+A dormer that has roof alone but lies wholly
 under later dormers has no such finding: its opening says what it took.
 The dormer stands on one plane of the roof, its host: the plane of
 the wall it was placed on, else the plane of the roof just behind the
@@ -2856,6 +2872,8 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_exactly_drawn_eps_above_the_roof_is_no_end_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::the_foot_of_a_dormer_end_above_the_roof_is_a_wall_abutment_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::the_foot_of_a_dormer_end_is_asked_of_the_end_as_a_whole_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_whose_roof_is_nowhere_wider_than_drawn_takes_nothing_and_says_so`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_without_roof_takes_nothing_of_another_dormers_lines`
 
 ### MODEL-021 A wall without length is a plane from a point
 

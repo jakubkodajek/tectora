@@ -822,7 +822,7 @@ fn prepare(k: usize, b: &Building<'_>, above: Option<Plane>) -> Result<Part, Roo
                 m[3].max(o[3]),
             ]
         });
-    Ok(Part {
+    let mut part = Part {
         above,
         walls,
         eaves,
@@ -833,7 +833,37 @@ fn prepare(k: usize, b: &Building<'_>, above: Option<Plane>) -> Result<Part, Roo
         solid,
         strip,
         eave,
-    })
+    };
+    // A dormer whose roof above its host, taken alone, is nowhere wider
+    // than drawn (every face of it a strip narrower than `DRAWN_EPS`) has
+    // no roof as drawn: it takes nothing (MODEL-020; review own-core-48
+    // MATH-002 and GAP-MATH-004, decided).
+    if part.above.is_some() && !has_roof_as_drawn(&part)? {
+        for set in [&mut part.whole, &mut part.solid, &mut part.strip] {
+            set.iter_mut().for_each(Vec::clear);
+        }
+        part.faces.iter_mut().for_each(|(plan, _)| plan.clear());
+        part.walls.clear();
+        part.eaves.clear();
+        part.around = boxed(&[]);
+    }
+    Ok(part)
+}
+
+/// Some face of `part` keeps roof alone once the strips narrower than
+/// drawn are taken out (MODEL-018).
+fn has_roof_as_drawn(part: &Part) -> Result<bool, RoofError> {
+    for (fi, (plan, _)) in part.faces.iter().enumerate() {
+        if plan.len() < 3 {
+            continue;
+        }
+        let (mut pieces, marks) = start(part, fi)?;
+        without_narrow_strips(&mut pieces, &marks);
+        if pieces.iter().any(|p| area(p) > 0.0) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// The overhangs of face `fi` of `pa` and face `gi` of `pb` cross each
@@ -1067,7 +1097,9 @@ impl<'a> Joiner<'a> {
         for part in &self.parts[houses..houses + dormers.len()] {
             let (mut total, mut top) = (0.0, f64::NEG_INFINITY);
             for (fi, (plan, plane)) in part.faces.iter().enumerate() {
-                if plan.len() < 3 {
+                // A dormer with no roof as drawn has none alone either
+                // (MODEL-020): `prepare` left it nothing.
+                if plan.len() < 3 || part.whole[fi].is_empty() {
                     continue;
                 }
                 let rise = (1.0 + plane.g.dot(plane.g)).sqrt();
