@@ -700,7 +700,9 @@ A candidate plane `i` is a surface over `p` if and only if
 1. **eave order**: no surface over `p` that is above `z_i(p)` has an eave
    that is not higher than `e_i` by more than `DRAWN_EPS` (a plane lies
    only under the overhang of a higher eave; parallel planes within
-   `DRAWN_EPS` of each other are one plane), and
+   `DRAWN_EPS` of each other are one plane, and where the pieces of two
+   walls whose planes are one as drawn lie over each other they are one
+   surface, roofed and counted once), and
 2. **joined to its wall**: walls in one line whose planes are one plane in
    space (`MODEL-008`'s last paragraph: the same profile over the wall
    line, whatever their overhangs and however they are drawn) are one
@@ -2176,6 +2178,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_l_shaped_plate_agrees_with_the_definition`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_plate_with_a_bay_agrees_with_the_definition`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_rectangle_with_two_pitches_agrees_with_the_definition`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_jog_with_a_straight_eave_from_the_definition_is_one_plane_counted_once`
 
 ### MODEL-018 Several buildings are one roof
 

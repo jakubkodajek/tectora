@@ -644,13 +644,45 @@ pub(super) fn pieces_of(groups: &[Group], lead: &[usize]) -> Result<(Roof, Vec<P
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
     let carries = carried(groups, &w);
     let e = fixpoint(&cs, &frames, &carries)?;
-    let mut out = Vec::new();
-    for (c, ps) in cs.iter().zip(e) {
-        for p in ps {
-            out.push((c.g, c.seg, c.slope, c.plane, p));
+    Ok((w, once_per_plane(&cs, e)))
+}
+
+/// The kept pieces, where pieces of planes that are one as drawn lie over
+/// each other, as one surface (`MODEL-017` rule 1, `MODEL-013`): a piece
+/// keeps only what no piece before it of that plane has, Fronts before
+/// Corner zones before Wraps.
+fn once_per_plane(cs: &[Cell], e: Vec<Vec<Poly>>) -> Vec<Piece> {
+    let rank = |k: Kind| match k {
+        Kind::Front => 0,
+        Kind::Corner => 1,
+        Kind::Wrap(_) => 2,
+    };
+    let mut order: Vec<usize> = (0..cs.len()).collect();
+    order.sort_by_key(|&i| (rank(cs[i].kind), cs[i].g, i));
+    let mut e: Vec<Option<Vec<Poly>>> = e.into_iter().map(Some).collect();
+    let mut out: Vec<Piece> = Vec::new();
+    for i in order {
+        let c = &cs[i];
+        for p in e[i].take().unwrap_or_default() {
+            let mut rest = vec![p];
+            for (g, _, _, plane, q) in &out {
+                if *g == c.g || !one_as_drawn(plane, &c.plane) {
+                    continue;
+                }
+                crate::work::tick(rest.len());
+                rest = rest.iter().flat_map(|r| cut_out(r, q)).collect();
+                if rest.is_empty() {
+                    break;
+                }
+            }
+            for r in rest {
+                if area(&r) > POINT_EPS * POINT_EPS {
+                    out.push((c.g, c.seg, c.slope, c.plane, r));
+                }
+            }
         }
     }
-    Ok((w, out))
+    out
 }
 
 /// Convex pieces that may lie over each other, as pieces that do not.

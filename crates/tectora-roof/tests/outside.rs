@@ -695,3 +695,53 @@ fn an_overhang_into_a_higher_wall_without_overhang_from_the_definition_has_its_w
         "wall valley {on:.6}, by hand {want:.6}"
     );
 }
+
+/// A jog in the east wall whose overhangs make one straight eave: walls
+/// `(8.5,0)-(8.5,3)` with overhang 0.5 and `(8,3)-(8,6)` with overhang 1.0,
+/// both at 45 degrees from eave 3, have one eave line `x = 9` and one plane
+/// `12 - x`; the step `(8.5,3)-(8,3)` has eave 3.2, overhang 1.0. Those two
+/// walls' planes are one plane as drawn, so their pieces are one surface,
+/// roofed once (`MODEL-017` rule 1, `MODEL-013`). By hand: every plane at
+/// 45 degrees, the eave outline the rectangle `[-0.5, 9] x [-0.5, 6.5]`,
+/// `9.5 · 7 = 66.5` m² of plan roofed once, area `66.5·√2 = 94.045202`,
+/// nothing twice, eaves its perimeter `2·(9.5 + 7) = 33` and no verge.
+#[test]
+fn a_jog_with_a_straight_eave_from_the_definition_is_one_plane_counted_once() {
+    let pts = [
+        (0.0, 0.0),
+        (8.5, 0.0),
+        (8.5, 3.0),
+        (8.0, 3.0),
+        (8.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let defs = [
+        (eave(45.0, 3.0), 0.5),
+        (eave(45.0, 3.0), 0.5),
+        (eave(45.0, 3.2), 1.0),
+        (eave(45.0, 3.0), 1.0),
+        (eave(45.0, 3.0), 0.5),
+        (eave(45.0, 3.0), 0.5),
+    ];
+    let r = direct("jog with a straight eave", &pts, &defs);
+    let want = 66.5 * 2f64.sqrt();
+    assert!(
+        (r.area() - want).abs() <= 1e-6,
+        "area {:.6}, by hand {want:.6}",
+        r.area()
+    );
+    assert!(
+        r.under_overhangs.abs() <= 1e-6,
+        "twice {:.6}",
+        r.under_overhangs
+    );
+    let t = line_totals(&r);
+    let get = |k: &str| t.iter().find(|x| x.0 == k).map_or(0.0, |x| x.1);
+    assert!(
+        (get("Eave") - 33.0).abs() <= 1e-6,
+        "eaves {:.6}",
+        get("Eave")
+    );
+    let verges = get("Verge") + get("VergeOblique");
+    assert!(verges.abs() <= 1e-6, "verges {verges:.6}");
+}
