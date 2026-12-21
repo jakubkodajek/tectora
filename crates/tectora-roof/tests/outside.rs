@@ -2583,13 +2583,14 @@ fn an_l_shaped_hip_roof_with_a_gable_fronted_bay_is_built_from_the_definition() 
 /// Lines: Hip four of `4.8·√3` (`19.2·√3 = 33.255376`); Valley two of
 /// `0.6·√3` (2.078461); Ridge `2 + 0.9 = 2.9`. Eave: the eave outline
 /// `4.8 + 2.8 + 9.6 + 11.6 + 9.6 = 38.4`, the bands' level ends on the
-/// gable's wall line `2 x 1.4` (`x` 4 to 5.4 at 4.4) and each side's eave
-/// on its wall line under S's band, `2 x 0.4`: 42. Verges each `(2 +
-/// 0.4)·√2 = 3.394113` (a bay face on the gable's eave line, and S's end
-/// side `x = 4` over the bay face's piece in front of the gable).
-/// WallValley: each bay face's edge `y = 0`, `x` 4 to 5.8, `1.8·√2`, and
-/// its level side `x = 4` under S's end side, `y` -0.4 to -0.7, 0.3:
-/// `3.6·√2 + 0.6 = 5.691169`.
+/// gable's wall line `2 x 1.4` (`x` 4 to 5.4 at 4.4), each side's eave
+/// on its wall line under S's band, `2 x 0.4`, and the level lower side
+/// `x = 4` of each bay face's piece in front of the gable under S's end
+/// side, `y` -0.4 to -0.7, `2 x 0.3` (a level bottom edge outside the
+/// walls is an eave, GAP-1): 42.6. Verges each `(2 + 0.4)·√2 = 3.394113`
+/// (a bay face on the gable's eave line, and S's end side `x = 4` over the
+/// bay face's piece in front of the gable). WallValley: each bay face's
+/// edge `y = 0`, `x` 4 to 5.8, `1.8·√2`: `3.6·√2 = 5.091169`.
 #[test]
 fn a_gable_fronted_bay_whose_sides_have_no_overhang_is_built_from_the_definition() {
     let pts = [
@@ -2609,13 +2610,13 @@ fn a_gable_fronted_bay_whose_sides_have_no_overhang_is_built_from_the_definition
     let input = refused_by_the_sweep("bay sides without overhang", &pts, &defs);
     let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
     let want = [
-        ("Eave", 42.0),
+        ("Eave", 42.6),
         ("Hip", 19.2 * r3),
         ("Ridge", 2.9),
         ("Valley", 1.2 * r3),
         ("VergeLeft", 2.4 * r2),
         ("VergeRight", 2.4 * r2),
-        ("WallValley", 3.6 * r2 + 0.6),
+        ("WallValley", 3.6 * r2),
     ];
     gives_in_every_pose(
         "bay sides without overhang",

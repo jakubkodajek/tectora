@@ -3779,7 +3779,11 @@ fn two_runs_passed_exactly_in_one_line_both_come_in_on_their_wall_line() {
 /// its front's hips at `x = 12` to the house's east plane `16 - x` at `x =
 /// 9`, 3 long: ridges 7; valleys from `(10, 0.5, 6)` and `(10, 2.5, 6)` to
 /// `(9, 1.5, 7)`, `√3` each, and outside `0.75·√3`: `2.75·√3`; hips
-/// `16.02·√3`; eaves 41.04; `WallValley` 2.724874; verges `4.23·√2` and the
+/// `16.02·√3`; eaves 41.04 and the wing's south strip's level lower side
+/// `y = 0.25`, `x` 10 to 10.25 at 5.75, under the end side of the strip of
+/// `(10,0)-(10,0.25)` (a level bottom edge outside the walls is an eave,
+/// `MODEL-017`, GAP-1; a wall valley before): 41.29; `WallValley`
+/// `1.75·√2`; verges `4.23·√2` and the
 /// side `y = 0.25`, `x` 10.25 to 11.5 of the strip of `(10,0)-(10,0.25)`
 /// under the wing's south strip, `1.25·√2` (a covered sloping side is a
 /// verge, D2): `5.48·√2`; plan `66` inside and `17.01625` outside with
@@ -3848,8 +3852,8 @@ fn a_roof_the_sweep_refuses_is_built_from_the_definition() {
                 7.0,
                 16.02 * r3,
                 2.75 * r3,
-                41.04,
-                2.724874,
+                41.29,
+                1.75 * r2,
                 5.48 * r2,
             ],
         ),

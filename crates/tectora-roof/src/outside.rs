@@ -2324,8 +2324,14 @@ fn lines(
                         && o.plane
                             .is_some_and(|po| po.at(mid) > pf.at(mid) + SURFACE_EPS)
                 });
+                // A level bottom edge outside the walls is an eave also
+                // there: no upright face stands outside the walls
+                // (`MODEL-017`, decided 2026-12-21, math review own-core-57,
+                // GAP-1).
+                let level_foot = outside_walls && flat(zb - za, s1 - s0) && pf.g.dot(inward) > 0.0;
                 if let Some((_, o)) = higher
                     && !matches!(locate(&o.plan, here), Where::Inside)
+                    && !level_foot
                 {
                     out.push(line(LineKind::WallValley, Some(o.wall)));
                     continue;

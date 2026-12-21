@@ -686,8 +686,13 @@ an end (on the wall line of the wall whose top is lower, beside a notch)
 stands only where no band goes on over it; the top of an upright cheek that
 nothing lies over is the level lower end of the higher plane, an `Eave`
 (`MODEL-010`), and the lower plane's edge at the cheek's foot is a
-`WallValley`, cut where the two are level; so is a piece's edge outside
-the walls under the edge of a higher piece that ends above it. Where a plane ends on its level
+`WallValley`, cut where the two are level; so is a sloping side of a
+piece outside the walls under the edge of a higher piece that ends above
+it. A level bottom edge of a piece outside the walls is always an `Eave`,
+also under the edge or the end side of a higher piece: no upright face
+stands outside the walls (decided 2026-12-21, math review own-core-57,
+GAP-1: the lower edge of a bay side's piece in front of a gable, under the
+end side of the band above it, was booked as a wall valley). Where a plane ends on its level
 line with a plane that goes on beneath it the line is a `Valley`; a side is named by its own plane, whatever lies over
 it: the eave of a plane is its eave also where a higher overhang lies over
 it, and a sloping side that nothing goes on from is its verge also there
