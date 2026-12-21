@@ -8,7 +8,8 @@ use crate::geom::{Point2, signed_area};
 use crate::model::{EdgeDef, RoofPart};
 use crate::result::{LineKind, RoofFace, RoofGeometry, RoofLine, VergeSide};
 
-use super::{GABLE_EPS, MARKER_EPS, OwnError, clad_gables, piece_plane};
+use super::part::clad_gables;
+use super::{GABLE_EPS, MARKER_EPS, OwnError, piece_plane};
 
 /// A wall that says its direction and is no longer than this is drawn as
 /// a point: points are typed to the centimetre, so the mark and the corner
