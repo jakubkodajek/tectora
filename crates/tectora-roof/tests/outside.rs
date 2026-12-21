@@ -1752,8 +1752,8 @@ fn switched(name: &str, pts: &[(f64, f64)], over: &[f64], fig: &Figures) {
 /// `4·√3`. Eaves `9 + 7 + 4 + 1 + 4.5 + 1 + 6 = 32.5` (the south `y = -1`
 /// from the hip, the west `x = -2.25`, the walls without overhang `y = 6`
 /// and `x = 8` at 6, the bump's west strip, its north eave between the
-/// hips, the strip of `(8,6)-(7,6)`). Verges: south-west corner zone `y =
-/// -1` 1.25, `x = 8` below the house 1 and above it 2, the west strip at
+/// hips, the strip of `(8,6)-(7,6)`). Verges: south-west corner zone
+/// `y = -1` 1.25, `x = 8` below the house 1 and above it 2, the west strip at
 /// `y = 6` 2.25, the east plane's end `y = 7` 0.25, and the north strip's
 /// side `x = 7` from 6.25 to 8, under the bump's north strip from 6.25 to 7
 /// (a covered sloping side is a verge, D2) 1.75: `8.5·√2`. WallValleys: the
@@ -1761,8 +1761,8 @@ fn switched(name: &str, pts: &[(f64, f64)], over: &[f64], fig: &Figures) {
 /// the north strip against the bump's east plane on `x = 7`, 0.25: `√2`.
 /// Roofed twice: under the east plane 0.21875, under the north strip's
 /// corner triangle `(7,6.25) (7,7) (7.75,7)` 0.28125: 0.5. Plan `48.75`
-/// inside, `28.75` once outside, so the area is `(48.75 + 28.75 + 0.5)·√2
-/// = 78·√2`.
+/// inside, `28.75` once outside, so the area is
+/// `(48.75 + 28.75 + 0.5)·√2 = 78·√2`.
 #[test]
 fn a_bump_the_sweep_refuses_is_built_from_the_definition_in_every_pose() {
     let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
