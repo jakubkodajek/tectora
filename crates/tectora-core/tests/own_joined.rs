@@ -5958,6 +5958,98 @@ fn a_raised_end_over_a_dormers_overhang_has_no_foot_and_keeps_the_finding() {
     }
 }
 
+/// MODEL-020 (the harness job 34089, review own-core-48 MATH-003): a face
+/// that lies above a raised end, by however little, is no roof under it,
+/// so the end is not a valley where another dormer's face passes a few
+/// millimetres above it. An L house (10 x 8 m with a wing to y = 13 west of
+/// x = 5) at 30 degrees from 3 m (t = tan 30): south plane `3 + t y`. Gable
+/// dormer 1, front from F = (4.349, 2.453) to (6.348, 2.383) (w = 2.000225
+/// m wide, u along it), cheeks at 55 degrees (s = tan 55) from 4.958 m,
+/// running north; dormer 2 is dormer 1 drawn 0.5 m back along its run and
+/// 0.5 mm aside, one surface with it. Dormer 1's west plane `4.958 + s d`
+/// (d the distance from its west cheek along u) ends on its host, the
+/// south plane carried on past the ridge, from where it comes off dormer
+/// 3's north cheek face `4.738 + s (6.883 - y)`, (5.426516, 5.768114,
+/// 6.330222), to its ridge d = w / 2, (5.469214, 5.865259, 6.386309). There
+/// it stands above the roof: dormer 4's south cheek face `5.138 + s (y -
+/// 4.983)` passes 1 to 7 mm above part of it and is no roof under it. No
+/// valley lies within 2 mm of that stretch, in every pose. Before, 5.5 to
+/// 7.8 mm of it were valleys, by the pose.
+#[test]
+fn a_raised_end_under_another_dormers_face_millimetres_above_is_no_valley_in_every_pose() {
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 30.0, 3.0, 0.0),
+        (10.0, 0.0, 30.0, 3.0, 0.0),
+        (10.0, 8.0, 30.0, 3.0, 0.0),
+        (5.0, 8.0, 30.0, 3.0, 0.0),
+        (5.0, 13.0, 30.0, 3.0, 0.0),
+        (0.0, 13.0, 30.0, 3.0, 0.0),
+    ];
+    let (a0, a1) = (4.677274429177403, 1.5356817755876095);
+    let gable = |f: (f64, f64), g: (f64, f64), h: f64, o: f64, d: (f64, f64)| -> Vec<DormerWall> {
+        vec![
+            (f.0, f.1, 55.0, h, o, Some(d.0)),
+            (f.0, f.1, 90.0, h, o, None),
+            (g.0, g.1, 55.0, h, o, Some(d.1)),
+        ]
+    };
+    let pi = std::f64::consts::PI;
+    let d0 = gable((2.346, 2.523), (4.345, 2.453), 4.958, 0.0, (a0, a1));
+    let d1 = gable((4.349, 2.453), (6.348, 2.383), 4.958, 0.0, (a0, a1));
+    let d2 = gable((4.331, 1.953), (6.33, 1.883), 4.958, 0.0, (a0, a1));
+    let d3 = gable((5.574, 4.683), (5.574, 6.683), 4.738, 0.2, (0.0, pi));
+    let d4 = gable((5.274, 5.183), (5.274, 6.683), 5.138, 0.2, (0.0, pi));
+    let p = job_of(
+        &[house],
+        &[
+            (&d0, (4.345, 2.453)),
+            (&d1, (6.348, 2.383)),
+            (&d2, (6.33, 1.883)),
+            (&d3, (5.574, 6.683)),
+            (&d4, (5.274, 6.683)),
+        ],
+    );
+    // The end by hand: on the west plane at d, on the host z = 3 + t y.
+    let (t, s) = (30f64.to_radians().tan(), 55f64.to_radians().tan());
+    let (f, g): ((f64, f64), (f64, f64)) = ((4.349, 2.453), (6.348, 2.383));
+    let w = ((g.0 - f.0) * (g.0 - f.0) + (g.1 - f.1) * (g.1 - f.1)).sqrt();
+    let u = ((g.0 - f.0) / w, (g.1 - f.1) / w);
+    let end = |d: f64| {
+        let z = 4.958 + s * d;
+        let y = (z - 3.0) / t;
+        let k = (y - f.1 - d * u.1) / u.0;
+        (f.0 + d * u.0 - k * u.1, y, z)
+    };
+    // Where it comes off dormer 3's north cheek face.
+    let off = |d: f64| end(d).2 - (4.738 + s * (6.883 - end(d).1));
+    let (mut lo, mut hi) = (0.0, w / 2.0);
+    for _ in 0..100 {
+        let m = (lo + hi) / 2.0;
+        if off(lo) * off(m) <= 0.0 {
+            hi = m;
+        } else {
+            lo = m;
+        }
+    }
+    let (a, b) = (end(lo), end(w / 2.0));
+    assert!((a.0 - 5.426516).abs() < 1e-6 && (a.1 - 5.768114).abs() < 1e-6);
+    assert!((b.0 - 5.469214).abs() < 1e-6 && (b.2 - 6.386309).abs() < 1e-6);
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let geo = generate_project(&q).expect("the own core calculates the roof");
+        let (pa, pb) = (posed_point((a.0, a.1), pose), posed_point((b.0, b.1), pose));
+        let on = near_segment(&geo, [pa.0, pa.1, a.2], [pb.0, pb.1, b.2], 2e-3);
+        assert!(
+            !on.contains_key("K") && on.contains_key("OS"),
+            "{pose}: {on:?}"
+        );
+    }
+}
+
 /// MODEL-018 (review own-core-46 MATH-001; the harness job 14649): a line
 /// of a face that is built is booked; a face of another dormer that is one
 /// surface as drawn with it does not hide it. A hip house of 14 x 7 m at

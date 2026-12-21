@@ -2805,8 +2805,12 @@ side away from the dormer's own face (`SIDE_PROBE`), so a face that ends
 on the line counts where it lies on that side and never on the dormer's,
 and neither the height nor the name depends on the pose (`MODEL-012`).
 The roof under the end is the roof below it: a face that lies above the
-end there by more than `DRAWN_EPS` (another dormer's overhang over it)
-is no roof under it (decided; the harness job 43425: a shed dormer's end
+end there, by however little (another dormer's overhang or face over
+it), is no roof under it (decided; the harness job 34089: another
+dormer's cheek face 1 to 7 mm above a raised end made 5.5 to 7.8 mm of
+it valleys, by the pose;
+`own_joined.rs::a_raised_end_under_another_dormers_face_millimetres_above_is_no_valley_in_every_pose`;
+the harness job 43425: a shed dormer's end
 under the cheek overhangs of a second shed dormer standing on its roof,
 0.218 m above it, was named a valley over a foot 3.02 m high; it is a
 verge, and the finding is the end's 3.022023 m above the west plane;
@@ -3012,6 +3016,7 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_dormer_end_under_another_dormers_overhang_is_a_verge_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::two_dormers_sharing_a_raised_end_both_get_the_finding_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_end_over_a_dormers_overhang_has_no_foot_and_keeps_the_finding`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_end_under_another_dormers_face_millimetres_above_is_no_valley_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_above_another_dormers_face_is_measured_on_it_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_whose_roof_is_nowhere_wider_than_drawn_takes_nothing_and_says_so`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_without_roof_takes_nothing_of_another_dormers_lines`
