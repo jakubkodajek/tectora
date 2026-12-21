@@ -700,13 +700,25 @@ plane: its profile over `d_i(p) + v_i` from its eave line. The candidates
 over `p` are:
 
 - **Front**: `p` in front of wall `i` itself, `0 ≤ s_i ≤ len_i` and
-  `-v_i ≤ d_i ≤ 0`. The strip is exactly as long as its wall: at an inside
-  corner and at a joint in line it ends at the wall's end, whatever the
-  neighbour is, and whether or not the neighbour has a side in the eave
-  outline.
+  `-v_i ≤ d_i ≤ 0`. Outside the walls the strip is exactly as long as its
+  wall: at an inside corner and at a joint in line it ends at the wall's
+  end, whatever the neighbour is, and whether or not the neighbour has a
+  side in the eave outline. The band carried past a wall's end (above)
+  lies over the walls' roof, not outside the walls; at a joint in line it
+  is empty, since nothing of the walls' roof lies in front of the
+  neighbour.
 - **Corner**: round an outside corner of walls `i` and `k`, in front of
   neither and within both eave lines (`-v_i ≤ d_i ≤ 0`, `-v_k ≤ d_k ≤ 0`),
-  whether or not `i` or `k` has a side in the eave outline.
+  whether or not `i` or `k` has a side in the eave outline. Round an
+  outside corner sharper than a right angle the zone is past both walls'
+  ends (`s_i ≥ len_i`, `s_k ≤ 0`) and within both eave lines (`d_i ≥
+  -v_i`, `d_k ≥ -v_k`), with no bound "in front of both wall lines", so
+  that it covers the eave outline's corner (decided 2026-12-21, overhang
+  direct4 D4; not built: such roofs are out of the scope below).
+- At an inside corner that is not a right angle, each strip goes on past
+  its wall's end to the neighbour's wall line, so that the Fronts cover
+  the eave outline's region there (decided 2026-12-21, overhang direct4
+  D4; not built: such roofs are out of the scope below).
 - Round an outside corner (Front of either wall, and Corner) only the lower
   of the two planes is a candidate: the hip; where the two are not level on
   the wall corner the lower one also lies in front of the neighbour and of the walls of its
@@ -730,7 +742,9 @@ A candidate plane `i` is a surface over `p` if and only if
    two). A point `p` of the region is joined if a path in plan leads from
    `p` to the wall line of a wall of the run just inside which that wall
    carries the plane (always on a plate; otherwise the overhang would be
-   the lower end of a plane that is not there); the path stays in the
+   the lower end of a plane that is not there; the hip clause below can
+   join a Front of a run that carries its plane nowhere, and such a roof
+   is not decided: undecided, refused, (b)); the path stays in the
    region, and at each of its points rule 1 holds for a candidate plane of
    the run there. The path need not
    follow the fall line: it may go round a corner piece or along the run.
@@ -794,9 +808,10 @@ How such a roof is built is not decided; a notice for an overhang left
 without roof (`MODEL-024`) and one continuous rule for a plane that ends
 square under or beside another are open.
 
-**Scope of the first switch** (overhang-build). Built from this definition,
-with the walls' roof inside, are roofs on which every wall is an eave wall
-with length, every profile segment rises, no wall yields or is drawn
+**Scope of the first switch** (overhang-build). The direct construction
+builds this definition, with the walls' roof inside, for roofs on which
+every wall is an eave wall with length, every profile segment rises and
+its overhang lies on its profile, no wall yields or is drawn
 without length, there is more than one eave height (eaves apart by more
 than `DRAWN_EPS`), no overhang reaches a wall or a facing eave line or the
 strip of a wall facing it (`MODEL-002`'s closure and every touch), and every
@@ -805,13 +820,9 @@ more than `DRAWN_EPS`, or planes at one height over the corner) and has
 one pitch (the two walls' profiles alike above their eaves: whether
 `MODEL-008` asks its question on the wall lines or on the eave lines where
 pitches differ and eaves are apart is not decided), no outside corner is
-sharper than a right angle (its Corner zone meets the two Fronts only in
-the wall corner, and the plan past the first wall's end behind the second's
-wall line is no wall's candidate, while the roof of the eave outline covers
-both: not decided), and every inside corner with an overhang is a right
-angle (at any other angle each strip, ending at its wall's end, reaches past
-the other's eave line, where the roof of the eave outline ends: not
-decided; both scoped out 2026-12-21, overhang direct3). Gables with
+sharper than a right angle, and every inside corner with an overhang is a
+right angle (both scoped out 2026-12-21, overhang direct3: the Corner zone
+and the strips at such corners above are decided, D4, but not built). Gables with
 an overhang, half-hips, walls without length, leaning walls, priority,
 courtyards, closed or touching recesses, and the joints of the second kind
 above keep the construction of the paragraphs below until their own rule is
@@ -824,25 +835,41 @@ definition does not decide it (undecided: refused, above) that
 construction's refusal stays, and so does every other refusal (for the
 input, for the work bound). Everywhere else that construction's roof
 stays, so no figure a user has relied on moves (first switch, 2026-12-21,
-overhang direct3 and direct4).
+overhang direct3 and direct4). On the generated plates of the gate
+(38,237 in this scope) the two give the same roof on 17,960; the sweep's
+differs from the definition outside the walls on 11,178, inside them on
+576 and in the lines only on 5,579, and stays; the sweep refuses 2,944,
+of which 2,267 are built from the definition and 677 stay refused (a);
+of 30,000 mixed roofs 128 are in scope and the one the sweep refuses
+stays refused (b).
 
 The surfaces over `p` are all such planes; plan roofed twice is where there
 are two or more. Nothing else is roof outside the walls: no plane in front
 of a wall without overhang, none past a wall's end other than round an
-outside corner, none beyond an eave line. Every boundary is a wall line, an
-eave line, a wall's end or a line where two planes are level, so the roof
-moves continuously with every drawn length; it jumps only at `DRAWN_EPS`
-and at `MODEL-002`'s closure, and no order, start wall or hand enters.
+outside corner (and the band carried over the walls' roof, which is not
+outside them), none beyond an eave line. Every boundary is a wall line, an
+eave line, a wall's end or a line where two planes are level, and no
+order, start wall or hand enters. The roof moves continuously with every
+drawn length but at `DRAWN_EPS`, at `MODEL-002`'s closure and where rule
+2 drops or joins a piece through a neck that becomes a side, or a plane
+ends square beside another that is not level with it: those roofs are
+the undecided ones above (a, b) and are refused.
 Rule 1 cannot be weakened to "what comes in under an edge stays": a plane
 that enters another's zone just above its edge crosses it a little further
 on and must end there, so if it stayed where it enters just below, the
 piece would jump at level entry. "Only what comes in under the edge of an
 overhang lies under it" is therefore no cut of its own: what it removed
 that is roof, rule 1 keeps, and what it should remove is rules 1 and 2.
-The oracle is `crates/tectora-roof/tests/support/outside.rs`; it calls no
-kernel code beyond the input and output types, and finds the fixpoint on a
-lattice of about 0.033 m, where a side shared over one lattice step stands
-for `BESIDE_EPS`.
+The test oracle is `crates/tectora-roof/tests/support/outside.rs`; it
+calls no kernel code beyond the input and output types, and finds the
+fixpoint on a lattice of about 0.033 m, where a side shared over one
+lattice step stands for `BESIDE_EPS`. It is a lattice approximation of
+this definition, not the definition: where a blocking piece narrows to a
+corner its lattice erodes, and the oracle can join two pieces through a
+point, as on 4/1/265 at `(7, 4)` and on the 54 plates of the gate where it
+differs far from the kernel (math review own-core-54, MATH-002). The
+exact recomputation of that review (polygons, rule 2 with point contact
+not joined) agrees with the direct construction on all of them.
 
 Where the paragraphs below, worded by labels (a wall that is passed, that
 stands back, its own strip, readings A and B), give a different roof, this
@@ -868,19 +895,20 @@ all: below `y = 2.5 - x` the surface is the south wall's plane round the
 outside corner, which is the back's plane, and above it the side's plane
 (eave 3.5) lies under the back's (eave 3) and goes.
 
-Built in steps; until a step is built its roofs keep the figures the
-kernel gives and the tests assert those:
+Built in steps. The direct construction builds all five for the roofs of
+its scope (above), and the first switch gives its roof where the sweep
+refuses one of them; on every other roof the sweep's figures stay and the
+tests assert those, until the sweep is replaced there:
 
 1. A strip is as long as its wall (the step of the eave outline at a
-   wall's end): not yet built.
+   wall's end).
 2. No foreign plane in a strip (nothing in front of a wall without
-   overhang or past a wall's end): not yet built.
+   overhang or past a wall's end).
 3. Each wall's own plane over its Front and Corner, point by point, from
-   its eave line: not yet built.
+   its eave line.
 4. Rules 1 and 2 instead of the cut of what does not come in under an
-   overhang's edge: not yet built.
-5. No whole-roof choice for a wall beside a short wall; the strips decide:
-   not yet built.
+   overhang's edge.
+5. No whole-roof choice for a wall beside a short wall; the strips decide.
 
 Where a roof whose eave is lower than that runs into such a wall at an
 inside corner it does not stop at the wall's eave line. It runs on under
@@ -2211,7 +2239,12 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_that_waits_is_passed_by_a_wall_that_stands_back_elsewhere`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::walls_of_one_line_come_in_alike_from_every_start`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_run_passed_round_an_inside_corner_comes_in_alike_from_every_start`
-- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_roof_above_a_walls_own_plane_over_its_wall_line_is_refused`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_roof_the_sweep_refuses_is_built_from_the_definition`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_roof_above_a_walls_own_plane_the_definition_leaves_undecided_is_refused`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_bump_the_sweep_refuses_is_built_from_the_definition_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_roof_whose_overhang_rule_2_leaves_bare_keeps_the_sweeps_refusal`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_roof_with_a_plane_its_walls_do_not_carry_keeps_the_sweeps_refusal`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_covered_sloping_side_of_a_lower_strip_from_the_definition_is_a_verge`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_roof_above_a_walls_own_plane_is_found_whichever_wall_labels_the_plane`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::an_overhang_whose_eave_is_above_the_roof_is_left_out`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_short_wall_whose_eave_the_roof_closes_below_has_no_overhang`
