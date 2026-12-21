@@ -521,7 +521,7 @@ Every geometric decision of the own core's kernel is made in
 | `DRAWN_EPS` | 5e-3 m | an overhang reaches a facing eave line or the facing wall (`MODEL-002`); two parallel faces are one plane as drawn where a line between them is at stake, and the eave line of a wall without length passes the corner of the two eave lines beside it (`MODEL-021`); an eave is lower than another only by more than this (`MODEL-017`); an eave or an overhang typed to the centimetre is up to half of one off |
 | `MARKER_LEN` | 1e-2 m | a wall that says its direction and is drawn no longer is a wall without length (`MODEL-021`, `tectora_core::own`) |
 
-The adapter `crates/tectora-core/src/own.rs` decides with these of its own,
+The adapter `crates/tectora-core/src/own/` decides with these of its own,
 each for one step it takes outside the kernel:
 
 | name | value | decides |
@@ -3667,7 +3667,7 @@ alone, before the buildings are joined.
 - Kind: decision
 - Source: owner decision 2026-12-17 (notice for a left-out overhang); `MODEL-017`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_wall_taken_without_its_overhang_is_named`
-- Oracle: `crates/tectora-core/src/own.rs::left_out_names_every_wall_of_the_group_of_a_lead`
+- Oracle: `crates/tectora-core/src/own/tests.rs::left_out_names_every_wall_of_the_group_of_a_lead`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_half_hip_above_the_roof_from_the_definition_keeps_its_overhang`
 
 ### MODEL-025 A face is reported once, with the outline it has without objects
@@ -3756,14 +3756,14 @@ mirrored and turned it was still booked).
 - Oracle: `crates/tectora-core/tests/engine_choice.rs::an_own_roof_with_objects_carries_no_warning`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_roof_line_is_whole_in_the_result_in_every_pose`
 - Oracle: `crates/tectora-core/tests/properties.rs::no_line_of_a_roof_is_given_in_pieces`
-- Oracle: `crates/tectora-core/src/own.rs::pieces_of_a_line_a_micrometre_apart_are_one_line`
-- Oracle: `crates/tectora-core/src/own.rs::a_piece_shorter_than_a_micrometre_joins_no_two_lines_at_an_angle`
-- Oracle: `crates/tectora-core/src/own.rs::a_line_is_measured_along_its_longest_piece`
-- Oracle: `crates/tectora-core/src/own.rs::pieces_of_a_line_micrometres_apart_are_one_line`
+- Oracle: `crates/tectora-core/src/own/tests.rs::pieces_of_a_line_a_micrometre_apart_are_one_line`
+- Oracle: `crates/tectora-core/src/own/tests.rs::a_piece_shorter_than_a_micrometre_joins_no_two_lines_at_an_angle`
+- Oracle: `crates/tectora-core/src/own/tests.rs::a_line_is_measured_along_its_longest_piece`
+- Oracle: `crates/tectora-core/src/own/tests.rs::pieces_of_a_line_micrometres_apart_are_one_line`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::valleys_meeting_at_a_dormer_top_are_valleys_in_every_pose`
-- Oracle: `crates/tectora-core/src/own.rs::a_piece_lying_over_another_is_not_joined_to_it`
+- Oracle: `crates/tectora-core/src/own/tests.rs::a_piece_lying_over_another_is_not_joined_to_it`
 - Oracle: `crates/tectora-roof/src/join.rs::pieces_of_a_valley_a_fraction_of_a_micrometre_apart_are_one_valley`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_line_no_longer_than_drawn_is_no_line_in_every_pose`
-- Oracle: `crates/tectora-core/src/own.rs::a_piece_overlapping_another_past_its_end_is_one_line_with_it`
+- Oracle: `crates/tectora-core/src/own/tests.rs::a_piece_overlapping_another_past_its_end_is_one_line_with_it`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_line_no_longer_than_drawn_is_no_line_of_a_plain_roof`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::pieces_of_a_line_that_overlap_are_one_line_in_every_pose`

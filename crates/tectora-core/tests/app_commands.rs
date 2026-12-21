@@ -856,7 +856,7 @@ fn a_changed_check_file_is_announced_as_check_changed() {
 
 /// INP-004 for Tectora's own roof core: `tectora-roof` counts its steps
 /// and is stopped only through the charge `own` hands it, so the kernel is
-/// called from `own.rs` alone, and every entry point there that calculates
+/// called from `own/` alone, and every entry point there that calculates
 /// goes through `generate_without_towers`, which runs the kernel metered by
 /// `work::charge`. A direct call of the kernel elsewhere, or an entry point
 /// around the meter, would keep a core busy for minutes on a hostile job
@@ -883,10 +883,10 @@ fn every_own_core_calculation_is_charged_to_the_work_bound() {
     ] {
         rs_files(&Path::new(ROOT).join(dir), &mut files);
     }
-    let own = Path::new(ROOT).join("crates/tectora-core/src/own.rs");
+    let own = Path::new(ROOT).join("crates/tectora-core/src/own");
     let mut bad = Vec::new();
     for f in &files {
-        if *f == own {
+        if f.starts_with(&own) {
             continue;
         }
         let src = std::fs::read_to_string(f).unwrap();
@@ -896,11 +896,21 @@ fn every_own_core_calculation_is_charged_to_the_work_bound() {
             }
         }
     }
-    let src = read("crates/tectora-core/src/own.rs");
-    let code: String = src
-        .lines()
-        .take_while(|l| l.trim() != "#[cfg(test)]")
-        .map(|l| format!("{l}\n"))
+    let mut sources: Vec<&PathBuf> = files
+        .iter()
+        .filter(|f| f.starts_with(&own) && !f.ends_with("tests.rs"))
+        .collect();
+    sources.sort();
+    let code: String = sources
+        .iter()
+        .flat_map(|f| {
+            std::fs::read_to_string(f)
+                .unwrap()
+                .lines()
+                .take_while(|l| l.trim() != "#[cfg(test)]")
+                .map(|l| format!("{l}\n"))
+                .collect::<Vec<_>>()
+        })
         .collect();
     // The body of each top-level function, by its name.
     let mut bodies: BTreeMap<String, (bool, String)> = BTreeMap::new();
@@ -926,7 +936,7 @@ fn every_own_core_calculation_is_charged_to_the_work_bound() {
     match bodies.get("generate_without_towers") {
         Some((_, body)) if body.contains(meter) => {}
         _ => bad.push(format!(
-            "own.rs: generate_without_towers does not call {meter}"
+            "own: generate_without_towers does not call {meter}"
         )),
     }
     // What does not calculate: the check of what the core covers.
@@ -938,9 +948,9 @@ fn every_own_core_calculation_is_charged_to_the_work_bound() {
         }
         entries += 1;
         if !body.contains("generate_without_towers(") {
-            bad.push(format!("own.rs: pub fn {name} calculates around the meter"));
+            bad.push(format!("own: pub fn {name} calculates around the meter"));
         }
     }
-    assert!(entries >= 2, "the scan found no entry points in own.rs");
+    assert!(entries >= 2, "the scan found no entry points in own/");
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

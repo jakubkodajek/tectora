@@ -1,0 +1,314 @@
+use super::*;
+use crate::model::DEFAULT_MATERIAL;
+
+/// MODEL-025: pieces of one line whose ends the join leaves under a
+/// micrometre apart are one line. The pieces are those of a left verge
+/// a 5000-case property run found: a piece 1.4 mm long from
+/// (2.649, 6, 6.030347) and one 0.33 m long from (2.648, 6, 6.029347),
+/// both falling 0.99931 m per metre in x; the first ends 0.49 µm from
+/// where the second starts (Δx = Δz = 3.4e-7). By hand the line is
+/// one, from (2.649, 6, 6.030347) to (2.416339, 6, 5.797845), 0.328920
+/// m long (√(0.232661² + 0.232502²)). Before, ends were one only within
+/// `POINT_EPS`, so the verge stayed two lines.
+#[test]
+fn pieces_of_a_line_a_micrometre_apart_are_one_line() {
+    let verge = |a: [f64; 3], b: [f64; 3]| RoofLine {
+        kind: LineKind::Verge,
+        a,
+        b,
+        side: Some(crate::result::VergeSide::Left),
+    };
+    let lines = vec![
+        verge(
+            [2.649, 6.0, 6.030346896951439],
+            [2.6479996555115672, 6.0, 6.029347241677382],
+        ),
+        verge(
+            [2.6480000000000006, 6.0, 6.02934689695144],
+            [2.4163387537239864, 6.0, 5.797845259952961],
+        ),
+    ];
+    let whole = whole_roof_lines(lines);
+    assert_eq!(whole.len(), 1, "{whole:?}");
+    let l = &whole[0];
+    let (lo, hi) = if l.a[0] < l.b[0] {
+        (l.a, l.b)
+    } else {
+        (l.b, l.a)
+    };
+    assert!((hi[0] - 2.649).abs() < 1e-9 && (lo[0] - 2.4163387537239864).abs() < 1e-9);
+    assert!((l.length() - 0.232661f64.hypot(0.232502)).abs() < 1e-5);
+}
+
+/// MODEL-025: a piece shorter than a micrometre lies on every line
+/// through its end, so it joins one line and never two lines that
+/// meet at an angle. Eaves (0,0,0)–(1,0,0) and (1,0,0)–(1,1,0) meet at
+/// a right angle; a piece 0.71 µm long from (1,0,0) to
+/// (1 + 5e-7, 5e-7, 0) lies within 5e-7 of both. By hand: two lines,
+/// the piece taken by one of them; neither runs from (0,0,0) to
+/// (1,1,0) and they are 2 m long in all to within a micrometre (the
+/// piece joined to the first eave makes it 1.0000005 m).
+/// Before (a seeded job, 2026-12-19) such a piece joined two pieces
+/// of an eave at an angle into one line 0.40 m short.
+#[test]
+fn a_piece_shorter_than_a_micrometre_joins_no_two_lines_at_an_angle() {
+    let eave = |a: [f64; 3], b: [f64; 3]| RoofLine::new(LineKind::Eave, a, b);
+    let lines = vec![
+        eave([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
+        eave([1.0, 0.0, 0.0], [1.0, 1.0, 0.0]),
+        eave([1.0, 0.0, 0.0], [1.0 + 5e-7, 5e-7, 0.0]),
+    ];
+    let whole = whole_roof_lines(lines);
+    assert_eq!(whole.len(), 2, "{whole:?}");
+    let total: f64 = whole.iter().map(RoofLine::length).sum();
+    assert!((total - 2.0).abs() < 1e-6, "{whole:?}");
+    for l in &whole {
+        let at = |p: [f64; 3], q: [f64; 3]| (p[0] - q[0]).hypot(p[1] - q[1]) < 1e-6;
+        let (o, c) = ([0.0, 0.0, 0.0], [1.0, 1.0, 0.0]);
+        assert!(
+            !(at(l.a, o) && at(l.b, c) || at(l.a, c) && at(l.b, o)),
+            "{whole:?}"
+        );
+    }
+}
+
+/// MODEL-025 (review own-core-43 MATH-005): a set of pieces is
+/// measured along its longest piece. Eaves (1,0,0)-(1,5e-7,0), a piece
+/// 0.5 µm long square to the line, then (0,0,0)-(1,0,0) and
+/// (1,0,0)-(2,0,0): by hand one line from (0,0,0) to (2,0,0), 2 m (the
+/// short piece lies within 0.5 µm of it). Measured along the first
+/// piece every end of the two others lies at 0 on it, and the line was
+/// MODEL-018, MODEL-012 (review own-core-51 MATH-001 follow-up; the
+/// harness job 28353, a verge of 6.3 mm crossing a raised end near its
+/// upright face was `WS` in one pose and a verge in another): a verge is
+/// against the upright face under a raised end only where it runs along
+/// it. The face under the end (0, 0, 6)-(1, 0, 6) stands down to z = 5.
+/// A verge from (0.498, -0.002, 5.5) to (0.502, 0.002, 5.504), 6.9 mm
+/// long and within 2 mm of the face at both ends but crossing it at 45
+/// degrees in plan, stays a verge; the same verge along the face, from
+/// (0.4, 0.001, 5.5) to (0.6, 0.001, 5.6), 1 mm from it and 0.4 to 0.5 m
+/// below its top, is a wall abutment over all of its 0.2236 m.
+#[test]
+fn a_verge_crossing_a_raised_ends_face_is_not_against_it() {
+    use tectora_roof::LineKind as K;
+    let line = |kind: K, a: [f64; 3], b: [f64; 3]| tectora_roof::Line {
+        kind,
+        a,
+        b,
+        walls: [None, None],
+    };
+    let end = line(K::Eave, [0.0, 0.0, 6.0], [1.0, 0.0, 6.0]);
+    let face = vec![
+        [0.0, 0.0, 6.0],
+        [1.0, 0.0, 6.0],
+        [1.0, 0.0, 5.0],
+        [0.0, 0.0, 5.0],
+    ];
+    let faces = [(1, end, face)];
+    let across = line(K::VergeLeft, [0.498, -0.002, 5.5], [0.502, 0.002, 5.504]);
+    let got = against_faces(vec![(2, across.clone(), false)], &faces);
+    assert!(got.len() == 1 && got[0].1 == across, "{got:?}");
+    let along = line(K::VergeLeft, [0.4, 0.001, 5.5], [0.6, 0.001, 5.6]);
+    let got = against_faces(vec![(2, along.clone(), false)], &faces);
+    assert!(
+        got.len() == 1
+            && got[0].1.kind == K::WallValley
+            && (got[0].1.length() - along.length()).abs() < 1e-9,
+        "{got:?}"
+    );
+}
+
+/// that piece, 0.5 µm.
+#[test]
+fn a_line_is_measured_along_its_longest_piece() {
+    let eave = |a: [f64; 3], b: [f64; 3]| RoofLine::new(LineKind::Eave, a, b);
+    let lines = vec![
+        eave([1.0, 0.0, 0.0], [1.0, 5e-7, 0.0]),
+        eave([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
+        eave([1.0, 0.0, 0.0], [2.0, 0.0, 0.0]),
+    ];
+    let whole = whole_roof_lines(lines);
+    assert_eq!(whole.len(), 1, "{whole:?}");
+    assert!((whole[0].length() - 2.0).abs() < 1e-9, "{whole:?}");
+}
+
+/// MODEL-025 (review own-core-43 MATH-007, seed 560): pieces of one
+/// line whose ends the join leaves micrometres apart are one line,
+/// within `PIECE_EPS`. Eaves (0,0,0)-(1,0,0) and (1.000002, 0.000002,
+/// 0)-(2, 0.000002, 0), their ends 2.8 µm apart and the second 2 µm off
+/// the first one's line: by hand one line from (0,0,0) to (2, 2e-6, 0),
+/// 2 m to a micrometre. Ends 1.26 µm apart were two lines in some poses.
+#[test]
+fn pieces_of_a_line_micrometres_apart_are_one_line() {
+    let eave = |a: [f64; 3], b: [f64; 3]| RoofLine::new(LineKind::Eave, a, b);
+    let lines = vec![
+        eave([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
+        eave([1.000002, 0.000002, 0.0], [2.0, 0.000002, 0.0]),
+    ];
+    let whole = whole_roof_lines(lines);
+    assert_eq!(whole.len(), 1, "{whole:?}");
+    assert!((whole[0].length() - 2.0).abs() < 1e-6, "{whole:?}");
+}
+
+/// MODEL-025 (review own-core-43 mutant O07): a piece that lies over
+/// another rather than going on from its end is not joined to it.
+/// Eaves (0,0,0)-(1,0,0) and (0,0,0)-(0.5,0,0): two lines, 1 m and
+/// 0.5 m (the second is a double the join left, not a piece of the
+/// first), not one line of 1 m.
+#[test]
+fn a_piece_lying_over_another_is_not_joined_to_it() {
+    let eave = |a: [f64; 3], b: [f64; 3]| RoofLine::new(LineKind::Eave, a, b);
+    let lines = vec![
+        eave([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
+        eave([0.0, 0.0, 0.0], [0.5, 0.0, 0.0]),
+    ];
+    let whole = whole_roof_lines(lines);
+    assert_eq!(whole.len(), 2, "{whole:?}");
+    let total: f64 = whole.iter().map(RoofLine::length).sum();
+    assert!((total - 1.5).abs() < 1e-12, "{whole:?}");
+}
+
+/// MODEL-025 (review own-core-45 MATH-002, the harness job 12886): a
+/// piece that overlaps another and goes on past its end is one line
+/// with it, from the one's far end to the other's. Eaves
+/// (0,0,0)-(1,0,0) and (0.9995,0.000007,0)-(1.003,0.000007,0), 7 µm
+/// beside its line and overlapping it by 0.5 mm: one line from x = 0
+/// to 1.003, 1.003 m long (by hand: the union of [0, 1] and
+/// [0.9995, 1.003]); not a line of 1 m and one of 3.5 mm, which the
+/// stub rule would then drop. The same with the pieces the other way
+/// round and in the other order.
+#[test]
+fn a_piece_overlapping_another_past_its_end_is_one_line_with_it() {
+    let eave = |a: [f64; 3], b: [f64; 3]| RoofLine::new(LineKind::Eave, a, b);
+    let long = ([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+    let short = ([0.9995, 0.000_007, 0.0], [1.003, 0.000_007, 0.0]);
+    for lines in [
+        vec![eave(long.0, long.1), eave(short.0, short.1)],
+        vec![eave(short.1, short.0), eave(long.1, long.0)],
+    ] {
+        let whole = whole_roof_lines(lines);
+        assert_eq!(whole.len(), 1, "{whole:?}");
+        assert!((whole[0].length() - 1.003).abs() < 1e-9, "{whole:?}");
+    }
+}
+
+/// MATH-005, MODEL-025: a plan with many holes is cut into outlines
+/// without any, however many there are. A strip 201 × 1 m with 100
+/// holes 1 × 0.5 m in a row (one in every other metre) has
+/// 201 − 100 · 0.5 = 151 m² of plan: its outlines cover that and no
+/// more, in at least 101 pieces (one between each two holes). Before, a plan was cut no more than 64 deep and an outline
+/// with holes left was taken whole, holes filled.
+#[test]
+fn a_plan_with_a_hundred_holes_is_cut_into_outlines_without_holes() {
+    let ring = |pts: Vec<(f64, f64)>| geo::LineString::from(pts);
+    let holes: Vec<geo::LineString<f64>> = (0..100)
+        .map(|k| {
+            let x = 2.0 * k as f64 + 0.5;
+            ring(vec![(x, 0.25), (x, 0.75), (x + 1.0, 0.75), (x + 1.0, 0.25)])
+        })
+        .collect();
+    let plan = geo::Polygon::new(
+        ring(vec![(0.0, 0.0), (201.0, 0.0), (201.0, 1.0), (0.0, 1.0)]),
+        holes,
+    );
+    // Its corners, as the footprints give them to put corners back on.
+    let corners: Vec<Point2> = std::iter::once(plan.exterior())
+        .chain(plan.interiors())
+        .flat_map(|r| r.0.iter().map(|c| Point2::new(c.x, c.y)))
+        .collect();
+    let outlines = outlines_of(&geo::MultiPolygon::new(vec![plan]), &corners);
+    let area: f64 = outlines.iter().map(|r| signed_area(r).abs()).sum();
+    // To the grid the plan overlay rounds its cuts to (AREA_EPS of it).
+    let tol = tectora_roof::predicates::AREA_EPS * 151.0;
+    assert!((area - 151.0).abs() <= tol, "{area}");
+    assert!(outlines.len() >= 101, "{}", outlines.len());
+}
+
+/// MATH-001 (own-core-40), MODEL-025: a hole without area (three
+/// corners on one line, or off it by rounding: a slit where two
+/// buildings' lines meet) is no hole: the plan is the square
+/// 4 × 4 = 16 m² it was, less at most the slit's 2e-9 m², and is not
+/// refused. Before, the cut through the slit left it in one half and
+/// the plan was refused by name.
+#[test]
+fn a_hole_without_area_is_no_hole_of_the_footprint() {
+    let ring = |pts: Vec<(f64, f64)>| geo::LineString::from(pts);
+    for slit in [
+        vec![(1.0, 1.0), (3.0, 3.0), (2.5, 2.5)],
+        vec![(1.0, 2.0), (3.0, 2.0), (1.5, 2.0)],
+        // On y = x - 0.998 to 1e-8, on either side of it.
+        vec![(1.8225, 0.8245), (2.2472, 1.2492), (2.187, 1.18900001)],
+        vec![(1.8225, 0.8245), (2.2472, 1.2492), (2.187, 1.18899999)],
+        vec![(1.8225, 0.8245), (2.187, 1.18900001), (2.2472, 1.2492)],
+    ] {
+        let plan = geo::Polygon::new(
+            ring(vec![(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)]),
+            vec![ring(slit.clone())],
+        );
+        let corners: Vec<Point2> = std::iter::once(plan.exterior())
+            .chain(plan.interiors())
+            .flat_map(|r| r.0.iter().map(|c| Point2::new(c.x, c.y)))
+            .collect();
+        let outlines = outlines_of(&geo::MultiPolygon::new(vec![plan]), &corners);
+        let area: f64 = outlines.iter().map(|r| signed_area(r).abs()).sum();
+        assert!((area - 16.0).abs() <= 1e-9, "{slit:?}: {area}");
+    }
+}
+
+fn part(overhangs: &[f64]) -> RoofPart {
+    RoofPart {
+        height: None,
+        name: "A".into(),
+        edges: overhangs
+            .iter()
+            .enumerate()
+            .map(|(i, &overhang)| EdgeDef {
+                start: Point2::new(i as f64, (i * i) as f64),
+                pitch_deg: 30.0,
+                eave_height: 3.0,
+                overhang,
+                half_hip: None,
+                breaks: Vec::new(),
+                priority: 0,
+                direction_rad: None,
+                clad: false,
+                source: None,
+                material: DEFAULT_MATERIAL,
+            })
+            .collect(),
+    }
+}
+
+/// MODEL-024: a lead wall in `without_overhang` names every wall of
+/// its group, as edges of the part, turned for a part drawn the other
+/// way round; a wall of the group given no overhang is not named.
+#[test]
+fn left_out_names_every_wall_of_the_group_of_a_lead() {
+    // Kernel walls 1, 2 and 4 are one wall to the kernel, lead 1.
+    let roof = Roof {
+        lead: vec![0, 1, 1, 3, 1, 5],
+        without_overhang: vec![1],
+        ..Roof::default()
+    };
+    let p = part(&[0.5, 0.5, 0.3, 0.5, 0.0, 0.5]);
+    let w = left_out(&p, false, &roof).expect("walls are named");
+    assert_eq!(w.kind, WarningKind::OverhangLeftOut);
+    assert_eq!(w.edges, vec![1, 2]);
+    assert_eq!(w.value, 0.5);
+    // Turned round, kernel wall k is edge 5 - k: walls 1, 2, 4 are
+    // edges 4, 3, 1; edge 1 has no overhang here.
+    let p = part(&[0.5, 0.0, 0.5, 0.25, 0.4, 0.5]);
+    let w = left_out(&p, true, &roof).expect("walls are named");
+    assert_eq!(w.edges, vec![3, 4]);
+    assert_eq!(w.value, 0.4);
+    // Nothing left out, or only walls without an overhang: no notice.
+    assert!(left_out(&p, true, &Roof::default()).is_none());
+    let p = part(&[0.5, 0.0, 0.0, 0.5, 0.0, 0.5]);
+    assert!(left_out(&p, false, &roof).is_none());
+    // A lead out of range names nothing and does not panic.
+    let stray = Roof {
+        without_overhang: vec![9],
+        ..Roof::default()
+    };
+    assert!(left_out(&p, false, &stray).is_none());
+}
