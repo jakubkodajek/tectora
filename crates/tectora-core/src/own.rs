@@ -2424,7 +2424,7 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
     }
     // The stretches of the dormers' ends that the finding names, with
     // their heights.
-    let mut raised: Vec<(usize, tectora_roof::Line, f64)> = Vec::new();
+    let mut raised: Vec<(usize, Vec<Raised>)> = Vec::new();
     // The upright faces under them that stand more than `DRAWN_EPS` high:
     // part, end line and face.
     let mut faces_up: Vec<(usize, tectora_roof::Line, Vec<[f64; 3]>)> = Vec::new();
@@ -2437,7 +2437,7 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
             &joined.pieces,
         );
         let home = dormer_hosts[d].part;
-        for (line, gable, h) in pieces {
+        for (line, gable, h, over) in pieces {
             // The finding is told and measured on the roof the end is
             // built over, where it stands above it over more than is
             // drawn: a stretch shorter than `DRAWN_EPS` is a stub of the
@@ -2445,7 +2445,7 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
             // own-core-43 MATH-006).
             if h > 0.0 && line.length() > DRAWN_EPS + SURFACE_EPS {
                 raised_by[d] = raised_by[d].max(h);
-                raised.push((d, line.clone(), h));
+                raised.push((d, over));
             }
             if h > 0.0 && matches!(line.kind, K::Eave | K::ShedTop) {
                 // A level end on the wall of another dormer that stands
@@ -2481,14 +2481,37 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
     }
     // Two dormers in one surface share an end where both their faces end
     // on it, and the join books it once, with one of them: the finding
-    // goes to each dormer whose own face ends there (MODEL-020), its own
-    // roof as drawn reaching the stretch at both of its ends, with the
-    // end's height above the roof under it.
-    for (e, end, h) in &raised {
-        for (d, roof) in dormer_roofs.iter().enumerate() {
-            crate::work::tick(roof.faces.len());
-            if d != *e && *h > raised_by[d] && [end.a, end.b].iter().all(|v| reaches(roof, *v)) {
-                raised_by[d] = *h;
+    // goes to each dormer (with roof) for the part its own end, the dormer
+    // taken alone above its own host, shares with the raised stretches
+    // (within `DRAWN_EPS` in plan and height, over more than `DRAWN_EPS`):
+    // the greatest height of the end over that part (MODEL-020, review
+    // own-core-51 MATH-003).
+    let own_ends: Vec<Vec<([f64; 3], [f64; 3])>> = dormer_roofs
+        .iter()
+        .zip(&dormer_hosts)
+        .enumerate()
+        .map(|(d, (roof, host))| {
+            let with_roof = by_itself.get(d).is_some_and(|&(above, _)| above > ROOF_EPS);
+            if with_roof {
+                ends_on_host(roof, host.plane)
+            } else {
+                Vec::new()
+            }
+        })
+        .collect();
+    for (e, over) in &raised {
+        for (d, own) in own_ends.iter().enumerate() {
+            if d == *e {
+                continue;
+            }
+            crate::work::tick(own.len() * over.len());
+            for &(a, b, ha, hb) in over {
+                for &o in own {
+                    if let Some((lo, hi)) = shared_stretch((a, b), o) {
+                        let h = (ha + (hb - ha) * lo).max(ha + (hb - ha) * hi);
+                        raised_by[d] = raised_by[d].max(h);
+                    }
+                }
             }
         }
     }
@@ -2963,7 +2986,10 @@ type Solid<'a> = (usize, Vec<[f64; 3]>, &'a Roof, [f64; 3]);
 type Roofs<'a, 'b> = (&'b [Under<'a>], &'b [Solid<'a>], &'b [Under<'a>]);
 /// A stretch of a dormer's end line, the upright face under it where it
 /// lies above the roof, and how far above, m.
-type EndPiece = (tectora_roof::Line, Option<Vec<[f64; 3]>>, f64);
+type EndPiece = (tectora_roof::Line, Option<Vec<[f64; 3]>>, f64, Vec<Raised>);
+/// A stretch of a raised end over one plane: its ends and its heights
+/// above that plane there, m.
+type Raised = ([f64; 3], [f64; 3], f64, f64);
 
 /// A dormer's end line on its host plane put together from the pieces the
 /// join gave (each with its own kind), with those pieces.
@@ -3060,9 +3086,11 @@ fn above_roof(
     let (p, q) = (V2::new(a[0], a[1]), V2::new(b[0], b[1]));
     let as_is = || {
         if of.is_empty() {
-            vec![(line.clone(), None, 0.0)]
+            vec![(line.clone(), None, 0.0, Vec::new())]
         } else {
-            of.iter().map(|l| (l.clone(), None, 0.0)).collect()
+            of.iter()
+                .map(|l| (l.clone(), None, 0.0, Vec::new()))
+                .collect()
         }
     };
     let len = (q - p).len();
@@ -3311,6 +3339,7 @@ fn above_roof(
                     },
                     None,
                     0.0,
+                    Vec::new(),
                 ));
             }
             for l in of {
@@ -3326,6 +3355,7 @@ fn above_roof(
                         },
                         None,
                         0.0,
+                        Vec::new(),
                     ));
                 }
             }
@@ -3336,11 +3366,13 @@ fn above_roof(
             // breaks between.
             let mut gable = vec![s, e];
             let mut high = 0.0f64;
+            let mut over: Vec<Raised> = Vec::new();
             for k in (i..=j).rev() {
                 let (c0, c1, pl, _) = cut[k];
                 if let Some(pl) = pl {
                     let (r1, r0) = (roof_at(pl, c1), roof_at(pl, c0));
                     high = high.max(at(c1)[2] - r1[2]).max(at(c0)[2] - r0[2]);
+                    over.push((at(c0), at(c1), at(c0)[2] - r0[2], at(c1)[2] - r1[2]));
                     for r in [r1, r0] {
                         if gable.last().is_none_or(|x: &[f64; 3]| {
                             (x[0] - r[0]).hypot(x[1] - r[1]).hypot(x[2] - r[2]) > MARKER_EPS
@@ -3359,6 +3391,7 @@ fn above_roof(
                 },
                 (gable.len() >= 3).then_some(gable),
                 high,
+                over,
             ));
         }
         i = j + 1;
@@ -3366,29 +3399,85 @@ fn above_roof(
     out
 }
 
-/// A face of `roof` reaches the point `v`: within `DRAWN_EPS` of it in
-/// plan and in height.
-fn reaches(roof: &Roof, v: [f64; 3]) -> bool {
+/// Where the faces of a dormer's roof `roof` end on its host plane `host`:
+/// in each face, the stretch of the line in which its plane meets the host
+/// between the face's sides, where the face stands above the host on one
+/// side of it.
+fn ends_on_host(roof: &Roof, host: [f64; 3]) -> Vec<([f64; 3], [f64; 3])> {
+    let g = |v: &[f64; 3]| v[2] - (host[0] * v[0] + host[1] * v[1] + host[2]);
+    let mut out = Vec::new();
+    for f in &roof.faces {
+        let n = f.polygon.len();
+        crate::work::tick(n);
+        let mut at: Vec<[f64; 3]> = Vec::new();
+        for i in 0..n {
+            let (p, q) = (f.polygon[i], f.polygon[(i + 1) % n]);
+            let (gp, gq) = (g(&p), g(&q));
+            if gp.abs() <= SNAP_EPS {
+                at.push(p);
+            } else if gq.abs() > SNAP_EPS && (gp > 0.0) != (gq > 0.0) {
+                let w = gp / (gp - gq);
+                at.push([
+                    p[0] + (q[0] - p[0]) * w,
+                    p[1] + (q[1] - p[1]) * w,
+                    p[2] + (q[2] - p[2]) * w,
+                ]);
+            }
+        }
+        if at.len() < 2 || !f.polygon.iter().any(|v| g(v) > SNAP_EPS) {
+            continue;
+        }
+        // Along the line, in pairs.
+        let d = [at[1][0] - at[0][0], at[1][1] - at[0][1]];
+        let key = |v: &[f64; 3]| v[0] * d[0] + v[1] * d[1];
+        at.sort_by(|x, y| key(x).total_cmp(&key(y)));
+        at.dedup_by(|x, y| (x[0] - y[0]).hypot(x[1] - y[1]) <= SNAP_EPS);
+        for w in at.chunks(2) {
+            if let [x, y] = w {
+                out.push((*x, *y));
+            }
+        }
+    }
+    out
+}
+
+/// The stretch (0 to 1 along `a`) that the line `o` shares with the line
+/// `a`: within `DRAWN_EPS` of it in plan and in height at both ends of
+/// what they have side by side, longer than `DRAWN_EPS`.
+fn shared_stretch(a: ([f64; 3], [f64; 3]), o: ([f64; 3], [f64; 3])) -> Option<(f64, f64)> {
     use tectora_roof::predicates::{DRAWN_EPS, SURFACE_EPS};
     let tol = DRAWN_EPS + SURFACE_EPS;
-    let p = V2::new(v[0], v[1]);
-    roof.faces.iter().any(|f| {
-        let Some(pl) = piece_plane(&f.polygon) else {
-            return false;
+    let d = [a.1[0] - a.0[0], a.1[1] - a.0[1], a.1[2] - a.0[2]];
+    let dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    if dd.is_nan() || dd <= 0.0 {
+        return None;
+    }
+    let t = |v: [f64; 3]| {
+        ((v[0] - a.0[0]) * d[0] + (v[1] - a.0[1]) * d[1] + (v[2] - a.0[2]) * d[2]) / dd
+    };
+    let (t0, t1) = (t(o.0), t(o.1));
+    let (lo, hi) = (t0.min(t1).max(0.0), t0.max(t1).min(1.0));
+    if (hi - lo) * dd.sqrt() <= tol {
+        return None;
+    }
+    // How far the point of `a` at `s` lies from `o`, in plan and in height.
+    let e = [o.1[0] - o.0[0], o.1[1] - o.0[1]];
+    let ee = e[0] * e[0] + e[1] * e[1];
+    let apart = |s: f64| {
+        let p = [a.0[0] + d[0] * s, a.0[1] + d[1] * s, a.0[2] + d[2] * s];
+        let w = if ee > 0.0 {
+            (((p[0] - o.0[0]) * e[0] + (p[1] - o.0[1]) * e[1]) / ee).clamp(0.0, 1.0)
+        } else {
+            0.0
         };
-        if (pl[0] * v[0] + pl[1] * v[1] + pl[2] - v[2]).abs() > tol {
-            return false;
-        }
-        let n = f.polygon.len();
-        inside_plan(&f.polygon, Point2::new(v[0], v[1]))
-            || (0..n).any(|i| {
-                let (a, b) = (f.polygon[i], f.polygon[(i + 1) % n]);
-                let (a, b) = (V2::new(a[0], a[1]), V2::new(b[0], b[1]));
-                let d = b - a;
-                let t = ((p - a).dot(d) / d.dot(d)).clamp(0.0, 1.0);
-                (a + d * t - p).len() <= tol
-            })
-    })
+        let q = [
+            o.0[0] + e[0] * w,
+            o.0[1] + e[1] * w,
+            o.0[2] + (o.1[2] - o.0[2]) * w,
+        ];
+        (p[0] - q[0]).hypot(p[1] - q[1]) > tol || (p[2] - q[2]).abs() > tol
+    };
+    (!apart(lo) && !apart(hi)).then_some((lo, hi))
 }
 
 /// Of `lines` (part, line, whether it is a dormer's end line as named

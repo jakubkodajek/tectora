@@ -6880,3 +6880,142 @@ fn a_raised_end_on_a_higher_dormers_wall_is_an_abutment_as_far_as_it_stands_abov
         });
     }
 }
+
+/// The findings `DormerEndAboveRoof` of `g`, by dormer.
+fn end_findings(g: &[tectora_core::roof::RoofGeometry]) -> Vec<(Option<usize>, f64)> {
+    use tectora_core::check::WarningKind;
+    let mut end: Vec<(Option<usize>, f64)> = g
+        .iter()
+        .flat_map(|g| &g.warnings)
+        .filter(|w| w.kind == WarningKind::DormerEndAboveRoof)
+        .map(|w| (w.dormer, w.value))
+        .collect();
+    end.sort_by_key(|x| x.0);
+    end
+}
+
+/// MODEL-020 (decided, review own-core-51 MATH-003; the harness job 8115):
+/// the finding goes to a dormer for the part its own end, the dormer taken
+/// alone above its own host, shares with the raised stretches, not to a
+/// dormer whose roof merely reaches them. A hip house of 10 x 8 m at 35
+/// degrees from 3 m (t = tan 35): west plane `3 + t x`, north plane `3 + t
+/// (8 - y)`, east eave x = 10. Two dormers with hipped fronts, all walls at
+/// 45 degrees from 4.956 m, a 0.2 m front overhang, cheeks on y = 4.93 and
+/// 5.93, running east: A with its front on x = 2.804, B on x = 2.304. Their
+/// cheek faces are one surface: `4.956 + (y - 4.93)` and `4.956 + (5.93 -
+/// y)`. A stands on the north plane (its front is nearer the north eave than
+/// the west one): its south cheek ends on it, carried on, level on y_e =
+/// (2.974 + 8 t) / (1 + t) = 5.043890 at z_e = 5.069890, raised above the
+/// roof from where the end leaves the east plane to the eave x = 10, where
+/// it stands z_e - 3 = 2.069890 above it: A's finding. B stands on the west
+/// plane: taken alone its cheeks end on it, up to its apex on the ridge y =
+/// 5.43 at x = 2.456 / t = 3.507531, 3.5 m short of A's raised stretch; as
+/// built they run on as A's faces (one surface), so B's end is no end and
+/// B gets no finding, in every pose. Before, B got A's 2.069890: its roof
+/// planes, carried on, reached both ends of that stretch.
+#[test]
+fn a_dormer_whose_own_end_is_not_the_raised_stretch_gets_no_finding_in_every_pose() {
+    use std::f64::consts::PI;
+    let t = 35f64.to_radians().tan();
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 35.0, 3.0, 0.0),
+        (10.0, 0.0, 35.0, 3.0, 0.0),
+        (10.0, 8.0, 35.0, 3.0, 0.0),
+        (0.0, 8.0, 35.0, 3.0, 0.0),
+    ];
+    let hipped = |x: f64| -> Vec<DormerWall> {
+        vec![
+            (x, 5.93, 45.0, 4.956, 0.0, Some(PI)),
+            (x, 5.93, 45.0, 4.956, 0.2, None),
+            (x, 4.93, 45.0, 4.956, 0.0, Some(0.0)),
+        ]
+    };
+    let (a, b) = (hipped(2.804), hipped(2.304));
+    let p = job_of(&[house], &[(&a, (2.804, 4.93)), (&b, (2.304, 4.93))]);
+    let ye = (2.974 + 8.0 * t) / (1.0 + t);
+    let ze = 4.956 + (ye - 4.93);
+    assert!((ye - 5.043890).abs() < 1e-6 && (ze - 5.069890).abs() < 1e-6);
+    assert!((2.456 / t - 3.507531).abs() < 1e-6);
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let g = generate_project(&q).expect("the own core calculates the roof");
+        let end = end_findings(&g);
+        assert!(
+            end.len() == 1 && end[0].0 == Some(0) && (end[0].1 - (ze - 3.0)).abs() < 1e-6,
+            "{pose}: {end:?}, want only A at {}",
+            ze - 3.0
+        );
+    }
+}
+
+/// MODEL-020 (decided, review own-core-51 MATH-003; the harness job 67751):
+/// a dormer without roof (`DormerWithoutRoof`) never gets
+/// `DormerEndAboveRoof`. An L house (14 x 7 m with a wing to y = 12 west
+/// of x = 9) at 40 degrees from 3 m with 0.5 m overhangs (t = tan 40): the
+/// wing's east plane `3 + t (9.5 - x)`, its north eave outline y = 12.5.
+/// Gable dormer A, front on y = 4.563 from x = 3.841 to 5.841, cheeks at
+/// 55 degrees (s = tan 55) from 5.468 m with 0.2 m overhangs, running
+/// north: its west plane `5.468 + s (x - 3.641)` ends on the wing's east
+/// plane, carried on past its ridge, on x = (3 + 9.5 t - 5.468 + 3.641 s)
+/// / (s + t) = 4.720848 at 7.010184, level, to the wing's eave outline,
+/// where it stands 4.010184 above the roof: A's finding. Dormer B, A drawn
+/// 0.5 m south (front on y = 4.063) with a half-hip on its front from
+/// 6.068 m at 60 degrees, is one the core names without roof
+/// (`DormerWithoutRoof` 2.0, its front's width) and gets no
+/// `DormerEndAboveRoof`, in every pose. Before, B got A's 4.010184 as
+/// well.
+#[test]
+fn a_dormer_without_roof_gets_no_end_finding_in_every_pose() {
+    use std::f64::consts::FRAC_PI_2;
+    use tectora_core::check::WarningKind;
+    let (t, s) = (40f64.to_radians().tan(), 55f64.to_radians().tan());
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 40.0, 3.0, 0.5),
+        (14.0, 0.0, 40.0, 3.0, 0.5),
+        (14.0, 7.0, 40.0, 3.0, 0.5),
+        (9.0, 7.0, 40.0, 3.0, 0.5),
+        (9.0, 12.0, 40.0, 3.0, 0.5),
+        (0.0, 12.0, 40.0, 3.0, 0.5),
+    ];
+    let gable = |y: f64| -> Vec<DormerWall> {
+        vec![
+            (3.841, y, 55.0, 5.468, 0.2, Some(3.0 * FRAC_PI_2)),
+            (3.841, y, 90.0, 5.468, 0.2, None),
+            (5.841, y, 55.0, 5.468, 0.2, Some(FRAC_PI_2)),
+        ]
+    };
+    let (a, b) = (gable(4.563), gable(4.063));
+    let mut p = job_of(&[house], &[(&a, (5.841, 4.563)), (&b, (5.841, 4.063))]);
+    p.dormers[1].edges[1].half_hip = Some(tectora_core::model::HalfHip {
+        height: 6.068,
+        pitch_deg: 60.0,
+    });
+    let x = (3.0 + 9.5 * t - 5.468 + 3.641 * s) / (s + t);
+    let z = 5.468 + s * (x - 3.641);
+    assert!((x - 4.720848).abs() < 1e-6 && (z - 7.010184).abs() < 1e-6);
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let g = generate_project(&q).expect("the own core calculates the roof");
+        let without: Vec<Option<usize>> = g
+            .iter()
+            .flat_map(|g| &g.warnings)
+            .filter(|w| w.kind == WarningKind::DormerWithoutRoof)
+            .map(|w| w.dormer)
+            .collect();
+        assert_eq!(without, vec![Some(1)], "{pose}");
+        let end = end_findings(&g);
+        assert!(
+            end.len() == 1 && end[0].0 == Some(0) && (end[0].1 - (z - 3.0)).abs() < 1e-6,
+            "{pose}: {end:?}, want only A at {}",
+            z - 3.0
+        );
+    }
+}

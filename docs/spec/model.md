@@ -2832,7 +2832,17 @@ Finding and foot agree: every foot belongs to a raised end that the
 finding names. Where two dormers in one surface share an end (the join
 books it once, with one of them), the finding goes to each dormer whose
 own face ends there, the end's height measured above the foot of its own
-upright face (decided; review own-core-48 MATH-004: 583 harness dormers
+upright face: to a dormer for the part its own end (the dormer taken
+alone above its own host) shares with the raised stretches, within
+`DRAWN_EPS` in plan and height over more than `DRAWN_EPS`, the greatest
+height of the end over that part; a dormer without roof
+(`DormerWithoutRoof`) gets none (decided, review own-core-51 MATH-003:
+the harness job 8115, two dormers whose faces ended 3.5 m short of a
+raised stretch got its 2.069890 because their planes carried on reached
+it; the job 67751, a dormer without roof got 4.010184;
+`own_joined.rs::a_dormer_whose_own_end_is_not_the_raised_stretch_gets_no_finding_in_every_pose`,
+`own_joined.rs::a_dormer_without_roof_gets_no_end_finding_in_every_pose`)
+(decided; review own-core-48 MATH-004: 583 harness dormers
 had a foot and no finding;
 `own_joined.rs::two_dormers_sharing_a_raised_end_both_get_the_finding_in_every_pose`:
 a gable dormer above the ridge and the same dormer drawn 0.5 m further
@@ -3109,6 +3119,8 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::the_foot_of_a_dormer_end_is_asked_of_the_end_as_a_whole_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_dormer_end_under_another_dormers_overhang_is_a_verge_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::two_dormers_sharing_a_raised_end_both_get_the_finding_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_whose_own_end_is_not_the_raised_stretch_gets_no_finding_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_without_roof_gets_no_end_finding_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_end_over_a_dormers_overhang_has_no_foot_and_keeps_the_finding`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_end_under_another_dormers_face_millimetres_above_is_no_valley_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_above_another_dormers_face_is_measured_on_it_in_every_pose`
