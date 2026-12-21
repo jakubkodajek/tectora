@@ -819,7 +819,16 @@ eave wall beside it continues that verge. A gable with a half-hip
 `H`: outside the walls it is an eave wall with eave `H` and its overhang,
 the neighbours' planes wrap into its Front where they are lower (their
 side on its eave line below `H` is a verge), and its own level lower end
-is its eave (decided 2026-12-21, direct-gables G3, H2). Two gables round
+is its eave (decided 2026-12-21, direct-gables G3, H2). A half-hip whose
+plane lies above the walls' roof all along its wall line but not all over
+its Front (its height within one overhang below the top of the walls'
+roof there, so its triangle lies wholly in its overhang) is undecided (b)
+below: its walls carry its plane on no stretch of their wall line, and no
+rule joins a piece to a wall across its eave line; one that did would hold
+for half-hips alone, so such a roof is refused by name ("the roof outside
+the walls has a plane its walls do not carry"), and `roof()` keeps the
+sweep's answer or refusal (math review own-core-57, MATH-003: house `10 x
+6`, eaves 3, overhang 0.5, ridge 6.5, half-hips at 6 to 6.5). Two gables round
 one outside corner and a gable at an inside corner or in line with
 another wall (whose pieces would go on past its end over the walls' roof
 beside it, G2) are not built yet (direct-gables step 5).
@@ -861,6 +870,18 @@ name, where
 How such a roof is built is not decided; a notice for an overhang left
 without roof (`MODEL-024`) and one continuous rule for a plane that ends
 square under or beside another are open.
+
+Open (math review own-core-57, GAP-2, not fixed): on a gable-fronted bay
+wholly under the overhang of the higher eave beside it the sweep builds no
+roof over the bay's own walls. The house `[0, 10] x [0, 6]` at 45 degrees,
+south walls eave 4 and overhang 0.8, north eave 4 and 0.5, gables east
+and west 0.3; the bay `[3, 7] x [-0.4, 0]` with sides at eave 1 and
+overhang 0.8 and a gable front with overhang 0.3: the sweep gives
+110.269060 with the bay's faces only over `[2.2, 3] x [-0.7, 0]` (and
+alike east), no bay ridge; the definition gives 112.712821, the bay's
+faces over `[2.2, 5] x [-0.7, 0]`, WallValley `5.6·√2`. `roof()` returns
+the sweep's, as on every roof the sweep builds; the largest difference
+between the two found on the gable families (2.44 m²).
 
 **Scope of the first switch** (overhang-build). The direct construction
 builds this definition, with the walls' roof inside, for roofs on which
@@ -2320,6 +2341,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::half_hips_from_the_definition_are_eave_walls_at_their_height`
 - Oracle: `crates/tectora-roof/tests/outside.rs::roofs_in_front_of_a_gable_agree_with_the_oracle`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_ridge_within_drawn_of_a_gables_end_from_the_definition_goes_on_in_front`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_half_hip_only_in_its_overhang_is_not_decided_by_the_definition`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_roof_above_a_walls_own_plane_is_found_whichever_wall_labels_the_plane`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::an_overhang_whose_eave_is_above_the_roof_is_left_out`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_short_wall_whose_eave_the_roof_closes_below_has_no_overhang`

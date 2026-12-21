@@ -2933,3 +2933,32 @@ fn a_ridge_within_drawn_of_a_gables_end_from_the_definition_goes_on_in_front() {
         gives_in_every_pose(&name, &input, None, 78.74 * r2, 1.76, &want);
     }
 }
+
+/// A half-hip whose triangle lies wholly in its overhang is not decided
+/// (`MODEL-017`, undecided (b); math review own-core-57, MATH-003): on the
+/// house of `half_hips_from_the_definition_are_eave_walls_at_their_height`
+/// (`z_S = 3.5 + y`, ridge 6.5, overhang 0.5) with half-hips at
+/// `H = 6.25`, half an overhang below the ridge, the half-hip's plane is at
+/// `H + 0.5 = 6.75` on its wall line, above the walls' roof there, so its
+/// walls carry it on no stretch of their wall line, and the definition
+/// refuses the roof by name. `roof()` keeps the sweep's answer.
+#[test]
+fn a_half_hip_only_in_its_overhang_is_not_decided_by_the_definition() {
+    let defs = [
+        (eave(45.0, 3.0), 0.5),
+        (eave(45.0, 6.25), 0.5),
+        (eave(45.0, 3.0), 0.5),
+        (eave(45.0, 6.25), 0.5),
+    ];
+    let mut input = walls(&rect(10.0, 6.0), &defs);
+    input[1].eave_wall = false;
+    input[3].eave_wall = false;
+    for (pose, w, _) in eight_poses(&input) {
+        let e = tectora_roof::roof_with(&w, tectora_roof::Path::Direct).unwrap_err();
+        assert!(
+            format!("{e:?}")
+                .contains("the roof outside the walls has a plane its walls do not carry"),
+            "{pose}: {e:?}"
+        );
+    }
+}
