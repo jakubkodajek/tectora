@@ -1,6 +1,7 @@
 use crate::predicates::{DRAWN_EPS, POINT_EPS, SURFACE_EPS, V2};
 use crate::roof::{Line, LineKind};
 
+use super::strips::level_as_a_whole;
 use super::*;
 
 fn line(part: usize, kind: LineKind, a: [f64; 3], b: [f64; 3]) -> JoinedLine {
