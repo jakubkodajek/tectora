@@ -2,7 +2,7 @@
 //! convex polygons whose sides carry what made them, and the cuts, the
 //! common parts, the triangles and the point tests on them.
 
-use crate::geom::boxes::{apart, span};
+use crate::geom::boxes::{apart, boxed, span};
 use crate::predicates::{POINT_EPS, V2, area_by, signed_area};
 use crate::predicates::{POINT_EPS_SQ, POINT_EPS_X4, POINT_EPS_X8, POINT_EPS_X16};
 use crate::roof::RoofError;
@@ -269,14 +269,21 @@ fn cut_away(a: &Poly, sides: &Sides) -> Vec<Poly> {
 
 /// The stretches of the side `a b` of something cut away that a piece of
 /// `pieces` lies against from outside with a side that is a cut: where
-/// the face ends there by itself nothing was cut away.
-pub(crate) fn against(pieces: &[Poly], a: V2, b: V2) -> Vec<(V2, V2)> {
+/// the face ends there by itself nothing was cut away. `boxes` are the
+/// boxes of `pieces`: a piece whose box lies more than `POINT_EPS_X16`
+/// from that of `a b` has no side within the `POINT_EPS_X4` asked of it.
+pub(crate) fn against(pieces: &[Poly], boxes: &[[f64; 4]], a: V2, b: V2) -> Vec<(V2, V2)> {
     let Some(u) = (b - a).unit() else {
         return Vec::new();
     };
     let len = (b - a).len();
+    let reach = boxed(&[a, b]);
     let mut out = Vec::new();
-    for p in pieces {
+    crate::work::tick(pieces.len());
+    for (p, m) in pieces.iter().zip(boxes) {
+        if apart(m, &reach, POINT_EPS_X16) {
+            continue;
+        }
         let n = p.len();
         crate::work::tick(n);
         for i in 0..n {

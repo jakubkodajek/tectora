@@ -137,6 +137,8 @@ pub(super) fn joined(
                     area: area(p) * rise,
                 });
             }
+            crate::work::tick(pieces.len());
+            let boxes: Vec<[f64; 4]> = pieces.iter().map(span).collect();
             for (k, &(ma, mb, tag)) in marks.iter().chain(&carried).enumerate() {
                 let is_carried = k >= marks.len();
                 crate::work::tick(1);
@@ -151,7 +153,7 @@ pub(super) fn joined(
                 let along = if is_carried {
                     vec![(ma, mb)]
                 } else {
-                    against(&pieces, ma, mb)
+                    against(&pieces, &boxes, ma, mb)
                 };
                 for (q, r) in along {
                     let level =
