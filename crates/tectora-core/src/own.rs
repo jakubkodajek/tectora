@@ -3065,14 +3065,20 @@ fn above_roof(
     breaks.sort_by(f64::total_cmp);
     breaks.dedup_by(|x, y| (*x - *y).abs() <= NOISE_EPS);
     // The height above the roof along each stretch between breaks, linear
-    // in the plane of the highest face under its middle.
+    // in the plane of the highest face under its middle. A face that lies
+    // above the end there (another dormer's overhang over it), by more
+    // than `DRAWN_EPS`, is no roof under it (MODEL-020).
     let plane_under = |u: f64| -> Option<[f64; 3]> {
         crate::work::tick(under.len());
         let m = at(u);
         let pt = Point2::new(m[0] + away.x, m[1] + away.y);
         under
             .iter()
-            .filter(|(k, polygon, _)| *k != part && inside_plan(polygon, pt))
+            .filter(|(k, polygon, pl)| {
+                *k != part
+                    && inside_plan(polygon, pt)
+                    && pl[0] * m[0] + pl[1] * m[1] + pl[2] <= m[2] + DRAWN_EPS + SURFACE_EPS
+            })
             .map(|(_, _, pl)| *pl)
             .max_by(|x, y| {
                 (x[0] * m[0] + x[1] * m[1] + x[2]).total_cmp(&(y[0] * m[0] + y[1] * m[1] + y[2]))

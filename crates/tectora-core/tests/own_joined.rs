@@ -5739,6 +5739,88 @@ fn a_raised_dormer_end_facing_another_dormers_eave_is_one_gutter_in_every_pose()
     }
 }
 
+/// MODEL-020 (decided; the harness job 43425, review own-core-48
+/// MATH-004): the roof under a raised end is the roof below it; a face that
+/// lies above the end (another dormer's overhang over it) is no roof under
+/// it. A hip house of 14 x 9 m at 35 degrees from 3 m, no overhang (t =
+/// tan 35): west plane `3 + t x`, south plane `3 + t y`. Shed dormer A,
+/// upright cheeks on y = 2.632 and 5.032, front on x = 6.677, its roof at
+/// 20 degrees (s = tan 20) from 3.519 m with 0.2 m overhangs, rising west:
+/// `3.519 + s (6.877 - x)`. Shed dormer B on A's roof, cheeks on y = 3.132
+/// and 4.132, front on x = 6.177, from 3.919 m: `3.919 + s (6.377 - x)`,
+/// 0.4 - 0.5 s = 0.218 m above A's. A ends on its host, the south plane
+/// carried on: y_e(x) = (0.519 + 6.877 s - s x) / t, from the eave outline
+/// x = 0 (y = 4.3159, z = 3.519 + 6.877 s = 6.022023) to the hip x = y_e,
+/// x_h = (0.519 + 6.877 s) / (t + s) = 2.839773, standing above the west
+/// plane all along. Under B's north overhang (y from 4.132 to 4.332) lies
+/// its stretch from x = 0 to x_n = (0.519 + 6.877 s - 4.132 t) / s =
+/// 0.353781, and under B's south overhang (y from 2.932 to 3.132) its
+/// stretch from x_s = (0.519 + 6.877 s - 3.132 t) / s = 2.277585 to the
+/// hip. Both are verges of A, like the rest of the end above the roof:
+/// `OS` of x_n sqrt(1 + (s/t)^2 + s^2) = 0.419 m and (x_h - x_s) sqrt(1 +
+/// (s/t)^2 + s^2) = 0.666 m, and the finding is the end's height at x = 0
+/// above the west plane, 3.022023 m, in every pose. Before, both stretches
+/// were valleys (`K`), the overhang 0.218 m above them read as the roof
+/// under them, and the finding 0.1888 m.
+#[test]
+fn a_raised_dormer_end_under_another_dormers_overhang_is_a_verge_in_every_pose() {
+    use std::f64::consts::PI;
+    use tectora_core::check::WarningKind;
+    let (t, s) = (35f64.to_radians().tan(), 20f64.to_radians().tan());
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 35.0, 3.0, 0.0),
+        (14.0, 0.0, 35.0, 3.0, 0.0),
+        (14.0, 9.0, 35.0, 3.0, 0.0),
+        (0.0, 9.0, 35.0, 3.0, 0.0),
+    ];
+    let shed = |x: f64, y0: f64, y1: f64, h: f64| -> Vec<DormerWall> {
+        vec![
+            (x, y0, 90.0, h, 0.2, Some(0.0)),
+            (x, y0, 20.0, h, 0.2, None),
+            (x, y1, 90.0, h, 0.2, Some(PI)),
+        ]
+    };
+    let (a, b) = (
+        shed(6.677, 2.632, 5.032, 3.519),
+        shed(6.177, 3.132, 4.132, 3.919),
+    );
+    let p = job_of(&[house], &[(&a, (6.677, 5.032)), (&b, (6.177, 4.132))]);
+    let c = 0.519 + 6.877 * s;
+    let end = |x: f64| (x, (c - s * x) / t, 3.519 + s * (6.877 - x));
+    let (xn, xs, xh) = ((c - 4.132 * t) / s, (c - 3.132 * t) / s, c / (t + s));
+    assert!((xn - 0.353781).abs() < 1e-6 && (xs - 2.277585).abs() < 1e-6);
+    assert!((xh - 2.839773).abs() < 1e-6 && (c - 3.022023).abs() < 1e-6);
+    let k = (1.0 + (s / t).powi(2) + s * s).sqrt();
+    for (x0, x1) in [(0.0, xn), (xs, xh)] {
+        on_segment_in_every_pose(&p, end(x0), end(x1), |pose, on| {
+            let os = on.get("OS").copied().unwrap_or(0.0);
+            assert!(
+                on.len() == 1 && (os - (x1 - x0) * k).abs() < 1e-6,
+                "{pose}: {on:?}, want OS {}",
+                (x1 - x0) * k
+            );
+        });
+    }
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let g = generate_project(&q).expect("the own core calculates the roof");
+        let high: Vec<f64> = g
+            .iter()
+            .flat_map(|g| &g.warnings)
+            .filter(|w| w.kind == WarningKind::DormerEndAboveRoof && w.dormer == Some(0))
+            .map(|w| w.value)
+            .collect();
+        assert!(
+            high.len() == 1 && (high[0] - c).abs() < 1e-6,
+            "{pose}: {high:?}, want {c}"
+        );
+    }
+}
+
 /// MODEL-018 (review own-core-46 MATH-001; the harness job 14649): a line
 /// of a face that is built is booked; a face of another dormer that is one
 /// surface as drawn with it does not hide it. A hip house of 14 x 7 m at
