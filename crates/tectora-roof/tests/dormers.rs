@@ -179,8 +179,12 @@ fn a_dormer_on_the_eave_takes_the_eave_under_its_front() {
 /// ends where it meets the plane it stands on, carried on beyond the
 /// ridge: its eaves run from the front to `y = 5.5` (4.5 each), its ridge
 /// (6.5 high) to `y = 6.5` (5.5), and its planes end on that plane in two
-/// valleys from `(5, 5.5, 5.5)` and `(7, 5.5, 5.5)` to `(6, 6.5, 6.5)`,
-/// `sqrt(3)` each. The house's ridge is gone between the cheeks (2 m). The
+/// lines from `(5, 5.5, 5.5)` and `(7, 5.5, 5.5)` to `(6, 6.5, 6.5)`,
+/// `sqrt(3)` each, which `join_all` names valleys, as it names every line
+/// where a dormer face ends on its host plane. Standing above the roof,
+/// they are verges for the user: the own core's adapter renames them and
+/// tells `DormerEndAboveRoof` (MODEL-020;
+/// `tectora-core/tests/own_joined.rs::a_dormer_above_the_ridge_ends_in_verges_over_upright_faces`). The house's ridge is gone between the cheeks (2 m). The
 /// south plane runs up along the cheeks to the ridge (`4 * sqrt(2)` each),
 /// the north plane up to them from where they end to the ridge
 /// (`0.5 * sqrt(2)` each). Beyond the ridge the dormer's ends stand above

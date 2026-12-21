@@ -2874,6 +2874,7 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::the_foot_of_a_dormer_end_is_asked_of_the_end_as_a_whole_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_whose_roof_is_nowhere_wider_than_drawn_takes_nothing_and_says_so`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_without_roof_takes_nothing_of_another_dormers_lines`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_above_the_ridge_ends_in_verges_over_upright_faces`
 
 ### MODEL-021 A wall without length is a plane from a point
 

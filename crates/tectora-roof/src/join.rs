@@ -3580,7 +3580,6 @@ fn less(l: &Line, mut cut: Vec<(f64, f64)>) -> Vec<Line> {
     out
 }
 
-/// A boundary line of a roof: where its surface ends.
 /// A line where a face meets a wall: it has roof on one side only.
 fn is_abutment(kind: LineKind) -> bool {
     matches!(
@@ -3589,6 +3588,7 @@ fn is_abutment(kind: LineKind) -> bool {
     )
 }
 
+/// A boundary line of a roof: where its surface ends.
 fn is_edge(kind: LineKind) -> bool {
     matches!(
         kind,

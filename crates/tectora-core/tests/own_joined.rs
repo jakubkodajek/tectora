@@ -3059,6 +3059,55 @@ fn a_dormer_without_roof_takes_nothing_of_another_dormers_lines() {
     }
 }
 
+/// MODEL-020: the job of `tectora-roof/tests/dormers.rs::a_dormer_above_the_
+/// ridge_ends_on_the_plane_it_stands_on` through the own core. A gable house
+/// of 12 x 10 m at 45 degrees from 0 (south plane `z = y`, north plane `z =
+/// 10 - y`); a gable dormer with its front on y = 1 from x = 5 to 7, cheeks
+/// at 45 degrees from 5.5 m, running north. It ends on its host plane `z =
+/// y` carried on past the ridge, from (5, 5.5, 5.5) and (7, 5.5, 5.5) to
+/// (6, 6.5, 6.5), sqrt 3 each, 1 m to 3 m above the north plane: verges,
+/// `OS` 2 sqrt 3, and `DormerEndAboveRoof` 3 m. The upright faces under
+/// them stand on the north plane along (5, 5.5, 4.5)-(6, 6.5, 3.5) and (7,
+/// 5.5, 4.5)-(6, 6.5, 3.5), sqrt 3 each, and the cheeks along the south
+/// plane from y = 1 to 5 (4 sqrt 2 each) and the north plane from y = 5 to
+/// 5.5 (0.5 sqrt 2 each): `WS` 9 sqrt 2 + 2 sqrt 3 = 16.192024 m.
+#[test]
+fn a_dormer_above_the_ridge_ends_in_verges_over_upright_faces() {
+    use std::f64::consts::{FRAC_PI_2, SQRT_2};
+    use tectora_core::check::WarningKind;
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 45.0, 0.0, 0.0),
+        (12.0, 0.0, 90.0, 0.0, 0.0),
+        (12.0, 10.0, 45.0, 0.0, 0.0),
+        (0.0, 10.0, 90.0, 0.0, 0.0),
+    ];
+    let gable: &[DormerWall] = &[
+        (5.0, 1.0, 45.0, 5.5, 0.0, Some(3.0 * FRAC_PI_2)),
+        (5.0, 1.0, 90.0, 5.5, 0.0, None),
+        (7.0, 1.0, 45.0, 5.5, 0.0, Some(FRAC_PI_2)),
+    ];
+    let p = job_of(&[house], &[(gable, (7.0, 1.0))]);
+    let r3 = 3f64.sqrt();
+    let ws = 9.0 * SQRT_2 + 2.0 * r3;
+    assert!((ws - 16.192024).abs() < 1e-6, "{ws}");
+    let c = codes(&p);
+    let got = |k: &str| c.get(k).copied().unwrap_or(0.0);
+    assert!(
+        (got("OS") - 2.0 * r3).abs() < 1e-6 && (got("WS") - ws).abs() < 1e-6 && got("K") == 0.0,
+        "{c:?}"
+    );
+    let g = generate_project(&p).expect("the own core calculates the roof");
+    let end: Vec<_> = g
+        .iter()
+        .flat_map(|g| &g.warnings)
+        .filter(|w| w.kind == WarningKind::DormerEndAboveRoof)
+        .collect();
+    assert!(
+        end.len() == 1 && end[0].dormer == Some(0) && (end[0].value - 3.0).abs() < 1e-9,
+        "{end:?}"
+    );
+}
+
 /// The length of the lines of `g` that lie level at height `z` on the
 /// vertical plane `n . (x, y) = c` (m).
 fn level_on(g: &[tectora_core::roof::RoofGeometry], n: (f64, f64), c: f64, z: f64) -> f64 {
