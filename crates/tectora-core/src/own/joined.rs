@@ -14,8 +14,8 @@ use super::dormer::{
 };
 use super::lines::{
     JOIN_EPS, ROOF_EPS, Raised, Solid, Under, Wall3, above_roof, against_faces, ends_on_host,
-    face_ends_on_host, facing_ends_as_gutters, on_walls, shared_stretch, whole_and_drawn,
-    whole_lines,
+    face_ends_on_host, face_reach, facing_ends_as_gutters, on_walls, shared_stretch,
+    whole_and_drawn, whole_lines,
 };
 use super::outlines::{
     LOST_NEAR, OUTLINE_EPS, Outline, boxed3, centroid, hidden_under, merged, outlines_of,
@@ -1010,12 +1010,14 @@ pub(super) fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, Ow
     // The upright faces under them that stand more than `DRAWN_EPS` high:
     // part, end line and face.
     let mut faces_up: Vec<(usize, tectora_roof::Line, Vec<[f64; 3]>)> = Vec::new();
+    let reach_of = face_reach((&under, &solids, &bare_under));
     for (d, line, of) in whole_lines(on_host) {
         let pieces = above_roof(
             &line,
             &of,
             parts.len() + d,
             (&under, &solids, &bare_under),
+            &reach_of,
             &joined.pieces,
         );
         let home = dormer_hosts[d].part;
@@ -1061,6 +1063,11 @@ pub(super) fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, Ow
     // dormer's face that is not built is inside its solid), the building's
     // face as drawn is the roof under it.
     let under_or_bare: Vec<Under<'_>> = under.iter().chain(&bare_under).cloned().collect();
+    let reach_or_bare = if narrow.is_empty() {
+        Vec::new()
+    } else {
+        face_reach((&under_or_bare, &solids, &bare_under))
+    };
     for (d, face, ends) in &narrow {
         // The face beside the end is the face as drawn.
         let beside = [tectora_roof::Piece {
@@ -1078,7 +1085,9 @@ pub(super) fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, Ow
             };
             let of = [line.clone()];
             let at = (&under_or_bare[..], &solids[..], &bare_under[..]);
-            for (line, _, h, over) in above_roof(&line, &of, parts.len() + d, at, &beside) {
+            for (line, _, h, over) in
+                above_roof(&line, &of, parts.len() + d, at, &reach_or_bare, &beside)
+            {
                 if h > 0.0 && line.length() > DRAWN_EPS + SURFACE_EPS {
                     raised_by[*d] = raised_by[*d].max(h);
                     raised.push((*d, over));

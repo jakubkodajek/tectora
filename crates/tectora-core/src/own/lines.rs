@@ -190,6 +190,49 @@ pub(super) type Solid<'a> = (usize, Vec<[f64; 3]>, &'a Roof, [f64; 3]);
 /// The roof under a dormer's line: the faces as built, the dormers'
 /// solids and the buildings' faces without dormers.
 pub(super) type Roofs<'a, 'b> = (&'b [Under<'a>], &'b [Solid<'a>], &'b [Under<'a>]);
+/// The faces `above_roof` visits for the breaks of a line (`under`, then
+/// `bare`, then each solid's walls, as it chains them), each as its box in
+/// plan (lowest and highest x, then y) grown by twice the farthest beyond
+/// it a break can be found (`2 * SIDE_PROBE` beside a corner, the slack
+/// of a side's crossing) and by 1e-3 of its diagonal for the rounding of
+/// a crossing: found once for every line asked of the same roof.
+pub(super) fn face_reach(roofs: Roofs<'_, '_>) -> Vec<[f64; 4]> {
+    let (under, solids, bare) = roofs;
+    let sides = under
+        .iter()
+        .chain(bare)
+        .map(|(_, polygon, _)| *polygon)
+        .chain(solids.iter().map(|(_, walls, _, _)| walls.as_slice()));
+    sides
+        .map(|polygon| {
+            let n = polygon.len();
+            crate::work::tick(n);
+            let mut m = [
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+            ];
+            let mut slack = 2.0 * SIDE_PROBE;
+            for i in 0..n {
+                let (c, e) = (polygon[i], polygon[(i + 1) % n]);
+                m = [
+                    m[0].min(c[0]),
+                    m[1].max(c[0]),
+                    m[2].min(c[1]),
+                    m[3].max(c[1]),
+                ];
+                let l = (e[0] - c[0]).hypot(e[1] - c[1]);
+                if l > 0.0 {
+                    slack = slack.max((ALONG_EPS * l).max(MARKER_EPS));
+                }
+            }
+            let grow = 2.0 * slack + 1e-3 * (m[1] - m[0]).hypot(m[3] - m[2]);
+            [m[0] - grow, m[1] + grow, m[2] - grow, m[3] + grow]
+        })
+        .collect()
+}
+
 /// A stretch of a dormer's end line, the upright face under it where it
 /// lies above the roof, and how far above, m.
 pub(super) type EndPiece = (tectora_roof::Line, Option<Vec<[f64; 3]>>, f64, Vec<Raised>);
@@ -284,6 +327,7 @@ pub(super) fn above_roof(
     of: &[tectora_roof::Line],
     part: usize,
     roofs: Roofs<'_, '_>,
+    reach_of: &[[f64; 4]],
     pieces: &[tectora_roof::Piece],
 ) -> Vec<EndPiece> {
     use tectora_roof::predicates::{DRAWN_EPS, SURFACE_EPS};
@@ -357,8 +401,21 @@ pub(super) fn above_roof(
         .chain(bare)
         .map(|(k, polygon, _)| (*k, *polygon))
         .chain(solids.iter().map(|(k, walls, _, _)| (*k, walls.as_slice())));
+    // A face whose grown box (`face_reach`) lies farther than twice
+    // `reach` and 1e-3 of the line's length from the line's box has no
+    // break on it and is not near it.
+    let beyond = 2.0 * reach + 1e-3 * len;
     for (i, (k, polygon)) in sides.enumerate() {
         if k == part {
+            continue;
+        }
+        crate::work::tick(1);
+        if reach_of.get(i).is_some_and(|m| {
+            m[0] > p.x.max(q.x) + beyond
+                || m[1] < p.x.min(q.x) - beyond
+                || m[2] > p.y.max(q.y) + beyond
+                || m[3] < p.y.min(q.y) - beyond
+        }) {
             continue;
         }
         let n = polygon.len();
