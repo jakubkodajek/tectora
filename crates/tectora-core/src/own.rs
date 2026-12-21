@@ -2382,6 +2382,9 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
     // where other lines meet it, and the decisions below are taken for the
     // whole line, wherever the join parted it (MATH-002 of own-core-39).
     let mut on_host: Vec<(usize, tectora_roof::Line)> = Vec::new();
+    // The other lines, and then the dormers' end lines as named, by part
+    // (and whether it is an end line), paired before they are booked.
+    let mut rest: Vec<(usize, tectora_roof::Line, bool)> = Vec::new();
     for l in &joined.lines {
         let ends_on_host = l.part.checked_sub(parts.len()).filter(|&d| {
             matches!(l.line.kind, K::Valley | K::Break | K::Gutter)
@@ -2392,7 +2395,7 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
         });
         match ends_on_host {
             Some(d) => on_host.push((d, l.line.clone())),
-            None => out[home(l.part)].lines.push(line_out(&l.line)),
+            None => rest.push((l.part, l.line.clone(), false)),
         }
     }
     for (d, line, of) in whole_lines(on_host) {
@@ -2410,8 +2413,11 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
             if let Some(g) = gable {
                 out[home].gables.push(g);
             }
-            out[home].lines.push(line_out(&line));
+            rest.push((parts.len() + d, line, true));
         }
+    }
+    for (part, line) in facing_ends_as_gutters(rest, &joined.pieces) {
+        out[home(part)].lines.push(line_out(&line));
     }
     // A dormer whose end stands above the roof under it, closed with an
     // upright face (MODEL-020): the finding names it with the greatest
@@ -3198,6 +3204,152 @@ fn above_roof(
         }
         i = j + 1;
     }
+    out
+}
+
+/// Of `lines` (part, line, whether it is a dormer's end line as named
+/// over the roof), a dormer's end named an eave and an eave of another
+/// part that lie on each other as drawn and face each other are one
+/// gutter (MODEL-018: two eaves within `DRAWN_EPS` of each other over more
+/// than `DRAWN_EPS`, facing each other, are one gutter; MODEL-020: the end
+/// is named before lines are paired). The join pairs the lines it names;
+/// an end is named after it, so its pairs are found here, the same way:
+/// within `DRAWN_EPS` in space at both ends of the stretch both have, what
+/// is left beyond it no more than `DRAWN_EPS` going with it, the gutter the
+/// first part's line over that stretch. Facing: the roof of each lies on
+/// the other side of the line (read in `pieces` beside its middle).
+fn facing_ends_as_gutters(
+    lines: Vec<(usize, tectora_roof::Line, bool)>,
+    pieces: &[tectora_roof::Piece],
+) -> Vec<(usize, tectora_roof::Line)> {
+    use tectora_roof::predicates::{DRAWN_EPS, SURFACE_EPS};
+    let tol = DRAWN_EPS + SURFACE_EPS;
+    let eave = |l: &tectora_roof::Line| l.kind == K::Eave;
+    let ends: Vec<usize> = (0..lines.len())
+        .filter(|&i| lines[i].2 && eave(&lines[i].1))
+        .collect();
+    if ends.is_empty() {
+        return lines.into_iter().map(|(p, l, _)| (p, l)).collect();
+    }
+    // Where `v` lies along `l` (0 to 1) and how far from its line, in space.
+    let along = |l: &tectora_roof::Line, v: [f64; 3]| {
+        let d = [l.b[0] - l.a[0], l.b[1] - l.a[1], l.b[2] - l.a[2]];
+        let l2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+        let w = [v[0] - l.a[0], v[1] - l.a[1], v[2] - l.a[2]];
+        let t = (w[0] * d[0] + w[1] * d[1] + w[2] * d[2]) / l2;
+        let r = [w[0] - t * d[0], w[1] - t * d[1], w[2] - t * d[2]];
+        (t, (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt())
+    };
+    let point = |l: &tectora_roof::Line, t: f64| {
+        [
+            l.a[0] + (l.b[0] - l.a[0]) * t,
+            l.a[1] + (l.b[1] - l.a[1]) * t,
+            l.a[2] + (l.b[2] - l.a[2]) * t,
+        ]
+    };
+    // The stretch of `x` (0 to 1) that `y` lies on within `tol`, longer
+    // than `DRAWN_EPS`, with what is left of `x` beyond it no more than
+    // `DRAWN_EPS` going with it.
+    let near = |x: &tectora_roof::Line, y: &tectora_roof::Line| -> Option<(f64, f64)> {
+        let len = x.length();
+        if len.is_nan() || len <= DRAWN_EPS {
+            return None;
+        }
+        let ((s, _), (t, _)) = (along(x, y.a), along(x, y.b));
+        let (lo, hi) = (s.min(t).max(0.0), s.max(t).min(1.0));
+        if (hi - lo) * len <= DRAWN_EPS
+            || along(y, point(x, lo)).1 > tol
+            || along(y, point(x, hi)).1 > tol
+        {
+            return None;
+        }
+        Some((
+            if lo * len <= DRAWN_EPS { 0.0 } else { lo },
+            if (1.0 - hi) * len <= DRAWN_EPS {
+                1.0
+            } else {
+                hi
+            },
+        ))
+    };
+    // The side of `l`, seen along `u` in plan, its part's roof lies on.
+    let side = |part: usize, l: &tectora_roof::Line, u: V2| -> Option<bool> {
+        let m = point(l, 0.5);
+        let off = u.left() * SIDE_PROBE;
+        [(true, 1.0), (false, -1.0)]
+            .into_iter()
+            .find_map(|(left, sign)| {
+                crate::work::tick(pieces.len());
+                let pt = Point2::new(m[0] + off.x * sign, m[1] + off.y * sign);
+                pieces
+                    .iter()
+                    .any(|pc| pc.part == part && inside_plan(&pc.polygon, pt))
+                    .then_some(left)
+            })
+    };
+    let n = lines.len();
+    let mut cut: Vec<Vec<(f64, f64)>> = vec![Vec::new(); n];
+    let mut gutters: Vec<(usize, tectora_roof::Line)> = Vec::new();
+    for &i in &ends {
+        for j in 0..n {
+            crate::work::tick(1);
+            let ((pi, li, _), (pj, lj, ej)) = (&lines[i], &lines[j]);
+            // Every pair once; of one part none (MODEL-010: its own).
+            if j == i || pi == pj || !eave(lj) || (*ej && j < i) {
+                continue;
+            }
+            let (Some((lo, hi)), Some((blo, bhi))) = (near(li, lj), near(lj, li)) else {
+                continue;
+            };
+            let Some(u) = V2::new(li.b[0] - li.a[0], li.b[1] - li.a[1]).unit() else {
+                continue;
+            };
+            match (side(*pi, li, u), side(*pj, lj, u)) {
+                (Some(x), Some(y)) if x != y => {}
+                _ => continue,
+            }
+            cut[i].push((lo, hi));
+            cut[j].push((blo, bhi));
+            let (first, l, (s, t)) = if pi <= pj {
+                (*pi, li, (lo, hi))
+            } else {
+                (*pj, lj, (blo, bhi))
+            };
+            gutters.push((
+                first,
+                tectora_roof::Line {
+                    kind: K::Gutter,
+                    a: point(l, s),
+                    b: point(l, t),
+                    walls: l.walls,
+                },
+            ));
+        }
+    }
+    let mut out = Vec::with_capacity(n + gutters.len());
+    for ((part, line, _), mut c) in lines.into_iter().zip(cut) {
+        if c.is_empty() {
+            out.push((part, line));
+            continue;
+        }
+        c.sort_by(|x, y| x.0.total_cmp(&y.0));
+        let len = line.length();
+        let mut at = 0.0f64;
+        for (lo, hi) in c.into_iter().chain([(1.0, 1.0)]) {
+            if (lo - at) * len > tectora_roof::predicates::POINT_EPS {
+                out.push((
+                    part,
+                    tectora_roof::Line {
+                        a: point(&line, at),
+                        b: point(&line, lo),
+                        ..line.clone()
+                    },
+                ));
+            }
+            at = at.max(hi);
+        }
+    }
+    out.extend(gutters);
     out
 }
 

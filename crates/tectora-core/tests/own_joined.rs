@@ -5682,6 +5682,63 @@ fn two_walls_facing_each_other_across_a_slot_narrower_than_drawn_carry_no_abutme
     }
 }
 
+/// MODEL-018, MODEL-020 (decided; the harness job 3406): a dormer's raised
+/// level end and another dormer's cheek eave that face each other within
+/// `DRAWN_EPS` in plan and height are one gutter. A gable house of 12 x 7
+/// m at 25 degrees from 3 m (t = tan 25) with 0.5 m eave overhangs: its
+/// south plane `3 + t (y + 0.5)`, its north plane `3 + t (7.5 - y)`. Two
+/// gable dormers with upright fronts on x = 5.695, cheeks at 45 degrees
+/// from 5.094 m, no overhangs, running west to the gable x = 0: A from
+/// y = 2.5 to 4.0 and B from 4.0 to 5.5. A's north cheek `5.094 + (4 - y)`
+/// meets its host, the south plane carried on past the ridge, on
+/// y_e = (6.094 - 0.5 t) / (1 + t) = 3.997010 at 5.096990, 0.4635 m above
+/// the north plane: a raised level end, an edge of A's roof, from the
+/// front to the gable. B's south cheek eave lies on y = 4.0 at 5.094 over
+/// the same 5.695 m, 2.99 mm beside it in plan and 2.99 mm below it, the
+/// two faces falling toward each other: one gutter of 5.695 m, no eave
+/// and nothing in the slot between them (no abutment), in every pose.
+/// Before, the end was named an eave after the lines were paired: two
+/// eaves of 5.695 m.
+#[test]
+fn a_raised_dormer_end_facing_another_dormers_eave_is_one_gutter_in_every_pose() {
+    use std::f64::consts::PI;
+    let t = 25f64.to_radians().tan();
+    let ye = (6.094 - 0.5 * t) / (1.0 + t);
+    assert!((ye - 3.997010).abs() < 1e-6);
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 25.0, 3.0, 0.5),
+        (12.0, 0.0, 90.0, 3.0, 0.0),
+        (12.0, 7.0, 25.0, 3.0, 0.5),
+        (0.0, 7.0, 90.0, 3.0, 0.0),
+    ];
+    let gable = |y0: f64, y1: f64| -> Vec<DormerWall> {
+        vec![
+            (5.695, y0, 45.0, 5.094, 0.0, Some(0.0)),
+            (5.695, y0, 90.0, 5.094, 0.0, None),
+            (5.695, y1, 45.0, 5.094, 0.0, Some(PI)),
+        ]
+    };
+    let (a, b) = (gable(2.5, 4.0), gable(4.0, 5.5));
+    let p = job_of(&[house], &[(&a, (5.695, 4.0)), (&b, (5.695, 5.5))]);
+    // The middle between the two lines, and within 4 mm of it both.
+    let (ym, zm) = ((ye + 4.0) / 2.0, (5.094 + 4.0 - ye + 5.094) / 2.0);
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let geo = generate_project(&q).expect("the own core calculates the roof");
+        let (pa, pb) = (posed_point((0.0, ym), pose), posed_point((5.695, ym), pose));
+        let on = near_segment(&geo, [pa.0, pa.1, zm], [pb.0, pb.1, zm], 4e-3);
+        let s = on.get("S").copied().unwrap_or(0.0);
+        assert!(
+            on.len() == 1 && (s - 5.695).abs() < 1e-6,
+            "{pose}: {on:?}, want S 5.695"
+        );
+    }
+}
+
 /// MODEL-018 (review own-core-46 MATH-001; the harness job 14649): a line
 /// of a face that is built is booked; a face of another dormer that is one
 /// surface as drawn with it does not hide it. A hip house of 14 x 7 m at

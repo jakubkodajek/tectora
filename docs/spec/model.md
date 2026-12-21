@@ -2422,7 +2422,14 @@ one's face meets the second's, micrometres beside it;
 Two eaves within `DRAWN_EPS` of each other over more than
 `DRAWN_EPS` lie on each other as drawn: facing each other one gutter, else
 one eave, and what is left of one beyond the other's end, no more than
-`DRAWN_EPS`, goes with it.
+`DRAWN_EPS`, goes with it. A dormer's end raised above the roof and named
+an eave (`MODEL-020`) is such an eave: it is named before the lines are
+paired, so a raised level end and another dormer's cheek eave facing it
+within `DRAWN_EPS` in plan and height are one gutter (decided; the harness
+job 3406: two gable dormers side by side whose raised end and cheek eave
+lie 3 mm apart over 5.695 m are one gutter of 5.695 m, and the slot below
+carries no abutment;
+`own_joined.rs::a_raised_dormer_end_facing_another_dormers_eave_is_one_gutter_in_every_pose`).
 
 Within a tolerance, in this rule, is no more than the tolerance and
 `SURFACE_EPS`: a roof drawn exactly the tolerance apart (two eaves 5 mm
@@ -2558,6 +2565,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_overhang_under_another_buildings_overhang_from_another_height_keeps_its_eave`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_of_a_face_not_built_on_a_gutter_of_its_surface_is_that_gutter_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_line_is_not_carried_onto_a_face_edge_with_its_own_line_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_dormer_end_facing_another_dormers_eave_is_one_gutter_in_every_pose`
 
 ### MODEL-019 Chimneys, openings and roof windows
 
