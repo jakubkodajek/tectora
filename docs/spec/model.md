@@ -2563,7 +2563,7 @@ line takes the name of a longer one only where that one's line passes
 through both of its outermost points (review own-core-47 MATH-003; the
 harness job 88500: a level gutter of 0.956 m with a piece 0.35 um long
 at the corner of a valley was a valley as drawn and a gutter moved;
-`join.rs::tests::a_gutter_with_a_piece_at_a_valleys_corner_keeps_its_name`). Where a roof ends on
+`join/tests.rs::a_gutter_with_a_piece_at_a_valleys_corner_keeps_its_name`). Where a roof ends on
 another building's wall the line is a wall abutment: `WS` on a slope, level
 at the top of the plane `WV`, level at its bottom `WH`. So is an eave that
 lies on the wall of another building where that building stands above it
@@ -2847,15 +2847,15 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-roof/tests/join.rs::a_plane_given_again_millimetres_above_another_buildings_is_that_plane`
 - Oracle: `crates/tectora-roof/tests/join.rs::planes_given_again_step_by_step_leave_no_plan_without_a_roof`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_gutter_millimetres_beside_a_rear_abutment_is_one_line`
-- Oracle: `crates/tectora-roof/src/join.rs::lines_that_meet_at_an_end_and_stay_within_drawn_are_one_line`
+- Oracle: `crates/tectora-roof/src/join/tests.rs::lines_that_meet_at_an_end_and_stay_within_drawn_are_one_line`
 - Oracle: `crates/tectora-roof/tests/join.rs::a_box_in_the_house_plane_is_counted_with_the_box`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::a_box_in_the_house_plane_is_counted_with_the_box_by_the_own_core`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::a_comb_of_long_buildings_is_held_in_bounded_memory`
-- Oracle: `crates/tectora-roof/src/join.rs::lines_are_paired_as_the_sweep_paired_them`
-- Oracle: `crates/tectora-roof/src/join.rs::lines_that_meet_and_run_apart_in_pieces_are_not_side_by_side`
-- Oracle: `crates/tectora-roof/src/join.rs::lines_that_cross_are_one_line_only_where_they_stay_within_drawn`
-- Oracle: `crates/tectora-roof/src/join.rs::lines_within_drawn_of_each_other_are_one_whether_or_not_they_cross`
-- Oracle: `crates/tectora-roof/src/join.rs::lines_side_by_side_do_not_depend_on_where_the_join_parts_them`
+- Oracle: `crates/tectora-roof/src/join/tests.rs::lines_are_paired_as_the_sweep_paired_them`
+- Oracle: `crates/tectora-roof/src/join/tests.rs::lines_that_meet_and_run_apart_in_pieces_are_not_side_by_side`
+- Oracle: `crates/tectora-roof/src/join/tests.rs::lines_that_cross_are_one_line_only_where_they_stay_within_drawn`
+- Oracle: `crates/tectora-roof/src/join/tests.rs::lines_within_drawn_of_each_other_are_one_whether_or_not_they_cross`
+- Oracle: `crates/tectora-roof/src/join/tests.rs::lines_side_by_side_do_not_depend_on_where_the_join_parts_them`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_line_where_two_planes_meet_is_level_or_not_as_a_whole_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_level_gutter_stays_level_where_a_short_valley_leaves_its_end_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wall_abutment_is_level_or_not_as_a_whole_in_every_pose`
@@ -2870,9 +2870,9 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::two_eaves_drawn_apart_exactly_drawn_eps_are_one_eave_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_exactly_drawn_eps_above_a_roof_is_a_gutter_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_gutter_whose_face_is_not_built_gives_way_to_the_wall_abutment_in_every_pose`
-- Oracle: `crates/tectora-roof/src/join.rs::of_two_verges_with_faces_as_large_the_lower_faces_stays`
-- Oracle: `crates/tectora-roof/src/join.rs::lines_side_by_side_over_less_than_drawn_stay_two`
-- Oracle: `crates/tectora-roof/src/join.rs::of_two_lines_of_one_building_beside_each_other_its_own_stays`
+- Oracle: `crates/tectora-roof/src/join/tests.rs::of_two_verges_with_faces_as_large_the_lower_faces_stays`
+- Oracle: `crates/tectora-roof/src/join/tests.rs::lines_side_by_side_over_less_than_drawn_stay_two`
+- Oracle: `crates/tectora-roof/src/join/tests.rs::of_two_lines_of_one_building_beside_each_other_its_own_stays`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::what_a_chimney_takes_of_a_strip_not_built_is_not_listed`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wall_abutment_rising_exactly_flat_rise_is_level_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::dormers_wall_to_wall_at_two_eave_heights_have_one_gutter_in_every_pose`
@@ -2893,7 +2893,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_valley_beside_a_strip_taken_of_a_dormer_drawn_along_another_stays`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_on_a_strip_taken_goes_to_the_face_beyond_it_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_valley_of_two_dormers_in_one_surface_is_named_as_a_whole_in_every_pose`
-- Oracle: `crates/tectora-roof/src/join.rs::a_gutter_with_a_piece_at_a_valleys_corner_keeps_its_name`
+- Oracle: `crates/tectora-roof/src/join/tests.rs::a_gutter_with_a_piece_at_a_valleys_corner_keeps_its_name`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_verge_beside_a_face_narrowing_to_a_corner_is_whole_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_overhang_under_another_buildings_overhang_from_another_height_keeps_its_eave`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_of_a_face_not_built_on_a_gutter_of_its_surface_is_that_gutter_in_every_pose`
@@ -3762,7 +3762,7 @@ mirrored and turned it was still booked).
 - Oracle: `crates/tectora-core/src/own/tests.rs::pieces_of_a_line_micrometres_apart_are_one_line`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::valleys_meeting_at_a_dormer_top_are_valleys_in_every_pose`
 - Oracle: `crates/tectora-core/src/own/tests.rs::a_piece_lying_over_another_is_not_joined_to_it`
-- Oracle: `crates/tectora-roof/src/join.rs::pieces_of_a_valley_a_fraction_of_a_micrometre_apart_are_one_valley`
+- Oracle: `crates/tectora-roof/src/join/tests.rs::pieces_of_a_valley_a_fraction_of_a_micrometre_apart_are_one_valley`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_line_no_longer_than_drawn_is_no_line_in_every_pose`
 - Oracle: `crates/tectora-core/src/own/tests.rs::a_piece_overlapping_another_past_its_end_is_one_line_with_it`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_line_no_longer_than_drawn_is_no_line_of_a_plain_roof`
