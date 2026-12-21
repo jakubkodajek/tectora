@@ -5629,9 +5629,11 @@ fn a_dormer_overhang_under_another_buildings_overhang_from_another_height_keeps_
 /// drawn: each cheek stands on the house's plane from y = 0 to 1, an
 /// abutment sloped along it, `WS` of sqrt(1 + tan^2 35) = 1 / cos 35 =
 /// 1.220775 m, A's on x = 5 and B's on x = 5.006, and within 1 mm of each
-/// foot that abutment is the only line. Before, an abutment of 1.220775 m
-/// was kept in the slot (the strip rule took no strip between two
-/// abutments).
+/// foot that abutment is the only line. The slot narrower than drawn
+/// carries no roof: the house's faces are (108 - 4) / cos 35 =
+/// 126.960557 m², and at 6 mm (108 - 4 + 0.006) / cos 35. Before, an
+/// abutment of 1.220775 m was kept in the slot (the strip rule took no
+/// strip between two abutments).
 #[test]
 fn two_walls_facing_each_other_across_a_slot_narrower_than_drawn_carry_no_abutment() {
     use std::f64::consts::FRAC_PI_2;
@@ -5665,6 +5667,21 @@ fn two_walls_facing_each_other_across_a_slot_narrower_than_drawn_carry_no_abutme
                 let (pa, pb) = (posed_point((x, 0.0), pose), posed_point((x, 1.0), pose));
                 near_segment(&geo, [pa.0, pa.1, 3.0], [pb.0, pb.1, 3.0 + t35], tol)
             };
+            // The house's faces: twice 12 x 4.5 m less the dormers' 4 m by
+            // 1 m, all over 1 / cos 35, with the slot (g by 1 m) only where
+            // it is roof as drawn.
+            let house_area: f64 = geo[0]
+                .faces
+                .iter()
+                .filter(|f| f.edge != usize::MAX)
+                .map(|f| f.area)
+                .sum();
+            let slot = if g >= 6e-3 { g } else { 0.0 };
+            let want = (108.0 - 4.0 + slot) * len;
+            assert!(
+                (house_area - want).abs() < 1e-6,
+                "g = {g}, {pose}: house faces {house_area}, want {want}"
+            );
             if g < 6e-3 {
                 let on = foot(5.0, 6e-3);
                 assert!(on.is_empty(), "g = {g}, {pose}: {on:?}, want no line");
@@ -5755,8 +5772,10 @@ fn a_raised_dormer_end_facing_another_dormers_eave_is_one_gutter_in_every_pose()
 /// plane all along. Under B's north overhang (y from 4.132 to 4.332) lies
 /// its stretch from x = 0 to x_n = (0.519 + 6.877 s - 4.132 t) / s =
 /// 0.353781, and under B's south overhang (y from 2.932 to 3.132) its
-/// stretch from x_s = (0.519 + 6.877 s - 3.132 t) / s = 2.277585 to the
-/// hip. Both are verges of A, like the rest of the end above the roof:
+/// stretch from x_s = (0.519 + 6.877 s - 3.132 t) / s = 2.277585 to
+/// (0.519 + 6.877 s - 2.932 t) / s = 2.662346, where the overhang ends
+/// short of the hip; from x_s to the hip the end is one verge. Both are
+/// verges of A, like the rest of the end above the roof:
 /// `OS` of x_n sqrt(1 + (s/t)^2 + s^2) = 0.419 m and (x_h - x_s) sqrt(1 +
 /// (s/t)^2 + s^2) = 0.666 m, and the finding is the end's height at x = 0
 /// above the west plane, 3.022023 m, in every pose. Before, both stretches
@@ -7304,5 +7323,86 @@ fn an_end_and_an_eave_within_drawn_in_plan_and_height_are_one_gutter_in_every_po
                 "{yb} {pose}: {on:?}, want nothing on B's eave"
             );
         });
+    }
+}
+
+/// MODEL-018, MODEL-020, MODEL-012 (review own-core-51 CODE-001): the
+/// upright face under a raised dormer end and another dormer's upright
+/// wall facing it across a slot of roof narrower than `DRAWN_EPS` carry
+/// nothing between them, as two walls do. The house and dormer A of
+/// `a_dormer_end_past_a_face_that_is_not_built_is_its_end_in_every_pose`:
+/// A's end y_e = 1.566901 at 4.447259 stands above the east plane `3 +
+/// t (12.5 - x)` east of x_h = 10.433099 over an upright face. Shed dormer
+/// C on the east plane, upright cheeks on y_0 = y_e + g and y_0 + 1, front
+/// x = 11.5 at 15 degrees from 3.9 m, running east to the eave: its roof
+/// lies below A's end. For g = 0, 0.05, 0.5, 3 and 5 mm the slot between
+/// A's face and C's south cheek is no roof: A's foot `WS` runs from x_h
+/// to C's front only, (11.5 - x_h) / cos 35 = 1.302445 m, and no line lies
+/// on A's foot or on C's cheek's foot from x = 11.5 to 12.5, in every pose.
+/// At g = 6 mm the slot is roof as drawn: A's foot whole, (2.066901,
+/// 1.447259) = 2.523220 m, and C's cheek's foot from (11.5, y_0, 3 + t) to
+/// (12.5, y_0, 3), 1 / cos 35 = 1.220775 m, both `WS`.
+#[test]
+fn a_raised_ends_upright_face_and_a_wall_across_a_slot_carry_no_abutment_in_every_pose() {
+    use std::f64::consts::PI;
+    let t = 35f64.to_radians().tan();
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 35.0, 3.0, 0.5),
+        (12.0, 0.0, 35.0, 3.0, 0.5),
+        (12.0, 7.0, 35.0, 3.0, 0.5),
+        (0.0, 7.0, 35.0, 3.0, 0.5),
+    ];
+    let a: &[DormerWall] = &[
+        (6.053, 2.764, 35.0, 3.469, 0.2, Some(PI)),
+        (6.053, 2.764, 90.0, 3.469, 0.0, None),
+        (6.053, 0.364, 35.0, 3.469, 0.2, Some(0.0)),
+    ];
+    let ye = (0.469 + 2.464 * t) / (2.0 * t);
+    let ze = 3.0 + t * (ye + 0.5);
+    let xh = 12.5 - (ye + 0.5);
+    let sec = (1.0 + t * t).sqrt();
+    assert!(((11.5 - xh) * sec - 1.302445).abs() < 1e-6 && (sec - 1.220775).abs() < 1e-6);
+    let whole = (12.5 - xh).hypot(ze - 3.0);
+    for g in [0.0, 5e-5, 5e-4, 3e-3, 5e-3, 6e-3] {
+        let y0 = ye + g;
+        let c: Vec<DormerWall> = vec![
+            (11.5, y0 + 1.0, 90.0, 3.9, 0.0, Some(PI)),
+            (11.5, y0 + 1.0, 15.0, 3.9, 0.0, None),
+            (11.5, y0, 90.0, 3.9, 0.0, Some(0.0)),
+        ];
+        let mut p = job_of(&[house], &[(a, (6.053, 0.364)), (&c, (11.5, y0))]);
+        p.dormers[0].edges[1].half_hip = Some(tectora_core::model::HalfHip {
+            height: 4.069,
+            pitch_deg: 60.0,
+        });
+        let at = |x: f64, y: f64| (x, y, 3.0 + t * (12.5 - x));
+        if g < 6e-3 {
+            on_segment_in_every_pose(&p, at(xh, ye), at(11.5, ye), |pose, on| {
+                let ws = on.get("WS").copied().unwrap_or(0.0);
+                assert!(
+                    on.len() == 1 && (ws - (11.5 - xh) * sec).abs() < 1e-6,
+                    "g = {g}, {pose}: {on:?}, want WS {}",
+                    (11.5 - xh) * sec
+                );
+            });
+            for y in [ye, y0] {
+                on_segment_in_every_pose(&p, at(11.5, y), at(12.5, y), |pose, on| {
+                    assert!(
+                        on.is_empty(),
+                        "g = {g}, y = {y}, {pose}: {on:?}, want no line"
+                    );
+                });
+            }
+        } else {
+            for (x0, y, want) in [(xh, ye, whole), (11.5, y0, sec)] {
+                on_segment_in_every_pose(&p, at(x0, y), at(12.5, y), |pose, on| {
+                    let ws = on.get("WS").copied().unwrap_or(0.0);
+                    assert!(
+                        on.len() == 1 && (ws - want).abs() < 1e-6,
+                        "g = {g}, y = {y}, {pose}: {on:?}, want WS {want}"
+                    );
+                });
+            }
+        }
     }
 }

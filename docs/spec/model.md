@@ -2580,6 +2580,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Status: enforced
 - Kind: closed-form
 - Source: plane geometry (the union of solids); Fable decision 2026-12-14; DACAD's results on its own cases as the second opinion; orchestrator decision 2026-12-18 under the owner's delegation (a face within another of one plane is counted with its own building)
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_ends_upright_face_and_a_wall_across_a_slot_carry_no_abutment_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_end_and_an_eave_within_drawn_in_plan_and_height_are_one_gutter_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/join.rs::two_hip_roofs_cross_in_four_valleys`
 - Oracle: `crates/tectora-roof/tests/join.rs::a_roof_ends_on_the_wall_of_a_higher_building`
