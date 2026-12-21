@@ -608,3 +608,90 @@ fn a_mirrored_plate_from_the_definition_has_the_same_lines() {
         );
     }
 }
+
+/// A rectangle whose short walls have the higher eaves: from the
+/// definition each long wall's plane goes on past the corner, so the roof
+/// has a verge only at its edge, 0.5 m by 45 degrees at each of the four
+/// corners, and no line on a wall line (`MODEL-017`, `MODEL-010`).
+#[test]
+fn a_rectangle_with_higher_short_walls_from_the_definition_has_verges_only_at_its_edge() {
+    let r = rect(10.0, 8.0);
+    let defs = [
+        (eave(45.0, 3.0), 0.5),
+        (eave(45.0, 3.5), 0.5),
+        (eave(45.0, 3.0), 0.5),
+        (eave(45.0, 3.5), 0.5),
+    ];
+    let roof = direct("higher short walls", &r, &defs);
+    let verges: f64 = roof
+        .lines
+        .iter()
+        .filter(|l| {
+            matches!(
+                l.kind,
+                tectora_roof::LineKind::VergeLeft
+                    | tectora_roof::LineKind::VergeRight
+                    | tectora_roof::LineKind::VergeOblique
+            )
+        })
+        .map(|l| l.length())
+        .sum();
+    assert!(
+        (verges - 2.0 * 2f64.sqrt()).abs() <= 1e-6,
+        "verges {verges:.6}"
+    );
+    let on = |x: f64, y: f64| {
+        x.abs() < 1e-6 || (x - 10.0).abs() < 1e-6 || y.abs() < 1e-6 || (y - 8.0).abs() < 1e-6
+    };
+    for l in &roof.lines {
+        let same_line = (l.a[0] - l.b[0]).abs() < 1e-6
+            && (l.a[0].abs() < 1e-6 || (l.a[0] - 10.0).abs() < 1e-6)
+            || (l.a[1] - l.b[1]).abs() < 1e-6
+                && (l.a[1].abs() < 1e-6 || (l.a[1] - 8.0).abs() < 1e-6);
+        assert!(
+            !(on(l.a[0], l.a[1]) && on(l.b[0], l.b[1]) && same_line),
+            "a line on a wall line: {l:?}"
+        );
+    }
+}
+
+/// An L whose wall at the inside corner has no overhang and stands
+/// higher than its neighbour's eave: from the definition the neighbour's
+/// overhang runs into that wall's upright face along its wall line, a
+/// wall valley 0.8 m long in plan (`MODEL-017`, `MODEL-010`).
+#[test]
+fn an_overhang_into_a_higher_wall_without_overhang_from_the_definition_has_its_wall_valley() {
+    let pts = [
+        (0.0, 0.0),
+        (11.0, 0.0),
+        (11.0, 8.0),
+        (7.5, 8.0),
+        (7.5, 12.5),
+        (0.0, 12.5),
+    ];
+    let defs = [
+        (eave(20.0, 3.7), 0.8),
+        (eave(20.0, 3.7), 0.8),
+        (eave(20.0, 2.75), 0.8),
+        (eave(20.0, 3.7), 0.0),
+        (eave(20.0, 3.7), 0.8),
+        (eave(20.0, 3.7), 0.8),
+    ];
+    let roof = direct("L with a higher wall without overhang", &pts, &defs);
+    let want = (0.64 + (0.8 * 20f64.to_radians().tan()).powi(2)).sqrt();
+    let on: f64 = roof
+        .lines
+        .iter()
+        .filter(|l| {
+            l.kind == tectora_roof::LineKind::WallValley
+                && (l.a[0] - 7.5).abs() < 1e-6
+                && (l.b[0] - 7.5).abs() < 1e-6
+                && l.a[1].min(l.b[1]) >= 8.0 - 1e-6
+        })
+        .map(|l| l.length())
+        .sum();
+    assert!(
+        (on - want).abs() <= 1e-6,
+        "wall valley {on:.6}, by hand {want:.6}"
+    );
+}
