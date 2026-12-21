@@ -2908,12 +2908,23 @@ named once per stretch; the roof under it is the roof beside it on the
 side away from the dormer's own face (`SIDE_PROBE`), so a face that ends
 on the line counts where it lies on that side and never on the dormer's,
 and neither the height nor the name depends on the pose (`MODEL-012`).
-The roof under the end is the roof below it: a face that lies above the
-end there, by however little (another dormer's overhang or face over
-it), is no roof under it (decided; the harness job 34089: another
-dormer's cheek face 1 to 7 mm above a raised end made 5.5 to 7.8 mm of
-it valleys, by the pose;
+The roof under the end is the roof below it: the end is parted also
+where it passes through the plane of a face beside it, so that every face
+lies wholly above or wholly below each stretch, and that is asked at the
+stretch's outermost points, never its middle; a face that rises more
+than `DRAWN_EPS` above the end over the stretch it lies above it in a
+row (within its extent along the end: another dormer's overhang or face
+over it) is no roof under it, and one no more than `DRAWN_EPS` above it
+over all of that is the roof the end lies on (decided, review
+own-core-51 MATH-005, which replaces "by however little" of own-core-48:
+the harness job 34089, another dormer's cheek face 0 to 11.7 mm above a
+raised end made 5.5 to 7.8 mm of it valleys, by the pose; it is a verge;
 `own_joined.rs::a_raised_end_under_another_dormers_face_millimetres_above_is_no_valley_in_every_pose`;
+the harness job 43305, an end under another dormer's front overhang
+0 to 3.456 mm above it over its last 20.873 mm was a verge as drawn and a
+valley mirrored: it lies on that overhang, `K` 0.020873 and `OS`
+1.905753 in every pose;
+`own_joined.rs::a_raised_end_under_a_face_millimetres_above_lies_on_it_in_every_pose`;
 the harness job 43425: a shed dormer's end
 under the cheek overhangs of a second shed dormer standing on its roof,
 0.218 m above it, was named a valley over a foot 3.02 m high; it is a
@@ -3123,6 +3134,7 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_without_roof_gets_no_end_finding_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_end_over_a_dormers_overhang_has_no_foot_and_keeps_the_finding`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_end_under_another_dormers_face_millimetres_above_is_no_valley_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_end_under_a_face_millimetres_above_lies_on_it_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_above_another_dormers_face_is_measured_on_it_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_whose_roof_is_nowhere_wider_than_drawn_takes_nothing_and_says_so`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_without_roof_takes_nothing_of_another_dormers_lines`

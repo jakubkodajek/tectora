@@ -5958,10 +5958,11 @@ fn a_raised_end_over_a_dormers_overhang_has_no_foot_and_keeps_the_finding() {
     }
 }
 
-/// MODEL-020 (the harness job 34089, review own-core-48 MATH-003): a face
-/// that lies above a raised end, by however little, is no roof under it,
-/// so the end is not a valley where another dormer's face passes a few
-/// millimetres above it. An L house (10 x 8 m with a wing to y = 13 west of
+/// MODEL-020 (the harness job 34089, review own-core-48 MATH-003 and
+/// own-core-51 MATH-005): a face that rises more than `DRAWN_EPS` above a
+/// raised end over the stretch it lies above it is no roof under it, so
+/// the end is not a valley where another dormer's face passes millimetres
+/// above it. An L house (10 x 8 m with a wing to y = 13 west of
 /// x = 5) at 30 degrees from 3 m (t = tan 30): south plane `3 + t y`. Gable
 /// dormer 1, front from F = (4.349, 2.453) to (6.348, 2.383) (w = 2.000225
 /// m wide, u along it), cheeks at 55 degrees (s = tan 55) from 4.958 m,
@@ -5972,7 +5973,7 @@ fn a_raised_end_over_a_dormers_overhang_has_no_foot_and_keeps_the_finding() {
 /// 3's north cheek face `4.738 + s (6.883 - y)`, (5.426516, 5.768114,
 /// 6.330222), to its ridge d = w / 2, (5.469214, 5.865259, 6.386309). There
 /// it stands above the roof: dormer 4's south cheek face `5.138 + s (y -
-/// 4.983)` passes 1 to 7 mm above part of it and is no roof under it. No
+/// 4.983)` passes 0 to 11.7 mm above part of it and is no roof under it. No
 /// valley lies within 2 mm of that stretch, in every pose. Before, 5.5 to
 /// 7.8 mm of it were valleys, by the pose.
 ///
@@ -7017,5 +7018,79 @@ fn a_dormer_without_roof_gets_no_end_finding_in_every_pose() {
             "{pose}: {end:?}, want only A at {}",
             z - 3.0
         );
+    }
+}
+
+/// MODEL-020, MODEL-012 (decided, review own-core-51 MATH-005; the harness
+/// job 43305): a raised end is parted where it passes through the plane of
+/// a face beside it, and a face no more than `DRAWN_EPS` above a stretch
+/// over the whole of it is the roof the end lies on. A hip house of 10 x 8
+/// m at 25 degrees from 3 m (t = tan 25): east plane `3 + t (10 - x)`.
+/// Dormer A, cheeks on y = 3.868 and 5.368, front on x = 7.087, every wall
+/// at 45 degrees from 4.211 m with 0.2 m overhangs, running west: its north
+/// cheek `4.211 + (5.568 - y)` ends on its host, the east plane carried
+/// on, from its ridge y = 4.618 (x = 10 - 2.161 / t = 5.365721, z = 5.161)
+/// to its north wall y = 5.368 (x = 10 - 1.411 / t = 6.974101, z = 4.411),
+/// standing above the roof. Dormer B, cheeks on y = 4.368 and 5.368, front
+/// on x = 6.787 at 15 degrees (u = tan 15) from 4.411 m with a 0.2 m
+/// overhang: its front plane `4.411 + u (6.987 - x)` meets the end at x_c =
+/// (1.411 + 6.987 u - 10 t) / (u - t) = 6.956676 and lies above it from
+/// there, by at most 3.456 mm at the wall: there the end lies on B's
+/// overhang, a valley `K` of 0.020873 m; from the ridge to x_c it is a
+/// verge `OS` of 1.905753 m, in every pose. Dormer C (a shed dormer on y
+/// 3.368 to 4.868, front x = 7.087 at 20 degrees from 4.211 m) is the rest
+/// of the job. Before, the stretch was a verge as drawn and a valley
+/// mirrored: its height was read at its middle, under a face whose plane it
+/// crossed.
+#[test]
+fn a_raised_end_under_a_face_millimetres_above_lies_on_it_in_every_pose() {
+    let (t, u) = (25f64.to_radians().tan(), 15f64.to_radians().tan());
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 25.0, 3.0, 0.0),
+        (10.0, 0.0, 25.0, 3.0, 0.0),
+        (10.0, 8.0, 25.0, 3.0, 0.0),
+        (0.0, 8.0, 25.0, 3.0, 0.0),
+    ];
+    let dormer = |x: f64, y0: f64, y1: f64, h: f64, front: f64| -> Vec<DormerWall> {
+        vec![
+            (x, y0, 45.0, h, 0.2, Some(0.0)),
+            (x, y0, front, h, 0.2, None),
+            (x, y1, 45.0, h, 0.2, Some(std::f64::consts::PI)),
+        ]
+    };
+    let c = dormer(7.087, 3.368, 4.868, 4.211, 20.0);
+    let a = dormer(7.087, 3.868, 5.368, 4.211, 45.0);
+    let b = dormer(6.787, 4.368, 5.368, 4.411, 15.0);
+    let p = job_of(
+        &[house],
+        &[
+            (&c, (7.087, 4.868)),
+            (&a, (7.087, 5.368)),
+            (&b, (6.787, 5.368)),
+        ],
+    );
+    let end = |x: f64| {
+        let z = 3.0 + t * (10.0 - x);
+        (x, 9.779 - z, z)
+    };
+    let (xa, xe) = (10.0 - 2.161 / t, 10.0 - 1.411 / t);
+    let xc = (1.411 + 6.987 * u - 10.0 * t) / (u - t);
+    assert!((xa - 5.365721).abs() < 1e-6 && (xe - 6.974101).abs() < 1e-6);
+    assert!((xc - 6.956676).abs() < 1e-6);
+    assert!((4.411 + u * (6.987 - xe) - 4.411 - 0.003456).abs() < 1e-6);
+    let len = |x0: f64, x1: f64| {
+        let (p, q) = (end(x0), end(x1));
+        ((q.0 - p.0).powi(2) + (q.1 - p.1).powi(2) + (q.2 - p.2).powi(2)).sqrt()
+    };
+    assert!((len(xc, xe) - 0.020873).abs() < 1e-6 && (len(xa, xc) - 1.905753).abs() < 1e-6);
+    for (x0, x1, code) in [(xa, xc, "OS"), (xc, xe, "K")] {
+        on_segment_in_every_pose(&p, end(x0), end(x1), |pose, on| {
+            let got = on.get(code).copied().unwrap_or(0.0);
+            assert!(
+                on.len() == 1 && (got - len(x0, x1)).abs() < 1e-6,
+                "{pose}: {on:?}, want {code} {}",
+                len(x0, x1)
+            );
+        });
     }
 }

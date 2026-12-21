@@ -3175,25 +3175,92 @@ fn above_roof(
             }
         }
     }
+    // Where the line passes through the plane of a face beside it, so that
+    // on each stretch every face lies wholly above or wholly below it
+    // (review own-core-51 MATH-005, decided).
+    for (k, polygon, pl) in under.iter().chain(bare) {
+        if *k == part {
+            continue;
+        }
+        crate::work::tick(1);
+        let g = |v: [f64; 3]| v[2] - (pl[0] * v[0] + pl[1] * v[1] + pl[2]);
+        let (g0, g1) = (g(a), g(b));
+        if (g0 > 0.0) == (g1 > 0.0) || g0 == g1 {
+            continue;
+        }
+        let u = g0 / (g0 - g1);
+        let m = at(u);
+        if u > 0.0 && u < 1.0 && inside_plan(polygon, Point2::new(m[0] + away.x, m[1] + away.y)) {
+            breaks.push(u);
+        }
+    }
     breaks.sort_by(f64::total_cmp);
     breaks.dedup_by(|x, y| (*x - *y).abs() <= NOISE_EPS);
     // The height above the roof along each stretch between breaks, linear
-    // in the plane of the highest face under its middle. A face that lies
-    // above the end there (another dormer's overhang or face over it), by
-    // however little, is no roof under it (MODEL-020).
-    // At `far` times `SIDE_PROBE` beside the end: `None` where nothing is
-    // there at all (a slot taken out), else the plane read.
-    let read = |u: f64, far: f64| -> Option<Option<[f64; 3]>> {
+    // in the plane of the highest face under it. A face is under the
+    // stretch where it lies below it or no more than `DRAWN_EPS` above it
+    // at both its ends (the roof the end lies on); one that rises more
+    // than `DRAWN_EPS` above it (another dormer's overhang or face over
+    // it) is no roof under it (MODEL-020; review own-core-51 MATH-005,
+    // decided: asked at the stretch's outermost points, never its middle).
+    // At `far` times `SIDE_PROBE` beside the stretch from `u0` to `u1`:
+    // `None` where nothing is there at all (a slot taken out), else the
+    // plane read.
+    // How far the plane `pl` rises above the line over the whole of the
+    // stretch it lies above it in a row, within its face's extent `ext`
+    // along the line (0 to 1; the plane is linear along the line, so
+    // greatest at one of its ends), where it lies above the stretch from
+    // `u0` to `u1`; else how far above it there (0 or less).
+    let extent = |polygon: &[[f64; 3]]| {
+        polygon
+            .iter()
+            .map(|c| (V2::new(c[0], c[1]) - p).dot(q - p) / (len * len))
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), u| {
+                (lo.min(u), hi.max(u))
+            })
+    };
+    let over_by = |pl: &[f64; 3], u0: f64, u1: f64, ext: (f64, f64)| {
+        let g = |u: f64| {
+            let v = at(u);
+            pl[0] * v[0] + pl[1] * v[1] + pl[2] - v[2]
+        };
+        let (g0, g1) = (g(u0), g(u1));
+        if g0.max(g1) <= SURFACE_EPS {
+            return g0.max(g1);
+        }
+        let (e0, e1) = (g(0.0), g(1.0));
+        // Where it passes through the line, if it does.
+        let c = if (e0 > 0.0) != (e1 > 0.0) {
+            e0 / (e0 - e1)
+        } else {
+            f64::NAN
+        };
+        let (lo, hi) = if c.is_nan() {
+            (0.0, 1.0)
+        } else if e0 > 0.0 {
+            (0.0, c)
+        } else {
+            (c, 1.0)
+        };
+        // Within the face's extent along the line.
+        let (lo, hi) = (lo.max(ext.0).min(u0), hi.min(ext.1).max(u1));
+        g(lo).max(g(hi)).max(g0).max(g1)
+    };
+    let read = |u0: f64, u1: f64, far: f64| -> Option<Option<[f64; 3]>> {
         crate::work::tick(under.len());
-        let m = at(u);
+        let m = at((u0 + u1) / 2.0);
         let pt = Point2::new(m[0] + away.x * far, m[1] + away.y * far);
         let z = |pl: &[f64; 3]| pl[0] * m[0] + pl[1] * m[1] + pl[2];
-        let below = |pl: &[f64; 3]| z(pl) <= m[2] + SURFACE_EPS;
+        let below_in =
+            |pl: &[f64; 3], ext: (f64, f64)| over_by(pl, u0, u1, ext) <= DRAWN_EPS + SURFACE_EPS;
+        let below = |pl: &[f64; 3]| below_in(pl, (0.0, 1.0));
         let highest = |x: &[f64; 3], y: &[f64; 3]| z(x).total_cmp(&z(y));
         let on = |faces: &[Under<'_>]| {
             faces
                 .iter()
-                .filter(|(k, polygon, pl)| *k != part && inside_plan(polygon, pt) && below(pl))
+                .filter(|(k, polygon, pl)| {
+                    *k != part && inside_plan(polygon, pt) && below_in(pl, extent(polygon))
+                })
                 .map(|(_, _, pl)| *pl)
                 .max_by(highest)
         };
@@ -3258,11 +3325,11 @@ fn above_roof(
     // The roof under the end: beside it, or across a slot narrower than
     // `DRAWN_EPS` taken out beside it, the roof beyond (a slot is no roof,
     // review own-core-51 MATH-002); nothing where nothing is there.
-    let plane_under = |u: f64| -> Option<[f64; 3]> {
+    let plane_under = |u0: f64, u1: f64| -> Option<[f64; 3]> {
         let steps = (DRAWN_EPS / SIDE_PROBE / 5.0).ceil().max(1.0) as usize;
         (0..=steps)
             .map(|k| 1.0 + 5.0 * k as f64)
-            .find_map(|far| read(u, far))
+            .find_map(|far| read(u0, u1, far))
             .flatten()
     };
     let roof_at = |pl: [f64; 3], u: f64| {
@@ -3273,7 +3340,7 @@ fn above_roof(
     let mut cut: Vec<(f64, f64, Option<[f64; 3]>, bool)> = Vec::new();
     for w in breaks.windows(2) {
         let (u0, u1) = (w[0], w[1]);
-        let pl = plane_under((u0 + u1) / 2.0);
+        let pl = plane_under(u0, u1);
         let h = |u: f64| pl.map_or(f64::NEG_INFINITY, |pl| at(u)[2] - roof_at(pl, u)[2]);
         let (h0, h1) = (h(u0), h(u1));
         if h0.is_finite() && h1.is_finite() && (h0 > SNAP_EPS) != (h1 > SNAP_EPS) {
@@ -3855,9 +3922,11 @@ fn against_faces(
                     line.a[1] + (line.b[1] - line.a[1]) * t,
                 ];
                 let s = (V2::new(v[0], v[1]) - p).dot(u);
+                // The lower edge: from the end's far point down along the
+                // roof back up to its near one.
                 face.iter()
-                    .skip(2)
-                    .zip(face.iter().skip(3))
+                    .skip(1)
+                    .zip(face.iter().skip(2).chain(face.first()))
                     .find_map(|(x, y)| {
                         let (sx, sy) = (
                             (V2::new(x[0], x[1]) - p).dot(u),
