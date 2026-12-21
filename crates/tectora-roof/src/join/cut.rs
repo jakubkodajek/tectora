@@ -1,12 +1,13 @@
 //! The faces of the joined roof: each face cut by the solids of the
 //! other buildings and by the blocks.
 
+use crate::geom::boxes::{apart, boxed, span};
 use crate::geom::poly::{Poly, Tag, area, clean, clip, common, triangles, without};
-use crate::geom::poly::{against, all_without, apart, clip_meeting, span};
+use crate::geom::poly::{against, all_without, clip_meeting};
 use crate::predicates::{DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2, flat, signed_area};
 use crate::roof::{Line, LineKind, RoofError};
 
-use super::hidden::{Filed, Surface, boxed, on_a_roof, seen, sheets};
+use super::hidden::{Filed, Surface, on_a_roof, seen, sheets};
 use super::pairs::{less, lying_on_each_other, once, one_as_built, side_by_side};
 use super::prepare::{Part, above_host, one_plane, overhangs_meet, within};
 use super::strips::{

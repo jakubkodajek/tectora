@@ -1,7 +1,7 @@
 //! What of a line is seen: the stretches of a line not hidden under
 //! another building's roof, with the pieces filed by place.
 
-use crate::geom::poly::apart;
+use crate::geom::boxes::{apart, boxed};
 use crate::geom::poly::{Plane, Poly, Tag, Where, common, locate};
 use crate::predicates::{
     BESIDE_EPS, DRAWN_EPS, FLAT_GRADE, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2,
@@ -154,19 +154,6 @@ pub(super) fn on_a_roof(
         }
     }
     if out.is_empty() { whole } else { out }
-}
-
-/// The box of an outline: lowest and highest `x` and `y`.
-pub(super) fn boxed(poly: &[V2]) -> [f64; 4] {
-    poly.iter().fold(
-        [
-            f64::INFINITY,
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-            f64::NEG_INFINITY,
-        ],
-        |m, q| [m[0].min(q.x), m[1].min(q.y), m[2].max(q.x), m[3].max(q.y)],
-    )
 }
 
 /// Boxes by the squares of a grid they reach, so that what reaches a box

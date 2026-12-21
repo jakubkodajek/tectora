@@ -17,7 +17,7 @@ mod prepare;
 mod strips;
 mod window;
 
-use crate::geom::poly::apart;
+use crate::geom::boxes::apart;
 pub(crate) use crate::geom::poly::{
     Plane, Poly, Tag, Where, area, clean, clip, common, locate, triangles, without,
 };

@@ -6,9 +6,10 @@ use crate::geom::sets;
 use crate::predicates::{AREA_EPS, BESIDE_EPS, DRAWN_EPS, POINT_EPS, SURFACE_EPS, V2};
 use crate::roof::{Line, LineKind};
 
-use super::hidden::{Grid, boxed};
+use super::hidden::Grid;
 use super::strips::stretch;
 use super::{Building, JoinedLine, PIECE_EPS, Piece};
+use crate::geom::boxes::boxed;
 
 /// The overlap of two lines that lie on one line in space, along `a`
 /// (0 to 1).

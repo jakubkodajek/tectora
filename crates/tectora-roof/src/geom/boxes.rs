@@ -1,10 +1,10 @@
 //! Boxes in the plan, `[lowest x, lowest y, highest x, highest y]`.
 
+use crate::geom::poly::Poly;
 use crate::predicates::V2;
 
-/// The box of points: lowest and highest `x` and `y`.
-pub(crate) fn boxed(points: impl IntoIterator<Item = V2>) -> [f64; 4] {
-    points.into_iter().fold(
+fn of(points: impl Iterator<Item = V2>) -> [f64; 4] {
+    points.fold(
         [
             f64::INFINITY,
             f64::INFINITY,
@@ -13,6 +13,16 @@ pub(crate) fn boxed(points: impl IntoIterator<Item = V2>) -> [f64; 4] {
         ],
         |m, q| [m[0].min(q.x), m[1].min(q.y), m[2].max(q.x), m[3].max(q.y)],
     )
+}
+
+/// The box of points: lowest and highest `x` and `y`.
+pub(crate) fn boxed(points: &[V2]) -> [f64; 4] {
+    of(points.iter().copied())
+}
+
+/// The box of an outline: lowest and highest `x` and `y`.
+pub(crate) fn span(p: &Poly) -> [f64; 4] {
+    of(p.iter().map(|(q, _)| *q))
 }
 
 /// Two boxes lie more than `by` apart.

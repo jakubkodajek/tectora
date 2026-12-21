@@ -3,6 +3,7 @@
 //! pass before it is returned (MODEL-014).
 
 use crate::faces::{area3, outlines, plan_area, union};
+use crate::geom::boxes::{apart, boxed};
 use crate::geom::sets;
 use crate::join::{
     Plane, Poly, Tag, Where, area, clean, clip, common, locate, triangles, without as cut_out,
@@ -2372,7 +2373,7 @@ impl Part {
     }
 
     fn bounds(&self) -> [f64; 4] {
-        bounds(&self.plan)
+        boxed(&self.plan)
     }
 
     fn face(&self) -> Face {
@@ -2392,25 +2393,6 @@ impl Part {
             polygon,
         }
     }
-}
-
-fn bounds(p: &[V2]) -> [f64; 4] {
-    p.iter().fold(
-        [
-            f64::INFINITY,
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-            f64::NEG_INFINITY,
-        ],
-        |b, q| [b[0].min(q.x), b[1].min(q.y), b[2].max(q.x), b[3].max(q.y)],
-    )
-}
-
-fn apart(a: [f64; 4], b: [f64; 4]) -> bool {
-    a[0] > b[2] + POINT_EPS
-        || b[0] > a[2] + POINT_EPS
-        || a[1] > b[3] + POINT_EPS
-        || b[1] > a[3] + POINT_EPS
 }
 
 /// Two planes are one over the points `at`: heights and pitches come with
@@ -2587,7 +2569,9 @@ fn overhangs(
         }
         // Without what the roof has of this plane already.
         for s in parts.iter() {
-            if !one_plane(&s.plane, &whole.plane, &s.plan) || apart(s.bounds(), whole.bounds()) {
+            if !one_plane(&s.plane, &whole.plane, &s.plan)
+                || apart(&s.bounds(), &whole.bounds(), POINT_EPS)
+            {
                 continue;
             }
             for c in s.convex()? {
@@ -2599,7 +2583,9 @@ fn overhangs(
             crate::work::tick(parts.len());
             let at: Vec<V2> = x.iter().map(|(q, _)| *q).collect();
             for s in parts.iter() {
-                if apart(s.bounds(), bounds(&at)) || one_plane(&s.plane, &whole.plane, &at) {
+                if apart(&s.bounds(), &boxed(&at), POINT_EPS)
+                    || one_plane(&s.plane, &whole.plane, &at)
+                {
                     continue;
                 }
                 for c in s.convex()? {
@@ -2680,7 +2666,7 @@ fn overhangs(
                 .iter()
                 .filter(|s| s.layer == 0 && b.lower.contains(&s.wall))
             {
-                if apart(s.bounds(), r.bounds()) {
+                if apart(&s.bounds(), &r.bounds(), POINT_EPS) {
                     continue;
                 }
                 for c in s.convex()? {
@@ -2802,7 +2788,7 @@ fn overhangs(
         crate::work::tick(new.len());
         let mut pieces: Option<Vec<Poly>> = None;
         for r in &new {
-            if apart(s.bounds(), r.bounds()) {
+            if apart(&s.bounds(), &r.bounds(), POINT_EPS) {
                 continue;
             }
             let poly: Poly = r.plan.iter().map(|q| (*q, Tag::Inner)).collect();
@@ -2852,13 +2838,13 @@ fn overhangs(
     let mut group: Vec<usize> = (0..under.len()).collect();
     let boxes: Vec<[f64; 4]> = under
         .iter()
-        .map(|u| bounds(&u.poly.iter().map(|(q, _)| *q).collect::<Vec<_>>()))
+        .map(|u| boxed(&u.poly.iter().map(|(q, _)| *q).collect::<Vec<_>>()))
         .collect();
     for i in 0..under.len() {
         crate::work::tick(under.len());
         for j in i + 1..under.len() {
             if under[i].plane == under[j].plane
-                && !apart(boxes[i], boxes[j])
+                && !apart(&boxes[i], &boxes[j], POINT_EPS)
                 && share_a_side(&under[i].poly, &under[j].poly)
             {
                 let (a, b) = (sets::root(&mut group, i), sets::root(&mut group, j));
@@ -3039,7 +3025,7 @@ fn side_by_side(parts: &[Part], of: &[usize]) -> Vec<Vec<usize>> {
     for i in 0..of.len() {
         crate::work::tick(of.len());
         for j in i + 1..of.len() {
-            if !apart(boxes[i], boxes[j]) && share_a_side(&polys[i], &polys[j]) {
+            if !apart(&boxes[i], &boxes[j], POINT_EPS) && share_a_side(&polys[i], &polys[j]) {
                 let (a, b) = (sets::root(&mut set, i), sets::root(&mut set, j));
                 set[a.max(b)] = a.min(b);
             }
@@ -3106,7 +3092,7 @@ fn together(parts: &[Part], outline: &[V2], leaning: bool) -> Result<(f64, f64),
     for i in 0..parts.len() {
         crate::work::tick(parts.len());
         for j in i + 1..parts.len() {
-            if apart(boxes[i], boxes[j]) {
+            if apart(&boxes[i], &boxes[j], POINT_EPS) {
                 continue;
             }
             let shared = overlap::common(&parts[i].plan, &parts[j].plan, None);
@@ -3185,7 +3171,7 @@ fn along(parts: &[Part], l: &Line, layer: usize) -> Vec<(f64, f64)> {
     if d.len() <= POINT_EPS || len3 <= POINT_EPS {
         return Vec::new();
     }
-    let reach = [bounds(&[p0, p1])].map(|b| {
+    let reach = [boxed(&[p0, p1])].map(|b| {
         [
             b[0] - BESIDE_EPS,
             b[1] - BESIDE_EPS,
@@ -3196,7 +3182,7 @@ fn along(parts: &[Part], l: &Line, layer: usize) -> Vec<(f64, f64)> {
     // The pieces whose plane the line lies in, and those parallel to one
     // of them that are one plane with it as drawn (MODEL-013).
     let near = |p: &Part, by: f64| {
-        !apart(p.bounds(), reach)
+        !apart(&p.bounds(), &reach, POINT_EPS)
             && (p.plane.at(p0) - l.a[2]).abs() <= by
             && (p.plane.at(p1) - l.b[2]).abs() <= by
     };
@@ -3205,7 +3191,7 @@ fn along(parts: &[Part], l: &Line, layer: usize) -> Vec<(f64, f64)> {
         .iter()
         .filter(|p| {
             near(p, SEAM_EPS)
-                || (!apart(p.bounds(), reach)
+                || (!apart(&p.bounds(), &reach, POINT_EPS)
                     && lying.iter().any(|o| one_as_drawn(&o.plane, &p.plane)))
         })
         .collect();

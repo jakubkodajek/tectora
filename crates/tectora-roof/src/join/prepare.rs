@@ -1,14 +1,14 @@
 //! One building prepared for the join: its pieces, its solid, and the
 //! tests of two buildings against each other.
 
+use crate::geom::boxes::{apart, boxed, span};
+use crate::geom::poly::all_without;
 use crate::geom::poly::{Plane, Poly, Tag, area, clean, clip, common, triangles};
-use crate::geom::poly::{all_without, apart, span};
 use crate::predicates::{AREA_EPS, DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2};
 use crate::roof::RoofError;
 
 use super::Building;
 use super::cut::start;
-use super::hidden::boxed;
 use super::strips::without_narrow_strips;
 
 /// One building prepared for the join.

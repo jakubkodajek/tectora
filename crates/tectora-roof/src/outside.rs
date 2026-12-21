@@ -15,10 +15,11 @@
 //! construction of `roof_from`.
 
 use super::{
-    Face, Group, Line, LineKind, Part, Roof, RoofError, apart, bounds, check, join_lines,
-    joined_faces, less, lying_on, one_as_drawn, one_in_space, one_plane, share_a_side,
-    side_by_side, stretch, swept, without_seams,
+    Face, Group, Line, LineKind, Part, Roof, RoofError, check, join_lines, joined_faces, less,
+    lying_on, one_as_drawn, one_in_space, one_plane, share_a_side, side_by_side, stretch, swept,
+    without_seams,
 };
+use crate::geom::boxes::{apart, boxed};
 use crate::geom::sets;
 use crate::join::{
     Plane, Poly, Tag, Where, area, clip, common, locate, triangles, without as cut_out,
@@ -207,7 +208,7 @@ struct Cell {
 
 fn poly_bounds(p: &[Poly]) -> [f64; 4] {
     let pts: Vec<V2> = p.iter().flatten().map(|(q, _)| *q).collect();
-    bounds(&pts)
+    boxed(&pts)
 }
 
 /// Whether the turn from group `a` into group `b` is an outside corner.
@@ -510,7 +511,7 @@ fn rule_1(cells: &[Cell], e: &[Vec<Poly>]) -> Result<Vec<Vec<Poly>>, RoofError> 
             if o.g == c.g
                 || o.over_e > c.e + DRAWN_EPS
                 || e[m].is_empty()
-                || apart(o.bbox, c.bbox)
+                || apart(&o.bbox, &c.bbox, POINT_EPS)
                 || one_as_drawn(&o.plane, &c.plane)
             {
                 continue;
@@ -546,7 +547,7 @@ fn rule_2(
         .collect();
     let boxes: Vec<[f64; 4]> = list
         .iter()
-        .map(|&(ci, k)| bounds(&free[ci][k].iter().map(|(q, _)| *q).collect::<Vec<_>>()))
+        .map(|&(ci, k)| boxed(&free[ci][k].iter().map(|(q, _)| *q).collect::<Vec<_>>()))
         .collect();
     let mut reached: Vec<bool> = list
         .iter()
@@ -561,7 +562,7 @@ fn rule_2(
         let ca = &cells[list[a].0];
         let pa = &free[list[a].0][list[a].1];
         for b in 0..list.len() {
-            if reached[b] || apart(boxes[a], boxes[b]) {
+            if reached[b] || apart(&boxes[a], &boxes[b], POINT_EPS) {
                 continue;
             }
             let cb = &cells[list[b].0];
@@ -599,8 +600,9 @@ fn same(a: &[Vec<Poly>], b: &[Vec<Poly>]) -> bool {
             .flat_map(|u| y.iter().map(move |v| (u, v)))
             .filter(|(u, v)| {
                 !apart(
-                    poly_bounds(std::slice::from_ref(*u)),
-                    poly_bounds(std::slice::from_ref(*v)),
+                    &poly_bounds(std::slice::from_ref(*u)),
+                    &poly_bounds(std::slice::from_ref(*v)),
+                    POINT_EPS,
                 )
             })
             .map(|(u, v)| area(&common(u, v)))
@@ -1114,7 +1116,7 @@ fn carry_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, 
         .collect();
     let below = below_faces(groups, w)?;
     let pts: Vec<V2> = groups.iter().map(|g| g.a).collect();
-    let b = bounds(&pts);
+    let b = boxed(&pts);
     let big = (b[2] - b[0]) + (b[3] - b[1]) + 1.0;
     let mut out: Vec<Cell> = Vec::new();
     for i in 0..m {
@@ -1209,7 +1211,9 @@ fn carry_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, 
                 let bb = poly_bounds(&base);
                 let near: Vec<&(Plane, Poly, f64, usize)> = below
                     .iter()
-                    .filter(|(_, t, _, _)| !apart(bb, poly_bounds(std::slice::from_ref(t))))
+                    .filter(|(_, t, _, _)| {
+                        !apart(&bb, &poly_bounds(std::slice::from_ref(t)), POINT_EPS)
+                    })
                     .collect();
                 crate::work::tick(below.len());
                 for &(pl, t, _, wl) in &near {
@@ -1574,10 +1578,10 @@ pub(super) fn roof_direct(
     let mut parts: Vec<Part> = Vec::new();
     for f in &w.faces {
         let Some(p) = Part::of(f, 0)? else { continue };
-        let bb = bounds(&p.plan);
+        let bb = boxed(&p.plan);
         if !yields
             .iter()
-            .any(|y| !apart(poly_bounds(std::slice::from_ref(y)), bb))
+            .any(|y| !apart(&poly_bounds(std::slice::from_ref(y)), &bb, POINT_EPS))
         {
             parts.push(p);
             continue;
@@ -2179,8 +2183,8 @@ fn lines(
             .find(|g| w.lead.get(g.lead) == Some(&label))
             .map(|g| g.u)
     };
-    let boxes: Vec<[f64; 4]> = fs.iter().map(|f| bounds(&f.plan)).collect();
-    let wall_boxes: Vec<[f64; 4]> = groups.iter().map(|g| bounds(&[g.a, g.b])).collect();
+    let boxes: Vec<[f64; 4]> = fs.iter().map(|f| boxed(&f.plan)).collect();
+    let wall_boxes: Vec<[f64; 4]> = groups.iter().map(|g| boxed(&[g.a, g.b])).collect();
     for (fi, f) in fs.iter().enumerate() {
         let Some(pf) = f.plane else { continue };
         // The faces and walls near this face: the only ones its sides can
@@ -2191,12 +2195,12 @@ fn lines(
         let fs_near: Vec<(usize, &F)> = fs
             .iter()
             .enumerate()
-            .filter(|(oi, _)| !apart(wide, boxes[*oi]))
+            .filter(|(oi, _)| !apart(&wide, &boxes[*oi], POINT_EPS))
             .collect();
         let groups_near: Vec<&Group> = groups
             .iter()
             .zip(&wall_boxes)
-            .filter(|(_, b)| !apart(wide, **b))
+            .filter(|(_, b)| !apart(&wide, b, POINT_EPS))
             .map(|(g, _)| g)
             .collect();
         let n = f.plan.len();

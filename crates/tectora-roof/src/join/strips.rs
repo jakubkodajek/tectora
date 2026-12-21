@@ -1,14 +1,15 @@
 //! Narrow strips taken out of the cut faces, the lines carried over
 //! them, and the naming of the lines where two planes meet.
 
+use crate::geom::boxes::{apart, boxed, span};
+use crate::geom::poly::all_without;
 use crate::geom::poly::{Poly, Tag, area};
-use crate::geom::poly::{all_without, apart, span};
 use crate::geom::sets;
 use crate::predicates::{BESIDE_EPS, DRAWN_EPS, POINT_EPS, SURFACE_EPS, V2, flat};
 use crate::roof::{Line, LineKind};
 
 use super::cut::Named;
-use super::hidden::{Grid, boxed};
+use super::hidden::Grid;
 use super::pairs::hull;
 use super::prepare::Part;
 use super::{Block, BlockKind, Building, JoinedLine, PIECE_EPS, Piece};
