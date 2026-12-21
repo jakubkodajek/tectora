@@ -2,6 +2,7 @@
 //! other buildings and by the blocks.
 
 use crate::geom::boxes::{apart, boxed, span};
+use crate::geom::lines::stretch;
 use crate::geom::poly::{Poly, Tag, area, clean, clip, common, triangles, without};
 use crate::geom::poly::{against, all_without, clip_meeting};
 use crate::predicates::{DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2, flat, signed_area};
@@ -12,7 +13,7 @@ use super::pairs::{less, lying_on_each_other, once, one_as_built, side_by_side};
 use super::prepare::{Part, above_host, one_plane, overhangs_meet, within};
 use super::strips::{
     Carry, UNDER_A_LEAN, against_a_block, carried_stretch, level_as_a_whole, onto_the_face_beyond,
-    own_on, stretch, without_narrow_strips,
+    own_on, without_narrow_strips,
 };
 use super::{Block, BlockKind, Building, Joined, JoinedLine, Piece, Strip, Taken};
 

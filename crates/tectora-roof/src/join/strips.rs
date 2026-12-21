@@ -417,22 +417,6 @@ pub(super) struct Carry {
 pub(super) const UNDER_A_LEAN: &str =
     "a dormer, a chimney, an opening or a second building under a wall that leans outward";
 
-/// The stretch of `l` from `s` to `t` (0 to 1 along it).
-pub(super) fn stretch(l: &Line, s: f64, t: f64) -> Line {
-    let at = |k: f64| {
-        [
-            l.a[0] + (l.b[0] - l.a[0]) * k,
-            l.a[1] + (l.b[1] - l.a[1]) * k,
-            l.a[2] + (l.b[2] - l.a[2]) * k,
-        ]
-    };
-    Line {
-        a: at(s),
-        b: at(t),
-        ..l.clone()
-    }
-}
-
 /// Names each line of `lines` where two planes meet or a face ends on a
 /// wall (`whole`: its names if it is level and if it is not) as level or
 /// not as the whole line is (MODEL-010): all such lines of one kind (a

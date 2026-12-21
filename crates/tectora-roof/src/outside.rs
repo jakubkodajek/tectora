@@ -16,10 +16,11 @@
 
 use super::{
     Face, Group, Line, LineKind, Part, Roof, RoofError, check, join_lines, joined_faces, less,
-    lying_on, one_as_drawn, one_in_space, one_plane, share_a_side, side_by_side, stretch, swept,
+    lying_on, one_as_drawn, one_in_space, one_plane, share_a_side, side_by_side, swept,
     without_seams,
 };
 use crate::geom::boxes::{apart, boxed};
+use crate::geom::lines::stretch;
 use crate::geom::sets;
 use crate::join::{
     Plane, Poly, Tag, Where, area, clip, common, locate, triangles, without as cut_out,
