@@ -971,3 +971,37 @@ fn a_higher_band_of_a_lower_eave_from_the_definition_goes_on_and_the_roof_below_
         );
     }
 }
+
+/// A rectangle `10 x 6` whose east side is two walls in line, `(10,0)-(10,3)`
+/// at eave 3.5 with overhang 0.5 (plane `14 - x`) and `(10,3)-(10,6)` at
+/// eave 3 with overhang 1.5 (plane `14.5 - x`), both at 45 degrees: the
+/// second plane is 0.5 higher, so in front of the joint the first wall's
+/// strip runs into the upright face under the second's edge on `y = 3`, a
+/// wall valley from `(10, 3, 4)` to `(10.5, 3, 3.5)`, `0.5·√2` (`MODEL-010`).
+#[test]
+fn a_strip_against_a_higher_strip_in_line_from_the_definition_has_its_wall_valley() {
+    let pts = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 3.0),
+        (10.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let defs = [
+        (eave(30.0, 3.5), 0.0),
+        (eave(45.0, 3.5), 0.5),
+        (eave(45.0, 3.0), 1.5),
+        (eave(45.0, 3.5), 0.01),
+        (eave(45.0, 3.5), 0.5),
+    ];
+    let r = direct("strips in line", &pts, &defs);
+    assert!(
+        line_between(
+            &r,
+            tectora_roof::LineKind::WallValley,
+            (10.0, 3.0),
+            (10.5, 3.0)
+        ),
+        "the wall valley in front of the joint"
+    );
+}

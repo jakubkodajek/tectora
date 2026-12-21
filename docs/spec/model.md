@@ -685,7 +685,8 @@ an end (on the wall line of the wall whose top is lower, beside a notch)
 stands only where no band goes on over it; the top of an upright cheek that
 nothing lies over is the level lower end of the higher plane, an `Eave`
 (`MODEL-010`), and the lower plane's edge at the cheek's foot is a
-`WallValley`, cut where the two are level. Where a plane ends on its level
+`WallValley`, cut where the two are level; so is a piece's edge outside
+the walls under the edge of a higher piece that ends above it. Where a plane ends on its level
 line with a plane that goes on beneath it the line is a `Valley`; the eave
 of a plane is its eave also where a higher overhang lies over it.
 Outside the walls the roof is defined point by point from the drawn walls
@@ -2196,6 +2197,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_cheek_top_from_the_definition_ends_at_its_walls_end`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_higher_band_from_the_definition_goes_on_past_its_walls_end_over_the_lower_roof`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_higher_band_of_a_lower_eave_from_the_definition_goes_on_and_the_roof_below_ends`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_strip_against_a_higher_strip_in_line_from_the_definition_has_its_wall_valley`
 
 ### MODEL-018 Several buildings are one roof
 

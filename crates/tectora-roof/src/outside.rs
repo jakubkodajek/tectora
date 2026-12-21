@@ -1490,16 +1490,25 @@ fn lines(
                     out.push(line(kind, Some(o.wall)));
                     continue;
                 }
-                // Under a surface that goes on over it: no line.
+                // Under a surface that goes on over it: no line; against a
+                // higher surface that ends above it: the piece runs into its
+                // upright face there.
                 let across = mid - inward * (4.0 * BESIDE_EPS);
-                let covered = fs.iter().enumerate().any(|(oi, o)| {
-                    oi != fi
+                let here = mid + inward * (4.0 * BESIDE_EPS);
+                let higher = fs.iter().enumerate().find(|(oi, o)| {
+                    *oi != fi
                         && matches!(locate(&o.plan, across), Where::Inside)
                         && o.plane
                             .is_some_and(|po| po.at(mid) > pf.at(mid) + SURFACE_EPS)
                 });
-                if covered && !flat(zb - za, s1 - s0) {
-                    continue;
+                if let Some((_, o)) = higher {
+                    if !matches!(locate(&o.plan, here), Where::Inside) {
+                        out.push(line(LineKind::WallValley, Some(o.wall)));
+                        continue;
+                    }
+                    if !flat(zb - za, s1 - s0) {
+                        continue;
+                    }
                 }
                 let kind = if flat(zb - za, s1 - s0) {
                     if pf.g.dot(inward) <= 0.0 {
