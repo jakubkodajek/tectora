@@ -1,0 +1,1026 @@
+//! The roof outside the walls built from its definition (`MODEL-017`,
+//! overhang-build): inside the walls the walls' roof `W` (every wall
+//! upright on its wall line up to its plane there), outside them the
+//! candidate planes in front of each wall, round its outside corners and
+//! in front of a neighbour where it is the lower plane, cut exactly by
+//! rule 1 (eave order) and rule 2 (joined to its wall), as convex pieces.
+//! The pieces are the unique fixpoint of the two rules or the roof is
+//! refused by name.
+//!
+//! Every test is asked in a wall's own frame or between two planes, so no
+//! start wall, wall order or hand enters: the order in which pieces are cut
+//! changes how a region is cut into convex pieces, never its union.
+//!
+//! Only for the roofs of [`direct_scope`]; every other roof keeps the
+//! construction of `roof_from`.
+
+use super::{
+    Face, Group, Line, LineKind, Part, Roof, RoofError, apart, bounds, check, join_lines,
+    joined_faces, less, lying_on, one_as_drawn, one_in_space, one_plane, share_a_side,
+    side_by_side, swept, without_seams,
+};
+use crate::join::{Plane, Poly, Tag, Where, area, clip, common, locate, without as cut_out};
+use crate::predicates::{
+    AREA_EPS, BESIDE_EPS, DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2, flat,
+    same_direction, segment_distance, signed_area,
+};
+
+/// The refusal of a roof whose two rules outside the walls have more than
+/// one fixpoint (`MODEL-017`, D7).
+pub(crate) const UNDECIDED: &str = "the roof outside the walls is not decided";
+/// The refusal of a roof whose pieces outside the walls would need more
+/// rounds or pieces than the construction allows (`MODEL-017`, D7).
+pub(crate) const TOO_MANY: &str = "the roof outside the walls needs too many pieces";
+/// The refusal of a roof whose pieces and walls are not its eave outline.
+pub(crate) const NOT_OUTLINE: &str = "the roof outside the walls is not one outline";
+
+/// Pieces one candidate may be cut into.
+const MAX_PIECES: usize = 256;
+
+/// A wall's own frame: `s` along it from its start, `d` inward of its
+/// wall line (negative in front of it).
+#[derive(Clone, Copy, Debug)]
+struct Frame {
+    a: V2,
+    u: V2,
+    /// Outward normal.
+    n: V2,
+    len: f64,
+}
+
+impl Frame {
+    fn of(g: &Group) -> Frame {
+        Frame {
+            a: g.a,
+            u: g.u,
+            n: V2::new(g.u.y, -g.u.x),
+            len: (g.b - g.a).dot(g.u),
+        }
+    }
+    fn s(&self, p: V2) -> f64 {
+        (p - self.a).dot(self.u)
+    }
+    fn d(&self, p: V2) -> f64 {
+        -(p - self.a).dot(self.n)
+    }
+    fn at(&self, s: f64, d: f64) -> V2 {
+        self.a + self.u * s - self.n * d
+    }
+    /// The rectangle `[s0, s1] x [d0, d1]`, counter-clockwise.
+    fn rect(&self, s0: f64, s1: f64, d0: f64, d1: f64) -> Poly {
+        [(s0, d0), (s1, d0), (s1, d1), (s0, d1)]
+            .iter()
+            .map(|&(s, d)| (self.at(s, d), Tag::Inner))
+            .collect()
+    }
+    fn d_at_least(&self, p: &Poly, lo: f64) -> Poly {
+        clip(p, self.n, self.n.dot(self.a) - lo, Tag::Inner)
+    }
+    fn d_at_most(&self, p: &Poly, hi: f64) -> Poly {
+        clip(p, -self.n, hi - self.n.dot(self.a), Tag::Inner)
+    }
+    fn s_at_least(&self, p: &Poly, lo: f64) -> Poly {
+        clip(p, -self.u, -(lo + self.u.dot(self.a)), Tag::Inner)
+    }
+    fn s_at_most(&self, p: &Poly, hi: f64) -> Poly {
+        clip(p, self.u, hi + self.u.dot(self.a), Tag::Inner)
+    }
+}
+
+/// One segment of a wall's profile as a plane, over `lo <= d <= hi`.
+#[derive(Clone, Copy, Debug)]
+struct Band {
+    seg: usize,
+    slope: f64,
+    plane: Plane,
+    lo: f64,
+    hi: f64,
+}
+
+/// The planes of a wall's profile from its eave line, in its frame.
+fn bands(g: &Group, f: &Frame) -> Vec<Band> {
+    let ks = g.profile.knots();
+    let mut r = 0.0;
+    let mut out = Vec::with_capacity(ks.len());
+    for (j, k) in ks.iter().enumerate() {
+        let hi = ks
+            .get(j + 1)
+            .map_or(f64::INFINITY, |n| r + k.slope * (n.z - k.z));
+        // z = k.z + (r(p) - r) / slope with r(p) = d(p) + v = n·a - n·p + v
+        let plane = Plane {
+            g: f.n * (-1.0 / k.slope),
+            c: k.z + (f.n.dot(f.a) + g.overhang - r) / k.slope,
+        };
+        out.push(Band {
+            seg: j + 1,
+            slope: k.slope,
+            plane,
+            lo: r - g.overhang,
+            hi: hi - g.overhang,
+        });
+        r = hi;
+    }
+    out
+}
+
+fn in_band(f: &Frame, b: &Band, p: &Poly) -> Poly {
+    let mut x = f.d_at_least(p, b.lo);
+    if b.hi.is_finite() && !x.is_empty() {
+        x = f.d_at_most(&x, b.hi);
+    }
+    x
+}
+
+/// The part of the convex `poly` where `upper` lies above `lower`: cut
+/// at the line where the two are level; parallel planes are above only by
+/// more than `SURFACE_EPS`.
+fn above(poly: &Poly, upper: &Plane, lower: &Plane) -> Poly {
+    if (upper.g - lower.g).len() <= PARALLEL_EPS {
+        return super::where_above(poly, upper, lower, SURFACE_EPS);
+    }
+    super::where_above(poly, upper, lower, 0.0)
+}
+
+/// `pieces` without the part where `upper` lies more than `SURFACE_EPS`
+/// above `lower` within `within` (convex).
+fn less_where_above(pieces: Vec<Poly>, within: &Poly, upper: &Plane, lower: &Plane) -> Vec<Poly> {
+    let mut out = Vec::with_capacity(pieces.len());
+    for x in pieces {
+        crate::work::tick(x.len());
+        let both = common(&x, within);
+        let y = if both.is_empty() {
+            both
+        } else {
+            above(&both, upper, lower)
+        };
+        if area(&y) <= POINT_EPS * POINT_EPS {
+            out.push(x);
+        } else {
+            out.extend(cut_out(&x, &y));
+        }
+    }
+    out
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Kind {
+    Front,
+    Corner,
+    /// In front of the neighbour round an outside corner; whether it is
+    /// joined to its wall across the wall line beyond the corner (a wall
+    /// without overhang, whose Corner zone has no width).
+    Wrap(bool),
+}
+
+/// A candidate: one plane of one wall over convex pieces of plan.
+#[derive(Clone, Debug)]
+struct Cell {
+    g: usize,
+    seg: usize,
+    slope: f64,
+    plane: Plane,
+    /// The wall's eave (rule 1).
+    e: f64,
+    kind: Kind,
+    pieces: Vec<Poly>,
+    run: usize,
+    bbox: [f64; 4],
+}
+
+fn poly_bounds(p: &[Poly]) -> [f64; 4] {
+    let pts: Vec<V2> = p.iter().flatten().map(|(q, _)| *q).collect();
+    bounds(&pts)
+}
+
+/// Whether the turn from group `a` into group `b` is an outside corner.
+fn convex(a: &Group, b: &Group) -> bool {
+    a.u.cross(b.u) > PARALLEL_EPS
+}
+
+/// The candidates of every wall (MODEL-017: Front, Corner, Wrap).
+fn cells(groups: &[Group], runs: &[usize]) -> Vec<Cell> {
+    let m = groups.len();
+    let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
+    let bs: Vec<Vec<Band>> = groups
+        .iter()
+        .zip(&frames)
+        .map(|(g, f)| bands(g, f))
+        .collect();
+    let eave = |g: &Group| g.profile.first_knot().unwrap_or(f64::NAN);
+    let mut out = Vec::new();
+    let mut push = |g: usize, b: &Band, kind: Kind, pieces: Vec<Poly>| {
+        let pieces: Vec<Poly> = pieces
+            .into_iter()
+            .filter(|x| area(x) > POINT_EPS * POINT_EPS)
+            .collect();
+        if !pieces.is_empty() {
+            out.push(Cell {
+                g,
+                seg: b.seg,
+                slope: b.slope,
+                plane: b.plane,
+                e: eave(&groups[g]),
+                kind,
+                bbox: poly_bounds(&pieces),
+                pieces,
+                run: runs[g],
+            });
+        }
+    };
+    for i in 0..m {
+        crate::work::tick(m);
+        let (g, f) = (&groups[i], &frames[i]);
+        let (h, k) = ((i + m - 1) % m, (i + 1) % m);
+        // The neighbours round an outside corner: (neighbour, at my end).
+        let ends: Vec<(usize, bool)> = [(h, false), (k, true)]
+            .into_iter()
+            .filter(|&(o, at_end)| {
+                if at_end {
+                    convex(g, &groups[o])
+                } else {
+                    convex(&groups[o], g)
+                }
+            })
+            .collect();
+        let v = g.overhang;
+        if v > POINT_EPS {
+            let front = f.rect(0.0, f.len, -v, 0.0);
+            for b in &bs[i] {
+                let base = in_band(f, b, &front);
+                if base.is_empty() {
+                    continue;
+                }
+                // Where a neighbour round an outside corner is lower behind
+                // its own wall line, its plane is the candidate.
+                let mut pieces = vec![base];
+                for &(o, _) in &ends {
+                    let behind = frames[o].d_at_least(&front, 0.0);
+                    for bo in &bs[o] {
+                        let within = in_band(&frames[o], bo, &behind);
+                        if !within.is_empty() {
+                            pieces = less_where_above(pieces, &within, &b.plane, &bo.plane);
+                        }
+                    }
+                }
+                push(i, b, Kind::Front, pieces);
+            }
+            for &(o, at_end) in &ends {
+                let (go, fo) = (&groups[o], &frames[o]);
+                if go.overhang <= POINT_EPS {
+                    continue;
+                }
+                let big = 2.0 * (v + go.overhang) + 1.0;
+                let q = if at_end {
+                    fo.s_at_most(&f.rect(f.len, f.len + big, -v, 0.0), 0.0)
+                } else {
+                    fo.s_at_least(&f.rect(-big, 0.0, -v, 0.0), fo.len)
+                };
+                let q = fo.d_at_most(&fo.d_at_least(&q, -go.overhang), 0.0);
+                if q.is_empty() {
+                    continue;
+                }
+                for b in &bs[i] {
+                    let base = in_band(f, b, &q);
+                    if base.is_empty() {
+                        continue;
+                    }
+                    // The lower of the two planes is the candidate.
+                    let mut pieces = vec![base];
+                    for bo in &bs[o] {
+                        let within = in_band(fo, bo, &q);
+                        if !within.is_empty() {
+                            pieces = less_where_above(pieces, &within, &b.plane, &bo.plane);
+                        }
+                    }
+                    push(i, b, Kind::Corner, pieces);
+                }
+            }
+        }
+        // In front of a neighbour round an outside corner, behind my wall
+        // line, where my plane is the lower one.
+        for &(o, _) in &ends {
+            let (go, fo) = (&groups[o], &frames[o]);
+            if go.overhang <= POINT_EPS {
+                continue;
+            }
+            let zone = f.d_at_least(&fo.rect(0.0, fo.len, -go.overhang, 0.0), 0.0);
+            if zone.is_empty() {
+                continue;
+            }
+            for b in &bs[i] {
+                let mine = in_band(f, b, &zone);
+                if mine.is_empty() {
+                    continue;
+                }
+                let mut pieces = Vec::new();
+                for bo in &bs[o] {
+                    let both = in_band(fo, bo, &mine);
+                    if both.is_empty() {
+                        continue;
+                    }
+                    let lower = above(&both, &bo.plane, &b.plane);
+                    if !lower.is_empty() {
+                        pieces.push(lower);
+                    }
+                }
+                push(i, b, Kind::Wrap(v <= POINT_EPS), pieces);
+            }
+        }
+    }
+    out
+}
+
+/// The runs: walls in one line whose planes are one plane in space
+/// (`MODEL-008`), by the index of the first of them.
+fn runs_of(groups: &[Group]) -> Vec<usize> {
+    let m = groups.len();
+    let mut run: Vec<usize> = (0..m).collect();
+    fn root(r: &mut [usize], mut k: usize) -> usize {
+        while r[k] != k {
+            r[k] = r[r[k]];
+            k = r[k];
+        }
+        k
+    }
+    for i in 0..m {
+        let k = (i + 1) % m;
+        if same_direction(groups[i].u, groups[k].u) && one_in_space(&groups[i], &groups[k]) {
+            let (a, b) = (root(&mut run, i), root(&mut run, k));
+            run[a.max(b)] = a.min(b);
+        }
+    }
+    (0..m).map(|i| root(&mut run, i)).collect()
+}
+
+/// The stretches `(s0, s1)` of each wall's line just inside which the
+/// walls' roof has a face of that wall (rule 2's "carries the plane").
+fn carried(groups: &[Group], w: &Roof) -> Vec<Vec<(f64, f64)>> {
+    groups
+        .iter()
+        .map(|g| {
+            let f = Frame::of(g);
+            let label = w.lead.get(g.lead).copied();
+            let mut out = Vec::new();
+            for face in w.faces.iter().filter(|x| Some(x.wall) == label) {
+                let n = face.polygon.len();
+                crate::work::tick(n);
+                for k in 0..n {
+                    let (p, q) = (face.polygon[k], face.polygon[(k + 1) % n]);
+                    let (p, q) = (V2::new(p[0], p[1]), V2::new(q[0], q[1]));
+                    if f.d(p).abs() <= 16.0 * POINT_EPS && f.d(q).abs() <= 16.0 * POINT_EPS {
+                        let (s, t) = (f.s(p), f.s(q));
+                        let (lo, hi) = (s.min(t).max(0.0), s.max(t).min(f.len));
+                        if hi - lo > POINT_EPS {
+                            out.push((lo, hi));
+                        }
+                    }
+                }
+            }
+            out
+        })
+        .collect()
+}
+
+/// Whether the convex piece of cell `c` has a side on its wall's line
+/// along which it is joined to its wall: in its Front where the walls'
+/// roof carries the plane, in a Wrap of a wall without overhang beyond
+/// the corner. At least `BESIDE_EPS` of it.
+fn seeds(c: &Cell, f: &Frame, carries: &[(f64, f64)], x: &Poly) -> bool {
+    let n = x.len();
+    (0..n).any(|k| {
+        let (p, q) = (x[k].0, x[(k + 1) % n].0);
+        if f.d(p).abs() > 16.0 * POINT_EPS || f.d(q).abs() > 16.0 * POINT_EPS {
+            return false;
+        }
+        let (lo, hi) = (f.s(p).min(f.s(q)), f.s(p).max(f.s(q)));
+        match c.kind {
+            Kind::Front => carries
+                .iter()
+                .any(|&(a, b)| hi.min(b) - lo.max(a) > BESIDE_EPS),
+            Kind::Wrap(true) => {
+                (hi.min(0.0) - lo > BESIDE_EPS) || (hi - lo.max(f.len) > BESIDE_EPS)
+            }
+            _ => false,
+        }
+    })
+}
+
+/// The pieces of each cell that rules 1 and 2 keep when the surfaces are
+/// those of `e` (one round, `T(E)`).
+fn round(
+    cells: &[Cell],
+    frames: &[Frame],
+    carries: &[Vec<(f64, f64)>],
+    e: &[Vec<Poly>],
+) -> Result<Vec<Vec<Poly>>, RoofError> {
+    // Rule 1: free where no surface of an eave not higher lies above.
+    let mut free: Vec<Vec<Poly>> = Vec::with_capacity(cells.len());
+    for c in cells {
+        let mut pieces = c.pieces.clone();
+        for (m, o) in cells.iter().enumerate() {
+            if o.g == c.g
+                || o.e > c.e + DRAWN_EPS
+                || e[m].is_empty()
+                || apart(o.bbox, c.bbox)
+                || one_as_drawn(&o.plane, &c.plane)
+            {
+                continue;
+            }
+            for b in &e[m] {
+                crate::work::tick(pieces.len());
+                pieces = less_where_above(pieces, b, &o.plane, &c.plane);
+            }
+            if pieces.len() > MAX_PIECES {
+                return Err(RoofError::NotCovered(TOO_MANY));
+            }
+        }
+        free.push(pieces);
+    }
+    // Rule 2: per run, what a chain of pieces sharing sides joins to a
+    // wall line that carries the plane.
+    let mut out: Vec<Vec<Poly>> = vec![Vec::new(); cells.len()];
+    let mut runs: Vec<usize> = cells.iter().map(|c| c.run).collect();
+    runs.sort_unstable();
+    runs.dedup();
+    for r in runs {
+        let list: Vec<(usize, usize)> = cells
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.run == r)
+            .flat_map(|(ci, _)| (0..free[ci].len()).map(move |k| (ci, k)))
+            .collect();
+        let boxes: Vec<[f64; 4]> = list
+            .iter()
+            .map(|&(ci, k)| bounds(&free[ci][k].iter().map(|(q, _)| *q).collect::<Vec<_>>()))
+            .collect();
+        let mut reached: Vec<bool> = list
+            .iter()
+            .map(|&(ci, k)| {
+                let c = &cells[ci];
+                seeds(c, &frames[c.g], &carries[c.g], &free[ci][k])
+            })
+            .collect();
+        let mut stack: Vec<usize> = (0..list.len()).filter(|&k| reached[k]).collect();
+        while let Some(a) = stack.pop() {
+            crate::work::tick(list.len());
+            let pa = &free[list[a].0][list[a].1];
+            for b in 0..list.len() {
+                if reached[b] || apart(boxes[a], boxes[b]) {
+                    continue;
+                }
+                if share_a_side(pa, &free[list[b].0][list[b].1]) {
+                    reached[b] = true;
+                    stack.push(b);
+                }
+            }
+        }
+        for (k, &(ci, pk)) in list.iter().enumerate() {
+            if reached[k] {
+                out[ci].push(free[ci][pk].clone());
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn same(a: &[Vec<Poly>], b: &[Vec<Poly>]) -> bool {
+    a.iter().zip(b).all(|(x, y)| {
+        let (p, q): (f64, f64) = (x.iter().map(area).sum(), y.iter().map(area).sum());
+        (p - q).abs() <= AREA_EPS * p.abs().max(1.0)
+    })
+}
+
+/// The fixpoint of rules 1 and 2: from no surfaces, round after round,
+/// until a round gives what the one before gave (the roof) or what the
+/// one before that gave (two fixpoints: refused).
+fn fixpoint(
+    cells: &[Cell],
+    frames: &[Frame],
+    carries: &[Vec<(f64, f64)>],
+) -> Result<Vec<Vec<Poly>>, RoofError> {
+    let mut seq: Vec<Vec<Vec<Poly>>> = vec![vec![Vec::new(); cells.len()]];
+    for _ in 0..2 * cells.len() + 4 {
+        let next = round(cells, frames, carries, seq.last().unwrap_or(&Vec::new()))?;
+        seq.push(next);
+        let k = seq.len() - 1;
+        if same(&seq[k], &seq[k - 1]) {
+            return Ok(seq.swap_remove(k));
+        }
+        if k >= 2 && same(&seq[k], &seq[k - 2]) {
+            return Err(RoofError::NotCovered(UNDECIDED));
+        }
+    }
+    Err(RoofError::NotCovered(TOO_MANY))
+}
+
+/// Whether the roof is built from the definition (`MODEL-017`, scope of
+/// the first switch): every wall an eave wall with length whose profile
+/// rises, no priority, more than one eave height, no overhang near a wall
+/// or a facing strip, and at every inside corner and joint in line eaves
+/// apart by more than `DRAWN_EPS` or planes level over the corner.
+pub(super) fn direct_scope(groups: &[Group]) -> bool {
+    let m = groups.len();
+    if groups.iter().any(|g| {
+        !g.eave_wall
+            || g.point
+            || g.yields
+            || g.profile.knots().is_empty()
+            || g.profile
+                .knots()
+                .iter()
+                .any(|k| k.slope.is_nan() || k.slope <= 0.0)
+            || g.profile.delayed(g.overhang).is_none()
+    }) {
+        return false;
+    }
+    let eave = |g: &Group| g.profile.first_knot().unwrap_or(f64::NAN);
+    let mut es: Vec<f64> = groups.iter().map(eave).collect();
+    es.sort_by(f64::total_cmp);
+    if !es.windows(2).any(|w| w[1] - w[0] > DRAWN_EPS) {
+        return false;
+    }
+    let top = |g: &Group| g.profile.delayed(g.overhang).map_or(f64::NAN, |d| d.1);
+    for i in 0..m {
+        let k = (i + 1) % m;
+        let (a, b) = (&groups[i], &groups[k]);
+        if !convex(a, b)
+            && (eave(a) - eave(b)).abs() <= DRAWN_EPS
+            && (top(a) - top(b)).abs() > SURFACE_EPS
+        {
+            return false;
+        }
+    }
+    !closes_or_touches(groups)
+}
+
+/// Whether an overhang comes within `DRAWN_EPS` of a wall other than its
+/// own, or of the strip of a wall facing it (`MODEL-002`'s closure and
+/// every touch), asked of Fronts and Corner zones.
+fn closes_or_touches(groups: &[Group]) -> bool {
+    let m = groups.len();
+    let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
+    let e = DRAWN_EPS;
+    // A Front shrunk at its ends and its wall line, grown beyond its eave.
+    let near = |i: usize| -> Option<Poly> {
+        let (g, f) = (&groups[i], &frames[i]);
+        (g.overhang > POINT_EPS && f.len > 2.0 * e)
+            .then(|| f.rect(e, f.len - e, -g.overhang - e, -e))
+    };
+    let crosses = |x: &Poly, a: V2, b: V2| -> bool {
+        let pts: Vec<V2> = x.iter().map(|(q, _)| *q).collect();
+        if !matches!(locate(&pts, a), Where::Outside) || !matches!(locate(&pts, b), Where::Outside)
+        {
+            return true;
+        }
+        let n = pts.len();
+        (0..n).any(|k| {
+            let (p, q) = (pts[k], pts[(k + 1) % n]);
+            segments_cross(p, q, a, b)
+        })
+    };
+    for i in 0..m {
+        crate::work::tick(m);
+        let Some(x) = near(i) else { continue };
+        for (j, g) in groups.iter().enumerate() {
+            if j != i && crosses(&x, g.a, g.b) {
+                return true;
+            }
+        }
+        for j in 0..m {
+            if j == i || frames[i].n.dot(frames[j].n) > -0.5 {
+                continue;
+            }
+            let Some(y) = near(j) else { continue };
+            if !common(&x, &y).is_empty() {
+                return true;
+            }
+        }
+    }
+    // Corner zones near a wall that is neither of their two.
+    for i in 0..m {
+        let k = (i + 1) % m;
+        let (g, o) = (&groups[i], &groups[k]);
+        if !convex(g, o) || g.overhang <= POINT_EPS || o.overhang <= POINT_EPS {
+            continue;
+        }
+        let (f, fo) = (&frames[i], &frames[k]);
+        let big = 2.0 * (g.overhang + o.overhang) + 1.0;
+        let q = fo.s_at_most(&f.rect(f.len, f.len + big, -g.overhang - e, 0.0), 0.0);
+        let q = fo.d_at_least(&q, -o.overhang - e);
+        if q.is_empty() {
+            continue;
+        }
+        for (j, w) in groups.iter().enumerate() {
+            if j != i && j != k && crosses(&q, w.a, w.b) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn segments_cross(p: V2, q: V2, a: V2, b: V2) -> bool {
+    let o = |x: V2, y: V2, z: V2| (y - x).cross(z - x);
+    let (d1, d2, d3, d4) = (o(a, b, p), o(a, b, q), o(p, q, a), o(p, q, b));
+    ((d1 > POINT_EPS && d2 < -POINT_EPS) || (d1 < -POINT_EPS && d2 > POINT_EPS))
+        && ((d3 > POINT_EPS && d4 < -POINT_EPS) || (d3 < -POINT_EPS && d4 > POINT_EPS))
+}
+
+/// The walls' roof: every wall upright on its wall line until its plane
+/// is over it.
+fn walls_roof(groups: &[Group], lead: &[usize]) -> Result<Roof, RoofError> {
+    swept(groups, lead, &vec![true; groups.len()])
+}
+
+/// One convex piece outside the walls: group, segment, slope, plane, plan.
+pub(super) type Piece = (usize, usize, f64, Plane, Poly);
+
+/// The pieces outside the walls of an in-scope roof: (group lead wall,
+/// segment, plan) for each convex piece.
+pub(super) fn pieces_of(groups: &[Group], lead: &[usize]) -> Result<(Roof, Vec<Piece>), RoofError> {
+    let w = walls_roof(groups, lead)?;
+    let runs = runs_of(groups);
+    let cs = cells(groups, &runs);
+    let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
+    let carries = carried(groups, &w);
+    let e = fixpoint(&cs, &frames, &carries)?;
+    let mut out = Vec::new();
+    for (c, ps) in cs.iter().zip(e) {
+        for p in ps {
+            out.push((c.g, c.seg, c.slope, c.plane, p));
+        }
+    }
+    Ok((w, out))
+}
+
+/// Convex pieces that may lie over each other, as pieces that do not.
+fn disjoint(pieces: &[&Poly]) -> Vec<Poly> {
+    let mut out: Vec<Poly> = Vec::new();
+    for x in pieces {
+        let mut rest = vec![(*x).clone()];
+        for d in &out {
+            crate::work::tick(rest.len());
+            rest = rest.iter().flat_map(|r| cut_out(r, d)).collect();
+            if rest.is_empty() {
+                break;
+            }
+        }
+        out.extend(rest.into_iter().filter(|r| area(r) > POINT_EPS * POINT_EPS));
+    }
+    out
+}
+
+/// The roof of an in-scope building from the definition.
+pub(super) fn roof_direct(groups: &[Group], lead: &[usize]) -> Result<Roof, RoofError> {
+    let (w, pieces) = pieces_of(groups, lead)?;
+    let label = |g: usize| {
+        w.lead
+            .get(groups[g].lead)
+            .copied()
+            .unwrap_or(groups[g].lead)
+    };
+    // The eave outline is what the walls' roof and the pieces cover.
+    let apart_pieces = disjoint(&pieces.iter().map(|p| &p.4).collect::<Vec<_>>());
+    let mut plans: Vec<Vec<V2>> = w
+        .faces
+        .iter()
+        .map(|f| f.polygon.iter().map(|p| V2::new(p[0], p[1])).collect())
+        .collect();
+    plans.extend(
+        apart_pieces
+            .iter()
+            .map(|x| x.iter().map(|(q, _)| *q).collect::<Vec<V2>>()),
+    );
+    let outline = match crate::faces::union(&plans) {
+        Some(mut rings) if rings.len() == 1 => rings.swap_remove(0),
+        _ => return Err(RoofError::NotCovered(NOT_OUTLINE)),
+    };
+    let twice =
+        pieces.iter().map(|p| area(&p.4)).sum::<f64>() - apart_pieces.iter().map(area).sum::<f64>();
+    let mut parts: Vec<Part> = Vec::new();
+    for f in &w.faces {
+        if let Some(p) = Part::of(f, 0)? {
+            parts.push(p);
+        }
+    }
+    let first_outside = parts.len();
+    for (g, seg, slope, plane, x) in &pieces {
+        parts.push(Part {
+            wall: label(*g),
+            segment: *seg,
+            slope: *slope,
+            plane: *plane,
+            plan: x.iter().map(|(q, _)| *q).collect(),
+            whole: None,
+            layer: 1,
+        });
+    }
+    let mut roof = Roof {
+        outline,
+        lead: w.lead.clone(),
+        uprights: w.uprights.clone(),
+        events: w.events,
+        under_overhangs: twice,
+        without_overhang: without_overhang(groups, &w),
+        ..Roof::default()
+    };
+    // The pieces of one plane that lie side by side are one face.
+    let mut cover = 0.0;
+    let mut done = vec![false; parts.len()];
+    for i in 0..parts.len() {
+        crate::work::tick(parts.len());
+        if done[i] {
+            continue;
+        }
+        let same: Vec<usize> = (i..parts.len())
+            .filter(|&j| {
+                !done[j]
+                    && parts[j].wall == parts[i].wall
+                    && parts[j].segment == parts[i].segment
+                    && one_plane(&parts[i].plane, &parts[j].plane, &parts[j].plan)
+            })
+            .collect();
+        for &j in &same {
+            done[j] = true;
+            cover += signed_area(&parts[j].plan);
+        }
+        let same: Vec<usize> = same
+            .into_iter()
+            .filter(|&j| {
+                parts[j].whole.is_some()
+                    || signed_area(&parts[j].plan).abs() > BESIDE_EPS * BESIDE_EPS
+            })
+            .collect();
+        for set in side_by_side(&parts, &same) {
+            joined_faces(&parts, &set, &mut roof.faces);
+        }
+    }
+    roof.lines = lines(groups, &w, &parts[first_outside..], &roof.faces);
+    roof.lines = join_lines(std::mem::take(&mut roof.lines));
+    without_seams(&mut roof);
+    check(roof, cover)
+}
+
+/// The walls with an overhang whose plane the walls' roof does not carry
+/// anywhere on their wall line: no piece outside, named (`MODEL-024`).
+fn without_overhang(groups: &[Group], w: &Roof) -> Vec<usize> {
+    let carries = carried(groups, w);
+    let mut out: Vec<usize> = groups
+        .iter()
+        .zip(&carries)
+        .filter(|(g, c)| g.overhang > POINT_EPS && c.is_empty())
+        .map(|(g, _)| w.lead.get(g.lead).copied().unwrap_or(g.lead))
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// The roof's lines: those of the walls' roof, but for its eaves where a
+/// piece outside goes on from them, and the lines of the faces' sides
+/// outside the walls, named by what is across them (`MODEL-010`).
+fn lines(groups: &[Group], w: &Roof, outside: &[Part], faces: &[Face]) -> Vec<Line> {
+    let walls: Vec<V2> = groups.iter().map(|g| g.a).collect();
+    let on_wall_line = |p: V2, q: V2| {
+        groups.iter().any(|g| {
+            segment_distance(p, g.a, g.b) <= 16.0 * POINT_EPS
+                && segment_distance(q, g.a, g.b) <= 16.0 * POINT_EPS
+        })
+    };
+    let mut out: Vec<Line> = Vec::new();
+    // The sides of the pieces outside that lie on a wall line.
+    let mut attached: Vec<Line> = Vec::new();
+    for p in outside {
+        let n = p.plan.len();
+        for k in 0..n {
+            let (a, b) = (p.plan[k], p.plan[(k + 1) % n]);
+            if on_wall_line(a, b) {
+                attached.push(Line {
+                    kind: LineKind::Eave,
+                    a: [a.x, a.y, p.plane.at(a)],
+                    b: [b.x, b.y, p.plane.at(b)],
+                    walls: [None, None],
+                });
+            }
+        }
+    }
+    for l in &w.lines {
+        let (a, b) = (V2::new(l.a[0], l.a[1]), V2::new(l.b[0], l.b[1]));
+        if l.kind != LineKind::Eave || !on_wall_line(a, b) {
+            out.push(l.clone());
+            continue;
+        }
+        let mut rest = vec![l.clone()];
+        for s in &attached {
+            crate::work::tick(rest.len());
+            rest = rest
+                .into_iter()
+                .flat_map(|r| match lying_on(&r, s) {
+                    Some(c) => less(&r, c),
+                    None => vec![r],
+                })
+                .collect();
+        }
+        out.extend(rest);
+    }
+    // The faces' sides outside the walls.
+    struct F {
+        plan: Vec<V2>,
+        plane: Option<Plane>,
+        wall: usize,
+        seg: usize,
+    }
+    let fs: Vec<F> = faces
+        .iter()
+        .map(|f| F {
+            plan: f.polygon.iter().map(|p| V2::new(p[0], p[1])).collect(),
+            plane: Plane::of(&f.polygon),
+            wall: f.wall,
+            seg: f.segment,
+        })
+        .collect();
+    let dir_of = |label: usize| {
+        groups
+            .iter()
+            .find(|g| w.lead.get(g.lead) == Some(&label))
+            .map(|g| g.u)
+    };
+    for (fi, f) in fs.iter().enumerate() {
+        let Some(pf) = f.plane else { continue };
+        let n = f.plan.len();
+        for k in 0..n {
+            let (p, q) = (f.plan[k], f.plan[(k + 1) % n]);
+            let Some(t) = (q - p).unit() else { continue };
+            let len = (q - p).len();
+            // Cut where the side crosses a wall or passes a corner of a face.
+            let mut cuts = vec![0.0, len];
+            for g in groups {
+                let (a, b) = (g.a, g.b);
+                let da = t.cross(a - p);
+                let db = t.cross(b - p);
+                if (da > 0.0) != (db > 0.0) && (da - db).abs() > POINT_EPS {
+                    let x = a + (b - a) * (da / (da - db));
+                    cuts.push(t.dot(x - p));
+                }
+                for c in [a, b] {
+                    if t.cross(c - p).abs() <= 16.0 * POINT_EPS {
+                        cuts.push(t.dot(c - p));
+                    }
+                }
+            }
+            for o in &fs {
+                for c in &o.plan {
+                    if t.cross(*c - p).abs() <= 16.0 * POINT_EPS {
+                        cuts.push(t.dot(*c - p));
+                    }
+                }
+            }
+            cuts.retain(|s| *s >= 0.0 && *s <= len);
+            cuts.sort_by(f64::total_cmp);
+            crate::work::tick(cuts.len() * fs.len());
+            for c in cuts.windows(2) {
+                let (s0, s1) = (c[0], c[1]);
+                if s1 - s0 <= POINT_EPS {
+                    continue;
+                }
+                let (a, b) = (p + t * s0, p + t * s1);
+                let mid = (a + b) * 0.5;
+                if !matches!(locate(&walls, mid), Where::Outside) {
+                    continue;
+                }
+                let inward = t.left();
+                // A face across with this side: the seam between the two.
+                let partner = fs.iter().enumerate().find(|(oi, o)| {
+                    *oi != fi
+                        && o.plane
+                            .is_some_and(|po| (po.at(mid) - pf.at(mid)).abs() <= 1e2 * SURFACE_EPS)
+                        && {
+                            let m = o.plan.len();
+                            (0..m).any(|j| {
+                                let (c, d) = (o.plan[j], o.plan[(j + 1) % m]);
+                                segment_distance(mid, c, d) <= 16.0 * POINT_EPS
+                                    && t.cross(d - c).abs()
+                                        <= 16.0 * POINT_EPS * (d - c).len().max(1.0)
+                            })
+                        }
+                });
+                let (za, zb) = (pf.at(a), pf.at(b));
+                let line = |kind: LineKind, other: Option<usize>| Line {
+                    kind,
+                    a: [a.x, a.y, za],
+                    b: [b.x, b.y, zb],
+                    walls: [Some(f.wall), other],
+                };
+                if let Some((oi, o)) = partner {
+                    if oi < fi {
+                        continue;
+                    }
+                    let po = o.plane.unwrap_or(pf);
+                    let kind = if o.wall == f.wall && o.seg != f.seg {
+                        LineKind::Break
+                    } else {
+                        let q1 = mid + inward * 0.01;
+                        let convex_up = po.at(q1) > pf.at(q1);
+                        if convex_up {
+                            if flat(zb - za, s1 - s0) {
+                                LineKind::Ridge
+                            } else {
+                                LineKind::Hip
+                            }
+                        } else {
+                            LineKind::Valley
+                        }
+                    };
+                    out.push(line(kind, Some(o.wall)));
+                    continue;
+                }
+                // Under a surface that goes on over it: no line.
+                let across = mid - inward * (4.0 * BESIDE_EPS);
+                let covered = fs.iter().enumerate().any(|(oi, o)| {
+                    oi != fi
+                        && matches!(locate(&o.plan, across), Where::Inside)
+                        && o.plane
+                            .is_some_and(|po| po.at(mid) > pf.at(mid) + SURFACE_EPS)
+                });
+                if covered {
+                    continue;
+                }
+                let kind = if flat(zb - za, s1 - s0) {
+                    if pf.g.dot(inward) <= 0.0 {
+                        continue;
+                    }
+                    LineKind::Eave
+                } else {
+                    match dir_of(f.wall) {
+                        Some(u) if t.dot(u).abs() <= PARALLEL_EPS.sqrt() => {
+                            if inward.dot(u) > 0.0 {
+                                LineKind::VergeLeft
+                            } else {
+                                LineKind::VergeRight
+                            }
+                        }
+                        _ => LineKind::VergeOblique,
+                    }
+                };
+                out.push(line(kind, None));
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sq(x0: f64, y0: f64, x1: f64, y1: f64) -> Poly {
+        [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            .iter()
+            .map(|&(x, y)| (V2::new(x, y), Tag::Inner))
+            .collect()
+    }
+
+    #[test]
+    fn a_square_less_a_square_inside_it_is_its_frame_in_convex_pieces() {
+        let flat = Plane {
+            g: V2::new(0.0, 0.0),
+            c: 0.0,
+        };
+        let up = Plane {
+            g: V2::new(0.0, 0.0),
+            c: 1.0,
+        };
+        let rest = less_where_above(
+            vec![sq(0.0, 0.0, 3.0, 3.0)],
+            &sq(1.0, 1.0, 2.0, 2.0),
+            &up,
+            &flat,
+        );
+        let a: f64 = rest.iter().map(area).sum();
+        assert!((a - 8.0).abs() < 1e-9, "{a}");
+        // Not above: nothing goes.
+        let rest = less_where_above(
+            vec![sq(0.0, 0.0, 3.0, 3.0)],
+            &sq(1.0, 1.0, 2.0, 2.0),
+            &flat,
+            &up,
+        );
+        assert_eq!(rest.len(), 1);
+    }
+
+    #[test]
+    fn a_frame_measures_along_and_inward_of_its_wall() {
+        let g = Frame {
+            a: V2::new(0.0, 0.0),
+            u: V2::new(1.0, 0.0),
+            n: V2::new(0.0, -1.0),
+            len: 4.0,
+        };
+        let p = V2::new(1.0, -0.5);
+        assert!((g.s(p) - 1.0).abs() < 1e-12 && (g.d(p) + 0.5).abs() < 1e-12);
+        let r = g.rect(0.0, 4.0, -0.5, 0.0);
+        assert!((area(&r) - 2.0).abs() < 1e-12, "{}", area(&r));
+        assert!((area(&g.d_at_least(&r, -0.25)) - 1.0).abs() < 1e-12);
+        assert!((area(&g.s_at_most(&r, 1.0)) - 0.5).abs() < 1e-12);
+    }
+}

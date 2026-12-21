@@ -14,6 +14,9 @@ use crate::predicates::{
 };
 use crate::profile::{Knot, Profile};
 
+#[path = "outside.rs"]
+mod outside;
+
 /// A loop of the eave outline: its corners, and the group each side
 /// from its corner belongs to.
 type Outline = Vec<(V2, Option<usize>)>;
@@ -1110,17 +1113,38 @@ fn swept_without(
 
 /// The roof of `walls` (counter-clockwise, closed).
 pub fn roof(walls: &[Wall]) -> Result<Roof, RoofError> {
+    roof_with(walls, Path::Sweep)
+}
+
+/// How [`roof_with`] builds the roof outside the walls.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Path {
+    /// The sweeps of `roof()`.
+    Sweep,
+    /// From the definition of `MODEL-017` where the roof is in its scope,
+    /// otherwise as `Sweep`.
+    Direct,
+}
+
+/// The roof of `walls` built along `path`. `roof()` is `Path::Sweep`.
+#[doc(hidden)]
+pub fn roof_with(walls: &[Wall], path: Path) -> Result<Roof, RoofError> {
+    let from = |w: &[Wall]| match path {
+        Path::Sweep => roof_from(w),
+        Path::Direct => direct_from(w),
+    };
     // The sweep is run from a start fixed by the outline itself, so the
     // wall drawn first does not decide the roof (MODEL-017, one result in
     // every pose); the labels are then those of the walls as drawn.
     let k = canonical_start(walls);
     if k == 0 {
-        return roof_from(walls);
+        return from(walls);
     }
     let n = walls.len();
     let mut turned = walls.to_vec();
     turned.rotate_left(k);
-    let mut r = roof_from(&turned)?;
+    let mut r = from(&turned)?;
     let Ok((_, drawn)) = groups(walls) else {
         return Err(RoofError::Internal(
             "the walls group differently from another start",
@@ -1146,6 +1170,29 @@ pub fn roof(walls: &[Wall]) -> Result<Roof, RoofError> {
     }
     r.without_overhang.sort_unstable();
     Ok(r)
+}
+
+/// A piece outside the walls: lead wall, profile segment, plan.
+#[doc(hidden)]
+pub type OutsidePiece = (usize, usize, Vec<V2>);
+
+/// The pieces of the roof outside the walls as `MODEL-017` defines them,
+/// for a roof in the scope of the direct construction: (lead wall, profile
+/// segment, plan) of each convex piece; `None` for a roof out of scope.
+/// For tests.
+#[doc(hidden)]
+pub fn outside_pieces(walls: &[Wall]) -> Result<Option<Vec<OutsidePiece>>, RoofError> {
+    let (groups, lead) = groups(walls)?;
+    if !outside::direct_scope(&groups) {
+        return Ok(None);
+    }
+    let (_, pieces) = outside::pieces_of(&groups, &lead)?;
+    Ok(Some(
+        pieces
+            .into_iter()
+            .map(|(g, seg, _, _, x)| (groups[g].lead, seg, x.into_iter().map(|(q, _)| q).collect()))
+            .collect(),
+    ))
 }
 
 /// The wall the sweep starts from: of the walls that begin a run of walls
@@ -1217,6 +1264,16 @@ fn canonical_start(walls: &[Wall]) -> usize {
         };
     }
     best.unwrap_or(0)
+}
+
+/// The roof from the definition of `MODEL-017` where it is in scope
+/// (`outside::direct_scope`), otherwise `roof_from`.
+fn direct_from(walls: &[Wall]) -> Result<Roof, RoofError> {
+    let (groups, lead) = groups(walls)?;
+    if !outside::direct_scope(&groups) {
+        return roof_from(walls);
+    }
+    outside::roof_direct(&groups, &lead)
 }
 
 fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {
