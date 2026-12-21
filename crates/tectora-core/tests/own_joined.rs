@@ -3233,6 +3233,69 @@ fn an_eave_of_a_face_not_built_on_a_gutter_of_its_surface_is_that_gutter_in_ever
     }
 }
 
+/// MODEL-018 (review own-core-48 MATH-006; the harness job 6816): a line is
+/// not carried over a strip onto a face edge that has a line of its own.
+/// An L house at 30 degrees from 3 m with 0.3 m overhangs; gable dormers A,
+/// front F = (5.888, 8.38) to G = (6.553, 7.035), and B, its front from
+/// C = (6.552, 7.036) on, both with cheeks at 55 degrees from 4.393 m at
+/// the eave line of 0.2 m overhangs and fronts overhanging 0.2 m, running
+/// north-east. Along A's front, u = (G - F) / w, w = |G - F| = 1.500417, B's
+/// cheek lies at s = (C - F) . u = 1.499077. A's ridge, at w / 2, stands
+/// 4.393 + tan 55 (w / 2 + 0.2) = 5.750038 high; A's face towards B and B's
+/// face towards A meet midway between their eave lines, w + 0.2 and s -
+/// 0.2, so A's front verge on its overhang's edge runs from the ridge down
+/// s / 2 = 0.749538 along the front: 0.749538 / cos 55 = 1.306780 m, whole
+/// in every pose.
+#[test]
+fn a_line_is_not_carried_onto_a_face_edge_with_its_own_line_in_every_pose() {
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 30.0, 3.0, 0.3),
+        (12.0, 0.0, 30.0, 3.0, 0.3),
+        (12.0, 9.0, 30.0, 3.0, 0.3),
+        (7.0, 9.0, 30.0, 3.0, 0.3),
+        (7.0, 14.0, 30.0, 3.0, 0.3),
+        (0.0, 14.0, 30.0, 3.0, 0.3),
+    ];
+    let gable = |f: (f64, f64), g: (f64, f64)| -> Vec<DormerWall> {
+        vec![
+            (f.0, f.1, 55.0, 4.393, 0.2, Some(3.6007377413202706)),
+            (f.0, f.1, 90.0, 4.393, 0.2, None),
+            (g.0, g.1, 55.0, 4.393, 0.2, Some(0.45914508773047746)),
+        ]
+    };
+    let (f, g, c) = ((5.888, 8.38), (6.553, 7.035), (6.552, 7.036));
+    let a = gable(f, g);
+    let b = gable(c, (7.217, 5.691));
+    let p = job_of(&[house], &[(&a, g), (&b, (7.217, 5.691))]);
+    let w = ((g.0 - f.0) * (g.0 - f.0) + (g.1 - f.1) * (g.1 - f.1)).sqrt();
+    let u = ((g.0 - f.0) / w, (g.1 - f.1) / w);
+    let s = (c.0 - f.0) * u.0 + (c.1 - f.1) * u.1;
+    let k = 55f64.to_radians().tan();
+    // Outward, square to the front: away from the run.
+    let n = (u.1, -u.0);
+    let at = |along: f64, z: f64| {
+        (
+            f.0 + u.0 * along + n.0 * 0.2,
+            f.1 + u.1 * along + n.1 * 0.2,
+            z,
+        )
+    };
+    let top = 4.393 + k * (w / 2.0 + 0.2);
+    let len = (s / 2.0) / 55f64.to_radians().cos();
+    assert!(
+        (top - 5.750038).abs() < 1e-6 && (len - 1.306780).abs() < 1e-6,
+        "{top} {len}"
+    );
+    let (ridge, meet) = (at(w / 2.0, top), at(w / 2.0 + s / 2.0, top - k * s / 2.0));
+    on_segment_in_every_pose(&p, ridge, meet, |pose, on| {
+        let ol = on.get("OL").copied().unwrap_or(0.0);
+        assert!(
+            (ol - len).abs() < 1e-5 && on.len() == 1,
+            "{pose}: {on:?}, want OL {len}"
+        );
+    });
+}
+
 /// The length of the lines of `g` that lie level at height `z` on the
 /// vertical plane `n . (x, y) = c` (m).
 fn level_on(g: &[tectora_core::roof::RoofGeometry], n: (f64, f64), c: f64, z: f64) -> f64 {

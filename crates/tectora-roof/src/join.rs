@@ -1480,7 +1480,11 @@ fn joined(
                     m.a = to(p.a);
                     m.b = to(p.b);
                     onto_the_face_beyond(&out.pieces, parts, (a, *f), &mut m);
-                    moved.push(m);
+                    // Where another roof has a line of its own on that
+                    // edge, nothing goes over (MODEL-018; review
+                    // own-core-48 MATH-006).
+                    let taken = own_on(buildings, parts, a, *f, &m);
+                    moved.extend(less(&m, taken));
                 }
             }
             let mut each = vec![(l.clone(), shown)];
@@ -2313,6 +2317,43 @@ fn onto_the_face_beyond(
         line.a[2] = zp;
         line.b[2] = zq;
     }
+}
+
+/// The stretches of `line` (0 to 1 along it), carried from face `fi` of
+/// building `a`, that a line of another building's own roof lies on: in
+/// plan, and in height one surface as drawn with that face.
+fn own_on(
+    buildings: &[Building<'_>],
+    parts: &[Part],
+    a: usize,
+    fi: usize,
+    line: &Line,
+) -> Vec<(f64, f64)> {
+    let Some((_, mine)) = parts.get(a).and_then(|pa| pa.faces.get(fi)) else {
+        return Vec::new();
+    };
+    let near = DRAWN_EPS * (1.0 + mine.g.dot(mine.g)).sqrt() + SURFACE_EPS;
+    let (p, q) = (V2::new(line.a[0], line.a[1]), V2::new(line.b[0], line.b[1]));
+    let (Some(u), len) = ((q - p).unit(), (q - p).len()) else {
+        return Vec::new();
+    };
+    let z = |x: f64| line.a[2] + (line.b[2] - line.a[2]) * x;
+    buildings
+        .iter()
+        .enumerate()
+        .filter(|&(b, _)| b != a)
+        .flat_map(|(_, x)| x.roof.lines.iter())
+        .filter_map(|l| {
+            let (s, t) = (V2::new(l.a[0], l.a[1]), V2::new(l.b[0], l.b[1]));
+            if u.cross(s - p).abs() > PIECE_EPS || u.cross(t - p).abs() > PIECE_EPS {
+                return None;
+            }
+            let (x, y) = (u.dot(s - p) / len, u.dot(t - p) / len);
+            ((l.a[2] - z(x)).abs() <= near && (l.b[2] - z(y)).abs() <= near)
+                .then(|| (x.min(y).max(0.0), x.max(y).min(1.0)))
+        })
+        .filter(|&(lo, hi)| (hi - lo) * len > POINT_EPS)
+        .collect()
 }
 
 /// A line that ran along a side of a strip taken out (`from`, the way the

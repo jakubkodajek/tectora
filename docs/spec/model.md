@@ -2270,7 +2270,18 @@ roof beyond it, the line on the strip's side goes over to that face's
 edge, in that face's plane, as far as nothing else books it there, over a
 stretch longer than `DRAWN_EPS` (a shorter one is no line as drawn, and
 the harness job 89787 moved a verge's end by 4.2 mm with the pose); where
-the other side is an edge of the roof or itself a line, nothing goes over
+the other side is an edge of the roof or itself a line, nothing goes over,
+also where another roof has a line of its own on that side (in plan,
+and within `DRAWN_EPS` of the face square to it), whatever face the join
+leaves beyond it (review own-core-48 MATH-006; the
+harness job 6816: two gable dormers at 55 degrees from 4.393 m with
+0.2 m overhangs, their fronts on one line and the second starting 1.34
+mm before the first one's end; the second's verge on a strip 0.45 mm
+wide was carried onto the first one's front verge and took 1.17 mm of it
+in one pose; that verge runs from the ridge down to where the two cheek
+planes meet, half of the second's cheek's distance along the front from
+the first one's other cheek, 0.749538 / cos 55 = 1.306780 m;
+`own_joined.rs::a_line_is_not_carried_onto_a_face_edge_with_its_own_line_in_every_pose`)
 (decided; the harness job 67: a shed dormer with upright cheeks 1 mm
 beside the cheek wall of a gable dormer, and a second gable dormer drawn
 0.2 m along the first in one plane with it, whose cheek keeps a strip
@@ -2485,6 +2496,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_verge_beside_a_face_narrowing_to_a_corner_is_whole_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_overhang_under_another_buildings_overhang_from_another_height_keeps_its_eave`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_of_a_face_not_built_on_a_gutter_of_its_surface_is_that_gutter_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_line_is_not_carried_onto_a_face_edge_with_its_own_line_in_every_pose`
 
 ### MODEL-019 Chimneys, openings and roof windows
 
