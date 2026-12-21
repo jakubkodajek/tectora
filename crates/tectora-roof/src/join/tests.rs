@@ -2,6 +2,7 @@ use crate::predicates::{DRAWN_EPS, POINT_EPS, SURFACE_EPS, V2};
 use crate::roof::{Line, LineKind};
 
 use super::hidden::{runs_along, through};
+use super::pairs::{XReach, lying_on_each_other, side_by_side};
 use super::strips::level_as_a_whole;
 use super::*;
 

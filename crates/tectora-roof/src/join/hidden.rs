@@ -8,9 +8,9 @@ use crate::predicates::{
 };
 use crate::roof::{Line, LineKind};
 
+use super::pairs::{is_abutment, is_edge};
 use super::prepare::{Part, one_plane, overhangs_meet};
 use super::strips::CORNER_SIN;
-use super::{is_abutment, is_edge};
 
 /// The stretch `s` to `t` of the line `l` of building `a`, in pieces, each
 /// with whether it is a gutter: an eave of the faces `mine` that lies on

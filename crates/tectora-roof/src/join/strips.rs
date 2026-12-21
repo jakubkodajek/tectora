@@ -8,8 +8,9 @@ use crate::roof::{Line, LineKind};
 
 use super::cut::Named;
 use super::hidden::{Grid, boxed};
+use super::pairs::hull;
 use super::prepare::Part;
-use super::{Block, BlockKind, Building, JoinedLine, PIECE_EPS, Piece, hull};
+use super::{Block, BlockKind, Building, JoinedLine, PIECE_EPS, Piece};
 
 /// The convex pieces of one face without the strips narrower than drawn
 /// that the join left of it (MODEL-018; review own-core-45 GAP-MATH-002 and
