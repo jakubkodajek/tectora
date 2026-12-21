@@ -1195,6 +1195,15 @@ pub fn outside_pieces(walls: &[Wall]) -> Result<Option<Vec<OutsidePiece>>, RoofE
     ))
 }
 
+/// Why `walls` are out of the scope of the direct construction
+/// (`MODEL-017`, scope of the first switch): the first condition they
+/// fail; `None` for a roof in scope. For tests.
+#[doc(hidden)]
+pub fn outside_out_of_scope(walls: &[Wall]) -> Result<Option<&'static str>, RoofError> {
+    let (groups, _) = groups(walls)?;
+    Ok(outside::out_of_scope(&groups))
+}
+
 /// The wall the sweep starts from: of the walls that begin a run of walls
 /// in line, the one from which the walls, read in drawing direction, are
 /// least by what does not change when the plan is moved or turned (each

@@ -605,25 +605,40 @@ fn fixpoint(
 /// pitch, with eaves apart by more than `DRAWN_EPS` or planes level over
 /// the corner.
 pub(super) fn direct_scope(groups: &[Group]) -> bool {
+    out_of_scope(groups).is_none()
+}
+
+/// Why a roof is out of [`direct_scope`]: the first condition it fails,
+/// `None` for a roof in scope.
+pub(super) fn out_of_scope(groups: &[Group]) -> Option<&'static str> {
     let m = groups.len();
-    if groups.iter().any(|g| {
-        !g.eave_wall
-            || g.point
-            || g.yields
-            || g.profile.knots().is_empty()
+    for g in groups {
+        if !g.eave_wall {
+            return Some("gable");
+        }
+        if g.point {
+            return Some("wall without length");
+        }
+        if g.yields {
+            return Some("wall yields");
+        }
+        if g.profile.knots().is_empty()
             || g.profile
                 .knots()
                 .iter()
                 .any(|k| k.slope.is_nan() || k.slope <= 0.0)
-            || g.profile.delayed(g.overhang).is_none()
-    }) {
-        return false;
+        {
+            return Some("profile does not rise");
+        }
+        if g.profile.delayed(g.overhang).is_none() {
+            return Some("overhang not on the profile");
+        }
     }
     let eave = |g: &Group| g.profile.first_knot().unwrap_or(f64::NAN);
     let mut es: Vec<f64> = groups.iter().map(eave).collect();
     es.sort_by(f64::total_cmp);
     if !es.windows(2).any(|w| w[1] - w[0] > DRAWN_EPS) {
-        return false;
+        return Some("one eave height");
     }
     let top = |g: &Group| g.profile.delayed(g.overhang).map_or(f64::NAN, |d| d.1);
     for i in 0..m {
@@ -633,16 +648,16 @@ pub(super) fn direct_scope(groups: &[Group]) -> bool {
             && (eave(a) - eave(b)).abs() <= DRAWN_EPS
             && (top(a) - top(b)).abs() > SURFACE_EPS
         {
-            return false;
+            return Some("inside corner or joint with eaves level, planes apart");
         }
         // An inside corner or a joint in line whose pitches differ: whether
         // `MODEL-008` asks its question on the wall lines or on the eave
         // lines is not decided yet.
         if !convex(a, b) && !one_pitch(a, b) {
-            return false;
+            return Some("inside corner or joint with pitches apart");
         }
     }
-    !closes_or_touches(groups)
+    closes_or_touches(groups).then_some("overhang closes or touches")
 }
 
 /// Whether two walls' profiles have the same pitches at the same heights

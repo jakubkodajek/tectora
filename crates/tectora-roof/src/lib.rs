@@ -30,5 +30,6 @@ pub use join::{
 pub use predicates::V2;
 pub use profile::{Knot, Profile};
 pub use roof::{
-    Face, Line, LineKind, Path, Roof, RoofError, Upright, Wall, outside_pieces, roof, roof_with,
+    Face, Line, LineKind, Path, Roof, RoofError, Upright, Wall, outside_out_of_scope,
+    outside_pieces, roof, roof_with,
 };
