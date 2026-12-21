@@ -1,5 +1,13 @@
-use super::*;
+use tectora_roof::Roof;
+
+use crate::check::WarningKind;
+use crate::geom::{Point2, signed_area};
 use crate::model::DEFAULT_MATERIAL;
+use crate::model::{EdgeDef, RoofPart};
+use crate::result::{LineKind, RoofLine};
+
+use super::walls::left_out;
+use super::*;
 
 /// MODEL-025: pieces of one line whose ends the join leaves under a
 /// micrometre apart are one line. The pieces are those of a left verge
