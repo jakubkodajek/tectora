@@ -3831,7 +3831,8 @@ fn on_walls(
             let Some(wu) = (w1 - w0).unit() else {
                 continue;
             };
-            if off(p, u, w0) > tol || off(p, u, w1) > tol {
+            let along = u.cross(wu).abs() <= tectora_roof::predicates::PARALLEL_EPS.sqrt();
+            if !along || off(p, u, w0) > tol || off(p, u, w1) > tol {
                 continue;
             }
             for pc in pieces.iter().filter(|pc| pc.part == *k) {
@@ -3906,7 +3907,12 @@ fn against_faces(
                 continue;
             };
             let (a, b) = (V2::new(line.a[0], line.a[1]), V2::new(line.b[0], line.b[1]));
-            if u.cross(a - p).abs() > tol || u.cross(b - p).abs() > tol {
+            // Along the face: near it at both ends and running with it (a
+            // short verge crossing it near the face is not against it).
+            let along = (b - a)
+                .unit()
+                .is_some_and(|w| u.cross(w).abs() <= tectora_roof::predicates::PARALLEL_EPS.sqrt());
+            if !along || u.cross(a - p).abs() > tol || u.cross(b - p).abs() > tol {
                 continue;
             }
             // The end above the verge: the stretch of the verge (0 to 1)
@@ -4802,6 +4808,46 @@ mod tests {
     /// (1,0,0)-(2,0,0): by hand one line from (0,0,0) to (2,0,0), 2 m (the
     /// short piece lies within 0.5 µm of it). Measured along the first
     /// piece every end of the two others lies at 0 on it, and the line was
+    /// MODEL-018, MODEL-012 (review own-core-51 MATH-001 follow-up; the
+    /// harness job 28353, a verge of 6.3 mm crossing a raised end near its
+    /// upright face was `WS` in one pose and a verge in another): a verge is
+    /// against the upright face under a raised end only where it runs along
+    /// it. The face under the end (0, 0, 6)-(1, 0, 6) stands down to z = 5.
+    /// A verge from (0.498, -0.002, 5.5) to (0.502, 0.002, 5.504), 6.9 mm
+    /// long and within 2 mm of the face at both ends but crossing it at 45
+    /// degrees in plan, stays a verge; the same verge along the face, from
+    /// (0.4, 0.001, 5.5) to (0.6, 0.001, 5.6), 1 mm from it and 0.4 to 0.5 m
+    /// below its top, is a wall abutment over all of its 0.2236 m.
+    #[test]
+    fn a_verge_crossing_a_raised_ends_face_is_not_against_it() {
+        use tectora_roof::LineKind as K;
+        let line = |kind: K, a: [f64; 3], b: [f64; 3]| tectora_roof::Line {
+            kind,
+            a,
+            b,
+            walls: [None, None],
+        };
+        let end = line(K::Eave, [0.0, 0.0, 6.0], [1.0, 0.0, 6.0]);
+        let face = vec![
+            [0.0, 0.0, 6.0],
+            [1.0, 0.0, 6.0],
+            [1.0, 0.0, 5.0],
+            [0.0, 0.0, 5.0],
+        ];
+        let faces = [(1, end, face)];
+        let across = line(K::VergeLeft, [0.498, -0.002, 5.5], [0.502, 0.002, 5.504]);
+        let got = against_faces(vec![(2, across.clone(), false)], &faces);
+        assert!(got.len() == 1 && got[0].1 == across, "{got:?}");
+        let along = line(K::VergeLeft, [0.4, 0.001, 5.5], [0.6, 0.001, 5.6]);
+        let got = against_faces(vec![(2, along.clone(), false)], &faces);
+        assert!(
+            got.len() == 1
+                && got[0].1.kind == K::WallValley
+                && (got[0].1.length() - along.length()).abs() < 1e-9,
+            "{got:?}"
+        );
+    }
+
     /// that piece, 0.5 µm.
     #[test]
     fn a_line_is_measured_along_its_longest_piece() {
