@@ -243,3 +243,314 @@ fn a_piece_behind_a_neighbours_plane_is_joined_along_its_run() {
     ];
     definition_gives("1/9/263", &pts, &plate(&over), 149.326810, 0.565);
 }
+
+/// The roof built from the definition (`roof_with(.., Path::Direct)`), for
+/// a roof the direct construction takes (`outside_pieces` is `Some`).
+fn direct(name: &str, pts: &[(f64, f64)], defs: &[(Profile, f64)]) -> tectora_roof::Roof {
+    let input = walls(pts, defs);
+    let scope = tectora_roof::outside_pieces(&input).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+    assert!(scope.is_some(), "{name}: not in the direct scope");
+    tectora_roof::roof_with(&input, tectora_roof::Path::Direct)
+        .unwrap_or_else(|e| panic!("{name}: {e:?}"))
+}
+
+/// Asserts the direct roof's area and plan roofed twice against the
+/// figures decided by hand (`MODEL-017`), to `tol`.
+fn direct_gives(name: &str, pts: &[(f64, f64)], over: &[f64], area: f64, twice: f64, tol: f64) {
+    let r = direct(name, pts, &plate(over));
+    assert!(
+        (r.area() - area).abs() <= tol,
+        "{name}: area {:.6}, by hand {area}",
+        r.area()
+    );
+    assert!(
+        (r.under_overhangs - twice).abs() <= tol,
+        "{name}: twice {:.6}, by hand {twice}",
+        r.under_overhangs
+    );
+}
+
+/// Generated plate 1/1/2970 (decided figure of `MODEL-017`): 116.608980,
+/// 0.13 roofed twice.
+#[test]
+fn plate_2970_from_the_definition_has_the_decided_figures() {
+    let pts = [
+        (0.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 0.25),
+        (6.0, 0.5),
+        (7.0, 0.5),
+        (7.0, 1.0),
+        (6.0, 1.0),
+        (6.0, 2.0),
+        (6.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let over = [0.8, 1.5, 0.5, 0.3, 0.0, 0.0, 0.5, 0.3, 1.5, 1.5];
+    direct_gives("1/1/2970", &pts, &over, 116.608980, 0.13, 1e-5);
+}
+
+/// Generated plate 1/3/5799: 99.413914, 0.23125 roofed twice.
+#[test]
+fn plate_5799_from_the_definition_has_the_decided_figures() {
+    let pts = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 0.25),
+        (10.0, 0.5),
+        (11.0, 0.5),
+        (11.0, 1.5),
+        (10.0, 1.5),
+        (10.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let over = [0.5, 1.5, 0.5, 0.5, 0.3, 0.0, 0.5, 0.0, 0.01];
+    direct_gives("1/3/5799", &pts, &over, 99.413914, 0.23125, 1e-5);
+}
+
+/// Generated plate 4/3/1771: 185.642047, 0.71875 roofed twice; the bay's
+/// west plane also lies over wall 0's on `(0, -1) (0.5, -1) (0.5, -0.5)`,
+/// and w4's piece under w6 touches the free part only in a point.
+#[test]
+fn plate_1771_from_the_definition_has_the_decided_figures() {
+    let pts = [
+        (0.0, 0.0),
+        (0.5, 0.0),
+        (1.0, 0.0),
+        (1.0, -0.5),
+        (2.0, -0.5),
+        (2.0, 0.0),
+        (3.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 2.0),
+        (10.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let over = [3.0, 0.25, 1.5, 0.5, 2.25, 3.0, 1.5, 1.5, 2.0, 1.0, 0.4];
+    direct_gives("4/3/1771", &pts, &over, 185.642047, 0.71875, 1e-5);
+}
+
+/// Generated plate 4/3/1779: 111.1148, 2.37 roofed twice.
+#[test]
+fn plate_1779_from_the_definition_has_the_decided_figures() {
+    let pts = [
+        (0.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 3.0),
+        (6.0, 8.0),
+        (5.5, 8.0),
+        (5.5, 8.25),
+        (3.5, 8.25),
+        (3.5, 8.0),
+        (2.5, 8.0),
+        (0.0, 8.0),
+    ];
+    let over = [0.25, 1.5, 0.0, 0.4, 2.0, 2.0, 1.5, 3.0, 2.25, 0.4];
+    direct_gives("4/3/1779", &pts, &over, 111.1148, 2.37, 5e-5);
+}
+
+/// Generated plate 4/9/4533: 144.016437, 1.96 roofed twice; the step on
+/// the south side leaves wall 5's own strip `[2.5, 3.3] x [-0.5, -0.4]`
+/// roofed.
+#[test]
+fn plate_4533_from_the_definition_has_the_decided_figures() {
+    let pts = [
+        (0.0, 0.0),
+        (0.5, 0.0),
+        (0.5, -0.4),
+        (1.5, -0.4),
+        (1.5, 0.0),
+        (2.5, 0.0),
+        (8.0, 0.0),
+        (8.0, 0.5),
+        (9.0, 0.5),
+        (9.0, 3.5),
+        (8.0, 3.5),
+        (8.0, 8.0),
+        (7.5, 8.0),
+        (7.5, 9.0),
+        (4.5, 9.0),
+        (4.5, 8.0),
+        (3.5, 8.0),
+        (0.0, 8.0),
+        (0.0, 7.5),
+        (1.0, 7.5),
+        (1.0, 4.5),
+        (0.0, 4.5),
+    ];
+    let over = [
+        0.0, 0.75, 0.0, 2.25, 0.0, 0.5, 3.0, 0.0, 0.25, 1.0, 0.4, 0.5, 0.5, 2.25, 1.5, 0.4, 1.0,
+        2.0, 0.0, 0.4, 1.0, 0.25,
+    ];
+    direct_gives("4/9/4533", &pts, &over, 144.016437, 1.96, 1e-5);
+}
+
+/// Generated plate 4/3/2227 with its west bay 2.251 wide (`x` from
+/// -2.251 to 0): 186.2869.
+#[test]
+fn plate_2227_with_a_wider_bay_from_the_definition_has_the_decided_area() {
+    let pts = [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 3.0),
+        (8.0, 6.0),
+        (7.5, 6.0),
+        (7.5, 8.25),
+        (5.5, 8.25),
+        (5.5, 6.0),
+        (0.0, 6.0),
+        (0.0, 4.0),
+        (-2.251, 4.0),
+        (-2.251, 1.0),
+        (0.0, 1.0),
+    ];
+    let over = [
+        1.5, 1.5, 2.0, 1.5, 0.0, 0.5, 1.5, 3.0, 1.5, 2.25, 3.0, 1.0, 0.0, 2.25,
+    ];
+    let r = direct("4/3/2227", &pts, &plate(&over));
+    assert!((r.area() - 186.2869).abs() <= 5e-5, "area {:.6}", r.area());
+}
+
+/// Generated plate 4/1/5132 (the strip joined along its run): 121.799143,
+/// 0.375 roofed twice.
+#[test]
+fn plate_5132_from_the_definition_has_the_decided_figures() {
+    let pts = [
+        (0.0, 0.0),
+        (0.5, 0.0),
+        (0.5, -0.5),
+        (1.0, -0.5),
+        (1.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 8.0),
+        (6.0, 8.0),
+        (6.0, 9.0),
+        (4.0, 9.0),
+        (4.0, 8.0),
+        (3.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let over = [
+        0.0, 0.75, 0.0, 1.0, 0.5, 0.25, 0.0, 1.5, 0.0, 3.0, 3.0, 3.0, 0.0,
+    ];
+    direct_gives("4/1/5132", &pts, &over, 121.799143, 0.375, 1e-5);
+}
+
+/// Generated plate 1/9/263 (the piece joined along its run and the corner
+/// triangle joined along its edge): 149.326810, 0.565 roofed twice.
+#[test]
+fn plate_263_from_the_definition_has_the_decided_figures() {
+    let pts = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 2.0),
+        (10.75, 2.0),
+        (10.75, 5.0),
+        (10.0, 5.0),
+        (10.0, 6.0),
+        (10.0, 8.0),
+        (8.0, 8.0),
+        (0.0, 8.0),
+        (0.0, 7.75),
+        (0.0, 7.5),
+        (-0.5, 7.5),
+        (-0.5, 6.5),
+        (0.0, 6.5),
+    ];
+    let over = [
+        0.0, 1.5, 0.8, 0.3, 1.5, 1.5, 1.5, 0.5, 1.5, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0,
+    ];
+    direct_gives("1/9/263", &pts, &over, 149.326810, 0.565, 1e-5);
+}
+
+/// The run passed round an inside corner (`overhangs.rs`,
+/// `a_run_passed_round_an_inside_corner_comes_in_alike_from_every_start`)
+/// from the definition, from every start: 53.092053, 0.041750 roofed
+/// twice (math review own-core-50: the bay's west strip `[-1, 0.5] x
+/// [-0.5, 0]`, under it the wall of 0.5 on `(0.25,0) (0.5,0)
+/// (0.25,-0.25)`, the wall of 0.01 on 0.0025 and the house's west plane
+/// in the corner zone on 0.008).
+#[test]
+fn a_run_passed_round_an_inside_corner_from_the_definition_from_every_start() {
+    let pts = [
+        (0.0, 0.0),
+        (0.25, 0.0),
+        (0.5, 0.0),
+        (0.5, -0.5),
+        (1.5, -0.5),
+        (1.5, 0.0),
+        (6.0, 0.0),
+        (6.0, 4.0),
+        (0.0, 4.0),
+    ];
+    let o = [0.01, 0.5, 1.5, 0.3, 0.5, 0.5, 0.5, 0.5, 0.8];
+    let n = pts.len();
+    for start in 0..n {
+        let p: Vec<_> = (0..n).map(|i| pts[(i + start) % n]).collect();
+        let v: Vec<_> = (0..n).map(|i| o[(i + start) % n]).collect();
+        direct_gives(&format!("from {start}"), &p, &v, 53.092053, 0.041750, 1e-5);
+    }
+}
+
+/// `MODEL-017`, scope of the first switch: a roof with a gable, with one
+/// eave height, with a recess its overhangs close, or with an inside
+/// corner whose eaves are within `DRAWN_EPS` and whose planes are not
+/// level there is not built from the definition.
+#[test]
+fn the_direct_construction_takes_only_the_roofs_of_its_scope() {
+    let scope = |pts: &[(f64, f64)], defs: &[(Profile, f64)]| {
+        tectora_roof::outside_pieces(&walls(pts, defs))
+            .unwrap()
+            .is_some()
+    };
+    let r = rect(8.0, 6.0);
+    assert!(scope(&r, &plate(&[0.5, 1.0, 0.3, 0.8])), "a plate");
+    assert!(!scope(&r, &plate(&[0.5, 0.5, 0.5, 0.5])), "one eave");
+    let g = [
+        (eave(45.0, 3.0), 0.5),
+        (common::gable(), 0.0),
+        (eave(45.0, 3.5), 0.5),
+        (common::gable(), 0.0),
+    ];
+    assert!(!scope(&r, &g), "gables");
+    // A notch `[3, 5] x [0, 1]` whose sides' overhangs close it.
+    let notch = [
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (3.0, 1.0),
+        (5.0, 1.0),
+        (5.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 6.0),
+        (0.0, 6.0),
+    ];
+    assert!(
+        !scope(&notch, &plate(&[0.5, 1.0, 0.5, 1.0, 0.5, 0.5, 0.3, 0.5])),
+        "closed notch"
+    );
+    assert!(
+        scope(&notch, &plate(&[0.5, 0.5, 0.3, 0.5, 0.5, 0.5, 0.3, 0.5])),
+        "open notch"
+    );
+    // An L whose inside corner has eaves 3 and 3.004 at 30 and 45 degrees.
+    let l = [
+        (0.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 4.0),
+        (4.0, 4.0),
+        (4.0, 7.0),
+        (0.0, 7.0),
+    ];
+    let mixed = |p: f64| {
+        vec![
+            (eave(45.0, 3.0), 0.5),
+            (eave(45.0, 3.5), 0.5),
+            (eave(30.0, 3.0), 0.5),
+            (eave(p, 3.004), 0.5),
+            (eave(45.0, 3.5), 0.5),
+            (eave(45.0, 3.0), 0.5),
+        ]
+    };
+    assert!(!scope(&l, &mixed(45.0)), "inside corner, eaves 4 mm apart");
+}

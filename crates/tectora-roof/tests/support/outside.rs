@@ -313,6 +313,17 @@ pub fn grid_layers(
     behind: &dyn Fn(usize, (f64, f64)) -> bool,
     step: f64,
 ) -> Vec<GridPoint> {
+    grid_layers_on(input, behind, step, 0.034)
+}
+
+/// `grid_layers` with a lattice about `lattice` fine (at most the grid's
+/// step): for strips narrower than the default lattice.
+pub fn grid_layers_on(
+    input: &[Wall],
+    behind: &dyn Fn(usize, (f64, f64)) -> bool,
+    step: f64,
+    lattice: f64,
+) -> Vec<GridPoint> {
     let ws = walls(input);
     let n = ws.len();
     let pts: Vec<(f64, f64)> = input.iter().map(|w| (w.a.x, w.a.y)).collect();
@@ -331,7 +342,7 @@ pub fn grid_layers(
         }
     }
     // A lattice of about 0.033 m: three nodes per grid step of 0.1 m.
-    let r = ((step / 0.034).round() as usize).max(1);
+    let r = ((step / lattice).round() as usize).max(1);
     let (fx, fy) = (nx * r, ny * r);
     let nodes = fx * fy;
     let (dx, dy) = (step * 1.0731 / r as f64, step / r as f64);
@@ -518,7 +529,19 @@ pub fn differences(
     step: f64,
     tol: f64,
 ) -> Vec<Difference> {
-    grid_layers(input, behind, step)
+    differences_on(input, r, behind, step, tol, 0.034)
+}
+
+/// `differences` on a lattice about `lattice` fine.
+pub fn differences_on(
+    input: &[Wall],
+    r: &Roof,
+    behind: &dyn Fn(usize, (f64, f64)) -> bool,
+    step: f64,
+    tol: f64,
+    lattice: f64,
+) -> Vec<Difference> {
+    grid_layers_on(input, behind, step, lattice)
         .into_iter()
         .filter_map(|(p, l)| {
             let want: Vec<f64> = l.into_iter().map(|l| l.1).collect();
