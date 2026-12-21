@@ -1150,3 +1150,92 @@ fn an_inside_corner_of_two_pitches_is_not_built_from_the_definition() {
     assert!(scope(&l, &defs(45.0)), "one pitch");
     assert!(!scope(&l, &defs(30.0)), "two pitches");
 }
+
+/// A rectangle `[0, 8] x [0, 6]` whose north side is two walls in line,
+/// `(8,6)-(7.9,6)` (overhang 0.5, eave 3) and `(7.9,6)-(0,6)` (overhang 0.4,
+/// eave 3.1), both at 45 degrees: one plane `3.5 + (6 - y)`, one run. The
+/// east wall at 30 degrees (plane `3 + (8.5 - x)/√3`, eave 3) is the lower
+/// on the north-east corner, so it wraps in front of the run up to the hip
+/// where `(8.5 - x)/√3 = 0.5 + (6 - y)`: from `(8.5, 6.5)` through
+/// `(7.9, 6.1536)` to `(7.634, 6)` on the wall line, past the short wall's
+/// end. Its wrap lies in front of the run, not only of the wall at the
+/// corner (`MODEL-017`): at every point of the second wall's strip below
+/// the hip one surface, the east plane, nothing twice, and the hip one
+/// straight line from `(4, 3.902)` inside the walls to `(8.5, 6.5)`:
+/// `√(4.5² + 2.598² + 2.598²) = 5.8095` (as the old construction has it).
+#[test]
+fn a_wrap_from_the_definition_lies_in_front_of_its_neighbours_run() {
+    let pts = [(0.0, 0.0), (8.0, 0.0), (8.0, 6.0), (7.9, 6.0), (0.0, 6.0)];
+    let defs = [
+        (eave(45.0, 3.0), 0.5),
+        (eave(30.0, 3.0), 0.5),
+        (eave(45.0, 3.0), 0.5),
+        (eave(45.0, 3.1), 0.4),
+        (eave(30.0, 3.0), 0.5),
+    ];
+    let r = direct("wrap along a run", &pts, &defs);
+    let s3 = 3f64.sqrt();
+    let mut n = 0;
+    let mut x = 7.6411;
+    while x < 7.9 {
+        let mut y = 6.0013;
+        while y < 6.4 {
+            let (ze, zn) = (3.0 + (8.5 - x) / s3, 3.5 + (6.0 - y));
+            if ze < zn - 1e-3 {
+                n += 1;
+                let k = outside::built_layers(&r, (x, y));
+                assert!(
+                    k.len() == 1 && (k[0] - ze).abs() < 1e-6,
+                    "({x:.3}, {y:.3}): {k:?}, by hand {ze:.6}"
+                );
+            }
+            y += 0.0101;
+        }
+        x += 0.0103;
+    }
+    assert!(n > 20, "{n} points below the hip");
+    assert!(
+        r.under_overhangs.abs() < 1e-9,
+        "twice {}",
+        r.under_overhangs
+    );
+    let hip: f64 = r
+        .lines
+        .iter()
+        .filter(|l| l.kind == tectora_roof::LineKind::Hip && l.a[0].min(l.b[0]) >= 4.0 - 1e-6)
+        .filter(|l| l.a[1].max(l.b[1]) > 3.0)
+        .map(|l| l.length())
+        .sum();
+    assert!((hip - 33.75f64.sqrt()).abs() < 1e-3, "hip {hip}");
+}
+
+/// A plate `[0, 8] x [0, 6]` with a step of 4 mm in its south side: the
+/// wall `(4,0)-(4,-0.004)` (overhang 0.3) between `(0,0)-(4,0)` and
+/// `(4,-0.004)-(8,-0.004)` (overhangs 0.5). Its strip in front of it,
+/// `[3.7, 4] x [-0.004, 0]`, would be joined to it only along the stretch
+/// of its wall line just inside which the walls' roof carries its plane, at
+/// most its 4 mm; a stretch not longer than `DRAWN_EPS` is not drawn, so
+/// the strip is not roofed (decided 2026-12-21, overhang R8): nothing twice
+/// (the old reading roofed it, 0.004 · 0.3 =
+/// 0.0012 m² twice).
+#[test]
+fn a_strip_on_a_carried_stretch_shorter_than_drawn_is_not_roofed_from_the_definition() {
+    let pts = [
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, -0.004),
+        (8.0, -0.004),
+        (8.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let r = direct(
+        "step of 4 mm",
+        &pts,
+        &plate(&[0.5, 0.3, 0.5, 0.5, 0.8, 0.5]),
+    );
+    assert!(
+        r.under_overhangs.abs() < 1e-9,
+        "twice {}",
+        r.under_overhangs
+    );
+}

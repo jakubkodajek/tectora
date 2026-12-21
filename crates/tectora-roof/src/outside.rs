@@ -260,6 +260,31 @@ fn cells(groups: &[Group], runs: &[usize]) -> Vec<Cell> {
                 }
             })
             .collect();
+        // The neighbours round an outside corner of the walls of my run in
+        // line with me, whose planes wrap in front of me too.
+        let beyond: Vec<(usize, bool)> = [false, true]
+            .into_iter()
+            .filter_map(|at_end| {
+                let step = |x: usize| if at_end { (x + 1) % m } else { (x + m - 1) % m };
+                let mut last = i;
+                let mut seen = 0;
+                loop {
+                    let next = step(last);
+                    if next == i || seen > m {
+                        return None;
+                    }
+                    let (a, b) = if at_end { (last, next) } else { (next, last) };
+                    if convex(&groups[a], &groups[b]) {
+                        return Some((next, at_end));
+                    }
+                    if runs[next] != runs[i] || !same_direction(groups[last].u, groups[next].u) {
+                        return None;
+                    }
+                    last = next;
+                    seen += 1;
+                }
+            })
+            .collect();
         let v = g.overhang;
         if v > POINT_EPS {
             let front = f.rect(0.0, f.len, -v, 0.0);
@@ -271,7 +296,7 @@ fn cells(groups: &[Group], runs: &[usize]) -> Vec<Cell> {
                 // Where a neighbour round an outside corner is lower behind
                 // its own wall line, its plane is the candidate.
                 let mut pieces = vec![base];
-                for &(o, _) in &ends {
+                for &(o, _) in &beyond {
                     let behind = frames[o].d_at_least(&front, 0.0);
                     for bo in &bs[o] {
                         let within = in_band(&frames[o], bo, &behind);
@@ -317,53 +342,73 @@ fn cells(groups: &[Group], runs: &[usize]) -> Vec<Cell> {
         // In front of a neighbour round an outside corner, behind my wall
         // line, where my plane is the lower one.
         for &(o, at_end) in &ends {
-            let (go, fo) = (&groups[o], &frames[o]);
-            if go.overhang <= POINT_EPS {
-                continue;
+            // The neighbour and the walls of its run in line beyond it: the
+            // wrap lies in front of the run, not only of the wall at the
+            // corner.
+            let step = |x: usize| if at_end { (x + 1) % m } else { (x + m - 1) % m };
+            let mut line = vec![o];
+            loop {
+                let (last, next) = (*line.last().unwrap(), step(*line.last().unwrap()));
+                if next == i
+                    || line.contains(&next)
+                    || runs[next] != runs[o]
+                    || !same_direction(groups[last].u, groups[next].u)
+                {
+                    break;
+                }
+                line.push(next);
             }
-            let front_o = fo.rect(0.0, fo.len, -go.overhang, 0.0);
-            let zone = f.d_at_least(&front_o, 0.0);
-            if zone.is_empty() {
-                continue;
-            }
-            // The neighbour's other neighbour round an outside corner,
-            // whose plane also wraps into its strip: where the two wraps
-            // lie over each other the lower is the candidate, whatever the
-            // eaves, as round a corner.
-            let j = if at_end { (o + 1) % m } else { (o + m - 1) % m };
-            let other = (j != i
+            let last = *line.last().unwrap();
+            // The run's other neighbour round an outside corner, whose plane
+            // also wraps into its strip: where the two wraps lie over each
+            // other the lower is the candidate, whatever the eaves, as round
+            // a corner.
+            let j = step(last);
+            let j_convex = j != i
                 && if at_end {
-                    convex(go, &groups[j])
+                    convex(&groups[last], &groups[j])
                 } else {
-                    convex(&groups[j], go)
-                })
-            .then(|| frames[j].d_at_least(&front_o, 0.0))
-            .filter(|z| !z.is_empty());
-            for b in &bs[i] {
-                let mine = in_band(f, b, &zone);
-                if mine.is_empty() {
+                    convex(&groups[j], &groups[last])
+                };
+            for &t in &line {
+                let (gt, ft) = (&groups[t], &frames[t]);
+                if gt.overhang <= POINT_EPS {
                     continue;
                 }
-                let mut pieces = Vec::new();
-                for bo in &bs[o] {
-                    let both = in_band(fo, bo, &mine);
-                    if both.is_empty() {
+                let front_t = ft.rect(0.0, ft.len, -gt.overhang, 0.0);
+                let zone = f.d_at_least(&front_t, 0.0);
+                if zone.is_empty() {
+                    continue;
+                }
+                let other = j_convex
+                    .then(|| frames[j].d_at_least(&front_t, 0.0))
+                    .filter(|z| !z.is_empty());
+                for b in &bs[i] {
+                    let mine = in_band(f, b, &zone);
+                    if mine.is_empty() {
                         continue;
                     }
-                    let lower = above(&both, &bo.plane, &b.plane);
-                    if !lower.is_empty() {
-                        pieces.push(lower);
-                    }
-                }
-                if let Some(zj) = &other {
-                    for bj in &bs[j] {
-                        let within = in_band(&frames[j], bj, zj);
-                        if !within.is_empty() {
-                            pieces = less_where_above(pieces, &within, &b.plane, &bj.plane);
+                    let mut pieces = Vec::new();
+                    for bt in &bs[t] {
+                        let both = in_band(ft, bt, &mine);
+                        if both.is_empty() {
+                            continue;
+                        }
+                        let lower = above(&both, &bt.plane, &b.plane);
+                        if !lower.is_empty() {
+                            pieces.push(lower);
                         }
                     }
+                    if let Some(zj) = &other {
+                        for bj in &bs[j] {
+                            let within = in_band(&frames[j], bj, zj);
+                            if !within.is_empty() {
+                                pieces = less_where_above(pieces, &within, &b.plane, &bj.plane);
+                            }
+                        }
+                    }
+                    push(i, b, Kind::Wrap(v <= POINT_EPS), pieces, eave(gt), Some(t));
                 }
-                push(i, b, Kind::Wrap(v <= POINT_EPS), pieces, eave(go), Some(o));
             }
         }
     }
@@ -436,7 +481,7 @@ fn seeds(c: &Cell, f: &Frame, carries: &[(f64, f64)], x: &Poly) -> bool {
         match c.kind {
             Kind::Front => carries
                 .iter()
-                .any(|&(a, b)| hi.min(b) - lo.max(a) > BESIDE_EPS),
+                .any(|&(a, b)| hi.min(b) - lo.max(a) > DRAWN_EPS),
             Kind::Wrap(true) => {
                 (hi.min(0.0) - lo > BESIDE_EPS) || (hi - lo.max(f.len) > BESIDE_EPS)
             }

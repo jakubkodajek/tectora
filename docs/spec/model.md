@@ -707,7 +707,8 @@ over `p` are:
   whether or not `i` or `k` has a side in the eave outline.
 - Round an outside corner (Front of either wall, and Corner) only the lower
   of the two planes is a candidate: the hip; where the two are not level on
-  the wall corner the lower one also lies in front of the neighbour, as
+  the wall corner the lower one also lies in front of the neighbour and of the walls of its
+  run in line beyond it, as
   `MODEL-002`'s roof of the eave outline has it.
 
 A candidate plane `i` is a surface over `p` if and only if
@@ -731,13 +732,16 @@ A candidate plane `i` is a surface over `p` if and only if
    region, and at each of its points rule 1 holds for a candidate plane of
    the run there. The path need not
    follow the fall line: it may go round a corner piece or along the run.
+   A stretch of a wall line that carries the plane joins only where it is
+   longer than `DRAWN_EPS`; a shorter one is not drawn (decided 2026-12-21,
+   overhang R8).
    Two pieces are joined across a side they share at least `BESIDE_EPS`
    long; pieces that touch only in a point, or along less, are not (D9).
 
 Round an outside corner where the planes are not level on the wall corner,
 the lower plane's part in front of its neighbour (its **Wrap**: in the
-neighbour's Front, behind its own wall line, where it is below the
-neighbour's plane) is a candidate like its Front and Corner and part of its
+Fronts of the neighbour's run in line beyond the corner, behind its own
+wall line, where it is below the neighbour's plane) is a candidate like its Front and Corner and part of its
 run's region, joined to its wall through the Corner zone; rules 1 and 2
 apply to it as to every other candidate (D8). A wall without overhang has a
 Corner zone without width: its Wrap is joined to it across its wall line
@@ -2211,6 +2215,8 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::overlapping_wraps_from_the_definition_give_the_lower_plane`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_front_beside_joined_wraps_from_the_definition_is_joined_across_their_hips`
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_inside_corner_of_two_pitches_is_not_built_from_the_definition`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_wrap_from_the_definition_lies_in_front_of_its_neighbours_run`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_strip_on_a_carried_stretch_shorter_than_drawn_is_not_roofed_from_the_definition`
 
 ### MODEL-018 Several buildings are one roof
 
