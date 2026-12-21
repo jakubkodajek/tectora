@@ -5821,6 +5821,69 @@ fn a_raised_dormer_end_under_another_dormers_overhang_is_a_verge_in_every_pose()
     }
 }
 
+/// MODEL-020 (decided; review own-core-48 MATH-004): where two dormers in
+/// one surface share an end, the finding goes to each dormer whose own face
+/// ends there. The house and dormer A of
+/// `a_dormer_above_the_ridge_ends_in_verges_over_upright_faces` (south plane
+/// `z = y`, north plane `z = 10 - y`; front on y = 1 from x = 5 to 7, cheeks
+/// at 45 degrees from 5.5 m, running north) and dormer B, A drawn 0.5 m
+/// further along its run (front on y = 1.5): their planes are one, and both
+/// end on the host plane `z = y` carried on past the ridge, in the verges
+/// from (5, 5.5, 5.5) and (7, 5.5, 5.5) to (6, 6.5, 6.5), booked once, 3 m
+/// above the north plane at the apex. Each of A and B gets
+/// `DormerEndAboveRoof` 3 m, in every pose, and the roof is A's alone:
+/// `OS` 2 sqrt 3, no valley. Before, only the dormer the join booked the
+/// verges with got the finding.
+#[test]
+fn two_dormers_sharing_a_raised_end_both_get_the_finding_in_every_pose() {
+    use std::f64::consts::FRAC_PI_2;
+    use tectora_core::check::WarningKind;
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 45.0, 0.0, 0.0),
+        (12.0, 0.0, 90.0, 0.0, 0.0),
+        (12.0, 10.0, 45.0, 0.0, 0.0),
+        (0.0, 10.0, 90.0, 0.0, 0.0),
+    ];
+    let gable = |y: f64| -> Vec<DormerWall> {
+        vec![
+            (5.0, y, 45.0, 5.5, 0.0, Some(3.0 * FRAC_PI_2)),
+            (5.0, y, 90.0, 5.5, 0.0, None),
+            (7.0, y, 45.0, 5.5, 0.0, Some(FRAC_PI_2)),
+        ]
+    };
+    let (a, b) = (gable(1.0), gable(1.5));
+    let p = job_of(&[house], &[(&a, (7.0, 1.0)), (&b, (7.0, 1.5))]);
+    let r3 = 3f64.sqrt();
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let c = codes(&q);
+        let got = |k: &str| c.get(k).copied().unwrap_or(0.0);
+        assert!(
+            (got("OS") - 2.0 * r3).abs() < 1e-6 && got("K") == 0.0,
+            "{pose}: {c:?}"
+        );
+        let g = generate_project(&q).expect("the own core calculates the roof");
+        let mut end: Vec<(Option<usize>, f64)> = g
+            .iter()
+            .flat_map(|g| &g.warnings)
+            .filter(|w| w.kind == WarningKind::DormerEndAboveRoof)
+            .map(|w| (w.dormer, w.value))
+            .collect();
+        end.sort_by_key(|x| x.0);
+        assert!(
+            end.len() == 2
+                && end[0].0 == Some(0)
+                && end[1].0 == Some(1)
+                && end.iter().all(|e| (e.1 - 3.0).abs() < 1e-9),
+            "{pose}: {end:?}"
+        );
+    }
+}
+
 /// MODEL-018 (review own-core-46 MATH-001; the harness job 14649): a line
 /// of a face that is built is booked; a face of another dormer that is one
 /// surface as drawn with it does not hide it. A hip house of 14 x 7 m at

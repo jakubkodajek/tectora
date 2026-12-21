@@ -2398,6 +2398,9 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
             None => rest.push((l.part, l.line.clone(), false)),
         }
     }
+    // The stretches of the dormers' ends that the finding names, with
+    // their heights.
+    let mut raised: Vec<(usize, tectora_roof::Line, f64)> = Vec::new();
     for (d, line, of) in whole_lines(on_host) {
         let pieces = above_roof(&line, &of, parts.len() + d, &under, &joined.pieces);
         let home = dormer_hosts[d].part;
@@ -2409,6 +2412,7 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
             // own-core-43 MATH-006).
             if h > 0.0 && line.length() > DRAWN_EPS + SURFACE_EPS {
                 raised_by[d] = raised_by[d].max(h);
+                raised.push((d, line.clone(), h));
             }
             if let Some(g) = gable {
                 out[home].gables.push(g);
@@ -2418,6 +2422,19 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
     }
     for (part, line) in facing_ends_as_gutters(rest, &joined.pieces) {
         out[home(part)].lines.push(line_out(&line));
+    }
+    // Two dormers in one surface share an end where both their faces end
+    // on it, and the join books it once, with one of them: the finding
+    // goes to each dormer whose own face ends there (MODEL-020), its own
+    // roof as drawn reaching the stretch at both of its ends, with the
+    // end's height above the roof under it.
+    for (e, end, h) in &raised {
+        for (d, roof) in dormer_roofs.iter().enumerate() {
+            crate::work::tick(roof.faces.len());
+            if d != *e && *h > raised_by[d] && [end.a, end.b].iter().all(|v| reaches(roof, *v)) {
+                raised_by[d] = *h;
+            }
+        }
     }
     // A dormer whose end stands above the roof under it, closed with an
     // upright face (MODEL-020): the finding names it with the greatest
@@ -3211,6 +3228,31 @@ fn above_roof(
         i = j + 1;
     }
     out
+}
+
+/// A face of `roof` reaches the point `v`: within `DRAWN_EPS` of it in
+/// plan and in height.
+fn reaches(roof: &Roof, v: [f64; 3]) -> bool {
+    use tectora_roof::predicates::{DRAWN_EPS, SURFACE_EPS};
+    let tol = DRAWN_EPS + SURFACE_EPS;
+    let p = V2::new(v[0], v[1]);
+    roof.faces.iter().any(|f| {
+        let Some(pl) = piece_plane(&f.polygon) else {
+            return false;
+        };
+        if (pl[0] * v[0] + pl[1] * v[1] + pl[2] - v[2]).abs() > tol {
+            return false;
+        }
+        let n = f.polygon.len();
+        inside_plan(&f.polygon, Point2::new(v[0], v[1]))
+            || (0..n).any(|i| {
+                let (a, b) = (f.polygon[i], f.polygon[(i + 1) % n]);
+                let (a, b) = (V2::new(a[0], a[1]), V2::new(b[0], b[1]));
+                let d = b - a;
+                let t = ((p - a).dot(d) / d.dot(d)).clamp(0.0, 1.0);
+                (a + d * t - p).len() <= tol
+            })
+    })
 }
 
 /// Of `lines` (part, line, whether it is a dormer's end line as named

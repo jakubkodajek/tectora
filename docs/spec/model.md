@@ -2748,6 +2748,15 @@ its face (the face falls away from it), and the roof carries
 above the roof under it (m), told and measured on the same roof, the
 roof as built with the other dormers, over the stretches that stand more
 than `DRAWN_EPS` above it: the height of the upright face the user sees.
+Finding and foot agree: every foot belongs to a raised end that the
+finding names. Where two dormers in one surface share an end (the join
+books it once, with one of them), the finding goes to each dormer whose
+own face ends there, the end's height measured above the foot of its own
+upright face (decided; review own-core-48 MATH-004: 583 harness dormers
+had a foot and no finding;
+`own_joined.rs::two_dormers_sharing_a_raised_end_both_get_the_finding_in_every_pose`:
+a gable dormer above the ridge and the same dormer drawn 0.5 m further
+along its run each get 3 m).
 The foot of that upright face, where it stands on the roof below it
 (whatever roof that is: of its building, of another building or of
 another dormer), is a wall abutment along its whole length, from where
@@ -2994,6 +3003,7 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::the_foot_of_a_dormer_end_above_the_roof_is_a_wall_abutment_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::the_foot_of_a_dormer_end_is_asked_of_the_end_as_a_whole_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_dormer_end_under_another_dormers_overhang_is_a_verge_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::two_dormers_sharing_a_raised_end_both_get_the_finding_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_above_another_dormers_face_is_measured_on_it_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_whose_roof_is_nowhere_wider_than_drawn_takes_nothing_and_says_so`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_without_roof_takes_nothing_of_another_dormers_lines`
