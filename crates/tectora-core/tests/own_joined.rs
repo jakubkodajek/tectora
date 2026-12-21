@@ -3031,7 +3031,8 @@ fn a_dormer_without_roof_takes_nothing_of_another_dormers_lines() {
         (8.712, 4.394, 45.0, 3.53, 0.0, None),
         (8.712, 2.894, 45.0, 3.53, 0.0, Some(0.0)),
     ];
-    assert!(3.33 + 0.75 < 10.0 - 4.944);
+    let (ridge, host) = (3.33 + 45f64.to_radians().tan() * 0.75, 10.0 - 4.944);
+    assert!(ridge < host, "{ridge} {host}");
     let p = job_of(&[house], &[(a, (7.712, 4.194)), (b, (8.712, 2.894))]);
     let alone = job_of(&[house], &[(b, (8.712, 2.894))]);
     for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
