@@ -4,7 +4,7 @@
 //! are clipped against each other as convex shapes. No polygon is ever cut
 //! along another, so sides that lie on each other need no special care.
 
-use crate::predicates::V2;
+use crate::predicates::{V2, signed_area};
 
 /// A half-plane `n·p >= c`.
 #[derive(Debug, Clone, Copy)]
@@ -28,21 +28,13 @@ fn clip(poly: &[V2], half: Half, out: &mut Vec<V2>) {
     }
 }
 
-fn area(poly: &[V2]) -> f64 {
-    let mut s = 0.0;
-    for i in 0..poly.len() {
-        s += poly[i].cross(poly[(i + 1) % poly.len()]);
-    }
-    0.5 * s
-}
-
 /// The triangles of `poly`, counter-clockwise, each with the sign it
 /// counts with.
 fn fan(poly: &[V2]) -> Vec<([V2; 3], f64)> {
     let mut out = Vec::new();
     for i in 1..poly.len().saturating_sub(1) {
         let t = [poly[0], poly[i], poly[i + 1]];
-        let a = area(&t);
+        let a = signed_area(&t);
         if a > 0.0 {
             out.push((t, 1.0));
         } else if a < 0.0 {
@@ -74,7 +66,7 @@ pub fn common(a: &[V2], b: &[V2], within: Option<Half>) -> f64 {
                 std::mem::swap(&mut p, &mut q);
             }
             if p.len() >= 3 {
-                sum += sa * sb * area(&p);
+                sum += sa * sb * signed_area(&p);
             }
         }
     }
@@ -102,7 +94,7 @@ pub fn common3(a: &[V2], b: &[V2], c: &[V2]) -> f64 {
                     }
                 }
                 if p.len() >= 3 {
-                    sum += sa * sb * sc * area(&p);
+                    sum += sa * sb * sc * signed_area(&p);
                 }
             }
         }

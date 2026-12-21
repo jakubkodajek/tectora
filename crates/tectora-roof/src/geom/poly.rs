@@ -3,7 +3,7 @@
 //! common parts, the triangles and the point tests on them.
 
 use crate::geom::boxes::{apart, span};
-use crate::predicates::{POINT_EPS, V2, signed_area};
+use crate::predicates::{POINT_EPS, V2, area_by, signed_area};
 use crate::roof::RoofError;
 
 /// A roof plane as a height over the plan: `g·p + c`.
@@ -67,11 +67,7 @@ pub(crate) enum Tag {
 pub(crate) type Poly = Vec<(V2, Tag)>;
 
 pub(crate) fn area(p: &Poly) -> f64 {
-    let n = p.len();
-    if n < 3 {
-        return 0.0;
-    }
-    (0..n).map(|i| p[i].0.cross(p[(i + 1) % n].0)).sum::<f64>() / 2.0
+    area_by(p.len(), |i| p[i].0)
 }
 
 /// The part of `poly` with `n·p <= c`; the new side is tagged `tag`.

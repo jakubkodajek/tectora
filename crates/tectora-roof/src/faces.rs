@@ -2,7 +2,7 @@
 
 use crate::geom::grid::Cells;
 use crate::kernel::{Edge, Strip};
-use crate::predicates::{ALIGNED_EPS, AREA_EPS, BESIDE_EPS, HEIGHT_EPS, POINT_EPS, V2};
+use crate::predicates::{ALIGNED_EPS, AREA_EPS, BESIDE_EPS, HEIGHT_EPS, POINT_EPS, V2, twice_area};
 
 /// A point of a face in the coordinates of its edge: `s` along the edge's
 /// axis, `z` the height.
@@ -405,12 +405,5 @@ pub(crate) fn area3(poly: &[[f64; 3]]) -> f64 {
 /// Signed plan area of a polygon in space, positive counter-clockwise seen
 /// from above.
 pub(crate) fn plan_area(poly: &[[f64; 3]]) -> f64 {
-    let n = poly.len();
-    (0..n)
-        .map(|i| {
-            let (a, b) = (poly[i], poly[(i + 1) % n]);
-            a[0] * b[1] - a[1] * b[0]
-        })
-        .sum::<f64>()
-        / 2.0
+    twice_area(poly.len(), |i| V2::new(poly[i][0], poly[i][1])) / 2.0
 }

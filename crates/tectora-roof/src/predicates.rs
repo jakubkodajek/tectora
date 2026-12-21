@@ -199,9 +199,20 @@ pub fn meet(n1: V2, k1: f64, n2: V2, k2: f64) -> Option<V2> {
 
 /// Signed area of a closed polygon, positive counter-clockwise.
 pub fn signed_area(pts: &[V2]) -> f64 {
-    let n = pts.len();
+    area_by(pts.len(), |i| pts[i])
+}
+
+/// Signed area of the closed polygon of the `n` corners `at(0..n)`,
+/// positive counter-clockwise; 0 with fewer than three corners.
+pub(crate) fn area_by(n: usize, at: impl Fn(usize) -> V2) -> f64 {
     if n < 3 {
         return 0.0;
     }
-    (0..n).map(|i| pts[i].cross(pts[(i + 1) % n])).sum::<f64>() / 2.0
+    twice_area(n, at) / 2.0
+}
+
+/// Twice the signed area of the closed polygon of the `n` corners
+/// `at(0..n)`: the sum of the cross products of its sides.
+pub(crate) fn twice_area(n: usize, at: impl Fn(usize) -> V2) -> f64 {
+    (0..n).map(|i| at(i).cross(at((i + 1) % n))).sum::<f64>()
 }
