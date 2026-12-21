@@ -17,13 +17,13 @@ use super::lines::{
     face_ends_on_host, facing_ends_as_gutters, on_walls, shared_stretch, whole_and_drawn,
     whole_lines,
 };
+use super::outlines::{
+    LOST_NEAR, OUTLINE_EPS, Outline, boxed3, centroid, hidden_under, merged, outlines_of,
+    plan_lost, plan_overlay, plan_union, seamless, upright_under,
+};
 use super::part::clad_gables;
 use super::walls::{kernel_roof, kernel_walls, left_out, line_out, wall_under};
-use super::{
-    GABLE_EPS, LOST_NEAR, MARKER_EPS, OUTLINE_EPS, Outline, OwnError, boxed3, centroid,
-    hidden_under, merged, outlines_of, plan_lost, plan_overlay, plan_union, seamless,
-    upright_under,
-};
+use super::{GABLE_EPS, MARKER_EPS, OwnError};
 
 /// The roofs of several buildings as one (MODEL-018), with their dormers
 /// and objects: every face once with the outline it has without the

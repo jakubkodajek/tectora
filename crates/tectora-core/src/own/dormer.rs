@@ -74,7 +74,7 @@ pub(super) fn dormer_part(d: &Dormer, back: &[Point2]) -> Result<RoofPart, OwnEr
 /// fan out between them. Beyond a cheek, over its overhang, the lines run
 /// parallel to it, `-s` (or `s - 1`) m out from its foot. Line `s` passes
 /// `at(s, t)` `t` along it.
-pub(super) struct Run {
+struct Run {
     pub(super) f: V2,
     pub(super) l: V2,
     /// Back along the first and the last cheek, unit.
@@ -83,6 +83,64 @@ pub(super) struct Run {
     /// Out from the first and from the last cheek, unit.
     pub(super) out0: V2,
     pub(super) out1: V2,
+}
+
+impl Run {
+    fn dir(&self, s: f64) -> V2 {
+        if s <= 0.0 {
+            self.d0
+        } else if s >= 1.0 {
+            self.d1
+        } else {
+            self.d0 + (self.d1 - self.d0) * s
+        }
+    }
+
+    fn foot(&self, s: f64) -> V2 {
+        if s < 0.0 {
+            self.f - self.out0 * s
+        } else if s > 1.0 {
+            self.l + self.out1 * (s - 1.0)
+        } else {
+            self.f + (self.l - self.f) * s
+        }
+    }
+
+    fn at(&self, s: f64, t: f64) -> V2 {
+        self.foot(s) + self.dir(s) * t
+    }
+
+    /// The lines through `p`, by their `s`, into `out`.
+    fn through(&self, p: V2, out: &mut Vec<f64>) {
+        let s = -(p - self.f).dot(self.out0);
+        if s < 0.0 {
+            out.push(s);
+        }
+        let s = 1.0 + (p - self.l).dot(self.out1);
+        if s > 1.0 {
+            out.push(s);
+        }
+        // Between the cheeks `p - f = s a + t (d0 + s e)`; crossed with the
+        // line's direction: `(a x e) s² + (a x d0 - w x e) s - w x d0 = 0`.
+        let (a, e, w) = (self.l - self.f, self.d1 - self.d0, p - self.f);
+        let (qa, qb, qc) = (a.cross(e), a.cross(self.d0) - w.cross(e), -w.cross(self.d0));
+        let roots = if qa.abs() <= CROSS_EPS * (qb.abs() + qc.abs()) {
+            if qb == 0.0 {
+                [f64::NAN, f64::NAN]
+            } else {
+                [-qc / qb, f64::NAN]
+            }
+        } else {
+            let disc = qb * qb - 4.0 * qa * qc;
+            if disc < 0.0 {
+                [f64::NAN, f64::NAN]
+            } else {
+                let q = -0.5 * (qb + qb.signum() * disc.sqrt());
+                [q / qa, if q == 0.0 { f64::NAN } else { qc / q }]
+            }
+        };
+        out.extend(roots.into_iter().filter(|s| (0.0..=1.0).contains(s)));
+    }
 }
 
 /// Where a dormer's roof may lie, and the walls it is calculated in

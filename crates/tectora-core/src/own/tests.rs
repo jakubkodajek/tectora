@@ -7,8 +7,8 @@ use crate::model::{EdgeDef, RoofPart};
 use crate::result::{LineKind, RoofLine};
 
 use super::lines::{against_faces, whole_roof_lines};
+use super::outlines::outlines_of;
 use super::walls::left_out;
-use super::*;
 
 /// MODEL-025: pieces of one line whose ends the join leaves under a
 /// micrometre apart are one line. The pieces are those of a left verge
