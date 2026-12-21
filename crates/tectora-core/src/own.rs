@@ -2401,6 +2401,9 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
     // The stretches of the dormers' ends that the finding names, with
     // their heights.
     let mut raised: Vec<(usize, tectora_roof::Line, f64)> = Vec::new();
+    // The upright faces under them that stand more than `DRAWN_EPS` high:
+    // part, end line and face.
+    let mut faces_up: Vec<(usize, tectora_roof::Line, Vec<[f64; 3]>)> = Vec::new();
     for (d, line, of) in whole_lines(on_host) {
         let pieces = above_roof(&line, &of, parts.len() + d, &under, &joined.pieces);
         let home = dormer_hosts[d].part;
@@ -2414,12 +2417,35 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
                 raised_by[d] = raised_by[d].max(h);
                 raised.push((d, line.clone(), h));
             }
+            if h > 0.0 && matches!(line.kind, K::Eave | K::ShedTop) {
+                // A level end on the wall of another dormer that stands
+                // above it is an abutment there (MODEL-018).
+                let walls: Vec<Wall3<'_>> = dormer_parts
+                    .iter()
+                    .enumerate()
+                    .filter(|&(e, _)| e != d)
+                    .filter_map(|(e, (part, _))| {
+                        let host = dormer_hosts.get(e)?;
+                        Some((part, host.plane, parts.len() + e))
+                    })
+                    .collect();
+                for piece in on_walls(&line, &walls, &joined.pieces) {
+                    rest.push((parts.len() + d, piece, true));
+                }
+            } else {
+                rest.push((parts.len() + d, line.clone(), true));
+            }
             if let Some(g) = gable {
+                if h > DRAWN_EPS + SURFACE_EPS {
+                    faces_up.push((parts.len() + d, line, g.clone()));
+                }
                 out[home].gables.push(g);
             }
-            rest.push((parts.len() + d, line, true));
         }
     }
+    // A line of another part against the upright face under a raised end
+    // (MODEL-018, MODEL-020).
+    let rest = against_faces(rest, &faces_up);
     for (part, line) in facing_ends_as_gutters(rest, &joined.pieces) {
         out[home(part)].lines.push(line_out(&line));
     }
@@ -3398,6 +3424,261 @@ fn facing_ends_as_gutters(
         }
     }
     out.extend(gutters);
+    out
+}
+
+/// Another dormer's walls as seen from a raised end: its closed part, its
+/// host plane and its part number among the pieces.
+type Wall3<'a> = (&'a RoofPart, [f64; 3], usize);
+
+/// The stretches (0 to 1 along `line`, merged and sorted) where `top`, a
+/// line in space, stands above `line` by more than `DRAWN_EPS`, within its
+/// extent along it.
+fn higher_stretch(line: &tectora_roof::Line, top: ([f64; 3], [f64; 3])) -> Option<(f64, f64)> {
+    use tectora_roof::predicates::{DRAWN_EPS, SURFACE_EPS};
+    let (a, b) = (line.a, line.b);
+    let r = V2::new(b[0] - a[0], b[1] - a[1]);
+    let rr = r.dot(r);
+    if rr.is_nan() || rr <= 0.0 {
+        return None;
+    }
+    let s_of = |v: [f64; 3]| (V2::new(v[0], v[1]) - V2::new(a[0], a[1])).dot(r) / rr;
+    let (s0, s1) = (s_of(top.0), s_of(top.1));
+    if (s1 - s0).abs() * rr.sqrt() <= MARKER_EPS {
+        return None;
+    }
+    // Height of `top` above `line` at `s`, linear in `s`.
+    let h = |s: f64| {
+        let w = (s - s0) / (s1 - s0);
+        let zt = top.0[2] + (top.1[2] - top.0[2]) * w;
+        zt - (a[2] + (b[2] - a[2]) * s)
+    };
+    let (lo, hi) = (s0.min(s1).max(0.0), s0.max(s1).min(1.0));
+    if hi <= lo {
+        return None;
+    }
+    // Above by more than the tolerance somewhere (typed to it, every pose
+    // answers alike), and then from where it is `DRAWN_EPS` above.
+    if h(lo).max(h(hi)) <= DRAWN_EPS + SURFACE_EPS {
+        return None;
+    }
+    let (hl, hh) = (h(lo) - DRAWN_EPS, h(hi) - DRAWN_EPS);
+    match (hl > 0.0, hh > 0.0) {
+        (true, true) => Some((lo, hi)),
+        (false, false) => None,
+        _ => {
+            let m = lo + (hi - lo) * (hl / (hl - hh)).clamp(0.0, 1.0);
+            if hl > 0.0 {
+                Some((lo, m))
+            } else {
+                Some((m, hi))
+            }
+        }
+    }
+}
+
+/// `line` (0 to 1) parted at the stretches `on` (sorted, apart): the
+/// pieces between them as `line` is, the stretches named `kind`; a
+/// stretch no longer than `DRAWN_EPS` goes with what lies beside it.
+fn parted(line: &tectora_roof::Line, on: &[(f64, f64)], kind: K) -> Vec<tectora_roof::Line> {
+    use tectora_roof::predicates::{DRAWN_EPS, POINT_EPS, SURFACE_EPS};
+    let len = line.length();
+    let at = |t: f64| {
+        [
+            line.a[0] + (line.b[0] - line.a[0]) * t,
+            line.a[1] + (line.b[1] - line.a[1]) * t,
+            line.a[2] + (line.b[2] - line.a[2]) * t,
+        ]
+    };
+    let mut out = Vec::new();
+    let mut from = 0.0f64;
+    for &(lo, hi) in on {
+        if (hi - lo) * len <= DRAWN_EPS + SURFACE_EPS {
+            continue;
+        }
+        if (lo - from) * len > POINT_EPS {
+            out.push(tectora_roof::Line {
+                a: at(from),
+                b: at(lo),
+                ..line.clone()
+            });
+        }
+        out.push(tectora_roof::Line {
+            kind,
+            a: at(lo),
+            b: at(hi),
+            ..line.clone()
+        });
+        from = hi;
+    }
+    if (1.0 - from) * len > POINT_EPS || out.is_empty() {
+        out.push(tectora_roof::Line {
+            a: at(from),
+            b: at(1.0),
+            ..line.clone()
+        });
+    }
+    out
+}
+
+/// Stretches merged where they touch or overlap, sorted.
+fn merged_stretches(mut s: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
+    s.sort_by(|x, y| x.0.total_cmp(&y.0));
+    let mut out: Vec<(f64, f64)> = Vec::new();
+    for (lo, hi) in s {
+        match out.last_mut() {
+            Some(last) if lo <= last.1 => last.1 = last.1.max(hi),
+            _ => out.push((lo, hi)),
+        }
+    }
+    out
+}
+
+/// A raised level end `line` of a dormer (an eave or a shed top, MODEL-020)
+/// parted where it lies on the wall of another dormer (`walls`) that
+/// stands above it by more than `DRAWN_EPS` (MODEL-018: a lower wall is no
+/// wall): there a rear abutment (`WH`) where it is an eave, a front
+/// abutment (`WV`) where it is a shed top. The wall: a wall of the other
+/// dormer within `DRAWN_EPS` of the end in plan, standing on a host no
+/// higher than the end, its top the edges of that dormer's roof as built
+/// (`pieces`) along it.
+fn on_walls(
+    line: &tectora_roof::Line,
+    walls: &[Wall3<'_>],
+    pieces: &[tectora_roof::Piece],
+) -> Vec<tectora_roof::Line> {
+    use tectora_roof::predicates::{DRAWN_EPS, SURFACE_EPS};
+    let tol = DRAWN_EPS + SURFACE_EPS;
+    let (p, q) = (V2::new(line.a[0], line.a[1]), V2::new(line.b[0], line.b[1]));
+    let Some(u) = (q - p).unit() else {
+        return vec![line.clone()];
+    };
+    // How far `v` lies from the line through `x` along `d`, in plan.
+    let off = |x: V2, d: V2, v: V2| d.cross(v - x).abs();
+    let mut on: Vec<(f64, f64)> = Vec::new();
+    for (part, host, k) in walls {
+        let n = part.edges.len();
+        crate::work::tick(n);
+        for i in 0..n {
+            let (w0, w1) = (part.edges[i].start, part.edges[(i + 1) % n].start);
+            let (w0, w1) = (V2::new(w0.x, w0.y), V2::new(w1.x, w1.y));
+            let Some(wu) = (w1 - w0).unit() else {
+                continue;
+            };
+            if off(p, u, w0) > tol || off(p, u, w1) > tol {
+                continue;
+            }
+            for pc in pieces.iter().filter(|pc| pc.part == *k) {
+                let m = pc.polygon.len();
+                crate::work::tick(m);
+                for j in 0..m {
+                    let (c, e) = (pc.polygon[j], pc.polygon[(j + 1) % m]);
+                    let (c2, e2) = (V2::new(c[0], c[1]), V2::new(e[0], e[1]));
+                    if off(w0, wu, c2) > SNAP_EPS || off(w0, wu, e2) > SNAP_EPS {
+                        continue;
+                    }
+                    // The wall stands from its host, below the end.
+                    let mid = (c2 + e2) * 0.5;
+                    let foot = host[0] * mid.x + host[1] * mid.y + host[2];
+                    let s = (mid - p).dot(u) / (q - p).len();
+                    let z = line.a[2] + (line.b[2] - line.a[2]) * s;
+                    if foot > z + tol {
+                        continue;
+                    }
+                    if let Some(st) = higher_stretch(line, (c, e)) {
+                        on.push(st);
+                    }
+                }
+            }
+        }
+    }
+    if on.is_empty() {
+        return vec![line.clone()];
+    }
+    let kind = if line.kind == K::Eave {
+        K::WallRear
+    } else {
+        K::WallFront
+    };
+    parted(line, &merged_stretches(on), kind)
+}
+
+/// Of `lines` (part, line, whether it is a dormer's end line as named over
+/// the roof), the verges of other parts against an upright face under a
+/// raised end (`faces`: the end's part, the end line, the face) parted
+/// where that face stands above them by more than `DRAWN_EPS`: a sloped
+/// wall abutment (`WS`) there (MODEL-018: a plane running into an upright
+/// face; a lower face is no wall). Against the face: within `DRAWN_EPS` of
+/// the end line in plan, at or above the roof the face stands on.
+fn against_faces(
+    lines: Vec<(usize, tectora_roof::Line, bool)>,
+    faces: &[(usize, tectora_roof::Line, Vec<[f64; 3]>)],
+) -> Vec<(usize, tectora_roof::Line, bool)> {
+    use tectora_roof::predicates::{DRAWN_EPS, SURFACE_EPS};
+    if faces.is_empty() {
+        return lines;
+    }
+    let tol = DRAWN_EPS + SURFACE_EPS;
+    let mut out = Vec::with_capacity(lines.len());
+    for (part, line, end) in lines {
+        if end || !matches!(line.kind, K::VergeLeft | K::VergeRight | K::VergeOblique) {
+            out.push((part, line, end));
+            continue;
+        }
+        let mut on: Vec<(f64, f64)> = Vec::new();
+        for (k, top, face) in faces {
+            crate::work::tick(face.len());
+            if *k == part {
+                continue;
+            }
+            let (p, q) = (V2::new(top.a[0], top.a[1]), V2::new(top.b[0], top.b[1]));
+            let Some(u) = (q - p).unit() else {
+                continue;
+            };
+            let (a, b) = (V2::new(line.a[0], line.a[1]), V2::new(line.b[0], line.b[1]));
+            if u.cross(a - p).abs() > tol || u.cross(b - p).abs() > tol {
+                continue;
+            }
+            // The end above the verge: the stretch of the verge (0 to 1)
+            // where the end stands more than `DRAWN_EPS` above it.
+            let Some((lo, hi)) = higher_stretch(&line, (top.a, top.b)) else {
+                continue;
+            };
+            // Of it, where the verge is no lower than the roof the face
+            // stands on (its foot, the face's lower edge).
+            let bottom = |t: f64| {
+                let v = [
+                    line.a[0] + (line.b[0] - line.a[0]) * t,
+                    line.a[1] + (line.b[1] - line.a[1]) * t,
+                ];
+                let s = (V2::new(v[0], v[1]) - p).dot(u);
+                face.iter()
+                    .skip(2)
+                    .zip(face.iter().skip(3))
+                    .find_map(|(x, y)| {
+                        let (sx, sy) = (
+                            (V2::new(x[0], x[1]) - p).dot(u),
+                            (V2::new(y[0], y[1]) - p).dot(u),
+                        );
+                        let (l, h) = (sx.min(sy), sx.max(sy));
+                        (s >= l - tol && s <= h + tol && h > l)
+                            .then(|| x[2] + (y[2] - x[2]) * ((s - sx) / (sy - sx)).clamp(0.0, 1.0))
+                    })
+            };
+            let z = |t: f64| line.a[2] + (line.b[2] - line.a[2]) * t;
+            let m = (lo + hi) / 2.0;
+            if bottom(m).is_some_and(|zb| z(m) >= zb - tol) {
+                on.push((lo, hi));
+            }
+        }
+        if on.is_empty() {
+            out.push((part, line, end));
+        } else {
+            for l in parted(&line, &merged_stretches(on), K::WallValley) {
+                out.push((part, l, end));
+            }
+        }
+    }
     out
 }
 

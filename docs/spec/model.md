@@ -2338,7 +2338,21 @@ cheek of a shed dormer, review own-core-44 GAP-MATH-002), and a
 dormer's eave on the wall of another building that stands above it,
 where the wall shows above the eave by more than `DRAWN_EPS` (review
 own-core-45 GAP-MATH-003, decided: a gable dormer's eave of 0.7321 m on
-the wall of a building whose roof stands 2 m above it was an eave). Of two
+the wall of a building whose roof stands 2 m above it was an eave). So
+too a dormer's raised level end (`MODEL-020`) on the wall of another
+dormer, over the stretch where that wall stands above it by more than
+`DRAWN_EPS` (a wall lower than that is no wall): `WH` where the end is an
+eave, `WV` where it is a shed top, and the rest of the end named as
+before; and a verge of another part against the upright face under a
+raised end is a sloped abutment `WS` on that face where the face stands
+above it by more than `DRAWN_EPS` (decided, review own-core-51 MATH-001
+and GAP-MATH-002; the harness job 41753: a gable dormer's raised end
+0.025 mm in front of another gable dormer's front, `WH` 1.015950 between
+`T` 1.447025 and 4.420025, and that front's verges `WS` 0.149362 each
+below `OR` / `OL` 0.732527;
+`own_joined.rs::a_raised_dormer_end_on_the_wall_of_a_higher_dormer_is_a_rear_abutment_in_every_pose`,
+`own_joined.rs::a_verge_against_the_upright_face_under_a_raised_dormer_end_is_a_wall_abutment_in_every_pose`).
+Of two
 dormers an overhang is counted only where no roof of the other dormer
 lies above it, whatever the heights of their eaves and whether or not
 the two overhangs cross; where they cross they meet in a gutter or a
@@ -2625,6 +2639,8 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_of_a_face_not_built_on_a_gutter_of_its_surface_is_that_gutter_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_line_is_not_carried_onto_a_face_edge_with_its_own_line_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_dormer_end_facing_another_dormers_eave_is_one_gutter_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_dormer_end_on_the_wall_of_a_higher_dormer_is_a_rear_abutment_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_verge_against_the_upright_face_under_a_raised_dormer_end_is_a_wall_abutment_in_every_pose`
 
 ### MODEL-019 Chimneys, openings and roof windows
 

@@ -6663,3 +6663,122 @@ fn a_dormer_end_above_another_dormers_face_is_measured_on_it_in_every_pose() {
         );
     }
 }
+
+/// The house and the two dormers of the harness job 41753 that meet at a
+/// raised end: a house of 14 x 7 m, its long walls at 35 degrees from 3 m
+/// (t = tan 35), gables x = 0 and 14, no overhangs: south plane `3 + t y`,
+/// north plane `3 + t (7 - y)`, ridge y = 3.5. Dormer A, a gable dormer
+/// with its front on x = 2.343 from y = 1.76 to 3.76, cheeks at 45 degrees
+/// from 5.325 m, running east to the gable. Dormer B, a gable dormer on the
+/// north plane with its front on y = 3.579 from x = 7.572 to 10.572,
+/// cheeks at 45 degrees from 4.519 m, running north.
+fn raised_end_on_a_dormer_front() -> tectora_core::Project {
+    use std::f64::consts::{FRAC_PI_2, PI};
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 35.0, 3.0, 0.0),
+        (14.0, 0.0, 90.0, 3.0, 0.0),
+        (14.0, 7.0, 35.0, 3.0, 0.0),
+        (0.0, 7.0, 90.0, 3.0, 0.0),
+    ];
+    let a: &[DormerWall] = &[
+        (2.343, 3.76, 45.0, 5.325, 0.0, Some(PI)),
+        (2.343, 3.76, 90.0, 5.325, 0.0, None),
+        (2.343, 1.76, 45.0, 5.325, 0.0, Some(0.0)),
+    ];
+    let b: &[DormerWall] = &[
+        (7.572, 3.579, 45.0, 4.519, 0.0, Some(3.0 * FRAC_PI_2)),
+        (7.572, 3.579, 90.0, 4.519, 0.0, None),
+        (10.572, 3.579, 45.0, 4.519, 0.0, Some(FRAC_PI_2)),
+    ];
+    job_of(&[house], &[(a, (2.343, 1.76)), (b, (10.572, 3.579))])
+}
+
+/// MODEL-018, MODEL-020 (decided, review own-core-51 MATH-001; the harness
+/// job 41753): a raised level dormer end on the wall of another dormer that
+/// stands above it by more than `DRAWN_EPS` is a rear abutment over that
+/// stretch, an eave on the rest. In `raised_end_on_a_dormer_front`, A's
+/// north cheek `5.325 + (3.76 - y)` ends on its host, the south plane
+/// carried on past the ridge, on y_e = 6.085 / (1 + t) = 3.578975 at z_e =
+/// 9.085 - y_e = 5.506025, 0.1106 m above the north plane there (3 + t (7 -
+/// y_e) = 5.395428): a raised level end, the lowest edge of A's face (it
+/// rises south from it), from the front x = 2.343 to the gable x = 14. B's
+/// front wall stands 0.025 mm north of it, its top `4.519 + (x - 7.572)`
+/// to the apex 6.019 at x = 9.072 and `4.519 + (10.572 - x)` beyond: more
+/// than 5 mm above the end from x1 = 7.572 + (z_e + 0.005 - 4.519) =
+/// 8.564025 to x2 = 10.572 - (z_e + 0.005 - 4.519) = 9.579975 (a wall
+/// lower than `DRAWN_EPS` above the end is no wall). So `WH` 1.015950 from
+/// x1 to x2 and `T` 6.221025 and 4.420025 on both sides, in every pose.
+/// Before, the whole end was an eave of 11.657 m.
+#[test]
+fn a_raised_dormer_end_on_the_wall_of_a_higher_dormer_is_a_rear_abutment_in_every_pose() {
+    let t = 35f64.to_radians().tan();
+    let ye = 6.085 / (1.0 + t);
+    let ze = 9.085 - ye;
+    assert!((ye - 3.578975).abs() < 1e-6 && (ze - 5.506025).abs() < 1e-6);
+    let (x1, x2) = (7.572 + (ze + 0.005 - 4.519), 10.572 - (ze + 0.005 - 4.519));
+    assert!((x1 - 8.564025).abs() < 1e-6 && (x2 - 9.579975).abs() < 1e-6);
+    let p = raised_end_on_a_dormer_front();
+    for (from, to, code) in [(2.343, x1, "T"), (x1, x2, "WH"), (x2, 14.0, "T")] {
+        on_segment_in_every_pose(&p, (from, ye, ze), (to, ye, ze), |pose, on| {
+            let got = on.get(code).copied().unwrap_or(0.0);
+            assert!(
+                on.len() == 1 && (got - (to - from)).abs() < 1e-6,
+                "{pose}: {on:?}, want {code} {}",
+                to - from
+            );
+        });
+    }
+}
+
+/// MODEL-018, MODEL-020 (decided, review own-core-51 GAP-MATH-002): a verge
+/// of another dormer against the upright face under a raised end, where
+/// that face stands above it by more than `DRAWN_EPS`, is a sloped wall
+/// abutment on that face. In `raised_end_on_a_dormer_front`, A's upright
+/// face stands on y_e = 3.578975 from the north plane up to its end at z_e
+/// = 5.506025 (see the test above). B's front verges on y = 3.579, 0.025
+/// mm from that face, rise at 45 degrees from the north plane, 3 + 3.421 t
+/// = 5.395410 at x0 = 7.572 + (5.395410 - 4.519) = 8.448410 (and at
+/// 10.572 - (5.395410 - 4.519) = 9.695590), to the apex (9.072, 6.019). The face
+/// stands more than 5 mm above the west verge up to z_e - 0.005 =
+/// 5.501025, x3 = x0 + (z_e - 0.005 - 5.395410) = 8.554025: `WS` (x3 - x0)
+/// sqrt 2 = 0.149362 there and the verge `OR` (9.072 - x3) sqrt 2 =
+/// 0.732527 beyond it, and the east one alike, in every pose. Before, both
+/// verges were whole, 0.881889 each.
+#[test]
+fn a_verge_against_the_upright_face_under_a_raised_dormer_end_is_a_wall_abutment_in_every_pose() {
+    let t = 35f64.to_radians().tan();
+    let ze = 9.085 - 6.085 / (1.0 + t);
+    let zf = 3.0 + 3.421 * t;
+    let x0 = 7.572 + (zf - 4.519);
+    let x3 = x0 + (ze - 0.005 - zf);
+    let r2 = 2f64.sqrt();
+    assert!((zf - 5.395410).abs() < 1e-6 && (x0 - 8.448410).abs() < 1e-6);
+    assert!((x3 - 8.554025).abs() < 1e-6);
+    assert!(((x3 - x0) * r2 - 0.149362).abs() < 1e-6);
+    assert!(((9.072 - x3) * r2 - 0.732527).abs() < 1e-6);
+    let p = raised_end_on_a_dormer_front();
+    // The west verge, and the east one mirrored about x = 9.072.
+    for s in [1.0, -1.0] {
+        let x = |v: f64| 9.072 + s * (v - 9.072);
+        let foot = (x(x0), 3.579, zf);
+        let cut = (x(x3), 3.579, ze - 0.005);
+        let apex = (9.072, 3.579, 6.019);
+        on_segment_in_every_pose(&p, foot, cut, |pose, on| {
+            let ws = on.get("WS").copied().unwrap_or(0.0);
+            assert!(
+                on.len() == 1 && (ws - (x3 - x0) * r2).abs() < 1e-6,
+                "{pose}: {on:?}, want WS {}",
+                (x3 - x0) * r2
+            );
+        });
+        let verge = if s > 0.0 { "OR" } else { "OL" };
+        on_segment_in_every_pose(&p, cut, apex, |pose, on| {
+            let got = on.get(verge).copied().unwrap_or(0.0);
+            assert!(
+                on.len() == 1 && (got - (9.072 - x3) * r2).abs() < 1e-6,
+                "{pose}: {on:?}, want {verge} {}",
+                (9.072 - x3) * r2
+            );
+        });
+    }
+}
