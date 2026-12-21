@@ -7094,3 +7094,90 @@ fn a_raised_end_under_a_face_millimetres_above_lies_on_it_in_every_pose() {
         });
     }
 }
+
+/// MODEL-020, MODEL-018, MODEL-012 (decided, review own-core-51 MATH-006;
+/// the harness job 5329): where the face between a dormer's ridge and its
+/// end is not built, the end stays the dormer's end for the finding and
+/// the ridge is the highest edge of the one face it has, a shed top `P`.
+/// A hip house of 12 x 7 m at 35 degrees (t = tan 35) from 3 m with
+/// 0.5 m overhangs: south plane `3 + t (y + 0.5)`, east plane
+/// `3 + t (12.5 - x)`. A gable dormer with cheeks on y = 0.364 and 2.764
+/// at 35 degrees from 3.469 m at their 0.2 m overhangs, front x = 6.053
+/// with a half-hip from 4.069 m, running east: its south cheek
+/// `3.469 + t (y - 0.164)` lies 4.06 mm above the south plane, its ridge
+/// y = 1.564 at 3.469 + 1.4 t = 4.449291; its north cheek
+/// `3.469 + t (2.964 - y)` meets the south plane at y_e = (0.469 + 2.464
+/// t) / 2t = 1.566901 (z = 4.447259): 2.9 mm wide in plan, not built. East
+/// of the hip, x > 12.5 - (y_e + 0.5) = 10.433099, that end stands above
+/// the east plane, up to 4.447259 - 3 = 1.447259 at the eave: the finding,
+/// over a foot `WS` of (2.066901, 1.447259) = 2.523220; the ridge from the
+/// hip x = 10.436 to 12.5 is `P` 2.064. Before, the ridge was `F` and
+/// there was no finding.
+#[test]
+fn a_dormer_end_past_a_face_that_is_not_built_is_its_end_in_every_pose() {
+    use tectora_core::check::WarningKind;
+    let t = 35f64.to_radians().tan();
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 35.0, 3.0, 0.5),
+        (12.0, 0.0, 35.0, 3.0, 0.5),
+        (12.0, 7.0, 35.0, 3.0, 0.5),
+        (0.0, 7.0, 35.0, 3.0, 0.5),
+    ];
+    let dormer: &[DormerWall] = &[
+        (6.053, 2.764, 35.0, 3.469, 0.2, Some(std::f64::consts::PI)),
+        (6.053, 2.764, 90.0, 3.469, 0.0, None),
+        (6.053, 0.364, 35.0, 3.469, 0.2, Some(0.0)),
+    ];
+    let mut p = job_of(&[house], &[(dormer, (6.053, 0.364))]);
+    p.dormers[0].edges[1].half_hip = Some(tectora_core::model::HalfHip {
+        height: 4.069,
+        pitch_deg: 60.0,
+    });
+    let ridge = 3.469 + 1.4 * t;
+    let ye = (0.469 + 2.464 * t) / (2.0 * t);
+    let ze = 3.0 + t * (ye + 0.5);
+    let xh = 12.5 - (ye + 0.5);
+    assert!((ridge - 4.449291).abs() < 1e-6 && (ye - 1.566901).abs() < 1e-6);
+    assert!((ze - 4.447259).abs() < 1e-6 && (xh - 10.433099).abs() < 1e-6);
+    let foot = (12.5 - xh).hypot(ze - 3.0);
+    assert!((foot - 2.523220).abs() < 1e-6);
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let g = generate_project(&q).expect("the own core calculates the roof");
+        let end = end_findings(&g);
+        assert!(
+            end.len() == 1 && end[0].0 == Some(0) && (end[0].1 - (ze - 3.0)).abs() < 1e-6,
+            "{pose}: {end:?}, want only the dormer at {}",
+            ze - 3.0
+        );
+        assert!(
+            g.iter()
+                .flat_map(|g| &g.warnings)
+                .all(|w| w.kind != WarningKind::DormerWithoutRoof),
+            "{pose}"
+        );
+    }
+    on_segment_in_every_pose(
+        &p,
+        (10.436, 1.564, ridge),
+        (12.5, 1.564, ridge),
+        |pose, on| {
+            let got = on.get("P").copied().unwrap_or(0.0);
+            assert!(
+                on.len() == 1 && (got - 2.064).abs() < 1e-6,
+                "{pose}: {on:?}, want P 2.064"
+            );
+        },
+    );
+    on_segment_in_every_pose(&p, (xh, ye, ze), (12.5, ye, 3.0), |pose, on| {
+        let got = on.get("WS").copied().unwrap_or(0.0);
+        assert!(
+            on.len() == 1 && (got - foot).abs() < 1e-6,
+            "{pose}: {on:?}, want WS {foot}"
+        );
+    });
+}

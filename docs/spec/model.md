@@ -2930,6 +2930,18 @@ under the cheek overhangs of a second shed dormer standing on its roof,
 0.218 m above it, was named a valley over a foot 3.02 m high; it is a
 verge, and the finding is the end's 3.022023 m above the west plane;
 `own_joined.rs::a_raised_dormer_end_under_another_dormers_overhang_is_a_verge_in_every_pose`).
+A face of a dormer whose part above its host lies within `DRAWN_EPS` of
+its end in plan is not built (`MODEL-018`), and no line runs where it
+ends; its end is still the dormer's end as drawn: the finding is its
+height above the roof under it (the building's face as drawn where
+nothing is built beside it), and a ridge of the dormer along that face
+is the highest edge of the one face it has, a shed top `P` (decided,
+review own-core-51 MATH-006 and GAP-MATH-004: the harness job 5329, a
+north cheek 2.9 mm wide past the hip had an upright face 1.447259 m high
+over its foot `WS` 2.523220 and no finding, and its ridge was `F`; now
+`DormerEndAboveRoof` 1.447259 and `P` 2.064 in every pose;
+`own_joined.rs::a_dormer_end_past_a_face_that_is_not_built_is_its_end_in_every_pose`;
+the harness job 583, dormer 1: 1.390).
 That roof is read stretch by stretch, parted wherever a side of a face
 under it crosses the line and wherever a corner of such a face lies on
 the line within the band beside it that is read (twice `SIDE_PROBE`): a
@@ -3135,6 +3147,7 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_end_over_a_dormers_overhang_has_no_foot_and_keeps_the_finding`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_end_under_another_dormers_face_millimetres_above_is_no_valley_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_end_under_a_face_millimetres_above_lies_on_it_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_past_a_face_that_is_not_built_is_its_end_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_above_another_dormers_face_is_measured_on_it_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_whose_roof_is_nowhere_wider_than_drawn_takes_nothing_and_says_so`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_without_roof_takes_nothing_of_another_dormers_lines`

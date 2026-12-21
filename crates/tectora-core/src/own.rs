@@ -2409,6 +2409,65 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
     // The other lines, and then the dormers' end lines as named, by part
     // (and whether it is an end line), paired before they are booked.
     let mut rest: Vec<(usize, tectora_roof::Line, bool)> = Vec::new();
+    // A face of a dormer that is narrower than drawn between its end on
+    // the host and its other sides is not built (MODEL-018), and no line
+    // runs where it ends; but its end is still the dormer's end as drawn,
+    // under which the upright face stands (MODEL-020, review own-core-51
+    // MATH-006): by dormer, the face and its ends on the host.
+    type Narrow = (usize, Vec<[f64; 3]>, Vec<([f64; 3], [f64; 3])>);
+    let narrow: Vec<Narrow> = dormer_roofs
+        .iter()
+        .zip(&dormer_hosts)
+        .enumerate()
+        .flat_map(|(d, (roof, host))| {
+            let joined = &joined;
+            let pl = host.plane;
+            let g = move |v: &[f64; 3]| v[2] - (pl[0] * v[0] + pl[1] * v[1] + pl[2]);
+            roof.faces.iter().enumerate().filter_map(move |(fi, f)| {
+                let ends = face_ends_on_host(&f.polygon, pl);
+                // What of the face stands above the host lies within
+                // `DRAWN_EPS` of its end in plan.
+                let (a, b) = *ends.first()?;
+                let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+                let n = dx.hypot(dy);
+                let thin = ends.len() == 1
+                    && n > DRAWN_EPS
+                    && f.polygon.iter().filter(|v| g(v) > SNAP_EPS).all(|v| {
+                        ((v[0] - a[0]) * dy - (v[1] - a[1]) * dx).abs() / n
+                            <= DRAWN_EPS + SURFACE_EPS
+                    });
+                // Built, if at all, in slivers: less than a tenth of a
+                // strip `DRAWN_EPS` wide along the end.
+                let built: f64 = joined
+                    .pieces
+                    .iter()
+                    .filter(|p| p.part == parts.len() + d && p.face == fi)
+                    .map(|p| p.area)
+                    .sum();
+                (thin && built <= 0.1 * DRAWN_EPS * n).then(|| (d, f.polygon.clone(), ends))
+            })
+        })
+        .collect();
+    // Within `DRAWN_EPS` of the face `face` in space.
+    let by_face = |face: &[[f64; 3]], v: [f64; 3]| {
+        (0..face.len()).any(|i| {
+            let (a, b) = (face[i], face[(i + 1) % face.len()]);
+            let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+            let n = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+            let k = if n > 0.0 {
+                (((v[0] - a[0]) * d[0] + (v[1] - a[1]) * d[1] + (v[2] - a[2]) * d[2]) / n)
+                    .clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let w = [
+                a[0] + d[0] * k - v[0],
+                a[1] + d[1] * k - v[1],
+                a[2] + d[2] * k - v[2],
+            ];
+            w[0].hypot(w[1]).hypot(w[2]) <= DRAWN_EPS + SURFACE_EPS
+        })
+    };
     for l in &joined.lines {
         let ends_on_host = l.part.checked_sub(parts.len()).filter(|&d| {
             matches!(l.line.kind, K::Valley | K::Break | K::Gutter)
@@ -2419,7 +2478,20 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
         });
         match ends_on_host {
             Some(d) => on_host.push((d, l.line.clone())),
-            None => rest.push((l.part, l.line.clone(), false)),
+            None => {
+                let mut line = l.line.clone();
+                // A ridge whose second face is not built is the highest
+                // edge of the one face it has: a shed top (MODEL-020,
+                // review own-core-51 GAP-MATH-004).
+                if line.kind == K::Ridge
+                    && narrow.iter().any(|(d, face, _)| {
+                        parts.len() + d == l.part && by_face(face, line.a) && by_face(face, line.b)
+                    })
+                {
+                    line.kind = K::ShedTop;
+                }
+                rest.push((l.part, line, false));
+            }
         }
     }
     // The stretches of the dormers' ends that the finding names, with
@@ -2470,6 +2542,37 @@ fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
                     faces_up.push((parts.len() + d, line, g.clone()));
                 }
                 out[home].gables.push(g);
+            }
+        }
+    }
+    // The end of a face that is not built gives the finding as far as it
+    // stands above the roof; it is no line of its own.
+    // Where nothing is built beside such an end (the face under the
+    // dormer's face that is not built is inside its solid), the building's
+    // face as drawn is the roof under it.
+    let under_or_bare: Vec<Under<'_>> = under.iter().chain(&bare_under).cloned().collect();
+    for (d, face, ends) in &narrow {
+        // The face beside the end is the face as drawn.
+        let beside = [tectora_roof::Piece {
+            part: parts.len() + d,
+            face: usize::MAX,
+            polygon: face.clone(),
+            area: 0.0,
+        }];
+        for &(a, b) in ends {
+            let line = tectora_roof::Line {
+                kind: K::Valley,
+                a,
+                b,
+                walls: [None, None],
+            };
+            let of = [line.clone()];
+            let at = (&under_or_bare[..], &solids[..], &bare_under[..]);
+            for (line, _, h, over) in above_roof(&line, &of, parts.len() + d, at, &beside) {
+                if h > 0.0 && line.length() > DRAWN_EPS + SURFACE_EPS {
+                    raised_by[*d] = raised_by[*d].max(h);
+                    raised.push((*d, over));
+                }
             }
         }
     }
@@ -3471,38 +3574,45 @@ fn above_roof(
 /// between the face's sides, where the face stands above the host on one
 /// side of it.
 fn ends_on_host(roof: &Roof, host: [f64; 3]) -> Vec<([f64; 3], [f64; 3])> {
+    roof.faces
+        .iter()
+        .flat_map(|f| face_ends_on_host(&f.polygon, host))
+        .collect()
+}
+
+/// Where the face `polygon` of a dormer's roof ends on its host plane
+/// `host` ([`ends_on_host`]).
+fn face_ends_on_host(polygon: &[[f64; 3]], host: [f64; 3]) -> Vec<([f64; 3], [f64; 3])> {
     let g = |v: &[f64; 3]| v[2] - (host[0] * v[0] + host[1] * v[1] + host[2]);
     let mut out = Vec::new();
-    for f in &roof.faces {
-        let n = f.polygon.len();
-        crate::work::tick(n);
-        let mut at: Vec<[f64; 3]> = Vec::new();
-        for i in 0..n {
-            let (p, q) = (f.polygon[i], f.polygon[(i + 1) % n]);
-            let (gp, gq) = (g(&p), g(&q));
-            if gp.abs() <= SNAP_EPS {
-                at.push(p);
-            } else if gq.abs() > SNAP_EPS && (gp > 0.0) != (gq > 0.0) {
-                let w = gp / (gp - gq);
-                at.push([
-                    p[0] + (q[0] - p[0]) * w,
-                    p[1] + (q[1] - p[1]) * w,
-                    p[2] + (q[2] - p[2]) * w,
-                ]);
-            }
+    let n = polygon.len();
+    crate::work::tick(n);
+    let mut at: Vec<[f64; 3]> = Vec::new();
+    for i in 0..n {
+        let (p, q) = (polygon[i], polygon[(i + 1) % n]);
+        let (gp, gq) = (g(&p), g(&q));
+        if gp.abs() <= SNAP_EPS {
+            at.push(p);
+        } else if gq.abs() > SNAP_EPS && (gp > 0.0) != (gq > 0.0) {
+            let w = gp / (gp - gq);
+            at.push([
+                p[0] + (q[0] - p[0]) * w,
+                p[1] + (q[1] - p[1]) * w,
+                p[2] + (q[2] - p[2]) * w,
+            ]);
         }
-        if at.len() < 2 || !f.polygon.iter().any(|v| g(v) > SNAP_EPS) {
-            continue;
-        }
-        // Along the line, in pairs.
-        let d = [at[1][0] - at[0][0], at[1][1] - at[0][1]];
-        let key = |v: &[f64; 3]| v[0] * d[0] + v[1] * d[1];
-        at.sort_by(|x, y| key(x).total_cmp(&key(y)));
-        at.dedup_by(|x, y| (x[0] - y[0]).hypot(x[1] - y[1]) <= SNAP_EPS);
-        for w in at.chunks(2) {
-            if let [x, y] = w {
-                out.push((*x, *y));
-            }
+    }
+    if at.len() < 2 || !polygon.iter().any(|v| g(v) > SNAP_EPS) {
+        return out;
+    }
+    // Along the line, in pairs.
+    let d = [at[1][0] - at[0][0], at[1][1] - at[0][1]];
+    let key = |v: &[f64; 3]| v[0] * d[0] + v[1] * d[1];
+    at.sort_by(|x, y| key(x).total_cmp(&key(y)));
+    at.dedup_by(|x, y| (x[0] - y[0]).hypot(x[1] - y[1]) <= SNAP_EPS);
+    for w in at.chunks(2) {
+        if let [x, y] = w {
+            out.push((*x, *y));
         }
     }
     out
