@@ -174,6 +174,9 @@ enum Kind {
     Wrap(bool),
     /// The eave band carried past the wall's end over the walls' roof.
     Carry,
+    /// In front of a gable: a face of the walls' roof on the gable's wall
+    /// line continued as the same plane.
+    Gable,
 }
 
 /// A candidate: one plane of one wall over convex pieces of plan.
@@ -487,7 +490,8 @@ fn seeds(c: &Cell, f: &Frame, carries: &[(f64, f64)], x: &Poly) -> bool {
             }
             _ => false,
         }
-    }) || (c.kind == Kind::Carry && c.joined_to.iter().any(|t| share_a_side(x, t)))
+    }) || (matches!(c.kind, Kind::Carry | Kind::Gable)
+        && c.joined_to.iter().any(|t| share_a_side(x, t)))
 }
 
 /// The pieces of each cell that rules 1 and 2 keep when the surfaces are
@@ -649,14 +653,20 @@ pub(super) fn direct_scope(groups: &[Group]) -> bool {
 pub(super) fn out_of_scope(groups: &[Group]) -> Option<&'static str> {
     let m = groups.len();
     for g in groups {
-        if !g.eave_wall {
-            return Some("gable");
-        }
         if g.point {
             return Some("wall without length");
         }
         if g.yields {
             return Some("wall yields");
+        }
+        if !g.eave_wall {
+            // A gable carries no plane: what roofs its Front are the
+            // planes the walls' roof carries on its wall line. A half-hip
+            // turns into a plane of its own, not built yet.
+            if !g.profile.knots().is_empty() {
+                return Some("half-hip");
+            }
+            continue;
         }
         if g.profile.knots().is_empty()
             || g.profile
@@ -671,7 +681,7 @@ pub(super) fn out_of_scope(groups: &[Group]) -> Option<&'static str> {
         }
     }
     let eave = |g: &Group| g.profile.first_knot().unwrap_or(f64::NAN);
-    let mut es: Vec<f64> = groups.iter().map(eave).collect();
+    let mut es: Vec<f64> = groups.iter().filter(|g| g.eave_wall).map(eave).collect();
     es.sort_by(f64::total_cmp);
     if !es.windows(2).any(|w| w[1] - w[0] > DRAWN_EPS) {
         return Some("one eave height");
@@ -680,6 +690,19 @@ pub(super) fn out_of_scope(groups: &[Group]) -> Option<&'static str> {
     for i in 0..m {
         let k = (i + 1) % m;
         let (a, b) = (&groups[i], &groups[k]);
+        if !a.eave_wall || !b.eave_wall {
+            // A gable between two eave walls round outside corners only.
+            if !a.eave_wall && !b.eave_wall {
+                return Some("two gables at a corner");
+            }
+            if !convex(a, b) {
+                return Some("gable at an inside corner or in line");
+            }
+            if a.u.dot(b.u) < -1e-9 {
+                return Some("outside corner sharper than a right angle");
+            }
+            continue;
+        }
         if !convex(a, b)
             && (eave(a) - eave(b)).abs() <= DRAWN_EPS
             && (top(a) - top(b)).abs() > SURFACE_EPS
@@ -841,7 +864,7 @@ fn undecided_here(
 ) -> Result<Option<&'static str>, RoofError> {
     let free = rule_1(cs, e)?;
     for ((c, f), k) in cs.iter().zip(&free).zip(e) {
-        if !matches!(c.kind, Kind::Front | Kind::Corner) {
+        if !matches!(c.kind, Kind::Front | Kind::Corner | Kind::Gable) {
             continue;
         }
         let dropped = f.iter().map(area).sum::<f64>() - k.iter().map(area).sum::<f64>();
@@ -931,6 +954,7 @@ fn built(groups: &[Group], lead: &[usize]) -> Result<Built, RoofError> {
     let runs = runs_of(groups);
     let mut cs = cells(groups, &runs);
     cs.extend(carry_cells(groups, &w, &runs)?);
+    cs.extend(gable_cells(groups, &w, &runs)?);
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
     let carries = carried(groups, &w);
     let mut e = fixpoint(&cs, &frames, &carries)?;
@@ -968,8 +992,9 @@ fn once_per_plane(cs: &[Cell], e: Vec<Vec<Poly>>) -> Vec<Piece> {
     let rank = |k: Kind| match k {
         Kind::Front => 0,
         Kind::Corner => 1,
-        Kind::Wrap(_) => 2,
-        Kind::Carry => 3,
+        Kind::Gable => 2,
+        Kind::Wrap(_) => 3,
+        Kind::Carry => 4,
     };
     let mut order: Vec<usize> = (0..cs.len()).collect();
     order.sort_by_key(|&i| (rank(cs[i].kind), cs[i].g, i));
@@ -1201,6 +1226,115 @@ fn carry_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, 
                     pieces: cand,
                     run: runs[o],
                     joined_to,
+                    into: None,
+                });
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The refusal of a roof on which the faces continued in front of a gable
+/// cross inside its Front or leave it through an end (`MODEL-017`, in
+/// front of a gable: not decided).
+pub(crate) const GABLE_UNDECIDED: &str = "the roof in front of a gable is not decided";
+
+/// The candidates in front of each gable with an overhang (`MODEL-017`, in
+/// front of a gable): every face of the walls' roof `w` with a side on the
+/// gable's wall line longer than `DRAWN_EPS` goes on over the gable's Front
+/// as the same plane, between the straight continuations of the two sides
+/// of the face that bound that side, joined to it across the side. Rule 1
+/// asks them with the eave of the wall whose plane they are.
+fn gable_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, RoofError> {
+    let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
+    let label = |g: &Group| w.lead.get(g.lead).copied().unwrap_or(g.lead);
+    let on = |f: &Frame, p: V2| f.d(p).abs() <= 16.0 * POINT_EPS;
+    let mut out: Vec<Cell> = Vec::new();
+    for (i, g) in groups.iter().enumerate() {
+        let v = g.overhang;
+        if g.eave_wall || v <= POINT_EPS {
+            continue;
+        }
+        let f = &frames[i];
+        for face in &w.faces {
+            let plan: Vec<V2> = face.polygon.iter().map(|p| V2::new(p[0], p[1])).collect();
+            let n = plan.len();
+            crate::work::tick(n);
+            if n < 3 || plan.iter().all(|&p| !on(f, p)) {
+                continue;
+            }
+            let Some(fp) = Plane::of(&face.polygon) else {
+                continue;
+            };
+            // The wall and profile segment whose plane the face is.
+            let Some((o, band)) = groups.iter().enumerate().find_map(|(o, go)| {
+                (go.eave_wall && label(go) == face.wall)
+                    .then(|| bands(go, &frames[o]))
+                    .and_then(|bs| bs.into_iter().find(|b| one_as_drawn(&b.plane, &fp)))
+                    .map(|b| (o, b))
+            }) else {
+                return Err(RoofError::NotCovered(GABLE_UNDECIDED));
+            };
+            // Maximal chains of the face's sides on the wall line.
+            let side_on = |k: usize| on(f, plan[k]) && on(f, plan[(k + 1) % n]);
+            let Some(off) = (0..n).find(|&k| !side_on(k)) else {
+                continue;
+            };
+            let mut k = 0;
+            while k < n {
+                let first = (off + 1 + k) % n;
+                if !side_on(first) {
+                    k += 1;
+                    continue;
+                }
+                let mut len = 0;
+                while len < n && side_on((first + len) % n) {
+                    len += 1;
+                }
+                k += len;
+                let (p, q) = (plan[first], plan[(first + len) % n]);
+                let (sp, sq) = (f.s(p), f.s(q));
+                if sp.max(sq).min(f.len) - sp.min(sq).max(0.0) <= DRAWN_EPS {
+                    continue;
+                }
+                // The face's sides that bound it, continued past the wall
+                // line to the eave line `d = -v`.
+                let prev = plan[(first + n - 1) % n];
+                let next = plan[(first + len + 1) % n];
+                let reach = |from: V2, at: V2| -> Option<V2> {
+                    let dir = at - from;
+                    let dd = f.d(at + dir) - f.d(at);
+                    (dd < -PARALLEL_EPS * dir.len().max(1.0))
+                        .then(|| at + dir * ((-v - f.d(at)) / dd))
+                };
+                let (Some(p2), Some(q2)) = (reach(prev, p), reach(next, q)) else {
+                    return Err(RoofError::NotCovered(GABLE_UNDECIDED));
+                };
+                let inside =
+                    |x: V2| f.s(x) >= -16.0 * POINT_EPS && f.s(x) <= f.len + 16.0 * POINT_EPS;
+                if (f.s(p2) - f.s(q2)) * (sp - sq) <= 0.0 || !inside(p2) || !inside(q2) {
+                    return Err(RoofError::NotCovered(GABLE_UNDECIDED));
+                }
+                let mut quad: Poly = [p, q, q2, p2].iter().map(|&x| (x, Tag::Inner)).collect();
+                if signed_area(&quad.iter().map(|x| x.0).collect::<Vec<_>>()) < 0.0 {
+                    quad.reverse();
+                }
+                let quad = f.s_at_most(&f.s_at_least(&quad, 0.0), f.len);
+                if area(&quad) <= POINT_EPS * POINT_EPS {
+                    continue;
+                }
+                out.push(Cell {
+                    g: o,
+                    seg: band.seg,
+                    slope: band.slope,
+                    plane: band.plane,
+                    e: groups[o].profile.first_knot().unwrap_or(f64::NAN),
+                    over_e: groups[o].profile.first_knot().unwrap_or(f64::NAN),
+                    kind: Kind::Gable,
+                    bbox: poly_bounds(std::slice::from_ref(&quad)),
+                    pieces: vec![quad],
+                    run: runs[o],
+                    joined_to: vec![vec![(p, Tag::Inner), (q, Tag::Inner)]],
                     into: None,
                 });
             }
@@ -1546,7 +1680,7 @@ fn without_overhang(groups: &[Group], w: &Roof) -> Vec<usize> {
     let mut out: Vec<usize> = groups
         .iter()
         .zip(&carries)
-        .filter(|(g, c)| g.overhang > POINT_EPS && c.is_empty())
+        .filter(|(g, c)| g.eave_wall && g.overhang > POINT_EPS && c.is_empty())
         .map(|(g, _)| w.lead.get(g.lead).copied().unwrap_or(g.lead))
         .collect();
     out.sort_unstable();

@@ -515,7 +515,14 @@ fn the_direct_construction_takes_only_the_roofs_of_its_scope() {
         (eave(45.0, 3.5), 0.5),
         (common::gable(), 0.0),
     ];
-    assert!(!scope(&r, &g), "gables");
+    assert!(scope(&r, &g), "gables between two outside corners");
+    // A half-hip: a gable that turns into a plane at 6.
+    let mut hh = walls(&r, &g);
+    hh[1].profile = eave(80.0, 6.0);
+    assert!(
+        tectora_roof::outside_pieces(&hh).unwrap().is_none(),
+        "a half-hip"
+    );
     // A notch `[3, 5] x [0, 1]` whose sides' overhangs close it.
     let notch = [
         (0.0, 0.0),
@@ -2220,5 +2227,394 @@ fn a_sweep_refusal_by_its_self_check_is_not_answered_from_the_definition() {
     assert_eq!(
         format!("{:?}", tectora_roof::roof(&input)),
         format!("{sweep:?}")
+    );
+}
+
+/// `walls` in eight poses: drawn, from three other starts, turned by 37
+/// and 90 degrees with a shift, and mirrored (a mirror swaps a verge's
+/// side, so `VergeLeft` and `VergeRight` are swapped back).
+fn eight_poses(walls: &[tectora_roof::Wall]) -> Vec<(String, Vec<tectora_roof::Wall>, bool)> {
+    use tectora_roof::V2;
+    let n = walls.len();
+    let mut out = vec![("drawn".to_string(), walls.to_vec(), false)];
+    for k in [1, n / 2, n - 1] {
+        let mut t = walls.to_vec();
+        t.rotate_left(k);
+        out.push((format!("start {k}"), t, false));
+    }
+    for (deg, dx, dy) in [(37.0f64, 3.7, -2.1), (90.0, -11.3, 5.5)] {
+        let (c, s) = (deg.to_radians().cos(), deg.to_radians().sin());
+        let f = |p: V2| V2::new(c * p.x - s * p.y + dx, s * p.x + c * p.y + dy);
+        let t = walls
+            .iter()
+            .map(|w| {
+                let mut x = w.clone();
+                x.a = f(w.a);
+                x.b = f(w.b);
+                x
+            })
+            .collect();
+        out.push((format!("turned {deg}"), t, false));
+    }
+    let m: Vec<tectora_roof::Wall> = walls
+        .iter()
+        .rev()
+        .map(|w| {
+            let mut x = w.clone();
+            x.a = V2::new(-w.b.x, w.b.y);
+            x.b = V2::new(-w.a.x, w.a.y);
+            x
+        })
+        .collect();
+    let mut mt = m.clone();
+    mt.rotate_left(1);
+    out.push(("mirrored".to_string(), m, true));
+    out.push(("mirrored, start 1".to_string(), mt, true));
+    out
+}
+
+/// Asserts that `roof_with(walls, path)` has `area`, `twice` and the line
+/// lengths `want` by kind (every other kind none) to 1e-6, in eight poses.
+fn gives_in_every_pose(
+    name: &str,
+    walls: &[tectora_roof::Wall],
+    path: Option<tectora_roof::Path>,
+    area: f64,
+    twice: f64,
+    want: &[(&str, f64)],
+) {
+    for (pose, w, mirrored) in eight_poses(walls) {
+        let r = match path {
+            Some(path) => tectora_roof::roof_with(&w, path),
+            None => tectora_roof::roof(&w),
+        }
+        .unwrap_or_else(|e| panic!("{name}, {pose}, {path:?}: {e:?}"));
+        assert!(
+            (r.area() - area).abs() <= 1e-6,
+            "{name}, {pose}, {path:?}: area {:.6}, by hand {area}",
+            r.area()
+        );
+        assert!(
+            (r.under_overhangs - twice).abs() <= 1e-6,
+            "{name}, {pose}, {path:?}: twice {:.6}, by hand {twice}",
+            r.under_overhangs
+        );
+        let mut got: std::collections::BTreeMap<String, f64> = Default::default();
+        for l in &r.lines {
+            let k = match (format!("{:?}", l.kind).as_str(), mirrored) {
+                ("VergeLeft", true) => "VergeRight".to_string(),
+                ("VergeRight", true) => "VergeLeft".to_string(),
+                (k, _) => k.to_string(),
+            };
+            *got.entry(k).or_default() += l.length();
+        }
+        for (k, v) in &got {
+            let w = want.iter().find(|x| x.0 == k).map_or(0.0, |x| x.1);
+            assert!(
+                (v - w).abs() <= 1e-6,
+                "{name}, {pose}, {path:?}: {k} {v:.6}, by hand {w}"
+            );
+        }
+        for (k, v) in want {
+            assert!(
+                got.contains_key(*k),
+                "{name}, {pose}, {path:?}: no {k}, by hand {v}"
+            );
+        }
+    }
+}
+
+/// A rectangle `10 x 6` with gables east and west between two eave walls
+/// at 45 degrees (`MODEL-017`, in front of a gable): south eave 3,
+/// overhang 0.5, plane `z_S = 3.5 + y`; north eave 4, overhang 1.0,
+/// `z_N = 11 - y`; level on `y = 3.75` at 7.25, the ridge of the walls'
+/// roof. East gable overhang 0.3, west 0.8. In front of each gable the two
+/// faces the walls' roof has on its wall line go on as the same planes
+/// between `y = 0`, the ridge `y = 3.75` and `y = 6` continued, and round
+/// each outside corner the eave wall's plane is the candidate in the
+/// Corner zone. No point has two candidates: the plan is the eave outline
+/// `11.1 x 7.5 = 83.25`, area `83.25·√2 = 117.733279`, nothing twice.
+/// Eave `2 x 11.1 = 22.2` (at 3 and at 4), Ridge 11.1, and on each gable's
+/// eave line a verge of the south plane `4.25·√2` (`y` -0.5 to 3.75) and
+/// of the north plane `3.25·√2` (3.75 to 7): east the south plane's end
+/// (right), the north plane's start (left), west the other way round, so
+/// VergeLeft and VergeRight each `7.5·√2 = 10.606602`. The sweep builds
+/// the same.
+#[test]
+fn gables_between_two_eave_heights_from_the_definition_have_the_eave_walls_planes_in_front() {
+    let defs = [
+        (eave(45.0, 3.0), 0.5),
+        (common::gable(), 0.3),
+        (eave(45.0, 4.0), 1.0),
+        (common::gable(), 0.8),
+    ];
+    let input = walls(&rect(10.0, 6.0), &defs);
+    assert!(
+        tectora_roof::outside_pieces(&input).unwrap().is_some(),
+        "gables between outside corners are in the direct scope"
+    );
+    let r2 = 2f64.sqrt();
+    let want = [
+        ("Eave", 22.2),
+        ("Ridge", 11.1),
+        ("VergeLeft", 7.5 * r2),
+        ("VergeRight", 7.5 * r2),
+    ];
+    for path in [tectora_roof::Path::Direct, tectora_roof::Path::Sweep] {
+        gives_in_every_pose("two gables", &input, Some(path), 83.25 * r2, 0.0, &want);
+    }
+}
+
+/// The plan's second example (`MODEL-017`, in front of a gable): south
+/// eave 3, north eave 4, both 45 degrees and overhang 0.5, gables 0.4:
+/// `z_S = 3.5 + y`, `z_N = 10.5 - y`, level on `y = 3.5` at 7. Plan
+/// `10.8 x 7 = 75.6`, area `75.6·√2 = 106.914545`, twice 0; Eave 21.6,
+/// Ridge 10.8, per gable verges `4·√2` (south) and `3·√2` (north):
+/// VergeLeft and VergeRight each `7·√2 = 9.899495`. With the east gable
+/// without overhang it has no Front: the south and north Fronts end at
+/// `x = 10`, their end sides go on as the walls' roof's verges there
+/// (the same verges), and the plan is `10.4 x 7 = 72.8`, area
+/// `72.8·√2 = 102.954745`, Eave 20.8, Ridge 10.4, verges as before.
+#[test]
+fn a_gable_with_or_without_overhang_from_the_definition_continues_the_verges() {
+    let r2 = 2f64.sqrt();
+    for (east, plan, len) in [(0.4, 75.6, 10.8), (0.0, 72.8, 10.4)] {
+        let defs = [
+            (eave(45.0, 3.0), 0.5),
+            (common::gable(), east),
+            (eave(45.0, 4.0), 0.5),
+            (common::gable(), 0.4),
+        ];
+        let input = walls(&rect(10.0, 6.0), &defs);
+        assert!(
+            tectora_roof::outside_pieces(&input).unwrap().is_some(),
+            "east {east}: in the direct scope"
+        );
+        let want = [
+            ("Eave", 2.0 * len),
+            ("Ridge", len),
+            ("VergeLeft", 7.0 * r2),
+            ("VergeRight", 7.0 * r2),
+        ];
+        for path in [tectora_roof::Path::Direct, tectora_roof::Path::Sweep] {
+            gives_in_every_pose(
+                &format!("east {east}"),
+                &input,
+                Some(path),
+                plan * r2,
+                0.0,
+                &want,
+            );
+        }
+    }
+}
+
+/// The walls of `pts` with `defs`, after asserting that the sweep refuses
+/// the roof for the overhang of a higher eave that ends above a lower roof
+/// and that the roof is in the direct scope, so `roof()` answers it from
+/// the definition.
+fn refused_by_the_sweep(
+    name: &str,
+    pts: &[(f64, f64)],
+    defs: &[(Profile, f64)],
+) -> Vec<tectora_roof::Wall> {
+    let input = walls(pts, defs);
+    assert!(
+        tectora_roof::outside_pieces(&input).unwrap().is_some(),
+        "{name}: in the direct scope"
+    );
+    let e = tectora_roof::roof_with(&input, tectora_roof::Path::Sweep).unwrap_err();
+    assert!(
+        format!("{e:?}").contains("the overhang of a higher eave ends above a lower roof"),
+        "{name}: the sweep gives {e:?}"
+    );
+    input
+}
+
+/// A gable house `[0, 10] x [0, 6]` at 45 degrees with a bay `[3, 7] x
+/// [-0.4, 0]` whose front is a gable, built from the definition where the
+/// sweep refuses it. South walls eave 4, overhang 0.8: `z_S = 4.8 + y`;
+/// north eave 4, overhang 0.5: `z_N = 10.5 - y`, ridge `y = 2.85` at 7.65;
+/// the bay's sides eave 3, overhang 0.8: `z_1 = 0.8 + x` (west side, eave
+/// line `x = 2.2`) and `z_3 = 10.8 - x`, ridge `x = 5` at 5.8; the bay's
+/// front a gable with overhang 0.3, east and west gables 0.3.
+///
+/// Faces: N `[-0.3, 10.3] x [2.85, 6.5]`, 38.69. S the rectangle
+/// `[-0.3, 10.3] x [-0.8, 2.85]` (38.69) less `[3, 7] x [-0.8, -0.4]`
+/// (1.6) and less the triangle under the valleys `(3.6, -0.4) (5, 1)
+/// (6.4, -0.4)` (1.96): 35.13. Its band past each south wall's end lies
+/// over the bay's roof, between `y = -0.4` (it ends on the gable's wall
+/// line) and the valley `y = x - 4` where `z_S = z_1`. The bay's west face
+/// is its walls' roof `[3, 5] x [-0.4, 0]` with the triangle `(4, 0) (5, 0)
+/// (5, 1)`, its Front `[2.2, 3] x [-0.4, 0]`, its Corner with the gable
+/// `[2.2, 3] x [-0.7, -0.4]` and its piece in front of the gable `[3, 5] x
+/// [-0.7, -0.4]` (the ridge `x = 5` continued): `2.8 x 0.7 + 0.5 = 2.46`,
+/// the east face alike. Plan `38.69 + 35.13 + 4.92 = 78.74`, area
+/// `78.74·√2 = 111.355176`. Twice: S over each bay face, `[2.2, 3] x
+/// [-0.7, 0]` (0.56) and over the bay `0.4 x 0.6 + 0.4²/2 = 0.32`: 0.88,
+/// twice that 1.76.
+///
+/// Lines: Ridge `10.6 + 1.7 = 12.3`. Valley two of `(3.6, -0.4, 4.4)` to
+/// `(5, 1, 5.8)`, `1.4·√3`: 4.849742. Eave: south `2 x 3.3`, north 10.6,
+/// the bay's sides `2 x 0.7`, and the band's level end on the gable's wall
+/// line `2 x 0.6` (`x` 3 to 3.6 at 4.4): 19.8. Verges: each gable end of
+/// S and N `3.65·√2`, each bay face's side on the gable's eave line `2.8·√2`
+/// and the end side of each south Front `0.4·√2` (`x = 3`, `y` -0.8 to
+/// -0.4, over the bay's corner piece): VergeLeft and VergeRight each
+/// `(7.3 + 2.8 + 0.4)·√2 = 14.849242`. WallValley: the edge `y = 0` of
+/// each bay face, `x` 2.2 to 4 (under S's Front and band), `1.8·√2`:
+/// `3.6·√2 = 5.091169`.
+#[test]
+fn a_gable_fronted_bay_under_a_higher_eave_is_built_from_the_definition() {
+    let pts = [
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (3.0, -0.4),
+        (7.0, -0.4),
+        (7.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let defs = [
+        (eave(45.0, 4.0), 0.8),
+        (eave(45.0, 3.0), 0.8),
+        (common::gable(), 0.3),
+        (eave(45.0, 3.0), 0.8),
+        (eave(45.0, 4.0), 0.8),
+        (common::gable(), 0.3),
+        (eave(45.0, 4.0), 0.5),
+        (common::gable(), 0.3),
+    ];
+    let input = refused_by_the_sweep("gable bay", &pts, &defs);
+    let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
+    let want = [
+        ("Eave", 19.8),
+        ("Ridge", 12.3),
+        ("Valley", 2.8 * r3),
+        ("VergeLeft", 10.5 * r2),
+        ("VergeRight", 10.5 * r2),
+        ("WallValley", 3.6 * r2),
+    ];
+    gives_in_every_pose("gable bay", &input, None, 78.74 * r2, 1.76, &want);
+}
+
+/// An L-shaped hip roof with a gable-fronted bay, built from the definition
+/// where the sweep refuses it. The L `(0, 0) (10, 0) (10, 4) (4, 4) (4, 9)
+/// (0, 9)` at 45 degrees, eave 4, overhang 0.8; the bay `[5, 8] x [-0.4,
+/// 0]` on the south wall, sides eave 3 and overhang 0.8 (`z_1 = x - 1.2`,
+/// `z_3 = 11.8 - x`, ridge `x = 6.5` at 5.3), front a gable with overhang
+/// 0.3. `z_S = 4.8 + y`.
+///
+/// The L's faces on its eave outline (`11.6 x 5.6 + 5.6 x 5 = 92.96`): S
+/// `(11.6 + 6)/2 x 2.8 = 24.64`, the east triangle 7.84, the inner north
+/// face `6 x 2.8 = 16.8`, the wing's east face `5 x 2.8 = 14`, the wing's
+/// north triangle 7.84, west `(10.6 + 5)/2 x 2.8 = 21.84`. S loses
+/// `[5, 8] x [-0.8, -0.4]` (1.2) and the triangle `(5.6, -0.4) (6.5, 0.5)
+/// (7.4, -0.4)` under the valleys `y = x - 6` (0.81). Each bay face:
+/// `[4.2, 6.5] x [-0.7, 0]` (1.61) with the triangle `(6, 0) (6.5, 0)
+/// (6.5, 0.5)` (0.125): 1.735. Plan `92.96 - 2.01 + 3.47 = 94.42`, area
+/// `94.42·√2 = 133.530045`. Twice: S over each bay face, `0.8 x 0.7 +
+/// 0.4 x 0.6 + 0.4²/2 = 0.88`: 1.76.
+///
+/// Lines: Hip five of `2.8·√3` (`14·√3 = 24.248711`); Valley the L's
+/// inside corner `2.8·√3` and the bay's two `0.9·√3`: `4.6·√3 =
+/// 7.967434`; Ridge `6 + 5 + 1.2 = 12.2`. Eave: the L's eave outline
+/// `5.8 + 2.8 + 5.6 + 6 + 5 + 5.6 + 10.6 = 41.4`, the bands' level ends on
+/// the gable's wall line `2 x 0.6`, the bay's sides `2 x 0.7`: 44. Verges
+/// each `(2.3 + 0.4)·√2 = 3.818377`. WallValley `2 x 1.8·√2 = 5.091169`.
+#[test]
+fn an_l_shaped_hip_roof_with_a_gable_fronted_bay_is_built_from_the_definition() {
+    let pts = [
+        (0.0, 0.0),
+        (5.0, 0.0),
+        (5.0, -0.4),
+        (8.0, -0.4),
+        (8.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 4.0),
+        (4.0, 4.0),
+        (4.0, 9.0),
+        (0.0, 9.0),
+    ];
+    let mut defs = vec![(eave(45.0, 4.0), 0.8); 10];
+    defs[1] = (eave(45.0, 3.0), 0.8);
+    defs[2] = (common::gable(), 0.3);
+    defs[3] = (eave(45.0, 3.0), 0.8);
+    let input = refused_by_the_sweep("L with gable bay", &pts, &defs);
+    let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
+    let want = [
+        ("Eave", 44.0),
+        ("Hip", 14.0 * r3),
+        ("Ridge", 12.2),
+        ("Valley", 4.6 * r3),
+        ("VergeLeft", 2.7 * r2),
+        ("VergeRight", 2.7 * r2),
+        ("WallValley", 3.6 * r2),
+    ];
+    gives_in_every_pose("L with gable bay", &input, None, 94.42 * r2, 1.76, &want);
+}
+
+/// A hip roof `[0, 10] x [0, 8]` at 45 degrees (eave 4, overhang 0.8)
+/// with a gable-fronted bay `[4, 8] x [-0.4, 0]` whose sides have no
+/// overhang, built from the definition where the sweep refuses it. The
+/// sides' eave 3 is on their wall lines: `z_1 = x - 1`, `z_3 = 11 - x`,
+/// ridge `x = 6` at 5; the gable's overhang 0.3. `z_S = 4.8 + y`.
+///
+/// The hip roof on the eave outline `11.6 x 9.6 = 111.36` (S and N
+/// `(11.6 + 2)/2 x 4.8 = 32.64`, E and W `9.6 x 4.8 / 2 = 23.04`, ridge
+/// `y = 4` from 4 to 6). S loses `[4, 8] x [-0.8, -0.4]` (1.6) and the
+/// triangle `(5.4, -0.4) (6, 0.2) (6.6, -0.4)` under the valleys `y = x -
+/// 5.8` (0.36). Each bay face: `[4, 6] x [-0.7, 0]` (its walls' roof and,
+/// the side having no overhang, its piece in front of the gable from the
+/// side's wall line) with the triangle `(5.8, 0) (6, 0) (6, 0.2)` (0.02):
+/// 1.42. Plan `111.36 - 1.96 + 2.84 = 112.24`, area `112.24·√2 =
+/// 158.731330`. Twice: S's band over each bay face `0.4 x 1.4 + 0.4²/2 =
+/// 0.64`: 1.28.
+///
+/// Lines: Hip four of `4.8·√3` (`19.2·√3 = 33.255376`); Valley two of
+/// `0.6·√3` (2.078461); Ridge `2 + 0.9 = 2.9`. Eave: the eave outline
+/// `4.8 + 2.8 + 9.6 + 11.6 + 9.6 = 38.4`, the bands' level ends on the
+/// gable's wall line `2 x 1.4` (`x` 4 to 5.4 at 4.4) and each side's eave
+/// on its wall line under S's band, `2 x 0.4`: 42. Verges each `(2 +
+/// 0.4)·√2 = 3.394113` (a bay face on the gable's eave line, and S's end
+/// side `x = 4` over the bay face's piece in front of the gable).
+/// WallValley: each bay face's edge `y = 0`, `x` 4 to 5.8, `1.8·√2`, and
+/// its level side `x = 4` under S's end side, `y` -0.4 to -0.7, 0.3:
+/// `3.6·√2 + 0.6 = 5.691169`.
+#[test]
+fn a_gable_fronted_bay_whose_sides_have_no_overhang_is_built_from_the_definition() {
+    let pts = [
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, -0.4),
+        (8.0, -0.4),
+        (8.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let mut defs = vec![(eave(45.0, 4.0), 0.8); 8];
+    defs[1] = (eave(45.0, 3.0), 0.0);
+    defs[2] = (common::gable(), 0.3);
+    defs[3] = (eave(45.0, 3.0), 0.0);
+    let input = refused_by_the_sweep("bay sides without overhang", &pts, &defs);
+    let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
+    let want = [
+        ("Eave", 42.0),
+        ("Hip", 19.2 * r3),
+        ("Ridge", 2.9),
+        ("Valley", 1.2 * r3),
+        ("VergeLeft", 2.4 * r2),
+        ("VergeRight", 2.4 * r2),
+        ("WallValley", 3.6 * r2 + 0.6),
+    ];
+    gives_in_every_pose(
+        "bay sides without overhang",
+        &input,
+        None,
+        112.24 * r2,
+        1.28,
+        &want,
     );
 }

@@ -3,7 +3,9 @@
 //! surfaces over a plan point follow from the drawn walls alone (wall
 //! segments, eave heights, profiles, overhangs), read from the kernel's
 //! input type. `behind` is the one hook for roofs that are not plates:
-//! whether a wall carries its own plane just inside its wall line.
+//! `behind(i, x)` says whether wall i's plane is the walls' roof at the plan
+//! point x, which lies 2 mm inside the walls (inside a wall line where a
+//! Front is joined, inside a gable's wall line where its Front is roofed).
 //! It follows the decisions of 2026-12-21 (overhang R1, R4, R5, R7, R8): a
 //! Wrap lies in front of the neighbour's run in line, the lower of two Wraps
 //! over each other is the candidate, rule 1 asks of the eave of the
@@ -377,6 +379,158 @@ pub const UNDECIDED: &str = "the roof outside the walls is not decided";
 /// of walls in one line with one plane in space a flood through the free
 /// candidates of its walls from the nodes next to a wall line of the run
 /// that carries its plane there (`behind`) gives the joined ones (rule 2).
+/// The Front of a gable with overhang: along its wall line the faces of the
+/// walls' roof (the lowest surface just inside, so not a band carried over
+/// it), each with the line that bounds it toward the next. A line where two
+/// planes are level goes on as their level line; any other goes on square
+/// to the gable.
+pub struct Strip {
+    g: usize,
+    /// (s on the wall line, the two planes level there if it is such a line)
+    cuts: Vec<(f64, Option<(usize, usize)>)>,
+    /// the plane of the face between cuts k and k+1, if any
+    planes: Vec<Option<usize>>,
+}
+
+impl Strip {
+    pub fn new(ws: &[W], g: usize, behind: &dyn Fn(usize, (f64, f64)) -> bool) -> Strip {
+        let w = &ws[g];
+        let q = |s: f64| {
+            (
+                w.a.0 + w.u.0 * s - w.n.0 * 2e-3,
+                w.a.1 + w.u.1 * s - w.n.1 * 2e-3,
+            )
+        };
+        let lowest = |s: f64| {
+            let p = q(s);
+            (0..ws.len())
+                .filter(|&i| !ws[i].gable && behind(i, p))
+                .min_by(|&a, &b| ws[a].z(p).total_cmp(&ws[b].z(p)))
+        };
+        let step = 0.01;
+        let m = (w.len / step).ceil().max(1.0) as usize;
+        let at = |k: usize| (k as f64 * w.len / m as f64).clamp(1e-6, w.len - 1e-6);
+        let (mut cuts, mut planes) = (vec![(0.0, None)], vec![lowest(at(0))]);
+        for k in 1..=m {
+            let now = lowest(at(k));
+            let last = *planes.last().unwrap();
+            if now == last {
+                continue;
+            }
+            let (mut lo, mut hi) = (at(k - 1), at(k));
+            for _ in 0..60 {
+                let mid = 0.5 * (lo + hi);
+                if lowest(mid) == last {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            let c = 0.5 * (lo + hi);
+            let level = match (last, now) {
+                // the cut is found to the 2 mm `behind` probes inside
+                (Some(i), Some(j)) if (ws[i].z(q(c)) - ws[j].z(q(c))).abs() < 0.03 => Some((i, j)),
+                _ => None,
+            };
+            cuts.push((c, level));
+            planes.push(now);
+        }
+        cuts.push((w.len, None));
+        // Faces whose side on the wall line is no longer than `DRAWN_EPS`
+        // do not go on (and the probes see slivers where faces meet).
+        while let Some(k) = (0..planes.len())
+            .filter(|&k| cuts[k + 1].0 - cuts[k].0 <= DRAWN_EPS && planes.len() > 1)
+            .min_by(|&a, &b| (cuts[a + 1].0 - cuts[a].0).total_cmp(&(cuts[b + 1].0 - cuts[b].0)))
+        {
+            let c = 0.5 * (cuts[k].0 + cuts[k + 1].0);
+            let (before, after) = (
+                k.checked_sub(1).map(|x| planes[x]),
+                planes.get(k + 1).copied(),
+            );
+            planes.remove(k);
+            match (before, after) {
+                (Some(a), Some(b)) if a == b => {
+                    planes.remove(k);
+                    cuts.drain(k..k + 2);
+                }
+                (Some(a), Some(b)) => {
+                    let level = match (a, b) {
+                        (Some(i), Some(j)) if (ws[i].z(q(c)) - ws[j].z(q(c))).abs() < 0.03 => {
+                            Some((i, j))
+                        }
+                        _ => None,
+                    };
+                    cuts.remove(k + 1);
+                    cuts[k] = (c, level);
+                }
+                (None, _) => {
+                    cuts.remove(k + 1);
+                }
+                (_, None) => {
+                    cuts.remove(k);
+                }
+            }
+        }
+        Strip { g, cuts, planes }
+    }
+
+    /// The plane over p in front of the gable, if p lies there; panics with
+    /// `UNDECIDED` where two continued lines cross in front of it or one
+    /// leaves it through an end.
+    pub fn plane_at(&self, ws: &[W], p: (f64, f64)) -> Option<usize> {
+        let w = &ws[self.g];
+        let (s, t) = (w.s(p), -w.d(p));
+        if !(0.0..=w.v).contains(&t) || s < 0.0 || s > w.len {
+            return None;
+        }
+        let pos = |s: f64| (w.a.0 + w.u.0 * s + w.n.0 * t, w.a.1 + w.u.1 * s + w.n.1 * t);
+        let on: Vec<f64> = self
+            .cuts
+            .iter()
+            .map(|&(c, level)| match level {
+                None => c,
+                Some((i, j)) => {
+                    let f = |s: f64| ws[i].z(pos(s)) - ws[j].z(pos(s));
+                    let mut found = None;
+                    for k in 0..4000 {
+                        let r = k as f64 * 2.5e-3;
+                        for (a, b) in [(c + r, c + r + 2.5e-3), (c - r - 2.5e-3, c - r)] {
+                            if found.is_none() && f(a) * f(b) <= 0.0 {
+                                let (mut lo, mut hi) = (a, b);
+                                for _ in 0..60 {
+                                    let mid = 0.5 * (lo + hi);
+                                    if f(lo) * f(mid) <= 0.0 {
+                                        hi = mid;
+                                    } else {
+                                        lo = mid;
+                                    }
+                                }
+                                found = Some(0.5 * (lo + hi));
+                            }
+                        }
+                        if found.is_some() {
+                            break;
+                        }
+                    }
+                    let x = found.expect(UNDECIDED);
+                    assert!(
+                        x > 0.0 && x < w.len,
+                        "{UNDECIDED}: a line leaves through an end"
+                    );
+                    x
+                }
+            })
+            .collect();
+        assert!(
+            on.windows(2).all(|x| x[0] <= x[1] + 1e-9),
+            "{UNDECIDED}: lines cross"
+        );
+        (0..self.planes.len())
+            .find(|&k| on[k] <= s && s <= on[k + 1])
+            .and_then(|k| self.planes[k])
+    }
+}
+
 /// A node passes the flood only if none of its eight neighbours is a
 /// blocked candidate of the run, so pieces that touch in a point are not
 /// joined (the lattice's stand-in for a shared side at least `BESIDE_EPS`
@@ -433,6 +587,10 @@ pub fn grid_layers_on(
     let nodes = fx * fy;
     let (dx, dy) = (step * 1.0731 / r as f64, step / r as f64);
     let pt = |c: usize| (xs[0] + (c / fy) as f64 * dx, ys[0] + (c % fy) as f64 * dy);
+    let strips: Vec<Strip> = (0..n)
+        .filter(|&g| ws[g].gable && ws[g].v > 1e-9)
+        .map(|g| Strip::new(&ws, g, behind))
+        .collect();
     // The candidates at each node, flat: node c has those of off[c]..off[c+1]
     // (wall, whether it seeds the flood), and for each the candidates at
     // the same node that would lie above it under rule 1 if they are roof.
@@ -447,9 +605,23 @@ pub fn grid_layers_on(
     for c in 0..nodes {
         let p = pt(c);
         if !inside(&pts, p) {
-            let here: Vec<usize> = (0..n)
+            let mut here: Vec<usize> = (0..n)
                 .filter(|&i| !ws[i].gable && candidate(&ws, i, p))
                 .collect();
+            // In front of a gable: the face of the walls' roof on its wall
+            // line, continued between the continued lines bounding it.
+            let mut by_gable: Vec<usize> = Vec::new();
+            for st in &strips {
+                if let Some(i) = st.plane_at(&ws, p) {
+                    if !here.contains(&i) {
+                        here.push(i);
+                    }
+                    by_gable.push(i);
+                }
+            }
+            let near_gable = ws.iter().any(|wg| {
+                wg.gable && wg.v > 1e-9 && wg.d(p) <= 0.0 && wg.d(p).abs() <= dx.max(dy) * 1.01
+            });
             let first = wall.len();
             for &i in &here {
                 let w = &ws[i];
@@ -465,7 +637,11 @@ pub fn grid_layers_on(
                 });
                 front.push(z == Some(Zone::Front));
                 seed.push(match z {
-                    Some(Zone::Front) => near && behind(i, w.foot(p)),
+                    _ if by_gable.contains(&i) => near_gable,
+                    Some(Zone::Front) => {
+                        let f = w.foot(p);
+                        near && behind(i, (f.0 - w.n.0 * 2e-3, f.1 - w.n.1 * 2e-3))
+                    }
                     Some(Zone::Wrap(_)) => near && w.v <= 1e-9,
                     _ => false,
                 });

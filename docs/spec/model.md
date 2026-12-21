@@ -776,6 +776,32 @@ one plane, so neither that line nor the band's side on it is a line of
 the roof (`MODEL-010`), whatever order or hand the walls are drawn in
 (review own-core-55, CODE-001).
 
+**In front of a gable** (decided 2026-12-21, direct-gables G1 (a), G2 (b),
+G4 scoped out). A gable carries no plane, so it has no candidate of its
+own. A gable with an overhang `v` has a Front like any wall (`0 ≤ s ≤ len`,
+`-v ≤ d ≤ 0`): every face of the walls' roof with a side on the gable's
+wall line longer than `DRAWN_EPS` goes on over it as the same plane,
+between the straight continuations of the two lines that bound that side
+(a line where the face is level with the face beside it, or the gable's
+end); a band carried over the walls' roof (above) is no face of it and
+ends on the gable's wall line. Round an outside corner of a gable and an
+eave wall the eave wall's plane is the candidate in the Corner zone: an
+upright wall is never the lower of the two. Rule 1 asks these pieces with
+the eave of the wall whose plane they are; rule 2 joins a piece in front of
+a gable across the gable's wall line where the walls' roof carries its
+plane just inside, and a Corner piece to the pieces beside it. Where the
+continued lines of two faces cross inside the Front, or one leaves it
+through an end, the roof is not decided here ("the roof in front of a
+gable is not decided", G4). The outer side of a piece on the gable's eave
+line is a verge (left, right or oblique by `MODEL-010`), and the walls'
+roof's verge on the gable's wall line is no line where the plane goes on
+from it. A gable without overhang has no Front: the verge of the walls'
+roof on its wall line is the verge, and the end side of the Front of the
+eave wall beside it continues that verge. A half-hip (`MODEL-007`), two
+gables round one outside corner, and a gable at an inside corner or in
+line with another wall (whose pieces would go on past its end over the
+walls' roof beside it, G2) are not built yet (direct-gables G3, step 5).
+
 Rules 1 and 2 refer to each other: rule 1 asks for the surfaces over `p`,
 which rules 1 and 2 decide. The roof outside the walls is the fixpoint of
 the two rules: a set `E` of pieces, each a candidate plane over a region,
@@ -816,10 +842,11 @@ square under or beside another are open.
 
 **Scope of the first switch** (overhang-build). The direct construction
 builds this definition, with the walls' roof inside, for roofs on which
-every wall is an eave wall with length, every profile segment rises and
-its overhang lies on its profile, no wall yields or is drawn
-without length, there is more than one eave height (eaves apart by more
-than `DRAWN_EPS`), no overhang reaches a wall or a facing eave line or the
+every wall is an eave wall with length or a gable without half-hip whose
+two ends are outside corners with eave walls (decided 2026-12-21, H2), every
+profile segment rises and its overhang lies on its profile, no wall yields
+or is drawn without length, there is more than one eave height among the
+eave walls (eaves apart by more than `DRAWN_EPS`), no overhang reaches a wall or a facing eave line or the
 strip of a wall facing it (`MODEL-002`'s closure and every touch), and every
 inside corner and joint in line is of the first kind above (eaves apart by
 more than `DRAWN_EPS`, or planes at one height over the corner) and has
@@ -828,8 +855,8 @@ one pitch (the two walls' profiles alike above their eaves: whether
 pitches differ and eaves are apart is not decided), no outside corner is
 sharper than a right angle, and every inside corner with an overhang is a
 right angle (both scoped out 2026-12-21, overhang direct3: the Corner zone
-and the strips at such corners above are decided, D4, but not built). Gables with
-an overhang, half-hips, walls without length, leaning walls, priority,
+and the strips at such corners above are decided, D4, but not built). Other
+gables, half-hips, walls without length, leaning walls, priority,
 courtyards, closed or touching recesses, and the joints of the second kind
 above keep the construction of the paragraphs below until their own rule is
 built (D2, D3). In this scope the roof is built from the definition where the
@@ -847,7 +874,12 @@ differs from the definition outside the walls on 11,178, inside them on
 576 and in the lines only on 5,579, and stays; the sweep refuses 2,944,
 of which 2,267 are built from the definition and 677 stay refused (a);
 of 30,000 mixed roofs 128 are in scope and the one the sweep refuses
-stays refused (b).
+stays refused (b). With gables between outside corners in scope
+(H2), against 87dcd7cf: of the 20,000 generated house-like roofs, the
+54,000 plates and the 30,000 mixed roofs no roof the sweep builds changed;
+11 house-like roofs and one mixed roof (2/21/4700) the sweep refused are
+built, each the same in eight poses and agreeing with the test oracle
+outside the walls and with the roof without overhangs inside them.
 
 The surfaces over `p` are all such planes; plan roofed twice is where there
 are two or more. Nothing else is roof outside the walls: no plane in front
@@ -2253,6 +2285,11 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_covered_sloping_side_of_a_lower_strip_from_the_definition_is_a_verge`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_on_the_hip_of_a_plane_shared_by_two_parallel_walls_is_named_alike_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_sweep_refusal_by_its_self_check_is_not_answered_from_the_definition`
+- Oracle: `crates/tectora-roof/tests/outside.rs::gables_between_two_eave_heights_from_the_definition_have_the_eave_walls_planes_in_front`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_gable_with_or_without_overhang_from_the_definition_continues_the_verges`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_gable_fronted_bay_under_a_higher_eave_is_built_from_the_definition`
+- Oracle: `crates/tectora-roof/tests/outside.rs::an_l_shaped_hip_roof_with_a_gable_fronted_bay_is_built_from_the_definition`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_gable_fronted_bay_whose_sides_have_no_overhang_is_built_from_the_definition`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_roof_above_a_walls_own_plane_is_found_whichever_wall_labels_the_plane`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::an_overhang_whose_eave_is_above_the_roof_is_left_out`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_short_wall_whose_eave_the_roof_closes_below_has_no_overhang`
