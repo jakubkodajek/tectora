@@ -779,7 +779,14 @@ inside corner and joint in line is of the first kind above (eaves apart by
 more than `DRAWN_EPS`, or planes at one height over the corner) and has
 one pitch (the two walls' profiles alike above their eaves: whether
 `MODEL-008` asks its question on the wall lines or on the eave lines where
-pitches differ and eaves are apart is not decided). Gables with
+pitches differ and eaves are apart is not decided), no outside corner is
+sharper than a right angle (its Corner zone meets the two Fronts only in
+the wall corner, and the plan past the first wall's end behind the second's
+wall line is no wall's candidate, while the roof of the eave outline covers
+both: not decided), and every inside corner with an overhang is a right
+angle (at any other angle each strip, ending at its wall's end, reaches past
+the other's eave line, where the roof of the eave outline ends: not
+decided; both scoped out 2026-12-21, overhang direct3). Gables with
 an overhang, half-hips, walls without length, leaning walls, priority,
 courtyards, closed or touching recesses, and the joints of the second kind
 above keep the construction of the paragraphs below until their own rule is

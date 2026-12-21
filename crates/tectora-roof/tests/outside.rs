@@ -1345,3 +1345,184 @@ fn a_valley_across_a_joint_of_a_run_from_the_definition_is_kept_in_every_pose() 
         );
     }
 }
+
+/// Mixed roof 2/21/1977: the west side is two walls in line, `(0,8)-(0,6)`
+/// (eave 4, overhang 2.5, plane `6.5 + x`) and `(0,6)-(0,0)` (eave 3,
+/// overhang 2.5, plane `5.5 + x`), both 45 degrees; the north wall
+/// `(10,8)-(0,8)` (eave 3, overhang 0.5, 30 degrees, plane
+/// `3 + (8.5 - y)·tan 30°`) wraps round `(0,8)` in front of the upper one
+/// and ends at the joint `y = 6`, level there at `3 + 2.5·tan 30° = 4.443`.
+/// The lower strip goes on to the joint, its plane rising to 5.5 at its wall
+/// line; just inside it the walls' roof is the north plane, below 5.5 for
+/// `y > 8.5 - 2.5/tan 30° = 4.170`. So along the joint `y = 6` the lower
+/// strip lies under the Wrap for `x < 2.5·(tan 30° - 1) = -1.057` and over
+/// it beyond, and the upper strip's own plane is the surface over the joint
+/// for `x < 2.5·tan 30° - 3.5 = -2.057`; along the wall line `x = 0` the
+/// strip's top stands over the north plane for `y` in `[4.170, 6]`. Each
+/// edge is named where it is lower or higher, cut where the two are level
+/// (`MODEL-017`, `MODEL-010`): at the foot a `WallValley`, the top of a
+/// piece that nothing goes on from its `ShedTop`, a sloping free edge its
+/// verge.
+#[test]
+fn cheeks_at_a_joint_in_line_from_the_definition_are_named_where_they_are_lower_or_higher() {
+    let pts = [
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 8.0),
+        (0.0, 8.0),
+        (0.0, 6.0),
+    ];
+    let defs = [
+        (eave(30.0, 3.0), 0.5),
+        (eave(30.0, 3.5), 0.8),
+        (eave(45.0, 3.5), 1.5),
+        (eave(30.0, 3.0), 0.5),
+        (eave(45.0, 4.0), 2.5),
+        (eave(45.0, 3.0), 2.5),
+    ];
+    let r = direct("2/21/1977", &pts, &defs);
+    let t30 = 30f64.to_radians().tan();
+    let (x1, x2) = (2.5 * t30 - 3.5, 2.5 * (t30 - 1.0));
+    let y0 = 8.5 - 2.5 / t30;
+    use tectora_roof::LineKind::*;
+    for (kind, a, b, what) in [
+        (WallValley, (-2.5, 6.0), (x2, 6.0), "the lower strip's foot"),
+        (
+            ShedTop,
+            (x1, 6.0),
+            (x2, 6.0),
+            "the wrap's top over the strip",
+        ),
+        (WallValley, (x2, 6.0), (0.0, 6.0), "the wrap's foot"),
+        (VergeLeft, (x2, 6.0), (0.0, 6.0), "the strip's free edge"),
+        (WallValley, (0.0, y0), (0.0, 6.0), "the north plane's foot"),
+        (
+            ShedTop,
+            (0.0, y0),
+            (0.0, 6.0),
+            "the strip's top on its wall line",
+        ),
+    ] {
+        assert!(line_between(&r, kind, a, b), "{what}: {kind:?} {a:?}-{b:?}");
+    }
+}
+
+/// Mixed roof 2/21/5432: the wall `(10,0)-(10,1)` (eave 4, overhang 0.5,
+/// 60 degrees, plane `4 + (10.5 - x)·tan 60°`) ends at the inside corner
+/// `(10,1)` of a wing `[10,13] x [1,3]`; its band `x` in `[10, 10.5]` goes on
+/// past its end over the wing's south plane `3.5 + (y - 1)·tan 60°`. Its
+/// side on the wall line `x = 10`, level at `4 + 0.5·tan 60° = 4.866`,
+/// stands over the north plane `6 - y` of the wing (eave 3, 45 degrees),
+/// whose edge there runs from `y = 2 - 0.5·tan 60° = 1.134` (level with
+/// the band) to the wing's ridge `y = (2.5 + tan 60°)/(1 + tan 60°) =
+/// 1.549`: the band's `ShedTop` over that plane's `WallValley`
+/// (`MODEL-017`).
+#[test]
+fn a_band_past_its_walls_end_from_the_definition_stands_over_a_wall_valley() {
+    let pts = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 1.0),
+        (13.0, 1.0),
+        (13.0, 3.0),
+        (10.0, 3.0),
+        (10.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let defs = [
+        (eave(60.0, 3.5), 0.01),
+        (eave(60.0, 4.0), 0.5),
+        (eave(60.0, 3.5), 0.0),
+        (eave(45.0, 4.0), 0.3),
+        (eave(45.0, 3.0), 0.0),
+        (eave(45.0, 3.5), 0.0),
+        (eave(45.0, 4.0), 0.0),
+        (eave(60.0, 3.0), 0.5),
+    ];
+    let r = direct("2/21/5432", &pts, &defs);
+    let t60 = 60f64.to_radians().tan();
+    let (a, b) = ((10.0, 2.0 - 0.5 * t60), (10.0, (2.5 + t60) / (1.0 + t60)));
+    use tectora_roof::LineKind::*;
+    assert!(line_between(&r, ShedTop, a, b), "the band's top");
+    // The foot on the north plane, from the band's height to the ridge's
+    // (the wing's south plane has its own foot of the walls' step below).
+    let (za, zb) = (4.0 + 0.5 * t60, 6.0 - b.1);
+    let at = |p: [f64; 3], q: (f64, f64), z: f64| {
+        (p[0] - q.0).abs() < 1e-6 && (p[1] - q.1).abs() < 1e-6 && (p[2] - z).abs() < 1e-6
+    };
+    assert!(
+        r.lines.iter().any(|l| l.kind == WallValley
+            && ((at(l.a, a, za) && at(l.b, b, zb)) || (at(l.b, a, za) && at(l.a, b, zb)))),
+        "the foot under it"
+    );
+}
+
+/// A rectangle 6 x 6 whose every wall is at 3.5 on its wall line, the east
+/// wall's profile breaking from 45 to 60 degrees exactly there (eave 3,
+/// overhang 0.5, knot at 3.5): its overhang and its plane inside meet on
+/// its wall line, the pitch break, a `Break` along the whole wall
+/// (`MODEL-010`), as the sweep has it. The north wall's eave 2.8 (overhang
+/// 0.7) puts the roof in the direct scope.
+#[test]
+fn a_pitch_break_on_the_wall_line_from_the_definition_is_a_break() {
+    let pts = rect(6.0, 6.0);
+    let defs = [
+        (eave(45.0, 3.0), 0.5),
+        (broken(45.0, 3.0, &[(3.5, 60.0)]), 0.5),
+        (eave(45.0, 2.8), 0.7),
+        (eave(45.0, 3.0), 0.5),
+    ];
+    let r = direct("break on the wall line", &pts, &defs);
+    assert!(
+        line_between(&r, tectora_roof::LineKind::Break, (6.0, 0.0), (6.0, 6.0)),
+        "the break on the wall line: {:?}",
+        r.lines
+            .iter()
+            .filter(|l| l.kind == tectora_roof::LineKind::Break)
+            .collect::<Vec<_>>()
+    );
+}
+
+/// A plate whose outline has an outside corner sharper than a right angle,
+/// `(8,0)` between `(0,0)-(8,0)` and `(8,0)-(6,4)` (63.4 degrees): the
+/// Corner zone of `MODEL-017` there (in front of neither wall, between both
+/// wall lines and their eave lines) meets the two Fronts only in the wall
+/// corner, so rule 2 leaves it unjoined, and the plan past the first wall's
+/// end behind the second's wall line is no wall's candidate; the roof of
+/// the eave outline covers both. Until that is decided the roof keeps the
+/// sweep (comb roofs of the work bound, 0.2292 m² of corner).
+#[test]
+fn an_outside_corner_sharper_than_a_right_angle_is_not_built_from_the_definition() {
+    let pts = [(0.0, 0.0), (8.0, 0.0), (6.0, 4.0), (0.0, 4.0)];
+    let input = walls(&pts, &plate(&[0.3, 0.2, 0.5, 0.4]));
+    assert_eq!(
+        tectora_roof::outside_out_of_scope(&input).unwrap(),
+        Some("outside corner sharper than a right angle")
+    );
+    let square = walls(&rect(8.0, 4.0), &plate(&[0.3, 0.2, 0.5, 0.4]));
+    assert_eq!(tectora_roof::outside_out_of_scope(&square).unwrap(), None);
+}
+
+/// A plate with an inside corner that is no right angle, `(4,3)` between
+/// `(8,3)-(4,3)` and `(4,3)-(3,7)` (256 degrees inside): each strip, ending at its
+/// wall's end (`MODEL-017`), reaches past the other's eave line, where the
+/// roof of the eave outline (`MODEL-002`) ends. Until that is decided the
+/// roof keeps the sweep (a star of 10 corners: 0.0907 m² more from the
+/// definition).
+#[test]
+fn an_inside_corner_that_is_no_right_angle_is_not_built_from_the_definition() {
+    let pts = [
+        (0.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 3.0),
+        (4.0, 3.0),
+        (3.0, 7.0),
+        (0.0, 7.0),
+    ];
+    let input = walls(&pts, &plate(&[0.3, 0.2, 0.5, 0.4, 0.6, 0.3]));
+    assert_eq!(
+        tectora_roof::outside_out_of_scope(&input).unwrap(),
+        Some("inside corner that is no right angle")
+    );
+}
