@@ -2799,7 +2799,19 @@ end, which gives up the raised ends of this rule. To be decided.
   with the roof going on above it at its own pitch, a break (a shed
   dormer). Where the roof ends on the dormer's walls the lines are wall
   abutments: `WS` along the cheeks, `WV` under a front set back from the
-  eave. A front on the eave takes that stretch of eave.
+  eave. A front on the eave takes that stretch of eave. So does any wall
+  of a dormer, or of a higher building (`MODEL-018`), that stands within
+  `DRAWN_EPS` inside an eave or a verge of the roof below: it takes that
+  stretch of it, and the strip between carries no roof, no eave or verge
+  and no abutment (decided, review own-core-48 GAP-MATH-001; the
+  harness job 288: a hipped dormer with its front on x = 13.418 from
+  y = 7.298 to 9.298, running west on the north plane of a gable house
+  14 x 9 m at 40 degrees from 3 m with its eave line on y = 9.3: its
+  cheek wall on y = 9.298, 2 mm inside the eave line, leaves of the
+  house's eave `T` 0.582 m, from x = 13.418 to 14, and books no `WV` on
+  y = 9.298; with the cheek 6 mm inside, on y = 9.294, the eave is whole,
+  14 m, and the front abutment on the cheek wall is whole, `WV` 13.418 m;
+  `own_joined.rs::a_dormer_wall_within_drawn_inside_the_eave_takes_that_stretch_of_eave_in_every_pose`).
 - A line of the roof inside the dormer is gone, as inside any solid. DACAD
   keeps it (the house's ridge between the cheeks of C42).
 
@@ -2875,6 +2887,7 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_whose_roof_is_nowhere_wider_than_drawn_takes_nothing_and_says_so`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_without_roof_takes_nothing_of_another_dormers_lines`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_above_the_ridge_ends_in_verges_over_upright_faces`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_wall_within_drawn_inside_the_eave_takes_that_stretch_of_eave_in_every_pose`
 
 ### MODEL-021 A wall without length is a plane from a point
 

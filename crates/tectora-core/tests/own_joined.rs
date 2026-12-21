@@ -3108,6 +3108,71 @@ fn a_dormer_above_the_ridge_ends_in_verges_over_upright_faces() {
     );
 }
 
+/// MODEL-020 (decided, review own-core-48 GAP-MATH-001; the harness job
+/// 288): a dormer's wall that stands within `DRAWN_EPS` inside the eave of
+/// the roof below takes that stretch of eave, as a front on the eave does.
+/// A gable house of 14 x 9 m at 40 degrees from 3 m with 0.3 m overhangs on
+/// the eaves: its north plane `3 + tan 40 (9.3 - y)` from the eave line
+/// y = 9.3. A hipped dormer with its front on x = 13.418 from y = 7.298 to
+/// 9.298, cheeks at 45 degrees from 3.882 m with 0.2 m overhangs, front at
+/// 15 degrees, running west: its cheek wall on y = 9.298 stands 2 mm inside
+/// the eave line, so of the eave there is left only x = 13.418 to 14, `T`
+/// 0.582, and the 2 mm strip has no front abutment. With the dormer 4 mm
+/// farther south, its cheek 6 mm inside, the eave is whole, `T` 14, and the
+/// house's plane ends on the cheek wall at 3 + 0.006 tan 40 = 3.005035 in a
+/// front abutment, `WV` 13.418.
+#[test]
+fn a_dormer_wall_within_drawn_inside_the_eave_takes_that_stretch_of_eave_in_every_pose() {
+    use std::f64::consts::PI;
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 40.0, 3.0, 0.3),
+        (14.0, 0.0, 90.0, 3.0, 0.0),
+        (14.0, 9.0, 40.0, 3.0, 0.3),
+        (0.0, 9.0, 90.0, 3.0, 0.0),
+    ];
+    let dormer = |dy: f64| -> Vec<DormerWall> {
+        vec![
+            (13.418, 7.298 - dy, 45.0, 3.882, 0.2, Some(0.0)),
+            (13.418, 7.298 - dy, 15.0, 3.882, 0.0, None),
+            (13.418, 9.298 - dy, 45.0, 3.882, 0.2, Some(PI)),
+        ]
+    };
+    let near = dormer(0.0);
+    let p = job_of(&[house], &[(&near, (13.418, 9.298))]);
+    on_segment_in_every_pose(&p, (13.418, 9.3, 3.0), (14.0, 9.3, 3.0), |pose, on| {
+        let t = on.get("T").copied().unwrap_or(0.0);
+        assert!(
+            (t - 0.582).abs() < 1e-5 && on.len() == 1,
+            "{pose}: {on:?}, want T 0.582"
+        );
+    });
+    on_segment_in_every_pose(&p, (0.0, 9.3, 3.0), (13.418, 9.3, 3.0), |pose, on| {
+        assert!(on.is_empty(), "{pose}: {on:?}, want no eave");
+    });
+    let z = 3.0 + 0.002 * 40f64.to_radians().tan();
+    on_segment_in_every_pose(&p, (0.0, 9.298, z), (13.418, 9.298, z), |pose, on| {
+        assert!(on.is_empty(), "{pose}: {on:?}, want no abutment");
+    });
+    let apart = dormer(0.004);
+    let q = job_of(&[house], &[(&apart, (13.418, 9.294))]);
+    on_segment_in_every_pose(&q, (0.0, 9.3, 3.0), (14.0, 9.3, 3.0), |pose, on| {
+        let t = on.get("T").copied().unwrap_or(0.0);
+        assert!(
+            (t - 14.0).abs() < 1e-5 && on.len() == 1,
+            "{pose}: {on:?}, want T 14"
+        );
+    });
+    let z = 3.0 + 0.006 * 40f64.to_radians().tan();
+    assert!((z - 3.005035).abs() < 1e-6, "{z}");
+    on_segment_in_every_pose(&q, (0.0, 9.294, z), (13.418, 9.294, z), |pose, on| {
+        let wv = on.get("WV").copied().unwrap_or(0.0);
+        assert!(
+            (wv - 13.418).abs() < 1e-5 && on.len() == 1,
+            "{pose}: {on:?}, want WV 13.418"
+        );
+    });
+}
+
 /// The length of the lines of `g` that lie level at height `z` on the
 /// vertical plane `n . (x, y) = c` (m).
 fn level_on(g: &[tectora_core::roof::RoofGeometry], n: (f64, f64), c: f64, z: f64) -> f64 {
