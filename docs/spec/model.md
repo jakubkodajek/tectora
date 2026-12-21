@@ -683,11 +683,20 @@ A candidate plane `i` is a surface over `p` if and only if
    that is not higher than `e_i` by more than `DRAWN_EPS` (a plane lies
    only under the overhang of a higher eave; parallel planes within
    `DRAWN_EPS` of each other are one plane), and
-2. **joined to its wall**: `p` is joined to the wall line of `i` by a path
-   inside the candidates of `i` along which 1 holds (up the fall line, or
-   along the wall and then up), and just inside the wall line the wall
-   carries its plane (always on a plate; otherwise the overhang would be
-   the lower end of a plane that is not there).
+2. **joined to its wall**: walls in one line whose planes are one plane in
+   space (`MODEL-008`'s last paragraph: the same profile over the wall
+   line, whatever their overhangs and however they are drawn) are one
+   **run**; a single wall is a run of its own. The region of a run is the
+   Fronts of its walls and the Corner zones at its ends, each where that
+   wall's plane is the candidate (round an outside corner the lower of the
+   two). A point `p` of the region is joined if a path in plan leads from
+   `p` to the wall line of a wall of the run just inside which that wall
+   carries the plane (always on a plate; otherwise the overhang would be
+   the lower end of a plane that is not there); the path stays in the
+   region, and at each of its points rule 1 holds, asked with the eave of
+   the wall in whose Front or Corner the point lies. The path need not
+   follow the fall line: it may go round a corner piece or along the run.
+   Two pieces that touch only in a point are not joined.
 
 The surfaces over `p` are all such planes; plan roofed twice is where there
 are two or more. Nothing else is roof outside the walls: no plane in front

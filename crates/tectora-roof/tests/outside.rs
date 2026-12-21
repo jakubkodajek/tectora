@@ -96,3 +96,150 @@ fn a_rectangle_with_two_pitches_agrees_with_the_definition() {
     ];
     agrees("two pitches", &rect(9.0, 7.0), &defs);
 }
+
+/// The definition's area and plan roofed twice of a plate: at 45 degrees
+/// every face's area is its plan times √2, and the faces' plan is the walls'
+/// plan plus the plan outside them, counted once for each surface over it
+/// (on a grid of 0.01 m).
+fn definition_figures(pts: &[(f64, f64)], defs: &[(Profile, f64)]) -> (f64, f64) {
+    let n = pts.len();
+    let inside: f64 = (0..n)
+        .map(|i| {
+            let (a, b) = (pts[i], pts[(i + 1) % n]);
+            a.0 * b.1 - b.0 * a.1
+        })
+        .sum::<f64>()
+        / 2.0;
+    let (once, twice) = outside::plan(&walls(pts, defs), &|_, _| true, 0.01);
+    ((inside + once + twice) * 2f64.sqrt(), twice)
+}
+
+/// Asserts the definition's figures against the figures by hand, to the
+/// grid: 0.1 m² of area, 0.01 m² of plan roofed twice. The grid's count of
+/// the plan outside the walls runs up to 0.05 m² high on these roofs (cells
+/// cut by some 80 m of wall and eave lines, the offsets keeping one side),
+/// so it cannot tell 0.49 from 0.5 m²; but the pieces rule 2 joins by a
+/// path in plan are 2.0, 0.49 and 0.42 m², so a definition that left one out
+/// would miss by 0.59 m² of area at least.
+fn definition_gives(
+    name: &str,
+    pts: &[(f64, f64)],
+    defs: &[(Profile, f64)],
+    area: f64,
+    twice: f64,
+) {
+    let (a, t) = definition_figures(pts, defs);
+    assert!((a - area).abs() < 0.1, "{name}: area {a}, by hand {area}");
+    assert!(
+        (t - twice).abs() < 0.01,
+        "{name}: twice {t}, by hand {twice}"
+    );
+}
+
+/// Generated plate 4/1/5132. Walls 9, 10 and 11 (`(4,9)-(4,8)`, `(4,8)-(3,8)`,
+/// `(3,8)-(0,8)`, eave 3, overhang 3) and the rest at 6 less their overhang.
+/// Every fall line of wall 10 with `x` in `[3, 4]` crosses the triangle
+/// `(4,8) (3,9) (4,9)`, where wall 9's plane `x + 2` lies above wall 10's
+/// `14 - y` with the same eave, so rule 1 fails there; but `[3, 4] x [9, 11]`
+/// (2.0 m² of plan) is one plane with wall 11's strip, walls 10 and 11 being
+/// one run, and the path along the run joins it. By hand: the kernel's
+/// 118.970716, which agrees with the definition at every grid point but this
+/// piece, plus `2.0·√2`: 121.799143 (math review own-core-50, section 1);
+/// roofed twice 0.375 as before.
+#[test]
+fn a_strip_cut_off_from_its_fall_lines_is_joined_along_its_run() {
+    let pts = [
+        (0.0, 0.0),
+        (0.5, 0.0),
+        (0.5, -0.5),
+        (1.0, -0.5),
+        (1.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 8.0),
+        (6.0, 8.0),
+        (6.0, 9.0),
+        (4.0, 9.0),
+        (4.0, 8.0),
+        (3.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let over = [
+        0.0, 0.75, 0.0, 1.0, 0.5, 0.25, 0.0, 1.5, 0.0, 3.0, 3.0, 3.0, 0.0,
+    ];
+    definition_gives("4/1/5132", &pts, &plate(&over), 121.799143, 0.375);
+}
+
+/// Generated plate 0/9/3340. Walls 0 and 1 (`(0,0)-(2,0)`, eave 4.5,
+/// overhang 1.5) are one run. Wall 1's plane `6 + y` lies under wall 2's
+/// `4 + x` (same eave) on the triangle `(2,0) (1,-1) (2,-1)` and in the
+/// Corner zone of walls 2 and 3 on `[1, 2] x [-1.01, -1]` (wall 3's overhang
+/// 0.01; wall 2's plane is the lower there but for a triangle of 0.00005
+/// m²), which cuts every fall line of wall 1 with `x` in `[1, 2]`. The
+/// piece `[1, 2] x [-1.5, -1.01]` beyond, 0.49 m², is joined through wall
+/// 0's strip, where rule 1 holds. By hand: the kernel's 131.525625, which
+/// agrees with the definition at every grid point but this piece, plus
+/// `0.49·√2`: 132.218590; roofed twice 0.01495 as before. (Math review
+/// own-core-50 gives 132.223241, step 1's roof, with `0.4933` m² for the
+/// piece; the grid of 0.02 m it was checked on does not see the strip of
+/// 0.01.)
+#[test]
+fn a_piece_behind_a_corner_triangle_is_joined_through_the_wall_beside_it() {
+    let pts = [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (2.0, 0.0),
+        (2.0, -1.0),
+        (5.0, -1.0),
+        (5.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 8.0),
+        (7.5, 8.0),
+        (7.5, 8.5),
+        (6.5, 8.5),
+        (6.5, 8.0),
+        (0.0, 8.0),
+        (0.0, 6.0),
+    ];
+    let over = [
+        1.5, 1.5, 1.5, 0.01, 1.5, 0.01, 0.8, 0.01, 0.0, 0.0, 0.0, 1.5, 1.5, 0.0,
+    ];
+    definition_gives("0/9/3340", &pts, &plate(&over), 132.218590, 0.01495);
+}
+
+/// Generated plate 1/9/263. Walls 5 and 6 (`(10,5)-(10,8)`, eave 4.5,
+/// overhang 1.5, plane `16 - x`) are one run. Wall 4's plane `11 - y`, the
+/// same eave, lies above wall 5's from `x = 5 + y` over wall 4's strip and
+/// its corner piece round `(10.75, 5)` up to `x = 11.05`, so no fall line of
+/// wall 5 reaches the piece beyond, about `[11.05, 11.5] x [5, 6]`; the path
+/// through wall 6's strip joins it. Its edge `x = 11.05` from `y = 5` to
+/// 5.3 borders the triangle `(10.75,5) (11.05,5) (11.05,5.3)` where wall 3's
+/// plane `16.75 - x` is the lower of walls 3 and 4 (the hip `y = x - 5.75`);
+/// wall 3's eave 5.7 is higher, so rule 1 holds for wall 5 under it, and the
+/// triangle, 0.045 m², is joined along that edge: roofed twice. By hand:
+/// step 1's roof, 149.263170 / 0.52 (math review own-core-50, section 1,
+/// which agrees with the definition at every grid point but the triangle),
+/// plus the triangle: `149.263170 + 0.045·√2` = 149.326810, twice 0.565.
+#[test]
+fn a_piece_behind_a_neighbours_plane_is_joined_along_its_run() {
+    let pts = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 2.0),
+        (10.75, 2.0),
+        (10.75, 5.0),
+        (10.0, 5.0),
+        (10.0, 6.0),
+        (10.0, 8.0),
+        (8.0, 8.0),
+        (0.0, 8.0),
+        (0.0, 7.75),
+        (0.0, 7.5),
+        (-0.5, 7.5),
+        (-0.5, 6.5),
+        (0.0, 6.5),
+    ];
+    let over = [
+        0.0, 1.5, 0.8, 0.3, 1.5, 1.5, 1.5, 0.5, 1.5, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0,
+    ];
+    definition_gives("1/9/263", &pts, &plate(&over), 149.326810, 0.565);
+}
