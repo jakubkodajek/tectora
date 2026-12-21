@@ -1822,6 +1822,29 @@ fn cut_by(
         } else {
             cutters
         };
+        // How high the dormer's end stands above this face, asked of the
+        // end as a whole: its sides on the one line where this dormer face
+        // meets its host, at their outermost points (both are planes, so
+        // the height is greatest at one of them), whatever pieces the
+        // solid is parted into (MODEL-020; review own-core-48 MATH-001).
+        let end_above = pb.above.as_ref().map_or(f64::NEG_INFINITY, |host| {
+            cutters
+                .iter()
+                .flat_map(|c| {
+                    let m = c.len();
+                    (0..m).filter_map(move |i| {
+                        matches!(c[i].1, Tag::End(_)).then_some((c[i].0, c[(i + 1) % m].0))
+                    })
+                })
+                .flat_map(|(p, q)| {
+                    pa.whole[fi]
+                        .iter()
+                        .filter_map(move |t| within_convex(p, q, t))
+                })
+                .flat_map(|(p, q)| [p, q])
+                .map(|v| host.at(v) - plane.at(v) - SURFACE_EPS)
+                .fold(f64::NEG_INFINITY, f64::max)
+        });
         for cutter in &cutters {
             let m = cutter.len();
             for i in 0..m {
@@ -1829,14 +1852,16 @@ fn cut_by(
                 match cutter[i].1 {
                     Tag::Plane(..) | Tag::Wall(..) => marks.push((p, q, cutter[i].1)),
                     // The upright face under the dormer's end stands on this
-                    // face where the end comes off it, on a stretch that
-                    // rises more than `DRAWN_EPS` above it (MODEL-020): its
-                    // foot is a wall abutment.
+                    // face from where the end comes off it, where the end
+                    // as a whole rises more than `DRAWN_EPS` above it
+                    // (MODEL-020): its foot is a wall abutment.
                     Tag::End(_) => {
                         if let Some(host) = &pb.above {
-                            let h = |v: V2| host.at(v) - plane.at(v) - SURFACE_EPS;
+                            // From where the end comes off this face: its
+                            // height there is nought.
+                            let h = |v: V2| host.at(v) - plane.at(v);
                             let (hp, hq) = (h(p), h(q));
-                            if hp.max(hq) > DRAWN_EPS {
+                            if end_above > DRAWN_EPS && hp.max(hq) > 0.0 {
                                 let cut = |k: f64| p + (q - p) * k;
                                 let (a, b) = if hp > 0.0 && hq > 0.0 {
                                     (p, q)
@@ -1868,6 +1893,40 @@ fn cut_by(
         }
     }
     took
+}
+
+/// What of the segment `p`-`q` lies within the convex polygon `t`, if any.
+fn within_convex(p: V2, q: V2, t: &Poly) -> Option<(V2, V2)> {
+    let m = t.len();
+    if m < 3 {
+        return None;
+    }
+    let turn = area(t).signum();
+    let d = q - p;
+    let (mut lo, mut hi) = (0.0f64, 1.0f64);
+    for i in 0..m {
+        let (a, b) = (t[i].0, t[(i + 1) % m].0);
+        let e = b - a;
+        // Inside is where `turn * e x (v - a) >= 0`.
+        let at_p = turn * e.cross(p - a);
+        let along = turn * e.cross(d);
+        if along.abs() <= f64::EPSILON {
+            if at_p < -POINT_EPS * e.len() {
+                return None;
+            }
+            continue;
+        }
+        let k = -at_p / along;
+        if along > 0.0 {
+            lo = lo.max(k);
+        } else {
+            hi = hi.min(k);
+        }
+        if lo > hi {
+            return None;
+        }
+    }
+    Some((p + d * lo, p + d * hi))
 }
 
 /// The convex pieces of one face without the strips narrower than drawn

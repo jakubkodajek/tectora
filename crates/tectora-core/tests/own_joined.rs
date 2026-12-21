@@ -5545,6 +5545,53 @@ fn the_foot_of_a_dormer_end_above_the_roof_is_a_wall_abutment_in_every_pose() {
     });
 }
 
+/// MODEL-020 (review own-core-48 MATH-001): whether a raised dormer end
+/// stands more than `DRAWN_EPS` above the roof below is asked of the end
+/// over that face as a whole, and its foot runs from where the end comes
+/// off the roof. A hip house of 12 x 9 m at 30 degrees from 3 m (south
+/// plane `3 + t y`, west plane `3 + t x`, t = tan 30, hip x = y); a gable
+/// dormer with its front on y = 1 from x = 1.5 to 4.5, cheeks at 28.5
+/// degrees from 3.91 m (s = tan 28.5), running north. Its west face `3.91 +
+/// s (x - 1.5)` ends on the south plane on `y = (0.91 + s (x - 1.5)) / t`,
+/// which stands `h = 0.91 - 1.5 s - (t - s) x` above the west plane: 0 at
+/// the hip, x0 = (0.91 - 1.5 s) / (t - s) = 2.778533, and 4.397 cm at the
+/// cheek (1.5, 0.91 / t). The foot between lies on the west plane, from
+/// (x0, x0, 3 + t x0) to (1.5, 0.91 / t, 3 + 1.5 t): `WS` 1.903999832 m. Asked
+/// piece by piece it lost 14.2 cm where the pieces parted the end less than
+/// `DRAWN_EPS` above the plane (mirrored, turned by 90 degrees).
+#[test]
+fn the_foot_of_a_dormer_end_is_asked_of_the_end_as_a_whole_in_every_pose() {
+    use std::f64::consts::FRAC_PI_2;
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 30.0, 3.0, 0.0),
+        (12.0, 0.0, 30.0, 3.0, 0.0),
+        (12.0, 9.0, 30.0, 3.0, 0.0),
+        (0.0, 9.0, 30.0, 3.0, 0.0),
+    ];
+    let gable: &[DormerWall] = &[
+        (1.5, 1.0, 28.5, 3.91, 0.0, Some(3.0 * FRAC_PI_2)),
+        (1.5, 1.0, 90.0, 3.91, 0.0, None),
+        (4.5, 1.0, 28.5, 3.91, 0.0, Some(FRAC_PI_2)),
+    ];
+    let p = job_of(&[house], &[(gable, (4.5, 1.0))]);
+    let (t, s) = (30f64.to_radians().tan(), 28.5f64.to_radians().tan());
+    let x0 = (0.91 - 1.5 * s) / (t - s);
+    let yc = 0.91 / t;
+    let (a, b) = ((x0, x0, 3.0 + t * x0), (1.5, yc, 3.0 + 1.5 * t));
+    let len = ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2) + (a.2 - b.2).powi(2)).sqrt();
+    assert!(
+        (x0 - 2.778533).abs() < 1e-6 && (len - 1.903999832).abs() < 1e-8,
+        "{x0} {len}"
+    );
+    on_segment_in_every_pose(&p, a, b, |pose, on| {
+        let ws = on.get("WS").copied().unwrap_or(0.0);
+        assert!(
+            (ws - len).abs() < 1e-5 && on.len() == 1,
+            "{pose}: {on:?}, want WS {len}"
+        );
+    });
+}
+
 /// MODEL-018 (decided; the harness job 89580): lines within `DRAWN_EPS`
 /// are one line where it is asked whether a line is level. The house and
 /// dormers of the test above, with fronts overhanging 0.2 m: the first

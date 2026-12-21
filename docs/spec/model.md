@@ -2651,6 +2651,22 @@ GAP-MATH-004 and own-core-47 section 6a; the review's job `abut60078`:
 0.4080 m on the second building's face, 1.1129 m on the house's north
 plane and 4.2762 m on its east plane, all `WS`;
 `own_joined.rs::the_foot_of_a_dormer_end_above_the_roof_is_a_wall_abutment_in_every_pose`).
+Whether the end stands more than `DRAWN_EPS` above a face of the roof
+below is asked of the end's line over that face as a whole (at its
+outermost points: the end and the face are planes, so its height is
+greatest at one of them), never of the pieces the join parts it into, and
+the foot then runs over the whole stretch from where the end comes off
+that face (review own-core-48 MATH-001: asked piece by piece, a foot that
+starts on a hip, the end rising 5.4 cm per metre above the plane beyond,
+lost its first 9 cm in one pose where the pieces happened to part the
+end 4.7 mm above that plane; a hip house of 12 x 9 m at 30 degrees from
+3 m and a gable dormer with its front on y = 1 from x = 1.5 to 4.5, cheeks
+at 28.5 degrees from 3.91 m, running north: its west face's end on the
+south plane comes off it at the hip, x = (0.91 - 1.5 tan 28.5) / (tan 30 -
+tan 28.5) = 2.778533, and stands 4.4 cm above the west plane at the
+cheek, (1.5, 0.91 / tan 30); the foot between, on the west plane, is
+`WS` 1.904000 m in every pose;
+`own_joined.rs::the_foot_of_a_dormer_end_is_asked_of_the_end_as_a_whole_in_every_pose`).
 A stretch shorter than `DRAWN_EPS` is no end above the roof as drawn and
 gives no finding (a stub of 0.44 mm was told as 0.46 m in one pose; and
 measured on the building's roof without other dormers the finding gave a
@@ -2839,6 +2855,7 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wall_abutment_on_the_side_of_a_dormer_solid_stays_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_exactly_drawn_eps_above_the_roof_is_no_end_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::the_foot_of_a_dormer_end_above_the_roof_is_a_wall_abutment_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::the_foot_of_a_dormer_end_is_asked_of_the_end_as_a_whole_in_every_pose`
 
 ### MODEL-021 A wall without length is a plane from a point
 
