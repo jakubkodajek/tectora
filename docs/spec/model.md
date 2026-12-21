@@ -2719,6 +2719,16 @@ named once per stretch; the roof under it is the roof beside it on the
 side away from the dormer's own face (`SIDE_PROBE`), so a face that ends
 on the line counts where it lies on that side and never on the dormer's,
 and neither the height nor the name depends on the pose (`MODEL-012`).
+That roof is read stretch by stretch, parted wherever a side of a face
+under it crosses the line and wherever a corner of such a face lies on
+the line within the band beside it that is read (twice `SIDE_PROBE`): a
+face the join cut along the end has its corners there, a fraction of a
+millimetre off the line, and is read where it lies (review own-core-48
+MATH-003; the harness job 217: a hip dormer's end rising to 5.752023 m
+over another dormer's cheek face at 4.419380 m was told 1.332643 m as
+drawn and 1.493799 m mirrored, read on the house's plane under that
+face;
+`own_joined.rs::a_dormer_end_above_another_dormers_face_is_measured_on_it_in_every_pose`).
 `DormerAboveRoof` means what it means for any roof (`check`): the
 dormer's top, the highest point of its roof taken alone above its host
 (whatever other dormers leave of it, so that it does not depend on the
@@ -2907,6 +2917,7 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_exactly_drawn_eps_above_the_roof_is_no_end_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::the_foot_of_a_dormer_end_above_the_roof_is_a_wall_abutment_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::the_foot_of_a_dormer_end_is_asked_of_the_end_as_a_whole_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_above_another_dormers_face_is_measured_on_it_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_whose_roof_is_nowhere_wider_than_drawn_takes_nothing_and_says_so`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_without_roof_takes_nothing_of_another_dormers_lines`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_above_the_ridge_ends_in_verges_over_upright_faces`

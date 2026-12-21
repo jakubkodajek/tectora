@@ -3015,7 +3015,12 @@ fn above_roof(
     // lies on that side, and never where it lies on the dormer's, whatever
     // the rounding of a point on the line says (MATH-002 of own-core-39).
     let away = if left { -off } else { off };
-    // Where the line crosses a side of a face under it in plan.
+    // Where the line crosses a side of a face under it in plan, and where
+    // a corner of such a face lies on it within the band beside it where
+    // the roof under it is read: a face the join cut along the line has
+    // its corners there, where a crossing is a matter of rounding (review
+    // own-core-48 MATH-003: a stretch over another dormer's face was read
+    // on the house's plane in one pose).
     let mut breaks = vec![0.0, 1.0];
     for (k, polygon, _) in under {
         if *k == part {
@@ -3023,6 +3028,14 @@ fn above_roof(
         }
         let n = polygon.len();
         crate::work::tick(n);
+        for c in polygon.iter() {
+            let c = V2::new(c[0], c[1]) - p;
+            let r = q - p;
+            let u = c.dot(r) / (len * len);
+            if u > 0.0 && u < 1.0 && r.cross(c).abs() <= 2.0 * SIDE_PROBE * len {
+                breaks.push(u);
+            }
+        }
         for i in 0..n {
             let (c, e) = (polygon[i], polygon[(i + 1) % n]);
             let (c, e) = (V2::new(c[0], c[1]), V2::new(e[0], e[1]));

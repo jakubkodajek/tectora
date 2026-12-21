@@ -6196,3 +6196,87 @@ fn a_verge_beside_a_face_narrowing_to_a_corner_is_whole_in_every_pose() {
     let v = on.get("OS").copied().unwrap_or(0.0);
     assert!((v - len).abs() < 1e-5, "mirrored: {on:?}, want OS {len}");
 }
+
+/// MODEL-020, MODEL-012 (review own-core-48 MATH-003; the harness job
+/// 217): the height of a raised dormer end is measured on the roof as
+/// built under it, wherever the join cut the faces there. A gable house
+/// of 12 x 8 m at 25 degrees from 3 m with 0.3 m overhangs (t = tan 25):
+/// south plane `3 + t (y + 0.3)`, north plane `3 + t (8.3 - y)`. Dormer 0
+/// is a hip dormer whose cheeks run in the direction a = 2.6876058 rad
+/// through P1 = (5.439, 5.864) and P2 = (4.123, 3.168), at 45 degrees from
+/// 4.052 m with 0.2 m cheek overhangs: w = |u x (P2 - P1)| = 3.000045 m
+/// apart, its ridge on the middle line at 4.052 + w / 2 + 0.2 =
+/// 5.752023. It stands on the north plane, carried on past the ridge: the
+/// ridge meets it at y_a = 8.3 - (5.752023 - 3) / t = 2.398268, x_a =
+/// 9.120776. Dormer 1 is dormer 0 moved 0.5 m along its run, its ridge on
+/// the same line: one surface with it, ending in the same apex. Under the
+/// apex lies dormer 2's east cheek face (a gable dormer from y = 1.334,
+/// cheek walls x = 7.815 and 9.315, 55 degrees from 4.142 m):
+/// 4.142 + tan 55 (9.315 - x_a) = 4.419380, above the house's south
+/// plane there (4.258223). The end stands highest at the apex:
+/// `DormerEndAboveRoof` 5.752023 - 4.419380 = 1.332643 m in every pose.
+/// Mirrored it was 1.493799, measured on the house's plane under dormer
+/// 2: the join had cut dormer 2's face along the end, its corners a
+/// fraction of a millimetre off the end's line, and the stretch over it
+/// had no break.
+#[test]
+fn a_dormer_end_above_another_dormers_face_is_measured_on_it_in_every_pose() {
+    use std::f64::consts::FRAC_PI_2;
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 25.0, 3.0, 0.3),
+        (12.0, 0.0, 90.0, 3.0, 0.0),
+        (12.0, 8.0, 25.0, 3.0, 0.3),
+        (0.0, 8.0, 90.0, 3.0, 0.0),
+    ];
+    let a = 2.6876057983815977;
+    let hip = |p1: (f64, f64), p2: (f64, f64)| -> Vec<DormerWall> {
+        vec![
+            (p1.0, p1.1, 45.0, 4.052, 0.2, Some(a)),
+            (p1.0, p1.1, 45.0, 4.052, 0.0, None),
+            (p2.0, p2.1, 45.0, 4.052, 0.2, Some(a + std::f64::consts::PI)),
+        ]
+    };
+    let (d0, d1) = (
+        hip((5.439, 5.864), (4.123, 3.168)),
+        hip((4.99, 6.083), (3.674, 3.387)),
+    );
+    let d2: &[DormerWall] = &[
+        (7.815, 1.334, 55.0, 4.142, 0.0, Some(3.0 * FRAC_PI_2)),
+        (7.815, 1.334, 25.0, 4.142, 0.0, None),
+        (9.315, 1.334, 55.0, 4.142, 0.0, Some(FRAC_PI_2)),
+    ];
+    let p = job_of(
+        &[house],
+        &[
+            (&d0, (4.123, 3.168)),
+            (&d1, (3.674, 3.387)),
+            (d2, (9.315, 1.334)),
+        ],
+    );
+    let (u, d) = ((a.cos(), a.sin()), (4.123 - 5.439, 3.168 - 5.864));
+    let w = (u.0 * d.1 - u.1 * d.0).abs();
+    let (t, zr) = (25f64.to_radians().tan(), 4.052 + w / 2.0 + 0.2);
+    let ya = 8.3 - (zr - 3.0) / t;
+    let xa = (5.439 + 4.123) / 2.0 + (ya - (5.864 + 3.168) / 2.0) / u.1 * u.0;
+    let want = zr - (4.142 + 55f64.to_radians().tan() * (9.315 - xa));
+    assert!(
+        (w - 3.000045).abs() < 1e-6
+            && (xa - 9.120776).abs() < 1e-6
+            && (ya - 2.398268).abs() < 1e-6
+            && (want - 1.332643).abs() < 1e-6,
+        "{w} {xa} {ya} {want}"
+    );
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let geo = generate_project(&q).expect("the own core calculates the roof");
+        let h = above_roof(&geo);
+        assert!(
+            h.len() == 1 && (h[0] - want).abs() < 1e-6,
+            "{pose}: {h:?}, want {want}"
+        );
+    }
+}
