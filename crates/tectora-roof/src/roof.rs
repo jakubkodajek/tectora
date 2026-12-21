@@ -16,6 +16,7 @@ use crate::predicates::{
     AREA_EPS, BESIDE_EPS, DRAWN_EPS, HEIGHT_EPS, LEVEL_EPS, PARALLEL_EPS, POINT_EPS, SEAM_EPS,
     SURFACE_EPS, V2, flat, same_direction, same_height, same_point, segment_distance, signed_area,
 };
+use crate::predicates::{BESIDE_EPS_SQ, POINT_EPS_SQ, POINT_EPS_X4, POINT_EPS_X8, POINT_EPS_X16};
 use crate::profile::{Knot, Profile};
 
 #[path = "outside.rs"]
@@ -1898,7 +1899,7 @@ fn roof_of(
         let Some(k) = height(g) else { continue };
         let n = g.u.left();
         let (lo, hi) = (n.dot(g.a) - g.overhang, n.dot(g.a));
-        let tol = 16.0 * POINT_EPS;
+        let tol = POINT_EPS_X16;
         let inside = |p: V2| n.dot(p) >= lo - tol && n.dot(p) <= hi + tol;
         let wall = (
             n.cross(g.a).min(n.cross(g.b)),
@@ -2034,7 +2035,7 @@ fn roof_of(
                         && !o.point
                         && (o.level - level).abs() <= LEVEL_EPS
                         && (o.u + g.u).len() <= PARALLEL_EPS
-                        && (n.dot(o.a) + o.overhang - eave).abs() <= 16.0 * POINT_EPS
+                        && (n.dot(o.a) + o.overhang - eave).abs() <= POINT_EPS_X16
                         && own.1.min(other.1) - own.0.max(other.0) > POINT_EPS
                 })
         };
@@ -2159,8 +2160,7 @@ fn roof_of(
         let same: Vec<usize> = same
             .into_iter()
             .filter(|&j| {
-                parts[j].whole.is_some()
-                    || signed_area(&parts[j].plan).abs() > BESIDE_EPS * BESIDE_EPS
+                parts[j].whole.is_some() || signed_area(&parts[j].plan).abs() > BESIDE_EPS_SQ
             })
             .collect();
         for set in side_by_side(&parts, &same) {
@@ -2596,7 +2596,7 @@ fn overhangs(
                         continue;
                     }
                     let under = where_above(&both, &s.plane, &whole.plane, SEAM_EPS);
-                    if area(&under) > BESIDE_EPS * BESIDE_EPS
+                    if area(&under) > BESIDE_EPS_SQ
                         && under
                             .iter()
                             .any(|(q, _)| s.plane.at(*q) - whole.plane.at(*q) > 2.0 * BESIDE_EPS)
@@ -2675,7 +2675,7 @@ fn overhangs(
                     let mut left = Vec::with_capacity(rest.len());
                     for x in &rest {
                         let both = common(x, &c);
-                        if area(&both) <= BESIDE_EPS * BESIDE_EPS {
+                        if area(&both) <= BESIDE_EPS_SQ {
                             left.push(x.clone());
                             continue;
                         }
@@ -2697,7 +2697,7 @@ fn overhangs(
                             if hi.is_finite() {
                                 zone = where_above(&zone, &flat(*hi), &wall.plane, 0.0);
                             }
-                            if area(&zone) <= BESIDE_EPS * BESIDE_EPS {
+                            if area(&zone) <= BESIDE_EPS_SQ {
                                 continue;
                             }
                             edges_of(&zone, wall, *lo, b, s, &mut drawn);
@@ -2716,7 +2716,7 @@ fn overhangs(
                 for x in &rest {
                     crate::work::tick(segments.len());
                     let (within, beyond) = b.band.split(x);
-                    if area(&within) <= BESIDE_EPS * BESIDE_EPS {
+                    if area(&within) <= BESIDE_EPS_SQ {
                         left.push(x.clone());
                         continue;
                     }
@@ -2734,7 +2734,7 @@ fn overhangs(
                         if hi.is_finite() {
                             zone = where_above(&zone, &flat(*hi), &wall.plane, 0.0);
                         }
-                        if area(&zone) > BESIDE_EPS * BESIDE_EPS {
+                        if area(&zone) > BESIDE_EPS_SQ {
                             put.push((wall.cut(&zone), &[]));
                         }
                     }
@@ -2744,7 +2744,7 @@ fn overhangs(
             if moved {
                 kept.extend(
                     rest.iter()
-                        .filter(|x| area(x) > BESIDE_EPS * BESIDE_EPS)
+                        .filter(|x| area(x) > BESIDE_EPS_SQ)
                         .map(|x| r.cut(x)),
                 );
             } else {
@@ -2761,7 +2761,7 @@ fn overhangs(
     // The edges of the overhangs: the stretches of the walls' eave lines
     // along which their sweep has a line, each as (band, from, to) along
     // the band.
-    let on = |b: &Band, q: V2| (b.n.dot(q) - b.lo).abs() <= 16.0 * POINT_EPS;
+    let on = |b: &Band, q: V2| (b.n.dot(q) - b.lo).abs() <= POINT_EPS_X16;
     let along = |b: &Band, q: V2| b.n.cross(q);
     let mut edges: Vec<(usize, f64, f64)> = Vec::new();
     for l in &over.lines {
@@ -2805,7 +2805,7 @@ fn overhangs(
             }
             for c in pieces.iter().flatten() {
                 let both = common(c, &covered);
-                if area(&both) <= POINT_EPS * POINT_EPS {
+                if area(&both) <= POINT_EPS_SQ {
                     continue;
                 }
                 let m = both.len();
@@ -2889,7 +2889,7 @@ fn overhangs(
                         rest = rest.iter().flat_map(|x| b.split(x).1).collect();
                     }
                 }
-                rest.retain(|x| area(x).abs() > POINT_EPS * POINT_EPS);
+                rest.retain(|x| area(x).abs() > POINT_EPS_SQ);
                 rest
             })
             .collect();
@@ -2903,7 +2903,7 @@ fn overhangs(
             pieces = pieces.iter().flat_map(|x| cut_out(x, c)).collect();
         }
         let after: f64 = pieces.iter().map(area).sum();
-        if before - after <= BESIDE_EPS * BESIDE_EPS {
+        if before - after <= BESIDE_EPS_SQ {
             out.push(s);
         } else {
             out.extend(pieces.iter().map(|x| s.cut(x)));
@@ -3060,12 +3060,10 @@ fn share_a_side(a: &Poly, b: &Poly) -> bool {
         let len = (q - p).len();
         (0..m).any(|j| {
             let (c, d) = (b[j].0, b[(j + 1) % m].0);
-            u.cross(c - p).abs() <= 16.0 * POINT_EPS
-                && u.cross(d - p).abs() <= 16.0 * POINT_EPS
-                && {
-                    let (s, t) = (u.dot(c - p), u.dot(d - p));
-                    s.max(t).min(len) - s.min(t).max(0.0) > BESIDE_EPS
-                }
+            u.cross(c - p).abs() <= POINT_EPS_X16 && u.cross(d - p).abs() <= POINT_EPS_X16 && {
+                let (s, t) = (u.dot(c - p), u.dot(d - p));
+                s.max(t).min(len) - s.min(t).max(0.0) > BESIDE_EPS
+            }
         })
     })
 }
@@ -3107,7 +3105,7 @@ fn together(parts: &[Part], outline: &[V2], leaning: bool) -> Result<(f64, f64),
             let over = |lower: &Part, upper: &Part| {
                 let above = Half {
                     n: upper.plane.g - lower.plane.g,
-                    c: lower.plane.c - upper.plane.c - 16.0 * POINT_EPS,
+                    c: lower.plane.c - upper.plane.c - POINT_EPS_X16,
                 };
                 (overlap::common(&parts[i].plan, &parts[j].plan, Some(above)) - shared).abs()
                     <= tol * 1e-2
@@ -3237,7 +3235,7 @@ fn along(parts: &[Part], l: &Line, layer: usize) -> Vec<(f64, f64)> {
                         (0..m).any(|i| {
                             let (a, b) = (p.plan[i], p.plan[(i + 1) % m]);
                             let e = b - a;
-                            segment_distance(mid, a, b) <= 4.0 * POINT_EPS
+                            segment_distance(mid, a, b) <= POINT_EPS_X4
                                 && d.cross(e).abs()
                                     <= PARALLEL_EPS.sqrt() * (d.len() * e.len()).max(POINT_EPS)
                                 && d.dot(e) * k > 0.0
@@ -3317,7 +3315,7 @@ fn along(parts: &[Part], l: &Line, layer: usize) -> Vec<(f64, f64)> {
 fn lying_on(a: &Line, b: &Line) -> Option<(f64, f64)> {
     let d = [a.b[0] - a.a[0], a.b[1] - a.a[1], a.b[2] - a.a[2]];
     let l2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
-    if l2 <= POINT_EPS * POINT_EPS {
+    if l2 <= POINT_EPS_SQ {
         return None;
     }
     let along = |p: [f64; 3]| {
@@ -3798,7 +3796,7 @@ fn assemble(roof: &mut Roof, layer: &Layer) {
         let slope = edge.profile.slope_of(seg);
         for polygon in outlines(edge, &strips) {
             let area = area3(&polygon);
-            if polygon.len() < 3 || area <= POINT_EPS * POINT_EPS {
+            if polygon.len() < 3 || area <= POINT_EPS_SQ {
                 continue;
             }
             match wall_of(e) {
@@ -4007,16 +4005,15 @@ fn join_lines(mut lines: Vec<Line>) -> Vec<Line> {
     lines.retain(|l| l.length() > POINT_EPS);
     let mut out: Vec<Line> = Vec::new();
     let near = |a: [f64; 3], b: [f64; 3]| {
-        (a[0] - b[0]).hypot(a[1] - b[1]) <= 4.0 * POINT_EPS
-            && (a[2] - b[2]).abs() <= 4.0 * HEIGHT_EPS
+        (a[0] - b[0]).hypot(a[1] - b[1]) <= POINT_EPS_X4 && (a[2] - b[2]).abs() <= 4.0 * HEIGHT_EPS
     };
     // The lines kept so far by the cell of their end, in cells larger
     // than `near` in plan, so a line asks only those ending nearby, in the
     // order they were kept.
     let cell = |p: [f64; 3]| {
         (
-            (p[0] / (8.0 * POINT_EPS)).floor() as i64,
-            (p[1] / (8.0 * POINT_EPS)).floor() as i64,
+            (p[0] / POINT_EPS_X8).floor() as i64,
+            (p[1] / POINT_EPS_X8).floor() as i64,
         )
     };
     let mut ends = Cells::new();
@@ -4083,7 +4080,7 @@ fn without_seams(roof: &mut Roof) {
                 n = [n[0] + c[0], n[1] + c[1], n[2] + c[2]];
             }
             let l = len(n);
-            if m < 3 || l <= POINT_EPS * POINT_EPS {
+            if m < 3 || l <= POINT_EPS_SQ {
                 return None;
             }
             let n = [n[0] / l, n[1] / l, n[2] / l];

@@ -29,6 +29,7 @@ use crate::predicates::{
     AREA_EPS, BESIDE_EPS, DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SEAM_EPS, SURFACE_EPS, V2, flat,
     same_direction, segment_distance, signed_area,
 };
+use crate::predicates::{BESIDE_EPS_SQ, BESIDE_EPS_X4, POINT_EPS_SQ, POINT_EPS_X4, POINT_EPS_X16};
 
 /// The refusal of a roof whose two rules outside the walls have more than
 /// one fixpoint (`MODEL-017`, D7).
@@ -158,7 +159,7 @@ fn less_where_above(pieces: Vec<Poly>, within: &Poly, upper: &Plane, lower: &Pla
         } else {
             above(&both, upper, lower)
         };
-        if area(&y) <= POINT_EPS * POINT_EPS {
+        if area(&y) <= POINT_EPS_SQ {
             out.push(x);
         } else {
             out.extend(cut_out(&x, &y));
@@ -232,7 +233,7 @@ fn cells(groups: &[Group], runs: &[usize]) -> Vec<Cell> {
         |g: usize, b: &Band, kind: Kind, pieces: Vec<Poly>, over_e: f64, into: Option<usize>| {
             let pieces: Vec<Poly> = pieces
                 .into_iter()
-                .filter(|x| area(x) > POINT_EPS * POINT_EPS)
+                .filter(|x| area(x) > POINT_EPS_SQ)
                 .collect();
             if !pieces.is_empty() {
                 out.push(Cell {
@@ -451,7 +452,7 @@ fn carried(groups: &[Group], w: &Roof) -> Vec<Vec<(f64, f64)>> {
                 for k in 0..n {
                     let (p, q) = (face.polygon[k], face.polygon[(k + 1) % n]);
                     let (p, q) = (V2::new(p[0], p[1]), V2::new(q[0], q[1]));
-                    if f.d(p).abs() <= 16.0 * POINT_EPS && f.d(q).abs() <= 16.0 * POINT_EPS {
+                    if f.d(p).abs() <= POINT_EPS_X16 && f.d(q).abs() <= POINT_EPS_X16 {
                         let (s, t) = (f.s(p), f.s(q));
                         let (lo, hi) = (s.min(t).max(0.0), s.max(t).min(f.len));
                         if hi - lo > POINT_EPS {
@@ -473,7 +474,7 @@ fn seeds(c: &Cell, f: &Frame, carries: &[(f64, f64)], x: &Poly) -> bool {
     let n = x.len();
     (0..n).any(|k| {
         let (p, q) = (x[k].0, x[(k + 1) % n].0);
-        if f.d(p).abs() > 16.0 * POINT_EPS || f.d(q).abs() > 16.0 * POINT_EPS {
+        if f.d(p).abs() > POINT_EPS_X16 || f.d(q).abs() > POINT_EPS_X16 {
             return false;
         }
         let (lo, hi) = (f.s(p).min(f.s(q)), f.s(p).max(f.s(q)));
@@ -894,7 +895,7 @@ pub(crate) const NOT_CARRIED: &str =
 
 /// Plan below which a piece left without roof is not looked at: a sliver
 /// thinner than `BESIDE_EPS` along a side of one metre.
-const BARE_EPS: f64 = BESIDE_EPS * BESIDE_EPS;
+const BARE_EPS: f64 = BESIDE_EPS_SQ;
 
 /// Whether the fixpoint `e` is one the definition leaves undecided and the
 /// direct construction refuses (`MODEL-017`, undecided: refused): (a) rule
@@ -949,8 +950,8 @@ fn undecided_here(
                 crate::work::tick(n * cs.len());
                 for j in 0..n {
                     let (p, q) = (x[j].0, x[(j + 1) % n].0);
-                    if (ft.s(p) - end).abs() > 16.0 * POINT_EPS
-                        || (ft.s(q) - end).abs() > 16.0 * POINT_EPS
+                    if (ft.s(p) - end).abs() > POINT_EPS_X16
+                        || (ft.s(q) - end).abs() > POINT_EPS_X16
                         || (q - p).len() <= BESIDE_EPS
                     {
                         continue;
@@ -1024,7 +1025,7 @@ fn built(groups: &[Group], lead: &[usize]) -> Result<Built, RoofError> {
                 }
             }
             for r in rest {
-                if area(&r) > POINT_EPS * POINT_EPS {
+                if area(&r) > POINT_EPS_SQ {
                     carried_out.push(((c.g, c.seg, c.slope, c.plane, r), c.over_e));
                 }
             }
@@ -1064,7 +1065,7 @@ fn once_per_plane(cs: &[Cell], e: Vec<Vec<Poly>>) -> Vec<Piece> {
                 }
             }
             for r in rest {
-                if area(&r) > POINT_EPS * POINT_EPS {
+                if area(&r) > POINT_EPS_SQ {
                     out.push((c.g, c.seg, c.slope, c.plane, r));
                 }
             }
@@ -1183,7 +1184,7 @@ fn carry_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, 
             .map(|&(x, y)| (V2::new(x, y), Tag::Inner))
             .collect();
             let past = common(&past, &reach);
-            if area(&past) <= POINT_EPS * POINT_EPS {
+            if area(&past) <= POINT_EPS_SQ {
                 continue;
             }
             for &(o, band) in &over {
@@ -1231,7 +1232,7 @@ fn carry_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, 
                     let mut next = Vec::with_capacity(rest.len());
                     for x in rest {
                         let y = common(&x, t);
-                        if area(&y) <= POINT_EPS * POINT_EPS {
+                        if area(&y) <= POINT_EPS_SQ {
                             next.push(x);
                             continue;
                         }
@@ -1243,7 +1244,7 @@ fn carry_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, 
                         break;
                     }
                 }
-                cand.retain(|x| area(x) > POINT_EPS * POINT_EPS);
+                cand.retain(|x| area(x) > POINT_EPS_SQ);
                 if cand.len() > MAX_PIECES {
                     return Err(RoofError::NotCovered(TOO_MANY));
                 }
@@ -1260,7 +1261,7 @@ fn carry_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, 
                     let n = t.len();
                     for j in 0..n {
                         let (p, q) = (t[j].0, t[(j + 1) % n].0);
-                        if f.d(p).abs() <= 16.0 * POINT_EPS && f.d(q).abs() <= 16.0 * POINT_EPS {
+                        if f.d(p).abs() <= POINT_EPS_X16 && f.d(q).abs() <= POINT_EPS_X16 {
                             joined_to.push(vec![(p, Tag::Inner), (q, Tag::Inner)]);
                         }
                     }
@@ -1316,7 +1317,7 @@ fn gable_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, 
     }
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
     let label = |g: &Group| w.lead.get(g.lead).copied().unwrap_or(g.lead);
-    let on = |f: &Frame, p: V2| f.d(p).abs() <= 16.0 * POINT_EPS;
+    let on = |f: &Frame, p: V2| f.d(p).abs() <= POINT_EPS_X16;
     let mut out: Vec<Cell> = Vec::new();
     for (i, g) in groups.iter().enumerate() {
         let v = g.overhang;
@@ -1405,7 +1406,7 @@ fn gable_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, 
         // eave wall round that corner goes on into that wall's Corner
         // piece, its neighbour across the end.
         let square = |s: f64| Some((f.at(s, 0.0), f.at(s, -v)));
-        let touch = |a: f64, b: f64| (a - b).abs() <= 16.0 * POINT_EPS;
+        let touch = |a: f64, b: f64| (a - b).abs() <= POINT_EPS_X16;
         let m = groups.len();
         let into_corner = |c: &Chain| {
             c.lo_line.is_some()
@@ -1470,7 +1471,7 @@ fn gable_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, 
             let (Some((p, p2)), Some((q, q2))) = (c.lo_line, c.hi_line) else {
                 return Err(RoofError::NotCovered(GABLE_UNDECIDED));
             };
-            let inside = |x: V2| f.s(x) >= -16.0 * POINT_EPS && f.s(x) <= f.len + 16.0 * POINT_EPS;
+            let inside = |x: V2| f.s(x) >= -POINT_EPS_X16 && f.s(x) <= f.len + POINT_EPS_X16;
             if f.s(p2) >= f.s(q2) || !inside(p2) || !inside(q2) {
                 return Err(RoofError::NotCovered(GABLE_UNDECIDED));
             }
@@ -1479,7 +1480,7 @@ fn gable_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, 
                 quad.reverse();
             }
             let quad = f.s_at_most(&f.s_at_least(&quad, 0.0), f.len);
-            if area(&quad) <= POINT_EPS * POINT_EPS {
+            if area(&quad) <= POINT_EPS_SQ {
                 continue;
             }
             let (o, band) = (c.o, c.band);
@@ -1514,7 +1515,7 @@ fn disjoint(pieces: &[&Poly]) -> Vec<Poly> {
                 break;
             }
         }
-        out.extend(rest.into_iter().filter(|r| area(r) > POINT_EPS * POINT_EPS));
+        out.extend(rest.into_iter().filter(|r| area(r) > POINT_EPS_SQ));
     }
     out
 }
@@ -1564,7 +1565,7 @@ pub(super) fn roof_direct(
                 continue;
             }
             let y = common(x, t);
-            if area(&y) > POINT_EPS * POINT_EPS {
+            if area(&y) > POINT_EPS_SQ {
                 yields.push(y);
             }
         }
@@ -1594,7 +1595,7 @@ pub(super) fn roof_direct(
             rest = rest.iter().flat_map(|r| cut_out(r, y)).collect();
         }
         for r in rest {
-            if area(&r) > POINT_EPS * POINT_EPS {
+            if area(&r) > POINT_EPS_SQ {
                 parts.push(Part {
                     wall: p.wall,
                     segment: p.segment,
@@ -1651,8 +1652,7 @@ pub(super) fn roof_direct(
         let same: Vec<usize> = same
             .into_iter()
             .filter(|&j| {
-                parts[j].whole.is_some()
-                    || signed_area(&parts[j].plan).abs() > BESIDE_EPS * BESIDE_EPS
+                parts[j].whole.is_some() || signed_area(&parts[j].plan).abs() > BESIDE_EPS_SQ
             })
             .collect();
         for set in side_by_side(&parts, &same) {
@@ -1723,8 +1723,8 @@ fn within_convex(l: &Line, y: &Poly) -> Option<(f64, f64)> {
         let (p, q) = (y[k].0, y[(k + 1) % n].0);
         let Some(t) = (q - p).unit() else { continue };
         // Inside: turn·t × (x - p) >= -eps.
-        let fa = turn * t.cross(a - p) + 16.0 * POINT_EPS;
-        let fb = turn * t.cross(b - p) + 16.0 * POINT_EPS;
+        let fa = turn * t.cross(a - p) + POINT_EPS_X16;
+        let fb = turn * t.cross(b - p) + POINT_EPS_X16;
         if fa < 0.0 && fb < 0.0 {
             return None;
         }
@@ -1765,7 +1765,7 @@ fn continued(lines: Vec<Line>) -> Vec<Line> {
 /// `continued` within one group of lines of one kind between two walls.
 fn continued_in(mut lines: Vec<Line>) -> Vec<Line> {
     let near = |a: [f64; 3], b: [f64; 3]| {
-        (a[0] - b[0]).hypot(a[1] - b[1]) <= 4.0 * POINT_EPS && (a[2] - b[2]).abs() <= SEAM_EPS
+        (a[0] - b[0]).hypot(a[1] - b[1]) <= POINT_EPS_X4 && (a[2] - b[2]).abs() <= SEAM_EPS
     };
     let between = |x: &Line, y: &Line| {
         matches!(
@@ -1863,7 +1863,7 @@ fn lines(
 ) -> Vec<Line> {
     let on_side = |x: &Vec<V2>, p: V2| {
         let n = x.len();
-        (0..n).any(|k| segment_distance(p, x[k], x[(k + 1) % n]) <= 16.0 * POINT_EPS)
+        (0..n).any(|k| segment_distance(p, x[k], x[(k + 1) % n]) <= POINT_EPS_X16)
     };
     let walls: Vec<V2> = groups.iter().map(|g| g.a).collect();
     // On the line of a wall, also past its ends: a line of the walls'
@@ -1871,7 +1871,7 @@ fn lines(
     let on_wall_line = |p: V2, q: V2| {
         groups.iter().any(|g| {
             let off = |x: V2| g.u.cross(x - g.a).abs();
-            off(p) <= 16.0 * POINT_EPS && off(q) <= 16.0 * POINT_EPS
+            off(p) <= POINT_EPS_X16 && off(q) <= POINT_EPS_X16
         })
     };
     let mut out: Vec<Line> = Vec::new();
@@ -1903,9 +1903,7 @@ fn lines(
             for g in groups {
                 for c in [g.a, g.b] {
                     let s = t.dot(c - a);
-                    if t.cross(c - a).abs() <= 16.0 * POINT_EPS
-                        && s > POINT_EPS
-                        && s < len - POINT_EPS
+                    if t.cross(c - a).abs() <= POINT_EPS_X16 && s > POINT_EPS && s < len - POINT_EPS
                     {
                         cuts.push(s);
                     }
@@ -1932,7 +1930,7 @@ fn lines(
                 // face across are level, or a carried band begins or ends.
                 if let Some(t) = (b - a).unit() {
                     let len = (b - a).len();
-                    let off = t.left() * (4.0 * BESIDE_EPS);
+                    let off = t.left() * BESIDE_EPS_X4;
                     let mut cuts = vec![0.0, len];
                     crate::work::tick(inner.len());
                     for (_, pl, _) in &inner {
@@ -1942,7 +1940,7 @@ fn lines(
                         }
                     }
                     for c in carried.iter().flat_map(|x| &x.0) {
-                        if t.cross(*c - a).abs() <= 16.0 * POINT_EPS {
+                        if t.cross(*c - a).abs() <= POINT_EPS_X16 {
                             cuts.push(t.dot(*c - a));
                         }
                     }
@@ -2058,7 +2056,7 @@ fn lines(
             let (p, q) = (x[k], x[(k + 1) % n]);
             let Some(t) = (q - p).unit() else { continue };
             let mid = (p + q) * 0.5;
-            let off = t.left() * (4.0 * BESIDE_EPS);
+            let off = t.left() * BESIDE_EPS_X4;
             let (under, z) = if matches!(locate(x, mid + off), Where::Inside) {
                 (mid + off, mid - off)
             } else {
@@ -2220,7 +2218,7 @@ fn lines(
                     cuts.push(t.dot(x - p));
                 }
                 for c in [a, b] {
-                    if t.cross(c - p).abs() <= 16.0 * POINT_EPS {
+                    if t.cross(c - p).abs() <= POINT_EPS_X16 {
                         cuts.push(t.dot(c - p));
                     }
                 }
@@ -2230,7 +2228,7 @@ fn lines(
                 .flat_map(|(_, o)| &o.plan)
                 .chain(carried.iter().flat_map(|x| &x.0))
             {
-                if t.cross(*c - p).abs() <= 16.0 * POINT_EPS {
+                if t.cross(*c - p).abs() <= POINT_EPS_X16 {
                     cuts.push(t.dot(*c - p));
                 }
             }
@@ -2260,7 +2258,7 @@ fn lines(
                 // Into this face from the side, whichever way round its
                 // polygon runs.
                 let inward = if matches!(
-                    locate(&f.plan, mid + t.left() * (4.0 * BESIDE_EPS)),
+                    locate(&f.plan, mid + t.left() * BESIDE_EPS_X4),
                     Where::Inside
                 ) {
                     t.left()
@@ -2284,7 +2282,7 @@ fn lines(
                 // Or the face below it that it meets on their level line
                 // and that goes on beyond: a carried band, or an upper
                 // plane that ends on its level line with a lower one.
-                let across_side = mid - inward * (4.0 * BESIDE_EPS);
+                let across_side = mid - inward * BESIDE_EPS_X4;
                 let partners: Vec<(usize, &F)> = fs_near
                     .iter()
                     .copied()
@@ -2299,9 +2297,9 @@ fn lines(
                                 let m = o.plan.len();
                                 (0..m).any(|j| {
                                     let (c, d) = (o.plan[j], o.plan[(j + 1) % m]);
-                                    segment_distance(mid, c, d) <= 16.0 * POINT_EPS
+                                    segment_distance(mid, c, d) <= POINT_EPS_X16
                                         && t.cross(d - c).abs()
-                                            <= 16.0 * POINT_EPS * (d - c).len().max(1.0)
+                                            <= POINT_EPS_X16 * (d - c).len().max(1.0)
                                 })
                             } || matches!(locate(&o.plan, across_side), Where::Inside))
                     })
@@ -2363,8 +2361,8 @@ fn lines(
                 // nothing lies over it: a covered eave is an eave, a covered
                 // sloping side a verge (`MODEL-017`, decided 2026-12-21,
                 // overhang direct4 D2).
-                let across = mid - inward * (4.0 * BESIDE_EPS);
-                let here = mid + inward * (4.0 * BESIDE_EPS);
+                let across = mid - inward * BESIDE_EPS_X4;
+                let here = mid + inward * BESIDE_EPS_X4;
                 let higher = fs_near.iter().copied().find(|(oi, o)| {
                     *oi != fi
                         && matches!(locate(&o.plan, across), Where::Inside)

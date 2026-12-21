@@ -4,6 +4,7 @@
 use crate::geom::boxes::{apart, boxed, span};
 use crate::geom::poly::all_without;
 use crate::geom::poly::{Plane, Poly, Tag, area, clean, clip, common, triangles};
+use crate::predicates::POINT_EPS_SQ;
 use crate::predicates::{AREA_EPS, DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2};
 use crate::roof::RoofError;
 
@@ -263,7 +264,7 @@ pub(super) fn overhangs_meet(pa: &Part, fi: usize, pb: &Part, gi: usize) -> bool
 /// (or of 1 m²), and it has an area (MODEL-018).
 pub(super) fn within(inner: &[Poly], outer: &[Poly]) -> bool {
     let whole: f64 = inner.iter().map(area).sum();
-    if whole <= POINT_EPS * POINT_EPS {
+    if whole <= POINT_EPS_SQ {
         return false;
     }
     let mut shared = 0.0;

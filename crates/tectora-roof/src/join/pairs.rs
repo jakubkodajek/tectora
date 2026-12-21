@@ -4,6 +4,7 @@
 use crate::geom::poly::{Poly, Tag, Where, area, locate};
 use crate::geom::sets;
 use crate::predicates::{AREA_EPS, BESIDE_EPS, DRAWN_EPS, POINT_EPS, SURFACE_EPS, V2};
+use crate::predicates::{POINT_EPS_SQ, POINT_EPS_X8};
 use crate::roof::{Line, LineKind};
 
 use super::{Building, JoinedLine, PIECE_EPS, Piece};
@@ -22,7 +23,7 @@ fn overlap(a: &Line, b: &Line) -> Option<(f64, f64)> {
 fn overlap_within(a: &Line, b: &Line, tol: f64) -> Option<(f64, f64)> {
     let d = [a.b[0] - a.a[0], a.b[1] - a.a[1], a.b[2] - a.a[2]];
     let l2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
-    if l2 <= POINT_EPS * POINT_EPS {
+    if l2 <= POINT_EPS_SQ {
         return None;
     }
     let along = |p: [f64; 3]| {
@@ -231,7 +232,7 @@ pub(super) fn one_as_built(
                         crate::work::tick(poly.len());
                         [BESIDE_EPS, -BESIDE_EPS].iter().any(|&by| {
                             let q = p + n * by;
-                            let r = 8.0 * POINT_EPS;
+                            let r = POINT_EPS_X8;
                             !(q.x < m[0] - r || q.y < m[1] - r || q.x > m[2] + r || q.y > m[3] + r)
                                 && locate(poly, q) != Where::Outside
                         })
@@ -500,7 +501,7 @@ pub(super) fn side_by_side(
                 .into_iter()
                 .map(|q| (q, Tag::Inner))
                 .collect();
-            if area(&strip) > POINT_EPS * POINT_EPS {
+            if area(&strip) > POINT_EPS_SQ {
                 strips.push((building, face, strip));
             }
         }

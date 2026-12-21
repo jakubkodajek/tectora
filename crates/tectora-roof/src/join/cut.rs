@@ -5,6 +5,7 @@ use crate::geom::boxes::{apart, boxed, span};
 use crate::geom::lines::stretch;
 use crate::geom::poly::{Poly, Tag, area, clean, clip, common, triangles, without};
 use crate::geom::poly::{against, all_without, clip_meeting};
+use crate::predicates::POINT_EPS_X16;
 use crate::predicates::{DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2, flat, signed_area};
 use crate::roof::{Line, LineKind, RoofError};
 
@@ -546,7 +547,7 @@ pub(super) fn start(pa: &Part, fi: usize) -> Result<Started, RoofError> {
     for (gi, (gplan, gplane)) in pa.faces.iter().enumerate() {
         if gi == fi
             || gplan.len() < 3
-            || apart(&pa.boxes[fi], &pa.boxes[gi], 16.0 * POINT_EPS)
+            || apart(&pa.boxes[fi], &pa.boxes[gi], POINT_EPS_X16)
             || !one_plane(plane, gplane, gplan[0])
             || gplane.at(gplan[0]) - plane.at(gplan[0]) <= SURFACE_EPS
         {
@@ -578,13 +579,13 @@ pub(super) fn cut_by(
     let plane = &pa.faces[fi].1;
     let mine = pa.boxes[fi];
     crate::work::tick(1);
-    if b == a || apart(&mine, &pb.around, 16.0 * POINT_EPS) {
+    if b == a || apart(&mine, &pb.around, POINT_EPS_X16) {
         return None;
     }
     let mut took: Option<[f64; 4]> = None;
     for (gi, (gplan, gplane)) in pb.faces.iter().enumerate() {
         crate::work::tick(1);
-        if gplan.len() < 3 || apart(&mine, &pb.boxes[gi], 16.0 * POINT_EPS) {
+        if gplan.len() < 3 || apart(&mine, &pb.boxes[gi], POINT_EPS_X16) {
             continue;
         }
         let d = gplane.g - plane.g;
@@ -673,7 +674,7 @@ pub(super) fn cut_by(
                     h == a
                         || (pa.above.is_none()
                             && ph.above.is_none()
-                            && !apart(&mine, &ph.around, 16.0 * POINT_EPS))
+                            && !apart(&mine, &ph.around, POINT_EPS_X16))
                 })
                 .flat_map(|(h, ph)| {
                     ph.faces

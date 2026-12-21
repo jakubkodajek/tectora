@@ -4,6 +4,7 @@
 
 use crate::geom::boxes::{apart, span};
 use crate::predicates::{POINT_EPS, V2, area_by, signed_area};
+use crate::predicates::{POINT_EPS_SQ, POINT_EPS_X4, POINT_EPS_X8, POINT_EPS_X16};
 use crate::roof::RoofError;
 
 /// A roof plane as a height over the plan: `g·p + c`.
@@ -28,7 +29,7 @@ impl Plane {
             ny += (a[2] - b[2]) * (a[0] + b[0]);
             nz += (a[0] - b[0]) * (a[1] + b[1]);
         }
-        if !nz.is_finite() || nz.abs() <= POINT_EPS * POINT_EPS {
+        if !nz.is_finite() || nz.abs() <= POINT_EPS_SQ {
             return None;
         }
         let g = V2::new(-nx / nz, -ny / nz);
@@ -140,14 +141,14 @@ fn tidy(p: &mut Poly) {
         for i in 0..n {
             let next = if i + 1 < n { p[i + 1].0 } else { first };
             let d = p[i].0 - next;
-            if d.dot(d) > POINT_EPS * POINT_EPS {
+            if d.dot(d) > POINT_EPS_SQ {
                 p[kept] = p[i];
                 kept += 1;
             }
         }
         p.truncate(kept);
     }
-    if p.len() < 3 || area(p) <= POINT_EPS * POINT_EPS {
+    if p.len() < 3 || area(p) <= POINT_EPS_SQ {
         p.clear();
     }
 }
@@ -280,8 +281,8 @@ pub(crate) fn against(pieces: &[Poly], a: V2, b: V2) -> Vec<(V2, V2)> {
             let (q, r) = (p[i].0, p[(i + 1) % n].0);
             if p[i].1 == Tag::Own
                 || (r - q).dot(u) >= 0.0
-                || u.cross(q - a).abs() > 4.0 * POINT_EPS
-                || u.cross(r - a).abs() > 4.0 * POINT_EPS
+                || u.cross(q - a).abs() > POINT_EPS_X4
+                || u.cross(r - a).abs() > POINT_EPS_X4
             {
                 continue;
             }
@@ -349,7 +350,7 @@ pub(crate) fn triangles(p: &[V2], outer: impl Fn(usize) -> Tag) -> Result<Vec<Po
         let ear = (0..m).find(|&k| {
             crate::work::tick(m);
             let (a, b, c) = (p[idx[(k + m - 1) % m]], p[idx[k]], p[idx[(k + 1) % m]]);
-            if (b - a).cross(c - b) <= POINT_EPS * POINT_EPS {
+            if (b - a).cross(c - b) <= POINT_EPS_SQ {
                 return false;
             }
             // No other corner inside the ear or on its new side.
@@ -413,12 +414,12 @@ pub(crate) fn locate(poly: &[V2], p: V2) -> Where {
         let (a, b) = (poly[i], poly[(i + 1) % n]);
         // Farther from the side's box than twice the tolerance it is not
         // on the side; the distance is asked only near it.
-        let r = 8.0 * POINT_EPS;
+        let r = POINT_EPS_X8;
         let near = p.x >= a.x.min(b.x) - r
             && p.x <= a.x.max(b.x) + r
             && p.y >= a.y.min(b.y) - r
             && p.y <= a.y.max(b.y) + r;
-        if near && crate::predicates::segment_distance2(p, a, b) <= 16.0 * POINT_EPS * POINT_EPS {
+        if near && crate::predicates::segment_distance2(p, a, b) <= POINT_EPS_X16 * POINT_EPS {
             return Where::OnSide;
         }
         if (a.y > p.y) != (b.y > p.y) {

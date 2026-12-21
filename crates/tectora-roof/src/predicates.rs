@@ -53,6 +53,23 @@ pub const FLAT_RISE: f64 = 5e-3;
 /// See `FLAT_RISE`.
 pub(crate) const FLAT_GRADE: f64 = 1e-2;
 
+// Scaled tolerances. Each factor is the decision of the rules that use
+// it, written once here so that every place asks it with the same number.
+
+/// Four times `POINT_EPS`, metres.
+pub(crate) const POINT_EPS_X4: f64 = 4.0 * POINT_EPS;
+/// Eight times `POINT_EPS`, metres.
+pub(crate) const POINT_EPS_X8: f64 = 8.0 * POINT_EPS;
+/// Sixteen times `POINT_EPS`, metres.
+pub(crate) const POINT_EPS_X16: f64 = 16.0 * POINT_EPS;
+/// The square of `POINT_EPS`: an area, or a squared distance, too small
+/// to count.
+pub(crate) const POINT_EPS_SQ: f64 = POINT_EPS * POINT_EPS;
+/// Four times `BESIDE_EPS`, metres.
+pub(crate) const BESIDE_EPS_X4: f64 = 4.0 * BESIDE_EPS;
+/// The square of `BESIDE_EPS`: an area of a strip too narrow to count.
+pub(crate) const BESIDE_EPS_SQ: f64 = BESIDE_EPS * BESIDE_EPS;
+
 /// A point or vector in plan, metres.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct V2 {

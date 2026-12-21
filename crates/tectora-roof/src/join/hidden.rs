@@ -7,6 +7,7 @@ use crate::geom::poly::{Plane, Poly, Tag, Where, common, locate};
 use crate::predicates::{
     BESIDE_EPS, DRAWN_EPS, FLAT_GRADE, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2,
 };
+use crate::predicates::{POINT_EPS_X4, POINT_EPS_X8, POINT_EPS_X16};
 use crate::roof::{Line, LineKind};
 
 use super::pairs::{is_abutment, is_edge};
@@ -290,7 +291,7 @@ pub(super) fn seen(
     };
     // Nothing changes along the line at an outline it does not come
     // near: only what reaches the line's box is asked.
-    let reach = DRAWN_EPS + BESIDE_EPS + 8.0 * POINT_EPS;
+    let reach = DRAWN_EPS + BESIDE_EPS + POINT_EPS_X8;
     let (lo, hi) = (
         V2::new(p0.x.min(p1.x) - reach, p0.y.min(p1.y) - reach),
         V2::new(p0.x.max(p1.x) + reach, p0.y.max(p1.y) + reach),
@@ -443,14 +444,14 @@ pub(super) fn seen(
                 let edge: Vec<V2> = c
                     .iter()
                     .map(|(q, _)| *q)
-                    .filter(|q| (n.dot(*q - p0) - w).abs() <= 4.0 * POINT_EPS)
+                    .filter(|q| (n.dot(*q - p0) - w).abs() <= POINT_EPS_X4)
                     .collect();
                 if !edge.is_empty() {
                     far.push(span_of(&mut edge.into_iter()));
                 }
             }
             // (Pieces side by side touch to the rounding of their cuts.)
-            let gap = 8.0 * POINT_EPS / len3;
+            let gap = POINT_EPS_X8 / len3;
             runs.sort_by(|a, b| a.0.total_cmp(&b.0));
             let mut merged: Vec<(f64, f64)> = Vec::new();
             for r in runs {
@@ -523,7 +524,7 @@ pub(super) fn seen(
             let (piece, m) = &near[i];
             let poly = &piece.plan;
             let q = p + n * (if k == 0 { BESIDE_EPS } else { -BESIDE_EPS });
-            let r = 8.0 * POINT_EPS;
+            let r = POINT_EPS_X8;
             let is = !(q.x < m[0] - r || q.y < m[1] - r || q.x > m[2] + r || q.y > m[3] + r)
                 && locate(poly, q) != Where::Outside;
             asked[i][k].set(Some(is));
@@ -576,7 +577,7 @@ pub(super) fn seen(
                     return false;
                 }
                 let q = p + n * (at + BESIDE_EPS);
-                let r = 8.0 * POINT_EPS;
+                let r = POINT_EPS_X8;
                 !(q.x < m[0] - r || q.y < m[1] - r || q.x > m[2] + r || q.y > m[3] + r)
                     && locate(poly, q) != Where::Outside
             })
@@ -617,7 +618,7 @@ pub(super) fn seen(
                     // Where the point is on each face of the building: asked
                     // once, and only of a face whose box it is in or near. A
                     // building whose box the point is clear of hides nothing.
-                    let r = 8.0 * POINT_EPS;
+                    let r = POINT_EPS_X8;
                     let m = &pb.around;
                     if skip.contains(&b)
                         || p.x < m[0] - r
@@ -727,7 +728,7 @@ pub(super) fn seen(
                                 let (a, b) = (poly[i], poly[(i + 1) % m]);
                                 runs_along(p0, d, a, b)
                                     && crate::predicates::segment_distance2(p, a, b)
-                                        <= 16.0 * POINT_EPS * POINT_EPS
+                                        <= POINT_EPS_X16 * POINT_EPS
                             })
                         };
                         runs(&pb.walls)

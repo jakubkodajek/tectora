@@ -6,6 +6,7 @@ use crate::geom::poly::all_without;
 use crate::geom::poly::{Poly, Tag, area};
 use crate::geom::sets;
 use crate::predicates::{BESIDE_EPS, DRAWN_EPS, POINT_EPS, SURFACE_EPS, V2, flat};
+use crate::predicates::{POINT_EPS_SQ, POINT_EPS_X4};
 use crate::roof::{Line, LineKind};
 
 use super::cut::Named;
@@ -61,8 +62,8 @@ pub(super) fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Ta
             (matches!(
                 tag,
                 Tag::Plane(..) | Tag::Wall(..) | Tag::End(..) | Tag::Host
-            ) && u.cross(q - ma).abs() <= 4.0 * POINT_EPS
-                && u.cross(r - ma).abs() <= 4.0 * POINT_EPS
+            ) && u.cross(q - ma).abs() <= POINT_EPS_X4
+                && u.cross(r - ma).abs() <= POINT_EPS_X4
                 && s.max(t).min(len) - s.min(t).max(0.0) > POINT_EPS)
                 .then_some(tag)
         })
@@ -83,20 +84,20 @@ pub(super) fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Ta
             let len = (r - q).len();
             let m = boxed(&[q, r]);
             let mut cover: Vec<(f64, f64)> = Vec::new();
-            for j in grid.near(&grown(m, 4.0 * POINT_EPS)) {
+            for j in grid.near(&grown(m, POINT_EPS_X4)) {
                 let (Some(o), Some(bj)) = (pieces.get(j), boxes.get(j)) else {
                     continue;
                 };
                 crate::work::tick(1);
-                if j == i || apart(&m, bj, 4.0 * POINT_EPS) {
+                if j == i || apart(&m, bj, POINT_EPS_X4) {
                     continue;
                 }
                 let no = o.len();
                 for h in 0..no {
                     let (s, t) = (o[h].0, o[(h + 1) % no].0);
                     if (t - s).dot(u) >= 0.0
-                        || u.cross(s - q).abs() > 4.0 * POINT_EPS
-                        || u.cross(t - q).abs() > 4.0 * POINT_EPS
+                        || u.cross(s - q).abs() > POINT_EPS_X4
+                        || u.cross(t - q).abs() > POINT_EPS_X4
                     {
                         continue;
                     }
@@ -231,7 +232,7 @@ pub(super) fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Ta
             .into_iter()
             .map(|q| (q, Tag::Inner))
             .collect();
-        if area(&strip) > POINT_EPS * POINT_EPS {
+        if area(&strip) > POINT_EPS_SQ {
             strips.push(strip);
             // The line on one side goes to the face beyond the other.
             let line_of = |k: &Side| if k.own { Some(Tag::Own) } else { k.ends };
@@ -443,7 +444,7 @@ pub(super) fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Named]) {
     /// two to lie on one line: a line between two planes is exact to
     /// rounding, and a piece micrometres long at a corner lies on the lines
     /// on both sides of it within `PIECE_EPS`.
-    const ON_LINE: f64 = 4.0 * POINT_EPS;
+    const ON_LINE: f64 = POINT_EPS_X4;
     let mut named: Vec<usize> = (0..lines.len().min(whole.len()))
         .filter(|&i| whole[i].is_some() && lines[i].line.length() > POINT_EPS)
         .collect();

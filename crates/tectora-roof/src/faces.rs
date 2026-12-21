@@ -3,6 +3,7 @@
 use crate::geom::grid::Cells;
 use crate::kernel::{Edge, Strip};
 use crate::predicates::{ALIGNED_EPS, AREA_EPS, BESIDE_EPS, HEIGHT_EPS, POINT_EPS, V2, twice_area};
+use crate::predicates::{POINT_EPS_X4, POINT_EPS_X8};
 
 /// A point of a face in the coordinates of its edge: `s` along the edge's
 /// axis, `z` the height.
@@ -13,7 +14,7 @@ struct Sz {
 }
 
 fn near(a: Sz, b: Sz) -> bool {
-    (a.s - b.s).abs() <= 4.0 * POINT_EPS && (a.z - b.z).abs() <= 4.0 * HEIGHT_EPS
+    (a.s - b.s).abs() <= POINT_EPS_X4 && (a.z - b.z).abs() <= 4.0 * HEIGHT_EPS
 }
 
 /// The parts of `[lo, hi]` intervals in `keep` not covered by `cut`.
@@ -90,7 +91,7 @@ pub(crate) fn outlines(edge: &Edge, strips: &[&Strip]) -> Vec<Vec<[f64; 3]>> {
     // the pieces nearby, in the order they were made.
     let cell = |p: Sz| {
         (
-            (p.s / (8.0 * POINT_EPS)).floor() as i64,
+            (p.s / POINT_EPS_X8).floor() as i64,
             (p.z / (8.0 * HEIGHT_EPS)).floor() as i64,
         )
     };
@@ -193,7 +194,7 @@ fn tidy(mut ring: Vec<Sz>) -> Vec<Sz> {
 /// chained into outlines. `None` where that gives no simple outlines (a
 /// hole, an open chain, or another area than the pieces have).
 pub fn union(polys: &[Vec<V2>]) -> Option<Vec<Vec<V2>>> {
-    const EPS: f64 = 4.0 * POINT_EPS;
+    const EPS: f64 = POINT_EPS_X4;
     struct On {
         o: V2,
         u: V2,

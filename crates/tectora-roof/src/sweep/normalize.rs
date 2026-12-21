@@ -1,6 +1,7 @@
 //! The clean-up of the front at an event (MODEL-009): sides of no length
 //! go, folded sides close into a top line, touching corners split a loop.
 
+use crate::predicates::POINT_EPS_SQ;
 use crate::predicates::{
     HEIGHT_EPS, POINT_EPS, V2, on_segment, opposite, same_direction, same_point, signed_area,
 };
@@ -205,9 +206,7 @@ impl State {
                 continue;
             }
             self.insert_steps(&mut l);
-            if signed_area(&l.iter().map(|n| n.p).collect::<Vec<_>>()).abs()
-                <= POINT_EPS * POINT_EPS
-            {
+            if signed_area(&l.iter().map(|n| n.p).collect::<Vec<_>>()).abs() <= POINT_EPS_SQ {
                 continue;
             }
             done.push(l);

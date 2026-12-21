@@ -1,6 +1,7 @@
 //! Events of the sweep: the next height something happens at, the
 //! edges woken there and the pockets the front leaves.
 
+use crate::predicates::POINT_EPS_X16;
 use crate::predicates::{HEIGHT_EPS, POINT_EPS, RATE_EPS, V2, meet, on_segment, same_point};
 use crate::profile::Profile;
 
@@ -471,7 +472,7 @@ impl State {
     fn keeps(&mut self, a: usize, e: usize, b: usize, at: V2, z: f64) -> bool {
         let (ea, eb) = (self.edge(a), self.edge(b));
         let on_each_other = (ea.n + eb.n).len() <= crate::predicates::PARALLEL_EPS
-            && (ea.c + eb.c).abs() <= 16.0 * POINT_EPS;
+            && (ea.c + eb.c).abs() <= POINT_EPS_X16;
         if !on_each_other {
             return false;
         }

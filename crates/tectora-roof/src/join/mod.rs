@@ -21,7 +21,8 @@ use crate::geom::boxes::apart;
 pub(crate) use crate::geom::poly::{
     Plane, Poly, Tag, Where, area, clean, clip, common, locate, triangles, without,
 };
-use crate::predicates::{POINT_EPS, V2};
+use crate::predicates::POINT_EPS_X16;
+use crate::predicates::V2;
 use crate::roof::{Line, LineKind, Roof, RoofError, Wall};
 
 pub use cut::FaceCut;
@@ -229,7 +230,7 @@ impl<'a> Joiner<'a> {
                     let one = pb.faces.iter().zip(&pb.boxes).any(|((gplan, gplane), m)| {
                         gplan.len() >= 3
                             && plan.len() >= 3
-                            && !apart(&parts[a].boxes[fi], m, 16.0 * POINT_EPS)
+                            && !apart(&parts[a].boxes[fi], m, POINT_EPS_X16)
                             && one_plane(plane, gplane, gplan[0])
                     });
                     if one {
