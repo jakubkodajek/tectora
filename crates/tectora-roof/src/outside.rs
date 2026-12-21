@@ -779,7 +779,7 @@ fn once_per_plane(cs: &[Cell], e: Vec<Vec<Poly>>) -> Vec<Piece> {
 
 /// The faces of the walls' roof as convex pieces: plane, plan and the eave
 /// of their wall.
-fn below_faces(groups: &[Group], w: &Roof) -> Result<Vec<(Plane, Poly, f64)>, RoofError> {
+fn below_faces(groups: &[Group], w: &Roof) -> Result<Vec<(Plane, Poly, f64, usize)>, RoofError> {
     let eave_of = |label: usize| {
         groups
             .iter()
@@ -787,7 +787,7 @@ fn below_faces(groups: &[Group], w: &Roof) -> Result<Vec<(Plane, Poly, f64)>, Ro
             .and_then(|g| g.profile.first_knot())
             .unwrap_or(f64::NAN)
     };
-    let mut below: Vec<(Plane, Poly, f64)> = Vec::new();
+    let mut below: Vec<(Plane, Poly, f64, usize)> = Vec::new();
     for f in &w.faces {
         let Some(pl) = Plane::of(&f.polygon) else {
             continue;
@@ -796,7 +796,7 @@ fn below_faces(groups: &[Group], w: &Roof) -> Result<Vec<(Plane, Poly, f64)>, Ro
         let plan: Vec<V2> = f.polygon.iter().map(|p| V2::new(p[0], p[1])).collect();
         crate::work::tick(plan.len());
         for t in triangles(&plan, |_| Tag::Inner)? {
-            below.push((pl, t, e));
+            below.push((pl, t, e, f.wall));
         }
     }
     Ok(below)
@@ -866,10 +866,12 @@ fn carry_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, 
                 }
                 // Above every face of the walls' roof under it, and over
                 // one of them (inside the walls), each part once.
-                // Where the walls' roof is the band's plane itself the band
-                // is no band carried over it.
-                for (pl, t, _) in &below {
-                    if one_as_drawn(pl, &band.plane) {
+                // Over the roof beside the end, the faces of the walls' roof
+                // of the wall there; where the band is that roof's own plane
+                // it is no band carried over it.
+                let beside = w.lead.get(groups[if at_end { k } else { h }].lead).copied();
+                for (pl, t, _, wl) in &below {
+                    if one_as_drawn(pl, &band.plane) || Some(*wl) != beside {
                         base = base.iter().flat_map(|x| cut_out(x, t)).collect();
                     } else {
                         base = less_where_above(base, t, pl, &band.plane);
@@ -877,7 +879,7 @@ fn carry_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, 
                 }
                 let mut cand: Vec<Poly> = Vec::new();
                 let mut rest = base;
-                for (_, t, _) in &below {
+                for (_, t, _, _) in &below {
                     crate::work::tick(rest.len());
                     let mut next = Vec::with_capacity(rest.len());
                     for x in rest {
@@ -904,9 +906,9 @@ fn carry_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, 
                 // The sides on the band's wall line, past its end, of the
                 // faces of the walls' roof of its plane.
                 let mut joined_to: Vec<Poly> = Vec::new();
-                for (_, t, _) in below
+                for (_, t, _, _) in below
                     .iter()
-                    .filter(|(pl, _, _)| one_as_drawn(pl, &band.plane))
+                    .filter(|(pl, _, _, _)| one_as_drawn(pl, &band.plane))
                 {
                     let n = t.len();
                     for j in 0..n {
@@ -983,7 +985,7 @@ pub(super) fn roof_direct(groups: &[Group], lead: &[usize]) -> Result<Roof, Roof
     let below = below_faces(groups, &w)?;
     let mut yields: Vec<Poly> = Vec::new();
     for ((_, _, _, _, x), oe) in &carried {
-        for (_, t, e) in &below {
+        for (_, t, e, _) in &below {
             crate::work::tick(t.len());
             if *oe > e + DRAWN_EPS {
                 continue;

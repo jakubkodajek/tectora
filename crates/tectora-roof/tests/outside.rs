@@ -1117,3 +1117,36 @@ fn a_front_beside_joined_wraps_from_the_definition_is_joined_across_their_hips()
     }
     assert!(n > 10, "points of the front's own plane: {n}");
 }
+
+/// `MODEL-017`, scope of the first switch: an L whose inside corner has
+/// eaves 0.5 apart but pitches of 30 and 45 degrees is left to the old
+/// construction until it is decided whether `MODEL-008` asks there on the
+/// wall lines or on the eave lines; with one pitch it is built.
+#[test]
+fn an_inside_corner_of_two_pitches_is_not_built_from_the_definition() {
+    let scope = |pts: &[(f64, f64)], defs: &[(Profile, f64)]| {
+        tectora_roof::outside_pieces(&walls(pts, defs))
+            .unwrap()
+            .is_some()
+    };
+    let l = [
+        (0.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 4.0),
+        (4.0, 4.0),
+        (4.0, 7.0),
+        (0.0, 7.0),
+    ];
+    let defs = |p: f64| {
+        vec![
+            (eave(45.0, 3.0), 0.5),
+            (eave(45.0, 3.5), 0.5),
+            (eave(45.0, 3.0), 0.5),
+            (eave(p, 3.5), 0.5),
+            (eave(45.0, 3.5), 0.5),
+            (eave(45.0, 3.0), 0.5),
+        ]
+    };
+    assert!(scope(&l, &defs(45.0)), "one pitch");
+    assert!(!scope(&l, &defs(30.0)), "two pitches");
+}

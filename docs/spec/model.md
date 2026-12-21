@@ -669,8 +669,9 @@ wall line there (decided 2026-12-21, overhang-build D1; `DEV-001` stays
 declined). At the end of a wall that is not an outside corner (an inside
 corner or a joint in line), where the wall's eave band is higher than the
 walls' roof beside it, the band goes on past the wall's end along its eave
-line, between its wall line and its eave line, over that roof, as long as
-it lies above it, and ends where it meets it (the valley). Over the band
+line, between its wall line and its eave line, over that roof (the faces
+of the walls' roof of the wall beside that end), as long as it lies above
+it, and ends where it meets it (the valley). Over the band
 past the end lie the planes that lie over it in front of the wall (its own,
 and a neighbour's round its other end where that is the lower), each where
 it is the lowest of them; the band is joined to its wall as a Front is
@@ -771,7 +772,10 @@ without length, there is more than one eave height (eaves apart by more
 than `DRAWN_EPS`), no overhang reaches a wall or a facing eave line or the
 strip of a wall facing it (`MODEL-002`'s closure and every touch), and every
 inside corner and joint in line is of the first kind above (eaves apart by
-more than `DRAWN_EPS`, or planes at one height over the corner). Gables with
+more than `DRAWN_EPS`, or planes at one height over the corner) and has
+one pitch (the two walls' profiles alike above their eaves: whether
+`MODEL-008` asks its question on the wall lines or on the eave lines where
+pitches differ and eaves are apart is not decided). Gables with
 an overhang, half-hips, walls without length, leaning walls, priority,
 courtyards, closed or touching recesses, and the joints of the second kind
 above keep the construction of the paragraphs below until their own rule is
@@ -2206,6 +2210,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_strip_against_a_higher_strip_in_line_from_the_definition_has_its_wall_valley`
 - Oracle: `crates/tectora-roof/tests/outside.rs::overlapping_wraps_from_the_definition_give_the_lower_plane`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_front_beside_joined_wraps_from_the_definition_is_joined_across_their_hips`
+- Oracle: `crates/tectora-roof/tests/outside.rs::an_inside_corner_of_two_pitches_is_not_built_from_the_definition`
 
 ### MODEL-018 Several buildings are one roof
 
