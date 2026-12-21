@@ -6,6 +6,7 @@ use crate::model::DEFAULT_MATERIAL;
 use crate::model::{EdgeDef, RoofPart};
 use crate::result::{LineKind, RoofLine};
 
+use super::lines::{against_faces, whole_roof_lines};
 use super::walls::left_out;
 use super::*;
 

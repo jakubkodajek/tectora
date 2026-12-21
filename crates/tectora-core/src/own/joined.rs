@@ -12,14 +12,17 @@ use super::dormer::{
     HOST_PROBE, Host, KEEP_EPS, SIDE_PROBE, SNAP_EPS, STRETCH_EPS, dormer_part, dormer_reach,
     inside_plan, kept_in, piece_plane, wall_plane,
 };
+use super::lines::{
+    JOIN_EPS, ROOF_EPS, Raised, Solid, Under, Wall3, above_roof, against_faces, ends_on_host,
+    face_ends_on_host, facing_ends_as_gutters, on_walls, shared_stretch, whole_and_drawn,
+    whole_lines,
+};
 use super::part::clad_gables;
 use super::walls::{kernel_roof, kernel_walls, left_out, line_out, wall_under};
 use super::{
-    GABLE_EPS, JOIN_EPS, LOST_NEAR, MARKER_EPS, OUTLINE_EPS, Outline, OwnError, ROOF_EPS, Raised,
-    Solid, Under, Wall3, above_roof, against_faces, boxed3, centroid, ends_on_host,
-    face_ends_on_host, facing_ends_as_gutters, hidden_under, merged, on_walls, outlines_of,
-    plan_lost, plan_overlay, plan_union, seamless, shared_stretch, upright_under, whole_and_drawn,
-    whole_lines,
+    GABLE_EPS, LOST_NEAR, MARKER_EPS, OUTLINE_EPS, Outline, OwnError, boxed3, centroid,
+    hidden_under, merged, outlines_of, plan_lost, plan_overlay, plan_union, seamless,
+    upright_under,
 };
 
 /// The roofs of several buildings as one (MODEL-018), with their dormers
