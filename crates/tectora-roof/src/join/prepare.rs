@@ -6,9 +6,10 @@ use crate::geom::poly::{all_without, apart, span};
 use crate::predicates::{AREA_EPS, DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2};
 use crate::roof::RoofError;
 
+use super::Building;
 use super::cut::start;
+use super::hidden::boxed;
 use super::strips::without_narrow_strips;
-use super::{Building, boxed};
 
 /// One building prepared for the join.
 pub(super) struct Part {
