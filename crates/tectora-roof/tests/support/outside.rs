@@ -4,6 +4,13 @@
 //! segments, eave heights, profiles, overhangs), read from the kernel's
 //! input type. `behind` is the one hook for roofs that are not plates:
 //! whether a wall carries its own plane just inside its wall line.
+//! It follows the decisions of 2026-12-21 (overhang R1, R4, R5, R7, R8): a
+//! Wrap lies in front of the neighbour's run in line, the lower of two Wraps
+//! over each other is the candidate, rule 1 asks of the eave of the
+//! overhang a candidate lies in, a joined Wrap joins the Front it lies
+//! beside across their level line, nothing is joined through a point, and
+//! "one plane" is one gradient. A band carried past its wall's end lies over
+//! the walls' roof, inside the walls, where this oracle does not look.
 #![allow(dead_code)]
 
 use tectora_roof::{Roof, Wall};
@@ -119,6 +126,52 @@ pub fn one(a: &W, b: &W) -> bool {
         .all(|&d| (a.z(pt(d)) - b.z(pt(d))).abs() <= 1e-6)
 }
 
+/// From wall i toward its `end` (0 start, 1 end) along the walls of its run
+/// in line with it: the walls passed (i first) and the neighbour round the
+/// outside corner there, if the run ends in one.
+fn along(ws: &[W], i: usize, end: usize) -> (Vec<usize>, Option<usize>) {
+    let n = ws.len();
+    let step = |x: usize| {
+        if end == 1 {
+            (x + 1) % n
+        } else {
+            (x + n - 1) % n
+        }
+    };
+    let mut line = vec![i];
+    loop {
+        let last = *line.last().unwrap();
+        let next = step(last);
+        match ws[last].turn[end] {
+            Turn::Convex => return (line, (next != i).then_some(next)),
+            Turn::Line if next != i && !line.contains(&next) && one(&ws[last], &ws[next]) => {
+                line.push(next)
+            }
+            _ => return (line, None),
+        }
+    }
+}
+
+/// The walls in front of which wall i's plane wraps round the outside
+/// corner at its `end`: the neighbour and the walls of its run in line
+/// beyond it, each with the run's far neighbour round an outside corner
+/// (whose plane wraps in from the other side).
+fn wrapped(ws: &[W], i: usize, end: usize) -> Vec<(usize, Option<usize>)> {
+    let Some(k) = (ws[i].turn[end] == Turn::Convex).then(|| {
+        let n = ws.len();
+        if end == 1 {
+            (i + 1) % n
+        } else {
+            (i + n - 1) % n
+        }
+    }) else {
+        return Vec::new();
+    };
+    let (line, far) = along(ws, k, end);
+    let far = far.filter(|&j| j != i);
+    line.into_iter().map(|t| (t, far)).collect()
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Zone {
     Front,
@@ -162,37 +215,41 @@ pub fn zone(ws: &[W], i: usize, p: (f64, f64)) -> Option<Zone> {
         }
     }
     if d > 0.0 {
-        for (end, k) in ends {
-            if w.turn[end] != Turn::Convex {
-                continue;
-            }
-            let o = &ws[k];
-            if o.gable || o.v <= 0.0 {
-                continue;
-            }
-            let (sk, dk) = (o.s(p), o.d(p));
-            if sk >= 0.0 && sk <= o.len && dk <= 0.0 && dk >= -o.v && w.z(p) < o.z(p) - TZ {
-                return Some(Zone::Wrap(k));
+        for end in [0, 1] {
+            for (k, _) in wrapped(ws, i, end) {
+                let o = &ws[k];
+                if o.gable || o.v <= 0.0 {
+                    continue;
+                }
+                let (sk, dk) = (o.s(p), o.d(p));
+                if sk >= 0.0 && sk <= o.len && dk <= 0.0 && dk >= -o.v && w.z(p) < o.z(p) - TZ {
+                    return Some(Zone::Wrap(k));
+                }
             }
         }
     }
     None
 }
 
+/// The wall whose overhang the candidate of wall i over p lies in: its own,
+/// or for a Wrap the neighbour's (rule 1 asks of that overhang's eave).
+fn over_e(ws: &[W], i: usize, p: (f64, f64)) -> f64 {
+    match zone(ws, i, p) {
+        Some(Zone::Wrap(k)) => ws[k].e,
+        _ => ws[i].e,
+    }
+}
+
 /// Whether, round an outside corner, the plane of a neighbour of wall i is
 /// lower than wall i's own over q behind that neighbour's wall line: then
 /// the neighbour's plane, not i's, is the candidate in front of i there.
 fn lower_neighbour(ws: &[W], i: usize, q: (f64, f64)) -> bool {
-    let n = ws.len();
     let w = &ws[i];
-    [(0, (i + n - 1) % n), (1, (i + 1) % n)]
-        .into_iter()
-        .any(|(end, k)| {
-            w.turn[end] == Turn::Convex
-                && !ws[k].gable
-                && ws[k].d(q) > 0.0
-                && ws[k].z(q) < w.z(q) - TZ
-        })
+    [0, 1].into_iter().any(|end| {
+        along(ws, i, end)
+            .1
+            .is_some_and(|k| !ws[k].gable && ws[k].d(q) > 0.0 && ws[k].z(q) < w.z(q) - TZ)
+    })
 }
 
 /// Whether the plane of wall i is a candidate over the outside point p:
@@ -202,21 +259,39 @@ pub fn candidate(ws: &[W], i: usize, p: (f64, f64)) -> bool {
     match zone(ws, i, p) {
         Some(Zone::Front) => !lower_neighbour(ws, i, p),
         Some(Zone::Corner(k)) => ws[k].gable || ws[k].z(p) >= ws[i].z(p) - TZ,
-        Some(Zone::Wrap(_)) => true,
+        // Where the wraps of both ends of a run lie over each other in
+        // front of it, only the lower is a candidate, whatever the eaves.
+        Some(Zone::Wrap(k)) => !(0..ws.len()).any(|j| {
+            j != i
+                && !ws[j].gable
+                && zone(ws, j, p) == Some(Zone::Wrap(k))
+                && ws[j].z(p) < ws[i].z(p) - TZ
+        }),
         None => false,
     }
 }
 
+/// The rise per run of wall i's plane over p (its profile's pitch there).
+fn rise(w: &W, p: (f64, f64)) -> f64 {
+    let h = 1e-4;
+    let q = (p.0 - w.n.0 * h, p.1 - w.n.1 * h);
+    (w.z(q) - w.z(p)) / h
+}
+
 /// Whether candidate plane i over p is free under the surface plane m:
-/// rule 1 asks only of a surface above it whose eave is not higher by more
-/// than `DRAWN_EPS`, and parallel planes within `DRAWN_EPS` are one plane.
+/// rule 1 asks only of a surface above it whose eave (that of the overhang
+/// it lies in) is not higher by more than `DRAWN_EPS`, and planes of one
+/// gradient (pitch and direction) within `DRAWN_EPS` are one plane.
 fn under(ws: &[W], i: usize, m: usize, p: (f64, f64)) -> bool {
     let (w, o) = (&ws[i], &ws[m]);
-    if m == i || o.e > w.e + DRAWN_EPS {
+    if m == i || over_e(ws, m, p) > w.e + DRAWN_EPS {
         return false;
     }
     let dz = o.z(p) - w.z(p);
-    dz > TZ && !(dz <= DRAWN_EPS * 1.5 && (o.n.0 * w.n.0 + o.n.1 * w.n.1) > 0.999)
+    // One plane as drawn: the same gradient (to the kernel's `SEAM_EPS`).
+    let (ro, rw) = (rise(o, p), rise(w, p));
+    let parallel = (o.n.0 * ro - w.n.0 * rw).hypot(o.n.1 * ro - w.n.1 * rw) <= 1e-4;
+    dz > TZ && !(dz <= DRAWN_EPS * 1.5 && parallel)
 }
 /// Whether p lies inside the polygon q (plan).
 pub fn inside(q: &[(f64, f64)], p: (f64, f64)) -> bool {
@@ -305,7 +380,10 @@ pub const UNDECIDED: &str = "the roof outside the walls is not decided";
 /// A node passes the flood only if none of its eight neighbours is a
 /// blocked candidate of the run, so pieces that touch in a point are not
 /// joined (the lattice's stand-in for a shared side at least `BESIDE_EPS`
-/// long). `T` is antitone: from `E0 = {}` the even rounds rise and the odd
+/// long; diagonally only where one of the two nodes between is free). A
+/// free Front beside a joined Wrap in front of its wall seeds its run's
+/// flood too, and the floods repeat until nothing more is joined. `T` is
+/// antitone: from `E0 = {}` the even rounds rise and the odd
 /// ones fall; where they meet the roof is decided, otherwise the oracle
 /// panics with `UNDECIDED`.
 pub fn grid_layers(
@@ -341,8 +419,16 @@ pub fn grid_layers_on(
             }
         }
     }
-    // A lattice of about 0.033 m: three nodes per grid step of 0.1 m.
-    let r = ((step / lattice).round() as usize).max(1);
+    // A lattice of about `lattice` (0.034 m: three nodes per grid step of
+    // 0.1 m), and fine enough for two nodes across the narrowest overhang,
+    // so a Corner zone of 1 cm is seen.
+    let vmin = ws
+        .iter()
+        .filter(|w| !w.gable && w.v > 1e-9)
+        .map(|w| w.v)
+        .fold(f64::INFINITY, f64::min);
+    let lattice = lattice.min(vmin / 2.0);
+    let r = ((step / lattice).ceil() as usize).max(1);
     let (fx, fy) = (nx * r, ny * r);
     let nodes = fx * fy;
     let (dx, dy) = (step * 1.0731 / r as f64, step / r as f64);
@@ -357,6 +443,7 @@ pub fn grid_layers_on(
         vec![0usize],
         Vec::new(),
     );
+    let (mut wrap_of, mut front): (Vec<Option<usize>>, Vec<bool>) = (Vec::new(), Vec::new());
     for c in 0..nodes {
         let p = pt(c);
         if !inside(&pts, p) {
@@ -371,7 +458,13 @@ pub fn grid_layers_on(
                 // overhang, whose Corner zone has no width, next to its
                 // wall line beyond the corner in its Wrap.
                 let near = w.d(p).abs() <= dx.max(dy) * 1.01;
-                seed.push(match zone(&ws, i, p) {
+                let z = zone(&ws, i, p);
+                wrap_of.push(match z {
+                    Some(Zone::Wrap(k)) => Some(k),
+                    _ => None,
+                });
+                front.push(z == Some(Zone::Front));
+                seed.push(match z {
                     Some(Zone::Front) => near && behind(i, w.foot(p)),
                     Some(Zone::Wrap(_)) => near && w.v <= 1e-9,
                     _ => false,
@@ -423,6 +516,15 @@ pub fn grid_layers_on(
         }
         false
     };
+    let next4 = |c: usize| {
+        let (ix, iy) = (c / fy, c % fy);
+        [
+            (ix > 0).then(|| c - fy),
+            (ix + 1 < fx).then(|| c + fy),
+            (iy > 0).then(|| c - 1),
+            (iy + 1 < fy).then(|| c + 1),
+        ]
+    };
     // One round: the surfaces `e` (per candidate) to those of the next.
     let mut gs = vec![0u8; nodes];
     let mut core = vec![false; nodes];
@@ -432,50 +534,80 @@ pub fn grid_layers_on(
             .map(|k| !blockers[boff[k]..boff[k + 1]].iter().any(|&m| e[m]))
             .collect();
         let mut out = vec![false; total];
-        for (ri, &g) in runs.iter().enumerate() {
-            let list = &run_nodes[ri];
-            // 0 no candidate of the run, 1 blocked, 2 free
-            for &c in list {
-                gs[c] = (off[c]..off[c + 1])
-                    .filter(|&k| grp[wall[k]] == g)
-                    .map(|k| if free[k] { 2 } else { 1 })
-                    .max()
-                    .unwrap_or(0);
-            }
-            for &c in list {
-                core[c] = gs[c] == 2 && !around(c, &mut |q| gs[q] == 1);
-                jn[c] = (off[c]..off[c + 1]).any(|k| grp[wall[k]] == g && seed[k] && free[k]);
-            }
-            let mut stack: Vec<usize> = list.iter().copied().filter(|&c| jn[c]).collect();
-            while let Some(c) = stack.pop() {
-                let (ix, iy) = (c / fy, c % fy);
-                let next = [
-                    (ix > 0).then(|| c - fy),
-                    (ix + 1 < fx).then(|| c + fy),
-                    (iy > 0).then(|| c - 1),
-                    (iy + 1 < fy).then(|| c + 1),
-                ];
-                for c2 in next.into_iter().flatten() {
-                    if core[c2] && !jn[c2] {
-                        jn[c2] = true;
-                        stack.push(c2);
-                    }
+        // The runs' floods, again while a joined Wrap joins the Front of the
+        // wall it lies in front of across their level line (the hip
+        // continued).
+        loop {
+            let before = out.iter().filter(|&&x| x).count();
+            for (ri, &g) in runs.iter().enumerate() {
+                let list = &run_nodes[ri];
+                // 0 no candidate of the run, 1 blocked, 2 free
+                for &c in list {
+                    gs[c] = (off[c]..off[c + 1])
+                        .filter(|&k| grp[wall[k]] == g)
+                        .map(|k| if free[k] { 2 } else { 1 })
+                        .max()
+                        .unwrap_or(0);
                 }
-            }
-            for &c in list {
-                let j = jn[c] || (gs[c] == 2 && around(c, &mut |q| jn[q] && core[q]));
-                if j {
-                    for k in off[c]..off[c + 1] {
-                        if grp[wall[k]] == g && free[k] {
-                            out[k] = true;
+                let hip = |c: usize, k: usize, out: &[bool]| {
+                    front[k]
+                        && std::iter::once(Some(c)).chain(next4(c)).flatten().any(|q| {
+                            (off[q]..off[q + 1]).any(|m| out[m] && wrap_of[m] == Some(wall[k]))
+                        })
+                };
+                for &c in list {
+                    core[c] = gs[c] == 2 && !around(c, &mut |q| gs[q] == 1);
+                    jn[c] = (off[c]..off[c + 1])
+                        .any(|k| grp[wall[k]] == g && free[k] && (seed[k] || hip(c, k, &out)));
+                }
+                let mut stack: Vec<usize> = list.iter().copied().filter(|&c| jn[c]).collect();
+                while let Some(c) = stack.pop() {
+                    for c2 in next4(c).into_iter().flatten() {
+                        if core[c2] && !jn[c2] {
+                            jn[c2] = true;
+                            stack.push(c2);
                         }
                     }
                 }
+                // A free node beside a joined one is joined too: across a
+                // side, or diagonally where one of the two nodes between is
+                // free, never through a point alone.
+                let beside = |c: usize| {
+                    let (ix, iy) = ((c / fy) as i64, (c % fy) as i64);
+                    let at = |x: i64, y: i64| {
+                        (x >= 0 && y >= 0 && (x as usize) < fx && (y as usize) < fy)
+                            .then(|| x as usize * fy + y as usize)
+                    };
+                    let joined = |q: Option<usize>| q.is_some_and(|q| jn[q] && core[q]);
+                    let open = |q: Option<usize>| q.is_some_and(|q| gs[q] == 2);
+                    [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                        .iter()
+                        .any(|&(ax, ay)| joined(at(ix + ax, iy + ay)))
+                        || [(1, 1), (1, -1), (-1, 1), (-1, -1)]
+                            .iter()
+                            .any(|&(ax, ay)| {
+                                joined(at(ix + ax, iy + ay))
+                                    && (open(at(ix + ax, iy)) || open(at(ix, iy + ay)))
+                            })
+                };
+                for &c in list {
+                    let j = jn[c] || (gs[c] == 2 && beside(c));
+                    if j {
+                        for k in off[c]..off[c + 1] {
+                            if grp[wall[k]] == g && free[k] {
+                                out[k] = true;
+                            }
+                        }
+                    }
+                }
+                for &c in list {
+                    gs[c] = 0;
+                    core[c] = false;
+                    jn[c] = false;
+                }
             }
-            for &c in list {
-                gs[c] = 0;
-                core[c] = false;
-                jn[c] = false;
+            if out.iter().filter(|&&x| x).count() == before {
+                break;
             }
         }
         out

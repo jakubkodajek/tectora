@@ -2217,6 +2217,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_inside_corner_of_two_pitches_is_not_built_from_the_definition`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_wrap_from_the_definition_lies_in_front_of_its_neighbours_run`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_strip_on_a_carried_stretch_shorter_than_drawn_is_not_roofed_from_the_definition`
+- Oracle: `crates/tectora-roof/tests/outside.rs::wraps_past_a_corner_from_the_definition_agree_with_the_oracle`
 
 ### MODEL-018 Several buildings are one roof
 

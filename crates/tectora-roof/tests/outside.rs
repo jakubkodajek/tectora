@@ -175,13 +175,13 @@ fn a_strip_cut_off_from_its_fall_lines_is_joined_along_its_run() {
 /// Corner zone of walls 2 and 3 on `[1, 2] x [-1.01, -1]` (wall 3's overhang
 /// 0.01; wall 2's plane is the lower there but for a triangle of 0.00005
 /// m²), which cuts every fall line of wall 1 with `x` in `[1, 2]`. The
-/// piece `[1, 2] x [-1.5, -1.01]` beyond, 0.49 m², is joined through wall
-/// 0's strip, where rule 1 holds. By hand: the kernel's 131.525625, which
-/// agrees with the definition at every grid point but this piece, plus
-/// `0.49·√2`: 132.218590; roofed twice 0.01495 as before. (Math review
-/// own-core-50 gives 132.223241, step 1's roof, with `0.4933` m² for the
-/// piece; the grid of 0.02 m it was checked on does not see the strip of
-/// 0.01.)
+/// piece beyond, about `[1, 2] x [-1.5, -1.01]`, is joined through wall
+/// 0's strip, where rule 1 holds. The definition's exact polygons give
+/// 132.223311 and roofed twice 0.015000 (math review own-core-52, decided
+/// 2026-12-21, overhang R7), the kernel's figures; the earlier hand figure
+/// 132.218590 / 0.01495 took the piece as 0.49 m² and missed the Corner
+/// zone of 0.01. The oracle's grid of 0.01 m reads 132.29 / 0.0149, within
+/// its 0.1 / 0.01.
 #[test]
 fn a_piece_behind_a_corner_triangle_is_joined_through_the_wall_beside_it() {
     let pts = [
@@ -203,7 +203,7 @@ fn a_piece_behind_a_corner_triangle_is_joined_through_the_wall_beside_it() {
     let over = [
         1.5, 1.5, 1.5, 0.01, 1.5, 0.01, 0.8, 0.01, 0.0, 0.0, 0.0, 1.5, 1.5, 0.0,
     ];
-    definition_gives("0/9/3340", &pts, &plate(&over), 132.218590, 0.01495);
+    definition_gives("0/9/3340", &pts, &plate(&over), 132.223311, 0.015000);
 }
 
 /// Generated plate 1/9/263. Walls 5 and 6 (`(10,5)-(10,8)`, eave 4.5,
@@ -1237,5 +1237,60 @@ fn a_strip_on_a_carried_stretch_shorter_than_drawn_is_not_roofed_from_the_defini
         r.under_overhangs.abs() < 1e-9,
         "twice {}",
         r.under_overhangs
+    );
+}
+
+/// The oracle on roofs of two pitches whose wraps go past a corner: the
+/// bay with overlapping wraps (`MODEL-017`: the lower of two wraps, and its
+/// front joined across their hips) and the wrap in front of a neighbour's
+/// run. On these every wall carries its plane just
+/// inside its wall line where its strip meets it, so `behind` is true.
+#[test]
+fn wraps_past_a_corner_from_the_definition_agree_with_the_oracle() {
+    let check = |name: &str, pts: &[(f64, f64)], defs: &[(Profile, f64)]| {
+        let input = walls(pts, defs);
+        let r = direct(name, pts, defs);
+        let diff = outside::differences(&input, &r, &|_, _| true, 0.1, 2e-5);
+        assert!(
+            diff.is_empty(),
+            "{name}: {} grid points differ outside the walls, first {:?}",
+            diff.len(),
+            &diff[..diff.len().min(4)]
+        );
+    };
+    let bay = [
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (3.0, -1.0),
+        (6.0, -1.0),
+        (6.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 8.0),
+        (0.0, 8.0),
+    ];
+    check(
+        "overlapping wraps",
+        &bay,
+        &[
+            (eave(45.0, 3.5), 0.5),
+            (eave(45.0, 4.0), 0.5),
+            (eave(60.0, 4.0), 2.5),
+            (eave(60.0, 4.05), 0.5),
+            (eave(60.0, 3.5), 0.5),
+            (eave(45.0, 3.0), 0.5),
+            (eave(45.0, 3.5), 0.5),
+            (eave(45.0, 3.0), 0.5),
+        ],
+    );
+    check(
+        "wrap along a run",
+        &[(0.0, 0.0), (8.0, 0.0), (8.0, 6.0), (7.9, 6.0), (0.0, 6.0)],
+        &[
+            (eave(45.0, 3.0), 0.5),
+            (eave(30.0, 3.0), 0.5),
+            (eave(45.0, 3.0), 0.5),
+            (eave(45.0, 3.1), 0.4),
+            (eave(30.0, 3.0), 0.5),
+        ],
     );
 }
