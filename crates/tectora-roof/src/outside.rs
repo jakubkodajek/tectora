@@ -886,10 +886,12 @@ fn without_overhang(groups: &[Group], w: &Roof) -> Vec<usize> {
 /// outside the walls, named by what is across them (`MODEL-010`).
 fn lines(groups: &[Group], w: &Roof, outside: &[Part], faces: &[Face]) -> Vec<Line> {
     let walls: Vec<V2> = groups.iter().map(|g| g.a).collect();
+    // On the line of a wall, also past its ends: a line of the walls'
+    // roof along a cheek top may run on past the wall it stands on.
     let on_wall_line = |p: V2, q: V2| {
         groups.iter().any(|g| {
-            segment_distance(p, g.a, g.b) <= 16.0 * POINT_EPS
-                && segment_distance(q, g.a, g.b) <= 16.0 * POINT_EPS
+            let off = |x: V2| g.u.cross(x - g.a).abs();
+            off(p) <= 16.0 * POINT_EPS && off(q) <= 16.0 * POINT_EPS
         })
     };
     let mut out: Vec<Line> = Vec::new();

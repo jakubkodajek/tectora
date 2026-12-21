@@ -777,3 +777,60 @@ fn a_hip_continued_outside_the_walls_from_the_definition_is_one_line() {
     );
     assert_eq!(hips.len(), 4, "hips {hips:?}");
 }
+
+/// Whether the plan point `p` lies inside the polygon `q`, more than `eps`
+/// from each of its sides.
+fn well_inside(q: &[[f64; 3]], p: (f64, f64), eps: f64) -> bool {
+    let n = q.len();
+    let mut inside = false;
+    for k in 0..n {
+        let (a, b) = (q[k], q[(k + 1) % n]);
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let l2 = dx * dx + dy * dy;
+        let t = (((p.0 - a[0]) * dx + (p.1 - a[1]) * dy) / l2).clamp(0.0, 1.0);
+        if (p.0 - a[0] - t * dx).hypot(p.1 - a[1] - t * dy) <= eps {
+            return false;
+        }
+        if (a[1] > p.1) != (b[1] > p.1) && p.0 < a[0] + (p.1 - a[1]) / (b[1] - a[1]) * dx {
+            inside = !inside;
+        }
+    }
+    inside
+}
+
+/// An L whose east wing's west wall `(6,4)-(6,12)` stands higher (eave 3.1,
+/// overhang 0.3) than the rest (eave 2.5, overhang 0.5 on the south wall,
+/// none elsewhere), all at 45 degrees. The walls' roof has the top of that
+/// wall's cheek beside the inside corner, where its plane `9.4 - x` lies over
+/// the south wing's `6.5 - y` up to their level line at `y = 3.1`; from
+/// `y = 4` on the outside piece goes on from the wall line over its whole
+/// length, so no eave lies along it there: an eave is an edge of a face,
+/// never a line through the middle of one (`MODEL-010`).
+#[test]
+fn a_cheek_top_from_the_definition_ends_at_its_walls_end() {
+    let pts = [
+        (0.0, 0.0),
+        (12.0, 0.0),
+        (12.0, 4.0),
+        (6.0, 4.0),
+        (6.0, 12.0),
+        (0.0, 12.0),
+    ];
+    let defs = [
+        (eave(45.0, 2.5), 0.5),
+        (eave(45.0, 2.5), 0.0),
+        (eave(45.0, 2.5), 0.0),
+        (eave(45.0, 3.1), 0.3),
+        (eave(45.0, 2.5), 0.0),
+        (eave(45.0, 2.5), 0.0),
+    ];
+    let r = direct("L with a higher wing", &pts, &defs);
+    for l in &r.lines {
+        let mid = ((l.a[0] + l.b[0]) / 2.0, (l.a[1] + l.b[1]) / 2.0);
+        let through = r.faces.iter().any(|f| well_inside(&f.polygon, mid, 1e-3));
+        assert!(
+            !(l.kind == tectora_roof::LineKind::Eave && through),
+            "an eave through a face: {l:?}"
+        );
+    }
+}
