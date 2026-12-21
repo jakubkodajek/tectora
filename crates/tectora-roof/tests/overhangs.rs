@@ -3743,41 +3743,64 @@ fn two_runs_passed_exactly_in_one_line_both_come_in_on_their_wall_line() {
     rep.finish("two_runs_passed_exactly_in_one_line_both_come_in_on_their_wall_line");
 }
 
-/// A roof whose own planes do not bound it over their wall lines is
-/// refused by name (MODEL-017): every plane is swept in from its eave
-/// line, so just inside an eave wall's line no face is above that wall's
-/// own plane. Two plates of the mechanism table, 45 degrees, every eave
-/// at `6 - overhang`, so every plane is at 6 on its wall line and the roof
-/// inside the walls is the roof of the walls without their overhangs.
+/// The two plates of the mechanism table whose own planes the sweep does
+/// not bring in over their wall lines (it refuses them, "the roof is above
+/// a wall's own plane over its wall line"), as the definition outside the
+/// walls gives them (`MODEL-017`; decided 2026-12-21, overhang direct4 D1,
+/// math review own-core-54 MATH-001: the expectation was the walls' roof
+/// without overhangs, valleys `3·√3` and `2·√3`, or the refusal). 45
+/// degrees, every eave at `6 - overhang`, so every plane is at 6 on its
+/// wall line and the roof inside the walls is `6 +` the distance to the
+/// outline.
 ///
 /// One (1/9/2905): a house `[0, 8] x [0, 6]` with an east bay `[8, 9] x
 /// [0.5, 3.5]`, overhangs from `(0, 0)` anticlockwise 0.5, 1.5, 1.5, 0,
-/// 1.5, 0.8, 0, 0.01, 0. By hand: the house ridge `y = 3` from `x` 3 to 5
+/// 1.5, 0.8, 0, 0.01, 0. Inside: the house ridge `y = 3` from `x` 3 to 5
 /// at 9; the bay's sides `5.5 + y` and `9.5 - y` close at `y = 2`, `z =
-/// 7.5`, from the front's hips at `x = 7.5` to the house's east plane
-/// `14 - x` at `x = 6.5`: ridge 1; valleys from `(8, 0.5, 6)` and `(8,
-/// 3.5, 6)` to `(6.5, 2, 7.5)`, `1.5·√3` each. The kernel gave the
-/// valleys `1.75·√3` in all, the bay's south side losing its side to the
-/// overhangs before its plane was over its wall line.
+/// 7.5`, from the front's hips at `x = 7.5` to the house's east plane `14 -
+/// x` at `x = 6.5`: ridges 3; valleys from `(8, 0.5, 6)` and `(8, 3.5, 6)`
+/// to `(6.5, 2, 7.5)`, `1.5·√3` each. Outside: the strip of `(8,0)-(8,0.5)`
+/// (plane `14 - x`, eave 4.5) and the bay's south strip (`5.5 + y`, eave
+/// 4.5) meet on their level line `(8, 0.5)-(9, -0.5)`, `√3`, and the bay's
+/// north strip (`9.5 - y`, eave 4.5) and the strip of `(8,3.5)-(8,4.5)`
+/// (`14 - x`, eave 5.2) on `(8, 3.5)-(8.8, 4.3)`, `0.8·√3`:
+/// valleys `4.8·√3`; hips `15.5·√3`; eaves 28.2; verges `4.32·√2`;
+/// `WallValley` `1.5·√2`; plan `51` inside and `7.06` outside with `0.48`
+/// roofed twice: area `58.06·√2 = 82.109239`. Rule 2 drops the part
+/// `[9, 9.5] x [0, 0.5]` of the strip of `(8,0)-(8,0.5)`, which rule 1
+/// keeps: the definition leaves the roof undecided (D3a), so `roof()` keeps
+/// the sweep's refusal (the next test); here the definition's figures,
+/// `Path::Undecided`.
 ///
 /// Two (0/3/1466): a house `[0, 10] x [0, 6]` with an east wing `[10,
 /// 13] x [0.5, 2.5]`, the house's east wall split at `(10, 0.25)`;
-/// overhangs 0, 1.5, 0, 0.5, 1.5, 1.5, 0.5, 0.01, 0.5. By hand: the house
-/// ridge `y = 3` from `x` 3 to 7 at 9; the wing's ridge `y = 1.5` at 7
-/// from its front's hips at `x = 12` to the house's east plane `16 - x`
-/// at `x = 9`, 3 long; valleys from `(10, 0.5, 6)` and `(10, 2.5, 6)` to
-/// `(9, 1.5, 7)`, `√3` each. The kernel gave ridges of 7.25, the wing's
-/// south wall waiting and never coming in.
+/// overhangs 0, 1.5, 0, 0.5, 1.5, 1.5, 0.5, 0.01, 0.5. Inside: the house
+/// ridge `y = 3` from `x` 3 to 7 at 9; the wing's ridge `y = 1.5` at 7 from
+/// its front's hips at `x = 12` to the house's east plane `16 - x` at `x =
+/// 9`, 3 long: ridges 7; valleys from `(10, 0.5, 6)` and `(10, 2.5, 6)` to
+/// `(9, 1.5, 7)`, `√3` each, and outside `0.75·√3`: `2.75·√3`; hips
+/// `16.02·√3`; eaves 41.04; `WallValley` 2.724874; verges `4.23·√2` and the
+/// side `y = 0.25`, `x` 10.25 to 11.5 of the strip of `(10,0)-(10,0.25)`
+/// under the wing's south strip, `1.25·√2` (a covered sloping side is a
+/// verge, D2): `5.48·√2`; plan `66` inside and `17.01625` outside with
+/// `0.90625` roofed twice: area `83.01625·√2 = 117.402707`. `roof()` builds
+/// it from the definition.
 ///
-/// Either roof is the walls' roof or it is refused by that name, in
-/// every pose.
+/// In every pose (drawn, mirrored, turned; from every wall).
 #[test]
-fn a_roof_above_a_walls_own_plane_over_its_wall_line_is_refused() {
-    let r3 = 3f64.sqrt();
-    // The outline, its overhangs, the house ridge at 9, the low ridge,
-    // its height, the valleys.
-    type Bay = (&'static str, Vec<(f64, f64)>, Vec<f64>, f64, f64, f64, f64);
-    let cases: [Bay; 2] = [
+fn a_roof_the_sweep_refuses_is_built_from_the_definition() {
+    use tectora_roof::{Path, roof_with};
+    let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
+    // The outline, its overhangs, the path (`None`: `roof()`), area,
+    // twice, and the lines: ridge, hip, valley, eave, wall valley, verges.
+    type Plate = (
+        &'static str,
+        Vec<(f64, f64)>,
+        Vec<f64>,
+        Option<Path>,
+        [f64; 8],
+    );
+    let cases: [Plate; 2] = [
         (
             "bay 1/9/2905",
             vec![
@@ -3792,10 +3815,17 @@ fn a_roof_above_a_walls_own_plane_over_its_wall_line_is_refused() {
                 (0.0, 6.0),
             ],
             vec![0.5, 1.5, 1.5, 0.0, 1.5, 0.8, 0.0, 0.01, 0.0],
-            2.0,
-            1.0,
-            7.5,
-            3.0 * r3,
+            Some(Path::Undecided),
+            [
+                82.109239,
+                0.48,
+                3.0,
+                15.5 * r3,
+                4.8 * r3,
+                28.2,
+                1.5 * r2,
+                4.32 * r2,
+            ],
         ),
         (
             "wing 0/3/1466",
@@ -3811,15 +3841,21 @@ fn a_roof_above_a_walls_own_plane_over_its_wall_line_is_refused() {
                 (0.0, 6.0),
             ],
             vec![0.0, 1.5, 0.0, 0.5, 1.5, 1.5, 0.5, 0.01, 0.5],
-            4.0,
-            3.0,
-            7.0,
-            2.0 * r3,
+            None,
+            [
+                117.402707,
+                0.90625,
+                7.0,
+                16.02 * r3,
+                2.75 * r3,
+                41.04,
+                2.724874,
+                5.48 * r2,
+            ],
         ),
     ];
-    let above = "the roof is above a wall's own plane over its wall line";
     let mut r = Report::default();
-    for (name, pts, over, house, low, z, valley) in &cases {
+    for (name, pts, over, path, fig) in &cases {
         let n = pts.len();
         let defs: Vec<_> = over.iter().map(|o| (eave(45.0, 6.0 - o), *o)).collect();
         let mirrored: Vec<(f64, f64)> = (0..n)
@@ -3836,29 +3872,95 @@ fn a_roof_above_a_walls_own_plane_over_its_wall_line_is_refused() {
                 let mut c = Case::new(format!("{name} {hand} from wall {start}"));
                 let mut ws = walls(pts, defs);
                 ws.rotate_left(start);
-                match roof(&ws) {
+                let got = match path {
+                    None => roof(&ws),
+                    Some(p) => roof_with(&ws, *p),
+                };
+                match got {
                     Ok(got) => {
-                        c.len(&got, Ridge, house + low);
-                        c.len(&got, Valley, *valley);
+                        c.eq("area", got.area(), fig[0]);
+                        c.eq("twice", got.under_overhangs, fig[1]);
+                        c.len(&got, Ridge, fig[2]);
+                        c.len(&got, Hip, fig[3]);
+                        c.len(&got, Valley, fig[4]);
+                        c.len(&got, Eave, fig[5]);
+                        c.len(&got, WallValley, fig[6]);
+                        c.eq(
+                            "verges",
+                            got.length(VergeLeft)
+                                + got.length(VergeRight)
+                                + got.length(VergeOblique),
+                            fig[7],
+                        );
+                        c.only(
+                            &got,
+                            &[
+                                Ridge,
+                                Hip,
+                                Valley,
+                                Eave,
+                                WallValley,
+                                VergeLeft,
+                                VergeRight,
+                                VergeOblique,
+                            ],
+                        );
                         c.eq("ridge z", max_z(&got), 9.0);
-                        let at = |z: f64| {
-                            got.lines
-                                .iter()
-                                .filter(|l| l.kind == Ridge && (l.a[2] - z).abs() < 1e-6)
-                                .map(|l| l.length())
-                                .sum::<f64>()
-                        };
-                        c.eq("ridge at 9", at(9.0), *house);
-                        c.eq("low ridge", at(*z), *low);
                     }
-                    Err(tectora_roof::RoofError::NotCovered(s)) if s == above => {}
                     Err(e) => c.eq(&format!("{e:?}"), 1.0, 0.0),
                 }
                 r.add(c);
             }
         }
     }
-    r.finish("a_roof_above_a_walls_own_plane_over_its_wall_line_is_refused");
+    r.finish("a_roof_the_sweep_refuses_is_built_from_the_definition");
+}
+
+/// A roof above a wall's own plane over its wall line is never given
+/// silently: where the definition leaves it undecided as well (1/9/2905
+/// above: rule 2 drops a part of a declared overhang that rule 1 keeps,
+/// `MODEL-017` D3a), `roof()` refuses it by the sweep's name, in every pose.
+#[test]
+fn a_roof_above_a_walls_own_plane_the_definition_leaves_undecided_is_refused() {
+    let pts = [
+        (0.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 0.5),
+        (9.0, 0.5),
+        (9.0, 3.5),
+        (8.0, 3.5),
+        (8.0, 4.5),
+        (8.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let over = [0.5, 1.5, 1.5, 0.0, 1.5, 0.8, 0.0, 0.01, 0.0];
+    let n = pts.len();
+    let defs: Vec<_> = over.iter().map(|o| (eave(45.0, 6.0 - o), *o)).collect();
+    let mirrored: Vec<(f64, f64)> = (0..n)
+        .map(|i| (-pts[n - 1 - i].0, pts[n - 1 - i].1))
+        .collect();
+    let mdefs: Vec<_> = (0..n).map(|i| defs[(2 * n - 2 - i) % n].clone()).collect();
+    let turned: Vec<(f64, f64)> = pts.iter().map(|p| (-p.1, p.0)).collect();
+    let above = "the roof is above a wall's own plane over its wall line";
+    let mut r = Report::default();
+    for (hand, pts, defs) in [
+        ("drawn", &pts[..], &defs),
+        ("mirrored", &mirrored[..], &mdefs),
+        ("turned", &turned[..], &defs),
+    ] {
+        for start in 0..n {
+            let mut c = Case::new(format!("1/9/2905 {hand} from wall {start}"));
+            let mut ws = walls(pts, defs);
+            ws.rotate_left(start);
+            match roof(&ws) {
+                Err(tectora_roof::RoofError::NotCovered(s)) if s == above => {}
+                Ok(got) => c.eq("area of a roof given", got.area(), 0.0),
+                Err(e) => c.eq(&format!("{e:?}"), 1.0, 0.0),
+            }
+            r.add(c);
+        }
+    }
+    r.finish("a_roof_above_a_walls_own_plane_the_definition_leaves_undecided_is_refused");
 }
 
 /// Walls in one line with one profile carry one plane, labelled with the
