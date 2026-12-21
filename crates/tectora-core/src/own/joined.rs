@@ -1,0 +1,1439 @@
+//! Every building of a project with its dormers, chimneys and windows,
+//! joined into one roof.
+
+use tectora_roof::{Block, BlockKind, Building, Joiner, LineKind as K, RoofError, V2};
+
+use crate::check::{RoofWarning, WarningKind};
+use crate::geom::Point2;
+use crate::model::Project;
+use crate::result::{Opening, OpeningKind, RoofFace, RoofGeometry, WindowCut};
+
+use super::dormer::{
+    HOST_PROBE, Host, KEEP_EPS, SIDE_PROBE, SNAP_EPS, STRETCH_EPS, dormer_part, dormer_reach,
+    inside_plan, kept_in, piece_plane, wall_plane,
+};
+use super::part::clad_gables;
+use super::walls::{kernel_roof, kernel_walls, left_out, line_out, wall_under};
+use super::{
+    GABLE_EPS, JOIN_EPS, LOST_NEAR, MARKER_EPS, OUTLINE_EPS, Outline, OwnError, ROOF_EPS, Raised,
+    Solid, Under, Wall3, above_roof, against_faces, boxed3, centroid, ends_on_host,
+    face_ends_on_host, facing_ends_as_gutters, hidden_under, merged, on_walls, outlines_of,
+    plan_lost, plan_overlay, plan_union, seamless, shared_stretch, upright_under, whole_and_drawn,
+    whole_lines,
+};
+
+/// The roofs of several buildings as one (MODEL-018), with their dormers
+/// and objects: every face once with the outline it has without the
+/// objects and their share deducted on it (MODEL-025), every line where no
+/// other building hides it, and the lines where two buildings meet with
+/// the first of the two.
+pub(super) fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
+    let parts = &project.parts;
+    let mut walls = Vec::with_capacity(parts.len());
+    let mut roofs = Vec::with_capacity(parts.len());
+    for part in parts {
+        let (w, reversed) = kernel_walls(part)?;
+        roofs.push(kernel_roof(&w)?);
+        walls.push((w, reversed));
+    }
+    let buildings: Vec<Building<'_>> = walls
+        .iter()
+        .zip(&roofs)
+        .map(|((w, _), roof)| Building { walls: w, roof })
+        .collect();
+    // Every dormer: its closed walls, its roof alone, the building it
+    // stands on and the plane of the roof under it.
+    // The buildings joined without dormers and blocks: the roof the
+    // dormers find their host on and the first of the joins below, joined
+    // once.
+    let mut joiner = Joiner::new(&buildings);
+    let zero = joiner.join(&[], &[]);
+    let bare = if project.dormers.is_empty() {
+        None
+    } else {
+        Some(zero.clone().map_err(OwnError::Roof)?)
+    };
+    let mut dormer_walls = Vec::with_capacity(project.dormers.len());
+    // Every dormer's closed walls as a part, and whether it was turned.
+    let mut dormer_parts = Vec::with_capacity(project.dormers.len());
+    let mut dormer_roofs = Vec::with_capacity(project.dormers.len());
+    let mut dormer_hosts: Vec<Host> = Vec::with_capacity(project.dormers.len());
+    // How wide each dormer stands beside its building, without roof there.
+    let mut dormer_beside: Vec<f64> = Vec::with_capacity(project.dormers.len());
+    for d in &project.dormers {
+        let host = match d.host_wall {
+            Some([a, b]) => parts
+                .iter()
+                .enumerate()
+                .find_map(|(k, p)| wall_plane(k, p, a, b, d))
+                .transpose()?,
+            None => {
+                // The roof just behind the middle of the dormer's first
+                // wall with a length.
+                let seed = (0..d.edges.len()).find_map(|i| {
+                    let (s, e) = (
+                        d.edges[i].start,
+                        d.edges.get(i + 1).map_or(d.end, |e| e.start),
+                    );
+                    let len = (e.x - s.x).hypot(e.y - s.y);
+                    (len > MARKER_EPS).then(|| {
+                        Point2::new(
+                            (s.x + e.x) / 2.0 - (e.y - s.y) / len * HOST_PROBE,
+                            (s.y + e.y) / 2.0 + (e.x - s.x) / len * HOST_PROBE,
+                        )
+                    })
+                });
+                // Of the faces there (on their border too: a seed on the
+                // eave outline or on a ridge is decided by geometry, not by
+                // rounding) the one seen from above, the highest; between
+                // two as high (the seed on a ridge, hip or valley) the one
+                // under the front, a hair before the seed, else the one a
+                // hair behind it.
+                let into = (0..d.edges.len())
+                    .find_map(|i| {
+                        let (s, e) = (
+                            d.edges[i].start,
+                            d.edges.get(i + 1).map_or(d.end, |e| e.start),
+                        );
+                        ((e.x - s.x).hypot(e.y - s.y) > MARKER_EPS)
+                            .then(|| V2::new(-(e.y - s.y), e.x - s.x).unit())
+                    })
+                    .flatten()
+                    .unwrap_or(V2::new(0.0, 0.0));
+                // On a ridge, hip or valley: the probe on faces of more
+                // than one plane (on their border too, as below). Of those the
+                // plane the front faces down (its fall has the larger part
+                // along the front's outward square), so that where the
+                // job lies, and on which side of the line the probe falls
+                // by a fraction of a millimetre, decides nothing; a front
+                // that faces down none of them, or down two alike, stands
+                // on no one plane and is refused (MODEL-020; review
+                // own-core-46 GAP-MATH-003, decided: the harness job 87665
+                // took the north plane as drawn and the south one turned).
+                let on_ridge = seed.and_then(|seed| {
+                    use tectora_roof::predicates::DRAWN_EPS;
+                    let at = V2::new(seed.x, seed.y);
+                    let mut planes: Vec<(usize, [f64; 3])> = Vec::new();
+                    for p in bare.iter().flat_map(|j| j.pieces.iter()) {
+                        let n = p.polygon.len();
+                        crate::work::tick(n);
+                        let near = inside_plan(&p.polygon, seed)
+                            || (0..n).any(|i| {
+                                let (a, b) = (p.polygon[i], p.polygon[(i + 1) % n]);
+                                tectora_roof::predicates::segment_distance(
+                                    at,
+                                    V2::new(a[0], a[1]),
+                                    V2::new(b[0], b[1]),
+                                ) <= KEEP_EPS
+                            });
+                        let Some(plane) = near.then(|| piece_plane(&p.polygon)).flatten() else {
+                            continue;
+                        };
+                        let z = |q: [f64; 3]| q[0] * at.x + q[1] * at.y + q[2];
+                        let same = |q: &[f64; 3]| {
+                            (q[0] - plane[0]).hypot(q[1] - plane[1]) <= 1e-9
+                                && (z(*q) - z(plane)).abs()
+                                    <= DRAWN_EPS
+                                        * (1.0 + plane[0] * plane[0] + plane[1] * plane[1]).sqrt()
+                        };
+                        if !planes.iter().any(|(_, q)| same(q)) {
+                            planes.push((p.part, plane));
+                        }
+                    }
+                    // Of the faces there the highest: only planes as high
+                    // as it at the probe are on a ridge with it.
+                    let height = |q: &[f64; 3]| q[0] * at.x + q[1] * at.y + q[2];
+                    let top = planes
+                        .iter()
+                        .map(|(_, q)| height(q))
+                        .fold(f64::NEG_INFINITY, f64::max);
+                    planes.retain(|(_, q)| height(q) >= top - KEEP_EPS);
+                    if planes.len() < 2 {
+                        return None;
+                    }
+                    // How far each plane falls along the front's outward
+                    // square, per metre of its fall.
+                    let down = |q: &[f64; 3]| {
+                        let g = q[0].hypot(q[1]);
+                        if g <= 1e-9 {
+                            0.0
+                        } else {
+                            (q[0] * into.x + q[1] * into.y) / g
+                        }
+                    };
+                    let mut by: Vec<(f64, usize, [f64; 3])> =
+                        planes.iter().map(|&(k, q)| (down(&q), k, q)).collect();
+                    by.sort_by(|x, y| y.0.total_cmp(&x.0));
+                    let first = *by.first()?;
+                    let alike = by.get(1).is_some_and(|second| first.0 - second.0 <= 1e-9);
+                    Some((first.0 > 1e-9 && !alike).then_some(Host {
+                        part: first.1,
+                        plane: first.2,
+                        stretch: None,
+                    }))
+                });
+                if let Some(None) = on_ridge {
+                    return Err(OwnError::NotCovered(
+                        "a dormer on a ridge, hip or valley whose front faces down none of its planes alone",
+                    ));
+                }
+                on_ridge.flatten().or_else(|| {
+                    seed.and_then(|seed| {
+                        let at = V2::new(seed.x, seed.y);
+                        let near = |q: V2| Point2::new(q.x, q.y);
+                        let (before, behind) =
+                            (near(at - into * SIDE_PROBE), near(at + into * SIDE_PROBE));
+                        let mut best: Option<(f64, u8, Host)> = None;
+                        for p in bare.iter().flat_map(|j| j.pieces.iter()) {
+                            let n = p.polygon.len();
+                            crate::work::tick(n);
+                            let on = inside_plan(&p.polygon, seed)
+                                || (0..n).any(|i| {
+                                    let (a, b) = (p.polygon[i], p.polygon[(i + 1) % n]);
+                                    tectora_roof::predicates::segment_distance(
+                                        at,
+                                        V2::new(a[0], a[1]),
+                                        V2::new(b[0], b[1]),
+                                    ) <= KEEP_EPS
+                                });
+                            let Some(plane) = on.then(|| piece_plane(&p.polygon)).flatten() else {
+                                continue;
+                            };
+                            let z = plane[0] * at.x + plane[1] * at.y + plane[2];
+                            let rank = if inside_plan(&p.polygon, before) {
+                                2
+                            } else if inside_plan(&p.polygon, behind) {
+                                1
+                            } else {
+                                0
+                            };
+                            if best.as_ref().is_none_or(|(bz, br, _)| {
+                                z > bz + KEEP_EPS || (z >= bz - KEEP_EPS && rank > *br)
+                            }) {
+                                best = Some((
+                                    z,
+                                    rank,
+                                    Host {
+                                        part: p.part,
+                                        plane,
+                                        stretch: None,
+                                    },
+                                ));
+                            }
+                        }
+                        best.map(|b| b.2)
+                    })
+                })
+            }
+        };
+        let Some(host) = host else {
+            return Err(OwnError::NotCovered(
+                "a dormer without one roof plane under it",
+            ));
+        };
+        // The dormer's roof ends at the first of where it comes down to
+        // its host plane and the eave outline of the building it stands
+        // on (MODEL-020): its walls run back behind that outline, and of
+        // its roof there stays what lies along its lines up to it; the
+        // join keeps of that what lies above the host plane.
+        let Some(loops) = roofs.get(host.part).map(|r| {
+            std::iter::once(r.outline.as_slice())
+                .chain(r.courtyards.iter().map(Vec::as_slice))
+                .collect::<Vec<&[V2]>>()
+        }) else {
+            return Err(OwnError::NotCovered(
+                "a dormer whose cheeks do not run over the eave outline of its building",
+            ));
+        };
+        let reach = dormer_reach(d, &loops)?;
+        dormer_beside.push(reach.beside);
+        // Its roof from walls that run back behind all of that; the walls
+        // the join takes its solid from closed along the outline where its
+        // lines run over the building from the front, else with that gable.
+        let behind = dormer_part(d, &reach.back)?;
+        let whole = kernel_roof(&kernel_walls(&behind)?.0)?;
+        let closed = reach.along.as_ref().and_then(|chain| {
+            let part = dormer_part(d, chain).ok()?;
+            let (w, reversed) = kernel_walls(&part).ok()?;
+            Some((part, w, reversed))
+        });
+        let (part, w, reversed) = match closed {
+            Some(closed) => closed,
+            None => {
+                let (w, reversed) = kernel_walls(&behind)?;
+                (behind, w, reversed)
+            }
+        };
+        // A gable that closes the walls: the last of the part's.
+        let last = part.edges.len() - 1;
+        let gable = if reversed { 0 } else { last };
+        let roof = kept_in(&whole, &reach.keep, gable, d.edges[0].eave_height)?;
+        dormer_roofs.push(roof);
+        dormer_walls.push(w);
+        dormer_parts.push((part, reversed));
+        dormer_hosts.push(host);
+    }
+    let dormers: Vec<tectora_roof::Dormer<'_>> = dormer_walls
+        .iter()
+        .zip(&dormer_roofs)
+        .zip(&dormer_hosts)
+        .map(|((walls, roof), host)| tectora_roof::Dormer {
+            walls,
+            roof,
+            host: host.plane,
+        })
+        .collect();
+    // Chimneys and openings with a plan area (one without is a problem of
+    // the object, never input for the roof), chimneys first.
+    let outlines: Vec<(Vec<V2>, BlockKind)> = project
+        .chimneys
+        .iter()
+        .map(|c| (c, BlockKind::Chimney))
+        .chain(
+            project
+                .roof_openings
+                .iter()
+                .map(|c| (c, BlockKind::Opening)),
+        )
+        .filter(|(c, _)| c.has_area())
+        .map(|(c, kind)| (c.corners.iter().map(|p| V2::new(p.x, p.y)).collect(), kind))
+        .collect();
+    let blocks: Vec<Block<'_>> = outlines
+        .iter()
+        .map(|(outline, kind)| Block {
+            outline,
+            kind: *kind,
+        })
+        .collect();
+    // The roof with the first `count` dormers and, with all of them, the
+    // chimneys and openings: the objects are booked one dormer at a time
+    // and the chimneys and openings from the one join that has them all
+    // (a join per chimney would cost a join for each of up to 500).
+    fn join_of<'a>(
+        joiner: &mut Joiner<'a>,
+        zero: &Result<tectora_roof::Joined, RoofError>,
+        dormers: &[tectora_roof::Dormer<'a>],
+        blocks: &[Block<'_>],
+    ) -> Result<tectora_roof::Joined, OwnError> {
+        if dormers.is_empty() && blocks.is_empty() {
+            zero.clone()
+        } else {
+            joiner.join(dormers, blocks)
+        }
+        .map_err(|e| match e {
+            RoofError::NotCovered(what) => OwnError::NotCovered(what),
+            e => OwnError::Roof(e),
+        })
+    }
+    // The roof and its plan every face of a building has.
+    type Shares = std::collections::BTreeMap<(usize, usize), (f64, f64)>;
+    let sums = |j: &tectora_roof::Joined| -> Shares {
+        let mut all = Shares::new();
+        for p in j.pieces.iter().filter(|p| p.part < parts.len()) {
+            let plan: Vec<V2> = p.polygon.iter().map(|q| V2::new(q[0], q[1])).collect();
+            let s = all.entry((p.part, p.face)).or_default();
+            s.0 += p.area;
+            s.1 += tectora_roof::predicates::signed_area(&plan).abs();
+        }
+        all
+    };
+    let mut out = vec![RoofGeometry::default(); parts.len()];
+    let book = |out: &mut Vec<RoofGeometry>, kind: OpeningKind, took: &Shares| {
+        let mut per_part = vec![(0.0, 0.0); parts.len()];
+        for (&(part, _), &(area, plan)) in took {
+            if area > 0.0 {
+                per_part[part].0 += area;
+                per_part[part].1 += plan;
+            }
+        }
+        for (geo, (area, plan_area)) in out.iter_mut().zip(per_part) {
+            if area > 0.0 {
+                geo.openings.push(Opening {
+                    kind,
+                    area,
+                    plan_area,
+                });
+            }
+        }
+    };
+    // The buildings joined without objects: the outlines of their faces
+    // (which the objects do not cut, as with the port) and which of them
+    // are joined.
+    let bare = join_of(&mut joiner, &zero, &dormers[..0], &[])?;
+    let mut footprints: Vec<Vec<Point2>> = Vec::new();
+    let mut footprint_of: Vec<usize> = Vec::new();
+    // What each dormer takes of the buildings' faces left by the dormers
+    // before it: the dormers are cut in one after the other, each only
+    // into the faces it meets.
+    // Per dormer: what it took of each face, and the box of what cut them.
+    let mut dormer_took: Vec<(Shares, Option<[f64; 4]>)> = Vec::new();
+    let stepped = !dormers.is_empty() && {
+        // Per face of the buildings: its share and its pieces before the
+        // step.
+        let mut before: Vec<Option<(f64, f64)>> = Vec::new();
+        let mut kept: Vec<Vec<tectora_roof::Piece>> = Vec::new();
+        let share = |pieces: &[tectora_roof::Piece]| -> Option<(f64, f64)> {
+            let mut s: Option<(f64, f64)> = None;
+            for p in pieces {
+                let plan: Vec<V2> = p.polygon.iter().map(|q| V2::new(q[0], q[1])).collect();
+                let s = s.get_or_insert_default();
+                s.0 += p.area;
+                s.1 += tectora_roof::predicates::signed_area(&plan).abs();
+            }
+            s
+        };
+        joiner
+            .each_dormer(&dormers, |k, faces| {
+                if k == 0 {
+                    before = faces.iter().map(|f| share(f.pieces)).collect();
+                    kept = faces.iter().map(|f| f.pieces.to_vec()).collect();
+                    return Ok(());
+                }
+                let mut took = Shares::new();
+                let mut lost: Option<[f64; 4]> = None;
+                for (i, f) in faces.iter().enumerate() {
+                    let Some(m) = f.took else {
+                        if before[i].is_some() {
+                            took.insert((f.part, f.face), (0.0, 0.0));
+                        }
+                        continue;
+                    };
+                    lost = Some(lost.map_or(m, |t| {
+                        [
+                            t[0].min(m[0]),
+                            t[1].min(m[1]),
+                            t[2].max(m[2]),
+                            t[3].max(m[3]),
+                        ]
+                    }));
+                    let after = share(f.pieces);
+                    if let Some(b) = before[i] {
+                        let a = after.unwrap_or_default();
+                        took.insert((f.part, f.face), (b.0 - a.0, b.1 - a.1));
+                    }
+                    before[i] = after;
+                }
+                dormer_took.push((took, lost));
+                // The dormer's plan on the roof: what of the buildings'
+                // roof it took away. Only the pieces it cut changed: what
+                // they covered and what is left of them covers less by
+                // that, less what another face covers there.
+                if lost.is_some() {
+                    let bits = |p: &tectora_roof::Piece| -> Vec<u64> {
+                        p.polygon.iter().flatten().map(|v| v.to_bits()).collect()
+                    };
+                    let mut gone: Vec<&[[f64; 3]]> = Vec::new();
+                    let mut new: Vec<&[[f64; 3]]> = Vec::new();
+                    let mut same: Vec<&[[f64; 3]]> = Vec::new();
+                    for (i, f) in faces.iter().enumerate() {
+                        if f.took.is_none() {
+                            same.extend(f.pieces.iter().map(|p| p.polygon.as_slice()));
+                            continue;
+                        }
+                        let now: std::collections::HashSet<Vec<u64>> =
+                            f.pieces.iter().map(bits).collect();
+                        let was: std::collections::HashSet<Vec<u64>> =
+                            kept[i].iter().map(bits).collect();
+                        for p in &kept[i] {
+                            if !now.contains(&bits(p)) {
+                                gone.push(&p.polygon);
+                            }
+                        }
+                        for p in f.pieces {
+                            if was.contains(&bits(p)) {
+                                same.push(&p.polygon);
+                            } else {
+                                new.push(&p.polygon);
+                            }
+                        }
+                    }
+                    // What of the faces lies near what it took: within
+                    // the box of what cut them.
+                    let reach = lost.unwrap_or_default();
+                    let over: Vec<&[[f64; 3]]> = same
+                        .into_iter()
+                        .filter(|p| {
+                            let m = boxed3(p);
+                            !(m[0] > reach[2] + LOST_NEAR
+                                || reach[0] > m[2] + LOST_NEAR
+                                || m[1] > reach[3] + LOST_NEAR
+                                || reach[1] > m[3] + LOST_NEAR)
+                        })
+                        .collect();
+                    // A face that lies below the roof the dormer took (under
+                    // an overhang there, of its building or of another) was
+                    // not seen from above and covers nothing of what the
+                    // dormer took (MODEL-020): of each face left there, the
+                    // part below a piece the dormer took is in its
+                    // footprint, unless another face left there lies over
+                    // it. Decided point by point, by where the planes pass
+                    // each other (MATH-002 of own-core-40: decided by a
+                    // piece's middle against the host plane, a piece of a
+                    // lower building hidden under the roof there and in the
+                    // open beyond counted whole, or not at all, as the join
+                    // had cut it).
+                    let left: Vec<&[[f64; 3]]> = new.iter().chain(&over).copied().collect();
+                    let hidden: Vec<geo::MultiPolygon<f64>> =
+                        left.iter().map(|p| hidden_under(p, &gone)).collect();
+                    let hidden = hidden.iter().any(|h| !h.0.is_empty()).then(|| {
+                        let all = hidden
+                            .iter()
+                            .fold(geo::MultiPolygon::new(Vec::new()), |a, h| {
+                                geo::BooleanOps::union(&a, h)
+                            });
+                        let seen = left.iter().zip(&hidden).fold(
+                            geo::MultiPolygon::new(Vec::new()),
+                            |a, (p, h)| {
+                                let plan = plan_overlay(std::iter::once(*p), std::iter::empty());
+                                geo::BooleanOps::union(&a, &geo::BooleanOps::difference(&plan, h))
+                            },
+                        );
+                        geo::BooleanOps::difference(&all, &seen)
+                    });
+                    // The pieces before and after the cut share their
+                    // sides only up to rounding: made seamless first, or
+                    // the difference keeps slits along those sides that
+                    // run round a piece the dormer left (MATH-002).
+                    let [gone, new, over] = seamless([gone, new, over]);
+                    fn as_slices(v: &[Vec<[f64; 3]>]) -> Vec<&[[f64; 3]]> {
+                        v.iter().map(Vec::as_slice).collect()
+                    }
+                    let (gone, new, over) = (as_slices(&gone), as_slices(&new), as_slices(&over));
+                    // In one overlay, so that every corner is rounded
+                    // to one grid: a union built up one piece at a time
+                    // rounds each step to a grid of its own and leaves
+                    // slits between pieces that share a side.
+                    let mut lost =
+                        plan_overlay(gone.iter().copied(), new.iter().chain(&over).copied());
+                    if let Some(hidden) = hidden {
+                        lost = geo::BooleanOps::union(&lost, &hidden);
+                    }
+                    let corners: Vec<Point2> = gone
+                        .iter()
+                        .chain(&new)
+                        .chain(&over)
+                        .flat_map(|p| p.iter().map(|q| Point2::new(q[0], q[1])))
+                        .collect();
+                    for fp in outlines_of(&lost, &corners) {
+                        footprints.push(fp);
+                        footprint_of.push(dormer_hosts[k - 1].part);
+                    }
+                }
+                for (i, f) in faces.iter().enumerate() {
+                    if f.took.is_some() {
+                        kept[i] = f.pieces.to_vec();
+                    }
+                }
+                Ok(())
+            })
+            .map_err(|e| match e {
+                RoofError::NotCovered(what) => OwnError::NotCovered(what),
+                e => OwnError::Roof(e),
+            })?
+    };
+    // The roof with its dormers and without chimneys and openings.
+    let mut with_dormers = if stepped {
+        join_of(&mut joiner, &zero, &dormers[..dormers.len()], &[])?
+    } else {
+        bare.clone()
+    };
+    if stepped {
+        // The steps cut the faces before the strips of MODEL-018 beside
+        // lines closer than drawn: a strip the dormers made goes to the
+        // last dormer that cut near it (the one with which it came), so
+        // that the dormers' shares add up to what the faces lost.
+        let (all, after) = (sums(&bare), sums(&with_dormers));
+        let mut left: Shares = all
+            .iter()
+            .map(|(key, b)| {
+                let a = after.get(key).copied().unwrap_or_default();
+                (*key, (b.0 - a.0, b.1 - a.1))
+            })
+            .collect();
+        for (took, _) in &dormer_took {
+            for (key, t) in took {
+                if let Some(l) = left.get_mut(key) {
+                    l.0 -= t.0;
+                    l.1 -= t.1;
+                }
+            }
+        }
+        let bits = |s: &tectora_roof::join::Strip| {
+            (
+                s.part,
+                s.face,
+                s.outline
+                    .iter()
+                    .flat_map(|q| [q.x.to_bits(), q.y.to_bits()])
+                    .collect::<Vec<u64>>(),
+            )
+        };
+        let had: std::collections::HashSet<_> = bare.strips.iter().map(bits).collect();
+        for (&(part, face), &(area, plan)) in &left {
+            crate::work::tick(1);
+            if area.abs() <= OUTLINE_EPS && plan.abs() <= OUTLINE_EPS {
+                continue;
+            }
+            crate::work::tick(with_dormers.strips.len() + dormer_took.len());
+            // The last dormer that cut the face near each new strip.
+            let near = |m: &[f64; 4], t: &[f64; 4]| {
+                let by = tectora_roof::predicates::DRAWN_EPS + LOST_NEAR;
+                !(m[0] > t[2] + by || t[0] > m[2] + by || m[1] > t[3] + by || t[1] > m[3] + by)
+            };
+            let cut_face = |k: &usize| {
+                dormer_took[*k]
+                    .0
+                    .get(&(part, face))
+                    .is_some_and(|t| t.0 > 0.0)
+            };
+            let mut to: Vec<(usize, f64)> = Vec::new();
+            for strip in with_dormers
+                .strips
+                .iter()
+                .filter(|s| s.part == part && s.face == face && !had.contains(&bits(s)))
+            {
+                let m = strip.outline.iter().fold(
+                    [
+                        f64::INFINITY,
+                        f64::INFINITY,
+                        f64::NEG_INFINITY,
+                        f64::NEG_INFINITY,
+                    ],
+                    |m, q| [m[0].min(q.x), m[1].min(q.y), m[2].max(q.x), m[3].max(q.y)],
+                );
+                if let Some(k) = (0..dormer_took.len())
+                    .rev()
+                    .find(|k| dormer_took[*k].1.is_some_and(|t| near(&m, &t)))
+                {
+                    to.push((k, strip.area));
+                }
+            }
+            let weight: f64 = to.iter().map(|t| t.1).sum();
+            if to.is_empty() || weight <= 0.0 {
+                // No new strip there: the last dormer that cut the face.
+                to = (0..dormer_took.len())
+                    .rev()
+                    .find(cut_face)
+                    .map(|k| (k, 1.0))
+                    .into_iter()
+                    .collect();
+            }
+            let weight: f64 = to.iter().map(|t| t.1).sum();
+            for (k, w) in to {
+                let t = dormer_took[k].0.entry((part, face)).or_default();
+                t.0 += area * w / weight;
+                t.1 += plan * w / weight;
+            }
+        }
+        for (took, _) in &dormer_took {
+            book(&mut out, OpeningKind::Dormer, took);
+        }
+    }
+    if !stepped {
+        let mut before = sums(&bare);
+        for (d, host) in dormer_hosts.iter().enumerate() {
+            let next = join_of(&mut joiner, &zero, &dormers[..d + 1], &[])?;
+            let after = sums(&next);
+            let took: Shares = before
+                .iter()
+                .map(|(key, b)| {
+                    let a = after.get(key).copied().unwrap_or_default();
+                    (*key, (b.0 - a.0, b.1 - a.1))
+                })
+                .collect();
+            book(&mut out, OpeningKind::Dormer, &took);
+            // The dormer's plan on the roof: what of the buildings' roof it
+            // took away.
+            for fp in plan_lost(&with_dormers, &next, parts.len()) {
+                footprints.push(fp);
+                footprint_of.push(host.part);
+            }
+            before = after;
+            with_dormers = next;
+        }
+    }
+    let joined = join_of(&mut joiner, &zero, &dormers[..dormers.len()], &blocks)?;
+    // Each dormer taken alone: its roof above its host plane, how much
+    // and how high (MODEL-020).
+    let by_itself = joiner.dormers_alone(&dormers).map_err(OwnError::Roof)?;
+    // What each chimney and opening took off each face, of a building or
+    // of a dormer.
+    let mut block_took: Vec<Shares> = vec![Shares::new(); blocks.len()];
+    for t in &joined.taken {
+        if let Some(took) = block_took.get_mut(t.block) {
+            let s = took.entry((t.part, t.face)).or_default();
+            s.0 += t.area;
+            s.1 += t.plan_area;
+        }
+    }
+    // What the faces lost to them beyond that: the strips of MODEL-018
+    // beside lines of the objects closer than drawn to a line of the roof
+    // (GEO-009). Each goes to the objects that took off that face, by what
+    // they took, else to the objects near a new strip on it.
+    {
+        let every = |j: &tectora_roof::Joined| -> Shares {
+            let mut all = Shares::new();
+            for p in &j.pieces {
+                crate::work::tick(p.polygon.len());
+                let plan: Vec<V2> = p.polygon.iter().map(|q| V2::new(q[0], q[1])).collect();
+                let s = all.entry((p.part, p.face)).or_default();
+                s.0 += p.area;
+                s.1 += tectora_roof::predicates::signed_area(&plan).abs();
+            }
+            all
+        };
+        let (before, after) = (every(&with_dormers), every(&joined));
+        let span = |pts: &mut dyn Iterator<Item = V2>| {
+            pts.fold(
+                [
+                    f64::INFINITY,
+                    f64::INFINITY,
+                    f64::NEG_INFINITY,
+                    f64::NEG_INFINITY,
+                ],
+                |m, q| [m[0].min(q.x), m[1].min(q.y), m[2].max(q.x), m[3].max(q.y)],
+            )
+        };
+        let block_box: Vec<[f64; 4]> = blocks
+            .iter()
+            .map(|b| span(&mut b.outline.iter().copied()))
+            .collect();
+        let near = |m: &[f64; 4], t: &[f64; 4]| {
+            let by = tectora_roof::predicates::DRAWN_EPS + LOST_NEAR;
+            !(m[0] > t[2] + by || t[0] > m[2] + by || m[1] > t[3] + by || t[1] > m[3] + by)
+        };
+        for (key, b) in &before {
+            crate::work::tick(block_took.len() + 1);
+            let a = after.get(key).copied().unwrap_or_default();
+            let taken: (f64, f64) = block_took
+                .iter()
+                .filter_map(|t| t.get(key))
+                .fold((0.0, 0.0), |s, t| (s.0 + t.0, s.1 + t.1));
+            let (area, plan) = (b.0 - a.0 - taken.0, b.1 - a.1 - taken.1);
+            if area.abs() <= OUTLINE_EPS * (b.0.abs() + 1.0) {
+                continue;
+            }
+            let mut to: Vec<(usize, f64)> = block_took
+                .iter()
+                .enumerate()
+                .filter_map(|(k, t)| t.get(key).filter(|t| t.0 > 0.0).map(|t| (k, t.0)))
+                .collect();
+            if to.is_empty() {
+                crate::work::tick(joined.strips.len() * (blocks.len() + 1));
+                for strip in joined.strips.iter().filter(|s| (s.part, s.face) == *key) {
+                    let m = span(&mut strip.outline.iter().copied());
+                    if let Some(k) = (0..blocks.len()).find(|&k| near(&m, &block_box[k])) {
+                        to.push((k, strip.area.max(OUTLINE_EPS)));
+                    }
+                }
+            }
+            let weight: f64 = to.iter().map(|t| t.1).sum();
+            if weight <= 0.0 {
+                continue;
+            }
+            for (k, w) in to {
+                let t = block_took[k].entry(*key).or_default();
+                t.0 += area * w / weight;
+                t.1 += plan * w / weight;
+            }
+        }
+    }
+    for (b, took) in blocks.iter().zip(&block_took) {
+        // What it took off a dormer's face is booked with the building the
+        // dormer stands on (GEO-009).
+        let mut by_part = Shares::new();
+        for (&(part, face), t) in took {
+            let key = match part.checked_sub(parts.len()) {
+                Some(d) => (dormer_hosts[d].part, usize::MAX - d),
+                None => (part, face),
+            };
+            let s = by_part.entry(key).or_default();
+            s.0 += t.0;
+            s.1 += t.1;
+        }
+        let kind = match b.kind {
+            BlockKind::Chimney => OpeningKind::Chimney,
+            BlockKind::Opening => OpeningKind::Hole,
+        };
+        book(&mut out, kind, &by_part);
+    }
+    // One face per plane of a building or a dormer: the pieces of each of
+    // its faces as one outline (more than one only where the join parts a
+    // face), from the roof before the objects that stand on it, so that,
+    // as with the port, the objects do not cut a face's outline and its
+    // `area` and `deducted` together are its outline's area (GEO-004).
+    let home = |part: usize| {
+        part.checked_sub(parts.len())
+            .map_or(part, |d| dormer_hosts[d].part)
+    };
+    // Per face: its outlines, each with the area it had before the
+    // objects, and its building's face it becomes.
+    let mut outlines: std::collections::BTreeMap<(usize, usize), Vec<(Outline, usize)>> =
+        std::collections::BTreeMap::new();
+    for (source, dormer_faces) in [(&bare, false), (&with_dormers, true)] {
+        let mut by_face: std::collections::BTreeMap<(usize, usize), Vec<&tectora_roof::Piece>> =
+            std::collections::BTreeMap::new();
+        for p in &source.pieces {
+            if (p.part >= parts.len()) == dormer_faces {
+                by_face.entry((p.part, p.face)).or_default().push(p);
+            }
+        }
+        for (key, pieces) in by_face {
+            let (part, face) = key;
+            let (edge, slope, material) = match part.checked_sub(parts.len()) {
+                Some(d) => {
+                    let edges = &project.dormers[d].edges;
+                    (
+                        usize::MAX,
+                        dormer_roofs[d].faces[face].slope,
+                        // The dormer's roof belongs to its front wall, the
+                        // middle one of its chain.
+                        edges
+                            .get(edges.len() / 2)
+                            .map_or(crate::model::DEFAULT_MATERIAL, |e| e.material),
+                    )
+                }
+                None => {
+                    let f = &roofs[part].faces[face];
+                    (f.wall, f.slope, crate::model::DEFAULT_MATERIAL)
+                }
+            };
+            let mut list = Vec::new();
+            for o in merged(&pieces) {
+                // A face of the building: under the wall it rises from.
+                let (edge, material) = match parts.get(part) {
+                    Some(p) => {
+                        let n = p.edges.len();
+                        let k = wall_under(&roofs[part], &walls[part].0, edge, &o.polygon);
+                        let e = if walls[part].1 { n - 1 - k } else { k };
+                        (e, p.edges[e].material)
+                    }
+                    None => (edge, material),
+                };
+                let geo = &mut out[home(part)];
+                list.push((o.clone(), geo.faces.len()));
+                geo.faces.push(RoofFace {
+                    edge,
+                    pitch_deg: (1.0 / slope).atan().to_degrees(),
+                    polygon: o.polygon,
+                    area: 0.0,
+                    deducted: o.area,
+                    material,
+                });
+            }
+            outlines.insert(key, list);
+        }
+    }
+    // The face of its building every piece of the roof with its objects
+    // lies in, and what of each face is left.
+    let mut face_of = Vec::with_capacity(joined.pieces.len());
+    for p in &joined.pieces {
+        if let Some(d) = p.part.checked_sub(parts.len()) {
+            // A dormer on one stretch of a wall with pitch breaks must
+            // not run on over the next plane (MODEL-020).
+            if let Some(([nx, ny, c], lo, hi)) = dormer_hosts[d].stretch
+                && p.polygon.iter().any(|q| {
+                    let v = nx * q[0] + ny * q[1] + c;
+                    v < lo - STRETCH_EPS || v > hi + STRETCH_EPS
+                })
+            {
+                return Err(OwnError::NotCovered(
+                    "a dormer over a pitch break of its host wall",
+                ));
+            }
+        }
+        let Some(list) = outlines.get(&(p.part, p.face)) else {
+            return Err(OwnError::NotCovered(
+                "a piece of roof that is no face of the roof without objects",
+            ));
+        };
+        let at = centroid(&p.polygon);
+        let face = list
+            .iter()
+            .find(|(o, _)| inside_plan(&o.polygon, at))
+            .or(list.first())
+            .map_or(0, |(_, f)| *f);
+        let geo = &mut out[home(p.part)];
+        if let Some(f) = geo.faces.get_mut(face) {
+            f.area += p.area;
+            f.deducted -= p.area;
+        }
+        face_of.push(face);
+    }
+    // Rounding: a face that lost nothing has nothing deducted.
+    for f in out.iter_mut().flat_map(|g| g.faces.iter_mut()) {
+        if f.deducted.abs() <= OUTLINE_EPS * (f.area.abs() + 1.0) {
+            f.deducted = 0.0;
+        }
+    }
+    for (fp, k) in footprints.into_iter().zip(footprint_of) {
+        out[k].footprints.push(fp);
+    }
+    // The roof a dormer's line may lie above: the roof as built, the
+    // buildings' and the other dormers' faces where they are built (MODEL-020:
+    // nothing is read inside another dormer's solid or in a slot taken out,
+    // review own-core-51 MATH-002).
+    let under: Vec<Under<'_>> = with_dormers
+        .pieces
+        .iter()
+        .filter_map(|p| piece_plane(&p.polygon).map(|pl| (p.part, p.polygon.as_slice(), pl)))
+        .collect();
+    // Where nothing is built under a point: inside another dormer's solid
+    // (within its walls, where its roof taken alone stands above its host)
+    // the roof that dormer stands on, its host plane; elsewhere (a slot
+    // taken out) the buildings' faces without dormers.
+    let bare_under: Vec<Under<'_>> = bare
+        .pieces
+        .iter()
+        .filter(|p| p.part < parts.len())
+        .filter_map(|p| piece_plane(&p.polygon).map(|pl| (p.part, p.polygon.as_slice(), pl)))
+        .collect();
+    let solids: Vec<Solid<'_>> = dormer_parts
+        .iter()
+        .zip(&dormer_roofs)
+        .zip(&dormer_hosts)
+        .enumerate()
+        .map(|(d, (((part, _), roof), host))| {
+            let walls: Vec<[f64; 3]> = part
+                .edges
+                .iter()
+                .map(|e| [e.start.x, e.start.y, 0.0])
+                .collect();
+            (parts.len() + d, walls, roof, host.plane)
+        })
+        .collect();
+    // A difference counts as within a tolerance where it is no more than
+    // the tolerance and `SURFACE_EPS` (MODEL-018, GAP-MATH-001 of
+    // own-core-43, decided): typed to the tolerance, every pose answers
+    // alike.
+    use tectora_roof::predicates::{DRAWN_EPS, SURFACE_EPS};
+    // How far above that roof each dormer's end lines rise, m.
+    let mut raised_by = vec![0.0f64; project.dormers.len()];
+    // A dormer's end lines on its host plane, whole: the join may part one
+    // where other lines meet it, and the decisions below are taken for the
+    // whole line, wherever the join parted it (MATH-002 of own-core-39).
+    let mut on_host: Vec<(usize, tectora_roof::Line)> = Vec::new();
+    // The other lines, and then the dormers' end lines as named, by part
+    // (and whether it is an end line), paired before they are booked.
+    let mut rest: Vec<(usize, tectora_roof::Line, bool)> = Vec::new();
+    // A face of a dormer that is narrower than drawn between its end on
+    // the host and its other sides is not built (MODEL-018), and no line
+    // runs where it ends; but its end is still the dormer's end as drawn,
+    // under which the upright face stands (MODEL-020, review own-core-51
+    // MATH-006): by dormer, the face and its ends on the host.
+    type Narrow = (usize, Vec<[f64; 3]>, Vec<([f64; 3], [f64; 3])>);
+    let narrow: Vec<Narrow> = dormer_roofs
+        .iter()
+        .zip(&dormer_hosts)
+        .enumerate()
+        .flat_map(|(d, (roof, host))| {
+            let joined = &joined;
+            let pl = host.plane;
+            let g = move |v: &[f64; 3]| v[2] - (pl[0] * v[0] + pl[1] * v[1] + pl[2]);
+            roof.faces.iter().enumerate().filter_map(move |(fi, f)| {
+                let ends = face_ends_on_host(&f.polygon, pl);
+                // What of the face stands above the host lies within
+                // `DRAWN_EPS` of its end in plan.
+                let (a, b) = *ends.first()?;
+                let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+                let n = dx.hypot(dy);
+                let thin = ends.len() == 1
+                    && n > DRAWN_EPS
+                    && f.polygon.iter().filter(|v| g(v) > SNAP_EPS).all(|v| {
+                        ((v[0] - a[0]) * dy - (v[1] - a[1]) * dx).abs() / n
+                            <= DRAWN_EPS + SURFACE_EPS
+                    });
+                // Built, if at all, in slivers: less than a tenth of a
+                // strip `DRAWN_EPS` wide along the end.
+                let built: f64 = joined
+                    .pieces
+                    .iter()
+                    .filter(|p| p.part == parts.len() + d && p.face == fi)
+                    .map(|p| p.area)
+                    .sum();
+                (thin && built <= 0.1 * DRAWN_EPS * n).then(|| (d, f.polygon.clone(), ends))
+            })
+        })
+        .collect();
+    // Within `DRAWN_EPS` of the face `face` in space.
+    let by_face = |face: &[[f64; 3]], v: [f64; 3]| {
+        (0..face.len()).any(|i| {
+            let (a, b) = (face[i], face[(i + 1) % face.len()]);
+            let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+            let n = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+            let k = if n > 0.0 {
+                (((v[0] - a[0]) * d[0] + (v[1] - a[1]) * d[1] + (v[2] - a[2]) * d[2]) / n)
+                    .clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let w = [
+                a[0] + d[0] * k - v[0],
+                a[1] + d[1] * k - v[1],
+                a[2] + d[2] * k - v[2],
+            ];
+            w[0].hypot(w[1]).hypot(w[2]) <= DRAWN_EPS + SURFACE_EPS
+        })
+    };
+    for l in &joined.lines {
+        let ends_on_host = l.part.checked_sub(parts.len()).filter(|&d| {
+            matches!(l.line.kind, K::Valley | K::Break | K::Gutter)
+                && [l.line.a, l.line.b].iter().all(|q| {
+                    let pl = dormer_hosts[d].plane;
+                    (q[2] - pl[0] * q[0] - pl[1] * q[1] - pl[2]).abs() <= SNAP_EPS
+                })
+        });
+        match ends_on_host {
+            Some(d) => on_host.push((d, l.line.clone())),
+            None => {
+                let mut line = l.line.clone();
+                // A ridge whose second face is not built is the highest
+                // edge of the one face it has: a shed top (MODEL-020,
+                // review own-core-51 GAP-MATH-004).
+                if line.kind == K::Ridge
+                    && narrow.iter().any(|(d, face, _)| {
+                        parts.len() + d == l.part && by_face(face, line.a) && by_face(face, line.b)
+                    })
+                {
+                    line.kind = K::ShedTop;
+                }
+                rest.push((l.part, line, false));
+            }
+        }
+    }
+    // The stretches of the dormers' ends that the finding names, with
+    // their heights.
+    let mut raised: Vec<(usize, Vec<Raised>)> = Vec::new();
+    // The upright faces under them that stand more than `DRAWN_EPS` high:
+    // part, end line and face.
+    let mut faces_up: Vec<(usize, tectora_roof::Line, Vec<[f64; 3]>)> = Vec::new();
+    for (d, line, of) in whole_lines(on_host) {
+        let pieces = above_roof(
+            &line,
+            &of,
+            parts.len() + d,
+            (&under, &solids, &bare_under),
+            &joined.pieces,
+        );
+        let home = dormer_hosts[d].part;
+        for (line, gable, h, over) in pieces {
+            // The finding is told and measured on the roof the end is
+            // built over, where it stands above it over more than is
+            // drawn: a stretch shorter than `DRAWN_EPS` is a stub of the
+            // join, there in one pose and gone in another (review
+            // own-core-43 MATH-006).
+            if h > 0.0 && line.length() > DRAWN_EPS + SURFACE_EPS {
+                raised_by[d] = raised_by[d].max(h);
+                raised.push((d, over));
+            }
+            if h > 0.0 && matches!(line.kind, K::Eave | K::ShedTop) {
+                // A level end on the wall of another dormer that stands
+                // above it is an abutment there (MODEL-018).
+                let walls: Vec<Wall3<'_>> = dormer_parts
+                    .iter()
+                    .enumerate()
+                    .filter(|&(e, _)| e != d)
+                    .filter_map(|(e, (part, _))| {
+                        let host = dormer_hosts.get(e)?;
+                        Some((part, host.plane, parts.len() + e))
+                    })
+                    .collect();
+                for piece in on_walls(&line, &walls, &joined.pieces) {
+                    rest.push((parts.len() + d, piece, true));
+                }
+            } else {
+                rest.push((parts.len() + d, line.clone(), true));
+            }
+            if let Some(g) = gable {
+                if h > DRAWN_EPS + SURFACE_EPS {
+                    faces_up.push((parts.len() + d, line, g.clone()));
+                }
+                out[home].gables.push(g);
+            }
+        }
+    }
+    // The end of a face that is not built gives the finding as far as it
+    // stands above the roof; it is no line of its own.
+    // Where nothing is built beside such an end (the face under the
+    // dormer's face that is not built is inside its solid), the building's
+    // face as drawn is the roof under it.
+    let under_or_bare: Vec<Under<'_>> = under.iter().chain(&bare_under).cloned().collect();
+    for (d, face, ends) in &narrow {
+        // The face beside the end is the face as drawn.
+        let beside = [tectora_roof::Piece {
+            part: parts.len() + d,
+            face: usize::MAX,
+            polygon: face.clone(),
+            area: 0.0,
+        }];
+        for &(a, b) in ends {
+            let line = tectora_roof::Line {
+                kind: K::Valley,
+                a,
+                b,
+                walls: [None, None],
+            };
+            let of = [line.clone()];
+            let at = (&under_or_bare[..], &solids[..], &bare_under[..]);
+            for (line, _, h, over) in above_roof(&line, &of, parts.len() + d, at, &beside) {
+                if h > 0.0 && line.length() > DRAWN_EPS + SURFACE_EPS {
+                    raised_by[*d] = raised_by[*d].max(h);
+                    raised.push((*d, over));
+                }
+            }
+        }
+    }
+    // A line of another part against the upright face under a raised end
+    // (MODEL-018, MODEL-020).
+    let rest = against_faces(rest, &faces_up);
+    for (part, line) in facing_ends_as_gutters(rest, &joined.pieces) {
+        out[home(part)].lines.push(line_out(&line));
+    }
+    // Two dormers in one surface share an end where both their faces end
+    // on it, and the join books it once, with one of them: the finding
+    // goes to each dormer (with roof) for the part its own end, the dormer
+    // taken alone above its own host, shares with the raised stretches
+    // (within `DRAWN_EPS` in plan and height, over more than `DRAWN_EPS`):
+    // the greatest height of the end over that part (MODEL-020, review
+    // own-core-51 MATH-003).
+    let own_ends: Vec<Vec<([f64; 3], [f64; 3])>> = dormer_roofs
+        .iter()
+        .zip(&dormer_hosts)
+        .enumerate()
+        .map(|(d, (roof, host))| {
+            let with_roof = by_itself.get(d).is_some_and(|&(above, _)| above > ROOF_EPS);
+            if with_roof {
+                ends_on_host(roof, host.plane)
+            } else {
+                Vec::new()
+            }
+        })
+        .collect();
+    for (e, over) in &raised {
+        // The raised stretches of one end lie on one line: shared as a
+        // whole line, so that how the end is parted (by the pose) does not
+        // make a piece at a corner, within `DRAWN_EPS` of another line
+        // over a centimetre, share it (harness 5654, turned).
+        let Some(&(a0, b0, _, _)) = over.first() else {
+            continue;
+        };
+        let dir = [b0[0] - a0[0], b0[1] - a0[1], b0[2] - a0[2]];
+        let key = |v: [f64; 3]| {
+            (v[0] - a0[0]) * dir[0] + (v[1] - a0[1]) * dir[1] + (v[2] - a0[2]) * dir[2]
+        };
+        let ends = over.iter().flat_map(|&(a, b, _, _)| [a, b]);
+        let (Some(wa), Some(wb)) = (
+            ends.clone().min_by(|x, y| key(*x).total_cmp(&key(*y))),
+            ends.max_by(|x, y| key(*x).total_cmp(&key(*y))),
+        ) else {
+            continue;
+        };
+        let w = [wb[0] - wa[0], wb[1] - wa[1], wb[2] - wa[2]];
+        let ww = w[0] * w[0] + w[1] * w[1] + w[2] * w[2];
+        if ww.is_nan() || ww <= 0.0 {
+            continue;
+        }
+        let along = |v: [f64; 3]| {
+            ((v[0] - wa[0]) * w[0] + (v[1] - wa[1]) * w[1] + (v[2] - wa[2]) * w[2]) / ww
+        };
+        for (d, own) in own_ends.iter().enumerate() {
+            if d == *e {
+                continue;
+            }
+            crate::work::tick(own.len() * over.len());
+            for &o in own {
+                let Some((lo, hi)) = shared_stretch((wa, wb), o) else {
+                    continue;
+                };
+                // The greatest height of the raised stretches over it.
+                for &(a, b, ha, hb) in over {
+                    let (sa, sb) = (along(a), along(b));
+                    if (sb - sa).abs() <= 0.0 {
+                        continue;
+                    }
+                    let (c0, c1) = (sa.min(sb).max(lo), sa.max(sb).min(hi));
+                    if c0 > c1 {
+                        continue;
+                    }
+                    let h = |c: f64| ha + (hb - ha) * (c - sa) / (sb - sa);
+                    raised_by[d] = raised_by[d].max(h(c0)).max(h(c1));
+                }
+            }
+        }
+    }
+    // A dormer whose end stands above the roof under it, closed with an
+    // upright face (MODEL-020): the finding names it with the greatest
+    // height of that end above the roof under it.
+    for (d, &h) in raised_by.iter().enumerate() {
+        if h > 0.0 {
+            out[dormer_hosts[d].part].warnings.push(RoofWarning {
+                dormer: Some(d),
+                ..RoofWarning::new(WarningKind::DormerEndAboveRoof, h)
+            });
+        }
+    }
+    // A dormer whose top stands above the highest point of its building's
+    // roof (without dormers), as the check of any roof tells it
+    // (`check::dormer_above_roof`), by the dormer: its top taken alone,
+    // above its host, whatever other dormers leave of it.
+    let top = |pieces: &[tectora_roof::Piece], k: usize| {
+        pieces
+            .iter()
+            .filter(|p| p.part == k)
+            .flat_map(|p| p.polygon.iter().map(|q| q[2]))
+            .filter(|z| z.is_finite())
+            .fold(f64::NEG_INFINITY, f64::max)
+    };
+    for d in 0..project.dormers.len() {
+        let (Some(host), Some(&(_, high))) = (dormer_hosts.get(d), by_itself.get(d)) else {
+            continue;
+        };
+        let above = high - top(&bare.pieces, host.part);
+        if above.is_finite() && above > crate::check::DORMER_ABOVE_TOL + SURFACE_EPS {
+            out[host.part].warnings.push(RoofWarning {
+                dormer: Some(d),
+                ..RoofWarning::new(WarningKind::DormerAboveRoof, above)
+            });
+        }
+    }
+    // A roof window takes what of it lies on its face off that face.
+    for w in &project.windows {
+        let Some(cut) = joined.window(w.x, w.y, w.width, w.height) else {
+            continue;
+        };
+        let geo = &mut out[home(cut.part)];
+        for &(piece, area) in &cut.pieces {
+            let face = &mut geo.faces[face_of[piece]];
+            face.area -= area;
+            face.deducted += area;
+        }
+        let Some(&(first, _)) = cut.pieces.first() else {
+            continue;
+        };
+        let cos = geo.faces[face_of[first]]
+            .pitch_deg
+            .to_radians()
+            .cos()
+            .max(0.0);
+        geo.openings.push(Opening {
+            kind: OpeningKind::Window,
+            area: cut.area,
+            plan_area: cut.area * cos,
+        });
+        geo.window_cuts.push(WindowCut {
+            face: face_of[first],
+            width: w.width,
+            height: w.height,
+        });
+    }
+    // Clad gables (MODEL-022). What of one stays where another building
+    // or a dormer stands against it is not in the model yet (MODEL-015).
+    type Box4 = (f64, f64, f64, f64);
+    let grown = |b: Box4, x: f64, y: f64| (b.0.min(x), b.1.min(y), b.2.max(x), b.3.max(y));
+    let empty: Box4 = (
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    );
+    let boxes: Vec<Box4> = roofs
+        .iter()
+        .map(|r| r.outline.iter().fold(empty, |b, p| grown(b, p.x, p.y)))
+        .collect();
+    // A dormer is where its pieces of the joined roof are.
+    let mut dormer_boxes = vec![empty; project.dormers.len()];
+    for p in &joined.pieces {
+        if let Some(d) = p.part.checked_sub(parts.len()) {
+            dormer_boxes[d] = p
+                .polygon
+                .iter()
+                .fold(dormer_boxes[d], |b, c| grown(b, c[0], c[1]));
+        }
+    }
+    for (k, part) in parts.iter().enumerate() {
+        let mut geo = RoofGeometry::default();
+        let faces: Vec<Vec<[f64; 3]>> = roofs[k].faces.iter().map(|f| f.polygon.clone()).collect();
+        clad_gables(part, &walls[k].0, walls[k].1, &faces, &mut geo);
+        if geo.clad_faces.is_empty() {
+            continue;
+        }
+        // The gable reaches into the box round another building's eave
+        // outline or round a dormer.
+        let met = geo.clad_faces.iter().any(|c| {
+            let own = c
+                .pieces
+                .iter()
+                .flatten()
+                .fold(empty, |b, c| grown(b, c[0], c[1]));
+            boxes
+                .iter()
+                .enumerate()
+                .filter(|&(j, _)| j != k)
+                .map(|(_, b)| b)
+                .chain(&dormer_boxes)
+                .any(|b| {
+                    own.0 <= b.2 + MARKER_EPS
+                        && own.2 >= b.0 - MARKER_EPS
+                        && own.1 <= b.3 + MARKER_EPS
+                        && own.3 >= b.1 - MARKER_EPS
+                })
+        });
+        if met {
+            return Err(OwnError::NotCovered(
+                "a clad gable that another building or a dormer stands against",
+            ));
+        }
+        out[k].clad_area = geo.clad_area;
+        out[k].clad_materials = geo.clad_materials;
+        out[k].clad_faces = geo.clad_faces;
+    }
+    // The buildings joined with each other: one whose roof the join cut
+    // where the other stands (its roof alone loses plan there), as the
+    // port names the roofs the Modellverschnitt cut against each other.
+    let alone: Vec<geo::MultiPolygon<f64>> = roofs
+        .iter()
+        .map(|r| plan_union(r.faces.iter().map(|f| f.polygon.as_slice())))
+        .collect();
+    let left: Vec<geo::MultiPolygon<f64>> = (0..parts.len())
+        .map(|k| {
+            plan_union(
+                bare.pieces
+                    .iter()
+                    .filter(|p| p.part == k)
+                    .map(|p| p.polygon.as_slice()),
+            )
+        })
+        .collect();
+    let outline: Vec<geo::MultiPolygon<f64>> = roofs
+        .iter()
+        .map(|r| {
+            let pts: Vec<Point2> = r.outline.iter().map(|p| Point2::new(p.x, p.y)).collect();
+            geo::MultiPolygon::new(vec![crate::check::to_geo(&pts)])
+        })
+        .collect();
+    for k in 0..parts.len() {
+        let lost = geo::BooleanOps::difference(&alone[k], &left[k]);
+        if geo::Area::unsigned_area(&lost) <= JOIN_EPS {
+            continue;
+        }
+        for j in (0..parts.len()).filter(|&j| j != k) {
+            let shared = geo::BooleanOps::intersection(&lost, &outline[j]);
+            if geo::Area::unsigned_area(&shared) > JOIN_EPS {
+                for (a, b) in [(k, j), (j, k)] {
+                    if !out[a].joined_with.contains(&b) {
+                        out[a].joined_with.push(b);
+                    }
+                }
+            }
+        }
+    }
+    for g in &mut out {
+        g.joined_with.sort_unstable();
+    }
+    // The gables standing in 3D: each gable of a building alone, up to
+    // the edges its building's faces in the joined roof have over it.
+    for (k, part) in parts.iter().enumerate() {
+        let n = part.edges.len();
+        let edge_of = |w: usize| if walls[k].1 { n - 1 - w } else { w };
+        let tops: Vec<&[[f64; 3]]> = bare
+            .pieces
+            .iter()
+            .filter(|p| p.part == k)
+            .map(|p| p.polygon.as_slice())
+            .collect();
+        for u in &roofs[k].uprights {
+            let is_gable = u.wall.is_some_and(|w| {
+                part.edges
+                    .get(edge_of(w))
+                    .is_some_and(|e| (e.pitch_deg - 90.0).abs() <= GABLE_EPS)
+            });
+            if is_gable {
+                out[k].gables.extend(upright_under(&u.polygon, &tops));
+            }
+        }
+    }
+    // A dormer's gables, with the building it stands on: the gable that
+    // closes its walls behind it lies under the roof and stands nowhere.
+    for (d, ((part, reversed), roof)) in dormer_parts.iter().zip(&dormer_roofs).enumerate() {
+        let n = part.edges.len();
+        let tops: Vec<&[[f64; 3]]> = with_dormers
+            .pieces
+            .iter()
+            .filter(|p| p.part == parts.len() + d)
+            .map(|p| p.polygon.as_slice())
+            .collect();
+        for u in &roof.uprights {
+            let is_gable = u.wall.is_some_and(|w| {
+                let e = if *reversed { n.wrapping_sub(1 + w) } else { w };
+                part.edges
+                    .get(e)
+                    .is_some_and(|e| (e.pitch_deg - 90.0).abs() <= GABLE_EPS)
+            });
+            if is_gable {
+                out[dormer_hosts[d].part]
+                    .gables
+                    .extend(upright_under(&u.polygon, &tops));
+            }
+        }
+    }
+    // The walls taken without their overhang (MODEL-024): a building's
+    // by their edges, a dormer's with the building it stands on, by the
+    // dormer (its closed part numbers its walls otherwise than
+    // `Dormer::edges`).
+    for (k, part) in parts.iter().enumerate() {
+        out[k]
+            .warnings
+            .extend(left_out(part, walls[k].1, &roofs[k]));
+    }
+    for (d, ((part, reversed), roof)) in dormer_parts.iter().zip(&dormer_roofs).enumerate() {
+        if let Some(w) = left_out(part, *reversed, roof) {
+            out[dormer_hosts[d].part].warnings.push(RoofWarning {
+                dormer: Some(d),
+                ..RoofWarning::new(WarningKind::OverhangLeftOut, w.value)
+            });
+        }
+    }
+    // A dormer that stands partly beside its building has no roof there
+    // (MODEL-020); the finding names it, with how wide that part is along
+    // its front (a width, never a height: a kind of its own).
+    for (d, &beside) in dormer_beside.iter().enumerate() {
+        if beside > MARKER_EPS {
+            out[dormer_hosts[d].part].warnings.push(RoofWarning {
+                dormer: Some(d),
+                ..RoofWarning::new(WarningKind::DormerBesideBuilding, beside)
+            });
+        }
+    }
+    // A dormer no part of which, taken alone, lies above the plane it
+    // stands on has no roof and does not vanish silently: the finding
+    // names it, with its width along its front (GAP-MATH-001 of
+    // own-core-40, decided). One that has roof alone but lies wholly
+    // under later dormers is no such dormer: its opening says what it
+    // took (MATH-002 of own-core-41).
+    for (d, dormer) in project.dormers.iter().enumerate() {
+        let (Some(host), Some(&(above, _))) = (dormer_hosts.get(d), by_itself.get(d)) else {
+            continue;
+        };
+        if above <= ROOF_EPS {
+            let n = dormer.edges.len();
+            let f = dormer.edges.get(1).map_or(dormer.end, |e| e.start);
+            let l = dormer
+                .edges
+                .get(n.saturating_sub(1))
+                .map_or(dormer.end, |e| e.start);
+            out[host.part].warnings.push(RoofWarning {
+                dormer: Some(d),
+                ..RoofWarning::new(WarningKind::DormerWithoutRoof, f.distance(l))
+            });
+        }
+    }
+    // In the result a roof line is whole, wherever the join parted it
+    // (MODEL-018, MODEL-025); a whole line no longer than `DRAWN_EPS`
+    // (with `SURFACE_EPS`) is no line of the roof as drawn (review
+    // own-core-44 GAP-MATH-004, decided): what the join leaves of a cut at
+    // the end of a line that went, there in one pose and not in another.
+    for g in &mut out {
+        whole_and_drawn(g);
+    }
+    Ok(out)
+}
