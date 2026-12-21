@@ -1671,6 +1671,245 @@ fn poses(ws: &[tectora_roof::Wall]) -> Vec<(String, Vec<tectora_roof::Wall>)> {
     out
 }
 
+/// A roof's figures by hand: area, plan roofed twice, and the lines by
+/// kind (`Eave`, `Hip`, `Ridge`, `Valley`, the verges together, since a
+/// mirror swaps left and right, `WallValley`).
+struct Figures {
+    area: f64,
+    twice: f64,
+    eave: f64,
+    hip: f64,
+    ridge: f64,
+    valley: f64,
+    verge: f64,
+    wall_valley: f64,
+}
+
+/// Asserts that the sweep refuses `pts` for its geometry and that `roof()`
+/// builds it from the definition with `fig` in every pose.
+fn switched(name: &str, pts: &[(f64, f64)], over: &[f64], fig: &Figures) {
+    use tectora_roof::LineKind::*;
+    let input = walls(pts, &plate(over));
+    let swept = tectora_roof::roof_with(&input, tectora_roof::Path::Sweep);
+    assert!(
+        matches!(swept, Err(tectora_roof::RoofError::NotCovered(_))),
+        "{name}: the sweep gives {:?}",
+        swept.map(|r| r.area())
+    );
+    let mut rep = Report::default();
+    for (pose, ws) in poses(&input) {
+        let mut c = Case::new(format!("{name} {pose}"));
+        match tectora_roof::roof(&ws) {
+            Ok(r) => {
+                c.eq("area", r.area(), fig.area);
+                c.eq("twice", r.under_overhangs, fig.twice);
+                c.len(&r, Eave, fig.eave);
+                c.len(&r, Hip, fig.hip);
+                c.len(&r, Ridge, fig.ridge);
+                c.len(&r, Valley, fig.valley);
+                c.eq(
+                    "verges",
+                    r.length(VergeLeft) + r.length(VergeRight) + r.length(VergeOblique),
+                    fig.verge,
+                );
+                c.len(&r, WallValley, fig.wall_valley);
+                c.only(
+                    &r,
+                    &[
+                        Eave,
+                        Hip,
+                        Ridge,
+                        Valley,
+                        VergeLeft,
+                        VergeRight,
+                        VergeOblique,
+                        WallValley,
+                    ],
+                );
+            }
+            Err(e) => c.eq(&format!("{e:?}"), 1.0, 0.0),
+        }
+        rep.add(c);
+    }
+    rep.finish(name);
+}
+
+/// Plate 4/3/2395, which the sweep refuses ("the overhang of a higher eave
+/// has no plane"): the house `[0, 8] x [0, 6]` with a bump `[4, 7] x [6,
+/// 6.25]` on the north side; overhangs from `(0, 0)` 1, 0, 2, 1, 0.75,
+/// 0.75, 0, 2.25. Every plane is at 6 on its wall line (45 degrees), so
+/// inside the walls the roof is `6 +` the distance to the outline.
+///
+/// By hand. Ridge `y = 3`, `x` 3 to 5 at 9, and over the bump `x = 5.5`,
+/// `y` 4.5 to 4.75 at 7.5: 2.25. Hips from `(0,0)` (on to the eave corner
+/// `(-1,-1)`) 4, from `(8,0)` 3, from `(8,6)` 3, from `(0,6)` 3, from
+/// `(4,6.25)` and `(7,6.25)` out to the eave corners `(3.25,7)` and
+/// `(7.75,7)` and in to `(5.5,4.75)` 2.25 each: `17.5·√3`. Valleys: the
+/// west bump corner `(4,6)` to `(5.5,4.5)` 1.5, and the east one: the bump's
+/// east plane `13 - x` (eave 5) lies over the north strip `12 - y` (eave 4)
+/// of `(8,6)-(7,6)` between their level line `y = x - 1` and the hip `y = x
+/// - 0.75`, and ends on that level line, `(5.5,4.5)` to `(8,7)`, 2.5:
+/// `4·√3`. Eaves `9 + 7 + 4 + 1 + 4.5 + 1 + 6 = 32.5` (the south `y = -1`
+/// from the hip, the west `x = -2.25`, the walls without overhang `y = 6`
+/// and `x = 8` at 6, the bump's west strip, its north eave between the
+/// hips, the strip of `(8,6)-(7,6)`). Verges: south-west corner zone `y =
+/// -1` 1.25, `x = 8` below the house 1 and above it 2, the west strip at
+/// `y = 6` 2.25, the east plane's end `y = 7` 0.25, and the north strip's
+/// side `x = 7` from 6.25 to 8, under the bump's north strip from 6.25 to 7
+/// (a covered sloping side is a verge, D2) 1.75: `8.5·√2`. WallValleys: the
+/// bump's west strip against the house's north plane on `y = 6`, 0.75, and
+/// the north strip against the bump's east plane on `x = 7`, 0.25: `√2`.
+/// Roofed twice: under the east plane 0.21875, under the north strip's
+/// corner triangle `(7,6.25) (7,7) (7.75,7)` 0.28125: 0.5. Plan `48.75`
+/// inside, `28.75` once outside, so the area is `(48.75 + 28.75 + 0.5)·√2
+/// = 78·√2`.
+#[test]
+fn a_bump_the_sweep_refuses_is_built_from_the_definition_in_every_pose() {
+    let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
+    switched(
+        "4/3/2395",
+        &[
+            (0.0, 0.0),
+            (8.0, 0.0),
+            (8.0, 6.0),
+            (7.0, 6.0),
+            (7.0, 6.25),
+            (4.0, 6.25),
+            (4.0, 6.0),
+            (0.0, 6.0),
+        ],
+        &[1.0, 0.0, 2.0, 1.0, 0.75, 0.75, 0.0, 2.25],
+        &Figures {
+            area: 78.0 * r2,
+            twice: 0.5,
+            eave: 32.5,
+            hip: 17.5 * r3,
+            ridge: 2.25,
+            valley: 4.0 * r3,
+            verge: 8.5 * r2,
+            wall_valley: r2,
+        },
+    );
+}
+
+/// Plate 4/1/1557, which the sweep refuses ("the overhang of a higher eave
+/// has no plane"): the house `[0, 8] x [0, 6]` with a bay `[-1, 0] x [3.5,
+/// 4]` on the west side; overhangs from `(0, 0)` 0.5, 0.4, 0, 1, 3, 0, 0,
+/// 1.5, 45 degrees, every plane at 6 on its wall line.
+///
+/// By hand. The bay's north wall `(0,4)-(-1,4)` has the low eave 3 and the
+/// strip `[-1, 0] x [4, 7]` (plane `10 - y`); the west wall above the bay
+/// `(0,6)-(0,4)` (eave 5, plane `6 + x`) lies over it on `[-1, 0] x [4, 6]`
+/// where `10 - y` is below, `y > 4 - x`, and goes where it would lie under
+/// a lower eave's plane: roofed twice `2 - 0.5 = 1.5`, and their level line
+/// is a `Valley` from `(0,4)` out to `(-1,5)` 1.25, in to `(0.25,3.75)`
+/// 0.25; with the valley from `(0,3.5)` to `(0.25,3.75)` 0.25: `1.5·√3`.
+/// Ridges: the house `y = 3` 2, the bay `y = 3.75` from `x = -0.75` to
+/// 0.25 at 6.25 1: 3. Hips: from `(0,0)` out to `(-0.5,-0.5)` 3.5, from
+/// `(8,0)` out to `(8.4,-0.4)` 3.4, from `(8,6)` 3, from `(0,6)` 3, the
+/// bay's two 0.25 each: `13.4·√3`. Eaves `8.9 + 6.4 + 8 + 4 + 1 + 1 + 0.5 +
+/// 1` (south from the hip to the east eave line, east, the north wall
+/// without overhang at 6, west below the bay, the upper west strip below
+/// `y = 6` from 5, the bay's north strip, the bay's west and south walls
+/// without overhang at 6) `= 30.8`. Verges: `y = -0.5` west of the hip 1,
+/// `x = 8.4` below the south eave 0.1, the east strip's end `y = 6` 0.4,
+/// the upper west strip's end `y = 6` 1, the bay strip's sides `x = -1`
+/// (`y` 4 to 7, partly under the upper west strip: D2) 3 and `x = 0` above
+/// `y = 6` 1, the lower west strip's end `y = 3.5` west of the bay 0.5:
+/// `7·√2`. WallValleys: the bay strip against the walls' roof on `x = 0`, 2,
+/// the lower west strip against the bay on `y = 3.5`, 1: `3·√2`. Plan
+/// `48.5` inside, `4.95 + 5.25 + 2.4 + 3 = 15.6` once outside: area
+/// `(48.5 + 15.6 + 1.5)·√2 = 65.6·√2`.
+#[test]
+fn a_bay_with_a_low_eave_the_sweep_refuses_is_built_from_the_definition_in_every_pose() {
+    let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
+    switched(
+        "4/1/1557",
+        &[
+            (0.0, 0.0),
+            (8.0, 0.0),
+            (8.0, 6.0),
+            (0.0, 6.0),
+            (0.0, 4.0),
+            (-1.0, 4.0),
+            (-1.0, 3.5),
+            (0.0, 3.5),
+        ],
+        &[0.5, 0.4, 0.0, 1.0, 3.0, 0.0, 0.0, 1.5],
+        &Figures {
+            area: 65.6 * r2,
+            twice: 1.5,
+            eave: 30.8,
+            hip: 13.4 * r3,
+            ridge: 3.0,
+            valley: 1.5 * r3,
+            verge: 7.0 * r2,
+            wall_valley: 3.0 * r2,
+        },
+    );
+}
+
+/// Plate 4/3/1396, which the sweep refuses ("the overhang of a higher eave
+/// ends above a lower roof"): the house `[0, 10] x [0, 6]` with a shallow
+/// bay `[-0.25, 0] x [2, 4]` on the west side; overhangs from `(0, 0)` 1.5,
+/// 3, 0, 2, 2.25, 0.25, 0.75, 3, 45 degrees, every plane at 6 on its wall
+/// line. The west walls above and below the bay have the planes `6 + x`
+/// (eaves 4 and 3), the bay's north, west and south walls `10 - y`, `6.25 +
+/// x`, `4 + y` (eaves 3.75, 5.75, 5.25).
+///
+/// By hand. Ridges: the house `y = 3`, `x` 3 to 7, the bay `y = 3` from
+/// 0.75 to 1 at 7: 4.25. Hips: `(0,0)` out to `(-1.5,-1.5)` 4.5, `(10,0)`
+/// out to `(11.5,-1.5)` 4.5, `(10,6)` 3, `(0,6)` 3, the bay's corners from
+/// the corners of their eave lines `(-0.5,4.25)` and `(-0.5,1.75)` to
+/// `(0.75,3)` 1.25 each: `17.5·√3`. Valleys: the upper west plane (eave 4)
+/// over the bay's north strip (eave 3.75) ends on their level line `y = 4 -
+/// x`, from `(-0.5,4.5)` to `(1,3)` 1.5; the bay's south strip (eave 5.25)
+/// over the lower west plane (eave 3) on `y = 2 + x` from `(-0.5,1.5)` to
+/// `(1,3)` 1.5: `3·√3`. Eaves `13 + 7.5 + 10 + 2 + 3.5 + 2.5 + 0.5 = 39`.
+/// Verges: south `y = -1.5` west of the hip 1.5 and east of it 1.5, the
+/// east strip's end `y = 6` 3, the upper west strip's ends `y = 6` 2 and `y
+/// = 4` (`x` -2 to -0.25, the last 0.25 under the bay's west plane: D2)
+/// 1.75, the lower west strip's end `y = 2` (`x` -3 to -0.25, partly under
+/// the bay's planes) 2.75, the bay's north strip's sides `x = -0.5` 2 and
+/// `x = 0` above `y = 6` 0.25, the south strip's side `x = -0.5` 0.25:
+/// `15·√2`. WallValleys: the bay's north strip on `x = 0` 2 and the lower
+/// west strip on `y = 2` 0.25 against the walls' roof (`2.25·√2`), the
+/// upper west plane under the bay's north strip ending above it on the hip
+/// line `(-0.5,4.25)-(-0.25,4)` `0.25·√3` and on `x = -0.5` level at 5.5,
+/// 0.25. Roofed twice: the upper west plane over the north strip `0.875`,
+/// the bay's west plane over the upper and lower west planes `0.03125`
+/// each, the south strip over the lower west plane `0.09375`: `1.03125`.
+/// Plan `60.5` inside, `24 + 18 + 6 + 4 + 0.125 + 0.5 = 52.625` once
+/// outside: area `(60.5 + 52.625 + 1.03125)·√2 = 114.15625·√2`.
+#[test]
+fn a_shallow_bay_the_sweep_refuses_is_built_from_the_definition_in_every_pose() {
+    let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
+    switched(
+        "4/3/1396",
+        &[
+            (0.0, 0.0),
+            (10.0, 0.0),
+            (10.0, 6.0),
+            (0.0, 6.0),
+            (0.0, 4.0),
+            (-0.25, 4.0),
+            (-0.25, 2.0),
+            (0.0, 2.0),
+        ],
+        &[1.5, 3.0, 0.0, 2.0, 2.25, 0.25, 0.75, 3.0],
+        &Figures {
+            area: 114.15625 * r2,
+            twice: 1.03125,
+            eave: 39.0,
+            hip: 17.5 * r3,
+            ridge: 4.25,
+            valley: 3.0 * r3,
+            verge: 15.0 * r2,
+            wall_valley: 2.25 * r2 + 0.25 * r3 + 0.25,
+        },
+    );
+}
+
 /// Walls from rows `x0 y0 x1 y1 overhang eave run-per-rise`, one plane each.
 fn rows(r: &[[f64; 7]]) -> Vec<tectora_roof::Wall> {
     r.iter()
