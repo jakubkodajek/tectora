@@ -1254,18 +1254,35 @@ fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {
         // above a wall's own plane over its wall line, keeps no wall
         // standing back.
         let comes_out_as = |g: &[Group], passed: bool| {
-            roof_without(g, &lead, 2).and_then(|r| match above_its_wall_line(g, &r, passed) {
-                Some(_) => Err(RoofError::NotCovered(ABOVE)),
-                None => Ok(r),
+            roof_without(g, &lead, 2).and_then(|r| {
+                match above_its_wall_line(g, &r, passed).is_empty() {
+                    true => Ok(r),
+                    false => Err(RoofError::NotCovered(ABOVE)),
+                }
             })
         };
-        let comes_out = |g: &[Group]| comes_out_as(g, true);
         let mut out = roof_without(groups, &lead, 2);
         if !shorts.is_empty()
             && let Ok(none) = comes_out_as(&only(&[]), false)
         {
             let enough = |r: &Roof| {
                 r.under_overhangs + AREA_EPS * none.under_overhangs.max(1.0) >= none.under_overhangs
+            };
+            // A choice is judged only by the defects it makes: a place
+            // over a passed wall's line where the roof on which no wall
+            // stands back is above that wall's plane already does not
+            // refuse it (math review own-core-48, MATH-002).
+            let known = above_its_wall_line(&only(&[]), &none, true);
+            let comes_out = |g: &[Group]| {
+                comes_out_as(g, false).and_then(|r| {
+                    match above_its_wall_line(g, &r, true)
+                        .iter()
+                        .all(|w| known.contains(w))
+                    {
+                        true => Ok(r),
+                        false => Err(RoofError::NotCovered(ABOVE)),
+                    }
+                })
             };
             let kept: Vec<usize> = shorts
                 .iter()
@@ -1297,7 +1314,7 @@ fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {
         other => other,
     };
     let roof = out?;
-    if above_its_wall_line(&groups, &roof, false).is_some() {
+    if !above_its_wall_line(&groups, &roof, false).is_empty() {
         return Err(RoofError::NotCovered(ABOVE));
     }
     Ok(roof)
@@ -1359,8 +1376,8 @@ fn face_over(f: &Face, p: V2) -> Option<f64> {
 /// wall closed in front or taken without its overhang: for those another
 /// plane is meant to be there. A wall without a face of its own is asked
 /// like any other: a passed wall's eave line is no side of the outline.
-/// Returns the first wall that fails.
-fn above_its_wall_line(groups: &[Group], roof: &Roof, passed_too: bool) -> Option<usize> {
+/// Returns where it fails: each wall and sample along it.
+fn above_its_wall_line(groups: &[Group], roof: &Roof, passed_too: bool) -> Vec<(usize, usize)> {
     let m = groups.len();
     // The face label of a group: walls in one plane carry one label, that
     // of the first of them, whichever wall is drawn first.
@@ -1419,6 +1436,7 @@ fn above_its_wall_line(groups: &[Group], roof: &Roof, passed_too: bool) -> Optio
                 && ends.iter().all(|&p| strip(h, p))
         })
     };
+    let mut fails = Vec::new();
     for (g, w) in groups.iter().enumerate() {
         let len = (w.b - w.a).len();
         if closes(g)
@@ -1495,10 +1513,10 @@ fn above_its_wall_line(groups: &[Group], roof: &Roof, passed_too: bool) -> Optio
             if (0..m).any(|o| label(&groups[o]) == of && strip(o, p)) {
                 continue;
             }
-            return Some(g);
+            fails.push((g, j));
         }
     }
-    None
+    fails
 }
 
 /// The roof of the groups, the walls whose eave the roof closes below

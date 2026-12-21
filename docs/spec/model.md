@@ -1425,7 +1425,28 @@ is not above the own plane of such a passed wall over its wall line
 (the bound below, asked of passed walls too), which keeps plate 4/3/610
 right (the plane `12 - y` of `(3.5, 6)-(0, 6)` standing back for the
 short wall `(0, 6)-(0, 5.5)` would lie at 6.418 at `(0.028, 5.582)`
-over that wall's line, where the walls' roof is at 6.028). On plate
+over that wall's line, where the walls' roof is at 6.028). The bound
+judges a choice only by what the choice makes: a place over a passed
+wall's line where the roof on which no wall stands back is above that
+wall's plane as well does not refuse it (decided 2026-12-21, math
+review own-core-48, MATH-002: on mixed roof 2/21/4393 the bay's south
+wall `(10, 0.5)-(10.75, 0.5)` stands back for the short wall beside it
+and its plane `3 + √3·y` runs in under the gable's verge and the
+overhang beside it to the house wall `x = 10`, up to its hip at `y =
+0.25·(√3 + 1)`, roofed twice `0.125·√3 = 0.216506`, 104.6206 m² in
+every pose; the choice had been refused for the place `(10.75, 1.5)-
+(10, 1.5)` at 4.3747 over its own 4.3661, which the roof without it has
+too, and built with nothing twice, 104.0819 m²). Gate against the roofs
+before (ef5b2fc1): of the 54,000 generated plates 38 changed, all built
+before and after, none right before and wrong or refused now; of the
+30,000 mixed roofs 6 changed, all built before and after; all 19 roofs
+that lost area or plan roofed twice with the bound asked of passed
+walls have their figures from before it again (among them plate
+4/9/4533 at 144.1579 m², 2.14 twice, which by hand is 143.9033 m² with
+1.96 twice: 0.18 of plan of the plane `14 - y` beyond the eave line `y
+= 8.4` of `(4.5, 8)-(3.5, 8)`, open), and mixed roof 2/23/4609 is again
+111.2197 m² (111.9186 with the bound, not derived by hand); the cut pose
+check has the same 13 roofs that depend on the pose. On plate
 1/1/2970 this puts the house wall's piece `(6, 0.25)-(6, 0.5)` (eave
 5.5, overhang 0.5, plane `12 - x`), whose eave line `x = 6.5` lies
 wholly in the strip of the bay's south wall (eave 5.7, overhang 0.3),
@@ -2037,6 +2058,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_does_not_stand_back_for_a_short_wall_on_a_roof_that_is_refused_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_lower_walls_own_strip_lies_under_the_overhang_that_passes_it_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_does_not_stand_back_for_a_short_wall_whose_plane_it_would_cover_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_stands_back_for_a_short_wall_whatever_a_defect_at_another_wall_in_every_pose`
 
 ### MODEL-018 Several buildings are one roof
 

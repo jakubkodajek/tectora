@@ -7088,3 +7088,83 @@ fn a_wall_does_not_stand_back_for_a_short_wall_whose_plane_it_would_cover_in_eve
         );
     }
 }
+
+/// Mixed roof 2/21/4393 (math review own-core-48, MATH-002): a house
+/// `[0, 10] x [0, 6]` with a bay `[10, 10.75] x [0.5, 1.5]` on its east
+/// side. The bay's south wall `(10, 0.5)-(10.75, 0.5)` (60 degrees, eave
+/// 3, overhang 0.5, eave line `y = 0`, plane `3 + √3·y`) meets the house
+/// pieces `(10, 0)-(10, 0.25)` (a gable, overhang 0.5) and `(10, 0.25)-(10,
+/// 0.5)` (45 degrees, eave 4, overhang 0.5) at an inside corner, and runs
+/// in under the verge of the gable and the overhang beside it to the wall
+/// line `x = 10` (MODEL-017), up to its hip with the house's south plane
+/// `3.5 + tan 30·(y + 0.5)` at `√3·y - y/√3 = 0.5·(1 + 1/√3)`, `y =
+/// 0.25·(√3 + 1) = 0.6830`, `z = 4.1830`. Roofed twice over `x` in `[10,
+/// 10.5]`: under the plane `3.5 + √3·y` of the south wall `(3, 0)-(10, 0)`
+/// carried over the gable for `y` in `[0, 0.25]`, 0.125, and under the
+/// house's south plane for `y` in `[0.5, 0.6830]`, `0.5·(0.6830 - 0.5)`:
+/// together `0.125·√3 = 0.216506`. The roof on which the bay's wall
+/// stands back for the short wall beside it is chosen whatever the
+/// roof is above a passed wall's plane at another wall, where the roof on
+/// which no wall stands back is above it as well; the whole roof is the
+/// review's 104.6206 m². It was refused that choice (104.0819 m², nothing
+/// twice) by the place `(10.75, 1.5)-(10, 1.5)` at z 4.3747 over its own
+/// 4.3661, which the roof without the choice has too.
+#[test]
+fn a_wall_stands_back_for_a_short_wall_whatever_a_defect_at_another_wall_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 0.25),
+        (10.0, 0.5),
+        (10.75, 0.5),
+        (10.75, 1.5),
+        (10.0, 1.5),
+        (10.0, 2.5),
+        (10.0, 6.0),
+        (8.0, 6.0),
+        (0.0, 6.0),
+        (0.0, 3.0),
+    ];
+    let d = |p: f64, e: f64, o: f64| (eave(p, e), o);
+    let defs = [
+        d(30.0, 3.5, 0.5),
+        d(60.0, 3.5, 0.0),
+        (gable(), 0.5),
+        d(45.0, 4.0, 0.5),
+        d(60.0, 3.0, 0.5),
+        d(60.0, 3.5, 0.5),
+        d(30.0, 3.5, 1.5),
+        d(45.0, 3.5, 1.5),
+        d(60.0, 4.0, 2.5),
+        d(30.0, 3.5, 0.5),
+        d(30.0, 3.5, 0.8),
+        d(45.0, 4.0, 0.5),
+        d(45.0, 3.5, 0.3),
+    ];
+    let y = 0.25 * (3f64.sqrt() + 1.0);
+    let twice = 0.125 * 3f64.sqrt();
+    for (pose, r, f, _) in every_pose_of(&pts, &defs) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        assert!(
+            (r.area() - 104.6206).abs() < 1e-4,
+            "{pose}: area {}",
+            r.area()
+        );
+        assert!(
+            (r.under_overhangs - twice).abs() < 1e-6,
+            "{pose}: roofed twice {}",
+            r.under_overhangs
+        );
+        let (pa, pb) = (f(10.0, 0.0), f(10.0, y));
+        assert!(
+            covered(
+                &r,
+                WallValley,
+                [pa.0, pa.1, 3.0],
+                [pb.0, pb.1, 3.0 + 3f64.sqrt() * y]
+            ),
+            "{pose}: the bay's south plane does not run to the house wall"
+        );
+    }
+}
