@@ -771,6 +771,29 @@ The rounds and the pieces are bounded by the work bound of the calculation
 (`MODEL-014`, `work`); a roof that would need more is refused by name, not
 looped (D7).
 
+**Undecided: refused** (decided 2026-12-21, overhang direct4 D3, math review
+own-core-54). The definition does not decide, and the roof is refused by
+name, where
+
+- (a) rule 2 drops a part of a wall's declared overhang, its Front or
+  Corner zone, in which rule 1 keeps that wall's plane ("the roof outside
+  the walls leaves a piece of an overhang without roof"): the overhang
+  would have no roof there without a notice, and the roof would jump
+  where the dropped part comes to share a side with what is joined
+  (4/1/265: 2.5 m² of overhang without roof; 2 mm more on one wall,
+  3.23 m² more roof); or
+- (b) a plane is roof outside the walls that the walls of its run carry
+  on no stretch of their wall lines longer than `DRAWN_EPS`, or a plane in
+  front of a neighbour's run round an outside corner ends on the line
+  square to that run at its end, with a surface beyond that line not
+  level with it there: an upright step in the overhang ("the roof outside
+  the walls has a plane its walls do not carry"; 2/21/1977, 2/23/5186,
+  2/22/3331).
+
+How such a roof is built is not decided; a notice for an overhang left
+without roof (`MODEL-024`) and one continuous rule for a plane that ends
+square under or beside another are open.
+
 **Scope of the first switch** (overhang-build). Built from this definition,
 with the walls' roof inside, are roofs on which every wall is an eave wall
 with length, every profile segment rises, no wall yields or is drawn
@@ -793,10 +816,15 @@ an overhang, half-hips, walls without length, leaning walls, priority,
 courtyards, closed or touching recesses, and the joints of the second kind
 above keep the construction of the paragraphs below until their own rule is
 built (D2, D3). In this scope the roof is built from the definition where the
-construction of the paragraphs below refuses it ("the overhang of a higher
-eave has no plane" and the like); everywhere else that construction's roof
+construction of the paragraphs below refuses it for its geometry outside
+the walls ("the roof is above a wall's own plane over its wall line", "the
+overhang of a higher eave ends above a lower roof", "the overhang of a
+higher eave has no plane") and the definition decides it; where the
+definition does not decide it (undecided: refused, above) that
+construction's refusal stays, and so does every other refusal (for the
+input, for the work bound). Everywhere else that construction's roof
 stays, so no figure a user has relied on moves (first switch, 2026-12-21,
-overhang direct3, held for review).
+overhang direct3 and direct4).
 
 The surfaces over `p` are all such planes; plan roofed twice is where there
 are two or more. Nothing else is roof outside the walls: no plane in front

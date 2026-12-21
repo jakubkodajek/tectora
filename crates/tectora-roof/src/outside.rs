@@ -498,7 +498,13 @@ fn round(
     carries: &[Vec<(f64, f64)>],
     e: &[Vec<Poly>],
 ) -> Result<Vec<Vec<Poly>>, RoofError> {
-    // Rule 1: free where no surface of an eave not higher lies above.
+    let free = rule_1(cells, e)?;
+    rule_2(cells, frames, carries, free)
+}
+
+/// The pieces of each cell that rule 1 keeps when the surfaces are those
+/// of `e`: free where no surface of an eave not higher lies above.
+fn rule_1(cells: &[Cell], e: &[Vec<Poly>]) -> Result<Vec<Vec<Poly>>, RoofError> {
     let mut free: Vec<Vec<Poly>> = Vec::with_capacity(cells.len());
     for c in cells {
         let mut pieces = c.pieces.clone();
@@ -521,6 +527,17 @@ fn round(
         }
         free.push(pieces);
     }
+    Ok(free)
+}
+
+/// The pieces of `free` (what rule 1 keeps) that rule 2 joins to their
+/// wall.
+fn rule_2(
+    cells: &[Cell],
+    frames: &[Frame],
+    carries: &[Vec<(f64, f64)>],
+    free: Vec<Vec<Poly>>,
+) -> Result<Vec<Vec<Poly>>, RoofError> {
     // Rule 2: what a chain of pieces of one run sharing sides joins to a
     // wall line that carries the plane; and a wall's own plane that is the
     // lower beside a joined Wrap in front of it, across their level line
@@ -772,14 +789,120 @@ fn walls_roof(groups: &[Group], lead: &[usize]) -> Result<Roof, RoofError> {
 /// One convex piece outside the walls: group, segment, slope, plane, plan.
 pub(super) type Piece = (usize, usize, f64, Plane, Poly);
 
+/// The refusal of a roof on which rule 2 leaves a piece of a declared
+/// overhang without roof that rule 1 keeps (`MODEL-017`, undecided:
+/// refused).
+pub(crate) const LEFT_BARE: &str =
+    "the roof outside the walls leaves a piece of an overhang without roof";
+/// The refusal of a roof on which a plane is roofed outside the walls that
+/// its walls carry nowhere, or a plane in front of a neighbour ends square
+/// at the end of that neighbour's run with an upright step in the overhang
+/// (`MODEL-017`, undecided: refused).
+pub(crate) const NOT_CARRIED: &str =
+    "the roof outside the walls has a plane its walls do not carry";
+
+/// Plan below which a piece left without roof is not looked at: a sliver
+/// thinner than `BESIDE_EPS` along a side of one metre.
+const BARE_EPS: f64 = BESIDE_EPS * BESIDE_EPS;
+
+/// Whether the fixpoint `e` is one the definition leaves undecided and the
+/// direct construction refuses (`MODEL-017`, undecided: refused): (a) rule
+/// 2 drops a piece of a wall's declared overhang (its Front or Corner zone)
+/// that rule 1 keeps; (b) a plane is roofed outside the walls whose run
+/// carries it on no wall line, or a Wrap ends square on the end of the
+/// run it lies in front of with another surface beyond that is not level
+/// with it.
+fn undecided_here(
+    groups: &[Group],
+    cs: &[Cell],
+    frames: &[Frame],
+    carries: &[Vec<(f64, f64)>],
+    runs: &[usize],
+    e: &[Vec<Poly>],
+) -> Result<Option<&'static str>, RoofError> {
+    let free = rule_1(cs, e)?;
+    for ((c, f), k) in cs.iter().zip(&free).zip(e) {
+        if !matches!(c.kind, Kind::Front | Kind::Corner) {
+            continue;
+        }
+        let dropped = f.iter().map(area).sum::<f64>() - k.iter().map(area).sum::<f64>();
+        if dropped > BARE_EPS {
+            return Ok(Some(LEFT_BARE));
+        }
+    }
+    let m = groups.len();
+    let run_carries = |r: usize| {
+        (0..m).any(|g| runs[g] == r && carries[g].iter().any(|&(a, b)| b - a > DRAWN_EPS))
+    };
+    for (c, k) in cs.iter().zip(e) {
+        if c.kind != Kind::Carry && k.iter().any(|x| area(x) > BARE_EPS) && !run_carries(c.run) {
+            return Ok(Some(NOT_CARRIED));
+        }
+    }
+    for (c, k) in cs.iter().zip(e) {
+        let (Kind::Wrap(_), Some(t)) = (c.kind, c.into) else {
+            continue;
+        };
+        let ft = &frames[t];
+        for (end, beyond) in [(0.0, (t + m - 1) % m), (ft.len, (t + 1) % m)] {
+            // Not the end towards the wall whose plane it is, nor a joint
+            // within the run.
+            if beyond == c.g
+                || (runs[beyond] == runs[t] && same_direction(groups[beyond].u, groups[t].u))
+            {
+                continue;
+            }
+            let out_dir = if end == 0.0 { -1.0 } else { 1.0 };
+            for x in k {
+                let n = x.len();
+                for j in 0..n {
+                    let (p, q) = (x[j].0, x[(j + 1) % n].0);
+                    if (ft.s(p) - end).abs() > 16.0 * POINT_EPS
+                        || (ft.s(q) - end).abs() > 16.0 * POINT_EPS
+                        || (q - p).len() <= BESIDE_EPS
+                    {
+                        continue;
+                    }
+                    let mid = (p + q) * 0.5;
+                    let past = mid + ft.u * (out_dir * 4.0 * BESIDE_EPS);
+                    let z = c.plane.at(mid);
+                    let mut level = false;
+                    let mut other = false;
+                    for (o, ko) in cs.iter().zip(e) {
+                        if !ko
+                            .iter()
+                            .any(|y| matches!(locate_poly(y, past), Where::Inside))
+                        {
+                            continue;
+                        }
+                        if (o.plane.at(mid) - z).abs() <= SURFACE_EPS {
+                            level = true;
+                        } else {
+                            other = true;
+                        }
+                    }
+                    if other && !level {
+                        return Ok(Some(NOT_CARRIED));
+                    }
+                }
+            }
+        }
+    }
+    Ok(None)
+}
+
+fn locate_poly(x: &Poly, p: V2) -> Where {
+    locate(&x.iter().map(|(q, _)| *q).collect::<Vec<_>>(), p)
+}
+
 /// The pieces outside the walls of an in-scope roof: (group lead wall,
 /// segment, plan) for each convex piece.
 pub(super) fn pieces_of(groups: &[Group], lead: &[usize]) -> Result<(Roof, Vec<Piece>), RoofError> {
-    let (w, pieces, _) = built(groups, lead)?;
+    let (w, pieces, _, _) = built(groups, lead)?;
     Ok((w, pieces))
 }
 
-type Built = (Roof, Vec<Piece>, Vec<(Piece, f64)>);
+type Built = (Roof, Vec<Piece>, Vec<(Piece, f64)>, Option<&'static str>);
 
 /// The walls' roof, the pieces outside the walls and the bands carried
 /// over the walls' roof with the eave of the wall whose band each is.
@@ -791,6 +914,7 @@ fn built(groups: &[Group], lead: &[usize]) -> Result<Built, RoofError> {
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
     let carries = carried(groups, &w);
     let mut e = fixpoint(&cs, &frames, &carries)?;
+    let held = undecided_here(groups, &cs, &frames, &carries, &runs, &e)?;
     // The carried bands, each part once where bands of one plane as drawn
     // are carried over it from both sides.
     let mut carried_out: Vec<(Piece, f64)> = Vec::new();
@@ -813,7 +937,7 @@ fn built(groups: &[Group], lead: &[usize]) -> Result<Built, RoofError> {
             }
         }
     }
-    Ok((w, once_per_plane(&cs, e), carried_out))
+    Ok((w, once_per_plane(&cs, e), carried_out, held))
 }
 
 /// The kept pieces, where pieces of planes that are one as drawn lie over
@@ -1082,9 +1206,18 @@ fn disjoint(pieces: &[&Poly]) -> Vec<Poly> {
     out
 }
 
-/// The roof of an in-scope building from the definition.
-pub(super) fn roof_direct(groups: &[Group], lead: &[usize]) -> Result<Roof, RoofError> {
-    let (w, pieces, carried) = built(groups, lead)?;
+/// The roof of an in-scope building from the definition; where `guarded`,
+/// refused by name where the definition leaves it undecided
+/// ([`undecided_here`]).
+pub(super) fn roof_direct(
+    groups: &[Group],
+    lead: &[usize],
+    guarded: bool,
+) -> Result<Roof, RoofError> {
+    let (w, pieces, carried, held) = built(groups, lead)?;
+    if let Some(why) = held.filter(|_| guarded) {
+        return Err(RoofError::NotCovered(why));
+    }
     let label = |g: usize| {
         w.lead
             .get(groups[g].lead)

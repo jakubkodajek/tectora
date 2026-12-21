@@ -1142,8 +1142,13 @@ pub enum Path {
     /// The sweeps alone.
     Sweep,
     /// From the definition of `MODEL-017` where the roof is in its scope,
-    /// otherwise as `Sweep`.
+    /// otherwise as `Sweep`; refused where the definition leaves the roof
+    /// undecided (a declared overhang left without roof, a plane its walls
+    /// do not carry).
     Direct,
+    /// As `Direct`, but built also where the definition leaves the roof
+    /// undecided: the figures the definition gives there, for tests.
+    Undecided,
 }
 
 /// The roof of `walls` built along `path`. `roof()` is `Path::Sweep`, and
@@ -1152,7 +1157,8 @@ pub enum Path {
 pub fn roof_with(walls: &[Wall], path: Path) -> Result<Roof, RoofError> {
     let from = |w: &[Wall]| match path {
         Path::Sweep => roof_from(w),
-        Path::Direct => direct_from(w),
+        Path::Direct => direct_from(w, true),
+        Path::Undecided => direct_from(w, false),
     };
     // The sweep is run from a start fixed by the outline itself, so the
     // wall drawn first does not decide the roof (MODEL-017, one result in
@@ -1297,12 +1303,12 @@ fn canonical_start(walls: &[Wall]) -> usize {
 
 /// The roof from the definition of `MODEL-017` where it is in scope
 /// (`outside::direct_scope`), otherwise `roof_from`.
-fn direct_from(walls: &[Wall]) -> Result<Roof, RoofError> {
+fn direct_from(walls: &[Wall], guarded: bool) -> Result<Roof, RoofError> {
     let (groups, lead) = groups(walls)?;
     if !outside::direct_scope(&groups) {
         return roof_from(walls);
     }
-    outside::roof_direct(&groups, &lead)
+    outside::roof_direct(&groups, &lead, guarded)
 }
 
 fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {

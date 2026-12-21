@@ -244,13 +244,15 @@ fn a_piece_behind_a_neighbours_plane_is_joined_along_its_run() {
     definition_gives("1/9/263", &pts, &plate(&over), 149.326810, 0.565);
 }
 
-/// The roof built from the definition (`roof_with(.., Path::Direct)`), for
-/// a roof the direct construction takes (`outside_pieces` is `Some`).
+/// The roof built from the definition (`roof_with(.., Path::Undecided)`:
+/// also where the direct construction refuses it as one the definition
+/// leaves undecided, `MODEL-017`), for a roof the direct construction
+/// takes (`outside_pieces` is `Some`).
 fn direct(name: &str, pts: &[(f64, f64)], defs: &[(Profile, f64)]) -> tectora_roof::Roof {
     let input = walls(pts, defs);
     let scope = tectora_roof::outside_pieces(&input).unwrap_or_else(|e| panic!("{name}: {e:?}"));
     assert!(scope.is_some(), "{name}: not in the direct scope");
-    tectora_roof::roof_with(&input, tectora_roof::Path::Direct)
+    tectora_roof::roof_with(&input, tectora_roof::Path::Undecided)
         .unwrap_or_else(|e| panic!("{name}: {e:?}"))
 }
 
@@ -1629,4 +1631,213 @@ fn a_long_comb_from_the_definition_needs_about_the_sweeps_work() {
         direct as f64 <= 1.5 * sweep as f64,
         "direct {direct} sweep {sweep}"
     );
+}
+
+/// Every pose of `ws`: as drawn, mirrored and turned by 37 degrees (and
+/// moved), each from every start wall.
+fn poses(ws: &[tectora_roof::Wall]) -> Vec<(String, Vec<tectora_roof::Wall>)> {
+    use tectora_roof::{V2, Wall};
+    let mirrored: Vec<Wall> = ws
+        .iter()
+        .rev()
+        .map(|w| Wall {
+            a: V2::new(-w.b.x, w.b.y),
+            b: V2::new(-w.a.x, w.a.y),
+            ..w.clone()
+        })
+        .collect();
+    let (c, s) = (37f64.to_radians().cos(), 37f64.to_radians().sin());
+    let t = |p: V2| V2::new(p.x * c - p.y * s + 3.0, p.x * s + p.y * c - 2.0);
+    let turned: Vec<Wall> = ws
+        .iter()
+        .map(|w| Wall {
+            a: t(w.a),
+            b: t(w.b),
+            ..w.clone()
+        })
+        .collect();
+    let mut out = Vec::new();
+    for (hand, set) in [
+        ("drawn", ws.to_vec()),
+        ("mirrored", mirrored),
+        ("turned", turned),
+    ] {
+        for start in 0..set.len() {
+            let mut w = set.clone();
+            w.rotate_left(start);
+            out.push((format!("{hand} from wall {start}"), w));
+        }
+    }
+    out
+}
+
+/// Walls from rows `x0 y0 x1 y1 overhang eave run-per-rise`, one plane each.
+fn rows(r: &[[f64; 7]]) -> Vec<tectora_roof::Wall> {
+    r.iter()
+        .map(|w| tectora_roof::Wall {
+            a: tectora_roof::V2::new(w[0], w[1]),
+            b: tectora_roof::V2::new(w[2], w[3]),
+            overhang: w[4],
+            eave_wall: true,
+            profile: Profile::new(vec![tectora_roof::Knot {
+                z: w[5],
+                slope: w[6],
+            }])
+            .unwrap(),
+            yields: false,
+            direction: None,
+        })
+        .collect()
+}
+
+const LEFT_BARE: &str = "the roof outside the walls leaves a piece of an overhang without roof";
+const NOT_CARRIED: &str = "the roof outside the walls has a plane its walls do not carry";
+
+/// Asserts in every pose of `input` that the definition leaves the roof
+/// undecided by the name `why`, and that `roof()` gives the sweep's result
+/// (its roof, or its refusal by the name `swept`).
+fn held(name: &str, input: &[tectora_roof::Wall], why: &str, swept: Option<&str>) {
+    let mut rep = Report::default();
+    for (pose, ws) in poses(input) {
+        let mut c = Case::new(format!("{name} {pose}"));
+        match tectora_roof::roof_with(&ws, tectora_roof::Path::Direct) {
+            Err(tectora_roof::RoofError::NotCovered(s)) if s == why => {}
+            other => c
+                .errors
+                .push(format!("direct {:?}", other.map(|r| r.area()))),
+        }
+        let sweep = tectora_roof::roof_with(&ws, tectora_roof::Path::Sweep);
+        let got = tectora_roof::roof(&ws);
+        match (swept, &sweep, &got) {
+            (
+                Some(n),
+                Err(tectora_roof::RoofError::NotCovered(s)),
+                Err(tectora_roof::RoofError::NotCovered(t)),
+            ) if *s == n && *t == n => {}
+            (None, Ok(a), Ok(b)) if a == b => {}
+            _ => c.errors.push(format!(
+                "sweep {:?}, roof() {:?}",
+                sweep.as_ref().map(|r| r.area()),
+                got.as_ref().map(|r| r.area())
+            )),
+        }
+        rep.add(c);
+    }
+    rep.finish(name);
+}
+
+/// Plate 4/1/265 (review own-core-54, MATH-005), which the sweep refuses
+/// ("the overhang of a higher eave has no plane"). The Front of
+/// `(6,3)-(6,4)` (overhang 3, plane `12 - x`, eave 3) is free under rule 1
+/// on the triangle `(6,3) (6,4) (7,4)`, joined to its wall, and on `(6.25,3)
+/// (7,3) (7,3.75)` with `[7, 9] x [3, 4]`, which meet the joined part only at
+/// `(7, 4)`: rule 2 drops them, and 2.5 m² of declared overhang have no roof
+/// (with the wall `(6,3)-(6,4)` 2 mm longer the neck is a side and the roof
+/// is 3.23 m² larger). The definition's roof, `103.670693` and `3.04625`
+/// twice, is not given: the definition leaves it undecided (`MODEL-017`,
+/// D3a), so `roof()` keeps the sweep's refusal, in every pose.
+#[test]
+fn a_roof_whose_overhang_rule_2_leaves_bare_keeps_the_sweeps_refusal() {
+    let pts = [
+        (0.0, 0.0),
+        (0.5, 0.0),
+        (0.5, 0.25),
+        (3.5, 0.25),
+        (3.5, 0.0),
+        (6.0, 0.0),
+        (6.0, 0.5),
+        (6.0, 1.0),
+        (6.25, 1.0),
+        (6.25, 3.0),
+        (6.0, 3.0),
+        (6.0, 4.0),
+        (6.0, 6.0),
+        (3.0, 6.0),
+        (0.0, 6.0),
+        (0.0, 5.5),
+        (0.0, 5.0),
+        (-2.25, 5.0),
+        (-2.25, 4.0),
+        (0.0, 4.0),
+        (0.0, 3.0),
+    ];
+    let over = [
+        2.0, 0.0, 1.5, 0.0, 0.75, 2.25, 0.4, 3.0, 0.75, 3.0, 3.0, 0.0, 0.5, 1.5, 0.25, 1.5, 0.4,
+        0.4, 2.25, 2.25, 1.0,
+    ];
+    let input = walls(&pts, &plate(&over));
+    let r = tectora_roof::roof_with(&input, tectora_roof::Path::Undecided).unwrap();
+    assert!(
+        (r.area() - 103.670693).abs() < 1e-6 && (r.under_overhangs - 3.04625).abs() < 1e-6,
+        "4/1/265: the definition gives {:.6} {:.6}",
+        r.area(),
+        r.under_overhangs
+    );
+    held(
+        "4/1/265",
+        &input,
+        LEFT_BARE,
+        Some("the overhang of a higher eave has no plane"),
+    );
+}
+
+/// Mixed roof 2/22/3331 (review own-core-54, MATH-006), which the sweep
+/// refuses ("the overhang of a higher eave has no plane"): the plane of the
+/// east wing's south wall `(10,2)-(11.5,2)` (eave 4, overhang 2.5, 60
+/// degrees) is carried by the walls' roof on none of its wall line, yet the
+/// definition keeps a small triangle of its strip at `(10, -0.5)`. The
+/// definition leaves such a roof undecided (`MODEL-017`, D3b), so `roof()`
+/// keeps the sweep's refusal, in every pose.
+#[test]
+fn a_roof_with_a_plane_its_walls_do_not_carry_keeps_the_sweeps_refusal() {
+    let (t30, t60) = (
+        1.0 / 30f64.to_radians().tan(),
+        1.0 / 60f64.to_radians().tan(),
+    );
+    let input = rows(&[
+        [0.0, 0.0, 10.0, 0.0, 0.3, 3.5, 1.0],
+        [10.0, 0.0, 10.0, 2.0, 0.0, 3.5, t60],
+        [10.0, 2.0, 11.5, 2.0, 2.5, 4.0, t60],
+        [11.5, 2.0, 11.5, 4.0, 0.3, 3.0, t30],
+        [11.5, 4.0, 10.0, 4.0, 0.8, 4.0, 1.0],
+        [10.0, 4.0, 10.0, 6.0, 2.5, 3.0, 1.0],
+        [10.0, 6.0, 0.0, 6.0, 1.5, 3.5, t30],
+        [0.0, 6.0, 0.0, 0.0, 2.5, 3.5, t30],
+    ]);
+    held(
+        "2/22/3331",
+        &input,
+        NOT_CARRIED,
+        Some("the overhang of a higher eave has no plane"),
+    );
+}
+
+/// Mixed roofs 2/21/1977 and 2/23/5186 (review own-core-54, MATH-006),
+/// which the sweep builds: from the definition the first has the north
+/// plane wrapping in front of the west wall `(0,8)-(0,6)` and ending square
+/// at the end of its run `y = 6`, with the strip of `(0,6)-(0,0)` beside it
+/// 1.07 m higher at `(0,6)`; the second roofs the whole strip of
+/// `(8,1)-(8,6)`, whose plane the walls' roof carries nowhere. The
+/// definition leaves both undecided (`MODEL-017`, D3b); `roof()` is the
+/// sweep's roof, in every pose.
+#[test]
+fn a_wrap_ending_square_with_a_step_or_an_uncarried_plane_is_left_to_the_sweep() {
+    let t30 = 1.0 / 30f64.to_radians().tan();
+    let a = rows(&[
+        [0.0, 0.0, 2.0, 0.0, 0.5, 3.0, t30],
+        [2.0, 0.0, 10.0, 0.0, 0.8, 3.5, t30],
+        [10.0, 0.0, 10.0, 8.0, 1.5, 3.5, 1.0],
+        [10.0, 8.0, 0.0, 8.0, 0.5, 3.0, t30],
+        [0.0, 8.0, 0.0, 6.0, 2.5, 4.0, 1.0],
+        [0.0, 6.0, 0.0, 0.0, 2.5, 3.0, 1.0],
+    ]);
+    held("2/21/1977", &a, NOT_CARRIED, None);
+    let b = rows(&[
+        [0.0, 0.0, 8.0, 0.0, 0.0, 3.5, t30],
+        [8.0, 0.0, 8.0, 1.0, 1.5, 3.5, 1.0],
+        [8.0, 1.0, 8.0, 6.0, 2.5, 4.0, 1.0],
+        [8.0, 6.0, 0.0, 6.0, 0.5, 4.0, 1.0],
+        [0.0, 6.0, 0.0, 0.0, 0.8, 4.0, 1.0],
+    ]);
+    held("2/23/5186", &b, NOT_CARRIED, None);
 }
