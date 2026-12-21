@@ -797,10 +797,15 @@ line is a verge (left, right or oblique by `MODEL-010`), and the walls'
 roof's verge on the gable's wall line is no line where the plane goes on
 from it. A gable without overhang has no Front: the verge of the walls'
 roof on its wall line is the verge, and the end side of the Front of the
-eave wall beside it continues that verge. A half-hip (`MODEL-007`), two
-gables round one outside corner, and a gable at an inside corner or in
-line with another wall (whose pieces would go on past its end over the
-walls' roof beside it, G2) are not built yet (direct-gables G3, step 5).
+eave wall beside it continues that verge. A gable with a half-hip
+(`MODEL-007`) stands upright on its eave line to the half-hip's height
+`H`: outside the walls it is an eave wall with eave `H` and its overhang,
+the neighbours' planes wrap into its Front where they are lower (their
+side on its eave line below `H` is a verge), and its own level lower end
+is its eave (decided 2026-12-21, direct-gables G3, H2). Two gables round
+one outside corner and a gable at an inside corner or in line with
+another wall (whose pieces would go on past its end over the walls' roof
+beside it, G2) are not built yet (direct-gables step 5).
 
 Rules 1 and 2 refer to each other: rule 1 asks for the surfaces over `p`,
 which rules 1 and 2 decide. The roof outside the walls is the fixpoint of
@@ -842,8 +847,9 @@ square under or beside another are open.
 
 **Scope of the first switch** (overhang-build). The direct construction
 builds this definition, with the walls' roof inside, for roofs on which
-every wall is an eave wall with length or a gable without half-hip whose
-two ends are outside corners with eave walls (decided 2026-12-21, H2), every
+every wall is an eave wall with length (a half-hip among them, above) or a
+gable whose two ends are outside corners with eave walls (decided
+2026-12-21, H2), every
 profile segment rises and its overhang lies on its profile, no wall yields
 or is drawn without length, there is more than one eave height among the
 eave walls (eaves apart by more than `DRAWN_EPS`), no overhang reaches a wall or a facing eave line or the
@@ -856,7 +862,7 @@ pitches differ and eaves are apart is not decided), no outside corner is
 sharper than a right angle, and every inside corner with an overhang is a
 right angle (both scoped out 2026-12-21, overhang direct3: the Corner zone
 and the strips at such corners above are decided, D4, but not built). Other
-gables, half-hips, walls without length, leaning walls, priority,
+gables, walls without length, leaning walls, priority,
 courtyards, closed or touching recesses, and the joints of the second kind
 above keep the construction of the paragraphs below until their own rule is
 built (D2, D3). In this scope the roof is built from the definition where the
@@ -878,7 +884,8 @@ stays refused (b). With gables between outside corners in scope
 (H2), against 87dcd7cf: of the 20,000 generated house-like roofs, the
 54,000 plates and the 30,000 mixed roofs no roof the sweep builds changed;
 11 house-like roofs and one mixed roof (2/21/4700) the sweep refused are
-built, each the same in eight poses and agreeing with the test oracle
+built, and with half-hips two more house-like roofs (against f776f429,
+nothing else changed), each the same in eight poses and agreeing with the test oracle
 outside the walls and with the roof without overhangs inside them.
 
 The surfaces over `p` are all such planes; plan roofed twice is where there
@@ -2290,6 +2297,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_gable_fronted_bay_under_a_higher_eave_is_built_from_the_definition`
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_l_shaped_hip_roof_with_a_gable_fronted_bay_is_built_from_the_definition`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_gable_fronted_bay_whose_sides_have_no_overhang_is_built_from_the_definition`
+- Oracle: `crates/tectora-roof/tests/outside.rs::half_hips_from_the_definition_are_eave_walls_at_their_height`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_roof_above_a_walls_own_plane_is_found_whichever_wall_labels_the_plane`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::an_overhang_whose_eave_is_above_the_roof_is_left_out`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_short_wall_whose_eave_the_roof_closes_below_has_no_overhang`

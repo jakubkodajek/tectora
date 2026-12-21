@@ -516,13 +516,21 @@ fn the_direct_construction_takes_only_the_roofs_of_its_scope() {
         (common::gable(), 0.0),
     ];
     assert!(scope(&r, &g), "gables between two outside corners");
-    // A half-hip: a gable that turns into a plane at 6.
+    // A half-hip: a gable that turns into a plane at 6, an eave wall
+    // whose eave is that height (G3).
     let mut hh = walls(&r, &g);
     hh[1].profile = eave(80.0, 6.0);
     assert!(
-        tectora_roof::outside_pieces(&hh).unwrap().is_none(),
+        tectora_roof::outside_pieces(&hh).unwrap().is_some(),
         "a half-hip"
     );
+    let two = [
+        (eave(45.0, 3.0), 0.5),
+        (common::gable(), 0.0),
+        (common::gable(), 0.0),
+        (eave(45.0, 3.5), 0.5),
+    ];
+    assert!(!scope(&r, &two), "two gables at a corner");
     // A notch `[3, 5] x [0, 1]` whose sides' overhangs close it.
     let notch = [
         (0.0, 0.0),
@@ -2617,4 +2625,49 @@ fn a_gable_fronted_bay_whose_sides_have_no_overhang_is_built_from_the_definition
         1.28,
         &want,
     );
+}
+
+/// A house `[0, 10] x [0, 6]` with half-hips east and west (`MODEL-007`,
+/// `MODEL-017`, in front of a gable: a half-hip is an eave wall whose eave
+/// is its height on its eave line). South and north eave 3, 45 degrees,
+/// overhang 0.5: `z_S = 3.5 + y`, `z_N = 9.5 - y`, ridge `y = 3` at 6.5.
+/// The half-hips 5.5 on their eave lines `x = 10.5` and `x = -0.5`, 45
+/// degrees, overhang 0.5: `z_E = 16 - x`, `z_W = 6 + x`. S and E are level
+/// on `x = 12.5 - y`, from the ridge's end `(9.5, 3)` to `(10.5, 2)` on
+/// E's eave line at 5.5; below that S is the lower and wraps into E's
+/// Front up to its eave line, where its side is a verge.
+///
+/// Faces: S `(-0.5, -0.5) (10.5, -0.5) (10.5, 2) (9.5, 3) (0.5, 3)
+/// (-0.5, 2)`, `11 x 3.5 - 2 x 0.5 = 37.5`, N alike; each half-hip the
+/// triangle `(10.5, 2) (9.5, 3) (10.5, 4)`, 1. Plan 77, area `77·√2 =
+/// 108.894444`, nothing twice. Ridge 9; four hips of `√3` (6.928203);
+/// Eave `2 x 11` and each half-hip's level lower end 2: 26; on each
+/// half-hip's eave line a verge of S and of N, `2.5·√2` each: VergeLeft
+/// and VergeRight each `5·√2 = 7.071068`. The sweep builds the same.
+#[test]
+fn half_hips_from_the_definition_are_eave_walls_at_their_height() {
+    let defs = [
+        (eave(45.0, 3.0), 0.5),
+        (eave(45.0, 5.5), 0.5),
+        (eave(45.0, 3.0), 0.5),
+        (eave(45.0, 5.5), 0.5),
+    ];
+    let mut input = walls(&rect(10.0, 6.0), &defs);
+    input[1].eave_wall = false;
+    input[3].eave_wall = false;
+    assert!(
+        tectora_roof::outside_pieces(&input).unwrap().is_some(),
+        "half-hips are in the direct scope"
+    );
+    let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
+    let want = [
+        ("Eave", 26.0),
+        ("Hip", 4.0 * r3),
+        ("Ridge", 9.0),
+        ("VergeLeft", 5.0 * r2),
+        ("VergeRight", 5.0 * r2),
+    ];
+    for path in [tectora_roof::Path::Direct, tectora_roof::Path::Sweep] {
+        gives_in_every_pose("half-hips", &input, Some(path), 77.0 * r2, 0.0, &want);
+    }
 }

@@ -98,7 +98,8 @@ pub fn walls(input: &[Wall]) -> Vec<W> {
             let w = &input[i];
             let (ux, uy, l) = dir(i);
             let ks = w.profile.knots();
-            let gable = !w.eave_wall || ks.is_empty();
+            // a half-hip is an eave wall whose eave is its height (MODEL-007)
+            let gable = ks.is_empty();
             let e = ks.first().map_or(0.0, |k| k.z);
             W {
                 a: (w.a.x, w.a.y),

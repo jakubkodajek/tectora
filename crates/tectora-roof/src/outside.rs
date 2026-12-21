@@ -648,6 +648,13 @@ pub(super) fn direct_scope(groups: &[Group]) -> bool {
     out_of_scope(groups).is_none()
 }
 
+/// Whether a wall carries a plane outside the walls: an eave wall, or a
+/// gable with a half-hip, whose eave is the half-hip's height on its eave
+/// line (`MODEL-007`, `MODEL-017`).
+fn planed(g: &Group) -> bool {
+    g.eave_wall || !g.profile.knots().is_empty()
+}
+
 /// Why a roof is out of [`direct_scope`]: the first condition it fails,
 /// `None` for a roof in scope.
 pub(super) fn out_of_scope(groups: &[Group]) -> Option<&'static str> {
@@ -659,13 +666,10 @@ pub(super) fn out_of_scope(groups: &[Group]) -> Option<&'static str> {
         if g.yields {
             return Some("wall yields");
         }
-        if !g.eave_wall {
+        if !planed(g) {
             // A gable carries no plane: what roofs its Front are the
             // planes the walls' roof carries on its wall line. A half-hip
-            // turns into a plane of its own, not built yet.
-            if !g.profile.knots().is_empty() {
-                return Some("half-hip");
-            }
+            // is an eave wall whose eave is the half-hip's height.
             continue;
         }
         if g.profile.knots().is_empty()
@@ -681,7 +685,7 @@ pub(super) fn out_of_scope(groups: &[Group]) -> Option<&'static str> {
         }
     }
     let eave = |g: &Group| g.profile.first_knot().unwrap_or(f64::NAN);
-    let mut es: Vec<f64> = groups.iter().filter(|g| g.eave_wall).map(eave).collect();
+    let mut es: Vec<f64> = groups.iter().filter(|g| planed(g)).map(eave).collect();
     es.sort_by(f64::total_cmp);
     if !es.windows(2).any(|w| w[1] - w[0] > DRAWN_EPS) {
         return Some("one eave height");
@@ -690,9 +694,9 @@ pub(super) fn out_of_scope(groups: &[Group]) -> Option<&'static str> {
     for i in 0..m {
         let k = (i + 1) % m;
         let (a, b) = (&groups[i], &groups[k]);
-        if !a.eave_wall || !b.eave_wall {
+        if !planed(a) || !planed(b) {
             // A gable between two eave walls round outside corners only.
-            if !a.eave_wall && !b.eave_wall {
+            if !planed(a) && !planed(b) {
                 return Some("two gables at a corner");
             }
             if !convex(a, b) {
@@ -1252,7 +1256,7 @@ fn gable_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, 
     let mut out: Vec<Cell> = Vec::new();
     for (i, g) in groups.iter().enumerate() {
         let v = g.overhang;
-        if g.eave_wall || v <= POINT_EPS {
+        if planed(g) || v <= POINT_EPS {
             continue;
         }
         let f = &frames[i];
@@ -1268,7 +1272,7 @@ fn gable_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, 
             };
             // The wall and profile segment whose plane the face is.
             let Some((o, band)) = groups.iter().enumerate().find_map(|(o, go)| {
-                (go.eave_wall && label(go) == face.wall)
+                (planed(go) && label(go) == face.wall)
                     .then(|| bands(go, &frames[o]))
                     .and_then(|bs| bs.into_iter().find(|b| one_as_drawn(&b.plane, &fp)))
                     .map(|b| (o, b))
@@ -1680,7 +1684,7 @@ fn without_overhang(groups: &[Group], w: &Roof) -> Vec<usize> {
     let mut out: Vec<usize> = groups
         .iter()
         .zip(&carries)
-        .filter(|(g, c)| g.eave_wall && g.overhang > POINT_EPS && c.is_empty())
+        .filter(|(g, c)| planed(g) && g.overhang > POINT_EPS && c.is_empty())
         .map(|(g, _)| w.lead.get(g.lead).copied().unwrap_or(g.lead))
         .collect();
     out.sort_unstable();
