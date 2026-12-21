@@ -1113,16 +1113,26 @@ fn swept_without(
 
 /// The roof of `walls` (counter-clockwise, closed): the sweeps' roof, and
 /// where the sweeps refuse a roof in the scope of the direct construction
-/// (`MODEL-017`, scope of the first switch), the roof from the definition;
-/// the sweeps' refusal where that is refused too.
+/// for its geometry (`MODEL-017`, scope of the first switch), the roof from
+/// the definition; the sweeps' refusal where that is refused too. A
+/// refusal for the input, for the work bound or for any other reason
+/// stays as it is.
 pub fn roof(walls: &[Wall]) -> Result<Roof, RoofError> {
     match roof_with(walls, Path::Sweep) {
         Ok(r) => Ok(r),
+        Err(e) if !geometric(&e) => Err(e),
         Err(e) => match outside_out_of_scope(walls) {
             Ok(None) => roof_with(walls, Path::Direct).or(Err(e)),
             _ => Err(e),
         },
     }
+}
+
+/// Whether the sweeps refused a roof for its geometry outside the walls:
+/// the refusals the direct construction answers (`MODEL-017`, first
+/// switch).
+fn geometric(e: &RoofError) -> bool {
+    matches!(e, RoofError::NotCovered(s) if [ABOVE, ENDS, BARE].contains(s))
 }
 
 /// How [`roof_with`] builds the roof outside the walls.
