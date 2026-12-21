@@ -789,7 +789,13 @@ wall line longer than `DRAWN_EPS` goes on over it as the same plane,
 between the straight continuations of the two lines that bound that side
 (a line where the face is level with the face beside it, or the gable's
 end); a band carried over the walls' roof (above) is no face of it and
-ends on the gable's wall line. A face whose side there is no longer than
+ends on the gable's wall line, whatever the gable's overhang: also where
+the gable's eave line reaches or passes the band's eave line, the band
+does not go on through the gable's Front (decided 2026-12-21, math review
+own-core-57, MATH-001: the roof is continuous in the gable's overhang; on
+the gable bay of the tests the sweep built the band on to its eave line
+from `og = 0.4`, 0.45 m² and 1.39 m of valley more for 0.1 mm). A face
+whose side there is no longer than
 `DRAWN_EPS` is not drawn and has no piece of its own: its neighbours on
 the wall line take its width, two of them up to the line where their
 planes are level (square at its middle where they are not level within
@@ -928,6 +934,22 @@ outside the walls and with the roof without overhangs inside them; the
 oracle's gable strips run in CI on three of them with the walls' roof in
 closed form (`roofs_in_front_of_a_gable_agree_with_the_oracle`, math review
 own-core-57, MATH-005).
+Where the eave band of an eave wall is carried past its end at an inside
+corner, over the roof of a lower wall that runs out in front of it to a
+gable in line with it within its overhang, and the gable's eave line
+reaches the band's eave line, the sweeps build a roof that carries the
+band on through the gable's Front; `roof()` gives the definition's roof
+there too (the sweeps' where the definition refuses it), a guard named by
+that geometry (math review own-core-57, MATH-001). Gate against c1a21038:
+none of the 54,000 plates and 30,000 mixed roofs changed; 12 of the 20,000
+house-like roofs did, each such a gable in front of a lower wall under a
+higher eave (11 gable-fronted bays, and h/2026/4547, where a house's end
+gable is the gable in front of the return of a higher wing); the five
+captured sets did not change. The level bottom edges of `GAP-1` (above)
+moved, against e6ddf7b6, 0.01 to 2.75 m of wall valley to eave on 585 of
+the 54,000 plates and on one house-like roof, all built from the
+definition where the sweep refuses them, with area and every other line
+the same.
 
 The surfaces over `p` are all such planes; plan roofed twice is where there
 are two or more. Nothing else is roof outside the walls: no plane in front
@@ -2342,6 +2364,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::roofs_in_front_of_a_gable_agree_with_the_oracle`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_ridge_within_drawn_of_a_gables_end_from_the_definition_goes_on_in_front`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_half_hip_only_in_its_overhang_is_not_decided_by_the_definition`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_gable_overhang_reaching_the_bands_eave_line_from_the_definition_keeps_the_band_on_its_wall_line`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_roof_above_a_walls_own_plane_is_found_whichever_wall_labels_the_plane`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::an_overhang_whose_eave_is_above_the_roof_is_left_out`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_short_wall_whose_eave_the_roof_closes_below_has_no_overhang`

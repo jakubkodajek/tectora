@@ -2962,3 +2962,74 @@ fn a_half_hip_only_in_its_overhang_is_not_decided_by_the_definition() {
         );
     }
 }
+
+/// The roof does not jump as a gable's eave line reaches the eave line of
+/// the band carried over the gable's walls' roof (`MODEL-017`, in front of
+/// a gable: the band ends on the gable's wall line whatever the gable's
+/// overhang; math review own-core-57, MATH-001: from `og = 0.4` the sweep
+/// built the band on through the gable's Front, 0.45 m² more for 0.1 mm).
+///
+/// The gable bay of
+/// `a_gable_fronted_bay_under_a_higher_eave_is_built_from_the_definition`
+/// with the bay gable's overhang `og`: the band of S (`z_S = 4.8 + y`)
+/// past each south wall's end lies over the bay's walls' roof down to `y =
+/// -0.4`, the valley `y = x - 4` from `(3.6, -0.4, 4.4)` to `(5, 1, 5.8)`
+/// for every `og`. Only the bay's faces grow with it: each over
+/// `[2.2, 5] x [-0.4 - og, 0]` with the triangle 0.5, so the plan is
+/// `78.74 + 5.6·(og - 0.3)`; twice: S over each bay face `[2.2, 3] x
+/// [max(-0.8, -0.4 - og), 0]` and the band over the bay 0.32, so
+/// `2 x (0.8·min(0.4 + og, 0.8) + 0.32)`; Eave `19.8 + 2·(og - 0.3)` (the
+/// bay sides' eaves `0.4 + og` each), Ridge `12.3 + (og - 0.3)` (the bay's
+/// ridge `x = 5` from `y = -0.4 - og` to 1); Valley `2.8·√3`, verges each
+/// `10.5·√2` and WallValley
+/// `3.6·√2` as at 0.3. At `og` 0.3999 the sweep refuses the roof; at 0.4,
+/// 0.4001 and 0.8 it builds another, and `roof()` gives this one.
+#[test]
+fn a_gable_overhang_reaching_the_bands_eave_line_from_the_definition_keeps_the_band_on_its_wall_line()
+ {
+    let pts = [
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (3.0, -0.4),
+        (7.0, -0.4),
+        (7.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
+    for og in [0.3999, 0.4, 0.4001, 0.8] {
+        let defs = [
+            (eave(45.0, 4.0), 0.8),
+            (eave(45.0, 3.0), 0.8),
+            (common::gable(), og),
+            (eave(45.0, 3.0), 0.8),
+            (eave(45.0, 4.0), 0.8),
+            (common::gable(), 0.3),
+            (eave(45.0, 4.0), 0.5),
+            (common::gable(), 0.3),
+        ];
+        let input = walls(&pts, &defs);
+        assert!(
+            tectora_roof::outside_pieces(&input).unwrap().is_some(),
+            "og {og}: in the direct scope"
+        );
+        let swept = tectora_roof::roof_with(&input, tectora_roof::Path::Sweep);
+        assert_eq!(
+            swept.is_ok(),
+            og >= 0.4,
+            "og {og}: the sweep gives {swept:?}"
+        );
+        let plan = 78.74 + 5.6 * (og - 0.3);
+        let twice = 2.0 * (0.8 * (0.4f64 + og).min(0.8) + 0.32);
+        let want = [
+            ("Eave", 19.8 + 2.0 * (og - 0.3)),
+            ("Ridge", 12.3 + (og - 0.3)),
+            ("Valley", 2.8 * r3),
+            ("VergeLeft", 10.5 * r2),
+            ("VergeRight", 10.5 * r2),
+            ("WallValley", 3.6 * r2),
+        ];
+        gives_in_every_pose(&format!("og {og}"), &input, None, plan * r2, twice, &want);
+    }
+}
