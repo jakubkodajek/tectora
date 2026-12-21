@@ -206,36 +206,38 @@ fn common_within(a: &Poly, b: &Poly, sides: &Sides) -> Poly {
 }
 
 /// Every outline of `list` without `b`, in their order: `without` of each,
-/// with nothing built anew while `b` meets none of them. Whether `b` met
-/// any of them.
+/// with nothing built anew while `b` meets none of them, and the outlines
+/// it does not meet moved, not copied. Whether `b` met any of them.
 pub(crate) fn all_without(list: &mut Vec<Poly>, b: &Poly) -> bool {
-    let mut out: Option<Vec<Poly>> = None;
     let reach = span(b);
     let mut known: Option<Sides> = None;
+    let mut first = None;
     for (i, t) in list.iter().enumerate() {
         crate::work::tick(t.len());
-        let meets = !apart(&span(t), &reach, POINT_EPS) && {
+        if !apart(&span(t), &reach, POINT_EPS) {
             let sides = known.get_or_insert_with(|| sides(b));
-            !common_within(t, b, sides).is_empty()
-        };
-        match (&known, meets) {
-            (Some(sides), true) => out
-                .get_or_insert_with(|| list[..i].to_vec())
-                .extend(cut_away(t, sides)),
-            _ => {
-                if let Some(o) = &mut out {
-                    o.push(t.clone());
-                }
+            if !common_within(t, b, sides).is_empty() {
+                first = Some(i);
+                break;
             }
         }
     }
-    match out {
-        Some(o) => {
-            *list = o;
-            true
-        }
-        None => false,
+    let (Some(first), Some(sides)) = (first, known) else {
+        return false;
+    };
+    let mut rest = list.split_off(first).into_iter();
+    if let Some(t) = rest.next() {
+        list.extend(cut_away(&t, &sides));
     }
+    for t in rest {
+        crate::work::tick(t.len());
+        if !apart(&span(&t), &reach, POINT_EPS) && !common_within(&t, b, &sides).is_empty() {
+            list.extend(cut_away(&t, &sides));
+        } else {
+            list.push(t);
+        }
+    }
+    true
 }
 
 /// `a` without the convex `b`, as convex pieces; every cut is an inner one.
