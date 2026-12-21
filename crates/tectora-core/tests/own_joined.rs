@@ -7463,3 +7463,69 @@ fn a_raised_end_beside_a_hip_is_measured_on_the_face_beside_it_in_every_pose() {
         );
     });
 }
+
+/// MODEL-018, MODEL-020, MODEL-012 (review own-core-53 MATH-002, the
+/// harness job 56791): a gutter never has an eave on top of it, whatever
+/// the order the dormers were drawn in. A hip house of 14 x 8 m at 35
+/// degrees from 3 m without overhangs (ridge 5.80 m). Dormer C, front x =
+/// 9.5 from y = 3.1 to 5.5, cheeks at 45 degrees from 5.698 m running west:
+/// its north cheek face `5.698 + (5.5 - y)`, 6.098 at y = 5.1. Dormers A
+/// (front x = 9 from y = 3.6 to 5.1) and B (from y = 5.101 to 6.6), cheeks
+/// at 45 degrees from 6.098 m running west to the house's outline x = 0:
+/// A's north cheek eave lies on C's face, B's south cheek eave 1 mm north
+/// of it and 1 mm above C's face, both level at 6.098, facing each other.
+/// They are one gutter `S` of 9 m and no eave lies on them, with the
+/// dormers listed C, A, B or C, B, A, in every pose. Before, C, A, B booked
+/// B's cheek eave as a gutter (C's face under it rises away from it) and A's as an
+/// eave `T` 9 m beside it.
+#[test]
+fn a_gutter_of_two_dormer_ends_has_no_eave_on_it_whatever_their_order_in_every_pose() {
+    use std::f64::consts::PI;
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 35.0, 3.0, 0.0),
+        (14.0, 0.0, 35.0, 3.0, 0.0),
+        (14.0, 8.0, 35.0, 3.0, 0.0),
+        (0.0, 8.0, 35.0, 3.0, 0.0),
+    ];
+    let gable = |x: f64, y0: f64, y1: f64, h: f64| -> Vec<DormerWall> {
+        vec![
+            (x, y0, 45.0, h, 0.0, Some(0.0)),
+            (x, y0, 90.0, h, 0.0, None),
+            (x, y1, 45.0, h, 0.0, Some(PI)),
+        ]
+    };
+    let (c, a, b) = (
+        gable(9.5, 3.1, 5.5, 5.698),
+        gable(9.0, 3.6, 5.1, 6.098),
+        gable(9.0, 5.101, 6.6, 6.098),
+    );
+    for (name, first, second) in [("C, A, B", &a, &b), ("C, B, A", &b, &a)] {
+        let ends = |d: &Vec<DormerWall>| (d[2].0, d[2].1);
+        let p = job_of(
+            &[house],
+            &[
+                (&c, (9.5, 5.5)),
+                (first, ends(first)),
+                (second, ends(second)),
+            ],
+        );
+        for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+            let q = if pose == "drawn" {
+                p.clone()
+            } else {
+                in_pose(&p, pose)
+            };
+            let geo = generate_project(&q).expect("the own core calculates the roof");
+            let (pa, pb) = (
+                posed_point((0.0, 5.1005), pose),
+                posed_point((9.0, 5.1005), pose),
+            );
+            let on = near_segment(&geo, [pa.0, pa.1, 6.098], [pb.0, pb.1, 6.098], 1.5e-3);
+            let s = on.get("S").copied().unwrap_or(0.0);
+            assert!(
+                on.len() == 1 && (s - 9.0).abs() < 1e-6,
+                "{name}, {pose}: {on:?}, want S 9"
+            );
+        }
+    }
+}

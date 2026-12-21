@@ -3769,9 +3769,6 @@ fn facing_ends_as_gutters(
     let ends: Vec<usize> = (0..lines.len())
         .filter(|&i| lines[i].2 && matches!(lines[i].1.kind, K::Eave | K::Gutter))
         .collect();
-    if ends.is_empty() {
-        return lines.into_iter().map(|(p, l, _)| (p, l)).collect();
-    }
     // Where `v` lies along `l` (0 to 1) and whether it is within `tol` of
     // its line in plan and in height, as a slot is asked (MODEL-018;
     // review own-core-51 GAP-MATH-001, decided).
@@ -3868,6 +3865,27 @@ fn facing_ends_as_gutters(
                     walls: l.walls,
                 },
             ));
+        }
+    }
+    // A gutter never has an eave on it, whatever the order the lines were
+    // named in (review own-core-53 MATH-002): an eave within `tol` of a
+    // gutter, as above, goes there.
+    for j in 0..n {
+        let (_, lj, _) = &lines[j];
+        if !eave(lj) {
+            continue;
+        }
+        let others = lines
+            .iter()
+            .enumerate()
+            .filter(|(i, (_, l, _))| *i != j && l.kind == K::Gutter)
+            .map(|(_, (_, l, _))| l)
+            .chain(gutters.iter().map(|(_, l)| l));
+        for g in others {
+            crate::work::tick(1);
+            if let (Some(on), Some(_)) = (near(lj, g), near(g, lj)) {
+                cut[j].push(on);
+            }
         }
     }
     let mut out = Vec::with_capacity(n + gutters.len());

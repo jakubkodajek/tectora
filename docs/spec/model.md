@@ -2565,6 +2565,15 @@ and 2.99 mm in height from another dormer's eave was a gutter and an
 eave of 5.695 m beside it; 4.99 mm and 2.99 mm, 5.82 mm in space, two
 eaves; both are one gutter `S` 5.695 m in every pose;
 `own_joined.rs::an_end_and_an_eave_within_drawn_in_plan_and_height_are_one_gutter_in_every_pose`).
+A gutter never has an eave on it, whatever the order the dormers were
+drawn in and the lines named in: an eave within `DRAWN_EPS` of a gutter
+in plan and in height, over more than `DRAWN_EPS`, is that gutter there
+(decided, review own-core-53 MATH-002: the harness job 56791, two
+dormers' cheek eaves 1 mm apart over a lower dormer's face, was one
+gutter `S` 9.065110 m drawn one way and that gutter with an eave `T`
+9.065040 m beside it drawn the other; 19 harness jobs booked 36.66 m of
+eave on a gutter;
+`own_joined.rs::a_gutter_of_two_dormer_ends_has_no_eave_on_it_whatever_their_order_in_every_pose`).
 
 Within a tolerance, in this rule, is no more than the tolerance and
 `SURFACE_EPS`: a roof drawn exactly the tolerance apart (two eaves 5 mm
