@@ -512,7 +512,7 @@ Every geometric decision of the own core's kernel is made in
 | `PARALLEL_EPS` | 1e-9 | two unit directions are parallel, two planes have one gradient |
 | `RATE_EPS`, `SLOPE_EPS` | 1e-12 | a rate is zero, two slopes are one |
 | `SURFACE_EPS` | 1e-6 m | a point lies in a roof plane (`MODEL-017`, `MODEL-018`) |
-| `BESIDE_EPS` | 1e-4 m | how far beside a line its two sides are looked at (`MODEL-018`) |
+| `BESIDE_EPS` | 1e-4 m | how far beside a line its two sides are looked at (`MODEL-018`); two pieces of the roof outside the walls are joined across a side they share at least this long (`MODEL-017`, rule 2) |
 | `LEVEL_EPS` | 1e-9 m | two eaves are at one height: neither wall stands back for the other, and their overhangs are put on together (`MODEL-017`) |
 | `ALIGNED_EPS` | 1e-7 | two edges of pieces of one plane lie on one line, when their ends do |
 | `AREA_EPS` | 1e-6 | two areas are one, as a part of the larger or of 1 m²: the checks of what the faces cover (`MODEL-014`) |
@@ -656,7 +656,25 @@ those planes.
 own-core-49, the overhang oracle). Inside the walls the roof is the walls'
 roof: every wall upright on its wall line up to `h_i = e_i + v_i·tan q_i`
 (`MODEL-003`, `MODEL-004`, `MODEL-008` on the wall outline, a recess that
-`MODEL-002` closes filled); on a plate that is the plate oracle below.
+`MODEL-002` closes filled); on a plate that is the plate oracle below. That
+holds wherever two walls that meet at an inside corner or in line have
+eaves apart by more than `DRAWN_EPS`, or have planes at one height over
+their common corner (within `SURFACE_EPS`). Where their eaves are within
+`DRAWN_EPS` of each other and their planes are not at one height over that
+corner, the two planes meet from their eave lines (`MODEL-002`,
+`MODEL-003`): the valley runs from the corner of the eave lines, and the
+plane with the higher top lies over a part of the walls past its wall's
+end, as the roof of the eave outline has it; no upright cheek stands on the
+wall line there (decided 2026-12-21, overhang-build D1; `DEV-001` stays
+declined). Inside the walls nothing is roofed twice: a plane that is higher
+at an inside corner ends square at its wall's end, on the wall line of the
+wall beside it, and does not go on over the lower roof inside the walls
+(D4). Where the walls' roof has an upright step on a wall line, beside a
+notch or at a wall whose top is below its neighbour's, the step stands on
+that wall line, not on an eave line (D5). The top of such an upright cheek
+is the level lower end of the higher plane where nothing of that plane lies
+in front of it, an `Eave` (`MODEL-010`); the lower plane's edge at the
+cheek's foot is a `WallValley` (D6).
 Outside the walls the roof is defined point by point from the drawn walls
 alone. For an eave wall `i` with overhang `v_i > 0` and eave `e_i`, let
 `d_i(p)` be the distance of `p` inward of its wall line (negative in front
@@ -693,10 +711,49 @@ A candidate plane `i` is a surface over `p` if and only if
    `p` to the wall line of a wall of the run just inside which that wall
    carries the plane (always on a plate; otherwise the overhang would be
    the lower end of a plane that is not there); the path stays in the
-   region, and at each of its points rule 1 holds, asked with the eave of
-   the wall in whose Front or Corner the point lies. The path need not
+   region, and at each of its points rule 1 holds for a candidate plane of
+   the run there. The path need not
    follow the fall line: it may go round a corner piece or along the run.
-   Two pieces that touch only in a point are not joined.
+   Two pieces are joined across a side they share at least `BESIDE_EPS`
+   long; pieces that touch only in a point, or along less, are not (D9).
+
+Round an outside corner where the planes are not level on the wall corner,
+the lower plane's part in front of its neighbour (its **Wrap**: in the
+neighbour's Front, behind its own wall line, where it is below the
+neighbour's plane) is a candidate like its Front and Corner and part of its
+run's region, joined to its wall through the Corner zone; rules 1 and 2
+apply to it as to every other candidate (D8). A wall without overhang has a
+Corner zone without width: its Wrap is joined to it across its wall line
+beyond the corner, the side that zone shrinks to, so the roof does not jump
+as the overhang goes to nothing.
+
+Rules 1 and 2 refer to each other: rule 1 asks for the surfaces over `p`,
+which rules 1 and 2 decide. The roof outside the walls is the fixpoint of
+the two rules: a set `E` of pieces, each a candidate plane over a region,
+such that `E` is exactly what rules 1 and 2 keep when the surfaces over
+every point are those of `E`. Let `T(E)` be what the two rules keep when
+asked of `E`. `T` takes less where `E` holds more, so from `E_0 = {}` the
+rounds `E_(k+1) = T(E_k)` give a rising sequence `E_0, E_2, E_4, …` and a
+falling one `E_1, E_3, …`, whose limits are the least and the greatest
+fixpoint of what can be a fixpoint at all. Where the two are one, that is
+the roof. Where they differ the roof is not decided and is refused by name
+("the roof outside the walls is not decided"), never one of the two chosen.
+The rounds and the pieces are bounded by the work bound of the calculation
+(`MODEL-014`, `work`); a roof that would need more is refused by name, not
+looped (D7).
+
+**Scope of the first switch** (overhang-build). Built from this definition,
+with the walls' roof inside, are roofs on which every wall is an eave wall
+with length, every profile segment rises, no wall yields or is drawn
+without length, there is more than one eave height (eaves apart by more
+than `DRAWN_EPS`), no overhang reaches a wall or a facing eave line or the
+strip of a wall facing it (`MODEL-002`'s closure and every touch), and every
+inside corner and joint in line is of the first kind above (eaves apart by
+more than `DRAWN_EPS`, or planes at one height over the corner). Gables with
+an overhang, half-hips, walls without length, leaning walls, priority,
+courtyards, closed or touching recesses, and the joints of the second kind
+above keep the construction of the paragraphs below until their own rule is
+built (D2, D3).
 
 The surfaces over `p` are all such planes; plan roofed twice is where there
 are two or more. Nothing else is roof outside the walls: no plane in front
@@ -712,7 +769,9 @@ piece would jump at level entry. "Only what comes in under the edge of an
 overhang lies under it" is therefore no cut of its own: what it removed
 that is roof, rule 1 keeps, and what it should remove is rules 1 and 2.
 The oracle is `crates/tectora-roof/tests/support/outside.rs`; it calls no
-kernel code beyond the input and output types.
+kernel code beyond the input and output types, and finds the fixpoint on a
+lattice of about 0.033 m, where a side shared over one lattice step stands
+for `BESIDE_EPS`.
 
 Where the paragraphs below, worded by labels (a wall that is passed, that
 stands back, its own strip, readings A and B), give a different roof, this
