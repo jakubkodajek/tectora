@@ -561,7 +561,7 @@ pub(super) fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, Ow
                 }
             }
         }
-        let bits = |s: &tectora_roof::join::Strip| {
+        let bits = |s: &tectora_roof::Strip| {
             (
                 s.part,
                 s.face,

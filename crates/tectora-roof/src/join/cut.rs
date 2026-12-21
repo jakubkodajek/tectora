@@ -15,7 +15,8 @@ use super::strips::{
 };
 use super::{Block, BlockKind, Building, Joined, JoinedLine, Piece, Strip, Taken};
 
-/// A face of a building in a step of [`Joiner::each_dormer`].
+/// A face of a building in a step of
+/// [`Joiner::each_dormer`](super::Joiner::each_dormer).
 #[derive(Debug, Clone, Copy)]
 pub struct FaceCut<'s> {
     pub part: usize,

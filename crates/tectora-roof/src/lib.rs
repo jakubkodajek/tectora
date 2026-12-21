@@ -7,26 +7,26 @@
 //! output (ADR-0013).
 //!
 //! - [`predicates`]: every geometric decision and its tolerance.
-//! - [`profile`]: a wall's offset over height.
-//! - [`kernel`]: the wavefront sweep.
+//! - [`Profile`]: a wall's offset over height.
+//! - `sweep`: the wavefront sweep.
 //! - [`roof()`]: eave outline, sweep, faces, lines and the self-check.
-//! - [`join`]: several buildings as one roof.
+//! - [`Joiner`]: several buildings as one roof.
 //! - [`work`]: the bound on the work of a calculation, counted for the
 //!   caller.
 
 pub mod faces;
 mod geom;
-pub mod join;
+mod join;
 mod overlap;
 pub mod predicates;
-pub mod profile;
+mod profile;
 mod roof;
-pub mod sweep;
+mod sweep;
 pub mod work;
 
 pub use join::{
-    Block, BlockKind, Building, Dormer, Joined, JoinedLine, Joiner, Piece, Taken, WindowCut, join,
-    join_all, join_with,
+    Block, BlockKind, Building, Dormer, FaceCut, Joined, JoinedLine, Joiner, PIECE_EPS, Piece,
+    Strip, Taken, WindowCut, join, join_all, join_with,
 };
 pub use predicates::V2;
 pub use profile::{Knot, Profile};
@@ -34,4 +34,4 @@ pub use roof::{
     Face, Line, LineKind, Path, Roof, RoofError, Upright, Wall, outside_out_of_scope,
     outside_pieces, roof, roof_with,
 };
-pub use sweep as kernel;
+pub(crate) use sweep as kernel;

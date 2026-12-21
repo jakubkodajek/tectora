@@ -7,27 +7,27 @@ use std::ops::{Add, Mul, Neg, Sub};
 /// Two points closer than this are one point, metres.
 pub const POINT_EPS: f64 = 1e-7;
 /// Two heights closer than this are one level, metres.
-pub const HEIGHT_EPS: f64 = 1e-9;
+pub(crate) const HEIGHT_EPS: f64 = 1e-9;
 /// Two unit directions whose cross product is below this are parallel.
 pub const PARALLEL_EPS: f64 = 1e-9;
 /// A length that changes slower than this per metre of height does not
 /// change.
-pub const RATE_EPS: f64 = 1e-12;
+pub(crate) const RATE_EPS: f64 = 1e-12;
 /// Two slopes (horizontal run per metre of height) closer than this are
 /// one slope.
-pub const SLOPE_EPS: f64 = 1e-12;
+pub(crate) const SLOPE_EPS: f64 = 1e-12;
 
 /// Two surfaces closer than this at a point are one surface there, and a
 /// line this close to a surface lies in it, metres (MODEL-018).
 pub const SURFACE_EPS: f64 = 1e-6;
 /// How far beside a line its two sides are looked at.
-pub const BESIDE_EPS: f64 = 1e-4;
+pub(crate) const BESIDE_EPS: f64 = 1e-4;
 
 /// Two faces on the two sides of an upright line are one plane where they
 /// are this near each other, in metres and as the difference of their unit
 /// normals (MODEL-021): heights and pitches come with four decimals, so two
 /// planes meant as one differ by up to half of the last one.
-pub const SEAM_EPS: f64 = 1e-4;
+pub(crate) const SEAM_EPS: f64 = 1e-4;
 /// Two parallel faces this near each other, metres, are one plane as drawn
 /// where a line between them is at stake (`MODEL-021`): an eave typed to
 /// the centimetre is up to half of one off the plane it is meant to lie
@@ -37,11 +37,11 @@ pub const SEAM_EPS: f64 = 1e-4;
 pub const DRAWN_EPS: f64 = 5e-3;
 /// Two eaves are at one height: neither wall stands back for the other,
 /// and their overhangs are put on together (`MODEL-017`).
-pub const LEVEL_EPS: f64 = 1e-9;
+pub(crate) const LEVEL_EPS: f64 = 1e-9;
 
 /// Two edges of face pieces whose unit directions cross by less than this
 /// lie on one line, when their ends do (`faces::union`).
-pub const ALIGNED_EPS: f64 = 1e-7;
+pub(crate) const ALIGNED_EPS: f64 = 1e-7;
 /// Two areas that differ by less than this part of the larger, or of one
 /// square metre, are one area: the checks of what faces cover (MODEL-014).
 pub const AREA_EPS: f64 = 1e-6;
@@ -51,7 +51,7 @@ pub const AREA_EPS: f64 = 1e-6;
 /// for its name (`MODEL-010`).
 pub const FLAT_RISE: f64 = 5e-3;
 /// See `FLAT_RISE`.
-pub const FLAT_GRADE: f64 = 1e-2;
+pub(crate) const FLAT_GRADE: f64 = 1e-2;
 
 /// A point or vector in plan, metres.
 #[derive(Debug, Clone, Copy, PartialEq)]

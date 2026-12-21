@@ -44,7 +44,7 @@ fn minus(keep: &[(f64, f64)], cut: &[(f64, f64)]) -> Vec<(f64, f64)> {
 
 /// The outlines of the faces the strips of one edge and one profile
 /// segment make up, counter-clockwise in `(s, z)`, as 3D points.
-pub fn outlines(edge: &Edge, strips: &[&Strip]) -> Vec<Vec<[f64; 3]>> {
+pub(crate) fn outlines(edge: &Edge, strips: &[&Strip]) -> Vec<Vec<[f64; 3]>> {
     let s_of = |p: V2| p.dot(edge.axis);
     // Directed boundary pieces: the sides of every strip, and what is left
     // of the bottoms and tops once strips lying on each other cancel.
@@ -400,7 +400,7 @@ fn within(p: V2, a: V2, b: V2, c: V2) -> bool {
 }
 
 /// Area of a planar polygon in space (Newell).
-pub fn area3(poly: &[[f64; 3]]) -> f64 {
+pub(crate) fn area3(poly: &[[f64; 3]]) -> f64 {
     let n = poly.len();
     let mut s = [0.0f64; 3];
     for i in 0..n {
@@ -414,7 +414,7 @@ pub fn area3(poly: &[[f64; 3]]) -> f64 {
 
 /// Signed plan area of a polygon in space, positive counter-clockwise seen
 /// from above.
-pub fn plan_area(poly: &[[f64; 3]]) -> f64 {
+pub(crate) fn plan_area(poly: &[[f64; 3]]) -> f64 {
     let n = poly.len();
     (0..n)
         .map(|i| {

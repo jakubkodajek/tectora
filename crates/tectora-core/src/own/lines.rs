@@ -38,7 +38,7 @@ pub(super) fn whole_and_drawn(g: &mut RoofGeometry) {
 /// their runs in x, so the work grows with the pairs whose boxes meet, not
 /// with all pairs of lines.
 pub(super) fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
-    use tectora_roof::join::PIECE_EPS;
+    use tectora_roof::PIECE_EPS;
     use tectora_roof::predicates::POINT_EPS;
     let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
     let len = |v: [f64; 3]| v[0].hypot(v[1]).hypot(v[2]);
