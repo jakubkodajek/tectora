@@ -1677,14 +1677,17 @@ fn continued_in(mut lines: Vec<Line>) -> Vec<Line> {
     lines
 }
 
-/// The walls with an overhang whose plane the walls' roof does not carry
-/// anywhere on their wall line: no piece outside, named (`MODEL-024`).
+/// The eave walls with an overhang whose plane the walls' roof does not
+/// carry anywhere on their wall line: no piece outside, named
+/// (`MODEL-024`). A half-hip whose plane the walls' roof does not reach is
+/// roofed in front as a gable is, by the faces on its wall line, and is not
+/// named (math review own-core-57, MATH-002).
 fn without_overhang(groups: &[Group], w: &Roof) -> Vec<usize> {
     let carries = carried(groups, w);
     let mut out: Vec<usize> = groups
         .iter()
         .zip(&carries)
-        .filter(|(g, c)| planed(g) && g.overhang > POINT_EPS && c.is_empty())
+        .filter(|(g, c)| g.eave_wall && g.overhang > POINT_EPS && c.is_empty())
         .map(|(g, _)| w.lead.get(g.lead).copied().unwrap_or(g.lead))
         .collect();
     out.sort_unstable();

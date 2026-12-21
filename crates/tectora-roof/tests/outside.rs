@@ -2671,3 +2671,100 @@ fn half_hips_from_the_definition_are_eave_walls_at_their_height() {
         gives_in_every_pose("half-hips", &input, Some(path), 77.0 * r2, 0.0, &want);
     }
 }
+
+/// Asserts that `roof_with(walls, path)` (`roof()` for `None`) names no
+/// wall as taken without its overhang (`MODEL-024`), in eight poses.
+fn none_without_overhang(
+    name: &str,
+    walls: &[tectora_roof::Wall],
+    path: Option<tectora_roof::Path>,
+) {
+    for (pose, w, _) in eight_poses(walls) {
+        let r = match path {
+            Some(path) => tectora_roof::roof_with(&w, path),
+            None => tectora_roof::roof(&w),
+        }
+        .unwrap_or_else(|e| panic!("{name}, {pose}, {path:?}: {e:?}"));
+        assert!(
+            r.without_overhang.is_empty(),
+            "{name}, {pose}, {path:?}: named without overhang {:?}",
+            r.without_overhang
+        );
+    }
+}
+
+/// A half-hip above the walls' roof (`MODEL-007`, `MODEL-017`, in front of
+/// a gable; `MODEL-024`): the plane of a half-hip whose height `H` is above
+/// the ridge is reached nowhere, so its Front is roofed as a gable's is, by
+/// the faces the walls' roof has on its wall line, and its overhang is not
+/// left out (math review own-core-57, MATH-002).
+///
+/// The house of `half_hips_from_the_definition_are_eave_walls_at_their_height`
+/// (`z_S = 3.5 + y`, `z_N = 9.5 - y`, ridge `y = 3` at 6.5) with half-hips at
+/// `H` 7 and 9: S and N go on in front of each half-hip to its eave line,
+/// so the plan is the eave outline `11 x 7 = 77`, area `77·√2 =
+/// 108.894444`, nothing twice; Eave 22, Ridge 11, on each half-hip's eave
+/// line a verge of S and of N, `3.5·√2` each: VergeLeft and VergeRight each
+/// `7·√2 = 9.899495`. On the gable bay of
+/// `a_gable_fronted_bay_under_a_higher_eave_is_built_from_the_definition`
+/// with a half-hip at 9 on the east gable (overhang 0.3, ridge 7.65) the
+/// figures are that roof's: area `78.74·√2`, 1.76 twice.
+#[test]
+fn a_half_hip_above_the_roof_from_the_definition_keeps_its_overhang() {
+    let r2 = 2f64.sqrt();
+    for h in [7.0, 9.0] {
+        let defs = [
+            (eave(45.0, 3.0), 0.5),
+            (eave(45.0, h), 0.5),
+            (eave(45.0, 3.0), 0.5),
+            (eave(45.0, h), 0.5),
+        ];
+        let mut input = walls(&rect(10.0, 6.0), &defs);
+        input[1].eave_wall = false;
+        input[3].eave_wall = false;
+        let want = [
+            ("Eave", 22.0),
+            ("Ridge", 11.0),
+            ("VergeLeft", 7.0 * r2),
+            ("VergeRight", 7.0 * r2),
+        ];
+        for path in [tectora_roof::Path::Direct, tectora_roof::Path::Sweep] {
+            let name = format!("half-hips at {h}");
+            gives_in_every_pose(&name, &input, Some(path), 77.0 * r2, 0.0, &want);
+            none_without_overhang(&name, &input, Some(path));
+        }
+    }
+    let pts = [
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (3.0, -0.4),
+        (7.0, -0.4),
+        (7.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let defs = [
+        (eave(45.0, 4.0), 0.8),
+        (eave(45.0, 3.0), 0.8),
+        (common::gable(), 0.3),
+        (eave(45.0, 3.0), 0.8),
+        (eave(45.0, 4.0), 0.8),
+        (eave(45.0, 9.0), 0.3),
+        (eave(45.0, 4.0), 0.5),
+        (common::gable(), 0.3),
+    ];
+    let mut input = walls(&pts, &defs);
+    input[5].eave_wall = false;
+    let r3 = 3f64.sqrt();
+    let want = [
+        ("Eave", 19.8),
+        ("Ridge", 12.3),
+        ("Valley", 2.8 * r3),
+        ("VergeLeft", 10.5 * r2),
+        ("VergeRight", 10.5 * r2),
+        ("WallValley", 3.6 * r2),
+    ];
+    gives_in_every_pose("bay, half-hip at 9", &input, None, 78.74 * r2, 1.76, &want);
+    none_without_overhang("bay, half-hip at 9", &input, None);
+}

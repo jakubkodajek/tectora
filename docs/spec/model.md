@@ -3585,7 +3585,12 @@ without its overhang (`MODEL-017`, `Roof::without_overhang`), the building's
 result names every such wall that was given an overhang greater than 0, as
 a notice (`overhang_left_out`): the roof is sound, the figures are kept. A
 dormer's wall is named with its dormer. A wall given no overhang is not
-named. The notice is in `calc`'s answer and in the app in cs, sk, en and de.
+named, and neither is a half-hip whose plane the roof does not reach (its
+height above the walls' roof): its Front is roofed as a gable's is, by the
+faces the walls' roof has on its wall line (`MODEL-017`), so its overhang is
+there (decided 2026-12-21, math review own-core-57, MATH-002: the direct
+construction named such a half-hip, the sweep did not). The notice is in
+`calc`'s answer and in the app in cs, sk, en and de.
 Open: that a dormer's wall is named has no oracle (no dormer whose wall is
 taken without its overhang has been found; the wording is tested on a
 warning made by hand); and the walls are named from each building's roof
@@ -3596,6 +3601,7 @@ alone, before the buildings are joined.
 - Source: owner decision 2026-12-17 (notice for a left-out overhang); `MODEL-017`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_wall_taken_without_its_overhang_is_named`
 - Oracle: `crates/tectora-core/src/own.rs::left_out_names_every_wall_of_the_group_of_a_lead`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_half_hip_above_the_roof_from_the_definition_keeps_its_overhang`
 
 ### MODEL-025 A face is reported once, with the outline it has without objects
 
