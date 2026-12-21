@@ -2,6 +2,7 @@
 //! one line.
 
 use crate::geom::poly::{Poly, Tag, Where, area, locate};
+use crate::geom::sets;
 use crate::predicates::{AREA_EPS, BESIDE_EPS, DRAWN_EPS, POINT_EPS, SURFACE_EPS, V2};
 use crate::roof::{Line, LineKind};
 
@@ -357,13 +358,6 @@ pub(super) fn side_by_side(
             && s.max(t) * len >= -PIECE_EPS
     };
     let mut root: Vec<usize> = (0..n).collect();
-    fn find(root: &mut [usize], mut k: usize) -> usize {
-        while root[k] != k {
-            root[k] = root[root[k]];
-            k = root[k];
-        }
-        k
-    }
     let mut pairs: Vec<(usize, usize)> = Vec::new();
     let mut reach = XReach::new(&spans, 2.0 * DRAWN_EPS);
     for i in 0..n {
@@ -377,7 +371,7 @@ pub(super) fn side_by_side(
                 && on(&a.line, &b.line)
                 && on(&b.line, &a.line)
             {
-                let (x, y) = (find(&mut root, i), find(&mut root, j));
+                let (x, y) = (sets::root(&mut root, i), sets::root(&mut root, j));
                 root[x.max(y)] = x.min(y);
             }
             let (Some(&(bi, fi)), Some(&(bj, fj))) = (of.get(i), of.get(j)) else {
@@ -398,7 +392,7 @@ pub(super) fn side_by_side(
             }
         }
     }
-    let group: Vec<usize> = (0..n).map(|k| find(&mut root, k)).collect();
+    let group: Vec<usize> = (0..n).map(|k| sets::root(&mut root, k)).collect();
     let mut whole: Vec<Vec<usize>> = vec![Vec::new(); n];
     for k in 0..n {
         whole[group[k]].push(k);

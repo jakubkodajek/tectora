@@ -3,6 +3,7 @@
 
 use crate::geom::poly::{Poly, Tag, area};
 use crate::geom::poly::{all_without, apart, span};
+use crate::geom::sets;
 use crate::predicates::{BESIDE_EPS, DRAWN_EPS, POINT_EPS, SURFACE_EPS, V2, flat};
 use crate::roof::{Line, LineKind};
 
@@ -141,13 +142,6 @@ pub(super) fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Ta
             && s.max(t) * len >= -PIECE_EPS
     };
     let mut root: Vec<usize> = (0..n).collect();
-    fn find(root: &mut [usize], mut k: usize) -> usize {
-        while root[k] != k {
-            root[k] = root[root[k]];
-            k = root[k];
-        }
-        k
-    }
     let sides: Vec<[f64; 4]> = out.iter().map(|s| boxed(&[s.a, s.b])).collect();
     let mut by_side = Grid::new();
     for m in &sides {
@@ -169,7 +163,7 @@ pub(super) fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Ta
             let (si, sj) = (&out[i], &out[j]);
             let along = (si.b - si.a).dot(sj.b - sj.a);
             if along > 0.0 && on(si, sj) && on(sj, si) {
-                let (x, y) = (find(&mut root, i), find(&mut root, j));
+                let (x, y) = (sets::root(&mut root, i), sets::root(&mut root, j));
                 root[x.max(y)] = x.min(y);
             } else if along < 0.0
                 && !(si.own && sj.own)
@@ -179,7 +173,7 @@ pub(super) fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Ta
             }
         }
     }
-    let group: Vec<usize> = (0..n).map(|k| find(&mut root, k)).collect();
+    let group: Vec<usize> = (0..n).map(|k| sets::root(&mut root, k)).collect();
     let mut strips: Vec<Poly> = Vec::new();
     let mut carries: Vec<Carry> = Vec::new();
     for (i, j) in pairs {
@@ -281,18 +275,18 @@ pub(super) fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Ta
                 && s.min(t) <= (p.1 - p.0).len() + PIECE_EPS
                 && s.max(t) >= -PIECE_EPS
             {
-                let (x, y) = (find(&mut root, i), find(&mut root, j));
+                let (x, y) = (sets::root(&mut root, i), sets::root(&mut root, j));
                 root[x.max(y)] = x.min(y);
             }
         }
     }
     let mut total = vec![0.0; m];
     for (k, c) in carries.iter().enumerate() {
-        let r = find(&mut root, k);
+        let r = sets::root(&mut root, k);
         total[r] += (c.from.1 - c.from.0).len();
     }
     (0..m)
-        .filter(|&k| total[find(&mut root, k)] > DRAWN_EPS)
+        .filter(|&k| total[sets::root(&mut root, k)] > DRAWN_EPS)
         .map(|k| carries[k])
         .collect()
 }
@@ -524,13 +518,6 @@ pub(super) fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Named]) {
     // groups (each line's root); and the pairs `(x, y)` where only `x`
     // lies on `y`.
     let mut root: Vec<usize> = (0..named.len()).collect();
-    fn find(root: &mut [usize], mut k: usize) -> usize {
-        while root[k] != k {
-            root[k] = root[root[k]];
-            k = root[k];
-        }
-        k
-    }
     let mut one_way: Vec<(usize, usize)> = Vec::new();
     for x in 0..named.len() {
         let li = &lines[named[x]].line;
@@ -545,7 +532,7 @@ pub(super) fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Named]) {
             }
             match (on(li, lj), on(lj, li)) {
                 (true, true) => {
-                    let (a, b) = (find(&mut root, x), find(&mut root, y));
+                    let (a, b) = (sets::root(&mut root, x), sets::root(&mut root, y));
                     root[a.max(b)] = a.min(b);
                 }
                 (true, false) => one_way.push((y, x)),
@@ -559,7 +546,7 @@ pub(super) fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Named]) {
     let ends_of = |root: &mut Vec<usize>| {
         let mut ends: Vec<Option<Ends>> = vec![None; named.len()];
         for x in 0..named.len() {
-            let r = find(root, x);
+            let r = sets::root(root, x);
             let (base, l) = (&lines[named[r]].line, &lines[named[x]].line);
             for p in [l.a, l.b] {
                 let s = along(base, p).0;
@@ -599,7 +586,7 @@ pub(super) fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Named]) {
             // bound a strip of roof and stay two (MODEL-018).
             let valley = |k: usize| whole[named[k]].map(|w| w.1) == Some(LineKind::Valley);
             if valley(*x) && valley(*y) && beside(lx, ly) && beside(ly, lx) {
-                let (a, b) = (find(&mut root, *x), find(&mut root, *y));
+                let (a, b) = (sets::root(&mut root, *x), sets::root(&mut root, *y));
                 root[a.max(b)] = a.min(b);
                 merged = true;
             }
@@ -622,7 +609,7 @@ pub(super) fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Named]) {
     // valley's name in one pose).
     let mut adopted: Vec<Option<(f64, bool)>> = vec![None; named.len()];
     for &(x, y) in &one_way {
-        let (rx, ry) = (find(&mut root, x), find(&mut root, y));
+        let (rx, ry) = (sets::root(&mut root, x), sets::root(&mut root, y));
         let (ex, ey) = (extent(&ends[rx]), extent(&ends[ry]));
         let ly = &lines[named[y]].line;
         let whole_on = ends[rx]
@@ -637,7 +624,7 @@ pub(super) fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Named]) {
         }
     }
     for x in 0..named.len() {
-        let r = find(&mut root, x);
+        let r = sets::root(&mut root, x);
         if let Some((lk, nk)) = whole[named[x]] {
             lines[named[x]].line.kind = if level[r] { lk } else { nk };
         }

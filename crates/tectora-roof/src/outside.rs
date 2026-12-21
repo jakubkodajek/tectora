@@ -19,6 +19,7 @@ use super::{
     joined_faces, less, lying_on, one_as_drawn, one_in_space, one_plane, share_a_side,
     side_by_side, stretch, swept, without_seams,
 };
+use crate::geom::sets;
 use crate::join::{
     Plane, Poly, Tag, Where, area, clip, common, locate, triangles, without as cut_out,
 };
@@ -423,21 +424,14 @@ fn cells(groups: &[Group], runs: &[usize]) -> Vec<Cell> {
 fn runs_of(groups: &[Group]) -> Vec<usize> {
     let m = groups.len();
     let mut run: Vec<usize> = (0..m).collect();
-    fn root(r: &mut [usize], mut k: usize) -> usize {
-        while r[k] != k {
-            r[k] = r[r[k]];
-            k = r[k];
-        }
-        k
-    }
     for i in 0..m {
         let k = (i + 1) % m;
         if same_direction(groups[i].u, groups[k].u) && one_in_space(&groups[i], &groups[k]) {
-            let (a, b) = (root(&mut run, i), root(&mut run, k));
+            let (a, b) = (sets::root(&mut run, i), sets::root(&mut run, k));
             run[a.max(b)] = a.min(b);
         }
     }
-    (0..m).map(|i| root(&mut run, i)).collect()
+    (0..m).map(|i| sets::root(&mut run, i)).collect()
 }
 
 /// The stretches `(s0, s1)` of each wall's line just inside which the

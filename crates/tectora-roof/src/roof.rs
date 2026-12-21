@@ -3,6 +3,7 @@
 //! pass before it is returned (MODEL-014).
 
 use crate::faces::{area3, outlines, plan_area, union};
+use crate::geom::sets;
 use crate::join::{
     Plane, Poly, Tag, Where, area, clean, clip, common, locate, triangles, without as cut_out,
 };
@@ -2849,13 +2850,6 @@ fn overhangs(
     }
     // What one plane has there side by side comes in together.
     let mut group: Vec<usize> = (0..under.len()).collect();
-    fn root(group: &mut [usize], mut k: usize) -> usize {
-        while group[k] != k {
-            group[k] = group[group[k]];
-            k = group[k];
-        }
-        k
-    }
     let boxes: Vec<[f64; 4]> = under
         .iter()
         .map(|u| bounds(&u.poly.iter().map(|(q, _)| *q).collect::<Vec<_>>()))
@@ -2867,7 +2861,7 @@ fn overhangs(
                 && !apart(boxes[i], boxes[j])
                 && share_a_side(&under[i].poly, &under[j].poly)
             {
-                let (a, b) = (root(&mut group, i), root(&mut group, j));
+                let (a, b) = (sets::root(&mut group, i), sets::root(&mut group, j));
                 group[a] = b;
             }
         }
@@ -2875,13 +2869,13 @@ fn overhangs(
     let mut comes_in = vec![false; under.len()];
     for (k, u) in under.iter().enumerate() {
         if u.at_edge {
-            let g = root(&mut group, k);
+            let g = sets::root(&mut group, k);
             comes_in[g] = true;
         }
     }
     let stays: Vec<bool> = (0..under.len())
         .map(|k| {
-            let g = root(&mut group, k);
+            let g = sets::root(&mut group, k);
             comes_in[g]
         })
         .collect();
@@ -3042,18 +3036,11 @@ fn side_by_side(parts: &[Part], of: &[usize]) -> Vec<Vec<usize>> {
         .collect();
     let boxes: Vec<[f64; 4]> = of.iter().map(|&j| parts[j].bounds()).collect();
     let mut set: Vec<usize> = (0..of.len()).collect();
-    fn root(set: &mut [usize], mut k: usize) -> usize {
-        while set[k] != k {
-            set[k] = set[set[k]];
-            k = set[k];
-        }
-        k
-    }
     for i in 0..of.len() {
         crate::work::tick(of.len());
         for j in i + 1..of.len() {
             if !apart(boxes[i], boxes[j]) && share_a_side(&polys[i], &polys[j]) {
-                let (a, b) = (root(&mut set, i), root(&mut set, j));
+                let (a, b) = (sets::root(&mut set, i), sets::root(&mut set, j));
                 set[a.max(b)] = a.min(b);
             }
         }
@@ -3061,7 +3048,7 @@ fn side_by_side(parts: &[Part], of: &[usize]) -> Vec<Vec<usize>> {
     let mut out: Vec<Vec<usize>> = Vec::new();
     let mut first: Vec<Option<usize>> = vec![None; of.len()];
     for (k, &j) in of.iter().enumerate() {
-        let r = root(&mut set, k);
+        let r = sets::root(&mut set, k);
         match first[r] {
             Some(s) => out[s].push(j),
             None => {

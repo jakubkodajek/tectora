@@ -1,0 +1,21 @@
+//! Boxes in the plan, `[lowest x, lowest y, highest x, highest y]`.
+
+use crate::predicates::V2;
+
+/// The box of points: lowest and highest `x` and `y`.
+pub(crate) fn boxed(points: impl IntoIterator<Item = V2>) -> [f64; 4] {
+    points.into_iter().fold(
+        [
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ],
+        |m, q| [m[0].min(q.x), m[1].min(q.y), m[2].max(q.x), m[3].max(q.y)],
+    )
+}
+
+/// Two boxes lie more than `by` apart.
+pub(crate) fn apart(m: &[f64; 4], o: &[f64; 4], by: f64) -> bool {
+    m[0] > o[2] + by || o[0] > m[2] + by || m[1] > o[3] + by || o[1] > m[3] + by
+}

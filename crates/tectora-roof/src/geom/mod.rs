@@ -2,3 +2,4 @@
 //! over them.
 
 pub(crate) mod poly;
+pub(crate) mod sets;
