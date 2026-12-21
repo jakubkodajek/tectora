@@ -1417,25 +1417,6 @@ fn above_its_wall_line(groups: &[Group], roof: &Roof, passed_too: bool) -> Vec<(
             && both > POINT_EPS
             && p.u.left().dot(q.a - p.a).abs() <= both + POINT_EPS
     };
-    // A wall whose eave line lies wholly in the strip of a wall with a
-    // higher eave: that overhang passes it, and its plane comes in under
-    // it to its wall line (MODEL-017).
-    let eave = |g: &Group| g.profile.first_knot().filter(|_| g.eave_wall);
-    let passed = |k: usize| {
-        let w = &groups[k];
-        let n = w.u.left();
-        let ends = [w.a - n * w.overhang, w.b - n * w.overhang];
-        (0..m).any(|h| {
-            let o = &groups[h];
-            h != k
-                && !o.point
-                && o.overhang > POINT_EPS
-                && eave(o)
-                    .zip(eave(w))
-                    .is_some_and(|(zh, zk)| zh > zk + LEVEL_EPS)
-                && ends.iter().all(|&p| strip(h, p))
-        })
-    };
     let mut fails = Vec::new();
     for (g, w) in groups.iter().enumerate() {
         let len = (w.b - w.a).len();
@@ -1474,6 +1455,10 @@ fn above_its_wall_line(groups: &[Group], roof: &Roof, passed_too: bool) -> Vec<(
         if taken {
             continue;
         }
+        // A wall that the overhang of a higher eave passes is asked all
+        // along its line (MODEL-017).
+        crate::work::tick(m);
+        let passed = passed_too && !passers(groups, g).is_empty();
         let k = 64;
         for j in 0..=k {
             crate::work::tick(roof.faces.len());
@@ -1481,7 +1466,7 @@ fn above_its_wall_line(groups: &[Group], roof: &Roof, passed_too: bool) -> Vec<(
             // close to the corner it ends there as drawn.
             let t = DRAWN_EPS + (len - 2.0 * DRAWN_EPS) * j as f64 / k as f64;
             let on = w.a + w.u * t;
-            if !(passed_too && passed(g)) && !on_outline(on - n * w.overhang) {
+            if !passed && !on_outline(on - n * w.overhang) {
                 continue;
             }
             let p = on + n * BESIDE_EPS;
@@ -1761,46 +1746,15 @@ fn roof_of(
     // `k`-th eave height).
     let own_strips: Vec<Vec<(usize, Band, Vec<usize>)>> = {
         let m = groups.len();
-        let strip = |k: usize| {
-            let g = &groups[k];
-            let (before, after) = (&groups[(k + m - 1) % m], &groups[(k + 1) % m]);
-            let n = g.u.left();
-            Band {
-                n,
-                lo: n.dot(g.a) - g.overhang,
-                hi: n.dot(g.a),
-                from: -(g.u.dot(g.b) + after.overhang),
-                to: -(g.u.dot(g.a) - before.overhang),
-            }
-        };
-        let eave = |g: &Group| g.profile.first_knot().filter(|_| g.eave_wall);
-        // The walls with a higher eave whose strip holds the whole eave
-        // line of `k`: their overhangs pass it.
-        let passers = |k: usize| -> Vec<usize> {
-            let g = &groups[k];
-            let n = g.u.left();
-            let ends = [g.a - n * g.overhang, g.b - n * g.overhang];
-            (0..m)
-                .filter(|&h| {
-                    let o = &groups[h];
-                    let b = strip(h);
-                    h != k
-                        && !o.point
-                        && o.overhang > POINT_EPS
-                        && eave(o)
-                            .zip(eave(g))
-                            .is_some_and(|(zh, zk)| zh > zk + LEVEL_EPS)
-                        && ends.iter().all(|&p| {
-                            let (d, t) = (b.n.dot(p), b.n.left().dot(p));
-                            d >= b.lo - POINT_EPS
-                                && d <= b.hi + POINT_EPS
-                                && t >= b.from - POINT_EPS
-                                && t <= b.to + POINT_EPS
-                        })
-                })
-                .map(|h| groups[h].lead)
-                .collect()
-        };
+        let passed: Vec<Vec<usize>> = (0..m)
+            .map(|k| {
+                crate::work::tick(m);
+                passers(&groups, k)
+                    .into_iter()
+                    .map(|h| groups[h].lead)
+                    .collect()
+            })
+            .collect();
         std::iter::once(&below)
             .chain((0..levels.len()).map(sweep_of))
             .map(|r| {
@@ -1810,11 +1764,11 @@ fn roof_of(
                         g.eave_wall && !g.point && g.overhang > POINT_EPS
                     })
                     .filter_map(|k| {
-                        let by = passers(k);
+                        let by = &passed[k];
                         (!by.is_empty())
                             .then_some(())
                             .and_then(|_| r.lead.get(groups[k].lead))
-                            .map(|&l| (l, strip(k), by))
+                            .map(|&l| (l, own_strip(&groups, k), by.clone()))
                     })
                     .collect()
             })
@@ -2385,6 +2339,47 @@ fn where_above(poly: &Poly, upper: &Plane, lower: &Plane, by: f64) -> Poly {
     )
 }
 
+/// The own strip of group `k`: between its wall line and its eave line,
+/// along it as far as the overhangs of the walls beside it (MODEL-017).
+fn own_strip(groups: &[Group], k: usize) -> Band {
+    let m = groups.len();
+    let g = &groups[k];
+    let (before, after) = (&groups[(k + m - 1) % m], &groups[(k + 1) % m]);
+    let n = g.u.left();
+    Band {
+        n,
+        lo: n.dot(g.a) - g.overhang,
+        hi: n.dot(g.a),
+        from: -(g.u.dot(g.b) + after.overhang),
+        to: -(g.u.dot(g.a) - before.overhang),
+    }
+}
+
+/// The walls with a higher eave whose own strip holds the whole eave line
+/// of group `k`: their overhangs pass it (MODEL-017). One predicate for
+/// the roof's bound over the wall lines and for the own strips.
+fn passers(groups: &[Group], k: usize) -> Vec<usize> {
+    let g = &groups[k];
+    let eave = |g: &Group| g.profile.first_knot().filter(|_| g.eave_wall);
+    let n = g.u.left();
+    let ends = [g.a - n * g.overhang, g.b - n * g.overhang];
+    (0..groups.len())
+        .filter(|&h| {
+            let o = &groups[h];
+            h != k
+                && !o.point
+                && o.overhang > POINT_EPS
+                && eave(o)
+                    .zip(eave(g))
+                    .is_some_and(|(zh, zk)| zh > zk + LEVEL_EPS)
+                && {
+                    let b = own_strip(groups, h);
+                    ends.iter().all(|&p| b.holds(p))
+                }
+        })
+        .collect()
+}
+
 /// The strip between the wall line and the eave line of a wall that
 /// stands back, `lo <= n·p <= hi` with the eave line at `lo`, along one
 /// stretch of that line: `from <= n x p <= to`.
@@ -2398,6 +2393,15 @@ struct Band {
 }
 
 impl Band {
+    /// Whether the point `p` lies in the band.
+    fn holds(&self, p: V2) -> bool {
+        let (d, t) = (self.n.dot(p), self.n.left().dot(p));
+        d >= self.lo - POINT_EPS
+            && d <= self.hi + POINT_EPS
+            && t >= self.from - POINT_EPS
+            && t <= self.to + POINT_EPS
+    }
+
     /// What of `x` lies in the band, and the rest of it.
     fn split(&self, x: &Poly) -> (Poly, Vec<Poly>) {
         let t = self.n.left();

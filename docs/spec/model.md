@@ -1364,8 +1364,10 @@ below).
 Decided, not built (math review own-core-42, GAP-MATH-001 and 002,
 decided 2026-12-20 for reading B: a passed wall's overhang is built from
 its eave line, and where the step stands does not depend on the overhang
-of a wall that gets no eave); open (GAP-MATH-003). The oracles assert the
-roofs built (reading A) and name the decided targets:
+of a wall that gets no eave); open (GAP-MATH-003). The oracles of
+1/3/5799 and 1/1/2970 assert the roofs built (the step of reading A, and
+on 2970 the house wall's piece under the bay's overhang, built since
+2026-12-20, below) and name the decided targets:
 
 - Where the step of the eave outline stands beside a passed wall. By
   `MODEL-002` as written (all walls move out together) the step on
