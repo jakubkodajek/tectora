@@ -589,8 +589,11 @@ pub(super) fn above_roof(
         let (lo, hi) = (lo.max(ext.0).min(u0), hi.min(ext.1).max(u1));
         g(lo).max(g(hi)).max(g0).max(g1)
     };
+    // A face that is not near the line (above) holds no point read
+    // beside it: those points lie within `reach` less `DRAWN_EPS` of it.
+    let near_count = near_under.iter().filter(|n| **n).count();
     let read = |u0: f64, u1: f64, far: f64| -> Option<Option<[f64; 3]>> {
-        crate::work::tick(under.len());
+        crate::work::tick(1 + near_count);
         let m = at((u0 + u1) / 2.0);
         let pt = Point2::new(m[0] + away.x * far, m[1] + away.y * far);
         let z = |pl: &[f64; 3]| pl[0] * m[0] + pl[1] * m[1] + pl[2];
@@ -601,6 +604,9 @@ pub(super) fn above_roof(
         let on = |faces: &[Under<'_>], near: &[bool]| {
             faces
                 .iter()
+                .zip(near)
+                .filter(|(_, n)| **n)
+                .map(|(f, _)| f)
                 .filter(|(k, polygon, pl)| {
                     *k != part
                         && inside_plan(polygon, pt)
