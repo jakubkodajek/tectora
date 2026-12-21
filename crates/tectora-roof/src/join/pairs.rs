@@ -8,7 +8,7 @@ use crate::predicates::{POINT_EPS_SQ, POINT_EPS_X8};
 use crate::roof::{Line, LineKind};
 
 use super::{Building, JoinedLine, PIECE_EPS, Piece};
-use crate::geom::boxes::boxed;
+use crate::geom::boxes::{apart, boxed};
 use crate::geom::grid::Grid;
 use crate::geom::lines::stretch;
 
@@ -92,9 +92,27 @@ pub(super) fn lying_on_each_other(
     let n = lines.len();
     let mut cut: Vec<Vec<(f64, f64)>> = vec![Vec::new(); n];
     let mut gutters = Vec::new();
+    // Two lines are asked of each other only where their boxes in plan
+    // come within twice `DRAWN_EPS + SURFACE_EPS`: farther apart, neither
+    // lies within that of the other. In the order of the lines.
+    let by = 2.0 * (DRAWN_EPS + SURFACE_EPS);
+    let plan = |p: [f64; 3]| V2::new(p[0], p[1]);
+    let boxes: Vec<[f64; 4]> = lines
+        .iter()
+        .map(|l| boxed(&[plan(l.line.a), plan(l.line.b)]))
+        .collect();
+    let mut filed = Grid::new();
+    for m in &boxes {
+        filed.push(m);
+    }
     for i in 0..n {
-        crate::work::tick(n);
-        for j in 0..n {
+        let m = boxes[i];
+        let asked = filed.near(&[m[0] - by, m[1] - by, m[2] + by, m[3] + by]);
+        crate::work::tick(asked.len());
+        for j in asked {
+            if apart(&boxes[i], &boxes[j], by) {
+                continue;
+            }
             let (a, b) = (&lines[i], &lines[j]);
             // Every pair once: of two buildings, the first building's line
             // as `a`; of one building (two dormers of one part, MATH-004
