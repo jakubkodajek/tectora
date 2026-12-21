@@ -741,7 +741,13 @@ run's region, joined to its wall through the Corner zone; rules 1 and 2
 apply to it as to every other candidate (D8). A wall without overhang has a
 Corner zone without width: its Wrap is joined to it across its wall line
 beyond the corner, the side that zone shrinks to, so the roof does not jump
-as the overhang goes to nothing.
+as the overhang goes to nothing. Where the Wraps of both ends of a wall
+lie over each other in front of it, only the lower of the two planes is a
+candidate there, whatever their eaves, as round a corner. A wall's own
+plane in its Front that is the lower beside a joined Wrap in front of it is
+joined across their level line, the hip continued as `MODEL-002`'s roof has
+it, and from there along its run. The level upper end of a piece that
+nothing goes on from is a `ShedTop` (`MODEL-010`).
 
 Rules 1 and 2 refer to each other: rule 1 asks for the surfaces over `p`,
 which rules 1 and 2 decide. The roof outside the walls is the fixpoint of
@@ -2198,6 +2204,8 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_higher_band_from_the_definition_goes_on_past_its_walls_end_over_the_lower_roof`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_higher_band_of_a_lower_eave_from_the_definition_goes_on_and_the_roof_below_ends`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_strip_against_a_higher_strip_in_line_from_the_definition_has_its_wall_valley`
+- Oracle: `crates/tectora-roof/tests/outside.rs::overlapping_wraps_from_the_definition_give_the_lower_plane`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_front_beside_joined_wraps_from_the_definition_is_joined_across_their_hips`
 
 ### MODEL-018 Several buildings are one roof
 

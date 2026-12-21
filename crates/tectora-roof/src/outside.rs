@@ -197,6 +197,8 @@ struct Cell {
     /// on its wall's line past its end, across which it is joined to its
     /// wall.
     joined_to: Vec<Poly>,
+    /// A Wrap's neighbour, in front of which it lies.
+    into: Option<usize>,
 }
 
 fn poly_bounds(p: &[Poly]) -> [f64; 4] {
@@ -220,27 +222,29 @@ fn cells(groups: &[Group], runs: &[usize]) -> Vec<Cell> {
         .collect();
     let eave = |g: &Group| g.profile.first_knot().unwrap_or(f64::NAN);
     let mut out = Vec::new();
-    let mut push = |g: usize, b: &Band, kind: Kind, pieces: Vec<Poly>, over_e: f64| {
-        let pieces: Vec<Poly> = pieces
-            .into_iter()
-            .filter(|x| area(x) > POINT_EPS * POINT_EPS)
-            .collect();
-        if !pieces.is_empty() {
-            out.push(Cell {
-                g,
-                seg: b.seg,
-                slope: b.slope,
-                plane: b.plane,
-                e: eave(&groups[g]),
-                over_e,
-                kind,
-                bbox: poly_bounds(&pieces),
-                pieces,
-                run: runs[g],
-                joined_to: Vec::new(),
-            });
-        }
-    };
+    let mut push =
+        |g: usize, b: &Band, kind: Kind, pieces: Vec<Poly>, over_e: f64, into: Option<usize>| {
+            let pieces: Vec<Poly> = pieces
+                .into_iter()
+                .filter(|x| area(x) > POINT_EPS * POINT_EPS)
+                .collect();
+            if !pieces.is_empty() {
+                out.push(Cell {
+                    g,
+                    seg: b.seg,
+                    slope: b.slope,
+                    plane: b.plane,
+                    e: eave(&groups[g]),
+                    over_e,
+                    kind,
+                    bbox: poly_bounds(&pieces),
+                    pieces,
+                    run: runs[g],
+                    joined_to: Vec::new(),
+                    into,
+                });
+            }
+        };
     for i in 0..m {
         crate::work::tick(m);
         let (g, f) = (&groups[i], &frames[i]);
@@ -276,7 +280,7 @@ fn cells(groups: &[Group], runs: &[usize]) -> Vec<Cell> {
                         }
                     }
                 }
-                push(i, b, Kind::Front, pieces, eave(g));
+                push(i, b, Kind::Front, pieces, eave(g), None);
             }
             for &(o, at_end) in &ends {
                 let (go, fo) = (&groups[o], &frames[o]);
@@ -306,21 +310,35 @@ fn cells(groups: &[Group], runs: &[usize]) -> Vec<Cell> {
                             pieces = less_where_above(pieces, &within, &b.plane, &bo.plane);
                         }
                     }
-                    push(i, b, Kind::Corner, pieces, eave(g));
+                    push(i, b, Kind::Corner, pieces, eave(g), None);
                 }
             }
         }
         // In front of a neighbour round an outside corner, behind my wall
         // line, where my plane is the lower one.
-        for &(o, _) in &ends {
+        for &(o, at_end) in &ends {
             let (go, fo) = (&groups[o], &frames[o]);
             if go.overhang <= POINT_EPS {
                 continue;
             }
-            let zone = f.d_at_least(&fo.rect(0.0, fo.len, -go.overhang, 0.0), 0.0);
+            let front_o = fo.rect(0.0, fo.len, -go.overhang, 0.0);
+            let zone = f.d_at_least(&front_o, 0.0);
             if zone.is_empty() {
                 continue;
             }
+            // The neighbour's other neighbour round an outside corner,
+            // whose plane also wraps into its strip: where the two wraps
+            // lie over each other the lower is the candidate, whatever the
+            // eaves, as round a corner.
+            let j = if at_end { (o + 1) % m } else { (o + m - 1) % m };
+            let other = (j != i
+                && if at_end {
+                    convex(go, &groups[j])
+                } else {
+                    convex(&groups[j], go)
+                })
+            .then(|| frames[j].d_at_least(&front_o, 0.0))
+            .filter(|z| !z.is_empty());
             for b in &bs[i] {
                 let mine = in_band(f, b, &zone);
                 if mine.is_empty() {
@@ -337,7 +355,15 @@ fn cells(groups: &[Group], runs: &[usize]) -> Vec<Cell> {
                         pieces.push(lower);
                     }
                 }
-                push(i, b, Kind::Wrap(v <= POINT_EPS), pieces, eave(go));
+                if let Some(zj) = &other {
+                    for bj in &bs[j] {
+                        let within = in_band(&frames[j], bj, zj);
+                        if !within.is_empty() {
+                            pieces = less_where_above(pieces, &within, &b.plane, &bj.plane);
+                        }
+                    }
+                }
+                push(i, b, Kind::Wrap(v <= POINT_EPS), pieces, eave(go), Some(o));
             }
         }
     }
@@ -450,48 +476,48 @@ fn round(
         }
         free.push(pieces);
     }
-    // Rule 2: per run, what a chain of pieces sharing sides joins to a
-    // wall line that carries the plane.
+    // Rule 2: what a chain of pieces of one run sharing sides joins to a
+    // wall line that carries the plane; and a wall's own plane that is the
+    // lower beside a joined Wrap in front of it, across their level line
+    // (the hip continued, `MODEL-002`).
     let mut out: Vec<Vec<Poly>> = vec![Vec::new(); cells.len()];
-    let mut runs: Vec<usize> = cells.iter().map(|c| c.run).collect();
-    runs.sort_unstable();
-    runs.dedup();
-    for r in runs {
-        let list: Vec<(usize, usize)> = cells
-            .iter()
-            .enumerate()
-            .filter(|(_, c)| c.run == r)
-            .flat_map(|(ci, _)| (0..free[ci].len()).map(move |k| (ci, k)))
-            .collect();
-        let boxes: Vec<[f64; 4]> = list
-            .iter()
-            .map(|&(ci, k)| bounds(&free[ci][k].iter().map(|(q, _)| *q).collect::<Vec<_>>()))
-            .collect();
-        let mut reached: Vec<bool> = list
-            .iter()
-            .map(|&(ci, k)| {
-                let c = &cells[ci];
-                seeds(c, &frames[c.g], &carries[c.g], &free[ci][k])
-            })
-            .collect();
-        let mut stack: Vec<usize> = (0..list.len()).filter(|&k| reached[k]).collect();
-        while let Some(a) = stack.pop() {
-            crate::work::tick(list.len());
-            let pa = &free[list[a].0][list[a].1];
-            for b in 0..list.len() {
-                if reached[b] || apart(boxes[a], boxes[b]) {
-                    continue;
-                }
-                if share_a_side(pa, &free[list[b].0][list[b].1]) {
-                    reached[b] = true;
-                    stack.push(b);
-                }
+    let list: Vec<(usize, usize)> = (0..cells.len())
+        .flat_map(|ci| (0..free[ci].len()).map(move |k| (ci, k)))
+        .collect();
+    let boxes: Vec<[f64; 4]> = list
+        .iter()
+        .map(|&(ci, k)| bounds(&free[ci][k].iter().map(|(q, _)| *q).collect::<Vec<_>>()))
+        .collect();
+    let mut reached: Vec<bool> = list
+        .iter()
+        .map(|&(ci, k)| {
+            let c = &cells[ci];
+            seeds(c, &frames[c.g], &carries[c.g], &free[ci][k])
+        })
+        .collect();
+    let mut stack: Vec<usize> = (0..list.len()).filter(|&k| reached[k]).collect();
+    while let Some(a) = stack.pop() {
+        crate::work::tick(list.len());
+        let ca = &cells[list[a].0];
+        let pa = &free[list[a].0][list[a].1];
+        for b in 0..list.len() {
+            if reached[b] || apart(boxes[a], boxes[b]) {
+                continue;
+            }
+            let cb = &cells[list[b].0];
+            let hip = cb.kind == Kind::Front && ca.into == Some(cb.g);
+            if !(ca.run == cb.run || hip) {
+                continue;
+            }
+            if share_a_side(pa, &free[list[b].0][list[b].1]) {
+                reached[b] = true;
+                stack.push(b);
             }
         }
-        for (k, &(ci, pk)) in list.iter().enumerate() {
-            if reached[k] {
-                out[ci].push(free[ci][pk].clone());
-            }
+    }
+    for (k, &(ci, pk)) in list.iter().enumerate() {
+        if reached[k] {
+            out[ci].push(free[ci][pk].clone());
         }
     }
     Ok(out)
@@ -883,6 +909,7 @@ fn carry_cells(groups: &[Group], w: &Roof, runs: &[usize]) -> Result<Vec<Cell>, 
                     pieces: cand,
                     run: runs[o],
                     joined_to,
+                    into: None,
                 });
             }
         }
@@ -1511,10 +1538,13 @@ fn lines(
                     }
                 }
                 let kind = if flat(zb - za, s1 - s0) {
+                    // The level upper end of a plane that nothing goes on
+                    // from: its top.
                     if pf.g.dot(inward) <= 0.0 {
-                        continue;
+                        LineKind::ShedTop
+                    } else {
+                        LineKind::Eave
                     }
-                    LineKind::Eave
                 } else {
                     match dir_of(f.wall) {
                         Some(u) if t.dot(u).abs() <= PARALLEL_EPS.sqrt() => {

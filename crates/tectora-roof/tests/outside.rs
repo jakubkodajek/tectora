@@ -1005,3 +1005,115 @@ fn a_strip_against_a_higher_strip_in_line_from_the_definition_has_its_wall_valle
         "the wall valley in front of the joint"
     );
 }
+
+/// A bay `[3, 6] x [-1, 0]` on the south side whose front `(3,-1)-(6,-1)`
+/// has an overhang of 2.5 at 60 degrees (plane `4 + (y + 3.5)/tan 30°`):
+/// its west side's plane `4 + (x - 2.5)` (45 degrees, eave 4) and its east
+/// side's `4.05 + (6.5 - x)/tan 30°` (60 degrees, eave 4.05) both wrap in
+/// front of it, each where it is below the front's plane, and their wraps
+/// lie over each other in the middle. There the lower of the two is the
+/// candidate, whatever the eaves, as round a corner (`MODEL-017`): at every
+/// point of the front's strip where both lie below the front's plane, one
+/// surface, at the lower of the two heights.
+#[test]
+fn overlapping_wraps_from_the_definition_give_the_lower_plane() {
+    let pts = [
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (3.0, -1.0),
+        (6.0, -1.0),
+        (6.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let defs = [
+        (eave(45.0, 3.5), 0.5),
+        (eave(45.0, 4.0), 0.5),
+        (eave(60.0, 4.0), 2.5),
+        (eave(60.0, 4.05), 0.5),
+        (eave(60.0, 3.5), 0.5),
+        (eave(45.0, 3.0), 0.5),
+        (eave(45.0, 3.5), 0.5),
+        (eave(45.0, 3.0), 0.5),
+    ];
+    let r = direct("bay with overlapping wraps", &pts, &defs);
+    let t60 = 60f64.to_radians().tan();
+    let (mut n, mut x) = (0, 3.0137);
+    while x < 6.0 {
+        let mut y = -3.4871;
+        while y < -1.0 {
+            let (zw, ze, zf) = (
+                4.0 + (x - 2.5),
+                4.05 + (6.5 - x) * t60,
+                4.0 + (y + 3.5) * t60,
+            );
+            if zw < zf - 1e-3 && ze < zf - 1e-3 {
+                n += 1;
+                let k = outside::built_layers(&r, (x, y));
+                let want = zw.min(ze);
+                assert!(
+                    k.len() == 1 && (k[0] - want).abs() < 1e-6,
+                    "({x:.3}, {y:.3}): {k:?}, by hand {want:.6}"
+                );
+            }
+            y += 0.05;
+        }
+        x += 0.05;
+    }
+    assert!(n > 50, "points where both wrap: {n}");
+}
+
+/// The bay of `overlapping_wraps_from_the_definition_give_the_lower_plane`:
+/// in front of the bay, where the front's own plane is below both sides'
+/// wraps (near its eave, between the two hips), it is the candidate; the
+/// wraps cover its wall line, so it is joined across its level lines with
+/// the joined wraps beside it, the hips continued as `MODEL-002`'s roof
+/// has them (`MODEL-017` rule 2): one surface there, the front's plane.
+#[test]
+fn a_front_beside_joined_wraps_from_the_definition_is_joined_across_their_hips() {
+    let pts = [
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (3.0, -1.0),
+        (6.0, -1.0),
+        (6.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let defs = [
+        (eave(45.0, 3.5), 0.5),
+        (eave(45.0, 4.0), 0.5),
+        (eave(60.0, 4.0), 2.5),
+        (eave(60.0, 4.05), 0.5),
+        (eave(60.0, 3.5), 0.5),
+        (eave(45.0, 3.0), 0.5),
+        (eave(45.0, 3.5), 0.5),
+        (eave(45.0, 3.0), 0.5),
+    ];
+    let r = direct("bay front between hips", &pts, &defs);
+    let t60 = 60f64.to_radians().tan();
+    let (mut n, mut x) = (0, 3.0137);
+    while x < 6.0 {
+        let mut y = -3.4871;
+        while y < -1.0 {
+            let (zw, ze, zf) = (
+                4.0 + (x - 2.5),
+                4.05 + (6.5 - x) * t60,
+                4.0 + (y + 3.5) * t60,
+            );
+            if zf < zw.min(ze) - 1e-3 {
+                n += 1;
+                let k = outside::built_layers(&r, (x, y));
+                assert!(
+                    k.len() == 1 && (k[0] - zf).abs() < 1e-6,
+                    "({x:.3}, {y:.3}): {k:?}, by hand {zf:.6}"
+                );
+            }
+            y += 0.05;
+        }
+        x += 0.05;
+    }
+    assert!(n > 10, "points of the front's own plane: {n}");
+}
