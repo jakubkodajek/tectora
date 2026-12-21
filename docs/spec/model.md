@@ -652,6 +652,97 @@ eave line. A gable has no plane of its own at its foot: its overhang is the
 verge of the planes that pass over it, and its eave is the lowest eave of
 those planes.
 
+**The roof outside the walls** (decided 2026-12-21, math review
+own-core-49, the overhang oracle). Inside the walls the roof is the walls'
+roof: every wall upright on its wall line up to `h_i = e_i + v_i·tan q_i`
+(`MODEL-003`, `MODEL-004`, `MODEL-008` on the wall outline, a recess that
+`MODEL-002` closes filled); on a plate that is the plate oracle below.
+Outside the walls the roof is defined point by point from the drawn walls
+alone. For an eave wall `i` with overhang `v_i > 0` and eave `e_i`, let
+`d_i(p)` be the distance of `p` inward of its wall line (negative in front
+of it), `s_i(p)` the position along it from its start, and `z_i(p)` its
+plane: its profile over `d_i(p) + v_i` from its eave line. The candidates
+over `p` are:
+
+- **Front**: `p` in front of wall `i` itself, `0 ≤ s_i ≤ len_i` and
+  `-v_i ≤ d_i ≤ 0`. The strip is exactly as long as its wall: at an inside
+  corner and at a joint in line it ends at the wall's end, whatever the
+  neighbour is, and whether or not the neighbour has a side in the eave
+  outline.
+- **Corner**: round an outside corner of walls `i` and `k`, in front of
+  neither and within both eave lines (`-v_i ≤ d_i ≤ 0`, `-v_k ≤ d_k ≤ 0`),
+  whether or not `i` or `k` has a side in the eave outline.
+- Round an outside corner (Front of either wall, and Corner) only the lower
+  of the two planes is a candidate: the hip; where the two are not level on
+  the wall corner the lower one also lies in front of the neighbour, as
+  `MODEL-002`'s roof of the eave outline has it.
+
+A candidate plane `i` is a surface over `p` if and only if
+
+1. **eave order**: no surface over `p` that is above `z_i(p)` has an eave
+   that is not higher than `e_i` by more than `DRAWN_EPS` (a plane lies
+   only under the overhang of a higher eave; parallel planes within
+   `DRAWN_EPS` of each other are one plane), and
+2. **joined to its wall**: `p` is joined to the wall line of `i` by a path
+   inside the candidates of `i` along which 1 holds (up the fall line, or
+   along the wall and then up), and just inside the wall line the wall
+   carries its plane (always on a plate; otherwise the overhang would be
+   the lower end of a plane that is not there).
+
+The surfaces over `p` are all such planes; plan roofed twice is where there
+are two or more. Nothing else is roof outside the walls: no plane in front
+of a wall without overhang, none past a wall's end other than round an
+outside corner, none beyond an eave line. Every boundary is a wall line, an
+eave line, a wall's end or a line where two planes are level, so the roof
+moves continuously with every drawn length; it jumps only at `DRAWN_EPS`
+and at `MODEL-002`'s closure, and no order, start wall or hand enters.
+Rule 1 cannot be weakened to "what comes in under an edge stays": a plane
+that enters another's zone just above its edge crosses it a little further
+on and must end there, so if it stayed where it enters just below, the
+piece would jump at level entry. "Only what comes in under the edge of an
+overhang lies under it" is therefore no cut of its own: what it removed
+that is roof, rule 1 keeps, and what it should remove is rules 1 and 2.
+The oracle is `crates/tectora-roof/tests/support/outside.rs`; it calls no
+kernel code beyond the input and output types.
+
+Where the paragraphs below, worded by labels (a wall that is passed, that
+stands back, its own strip, readings A and B), give a different roof, this
+definition decides; they describe how the roof is built today, and are
+replaced as the steps below are built. Decided figures under it (the
+earlier figure in brackets where it moved): plate 1/1/2970 116.608980, 0.13
+roofed twice; 1/3/5799 99.413914, 0.23125; 4/3/2227 with the bay 2.251 wide
+186.2869; 4/3/1779 111.1148, 2.37; 4/3/1771 185.642047, 0.71875 roofed
+twice (185.465270, 0.59375: the bay's west plane `5 + x`, eave 4.5, also
+lies over wall 0's plane `6 + y`, eave 3, on the triangle `(0, -1) (0.5,
+-1) (0.5, -0.5)`, `+ 0.125·√2`); 4/9/4533 144.016437, 1.96 (143.9033: the
+step on the south side at `x = 3.3` leaves wall 5's own strip
+`[2.5, 3.3] x [-0.5, -0.4]` without roof, `+ 0.08·√2`); mixed roofs
+2/22/3807 100.1899, 4.6080 (99.7101, then 100.1807: the strip of
+`(6, 6)-(6, 7)` ends at its wall's end `y = 6`, and wall 9's plane runs to
+its hip with wall 10 at `x = 2.7`, not to the old step at 2.85) and
+3/22/635 194.0229, 0.7502, eaves 50.278 as built (194.2481: over wall 1's
+strip the plane above is the bay front's `4.5 + y`, eave 3.000, which is
+not more than `DRAWN_EPS` below wall 1's 3.001); q1_two_sites (`MODEL-018`)
+186.4426, 3.7492. The notch sides that come in with the back at one point
+keep `64·√2` and nothing twice, and the sides have no overhang piece at
+all: below `y = 2.5 - x` the surface is the south wall's plane round the
+outside corner, which is the back's plane, and above it the side's plane
+(eave 3.5) lies under the back's (eave 3) and goes.
+
+Built in steps; until a step is built its roofs keep the figures the
+kernel gives and the tests assert those:
+
+1. A strip is as long as its wall (the step of the eave outline at a
+   wall's end): not yet built.
+2. No foreign plane in a strip (nothing in front of a wall without
+   overhang or past a wall's end): not yet built.
+3. Each wall's own plane over its Front and Corner, point by point, from
+   its eave line: not yet built.
+4. Rules 1 and 2 instead of the cut of what does not come in under an
+   overhang's edge: not yet built.
+5. No whole-roof choice for a wall beside a short wall; the strips decide:
+   not yet built.
+
 Where a roof whose eave is lower than that runs into such a wall at an
 inside corner it does not stop at the wall's eave line. It runs on under
 the overhang to the wall and ends there in an abutment (`WS`), up to the
@@ -700,15 +791,13 @@ would end in on the wall are no lines. The roof is the building joined
 with itself (`MODEL-018`), whether it has objects or not. Farther below
 the overhang, both surfaces are roof as above.
 
-Only what comes in under the edge of an overhang lies under it: a piece
-of a plane, with everything of that plane beside it, lies under an
-overhang only if along a stretch of the wall's eave line it is below the
-overhang. Two planes from eaves at one height at an inside corner only
-meet at the corner of their eave lines: they never lie over each other,
-they meet in the valley from that corner. Round an outside corner nothing
-runs under either: the plane beside it meets the wall's plane from the
-eave line on, and a lower one passes over the wall and ends in a verge on
-the wall's eave line.
+Two planes from eaves at one height at an inside corner only meet at the
+corner of their eave lines: they never lie over each other (rule 1 of the
+roof outside the walls), they meet in the valley from that corner. Round an
+outside corner nothing runs under either: the lower plane is the candidate
+and meets the other in the hip. (Until 2026-12-21 this paragraph also cut
+what does not come in under the edge of an overhang; that cut is built
+until step 4 above.)
 
 A gable without length (`MODEL-021`) where the eave of a wall line steps
 is such a wall too: the higher roof ends in a verge its overhang beyond
@@ -1296,48 +1385,21 @@ roofs and none of the captured roofs changed; of the 125 pose-dependent
 roofs of the pose check 124 still are and 0/3/1583 (one of the 29) is
 now one roof in every pose, no new one.
 
-Decided 2026-12-20, reading B, not built (math review own-core-42,
-MATH-004; target area 185.465270): on
+Decided 2026-12-20 for reading B (math review own-core-42, MATH-004)
+and since 2026-12-21 decided by the roof outside the walls above: on
 plate 4/3/1771 (the house `[0, 10] x [0, 8]`, the bay `[1, 2] x [-0.5,
 0]`; overhangs 3, 0.25, 1.5, 0.5, 2.25, 3, 1.5, 1.5, 2, 1, 0.4 from `(0,
-0)`) the plane `6 + y` of `(2, 0)-(3, 0)` (eave 3) runs into the bay's
-east wall (eave 3.75, passed: its eave line `x = 4.25` lies under the
-strip of `(3, 0)-(10, 0)`) at the inside corner `(2, 0)`. Reading A (in
-force, "only what comes in under the edge of an overhang lies under it",
-the edge being a line of the overhang's sweep on the eave line of a wall
-of that height): the passed wall's eave line has no line, so the lower
-plane under the bay's overhang goes; it ends at `y = -1` under the
-front's eave, plan `130.55 + 0.09375`, area 184.758163. Reading B (the
-first paragraph of this rule: a lower roof that runs into a higher wall
-at an inside corner runs on under its overhang to the wall): over the
-triangle `(2, -1) (3, -1) (2, 0)` the lower plane lies under the bay's
-front and east planes and comes in under the front's eave `y = -1` (5.0
-under 5.5 from `x = 2` to 2.5); 0.5 roofed twice, the abutment `(2, -1,
-5)-(2, 0, 6)` on the cheek of the bay's east wall, the valley `(3, -1,
-5)-(2, 0, 6)`; plan `130.55 + 0.5 + 0.09375 = 131.14375`, area
-185.465270. Tried 2026-12-20 and not kept: counting as the edge of an
-overhang also the eave of another wall's plane that lies over the strip
-gives reading B on 1771 in every pose, but by the same token the back of
+0)`) the plane `6 + y` of `(2, 0)-(3, 0)` (eave 3) lies under the bay's
+front and east planes on the triangle `(2, -1) (3, -1) (2, 0)` (0.5), and
+the bay's west plane `5 + x` (eave 4.5) lies over wall 0's plane `6 + y`
+on `(0, -1) (0.5, -1) (0.5, -0.5)` (0.125): with the house wall's piece
+built (0.09375), 0.71875 roofed twice, `130.55·√2 + 0.71875·√2 =
+185.642047`. Built today: 184.758163 (reading A, the cut of what does not
+come in under an overhang's edge). The back of
 `notch_sides_that_come_in_with_the_back_at_one_point_keep_their_overhangs_in_every_pose`
-comes in under the house's eave beside the notch and runs on under both
-sides' overhangs (1.0 roofed twice where that oracle, by reading A, has
-none): the two plates have the same structure, so one reading has to be
-chosen for both. Reading B is chosen for 1771; it is not built because
-the one change found that gives it also changes the area that oracle
-asserts, which hangs on GAP-MATH-001 below, still open; the change is
-not narrow, so the target stands until that gap is decided.
-
-Open, to be decided (math review own-core-43, GAP-MATH-001): a lower
-roof that reaches the edge of an overhang above it only at a corner. On
-`notch_sides_that_come_in_with_the_back_at_one_point_keep_their_overhangs_in_every_pose`
-the back's plane meets the sides' eave line `x = 3` only at `(3, -0.5,
-3.5)`. Reading A (in force, the letter of "only what comes in under the
-edge of an overhang lies under it"): nothing lies under the sides'
-overhangs, area `64·√2 = 90.509668`, nothing twice. Reading B (what lies
-below an overhang it reaches at a corner is under it): about 1.0 m2 of
-the back's plane lies below both sides' overhangs, roofed twice. With one
-side's eave 1 mm higher the roof has 0.501 roofed twice and 0.71 m2 more
-area (91.2182), so under reading A the figure jumps at equal eaves.
+(GAP-MATH-001 of math review own-core-43, decided the same day) keeps
+`64·√2 = 90.509668` and nothing twice, the sides without an overhang
+piece (above).
 
 Open, to be decided (math review own-core-43, GAP-MATH-002): the
 north-west corner of mixed roof 2/21/3133. Reading A (built, asserted):
@@ -1361,37 +1423,20 @@ other by 0.1, MATH-004 of that review) the roof is built from 2 of 28
 poses, also at base (refused by name in every pose since 2026-12-20,
 below).
 
-Decided, not built (math review own-core-42, GAP-MATH-001 and 002,
-decided 2026-12-20 for reading B: a passed wall's overhang is built from
-its eave line, and where the step stands does not depend on the overhang
-of a wall that gets no eave); open (GAP-MATH-003). The oracles of
-1/3/5799 and 1/1/2970 assert the roofs built (the step of reading A, and
-on 2970 the house wall's piece under the bay's overhang, built since
-2026-12-20, below) and name the decided targets:
-
-- Where the step of the eave outline stands beside a passed wall. By
-  `MODEL-002` as written (all walls move out together) the step on
-  1/3/5799 stands at `y = 0.5 - (5/6)·c` for the overhang `c` of the
-  bay's south wall, a wall that gets no eave: `y = 1/12` for `c = 0.5`.
-  Reading A (in force): the long overhang of `(10, 0)-(10, 0.25)` ends at
-  `y = 1/12`, plan 70.031667, area `70.031667·√2 = 99.039733`. Reading
-  B (a wall with no side in the eave outline does not bound the strip of
-  another; the strip ends at the end of its own wall, as `MODEL-017` has
-  it for a passed wall): it ends at `y = 0.25`, plan
-  `70.031667 + 0.2·(0.25 - 1/12) = 70.065`, area 99.086873 (the decided
-  target).
-- Whether a passed wall's overhang is built from its eave line or only
-  from the step. Reading A (built): its plane starts on the step. Reading
-  B: from its eave line, over the plane below where it is higher; on
-  1/1/2970 the bay's south wall (overhang 0.3, eave line `y = 0.2` at
-  5.7) adds the strip between `y = 0.2` and 0.25 roofed twice, bounded
-  by its valley `x = 6.5 - y` with the plane below and by its strip's
-  end `x = 7`, plan twice `∫ (0.5 + y) dy` over `[0.2, 0.25]` = 0.03625
-  (until 2026-12-20 written here as 0.035, math review own-core-43
-  MATH-006). Together with the house wall's piece under that overhang
-  (built, below: 0.09375) the decided target is `116.425132 + (0.09375 +
-  0.03625)·√2 = 116.608980`, 0.13 roofed twice; built today 116.557714,
-  0.09375 roofed twice.
+Decided 2026-12-20 for reading B (math review own-core-42, GAP-MATH-001
+and 002) and since 2026-12-21 part of the roof outside the walls above: a
+strip ends at the end of its own wall, and a passed wall's overhang is
+built from its eave line over the plane below where it is higher. On
+1/3/5799 the long overhang of `(10, 0)-(10, 0.25)` ends at `y = 0.25`
+rather than at the step `y = 1/12` that `MODEL-002` puts beside the bay's
+south wall, and the passed walls' overhangs come in from their eave lines:
+99.413914, 0.23125 roofed twice (built today 99.039733, nothing twice). On
+1/1/2970 the bay's south wall (overhang 0.3, eave line `y = 0.2` at 5.7)
+adds the strip between `y = 0.2` and 0.25 roofed twice, bounded by its
+valley `x = 6.5 - y` and its wall's end `x = 7`, `∫ (0.5 + y) dy` over
+`[0.2, 0.25]` = 0.03625, to the house wall's piece under it (0.09375,
+built, below): 116.608980, 0.13 roofed twice (built today 116.557714,
+0.09375). Open as before:
 - The step rule asks that the eave that passes the wall is no higher than
   the passed wall's. On 1/1/5494 with the bay's west wall at 60 degrees
   (its plane still at 6 on its wall line, its eave 3.402 below the 3.5
@@ -1478,12 +1523,10 @@ them 4/3/610 from right to wrong inside the walls (the plane of `(3.5,
 that wall and the walls of its plane, the same. The rule needs the
 reach of the passing overhang decided before it is built.
 
-Open, to be decided (same review): reading B would also end the
-overhang of `(6, 6)-(6, 7)` at its wall's end `y = 6` rather than on
-the step at `y = 6.4` (reading A's step, still built): over `x` in
-`[8, 8.5]`, `y` in `[6, 6.4]` 0.5 · 0.4 = 0.2 more plan at 30 degrees,
-0.2309 more roof, 99.9410; the same reading moves the step of `(3, 6)-
-(0, 6)` from `x = 2.85` to 3 (not derived).
+Decided 2026-12-21 (the roof outside the walls, above): the overhang of
+`(6, 6)-(6, 7)` ends at its wall's end `y = 6`, not on the step at
+`y = 6.4`, and the step of `(3, 6)-(0, 6)` moves from `x = 2.85` to 3:
+100.1899 m², 4.6080 roofed twice (step 1 and step 4 above).
 
 A wall that waits between two edges in line and comes in on its own
 line takes the place of the steps between them, and the piece of the
@@ -2061,6 +2104,10 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_lower_walls_own_strip_lies_under_the_overhang_that_passes_it_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_does_not_stand_back_for_a_short_wall_whose_plane_it_would_cover_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_stands_back_for_a_short_wall_whatever_a_defect_at_another_wall_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_rectangle_with_four_overhangs_agrees_with_the_definition`
+- Oracle: `crates/tectora-roof/tests/outside.rs::an_l_shaped_plate_agrees_with_the_definition`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_plate_with_a_bay_agrees_with_the_definition`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_rectangle_with_two_pitches_agrees_with_the_definition`
 
 ### MODEL-018 Several buildings are one roof
 
