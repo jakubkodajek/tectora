@@ -790,7 +790,11 @@ decided; both scoped out 2026-12-21, overhang direct3). Gables with
 an overhang, half-hips, walls without length, leaning walls, priority,
 courtyards, closed or touching recesses, and the joints of the second kind
 above keep the construction of the paragraphs below until their own rule is
-built (D2, D3).
+built (D2, D3). In this scope the roof is built from the definition where the
+construction of the paragraphs below refuses it ("the overhang of a higher
+eave has no plane" and the like); everywhere else that construction's roof
+stays, so no figure a user has relied on moves (first switch, 2026-12-21,
+overhang direct3, held for review).
 
 The surfaces over `p` are all such planes; plan roofed twice is where there
 are two or more. Nothing else is roof outside the walls: no plane in front

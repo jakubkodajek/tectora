@@ -1111,23 +1111,33 @@ fn swept_without(
     check(roof, layer.area).map_err(named)
 }
 
-/// The roof of `walls` (counter-clockwise, closed).
+/// The roof of `walls` (counter-clockwise, closed): the sweeps' roof, and
+/// where the sweeps refuse a roof in the scope of the direct construction
+/// (`MODEL-017`, scope of the first switch), the roof from the definition;
+/// the sweeps' refusal where that is refused too.
 pub fn roof(walls: &[Wall]) -> Result<Roof, RoofError> {
-    roof_with(walls, Path::Sweep)
+    match roof_with(walls, Path::Sweep) {
+        Ok(r) => Ok(r),
+        Err(e) => match outside_out_of_scope(walls) {
+            Ok(None) => roof_with(walls, Path::Direct).or(Err(e)),
+            _ => Err(e),
+        },
+    }
 }
 
 /// How [`roof_with`] builds the roof outside the walls.
 #[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Path {
-    /// The sweeps of `roof()`.
+    /// The sweeps alone.
     Sweep,
     /// From the definition of `MODEL-017` where the roof is in its scope,
     /// otherwise as `Sweep`.
     Direct,
 }
 
-/// The roof of `walls` built along `path`. `roof()` is `Path::Sweep`.
+/// The roof of `walls` built along `path`. `roof()` is `Path::Sweep`, and
+/// `Path::Direct` where the sweeps refuse a roof in its scope.
 #[doc(hidden)]
 pub fn roof_with(walls: &[Wall], path: Path) -> Result<Roof, RoofError> {
     let from = |w: &[Wall]| match path {
