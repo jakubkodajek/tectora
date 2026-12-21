@@ -556,8 +556,9 @@ fn fixpoint(
 /// Whether the roof is built from the definition (`MODEL-017`, scope of
 /// the first switch): every wall an eave wall with length whose profile
 /// rises, no priority, more than one eave height, no overhang near a wall
-/// or a facing strip, and at every inside corner and joint in line eaves
-/// apart by more than `DRAWN_EPS` or planes level over the corner.
+/// or a facing strip, and at every inside corner and joint in line one
+/// pitch, with eaves apart by more than `DRAWN_EPS` or planes level over
+/// the corner.
 pub(super) fn direct_scope(groups: &[Group]) -> bool {
     let m = groups.len();
     if groups.iter().any(|g| {
@@ -589,8 +590,26 @@ pub(super) fn direct_scope(groups: &[Group]) -> bool {
         {
             return false;
         }
+        // An inside corner or a joint in line whose pitches differ: whether
+        // `MODEL-008` asks its question on the wall lines or on the eave
+        // lines is not decided yet.
+        if !convex(a, b) && !one_pitch(a, b) {
+            return false;
+        }
     }
     !closes_or_touches(groups)
+}
+
+/// Whether two walls' profiles have the same pitches at the same heights
+/// above their eaves.
+fn one_pitch(a: &Group, b: &Group) -> bool {
+    let (ka, kb) = (a.profile.knots(), b.profile.knots());
+    let (ea, eb) = (ka[0].z, kb[0].z);
+    ka.len() == kb.len()
+        && ka.iter().zip(kb).all(|(p, q)| {
+            (p.slope - q.slope).abs() <= 1e-9 * p.slope.abs().max(1.0)
+                && ((p.z - ea) - (q.z - eb)).abs() <= SURFACE_EPS
+        })
 }
 
 /// Whether an overhang comes within `DRAWN_EPS` of a wall other than its
