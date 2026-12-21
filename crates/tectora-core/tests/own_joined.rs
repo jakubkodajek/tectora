@@ -5884,6 +5884,80 @@ fn two_dormers_sharing_a_raised_end_both_get_the_finding_in_every_pose() {
     }
 }
 
+/// MODEL-020 (decided; review own-core-48 GAP-MATH-002): under a dormer's
+/// overhang a raised end has no upright face and no foot (an overhang is
+/// surface only), and the finding is still given. The house of
+/// `a_dormer_above_the_ridge_ends_in_verges_over_upright_faces` (south plane
+/// `z = y`, north plane `z = 10 - y`) and its gable dormer, cheek walls on
+/// x = 5 and 7 at 45 degrees from 5.5 m, now with 0.2 m cheek overhangs:
+/// its planes `5.5 + (x - 4.8)` and `5.5 + (7.2 - x)`, ridge x = 6 at 6.7.
+/// They end on the host plane `z = y` carried on past the ridge, from the
+/// overhangs' edges (4.8, 5.5, 5.5) and (7.2, 5.5, 5.5) to (6, 6.7, 6.7):
+/// verges of 1.2 sqrt 3 each. Over the overhang (x from 4.8 to 5) the end
+/// stands 1.0 to 1.4 m above the north plane, but no wall stands there: no
+/// foot under it. The upright face stands within the walls, its foot on
+/// the north plane from (5, 5.7, 4.3) to (6, 6.7, 3.3), `WS` sqrt 3. The
+/// finding: 6.7 - 3.3 = 3.4 m.
+#[test]
+fn a_raised_end_over_a_dormers_overhang_has_no_foot_and_keeps_the_finding() {
+    use std::f64::consts::FRAC_PI_2;
+    use tectora_core::check::WarningKind;
+    let house: &[Wall5] = &[
+        (0.0, 0.0, 45.0, 0.0, 0.0),
+        (12.0, 0.0, 90.0, 0.0, 0.0),
+        (12.0, 10.0, 45.0, 0.0, 0.0),
+        (0.0, 10.0, 90.0, 0.0, 0.0),
+    ];
+    let gable: &[DormerWall] = &[
+        (5.0, 1.0, 45.0, 5.5, 0.2, Some(3.0 * FRAC_PI_2)),
+        (5.0, 1.0, 90.0, 5.5, 0.0, None),
+        (7.0, 1.0, 45.0, 5.5, 0.2, Some(FRAC_PI_2)),
+    ];
+    let p = job_of(&[house], &[(gable, (7.0, 1.0))]);
+    let r3 = 3f64.sqrt();
+    for (sx, x) in [(-1.0, 5.0), (1.0, 7.0)] {
+        // The verge, whole, from the overhang's edge to the apex.
+        on_segment_in_every_pose(&p, (x + 0.2 * sx, 5.5, 5.5), (6.0, 6.7, 6.7), |pose, on| {
+            let os = on.get("OS").copied().unwrap_or(0.0);
+            assert!(
+                on.len() == 1 && (os - 1.2 * r3).abs() < 1e-6,
+                "{pose}: {on:?}, want OS {}",
+                1.2 * r3
+            );
+        });
+        // No foot under the overhang.
+        on_segment_in_every_pose(&p, (x + 0.2 * sx, 5.5, 4.5), (x, 5.7, 4.3), |pose, on| {
+            assert!(on.is_empty(), "{pose}: {on:?}, want no line");
+        });
+        // The foot within the walls.
+        on_segment_in_every_pose(&p, (x, 5.7, 4.3), (6.0, 6.7, 3.3), |pose, on| {
+            let ws = on.get("WS").copied().unwrap_or(0.0);
+            assert!(
+                on.len() == 1 && (ws - r3).abs() < 1e-6,
+                "{pose}: {on:?}, want WS {r3}"
+            );
+        });
+    }
+    for pose in ["drawn", "moved", "turned", "turned90", "mirrored"] {
+        let q = if pose == "drawn" {
+            p.clone()
+        } else {
+            in_pose(&p, pose)
+        };
+        let g = generate_project(&q).expect("the own core calculates the roof");
+        let end: Vec<f64> = g
+            .iter()
+            .flat_map(|g| &g.warnings)
+            .filter(|w| w.kind == WarningKind::DormerEndAboveRoof)
+            .map(|w| w.value)
+            .collect();
+        assert!(
+            end.len() == 1 && (end[0] - 3.4).abs() < 1e-9,
+            "{pose}: {end:?}"
+        );
+    }
+}
+
 /// MODEL-018 (review own-core-46 MATH-001; the harness job 14649): a line
 /// of a face that is built is booked; a face of another dormer that is one
 /// surface as drawn with it does not hide it. A hip house of 14 x 7 m at

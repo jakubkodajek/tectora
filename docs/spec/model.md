@@ -2757,6 +2757,13 @@ had a foot and no finding;
 `own_joined.rs::two_dormers_sharing_a_raised_end_both_get_the_finding_in_every_pose`:
 a gable dormer above the ridge and the same dormer drawn 0.5 m further
 along its run each get 3 m).
+Under a dormer's overhang a raised end has no upright face and no foot
+(an overhang is surface only), and the finding is still given (decided,
+review own-core-48 GAP-MATH-002;
+`own_joined.rs::a_raised_end_over_a_dormers_overhang_has_no_foot_and_keeps_the_finding`:
+a gable dormer above the ridge with 0.2 m cheek overhangs ends in verges
+of 1.2 sqrt 3 from the overhangs' edges, with feet of sqrt 3 from its
+walls only, and 3.4 m).
 The foot of that upright face, where it stands on the roof below it
 (whatever roof that is: of its building, of another building or of
 another dormer), is a wall abutment along its whole length, from where
@@ -3004,6 +3011,7 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::the_foot_of_a_dormer_end_is_asked_of_the_end_as_a_whole_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_dormer_end_under_another_dormers_overhang_is_a_verge_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::two_dormers_sharing_a_raised_end_both_get_the_finding_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_end_over_a_dormers_overhang_has_no_foot_and_keeps_the_finding`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_above_another_dormers_face_is_measured_on_it_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_whose_roof_is_nowhere_wider_than_drawn_takes_nothing_and_says_so`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_without_roof_takes_nothing_of_another_dormers_lines`
