@@ -1798,9 +1798,12 @@ fn lines(
                     out.push(line(kind, Some(o.wall)));
                     continue;
                 }
-                // Under a surface that goes on over it: no line; against a
-                // higher surface that ends above it: the piece runs into its
-                // upright face there.
+                // Against a higher surface that ends above it: the piece runs
+                // into its upright face there. Under a surface that goes on
+                // over it the side is named by its own plane, as where
+                // nothing lies over it: a covered eave is an eave, a covered
+                // sloping side a verge (`MODEL-017`, decided 2026-12-21,
+                // overhang direct4 D2).
                 let across = mid - inward * (4.0 * BESIDE_EPS);
                 let here = mid + inward * (4.0 * BESIDE_EPS);
                 let higher = fs_near.iter().copied().find(|(oi, o)| {
@@ -1809,14 +1812,11 @@ fn lines(
                         && o.plane
                             .is_some_and(|po| po.at(mid) > pf.at(mid) + SURFACE_EPS)
                 });
-                if let Some((_, o)) = higher {
-                    if !matches!(locate(&o.plan, here), Where::Inside) {
-                        out.push(line(LineKind::WallValley, Some(o.wall)));
-                        continue;
-                    }
-                    if !flat(zb - za, s1 - s0) {
-                        continue;
-                    }
+                if let Some((_, o)) = higher
+                    && !matches!(locate(&o.plan, here), Where::Inside)
+                {
+                    out.push(line(LineKind::WallValley, Some(o.wall)));
+                    continue;
                 }
                 // A band's side over a lower face across a wall line: the
                 // top of a cheek, whose foot is that face's edge.

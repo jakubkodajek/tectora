@@ -688,8 +688,10 @@ nothing lies over is the level lower end of the higher plane, an `Eave`
 (`MODEL-010`), and the lower plane's edge at the cheek's foot is a
 `WallValley`, cut where the two are level; so is a piece's edge outside
 the walls under the edge of a higher piece that ends above it. Where a plane ends on its level
-line with a plane that goes on beneath it the line is a `Valley`; the eave
-of a plane is its eave also where a higher overhang lies over it.
+line with a plane that goes on beneath it the line is a `Valley`; a side is named by its own plane, whatever lies over
+it: the eave of a plane is its eave also where a higher overhang lies over
+it, and a sloping side that nothing goes on from is its verge also there
+(decided 2026-12-21, overhang direct4 D2; 0/31/27 `0.7·√2`).
 Outside the walls the roof is defined point by point from the drawn walls
 alone. For an eave wall `i` with overhang `v_i > 0` and eave `e_i`, let
 `d_i(p)` be the distance of `p` inward of its wall line (negative in front

@@ -1346,6 +1346,71 @@ fn a_valley_across_a_joint_of_a_run_from_the_definition_is_kept_in_every_pose() 
     }
 }
 
+/// Plate 0/31/27 again: the strip of `(7.75,6)-(7.5,6)` (eave 4.5, overhang
+/// 1.5, plane `6 - (y - 6)`) ends at its wall's end `x = 7.75`; the strip
+/// of `(8,6)-(7.75,6)` beside it has overhang 0.8 only, so the lower
+/// strip's side `x = 7.75` is free for `y` from 6.8 to 7.5, and over it
+/// lies the strip of `(7.5,6)-(7.5,8)` (eave 5.5, plane `6 - (x - 7.5)`,
+/// above for `y > 6 + 0.25`). A sloping side is a verge whatever lies over
+/// it, as a covered eave is an eave (`MODEL-017`, decided 2026-12-21,
+/// overhang direct4 D2): `0.7·√2 = 0.989949`, and the roof's verges are
+/// those of the sweep's roof, `4.5·√2` in all, drawn and mirrored.
+#[test]
+fn a_covered_sloping_side_of_a_lower_strip_from_the_definition_is_a_verge() {
+    let pts = [
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 1.0),
+        (8.0, 6.0),
+        (7.75, 6.0),
+        (7.5, 6.0),
+        (7.5, 8.0),
+        (5.5, 8.0),
+        (5.5, 6.0),
+        (4.5, 6.0),
+        (0.0, 6.0),
+    ];
+    let over = [0.0, 0.8, 1.5, 1.5, 0.8, 1.5, 0.5, 0.0, 0.3, 0.8, 0.8, 0.5];
+    let n = pts.len();
+    let m_pts: Vec<(f64, f64)> = (0..n)
+        .map(|i| (-pts[n - 1 - i].0, pts[n - 1 - i].1))
+        .collect();
+    let m_over: Vec<f64> = (0..n).map(|i| over[(2 * n - 2 - i) % n]).collect();
+    let r2 = 2f64.sqrt();
+    for (name, r, sx) in [
+        ("0/31/27", direct("0/31/27", &pts, &plate(&over)), 1.0),
+        (
+            "0/31/27 mirrored",
+            direct("0/31/27 mirrored", &m_pts, &plate(&m_over)),
+            -1.0,
+        ),
+    ] {
+        let side = r.lines.iter().find(|l| {
+            let at =
+                |p: [f64; 3], x: f64, y: f64| (p[0] - x).abs() < 1e-6 && (p[1] - y).abs() < 1e-6;
+            (at(l.a, 7.75 * sx, 6.8) && at(l.b, 7.75 * sx, 7.5))
+                || (at(l.b, 7.75 * sx, 6.8) && at(l.a, 7.75 * sx, 7.5))
+        });
+        let kind = side.map(|l| l.kind);
+        assert!(
+            matches!(
+                kind,
+                Some(tectora_roof::LineKind::VergeLeft | tectora_roof::LineKind::VergeRight)
+            ),
+            "{name}: the covered side is {kind:?}"
+        );
+        let verges = r.length(tectora_roof::LineKind::VergeLeft)
+            + r.length(tectora_roof::LineKind::VergeRight)
+            + r.length(tectora_roof::LineKind::VergeOblique);
+        assert!(
+            (verges - 4.5 * r2).abs() < 1e-6,
+            "{name}: verges {verges:.6}, by hand {:.6}",
+            4.5 * r2
+        );
+    }
+}
+
 /// Mixed roof 2/21/1977: the west side is two walls in line, `(0,8)-(0,6)`
 /// (eave 4, overhang 2.5, plane `6.5 + x`) and `(0,6)-(0,0)` (eave 3,
 /// overhang 2.5, plane `5.5 + x`), both 45 degrees; the north wall
