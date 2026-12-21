@@ -1294,3 +1294,54 @@ fn wraps_past_a_corner_from_the_definition_agree_with_the_oracle() {
         ],
     );
 }
+
+/// Generated plate 0/31/27 (one of 300 in the pose check): the strip of the
+/// wall `(7.5,6)-(7.5,8)` (plane `6 - (x - 7.5)`, eave 5.5) lies over the
+/// strips of the run `(8,6)-(7.75,6)`, `(7.75,6)-(7.5,6)` (plane
+/// `6 - (y - 6)`, eaves 5.2 and 4.5) and ends on its level line with the
+/// run's plane going on beneath it: a `Valley` from the wall corner
+/// `(7.5,6)` to the corner of the eave lines `(8,6.5)`, `√(3 · 0.5²) =
+/// 0.866`, across the joint `x = 7.75` of the run's two strips. A side of
+/// another face that only crosses it there does not make it that face's
+/// side, so the mirror image has it too.
+#[test]
+fn a_valley_across_a_joint_of_a_run_from_the_definition_is_kept_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 1.0),
+        (8.0, 6.0),
+        (7.75, 6.0),
+        (7.5, 6.0),
+        (7.5, 8.0),
+        (5.5, 8.0),
+        (5.5, 6.0),
+        (4.5, 6.0),
+        (0.0, 6.0),
+    ];
+    let over = [0.0, 0.8, 1.5, 1.5, 0.8, 1.5, 0.5, 0.0, 0.3, 0.8, 0.8, 0.5];
+    let n = pts.len();
+    let m_pts: Vec<(f64, f64)> = (0..n)
+        .map(|i| (-pts[n - 1 - i].0, pts[n - 1 - i].1))
+        .collect();
+    let m_over: Vec<f64> = (0..n).map(|i| over[(2 * n - 2 - i) % n]).collect();
+    for (name, r, sx) in [
+        ("0/31/27", direct("0/31/27", &pts, &plate(&over)), 1.0),
+        (
+            "0/31/27 mirrored",
+            direct("0/31/27 mirrored", &m_pts, &plate(&m_over)),
+            -1.0,
+        ),
+    ] {
+        assert!(
+            line_between(
+                &r,
+                tectora_roof::LineKind::Valley,
+                (7.5 * sx, 6.0),
+                (8.0 * sx, 6.5)
+            ),
+            "{name}: the valley outside the walls"
+        );
+    }
+}

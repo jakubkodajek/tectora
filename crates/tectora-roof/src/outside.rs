@@ -1548,12 +1548,14 @@ fn lines(
                 if let Some((oi, o)) = partner {
                     // Each seam once, from the face with the lower index;
                     // a carried band's from the band, the face below
-                    // having no side there.
+                    // having no side there (a side of it that only crosses
+                    // this one is not this side).
                     let shares = {
                         let m = o.plan.len();
                         (0..m).any(|j| {
-                            segment_distance(mid, o.plan[j], o.plan[(j + 1) % m])
-                                <= 16.0 * POINT_EPS
+                            let (c, d) = (o.plan[j], o.plan[(j + 1) % m]);
+                            segment_distance(mid, c, d) <= 16.0 * POINT_EPS
+                                && t.cross(d - c).abs() <= 16.0 * POINT_EPS * (d - c).len().max(1.0)
                         })
                     };
                     if oi < fi && shares {
