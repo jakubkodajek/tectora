@@ -279,8 +279,79 @@ pub(super) fn layer(
     stands: &[bool],
 ) -> Result<Layer, RoofError> {
     let mut shift = vec![0; groups.len()];
-    // The sweep's edges: the planes on their eave lines, and the steps of
-    // the outline as upright faces.
+    let mut edges = edges_of(groups, stands, &mut shift)?;
+    let mut owner: Vec<Option<usize>> = groups.iter().map(|g| Some(g.lead)).collect();
+    let starts = starts_of(groups, plane, loops, &mut edges, &mut owner, &mut shift);
+    let z_start = starts
+        .iter()
+        .flatten()
+        .filter_map(|n| edges[n.e].profile.first_knot())
+        .min_by(f64::total_cmp)
+        .ok_or(RoofError::NoPlanes)?;
+    // A wall shorter than the overhang of an eave beside it that is no
+    // higher than its own has no side in the outline: that overhang
+    // passes its end. It comes into the front where the corner of the
+    // planes beside it reaches its line (MODEL-017). Only that wall
+    // waits: one that has no side for another reason, or beside another
+    // wall without a side, is none of this rule's.
+    let m = groups.len();
+    let nodes = &starts[0];
+    // The walls with a side in the eave outline, where this sweep has
+    // walls on their wall lines.
+    let eaves = if stands.iter().any(|s| *s) {
+        Some(eave_outline(groups, &vec![false; m])?)
+    } else {
+        None
+    };
+    let c = Waits {
+        groups,
+        plane,
+        loops,
+        stands,
+        edges: &edges,
+        nodes,
+        eaves: &eaves,
+    };
+    let mut waiting = Vec::new();
+    // The waiting edges the roof is none without.
+    let mut must = Vec::new();
+    for g in 0..m {
+        let (h, k) = ((g + m - 1) % m, (g + 1) % m);
+        if m < 3 || c.present(g) {
+            continue;
+        }
+        if !c.present(h) || !c.present(k) {
+            run_waits(&c, g, &mut waiting, &mut must);
+            continue;
+        }
+        short_wait(&c, g, h, k, &mut waiting, &mut must);
+    }
+    let area = loops
+        .iter()
+        .map(|l| signed_area(&l.iter().map(|(p, _)| *p).collect::<Vec<_>>()))
+        .sum();
+    let out = sweep_with(edges, starts, waiting, z_start, None, InLine::TakeOver)?;
+    if out.asleep.iter().any(|e| must.contains(e)) {
+        // The wall never came into the roof: the roof would be one
+        // without it.
+        return Err(RoofError::NotCovered(Refusal::Bare));
+    }
+    Ok(Layer {
+        out,
+        owner,
+        shift,
+        area,
+    })
+}
+
+/// The sweep's edges: the planes on their eave lines (the walls of
+/// `stands` on their wall lines, the segments below their edge counted in
+/// `shift`).
+fn edges_of(
+    groups: &[Group],
+    stands: &[bool],
+    shift: &mut [usize],
+) -> Result<Vec<EdgeIn>, RoofError> {
     let mut edges = Vec::with_capacity(groups.len());
     for (i, g) in groups.iter().enumerate() {
         let (mut c, mut profile) = (line(g), g.profile.clone());
@@ -308,7 +379,20 @@ pub(super) fn layer(
             over: if stands[i] { 0.0 } else { g.overhang },
         });
     }
-    let mut owner: Vec<Option<usize>> = groups.iter().map(|g| Some(g.lead)).collect();
+    Ok(edges)
+}
+
+/// The nodes of each loop of the outline, the steps of the outline added
+/// to `edges` as upright faces and a wall whose side is a point in the
+/// outline as an edge of its own.
+fn starts_of(
+    groups: &[Group],
+    plane: &[usize],
+    loops: &[Outline],
+    edges: &mut Vec<EdgeIn>,
+    owner: &mut Vec<Option<usize>>,
+    shift: &mut Vec<usize>,
+) -> Vec<Vec<Node>> {
     let mut starts: Vec<Vec<Node>> = Vec::with_capacity(loops.len());
     for outline in loops {
         let n = outline.len();
@@ -358,248 +442,258 @@ pub(super) fn layer(
         }
         starts.push(nodes);
     }
-    let z_start = starts
-        .iter()
-        .flatten()
-        .filter_map(|n| edges[n.e].profile.first_knot())
-        .min_by(f64::total_cmp)
-        .ok_or(RoofError::NoPlanes)?;
-    // A wall shorter than the overhang of an eave beside it that is no
-    // higher than its own has no side in the outline: that overhang
-    // passes its end. It comes into the front where the corner of the
-    // planes beside it reaches its line (MODEL-017). Only that wall
-    // waits: one that has no side for another reason, or beside another
-    // wall without a side, is none of this rule's.
-    let m = groups.len();
-    // Asked of the wall itself: walls in one line that are one plane are
-    // one edge, and the edge being in the front by one of them does not
-    // bring the other in.
-    let present = |g: usize| loops.iter().flatten().any(|(_, side)| *side == Some(g));
-    let nodes = &starts[0];
-    // The walls with a side in the eave outline, where this sweep has
-    // walls on their wall lines.
-    let eaves = if stands.iter().any(|s| *s) {
-        Some(eave_outline(groups, &vec![false; m])?)
-    } else {
-        None
-    };
-    let sided = |g: usize| {
-        eaves
+    starts
+}
+
+/// What a sweep's waiting walls are found from: the walls, their edges and
+/// the nodes of the outline's first loop.
+#[derive(Clone, Copy)]
+struct Waits<'a> {
+    groups: &'a [Group],
+    plane: &'a [usize],
+    loops: &'a [Outline],
+    stands: &'a [bool],
+    edges: &'a [EdgeIn],
+    nodes: &'a [Node],
+    /// The eave outline, where this sweep has walls on their wall lines.
+    eaves: &'a Option<Outline>,
+}
+
+impl Waits<'_> {
+    /// Whether wall `g` has a side in the outline. Asked of the wall
+    /// itself: walls in one line that are one plane are one edge, and the
+    /// edge being in the front by one of them does not bring the other in.
+    fn present(&self, g: usize) -> bool {
+        self.loops
+            .iter()
+            .flatten()
+            .any(|(_, side)| *side == Some(g))
+    }
+
+    /// Whether wall `g` has a side in the eave outline.
+    fn sided(&self, g: usize) -> bool {
+        self.eaves
             .as_ref()
             .is_some_and(|o| o.iter().any(|(_, side)| *side == Some(g)))
+    }
+}
+
+/// The waiting edges of wall `g` without a side whose neighbours have
+/// none either: several walls in one line that the overhangs beside them
+/// pass together; into `must` those the roof is none without.
+fn run_waits(c: &Waits<'_>, g: usize, waiting: &mut Vec<Waiting>, must: &mut Vec<usize>) {
+    let Waits {
+        groups,
+        plane,
+        stands,
+        ..
+    } = *c;
+    let m = groups.len();
+    let w = &groups[g];
+    // Several walls in one line that the overhangs beside them
+    // pass together: each comes in between the walls that have
+    // a side and those of the run that came in before it.
+    let run = |d: usize| {
+        let mut walls = Vec::new();
+        let mut i = (g + d) % m;
+        while i != g && !c.present(i) {
+            walls.push(i);
+            i = (i + d) % m;
+        }
+        (i, walls)
     };
-    let mut waiting = Vec::new();
-    // The waiting edges the roof is none without.
-    let mut must = Vec::new();
-    for g in 0..m {
-        let (h, k) = ((g + m - 1) % m, (g + 1) % m);
-        let w = &groups[g];
-        if m < 3 || present(g) {
-            continue;
-        }
-        if !present(h) || !present(k) {
-            // Several walls in one line that the overhangs beside them
-            // pass together: each comes in between the walls that have
-            // a side and those of the run that came in before it.
-            let run = |d: usize| {
-                let mut walls = Vec::new();
-                let mut i = (g + d) % m;
-                while i != g && !present(i) {
-                    walls.push(i);
-                    i = (i + d) % m;
-                }
-                (i, walls)
-            };
-            let ((p, mut before), (q, mut after)) = (run(m - 1), run(1));
-            // A wall of the run in line with the wall beyond it that has a
-            // side, and one plane with it in space, is that wall inside
-            // the walls (MODEL-008): the rest of the run waits between the
-            // two, and it comes into the front with them where the rest
-            // reaches the step between the two (MODEL-017).
-            let one = |i: usize, o: usize| {
-                let (a, b) = (&groups[i], &groups[o]);
-                !a.point
-                    && !b.point
-                    && same_direction(a.u, b.u)
-                    && a.u.left().dot(b.a - a.a).abs() <= POINT_EPS
-                    && one_in_space(a, b)
-            };
-            let mut with = None;
-            if before.len() == 1 && one(before[0], p) && !after.iter().any(|&i| one(i, q)) {
-                with = Some((plane[before[0]], true));
-                before.clear();
-            } else if after.len() == 1 && one(after[0], q) && !before.iter().any(|&i| one(i, p)) {
-                with = Some((plane[after[0]], false));
-                after.clear();
-            }
-            let in_line = |i: &usize| {
-                let o = &groups[*i];
-                !o.point
-                    && o.eave_wall
-                    && same_direction(o.u, w.u)
-                    && w.u.left().dot(o.a - w.a).abs() <= POINT_EPS
-            };
-            if p == g || w.point || !w.eave_wall || !before.iter().chain(&after).all(in_line) {
-                continue;
-            }
-            let level = |i: usize| {
-                let o = &groups[i];
-                if o.level.is_finite() {
-                    o.level
-                } else {
-                    o.profile.first_knot().unwrap_or(f64::NAN)
-                }
-            };
-            let span = |walls: &[usize]| {
-                walls
-                    .iter()
-                    .chain([&g])
-                    .map(|i| (groups[*i].b - groups[*i].a).len())
-                    .sum::<f64>()
-            };
-            // An overhang as long as the run passes it too: its eave line
-            // is then the line of the wall beyond the run.
-            let passes = |i: usize, far: f64, lower: bool| {
-                let o = &groups[i];
-                !stands[i]
-                    && o.overhang > far - POINT_EPS
-                    && if lower {
-                        o.level < level(g) - LEVEL_EPS
-                    } else {
-                        o.level <= level(g) + LEVEL_EPS
-                    }
-            };
-            let (near, far) = (span(&before), span(&after));
-            if !(passes(p, near, false) || passes(q, far, false)) {
-                continue;
-            }
-            // The walls of a run come in from the end away from the
-            // overhang that passes them. Only an overhang round an inside
-            // corner passes the run: round an outside corner it moves
-            // away from the run's line however long it is.
-            let inside = |a: V2, b: V2| a.cross(b) < -PARALLEL_EPS;
-            let rank = [
-                (inside(groups[p].u, w.u) && passes(p, near, false)).then_some(after.len()),
-                (inside(w.u, groups[q].u) && passes(q, far, false)).then_some(before.len()),
-            ]
-            .into_iter()
-            .flatten()
-            .min()
-            .unwrap_or(0);
-            for b in [p].iter().chain(&before) {
-                for a in [q].iter().chain(&after) {
-                    let entry = Waiting {
-                        before: plane[*b],
-                        edge: plane[g],
-                        after: plane[*a],
-                        wall: Some(g),
-                        rank,
-                        with,
-                    };
-                    // Walls of a run that are one plane are one edge: it
-                    // comes in as the first of them.
-                    let known = waiting.iter_mut().find(|x: &&mut Waiting| {
-                        x.before == entry.before && x.edge == entry.edge && x.after == entry.after
-                    });
-                    match known {
-                        Some(x) => x.rank = x.rank.min(entry.rank),
-                        None if entry.before != entry.edge && entry.after != entry.edge => {
-                            waiting.push(entry)
-                        }
-                        None => {}
-                    }
-                }
-            }
-            if w.back && (passes(p, near, true) || passes(q, far, true)) {
-                must.push(plane[g]);
-            }
-            continue;
-        }
-        let length = (w.b - w.a).len();
-        // The wall's eave: where its plane starts, on its wall line for
-        // a wall that stands back or has no overhang.
-        let level = if w.level.is_finite() {
-            w.level
+    let ((p, mut before), (q, mut after)) = (run(m - 1), run(1));
+    // A wall of the run in line with the wall beyond it that has a
+    // side, and one plane with it in space, is that wall inside
+    // the walls (MODEL-008): the rest of the run waits between the
+    // two, and it comes into the front with them where the rest
+    // reaches the step between the two (MODEL-017).
+    let one = |i: usize, o: usize| {
+        let (a, b) = (&groups[i], &groups[o]);
+        !a.point
+            && !b.point
+            && same_direction(a.u, b.u)
+            && a.u.left().dot(b.a - a.a).abs() <= POINT_EPS
+            && one_in_space(a, b)
+    };
+    let mut with = None;
+    if before.len() == 1 && one(before[0], p) && !after.iter().any(|&i| one(i, q)) {
+        with = Some((plane[before[0]], true));
+        before.clear();
+    } else if after.len() == 1 && one(after[0], q) && !before.iter().any(|&i| one(i, p)) {
+        with = Some((plane[after[0]], false));
+        after.clear();
+    }
+    let in_line = |i: &usize| {
+        let o = &groups[*i];
+        !o.point
+            && o.eave_wall
+            && same_direction(o.u, w.u)
+            && w.u.left().dot(o.a - w.a).abs() <= POINT_EPS
+    };
+    if p == g || w.point || !w.eave_wall || !before.iter().chain(&after).all(in_line) {
+        return;
+    }
+    let level = |i: usize| {
+        let o = &groups[i];
+        if o.level.is_finite() {
+            o.level
         } else {
-            w.profile.first_knot().unwrap_or(f64::NAN)
-        };
-        let passes = |i: usize, lower: bool| {
-            let o = &groups[i];
-            !stands[i]
-                && o.overhang > length + POINT_EPS
-                && if lower {
-                    o.level < level - LEVEL_EPS
-                } else {
-                    o.level <= level + LEVEL_EPS
-                }
-        };
-        if !w.point && w.eave_wall && (passes(h, false) || passes(k, false)) {
-            waiting.push(Waiting {
-                before: plane[h],
-                edge: plane[g],
-                after: plane[k],
-                wall: None,
-                rank: 0,
-                with: None,
-            });
-            // A wall that stands back above the eave that passes it is
-            // a wall the roof is none without.
-            if w.back && (passes(h, true) || passes(k, true)) {
-                must.push(plane[g]);
+            o.profile.first_knot().unwrap_or(f64::NAN)
+        }
+    };
+    let span = |walls: &[usize]| {
+        walls
+            .iter()
+            .chain([&g])
+            .map(|i| (groups[*i].b - groups[*i].a).len())
+            .sum::<f64>()
+    };
+    // An overhang as long as the run passes it too: its eave line
+    // is then the line of the wall beyond the run.
+    let passes = |i: usize, far: f64, lower: bool| {
+        let o = &groups[i];
+        !stands[i]
+            && o.overhang > far - POINT_EPS
+            && if lower {
+                o.level < level(g) - LEVEL_EPS
+            } else {
+                o.level <= level(g) + LEVEL_EPS
             }
-            continue;
-        }
-        // A wall with a side in the eave outline that has none here,
-        // because the line of a wall that stands back runs on past that
-        // wall's end and cuts it off: it comes into the front if the
-        // corner of the two beside it reaches its line (MODEL-017).
-        let (n, c) = (edges[plane[g]].u.left(), edges[plane[g]].c);
-        let outside = (0..nodes.len()).any(|i| {
-            nodes[(i + nodes.len() - 1) % nodes.len()].e == plane[h]
-                && nodes[i].e == plane[k]
-                && n.dot(nodes[i].p) - c > POINT_EPS
-        });
-        // So does a wall without length that stands back, whose line
-        // the lower eave beside it passes outside of (MODEL-021).
-        let passed = w.point && w.back && (passes(h, true) || passes(k, true));
-        // Its side must be one the front can have between the two: it
-        // turns from the one to the other by way of this wall. A plane
-        // from a point that rises out of the building turns the long
-        // way round and has no side (MODEL-021).
-        let turn = |a: V2, b: V2| a.cross(b).atan2(a.dot(b));
-        let (uh, ug, uk) = (edges[plane[h]].u, edges[plane[g]].u, edges[plane[k]].u);
-        let between = (turn(uh, ug) + turn(ug, uk) - turn(uh, uk)).abs() <= 1e-6;
-        if outside
-            && between
-            && (sided(g) || passed)
-            && edges[plane[g]].profile.first_knot().is_some()
-        {
-            waiting.push(Waiting {
-                before: plane[h],
+    };
+    let (near, far) = (span(&before), span(&after));
+    if !(passes(p, near, false) || passes(q, far, false)) {
+        return;
+    }
+    // The walls of a run come in from the end away from the
+    // overhang that passes them. Only an overhang round an inside
+    // corner passes the run: round an outside corner it moves
+    // away from the run's line however long it is.
+    let inside = |a: V2, b: V2| a.cross(b) < -PARALLEL_EPS;
+    let rank = [
+        (inside(groups[p].u, w.u) && passes(p, near, false)).then_some(after.len()),
+        (inside(w.u, groups[q].u) && passes(q, far, false)).then_some(before.len()),
+    ]
+    .into_iter()
+    .flatten()
+    .min()
+    .unwrap_or(0);
+    for b in [p].iter().chain(&before) {
+        for a in [q].iter().chain(&after) {
+            let entry = Waiting {
+                before: plane[*b],
                 edge: plane[g],
-                after: plane[k],
-                wall: None,
-                rank: 0,
-                with: None,
+                after: plane[*a],
+                wall: Some(g),
+                rank,
+                with,
+            };
+            // Walls of a run that are one plane are one edge: it
+            // comes in as the first of them.
+            let known = waiting.iter_mut().find(|x: &&mut Waiting| {
+                x.before == entry.before && x.edge == entry.edge && x.after == entry.after
             });
+            match known {
+                Some(x) => x.rank = x.rank.min(entry.rank),
+                None if entry.before != entry.edge && entry.after != entry.edge => {
+                    waiting.push(entry)
+                }
+                None => {}
+            }
         }
     }
-    let area = loops
-        .iter()
-        .map(|l| signed_area(&l.iter().map(|(p, _)| *p).collect::<Vec<_>>()))
-        .sum();
-    let out = sweep_with(edges, starts, waiting, z_start, None, InLine::TakeOver)?;
-    if out.asleep.iter().any(|e| must.contains(e)) {
-        // The wall never came into the roof: the roof would be one
-        // without it.
-        return Err(RoofError::NotCovered(Refusal::Bare));
+    if w.back && (passes(p, near, true) || passes(q, far, true)) {
+        must.push(plane[g]);
     }
-    Ok(Layer {
-        out,
-        owner,
-        shift,
-        area,
-    })
+}
+
+/// The waiting edge of wall `g` without a side between `h` and `k`, which
+/// have one; into `must` if the roof is none without it.
+fn short_wait(
+    ws: &Waits<'_>,
+    g: usize,
+    h: usize,
+    k: usize,
+    waiting: &mut Vec<Waiting>,
+    must: &mut Vec<usize>,
+) {
+    let Waits {
+        groups,
+        plane,
+        stands,
+        edges,
+        nodes,
+        ..
+    } = *ws;
+    let w = &groups[g];
+    let length = (w.b - w.a).len();
+    // The wall's eave: where its plane starts, on its wall line for
+    // a wall that stands back or has no overhang.
+    let level = if w.level.is_finite() {
+        w.level
+    } else {
+        w.profile.first_knot().unwrap_or(f64::NAN)
+    };
+    let passes = |i: usize, lower: bool| {
+        let o = &groups[i];
+        !stands[i]
+            && o.overhang > length + POINT_EPS
+            && if lower {
+                o.level < level - LEVEL_EPS
+            } else {
+                o.level <= level + LEVEL_EPS
+            }
+    };
+    if !w.point && w.eave_wall && (passes(h, false) || passes(k, false)) {
+        waiting.push(Waiting {
+            before: plane[h],
+            edge: plane[g],
+            after: plane[k],
+            wall: None,
+            rank: 0,
+            with: None,
+        });
+        // A wall that stands back above the eave that passes it is
+        // a wall the roof is none without.
+        if w.back && (passes(h, true) || passes(k, true)) {
+            must.push(plane[g]);
+        }
+        return;
+    }
+    // A wall with a side in the eave outline that has none here,
+    // because the line of a wall that stands back runs on past that
+    // wall's end and cuts it off: it comes into the front if the
+    // corner of the two beside it reaches its line (MODEL-017).
+    let (n, c) = (edges[plane[g]].u.left(), edges[plane[g]].c);
+    let outside = (0..nodes.len()).any(|i| {
+        nodes[(i + nodes.len() - 1) % nodes.len()].e == plane[h]
+            && nodes[i].e == plane[k]
+            && n.dot(nodes[i].p) - c > POINT_EPS
+    });
+    // So does a wall without length that stands back, whose line
+    // the lower eave beside it passes outside of (MODEL-021).
+    let passed = w.point && w.back && (passes(h, true) || passes(k, true));
+    // Its side must be one the front can have between the two: it
+    // turns from the one to the other by way of this wall. A plane
+    // from a point that rises out of the building turns the long
+    // way round and has no side (MODEL-021).
+    let turn = |a: V2, b: V2| a.cross(b).atan2(a.dot(b));
+    let (uh, ug, uk) = (edges[plane[h]].u, edges[plane[g]].u, edges[plane[k]].u);
+    let between = (turn(uh, ug) + turn(ug, uk) - turn(uh, uk)).abs() <= 1e-6;
+    if outside
+        && between
+        && (ws.sided(g) || passed)
+        && edges[plane[g]].profile.first_knot().is_some()
+    {
+        waiting.push(Waiting {
+            before: plane[h],
+            edge: plane[g],
+            after: plane[k],
+            wall: None,
+            rank: 0,
+            with: None,
+        });
+    }
 }
 
 /// A lower roof under an overhang is put together with a wall that leans
