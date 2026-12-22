@@ -772,3 +772,8 @@ sessions that use it know where things stand.
 - State: make check green; branch claude/project-thread-9143js on top of PR #84; no change to the app, the core or tests.
 - Next: use the small / medium sizes on the next features and see whether the code reviewer alone catches what the area reviewers did.
 - Blockers / open questions: the frontmatter hooks of a project agent run only once the folder is trusted in Claude Code; the allow list in `.claude/settings.json` was left as it is (an agent does not widen its own permissions).
+
+## 2026-12-22 - export-tiles-only
+- Done: bug report "changing one face's covering does not take it off the total area, the eave or the verge tiles" (0.14.0, Windows). The core split the areas right; the text list for the price sheet still listed every face and line. `export::list::tiles_only` now keeps only tiles in the face rows and line totals of a mixed roof (decision 2026-12-22); tower tests list towers in tiles via `support::tower::tiled`.
+- State: make check green; branch claude/project-thread-3z18h1.
+- Next: the Results panel still shows the line totals of all coverings (it already shows area by covering); lines per covering there would be a UI follow-up if the colleagues ask.

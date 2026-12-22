@@ -99,7 +99,7 @@ pub(crate) fn export_list_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "export_list",
-        "description": "The roof as the text list TERRAN's Excel price sheet reads (the text the user copies with the copy button in the app's Export dialog): faces with pitch, area and rafter length, wall area and area by material, and line lengths by line type. Read-only. Give it to the user verbatim; do not translate or reformat it, the price sheet parses it. `summary` holds the same figures as data, as the Export dialog's tables show them (faces with pitch, area, deducted area and rafter length, windows, wall area, materials, lines).",
+        "description": "The roof as the text list TERRAN's Excel price sheet reads (the text the user copies with the copy button in the app's Export dialog): faces with pitch, area and rafter length, wall area and area by material, and line lengths by line type. On a roof with tiles and another covering (sheet metal on one wall, a tower), the face rows and the line totals are the tiles' only (the lines that bound a tile face); the material rows still give every covering's area and every roof window is listed. Read-only. Give it to the user verbatim; do not translate or reformat it, the price sheet parses it. `summary` holds the same figures as data, as the Export dialog's tables show them (faces with pitch, area, deducted area and rafter length, windows, wall area, materials, lines).",
         "inputSchema": schema(json!({
             "id": id,
             "stamp": { "type": "string", "description": "Date in the header, e.g. \"08.11.2026 14:30\"; default: now (UTC)." },

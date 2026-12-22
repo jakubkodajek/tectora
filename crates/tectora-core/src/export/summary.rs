@@ -67,7 +67,8 @@ pub fn list_summary_of(
     let c = collect(project, geos);
     let faces = || c.faces.iter().flatten().chain(&c.other_faces);
     let bare = |n: &str| n.strip_prefix('Z').unwrap_or(n).to_string();
-    let windows = faces()
+    let windows = c
+        .all_faces()
         .flat_map(|f| {
             f.windows.iter().map(|(w, h)| SummaryWindow {
                 face: bare(&f.name),
@@ -88,7 +89,7 @@ pub fn list_summary_of(
         .collect();
     let mut by_material: BTreeMap<u8, f64> = BTreeMap::new();
     // Material 0 stays out of the material rows, as in `dacad_list`.
-    for f in faces() {
+    for f in c.all_faces() {
         if f.material > 0 {
             *by_material.entry(f.material).or_default() += f.net();
         }

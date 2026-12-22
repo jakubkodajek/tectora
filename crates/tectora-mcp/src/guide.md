@@ -437,7 +437,9 @@ The tools cover every operation of the Tectora editor:
   Excel price sheet (the app's Export dialog has the same text with a copy
   button); hand it over verbatim, never translated or reformatted. It has
   the faces, the wall and material areas and the line totals, as the sheet
-  reads them.
+  reads them. The sheet prices tiles: on a roof with tiles and another
+  covering, the face rows and the line totals are the tiles' only, so they
+  differ from `calc`'s totals by the other coverings.
   `export_plan` writes the roof sheet (plan with line lengths, areas and
   pitches) as PDF or SVG into the `exports` folder and returns the path. The
   sheet shows the current calculation, not a stored offer result. There

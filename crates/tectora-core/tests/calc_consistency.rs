@@ -198,10 +198,32 @@ fn surfaces_agree(name: &str, p: &Project) -> Vec<String> {
         .filter(|f| !f.pitch_counts())
         .map(|f| f.area())
         .sum();
+    // With tiles and another covering, the list's face rows and line
+    // totals are the tiles' (the price sheet prices tiles; bug report
+    // 2026-12-22, Batelov 134).
+    let mixed = by_material.get(&1).is_some_and(|a| *a > 0.0)
+        && by_material.iter().any(|(m, a)| *m > 1 && *a > 0.0);
+    let tile_codes: BTreeMap<String, f64> = if mixed {
+        let mut t = tectora_core::quantities::lines_by_material(p)
+            .into_iter()
+            .find(|(m, _)| *m == 1)
+            .map(|x| x.1)
+            .unwrap_or_default();
+        for l in p.manual_lines.iter().filter(|l| l.counted()) {
+            *t.entry(l.code.clone()).or_default() += l.length();
+        }
+        t
+    } else {
+        codes.clone()
+    };
     check(
         "list faces net vs total",
         list.faces.iter().map(|f| f.area - f.deducted).sum(),
-        area - unpitched,
+        if mixed {
+            by_material.get(&1).copied().unwrap_or(0.0)
+        } else {
+            area - unpitched
+        },
         2e-3,
     );
     for m in &list.materials {
@@ -216,8 +238,9 @@ fn surfaces_agree(name: &str, p: &Project) -> Vec<String> {
         check(
             &format!("list {}", l.code),
             l.length,
-            codes.get(&l.code).copied().unwrap_or(0.0),
-            0.0055,
+            tile_codes.get(&l.code).copied().unwrap_or(0.0),
+            // `lines_by_material` rounds each code to centimetres.
+            if mixed { 0.011 } else { 0.0055 },
         );
     }
     let snap = tectora_core::snapshot::take_of(&geos, p);
