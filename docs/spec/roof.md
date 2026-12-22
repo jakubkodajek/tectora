@@ -258,6 +258,7 @@ code's, not restated here:
 | wing joined | a low wing is a lean-to against the house wall | `WingJoined` |
 | sweep engine | nothing above applies; without the building's objects | `NotCalculatedByCore` |
 | building left out | one building fails alone; the others keep their roofs | the building's error |
+| building left out by the own core | proposed with `DEP-006`: the own core refuses the job and a building alone; the others keep the own core's roofs | the building's error of the port path |
 | material split | walls in line roofed as one plane keep their own materials | none: areas and lines unchanged |
 | straightening | centimetre-rounded turns of a building the core refuses | none: the unturned roof |
 
@@ -287,11 +288,21 @@ building: the core a departure runs on keeps `DEV-010`.
 
 Trying departures never multiplies the calculation time without bound.
 
+The runs `DEP-006` adds take none of this budget, which counts the runs of
+the port's core: of a job of `n` buildings the own core refuses, it runs
+the own core at most `n + 2` times (the whole job, each building alone, the
+buildings kept) and the port path once, whose departures share the budget
+as without it. All of them count their steps against the one bound of the
+calculation (`INP-004`, `work::LIMIT`), so a job over it ends with
+`too_complex` in whichever run reaches it, and no run starts anew with a
+bound of its own.
+
 - Status: partial (the budget is per building, not per joined group: audit
   2026-12-13 HUNT-303)
 - Kind: invariant
 - Source: Fable decision, plan `core-leftovers`
 - Oracle: `crates/tectora-core/tests/departure_cases.rs::the_ways_tried_for_one_building_share_one_budget_of_core_runs`
+- Oracle: `crates/tectora-core/tests/own_left_out.rs::leaving_a_building_out_counts_every_run_against_one_bound`
 
 ### DEP-006 The own core's roof ships where it gives one
 
@@ -323,4 +334,6 @@ leave it out with.
 - Kind: decision
 - Source: ADR-0014 (proposed; owner decision pending); orchestrator decision 2026-12-22 (a building the own core refuses alone is left out, the others keep the own core's roofs)
 - Oracle: `crates/tectora-core/tests/own_left_out.rs::a_box_of_four_gables_is_left_out_and_the_other_building_keeps_the_own_roof`
+- Oracle: `crates/tectora-core/tests/own_left_out.rs::a_left_out_building_that_touches_or_overlaps_a_kept_one_leaves_it_as_if_absent`
+- Oracle: `crates/tectora-core/tests/own_left_out.rs::of_three_buildings_with_one_left_out_the_other_two_stay_joined_with_each_other`
 - Oracle: `crates/tectora-core/tests/own_left_out.rs::the_port_leaves_out_the_box_of_four_gables_as_before`

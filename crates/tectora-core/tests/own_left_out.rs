@@ -7,7 +7,7 @@ use tectora_core::calc::{Engine, generate_project, with_engine};
 use tectora_core::check::WarningKind;
 use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
 use tectora_core::geom::Point2;
-use tectora_core::result::RoofGeometry;
+use tectora_core::result::{LineKind, RoofGeometry};
 use tectora_core::{EdgeDef, Project, RoofPart};
 
 /// A gable wall.
@@ -291,4 +291,135 @@ fn a_dormer_beside_its_house_whose_named_host_wall_is_no_wall_is_left_out() {
             .collect::<Vec<_>>(),
         [(WarningKind::DormerOffRoof, Some(0))]
     );
+}
+
+/// A box of four gables on the rectangle, 3 m high: no core gives it a roof.
+fn box_at(x0: f64, y0: f64, x1: f64, y1: f64) -> RoofPart {
+    let mut b = box_of_gables();
+    for (e, (x, y)) in b
+        .edges
+        .iter_mut()
+        .zip([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+    {
+        e.start = Point2::new(x, y);
+    }
+    b
+}
+
+/// The total length of the lines of `kind` over the buildings.
+fn length(geos: &[&RoofGeometry], kind: LineKind) -> f64 {
+    geos.iter()
+        .flat_map(|g| &g.lines)
+        .filter(|l| l.kind == kind)
+        .map(|l| l.length())
+        .sum()
+}
+
+/// A left-out building that touches a kept one, or stands in it, leaves
+/// the kept one's roof as if it were not there (`DEP-006`). The house `[0,
+/// 12] x [0, 8]` at 40 degrees, overhangs 0.5, with a box of four gables on
+/// its gable wall (`[12, 18] x [1, 7]`, under the gable's overhang) and one
+/// through it (`[10, 16] x [1, 7]`). By hand the house alone: eaves `2 x
+/// 13`, ridge 13, four verges of `4.5 / cos 40`, area `2 x 13 x 4.5 / cos
+/// 40`, no abutment where the box stands.
+#[test]
+fn a_left_out_building_that_touches_or_overlaps_a_kept_one_leaves_it_as_if_absent() {
+    for (name, b) in [
+        ("touching", box_at(12.0, 1.0, 18.0, 7.0)),
+        ("overlapping", box_at(10.0, 1.0, 16.0, 7.0)),
+    ] {
+        let mut p = Project::new(name);
+        p.parts = vec![house(), b];
+        let geos = with_engine(Engine::Own, || generate_project(&p));
+        assert!(geos[0].error.is_none(), "{name}: {:?}", geos[0].error);
+        assert_eq!(geos[0].calculated_by, Engine::Own, "{name}");
+        assert_eq!(
+            geos[1].error.as_ref().map(|e| e.parts.clone()),
+            Some(vec![1]),
+            "{name}"
+        );
+        assert!(geos[1].faces.is_empty(), "{name}");
+        assert!(geos[0].joined_with.is_empty(), "{name}");
+        let c = 40f64.to_radians().cos();
+        assert!((area(&geos[0]) - house_area()).abs() < 1e-6, "{name}");
+        for (kind, want) in [
+            (LineKind::Eave, 26.0),
+            (LineKind::Ridge, 13.0),
+            (LineKind::Verge, 4.0 * 4.5 / c),
+        ] {
+            let got = length(&[&geos[0]], kind);
+            assert!(
+                (got - want).abs() < 1e-6,
+                "{name}: {kind:?} {got}, by hand {want}"
+            );
+        }
+        let all: f64 = geos[0].lines.iter().map(|l| l.length()).sum();
+        assert!((all - 39.0 - 18.0 / c).abs() < 1e-6, "{name}: other lines");
+    }
+}
+
+/// The house, a box of four gables 30 m away and a second house `[12, 20] x
+/// [0, 8]` that goes on in the first one's planes (`DEP-006`): the box is
+/// left out and the two houses stay joined with each other under their own
+/// numbers, 0 and 2. By hand the two are one gable house 20 m long: area `2
+/// x 21 x 4.5 / cos 40`, eaves 42, ridge 21, four verges of `4.5 / cos 40`.
+fn three_buildings() -> Project {
+    let mut second = house();
+    for e in &mut second.edges {
+        e.start.x = if e.start.x > 6.0 { 20.0 } else { 12.0 };
+    }
+    let mut p = Project::new("three");
+    p.parts = vec![house(), box_of_gables(), second];
+    p
+}
+
+#[test]
+fn of_three_buildings_with_one_left_out_the_other_two_stay_joined_with_each_other() {
+    let geos = with_engine(Engine::Own, || generate_project(&three_buildings()));
+    assert_eq!(geos.len(), 3);
+    assert_eq!(geos[0].joined_with, [2]);
+    assert_eq!(geos[2].joined_with, [0]);
+    for k in [0, 2] {
+        assert!(geos[k].error.is_none(), "{k}: {:?}", geos[k].error);
+        assert_eq!(geos[k].calculated_by, Engine::Own, "{k}");
+    }
+    assert_eq!(
+        geos[1].error.as_ref().map(|e| e.parts.clone()),
+        Some(vec![1])
+    );
+    assert!(geos[1].faces.is_empty());
+    let c = 40f64.to_radians().cos();
+    let two = [&geos[0], &geos[2]];
+    let total = area(two[0]) + area(two[1]);
+    assert!((total - 2.0 * 21.0 * 4.5 / c).abs() < 1e-6, "{total}");
+    for (kind, want) in [
+        (LineKind::Eave, 42.0),
+        (LineKind::Ridge, 21.0),
+        (LineKind::Verge, 4.0 * 4.5 / c),
+    ] {
+        let got = length(&two, kind);
+        assert!((got - want).abs() < 1e-6, "{kind:?} {got}, by hand {want}");
+    }
+}
+
+/// Every run that leaving a building out adds counts its steps against the
+/// one bound of the calculation (`DEP-005`, `INP-004`): one step fewer than
+/// all of them take together stops the job, and the result is no roof of a
+/// run that would still have fitted. Each part of the work alone needs less
+/// than the whole.
+#[test]
+fn leaving_a_building_out_counts_every_run_against_one_bound() {
+    use tectora_core::work::bounded_by;
+    let p = three_buildings();
+    let own = || with_engine(Engine::Own, || generate_project(&p));
+    let (whole, used) = bounded_by(u64::MAX, own);
+    assert!(whole.is_ok());
+    let (_, port) = bounded_by(u64::MAX, || {
+        with_engine(Engine::Port, || generate_project(&p))
+    });
+    assert!(port > 0 && port < used, "port {port} of {used}");
+    assert!(bounded_by(used - 1, own).0.is_err());
+    let (again, same) = bounded_by(used, own);
+    assert!(again.is_ok());
+    assert_eq!(same, used);
 }
