@@ -16,6 +16,12 @@ use super::{ALONG_EPS, BORDER_EPS, CROSS_EPS, MARKER_EPS, NOISE_EPS, OwnError};
 /// it bounds only how far the run is followed (MODEL-020).
 const RUN_FLOOR: f64 = 1e-3;
 
+/// Why a dormer none of whose lines passes over its building's eave
+/// outline has no roof: it stands beside its building and is left out
+/// (MODEL-020).
+pub(super) const NOT_OVER_OUTLINE: &str =
+    "a dormer whose cheeks do not run over the eave outline of its building";
+
 /// A dormer's open chain of walls closed behind it by gables along
 /// `back` (MODEL-020): its last wall runs back to the first point of
 /// `back`, its first wall starts at the last, and a gable runs from each
@@ -202,9 +208,7 @@ pub(super) fn dormer_reach(d: &Dormer, loops: &[&[V2]]) -> Result<Reach, OwnErro
         .iter()
         .any(|(s, over)| over.is_some() && s[0] < 1.0 && s[1] > 0.0)
     {
-        return Err(OwnError::NotCovered(
-            "a dormer whose cheeks do not run over the eave outline of its building",
-        ));
+        return Err(OwnError::NotCovered(NOT_OVER_OUTLINE));
     }
     // Ahead of the front the roof reaches no farther than the dormer's
     // walls and overhangs.
@@ -232,9 +236,7 @@ pub(super) fn dormer_reach(d: &Dormer, loops: &[&[V2]]) -> Result<Reach, OwnErro
     // The walls run back to a metre behind the deepest line.
     let t_back = (deepest + 1.0).min(t_hi);
     if t_back.is_nan() || t_back <= 0.0 {
-        return Err(OwnError::NotCovered(
-            "a dormer whose cheeks do not run over the eave outline of its building",
-        ));
+        return Err(OwnError::NotCovered(NOT_OVER_OUTLINE));
     }
     let to_point = |p: V2| Point2::new(p.x, p.y);
     let along = along_outline(&run, &stretches);

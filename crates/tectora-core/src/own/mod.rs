@@ -18,6 +18,7 @@ mod walls;
 
 use tectora_roof::RoofError;
 
+use crate::check::{RoofWarning, WarningKind};
 use crate::model::{EdgeDef, Project};
 use crate::result::RoofGeometry;
 
@@ -42,6 +43,12 @@ impl std::fmt::Display for OwnError {
         }
     }
 }
+
+/// The dormers (indices into the project's) that stand beside their
+/// building with no roof under them: the roof is calculated without them
+/// and says so (MODEL-020).
+#[derive(Debug)]
+pub(super) struct OffRoof(pub(super) Vec<usize>);
 
 /// A pitch this close to 90° is a gable.
 const GABLE_EPS: f64 = 1e-9;
@@ -139,7 +146,52 @@ fn generate_metered(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
             "a wall leaning outward on a roof with roof windows, or on a dormer",
         ));
     }
-    generate_joined(project)
+    match generate_joined(project)? {
+        Ok(geos) => Ok(geos),
+        Err(OffRoof(off)) => without_dormers_off_roof(project, &off),
+    }
+}
+
+/// The roof of `project` without its dormers `off`, which stand beside
+/// their building with no roof under them, as the port leaves out a dormer
+/// on no roof face (MODEL-020): the building nearest to the start of each
+/// one's first wall says so with `DormerOffRoof`, and every finding keeps
+/// the job's dormer numbers.
+fn without_dormers_off_roof(
+    project: &Project,
+    off: &[usize],
+) -> Result<Vec<RoofGeometry>, OwnError> {
+    let kept_ids: Vec<usize> = (0..project.dormers.len())
+        .filter(|i| !off.contains(i))
+        .collect();
+    let mut kept = project.clone();
+    kept.dormers = kept_ids
+        .iter()
+        .map(|&i| project.dormers[i].clone())
+        .collect();
+    let mut geos = generate_metered(&kept)?;
+    for g in &mut geos {
+        for w in &mut g.warnings {
+            w.dormer = w.dormer.map(|d| kept_ids.get(d).copied().unwrap_or(d));
+        }
+    }
+    for &d in off {
+        let Some(dormer) = project.dormers.get(d) else {
+            continue;
+        };
+        let at = dormer.edges.first().map_or(dormer.end, |e| e.start);
+        let near = (0..project.parts.len()).min_by(|&a, &b| {
+            crate::engine::outline_distance(&project.parts[a], at)
+                .total_cmp(&crate::engine::outline_distance(&project.parts[b], at))
+        });
+        if let Some(g) = near.and_then(|k| geos.get_mut(k)) {
+            g.warnings.push(RoofWarning {
+                dormer: Some(d),
+                ..RoofWarning::new(WarningKind::DormerOffRoof, 0.0)
+            });
+        }
+    }
+    Ok(geos)
 }
 
 #[cfg(test)]

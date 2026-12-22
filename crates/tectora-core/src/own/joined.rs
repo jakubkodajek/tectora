@@ -16,8 +16,8 @@ use crate::model::{Project, RoofPart};
 use crate::result::{Opening, OpeningKind, RoofFace, RoofGeometry, WindowCut};
 
 use super::dormer::{
-    HOST_PROBE, Host, KEEP_EPS, SIDE_PROBE, SNAP_EPS, STRETCH_EPS, dormer_part, dormer_reach,
-    inside_plan, kept_in, piece_plane, wall_plane,
+    HOST_PROBE, Host, KEEP_EPS, NOT_OVER_OUTLINE, SIDE_PROBE, SNAP_EPS, STRETCH_EPS, dormer_part,
+    dormer_reach, inside_plan, kept_in, piece_plane, wall_plane,
 };
 use super::lines::{JOIN_EPS, ROOF_EPS, whole_and_drawn};
 use super::outlines::{
@@ -26,7 +26,7 @@ use super::outlines::{
 };
 use super::part::clad_gables;
 use super::walls::{kernel_roof, kernel_walls, left_out, line_out, wall_under};
-use super::{GABLE_EPS, MARKER_EPS, OwnError};
+use super::{GABLE_EPS, MARKER_EPS, OffRoof, OwnError};
 use tectora_roof::dormer_ends::{
     Raised, Roofs, Solid, Under, Wall3, above_roof, against_faces, ends_on_host, face_ends_on_host,
     face_reach, facing_ends_as_gutters, on_walls, shared_stretch, whole_lines,
@@ -87,7 +87,9 @@ struct Joins<'a> {
 /// objects and their share deducted on it (MODEL-025), every line where no
 /// other building hides it, and the lines where two buildings meet with
 /// the first of the two.
-pub(super) fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
+pub(super) fn generate_joined(
+    project: &Project,
+) -> Result<Result<Vec<RoofGeometry>, OffRoof>, OwnError> {
     let parts = &project.parts;
     let (walls, roofs) = building_roofs(parts)?;
     let buildings: Vec<Building<'_>> = walls
@@ -105,7 +107,10 @@ pub(super) fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, Ow
     } else {
         Some(zero.clone().map_err(OwnError::Roof)?)
     };
-    let ds = dormer_solids(project, &roofs, &bare)?;
+    let ds = match dormer_solids(project, &roofs, &bare)? {
+        Ok(ds) => ds,
+        Err(off) => return Ok(Err(off)),
+    };
     let dormers: Vec<tectora_roof::Dormer<'_>> = ds
         .walls
         .iter()
@@ -218,7 +223,7 @@ pub(super) fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, Ow
     for g in &mut out {
         whole_and_drawn(g);
     }
-    Ok(out)
+    Ok(Ok(out))
 }
 
 /// Every building's walls (and whether they were turned) and its roof
@@ -236,12 +241,14 @@ fn building_roofs(parts: &[RoofPart]) -> Result<(Vec<(Vec<Wall>, bool)>, Vec<Roo
 }
 
 // Every dormer: its closed walls, its roof alone, the building it
-// stands on and the plane of the roof under it.
+// stands on and the plane of the roof under it; or the dormers that stand
+// beside their building with no roof under them, which are left out
+// (MODEL-020).
 fn dormer_solids(
     project: &Project,
     roofs: &[Roof],
     bare: &Option<Joined>,
-) -> Result<Dormers, OwnError> {
+) -> Result<Result<Dormers, OffRoof>, OwnError> {
     let parts = &project.parts;
     let mut dormer_walls = Vec::with_capacity(project.dormers.len());
     // Every dormer's closed walls as a part, and whether it was turned.
@@ -250,12 +257,12 @@ fn dormer_solids(
     let mut dormer_hosts: Vec<Host> = Vec::with_capacity(project.dormers.len());
     // How wide each dormer stands beside its building, without roof there.
     let mut dormer_beside: Vec<f64> = Vec::with_capacity(project.dormers.len());
-    for d in &project.dormers {
+    let mut off = Vec::new();
+    for (i, d) in project.dormers.iter().enumerate() {
         let host = dormer_host(d, parts, bare)?;
         let Some(host) = host else {
-            return Err(OwnError::NotCovered(
-                "a dormer without one roof plane under it",
-            ));
+            off.push(i);
+            continue;
         };
         // The dormer's roof ends at the first of where it comes down to
         // its host plane and the eave outline of the building it stands
@@ -271,7 +278,13 @@ fn dormer_solids(
                 "a dormer whose cheeks do not run over the eave outline of its building",
             ));
         };
-        let reach = dormer_reach(d, &loops)?;
+        let reach = match dormer_reach(d, &loops) {
+            Err(OwnError::NotCovered(what)) if what == NOT_OVER_OUTLINE => {
+                off.push(i);
+                continue;
+            }
+            reach => reach?,
+        };
         dormer_beside.push(reach.beside);
         // Its roof from walls that run back behind all of that; the walls
         // the join takes its solid from closed along the outline where its
@@ -299,13 +312,16 @@ fn dormer_solids(
         dormer_parts.push((part, reversed));
         dormer_hosts.push(host);
     }
-    Ok(Dormers {
+    if !off.is_empty() {
+        return Ok(Err(OffRoof(off)));
+    }
+    Ok(Ok(Dormers {
         walls: dormer_walls,
         parts: dormer_parts,
         roofs: dormer_roofs,
         hosts: dormer_hosts,
         beside: dormer_beside,
-    })
+    }))
 }
 
 /// The roof plane a dormer stands on: on the wall it names, else the roof

@@ -439,24 +439,20 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
         "the check of this list",
     ),
     (
-        "a_dormer_off_merged_planes_is_warned",
-        "the own core refuses a dormer beside its building by name (MODEL-020): the departure above the port (DEP-003) is compared with the own roof without it",
-    ),
-    (
-        "a_dormer_off_a_lean_to_wing_roof_is_warned",
-        "the own core refuses a dormer beside its building by name (MODEL-020): the departure above the port (DEP-003) is compared with the own roof without it",
+        "each_building_carries_the_off_roof_warning_of_its_own_dormer",
+        "the T is the departure above the port (DEP-003) and carries its notice WingJoined; the own core needs none (the dormers are left out by both, MODEL-020)",
     ),
     (
         "a_dormer_off_a_swept_roof_is_warned",
-        "the own core refuses a dormer beside its building by name (MODEL-020): the departure above the port (DEP-003) is compared with the own roof without it",
+        "the roof is the departure above the port (DEP-003) and carries its notice NotCalculatedByCore; the own core needs none and leaves the dormer out without it (MODEL-020)",
     ),
     (
-        "a_dormer_off_a_stepped_plane_roof_is_warned_once",
-        "the own core refuses a dormer beside its building by name (MODEL-020); the port path's step merge leaves it out",
+        "a_dormer_off_a_lean_to_wing_roof_is_warned",
+        "the roof is the departure above the port (DEP-003) and carries its notice WingJoined; the own core needs none and leaves the dormer out without it (MODEL-020)",
     ),
     (
-        "each_building_carries_the_off_roof_warning_of_its_own_dormer",
-        "the own core refuses a dormer beside its building by name (MODEL-020); the port path leaves it out",
+        "a_dormer_off_merged_planes_is_warned",
+        "the roof is the departure above the port (DEP-003) and carries its notice MergedPlanes; the own core needs none and leaves the dormer out without it (MODEL-020)",
     ),
     (
         "an_object_off_the_roof_is_warned_while_another_building_fails",
@@ -471,6 +467,7 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
 // The tests of this file once more by Tectora's own core
 // (`support::by_engine`); see `by_the_own_core!`.
 by_the_own_core!(
+    a_dormer_off_a_stepped_plane_roof_is_warned_once,
     a_dormer_on_a_departed_roof_is_not_warned,
     a_dormer_on_another_building_is_not_warned_on_a_stepped_plane_roof,
     windows_anywhere_on_a_departed_roof_stay_on_their_face,

@@ -359,14 +359,6 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
         "DACAD's core stops on building B; the own core calculates it",
     ),
     (
-        "a_dormer_off_the_roof_is_left_out_and_reported",
-        "the own core refuses a dormer beside its building by name (MODEL-020): the roof with it is the port path's, the roof without it the own core's",
-    ),
-    (
-        "the_dormer_index_counts_dormers_left_out_as_invalid",
-        "the own core refuses a dormer beside its building by name (MODEL-020); the port path leaves it out",
-    ),
-    (
         "buildings_whose_eaves_only_come_close_are_not_joined",
         "overhangs from eaves at one height that cross end on each other (MODEL-018); DACAD leaves both roofs as they are alone",
     ),
@@ -375,6 +367,8 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
 // The tests of this file once more by Tectora's own core
 // (`support::by_engine`); see `by_the_own_core!`.
 by_the_own_core!(
+    the_dormer_index_counts_dormers_left_out_as_invalid,
+    a_dormer_off_the_roof_is_left_out_and_reported,
     overlapping_buildings_are_reported_as_joined,
     far_apart_buildings_are_not_joined_and_indices_skip_invalid_parts,
     windows_chimneys_and_openings_off_the_roof_are_reported_and_change_nothing,
