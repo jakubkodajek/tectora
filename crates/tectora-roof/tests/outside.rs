@@ -715,6 +715,30 @@ fn an_overhang_into_a_higher_wall_without_overhang_from_the_definition_has_its_w
         (on - want).abs() <= 1e-6,
         "wall valley {on:.6}, by hand {want:.6}"
     );
+    // Where it ends, by hand: it starts on the neighbour's eave line, at
+    // `(8.8, 2.75)`, and runs up the neighbour's plane `2.75 + (8.8 - y) tan
+    // 20°` along `x = 7.5`, inside the walls too, to where that reaches the
+    // eave of the wall without overhang, 3.7: `y = 8.8 - 0.95 / tan 20°`,
+    // 6.189896.
+    let end = 8.8 - 0.95 / 20f64.to_radians().tan();
+    let mut ends: Vec<[f64; 2]> = roof
+        .lines
+        .iter()
+        .filter(|l| {
+            l.kind == tectora_roof::LineKind::WallValley
+                && (l.a[0] - 7.5).abs() < 1e-6
+                && (l.b[0] - 7.5).abs() < 1e-6
+        })
+        .flat_map(|l| [[l.a[1], l.a[2]], [l.b[1], l.b[2]]])
+        .collect();
+    ends.sort_by(|p, q| p[0].total_cmp(&q[0]));
+    assert_eq!(ends.len(), 2, "one wall valley: {ends:?}");
+    for (got, by_hand) in ends.iter().zip([[end, 3.7], [8.8, 2.75]]) {
+        assert!(
+            (got[0] - by_hand[0]).abs() <= 1e-6 && (got[1] - by_hand[1]).abs() <= 1e-6,
+            "the wall valley ends at {got:?}, by hand {by_hand:?}"
+        );
+    }
 }
 
 /// A jog in the east wall whose overhangs make one straight eave: walls
@@ -4088,6 +4112,9 @@ fn roof_is_the_definitions_where_it_is_decided_and_the_sweeps_elsewhere() {
         RoofError::NotCovered(Refusal::Above),
         RoofError::NotCovered(Refusal::Ends),
         RoofError::NotCovered(Refusal::Bare),
+        RoofError::NotCovered(Refusal::LeansApart),
+        RoofError::NotCovered(Refusal::LeansUnder),
+        RoofError::NotCovered(Refusal::UnderALean),
         RoofError::Input("text"),
         RoofError::Courtyard,
         RoofError::NoPlanes,

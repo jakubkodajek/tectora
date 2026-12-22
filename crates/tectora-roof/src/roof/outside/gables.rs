@@ -90,7 +90,6 @@ fn bent(
     i: usize,
     chains: &[Chain],
 ) -> Result<(Vec<InFront>, bool), RoofError> {
-    let undecided = || RoofError::NotCovered(Refusal::GableUndecided);
     let (f, v) = (&frames[i], groups[i].overhang);
     let mut on: Vec<Surface<'_>> = Vec::new();
     let mut at: Vec<Parting> = Vec::new();
@@ -138,7 +137,7 @@ fn bent(
                         to = v;
                         continue;
                     }
-                    Goes::None => return Err(undecided()),
+                    Goes::None => return Err(RoofError::NotCovered(Refusal::GableUndecided)),
                 }
             }
             k += 1;
@@ -202,7 +201,9 @@ fn bent(
             at.remove(x.min(at.len() - 1));
         }
     }
-    Err(undecided())
+    // Every round ends a surface or passes a pitch break, so the bound is not
+    // reached by a roof that has an answer: it is a bound of the calculation.
+    Err(RoofError::NotCovered(Refusal::TooMany))
 }
 
 /// How the line between two surfaces goes on.

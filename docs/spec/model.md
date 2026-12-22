@@ -1048,16 +1048,16 @@ the walls do not carry, a crossing in front of a gable, more than one
 fixpoint), and where the roof it builds fails its own check (cover against
 outline, or no one outline). The first is no new refusal, and the
 definition's tentative figure is never given (`OPEN-008` lists where the
-two differ): the definition's construction stops as soon as it knows that
-it leaves the roof undecided, so that no failure of a figure never given
-stands in for the reason. In the second a roof is given only where that construction's
-passes its own checks; where both fail, its refusal is. Every other failure
-of the definition's (its bound on pieces, a refusal of the walls' roof,
-that of its own check included, a budget used up, a number not finite, an internal contradiction) is named
-and that construction is not asked. The bound of the calculation
-(`MODEL-014`, `work`) runs over both constructions together. On 104,000
-generated roofs the definition fails only by leaving a roof undecided (math
-review own-core-71, MATH-005).
+two differ): the definition's construction stops as soon as it knows that it
+leaves the roof undecided, so that no failure of a figure never given stands
+in for the reason. In the second a roof is given only where that
+construction's passes its own checks; where both fail, its refusal is. Every
+other failure of the definition's (its bound on pieces and rounds, a refusal
+of the walls' roof, that of its own check included, a budget used up, a
+number not finite, an internal contradiction) is named and that construction
+is not asked. The bound of the calculation (`MODEL-014`, `work`) runs over
+both constructions together. On 104,000 generated roofs the definition fails
+only by leaving a roof undecided (math review own-core-71, MATH-005).
 
 Gate of that switch against 02ea7375. House-like roofs (20,000): 456 have
 another area, 444 more and 12 less (median 0.25 m², largest 5.25), 43
