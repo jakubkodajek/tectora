@@ -2,6 +2,9 @@
 //! Modellverschnitt joined (ARCH-008) and the dormers it left out because
 //! they sit on no roof face (ERR-011).
 
+#[path = "support/mod.rs"]
+mod support;
+
 use tectora_core::check::WarningKind;
 use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
 use tectora_core::geom::Point2;
@@ -343,4 +346,47 @@ fn a_building_the_core_fails_on_alone_leaves_the_others_their_roofs() {
     assert_eq!(geos[0].faces.len(), alone[0].faces.len());
     let area = |g: &tectora_core::roof::RoofGeometry| g.faces.iter().map(|f| f.area).sum::<f64>();
     assert!((area(&geos[0]) - area(&alone[0])).abs() < 1e-9);
+}
+
+/// The tests of this file not run by the own core, with why.
+const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
+    (
+        "every_test_runs_by_both_cores_or_says_why",
+        "the check of this list",
+    ),
+    (
+        "a_building_the_core_fails_on_alone_leaves_the_others_their_roofs",
+        "DACAD's core stops on building B; the own core calculates it",
+    ),
+    (
+        "a_dormer_off_the_roof_is_left_out_and_reported",
+        "the own core refuses a dormer beside its building by name (MODEL-020): the roof with it is the port path's, the roof without it the own core's",
+    ),
+    (
+        "the_dormer_index_counts_dormers_left_out_as_invalid",
+        "the own core refuses a dormer beside its building by name (MODEL-020); the port path leaves it out",
+    ),
+    (
+        "buildings_whose_eaves_only_come_close_are_not_joined",
+        "overhangs from eaves at one height that cross end on each other (MODEL-018); DACAD leaves both roofs as they are alone",
+    ),
+];
+
+// The tests of this file once more by Tectora's own core
+// (`support::by_engine`); see `by_the_own_core!`.
+by_the_own_core!(
+    overlapping_buildings_are_reported_as_joined,
+    far_apart_buildings_are_not_joined_and_indices_skip_invalid_parts,
+    windows_chimneys_and_openings_off_the_roof_are_reported_and_change_nothing,
+    an_object_off_the_roof_is_reported_on_the_nearest_part,
+    a_wall_of_no_length_leaves_only_its_building_out_and_says_where,
+);
+
+#[test]
+fn every_test_runs_by_both_cores_or_says_why() {
+    support::every_test_runs_by_both_cores_or_says_why(
+        include_str!("result_report.rs"),
+        by_the_own_core::RUN,
+        NOT_BY_THE_OWN_CORE,
+    );
 }

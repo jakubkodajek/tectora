@@ -1650,3 +1650,89 @@ fn a_long_hand_drawn_line_item_targets_the_line() {
     assert!(target.get("part").is_none_or(Value::is_null), "{target}");
     assert_eq!(f(&long[0]["actual"]), 1250.0);
 }
+
+/// The tests of this file not run by the own core, with why.
+const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
+    (
+        "every_test_runs_by_both_cores_or_says_why",
+        "the check of this list",
+    ),
+    (
+        "ac1_merged_walls_are_a_calc_warning_naming_both_walls",
+        "DACAD joins walls in line with the first one's pitch and warns MergedWalls (DEV-007); the own core keeps each wall's plane (MODEL-008)",
+    ),
+    (
+        "err002_calc_items_carry_the_whole_warning",
+        "DACAD books the ridge under a chimney longer than it below zero (LineLengthNegative) and joins walls in line (DEV-007); the own core keeps a roof line outside a chimney (MODEL-019) and each wall's plane (MODEL-008)",
+    ),
+    (
+        "ac1_a_building_without_a_roof_is_a_calc_error_and_an_object_off_the_roof_a_warning",
+        "building B (four gables) has no roof by either core and the own core gives a job's roof only where it roofs every building (DEP-006): the port path calculates A",
+    ),
+];
+
+// The tests of this file once more by Tectora's own core
+// (`support::by_engine`); see `by_the_own_core!`.
+by_the_own_core!(
+    ac1_a_clean_standard_roof_is_ok_in_calc_and_cannot_check_without_evidence,
+    ac1_the_app_check_reads_no_drawing_and_says_so,
+    ac1_calc_notices_are_ok_items,
+    ac2_readings_equal_to_the_closed_forms_are_all_ok,
+    ac2_one_reading_off_by_more_than_its_tolerance_is_the_only_warning,
+    ac2_each_reading_kind_holds_at_its_tolerance_edge,
+    ac2_absolute_tolerances_are_in_every_item,
+    ac2_an_area_at_a_pitch_the_roof_does_not_have_cannot_be_checked,
+    ac2_an_unsure_reading_keeps_its_status_and_is_counted,
+    ac2_a_reading_from_a_sheet_names_it_in_its_target,
+    ac3_a_reading_whose_wall_or_part_is_gone_cannot_be_checked,
+    ac3_a_wall_deleted_after_recording_turns_its_reading_into_target_missing,
+    process_a_sheet_not_attached_and_empty_job_data_are_warnings,
+    process_an_attached_sheet_and_filled_job_data_give_no_process_warning,
+    process_items_need_evidence,
+    the_closed_forms_describe_the_test_gable,
+    the_two_buildings_calculate_with_bs_closed_form_ridge,
+    ac2_an_overhang_reading_is_compared_with_its_wall,
+    ac2_extents_without_a_part_span_every_building,
+    ac2_a_ridge_height_is_its_own_buildings,
+    ac2_an_eave_reading_takes_its_wall_or_the_nearest_level_eave,
+    ac2_an_area_by_pitch_is_its_group_only,
+    ac2_small_values_keep_their_floor,
+    ac2_gable_faces_do_not_count_into_the_plan_area,
+    ac3_a_ridge_reading_without_a_part_is_target_missing,
+    math001_a_pitch_reading_matches_any_pitch_of_its_wall,
+    math001_an_eave_reading_of_a_half_hip_wall_matches_its_height,
+    math001_a_pitch_reading_of_a_gable_wall_cannot_be_checked,
+    math002_an_area_by_pitch_sums_every_group_within_the_tolerance,
+    math003_an_eave_reading_has_one_answer_with_and_without_its_wall,
+    math004_at_the_tolerance_edge_the_printed_numbers_agree_with_the_status,
+    err005_an_out_of_range_reading_is_flagged_not_the_whole_roof,
+    err005_a_roof_plan_with_its_scale_out_of_range_is_not_checked_and_says_so,
+    err002_roof_plans_over_the_cap_each_say_they_were_not_checked,
+    arch003_a_job_whose_evidence_was_cleared_is_a_job_without_evidence,
+    heights_of_a_roof_with_a_pitch_break,
+    process_a_decomposed_file_name_is_the_same_file,
+    process_each_missing_job_field_is_reported,
+    math002_plan_area_is_the_gross_plan_projection_with_windows_chimneys_and_openings,
+    err003_r3_the_app_check_with_unlistable_files_says_so,
+    evidence_over_its_limits_is_one_cannot_check_item_and_the_roof_calculates,
+    err002_input_notice_items_carry_the_break_and_the_building_height,
+    a_long_hand_drawn_line_item_targets_the_line,
+    ;
+    calculates_no_own_roof:
+    ac1_a_job_too_complex_answers_not_calculated_not_an_error,
+    ac3_a_reading_of_every_kind_on_an_empty_job_does_not_panic,
+    the_answer_is_capped_with_warnings_kept_first,
+    a_job_with_evidence_opens_into_the_model_field_not_unknown_keys,
+    bug7_whole_job_areas_are_not_compared_with_a_roof_that_failed,
+    arch001_a_job_over_the_limits_answers_its_reason_first_and_stops,
+    test003_a_job_with_a_value_out_of_range_answers_its_reason_first_and_stops,
+);
+
+#[test]
+fn every_test_runs_by_both_cores_or_says_why() {
+    support::every_test_runs_by_both_cores_or_says_why(
+        include_str!("roof_check_cases.rs"),
+        by_the_own_core::RUN,
+        NOT_BY_THE_OWN_CORE,
+    );
+}

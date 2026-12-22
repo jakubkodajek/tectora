@@ -6,6 +6,9 @@
 //! `properties.rs` (`PROPTEST_RNG_SEED` overrides it, `PROPTEST_CASES` the
 //! count).
 
+#[path = "support/mod.rs"]
+mod support;
+
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use proptest::prelude::*;
@@ -245,4 +248,26 @@ proptest! {
         .map_err(|_| TestCaseError::fail(format!("panicked on {}", p.to_json().unwrap())))?;
         sound(&r).map_err(|e| TestCaseError::fail(format!("{e}\n{}", p.to_json().unwrap())))?;
     }
+}
+
+/// The tests of this file not run by the own core, with why.
+const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
+    "every_test_runs_by_both_cores_or_says_why",
+    "the check of this list",
+)];
+
+// The tests of this file once more by Tectora's own core
+// (`support::by_engine`); see `by_the_own_core!`.
+by_the_own_core!(
+    the_app_check_never_panics_and_stays_finite,
+    the_drawing_check_never_panics_and_stays_finite,
+);
+
+#[test]
+fn every_test_runs_by_both_cores_or_says_why() {
+    support::every_test_runs_by_both_cores_or_says_why(
+        include_str!("roof_check_properties.rs"),
+        by_the_own_core::RUN,
+        NOT_BY_THE_OWN_CORE,
+    );
 }

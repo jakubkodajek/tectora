@@ -431,3 +431,59 @@ fn no_object_is_warned_when_every_building_fails() {
     assert!(roof.geos.iter().all(|g| g.error.is_some()));
     assert_eq!(off_items(&roof, 0), vec![]);
 }
+
+/// The tests of this file not run by the own core, with why.
+const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
+    (
+        "every_test_runs_by_both_cores_or_says_why",
+        "the check of this list",
+    ),
+    (
+        "a_dormer_off_merged_planes_is_warned",
+        "the own core refuses a dormer beside its building by name (MODEL-020): the departure above the port (DEP-003) is compared with the own roof without it",
+    ),
+    (
+        "a_dormer_off_a_lean_to_wing_roof_is_warned",
+        "the own core refuses a dormer beside its building by name (MODEL-020): the departure above the port (DEP-003) is compared with the own roof without it",
+    ),
+    (
+        "a_dormer_off_a_swept_roof_is_warned",
+        "the own core refuses a dormer beside its building by name (MODEL-020): the departure above the port (DEP-003) is compared with the own roof without it",
+    ),
+    (
+        "a_dormer_off_a_stepped_plane_roof_is_warned_once",
+        "the own core refuses a dormer beside its building by name (MODEL-020); the port path's step merge leaves it out",
+    ),
+    (
+        "each_building_carries_the_off_roof_warning_of_its_own_dormer",
+        "the own core refuses a dormer beside its building by name (MODEL-020); the port path leaves it out",
+    ),
+    (
+        "an_object_off_the_roof_is_warned_while_another_building_fails",
+        "building B (four gables) has no roof by either core and the own core gives a job's roof only where it roofs every building (DEP-006): the port path calculates A",
+    ),
+    (
+        "an_object_inside_a_failing_building_is_not_judged",
+        "building B (four gables) has no roof by either core and the own core gives a job's roof only where it roofs every building (DEP-006): the port path calculates Main",
+    ),
+];
+
+// The tests of this file once more by Tectora's own core
+// (`support::by_engine`); see `by_the_own_core!`.
+by_the_own_core!(
+    a_dormer_on_a_departed_roof_is_not_warned,
+    a_dormer_on_another_building_is_not_warned_on_a_stepped_plane_roof,
+    windows_anywhere_on_a_departed_roof_stay_on_their_face,
+    ;
+    calculates_no_own_roof:
+    no_object_is_warned_when_every_building_fails,
+);
+
+#[test]
+fn every_test_runs_by_both_cores_or_says_why() {
+    support::every_test_runs_by_both_cores_or_says_why(
+        include_str!("off_roof_cases.rs"),
+        by_the_own_core::RUN,
+        NOT_BY_THE_OWN_CORE,
+    );
+}
