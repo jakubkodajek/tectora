@@ -104,7 +104,8 @@ fn eave_plan(p: &Project) -> f64 {
 }
 
 /// The structure of a roof Tectora calculated where the core stops: a wing
-/// joined to the house carries the join's rounding (`Fit::DacadJoined`).
+/// joined to the house carries the join's rounding (`Fit::DacadJoined`); the
+/// own core's has none and is checked to the millimetre.
 fn assert_sound(name: &str, p: &Project, roof: &Roof) {
     assert_sound_plan(name, p, roof, eave_plan(p));
 }
@@ -133,13 +134,14 @@ fn assert_sound_plan(name: &str, _p: &Project, roof: &Roof, plan: f64) {
     let mut rep = Report::default();
     let mut c = rep.case();
     no_error(&mut c, &roof);
-    check_structure_fit(&mut c, &roof, plan, Fit::DacadJoined);
+    let fit = if own() { Fit::Exact } else { Fit::DacadJoined };
+    check_structure_fit(&mut c, &roof, plan, fit);
     c.done(name.to_string());
     rep.finish(name);
 }
 
 /// Calculates `p` and checks the joined-wings result: no error, exactly one
-/// `WingJoined` naming `edges`, the area, WV, no P and K, faces on walls
+/// `WingJoined` naming `edges` (by the own core no warning), the area, WV, no P and K, faces on walls
 /// of the drawn part, structure against the closed-form plan (`wings` low
 /// wings, each 6 m wide with overhangs, under the house's 0.5 m overhang).
 /// `ws` is the wall abutment of the wing sides, `g` the hips.
@@ -163,10 +165,12 @@ fn check_wings(
     let w = &roof.geos[0].warnings;
     assert_eq!(
         w.iter().map(|w| w.kind).collect::<Vec<_>>(),
-        vec![WarningKind::WingJoined],
+        port_notices(&[WarningKind::WingJoined]),
         "{name}: {w:?}"
     );
-    assert_eq!(w[0].edges, edges, "{name}: walls of the wings");
+    if !own() {
+        assert_eq!(w[0].edges, edges, "{name}: walls of the wings");
+    }
     near(&format!("{name} area"), roof.area, area, 0.01);
     near(&format!("{name} WV"), roof.line("WV"), wv, 0.01);
     near(&format!("{name} P"), roof.line("P"), 0.0, 1e-6);
@@ -317,15 +321,24 @@ fn turned_buildings_with_two_low_wings_get_the_same_roof() {
 // ------------------------------------------------------- criteria 6, 7, 9
 
 /// Criterion 6 (pin, passes today): one L-shaped low wing between two inner
-/// corners.
+/// corners. All planes are at 40 degrees, so the area is the plan over
+/// cos 40: the house 16 x 6 = 96 m2, the wing's front arm 11 x 5 = 55 m2
+/// (x 4.5 to 15.5, y -5.5 to -0.5) and its arm to the house wall
+/// 6 x 3 = 18 m2 (x 4.5 to 10.5, y -0.5 to 2.5), 169 m2.
 #[test]
 fn one_l_shaped_low_wing_is_joined_to_the_house() {
     let p = l_wing();
     let roof = calc(&p);
     assert!(roof.geos[0].error.is_none(), "{:?}", roof.geos[0].error);
-    assert_eq!(kinds(&roof, 0), vec![WarningKind::WingJoined]);
+    assert_eq!(kinds(&roof, 0), port_notices(&[WarningKind::WingJoined]));
     near("area", roof.area, 220.615, 0.01);
-    assert_sound("L wing", &p, &roof);
+    near("area", roof.area, 169.0 / cos(40.0), 0.01);
+    if own() {
+        // The arm to the house wall runs 0.5 m under the house's overhang.
+        assert_sound_plan("L wing", &p, &roof, eave_plan(&p) + 6.0 * 0.5);
+    } else {
+        assert_sound("L wing", &p, &roof);
+    }
 }
 
 /// Criterion 7 (pin): one low wing still gives the single wing's roof with
@@ -335,15 +348,22 @@ fn one_low_wing_keeps_its_single_wing_result() {
     let p = wings_front(15.0, &[5.0], &[2.0], Side::Gable);
     let roof = calc(&p);
     assert!(roof.geos[0].error.is_none(), "{:?}", roof.geos[0].error);
-    assert_eq!(kinds(&roof, 0), vec![WarningKind::WingJoined]);
-    assert_eq!(roof.geos[0].warnings[0].edges, vec![0, 1, 7]);
+    assert_eq!(kinds(&roof, 0), port_notices(&[WarningKind::WingJoined]));
+    if !own() {
+        assert_eq!(roof.geos[0].warnings[0].edges, vec![0, 1, 7]);
+    }
     near(
         "area",
         roof.area,
         (16.0 * 6.0 + 6.0 * 3.0) / cos(40.0),
         0.01,
     );
-    assert_sound("one wing", &p, &roof);
+    if own() {
+        // The wing runs 0.5 m under the house's overhang.
+        assert_sound_plan("one wing", &p, &roof, eave_plan(&p) + 6.0 * 0.5);
+    } else {
+        assert_sound("one wing", &p, &roof);
+    }
 }
 
 /// Criterion 9 (pin): a low wing next to a wing in the house's plane (wall 0
@@ -618,7 +638,9 @@ fn a_two_centimetre_step_between_parallel_wall_lines_survives_a_turn() {
 /// TEST-001 (S1): a wing whose roof reaches above the house's roof at the
 /// house wall is no lean-to (the wing-top test of `Search::accept`). The low
 /// wing (eave 2.0) is joined, the high one (3.5) is not; two high wings
-/// give no join at all.
+/// give no join at all. The own core says no `WingJoined`; its low wing
+/// ends level on the house wall over its 6 m (eave overhangs included),
+/// the high one goes on into the house's roof and has no such line.
 #[test]
 fn a_wing_reaching_above_the_house_wall_is_not_joined_as_a_lean_to() {
     let joined = |roof: &Roof| -> Vec<Vec<usize>> {
@@ -638,11 +660,17 @@ fn a_wing_reaching_above_the_house_wall_is_not_joined_as_a_lean_to() {
             "{n}: {:?}",
             roof.geos[0].error
         );
-        assert_eq!(joined(&roof), vec![edges], "{n}: only the low wing");
+        if own() {
+            assert_eq!(kinds(&roof, 0), vec![WarningKind::PlaneOverWall], "{n}");
+        } else {
+            assert_eq!(joined(&roof), vec![edges], "{n}: only the low wing");
+        }
+        near(&format!("{n} WV"), roof.line("WV"), 6.0, 0.01);
         near(&format!("{n} T"), roof.line("T"), 48.0, 0.01);
     }
     let roof = calc(&wings_front(20.0, &[2.5, 12.5], &[3.5, 3.5], Side::Gable));
     assert_eq!(joined(&roof), Vec::<Vec<usize>>::new(), "two high wings");
+    near("two high wings WV", roof.line("WV"), 0.0, 1e-6);
 }
 
 /// Pins `MAX_WINGS`: five low wings keep the core's error, with no panic and
@@ -656,6 +684,20 @@ fn five_low_wings_keep_the_core_error() {
         "five wings are over the peel's bound: {:?}",
         kinds(&roof, 0)
     );
+}
+
+/// The own core has no bound of wings to peel off: the same five wings are
+/// five lean-tos. House 51 x 6 m, each wing 6 x 3 m in plan (overhangs
+/// included, up to the house wall), all at 40 degrees; each wing ends level
+/// on the house wall over its 6 m.
+#[test]
+fn five_low_wings_are_lean_tos_by_the_own_core() {
+    by_engine(tectora_core::calc::Engine::Own, || {
+        let p = wings_front(50.0, &[2.5, 12.5, 22.5, 32.5, 42.5], &[2.0; 5], Side::Gable);
+        let edges = [0, 1, 3, 4, 5, 7, 8, 9, 11, 12, 13, 15, 16, 17, 19, 23];
+        let want = (51.0 * 6.0 + 5.0 * 6.0 * 3.0) / cos(40.0);
+        check_wings("five wings", &p, &edges, want, 30.0, 5, None, None);
+    });
 }
 
 /// The corners of a wing building as literal `(x, y, pitch, eave)` rows
@@ -714,14 +756,17 @@ fn three_wings_turned_15_degrees_and_rounded_calculate_like_the_unturned_one() {
         "{:?}",
         straight.geos[0].error
     );
-    assert_eq!(kinds(&straight, 0), vec![WarningKind::WingJoined]);
+    assert_eq!(
+        kinds(&straight, 0),
+        port_notices(&[WarningKind::WingJoined])
+    );
     let roof = calc(&turned15);
     assert!(
         roof.geos[0].error.is_none(),
         "turned 15: {:?}",
         roof.geos[0].error
     );
-    assert_eq!(kinds(&roof, 0), vec![WarningKind::WingJoined]);
+    assert_eq!(kinds(&roof, 0), port_notices(&[WarningKind::WingJoined]));
     near("area", roof.area, straight.area, 0.5);
     near("T", roof.line("T"), straight.line("T"), 0.1);
 }
@@ -945,7 +990,7 @@ fn a_departed_roof_does_not_depend_on_where_the_building_stands() {
     for (name, p) in cases {
         let want = calc(&p);
         assert!(
-            want.geos[0].error.is_none() && departed(&want),
+            want.geos[0].error.is_none() && (own() || departed(&want)),
             "{name}: not a departed roof at the origin: {:?} {:?}",
             want.geos[0].error,
             kinds(&want, 0)
@@ -1034,5 +1079,97 @@ fn the_ways_tried_for_one_building_share_one_budget_of_core_runs() {
     assert!(
         runs <= 8 && at_limit == 0,
         "{runs} runs, {at_limit} at the limit"
+    );
+}
+
+/// Tests not run by the own core, each with its reason. `open` marks a
+/// difference to be settled before the port goes, with the figures.
+const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
+    (
+        "every_test_runs_by_both_cores_or_says_why",
+        "the check of this list",
+    ),
+    (
+        "five_low_wings_are_lean_tos_by_the_own_core",
+        "is by the own core already",
+    ),
+    (
+        "five_low_wings_keep_the_core_error",
+        "the bound of the port's wing search (DEP-005); goes with the port. The own core's roof is `five_low_wings_are_lean_tos_by_the_own_core`",
+    ),
+    (
+        "a_cm_turned_t_the_core_calculates_is_not_straightened",
+        "compares the port path with the port's own run (DEP-001); goes with the port",
+    ),
+    (
+        "the_ways_tried_for_one_building_share_one_budget_of_core_runs",
+        "the port path's budget of core runs (DEP-005); goes with the port. The own core's runs are bounded by INP-004 (own_bound.rs)",
+    ),
+    (
+        "turned_buildings_with_two_low_wings_get_the_same_roof",
+        "open: the own core refuses the two-wing house turned 17.3 degrees and rounded to the millimetre (NotCovered, Overhang) and gives 199.38 m2 at 45 degrees with OverhangLeftOut; unturned 211.48 m2, which is right for both (MODEL-012)",
+    ),
+    (
+        "a_low_wing_and_a_wing_in_the_house_plane_keep_the_error_or_are_sound",
+        "open: the own core's area is right (207.56 m2), but the step of 2.3 mm between the wing's plane and the house's, under DRAWN_EPS, stays between two faces with no line on it, where one plane is one face",
+    ),
+    (
+        "jakub_t_turned_and_rounded_to_centimetres_gets_the_unturned_roof",
+        "open: no rule for outlines rounded to centimetres (DEP-003 straightens them). Merged T turned 1 degree 145.99 m2 with G, K and OverlappingFaces for 144.90; lean-to T turned 1 degree refused (NotCovered, Overhang), turned 33 degrees 138.34 m2 for 148.82",
+    ),
+    (
+        "a_cm_rounded_t_has_no_stray_valley_at_any_of_these_angles",
+        "open, as the test above: turned 4.2 degrees K is 3.915 m where the roof has none, at 2.1 degrees the verge is 27.385 m for 22.192",
+    ),
+    (
+        "a_cm_rounded_t_turned_4_9_degrees_calculates",
+        "open, as the test above: OverlappingFaces at 4.9 degrees",
+    ),
+    (
+        "a_cm_rounded_t_gets_the_unturned_roof_at_nearly_every_turn",
+        "open, as the test above: the own core gives the unturned merged T at 20 of 900 turns and refuses 141, the lean-to T at 20 and refuses 373",
+    ),
+    (
+        "three_wings_turned_15_degrees_and_rounded_calculate_like_the_unturned_one",
+        "open, as the test above: OverhangLeftOut on the turned building",
+    ),
+    (
+        "departed_roofs_far_from_the_origin_keep_their_area",
+        "open: the refusal of the turned T is there at the origin too (T 2.9 turned 33 degrees, millimetres: NotCovered, Overhang), so no figure can be compared; the roofs it does give do not depend on the place (`a_departed_roof_does_not_depend_on_where_the_building_stands`)",
+    ),
+    (
+        "a_two_centimetre_step_between_parallel_wall_lines_survives_a_turn",
+        "open: the own core calculates the stepped T unturned, but as a wing running through the house (144.77 m2, WS 7.905) where the T without the step is a lean-to (148.82 m2); turned 2.5 and 3.2 degrees it refuses",
+    ),
+    (
+        "a_stepped_roof_is_merged_wherever_the_building_stands",
+        "open: whether a wing drawn a few centimetres off the house's plane is one plane (owner decision 2026-11-14) also by the own core, which builds the step as drawn: front 2.95 gives 4 faces, WS 7.832, PlaneOverWall",
+    ),
+    (
+        "a_merged_stepped_roof_has_no_stray_valley",
+        "open, as the test above",
+    ),
+];
+
+// The tests of this file once more by Tectora's own core
+// (`support::by_engine`); see `by_the_own_core!`.
+by_the_own_core!(
+    two_low_wings_in_front_are_lean_tos_joined_to_the_house,
+    two_hipped_low_wings_in_front_are_joined_to_the_house,
+    a_wing_in_front_and_one_at_the_back_are_joined_to_the_house,
+    three_low_wings_are_joined_to_the_house,
+    one_l_shaped_low_wing_is_joined_to_the_house,
+    one_low_wing_keeps_its_single_wing_result,
+    a_wing_reaching_above_the_house_wall_is_not_joined_as_a_lean_to,
+    a_turned_comb_building_gives_a_result_or_an_error_and_never_panics,
+    a_departed_roof_does_not_depend_on_where_the_building_stands,
+);
+
+#[test]
+fn every_test_runs_by_both_cores_or_says_why() {
+    support::every_test_runs_by_both_cores_or_says_why(
+        include_str!("departure_cases.rs"),
+        by_the_own_core::RUN,
+        NOT_BY_THE_OWN_CORE,
     );
 }

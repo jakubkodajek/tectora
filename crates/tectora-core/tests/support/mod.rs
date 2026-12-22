@@ -119,6 +119,19 @@ pub fn engine() -> Engine {
     ENGINE.with(std::cell::Cell::get)
 }
 
+/// Whether the running test is its run by Tectora's own core.
+pub fn own() -> bool {
+    engine() == Engine::Own
+}
+
+/// The warnings a roof must have where the port path says how it departed
+/// from DACAD's core (`DEP-003`: `MergedPlanes`, `WingJoined`,
+/// `NotCalculatedByCore`): `notices` by the port, none at all by the own
+/// core, which has nothing to depart from.
+pub fn port_notices(notices: &[WarningKind]) -> Vec<WarningKind> {
+    if own() { Vec::new() } else { notices.to_vec() }
+}
+
 /// Runs `test` with every calculation of these helpers, and every one a
 /// consumer starts itself (`calc::with_engine`), by `engine`, and puts the
 /// port back afterwards, also when `test` fails. By the own core
