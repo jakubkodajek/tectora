@@ -134,9 +134,18 @@ impl Grid {
 
     /// In their order, every box that may reach `m`, and some that do not.
     pub(crate) fn near(&self, m: &[f64; 4]) -> Vec<usize> {
+        let mut out = Vec::new();
+        self.near_into(m, &mut out);
+        out
+    }
+
+    /// `near` into `out`, whatever it held before.
+    pub(crate) fn near_into(&self, m: &[f64; 4], out: &mut Vec<usize>) {
+        out.clear();
         let Some((x0, y0, x1, y1)) = Self::squares(m) else {
             crate::work::tick(self.len);
-            return (0..self.len).collect();
+            out.extend(0..self.len);
+            return;
         };
         if self.len <= FEW {
             crate::work::tick(self.len);
@@ -145,13 +154,14 @@ impl Grid {
             } else {
                 (x0, y0, x1, y1)
             };
-            return (0..)
-                .zip(&self.few)
-                .filter(|(_, b)| b.0 <= x1 && x0 <= b.2 && b.1 <= y1 && y0 <= b.3)
-                .map(|(i, _)| i)
-                .collect();
+            out.extend(
+                (0..)
+                    .zip(&self.few)
+                    .filter(|(_, b)| b.0 <= x1 && x0 <= b.2 && b.1 <= y1 && y0 <= b.3)
+                    .map(|(i, _)| i),
+            );
+            return;
         }
-        let mut out;
         match &self.cells {
             // Every square filed lies in the window: of the squares asked,
             // only those in it can hold anything.
@@ -173,7 +183,7 @@ impl Grid {
                         n += at(x, y).len();
                     }
                 }
-                out = Vec::with_capacity(n);
+                out.reserve(n);
                 out.extend_from_slice(&self.big);
                 for x in xs {
                     for y in ys.clone() {
@@ -182,7 +192,7 @@ impl Grid {
                 }
             }
             Squares::Hashed(cells) => {
-                out = self.big.clone();
+                out.extend_from_slice(&self.big);
                 for x in x0..=x1 {
                     for y in y0..=y1 {
                         if let Some(list) = cells.get(&(x, y)) {
@@ -195,7 +205,6 @@ impl Grid {
         crate::work::tick(out.len() + ((x1 - x0 + 1) * (y1 - y0 + 1)).max(0) as usize);
         out.sort_unstable();
         out.dedup();
-        out
     }
 }
 

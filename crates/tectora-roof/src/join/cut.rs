@@ -10,7 +10,7 @@ use crate::predicates::POINT_EPS_X16;
 use crate::predicates::{DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2, flat, signed_area};
 use crate::roof::{Line, LineKind, RoofError};
 
-use super::hidden::{Filed, Hiders, Surface, on_a_roof, seen, sheets};
+use super::hidden::{Filed, Hiders, Kept, Surface, on_a_roof, seen, sheets};
 use super::pairs::{lying_on_each_other, once, one_as_built, side_by_side, without_stretches};
 use super::prepare::{Part, above_host, one_plane_measured_square, overhangs_meet, within};
 use super::strips::{
@@ -490,8 +490,17 @@ fn met_lines(
     let mut met_whole: Vec<Named> = Vec::new();
     // For every line of `met`: the faces it is a line of.
     let mut met_faces: Vec<Vec<(usize, usize)>> = Vec::new();
+    let mut kept = Kept::default();
     for (a, fi, other, line, whole, met_face) in found {
-        for (s, t) in seen(by, line, &[*a, *other], usize::MAX, &[], Some((*a, *fi))) {
+        for (s, t) in seen(
+            by,
+            &mut kept,
+            line,
+            &[*a, *other],
+            usize::MAX,
+            &[],
+            Some((*a, *fi)),
+        ) {
             met.push(JoinedLine {
                 part: *a.min(other),
                 line: stretch(line, s, t),
@@ -523,6 +532,7 @@ fn own_lines(
     let mut own: Vec<JoinedLine> = Vec::new();
     // The one face beside each of them, where it has one.
     let mut own_face: Vec<Option<usize>> = Vec::new();
+    let mut kept = Kept::default();
     for (a, b) in buildings.iter().enumerate() {
         for l in &b.roof.lines {
             crate::work::tick(b.roof.faces.len());
@@ -535,7 +545,7 @@ fn own_lines(
                 .filter(|(_, f)| l.walls.contains(&Some(f.wall)))
                 .map(|(i, _)| i)
                 .collect();
-            let shown = seen(by, l, &[a], a, &mine, None);
+            let shown = seen(by, &mut kept, l, &[a], a, &mine, None);
             // Where a strip taken out of one of its faces had it on its
             // side and nothing else shows it: on the edge of the face
             // beyond the strip.
@@ -564,7 +574,7 @@ fn own_lines(
             }
             let mut each = vec![(l.clone(), shown)];
             for m in moved {
-                let shown = seen(by, &m, &[a], a, &mine, None);
+                let shown = seen(by, &mut kept, &m, &[a], a, &mine, None);
                 each.push((m, shown));
             }
             for (l, shown) in &each {
@@ -846,12 +856,12 @@ fn cutters_of(
     // buildings from eaves at two heights each runs on under
     // the other to that building's wall.
     let over = |pb: &Part| -> Vec<Poly> {
-        let mut all = pb.solid[gi].clone();
+        let mut all = pb.solid(gi).to_vec();
         if overhangs_meet(pa, fi, pb, gi) {
             all.extend(
-                pa.strip[fi]
+                pa.strip(fi)
                     .iter()
-                    .flat_map(|t| pb.strip[gi].iter().map(move |c| common(t, c)))
+                    .flat_map(|t| pb.strip(gi).iter().map(move |c| common(t, c)))
                     .filter(|r| !r.is_empty()),
             );
         }

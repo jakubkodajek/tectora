@@ -609,3 +609,118 @@ fn lines_are_paired_as_the_sweep_paired_them() {
         assert_eq!(got, want, "round {round}: {spans:?}");
     }
 }
+
+/// MODEL-018 to MODEL-020: a join that takes the faces an earlier join of
+/// the same parts cut gives, bit for bit, what a join that cuts them anew
+/// gives, whatever blocks and dormers came between: a gable roof 12 x 8 m
+/// with a lower one across its end, two dormers, a chimney and an opening.
+#[test]
+fn faces_cut_by_an_earlier_join_are_those_cut_anew() {
+    use crate::profile::{Knot, Profile};
+    let walls = |corners: &[(f64, f64, f64)], eave: f64| -> Vec<Wall> {
+        let n = corners.len();
+        (0..n)
+            .map(|i| {
+                let ((x, y, pitch), (u, v, _)) = (corners[i], corners[(i + 1) % n]);
+                let sloped = pitch < 90.0;
+                Wall {
+                    a: V2::new(x, y),
+                    b: V2::new(u, v),
+                    overhang: if sloped { 0.5 } else { 0.0 },
+                    profile: if sloped {
+                        Profile::new(vec![Knot {
+                            z: eave,
+                            slope: 1.0 / f64::to_radians(pitch).tan(),
+                        }])
+                        .expect("a profile")
+                    } else {
+                        Profile::vertical()
+                    },
+                    yields: false,
+                    eave_wall: sloped,
+                    direction: None,
+                }
+            })
+            .collect()
+    };
+    let house = |x: f64, y: f64, w: f64, h: f64, eave: f64| {
+        walls(
+            &[
+                (x, y, 40.0),
+                (x + w, y, 90.0),
+                (x + w, y + h, 40.0),
+                (x, y + h, 90.0),
+            ],
+            eave,
+        )
+    };
+    let dormer = |x: f64, y: f64| {
+        walls(
+            &[
+                (x, y, 90.0),
+                (x + 1.5, y, 30.0),
+                (x + 1.5, y + 3.0, 90.0),
+                (x, y + 3.0, 30.0),
+            ],
+            4.5,
+        )
+    };
+    let all = [
+        house(0.0, 0.0, 12.0, 8.0, 3.0),
+        house(10.0, 2.0, 6.0, 4.0, 2.5),
+        dormer(3.0, 0.5),
+        dormer(6.0, 0.5),
+    ];
+    let roofs = all
+        .each_ref()
+        .map(|w| crate::roof::roof(w).expect("a roof"));
+    let buildings = [0, 1].map(|k| Building {
+        walls: &all[k],
+        roof: &roofs[k],
+    });
+    let t = f64::to_radians(40.0).tan();
+    let dormers = [2, 3].map(|k| Dormer {
+        walls: &all[k],
+        roof: &roofs[k],
+        host: [0.0, t, 3.0 + 0.5 * t],
+    });
+    let square = |x: f64, y: f64| {
+        [(0.0, 0.0), (0.8, 0.0), (0.8, 0.8), (0.0, 0.8)].map(|(u, v)| V2::new(x + u, y + v))
+    };
+    let (chimney, opening) = (square(8.5, 3.6), square(2.0, 5.0));
+    let blocks = [
+        Block {
+            outline: &chimney,
+            kind: BlockKind::Chimney,
+        },
+        Block {
+            outline: &opening,
+            kind: BlockKind::Opening,
+        },
+    ];
+    let mut joiner = Joiner::new(&buildings);
+    // Dormers and blocks of every join, one after the other.
+    for (d, b) in [
+        (0..0, 0),
+        (0..0, 2),
+        (0..2, 0),
+        (0..2, 0),
+        (0..2, 2),
+        (0..2, 1),
+        (0..1, 1),
+        (1..2, 1),
+        (1..2, 0),
+        (0..1, 0),
+        (0..0, 0),
+        (0..2, 2),
+    ] {
+        let (d, blocks) = (&dormers[d], &blocks[..b]);
+        let got = joiner.join(d, blocks).expect("a join");
+        let anew = join_all(&buildings, d, blocks).expect("a join");
+        assert_eq!(format!("{got:?}"), format!("{anew:?}"), "{} {b}", d.len());
+        assert_eq!(got.taken.is_empty(), b == 0);
+    }
+    let with = join_all(&buildings, &dormers, &[]).expect("a join");
+    let bare = join_all(&buildings, &[], &[]).expect("a join");
+    assert!(with.pieces.iter().any(|p| p.part >= 2) && with != bare);
+}

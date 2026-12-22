@@ -247,6 +247,7 @@ pub(crate) fn common(a: &Poly, b: &Poly) -> Poly {
 
 /// A convex polygon with its box and sides found once, for `common` of
 /// many outlines with it.
+#[derive(Default)]
 pub(crate) struct Convex {
     poly: Poly,
     span: [f64; 4],
@@ -254,12 +255,14 @@ pub(crate) struct Convex {
 }
 
 impl Convex {
-    pub(crate) fn new(poly: Poly) -> Self {
-        Convex {
-            span: span(&poly),
-            sides: sides(&poly),
-            poly,
-        }
+    /// Makes it the polygon of `corners`, its sides cuts that are no line.
+    pub(crate) fn set(&mut self, corners: [V2; 4]) {
+        self.poly.clear();
+        self.poly.extend(corners.map(|q| (q, Tag::Inner)));
+        self.span = span(&self.poly);
+        self.sides.clear();
+        self.sides
+            .extend((0..self.poly.len()).map(|i| side(&self.poly, i)));
     }
 
     /// `common(a, b)` of `b` this polygon, for an `a` with the box

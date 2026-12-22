@@ -3,7 +3,7 @@
 
 use crate::geom::boxes::{apart, boxed};
 use crate::geom::grid::Grid;
-use crate::geom::poly::{Convex, Plane, Poly, Scratch, Tag, Where, locate};
+use crate::geom::poly::{Convex, Plane, Poly, Scratch, Where, locate};
 use crate::predicates::{
     BESIDE_EPS, DRAWN_EPS, FLAT_GRADE, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2,
 };
@@ -274,12 +274,47 @@ struct Probe<'a> {
 
 /// What reaches the line's box: the buildings, holes and pieces filed near
 /// it, the pieces of the line's plane among them and those planes.
+#[derive(Default)]
 struct Near<'a> {
     parts: Vec<usize>,
     holes: Vec<usize>,
     /// The pieces in the line's plane, as drawn, with their boxes.
     pieces: Vec<(&'a Surface, [f64; 4])>,
     planes: Vec<Plane>,
+}
+
+/// What [`seen`] finds along a line, kept from line to line to save the
+/// allocations: every list is emptied before it is filled.
+#[derive(Default)]
+pub(super) struct Kept<'a> {
+    cuts: Vec<f64>,
+    near: Near<'a>,
+    /// The pieces filed near the line, and of them those in its plane.
+    filed: Vec<usize>,
+    mine_near: Vec<(usize, usize)>,
+    /// Of every sheet: the line lies in its plane.
+    within: Vec<bool>,
+    band: Band,
+    /// Whether each piece near the line lies just beside the point, to
+    /// its left and to its right.
+    asked: Vec<[std::cell::Cell<Option<bool>>; 2]>,
+    /// Where a point is on each face of a building.
+    ats: Vec<Where>,
+}
+
+/// What [`roofed_beside`] finds and keeps.
+#[derive(Default)]
+struct Band {
+    /// The stretches where the roof lies beside the line.
+    roofed: Vec<(f64, f64)>,
+    convex: Convex,
+    scratch: Scratch,
+    /// The stretches of the band, and those where the roof reaches across
+    /// it (its far side); the runs of the first, and of one run the second.
+    runs: Vec<(f64, f64)>,
+    far: Vec<(f64, f64)>,
+    merged: Vec<(f64, f64)>,
+    wide: Vec<(f64, f64)>,
 }
 
 /// A point on the line: in plan, its height, and whether it lies on an
@@ -302,8 +337,9 @@ struct Spot {
 /// A building whose roof over a point is one plane as drawn with a face of
 /// the line's own (`mine` of `me`, or `face`, the face whose end on another
 /// building the line is) hides none of it there (MODEL-018).
-pub(super) fn seen(
-    by: &Hiders<'_>,
+pub(super) fn seen<'a>(
+    by: &Hiders<'a>,
+    kept: &mut Kept<'a>,
     l: &Line,
     skip: &[usize],
     me: usize,
@@ -331,18 +367,24 @@ pub(super) fn seen(
         mine,
         face,
     };
-    let (mut cuts, nr) = crossings(by, &q);
-    let roofed = roofed_beside(&q, &nr.pieces);
+    crossings(by, &q, kept);
+    let Kept {
+        cuts,
+        near: nr,
+        band,
+        asked,
+        ats,
+        ..
+    } = kept;
+    roofed_beside(&q, &nr.pieces, band);
     cuts.retain(|t| t.is_finite() && *t >= 0.0 && *t <= 1.0);
     cuts.sort_by(f64::total_cmp);
     let mut out: Vec<(f64, f64)> = Vec::new();
-    // Whether each piece near the line lies just beside the point, to
-    // its left and to its right: asked once at each point, and only of a
-    // piece whose box the point beside the line is in or near.
-    let asked: Vec<[std::cell::Cell<Option<bool>>; 2]> =
-        nr.pieces.iter().map(|_| Default::default()).collect();
-    // Where a point is on each face of a building.
-    let mut ats: Vec<Where> = Vec::new();
+    // Whether each piece near the line lies just beside the point: asked
+    // once at each point, and only of a piece whose box the point beside
+    // the line is in or near.
+    asked.clear();
+    asked.resize_with(nr.pieces.len(), Default::default);
     for w in cuts.windows(2) {
         let (s, t) = (w[0], w[1]);
         if (t - s) * len3 <= POINT_EPS {
@@ -352,7 +394,7 @@ pub(super) fn seen(
         // the buildings, a few of them of every pair.
         crate::work::tick(nr.parts.len() + nr.pieces.len() * (1 + nr.planes.len()));
         let m = 0.5 * (s + t);
-        if hidden_at(by, &q, &nr, &roofed, &asked, &mut ats, m) {
+        if hidden_at(by, &q, nr, &band.roofed, asked, ats, m) {
             continue;
         }
         match out.last_mut() {
@@ -364,8 +406,8 @@ pub(super) fn seen(
 }
 
 /// Where along the line `q` anything changes that `seen` asks (0 to 1
-/// along it), with what reaches the line's box.
-fn crossings<'a>(by: &Hiders<'a>, q: &Probe<'_>) -> (Vec<f64>, Near<'a>) {
+/// along it), with what reaches the line's box, into `kept`.
+fn crossings<'a>(by: &Hiders<'a>, q: &Probe<'_>, kept: &mut Kept<'a>) {
     let Hiders {
         parts,
         holes,
@@ -383,7 +425,21 @@ fn crossings<'a>(by: &Hiders<'a>, q: &Probe<'_>) -> (Vec<f64>, Near<'a>) {
         me,
         ..
     } = *q;
-    let mut cuts = Vec::with_capacity(64);
+    let Kept {
+        cuts,
+        near:
+            Near {
+                parts: my_parts,
+                holes: my_holes,
+                pieces: near,
+                planes,
+            },
+        filed: my_pieces,
+        mine_near,
+        within,
+        ..
+    } = kept;
+    cuts.clear();
     cuts.extend([0.0, 1.0]);
     let cross = |cuts: &mut Vec<f64>, poly: &[V2]| {
         let n = poly.len();
@@ -392,7 +448,7 @@ fn crossings<'a>(by: &Hiders<'a>, q: &Probe<'_>) -> (Vec<f64>, Near<'a>) {
             let (a, b) = (poly[i], poly[(i + 1) % n]);
             let e = b - a;
             let det = d.cross(e);
-            if runs_along(p0, d, a, b) {
+            if runs_along_by(p0, d, dlen, a, b) {
                 // Along the side: its ends are where anything changes.
                 if dlen > POINT_EPS {
                     for q in [a, b] {
@@ -415,23 +471,23 @@ fn crossings<'a>(by: &Hiders<'a>, q: &Probe<'_>) -> (Vec<f64>, Near<'a>) {
     let span = [lo.x, lo.y, hi.x, hi.y];
     // Only the buildings, holes and pieces filed near the line's box can
     // reach it: what lies farther off changes nothing along it.
-    let my_parts = filed.parts.near(&span);
-    let my_holes = filed.holes.near(&span);
-    let my_pieces = filed.pieces.near(&span);
+    filed.parts.near_into(&span, my_parts);
+    filed.holes.near_into(&span, my_holes);
+    filed.pieces.near_into(&span, my_pieces);
     crate::work::tick(sheets.len());
-    for &b in &my_parts {
+    for &b in &*my_parts {
         let Some(pb) = parts.get(b) else { continue };
         if skip.contains(&b) || !reaches(&pb.around) {
             continue;
         }
-        cross(&mut cuts, &pb.walls);
-        cross(&mut cuts, &pb.eaves);
+        cross(cuts, &pb.walls);
+        cross(cuts, &pb.eaves);
         for ((plan, plane), m) in pb.faces.iter().zip(&pb.boxes) {
             crate::work::tick(1);
             if !reaches(m) {
                 continue;
             }
-            cross(&mut cuts, plan);
+            cross(cuts, plan);
             // Where the line passes through the plane.
             let (h0, h1) = (l.a[2] - plane.at(p0), l.b[2] - plane.at(p1));
             cuts.extend(through(h0, h1));
@@ -439,50 +495,47 @@ fn crossings<'a>(by: &Hiders<'a>, q: &Probe<'_>) -> (Vec<f64>, Near<'a>) {
     }
     for hole in my_holes.iter().filter_map(|&k| holes.get(k)) {
         if reaches(&boxed(hole)) {
-            cross(&mut cuts, hole);
+            cross(cuts, hole);
         }
     }
     // The pieces of the joined roof whose plane the line lies in, as
     // drawn: a step of `DRAWN_EPS` between two faces is not built.
     // Asked once of each plane: what is asked of a plane below depends
     // on nothing else.
-    let within: Vec<bool> = sheets
-        .iter()
-        .map(|sheet| {
-            let (plane, by) = (&sheet.plane, sheet.drawn);
-            (plane.at(p0) - l.a[2]).abs() <= by && (plane.at(p1) - l.b[2]).abs() <= by
-        })
-        .collect();
-    let planes: Vec<Plane> = sheets
-        .iter()
-        .zip(&within)
-        .filter(|(_, w)| **w)
-        .map(|(sheet, _)| sheet.plane)
-        .collect();
+    within.clear();
+    planes.clear();
+    for sheet in sheets {
+        let (plane, by) = (&sheet.plane, sheet.drawn);
+        let lies = (plane.at(p0) - l.a[2]).abs() <= by && (plane.at(p1) - l.b[2]).abs() <= by;
+        within.push(lies);
+        if lies {
+            planes.push(*plane);
+        }
+    }
     // Of those pieces, the ones a point on the line or just beside it can
     // lie in: their box reaches the line's box. By sheet, and in a sheet
     // in their order.
-    let mut mine_near: Vec<(usize, usize)> = my_pieces
-        .iter()
-        .filter_map(|&i| {
-            let k = *filed.sheet_of.get(i)?;
-            (*within.get(k)? && reaches(&surface.get(i)?.span)).then_some((k, i))
-        })
-        .collect();
+    mine_near.clear();
+    mine_near.extend(my_pieces.iter().filter_map(|&i| {
+        let k = *filed.sheet_of.get(i)?;
+        (*within.get(k)? && reaches(&surface.get(i)?.span)).then_some((k, i))
+    }));
     mine_near.sort_unstable();
-    let near: Vec<(&Surface, [f64; 4])> = mine_near
-        .iter()
-        .map(|&(_, i)| (&surface[i], surface[i].span))
-        .collect();
-    for (piece, _) in &near {
-        cross(&mut cuts, &piece.plan);
+    near.clear();
+    near.extend(
+        mine_near
+            .iter()
+            .map(|&(_, i)| (&surface[i], surface[i].span)),
+    );
+    for (piece, _) in &*near {
+        cross(cuts, &piece.plan);
     }
     // Where another building's face in the line's plane comes within
     // `DRAWN_EPS` of an edge or leaves it: the line moved sideways by
     // that much crosses the face's outline there.
     if is_edge(l.kind) && dlen > POINT_EPS {
         let n = d.left() * (DRAWN_EPS / dlen);
-        for (piece, _) in &near {
+        for (piece, _) in &*near {
             if piece.part == me {
                 continue;
             }
@@ -506,15 +559,6 @@ fn crossings<'a>(by: &Hiders<'a>, q: &Probe<'_>) -> (Vec<f64>, Near<'a>) {
             }
         }
     }
-    (
-        cuts,
-        Near {
-            parts: my_parts,
-            holes: my_holes,
-            pieces: near,
-            planes,
-        },
-    )
 }
 
 // Where along the line the roof in its own plane lies beside it: on
@@ -529,7 +573,7 @@ fn crossings<'a>(by: &Hiders<'a>, q: &Probe<'_>) -> (Vec<f64>, Near<'a>) {
 // the line (1.04 mm of eave went at a corner of 10.65 degrees in one
 // pose). (The ends are no cuts: where the roof beside a line begins or
 // ends a side of a piece crosses it, and a cut there already.)
-fn roofed_beside(q: &Probe<'_>, near: &[(&Surface, [f64; 4])]) -> Vec<(f64, f64)> {
+fn roofed_beside(q: &Probe<'_>, near: &[(&Surface, [f64; 4])], band: &mut Band) {
     let Probe {
         l,
         p0,
@@ -539,61 +583,59 @@ fn roofed_beside(q: &Probe<'_>, near: &[(&Surface, [f64; 4])]) -> Vec<(f64, f64)
         side,
         ..
     } = *q;
-    let mut roofed: Vec<(f64, f64)> = Vec::new();
+    let Band {
+        roofed,
+        convex,
+        scratch,
+        runs,
+        far,
+        merged,
+        wide,
+    } = band;
+    roofed.clear();
     if let Some(n) = side {
         let along = |q: V2| (q - p0).dot(d) / d.dot(d);
-        // The pieces in the line's surface, asked of both bands.
-        let polys: Vec<&(&Surface, [f64; 4])> = near
-            .iter()
-            .filter(|(piece, _)| {
-                let plane = &piece.plane;
-                !((plane.at(p0) - l.a[2]).abs() > SURFACE_EPS
-                    || (plane.at(p1) - l.b[2]).abs() > SURFACE_EPS)
-            })
-            .collect();
-        let mut scratch = Scratch::default();
+        // The pieces in the line's surface.
+        let lies = |piece: &Surface| {
+            let plane = &piece.plane;
+            !((plane.at(p0) - l.a[2]).abs() > SURFACE_EPS
+                || (plane.at(p1) - l.b[2]).abs() > SURFACE_EPS)
+        };
+        if !near.iter().any(|(piece, _)| lies(piece)) {
+            return;
+        }
         for w in [BESIDE_EPS, -BESIDE_EPS] {
-            let band = Convex::new(
-                if w > 0.0 {
-                    vec![p0, p1, p1 + n * w, p0 + n * w]
-                } else {
-                    vec![p0, p0 + n * w, p1 + n * w, p1]
-                }
-                .into_iter()
-                .map(|q| (q, Tag::Inner))
-                .collect(),
-            );
-            // The stretches of the band, and those where the roof reaches
-            // across it (its far side, the line moved by `w`).
-            let mut runs: Vec<(f64, f64)> = Vec::new();
-            let mut far: Vec<(f64, f64)> = Vec::new();
-            for (piece, span) in &polys {
-                let c = band.common(&piece.poly, span, &mut scratch);
+            convex.set(if w > 0.0 {
+                [p0, p1, p1 + n * w, p0 + n * w]
+            } else {
+                [p0, p0 + n * w, p1 + n * w, p1]
+            });
+            runs.clear();
+            far.clear();
+            merged.clear();
+            for (piece, span) in near.iter().filter(|(piece, _)| lies(piece)) {
+                let c = convex.common(&piece.poly, span, scratch);
                 if c.is_empty() {
                     continue;
                 }
-                let span_of = |pts: &mut dyn Iterator<Item = V2>| {
-                    pts.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), q| {
-                        let t = along(q);
-                        (lo.min(t), hi.max(t))
-                    })
-                };
-                runs.push(span_of(&mut c.iter().map(|(q, _)| *q)));
-                // Where the piece meets the band's far side.
-                let edge: Vec<V2> = c
-                    .iter()
-                    .map(|(q, _)| *q)
-                    .filter(|q| (n.dot(*q - p0) - w).abs() <= POINT_EPS_X4)
-                    .collect();
-                if !edge.is_empty() {
-                    far.push(span_of(&mut edge.into_iter()));
+                let none = (f64::INFINITY, f64::NEG_INFINITY);
+                let with = |(lo, hi): (f64, f64), t: f64| (lo.min(t), hi.max(t));
+                // All of it, and where the piece meets the band's far side.
+                let (mut all, mut edge) = (none, None);
+                for (q, _) in c {
+                    let t = along(*q);
+                    all = with(all, t);
+                    if (n.dot(*q - p0) - w).abs() <= POINT_EPS_X4 {
+                        edge = Some(with(edge.unwrap_or(none), t));
+                    }
                 }
+                runs.push(all);
+                far.extend(edge);
             }
             // (Pieces side by side touch to the rounding of their cuts.)
             let gap = POINT_EPS_X8 / len3;
             runs.sort_by(|a, b| a.0.total_cmp(&b.0));
-            let mut merged: Vec<(f64, f64)> = Vec::new();
-            for r in runs {
+            for &r in &*runs {
                 match merged.last_mut() {
                     Some(last) if r.0 <= last.1 + gap => last.1 = last.1.max(r.1),
                     _ => merged.push(r),
@@ -605,8 +647,8 @@ fn roofed_beside(q: &Probe<'_>, near: &[(&Surface, [f64; 4])]) -> Vec<(f64, f64)
             // more than a degree); narrower than that over more is a strip
             // of no roof.
             far.sort_by(|a, b| a.0.total_cmp(&b.0));
-            for r in merged {
-                let mut wide: Vec<(f64, f64)> = Vec::new();
+            for &r in &*merged {
+                wide.clear();
                 for f in far.iter().filter(|f| f.0 <= r.1 + gap && f.1 >= r.0 - gap) {
                     let f = (f.0.max(r.0), f.1.min(r.1));
                     match wide.last_mut() {
@@ -628,7 +670,6 @@ fn roofed_beside(q: &Probe<'_>, near: &[(&Surface, [f64; 4])]) -> Vec<(f64, f64)
             }
         }
     }
-    roofed
 }
 
 /// Whether the point `m` (0 to 1) along the line `q` is hidden, or no
@@ -972,8 +1013,12 @@ fn both_sides(q: &Probe<'_>, p: V2, pb: &Part) -> bool {
 /// `POINT_EPS`), however small its angle with it, since where such a side
 /// would cross the line is rounding noise.
 pub(super) fn runs_along(p0: V2, d: V2, a: V2, b: V2) -> bool {
+    runs_along_by(p0, d, d.len(), a, b)
+}
+
+/// `runs_along` for a `d` known to be `dlen` long.
+fn runs_along_by(p0: V2, d: V2, dlen: f64, a: V2, b: V2) -> bool {
     let e = b - a;
-    let dlen = d.len();
     let on = |q: V2| (q - p0).cross(d).abs() <= POINT_EPS * dlen;
     d.cross(e).abs() <= PARALLEL_EPS * (dlen * e.dot(e).sqrt()).max(POINT_EPS) || (on(a) && on(b))
 }
