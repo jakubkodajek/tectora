@@ -66,6 +66,21 @@ describe("warningText", () => {
     i18n.locale = "cs";
     expect(warningText(kinds[3])).toContain("Střešní okno 1 ");
   });
+  it("names a window larger than its face, whose roof area is right (GEO-005)", () => {
+    const own: RoofWarning = { kind: "cut_exceeds_face", value: 27.34, edges: [0], item: 1 };
+    i18n.locale = "en";
+    expect(warningText(own)).toContain("Roof window 2,");
+    expect(warningText(own)).toContain("27.34 m² larger than the face");
+    expect(warningText(own)).not.toContain("too small");
+    expect(warningText(kinds[0])).toContain("(27.34 m² below zero)");
+    i18n.locale = "cs";
+    expect(warningText(own)).toContain("Střešní okno 2 ");
+    i18n.locale = "sk";
+    expect(warningText(own)).toContain("Strešné okno 2 ");
+    i18n.locale = "de";
+    expect(warningText(own)).toContain("Dachfenster 2 ");
+    i18n.locale = "cs";
+  });
   it("says what Tectora did where the standard calculation stops: cm, m and walls from 1 (TEST-007)", () => {
     const merged: RoofWarning = { kind: "merged_planes", value: 0.0225, edges: [0, 2] };
     const over: RoofWarning = { kind: "plane_over_wall", value: 2.0977, edges: [0, 2] };

@@ -2265,6 +2265,7 @@ by_the_own_core!(
     edge_input_outside_dacad_limits_is_refused,
     set_openings_refuses_a_window_larger_than_its_face,
     an_outline_that_crosses_itself_is_refused_and_listed_as_a_problem,
+    calc_warns_about_a_face_that_lost_more_than_it_has,
     set_openings_refuses_a_chimney_or_opening_without_area,
     calc_warns_about_a_window_on_no_roof_face,
     calc_names_the_parts_a_roof_is_joined_with,

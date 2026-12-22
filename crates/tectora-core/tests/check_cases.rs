@@ -333,6 +333,19 @@ fn a_window_larger_than_its_face_is_reported() {
         height: 9.0,
     });
     let geos = generate_project(&p);
+    if own() {
+        // The own core takes off what lies on the face (MODEL-019), so none
+        // goes negative; the same warning says by how much the window is
+        // larger than its face, 12 x 4/cos 40 m, and names the window.
+        assert!(geos[0].faces.iter().all(|f| f.area > 0.0));
+        let w = &geos[0].warnings;
+        assert_eq!(w.len(), 1, "{w:?}");
+        assert_eq!(w[0].kind, WarningKind::CutExceedsFace);
+        assert_eq!((&w[0].edges[..], w[0].item), (&[0][..], Some(0)));
+        let over = 90.0 - 12.0 * 4.0 / support::cos(40.0);
+        assert!((w[0].value - over).abs() < 1e-6, "{} {over}", w[0].value);
+        return;
+    }
     assert!(geos[0].faces.iter().any(|f| f.area < 0.0));
     let w: Vec<_> = geos[0]
         .warnings
@@ -347,6 +360,66 @@ fn a_window_larger_than_its_face_is_reported() {
         "{}",
         w[0].value
     );
+}
+
+/// GEO-005 by the own core: what counts is each window at its whole size
+/// against its face, here 12 x 4/cos 40 = 62.660 m2, 5.222 m up the slope.
+/// Windows of 9 x 8 and 2 x 2.5 m on it are 14.340 m2 too much together. One
+/// of 10 x 6 m reaches over the ridge and is still no larger than the face.
+/// A chimney of 1 x 1 m takes its 1/cos 40 = 1.305 m2 of the face first. The
+/// first window of the job lies off the roof and the second has no size, so
+/// the index named is the job's own.
+#[test]
+fn windows_larger_than_their_face_by_the_own_core_name_the_largest() {
+    support::by_engine(tectora_core::calc::Engine::Own, windows_over_their_face);
+}
+
+fn windows_over_their_face() {
+    let window = |x: f64, y: f64, width: f64, height: f64| tectora_core::model::RoofWindow {
+        x,
+        y,
+        width,
+        height,
+    };
+    let over = |p: &Project| -> Vec<(Vec<usize>, Option<usize>, f64)> {
+        (generate_project(p)[0].warnings.iter())
+            .filter(|w| w.kind == WarningKind::CutExceedsFace)
+            .map(|w| (w.edges.clone(), w.item, w.value))
+            .collect()
+    };
+    let face = 12.0 * 4.0 / support::cos(40.0);
+    let mut p = plain_gable();
+    p.windows = vec![
+        window(40.0, 40.0, 1.0, 1.0),
+        window(1.0, 1.0, 0.0, 1.0),
+        window(9.8, 0.0, 2.0, 2.5),
+        window(0.0, 0.0, 9.0, 8.0),
+    ];
+    // 72 m2 and 5 m2 for 62.66: both together, named by the larger one.
+    let w = over(&p);
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert_eq!((&w[0].0[..], w[0].1), (&[0][..], Some(3)));
+    assert!((w[0].2 - (77.0 - face)).abs() < 1e-6, "{w:?}");
+    // Reaching over the ridge is not larger than the face.
+    p.windows[3] = window(1.0, 2.0, 10.0, 6.0);
+    p.windows.remove(2);
+    assert_eq!(over(&p), []);
+    // The chimney's share is no longer there for the window: 60 + 1/cos 40
+    // is still less than the face, 62 + 1/cos 40 is more.
+    p.chimneys.push(tectora_core::Chimney {
+        corners: [(11.0, 0.2), (12.0, 0.2), (12.0, 1.2), (11.0, 1.2)]
+            .map(|(x, y)| tectora_core::geom::Point2::new(x, y))
+            .to_vec(),
+        height: 9.0,
+    });
+    p.windows[2] = window(0.5, 0.0, 10.0, 6.0);
+    assert_eq!(over(&p), []);
+    p.windows[2] = window(0.5, 0.0, 10.0, 6.2);
+    let w = over(&p);
+    assert_eq!(w.len(), 1, "{w:?}");
+    let want = 62.0 + 1.0 / support::cos(40.0) - face;
+    assert!((w[0].2 - want).abs() < 1e-6, "{w:?} {want}");
+    assert_eq!(w[0].1, Some(2));
 }
 
 #[test]
@@ -1598,6 +1671,10 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
         "is by the own core already",
     ),
     (
+        "windows_larger_than_their_face_by_the_own_core_name_the_largest",
+        "is by the own core already",
+    ),
+    (
         "hips_outside_the_building",
         "a faulty roof of the port (DEV-002); goes with the port. By the own core: `the_faulty_roofs_are_sound_by_the_own_core`",
     ),
@@ -1634,10 +1711,6 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
         "the port path's retry budget (DEP-005); goes with the port",
     ),
     (
-        "a_window_larger_than_its_face_is_reported",
-        "open: the own core takes off what lies on the face (MODEL-019), so no face goes negative and nothing says that the window is larger than its face, while the list export books it whole (GEO-009)",
-    ),
-    (
         "walls_a_tenth_of_a_degree_apart_are_in_line",
         "open: the own core refuses the building with its corner 2 mm out of line (NotCovered, Overhang: the roof is above a wall's own plane over its wall line), where it gives 146.467 m2 in line, and no warning names the walls",
     ),
@@ -1658,6 +1731,7 @@ by_the_own_core!(
     stepped_overhang_is_sound,
     joined_roofs_may_run_on_to_the_other_building,
     a_building_inside_another_is_reported_as_covered,
+    a_window_larger_than_its_face_is_reported,
     a_window_that_fits_its_face_is_no_warning,
     joined_rows_whose_cut_exceeds_a_face_are_reported,
     a_face_touching_or_folding_over_itself_is_refused_and_warned_about = super::manual_face_crossing::a_face_touching_or_folding_over_itself_is_refused_and_warned_about,

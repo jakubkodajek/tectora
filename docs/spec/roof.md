@@ -134,12 +134,18 @@ A face whose deductions exceed it carries `CutExceedsFace`. Whether a
 deduction may exceed its face at all, and whether a negative building total
 may be shown as a complete result, is not decided (`OPEN-007`). By
 Tectora's own core no face goes below zero, because a window deducts only
-what of it lies on its face (`MODEL-019`), so nothing is to be warned about.
+what of it lies on its face (`MODEL-019`). It carries the same warning where
+the windows of a face, each at its whole `width x height`, are larger than
+what the face has beside its other cuts, by the area by which they are:
+such a window is a typing error, and the price-sheet list books it whole
+(`GEO-009`). The warning then names the largest of those windows.
 
 - Status: enforced
 - Kind: invariant
 - Source: first principles
 - Oracle: `crates/tectora-core/tests/properties.rs::a_negative_face_area_always_carries_cut_exceeds_face`
+- Oracle: `crates/tectora-core/tests/check_cases.rs::a_window_larger_than_its_face_is_reported`
+- Oracle: `crates/tectora-core/tests/check_cases.rs::windows_larger_than_their_face_by_the_own_core_name_the_largest`
 
 ### GEO-006 Objects only remove area
 

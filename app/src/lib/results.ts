@@ -48,6 +48,11 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
     case "chimney_off_roof":
     case "opening_off_roof":
       return t(`res.warn.${w.kind}`, { n: (w.item ?? 0) + 1 });
+    case "cut_exceeds_face":
+      // The own core names the window and takes off only what lies on the face (GEO-005).
+      return w.item != null
+        ? t("res.warn.cut_exceeds_face_window", { n: w.item + 1, v: num(w.value) })
+        : t("res.warn.cut_exceeds_face", { v: num(w.value) });
     case "manual_face_crosses":
       return t("res.warn.manual_face_crosses", { n: (w.face ?? 0) + 1 });
     case "manual_face_too_few_corners":

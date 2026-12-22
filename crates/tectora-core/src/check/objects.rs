@@ -201,6 +201,70 @@ pub(super) fn off_roof_objects(
     out
 }
 
+/// [`WarningKind::CutExceedsFace`] for the roofs of the own core, as
+/// `(part, warning)`: the windows of a face, each at its whole
+/// `width × height` as the price-sheet list books it, are larger than what
+/// the face has left beside its other cuts (GEO-005). The face itself loses
+/// only what lies on it (MODEL-019), so its area says nothing of it. Names
+/// the largest window of those faces (index into `project.windows`).
+pub(crate) fn windows_over_faces(
+    project: &crate::Project,
+    geos: &[RoofGeometry],
+) -> Vec<(usize, RoofWarning)> {
+    let mut out = Vec::new();
+    for (part, geo) in geos.iter().enumerate() {
+        if geo.calculated_by != crate::calc::Engine::Own || geo.error.is_some() {
+            continue;
+        }
+        // What of each window was taken off, listed in the windows' order.
+        let taken = (geo.openings.iter())
+            .filter(|o| o.kind == crate::result::OpeningKind::Window)
+            .map(|o| o.area);
+        // What each face has left with its windows taken whole.
+        let mut left: Vec<f64> = geo.faces.iter().map(|f| f.area).collect();
+        for (cut, taken) in geo.window_cuts.iter().zip(taken) {
+            if let Some(a) = left.get_mut(cut.face) {
+                *a -= cut.width * cut.height - taken;
+            }
+        }
+        let over = |k: usize| left.get(k).is_some_and(|a| *a < -OVERCUT_TOL);
+        let Some(largest) = (geo.window_cuts.iter())
+            .filter(|c| over(c.face))
+            .max_by(|a, b| (a.width * a.height).total_cmp(&(b.width * b.height)))
+        else {
+            continue;
+        };
+        let mut edges: Vec<usize> = (geo.faces.iter().enumerate())
+            .filter(|(k, f)| over(*k) && f.edge != usize::MAX)
+            .map(|(_, f)| f.edge)
+            .collect();
+        edges.sort_unstable();
+        edges.dedup();
+        // A cut does not say which window it is: the one of its size on that
+        // face, or the first of its size.
+        let same = |w: &crate::RoofWindow| w.width == largest.width && w.height == largest.height;
+        let on_face = |w: &crate::RoofWindow| {
+            crate::planar::window_face(geos, w) == Some((part, largest.face))
+        };
+        let item = (project.windows.iter())
+            .position(|w| same(w) && on_face(w))
+            .or_else(|| project.windows.iter().position(same));
+        let missing = (left.iter())
+            .filter(|a| **a < -OVERCUT_TOL)
+            .map(|a| -a)
+            .sum();
+        out.push((
+            part,
+            RoofWarning {
+                edges,
+                item,
+                ..RoofWarning::new(WarningKind::CutExceedsFace, missing)
+            },
+        ));
+    }
+    out
+}
+
 /// [`WarningKind::DormerAboveRoof`] where a dormer face (no wall of the
 /// building) reaches above every face of the building's own roof.
 pub(crate) fn dormer_above_roof(geo: &RoofGeometry) -> Option<RoofWarning> {

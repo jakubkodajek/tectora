@@ -1642,8 +1642,9 @@ fn overcut_project() -> impl Strategy<Value = Project> {
 /// behaviour `cut_exceeds_face` documents, and its generator never draws a
 /// window larger than a face, so it passes and guards nothing). The run
 /// must draw negative faces, or it would guard nothing either. By the own
-/// core no face is below zero (MODEL-019), and the run must draw windows
-/// larger than their face.
+/// core no face is below zero (MODEL-019); the warning is there exactly when
+/// the windows of a face at their whole size are larger than what the face
+/// has beside its other cuts (GEO-005), and the run must draw such windows.
 #[test]
 fn a_negative_face_area_always_carries_cut_exceeds_face() {
     use std::cell::Cell;
@@ -1655,8 +1656,16 @@ fn a_negative_face_area_always_carries_cut_exceeds_face() {
         let geos = run(&p).map_err(|e| fail(&p, e))?;
         if support::engine() == tectora_core::calc::Engine::Own {
             // A window larger than its face takes what lies on the face
-            // (MODEL-019): no face goes below zero and none is warned about.
+            // (MODEL-019): no face goes below zero, and the window is
+            // warned about (GEO-005).
             for (i, g) in geos.iter().enumerate() {
+                // What the face would have with its windows taken whole.
+                let mut left: Vec<f64> = g.faces.iter().map(|f| f.area).collect();
+                let taken = (g.openings.iter())
+                    .filter(|o| o.kind == tectora_core::roof::OpeningKind::Window);
+                for (w, o) in g.window_cuts.iter().zip(taken) {
+                    left[w.face] += o.area - w.width * w.height;
+                }
                 for (k, f) in g.faces.iter().enumerate() {
                     prop_assert!(
                         f.area >= -1e-9,
@@ -1668,16 +1677,39 @@ fn a_negative_face_area_always_carries_cut_exceeds_face() {
                         .filter(|w| w.face == k)
                         .map(|w| w.width * w.height)
                         .sum();
-                    if windows > f.area + f.deducted {
+                    if windows > f.area + f.deducted + OVERCUT_TOL {
                         negative.set(negative.get() + 1);
+                        prop_assert!(left[k] < -OVERCUT_TOL, "part {i} face {k}: {}", left[k]);
                     }
                 }
-                prop_assert!(
-                    (g.warnings.iter()).all(|w| w.kind != WarningKind::CutExceedsFace),
-                    "part {i}: {:?}\n{}",
+                let missing: f64 = (left.iter().filter(|a| **a < -OVERCUT_TOL))
+                    .map(|a| -a)
+                    .sum();
+                let warned: Vec<_> = (g.warnings.iter())
+                    .filter(|w| w.kind == WarningKind::CutExceedsFace)
+                    .collect();
+                prop_assert_eq!(
+                    warned.len(),
+                    usize::from(missing > 0.0),
+                    "part {}: {:?}, {} m2\n{}",
+                    i,
                     g.warnings,
+                    missing,
                     describe(&p)
                 );
+                for w in warned {
+                    prop_assert!((w.value - missing).abs() < 1e-9, "{w:?}, {missing}");
+                    prop_assert!(w.item.is_some_and(|k| k < p.windows.len()), "{w:?}");
+                    for (k, f) in g.faces.iter().enumerate() {
+                        prop_assert!(
+                            left[k] >= -OVERCUT_TOL
+                                || f.edge == usize::MAX
+                                || w.edges.contains(&f.edge),
+                            "part {i}: wall {} not named in {w:?}",
+                            f.edge
+                        );
+                    }
+                }
             }
             return Ok(());
         }

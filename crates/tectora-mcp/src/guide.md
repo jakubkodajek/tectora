@@ -809,7 +809,9 @@ dormers, move or delete the one that stops it, and calculate again.
 `covered`: the part has no roof
 of its own because another part covers it; move or delete one of them.
 `cut_exceeds_face`: a face lost more than it has (a window larger than its
-face, or joined buildings), so the area is too small.
+face, or joined buildings), so the area is too small. With `item`, that
+roof window (0-based) is larger than its face and the area is right, but the
+price-sheet list would book the window whole: correct its size.
 `manual_face_crosses`: the hand-drawn face `face` (0-based) has an outline
 that crosses itself, so its area is the difference of its two lobes; ask
 the user and set it again with its corners in order (in a job without a

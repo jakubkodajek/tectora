@@ -99,10 +99,6 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
         "the departures above the port (DEP-003); the own core needs none",
     ),
     (
-        "core_tools::calc_warns_about_a_face_that_lost_more_than_it_has",
-        "DACAD books a window larger than its face below zero; the own core deducts what lies on the face (MODEL-019)",
-    ),
-    (
         "own_consumers::every_tool_that_reads_a_result_shows_the_figures_of_an_own_roof",
         "is by the own core already",
     ),

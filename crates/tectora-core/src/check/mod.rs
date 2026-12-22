@@ -80,7 +80,10 @@ pub enum WarningKind {
     /// face it sits on does it (its `width × height` is deducted as DACAD
     /// deducts it), and so does the cut of joined roofs where it exceeds
     /// a face. `edges`: the walls of those faces (dormer faces name
-    /// none). `value`: the area missing below zero, summed, m².
+    /// none). `value`: the area missing below zero, summed, m². The own core
+    /// deducts of a window what lies on its face, so none is negative there:
+    /// the warning then has `item`, the largest window of those faces, and
+    /// `value` is what would be missing with the windows taken whole.
     CutExceedsFace,
     /// A dormer sits on no roof face (placed beside the roof or moved off
     /// it): it is left out of the calculation, so its area, lines and

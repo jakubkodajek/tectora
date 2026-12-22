@@ -275,6 +275,12 @@ pub(crate) fn generate_project_by(
         w.item = w.item.map(|i| kept.get(i).copied().unwrap_or(i));
         geos[part].warnings.push(w);
     }
+    // Windows larger than their face, which the own core cuts to it
+    // (GEO-005): said, the result unchanged.
+    for (part, mut w) in crate::check::windows_over_faces(&clean, &geos) {
+        w.item = w.item.map(|i| ids.windows.get(i).copied().unwrap_or(i));
+        geos[part].warnings.push(w);
+    }
     // Objects lying on top of each other: said, each still deducted.
     for (part, w) in crate::check::overlapping_objects(&clean, &geos) {
         geos[part].warnings.push(w);

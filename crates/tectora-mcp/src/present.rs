@@ -151,10 +151,16 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
             w.value * 100.0
         ),
         WarningKind::Covered => "no face of this part's roof is left after joining it with the other parts: another part covers it (a building drawn inside or on top of another); move or delete one of them".to_string(),
-        WarningKind::CutExceedsFace => format!(
-            "more is deducted from a roof face than the face has ({:.2} m2 below zero), so the roof area is too small: usually a roof window larger than its face (cm typed as m, width and height swapped) or joined buildings; check the windows and the joins",
-            w.value
-        ),
+        WarningKind::CutExceedsFace => match w.item {
+            Some(i) => format!(
+                "roof window {i} (0-based), alone or with the other windows on its roof face, is {:.2} m2 larger than the face; only what lies on the face is taken off the roof area, but the price-sheet list books windows whole; check the window's size (cm typed as m, width and height swapped)",
+                w.value
+            ),
+            None => format!(
+                "more is deducted from a roof face than the face has ({:.2} m2 below zero), so the roof area is too small: usually a roof window larger than its face (cm typed as m, width and height swapped) or joined buildings; check the windows and the joins",
+                w.value
+            ),
+        },
         WarningKind::DormerOffRoof => format!(
             "dormer {} (0-based) sits on no roof face, so it is left out of the result (no area, lines or material); move it onto the roof or delete it",
             w.dormer.unwrap_or(0)

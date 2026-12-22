@@ -745,8 +745,8 @@ fn windows_larger_than_their_face_on_a_departed_roof_keep_the_roof_and_warn() {
     assert!(geo.error.is_none(), "{:?}", geo.error);
     if engine() == Engine::Own {
         // The own core deducts of a window what lies on its face
-        // (MODEL-019): no face goes below zero, so nothing is to be
-        // warned about, and the roof is the bare one less those pieces.
+        // (MODEL-019): no face goes below zero, and the roof is the bare
+        // one less those pieces.
         let bare = &generate_project(&joined_break_half_hip())[0];
         let area =
             |g: &tectora_core::roof::RoofGeometry| -> f64 { g.faces.iter().map(|f| f.area).sum() };
