@@ -1641,7 +1641,9 @@ fn overcut_project() -> impl Strategy<Value = Project> {
 /// `face_areas_are_not_negative` meant to guard (it forbids the DACAD
 /// behaviour `cut_exceeds_face` documents, and its generator never draws a
 /// window larger than a face, so it passes and guards nothing). The run
-/// must draw negative faces, or it would guard nothing either.
+/// must draw negative faces, or it would guard nothing either. By the own
+/// core no face is below zero (MODEL-019), and the run must draw windows
+/// larger than their face.
 #[test]
 fn a_negative_face_area_always_carries_cut_exceeds_face() {
     use std::cell::Cell;
@@ -1651,6 +1653,34 @@ fn a_negative_face_area_always_carries_cut_exceeds_face() {
     let negative = Cell::new(0usize);
     let result = runner.run(&overcut_project(), |p| {
         let geos = run(&p).map_err(|e| fail(&p, e))?;
+        if support::engine() == tectora_core::calc::Engine::Own {
+            // A window larger than its face takes what lies on the face
+            // (MODEL-019): no face goes below zero and none is warned about.
+            for (i, g) in geos.iter().enumerate() {
+                for (k, f) in g.faces.iter().enumerate() {
+                    prop_assert!(
+                        f.area >= -1e-9,
+                        "part {i} face {k}: {}\n{}",
+                        f.area,
+                        describe(&p)
+                    );
+                    let windows: f64 = (g.window_cuts.iter())
+                        .filter(|w| w.face == k)
+                        .map(|w| w.width * w.height)
+                        .sum();
+                    if windows > f.area + f.deducted {
+                        negative.set(negative.get() + 1);
+                    }
+                }
+                prop_assert!(
+                    (g.warnings.iter()).all(|w| w.kind != WarningKind::CutExceedsFace),
+                    "part {i}: {:?}\n{}",
+                    g.warnings,
+                    describe(&p)
+                );
+            }
+            return Ok(());
+        }
         for (i, g) in geos.iter().enumerate() {
             let below: Vec<_> = g.faces.iter().filter(|f| f.area < -OVERCUT_TOL).collect();
             let warned: Vec<_> = g
@@ -2137,13 +2167,10 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
         "merged_apex_corner_is_within_dacad_tolerance",
         "about the port's point merge at an apex (DACAD's tolerance)",
     ),
-    (
-        "a_negative_face_area_always_carries_cut_exceeds_face",
-        "the own core deducts only what lies on a face (MODEL-019): no case draws a face below zero, so the property guards nothing and its own guard fails",
-    ),
 ];
 
 by_the_own_core!(
+    a_negative_face_area_always_carries_cut_exceeds_face,
     level_eaves_mirror_swaps_verge_sides = super::level_eaves::call::mirror_swaps_verge_sides,
     never_panics_and_stays_finite,
     half_hips_and_breaks_never_panic_and_bad_ones_are_reported,

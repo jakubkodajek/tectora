@@ -104,6 +104,8 @@ DACAD's model instead (`DEV-001`).
 On an outline of right angles with one eave height, one pitch of 20° to 65°
 and one overhang. Outside that domain DACAD's core does not keep it: hips
 cross at low pitch and centimetre overhangs are shortened (`DEV-011`).
+Tectora's own core keeps it outside that domain too: the three wider
+properties of `properties.rs` that are ignored for the port run by it.
 
 - Status: partial (the oracle's domain only; three wider properties in
   `properties.rs` are ignored as DACAD's own behaviour)
@@ -119,7 +121,7 @@ every roof line on a face side. Not for the faces of `DEV-002`, `DEV-005`
 and `DEV-006`.
 
 - Status: partial (with unequal overhangs at sharp corners the flatness
-  property is ignored: `DEV-006`)
+  property is ignored for the port: `DEV-006`; it runs by the own core)
 - Kind: invariant
 - Source: first principles
 - Oracle: `crates/tectora-core/tests/properties.rs::faces_lie_in_their_edge_planes`
@@ -130,7 +132,9 @@ and `DEV-006`.
 
 A face whose deductions exceed it carries `CutExceedsFace`. Whether a
 deduction may exceed its face at all, and whether a negative building total
-may be shown as a complete result, is not decided (`OPEN-007`).
+may be shown as a complete result, is not decided (`OPEN-007`). By
+Tectora's own core no face goes below zero, because a window deducts only
+what of it lies on its face (`MODEL-019`), so nothing is to be warned about.
 
 - Status: enforced
 - Kind: invariant

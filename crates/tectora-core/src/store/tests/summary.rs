@@ -510,6 +510,43 @@ fn the_listing_marks_a_job_with_one_building_without_roof_as_partly_calculated()
     let _ = fs::remove_dir_all(&store.dir);
 }
 
+/// The two tests above with a building no core gives a roof, a box of four
+/// gables (DEP-006), by both cores: a refused roof is never a card of
+/// 0.00 m², and the area of the others is said to be a part of the job.
+#[test]
+fn the_listing_marks_a_roof_no_core_gives_by_both_cores() {
+    use crate::calc::{Engine, with_engine};
+    let block = |x: f64, eaves: f64| {
+        serde_json::json!({ "name": "B", "edges": [
+            card_edge(x, 0.0, eaves, 3.0, 0.5), card_edge(x + 10.0, 0.0, 90.0, 3.0, 0.5),
+            card_edge(x + 10.0, 8.0, eaves, 3.0, 0.5), card_edge(x, 8.0, 90.0, 3.0, 0.5),
+        ] })
+    };
+    for engine in [Engine::Port, Engine::Own] {
+        let store = temp_store("card-no-core");
+        let card = |parts: Vec<serde_json::Value>| {
+            let p = serde_json::json!({
+                "schema_version": 2, "name": "gables", "parts": parts,
+            });
+            let p = Project::from_json(&p.to_string()).unwrap();
+            with_engine(engine, || {
+                let id = store.save(None, &p).unwrap();
+                store.summarize(&id).unwrap()
+            })
+        };
+        let s = card(vec![block(0.0, 90.0)]);
+        assert!(!s.figures_pending, "{engine:?} {s:?}");
+        assert_eq!((s.parts, s.parts_failed), (1, 1), "{engine:?} {s:?}");
+        let s = card(vec![block(0.0, 40.0), block(30.0, 90.0)]);
+        assert!(!s.figures_pending, "{engine:?} {s:?}");
+        assert_eq!((s.parts, s.parts_failed), (2, 1), "{engine:?} {s:?}");
+        // The gable roof by hand: 11 x 9 m of plan at 40 degrees.
+        let want = 11.0 * 9.0 / 40f64.to_radians().cos();
+        assert!((s.roof_area - want).abs() < 0.01, "{engine:?} {s:?}");
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}
+
 /// Owner decision 7 of audit round 22: a tower left out of the figures
 /// for its input (an overhang the model takes but the tower cannot
 /// carry) marks the card as partly calculated, as a building without

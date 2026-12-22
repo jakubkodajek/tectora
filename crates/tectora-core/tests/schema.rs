@@ -1,6 +1,8 @@
 //! The committed JSON Schema matches the model. Regenerate it with
 //! `TECTORA_WRITE_SCHEMA=1 cargo test -p tectora-core --test schema`.
 
+mod support;
+
 use std::path::PathBuf;
 
 #[test]
@@ -98,7 +100,11 @@ fn unknown_top_level_keys_survive_load_and_save() {
     assert_eq!(back["future_field"], v["future_field"]);
     assert_eq!(back["another"], v["another"]);
     // Through the store, which is how the app and the MCP server save.
-    let dir = std::env::temp_dir().join(format!("tectora-schema-test-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "tectora-schema-test-{}-{:?}",
+        std::process::id(),
+        support::engine()
+    ));
     let store = Store::new(dir).unwrap();
     let id = store.save(None, &p).unwrap();
     assert_eq!(store.load(&id).unwrap().extra, p.extra);
@@ -135,7 +141,11 @@ fn an_older_format_migrates_and_a_newer_one_is_refused() {
     let err = Project::from_json(&v.to_string()).unwrap_err().to_string();
     assert!(err.contains("newer"), "{err}");
     // And in a library the file is refused as `newer_format`, not dropped.
-    let dir = std::env::temp_dir().join(format!("tectora-schema-newer-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "tectora-schema-newer-{}-{:?}",
+        std::process::id(),
+        support::engine()
+    ));
     let store = Store::new(dir.clone()).unwrap();
     std::fs::write(dir.join("later.tectora"), v.to_string()).unwrap();
     assert_eq!(store.load("later").unwrap_err().code(), "newer_format");
@@ -188,7 +198,11 @@ fn files_saved_by_older_releases_open_resave_and_calculate() {
     // wrote them (no `height`, `roof_openings`, `manual_faces`) go through
     // the store's load, which migrates them.
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/check");
-    let dir = std::env::temp_dir().join(format!("tectora-schema-old-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "tectora-schema-old-{}-{:?}",
+        std::process::id(),
+        support::engine()
+    ));
     let store = Store::new(dir.clone()).unwrap();
     let mut seen = [0usize; 2];
     for entry in std::fs::read_dir(root).unwrap() {
@@ -255,7 +269,11 @@ fn a_version_4_file_opens_and_saves_as_version_5() {
     let p = Project::from_json(&v.to_string()).unwrap();
     assert_eq!(p.schema_version, 5);
     assert!(p.extra.is_empty(), "{:?}", p.extra.keys());
-    let dir = std::env::temp_dir().join(format!("tectora-schema-v4-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "tectora-schema-v4-{}-{:?}",
+        std::process::id(),
+        support::engine()
+    ));
     let store = Store::new(dir.clone()).unwrap();
     std::fs::write(dir.join("old.tectora"), v.to_string()).unwrap();
     let loaded = store.load("old").unwrap();
@@ -265,4 +283,58 @@ fn a_version_4_file_opens_and_saves_as_version_5() {
     assert_eq!(saved["schema_version"], 5);
     assert!(saved.get("evidence").is_none(), "no evidence invented");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Tests not run by the own core, each with its reason.
+const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
+    (
+        "every_test_runs_by_both_cores_or_says_why",
+        "the check of this list",
+    ),
+    (
+        "a_project_made_at_an_older_version_is_written_in_the_current_one",
+        "calculates no roof",
+    ),
+    (
+        "a_schema_version_that_is_not_a_whole_number_is_refused",
+        "calculates no roof",
+    ),
+    ("committed_schema_matches_the_model", "calculates no roof"),
+    (
+        "an_older_format_migrates_and_a_newer_one_is_refused",
+        "calculates no roof",
+    ),
+    (
+        "every_model_change_has_a_format_version",
+        "calculates no roof",
+    ),
+    ("examples_validate_against_the_schema", "calculates no roof"),
+    (
+        "the_roof_check_evidence_is_format_version_5",
+        "calculates no roof",
+    ),
+    (
+        "a_version_4_file_opens_and_saves_as_version_5",
+        "calculates no roof",
+    ),
+    (
+        "unknown_top_level_keys_survive_load_and_save",
+        "calculates no roof",
+    ),
+];
+
+// The tests of this file once more by Tectora's own core
+// (`support::by_engine`); see `by_the_own_core!`.
+by_the_own_core!(
+    unknown_keys_are_bounded_and_never_reach_the_calculation,
+    files_saved_by_older_releases_open_resave_and_calculate,
+);
+
+#[test]
+fn every_test_runs_by_both_cores_or_says_why() {
+    support::every_test_runs_by_both_cores_or_says_why(
+        include_str!("schema.rs"),
+        by_the_own_core::RUN,
+        NOT_BY_THE_OWN_CORE,
+    );
 }

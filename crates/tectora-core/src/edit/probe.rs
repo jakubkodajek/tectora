@@ -21,6 +21,36 @@ fn inside(poly: &[[f64; 3]], p: Point2) -> bool {
     c
 }
 
+/// Whether plan point `p` lies on this face of `geo`. Two faces of the own
+/// core's roof that meet on a line are computed apart in double precision,
+/// so their sides there can stand a last bit from each other and a point
+/// on the line (a dormer's ridge) in neither: by it a point within
+/// [`SEAM`] of a face's outline lies on the face too. The port's
+/// coordinates are single precision and shared; it keeps the plain test.
+fn over(geo: &RoofGeometry, poly: &[[f64; 3]], p: Point2) -> bool {
+    if poly.len() < 3 {
+        return false;
+    }
+    inside(poly, p)
+        || geo.calculated_by == crate::calc::Engine::Own
+            && (0..poly.len()).any(|i| {
+                let ([ax, ay, _], [bx, by, _]) = (poly[i], poly[(i + 1) % poly.len()]);
+                let (dx, dy) = (bx - ax, by - ay);
+                let len2 = dx * dx + dy * dy;
+                let t = if len2 > 0.0 {
+                    (((p.x - ax) * dx + (p.y - ay) * dy) / len2).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                (ax + t * dx - p.x).hypot(ay + t * dy - p.y) <= SEAM
+            })
+}
+
+/// How near a point may be to a face's outline in plan to lie on it, m:
+/// far below anything drawn, far above double precision at the limits of
+/// the plan.
+const SEAM: f64 = 1e-9;
+
 /// Height at `p` of the plane of a roof face, from the face's Newell normal
 /// over all its corners; `None` for a vertical or degenerate face.
 ///
@@ -60,8 +90,7 @@ const PLANE_MIN_NZ: f64 = 1e-3;
 /// it), or `None` off the roof.
 pub fn roof_height_at(geos: &[RoofGeometry], p: Point2) -> Option<f64> {
     geos.iter()
-        .flat_map(|g| &g.faces)
-        .filter(|f| f.polygon.len() >= 3 && inside(&f.polygon, p))
+        .flat_map(|g| g.faces.iter().filter(move |f| over(g, &f.polygon, p)))
         .filter_map(|f| plane_z(&f.polygon, p))
         .reduce(f64::max)
 }
@@ -100,8 +129,8 @@ pub fn tower_at(shafts: &[(usize, Vec<Point2>)], p: Point2) -> Option<usize> {
 /// [`roof_height_at`] without the dormers' own faces.
 pub fn host_height_at(geos: &[RoofGeometry], p: Point2) -> Option<f64> {
     geos.iter()
-        .flat_map(|g| &g.faces)
-        .filter(|f| f.edge != usize::MAX && f.polygon.len() >= 3 && inside(&f.polygon, p))
+        .flat_map(|g| g.faces.iter().filter(move |f| over(g, &f.polygon, p)))
+        .filter(|f| f.edge != usize::MAX)
         .filter_map(|f| plane_z(&f.polygon, p))
         .reduce(f64::max)
 }
@@ -114,7 +143,7 @@ pub fn building_top_at(geos: &[RoofGeometry], p: Point2) -> Option<f64> {
         .filter(|g| {
             g.faces
                 .iter()
-                .any(|f| f.edge != usize::MAX && f.polygon.len() >= 3 && inside(&f.polygon, p))
+                .any(|f| f.edge != usize::MAX && over(g, &f.polygon, p))
         })
         .flat_map(|g| g.faces.iter().filter(|f| f.edge != usize::MAX))
         .flat_map(|f| f.polygon.iter().map(|q| q[2]))
@@ -126,8 +155,8 @@ pub fn building_top_at(geos: &[RoofGeometry], p: Point2) -> Option<f64> {
 /// [`host_height_at`]): its height there and its gradient (dz/dx, dz/dy).
 pub fn host_plane_at(geos: &[RoofGeometry], p: Point2) -> Option<(f64, [f64; 2])> {
     geos.iter()
-        .flat_map(|g| &g.faces)
-        .filter(|f| f.edge != usize::MAX && f.polygon.len() >= 3 && inside(&f.polygon, p))
+        .flat_map(|g| g.faces.iter().filter(move |f| over(g, &f.polygon, p)))
+        .filter(|f| f.edge != usize::MAX)
         .filter_map(|f| {
             let z = plane_z(&f.polygon, p)?;
             let zx = plane_z(&f.polygon, Point2::new(p.x + 1.0, p.y))? - z;

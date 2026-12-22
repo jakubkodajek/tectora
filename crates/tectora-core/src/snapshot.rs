@@ -661,6 +661,15 @@ mod tests {
             ],
             height: 0.0,
         }];
+        // The own core cuts such a chimney out (MODEL-019).
+        if crate::calc::current_engine() == crate::calc::Engine::Port {
+            assert!(matches!(take_checked(&p), Err(Refused::NotCalculated(_))));
+        }
+        // A box of four gables has a roof by no core (DEP-006).
+        let mut p = examples::find("hip").unwrap().project();
+        for e in &mut p.parts[0].edges {
+            e.pitch_deg = 90.0;
+        }
         assert!(matches!(take_checked(&p), Err(Refused::NotCalculated(_))));
     }
 

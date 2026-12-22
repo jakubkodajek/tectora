@@ -6,9 +6,11 @@
 mod support;
 use support::wings::*;
 use support::*;
+use tectora_core::calc::Engine;
 use tectora_core::check::WarningKind;
 use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
 use tectora_core::geom::Point2;
+use tectora_core::roof::{RoofFace, RoofGeometry};
 use tectora_core::{Project, RoofPart};
 
 // ---------------------------------------------------- criteria 13 to 15
@@ -26,6 +28,61 @@ fn off_roof(roof: &Roof, part: usize) -> Vec<Option<usize>> {
         .filter(|w| w.kind == WarningKind::DormerOffRoof)
         .map(|w| w.dormer)
         .collect()
+}
+
+/// How often `part` carries `notice`, one of the port path's notices that a
+/// layer above it made the roof (DEP-003), as it must: once by the port,
+/// never by the own core, which calculates these roofs itself.
+fn departed(roof: &Roof, part: usize, notice: WarningKind) -> bool {
+    let said = (kinds(roof, part).iter()).filter(|k| **k == notice).count();
+    said == usize::from(engine() == Engine::Port)
+}
+
+/// The faces of two buildings are the same. The own core puts a roof
+/// together from pieces, so its faces may come with their corners in
+/// another order and the last bits of a height apart.
+fn same_faces(got: &RoofGeometry, want: &RoofGeometry) {
+    if engine() == Engine::Port {
+        assert_eq!(got.faces, want.faces);
+        return;
+    }
+    assert_eq!(got.faces.len(), want.faces.len());
+    let same = |f: &RoofFace, g: &RoofFace| {
+        let holds = |a: &RoofFace, b: &RoofFace| {
+            a.polygon.iter().all(|p| {
+                b.polygon
+                    .iter()
+                    .any(|q| (0..3).all(|i| (p[i] - q[i]).abs() < 1e-6))
+            })
+        };
+        f.edge == g.edge
+            && f.material == g.material
+            && (f.pitch_deg - g.pitch_deg).abs() < 1e-9
+            && (f.area - g.area).abs() < 1e-6
+            && (f.deducted - g.deducted).abs() < 1e-9
+            && holds(f, g)
+            && holds(g, f)
+    };
+    let mut left: Vec<&RoofFace> = want.faces.iter().collect();
+    for f in &got.faces {
+        let k = (left.iter().position(|g| same(f, g)))
+            .unwrap_or_else(|| panic!("{f:?} is no face of {left:?}"));
+        left.swap_remove(k);
+    }
+}
+
+/// The line totals of two roofs are the same: to the bit by the port, to a
+/// micrometre by the own core (see [`same_faces`]).
+fn same_lines(got: &Roof, want: &Roof) {
+    if engine() == Engine::Port {
+        assert_eq!(got.lines, want.lines);
+        return;
+    }
+    let codes = |r: &Roof| r.lines.keys().cloned().collect::<Vec<_>>();
+    assert_eq!(codes(got), codes(want));
+    for (code, len) in &want.lines {
+        near(code, got.line(code), *len, 1e-6);
+    }
 }
 
 fn departed_roofs() -> Vec<(&'static str, Project, WarningKind, Point2)> {
@@ -70,11 +127,7 @@ fn dormer_off(index: usize) {
             roof.geos[0].error
         );
         assert_eq!(off_roof(&roof, 0), vec![Some(0)], "{n}");
-        assert!(
-            kinds(&roof, 0).contains(&notice),
-            "{n}: {:?}",
-            kinds(&roof, 0)
-        );
+        assert!(departed(&roof, 0, notice), "{n}: {:?}", kinds(&roof, 0));
         near(&format!("{n} area"), roof.area, bare.area, 1e-9);
         assert_eq!(
             roof.lines.keys().collect::<Vec<_>>(),
@@ -155,14 +208,7 @@ fn each_building_carries_the_off_roof_warning_of_its_own_dormer() {
         }
         assert_eq!(off_roof(&roof, t), vec![Some(0)], "{n}: the T");
         assert_eq!(off_roof(&roof, r), vec![Some(1)], "{n}: the rectangle");
-        assert_eq!(
-            kinds(&roof, t)
-                .iter()
-                .filter(|k| **k == WarningKind::WingJoined)
-                .count(),
-            1,
-            "{n}"
-        );
+        assert!(departed(&roof, t, WarningKind::WingJoined), "{n}");
     }
 }
 
@@ -350,14 +396,14 @@ fn an_object_off_the_roof_is_warned_while_another_building_fails() {
     assert_eq!(off_items(&roof, 1), vec![]);
     // The roof itself is the one without the objects.
     for (g, b) in roof.geos.iter().zip(&bare.geos) {
-        assert_eq!(g.faces, b.faces);
+        same_faces(g, b);
         assert_eq!(
             g.error.as_ref().map(|e| e.kind),
             b.error.as_ref().map(|e| e.kind)
         );
     }
     near("area", roof.area, bare.area, 1e-9);
-    assert_eq!(roof.lines, bare.lines);
+    same_lines(&roof, &bare);
 }
 
 /// HUNT-1603: B, a failing building, crosses A (a cross drawn as two
@@ -396,14 +442,14 @@ fn an_object_inside_a_failing_building_is_not_judged() {
     assert_eq!(off_items(&roof, 0), vec![]);
     assert_eq!(off_items(&roof, 1), vec![]);
     for (g, b) in roof.geos.iter().zip(&bare.geos) {
-        assert_eq!(g.faces, b.faces);
+        same_faces(g, b);
         assert_eq!(
             g.error.as_ref().map(|e| e.kind),
             b.error.as_ref().map(|e| e.kind)
         );
     }
     near("area", roof.area, bare.area, 1e-9);
-    assert_eq!(roof.lines, bare.lines);
+    same_lines(&roof, &bare);
     // Moved outside both buildings (and still nearest to Main): warned.
     let mut q = base.clone();
     q.windows.push(window(3.0, -3.0));
@@ -433,40 +479,20 @@ fn no_object_is_warned_when_every_building_fails() {
 }
 
 /// The tests of this file not run by the own core, with why.
-const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
-    (
-        "every_test_runs_by_both_cores_or_says_why",
-        "the check of this list",
-    ),
-    (
-        "an_object_inside_a_failing_building_is_not_judged",
-        "building B is left out by both cores (DEP-006), but the own core's roof of the other building alone comes from its one-building path without the objects and from the join with them: the same faces with their corners in another order and the last bits of a height apart",
-    ),
-    (
-        "an_object_off_the_roof_is_warned_while_another_building_fails",
-        "building B is left out by both cores (DEP-006), but the own core's roof of the other building alone comes from its one-building path without the objects and from the join with them: the same faces with their corners in another order and the last bits of a height apart",
-    ),
-    (
-        "each_building_carries_the_off_roof_warning_of_its_own_dormer",
-        "the T is the departure above the port (DEP-003) and carries its notice WingJoined; the own core needs none (the dormers are left out by both, MODEL-020)",
-    ),
-    (
-        "a_dormer_off_a_swept_roof_is_warned",
-        "the roof is the departure above the port (DEP-003) and carries its notice NotCalculatedByCore; the own core needs none and leaves the dormer out without it (MODEL-020)",
-    ),
-    (
-        "a_dormer_off_a_lean_to_wing_roof_is_warned",
-        "the roof is the departure above the port (DEP-003) and carries its notice WingJoined; the own core needs none and leaves the dormer out without it (MODEL-020)",
-    ),
-    (
-        "a_dormer_off_merged_planes_is_warned",
-        "the roof is the departure above the port (DEP-003) and carries its notice MergedPlanes; the own core needs none and leaves the dormer out without it (MODEL-020)",
-    ),
-];
+const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
+    "every_test_runs_by_both_cores_or_says_why",
+    "the check of this list",
+)];
 
 // The tests of this file once more by Tectora's own core
 // (`support::by_engine`); see `by_the_own_core!`.
 by_the_own_core!(
+    an_object_inside_a_failing_building_is_not_judged,
+    an_object_off_the_roof_is_warned_while_another_building_fails,
+    each_building_carries_the_off_roof_warning_of_its_own_dormer,
+    a_dormer_off_a_swept_roof_is_warned,
+    a_dormer_off_a_lean_to_wing_roof_is_warned,
+    a_dormer_off_merged_planes_is_warned,
     a_dormer_off_a_stepped_plane_roof_is_warned_once,
     a_dormer_on_a_departed_roof_is_not_warned,
     a_dormer_on_another_building_is_not_warned_on_a_stepped_plane_roof,

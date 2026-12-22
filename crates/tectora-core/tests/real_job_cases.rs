@@ -10,11 +10,14 @@
 //! the garage drawn at the default height with its eave wall lowered left
 //! its gables above the eave, where the core leaves the faces open.
 
+mod support;
+
+use support::{engine, generate_project};
+use tectora_core::calc::Engine;
 use tectora_core::check::WarningKind;
 use tectora_core::edit::dormers::{self, DormerKind};
 use tectora_core::edit::plain_edge;
 use tectora_core::geom::Point2;
-use tectora_core::openings::generate_project;
 use tectora_core::roof::RoofGeometry;
 use tectora_core::{Chimney, Project, RoofPart, RoofWindow};
 
@@ -74,6 +77,25 @@ fn kinds(g: &RoofGeometry) -> Vec<WarningKind> {
     g.warnings.iter().map(|w| w.kind).collect()
 }
 
+/// The port lowers gables drawn above the eave and says so
+/// (`GablesLowered`, DEP-003). The own core takes them as drawn, because a
+/// gable gives no roof plane whatever its height (MODEL-005), and has
+/// nothing to say.
+fn gables_lowered(g: &RoofGeometry) -> bool {
+    let said = kinds(g).contains(&WarningKind::GablesLowered);
+    if engine() == Engine::Own {
+        assert!(!said, "{:?}", kinds(g));
+        return true;
+    }
+    said
+}
+
+/// The garage's one plane by hand: 8.3 m and the gables' overhangs of 0.5
+/// and 0.25 m long, 3.33 m and the eave's overhang of 0.42 m deep, at 26°.
+fn garage_area() -> f64 {
+    9.05 * 3.75 / 26f64.to_radians().cos()
+}
+
 fn assert_near(a: f64, b: f64, tol: f64, what: &str) {
     assert!((a - b).abs() < tol, "{what}: {a} vs {b}");
 }
@@ -92,11 +114,16 @@ fn a_lean_to_with_its_gables_above_the_eave_is_calculated_at_the_eave() {
             1e-6,
             &format!("{gable_eave}"),
         );
-        let w = got[0]
-            .warnings
-            .iter()
-            .find(|w| w.kind == WarningKind::GablesLowered)
-            .unwrap_or_else(|| panic!("{gable_eave}: {:?}", kinds(&got[0])));
+        assert_near(area(&got[0]), garage_area(), 0.01, "by hand");
+        assert!(
+            gables_lowered(&got[0]),
+            "{gable_eave}: {:?}",
+            kinds(&got[0])
+        );
+        let Some(w) = (got[0].warnings.iter()).find(|w| w.kind == WarningKind::GablesLowered)
+        else {
+            continue;
+        };
         assert_eq!(w.edges, [0, 1, 3]);
         assert_near(w.value, 2.52, 1e-9, "eave");
         assert!(w.kind.is_notice());
@@ -116,7 +143,19 @@ fn a_lean_to_with_high_gables_against_the_house_calculates_joined() {
         assert!(b.error.is_none(), "part {k}: {:?}", b.error);
         assert_near(area(b), area(a), 1e-6, &format!("part {k}"));
     }
-    assert!(kinds(&got[2]).contains(&WarningKind::GablesLowered));
+    // By hand (40°, eaves at the overhang's edge): the house's two planes of
+    // 11.5 x 6 m less the 8.3 x 0.75 m of eave the garage takes, the wing's
+    // two of 5 x 6 m.
+    let c = 40f64.to_radians().cos();
+    assert_near(
+        area(&got[0]),
+        (2.0 * 11.5 * 6.0 - 8.3 * 0.75) / c,
+        0.01,
+        "house",
+    );
+    assert_near(area(&got[1]), 2.0 * 5.0 * 6.0 / c, 0.01, "wing");
+    assert_near(area(&got[2]), garage_area(), 0.01, "garage");
+    assert!(gables_lowered(&got[2]));
     assert!(!kinds(&got[0]).contains(&WarningKind::GablesLowered));
     assert!(!kinds(&got[1]).contains(&WarningKind::GablesLowered));
 }
@@ -189,7 +228,13 @@ fn the_vackova_roof_calculates_with_every_object() {
     // 279.794 m² with every object; without the four dormers it is
     // 286.006 m², so the range alone could not tell (review 2026-11-30
     // TEST-002 of PR #62).
-    assert!((total - 279.794).abs() < 0.05, "{total}");
+    // The own core's is the sum by hand of `vackova_by_hand`; the port's
+    // north plane of the wing is 0.12 m² larger than its 5 x 6 m.
+    let (want, tol) = match engine() {
+        Engine::Port => (279.794, 0.05),
+        Engine::Own => (vackova_by_hand(), 0.001),
+    };
+    assert_near(total, want, tol, "total");
     assert!(
         g.iter().flat_map(|geo| &geo.warnings).all(|w| !matches!(
             w.kind,
@@ -203,6 +248,44 @@ fn the_vackova_roof_calculates_with_every_object() {
         .filter(|f| f.edge == usize::MAX)
         .count();
     assert!(dormer_faces >= 4, "{dormer_faces} dormer faces");
+}
+
+/// The whole roof of the Vacková job by hand, m².
+fn vackova_by_hand() -> f64 {
+    let (t40, c40) = (40f64.to_radians().tan(), 40f64.to_radians().cos());
+    let (t20, c20) = (20f64.to_radians().tan(), 20f64.to_radians().cos());
+    let house = (2.0 * 11.5 * 6.0 - 8.3 * 0.75) / c40;
+    let wing = 2.0 * 5.0 * 6.0 / c40;
+    // A dormer's plane starts 0.45 m before the wall at 5.71 m and meets
+    // the house's plane (3.41 m at 0.75 m before the wall) at `y` behind
+    // it. The house loses the plan from the wall to `y`.
+    let y = (5.71 + 0.45 * t20 - 3.41 - 0.75 * t40) / (t40 - t20);
+    let dormer = 3.5 * (y + 0.45) / c20 - 3.5 * y / c40;
+    // The chimney's hole stands on one slope each side of the ridge; the
+    // windows deduct their own size.
+    let cuts = 0.45 * 0.6 / c40 + 2.0 * 0.74 * 1.18;
+    house + wing + garage_area() + 4.0 * dormer - cuts
+}
+
+/// A dormer no core gives a roof: its front wall runs along y at `x` from
+/// 6.0 to 8.9 m and its two side planes fall towards each other instead of
+/// away, so they never close over it. The own core calculates the shed
+/// dormer at (9.5, 9) that stops the port (MODEL-020), so its tests take
+/// this one. Its front meets the front of the good dormer at (12, 9).
+fn inside_out_dormer(x: f64) -> tectora_core::model::Dormer {
+    let wall = |y: f64, pitch: f64, direction_rad| tectora_core::EdgeDef {
+        direction_rad,
+        ..edge(x, y, pitch, 4.0, 0.0)
+    };
+    tectora_core::model::Dormer {
+        edges: vec![
+            wall(6.0, 45.0, Some(std::f64::consts::PI)),
+            wall(6.0, 90.0, None),
+            wall(8.9, 45.0, Some(0.0)),
+        ],
+        end: Point2::new(x, 8.9),
+        host_wall: None,
+    }
 }
 
 /// An L house (gables at both wing ends) with a shed dormer set on the
@@ -223,6 +306,10 @@ fn l_house_with_dormers(starts: &[(f64, f64, f64)]) -> Project {
         ],
     ));
     for &(x, y, angle) in starts {
+        if engine() == Engine::Own && (x, y) == (9.5, 9.0) {
+            p.dormers.push(inside_out_dormer(x));
+            continue;
+        }
         // The dormer's eave at 4.0 m: there the dormer at (12, 9) is
         // calculated and the one at (9.5, 9) stops the roof (at 3.2 m both
         // were left out, so the tests kept no dormer; review 2026-11-30 of
@@ -288,7 +375,7 @@ fn a_dormer_left_out_on_a_job_with_high_gables_still_calculates() {
         assert!(geo.error.is_none(), "part {k}: {:?}", geo.error);
     }
     let all: Vec<WarningKind> = g.iter().flat_map(kinds).collect();
-    assert!(all.contains(&WarningKind::GablesLowered), "{all:?}");
+    assert!(gables_lowered(&g[1]), "{all:?}");
     let left: Vec<Option<usize>> = (g.iter().flat_map(|geo| &geo.warnings))
         .filter(|w| w.kind == WarningKind::DormerNotCalculated)
         .map(|w| w.dormer)
@@ -303,6 +390,14 @@ fn a_clad_gable_above_the_eave_is_not_lowered() {
     let mut p = only_garage(4.4);
     p.parts[0].edges[1].clad = true;
     let g = generate_project(&p);
+    if engine() == Engine::Own {
+        // The gable's eave at 4.4 m is above the roof's highest point over
+        // it (2.52 + 3.75 tan 26° = 4.349 m): nothing of it is clad roof
+        // (MODEL-022), and the plane is the whole roof.
+        assert!(g[0].error.is_none(), "{:?}", g[0].error);
+        assert_near(area(&g[0]), garage_area(), 1e-6, "plane");
+        assert_near(g[0].clad_area, 0.0, 1e-9, "cladding");
+    }
     assert!(
         !kinds(&g[0]).contains(&WarningKind::GablesLowered),
         "{:?}",
@@ -356,11 +451,7 @@ fn a_failing_building_elsewhere_keeps_the_others_fallbacks() {
     p.parts.push(failing_box());
     let g = generate_project(&p);
     assert!(g[0].error.is_none(), "{:?}", g[0].error);
-    assert!(
-        kinds(&g[0]).contains(&WarningKind::GablesLowered),
-        "{:?}",
-        kinds(&g[0])
-    );
+    assert!(gables_lowered(&g[0]), "{:?}", kinds(&g[0]));
 }
 
 /// A building whose lowered gables still give no sound roof is skipped,
@@ -388,11 +479,7 @@ fn one_lean_to_that_cannot_be_lowered_keeps_the_others_lowered() {
     ));
     let g = generate_project(&p);
     assert!(g[0].error.is_none(), "{:?}", g[0].error);
-    assert!(
-        kinds(&g[0]).contains(&WarningKind::GablesLowered),
-        "{:?}",
-        kinds(&g[0])
-    );
+    assert!(gables_lowered(&g[0]), "{:?}", kinds(&g[0]));
 }
 
 /// The lowered walls of a building drawn clockwise are named in the
@@ -445,11 +532,7 @@ fn a_closing_building_keeps_its_high_gables_when_another_is_lowered() {
     for (k, geo) in g.iter().enumerate() {
         assert!(geo.error.is_none(), "part {k}: {:?}", geo.error);
     }
-    assert!(
-        kinds(&g[0]).contains(&WarningKind::GablesLowered),
-        "{:?}",
-        kinds(&g[0])
-    );
+    assert!(gables_lowered(&g[0]), "{:?}", kinds(&g[0]));
     assert!(
         !kinds(&g[1]).contains(&WarningKind::GablesLowered),
         "{:?}",
@@ -922,5 +1005,66 @@ fn r25_the_own_try_names_the_left_out_dormer_by_its_number_in_the_job() {
     assert_eq!(
         warned(&g[0], WarningKind::DormerNotCalculated),
         vec![Some(n)]
+    );
+}
+
+/// Tests not run by the own core, each with its reason.
+const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
+    (
+        "every_test_runs_by_both_cores_or_says_why",
+        "the check of this list",
+    ),
+    (
+        "lowered_walls_of_a_clockwise_building_are_in_order",
+        "the wall order in the port's notice GablesLowered (DEP-003), which the own core has no need of; goes with the port",
+    ),
+    (
+        "the_dormer_retries_stop_at_their_counted_budget",
+        "the port path's retry budget (DEP-005); goes with the port. The own core's runs are bounded by INP-004 (own_bound.rs)",
+    ),
+    (
+        "a_job_over_the_retry_budget_keeps_the_error_and_says_so",
+        "the port path's retry budget and its warning RetriesSkipped (DEP-005); goes with the port",
+    ),
+    (
+        "a_house_keeps_its_roof_when_its_own_try_carries_only_its_own_dormers",
+        "the port path's retry budget (DEP-005); goes with the port",
+    ),
+    (
+        "a_failing_house_joined_to_a_neighbour_puts_no_dormer_off_its_roof",
+        "the house fails only by the port's retry budget (DEP-005); a building the own core refuses with its dormers is own_left_out.rs::a_dormer_of_a_left_out_building_is_left_out_with_it",
+    ),
+];
+
+// The tests of this file once more by Tectora's own core
+// (`support::by_engine`); see `by_the_own_core!`.
+by_the_own_core!(
+    a_lean_to_with_its_gables_above_the_eave_is_calculated_at_the_eave,
+    a_lean_to_with_high_gables_against_the_house_calculates_joined,
+    a_roof_that_closes_keeps_its_high_gables,
+    the_vackova_roof_calculates_with_every_object,
+    a_dormer_that_stops_the_roof_is_left_out_with_a_warning,
+    a_dormer_left_out_on_a_job_with_high_gables_still_calculates,
+    a_clad_gable_above_the_eave_is_not_lowered,
+    a_dormer_left_out_is_not_counted_as_overlapping,
+    a_failing_building_elsewhere_keeps_the_others_fallbacks,
+    one_lean_to_that_cannot_be_lowered_keeps_the_others_lowered,
+    a_closing_building_keeps_its_high_gables_when_another_is_lowered,
+    warnings_name_the_jobs_own_dormer_numbers_after_one_is_left_out,
+    a_dormer_left_out_is_named_on_the_nearest_building,
+    a_job_of_1900_walls_makes_at_most_three_whole_job_runs,
+    a_big_job_still_leaves_out_its_one_bad_dormer,
+    unrelated_buildings_do_not_take_the_roof_of_a_house_with_a_bad_dormer,
+    a_house_keeps_its_roof_with_25_dormers_on_another_building,
+    a_house_with_25_dormers_keeps_its_roof_without_its_one_bad_dormer,
+    r25_the_own_try_names_the_left_out_dormer_by_its_number_in_the_job,
+);
+
+#[test]
+fn every_test_runs_by_both_cores_or_says_why() {
+    support::every_test_runs_by_both_cores_or_says_why(
+        include_str!("real_job_cases.rs"),
+        by_the_own_core::RUN,
+        NOT_BY_THE_OWN_CORE,
     );
 }

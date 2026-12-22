@@ -807,7 +807,14 @@ pub fn windows_stay_on_their_face(name: &str, base: &Project) -> (usize, Vec<Str
                     })
                     .collect();
                 let cut: Vec<usize> = g.window_cuts.iter().map(|c| c.face).collect();
-                if g.faces.len() != faces.len() || moved != [k] || cut != [k] {
+                // Where a chimney has taken the roof there is nothing for a
+                // window to lie on: by the own core it deducts nothing
+                // (MODEL-019), the port takes it off the face once more.
+                let gone = engine() == Engine::Own
+                    && (base.chimneys.iter())
+                        .any(|c| corners.iter().all(|&q| in_plan(&c.corners, q)));
+                let want: &[usize] = if gone { &[] } else { &[k] };
+                if g.faces.len() != faces.len() || moved != want || cut != want {
                     bad.push(format!(
                         "{name}: window at ({x:.2}, {y:.2}) on face {k}: area changed on {moved:?}, cut on {cut:?}"
                     ));

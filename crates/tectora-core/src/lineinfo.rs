@@ -525,30 +525,46 @@ mod tests {
         let mut p = base.clone();
         p.chimneys.push(square(5.0, -0.5, 6.0, 0.5));
         let d = assert_counted_add_up("chimney on the eave", &p);
-        let front = d
-            .iter()
-            .find(|l| l.code == "T" && l.a[1] < 0.0 && l.b[1] < 0.0)
-            .unwrap();
-        assert_relative_eq!(front.length, 13.0, epsilon = 1e-3);
-        assert_relative_eq!(front.counted_length, 12.0, epsilon = 1e-3);
-        for l in d
-            .iter()
-            .filter(|l| l.code == "T" && !std::ptr::eq(*l, front))
-        {
+        let is_front = |l: &LineDetail| l.code == "T" && l.a[1] < 0.0 && l.b[1] < 0.0;
+        // The port keeps the line whole and counts less of it; the own core
+        // draws the two pieces beside the chimney (MODEL-019).
+        let front: Vec<f64> = d.iter().filter(|l| is_front(l)).map(|l| l.length).collect();
+        let want: &[f64] = match crate::calc::current_engine() {
+            crate::calc::Engine::Port => &[13.0],
+            crate::calc::Engine::Own => &[5.5, 6.5],
+        };
+        assert_eq!(front.len(), want.len(), "{front:?}");
+        for (got, want) in front.iter().zip(want) {
+            assert_relative_eq!(*got, *want, epsilon = 1e-3);
+        }
+        let counted: f64 = (d.iter().filter(|l| is_front(l)))
+            .map(|l| l.counted_length)
+            .sum();
+        assert_relative_eq!(counted, 12.0, epsilon = 1e-3);
+        for l in d.iter().filter(|l| l.code == "T" && !is_front(l)) {
             assert_relative_eq!(l.counted_length, l.length, epsilon = 1e-9);
         }
 
         let mut p = base.clone();
         p.chimneys.push(square(5.5, 3.5, 6.5, 4.5));
         let d = assert_counted_add_up("chimney on the ridge", &p);
-        let ridge = d.iter().find(|l| l.code == "F").unwrap();
-        assert_relative_eq!(ridge.length, 4.0, epsilon = 1e-3);
-        assert_relative_eq!(ridge.counted_length, 3.0, epsilon = 1e-3);
+        let ridge = d.iter().filter(|l| l.code == "F");
+        let (length, counted) =
+            ridge.fold((0.0, 0.0), |(a, b), l| (a + l.length, b + l.counted_length));
+        let whole = match crate::calc::current_engine() {
+            crate::calc::Engine::Port => 4.0,
+            crate::calc::Engine::Own => 3.0,
+        };
+        assert_relative_eq!(length, whole, epsilon = 1e-3);
+        assert_relative_eq!(counted, 3.0, epsilon = 1e-3);
 
         let mut p = base.clone();
         p.roof_openings.push(square(-1.0, -1.0, 13.0, 9.0));
         let d = assert_counted_add_up("hole over the roof", &p);
-        assert!(!d.is_empty());
+        // The port keeps the lines and counts nothing of them; the own core
+        // has no line where there is no roof.
+        let own = crate::calc::current_engine() == crate::calc::Engine::Own;
+        assert_eq!(d.is_empty(), own, "{d:?}");
         assert!(d.iter().all(|l| l.counted_length.abs() < 1e-6), "{d:?}");
     }
 
@@ -645,8 +661,21 @@ mod tests {
             .filter(|(c, _)| c == "T")
             .map(|(_, l)| l)
             .sum();
-        assert!(minus_t > 1.9, "the dormer takes eave off: {minus_t}");
         let d = assert_counted_add_up("dormer on the overhang line, turned", &p);
+        if crate::calc::current_engine() == crate::calc::Engine::Own {
+            // The own core draws the eave beside the dormer only, so there
+            // is nothing to take off: of the two eaves of 13 m the dormer's
+            // front of 2 m is gone. (Its own two level eaves are higher.)
+            assert_eq!(minus_t, 0.0);
+            let house: f64 = (d.iter())
+                .filter(|l| l.code == "T" && l.a[2].max(l.b[2]) < 3.5)
+                .map(|l| l.counted_length)
+                .sum();
+            // The dormer's corners are stored rounded, so not all on the line.
+            assert_relative_eq!(house, 2.0 * 13.0 - 2.0, epsilon = 1e-3);
+            return;
+        }
+        assert!(minus_t > 1.9, "the dormer takes eave off: {minus_t}");
         let eaves: Vec<&LineDetail> = d.iter().filter(|l| l.code == "T").collect();
         let cut: f64 = eaves.iter().map(|l| l.length - l.counted_length).sum();
         assert!(

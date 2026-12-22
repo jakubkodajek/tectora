@@ -9,6 +9,7 @@ mod support;
 use support::buildings::*;
 use support::*;
 use tectora_core::Project;
+use tectora_core::calc::Engine;
 use tectora_core::check::WarningKind;
 use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
 use tectora_core::geom::Point2;
@@ -115,7 +116,13 @@ fn a_dormer_on_a_departed_roof_is_recorded_as_a_deduction() {
         let roof = calc(&p);
         let g = &roof.geos[0];
         assert!(g.error.is_none(), "front {front}");
-        assert_eq!(kinds(&roof, 0), vec![notice], "front {front}");
+        // The port path names the layer that made the roof; the own core
+        // calculates it itself and has nothing to name (DEP-003).
+        let want = match engine() {
+            Engine::Port => vec![notice],
+            Engine::Own => vec![],
+        };
+        assert_eq!(kinds(&roof, 0), want, "front {front}");
         let dormer: f64 = g
             .openings
             .iter()
@@ -123,6 +130,16 @@ fn a_dormer_on_a_departed_roof_is_recorded_as_a_deduction() {
             .map(|o| o.area)
             .sum();
         assert!(dormer > 1.0, "front {front}: dormer deduction {dormer}");
+        if engine() == Engine::Own {
+            // By hand: the house's plane is at 5.0 m on its eave line
+            // (y = 2.0) and rises at 40°. The dormer, 2 m wide with its
+            // front at y = 3.5, meets it at `side` along its eaves (6.4 m)
+            // and at `top` along its ridge (7.4 m).
+            let meets = |z: f64| 2.0 + (z - 5.0) / tan(40.0);
+            let (side, top) = (meets(6.4), meets(7.4));
+            let plan = 2.0 * (side - 3.5) + (top - side);
+            near("the dormer by hand", dormer, plan / cos(40.0), 1e-6);
+        }
         let deducted: f64 = g
             .faces
             .iter()
@@ -376,18 +393,13 @@ fn the_area_per_pitch_adds_up_to_the_roof_area() {
 /// This suite by Tectora's own core too (plan `own-core-switch` step 5):
 /// the same expected values. A test not run by it is listed here with the
 /// reason.
-const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
-    (
-        "every_test_runs_by_both_cores_or_says_why",
-        "the check of this list",
-    ),
-    (
-        "a_dormer_on_a_departed_roof_is_recorded_as_a_deduction",
-        "a rule about the port path's notices (MergedPlanes and WingJoined of its departures, DEP-002): the own core calculates t_house itself, with no departure to name; on t_house(2.9) the wing's plane 2 mm under the house's overhang is one plane with it as drawn (MODEL-017) and the dormer's 2.00 m2 is deducted on its face as the test wants",
-    ),
-];
+const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
+    "every_test_runs_by_both_cores_or_says_why",
+    "the check of this list",
+)];
 
 by_the_own_core!(
+    a_dormer_on_a_departed_roof_is_recorded_as_a_deduction,
     the_area_per_pitch_adds_up_to_the_roof_area,
     a_wall_with_material_0_counts_with_the_first_material,
     a_chimney_on_the_ridge_of_a_roof_with_a_joined_wing_takes_the_ridge_off_once,

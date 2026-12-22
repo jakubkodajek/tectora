@@ -237,11 +237,18 @@ mod tests {
             height: 8.0,
         });
         let geos = crate::calc::generate_project(&p);
-        assert!(
-            !geos[0].minus_lines.is_empty(),
-            "the case books a minus line"
+        // The own core draws the ridge outside the chimney (MODEL-019) and
+        // has nothing to book.
+        assert_eq!(
+            geos[0].minus_lines.is_empty(),
+            crate::calc::current_engine() == crate::calc::Engine::Own,
+            "the port books a minus line: {:?}",
+            geos[0].minus_lines
         );
         let v = calc(&p);
+        // 12 m and the gables' overhangs, less the chimney's metre.
+        let ridge = v["totals"]["ridge_length"].as_f64().unwrap();
+        assert!((ridge - 12.0).abs() < 1e-3, "{ridge}");
         let part = &v["parts"][0]["quantities"];
         let total = &v["totals"];
         for key in [

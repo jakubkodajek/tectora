@@ -3,11 +3,15 @@
 //! the module exists: this file does not compile until `bugreport` and
 //! `applog` are public modules of the core with the API sketched in the plan.
 
+mod support;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Once;
+use support::engine;
+use tectora_core::calc::Engine;
 
 use proptest::prelude::*;
 use serde_json::{Value, json};
@@ -1117,11 +1121,27 @@ fn the_calculation_section_carries_warnings_errors_and_job_warnings() {
     let outside = tectora_core::Project::from_json(&fs::read_to_string(path).unwrap()).unwrap();
     let id = store.save(None, &outside).unwrap();
     let z = make(&store, &request(Some(&id)), &out);
-    assert!(
-        codes(&z).contains(&"outside_outline".to_string()),
-        "{:?}",
-        codes(&z)
-    );
+    if engine() == Engine::Port {
+        assert!(
+            codes(&z).contains(&"outside_outline".to_string()),
+            "{:?}",
+            codes(&z)
+        );
+    } else {
+        // The own core keeps those hips inside; it warns about a window
+        // beside the roof.
+        assert_eq!(codes(&z), Vec::<String>::new());
+        let mut stray = sound.clone();
+        stray.windows.push(tectora_core::RoofWindow {
+            x: -50.0,
+            y: -50.0,
+            width: 0.78,
+            height: 1.18,
+        });
+        let id = store.save(None, &stray).unwrap();
+        let z = make(&store, &request(Some(&id)), &out);
+        assert_eq!(codes(&z), ["window_off_roof"]);
+    }
     // A face of its own that crosses itself belongs to no building: job-level.
     let mut bow = tectora_core::examples::find("hip").unwrap().project();
     bow.manual_faces.push(tectora_core::model::ManualFace {
@@ -1161,8 +1181,24 @@ fn the_calculation_section_carries_warnings_errors_and_job_warnings() {
     let id = store.save(None, &shallow).unwrap();
     let z = make(&store, &request(Some(&id)), &out);
     let c = json_of(&z, "report.json")["calculation"].clone();
+    if engine() == Engine::Port {
+        assert_eq!(c["ok"], false, "{c}");
+        assert_eq!(c["error"]["code"], "cut", "{c}");
+    }
+    // A box of four gables, which no core gives a roof (DEP-006).
+    let mut gables = sound;
+    for e in &mut gables.parts[0].edges {
+        e.pitch_deg = 90.0;
+    }
+    let id = store.save(None, &gables).unwrap();
+    let z = make(&store, &request(Some(&id)), &out);
+    let c = json_of(&z, "report.json")["calculation"].clone();
     assert_eq!(c["ok"], false, "{c}");
-    assert_eq!(c["error"]["code"], "cut", "{c}");
+    let want = match engine() {
+        Engine::Port => "open_faces",
+        Engine::Own => "not_covered",
+    };
+    assert_eq!(c["error"]["code"], want, "{c}");
     let _ = fs::remove_dir_all(dir);
 }
 
@@ -1667,4 +1703,116 @@ fn evidence_texts_do_not_carry_the_customer_when_it_is_left_out() {
     let back = json_of(&z, name);
     assert_eq!(back["evidence"]["readings"][0]["value"], 120.0);
     let _ = fs::remove_dir_all(dir);
+}
+
+/// Tests not run by the own core, each with its reason.
+const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
+    (
+        "every_test_runs_by_both_cores_or_says_why",
+        "the check of this list",
+    ),
+    (
+        "a_broken_or_missing_job_or_none_still_gives_a_report",
+        "calculates no roof",
+    ),
+    (
+        "a_job_of_a_newer_format_gives_a_load_error_with_a_reason",
+        "calculates no roof",
+    ),
+    (
+        "a_picture_the_ui_could_not_take_is_left_out_with_a_reason",
+        "calculates no roof",
+    ),
+    (
+        "control_and_bidi_characters_never_reach_the_report",
+        "calculates no roof",
+    ),
+    (
+        "concurrent_reports_in_the_same_second_all_survive",
+        "calculates no roof",
+    ),
+    (
+        "file_names_are_plain_ascii_whatever_the_job_is_called",
+        "calculates no roof",
+    ),
+    (
+        "left_out_entries_are_a_part_and_a_reason_code",
+        "calculates no roof",
+    ),
+    (
+        "one_line_of_a_description_keeps_its_words_apart",
+        "calculates no roof",
+    ),
+    (
+        "local_paths_are_replaced_by_placeholders_in_the_report_and_the_log",
+        "calculates no roof",
+    ),
+    (
+        "r22_a_job_id_with_no_file_is_named_as_left_out",
+        "calculates no roof",
+    ),
+    (
+        "r22_the_plan_svg_drops_foreign_objects_in_any_letter_case",
+        "calculates no roof",
+    ),
+    (
+        "r22_the_reporters_name_is_kept_in_the_zip_only_from_the_app",
+        "calculates no roof",
+    ),
+    (
+        "any_client_json_gives_a_valid_report_or_a_refusal",
+        "calculates no roof",
+    ),
+    (
+        "a_well_formed_client_always_gives_a_written_report",
+        "calculates no roof",
+    ),
+    (
+        "reading_caps_the_description_and_names_report_json_when_it_is_too_big",
+        "calculates no roof",
+    ),
+    (
+        "the_plan_svg_is_stored_without_scripts_handlers_or_external_links",
+        "calculates no roof",
+    ),
+    (
+        "unticking_the_technical_record_drops_steps_and_notices_too",
+        "calculates no roof",
+    ),
+    (
+        "the_newest_report_is_listed_in_a_folder_of_many_files",
+        "calculates no roof",
+    ),
+];
+
+// The tests of this file once more by Tectora's own core
+// (`support::by_engine`); see `by_the_own_core!`.
+by_the_own_core!(
+    a_report_has_exactly_the_planned_entries_and_the_job_loads_back,
+    leaving_the_customer_out_blanks_name_and_address_everywhere,
+    each_include_flag_leaves_its_entries_out_and_the_report_says_so,
+    a_report_that_cannot_be_written_is_refused_with_a_code_and_writes_nothing,
+    oversize_or_wrong_parts_are_dropped_and_named_but_the_report_is_written,
+    a_report_leaves_no_part_file_and_never_replaces_one_that_was_there,
+    reports_are_listed_newest_first_and_read_back_only_by_plain_name,
+    a_change_log_that_edits_the_customer_keeps_neither_name,
+    an_unreadable_job_file_or_editor_copy_does_not_carry_the_customer_when_unticked,
+    the_log_never_names_jobs,
+    the_calculation_section_carries_warnings_errors_and_job_warnings,
+    r22_without_the_customer_no_summary_note_path_or_file_name_names_them,
+    r22_with_the_customer_the_names_stay_and_the_paths_still_go,
+    r23_a_revert_reason_naming_the_customer_is_scrubbed,
+    r23_an_earlier_customer_and_one_inside_the_job_name_are_scrubbed,
+    r23_the_editor_copys_own_customer_is_scrubbed,
+    r23_without_the_customer_the_notices_and_steps_do_not_name_them,
+    evidence_texts_do_not_carry_the_customer_when_it_is_left_out,
+);
+
+#[test]
+fn every_test_runs_by_both_cores_or_says_why() {
+    support::every_test_runs_by_both_cores_or_says_why(
+        include_str!("bugreport_cases.rs"),
+        by_the_own_core::RUN,
+        NOT_BY_THE_OWN_CORE,
+    );
 }

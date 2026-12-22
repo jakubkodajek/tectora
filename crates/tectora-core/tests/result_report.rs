@@ -5,6 +5,8 @@
 #[path = "support/mod.rs"]
 mod support;
 
+use support::engine;
+use tectora_core::calc::Engine;
 use tectora_core::check::WarningKind;
 use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
 use tectora_core::geom::Point2;
@@ -58,6 +60,19 @@ fn buildings_whose_eaves_only_come_close_are_not_joined() {
     let geos = generate_project(&p);
     let joined_area: f64 = geos.iter().map(|g| g.quantities().roof_area).sum();
     let separate = alone(&p.parts[0]) + alone(&p.parts[1]);
+    if engine() == Engine::Own {
+        // The eaves at one height cross in a strip 0.2 m wide along B's
+        // 7 m of eave, and the two planes end on each other there
+        // (MODEL-018): every plan point is covered once by a plane at 35°,
+        // so the roof is 13 x 9 + 7 x 7 - 0.2 x 7 m of plan.
+        let c = 35f64.to_radians().cos();
+        assert!((separate - (13.0 * 9.0 + 7.0 * 7.0) / c).abs() < 1e-6);
+        let want = (13.0 * 9.0 + 7.0 * 7.0 - 0.2 * 7.0) / c;
+        assert!((joined_area - want).abs() < 1e-6, "{joined_area} vs {want}");
+        assert_eq!(geos[0].joined_with, [1]);
+        assert_eq!(geos[1].joined_with, [0]);
+        return;
+    }
     assert!(
         (joined_area - separate).abs() < 0.01,
         "{joined_area} vs {separate}"
@@ -331,6 +346,13 @@ fn a_building_the_core_fails_on_alone_leaves_the_others_their_roofs() {
             edge(2.2, 12.8, 90.0, 3.5, 0.5),
         ],
     });
+    if engine() == Engine::Own {
+        // The own core calculates that building; it has no roof for one of
+        // four gables on the same plan (DEP-006).
+        for e in &mut p.parts[1].edges {
+            (e.pitch_deg, e.half_hip) = (90.0, None);
+        }
+    }
     let geos = generate_project(&p);
     let e = geos[1]
         .error
@@ -349,24 +371,16 @@ fn a_building_the_core_fails_on_alone_leaves_the_others_their_roofs() {
 }
 
 /// The tests of this file not run by the own core, with why.
-const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
-    (
-        "every_test_runs_by_both_cores_or_says_why",
-        "the check of this list",
-    ),
-    (
-        "a_building_the_core_fails_on_alone_leaves_the_others_their_roofs",
-        "DACAD's core stops on building B; the own core calculates it",
-    ),
-    (
-        "buildings_whose_eaves_only_come_close_are_not_joined",
-        "overhangs from eaves at one height that cross end on each other (MODEL-018); DACAD leaves both roofs as they are alone",
-    ),
-];
+const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
+    "every_test_runs_by_both_cores_or_says_why",
+    "the check of this list",
+)];
 
 // The tests of this file once more by Tectora's own core
 // (`support::by_engine`); see `by_the_own_core!`.
 by_the_own_core!(
+    a_building_the_core_fails_on_alone_leaves_the_others_their_roofs,
+    buildings_whose_eaves_only_come_close_are_not_joined,
     the_dormer_index_counts_dormers_left_out_as_invalid,
     a_dormer_off_the_roof_is_left_out_and_reported,
     overlapping_buildings_are_reported_as_joined,

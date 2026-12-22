@@ -78,3 +78,38 @@ fn a_refused_roof_is_explained_in_english_with_and_without_summary() {
         }
     }
 }
+
+/// The same for a roof no core gives: a box of four gables. The binary has
+/// no way to choose the engine, so this runs by the shipping one.
+#[test]
+fn a_box_of_gables_is_explained_in_english_with_and_without_summary() {
+    let mut p = hip_with_l_chimney();
+    p["chimneys"] = json!([]);
+    for e in p["parts"][0]["edges"].as_array_mut().unwrap() {
+        e["pitch_deg"] = json!(90);
+    }
+    let kind = match tectora_core::calc::DEFAULT_ENGINE {
+        tectora_core::calc::Engine::Port => "open_faces",
+        tectora_core::calc::Engine::Own => "not_covered",
+    };
+    let path = job("gables", &p);
+    for summary in [true, false] {
+        let text = calc(&path, summary);
+        let v: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(v["ok"], false, "{text}");
+        assert_eq!(v["calc_error"]["kind"], kind, "{text}");
+        // Its 0 m² are said to be no roof.
+        assert_eq!(v["roof_state"], "none", "{text}");
+        for banned in ["Fläche", "Lösung", "Nicht", "Kein", "DACAD", "\\u00d6"] {
+            assert!(
+                !text.contains(banned),
+                "summary {summary}: `{banned}` in {text}"
+            );
+        }
+        if !summary {
+            let e = &v["parts"][0]["geometry"]["error"];
+            assert_eq!(e["kind"], kind, "{text}");
+            assert!(!e["message"].as_str().unwrap().is_empty(), "{text}");
+        }
+    }
+}

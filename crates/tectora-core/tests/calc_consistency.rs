@@ -11,7 +11,8 @@ mod support;
 use std::collections::BTreeMap;
 
 use support::edge;
-use support::generate_project;
+use support::{engine, generate_project};
+use tectora_core::calc::Engine;
 use tectora_core::geom::Point2;
 use tectora_core::model::{Chimney, HalfHip, PitchBreak, RoofWindow};
 use tectora_core::{Project, RoofPart};
@@ -95,6 +96,14 @@ fn swept_with_chimneys() -> Project {
     p
 }
 
+/// What the roof lists as deducted for its windows, m².
+fn windows_deducted(g: &tectora_core::roof::RoofGeometry) -> f64 {
+    (g.openings.iter())
+        .filter(|o| o.kind == tectora_core::roof::OpeningKind::Window)
+        .map(|o| o.area)
+        .sum()
+}
+
 /// What the faces deduct equals what the roof lists as deducted (windows,
 /// chimneys, openings, dormers and the join's other cuts).
 fn deductions_add_up(name: &str, p: &Project) -> Vec<String> {
@@ -106,6 +115,18 @@ fn deductions_add_up(name: &str, p: &Project) -> Vec<String> {
             bad.push(format!(
                 "{name} part {k}: faces deduct {faces:.4} m2, the roof lists {listed:.4} m2"
             ));
+        }
+        // The own core deducts of a window what lies on its face
+        // (MODEL-019), never more than the window.
+        if engine() == Engine::Own {
+            let whole: f64 = g.window_cuts.iter().map(|w| w.width * w.height).sum();
+            let cut = windows_deducted(g);
+            if cut > whole + 1e-9 || (cut <= 0.0) != g.window_cuts.is_empty() {
+                bad.push(format!(
+                    "{name} part {k}: windows of {whole:.4} m2 deduct {cut:.4} m2"
+                ));
+            }
+            continue;
         }
         for w in &g.window_cuts {
             if w.face >= g.faces.len() || g.faces[w.face].deducted + 1e-9 < w.width * w.height {
@@ -198,17 +219,37 @@ fn surfaces_agree(name: &str, p: &Project) -> Vec<String> {
         .filter(|f| !f.pitch_counts())
         .map(|f| f.area())
         .sum();
+    // The list books a window's whole width x height on its face (GEO-009,
+    // owner decision 2026-12-22), also where the own core deducts only what
+    // of it lies on the face (MODEL-019). The other cuts of that face get
+    // what its deduction leaves: where the window alone is more than the
+    // face deducts, the list is that much smaller, per material and in all.
+    let mut booked_more: BTreeMap<u8, f64> = BTreeMap::new();
+    for g in &geos {
+        for (k, face) in g.faces.iter().enumerate() {
+            let whole: f64 = (g.window_cuts.iter())
+                .filter(|w| w.face == k)
+                .map(|w| w.width * w.height)
+                .sum();
+            let more = whole - face.deducted;
+            if more > 1e-9 {
+                assert_eq!(engine(), Engine::Own, "{name}: the port deducts it whole");
+                *booked_more.entry(face.material).or_default() += more;
+            }
+        }
+    }
     check(
         "list faces net vs total",
         list.faces.iter().map(|f| f.area - f.deducted).sum(),
-        area - unpitched,
+        area - unpitched - booked_more.values().sum::<f64>(),
         2e-3,
     );
     for m in &list.materials {
         check(
             &format!("list material {}", m.material),
             m.area,
-            by_material.get(&m.material).copied().unwrap_or(0.0),
+            by_material.get(&m.material).copied().unwrap_or(0.0)
+                - booked_more.get(&m.material).copied().unwrap_or(0.0),
             2e-3,
         );
     }
@@ -702,6 +743,19 @@ fn windows_larger_than_their_face_on_a_departed_roof_keep_the_roof_and_warn() {
     }
     let geo = &generate_project(&p)[0];
     assert!(geo.error.is_none(), "{:?}", geo.error);
+    if engine() == Engine::Own {
+        // The own core deducts of a window what lies on its face
+        // (MODEL-019): no face goes below zero, so nothing is to be
+        // warned about, and the roof is the bare one less those pieces.
+        let bare = &generate_project(&joined_break_half_hip())[0];
+        let area =
+            |g: &tectora_core::roof::RoofGeometry| -> f64 { g.faces.iter().map(|f| f.area).sum() };
+        assert!(geo.faces.iter().all(|f| f.area >= 0.0), "{:?}", geo.faces);
+        let cut = windows_deducted(geo);
+        assert!(cut > 1.0 && cut < 2.0 * 2.0 * 2.5, "{cut}");
+        assert!((area(bare) - area(geo) - cut).abs() < 1e-6);
+        return;
+    }
     assert!(
         geo.warnings
             .iter()
@@ -836,6 +890,24 @@ fn a_centimetre_step_the_core_refuses_gets_no_seam_of_valley_and_hip() {
     let p = Project::from_json(r#"{"name": "m1_209", "parts": [{"name": "A", "edges": [{"start": {"x": 0, "y": 0}, "pitch_deg": 45, "eave_height": 6.0, "overhang": 0.5}, {"start": {"x": 10.1, "y": 0}, "pitch_deg": 45, "eave_height": 6.0, "overhang": 0.5}, {"start": {"x": 10.1, "y": 9.71}, "pitch_deg": 45, "eave_height": 6.02, "overhang": 0.5}, {"start": {"x": 7.21, "y": 9.71}, "pitch_deg": 45, "eave_height": 6.0, "overhang": 0.5}, {"start": {"x": 7.21, "y": 14.89}, "pitch_deg": 45, "eave_height": 6.0, "overhang": 0.5}, {"start": {"x": 2.58, "y": 14.89}, "pitch_deg": 45, "eave_height": 6.0, "overhang": 0.5}, {"start": {"x": 2.58, "y": 9.71}, "pitch_deg": 45, "eave_height": 6.0, "overhang": 0.5}, {"start": {"x": 0, "y": 9.71}, "pitch_deg": 45, "eave_height": 6.0, "overhang": 0.5}]}]}"#).unwrap();
     let geos = generate_project(&p);
     let g = &geos[0];
+    if engine() == Engine::Own {
+        // Owner decision: the own core builds the step as drawn. Every
+        // valley is between planes at 45°, so it is sqrt(3) times its run
+        // along x. With the overhangs, the wing's west plane (its eave at
+        // x = 2.08) meets the north plane of the wall at 6.00 m and runs on
+        // to the house's east plane (eave at x = 10.60), where both are at
+        // one height: x = (2.08 + 10.60) / 2. The wing's east plane (eave
+        // at x = 7.71) meets the plane of the wall at 6.02 m from
+        // x = 7.69 to the wing's ridge at x = (2.08 + 7.71) / 2.
+        assert!(g.error.is_none(), "{:?}", g.error);
+        let along: f64 = (6.34 - 2.08) + (7.69 - 4.895);
+        let k: f64 = (g.lines.iter())
+            .filter(|l| l.dacad_code() == "K")
+            .map(|l| l.length())
+            .sum();
+        assert!((k - along * 3f64.sqrt()).abs() < 1e-6, "K {k:.4} m");
+        return;
+    }
     if g.error.is_none() {
         let k: f64 = g
             .lines
@@ -856,10 +928,6 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
         "the check of this list",
     ),
     (
-        "a_centimetre_step_the_core_refuses_gets_no_seam_of_valley_and_hip",
-        "owner decision: the own core builds m1_209 as drawn, K 12.22 m against 9.75 m without the step (2 x 4.88). The north eave of wall 2 at 6.02 and of wall 6 at 6.00 give two parallel north planes 2 cm apart in height, more than DRAWN_EPS, so they are no one surface (MODEL-018, MODEL-021); the wing's west plane (wall 5) is left between them as a strip 2 cm wide in plan (x + y from 12.29 to 12.31), from (4.895, 7.415) up to the main hip at (6.34, 5.95), with a valley against wall 6 and a hip against wall 2 of about 2.5 m each: the sweep of MODEL-003/MODEL-008 as drawn. The port refuses the roof; this test wants the step to give no valley",
-    ),
-    (
         "a_window_on_a_flat_roof_is_listed_and_drawn_as_a_window",
         "a flat roof, which has its own calculation by either engine",
     ),
@@ -871,21 +939,13 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
         "a_dormer_that_never_meets_the_roof_is_refused_where_the_core_stops",
         "asserts the port's refusal: the own core calculates the shed dormer at the roof's pitch (MODEL-020), which never comes down to the roof, as ending at the host's eave outline with a gable (2.76 x 6.71 m of plan at 15 degrees); own_joined.rs::a_dormer_parallel_to_its_roof_ends_at_the_host_outline",
     ),
-    (
-        "windows_larger_than_their_face_on_a_departed_roof_keep_the_roof_and_warn",
-        "MODEL-019 (decision): the own core deducts a window only as far as it lies on its face, so no face goes below zero and there is no CutExceedsFace",
-    ),
-    (
-        "windows_anywhere_on_a_swept_roof_stay_on_their_face",
-        "MODEL-019 (decision): the windows at (6.65, 1.05) and (3.85, 4.55) lie wholly inside the chimneys (6.1..7.07, 0.41..1.38) and (3.27..4.1, 4.26..5.1), where the chimney has taken the roof: nothing of them lies on a face, so they are no windows and deduct nothing (own_joined.rs::a_window_inside_a_chimney_deducts_nothing); the port takes width x height off the face once more",
-    ),
-    (
-        "generated_roofs_show_the_same_figures_everywhere",
-        "the list export books a window's whole width x height on its face where the own core deducts what lies on the face (MODEL-019): seed 2, a window of 0.9204 m2 on face 2 that deducts 0.3023 m2, the list's faces net 141.787 m2 against the roof's 142.405 m2. The export stays as it is (GEO-009, owner decision 2026-12-22)",
-    ),
 ];
 
 by_the_own_core!(
+    a_centimetre_step_the_core_refuses_gets_no_seam_of_valley_and_hip,
+    windows_larger_than_their_face_on_a_departed_roof_keep_the_roof_and_warn,
+    windows_anywhere_on_a_swept_roof_stay_on_their_face,
+    generated_roofs_show_the_same_figures_everywhere,
     a_chimney_on_a_pitch_break_that_stays_keeps_its_deduction,
     a_chimney_on_a_joined_face_keeps_its_flashing_lines,
     a_chimney_by_a_joined_pitch_break_gives_the_lines_of_the_roof_without_it,

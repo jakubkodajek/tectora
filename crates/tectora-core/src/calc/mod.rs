@@ -91,8 +91,26 @@ thread_local! {
 pub fn current_engine() -> Engine {
     ENGINE_FOR_TESTS
         .with(std::cell::Cell::get)
-        .unwrap_or(DEFAULT_ENGINE)
+        .unwrap_or_else(default_engine)
 }
+
+#[cfg(not(test))]
+fn default_engine() -> Engine {
+    DEFAULT_ENGINE
+}
+
+/// In this crate's own unit tests [`DEFAULT_ENGINE`] too, unless the run
+/// asks for the own core (`own_unit_tests`): no product build reads this.
+#[cfg(test)]
+fn default_engine() -> Engine {
+    match std::env::var(own_unit_tests::ENGINE_VAR) {
+        Ok(v) if v == "own" => Engine::Own,
+        _ => DEFAULT_ENGINE,
+    }
+}
+
+#[cfg(test)]
+mod own_unit_tests;
 
 /// For tests only: runs `f` with every calculation it starts on this
 /// thread through [`generate_project`] (and [`wall_area`]) by `engine`,
@@ -553,10 +571,11 @@ fn cleaned(project: &Project) -> (Project, Slots, KeptIds) {
     (clean, slots, ids)
 }
 
-/// [`generate_valid_with`] by the port (the tests of `openings` call it).
+/// [`generate_valid_with`] by [`current_engine`] (the tests of `openings`
+/// call it).
 #[cfg(test)]
 pub(crate) fn generate_valid(project: &Project) -> Vec<RoofGeometry> {
-    generate_valid_with(project, Engine::Port)
+    generate_valid_with(project, current_engine())
 }
 
 /// [`generate_valid`] by the roof core `engine`.

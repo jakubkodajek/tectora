@@ -18,6 +18,7 @@ mod support;
 use serde_json::{Value, json};
 use support::buildings::near;
 use support::*;
+use tectora_core::calc::Engine;
 use tectora_core::commands::{self, CommandError};
 use tectora_core::store::Attachment;
 use tectora_core::{Project, RoofPart};
@@ -176,18 +177,46 @@ fn merged_front() -> Project {
     p
 }
 
+/// A calculated roof with one warning that names two walls, its code and
+/// the walls. The port joins walls in line (DEV-007); the own core keeps
+/// each wall's plane (MODEL-008) and has no such warning, so by it a house
+/// whose two gables carry a pitch break stands for it.
+fn warned_about_two_walls() -> (Project, &'static str, Value) {
+    if engine() == Engine::Port {
+        return (merged_front(), "merged_walls", json!([0, 1]));
+    }
+    let mut p = gable_10x8();
+    let gables: Vec<usize> = (0..4)
+        .filter(|&i| p.parts[0].edges[i].pitch_deg > 89.0)
+        .collect();
+    for &i in &gables {
+        p.parts[0].edges[i].breaks = vec![tectora_core::model::PitchBreak {
+            height: 4.5,
+            pitch_deg: 60.0,
+        }];
+    }
+    (p, "break_on_gable", json!(gables))
+}
+
 #[test]
 fn ac1_merged_walls_are_a_calc_warning_naming_both_walls() {
-    let v = check(&merged_front());
+    let (p, code, walls) = warned_about_two_walls();
+    assert_eq!(walls.as_array().unwrap().len(), 2);
+    let v = check(&p);
     consistent(&v);
     let w = with_code(&v, "calc_warning");
-    let merged: Vec<&Value> = w.iter().filter(|i| i["detail"] == "merged_walls").collect();
+    let merged: Vec<&Value> = w.iter().filter(|i| i["detail"] == code).collect();
     assert_eq!(merged.len(), 1, "{v:#}");
     assert_eq!(merged[0]["group"], "calc");
     assert_eq!(merged[0]["status"], "warning");
     assert_eq!(merged[0]["target"]["part"], 0);
-    assert_eq!(merged[0]["target"]["walls"], json!([0, 1]));
+    assert_eq!(merged[0]["target"]["walls"], walls);
     assert_eq!(v["status"], "warning");
+    if engine() == Engine::Own {
+        // The walls in line give no warning: nothing of theirs is lost.
+        let v = check(&merged_front());
+        assert!(with_code(&v, "calc_warning").is_empty(), "{v:#}");
+    }
 }
 
 #[test]
@@ -1566,6 +1595,32 @@ fn err002_calc_items_carry_the_whole_warning() {
     let mut faces = Project::new("faces");
     faces.manual_faces = vec![square(0.0), square(2.0)];
     warnings_embedded(&faces);
+    warnings_embedded(&warned_about_two_walls().0);
+    if engine() == Engine::Own {
+        // The own core keeps a roof line outside a chimney (MODEL-019), so
+        // no line code goes below zero; it names a dormer and a height
+        // where a dormer rises above its building's roof (MODEL-020).
+        let mut p = gable_10x8();
+        let at = Point2::new(5.0, 1.0);
+        let mut d = tectora_core::edit::dormers::default_params(
+            tectora_core::edit::dormers::DormerKind::Shed,
+            at,
+            0.0,
+            5.0,
+        );
+        d.front_pitch_deg = 40.0;
+        p.dormers = vec![tectora_core::edit::dormers::build_dormer(&d)];
+        warnings_embedded(&p);
+        let v = check(&p);
+        let above: Vec<Value> = with_code(&v, "calc_warning")
+            .into_iter()
+            .filter(|i| i["detail"] == "dormer_above_roof")
+            .collect();
+        assert_eq!(above.len(), 1, "{v:#}");
+        assert_eq!(above[0]["warning"]["dormer"], 0, "{}", above[0]);
+        assert!(f(&above[0]["warning"]["value"]) > 1.0, "{}", above[0]);
+        return;
+    }
     // A chimney a few millimetres longer than the ridge: the line `code`.
     let mut ridge = rect(10.0, 8.0, [(40.0, 3.0, 0.0); 4]);
     let pt = Point2::new;
@@ -1586,7 +1641,6 @@ fn err002_calc_items_carry_the_whole_warning() {
         .collect();
     assert_eq!(neg.len(), 1, "{v:#}");
     assert_eq!(neg[0]["warning"]["code"], "F", "{}", neg[0]);
-    warnings_embedded(&merged_front());
 }
 
 #[test]
@@ -1652,24 +1706,16 @@ fn a_long_hand_drawn_line_item_targets_the_line() {
 }
 
 /// The tests of this file not run by the own core, with why.
-const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
-    (
-        "every_test_runs_by_both_cores_or_says_why",
-        "the check of this list",
-    ),
-    (
-        "ac1_merged_walls_are_a_calc_warning_naming_both_walls",
-        "DACAD joins walls in line with the first one's pitch and warns MergedWalls (DEV-007); the own core keeps each wall's plane (MODEL-008)",
-    ),
-    (
-        "err002_calc_items_carry_the_whole_warning",
-        "DACAD books the ridge under a chimney longer than it below zero (LineLengthNegative) and joins walls in line (DEV-007); the own core keeps a roof line outside a chimney (MODEL-019) and each wall's plane (MODEL-008)",
-    ),
-];
+const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
+    "every_test_runs_by_both_cores_or_says_why",
+    "the check of this list",
+)];
 
 // The tests of this file once more by Tectora's own core
 // (`support::by_engine`); see `by_the_own_core!`.
 by_the_own_core!(
+    ac1_merged_walls_are_a_calc_warning_naming_both_walls,
+    err002_calc_items_carry_the_whole_warning,
     ac1_a_building_without_a_roof_is_a_calc_error_and_an_object_off_the_roof_a_warning,
     ac1_a_clean_standard_roof_is_ok_in_calc_and_cannot_check_without_evidence,
     ac1_the_app_check_reads_no_drawing_and_says_so,

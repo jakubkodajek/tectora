@@ -1279,6 +1279,24 @@ mod tests {
         };
         let bare = gable();
         let gross = area(&bare);
+        if crate::calc::current_engine() == crate::calc::Engine::Own {
+            // The own core takes off what of the window lies on its face
+            // (MODEL-019): with its lower corner on the ridge nothing, 1 cm
+            // below it a strip of that centimetre, on the eave all of it.
+            let strip = 0.78 * 0.01 / 45f64.to_radians().cos();
+            for (x, y, want) in [
+                (5.0, 4.0, 0.0),
+                (5.0, 3.99, strip),
+                (0.0, 4.0, 0.0),
+                (5.0, 0.0, 0.78 * 1.18),
+            ] {
+                let mut p = gable();
+                p.windows.push(window(x, y));
+                let cut = gross - area(&p);
+                assert!((cut - want).abs() < 1e-9, "({x}, {y}): {cut} of {want}");
+            }
+            return;
+        }
         for (x, y) in [(5.0, 4.0), (5.0, 3.99), (0.0, 4.0), (5.0, 0.0)] {
             let mut p = gable();
             p.windows.push(window(x, y));

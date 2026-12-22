@@ -26,6 +26,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use proptest::prelude::*;
 use support::generate_project;
+use tectora_core::calc::{Engine, generate_project_with};
 use tectora_core::check::WarningKind;
 use tectora_core::geom::{Point2, signed_area};
 use tectora_core::model::ProblemItem;
@@ -715,8 +716,11 @@ proptest! {
             extra.edges = edges.clone();
             p.parts.push(extra);
         }
-        let geos = catch_unwind(AssertUnwindSafe(|| generate_project(&p)))
-            .map_err(|_| TestCaseError::fail(format!("panic on\n{}", describe(&p))))?;
+        // The own core refuses nearly every one of these outlines, which
+        // is no reason to panic either.
+        for engine in [Engine::Port, Engine::Own] {
+        let geos = catch_unwind(AssertUnwindSafe(|| generate_project_with(&p, engine)))
+            .map_err(|_| TestCaseError::fail(format!("panic by {engine:?} on\n{}", describe(&p))))?;
         // A part with a problem (half-hip pitch outside 2-178 deg, half-hip
         // or break below the eave, ...) is reported and not calculated.
         let problems = p.problems();
@@ -743,6 +747,7 @@ proptest! {
                 && g.lines.iter().all(|l| l.a.iter().chain(&l.b).all(|v| v.is_finite()))
                 && g.clad_area.is_finite();
             prop_assert!(finite, "non-finite output on\n{}", describe(&p));
+        }
         }
     }
 
@@ -999,7 +1004,7 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
     ),
     (
         "polygon_soup_never_panics",
-        "the own core refuses every one of these outlines, so the port path answers all of them (no input panics by either engine: engine_choice.rs::no_input_panics_by_either_engine)",
+        "runs by both cores itself: the own core refuses nearly every one of these outlines, so a run by it alone may calculate no roof",
     ),
     (
         "census_of_area_artefacts",
