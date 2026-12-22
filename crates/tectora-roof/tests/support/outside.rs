@@ -42,6 +42,10 @@ pub struct W {
     /// the profile: (height of the knot above the eave, rise per run after it)
     pub knots: Vec<(f64, f64)>,
     pub gable: bool,
+    /// a gable with a half-hip between two outside corners: its Front is
+    /// roofed, as a gable's, by the faces on its wall line, its own plane
+    /// among them (`MODEL-017`, Fable decision 2026-12-22, OPEN-008)
+    pub half: bool,
     /// the turn at its start and at its end
     pub turn: [Turn; 2],
 }
@@ -104,6 +108,7 @@ pub fn walls(input: &[Wall]) -> Vec<W> {
             // a half-hip is an eave wall whose eave is its height (MODEL-007)
             let gable = ks.is_empty();
             let e = ks.first().map_or(0.0, |k| k.z);
+            let turns = [turn((i + n - 1) % n, i), turn(i, (i + 1) % n)];
             W {
                 a: (w.a.x, w.a.y),
                 u: (ux, uy),
@@ -113,7 +118,8 @@ pub fn walls(input: &[Wall]) -> Vec<W> {
                 e,
                 knots: ks.iter().map(|k| (k.z - e, 1.0 / k.slope)).collect(),
                 gable,
-                turn: [turn((i + n - 1) % n, i), turn(i, (i + 1) % n)],
+                half: !gable && !w.eave_wall && turns == [Turn::Convex; 2],
+                turn: turns,
             }
         })
         .collect()
@@ -202,7 +208,7 @@ pub fn zone(ws: &[W], i: usize, p: (f64, f64)) -> Option<Zone> {
     let ends = [(0, (i + n - 1) % n), (1, (i + 1) % n)];
     if w.v > 0.0 && d <= 0.0 && d >= -w.v {
         if s >= 0.0 && s <= w.len {
-            return Some(Zone::Front);
+            return (!w.half).then_some(Zone::Front);
         }
         for (end, k) in ends {
             if w.turn[end] != Turn::Convex {
@@ -224,7 +230,7 @@ pub fn zone(ws: &[W], i: usize, p: (f64, f64)) -> Option<Zone> {
         for end in [0, 1] {
             for (k, _) in wrapped(ws, i, end) {
                 let o = &ws[k];
-                if o.gable || o.v <= 0.0 {
+                if o.gable || o.half || o.v <= 0.0 {
                     continue;
                 }
                 let (sk, dk) = (o.s(p), o.d(p));
@@ -312,6 +318,102 @@ fn stands_in(ws: &[W], g: usize, i: usize, end: usize) -> bool {
     past(o.a).max(past(b)) > -1e-9 && d0.min(d1) < -DRAWN_EPS && d0.max(d1) > -w.v + DRAWN_EPS
 }
 
+/// A stretch of the line of wall `i` past its end `end`, from `lo` to `hi`
+/// past it, 2 mm inside which the walls' roof has a plane of a band.
+struct Behind {
+    i: usize,
+    end: usize,
+    lo: f64,
+    hi: f64,
+    planes: Vec<usize>,
+}
+
+/// The stretches behind every band carried past an end that is an inside
+/// corner, found in steps of 1 cm: where the plane there is the wall's own or
+/// that of its neighbour round its other end.
+fn stretches_behind(
+    ws: &[W],
+    pts: &[(f64, f64)],
+    behind: &dyn Fn(usize, (f64, f64)) -> bool,
+) -> Vec<Behind> {
+    let n = ws.len();
+    let mut out = Vec::new();
+    let lowest = |x: (f64, f64)| {
+        (0..n)
+            .filter(|&j| !ws[j].gable && behind(j, x))
+            .map(|j| (ws[j].z(x), j))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+    };
+    for (i, w) in ws.iter().enumerate() {
+        for end in [0, 1] {
+            if w.gable || w.v <= 0.0 || w.turn[end] != Turn::Reflex {
+                continue;
+            }
+            let q = [(i + n - 1) % n, (i + 1) % n][1 - end];
+            let round = w.turn[1 - end] == Turn::Convex && !ws[q].gable;
+            let at = |t: f64, d: f64| {
+                let s = if end == 0 { -t } else { w.len + t };
+                (w.a.0 + w.u.0 * s - w.n.0 * d, w.a.1 + w.u.1 * s - w.n.1 * d)
+            };
+            let mut run: Option<(Behind, bool)> = None;
+            let mut last: Option<usize> = None;
+            let mut close = |run: &mut Option<(Behind, bool)>| {
+                if let Some((b, true)) = run.take() {
+                    out.push(b);
+                }
+            };
+            // Only as far as some of the band there lies outside the walls.
+            let far = (0..6000)
+                .map(|k| 0.005 + 0.01 * k as f64)
+                .take_while(|&t| inside(pts, at(t, 2e-3)))
+                .filter(|&t| {
+                    [0.01, 0.25, 0.5, 0.75, 0.99]
+                        .iter()
+                        .any(|f| !inside(pts, at(t, -w.v * f)))
+                })
+                .last();
+            let Some(far) = far else { continue };
+            for k in 0.. {
+                let t = 0.005 + 0.01 * k as f64;
+                if t > far + 1.0 {
+                    break;
+                }
+                let x = at(t, 2e-3);
+                let Some((z, j)) = lowest(x).filter(|_| inside(pts, x)) else {
+                    break;
+                };
+                let mine = [Some(i), round.then_some(q)]
+                    .iter()
+                    .flatten()
+                    .any(|&m| behind(m, x) && ws[m].z(x) - z <= TZ);
+                if last != Some(j) {
+                    close(&mut run);
+                }
+                let (b, has) = run.get_or_insert_with(|| {
+                    (
+                        Behind {
+                            i,
+                            end,
+                            lo: t,
+                            hi: t,
+                            planes: Vec::new(),
+                        },
+                        false,
+                    )
+                });
+                b.hi = t;
+                *has |= mine;
+                if !b.planes.contains(&j) {
+                    b.planes.push(j);
+                }
+                last = Some(j);
+            }
+            close(&mut run);
+        }
+    }
+    out
+}
+
 /// The planes of the eave bands carried past their walls' ends over p
 /// outside the walls: (wall of the plane, the band's wall, its end). A band is
 /// carried past an end of its wall that is not an outside corner, between its
@@ -321,10 +423,11 @@ fn stands_in(ws: &[W], g: usize, i: usize, end: usize) -> bool {
 /// candidates in front of a wall that stands in the band. It is the lower end
 /// of a face of the walls' roof: only where 2 mm inside p's foot on the
 /// band's wall line `behind` names a plane of the band, up to the next wall
-/// on that line. Round the wall's other end, an outside corner, the lower of the two planes is the one over
-/// it.
+/// on that line. Round the wall's other end, an outside corner, the lower of the
+/// planes is the one over it.
 fn carried(
     ws: &[W],
+    stretches: &[Behind],
     behind: &dyn Fn(usize, (f64, f64)) -> bool,
     pieces: &[(usize, bool)],
     p: (f64, f64),
@@ -356,19 +459,34 @@ fn carried(
             let round = w.turn[1 - end] == Turn::Convex && !ws[q].gable;
             let f = w.foot(p);
             let step = (f.0 - w.n.0 * 2e-3, f.1 - w.n.1 * 2e-3);
-            let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
-            for z in (0..n)
+            let there: Vec<usize> = (0..n)
                 .filter(|&j| !ws[j].gable && behind(j, step))
-                .map(|j| ws[j].z(step))
-            {
-                (lo, hi) = (lo.min(z), hi.max(z));
-            }
-            let mine = |j: usize| behind(j, step) && ws[j].z(step) - lo <= TZ;
-            if hi - lo > TZ || !(mine(i) || round && mine(q)) {
+                .collect();
+            let (lo, hi) = there
+                .iter()
+                .map(|&j| ws[j].z(step))
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |m, z| {
+                    (m.0.min(z), m.1.max(z))
+                });
+            let Some(stretch) = stretches.iter().find(|x| {
+                (x.i, x.end) == (i, end)
+                    && x.lo - 0.011 <= gone(p)
+                    && gone(p) <= x.hi + 0.011
+                    && there.iter().any(|j| x.planes.contains(j))
+            }) else {
+                continue;
+            };
+            if hi - lo > TZ {
                 continue;
             }
-            let lower = round && ws[q].d(p) >= -ws[q].v && ws[q].z(p) < w.z(p) - TZ;
-            let over = if lower { q } else { i };
+            // Of the planes over it the lowest.
+            let over = stretch
+                .planes
+                .iter()
+                .chain(round.then_some(&q))
+                .copied()
+                .filter(|&j| j != q || ws[q].d(p) >= -ws[q].v)
+                .fold(i, |o, j| if ws[j].z(p) < ws[o].z(p) - TZ { j } else { o });
             let lies = pieces.iter().any(|&(j, by_gable)| {
                 let below = by_gable
                     || match zone(ws, j, p) {
@@ -718,9 +836,10 @@ pub fn grid_layers_on(
     let (dx, dy) = (step * 1.0731 / r as f64, step / r as f64);
     let pt = |c: usize| (xs[0] + (c / fy) as f64 * dx, ys[0] + (c % fy) as f64 * dy);
     let strips: Vec<Strip> = (0..n)
-        .filter(|&g| ws[g].gable && ws[g].v > 1e-9)
+        .filter(|&g| (ws[g].gable || ws[g].half) && ws[g].v > 1e-9)
         .map(|g| Strip::new(&ws, g, behind))
         .collect();
+    let stretches = stretches_behind(&ws, &pts, behind);
     // The candidates at each node, flat: node c has those of off[c]..off[c+1]
     // (wall, whether it seeds the flood), and for each the candidates at
     // the same node that would lie above it under rule 1 if they are roof.
@@ -740,9 +859,17 @@ pub fn grid_layers_on(
                 .collect();
             // In front of a gable: the face of the walls' roof on its wall
             // line, continued between the continued lines bounding it.
+            // A half-hip that is on its wall line nowhere lies there where
+            // it is the lowest (its triangle wholly in its overhang).
             let mut by_gable: Vec<usize> = Vec::new();
+            let mut tip: Option<usize> = None;
             for st in &strips {
-                if let Some(i) = st.plane_at(&ws, p) {
+                if let Some(mut i) = st.plane_at(&ws, p) {
+                    let g = st.g;
+                    if ws[g].half && !st.planes.contains(&Some(g)) && ws[g].z(p) < ws[i].z(p) - TZ {
+                        i = g;
+                        tip = Some(g);
+                    }
                     if !here.contains(&i) {
                         here.push(i);
                     }
@@ -753,14 +880,17 @@ pub fn grid_layers_on(
             let mut bands: Vec<(usize, usize, usize)> = Vec::new();
             let pieces: Vec<(usize, bool)> =
                 here.iter().map(|&j| (j, by_gable.contains(&j))).collect();
-            for b in carried(&ws, behind, &pieces, p) {
+            for b in carried(&ws, &stretches, behind, &pieces, p) {
                 if !here.contains(&b.0) {
                     here.push(b.0);
                     bands.push(b);
                 }
             }
             let near_gable = ws.iter().any(|wg| {
-                wg.gable && wg.v > 1e-9 && wg.d(p) <= 0.0 && wg.d(p).abs() <= dx.max(dy) * 1.01
+                (wg.gable || wg.half)
+                    && wg.v > 1e-9
+                    && wg.d(p) <= 0.0
+                    && wg.d(p).abs() <= dx.max(dy) * 1.01
             });
             let first = wall.len();
             for &i in &here {
@@ -777,7 +907,7 @@ pub fn grid_layers_on(
                 });
                 front.push(z == Some(Zone::Front));
                 seed.push(match z {
-                    _ if by_gable.contains(&i) => near_gable,
+                    _ if by_gable.contains(&i) => near_gable || tip == Some(i),
                     Some(Zone::Front) => {
                         let f = w.foot(p);
                         near && behind(i, (f.0 - w.n.0 * 2e-3, f.1 - w.n.1 * 2e-3))

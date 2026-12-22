@@ -419,6 +419,7 @@ total the same; the captured roofs are the same.
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_ridge_between_eaves_a_centimetre_out_of_parallel`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_ridge_on_the_line_of_a_wall_that_stands_back_is_booked_once_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_ridge_between_eaves_out_of_parallel_by_less_than_a_point_is_kept_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_break_between_parallel_planes_goes_on_in_front_of_a_gable_as_a_break`
 
 ### MODEL-011 A face is one plane piece and its area is its polygon's
 
@@ -719,8 +720,17 @@ piece in front of a gable, under the end side of the band above it, was
 booked as a wall valley). Where a plane ends on its level
 line with a plane that goes on beneath it the line is a `Valley`; a side is named by its own plane, whatever lies over
 it: the eave of a plane is its eave also where a higher overhang lies over
-it, and a sloping side that nothing goes on from is its verge also there
-(decided 2026-12-21, overhang direct4 D2; 0/31/27 `0.7·√2`).
+it (decided 2026-12-21, overhang direct4 D2). A sloping lower side outside
+the walls is a `WallValley` as far as a higher plane stands above it,
+whether that plane ends there or goes on over the piece, and a verge
+beyond (Fable decision 2026-12-22, OPEN-008; withdraws the sloping half of
+D2, by which 0/31/27 had `0.7·√2` more verge). So the sweep names it, and
+DACAD on R1_0787. Not so the verge of a roof in front of a gable, on the
+gable's wall line or its eave line: there the roof itself ends, and the
+side is its verge under whatever overhang it lies. A side is cut where
+another face's edge crosses it, and named by what lies beside it along the
+whole of the stretch; a side that goes on straight in one plane is one
+line.
 Outside the walls the roof is defined point by point from the drawn walls
 alone. For an eave wall `i` with overhang `v_i > 0` and eave `e_i`, let
 `d_i(p)` be the distance of `p` inward of its wall line (negative in front
@@ -773,8 +783,8 @@ A candidate plane `i` is a surface over `p` if and only if
    `p` to the wall line of a wall of the run just inside which that wall
    carries the plane (always on a plate; otherwise the overhang would be
    the lower end of a plane that is not there; the hip clause below can
-   join a Front of a run that carries its plane nowhere, and such a roof
-   is not decided: undecided, refused, (b)); the path stays in the
+   join a Front of a run that carries its plane nowhere, and such a roof is
+   not decided: undecided, (b)); the path stays in the
    region, and at each of its points rule 1 holds for a candidate plane of
    the run there. The path need not
    follow the fall line: it may go round a corner piece or along the run.
@@ -864,16 +874,21 @@ eave wall beside it continues that verge. A gable with a half-hip
 `H`: outside the walls it is an eave wall with eave `H` and its overhang,
 the neighbours' planes wrap into its Front where they are lower (their
 side on its eave line below `H` is a verge), and its own level lower end
-is its eave (decided 2026-12-21, direct-gables G3, H2). A half-hip whose
-plane lies above the walls' roof all along its wall line but not all over
-its Front (its height within one overhang below the top of the walls'
-roof there, so its triangle lies wholly in its overhang) is undecided (b)
-below: its walls carry its plane on no stretch of their wall line, and no
-rule joins a piece to a wall across its eave line; one that did would hold
-for half-hips alone, so such a roof is refused by name ("the roof outside
-the walls has a plane its walls do not carry"), and `roof()` keeps the
-sweep's answer or refusal (math review own-core-57, MATH-003: house `10 x
-6`, eaves 3, overhang 0.5, ridge 6.5, half-hips at 6 to 6.5). Two gables round
+is its eave (decided 2026-12-21, direct-gables G3, H2). Its Front is roofed
+as a gable's, by the faces
+the walls' roof has on its wall line, going on between their continued
+lines, its own plane among them (Fable decision 2026-12-22, OPEN-008): a
+half-hip is a gable cut off by a plane, so its roof is the gable's where
+the plane does not reach. A half-hip whose plane lies above the walls'
+roof all along its wall line, but not all over its Front (its height
+within one overhang below the top of the walls' roof there, so its
+triangle lies wholly in its overhang), is the lowest of the planes there
+too (Fable decision 2026-12-22, OPEN-008; until then undecided, math review
+own-core-57, MATH-003). So the roof is continuous in `H`: at the ridge the
+triangle has shrunk to nothing, and one overhang below it its tip reaches
+the wall line. The house `10 x 6`, eaves 3, overhang 0.5, ridge 6.5, has
+`77·√2` of roof at every `H`, and with `h = 6.5 - H` a ridge of `11 - 2h`
+and hips of `4h·√3`. Two gables round
 one outside corner and a gable at an inside corner or in line with
 another wall (whose pieces would go on past its end over the walls' roof
 beside it, G2) are not built yet (direct-gables step 5).
@@ -893,9 +908,10 @@ The rounds and the pieces are bounded by the work bound of the calculation
 (`MODEL-014`, `work`); a roof that would need more is refused by name, not
 looped (D7).
 
-**Undecided: refused** (decided 2026-12-21, overhang direct4 D3, math review
-own-core-54). The definition does not decide, and the roof is refused by
-name, where
+**Undecided** (decided 2026-12-21, overhang direct4 D3, math review
+own-core-54). The definition does not decide, and its construction refuses
+the roof by name (`roof()` then gives the sweep's result, scope, below),
+where
 
 - (a) rule 2 drops a part of a wall's declared overhang, its Front or
   Corner zone, in which rule 1 keeps that wall's plane ("the roof outside
@@ -916,18 +932,16 @@ How such a roof is built is not decided; a notice for an overhang left
 without roof (`MODEL-024`) and one continuous rule for a plane that ends
 square under or beside another are open.
 
-Open (math review own-core-57, GAP-2, not fixed): on a gable-fronted bay
-wholly under the overhang of the higher eave beside it the sweep builds no
-roof over the bay's own walls. The house `[0, 10] x [0, 6]` at 45 degrees,
-south walls eave 4 and overhang 0.8, north eave 4 and 0.5, gables east
-and west 0.3; the bay `[3, 7] x [-0.4, 0]` with sides at eave 1 and
-overhang 0.8 and a gable front with overhang 0.3: the sweep gives
-110.269060 with the bay's faces only over `[2.2, 3] x [-0.7, 0]` (and
-alike east), no bay ridge; the definition gives `80.9·√2 = 114.409877`, the
-bay's faces over `[2.2, 5] x [-0.7, 0]` and the house's band over the whole
-bay to the gable's eave line, WallValley `5.6·√2`. `roof()` returns
-the sweep's, as on every roof the sweep builds; the largest difference
-between the two found on the gable families (4.14 m²).
+**A bay under the overhang beside it** (math review own-core-57, GAP-2;
+fixed 2026-12-22). A gable-fronted bay wholly under the overhang of the
+higher eave beside it has its own roof there, by rule 1. The house `[0, 10]
+x [0, 6]` at 45 degrees, south walls eave 4 and overhang 0.8, north eave 4
+and 0.5, gables east and west 0.3; the bay `[3, 7] x [-0.4, 0]` with sides
+at eave 1 and overhang 0.8 and a gable front with overhang 0.3: the bay's
+faces lie over `[2.2, 7.8] x [-0.7, 0]`, 3.92 of plan, all under the
+house's band, which goes over the whole bay to the gable's eave line. Area
+`80.9·√2 = 114.409877`, WallValley `5.6·√2`. The sweep builds no roof over
+the bay's own walls (110.269060).
 
 **In front of a half-hip or an eave wall** (Fable decision 2026-12-22, math
 review own-core-65, MATH-001; withdraws "the band ends on that wall's
@@ -955,18 +969,6 @@ eave wall stands on its wall line, also one with an overhang; until then the
 construction let only walls without an overhang and walls that stand back
 end such a plane, and the front ran on through the house.
 
-**The bay without its bands** (2026-12-22). Below `og` 0.4 the sweep builds
-that half-hip bay without any band over the bay (`77.3552·√2` at 0.39, where
-the definition gives `79.5599·√2`), so `roof()`, which returned it, jumped by
-2.26 m² of plan at 0.4. `roof()` does not return such a roof. Condition, asked
-of the sweep's roof alone, on a roof in the scope below: past the end of an
-eave wall (or half-hip) with an overhang the walls run out in front of it and
-come back to a wall of its plane in its line (a bay), and a face of the wall's plane ends there on
-the wall line for more than `DRAWN_EPS`, with the bay's roof in front of it and no face of
-that plane over it. The definition's roof takes its place, or the definition's refusal
-by its name. On every other roof the sweep builds, its roof stays, also
-where it differs from the definition (scope, below; `OPEN-008`).
-
 **A lower front that runs on** (Fable decision 2026-12-22, review 67). Where
 the lower roof goes on past the band's end without coming back to the band's
 wall line, the same rule bounds the band. The house `(0,0) (3,0) (3,-0.4)
@@ -974,14 +976,15 @@ wall line, the same rule bounds the band. The house `(0,0) (3,0) (3,-0.4)
 side `x = 3` eave 3 and 0.8, the front `y = -0.4` eave 3 and 0.5, north eave
 4 and 0.5, gables 0.3: the south plane stands behind `y = 0` only to `x =
 3.1`, so the band is 0.1 wide, plan `78.91`, `0.72` of it twice, no
-`ShedTop`. The sweep ends it on the hip of the first face, `78.59`, and
-`roof()` returns that where the sweep builds the roof (`OPEN-008`).
+`ShedTop`. The front's plane beside the south plane behind `y =
+0` stands 0.9 below it, so the band ends square there, in a verge
+`3.65·√2` long with the south plane's side behind it. The sweep ends it on
+the hip of the first face, `78.59`.
 
-**Scope of the first switch** (overhang-build). The direct construction
-builds this definition, with the walls' roof inside, for roofs on which
-every wall is an eave wall with length (a half-hip among them, above) or a
-gable whose two ends are outside corners with eave walls (decided
-2026-12-21, H2), every
+**Scope** (overhang-build). The direct construction builds this definition,
+with the walls' roof inside, for roofs on which every wall is an eave wall
+with length or a gable, with or without a half-hip, whose two ends are
+outside corners with eave walls (decided 2026-12-21, H2), every
 profile segment rises and its overhang lies on its profile, no wall yields
 or is drawn without length, there is more than one eave height among the
 eave walls (eaves apart by more than `DRAWN_EPS`), no overhang reaches a wall or a facing eave line or the
@@ -997,55 +1000,14 @@ and the strips at such corners above are decided, D4, but not built). Other
 gables, walls without length, leaning walls, priority,
 courtyards, closed or touching recesses, and the joints of the second kind
 above keep the construction of the paragraphs below until their own rule is
-built (D2, D3). In this scope the roof is built from the definition where the
-construction of the paragraphs below refuses it for its geometry outside
-the walls ("the roof is above a wall's own plane over its wall line", "the
-overhang of a higher eave ends above a lower roof", "the overhang of a
-higher eave has no plane") and the definition decides it; where the
-definition does not decide it (undecided: refused, above) that
-construction's refusal stays, and so does every other refusal (for the
-input, for the work bound). Everywhere else that construction's roof
-stays, so no figure a user has relied on moves (first switch, 2026-12-21,
-overhang direct3 and direct4). On the generated plates of the gate
-(38,237 in this scope) the two give the same roof on 17,960; the sweep's
-differs from the definition outside the walls on 11,178, inside them on
-576 and in the lines only on 5,579, and stays; the sweep refuses 2,944,
-of which 2,267 are built from the definition and 677 stay refused (a);
-of 30,000 mixed roofs 128 are in scope and the one the sweep refuses
-stays refused (b). With gables between outside corners in scope
-(H2), against 87dcd7cf: of the 20,000 generated house-like roofs, the
-54,000 plates and the 30,000 mixed roofs no roof the sweep builds changed;
-11 house-like roofs and one mixed roof (2/21/4700) the sweep refused are
-built, and with half-hips two more house-like roofs (against f776f429,
-nothing else changed), each the same in eight poses and agreeing with the test oracle
-outside the walls and with the roof without overhangs inside them; the
-oracle's gable strips run in CI on three of them with the walls' roof in
-closed form (`roofs_in_front_of_a_gable_agree_with_the_oracle`, math review
-own-core-57, MATH-005).
-A guard of 2026-12-21 (own-core-57, MATH-001) that took the definition's
-roof, with the band ending on the gable's wall line, where the sweep builds
-one with the band over a gable's Front is withdrawn (Fable decision
-2026-12-22): the sweep's roof there is the definition's. Gate against
-45000ede: of the 20,000 house-like roofs, the 54,000 plates and the 30,000
-mixed roofs the 12 the guard had moved are the sweep's again (on 10 the
-definition gives every line of it, on h/2026/4547 and 6863 the same area
-with the verge under a higher piece named otherwise), two more the guard
-had answered with the sweep's own figures are the sweep's (h/2026/23 and
-8432), and three house-like roofs (h/2026/579, 5339 and 5494) and one mixed
-roof (2/21/4700), all refused by the sweep, have the band in front of the
-gable (0.21 to 0.56 m² more roof); no plate changed. Gate of the band
-as wide as the plane behind it, with every eave wall standing in the walls'
-roof (review 67), against ed2909a9: none of the 54,000 plates and 30,000
-mixed roofs changed; of the 20,000 house-like roofs 55: 52 have more roof
-(0.06 to 6.43 m²), two less (h/2026/15760 3.32, 223 1.57) and h/2026/9727 is
-refused ("a plane its walls do not carry"). The 54 built are the same in
-eight poses, agree with the test oracle outside the walls and are inside
-them the roof of the walls without overhangs. The level bottom edges
-of `GAP-1` (above)
-moved, against e6ddf7b6, 0.01 to 2.75 m of wall valley to eave on 585 of
-the 54,000 plates and on one house-like roof, all built from the
-definition where the sweep refuses them, with area and every other line
-the same.
+built (D2, D3). In this scope `roof()` builds the roof from the
+definition wherever the definition decides it (Fable decision 2026-12-22,
+OPEN-008; until then only where the construction of the paragraphs below
+refused it for its geometry outside the walls, and for a bay without its
+bands). Where the definition leaves the roof undecided (above), and
+everywhere outside the scope, the result is that construction's, roof or
+refusal: undecided is no new refusal, and the definition's tentative
+figure is never given (`OPEN-008` lists where the two differ).
 
 The surfaces over `p` are all such planes; plan roofed twice is where there
 are two or more. Nothing else is roof outside the walls: no plane in front
@@ -1056,8 +1018,8 @@ eave line, a wall's end or a line where two planes are level, and no
 order, start wall or hand enters. The roof moves continuously with every
 drawn length but at `DRAWN_EPS`, at `MODEL-002`'s closure and where rule
 2 drops or joins a piece through a neck that becomes a side, or a plane
-ends square beside another that is not level with it: those roofs are
-the undecided ones above (a, b) and are refused.
+ends square beside another that is not level with it: those roofs are the
+undecided ones above (a, b).
 Rule 1 cannot be weakened to "what comes in under an edge stays": a plane
 that enters another's zone just above its edge crosses it a little further
 on and must end there, so if it stayed where it enters just below, the
@@ -1080,7 +1042,7 @@ stands back, its own strip, readings A and B), give a different roof, this
 definition decides; they describe how the roof is built today, and are
 replaced as the steps below are built. Decided figures under it (the
 earlier figure in brackets where it moved): plate 1/1/2970 116.608980, 0.13
-roofed twice; 1/3/5799 99.413914, 0.23125; 4/3/2227 with the bay 2.251 wide
+roofed twice; 1/3/5799 99.413910, 0.23125; 4/3/2227 with the bay 2.251 wide
 186.2869; 4/3/1779 111.1148, 2.37; 4/3/1771 185.642047, 0.71875 roofed
 twice (185.465270, 0.59375: the bay's west plane `5 + x`, eave 4.5, also
 lies over wall 0's plane `6 + y`, eave 3, on the triangle `(0, -1) (0.5,
@@ -1100,9 +1062,9 @@ outside corner, which is the back's plane, and above it the side's plane
 (eave 3.5) lies under the back's (eave 3) and goes.
 
 Built in steps. The direct construction builds all five for the roofs of
-its scope (above), and the first switch gives its roof where the sweep
-refuses one of them; on every other roof the sweep's figures stay and the
-tests assert those, until the sweep is replaced there:
+its scope (above), and `roof()` gives its roof there where the definition
+decides it; on every other roof the sweep's figures stay and the tests
+assert those, until the sweep is replaced there:
 
 1. A strip is as long as its wall (the step of the eave outline at a
    wall's end).
@@ -1801,7 +1763,7 @@ built from its eave line over the plane below where it is higher. On
 1/3/5799 the long overhang of `(10, 0)-(10, 0.25)` ends at `y = 0.25`
 rather than at the step `y = 1/12` that `MODEL-002` puts beside the bay's
 south wall, and the passed walls' overhangs come in from their eave lines:
-99.413914, 0.23125 roofed twice (built today 99.039733, nothing twice). On
+99.413910, 0.23125 roofed twice (built today 99.039733, nothing twice). On
 1/1/2970 the bay's south wall (overhang 0.3, eave line `y = 0.2` at 5.7)
 adds the strip between `y = 0.2` and 0.25 roofed twice, bounded by its
 valley `x = 6.5 - y` and its wall's end `x = 7`, `∫ (0.5 + y) dy` over
@@ -2448,7 +2410,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_bump_the_sweep_refuses_is_built_from_the_definition_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_roof_whose_overhang_rule_2_leaves_bare_keeps_the_sweeps_refusal`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_roof_with_a_plane_its_walls_do_not_carry_keeps_the_sweeps_refusal`
-- Oracle: `crates/tectora-roof/tests/outside.rs::a_covered_sloping_side_of_a_lower_strip_from_the_definition_is_a_verge`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_sloping_side_of_a_lower_strip_under_a_higher_plane_is_a_wall_valley`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_on_the_hip_of_a_plane_shared_by_two_parallel_walls_is_named_alike_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_sweep_refusal_by_its_self_check_is_not_answered_from_the_definition`
 - Oracle: `crates/tectora-roof/tests/outside.rs::gables_between_two_eave_heights_from_the_definition_have_the_eave_walls_planes_in_front`
@@ -2459,17 +2421,20 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::half_hips_from_the_definition_are_eave_walls_at_their_height`
 - Oracle: `crates/tectora-roof/tests/outside.rs::roofs_in_front_of_a_gable_agree_with_the_oracle`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_ridge_within_drawn_of_a_gables_end_from_the_definition_goes_on_in_front`
-- Oracle: `crates/tectora-roof/tests/outside.rs::a_half_hip_only_in_its_overhang_is_not_decided_by_the_definition`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_half_hip_only_in_its_overhang_is_the_lowest_plane_there_and_goes_on_through_its_ends`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_over_a_gables_front_grows_with_the_gables_overhang_to_its_eave_line`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_gables_wall_under_the_lower_roof_does_not_decide_the_band_above_it`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_over_a_bay_with_a_half_hip_grows_with_its_overhang_to_its_eave_line`
-- Oracle: `crates/tectora-roof/tests/outside.rs::a_house_band_over_a_hipped_bay_ends_with_the_house_plane_behind_it`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_house_band_runs_across_a_hipped_bay_whose_front_ends_on_the_house_wall_line`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_past_a_lower_front_that_runs_on_is_as_wide_as_the_plane_behind_it`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_past_its_walls_end_from_the_definition_ends_with_its_plane_behind_it_in_a_verge`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_bay_under_the_overhang_beside_it_has_its_own_roof`
+- Oracle: `crates/tectora-roof/tests/outside.rs::roof_is_the_definitions_where_it_is_decided_and_the_sweeps_elsewhere`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_stretch_shorter_than_a_millimetre_is_named_alike_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/outside.rs::roofs_in_front_of_a_half_hip_or_an_eave_wall_agree_with_the_oracle`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_roof_above_a_walls_own_plane_is_found_whichever_wall_labels_the_plane`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::an_overhang_whose_eave_is_above_the_roof_is_left_out`
-- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_short_wall_whose_eave_the_roof_closes_below_has_no_overhang`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_short_wall_whose_eave_the_roof_closes_below_has_the_fronts_plane_over_its_overhang`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_recess_closed_by_its_sides_overhangs_is_roofed_over_whatever_its_depth`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::right_angled_outlines_with_overhangs_above_lower_roofs`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_beside_one_of_its_plane_in_line_comes_in_on_the_step_from_every_pose`
@@ -2480,8 +2445,8 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::notch_sides_that_come_in_with_the_back_at_one_point_keep_their_overhangs_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::the_notch_side_its_roof_closes_below_has_no_overhang_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::of_two_notch_sides_only_the_one_its_roof_closes_below_loses_its_overhang_in_every_pose`
-- Oracle: `crates/tectora-roof/tests/overhangs.rs::the_plane_that_takes_the_place_of_a_step_has_its_eave_on_the_steps_top`
-- Oracle: `crates/tectora-roof/tests/overhangs.rs::the_plane_that_takes_the_place_of_a_step_beside_a_narrow_bay_has_its_eave_on_the_steps_top`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::the_plane_beside_a_step_lies_over_the_long_overhang_from_its_own_eave`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::the_plane_of_a_narrow_bay_lies_over_both_strips_beside_it_from_its_own_eave`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_passed_wall_whose_step_has_no_length_where_its_line_reaches_it_comes_in_at_the_corner`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_passed_wall_still_upright_where_the_edges_beside_it_meet_in_line_waits_for_the_step`
 - Oracle: `crates/tectora-roof/tests/points.rs::an_eave_millimetres_below_another_is_no_lower_roof_under_its_overhang`

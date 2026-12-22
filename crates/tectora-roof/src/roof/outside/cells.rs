@@ -187,8 +187,10 @@ pub(super) fn convex(a: &Group, b: &Group) -> bool {
     a.u.cross(b.u) > PARALLEL_EPS
 }
 
-/// The candidates of every wall (MODEL-017: Front, Corner, Wrap).
-pub(super) fn cells(groups: &[Group], runs: &[usize]) -> Vec<Cell> {
+/// The candidates of every wall (MODEL-017: Front, Corner, Wrap), but in
+/// front of the walls that `by_faces` names: their Fronts are roofed by the
+/// faces of the walls' roof on their wall lines (`gable_cells`).
+pub(super) fn cells(groups: &[Group], runs: &[usize], by_faces: &[bool]) -> Vec<Cell> {
     let m = groups.len();
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
     let bs: Vec<Vec<Band>> = groups
@@ -264,7 +266,7 @@ pub(super) fn cells(groups: &[Group], runs: &[usize]) -> Vec<Cell> {
         let v = g.overhang;
         if v > POINT_EPS {
             let front = f.rect(0.0, f.len, -v, 0.0);
-            for b in &bs[i] {
+            for b in bs[i].iter().filter(|_| !by_faces[i]) {
                 let base = in_band(f, b, &front);
                 if base.is_empty() {
                     continue;
@@ -348,7 +350,7 @@ pub(super) fn cells(groups: &[Group], runs: &[usize]) -> Vec<Cell> {
                 };
             for &t in &line {
                 let (gt, ft) = (&groups[t], &frames[t]);
-                if gt.overhang <= POINT_EPS {
+                if gt.overhang <= POINT_EPS || by_faces[t] {
                     continue;
                 }
                 let front_t = ft.rect(0.0, ft.len, -gt.overhang, 0.0);

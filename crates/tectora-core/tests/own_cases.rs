@@ -1429,11 +1429,13 @@ fn left_out(p: &tectora_core::Project) -> Vec<Vec<LeftOut>> {
 /// - The house `[0,10] x [0,8]` with a bay `[3,5] x [-1,0]`, no overhangs,
 ///   45° eaves at 3, the bay's front rising 1 in 2, and the bay's east
 ///   wall (edge 3, on `x = 5`) with its eave at 4.5 and overhang 0.5
-///   (`a_short_wall_whose_eave_the_roof_closes_below_has_no_overhang`).
+///   (`a_short_wall_whose_eave_the_roof_closes_below_has_the_fronts_plane_over_its_overhang`).
 ///   Along edge 3 the front plane is `3 + (y + 1)/2`, at most 3.5 over
 ///   the wall, and it meets the south plane `3 + y` at `y = 1`, height 4:
-///   all below the eave at 4.5. Edge 3 is named, value 0.5; the walls
-///   given no overhang are not.
+///   all below the eave at 4.5. Edge 3 carries no plane, but its overhang
+///   is roofed by the front plane going on round the corner (`MODEL-017`;
+///   Fable decision 2026-12-22, OPEN-008): nothing is left out, nothing is
+///   named.
 /// - The L beside a second building (listed first, far away, every wall
 ///   with overhang 0.5 and one eave height): the L, now part 1, names
 ///   edge 2; the plain house names nothing. And the L with a chimney on
@@ -1481,7 +1483,8 @@ fn a_wall_taken_without_its_overhang_is_named() {
     assert_eq!(left_out(&l_from(&[0, 1, 2, 3, 4, 5], 0.0)), vec![vec![]]);
     assert_eq!(left_out(&l_from(&[0, 5, 4, 3, 2, 1], 0.0)), vec![vec![]]);
 
-    // The bay whose east wall the roof closes below.
+    // The bay whose east wall the roof closes below, its overhang roofed by
+    // the front plane.
     let bay_pts = [
         (0.0, 0.0),
         (3.0, 0.0),
@@ -1496,7 +1499,7 @@ fn a_wall_taken_without_its_overhang_is_named() {
     bay.parts[0].edges[2].pitch_deg = 0.5f64.atan().to_degrees();
     bay.parts[0].edges[3].eave_height = 4.5;
     bay.parts[0].edges[3].overhang = 0.5;
-    assert_eq!(left_out(&bay), one(vec![3]));
+    assert_eq!(left_out(&bay), vec![vec![]]);
 
     // The L as the second of two buildings standing apart.
     let l = l_from(&[0, 1, 2, 3, 4, 5], 0.5);

@@ -205,26 +205,50 @@ not decided.
 - Status: open
 - Source: `crates/tectora-core/tests/properties.rs`; audit 2026-12-13
 
-### OPEN-008 The own core's bare step past an eave's end outside a bay
+### OPEN-008 Where the own core's overhang definition is not used or not settled
 
-`roof()` puts the definition's roof in the place of a sweep's roof whose
-eave band is missing past a wall's end only where the walls come back to a
-wall of the same plane (`MODEL-017`, the bay without its bands). Elsewhere
-the sweep's roof stays, short by the step's length times the overhang.
-Asked at every end that is not an outside corner, 350 more of the 20,000
-generated house-like roofs would change (no plate, no mixed roof): 344
-built (324 with more roof, 20 with less, median 0.28 m², largest 4.34 m² on
-h/2026/1571) and 6 refused ("a plane its walls do not carry"); two of the
-built take other line names in the mirrored plan, over 0.2 to 1.1 mm. Over
-the 4,401 of these houses that both constructions could be compared on, the
-definition and the sweep differ in area on 632; on 40 of them `roof()` takes
-the definition's roof already, on the other 592 the largest difference is
-5.25 m² (h/2026/3391).
-The limit to a bay stays until the refusals and the two poses
-are settled.
-One of the mixed roofs is of this kind too: on 2/21/5432 the sweep gives
-116.730868 m², 0.240625 m² of plan twice, where the definition gives
-116.412726 and 0.066987 (its band ends in a verge with its plane behind it).
+Inside its scope `roof()` gives the roof of the definition of `MODEL-017`
+wherever that decides it (Fable decision 2026-12-22). Three things remain.
+
+**Undecided roofs keep the sweep's.** The definition leaves a roof
+undecided where rule 2 drops a part of a declared overhang (a), where a
+plane is roof outside the walls that its walls do not carry, or ends square
+with a step (b), and where two lines cross in front of a gable (G4). There
+the sweep's roof stays, no roof is refused for it, and the definition's
+tentative figure (its construction carried through all the same) is
+evidence only. Of the generated roofs the sweep builds:
+
+| roofs | undecided | figures differ | why | largest difference | median |
+| --- | --- | --- | --- | --- | --- |
+| 20,000 houses | 88 | 12 | 8 G4, 4 (b) | 0.595 m² (h/2026/10011) | 0.36 |
+| 54,000 plates | 2,139 | 1,495 | (a) | 7.849 m² (4/1/5469) | 0.68 |
+| 30,000 mixed | 22 | 5 | (b) | 3.811 m² (2/21/3591) | 0.50 |
+
+The houses are h/2026/1914, 2081, 2640, 4465, 6414, 9751, 10011, 13495,
+14809, 18083, 18512 and 19057. Worked example, the captured roof R2_0170:
+over the strip `[2.05, 2.85] x [-0.8, -0.65]` the plane of the lower south
+wall lies under a plane that wraps round the corner in front of it; rule 1
+keeps the strip and rule 2 does not join it to its wall, so the tentative
+roof leaves it bare, 156.3537 m². The sweep roofs it, 156.4822, and so does
+DACAD: where the two agree on a captured roof that is evidence for the
+sweep there.
+
+**Planes a few cm apart: whether a band this low over a roof is built.** On
+the captured roof R2_0836 the plane of the higher south wall is 1 cm above
+the bay's plane behind which its band is carried. By the definition the
+band is roof over the bay's roof, 1 cm above it, and both count: 126.9514
+m² as drawn, 0.7752 m² more than the sweep's (126.1762), where DACAD has
+126.2069. No roofer builds two roofs 1 cm apart, but `DRAWN_EPS` (5 mm)
+does not make them one plane. It gets its own decision with the rule that
+merges nearly coplanar planes; no tolerance was changed for it. Of the same
+kind, below `DRAWN_EPS`: on h/2026/3894 a band lies 3.7 mm over the plane it
+is one with as drawn, and its side, 1.3613 m of oblique verge, is booked on
+top of the hip it lies on.
+
+**Outside the scope** every roof is the sweep's, with the bare steps past an
+eave's end that the definition roofs. The 115 houses still refused (0.575 %
+of 20,000) are all of this kind, so the rate cannot fall further before the
+scope grows.
 
 - Status: open
-- Source: `crates/tectora-roof/src/roof/outside/guard.rs`; Fable review 67, 2026-12-22
+- Source: `crates/tectora-roof/src/roof/mod.rs` (`roof`), `crates/tectora-roof/src/roof/outside/carry.rs` (`undecided_here`); Fable decision 2026-12-22; Fable review 67, 2026-12-22

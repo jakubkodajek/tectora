@@ -235,40 +235,16 @@ impl From<SweepError> for RoofError {
     }
 }
 
-/// The roof of `walls` (counter-clockwise, closed): the sweeps' roof, and
-/// where the sweeps refuse a roof in the scope of the direct construction
-/// for its geometry (`MODEL-017`, scope of the first switch), the roof from
-/// the definition; the sweeps' refusal where that is refused too. A refusal
-/// for the input, for the work bound or for any other reason stays as it
-/// is. A roof the sweeps build in that scope without the bands of a house
-/// over its bay is not returned (`MODEL-017`, the bay without its bands):
-/// the definition's roof, or its refusal, takes its place.
+/// The roof of `walls` (counter-clockwise, closed): in the scope of the
+/// direct construction (`MODEL-017`, scope) the roof of the definition where
+/// the definition decides it, everywhere else the sweeps'.
 pub fn roof(walls: &[Wall]) -> Result<Roof, RoofError> {
-    match roof_with(walls, Path::Sweep) {
-        Ok(r) if bay_without_bands(walls, &r) => roof_with(walls, Path::Direct),
-        Ok(r) => Ok(r),
-        Err(e) if !geometric(&e) => Err(e),
-        Err(e) => match outside_out_of_scope(walls) {
-            Ok(None) => roof_with(walls, Path::Direct).or(Err(e)),
-            _ => Err(e),
-        },
+    if matches!(outside_out_of_scope(walls), Ok(None))
+        && let Ok(r) = roof_with(walls, Path::Direct)
+    {
+        return Ok(r);
     }
-}
-
-/// Whether the sweeps' roof `r` of `walls`, in the scope of the direct
-/// construction, leaves the eave bands of a house out over its bay.
-fn bay_without_bands(walls: &[Wall], r: &Roof) -> bool {
-    groups(walls).is_ok_and(|(g, _)| outside::leaves_bands_out(&g, r))
-}
-
-/// Whether the sweeps refused a roof for its geometry outside the walls:
-/// the refusals the direct construction answers (`MODEL-017`, first
-/// switch).
-fn geometric(e: &RoofError) -> bool {
-    matches!(
-        e,
-        RoofError::NotCovered(Refusal::Above | Refusal::Ends | Refusal::Bare)
-    )
+    roof_with(walls, Path::Sweep)
 }
 
 /// How [`roof_with`] builds the roof outside the walls.
@@ -286,14 +262,28 @@ pub enum Path {
     Undecided,
 }
 
-/// The roof of `walls` built along `path`. `roof()` is `Path::Sweep`, and
-/// `Path::Direct` where the sweeps refuse a roof in its scope.
+/// The roof of `walls` built along `path`; [`roof()`] chooses between the
+/// two.
 pub fn roof_with(walls: &[Wall], path: Path) -> Result<Roof, RoofError> {
-    let from = |w: &[Wall]| match path {
-        Path::Sweep => roof_from(w),
-        Path::Direct => direct_from(w, true),
-        Path::Undecided => direct_from(w, false),
-    };
+    match path {
+        Path::Sweep => Ok(posed(walls, |w| Ok((roof_from(w)?, None)))?.0),
+        Path::Undecided => Ok(posed(walls, direct_from)?.0),
+        Path::Direct => match posed(walls, direct_from)? {
+            (_, Some(why)) => Err(RoofError::NotCovered(why)),
+            (r, None) => Ok(r),
+        },
+    }
+}
+
+/// A roof, and why its definition leaves it undecided where it does.
+type Held = (Roof, Option<Refusal>);
+
+/// The roof `from` builds of `walls` from their canonical start, with the
+/// labels of the walls as drawn.
+fn posed(
+    walls: &[Wall],
+    from: impl Fn(&[Wall]) -> Result<Held, RoofError>,
+) -> Result<Held, RoofError> {
     // The sweep is run from a start fixed by the outline itself, so the
     // wall drawn first does not decide the roof (MODEL-017, one result in
     // every pose); the labels are then those of the walls as drawn.
@@ -304,7 +294,7 @@ pub fn roof_with(walls: &[Wall], path: Path) -> Result<Roof, RoofError> {
     let n = walls.len();
     let mut turned = walls.to_vec();
     turned.rotate_left(k);
-    let mut r = from(&turned)?;
+    let (mut r, held) = from(&turned)?;
     let Ok((_, drawn)) = groups(walls) else {
         return Err(RoofError::Internal(
             "the walls group differently from another start",
@@ -329,7 +319,7 @@ pub fn roof_with(walls: &[Wall], path: Path) -> Result<Roof, RoofError> {
         *w = label(*w);
     }
     r.without_overhang.sort_unstable();
-    Ok(r)
+    Ok((r, held))
 }
 
 /// A piece outside the walls: lead wall, profile segment, plan.
@@ -354,8 +344,7 @@ pub fn outside_pieces(walls: &[Wall]) -> Result<Option<Vec<OutsidePiece>>, RoofE
 }
 
 /// Why `walls` are out of the scope of the direct construction
-/// (`MODEL-017`, scope of the first switch): the first condition they
-/// fail; `None` for a roof in scope. For tests.
+/// (`MODEL-017`, scope): the first condition they fail; `None` for a roof in scope. For tests.
 pub fn outside_out_of_scope(walls: &[Wall]) -> Result<Option<&'static str>, RoofError> {
     let (groups, _) = groups(walls)?;
     Ok(outside::out_of_scope(&groups))

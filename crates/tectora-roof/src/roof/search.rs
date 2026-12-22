@@ -5,12 +5,12 @@ use super::*;
 
 /// The roof from the definition of `MODEL-017` where it is in scope
 /// (`outside::direct_scope`), otherwise `roof_from`.
-pub(super) fn direct_from(walls: &[Wall], guarded: bool) -> Result<Roof, RoofError> {
+pub(super) fn direct_from(walls: &[Wall]) -> Result<Held, RoofError> {
     let (groups, lead) = groups(walls)?;
     if !outside::direct_scope(&groups) {
-        return roof_from(walls);
+        return Ok((roof_from(walls)?, None));
     }
-    outside::roof_direct(&groups, &lead, guarded)
+    outside::roof_direct(&groups, &lead)
 }
 
 pub(super) fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {

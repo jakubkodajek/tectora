@@ -15,8 +15,8 @@
 //! construction of `roof_from`.
 
 use super::{
-    Face, Group, Line, LineKind, Part, Roof, RoofError, check, join_lines, joined_faces, lying_on,
-    one_as_drawn, one_in_space, one_plane_at_points, share_a_side, side_by_side, swept,
+    Face, Group, Held, Line, LineKind, Part, Roof, RoofError, check, join_lines, joined_faces,
+    lying_on, one_as_drawn, one_in_space, one_plane_at_points, share_a_side, side_by_side, swept,
     without_seams, without_stretch,
 };
 use crate::Refusal;
@@ -28,24 +28,26 @@ use crate::geom::poly::{
 use crate::geom::sets;
 use crate::predicates::{
     AREA_EPS, BESIDE_EPS, DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SEAM_EPS, SURFACE_EPS, V2, flat,
-    same_direction, segment_distance, signed_area,
+    same_direction, same_point, segment_distance, signed_area,
 };
 use crate::predicates::{BESIDE_EPS_SQ, BESIDE_EPS_X4, POINT_EPS_SQ, POINT_EPS_X4, POINT_EPS_X16};
 
+mod bands;
 mod carry;
 mod cells;
 mod fixpoint;
-mod guard;
+mod gables;
 mod lines;
 mod scope;
 
 pub(super) use carry::pieces_of;
 pub(super) use scope::{direct_scope, out_of_scope};
 
+use bands::*;
 use carry::*;
 use cells::*;
 use fixpoint::*;
-use guard::*;
+use gables::*;
 use lines::*;
 use scope::*;
 
@@ -75,18 +77,10 @@ fn mean(x: &Poly) -> V2 {
     sum * (1.0 / x.len().max(1) as f64)
 }
 
-/// The roof of an in-scope building from the definition; where `guarded`,
-/// refused by name where the definition leaves it undecided
-/// ([`undecided_here`]).
-pub(super) fn roof_direct(
-    groups: &[Group],
-    lead: &[usize],
-    guarded: bool,
-) -> Result<Roof, RoofError> {
+/// The roof of an in-scope building from the definition, and why the
+/// definition leaves it undecided where it does ([`undecided_here`]).
+pub(super) fn roof_direct(groups: &[Group], lead: &[usize]) -> Result<Held, RoofError> {
     let (w, pieces, carried, held) = built(groups, lead)?;
-    if let Some(why) = held.filter(|_| guarded) {
-        return Err(RoofError::NotCovered(why));
-    }
     let label = |g: usize| {
         w.lead
             .get(groups[g].lead)
@@ -195,7 +189,11 @@ pub(super) fn roof_direct(
         uprights: w.uprights.clone(),
         events: w.events,
         under_overhangs: twice,
-        without_overhang: without_overhang(groups, &w),
+        without_overhang: without_overhang(
+            groups,
+            &w,
+            &pieces.iter().map(|p| &p.4).collect::<Vec<_>>(),
+        ),
         ..Roof::default()
     };
     // The pieces of one plane that lie side by side are one face.
@@ -242,50 +240,12 @@ pub(super) fn roof_direct(
     );
     roof.lines = once_each(continued(join_lines(std::mem::take(&mut roof.lines))));
     without_seams(&mut roof);
-    check(roof, cover)
-}
-
-/// Whether the sweeps' roof `r` of a building in the scope of the direct
-/// construction leaves the bands of the house out over a bay
-/// ([`bay_without_bands`]): then it is not the roof of the definition where
-/// the definition is sure, and the direct construction answers.
-pub(super) fn leaves_bands_out(groups: &[Group], r: &Roof) -> bool {
-    bay_without_bands(groups, r) && direct_scope(groups)
+    Ok((check(roof, cover)?, held))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// `roof()` builds from the definition only after the sweeps refused a
-    /// roof for its geometry outside the walls (`MODEL-017`, first switch):
-    /// a refusal for the work bound, for the self-check or for the input,
-    /// and any other refusal by name, is the answer as it is.
-    #[test]
-    fn only_a_refusal_for_the_geometry_outside_the_walls_goes_to_the_definition() {
-        use super::super::geometric;
-        for s in [Refusal::Above, Refusal::Ends, Refusal::Bare] {
-            assert!(geometric(&RoofError::NotCovered(s)), "{s}");
-        }
-        for e in [
-            RoofError::Budget,
-            RoofError::Open,
-            RoofError::NoPlanes,
-            RoofError::NotFinite,
-            RoofError::Courtyard,
-            RoofError::Unsound {
-                cover: 1.0,
-                outline: 2.0,
-            },
-            RoofError::Input("not counter-clockwise"),
-            RoofError::Internal("x"),
-            RoofError::NotCovered(Refusal::Undecided),
-            RoofError::NotCovered(Refusal::NotCarried),
-            RoofError::NotCovered(Refusal::LeansApart),
-        ] {
-            assert!(!geometric(&e), "{e:?}");
-        }
-    }
 
     fn sq(x0: f64, y0: f64, x1: f64, y1: f64) -> Poly {
         [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]

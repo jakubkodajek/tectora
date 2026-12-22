@@ -267,7 +267,10 @@ pub(super) fn join_lines(mut lines: Vec<Line>) -> Vec<Line> {
                 d1[0] * d2[1] - d1[1] * d2[0],
             ];
             let c = (cross[0] * cross[0] + cross[1] * cross[1] + cross[2] * cross[2]).sqrt();
-            if c <= 1e-9 * o.length() * l.length() + 1e-12 {
+            // Going on, not back over it: two faces of one wall name the
+            // break between them once each way.
+            let on = d1[0] * d2[0] + d1[1] * d2[1] + d1[2] * d2[2] > 0.0;
+            if on && c <= 1e-9 * o.length() * l.length() + 1e-12 {
                 if !few {
                     ends.remove(cell(o.b), k);
                     ends.push(cell(l.b), k);

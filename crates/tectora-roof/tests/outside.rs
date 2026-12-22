@@ -493,7 +493,7 @@ fn a_run_passed_round_an_inside_corner_from_the_definition_from_every_start() {
     }
 }
 
-/// `MODEL-017`, scope of the first switch: a roof with a gable, with one
+/// `MODEL-017`, scope: a roof with a gable, with one
 /// eave height, with a recess its overhangs close, or with an inside
 /// corner whose eaves are within `DRAWN_EPS` and whose planes are not
 /// level there is not built from the definition.
@@ -703,9 +703,13 @@ fn an_overhang_into_a_higher_wall_without_overhang_from_the_definition_has_its_w
             l.kind == tectora_roof::LineKind::WallValley
                 && (l.a[0] - 7.5).abs() < 1e-6
                 && (l.b[0] - 7.5).abs() < 1e-6
-                && l.a[1].min(l.b[1]) >= 8.0 - 1e-6
+                && l.a[1].max(l.b[1]) > 8.0 + 1e-6
         })
-        .map(|l| l.length())
+        // The part in front of the wall `y = 8`: the line may go on inside.
+        .map(|l| {
+            l.length() * (l.a[1].max(l.b[1]) - l.a[1].min(l.b[1]).max(8.0))
+                / (l.a[1] - l.b[1]).abs()
+        })
         .sum();
     assert!(
         (on - want).abs() <= 1e-6,
@@ -1183,7 +1187,7 @@ fn a_front_beside_joined_wraps_from_the_definition_is_joined_across_their_hips()
     assert!(n > 10, "points of the front's own plane: {n}");
 }
 
-/// `MODEL-017`, scope of the first switch: an L whose inside corner has
+/// `MODEL-017`, scope: an L whose inside corner has
 /// eaves 0.5 apart but pitches of 30 and 45 degrees is left to the old
 /// construction until it is decided whether `MODEL-008` asks there on the
 /// wall lines or on the eave lines; with one pitch it is built.
@@ -1416,12 +1420,13 @@ fn a_valley_across_a_joint_of_a_run_from_the_definition_is_kept_in_every_pose() 
 /// of `(8,6)-(7.75,6)` beside it has overhang 0.8 only, so the lower
 /// strip's side `x = 7.75` is free for `y` from 6.8 to 7.5, and over it
 /// lies the strip of `(7.5,6)-(7.5,8)` (eave 5.5, plane `6 - (x - 7.5)`,
-/// above for `y > 6 + 0.25`). A sloping side is a verge whatever lies over
-/// it, as a covered eave is an eave (`MODEL-017`, decided 2026-12-21,
-/// overhang direct4 D2): `0.7·√2 = 0.989949`, and the roof's verges are
-/// those of the sweep's roof, `4.5·√2` in all, drawn and mirrored.
+/// above for `y > 6 + 0.25`). A higher plane stands across that side all
+/// along, so it is a wall valley (`MODEL-017`; Fable decision 2026-12-22,
+/// OPEN-008, withdraws the verge of overhang direct4 D2): `0.7·√2 =
+/// 0.989949`, and the roof's verges are the rest, `3.8·√2` in all, drawn
+/// and mirrored.
 #[test]
-fn a_covered_sloping_side_of_a_lower_strip_from_the_definition_is_a_verge() {
+fn a_sloping_side_of_a_lower_strip_under_a_higher_plane_is_a_wall_valley() {
     let pts = [
         (0.0, 0.0),
         (3.0, 0.0),
@@ -1459,19 +1464,16 @@ fn a_covered_sloping_side_of_a_lower_strip_from_the_definition_is_a_verge() {
         });
         let kind = side.map(|l| l.kind);
         assert!(
-            matches!(
-                kind,
-                Some(tectora_roof::LineKind::VergeLeft | tectora_roof::LineKind::VergeRight)
-            ),
+            matches!(kind, Some(tectora_roof::LineKind::WallValley)),
             "{name}: the covered side is {kind:?}"
         );
         let verges = r.length(tectora_roof::LineKind::VergeLeft)
             + r.length(tectora_roof::LineKind::VergeRight)
             + r.length(tectora_roof::LineKind::VergeOblique);
         assert!(
-            (verges - 4.5 * r2).abs() < 1e-6,
+            (verges - 3.8 * r2).abs() < 1e-6,
             "{name}: verges {verges:.6}, by hand {:.6}",
-            4.5 * r2
+            3.8 * r2
         );
     }
 }
@@ -1631,6 +1633,52 @@ fn a_pitch_break_on_the_wall_line_from_the_definition_is_a_break() {
             .iter()
             .filter(|l| l.kind == tectora_roof::LineKind::Break)
             .collect::<Vec<_>>()
+    );
+}
+
+/// h/2026/7308: two parallel planes that meet level, the lower one steeper
+/// and both rising the same way, are a `Break` (`MODEL-010`: a plane ends on
+/// a parallel plane that goes on), in front of a gable as inside the walls;
+/// a `Ridge` is where two planes close. The south wall of the wing (eave
+/// 4.45, eave line `y = 0`, 50 degrees) and that of the house (3.8 at 50
+/// degrees, 5.7 at 25, eave line `y = -0.9`) meet where `4.45 + y·tan 50 =
+/// 5.7 + (y - y0)·tan 25`, `y0 = -0.9 + 1.9/tan 50 = 0.694289` the house's
+/// own break: `y = 1.276798`. The break runs from the valley of the wing's
+/// west end to the gable's eave line at `x = 14.1`, and the ridge is the
+/// house's alone, `y = 3.7` above both.
+#[test]
+fn a_break_between_parallel_planes_goes_on_in_front_of_a_gable_as_a_break() {
+    let pts = [
+        (0.0, 0.0),
+        (10.8, 0.0),
+        (10.8, 0.9),
+        (13.2, 0.9),
+        (13.2, 5.75),
+        (10.8, 5.75),
+        (10.8, 7.4),
+        (0.0, 7.4),
+    ];
+    let low = || (broken(50.0, 3.8, &[(5.7, 25.0)]), 0.9);
+    let high = || (broken(50.0, 4.45, &[(6.35, 25.0)]), 0.9);
+    let west = (broken(50.0, 3.8, &[(5.7, 25.0)]), 0.6);
+    let end = (gable(), 0.9);
+    let defs = [low(), low(), high(), end, high(), low(), low(), west];
+    let (steep, flat) = (tan(50.0), tan(25.0));
+    let y0 = -0.9 + 1.9 / steep;
+    let y = (5.7 - 4.45 - y0 * flat) / (steep - flat);
+    assert!((y - 1.276798).abs() < 1e-6, "{y}");
+    let r = direct("h/2026/7308", &pts, &defs);
+    use tectora_roof::LineKind::{Break, Ridge};
+    assert!(
+        line_between(&r, Break, (10.8, y), (14.1, y)),
+        "{:?}",
+        r.lines
+    );
+    assert!(
+        !r.lines
+            .iter()
+            .any(|l| l.kind == Ridge && l.a[0].max(l.b[0]) > 13.2 && (l.a[1] - y).abs() < 1e-3),
+        "no ridge where both planes rise the same way"
     );
 }
 
@@ -1846,10 +1894,11 @@ fn switched(name: &str, pts: &[(f64, f64)], over: &[f64], fig: &Figures) {
 /// hips, the strip of `(8,6)-(7,6)`). Verges: south-west corner zone
 /// `y = -1` 1.25, `x = 8` below the house 1 and above it 2, the west strip at
 /// `y = 6` 2.25, the east plane's end `y = 7` 0.25, and the north strip's
-/// side `x = 7` from 6.25 to 8, under the bump's north strip from 6.25 to 7
-/// (a covered sloping side is a verge, D2) 1.75: `8.5·√2`. WallValleys: the
-/// bump's west strip against the house's north plane on `y = 6`, 0.75, and
-/// the north strip against the bump's east plane on `x = 7`, 0.25: `√2`.
+/// side `x = 7` from 6.25 to 8, under the bump's north strip from 6.25 to 7,
+/// a verge from there on, 1: `7.75·√2`. WallValleys: the bump's west strip
+/// against the house's north plane on `y = 6`, 0.75, and the north strip on
+/// `x = 7` against the bump's east plane, 0.25, and against the strip above
+/// it up to `y = 7`, 0.75 (Fable decision 2026-12-22, OPEN-008): `1.75·√2`.
 /// Roofed twice: under the east plane 0.21875, under the north strip's
 /// corner triangle `(7,6.25) (7,7) (7.75,7)` 0.28125: 0.5. Plan `48.75`
 /// inside, `28.75` once outside, so the area is
@@ -1877,8 +1926,8 @@ fn a_bump_the_sweep_refuses_is_built_from_the_definition_in_every_pose() {
             hip: 17.5 * r3,
             ridge: 2.25,
             valley: 4.0 * r3,
-            verge: 8.5 * r2,
-            wall_valley: r2,
+            verge: 7.75 * r2,
+            wall_valley: 1.75 * r2,
         },
     );
 }
@@ -1905,7 +1954,8 @@ fn a_bump_the_sweep_refuses_is_built_from_the_definition_in_every_pose() {
 /// without overhang at 6) `= 30.8`. Verges: `y = -0.5` west of the hip 1,
 /// `x = 8.4` below the south eave 0.1, the east strip's end `y = 6` 0.4,
 /// the upper west strip's end `y = 6` 1, the bay strip's sides `x = -1`
-/// (`y` 4 to 7, partly under the upper west strip: D2) 3 and `x = 0` above
+/// (`y` 4 to 7; the upper west strip over it ends on the same line, so
+/// nothing stands across) 3 and `x = 0` above
 /// `y = 6` 1, the lower west strip's end `y = 3.5` west of the bay 0.5:
 /// `7·√2`. WallValleys: the bay strip against the walls' roof on `x = 0`, 2,
 /// the lower west strip against the bay on `y = 3.5`, 1: `3·√2`. Plan
@@ -1959,12 +2009,15 @@ fn a_bay_with_a_low_eave_the_sweep_refuses_is_built_from_the_definition_in_every
 /// `(1,3)` 1.5: `3·√3`. Eaves `13 + 7.5 + 10 + 2 + 3.5 + 2.5 + 0.5 = 39`.
 /// Verges: south `y = -1.5` west of the hip 1.5 and east of it 1.5, the
 /// east strip's end `y = 6` 3, the upper west strip's ends `y = 6` 2 and `y
-/// = 4` (`x` -2 to -0.25, the last 0.25 under the bay's west plane: D2)
-/// 1.75, the lower west strip's end `y = 2` (`x` -3 to -0.25, partly under
-/// the bay's planes) 2.75, the bay's north strip's sides `x = -0.5` 2 and
-/// `x = 0` above `y = 6` 0.25, the south strip's side `x = -0.5` 0.25:
-/// `15·√2`. WallValleys: the bay's north strip on `x = 0` 2 and the lower
-/// west strip on `y = 2` 0.25 against the walls' roof (`2.25·√2`), the
+/// = 4` (`x` -2 to -0.5) 1.5, the lower west strip's end `y = 2` (`x` -3 to
+/// -0.5) 2.5, the bay's north strip's sides `x = -0.5` 0.5 and `x = 0` above
+/// `y = 6` 0.25, the south strip's side `x = -0.5` 0.25: `13·√2`.
+/// WallValleys: the bay's north strip on `x = 0` 2 and the lower west strip
+/// on `y = 2` 0.25 against the walls' roof; and under a higher plane across
+/// (Fable decision 2026-12-22, OPEN-008) the ends of both west strips under
+/// the bay's west plane, `x` -0.5 to -0.25, 0.25 each, and the north
+/// strip's side `x = -0.5` under the upper west plane from their level line
+/// at `y = 4.5` to that plane's end `y = 6`, 1.5: `4.25·√2`; the
 /// upper west plane under the bay's north strip ending above it on the hip
 /// line `(-0.5,4.25)-(-0.25,4)` `0.25·√3` and on `x = -0.5` level at 5.5,
 /// 0.25. Roofed twice: the upper west plane over the north strip `0.875`,
@@ -1995,8 +2048,8 @@ fn a_shallow_bay_the_sweep_refuses_is_built_from_the_definition_in_every_pose() 
             hip: 17.5 * r3,
             ridge: 4.25,
             valley: 3.0 * r3,
-            verge: 15.0 * r2,
-            wall_valley: 2.25 * r2 + 0.25 * r3 + 0.25,
+            verge: 13.0 * r2,
+            wall_valley: 4.25 * r2 + 0.25 * r3 + 0.25,
         },
     );
 }
@@ -3043,33 +3096,52 @@ fn a_ridge_within_drawn_of_a_gables_end_from_the_definition_goes_on_in_front() {
     }
 }
 
-/// A half-hip whose triangle lies wholly in its overhang is not decided
-/// (`MODEL-017`, undecided (b)): on the house of
-/// `half_hips_from_the_definition_are_eave_walls_at_their_height` (`z_S =
-/// 3.5 + y`, ridge 6.5, overhang 0.5) with half-hips at `H = 6.25`, half an
-/// overhang below the ridge, the half-hip's plane is at `H + 0.5 = 6.75` on
-/// its wall line, above the walls' roof there, so its walls carry it on no
-/// stretch of their wall line, and the definition refuses the roof by name.
-/// `roof` keeps the sweep's answer.
+/// A half-hip whose triangle lies wholly in its overhang is the lowest of
+/// the three planes there (`MODEL-017`; Fable decision 2026-12-22,
+/// OPEN-008), and the roof is continuous in its height `H`. The house `10 x
+/// 6` of `half_hips_from_the_definition_are_eave_walls_at_their_height`:
+/// south and north planes `3.5 + y` and `9.5 - y`, ridge `y = 3` at 6.5,
+/// overhang 0.5 all round, half-hips east and west at 45 degrees, eave `H`.
+///
+/// In front of the east wall the half-hip's plane is `H + 0.5 - u`, `u` out
+/// from the wall line; at `H = 6.25` it is above the ridge on the wall line
+/// (6.75) and at the eave line 0.25 below it. It is the lowest where `3.5 +
+/// y > H + 0.5 - u` and alike north: a triangle with its base on the eave
+/// line, `2h` long with `h = 6.5 - H`, and its tip `h` inward of it, at
+/// `H = 6.25` 0.0625 of plan each. Every plane is at 45 degrees over the
+/// eave outline `11 x 7`, nothing twice: area `77·√2` at every `H`. Lines:
+/// eaves `2·11 + 2·2h`, the ridge `11 - 2h`, four hips of `h·√3`, on each
+/// side four verges of `(3.5 - h)·√2`, two left and two right. At `H = 6.5` and
+/// above `h = 0`: the plain gables. At `H = 6` (one overhang below the ridge)
+/// the tips reach the wall line and below it the half-hip has a face inside:
+/// the same formulas on both sides.
 #[test]
-fn a_half_hip_only_in_its_overhang_is_not_decided_by_the_definition() {
-    let defs = [
-        (eave(45.0, 3.0), 0.5),
-        (eave(45.0, 6.25), 0.5),
-        (eave(45.0, 3.0), 0.5),
-        (eave(45.0, 6.25), 0.5),
-    ];
-    let mut input = walls(&rect(10.0, 6.0), &defs);
-    input[1].eave_wall = false;
-    input[3].eave_wall = false;
-    for (pose, w, _) in eight_poses(&input) {
-        let e =
-            tectora_roof::testing::roof_with(&w, tectora_roof::testing::Path::Direct).unwrap_err();
-        assert!(
-            format!("{e:?}")
-                .contains("the roof outside the walls has a plane its walls do not carry"),
-            "{pose}: {e:?}"
-        );
+fn a_half_hip_only_in_its_overhang_is_the_lowest_plane_there_and_goes_on_through_its_ends() {
+    let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
+    for height in [7.0, 6.51, 6.5, 6.49, 6.25, 6.01, 6.0, 5.99, 5.5] {
+        let defs = [
+            (eave(45.0, 3.0), 0.5),
+            (eave(45.0, height), 0.5),
+            (eave(45.0, 3.0), 0.5),
+            (eave(45.0, height), 0.5),
+        ];
+        let mut input = walls(&rect(10.0, 6.0), &defs);
+        input[1].eave_wall = false;
+        input[3].eave_wall = false;
+        let h = (6.5f64 - height).max(0.0);
+        let mut want = vec![
+            ("Eave", 22.0 + 4.0 * h),
+            ("Ridge", 11.0 - 2.0 * h),
+            ("VergeLeft", 2.0 * (3.5 - h) * r2),
+            ("VergeRight", 2.0 * (3.5 - h) * r2),
+        ];
+        if h > 0.0 {
+            want.push(("Hip", 4.0 * h * r3));
+        }
+        let name = format!("half-hip at {height}");
+        for path in [None, Some(tectora_roof::testing::Path::Direct)] {
+            gives_in_every_pose(&name, &input, path, 77.0 * r2, 0.0, &want);
+        }
     }
 }
 
@@ -3312,7 +3384,7 @@ fn a_band_over_a_bay_with_a_half_hip_grows_with_its_overhang_to_its_eave_line() 
 /// `w`, WallValley the sides' tops under the south walls `2·r·√2`, verges the
 /// gables' `7.3·√2` on each hand; no ShedTop.
 #[test]
-fn a_house_band_over_a_hipped_bay_ends_with_the_house_plane_behind_it() {
+fn a_house_band_runs_across_a_hipped_bay_whose_front_ends_on_the_house_wall_line() {
     let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
     for (of, plan, eaves, front) in [(0.5, 82.42, 28.6, 3.8), (1.0, 85.22, 29.6, 2.8)] {
         let mut input = gable_bay(-0.4, of);
@@ -3355,9 +3427,13 @@ fn a_house_band_over_a_hipped_bay_ends_with_the_house_plane_behind_it() {
 /// side on the cheek 0.45, right the south plane's east side 3.65, the
 /// north plane's west side 3.65 and the front's 4.2.
 ///
+/// The plane that stands beside the south plane behind `y = 0` is the
+/// front's, 0.9 below it across the upright cheek: the two are not level, so
+/// the band ends square in its verge at `x = 3.1` from the ridge down to its eave
+/// line, `3.65·√2` in one line.
+///
 /// The sweep ends the band on the hip, at `x = 2.3` on the band's eave line:
-/// 78.59. `roof()` returns that roof (`MODEL-017`, the bay without its
-/// bands: no bay stands here; `OPEN-008`).
+/// 78.59; `roof()` is the definition's.
 #[test]
 fn a_band_past_a_lower_front_that_runs_on_is_as_wide_as_the_plane_behind_it() {
     use tectora_roof::testing::{Path, roof_with};
@@ -3387,16 +3463,210 @@ fn a_band_past_a_lower_front_that_runs_on_is_as_wide_as_the_plane_behind_it() {
         ("VergeRight", 11.5 * r2),
         ("WallValley", 4.2 * r2),
     ];
-    gives_in_every_pose(
-        "one-sided",
-        &input,
-        Some(Path::Direct),
-        78.91 * r2,
-        0.72,
-        &want,
-    );
+    for path in [None, Some(Path::Direct)] {
+        gives_in_every_pose("one-sided", &input, path, 78.91 * r2, 0.72, &want);
+    }
+    let r = tectora_roof::roof(&input).unwrap();
+    assert!(line_between(
+        &r,
+        tectora_roof::LineKind::VergeRight,
+        (3.1, 2.85),
+        (3.1, -0.8)
+    ));
     let swept = roof_with(&input, Path::Sweep).unwrap();
     assert!((swept.area() - 78.59 * r2).abs() < 1e-6, "{}", swept.area());
+}
+
+/// h/2026/4539 and 8918: where a side outside the walls is cut twice within
+/// a millimetre, the short stretch between the cuts has the name of what it
+/// is, in every pose: a valley stays a valley up to its corner (the face
+/// beside it was looked for past that corner, 0.0011 m booked as a wall
+/// valley in the mirrored plan), and a level eave does not become a valley
+/// where a plane comes up to it (0.0002 m, level with it only within the
+/// tolerance of the crossing).
+#[test]
+fn a_stretch_shorter_than_a_millimetre_is_named_alike_in_every_pose() {
+    let two = |p: f64, e: f64, k: f64, q: f64| (broken(p, e, &[(k, q)]), 0.95);
+    let low = || two(62.0, 3.95, 5.75, 36.0);
+    let high = || two(62.0, 4.9, 6.7, 36.0);
+    let a = walls(
+        &[
+            (0.0, 0.0),
+            (13.2, 0.0),
+            (13.2, 2.3),
+            (20.6, 2.3),
+            (20.6, 9.15),
+            (9.15, 9.15),
+            (9.15, 8.35),
+            (0.0, 8.35),
+            (0.0, 7.25),
+            (0.4, 7.25),
+            (0.4, 1.25),
+            (0.0, 1.25),
+        ],
+        &[
+            high(),
+            high(),
+            low(),
+            (gable(), 0.95),
+            low(),
+            low(),
+            high(),
+            high(),
+            high(),
+            high(),
+            high(),
+            high(),
+        ],
+    );
+    let e = |h: f64, o: f64| (eave(27.0, h), o);
+    let mut b = walls(
+        &[
+            (0.0, 0.0),
+            (10.85, 0.0),
+            (10.85, 2.75),
+            (15.2, 2.75),
+            (15.2, 11.55),
+            (7.3, 11.55),
+            (7.3, 9.9),
+            (4.4, 9.9),
+            (4.4, 8.55),
+            (7.3, 8.55),
+            (7.3, 7.0),
+            (0.0, 7.0),
+        ],
+        &[
+            e(4.05, 0.0),
+            e(4.05, 0.45),
+            e(4.05, 0.45),
+            (eave(38.0, 5.75), 0.45),
+            e(4.05, 0.45),
+            e(4.05, 0.45),
+            e(5.0, 0.8),
+            e(5.0, 0.45),
+            e(5.0, 0.45),
+            e(4.05, 0.45),
+            e(4.05, 0.45),
+            (gable(), 0.45),
+        ],
+    );
+    b[3].eave_wall = false;
+    for (name, input) in [("h/2026/4539", a), ("h/2026/8918", b)] {
+        let drawn = tectora_roof::roof(&input).unwrap();
+        let mut want: std::collections::BTreeMap<String, f64> = Default::default();
+        for l in &drawn.lines {
+            *want.entry(format!("{:?}", l.kind)).or_default() += l.length();
+        }
+        let want: Vec<(&str, f64)> = want.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+        gives_in_every_pose(
+            name,
+            &input,
+            None,
+            drawn.area(),
+            drawn.under_overhangs,
+            &want,
+        );
+    }
+}
+
+/// A bay wholly under the overhang of the higher eave beside it has its own
+/// roof there (`MODEL-017`; math review own-core-57, GAP-2). At 45 degrees:
+/// the house `[0, 10] x [0, 6]`, south walls eave 4 and overhang 0.8 (`4.8 +
+/// y`), north eave 4 and 0.5 (`10.5 - y`), gables 0.3; the bay `[3, 7] x
+/// [-0.4, 0]`, sides eave 1 and overhang 0.8, gable front 0.3: its faces
+/// `x - 1.2` and `8.8 - x` reach 3.8 at `x = 5`, below the band's lowest 4.
+///
+/// Plan once: the house's eave outline `10.6 x 7.3 = 77.38` less `[3, 7] x
+/// [-0.8, -0.7]`, where the band ends on the gable's eave line, `76.98`. The
+/// bay's faces `[2.2, 7.8] x [-0.7, 0]`, 3.92, all under it: area
+/// `80.9·√2 = 114.409877`, twice 3.92. Eave: north 10.6, south `2 x 3.3`,
+/// the bay's sides `2 x 0.7`, the band's level end over the gable 4. Ridge
+/// `10.6 + 0.7`. Verges, each hand: the house's `3.65 + 3.65`, a bay face
+/// 2.8 and the band's side 0.1, by `√2`. WallValley: the bay's faces on the
+/// house's wall line `y = 0`, `5.6·√2`.
+///
+/// The sweep builds a roof here too, without the bay's: 110.269060. `roof()`
+/// is the definition's.
+#[test]
+fn a_bay_under_the_overhang_beside_it_has_its_own_roof() {
+    use tectora_roof::testing::Path;
+    let r2 = 2f64.sqrt();
+    let mut input = gable_bay(-0.4, 0.3);
+    for i in [1, 3] {
+        input[i].profile = eave(45.0, 1.0);
+    }
+    let verge = 10.2 * r2;
+    let want = [
+        ("Eave", 22.6),
+        ("Ridge", 11.3),
+        ("VergeLeft", verge),
+        ("VergeRight", verge),
+        ("WallValley", 5.6 * r2),
+    ];
+    for path in [None, Some(Path::Direct)] {
+        gives_in_every_pose(
+            "bay under the overhang",
+            &input,
+            path,
+            80.9 * r2,
+            3.92,
+            &want,
+        );
+    }
+    let swept = tectora_roof::testing::roof_with(&input, Path::Sweep).unwrap();
+    assert!((swept.area() - 110.269060).abs() < 1e-6, "{}", swept.area());
+}
+
+/// Which construction `roof()` returns (`MODEL-017`, scope): the
+/// definition's roof wherever the roof is in its scope and it is decided,
+/// also where the sweep builds another one; the sweep's result, roof or
+/// refusal, where the definition is undecided and where the roof is out of
+/// the scope. (Fable decision 2026-12-22, OPEN-008. Until then the
+/// definition was asked only where the sweep refused a roof for its geometry
+/// outside the walls.)
+#[test]
+fn roof_is_the_definitions_where_it_is_decided_and_the_sweeps_elsewhere() {
+    use tectora_roof::testing::{Path, roof_with};
+    let t30 = 1.0 / 30f64.to_radians().tan();
+    // In scope, both build it: the definition's, not the sweep's.
+    let mut both = gable_bay(-0.4, 0.3);
+    both[1].profile = eave(45.0, 1.0);
+    both[3].profile = eave(45.0, 1.0);
+    let (d, s) = (
+        roof_with(&both, Path::Direct),
+        roof_with(&both, Path::Sweep),
+    );
+    assert!(d.is_ok() && s.is_ok() && d != s);
+    assert_eq!(tectora_roof::roof(&both), d);
+    // In scope, the sweep refuses it: the definition's.
+    let refused = gable_bay(-0.4, 0.2);
+    let d = roof_with(&refused, Path::Direct);
+    assert!(d.is_ok() && roof_with(&refused, Path::Sweep).is_err());
+    assert_eq!(tectora_roof::roof(&refused), d);
+    // In scope and undecided (2/21/1977): the sweep's, 154.057605, not the
+    // tentative figure of the definition, 154.308523.
+    let undecided = rows(&[
+        [0.0, 0.0, 2.0, 0.0, 0.5, 3.0, t30],
+        [2.0, 0.0, 10.0, 0.0, 0.8, 3.5, t30],
+        [10.0, 0.0, 10.0, 8.0, 1.5, 3.5, 1.0],
+        [10.0, 8.0, 0.0, 8.0, 0.5, 3.0, t30],
+        [0.0, 8.0, 0.0, 6.0, 2.5, 4.0, 1.0],
+        [0.0, 6.0, 0.0, 0.0, 2.5, 3.0, 1.0],
+    ]);
+    assert!(roof_with(&undecided, Path::Direct).is_err());
+    let s = roof_with(&undecided, Path::Sweep);
+    assert!((s.as_ref().unwrap().area() - 154.057605).abs() < 1e-6);
+    let u = roof_with(&undecided, Path::Undecided).unwrap();
+    assert!((u.area() - 154.308523).abs() < 1e-6);
+    assert_eq!(tectora_roof::roof(&undecided), s);
+    // Out of the scope (every eave at one height): the sweep's, though the
+    // definition's construction is never asked for a figure there.
+    let out = walls(
+        &rect(8.0, 6.0),
+        &[0.5, 1.0, 0.3, 0.8].map(|o| (eave(45.0, 3.0), o)),
+    );
+    assert_eq!(tectora_roof::testing::outside_pieces(&out).unwrap(), None);
+    assert_eq!(tectora_roof::roof(&out), roof_with(&out, Path::Sweep));
 }
 
 /// The bays of the two tests above against the test oracle (`MODEL-017`, in

@@ -482,12 +482,25 @@ fn an_overhang_whose_eave_is_above_the_roof_is_left_out() {
 /// `3 + y`: the front plane has run along the whole of wall 3 at
 /// `3 + 1/2 = 3.5` and the two meet at `y = 1`, height 4, below the eave
 /// of wall 3. So wall 3 stands on `x = 5` and nothing starts from it: the
-/// front plane ends over it in a verge from `(5, -1, 3)` to `(5, 1, 4)`
-/// and the south plane ends on its face from `(5, 0, 3)` to `(5, 1, 4)`.
-/// The eave outline has no strip east of `x = 5` south of the house.
-/// Before, this roof was refused by name.
+/// front plane is over it and the south plane ends on its face from
+/// `(5, 0, 3)` to `(5, 1, 4)`.
+///
+/// The wall's declared overhang is roofed all the same, by the front plane
+/// (`MODEL-017`; Fable decision 2026-12-22, OPEN-008): round the bay's
+/// outside corner only the lower of the two planes is a candidate, and in
+/// front of wall 3 that is the front's, `3 + (y + 1) / 2` against `5` and
+/// more, over `[5, 5.5] x [-1, 0]` (0.5 of plan). Past the wall's end the
+/// band goes on over the south plane while it is above it, over `[5, 5.5] x
+/// [0, 1]` (0.5, roofed twice). So the front ends in a verge from `(5.5,
+/// -1, 3)` to `(5.5, 1, 4)`, and wall 3, whose overhang is roofed, is not
+/// named as left without it (`MODEL-024`). Area: 82 of plan inside the
+/// walls, of it the front's plane, the flatter one, 3 over the bay up to
+/// `y = 1` (`[3, 5] x [-1, 1]` less the triangle west of its hip) and above
+/// `y = 1`, where it is the lower of the two, the whole south slope `(1, 1)
+/// (9, 1) (7, 5) (3, 5)`, 24; with the strip's 1 that is 28 of it and 55 at
+/// 45°: `55·√2 + 28·√1.25`.
 #[test]
-fn a_short_wall_whose_eave_the_roof_closes_below_has_no_overhang() {
+fn a_short_wall_whose_eave_the_roof_closes_below_has_the_fronts_plane_over_its_overhang() {
     let pts = [
         (0.0, 0.0),
         (3.0, 0.0),
@@ -502,13 +515,15 @@ fn a_short_wall_whose_eave_the_roof_closes_below_has_no_overhang() {
     defs[2] = (eave(0.5f64.atan().to_degrees(), 3.0), 0.0);
     defs[3] = (eave(45.0, 4.5), 0.5);
     let r = build(&pts, &defs).unwrap();
-    assert_eq!(r.without_overhang, vec![3]);
+    assert!(r.without_overhang.is_empty(), "{:?}", r.without_overhang);
     assert!(r.faces.iter().all(|f| f.wall != 3));
     assert!(
         r.outline
             .iter()
-            .all(|p| p.y >= 0.0 - 1e-9 || p.x <= 5.0 + 1e-9)
+            .all(|p| p.y >= 0.0 - 1e-9 || p.x <= 5.5 + 1e-9)
     );
+    assert!((r.under_overhangs - 0.5).abs() < 1e-9);
+    assert!((r.area() - (55.0 * 2f64.sqrt() + 28.0 * 1.25f64.sqrt())).abs() < 1e-9);
     let has = |kind, a: [f64; 3], b: [f64; 3]| {
         let near = |p: [f64; 3], q: [f64; 3]| (0..3).all(|i| (p[i] - q[i]).abs() < 1e-9);
         r.lines.iter().any(|l| {
@@ -516,7 +531,7 @@ fn a_short_wall_whose_eave_the_roof_closes_below_has_no_overhang() {
         })
     };
     assert!(
-        has(VergeRight, [5.0, -1.0, 3.0], [5.0, 1.0, 4.0]),
+        has(VergeRight, [5.5, -1.0, 3.0], [5.5, 1.0, 4.0]),
         "{:?}",
         r.lines
     );
@@ -2373,21 +2388,21 @@ fn walls_of_one_line_come_in_alike_from_every_start() {
 /// overhang of 1.5 (eave line `x = -1`), its south wall 0.3 (`y = -0.8`),
 /// the house's west wall 0.8 (`x = -0.8`), every other wall 0.5.
 ///
-/// The eave outline, all walls moving out at once: the bay's west eave
-/// line passes the wall of 0.5 when it has come 0.25 and the wall of
-/// 0.01 at `0.7 t = 0.5`, `t = 5/7`, where that wall has come out to
-/// `y = -1/140`. So the outline is `[-0.8, 6.5] x [-0.5, 4.5]` (36.5),
-/// `[-1, 2] x [-0.8, -0.5]` (0.9) and `[-1, -0.8] x [-0.5, -1/140]`
-/// (`0.2·(0.5 - 1/140)`). Neither wall of the run has a side in it and no
-/// wall with a side has a lower roof under its overhang, so the roof
-/// covers the outline once: area `(37.4 + 0.2·(0.5 - 1/140))·√2`,
-/// nothing roofed twice. Above the walls the roof is that of the walls
-/// without overhangs: the house's ridge on `y = 2` at 8 from `x = 2` to
-/// 4, and the bay's on `x = 1` at 6.5 from `y = 0` to where the south
-/// plane is at 6.5, `y = 0.5`: 2.5 in all. Started at the wall of 0.5 the
-/// house's west overhang was taken to pass the run too, both walls came
-/// first, and the wall of 0.5 came in with its eave line in front of the
-/// other: 0.72 m² more.
+/// Outside the walls (`MODEL-017`; Fable decision 2026-12-22, OPEN-008):
+/// every strip is as long as its wall. The eave outline is `[-0.8, 6.5] x
+/// [0, 4.5]` (32.85), the bay's strips `[-1, 2] x [-0.8, 0]` (2.4) and the
+/// south strip east of them `[2, 6.5] x [-0.5, 0]` (2.25): 37.5. The bay's
+/// west plane `5.5 + x` (eave 4.5) lies under three higher eaves, each a
+/// plane above it: the wall of 0.5 (`6 + y`, eave 5.5) over `[0.25, 0.5] x
+/// [-0.5, 0]` where `y > x - 0.5`, a triangle of 0.03125; the wall of 0.01
+/// (eave 5.99) over `[0, 0.25] x [-0.01, 0]`, 0.0025; the house's west
+/// overhang (eave 5.2) and the 0.01 round their corner over `[-0.8, 0] x
+/// [-0.01, 0]`, 0.008. Twice 0.04175, area `37.54175·√2`. (The sweep left
+/// the strips of the two walls out and moved the corner of the west
+/// overhang with the bay's: 53.030988, nothing twice.) Above the walls the
+/// roof is that of the walls without overhangs: the house's ridge on `y =
+/// 2` at 8 from `x = 2` to 4, and the bay's on `x = 1` at 6.5 from `y = 0`
+/// to where the south plane is at 6.5, `y = 0.5`: 2.5 in all.
 #[test]
 fn a_run_passed_round_an_inside_corner_comes_in_alike_from_every_start() {
     let pts = [
@@ -2402,7 +2417,8 @@ fn a_run_passed_round_an_inside_corner_comes_in_alike_from_every_start() {
         (0.0, 4.0),
     ];
     let o = [0.01, 0.5, 1.5, 0.3, 0.5, 0.5, 0.5, 0.5, 0.8];
-    let area = (37.4 + 0.2 * (0.5 - 1.0 / 140.0)) * 2f64.sqrt();
+    let twice = 0.03125 + 0.0025 + 0.008;
+    let area = (37.5 + twice) * 2f64.sqrt();
     let n = pts.len();
     for start in 0..n {
         let p: Vec<_> = (0..n).map(|i| pts[(i + start) % n]).collect();
@@ -2415,7 +2431,7 @@ fn a_run_passed_round_an_inside_corner_comes_in_alike_from_every_start() {
             r.area()
         );
         assert!(
-            r.under_overhangs.abs() <= 1e-9,
+            (r.under_overhangs - twice).abs() <= 1e-9,
             "from {start}: roofed twice {}",
             r.under_overhangs
         );
@@ -3274,13 +3290,21 @@ fn a_bay_beyond_a_wall_without_overhang_keeps_its_ridge_within_the_walls() {
 /// in plan (0.5), plane `11.5 - x`: it ends on the house wall `y = 8` in
 /// an abutment `(6, 8, 5.5)` to `(5.5, 8, 6)` and passes over the wing's
 /// north wall line in a verge `(6, 9, 5.5)` to `(5.5, 9, 6)`, each
-/// `√0.5`. The run's overhang never comes in: its strip lies under the
-/// wing's overhang, which is the roof there.
+/// `√0.5`. In it lies the run's own strip `[5.5, 5.75] x [8, 8.5]`, plane
+/// `14 - y`, eave 5.5 as the wing's: of two planes with eaves alike only
+/// the higher is roof, the run's where `y < x + 2.5` (`MODEL-017`; Fable decision 2026-12-22, OPEN-008). So the wing's
+/// valley goes on from `(5.5, 8, 6)` to `(5.75, 8.25, 5.75)` (`0.25·√3`);
+/// from there the run's plane ends on its wall's end `x = 5.75` in a verge
+/// up to `(5.75, 8, 6)` (`0.25·√2`) and the wing's plane below it, level at
+/// 5.75, against that side (0.25 of wall valley); its abutment on `y = 8`
+/// is what is left east of it, `0.25·√2`.
 ///
 /// Plan `48 + 3 + 0.5`: area `51.5·√2`, nothing under an overhang. Ridge
-/// 3; hips `4·3·√3 + 2·1.5·√3 = 15·√3`; valleys `3·√3`; eaves
-/// `6 + 8 + 8 + 2.5 + 1 + 3 + 1 + 0.5 = 30` (the house's north eave over
-/// the run's step at 6, 0.5). Before, the step stayed upright to the
+/// 3; hips `4·3·√3 + 2·1.5·√3 = 15·√3`; valleys `3.25·√3`; eaves
+/// `6 + 8 + 8 + 2.5 + 1 + 3 + 1 + 0.25 = 29.75` (the house's north eave at
+/// 6 over the wall without overhang, 0.25; the sweep, which left the run's
+/// strip out, had 0.5 there, valleys `3·√3`, abutment and verge `√0.5`
+/// each). Before, the step stayed upright to the
 /// top: the house's east plane went on over the wing's east half and the
 /// wing's ridge lay at 7.75.
 #[test]
@@ -3332,13 +3356,13 @@ fn a_run_passed_exactly_between_eave_lines_in_one_line_comes_in_on_its_wall_line
             k.eq("under", r.under_overhangs, 0.0);
             k.len(&r, Ridge, 3.0);
             k.len(&r, Hip, 15.0 * s3);
-            k.len(&r, Valley, 3.0 * s3);
-            k.len(&r, Eave, 30.0);
-            k.len(&r, WallValley, 0.5f64.sqrt());
+            k.len(&r, Valley, 3.25 * s3);
+            k.len(&r, Eave, 29.75);
+            k.len(&r, WallValley, 0.25 * s2 + 0.25);
             k.eq(
                 "verges",
                 r.length(VergeLeft) + r.length(VergeRight),
-                0.5f64.sqrt(),
+                0.75 * s2,
             );
             k.only(
                 &r,
@@ -3679,10 +3703,13 @@ fn has_line(r: &Roof, kind: tectora_roof::LineKind, a: [f64; 3], b: [f64; 3]) ->
 ///
 /// Outside the walls the two side overhangs of the wing, `[0, 0.5] x
 /// [8, 9]` and `[5.5, 6] x [8, 9]`, each ending on the house wall in an
-/// abutment and over the wing's north wall line in a verge, `√0.5` each.
+/// abutment and over the wing's north wall line in a verge, `√0.5` each. In
+/// each lies the strip of the run's wall with an overhang, as in the house
+/// above: valley `0.25·√3` and verge `0.25·√2` more, the abutment `0.25·√2 +
+/// 0.25` instead of `√0.5`, the house's eave 0.25 instead of 0.5
+/// (`MODEL-017`; Fable decision 2026-12-22, OPEN-008).
 /// Plan 48 + 5 + 1 = 54: area `54·√2`. Ridge 3, hips `17·√3`, valleys
-/// `5·√3`, eaves 6 + 8 + 8 + 5 + 1 + 1 + 0.5 + 0.5 = 30 (the house's
-/// north eave over each run, 0.5). Before, the second run never came in
+/// `5.5·√3`, eaves 6 + 8 + 8 + 5 + 1 + 1 + 0.25 + 0.25 = 29.5. Before, the second run never came in
 /// and the wing's hips and valleys were short (hips `14.75·√3`).
 #[test]
 fn two_runs_passed_exactly_in_one_line_both_come_in_on_their_wall_line() {
@@ -3713,13 +3740,13 @@ fn two_runs_passed_exactly_in_one_line_both_come_in_on_their_wall_line() {
         k.eq("under", r.under_overhangs, 0.0);
         k.len(&r, Ridge, 3.0);
         k.len(&r, Hip, 17.0 * s3);
-        k.len(&r, Valley, 5.0 * s3);
-        k.len(&r, Eave, 30.0);
-        k.len(&r, WallValley, s2);
+        k.len(&r, Valley, 5.5 * s3);
+        k.len(&r, Eave, 29.5);
+        k.len(&r, WallValley, 0.5 * s2 + 0.5);
         k.eq(
             "verges",
             r.length(VergeLeft) + r.length(VergeRight) + r.length(VergeOblique),
-            s2,
+            1.5 * s2,
         );
         k.eq(
             "wing ridge",
@@ -3774,10 +3801,10 @@ fn two_runs_passed_exactly_in_one_line_both_come_in_on_their_wall_line() {
 /// 41.04 and the wing's south strip's level lower side `y = 0.25`, `x` 10
 /// to 10.25 at 5.75, under the end side of the strip of `(10,0)-(10,0.25)`
 /// (a level bottom edge outside the walls is an eave, `MODEL-017`; a wall
-/// valley before): 41.29; `WallValley` `1.75·√2`; verges `4.23·√2` and the
+/// valley before): 41.29; `WallValley` `1.75·√2` and the
 /// side `y = 0.25`, `x` 10.25 to 11.5 of the strip of `(10,0)-(10,0.25)`
-/// under the wing's south strip, `1.25·√2` (a covered sloping side is a
-/// verge, D2): `5.48·√2`; plan `66` inside and `17.01625` outside with
+/// against the wing's south strip above it, `1.25·√2` (Fable decision
+/// 2026-12-22, OPEN-008; a verge before): `3·√2`; verges `4.23·√2`; plan `66` inside and `17.01625` outside with
 /// `0.90625` roofed twice: area `83.01625·√2 = 117.402707`. `roof` builds
 /// it from the definition.
 ///
@@ -3844,8 +3871,8 @@ fn a_roof_the_sweep_refuses_is_built_from_the_definition() {
                 16.02 * r3,
                 2.75 * r3,
                 41.29,
-                1.75 * r2,
-                5.48 * r2,
+                3.0 * r2,
+                4.23 * r2,
             ],
         ),
     ];
@@ -4165,16 +4192,20 @@ fn plate_lines_in_every_pose(
 /// Outside the walls the eave outline steps at `x = 0.25` from the main
 /// overhang (`y = -2.5`) to the bay's front (`y = -0.55`): the overhang of
 /// 2.5 ends there, and in front of the wall without overhang no plane of
-/// the south walls lies. The bay's west plane (eave line `x = -1`, inside
-/// the main overhang) reaches the step at 5.75: from there it is the roof
-/// east of the step. Its lower edge lies on the step at 5.75: an eave on
-/// the cheek from `y = -0.5` (its hip with the front) to `y = -0.25`, where
-/// the main plane is at 5.75 too, and a wall valley from there to `y = 0`
-/// along the step's face, which rises to the main plane (verge from
-/// `(0.25, -0.25, 5.75)` to `(0.25, 0, 6)`); along `y = 0` it runs against
-/// the wall without overhang, upright to 6: a wall valley from `(0.25, 0,
-/// 5.75)` to `(0.5, 0, 6)`. Its hip with the front runs from `(0.25,
-/// -0.5, 5.75)` to `(0.75, 0, 6.25)`.
+/// the south walls lies. The bay's west plane (`5.5 + x`, eave 4.5 on `x =
+/// -1`, higher than the main one's 3.5) is the roof wherever it is above
+/// the main plane `6 + y`: east of the step, and west of it over the
+/// triangle `(0.25, -0.25) (0.25, -0.55) (-0.05, -0.55)`, down to their
+/// valley (`MODEL-017`; Fable decision 2026-12-22, OPEN-008).
+/// The main plane runs on under it to its own end on `x = 0.25`, a wall
+/// valley from `y = -0.55` to `-0.25`. North of `y = -0.25` the main plane
+/// is the higher one and no lower eave's plane is left under it, so the
+/// west plane ends level on the step at 5.75: an eave from `(0.25, -0.25)`
+/// to `(0.25, 0)` below the main plane's verge there (to `(0.25, 0, 6)`);
+/// along `y = 0` it runs against the wall without overhang, upright to 6: a
+/// wall valley from `(0.25, 0, 5.75)` to `(0.5, 0, 6)`. Its hip with the
+/// front runs from the corner of the front's eave line `(0.2, -0.55, 5.7)`
+/// to `(0.75, 0, 6.25)`.
 ///
 /// Every plane is at 45 degrees, so the area is the plan over the cosine:
 /// the eave outline `[-1.5, 6.5] x [0, 9.5]` (76), the main overhang
@@ -4183,7 +4214,8 @@ fn plate_lines_in_every_pose(
 /// what lies twice: the bay's east plane `7 - x` runs under the overhang
 /// of 1 cm east of it, `6 + y`, to the wall line, where it is the lower
 /// one (`x > 1 - y`) up to its eave line `x = 2.5`: the integral of
-/// `1.5 + y` over `y` from -0.01 to 0, 0.01495.
+/// `1.5 + y` over `y` from -0.01 to 0, 0.01495; and the main plane under
+/// the triangle above, `0.3²/2 = 0.045`.
 #[test]
 fn a_wall_beside_one_of_its_plane_in_line_comes_in_on_the_step_from_every_pose() {
     let pts = [
@@ -4198,7 +4230,7 @@ fn a_wall_beside_one_of_its_plane_in_line_comes_in_on_the_step_from_every_pose()
         (0.0, 8.0),
     ];
     let over = [2.5, 0.0, 1.5, 0.3, 1.5, 0.01, 0.5, 1.5, 1.5];
-    let under = 1.5 * 0.01 - 0.01 * 0.01 / 2.0;
+    let under = 1.5 * 0.01 - 0.01 * 0.01 / 2.0 + 0.3 * 0.3 / 2.0;
     let area = (81.6525 + under) * 2f64.sqrt();
     plate_lines_in_every_pose(
         &pts,
@@ -4216,9 +4248,10 @@ fn a_wall_beside_one_of_its_plane_in_line_comes_in_on_the_step_from_every_pose()
             (Hip, [1.0, -0.25, 6.0], [0.75, 0.0, 6.25]),
             (Valley, [0.5, 0.0, 6.0], [0.75, 0.25, 6.25]),
             (Valley, [1.0, 0.0, 6.0], [0.75, 0.25, 6.25]),
-            (Hip, [0.25, -0.5, 5.75], [0.75, 0.0, 6.25]),
-            (Eave, [0.25, -0.5, 5.75], [0.25, -0.25, 5.75]),
-            (WallValley, [0.25, -0.25, 5.75], [0.25, 0.0, 5.75]),
+            (Hip, [0.2, -0.55, 5.7], [0.75, 0.0, 6.25]),
+            (Valley, [-0.05, -0.55, 5.45], [0.25, -0.25, 5.75]),
+            (WallValley, [0.25, -0.55, 5.45], [0.25, -0.25, 5.75]),
+            (Eave, [0.25, -0.25, 5.75], [0.25, 0.0, 5.75]),
             (VergeRight, [0.25, -0.25, 5.75], [0.25, 0.0, 6.0]),
             (WallValley, [0.25, 0.0, 5.75], [0.5, 0.0, 6.0]),
         ],
@@ -4244,10 +4277,13 @@ fn a_wall_beside_one_of_its_plane_in_line_comes_in_on_the_step_from_every_pose()
 /// Outside the walls: the bay's east wall (eave line `x = 7.5`) and the
 /// wall `(5, 0)-(6, 0)` have no side in the eave outline, which steps at
 /// `x = 6` from the bay's front (`y = -1.25`) to the overhang of 2.5
-/// (`y = -2.5`). The bay's east plane reaches that step at 5: there it
-/// passes over the step's top from `y = -1.25` to `y = -1` (an eave), and
-/// runs along the step's face from `y = -1` to `y = 0` (a wall valley),
-/// the face rising to the south plane (verge from `(6, -1, 5)` to `(6,
+/// (`y = -2.5`). The bay's east plane (eave 3.5, as the overhang of 2.5)
+/// reaches that step at 5. Of two planes with eaves alike only the higher
+/// is roof: east of the step the bay's plane over the triangle `(6, -1) (6,
+/// -1.25) (6.25, -1.25)`, down to the valley with the south plane
+/// (`MODEL-017`; Fable decision 2026-12-22, OPEN-008), and the south plane
+/// north of it, so from `y = -1` to `y = 0` the bay's plane ends level on
+/// the step at 5, an eave below the south plane's verge (from `(6, -1, 5)` to `(6,
 /// -0.5, 5.5)`; beyond, the overhang of `(5, 0)-(6, 0)` is that plane). A
 /// lower eave meets `(5, 0)-(6, 0)` at its inside corner, so it stands on
 /// its wall line (MODEL-017): the east plane runs to it, a wall valley
@@ -4294,8 +4330,8 @@ fn a_wall_beyond_one_of_its_plane_in_line_comes_in_on_the_step_from_every_pose()
             (Ridge, [3.5, 0.75, 7.5], [3.5, 1.5, 7.5]),
             (Valley, [2.0, 0.0, 6.0], [3.5, 1.5, 7.5]),
             (Valley, [5.0, 0.0, 6.0], [3.5, 1.5, 7.5]),
-            (Eave, [6.0, -1.25, 5.0], [6.0, -1.0, 5.0]),
-            (WallValley, [6.0, -1.0, 5.0], [6.0, 0.0, 5.0]),
+            (Valley, [6.25, -1.25, 4.75], [6.0, -1.0, 5.0]),
+            (Eave, [6.0, -1.0, 5.0], [6.0, 0.0, 5.0]),
             (VergeLeft, [6.0, -1.0, 5.0], [6.0, -0.5, 5.5]),
             (WallValley, [6.0, 0.0, 5.0], [5.0, 0.0, 6.0]),
             (Eave, [5.5, -0.5, 5.5], [6.0, -0.5, 5.5]),
@@ -4855,27 +4891,29 @@ fn the_notch_side_its_roof_closes_below_has_no_overhang_in_every_pose() {
 /// on its wall line): a bay `[10, 11] x [0.5, 1.5]` east of a house
 /// `[0, 10] x [0, 6]`, with the house's east wall in two pieces,
 /// `(10, 0)-(10, 0.25)` (overhang 1.5) and `(10, 0.25)-(10, 0.5)` (0.5),
-/// mode 1, seed 3, case 5799. By `MODEL-002` the bay's south eave line
-/// `y = 0.5 - 0.5 t` passes the step `y = 0.25` at `t = 0.5`; what is left
-/// of it loses its length where the long overhang's line `x = 10 + 1.5 t`
-/// passes the front's `x = 11 + 0.3 t`, at `t = 5/6`, `y = 1/12`, and the
-/// step of the eave outline stands there. Plan `10.51·6.5 + 1·7/12 +
-/// 0.8·17/12`, nothing twice. The bay's south plane `5.5 + y` takes the
-/// step's place at `5.5 + 1/12`: its lower edge on the step's top, from
-/// its valley with the east plane `16 - x` (`x = 10 + 5/12`) to the
-/// front's line `x = 11.3`, is an eave on the upright cheek (`MODEL-008`),
-/// and the east plane below runs along the cheek from 4.7, where the front
-/// stands on `x = 11.3`, in a wall valley. Ridges: the house's `(3, 3)-(7,
-/// 3)` at 9 and the bay's `y = 1` from the front's hips (`x = 10.5`) to its
-/// valley with the house's east plane (`x = 9.5`), 5 in all. Valleys: the
-/// bay's south plane with the east plane `y = 10.5 - x` from
-/// `(10 + 5/12, 1/12)` to `(9.5, 1)`, and its north plane `7.5 - y` with
-/// the house's east plane `16 - x` from `(10, 1.5)` to `(9.5, 1)`:
-/// `(11/12 + 0.5)·√3`. Wall valleys: that one, `(1.3 - 5/12)·√2`, and the
-/// house's east plane along the bay's north wall
-/// without overhang from `(10.5, 1.5, 5.5)` to `(10, 1.5, 6)`, `0.5·√2`.
+/// mode 1, seed 3, case 5799. Outside the walls (`MODEL-017`; Fable decision 2026-12-22, OPEN-008) each
+/// strip is as long as its wall: the long overhang `[10, 11.5] x [-0.5,
+/// 0.25]` and the bay's south one `[10, 11.3] x [0, 0.5]` lie over each
+/// other on `[10, 11.3] x [0, 0.25]`. The bay's plane `5.5 + y` (eave 5.5)
+/// is above the east plane `16 - x` (eave 4.5) where `x > 10.5 - y`, and the
+/// east plane goes on under it: twice `∫ (0.8 + y) dy` over 0.25, 0.23125;
+/// west of that line the bay's plane is the lower one, its eave the higher,
+/// and is no roof. Plan once `10.01·6.5` (house with its south and west
+/// overhangs) `+ 1.5·0.75 + 1.3·0.25 + 1 + 0.3 + 0.5·4.5 = 70.065`: area
+/// `70.29625·√2 = 99.413910`. (The sweep put the step at `y = 1/12`, a wall
+/// passed by its own neighbours: 99.039733, nothing twice.) Ridges: the
+/// house's `(3, 3)-(7, 3)` at 9 and the bay's `y = 1` from the front's hips
+/// (`x = 10.5`) to its valley with the house's east plane (`x = 9.5`), 5 in
+/// all. Valleys: the bay's south plane with the east plane, `y = 10.5 - x`
+/// from its eave line `(10.5, 0)` to `(9.5, 1)`, and its north plane `7.5 -
+/// y` with the house's east plane from `(10, 1.5)` to `(9.5, 1)`: `1.5·√3`.
+/// Wall valleys: the east plane's end `y = 0.25` under the bay's strip, from
+/// the valley (`x = 10.25`) to that strip's end `x = 11.3`, and the house's
+/// east plane along the bay's north wall without overhang from `(10.5, 1.5,
+/// 5.5)` to `(10, 1.5, 6)`: `(1.05 + 0.5)·√2`. The bay's own eave is on `y
+/// = 0` from `x = 10.5` to 11.3 at 5.5.
 #[test]
-fn the_plane_that_takes_the_place_of_a_step_has_its_eave_on_the_steps_top() {
+fn the_plane_beside_a_step_lies_over_the_long_overhang_from_its_own_eave() {
     let pts = [
         (0.0, 0.0),
         (10.0, 0.0),
@@ -4891,50 +4929,28 @@ fn the_plane_that_takes_the_place_of_a_step_has_its_eave_on_the_steps_top() {
     let defs: Vec<_> = over.iter().map(|&o| (eave(45.0, 6.0 - o), o)).collect();
     let r = build(&pts, &defs).unwrap();
     let (s2, s3) = (2f64.sqrt(), 3f64.sqrt());
-    let y = 1.0 / 12.0;
     let mut c = Case::new("1/3/5799".into());
-    c.eq(
-        "area",
-        r.area(),
-        (10.51 * 6.5 + 7.0 / 12.0 + 0.8 * 17.0 / 12.0) * s2,
-    );
-    c.eq("twice", r.under_overhangs, 0.0);
+    c.eq("area", r.area(), (70.065 + 0.23125) * s2);
+    c.eq("twice", r.under_overhangs, 0.23125);
     c.len(&r, Ridge, 5.0);
-    c.len(&r, Valley, (11.0 / 12.0 + 0.5) * s3);
-    c.len(&r, WallValley, (1.3 - 5.0 / 12.0 + 0.5) * s2);
+    c.len(&r, Valley, 1.5 * s3);
+    c.len(&r, WallValley, 1.55 * s2);
     let mut rep = Report::default();
     rep.add(c);
     rep.finish("1/3/5799");
-    assert!(
-        covered(
-            &r,
-            Eave,
-            [10.0 + 5.0 / 12.0, y, 5.5 + y],
-            [11.3, y, 5.5 + y]
-        ),
-        "no eave on the step's top"
-    );
-    assert!(
-        covered(
-            &r,
-            WallValley,
-            [11.3, y, 4.7],
-            [10.0 + 5.0 / 12.0, y, 5.5 + y]
-        ),
-        "no wall valley along the cheek"
-    );
-    // The same in every pose. Decided (-002, reading B, not built): the
-    // long overhang ends with its own wall at `y = 0.25` and the passed
-    // wall's overhang is built from its eave line, area `70.065·√2 =
-    // 99.086873`; this asserts the roof built.
-    let area = (10.51 * 6.5 + 7.0 / 12.0 + 0.8 * 17.0 / 12.0) * s2;
+    // The same in every pose.
+    let area = (70.065 + 0.23125) * s2;
     for (pose, r, f, _) in every_pose_of(&pts, &defs) {
         let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
         assert!((r.area() - area).abs() <= 1e-6, "{pose}: area {}", r.area());
-        assert!(r.under_overhangs.abs() <= 1e-9, "{pose}: roofed twice");
+        assert!(
+            (r.under_overhangs - 0.23125).abs() <= 1e-9,
+            "{pose}: roofed twice {}",
+            r.under_overhangs
+        );
         for (kind, a, b) in [
-            (Eave, [10.0 + 5.0 / 12.0, y, 5.5 + y], [11.3, y, 5.5 + y]),
-            (WallValley, [11.3, y, 4.7], [10.0 + 5.0 / 12.0, y, 5.5 + y]),
+            (Eave, [10.5, 0.0, 5.5], [11.3, 0.0, 5.5]),
+            (WallValley, [11.3, 0.25, 4.7], [10.25, 0.25, 5.75]),
         ] {
             let (pa, pb) = (f(a[0], a[1]), f(b[0], b[1]));
             assert!(
@@ -4947,25 +4963,23 @@ fn the_plane_that_takes_the_place_of_a_step_has_its_eave_on_the_steps_top() {
 
 /// Plate 1/1/2970: a bay `[6, 7] x [0.5, 1]` east of a house `[0, 6] x
 /// [0, 8]` whose east wall is in pieces, the first `(6, 0)-(6, 0.25)` with
-/// an overhang of 1.5, the bay's south wall 0.3. The piece `(6, 0.25)-(6,
-/// 0.5)` (0.3) loses its side at `t = 5/6`, where what is left of the bay's
-/// south eave line lies within the step: the step stays at `y = 0.25`.
-/// The eave outline's plan `7.8·10.3 + 1.2·1.05 + 0.7·0.75 + 0.2·1 =
-/// 82.325`. The bay's south plane `5.5 + y` takes the step's place at 5.75, `x`
-/// 6.25 (its valley with the east plane `12 - x`) to 7 (the front's
-/// line, no overhang): an eave on the step's top.
+/// an overhang of 1.5 (eave 4.5), the next `(6, 0.25)-(6, 0.5)` with 0.5
+/// (eave 5.5), the bay's south wall 0.3 (eave 5.7). The eave outline's plan
+/// `7.8·10.3 + 1.2·1.05 + 0.7·0.75 + 0.2·1 = 82.325`. The bay's south plane
+/// `5.5 + y` lies over its strip `[6, 7] x [0.2, 0.5]` where it is above the
+/// east plane `12 - x`, east of the valley `x = 6.5 - y`: its eave is on `y =
+/// 0.2` from `x = 6.3` to 7 at 5.7 (`MODEL-017`; Fable decision 2026-12-22, OPEN-008).
 ///
-/// Roofed twice (MODEL-017, reading B, decided 2026-12-20): the piece
-/// `(6, 0.25)-(6, 0.5)` (eave 5.5, overhang 0.5, plane `12 - x`) has its
-/// whole eave line `x = 6.5`, `y` in `[0.25, 0.5]`, in the strip of the
-/// bay's south wall (eave 5.7 > 5.5, overhang 0.3, strip `y` in `[0.2,
-/// 0.5]`, `x` in `[5.5, 7]`): that overhang passes it, and its plane runs
-/// on under it in its own strip, from the valley `12 - x = 5.5 + y`,
-/// `x = 6.5 - y`, east to its eave line `x = 6.5`. Plan `∫ y dy` over
-/// `[0.25, 0.5]` = `(0.25 - 0.0625)/2 = 0.09375`, roofed twice, on a 45
-/// degree plane: area `(82.325 + 0.09375)·√2 = 116.557714`.
+/// Roofed twice: under it the strips of both pieces of the east wall go on,
+/// their eaves being lower: the second's to `x = 6.5`, `∫ y dy` over
+/// `[0.25, 0.5]` = 0.09375, the first's to the bay's end `x = 7`, `∫ (0.5 +
+/// y) dy` over `[0.2, 0.25]` = 0.03625. In all 0.13: area `(82.325 +
+/// 0.13)·√2 = 116.608979`. (The sweep ended the bay's plane on the step `y =
+/// 0.25`: 116.557714, 0.09375.) The first strip ends on `y = 0.25` under the
+/// bay's plane, beyond the second's eave line, in a wall valley from `x =
+/// 6.5` to 7.
 #[test]
-fn the_plane_that_takes_the_place_of_a_step_beside_a_narrow_bay_has_its_eave_on_the_steps_top() {
+fn the_plane_of_a_narrow_bay_lies_over_both_strips_beside_it_from_its_own_eave() {
     let pts = [
         (0.0, 0.0),
         (6.0, 0.0),
@@ -4982,31 +4996,31 @@ fn the_plane_that_takes_the_place_of_a_step_beside_a_narrow_bay_has_its_eave_on_
     let defs: Vec<_> = over.iter().map(|&o| (eave(45.0, 6.0 - o), o)).collect();
     let r = build(&pts, &defs).unwrap();
     let mut c = Case::new("1/1/2970".into());
-    c.eq("area", r.area(), (82.325 + 0.09375) * 2f64.sqrt());
-    c.eq("twice", r.under_overhangs, 0.09375);
+    c.eq("area", r.area(), (82.325 + 0.13) * 2f64.sqrt());
+    c.eq("twice", r.under_overhangs, 0.13);
     let mut rep = Report::default();
     rep.add(c);
     rep.finish("1/1/2970");
     assert!(
-        covered(&r, Eave, [6.25, 0.25, 5.75], [7.0, 0.25, 5.75]),
-        "no eave on the step's top"
+        covered(&r, Eave, [6.3, 0.2, 5.7], [7.0, 0.2, 5.7]),
+        "no eave on the bay's own eave line"
     );
-    // The same in every pose. Decided (reading B, not built): the passed
-    // wall's overhang is built from its eave line, twice 0.03625 more, area
-    // 116.608980; this asserts the roof built.
+    // The same in every pose.
     for (pose, r, f, _) in every_pose_of(&pts, &defs) {
         let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
-        let area = (82.325 + 0.09375) * 2f64.sqrt();
+        let area = (82.325 + 0.13) * 2f64.sqrt();
         assert!((r.area() - area).abs() <= 1e-6, "{pose}: area {}", r.area());
         assert!(
-            (r.under_overhangs - 0.09375).abs() <= 1e-9,
+            (r.under_overhangs - 0.13).abs() <= 1e-9,
             "{pose}: roofed twice {}",
             r.under_overhangs
         );
-        let (pa, pb) = (f(6.25, 0.25), f(7.0, 0.25));
+        let (pa, pb) = (f(6.3, 0.2), f(7.0, 0.2));
+        let (wa, wb) = (f(6.5, 0.25), f(7.0, 0.25));
         assert!(
-            covered(&r, Eave, [pa.0, pa.1, 5.75], [pb.0, pb.1, 5.75]),
-            "{pose}: no eave on the step's top"
+            covered(&r, Eave, [pa.0, pa.1, 5.7], [pb.0, pb.1, 5.7])
+                && covered(&r, WallValley, [wa.0, wa.1, 5.5], [wb.0, wb.1, 5.0]),
+            "{pose}: no eave on the bay's own eave line"
         );
     }
 }

@@ -3,8 +3,8 @@
 
 use super::*;
 
-/// Whether the roof is built from the definition (`MODEL-017`, scope of
-/// the first switch): every wall an eave wall with length whose profile
+/// Whether the roof is built from the definition (`MODEL-017`,
+/// scope): every wall an eave wall with length whose profile
 /// rises, no priority, more than one eave height, no overhang near a wall
 /// or a facing strip, and at every inside corner and joint in line one
 /// pitch, with eaves apart by more than `DRAWN_EPS` or planes level over
@@ -59,9 +59,10 @@ pub(in crate::roof) fn out_of_scope(groups: &[Group]) -> Option<&'static str> {
     for i in 0..m {
         let k = (i + 1) % m;
         let (a, b) = (&groups[i], &groups[k]);
-        if !planed(a) || !planed(b) {
-            // A gable between two eave walls round outside corners only.
-            if !planed(a) && !planed(b) {
+        if !a.eave_wall || !b.eave_wall {
+            // A gable, with or without a half-hip, between two eave walls
+            // round outside corners only.
+            if !a.eave_wall && !b.eave_wall {
                 return Some("two gables at a corner");
             }
             if !convex(a, b) {
