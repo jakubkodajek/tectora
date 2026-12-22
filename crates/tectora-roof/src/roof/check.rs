@@ -69,6 +69,18 @@ fn near_box(b: &[f64; 4], p: V2) -> bool {
     !(p.x < b[0] || p.y < b[1] || p.x > b[2] || p.y > b[3])
 }
 
+/// Whether `q` lies off the box of the side `a b` by more than twice
+/// `SURFACE_EPS`: then it is farther than `SURFACE_EPS` from the side,
+/// and `segment_distance` need not be asked (a number that is not
+/// finite is never off).
+fn off_side(q: V2, a: V2, b: V2) -> bool {
+    let e = 2.0 * SURFACE_EPS;
+    q.x < a.x.min(b.x) - e
+        || q.x > a.x.max(b.x) + e
+        || q.y < a.y.min(b.y) - e
+        || q.y > a.y.max(b.y) + e
+}
+
 /// The post-condition of a finished roof (MODEL-017): just inside an eave
 /// wall's own wall line, wherever its eave line is a side of the eave
 /// outline, no face is above that wall's own plane by more than
@@ -96,7 +108,10 @@ pub(super) fn above_its_wall_line(
     let on_outline = |q: V2| {
         loops.iter().any(|l| {
             let k = l.len();
-            (0..k).any(|j| segment_distance(q, l[j], l[(j + 1) % k]) <= SURFACE_EPS)
+            (0..k).any(|j| {
+                let (a, b) = (l[j], l[(j + 1) % k]);
+                !off_side(q, a, b) && segment_distance(q, a, b) <= SURFACE_EPS
+            })
         })
     };
     // The strip of group `k`: between its wall line and its eave line,
@@ -187,7 +202,8 @@ pub(super) fn above_its_wall_line(
                 near(fi, p)
                     && (0..q.len()).any(|i| {
                         let (a, b) = (q[i], q[(i + 1) % q.len()]);
-                        segment_distance(p, V2::new(a[0], a[1]), V2::new(b[0], b[1])) <= SURFACE_EPS
+                        let (a, b) = (V2::new(a[0], a[1]), V2::new(b[0], b[1]));
+                        !off_side(p, a, b) && segment_distance(p, a, b) <= SURFACE_EPS
                     })
             });
             if edge {
