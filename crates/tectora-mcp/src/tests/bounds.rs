@@ -625,3 +625,15 @@ fn deleting_and_transforming_a_building_answer_within_the_bound_on_a_heavy_job()
     assert_eq!(s.store.load(&id).unwrap().parts.len(), 50);
     let _ = std::fs::remove_dir_all(&s.store.dir);
 }
+
+// The tests of this file once more with every calculation of their thread
+// by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
+by_the_own_core!(
+    the_snapping_tools_answer_within_the_bound_on_a_job_too_complex_to_calculate,
+    a_refused_argument_answers_before_any_roof_calculation,
+    every_roof_calculation_of_a_tool_is_bounded,
+    the_scan_takes_a_call_only_inside_the_bounding_closure,
+    the_review_and_the_stored_result_answer_within_the_bound_on_a_heavy_job,
+    check_roof_answers_not_calculated_within_the_bound_on_a_heavy_job,
+    deleting_and_transforming_a_building_answer_within_the_bound_on_a_heavy_job,
+);

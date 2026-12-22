@@ -502,3 +502,15 @@ fn the_parity_list_names_the_checks_independence_and_the_checker_agent() {
         );
     }
 }
+
+// The tests of this file once more with every calculation of their thread
+// by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
+by_the_own_core!(
+    every_tauri_command_and_ui_module_says_how_the_ai_reaches_it,
+    every_parity_check_path_is_in_the_tools_answer,
+    the_busy_job_has_the_facts_the_object_editor_shows,
+    the_roof_check_is_listed_with_its_mcp_tool,
+    the_check_panel_is_listed_with_its_mcp_tools,
+    get_check_of_the_busy_job_has_what_the_check_panel_reads,
+    the_parity_list_names_the_checks_independence_and_the_checker_agent,
+);

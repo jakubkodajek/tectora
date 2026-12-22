@@ -316,3 +316,15 @@ fn base64_matches_rfc4648_vectors() {
     assert_eq!(base64(b"foo"), "Zm9v");
     assert_eq!(base64(b"foobar"), "Zm9vYmFy");
 }
+
+// The tests of this file once more with every calculation of their thread
+// by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
+by_the_own_core!(
+    overlay_calc_errors_are_english_sentences,
+    shallow_corners_finds_nearly_straight_corners,
+    face_plane_gives_the_slope,
+    select_texts_filters_and_sorts_labels,
+    a_named_pipe_is_no_drawing_and_is_refused_at_once,
+    reads_measures_and_renders_a_drawing,
+    base64_matches_rfc4648_vectors,
+);

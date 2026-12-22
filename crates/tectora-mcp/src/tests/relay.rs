@@ -1378,3 +1378,41 @@ fn the_drain_pass_tells_no_counts_from_an_unreadable_outbox() {
     std::fs::remove_file(&dir).unwrap();
     std::fs::rename(&away, &dir).unwrap();
 }
+
+// The tests of this file once more with every calculation of their thread
+// by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
+by_the_own_core!(
+    the_five_bug_report_tools_have_the_documented_kinds,
+    the_tool_texts_say_the_report_is_sent_not_written_to_a_folder,
+    a_report_is_sent_with_the_clients_name_and_reported_as_sent,
+    with_the_relay_down_the_report_waits_and_a_later_send_delivers_it,
+    a_build_without_a_relay_keeps_the_report_local,
+    a_path_is_refused_and_a_refused_report_queues_nothing,
+    only_plain_report_names_are_read_and_a_queued_report_is_discarded,
+    a_sent_report_cannot_be_discarded,
+    the_new_tools_refuse_bad_input,
+    update_settings_no_longer_knows_the_reports_folder,
+    the_guide_the_docs_and_the_skill_name_all_five_tools,
+    a_refused_report_is_failed_with_its_code_and_never_called_waiting,
+    a_local_report_is_uploaded_only_by_an_explicit_send,
+    the_name_a_report_is_created_with_reads_that_report,
+    send_bug_reports_says_it_also_uploads_local_reports,
+    a_report_about_a_job_that_does_not_exist_is_refused,
+    the_live_status_says_a_bug_report_waits_for_the_user,
+    the_tool_texts_say_the_user_confirms_an_ais_report,
+    r23_an_ai_gets_at_most_five_held_reports,
+    r23_without_a_relay_the_note_says_to_save_the_report_as_a_file,
+    an_ai_discards_only_its_own_reports_and_the_app_hears_the_summary,
+    a_run_whose_time_is_used_up_starts_no_upload_and_records_no_failure,
+    the_start_of_an_upload_is_announced_while_the_row_says_sending,
+    the_background_pass_retries_soon_when_the_drain_lock_is_busy,
+    a_run_with_under_two_seconds_left_starts_no_upload,
+    a_sized_upload_starts_with_just_over_two_seconds_left,
+    an_mcp_run_starts_no_upload_whose_deadline_does_not_fit,
+    send_bug_reports_answers_not_started_and_not_tried,
+    a_report_queued_behind_send_now_goes_right_after_it,
+    the_drain_loop_survives_a_panicked_pass_and_waits_long_after_it,
+    the_drain_pass_tells_the_counts_once_and_sends_nothing_without_a_relay,
+    the_drain_pass_takes_a_poisoned_lock_over_and_sends,
+    the_drain_pass_tells_no_counts_from_an_unreadable_outbox,
+);

@@ -211,3 +211,15 @@ fn m07_calc_lists_a_towers_lines_by_material() {
         .unwrap_or_else(|| panic!("{by:?}"));
     assert_eq!(slate["lines_by_dacad_code_m"]["T"], json!(8.0), "{slate}");
 }
+
+// The tests of this file once more with every calculation of their thread
+// by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
+by_the_own_core!(
+    m01_a_pitch_on_an_upper_tier_uses_the_tier_below,
+    m02_rise_and_pitch_together_are_refused,
+    m03_reshape_arc_gives_the_bulge_asked_for,
+    m04_an_arc_reshaped_across_the_outline_is_refused,
+    m05_set_outline_takes_the_towers_left_outside,
+    m06_calc_warns_of_a_tower_sunk_into_the_roof_with_its_depth,
+    m07_calc_lists_a_towers_lines_by_material,
+);

@@ -1273,3 +1273,41 @@ fn test001_two_sheets_on_one_page_each_get_their_own_shares() {
         "{walls1:#?}"
     );
 }
+
+// The tests of this file once more with every calculation of their thread
+// by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
+by_the_own_core!(
+    the_synthetic_roof_plan_has_its_nine_lines,
+    check_roof_finds_the_roof_on_its_registered_roof_plan,
+    check_roof_flags_a_ridge_the_drawing_has_elsewhere,
+    check_roof_with_a_wrong_scale_puts_the_outline_off_the_drawing,
+    check_roof_on_an_unreadable_pdf_still_checks_the_calculation_and_the_evidence,
+    check_roof_on_a_page_without_lines_says_no_vector_lines,
+    check_roof_without_a_roof_plan_says_no_sheet,
+    check_roof_takes_a_sheet_given_in_the_call,
+    check_roof_with_a_path_outside_the_job_folders_waits_for_the_user,
+    check_roof_refuses_a_job_that_does_not_exist,
+    set_evidence_without_a_summary_is_refused,
+    set_evidence_refusals_carry_their_code_and_change_nothing,
+    set_evidence_is_logged_reviewed_and_reverted_like_any_change,
+    a_revert_puts_the_previous_evidence_back_and_a_copy_carries_it,
+    set_evidence_mints_ids_after_the_highest_and_keeps_given_ones,
+    set_evidence_cleans_its_texts_like_job_texts,
+    set_evidence_with_empty_lists_clears_the_evidence,
+    set_evidence_leaves_the_stored_offer_result_current,
+    the_check_tools_are_listed_annotated_and_in_the_guide,
+    bug2_a_roof_wholly_off_the_page_is_roof_off_sheet,
+    err002_check_roof_reports_a_fifth_roof_plan,
+    arch003_set_evidence_never_hands_out_a_removed_id_again,
+    err005_a_job_with_an_out_of_range_reading_calculates_and_can_be_repaired,
+    bug5_a_job_file_with_zero_and_duplicate_ids_opens_with_unique_ids,
+    arch002_a_sheet_file_from_a_job_file_reaches_the_ai_cleaned,
+    set_evidence_refuses_out_of_range_targets_with_their_code_and_every_write_calculates,
+    check_roof_refuses_a_bad_sheet_argument,
+    check_roof_on_a_registered_sheet_that_is_not_attached_says_so,
+    check_roof_on_a_page_the_pdf_does_not_have_is_sheet_unreadable,
+    err003_r3_unlistable_files_are_cannot_check_not_sheet_not_attached,
+    evidence_over_its_limits_in_a_file_does_not_block_the_roof_and_can_be_replaced,
+    test001_two_roof_plans_each_get_their_own_files_shares,
+    test001_two_sheets_on_one_page_each_get_their_own_shares,
+);

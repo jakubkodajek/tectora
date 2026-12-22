@@ -760,3 +760,32 @@ fn a_same_chat_checks_fix_text_leaves_what_the_drawing_cannot_decide_to_the_user
     }
     cleanup(&s);
 }
+
+// The tests of this file once more with every calculation of their thread
+// by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
+by_the_own_core!(
+    start_check_lists_mode_with_its_three_values_and_does_not_require_it,
+    start_check_is_not_described_as_always_independent,
+    start_check_takes_each_mode_and_answers_with_it,
+    start_check_refuses_any_other_mode_before_anything_is_written,
+    start_check_without_mode_works_and_answers_as_today,
+    start_check_with_mode_null_is_a_check_without_a_stated_mode,
+    get_check_shows_the_mode_of_the_open_and_the_last_check_and_on_its_events,
+    a_cancelled_or_expired_check_keeps_its_mode,
+    a_write_saved_while_findings_are_open_says_whether_the_check_was_independent,
+    a_check_without_a_mode_is_neither_claimed_nor_denied_independent,
+    a_saved_writes_check_note_says_independent_only_when_stated_and_true,
+    get_reviews_check_shows_the_mode_and_leaves_it_out_when_not_stated,
+    a_same_chat_check_with_nothing_open_passes_and_says_it_was_not_independent,
+    every_finish_refusal_and_derived_finding_is_the_same_in_every_mode,
+    finish_check_tells_a_subagent_to_answer_its_starter_in_one_line,
+    finish_check_of_another_chat_says_what_it_says_without_a_mode,
+    a_subagents_check_freezes_the_builders_writes_in_the_same_server,
+    subagent_checks_count_the_rounds_as_today,
+    the_builder_cancels_its_own_subagents_open_check_at_once_another_chat_waits,
+    an_incomplete_subagent_checks_reason_is_in_get_checks_last_check_result,
+    an_incomplete_checks_items_not_checked_and_why_are_in_get_checks_last_check_result,
+    finish_check_takes_ok_for_an_item_with_only_a_note,
+    a_saved_writes_check_note_leaves_what_the_drawing_cannot_decide_to_the_user,
+    a_same_chat_checks_fix_text_leaves_what_the_drawing_cannot_decide_to_the_user,
+);
