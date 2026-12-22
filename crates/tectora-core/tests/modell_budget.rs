@@ -9,6 +9,9 @@ use tectora_core::check::WarningKind;
 use tectora_core::openings::generate_project;
 use tectora_core::{EdgeDef, Project, RoofPart};
 
+mod support;
+use support::own;
+
 fn part(name: &str, corners: &[(f64, f64)]) -> RoofPart {
     RoofPart {
         height: None,
@@ -53,8 +56,48 @@ fn a_wing_5_mm_off_and_turned_0_2_degrees_is_calculated_without_running_out_of_m
         .flat_map(|g| &g.warnings)
         .map(|w| w.kind)
         .collect();
+    if own() {
+        // The own core calculates the job itself. By hand: the wing's 6 m
+        // west wall runs from x = 10.005 to 9.98406, so it crosses the
+        // house's wall x = 10 1.4324 m from its corner and lies 12.45 mm
+        // inside at the house's corner y = 8: they share a triangle of
+        // 3.5676 * 0.01245 / 2 = 0.0222 m2 in plan, roofed once.
+        let area: f64 = geos
+            .iter()
+            .flat_map(|g| &g.faces)
+            .map(|f| f.area - f.deducted)
+            .sum();
+        let want = (80.0 + 48.0 - 0.0222) / 40f64.to_radians().cos();
+        assert!((area - want).abs() < 1e-3, "{area} for {want}");
+        assert!(
+            !notes.contains(&WarningKind::NotCalculatedByCore),
+            "{notes:?}"
+        );
+        return;
+    }
     assert!(
         notes.contains(&WarningKind::NotCalculatedByCore),
         "{notes:?}"
+    );
+}
+
+/// Tests not run by the own core, each with its reason.
+const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
+    "every_test_runs_by_both_cores_or_says_why",
+    "the check of this list",
+)];
+
+// The tests of this file once more by Tectora's own core
+// (`support::by_engine`); see `by_the_own_core!`.
+by_the_own_core!(
+    a_wing_5_mm_off_and_turned_0_2_degrees_is_calculated_without_running_out_of_memory,
+);
+
+#[test]
+fn every_test_runs_by_both_cores_or_says_why() {
+    support::every_test_runs_by_both_cores_or_says_why(
+        include_str!("modell_budget.rs"),
+        by_the_own_core::RUN,
+        NOT_BY_THE_OWN_CORE,
     );
 }

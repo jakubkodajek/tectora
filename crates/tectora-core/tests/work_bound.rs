@@ -7,6 +7,8 @@ use tectora_core::geom::Point2;
 use tectora_core::model::{DEFAULT_MATERIAL, EdgeDef, Project, RoofPart};
 use tectora_core::work::{LIMIT, TooComplex, bounded_by};
 
+mod support;
+
 fn edge(x: f64, y: f64) -> EdgeDef {
     EdgeDef {
         start: Point2::new(x, y),
@@ -105,4 +107,29 @@ fn the_app_commands_answer_too_complex_with_its_code() {
     assert_eq!(e.code, "too_complex", "{e}");
     // A small job still calculates under the same bound.
     assert!(tectora_core::commands::calc(&stacked(2)).is_ok());
+}
+
+/// Tests not run by the own core, each with its reason.
+const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
+    "every_test_runs_by_both_cores_or_says_why",
+    "the check of this list",
+)];
+
+// The tests of this file once more by Tectora's own core
+// (`support::by_engine`); see `by_the_own_core!`.
+by_the_own_core!(
+    ordinary_jobs_stay_far_below_the_bound,
+    the_app_commands_answer_too_complex_with_its_code,
+    ;
+    calculates_no_own_roof:
+    buildings_stacked_on_each_other_stop_at_the_bound_instead_of_running_for_minutes,
+);
+
+#[test]
+fn every_test_runs_by_both_cores_or_says_why() {
+    support::every_test_runs_by_both_cores_or_says_why(
+        include_str!("work_bound.rs"),
+        by_the_own_core::RUN,
+        NOT_BY_THE_OWN_CORE,
+    );
 }

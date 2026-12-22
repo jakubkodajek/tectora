@@ -325,11 +325,13 @@ fn two_checkers_starting_at_once_get_exactly_one_check() {
     let results: Vec<Result<Value, String>> = (0..2)
         .map(|i| {
             let (dir, id) = (dir.clone(), id.clone());
-            std::thread::spawn(move || {
-                let mut t = Server::new(Store::new(dir).unwrap());
-                t.client = format!("Client {i}");
-                t.call_tool("start_check", &json!({ "id": id, "summary": "Check" }))
-            })
+            std::thread::spawn(tectora_core::calc::on_the_engine_of_this_thread(
+                move || {
+                    let mut t = Server::new(Store::new(dir).unwrap());
+                    t.client = format!("Client {i}");
+                    t.call_tool("start_check", &json!({ "id": id, "summary": "Check" }))
+                },
+            ))
         })
         .collect::<Vec<_>>()
         .into_iter()

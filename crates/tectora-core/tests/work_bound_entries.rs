@@ -12,6 +12,8 @@ use std::time::Duration;
 use tectora_core::geom::Point2;
 use tectora_core::model::{DEFAULT_MATERIAL, EdgeDef, Project, RoofPart};
 
+mod support;
+
 fn low_bound() {
     static SET: Once = Once::new();
     // SAFETY: set once, before any test of this binary calculates; no test
@@ -20,9 +22,11 @@ fn low_bound() {
 }
 
 /// Runs `f` on its own thread and fails when it takes longer than `secs`
-/// (the unbounded calculation of [`stacked`] takes many minutes).
+/// (the unbounded calculation of [`stacked`] takes many minutes). The
+/// thread calculates by the roof core of the test.
 fn within<T: Send + 'static>(secs: u64, f: impl FnOnce() -> T + Send + 'static) -> T {
     let (tx, rx) = std::sync::mpsc::channel();
+    let f = tectora_core::calc::on_the_engine_of_this_thread(f);
     std::thread::spawn(move || {
         let _ = tx.send(f());
     });
@@ -62,7 +66,12 @@ fn stacked(n: usize) -> Project {
 }
 
 fn temp_dir(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("tectora-bound-{name}-{}", std::process::id()));
+    // A folder of its own per roof core: both runs of a test share the binary.
+    let dir = std::env::temp_dir().join(format!(
+        "tectora-bound-{name}-{:?}-{}",
+        support::engine(),
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -372,4 +381,34 @@ fn deleting_a_building_of_a_job_too_complex_answers_with_the_objects_judged_by_t
     // Inside the bound the roof decides.
     let small = tectora_core::commands::delete_part(&stacked_with_objects(1), 0).unwrap();
     assert_eq!(small["objects_by_plan"], false);
+}
+
+/// Tests not run by the own core, each with its reason.
+const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
+    "every_test_runs_by_both_cores_or_says_why",
+    "the check of this list",
+)];
+
+// The tests of this file once more by Tectora's own core
+// (`support::by_engine`); see `by_the_own_core!`.
+by_the_own_core!(
+    the_card_of_a_job_too_complex_to_calculate_says_so_and_frees_its_core,
+    the_dormer_check_of_a_job_too_complex_answers_too_complex,
+    placing_an_object_on_a_job_too_complex_answers_too_complex,
+    the_plan_sheet_of_a_job_too_complex_is_refused_in_both_formats,
+    deleting_a_building_of_a_job_too_complex_answers_with_the_objects_judged_by_the_plan,
+    ;
+    calculates_no_own_roof:
+    the_card_of_a_too_complex_job_with_a_face_has_no_area,
+    a_job_too_complex_is_exported_as_a_bundle_without_its_preview,
+    the_save_check_of_a_job_too_complex_skips_the_object_rules_at_once,
+);
+
+#[test]
+fn every_test_runs_by_both_cores_or_says_why() {
+    support::every_test_runs_by_both_cores_or_says_why(
+        include_str!("work_bound_entries.rs"),
+        by_the_own_core::RUN,
+        NOT_BY_THE_OWN_CORE,
+    );
 }

@@ -13,6 +13,8 @@ use tectora_core::openings::generate_project;
 use tectora_core::quantities::roof_totals_of;
 use tectora_core::{Chimney, PitchBreak, Project, RoofWindow};
 
+mod support;
+
 const SHEET: u8 = 2;
 const TILES: u8 = 1;
 
@@ -654,4 +656,35 @@ fn a_plane_over_the_last_and_the_first_wall_is_split_too() {
         q.area_by_material
     );
     assert!(g[0].faces.iter().any(|f| f.edge == first));
+}
+
+/// Tests not run by the own core, each with its reason.
+const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
+    "every_test_runs_by_both_cores_or_says_why",
+    "the check of this list",
+)];
+
+// The tests of this file once more by Tectora's own core
+// (`support::by_engine`); see `by_the_own_core!`.
+by_the_own_core!(
+    each_wall_in_sheet_metal_moves_exactly_its_own_faces,
+    the_list_books_each_material_like_the_results,
+    a_window_on_sheet_metal_is_taken_off_sheet_metal,
+    walls_in_line_with_two_materials_split_the_plane_per_wall,
+    objects_on_a_split_plane_are_taken_off_their_own_strip,
+    a_sheet_metal_dormer_books_its_faces_as_sheet_metal,
+    a_middle_wall_in_sheet_metal_takes_its_strip_up_to_the_ridge,
+    a_plane_over_the_last_and_the_first_wall_is_split_too,
+    ;
+    calculates_no_own_roof:
+    the_merged_materials_warning_checks_every_pair_and_every_condition,
+);
+
+#[test]
+fn every_test_runs_by_both_cores_or_says_why() {
+    support::every_test_runs_by_both_cores_or_says_why(
+        include_str!("material_split.rs"),
+        by_the_own_core::RUN,
+        NOT_BY_THE_OWN_CORE,
+    );
 }
