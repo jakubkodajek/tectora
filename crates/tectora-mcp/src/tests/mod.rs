@@ -82,62 +82,25 @@ mod towers_and_arcs;
 /// other's half-written defaults.
 pub(super) static SETTINGS_FILE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+/// Whether the running test is its run by Tectora's own core: a test whose
+/// input only one core refuses, or books its way, asks it and gives the own
+/// core an input and a figure of its own.
+fn by_the_own_core_now() -> bool {
+    tectora_core::calc::current_engine() == tectora_core::calc::Engine::Own
+}
+
 /// The tests not run once more by the own core, `file::test`, with why.
 const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
     // What the port path answers where DACAD's core stops or books a
     // roof its way: the own core gives a sound roof there, so the error,
     // the departure or the warning the test reads is not on its result.
     (
-        "core_tools::a_write_answers_with_the_roof_warnings_and_a_doubled_outline_is_refused",
-        "the port's hips outside the outline (C1_hips_outside); the own roof stays inside it",
-    ),
-    (
-        "core_tools::calc_error_keeps_every_sentence",
-        "DACAD's core stops on the shallow roof; the own core calculates it",
-    ),
-    (
         "core_tools::calc_names_merged_planes_and_wing_joined_with_edges",
         "the departures above the port (DEP-003); the own core needs none",
     ),
     (
-        "core_tools::calc_reports_a_roof_the_calculation_refused",
-        "DACAD's core leaves faces open on this hip; the own core closes them",
-    ),
-    (
-        "core_tools::calc_reports_roofs_that_look_wrong",
-        "the port's hips outside the outline (C1_hips_outside); the own roof stays inside it",
-    ),
-    (
         "core_tools::calc_warns_about_a_face_that_lost_more_than_it_has",
         "DACAD books a window larger than its face below zero; the own core deducts what lies on the face (MODEL-019)",
-    ),
-    (
-        "core_tools::set_openings_names_a_window_off_the_roof_while_another_building_fails",
-        "needs a building DACAD's core stops on; the own core calculates it",
-    ),
-    (
-        "core_tools::list_projects_gives_no_area_for_a_roof_the_core_refused",
-        "DACAD's core stops on the concave chimney; the own core calculates the roof",
-    ),
-    (
-        "core_tools::line_details_filter_count_and_name_buildings_without_a_roof",
-        "needs a building DACAD's core stops on; the own core calculates it",
-    ),
-    (
-        "editor_tools::a_roof_that_cannot_be_calculated_is_not_stored_as_an_offer",
-        "DACAD's core stops on the concave chimney; the own core calculates the roof",
-    ),
-    (
-        "input::a_dormer_left_out_counts_as_off_the_roof",
-        "the dormer DACAD's core stops on is left out (DEP-003); the own core calculates both",
-    ),
-    (
-        "input::a_gable_in_line_with_an_eave_is_named",
-        "DACAD's core stops on a gable in line with an eave; the own core calculates it",
-    ),
-    (
-        "input::open_faces_beside_a_gable_in_line_name_both_walls",
-        "DACAD's core stops on a gable in line with an eave; the own core calculates it",
     ),
     (
         "own_consumers::every_tool_that_reads_a_result_shows_the_figures_of_an_own_roof",

@@ -10,7 +10,7 @@ use crate::result::{LineKind, RoofFace, RoofGeometry, RoofLine, VergeSide};
 
 use super::dormer::piece_plane;
 use super::part::clad_gables;
-use super::{GABLE_EPS, MARKER_EPS, OwnError};
+use super::{GABLE_EPS, Gap, MARKER_EPS, OwnError};
 
 /// A wall that says its direction and is no longer than this is drawn as
 /// a point: points are typed to the centimetre, so the mark and the corner
@@ -21,10 +21,10 @@ const MARKER_LEN: f64 = 1e-2;
 
 fn slope(pitch_deg: f64) -> Result<f64, OwnError> {
     if !pitch_deg.is_finite() || pitch_deg <= 0.0 {
-        return Err(OwnError::NotCovered("a pitch that is not positive"));
+        return Err(OwnError::NotCovered(Gap::PitchNotPositive));
     }
     if pitch_deg >= 180.0 {
-        return Err(OwnError::NotCovered("a pitch of half a turn or more"));
+        return Err(OwnError::NotCovered(Gap::PitchHalfTurn));
     }
     if (pitch_deg - 90.0).abs() <= GABLE_EPS {
         return Ok(0.0);
@@ -41,7 +41,7 @@ pub(super) fn profile(e: &EdgeDef) -> Result<Profile, OwnError> {
     // A gable may lean outward from its eave line; with a half-hip or a
     // pitch break above the lean it is refused (MODEL-023).
     if first < 0.0 && (e.half_hip.is_some() || !e.breaks.is_empty()) {
-        return Err(OwnError::NotCovered(LEANS_PAST));
+        return Err(OwnError::NotCovered(Gap::LeansPast));
     }
     if first != 0.0 {
         knots.push(Knot {
@@ -63,28 +63,33 @@ pub(super) fn profile(e: &EdgeDef) -> Result<Profile, OwnError> {
             slope: slope(b.pitch_deg)?,
         });
     }
-    let profile =
-        Profile::new(knots).ok_or(OwnError::NotCovered("a profile that is not finite"))?;
+    let profile = Profile::new(knots).ok_or(OwnError::NotCovered(Gap::ProfileNotFinite))?;
     // Above a plane a wall leans out no further than it has come in.
     if first >= 0.0 && !profile.stays_behind() {
-        return Err(OwnError::NotCovered(LEANS_PAST));
+        return Err(OwnError::NotCovered(Gap::LeansPast));
     }
     Ok(profile)
 }
-
-/// Above a plane a wall may lean outward, never past its eave line
-/// (MODEL-023).
-const LEANS_PAST: &str = "a wall that leans out past its eave line";
 
 /// Whether one of `edges` leans outward above a plane: there two planes
 /// lie over each other. A gable that leans from its eave line has no
 /// plane under it.
 pub(super) fn leans(edges: &[EdgeDef]) -> bool {
-    let over = |p: f64| p > 90.0 + GABLE_EPS;
     edges.iter().any(|e| {
-        e.half_hip.as_ref().is_some_and(|h| over(h.pitch_deg))
-            || e.breaks.iter().any(|b| over(b.pitch_deg))
+        e.half_hip.as_ref().is_some_and(|h| outward(h.pitch_deg))
+            || e.breaks.iter().any(|b| outward(b.pitch_deg))
     })
+}
+
+/// A pitch over 90 degrees leans outward (MODEL-023).
+fn outward(pitch_deg: f64) -> bool {
+    pitch_deg > 90.0 + GABLE_EPS
+}
+
+/// Whether the wall `e` leans outward anywhere: from its eave line, or
+/// above a plane ([`leans`]).
+pub(super) fn leans_anywhere(e: &EdgeDef) -> bool {
+    outward(e.pitch_deg) || leans(std::slice::from_ref(e))
 }
 
 /// One building as the kernel takes it: its walls, counter-clockwise, and
@@ -126,7 +131,7 @@ pub(super) fn kernel_walls(part: &RoofPart) -> Result<(Vec<Wall>, bool), OwnErro
         // from a point (MODEL-021).
         len <= MARKER_EPS && (len > 0.0 || part.edges[i].direction_rad.is_none())
     }) {
-        return Err(OwnError::NotCovered("a wall without length"));
+        return Err(OwnError::NotCovered(Gap::WallWithoutLength));
     }
     // Below its eave an eave wall stands on the wall line and its overhang
     // juts out above a lower roof beside it (MODEL-017).
@@ -161,7 +166,7 @@ pub(super) fn kernel_walls(part: &RoofPart) -> Result<(Vec<Wall>, bool), OwnErro
 
 pub(super) fn kernel_roof(walls: &[Wall]) -> Result<Roof, OwnError> {
     tectora_roof::roof(walls).map_err(|e| match e {
-        RoofError::NotCovered(what) => OwnError::NotCovered(what.text()),
+        RoofError::NotCovered(what) => OwnError::NotCovered(Gap::Kernel(what)),
         e => OwnError::Roof(e),
     })
 }

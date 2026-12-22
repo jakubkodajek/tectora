@@ -257,6 +257,7 @@ fn classify(e: CoreError) -> Failure {
             parts: Vec::new(),
             edges: Vec::new(),
             towers: Vec::new(),
+            reason: None,
         }))
     };
     match &e {

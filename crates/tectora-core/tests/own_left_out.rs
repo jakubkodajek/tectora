@@ -7,7 +7,7 @@ use tectora_core::calc::{Engine, generate_project, with_engine};
 use tectora_core::check::WarningKind;
 use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
 use tectora_core::geom::Point2;
-use tectora_core::result::{LineKind, RoofGeometry};
+use tectora_core::result::{CalcErrorKind, LineKind, NotCoveredReason, RoofGeometry};
 use tectora_core::{EdgeDef, Project, RoofPart};
 
 /// A gable wall.
@@ -95,11 +95,12 @@ fn a_box_of_four_gables_is_left_out_and_the_other_building_keeps_the_own_roof() 
     let own_alone = with_engine(Engine::Own, || generate_project(&alone));
     assert_eq!(geos[0].faces, own_alone[0].faces);
     assert_eq!(geos[0].lines, own_alone[0].lines);
-    // The box is left out with the port path's error for it.
-    let port = with_engine(Engine::Port, || generate_project(&p));
+    // The box is left out with the own core's reason: no wall of it
+    // carries a plane.
     let e = geos[1].error.as_ref().expect("the box is left out");
     assert_eq!(e.parts, [1], "{e:?}");
-    assert_eq!(Some(e.kind), port[1].error.as_ref().map(|e| e.kind));
+    assert_eq!(e.kind, CalcErrorKind::NotCovered);
+    assert_eq!(e.reason, Some(NotCoveredReason::NoRoofPlane));
     assert!(geos[1].faces.is_empty());
 }
 
@@ -538,10 +539,13 @@ fn leaving_a_building_out_counts_every_run_against_one_bound() {
     let own = || with_engine(Engine::Own, || generate_project(&p));
     let (whole, used) = bounded_by(u64::MAX, own);
     assert!(whole.is_ok());
-    let (_, port) = bounded_by(u64::MAX, || {
-        with_engine(Engine::Port, || generate_project(&p))
+    // The two houses alone are only a part of it.
+    let mut kept = p.clone();
+    kept.parts.remove(1);
+    let (_, part) = bounded_by(u64::MAX, || {
+        with_engine(Engine::Own, || generate_project(&kept))
     });
-    assert!(port > 0 && port < used, "port {port} of {used}");
+    assert!(part > 0 && part < used, "the kept two {part} of {used}");
     assert!(bounded_by(used - 1, own).0.is_err());
     let (again, same) = bounded_by(used, own);
     assert!(again.is_ok());

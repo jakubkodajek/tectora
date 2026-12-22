@@ -206,6 +206,34 @@ describe("calculation errors", () => {
     expect(d.hint).toContain("Ostatní budovy");
   });
 
+  it("says why the own core gives no roof and names the walls at fault (DEP-006)", () => {
+    const reasons = ["overhang", "lean", "courtyard", "clad_gable", "no_roof_plane", "open", "input", "too_complex", "internal"] as const;
+    for (const l of ["cs", "sk", "en", "de"] as Locale[]) {
+      setLocale(l);
+      const titles = reasons.map((reason) => describeCalcError({ kind: "not_covered", reason, message: "x" }).title);
+      expect(new Set(titles).size, l).toBe(reasons.length);
+      for (const title of titles) expect(title, l).not.toContain("not_covered");
+      // No reason (an answer of another version): the general text.
+      expect(describeCalcError({ kind: "not_covered", message: "x" }).title, l).toBe(DICTS[l]["calc.err.not_covered"]);
+    }
+    setLocale("cs");
+    const p = emptyProject("x");
+    p.parts = [{ name: "Main", edges: [] }] as never;
+    const lean = { kind: "not_covered", reason: "lean", message: "x", edges: [1, 2] } as const;
+    const d = describeCalcError({ ...lean, edges: [1, 2] }, p);
+    // Two walls at fault are no pair of parallel planes.
+    expect(d.hint).toBe(`${DICTS.cs["calc.hint.not_covered.lean"]} Stěny: 2, 3.`);
+    expect(d.code).toBe("not_covered: lean");
+    expect(d.show).toEqual({ part: 0, edge: 1 });
+    p.parts = [{ name: "Main", edges: [] }, { name: "Garáž", edges: [] }, { name: "Main", edges: [] }] as never;
+    const two = describeCalcError({ ...lean, edges: [1], parts: [1] }, p);
+    expect(two.title.startsWith("Budova 2 „Garáž“ – Střechu nelze spočítat: stěna")).toBe(true);
+    expect(two.hint).toContain("Stěny: 2.");
+    expect(two.show).toEqual({ part: 1, edge: 1 });
+    // With two buildings named, the walls of the first are not said as both's.
+    expect(describeCalcError({ ...lean, edges: [1], parts: [1, 2] }, p).hint).not.toContain("Stěny:");
+  });
+
   it("names the part and wall of an input problem", () => {
     setLocale("cs");
     const p = emptyProject("x");

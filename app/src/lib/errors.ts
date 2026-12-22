@@ -267,39 +267,50 @@ export function describeCalcError(
   // Any other kind the core blames on towers' shafts (`calc::blame_by_result`)
   // names them too, as MCP's `calc_error` does (audit r3 errors To check 2).
   const blamed = e.kind !== "non_convex_opening" ? (e.towers ?? []) : [];
+  // Why the own core gives a building no roof has its own text (`DEP-006`).
+  const kind = e.kind === "not_covered" && e.reason ? `not_covered.${e.reason}` : e.kind;
+  const code = e.reason ? `${e.kind}: ${e.reason}` : e.kind;
   const title = shafts.length
     ? t("calc.err.tower_shaft", { names: towerNames(shafts, project) })
     : blamed.length
-      ? `${t(`calc.err.${e.kind}`)} (${t("calc.err.towersBlamed", { names: towerNames(blamed, project) })})`
-      : t(`calc.err.${e.kind}`);
+      ? `${t(`calc.err.${kind}`)} (${t("calc.err.towersBlamed", { names: towerNames(blamed, project) })})`
+      : t(`calc.err.${kind}`);
   // The kind's own hint always; the parallel walls the core names for this
   // error come on top of it, never instead of it. A gable in line with an
   // eave the core blames replaces the general hint: it names the two walls
   // (MATH-003), as MCP's error does.
-  const [a, b] = e.edges ?? [];
+  const [a, b] = e.kind === "not_covered" ? [] : (e.edges ?? []);
   const own = walls
     ? t("res.warn.gable_in_line", { a: walls.gable + 1, b: walls.eave + 1 })
     : shafts.length
       ? t("calc.hint.tower_shaft")
       : blamed.length
-        ? `${t(`calc.hint.${e.kind}`)} ${t("calc.hint.towersBlamed")}`
-        : t(`calc.hint.${e.kind}`);
-  const hint = a !== undefined && b !== undefined ? `${own} ${t("calc.hint.parallel", { a: a + 1, b: b + 1 })}` : own;
+        ? `${t(`calc.hint.${kind}`)} ${t("calc.hint.towersBlamed")}`
+        : t(`calc.hint.${kind}`);
   const parts = e.parts ?? [];
-  // "Show": the gable wall the core blames, else wall 1 of the first
-  // building that fails on its own.
+  // The own core's walls at fault are those of the building the error is
+  // on, the first of `parts`; with several buildings named they would be
+  // read as all of theirs.
+  const fault = e.kind === "not_covered" ? (e.edges ?? []) : [];
+  const hint = a !== undefined && b !== undefined
+    ? `${own} ${t("calc.hint.parallel", { a: a + 1, b: b + 1 })}`
+    : fault.length && parts.length < 2
+      ? `${own} ${t("calc.hint.walls", { walls: fault.map((i) => i + 1).join(", ") })}`
+      : own;
+  // "Show": the gable wall the core blames, else the first wall at fault,
+  // else wall 1, of the first building that fails on its own.
   const show = walls && (!project || project.parts[walls.part]?.edges[walls.gable])
     ? { part: walls.part, edge: walls.gable }
-    : parts.length && project?.parts[parts[0]]
-      ? { part: parts[0], edge: 0 }
+    : (parts.length || fault.length) && project?.parts[parts[0] ?? 0]
+      ? { part: parts[0] ?? 0, edge: fault[0] ?? 0 }
       : null;
-  if (!project || project.parts.length < 2 || parts.length === 0) return { title, hint, code: e.kind, show };
+  if (!project || project.parts.length < 2 || parts.length === 0) return { title, hint, code, show };
   const names = parts.map((i) => {
     const name = project.parts[i]?.name;
     const where = t("prob.item.part", { n: i + 1 });
     return name && !isDefaultPartName(name) ? `${where} „${name}“` : where;
   });
-  return { title: `${names.join(", ")} – ${title}`, hint: `${hint} ${t("calc.hint.othersWait")}`, code: e.kind, show };
+  return { title: `${names.join(", ")} – ${title}`, hint: `${hint} ${t("calc.hint.othersWait")}`, code, show };
 }
 
 /** One input problem, e.g. "Part 2 „Garage“, wall 3: pitch must be between 2° and 178°". */

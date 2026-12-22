@@ -268,7 +268,7 @@ code's, not restated here:
 | wing joined | a low wing is a lean-to against the house wall | `WingJoined` |
 | sweep engine | nothing above applies; without the building's objects | `NotCalculatedByCore` |
 | building left out | one building fails alone; the others keep their roofs | the building's error |
-| building left out by the own core | proposed with `DEP-006`: the own core refuses the job and a building alone; the others keep the own core's roofs | the building's error of the port path |
+| building or dormer left out by the own core | proposed with `DEP-006`: the own core refuses it; the others keep the own core's roofs | the building's error `not_covered`; `DormerNotCalculated` |
 | material split | walls in line roofed as one plane keep their own materials | none: areas and lines unchanged |
 | straightening | centimetre-rounded turns of a building the core refuses | none: the unturned roof |
 
@@ -298,14 +298,11 @@ building: the core a departure runs on keeps `DEV-010`.
 
 Trying departures never multiplies the calculation time without bound.
 
-The runs `DEP-006` adds take none of this budget, which counts the runs of
-the port's core: of a job of `n` buildings the own core refuses, it runs
-the own core at most `n + 2` times (the whole job, each building alone, the
-buildings kept) and the port path once, whose departures share the budget
-as without it. All of them count their steps against the one bound of the
-calculation (`INP-004`, `work::LIMIT`), so a job over it ends with
-`too_complex` in whichever run reaches it, and no run starts anew with a
-bound of its own.
+The runs `DEP-006` adds are the own core's and take none of this budget,
+which counts the runs of the port's core. They have no budget of their own:
+all of them count their steps against the one bound of the calculation
+(`INP-004`, `work::LIMIT`), so a job over it ends with `too_complex` in
+whichever run reaches it, and no run starts anew with a bound of its own.
 
 - Status: partial (the budget is per building, not per joined group: audit
   2026-12-13 HUNT-303)
@@ -314,42 +311,74 @@ bound of its own.
 - Oracle: `crates/tectora-core/tests/departure_cases.rs::the_ways_tried_for_one_building_share_one_budget_of_core_runs`
 - Oracle: `crates/tectora-core/tests/own_left_out.rs::leaving_a_building_out_counts_every_run_against_one_bound`
 
-### DEP-006 The own core's roof ships where it gives one
+### DEP-006 By the own core, what it refuses is named and nothing else calculates it
 
-With the own core as the engine (`calc::Engine::Own`), the roof of a job is
-the own core's wherever it gives one (`MODEL-015` names what it refuses).
-A job it refuses or stops on is calculated by the port path as without it,
-with that path's errors, departures (`DEP-001` to `DEP-005`) and warnings,
-and says so (the notice for it is not written yet: `Engine::Own` falls
-back without one). The port stays the engine that ships until this rule is in
-force; until then `Engine::Own` is reached only by tests and tools.
+With the own core as the engine (`calc::Engine::Own`) every pitched roof is
+the own core's. What it refuses (`MODEL-015`) or stops on is never handed to
+another calculation. The port stays the engine that ships until this rule is
+in force; until then `Engine::Own` is reached only by tests and tools.
 
-A job of two or more buildings that the own core refuses as a whole is
-not given to the port path at once (orchestrator decision 2026-12-22):
-each building the own core refuses or stops on taken alone (with the dormers
-that belong to it) is left out with its dormers, and the other buildings
-keep the own core's roof, calculated and joined as if the left-out
-buildings were not there (every chimney, opening and window stays in the
-job; one that stands only over a left-out building is not judged, as with
-the port path). A dormer belongs to the building whose wall it names
-(`MODEL-020`); where it names none, to the building whose wall outline has
-the point just behind the middle of its front (`HOST_PROBE`), and of
-several such buildings, or of all where none has it, to the one nearest to
-the start of its first wall. No roof of the whole job can be asked instead,
-since that is what the own core refused. So a dormer of a left-out building
-is never built on a kept one it stands over, and its building's error stands
-for it: no finding of its own (math review own-core-65, GAP-2). A left-out building carries what the
-port path gives it for a building its core fails on: that path's error
-(and its warnings), its `parts` naming every building left out. The whole
-job is the port path's, as above, where no building or every building is
-refused alone (the join is what is refused, or nothing is left), where the
-own core refuses the rest too, and where the port path gives a left-out
-building a roof (by a departure): there is then no error of the port to
-leave it out with.
+**A building.** A building the own core refuses or stops on standing alone,
+without any object, has no roof. It carries an error of the kind
+`not_covered` with a `reason`, one of a closed list:
+
+| reason | what is refused |
+| --- | --- |
+| `overhang` | the overhang of a higher eave over a lower roof has no single solution (`MODEL-017`, the nine refusals by name) |
+| `lean` | a wall leans outward past its eave line, or above another building, a dormer, a chimney, an opening or a roof window (`MODEL-023`) |
+| `courtyard` | the overhangs close a courtyard (`MODEL-002`) |
+| `clad_gable` | another building stands against a clad gable (`MODEL-022`) |
+| `no_roof_plane` | no wall carries a roof plane: every wall is an upright gable |
+| `open` | the planes never close the roof |
+| `input` | the walls are no outline the model takes (they cross, touch, or one has no length or no usable pitch) |
+| `too_complex` | the sweep ran out of its event budget |
+| `internal` | the calculation contradicts itself, leaves the finite range or fails its own check (`MODEL-014`) |
+
+The error's `edges` name the walls at fault where they are known: the
+leaning walls of a `lean`, the clad gable of a `clad_gable`. For the other
+reasons the kernel names none. Its `message` is a technical English text for
+the log, never shown.
+
+**The other buildings.** Every other building keeps its roof, calculated and
+joined as if the left-out one were not there. Every chimney, opening and
+window stays in the job; one that stands only over a left-out building is
+not judged. Buildings apart from each other (the boxes round what each
+covers in plan, walls, roof and dormers, are more than 1 cm apart) are
+calculated apart, so a refusal on one never reaches the other. Of buildings
+that touch and are refused only together, those at fault are left out where
+they are known (the building with the leaning wall or the clad gable), else
+all of that group. With two or more buildings the error's `parts` names
+every building left out for the same reason.
+
+**A dormer.** A dormer the own core refuses is left out with the warning
+`dormer_not_calculated` on its building, under its number in the job, and
+the building keeps its roof with the other dormers. Refused is a dormer
+without which the roof comes out: the dormers are taken in the order of the
+job, first those of each building on it alone, and one that cannot be added
+to those before it is left out. Leaving out a dormer comes before leaving
+out a building: a building that has a roof without its dormers is never
+left out for one of them.
+
+A dormer belongs to the building whose wall it names (`MODEL-020`); where it
+names none, to the building whose wall outline has the point just behind the
+middle of its front (`HOST_PROBE`), and of several such buildings, or of all
+where none has it, to the one nearest to the start of its first wall. A
+dormer of a left-out building is left out with it, is never built on a kept
+one it stands over, and has no finding of its own: its building's error
+stands for it (math review own-core-65, GAP-2).
+
+**What waits.** Export, an offer and the stored result stay blocked while a
+building has an error, and no figure of the job is shown as if it were
+whole. The wall area is measured under the own core's roofs, and there is
+none while a building has no roof.
 
 - Status: proposed
 - Kind: decision
-- Source: ADR-0014 (proposed; owner decision pending); orchestrator decision 2026-12-22 (a building the own core refuses alone is left out, the others keep the own core's roofs)
+- Source: owner instruction 2026-12-22 (the own core replaces the port); Fable decisions 2026-12-22 (`own-core-switch` F2, F7; a building left out alone); ADR-0014 (proposed)
+- Oracle: `crates/tectora-core/tests/own_refusals.rs::a_refused_building_carries_the_own_cores_reason`
+- Oracle: `crates/tectora-core/tests/own_refusals.rs::a_refused_dormer_is_left_out_and_its_building_keeps_its_roof`
+- Oracle: `crates/tectora-core/tests/own_refusals.rs::a_leaning_building_is_left_out_and_the_one_it_leans_over_keeps_its_roof`
+- Oracle: `crates/tectora-core/tests/own_refusals.rs::no_job_is_calculated_by_the_port_when_the_own_core_is_asked`
 - Oracle: `crates/tectora-core/tests/own_left_out.rs::a_box_of_four_gables_is_left_out_and_the_other_building_keeps_the_own_roof`
 - Oracle: `crates/tectora-core/tests/own_left_out.rs::a_left_out_building_that_touches_or_overlaps_a_kept_one_leaves_it_as_if_absent`
 - Oracle: `crates/tectora-core/tests/own_left_out.rs::a_dormer_of_a_left_out_building_is_left_out_with_it`

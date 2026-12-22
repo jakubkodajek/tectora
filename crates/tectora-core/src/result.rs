@@ -225,6 +225,38 @@ pub struct CalcError {
     /// (audit ERR-005). Empty when no shaft is to blame.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub towers: Vec<usize>,
+    /// Why Tectora's own core gives no roof ([`CalcErrorKind::NotCovered`],
+    /// `DEP-006`): the class the app and AI clients explain. `None` for
+    /// every other kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<NotCoveredReason>,
+}
+
+/// Why Tectora's own roof core gives a building no roof (`DEP-006`): one
+/// case per class of refusal the user can act on, `snake_case` in JSON.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NotCoveredReason {
+    /// The overhang of a higher eave over a lower roof has no single
+    /// solution (`MODEL-017`).
+    Overhang,
+    /// A wall leans outward past its eave line, or above another building
+    /// or an object (`MODEL-023`).
+    Lean,
+    /// The overhangs close a courtyard (`MODEL-002`).
+    Courtyard,
+    /// Another building stands against a clad gable (`MODEL-022`).
+    CladGable,
+    /// No wall carries a roof plane.
+    NoRoofPlane,
+    /// The planes never close the roof.
+    Open,
+    /// The walls are no outline the model takes.
+    Input,
+    /// The sweep ran out of its event budget.
+    TooComplex,
+    /// The calculation contradicts itself or fails its own check.
+    Internal,
 }
 
 /// The groups of DACAD calculation errors the app explains to the user.
@@ -243,6 +275,9 @@ pub enum CalcErrorKind {
     Geometry,
     /// DACAD's calculation would not finish.
     NoEnd,
+    /// Tectora's own core gives no roof ([`CalcError::reason`] says why,
+    /// `DEP-006`).
+    NotCovered,
 }
 
 impl std::fmt::Display for CalcError {

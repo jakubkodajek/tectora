@@ -16,6 +16,7 @@ use crate::model::{Chimney, Project, RoofWindow};
 use crate::openings::{dacad_convex, on_or_inside};
 use crate::result::RoofGeometry;
 use departure::generate_roofs;
+pub(crate) use departure::without_objects;
 
 thread_local! {
     /// Roof calculations started on this thread, for [`core_runs`].
@@ -45,8 +46,8 @@ thread_local! {
 /// How many calculations on this thread ([`generate_project_with`]) gave
 /// at least one building the own core's roof: tests read it before and
 /// after a test that runs by [`Engine::Own`] through consumers that start
-/// their own calculation, so a test that only ever falls back to the port
-/// does not pass for one of the own core.
+/// their own calculation, so a test whose every job is refused does not
+/// pass for one of the own core.
 pub fn own_runs() -> u64 {
     OWN_RUNS.with(|n| n.borrow().load(std::sync::atomic::Ordering::SeqCst))
 }
@@ -60,11 +61,10 @@ pub enum Engine {
     /// engine that ships.
     #[default]
     Port,
-    /// Tectora's own core (`crate::own`, ADR-0013) where it gives a roof;
-    /// a building it refuses alone is left out with the port path's error
-    /// while the others keep the own roof, and a job it refuses otherwise
-    /// is calculated by the port path unchanged (`DEP-006`). Reached only
-    /// by tests and tools so far.
+    /// Tectora's own core (`crate::own`, ADR-0013) alone: a building it
+    /// refuses has no roof and carries the reason, a dormer it refuses is
+    /// left out with a warning (`DEP-006`). Reached only by tests and tools
+    /// so far.
     Own,
 }
 
@@ -156,8 +156,7 @@ pub fn generate_project(project: &Project) -> Vec<RoofGeometry> {
 
 /// [`generate_project`] by the roof core `engine`: tests and tools name
 /// the engine a figure is about. With [`Engine::Own`] the own core
-/// calculates the cleaned job where it gives a roof and the port path
-/// does the rest exactly as with [`Engine::Port`]; everything around the
+/// calculates the cleaned job alone (`DEP-006`); everything around the
 /// calculation (cleaning, checks, blame, the order of the walls) is the
 /// same for both. A flat roof has its own calculation either way.
 pub fn generate_project_with(project: &Project, engine: Engine) -> Vec<RoofGeometry> {
@@ -168,7 +167,7 @@ pub fn generate_project_with(project: &Project, engine: Engine) -> Vec<RoofGeome
     let geos = generate_project_by(project, |p| {
         generate_valid_with(&with_tower_shafts(p), engine)
     });
-    if geos.iter().any(|g| g.calculated_by == Engine::Own) {
+    if (geos.iter()).any(|g| g.calculated_by == Engine::Own && g.error.is_none()) {
         OWN_RUNS.with(|n| n.borrow().fetch_add(1, std::sync::atomic::Ordering::SeqCst));
     }
     geos
@@ -207,6 +206,7 @@ pub(crate) fn generate_project_by(
     for (i, geo) in geos.iter_mut().enumerate() {
         if let (Some(e), Some(part)) = (geo.error.as_mut(), clean.parts.get(i))
             && (e.parts.is_empty() || e.parts.contains(&i))
+            && e.kind != crate::result::CalcErrorKind::NotCovered
         {
             e.edges = crate::check::coplanar_error_walls(part, e.kind);
         }

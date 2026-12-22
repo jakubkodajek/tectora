@@ -757,6 +757,16 @@ refused. Tell the user; move the break above the half-hip or remove it.
 `no_eave_wall` beside a building's `error`: every wall is a gable without a
 half-hip, so no roof plane rises and the roof cannot close; the `error`
 says the same. Make the walls the roof rises from eaves (`gable: false`).
+An `error` of kind `not_covered` is a roof Tectora's own roof core refuses
+instead of guessing. Its `reason` says why: `overhang` (the overhang of a
+higher eave over a lower roof has no single solution), `lean` (a wall or a
+pitch break over 90° leans too far out, or over another building or an
+object), `courtyard` (the overhangs close it), `clad_gable` (another
+building stands against it), `no_roof_plane` (every wall is a gable), `open`
+(the faces do not close), `input` (the outline is not valid), `too_complex`,
+`internal` (the result failed its own check: have the user report the job).
+`edges` are the walls at fault where they are known, `failing_parts` the
+buildings without a roof for that reason; the others are calculated.
 `gable_in_line` (`edges`: the gable, then the eave) beside a building's
 `error` of kind `cut` or `open_faces`: a gable wall lies in line with an
 eave wall (within about 0.6°, as the calculation itself takes walls to be

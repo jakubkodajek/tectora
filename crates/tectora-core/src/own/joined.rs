@@ -16,8 +16,8 @@ use crate::model::{Project, RoofPart};
 use crate::result::{Opening, OpeningKind, RoofFace, RoofGeometry, WindowCut};
 
 use super::dormer::{
-    Host, KEEP_EPS, NOT_OVER_OUTLINE, SIDE_PROBE, SNAP_EPS, STRETCH_EPS, dormer_part, dormer_reach,
-    host_probe, inside_plan, kept_in, named_wall, piece_plane, wall_plane,
+    Host, KEEP_EPS, SIDE_PROBE, SNAP_EPS, STRETCH_EPS, dormer_part, dormer_reach, host_probe,
+    inside_plan, kept_in, named_wall, piece_plane, wall_plane,
 };
 use super::lines::{JOIN_EPS, ROOF_EPS, whole_and_drawn};
 use super::outlines::{
@@ -26,7 +26,7 @@ use super::outlines::{
 };
 use super::part::clad_gables;
 use super::walls::{Alone, kernel_roof, kernel_walls, left_out, line_out, wall_under};
-use super::{GABLE_EPS, MARKER_EPS, OffRoof, OwnError};
+use super::{GABLE_EPS, Gap, MARKER_EPS, OffRoof, OwnError};
 use tectora_roof::dormer_ends::{
     Raised, Roofs, Solid, Under, Wall3, above_roof, against_faces, ends_on_host, face_ends_on_host,
     face_reach, facing_ends_as_gutters, on_walls, shared_stretch, whole_lines,
@@ -300,12 +300,10 @@ fn dormer_solids(
                 .chain(r.courtyards.iter().map(Vec::as_slice))
                 .collect::<Vec<&[V2]>>()
         }) else {
-            return Err(OwnError::NotCovered(
-                "a dormer whose cheeks do not run over the eave outline of its building",
-            ));
+            return Err(OwnError::NotCovered(Gap::DormerNotOverOutline));
         };
         let reach = match dormer_reach(d, &loops) {
-            Err(OwnError::NotCovered(what)) if what == NOT_OVER_OUTLINE => {
+            Err(OwnError::NotCovered(Gap::DormerNotOverOutline)) => {
                 off.push(i);
                 continue;
             }
@@ -391,9 +389,7 @@ fn dormer_host(
             // turned).
             let on_ridge = host_on_ridge(seed, into, bare);
             if let Some(None) = on_ridge {
-                return Err(OwnError::NotCovered(
-                    "a dormer on a ridge, hip or valley whose front faces down none of its planes alone",
-                ));
+                return Err(OwnError::NotCovered(Gap::DormerOnRidge));
             }
             on_ridge
                 .flatten()
@@ -554,7 +550,7 @@ fn join_of<'a>(
         joiner.join(dormers, blocks)
     }
     .map_err(|e| match e {
-        RoofError::NotCovered(what) => OwnError::NotCovered(what.text()),
+        RoofError::NotCovered(what) => OwnError::NotCovered(Gap::Kernel(what)),
         e => OwnError::Roof(e),
     })
 }
@@ -667,7 +663,7 @@ fn step_dormers<'a>(
             Ok(())
         })
         .map_err(|e| match e {
-            RoofError::NotCovered(what) => OwnError::NotCovered(what.text()),
+            RoofError::NotCovered(what) => OwnError::NotCovered(Gap::Kernel(what)),
             e => OwnError::Roof(e),
         })
 }
@@ -1086,15 +1082,11 @@ fn face_outlines(
                     v < lo - STRETCH_EPS || v > hi + STRETCH_EPS
                 })
             {
-                return Err(OwnError::NotCovered(
-                    "a dormer over a pitch break of its host wall",
-                ));
+                return Err(OwnError::NotCovered(Gap::DormerOverBreak));
             }
         }
         let Some(list) = outlines.get(&(p.part, p.face)) else {
-            return Err(OwnError::NotCovered(
-                "a piece of roof that is no face of the roof without objects",
-            ));
+            return Err(OwnError::NotCovered(Gap::PieceOfNoFace));
         };
         let at = centroid(&p.polygon);
         let face = list
@@ -1610,7 +1602,7 @@ fn clad(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) -> Result<(), Ow
         }
         // The gable reaches into the box round another building's eave
         // outline or round a dormer.
-        let met = geo.clad_faces.iter().any(|c| {
+        let met = geo.clad_faces.iter().find(|c| {
             let own = c
                 .pieces
                 .iter()
@@ -1629,10 +1621,11 @@ fn clad(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) -> Result<(), Ow
                         && own.3 >= b.1 - MARKER_EPS
                 })
         });
-        if met {
-            return Err(OwnError::NotCovered(
-                "a clad gable that another building or a dormer stands against",
-            ));
+        if let Some(c) = met {
+            return Err(OwnError::NotCovered(Gap::CladGable {
+                part: k,
+                edge: c.edge,
+            }));
         }
         out[k].clad_area = geo.clad_area;
         out[k].clad_materials = geo.clad_materials;

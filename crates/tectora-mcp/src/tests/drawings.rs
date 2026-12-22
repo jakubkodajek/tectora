@@ -19,6 +19,7 @@ fn overlay_calc_errors_are_english_sentences() {
         parts: Vec::new(),
         edges: Vec::new(),
         towers: Vec::new(),
+        reason: None,
     };
     let line = crate::tools::drawings::calc_error_line("Main", &e);
     assert!(

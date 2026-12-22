@@ -5,11 +5,13 @@
 //!
 //! Not the engine that ships yet: [`crate::calc::generate_project`] still
 //! calculates by the port. This module is what the comparison with the port,
-//! the tests of the model and [`crate::calc::Engine::Own`] call, and it
-//! refuses by name everything the model does not cover (MODEL-015) instead
-//! of guessing.
+//! the tests of the model and [`crate::calc::Engine::Own`] call. It refuses
+//! by name everything the model does not cover (MODEL-015) instead of
+//! guessing; the pipeline shows that as the building's error (`DEP-006`,
+//! [`left_out`]).
 
 mod dormer;
+mod gap;
 mod joined;
 mod left_out;
 mod lines;
@@ -23,8 +25,9 @@ use crate::check::{RoofWarning, WarningKind};
 use crate::model::{Dormer, EdgeDef, Project};
 use crate::result::RoofGeometry;
 
+pub use gap::Gap;
 use joined::generate_joined;
-pub(crate) use left_out::{Kept, generate_without_refused};
+pub(crate) use left_out::generate_or_say_why;
 use lines::whole_and_drawn;
 use walls::{PartRoof, generate_part, leans};
 
@@ -32,7 +35,7 @@ use walls::{PartRoof, generate_part, leans};
 #[derive(Debug, Clone, PartialEq)]
 pub enum OwnError {
     /// The model does not cover this input yet (MODEL-015).
-    NotCovered(&'static str),
+    NotCovered(Gap),
     /// The kernel refused the outline or stopped.
     Roof(RoofError),
 }
@@ -40,7 +43,9 @@ pub enum OwnError {
 impl std::fmt::Display for OwnError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            OwnError::NotCovered(what) => write!(f, "not covered by the own core: {what}"),
+            OwnError::NotCovered(what) => {
+                write!(f, "not covered by the own core: {}", what.text())
+            }
             OwnError::Roof(e) => write!(f, "own core: {e:?}"),
         }
     }
@@ -52,8 +57,9 @@ impl std::fmt::Display for OwnError {
 #[derive(Debug)]
 pub(super) struct OffRoof(pub(super) Vec<usize>);
 
-/// A pitch this close to 90° is a gable.
-const GABLE_EPS: f64 = 1e-9;
+/// A pitch this close to 90° is a gable, as [`EdgeDef::is_gable`] reads it
+/// (MODEL-005).
+const GABLE_EPS: f64 = 90.0 - crate::model::GABLE_PITCH_DEG;
 use tectora_roof::dormer_ends::{ALONG_EPS, CROSS_EPS, MARKER_EPS, NOISE_EPS};
 /// A side of what is kept of a dormer's roof lies on a side of the plan it
 /// is kept in; a wall's corner is the corner a dormer's wall names; a
@@ -65,10 +71,10 @@ const BORDER_EPS: f64 = 1e-6;
 pub fn covers(project: &Project) -> Result<(), OwnError> {
     let not = |what| Err(OwnError::NotCovered(what));
     if project.flat_roof {
-        return not("a flat roof");
+        return not(Gap::FlatRoof);
     }
     if project.parts.is_empty() {
-        return not("no building");
+        return not(Gap::NoBuilding);
     }
     Ok(())
 }
@@ -86,24 +92,10 @@ pub fn generate_project(project: &Project) -> Result<Vec<RoofGeometry>, OwnError
     generate_without_towers(&p)
 }
 
-/// [`generate_project`] of a project whose towers' shafts are already
-/// among its chimneys ([`crate::calc::with_tower_shafts`], as the
-/// calculation pipeline hands it on): the towers are dropped and nothing
-/// is added, so no shaft is cut twice.
-pub(crate) fn generate_shafted(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
-    covers(project)?;
-    if project.towers.is_empty() {
-        return generate_without_towers(project);
-    }
-    let mut p = project.clone();
-    p.towers.clear();
-    generate_without_towers(&p)
-}
-
 /// The roof of a project without towers (their shafts, if any, among its
 /// chimneys). Every step of the kernel is counted in the work bound of
 /// the running calculation (`INP-004`, [`crate::work::charge`]): a job
-/// over it stops there as it does on the port's path.
+/// over it stops there.
 fn generate_without_towers(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
     tectora_roof::work::metered(crate::work::charge, || generate_metered(project))
 }
@@ -111,7 +103,7 @@ fn generate_without_towers(project: &Project) -> Result<Vec<RoofGeometry>, OwnEr
 /// [`generate_without_towers`] inside the work bound.
 fn generate_metered(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
     if project.validate().is_err() {
-        return Err(OwnError::NotCovered("a project that is not valid"));
+        return Err(OwnError::NotCovered(Gap::NotValid));
     }
     let plain = project.dormers.is_empty()
         && project.chimneys.is_empty()
@@ -139,9 +131,7 @@ fn generate_metered(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
         && (project.parts.iter().any(|p| from_eave(&p.edges))
             || project.dormers.iter().any(|d| from_eave(&d.edges)))
     {
-        return Err(OwnError::NotCovered(
-            "a gable leaning outward from its eave line on a roof with several buildings",
-        ));
+        return Err(OwnError::NotCovered(Gap::GableLeansBeside));
     }
     // The join follows it where every other building, dormer, chimney
     // and opening stands clear of the leaning face (MODEL-023); a roof
@@ -149,9 +139,7 @@ fn generate_metered(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
     if (project.parts.iter().any(|p| leans(&p.edges)) && !project.windows.is_empty())
         || project.dormers.iter().any(|d| leans(&d.edges))
     {
-        return Err(OwnError::NotCovered(
-            "a wall leaning outward on a roof with roof windows, or on a dormer",
-        ));
+        return Err(OwnError::NotCovered(Gap::LeansWithWindows));
     }
     match generate_joined(project, alone)? {
         Ok(geos) => Ok(geos),

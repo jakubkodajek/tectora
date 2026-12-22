@@ -18,7 +18,7 @@ const MAX_SWEEP_WALLS: usize = 256;
 
 /// The roofs of a valid project, as DACAD's core gives them or, where it
 /// stops, Tectora's departures; with [`Engine::Own`] Tectora's own core's
-/// where it gives them. `project` is cleaned and carries its towers'
+/// alone. `project` is cleaned and carries its towers'
 /// shafts among its chimneys ([`super::with_tower_shafts`]).
 pub(crate) fn generate_roofs(project: &Project, engine: Engine) -> Vec<RoofGeometry> {
     retry::scoped(|| generate_roofs_in_budget(project, engine))
@@ -26,50 +26,12 @@ pub(crate) fn generate_roofs(project: &Project, engine: Engine) -> Vec<RoofGeome
 
 /// [`generate_roofs`] inside the retry budget of its calculation.
 fn generate_roofs_in_budget(project: &Project, engine: Engine) -> Vec<RoofGeometry> {
-    // Tectora's own core first where it is asked for (`DEP-006`,
-    // proposed): its roof is the result; a building it refuses alone is
-    // left out, and anything else it refuses or stops on goes on to the
-    // port path exactly as without it.
+    // What Tectora's own core refuses is named, never calculated by the
+    // port path (`DEP-006`, proposed).
     if engine == Engine::Own {
-        if let Ok(mut geos) = crate::own::generate_shafted(project)
-            && geos.len() == project.parts.len()
-        {
-            for g in geos.iter_mut() {
-                g.calculated_by = Engine::Own;
-            }
-            return geos;
-        }
-        return own_without_refused(project);
+        return crate::own::generate_or_say_why(project);
     }
     port_roofs(project)
-}
-
-/// The roofs of a job of several buildings the own core refuses as a
-/// whole (`DEP-006`, proposed): each building it refuses alone is left out
-/// with its dormers and has the port path's error for it, and the others
-/// keep the own core's roof, joined as if the left-out buildings were not
-/// there ([`crate::own::generate_without_refused`]). The port path's roofs
-/// of the whole job where the own core keeps no building so, or where the
-/// port path gives a left-out building a roof.
-fn own_without_refused(project: &Project) -> Vec<RoofGeometry> {
-    let kept = crate::own::generate_without_refused(project);
-    let mut out = port_roofs(project);
-    let Some(crate::own::Kept { refused, roofs }) = kept else {
-        return out;
-    };
-    if out.len() != project.parts.len() || refused.iter().any(|&k| out[k].error.is_none()) {
-        return out;
-    }
-    for &k in &refused {
-        if let Some(e) = out[k].error.as_mut() {
-            e.parts.clone_from(&refused);
-        }
-    }
-    for (k, mut g) in roofs {
-        g.calculated_by = Engine::Own;
-        out[k] = g;
-    }
-    out
 }
 
 /// The roofs of a valid project by the port path: DACAD's core, and
@@ -507,6 +469,7 @@ fn not_closed(part: Option<usize>) -> crate::result::CalcError {
         parts: part.into_iter().collect(),
         edges: Vec::new(),
         towers: Vec::new(),
+        reason: None,
     }
 }
 

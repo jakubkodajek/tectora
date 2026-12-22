@@ -8,6 +8,7 @@ use tectora_core::geom::Point2;
 use tectora_core::store::{Store, now_ms};
 
 use crate::Server;
+use crate::tests::by_the_own_core_now;
 use crate::tools::tools;
 
 fn setup() -> (Server, String) {
@@ -929,27 +930,37 @@ fn a_part_index_that_is_not_a_whole_number_is_refused_not_applied_to_part_0() {
 
 #[test]
 fn a_roof_that_cannot_be_calculated_is_not_stored_as_an_offer() {
-    // DR-001: update_job status=offer and store_result saved 0 m².
+    // DR-001: update_job status=offer and store_result saved 0 m². Four
+    // gables have no roof by any core; the port refuses a concave chimney
+    // too.
     let (mut s, id) = setup();
-    call(
-        &mut s,
-        "set_openings",
-        json!({ "id": id, "summary": "chimney",
-            "chimneys": [{ "corners": [[3, 3], [4, 3], [3.5, 3.4], [4, 4], [3, 4]] }] }),
-    );
-    let before = s.store.load(&id).unwrap();
-    for (tool, extra) in [
-        ("update_job", json!({ "status": "offer" })),
-        ("store_result", json!({})),
-    ] {
-        let mut args = json!({ "id": id, "summary": "x" });
-        args.as_object_mut()
-            .unwrap()
-            .extend(extra.as_object().unwrap().clone());
-        let err = s.call_tool(tool, &args).unwrap_err();
-        assert!(err.contains("cannot be calculated"), "{tool}: {err}");
+    let chimney = json!({ "id": id, "summary": "chimney",
+        "chimneys": [{ "corners": [[3, 3], [4, 3], [3.5, 3.4], [4, 4], [3, 4]] }] });
+    let gables = json!({ "id": id, "summary": "gables",
+        "changes": [{ "all": true, "gable": true }] });
+    let mut refused = vec![("update_edges", gables)];
+    if !by_the_own_core_now() {
+        refused.insert(0, ("set_openings", chimney));
     }
-    assert_eq!(s.store.load(&id).unwrap(), before);
+    for (edit, args) in refused {
+        call(&mut s, edit, args);
+        let before = s.store.load(&id).unwrap();
+        for (tool, extra) in [
+            ("update_job", json!({ "status": "offer" })),
+            ("store_result", json!({})),
+        ] {
+            let mut args = json!({ "id": id, "summary": "x" });
+            args.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            let err = s.call_tool(tool, &args).unwrap_err();
+            assert!(
+                err.contains("cannot be calculated") || err.contains("no wall of this building"),
+                "{edit} {tool}: {err}"
+            );
+        }
+        assert_eq!(s.store.load(&id).unwrap(), before, "{edit}");
+    }
 }
 
 #[test]
@@ -2617,6 +2628,7 @@ fn a_pitch_sent_with_gable_true_keeps_the_half_hip() {
 // The tests of this file once more with every calculation of their thread
 // by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
 by_the_own_core!(
+    a_roof_that_cannot_be_calculated_is_not_stored_as_an_offer,
     moving_a_window_onto_a_face_too_small_for_it_is_refused_on_a_flat_roof,
     creating_tools_refuse_what_the_editor_refuses,
     huge_counts_are_refused_before_anything_is_built,

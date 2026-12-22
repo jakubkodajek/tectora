@@ -9,7 +9,7 @@ use tectora_core::{Project, RoofPart, RoofWindow};
 
 use crate::present::{coded, replaced_note};
 use crate::protocol::client_actor;
-use crate::tests::SETTINGS_FILE;
+use crate::tests::{SETTINGS_FILE, by_the_own_core_now};
 use crate::tools::tools;
 use crate::{GUIDE, Server, calc_error, warning};
 
@@ -694,7 +694,6 @@ fn line_details_filter_count_and_name_buildings_without_a_roof() {
     let why = missing[0]["error"]["message"].as_str().unwrap();
     assert!(why.contains("input") && !why.contains("gable"), "{why}");
 
-    // A non-convex chimney: no roof at all, so the call fails and says why.
     let mut gables = p.clone();
     for e in gables.parts[1].edges.iter_mut() {
         e.pitch_deg = 90.0;
@@ -716,6 +715,19 @@ fn line_details_filter_count_and_name_buildings_without_a_roof() {
         .call_tool("line_details", &json!({ "id": id, "part": 1 }))
         .unwrap_err();
     assert!(e.contains("not calculated"), "{e}");
+    // No roof at all: the call fails and says why. No core gives the four
+    // gables one; the port stops on a non-convex chimney too.
+    let mut none = gables.clone();
+    none.parts.remove(0);
+    none.chimneys.clear();
+    let id = s.store.save(None, &none).unwrap();
+    let e = s
+        .call_tool("line_details", &json!({ "id": id }))
+        .unwrap_err();
+    assert!(e.contains("not calculated"), "{e}");
+    if by_the_own_core_now() {
+        return;
+    }
     let mut bad = p.clone();
     bad.parts.truncate(1);
     bad.chimneys[0].corners = vec![
@@ -735,6 +747,25 @@ fn line_details_filter_count_and_name_buildings_without_a_roof() {
 #[test]
 fn calc_reports_roofs_that_look_wrong() {
     let mut s = server();
+    // Two chimneys on top of each other: a warning on any core's roof, and
+    // none once they are apart.
+    let id = overlapping_chimneys(&mut s);
+    let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
+    let w = r["parts"][0]["warnings"].as_array().unwrap();
+    assert_eq!(w[0]["kind"], "objects_overlap", "{r}");
+    assert!(w[0]["message"].as_str().unwrap().contains("chimney"), "{r}");
+    let mut apart = s.store.load(&id).unwrap();
+    for at in &mut apart.chimneys[1].corners {
+        at.x += 4.0;
+    }
+    let id = s.store.save(None, &apart).unwrap();
+    let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
+    assert!(r["parts"][0].get("warnings").is_none(), "{r}");
+    if by_the_own_core_now() {
+        return;
+    }
+
+    // The port's hips outside the outline, which no own roof has.
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/fixtures/check/C1_hips_outside.json");
     let p: Project = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
@@ -761,16 +792,23 @@ fn a_write_answers_with_the_roof_warnings_and_a_doubled_outline_is_refused() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/fixtures/check/C1_hips_outside.json");
     let p: Project = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-    let id = s.store.save(None, &p).unwrap();
-    let r = s
-        .call_tool(
-            "update_job",
-            &json!({ "id": id, "number": "2026-7", "summary": "Job number from the order" }),
-        )
-        .unwrap();
-    let w = r["warnings"].as_array().expect("warnings in the answer");
-    assert_eq!(w[0]["kind"], "outside_outline", "{r}");
-    assert_eq!(w[0]["part"], 0);
+    // Two chimneys on top of each other are warned about on any core's
+    // roof, the hips outside the outline only on the port's.
+    let mut jobs = vec![(overlapping_chimneys(&mut s), "objects_overlap")];
+    if !by_the_own_core_now() {
+        jobs.push((s.store.save(None, &p).unwrap(), "outside_outline"));
+    }
+    for (id, kind) in jobs {
+        let r = s
+            .call_tool(
+                "update_job",
+                &json!({ "id": id, "number": "2026-7", "summary": "Job number from the order" }),
+            )
+            .unwrap();
+        let w = r["warnings"].as_array().expect("warnings in the answer");
+        assert_eq!(w[0]["kind"], kind, "{r}");
+        assert_eq!(w[0]["part"], 0);
+    }
 
     let r = s
         .call_tool(
@@ -789,6 +827,25 @@ fn a_write_answers_with_the_roof_warnings_and_a_doubled_outline_is_refused() {
             .any(|q| q["code"] == "walls_overlap" && q["edge"] == 4),
         "{r}"
     );
+}
+
+/// A gable house with two chimneys of 1 by 1 lying on each other by half.
+fn overlapping_chimneys(s: &mut Server) -> String {
+    let id = gable_job(s, 40.0);
+    let mut p = s.store.load(&id).unwrap();
+    for x in [3.0, 3.5] {
+        p.chimneys.push(tectora_core::Chimney {
+            corners: vec![
+                Point2::new(x, 1.0),
+                Point2::new(x + 1.0, 1.0),
+                Point2::new(x + 1.0, 2.0),
+                Point2::new(x, 2.0),
+            ],
+            height: 9.0,
+        });
+    }
+    s.store.save(Some(id.clone()), &p).unwrap();
+    id
 }
 
 fn gable_job(s: &mut Server, pitch: f64) -> String {
@@ -920,12 +977,16 @@ fn list_projects_names_and_finds_the_jobs_waiting_for_review() {
 
 #[test]
 fn list_projects_gives_no_area_for_a_roof_the_core_refused() {
-    // ERRU-005: a refused roof was listed as 0 m², like an empty roof.
+    // ERRU-005: a refused roof was listed as 0 m², like an empty roof. Four
+    // gables have no roof by any core; the port refuses a concave chimney
+    // too.
     let mut s = server();
-    let walls: Vec<Value> = [(0.0, 0.0), (12.0, 0.0), (12.0, 8.0), (0.0, 8.0)]
-        .iter()
-        .map(|&(x, y)| json!({ "start": { "x": x, "y": y }, "pitch_deg": 35.0, "eave_height": 3.0, "overhang": 0.5 }))
-        .collect();
+    let walls = |pitch: f64| -> Vec<Value> {
+        [(0.0, 0.0), (12.0, 0.0), (12.0, 8.0), (0.0, 8.0)]
+            .iter()
+            .map(|&(x, y)| json!({ "start": { "x": x, "y": y }, "pitch_deg": pitch, "eave_height": 3.0, "overhang": 0.5 }))
+            .collect()
+    };
     let corners: Vec<Value> = [
         (4.0, 3.0),
         (6.0, 3.0),
@@ -937,25 +998,35 @@ fn list_projects_gives_no_area_for_a_roof_the_core_refused() {
     .iter()
     .map(|&(x, y)| json!({ "x": x, "y": y }))
     .collect();
-    let p = json!({
+    let mut jobs = vec![json!({
         "schema_version": 2, "name": "refused",
-        "parts": [{ "name": "A", "edges": walls }],
-        "chimneys": [{ "corners": corners, "height": 9.0 }],
-    });
-    let id = s
-        .store
-        .save(None, &Project::from_json(&p.to_string()).unwrap())
-        .unwrap();
+        "parts": [{ "name": "A", "edges": walls(90.0) }],
+    })];
+    if !by_the_own_core_now() {
+        jobs.push(json!({
+            "schema_version": 2, "name": "refused too",
+            "parts": [{ "name": "A", "edges": walls(35.0) }],
+            "chimneys": [{ "corners": corners, "height": 9.0 }],
+        }));
+    }
+    let ids: Vec<String> = (jobs.iter())
+        .map(|p| {
+            let p = Project::from_json(&p.to_string()).unwrap();
+            s.store.save(None, &p).unwrap()
+        })
+        .collect();
     let r = s.call_tool("list_projects", &json!({})).unwrap();
-    let card = r["projects"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|c| c["id"] == id.as_str())
-        .unwrap()
-        .clone();
-    assert!(card["roof_area_m2"].is_null(), "{card}");
-    assert_eq!(card["parts_without_roof"], 1, "{card}");
+    for id in ids {
+        let card = r["projects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == id.as_str())
+            .unwrap()
+            .clone();
+        assert!(card["roof_area_m2"].is_null(), "{card}");
+        assert_eq!(card["parts_without_roof"], 1, "{card}");
+    }
     let _ = std::fs::remove_dir_all(&s.store.dir);
 }
 
@@ -1084,6 +1155,9 @@ fn calc_reports_a_roof_the_calculation_refused() {
     // under 2°, so now it never reaches the core.) Here one wall's eave
     // lies far above the ridge of the others.
     let mut s = server();
+    if by_the_own_core_now() {
+        return calc_says_why_the_own_core_gives_no_roof(&mut s);
+    }
     let r = s
         .call_tool(
             "create_project",
@@ -1105,6 +1179,87 @@ fn calc_reports_a_roof_the_calculation_refused() {
     let text = r.to_string();
     for german in ["Fläche", "Nicht", "DACAD", "E0000"] {
         assert!(!text.contains(german), "{german} in {text}");
+    }
+    let _ = std::fs::remove_dir_all(&s.store.dir);
+}
+
+/// `DEP-006` over MCP: the error of a building the own core refuses is of
+/// kind `not_covered` with its `reason`, the walls at fault where they are
+/// known and the buildings without a roof, in English. The inputs are those
+/// of `own_refusals.rs`: a yard whose way out the overhangs close, and a
+/// wall that comes in 1 m and leans out 2 m again, beside a gable house of
+/// 12 by 8 at 40 degrees without overhangs, `96 / cos 40` = 125.32.
+fn calc_says_why_the_own_core_gives_no_roof(s: &mut Server) {
+    let g = json!({ "gable": true });
+    let cases = [
+        (
+            json!({
+                "points": [[0, 0], [12, 0], [12, 5.7], [8, 5.7], [8, 4], [4, 4],
+                           [4, 8], [8, 8], [8, 6.3], [12, 6.3], [12, 12], [0, 12]],
+                "defaults": { "pitch_deg": 30, "eave_height": 3, "overhang": 0.5 },
+                "edges": [g, g, {}, g, {}, {}, {}, {}, {}, {}, {}, {}]
+            }),
+            "courtyard",
+            Value::Null,
+            "the overhangs close the building's courtyard",
+        ),
+        (
+            json!({
+                "points": [[0, 0], [10, 0], [10, 10], [0, 10]],
+                "defaults": { "pitch_deg": 45, "eave_height": 3, "overhang": 0 },
+                "edges": [{}, {}, {}, {}]
+            }),
+            "lean",
+            json!([2]),
+            "At fault: edges 2 (0-based) of this building",
+        ),
+    ];
+    for (bad, reason, edges, says) in cases {
+        let r = s
+            .call_tool(
+                "create_project",
+                &json!({ "name": reason, "summary": "Footprint", "parts": [bad, {
+                    "points": [[40, 0], [52, 0], [52, 8], [40, 8]],
+                    "defaults": { "pitch_deg": 40, "eave_height": 3, "overhang": 0 },
+                    "edges": [{}, g, {}, g]
+                }] }),
+            )
+            .unwrap();
+        let id = r["id"].as_str().unwrap().to_string();
+        if reason == "lean" {
+            // No tool writes a break over 90 degrees; a stored job may
+            // have one.
+            let mut p = s.store.load(&id).unwrap();
+            let at = |height, pitch_deg| tectora_core::model::PitchBreak { height, pitch_deg };
+            p.parts[0].edges[2].breaks = vec![at(4.0, 135.0), at(6.0, 45.0)];
+            s.store.save(Some(id.clone()), &p).unwrap();
+        }
+        let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
+        let e = &r["parts"][0]["error"];
+        assert_eq!(e["kind"], "not_covered", "{r}");
+        assert_eq!(e["reason"], reason, "{r}");
+        assert_eq!(e["edges"], edges, "{r}");
+        assert_eq!(e["failing_parts"], json!([0]), "{r}");
+        let msg = e["message"].as_str().unwrap();
+        assert!(msg.contains("cannot be calculated"), "{msg}");
+        assert!(msg.contains(says), "{msg}");
+        assert!(r["parts"][1].get("error").is_none(), "{r}");
+        assert_eq!(r["total"]["roof_area_m2"], 125.32, "{r}");
+        let text = r.to_string();
+        for german in ["Fläche", "Nicht", "DACAD", "E0000"] {
+            assert!(!text.contains(german), "{german} in {text}");
+        }
+        // Neither an offer nor an export from a roof that is not whole.
+        for (tool, args) in [
+            (
+                "update_job",
+                json!({ "id": id, "status": "offer", "summary": "x" }),
+            ),
+            ("store_result", json!({ "id": id, "summary": "x" })),
+        ] {
+            let err = s.call_tool(tool, &args).unwrap_err();
+            assert!(err.contains("cannot be calculated"), "{tool}: {err}");
+        }
     }
     let _ = std::fs::remove_dir_all(&s.store.dir);
 }
@@ -1196,6 +1351,7 @@ fn a_failure_a_towers_shaft_causes_names_the_tower() {
         parts: Vec::new(),
         edges: Vec::new(),
         towers: Vec::new(),
+        reason: None,
     };
     let chimney = calc_error(&e);
     assert!(chimney.get("towers").is_none(), "{chimney}");
@@ -1250,6 +1406,7 @@ fn calc_error_keeps_every_sentence() {
         parts: parts.to_vec(),
         edges: edges.to_vec(),
         towers: Vec::new(),
+        reason: None,
     };
     let v = calc_error(&e(CalcErrorKind::Cut, &[0, 2], &[1]));
     let msg = v["message"].as_str().unwrap();
@@ -1267,6 +1424,26 @@ fn calc_error_keeps_every_sentence() {
         v["message"],
         "two roof planes never meet, so no roof is calculated; check pitches and short walls"
     );
+
+    // A reason of the own core and its walls add up the same way
+    // (`DEP-006`): two walls at fault are no pair of parallel planes.
+    let v = calc_error(&CalcError {
+        reason: Some(tectora_core::roof::NotCoveredReason::Lean),
+        ..e(CalcErrorKind::NotCovered, &[0, 2], &[1])
+    });
+    let msg = v["message"].as_str().unwrap();
+    assert!(msg.contains("leans past its eave line"), "{msg}");
+    assert!(msg.contains("At fault: edges 0, 2 (0-based)"), "{msg}");
+    assert!(!msg.contains("parallel"), "{msg}");
+    assert!(msg.contains("failing_parts"), "{msg}");
+    assert_eq!(v["reason"], "lean");
+    assert_eq!(v["edges"], json!([0, 2]));
+    assert_eq!(v["failing_parts"], json!([1]));
+    // The own core calculates the wing below; its refusals through `calc`
+    // are in `calc_says_why_the_own_core_gives_no_roof`.
+    if by_the_own_core_now() {
+        return;
+    }
 
     // A shallow wing 3 cm under the house's plane beside a garage:
     // the error of building 0 names its walls and says it fails alone.
@@ -2013,6 +2190,11 @@ fn the_checker_agent_is_a_thin_launcher_and_its_rules_stay_in_the_guide() {
 // The tests of this file once more with every calculation of their thread
 // by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
 by_the_own_core!(
+    a_write_answers_with_the_roof_warnings_and_a_doubled_outline_is_refused,
+    calc_reports_a_roof_the_calculation_refused,
+    calc_reports_roofs_that_look_wrong,
+    set_openings_names_a_window_off_the_roof_while_another_building_fails,
+    line_details_filter_count_and_name_buildings_without_a_roof,
     a_client_named_user_is_still_reviewed,
     create_update_and_revert,
     a_tool_change_does_not_overwrite_a_user_edit_the_app_saved_meanwhile,
@@ -2032,6 +2214,8 @@ by_the_own_core!(
     every_backticked_word_of_the_checker_agent_is_a_tool_an_argument_or_an_answer_field,
     ;
     calculates_no_own_roof:
+    list_projects_gives_no_area_for_a_roof_the_core_refused,
+    calc_error_keeps_every_sentence,
     nothing_an_ai_client_reads_names_the_reference_program,
     every_tool_the_guide_and_the_skill_name_exists,
     every_registered_tool_is_named_in_the_ai_integration_doc,

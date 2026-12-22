@@ -161,11 +161,16 @@ verges. Its overhang moves the verge out like any eave. A plane that reaches
 an upright face from the front ends there in a horizontal top line (a shed
 roof).
 
+A wall is upright within 0.001 degrees of 90 (`model::GABLE_PITCH_DEG`), as
+the app and the exports read it: a job stored with 89.999 has a gable, not a
+plane that rises 57 km for every metre it comes in.
+
 - Status: enforced
 - Kind: closed-form
 - Source: plane geometry
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::gable_rectangle`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::shed`
+- Oracle: `crates/tectora-core/tests/own_refusals.rs::a_wall_within_a_thousandth_of_a_degree_of_upright_is_a_gable`
 
 ### MODEL-006 A pitch break changes the pitch at its height
 
@@ -590,8 +595,9 @@ events.
 
 ### MODEL-015 Not yet in the model
 
-Outside the model today, refused by name by the own core and calculated by
-the port until a rule defines them: a courtyard closed by the overhangs on
+Outside the model today and refused by name by the own core until a rule
+defines them (what a refused building or dormer shows is `DEP-006`): a
+courtyard closed by the overhangs on
 a roof with a wall that stands back (`MODEL-002`), a wall that leans out past
 its eave line above a plane, or leans outward above a plane with another
 building, a dormer, a chimney or an opening under the leaning face or on a

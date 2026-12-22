@@ -2060,7 +2060,7 @@ fn own_core_differs_from_dacad_only_where_listed() {
                 if expected.is_some() {
                     errors.push(format!("{name}: listed as differing, refused: {what}"));
                 }
-                *refused.entry(what).or_default() += 1;
+                *refused.entry(what.text()).or_default() += 1;
             }
             Err(e) => errors.push(format!("{name}: {e}")),
         }
@@ -2565,7 +2565,9 @@ fn own_core_on_roofs_outside_the_repository() {
                 }
                 Ok(Ok((codes, _))) if left_open(&name, &case, &codes) => open += 1,
                 Ok(Ok((codes, _))) => differ.push(format!("{name}: {codes:?}")),
-                Ok(Err(OwnError::NotCovered(what))) => refused.entry(what).or_default().push(name),
+                Ok(Err(OwnError::NotCovered(what))) => {
+                    refused.entry(what.text()).or_default().push(name)
+                }
                 Ok(Err(e)) => stopped.push(format!("{name}: {e}")),
                 Err(_) => stopped.push(format!("{name}: panic")),
             }

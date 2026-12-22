@@ -11,17 +11,11 @@ use crate::model::{Dormer, EdgeDef, RoofPart};
 pub(super) use tectora_roof::dormer_ends::{SIDE_PROBE, SNAP_EPS, edge_kind, piece_plane};
 
 use super::walls::profile;
-use super::{ALONG_EPS, BORDER_EPS, CROSS_EPS, MARKER_EPS, NOISE_EPS, OwnError};
+use super::{ALONG_EPS, BORDER_EPS, CROSS_EPS, Gap, MARKER_EPS, NOISE_EPS, OwnError};
 
 /// How slowly a dormer's line is taken to move at least, m per m of run:
 /// it bounds only how far the run is followed (MODEL-020).
 const RUN_FLOOR: f64 = 1e-3;
-
-/// Why a dormer none of whose lines passes over its building's eave
-/// outline has no roof: it stands beside its building and is left out
-/// (MODEL-020).
-pub(super) const NOT_OVER_OUTLINE: &str =
-    "a dormer whose cheeks do not run over the eave outline of its building";
 
 /// A dormer's open chain of walls closed behind it by gables along
 /// `back` (MODEL-020): its last wall runs back to the first point of
@@ -31,10 +25,10 @@ pub(super) const NOT_OVER_OUTLINE: &str =
 pub(super) fn dormer_part(d: &Dormer, back: &[Point2]) -> Result<RoofPart, OwnError> {
     let n = d.edges.len();
     if n < 2 {
-        return Err(OwnError::NotCovered("a dormer with fewer than two walls"));
+        return Err(OwnError::NotCovered(Gap::DormerFewWalls));
     }
     let Some(&first_start) = back.last() else {
-        return Err(OwnError::NotCovered("a dormer cheek without a direction"));
+        return Err(OwnError::NotCovered(Gap::DormerCheek));
     };
     let end_of = |i: usize| d.edges.get(i + 1).map_or(d.end, |e| e.start);
     let mut edges: Vec<EdgeDef> = Vec::with_capacity(n + back.len());
@@ -68,9 +62,7 @@ pub(super) fn dormer_part(d: &Dormer, back: &[Point2]) -> Result<RoofPart, OwnEr
         edges,
     };
     if signed_area(&part.outline()) <= 0.0 {
-        return Err(OwnError::NotCovered(
-            "a dormer whose walls do not have its roof on their left",
-        ));
+        return Err(OwnError::NotCovered(Gap::DormerTurned));
     }
     Ok(part)
 }
@@ -187,9 +179,7 @@ pub(super) fn dormer_reach(d: &Dormer, loops: &[&[V2]]) -> Result<Reach, OwnErro
     let (mut t_lo, mut t_hi) = (f64::NEG_INFINITY, f64::INFINITY);
     for g in [ja, ja + jb] {
         if g.is_nan() || g <= MARKER_EPS * a.len() {
-            return Err(OwnError::NotCovered(
-                "a dormer whose walls do not have its roof on their left",
-            ));
+            return Err(OwnError::NotCovered(Gap::DormerTurned));
         }
         if jc > 0.0 {
             t_lo = t_lo.max(-g / jc);
@@ -209,7 +199,7 @@ pub(super) fn dormer_reach(d: &Dormer, loops: &[&[V2]]) -> Result<Reach, OwnErro
         .iter()
         .any(|(s, over)| over.is_some() && s[0] < 1.0 && s[1] > 0.0)
     {
-        return Err(OwnError::NotCovered(NOT_OVER_OUTLINE));
+        return Err(OwnError::NotCovered(Gap::DormerNotOverOutline));
     }
     // Ahead of the front the roof reaches no farther than the dormer's
     // walls and overhangs.
@@ -237,7 +227,7 @@ pub(super) fn dormer_reach(d: &Dormer, loops: &[&[V2]]) -> Result<Reach, OwnErro
     // The walls run back to a metre behind the deepest line.
     let t_back = (deepest + 1.0).min(t_hi);
     if t_back.is_nan() || t_back <= 0.0 {
-        return Err(OwnError::NotCovered(NOT_OVER_OUTLINE));
+        return Err(OwnError::NotCovered(Gap::DormerNotOverOutline));
     }
     let to_point = |p: V2| Point2::new(p.x, p.y);
     let along = along_outline(&run, &stretches);
@@ -259,7 +249,7 @@ pub(super) fn dormer_reach(d: &Dormer, loops: &[&[V2]]) -> Result<Reach, OwnErro
 fn dormer_run(d: &Dormer) -> Result<Run, OwnError> {
     let n = d.edges.len();
     if n < 2 {
-        return Err(OwnError::NotCovered("a dormer with fewer than two walls"));
+        return Err(OwnError::NotCovered(Gap::DormerFewWalls));
     }
     let end_of = |i: usize| d.edges.get(i + 1).map_or(d.end, |e| e.start);
     let direction = |i: usize| -> Option<V2> {
@@ -274,7 +264,7 @@ fn dormer_run(d: &Dormer) -> Result<Run, OwnError> {
         }
     };
     let (Some(first), Some(last)) = (direction(0), direction(n - 1)) else {
-        return Err(OwnError::NotCovered("a dormer cheek without a direction"));
+        return Err(OwnError::NotCovered(Gap::DormerCheek));
     };
     let (f, l) = (end_of(0), d.edges[n - 1].start);
     let run = Run {
@@ -715,9 +705,7 @@ pub(super) fn kept_in(
             let mut rings = Vec::new();
             for poly in &cut.0 {
                 if !poly.interiors().is_empty() {
-                    return Err(OwnError::NotCovered(
-                        "a dormer roof with a hole in the plan it is kept in",
-                    ));
+                    return Err(OwnError::NotCovered(Gap::DormerHole));
                 }
                 let mut ring: Vec<V2> = poly
                     .exterior()
@@ -967,11 +955,7 @@ pub(super) fn wall_plane(
     let def = &part.edges[i];
     let (s, e) = (def.start, part.edges[(i + 1) % n].start);
     let len = (e.x - s.x).hypot(e.y - s.y);
-    let none = || {
-        Err(OwnError::NotCovered(
-            "a dormer without one roof plane under it",
-        ))
-    };
+    let none = || Err(OwnError::NotCovered(Gap::DormerNoPlane));
     let Ok(profile) = profile(def) else {
         return none();
     };
@@ -1021,9 +1005,7 @@ pub(super) fn wall_plane(
                 ins.iter()
                     .all(|&v| v >= lo - STRETCH_EPS && v <= hi + STRETCH_EPS)
             }) else {
-                return Err(OwnError::NotCovered(
-                    "a dormer over a pitch break of its host wall",
-                ));
+                return Err(OwnError::NotCovered(Gap::DormerOverBreak));
             };
             Host {
                 part: k,

@@ -582,7 +582,7 @@ fn a_gable_leaning_from_its_eave_line_beside_another_building_is_refused() {
     }
     p.parts.push(other.parts[0].clone());
     match generate_project(&p).unwrap_err() {
-        OwnError::NotCovered(what) => assert!(what.contains("several buildings"), "{what}"),
+        OwnError::NotCovered(what) => assert!(what.text().contains("several buildings"), "{what}"),
         e => panic!("{e:?}"),
     }
 }
@@ -716,7 +716,7 @@ fn a_clad_gable_counts_its_upright_face() {
     against.parts.push(small.parts.remove(0));
     for q in [&two, &against] {
         match generate_project(q).unwrap_err() {
-            OwnError::NotCovered(what) => assert!(what.contains("clad gable"), "{what}"),
+            OwnError::NotCovered(what) => assert!(what.text().contains("clad gable"), "{what}"),
             e => panic!("{e:?}"),
         }
     }
@@ -1022,7 +1022,7 @@ fn a_dormer_stands_on_one_stretch_of_a_host_wall_with_a_pitch_break() {
 
     q.dormers[0] = dormer(0.5);
     match generate_project(&q).unwrap_err() {
-        OwnError::NotCovered(what) => assert!(what.contains("pitch break"), "{what}"),
+        OwnError::NotCovered(what) => assert!(what.text().contains("pitch break"), "{what}"),
         e => panic!("{e:?}"),
     }
 }
@@ -1246,7 +1246,7 @@ fn a_wall_leaning_outward_above_a_plane() {
     // A wall never comes out past its eave line: not from its eave, and
     // not further than it has come in.
     let refused = |p: &tectora_core::Project, want: &str| match generate_project(p).unwrap_err() {
-        OwnError::NotCovered(what) => assert!(what.contains(want), "{what}"),
+        OwnError::NotCovered(what) => assert!(what.text().contains(want), "{what}"),
         e => panic!("{e:?}"),
     };
     let mut from_eave = house();

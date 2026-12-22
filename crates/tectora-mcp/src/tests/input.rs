@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use tectora_core::store::{Store, now_ms};
 
 use crate::Server;
+use crate::tests::by_the_own_core_now;
 
 fn server() -> Server {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -1733,6 +1734,34 @@ fn a_dormer_left_out_counts_as_off_the_roof() {
         d.front_pitch_deg = 15.0;
         p.dormers.push(build_dormer(&d));
     }
+    if by_the_own_core_now() {
+        // The own core builds the dormer over the valley. It refuses one on
+        // the ridge whose front looks along it (`MODEL-020`,
+        // `own_joined.rs::a_dormer_on_a_ridge_whose_front_faces_down_neither_plane_is_refused_in_every_pose`).
+        let wall = |x: f64, y: f64, pitch: f64| plain_edge(Point2::new(x, y), pitch, 3.0, 0.0);
+        p.parts[0].edges = vec![
+            wall(0.0, 0.0, 25.0),
+            wall(10.0, 0.0, 90.0),
+            wall(10.0, 8.0, 25.0),
+            wall(0.0, 8.0, 90.0),
+        ];
+        let side = |y: f64, pitch: f64, dir: Option<f64>| {
+            let mut e = plain_edge(Point2::new(5.644, y), pitch, 4.097, 0.0);
+            e.direction_rad = dir;
+            e
+        };
+        p.dormers[0] = tectora_core::Dormer {
+            edges: vec![
+                side(2.5, 45.0, Some(0.0)),
+                side(2.5, 90.0, None),
+                side(5.5, 45.0, Some(pi)),
+            ],
+            end: Point2::new(5.644, 5.5),
+            host_wall: None,
+        };
+        let good = default_params(DormerKind::Gable, Point2::new(1.0, 1.0), 0.0, 4.5);
+        p.dormers[1] = build_dormer(&good);
+    }
     s.store.save(Some(id.clone()), &p).unwrap();
     let c = s.call_tool("calc", &json!({ "id": id })).unwrap();
     let kinds: Vec<&str> = c["parts"][0]["warnings"]
@@ -1888,11 +1917,27 @@ fn a_gable_in_line_with_an_eave_is_named() {
         .call_tool("calc", &json!({ "id": id }))
         .unwrap()
         .to_string();
+    if by_the_own_core_now() {
+        return in_line_calculates(&text);
+    }
     assert!(text.contains("gable_in_line"), "{text}");
     assert!(
         text.contains("gable edge 3 (0-based) lies in line with eave edge 4"),
         "{text}"
     );
+}
+
+/// The reported building by the own core (`MODEL-008`: walls in line keep
+/// each its plane and part at a step): it has a roof and nothing blames the
+/// walls. By hand every plane falls at 40 degrees and the roof covers the
+/// eave outline, 7.5 by 12.2 and 0.5 round it: `8.5 · 13.2 / cos 40` =
+/// 146.47, wherever the planes part.
+fn in_line_calculates(text: &str) {
+    let v: Value = serde_json::from_str(text).unwrap();
+    assert!(v["parts"][0].get("error").is_none(), "{text}");
+    assert_eq!(v["total"]["roof_area_m2"], 146.47, "{text}");
+    assert!(!text.contains("gable_in_line"), "{text}");
+    assert!(!text.contains("lies in line"), "{text}");
 }
 
 /// The reported building over MCP with the walls `edges` (create_project
@@ -1932,6 +1977,9 @@ fn open_faces_beside_a_gable_in_line_name_both_walls() {
         json!([{}, {}, {}, { "gable": true, "half_hip": { "height": 3.01, "pitch_deg": 40 } }, {}]),
         None,
     );
+    if by_the_own_core_now() {
+        return in_line_calculates(&text);
+    }
     assert!(text.contains("open_faces"), "{text}");
     assert!(
         text.contains("gable edge 3 (0-based) lies in line with eave edge 4"),
@@ -2231,6 +2279,9 @@ fn the_log_keeps_the_code_of_a_file_error() {
 // The tests of this file once more with every calculation of their thread
 // by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
 by_the_own_core!(
+    a_dormer_left_out_counts_as_off_the_roof,
+    a_gable_in_line_with_an_eave_is_named,
+    open_faces_beside_a_gable_in_line_name_both_walls,
     a_misspelt_hip_neighbour_or_measure_is_refused_and_nothing_saved,
     a_job_number_that_is_not_text_is_refused_by_create_and_duplicate,
     a_write_to_an_offered_job_says_its_stored_figures_differ,

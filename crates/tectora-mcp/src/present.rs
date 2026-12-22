@@ -377,6 +377,41 @@ pub fn calc_error(e: &tectora_core::roof::CalcError) -> Value {
     calc_error_in(e, None, &[])
 }
 
+/// Why Tectora's own core gives a building no roof (`DEP-006`), in words an
+/// AI client can act on.
+fn not_covered(reason: tectora_core::roof::NotCoveredReason) -> &'static str {
+    use tectora_core::roof::NotCoveredReason as R;
+    match reason {
+        R::Overhang => {
+            "the roof cannot be calculated: the overhang of a higher eave over a lower roof has no single solution here; reduce the overhang at the higher eave or level the eave heights of the neighbouring walls"
+        }
+        R::Lean => {
+            "the roof cannot be calculated: a wall or its pitch break over 90° leans past its eave line, or over another building, a dormer, a chimney, an opening or a roof window; reduce the pitch or move the object"
+        }
+        R::Courtyard => {
+            "the roof cannot be calculated: the overhangs close the building's courtyard; reduce the overhangs of the walls around it or widen it"
+        }
+        R::CladGable => {
+            "the roof cannot be calculated: another building stands against a clad gable; set `clad` of that gable to false or move the buildings apart"
+        }
+        R::NoRoofPlane => {
+            "the roof cannot be calculated: no wall carries a roof plane; make the walls the roof rises from eaves"
+        }
+        R::Open => {
+            "the roof cannot be calculated: its faces do not close; adjust the pitch or length of the wall changed last"
+        }
+        R::Input => {
+            "the roof cannot be calculated: the building's outline is not valid; walls must not cross or touch, and each needs a length and a pitch"
+        }
+        R::TooComplex => {
+            "the roof cannot be calculated: the building is too complex; simplify its outline or split it into several buildings"
+        }
+        R::Internal => {
+            "the roof cannot be calculated: the result failed the calculation's own check; undo the last change or adjust the pitches, and tell the user to report the job as a bug"
+        }
+    }
+}
+
 /// [`calc_error`] of the building `part` with the calculation's
 /// `warnings` for it: a building none of whose walls carries a roof plane
 /// (all gables, no half-hip) is told so instead of the advice about
@@ -402,6 +437,9 @@ pub fn calc_error_in(
         .or_else(in_line)
     {
         let mut v = json!({ "kind": e.kind, "message": warning(&w)["message"] });
+        if let Some(reason) = e.reason {
+            v["reason"] = json!(reason);
+        }
         if !e.parts.is_empty() {
             v["failing_parts"] = json!(e.parts);
         }
@@ -426,7 +464,11 @@ pub fn calc_error_in(
         CalcErrorKind::NoEnd => {
             "the roof calculation does not finish for this roof; undo the last change or adjust the pitches"
         }
+        CalcErrorKind::NotCovered => {
+            "the roof cannot be calculated; undo the last change or adjust the pitches, eave heights and overhangs"
+        }
     };
+    let message = e.reason.map_or(message, not_covered);
     // The sentences add up: each says something the others do not
     // (review ERR-005: the second used to overwrite the first).
     let mut text = message.to_string();
@@ -442,7 +484,18 @@ pub fn calc_error_in(
             );
         }
     }
-    if let [outer, inner] = e.edges[..] {
+    // Why the own core gives no roof, and the walls at fault (`DEP-006`).
+    if let Some(reason) = e.reason {
+        v["reason"] = json!(reason);
+        if !e.edges.is_empty() {
+            v["edges"] = json!(e.edges);
+            let edges: Vec<String> = e.edges.iter().map(|i| i.to_string()).collect();
+            text.push_str(&format!(
+                ". At fault: edges {} (0-based) of this building",
+                edges.join(", ")
+            ));
+        }
+    } else if let [outer, inner] = e.edges[..] {
         v["edges"] = json!(e.edges);
         text.push_str(&format!(
             ". The roof planes of edges {outer} and {inner} (0-based) are parallel (same direction and pitch) and edge {outer}'s lies in or a little below edge {inner}'s, so they never meet: raise edge {outer}'s eave, make the side walls beside edge {outer} gables (one shared plane), or, for a wing with its own ridge, make its side walls eaves and its front wall a gable or a hip"
@@ -452,9 +505,11 @@ pub fn calc_error_in(
     // others are calculated without them (review ARCH-002).
     if !e.parts.is_empty() {
         v["failing_parts"] = json!(e.parts);
-        text.push_str(
-            ". The building(s) in failing_parts (indices) fail on their own; the other buildings are calculated without them",
-        );
+        text.push_str(if e.reason.is_some() {
+            ". The building(s) in failing_parts (indices) have no roof for this reason; the other buildings are calculated without them"
+        } else {
+            ". The building(s) in failing_parts (indices) fail on their own; the other buildings are calculated without them"
+        });
     }
     v["message"] = text.into();
     v

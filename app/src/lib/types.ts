@@ -502,7 +502,9 @@ export interface RoofQuantities {
 
 /** The error DACAD's roof calculation ends with (no roof then). */
 export interface CalcError {
-  kind: "open_faces" | "no_solution" | "non_convex_opening" | "cut" | "geometry" | "no_end";
+  kind: "open_faces" | "no_solution" | "non_convex_opening" | "cut" | "geometry" | "no_end" | "not_covered";
+  /** not_covered: why Tectora's own core gives the building no roof. */
+  reason?: "overhang" | "lean" | "courtyard" | "clad_gable" | "no_roof_plane" | "open" | "input" | "too_complex" | "internal";
   /** DACAD's error code, e.g. E00002. */
   code?: string;
   message_id?: number;
@@ -510,7 +512,7 @@ export interface CalcError {
   message: string;
   /** With several buildings: the ones whose roof fails on its own too (from 0). */
   parts?: number[];
-  /** The outer and inner wall (from 0) whose parallel planes never meet, where the core can tell. */
+  /** The outer and inner wall (from 0) whose parallel planes never meet, where the core can tell; not_covered: the walls at fault. */
   edges?: number[];
   /** non_convex_opening: the towers (from 0) whose shaft, cut out like a chimney, causes it. */
   towers?: number[];

@@ -2,7 +2,7 @@
 //! `DEP-006`, both proposed): `calc::generate_project_with(project,
 //! Engine)`. The port is the default and gives today's calculation; the
 //! own core, where it is asked for, gives the closed forms of plain roofs,
-//! and a job it refuses gets exactly the port's result. The expected
+//! and a building it refuses is named, not calculated by the port. The expected
 //! values are derived by hand in each test; nothing is taken from either
 //! core.
 
@@ -11,7 +11,7 @@ mod support;
 use support::*;
 use tectora_core::calc::{DEFAULT_ENGINE, Engine, generate_project_with, wall_area_with};
 use tectora_core::geom::Point2;
-use tectora_core::roof::RoofGeometry;
+use tectora_core::roof::{NotCoveredReason, RoofGeometry};
 use tectora_core::tower::Tower;
 use tectora_core::{Project, own};
 
@@ -138,10 +138,13 @@ fn the_own_engine_gives_the_closed_forms() {
 /// A job the own core refuses (the inputs of `own_cases.rs`'s
 /// `the_own_core_refuses_what_the_model_does_not_cover` and
 /// `a_gable_leaning_from_its_eave_line_beside_another_building_is_refused`)
-/// gets, by `Engine::Own`, exactly what `Engine::Port` gives it: the same
-/// roofs, errors and warnings, nothing named as the own core's.
+/// is not given to the port (`DEP-006`): the building with the leaning
+/// gable has the own error and no roof while the port gives both buildings
+/// one, a wall of no length that does not say which way it runs is input
+/// the pipeline takes out for either core, and no building is no roof. The
+/// kept house is 6 by 6 at 30 degrees, `36 / cos 30`.
 #[test]
-fn a_job_the_own_core_refuses_gets_exactly_the_ports_result() {
+fn a_job_the_own_core_refuses_is_named_and_not_given_to_the_port() {
     let hip = uniform(
         &[(0.0, 0.0), (10.0, 0.0), (10.0, 6.0), (0.0, 6.0)],
         30.0,
@@ -182,17 +185,22 @@ fn a_job_the_own_core_refuses_gets_exactly_the_ports_result() {
         assert!(own::generate_project(p).is_err(), "{name}: not refused");
         let by_own = generate_project_with(p, Engine::Own);
         let by_port = generate_project_with(p, Engine::Port);
-        assert_eq!(by_own, by_port, "{name}");
         assert_eq!(by_own.len(), p.parts.len(), "{name}");
-        assert!(
-            by_own.iter().all(|g| g.calculated_by == Engine::Port),
-            "{name}"
-        );
-        assert_eq!(
-            wall_area_with(p, Engine::Own),
-            wall_area_with(p, Engine::Port),
-            "{name}"
-        );
+        assert!(by_port.iter().all(|g| g.error.is_none()), "{name}");
+        if name == "leaning" {
+            assert!(wall_area_with(p, Engine::Port).is_some());
+            assert_eq!(wall_area_with(p, Engine::Own), None);
+            assert!(by_own.iter().all(|g| g.calculated_by == Engine::Own));
+            let e = by_own[0].error.as_ref().expect("the leaning building");
+            assert_eq!(e.reason, Some(NotCoveredReason::Lean));
+            assert_eq!((&e.parts, &e.edges), (&vec![0], &vec![1]));
+            assert!(by_own[0].faces.is_empty());
+            let kept = area(&by_own[1..]);
+            assert!((kept - 36.0 / cos(30.0)).abs() <= TOL * 100.0, "{kept}");
+        } else {
+            assert_eq!(by_own, by_port, "{name}");
+            assert!(area(&by_own) == 0.0, "{name}");
+        }
     }
 }
 
