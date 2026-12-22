@@ -2,6 +2,7 @@
 //! the roof behind it, what of its roof is kept and the wall plane it
 //! stands on.
 
+use tectora_roof::predicates::DRAWN_EPS;
 use tectora_roof::{Roof, V2};
 
 use crate::geom::{Point2, signed_area};
@@ -905,22 +906,39 @@ pub(super) const HOST_PROBE: f64 = 1e-3;
 /// How far a wall's plane may leave its stretch of the profile, m.
 pub(super) const STRETCH_EPS: f64 = 1e-6;
 
-/// What the dormer `d` stands on over the wall of `part` from `a` to `b`:
-/// the plane of the stretch of that wall's profile all of the dormer's
-/// walls stand over (MODEL-020). `None` where `part` has no such wall.
+/// The wall a dormer names by its ends `a` and `b` (MODEL-020): the
+/// building and the wall with a length whose ends both lie within
+/// `DRAWN_EPS` of them, either way round; of several the nearest. `None`
+/// where no wall does.
+pub(super) fn named_wall(parts: &[RoofPart], a: Point2, b: Point2) -> Option<(usize, usize)> {
+    let mut best: Option<(f64, (usize, usize))> = None;
+    for (k, part) in parts.iter().enumerate() {
+        let n = part.edges.len();
+        crate::work::tick(n);
+        for i in 0..n {
+            let (s, e) = (part.edges[i].start, part.edges[(i + 1) % n].start);
+            let off = (s.distance(a).max(e.distance(b))).min(s.distance(b).max(e.distance(a)));
+            if off <= DRAWN_EPS
+                && s.distance(e) > MARKER_EPS
+                && best.is_none_or(|(least, _)| off < least)
+            {
+                best = Some((off, (k, i)));
+            }
+        }
+    }
+    best.map(|(_, wall)| wall)
+}
+
+/// What the dormer `d` stands on over the wall `i` of `part`, the building
+/// `k`: the plane of the stretch of that wall's profile all of the dormer's
+/// walls stand over (MODEL-020). `None` for a wall without length.
 pub(super) fn wall_plane(
     k: usize,
     part: &RoofPart,
-    a: Point2,
-    b: Point2,
+    i: usize,
     d: &Dormer,
 ) -> Option<Result<Host, OwnError>> {
     let n = part.edges.len();
-    let near = |p: Point2, q: Point2| (p.x - q.x).hypot(p.y - q.y) <= BORDER_EPS;
-    let i = (0..n).find(|&i| {
-        let (s, e) = (part.edges[i].start, part.edges[(i + 1) % n].start);
-        (near(s, a) && near(e, b)) || (near(s, b) && near(e, a))
-    })?;
     let def = &part.edges[i];
     let (s, e) = (def.start, part.edges[(i + 1) % n].start);
     let len = (e.x - s.x).hypot(e.y - s.y);

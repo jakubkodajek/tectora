@@ -17,7 +17,7 @@ use crate::result::{Opening, OpeningKind, RoofFace, RoofGeometry, WindowCut};
 
 use super::dormer::{
     HOST_PROBE, Host, KEEP_EPS, NOT_OVER_OUTLINE, SIDE_PROBE, SNAP_EPS, STRETCH_EPS, dormer_part,
-    dormer_reach, inside_plan, kept_in, piece_plane, wall_plane,
+    dormer_reach, inside_plan, kept_in, named_wall, piece_plane, wall_plane,
 };
 use super::lines::{JOIN_EPS, ROOF_EPS, whole_and_drawn};
 use super::outlines::{
@@ -324,20 +324,17 @@ fn dormer_solids(
     }))
 }
 
-/// The roof plane a dormer stands on: on the wall it names, else the roof
-/// just behind the middle of its first wall with a length, from the
-/// buildings joined without dormers.
+/// The roof plane a dormer stands on: on the wall it names, else (it names
+/// none, or none of the buildings') the roof just behind the middle of its
+/// first wall with a length, from the buildings joined without dormers.
 fn dormer_host(
     d: &crate::model::Dormer,
     parts: &[RoofPart],
     bare: &Option<Joined>,
 ) -> Result<Option<Host>, OwnError> {
-    Ok(match d.host_wall {
-        Some([a, b]) => parts
-            .iter()
-            .enumerate()
-            .find_map(|(k, p)| wall_plane(k, p, a, b, d))
-            .transpose()?,
+    let named = d.host_wall.and_then(|[a, b]| named_wall(parts, a, b));
+    Ok(match named {
+        Some((k, i)) => wall_plane(k, &parts[k], i, d).transpose()?,
         None => {
             // The roof just behind the middle of the dormer's first
             // wall with a length.

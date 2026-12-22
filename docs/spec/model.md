@@ -3061,7 +3061,8 @@ left out, as the port leaves out a dormer on no roof face (orchestrator
 decision 2026-12-22): one none of whose lines passes over the outline (it
 stands wholly beside or beyond its building's eave outline), and one with
 no roof plane under it (no building's face lies just behind the middle of
-its first wall, below, or the wall it was placed on is no building's).
+its first wall, below, whether it names no wall or one that is no
+building's).
 The roof is the one the job has without it, and the building nearest to
 the start of its first wall says so with the finding `DormerOffRoof` on
 that dormer, its value 0; the other dormers keep their numbers in the
@@ -3089,7 +3090,15 @@ A dormer that has roof alone but lies wholly
 under later dormers has no such finding: its opening says what it took.
 The dormer stands on one plane of the roof, its host: the plane of
 the wall it was placed on, else the plane of the roof just behind the
-middle of its first wall (`HOST_PROBE`), on a face's border too: of the
+middle of its first wall (`HOST_PROBE`). The wall it was placed on is
+recorded by its two ends; it is the building's wall whose ends both lie
+within `DRAWN_EPS` of them, either way round, the nearest where there are
+several. Where no wall lies so near, the record says nothing and the dormer
+is looked for as one that names no wall, as the port does (it matches
+within 1 mm, `engine::find_hosts`): a dormer in the middle of the roof is
+not left out for a stale record (Fable decision 2026-12-22, own-core-64
+decision 5: the own core matched within 1e-6 m and left such a dormer
+out, on which the port gives the roof with the dormer). That plane is taken on a face's border too: of the
 faces there the highest, and of two as high (on a ridge, hip or valley)
 the one the front faces down: whose fall has the larger part along the
 front's outward square, so that where the job lies decides nothing. A
@@ -3384,6 +3393,9 @@ name (`MODEL-023`).
 - Status: enforced
 - Kind: closed-form
 - Source: plane geometry; DACAD's results on its own cases as the second opinion; Fable decision 2026-12-14 (roof lines inside a dormer are gone); orchestrator decision 2026-12-18 (a dormer's roof never runs on behind); orchestrator decision 2026-12-19 (it ends at the first of where it meets its host plane and its building's eave outline; GAP-MATH-002: no roof beside its building, with a finding; GAP-MATH-001: its end above the roof past the host face is a verge with an upright face; a dormer with no roof built gets a finding of its own kind); orchestrator decision 2026-12-22 (a dormer beside its building with no roof under it is left out with `DormerOffRoof`, as the port does, and the rest of the job is the own core's)
+- Oracle: `crates/tectora-core/tests/own_left_out.rs::a_dormer_whose_named_host_wall_is_no_wall_stands_on_the_face_under_its_front`
+- Oracle: `crates/tectora-core/tests/own_left_out.rs::a_host_wall_is_the_named_one_within_five_millimetres_at_both_ends`
+- Oracle: `crates/tectora-core/tests/own_left_out.rs::a_dormer_beside_its_house_whose_named_host_wall_is_no_wall_is_left_out`
 - Oracle: `crates/tectora-roof/tests/dormers.rs::a_gable_dormer_meets_the_roof_in_two_valleys`
 - Oracle: `crates/tectora-roof/tests/dormers.rs::a_shed_dormer_meets_the_roof_in_a_break`
 - Oracle: `crates/tectora-roof/tests/dormers.rs::a_dormer_on_the_eave_takes_the_eave_under_its_front`

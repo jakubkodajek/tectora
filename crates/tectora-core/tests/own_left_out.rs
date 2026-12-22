@@ -58,11 +58,15 @@ fn area(g: &RoofGeometry) -> f64 {
 }
 
 fn dormer(x: f64, y: f64) -> tectora_core::Dormer {
+    dormer_at(x, y, 3.5)
+}
+
+fn dormer_at(x: f64, y: f64, eave: f64) -> tectora_core::Dormer {
     build_dormer(&default_params(
         DormerKind::Gable,
         Point2::new(x, y),
         0.0,
-        3.5,
+        eave,
     ))
 }
 
@@ -165,6 +169,123 @@ fn a_dormer_beside_its_house_alone_leaves_the_house_as_without_it() {
     assert_eq!(
         port[0]
             .warnings
+            .iter()
+            .map(|w| (w.kind, w.dormer))
+            .collect::<Vec<_>>(),
+        [(WarningKind::DormerOffRoof, Some(0))]
+    );
+}
+
+/// The roof by `engine` of the house with the dormer `d` placed on the wall
+/// `host`.
+fn with_dormer_on(
+    host: Option<[(f64, f64); 2]>,
+    d: tectora_core::Dormer,
+    engine: Engine,
+) -> RoofGeometry {
+    let mut p = Project::new("dormer on a wall");
+    p.parts = vec![house()];
+    let mut d = d;
+    d.host_wall = host.map(|w| w.map(|(x, y)| Point2::new(x, y)));
+    p.dormers = vec![d];
+    let mut geos = with_engine(engine, || generate_project(&p));
+    assert!(geos[0].error.is_none(), "{host:?}: {:?}", geos[0].error);
+    assert_eq!(geos[0].calculated_by, engine, "{host:?}");
+    geos.swap_remove(0)
+}
+
+/// A dormer in the middle of the south plane whose named host wall is no
+/// wall of the house (the south wall is `(0, 0)-(12, 0)`; the names end 1 m
+/// short of its end and half a millimetre past it) is not left out: the
+/// first stands on the face under its front, the second on the wall it
+/// means (`MODEL-020`; Fable decision 2026-12-22, own-core-64 decision 5).
+/// The roof is the one of the dormer placed on the south wall, and the
+/// port's: with the front `[5, 7]` on `y = 1`, 45 degrees and no overhang.
+///
+/// By hand with the dormer's eave 4.5: its planes `z = 4.5 + u`, `u` 0 to 1
+/// in from each side, come down to the south plane `3 + (y + 0.5)·tan 40`
+/// at `y = (1.5 + u) / tan 40 - 0.5`, so each half has the plan
+/// `2 / tan 40 - 1.5` and the area is the house's with twice that taken off
+/// at 40 degrees and put on at 45. With the eave 3.5 (the decision's input)
+/// the dormer stands above the south plane only from `u = 4.258649 - 3.5 =
+/// 0.758649`, at most 0.24 m high: each half a triangle of the plan `(1 -
+/// 0.758649)² / (2·tan 40)`; the port books no face for so small a dormer
+/// and has the bare house's area there.
+#[test]
+fn a_dormer_whose_named_host_wall_is_no_wall_stands_on_the_face_under_its_front() {
+    let (t, c) = (40f64.to_radians().tan(), 40f64.to_radians().cos());
+    let above = 1.0 - (3.0 + 1.5 * t - 3.5);
+    let with = |plan: f64| house_area() + 2.0 * plan * (2f64.sqrt() - 1.0 / c);
+    for (eave, want, ports) in [
+        (4.5, with(2.0 / t - 1.5), with(2.0 / t - 1.5)),
+        (3.5, with(above * above / (2.0 * t)), house_area()),
+    ] {
+        let d = || dormer_at(5.0, 1.0, eave);
+        let south = with_dormer_on(Some([(0.0, 0.0), (12.0, 0.0)]), d(), Engine::Own);
+        assert_eq!(south.openings.len(), 1, "{:?}", south.openings);
+        for host in [[(0.0, 0.0), (11.0, 0.0)], [(0.0, 0.0), (12.0005, 0.0)]] {
+            let own = with_dormer_on(Some(host), d(), Engine::Own);
+            assert!(
+                own.warnings
+                    .iter()
+                    .all(|w| w.kind != WarningKind::DormerOffRoof),
+                "{eave} {host:?}: {:?}",
+                own.warnings
+            );
+            assert!(
+                (area(&own) - want).abs() < 1e-6,
+                "{eave} {host:?}: {}, by hand {want}",
+                area(&own)
+            );
+            assert_eq!(own.faces, south.faces, "{eave} {host:?}");
+            assert_eq!(own.lines, south.lines, "{eave} {host:?}");
+            assert_eq!(own.openings, south.openings, "{eave} {host:?}");
+            let port = with_dormer_on(Some(host), d(), Engine::Port);
+            assert!(
+                (area(&port) - ports).abs() < 1e-3,
+                "{eave} {host:?}: port {}, by hand {ports}",
+                area(&port)
+            );
+        }
+    }
+}
+
+/// A wall is the one a dormer names where both its ends lie within
+/// `DRAWN_EPS` (5 mm) of the name's (`MODEL-020`): 4.9 mm off it is still
+/// the south wall, 5.1 mm off no wall is named and the face under the front
+/// is taken. The dormer stands just behind the ridge (`y = 4`), so the
+/// south wall's plane and the face there (the north one) are two hosts and
+/// give two roofs.
+#[test]
+fn a_host_wall_is_the_named_one_within_five_millimetres_at_both_ends() {
+    let roof = |host| {
+        let r = with_dormer_on(host, dormer(5.0, 4.5), Engine::Own);
+        (r.faces, r.lines)
+    };
+    let (named, unnamed) = (roof(Some([(0.0, 0.0), (12.0, 0.0)])), roof(None));
+    assert_ne!(named, unnamed, "the two hosts give two roofs");
+    for (host, want) in [
+        ([(0.0, 0.0), (12.0049, 0.0)], &named),
+        ([(12.0, 0.0), (0.0, 0.0049)], &named),
+        ([(0.0, 0.0), (12.0051, 0.0)], &unnamed),
+        ([(0.0, 0.0051), (12.0, 0.0)], &unnamed),
+    ] {
+        assert_eq!(&roof(Some(host)), want, "{host:?}");
+    }
+}
+
+/// A dormer whose named host wall is no wall and behind whose front no face
+/// lies either is left out, as one that names none (`MODEL-020`).
+#[test]
+fn a_dormer_beside_its_house_whose_named_host_wall_is_no_wall_is_left_out() {
+    let g = with_dormer_on(
+        Some([(0.0, 0.0), (11.0, 0.0)]),
+        dormer(14.0, 1.0),
+        Engine::Own,
+    );
+    assert!((area(&g) - house_area()).abs() < 1e-6);
+    assert_eq!(
+        g.warnings
             .iter()
             .map(|w| (w.kind, w.dormer))
             .collect::<Vec<_>>(),
