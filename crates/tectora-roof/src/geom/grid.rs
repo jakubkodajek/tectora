@@ -280,12 +280,21 @@ impl Cells {
     /// Every index filed in `c` and the eight cells around it, sorted.
     pub(crate) fn around(&self, c: (i64, i64)) -> Vec<usize> {
         let (cx, cy) = c;
-        let mut found: Vec<usize> = (-1..=1)
-            .flat_map(|dx| (-1..=1).map(move |dy| (cx.saturating_add(dx), cy.saturating_add(dy))))
-            .filter_map(|c| self.cells.get(&c))
-            .flatten()
-            .copied()
-            .collect();
+        let mut lists: [&[usize]; 9] = [&[]; 9];
+        let mut n = 0;
+        for (k, dx) in (-1..=1).enumerate() {
+            for (l, dy) in (-1..=1).enumerate() {
+                let c = (cx.saturating_add(dx), cy.saturating_add(dy));
+                if let Some(list) = self.cells.get(&c) {
+                    lists[3 * k + l] = list;
+                    n += list.len();
+                }
+            }
+        }
+        let mut found: Vec<usize> = Vec::with_capacity(n);
+        for list in lists {
+            found.extend_from_slice(list);
+        }
         found.sort_unstable();
         found
     }
