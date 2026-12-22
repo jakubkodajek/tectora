@@ -80,20 +80,21 @@ pub(super) fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {
                     }
                 })
             };
-            // Each short wall kept alone, with the roof it gave.
-            let mut found: Vec<Roof> = Vec::new();
+            // The short walls kept, each asked alone, with the roof the
+            // last of them gave.
+            let mut found: Option<Roof> = None;
             let mut kept: Vec<usize> = Vec::new();
             for &k in &shorts {
                 if let Ok(r) = comes_out(&only(&[k]))
                     && enough(&r)
                 {
                     kept.push(k);
-                    found.push(r);
+                    found = Some(r);
                 }
             }
             // With none kept the roof is `none` (it passes its own
             // check), with one it is the roof found for that one.
-            out = Some(match (kept.len(), found.pop()) {
+            out = Some(match (kept.len(), found) {
                 (0, _) => Ok(none),
                 (1, Some(r)) => Ok(r),
                 _ => match comes_out(&only(&kept)) {

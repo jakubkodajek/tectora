@@ -14,7 +14,8 @@ use crate::geom::sets;
 use crate::overlap::{self, Half};
 use crate::predicates::{
     AREA_EPS, BESIDE_EPS, DRAWN_EPS, HEIGHT_EPS, LEVEL_EPS, PARALLEL_EPS, POINT_EPS, SEAM_EPS,
-    SURFACE_EPS, V2, flat, same_direction, same_height, same_point, segment_distance, signed_area,
+    SURFACE_EPS, V2, flat, same_direction, same_height, same_point, segment_distance,
+    segment_within, signed_area,
 };
 use crate::predicates::{BESIDE_EPS_SQ, POINT_EPS_SQ, POINT_EPS_X4, POINT_EPS_X8, POINT_EPS_X16};
 use crate::profile::{Knot, Profile};

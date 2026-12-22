@@ -196,9 +196,23 @@ pub fn segment_distance(p: V2, a: V2, b: V2) -> f64 {
     (p - (a + ab * t)).len()
 }
 
+/// `segment_distance(p, a, b) <= by`, for a `by` well above the least
+/// number: decided by the squares unless the two are within a hundredth of
+/// each other, far more than any rounding.
+pub(crate) fn segment_within(p: V2, a: V2, b: V2, by: f64) -> bool {
+    let (d2, by2) = (segment_distance2(p, a, b), by * by);
+    if d2 <= 0.98 * by2 {
+        true
+    } else if d2 >= 1.02 * by2 {
+        false
+    } else {
+        segment_distance(p, a, b) <= by
+    }
+}
+
 /// `p` lies on the segment `a b`, its ends included.
 pub fn on_segment(p: V2, a: V2, b: V2) -> bool {
-    segment_distance(p, a, b) <= POINT_EPS
+    segment_within(p, a, b, POINT_EPS)
 }
 
 /// The point where the lines `n1·p = k1` and `n2·p = k2` meet; `None` for
