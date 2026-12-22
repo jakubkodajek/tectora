@@ -685,7 +685,22 @@ inside which the walls' roof has a plane of the band (its own, or the
 neighbour's that wraps round its other end), each longer than `DRAWN_EPS`:
 bounded by the squares to the wall line through the ends of each stretch, or
 by the valley with the lower roof where that comes first; no path along the
-band joins it beyond a stretch. In depth it ends at that valley, at its own
+band joins it beyond a stretch. The planes that take part are those of the
+band and, beyond them, each plane that adjoins the one before it just
+inside the wall line at equal height (`SURFACE_EPS`) in a hip, over the
+step to the lower roof: there the two share a line that goes on out over
+the step, so the band goes on to it and the plane beside goes on from it,
+the lower of the two over every point (Fable decision 2026-12-22,
+OPEN-008: mixed roof 2/21/5432, plan twice 0.240625, area 116.730868,
+which withdraws the 0.066987 and 116.412726 of review 67; the wing above
+the ridge, h/2026/2927 and an oracle below). Where the plane beside stands
+lower, behind an upright step, nothing is shared and the band ends square
+at the end of its stretch, in a verge (below, "A lower front that runs
+on"); where the lower roof itself comes up to the plane there, the band
+ends at its valley with that roof. (Two planes that adjoin there in a
+valley do not occur: a valley starts at an inside corner of the walls or
+where the lower roof comes up, and the wall line past the end has neither;
+none on 104,000 generated roofs.) In depth it ends at that valley, at its own
 eave line, or where the lower roof under it ends. What stands behind the band
 decides its width; what lies under it does not end it, be it a gable, a
 half-hip, an eave wall or a hip between two lower faces (in front of a
@@ -1008,6 +1023,29 @@ bands). Where the definition leaves the roof undecided (above), and
 everywhere outside the scope, the result is that construction's, roof or
 refusal: undecided is no new refusal, and the definition's tentative
 figure is never given (`OPEN-008` lists where the two differ).
+
+Gate of that switch against 02ea7375. House-like roofs (20,000): 456 have
+another area, 444 more and 12 less (median 0.25 m², largest 5.25), 43
+other lines only, 2 refused are built (h/2026/9727 and 15667), none built
+is refused; 115 stay refused (0.575 %, before 0.585 %), all of them out of
+the scope. Plates (54,000): 10,305 have another area, 6,711 more and 3,594
+less (median 0.28 m², largest 8.53), 2,948 other lines only; the 6,291
+refused are the same. Mixed roofs (30,000): 2 have more area (0.32 and
+1.32), 2 other lines. On the plates the ridges, hips and valleys of the
+roof without overhangs come out right on 37,670 instead of 37,240 of the
+39,666 with open notches, wrong on 849 instead of 1,279, refused on the
+same 1,147; none went from right to wrong. Every house-like and mixed roof
+that changed, and a sample of 527 plates, is the same in eight poses and
+agrees with the test oracle outside the walls. Of the captured roofs one
+moved, R2_0836 (`OPEN-008`).
+On the roofs of the scope that both constructions build the definition and
+the sweep now give the same roof on 3,789 of 4,313 houses (497 other area,
+27 other lines), 21,881 of 33,154 plates (10,305 and 968) and 181 of 184
+mixed roofs. What the area differs by on the plates: a lower or an upper
+piece the sweep leaves out where two lie over each other (5,606 plates), a
+piece it keeps that rule 1 takes away (3,675), overhang it leaves without
+roof (2,531), another plane over the same plan (1,541), the walls' roof
+itself (357), and strips under 0.02 m² (755); a plate can have several.
 
 The surfaces over `p` are all such planes; plan roofed twice is where there
 are two or more. Nothing else is roof outside the walls: no plane in front
@@ -2427,7 +2465,9 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_over_a_bay_with_a_half_hip_grows_with_its_overhang_to_its_eave_line`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_house_band_runs_across_a_hipped_bay_whose_front_ends_on_the_house_wall_line`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_past_a_lower_front_that_runs_on_is_as_wide_as_the_plane_behind_it`
-- Oracle: `crates/tectora-roof/tests/outside.rs::a_band_past_its_walls_end_from_the_definition_ends_with_its_plane_behind_it_in_a_verge`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_band_past_its_walls_end_goes_on_to_the_hip_it_shares_with_the_plane_beside_it`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_band_of_a_wing_above_the_ridge_goes_on_to_its_hip_with_the_houses_far_plane`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_band_beyond_a_hip_and_a_half_hip_in_its_overhang_agree_with_the_oracle`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_bay_under_the_overhang_beside_it_has_its_own_roof`
 - Oracle: `crates/tectora-roof/tests/outside.rs::roof_is_the_definitions_where_it_is_decided_and_the_sweeps_elsewhere`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_stretch_shorter_than_a_millimetre_is_named_alike_in_every_pose`

@@ -1541,21 +1541,37 @@ fn cheeks_at_a_joint_in_line_from_the_definition_are_named_where_they_are_lower_
 }
 
 /// Mixed roof 2/21/5432: the wall `(10,0)-(10,1)` (eave 4, overhang 0.5,
-/// 60 degrees, plane `4 + (10.5 - x)·tan 60°`) ends at the inside corner
-/// `(10,1)` of a wing `[10,13] x [1,3]`; its band `x` in `[10, 10.5]` goes on
-/// past its end over the wing's south plane `3.5 + (y - 1)·tan 60°` as far
-/// as its plane stands behind `x = 10` (`MODEL-017`, how wide the band is).
-/// There the plane is at `4 + 0.5·tan 60° = 4.866`; the wing's north plane
-/// `6 - y` (eave 3, 45 degrees) is below it from `y = 2 - 0.5·tan 60° =
-/// 1.134` on, up to the wing's ridge `y = (2.5 + tan 60°)/(1 + tan 60°) =
-/// 1.549`. So the band ends at 1.134 in a verge of `0.5 / cos 60° = 1`, all
-/// of it over the wing's roof: plan twice `0.5 x 0.133975 = 0.066987`, and
-/// no `ShedTop` stands in the air on `x = 10`. North of it the north plane's
-/// side on `x = 10` is a verge, `0.415063·√2 = 0.586988`, and under both the
-/// south plane has one `WallValley` from 1 to 1.549, `0.549038 / cos 60° =
-/// 1.098076`.
+/// 60 degrees, plane `B = 4 + (10.5 - x)·t`, `t = tan 60°`) ends at the
+/// inside corner `(10,1)` of a wing `[10,13] x [1,3]`; its band `x` in `[10,
+/// 10.5]` goes on past its end over the wing's south plane `S = 3.5 + (y -
+/// 1)·t`. Behind the wall line `x = 10` its plane stands as far as `y = 2 -
+/// 0.5·t = 1.134`, where the wing's north plane `N = 6 - y` (eave 3, 45
+/// degrees) is level with it: the two share a hip there, so both go on, to
+/// that hip continued `y = 2 - (10.5 - x)·t` (`MODEL-017`; Fable decision
+/// 2026-12-22, OPEN-008; review 67 ended the band square at 1.134).
+///
+/// With `u = 10.5 - x`: `S` comes up to `B` at `y = 1 + 1/(2t) + u` and to
+/// `N` on the wing's ridge `y = r = (2.5 + t)/(1 + t) = 1.549038`; the three
+/// meet at `u0 = (1 - 1/(2t))/(1 + t) = 0.260363`. So over `S` lie `B`,
+/// `min(r - 1, 1/(2t) + u, 1 - u·t)` wide, and beyond the hip `N` up to the ridge.
+/// Plan twice `∫ min(0.549038, 0.288675 + u) du` over 0.5, `0.274519 -
+/// u0²/2 = 0.240625`; `N`'s part of it is the triangle `(0.5 - u0)²·t/2 =
+/// 0.049734`, `B`'s the rest, 0.190891. The band square at 1.134 had
+/// 0.066987 of `B`, area 116.412726: now `116.412726 + (0.190891 -
+/// 0.066987)·2 + 0.049734·√2 = 116.730868`.
+///
+/// Lines: the hip on the overhang, from `(10, 1.134)` to `(10.239637,
+/// 1.549038)`, falls as `N` does, 0.415063: `√(0.239637² + 2·0.415063²) =
+/// 0.634020`; it is one line with its part inside, which starts at `(9.870,
+/// 0.909)` where `N`, `B` and the house's south plane `3.5 + (y + 0.01)·t`
+/// meet. `B` ends on `S` in a valley from `(10.239637, 1.549038)` to
+/// `(10.5, 1.288675)`, `u0·√(2 + 3) = 0.582190`, and at its eave from
+/// there back to the house. The wing's ridge comes in to `x = 10.239637`.
+/// No line is left of `B`'s verge at 1.134 nor of `N`'s on `x = 10` (1 and
+/// 0.586988 m before); under both, `S` has one `WallValley` on `x = 10` from
+/// 1 to `r`, `0.549038 / cos 60° = 1.098076`.
 #[test]
-fn a_band_past_its_walls_end_from_the_definition_ends_with_its_plane_behind_it_in_a_verge() {
+fn a_band_past_its_walls_end_goes_on_to_the_hip_it_shares_with_the_plane_beside_it() {
     let pts = [
         (0.0, 0.0),
         (10.0, 0.0),
@@ -1576,38 +1592,57 @@ fn a_band_past_its_walls_end_from_the_definition_ends_with_its_plane_behind_it_i
         (eave(45.0, 4.0), 0.0),
         (eave(60.0, 3.0), 0.5),
     ];
-    let r = direct("2/21/5432", &pts, &defs);
-    let t60 = 60f64.to_radians().tan();
-    // On x = 10: the corner, the band's end, the wing's ridge.
-    let (c, a, b) = (1.0, 2.0 - 0.5 * t60, (2.5 + t60) / (1.0 + t60));
+    let input = walls(&pts, &defs);
+    let t = 60f64.to_radians().tan();
+    let ridge = (2.5 + t) / (1.0 + t);
+    let u0 = (1.0 - 0.5 / t) / (1.0 + t);
+    let twice = 0.5 * (ridge - 1.0) - 0.5 * u0 * u0;
+    let north = 0.5 * (0.5 - u0).powi(2) * t;
+    let area = 116.412726 + (twice - north - 0.5 * (1.0 - 0.5 * t)) * 2.0 + north * 2f64.sqrt();
     use tectora_roof::LineKind::*;
-    assert!((r.under_overhangs - 0.5 * (a - c)).abs() < 1e-6);
-    assert_eq!(r.length(ShedTop), 0.0, "no band in the air");
-    for (kind, p, q, length, what) in [
-        (VergeRight, (10.0, a), (10.5, a), 1.0, "the band's end"),
-        (
-            VergeLeft,
-            (10.0, a),
-            (10.0, b),
-            0.586988,
-            "the north plane's side",
-        ),
-        (
-            WallValley,
-            (10.0, c),
-            (10.0, b),
-            1.098076,
-            "the south plane's foot",
-        ),
-    ] {
-        assert!(line_between(&r, kind, p, q), "{what}: {kind:?} {p:?}-{q:?}");
-        assert!(
-            r.lines
-                .iter()
-                .any(|l| l.kind == kind && (l.length() - length).abs() < 1e-6),
-            "{what}: {length}"
-        );
+    for (pose, w, _) in eight_poses(&input) {
+        let r = tectora_roof::roof(&w).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        assert!((r.under_overhangs - twice).abs() < 1e-6, "{pose}");
+        assert!((twice - 0.240625).abs() < 1e-6);
+        assert!((r.area() - area).abs() < 2e-6, "{pose}: {}", r.area());
+        assert_eq!(r.length(ShedTop), 0.0, "{pose}: no band in the air");
+        assert_eq!(r.length(VergeOblique), 0.0, "{pose}");
+        for (kind, length) in [
+            (Valley, u0 * 5f64.sqrt()),
+            (WallValley, 2.0 * (ridge - 1.0)),
+        ] {
+            assert!(
+                r.lines
+                    .iter()
+                    .any(|l| l.kind == kind && (l.length() - length).abs() < 1e-6),
+                "{pose}: {kind:?} {length}"
+            );
+        }
+        for gone in [1.0, 0.586988] {
+            assert!(
+                !r.lines.iter().any(|l| {
+                    matches!(l.kind, VergeLeft | VergeRight) && (l.length() - gone).abs() < 1e-5
+                }),
+                "{pose}: a verge of {gone}"
+            );
+        }
     }
+    let r = tectora_roof::roof(&input).unwrap();
+    // The hip is one line from inside the house to the wing's ridge; the
+    // part on the overhang starts on `x = 10`.
+    let hip = r
+        .lines
+        .iter()
+        .find(|l| {
+            l.kind == Hip
+                && [l.a, l.b]
+                    .iter()
+                    .any(|p| (p[0] - (10.5 - u0)).abs() < 1e-6 && (p[1] - ridge).abs() < 1e-6)
+        })
+        .expect("the hip up to the wing's ridge");
+    let part = hip.length() * (0.5 - u0) / (hip.a[0] - hip.b[0]).abs();
+    assert!((part - 0.634020).abs() < 1e-6, "on the overhang {part}");
+    assert!(line_between(&r, WallValley, (10.0, 1.0), (10.0, ridge)));
 }
 
 /// A rectangle 6 x 6 whose every wall is at 3.5 on its wall line, the east
@@ -3429,7 +3464,9 @@ fn a_house_band_runs_across_a_hipped_bay_whose_front_ends_on_the_house_wall_line
 ///
 /// The plane that stands beside the south plane behind `y = 0` is the
 /// front's, 0.9 below it across the upright cheek: the two are not level, so
-/// the band ends square in its verge at `x = 3.1` from the ridge down to its eave
+/// the band does not go on over it as over a hip
+/// (`a_band_past_its_walls_end_goes_on_to_the_hip_it_shares_with_the_plane_beside_it`),
+/// it ends square in its verge at `x = 3.1` from the ridge down to its eave
 /// line, `3.65·√2` in one line.
 ///
 /// The sweep ends the band on the hip, at `x = 2.3` on the band's eave line:
@@ -3475,6 +3512,112 @@ fn a_band_past_a_lower_front_that_runs_on_is_as_wide_as_the_plane_behind_it() {
     ));
     let swept = roof_with(&input, Path::Sweep).unwrap();
     assert!((swept.area() - 78.59 * r2).abs() < 1e-6, "{}", swept.area());
+}
+
+/// A wing higher than the house's ridge: its side's band goes on past the
+/// inside corner, and beyond the hip behind the wall line the plane there
+/// goes on over it (`MODEL-017`; Fable decision 2026-12-22, OPEN-008; the
+/// shape of h/2026/2927, whose pitch is 16 degrees). All at 45 degrees,
+/// overhangs 0.5: the house `[0, 14] x [0, 6]`, eaves 3, ridge `y = 3` at
+/// 6.5; the wing `[5, 9] x [6, 12]`, eaves 7, its side planes `16.5 - x` and
+/// `2.5 + x`, ridge `x = 7` at 9.5.
+///
+/// Behind `x = 9`, `x < 9`, stands the side's plane at 7.5 as far as `y = 4`,
+/// where the south plane `3.5 + y` is level with it (their hip `y = 13 -
+/// x`), and from there that plane as far as it is above the north plane
+/// `9.5 - y` beside it, to `y = 3`. So over the strip `[9, 9.5]` past the wall's
+/// end lie the side's plane from the wall to the hip `y = 13 - x` and the
+/// south plane from there to `y = 3`, the north plane under both, and alike
+/// west.
+///
+/// Plan once `15 x 7 + 5 x 6 = 135`, twice `2 x 0.5 x (3 + 0.5) = 3.5` (the
+/// strip and the side's Front over the house's), area `138.5·√2`. Eaves: the
+/// house `15 + 2 x 7 + 2 x 5.5`, the wing `5 + 2 x 9` (`y` 3.5 to 12.5).
+/// Hips: the house's four `3.5·√3`, the wing's two at its north end and the
+/// two of its sides with the south plane `2.5·√3` each. Ridge: the house's
+/// as far as the wing's eave lines, `2 x 1.5`, and the wing's from 6 to 10.
+/// The south plane's ends on `x` 4.5 and 9.5 from `y = 3` to 3.5 are verges;
+/// the north plane ends in a wall valley on the wing's walls and their
+/// lines, `y` 6.5 to 3.
+#[test]
+fn a_band_of_a_wing_above_the_ridge_goes_on_to_its_hip_with_the_houses_far_plane() {
+    let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
+    let pts = [
+        (0.0, 0.0),
+        (14.0, 0.0),
+        (14.0, 6.0),
+        (9.0, 6.0),
+        (9.0, 12.0),
+        (5.0, 12.0),
+        (5.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let defs: Vec<(Profile, f64)> = [3.0, 3.0, 3.0, 7.0, 7.0, 7.0, 3.0, 3.0]
+        .iter()
+        .map(|&e| (eave(45.0, e), 0.5))
+        .collect();
+    let input = walls(&pts, &defs);
+    let want = [
+        ("Eave", 63.0),
+        ("Hip", 24.0 * r3),
+        ("Ridge", 7.0),
+        ("VergeLeft", 0.5 * r2),
+        ("VergeRight", 0.5 * r2),
+        ("WallValley", 7.0 * r2),
+    ];
+    for path in [None, Some(tectora_roof::testing::Path::Direct)] {
+        gives_in_every_pose("high wing", &input, path, 138.5 * r2, 3.5, &want);
+    }
+}
+
+/// The wing above the ridge of the test above and the house of
+/// `a_half_hip_only_in_its_overhang_is_the_lowest_plane_there_and_goes_on_through_its_ends`
+/// against the test oracle, with the walls' roof in closed form: the house
+/// `min(3.5 + y, 9.5 - y, 3.5 + x, 17.5 - x)` beside the wing and `min(3.5 +
+/// y, 16.5 - x, 2.5 + x, 19.5 - y)` in its width; the half-hips' house
+/// `min(3.5 + y, 9.5 - y)`, whose half-hips at 6.25 no wall line carries.
+#[test]
+fn a_band_beyond_a_hip_and_a_half_hip_in_its_overhang_agree_with_the_oracle() {
+    let pts = [
+        (0.0, 0.0),
+        (14.0, 0.0),
+        (14.0, 6.0),
+        (9.0, 6.0),
+        (9.0, 12.0),
+        (5.0, 12.0),
+        (5.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let defs = [3.0, 3.0, 3.0, 7.0, 7.0, 7.0, 3.0, 3.0].map(|e| (eave(45.0, e), 0.5));
+    let wing = walls(&pts, &defs);
+    let tips = [3.0, 6.25, 3.0, 6.25].map(|e| (eave(45.0, e), 0.5));
+    let mut tips = walls(&rect(10.0, 6.0), &tips);
+    tips[1].eave_wall = false;
+    tips[3].eave_wall = false;
+    type Height = fn((f64, f64)) -> f64;
+    let over_wing: Height = |(x, y)| {
+        if (5.0..9.0).contains(&x) {
+            (3.5 + y).min(16.5 - x).min(2.5 + x).min(19.5 - y)
+        } else {
+            (3.5 + y).min(9.5 - y).min(3.5 + x).min(17.5 - x)
+        }
+    };
+    let over_tips: Height = |(_, y)| (3.5 + y).min(9.5 - y);
+    for (name, input, h) in [
+        ("wing above the ridge", wing, over_wing),
+        ("half-hip in its overhang", tips, over_tips),
+    ] {
+        let r = tectora_roof::roof(&input).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        let ws = outside::walls(&input);
+        let behind = |i: usize, p: (f64, f64)| (ws[i].z(p) - h(p)).abs() < 1e-7;
+        let diff = outside::differences(&input, &r, &behind, 0.1, 2e-5);
+        assert!(
+            diff.is_empty(),
+            "{name}: {} grid points differ outside the walls, first {:?}",
+            diff.len(),
+            &diff[..diff.len().min(4)]
+        );
+    }
 }
 
 /// h/2026/4539 and 8918: where a side outside the walls is cut twice within

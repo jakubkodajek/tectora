@@ -319,7 +319,8 @@ fn stands_in(ws: &[W], g: usize, i: usize, end: usize) -> bool {
 }
 
 /// A stretch of the line of wall `i` past its end `end`, from `lo` to `hi`
-/// past it, 2 mm inside which the walls' roof has a plane of a band.
+/// past it, 2 mm inside which the walls' roof has planes that are a band's or
+/// go on from a band's over hips there.
 struct Behind {
     i: usize,
     end: usize,
@@ -329,8 +330,10 @@ struct Behind {
 }
 
 /// The stretches behind every band carried past an end that is an inside
-/// corner, found in steps of 1 cm: where the plane there is the wall's own or
-/// that of its neighbour round its other end.
+/// corner, found in steps of 1 cm: runs of adjoining planes, each level with
+/// the one before it where they meet and falling away beyond it (a hip), the
+/// roof in front of the wall line below them, one plane of the run being the
+/// wall's own or that of its neighbour round its other end.
 fn stretches_behind(
     ws: &[W],
     pts: &[(f64, f64)],
@@ -378,7 +381,7 @@ fn stretches_behind(
                 if t > far + 1.0 {
                     break;
                 }
-                let x = at(t, 2e-3);
+                let (x, front) = (at(t, 2e-3), at(t, -2e-3));
                 let Some((z, j)) = lowest(x).filter(|_| inside(pts, x)) else {
                     break;
                 };
@@ -386,7 +389,13 @@ fn stretches_behind(
                     .iter()
                     .flatten()
                     .any(|&m| behind(m, x) && ws[m].z(x) - z <= TZ);
-                if last != Some(j) {
+                // Where the lower roof in front comes up to it nothing goes
+                // on past the hip there.
+                let met = inside(pts, front) && lowest(front).is_none_or(|(y, _)| y > z - 1e-2);
+                let hip = last.is_some_and(|l| {
+                    l == j || ((ws[l].z(x) - z).abs() <= 0.03 && ws[l].z(x) >= z - TZ && !met)
+                });
+                if !hip {
                     close(&mut run);
                 }
                 let (b, has) = run.get_or_insert_with(|| {
@@ -423,7 +432,9 @@ fn stretches_behind(
 /// candidates in front of a wall that stands in the band. It is the lower end
 /// of a face of the walls' roof: only where 2 mm inside p's foot on the
 /// band's wall line `behind` names a plane of the band, up to the next wall
-/// on that line. Round the wall's other end, an outside corner, the lower of the
+/// on that line. Beyond a hip there, where the lower roof does not come up to
+/// it, the plane beside goes on in the same way (Fable decision 2026-12-22,
+/// OPEN-008). Round the wall's other end, an outside corner, the lower of the
 /// planes is the one over it.
 fn carried(
     ws: &[W],
