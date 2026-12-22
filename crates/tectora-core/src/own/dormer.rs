@@ -168,34 +168,8 @@ pub(super) struct Reach {
 /// overhang of the dormer's front. A line beside the building, never over
 /// it, has no roof.
 pub(super) fn dormer_reach(d: &Dormer, loops: &[&[V2]]) -> Result<Reach, OwnError> {
+    let run = dormer_run(d)?;
     let n = d.edges.len();
-    if n < 2 {
-        return Err(OwnError::NotCovered("a dormer with fewer than two walls"));
-    }
-    let end_of = |i: usize| d.edges.get(i + 1).map_or(d.end, |e| e.start);
-    let direction = |i: usize| -> Option<V2> {
-        let (s, e) = (d.edges[i].start, end_of(i));
-        let (dx, dy) = (e.x - s.x, e.y - s.y);
-        let len = dx.hypot(dy);
-        if len > MARKER_EPS {
-            Some(V2::new(dx / len, dy / len))
-        } else {
-            let a = d.edges[i].direction_rad?;
-            Some(V2::new(a.cos(), a.sin()))
-        }
-    };
-    let (Some(first), Some(last)) = (direction(0), direction(n - 1)) else {
-        return Err(OwnError::NotCovered("a dormer cheek without a direction"));
-    };
-    let (f, l) = (end_of(0), d.edges[n - 1].start);
-    let run = Run {
-        f: V2::new(f.x, f.y),
-        l: V2::new(l.x, l.y),
-        d0: -first,
-        d1: last,
-        out0: (-first).left(),
-        out1: -last.left(),
-    };
     // The lines cover the plan once where `(a + t e) x (d0 + s e)`, linear
     // in `s` and `t`, is positive: from the front at least to where the
     // cheeks would meet.
@@ -219,110 +193,9 @@ pub(super) fn dormer_reach(d: &Dormer, loops: &[&[V2]]) -> Result<Reach, OwnErro
         .iter()
         .flat_map(|o| (0..o.len()).map(move |i| (o[i], o[(i + 1) % o.len()])))
         .collect();
-    // Within the roof's plan: inside the outline and in no courtyard.
-    let within = |p: V2| {
-        crate::work::tick(sides.len());
-        sides.iter().fold(false, |inside, &(a, b)| {
-            if (a.y > p.y) != (b.y > p.y) && a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x) > p.x {
-                !inside
-            } else {
-                inside
-            }
-        })
-    };
-    // How far along `dir` from `at` the line crosses the line of side
-    // `i`, and where along that side.
-    let crossing = |at: V2, dir: V2, i: usize| -> Option<(f64, f64)> {
-        let (p, q) = sides[i];
-        let side = q - p;
-        let den = dir.cross(side);
-        if den.abs() <= CROSS_EPS * side.len() * dir.len() {
-            return None;
-        }
-        Some(((p - at).cross(side) / den, (p - at).cross(dir) / den))
-    };
-    // Along a line from its foot: the side it enters the plan by, if its
-    // foot lies outside, and the side it leaves by.
-    let walk = |at: V2, dir: V2| -> Option<(Option<usize>, usize)> {
-        crate::work::tick(sides.len());
-        let mut ts: Vec<(f64, usize)> = (0..sides.len())
-            .filter_map(|i| {
-                let (t, s) = crossing(at, dir, i)?;
-                ((-NOISE_EPS..=1.0 + NOISE_EPS).contains(&s) && t > MARKER_EPS).then_some((t, i))
-            })
-            .collect();
-        ts.sort_by(|a, b| a.0.total_cmp(&b.0));
-        ts.dedup_by(|a, b| (a.0 - b.0).abs() <= MARKER_EPS);
-        let first = ts.first().map_or(2.0, |c| c.0);
-        let mut inside = within(at + dir * (first / 2.0));
-        let from_front = inside;
-        let mut entry = None;
-        for (k, &(t, i)) in ts.iter().enumerate() {
-            let next = ts.get(k + 1).map_or(t + 1.0, |c| c.0);
-            let after = within(at + dir * ((t + next) / 2.0));
-            if !inside && after && entry.is_none() {
-                entry = Some(i);
-            }
-            if inside && !after {
-                return Some(((!from_front).then_some(entry).flatten(), i));
-            }
-            inside = after;
-        }
-        None
-    };
-    // Where the line that runs over the building may change: the lines
-    // through the corners of the plan and through the points where the
-    // front's line crosses a side, the cheeks and the ends of the overhangs
-    // (with a metre to spare).
-    let s_lo = -(1.0 + d.edges[0].overhang.max(0.0));
-    let s_hi = 2.0 + d.edges[n - 1].overhang.max(0.0);
-    let mut breaks = vec![s_lo, 0.0, 1.0, s_hi];
-    let mut more = Vec::new();
-    for &(p, q) in &sides {
-        crate::work::tick(4);
-        run.through(p, &mut more);
-        let side = q - p;
-        for (o, w, s0, ds, up_to) in [
-            (run.f, run.out0, 0.0, -1.0, f64::INFINITY),
-            (run.f, a, 0.0, 1.0, 1.0),
-            (run.l, run.out1, 1.0, 1.0, f64::INFINITY),
-        ] {
-            let den = w.cross(side);
-            if den.abs() <= CROSS_EPS * w.len() * side.len() {
-                continue;
-            }
-            let (u, v) = ((p - o).cross(side) / den, (p - o).cross(w) / den);
-            if (0.0..=1.0).contains(&v) && (0.0..=up_to).contains(&u) {
-                more.push(s0 + ds * u);
-            }
-        }
-    }
-    breaks.extend(
-        more.into_iter()
-            .filter(|s| s.is_finite() && *s > s_lo && *s < s_hi),
-    );
-    breaks.sort_by(f64::total_cmp);
-    breaks.dedup_by(|a, b| (*a - *b).abs() <= NOISE_EPS);
-    // Between two breaks each line leaves the plan by one side (and enters
-    // it by one): how far along at each end of the stretch.
-    type Ends = [f64; 2];
-    // A stretch's ends, and over the building where its lines enter the
-    // outline (none from the front) and leave it.
-    type Stretch = (Ends, Option<(Option<Ends>, Ends)>);
-    let mut stretches: Vec<Stretch> = Vec::new();
-    for w in breaks.windows(2) {
-        let m = (w[0] + w[1]) / 2.0;
-        let along = |s: f64, i: usize| crossing(run.foot(s), run.dir(s), i).map(|c| c.0);
-        let over = walk(run.foot(m), run.dir(m)).and_then(|(entry, exit)| {
-            let t = [along(w[0], exit)?.min(t_hi), along(w[1], exit)?.min(t_hi)];
-            let entry = match entry {
-                Some(i) => Some([along(w[0], i)?, along(w[1], i)?]),
-                None => None,
-            };
-            Some((entry, t))
-        });
-        stretches.push(([w[0], w[1]], over));
-    }
+    let plan = Sides { sides };
+    let breaks = run_breaks(&run, a, d, &plan.sides);
+    let stretches = stretches_over(&run, &breaks, &plan, t_hi);
     if !stretches
         .iter()
         .any(|(s, over)| over.is_some() && s[0] < 1.0 && s[1] > 0.0)
@@ -353,6 +226,207 @@ pub(super) fn dormer_reach(d: &Dormer, loops: &[&[V2]]) -> Result<Reach, OwnErro
         .iter()
         .map(|e| e.overhang.max(0.0))
         .fold(0.0, f64::max);
+    let (keep, deepest) = kept_plan(&run, &stretches, far, front_overhang);
+    // The walls run back to a metre behind the deepest line.
+    let t_back = (deepest + 1.0).min(t_hi);
+    if t_back.is_nan() || t_back <= 0.0 {
+        return Err(OwnError::NotCovered(
+            "a dormer whose cheeks do not run over the eave outline of its building",
+        ));
+    }
+    let to_point = |p: V2| Point2::new(p.x, p.y);
+    let along = along_outline(&run, &stretches);
+    let beside = stretches
+        .iter()
+        .filter(|(_, over)| over.is_none())
+        .map(|(s, _)| (s[1].min(1.0) - s[0].max(0.0)).max(0.0))
+        .sum::<f64>()
+        * (run.l - run.f).len();
+    Ok(Reach {
+        back: vec![to_point(run.at(1.0, t_back)), to_point(run.at(0.0, t_back))],
+        keep,
+        along,
+        beside,
+    })
+}
+
+/// The [`Run`] of the dormer `d`'s lines.
+fn dormer_run(d: &Dormer) -> Result<Run, OwnError> {
+    let n = d.edges.len();
+    if n < 2 {
+        return Err(OwnError::NotCovered("a dormer with fewer than two walls"));
+    }
+    let end_of = |i: usize| d.edges.get(i + 1).map_or(d.end, |e| e.start);
+    let direction = |i: usize| -> Option<V2> {
+        let (s, e) = (d.edges[i].start, end_of(i));
+        let (dx, dy) = (e.x - s.x, e.y - s.y);
+        let len = dx.hypot(dy);
+        if len > MARKER_EPS {
+            Some(V2::new(dx / len, dy / len))
+        } else {
+            let a = d.edges[i].direction_rad?;
+            Some(V2::new(a.cos(), a.sin()))
+        }
+    };
+    let (Some(first), Some(last)) = (direction(0), direction(n - 1)) else {
+        return Err(OwnError::NotCovered("a dormer cheek without a direction"));
+    };
+    let (f, l) = (end_of(0), d.edges[n - 1].start);
+    let run = Run {
+        f: V2::new(f.x, f.y),
+        l: V2::new(l.x, l.y),
+        d0: -first,
+        d1: last,
+        out0: (-first).left(),
+        out1: -last.left(),
+    };
+    Ok(run)
+}
+
+/// The sides of a building's eave outline and of the courtyards its
+/// overhangs close, as a dormer's lines cross them.
+struct Sides {
+    sides: Vec<(V2, V2)>,
+}
+
+impl Sides {
+    // Within the roof's plan: inside the outline and in no courtyard.
+    fn within(&self, p: V2) -> bool {
+        let sides = &self.sides;
+        crate::work::tick(sides.len());
+        sides.iter().fold(false, |inside, &(a, b)| {
+            if (a.y > p.y) != (b.y > p.y) && a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x) > p.x {
+                !inside
+            } else {
+                inside
+            }
+        })
+    }
+
+    // How far along `dir` from `at` the line crosses the line of side
+    // `i`, and where along that side.
+    fn crossing(&self, at: V2, dir: V2, i: usize) -> Option<(f64, f64)> {
+        let sides = &self.sides;
+        let (p, q) = sides[i];
+        let side = q - p;
+        let den = dir.cross(side);
+        if den.abs() <= CROSS_EPS * side.len() * dir.len() {
+            return None;
+        }
+        Some(((p - at).cross(side) / den, (p - at).cross(dir) / den))
+    }
+
+    // Along a line from its foot: the side it enters the plan by, if its
+    // foot lies outside, and the side it leaves by.
+    fn walk(&self, at: V2, dir: V2) -> Option<(Option<usize>, usize)> {
+        let sides = &self.sides;
+        let crossing = |at: V2, dir: V2, i: usize| self.crossing(at, dir, i);
+        let within = |p: V2| self.within(p);
+        crate::work::tick(sides.len());
+        let mut ts: Vec<(f64, usize)> = (0..sides.len())
+            .filter_map(|i| {
+                let (t, s) = crossing(at, dir, i)?;
+                ((-NOISE_EPS..=1.0 + NOISE_EPS).contains(&s) && t > MARKER_EPS).then_some((t, i))
+            })
+            .collect();
+        ts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        ts.dedup_by(|a, b| (a.0 - b.0).abs() <= MARKER_EPS);
+        let first = ts.first().map_or(2.0, |c| c.0);
+        let mut inside = within(at + dir * (first / 2.0));
+        let from_front = inside;
+        let mut entry = None;
+        for (k, &(t, i)) in ts.iter().enumerate() {
+            let next = ts.get(k + 1).map_or(t + 1.0, |c| c.0);
+            let after = within(at + dir * ((t + next) / 2.0));
+            if !inside && after && entry.is_none() {
+                entry = Some(i);
+            }
+            if inside && !after {
+                return Some(((!from_front).then_some(entry).flatten(), i));
+            }
+            inside = after;
+        }
+        None
+    }
+}
+
+// Where the line that runs over the building may change: the lines
+// through the corners of the plan and through the points where the
+// front's line crosses a side, the cheeks and the ends of the overhangs
+// (with a metre to spare).
+fn run_breaks(run: &Run, a: V2, d: &Dormer, sides: &[(V2, V2)]) -> Vec<f64> {
+    let n = d.edges.len();
+    let s_lo = -(1.0 + d.edges[0].overhang.max(0.0));
+    let s_hi = 2.0 + d.edges[n - 1].overhang.max(0.0);
+    let mut breaks = vec![s_lo, 0.0, 1.0, s_hi];
+    let mut more = Vec::new();
+    for &(p, q) in sides {
+        crate::work::tick(4);
+        run.through(p, &mut more);
+        let side = q - p;
+        for (o, w, s0, ds, up_to) in [
+            (run.f, run.out0, 0.0, -1.0, f64::INFINITY),
+            (run.f, a, 0.0, 1.0, 1.0),
+            (run.l, run.out1, 1.0, 1.0, f64::INFINITY),
+        ] {
+            let den = w.cross(side);
+            if den.abs() <= CROSS_EPS * w.len() * side.len() {
+                continue;
+            }
+            let (u, v) = ((p - o).cross(side) / den, (p - o).cross(w) / den);
+            if (0.0..=1.0).contains(&v) && (0.0..=up_to).contains(&u) {
+                more.push(s0 + ds * u);
+            }
+        }
+    }
+    breaks.extend(
+        more.into_iter()
+            .filter(|s| s.is_finite() && *s > s_lo && *s < s_hi),
+    );
+    breaks.sort_by(f64::total_cmp);
+    breaks.dedup_by(|a, b| (*a - *b).abs() <= NOISE_EPS);
+    breaks
+}
+
+// Between two breaks each line leaves the plan by one side (and enters
+// it by one): how far along at each end of the stretch.
+type Ends = [f64; 2];
+// A stretch's ends, and over the building where its lines enter the
+// outline (none from the front) and leave it.
+type Stretch = (Ends, Option<(Option<Ends>, Ends)>);
+
+/// The stretches of the run between its `breaks`, each with where its
+/// lines enter and leave the plan, up to `t_hi`.
+fn stretches_over(run: &Run, breaks: &[f64], plan: &Sides, t_hi: f64) -> Vec<Stretch> {
+    let crossing = |at: V2, dir: V2, i: usize| plan.crossing(at, dir, i);
+    let walk = |at: V2, dir: V2| plan.walk(at, dir);
+    let mut stretches: Vec<Stretch> = Vec::new();
+    for w in breaks.windows(2) {
+        let m = (w[0] + w[1]) / 2.0;
+        let along = |s: f64, i: usize| crossing(run.foot(s), run.dir(s), i).map(|c| c.0);
+        let over = walk(run.foot(m), run.dir(m)).and_then(|(entry, exit)| {
+            let t = [along(w[0], exit)?.min(t_hi), along(w[1], exit)?.min(t_hi)];
+            let entry = match entry {
+                Some(i) => Some([along(w[0], i)?, along(w[1], i)?]),
+                None => None,
+            };
+            Some((entry, t))
+        });
+        stretches.push(([w[0], w[1]], over));
+    }
+    stretches
+}
+
+/// The plan the dormer's roof is kept in, each outline counter-clockwise,
+/// from `far` ahead of the front (or the overhang of the front,
+/// `front_overhang`, before where a line comes over the building), and
+/// how deep the deepest line runs.
+fn kept_plan(
+    run: &Run,
+    stretches: &[Stretch],
+    far: f64,
+    front_overhang: f64,
+) -> (Vec<Vec<V2>>, f64) {
     let mut keep = Vec::new();
     let (mut front, mut back) = (Vec::new(), Vec::new());
     let mut deepest = f64::NEG_INFINITY;
@@ -370,7 +444,7 @@ pub(super) fn dormer_reach(d: &Dormer, loops: &[&[V2]]) -> Result<Reach, OwnErro
     };
     // The start and the end of the last line of the stretch before.
     let mut before: Option<(f64, f64)> = None;
-    for (s, over) in &stretches {
+    for (s, over) in stretches {
         match over {
             Some((entry, t)) => {
                 deepest = deepest.max(t[0]).max(t[1]);
@@ -397,19 +471,18 @@ pub(super) fn dormer_reach(d: &Dormer, loops: &[&[V2]]) -> Result<Reach, OwnErro
         }
     }
     flush(&mut front, &mut back);
-    // The walls run back to a metre behind the deepest line.
-    let t_back = (deepest + 1.0).min(t_hi);
-    if t_back.is_nan() || t_back <= 0.0 {
-        return Err(OwnError::NotCovered(
-            "a dormer whose cheeks do not run over the eave outline of its building",
-        ));
-    }
+    (keep, deepest)
+}
+
+/// Where every line between the cheeks runs from the front over the
+/// building (see [`Reach::along`]).
+fn along_outline(run: &Run, stretches: &[Stretch]) -> Option<Vec<Point2>> {
     let to_point = |p: V2| Point2::new(p.x, p.y);
     let between: Vec<&Stretch> = stretches
         .iter()
         .filter(|(s, _)| s[0] >= 0.0 && s[1] <= 1.0)
         .collect();
-    let along = between
+    between
         .iter()
         .all(|(_, over)| over.is_some_and(|(entry, _)| entry.is_none()))
         .then(|| {
@@ -436,19 +509,7 @@ pub(super) fn dormer_reach(d: &Dormer, loops: &[&[V2]]) -> Result<Reach, OwnErro
             }
             chain
         })
-        .filter(|chain| chain.len() >= 2);
-    let beside = stretches
-        .iter()
-        .filter(|(_, over)| over.is_none())
-        .map(|(s, _)| (s[1].min(1.0) - s[0].max(0.0)).max(0.0))
-        .sum::<f64>()
-        * (run.l - run.f).len();
-    Ok(Reach {
-        back: vec![to_point(run.at(1.0, t_back)), to_point(run.at(0.0, t_back))],
-        keep,
-        along,
-        beside,
-    })
+        .filter(|chain| chain.len() >= 2)
 }
 
 /// Whether `p` lies in one of the polygons `keep` or on its border.
