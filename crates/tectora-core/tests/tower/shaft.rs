@@ -635,3 +635,43 @@ mod with_preset_tiers {
         assert!(!kinds(&b).contains("objects_overlap"), "{}", kinds(&b));
     }
 }
+
+/// A tower standing on the ridge with its base under it is named with how
+/// far the ridge stands above its base, by both cores: the ridge of a
+/// gable house 10 by 8 m at 40 degrees with overhangs of 0.5 m (eave 3 m
+/// at the overhang's edge) is 3 + 4.5 tan 40 m high. The own core's two planes meet on the ridge to a
+/// float's noise, so the tower's axis lies on neither of them by the
+/// plan test alone (found running the MCP tests by the own core).
+#[test]
+fn a_tower_on_the_ridge_is_named_with_the_ridge_above_its_base_by_both_cores() {
+    use tectora_core::calc::{Engine, generate_project_with};
+    use tectora_core::check::WarningKind;
+    let mut p = support::rect(
+        10.0,
+        8.0,
+        [
+            (40.0, 3.0, 0.5),
+            (90.0, 3.0, 0.5),
+            (40.0, 3.0, 0.5),
+            (90.0, 3.0, 0.5),
+        ],
+    );
+    p.towers
+        .push(Tower::pyramid(Point2::new(5.0, 4.0), 1.0, 4.0, 1.0));
+    let want = 3.0 + 4.5 * support::tan(40.0) - 4.0;
+    for engine in [Engine::Port, Engine::Own] {
+        let geos = generate_project_with(&p, engine);
+        assert_eq!(geos[0].calculated_by, engine);
+        let w = geos[0]
+            .warnings
+            .iter()
+            .find(|w| w.kind == WarningKind::TowerBaseBelowRoof)
+            .unwrap_or_else(|| panic!("{engine:?}: {:?}", geos[0].warnings));
+        // The port's figures are float32.
+        assert!(
+            (w.value - want).abs() < 1e-5,
+            "{engine:?}: {} vs {want}",
+            w.value
+        );
+    }
+}
