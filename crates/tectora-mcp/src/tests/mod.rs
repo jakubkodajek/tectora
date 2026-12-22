@@ -118,10 +118,6 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
         "own_consumers::the_tools_follow_the_engine_of_their_thread",
         "compares the shipping engine with the own core itself",
     ),
-    (
-        "session::two_checkers_starting_at_once_get_exactly_one_check",
-        "its servers run on threads it starts, which calculate by the shipping engine",
-    ),
 ];
 
 /// The files of the tests, their source and the tests they run by the own

@@ -1890,6 +1890,7 @@ fn a_second_chat_of_the_same_app_waits_before_it_cancels() {
 // The tests of this file once more with every calculation of their thread
 // by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
 by_the_own_core!(
+    two_checkers_starting_at_once_get_exactly_one_check,
     start_check_returns_the_handle_round_brief_checklist_and_blind_readings,
     a_second_start_check_is_refused_check_open,
     every_write_tool_on_a_job_under_check_is_refused_check_open,

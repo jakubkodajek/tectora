@@ -1027,10 +1027,6 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
         "the port path's retry budget and its warning RetriesSkipped (DEP-005); goes with the port",
     ),
     (
-        "a_house_keeps_its_roof_when_its_own_try_carries_only_its_own_dormers",
-        "the port path's retry budget (DEP-005); goes with the port",
-    ),
-    (
         "a_failing_house_joined_to_a_neighbour_puts_no_dormer_off_its_roof",
         "the house fails only by the port's retry budget (DEP-005); a building the own core refuses with its dormers is own_left_out.rs::a_dormer_of_a_left_out_building_is_left_out_with_it",
     ),
@@ -1039,6 +1035,7 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
 // The tests of this file once more by Tectora's own core
 // (`support::by_engine`); see `by_the_own_core!`.
 by_the_own_core!(
+    a_house_keeps_its_roof_when_its_own_try_carries_only_its_own_dormers,
     a_lean_to_with_its_gables_above_the_eave_is_calculated_at_the_eave,
     a_lean_to_with_high_gables_against_the_house_calculates_joined,
     a_roof_that_closes_keeps_its_high_gables,
