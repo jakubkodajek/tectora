@@ -1052,8 +1052,8 @@ two differ): the definition's construction stops as soon as it knows that
 it leaves the roof undecided, so that no failure of a figure never given
 stands in for the reason. In the second a roof is given only where that construction's
 passes its own checks; where both fail, its refusal is. Every other failure
-of the definition's (its bound on pieces, a refusal of the walls' roof, a
-budget used up, a number not finite, an internal contradiction) is named
+of the definition's (its bound on pieces, a refusal of the walls' roof,
+that of its own check included, a budget used up, a number not finite, an internal contradiction) is named
 and that construction is not asked. The bound of the calculation
 (`MODEL-014`, `work`) runs over both constructions together. On 104,000
 generated roofs the definition fails only by leaving a roof undecided (math

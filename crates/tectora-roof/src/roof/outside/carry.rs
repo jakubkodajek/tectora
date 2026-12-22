@@ -127,7 +127,10 @@ pub(super) type Built = (Roof, Vec<Piece>, Vec<(Piece, f64)>);
 /// over the walls' roof and its continuation in front of a gable, with the
 /// eave of the wall whose band each is.
 pub(super) fn built(groups: &[Group], lead: &[usize], doubt: Doubt) -> Result<Built, RoofError> {
-    let w = walls_roof(groups, lead)?;
+    let w = walls_roof(groups, lead).map_err(|e| match e {
+        RoofError::Unsound { cover, outline } => RoofError::WallsUnsound { cover, outline },
+        e => e,
+    })?;
     let runs = runs_of(groups);
     let (gables, by_faces) = gable_cells(groups, &w, &runs, doubt)?;
     let mut cs = cells(groups, &runs, &by_faces);

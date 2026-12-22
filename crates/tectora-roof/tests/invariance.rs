@@ -86,6 +86,7 @@ fn name(e: &RoofError) -> &'static str {
         RoofError::NotFinite => "not finite",
         RoofError::Internal(_) => "internal",
         RoofError::Unsound { .. } => "unsound",
+        RoofError::WallsUnsound { .. } => "walls unsound",
     }
 }
 

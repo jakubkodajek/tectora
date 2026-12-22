@@ -2432,8 +2432,10 @@ fn a_band_on_the_hip_of_a_plane_shared_by_two_parallel_walls_is_named_alike_in_e
 }
 
 /// MODEL-017, scope: a plate with a bump whose eaves differ by `1e-9·i`
-/// fails the self-check of the definition's roof and that of the sweep's
-/// too. Neither roof is given: `roof` refuses it as the sweep does.
+/// fails the self-check of the sweep's roof, and that of the roof of the
+/// walls without their overhangs, from which the definition starts, too (its
+/// outline is the walls' plan, `8 * 6 + 3 * 0.25 = 48.75`). No roof is
+/// given: `roof` refuses it by the failure of the walls' roof.
 #[test]
 fn a_roof_that_fails_the_self_check_of_both_constructions_is_refused() {
     let p = [
@@ -2456,12 +2458,16 @@ fn a_roof_that_fails_the_self_check_of_both_constructions_is_refused() {
     );
     let direct = tectora_roof::testing::roof_with(&input, tectora_roof::testing::Path::Direct);
     assert!(
-        matches!(direct, Err(tectora_roof::RoofError::Unsound { .. })),
+        matches!(
+            direct,
+            Err(tectora_roof::RoofError::WallsUnsound { cover, outline })
+                if (outline - 48.75).abs() < 1e-6 && cover < outline
+        ),
         "the definition gives {direct:?}"
     );
     assert_eq!(
         format!("{:?}", tectora_roof::roof(&input)),
-        format!("{sweep:?}")
+        format!("{direct:?}")
     );
 }
 
@@ -4089,6 +4095,11 @@ fn roof_is_the_definitions_where_it_is_decided_and_the_sweeps_elsewhere() {
         RoofError::Budget,
         RoofError::NotFinite,
         RoofError::Internal("text"),
+        // The roof of the walls the definition starts from, not its own.
+        RoofError::WallsUnsound {
+            cover: 1.0,
+            outline: 2.0,
+        },
     ] {
         let got = answer(Err(why.clone()), || panic!("the sweep is asked"));
         assert_eq!(got, Err(why));

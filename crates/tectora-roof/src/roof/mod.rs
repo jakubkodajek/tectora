@@ -221,6 +221,11 @@ pub enum RoofError {
     /// The result failed the self-check: the planes cover `cover` m² of an
     /// eave outline of `outline` m².
     Unsound { cover: f64, outline: f64 },
+    /// As `Unsound`, for the roof of the walls without their overhangs from
+    /// which the definition builds the roof outside them (`MODEL-017`): a
+    /// refusal of the walls' roof, which is named, not a failed check of the
+    /// roof the definition builds.
+    WallsUnsound { cover: f64, outline: f64 },
 }
 
 impl From<SweepError> for RoofError {
