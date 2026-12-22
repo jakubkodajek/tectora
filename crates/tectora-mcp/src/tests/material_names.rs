@@ -6,8 +6,10 @@ use tectora_core::store::{Store, now_ms};
 use crate::Server;
 
 fn server() -> Server {
+    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!(
-        "tectora-mcp-materials-{}-{}",
+        "tectora-mcp-materials-{}-{}-{n}",
         now_ms(),
         std::process::id()
     ));
