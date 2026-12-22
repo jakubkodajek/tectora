@@ -271,7 +271,7 @@ fn direct_gives(name: &str, pts: &[(f64, f64)], over: &[f64], area: f64, twice: 
     );
 }
 
-/// Generated plate 1/1/2970 (decided figure of `MODEL-017`): 116.608980,
+/// Generated plate 1/1/2970 (decided figure of `MODEL-017`): 116.608979,
 /// 0.13 roofed twice.
 #[test]
 fn plate_2970_from_the_definition_has_the_decided_figures() {
@@ -3516,6 +3516,53 @@ fn a_band_past_a_lower_front_that_runs_on_is_as_wide_as_the_plane_behind_it() {
     ));
     let swept = roof_with(&input, Path::Sweep).unwrap();
     assert!((swept.area() - 78.59 * r2).abs() < 1e-6, "{}", swept.area());
+}
+
+/// h/2026/208: every wall at 73 degrees with a break 2.4 above its eave to
+/// 52, overhang 0.9; a house with eaves at 4.8 and a hipped bay `[9.9, 10.2]
+/// x [2.5, 5.55]` with eaves at 5.35 and no overhang at its south side. The
+/// band of the house's east wall goes on past `y = 2.5` in front of the bay,
+/// over the triangle `(10.2, 2.5) (10.63185, 2.5) (10.2, 2.93185)`, where it
+/// takes the place of the bay's south plane (rule 1: its eave is lower), so
+/// the 0.0932 there are roofed once. Roofed twice is the east plane under
+/// the bay's north side: with `a = 2.4/tan 73 = 0.733754` and the valley of
+/// the two at `x = 10.8 - 0.55/tan 73 = 10.631848` on the eave line, below
+/// the break `0.9·a - (a - 0.168152)²/2 = 0.500426`; above it the
+/// quadrilateral from `y = 5.55` to the valley, `(9.470290, 5.55) (10.066246,
+/// 5.55) (10.066246, 5.884398) (9.636539, 5.716246)`, 0.121385.
+#[test]
+fn a_band_in_the_place_of_a_bays_side_is_counted_once() {
+    let pts = [
+        (0.0, 0.0),
+        (9.9, 0.0),
+        (9.9, 2.5),
+        (10.2, 2.5),
+        (10.2, 5.55),
+        (9.9, 5.55),
+        (9.9, 8.0),
+        (0.0, 8.0),
+    ];
+    let main = || broken(73.0, 4.8, &[(7.2, 52.0)]);
+    let bay = || broken(73.0, 5.35, &[(7.75, 52.0)]);
+    let defs = [
+        (main(), 0.9),
+        (main(), 0.9),
+        (bay(), 0.0),
+        (bay(), 0.9),
+        (bay(), 0.9),
+        (main(), 0.9),
+        (main(), 0.9),
+        (common::gable(), 0.9),
+    ];
+    let twice = 0.500426 + 0.121385;
+    for (pose, w, _) in eight_poses(&walls(&pts, &defs)) {
+        let r = tectora_roof::roof(&w).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        assert!(
+            (r.under_overhangs - twice).abs() < 2e-6,
+            "{pose}: {} for {twice}",
+            r.under_overhangs
+        );
+    }
 }
 
 /// A valley that comes out on a band's wall line past its end

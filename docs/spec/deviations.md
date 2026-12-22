@@ -208,7 +208,7 @@ not decided.
 ### OPEN-008 Where the own core's overhang definition is not used or not settled
 
 Inside its scope `roof()` gives the roof of the definition of `MODEL-017`
-wherever that decides it (Fable decision 2026-12-22). Three things remain.
+wherever that decides it (Fable decision 2026-12-22). These things remain.
 
 **Undecided roofs keep the sweep's.** The definition leaves a roof
 undecided where rule 2 drops a part of a declared overhang (a), where a
@@ -243,7 +243,44 @@ does not make them one plane. It gets its own decision with the rule that
 merges nearly coplanar planes; no tolerance was changed for it. Of the same
 kind, below `DRAWN_EPS`: on h/2026/3894 a band lies 3.7 mm over the plane it
 is one with as drawn, and its side, 1.3613 m of oblique verge, is booked on
-top of the hip it lies on.
+top of the hip it lies on: one surface has no line inside it (`MODEL-017`,
+rule 1), so that verge is a defect.
+
+**A band whose hip's foot reaches its wall's end** (math review own-core-71,
+MATH-002). A band goes on, with the plane beside it, to the hip the two
+share behind its wall line (`MODEL-017`). On 2/21/5432 with the wall's eave
+`e` the hip's foot is `5 - e - 0.5·tan 60°` past the wall's end. At `e =
+4.128` that is 6 mm, the two planes are carried and 0.257135 of plan is
+roofed twice (116.736169 m²); at `e = 4.13`, 4 mm, no stretch of the band
+stands behind the line, neither is carried, and nothing is roofed twice
+(116.271705). So 2 mm of eave height are 0.464 m². A rule that shrinks to
+the band's square end as the foot reaches the wall's end is the one that
+ends the band square at the foot, and then 2/21/5432 itself has 0.066987
+twice and 116.412726 m², not the 0.240625 and 116.730868 decided on
+2026-12-22; of 20,000 houses 58 lose up to 3.50 m² (h/2026/2927). The other
+continuous rule carries both planes on also where the foot lies within the
+wall, as the sweep does (0.257350 and 116.736165 at 4.13). To be decided.
+
+**A gable's verge under a higher overhang** (math review own-core-71,
+GAP-MATH-002). A sloping side under a higher plane that goes on over it is
+a wall valley at the end of a strip and a verge on the wall line or eave
+line of a gable. The geometry is one, the rule is by the kind of wall. The
+verge is kept at the gable because the hand-derived gabled bays have it. A
+captured roof with a gable-fronted bay under a higher eave decides it.
+
+**Generated plates still wrong.** On 849 of the 54,000 plates the ridges,
+hips and valleys differ from the roof without overhangs (1,279 before the
+switch; none went from right to wrong).
+
+**Not open: h/2026/208.** Its band was noted as counted twice over 0.0933
+m². It is not. The band of the east wall `x = 9.9` (eave 4.8, 73 degrees,
+overhang 0.9) goes on past `y = 2.5` in front of the bay `x = 10.2` over
+the triangle `(10.2, 2.5) (10.63185, 2.5) (10.2, 2.93185)`, `0.43185² / 2 =
+0.0932`, in the place of the plane of the bay's side (eave 5.35), which
+rule 1 ends there: one surface, counted once. What is roofed twice is the
+east plane under the bay's north side alone, `0.9·0.733754 - 0.565602²/2 =
+0.500426` below the pitch break and 0.121385 above it, together 0.62181, as
+built.
 
 **Outside the scope** every roof is the sweep's, with the bare steps past an
 eave's end that the definition roofs. The 115 houses still refused (0.575 %

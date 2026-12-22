@@ -741,9 +741,12 @@ booked as a wall valley). Where a plane ends on its level
 line with a plane that goes on beneath it the line is a `Valley`; a side is named by its own plane, whatever lies over
 it: the eave of a plane is its eave also where a higher overhang lies over
 it (decided 2026-12-21, overhang direct4 D2). A sloping lower side outside
-the walls is a `WallValley` as far as a higher plane stands above it,
-whether that plane ends there or goes on over the piece, and a verge
-beyond (Fable decision 2026-12-22, OPEN-008; withdraws the sloping half of
+the walls is a `WallValley` as far as a higher plane lies in plan across
+it, whether that plane ends on the side's line or goes on over the piece as
+well, and a verge beyond. A plane that lies over the piece and ends
+straight above the side does not make it one: nothing stands beside the
+side (0/3/1466, the side `y = 0` from `x = 10.5` to 11.5 under the wing's
+south strip) (Fable decision 2026-12-22, OPEN-008; withdraws the sloping half of
 D2, by which 0/31/27 had `0.7·√2` more verge). So the sweep names it, and
 DACAD on R1_0787. Not so the verge of a roof in front of a gable, on the
 gable's wall line or its eave line along its own Front and the Corner zones
@@ -1076,7 +1079,13 @@ order, start wall or hand enters. The roof moves continuously with every
 drawn length but at `DRAWN_EPS`, at `MODEL-002`'s closure and where rule
 2 drops or joins a piece through a neck that becomes a side, or a plane
 ends square beside another that is not level with it: those roofs are the
-undecided ones above (a, b).
+undecided ones above (a, b). It jumps in two more ways (math review
+own-core-71). `roof()` has two constructions, so where a building passes
+from decided to undecided or out of the scope, also by an eave that comes
+within `DRAWN_EPS` of another, it jumps by the whole difference of the two
+(on the generated roofs up to 8.53 m² on a plate and 5.25 on a house). And
+a band carried on to a hip ends at once, with the plane beside it, when the
+hip's foot on the wall line reaches the wall's end (`OPEN-008`).
 Rule 1 cannot be weakened to "what comes in under an edge stays": a plane
 that enters another's zone just above its edge crosses it a little further
 on and must end there, so if it stayed where it enters just below, the
@@ -1098,7 +1107,7 @@ Where the paragraphs below, worded by labels (a wall that is passed, that
 stands back, its own strip, readings A and B), give a different roof, this
 definition decides; they describe how the roof is built today, and are
 replaced as the steps below are built. Decided figures under it (the
-earlier figure in brackets where it moved): plate 1/1/2970 116.608980, 0.13
+earlier figure in brackets where it moved): plate 1/1/2970 116.608979, 0.13
 roofed twice; 1/3/5799 99.413910, 0.23125; 4/3/2227 with the bay 2.251 wide
 186.2869; 4/3/1779 111.1148, 2.37; 4/3/1771 185.642047, 0.71875 roofed
 twice (185.465270, 0.59375: the bay's west plane `5 + x`, eave 4.5, also
@@ -1825,7 +1834,7 @@ south wall, and the passed walls' overhangs come in from their eave lines:
 adds the strip between `y = 0.2` and 0.25 roofed twice, bounded by its
 valley `x = 6.5 - y` and its wall's end `x = 7`, `∫ (0.5 + y) dy` over
 `[0.2, 0.25]` = 0.03625, to the house wall's piece under it (0.09375,
-built, below): 116.608980, 0.13 roofed twice (built today 116.557714,
+built, below): 116.608979, 0.13 roofed twice (built today 116.557714,
 0.09375). Open as before:
 - The step rule asks that the eave that passes the wall is no higher than
   the passed wall's. On 1/1/5494 with the bay's west wall at 60 degrees
@@ -2487,6 +2496,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_past_its_walls_end_goes_on_to_the_hip_it_shares_with_the_plane_beside_it`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_of_a_wing_above_the_ridge_goes_on_to_its_hip_with_the_houses_far_plane`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_beside_a_valley_that_comes_out_on_its_wall_line_is_not_decided`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_band_in_the_place_of_a_bays_side_is_counted_once`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_beyond_a_hip_and_a_half_hip_in_its_overhang_agree_with_the_oracle`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_bay_under_the_overhang_beside_it_has_its_own_roof`
 - Oracle: `crates/tectora-roof/tests/outside.rs::roof_is_the_definitions_where_it_is_decided_and_the_sweeps_elsewhere`
@@ -3809,15 +3819,21 @@ without its overhang (`MODEL-017`, `Roof::without_overhang`), the building's
 result names every such wall that was given an overhang greater than 0, as
 a notice (`overhang_left_out`): the roof is sound, the figures are kept. A
 dormer's wall is named with its dormer. A wall given no overhang is not
-named, and neither is a half-hip whose plane the roof does not reach (its
-height above the walls' roof): its Front is roofed as a gable's is, by the
+named, and neither is a wall whose own plane the roof does not reach but
+whose Front a neighbour's plane roofs round an outside corner (`MODEL-017`):
+its overhang is there, at the neighbour's eave and not at its own (the bay
+`[3, 5] x [-1, 0]` of the oracle: the wall `x = 5`, eave 4.5, lies under the
+front's plane from 3 to 3.5; Fable decision 2026-12-22, OPEN-008). Nor is a
+half-hip whose plane the roof does not reach (its height above the walls'
+roof): its Front is roofed as a gable's is, by the
 faces the walls' roof has on its wall line (`MODEL-017`), so its overhang is
 there (decided 2026-12-21, math review own-core-57, MATH-002: the direct
 construction named such a half-hip, the sweep did not). The notice is in
 `calc`'s answer and in the app in cs, sk, en and de.
-Open: that a dormer's wall is named has no oracle (no dormer whose wall is
-taken without its overhang has been found; the wording is tested on a
-warning made by hand); and the walls are named from each building's roof
+Open: whether a wall whose eave the roof closes below, its overhang roofed
+by its neighbour, gets a notice of its own; that a dormer's wall is named
+has no oracle (no dormer whose wall is taken without its overhang has been
+found; the wording is tested on a warning made by hand); and the walls are named from each building's roof
 alone, before the buildings are joined.
 
 - Status: enforced
