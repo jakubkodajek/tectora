@@ -164,7 +164,10 @@ fn warned(roof: &Roof, part: usize, kind: WarningKind) -> f64 {
 /// Two pyramid roofs 8 x 8 m in a row, same pitch and eave: the join loses
 /// a fifth of the roof (179.3 m² where 17 x 9 m of plan at 40° is
 /// 199.7 m²). The result is the standard calculation's; the plan left
-/// without roof is said.
+/// without roof is said. By the own core (MODEL-018) the two meet in a
+/// gutter and nothing is missing: 17 x 9 m at 40 degrees, and at each end of
+/// the gutter the corner of each roof's overhang, a triangle of 0.5 x 0.5 m,
+/// runs on under the other's to its wall, 4 x 0.125 m2 roofed twice.
 #[test]
 fn pyramid_roofs_in_a_row_say_the_plan_left_without_roof() {
     let roof = calc(&job(vec![
@@ -172,6 +175,12 @@ fn pyramid_roofs_in_a_row_say_the_plan_left_without_roof() {
         hip("right", 8.0, 0.0, 8.0, 8.0, 40.0, 6.0),
     ]));
     assert!(roof.geos.iter().all(|g| g.error.is_none()));
+    if own() {
+        assert_eq!(all_kinds(&roof), vec![]);
+        let want = (17.0 * 9.0 + 4.0 * 0.125) / cos(40.0);
+        near("area", roof.area, want, 1e-6);
+        return;
+    }
     let missing = 17.0 * 9.0 - roof.area * cos(40.0);
     assert!(missing > 10.0, "plan without roof {missing}");
     let said =
@@ -186,7 +195,10 @@ fn pyramid_roofs_in_a_row_say_the_plan_left_without_roof() {
 
 /// A hipped annex with the house's eave height in front of it: each roof's
 /// overhang on the shared wall lies inside the other building, under its
-/// roof, and is counted. Said on both, about 0.5 m x 4 m at 40° each.
+/// roof, and is counted. Said on both, about 0.5 m x 4 m at 40° each. By the
+/// own core (MODEL-018) nothing inside a building's walls stays and crossing
+/// overhangs end on each other, so nothing is hidden: the house's 13 x 9 m
+/// and the annex's 5 x 4 m in front of the house's eave, all at 40 degrees.
 #[test]
 fn an_annex_of_the_same_eave_says_the_roof_hidden_in_the_house() {
     let roof = calc(&job(vec![
@@ -195,7 +207,12 @@ fn an_annex_of_the_same_eave_says_the_roof_hidden_in_the_house() {
     ]));
     assert!(roof.geos.iter().all(|g| g.error.is_none()));
     let strip = 0.5 * 4.0 / cos(40.0);
-    for part in [0, 1] {
+    if own() {
+        assert_eq!(all_kinds(&roof), vec![]);
+        let want = (13.0 * 9.0 + 5.0 * 4.0) / cos(40.0);
+        near("area", roof.area, want, 1e-6);
+    }
+    for part in if own() { 0..0 } else { 0..2 } {
         let v = warned(&roof, part, WarningKind::HiddenUnderNeighbour);
         assert!(
             v > 0.8 * strip && v < 1.3 * strip,
@@ -408,4 +425,38 @@ fn a_window_or_hole_away_from_a_hidden_piece_keeps_its_figure() {
             "{what}: hidden {got}, plain {want}"
         );
     }
+}
+
+/// Tests not run by the own core, each with its reason.
+const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
+    (
+        "every_test_runs_by_both_cores_or_says_why",
+        "the check of this list",
+    ),
+    (
+        "a_window_or_hole_away_from_a_hidden_piece_keeps_its_figure",
+        "needs more than 1 m2 of roof hidden under a neighbour, which only the port's join leaves (DEV-009); goes with the port",
+    ),
+];
+
+// The tests of this file once more by Tectora's own core
+// (`support::by_engine`); see `by_the_own_core!`.
+by_the_own_core!(
+    a_building_drawn_inside_another_one_is_warned,
+    a_lower_garage_against_a_house_is_joined_by_closed_forms,
+    a_box_in_the_roof_plane_of_the_house_is_not_a_building_inside_another,
+    pyramid_roofs_in_a_row_say_the_plan_left_without_roof,
+    an_annex_of_the_same_eave_says_the_roof_hidden_in_the_house,
+    a_cross_gable_drawn_as_two_buildings_hides_no_roof,
+    no_more_roof_is_said_hidden_than_the_building_counts,
+    a_chimney_or_shaft_over_a_hidden_piece_says_nothing_is_hidden,
+);
+
+#[test]
+fn every_test_runs_by_both_cores_or_says_why() {
+    support::every_test_runs_by_both_cores_or_says_why(
+        include_str!("join_warning_cases.rs"),
+        by_the_own_core::RUN,
+        NOT_BY_THE_OWN_CORE,
+    );
 }
