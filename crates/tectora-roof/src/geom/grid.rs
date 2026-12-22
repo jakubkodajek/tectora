@@ -100,7 +100,7 @@ impl Grid {
             crate::work::tick(self.len);
             return (0..self.len).collect();
         };
-        let mut out = self.big.clone();
+        let mut out;
         match &self.cells {
             // Every square filed lies in the window: of the squares asked,
             // only those in it can hold anything.
@@ -111,13 +111,27 @@ impl Grid {
                 h,
                 lists,
             } => {
-                for x in x0.max(*wx)..=x1.min(wx + w - 1) {
-                    for y in y0.max(*wy)..=y1.min(wy + h - 1) {
-                        out.extend_from_slice(&lists[((x - wx) * h + (y - wy)) as usize]);
+                let (xs, ys) = (
+                    x0.max(*wx)..=x1.min(wx + w - 1),
+                    y0.max(*wy)..=y1.min(wy + h - 1),
+                );
+                let at = |x: i64, y: i64| &lists[((x - wx) * h + (y - wy)) as usize];
+                let mut n = self.big.len();
+                for x in xs.clone() {
+                    for y in ys.clone() {
+                        n += at(x, y).len();
+                    }
+                }
+                out = Vec::with_capacity(n);
+                out.extend_from_slice(&self.big);
+                for x in xs {
+                    for y in ys.clone() {
+                        out.extend_from_slice(at(x, y));
                     }
                 }
             }
             Squares::Hashed(cells) => {
+                out = self.big.clone();
                 for x in x0..=x1 {
                     for y in y0..=y1 {
                         if let Some(list) = cells.get(&(x, y)) {
