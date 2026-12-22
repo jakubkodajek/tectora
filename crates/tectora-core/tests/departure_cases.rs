@@ -74,29 +74,6 @@ fn turned_cm(p: &Project, deg: f64) -> Project {
 
 // ---------------------------------------------------- structure checks
 
-fn offset_each(pts: &[Point2], d: &[f64]) -> Vec<Point2> {
-    let n = pts.len();
-    let line = |i: usize| {
-        let (a, b) = (pts[i % n], pts[(i + 1) % n]);
-        let len = a.distance(b);
-        let (nx, ny) = ((b.y - a.y) / len, -(b.x - a.x) / len);
-        let o = d[i % n];
-        (
-            Point2::new(a.x + nx * o, a.y + ny * o),
-            (b.x - a.x, b.y - a.y),
-        )
-    };
-    (0..n)
-        .map(|i| {
-            let (p0, d0) = line(i + n - 1);
-            let (p1, d1) = line(i);
-            let den = d0.0 * d1.1 - d0.1 * d1.0;
-            let t = ((p1.x - p0.x) * d1.1 - (p1.y - p0.y) * d1.0) / den;
-            Point2::new(p0.x + d0.0 * t, p0.y + d0.1 * t)
-        })
-        .collect()
-}
-
 fn eave_plan(p: &Project) -> f64 {
     let part = &p.parts[0];
     let d: Vec<f64> = part.edges.iter().map(|e| e.overhang).collect();
