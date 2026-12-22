@@ -9,7 +9,7 @@ use crate::predicates::POINT_EPS_X16;
 use crate::predicates::{DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2, flat, signed_area};
 use crate::roof::{Line, LineKind, RoofError};
 
-use super::hidden::{Filed, Surface, on_a_roof, seen, sheets};
+use super::hidden::{Filed, Hiders, Surface, on_a_roof, seen, sheets};
 use super::pairs::{lying_on_each_other, once, one_as_built, side_by_side, without_stretches};
 use super::prepare::{Part, above_host, one_plane_measured_square, overhangs_meet, within};
 use super::strips::{
@@ -260,6 +260,13 @@ pub(super) fn joined(
         .collect();
     let sheets = sheets(&surface);
     let filed = Filed::new(parts, &holes, &surface, &sheets);
+    let by = Hiders {
+        parts,
+        holes: &holes,
+        surface: &surface,
+        sheets: &sheets,
+        filed: &filed,
+    };
     // What a third building hides of them.
     let mut met: Vec<JoinedLine> = Vec::new();
     // For every line of `met`: the building and face it is the edge of.
@@ -270,15 +277,7 @@ pub(super) fn joined(
     // For every line of `met`: the faces it is a line of.
     let mut met_faces: Vec<Vec<(usize, usize)>> = Vec::new();
     for (a, fi, other, line, whole, met_face) in &found {
-        for (s, t) in seen(
-            parts,
-            &holes,
-            (&surface, &sheets, &filed),
-            line,
-            &[*a, *other],
-            usize::MAX,
-            (&[], Some((*a, *fi))),
-        ) {
+        for (s, t) in seen(&by, line, &[*a, *other], usize::MAX, &[], Some((*a, *fi))) {
             met.push(JoinedLine {
                 part: *a.min(other),
                 line: stretch(line, s, t),
@@ -305,15 +304,7 @@ pub(super) fn joined(
                 .filter(|(_, f)| l.walls.contains(&Some(f.wall)))
                 .map(|(i, _)| i)
                 .collect();
-            let shown = seen(
-                parts,
-                &holes,
-                (&surface, &sheets, &filed),
-                l,
-                &[a],
-                a,
-                (&mine, None),
-            );
+            let shown = seen(&by, l, &[a], a, &mine, None);
             // Where a strip taken out of one of its faces had it on its
             // side and nothing else shows it: on the edge of the face
             // beyond the strip.
@@ -343,15 +334,7 @@ pub(super) fn joined(
             }
             let mut each = vec![(l.clone(), shown)];
             for m in moved {
-                let shown = seen(
-                    parts,
-                    &holes,
-                    (&surface, &sheets, &filed),
-                    &m,
-                    &[a],
-                    a,
-                    (&mine, None),
-                );
+                let shown = seen(&by, &m, &[a], a, &mine, None);
                 each.push((m, shown));
             }
             for (l, shown) in &each {
