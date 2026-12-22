@@ -2261,6 +2261,7 @@ by_the_own_core!(
     an_empty_job_is_not_exported_as_a_list_or_sheet,
     export_names_are_trimmed_alike_and_an_empty_one_says_so,
     leaving_the_draft_with_a_kept_result_checks_the_roof_like_the_app,
+    #[cfg(unix)]
     export_plan_never_writes_through_a_link_in_the_exports_folder,
     get_project_leaves_a_result_an_older_engine_stored,
     the_bug_report_tools_are_listed_with_their_inputs,

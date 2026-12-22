@@ -324,6 +324,7 @@ by_the_own_core!(
     shallow_corners_finds_nearly_straight_corners,
     face_plane_gives_the_slope,
     select_texts_filters_and_sorts_labels,
+    #[cfg(unix)]
     a_named_pipe_is_no_drawing_and_is_refused_at_once,
     reads_measures_and_renders_a_drawing,
     base64_matches_rfc4648_vectors,

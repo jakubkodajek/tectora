@@ -8,11 +8,12 @@
 /// not run this way is listed with its reason in [`NOT_BY_THE_OWN_CORE`];
 /// [`every_test_runs_by_both_cores_or_says_why`] checks both.
 macro_rules! by_the_own_core {
-    ($($name:ident),* $(,)?) => {
+    ($($(#[$attr:meta])* $name:ident),* $(,)?) => {
         pub(super) mod by_the_own_core {
             /// The tests run by the own core.
             pub(in crate::tests) const RUN: &[&str] = &[$(stringify!($name)),*];
             $(
+                $(#[$attr])*
                 #[test]
                 fn $name() {
                     tectora_core::calc::with_engine(
