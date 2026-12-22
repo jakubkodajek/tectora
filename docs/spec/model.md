@@ -3344,7 +3344,8 @@ plane of one stretch of that wall's profile: the stretch all of its walls
 stand over. A dormer whose walls stand over more than one stretch, or
 whose roof runs on beyond the stretch it stands on, would stand on two
 planes: it is refused by name; a dormer that stands on no roof plane is
-left out (above).
+left out (above), except that a dormer whose host wall has no sloped
+stretch at all (a plain gable) is refused by name.
 
 This is what DACAD gives on its dormer cases (C29 to C31, C39 to C41, C76,
 C77), with two figures listed: the ridge inside the dormer of C42, and the

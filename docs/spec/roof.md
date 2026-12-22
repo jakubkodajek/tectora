@@ -305,7 +305,7 @@ force; until then `Engine::Own` is reached only by tests and tools.
 
 A job of two or more buildings that the own core refuses as a whole is
 not given to the port path at once (orchestrator decision 2026-12-22):
-each building the own core refuses by name taken alone (with the dormers
+each building the own core refuses or stops on taken alone (with the dormers
 nearest to it, as the port path tries a building alone) is left out, and
 the other buildings keep the own core's roof, calculated and joined as if
 the left-out buildings were not there (every dormer, chimney, opening and
