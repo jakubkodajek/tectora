@@ -3,7 +3,7 @@
 
 use crate::geom::boxes::{apart, boxed};
 use crate::geom::grid::Grid;
-use crate::geom::poly::{Convex, Plane, Poly, Tag, Where, locate};
+use crate::geom::poly::{Convex, Plane, Poly, Scratch, Tag, Where, locate};
 use crate::predicates::{
     BESIDE_EPS, DRAWN_EPS, FLAT_GRADE, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2,
 };
@@ -202,6 +202,8 @@ impl Filed {
 pub(super) struct Surface {
     /// Its plan outline.
     pub(super) plan: Vec<V2>,
+    /// The same as a polygon, its sides cuts that are no line.
+    pub(super) poly: Poly,
     pub(super) plane: Plane,
     /// Its building.
     pub(super) part: usize,
@@ -541,15 +543,15 @@ fn roofed_beside(q: &Probe<'_>, near: &[(&Surface, [f64; 4])]) -> Vec<(f64, f64)
     if let Some(n) = side {
         let along = |q: V2| (q - p0).dot(d) / d.dot(d);
         // The pieces in the line's surface, asked of both bands.
-        let polys: Vec<Poly> = near
+        let polys: Vec<&(&Surface, [f64; 4])> = near
             .iter()
             .filter(|(piece, _)| {
                 let plane = &piece.plane;
                 !((plane.at(p0) - l.a[2]).abs() > SURFACE_EPS
                     || (plane.at(p1) - l.b[2]).abs() > SURFACE_EPS)
             })
-            .map(|(piece, _)| piece.plan.iter().map(|q| (*q, Tag::Inner)).collect())
             .collect();
+        let mut scratch = Scratch::default();
         for w in [BESIDE_EPS, -BESIDE_EPS] {
             let band = Convex::new(
                 if w > 0.0 {
@@ -565,8 +567,8 @@ fn roofed_beside(q: &Probe<'_>, near: &[(&Surface, [f64; 4])]) -> Vec<(f64, f64)
             // across it (its far side, the line moved by `w`).
             let mut runs: Vec<(f64, f64)> = Vec::new();
             let mut far: Vec<(f64, f64)> = Vec::new();
-            for poly in &polys {
-                let c = band.common(poly);
+            for (piece, span) in &polys {
+                let c = band.common(&piece.poly, span, &mut scratch);
                 if c.is_empty() {
                     continue;
                 }

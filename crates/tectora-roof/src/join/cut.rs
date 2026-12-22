@@ -459,6 +459,7 @@ fn surface_of(parts: &[Part], pieces: &[Piece]) -> Vec<Surface> {
             let plane = parts[p.part].faces[p.face].1;
             Surface {
                 span: boxed(&plan),
+                poly: plan.iter().map(|q| (*q, Tag::Inner)).collect(),
                 drawn: DRAWN_EPS * (1.0 + plane.g.dot(plane.g)).sqrt(),
                 plan,
                 plane,

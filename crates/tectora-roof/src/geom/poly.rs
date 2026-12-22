@@ -101,14 +101,22 @@ pub(crate) fn clip_meeting(poly: &Poly, n: V2, c: f64, tag: Tag) -> Poly {
     out
 }
 
-/// `clip` written into `out`, whatever it held before.
-fn clip_into(poly: &Poly, n: V2, c: f64, tag: Tag, out: &mut Poly) {
+/// `clip` written into `out`, whatever it held before. Whether tidying it
+/// took a corner away.
+fn clip_into(poly: &Poly, n: V2, c: f64, tag: Tag, out: &mut Poly) -> bool {
     out.clear();
     let m = poly.len();
     crate::work::tick(m);
+    let Some(&first) = poly.first() else {
+        return false;
+    };
+    let d_first = n.dot(first.0) - c;
+    let (mut a, mut ta, mut da) = (first.0, first.1, d_first);
     for i in 0..m {
-        let ((a, ta), (b, _)) = (poly[i], poly[(i + 1) % m]);
-        let (da, db) = (n.dot(a) - c, n.dot(b) - c);
+        let ((b, tb), db) = match poly.get(i + 1) {
+            Some(&next) => (next, n.dot(next.0) - c),
+            None => (first, d_first),
+        };
         let (ia, ib) = (da <= POINT_EPS, db <= POINT_EPS);
         match (ia, ib) {
             (true, true) => out.push((a, ta)),
@@ -128,12 +136,15 @@ fn clip_into(poly: &Poly, n: V2, c: f64, tag: Tag, out: &mut Poly) {
             }
             (false, false) => {}
         }
+        (a, ta, da) = (b, tb, db);
     }
-    tidy(out);
+    tidy(out)
 }
 
-/// Sides without length go; a polygon without area is empty.
-fn tidy(p: &mut Poly) {
+/// Sides without length go; a polygon without area is empty. Whether a
+/// corner went: a polygon that keeps them all is as it was, and tidying
+/// it again changes nothing.
+fn tidy(p: &mut Poly) -> bool {
     let n = p.len();
     if n > 0 {
         let first = p[0].0;
@@ -142,7 +153,9 @@ fn tidy(p: &mut Poly) {
             let next = if i + 1 < n { p[i + 1].0 } else { first };
             let d = p[i].0 - next;
             if d.dot(d) > POINT_EPS_SQ {
-                p[kept] = p[i];
+                if kept < i {
+                    p[kept] = p[i];
+                }
                 kept += 1;
             }
         }
@@ -151,7 +164,67 @@ fn tidy(p: &mut Poly) {
     if p.len() < 3 || area(p) <= POINT_EPS_SQ {
         p.clear();
     }
+    p.len() < n
 }
+
+/// A polygon cut by one side after the other: each cut gives what
+/// [`clip_into`] gives, but a side no corner lies beyond copies nothing.
+struct Cut<'a> {
+    /// The polygon given, while nothing has changed it.
+    given: &'a Poly,
+    /// The polygon once something has.
+    held: &'a mut Poly,
+    next: &'a mut Poly,
+    changed: bool,
+    /// Tidying it changes nothing.
+    tidied: bool,
+}
+
+impl<'a> Cut<'a> {
+    fn new(given: &'a Poly, held: &'a mut Poly, next: &'a mut Poly) -> Self {
+        Cut {
+            given,
+            held,
+            next,
+            changed: false,
+            tidied: false,
+        }
+    }
+
+    fn poly(&self) -> &Poly {
+        if self.changed { self.held } else { self.given }
+    }
+
+    /// `clip_into` of the polygon in its own place. Whether anything is
+    /// left of it.
+    fn keep(&mut self, n: V2, c: f64, tag: Tag) -> bool {
+        if self.poly().iter().all(|(q, _)| n.dot(*q) - c <= POINT_EPS) {
+            // Every corner stays: only the tidying can change it.
+            crate::work::tick(self.poly().len());
+            if !self.tidied {
+                if !self.changed {
+                    self.held.clone_from(self.given);
+                    self.changed = true;
+                }
+                self.tidied = !tidy(self.held);
+            }
+        } else {
+            let from = if self.changed {
+                &*self.held
+            } else {
+                self.given
+            };
+            self.tidied = !clip_into(from, n, c, tag, self.next);
+            std::mem::swap(self.held, self.next);
+            self.changed = true;
+        }
+        !self.poly().is_empty()
+    }
+}
+
+/// Two polygons kept between cuts to save their allocations.
+#[derive(Default)]
+pub(crate) struct Scratch(Poly, Poly);
 
 /// The outward normal and offset of side `i` of a convex polygon.
 fn side(p: &Poly, i: usize) -> Option<(V2, f64)> {
@@ -169,7 +242,7 @@ pub(crate) fn common(a: &Poly, b: &Poly) -> Poly {
     if apart(&span(a), &span(b), POINT_EPS) {
         return Vec::new();
     }
-    common_within(a, b, &sides(b))
+    common_within(a, b, &sides(b), &mut Scratch::default()).to_vec()
 }
 
 /// A convex polygon with its box and sides found once, for `common` of
@@ -189,13 +262,20 @@ impl Convex {
         }
     }
 
-    /// `common(a, b)` of `b` this polygon: the same answer and steps.
-    pub(crate) fn common(&self, a: &Poly) -> Poly {
+    /// `common(a, b)` of `b` this polygon, for an `a` with the box
+    /// `span`: the same answer and steps, empty where they have nothing in
+    /// common.
+    pub(crate) fn common<'s>(
+        &self,
+        a: &'s Poly,
+        span: &[f64; 4],
+        scratch: &'s mut Scratch,
+    ) -> &'s [(V2, Tag)] {
         crate::work::tick(a.len() + self.poly.len());
-        if apart(&span(a), &self.span, POINT_EPS) {
-            return Vec::new();
+        if apart(span, &self.span, POINT_EPS) {
+            return &[];
         }
-        common_within(a, &self.poly, &self.sides)
+        common_within(a, &self.poly, &self.sides, scratch)
     }
 }
 
@@ -209,7 +289,12 @@ fn sides(b: &Poly) -> Sides {
 
 /// `common` of two outlines whose boxes reach each other, with the sides
 /// of `b`.
-fn common_within(a: &Poly, b: &Poly, sides: &Sides) -> Poly {
+fn common_within<'s>(
+    a: &'s Poly,
+    b: &Poly,
+    sides: &Sides,
+    scratch: &'s mut Scratch,
+) -> &'s [(V2, Tag)] {
     crate::work::tick(a.len() * sides.len());
     // Nothing of `a` is left by a side of `b` that the whole of `a` lies
     // beyond: asked before anything is built.
@@ -218,18 +303,16 @@ fn common_within(a: &Poly, b: &Poly, sides: &Sides) -> Poly {
         .flatten()
         .any(|(n, c)| a.iter().all(|(q, _)| n.dot(*q) - c > POINT_EPS))
     {
-        return Vec::new();
+        return &[];
     }
-    let (mut out, mut next) = (a.clone(), Vec::with_capacity(a.len() + b.len()));
+    let mut cut = Cut::new(a, &mut scratch.0, &mut scratch.1);
     for (i, s) in sides.iter().enumerate() {
         let Some((n, c)) = *s else { continue };
-        clip_into(&out, n, c, b[i].1, &mut next);
-        std::mem::swap(&mut out, &mut next);
-        if out.is_empty() {
-            return Vec::new();
+        if !cut.keep(n, c, b[i].1) {
+            return &[];
         }
     }
-    out
+    if cut.changed { cut.held } else { a }
 }
 
 /// Every outline of `list` without `b`, in their order: `without` of each,
@@ -238,12 +321,13 @@ fn common_within(a: &Poly, b: &Poly, sides: &Sides) -> Poly {
 pub(crate) fn all_without(list: &mut Vec<Poly>, b: &Poly) -> bool {
     let reach = span(b);
     let mut known: Option<Sides> = None;
+    let mut scratch = Scratch::default();
     let mut first = None;
     for (i, t) in list.iter().enumerate() {
         crate::work::tick(t.len());
         if !apart(&span(t), &reach, POINT_EPS) {
             let sides = known.get_or_insert_with(|| sides(b));
-            if !common_within(t, b, sides).is_empty() {
+            if !common_within(t, b, sides, &mut scratch).is_empty() {
                 first = Some(i);
                 break;
             }
@@ -254,12 +338,14 @@ pub(crate) fn all_without(list: &mut Vec<Poly>, b: &Poly) -> bool {
     };
     let mut rest = list.split_off(first).into_iter();
     if let Some(t) = rest.next() {
-        list.extend(cut_away(&t, &sides));
+        cut_away(&t, &sides, &mut scratch, list);
     }
     for t in rest {
         crate::work::tick(t.len());
-        if !apart(&span(&t), &reach, POINT_EPS) && !common_within(&t, b, &sides).is_empty() {
-            list.extend(cut_away(&t, &sides));
+        if !apart(&span(&t), &reach, POINT_EPS)
+            && !common_within(&t, b, &sides, &mut scratch).is_empty()
+        {
+            cut_away(&t, &sides, &mut scratch, list);
         } else {
             list.push(t);
         }
@@ -272,26 +358,36 @@ pub(crate) fn without(a: &Poly, b: &Poly) -> Vec<Poly> {
     if common(a, b).is_empty() {
         return vec![a.clone()];
     }
-    cut_away(a, &sides(b))
+    let mut out = Vec::new();
+    cut_away(a, &sides(b), &mut Scratch::default(), &mut out);
+    out
 }
 
 /// `without` for an `a` that is known to have something in common with
-/// the polygon of these sides.
-fn cut_away(a: &Poly, sides: &Sides) -> Vec<Poly> {
-    let (mut rest, mut next) = (a.clone(), Vec::with_capacity(a.len() + sides.len()));
-    let mut out = Vec::new();
+/// the polygon of these sides, its pieces added to `out`.
+fn cut_away(a: &Poly, sides: &Sides, scratch: &mut Scratch, out: &mut Vec<Poly>) {
+    let mut cut = Cut::new(a, &mut scratch.0, &mut scratch.1);
     for (n, c) in sides.iter().flatten().copied() {
-        let beyond = clip(&rest, -n, -c, Tag::Inner);
-        if !beyond.is_empty() {
-            out.push(beyond);
+        let rest = cut.poly();
+        // Where no corner lies beyond the side, `clip` keeps of the other
+        // half only the corners on the line, each once: fewer than three
+        // are no polygon.
+        let on_line = rest.iter().try_fold(0, |on, (q, _)| {
+            let d = n.dot(*q) - c;
+            (d <= POINT_EPS).then_some(on + usize::from(d >= -POINT_EPS))
+        });
+        if on_line.is_some_and(|on| on < 3) {
+            crate::work::tick(rest.len());
+        } else {
+            let beyond = clip(rest, -n, -c, Tag::Inner);
+            if !beyond.is_empty() {
+                out.push(beyond);
+            }
         }
-        clip_into(&rest, n, c, Tag::Inner, &mut next);
-        std::mem::swap(&mut rest, &mut next);
-        if rest.is_empty() {
+        if !cut.keep(n, c, Tag::Inner) {
             break;
         }
     }
-    out
 }
 
 /// The stretches of the side `a b` of something cut away that a piece of
@@ -525,5 +621,87 @@ mod tests {
             }
         }
         assert!(found, "some of the pieces lie against the side");
+    }
+
+    /// Cutting by one side after the other gives, bit for bit, what cutting
+    /// a copy by every side gives: triangles against triangles and bands
+    /// that share corners, sides and lines with them, up to and past
+    /// `POINT_EPS`.
+    #[test]
+    fn a_side_that_cuts_nothing_changes_nothing() {
+        let plain_common = |a: &Poly, b: &Poly| -> Poly {
+            // Boxes apart, or all of `a` beyond one side: nothing.
+            let beyond = |(n, c): &(V2, f64)| a.iter().all(|(q, _)| n.dot(*q) - c > POINT_EPS);
+            if apart(&span(a), &span(b), POINT_EPS) || sides(b).iter().flatten().any(beyond) {
+                return Vec::new();
+            }
+            let mut out = a.clone();
+            for (i, s) in sides(b).iter().enumerate() {
+                let Some((n, c)) = *s else { continue };
+                out = clip(&out, n, c, b[i].1);
+                if out.is_empty() {
+                    break;
+                }
+            }
+            out
+        };
+        let plain_without = |a: &Poly, b: &Poly| -> Vec<Poly> {
+            if plain_common(a, b).is_empty() {
+                return vec![a.clone()];
+            }
+            let (mut rest, mut out) = (a.clone(), Vec::new());
+            for (n, c) in sides(b).iter().flatten().copied() {
+                out.push(clip(&rest, -n, -c, Tag::Inner));
+                rest = clip(&rest, n, c, Tag::Inner);
+                if rest.is_empty() {
+                    break;
+                }
+            }
+            out.retain(|p| !p.is_empty());
+            out
+        };
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut unit = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let (mut met, mut cut) = (0, 0);
+        for case in 0..40_000 {
+            // Corners on a coarse net, some of them a hair off it.
+            let mut corner = |k: usize| {
+                let mut v = || {
+                    let hair =
+                        [0.0, 0.0, 0.0, 0.5, 0.99, 1.01, -0.99, -3.0][(unit() * 8.0) as usize % 8];
+                    (unit() * 4.0).floor() + hair * POINT_EPS
+                };
+                (V2::new(v(), v()), Tag::Block(k))
+            };
+            let mut poly = |of: usize| -> Poly {
+                let mut p: Poly = (0..3).map(|k| corner(of + k)).collect();
+                if area(&p) < 0.0 {
+                    p.reverse();
+                }
+                p
+            };
+            let a = poly(0);
+            let mut b = poly(3);
+            if case % 3 == 0
+                && let Some(n) = (b[1].0 - b[0].0).unit().map(V2::left)
+            {
+                // A narrow band along a side.
+                let (p, q) = (b[0].0, b[1].0);
+                b = [p, q, q + n * 1e-4, p + n * 1e-4]
+                    .map(|q| (q, Tag::Inner))
+                    .to_vec();
+            }
+            let want = plain_common(&a, &b);
+            assert_eq!(common(&a, &b), want, "case {case}");
+            assert_eq!(without(&a, &b), plain_without(&a, &b), "case {case}");
+            met += usize::from(!want.is_empty());
+            cut += usize::from(without(&a, &b).len() > 1);
+        }
+        assert!(met > 5_000 && cut > 5_000, "{met} met, {cut} cut");
     }
 }
