@@ -1633,22 +1633,40 @@ fn clad(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) -> Result<(), Ow
 // The buildings joined with each other: one whose roof the join cut
 // where the other stands (its roof alone loses plan there), as the
 // port names the roofs the Modellverschnitt cut against each other.
+// Asked only of two buildings not yet named joined both ways whose
+// boxes reach each other: what a roof lost lies in its box, so it
+// shares nothing with an outline whose box lies `JOINED_APART` off it
+// (the plan operations round by far less).
 fn joined_with(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) {
+    const JOINED_APART: f64 = 1e-3;
     let (parts, roofs, bare) = (&s.project.parts, s.roofs, j.bare);
-    let alone: Vec<geo::MultiPolygon<f64>> = roofs
-        .iter()
-        .map(|r| plan_union(r.faces.iter().map(|f| f.polygon.as_slice())))
-        .collect();
-    let left: Vec<geo::MultiPolygon<f64>> = (0..parts.len())
-        .map(|k| {
-            plan_union(
-                bare.pieces
-                    .iter()
-                    .filter(|p| p.part == k)
-                    .map(|p| p.polygon.as_slice()),
-            )
-        })
-        .collect();
+    // The box of plan points, everywhere where one is not finite.
+    let box_of = |pts: &mut dyn Iterator<Item = (f64, f64)>| {
+        let mut b = [
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ];
+        for (x, y) in pts {
+            if !x.is_finite() || !y.is_finite() {
+                return [
+                    f64::NEG_INFINITY,
+                    f64::NEG_INFINITY,
+                    f64::INFINITY,
+                    f64::INFINITY,
+                ];
+            }
+            b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+        }
+        b
+    };
+    let apart = |a: &[f64; 4], b: &[f64; 4]| {
+        a[0] > b[2] + JOINED_APART
+            || b[0] > a[2] + JOINED_APART
+            || a[1] > b[3] + JOINED_APART
+            || b[1] > a[3] + JOINED_APART
+    };
     let outline: Vec<geo::MultiPolygon<f64>> = roofs
         .iter()
         .map(|r| {
@@ -1656,12 +1674,38 @@ fn joined_with(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) {
             geo::MultiPolygon::new(vec![crate::check::to_geo(&pts)])
         })
         .collect();
+    let outline_box: Vec<[f64; 4]> = roofs
+        .iter()
+        .map(|r| box_of(&mut r.outline.iter().map(|p| (p.x, p.y))))
+        .collect();
     for k in 0..parts.len() {
-        let lost = geo::BooleanOps::difference(&alone[k], &left[k]);
+        let faces_box = box_of(
+            &mut roofs[k]
+                .faces
+                .iter()
+                .flat_map(|f| f.polygon.iter())
+                .map(|p| (p[0], p[1])),
+        );
+        let asked: Vec<usize> = (0..parts.len())
+            .filter(|&j| j != k)
+            .filter(|&j| !(out[k].joined_with.contains(&j) && out[j].joined_with.contains(&k)))
+            .filter(|&j| !apart(&faces_box, &outline_box[j]))
+            .collect();
+        if asked.is_empty() {
+            continue;
+        }
+        let alone = plan_union(roofs[k].faces.iter().map(|f| f.polygon.as_slice()));
+        let left = plan_union(
+            bare.pieces
+                .iter()
+                .filter(|p| p.part == k)
+                .map(|p| p.polygon.as_slice()),
+        );
+        let lost = geo::BooleanOps::difference(&alone, &left);
         if geo::Area::unsigned_area(&lost) <= JOIN_EPS {
             continue;
         }
-        for j in (0..parts.len()).filter(|&j| j != k) {
+        for j in asked {
             let shared = geo::BooleanOps::intersection(&lost, &outline[j]);
             if geo::Area::unsigned_area(&shared) > JOIN_EPS {
                 for (a, b) in [(k, j), (j, k)] {
