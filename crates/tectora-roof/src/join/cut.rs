@@ -62,13 +62,22 @@ struct JoinIn<'a, 'b, 'c> {
     blocks: &'a [Block<'c>],
 }
 
+/// A face of a building as the other buildings cut it, before the blocks
+/// are cut out of it: its pieces, the sides that mark what cut them, and
+/// what the narrow strips taken out of it carried. It depends on the
+/// parts alone, not on the blocks.
+pub(super) type FaceStart = (Vec<Poly>, Vec<(V2, V2, Tag)>, Vec<Carry>);
+
 /// The join of `buildings`, the last `dormers` of them dormers, prepared
-/// as `parts`.
+/// as `parts`. `starts` holds the faces as the other buildings cut them
+/// where an earlier join of the same parts found them (they are taken
+/// from it), or is filled for a later one.
 pub(super) fn joined(
     buildings: &[Building<'_>],
     dormers: usize,
     parts: &[Part],
     blocks: &[Block<'_>],
+    starts: &mut Option<Vec<FaceStart>>,
 ) -> Result<Joined, RoofError> {
     let (holes, hole_tris) = hole_outlines(blocks)?;
     let mut out = Joined::default();
@@ -78,7 +87,14 @@ pub(super) fn joined(
         blocks,
     };
     let mut acc = FoundLines::default();
-    cut_faces(&j, &hole_tris, &mut out, &mut acc)?;
+    match starts {
+        Some(found) => cut_faces(&j, &hole_tris, &mut out, &mut acc, Starts::Found(found))?,
+        None => {
+            let mut found = Vec::new();
+            cut_faces(&j, &hole_tris, &mut out, &mut acc, Starts::Find(&mut found))?;
+            *starts = Some(found);
+        }
+    }
     let FoundLines {
         mut found,
         found_carried,
@@ -195,6 +211,7 @@ fn cut_faces(
     hole_tris: &[Vec<Poly>],
     out: &mut Joined,
     acc: &mut FoundLines,
+    mut starts: Starts<'_>,
 ) -> Result<(), RoofError> {
     let parts = j.parts;
     // What is left of each face of the buildings gone through, before
@@ -203,21 +220,32 @@ fn cut_faces(
         .iter()
         .map(|p| vec![Vec::new(); p.faces.len()])
         .collect();
+    // The faces gone through so far.
+    let mut count = 0;
     for (a, pa) in parts.iter().enumerate() {
         for (fi, (plan, plane)) in pa.faces.iter().enumerate() {
             if plan.len() < 3 {
                 continue;
             }
-            let (mut pieces, mut marks) = start(pa, fi)?;
-            // A face whose box lies clear of this one's cuts nothing from
-            // it and none of its sides lies against a piece of it.
-            // (A piece may reach past its face's box by the tolerance of
-            // the cut that made it, a little more at a sharp corner; the
-            // margin is wider than that for corners over a few degrees.)
-            for b in 0..parts.len() {
-                let _ = cut_by(parts, &kept, a, fi, b, &mut pieces, &mut marks);
-            }
-            let carries = without_narrow_strips(&mut pieces, &marks);
+            let (mut pieces, mut marks, carries) = match &mut starts {
+                Starts::Found(found) => found[count].clone(),
+                Starts::Find(found) => {
+                    let (mut pieces, mut marks) = start(pa, fi)?;
+                    // A face whose box lies clear of this one's cuts
+                    // nothing from it and none of its sides lies against
+                    // a piece of it. (A piece may reach past its face's
+                    // box by the tolerance of the cut that made it, a
+                    // little more at a sharp corner; the margin is wider
+                    // than that for corners over a few degrees.)
+                    for b in 0..parts.len() {
+                        let _ = cut_by(parts, &kept, a, fi, b, &mut pieces, &mut marks);
+                    }
+                    let carries = without_narrow_strips(&mut pieces, &marks);
+                    found.push((pieces.clone(), marks.clone(), carries.clone()));
+                    (pieces, marks, carries)
+                }
+            };
+            count += 1;
             for c in &carries {
                 if c.tag == Tag::Own {
                     acc.carried_own.push((a, fi, *c));
@@ -256,6 +284,13 @@ fn cut_faces(
         }
     }
     Ok(())
+}
+
+/// The faces as the other buildings cut them: found by an earlier join
+/// of the same parts, or to be found and kept, face by face in order.
+enum Starts<'s> {
+    Found(&'s [FaceStart]),
+    Find(&'s mut Vec<FaceStart>),
 }
 
 /// Cuts the chimneys and openings (`hole_tris`) out of the pieces of face

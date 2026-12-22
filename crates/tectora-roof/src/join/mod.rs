@@ -183,6 +183,10 @@ pub struct Joiner<'a> {
     /// For every dormer prepared after the buildings, what it was
     /// prepared from.
     keys: Vec<DormerKey>,
+    /// The faces as the other buildings cut them in the last join, and
+    /// the dormers of that join: the same for a join of the same parts,
+    /// whatever its blocks.
+    starts: Option<(Vec<DormerKey>, Vec<cut::FaceStart>)>,
 }
 
 impl<'a> Joiner<'a> {
@@ -191,6 +195,7 @@ impl<'a> Joiner<'a> {
             buildings,
             parts: Vec::new(),
             keys: Vec::new(),
+            starts: None,
         }
     }
 
@@ -201,7 +206,20 @@ impl<'a> Joiner<'a> {
         blocks: &[Block<'_>],
     ) -> Result<Joined, RoofError> {
         let all = self.ready(dormers)?;
-        joined(&all, dormers.len(), &self.parts[..all.len()], blocks)
+        let key = self.keys[..dormers.len()].to_vec();
+        let mut starts = match self.starts.take() {
+            Some((k, found)) if k == key => Some(found),
+            _ => None,
+        };
+        let out = joined(
+            &all,
+            dormers.len(),
+            &self.parts[..all.len()],
+            blocks,
+            &mut starts,
+        );
+        self.starts = starts.map(|found| (key, found));
+        out
     }
 
     /// The pieces of the buildings' faces (not the dormers') as
