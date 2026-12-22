@@ -45,21 +45,7 @@ impl std::fmt::Display for OwnError {
 
 /// A pitch this close to 90° is a gable.
 const GABLE_EPS: f64 = 1e-9;
-/// Walls shorter than this have no length (the kernel's point tolerance).
-const MARKER_EPS: f64 = 1e-7;
-/// Two lines are parallel where the cross product of their directions is
-/// no more than this against the lengths it comes from; a quadratic whose
-/// leading coefficient is that small against the others is linear
-/// (relative, MODEL-013).
-const CROSS_EPS: f64 = 1e-12;
-/// Float noise: two breaks along a line, or two points of a ring, this
-/// close are one; a crossing this far past a side's end is on it; a face
-/// with no more plan than this is upright (m, a fraction or m², MODEL-013).
-const NOISE_EPS: f64 = 1e-12;
-/// A crossing this fraction of a side past its end lies on it; a dormer's
-/// run is followed to this fraction short of where it leaves its walls
-/// (MODEL-013, MODEL-020).
-const ALONG_EPS: f64 = 1e-9;
+use tectora_roof::dormer_ends::{ALONG_EPS, CROSS_EPS, MARKER_EPS, NOISE_EPS};
 /// A side of what is kept of a dormer's roof lies on a side of the plan it
 /// is kept in; a wall's corner is the corner a dormer's wall names; a
 /// corner of a footprint is put back on a corner this near (m, MODEL-013).

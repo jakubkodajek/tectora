@@ -20,11 +20,7 @@ use super::dormer::{
     HOST_PROBE, Host, KEEP_EPS, SIDE_PROBE, SNAP_EPS, STRETCH_EPS, dormer_part, dormer_reach,
     inside_plan, kept_in, piece_plane, wall_plane,
 };
-use super::lines::{
-    JOIN_EPS, ROOF_EPS, Raised, Roofs, Solid, Under, Wall3, above_roof, against_faces,
-    ends_on_host, face_ends_on_host, face_reach, facing_ends_as_gutters, on_walls, shared_stretch,
-    whole_and_drawn, whole_lines,
-};
+use super::lines::{JOIN_EPS, ROOF_EPS, whole_and_drawn};
 use super::outlines::{
     LOST_NEAR, OUTLINE_EPS, Outline, boxed3, centroid, hidden_under, merged, outlines_of,
     plan_lost, plan_overlay, plan_union, seamless, upright_under,
@@ -32,6 +28,10 @@ use super::outlines::{
 use super::part::clad_gables;
 use super::walls::{kernel_roof, kernel_walls, left_out, line_out, wall_under};
 use super::{GABLE_EPS, MARKER_EPS, OwnError};
+use tectora_roof::dormer_ends::{
+    Raised, Roofs, Solid, Under, Wall3, above_roof, against_faces, ends_on_host, face_ends_on_host,
+    face_reach, facing_ends_as_gutters, on_walls, shared_stretch, whole_lines,
+};
 
 /// The roof and its plan every face of a building has, by part and face.
 type Shares = std::collections::BTreeMap<(usize, usize), (f64, f64)>;
@@ -1118,6 +1118,17 @@ fn dormer_ends(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) {
             .map_or(part, |d| dormer_hosts[d].part)
     };
     let (under, bare_under, solids) = roofs_under(parts.len(), ds, bare, with_dormers);
+    // The corners of every dormer's closed walls, for its walls as seen
+    // from a raised end of another.
+    let corners: Vec<Vec<V2>> = dormer_parts
+        .iter()
+        .map(|(part, _)| {
+            part.edges
+                .iter()
+                .map(|e| V2::new(e.start.x, e.start.y))
+                .collect()
+        })
+        .collect();
     // How far above that roof each dormer's end lines rise, m.
     let mut raised_by = vec![0.0f64; project.dormers.len()];
     // A dormer's end lines on its host plane, whole: the join may part one
@@ -1188,9 +1199,9 @@ fn dormer_ends(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) {
                     .iter()
                     .enumerate()
                     .filter(|&(e, _)| e != d)
-                    .filter_map(|(e, (part, _))| {
+                    .filter_map(|(e, _)| {
                         let host = dormer_hosts.get(e)?;
-                        Some((part, host.plane, parts.len() + e))
+                        Some((corners[e].as_slice(), host.plane, parts.len() + e))
                     })
                     .collect();
                 for piece in on_walls(&line, &walls, &joined.pieces) {

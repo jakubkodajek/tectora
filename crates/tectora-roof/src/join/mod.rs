@@ -11,6 +11,7 @@
 //! dimension, judged at the middle of every stretch between two crossings.
 
 mod cut;
+pub mod dormer_ends;
 mod hidden;
 mod pairs;
 mod prepare;

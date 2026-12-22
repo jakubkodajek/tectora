@@ -2,10 +2,12 @@
 //! the roof behind it, what of its roof is kept and the wall plane it
 //! stands on.
 
-use tectora_roof::{LineKind as K, Roof, V2};
+use tectora_roof::{Roof, V2};
 
 use crate::geom::{Point2, signed_area};
 use crate::model::{Dormer, EdgeDef, RoofPart};
+
+pub(super) use tectora_roof::dormer_ends::{SIDE_PROBE, SNAP_EPS, edge_kind, piece_plane};
 
 use super::walls::profile;
 use super::{ALONG_EPS, BORDER_EPS, CROSS_EPS, MARKER_EPS, NOISE_EPS, OwnError};
@@ -531,12 +533,6 @@ fn in_keep(keep: &[Vec<V2>], p: V2) -> bool {
     })
 }
 
-/// A hair beside a point or a line of a dormer, where the face under it
-/// is looked for: before and behind the point its host is looked for,
-/// either side of its end lines for its own face and the roof under them,
-/// m (MODEL-020, MODEL-013).
-pub(super) const SIDE_PROBE: f64 = 1e-4;
-
 /// How near the border of the plan a dormer is kept in a point lies on
 /// it, and how near a corner of what is cut lies to where it is computed
 /// from, m.
@@ -591,10 +587,6 @@ fn kept_stretches(keep: &[Vec<V2>], p: V2, q: V2) -> Vec<(f64, f64)> {
     }
     out
 }
-
-/// How far a corner of what geo cuts may lie from the corner it is put
-/// back on, m; a piece of a face no wider than this is no piece.
-pub(super) const SNAP_EPS: f64 = 1e-6;
 
 /// `ring` without corners nearer than `POINT_EPS` to the one before, nor
 /// corners on a straight side or where it turns straight back,
@@ -651,31 +643,6 @@ fn meet(a: V2, b: V2, c: V2, d: V2) -> Option<V2> {
     let t = (c - a).cross(u) / den;
     ((-ALONG_EPS..=1.0 + ALONG_EPS).contains(&s) && (-ALONG_EPS..=1.0 + ALONG_EPS).contains(&t))
         .then(|| a + u * s)
-}
-
-/// The name of a line where a face of plane gradient `g` ends on the
-/// border from `a` to `b` of the plan it is kept in, the face on the
-/// line's left: as a side of an opening is named (MODEL-019), level an
-/// eave where it is the lowest edge of the face (the plane rises from it)
-/// and a shed top where it is the highest (the plane falls away from it),
-/// else a verge.
-pub(super) fn edge_kind(g: V2, a: [f64; 3], b: [f64; 3]) -> K {
-    let u = V2::new(b[0] - a[0], b[1] - a[1]);
-    let into = u.left();
-    let level = tectora_roof::predicates::flat(b[2] - a[2], u.len());
-    let up = g.unit();
-    let u = u.unit().unwrap_or(V2::new(1.0, 0.0));
-    if level && g.dot(into) > 0.0 {
-        K::Eave
-    } else if level {
-        K::ShedTop
-    } else if up.is_some_and(|up| u.cross(up).abs() > tectora_roof::predicates::PARALLEL_EPS) {
-        K::VergeOblique
-    } else if up.is_some_and(|up| into.dot(up.left()) < 0.0) {
-        K::VergeLeft
-    } else {
-        K::VergeRight
-    }
 }
 
 /// The roof of a dormer's closed walls `roof` as far as it lies in the
@@ -1026,37 +993,7 @@ pub(super) fn wall_plane(
     Some(Ok(host))
 }
 
-/// The plane through a piece of roof, as `[gx, gy, c]`.
-pub(super) fn piece_plane(polygon: &[[f64; 3]]) -> Option<[f64; 3]> {
-    let n = polygon.len();
-    let (mut nx, mut ny, mut nz) = (0.0, 0.0, 0.0);
-    for i in 0..n {
-        let (a, b) = (polygon[i], polygon[(i + 1) % n]);
-        nx += (a[1] - b[1]) * (a[2] + b[2]);
-        ny += (a[2] - b[2]) * (a[0] + b[0]);
-        nz += (a[0] - b[0]) * (a[1] + b[1]);
-    }
-    if nz.abs() <= NOISE_EPS {
-        return None;
-    }
-    let (gx, gy) = (-nx / nz, -ny / nz);
-    let c = polygon
-        .iter()
-        .map(|p| p[2] - gx * p[0] - gy * p[1])
-        .sum::<f64>()
-        / n as f64;
-    (gx.is_finite() && gy.is_finite() && c.is_finite()).then_some([gx, gy, c])
-}
-
+/// Whether `p` lies inside `polygon` in plan.
 pub(super) fn inside_plan(polygon: &[[f64; 3]], p: Point2) -> bool {
-    let n = polygon.len();
-    let mut inside = false;
-    for i in 0..n {
-        let (a, b) = (polygon[i], polygon[(i + 1) % n]);
-        if (a[1] > p.y) != (b[1] > p.y) && a[0] + (p.y - a[1]) / (b[1] - a[1]) * (b[0] - a[0]) > p.x
-        {
-            inside = !inside;
-        }
-    }
-    inside
+    tectora_roof::dormer_ends::inside_plan(polygon, V2::new(p.x, p.y))
 }
