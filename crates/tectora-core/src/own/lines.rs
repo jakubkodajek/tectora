@@ -379,6 +379,121 @@ pub(super) fn above_roof(
     // lies on that side, and never where it lies on the dormer's, whatever
     // the rounding of a point on the line says (MATH-002 of own-core-39).
     let away = if left { -off } else { off };
+    let e = EndLine {
+        a,
+        b,
+        p,
+        q,
+        len,
+        away,
+        part,
+        under,
+        solids,
+        bare,
+    };
+    let (breaks, near) = breaks_of(&e, reach_of);
+    let (near_under, near_bare) = near.split_at(under.len());
+    // A face that is not near the line (above) holds no point read
+    // beside it: those points lie within `reach` less `DRAWN_EPS` of it.
+    let near_count = near_under.iter().filter(|n| **n).count();
+    let nf = NearFaces {
+        under: near_under,
+        bare: near_bare,
+        count: near_count,
+    };
+    let mut cut = stretches(&e, &nf, &breaks);
+    // A stretch above the roof counts where it rises more than
+    // `DRAWN_EPS` above it somewhere (else it lies on it as drawn).
+    let mut i = 0;
+    while i < cut.len() {
+        let mut j = i;
+        while j + 1 < cut.len() && cut[j + 1].3 == cut[i].3 {
+            j += 1;
+        }
+        if cut[i].3 {
+            let high = cut[i..=j]
+                .iter()
+                .filter_map(|&(c0, c1, pl, _)| {
+                    let pl = pl?;
+                    Some(
+                        (at(c0)[2] - roof_at(&e, pl, c0)[2])
+                            .max(at(c1)[2] - roof_at(&e, pl, c1)[2]),
+                    )
+                })
+                .fold(0.0f64, f64::max);
+            if high <= DRAWN_EPS + SURFACE_EPS {
+                for c in &mut cut[i..=j] {
+                    c.3 = false;
+                }
+            }
+        }
+        i = j + 1;
+    }
+    if !cut.iter().any(|c| c.3) {
+        return as_is();
+    }
+    end_pieces(&e, line, of, &cut, g, left)
+}
+
+/// A dormer's end line as [`above_roof`] reads the roof beside it.
+#[derive(Clone, Copy)]
+struct EndLine<'a, 'b> {
+    a: [f64; 3],
+    b: [f64; 3],
+    /// Its ends in plan, and its length there.
+    p: V2,
+    q: V2,
+    len: f64,
+    /// `SIDE_PROBE` square to it, away from the dormer's face.
+    away: V2,
+    /// The dormer.
+    part: usize,
+    under: &'b [Under<'a>],
+    solids: &'b [Solid<'a>],
+    bare: &'b [Under<'a>],
+}
+
+impl EndLine<'_, '_> {
+    /// The point `u` (0 to 1) along the line.
+    fn at(&self, u: f64) -> [f64; 3] {
+        let (a, b) = (self.a, self.b);
+        [
+            a[0] + (b[0] - a[0]) * u,
+            a[1] + (b[1] - a[1]) * u,
+            a[2] + (b[2] - a[2]) * u,
+        ]
+    }
+}
+
+/// Which faces of `under`, and of `bare`, come near the end line, and how
+/// many of `under`.
+#[derive(Clone, Copy)]
+struct NearFaces<'n> {
+    under: &'n [bool],
+    bare: &'n [bool],
+    count: usize,
+}
+
+/// A stretch of an end line: from, to, the plane under it, raised.
+type Stretch = (f64, f64, Option<[f64; 3]>, bool);
+
+/// Where along the end line `e` the roof under it may change (0 to 1,
+/// sorted), and which faces of `under`, then of `bare`, come near it.
+fn breaks_of(e: &EndLine<'_, '_>, reach_of: &[[f64; 4]]) -> (Vec<f64>, Vec<bool>) {
+    use tectora_roof::predicates::DRAWN_EPS;
+    let EndLine {
+        a,
+        b,
+        p,
+        q,
+        len,
+        away,
+        part,
+        under,
+        solids,
+        bare,
+    } = *e;
+    let at = |u: f64| e.at(u);
     // Where the line crosses a side of a face under it in plan, and where
     // a corner of such a face lies on it within the band beside it where
     // the roof under it is read: a face the join cut along the line has
@@ -464,7 +579,6 @@ pub(super) fn above_roof(
                 bounds[0] <= hi_x && bounds[1] >= lo_x && bounds[2] <= hi_y && bounds[3] >= lo_y;
         }
     }
-    let (near_under, near_bare) = near.split_at(under.len());
     // Where the line passes through the plane of a face beside it, so that
     // on each stretch every face lies wholly above or wholly below it
     // (review own-core-51 MATH-005, decided).
@@ -486,213 +600,19 @@ pub(super) fn above_roof(
     }
     breaks.sort_by(f64::total_cmp);
     breaks.dedup_by(|x, y| (*x - *y).abs() <= NOISE_EPS);
-    // The height above the roof along each stretch between breaks, linear
-    // in the plane of the highest face under it. A face is under the
-    // stretch where it lies below it or no more than `DRAWN_EPS` above it
-    // at both its ends (the roof the end lies on); one that rises more
-    // than `DRAWN_EPS` above it (another dormer's overhang or face over
-    // it) is no roof under it (MODEL-020; review own-core-51 MATH-005,
-    // decided: asked at the stretch's outermost points, never its middle).
-    // At `far` times `SIDE_PROBE` beside the stretch from `u0` to `u1`:
-    // `None` where nothing is there at all (a slot taken out), else the
-    // plane read.
-    // How far the plane `pl` rises above the line over the whole of the
-    // stretch it lies above it in a row, within its face's extent `ext`
-    // along the line (0 to 1; the plane is linear along the line, so
-    // greatest at one of its ends), where it lies above the stretch from
-    // `u0` to `u1`; else how far above it there (0 or less).
-    // The extent along the line of the face of part `k` in the plane `pl`
-    // among `faces`: where it lies beside the line, on the line `far`
-    // times `SIDE_PROBE` beside it, in the run through `um`, every piece
-    // of that face together (the join cuts a face into pieces by the
-    // pose); not the projection of the whole face, which reaches where
-    // another face lies beside the line (review own-core-53 MATH-001).
-    // `of`: the faces and which of them come near the line (above); the
-    // others lie nowhere beside it.
-    let extent = |of: (&[Under<'_>], &[bool]), k: usize, pl: &[f64; 3], far: f64, um: f64| {
-        let (faces, near) = of;
-        let (p0, r) = (p + away * far, q - p);
-        let same = |o: &[f64; 3]| {
-            [a, b].iter().all(|v| {
-                ((o[0] - pl[0]) * v[0] + (o[1] - pl[1]) * v[1] + o[2] - pl[2]).abs() <= SURFACE_EPS
-            })
-        };
-        let mut runs: Vec<(f64, f64)> = Vec::new();
-        for ((kk, polygon, opl), _) in faces.iter().zip(near).filter(|(_, n)| **n) {
-            if *kk != k || !same(opl) {
-                continue;
-            }
-            let n = polygon.len();
-            crate::work::tick(n);
-            let mut us = Vec::new();
-            for i in 0..n {
-                let (c, e) = (polygon[i], polygon[(i + 1) % n]);
-                let (c, sd) = (V2::new(c[0], c[1]), V2::new(e[0] - c[0], e[1] - c[1]));
-                let den = r.cross(sd);
-                if den.abs() <= CROSS_EPS * (r.len() * sd.len()).max(1e-300) {
-                    continue;
-                }
-                let v = (c - p0).cross(r) / den;
-                if (0.0..=1.0).contains(&v) {
-                    us.push((c - p0).cross(sd) / den);
-                }
-            }
-            us.sort_by(f64::total_cmp);
-            for w in us.windows(2) {
-                let m = p0 + r * ((w[0] + w[1]) / 2.0);
-                if w[1] > w[0] && inside_plan(polygon, Point2::new(m.x, m.y)) {
-                    runs.push((w[0], w[1]));
-                }
-            }
-        }
-        // The run through `um`, pieces meeting within `MARKER_EPS` one.
-        let gap = MARKER_EPS / len;
-        let (mut lo, mut hi) = (um, um);
-        let mut grown = true;
-        while grown {
-            grown = false;
-            runs.retain(|&(r0, r1)| {
-                let joins = r0 <= hi + gap && r1 >= lo - gap;
-                if joins {
-                    (lo, hi) = (lo.min(r0), hi.max(r1));
-                    grown = true;
-                }
-                !joins
-            });
-        }
-        (lo.max(0.0), hi.min(1.0))
-    };
-    let over_by = |pl: &[f64; 3], u0: f64, u1: f64, ext: (f64, f64)| {
-        let g = |u: f64| {
-            let v = at(u);
-            pl[0] * v[0] + pl[1] * v[1] + pl[2] - v[2]
-        };
-        let (g0, g1) = (g(u0), g(u1));
-        if g0.max(g1) <= SURFACE_EPS {
-            return g0.max(g1);
-        }
-        let (e0, e1) = (g(0.0), g(1.0));
-        // Where it passes through the line, if it does.
-        let c = if (e0 > 0.0) != (e1 > 0.0) {
-            e0 / (e0 - e1)
-        } else {
-            f64::NAN
-        };
-        let (lo, hi) = if c.is_nan() {
-            (0.0, 1.0)
-        } else if e0 > 0.0 {
-            (0.0, c)
-        } else {
-            (c, 1.0)
-        };
-        // Within the face's extent along the line.
-        let (lo, hi) = (lo.max(ext.0).min(u0), hi.min(ext.1).max(u1));
-        g(lo).max(g(hi)).max(g0).max(g1)
-    };
-    // A face that is not near the line (above) holds no point read
-    // beside it: those points lie within `reach` less `DRAWN_EPS` of it.
-    let near_count = near_under.iter().filter(|n| **n).count();
-    let read = |u0: f64, u1: f64, far: f64| -> Option<Option<[f64; 3]>> {
-        crate::work::tick(1 + near_count);
-        let m = at((u0 + u1) / 2.0);
-        let pt = Point2::new(m[0] + away.x * far, m[1] + away.y * far);
-        let z = |pl: &[f64; 3]| pl[0] * m[0] + pl[1] * m[1] + pl[2];
-        let below_in =
-            |pl: &[f64; 3], ext: (f64, f64)| over_by(pl, u0, u1, ext) <= DRAWN_EPS + SURFACE_EPS;
-        let below = |pl: &[f64; 3]| below_in(pl, (0.0, 1.0));
-        let highest = |x: &[f64; 3], y: &[f64; 3]| z(x).total_cmp(&z(y));
-        let on = |faces: &[Under<'_>], near: &[bool]| {
-            faces
-                .iter()
-                .zip(near)
-                .filter(|(_, n)| **n)
-                .map(|(f, _)| f)
-                .filter(|(k, polygon, pl)| {
-                    *k != part
-                        && inside_plan(polygon, pt)
-                        && below_in(pl, extent((faces, near), *k, pl, far, (u0 + u1) / 2.0))
-                })
-                .map(|(_, _, pl)| *pl)
-                .max_by(highest)
-        };
-        if let Some(pl) = on(under, near_under) {
-            return Some(Some(pl));
-        }
-        // Nothing built there: inside another dormer's solid, where its
-        // roof (taken alone, above its host) stands over the end by more
-        // than `DRAWN_EPS`, the plane that dormer stands on; where its roof
-        // is one surface with the end (the dormers share it), what lies
-        // under that roof: the other dormers' roofs taken alone and the
-        // buildings' faces without dormers; elsewhere (a slot taken out)
-        // the buildings' faces.
-        crate::work::tick(solids.len());
-        let alone = |k: usize, roof: &Roof, plane: &[f64; 3]| {
-            roof.faces
-                .iter()
-                .filter(|f| inside_plan(&f.polygon, pt))
-                .filter_map(|f| piece_plane(&f.polygon))
-                .filter(|fp| z(fp) > z(plane) + SURFACE_EPS)
-                .map(|fp| (k, fp))
-                .collect::<Vec<_>>()
-        };
-        let (mut over, mut shared) = (false, Vec::new());
-        let mut host: Option<[f64; 3]> = None;
-        for (k, walls, roof, plane) in solids {
-            if *k == part || !inside_plan(walls, pt) {
-                continue;
-            }
-            let Some(top) = alone(*k, roof, plane)
-                .into_iter()
-                .map(|(_, fp)| z(&fp))
-                .max_by(f64::total_cmp)
-            else {
-                continue;
-            };
-            if top > m[2] + DRAWN_EPS + SURFACE_EPS {
-                over = true;
-                if below(plane) && host.is_none_or(|h| highest(plane, &h).is_gt()) {
-                    host = Some(*plane);
-                }
-            } else if top >= m[2] - DRAWN_EPS - SURFACE_EPS {
-                shared.push(*k);
-            }
-        }
-        if over {
-            return Some(host);
-        }
-        if shared.is_empty() {
-            return None;
-        }
-        let pl = solids
-            .iter()
-            .filter(|(k, walls, _, _)| *k != part && !shared.contains(k) && inside_plan(walls, pt))
-            .flat_map(|(k, _, roof, plane)| alone(*k, roof, plane))
-            .map(|(_, fp)| fp)
-            .filter(below)
-            .chain(on(bare, near_bare))
-            .max_by(highest);
-        Some(pl)
-    };
-    // The roof under the end: beside it, or across a slot narrower than
-    // `DRAWN_EPS` taken out beside it, the roof beyond (a slot is no roof,
-    // review own-core-51 MATH-002); nothing where nothing is there.
-    let plane_under = |u0: f64, u1: f64| -> Option<[f64; 3]> {
-        let steps = (DRAWN_EPS / SIDE_PROBE / 5.0).ceil().max(1.0) as usize;
-        (0..=steps)
-            .map(|k| 1.0 + 5.0 * k as f64)
-            .find_map(|far| read(u0, u1, far))
-            .flatten()
-    };
-    let roof_at = |pl: [f64; 3], u: f64| {
-        let m = at(u);
-        [m[0], m[1], pl[0] * m[0] + pl[1] * m[1] + pl[2]]
-    };
+    (breaks, near)
+}
+
+/// The stretches of the end line `e` between its `breaks`, each with the
+/// plane under it and whether it lies above it.
+fn stretches(e: &EndLine<'_, '_>, nf: &NearFaces<'_>, breaks: &[f64]) -> Vec<Stretch> {
+    let at = |u: f64| e.at(u);
     // Stretches: (from, to, plane under, raised).
     let mut cut: Vec<(f64, f64, Option<[f64; 3]>, bool)> = Vec::new();
     for w in breaks.windows(2) {
         let (u0, u1) = (w[0], w[1]);
-        let pl = plane_under(u0, u1);
-        let h = |u: f64| pl.map_or(f64::NEG_INFINITY, |pl| at(u)[2] - roof_at(pl, u)[2]);
+        let pl = plane_under(e, nf, u0, u1);
+        let h = |u: f64| pl.map_or(f64::NEG_INFINITY, |pl| at(u)[2] - roof_at(e, pl, u)[2]);
         let (h0, h1) = (h(u0), h(u1));
         if h0.is_finite() && h1.is_finite() && (h0 > SNAP_EPS) != (h1 > SNAP_EPS) {
             // Where it comes off the roof: the height through 0.
@@ -704,33 +624,23 @@ pub(super) fn above_roof(
             cut.push((u0, u1, pl, hm > SNAP_EPS));
         }
     }
-    // A stretch above the roof counts where it rises more than
-    // `DRAWN_EPS` above it somewhere (else it lies on it as drawn).
-    let mut i = 0;
-    while i < cut.len() {
-        let mut j = i;
-        while j + 1 < cut.len() && cut[j + 1].3 == cut[i].3 {
-            j += 1;
-        }
-        if cut[i].3 {
-            let high = cut[i..=j]
-                .iter()
-                .filter_map(|&(c0, c1, pl, _)| {
-                    let pl = pl?;
-                    Some((at(c0)[2] - roof_at(pl, c0)[2]).max(at(c1)[2] - roof_at(pl, c1)[2]))
-                })
-                .fold(0.0f64, f64::max);
-            if high <= DRAWN_EPS + SURFACE_EPS {
-                for c in &mut cut[i..=j] {
-                    c.3 = false;
-                }
-            }
-        }
-        i = j + 1;
-    }
-    if !cut.iter().any(|c| c.3) {
-        return as_is();
-    }
+    cut
+}
+
+/// The stretches of the end line `e` (`line`, in the join's pieces `of`)
+/// as [`above_roof`] gives them: on the roof the join's pieces, raised the
+/// end of the dormer's face (plane `g`, on the `left` side of the line) with
+/// its upright face.
+fn end_pieces(
+    el: &EndLine<'_, '_>,
+    line: &tectora_roof::Line,
+    of: &[tectora_roof::Line],
+    cut: &[Stretch],
+    g: [f64; 3],
+    left: bool,
+) -> Vec<EndPiece> {
+    let EndLine { a, b, len, .. } = *el;
+    let at = |u: f64| el.at(u);
     let mut out = Vec::new();
     let mut i = 0;
     while i < cut.len() {
@@ -788,7 +698,7 @@ pub(super) fn above_roof(
             for k in (i..=j).rev() {
                 let (c0, c1, pl, _) = cut[k];
                 if let Some(pl) = pl {
-                    let (r1, r0) = (roof_at(pl, c1), roof_at(pl, c0));
+                    let (r1, r0) = (roof_at(el, pl, c1), roof_at(el, pl, c0));
                     high = high.max(at(c1)[2] - r1[2]).max(at(c0)[2] - r0[2]);
                     over.push((at(c0), at(c1), at(c0)[2] - r0[2], at(c1)[2] - r1[2]));
                     for r in [r1, r0] {
@@ -815,6 +725,251 @@ pub(super) fn above_roof(
         i = j + 1;
     }
     out
+}
+
+// The extent along the line of the face of part `k` in the plane `pl`
+// among `faces`: where it lies beside the line, on the line `far`
+// times `SIDE_PROBE` beside it, in the run through `um`, every piece
+// of that face together (the join cuts a face into pieces by the
+// pose); not the projection of the whole face, which reaches where
+// another face lies beside the line (review own-core-53 MATH-001).
+// `of`: the faces and which of them come near the line (above); the
+// others lie nowhere beside it.
+fn extent(
+    e: &EndLine<'_, '_>,
+    of: (&[Under<'_>], &[bool]),
+    k: usize,
+    pl: &[f64; 3],
+    far: f64,
+    um: f64,
+) -> (f64, f64) {
+    use tectora_roof::predicates::SURFACE_EPS;
+    let EndLine {
+        a,
+        b,
+        p,
+        q,
+        len,
+        away,
+        ..
+    } = *e;
+    let (faces, near) = of;
+    let (p0, r) = (p + away * far, q - p);
+    let same = |o: &[f64; 3]| {
+        [a, b].iter().all(|v| {
+            ((o[0] - pl[0]) * v[0] + (o[1] - pl[1]) * v[1] + o[2] - pl[2]).abs() <= SURFACE_EPS
+        })
+    };
+    let mut runs: Vec<(f64, f64)> = Vec::new();
+    for ((kk, polygon, opl), _) in faces.iter().zip(near).filter(|(_, n)| **n) {
+        if *kk != k || !same(opl) {
+            continue;
+        }
+        let n = polygon.len();
+        crate::work::tick(n);
+        let mut us = Vec::new();
+        for i in 0..n {
+            let (c, e) = (polygon[i], polygon[(i + 1) % n]);
+            let (c, sd) = (V2::new(c[0], c[1]), V2::new(e[0] - c[0], e[1] - c[1]));
+            let den = r.cross(sd);
+            if den.abs() <= CROSS_EPS * (r.len() * sd.len()).max(1e-300) {
+                continue;
+            }
+            let v = (c - p0).cross(r) / den;
+            if (0.0..=1.0).contains(&v) {
+                us.push((c - p0).cross(sd) / den);
+            }
+        }
+        us.sort_by(f64::total_cmp);
+        for w in us.windows(2) {
+            let m = p0 + r * ((w[0] + w[1]) / 2.0);
+            if w[1] > w[0] && inside_plan(polygon, Point2::new(m.x, m.y)) {
+                runs.push((w[0], w[1]));
+            }
+        }
+    }
+    // The run through `um`, pieces meeting within `MARKER_EPS` one.
+    let gap = MARKER_EPS / len;
+    let (mut lo, mut hi) = (um, um);
+    let mut grown = true;
+    while grown {
+        grown = false;
+        runs.retain(|&(r0, r1)| {
+            let joins = r0 <= hi + gap && r1 >= lo - gap;
+            if joins {
+                (lo, hi) = (lo.min(r0), hi.max(r1));
+                grown = true;
+            }
+            !joins
+        });
+    }
+    (lo.max(0.0), hi.min(1.0))
+}
+
+// How far the plane `pl` rises above the line over the whole of the
+// stretch it lies above it in a row, within its face's extent `ext`
+// along the line (0 to 1; the plane is linear along the line, so
+// greatest at one of its ends), where it lies above the stretch from
+// `u0` to `u1`; else how far above it there (0 or less).
+fn over_by(e: &EndLine<'_, '_>, pl: &[f64; 3], u0: f64, u1: f64, ext: (f64, f64)) -> f64 {
+    use tectora_roof::predicates::SURFACE_EPS;
+    let at = |u: f64| e.at(u);
+    let g = |u: f64| {
+        let v = at(u);
+        pl[0] * v[0] + pl[1] * v[1] + pl[2] - v[2]
+    };
+    let (g0, g1) = (g(u0), g(u1));
+    if g0.max(g1) <= SURFACE_EPS {
+        return g0.max(g1);
+    }
+    let (e0, e1) = (g(0.0), g(1.0));
+    // Where it passes through the line, if it does.
+    let c = if (e0 > 0.0) != (e1 > 0.0) {
+        e0 / (e0 - e1)
+    } else {
+        f64::NAN
+    };
+    let (lo, hi) = if c.is_nan() {
+        (0.0, 1.0)
+    } else if e0 > 0.0 {
+        (0.0, c)
+    } else {
+        (c, 1.0)
+    };
+    // Within the face's extent along the line.
+    let (lo, hi) = (lo.max(ext.0).min(u0), hi.min(ext.1).max(u1));
+    g(lo).max(g(hi)).max(g0).max(g1)
+}
+
+// The height above the roof along each stretch between breaks, linear
+// in the plane of the highest face under it. A face is under the
+// stretch where it lies below it or no more than `DRAWN_EPS` above it
+// at both its ends (the roof the end lies on); one that rises more
+// than `DRAWN_EPS` above it (another dormer's overhang or face over
+// it) is no roof under it (MODEL-020; review own-core-51 MATH-005,
+// decided: asked at the stretch's outermost points, never its middle).
+// At `far` times `SIDE_PROBE` beside the stretch from `u0` to `u1`:
+// `None` where nothing is there at all (a slot taken out), else the
+// plane read.
+fn read(
+    e: &EndLine<'_, '_>,
+    nf: &NearFaces<'_>,
+    u0: f64,
+    u1: f64,
+    far: f64,
+) -> Option<Option<[f64; 3]>> {
+    use tectora_roof::predicates::{DRAWN_EPS, SURFACE_EPS};
+    let EndLine {
+        away,
+        part,
+        under,
+        solids,
+        bare,
+        ..
+    } = *e;
+    let NearFaces {
+        under: near_under,
+        bare: near_bare,
+        count: near_count,
+    } = *nf;
+    let at = |u: f64| e.at(u);
+    crate::work::tick(1 + near_count);
+    let m = at((u0 + u1) / 2.0);
+    let pt = Point2::new(m[0] + away.x * far, m[1] + away.y * far);
+    let z = |pl: &[f64; 3]| pl[0] * m[0] + pl[1] * m[1] + pl[2];
+    let below_in =
+        |pl: &[f64; 3], ext: (f64, f64)| over_by(e, pl, u0, u1, ext) <= DRAWN_EPS + SURFACE_EPS;
+    let below = |pl: &[f64; 3]| below_in(pl, (0.0, 1.0));
+    let highest = |x: &[f64; 3], y: &[f64; 3]| z(x).total_cmp(&z(y));
+    let on = |faces: &[Under<'_>], near: &[bool]| {
+        faces
+            .iter()
+            .zip(near)
+            .filter(|(_, n)| **n)
+            .map(|(f, _)| f)
+            .filter(|(k, polygon, pl)| {
+                *k != part
+                    && inside_plan(polygon, pt)
+                    && below_in(pl, extent(e, (faces, near), *k, pl, far, (u0 + u1) / 2.0))
+            })
+            .map(|(_, _, pl)| *pl)
+            .max_by(highest)
+    };
+    if let Some(pl) = on(under, near_under) {
+        return Some(Some(pl));
+    }
+    // Nothing built there: inside another dormer's solid, where its
+    // roof (taken alone, above its host) stands over the end by more
+    // than `DRAWN_EPS`, the plane that dormer stands on; where its roof
+    // is one surface with the end (the dormers share it), what lies
+    // under that roof: the other dormers' roofs taken alone and the
+    // buildings' faces without dormers; elsewhere (a slot taken out)
+    // the buildings' faces.
+    crate::work::tick(solids.len());
+    let alone = |k: usize, roof: &Roof, plane: &[f64; 3]| {
+        roof.faces
+            .iter()
+            .filter(|f| inside_plan(&f.polygon, pt))
+            .filter_map(|f| piece_plane(&f.polygon))
+            .filter(|fp| z(fp) > z(plane) + SURFACE_EPS)
+            .map(|fp| (k, fp))
+            .collect::<Vec<_>>()
+    };
+    let (mut over, mut shared) = (false, Vec::new());
+    let mut host: Option<[f64; 3]> = None;
+    for (k, walls, roof, plane) in solids {
+        if *k == part || !inside_plan(walls, pt) {
+            continue;
+        }
+        let Some(top) = alone(*k, roof, plane)
+            .into_iter()
+            .map(|(_, fp)| z(&fp))
+            .max_by(f64::total_cmp)
+        else {
+            continue;
+        };
+        if top > m[2] + DRAWN_EPS + SURFACE_EPS {
+            over = true;
+            if below(plane) && host.is_none_or(|h| highest(plane, &h).is_gt()) {
+                host = Some(*plane);
+            }
+        } else if top >= m[2] - DRAWN_EPS - SURFACE_EPS {
+            shared.push(*k);
+        }
+    }
+    if over {
+        return Some(host);
+    }
+    if shared.is_empty() {
+        return None;
+    }
+    let pl = solids
+        .iter()
+        .filter(|(k, walls, _, _)| *k != part && !shared.contains(k) && inside_plan(walls, pt))
+        .flat_map(|(k, _, roof, plane)| alone(*k, roof, plane))
+        .map(|(_, fp)| fp)
+        .filter(below)
+        .chain(on(bare, near_bare))
+        .max_by(highest);
+    Some(pl)
+}
+
+// The roof under the end: beside it, or across a slot narrower than
+// `DRAWN_EPS` taken out beside it, the roof beyond (a slot is no roof,
+// review own-core-51 MATH-002); nothing where nothing is there.
+fn plane_under(e: &EndLine<'_, '_>, nf: &NearFaces<'_>, u0: f64, u1: f64) -> Option<[f64; 3]> {
+    use tectora_roof::predicates::DRAWN_EPS;
+    let steps = (DRAWN_EPS / SIDE_PROBE / 5.0).ceil().max(1.0) as usize;
+    (0..=steps)
+        .map(|k| 1.0 + 5.0 * k as f64)
+        .find_map(|far| read(e, nf, u0, u1, far))
+        .flatten()
+}
+
+/// The point `u` along the end line `e` on the plane `pl`.
+fn roof_at(e: &EndLine<'_, '_>, pl: [f64; 3], u: f64) -> [f64; 3] {
+    let m = e.at(u);
+    [m[0], m[1], pl[0] * m[0] + pl[1] * m[1] + pl[2]]
 }
 
 /// Where the faces of a dormer's roof `roof` end on its host plane `host`:
