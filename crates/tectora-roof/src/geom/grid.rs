@@ -91,20 +91,27 @@ impl Grid {
 
 /// Indices filed by the cell of a point, so that what lies near a point
 /// is found by its cell and the eight around it, in the order filed.
-pub(crate) struct Cells {
+#[derive(Default)]
+pub struct Cells {
     cells: std::collections::HashMap<(i64, i64), Vec<usize>>,
 }
 
 impl Cells {
-    pub(crate) fn new() -> Self {
+    /// No index filed.
+    pub fn new() -> Self {
         Cells {
             cells: std::collections::HashMap::new(),
         }
     }
 
     /// Files `i` under the cell `c`.
-    pub(crate) fn push(&mut self, c: (i64, i64), i: usize) {
+    pub fn push(&mut self, c: (i64, i64), i: usize) {
         self.cells.entry(c).or_default().push(i);
+    }
+
+    /// The indices filed in the cell `c`, in the order filed.
+    pub fn at(&self, c: (i64, i64)) -> Option<&[usize]> {
+        self.cells.get(&c).map(Vec::as_slice)
     }
 
     /// Takes `i` out of the cell `c`.

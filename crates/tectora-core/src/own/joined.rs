@@ -8,7 +8,7 @@
 use tectora_roof::predicates::{DRAWN_EPS, SURFACE_EPS};
 use tectora_roof::{
     Block, BlockKind, Building, FaceCut, Joined, Joiner, LineKind as K, Piece, Roof, RoofError, V2,
-    Wall,
+    Wall, plan_box,
 };
 
 use crate::check::{RoofWarning, WarningKind};
@@ -22,8 +22,8 @@ use super::dormer::{
 };
 use super::lines::{JOIN_EPS, ROOF_EPS, whole_and_drawn};
 use super::outlines::{
-    LOST_NEAR, OUTLINE_EPS, Outline, boxed3, centroid, hidden_under, merged, outlines_of,
-    plan_lost, plan_overlay, plan_union, seamless, upright_under,
+    LOST_NEAR, OUTLINE_EPS, Outline, centroid, hidden_under, merged, outlines_of, plan_lost,
+    plan_overlay, plan_union, seamless, upright_under,
 };
 use super::part::clad_gables;
 use super::walls::{kernel_roof, kernel_walls, left_out, line_out, wall_under};
@@ -689,7 +689,7 @@ fn dormer_footprint(
     let over: Vec<&[[f64; 3]]> = same
         .into_iter()
         .filter(|p| {
-            let m = boxed3(p);
+            let m = plan_box(p);
             !(m[0] > reach[2] + LOST_NEAR
                 || reach[0] > m[2] + LOST_NEAR
                 || m[1] > reach[3] + LOST_NEAR

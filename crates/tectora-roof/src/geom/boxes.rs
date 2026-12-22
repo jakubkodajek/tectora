@@ -25,6 +25,11 @@ pub(crate) fn span(p: &Poly) -> [f64; 4] {
     of(p.iter().map(|(q, _)| *q))
 }
 
+/// The box of a polygon in space, in plan: lowest and highest `x` and `y`.
+pub fn plan_box(poly: &[[f64; 3]]) -> [f64; 4] {
+    of(poly.iter().map(|q| V2::new(q[0], q[1])))
+}
+
 /// Two boxes lie more than `by` apart.
 pub(crate) fn apart(m: &[f64; 4], o: &[f64; 4], by: f64) -> bool {
     m[0] > o[2] + by || o[0] > m[2] + by || m[1] > o[3] + by || o[1] > m[3] + by

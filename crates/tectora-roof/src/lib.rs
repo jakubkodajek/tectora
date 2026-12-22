@@ -24,6 +24,9 @@ mod roof;
 mod sweep;
 pub mod work;
 
+pub use geom::boxes::plan_box;
+pub use geom::grid::Cells;
+pub use geom::sets;
 pub use join::dormer_ends;
 pub use join::{
     Block, BlockKind, Building, Dormer, FaceCut, Joined, JoinedLine, Joiner, PIECE_EPS, Piece,

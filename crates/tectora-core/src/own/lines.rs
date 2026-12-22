@@ -1,6 +1,8 @@
 //! The roof lines after the join, whole from their pieces. The rules for
 //! a dormer's end lines are the kernel's (`tectora_roof::dormer_ends`).
 
+use tectora_roof::sets;
+
 use crate::result::{RoofGeometry, RoofLine};
 
 /// The lines of `g` whole (`whole_roof_lines`), without a whole line no
@@ -89,13 +91,6 @@ pub(super) fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
     let mut root: Vec<usize> = (0..n).collect();
     // The longest piece of each set, at its root.
     let mut longest: Vec<usize> = (0..n).collect();
-    fn find(root: &mut [usize], mut i: usize) -> usize {
-        while root[i] != i {
-            root[i] = root[root[i]];
-            i = root[i];
-        }
-        i
-    }
     // The pairs asked: two pieces of one code whose boxes meet, by a sweep
     // of their runs in x (the work grows with the pairs of pieces whose
     // runs overlap, not with all pairs of lines).
@@ -118,7 +113,7 @@ pub(super) fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
             if apart(1) || apart(2) || !runs_on(x, y) {
                 continue;
             }
-            let (x, y) = (find(&mut root, i), find(&mut root, j));
+            let (x, y) = (sets::root(&mut root, i), sets::root(&mut root, j));
             // A piece shorter than PIECE_EPS lies on every line
             // through its end: two sets are one only where their
             // longest pieces lie on one line, so such a piece never
@@ -140,7 +135,7 @@ pub(super) fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
     type Span = (f64, [f64; 3], f64, [f64; 3]);
     let mut span: Vec<Option<Span>> = vec![None; n];
     for i in 0..n {
-        let r = find(&mut root, i);
+        let r = sets::root(&mut root, i);
         if r == i && longest[r] == r {
             continue;
         }
@@ -158,7 +153,7 @@ pub(super) fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
     }
     let mut out = Vec::with_capacity(n);
     for (i, mut l) in lines.into_iter().enumerate() {
-        if find(&mut root, i) != i {
+        if sets::root(&mut root, i) != i {
             continue;
         }
         if let Some((_, a, _, b)) = span[i] {
@@ -168,6 +163,7 @@ pub(super) fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
     }
     out
 }
+
 /// Sloped area, m², of a dormer's roof above its host plane below which
 /// it has none (MODEL-020).
 pub(super) const ROOF_EPS: f64 = 1e-9;

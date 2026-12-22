@@ -1,7 +1,7 @@
 //! Plan outlines of faces and of what the join takes away, by boolean
 //! operations on polygons (`geo`).
 
-use tectora_roof::V2;
+use tectora_roof::{Cells, V2, plan_box};
 
 use crate::geom::{Point2, signed_area};
 
@@ -28,11 +28,11 @@ pub(super) struct Outline {
 /// The plan of what of the face piece `poly` lies under one of the pieces
 /// `over` (below its plane by more than `SURFACE_EPS`, within its plan).
 pub(super) fn hidden_under(poly: &[[f64; 3]], over: &[&[[f64; 3]]]) -> geo::MultiPolygon<f64> {
-    let m = boxed3(poly);
+    let m = plan_box(poly);
     let mut out = geo::MultiPolygon::new(Vec::new());
     for g in over {
         crate::work::tick(g.len());
-        let b = boxed3(g);
+        let b = plan_box(g);
         if b[0] > m[2] || m[0] > b[2] || b[1] > m[3] || m[1] > b[3] {
             continue;
         }
@@ -365,14 +365,13 @@ pub(super) fn seamless<const N: usize>(groups: [Vec<&[[f64; 3]]>; N]) -> [Vec<Ve
     // Every corner once, found by the square of side `CELL` it lies in.
     const CELL: f64 = 1e-6;
     let mut corners: Vec<V2> = Vec::new();
-    let mut grid: std::collections::HashMap<(i64, i64), Vec<usize>> =
-        std::collections::HashMap::new();
+    let mut grid = Cells::new();
     let cell = |p: V2| ((p.x / CELL).floor() as i64, (p.y / CELL).floor() as i64);
     let mut common = |p: V2| -> usize {
         let (cx, cy) = cell(p);
         for dx in -1..=1 {
             for dy in -1..=1 {
-                if let Some(found) = grid.get(&(cx + dx, cy + dy)).and_then(|list| {
+                if let Some(found) = grid.at((cx + dx, cy + dy)).and_then(|list| {
                     crate::work::tick(list.len() + 1);
                     list.iter()
                         .copied()
@@ -383,7 +382,7 @@ pub(super) fn seamless<const N: usize>(groups: [Vec<&[[f64; 3]]>; N]) -> [Vec<Ve
             }
         }
         corners.push(p);
-        grid.entry((cx, cy)).or_default().push(corners.len() - 1);
+        grid.push((cx, cy), corners.len() - 1);
         corners.len() - 1
     };
     let rings: [Vec<Vec<usize>>; N] = groups.map(|group| {
@@ -444,26 +443,6 @@ pub(super) fn seamless<const N: usize>(groups: [Vec<&[[f64; 3]]>; N]) -> [Vec<Ve
 /// How far beyond what a dormer cut a piece of the roof is still asked
 /// for the plan it took, m.
 pub(super) const LOST_NEAR: f64 = 1e-6;
-
-/// The box of a polygon in plan: lowest and highest `x` and `y`.
-pub(super) fn boxed3(poly: &[[f64; 3]]) -> [f64; 4] {
-    poly.iter().fold(
-        [
-            f64::INFINITY,
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-            f64::NEG_INFINITY,
-        ],
-        |m, q| {
-            [
-                m[0].min(q[0]),
-                m[1].min(q[1]),
-                m[2].max(q[0]),
-                m[3].max(q[1]),
-            ]
-        },
-    )
-}
 
 /// What of `before` lies outside `after`, as outlines with their corners
 /// put back on `corners`.

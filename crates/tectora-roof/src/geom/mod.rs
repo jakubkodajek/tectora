@@ -5,4 +5,4 @@ pub(crate) mod boxes;
 pub(crate) mod grid;
 pub(crate) mod lines;
 pub(crate) mod poly;
-pub(crate) mod sets;
+pub mod sets;
