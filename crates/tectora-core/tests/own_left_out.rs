@@ -396,6 +396,66 @@ fn a_left_out_building_that_touches_or_overlaps_a_kept_one_leaves_it_as_if_absen
     }
 }
 
+/// A dormer of a left-out building goes with it and is never built on a kept
+/// one (`DEP-006`, math review own-core-65 GAP-2). The box `[10, 16] x [1,
+/// 7]` stands in the house; the dormer's front `[10.5, 12.5]` on `y = 2` has
+/// its middle at `x = 11.5`, in both outlines. It is the box's where it names
+/// a wall of the box, and where it names none or one that is no wall: its
+/// front starts 0.5 m from the box's outline and 1.5 m from the house's. The
+/// house then has its bare roof by hand, `2 x 13 x 4.5 / cos 40`, and no
+/// finding (the box's error stands for its dormer). Named on the house's
+/// south wall it is the house's and is built on it as on the house alone,
+/// under its number in the job, 1, after a dormer of the box, 0. The box's
+/// dormer (eave 5.5) would stand above the house's plane, `3 + 2.5·tan 40 =
+/// 5.098` at its front; the house's own (eave 3.5, top 4.5) lies under it, so
+/// the house carries that finding (`MODEL-020`).
+#[test]
+fn a_dormer_of_a_left_out_building_is_left_out_with_it() {
+    let on = |host: Option<[(f64, f64); 2]>| {
+        let mut d = dormer_at(10.5, 2.0, 5.5);
+        d.host_wall = host.map(|w| w.map(|(x, y)| Point2::new(x, y)));
+        d
+    };
+    let boxed = Some([(10.0, 1.0), (16.0, 1.0)]);
+    let mut p = Project::new("box in the house");
+    p.parts = vec![house(), box_at(10.0, 1.0, 16.0, 7.0)];
+    for host in [boxed, None, Some([(10.0, 1.0), (15.0, 1.0)])] {
+        p.dormers = vec![on(host)];
+        let geos = with_engine(Engine::Own, || generate_project(&p));
+        assert!(geos[0].error.is_none(), "{host:?}: {:?}", geos[0].error);
+        assert_eq!(geos[0].calculated_by, Engine::Own, "{host:?}");
+        assert!(
+            (area(&geos[0]) - house_area()).abs() < 1e-6,
+            "{host:?}: {}, by hand {}",
+            area(&geos[0]),
+            house_area()
+        );
+        assert_eq!(geos[0].faces.len(), 2, "{host:?}");
+        assert!(geos[0].openings.is_empty(), "{host:?}");
+        assert!(geos[0].warnings.is_empty(), "{:?}", geos[0].warnings);
+        assert!(geos[1].error.is_some() && geos[1].faces.is_empty());
+    }
+    let south = Some([(0.0, 0.0), (12.0, 0.0)]);
+    let mut under = dormer(10.5, 2.0);
+    under.host_wall = south.map(|w| w.map(|(x, y)| Point2::new(x, y)));
+    p.dormers = vec![on(boxed), under];
+    let geos = with_engine(Engine::Own, || generate_project(&p));
+    let alone = with_dormer_on(south, dormer(10.5, 2.0), Engine::Own);
+    assert_eq!(geos[0].calculated_by, Engine::Own);
+    assert_eq!(geos[0].faces, alone.faces);
+    assert_eq!(geos[0].lines, alone.lines);
+    let of = |g: &RoofGeometry| -> Vec<_> {
+        (g.warnings.iter())
+            .map(|w| (w.kind, w.dormer, w.value))
+            .collect()
+    };
+    let want: Vec<_> = (of(&alone).into_iter())
+        .map(|(k, d, v)| (k, d.map(|_| 1), v))
+        .collect();
+    assert_eq!(want, [(WarningKind::DormerWithoutRoof, Some(1), 2.0)]);
+    assert_eq!(of(&geos[0]), want);
+}
+
 /// The house, a box of four gables 30 m away and a second house `[12, 20] x
 /// [0, 8]` that goes on in the first one's planes (`DEP-006`): the box is
 /// left out and the two houses stay joined with each other under their own

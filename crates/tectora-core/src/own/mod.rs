@@ -11,6 +11,7 @@
 
 mod dormer;
 mod joined;
+mod left_out;
 mod lines;
 mod outlines;
 mod part;
@@ -19,10 +20,11 @@ mod walls;
 use tectora_roof::RoofError;
 
 use crate::check::{RoofWarning, WarningKind};
-use crate::model::{EdgeDef, Project};
+use crate::model::{Dormer, EdgeDef, Project};
 use crate::result::RoofGeometry;
 
 use joined::generate_joined;
+pub(crate) use left_out::{Kept, generate_without_refused};
 use lines::whole_and_drawn;
 use walls::{PartRoof, generate_part, leans};
 
@@ -184,11 +186,7 @@ fn without_dormers_off_roof(
         let Some(dormer) = project.dormers.get(d) else {
             continue;
         };
-        let at = dormer.edges.first().map_or(dormer.end, |e| e.start);
-        let near = (0..project.parts.len()).min_by(|&a, &b| {
-            crate::engine::outline_distance(&project.parts[a], at)
-                .total_cmp(&crate::engine::outline_distance(&project.parts[b], at))
-        });
+        let near = nearest_building(project, dormer, 0..project.parts.len());
         if let Some(g) = near.and_then(|k| geos.get_mut(k)) {
             g.warnings.push(RoofWarning {
                 dormer: Some(d),
@@ -197,6 +195,20 @@ fn without_dormers_off_roof(
         }
     }
     Ok(geos)
+}
+
+/// The one of the buildings `among` nearest to the start of the first wall
+/// of the dormer `d`.
+fn nearest_building(
+    project: &Project,
+    d: &Dormer,
+    among: impl IntoIterator<Item = usize>,
+) -> Option<usize> {
+    let at = d.edges.first().map_or(d.end, |e| e.start);
+    among.into_iter().min_by(|&a, &b| {
+        crate::engine::outline_distance(&project.parts[a], at)
+            .total_cmp(&crate::engine::outline_distance(&project.parts[b], at))
+    })
 }
 
 #[cfg(test)]

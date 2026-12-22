@@ -327,11 +327,18 @@ force; until then `Engine::Own` is reached only by tests and tools.
 A job of two or more buildings that the own core refuses as a whole is
 not given to the port path at once (orchestrator decision 2026-12-22):
 each building the own core refuses or stops on taken alone (with the dormers
-nearest to it, as the port path tries a building alone) is left out, and
-the other buildings keep the own core's roof, calculated and joined as if
-the left-out buildings were not there (every dormer, chimney, opening and
-window stays in the job; one that stands only over a left-out building is
-not judged, as with the port path). A left-out building carries what the
+that belong to it) is left out with its dormers, and the other buildings
+keep the own core's roof, calculated and joined as if the left-out
+buildings were not there (every chimney, opening and window stays in the
+job; one that stands only over a left-out building is not judged, as with
+the port path). A dormer belongs to the building whose wall it names
+(`MODEL-020`); where it names none, to the building whose wall outline has
+the point just behind the middle of its front (`HOST_PROBE`), and of
+several such buildings, or of all where none has it, to the one nearest to
+the start of its first wall. No roof of the whole job can be asked instead,
+since that is what the own core refused. So a dormer of a left-out building
+is never built on a kept one it stands over, and its building's error stands
+for it: no finding of its own (math review own-core-65, GAP-2). A left-out building carries what the
 port path gives it for a building its core fails on: that path's error
 (and its warnings), its `parts` naming every building left out. The whole
 job is the port path's, as above, where no building or every building is
@@ -345,5 +352,6 @@ leave it out with.
 - Source: ADR-0014 (proposed; owner decision pending); orchestrator decision 2026-12-22 (a building the own core refuses alone is left out, the others keep the own core's roofs)
 - Oracle: `crates/tectora-core/tests/own_left_out.rs::a_box_of_four_gables_is_left_out_and_the_other_building_keeps_the_own_roof`
 - Oracle: `crates/tectora-core/tests/own_left_out.rs::a_left_out_building_that_touches_or_overlaps_a_kept_one_leaves_it_as_if_absent`
+- Oracle: `crates/tectora-core/tests/own_left_out.rs::a_dormer_of_a_left_out_building_is_left_out_with_it`
 - Oracle: `crates/tectora-core/tests/own_left_out.rs::of_three_buildings_with_one_left_out_the_other_two_stay_joined_with_each_other`
 - Oracle: `crates/tectora-core/tests/own_left_out.rs::the_port_leaves_out_the_box_of_four_gables_as_before`
