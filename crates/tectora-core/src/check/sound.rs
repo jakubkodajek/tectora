@@ -140,6 +140,7 @@ pub(super) fn explained_overlap(part: &RoofPart, geo: &RoofGeometry) -> f64 {
         .map(|f| MultiPolygon::new(vec![to_geo(&plan(f))]))
         .collect();
     let planes: Vec<Option<[f64; 3]>> = faces.iter().map(|f| plane_of(&f.polygon)).collect();
+    let boxes: Vec<[f64; 4]> = faces.iter().map(|f| plan_box_of(f)).collect();
     let in_strip = |face: &RoofFace, p: Coord<f64>| in_overhang_strip(part, face, p);
     let mut sum = 0.0;
     for i in 0..faces.len() {
@@ -147,6 +148,9 @@ pub(super) fn explained_overlap(part: &RoofPart, geo: &RoofGeometry) -> f64 {
             let (Some(pi), Some(pj)) = (planes[i], planes[j]) else {
                 continue;
             };
+            if boxes_apart(&boxes[i], &boxes[j]) {
+                continue;
+            }
             for piece in plans[i].intersection(&plans[j]) {
                 let a = piece.unsigned_area();
                 if a < MIN_PIECE {
@@ -192,12 +196,16 @@ pub(super) fn faces_over_roof(part: &RoofPart, geo: &RoofGeometry) -> f64 {
         .map(|f| MultiPolygon::new(vec![to_geo(&plan(f))]))
         .collect();
     let planes: Vec<Option<[f64; 3]>> = faces.iter().map(|f| plane_of(&f.polygon)).collect();
+    let boxes: Vec<[f64; 4]> = faces.iter().map(|f| plan_box_of(f)).collect();
     let mut over = vec![0.0; faces.len()];
     for i in 0..faces.len() {
         for j in i + 1..faces.len() {
             let (Some(pi), Some(pj)) = (planes[i], planes[j]) else {
                 continue;
             };
+            if boxes_apart(&boxes[i], &boxes[j]) {
+                continue;
+            }
             for piece in plans[i].intersection(&plans[j]) {
                 let a = piece.unsigned_area();
                 if a < MIN_PIECE {

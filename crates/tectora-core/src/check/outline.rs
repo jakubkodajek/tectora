@@ -93,11 +93,15 @@ pub fn measure(outline: &[Vec<Point2>], geo: &RoofGeometry) -> Measures {
         .map(|f| MultiPolygon::new(vec![to_geo(&plan(f))]))
         .collect();
     let planes: Vec<Option<[f64; 3]>> = faces.iter().map(|f| plane_of(&f.polygon)).collect();
+    let boxes: Vec<[f64; 4]> = faces.iter().map(|f| plan_box_of(f)).collect();
     for i in 0..faces.len() {
         for j in i + 1..faces.len() {
             let (Some(pi), Some(pj)) = (planes[i], planes[j]) else {
                 continue;
             };
+            if boxes_apart(&boxes[i], &boxes[j]) {
+                continue;
+            }
             for piece in plans[i].intersection(&plans[j]) {
                 let a = piece.unsigned_area();
                 if a < MIN_PIECE {

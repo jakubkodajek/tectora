@@ -546,6 +546,41 @@ fn plan(face: &RoofFace) -> Vec<Point2> {
         .collect()
 }
 
+/// The plan box of a face, everywhere where a corner is not finite.
+fn plan_box_of(face: &RoofFace) -> [f64; 4] {
+    let mut b = [
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    ];
+    for p in &face.polygon {
+        if !p[0].is_finite() || !p[1].is_finite() {
+            return [
+                f64::NEG_INFINITY,
+                f64::NEG_INFINITY,
+                f64::INFINITY,
+                f64::INFINITY,
+            ];
+        }
+        b = [
+            b[0].min(p[0]),
+            b[1].min(p[1]),
+            b[2].max(p[0]),
+            b[3].max(p[1]),
+        ];
+    }
+    b
+}
+
+/// Whether two plan boxes lie a millimetre or more apart: two faces in
+/// them have no plan in common (the plan operations round by far less),
+/// so their intersection need not be asked.
+fn boxes_apart(a: &[f64; 4], b: &[f64; 4]) -> bool {
+    const APART: f64 = 1e-3;
+    a[0] > b[2] + APART || b[0] > a[2] + APART || a[1] > b[3] + APART || b[1] > a[3] + APART
+}
+
 pub(crate) fn to_geo(pts: &[Point2]) -> Polygon<f64> {
     let mut ring: Vec<Coord<f64>> = pts.iter().map(|p| Coord { x: p.x, y: p.y }).collect();
     if signed_area(pts) < 0.0 {
