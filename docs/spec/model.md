@@ -3028,9 +3028,16 @@ gives no roof, by the gable behind everything it keeps, which leaves its
 roof as it is. DACAD runs a dormer that comes down beyond the outline on
 to where it meets its plane, over the eave into the air (its capture
 R2_0243: a shed dormer over the ridge meeting the house's plane 0.24 m
-past its rear eave, in a break). A dormer none of whose lines passes
-over the outline (it stands wholly beside or beyond its building's eave
-outline) is refused by name. A dormer no part of which, taken alone,
+past its rear eave, in a break). A dormer that stands beside its building with no roof under it is
+left out, as the port leaves out a dormer on no roof face (orchestrator
+decision 2026-12-22): one none of whose lines passes over the outline (it
+stands wholly beside or beyond its building's eave outline), and one with
+no roof plane under it (no building's face lies just behind the middle of
+its first wall, below, or the wall it was placed on is no building's).
+The roof is the one the job has without it, and the building nearest to
+the start of its first wall says so with the finding `DormerOffRoof` on
+that dormer, its value 0; the other dormers keep their numbers in the
+findings. A dormer no part of which, taken alone,
 lies above its host plane (no more than `ROOF_EPS` of its sloped area), so
 that the roof above hides it, is calculated, and the roof says so with
 the finding `DormerWithoutRoof` on that dormer, its value the dormer's
@@ -3336,8 +3343,8 @@ On a host wall with pitch breaks or a half-hip the dormer stands on the
 plane of one stretch of that wall's profile: the stretch all of its walls
 stand over. A dormer whose walls stand over more than one stretch, or
 whose roof runs on beyond the stretch it stands on, would stand on two
-planes: it is refused by name, and so is a dormer that stands on no roof
-plane.
+planes: it is refused by name; a dormer that stands on no roof plane is
+left out (above).
 
 This is what DACAD gives on its dormer cases (C29 to C31, C39 to C41, C76,
 C77), with two figures listed: the ridge inside the dormer of C42, and the
@@ -3347,7 +3354,7 @@ name (`MODEL-023`).
 
 - Status: enforced
 - Kind: closed-form
-- Source: plane geometry; DACAD's results on its own cases as the second opinion; Fable decision 2026-12-14 (roof lines inside a dormer are gone); orchestrator decision 2026-12-18 (a dormer's roof never runs on behind); orchestrator decision 2026-12-19 (it ends at the first of where it meets its host plane and its building's eave outline; GAP-MATH-002: no roof beside its building, with a finding; GAP-MATH-001: its end above the roof past the host face is a verge with an upright face; a dormer with no roof built gets a finding of its own kind)
+- Source: plane geometry; DACAD's results on its own cases as the second opinion; Fable decision 2026-12-14 (roof lines inside a dormer are gone); orchestrator decision 2026-12-18 (a dormer's roof never runs on behind); orchestrator decision 2026-12-19 (it ends at the first of where it meets its host plane and its building's eave outline; GAP-MATH-002: no roof beside its building, with a finding; GAP-MATH-001: its end above the roof past the host face is a verge with an upright face; a dormer with no roof built gets a finding of its own kind); orchestrator decision 2026-12-22 (a dormer beside its building with no roof under it is left out with `DormerOffRoof`, as the port does, and the rest of the job is the own core's)
 - Oracle: `crates/tectora-roof/tests/dormers.rs::a_gable_dormer_meets_the_roof_in_two_valleys`
 - Oracle: `crates/tectora-roof/tests/dormers.rs::a_shed_dormer_meets_the_roof_in_a_break`
 - Oracle: `crates/tectora-roof/tests/dormers.rs::a_dormer_on_the_eave_takes_the_eave_under_its_front`
@@ -3410,6 +3417,8 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_end_under_another_dormers_face_millimetres_above_is_no_valley_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_end_under_a_face_millimetres_above_lies_on_it_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_past_a_face_that_is_not_built_is_its_end_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_left_out.rs::a_dormer_beside_its_house_is_left_out_and_the_house_is_the_own_cores`
+- Oracle: `crates/tectora-core/tests/own_left_out.rs::a_dormer_beside_its_house_alone_leaves_the_house_as_without_it`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_end_above_another_dormers_face_is_measured_on_it_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_whose_roof_is_nowhere_wider_than_drawn_takes_nothing_and_says_so`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_without_roof_takes_nothing_of_another_dormers_lines`
