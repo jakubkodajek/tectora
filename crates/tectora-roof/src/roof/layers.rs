@@ -3,6 +3,23 @@
 
 use super::*;
 
+/// The strips of the eave walls with an overhang in the roof of each
+/// layer: (face label of the wall's plane, its strip, the walls that pass
+/// it).
+type OwnStrips = Vec<Vec<(usize, Band, Vec<usize>)>>;
+
+/// Whether a wall leans outward.
+fn leans(g: &Group) -> bool {
+    g.profile.knots().iter().any(|k| k.slope < 0.0)
+}
+
+/// The eave height of the layer a wall that stands back belongs to.
+fn height(levels: &[f64], g: &Group) -> Option<usize> {
+    levels
+        .iter()
+        .position(|l| g.back && (g.level - l).abs() <= LEVEL_EPS)
+}
+
 pub(super) fn roof_of(
     mut groups: Vec<Group>,
     lead: &[usize],
@@ -19,29 +36,7 @@ pub(super) fn roof_of(
     // Whether a wall stands back is asked of the walls without their
     // lean: one that leans back out past its wall line would not be
     // seen to stand back at all.
-    let leans = |g: &Group| g.profile.knots().iter().any(|k| k.slope < 0.0);
-    if groups.iter().any(leans) {
-        let mut upright = groups.clone();
-        for g in &mut upright {
-            let knots = g.profile.knots().iter().map(|k| Knot {
-                z: k.z,
-                slope: k.slope.max(0.0),
-            });
-            g.profile = Profile::new(knots.collect())
-                .ok_or(RoofError::Internal("a profile without its lean is none"))?;
-        }
-        stand_back(&mut upright, reach);
-        // A lower roof under an overhang is put together with a wall
-        // that leans only where the wall that stands back is not the
-        // one that leans and the lean does not change which walls
-        // stand back (MODEL-017, MODEL-023).
-        let same = groups.iter().zip(&upright).all(|(g, u)| {
-            g.back == u.back && (!g.back || (!leans(g) && (g.level - u.level).abs() <= LEVEL_EPS))
-        });
-        if !same {
-            return Err(RoofError::NotCovered(Refusal::LeansUnder));
-        }
-    }
+    leans_under(&groups, reach)?;
     // The roof with every wall on its eave line.
     let top = swept(&groups, &lead, &vec![false; m])?;
     if !groups.iter().any(|g| g.back) {
@@ -52,20 +47,7 @@ pub(super) fn roof_of(
     // The roof below the overhangs (MODEL-017): every wall a lower eave
     // runs into stands on its wall line until its plane is over it.
     let stands: Vec<bool> = groups.iter().map(|g| g.back).collect();
-    // A wall that has no plane in the roof of the eave outline has none
-    // below the overhangs either.
-    let sideless: Vec<usize> = (0..m)
-        .filter(|&i| {
-            let g = &groups[i];
-            g.eave_wall
-                && !g.point
-                && !g.back
-                && !top
-                    .faces
-                    .iter()
-                    .any(|f| top.lead.get(g.lead) == Some(&f.wall))
-        })
-        .collect();
+    let sideless = without_planes(&groups, &top);
     let below = swept_without(&groups, &lead, &stands, &sideless)?;
     let mut parts = Vec::with_capacity(below.faces.len());
     for f in &below.faces {
@@ -93,231 +75,22 @@ pub(super) fn roof_of(
             None
         });
     }
-    let sweep_of = |k: usize| sweeps[k].as_ref().unwrap_or(&top);
-    // The own strip of every eave wall with an overhang, between its wall
-    // line and its eave line and along it as far as the overhangs of the
-    // walls beside it, by the face label of its plane in the roof of each
-    // layer (0: the roof below the overhangs, `k + 1`: the sweep of the
-    // `k`-th eave height).
-    let own_strips: Vec<Vec<(usize, Band, Vec<usize>)>> = {
-        let m = groups.len();
-        let passed: Vec<Vec<usize>> = (0..m)
-            .map(|k| {
-                crate::work::tick(m);
-                passers(&groups, k)
-                    .into_iter()
-                    .map(|h| groups[h].lead)
-                    .collect()
-            })
-            .collect();
-        std::iter::once(&below)
-            .chain((0..levels.len()).map(sweep_of))
-            .map(|r| {
-                (0..m)
-                    .filter(|&k| {
-                        let g = &groups[k];
-                        g.eave_wall && !g.point && g.overhang > POINT_EPS
-                    })
-                    .filter_map(|k| {
-                        let by = &passed[k];
-                        (!by.is_empty())
-                            .then_some(())
-                            .and_then(|_| r.lead.get(groups[k].lead))
-                            .map(|&l| (l, own_strip(&groups, k), by.clone()))
-                    })
-                    .collect()
-            })
-            .collect()
+    let overs: Vec<&Roof> = (0..levels.len())
+        .map(|k| sweeps[k].as_ref().unwrap_or(&top))
+        .collect();
+    let own_strips = own_strips_of(&groups, &below, &overs);
+    let strips = strips_of(&groups, &levels, &overs);
+    let c = Layers {
+        groups: &groups,
+        levels: &levels,
+        overs: &overs,
+        strips: &strips,
+        own_strips: &own_strips,
+        below: &below,
+        keep,
     };
-    let height = |g: &Group| {
-        levels
-            .iter()
-            .position(|l| g.back && (g.level - l).abs() <= LEVEL_EPS)
-    };
-    // Between the wall line and the eave line of a wall that stands
-    // back, along the wall and as far beyond its ends as the sweep of its
-    // height has lines in that strip without a gap: there its overhang
-    // is, and its face where it goes on as a cheek.
-    let mut strips: Vec<Vec<Band>> = vec![Vec::new(); levels.len()];
-    for (gi, g) in groups.iter().enumerate() {
-        let Some(k) = height(g) else { continue };
-        let n = g.u.left();
-        let (lo, hi) = (n.dot(g.a) - g.overhang, n.dot(g.a));
-        let tol = POINT_EPS_X16;
-        let inside = |p: V2| n.dot(p) >= lo - tol && n.dot(p) <= hi + tol;
-        let wall = (
-            n.cross(g.a).min(n.cross(g.b)),
-            n.cross(g.a).max(n.cross(g.b)),
-        );
-        let mut spans: Vec<(f64, f64)> = vec![wall];
-        for l in &sweep_of(k).lines {
-            let (p, q) = (V2::new(l.a[0], l.a[1]), V2::new(l.b[0], l.b[1]));
-            // The stretch of the line within the strip.
-            let (dp, dq) = (n.dot(p), n.dot(q));
-            let (mut s, mut t) = (0.0f64, 1.0f64);
-            if (dq - dp).abs() <= tol {
-                if !inside(p) {
-                    continue;
-                }
-            } else {
-                let (a, b) = ((lo - tol - dp) / (dq - dp), (hi + tol - dp) / (dq - dp));
-                s = s.max(a.min(b));
-                t = t.min(a.max(b));
-                if s > t {
-                    continue;
-                }
-            }
-            let (a, b) = (n.cross(p + (q - p) * s), n.cross(p + (q - p) * t));
-            spans.push((a.min(b), a.max(b)));
-        }
-        spans.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let mut joined: Vec<(f64, f64)> = Vec::new();
-        for (s, t) in spans {
-            match joined.last_mut() {
-                Some(last) if s <= last.1 + POINT_EPS => last.1 = last.1.max(t),
-                _ => joined.push((s, t)),
-            }
-        }
-        joined.retain(|(s, t)| *s <= wall.1 + POINT_EPS && *t >= wall.0 - POINT_EPS);
-        let (from, to, _) = reach_along(&groups, gi);
-        for span in &mut joined {
-            span.0 = span.0.max(from);
-            span.1 = span.1.min(to);
-        }
-        strips[k].extend(joined.into_iter().filter(|(s, t)| t - s > POINT_EPS).map(
-            |(from, to)| Band {
-                n,
-                lo,
-                hi,
-                from,
-                to,
-            },
-        ));
-    }
     for (k, &level) in levels.iter().enumerate() {
-        let over = sweep_of(k);
-        // The walls of this height, each strip once and all along: also
-        // the strip of a wall without length, which has no stretch of its
-        // own to bound it by.
-        let mut bands: Vec<Band> = Vec::new();
-        // Where a strip ends at the end of its wall (`reach_along`).
-        let mut ends: Vec<Line> = Vec::new();
-        // The strip beyond the wall without an overhang that bounds it:
-        // only the stretch in front of that wall is left out.
-        let mut beyond: Vec<Band> = Vec::new();
-        for (gi, g) in groups
-            .iter()
-            .enumerate()
-            .filter(|(_, g)| height(g) == Some(k))
-        {
-            let n = g.u.left();
-            let (lo, hi) = (n.dot(g.a) - g.overhang, n.dot(g.a));
-            let (from, to, past) = reach_along(&groups, gi);
-            beyond.extend(past.into_iter().map(|(from, to)| Band {
-                n,
-                lo,
-                hi,
-                from,
-                to,
-            }));
-            let same = |o: &Band| {
-                (o.n - n).len() <= PARALLEL_EPS
-                    && (o.lo - lo).abs() <= POINT_EPS
-                    && (o.hi - hi).abs() <= POINT_EPS
-            };
-            match bands.iter_mut().find(|o| same(o)) {
-                // One strip for walls in one line: bounded only where
-                // each of them is.
-                Some(o) => {
-                    o.from = o.from.min(from);
-                    o.to = o.to.max(to);
-                }
-                None => bands.push(Band {
-                    n,
-                    lo,
-                    hi,
-                    from,
-                    to,
-                }),
-            }
-            if let Some(&own) = over.lead.get(g.lead) {
-                ends.extend(strip_ends(g, from, to, own));
-            }
-        }
-        bands.extend(beyond);
-        let bands = &bands;
-        let later: Vec<Band> = strips[k + 1..].iter().flatten().cloned().collect();
-        // An eave so high that the roof closes below it has no plane
-        // for its overhang to be the lower end of.
-        let found = bare.len();
-        let has_face =
-            |r: &Roof, g: &Group| r.faces.iter().any(|f| r.lead.get(g.lead) == Some(&f.wall));
-        // One of two sides of a recess whose eave lines lie on each other
-        // (their overhangs just close it, MODEL-002): their eaves come in
-        // at one point in one event and both have a face in the sweep of
-        // their height whichever came first (MODEL-012). Of the two, one
-        // whose roof closes below its plane over its wall line (no face
-        // in the roof below the overhangs) has no plane its overhang would
-        // be the lower end of, as if it had no face there (MODEL-017).
-        let closing = |i: usize| {
-            let g = &groups[i];
-            let n = g.u.left();
-            let eave = n.dot(g.a) - g.overhang;
-            // Along the wall: the two face each other across the recess.
-            let span = |o: &Group| {
-                let (s, t) = (g.u.dot(o.a), g.u.dot(o.b));
-                (s.min(t), s.max(t))
-            };
-            let own = span(g);
-            !keep.contains(&i)
-                && !has_face(&below, g)
-                && groups.iter().enumerate().any(|(j, o)| {
-                    let other = span(o);
-                    j != i
-                        && o.met
-                        && o.eave_wall
-                        && !o.point
-                        && (o.level - level).abs() <= LEVEL_EPS
-                        && (o.u + g.u).len() <= PARALLEL_EPS
-                        && (n.dot(o.a) + o.overhang - eave).abs() <= POINT_EPS_X16
-                        && own.1.min(other.1) - own.0.max(other.0) > POINT_EPS
-                })
-        };
-        bare.extend((0..m).filter(|&i| {
-            let g = &groups[i];
-            g.met
-                && g.eave_wall
-                && !g.point
-                && (g.level - level).abs() <= LEVEL_EPS
-                && (!has_face(over, g) || closing(i))
-        }));
-        tried.extend(
-            bare[found..]
-                .iter()
-                .filter(|&&i| has_face(over, &groups[i])),
-        );
-        if bare.len() > found {
-            return Err(RoofError::NotCovered(Refusal::Bare));
-        }
-        let own: Vec<usize> = groups
-            .iter()
-            .filter(|g| g.back && g.eave_wall && (g.level - level).abs() <= LEVEL_EPS)
-            .filter_map(|g| over.lead.get(g.lead).copied())
-            .collect();
-        let beside = beside_planes(&groups, level, over, &below);
-        let drawn = overhangs(
-            &mut parts,
-            over,
-            bands,
-            &later,
-            &own,
-            &beside,
-            &own_strips,
-            k + 1,
-        )?;
-        lines.extend(over.lines.iter().map(|l| (k + 1, l.clone())));
-        lines.extend(drawn.into_iter().map(|l| (k + 1, l)));
-        lines.extend(ends.into_iter().map(|l| (k + 1, l)));
+        overhang_layer(&c, k, level, bare, tried, &mut parts, &mut lines)?;
     }
     let mut roof = Roof {
         outline: top.outline.clone(),
@@ -329,88 +102,9 @@ pub(super) fn roof_of(
     let leaning = groups.iter().any(leans);
     let (under, over_leaning) = together(&parts, &roof.outline, leaning)?;
     roof.under_overhangs = under;
-    // The lines of each sweep along the pieces taken from it.
-    let mut kept: Vec<Line> = Vec::new();
-    for (layer, l) in &lines {
-        for (s, t) in along(&parts, l, *layer) {
-            let piece = stretch(l, s, t);
-            // A line two sweeps have is counted once.
-            let mut rest = vec![piece];
-            crate::work::tick(kept.len());
-            for o in kept.iter().filter(|o| o.kind == l.kind) {
-                rest = rest
-                    .into_iter()
-                    .flat_map(|r| match lying_on(&r, o) {
-                        Some(c) => without_stretch(&r, c),
-                        None => vec![r],
-                    })
-                    .collect();
-            }
-            kept.extend(rest);
-        }
-    }
-    // One edge is one line (MODEL-010): where two planes meet in a ridge,
-    // the top of an upright face one sweep has there is that ridge, not a
-    // shed top as well.
-    let ridges: Vec<Line> = kept
-        .iter()
-        .filter(|l| l.kind == LineKind::Ridge)
-        .cloned()
-        .collect();
-    let kept: Vec<Line> = kept
-        .into_iter()
-        .flat_map(|l| {
-            if l.kind != LineKind::ShedTop {
-                return vec![l];
-            }
-            let mut rest = vec![l];
-            for o in &ridges {
-                rest = rest
-                    .into_iter()
-                    .flat_map(|r| match lying_on(&r, o) {
-                        Some(c) => without_stretch(&r, c),
-                        None => vec![r],
-                    })
-                    .collect();
-            }
-            rest
-        })
-        .collect();
+    let kept = kept_lines(&parts, &lines);
     roof.lines = join_lines(kept);
-    // The pieces of one plane that lie side by side are one face.
-    let mut cover = 0.0;
-    let mut done = vec![false; parts.len()];
-    for i in 0..parts.len() {
-        crate::work::tick(parts.len());
-        if done[i] {
-            continue;
-        }
-        let same: Vec<usize> = (i..parts.len())
-            .filter(|&j| {
-                !done[j]
-                    && parts[j].wall == parts[i].wall
-                    && parts[j].segment == parts[i].segment
-                    && one_plane_at_points(&parts[i].plane, &parts[j].plane, &parts[j].plan)
-            })
-            .collect();
-        for &j in &same {
-            done[j] = true;
-            cover += signed_area(&parts[j].plan);
-        }
-        // Each set of pieces that lie side by side is joined by itself, so
-        // a piece that only touches another at a corner does not keep the
-        // rest from being joined, however the pieces were cut.
-        // A piece cut down to no area is none.
-        let same: Vec<usize> = same
-            .into_iter()
-            .filter(|&j| {
-                parts[j].whole.is_some() || signed_area(&parts[j].plan).abs() > BESIDE_EPS_SQ
-            })
-            .collect();
-        for set in side_by_side(&parts, &same) {
-            joined_faces(&parts, &set, &mut roof.faces);
-        }
-    }
+    let cover = faces_of(&parts, &mut roof.faces);
     without_seams(&mut roof);
     // The faces that lean take their plan off again in the check: they
     // must be the ones the planes lie over each other at.
@@ -906,4 +600,390 @@ pub(super) fn layer(
         shift,
         area,
     })
+}
+
+/// A lower roof under an overhang is put together with a wall that leans
+/// only where the wall that stands back is not the one that leans and the
+/// lean does not change which walls stand back (MODEL-017, MODEL-023).
+fn leans_under(groups: &[Group], reach: u8) -> Result<(), RoofError> {
+    if groups.iter().any(leans) {
+        let mut upright = groups.to_vec();
+        for g in &mut upright {
+            let knots = g.profile.knots().iter().map(|k| Knot {
+                z: k.z,
+                slope: k.slope.max(0.0),
+            });
+            g.profile = Profile::new(knots.collect())
+                .ok_or(RoofError::Internal("a profile without its lean is none"))?;
+        }
+        stand_back(&mut upright, reach);
+        let same = groups.iter().zip(&upright).all(|(g, u)| {
+            g.back == u.back && (!g.back || (!leans(g) && (g.level - u.level).abs() <= LEVEL_EPS))
+        });
+        if !same {
+            return Err(RoofError::NotCovered(Refusal::LeansUnder));
+        }
+    }
+    Ok(())
+}
+
+/// The walls without a plane in the roof `top` of the eave outline: they
+/// have none below the overhangs either.
+fn without_planes(groups: &[Group], top: &Roof) -> Vec<usize> {
+    let m = groups.len();
+    (0..m)
+        .filter(|&i| {
+            let g = &groups[i];
+            g.eave_wall
+                && !g.point
+                && !g.back
+                && !top
+                    .faces
+                    .iter()
+                    .any(|f| top.lead.get(g.lead) == Some(&f.wall))
+        })
+        .collect()
+}
+
+/// The own strip of every eave wall with an overhang, between its wall
+/// line and its eave line and along it as far as the overhangs of the
+/// walls beside it, by the face label of its plane in the roof of each
+/// layer (0: the roof `below` the overhangs, `k + 1`: the sweep `overs[k]`
+/// of the `k`-th eave height).
+fn own_strips_of(groups: &[Group], below: &Roof, overs: &[&Roof]) -> OwnStrips {
+    let m = groups.len();
+    let passed: Vec<Vec<usize>> = (0..m)
+        .map(|k| {
+            crate::work::tick(m);
+            passers(groups, k)
+                .into_iter()
+                .map(|h| groups[h].lead)
+                .collect()
+        })
+        .collect();
+    std::iter::once(below)
+        .chain(overs.iter().copied())
+        .map(|r| {
+            (0..m)
+                .filter(|&k| {
+                    let g = &groups[k];
+                    g.eave_wall && !g.point && g.overhang > POINT_EPS
+                })
+                .filter_map(|k| {
+                    let by = &passed[k];
+                    (!by.is_empty())
+                        .then_some(())
+                        .and_then(|_| r.lead.get(groups[k].lead))
+                        .map(|&l| (l, own_strip(groups, k), by.clone()))
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// The strips of the walls that stand back, by eave height: between the
+/// wall line and the eave line of each, along the wall and as far beyond
+/// its ends as the sweep of its height has lines in that strip without a
+/// gap. There its overhang is, and its face where it goes on as a cheek.
+fn strips_of(groups: &[Group], levels: &[f64], overs: &[&Roof]) -> Vec<Vec<Band>> {
+    let mut strips: Vec<Vec<Band>> = vec![Vec::new(); levels.len()];
+    for (gi, g) in groups.iter().enumerate() {
+        let Some(k) = height(levels, g) else { continue };
+        let n = g.u.left();
+        let (lo, hi) = (n.dot(g.a) - g.overhang, n.dot(g.a));
+        let tol = POINT_EPS_X16;
+        let inside = |p: V2| n.dot(p) >= lo - tol && n.dot(p) <= hi + tol;
+        let wall = (
+            n.cross(g.a).min(n.cross(g.b)),
+            n.cross(g.a).max(n.cross(g.b)),
+        );
+        let mut spans: Vec<(f64, f64)> = vec![wall];
+        for l in &overs[k].lines {
+            let (p, q) = (V2::new(l.a[0], l.a[1]), V2::new(l.b[0], l.b[1]));
+            // The stretch of the line within the strip.
+            let (dp, dq) = (n.dot(p), n.dot(q));
+            let (mut s, mut t) = (0.0f64, 1.0f64);
+            if (dq - dp).abs() <= tol {
+                if !inside(p) {
+                    continue;
+                }
+            } else {
+                let (a, b) = ((lo - tol - dp) / (dq - dp), (hi + tol - dp) / (dq - dp));
+                s = s.max(a.min(b));
+                t = t.min(a.max(b));
+                if s > t {
+                    continue;
+                }
+            }
+            let (a, b) = (n.cross(p + (q - p) * s), n.cross(p + (q - p) * t));
+            spans.push((a.min(b), a.max(b)));
+        }
+        spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut joined: Vec<(f64, f64)> = Vec::new();
+        for (s, t) in spans {
+            match joined.last_mut() {
+                Some(last) if s <= last.1 + POINT_EPS => last.1 = last.1.max(t),
+                _ => joined.push((s, t)),
+            }
+        }
+        joined.retain(|(s, t)| *s <= wall.1 + POINT_EPS && *t >= wall.0 - POINT_EPS);
+        let (from, to, _) = reach_along(groups, gi);
+        for span in &mut joined {
+            span.0 = span.0.max(from);
+            span.1 = span.1.min(to);
+        }
+        strips[k].extend(joined.into_iter().filter(|(s, t)| t - s > POINT_EPS).map(
+            |(from, to)| Band {
+                n,
+                lo,
+                hi,
+                from,
+                to,
+            },
+        ));
+    }
+    strips
+}
+
+/// The roofs and strips the overhangs are put together from, layer by
+/// layer.
+struct Layers<'a> {
+    groups: &'a [Group],
+    levels: &'a [f64],
+    overs: &'a [&'a Roof],
+    strips: &'a [Vec<Band>],
+    own_strips: &'a [Vec<(usize, Band, Vec<usize>)>],
+    below: &'a Roof,
+    keep: &'a [usize],
+}
+
+/// The overhangs of the `k`-th eave height `level`, into `parts`, and
+/// their lines with that sweep's, into `lines`; the walls of that height
+/// whose overhang has no plane, into `bare` (and those of them with a face
+/// in that sweep, into `tried`), refused.
+fn overhang_layer(
+    c: &Layers<'_>,
+    k: usize,
+    level: f64,
+    bare: &mut Vec<usize>,
+    tried: &mut Vec<usize>,
+    parts: &mut Vec<Part>,
+    lines: &mut Vec<(usize, Line)>,
+) -> Result<(), RoofError> {
+    let Layers {
+        groups,
+        levels,
+        overs,
+        strips,
+        own_strips,
+        below,
+        keep,
+    } = *c;
+    let m = groups.len();
+    let over = overs[k];
+    // The walls of this height, each strip once and all along: also
+    // the strip of a wall without length, which has no stretch of its
+    // own to bound it by.
+    let mut bands: Vec<Band> = Vec::new();
+    // Where a strip ends at the end of its wall (`reach_along`).
+    let mut ends: Vec<Line> = Vec::new();
+    // The strip beyond the wall without an overhang that bounds it:
+    // only the stretch in front of that wall is left out.
+    let mut beyond: Vec<Band> = Vec::new();
+    for (gi, g) in groups
+        .iter()
+        .enumerate()
+        .filter(|(_, g)| height(levels, g) == Some(k))
+    {
+        let n = g.u.left();
+        let (lo, hi) = (n.dot(g.a) - g.overhang, n.dot(g.a));
+        let (from, to, past) = reach_along(groups, gi);
+        beyond.extend(past.into_iter().map(|(from, to)| Band {
+            n,
+            lo,
+            hi,
+            from,
+            to,
+        }));
+        let same = |o: &Band| {
+            (o.n - n).len() <= PARALLEL_EPS
+                && (o.lo - lo).abs() <= POINT_EPS
+                && (o.hi - hi).abs() <= POINT_EPS
+        };
+        match bands.iter_mut().find(|o| same(o)) {
+            // One strip for walls in one line: bounded only where
+            // each of them is.
+            Some(o) => {
+                o.from = o.from.min(from);
+                o.to = o.to.max(to);
+            }
+            None => bands.push(Band {
+                n,
+                lo,
+                hi,
+                from,
+                to,
+            }),
+        }
+        if let Some(&own) = over.lead.get(g.lead) {
+            ends.extend(strip_ends(g, from, to, own));
+        }
+    }
+    bands.extend(beyond);
+    let bands = &bands;
+    let later: Vec<Band> = strips[k + 1..].iter().flatten().cloned().collect();
+    // An eave so high that the roof closes below it has no plane
+    // for its overhang to be the lower end of.
+    let found = bare.len();
+    let has_face =
+        |r: &Roof, g: &Group| r.faces.iter().any(|f| r.lead.get(g.lead) == Some(&f.wall));
+    // One of two sides of a recess whose eave lines lie on each other
+    // (their overhangs just close it, MODEL-002): their eaves come in
+    // at one point in one event and both have a face in the sweep of
+    // their height whichever came first (MODEL-012). Of the two, one
+    // whose roof closes below its plane over its wall line (no face
+    // in the roof below the overhangs) has no plane its overhang would
+    // be the lower end of, as if it had no face there (MODEL-017).
+    let closing = |i: usize| {
+        let g = &groups[i];
+        let n = g.u.left();
+        let eave = n.dot(g.a) - g.overhang;
+        // Along the wall: the two face each other across the recess.
+        let span = |o: &Group| {
+            let (s, t) = (g.u.dot(o.a), g.u.dot(o.b));
+            (s.min(t), s.max(t))
+        };
+        let own = span(g);
+        !keep.contains(&i)
+            && !has_face(below, g)
+            && groups.iter().enumerate().any(|(j, o)| {
+                let other = span(o);
+                j != i
+                    && o.met
+                    && o.eave_wall
+                    && !o.point
+                    && (o.level - level).abs() <= LEVEL_EPS
+                    && (o.u + g.u).len() <= PARALLEL_EPS
+                    && (n.dot(o.a) + o.overhang - eave).abs() <= POINT_EPS_X16
+                    && own.1.min(other.1) - own.0.max(other.0) > POINT_EPS
+            })
+    };
+    bare.extend((0..m).filter(|&i| {
+        let g = &groups[i];
+        g.met
+            && g.eave_wall
+            && !g.point
+            && (g.level - level).abs() <= LEVEL_EPS
+            && (!has_face(over, g) || closing(i))
+    }));
+    tried.extend(
+        bare[found..]
+            .iter()
+            .filter(|&&i| has_face(over, &groups[i])),
+    );
+    if bare.len() > found {
+        return Err(RoofError::NotCovered(Refusal::Bare));
+    }
+    let own: Vec<usize> = groups
+        .iter()
+        .filter(|g| g.back && g.eave_wall && (g.level - level).abs() <= LEVEL_EPS)
+        .filter_map(|g| over.lead.get(g.lead).copied())
+        .collect();
+    let beside = beside_planes(groups, level, over, below);
+    let drawn = overhangs(parts, over, bands, &later, &own, &beside, own_strips, k + 1)?;
+    lines.extend(over.lines.iter().map(|l| (k + 1, l.clone())));
+    lines.extend(drawn.into_iter().map(|l| (k + 1, l)));
+    lines.extend(ends.into_iter().map(|l| (k + 1, l)));
+    Ok(())
+}
+
+/// The lines of each sweep along the pieces taken from it, a line two
+/// sweeps have counted once, and no shed top where a ridge is.
+fn kept_lines(parts: &[Part], lines: &[(usize, Line)]) -> Vec<Line> {
+    let mut kept: Vec<Line> = Vec::new();
+    for (layer, l) in lines {
+        for (s, t) in along(parts, l, *layer) {
+            let piece = stretch(l, s, t);
+            // A line two sweeps have is counted once.
+            let mut rest = vec![piece];
+            crate::work::tick(kept.len());
+            for o in kept.iter().filter(|o| o.kind == l.kind) {
+                rest = rest
+                    .into_iter()
+                    .flat_map(|r| match lying_on(&r, o) {
+                        Some(c) => without_stretch(&r, c),
+                        None => vec![r],
+                    })
+                    .collect();
+            }
+            kept.extend(rest);
+        }
+    }
+    // One edge is one line (MODEL-010): where two planes meet in a ridge,
+    // the top of an upright face one sweep has there is that ridge, not a
+    // shed top as well.
+    let ridges: Vec<Line> = kept
+        .iter()
+        .filter(|l| l.kind == LineKind::Ridge)
+        .cloned()
+        .collect();
+    let kept: Vec<Line> = kept
+        .into_iter()
+        .flat_map(|l| {
+            if l.kind != LineKind::ShedTop {
+                return vec![l];
+            }
+            let mut rest = vec![l];
+            for o in &ridges {
+                rest = rest
+                    .into_iter()
+                    .flat_map(|r| match lying_on(&r, o) {
+                        Some(c) => without_stretch(&r, c),
+                        None => vec![r],
+                    })
+                    .collect();
+            }
+            rest
+        })
+        .collect();
+    kept
+}
+
+/// The faces of `parts` into `faces`: the pieces of one plane that lie
+/// side by side are one face. Returns the plan they cover.
+fn faces_of(parts: &[Part], faces: &mut Vec<Face>) -> f64 {
+    let mut cover = 0.0;
+    let mut done = vec![false; parts.len()];
+    for i in 0..parts.len() {
+        crate::work::tick(parts.len());
+        if done[i] {
+            continue;
+        }
+        let same: Vec<usize> = (i..parts.len())
+            .filter(|&j| {
+                !done[j]
+                    && parts[j].wall == parts[i].wall
+                    && parts[j].segment == parts[i].segment
+                    && one_plane_at_points(&parts[i].plane, &parts[j].plane, &parts[j].plan)
+            })
+            .collect();
+        for &j in &same {
+            done[j] = true;
+            cover += signed_area(&parts[j].plan);
+        }
+        // Each set of pieces that lie side by side is joined by itself, so
+        // a piece that only touches another at a corner does not keep the
+        // rest from being joined, however the pieces were cut.
+        // A piece cut down to no area is none.
+        let same: Vec<usize> = same
+            .into_iter()
+            .filter(|&j| {
+                parts[j].whole.is_some() || signed_area(&parts[j].plan).abs() > BESIDE_EPS_SQ
+            })
+            .collect();
+        for set in side_by_side(parts, &same) {
+            joined_faces(parts, &set, faces);
+        }
+    }
+    cover
 }
