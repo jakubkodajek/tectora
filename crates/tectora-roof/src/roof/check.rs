@@ -1,6 +1,8 @@
 //! The checks every roof passes before it is returned: above its wall
 //! line, and the self-check (MODEL-014).
 
+use std::cell::OnceCell;
+
 use super::*;
 
 /// The plan gradient of a face's plane: how much it rises per metre in x
@@ -240,43 +242,63 @@ pub(super) fn above_its_wall_line(
         // Only the sides and faces whose boxes the samples' box meets
         // can be asked of the samples: off them a sample is off the box.
         let back = run(at(0) - n * w.overhang, at(k) - n * w.overhang);
-        let near_sides: Vec<Side> = sides
-            .iter()
-            .filter(|(_, _, m)| meets(m, &back))
-            .copied()
-            .collect();
         let beside = run(at(0) + n * BESIDE_EPS, at(k) + n * BESIDE_EPS);
         let near_faces: Vec<_> = (0..roof.faces.len())
             .filter(|&i| meets(&boxes[i], &beside))
             .map(|i| (&roof.faces[i], &boxes[i], slant(&roof.faces[i].polygon)))
             .collect();
+        // A plane taken over within `DRAWN_EPS` (MODEL-008) is up to
+        // `DRAWN_EPS` above: that is no breach, rounding included.
+        let fine = |z: f64| z <= own + DRAWN_EPS + SURFACE_EPS;
+        let near_sides: OnceCell<Vec<Side>> = OnceCell::new();
+        let find_sides = || {
+            sides
+                .iter()
+                .filter(|(_, _, m)| meets(m, &back))
+                .copied()
+                .collect()
+        };
         // The sides of those faces the samples can lie on.
-        let mut edges: Vec<Side> = Vec::new();
-        for (f, ..) in &near_faces {
-            let q = &f.polygon;
-            crate::work::tick(q.len());
-            for i in 0..q.len() {
-                let (a, b) = (q[i], q[(i + 1) % q.len()]);
-                let (a, b) = (V2::new(a[0], a[1]), V2::new(b[0], b[1]));
-                let m = side_box(a, b);
-                if meets(&m, &beside) {
-                    edges.push((a, b, m));
+        let edges: OnceCell<Vec<Side>> = OnceCell::new();
+        let find_edges = || {
+            let mut edges = Vec::new();
+            for (f, ..) in &near_faces {
+                let q = &f.polygon;
+                crate::work::tick(q.len());
+                for i in 0..q.len() {
+                    let (a, b) = (q[i], q[(i + 1) % q.len()]);
+                    let (a, b) = (V2::new(a[0], a[1]), V2::new(b[0], b[1]));
+                    let m = side_box(a, b);
+                    if meets(&m, &beside) {
+                        edges.push((a, b, m));
+                    }
                 }
             }
-        }
+            edges
+        };
         for j in 0..=k {
             crate::work::tick(roof.faces.len());
             // Not within `DRAWN_EPS` of its ends: where a plane ends that
             // close to the corner it ends there as drawn.
             let t = DRAWN_EPS + (len - 2.0 * DRAWN_EPS) * j as f64 / k as f64;
             let on = w.a + w.u * t;
-            if !passed && !on_a_side(on - n * w.overhang, &near_sides) {
+            let p = on + n * BESIDE_EPS;
+            // Only a face over the point and too high there fails: without
+            // one nothing more is asked of the point.
+            let high = near_faces.iter().any(|(f, m, s)| {
+                near_box(m, p)
+                    && s.as_ref().is_some_and(|s| !fine(height(s, p)))
+                    && over_plan(&f.polygon, p)
+            });
+            if !high {
                 continue;
             }
-            let p = on + n * BESIDE_EPS;
+            if !passed && !on_a_side(on - n * w.overhang, near_sides.get_or_init(find_sides)) {
+                continue;
+            }
             // A point on the edge of a face in plan is no sample: which side
             // it falls on is rounding.
-            if on_a_side(p, &edges) {
+            if on_a_side(p, edges.get_or_init(find_edges)) {
                 continue;
             }
             let mut over = near_faces
@@ -288,9 +310,7 @@ pub(super) fn above_its_wall_line(
             let (Some((z, of)), None) = (over.next(), over.next()) else {
                 continue;
             };
-            // A plane taken over within `DRAWN_EPS` (MODEL-008) is up to
-            // `DRAWN_EPS` above: that is no breach, rounding included.
-            if z <= own + DRAWN_EPS + SURFACE_EPS {
+            if fine(z) {
                 continue;
             }
             if (0..m).any(|o| label(&groups[o]) == of && strip(o, p)) {

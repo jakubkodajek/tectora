@@ -352,6 +352,39 @@ pub fn outside_out_of_scope(walls: &[Wall]) -> Result<Option<&'static str>, Roof
     Ok(outside::out_of_scope(&groups))
 }
 
+/// A profile in the order of its text, which is written only for two that
+/// differ: a number's text is its own (`-0.0` is not `0.0`), so profiles of
+/// the same bits have the same text and no others do.
+struct ByText<'a>(&'a Profile);
+
+impl Ord for ByText<'_> {
+    fn cmp(&self, o: &Self) -> std::cmp::Ordering {
+        let bits = |p: &Self| {
+            p.0.knots()
+                .iter()
+                .map(|k| (k.z.to_bits(), k.slope.to_bits()))
+        };
+        if bits(self).eq(bits(o)) {
+            return std::cmp::Ordering::Equal;
+        }
+        format!("{:?}", self.0).cmp(&format!("{:?}", o.0))
+    }
+}
+
+impl PartialOrd for ByText<'_> {
+    fn partial_cmp(&self, o: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(o))
+    }
+}
+
+impl PartialEq for ByText<'_> {
+    fn eq(&self, o: &Self) -> bool {
+        self.cmp(o).is_eq()
+    }
+}
+
+impl Eq for ByText<'_> {}
+
 /// The wall the sweep starts from: of the walls that begin a run of walls
 /// in line, the one from which the walls, read in drawing direction, are
 /// least by what does not change when the plan is moved or turned (each
@@ -371,8 +404,17 @@ fn canonical_start(walls: &[Wall]) -> usize {
     let dirs: Vec<Option<V2>> = walls.iter().map(dir).collect();
     // The direction of the last wall with one before `i`.
     let before = |i: usize| (1..=n).find_map(|s| dirs[(i + n - s) % n]);
-    type Key = (i64, i64, i64, i64, String, bool, bool, Option<(i64, i64)>);
-    let key: Vec<Key> = (0..n)
+    type Key<'w> = (
+        i64,
+        i64,
+        i64,
+        i64,
+        ByText<'w>,
+        bool,
+        bool,
+        Option<(i64, i64)>,
+    );
+    let key: Vec<Key<'_>> = (0..n)
         .map(|i| {
             let w = &walls[i];
             let (t, c) = match (before(i), dirs[i]) {
@@ -388,7 +430,7 @@ fn canonical_start(walls: &[Wall]) -> usize {
                 t,
                 c,
                 q(w.overhang),
-                format!("{:?}", w.profile),
+                ByText(&w.profile),
                 w.yields,
                 w.eave_wall,
                 d,

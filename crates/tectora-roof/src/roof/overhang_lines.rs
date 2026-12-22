@@ -199,7 +199,8 @@ pub(super) fn along(parts: &[Part], l: &Line, layer: usize) -> Vec<(f64, f64)> {
     let (p0, p1) = (V2::new(l.a[0], l.a[1]), V2::new(l.b[0], l.b[1]));
     let d = p1 - p0;
     let len3 = l.length();
-    if d.len() <= POINT_EPS || len3 <= POINT_EPS {
+    let dlen = d.len();
+    if dlen <= POINT_EPS || len3 <= POINT_EPS {
         return Vec::new();
     }
     let reach = [boxed(&[p0, p1])].map(|b| {
@@ -212,19 +213,23 @@ pub(super) fn along(parts: &[Part], l: &Line, layer: usize) -> Vec<(f64, f64)> {
     })[0];
     // The pieces whose plane the line lies in, and those parallel to one
     // of them that are one plane with it as drawn (MODEL-013).
-    let near = |p: &Part, by: f64| {
-        !apart(&p.bounds(), &reach, POINT_EPS)
-            && (p.plane.at(p0) - l.a[2]).abs() <= by
-            && (p.plane.at(p1) - l.b[2]).abs() <= by
-    };
-    let lying: Vec<&Part> = parts.iter().filter(|p| near(p, SEAM_EPS)).collect();
-    let within: Vec<&Part> = parts
+    let close: Vec<(&Part, bool)> = parts
         .iter()
-        .filter(|p| {
-            near(p, SEAM_EPS)
-                || (!apart(&p.bounds(), &reach, POINT_EPS)
-                    && lying.iter().any(|o| one_as_drawn(&o.plane, &p.plane)))
+        .filter(|p| !apart(&p.bounds(), &reach, POINT_EPS))
+        .map(|p| {
+            let lies = (p.plane.at(p0) - l.a[2]).abs() <= SEAM_EPS
+                && (p.plane.at(p1) - l.b[2]).abs() <= SEAM_EPS;
+            (p, lies)
         })
+        .collect();
+    let lying: Vec<&Part> = close.iter().filter(|c| c.1).map(|c| c.0).collect();
+    if lying.is_empty() {
+        return Vec::new();
+    }
+    let within: Vec<&Part> = close
+        .iter()
+        .filter(|(p, lies)| *lies || lying.iter().any(|o| one_as_drawn(&o.plane, &p.plane)))
+        .map(|c| c.0)
         .collect();
     let mut cuts = vec![0.0, 1.0];
     for p in &within {
@@ -234,7 +239,7 @@ pub(super) fn along(parts: &[Part], l: &Line, layer: usize) -> Vec<(f64, f64)> {
             let (a, b) = (p.plan[i], p.plan[(i + 1) % m]);
             let e = b - a;
             let det = d.cross(e);
-            if det.abs() <= PARALLEL_EPS * (d.len() * e.len()).max(POINT_EPS) {
+            if det.abs() <= PARALLEL_EPS * (dlen * e.len()).max(POINT_EPS) {
                 for q in [a, b] {
                     cuts.push((q - p0).dot(d) / d.dot(d));
                 }
@@ -255,27 +260,35 @@ pub(super) fn along(parts: &[Part], l: &Line, layer: usize) -> Vec<(f64, f64)> {
         // The pieces on the side `k` of the line here: those the line
         // runs through, and those with a side along it and their inside
         // on that side. No crossing lies between two cuts.
-        let beside = |k: f64| -> Vec<&&Part> {
-            within
-                .iter()
-                .filter(|p| match locate(&p.plan, mid) {
-                    Where::Inside => true,
-                    Where::Outside => false,
-                    Where::OnSide => {
-                        let m = p.plan.len();
-                        (0..m).any(|i| {
-                            let (a, b) = (p.plan[i], p.plan[(i + 1) % m]);
-                            let e = b - a;
-                            segment_distance(mid, a, b) <= POINT_EPS_X4
-                                && d.cross(e).abs()
-                                    <= PARALLEL_EPS.sqrt() * (d.len() * e.len()).max(POINT_EPS)
-                                && d.dot(e) * k > 0.0
-                        })
+        let (mut left, mut right): (Vec<&&Part>, Vec<&&Part>) = (Vec::new(), Vec::new());
+        for p in &within {
+            let (l, r) = match locate(&p.plan, mid) {
+                Where::Inside => (true, true),
+                Where::Outside => continue,
+                Where::OnSide => {
+                    let m = p.plan.len();
+                    let (mut l, mut r) = (false, false);
+                    for i in 0..m {
+                        let (a, b) = (p.plan[i], p.plan[(i + 1) % m]);
+                        let e = b - a;
+                        if segment_within(mid, a, b, POINT_EPS_X4)
+                            && d.cross(e).abs()
+                                <= PARALLEL_EPS.sqrt() * (dlen * e.len()).max(POINT_EPS)
+                        {
+                            l |= d.dot(e) > 0.0;
+                            r |= d.dot(e) < 0.0;
+                        }
                     }
-                })
-                .collect()
-        };
-        let (left, right) = (beside(1.0), beside(-1.0));
+                    (l, r)
+                }
+            };
+            if l {
+                left.push(p);
+            }
+            if r {
+                right.push(p);
+            }
+        }
         // A line is drawn only beside a piece in its own plane: a plane
         // one as drawn with it only parts or hides it (MODEL-013).
         let own = |p: &&&Part| lying.iter().any(|o| std::ptr::eq::<Part>(*o, **p));
@@ -295,7 +308,7 @@ pub(super) fn along(parts: &[Part], l: &Line, layer: usize) -> Vec<(f64, f64)> {
         // A plane that goes on over the line, with everything else that
         // ends on the line below it: a roof under an overhang ends there
         // on the underside of the overhang's plane (MODEL-017).
-        let side = d.left() * (BESIDE_EPS / d.len());
+        let side = d.left() * (BESIDE_EPS / dlen);
         let has = |set: &[&&Part], b: &Part| set.iter().any(|o| std::ptr::eq::<Part>(**o, b));
         // Hidden under a plane is only what lies under that very plane:
         // two planes one as drawn are parted by the lines between them

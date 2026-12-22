@@ -245,20 +245,25 @@ pub(super) fn one_as_built(
     let mut cut: Vec<Vec<(f64, f64)>> = vec![Vec::new(); n];
     // The pieces of every face, in plan, with their boxes.
     type Plans = Vec<(Vec<V2>, [f64; 4])>;
-    let mut of_face: std::collections::BTreeMap<(usize, usize), Plans> =
-        std::collections::BTreeMap::new();
-    for p in pieces {
-        crate::work::tick(p.polygon.len());
-        let plan: Vec<V2> = p.polygon.iter().map(|q| V2::new(q[0], q[1])).collect();
-        let m = boxed(&plan);
-        of_face.entry((p.part, p.face)).or_default().push((plan, m));
-    }
+    type OfFace = std::collections::BTreeMap<(usize, usize), Plans>;
+    let find = || {
+        let mut of_face = OfFace::new();
+        for p in pieces {
+            crate::work::tick(p.polygon.len());
+            let plan: Vec<V2> = p.polygon.iter().map(|q| V2::new(q[0], q[1])).collect();
+            let m = boxed(&plan);
+            of_face.entry((p.part, p.face)).or_default().push((plan, m));
+        }
+        of_face
+    };
+    // Found when two lines on each other first ask for them.
+    let of_face: std::cell::OnceCell<OfFace> = std::cell::OnceCell::new();
     // Whether every face of line `k` is built beside it at `p` (in plan,
     // `n` square to it).
     let built_beside = |k: usize, p: V2, n: V2| -> bool {
         faces.get(k).is_some_and(|fs| {
             fs.iter().all(|f| {
-                of_face.get(f).is_some_and(|ps| {
+                of_face.get_or_init(find).get(f).is_some_and(|ps| {
                     ps.iter().any(|(poly, m)| {
                         crate::work::tick(poly.len());
                         [BESIDE_EPS, -BESIDE_EPS].iter().any(|&by| {
@@ -545,6 +550,9 @@ pub(super) fn side_by_side(
     (out, strips)
 }
 
+/// Up to so many lines [`XReach`] asks one by one.
+const FEW_LINES: usize = 64;
+
 /// The lines whose runs in x come within `by` of a line's, line by line:
 /// for line `i` the lines `j > i` in order that a sweep in x would pair
 /// with it (sorted by where their runs start, each paired with those
@@ -556,6 +564,9 @@ pub(super) fn side_by_side(
 pub(super) struct XReach<'s> {
     spans: &'s [(f64, f64)],
     by: f64,
+    /// A few lines, all their numbers finite: each asks every line after
+    /// it, and nothing below but `out` is kept.
+    few: bool,
     /// The lines without a NaN start, by start (stable), and each line's
     /// place there (`usize::MAX`: a NaN start).
     order: Vec<usize>,
@@ -571,7 +582,14 @@ pub(super) struct XReach<'s> {
 
 impl<'s> XReach<'s> {
     pub(super) fn new(spans: &'s [(f64, f64)], by: f64) -> Self {
-        let n = spans.len();
+        let finite = |(lo, hi): &(f64, f64)| lo.is_finite() && hi.is_finite();
+        let few = spans.len() <= FEW_LINES && spans.iter().all(finite);
+        Self::with(spans, by, few)
+    }
+
+    /// [`XReach::new`]; `few` only of a few lines with finite numbers.
+    fn with(spans: &'s [(f64, f64)], by: f64, few: bool) -> Self {
+        let n = if few { 0 } else { spans.len() };
         let mut order: Vec<usize> = (0..n).filter(|&i| !spans[i].0.is_nan()).collect();
         order.sort_by(|&a, &b| spans[a].0.total_cmp(&spans[b].0));
         let mut place = vec![usize::MAX; n];
@@ -608,6 +626,7 @@ impl<'s> XReach<'s> {
         XReach {
             spans,
             by,
+            few,
             low_nan: nan(true),
             high_nan: nan(false),
             order,
@@ -623,6 +642,21 @@ impl<'s> XReach<'s> {
         crate::work::tick(1);
         self.out.clear();
         let (lo, hi) = self.spans[i];
+        if self.few {
+            crate::work::tick(self.spans.len() - i);
+            // Of the line that starts first (of two that start together
+            // the earlier) the reach takes the other's start in.
+            let reach = hi + self.by;
+            for (j, s) in self.spans.iter().enumerate().skip(i + 1) {
+                if match lo.total_cmp(&s.0) {
+                    std::cmp::Ordering::Greater => s.1 + self.by >= lo,
+                    _ => s.0 <= reach,
+                } {
+                    self.out.push(j);
+                }
+            }
+            return &self.out;
+        }
         // Where the sweep from line `j` reaches the lines with a positive
         // NaN start: no line after it starts beyond its reach.
         let last = self.order.last().map(|&k| self.spans[k].0);
@@ -813,5 +847,33 @@ mod tests {
             merged,
             "some of the cases have lines that lie on each other"
         );
+    }
+
+    /// A few lines asked one by one give the pairs the sweep gives, in its
+    /// order: runs in x that start and end anywhere or at one place.
+    #[test]
+    fn a_few_lines_are_paired_as_many_are() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut unit = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 11) as f64 / (1u64 << 53) as f64
+        };
+        for round in 0..300 {
+            let spans: Vec<(f64, f64)> = (0..1 + round % FEW_LINES)
+                .map(|_| {
+                    let a = [(unit() * 10.0).floor(), unit() * 10.0, -0.0][round % 3];
+                    (a, a + (unit() * 4.0).floor() * 0.5)
+                })
+                .collect();
+            let by = [0.0, 0.01, 0.5][round % 3];
+            let mut few = XReach::new(&spans, by);
+            assert!(few.few);
+            let mut many = XReach::with(&spans, by, false);
+            for i in 0..spans.len() {
+                assert_eq!(few.of(i), many.of(i), "round {round}, line {i}: {spans:?}");
+            }
+        }
     }
 }
