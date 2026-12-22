@@ -134,15 +134,39 @@ pub fn by_engine(engine: Engine, test: impl FnOnce()) {
     }
     let _back = Back(ENGINE.with(|e| e.replace(engine)));
     let before = tectora_core::calc::own_runs();
+    let runs_before = tectora_core::calc::core_runs();
     // The consumers that take no engine argument (the list export, the
     // line totals, the report) calculate by the same core.
     tectora_core::calc::with_engine(engine, test);
     if engine == Engine::Own {
         assert!(
             tectora_core::calc::own_runs() > before,
-            "no calculation of this test was the own core's"
+            "no calculation of this test was the own core's ({} calculations, \
+             all by the port path; one with none goes to `calculates_no_own_roof`)",
+            tectora_core::calc::core_runs() - runs_before
         );
     }
+}
+
+/// [`by_engine`]`(Engine::Own, test)` for a test that calculates no roof
+/// the own core gives (no building, a flat roof, only input both cores
+/// refuse): it must calculate none, so it moves back to the tests that
+/// need an own roof once it does.
+pub fn by_the_own_core_without_an_own_roof(test: impl FnOnce()) {
+    struct Back(Engine);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            ENGINE.with(|e| e.set(self.0));
+        }
+    }
+    let _back = Back(ENGINE.with(|e| e.replace(Engine::Own)));
+    let before = tectora_core::calc::own_runs();
+    tectora_core::calc::with_engine(Engine::Own, test);
+    assert_eq!(
+        tectora_core::calc::own_runs(),
+        before,
+        "a calculation of this test was the own core's: move it out of `calculates_no_own_roof`"
+    );
 }
 
 /// The calculation of a job (`calc::generate_project_with`) by the roof
@@ -156,15 +180,21 @@ pub fn generate_project(p: &Project) -> Vec<RoofGeometry> {
 /// `own-core-switch` step 5): each `name` (a test of the suite, or
 /// `name = path` for one in a module) becomes a test of the module
 /// `by_the_own_core` that runs it with [`by_engine`]`(Engine::Own, ..)`.
-/// A test of the suite that is not run this way is listed with its reason
-/// in the suite's `NOT_BY_THE_OWN_CORE`, which
-/// [`every_test_runs_by_both_cores_or_says_why`] checks.
+/// A test named after `calculates_no_own_roof:` runs with
+/// [`by_the_own_core_without_an_own_roof`] instead. A test of the suite
+/// that is not run this way is listed with its reason in the suite's
+/// `NOT_BY_THE_OWN_CORE`, which [`every_test_runs_by_both_cores_or_says_why`]
+/// checks.
 #[macro_export]
 macro_rules! by_the_own_core {
-    ($($name:ident $(= $path:path)?),* $(,)?) => {
+    ($($name:ident $(= $path:path)?),* $(,)?
+     $(; calculates_no_own_roof: $($none:ident $(= $none_path:path)?),* $(,)?)?) => {
         mod by_the_own_core {
             /// The tests run by the own core.
-            pub const RUN: &[&str] = &[$($crate::by_the_own_core!(@name $name $(= $path)?)),*];
+            pub const RUN: &[&str] = &[
+                $($crate::by_the_own_core!(@name $name $(= $path)?),)*
+                $($($crate::by_the_own_core!(@name $none $(= $none_path)?),)*)?
+            ];
             $(
                 #[test]
                 fn $name() {
@@ -174,6 +204,14 @@ macro_rules! by_the_own_core {
                     );
                 }
             )*
+            $($(
+                #[test]
+                fn $none() {
+                    $crate::support::by_the_own_core_without_an_own_roof(
+                        $crate::by_the_own_core!(@path $none $(= $none_path)?),
+                    );
+                }
+            )*)?
         }
     };
     (@path $name:ident = $path:path) => { $path };
@@ -188,7 +226,18 @@ pub fn test_names(source: &str) -> Vec<String> {
     let mut out = Vec::new();
     let lines: Vec<&str> = source.lines().collect();
     let name_of = |line: &str| {
-        let t = line.trim_start();
+        let mut t = line.trim_start();
+        // Any visibility (`pub`, `pub(super)`, ..) and `async` first: a
+        // test of a module is `pub(super)` for its `by_the_own_core!`.
+        if let Some(r) = t.strip_prefix("pub") {
+            t = r.trim_start();
+            if t.starts_with('(') {
+                t = t[t.find(')')? + 1..].trim_start();
+            }
+        }
+        if let Some(r) = t.strip_prefix("async ") {
+            t = r.trim_start();
+        }
         let rest = t.strip_prefix("fn ")?;
         let end = rest.find('(')?;
         Some(rest[..end].trim().to_string())

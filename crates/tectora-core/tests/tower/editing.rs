@@ -109,7 +109,7 @@ mod with_preset_tiers {
 
     /// M230: a tower that stands on two buildings stays when one is deleted.
     #[test]
-    fn r10_a_tower_on_two_buildings_stays_when_one_goes() {
+    pub(super) fn r10_a_tower_on_two_buildings_stays_when_one_goes() {
         let mut p = host();
         let wing = support::uniform(
             &[(11.0, -8.0), (19.0, -8.0), (19.0, 2.0), (11.0, 2.0)],
@@ -139,7 +139,7 @@ mod with_material_tiers {
     use crate::support::tower::material_tier::tier;
 
     #[test]
-    fn p07_turning_a_tower_changes_no_figure() {
+    pub(super) fn p07_turning_a_tower_changes_no_figure() {
         let mut a = Tower::pyramid(Point2::new(60.0, 6.0), 4.0, 5.0, 3.0);
         a.depth = Some(2.5);
         a.corner_radius = 0.5;
@@ -152,7 +152,7 @@ mod with_material_tiers {
     }
 
     #[test]
-    fn p09_a_tower_survives_a_save_and_load_with_its_defaults_left_out() {
+    pub(super) fn p09_a_tower_survives_a_save_and_load_with_its_defaults_left_out() {
         let mut p = host();
         let mut t = Tower::pyramid(Point2::new(15.0, 3.0), 2.0, 14.0, 2.0);
         t.shape = TowerShape::Polygon;
@@ -173,4 +173,33 @@ mod with_material_tiers {
         let q = Project::from_json(&v.to_string()).unwrap();
         assert_eq!(q.towers[0].tiers[0].material, 2);
     }
+}
+
+/// The tests of this file not run by the own core, with why.
+const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
+    "every_test_runs_by_both_cores_or_says_why",
+    "the check of this list",
+)];
+
+// The tests of this file once more by Tectora's own core
+// (`support::by_engine`); see `by_the_own_core!`.
+crate::by_the_own_core!(
+
+    ;
+    calculates_no_own_roof:
+    a_height_that_puts_a_tower_eave_below_ground_is_refused,
+    the_towers_a_delete_would_remove_come_from_the_core,
+    p11_a_single_tower_moves_turns_and_copies_as_an_item,
+    with_preset_tiers_r10_a_tower_on_two_buildings_stays_when_one_goes = super::with_preset_tiers::r10_a_tower_on_two_buildings_stays_when_one_goes,
+    with_material_tiers_p07_turning_a_tower_changes_no_figure = super::with_material_tiers::p07_turning_a_tower_changes_no_figure,
+    with_material_tiers_p09_a_tower_survives_a_save_and_load_with_its_defaults_left_out = super::with_material_tiers::p09_a_tower_survives_a_save_and_load_with_its_defaults_left_out,
+);
+
+#[test]
+fn every_test_runs_by_both_cores_or_says_why() {
+    crate::support::every_test_runs_by_both_cores_or_says_why(
+        include_str!("editing.rs"),
+        by_the_own_core::RUN,
+        NOT_BY_THE_OWN_CORE,
+    );
 }

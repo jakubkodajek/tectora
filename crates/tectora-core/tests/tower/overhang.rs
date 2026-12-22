@@ -236,7 +236,7 @@ mod with_preset_tiers {
     /// M204: an overhang under a first tier that leans outward is refused
     /// (its line carried on would rise, not fall).
     #[test]
-    fn r13_an_overhang_under_a_tier_leaning_out_is_refused() {
+    pub(super) fn r13_an_overhang_under_a_tier_leaning_out_is_refused() {
         let mut t = Tower::pyramid(Point2::new(0.0, 0.0), 4.0, 10.0, 3.0);
         t.tiers = vec![tier(1.0, 5.0, 0.0), tier(3.0, 0.0, 0.0)];
         assert!(codes(&t).is_empty());
@@ -266,7 +266,7 @@ mod with_material_tiers {
     /// tier's tangent at the shaft: the band is a frustum of the tangent's
     /// slope from radius 2 to 2 + overhang.
     #[test]
-    fn a_curved_first_tier_carries_its_tangent_on_to_the_eave() {
+    pub(super) fn a_curved_first_tier_carries_its_tangent_on_to_the_eave() {
         for (rise, bulge, o) in [(1.5, 0.3, 0.3), (1.5, -0.3, 0.5), (3.0, 0.2, 0.4)] {
             let bare = dome(rise, bulge, 0.0).calculate().unwrap();
             let t = dome(rise, bulge, o);
@@ -296,7 +296,7 @@ mod with_material_tiers {
     /// `tower_overhang` and the pitch named; the same tower without the
     /// overhang, and one starting at 75° or less, calculate.
     #[test]
-    fn an_overhang_under_a_steep_first_tier_is_refused_with_its_pitch() {
+    pub(super) fn an_overhang_under_a_steep_first_tier_is_refused_with_its_pitch() {
         // Dome of rise 1.9 and bulge 0.5: 83.4° at the shaft (the audit's
         // case: its eave 2.6 m below the base, the area doubled).
         let g = tangent_slope(2.0, 10.0, 0.0, 11.9, 0.5);
@@ -329,4 +329,35 @@ mod with_material_tiers {
         assert_eq!(p[0].0, "tower_overhang");
         assert!(p[0].1.contains("below the ground"), "{}", p[0].1);
     }
+}
+
+/// The tests of this file not run by the own core, with why.
+const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
+    "every_test_runs_by_both_cores_or_says_why",
+    "the check of this list",
+)];
+
+// The tests of this file once more by Tectora's own core
+// (`support::by_engine`); see `by_the_own_core!`.
+crate::by_the_own_core!(
+
+    ;
+    calculates_no_own_roof:
+    a_tower_overhang_carries_the_first_tier_on_to_the_eave,
+    a_tower_overhang_is_optional_and_refused_where_it_cannot_be,
+    a_rectangular_tower_overhang_is_the_typed_distance_on_every_side,
+    rounded_corners_of_a_tower_are_pushed_out_by_the_overhang,
+    r08_a_rectangular_tower_with_an_overhang_keeps_both_pitches,
+    with_preset_tiers_r13_an_overhang_under_a_tier_leaning_out_is_refused = super::with_preset_tiers::r13_an_overhang_under_a_tier_leaning_out_is_refused,
+    with_material_tiers_a_curved_first_tier_carries_its_tangent_on_to_the_eave = super::with_material_tiers::a_curved_first_tier_carries_its_tangent_on_to_the_eave,
+    with_material_tiers_an_overhang_under_a_steep_first_tier_is_refused_with_its_pitch = super::with_material_tiers::an_overhang_under_a_steep_first_tier_is_refused_with_its_pitch,
+);
+
+#[test]
+fn every_test_runs_by_both_cores_or_says_why() {
+    crate::support::every_test_runs_by_both_cores_or_says_why(
+        include_str!("overhang.rs"),
+        by_the_own_core::RUN,
+        NOT_BY_THE_OWN_CORE,
+    );
 }

@@ -115,7 +115,7 @@ mod with_preset_tiers {
     /// M221, M220: the pitch of an upper tier is measured from the tier below
     /// it, and a pitch that is not 45° gives run · tan(pitch).
     #[test]
-    fn r02_an_upper_tiers_pitch_uses_the_tier_below_and_the_tangent() {
+    pub(super) fn r02_an_upper_tiers_pitch_uses_the_tier_below_and_the_tangent() {
         let mut t = Tower::pyramid(Point2::new(0.0, 0.0), 6.0, 10.0, 1.0);
         t.tiers = vec![tier(1.0, 4.0, 0.0), tier(1.0, 1.0, 0.0)];
         assert_eq!(edit::tier_bottom_width(&t, 1), Some(4.0));
@@ -149,7 +149,7 @@ mod with_preset_tiers {
     /// (`totals.hip_length`, `hip_count`, `pult_length`, `eave_length`,
     /// `knick_length`) follows the tower's lines by code.
     #[test]
-    fn r12_the_totals_fields_follow_the_towers_lines() {
+    pub(super) fn r12_the_totals_fields_follow_the_towers_lines() {
         let alone = calc(&host());
         let mut t = Tower::pyramid(Point2::new(100.0, 100.0), 2.0, 9.0, 1.0);
         // A frustum, a wall (lantern), a steeper helm: eave, Pult, hips, a second eave.
@@ -213,7 +213,7 @@ mod with_preset_tiers {
     /// M1: two tiers of one pitch meet in no break line; two of different
     /// pitch do.
     #[test]
-    fn r14_tiers_of_one_pitch_have_no_break_line() {
+    pub(super) fn r14_tiers_of_one_pitch_have_no_break_line() {
         let mut t = Tower::pyramid(Point2::new(0.0, 0.0), 4.0, 10.0, 1.0);
         t.tiers = vec![tier(1.0, 3.0, 0.0), tier(3.0, 0.0, 0.0)];
         let r = t.calculate().unwrap();
@@ -245,7 +245,7 @@ mod with_material_tiers {
     /// materials counts for both, whatever the height it lies at (a rise set
     /// by a pitch is not a whole millimetre).
     #[test]
-    fn a_pitch_break_counts_for_both_materials_at_any_height() {
+    pub(super) fn a_pitch_break_counts_for_both_materials_at_any_height() {
         for (base, rise) in [(10.0, 1.0), (10.0, 1.2345), (10.0004, 1.0), (10.0, 1.1918)] {
             let mut p = tectora_core::Project::new("t");
             let mut t = Tower::pyramid(Point2::new(0.0, 0.0), 4.0, base, 1.0);
@@ -265,7 +265,7 @@ mod with_material_tiers {
     }
 
     #[test]
-    fn p02_tier_materials_reach_the_totals_and_the_lines_per_material() {
+    pub(super) fn p02_tier_materials_reach_the_totals_and_the_lines_per_material() {
         let mut p = host();
         let mut t = Tower::pyramid(Point2::new(60.0, 6.0), 4.0, 5.0, 1.0);
         // Roof tier in material 3, a second, steeper one in material 4, flat top (material 4).
@@ -308,7 +308,7 @@ mod with_material_tiers {
     }
 
     #[test]
-    fn p18_the_hips_of_a_curved_helm_are_as_long_as_the_lines_drawn() {
+    pub(super) fn p18_the_hips_of_a_curved_helm_are_as_long_as_the_lines_drawn() {
         let t = tectora_core::edit::towers::preset(
             tectora_core::edit::towers::TowerPreset::Helm,
             Point2::new(0.0, 0.0),
@@ -388,5 +388,38 @@ fn one_materials_lines_equal_the_totals_with_a_shaft_over_the_ridge() {
     assert!(
         totals.get("F").copied().unwrap_or(0.0).abs() < 0.011,
         "{totals:?}"
+    );
+}
+
+/// The tests of this file not run by the own core, with why.
+const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
+    "every_test_runs_by_both_cores_or_says_why",
+    "the check of this list",
+)];
+
+// The tests of this file once more by Tectora's own core
+// (`support::by_engine`); see `by_the_own_core!`.
+crate::by_the_own_core!(
+    the_turrets_lines_are_added_under_their_codes,
+    with_preset_tiers_r12_the_totals_fields_follow_the_towers_lines = super::with_preset_tiers::r12_the_totals_fields_follow_the_towers_lines,
+    with_material_tiers_p02_tier_materials_reach_the_totals_and_the_lines_per_material = super::with_material_tiers::p02_tier_materials_reach_the_totals_and_the_lines_per_material,
+    one_materials_lines_equal_the_totals_with_a_shaft_over_the_ridge,
+    ;
+    calculates_no_own_roof:
+    a_flat_top_over_a_vertical_tier_has_its_eave,
+    a_tier_of_no_size_adds_no_line,
+    with_preset_tiers_r02_an_upper_tiers_pitch_uses_the_tier_below_and_the_tangent = super::with_preset_tiers::r02_an_upper_tiers_pitch_uses_the_tier_below_and_the_tangent,
+    with_preset_tiers_r14_tiers_of_one_pitch_have_no_break_line = super::with_preset_tiers::r14_tiers_of_one_pitch_have_no_break_line,
+    with_material_tiers_a_pitch_break_counts_for_both_materials_at_any_height = super::with_material_tiers::a_pitch_break_counts_for_both_materials_at_any_height,
+    with_material_tiers_p18_the_hips_of_a_curved_helm_are_as_long_as_the_lines_drawn = super::with_material_tiers::p18_the_hips_of_a_curved_helm_are_as_long_as_the_lines_drawn,
+    tiers_a_few_degrees_apart_have_a_break_line,
+);
+
+#[test]
+fn every_test_runs_by_both_cores_or_says_why() {
+    crate::support::every_test_runs_by_both_cores_or_says_why(
+        include_str!("lines.rs"),
+        by_the_own_core::RUN,
+        NOT_BY_THE_OWN_CORE,
     );
 }

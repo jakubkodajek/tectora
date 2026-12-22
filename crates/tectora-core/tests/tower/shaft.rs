@@ -541,7 +541,7 @@ mod with_preset_tiers {
     /// The same shafts on a roof: the building keeps its roof and loses the
     /// shaft's plan area over the cosine (only shafts wholly on one face).
     #[test]
-    fn r21_small_and_odd_shafts_on_one_face_are_cut_by_their_plan_area() {
+    pub(super) fn r21_small_and_odd_shafts_on_one_face_are_cut_by_their_plan_area() {
         let base = parts(&calc(&host()));
         let cos = PITCH.to_radians().cos();
         let mut bad = Vec::new();
@@ -595,7 +595,7 @@ mod with_preset_tiers {
 
     /// Towers on each other, and a tower on a chimney: the overlap is warned.
     #[test]
-    fn r22_shafts_on_each_other_or_on_a_chimney_carry_the_overlap_warning() {
+    pub(super) fn r22_shafts_on_each_other_or_on_a_chimney_carry_the_overlap_warning() {
         let kinds = |p: &tectora_core::Project| -> String {
             let v = calc(p);
             serde_json::to_string(&v["parts"][0]["geometry"]["warnings"]).unwrap()
@@ -674,4 +674,44 @@ fn a_tower_on_the_ridge_is_named_with_the_ridge_above_its_base_by_both_cores() {
             w.value
         );
     }
+}
+
+/// The tests of this file not run by the own core, with why.
+const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
+    "every_test_runs_by_both_cores_or_says_why",
+    "the check of this list",
+)];
+
+// The tests of this file once more by Tectora's own core
+// (`support::by_engine`); see `by_the_own_core!`.
+crate::by_the_own_core!(
+    the_turret_cuts_its_shaft_out_of_the_ridge_and_adds_its_roof,
+    the_shaft_walls_follow_the_roof_over_the_ridge,
+    every_shaft_is_cut_by_its_true_plan_area,
+    a_shaft_that_takes_the_whole_roof_is_named_in_the_warning,
+    a_rounded_shaft_on_a_face_keeps_its_front_and_back_abutments,
+    a_tiny_shaft_is_cut_as_a_small_regular_polygon,
+    the_shaft_walls_over_a_ridge_match_the_closed_form,
+    a_shaft_at_the_join_of_two_buildings_is_no_uncovered_plan,
+    p03_a_tower_beside_the_roofs_cuts_nothing_and_stands_on_the_ground,
+    p05_a_square_shaft_on_one_face_has_its_exact_wall_area_and_hole,
+    p06_a_round_shaft_cuts_its_circle_over_the_cosine,
+    with_preset_tiers_r21_small_and_odd_shafts_on_one_face_are_cut_by_their_plan_area = super::with_preset_tiers::r21_small_and_odd_shafts_on_one_face_are_cut_by_their_plan_area,
+    with_preset_tiers_r22_shafts_on_each_other_or_on_a_chimney_carry_the_overlap_warning = super::with_preset_tiers::r22_shafts_on_each_other_or_on_a_chimney_carry_the_overlap_warning,
+    a_tower_on_the_ridge_is_named_with_the_ridge_above_its_base_by_both_cores,
+    ;
+    calculates_no_own_roof:
+    a_mirrored_towers_shaft_is_the_mirror_image,
+    every_presets_cut_is_mirror_symmetric_to_the_towers_axes,
+    r20_every_valid_shafts_cut_is_a_polygon_the_core_takes,
+    p20_a_flat_roof_job_loses_the_shaft_and_gains_the_tower,
+);
+
+#[test]
+fn every_test_runs_by_both_cores_or_says_why() {
+    crate::support::every_test_runs_by_both_cores_or_says_why(
+        include_str!("shaft.rs"),
+        by_the_own_core::RUN,
+        NOT_BY_THE_OWN_CORE,
+    );
 }
