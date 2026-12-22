@@ -46,6 +46,28 @@ pub fn default_direction(edges: &[EdgeDef], i: usize) -> f64 {
     ang.rem_euclid(TAU)
 }
 
+/// A direction change inserted at the start of wall `i` (the editor's
+/// "Direction change" button and the MCP operation
+/// `insert_direction_change`, one function so that both save the same job):
+/// a zero-length marker wall with the wall's own definition, without its
+/// half-hip, pitch breaks and cladding, turned to [`default_direction`]. A
+/// gable's marker gets `eave_pitch_deg`, the pitch for new roofs of the
+/// settings. The wall and those after it move on by one index. Returns
+/// false for a wall that does not exist. O(n).
+pub fn insert_direction_change(es: &mut Vec<EdgeDef>, i: usize, eave_pitch_deg: f64) -> bool {
+    let Some(wall) = es.get(i) else { return false };
+    let mut marker = wall.clone();
+    marker.half_hip = None;
+    marker.breaks.clear();
+    marker.clad = false;
+    if wall.is_gable() {
+        marker.pitch_deg = eave_pitch_deg;
+    }
+    marker.direction_rad = Some(default_direction(es, i));
+    es.insert(i, marker);
+    true
+}
+
 /// A drawn footprint without repeated corners: a corner on the one before it
 /// and closing corners on the first one are dropped, so no wall has zero
 /// length (closer than the core's `MIN_WALL_LENGTH`). O(n).
@@ -320,6 +342,51 @@ mod tests {
             vec![p(0.0, 0.0), p(4.0, 0.0), p(4.0, 4.0)]
         );
         assert!(without_repeats(&[]).is_empty());
+    }
+
+    /// Was the editor's test of its own copy of the bisector (HUNTC-008):
+    /// the corners of a rectangle bisect at 45, 135 and 315 degrees.
+    #[test]
+    fn the_default_direction_is_the_bisector_at_a_rectangles_corners() {
+        let es = [
+            wall(0.0, 0.0),
+            wall(12.0, 0.0),
+            wall(12.0, 8.0),
+            wall(0.0, 8.0),
+        ];
+        for (i, deg) in [(1, 45.0), (2, 135.0), (0, 315.0f64)] {
+            let d = default_direction(&es, i);
+            assert!((d - deg.to_radians()).abs() < 1e-9, "wall {i}: {d}");
+        }
+    }
+
+    /// By hand: at the corner between the walls east (0) and north (90
+    /// degrees) of a square the bisector is 45 degrees; the marker keeps the
+    /// wall's height and overhang, not its break or cladding, and only a
+    /// gable's takes the given pitch.
+    #[test]
+    fn a_direction_change_is_a_marker_with_the_walls_definition() {
+        let mut es = square();
+        es[1].clad = true;
+        es[1].eave_height = 3.25;
+        es[1].breaks.push(crate::model::PitchBreak {
+            height: 4.0,
+            pitch_deg: 20.0,
+        });
+        let walls = es.clone();
+        assert!(insert_direction_change(&mut es, 1, 38.0));
+        assert_eq!(es.len(), 5);
+        let m = &es[1];
+        let d = m.direction_rad.unwrap();
+        assert!((d - std::f64::consts::FRAC_PI_4).abs() < 1e-15, "{d}");
+        assert_eq!((m.eave_height, m.clad, m.breaks.len()), (3.25, false, 0));
+        assert_eq!((m.start, m.pitch_deg), (walls[1].start, walls[1].pitch_deg));
+        es.remove(1);
+        assert_eq!(es, walls, "the walls stay as they were");
+        es[1].pitch_deg = 90.0;
+        assert!(insert_direction_change(&mut es, 1, 38.0));
+        assert_eq!((es[1].pitch_deg, es[2].pitch_deg), (38.0, 90.0));
+        assert!(!insert_direction_change(&mut es, 99, 38.0) && es.len() == 5);
     }
 
     #[test]

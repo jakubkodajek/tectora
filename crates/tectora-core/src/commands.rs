@@ -439,6 +439,15 @@ pub enum GeometryRequest {
         edge: usize,
         length: f64,
     },
+    /// A direction change inserted at the start of wall `edge`
+    /// (`edit::corners::insert_direction_change`, the MCP operation of that
+    /// name), `pitch_deg` the pitch a gable's marker gets: `{part}`;
+    /// `refused` for a wall that does not exist.
+    InsertDirectionChange {
+        part: crate::model::RoofPart,
+        edge: usize,
+        pitch_deg: f64,
+    },
     /// The centre of a part's wall outline, the default pivot
     /// (`edit::transform::part_centre`).
     PartCentre { part: crate::model::RoofPart },
@@ -556,6 +565,20 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
             }
             if !points_ok(&part.outline()) {
                 return Err(bad());
+            }
+            Ok(serde_json::json!({ "part": part }))
+        }
+        GeometryRequest::InsertDirectionChange {
+            part,
+            edge,
+            pitch_deg,
+        } => {
+            if !points_ok(&part.outline()) || !in_range(*pitch_deg) {
+                return Err(bad());
+            }
+            let mut part = part.clone();
+            if !crate::edit::corners::insert_direction_change(&mut part.edges, *edge, *pitch_deg) {
+                return Err(refused("the wall does not exist".into()));
             }
             Ok(serde_json::json!({ "part": part }))
         }
@@ -2249,6 +2272,21 @@ mod tests {
         );
         assert_eq!(ask(serde_json::json!({ "op": "set_wall_length", "part": p.parts[0], "edge": 99, "length": 5 })).unwrap_err().code, "refused");
         assert_eq!(ask(serde_json::json!({ "op": "set_wall_length", "part": p.parts[0], "edge": 0, "length": 1e300 })).unwrap_err().code, "out_of_range");
+        // A wall or a pitch no job can have is refused, not saved.
+        let marker = |edge: usize, pitch: f64| {
+            ask(
+                serde_json::json!({ "op": "insert_direction_change", "part": p.parts[0], "edge": edge, "pitch_deg": pitch }),
+            )
+        };
+        let n = p.parts[0].edges.len();
+        assert_eq!(
+            marker(1, 38.0).unwrap()["part"]["edges"]
+                .as_array()
+                .map(Vec::len),
+            Some(n + 1)
+        );
+        assert_eq!(marker(99, 38.0).unwrap_err().code, "refused");
+        assert_eq!(marker(1, 1e300).unwrap_err().code, "out_of_range");
     }
 
     #[test]

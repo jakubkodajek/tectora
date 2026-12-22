@@ -38,7 +38,7 @@
   import { commitFocused } from "./commitfocus";
   import { textfield } from "./textfield";
   import ContextMenu, { type MenuEntry, type MenuState } from "./ContextMenu.svelte";
-  import { defaultDirection, moveCorner, samePoint } from "./corners";
+  import { moveCorner, samePoint } from "./corners";
   import { MCP_KIND, followRoof, itemCentre, itemExists, itemOf, moveItem, rotateItem, deleteItem, placementOf, transformItem, type ItemRef, type PlanTarget } from "./items";
   import { spotOffRings } from "./planlabels";
   import { snapToRoof, type ManualSel } from "./manual";
@@ -2787,23 +2787,30 @@
     commit();
   }
 
-  /** Inserts a direction change (DACAD: Richtungswechsel) at the start of the selected wall. */
+  /**
+   * Inserts a direction change (DACAD: Richtungswechsel) at the start of the
+   * selected wall: the core's operation, the MCP `insert_direction_change`.
+   */
   function insertMarker() {
-    if (!project || !selection) return;
-    const es = project.parts[selection.part].edges;
-    const e = es[selection.edge];
-    const ang = defaultDirection(es, selection.edge);
-    const marker: EdgeDef = {
-      ...$state.snapshot(e),
-      start: { ...e.start },
-      half_hip: null,
-      breaks: [],
-      clad: false,
-      pitch_deg: isGable(e) ? presets.pitch_deg : e.pitch_deg,
-      direction_rad: (ang + 2 * Math.PI) % (2 * Math.PI),
-    };
-    es.splice(selection.edge, 0, marker);
-    commit();
+    if (!project || !selection || !project.parts[selection.part]) return;
+    // The part it is inserted in, held now (jobedits.ts).
+    return pendingEdits.track(insertMarkerNow(jobEdits.hold("parts", selection.part), selection.edge));
+  }
+  async function insertMarkerNow(hold: Hold, edge: number) {
+    try {
+      const o = await jobEdits.run(
+        hold,
+        (job, part) => api.insertDirectionChange($state.snapshot(job.parts[part]) as RoofPart, edge, presets.pitch_deg),
+        (next, part) => {
+          if (!project?.parts[part]) return;
+          project.parts[part].edges = next.edges;
+          commit();
+        },
+      );
+      notMade(o);
+    } catch (e) {
+      notifyError(e, "calc");
+    }
   }
 
   /** Places a gable dormer with its front's left corner at the click (DACAD: Gaube plazieren). */

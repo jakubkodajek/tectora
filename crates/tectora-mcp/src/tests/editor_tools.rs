@@ -154,6 +154,38 @@ fn huge_counts_are_refused_before_anything_is_built() {
     assert_eq!((p.parts.len(), p.dormers.len()), (1, 0));
 }
 
+/// The editor's "Direction change" button (`item_geometry`
+/// `insert_direction_change`) and the MCP operation give one marker, to the
+/// last bit: the editor computed the bisector in TypeScript once and saved
+/// 2.356194490192344 where the core has ...345 (E2E twin test).
+#[test]
+fn a_direction_change_is_the_same_from_the_editor_and_over_mcp() {
+    let mut walls = 0;
+    for ex in tectora_core::examples::EXAMPLES {
+        let job = ex.project();
+        for i in 0..job.parts[0].edges.len() {
+            let (mut s, _) = setup();
+            let id = s.store.save(None, &job).unwrap();
+            call(
+                &mut s,
+                "edit_walls",
+                json!({ "id": id, "summary": "m", "operations": [{ "op": "insert_direction_change", "index": i }] }),
+            );
+            let pitch = tectora_core::settings::Settings::load()
+                .roof_defaults
+                .pitch_deg;
+            let request = json!({ "op": "insert_direction_change", "part": job.parts[0], "edge": i, "pitch_deg": pitch });
+            let by_the_editor =
+                tectora_core::commands::item_geometry(&serde_json::from_value(request).unwrap())
+                    .unwrap();
+            let by_mcp = serde_json::to_value(&s.store.load(&id).unwrap().parts[0]).unwrap();
+            assert_eq!(by_the_editor["part"], by_mcp, "{} wall {i}", ex.id);
+            walls += 1;
+        }
+    }
+    assert!(walls > 20, "{walls}");
+}
+
 #[test]
 fn a_direction_change_moves_with_its_corner_and_can_be_turned() {
     let (mut s, id) = setup();
@@ -2629,6 +2661,7 @@ by_the_own_core!(
     moving_a_window_onto_a_face_too_small_for_it_is_refused_on_a_flat_roof,
     creating_tools_refuse_what_the_editor_refuses,
     huge_counts_are_refused_before_anything_is_built,
+    a_direction_change_is_the_same_from_the_editor_and_over_mcp,
     a_direction_change_moves_with_its_corner_and_can_be_turned,
     a_pitch_for_all_walls_keeps_the_gables_and_a_chimney_aligns_to_its_wall,
     a_pitch_over_90_is_refused_as_in_the_wall_bar,

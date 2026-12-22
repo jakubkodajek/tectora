@@ -319,6 +319,9 @@ export const api = {
   /** Wall `edge` set to `length` m with the outline's angles kept (core `edit::corners::set_wall_length`). */
   setWallLength: (part: RoofPart, edge: number, length: number) =>
     invoke<{ part: RoofPart }>("item_geometry", { request: { op: "set_wall_length", part, edge, length } }).then((r) => r.part),
+  /** A direction change at the start of wall `edge`; `pitchDeg` for a gable's (core `edit::corners::insert_direction_change`, the MCP operation). */
+  insertDirectionChange: (part: RoofPart, edge: number, pitchDeg: number) =>
+    invoke<{ part: RoofPart }>("item_geometry", { request: { op: "insert_direction_change", part, edge, pitch_deg: pitchDeg } }).then((r) => r.part),
   /** A drawn footprint without repeated corners (closer than 1 cm). */
   withoutRepeats: (points: Point2[]) =>
     invoke<{ points: Point2[] }>("item_geometry", { request: { op: "without_repeats", points } }).then((r) => r.points),
