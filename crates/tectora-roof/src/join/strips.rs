@@ -15,6 +15,10 @@ use super::prepare::Part;
 use super::{Block, BlockKind, Building, JoinedLine, PIECE_EPS, Piece};
 use crate::geom::grid::Grid;
 
+/// The sine of a degree (MODEL-018: a face narrowing to a corner of more
+/// than a degree on a line keeps its roof there, and is no strip).
+pub(super) const CORNER_SIN: f64 = 0.017_452_406_437_283_51;
+
 /// The convex pieces of one face without the strips narrower than drawn
 /// that the join left of it (MODEL-018; review own-core-45 GAP-MATH-002 and
 /// MATH-003, decided): a strip of roof narrower than `DRAWN_EPS` is no roof
@@ -36,23 +40,40 @@ use crate::geom::grid::Grid;
 /// walls, or a wall and the upright face under a raised dormer end) is a
 /// slot that is no roof: no roof meets either wall there, so it carries
 /// no abutment on either and nothing is carried over it.
-/// The sine of a degree (MODEL-018: a face narrowing to a corner of more
-/// than a degree on a line keeps its roof there, and is no strip).
-pub(super) const CORNER_SIN: f64 = 0.017_452_406_437_283_51;
-
 pub(super) fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Tag)]) -> Vec<Carry> {
-    // The sides of the outline: the stretches of the pieces' sides that no
-    // other piece lies against, with whether they are the face's own.
-    struct Side {
-        a: V2,
-        b: V2,
-        own: bool,
-        /// Where the face ends on another roof, wall or its host: the
-        /// mark it lies on.
-        ends: Option<Tag>,
-        /// A cut that is no line: a face of the roof lies beyond it.
-        inner: bool,
+    let out = outline_sides(pieces, marks);
+    if out.iter().all(|s| s.own) {
+        return Vec::new();
     }
+    let n = out.len();
+    let (group, pairs) = side_pairs(&out);
+    let mut strips: Vec<Poly> = Vec::new();
+    let mut carries: Vec<Carry> = Vec::new();
+    for (i, j) in pairs {
+        crate::work::tick(n);
+        strip_between(&out, &group, i, j, &mut strips, &mut carries);
+    }
+    for strip in &strips {
+        all_without(pieces, strip);
+    }
+    long_carries(&carries)
+}
+
+// The sides of the outline: the stretches of the pieces' sides that no
+// other piece lies against, with whether they are the face's own.
+struct Side {
+    a: V2,
+    b: V2,
+    own: bool,
+    /// Where the face ends on another roof, wall or its host: the
+    /// mark it lies on.
+    ends: Option<Tag>,
+    /// A cut that is no line: a face of the roof lies beyond it.
+    inner: bool,
+}
+
+/// The sides of the outline of `pieces`.
+fn outline_sides(pieces: &[Poly], marks: &[(V2, V2, Tag)]) -> Vec<Side> {
     // The mark of where the face ends on something that a side lies on.
     let ends_on = |q: V2, r: V2| {
         marks.iter().find_map(|&(ma, mb, tag)| {
@@ -74,7 +95,6 @@ pub(super) fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Ta
     for m in &boxes {
         grid.push(m);
     }
-    let grown = |m: [f64; 4], by: f64| [m[0] - by, m[1] - by, m[2] + by, m[3] + by];
     let mut out: Vec<Side> = Vec::new();
     for (i, p) in pieces.iter().enumerate() {
         let n = p.len();
@@ -125,24 +145,37 @@ pub(super) fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Ta
             }
         }
     }
-    if out.iter().all(|s| s.own) {
-        return Vec::new();
-    }
+    out
+}
+
+/// The box `m` grown by `by` on every side.
+fn grown(m: [f64; 4], by: f64) -> [f64; 4] {
+    [m[0] - by, m[1] - by, m[2] + by, m[3] + by]
+}
+
+/// Where `p` lies along side `k` (0 to 1) and how far from its line.
+fn place_on(k: &Side, p: V2) -> (f64, f64) {
+    let d = k.b - k.a;
+    let t = (p - k.a).dot(d) / d.dot(d);
+    (t, (p - (k.a + d * t)).len())
+}
+
+/// Whether side `m` lies on the line of side `k` and within it, to
+/// `PIECE_EPS`.
+fn lies_on(k: &Side, m: &Side) -> bool {
+    let ((s, ds), (t, dt)) = (place_on(k, m.a), place_on(k, m.b));
+    let len = (k.b - k.a).len();
+    ds <= PIECE_EPS
+        && dt <= PIECE_EPS
+        && s.min(t) * len <= len + PIECE_EPS
+        && s.max(t) * len >= -PIECE_EPS
+}
+
+/// The sides of `out` grouped into whole sides (by the first of each
+/// group), and the pairs of sides that face each other and may bound a
+/// strip.
+fn side_pairs(out: &[Side]) -> (Vec<usize>, Vec<(usize, usize)>) {
     let n = out.len();
-    // Where `p` lies along side `k` (0 to 1) and how far from its line.
-    let from = |k: &Side, p: V2| {
-        let d = k.b - k.a;
-        let t = (p - k.a).dot(d) / d.dot(d);
-        (t, (p - (k.a + d * t)).len())
-    };
-    let on = |k: &Side, m: &Side| {
-        let ((s, ds), (t, dt)) = (from(k, m.a), from(k, m.b));
-        let len = (k.b - k.a).len();
-        ds <= PIECE_EPS
-            && dt <= PIECE_EPS
-            && s.min(t) * len <= len + PIECE_EPS
-            && s.max(t) * len >= -PIECE_EPS
-    };
     let mut root: Vec<usize> = (0..n).collect();
     let sides: Vec<[f64; 4]> = out.iter().map(|s| boxed(&[s.a, s.b])).collect();
     let mut by_side = Grid::new();
@@ -164,7 +197,7 @@ pub(super) fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Ta
             }
             let (si, sj) = (&out[i], &out[j]);
             let along = (si.b - si.a).dot(sj.b - sj.a);
-            if along > 0.0 && on(si, sj) && on(sj, si) {
+            if along > 0.0 && lies_on(si, sj) && lies_on(sj, si) {
                 let (x, y) = (sets::root(&mut root, i), sets::root(&mut root, j));
                 root[x.max(y)] = x.min(y);
             } else if along < 0.0
@@ -176,93 +209,103 @@ pub(super) fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Ta
         }
     }
     let group: Vec<usize> = (0..n).map(|k| sets::root(&mut root, k)).collect();
-    let mut strips: Vec<Poly> = Vec::new();
-    let mut carries: Vec<Carry> = Vec::new();
-    for (i, j) in pairs {
-        crate::work::tick(n);
-        let (si, sj) = (&out[i], &out[j]);
-        let len = (si.b - si.a).len();
-        let ((sa, da), (sb, db)) = (from(si, sj.a), from(si, sj.b));
-        if (sb - sa).abs() * len <= POINT_EPS || da.min(db) > DRAWN_EPS + len {
-            continue;
-        }
-        // The other side lies on the inner side of this one, where the
-        // pieces are (they are counter-clockwise).
-        let inner = (si.b - si.a).left();
-        if inner.dot((sj.a + sj.b) * 0.5 - si.a) <= 0.0 {
-            continue;
-        }
-        // The two whole sides along `si`, and the stretch they share.
-        let extent = |k: usize| {
-            (0..n)
-                .filter(|&m| group[m] == group[k])
-                .flat_map(|m| [from(si, out[m].a).0, from(si, out[m].b).0])
-                .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), t| {
-                    (a.min(t), b.max(t))
-                })
+    (group, pairs)
+}
+
+/// The strip between the sides `i` and `j` of `out`, if they bound one,
+/// into `strips`, and the line it carries over to the face beyond into
+/// `carries`.
+fn strip_between(
+    out: &[Side],
+    group: &[usize],
+    i: usize,
+    j: usize,
+    strips: &mut Vec<Poly>,
+    carries: &mut Vec<Carry>,
+) {
+    let n = out.len();
+    let (si, sj) = (&out[i], &out[j]);
+    let len = (si.b - si.a).len();
+    let ((sa, da), (sb, db)) = (place_on(si, sj.a), place_on(si, sj.b));
+    if (sb - sa).abs() * len <= POINT_EPS || da.min(db) > DRAWN_EPS + len {
+        return;
+    }
+    // The other side lies on the inner side of this one, where the
+    // pieces are (they are counter-clockwise).
+    let inner = (si.b - si.a).left();
+    if inner.dot((sj.a + sj.b) * 0.5 - si.a) <= 0.0 {
+        return;
+    }
+    // The two whole sides along `si`, and the stretch they share.
+    let extent = |k: usize| {
+        (0..n)
+            .filter(|&m| group[m] == group[k])
+            .flat_map(|m| [place_on(si, out[m].a).0, place_on(si, out[m].b).0])
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), t| {
+                (a.min(t), b.max(t))
+            })
+    };
+    let ((ilo, ihi), (jlo, jhi)) = (extent(i), extent(j));
+    let (clo, chi) = (ilo.max(jlo), ihi.min(jhi));
+    let along_j = |s: f64| (s - sa) / (sb - sa);
+    let at_j = |s: f64| sj.a + (sj.b - sj.a) * along_j(s);
+    let far = |s: f64| place_on(si, at_j(s)).1;
+    let shared = (chi - clo) * len;
+    let (near, wide) = (far(clo).min(far(chi)), far(clo).max(far(chi)));
+    // Two sides that meet at an end of what they share at more than
+    // a degree are a corner of the face, however short they are.
+    let ui = (si.b - si.a) * (1.0 / len);
+    let uj = (sj.b - sj.a) * (1.0 / (sj.b - sj.a).len());
+    let corner = near <= PIECE_EPS && ui.cross(uj).abs() > CORNER_SIN;
+    if shared.is_nan()
+        || shared <= DRAWN_EPS
+        || wide > DRAWN_EPS + SURFACE_EPS
+        || wide <= PIECE_EPS
+        || corner
+    {
+        return;
+    }
+    // What lies between the two sides over the stretch both of them
+    // have of it.
+    let (c0, c1) = (sa.min(sb).max(0.0).max(clo), sa.max(sb).min(1.0).min(chi));
+    if (c1 - c0) * len <= POINT_EPS {
+        return;
+    }
+    let at_i = |s: f64| si.a + (si.b - si.a) * s;
+    let strip: Poly = hull(&[at_i(c0), at_i(c1), at_j(c0), at_j(c1)])
+        .into_iter()
+        .map(|q| (q, Tag::Inner))
+        .collect();
+    if area(&strip) > POINT_EPS_SQ {
+        strips.push(strip);
+        // The line on one side goes to the face beyond the other.
+        let line_of = |k: &Side| if k.own { Some(Tag::Own) } else { k.ends };
+        let beyond = |k: &Side| k.inner && k.ends.is_none();
+        // Square across to the other side's line.
+        let onto = |k: &Side, p: V2| {
+            let d = k.b - k.a;
+            k.a + d * ((p - k.a).dot(d) / d.dot(d))
         };
-        let ((ilo, ihi), (jlo, jhi)) = (extent(i), extent(j));
-        let (clo, chi) = (ilo.max(jlo), ihi.min(jhi));
-        let along_j = |s: f64| (s - sa) / (sb - sa);
-        let at_j = |s: f64| sj.a + (sj.b - sj.a) * along_j(s);
-        let far = |s: f64| from(si, at_j(s)).1;
-        let shared = (chi - clo) * len;
-        let (near, wide) = (far(clo).min(far(chi)), far(clo).max(far(chi)));
-        // Two sides that meet at an end of what they share at more than
-        // a degree are a corner of the face, however short they are.
-        let ui = (si.b - si.a) * (1.0 / len);
-        let uj = (sj.b - sj.a) * (1.0 / (sj.b - sj.a).len());
-        let corner = near <= PIECE_EPS && ui.cross(uj).abs() > CORNER_SIN;
-        if shared.is_nan()
-            || shared <= DRAWN_EPS
-            || wide > DRAWN_EPS + SURFACE_EPS
-            || wide <= PIECE_EPS
-            || corner
-        {
-            continue;
-        }
-        // What lies between the two sides over the stretch both of them
-        // have of it.
-        let (c0, c1) = (sa.min(sb).max(0.0).max(clo), sa.max(sb).min(1.0).min(chi));
-        if (c1 - c0) * len <= POINT_EPS {
-            continue;
-        }
-        let at_i = |s: f64| si.a + (si.b - si.a) * s;
-        let strip: Poly = hull(&[at_i(c0), at_i(c1), at_j(c0), at_j(c1)])
-            .into_iter()
-            .map(|q| (q, Tag::Inner))
-            .collect();
-        if area(&strip) > POINT_EPS_SQ {
-            strips.push(strip);
-            // The line on one side goes to the face beyond the other.
-            let line_of = |k: &Side| if k.own { Some(Tag::Own) } else { k.ends };
-            let beyond = |k: &Side| k.inner && k.ends.is_none();
-            // Square across to the other side's line.
-            let onto = |k: &Side, p: V2| {
-                let d = k.b - k.a;
-                k.a + d * ((p - k.a).dot(d) / d.dot(d))
-            };
-            if let (Some(tag), true) = (line_of(si), beyond(sj)) {
-                carries.push(Carry {
-                    from: (at_i(c0), at_i(c1)),
-                    to: (onto(sj, at_i(c0)), onto(sj, at_i(c1))),
-                    tag,
-                });
-            } else if let (Some(tag), true) = (line_of(sj), beyond(si)) {
-                carries.push(Carry {
-                    from: (at_j(c1), at_j(c0)),
-                    to: (onto(si, at_j(c1)), onto(si, at_j(c0))),
-                    tag,
-                });
-            }
+        if let (Some(tag), true) = (line_of(si), beyond(sj)) {
+            carries.push(Carry {
+                from: (at_i(c0), at_i(c1)),
+                to: (onto(sj, at_i(c0)), onto(sj, at_i(c1))),
+                tag,
+            });
+        } else if let (Some(tag), true) = (line_of(sj), beyond(si)) {
+            carries.push(Carry {
+                from: (at_j(c1), at_j(c0)),
+                to: (onto(si, at_j(c1)), onto(si, at_j(c0))),
+                tag,
+            });
         }
     }
-    for strip in &strips {
-        all_without(pieces, strip);
-    }
-    // Only over more than `DRAWN_EPS` in all, the carries of one line that
-    // touch taken together: a shorter stretch is no line as drawn, and
-    // where the pieces part it depends on the pose.
+}
+
+// Only over more than `DRAWN_EPS` in all, the carries of one line that
+// touch taken together: a shorter stretch is no line as drawn, and
+// where the pieces part it depends on the pose.
+fn long_carries(carries: &[Carry]) -> Vec<Carry> {
     let m = carries.len();
     let mut root: Vec<usize> = (0..m).collect();
     for i in 0..m {
