@@ -143,9 +143,12 @@ impl OwnError {
             Roof(RoofError::Open) => R::Open,
             Roof(RoofError::Input(_)) => R::Input,
             Roof(RoofError::Budget) => R::TooComplex,
-            Roof(RoofError::NotFinite | RoofError::Internal(_) | RoofError::Unsound { .. }) => {
-                R::Internal
-            }
+            Roof(
+                RoofError::NotFinite
+                | RoofError::Internal(_)
+                | RoofError::Unsound { .. }
+                | RoofError::WallsUnsound { .. },
+            ) => R::Internal,
         }
     }
 
