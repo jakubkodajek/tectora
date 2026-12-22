@@ -1371,9 +1371,7 @@ by_the_own_core!(
     a_put_back_by_revert_to_is_told_as_a_put_back,
     a_review_past_the_log_trim_still_waits_over_mcp,
     an_ais_take_back_of_the_users_revert_of_accepted_work_waits,
-    a_write_raced_by_a_delete_does_not_bring_the_job_back,
     a_tower_merged_onto_a_chimney_saved_meanwhile_is_refused,
-    breaks_merged_onto_a_gable_saved_meanwhile_are_refused,
     restore_offer_result_puts_only_the_offer_figures_back,
     exporting_a_recalculated_offer_names_the_figures_that_stay_behind,
     a_job_with_too_deep_unknown_keys_is_refused_with_its_code,
@@ -1392,4 +1390,8 @@ by_the_own_core!(
     roof_helper_merge_sets_the_core_values,
     roof_helper_hip_sets_the_core_values,
     roof_helper_build_up_returns_the_core_patch,
+    ;
+    calculates_no_own_roof:
+    a_write_raced_by_a_delete_does_not_bring_the_job_back,
+    breaks_merged_onto_a_gable_saved_meanwhile_are_refused,
 );

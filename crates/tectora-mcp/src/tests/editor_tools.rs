@@ -2655,7 +2655,6 @@ by_the_own_core!(
     helpers_preview_and_apply,
     library_files_bundle_and_stored_result,
     attach_file_takes_only_regular_documents_and_images,
-    every_write_tool_requires_a_summary,
     an_empty_or_blank_summary_is_refused_by_every_write_tool,
     deleted_jobs_and_files_go_to_the_trash_and_come_back,
     a_damaged_or_newer_job_is_named_as_such_not_missing,
@@ -2684,4 +2683,7 @@ by_the_own_core!(
     calc_gives_the_o_and_w_rows_as_the_sum_of_their_codes,
     a_pitch_that_makes_a_half_hip_gable_an_eave_drops_the_half_hip,
     a_pitch_sent_with_gable_true_keeps_the_half_hip,
+    ;
+    calculates_no_own_roof:
+    every_write_tool_requires_a_summary,
 );

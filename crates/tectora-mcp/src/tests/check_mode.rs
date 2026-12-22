@@ -764,8 +764,6 @@ fn a_same_chat_checks_fix_text_leaves_what_the_drawing_cannot_decide_to_the_user
 // The tests of this file once more with every calculation of their thread
 // by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
 by_the_own_core!(
-    start_check_lists_mode_with_its_three_values_and_does_not_require_it,
-    start_check_is_not_described_as_always_independent,
     start_check_takes_each_mode_and_answers_with_it,
     start_check_refuses_any_other_mode_before_anything_is_written,
     start_check_without_mode_works_and_answers_as_today,
@@ -788,4 +786,8 @@ by_the_own_core!(
     finish_check_takes_ok_for_an_item_with_only_a_note,
     a_saved_writes_check_note_leaves_what_the_drawing_cannot_decide_to_the_user,
     a_same_chat_checks_fix_text_leaves_what_the_drawing_cannot_decide_to_the_user,
+    ;
+    calculates_no_own_roof:
+    start_check_lists_mode_with_its_three_values_and_does_not_require_it,
+    start_check_is_not_described_as_always_independent,
 );

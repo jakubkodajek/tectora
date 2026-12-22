@@ -320,6 +320,8 @@ fn base64_matches_rfc4648_vectors() {
 // The tests of this file once more with every calculation of their thread
 // by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
 by_the_own_core!(
+    ;
+    calculates_no_own_roof:
     overlay_calc_errors_are_english_sentences,
     shallow_corners_finds_nearly_straight_corners,
     face_plane_gives_the_slope,

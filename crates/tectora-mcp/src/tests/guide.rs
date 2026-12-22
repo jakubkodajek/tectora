@@ -760,6 +760,9 @@ fn a_ridge_label_on_top_of_the_covering_is_a_note_not_a_warning() {
 // The tests of this file once more with every calculation of their thread
 // by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
 by_the_own_core!(
+    start_checks_brief_is_the_checker_topic,
+    ;
+    calculates_no_own_roof:
     the_guide_starts_with_a_marker_and_its_topics_are_unique,
     the_guide_without_arguments_is_a_short_index_with_the_common_rules,
     every_builder_step_answers_with_its_own_text,
@@ -768,7 +771,6 @@ by_the_own_core!(
     the_checker_role_gives_the_common_rules_and_the_brief_with_every_checklist_code,
     topic_all_is_the_whole_guide_without_markers,
     every_topic_answers_its_own_section_without_markers,
-    start_checks_brief_is_the_checker_topic,
     a_role_step_or_topic_that_does_not_exist_is_refused,
     the_guide_tool_offers_role_step_and_topic_and_points_a_checker_at_start_check,
     the_checkers_skill_names_no_write_tool_but_the_check_tools,

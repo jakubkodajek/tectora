@@ -325,6 +325,8 @@ by_the_own_core!(
     get_check_shows_the_users_decision_and_the_findings_mark,
     get_check_shows_a_confirmed_unsure_reading_and_its_mark,
     get_check_lists_the_users_events_with_the_checkers,
-    no_tool_answers_a_finding_confirms_a_value_or_allows_a_round,
     a_count_mismatch_says_which_count_it_is,
+    ;
+    calculates_no_own_roof:
+    no_tool_answers_a_finding_confirms_a_value_or_allows_a_round,
 );

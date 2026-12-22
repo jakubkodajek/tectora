@@ -31,10 +31,15 @@ pub fn core_runs() -> u64 {
     CORE_RUNS.with(std::cell::Cell::get)
 }
 
+/// A count of calculations the own core gave a roof for, shared by the
+/// thread that started a request and the threads [`on_the_engine_of_this_thread`]
+/// carries it to.
+type OwnRuns = std::sync::Arc<std::sync::atomic::AtomicU64>;
+
 thread_local! {
-    /// Calculations on this thread the own core gave a roof for, for
-    /// [`own_runs`].
-    static OWN_RUNS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// Calculations on this thread (and the threads it handed its engine
+    /// to) the own core gave a roof for, for [`own_runs`].
+    static OWN_RUNS: std::cell::RefCell<OwnRuns> = std::cell::RefCell::new(OwnRuns::default());
 }
 
 /// How many calculations on this thread ([`generate_project_with`]) gave
@@ -43,7 +48,7 @@ thread_local! {
 /// their own calculation, so a test that only ever falls back to the port
 /// does not pass for one of the own core.
 pub fn own_runs() -> u64 {
-    OWN_RUNS.with(std::cell::Cell::get)
+    OWN_RUNS.with(|n| n.borrow().load(std::sync::atomic::Ordering::SeqCst))
 }
 
 /// Which roof core calculates a pitched job (ADR-0014, proposed;
@@ -106,6 +111,35 @@ pub fn with_engine<T>(engine: Engine, f: impl FnOnce() -> T) -> T {
     f()
 }
 
+/// For a calculation a request hands to a thread of its own (the MCP
+/// server's deadline for a heavy job, the library card's figures): `f`
+/// wrapped so that on that thread it calculates by the engine a test asked
+/// for on this thread ([`with_engine`]) and counts the own core's roofs to
+/// this thread's [`own_runs`]. Outside [`with_engine`], so always outside
+/// tests, the wrapped `f` is `f` and its thread calculates by
+/// [`DEFAULT_ENGINE`].
+#[doc(hidden)]
+pub fn on_the_engine_of_this_thread<T>(f: impl FnOnce() -> T + Send) -> impl FnOnce() -> T + Send {
+    let carried = ENGINE_FOR_TESTS
+        .with(std::cell::Cell::get)
+        .map(|engine| (engine, OWN_RUNS.with(|n| n.borrow().clone())));
+    move || match carried {
+        None => f(),
+        Some((engine, runs)) => {
+            struct Back(Option<OwnRuns>);
+            impl Drop for Back {
+                fn drop(&mut self) {
+                    if let Some(runs) = self.0.take() {
+                        OWN_RUNS.with(|n| *n.borrow_mut() = runs);
+                    }
+                }
+            }
+            let _back = Back(Some(OWN_RUNS.with(|n| n.replace(runs))));
+            with_engine(engine, f)
+        }
+    }
+}
+
 /// Generates every part of the project with its dormers, windows and
 /// chimneys applied, one geometry per part, by [`current_engine`]
 /// ([`DEFAULT_ENGINE`] outside tests).
@@ -133,7 +167,7 @@ pub fn generate_project_with(project: &Project, engine: Engine) -> Vec<RoofGeome
         generate_valid_with(&with_tower_shafts(p), engine)
     });
     if geos.iter().any(|g| g.calculated_by == Engine::Own) {
-        OWN_RUNS.with(|n| n.set(n.get() + 1));
+        OWN_RUNS.with(|n| n.borrow().fetch_add(1, std::sync::atomic::Ordering::SeqCst));
     }
     geos
 }

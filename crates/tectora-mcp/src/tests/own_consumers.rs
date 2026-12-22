@@ -378,3 +378,63 @@ fn the_tools_follow_the_engine_of_their_thread() {
     let by_own = call(&mut s, "calc", json!({ "id": id })).unwrap();
     assert_eq!(by_own["total"]["roof_area_m2"].as_f64(), Some(own));
 }
+
+/// A job of [`Server::HEAVY_PARTS`] buildings is calculated on a thread of
+/// its own (`Server::within`), and a library card's figures are too
+/// (`Store::summarize`): both calculate by the engine of the calling
+/// thread, so a write's quantities and the card's area are the own core's
+/// under `calc::with_engine` and the port's without it, and the own
+/// core's roofs count to the calling thread (`calc::own_runs`).
+#[test]
+fn a_heavy_job_and_its_library_card_follow_the_engine_of_the_calling_thread() {
+    let (_, one) = own_jobs::drawn()
+        .into_iter()
+        .find(|j| j.0 == "courtyard")
+        .unwrap();
+    let mut p = one.clone();
+    p.parts.clear();
+    for i in 0..Server::HEAVY_PARTS {
+        let mut part = one.parts[0].clone();
+        for e in &mut part.edges {
+            e.start.x += 60.0 * i as f64;
+        }
+        p.parts.push(part);
+    }
+    let area = |engine| {
+        let geos = generate_project_with(&p, engine);
+        r2(tectora_core::quantities::roof_totals_of(&geos, &p).roof_area)
+    };
+    let (own, port) = (area(Engine::Own), area(Engine::Port));
+    assert!((own - port).abs() > 1.0, "own {own}, port {port}");
+
+    let mut s = server();
+    s.commit_timeout = std::time::Duration::from_secs(600);
+    let id = s.store.save(None, &p).unwrap();
+    let height = p.parts[0].building_height().unwrap_or(0.0);
+    let write = |s: &mut Server, height: f64| {
+        s.call_tool(
+            "set_part_height",
+            &json!({ "id": id, "part": 0, "height": height, "summary": "same height" }),
+        )
+        .unwrap()["quantities"]["roof_area_m2"]
+            .as_f64()
+    };
+    assert_eq!(write(&mut s, height + 0.5), Some(port));
+    let before = tectora_core::calc::own_runs();
+    assert_eq!(
+        with_engine(Engine::Own, || write(&mut s, height + 1.0)),
+        Some(own)
+    );
+    assert!(tectora_core::calc::own_runs() > before);
+
+    let card = |store: &Store| r2(store.summarize(&id).unwrap().roof_area);
+    let fresh = |s: &Server| {
+        Store::new(s.store.dir.clone())
+            .unwrap()
+            .with_summary_budget(std::time::Duration::from_secs(600))
+    };
+    assert_eq!(card(&fresh(&s)), port);
+    let before = tectora_core::calc::own_runs();
+    assert_eq!(with_engine(Engine::Own, || card(&fresh(&s))), own);
+    assert!(tectora_core::calc::own_runs() > before);
+}

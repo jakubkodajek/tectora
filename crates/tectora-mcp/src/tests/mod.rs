@@ -3,25 +3,58 @@
 /// The tests of a file once more by Tectora's own core (plan
 /// `own-core-switch`, gate G6): each `name` becomes a test of the module
 /// `by_the_own_core` that runs it with every calculation of its thread by
-/// `Engine::Own` (`calc::with_engine`), so every tool answer the test reads
-/// comes from the own core where it gives a roof. A test of a file that is
-/// not run this way is listed with its reason in [`NOT_BY_THE_OWN_CORE`];
+/// `Engine::Own` (`calc::with_engine`), also those the server hands to a
+/// thread of its own (`Server::within` for a heavy job, the library card's
+/// figures; `calc::on_the_engine_of_this_thread`), so every tool answer the
+/// test reads comes from the own core where it gives a roof. At least one
+/// of its calculations must have been the own core's (`calc::own_runs`),
+/// so a test that only ever falls back to the port does not pass for one
+/// of the own core. A test that calculates no roof the own core gives (it
+/// reads no roof, or only one the port path gives) is named after
+/// `calculates_no_own_roof:` and must calculate none, so it moves back
+/// once it does. A test of a file that is not run this way is listed with
+/// its reason in [`NOT_BY_THE_OWN_CORE`];
 /// [`every_test_runs_by_both_cores_or_says_why`] checks both.
 macro_rules! by_the_own_core {
-    ($($(#[$attr:meta])* $name:ident),* $(,)?) => {
+    ($($(#[$attr:meta])* $name:ident),* $(,)?
+     $(; calculates_no_own_roof: $($(#[$none_attr:meta])* $none:ident),* $(,)?)?) => {
         pub(super) mod by_the_own_core {
             /// The tests run by the own core.
-            pub(in crate::tests) const RUN: &[&str] = &[$(stringify!($name)),*];
+            pub(in crate::tests) const RUN: &[&str] =
+                &[$(stringify!($name),)* $($(stringify!($none),)*)?];
             $(
                 $(#[$attr])*
                 #[test]
                 fn $name() {
+                    let before = tectora_core::calc::own_runs();
                     tectora_core::calc::with_engine(
                         tectora_core::calc::Engine::Own,
                         super::$name,
                     );
+                    assert!(
+                        tectora_core::calc::own_runs() > before,
+                        "no calculation of this test was the own core's: \
+                         move it to `calculates_no_own_roof`"
+                    );
                 }
             )*
+            $($(
+                $(#[$none_attr])*
+                #[test]
+                fn $none() {
+                    let before = tectora_core::calc::own_runs();
+                    tectora_core::calc::with_engine(
+                        tectora_core::calc::Engine::Own,
+                        super::$none,
+                    );
+                    assert_eq!(
+                        tectora_core::calc::own_runs(),
+                        before,
+                        "a calculation of this test was the own core's: \
+                         move it out of `calculates_no_own_roof`"
+                    );
+                }
+            )*)?
         }
     };
 }
@@ -83,6 +116,10 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
         "needs a building DACAD's core stops on; the own core calculates it",
     ),
     (
+        "core_tools::list_projects_gives_no_area_for_a_roof_the_core_refused",
+        "DACAD's core stops on the concave chimney; the own core calculates the roof",
+    ),
+    (
         "core_tools::line_details_filter_count_and_name_buildings_without_a_roof",
         "needs a building DACAD's core stops on; the own core calculates it",
     ),
@@ -109,6 +146,10 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
     (
         "own_consumers::every_tool_that_reads_a_result_shows_the_figures_of_every_known_job_by_the_own_core",
         "is by the own core already",
+    ),
+    (
+        "own_consumers::a_heavy_job_and_its_library_card_follow_the_engine_of_the_calling_thread",
+        "compares the shipping engine with the own core itself",
     ),
     (
         "own_consumers::the_tools_follow_the_engine_of_their_thread",
@@ -208,6 +249,23 @@ fn files() -> Vec<(&'static str, &'static str, &'static [&'static str])> {
     ]
 }
 
+/// The rest of `line` after its `fn ` when it declares a function, with
+/// any visibility (`pub`, `pub(crate)`, `pub(super)`, `pub(in ..)`) and
+/// `async` before it.
+fn fn_name(line: &str) -> Option<&str> {
+    let mut rest = line.trim_start();
+    if let Some(r) = rest.strip_prefix("pub") {
+        rest = r.trim_start();
+        if rest.starts_with('(') {
+            rest = rest[rest.find(')')? + 1..].trim_start();
+        }
+    }
+    if let Some(r) = rest.strip_prefix("async ") {
+        rest = r.trim_start();
+    }
+    rest.strip_prefix("fn ")
+}
+
 /// The `#[test]` functions a file's source declares.
 fn test_names(source: &str) -> Vec<String> {
     let lines: Vec<&str> = source.lines().collect();
@@ -217,7 +275,7 @@ fn test_names(source: &str) -> Vec<String> {
             continue;
         }
         let name = lines[i + 1..].iter().take(4).find_map(|l| {
-            let rest = l.trim_start().strip_prefix("fn ")?;
+            let rest = fn_name(l)?;
             Some(rest[..rest.find('(')?].trim().to_string())
         });
         out.extend(name);
@@ -229,6 +287,15 @@ fn test_names(source: &str) -> Vec<String> {
 /// is listed in [`NOT_BY_THE_OWN_CORE`] with its reason; no test is in
 /// both, and every name is a test of its file. A file left out of
 /// [`files`] fails too: its module is counted against this directory.
+/// [`test_names`] sees a test declared with any visibility or `async`.
+#[test]
+fn test_names_sees_every_way_to_declare_a_test() {
+    let source = "#[test]\nfn a() {}\n#[test]\npub fn b() {}\n#[test]\npub(crate) fn c() {}\n\
+                  #[test]\npub(super) fn d() {}\n#[test]\nasync fn e() {}\n\
+                  #[test]\n#[should_panic]\npub(in crate::tests) fn f() {}\n";
+    assert_eq!(test_names(source), ["a", "b", "c", "d", "e", "f"]);
+}
+
 #[test]
 fn every_test_runs_by_both_cores_or_says_why() {
     let mut bad = Vec::new();

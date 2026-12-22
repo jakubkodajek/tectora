@@ -1889,7 +1889,6 @@ fn a_second_chat_of_the_same_app_waits_before_it_cancels() {
 // by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
 by_the_own_core!(
     start_check_returns_the_handle_round_brief_checklist_and_blind_readings,
-    start_check_on_a_job_that_does_not_exist_is_refused,
     a_second_start_check_is_refused_check_open,
     every_write_tool_on_a_job_under_check_is_refused_check_open,
     a_real_ai_edit_of_a_job_under_check_is_refused_and_the_same_edit_of_another_job_saves,
@@ -1927,11 +1926,8 @@ by_the_own_core!(
     start_check_on_a_check_file_of_a_newer_format_is_refused_and_leaves_it,
     a_damaged_check_file_reads_as_no_check,
     get_check_of_a_job_never_checked_says_none,
-    the_check_tools_are_listed_with_their_annotations,
-    every_check_tool_is_named_in_the_guide_and_in_a_skill,
     a_check_tool_call_publishes_the_live_status_as_the_client_in_its_check_role,
     a_client_named_with_the_check_suffix_is_logged_without_it,
-    the_initialize_instructions_send_a_checker_to_start_check,
     get_review_says_how_the_check_of_the_job_stands,
     an_ai_write_saved_while_findings_are_open_says_so,
     a_check_opened_between_the_gate_and_the_save_is_refused_with_its_code,
@@ -1943,4 +1939,10 @@ by_the_own_core!(
     a_check_call_refused_by_its_schema_keeps_the_check_open_with_a_code,
     cancel_check_by_another_client_waits_for_the_check_to_idle,
     a_second_chat_of_the_same_app_waits_before_it_cancels,
+    ;
+    calculates_no_own_roof:
+    start_check_on_a_job_that_does_not_exist_is_refused,
+    the_check_tools_are_listed_with_their_annotations,
+    every_check_tool_is_named_in_the_guide_and_in_a_skill,
+    the_initialize_instructions_send_a_checker_to_start_check,
 );

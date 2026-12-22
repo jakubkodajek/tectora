@@ -183,6 +183,9 @@ impl Server {
         }
         let (tx, rx) = std::sync::mpsc::channel();
         let busy = std::sync::Arc::clone(&self.calc_busy);
+        // By the engine of this thread, which is the shipping one outside
+        // tests.
+        let f = tectora_core::calc::on_the_engine_of_this_thread(f);
         let started = std::thread::Builder::new()
             .name("commit calculation".into())
             .spawn(move || {
