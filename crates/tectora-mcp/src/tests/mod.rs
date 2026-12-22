@@ -106,6 +106,10 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
         "is by the own core already",
     ),
     (
+        "own_consumers::every_tool_that_reads_a_result_shows_the_figures_of_every_known_job_by_the_own_core",
+        "is by the own core already",
+    ),
+    (
         "own_consumers::the_tools_follow_the_engine_of_their_thread",
         "compares the shipping engine with the own core itself",
     ),

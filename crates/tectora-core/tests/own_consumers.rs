@@ -557,6 +557,47 @@ fn mismatches_by_own(p: &Project, geos: &[RoofGeometry]) -> Vec<String> {
         }
     }
 
+    // -- the list export's rows (read only: export::list_summary_of) -----
+    // Its rows are rounded as the list prints them; the tolerances are
+    // those of `calc_consistency.rs::deductions_add_up`.
+    let opts = tectora_core::export::ListOptions::new("t", "01.01.2026 00:00");
+    let list = tectora_core::export::list_summary_of(p, geos, &opts);
+    let unpitched: f64 = p
+        .manual_faces
+        .iter()
+        .filter(|f| !f.pitch_counts())
+        .map(|f| f.area())
+        .sum();
+    let net: f64 = list.faces.iter().map(|f| f.area - f.deducted).sum();
+    if (net - (all.area - unpitched)).abs() > 2e-3 {
+        say(
+            "list export",
+            format!("Σ faces net {net} vs roof area {}", all.area - unpitched),
+        );
+    }
+    for m in &list.materials {
+        let want = t
+            .area_by_material
+            .iter()
+            .find(|x| x.0 == m.material)
+            .map_or(0.0, |x| x.1);
+        if (m.area - want).abs() > 2e-3 {
+            say(
+                "list export",
+                format!("material {} {} vs quantities {want}", m.material, m.area),
+            );
+        }
+    }
+    for l in &list.lines {
+        let want = all.lines.get(&l.code).copied().unwrap_or(0.0);
+        if (l.length - want).abs() > 0.0055 {
+            say(
+                "list export",
+                format!("line {} {} vs result {want}", l.code, l.length),
+            );
+        }
+    }
+
     // -- the roof check --------------------------------------------------
     let check = with_engine(Engine::Own, || tectora_core::commands::roof_check(p, &[]));
     let items = check["items"].as_array().cloned().unwrap_or_default();
@@ -671,4 +712,31 @@ fn the_consumers_follow_the_engine_of_their_thread() {
     let r = std::panic::catch_unwind(|| with_engine(Engine::Own, || panic!("inside")));
     assert!(r.is_err());
     assert_eq!(tectora_core::calc::current_engine(), Engine::Port);
+}
+
+#[path = "support/fixture_jobs.rs"]
+mod fixture_jobs;
+use fixture_jobs::known_jobs;
+
+/// Every job the repository knows (`known_jobs`) by the own core: each is
+/// the own core's roof, and its consumers agree with each other on it as
+/// on the jobs of `own_jobs`.
+#[test]
+fn every_consumer_agrees_on_every_known_job_by_the_own_core() {
+    let mut bad = Vec::new();
+    let jobs = known_jobs();
+    assert!(jobs.len() > 100, "{} jobs", jobs.len());
+    for (name, p) in jobs {
+        let geos = generate_project_with(&p, Engine::Own);
+        if !geos.iter().all(|g| g.calculated_by == Engine::Own) {
+            bad.push(format!("{name}: not by the own core"));
+            continue;
+        }
+        bad.extend(
+            mismatches(&p, &geos)
+                .into_iter()
+                .map(|m| format!("{name}: {m}")),
+        );
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

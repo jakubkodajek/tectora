@@ -12,6 +12,9 @@
 #[path = "../../../tectora-core/tests/support/own_jobs.rs"]
 mod own_jobs;
 
+#[path = "../../../tectora-core/tests/support/fixture_jobs.rs"]
+mod fixture_jobs;
+
 use serde_json::{Value, json};
 use tectora_core::Project;
 use tectora_core::calc::{Engine, generate_project_with, with_engine};
@@ -325,6 +328,28 @@ fn every_tool_that_reads_a_result_shows_the_figures_of_an_own_roof() {
             mismatches(&mut s, &p, &geos)
                 .into_iter()
                 .map(|m| format!("{name} ({pose}): {m}")),
+        );
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// Every job the repository knows (`fixture_jobs::known_jobs`: the DACAD
+/// cases, the joined cases, the check and editor fixtures) by the own
+/// core: every tool that reads a result answers the core's figures of it.
+#[test]
+fn every_tool_that_reads_a_result_shows_the_figures_of_every_known_job_by_the_own_core() {
+    let mut bad = Vec::new();
+    for (name, p) in fixture_jobs::known_jobs() {
+        let geos = generate_project_with(&p, Engine::Own);
+        if !geos.iter().all(|g| g.calculated_by == Engine::Own) {
+            bad.push(format!("{name}: not by the own core"));
+            continue;
+        }
+        let mut s = server();
+        bad.extend(
+            mismatches(&mut s, &p, &geos)
+                .into_iter()
+                .map(|m| format!("{name}: {m}")),
         );
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
