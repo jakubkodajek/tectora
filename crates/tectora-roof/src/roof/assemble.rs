@@ -7,17 +7,17 @@ use super::*;
 pub(super) fn assemble(roof: &mut Roof, layer: &Layer) {
     let (out, owner) = (&layer.out, &layer.owner);
     let wall_of = |e: usize| owner.get(e).copied().flatten();
-    // Faces: the strips of one edge and one profile segment.
-    let mut keys: Vec<(usize, usize)> = out.strips.iter().map(|s| (s.edge, s.seg)).collect();
-    keys.sort_unstable();
-    keys.dedup();
-    for (e, seg) in keys {
+    // Faces: the strips of one edge and one profile segment, the keys in
+    // order and the strips of each in the order the sweep made them (a
+    // stable sort of their indices, grouped once). The work is counted as
+    // when each key looked through all strips.
+    let key = |i: usize| (out.strips[i].edge, out.strips[i].seg);
+    let mut order: Vec<usize> = (0..out.strips.len()).collect();
+    order.sort_by_key(|&i| key(i));
+    for group in order.chunk_by(|&i, &j| key(i) == key(j)) {
         crate::work::tick(out.strips.len());
-        let strips: Vec<&Strip> = out
-            .strips
-            .iter()
-            .filter(|s| s.edge == e && s.seg == seg)
-            .collect();
+        let (e, seg) = key(group[0]);
+        let strips: Vec<&Strip> = group.iter().map(|&i| &out.strips[i]).collect();
         let edge = &out.edges[e];
         let slope = edge.profile.slope_of(seg);
         for polygon in outlines(edge, &strips) {
