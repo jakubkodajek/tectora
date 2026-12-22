@@ -6,6 +6,9 @@
 /// squares (or not finite), or one that would take the grid past
 /// `GRID_TOTAL` filings, is in every answer.
 pub(crate) struct Grid {
+    /// The first boxes, no more than `FEW`, each by the squares it
+    /// reaches; empty once there are more and they are filed in `cells`.
+    few: Vec<Reach>,
     cells: Squares,
     big: Vec<usize>,
     len: usize,
@@ -22,10 +25,21 @@ const GRID_MOST: i64 = 4096;
 /// the grids unbounded, 22 MB so). Past it a box is in every answer, as
 /// before the grid.
 const GRID_TOTAL: usize = 1 << 16;
+/// Up to so many boxes are asked one by one, by their squares: the same
+/// answer, for less than filing them.
+pub(crate) const FEW: usize = 32;
+
+/// The squares of a box, `x0, y0, x1, y1`.
+type Reach = (i64, i64, i64, i64);
+/// Of a box that is in every answer, and of a box or question without a
+/// square.
+const EVERY: Reach = (i64::MIN, i64::MIN, i64::MAX, i64::MAX);
+const NONE: Reach = (i64::MAX, i64::MAX, i64::MIN, i64::MIN);
 
 impl Grid {
     pub(crate) fn new() -> Self {
         Grid {
+            few: Vec::new(),
             cells: Squares::Window {
                 x0: 0,
                 y0: 0,
@@ -40,11 +54,16 @@ impl Grid {
     }
 
     /// The squares `m` reaches, or None when they are too many.
-    fn squares(m: &[f64; 4]) -> Option<(i64, i64, i64, i64)> {
+    fn squares(m: &[f64; 4]) -> Option<Reach> {
         if !m.iter().all(|v| v.is_finite() && v.abs() < 1e9) {
             return None;
         }
-        let at = |v: f64| (v / GRID_CELL).floor() as i64;
+        // (Rounded down: the cast rounds towards zero.)
+        let at = |v: f64| {
+            let q = v / GRID_CELL;
+            let t = q as i64;
+            t - i64::from(t as f64 > q)
+        };
         let (x0, y0, x1, y1) = (at(m[0]), at(m[1]), at(m[2]), at(m[3]));
         if x1 < x0 || y1 < y0 {
             return Some((0, 0, -1, -1));
@@ -52,7 +71,7 @@ impl Grid {
         ((x1 - x0 + 1).saturating_mul(y1 - y0 + 1) <= GRID_MOST).then_some((x0, y0, x1, y1))
     }
 
-    /// Files `i` (the next number) under its box `m`.
+    /// Files the next number under its box `m`.
     pub(crate) fn push(&mut self, m: &[f64; 4]) {
         let i = self.len;
         self.len += 1;
@@ -60,34 +79,53 @@ impl Grid {
             let n = ((x1 - x0 + 1) * (y1 - y0 + 1)).max(0) as usize;
             (self.filed + n <= GRID_TOTAL).then_some((x0, y0, x1, y1, n))
         });
-        match squares {
-            None => self.big.push(i),
-            Some((x0, y0, x1, y1, n)) => {
-                crate::work::tick(n);
-                self.filed += n;
-                if n > 0 {
-                    self.cells.fit(x0, y0, x1, y1);
-                }
-                match &mut self.cells {
-                    Squares::Window {
-                        x0: wx,
-                        y0: wy,
-                        h,
-                        lists,
-                        ..
-                    } => {
-                        for x in x0..=x1 {
-                            for y in y0..=y1 {
-                                lists[((x - *wx) * *h + (y - *wy)) as usize].push(i);
-                            }
-                        }
+        self.filed += squares.map_or(0, |s| s.4);
+        let reach = match squares {
+            None => EVERY,
+            Some((.., 0)) => NONE,
+            Some((x0, y0, x1, y1, _)) => (x0, y0, x1, y1),
+        };
+        if i < FEW {
+            crate::work::tick(1);
+            self.few.push(reach);
+            return;
+        }
+        for (k, of) in std::mem::take(&mut self.few).into_iter().enumerate() {
+            self.file(k, of);
+        }
+        self.file(i, reach);
+    }
+
+    /// Files `i` under the squares `reach`.
+    fn file(&mut self, i: usize, reach: Reach) {
+        if reach == NONE {
+            return;
+        }
+        if reach == EVERY {
+            self.big.push(i);
+            return;
+        }
+        let (x0, y0, x1, y1) = reach;
+        crate::work::tick(((x1 - x0 + 1) * (y1 - y0 + 1)) as usize);
+        self.cells.fit(x0, y0, x1, y1);
+        match &mut self.cells {
+            Squares::Window {
+                x0: wx,
+                y0: wy,
+                h,
+                lists,
+                ..
+            } => {
+                for x in x0..=x1 {
+                    for y in y0..=y1 {
+                        lists[((x - *wx) * *h + (y - *wy)) as usize].push(i);
                     }
-                    Squares::Hashed(cells) => {
-                        for x in x0..=x1 {
-                            for y in y0..=y1 {
-                                cells.entry((x, y)).or_default().push(i);
-                            }
-                        }
+                }
+            }
+            Squares::Hashed(cells) => {
+                for x in x0..=x1 {
+                    for y in y0..=y1 {
+                        cells.entry((x, y)).or_default().push(i);
                     }
                 }
             }
@@ -100,6 +138,19 @@ impl Grid {
             crate::work::tick(self.len);
             return (0..self.len).collect();
         };
+        if self.len <= FEW {
+            crate::work::tick(self.len);
+            let (x0, y0, x1, y1) = if x1 < x0 || y1 < y0 {
+                NONE
+            } else {
+                (x0, y0, x1, y1)
+            };
+            return (0..)
+                .zip(&self.few)
+                .filter(|(_, b)| b.0 <= x1 && x0 <= b.2 && b.1 <= y1 && y0 <= b.3)
+                .map(|(i, _)| i)
+                .collect();
+        }
         let mut out;
         match &self.cells {
             // Every square filed lies in the window: of the squares asked,

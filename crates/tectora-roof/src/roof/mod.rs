@@ -5,7 +5,7 @@
 use crate::Refusal;
 use crate::faces::{area3, outlines, plan_area, union};
 use crate::geom::boxes::{apart, boxed};
-use crate::geom::grid::Cells;
+use crate::geom::grid::{Cells, FEW};
 use crate::geom::lines::stretch;
 use crate::geom::poly::{
     Plane, Poly, Tag, Where, area, clean, clip, common, locate, triangles, without as cut_out,

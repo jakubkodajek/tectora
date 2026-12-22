@@ -235,18 +235,24 @@ pub(super) fn join_lines(mut lines: Vec<Line>) -> Vec<Line> {
     };
     // The lines kept so far by the cell of their end, in cells larger
     // than `near` in plan, so a line asks only those ending nearby, in the
-    // order they were kept.
+    // order they were kept. Of a few lines all are asked: only those
+    // `near` count either way.
     let cell = |p: [f64; 3]| {
         (
             (p[0] / POINT_EPS_X8).floor() as i64,
             (p[1] / POINT_EPS_X8).floor() as i64,
         )
     };
+    let few = lines.len() <= FEW;
     let mut ends = Cells::new();
     'next: for l in lines {
-        let here = ends.around(cell(l.a));
-        crate::work::tick(1 + here.len());
-        for k in here {
+        let (all, filed) = if few {
+            (out.len(), Vec::new())
+        } else {
+            (0, ends.around(cell(l.a)))
+        };
+        crate::work::tick(1 + all + filed.len());
+        for k in (0..all).chain(filed) {
             let o = &mut out[k];
             if o.kind != l.kind || o.walls != l.walls || !near(o.b, l.a) {
                 continue;
@@ -262,14 +268,17 @@ pub(super) fn join_lines(mut lines: Vec<Line>) -> Vec<Line> {
             ];
             let c = (cross[0] * cross[0] + cross[1] * cross[1] + cross[2] * cross[2]).sqrt();
             if c <= 1e-9 * o.length() * l.length() + 1e-12 {
-                let was = cell(o.b);
+                if !few {
+                    ends.remove(cell(o.b), k);
+                    ends.push(cell(l.b), k);
+                }
                 o.b = l.b;
-                ends.remove(was, k);
-                ends.push(cell(l.b), k);
                 continue 'next;
             }
         }
-        ends.push(cell(l.b), out.len());
+        if !few {
+            ends.push(cell(l.b), out.len());
+        }
         out.push(l);
     }
     out

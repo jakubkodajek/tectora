@@ -1,6 +1,8 @@
 //! Joins the strips one edge swept into the outlines of its faces.
 
-use crate::geom::grid::Cells;
+use std::borrow::Cow;
+
+use crate::geom::grid::{Cells, FEW};
 use crate::predicates::{ALIGNED_EPS, AREA_EPS, BESIDE_EPS, HEIGHT_EPS, POINT_EPS, V2, twice_area};
 use crate::predicates::{POINT_EPS_X4, POINT_EPS_X8};
 use crate::sweep::{Edge, Strip};
@@ -95,11 +97,25 @@ pub(crate) fn outlines(edge: &Edge, strips: &[&Strip]) -> Vec<Vec<[f64; 3]>> {
             (p.z / (8.0 * HEIGHT_EPS)).floor() as i64,
         )
     };
+    // A few are all asked: only those `near` count either way.
+    let few: Vec<usize> = if segs.len() <= FEW {
+        (0..segs.len()).collect()
+    } else {
+        Vec::new()
+    };
     let mut starts = Cells::new();
-    for (i, (a, _)) in segs.iter().enumerate() {
-        starts.push(cell(*a), i);
+    if segs.len() > FEW {
+        for (i, (a, _)) in segs.iter().enumerate() {
+            starts.push(cell(*a), i);
+        }
     }
-    let from_here = |p: Sz| starts.around(cell(p));
+    let from_here = |p: Sz| -> Cow<'_, [usize]> {
+        if segs.len() <= FEW {
+            Cow::Borrowed(&few)
+        } else {
+            Cow::Owned(starts.around(cell(p)))
+        }
+    };
     let mut used = vec![false; segs.len()];
     let mut out = Vec::new();
     for start in 0..segs.len() {
