@@ -52,6 +52,11 @@ pub const AREA_EPS: f64 = 1e-6;
 pub const FLAT_RISE: f64 = 5e-3;
 /// See `FLAT_RISE`.
 pub(crate) const FLAT_GRADE: f64 = 1e-2;
+/// Two planes meet along a side only where their difference in height
+/// changes by no more than this per metre of the side, with `SURFACE_EPS`:
+/// on a short stretch two planes that cross are near each other all along
+/// it (`MODEL-017`).
+pub(crate) const LEVEL_ALONG: f64 = 1e-2;
 
 // Scaled tolerances. Each factor is the decision of the rules that use
 // it, written once here so that every place asks it with the same number.

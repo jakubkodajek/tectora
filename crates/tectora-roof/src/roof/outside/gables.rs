@@ -284,162 +284,17 @@ pub(super) fn gable_cells(
     doubt: Doubt,
 ) -> Result<GableCells, RoofError> {
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
-    let label = |g: &Group| w.lead.get(g.lead).copied().unwrap_or(g.lead);
-    let on = |f: &Frame, p: V2| f.d(p).abs() <= POINT_EPS_X16;
     let m = groups.len();
     let mut by_faces = vec![false; m];
     let mut out: Vec<Cell> = Vec::new();
     for (i, g) in groups.iter().enumerate() {
         let v = g.overhang;
-        let between = || convex(&groups[(i + m - 1) % m], g) && convex(g, &groups[(i + 1) % m]);
-        if g.eave_wall || v <= POINT_EPS || (planed(g) && !between()) {
+        if g.eave_wall || v <= POINT_EPS {
             continue;
         }
         let f = &frames[i];
         let mut here: Vec<Cell> = Vec::new();
-        let mut chains: Vec<Chain> = Vec::new();
-        for face in &w.faces {
-            let plan: Vec<V2> = face.polygon.iter().map(|p| V2::new(p[0], p[1])).collect();
-            let n = plan.len();
-            crate::work::tick(n);
-            if n < 3 || plan.iter().all(|&p| !on(f, p)) {
-                continue;
-            }
-            let Some(fp) = Plane::of(&face.polygon) else {
-                continue;
-            };
-            // The wall and profile segment whose plane the face is.
-            let Some((o, band)) = groups.iter().enumerate().find_map(|(o, go)| {
-                (planed(go) && label(go) == face.wall)
-                    .then(|| bands(go, &frames[o]))
-                    .and_then(|bs| bs.into_iter().find(|b| one_as_drawn(&b.plane, &fp)))
-                    .map(|b| (o, b))
-            }) else {
-                return Err(RoofError::NotCovered(Refusal::GableUndecided));
-            };
-            // Maximal chains of the face's sides on the wall line.
-            let side_on = |k: usize| on(f, plan[k]) && on(f, plan[(k + 1) % n]);
-            let Some(off) = (0..n).find(|&k| !side_on(k)) else {
-                continue;
-            };
-            let mut k = 0;
-            while k < n {
-                let first = (off + 1 + k) % n;
-                if !side_on(first) {
-                    k += 1;
-                    continue;
-                }
-                let mut len = 0;
-                while len < n && side_on((first + len) % n) {
-                    len += 1;
-                }
-                k += len;
-                let (p, q) = (plan[first], plan[(first + len) % n]);
-                let (sp, sq) = (f.s(p), f.s(q));
-                let (lo, hi) = (sp.min(sq).max(0.0), sp.max(sq).min(f.len));
-                if hi - lo <= POINT_EPS {
-                    continue;
-                }
-                // The face's sides that bound it, continued past the wall
-                // line to the eave line `d = -v`; a face too narrow to go
-                // on needs none.
-                let prev = plan[(first + n - 1) % n];
-                let next = plan[(first + len + 1) % n];
-                let reach = |from: V2, at: V2| -> Option<V2> {
-                    let dir = at - from;
-                    let dd = f.d(at + dir) - f.d(at);
-                    (dd < -PARALLEL_EPS * dir.len().max(1.0))
-                        .then(|| at + dir * ((-v - f.d(at)) / dd))
-                };
-                let lines = match (reach(prev, p), reach(next, q)) {
-                    (Some(p2), Some(q2)) => Some(((p, p2), (q, q2))),
-                    _ if hi - lo <= DRAWN_EPS => None,
-                    _ => return Err(RoofError::NotCovered(Refusal::GableUndecided)),
-                };
-                let (lo_line, hi_line) = match lines {
-                    Some((pl, ql)) if sp <= sq => (Some(pl), Some(ql)),
-                    Some((pl, ql)) => (Some(ql), Some(pl)),
-                    None => (None, None),
-                };
-                chains.push(Chain {
-                    o,
-                    band,
-                    side: (p, q),
-                    lo,
-                    hi,
-                    lo_line,
-                    hi_line,
-                });
-            }
-        }
-        chains.sort_by(|a, b| a.lo.total_cmp(&b.lo));
-        // The faces too narrow to go on, narrowest first: their neighbours
-        // take their width. One at an end of the gable of the plane of the
-        // eave wall round that corner goes on into that wall's Corner
-        // piece, its neighbour across the end.
-        let square = |s: f64| Some((f.at(s, 0.0), f.at(s, -v)));
-        let touch = |a: f64, b: f64| (a - b).abs() <= POINT_EPS_X16;
-        let into_corner = |c: &Chain| {
-            c.lo_line.is_some()
-                && ((touch(c.hi, f.len) && c.o == (i + 1) % m)
-                    || (touch(c.lo, 0.0) && c.o == (i + m - 1) % m))
-        };
-        let mut kept: Vec<Chain> = Vec::new();
-        while let Some(k) = (0..chains.len())
-            .filter(|&k| chains[k].hi - chains[k].lo <= DRAWN_EPS)
-            .min_by(|&a, &b| {
-                (chains[a].hi - chains[a].lo).total_cmp(&(chains[b].hi - chains[b].lo))
-            })
-        {
-            crate::work::tick(chains.len());
-            let c = chains.remove(k);
-            if into_corner(&c) {
-                kept.push(c);
-                continue;
-            }
-            let before = k.checked_sub(1).filter(|&x| touch(chains[x].hi, c.lo));
-            let after = (k < chains.len() && touch(chains[k].lo, c.hi)).then_some(k);
-            match (before, after) {
-                (None, None) => {}
-                (Some(a), None) => {
-                    chains[a].hi = c.hi;
-                    chains[a].hi_line = square(c.hi);
-                }
-                (None, Some(b)) => {
-                    chains[b].lo = c.lo;
-                    chains[b].lo_line = square(c.lo);
-                }
-                (Some(a), Some(b)) => {
-                    let mid = 0.5 * (c.lo + c.hi);
-                    let (pa, pb) = (chains[a].band.plane, chains[b].band.plane);
-                    // Where the two planes are level on the wall line and
-                    // on the eave line, if near the face that went.
-                    let level = |d: f64| {
-                        let (x0, x1) = (f.at(0.0, d), f.at(1.0, d));
-                        let (y0, y1) = (pa.at(x0) - pb.at(x0), pa.at(x1) - pb.at(x1));
-                        let t = y0 / (y0 - y1);
-                        t.is_finite().then_some(t)
-                    };
-                    let line = match (level(0.0), level(-v)) {
-                        (Some(s0), Some(s1))
-                            if !one_as_drawn(&pa, &pb)
-                                && s0 >= c.lo - DRAWN_EPS
-                                && s0 <= c.hi + DRAWN_EPS =>
-                        {
-                            (f.at(s0, 0.0), f.at(s1, -v))
-                        }
-                        _ => (f.at(mid, 0.0), f.at(mid, -v)),
-                    };
-                    let s0 = f.s(line.0);
-                    chains[a].hi = s0;
-                    chains[a].hi_line = Some(line);
-                    chains[b].lo = s0;
-                    chains[b].lo_line = Some(line);
-                }
-            }
-        }
-        chains.append(&mut kept);
-        chains.sort_by(|a, b| a.lo.total_cmp(&b.lo));
+        let chains = without_narrow(chains_on(groups, &frames, w, i)?, f, v, i, m);
         let quads = match straight(f, v, &chains) {
             Some(q) => q,
             None => {
@@ -471,50 +326,215 @@ pub(super) fn gable_cells(
                 into: None,
             });
         }
-        // A half-hip whose plane is the lower somewhere in front of its wall
-        // but reaches its wall line nowhere lies wholly in its overhang. It
-        // cuts the faces there as it does where it reaches the line, and is
-        // joined to them across their level line.
         if planed(g) && here.iter().all(|c| c.g != i) {
-            let front = f.rect(0.0, f.len, -v, 0.0);
-            for band in bands(g, f) {
-                let within = in_band(f, &band, &front);
-                let mut pieces: Vec<Poly> = Vec::new();
-                for c in here.iter_mut().filter(|_| !within.is_empty()) {
-                    let lower: Vec<Poly> = c
-                        .pieces
-                        .iter()
-                        .map(|x| above(&common(x, &within), &c.plane, &band.plane))
-                        .filter(|x| area(x) > BARE_EPS)
-                        .collect();
-                    for x in &lower {
-                        c.pieces = c.pieces.iter().flat_map(|y| cut_out(y, x)).collect();
-                        c.into = Some(i);
-                    }
-                    pieces.extend(lower);
-                }
-                if pieces.is_empty() {
-                    continue;
-                }
-                let e = g.profile.first_knot().unwrap_or(f64::NAN);
-                here.push(Cell {
-                    g: i,
-                    seg: band.seg,
-                    slope: band.slope,
-                    plane: band.plane,
-                    e,
-                    over_e: e,
-                    kind: Kind::Front,
-                    bbox: poly_bounds(&pieces),
-                    pieces,
-                    run: runs[i],
-                    joined_to: Vec::new(),
-                    into: None,
-                });
-            }
+            half_hip_in_its_overhang(g, f, i, runs[i], &mut here);
         }
         by_faces[i] = true;
         out.append(&mut here);
     }
     Ok((out, by_faces))
+}
+
+/// The sides of the faces of the walls' roof `w` on the wall line of the
+/// gable `i`, each face's unbroken stretch of them as one, with the lines
+/// that bound the face there continued to the gable's eave line.
+fn chains_on(
+    groups: &[Group],
+    frames: &[Frame],
+    w: &Roof,
+    i: usize,
+) -> Result<Vec<Chain>, RoofError> {
+    let (f, v) = (&frames[i], groups[i].overhang);
+    let label = |g: &Group| w.lead.get(g.lead).copied().unwrap_or(g.lead);
+    let on = |f: &Frame, p: V2| f.d(p).abs() <= POINT_EPS_X16;
+    let mut chains: Vec<Chain> = Vec::new();
+    for face in &w.faces {
+        let plan: Vec<V2> = face.polygon.iter().map(|p| V2::new(p[0], p[1])).collect();
+        let n = plan.len();
+        crate::work::tick(n);
+        if n < 3 || plan.iter().all(|&p| !on(f, p)) {
+            continue;
+        }
+        let Some(fp) = Plane::of(&face.polygon) else {
+            continue;
+        };
+        // The wall and profile segment whose plane the face is.
+        let Some((o, band)) = groups.iter().enumerate().find_map(|(o, go)| {
+            (planed(go) && label(go) == face.wall)
+                .then(|| bands(go, &frames[o]))
+                .and_then(|bs| bs.into_iter().find(|b| one_as_drawn(&b.plane, &fp)))
+                .map(|b| (o, b))
+        }) else {
+            return Err(RoofError::NotCovered(Refusal::GableUndecided));
+        };
+        // Maximal chains of the face's sides on the wall line.
+        let side_on = |k: usize| on(f, plan[k]) && on(f, plan[(k + 1) % n]);
+        let Some(off) = (0..n).find(|&k| !side_on(k)) else {
+            continue;
+        };
+        let mut k = 0;
+        while k < n {
+            let first = (off + 1 + k) % n;
+            if !side_on(first) {
+                k += 1;
+                continue;
+            }
+            let mut len = 0;
+            while len < n && side_on((first + len) % n) {
+                len += 1;
+            }
+            k += len;
+            let (p, q) = (plan[first], plan[(first + len) % n]);
+            let (sp, sq) = (f.s(p), f.s(q));
+            let (lo, hi) = (sp.min(sq).max(0.0), sp.max(sq).min(f.len));
+            if hi - lo <= POINT_EPS {
+                continue;
+            }
+            // The face's sides that bound it, continued past the wall
+            // line to the eave line `d = -v`; a face too narrow to go
+            // on needs none.
+            let prev = plan[(first + n - 1) % n];
+            let next = plan[(first + len + 1) % n];
+            let reach = |from: V2, at: V2| -> Option<V2> {
+                let dir = at - from;
+                let dd = f.d(at + dir) - f.d(at);
+                (dd < -PARALLEL_EPS * dir.len().max(1.0)).then(|| at + dir * ((-v - f.d(at)) / dd))
+            };
+            let lines = match (reach(prev, p), reach(next, q)) {
+                (Some(p2), Some(q2)) => Some(((p, p2), (q, q2))),
+                _ if hi - lo <= DRAWN_EPS => None,
+                _ => return Err(RoofError::NotCovered(Refusal::GableUndecided)),
+            };
+            let (lo_line, hi_line) = match lines {
+                Some((pl, ql)) if sp <= sq => (Some(pl), Some(ql)),
+                Some((pl, ql)) => (Some(ql), Some(pl)),
+                None => (None, None),
+            };
+            chains.push(Chain {
+                o,
+                band,
+                side: (p, q),
+                lo,
+                hi,
+                lo_line,
+                hi_line,
+            });
+        }
+    }
+    Ok(chains)
+}
+
+/// The `chains` on the wall line of the gable `i` (of `m` walls), in order,
+/// without those too narrow to go on, narrowest first: their neighbours
+/// take their width. One at an end of the gable of the plane of the eave
+/// wall round that corner goes on into that wall's Corner piece, its
+/// neighbour across the end.
+fn without_narrow(mut chains: Vec<Chain>, f: &Frame, v: f64, i: usize, m: usize) -> Vec<Chain> {
+    chains.sort_by(|a, b| a.lo.total_cmp(&b.lo));
+    let square = |s: f64| Some((f.at(s, 0.0), f.at(s, -v)));
+    let touch = |a: f64, b: f64| (a - b).abs() <= POINT_EPS_X16;
+    let into_corner = |c: &Chain| {
+        c.lo_line.is_some()
+            && ((touch(c.hi, f.len) && c.o == (i + 1) % m)
+                || (touch(c.lo, 0.0) && c.o == (i + m - 1) % m))
+    };
+    let mut kept: Vec<Chain> = Vec::new();
+    while let Some(k) = (0..chains.len())
+        .filter(|&k| chains[k].hi - chains[k].lo <= DRAWN_EPS)
+        .min_by(|&a, &b| (chains[a].hi - chains[a].lo).total_cmp(&(chains[b].hi - chains[b].lo)))
+    {
+        crate::work::tick(chains.len());
+        let c = chains.remove(k);
+        if into_corner(&c) {
+            kept.push(c);
+            continue;
+        }
+        let before = k.checked_sub(1).filter(|&x| touch(chains[x].hi, c.lo));
+        let after = (k < chains.len() && touch(chains[k].lo, c.hi)).then_some(k);
+        match (before, after) {
+            (None, None) => {}
+            (Some(a), None) => {
+                chains[a].hi = c.hi;
+                chains[a].hi_line = square(c.hi);
+            }
+            (None, Some(b)) => {
+                chains[b].lo = c.lo;
+                chains[b].lo_line = square(c.lo);
+            }
+            (Some(a), Some(b)) => {
+                let mid = 0.5 * (c.lo + c.hi);
+                let (pa, pb) = (chains[a].band.plane, chains[b].band.plane);
+                // Where the two planes are level on the wall line and
+                // on the eave line, if near the face that went.
+                let level = |d: f64| {
+                    let (x0, x1) = (f.at(0.0, d), f.at(1.0, d));
+                    let (y0, y1) = (pa.at(x0) - pb.at(x0), pa.at(x1) - pb.at(x1));
+                    let t = y0 / (y0 - y1);
+                    t.is_finite().then_some(t)
+                };
+                let line = match (level(0.0), level(-v)) {
+                    (Some(s0), Some(s1))
+                        if !one_as_drawn(&pa, &pb)
+                            && s0 >= c.lo - DRAWN_EPS
+                            && s0 <= c.hi + DRAWN_EPS =>
+                    {
+                        (f.at(s0, 0.0), f.at(s1, -v))
+                    }
+                    _ => (f.at(mid, 0.0), f.at(mid, -v)),
+                };
+                let s0 = f.s(line.0);
+                chains[a].hi = s0;
+                chains[a].hi_line = Some(line);
+                chains[b].lo = s0;
+                chains[b].lo_line = Some(line);
+            }
+        }
+    }
+    chains.append(&mut kept);
+    chains.sort_by(|a, b| a.lo.total_cmp(&b.lo));
+    chains
+}
+
+/// A half-hip `g` (wall `i`) whose plane is the lower somewhere in front of
+/// its wall but reaches its wall line nowhere lies wholly in its overhang.
+/// It cuts the faces `here` as it does where it reaches the line, and is
+/// joined to them across their level line.
+fn half_hip_in_its_overhang(g: &Group, f: &Frame, i: usize, run: usize, here: &mut Vec<Cell>) {
+    let v = g.overhang;
+    let front = f.rect(0.0, f.len, -v, 0.0);
+    for band in bands(g, f) {
+        let within = in_band(f, &band, &front);
+        let mut pieces: Vec<Poly> = Vec::new();
+        for c in here.iter_mut().filter(|_| !within.is_empty()) {
+            let lower: Vec<Poly> = c
+                .pieces
+                .iter()
+                .map(|x| above(&common(x, &within), &c.plane, &band.plane))
+                .filter(|x| area(x) > BARE_EPS)
+                .collect();
+            for x in &lower {
+                c.pieces = c.pieces.iter().flat_map(|y| cut_out(y, x)).collect();
+                c.into = Some(i);
+            }
+            pieces.extend(lower);
+        }
+        if pieces.is_empty() {
+            continue;
+        }
+        let e = g.profile.first_knot().unwrap_or(f64::NAN);
+        here.push(Cell {
+            g: i,
+            seg: band.seg,
+            slope: band.slope,
+            plane: band.plane,
+            e,
+            over_e: e,
+            kind: Kind::Front,
+            bbox: poly_bounds(&pieces),
+            pieces,
+            run,
+            joined_to: Vec::new(),
+            into: None,
+        });
+    }
 }

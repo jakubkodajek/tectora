@@ -746,6 +746,89 @@ struct FaceSide<'f> {
     t: V2,
 }
 
+/// How far into a face from its side its height is asked for, metres.
+const INWARD: f64 = 0.01;
+
+/// The face across the stretch `ab` of a side: that with this side, the seam
+/// between the two, or the face below it that it meets on their level line
+/// and that goes on beyond: a carried band, or an upper plane that ends on
+/// its level line with a lower one.
+fn partner_across<'f>(
+    side: &FaceSide<'f>,
+    [a, b]: [V2; 2],
+    inward: V2,
+    beside: f64,
+    outside_walls: bool,
+) -> Option<&'f PlanFace> {
+    let FaceSide {
+        fi, pf, fs_near, t, ..
+    } = *side;
+    let mid = (a + b) * 0.5;
+    let across_side = mid - inward * beside;
+    let partners: Vec<(usize, &PlanFace)> = fs_near
+        .iter()
+        .copied()
+        .filter(|(oi, o)| {
+            *oi != fi
+                && o.plane.is_some_and(|po| {
+                    let off = |q: V2| po.at(q) - pf.at(q);
+                    // Level along the whole of it, not only within the
+                    // tolerance of a crossing on a short stretch.
+                    [a, mid, b]
+                        .iter()
+                        .all(|q| off(*q).abs() <= 1e2 * SURFACE_EPS)
+                        && (off(b) - off(a)).abs() <= SURFACE_EPS + LEVEL_ALONG * (b - a).len()
+                })
+                && ({
+                    let m = o.plan.len();
+                    (0..m).any(|j| {
+                        let (c, d) = (o.plan[j], o.plan[(j + 1) % m]);
+                        segment_distance(mid, c, d) <= POINT_EPS_X16
+                            && t.cross(d - c).abs() <= POINT_EPS_X16 * (d - c).len().max(1.0)
+                    })
+                } || matches!(locate(&o.plan, across_side), Where::Inside))
+        })
+        .collect();
+    // A band's side across which a face of its own plane lies,
+    // where a face of another plane meets it on their level line
+    // too (the band carried on from a face of its plane over a
+    // lower one): the surface goes on across the side in one
+    // plane, no line, whatever order the faces come in
+    // (`MODEL-010`, `MODEL-017`).
+    let q1 = mid + inward * INWARD;
+    partners
+        .iter()
+        .copied()
+        .find(|(_, o)| {
+            !outside_walls
+                && o.plane
+                    .is_some_and(|po| (po.at(q1) - pf.at(q1)).abs() <= 1e2 * SURFACE_EPS)
+        })
+        .or(partners.first().copied())
+        .map(|(_, o)| o)
+}
+
+/// Whether `ab` is the verge of a roof whose gable ends there: on the
+/// gable's wall line or on its eave line, along its Front and the Corner
+/// zones at its two ends, as far as the eave lines of the walls beside it.
+/// On the same line further on the gable ends nothing.
+fn on_a_gable(groups: &[Group], a: V2, b: V2) -> bool {
+    let n = groups.len();
+    let all = |o: &Group, on: &dyn Fn(f64) -> bool| {
+        let f = Frame::of(o);
+        [a, b].iter().all(|x| on(f.d(*x)))
+    };
+    groups.iter().enumerate().any(|(i, g)| {
+        !g.eave_wall
+            && [0.0, -g.overhang]
+                .iter()
+                .any(|d| all(g, &|x| (x - d).abs() <= POINT_EPS_X16))
+            && [&groups[(i + n - 1) % n], &groups[(i + 1) % n]]
+                .iter()
+                .all(|o| all(o, &|x| x >= -o.overhang - POINT_EPS_X16))
+    })
+}
+
 /// The line of the stretch `c` of a face's side: a seam with the face
 /// across, a step against a higher one, or an edge named by its own plane.
 fn side_line(
@@ -799,51 +882,7 @@ fn side_line(
     {
         return;
     }
-    // A face across with this side: the seam between the two.
-    // Or the face below it that it meets on their level line
-    // and that goes on beyond: a carried band, or an upper
-    // plane that ends on its level line with a lower one.
-    let across_side = mid - inward * beside;
-    let partners: Vec<(usize, &PlanFace)> = fs_near
-        .iter()
-        .copied()
-        .filter(|(oi, o)| {
-            *oi != fi
-                && o.plane.is_some_and(|po| {
-                    let off = |q: V2| po.at(q) - pf.at(q);
-                    // Level along the whole of it, not only within the
-                    // tolerance of a crossing on a short stretch.
-                    [a, mid, b]
-                        .iter()
-                        .all(|q| off(*q).abs() <= 1e2 * SURFACE_EPS)
-                        && (off(b) - off(a)).abs() <= SURFACE_EPS + 1e-2 * (s1 - s0)
-                })
-                && ({
-                    let m = o.plan.len();
-                    (0..m).any(|j| {
-                        let (c, d) = (o.plan[j], o.plan[(j + 1) % m]);
-                        segment_distance(mid, c, d) <= POINT_EPS_X16
-                            && t.cross(d - c).abs() <= POINT_EPS_X16 * (d - c).len().max(1.0)
-                    })
-                } || matches!(locate(&o.plan, across_side), Where::Inside))
-        })
-        .collect();
-    // A band's side across which a face of its own plane lies,
-    // where a face of another plane meets it on their level line
-    // too (the band carried on from a face of its plane over a
-    // lower one): the surface goes on across the side in one
-    // plane, no line, whatever order the faces come in
-    // (`MODEL-010`, `MODEL-017`).
-    let q1 = mid + inward * 0.01;
-    let partner = partners
-        .iter()
-        .copied()
-        .find(|(_, o)| {
-            !outside_walls
-                && o.plane
-                    .is_some_and(|po| (po.at(q1) - pf.at(q1)).abs() <= 1e2 * SURFACE_EPS)
-        })
-        .or(partners.first().copied());
+    let partner = partner_across(side, [a, b], inward, beside, outside_walls);
     let (za, zb) = (pf.at(a), pf.at(b));
     let line = |kind: LineKind, other: Option<usize>| Line {
         kind,
@@ -851,13 +890,13 @@ fn side_line(
         b: [b.x, b.y, zb],
         walls: [Some(f.wall), other],
     };
-    if let Some((oi, o)) = partner {
+    if let Some(o) = partner {
         // Each face names the seam with its partner; a seam
         // both name is kept once (`once_each`).
-        let _ = oi;
         let po = o.plane.unwrap_or(pf);
         // Faces of one plane in space (walls of one run) have
         // no line between them.
+        let q1 = mid + inward * INWARD;
         if (po.at(q1) - pf.at(q1)).abs() <= 1e2 * SURFACE_EPS {
             return;
         }
@@ -903,28 +942,7 @@ fn side_line(
     // whatever stands beside it (`MODEL-017`, decided 2026-12-21).
     let level = flat(zb - za, s1 - s0);
     let level_foot = outside_walls && level && pf.g.dot(inward) > 0.0;
-    // The verge of a roof whose gable ends there: on the gable's wall line
-    // or on its eave line, along its Front and the Corner zones at its two
-    // ends, as far as the eave lines of the walls beside it. On the same
-    // line further on the gable ends nothing.
-    let n = groups.len();
-    let on_gable = (0..n).any(|i| {
-        let g = &groups[i];
-        let off = |g: &Group, x: V2| g.u.cross(x - g.a);
-        !g.eave_wall
-            && [0.0, -g.overhang].iter().any(|d| {
-                [a, b]
-                    .iter()
-                    .all(|x| (off(g, *x) - d).abs() <= POINT_EPS_X16)
-            })
-            && [&groups[(i + n - 1) % n], &groups[(i + 1) % n]]
-                .iter()
-                .all(|o| {
-                    [a, b]
-                        .iter()
-                        .all(|x| off(o, *x) >= -o.overhang - POINT_EPS_X16)
-                })
-    });
+    let on_gable = on_a_gable(groups, a, b);
     if let Some((_, o)) = higher
         && !((level || on_gable) && matches!(locate(&o.plan, here), Where::Inside))
         && !level_foot

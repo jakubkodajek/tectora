@@ -274,8 +274,10 @@ pub enum Path {
     Sweep,
     /// From the definition of `MODEL-017` where the roof is in its scope,
     /// otherwise as `Sweep`; refused where the definition leaves the roof
-    /// undecided (a declared overhang left without roof, a plane its walls
-    /// do not carry).
+    /// undecided: a declared overhang left without roof (`LeftBare`), a
+    /// plane its walls do not carry (`NotCarried`), a roof in front of a
+    /// gable it does not decide (`GableUndecided`), or more than one
+    /// fixpoint of its rules (`Undecided`).
     Direct,
     /// As `Direct`, but built also where the definition leaves the roof
     /// undecided: the figures the definition gives there, for tests.
