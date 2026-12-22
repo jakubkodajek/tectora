@@ -385,17 +385,11 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
         "a_dormer_on_a_departed_roof_is_recorded_as_a_deduction",
         "a rule about the port path's notices (MergedPlanes and WingJoined of its departures, DEP-002): the own core calculates t_house itself, with no departure to name; on t_house(2.9) the wing's plane 2 mm under the house's overhang is one plane with it as drawn (MODEL-017) and the dormer's 2.00 m2 is deducted on its face as the test wants",
     ),
-    (
-        "the_area_per_pitch_adds_up_to_the_roof_area",
-        "calculates through quantities and export, which take no engine yet (plan steps 6 and 7)",
-    ),
-    (
-        "a_wall_with_material_0_counts_with_the_first_material",
-        "calculates through quantities and export, which take no engine yet (plan steps 6 and 7)",
-    ),
 ];
 
 by_the_own_core!(
+    the_area_per_pitch_adds_up_to_the_roof_area,
+    a_wall_with_material_0_counts_with_the_first_material,
     a_chimney_on_the_ridge_of_a_roof_with_a_joined_wing_takes_the_ridge_off_once,
     a_chimney_without_a_top_height_is_still_a_chimney,
     a_dacad_hole_of_height_0_is_converted_to_a_roof_opening,

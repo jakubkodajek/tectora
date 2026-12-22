@@ -31,6 +31,21 @@ pub fn core_runs() -> u64 {
     CORE_RUNS.with(std::cell::Cell::get)
 }
 
+thread_local! {
+    /// Calculations on this thread the own core gave a roof for, for
+    /// [`own_runs`].
+    static OWN_RUNS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How many calculations on this thread ([`generate_project_with`]) gave
+/// at least one building the own core's roof: tests read it before and
+/// after a test that runs by [`Engine::Own`] through consumers that start
+/// their own calculation, so a test that only ever falls back to the port
+/// does not pass for one of the own core.
+pub fn own_runs() -> u64 {
+    OWN_RUNS.with(std::cell::Cell::get)
+}
+
 /// Which roof core calculates a pitched job (ADR-0014, proposed;
 /// `DEP-006`, proposed).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize)]
@@ -114,9 +129,13 @@ pub fn generate_project_with(project: &Project, engine: Engine) -> Vec<RoofGeome
     if project.flat_roof {
         return crate::flat::generate_project(&with_tower_shafts(project));
     }
-    generate_project_by(project, |p| {
+    let geos = generate_project_by(project, |p| {
         generate_valid_with(&with_tower_shafts(p), engine)
-    })
+    });
+    if geos.iter().any(|g| g.calculated_by == Engine::Own) {
+        OWN_RUNS.with(|n| n.set(n.get() + 1));
+    }
+    geos
 }
 
 /// [`generate_project`] of a pitched job with `calc` as the calculation of

@@ -860,14 +860,6 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
         "owner decision: the own core builds m1_209 as drawn, K 12.22 m against 9.75 m without the step (2 x 4.88). The north eave of wall 2 at 6.02 and of wall 6 at 6.00 give two parallel north planes 2 cm apart in height, more than DRAWN_EPS, so they are no one surface (MODEL-018, MODEL-021); the wing's west plane (wall 5) is left between them as a strip 2 cm wide in plan (x + y from 12.29 to 12.31), from (4.895, 7.415) up to the main hip at (6.34, 5.95), with a valley against wall 6 and a hip against wall 2 of about 2.5 m each: the sweep of MODEL-003/MODEL-008 as drawn. The port refuses the roof; this test wants the step to give no valley",
     ),
     (
-        "a_chimney_on_a_pitch_break_that_stays_keeps_its_deduction",
-        "calculates through quantities::dacad_line_totals, which takes no engine yet",
-    ),
-    (
-        "a_chimney_on_a_joined_face_keeps_its_flashing_lines",
-        "calculates through quantities::dacad_line_totals, which takes no engine yet",
-    ),
-    (
         "a_window_on_a_flat_roof_is_listed_and_drawn_as_a_window",
         "a flat roof, which has its own calculation by either engine",
     ),
@@ -889,11 +881,13 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
     ),
     (
         "generated_roofs_show_the_same_figures_everywhere",
-        "compares with the list export, which recalculates by the port (no engine argument yet), and the list books a window's whole width x height where the own core deducts what lies on its face (MODEL-019)",
+        "the list export books a window's whole width x height on its face where the own core deducts what lies on the face (MODEL-019): seed 2, a window of 0.9204 m2 on face 2 that deducts 0.3023 m2, the list's faces net 141.787 m2 against the roof's 142.405 m2. The export is not changed here; the owner decides (MODEL-019 against the price sheet)",
     ),
 ];
 
 by_the_own_core!(
+    a_chimney_on_a_pitch_break_that_stays_keeps_its_deduction,
+    a_chimney_on_a_joined_face_keeps_its_flashing_lines,
     a_chimney_by_a_joined_pitch_break_gives_the_lines_of_the_roof_without_it,
     a_chimney_on_a_joined_pitch_break_leaves_no_negative_line,
     a_dormer_valley_crossing_a_joined_break_stays,

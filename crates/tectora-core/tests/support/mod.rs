@@ -111,8 +111,6 @@ thread_local! {
     /// (plan `own-core-switch` step 5): the port unless a test says
     /// otherwise through [`by_engine`].
     static ENGINE: std::cell::Cell<Engine> = const { std::cell::Cell::new(Engine::Port) };
-    /// How many calculations on this thread the own core gave a roof for.
-    static BY_OWN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// The roof core [`generate_project`] and [`calc`] calculate by on this
@@ -121,11 +119,12 @@ pub fn engine() -> Engine {
     ENGINE.with(std::cell::Cell::get)
 }
 
-/// Runs `test` with every calculation of these helpers by `engine`, and
-/// puts the port back afterwards, also when `test` fails. By the own core
-/// at least one of its calculations must have been the own core's, so a
-/// test that only ever falls back to the port does not pass for one of
-/// the own core.
+/// Runs `test` with every calculation of these helpers, and every one a
+/// consumer starts itself (`calc::with_engine`), by `engine`, and puts the
+/// port back afterwards, also when `test` fails. By the own core
+/// at least one of its calculations, its own or a consumer's, must have
+/// been the own core's (`calc::own_runs`), so a test that only ever falls
+/// back to the port does not pass for one of the own core.
 pub fn by_engine(engine: Engine, test: impl FnOnce()) {
     struct Back(Engine);
     impl Drop for Back {
@@ -134,11 +133,13 @@ pub fn by_engine(engine: Engine, test: impl FnOnce()) {
         }
     }
     let _back = Back(ENGINE.with(|e| e.replace(engine)));
-    let before = BY_OWN.with(std::cell::Cell::get);
-    test();
+    let before = tectora_core::calc::own_runs();
+    // The consumers that take no engine argument (the list export, the
+    // line totals, the report) calculate by the same core.
+    tectora_core::calc::with_engine(engine, test);
     if engine == Engine::Own {
         assert!(
-            BY_OWN.with(std::cell::Cell::get) > before,
+            tectora_core::calc::own_runs() > before,
             "no calculation of this test was the own core's"
         );
     }
@@ -148,11 +149,7 @@ pub fn by_engine(engine: Engine, test: impl FnOnce()) {
 /// core of this thread ([`engine`]): the port's, which is
 /// `openings::generate_project`, unless the test runs by the own core.
 pub fn generate_project(p: &Project) -> Vec<RoofGeometry> {
-    let geos = generate_project_with(p, engine());
-    if geos.iter().any(|g| g.calculated_by == Engine::Own) {
-        BY_OWN.with(|n| n.set(n.get() + 1));
-    }
-    geos
+    generate_project_with(p, engine())
 }
 
 /// The tests of a suite once more by Tectora's own core (plan
