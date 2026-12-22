@@ -61,8 +61,10 @@ pub enum Engine {
     #[default]
     Port,
     /// Tectora's own core (`crate::own`, ADR-0013) where it gives a roof;
-    /// a job it refuses or stops on is calculated by the port path
-    /// unchanged. Reached only by tests and tools so far.
+    /// a building it refuses alone is left out with the port path's error
+    /// while the others keep the own roof, and a job it refuses otherwise
+    /// is calculated by the port path unchanged (`DEP-006`). Reached only
+    /// by tests and tools so far.
     Own,
 }
 

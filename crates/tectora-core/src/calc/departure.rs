@@ -27,8 +27,9 @@ pub(crate) fn generate_roofs(project: &Project, engine: Engine) -> Vec<RoofGeome
 /// [`generate_roofs`] inside the retry budget of its calculation.
 fn generate_roofs_in_budget(project: &Project, engine: Engine) -> Vec<RoofGeometry> {
     // Tectora's own core first where it is asked for (`DEP-006`,
-    // proposed): its roof is the result; anything it refuses or stops on
-    // goes on to the port path below exactly as without it.
+    // proposed): its roof is the result; a building it refuses alone is
+    // left out, and anything else it refuses or stops on goes on to the
+    // port path exactly as without it.
     if engine == Engine::Own {
         if let Ok(mut geos) = crate::own::generate_shafted(project)
             && geos.len() == project.parts.len()
