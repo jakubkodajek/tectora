@@ -62,15 +62,19 @@ const labelBoxes = (page: Page) =>
 const frame3d = async (page: Page) => ((await page.locator(".host[data-frame]").getAttribute("data-frame")) ?? "").split(",").map(Number);
 
 test.describe("several buildings", () => {
-  test("a building drawn next to the first gets its roof at once and is named as joined", async ({ app, page }) => {
+  // Two starts: 0.3 m clear of the gable wall, joined only through the two 0.5 m
+  // overhangs, and on the gable wall itself. Tectora's own core does not call
+  // roofs joined whose overhangs alone overlap (MODEL-025), so the first case
+  // is not run by it.
+  for (const [where, x] of [["its overhang over the first's", 12.3], ["on the first's wall", 12]] as const) test(`a building drawn next to the first (${where}) gets its roof at once and is named as joined`, async ({ app, page }) => {
+    test.skip(x !== 12 && process.env.TECTORA_PREVIEW_ENGINE === "own", "MODEL-025: overlapping overhangs alone do not join two roofs by the own core");
     const id = await createExample("gable", "Sedlo");
     await openEditor(app, "Sedlo");
     const roofLines = page.locator(".roofline");
     const before = await roofLines.count();
     await tool(page, "tool.draw").click();
     const draw = page.getByRole("toolbar", { name: cs("draw.title") });
-    // On the gable wall: the new eaves run 0.5 m into the house, so its roof cuts them.
-    await clickPlan(page, 12, 1);
+    await clickPlan(page, x, 1);
     const len = draw.getByLabel(cs("draw.length"));
     await len.fill("3");
     await len.press("ArrowRight");
