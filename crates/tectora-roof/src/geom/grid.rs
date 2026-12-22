@@ -249,14 +249,16 @@ impl Squares {
 /// is found by its cell and the eight around it, in the order filed.
 #[derive(Default)]
 pub struct Cells {
-    cells: std::collections::HashMap<(i64, i64), Vec<usize>>,
+    /// By cell, in the order of the cells (x, then y): the three cells
+    /// of a column around a point are one range, and no key is hashed.
+    cells: std::collections::BTreeMap<(i64, i64), Vec<usize>>,
 }
 
 impl Cells {
     /// No index filed.
     pub fn new() -> Self {
         Cells {
-            cells: std::collections::HashMap::new(),
+            cells: std::collections::BTreeMap::new(),
         }
     }
 
@@ -277,12 +279,22 @@ impl Cells {
         }
     }
 
-    /// Every index filed in `c` and the eight cells around it, sorted.
+    /// Every index filed in `c` and the eight cells around it, sorted (a
+    /// cell asked twice where the numbers saturate counts twice).
     pub(crate) fn around(&self, c: (i64, i64)) -> Vec<usize> {
         let (cx, cy) = c;
         let mut lists: [&[usize]; 9] = [&[]; 9];
         let mut n = 0;
+        let inner = |v: i64| v > i64::MIN && v < i64::MAX;
         for (k, dx) in (-1..=1).enumerate() {
+            if inner(cx) && inner(cy) {
+                let x = cx + dx;
+                for (l, (_, list)) in self.cells.range((x, cy - 1)..=(x, cy + 1)).enumerate() {
+                    lists[3 * k + l] = list;
+                    n += list.len();
+                }
+                continue;
+            }
             for (l, dy) in (-1..=1).enumerate() {
                 let c = (cx.saturating_add(dx), cy.saturating_add(dy));
                 if let Some(list) = self.cells.get(&c) {
@@ -329,6 +341,32 @@ mod tests {
             }
         }
         out
+    }
+
+    #[test]
+    fn cells_around_a_point_are_its_cell_and_the_eight_beside() {
+        let mut cells = Cells::new();
+        let keys = [
+            (0, 0),
+            (1, 1),
+            (-1, 0),
+            (2, 0),
+            (0, 2),
+            (1, -1),
+            (i64::MAX, 3),
+            (i64::MAX - 1, 3),
+        ];
+        for (i, &c) in keys.iter().enumerate() {
+            cells.push(c, i);
+            cells.push(c, i + 100);
+        }
+        cells.remove((1, -1), 105);
+        assert_eq!(cells.around((0, 0)), vec![0, 1, 2, 5, 100, 101, 102]);
+        assert_eq!(cells.around((1, 1)), vec![0, 1, 3, 4, 100, 101, 103, 104]);
+        // Past the last cell the same cell is asked again.
+        assert_eq!(cells.around((i64::MAX, 3)), vec![6, 6, 7, 106, 106, 107]);
+        assert_eq!(cells.at((1, 1)), Some(&[1, 101][..]));
+        assert_eq!(cells.at((5, 5)), None);
     }
 
     #[test]
