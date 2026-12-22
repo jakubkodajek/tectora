@@ -697,10 +697,15 @@ the ridge, h/2026/2927 and an oracle below). Where the plane beside stands
 lower, behind an upright step, nothing is shared and the band ends square
 at the end of its stretch, in a verge (below, "A lower front that runs
 on"); where the lower roof itself comes up to the plane there, the band
-ends at its valley with that roof. (Two planes that adjoin there in a
-valley do not occur: a valley starts at an inside corner of the walls or
-where the lower roof comes up, and the wall line past the end has neither;
-none on 104,000 generated roofs.) In depth it ends at that valley, at its own
+ends at its valley with that roof. Two planes may adjoin there in
+a valley too: one that starts at an inside corner behind the wall line can
+come out on it past the band's end. Carried on as the walls' roof is, the
+lower of the two goes on beyond a hip and the higher beyond a valley; but
+hips and valleys behind one band meet again over it, and which is taken
+first is then not said by the order of the planes on the line. So a band
+beside such a valley is not built: the roof is undecided, (b) below (math
+review own-core-71, MATH-001; none on 104,000 generated roofs, which put
+one bay on a side). In depth it ends at that valley, at its own
 eave line, or where the lower roof under it ends. What stands behind the band
 decides its width; what lies under it does not end it, be it a gable, a
 half-hip, an eave wall or a hip between two lower faces (in front of a
@@ -2481,6 +2486,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_past_a_lower_front_that_runs_on_is_as_wide_as_the_plane_behind_it`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_past_its_walls_end_goes_on_to_the_hip_it_shares_with_the_plane_beside_it`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_of_a_wing_above_the_ridge_goes_on_to_its_hip_with_the_houses_far_plane`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_band_beside_a_valley_that_comes_out_on_its_wall_line_is_not_decided`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_beyond_a_hip_and_a_half_hip_in_its_overhang_agree_with_the_oracle`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_bay_under_the_overhang_beside_it_has_its_own_roof`
 - Oracle: `crates/tectora-roof/tests/outside.rs::roof_is_the_definitions_where_it_is_decided_and_the_sweeps_elsewhere`

@@ -22,6 +22,9 @@ struct Stretch {
     hi: f64,
     /// The walls whose planes stand behind it beside the band's own.
     beside: Vec<usize>,
+    /// Whether the last plane behind it adjoins the next in a valley: which
+    /// plane goes on out from there is not decided.
+    valley: bool,
 }
 
 /// The end of the wall `i` a band is carried past.
@@ -94,13 +97,15 @@ type Under<'a> = (&'a Plane, &'a Poly, (f64, f64));
 /// and those of its neighbours round an outside corner, each where it is
 /// the lowest of them, and the planes that go on from them behind the wall
 /// line, as far as their common hip; the band ends where it meets the roof
-/// below it (the valley), and that roof stays under it.
+/// below it (the valley), and that roof stays under it. With them, whether
+/// the definition leaves the roof undecided: where one of these planes
+/// adjoins the next behind the wall line in a valley.
 pub(super) fn carry_cells(
     groups: &[Group],
     w: &Roof,
     runs: &[usize],
     outside: &[Cell],
-) -> Result<Vec<Cell>, RoofError> {
+) -> Result<(Vec<Cell>, Option<Refusal>), RoofError> {
     let m = groups.len();
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
     let bs: Vec<Vec<Band>> = groups
@@ -110,6 +115,7 @@ pub(super) fn carry_cells(
         .collect();
     let below = below_faces(groups, w)?;
     let mut out: Vec<Cell> = Vec::new();
+    let mut held = None;
     for i in 0..m {
         let g = &groups[i];
         if g.overhang <= POINT_EPS {
@@ -154,6 +160,9 @@ pub(super) fn carry_cells(
                 if pieces.is_empty() {
                     continue;
                 }
+                if behind.iter().any(|b| b.valley) {
+                    held = Some(Refusal::NotCarried);
+                }
                 out.push(Cell {
                     g: o,
                     seg: band.seg,
@@ -171,7 +180,7 @@ pub(super) fn carry_cells(
             }
         }
     }
-    Ok(out)
+    Ok((out, held))
 }
 
 /// The roof under the band past `end`: the faces of the walls' roof `below`
@@ -376,6 +385,7 @@ fn stretches(end: &End<'_>, w: &Roof, below: &[(Plane, Poly, f64, usize)]) -> Ve
             lo: faces[k].lo,
             hi: faces[k].hi,
             beside: Vec::new(),
+            valley: false,
         };
         let mut j = k;
         while j > 0 && go_on(end, w, below, &faces, (j, j - 1), &mut run) {
@@ -393,9 +403,9 @@ fn stretches(end: &End<'_>, w: &Roof, below: &[(Plane, Poly, f64, usize)]) -> Ve
 /// Whether the band's surface goes on from the face `a` behind the wall
 /// line to the face `b` beside it: the two adjoin there in a hip, over the
 /// step to the lower roof (where that comes up to them the band ends at its
-/// valley with it). Then `run` is widened by `b`. In a valley they do not
-/// adjoin there: a valley starts at an inside corner of the walls or where a
-/// lower roof comes up to a wall, and the wall line past the end has neither.
+/// valley with it). Then `run` is widened by `b`. Where they adjoin in a
+/// valley, one that starts at an inside corner behind the wall line and comes
+/// out on it, `run` is marked.
 fn go_on(
     end: &End<'_>,
     w: &Roof,
@@ -435,6 +445,7 @@ fn go_on(
     };
     let mid = point(0.5 * (y.lo + y.hi));
     if ox != oy && x.plane.at(mid) < y.plane.at(mid) {
+        run.valley = true;
         return false;
     }
     if !end.over.contains(&oy) && !run.beside.contains(&oy) {

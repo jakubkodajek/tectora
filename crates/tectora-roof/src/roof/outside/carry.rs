@@ -132,12 +132,12 @@ pub(super) fn built(groups: &[Group], lead: &[usize]) -> Result<Built, RoofError
     let (gables, by_faces, crossing) = gable_cells(groups, &w, &runs)?;
     let mut cs = cells(groups, &runs, &by_faces);
     cs.extend(gables);
-    let bands = carry_cells(groups, &w, &runs, &cs)?;
+    let (bands, beside_valley) = carry_cells(groups, &w, &runs, &cs)?;
     cs.extend(bands);
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
     let carries = carried(groups, &w);
     let mut e = fixpoint(&cs, &frames, &carries)?;
-    let held = crossing.or(undecided_here(
+    let held = crossing.or(beside_valley).or(undecided_here(
         groups, &cs, &frames, &carries, &runs, &by_faces, &e,
     )?);
     // The carried bands, each part once where bands of one plane as drawn

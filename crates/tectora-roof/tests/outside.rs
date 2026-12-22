@@ -3518,6 +3518,63 @@ fn a_band_past_a_lower_front_that_runs_on_is_as_wide_as_the_plane_behind_it() {
     assert!((swept.area() - 78.59 * r2).abs() < 1e-6, "{}", swept.area());
 }
 
+/// A valley that comes out on a band's wall line past its end
+/// (`MODEL-017`, undecided (b); math review own-core-71, MATH-001). 5432's
+/// wing beside a house whose north wall `y = 1.6` ends at the inside corner
+/// `(9.6, 1.6)`, every wall at 60 degrees but the wing's north one (45).
+/// With `t = tan 60°` just inside `x = 10` past the wall's end `y = 1`:
+/// the band's plane `B = 4.866 + (10 - x)·t` to `y = 1.1`; the house's north
+/// plane `N = 4 + (1.6 - y)·t` to `y = 1.2`, where it meets the plane of the
+/// wall `x = 9.6`, `Q = 4 + (x - 9.6)·t = 4.693`, in the valley from the
+/// inside corner; `Q` to 1.307, and the wing's north plane `P = 6 - y` to its
+/// ridge 1.549. All stand over the wing's south plane, 3.5 to 4.451. Which
+/// of three planes goes on beyond a valley is not decided, so `roof()` keeps
+/// the sweep's roof, the walls' roof's own formula `min(B, max(N, Q), P)`
+/// over the band as far as it is above the south plane.
+///
+/// Plan twice as on 5432, where only `B` and `P` meet the south plane:
+/// `0.240625` with `r = (2.5 + t)/(1 + t)` and `u0 = (1 - 1/(2t))/(1 + t)`.
+/// The planes `N` and `Q` leave that alone: they end where `B` comes down to
+/// them, at `x = 10.05` (`N` and `Q` on `B`: `y = 1.15`; `Q` and `P` on `B`:
+/// `y = 1.221`), 0.19 before the south plane.
+#[test]
+fn a_band_beside_a_valley_that_comes_out_on_its_wall_line_is_not_decided() {
+    let pts = [
+        (0.0, -5.0),
+        (10.0, -5.0),
+        (10.0, 1.0),
+        (13.0, 1.0),
+        (13.0, 3.0),
+        (9.6, 3.0),
+        (9.6, 1.6),
+        (0.0, 1.6),
+    ];
+    let defs = [
+        (eave(60.0, 3.5), 0.01),
+        (eave(60.0, 4.0), 0.5),
+        (eave(60.0, 3.5), 0.0),
+        (eave(60.0, 3.5), 0.3),
+        (eave(45.0, 3.0), 0.0),
+        (eave(60.0, 4.0), 0.0),
+        (eave(60.0, 4.0), 0.0),
+        (eave(60.0, 3.0), 0.5),
+    ];
+    let input = walls(&pts, &defs);
+    held("valley on the wall line", &input, NOT_CARRIED, None);
+    let t = 60f64.to_radians().tan();
+    let ridge = (2.5 + t) / (1.0 + t);
+    let u0 = (1.0 - 0.5 / t) / (1.0 + t);
+    let r = tectora_roof::roof(&input).unwrap();
+    let twice = 0.5 * (ridge - 1.0) - 0.5 * u0 * u0;
+    assert!((r.under_overhangs - twice).abs() < 1e-6);
+    use tectora_roof::LineKind::*;
+    // 0.05 beyond the wall line both seams of `Q` end on `B`.
+    let y = 2.0 - 0.45 * t;
+    assert!(line_between(&r, Valley, (9.6, 1.6), (10.05, 1.15)));
+    assert!(line_between(&r, Hip, (9.6, 2.0), (10.05, y)));
+    assert_eq!(r.length(ShedTop), 0.0, "no plane ends in the air");
+}
+
 /// A wing higher than the house's ridge: its side's band goes on past the
 /// inside corner, and beyond the hip behind the wall line the plane there
 /// goes on over it (`MODEL-017`; Fable decision 2026-12-22, OPEN-008; the
