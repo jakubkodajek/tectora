@@ -2181,7 +2181,15 @@ fn one_roof_in_every_pose(name: &str, input: &[tectora_roof::Wall], hip: f64) {
 /// 0.75, 0.75, 1.5, eaves 3.004, 3.004, 5, 3.004, 5, 4.5, 4, 3: walls 5 and
 /// 7 have `z = x + 4.5`, wall 6 `z = 12 - y`, their hip `x + y = 7.5`; wall
 /// 5's band lies on it from `(0.25, 7.25)` to `(0.75, 6.75)`, `0.5·√3` that
-/// is no line. Hips `19·√3 = 32.908965`.
+/// is no line. Wall 2's band (`z = 13.25 - y`) goes on past `(3, 7.25)` over
+/// the bay `[0.75, 3] x [7.25, 7.5]` and its pieces outside the walls: it is
+/// 0.25 above wall 4's plane `z = 13 - y` everywhere, and the two eaves are
+/// level (5), so wall 4's roof ends under it (rule 1). Wall 4 keeps its face
+/// on `y <= 7.25` alone: of its hip with wall 5, 1.25 long in plan from
+/// `(0.5, 8)`, the 0.5 from `(1.25, 7.25)` stay, and its hip with wall 3
+/// outside the walls, 0.75, is gone (Fable decision 2026-12-22; before, the
+/// band ended on wall 3's face, and the hips were 19). Hips `17.5·√3 =
+/// 30.310889`.
 #[test]
 fn a_band_on_the_hip_of_a_plane_shared_by_two_parallel_walls_is_named_alike_in_every_pose() {
     let a = ring45(
@@ -2213,7 +2221,7 @@ fn a_band_on_the_hip_of_a_plane_shared_by_two_parallel_walls_is_named_alike_in_e
         &[0.5, 0.25, 1.0, 1.5, 0.5, 0.75, 0.75, 1.5],
         &[3.004, 3.004, 5.0, 3.004, 5.0, 4.5, 4.0, 3.0],
     );
-    one_roof_in_every_pose("review 55 second", &b, 19.0 * 3f64.sqrt());
+    one_roof_in_every_pose("review 55 second", &b, 17.5 * 3f64.sqrt());
 }
 
 /// MODEL-017: a plate with a bump whose eaves differ by `1e-9·i` fails the
@@ -3130,5 +3138,189 @@ fn a_gables_wall_under_the_lower_roof_does_not_decide_the_band_above_it() {
         for path in [None, Some(tectora_roof::testing::Path::Direct)] {
             gives_in_every_pose(name, &input, path, 80.18 * r2, 2.24, &want);
         }
+    }
+}
+
+/// The gable bay of `gable_bay(-0.4, og)` whose front is a half-hip at 4.6
+/// with an overhang `og`.
+fn half_hip_bay(og: f64) -> Vec<tectora_roof::Wall> {
+    let mut input = gable_bay(-0.4, og);
+    input[2].profile = eave(45.0, 4.6);
+    input
+}
+
+/// The figures of `half_hip_bay(og)` by hand (`MODEL-017`, in front of a
+/// half-hip or an eave wall): area, plan roofed twice, lines.
+///
+/// The half-hip's plane is `4.6 + (y + 0.4 + og)`, above the house's
+/// `z_S = 4.8 + y` by `0.2 + og` everywhere, and the band meets the bay's
+/// sides (`0.8 + x`, `10.8 - x`) in the valleys `y = x - 4`, left of the
+/// hips `x = 4.2 + og + y`: under the band lie the bay's sides alone. So at
+/// 45 degrees area, twice, Valley and WallValley are `gable_bay_by_hand`'s.
+/// On the front's eave line the half-hip has its eave where the sides are
+/// above 4.6, `x` 3.8 to 6.2: 2.4 more Eave, and each side's verge there
+/// is `3.8 - 2.2 = 1.6` instead of 2.8. The hips from `(3.8, -0.4 - og)` to
+/// `(5, 0.8 - og)`: `1.2·√3` each, and the bay's ridge begins there:
+/// `0.2 + og` to its end `(5, 1)`.
+fn half_hip_bay_by_hand(og: f64) -> (f64, f64, [(&'static str, f64); 7]) {
+    let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
+    let b = (0.4 + og).min(0.8);
+    let (area, twice, _) = gable_bay_by_hand(og);
+    let verge = (7.3 + 1.6 + 0.8 - b) * r2;
+    (
+        area,
+        twice,
+        [
+            ("Eave", 17.2 + 2.4 + 2.0 * (0.4 + og) + 2.0 * (1.0 - b)),
+            ("Hip", 2.4 * r3),
+            ("Ridge", 10.6 + 0.2 + og),
+            ("Valley", 2.0 * (1.0 + b) * r3),
+            ("VergeLeft", verge),
+            ("VergeRight", verge),
+            ("WallValley", 3.6 * r2),
+        ],
+    )
+}
+
+/// The band of a higher eave lies over a lower wing whose front is a
+/// half-hip as over one with a gable, and the roof grows with the
+/// half-hip's overhang without a jump (`MODEL-017`, in front of a half-hip
+/// or an eave wall; Fable decision 2026-12-22, own-core-65 MATH-001). By
+/// hand: plan `77.06` at `og` 0, `78.38` at 0.2, `38.69 + 35.4459 + 5.424 =
+/// 79.5599` at 0.39, `79.62` at 0.4, `81.86` at 0.8. `roof()` gives it in
+/// eight poses, and so does the definition.
+///
+/// Below 0.4 the sweep builds a roof without any band over the bay
+/// (`77.3552·√2` at 0.39): `roof()` does not return it (`MODEL-017`, the bay
+/// without its bands).
+#[test]
+fn a_band_over_a_bay_with_a_half_hip_grows_with_its_overhang_to_its_eave_line() {
+    use tectora_roof::testing::{Path, roof_with};
+    let r2 = 2f64.sqrt();
+    for (og, plan) in [
+        (0.0, 77.06),
+        (0.2, 78.38),
+        (0.39, 79.5599),
+        (0.3999, 79.61940001),
+        (0.4, 79.62),
+        (0.8, 81.86),
+    ] {
+        let input = half_hip_bay(og);
+        let (area, twice, want) = half_hip_bay_by_hand(og);
+        assert!((area - plan * r2).abs() < 1e-7, "og {og}: {:.6}", area / r2);
+        let name = format!("half-hip, og {og}");
+        for path in [None, Some(Path::Direct)] {
+            gives_in_every_pose(&name, &input, path, area, twice, &want);
+        }
+        let swept = roof_with(&input, Path::Sweep).unwrap();
+        if og >= 0.4 {
+            gives_in_every_pose(&name, &input, Some(Path::Sweep), area, twice, &want);
+        } else {
+            assert!(swept.area() < area - 1.0, "og {og}: {}", swept.area());
+        }
+    }
+    let bandless = roof_with(&half_hip_bay(0.39), Path::Sweep).unwrap();
+    assert!((bandless.area() / r2 - 77.3552).abs() < 1e-4);
+}
+
+/// Where the front of a bay lies below the band everywhere the bands from
+/// both sides meet and the house's overhang runs across the whole bay
+/// (`MODEL-017`, in front of a half-hip or an eave wall; Fable decision
+/// 2026-12-22, own-core-65 MATH-001). The bay of `gable_bay` hipped: its
+/// front an eave wall at 3 with overhang `of`, plane `3.4 + of + y`, below
+/// `z_S = 4.8 + y` for `of < 1.4`.
+///
+/// Over `y = 0` the front is `w = 4.8 - 2·of` wide (`x` from `2.6 + of`)
+/// and runs on into the house in front of the house's north plane `10.5 -
+/// y`, to the ridge `y = (7.1 - of) / 2 = t`, between the cheeks of the
+/// south plane. South `10.6 x 3.65 = 38.69` less `2.85·w`, north 38.69 less
+/// `w·(t - 2.85)`, the front `(0.4 + of)·(5.6 + w) / 2 + w·t`, the bay's
+/// sides `(0.4 + of)²` together. `of` 0.5: `27.86 + 36.98 + 4.23 + 12.54 +
+/// 0.81 = 82.42`; 1: `30.71 + 38.13 + 5.88 + 8.54 + 1.96 = 85.22`. Twice:
+/// the house's overhang over the bay, `5.6 x 0.8 = 4.48`.
+///
+/// Eave `2 x 10.6`, the front 5.6 and the sides `2·(0.4 + of)`; Ridge 10.6;
+/// two hips `(0.4 + of)·√3`; ShedTop the band's upper end over the front on
+/// `y = 0`, `w`. On each hand by `√2`: verges the gables' 7.3 and the south
+/// plane's and the north plane's edges beside the front `2.85 + (t -
+/// 2.85) = t`; WallValley, both hands together, the bay's sides' edges
+/// under the south walls `2·(0.4 + of)` and the front's under the cheeks
+/// `2·t`.
+#[test]
+fn the_bands_of_a_house_meet_over_a_hipped_bay_below_them() {
+    let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
+    for (of, plan) in [(0.5, 82.42), (1.0, 85.22)] {
+        let mut input = gable_bay(-0.4, of);
+        input[2].profile = eave(45.0, 3.0);
+        input[2].eave_wall = true;
+        let (w, t, r) = (4.8 - 2.0 * of, (7.1 - of) / 2.0, 0.4 + of);
+        let by_hand = 2.0 * 38.69 - w * t + r * (5.6 + w) / 2.0 + w * t + r * r;
+        assert!((by_hand - plan).abs() < 1e-9, "of {of}: {by_hand}");
+        let want = [
+            ("Eave", 21.2 + 5.6 + 2.0 * r),
+            ("Hip", 2.0 * r * r3),
+            ("Ridge", 10.6),
+            ("ShedTop", w),
+            ("VergeLeft", (7.3 + t) * r2),
+            ("VergeRight", (7.3 + t) * r2),
+            ("WallValley", 2.0 * (r + t) * r2),
+        ];
+        for path in [None, Some(tectora_roof::testing::Path::Direct)] {
+            let name = format!("hipped bay, of {of}");
+            gives_in_every_pose(&name, &input, path, plan * r2, 4.48, &want);
+        }
+    }
+}
+
+/// The bays of the two tests above against the test oracle (`MODEL-017`, in
+/// front of a half-hip or an eave wall): on a grid of 0.1 m the surfaces
+/// `roof` builds outside the walls are the oracle's, with `behind` in closed
+/// form. The walls' roof: the house `min(4.8 + y, 10.5 - y)`; the bay with
+/// the half-hip `min(0.8 + x, 10.8 - x, 5 + og + y)`, the higher of the two
+/// over `3 <= x <= 7`; the hipped bay `min(0.8 + x, 10.8 - x, 3.4 + of + y)`
+/// alone in the bay and, over `2.6 + of <= x <= 7.4 - of`, its front plane on
+/// through the house under `10.5 - y`.
+#[test]
+fn roofs_in_front_of_a_half_hip_or_an_eave_wall_agree_with_the_oracle() {
+    let house = |y: f64| (4.8 + y).min(10.5 - y);
+    for (name, front, v) in [
+        ("half-hip", 4.6, 0.2),
+        ("half-hip", 4.6, 0.39),
+        ("half-hip", 4.6, 0.6),
+        ("hipped", 3.0, 0.5),
+        ("hipped", 3.0, 1.0),
+    ] {
+        let mut input = gable_bay(-0.4, v);
+        input[2].profile = eave(45.0, front);
+        input[2].eave_wall = name == "hipped";
+        let h = |(x, y): (f64, f64)| {
+            let f = front + 0.4 + v + y;
+            let bay = (0.8 + x).min(10.8 - x).min(f);
+            if y < 0.0 {
+                bay
+            } else if name == "hipped" {
+                if (2.6 + v..=7.4 - v).contains(&x) {
+                    f.min(10.5 - y)
+                } else {
+                    house(y)
+                }
+            } else if (3.0..=7.0).contains(&x) {
+                house(y).max(bay)
+            } else {
+                house(y)
+            }
+        };
+        let r = tectora_roof::roof(&input).unwrap_or_else(|e| panic!("{name} {v}: {e:?}"));
+        let ws = outside::walls(&input);
+        let behind = |i: usize, p: (f64, f64)| {
+            (ws[i].z(p) - h(p)).abs() < 1e-7 && !(p.1 < 0.0 && ![1, 2, 3].contains(&i))
+        };
+        let diff = outside::differences(&input, &r, &behind, 0.1, 2e-5);
+        assert!(
+            diff.is_empty(),
+            "{name} {v}: {} grid points differ outside the walls, first {:?}",
+            diff.len(),
+            &diff[..diff.len().min(4)]
+        );
     }
 }

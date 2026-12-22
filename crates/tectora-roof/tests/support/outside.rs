@@ -12,7 +12,8 @@
 //! joins the Front it lies beside across their level line, nothing is joined
 //! through a point, and "one plane" is one gradient. A band carried past its
 //! wall's end lies over the walls' roof, inside the walls, where this oracle
-//! does not look, and over that roof's continuation in a gable's Front
+//! does not look, and over that roof's pieces outside the walls: in a gable's
+//! Front, and in front of an eave wall or a half-hip that stands in the band
 //! (Fable decision 2026-12-22): `carried`, joined from its wall's own Front.
 #![allow(dead_code)]
 
@@ -299,16 +300,30 @@ fn under(ws: &[W], i: usize, m: usize, over: f64, p: (f64, f64)) -> bool {
     dz > TZ && !(dz <= DRAWN_EPS * 1.5 && parallel)
 }
 
-/// The planes of the eave bands carried past their walls' ends over p in
-/// front of a gable, where the walls' roof goes on as the plane of wall
-/// `below`: (wall of the plane, eave of the band's wall). A band is carried
-/// past an end of its wall that is not an outside corner, over the roof of
-/// the wall beside that end (or of one plane with it), between its wall line and its
-/// eave line, while it lies above that roof; round the wall's other end, an
+/// Whether wall g stands in the band of wall i past the end `end` of i: part
+/// of g lies more than `DRAWN_EPS` in front of i's wall line and more than
+/// that behind i's eave line.
+fn stands_in(ws: &[W], g: usize, i: usize, end: usize) -> bool {
+    let (w, o) = (&ws[i], &ws[g]);
+    let b = (o.a.0 + o.u.0 * o.len, o.a.1 + o.u.1 * o.len);
+    let past = |p| if end == 0 { -w.s(p) } else { w.s(p) - w.len };
+    let (d0, d1) = (w.d(o.a), w.d(b));
+    past(o.a).max(past(b)) > -1e-9 && d0.min(d1) < -DRAWN_EPS && d0.max(d1) > -w.v + DRAWN_EPS
+}
+
+/// The planes of the eave bands carried past their walls' ends over p
+/// outside the walls: (wall of the plane, the band's wall, its end). A band is
+/// carried past an end of its wall that is not an outside corner, between its
+/// wall line and its eave line, over the pieces of the lower roof there,
+/// `pieces` (the plane's wall, whether a gable's strip has it), while it lies
+/// above one: the walls' roof continued in front of a gable, and the
+/// candidates in front of a wall that stands in the band. Whether it comes to
+/// p from its wall's end is rule 2's flood, outside the walls, or
+/// `through_the_walls`. Round the wall's other end, an
 /// outside corner, the lower of the two planes is the one over it.
-fn carried(ws: &[W], below: usize, p: (f64, f64)) -> Vec<(usize, f64)> {
+fn carried(ws: &[W], pieces: &[(usize, bool)], p: (f64, f64)) -> Vec<(usize, usize, usize)> {
     let n = ws.len();
-    let mut out: Vec<(usize, f64)> = Vec::new();
+    let mut out: Vec<(usize, usize, usize)> = Vec::new();
     for (i, w) in ws.iter().enumerate() {
         let (s, d) = (w.s(p), w.d(p));
         if w.gable || w.v <= 0.0 || d > 0.0 || d < -w.v {
@@ -317,7 +332,8 @@ fn carried(ws: &[W], below: usize, p: (f64, f64)) -> Vec<(usize, f64)> {
         let beside = [(i + n - 1) % n, (i + 1) % n];
         for end in [0, 1] {
             let past = if end == 0 { s < 0.0 } else { s > w.len };
-            if !past || w.turn[end] == Turn::Convex || !one(&ws[beside[end]], &ws[below]) {
+            // At a joint in line no lower roof stands beside the end.
+            if !past || w.turn[end] != Turn::Reflex {
                 continue;
             }
             let q = beside[1 - end];
@@ -326,12 +342,68 @@ fn carried(ws: &[W], below: usize, p: (f64, f64)) -> Vec<(usize, f64)> {
                 && ws[q].d(p) >= -ws[q].v
                 && ws[q].z(p) < w.z(p) - TZ;
             let over = if lower { q } else { i };
-            if ws[over].z(p) > ws[below].z(p) + TZ && !out.iter().any(|x| x.0 == over) {
-                out.push((over, w.e));
+            let lies = pieces.iter().any(|&(j, by_gable)| {
+                let below = by_gable
+                    || match zone(ws, j, p) {
+                        Some(Zone::Front) => stands_in(ws, j, i, end),
+                        Some(Zone::Corner(k)) => {
+                            stands_in(ws, j, i, end) || stands_in(ws, k, i, end)
+                        }
+                        Some(Zone::Wrap(k)) => stands_in(ws, k, i, end),
+                        None => false,
+                    };
+                below && ws[over].z(p) > ws[j].z(p) + TZ
+            });
+            if lies && !out.iter().any(|x| x.0 == over) {
+                out.push((over, i, end));
             }
         }
     }
     out
+}
+
+/// Whether the band of wall i, carried past its `end` as the plane of `over`,
+/// comes to p straight along its wall through the walls (`pts`), where the
+/// flood outside them does not see it: from the wall's end on it runs inside
+/// the walls, first over the roof of the wall beside that end, above the
+/// walls' roof (the lowest plane `behind` names) at every point (every
+/// 2 cm), and leaves them no more than `OUT` before p, where the flood goes
+/// on.
+fn through_the_walls(
+    ws: &[W],
+    pts: &[(f64, f64)],
+    behind: &dyn Fn(usize, (f64, f64)) -> bool,
+    (over, i, end): (usize, usize, usize),
+    p: (f64, f64),
+) -> bool {
+    const OUT: f64 = 0.15;
+    let (w, m) = (&ws[i], ws.len());
+    let (from, beside) = if end == 0 {
+        (0.0, (i + m - 1) % m)
+    } else {
+        (w.len, (i + 1) % m)
+    };
+    let far = w.s(p) - from;
+    let n = (far.abs() / 0.02).ceil() as usize;
+    let mut seen = false;
+    for k in (0..n).rev() {
+        let back = far * (k as f64 + 0.5) / n as f64;
+        let q = (p.0 - w.u.0 * back, p.1 - w.u.1 * back);
+        if !inside(pts, q) {
+            return seen && back.abs() <= OUT;
+        }
+        let roof = (0..m)
+            .filter(|&j| !ws[j].gable && behind(j, q))
+            .min_by(|&a, &b| ws[a].z(q).total_cmp(&ws[b].z(q)));
+        let Some(roof) = roof else {
+            return false;
+        };
+        if ws[over].z(q) <= ws[roof].z(q) + TZ || (!seen && !one(&ws[roof], &ws[beside])) {
+            return false;
+        }
+        seen = true;
+    }
+    seen
 }
 
 /// Whether p lies inside the polygon q (plan).
@@ -670,13 +742,13 @@ pub fn grid_layers_on(
                 }
             }
             // Over that roof the bands carried past their walls' ends.
-            let mut bands: Vec<(usize, f64)> = Vec::new();
-            for &j in &by_gable {
-                for (i, e) in carried(&ws, j, p) {
-                    if !here.contains(&i) {
-                        here.push(i);
-                        bands.push((i, e));
-                    }
+            let mut bands: Vec<(usize, usize, usize)> = Vec::new();
+            let pieces: Vec<(usize, bool)> =
+                here.iter().map(|&j| (j, by_gable.contains(&j))).collect();
+            for b in carried(&ws, &pieces, p) {
+                if !here.contains(&b.0) {
+                    here.push(b.0);
+                    bands.push(b);
                 }
             }
             let near_gable = ws.iter().any(|wg| {
@@ -703,13 +775,16 @@ pub fn grid_layers_on(
                         near && behind(i, (f.0 - w.n.0 * 2e-3, f.1 - w.n.1 * 2e-3))
                     }
                     Some(Zone::Wrap(_)) => near && w.v <= 1e-9,
-                    _ => false,
+                    // A band that comes through the walls.
+                    _ => bands
+                        .iter()
+                        .any(|&b| b.0 == i && through_the_walls(&ws, &pts, behind, b, p)),
                 });
                 for (k, &m) in here.iter().enumerate() {
                     let over = bands
                         .iter()
                         .find(|b| b.0 == m)
-                        .map_or_else(|| over_e(&ws, m, p), |b| b.1);
+                        .map_or_else(|| over_e(&ws, m, p), |b| ws[b.1].e);
                     if under(&ws, i, m, over, p) {
                         blockers.push(first + k);
                     }

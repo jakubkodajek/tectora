@@ -240,9 +240,12 @@ impl From<SweepError> for RoofError {
 /// for its geometry (`MODEL-017`, scope of the first switch), the roof from
 /// the definition; the sweeps' refusal where that is refused too. A refusal
 /// for the input, for the work bound or for any other reason stays as it
-/// is.
+/// is. A roof the sweeps build in that scope without the bands of a house
+/// over its bay is not returned (`MODEL-017`, the bay without its bands):
+/// the definition's roof, or its refusal, takes its place.
 pub fn roof(walls: &[Wall]) -> Result<Roof, RoofError> {
     match roof_with(walls, Path::Sweep) {
+        Ok(r) if bay_without_bands(walls, &r) => roof_with(walls, Path::Direct),
         Ok(r) => Ok(r),
         Err(e) if !geometric(&e) => Err(e),
         Err(e) => match outside_out_of_scope(walls) {
@@ -250,6 +253,12 @@ pub fn roof(walls: &[Wall]) -> Result<Roof, RoofError> {
             _ => Err(e),
         },
     }
+}
+
+/// Whether the sweeps' roof `r` of `walls`, in the scope of the direct
+/// construction, leaves the eave bands of a house out over its bay.
+fn bay_without_bands(walls: &[Wall], r: &Roof) -> bool {
+    groups(walls).is_ok_and(|(g, _)| outside::leaves_bands_out(&g, r))
 }
 
 /// Whether the sweeps refused a roof for its geometry outside the walls:

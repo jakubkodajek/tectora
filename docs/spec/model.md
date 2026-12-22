@@ -669,12 +669,18 @@ wall line there (decided 2026-12-21, overhang-build D1; `DEV-001` stays
 declined). At the end of a wall that is not an outside corner (an inside
 corner or a joint in line), where the wall's eave band is higher than the
 walls' roof beside it, the band goes on past the wall's end along its eave
-line, between its wall line and its eave line, over that roof: the faces
-of the walls' roof of the wall beside that end and, in front of a gable,
-their continuation in the gable's Front (between its wall line and its
-eave line). It ends at the valley where it meets that roof, at its own eave
-line, or where that roof ends. A wall under a roof the band lies above
-cannot end the band (in front of a gable, below). Over the band
+line, between its wall line and its eave line, over that roof while it is
+above it: over every face of the walls' roof it comes to from the faces of
+the wall beside that end (a wing's side, the face of its half-hip or of the
+eave wall that is its front, its far side), and over their pieces outside
+the walls: the continuation in a gable's Front, and the Front, Corner and
+Wrap pieces in front of a wall that stands in the band (part of it lies more
+than `DRAWN_EPS` in front of the band's wall line and more than that behind
+the band's eave line). It ends at the valley where it meets that roof, at
+its own eave line, or where that roof ends. A wall under a roof the band
+lies above cannot end the band, be it a gable, a half-hip or an eave wall
+(in front of a gable, and in front of a half-hip or an eave wall, below).
+Over the band
 past the end lie the planes that lie over it in front of the wall (its own,
 and a neighbour's round its other end where that is the lower), each where
 it is the lowest of them; the band is joined to its wall as a Front is
@@ -713,8 +719,9 @@ over `p` are:
   end, whatever the neighbour is, and whether or not the neighbour has a
   side in the eave outline. The band carried past a wall's end (above)
   lies over the walls' roof and, outside the walls, only over that roof's
-  continuation in a gable's Front; at a joint in line it is empty, since
-  nothing of the walls' roof lies in front of the neighbour.
+  pieces in front of a gable or of a wall that stands in the band; at a
+  joint in line it is empty, since nothing of the walls' roof lies in front
+  of the neighbour.
 - **Corner**: round an outside corner of walls `i` and `k`, in front of
   neither and within both eave lines (`-v_i ≤ d_i ≤ 0`, `-v_k ≤ d_k ≤ 0`),
   whether or not `i` or `k` has a side in the eave outline. Round an
@@ -907,13 +914,48 @@ bay to the gable's eave line, WallValley `5.6·√2`. `roof()` returns
 the sweep's, as on every roof the sweep builds; the largest difference
 between the two found on the gable families (4.14 m²).
 
-Open (2026-12-22): the same question where the lower wing ends in a
-half-hip or an eave wall instead of a gable. The definition as built ends
-the band on that wall's line; the sweep carries it on once that wall's eave
-line reaches the band's. On the gable bay of the tests with the bay's gable
-a half-hip at 4.6 and an overhang of 0.4 the definition gives `79.3·√2`, the
-sweep `79.62·√2`, and below 0.4 the sweep builds a roof without the band
-(`77.3552·√2` at 0.39), so `roof()`, which returns the sweep's, jumps there.
+**In front of a half-hip or an eave wall** (Fable decision 2026-12-22, math
+review own-core-65, MATH-001; withdraws "the band ends on that wall's
+line"). The band of a higher eave lies over the lower roof, every face of
+it and its pieces outside the walls, while it is above it; it ends at the
+valley where it meets that roof, at its own eave line, or where that roof
+ends. So a half-hip or an eave wall as the lower wing's front does not end
+the band on its wall line either. Why: as in front of a gable, the wall
+stands under the lower roof and cannot decide what lies above that roof, and
+the roof is continuous in the front's overhang `og` only so. On the gable
+bay above (`[3, 7] x [-0.4, 0]`) with the bay's gable a half-hip at 4.6 the
+half-hip's plane `5 + og + y` is above the house's `4.8 + y` everywhere, so
+the band lies over the bay's sides alone and the figures of area are the
+gable's: plan `77.06` at `og` 0, `78.38` at 0.2, `79.5599` at 0.39, `79.62`
+at 0.4, `81.86` at 0.8. Where the front's plane lies below the band
+everywhere (the bay hipped, its front eave 3 with an overhang `of < 1.4`:
+`3.4 + of + y < 4.8 + y`) the bands from both ends meet and the house's
+overhang runs across the whole bay: with `of = 0.5` plan `82.42`, `4.48` of
+it twice, the upper end of the band on the house's wall line over the bay's
+front a `ShedTop` of 3.8.
+
+**The bay without its bands** (2026-12-22). Below `og` 0.4 the sweep builds
+that half-hip bay without any band over the bay (`77.3552·√2` at 0.39, where
+the definition gives `79.5599·√2`), so `roof()`, which returned it, jumped by
+2.26 m² of plan at 0.4. `roof()` does not return such a roof. Condition, asked
+of the sweep's roof alone, on a roof in the scope below: past the end of an
+eave wall (or half-hip) with an overhang the walls run out in front of it and
+come back to a wall of its plane in its line (a bay), and a face of the wall's plane ends there on
+the wall line for more than `DRAWN_EPS`, with the bay's roof in front of it and no face of
+that plane over it. The definition's roof takes its place, or the definition's refusal
+by its name. On every other roof the sweep builds, its roof stays, also
+where it differs from the definition (scope, below).
+
+Open (2026-12-22, for the owner): where the lower roof goes on past the
+band's end without coming back to the band's wall line (an L whose lower
+wing's front is parallel to the higher eave and just below its band; the
+side of a higher bay against the slope of the house), "where that roof ends"
+carries the band along the whole front, hanging in front of nothing that
+stands behind it (h/2026/1092: 16.85 m of front, 21.05 m² more roof than
+with the band ended at the first hip). The sweep ends it at the hip of the
+first face. `roof()` returns the sweep's roof where it builds one: taking
+the definition's there too would move about 390 of the 20,000 house-like
+roofs, up to 25 m². Where the sweep refuses, the roof is the definition's.
 
 **Scope of the first switch** (overhang-build). The direct construction
 builds this definition, with the walls' roof inside, for roofs on which
@@ -971,7 +1013,15 @@ with the verge under a higher piece named otherwise), two more the guard
 had answered with the sweep's own figures are the sweep's (h/2026/23 and
 8432), and three house-like roofs (h/2026/579, 5339 and 5494) and one mixed
 roof (2/21/4700), all refused by the sweep, have the band in front of the
-gable (0.21 to 0.56 m² more roof); no plate changed. The level bottom edges
+gable (0.21 to 0.56 m² more roof); no plate changed. Gate of the band over
+every face (math review own-core-65, MATH-001) against ed2909a9: none of the 54,000
+plates and 30,000 mixed roofs changed; of the 20,000 house-like roofs 55:
+41 the sweep had built without the bands over a bay are the definition's
+(40; 0.56 to 6.43 m² more roof) or refused by its name (h/2026/9727), and of
+those the sweep refuses 12 have more band (0.13 to 21.05 m²) and two are
+refused now (10664 left bare by rule 2, 15760 not decided). The 52 built
+are the same in eight poses and agree with the test oracle outside the
+walls. The level bottom edges
 of `GAP-1` (above)
 moved, against e6ddf7b6, 0.01 to 2.75 m of wall valley to eave on 585 of
 the 54,000 plates and on one house-like roof, all built from the
@@ -981,8 +1031,8 @@ the same.
 The surfaces over `p` are all such planes; plan roofed twice is where there
 are two or more. Nothing else is roof outside the walls: no plane in front
 of a wall without overhang, none past a wall's end other than round an
-outside corner (and the band carried over the walls' roof and that roof's
-continuation in a gable's Front), none beyond an eave line. Every boundary is a wall line, an
+outside corner (and the band carried over a lower roof and that roof's
+pieces outside the walls), none beyond an eave line. Every boundary is a wall line, an
 eave line, a wall's end or a line where two planes are level, and no
 order, start wall or hand enters. The roof moves continuously with every
 drawn length but at `DRAWN_EPS`, at `MODEL-002`'s closure and where rule
@@ -2393,6 +2443,9 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_half_hip_only_in_its_overhang_is_not_decided_by_the_definition`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_over_a_gables_front_grows_with_the_gables_overhang_to_its_eave_line`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_gables_wall_under_the_lower_roof_does_not_decide_the_band_above_it`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_band_over_a_bay_with_a_half_hip_grows_with_its_overhang_to_its_eave_line`
+- Oracle: `crates/tectora-roof/tests/outside.rs::the_bands_of_a_house_meet_over_a_hipped_bay_below_them`
+- Oracle: `crates/tectora-roof/tests/outside.rs::roofs_in_front_of_a_half_hip_or_an_eave_wall_agree_with_the_oracle`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_roof_above_a_walls_own_plane_is_found_whichever_wall_labels_the_plane`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::an_overhang_whose_eave_is_above_the_roof_is_left_out`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_short_wall_whose_eave_the_roof_closes_below_has_no_overhang`

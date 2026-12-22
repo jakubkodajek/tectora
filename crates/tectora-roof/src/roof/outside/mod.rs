@@ -35,6 +35,7 @@ use crate::predicates::{BESIDE_EPS_SQ, BESIDE_EPS_X4, POINT_EPS_SQ, POINT_EPS_X4
 mod carry;
 mod cells;
 mod fixpoint;
+mod guard;
 mod lines;
 mod scope;
 
@@ -44,6 +45,7 @@ pub(super) use scope::{direct_scope, out_of_scope};
 use carry::*;
 use cells::*;
 use fixpoint::*;
+use guard::*;
 use lines::*;
 use scope::*;
 
@@ -241,6 +243,14 @@ pub(super) fn roof_direct(
     roof.lines = once_each(continued(join_lines(std::mem::take(&mut roof.lines))));
     without_seams(&mut roof);
     check(roof, cover)
+}
+
+/// Whether the sweeps' roof `r` of a building in the scope of the direct
+/// construction leaves the bands of the house out over a bay
+/// ([`bay_without_bands`]): then it is not the roof of the definition where
+/// the definition is sure, and the direct construction answers.
+pub(super) fn leaves_bands_out(groups: &[Group], r: &Roof) -> bool {
+    bay_without_bands(groups, r) && direct_scope(groups)
 }
 
 #[cfg(test)]
