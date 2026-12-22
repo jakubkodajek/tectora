@@ -333,7 +333,9 @@ struct Behind {
 /// corner, found in steps of 1 cm: runs of adjoining planes, each level with
 /// the one before it where they meet and falling away beyond it (a hip), the
 /// roof in front of the wall line below them, one plane of the run being the
-/// wall's own or that of its neighbour round its other end.
+/// wall's own or, past the end, that of its neighbour round its other end.
+/// They are followed from the wall itself (negative there), and count where
+/// they reach past its end.
 fn stretches_behind(
     ws: &[W],
     pts: &[(f64, f64)],
@@ -361,11 +363,11 @@ fn stretches_behind(
             let mut run: Option<(Behind, bool)> = None;
             let mut last: Option<usize> = None;
             let mut close = |run: &mut Option<(Behind, bool)>| {
-                if let Some((b, true)) = run.take() {
+                if let Some((b, true)) = run.take().filter(|x| x.0.hi > 0.0) {
                     out.push(b);
                 }
             };
-            // Only as far as some of the band there lies outside the walls.
+            // Past the end as far as some of the band lies outside the walls.
             let far = (0..6000)
                 .map(|k| 0.005 + 0.01 * k as f64)
                 .take_while(|&t| inside(pts, at(t, 2e-3)))
@@ -374,9 +376,9 @@ fn stretches_behind(
                         .iter()
                         .any(|f| !inside(pts, at(t, -w.v * f)))
                 })
-                .last();
-            let Some(far) = far else { continue };
-            for k in 0.. {
+                .last()
+                .unwrap_or(0.0);
+            for k in -((w.len / 0.01) as i64).. {
                 let t = 0.005 + 0.01 * k as f64;
                 if t > far + 1.0 {
                     break;
@@ -385,7 +387,7 @@ fn stretches_behind(
                 let Some((z, j)) = lowest(x).filter(|_| inside(pts, x)) else {
                     break;
                 };
-                let mine = [Some(i), round.then_some(q)]
+                let mine = [Some(i), (round && t > 0.0).then_some(q)]
                     .iter()
                     .flatten()
                     .any(|&m| behind(m, x) && ws[m].z(x) - z <= TZ);
@@ -421,6 +423,41 @@ fn stretches_behind(
         }
     }
     out
+}
+
+/// The plane that goes on in front of wall i at p in the place of i's own:
+/// where a stretch behind i's line that reaches past an end of it has a lower
+/// one beside i's, the lowest over p (Fable decision 2026-12-22, OPEN-008):
+/// (the plane's wall, i, the end).
+fn beside_in_front(
+    ws: &[W],
+    stretches: &[Behind],
+    behind: &dyn Fn(usize, (f64, f64)) -> bool,
+    p: (f64, f64),
+) -> Option<(usize, usize, usize)> {
+    let n = ws.len();
+    stretches.iter().find_map(|x| {
+        let w = &ws[x.i];
+        let (s, d) = (w.s(p), w.d(p));
+        let gone = if x.end == 0 { -s } else { s - w.len };
+        if s < 0.0 || s > w.len || d > 0.0 || d < -w.v || gone < x.lo - 0.011 {
+            return None;
+        }
+        // One surface behind it, as past the end (`carried`).
+        let f = w.foot(p);
+        let step = (f.0 - w.n.0 * 2e-3, f.1 - w.n.1 * 2e-3);
+        let there = || (0..n).filter(|&j| !ws[j].gable && behind(j, step));
+        let low = there().map(|j| ws[j].z(step)).fold(f64::INFINITY, f64::min);
+        if there().any(|j| ws[j].z(step) > low + TZ) {
+            return None;
+        }
+        let q = [(x.i + n - 1) % n, (x.i + 1) % n][1 - x.end];
+        let round = (w.turn[1 - x.end] == Turn::Convex && !ws[q].gable).then_some(q);
+        let over = x.planes.iter().chain(&round).fold(x.i, |o, &j| {
+            if ws[j].z(p) < ws[o].z(p) - TZ { j } else { o }
+        });
+        (over != x.i && Some(over) != round).then_some((over, x.i, x.end))
+    })
 }
 
 /// The planes of the eave bands carried past their walls' ends over p
@@ -892,6 +929,17 @@ pub fn grid_layers_on(
             let pieces: Vec<(usize, bool)> =
                 here.iter().map(|&j| (j, by_gable.contains(&j))).collect();
             for b in carried(&ws, &stretches, behind, &pieces, p) {
+                if !here.contains(&b.0) {
+                    here.push(b.0);
+                    bands.push(b);
+                }
+            }
+            // In front of a wall the lower plane beside its own.
+            if let Some(b) = beside_in_front(&ws, &stretches, behind, p) {
+                here.retain(|&j| {
+                    !(j == b.1 || matches!(zone(&ws, j, p), Some(Zone::Wrap(k)) if k == b.1))
+                        || ws[j].z(p) <= ws[b.0].z(p) + TZ
+                });
                 if !here.contains(&b.0) {
                     here.push(b.0);
                     bands.push(b);

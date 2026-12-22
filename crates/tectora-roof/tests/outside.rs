@@ -3565,6 +3565,90 @@ fn a_band_in_the_place_of_a_bays_side_is_counted_once() {
     }
 }
 
+/// 2/21/5432 above with the eave `e` of the wall `(10,0)-(10,1)` about the
+/// height at which the foot of the hip it shares with the wing's north plane,
+/// `y0 = 6 - e - t/2` on `x = 10` (`t = tan 60°`), reaches the wall's end `y
+/// = 1`, `e = 4.133975`: just past it at 4.128, within the wall at 4.14 and
+/// at 4.2. At 4.128 and 4.130 it is 6 and 4 mm past (`DRAWN_EPS` between
+/// them). What goes on over the overhang is the walls' roof's own surface,
+/// the lower of the two planes, wherever the foot stands (`MODEL-017`; Fable
+/// decision 2026-12-22, OPEN-008; math review own-core-71, MATH-002).
+///
+/// With `u = 10.5 - x`, `r = (2.5 + t)/(1 + t)` the wing's ridge and
+/// `v = (e - 3.5)/t`: over the wing's south plane the wall's plane `B` is `v + u`
+/// wide, up to `uc = r - 1 - v` where it, the south plane and the north plane
+/// `N` meet, and beyond `uc` `N` goes up to the ridge. So plan twice is
+/// `v·uc + uc²/2 + (0.5 - uc)·(r - 1)`, and `N` has `n = t/2·(0.5 - uc)²` of
+/// the overhang, in front of the wall too where the foot lies within it.
+/// Inside, `B` has the triangle over `N`'s side of the level line `yn =
+/// (2.5 - 0.01·t)/(1 + t)` of `N` with the house's south plane, `(y0 - yn)²
+/// / 2t`. Planes at 60 degrees count twice, `N` `√2`: the roof is a
+/// constant and `2·(twice - n) + √2·n + (2 - √2)·(y0 - yn)²/2t`, 116.730868 at `e = 4`.
+/// So 116.736169 with 0.257135 twice at 4.128 and 116.736165 with 0.257350
+/// at 4.130; 2 mm of eave move 4 mm² and 2 cm², not 0.46 m².
+///
+/// No plane ends in the air (`ShedTop`), also not on `x = 10` between the
+/// foot and the wall's end, and nothing stands between the two at `y = 1`.
+#[test]
+fn a_band_and_the_plane_beside_it_go_on_wherever_the_foot_of_their_hip_stands() {
+    let pts = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 1.0),
+        (13.0, 1.0),
+        (13.0, 3.0),
+        (10.0, 3.0),
+        (10.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let (t, r2) = (3f64.sqrt(), 2f64.sqrt());
+    let ridge = (2.5 + t) / (1.0 + t);
+    let yn = (2.5 - 0.01 * t) / (1.0 + t);
+    let figures = |e: f64| {
+        let v = (e - 3.5) / t;
+        let uc = ridge - 1.0 - v;
+        let twice = v * uc + uc * uc / 2.0 + (0.5 - uc) * (ridge - 1.0);
+        let n = t / 2.0 * (0.5 - uc).powi(2);
+        let inside = (6.0 - e - 0.5 * t - yn).powi(2) / (2.0 * t);
+        (twice, 2.0 * (twice - n) + r2 * n + (2.0 - r2) * inside)
+    };
+    for (e, area, twice) in [
+        (4.128, 116.736169, 0.257135),
+        (4.130, 116.736165, 0.257350),
+        (4.140, 116.736106, 0.258403),
+        (4.200, 116.734351, 0.264022),
+    ] {
+        let (tw, grown) = figures(e);
+        assert!((tw - twice).abs() < 1e-6, "{tw} {twice}");
+        let by_hand = 116.730868 + grown - figures(4.0).1;
+        assert!((by_hand - area).abs() < 2e-6, "{by_hand} {area}");
+        let defs = [
+            (eave(60.0, 3.5), 0.01),
+            (eave(60.0, e), 0.5),
+            (eave(60.0, 3.5), 0.0),
+            (eave(45.0, 4.0), 0.3),
+            (eave(45.0, 3.0), 0.0),
+            (eave(45.0, 3.5), 0.0),
+            (eave(45.0, 4.0), 0.0),
+            (eave(60.0, 3.0), 0.5),
+        ];
+        use tectora_roof::LineKind::*;
+        use tectora_roof::testing::{Path, roof_with};
+        for (pose, w, _) in eight_poses(&walls(&pts, &defs)) {
+            let r = roof_with(&w, Path::Direct).unwrap_or_else(|x| panic!("{e} {pose}: {x:?}"));
+            assert!((r.area() - area).abs() < 2e-6, "{e} {pose}: {}", r.area());
+            let got = r.under_overhangs;
+            assert!((got - twice).abs() < 1e-6, "{e} {pose}: twice {got}");
+            assert_eq!(r.length(ShedTop), 0.0, "{e} {pose}: a plane in the air");
+            let wv = r.length(WallValley);
+            // The wing's south plane up to its ridge, and its north plane
+            // along the back wall, `0.5·√2`.
+            let want = 2.0 * (ridge - 1.0) + 0.5 * r2;
+            assert!((wv - want).abs() < 1e-6, "{e} {pose}: wall valley {wv}");
+        }
+    }
+}
+
 /// A valley that comes out on a band's wall line past its end
 /// (`MODEL-017`, undecided (b); math review own-core-71, MATH-001). 5432's
 /// wing beside a house whose north wall `y = 1.6` ends at the inside corner

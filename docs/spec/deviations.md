@@ -246,20 +246,16 @@ is one with as drawn, and its side, 1.3613 m of oblique verge, is booked on
 top of the hip it lies on: one surface has no line inside it (`MODEL-017`,
 rule 1), so that verge is a defect.
 
-**A band whose hip's foot reaches its wall's end** (math review own-core-71,
-MATH-002). A band goes on, with the plane beside it, to the hip the two
-share behind its wall line (`MODEL-017`). On 2/21/5432 with the wall's eave
-`e` the hip's foot is `5 - e - 0.5·tan 60°` past the wall's end. At `e =
-4.128` that is 6 mm, the two planes are carried and 0.257135 of plan is
-roofed twice (116.736169 m²); at `e = 4.13`, 4 mm, no stretch of the band
-stands behind the line, neither is carried, and nothing is roofed twice
-(116.271705). So 2 mm of eave height are 0.464 m². A rule that shrinks to
-the band's square end as the foot reaches the wall's end is the one that
-ends the band square at the foot, and then 2/21/5432 itself has 0.066987
-twice and 116.412726 m², not the 0.240625 and 116.730868 decided on
-2026-12-22; of 20,000 houses 58 lose up to 3.50 m² (h/2026/2927). The other
-continuous rule carries both planes on also where the foot lies within the
-wall, as the sweep does (0.257350 and 116.736165 at 4.13). To be decided.
+**A wall whose eave rises out of the roof** (`MODEL-024`). On 2/21/5432 the
+walls' roof carries the plane of the wall `(10,0)-(10,1)` behind its line
+only up to an eave of 4.225251; above that the roof is undecided (b) and
+the sweep's. The sweep still lets the plane bound the corner of its
+overhang up to 5.091276, the level line of the two planes beside it, and
+above that takes the wall without its overhang, the strip `[10, 10.5]` of
+two planes at once: `2·0.5·0.918724 + √2·0.5·0.640314 = 1.371494` m² of
+roof, from 116.631665 to 115.260167. That is the notice of a left-out
+overhang, not the band's rule: where a wall's own plane is no roof, whether
+the planes beside it go on over its overhang is not decided.
 
 **A gable's verge under a higher overhang** (math review own-core-71,
 GAP-MATH-002). A sloping side under a higher plane that goes on over it is

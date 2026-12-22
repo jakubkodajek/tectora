@@ -693,7 +693,18 @@ the step, so the band goes on to it and the plane beside goes on from it,
 the lower of the two over every point (Fable decision 2026-12-22,
 OPEN-008: mixed roof 2/21/5432, plan twice 0.240625, area 116.730868,
 which withdraws the 0.066987 and 116.412726 of review 67; the wing above
-the ridge, h/2026/2927 and an oracle below). Where the plane beside stands
+the ridge, h/2026/2927 and an oracle below). The hip's foot may stand past
+the wall's end or within the wall: where the plane beside the wall's own
+adjoins it behind the wall itself and reaches past the end, it goes on in
+front of the wall too, there also the lower of the two over every point and
+in the place of the wall's plane (the walls' roof's own surface goes on over
+the wall line, wherever the foot stands; Fable decision 2026-12-22, math
+review own-core-71, MATH-002: 2/21/5432 with the wall's eave at 4.128 and
+4.130 has 116.736169 and 116.736165 m², 0.257135 and 0.257350 twice; the
+houses h/2026/7581, 12392 and 223 have 0.22, 0.31 and 1.97125 m² more of
+plan roofed twice, the mixed roof 3/21/3503 1.073975). It starts from the
+wall's own plane: a wall whose plane the walls' roof reaches nowhere behind
+its line has no overhang to go on. Where the plane beside stands
 lower, behind an upright step, nothing is shared and the band ends square
 at the end of its stretch, in a verge (below, "A lower front that runs
 on"); where the lower roof itself comes up to the plane there, the band
@@ -1079,13 +1090,11 @@ order, start wall or hand enters. The roof moves continuously with every
 drawn length but at `DRAWN_EPS`, at `MODEL-002`'s closure and where rule
 2 drops or joins a piece through a neck that becomes a side, or a plane
 ends square beside another that is not level with it: those roofs are the
-undecided ones above (a, b). It jumps in two more ways (math review
-own-core-71). `roof()` has two constructions, so where a building passes
+undecided ones above (a, b). It jumps in one more way (math review
+own-core-71): `roof()` has two constructions, so where a building passes
 from decided to undecided or out of the scope, also by an eave that comes
 within `DRAWN_EPS` of another, it jumps by the whole difference of the two
-(on the generated roofs up to 8.53 m² on a plate and 5.25 on a house). And
-a band carried on to a hip ends at once, with the plane beside it, when the
-hip's foot on the wall line reaches the wall's end (`OPEN-008`).
+(on the generated roofs up to 8.53 m² on a plate and 5.25 on a house).
 Rule 1 cannot be weakened to "what comes in under an edge stays": a plane
 that enters another's zone just above its edge crosses it a little further
 on and must end there, so if it stayed where it enters just below, the
@@ -2496,6 +2505,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_past_its_walls_end_goes_on_to_the_hip_it_shares_with_the_plane_beside_it`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_of_a_wing_above_the_ridge_goes_on_to_its_hip_with_the_houses_far_plane`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_beside_a_valley_that_comes_out_on_its_wall_line_is_not_decided`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_band_and_the_plane_beside_it_go_on_wherever_the_foot_of_their_hip_stands`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_in_the_place_of_a_bays_side_is_counted_once`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_beyond_a_hip_and_a_half_hip_in_its_overhang_agree_with_the_oracle`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_bay_under_the_overhang_beside_it_has_its_own_roof`

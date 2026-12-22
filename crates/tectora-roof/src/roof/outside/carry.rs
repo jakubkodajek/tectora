@@ -132,7 +132,7 @@ pub(super) fn built(groups: &[Group], lead: &[usize]) -> Result<Built, RoofError
     let (gables, by_faces, crossing) = gable_cells(groups, &w, &runs)?;
     let mut cs = cells(groups, &runs, &by_faces);
     cs.extend(gables);
-    let (bands, beside_valley) = carry_cells(groups, &w, &runs, &cs)?;
+    let (bands, beside_valley) = carry_cells(groups, &w, &runs, &mut cs)?;
     cs.extend(bands);
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
     let carries = carried(groups, &w);
