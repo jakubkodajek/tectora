@@ -840,7 +840,7 @@ pub fn no_eave_wall(part: &RoofPart) -> Option<RoofWarning> {
 /// Whether wall `j`, the wall after wall `i` of `part`, runs on in line
 /// with it as the core takes two neighbouring walls for one line when it
 /// merges them (`dcore::s1::merge`): the direction of wall `i` is parallel
-/// (`dcore::num::par`, normalised components within VALUE_EPS, about 0.6°
+/// ([`same_way`], normalised components within VALUE_EPS, about 0.6°
 /// to 0.8° depending on the walls' bearing) to both the direction of wall
 /// `j` and the line from wall `i`'s start to wall `j`'s end. Unlike the
 /// core, a wall folding back (opposite direction) is not in line: there
@@ -848,20 +848,44 @@ pub fn no_eave_wall(part: &RoofPart) -> Option<RoofWarning> {
 /// coordinates as floats; the directions here are differences taken in
 /// doubles, which differ from the core's by far less than the tolerance.
 pub fn runs_on(part: &RoofPart, i: usize, j: usize) -> bool {
-    use crate::dcore::num::{Tol, V3, par};
     let edges = &part.edges;
     let n = edges.len();
     if i >= n || j >= n {
         return false;
     }
-    let v = |a: Point2, b: Point2| -> V3 { [(b.x - a.x) as f32, (b.y - a.y) as f32, 0.0] };
+    let v = |a: Point2, b: Point2| [(b.x - a.x) as f32, (b.y - a.y) as f32];
     let (si, sj, ej) = (edges[i].start, edges[j].start, edges[(j + 1) % n].start);
     let (d1, d2, d3) = (v(si, sj), v(si, ej), v(sj, ej));
     if !d1.iter().chain(&d3).all(|c| c.is_finite()) {
         return false;
     }
-    let tol = Tol::default();
-    par(d1, d3, &tol) == 1 && par(d1, d2, &tol) != 0
+    same_way(d1, d3) == 1 && same_way(d1, d2) != 0
+}
+
+/// Two plan directions as DACAD's core compares them, in single precision
+/// (`dcore::num::par` in the plane): 1 the same way, -1 opposite, 0
+/// neither; a direction shorter than the tolerance has none.
+fn same_way(a: [f32; 2], b: [f32; 2]) -> i32 {
+    /// DACAD's VALUE_EPS.
+    const VALUE: f32 = 0.01;
+    let unit = |v: [f32; 2]| {
+        let (x, y) = (f64::from(v[0]), f64::from(v[1]));
+        let l = f64::from((x * x + y * y).sqrt() as f32);
+        if l < f64::from(VALUE) {
+            return [0.0; 2];
+        }
+        [(x / l) as f32, (y / l) as f32]
+    };
+    let (a, b) = (unit(a), unit(b));
+    let near =
+        |s: f32| (0..2).all(|k| (f64::from(s * a[k]) - f64::from(b[k])).abs() < f64::from(VALUE));
+    if near(1.0) {
+        1
+    } else if near(-1.0) {
+        -1
+    } else {
+        0
+    }
 }
 
 /// [`WarningKind::GableInLine`] for the first gable wall of `part` that
@@ -1012,6 +1036,32 @@ pub fn over_cut(geo: &RoofGeometry) -> Option<RoofWarning> {
 mod tests {
     use super::*;
     use crate::model::{DEFAULT_MATERIAL, EdgeDef, Project};
+
+    /// [`same_way`] is the comparison DACAD's core makes when it merges
+    /// walls in line: the same answer over all bearings a tenth of a
+    /// degree apart around the tolerance, both ways, at three lengths, and
+    /// for a wall shorter than the tolerance.
+    #[test]
+    fn two_directions_compare_as_in_the_core() {
+        use crate::dcore::num::{Tol, par};
+        let mut seen = [0; 3];
+        for base in 0..720 {
+            for turn in (-12..=12).chain(1788..=1812) {
+                for len in [0.0099, 0.7, 12.34] {
+                    let v = |deg: f64, l: f64| {
+                        let (s, c) = deg.to_radians().sin_cos();
+                        [(l * c) as f32, (l * s) as f32]
+                    };
+                    let a = v(f64::from(base) * 0.5, len);
+                    let b = v(f64::from(base) * 0.5 + f64::from(turn) * 0.1, 3.0);
+                    let core = par([a[0], a[1], 0.0], [b[0], b[1], 0.0], &Tol::default());
+                    assert_eq!(same_way(a, b), core, "{a:?} {b:?}");
+                    seen[(core + 1) as usize] += 1;
+                }
+            }
+        }
+        assert!(seen.iter().all(|&n| n > 1000), "{seen:?}");
+    }
 
     fn edge(x: f64, y: f64, pitch_deg: f64, eave_height: f64) -> EdgeDef {
         EdgeDef {

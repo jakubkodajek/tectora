@@ -194,8 +194,8 @@ fn nearest_building(
 ) -> Option<usize> {
     let at = d.edges.first().map_or(d.end, |e| e.start);
     among.into_iter().min_by(|&a, &b| {
-        crate::engine::outline_distance(&project.parts[a], at)
-            .total_cmp(&crate::engine::outline_distance(&project.parts[b], at))
+        crate::planar::outline_distance(&project.parts[a], at)
+            .total_cmp(&crate::planar::outline_distance(&project.parts[b], at))
     })
 }
 

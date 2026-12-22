@@ -358,8 +358,8 @@ fn host_box(project: &Project, d: &crate::model::Dormer) -> Vec<crate::geom::Poi
     pts.push(d.end);
     let at = d.edges.first().map_or(d.end, |e| e.start);
     let host = (0..project.parts.len()).min_by(|&a, &b| {
-        crate::engine::outline_distance(&project.parts[a], at)
-            .total_cmp(&crate::engine::outline_distance(&project.parts[b], at))
+        crate::planar::outline_distance(&project.parts[a], at)
+            .total_cmp(&crate::planar::outline_distance(&project.parts[b], at))
     });
     if let Some(k) = host {
         pts.extend(

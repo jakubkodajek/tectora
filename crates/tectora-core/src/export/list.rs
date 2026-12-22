@@ -105,7 +105,7 @@ pub(super) fn sol_value(v: f64) -> f64 {
     if !v.is_finite() || v.abs() > 1e9 {
         return v;
     }
-    f64::from(crate::coresol::num::requantize(v as f32))
+    f64::from(crate::printf::requantize(v as f32))
 }
 
 pub(super) struct ListLine {
@@ -162,19 +162,15 @@ pub(super) fn cut_rows(project: &Project, face: &crate::result::RoofFace, total:
 /// of `face`, m² on the slope, by the plan they share.
 fn object_cuts(project: &Project, face: &crate::result::RoofFace) -> Vec<Cut> {
     use geo::{Area, BooleanOps, MultiPolygon};
-    let outline = MultiPolygon::new(vec![crate::sweep::join::to_geo(&crate::openings::plan(
-        face,
-    ))]);
-    let (up, tan) = crate::openings::slope(face);
+    let outline = MultiPolygon::new(vec![crate::planar::to_geo(&crate::planar::plan(face))]);
+    let (up, tan) = crate::planar::slope(face);
     let sec = (1.0 + tan * tan).sqrt();
     let mut rows = Vec::new();
     for (item, corners) in cutouts(project).into_iter().enumerate() {
         if corners.len() < 3 {
             continue;
         }
-        let cut = outline.intersection(&MultiPolygon::new(vec![crate::sweep::join::to_geo(
-            &corners,
-        )]));
+        let cut = outline.intersection(&MultiPolygon::new(vec![crate::planar::to_geo(&corners)]));
         let a = cut.unsigned_area();
         if a < 1e-9 {
             continue;
@@ -295,15 +291,14 @@ pub fn cutout_deductions(
                     None => {
                         // One row for the whole face: every object cutting
                         // it has no figure of its own.
-                        let outline = MultiPolygon::new(vec![crate::sweep::join::to_geo(
-                            &crate::openings::plan(f),
-                        )]);
+                        let outline =
+                            MultiPolygon::new(vec![crate::planar::to_geo(&crate::planar::plan(f))]);
                         for (i, c) in shapes.iter().enumerate().take(n) {
                             if c.len() >= 3
                                 && outline
-                                    .intersection(&MultiPolygon::new(vec![
-                                        crate::sweep::join::to_geo(c),
-                                    ]))
+                                    .intersection(&MultiPolygon::new(vec![crate::planar::to_geo(
+                                        c,
+                                    )]))
                                     .unsigned_area()
                                     > 1e-9
                             {

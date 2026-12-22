@@ -33,6 +33,7 @@ use crate::geom::{Point2, signed_area};
 use crate::model::{Chimney, Project};
 use crate::modell;
 use crate::openings::{apply_window, inside, inside_spans};
+pub(crate) use crate::planar::outline_distance;
 use crate::result::{CalcError, CalcErrorKind, OpeningKind, RoofGeometry};
 use rd2_write::{DormerHost, Rd2Map, write_rd2_with};
 use sol_result::{NegativeLines, SolResult, SolResultFace, SolResultLine};
@@ -107,25 +108,6 @@ pub fn generate(project: &Project) -> Result<Vec<RoofGeometry>, Failure> {
         }
     }
     Ok(geos)
-}
-
-/// Distance from `q` to the walls of `part` in plan.
-pub(crate) fn outline_distance(part: &crate::model::RoofPart, q: Point2) -> f64 {
-    let o = part.outline();
-    let n = o.len();
-    (0..n)
-        .map(|i| {
-            let (a, b) = (o[i], o[(i + 1) % n]);
-            let (dx, dy) = (b.x - a.x, b.y - a.y);
-            let l2 = dx * dx + dy * dy;
-            let t = if l2 > 0.0 {
-                (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            q.distance(Point2::new(a.x + dx * t, a.y + dy * t))
-        })
-        .fold(f64::INFINITY, f64::min)
 }
 
 /// [`generate`] with every dormer's host known.

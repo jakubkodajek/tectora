@@ -18,7 +18,7 @@ use super::probe::host_height_at;
 use super::transform::{ItemKind, ItemRef};
 use crate::geom::Point2;
 use crate::model::Project;
-use crate::openings::window_outline;
+use crate::planar::window_outline;
 use crate::result::RoofGeometry;
 
 /// A chimney's top above the roof: on its upper side (the top minus the

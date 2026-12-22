@@ -159,8 +159,8 @@ pub(super) fn manual_faces_crossing(
         .filter_map(|(i, f)| {
             let at = f.points[0];
             let part = (0..parts).min_by(|&a, &b| {
-                crate::engine::outline_distance(&project.parts[a], at)
-                    .total_cmp(&crate::engine::outline_distance(&project.parts[b], at))
+                crate::planar::outline_distance(&project.parts[a], at)
+                    .total_cmp(&crate::planar::outline_distance(&project.parts[b], at))
             })?;
             Some((
                 part,
@@ -184,8 +184,8 @@ pub(super) fn manual_faces_too_few(project: &crate::Project) -> Vec<(Option<usiz
             let part = match f.points.first() {
                 Some(&at) if at.x.is_finite() && at.y.is_finite() => (0..project.parts.len())
                     .min_by(|&a, &b| {
-                        crate::engine::outline_distance(&project.parts[a], at)
-                            .total_cmp(&crate::engine::outline_distance(&project.parts[b], at))
+                        crate::planar::outline_distance(&project.parts[a], at)
+                            .total_cmp(&crate::planar::outline_distance(&project.parts[b], at))
                     }),
                 _ => (!project.parts.is_empty()).then_some(0),
             };

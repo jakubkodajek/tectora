@@ -20,10 +20,12 @@ use geo::{Area, BooleanOps, MultiPolygon};
 
 use crate::geom::{Point2, signed_area};
 use crate::model::{Chimney, Project, RoofWindow};
+use crate::planar::to_geo;
+pub use crate::planar::window_outline;
+pub(crate) use crate::planar::{inside, lerp3, plan, slope, window_face};
 use crate::result::{
     LineKind, Opening, OpeningKind, RoofFace, RoofGeometry, RoofLine, VergeSide, WindowCut,
 };
-use crate::sweep::join::to_geo;
 
 pub use crate::calc::{
     core_runs, departure_runs, generate_project, measured_wall_area, retry, wall_area,
@@ -126,7 +128,7 @@ pub fn dacad_convex(corners: &[Point2]) -> bool {
 /// roof's overhang). Under a dormer face the host's lines stay (R1_0398
 /// variants).
 fn drop_covered_lines(geo: &mut RoofGeometry) {
-    use crate::sweep::join::Plane;
+    use crate::planar::Plane;
     let faces: Vec<(Vec<Point2>, Plane, bool)> = geo
         .faces
         .iter()
@@ -327,51 +329,8 @@ fn split_verges_at_knicks(lines: &mut Vec<RoofLine>) {
     *lines = out;
 }
 
-/// Plan outline of a face.
-pub(crate) fn plan(face: &RoofFace) -> Vec<Point2> {
-    face.polygon
-        .iter()
-        .map(|p| Point2::new(p[0], p[1]))
-        .collect()
-}
-
-/// Unit uphill direction in plan and `tan(pitch)` of a face's plane.
-pub(crate) fn slope(face: &RoofFace) -> (Point2, f64) {
-    let (mut nx, mut ny, mut nz) = (0.0, 0.0, 0.0);
-    let poly = &face.polygon;
-    for i in 0..poly.len() {
-        let (a, b) = (poly[i], poly[(i + 1) % poly.len()]);
-        nx += (a[1] - b[1]) * (a[2] + b[2]);
-        ny += (a[2] - b[2]) * (a[0] + b[0]);
-        nz += (a[0] - b[0]) * (a[1] + b[1]);
-    }
-    if nz < 0.0 {
-        (nx, ny, nz) = (-nx, -ny, -nz);
-    }
-    let h = nx.hypot(ny);
-    if h < TOL || nz < TOL {
-        return (Point2::new(0.0, 0.0), 0.0);
-    }
-    (Point2::new(-nx / h, -ny / h), h / nz)
-}
-
 pub(crate) fn dist3_(a: [f64; 3], b: [f64; 3]) -> f64 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
-}
-
-pub(crate) fn inside(poly: &[Point2], p: Point2) -> bool {
-    let mut c = false;
-    let n = poly.len();
-    for i in 0..n {
-        let (a, b) = (poly[i], poly[(i + 1) % n]);
-        if (a.y > p.y) != (b.y > p.y) {
-            let x = a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y);
-            if p.x < x {
-                c = !c;
-            }
-        }
-    }
-    c
 }
 
 /// The window's corner lies on the face's boundary at the eave; test a
@@ -394,79 +353,6 @@ pub(crate) fn apply_window(geos: &mut [RoofGeometry], w: &RoofWindow) {
             height: w.height,
         });
     }
-}
-
-/// A roof window's outline in plan: `width` level along the face it sits
-/// on and `height` up its slope (shortened by the pitch in plan), from the
-/// lower left corner `(x, y)`. As the editor draws it; a window on no face
-/// is drawn as if on a level roof.
-pub fn window_outline(geos: &[RoofGeometry], w: &RoofWindow) -> Vec<Point2> {
-    let (up, tan) = window_face(geos, w)
-        .and_then(|(g, k)| geos.get(g)?.faces.get(k))
-        .map(slope)
-        .filter(|(up, _)| up.x.hypot(up.y) > 0.5)
-        .unwrap_or((Point2::new(0.0, 1.0), 0.0));
-    let along = Point2::new(up.y, -up.x);
-    let h = w.height / (1.0 + tan * tan).sqrt();
-    let at =
-        |s: f64, t: f64| Point2::new(w.x + along.x * s + up.x * t, w.y + along.y * s + up.y * t);
-    vec![at(0.0, 0.0), at(w.width, 0.0), at(w.width, h), at(0.0, h)]
-}
-
-/// The face a window sits on: (geometry, face) of the first face that
-/// holds a point just inside the window's corner or, where the corner lies
-/// exactly on a ridge, hip or valley so that no face does, of the first
-/// face whose outline holds the corner itself.
-///
-/// DACAD keeps each window under the wall whose face it was placed on and
-/// always takes its full width × height off that face, also where the
-/// window lies across a line or on another face in plan (DACAD runs P2b and
-/// a window record moved onto the opposite face, 2026-11-10). So a window
-/// on the roof is never left out just because its corner is on a line.
-pub(crate) fn window_face(geos: &[RoofGeometry], w: &RoofWindow) -> Option<(usize, usize)> {
-    for (g, geo) in geos.iter().enumerate() {
-        let hit = geo.faces.iter().position(|face| {
-            let (up, _) = slope(face);
-            let along = Point2::new(up.y, -up.x);
-            let probe = |s: f64| {
-                Point2::new(
-                    w.x + 1e-4 * up.x + s * 1e-4 * along.x,
-                    w.y + 1e-4 * up.y + s * 1e-4 * along.y,
-                )
-            };
-            let poly = plan(face);
-            inside(&poly, probe(1.0)) || inside(&poly, probe(-1.0))
-        });
-        if let Some(k) = hit {
-            return Some((g, k));
-        }
-    }
-    let corner = Point2::new(w.x, w.y);
-    geos.iter().enumerate().find_map(|(g, geo)| {
-        geo.faces
-            .iter()
-            .position(|face| on_or_inside(&plan(face), corner, 1e-4))
-            .map(|k| (g, k))
-    })
-}
-
-/// Whether `p` lies inside the polygon or within `eps` of its outline.
-pub(crate) fn on_or_inside(poly: &[Point2], p: Point2, eps: f64) -> bool {
-    if inside(poly, p) {
-        return true;
-    }
-    let n = poly.len();
-    (0..n).any(|i| {
-        let (a, b) = (poly[i], poly[(i + 1) % n]);
-        let (dx, dy) = (b.x - a.x, b.y - a.y);
-        let len2 = dx * dx + dy * dy;
-        let t = if len2 > 0.0 {
-            (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        (p.x - a.x - t * dx).hypot(p.y - a.y - t * dy) <= eps
-    })
 }
 
 /// Sutherland–Hodgman: `subject` clipped by the convex CCW polygon `clip`.
@@ -537,14 +423,6 @@ pub(crate) fn onto(l: &RoofLine, p: [f64; 3]) -> [f64; 3] {
     }
     let t = ((p[0] - l.a[0]) * ab[0] + (p[1] - l.a[1]) * ab[1] + (p[2] - l.a[2]) * ab[2]) / l2;
     lerp3(l.a, l.b, t)
-}
-
-pub(crate) fn lerp3(a: [f64; 3], b: [f64; 3], t: f64) -> [f64; 3] {
-    [
-        a[0] + t * (b[0] - a[0]),
-        a[1] + t * (b[1] - a[1]),
-        a[2] + t * (b[2] - a[2]),
-    ]
 }
 
 /// Height of a face's plane at a plan point.

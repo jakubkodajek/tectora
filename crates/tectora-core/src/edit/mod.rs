@@ -306,7 +306,7 @@ pub fn check_windows(project: &Project) -> Result<(), OversizeWindow> {
     bare.windows.clear();
     let mut geos = crate::calc::generate_project(&bare);
     for (index, w) in project.windows.iter().enumerate() {
-        let Some((g, k)) = crate::openings::window_face(&geos, w) else {
+        let Some((g, k)) = crate::planar::window_face(&geos, w) else {
             continue;
         };
         let area = w.width * w.height;

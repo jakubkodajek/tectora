@@ -358,7 +358,7 @@ fn covered(polys: &[Vec<Point2>], a: [f64; 3], b: [f64; 3]) -> f64 {
             let m = (s[0] + s[1]) / 2.0;
             let at = Point2::new(pa.x + m * d.x, pa.y + m * d.y);
             polys.iter().any(|poly| {
-                crate::openings::inside(poly, at) || crate::sweep::join::near_boundary(poly, at, ON)
+                crate::planar::inside(poly, at) || crate::planar::near_boundary(poly, at, ON)
             })
         })
         .map(|s| s[1] - s[0])

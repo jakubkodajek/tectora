@@ -18,11 +18,12 @@
 //!
 //! Where two roofs coincide, the one of the earlier building is kept.
 
-use geo::{Area, BooleanOps, Coord, LineString, MultiPolygon, Polygon};
+use geo::{Area, BooleanOps, MultiPolygon};
 
-use crate::geom::{Point2, signed_area};
+use crate::geom::Point2;
 use crate::model::RoofPart;
-use crate::openings::{inside, lerp3, plan, slope};
+use crate::openings::{inside, lerp3, plan};
+pub(crate) use crate::planar::{Plane, from_geo, near_boundary, to_geo};
 use crate::result::{LineKind, RoofFace, RoofGeometry, RoofLine};
 
 pub(crate) const EPS: f64 = 1e-6;
@@ -31,39 +32,6 @@ pub(crate) const EPS: f64 = 1e-6;
 const SNAP: f64 = 5e-3;
 /// Two uphill directions closer than this count as the same (cos).
 const SAME_WAY: f64 = 1.0 - 1e-6;
-
-/// `z = a x + b y + c`.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Plane {
-    pub(crate) a: f64,
-    pub(crate) b: f64,
-    pub(crate) c: f64,
-}
-
-impl Plane {
-    pub(crate) fn of(face: &RoofFace) -> Self {
-        let (up, tan) = slope(face);
-        let o = face.polygon[0];
-        let (a, b) = (up.x * tan, up.y * tan);
-        Plane {
-            a,
-            b,
-            c: o[2] - a * o[0] - b * o[1],
-        }
-    }
-
-    pub(crate) fn z(&self, p: Point2) -> f64 {
-        self.a * p.x + self.b * p.y + self.c
-    }
-
-    pub(crate) fn sec(&self) -> f64 {
-        (1.0 + self.a * self.a + self.b * self.b).sqrt()
-    }
-
-    pub(crate) fn same(&self, o: &Plane) -> bool {
-        (self.a - o.a).abs() < EPS && (self.b - o.b).abs() < EPS && (self.c - o.c).abs() < EPS
-    }
-}
 
 /// One building as generated on its own.
 struct Building {
@@ -87,21 +55,6 @@ impl Building {
             .find(|(poly, _)| covers(poly, p))
             .map(|(_, pl)| *pl)
     }
-}
-
-pub(crate) fn near_boundary(poly: &[Point2], p: Point2, tol: f64) -> bool {
-    let n = poly.len();
-    crate::work::tick(n);
-    (0..n).any(|i| {
-        let (a, b) = (poly[i], poly[(i + 1) % n]);
-        let (dx, dy) = (b.x - a.x, b.y - a.y);
-        let len2 = dx * dx + dy * dy;
-        if len2 < 1e-18 {
-            return a.distance(p) < tol;
-        }
-        let t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0);
-        Point2::new(a.x + t * dx, a.y + t * dy).distance(p) < tol
-    })
 }
 
 pub(crate) fn covers(poly: &[Point2], p: Point2) -> bool {
@@ -131,28 +84,6 @@ fn hides(j: usize, b: &Building, i: usize, p: Point2, z: f64) -> bool {
         // Inside the walls the roof always covers; be safe.
         None => false,
     }
-}
-
-pub(crate) fn to_geo(poly: &[Point2]) -> Polygon<f64> {
-    let mut pts: Vec<Coord<f64>> = poly.iter().map(|p| Coord { x: p.x, y: p.y }).collect();
-    if let Some(&f) = pts.first() {
-        pts.push(f);
-    }
-    Polygon::new(LineString::new(pts), vec![])
-}
-
-pub(crate) fn from_geo(poly: &Polygon<f64>) -> Vec<Point2> {
-    let mut pts: Vec<Point2> = poly
-        .exterior()
-        .0
-        .iter()
-        .map(|c| Point2::new(c.x, c.y))
-        .collect();
-    pts.pop();
-    if signed_area(&pts) < 0.0 {
-        pts.reverse();
-    }
-    pts
 }
 
 /// The half-plane `a x + b y + c > 0` as a big convex polygon.

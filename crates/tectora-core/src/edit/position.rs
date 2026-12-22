@@ -14,7 +14,7 @@
 //! - The face's frame: `up` is the plan direction the face rises in,
 //!   `along` the level direction along its eave (to the right when looking
 //!   up the slope from the eave, as a roof window's width runs:
-//!   [`crate::openings::window_outline`]).
+//!   [`crate::planar::window_outline`]).
 //! - From the eave: from the lowest edge of the face (the eave line at the
 //!   overhang, or a pitch break below a mansard face) up to the lowest point
 //!   of the object, measured along the slope; the plan distance is given too.
@@ -30,7 +30,7 @@ use serde::Serialize;
 use super::transform::{ItemKind, ItemRef, follow_roof};
 use crate::geom::Point2;
 use crate::model::Project;
-use crate::openings::{slope, window_outline};
+use crate::planar::{slope, window_outline};
 use crate::result::RoofGeometry;
 
 /// An object's place on its roof face (see the module). Lengths in m.

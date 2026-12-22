@@ -9,7 +9,7 @@ use crate::calc::Engine;
 use crate::check::{RoofWarning, WarningKind};
 use crate::geom::Point2;
 use crate::model::{Dormer, Project};
-use crate::openings::inside;
+use crate::planar::inside;
 use crate::result::{CalcError, CalcErrorKind, RoofGeometry};
 
 use super::dormer::{host_probe, named_wall};

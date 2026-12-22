@@ -121,8 +121,8 @@ pub(super) fn nearest_part(
 ) -> Option<usize> {
     let parts = project.parts.len().min(geos.len());
     (0..parts).min_by(|&a, &b| {
-        crate::engine::outline_distance(&project.parts[a], at)
-            .total_cmp(&crate::engine::outline_distance(&project.parts[b], at))
+        crate::planar::outline_distance(&project.parts[a], at)
+            .total_cmp(&crate::planar::outline_distance(&project.parts[b], at))
     })
 }
 
@@ -154,8 +154,8 @@ pub(super) fn off_roof_objects(
     };
     let nearest = |q: Point2| {
         (0..project.parts.len().min(geos.len())).min_by(|&a, &b| {
-            crate::engine::outline_distance(&project.parts[a], q)
-                .total_cmp(&crate::engine::outline_distance(&project.parts[b], q))
+            crate::planar::outline_distance(&project.parts[a], q)
+                .total_cmp(&crate::planar::outline_distance(&project.parts[b], q))
         })
     };
     // An object inside the walls of a building that failed belongs to that
@@ -184,7 +184,7 @@ pub(super) fn off_roof_objects(
         }
     };
     for (i, w) in project.windows.iter().enumerate() {
-        if crate::openings::window_face(geos, w).is_none() {
+        if crate::planar::window_face(geos, w).is_none() {
             report(WarningKind::WindowOffRoof, i, Point2::new(w.x, w.y));
         }
     }
@@ -250,7 +250,7 @@ pub fn overlapping_objects(
         .map(plan)
         .collect();
     for w in &project.windows {
-        let outline = crate::openings::window_outline(geos, w);
+        let outline = crate::planar::window_outline(geos, w);
         let n = outline.len().max(1) as f64;
         let mid = Point2::new(
             outline.iter().map(|p| p.x).sum::<f64>() / n,
@@ -351,8 +351,8 @@ pub fn overlapping_objects(
                 continue;
             };
             let near = (0..pairs.len()).min_by(|&a, &b| {
-                crate::engine::outline_distance(&project.parts[a], at)
-                    .total_cmp(&crate::engine::outline_distance(&project.parts[b], at))
+                crate::planar::outline_distance(&project.parts[a], at)
+                    .total_cmp(&crate::planar::outline_distance(&project.parts[b], at))
             });
             if let Some(k) = near {
                 pairs[k] += 1;

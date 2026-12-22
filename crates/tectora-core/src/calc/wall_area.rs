@@ -4,7 +4,7 @@ use super::departure::{depart, only_part, without_objects};
 use super::{Engine, cleaned, generate_project, with_tower_shafts};
 use crate::geom::Point2;
 use crate::model::{Project, RoofPart};
-use crate::openings::{inside, plan};
+use crate::planar::{inside, plan};
 use crate::result::RoofGeometry;
 
 /// The wall area of the project (DACAD's `Stena` group): every roof that
@@ -86,7 +86,7 @@ fn port_wall_area_alone(one: &Project) -> Option<f64> {
 /// Equal to the wall stage's area within 1e-3 m² on the catalogue roofs
 /// (test `the_measured_wall_area_is_the_wall_stages`).
 pub(crate) fn wall_area_under(part: &RoofPart, geo: &RoofGeometry) -> Option<f64> {
-    use crate::sweep::join::Plane;
+    use crate::planar::Plane;
     type P3 = [f64; 3];
     /// The wall stage's point tolerance, m.
     const T: f64 = 0.01;
@@ -150,9 +150,8 @@ pub(crate) fn wall_area_under(part: &RoofPart, geo: &RoofGeometry) -> Option<f64
         }
         out
     };
-    let on_or_in = |poly: &[Point2], p: Point2| {
-        inside(poly, p) || crate::sweep::join::near_boundary(poly, p, T)
-    };
+    let on_or_in =
+        |poly: &[Point2], p: Point2| inside(poly, p) || crate::planar::near_boundary(poly, p, T);
     // Walks wall `k`'s list against face `j`, adding the stretches inside
     // the face to `segs`; false when a stretch of the wall is not inside.
     let walk = |segs: &mut Vec<(P3, P3)>, j: usize, list: &[(Point2, u8)]| -> bool {
@@ -253,7 +252,7 @@ pub(crate) fn wall_area_under(part: &RoofPart, geo: &RoofGeometry) -> Option<f64
             let mid = at(stop / 2.0);
             let free = !claimed
                 .iter()
-                .any(|&(p, q)| crate::sweep::join::near_boundary(&[p, q], mid, T));
+                .any(|&(p, q)| crate::planar::near_boundary(&[p, q], mid, T));
             if on_or_in(poly, mid) && free {
                 claimed.push((end, at(stop)));
                 if end == b {
