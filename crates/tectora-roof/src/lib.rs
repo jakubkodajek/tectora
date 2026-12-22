@@ -20,6 +20,7 @@ mod join;
 mod overlap;
 pub mod predicates;
 mod profile;
+mod refusal;
 mod roof;
 mod sweep;
 pub mod work;
@@ -34,7 +35,12 @@ pub use join::{
 };
 pub use predicates::V2;
 pub use profile::{Knot, Profile};
-pub use roof::{
-    Face, Line, LineKind, Path, Roof, RoofError, Upright, Wall, outside_out_of_scope,
-    outside_pieces, roof, roof_with,
-};
+pub use refusal::Refusal;
+pub use roof::{Face, Line, LineKind, Roof, RoofError, Upright, Wall, roof};
+
+/// Hooks for the kernel's tests: the roof along a chosen construction and
+/// the pieces of the direct construction outside the walls (`MODEL-017`).
+#[doc(hidden)]
+pub mod testing {
+    pub use crate::roof::{OutsidePiece, Path, outside_out_of_scope, outside_pieces, roof_with};
+}

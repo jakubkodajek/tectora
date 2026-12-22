@@ -2,6 +2,7 @@
 //! (MODEL-003), the faces and lines, and the self-check every result must
 //! pass before it is returned (MODEL-014).
 
+use crate::Refusal;
 use crate::faces::{area3, outlines, plan_area, union};
 use crate::geom::boxes::{apart, boxed};
 use crate::geom::grid::Cells;
@@ -205,7 +206,7 @@ pub enum RoofError {
     /// (MODEL-015).
     Courtyard,
     /// Outside the model, by name (MODEL-015).
-    NotCovered(&'static str),
+    NotCovered(Refusal),
     /// No wall carries a roof plane.
     NoPlanes,
     /// The planes never close the roof.
@@ -268,11 +269,13 @@ fn band_across_a_gable(walls: &[Wall]) -> bool {
 /// the refusals the direct construction answers (`MODEL-017`, first
 /// switch).
 fn geometric(e: &RoofError) -> bool {
-    matches!(e, RoofError::NotCovered(s) if [ABOVE, ENDS, BARE].contains(s))
+    matches!(
+        e,
+        RoofError::NotCovered(Refusal::Above | Refusal::Ends | Refusal::Bare)
+    )
 }
 
 /// How [`roof_with`] builds the roof outside the walls.
-#[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Path {
     /// The sweeps alone.
@@ -289,7 +292,6 @@ pub enum Path {
 
 /// The roof of `walls` built along `path`. `roof()` is `Path::Sweep`, and
 /// `Path::Direct` where the sweeps refuse a roof in its scope.
-#[doc(hidden)]
 pub fn roof_with(walls: &[Wall], path: Path) -> Result<Roof, RoofError> {
     let from = |w: &[Wall]| match path {
         Path::Sweep => roof_from(w),
@@ -335,14 +337,12 @@ pub fn roof_with(walls: &[Wall], path: Path) -> Result<Roof, RoofError> {
 }
 
 /// A piece outside the walls: lead wall, profile segment, plan.
-#[doc(hidden)]
 pub type OutsidePiece = (usize, usize, Vec<V2>);
 
 /// The pieces of the roof outside the walls as `MODEL-017` defines them,
 /// for a roof in the scope of the direct construction: (lead wall, profile
 /// segment, plan) of each convex piece; `None` for a roof out of scope.
 /// For tests.
-#[doc(hidden)]
 pub fn outside_pieces(walls: &[Wall]) -> Result<Option<Vec<OutsidePiece>>, RoofError> {
     let (groups, lead) = groups(walls)?;
     if !outside::direct_scope(&groups) {
@@ -360,7 +360,6 @@ pub fn outside_pieces(walls: &[Wall]) -> Result<Option<Vec<OutsidePiece>>, RoofE
 /// Why `walls` are out of the scope of the direct construction
 /// (`MODEL-017`, scope of the first switch): the first condition they
 /// fail; `None` for a roof in scope. For tests.
-#[doc(hidden)]
 pub fn outside_out_of_scope(walls: &[Wall]) -> Result<Option<&'static str>, RoofError> {
     let (groups, _) = groups(walls)?;
     Ok(outside::out_of_scope(&groups))

@@ -3,10 +3,6 @@
 
 use super::*;
 
-/// The refusal of a roof that a wall's own plane does not bound over its
-/// wall line (MODEL-017).
-pub const ABOVE: &str = "the roof is above a wall's own plane over its wall line";
-
 /// The plan gradient of a face's plane: how much it rises per metre in x
 /// and in y. `None` for a face upright in plan.
 pub(super) fn gradient(poly: &[[f64; 3]]) -> Option<V2> {

@@ -51,7 +51,7 @@ pub(super) fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {
             roof_without(g, &lead, 2).and_then(|r| {
                 match above_its_wall_line(g, &r, passed).is_empty() {
                     true => Ok(r),
-                    false => Err(RoofError::NotCovered(ABOVE)),
+                    false => Err(RoofError::NotCovered(Refusal::Above)),
                 }
             })
         };
@@ -74,7 +74,7 @@ pub(super) fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {
                         .all(|w| known.contains(w))
                     {
                         true => Ok(r),
-                        false => Err(RoofError::NotCovered(ABOVE)),
+                        false => Err(RoofError::NotCovered(Refusal::Above)),
                     }
                 })
             };
@@ -109,7 +109,7 @@ pub(super) fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {
     };
     let roof = out?;
     if !above_its_wall_line(&groups, &roof, false).is_empty() {
-        return Err(RoofError::NotCovered(ABOVE));
+        return Err(RoofError::NotCovered(Refusal::Above));
     }
     Ok(roof)
 }
@@ -169,7 +169,7 @@ pub(super) fn roof_without(groups: &[Group], lead: &[usize], reach: u8) -> Resul
                     for &(o, _) in &good {
                         let Some((profile, start, _)) = now[o].profile.delayed(now[o].overhang)
                         else {
-                            return Err(RoofError::NotCovered(BARE));
+                            return Err(RoofError::NotCovered(Refusal::Bare));
                         };
                         now[o].profile = profile;
                         now[o].overhang = 0.0;
@@ -177,7 +177,7 @@ pub(super) fn roof_without(groups: &[Group], lead: &[usize], reach: u8) -> Resul
                     }
                     continue 'again;
                 }
-                return Err(RoofError::NotCovered(BARE));
+                return Err(RoofError::NotCovered(Refusal::Bare));
             }
             roof.without_overhang = without.iter().map(|(g, _)| now[*g].lead).collect();
             roof.without_overhang.sort_unstable();
@@ -186,7 +186,7 @@ pub(super) fn roof_without(groups: &[Group], lead: &[usize], reach: u8) -> Resul
         for g in bare {
             // The same plane, from over the wall line.
             let Some((profile, start, _)) = now[g].profile.delayed(now[g].overhang) else {
-                return Err(RoofError::NotCovered(BARE));
+                return Err(RoofError::NotCovered(Refusal::Bare));
             };
             now[g].profile = profile;
             now[g].overhang = 0.0;

@@ -104,7 +104,7 @@ pub(super) fn one_gable(walls: &[Wall]) -> Vec<Wall> {
 }
 
 /// The refusal of an outline whose walls cross or touch (MODEL-002).
-pub const CROSSES: &str = "the walls cross or touch each other";
+const CROSSES: &str = "the walls cross or touch each other";
 
 /// Whether two walls with length that are not next to each other along
 /// the outline (walls without length between them do not count) cross or

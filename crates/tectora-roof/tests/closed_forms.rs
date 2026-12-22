@@ -2075,7 +2075,7 @@ fn a_wall_that_leans_outward_is_refused_where_the_sweep_cannot_follow_it() {
     use tectora_roof::{Knot, Profile, RoofError, Wall, roof};
     let k = |z, slope| Knot { z, slope };
     let refused = |what: &str, ws: &[Wall], want: &str| match roof(ws) {
-        Err(RoofError::NotCovered(why)) => assert!(why.contains(want), "{what}: {why}"),
+        Err(RoofError::NotCovered(why)) => assert!(why.text().contains(want), "{what}: {why}"),
         other => panic!("{what}: {:?}", other.map(|r| r.area())),
     };
     let e = || (eave(45.0, 3.0), 0.0);
@@ -2200,7 +2200,7 @@ fn a_leaning_face_in_the_overhang_of_a_higher_eave_is_refused() {
         ];
         match build(&pts, &defs) {
             Err(RoofError::NotCovered(why)) => assert_eq!(
-                why,
+                why.text(),
                 "a wall leaning outward on a roof with a lower roof under an overhang"
             ),
             other => panic!("eave {e}: {:?}", other.map(|r| r.area())),

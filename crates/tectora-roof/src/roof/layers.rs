@@ -39,7 +39,7 @@ pub(super) fn roof_of(
             g.back == u.back && (!g.back || (!leans(g) && (g.level - u.level).abs() <= LEVEL_EPS))
         });
         if !same {
-            return Err(RoofError::NotCovered(LEANS_UNDER));
+            return Err(RoofError::NotCovered(Refusal::LeansUnder));
         }
     }
     // The roof with every wall on its eave line.
@@ -297,7 +297,7 @@ pub(super) fn roof_of(
                 .filter(|&&i| has_face(over, &groups[i])),
         );
         if bare.len() > found {
-            return Err(RoofError::NotCovered(BARE));
+            return Err(RoofError::NotCovered(Refusal::Bare));
         }
         let own: Vec<usize> = groups
             .iter()
@@ -416,7 +416,7 @@ pub(super) fn roof_of(
     // must be the ones the planes lie over each other at.
     let leant: f64 = roof.uprights.iter().map(|u| plan_area(&u.polygon)).sum();
     if (leant + over_leaning).abs() > AREA_EPS * cover.abs().max(1.0) {
-        return Err(RoofError::NotCovered(LEANS_UNDER));
+        return Err(RoofError::NotCovered(Refusal::LeansUnder));
     }
     check(roof, cover + leant)
 }
@@ -899,7 +899,7 @@ pub(super) fn layer(
     if out.asleep.iter().any(|e| must.contains(e)) {
         // The wall never came into the roof: the roof would be one
         // without it.
-        return Err(RoofError::NotCovered(BARE));
+        return Err(RoofError::NotCovered(Refusal::Bare));
     }
     Ok(Layer {
         out,

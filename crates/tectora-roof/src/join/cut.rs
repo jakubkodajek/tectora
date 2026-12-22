@@ -1,6 +1,7 @@
 //! The faces of the joined roof: each face cut by the solids of the
 //! other buildings and by the blocks.
 
+use crate::Refusal;
 use crate::geom::boxes::{apart, boxed, span};
 use crate::geom::lines::stretch;
 use crate::geom::poly::{Poly, Tag, area, clean, clip, common, triangles, without};
@@ -13,8 +14,8 @@ use super::hidden::{Filed, Hiders, Surface, on_a_roof, seen, sheets};
 use super::pairs::{lying_on_each_other, once, one_as_built, side_by_side, without_stretches};
 use super::prepare::{Part, above_host, one_plane_measured_square, overhangs_meet, within};
 use super::strips::{
-    Carry, UNDER_A_LEAN, against_a_block, carried_stretch, level_as_a_whole, onto_the_face_beyond,
-    own_on, without_narrow_strips,
+    Carry, against_a_block, carried_stretch, level_as_a_whole, onto_the_face_beyond, own_on,
+    without_narrow_strips,
 };
 use super::{Block, BlockKind, Building, Joined, JoinedLine, Piece, Strip, Taken};
 
@@ -639,7 +640,7 @@ fn under_leans(
                 .iter()
                 .any(|p| p.part >= houses && met(&plan(&p.polygon)));
             if house || dormer || holes.iter().any(|h| met(h)) {
-                return Err(RoofError::NotCovered(UNDER_A_LEAN));
+                return Err(RoofError::NotCovered(Refusal::UnderALean));
             }
         }
     }

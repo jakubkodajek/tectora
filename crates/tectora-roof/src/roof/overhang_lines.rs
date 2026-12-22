@@ -112,7 +112,7 @@ pub(super) fn together(
     for p in parts {
         let a = signed_area(&p.plan);
         if (overlap::common(&p.plan, outline, None) - a).abs() > tol {
-            return Err(RoofError::NotCovered(ENDS));
+            return Err(RoofError::NotCovered(Refusal::Ends));
         }
         cover += a;
     }
@@ -149,7 +149,7 @@ pub(super) fn together(
                 over(&parts[j], &parts[i])
             };
             if !fine {
-                return Err(RoofError::NotCovered(ENDS));
+                return Err(RoofError::NotCovered(Refusal::Ends));
             }
             // What lies over a leaning face the faces that lean take
             // off again in the roof's own check.
@@ -157,7 +157,7 @@ pub(super) fn together(
                 // Only below the overhangs: the leaning faces of an
                 // overhang's own sweep are not carried into the roof.
                 if parts[i].layer != 0 {
-                    return Err(RoofError::NotCovered(LEANS_UNDER));
+                    return Err(RoofError::NotCovered(Refusal::LeansUnder));
                 }
                 leant += shared;
                 one_sweep.push((i, j));
@@ -186,7 +186,7 @@ pub(super) fn together(
         }
     }
     if (cover - twice - leant + thrice - whole).abs() > tol {
-        return Err(RoofError::NotCovered(ENDS));
+        return Err(RoofError::NotCovered(Refusal::Ends));
     }
     Ok((twice - counted, leant))
 }

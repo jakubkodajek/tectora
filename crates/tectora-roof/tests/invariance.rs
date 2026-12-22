@@ -154,7 +154,7 @@ fn run_defs(
             Err(e) if matches!(name(e), "courtyard" | "open" | "no planes" | "not covered") => {
                 refused += 1;
                 let why = match e {
-                    RoofError::NotCovered(why) => why,
+                    RoofError::NotCovered(why) => why.text(),
                     e => name(e),
                 };
                 *reasons.entry(why).or_insert(0usize) += 1;

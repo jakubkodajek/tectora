@@ -27,7 +27,7 @@ pub(super) fn undecided_here(
     carries: &[Vec<(f64, f64)>],
     runs: &[usize],
     e: &[Vec<Poly>],
-) -> Result<Option<&'static str>, RoofError> {
+) -> Result<Option<Refusal>, RoofError> {
     let free = rule_1(cs, e)?;
     for ((c, f), k) in cs.iter().zip(&free).zip(e) {
         if !matches!(c.kind, Kind::Front | Kind::Corner | Kind::Gable) {
@@ -35,7 +35,7 @@ pub(super) fn undecided_here(
         }
         let dropped = f.iter().map(area).sum::<f64>() - k.iter().map(area).sum::<f64>();
         if dropped > BARE_EPS {
-            return Ok(Some(LEFT_BARE));
+            return Ok(Some(Refusal::LeftBare));
         }
     }
     let m = groups.len();
@@ -44,7 +44,7 @@ pub(super) fn undecided_here(
     };
     for (c, k) in cs.iter().zip(e) {
         if c.kind != Kind::Carry && k.iter().any(|x| area(x) > BARE_EPS) && !run_carries(c.run) {
-            return Ok(Some(NOT_CARRIED));
+            return Ok(Some(Refusal::NotCarried));
         }
     }
     for (c, k) in cs.iter().zip(e) {
@@ -91,7 +91,7 @@ pub(super) fn undecided_here(
                         }
                     }
                     if other && !level {
-                        return Ok(Some(NOT_CARRIED));
+                        return Ok(Some(Refusal::NotCarried));
                     }
                 }
             }
@@ -114,7 +114,7 @@ pub(in crate::roof) fn pieces_of(
     Ok((w, pieces))
 }
 
-pub(super) type Built = (Roof, Vec<Piece>, Vec<(Piece, f64)>, Option<&'static str>);
+pub(super) type Built = (Roof, Vec<Piece>, Vec<(Piece, f64)>, Option<Refusal>);
 
 /// The walls' roof, the pieces outside the walls and the bands carried
 /// over the walls' roof with the eave of the wall whose band each is.
@@ -372,7 +372,7 @@ pub(super) fn carry_cells(
                 }
                 cand.retain(|x| area(x) > POINT_EPS_SQ);
                 if cand.len() > MAX_PIECES {
-                    return Err(RoofError::NotCovered(TOO_MANY));
+                    return Err(RoofError::NotCovered(Refusal::TooMany));
                 }
                 if cand.is_empty() {
                     continue;
@@ -468,7 +468,7 @@ pub(super) fn gable_cells(
                     .and_then(|bs| bs.into_iter().find(|b| one_as_drawn(&b.plane, &fp)))
                     .map(|b| (o, b))
             }) else {
-                return Err(RoofError::NotCovered(GABLE_UNDECIDED));
+                return Err(RoofError::NotCovered(Refusal::GableUndecided));
             };
             // Maximal chains of the face's sides on the wall line.
             let side_on = |k: usize| on(f, plan[k]) && on(f, plan[(k + 1) % n]);
@@ -507,7 +507,7 @@ pub(super) fn gable_cells(
                 let lines = match (reach(prev, p), reach(next, q)) {
                     (Some(p2), Some(q2)) => Some(((p, p2), (q, q2))),
                     _ if hi - lo <= DRAWN_EPS => None,
-                    _ => return Err(RoofError::NotCovered(GABLE_UNDECIDED)),
+                    _ => return Err(RoofError::NotCovered(Refusal::GableUndecided)),
                 };
                 let (lo_line, hi_line) = match lines {
                     Some((pl, ql)) if sp <= sq => (Some(pl), Some(ql)),
@@ -594,11 +594,11 @@ pub(super) fn gable_cells(
         }
         for c in chains.into_iter().chain(kept) {
             let (Some((p, p2)), Some((q, q2))) = (c.lo_line, c.hi_line) else {
-                return Err(RoofError::NotCovered(GABLE_UNDECIDED));
+                return Err(RoofError::NotCovered(Refusal::GableUndecided));
             };
             let inside = |x: V2| f.s(x) >= -POINT_EPS_X16 && f.s(x) <= f.len + POINT_EPS_X16;
             if f.s(p2) >= f.s(q2) || !inside(p2) || !inside(q2) {
-                return Err(RoofError::NotCovered(GABLE_UNDECIDED));
+                return Err(RoofError::NotCovered(Refusal::GableUndecided));
             }
             let mut quad: Poly = [p, q, q2, p2].iter().map(|&x| (x, Tag::Inner)).collect();
             if signed_area(&quad.iter().map(|x| x.0).collect::<Vec<_>>()) < 0.0 {

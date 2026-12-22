@@ -531,7 +531,7 @@ fn join_of<'a>(
         joiner.join(dormers, blocks)
     }
     .map_err(|e| match e {
-        RoofError::NotCovered(what) => OwnError::NotCovered(what),
+        RoofError::NotCovered(what) => OwnError::NotCovered(what.text()),
         e => OwnError::Roof(e),
     })
 }
@@ -644,7 +644,7 @@ fn step_dormers<'a>(
             Ok(())
         })
         .map_err(|e| match e {
-            RoofError::NotCovered(what) => OwnError::NotCovered(what),
+            RoofError::NotCovered(what) => OwnError::NotCovered(what.text()),
             e => OwnError::Roof(e),
         })
 }

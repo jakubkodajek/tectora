@@ -19,6 +19,7 @@ use super::{
     one_as_drawn, one_in_space, one_plane_at_points, share_a_side, side_by_side, swept,
     without_seams, without_stretch,
 };
+use crate::Refusal;
 use crate::geom::boxes::{apart, boxed};
 use crate::geom::lines::stretch;
 use crate::geom::poly::{
@@ -46,34 +47,8 @@ use fixpoint::*;
 use lines::*;
 use scope::*;
 
-/// The refusal of a roof whose two rules outside the walls have more than
-/// one fixpoint (`MODEL-017`, D7).
-pub(crate) const UNDECIDED: &str = "the roof outside the walls is not decided";
-/// The refusal of a roof whose pieces outside the walls would need more
-/// rounds or pieces than the construction allows (`MODEL-017`, D7).
-pub(crate) const TOO_MANY: &str = "the roof outside the walls needs too many pieces";
-/// The refusal of a roof whose pieces and walls are not its eave outline.
-pub(crate) const NOT_OUTLINE: &str = "the roof outside the walls is not one outline";
-
 /// One convex piece outside the walls: group, segment, slope, plane, plan.
 pub(super) type Piece = (usize, usize, f64, Plane, Poly);
-
-/// The refusal of a roof on which rule 2 leaves a piece of a declared
-/// overhang without roof that rule 1 keeps (`MODEL-017`, undecided:
-/// refused).
-pub(crate) const LEFT_BARE: &str =
-    "the roof outside the walls leaves a piece of an overhang without roof";
-/// The refusal of a roof on which a plane is roofed outside the walls that
-/// its walls carry nowhere, or a plane in front of a neighbour ends square
-/// at the end of that neighbour's run with an upright step in the overhang
-/// (`MODEL-017`, undecided: refused).
-pub(crate) const NOT_CARRIED: &str =
-    "the roof outside the walls has a plane its walls do not carry";
-
-/// The refusal of a roof on which the faces continued in front of a gable
-/// cross inside its Front or leave it through an end (`MODEL-017`, in
-/// front of a gable: not decided).
-pub(crate) const GABLE_UNDECIDED: &str = "the roof in front of a gable is not decided";
 
 /// Convex pieces that may lie over each other, as pieces that do not.
 fn disjoint(pieces: &[&Poly]) -> Vec<Poly> {
@@ -124,7 +99,7 @@ pub(super) fn roof_direct(
     );
     let outline = match crate::faces::union(&plans) {
         Some(mut rings) if rings.len() == 1 => rings.swap_remove(0),
-        _ => return Err(RoofError::NotCovered(NOT_OUTLINE)),
+        _ => return Err(RoofError::NotCovered(Refusal::NotOutline)),
     };
     // Under a carried band the walls' roof stays where the band's eave is
     // higher than its wall's (rule 1), and is cut away elsewhere.
@@ -258,8 +233,8 @@ mod tests {
     /// and any other refusal by name, is the answer as it is.
     #[test]
     fn only_a_refusal_for_the_geometry_outside_the_walls_goes_to_the_definition() {
-        use super::super::{ABOVE, BARE, ENDS, geometric};
-        for s in [ABOVE, ENDS, BARE] {
+        use super::super::geometric;
+        for s in [Refusal::Above, Refusal::Ends, Refusal::Bare] {
             assert!(geometric(&RoofError::NotCovered(s)), "{s}");
         }
         for e in [
@@ -274,8 +249,9 @@ mod tests {
             },
             RoofError::Input("not counter-clockwise"),
             RoofError::Internal("x"),
-            RoofError::NotCovered(UNDECIDED),
-            RoofError::NotCovered("a wall stands back beside a courtyard"),
+            RoofError::NotCovered(Refusal::Undecided),
+            RoofError::NotCovered(Refusal::NotCarried),
+            RoofError::NotCovered(Refusal::LeansApart),
         ] {
             assert!(!geometric(&e), "{e:?}");
         }

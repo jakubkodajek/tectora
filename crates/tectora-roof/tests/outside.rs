@@ -250,9 +250,10 @@ fn a_piece_behind_a_neighbours_plane_is_joined_along_its_run() {
 /// takes (`outside_pieces` is `Some`).
 fn direct(name: &str, pts: &[(f64, f64)], defs: &[(Profile, f64)]) -> tectora_roof::Roof {
     let input = walls(pts, defs);
-    let scope = tectora_roof::outside_pieces(&input).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+    let scope =
+        tectora_roof::testing::outside_pieces(&input).unwrap_or_else(|e| panic!("{name}: {e:?}"));
     assert!(scope.is_some(), "{name}: not in the direct scope");
-    tectora_roof::roof_with(&input, tectora_roof::Path::Undecided)
+    tectora_roof::testing::roof_with(&input, tectora_roof::testing::Path::Undecided)
         .unwrap_or_else(|e| panic!("{name}: {e:?}"))
 }
 
@@ -502,7 +503,7 @@ fn a_run_passed_round_an_inside_corner_from_the_definition_from_every_start() {
 #[test]
 fn the_direct_construction_takes_only_the_roofs_of_its_scope() {
     let scope = |pts: &[(f64, f64)], defs: &[(Profile, f64)]| {
-        tectora_roof::outside_pieces(&walls(pts, defs))
+        tectora_roof::testing::outside_pieces(&walls(pts, defs))
             .unwrap()
             .is_some()
     };
@@ -521,7 +522,9 @@ fn the_direct_construction_takes_only_the_roofs_of_its_scope() {
     let mut hh = walls(&r, &g);
     hh[1].profile = eave(80.0, 6.0);
     assert!(
-        tectora_roof::outside_pieces(&hh).unwrap().is_some(),
+        tectora_roof::testing::outside_pieces(&hh)
+            .unwrap()
+            .is_some(),
         "a half-hip"
     );
     let two = [
@@ -1142,7 +1145,7 @@ fn a_front_beside_joined_wraps_from_the_definition_is_joined_across_their_hips()
 #[test]
 fn an_inside_corner_of_two_pitches_is_not_built_from_the_definition() {
     let scope = |pts: &[(f64, f64)], defs: &[(Profile, f64)]| {
-        tectora_roof::outside_pieces(&walls(pts, defs))
+        tectora_roof::testing::outside_pieces(&walls(pts, defs))
             .unwrap()
             .is_some()
     };
@@ -1579,11 +1582,14 @@ fn an_outside_corner_sharper_than_a_right_angle_is_not_built_from_the_definition
     let pts = [(0.0, 0.0), (8.0, 0.0), (6.0, 4.0), (0.0, 4.0)];
     let input = walls(&pts, &plate(&[0.3, 0.2, 0.5, 0.4]));
     assert_eq!(
-        tectora_roof::outside_out_of_scope(&input).unwrap(),
+        tectora_roof::testing::outside_out_of_scope(&input).unwrap(),
         Some("outside corner sharper than a right angle")
     );
     let square = walls(&rect(8.0, 4.0), &plate(&[0.3, 0.2, 0.5, 0.4]));
-    assert_eq!(tectora_roof::outside_out_of_scope(&square).unwrap(), None);
+    assert_eq!(
+        tectora_roof::testing::outside_out_of_scope(&square).unwrap(),
+        None
+    );
 }
 
 /// A plate with an inside corner that is no right angle, `(4,3)` between
@@ -1604,7 +1610,7 @@ fn an_inside_corner_that_is_no_right_angle_is_not_built_from_the_definition() {
     ];
     let input = walls(&pts, &plate(&[0.3, 0.2, 0.5, 0.4, 0.6, 0.3]));
     assert_eq!(
-        tectora_roof::outside_out_of_scope(&input).unwrap(),
+        tectora_roof::testing::outside_out_of_scope(&input).unwrap(),
         Some("inside corner that is no right angle")
     );
 }
@@ -1633,14 +1639,19 @@ fn a_long_comb_from_the_definition_needs_about_the_sweeps_work() {
         .map(|i| [0.3, 0.2, 0.25, 0.1][i % 4])
         .collect();
     let input = walls(&pts, &plate(&over));
-    assert!(tectora_roof::outside_pieces(&input).unwrap().is_some());
+    assert!(
+        tectora_roof::testing::outside_pieces(&input)
+            .unwrap()
+            .is_some()
+    );
     let steps = |path| {
         N.store(0, Ordering::Relaxed);
-        let r = tectora_roof::work::metered(charge, || tectora_roof::roof_with(&input, path));
+        let r =
+            tectora_roof::work::metered(charge, || tectora_roof::testing::roof_with(&input, path));
         (r.unwrap().area(), N.load(Ordering::Relaxed))
     };
-    let (a, sweep) = steps(tectora_roof::Path::Sweep);
-    let (b, direct) = steps(tectora_roof::Path::Direct);
+    let (a, sweep) = steps(tectora_roof::testing::Path::Sweep);
+    let (b, direct) = steps(tectora_roof::testing::Path::Direct);
     assert!((a - b).abs() < 1e-6, "{a} {b}");
     assert!(
         direct as f64 <= 1.5 * sweep as f64,
@@ -1705,7 +1716,7 @@ struct Figures {
 fn switched(name: &str, pts: &[(f64, f64)], over: &[f64], fig: &Figures) {
     use tectora_roof::LineKind::*;
     let input = walls(pts, &plate(over));
-    let swept = tectora_roof::roof_with(&input, tectora_roof::Path::Sweep);
+    let swept = tectora_roof::testing::roof_with(&input, tectora_roof::testing::Path::Sweep);
     assert!(
         matches!(swept, Err(tectora_roof::RoofError::NotCovered(_))),
         "{name}: the sweep gives {:?}",
@@ -1954,20 +1965,20 @@ fn held(name: &str, input: &[tectora_roof::Wall], why: &str, swept: Option<&str>
     let mut rep = Report::default();
     for (pose, ws) in poses(input) {
         let mut c = Case::new(format!("{name} {pose}"));
-        match tectora_roof::roof_with(&ws, tectora_roof::Path::Direct) {
-            Err(tectora_roof::RoofError::NotCovered(s)) if s == why => {}
+        match tectora_roof::testing::roof_with(&ws, tectora_roof::testing::Path::Direct) {
+            Err(tectora_roof::RoofError::NotCovered(s)) if s.text() == why => {}
             other => c
                 .errors
                 .push(format!("direct {:?}", other.map(|r| r.area()))),
         }
-        let sweep = tectora_roof::roof_with(&ws, tectora_roof::Path::Sweep);
+        let sweep = tectora_roof::testing::roof_with(&ws, tectora_roof::testing::Path::Sweep);
         let got = tectora_roof::roof(&ws);
         match (swept, &sweep, &got) {
             (
                 Some(n),
                 Err(tectora_roof::RoofError::NotCovered(s)),
                 Err(tectora_roof::RoofError::NotCovered(t)),
-            ) if *s == n && *t == n => {}
+            ) if s.text() == n && t.text() == n => {}
             (None, Ok(a), Ok(b)) if a == b => {}
             _ => c.errors.push(format!(
                 "sweep {:?}, roof() {:?}",
@@ -2020,7 +2031,8 @@ fn a_roof_whose_overhang_rule_2_leaves_bare_keeps_the_sweeps_refusal() {
         0.4, 2.25, 2.25, 1.0,
     ];
     let input = walls(&pts, &plate(&over));
-    let r = tectora_roof::roof_with(&input, tectora_roof::Path::Undecided).unwrap();
+    let r =
+        tectora_roof::testing::roof_with(&input, tectora_roof::testing::Path::Undecided).unwrap();
     assert!(
         (r.area() - 103.670693).abs() < 1e-6 && (r.under_overhangs - 3.04625).abs() < 1e-6,
         "4/1/265: the definition gives {:.6} {:.6}",
@@ -2115,7 +2127,7 @@ fn one_roof_in_every_pose(name: &str, input: &[tectora_roof::Wall], hip: f64) {
     use tectora_roof::LineKind::*;
     assert!(
         matches!(
-            tectora_roof::roof_with(input, tectora_roof::Path::Sweep),
+            tectora_roof::testing::roof_with(input, tectora_roof::testing::Path::Sweep),
             Err(tectora_roof::RoofError::NotCovered(_))
         ),
         "{name}: the sweep builds it"
@@ -2227,7 +2239,7 @@ fn a_sweep_refusal_by_its_self_check_is_not_answered_from_the_definition() {
     let o = [1.0, 0.0, 2.0, 1.0, 0.75, 0.75, 0.0, 2.25];
     let e: Vec<f64> = (0..8).map(|i| 6.0 - o[i] + 1e-9 * i as f64).collect();
     let input = ring45(&p, &o, &e);
-    let sweep = tectora_roof::roof_with(&input, tectora_roof::Path::Sweep);
+    let sweep = tectora_roof::testing::roof_with(&input, tectora_roof::testing::Path::Sweep);
     assert!(
         matches!(sweep, Err(tectora_roof::RoofError::Unsound { .. })),
         "the sweep gives {sweep:?}"
@@ -2286,14 +2298,14 @@ fn eight_poses(walls: &[tectora_roof::Wall]) -> Vec<(String, Vec<tectora_roof::W
 fn gives_in_every_pose(
     name: &str,
     walls: &[tectora_roof::Wall],
-    path: Option<tectora_roof::Path>,
+    path: Option<tectora_roof::testing::Path>,
     area: f64,
     twice: f64,
     want: &[(&str, f64)],
 ) {
     for (pose, w, mirrored) in eight_poses(walls) {
         let r = match path {
-            Some(path) => tectora_roof::roof_with(&w, path),
+            Some(path) => tectora_roof::testing::roof_with(&w, path),
             None => tectora_roof::roof(&w),
         }
         .unwrap_or_else(|e| panic!("{name}, {pose}, {path:?}: {e:?}"));
@@ -2358,7 +2370,9 @@ fn gables_between_two_eave_heights_from_the_definition_have_the_eave_walls_plane
     ];
     let input = walls(&rect(10.0, 6.0), &defs);
     assert!(
-        tectora_roof::outside_pieces(&input).unwrap().is_some(),
+        tectora_roof::testing::outside_pieces(&input)
+            .unwrap()
+            .is_some(),
         "gables between outside corners are in the direct scope"
     );
     let r2 = 2f64.sqrt();
@@ -2368,7 +2382,10 @@ fn gables_between_two_eave_heights_from_the_definition_have_the_eave_walls_plane
         ("VergeLeft", 7.5 * r2),
         ("VergeRight", 7.5 * r2),
     ];
-    for path in [tectora_roof::Path::Direct, tectora_roof::Path::Sweep] {
+    for path in [
+        tectora_roof::testing::Path::Direct,
+        tectora_roof::testing::Path::Sweep,
+    ] {
         gives_in_every_pose("two gables", &input, Some(path), 83.25 * r2, 0.0, &want);
     }
 }
@@ -2395,7 +2412,9 @@ fn a_gable_with_or_without_overhang_from_the_definition_continues_the_verges() {
         ];
         let input = walls(&rect(10.0, 6.0), &defs);
         assert!(
-            tectora_roof::outside_pieces(&input).unwrap().is_some(),
+            tectora_roof::testing::outside_pieces(&input)
+                .unwrap()
+                .is_some(),
             "east {east}: in the direct scope"
         );
         let want = [
@@ -2404,7 +2423,10 @@ fn a_gable_with_or_without_overhang_from_the_definition_continues_the_verges() {
             ("VergeLeft", 7.0 * r2),
             ("VergeRight", 7.0 * r2),
         ];
-        for path in [tectora_roof::Path::Direct, tectora_roof::Path::Sweep] {
+        for path in [
+            tectora_roof::testing::Path::Direct,
+            tectora_roof::testing::Path::Sweep,
+        ] {
             gives_in_every_pose(
                 &format!("east {east}"),
                 &input,
@@ -2428,10 +2450,13 @@ fn refused_by_the_sweep(
 ) -> Vec<tectora_roof::Wall> {
     let input = walls(pts, defs);
     assert!(
-        tectora_roof::outside_pieces(&input).unwrap().is_some(),
+        tectora_roof::testing::outside_pieces(&input)
+            .unwrap()
+            .is_some(),
         "{name}: in the direct scope"
     );
-    let e = tectora_roof::roof_with(&input, tectora_roof::Path::Sweep).unwrap_err();
+    let e =
+        tectora_roof::testing::roof_with(&input, tectora_roof::testing::Path::Sweep).unwrap_err();
     assert!(
         format!("{e:?}").contains("the overhang of a higher eave ends above a lower roof"),
         "{name}: the sweep gives {e:?}"
@@ -2657,7 +2682,9 @@ fn half_hips_from_the_definition_are_eave_walls_at_their_height() {
     input[1].eave_wall = false;
     input[3].eave_wall = false;
     assert!(
-        tectora_roof::outside_pieces(&input).unwrap().is_some(),
+        tectora_roof::testing::outside_pieces(&input)
+            .unwrap()
+            .is_some(),
         "half-hips are in the direct scope"
     );
     let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
@@ -2668,7 +2695,10 @@ fn half_hips_from_the_definition_are_eave_walls_at_their_height() {
         ("VergeLeft", 5.0 * r2),
         ("VergeRight", 5.0 * r2),
     ];
-    for path in [tectora_roof::Path::Direct, tectora_roof::Path::Sweep] {
+    for path in [
+        tectora_roof::testing::Path::Direct,
+        tectora_roof::testing::Path::Sweep,
+    ] {
         gives_in_every_pose("half-hips", &input, Some(path), 77.0 * r2, 0.0, &want);
     }
 }
@@ -2678,11 +2708,11 @@ fn half_hips_from_the_definition_are_eave_walls_at_their_height() {
 fn none_without_overhang(
     name: &str,
     walls: &[tectora_roof::Wall],
-    path: Option<tectora_roof::Path>,
+    path: Option<tectora_roof::testing::Path>,
 ) {
     for (pose, w, _) in eight_poses(walls) {
         let r = match path {
-            Some(path) => tectora_roof::roof_with(&w, path),
+            Some(path) => tectora_roof::testing::roof_with(&w, path),
             None => tectora_roof::roof(&w),
         }
         .unwrap_or_else(|e| panic!("{name}, {pose}, {path:?}: {e:?}"));
@@ -2729,7 +2759,10 @@ fn a_half_hip_above_the_roof_from_the_definition_keeps_its_overhang() {
             ("VergeLeft", 7.0 * r2),
             ("VergeRight", 7.0 * r2),
         ];
-        for path in [tectora_roof::Path::Direct, tectora_roof::Path::Sweep] {
+        for path in [
+            tectora_roof::testing::Path::Direct,
+            tectora_roof::testing::Path::Sweep,
+        ] {
             let name = format!("half-hips at {h}");
             gives_in_every_pose(&name, &input, Some(path), 77.0 * r2, 0.0, &want);
             none_without_overhang(&name, &input, Some(path));
@@ -2954,7 +2987,8 @@ fn a_half_hip_only_in_its_overhang_is_not_decided_by_the_definition() {
     input[1].eave_wall = false;
     input[3].eave_wall = false;
     for (pose, w, _) in eight_poses(&input) {
-        let e = tectora_roof::roof_with(&w, tectora_roof::Path::Direct).unwrap_err();
+        let e =
+            tectora_roof::testing::roof_with(&w, tectora_roof::testing::Path::Direct).unwrap_err();
         assert!(
             format!("{e:?}")
                 .contains("the roof outside the walls has a plane its walls do not carry"),
@@ -3011,10 +3045,12 @@ fn a_gable_overhang_reaching_the_bands_eave_line_from_the_definition_keeps_the_b
         ];
         let input = walls(&pts, &defs);
         assert!(
-            tectora_roof::outside_pieces(&input).unwrap().is_some(),
+            tectora_roof::testing::outside_pieces(&input)
+                .unwrap()
+                .is_some(),
             "og {og}: in the direct scope"
         );
-        let swept = tectora_roof::roof_with(&input, tectora_roof::Path::Sweep);
+        let swept = tectora_roof::testing::roof_with(&input, tectora_roof::testing::Path::Sweep);
         assert_eq!(
             swept.is_ok(),
             og >= 0.4,

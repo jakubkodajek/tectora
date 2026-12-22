@@ -2,11 +2,6 @@
 
 use super::*;
 
-pub(super) const LEANS_UNDER: &str =
-    "a wall leaning outward on a roof with a lower roof under an overhang";
-pub(super) const ENDS: &str = "the overhang of a higher eave ends above a lower roof";
-pub(super) const BARE: &str = "the overhang of a higher eave has no plane";
-
 /// A piece of the roof's surface while the roof is put together from
 /// several sweeps (MODEL-017).
 pub(super) struct Part {
@@ -290,7 +285,7 @@ pub(super) fn overhangs(
                             .iter()
                             .any(|(q, _)| s.plane.at(*q) - whole.plane.at(*q) > 2.0 * BESIDE_EPS)
                     {
-                        return Err(RoofError::NotCovered(ENDS));
+                        return Err(RoofError::NotCovered(Refusal::Ends));
                     }
                 }
             }

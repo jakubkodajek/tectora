@@ -35,7 +35,7 @@ pub(super) fn rule_1(cells: &[Cell], e: &[Vec<Poly>]) -> Result<Vec<Vec<Poly>>, 
                 pieces = less_where_above(pieces, b, &o.plane, &c.plane);
             }
             if pieces.len() > MAX_PIECES {
-                return Err(RoofError::NotCovered(TOO_MANY));
+                return Err(RoofError::NotCovered(Refusal::TooMany));
             }
         }
         free.push(pieces);
@@ -142,8 +142,8 @@ pub(super) fn fixpoint(
             return Ok(seq.swap_remove(k));
         }
         if k >= 2 && same(&seq[k], &seq[k - 2]) {
-            return Err(RoofError::NotCovered(UNDECIDED));
+            return Err(RoofError::NotCovered(Refusal::Undecided));
         }
     }
-    Err(RoofError::NotCovered(TOO_MANY))
+    Err(RoofError::NotCovered(Refusal::TooMany))
 }

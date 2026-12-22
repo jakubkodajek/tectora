@@ -161,7 +161,7 @@ pub(super) fn kernel_walls(part: &RoofPart) -> Result<(Vec<Wall>, bool), OwnErro
 
 pub(super) fn kernel_roof(walls: &[Wall]) -> Result<Roof, OwnError> {
     tectora_roof::roof(walls).map_err(|e| match e {
-        RoofError::NotCovered(what) => OwnError::NotCovered(what),
+        RoofError::NotCovered(what) => OwnError::NotCovered(what.text()),
         e => OwnError::Roof(e),
     })
 }

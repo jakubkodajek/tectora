@@ -3793,7 +3793,7 @@ fn two_runs_passed_exactly_in_one_line_both_come_in_on_their_wall_line() {
 /// In every pose (drawn, mirrored, turned; from every wall).
 #[test]
 fn a_roof_the_sweep_refuses_is_built_from_the_definition() {
-    use tectora_roof::{Path, roof_with};
+    use tectora_roof::testing::{Path, roof_with};
     let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
     // The outline, its overhangs, the path (`None`: `roof()`), area,
     // twice, and the lines: ridge, hip, valley, eave, wall valley, verges.
@@ -3957,7 +3957,7 @@ fn a_roof_above_a_walls_own_plane_the_definition_leaves_undecided_is_refused() {
             let mut ws = walls(pts, defs);
             ws.rotate_left(start);
             match roof(&ws) {
-                Err(tectora_roof::RoofError::NotCovered(s)) if s == above => {}
+                Err(tectora_roof::RoofError::NotCovered(s)) if s.text() == above => {}
                 Ok(got) => c.eq("area of a roof given", got.area(), 0.0),
                 Err(e) => c.eq(&format!("{e:?}"), 1.0, 0.0),
             }
@@ -4017,7 +4017,9 @@ fn a_roof_above_a_walls_own_plane_is_found_whichever_wall_labels_the_plane() {
             ws.rotate_left(start);
             let got = match roof(&ws) {
                 Ok(got) => format!("built {:.6}", got.area()),
-                Err(tectora_roof::RoofError::NotCovered(s)) if s == above => "above".to_string(),
+                Err(tectora_roof::RoofError::NotCovered(s)) if s.text() == above => {
+                    "above".to_string()
+                }
                 Err(e) => format!("{e:?}"),
             };
             outcomes.push((format!("{hand} from wall {start}"), got));
@@ -5280,7 +5282,7 @@ fn both_sides_of_a_notch_that_come_in_at_one_point_are_one_event_in_every_pose()
     let name = "the overhang of a higher eave has no plane";
     for (pose, r, _, _) in every_pose_of(&pts, &defs) {
         match r {
-            Err(tectora_roof::RoofError::NotCovered(s)) if s == name => {}
+            Err(tectora_roof::RoofError::NotCovered(s)) if s.text() == name => {}
             other => panic!("{pose}: {:?}", other.map(|r| r.area())),
         }
     }
@@ -5395,7 +5397,7 @@ fn the_wall_drawn_first_does_not_decide_the_roof() {
     let name = "the overhang of a higher eave has no plane";
     for (pose, r, _, _) in every_pose(&pts, &over) {
         match r {
-            Err(tectora_roof::RoofError::NotCovered(s)) if s == name => {}
+            Err(tectora_roof::RoofError::NotCovered(s)) if s.text() == name => {}
             other => panic!("{pose}: {:?}", other.map(|r| r.area())),
         }
     }
@@ -5454,7 +5456,7 @@ fn notch_sides_whose_overhangs_pass_each_other_give_one_result_in_every_pose() {
         ];
         for (pose, r, _, _) in every_pose_of(&pts, &defs) {
             match r {
-                Err(tectora_roof::RoofError::NotCovered(s)) if s == name => {}
+                Err(tectora_roof::RoofError::NotCovered(s)) if s.text() == name => {}
                 other => panic!("{west}/{east} {pose}: {:?}", other.map(|r| r.area())),
             }
         }
@@ -5596,7 +5598,7 @@ fn walls_of_one_plane_that_stand_back_on_two_wall_lines_are_two_edges_in_every_p
     let name = "the overhang of a higher eave has no plane";
     for (pose, r, _, _) in every_pose_of(&pts, &defs) {
         match r {
-            Err(tectora_roof::RoofError::NotCovered(s)) if s == name => {}
+            Err(tectora_roof::RoofError::NotCovered(s)) if s.text() == name => {}
             other => panic!("{pose}: {:?}", other.map(|r| r.area())),
         }
     }

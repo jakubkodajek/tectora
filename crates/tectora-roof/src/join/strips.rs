@@ -458,9 +458,6 @@ pub(super) struct Carry {
     pub(super) tag: Tag,
 }
 
-pub(super) const UNDER_A_LEAN: &str =
-    "a dormer, a chimney, an opening or a second building under a wall that leans outward";
-
 /// Names each line of `lines` where two planes meet or a face ends on a
 /// wall (`whole`: its names if it is level and if it is not) as level or
 /// not as the whole line is (MODEL-010): all such lines of one kind (a
