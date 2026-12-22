@@ -1021,10 +1021,22 @@ built (D2, D3). In this scope `roof()` builds the roof from the
 definition wherever the definition decides it (Fable decision 2026-12-22,
 OPEN-008; until then only where the construction of the paragraphs below
 refused it for its geometry outside the walls, and for a bay without its
-bands). Where the definition leaves the roof undecided (above), and
-everywhere outside the scope, the result is that construction's, roof or
-refusal: undecided is no new refusal, and the definition's tentative
-figure is never given (`OPEN-008` lists where the two differ).
+bands). Everywhere outside the scope the result is that
+construction's, roof or refusal. In the scope it is that construction's
+only for two classes of failure of the definition's: where it leaves the
+roof undecided (above: a piece of an overhang left without roof, a plane
+the walls do not carry, a crossing in front of a gable, more than one
+fixpoint), and where the roof it builds fails its own check (cover against
+outline, or no one outline). The first is no new refusal, and the
+definition's tentative figure is never given (`OPEN-008` lists where the
+two differ). In the second a roof is given only where that construction's
+passes its own checks; where both fail, its refusal is. Every other failure
+of the definition's (its bound on pieces, a refusal of the walls' roof, a
+budget used up, a number not finite, an internal contradiction) is named
+and that construction is not asked. The bound of the calculation
+(`MODEL-014`, `work`) runs over both constructions together. On 104,000
+generated roofs the definition fails only by leaving a roof undecided (math
+review own-core-71, MATH-005).
 
 Gate of that switch against 02ea7375. House-like roofs (20,000): 456 have
 another area, 444 more and 12 less (median 0.25 m², largest 5.25), 43
@@ -2452,7 +2464,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_roof_with_a_plane_its_walls_do_not_carry_keeps_the_sweeps_refusal`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_sloping_side_of_a_lower_strip_under_a_higher_plane_is_a_wall_valley`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_on_the_hip_of_a_plane_shared_by_two_parallel_walls_is_named_alike_in_every_pose`
-- Oracle: `crates/tectora-roof/tests/outside.rs::a_sweep_refusal_by_its_self_check_is_not_answered_from_the_definition`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_roof_that_fails_the_self_check_of_both_constructions_is_refused`
 - Oracle: `crates/tectora-roof/tests/outside.rs::gables_between_two_eave_heights_from_the_definition_have_the_eave_walls_planes_in_front`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_gable_with_or_without_overhang_from_the_definition_continues_the_verges`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_gable_fronted_bay_under_a_higher_eave_is_built_from_the_definition`

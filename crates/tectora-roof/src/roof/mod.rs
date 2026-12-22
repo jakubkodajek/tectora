@@ -239,12 +239,31 @@ impl From<SweepError> for RoofError {
 /// direct construction (`MODEL-017`, scope) the roof of the definition where
 /// the definition decides it, everywhere else the sweeps'.
 pub fn roof(walls: &[Wall]) -> Result<Roof, RoofError> {
-    if matches!(outside_out_of_scope(walls), Ok(None))
-        && let Ok(r) = roof_with(walls, Path::Direct)
-    {
-        return Ok(r);
+    let sweep = || roof_with(walls, Path::Sweep);
+    match outside_out_of_scope(walls) {
+        Ok(None) => answer(roof_with(walls, Path::Direct), sweep),
+        _ => sweep(),
     }
-    roof_with(walls, Path::Sweep)
+}
+
+/// What [`roof`] gives for a roof in the scope of the definition: `direct`,
+/// the definition's roof or why it has none, or the `sweep`'s (`MODEL-017`,
+/// scope, which failure goes where).
+pub fn answer(
+    direct: Result<Roof, RoofError>,
+    sweep: impl FnOnce() -> Result<Roof, RoofError>,
+) -> Result<Roof, RoofError> {
+    match &direct {
+        // The definition does not decide the roof.
+        Err(RoofError::NotCovered(
+            Refusal::Undecided | Refusal::LeftBare | Refusal::NotCarried | Refusal::GableUndecided,
+        )) => sweep(),
+        // Its roof fails its own check: the sweep's, a roof only where that
+        // passes its checks.
+        Err(RoofError::Unsound { .. } | RoofError::NotCovered(Refusal::NotOutline)) => sweep(),
+        // A roof, or a failure of the calculation itself, which is named.
+        _ => direct,
+    }
 }
 
 /// How [`roof_with`] builds the roof outside the walls.
@@ -344,7 +363,8 @@ pub fn outside_pieces(walls: &[Wall]) -> Result<Option<Vec<OutsidePiece>>, RoofE
 }
 
 /// Why `walls` are out of the scope of the direct construction
-/// (`MODEL-017`, scope): the first condition they fail; `None` for a roof in scope. For tests.
+/// (`MODEL-017`, scope): the first condition they fail; `None` for a roof in
+/// scope.
 pub fn outside_out_of_scope(walls: &[Wall]) -> Result<Option<&'static str>, RoofError> {
     let (groups, _) = groups(walls)?;
     Ok(outside::out_of_scope(&groups))

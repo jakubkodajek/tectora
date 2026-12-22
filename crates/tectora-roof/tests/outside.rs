@@ -2382,12 +2382,11 @@ fn a_band_on_the_hip_of_a_plane_shared_by_two_parallel_walls_is_named_alike_in_e
     one_roof_in_every_pose("review 55 second", &b, 18.25 * 3f64.sqrt());
 }
 
-/// MODEL-017: a plate with a bump whose eaves differ by `1e-9·i` fails the
-/// sweep's self-check; that refusal is not one for the geometry outside
-/// the walls, so `roof` answers it as the sweep does, whatever the
-/// definition would give.
+/// MODEL-017, scope: a plate with a bump whose eaves differ by `1e-9·i`
+/// fails the self-check of the definition's roof and that of the sweep's
+/// too. Neither roof is given: `roof` refuses it as the sweep does.
 #[test]
-fn a_sweep_refusal_by_its_self_check_is_not_answered_from_the_definition() {
+fn a_roof_that_fails_the_self_check_of_both_constructions_is_refused() {
     let p = [
         (0.0, 0.0),
         (8.0, 0.0),
@@ -2405,6 +2404,11 @@ fn a_sweep_refusal_by_its_self_check_is_not_answered_from_the_definition() {
     assert!(
         matches!(sweep, Err(tectora_roof::RoofError::Unsound { .. })),
         "the sweep gives {sweep:?}"
+    );
+    let direct = tectora_roof::testing::roof_with(&input, tectora_roof::testing::Path::Direct);
+    assert!(
+        matches!(direct, Err(tectora_roof::RoofError::Unsound { .. })),
+        "the definition gives {direct:?}"
     );
     assert_eq!(
         format!("{:?}", tectora_roof::roof(&input)),
@@ -3802,6 +3806,56 @@ fn roof_is_the_definitions_where_it_is_decided_and_the_sweeps_elsewhere() {
     let u = roof_with(&undecided, Path::Undecided).unwrap();
     assert!((u.area() - 154.308523).abs() < 1e-6);
     assert_eq!(tectora_roof::roof(&undecided), s);
+    // Undecided in front of a gable (2/23/3454): two hips of the walls' roof
+    // cross within the south gable's overhang of 1.5.
+    let crossing = walls(
+        &rect(10.0, 6.0),
+        &[
+            (common::gable(), 1.5),
+            (eave(60.0, 3.0), 0.01),
+            (eave(45.0, 3.5), 0.01),
+            (eave(45.0, 4.0), 0.8),
+        ],
+    );
+    let gable = "the roof in front of a gable is not decided";
+    held("2/23/3454", &crossing, gable, None);
+    // By the class of the definition's failure. Undecided, or a roof that
+    // fails its own check: the sweep's result, a roof or a refusal.
+    use tectora_roof::testing::answer;
+    use tectora_roof::{Refusal, RoofError};
+    let swept = RoofError::NotCovered(Refusal::Bare);
+    for why in [
+        RoofError::NotCovered(Refusal::Undecided),
+        RoofError::NotCovered(Refusal::LeftBare),
+        RoofError::NotCovered(Refusal::NotCarried),
+        RoofError::NotCovered(Refusal::GableUndecided),
+        RoofError::NotCovered(Refusal::NotOutline),
+        RoofError::Unsound {
+            cover: 1.0,
+            outline: 2.0,
+        },
+    ] {
+        assert_eq!(answer(Err(why.clone()), || s.clone()), s, "{why:?}");
+        let refused = answer(Err(why.clone()), || Err(swept.clone()));
+        assert_eq!(refused, Err(swept.clone()), "{why:?}");
+    }
+    // Any other failure is the answer, by its name; the sweep is not asked.
+    for why in [
+        RoofError::NotCovered(Refusal::TooMany),
+        RoofError::NotCovered(Refusal::Above),
+        RoofError::NotCovered(Refusal::Ends),
+        RoofError::NotCovered(Refusal::Bare),
+        RoofError::Input("text"),
+        RoofError::Courtyard,
+        RoofError::NoPlanes,
+        RoofError::Open,
+        RoofError::Budget,
+        RoofError::NotFinite,
+        RoofError::Internal("text"),
+    ] {
+        let got = answer(Err(why.clone()), || panic!("the sweep is asked"));
+        assert_eq!(got, Err(why));
+    }
     // Out of the scope (every eave at one height): the sweep's, though the
     // definition's construction is never asked for a figure there.
     let out = walls(

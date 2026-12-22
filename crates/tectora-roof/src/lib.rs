@@ -42,5 +42,7 @@ pub use roof::{Face, Line, LineKind, Roof, RoofError, Upright, Wall, roof};
 /// the pieces of the direct construction outside the walls (`MODEL-017`).
 #[doc(hidden)]
 pub mod testing {
-    pub use crate::roof::{OutsidePiece, Path, outside_out_of_scope, outside_pieces, roof_with};
+    pub use crate::roof::{
+        OutsidePiece, Path, answer, outside_out_of_scope, outside_pieces, roof_with,
+    };
 }
