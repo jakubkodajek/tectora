@@ -55,7 +55,9 @@ pub(super) fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {
                 }
             })
         };
-        let mut out = roof_without(groups, &lead, 2);
+        // The roof as it comes out is found only where no choice of the
+        // short walls below replaces it.
+        let mut out = None;
         if !shorts.is_empty()
             && let Ok(none) = comes_out_as(&only(&[]), false)
         {
@@ -78,16 +80,29 @@ pub(super) fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {
                     }
                 })
             };
-            let kept: Vec<usize> = shorts
-                .iter()
-                .copied()
-                .filter(|&k| comes_out(&only(&[k])).is_ok_and(|r| enough(&r)))
-                .collect();
-            out = match comes_out(&only(&kept)) {
-                Ok(r) => Ok(r),
-                Err(_) => Ok(none),
-            };
+            // Each short wall kept alone, with the roof it gave.
+            let mut found: Vec<Roof> = Vec::new();
+            let mut kept: Vec<usize> = Vec::new();
+            for &k in &shorts {
+                if let Ok(r) = comes_out(&only(&[k]))
+                    && enough(&r)
+                {
+                    kept.push(k);
+                    found.push(r);
+                }
+            }
+            // With none kept the roof is `none` (it passes its own
+            // check), with one it is the roof found for that one.
+            out = Some(match (kept.len(), found.pop()) {
+                (0, _) => Ok(none),
+                (1, Some(r)) => Ok(r),
+                _ => match comes_out(&only(&kept)) {
+                    Ok(r) => Ok(r),
+                    Err(_) => Ok(none),
+                },
+            });
         }
+        let mut out = out.unwrap_or_else(|| roof_without(groups, &lead, 2));
         for reach in [1, 0] {
             if out.is_ok() {
                 break;
