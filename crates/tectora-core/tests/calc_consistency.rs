@@ -881,7 +881,7 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
     ),
     (
         "generated_roofs_show_the_same_figures_everywhere",
-        "the list export books a window's whole width x height on its face where the own core deducts what lies on the face (MODEL-019): seed 2, a window of 0.9204 m2 on face 2 that deducts 0.3023 m2, the list's faces net 141.787 m2 against the roof's 142.405 m2. The export is not changed here; the owner decides (MODEL-019 against the price sheet)",
+        "the list export books a window's whole width x height on its face where the own core deducts what lies on the face (MODEL-019): seed 2, a window of 0.9204 m2 on face 2 that deducts 0.3023 m2, the list's faces net 141.787 m2 against the roof's 142.405 m2. The export stays as it is (GEO-009, owner decision 2026-12-22)",
     ),
 ];
 

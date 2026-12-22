@@ -2965,6 +2965,9 @@ face, is no window: also one that lies inside a chimney or an opening,
 which has taken the roof there. DACAD takes the whole
 `width x height` off also where the window reaches over a ridge, hip or
 valley; on its own cases every window lies on its face and the two agree.
+The price-sheet list export keeps booking the whole `width x height`, so
+its faces may then add up to less than the roof area (`GEO-009`, owner
+decision 2026-12-22).
 
 An object without plan area is no input for the roof.
 

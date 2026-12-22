@@ -189,9 +189,19 @@ happens once, at the end. The app, the CLI, the MCP tools, the export and the
 calculation breakdown report the same numbers from the core; no roof figure
 is computed in TypeScript.
 
+One exception, decided: the price-sheet list export books a roof window at
+its whole size, width x height, on the face it lies on, also where the
+window lies partly off that face. With the port, which takes the whole
+window off too, the list's faces add up to the roof area. The own core
+deducts only what lies on the face (`MODEL-019`), so there the sum of the
+list's faces may be less than the roof area by the part of the windows off
+their faces (seed 2 of the generated roofs: a window of 0.9204 m² that
+deducts 0.3023 m², the list 141.787 m² against 142.405 m²). The export is
+not changed for it.
+
 - Status: enforced
 - Kind: invariant
-- Source: `AGENTS.md` (MCP parity, no roof math in TypeScript)
+- Source: `AGENTS.md` (MCP parity, no roof math in TypeScript); owner decision 2026-12-22 (Jakub: the list export stays unchanged and books a roof window's whole size)
 - Oracle: `crates/tectora-core/tests/calc_consistency.rs::example_roofs_show_the_same_figures_everywhere`
 - Oracle: `crates/tectora-core/tests/calc_consistency.rs::generated_roofs_show_the_same_figures_everywhere`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::breakdown_adds_up_for_every_case`
