@@ -134,45 +134,31 @@ pub(super) fn in_overhang_strip(part: &RoofPart, face: &RoofFace, p: Coord<f64>)
 /// between its wall's line and its eave line. Nothing else explains a plan
 /// area covered more than once.
 pub(super) fn explained_overlap(part: &RoofPart, geo: &RoofGeometry) -> f64 {
-    let faces: Vec<&RoofFace> = roof_faces(geo).collect();
-    let plans: Vec<MultiPolygon<f64>> = faces
-        .iter()
-        .map(|f| MultiPolygon::new(vec![to_geo(&plan(f))]))
-        .collect();
-    let planes: Vec<Option<[f64; 3]>> = faces.iter().map(|f| plane_of(&f.polygon)).collect();
-    let boxes: Vec<[f64; 4]> = faces.iter().map(|f| plan_box_of(f)).collect();
+    let FacePlans {
+        faces,
+        planes,
+        shared,
+        ..
+    } = &FacePlans::of(geo);
     let in_strip = |face: &RoofFace, p: Coord<f64>| in_overhang_strip(part, face, p);
     let mut sum = 0.0;
-    for i in 0..faces.len() {
-        for j in i + 1..faces.len() {
-            let (Some(pi), Some(pj)) = (planes[i], planes[j]) else {
-                continue;
-            };
-            if boxes_apart(&boxes[i], &boxes[j]) {
-                continue;
-            }
-            for piece in plans[i].intersection(&plans[j]) {
-                let a = piece.unsigned_area();
-                if a < MIN_PIECE {
-                    continue;
-                }
-                let ring = &piece.exterior().0;
-                let pts = &ring[..ring.len().saturating_sub(1)];
-                let diff = |p: &Coord<f64>| {
-                    (pi[0] - pj[0]) * p.x + (pi[1] - pj[1]) * p.y + (pi[2] - pj[2])
-                };
-                let clear = crate::coplanar::MERGE_TOL;
-                let (upper, ok) = if pts.iter().all(|p| diff(p) >= clear) {
-                    (faces[i], true)
-                } else if pts.iter().all(|p| diff(p) <= -clear) {
-                    (faces[j], true)
-                } else {
-                    (faces[i], false)
-                };
-                if ok && !pts.is_empty() && pts.iter().all(|&p| in_strip(upper, p)) {
-                    sum += a;
-                }
-            }
+    for (i, j, piece, a) in shared {
+        let (Some(pi), Some(pj)) = (planes[*i], planes[*j]) else {
+            continue;
+        };
+        let ring = &piece.exterior().0;
+        let pts = &ring[..ring.len().saturating_sub(1)];
+        let diff = |p: &Coord<f64>| (pi[0] - pj[0]) * p.x + (pi[1] - pj[1]) * p.y + (pi[2] - pj[2]);
+        let clear = crate::coplanar::MERGE_TOL;
+        let (upper, ok) = if pts.iter().all(|p| diff(p) >= clear) {
+            (faces[*i], true)
+        } else if pts.iter().all(|p| diff(p) <= -clear) {
+            (faces[*j], true)
+        } else {
+            (faces[*i], false)
+        };
+        if ok && !pts.is_empty() && pts.iter().all(|&p| in_strip(upper, p)) {
+            sum += a;
         }
     }
     sum
@@ -189,50 +175,38 @@ pub(super) const OVER_ROOF: f64 = 0.9;
 /// overhang reaches over a lower eave. The calculation leaves such faces
 /// above the ridge for a pitch break at the ridge height (audit
 /// MATH-001), and their area is in the roof total.
-pub(super) fn faces_over_roof(part: &RoofPart, geo: &RoofGeometry) -> f64 {
-    let faces: Vec<&RoofFace> = roof_faces(geo).collect();
-    let plans: Vec<MultiPolygon<f64>> = faces
-        .iter()
-        .map(|f| MultiPolygon::new(vec![to_geo(&plan(f))]))
-        .collect();
-    let planes: Vec<Option<[f64; 3]>> = faces.iter().map(|f| plane_of(&f.polygon)).collect();
-    let boxes: Vec<[f64; 4]> = faces.iter().map(|f| plan_box_of(f)).collect();
+pub(super) fn faces_over_roof(part: &RoofPart, found: &FacePlans<'_>) -> f64 {
+    let FacePlans {
+        faces,
+        plans,
+        planes,
+        shared,
+    } = found;
     let mut over = vec![0.0; faces.len()];
-    for i in 0..faces.len() {
-        for j in i + 1..faces.len() {
-            let (Some(pi), Some(pj)) = (planes[i], planes[j]) else {
-                continue;
-            };
-            if boxes_apart(&boxes[i], &boxes[j]) {
-                continue;
-            }
-            for piece in plans[i].intersection(&plans[j]) {
-                let a = piece.unsigned_area();
-                if a < MIN_PIECE {
-                    continue;
-                }
-                let ring = &piece.exterior().0;
-                let pts = &ring[..ring.len().saturating_sub(1)];
-                let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
-                for p in pts {
-                    let d = (pi[0] - pj[0]) * p.x + (pi[1] - pj[1]) * p.y + (pi[2] - pj[2]);
-                    lo = lo.min(d);
-                    hi = hi.max(d);
-                }
-                let upper = if lo >= -Z_TOL && hi > Z_TOL {
-                    i
-                } else if hi <= Z_TOL && lo < -Z_TOL {
-                    j
-                } else {
-                    continue;
-                };
-                if !pts
-                    .iter()
-                    .all(|&p| in_overhang_strip(part, faces[upper], p))
-                {
-                    over[upper] += a;
-                }
-            }
+    for (i, j, piece, a) in shared {
+        let (Some(pi), Some(pj)) = (planes[*i], planes[*j]) else {
+            continue;
+        };
+        let ring = &piece.exterior().0;
+        let pts = &ring[..ring.len().saturating_sub(1)];
+        let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+        for p in pts {
+            let d = (pi[0] - pj[0]) * p.x + (pi[1] - pj[1]) * p.y + (pi[2] - pj[2]);
+            lo = lo.min(d);
+            hi = hi.max(d);
+        }
+        let upper = if lo >= -Z_TOL && hi > Z_TOL {
+            *i
+        } else if hi <= Z_TOL && lo < -Z_TOL {
+            *j
+        } else {
+            continue;
+        };
+        if !pts
+            .iter()
+            .all(|&p| in_overhang_strip(part, faces[upper], p))
+        {
+            over[upper] += a;
         }
     }
     (0..faces.len())

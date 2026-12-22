@@ -546,16 +546,16 @@ fn plan(face: &RoofFace) -> Vec<Point2> {
         .collect()
 }
 
-/// The plan box of a face, everywhere where a corner is not finite.
-fn plan_box_of(face: &RoofFace) -> [f64; 4] {
+/// The box of plan points, everywhere where one is not finite.
+pub(crate) fn plan_box(pts: impl Iterator<Item = (f64, f64)>) -> [f64; 4] {
     let mut b = [
         f64::INFINITY,
         f64::INFINITY,
         f64::NEG_INFINITY,
         f64::NEG_INFINITY,
     ];
-    for p in &face.polygon {
-        if !p[0].is_finite() || !p[1].is_finite() {
+    for (x, y) in pts {
+        if !x.is_finite() || !y.is_finite() {
             return [
                 f64::NEG_INFINITY,
                 f64::NEG_INFINITY,
@@ -563,22 +563,64 @@ fn plan_box_of(face: &RoofFace) -> [f64; 4] {
                 f64::INFINITY,
             ];
         }
-        b = [
-            b[0].min(p[0]),
-            b[1].min(p[1]),
-            b[2].max(p[0]),
-            b[3].max(p[1]),
-        ];
+        b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
     }
     b
 }
 
-/// Whether two plan boxes lie a millimetre or more apart: two faces in
-/// them have no plan in common (the plan operations round by far less),
-/// so their intersection need not be asked.
-fn boxes_apart(a: &[f64; 4], b: &[f64; 4]) -> bool {
+/// Whether two plan boxes lie a millimetre or more apart: what lies in
+/// them has no plan in common (the plan operations round by far less), so
+/// its intersection need not be asked.
+pub(crate) fn boxes_apart(a: &[f64; 4], b: &[f64; 4]) -> bool {
     const APART: f64 = 1e-3;
     a[0] > b[2] + APART || b[0] > a[2] + APART || a[1] > b[3] + APART || b[1] > a[3] + APART
+}
+
+/// The roof faces of a calculated roof with their plans and, of every two
+/// with a plane, the pieces of plan they have in common.
+struct FacePlans<'a> {
+    faces: Vec<&'a RoofFace>,
+    plans: Vec<MultiPolygon<f64>>,
+    planes: Vec<Option<[f64; 3]>>,
+    /// `(i, j, piece)` with `i < j`, in that order, each piece no smaller
+    /// than `MIN_PIECE`, with its area.
+    shared: Vec<(usize, usize, Polygon<f64>, f64)>,
+}
+
+impl<'a> FacePlans<'a> {
+    fn of(geo: &'a RoofGeometry) -> Self {
+        let faces: Vec<&RoofFace> = roof_faces(geo).collect();
+        let plans: Vec<MultiPolygon<f64>> = faces
+            .iter()
+            .map(|f| MultiPolygon::new(vec![to_geo(&plan(f))]))
+            .collect();
+        let planes: Vec<Option<[f64; 3]>> = faces.iter().map(|f| plane_of(&f.polygon)).collect();
+        let boxes: Vec<[f64; 4]> = faces
+            .iter()
+            .map(|f| plan_box(f.polygon.iter().map(|p| (p[0], p[1]))))
+            .collect();
+        let mut shared = Vec::new();
+        for i in 0..faces.len() {
+            for j in i + 1..faces.len() {
+                if planes[i].is_none() || planes[j].is_none() || boxes_apart(&boxes[i], &boxes[j]) {
+                    continue;
+                }
+                for piece in plans[i].intersection(&plans[j]) {
+                    let a = piece.unsigned_area();
+                    if a < MIN_PIECE {
+                        continue;
+                    }
+                    shared.push((i, j, piece, a));
+                }
+            }
+        }
+        FacePlans {
+            faces,
+            plans,
+            planes,
+            shared,
+        }
+    }
 }
 
 pub(crate) fn to_geo(pts: &[Point2]) -> Polygon<f64> {
@@ -610,8 +652,8 @@ pub(crate) fn area3(poly: &[[f64; 3]]) -> f64 {
     0.5 * (s[0] * s[0] + s[1] * s[1] + s[2] * s[2]).sqrt()
 }
 
-/// Distance from `q` to the segment `a`–`b`.
-fn seg_dist(q: Point2, a: Point2, b: Point2) -> f64 {
+/// The point of the segment `a b` nearest to `q`.
+fn seg_foot(q: Point2, a: Point2, b: Point2) -> Point2 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let l2 = dx * dx + dy * dy;
     let t = if l2 > 0.0 {
@@ -619,7 +661,7 @@ fn seg_dist(q: Point2, a: Point2, b: Point2) -> f64 {
     } else {
         0.0
     };
-    q.distance(Point2::new(a.x + dx * t, a.y + dy * t))
+    Point2::new(a.x + dx * t, a.y + dy * t)
 }
 
 fn inside(poly: &[Point2], q: Point2) -> bool {
@@ -634,15 +676,29 @@ fn inside(poly: &[Point2], q: Point2) -> bool {
     c
 }
 
-/// Distance of `q` outside `poly` (0 inside).
-fn outside_by(poly: &[Point2], q: Point2) -> f64 {
-    if inside(poly, q) {
+/// Distance of `q` outside all of `pieces` (0 inside one).
+fn outside_by(pieces: &[Vec<Point2>], q: Point2) -> f64 {
+    if pieces.iter().any(|poly| inside(poly, q)) {
         return 0.0;
     }
-    let n = poly.len();
-    (0..n)
-        .map(|i| seg_dist(q, poly[i], poly[(i + 1) % n]))
-        .fold(f64::INFINITY, f64::min)
+    // The distance itself is asked only of a side whose square is not
+    // clearly larger than the least so far: the square's rounding is far
+    // below a billionth of it (and below 1e-300).
+    let (mut least, mut least2) = (f64::INFINITY, f64::INFINITY);
+    for poly in pieces {
+        let n = poly.len();
+        for i in 0..n {
+            let foot = seg_foot(q, poly[i], poly[(i + 1) % n]);
+            let (dx, dy) = (q.x - foot.x, q.y - foot.y);
+            let d2 = dx * dx + dy * dy;
+            if d2 > least2 * (1.0 + 1e-9) + 1e-300 {
+                continue;
+            }
+            least = least.min(q.distance(foot));
+            least2 = least2.min(d2);
+        }
+    }
+    least
 }
 
 /// The warnings for each part's calculated roof (same order as `parts`);
@@ -912,14 +968,15 @@ fn warnings(
         return Vec::new();
     }
     let joined = alone.is_none();
-    let m = measure(outline, geo);
+    let faces = FacePlans::of(geo);
+    let m = measure_with(outline, geo, &faces);
     let mut out = Vec::new();
     if m.outside > OUTSIDE_TOL {
         out.push(RoofWarning::new(WarningKind::OutsideOutline, m.outside));
     }
     // Faces of one building standing over its roof count like faces
     // passing through each other.
-    let overlap = m.overlap + alone.map_or(0.0, |part| faces_over_roof(part, geo));
+    let overlap = m.overlap + alone.map_or(0.0, |part| faces_over_roof(part, &faces));
     if overlap > OVERLAP_TOL {
         out.push(RoofWarning::new(WarningKind::OverlappingFaces, overlap));
     }
@@ -1182,5 +1239,53 @@ mod tests {
         inner.sort_unstable();
         assert_eq!(inner, [2, 6], "{wings:?}");
         assert!(wings.iter().all(|p| p.rise.abs() < 0.01), "{wings:?}");
+    }
+
+    /// The distance outside several pieces, asked only of the sides that
+    /// can be the nearest, is the least of the distances of all sides:
+    /// points on, near and far from the sides of overlapping rectangles.
+    #[test]
+    fn the_distance_outside_is_the_least_of_all_sides() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut unit = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let mut outside = 0;
+        for case in 0..5_000 {
+            let (sin, cos) = (unit() * 6.3).sin_cos();
+            let turned = |x: f64, y: f64| Point2::new(x * cos - y * sin, x * sin + y * cos);
+            let pieces: Vec<Vec<Point2>> = (0..3)
+                .map(|_| {
+                    let (x, y) = ((unit() * 5.0).floor(), (unit() * 5.0).floor());
+                    let (w, h) = (1.0 + (unit() * 4.0).floor(), 1.0 + (unit() * 4.0).floor());
+                    [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+                        .map(|(x, y)| turned(x, y))
+                        .to_vec()
+                })
+                .collect();
+            let hair = [0.0, 1e-13, 1e-9, 0.3][(unit() * 4.0) as usize % 4];
+            let q = turned((unit() * 9.0).floor() + hair, (unit() * 9.0).floor() - hair);
+            let all = pieces
+                .iter()
+                .map(|p| {
+                    if inside(p, q) {
+                        return 0.0;
+                    }
+                    (0..p.len())
+                        .map(|i| q.distance(seg_foot(q, p[i], p[(i + 1) % p.len()])))
+                        .fold(f64::INFINITY, f64::min)
+                })
+                .fold(f64::INFINITY, f64::min);
+            assert_eq!(
+                outside_by(&pieces, q).to_bits(),
+                all.to_bits(),
+                "case {case}"
+            );
+            outside += usize::from(all > 0.0);
+        }
+        assert!(outside > 1_000, "{outside}");
     }
 }

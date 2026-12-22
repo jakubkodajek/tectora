@@ -10,7 +10,7 @@ use tectora_roof::{
     Wall, plan_box,
 };
 
-use crate::check::{RoofWarning, WarningKind};
+use crate::check::{self, RoofWarning, WarningKind};
 use crate::geom::Point2;
 use crate::model::{Project, RoofPart};
 use crate::result::{Opening, OpeningKind, RoofFace, RoofGeometry, WindowCut};
@@ -192,7 +192,7 @@ pub(super) fn generate_joined(
     }
     // Without chimneys and openings the roof is the roof with its
     // dormers, joined above already.
-    let joined = if blocks.is_empty() {
+    let joined = if blocks.is_empty() && !joins_again() {
         with_dormers.clone()
     } else {
         join_of(&mut joiner, &zero, &dormers[..dormers.len()], &blocks)?
@@ -234,6 +234,22 @@ pub(super) fn generate_joined(
         whole_and_drawn(g);
     }
     Ok(Ok(out))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// For tests: a roof without chimneys and openings is joined for them
+    /// all the same.
+    pub(super) static JOIN_AGAIN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether a test asks for the join that nothing is cut out of.
+fn joins_again() -> bool {
+    #[cfg(test)]
+    let again = JOIN_AGAIN.with(std::cell::Cell::get);
+    #[cfg(not(test))]
+    let again = false;
+    again
 }
 
 /// Every building's walls (and whether they were turned) and its roof
@@ -1645,38 +1661,10 @@ fn clad(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) -> Result<(), Ow
 // port names the roofs the Modellverschnitt cut against each other.
 // Asked only of two buildings not yet named joined both ways whose
 // boxes reach each other: what a roof lost lies in its box, so it
-// shares nothing with an outline whose box lies `JOINED_APART` off it
-// (the plan operations round by far less).
+// shares nothing with an outline whose box lies apart from it
+// (`boxes_apart`).
 fn joined_with(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) {
-    const JOINED_APART: f64 = 1e-3;
     let (parts, roofs, bare) = (&s.project.parts, s.roofs, j.bare);
-    // The box of plan points, everywhere where one is not finite.
-    let box_of = |pts: &mut dyn Iterator<Item = (f64, f64)>| {
-        let mut b = [
-            f64::INFINITY,
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-            f64::NEG_INFINITY,
-        ];
-        for (x, y) in pts {
-            if !x.is_finite() || !y.is_finite() {
-                return [
-                    f64::NEG_INFINITY,
-                    f64::NEG_INFINITY,
-                    f64::INFINITY,
-                    f64::INFINITY,
-                ];
-            }
-            b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
-        }
-        b
-    };
-    let apart = |a: &[f64; 4], b: &[f64; 4]| {
-        a[0] > b[2] + JOINED_APART
-            || b[0] > a[2] + JOINED_APART
-            || a[1] > b[3] + JOINED_APART
-            || b[1] > a[3] + JOINED_APART
-    };
     let outline: Vec<geo::MultiPolygon<f64>> = roofs
         .iter()
         .map(|r| {
@@ -1686,11 +1674,11 @@ fn joined_with(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) {
         .collect();
     let outline_box: Vec<[f64; 4]> = roofs
         .iter()
-        .map(|r| box_of(&mut r.outline.iter().map(|p| (p.x, p.y))))
+        .map(|r| check::plan_box(r.outline.iter().map(|p| (p.x, p.y))))
         .collect();
     for k in 0..parts.len() {
-        let faces_box = box_of(
-            &mut roofs[k]
+        let faces_box = check::plan_box(
+            roofs[k]
                 .faces
                 .iter()
                 .flat_map(|f| f.polygon.iter())
@@ -1699,7 +1687,7 @@ fn joined_with(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) {
         let asked: Vec<usize> = (0..parts.len())
             .filter(|&j| j != k)
             .filter(|&j| !(out[k].joined_with.contains(&j) && out[j].joined_with.contains(&k)))
-            .filter(|&j| !apart(&faces_box, &outline_box[j]))
+            .filter(|&j| !check::boxes_apart(&faces_box, &outline_box[j]))
             .collect();
         if asked.is_empty() {
             continue;

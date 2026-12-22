@@ -75,42 +75,28 @@ pub fn eave_outline(part: &RoofPart) -> Vec<Vec<Point2>> {
 /// Measures a calculated roof against `outline`, the pieces of the eave
 /// outlines ([`eave_outline`]) of every building it may cover.
 pub fn measure(outline: &[Vec<Point2>], geo: &RoofGeometry) -> Measures {
+    measure_with(outline, geo, &FacePlans::of(geo))
+}
+
+/// [`measure`] with the faces of `geo` found before.
+pub(super) fn measure_with(
+    outline: &[Vec<Point2>],
+    geo: &RoofGeometry,
+    found: &FacePlans<'_>,
+) -> Measures {
     let mut m = Measures::default();
     if outline.iter().all(|piece| piece.len() < 3) {
         return m;
     }
-    let faces: Vec<&RoofFace> = roof_faces(geo).collect();
-    for p in faces.iter().flat_map(|f| f.polygon.iter()) {
+    for p in found.faces.iter().flat_map(|f| f.polygon.iter()) {
         let q = Point2::new(p[0], p[1]);
-        let d = outline
-            .iter()
-            .map(|piece| outside_by(piece, q))
-            .fold(f64::INFINITY, f64::min);
-        m.outside = m.outside.max(d);
+        m.outside = m.outside.max(outside_by(outline, q));
     }
-    let plans: Vec<MultiPolygon<f64>> = faces
-        .iter()
-        .map(|f| MultiPolygon::new(vec![to_geo(&plan(f))]))
-        .collect();
-    let planes: Vec<Option<[f64; 3]>> = faces.iter().map(|f| plane_of(&f.polygon)).collect();
-    let boxes: Vec<[f64; 4]> = faces.iter().map(|f| plan_box_of(f)).collect();
-    for i in 0..faces.len() {
-        for j in i + 1..faces.len() {
-            let (Some(pi), Some(pj)) = (planes[i], planes[j]) else {
-                continue;
-            };
-            if boxes_apart(&boxes[i], &boxes[j]) {
-                continue;
-            }
-            for piece in plans[i].intersection(&plans[j]) {
-                let a = piece.unsigned_area();
-                if a < MIN_PIECE {
-                    continue;
-                }
-                if crossing(&piece, pi, pj) {
-                    m.overlap += a;
-                }
-            }
+    for (i, j, piece, a) in &found.shared {
+        if let (Some(pi), Some(pj)) = (found.planes[*i], found.planes[*j])
+            && crossing(piece, pi, pj)
+        {
+            m.overlap += a;
         }
     }
     // Every face that reports an area, also one without an outline: the

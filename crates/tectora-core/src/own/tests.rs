@@ -320,3 +320,84 @@ fn left_out_names_every_wall_of_the_group_of_a_lead() {
     };
     assert!(left_out(&p, false, &stray).is_none());
 }
+
+/// MODEL-019: a roof without chimneys and openings is, bit for bit, what
+/// the join gives with nothing to cut out: a gable house of 12 x 8 m with
+/// one dormer, with two, with a lower wing, and with nothing but a window.
+#[test]
+fn a_roof_with_nothing_cut_out_is_the_roof_with_its_dormers() {
+    use crate::model::{Dormer, Project, RoofWindow};
+    let edge = |x: f64, y: f64, pitch_deg: f64, eave_height: f64, overhang: f64| EdgeDef {
+        start: Point2::new(x, y),
+        pitch_deg,
+        eave_height,
+        overhang,
+        half_hip: None,
+        breaks: Vec::new(),
+        priority: 0,
+        direction_rad: None,
+        clad: false,
+        source: None,
+        material: DEFAULT_MATERIAL,
+    };
+    let house = |x: f64, y: f64, w: f64, h: f64, z: f64| {
+        RoofPart::new(
+            "H",
+            vec![
+                edge(x, y, 35.0, z, 0.5),
+                edge(x + w, y, 90.0, z, 0.5),
+                edge(x + w, y + h, 35.0, z, 0.5),
+                edge(x, y + h, 90.0, z, 0.5),
+            ],
+        )
+    };
+    // Its eaves 0.3 m above the roof at its front.
+    let dormer = |x: f64, y: f64| {
+        let z = 3.0 + (y + 0.5) * 35f64.to_radians().tan() + 0.3;
+        Dormer {
+            edges: vec![
+                edge(x, y + 1.2, 45.0, z, 0.0),
+                edge(x, y, 90.0, z, 0.0),
+                edge(x + 0.8, y, 45.0, z, 0.0),
+            ],
+            end: Point2::new(x + 0.8, y + 1.2),
+            host_wall: None,
+        }
+    };
+    let mut jobs = Vec::new();
+    for (dormers, wing) in [(1, false), (2, false), (0, true), (2, true), (0, false)] {
+        let mut p = Project::new("job");
+        p.parts.push(house(0.0, 0.0, 12.0, 8.0, 3.0));
+        if wing {
+            p.parts.push(house(10.0, 2.0, 6.0, 4.0, 2.5));
+        }
+        for k in 0..dormers {
+            p.dormers.push(dormer(2.0 + 2.5 * k as f64, 1.0));
+        }
+        if dormers == 0 {
+            p.windows.push(RoofWindow {
+                x: 3.0,
+                y: 1.0,
+                width: 0.8,
+                height: 1.2,
+            });
+        }
+        jobs.push(p);
+    }
+    for (k, p) in jobs.iter().enumerate() {
+        let run = |again: bool| {
+            super::joined::JOIN_AGAIN.with(|j| j.set(again));
+            let out = super::generate_project(p);
+            super::joined::JOIN_AGAIN.with(|j| j.set(false));
+            out
+        };
+        let (reused, joined) = (run(false), run(true));
+        assert!(
+            reused
+                .as_ref()
+                .is_ok_and(|g| g.iter().all(|g| !g.faces.is_empty())),
+            "job {k}: {reused:?}"
+        );
+        assert_eq!(format!("{reused:?}"), format!("{joined:?}"), "job {k}");
+    }
+}

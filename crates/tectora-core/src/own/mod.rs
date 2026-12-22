@@ -24,7 +24,7 @@ use crate::result::RoofGeometry;
 
 use joined::generate_joined;
 use lines::whole_and_drawn;
-use walls::{generate_part, leans};
+use walls::{PartRoof, generate_part, leans};
 
 /// Why the own core gives no roof for a building.
 #[derive(Debug, Clone, PartialEq)]
@@ -120,11 +120,11 @@ fn generate_metered(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
     let mut alone = None;
     if project.parts.len() == 1 && plain {
         match generate_part(&project.parts[0])? {
-            Ok(mut geo) => {
+            PartRoof::Done(mut geo) => {
                 whole_and_drawn(&mut geo);
                 return Ok(vec![geo]);
             }
-            Err(found) => alone = Some(found),
+            PartRoof::ToJoin(found) => alone = Some(found),
         }
     }
     // Under a wall that leans outward two planes lie over each other;
