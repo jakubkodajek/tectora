@@ -209,16 +209,17 @@ pub(super) fn above_its_wall_line(
             if edge {
                 continue;
             }
-            let over: Vec<(f64, usize)> = roof
+            let mut over = roof
                 .faces
                 .iter()
                 .enumerate()
                 .filter(|(i, _)| near(*i, p))
-                .filter_map(|(_, f)| face_over(f, p).map(|z| (z, f.wall)))
-                .collect();
+                .filter_map(|(_, f)| face_over(f, p).map(|z| (z, f.wall)));
             // Where two faces lie over the point, one is an overhang over a
             // lower roof: that is roof twice, and this bound is not asked.
-            let [(z, of)] = over[..] else { continue };
+            let (Some((z, of)), None) = (over.next(), over.next()) else {
+                continue;
+            };
             // A plane taken over within `DRAWN_EPS` (MODEL-008) is up to
             // `DRAWN_EPS` above: that is no breach, rounding included.
             if z <= own + DRAWN_EPS + SURFACE_EPS {
