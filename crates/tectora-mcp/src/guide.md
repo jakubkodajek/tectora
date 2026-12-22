@@ -835,7 +835,9 @@ the end (a closed polygon) is dropped. A wall shorter than 1 cm is a
 `walls_cross` (a wall crossing another one) and `walls_overlap` (walls lying
 on each other: an outline that goes round more than once, such as a point
 list that repeats itself, or a wall drawn back over another one; send each
-corner once). Two wings that
+corner once). A chimney or opening whose outline crosses itself (its
+corners out of order) is an `outline_crosses` problem: the roof is
+calculated without it, so set it again with its corners in order. Two wings that
 touch only at one corner are fine. Every write answers
 with `roof_trouble` (`roof_errors`, `problems`) when after it a building has
 no roof or input is left out: fix it or revert before going on. A write

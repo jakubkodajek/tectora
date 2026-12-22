@@ -727,6 +727,14 @@ impl Chimney {
         let a = crate::geom::signed_area(&self.corners).abs();
         a.is_finite() && a >= MIN_OPENING_AREA
     }
+
+    /// Whether the outline crosses itself or has a corner on another of its
+    /// sides ([`outline_crosses`]): it encloses no one area, so it is a
+    /// problem of the object (`outline_crosses`), never input for the
+    /// calculation (`MODEL-019`).
+    pub fn crosses(&self) -> bool {
+        outline_crosses(&self.corners)
+    }
 }
 
 /// A roof window (DACAD: Dachfenster). The position is the plan point of
@@ -752,6 +760,127 @@ pub fn json_schema() -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A closed outline of a chimney by its corners.
+    fn outline_of(corners: &[(f64, f64)]) -> Chimney {
+        Chimney {
+            corners: corners.iter().map(|&(x, y)| Point2::new(x, y)).collect(),
+            height: 6.0,
+        }
+    }
+
+    #[test]
+    fn an_outline_crosses_itself_where_two_sides_that_are_no_neighbours_meet() {
+        // MODEL-019.
+        let crossing: [(&str, &[(f64, f64)]); 5] = [
+            ("bow tie", &[(5., 1.), (7., 1.), (5.5, 2.5), (6., 2.5)]),
+            // Its two lobes cancel out: it has no signed area either.
+            ("even bow tie", &[(5., 1.), (7., 3.), (7., 1.), (5., 3.)]),
+            (
+                "corner through a side",
+                &[(5., 1.), (7., 1.), (7., 3.), (6., 0.5), (5., 3.)],
+            ),
+            (
+                "corner on a side",
+                &[(5., 1.), (7., 1.), (7., 3.), (6., 1.), (5., 3.)],
+            ),
+            (
+                "two squares, corner to corner",
+                &[
+                    (1., 1.),
+                    (2., 1.),
+                    (2., 2.),
+                    (3., 2.),
+                    (3., 3.),
+                    (2., 3.),
+                    (2., 2.),
+                    (1., 2.),
+                ],
+            ),
+        ];
+        for (name, c) in crossing {
+            let n = c.len();
+            for k in 0..n {
+                let mut turned: Vec<_> = (0..n).map(|i| c[(i + k) % n]).collect();
+                assert!(outline_of(&turned).crosses(), "{name} from {k}");
+                turned.reverse();
+                assert!(outline_of(&turned).crosses(), "{name} back from {k}");
+            }
+        }
+        let simple: [(&str, &[(f64, f64)]); 7] = [
+            ("rectangle", &[(5., 1.), (7., 1.), (7., 3.), (5., 3.)]),
+            ("triangle", &[(5., 1.), (7., 1.), (7., 3.)]),
+            (
+                "L",
+                &[(5., 1.), (7., 1.), (7., 2.), (6., 2.), (6., 3.), (5., 3.)],
+            ),
+            // A corner one millimetre short of the opposite side.
+            (
+                "deep notch",
+                &[(5., 1.), (7., 1.), (7., 3.), (6., 1.001), (5., 3.)],
+            ),
+            (
+                "corner in a side",
+                &[(5., 1.), (6., 1.), (7., 1.), (7., 3.), (5., 3.)],
+            ),
+            (
+                "corners given twice, closed",
+                &[(5., 1.), (7., 1.), (7., 1.), (7., 3.), (5., 3.), (5., 1.)],
+            ),
+            // Closed by a corner a rounding away from the first one.
+            (
+                "closed by rounding",
+                &[
+                    (5., 1.),
+                    (7., 1.),
+                    (7., 3.),
+                    (5., 3.),
+                    (5.0 - 1e-13, 1.0 + 1e-13),
+                ],
+            ),
+        ];
+        for (name, c) in simple {
+            assert!(!outline_of(c).crosses(), "{name}");
+        }
+        // Nothing to say of what has another problem, and no panic.
+        for c in [
+            vec![],
+            vec![(1., 1.)],
+            vec![(2., 2.); 5],
+            vec![(1., 1.), (f64::NAN, 2.), (0., 3.), (4., 4.)],
+            vec![(1., 1.), (f64::INFINITY, 2.), (0., 3.), (4., 4.)],
+            vec![(1., 1.), (-1e308, 1e308), (1e308, 1e308), (4., 4.)],
+        ] {
+            assert!(!outline_of(&c).crosses(), "{c:?}");
+        }
+    }
+
+    #[test]
+    fn the_crossing_test_of_a_hostile_outline_is_bounded() {
+        // A comb of long teeth: every side is near every other one. At the
+        // limit of corners it is looked at, over it the job is refused by
+        // `check_limits` and the outline is not looked at.
+        let comb = |n: usize| -> Vec<(f64, f64)> {
+            (0..n)
+                .map(|i| (i as f64 * 0.01, if i % 2 == 0 { 0.0 } else { 50.0 }))
+                .chain([(n as f64 * 0.01, 60.0), (-1.0, 60.0)])
+                .collect()
+        };
+        let most = limits::MAX_PART_WALLS;
+        assert!(!outline_of(&comb(most - 2)).crosses());
+        let mut last = comb(most - 2);
+        // One tooth pulled over the others.
+        last[most - 4] = (1.0, 25.0);
+        assert!(outline_of(&last).crosses());
+        let mut p = Project::new("t");
+        p.chimneys = vec![outline_of(&vec![(1.0, 1.0); 200_000])];
+        assert!(p.check_limits().is_err());
+        let mut huge = comb(200_000);
+        huge[10] = (1.0, 25.0);
+        let start = std::time::Instant::now();
+        assert!(!outline_of(&huge).crosses());
+        assert!(start.elapsed().as_secs() < 5);
+    }
 
     #[test]
     fn an_infinite_number_is_refused_before_it_is_saved_as_null() {

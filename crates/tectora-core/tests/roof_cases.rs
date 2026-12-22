@@ -1821,6 +1821,67 @@ fn dormers_have_their_closed_form_area() {
     }
 }
 
+/// MODEL-019: a chimney or an opening whose outline crosses itself encloses
+/// no one area, so the job names it and the roof is the roof without it, by
+/// both cores. A 12 x 8 m hip roof at 35 degrees without overhang is
+/// 96/cos 35 m2. The outlines: a bow tie of two unequal lobes, and a square
+/// with a corner pulled out through the opposite side. The other object of
+/// the job, 1 x 1 m on the front plane, still takes its 1/cos 35 m2.
+#[test]
+fn a_chimney_whose_outline_crosses_itself_is_named_and_cut_out_of_nothing() {
+    use tectora_core::model::ProblemItem;
+    let of = |corners: &[(f64, f64)]| Chimney {
+        corners: corners.iter().map(|&(x, y)| Point2::new(x, y)).collect(),
+        height: 9.0,
+    };
+    let hip = support::uniform(
+        &[(0.0, 0.0), (12.0, 0.0), (12.0, 8.0), (0.0, 8.0)],
+        35.0,
+        3.0,
+        0.0,
+    );
+    let bare = 96.0 / cos(35.0);
+    // The port calculates in single precision.
+    let tol = if own() { 1e-6 } else { 1e-4 };
+    let codes = |p: &Project| -> Vec<(ProblemItem, usize, &'static str)> {
+        (p.problems().iter())
+            .map(|q| (q.item, q.index, q.code))
+            .collect()
+    };
+    for crossing in [
+        of(&[(5.0, 1.0), (7.0, 1.0), (5.5, 2.5), (6.0, 2.5)]),
+        of(&[(5.0, 1.0), (7.0, 1.0), (7.0, 3.0), (6.0, 0.5), (5.0, 3.0)]),
+    ] {
+        let mut as_chimney = hip.clone();
+        as_chimney.chimneys.push(crossing.clone());
+        let mut as_opening = hip.clone();
+        as_opening.roof_openings.push(crossing.clone());
+        for (p, item) in [
+            (as_chimney, ProblemItem::Chimney),
+            (as_opening, ProblemItem::Opening),
+        ] {
+            assert_eq!(codes(&p), [(item, 0, "outline_crosses")]);
+            let roof = calc(&p);
+            assert!(roof.geos[0].error.is_none(), "{:?}", roof.geos[0].error);
+            assert!((roof.area - bare).abs() < tol, "{} {bare}", roof.area);
+            for code in ["WV", "WH", "WS", "P", "OL", "OR", "OS"] {
+                assert_eq!(roof.line(code), 0.0, "{code}");
+            }
+        }
+        // Beside a sound object of the same kind.
+        let mut both = hip.clone();
+        both.chimneys = vec![
+            of(&[(3.0, 1.0), (4.0, 1.0), (4.0, 2.0), (3.0, 2.0)]),
+            crossing,
+        ];
+        both.chimneys.swap(0, 1);
+        assert_eq!(codes(&both), [(ProblemItem::Chimney, 0, "outline_crosses")]);
+        let roof = calc(&both);
+        let want = 95.0 / cos(35.0);
+        assert!((roof.area - want).abs() < tol, "{} {want}", roof.area);
+    }
+}
+
 /// Tests not run by the own core, each with its reason. `open` marks a
 /// difference to be settled before the port goes, with the figures.
 const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
@@ -1882,6 +1943,7 @@ by_the_own_core!(
     the_measured_wall_area_is_the_wall_stages,
     a_roof_calculated_where_the_core_stops_has_a_wall_area,
     dormers_have_their_closed_form_area,
+    a_chimney_whose_outline_crosses_itself_is_named_and_cut_out_of_nothing,
 );
 
 #[test]

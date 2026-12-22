@@ -9,7 +9,7 @@
   import { freshBar } from "./dblclick";
   import { numberLocale, t } from "./i18n.svelte";
   import type { CalcResult, Chimney, Placement, Point2, Project, RoofWindow } from "./types";
-  import { isConvex, openingBox, openingList, windowOutline, type OpeningBox, type OpeningSel } from "./openings";
+  import { isConvex, openingBox, openingList, outlineCrosses, windowOutline, type OpeningBox, type OpeningSel } from "./openings";
   import { api } from "./api";
   import { notifyError } from "./notify.svelte";
   import type { BarEdit } from "./jobedits";
@@ -225,7 +225,8 @@
     {#if chimney}
       {#if !box}<p class="obj-note" role="status">{t("opening.noArea")}</p>
       {:else if chimney.corners.length !== 4}<p class="obj-note info" role="status">{t("opening.polygon", { n: chimney.corners.length })}</p>{/if}
-      {#if !isConvex(chimney.corners)}<p class="obj-note" role="status">{t("opening.nonConvex")}</p>{/if}
+      {#if sel && outlineCrosses(result, sel.kind, sel.index)}<p class="obj-note" role="status">{t("prob.outline_crosses")}</p>
+      {:else if !isConvex(chimney.corners)}<p class="obj-note" role="status">{t("opening.nonConvex")}</p>{/if}
       {#if above && above.up < 0}<p class="obj-note" role="status" data-testid="object-top-below">{t("opening.topBelow")}</p>{/if}
     {/if}
     {#if dialog}

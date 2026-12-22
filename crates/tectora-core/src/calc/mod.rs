@@ -577,6 +577,7 @@ fn cleaned(project: &Project) -> (Project, Slots, KeptIds) {
         c.has_area()
             && c.corners.len() >= 3
             && c.corners.iter().all(|v| v.x.is_finite() && v.y.is_finite())
+            && !c.crosses()
     };
     let ok_window = |w: &RoofWindow| {
         [w.x, w.y, w.width, w.height].iter().all(|v| v.is_finite())

@@ -255,7 +255,7 @@ pub(crate) fn set_openings_tool() -> Value {
             },
             "chimneys": {
                 "type": "array",
-                "description": "Chimneys as convex plan polygons (`corners`), or as a rectangle: corner `x`, `y`, `width`, `depth` (all four required) and `rotation_deg`.",
+                "description": "Chimneys as convex plan polygons (`corners`, in order round the outline, which may not cross itself), or as a rectangle: corner `x`, `y`, `width`, `depth` (all four required) and `rotation_deg`.",
                 "items": {
                     "type": "object",
                     "properties": {
@@ -268,7 +268,7 @@ pub(crate) fn set_openings_tool() -> Value {
             },
             "roof_openings": {
                 "type": "array",
-                "description": "Holes in the roof as convex plan polygons.",
+                "description": "Holes in the roof as convex plan polygons, the corners in order round the outline, which may not cross itself.",
                 "items": {
                     "type": "object",
                     "properties": {
@@ -561,7 +561,7 @@ impl Server {
         // A chimney or opening without plan area (width 0 for an
         // unknown size) would take the whole roof face away.
         let flat = |list: &[Chimney], what: &str| {
-            list.iter().position(|c| c.corners.len() >= 3 && !c.has_area()).map(|i| {
+            list.iter().position(|c| c.corners.len() >= 3 && !c.has_area() && !c.crosses()).map(|i| {
                 format!(
                     "{what} index {i} has no plan area: give it its real width and depth (at least 1 cm each), or leave it out and tell the user its size is unknown"
                 )

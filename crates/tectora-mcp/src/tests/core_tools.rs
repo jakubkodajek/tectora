@@ -5,7 +5,7 @@ use tectora_core::geom::Point2;
 use tectora_core::model::GABLE_PITCH_DEG;
 use tectora_core::settings::Settings;
 use tectora_core::store::{Store, StoreError, now_ms};
-use tectora_core::{Project, RoofPart, RoofWindow};
+use tectora_core::{Chimney, Project, RoofPart, RoofWindow};
 
 use crate::present::{coded, replaced_note};
 use crate::protocol::client_actor;
@@ -1562,6 +1562,65 @@ fn calc_warns_about_a_face_that_lost_more_than_it_has() {
     let _ = std::fs::remove_dir_all(&s.store.dir);
 }
 
+/// MODEL-019: an outline that crosses itself is refused in a write, and in
+/// a job that has it (a file) it is listed under `problems`, not among the
+/// ones that are not convex, and cuts nothing out of the roof.
+#[test]
+fn an_outline_that_crosses_itself_is_refused_and_listed_as_a_problem() {
+    let mut s = server();
+    let id = gable_job(&mut s, 40.0);
+    // A bow tie of two unequal lobes, and an even one without signed area.
+    let bow = json!([[5, 1], [7, 1], [5.5, 2.5], [6, 2.5]]);
+    let even = json!([[5, 1], [7, 3], [7, 1], [5, 3]]);
+    for corners in [&bow, &even] {
+        for (list, what) in [
+            ("chimneys", "chimney index 0"),
+            ("roof_openings", "roof opening index 0"),
+        ] {
+            let e = s
+                .call_tool(
+                    "set_openings",
+                    &json!({ "id": id, "summary": "c", list: [{ "corners": corners }] }),
+                )
+                .unwrap_err();
+            assert!(
+                e.contains(what) && e.contains("the outline crosses itself"),
+                "{e}"
+            );
+        }
+    }
+    let bare = s.call_tool("calc", &json!({ "id": id })).unwrap();
+    assert!(bare.get("problems").is_none(), "{bare}");
+    let mut p = s.store.load(&id).unwrap();
+    let crossing = Chimney {
+        corners: [(5.0, 1.0), (7.0, 1.0), (5.5, 2.5), (6.0, 2.5)]
+            .map(|(x, y)| Point2::new(x, y))
+            .to_vec(),
+        height: 9.0,
+    };
+    p.chimneys.push(crossing.clone());
+    p.roof_openings.push(crossing);
+    s.store.save(Some(id.clone()), &p).unwrap();
+    let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
+    assert_eq!(
+        r["problems"],
+        json!([
+            { "item": "chimney", "index": 0, "code": "outline_crosses" },
+            { "item": "opening", "index": 0, "code": "outline_crosses" },
+        ]),
+        "{r}"
+    );
+    assert!(r.get("non_convex_openings").is_none(), "{r}");
+    assert!(r["parts"][0].get("error").is_none(), "{r}");
+    assert_eq!(r["totals"], bare["totals"]);
+    // An export would leave it out unsaid.
+    let e = s
+        .call_tool("export_list", &json!({ "id": id }))
+        .unwrap_err();
+    assert!(e.contains("chimney 0 is left out (outline_crosses)"), "{e}");
+    let _ = std::fs::remove_dir_all(&s.store.dir);
+}
+
 /// Audit 2026-11-23 ARCH-1504 / TEST-1505: the `calc` description
 /// lists every warning kind of the core, the notices after "these
 /// notices" and the rest before, as `WarningKind::is_notice` splits
@@ -2205,6 +2264,7 @@ by_the_own_core!(
     list_projects_names_and_finds_the_jobs_waiting_for_review,
     edge_input_outside_dacad_limits_is_refused,
     set_openings_refuses_a_window_larger_than_its_face,
+    an_outline_that_crosses_itself_is_refused_and_listed_as_a_problem,
     set_openings_refuses_a_chimney_or_opening_without_area,
     calc_warns_about_a_window_on_no_roof_face,
     calc_names_the_parts_a_roof_is_joined_with,

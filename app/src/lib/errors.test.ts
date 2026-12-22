@@ -245,6 +245,22 @@ describe("calculation errors", () => {
       "Budova 2 „Garáž“, stěna 3: sklon musí být od 2° do 178°",
     );
   });
+
+  it("names the chimney or opening whose outline crosses itself, in every language (MODEL-019)", () => {
+    const p = emptyProject("x");
+    const want: Record<Locale, [string, string]> = {
+      cs: ["Komín 2", "Obrys komína nebo otvoru se kříží, nepočítá se."],
+      sk: ["Komín 2", "Obrys komína alebo otvoru sa kríži, nepočíta sa."],
+      en: ["Chimney 2", "The outline of the chimney or opening crosses itself; it is not counted."],
+      de: ["Schornstein 2", "Der Umriss von Schornstein oder Öffnung kreuzt sich; er wird nicht gerechnet."],
+    };
+    for (const l of Object.keys(want) as Locale[]) {
+      setLocale(l);
+      const [where, what] = want[l];
+      expect(describeProblem({ item: "chimney", index: 1, code: "outline_crosses" }, p), l).toBe(`${where}: ${what}`);
+      expect(describeProblem({ item: "opening", index: 0, code: "outline_crosses" }, p), l).toContain(what);
+    }
+  });
 });
 
 describe("refusals of the core (ERR-003)", () => {

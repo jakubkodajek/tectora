@@ -120,10 +120,21 @@ export function isConvex(corners: Point2[]): boolean {
   return sign !== 0;
 }
 
-/** Chimneys and roof openings that keep DACAD from calculating the roof. */
-export function nonConvexOpenings(project: Project): { kind: OpeningKind; index: number }[] {
+/** Whether the core left chimney or roof opening `index` out because its
+ *  outline crosses itself (`Project::problems`, MODEL-019). */
+export function outlineCrosses(result: CalcResult | null, kind: OpeningKind, index: number): boolean {
+  const item = kind === "hole" ? "opening" : kind;
+  return (result?.problems ?? []).some((p) => p.code === "outline_crosses" && p.item === item && p.index === index);
+}
+
+/** Chimneys and roof openings that keep DACAD from calculating the roof. One
+ *  whose outline crosses itself is left out and does not (`outlineCrosses`). */
+export function nonConvexOpenings(project: Project, result: CalcResult | null): { kind: OpeningKind; index: number }[] {
   const bad: { kind: OpeningKind; index: number }[] = [];
-  project.chimneys.forEach((c, index) => isConvex(c.corners) || bad.push({ kind: "chimney", index }));
-  (project.roof_openings ?? []).forEach((c, index) => isConvex(c.corners) || bad.push({ kind: "hole", index }));
+  const look = (kind: OpeningKind) => (c: Chimney, index: number) => {
+    if (!isConvex(c.corners) && !outlineCrosses(result, kind, index)) bad.push({ kind, index });
+  };
+  project.chimneys.forEach(look("chimney"));
+  (project.roof_openings ?? []).forEach(look("hole"));
   return bad;
 }

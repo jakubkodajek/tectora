@@ -63,7 +63,8 @@ app, restart the AI app, and try again.
 6. Build in the six steps of the guide: read and check, then one save each for
    the footprint (`create_project` with `job`, then `attach_file` the
    drawings), the roof definition (`update_edges`), dormers (`add_dormer`),
-   chimneys and windows (`set_openings`); the check step saves twice:
+   chimneys and windows (`set_openings`; corners in order round the outline,
+   which may not cross itself); the check step saves twice:
    `set_evidence`, then the check report in the job notes (`update_job`
    `notes`).
    A wing whose eave is lower or higher than the main roof's gets it with

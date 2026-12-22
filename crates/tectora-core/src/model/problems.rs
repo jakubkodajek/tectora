@@ -75,6 +75,8 @@ impl Project {
         for (ci, c) in self.chimneys.iter().enumerate() {
             if corners(c) {
                 out.push(Problem::of(ProblemItem::Chimney, ci, "bad_corners"));
+            } else if c.crosses() {
+                out.push(Problem::of(ProblemItem::Chimney, ci, "outline_crosses"));
             } else if !c.has_area() {
                 out.push(Problem::of(ProblemItem::Chimney, ci, "bad_size"));
             }
@@ -82,6 +84,8 @@ impl Project {
         for (ci, c) in self.roof_openings.iter().enumerate() {
             if corners(c) {
                 out.push(Problem::of(ProblemItem::Opening, ci, "bad_corners"));
+            } else if c.crosses() {
+                out.push(Problem::of(ProblemItem::Opening, ci, "outline_crosses"));
             } else if !c.has_area() {
                 out.push(Problem::of(ProblemItem::Opening, ci, "bad_size"));
             }
@@ -143,6 +147,9 @@ impl Project {
                 "end_nan" => "end point is not a number or out of range",
                 "bad_corners" => "needs 3 or more finite corners",
                 "bad_size" => "needs a finite position and a positive size",
+                "outline_crosses" => {
+                    "the outline crosses itself, so it encloses no one area and is left out of the roof; give the corners in order round it"
+                }
                 other => other,
             });
         match p.edge {
@@ -178,8 +185,8 @@ pub struct Problem {
     /// `direction_nan`,
     /// `stacked_nan`, `break_below_eave`, `break_duplicate`,
     /// `half_hip_below_eave`, `end_nan`,
-    /// `bad_corners`, `bad_size`, `zero_length_wall`, `walls_cross` or
-    /// `walls_overlap`.
+    /// `bad_corners`, `bad_size`, `outline_crosses`, `zero_length_wall`,
+    /// `walls_cross` or `walls_overlap`.
     pub code: &'static str,
 }
 
@@ -355,6 +362,57 @@ pub fn folded_loop(points: &[Point2]) -> bool {
         }
     }
     false
+}
+
+/// Corners of an outline this near one after the other are one corner, m:
+/// the first one repeated at the end a rounding away is no side of its own.
+const SAME_CORNER: f64 = 1e-6;
+
+/// Whether the closed outline `corners` of a chimney or a roof opening
+/// crosses itself: two sides that are no neighbours have a point in common,
+/// where they cross or where a corner of one lies on the other (MODEL-019).
+/// Decided exactly on the coordinates, by the sign of the turn (`geo`'s
+/// robust predicate), unlike [`crossing_edges`], which lets a corner within
+/// 1 mm of a side pass. False for what is another problem: fewer than 4
+/// corners, a coordinate that is no number or out of range, or all corners
+/// on one line. The work grows with the square of the corners, so an
+/// outline of more than [`MAX_PART_WALLS`] is not looked at:
+/// [`Project::check_limits`] refuses its job.
+pub fn outline_crosses(corners: &[Point2]) -> bool {
+    use geo::kernels::{Kernel, Orientation};
+    use geo::{Coord, GeoNum, Intersects, Line};
+    if corners.len() > MAX_PART_WALLS || !corners.iter().all(|&p| finite_point(p)) {
+        return false;
+    }
+    let mut pts: Vec<Point2> = Vec::with_capacity(corners.len());
+    for &p in corners {
+        if pts.last().is_none_or(|q| q.distance(p) > SAME_CORNER) {
+            pts.push(p);
+        }
+    }
+    while pts.len() > 1 && pts[0].distance(pts[pts.len() - 1]) <= SAME_CORNER {
+        pts.pop();
+    }
+    let n = pts.len();
+    if n < 4 {
+        return false;
+    }
+    let at = |i: usize| Coord {
+        x: pts[i % n].x,
+        y: pts[i % n].y,
+    };
+    let in_line = (2..n)
+        .all(|i| <f64 as GeoNum>::Ker::orient2d(at(0), at(1), at(i)) == Orientation::Collinear);
+    if in_line {
+        return false;
+    }
+    let sides: Vec<Line<f64>> = (0..n).map(|i| Line::new(at(i), at(i + 1))).collect();
+    // The first and the last side are neighbours too.
+    (0..n).any(|i| {
+        (i + 2..n)
+            .filter(|&j| i > 0 || j + 1 < n)
+            .any(|j| sides[i].intersects(&sides[j]))
+    })
 }
 
 pub(super) fn loop_crossings(pts: &[Point2]) -> Vec<usize> {

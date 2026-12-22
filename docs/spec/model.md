@@ -3097,6 +3097,13 @@ decision 2026-12-22).
 
 An object without plan area is no input for the roof.
 
+By the own core a chimney or an opening may have inward corners: it is cut
+out as drawn. The port refuses such an object and says so. One whose
+outline crosses itself, or has a corner on another of its sides, encloses
+no one area: by either core it is no input for the roof, the job names it
+(problem `outline_crosses`, chimney or opening and its index), and the roof
+is calculated without it.
+
 A tower's shaft stands through the roofs as a chimney does: its plan
 outline (the tower's own outline as a convex polygon of the same area) is
 cut out of the joined roof with a chimney's lines, and a tower beside the
@@ -3144,6 +3151,8 @@ to C38).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_chimney_side_is_named_by_the_whole_side_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_chimney_on_a_dormer_face_is_listed_with_what_it_takes`
 - Oracle: `crates/tectora-core/tests/properties.rs::what_the_faces_lose_is_listed`
+- Oracle: `crates/tectora-core/tests/roof_cases.rs::a_non_convex_chimney_is_cut_out_by_the_own_core`
+- Oracle: `crates/tectora-core/tests/roof_cases.rs::a_chimney_whose_outline_crosses_itself_is_named_and_cut_out_of_nothing`
 
 ### MODEL-020 A dormer stands on one plane of the roof
 

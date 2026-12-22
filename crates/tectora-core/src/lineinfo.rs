@@ -219,6 +219,8 @@ pub(crate) fn counted_lengths(project: &Project, geo: &RoofGeometry) -> Vec<f64>
         .chimneys
         .iter()
         .chain(&project.roof_openings)
+        // Left out of the roof (MODEL-019).
+        .filter(|c| !c.crosses())
         .map(|c| c.corners.clone())
         .chain(geo.footprints.iter().cloned())
         // A tower's shaft, cut out of the roof like a chimney

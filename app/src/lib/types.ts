@@ -542,6 +542,7 @@ export interface Problem {
     | "end_nan"
     | "bad_corners"
     | "bad_size"
+    | "outline_crosses"
     | "tower_nan"
     | "tower_size"
     | "tower_sides"

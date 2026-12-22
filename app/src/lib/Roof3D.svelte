@@ -17,7 +17,7 @@
   import { radiogroup } from "./tabs";
   import { hscroll } from "./hscroll";
   import { hostParts, isDormerFace, slopeAt } from "./dormers";
-  import { isConvex, windowOutline } from "./openings";
+  import { isConvex, outlineCrosses, windowOutline } from "./openings";
   import { chimneyTop, clipConvex, coveredByDormer, crossingIndex, dormerFaces, dormerWallLines, manualFacePoly, planBox, onWallLine, outgrows, planArea, planeOf, wallTriangles, wallUnderRoof, gableShownByWall, inwardNormal, type Extent, type Poly3 } from "./scene3d";
   import { presets } from "./settings.svelte";
 
@@ -346,10 +346,11 @@
       content.add(selectable(polyMesh(poly, [], manualMat, target), itemKey(target.item), selObjMat));
     });
 
-    // A non-convex opening stops the whole roof calculation (warned in the editor).
+    // A non-convex opening stops the whole roof calculation, one whose
+    // outline crosses itself is left out of it (both told in the editor).
     const holes = (project.roof_openings ?? [])
       .map((c, index) => ({ index, corners: c.corners, area: planArea(c.corners) }))
-      .filter((h) => h.corners.length >= 3 && h.area > 1e-6 && isConvex(h.corners));
+      .filter((h) => h.corners.length >= 3 && h.area > 1e-6 && isConvex(h.corners) && !outlineCrosses(result, "hole", h.index));
     const dormerLines = project.dormers.map(dormerWallLines);
 
     if (result) {
