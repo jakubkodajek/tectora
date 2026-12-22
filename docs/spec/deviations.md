@@ -204,3 +204,25 @@ not decided.
 
 - Status: open
 - Source: `crates/tectora-core/tests/properties.rs`; audit 2026-12-13
+
+### OPEN-008 The own core's bare step past an eave's end outside a bay
+
+`roof()` puts the definition's roof in the place of a sweep's roof whose
+eave band is missing past a wall's end only where the walls come back to a
+wall of the same plane (`MODEL-017`, the bay without its bands). Elsewhere
+the sweep's roof stays, short by the step's length times the overhang.
+Asked at every end that is not an outside corner, 350 more of the 20,000
+generated house-like roofs would change (no plate, no mixed roof): 344
+built (323 with more roof, 21 with less, median 0.25 m², largest 4.34 m² on
+h/2026/1571) and 6 refused ("a plane its walls do not carry"); two of the
+built take other line names in the mirrored plan, over 0.2 to 1.1 mm. Over
+the 4,401 of these houses that both constructions could be compared on, the
+definition and the sweep differ in area on 675, largest 5.25 m²
+(h/2026/3391). The limit to a bay stays until the refusals and the two poses
+are settled.
+One of the mixed roofs is of this kind too: on 2/21/5432 the sweep gives
+116.730868 m², 0.240625 m² of plan twice, where the definition gives
+116.412726 and 0.066987 (its band ends in a verge with its plane behind it).
+
+- Status: open
+- Source: `crates/tectora-roof/src/roof/outside/guard.rs`; Fable review 67, 2026-12-22

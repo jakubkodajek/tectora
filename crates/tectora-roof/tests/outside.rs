@@ -1541,15 +1541,19 @@ fn cheeks_at_a_joint_in_line_from_the_definition_are_named_where_they_are_lower_
 /// Mixed roof 2/21/5432: the wall `(10,0)-(10,1)` (eave 4, overhang 0.5,
 /// 60 degrees, plane `4 + (10.5 - x)·tan 60°`) ends at the inside corner
 /// `(10,1)` of a wing `[10,13] x [1,3]`; its band `x` in `[10, 10.5]` goes on
-/// past its end over the wing's south plane `3.5 + (y - 1)·tan 60°`. Its
-/// side on the wall line `x = 10`, level at `4 + 0.5·tan 60° = 4.866`,
-/// stands over the north plane `6 - y` of the wing (eave 3, 45 degrees),
-/// whose edge there runs from `y = 2 - 0.5·tan 60° = 1.134` (level with
-/// the band) to the wing's ridge `y = (2.5 + tan 60°)/(1 + tan 60°) =
-/// 1.549`: the band's `ShedTop` over that plane's `WallValley`
-/// (`MODEL-017`).
+/// past its end over the wing's south plane `3.5 + (y - 1)·tan 60°` as far
+/// as its plane stands behind `x = 10` (`MODEL-017`, how wide the band is).
+/// There the plane is at `4 + 0.5·tan 60° = 4.866`; the wing's north plane
+/// `6 - y` (eave 3, 45 degrees) is below it from `y = 2 - 0.5·tan 60° =
+/// 1.134` on, up to the wing's ridge `y = (2.5 + tan 60°)/(1 + tan 60°) =
+/// 1.549`. So the band ends at 1.134 in a verge of `0.5 / cos 60° = 1`, all
+/// of it over the wing's roof: plan twice `0.5 x 0.133975 = 0.066987`, and
+/// no `ShedTop` stands in the air on `x = 10`. North of it the north plane's
+/// side on `x = 10` is a verge, `0.415063·√2 = 0.586988`, and under both the
+/// south plane has one `WallValley` from 1 to 1.549, `0.549038 / cos 60° =
+/// 1.098076`.
 #[test]
-fn a_band_past_its_walls_end_from_the_definition_stands_over_a_wall_valley() {
+fn a_band_past_its_walls_end_from_the_definition_ends_with_its_plane_behind_it_in_a_verge() {
     let pts = [
         (0.0, 0.0),
         (10.0, 0.0),
@@ -1572,20 +1576,36 @@ fn a_band_past_its_walls_end_from_the_definition_stands_over_a_wall_valley() {
     ];
     let r = direct("2/21/5432", &pts, &defs);
     let t60 = 60f64.to_radians().tan();
-    let (a, b) = ((10.0, 2.0 - 0.5 * t60), (10.0, (2.5 + t60) / (1.0 + t60)));
+    // On x = 10: the corner, the band's end, the wing's ridge.
+    let (c, a, b) = (1.0, 2.0 - 0.5 * t60, (2.5 + t60) / (1.0 + t60));
     use tectora_roof::LineKind::*;
-    assert!(line_between(&r, ShedTop, a, b), "the band's top");
-    // The foot on the north plane, from the band's height to the ridge's
-    // (the wing's south plane has its own foot of the walls' step below).
-    let (za, zb) = (4.0 + 0.5 * t60, 6.0 - b.1);
-    let at = |p: [f64; 3], q: (f64, f64), z: f64| {
-        (p[0] - q.0).abs() < 1e-6 && (p[1] - q.1).abs() < 1e-6 && (p[2] - z).abs() < 1e-6
-    };
-    assert!(
-        r.lines.iter().any(|l| l.kind == WallValley
-            && ((at(l.a, a, za) && at(l.b, b, zb)) || (at(l.b, a, za) && at(l.a, b, zb)))),
-        "the foot under it"
-    );
+    assert!((r.under_overhangs - 0.5 * (a - c)).abs() < 1e-6);
+    assert_eq!(r.length(ShedTop), 0.0, "no band in the air");
+    for (kind, p, q, length, what) in [
+        (VergeRight, (10.0, a), (10.5, a), 1.0, "the band's end"),
+        (
+            VergeLeft,
+            (10.0, a),
+            (10.0, b),
+            0.586988,
+            "the north plane's side",
+        ),
+        (
+            WallValley,
+            (10.0, c),
+            (10.0, b),
+            1.098076,
+            "the south plane's foot",
+        ),
+    ] {
+        assert!(line_between(&r, kind, p, q), "{what}: {kind:?} {p:?}-{q:?}");
+        assert!(
+            r.lines
+                .iter()
+                .any(|l| l.kind == kind && (l.length() - length).abs() < 1e-6),
+            "{what}: {length}"
+        );
+    }
 }
 
 /// A rectangle 6 x 6 whose every wall is at 3.5 on its wall line, the east
@@ -2229,15 +2249,17 @@ fn one_roof_in_every_pose(name: &str, input: &[tectora_roof::Wall], hip: f64) {
 /// 0.75, 0.75, 1.5, eaves 3.004, 3.004, 5, 3.004, 5, 4.5, 4, 3: walls 5 and
 /// 7 have `z = x + 4.5`, wall 6 `z = 12 - y`, their hip `x + y = 7.5`; wall
 /// 5's band lies on it from `(0.25, 7.25)` to `(0.75, 6.75)`, `0.5·√3` that
-/// is no line. Wall 2's band (`z = 13.25 - y`) goes on past `(3, 7.25)` over
-/// the bay `[0.75, 3] x [7.25, 7.5]` and its pieces outside the walls: it is
-/// 0.25 above wall 4's plane `z = 13 - y` everywhere, and the two eaves are
-/// level (5), so wall 4's roof ends under it (rule 1). Wall 4 keeps its face
-/// on `y <= 7.25` alone: of its hip with wall 5, 1.25 long in plan from
-/// `(0.5, 8)`, the 0.5 from `(1.25, 7.25)` stay, and its hip with wall 3
-/// outside the walls, 0.75, is gone (Fable decision 2026-12-22; before, the
-/// band ended on wall 3's face, and the hips were 19). Hips `17.5·√3 =
-/// 30.310889`.
+/// is no line. Wall 2's band (`z = 13.25 - y`) goes on past `(3, 7.25)` as
+/// far as wall 2's face stands behind it (review 67 MATH-001): inside the
+/// walls wall 3's plane `7.504 - x` meets wall 4's `13 - y` on `y =
+/// 7.25` at `x = 1.754`, where wall 4's face runs on into the house and wall
+/// 2's begins, so the band is `[1.754, 3]` wide. It is 0.25 above wall 4's
+/// plane everywhere, and the two eaves are level (5), so wall 4's roof ends
+/// under it (rule 1). Wall 4's hip with wall 5, from `(0.5, 8)` to `(1.754,
+/// 6.746)`, lies beside the band and stays whole, 1.254; its hip with wall 3
+/// beyond `y = 7.25`, 0.75 in plan from `(1.754, 7.25)` to `(2.504, 8)`, lies
+/// under the band and is gone. The other hips: `7|0` and `0|1` 5.373 each,
+/// `1|2` 3.377, `2|7` 2.123, `6|7` 0.75. Hips `18.25·√3 = 31.609927`.
 #[test]
 fn a_band_on_the_hip_of_a_plane_shared_by_two_parallel_walls_is_named_alike_in_every_pose() {
     let a = ring45(
@@ -2269,7 +2291,7 @@ fn a_band_on_the_hip_of_a_plane_shared_by_two_parallel_walls_is_named_alike_in_e
         &[0.5, 0.25, 1.0, 1.5, 0.5, 0.75, 0.75, 1.5],
         &[3.004, 3.004, 5.0, 3.004, 5.0, 4.5, 4.0, 3.0],
     );
-    one_roof_in_every_pose("review 55 second", &b, 17.5 * 3f64.sqrt());
+    one_roof_in_every_pose("review 55 second", &b, 18.25 * 3f64.sqrt());
 }
 
 /// MODEL-017: a plate with a bump whose eaves differ by `1e-9·i` fails the
@@ -3249,7 +3271,7 @@ fn a_band_over_a_bay_with_a_half_hip_grows_with_its_overhang_to_its_eave_line() 
         (0.0, 77.06),
         (0.2, 78.38),
         (0.39, 79.5599),
-        (0.3999, 79.61940001),
+        (0.3999, 79.61939999),
         (0.4, 79.62),
         (0.8, 81.86),
     ] {
@@ -3271,53 +3293,117 @@ fn a_band_over_a_bay_with_a_half_hip_grows_with_its_overhang_to_its_eave_line() 
     assert!((bandless.area() / r2 - 77.3552).abs() < 1e-4);
 }
 
-/// Where the front of a bay lies below the band everywhere the bands from
-/// both sides meet and the house's overhang runs across the whole bay
-/// (`MODEL-017`, in front of a half-hip or an eave wall; Fable decision
-/// 2026-12-22, own-core-65 MATH-001). The bay of `gable_bay` hipped: its
-/// front an eave wall at 3 with overhang `of`, plane `3.4 + of + y`, below
-/// `z_S = 4.8 + y` for `of < 1.4`.
+/// Where the front's plane of a bay cuts the house's plane behind the bay,
+/// the house's bands end with that plane (`MODEL-017`, how wide the band is;
+/// Fable decision 2026-12-22, review 67 MATH-001). The bay of `gable_bay`
+/// hipped: its front an eave wall at 3 with overhang `of`, plane `3.4 + of +
+/// y`, below `z_S = 4.8 + y` for `of < 1.4`.
 ///
 /// Over `y = 0` the front is `w = 4.8 - 2·of` wide (`x` from `2.6 + of`)
 /// and runs on into the house in front of the house's north plane `10.5 -
 /// y`, to the ridge `y = (7.1 - of) / 2 = t`, between the cheeks of the
-/// south plane. South `10.6 x 3.65 = 38.69` less `2.85·w`, north 38.69 less
-/// `w·(t - 2.85)`, the front `(0.4 + of)·(5.6 + w) / 2 + w·t`, the bay's
-/// sides `(0.4 + of)²` together. `of` 0.5: `27.86 + 36.98 + 4.23 + 12.54 +
-/// 0.81 = 82.42`; 1: `30.71 + 38.13 + 5.88 + 8.54 + 1.96 = 85.22`. Twice:
-/// the house's overhang over the bay, `5.6 x 0.8 = 4.48`.
+/// south plane. So the south plane stands behind the band only for `x` from
+/// 3 to `2.6 + of` and alike on the east: each band is as wide, over the
+/// hip between the bay's side and its front, and ends in a verge. South `(10.6 -
+/// w) x 3.65`, north 38.69 less `w·(t - 2.85)`, the front `(0.4 + of)·(5.6 +
+/// w) / 2 + w·t`, the bay's sides `(0.4 + of)²` together. `of` 0.5: `24.82 +
+/// 36.98 + 4.23 + 12.54 + 0.81 = 79.38`; 1: `28.47 + 38.13 + 5.88 + 8.54 +
+/// 1.96 = 82.98`. Twice: the bands over the bay, `(5.6 - w) x 0.8`, 1.44 and
+/// 2.24.
 ///
-/// Eave `2 x 10.6`, the front 5.6 and the sides `2·(0.4 + of)`; Ridge 10.6;
-/// two hips `(0.4 + of)·√3`; ShedTop the band's upper end over the front on
-/// `y = 0`, `w`. On each hand by `√2`: verges the gables' 7.3 and the south
-/// plane's and the north plane's edges beside the front `2.85 + (t -
-/// 2.85) = t`; WallValley, both hands together, the bay's sides' edges
-/// under the south walls `2·(0.4 + of)` and the front's under the cheeks
-/// `2·t`.
+/// Eave `10.6 + (10.6 - w)`, the front 5.6 and the sides `2·(0.4 + of)`;
+/// Ridge 10.6; two hips `(0.4 + of)·√3`; no ShedTop. On each hand by `√2`:
+/// verges the gables' 7.3, the south plane's and the north plane's edges
+/// beside the front `2.85 + (t - 2.85) = t` and the band's 0.8; WallValley,
+/// both hands together, the bay's sides' edges under the south walls `2·(0.4
+/// + of)` and the front's under the cheeks `2·t`.
 #[test]
-fn the_bands_of_a_house_meet_over_a_hipped_bay_below_them() {
+fn a_house_band_over_a_hipped_bay_ends_with_the_house_plane_behind_it() {
     let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
-    for (of, plan) in [(0.5, 82.42), (1.0, 85.22)] {
+    for (of, plan, twice, eaves) in [(0.5, 79.38, 1.44, 24.8), (1.0, 82.98, 2.24, 26.8)] {
         let mut input = gable_bay(-0.4, of);
         input[2].profile = eave(45.0, 3.0);
         input[2].eave_wall = true;
         let (w, t, r) = (4.8 - 2.0 * of, (7.1 - of) / 2.0, 0.4 + of);
-        let by_hand = 2.0 * 38.69 - w * t + r * (5.6 + w) / 2.0 + w * t + r * r;
+        let by_hand =
+            (10.6 - w) * 3.65 + 38.69 - w * (t - 2.85) + r * (5.6 + w) / 2.0 + w * t + r * r;
         assert!((by_hand - plan).abs() < 1e-9, "of {of}: {by_hand}");
+        assert!((21.2 - w + 5.6 + 2.0 * r - eaves).abs() < 1e-9, "of {of}");
         let want = [
-            ("Eave", 21.2 + 5.6 + 2.0 * r),
+            ("Eave", eaves),
             ("Hip", 2.0 * r * r3),
             ("Ridge", 10.6),
-            ("ShedTop", w),
-            ("VergeLeft", (7.3 + t) * r2),
-            ("VergeRight", (7.3 + t) * r2),
+            ("VergeLeft", (7.3 + t + 0.8) * r2),
+            ("VergeRight", (7.3 + t + 0.8) * r2),
             ("WallValley", 2.0 * (r + t) * r2),
         ];
         for path in [None, Some(tectora_roof::testing::Path::Direct)] {
             let name = format!("hipped bay, of {of}");
-            gives_in_every_pose(&name, &input, path, plan * r2, 4.48, &want);
+            gives_in_every_pose(&name, &input, path, plan * r2, twice, &want);
         }
     }
+}
+
+/// A lower front that runs on parallel to the higher eave and never comes
+/// back to its line carries no band where nothing of the higher plane stands
+/// behind it (`MODEL-017`, how wide the band is; review 67 MATH-001). At 45
+/// degrees: south wall `(0,0)-(3,0)` eave 4, overhang 0.8 (`4.8 + y`), the
+/// side `x = 3` eave 3, 0.8 (`0.8 + x`), the front `y = -0.4` eave 3, 0.5
+/// (`3.9 + y`), north eave 4, 0.5 (`10.5 - y`), gables 0.3.
+///
+/// The front meets the side in `x = 3.1 + y` and runs through the house to
+/// the north plane at `y = 3.3`; the south plane ends on its cheek `x = 3.1`
+/// and at the ridge `y = 2.85`. So the band is 0.1 wide. Plan: south `3.4 x
+/// 3.65 = 12.41`, north `12.41 + 7.2 x 3.2 = 35.45`, front `7.2 x 4.2 +
+/// 0.405 = 30.645`, side `0.9² / 2 = 0.405`: 78.91; twice `(0.8 + 0.1) x 0.8
+/// = 0.72`. Eave `3.4 + 0.9 + 8.1 + 10.6 = 23`, Hip `0.9·√3`, Ridge `3.4 +
+/// 7.2`, no ShedTop, WallValley `(0.9 + 3.3)·√2`. Verges by `√2`: left the
+/// south plane's west side 3.65, the north plane's east side 3.2 and its
+/// side on the cheek 0.45, right the south plane's east side 3.65, the
+/// north plane's west side 3.65 and the front's 4.2.
+///
+/// The sweep ends the band on the hip, at `x = 2.3` on the band's eave line:
+/// 78.59. `roof()` returns that roof (`MODEL-017`, the bay without its
+/// bands: no bay stands here; `OPEN-008`).
+#[test]
+fn a_band_past_a_lower_front_that_runs_on_is_as_wide_as_the_plane_behind_it() {
+    use tectora_roof::testing::{Path, roof_with};
+    let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
+    let pts = [
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (3.0, -0.4),
+        (10.0, -0.4),
+        (10.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let defs = [
+        (eave(45.0, 4.0), 0.8),
+        (eave(45.0, 3.0), 0.8),
+        (eave(45.0, 3.0), 0.5),
+        (common::gable(), 0.3),
+        (eave(45.0, 4.0), 0.5),
+        (common::gable(), 0.3),
+    ];
+    let input = walls(&pts, &defs);
+    let want = [
+        ("Eave", 23.0),
+        ("Hip", 0.9 * r3),
+        ("Ridge", 10.6),
+        ("VergeLeft", 7.3 * r2),
+        ("VergeRight", 11.5 * r2),
+        ("WallValley", 4.2 * r2),
+    ];
+    gives_in_every_pose(
+        "one-sided",
+        &input,
+        Some(Path::Direct),
+        78.91 * r2,
+        0.72,
+        &want,
+    );
+    let swept = roof_with(&input, Path::Sweep).unwrap();
+    assert!((swept.area() - 78.59 * r2).abs() < 1e-6, "{}", swept.area());
 }
 
 /// The bays of the two tests above against the test oracle (`MODEL-017`, in

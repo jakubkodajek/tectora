@@ -225,17 +225,17 @@ pub(super) fn below_faces(
 }
 
 /// The eave band of a wall carried past its end where that end is not an
-/// outside corner (`MODEL-017`): between its wall line and its eave line,
-/// along both past the wall's end, over the lower roof beside that end where
-/// it lies above it: every face of the walls' roof `w` there and the pieces
-/// `outside` in front of a gable or of a wall that stands in the band
-/// ([`stands_in`]), as far as they go on from the roof of the wall beside
-/// the end. Candidates of the wall's run, joined like its Front (rule 2),
-/// also across the sides of the walls' roof's faces of its plane. Over the band are the planes over it in
-/// front of its wall, its own and those of its neighbours round an outside
-/// corner, each where it is the lowest of them, as in front of the wall;
-/// the band ends where it meets the roof below it (the valley), and that
-/// roof stays under it.
+/// outside corner (`MODEL-017`): the lower end of the faces of the walls'
+/// roof `w` of its planes, going on over the upright step on its wall line
+/// past the wall's end ([`stretches`]), square to that line as far as its
+/// eave line, over the lower roof there where it lies above it: every face
+/// of `w` and the pieces `outside` in front of a gable or of a wall that
+/// stands in the band ([`stands_in`]). Candidates of the wall's run, joined
+/// like its Front (rule 2), also across those stretches. Over the band are
+/// the planes over it in front of its wall, its own and those of its
+/// neighbours round an outside corner, each where it is the lowest of them,
+/// as in front of the wall; the band ends where it meets the roof below it
+/// (the valley), and that roof stays under it.
 pub(super) fn carry_cells(
     groups: &[Group],
     w: &Roof,
@@ -250,9 +250,6 @@ pub(super) fn carry_cells(
         .map(|(g, f)| bands(g, f))
         .collect();
     let below = below_faces(groups, w)?;
-    let pts: Vec<V2> = groups.iter().map(|g| g.a).collect();
-    let b = boxed(&pts);
-    let big = (b[2] - b[0]) + (b[3] - b[1]) + 1.0;
     let mut out: Vec<Cell> = Vec::new();
     for i in 0..m {
         let g = &groups[i];
@@ -274,14 +271,10 @@ pub(super) fn carry_cells(
             if (at_end && convex(g, &groups[k])) || (!at_end && convex(&groups[h], g)) {
                 continue;
             }
-            let past = if at_end {
-                f.rect(f.len, f.len + big, -v, 0.0)
-            } else {
-                f.rect(-big, 0.0, -v, 0.0)
-            };
-            // The roof beside the end: the band goes on from its faces over
-            // every face it comes to.
-            let beside = w.lead.get(groups[if at_end { k } else { h }].lead).copied();
+            let behind = stretches(f, at_end, &frames, &over, &below);
+            if behind.is_empty() {
+                continue;
+            }
             // How far past the end a piece of roof reaches that lies in the
             // band there, nearest and farthest.
             let span = |t: &Poly| -> Option<(f64, f64)> {
@@ -294,12 +287,11 @@ pub(super) fn carry_cells(
                 }
                 (s1 > POINT_EPS && d0 < -POINT_EPS && d1 > -v + POINT_EPS).then_some((s0, s1))
             };
-            // Of the roof there: plane, plan, whether it is the roof of the
-            // wall beside the end, span.
+            // Of the roof there: plane, plan, span.
             crate::work::tick(below.len() + outside.len());
-            let mut near: Vec<(&Plane, &Poly, bool, (f64, f64))> = below
+            let mut near: Vec<(&Plane, &Poly, (f64, f64))> = below
                 .iter()
-                .filter_map(|(pl, t, _, wl)| Some((pl, t, Some(*wl) == beside, span(t)?)))
+                .filter_map(|(pl, t, _, _)| Some((pl, t, span(t)?)))
                 .collect();
             // The bands' own planes in front of other walls.
             let mut own: Vec<(&Plane, &Poly)> = Vec::new();
@@ -309,45 +301,53 @@ pub(super) fn carry_cells(
                 if !(under || same) {
                     continue;
                 }
-                let side = w.lead.get(groups[c.g].lead).copied() == beside;
                 for x in &c.pieces {
                     match span(x) {
-                        Some(at) if under => near.push((&c.plane, x, side, at)),
+                        Some(at) if under => near.push((&c.plane, x, at)),
                         Some(_) => own.push((&c.plane, x)),
                         None => {}
                     }
                 }
             }
             // Only as far as they lie along the band without a gap.
-            near.sort_by(|a, b| a.3.0.total_cmp(&b.3.0));
+            near.sort_by(|a, b| a.2.0.total_cmp(&b.2.0));
             let mut far = POINT_EPS;
             let ends = near.iter().position(|x| {
-                let gap = x.3.0 > far + BESIDE_EPS;
-                far = far.max(x.3.1);
+                let gap = x.2.0 > far + BESIDE_EPS;
+                far = far.max(x.2.1);
                 gap
             });
             near.truncate(ends.unwrap_or(near.len()));
+            near.retain(|x| behind.iter().any(|&(a, b)| x.2.0 < b && x.2.1 > a));
             if near.is_empty() {
                 continue;
             }
-            // The candidates over the band, and which of them lie beside
-            // the end.
-            let mut found: Vec<(usize, Band, Poly)> = Vec::new();
-            let mut stack: Vec<usize> = Vec::new();
+            // The band square in front of each stretch.
+            let fronts: Vec<Poly> = behind
+                .iter()
+                .map(|&(a, b)| match at_end {
+                    true => f.rect(f.len + a, f.len + b, -v, 0.0),
+                    false => f.rect(-b, -a, -v, 0.0),
+                })
+                .collect();
             for &(o, band) in &over {
-                let mut base = vec![in_band(&frames[o], &band, &past)];
-                if base[0].is_empty() {
-                    continue;
-                }
-                // The lowest of the planes over the band.
-                for &(q, other) in &over {
-                    if q == o {
+                let mut base: Vec<Poly> = Vec::with_capacity(fronts.len());
+                for past in &fronts {
+                    let mut part = vec![in_band(&frames[o], &band, past)];
+                    if part[0].is_empty() {
                         continue;
                     }
-                    let within = in_band(&frames[q], &other, &past);
-                    if !within.is_empty() {
-                        base = less_where_above(base, &within, &band.plane, &other.plane);
+                    // The lowest of the planes over the band.
+                    for &(q, other) in &over {
+                        if q == o {
+                            continue;
+                        }
+                        let within = in_band(&frames[q], &other, past);
+                        if !within.is_empty() {
+                            part = less_where_above(part, &within, &band.plane, &other.plane);
+                        }
                     }
+                    base.append(&mut part);
                 }
                 // Over every face of the lower roof it lies above, each part
                 // once; where the band is that roof's own plane it is no
@@ -361,8 +361,9 @@ pub(super) fn carry_cells(
                         base = base.iter().flat_map(|x| cut_out(x, t)).collect();
                     }
                 }
+                let mut cand: Vec<Poly> = Vec::new();
                 let mut rest = base;
-                for &(pl, t, side, _) in &near {
+                for &(pl, t, _) in &near {
                     crate::work::tick(rest.len());
                     let mut next = Vec::with_capacity(rest.len());
                     for x in rest {
@@ -377,59 +378,31 @@ pub(super) fn carry_cells(
                             continue;
                         }
                         next.extend(cut_out(&x, &y));
-                        if side {
-                            stack.push(found.len());
-                        }
-                        found.push((o, band, y));
+                        cand.push(y);
                     }
                     rest = next;
-                    if rest.is_empty() || found.len() > MAX_PIECES {
+                    if rest.is_empty() || cand.len() > MAX_PIECES {
                         break;
                     }
                 }
-                if found.len() > MAX_PIECES {
+                if cand.len() > MAX_PIECES {
                     return Err(RoofError::NotCovered(Refusal::TooMany));
                 }
-            }
-            // As far as the lower roof goes on from the roof beside the end.
-            let mut reached = vec![false; found.len()];
-            for &a in &stack {
-                reached[a] = true;
-            }
-            while let Some(a) = stack.pop() {
-                crate::work::tick(found.len());
-                for b in 0..found.len() {
-                    if !reached[b] && share_a_side(&found[a].2, &found[b].2) {
-                        reached[b] = true;
-                        stack.push(b);
-                    }
-                }
-            }
-            for &(o, band) in &over {
-                let cand: Vec<Poly> = found
-                    .iter()
-                    .zip(&reached)
-                    .filter(|((q, b, _), r)| **r && *q == o && b.seg == band.seg)
-                    .map(|((_, _, x), _)| x.clone())
-                    .collect();
                 if cand.is_empty() {
                     continue;
                 }
                 // The sides on the band's wall line, past its end, of the
                 // faces of the walls' roof of its plane.
-                let mut joined_to: Vec<Poly> = Vec::new();
-                for (_, t, _, _) in below
+                let joined_to: Vec<Poly> = below
                     .iter()
                     .filter(|(pl, _, _, _)| one_as_drawn(pl, &band.plane))
-                {
-                    let n = t.len();
-                    for j in 0..n {
-                        let (p, q) = (t[j].0, t[(j + 1) % n].0);
-                        if f.d(p).abs() <= POINT_EPS_X16 && f.d(q).abs() <= POINT_EPS_X16 {
-                            joined_to.push(vec![(p, Tag::Inner), (q, Tag::Inner)]);
-                        }
-                    }
-                }
+                    .filter_map(|(_, t, _, _)| side_on_line(f, t))
+                    .filter(|&(p, q)| {
+                        let (a, b) = past_end(f, at_end, p, q);
+                        behind.iter().any(|&(x, y)| a.max(x) < b.min(y))
+                    })
+                    .map(|(p, q)| vec![(p, Tag::Inner), (q, Tag::Inner)])
+                    .collect();
                 out.push(Cell {
                     g: o,
                     seg: band.seg,
@@ -448,6 +421,67 @@ pub(super) fn carry_cells(
         }
     }
     Ok(out)
+}
+
+/// The side of the convex `t`, a piece of a face of the walls' roof, on the
+/// wall line of frame `f`, where `t` lies just inside that line.
+fn side_on_line(f: &Frame, t: &Poly) -> Option<(V2, V2)> {
+    let n = t.len();
+    if f.d(mean(t)) <= 0.0 {
+        return None;
+    }
+    (0..n)
+        .map(|j| (t[j].0, t[(j + 1) % n].0))
+        .find(|&(p, q)| f.d(p).abs() <= POINT_EPS_X16 && f.d(q).abs() <= POINT_EPS_X16)
+}
+
+/// How far past the end of the wall of frame `f` the points `p` and `q` lie
+/// along it, the nearer first.
+fn past_end(f: &Frame, at_end: bool, p: V2, q: V2) -> (f64, f64) {
+    let past = |p: V2| if at_end { f.s(p) - f.len } else { -f.s(p) };
+    (past(p).min(past(q)), past(p).max(past(q)))
+}
+
+/// The stretches of the wall line of frame `f` past the wall's end (as
+/// distances from it) just inside which the walls' roof `below` has one of
+/// the planes `over` the wall's band, each longer than `DRAWN_EPS`: what
+/// stands behind the band carried there, and so how wide it is
+/// (`MODEL-017`). Up to the next wall on that line, whose overhang is its
+/// own.
+fn stretches(
+    f: &Frame,
+    at_end: bool,
+    frames: &[Frame],
+    over: &[(usize, Band)],
+    below: &[(Plane, Poly, f64, usize)],
+) -> Vec<(f64, f64)> {
+    crate::work::tick(below.len() + frames.len());
+    let next = frames
+        .iter()
+        .map(|o| (o.at(0.0, 0.0), o.at(o.len, 0.0)))
+        .filter(|&(p, q)| f.d(p).abs() <= POINT_EPS_X16 && f.d(q).abs() <= POINT_EPS_X16)
+        .map(|(p, q)| past_end(f, at_end, p, q).0)
+        .filter(|&a| a >= -POINT_EPS_X16)
+        .fold(f64::INFINITY, f64::min);
+    let mut on: Vec<(f64, f64)> = below
+        .iter()
+        .filter_map(|(pl, t, _, _)| {
+            let (p, q) = side_on_line(f, t)?;
+            let (a, b) = past_end(f, at_end, p, q);
+            let (a, b) = (a.max(0.0), b.min(next));
+            (b > a && over.iter().any(|(_, x)| one_as_drawn(pl, &x.plane))).then_some((a, b))
+        })
+        .collect();
+    on.sort_by(|x, y| x.0.total_cmp(&y.0));
+    let mut out: Vec<(f64, f64)> = Vec::new();
+    for (a, b) in on {
+        match out.last_mut() {
+            Some(last) if a <= last.1 + POINT_EPS_X16 => last.1 = last.1.max(b),
+            _ => out.push((a, b)),
+        }
+    }
+    out.retain(|(a, b)| b - a > DRAWN_EPS);
+    out
 }
 
 /// Whether the piece `c` outside the walls lies in front of a wall that
