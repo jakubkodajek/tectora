@@ -170,7 +170,8 @@ test.describe("dormer dialog reasons", () => {
   test("on a roof the core refused it says the roof is not calculated, not that the front is off the roof", async ({ app, page }) => {
     const id = await createExample("hip", "Bez střechy");
     const p = await loadProject(id);
-    p.chimneys = [{ corners: [{ x: 5, y: 3 }, { x: 7, y: 3 }, { x: 6, y: 3.3 }, { x: 7, y: 5 }, { x: 5, y: 5 }], height: 9 }];
+    // Four gables: no wall carries a roof plane, no core gives a roof.
+    p.parts[0].edges.forEach((e: any) => (e.pitch_deg = 90));
     await bridge("save_project", { id, project: p });
     await openEditor(app, "Bez střechy");
     await tool(page, "tool.dormer").click();

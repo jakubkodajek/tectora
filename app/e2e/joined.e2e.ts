@@ -69,7 +69,8 @@ test.describe("several buildings", () => {
     const before = await roofLines.count();
     await tool(page, "tool.draw").click();
     const draw = page.getByRole("toolbar", { name: cs("draw.title") });
-    await clickPlan(page, 12.3, 1);
+    // On the gable wall: the new eaves run 0.5 m into the house, so its roof cuts them.
+    await clickPlan(page, 12, 1);
     const len = draw.getByLabel(cs("draw.length"));
     await len.fill("3");
     await len.press("ArrowRight");

@@ -3,6 +3,12 @@ name = "tectora-core"
 version.workspace = true
 edition = "2024"
 
+[features]
+# Test runs only (a release build refuses it): `calc::generate_project`
+# calculates by Tectora's own roof core, for the end-to-end suite
+# (`TECTORA_PREVIEW_ENGINE=own`, app/e2e/README.md).
+test-own-core = []
+
 [dependencies]
 dirs = "6"
 flate2 = "1"
