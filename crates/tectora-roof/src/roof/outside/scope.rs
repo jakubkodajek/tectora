@@ -13,53 +13,6 @@ pub(in crate::roof) fn direct_scope(groups: &[Group]) -> bool {
     out_of_scope(groups).is_none()
 }
 
-/// Whether the eave band of an eave wall crosses the wall line of a gable
-/// whose eave line reaches the band's eave line (`MODEL-017`, in front of a
-/// gable: the band ends on the gable's wall line): at an inside corner the
-/// wall beside it has a lower eave and runs out in front of the wall to a
-/// gable with an overhang, in line with the wall and within its overhang (a
-/// gable-fronted bay under a higher eave). Where the gable's eave line lies
-/// inside the band the sweeps refuse such a roof; where it reaches the
-/// band's eave line they carry the band on through the gable's Front, so
-/// `roof` answers these from the definition too.
-pub(in crate::roof) fn band_across_a_gable(groups: &[Group]) -> bool {
-    let m = groups.len();
-    let eave = |o: &Group| o.profile.first_knot().unwrap_or(f64::NAN);
-    (0..m).any(|i| {
-        let g = &groups[i];
-        let v = g.overhang;
-        if !g.eave_wall || v <= POINT_EPS {
-            return false;
-        }
-        let f = Frame::of(g);
-        // The side beside each end that runs out in front of the wall, and
-        // the wall after it.
-        let ends = [
-            (
-                (i + 1) % m,
-                (i + 2) % m,
-                f.n.dot(groups[(i + 1) % m].u) > PARALLEL_EPS,
-            ),
-            (
-                (i + m - 1) % m,
-                (i + m - 2) % m,
-                f.n.dot(groups[(i + m - 1) % m].u) < -PARALLEL_EPS,
-            ),
-        ];
-        ends.iter().any(|&(side, x, out)| {
-            let (sg, x) = (&groups[side], &groups[x]);
-            if !out || !sg.eave_wall || eave(sg) >= eave(g) - DRAWN_EPS {
-                return false;
-            }
-            if planed(x) || x.overhang <= POINT_EPS || !same_direction(x.u, g.u) {
-                return false;
-            }
-            let d = f.d(x.a);
-            d < -POINT_EPS && d > -v + POINT_EPS && d - x.overhang <= -v + DRAWN_EPS
-        })
-    })
-}
-
 /// Whether a wall carries a plane outside the walls: an eave wall, or a
 /// gable with a half-hip, whose eave is the half-hip's height on its eave
 /// line (`MODEL-007`, `MODEL-017`).

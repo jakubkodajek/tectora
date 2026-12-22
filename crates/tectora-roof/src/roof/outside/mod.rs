@@ -39,7 +39,7 @@ mod lines;
 mod scope;
 
 pub(super) use carry::pieces_of;
-pub(super) use scope::{band_across_a_gable, direct_scope, out_of_scope};
+pub(super) use scope::{direct_scope, out_of_scope};
 
 use carry::*;
 use cells::*;
@@ -67,6 +67,12 @@ fn disjoint(pieces: &[&Poly]) -> Vec<Poly> {
     out
 }
 
+/// The mean of the corners of the convex `x`, a point inside it.
+fn mean(x: &Poly) -> V2 {
+    let sum = x.iter().fold(V2::new(0.0, 0.0), |m, (q, _)| m + *q);
+    sum * (1.0 / x.len().max(1) as f64)
+}
+
 /// The roof of an in-scope building from the definition; where `guarded`,
 /// refused by name where the definition leaves it undecided
 /// ([`undecided_here`]).
@@ -85,8 +91,22 @@ pub(super) fn roof_direct(
             .copied()
             .unwrap_or(groups[g].lead)
     };
-    // The eave outline is what the walls' roof and the pieces cover.
-    let apart_pieces = disjoint(&pieces.iter().map(|p| &p.4).collect::<Vec<_>>());
+    // The eave outline is what the walls' roof and the pieces cover, the
+    // bands carried on in front of a gable among them.
+    let pts: Vec<V2> = groups.iter().map(|g| g.a).collect();
+    crate::work::tick(carried.len() * pts.len());
+    let in_front: Vec<&Poly> = carried
+        .iter()
+        .map(|((_, _, _, _, x), _)| x)
+        .filter(|x| matches!(locate(&pts, mean(x)), Where::Outside))
+        .collect();
+    let apart_pieces = disjoint(
+        &pieces
+            .iter()
+            .map(|p| &p.4)
+            .chain(in_front)
+            .collect::<Vec<_>>(),
+    );
     let mut plans: Vec<Vec<V2>> = w
         .faces
         .iter()

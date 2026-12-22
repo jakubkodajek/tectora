@@ -117,13 +117,15 @@ pub(in crate::roof) fn pieces_of(
 pub(super) type Built = (Roof, Vec<Piece>, Vec<(Piece, f64)>, Option<Refusal>);
 
 /// The walls' roof, the pieces outside the walls and the bands carried
-/// over the walls' roof with the eave of the wall whose band each is.
+/// over the walls' roof and its continuation in front of a gable, with the
+/// eave of the wall whose band each is.
 pub(super) fn built(groups: &[Group], lead: &[usize]) -> Result<Built, RoofError> {
     let w = walls_roof(groups, lead)?;
     let runs = runs_of(groups);
     let mut cs = cells(groups, &runs);
-    cs.extend(carry_cells(groups, &w, &runs)?);
-    cs.extend(gable_cells(groups, &w, &runs)?);
+    let gables = gable_cells(groups, &w, &runs)?;
+    cs.extend(carry_cells(groups, &w, &runs, &gables)?);
+    cs.extend(gables);
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
     let carries = carried(groups, &w);
     let mut e = fixpoint(&cs, &frames, &carries)?;
@@ -223,8 +225,9 @@ pub(super) fn below_faces(
 
 /// The eave band of a wall carried past its end where that end is not an
 /// outside corner (`MODEL-017`): between its wall line and its eave line,
-/// along both past the wall's end, over the walls' roof `w` where it lies
-/// above it: candidates of the wall's run, joined like its Front (rule 2),
+/// along both past the wall's end, over the walls' roof `w` and the pieces
+/// `gables` that continue it in front of a gable, where it lies above them:
+/// candidates of the wall's run, joined like its Front (rule 2),
 /// also across the sides of the walls' roof's faces of its plane. Over the band are the planes over it in
 /// front of its wall, its own and those of its neighbours round an outside
 /// corner, each where it is the lowest of them, as in front of the wall;
@@ -234,6 +237,7 @@ pub(super) fn carry_cells(
     groups: &[Group],
     w: &Roof,
     runs: &[usize],
+    gables: &[Cell],
 ) -> Result<Vec<Cell>, RoofError> {
     let m = groups.len();
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
@@ -242,7 +246,14 @@ pub(super) fn carry_cells(
         .zip(&frames)
         .map(|(g, f)| bands(g, f))
         .collect();
-    let below = below_faces(groups, w)?;
+    // The walls' roof, then its continuation in front of the gables.
+    let mut below = below_faces(groups, w)?;
+    let inside = below.len();
+    for c in gables {
+        let lead = groups[c.g].lead;
+        let wall = w.lead.get(lead).copied().unwrap_or(lead);
+        below.extend(c.pieces.iter().map(|x| (c.plane, x.clone(), c.e, wall)));
+    }
     let pts: Vec<V2> = groups.iter().map(|g| g.a).collect();
     let b = boxed(&pts);
     let big = (b[2] - b[0]) + (b[3] - b[1]) + 1.0;
@@ -329,7 +340,7 @@ pub(super) fn carry_cells(
                     }
                 }
                 // Above every face of the walls' roof under it, and over
-                // one of them (inside the walls), each part once.
+                // one of them, each part once.
                 // Over the roof beside the end, the faces of the walls' roof
                 // of the wall there; where the band is that roof's own plane
                 // it is no band carried over it.
@@ -380,7 +391,7 @@ pub(super) fn carry_cells(
                 // The sides on the band's wall line, past its end, of the
                 // faces of the walls' roof of its plane.
                 let mut joined_to: Vec<Poly> = Vec::new();
-                for (_, t, _, _) in below
+                for (_, t, _, _) in below[..inside]
                     .iter()
                     .filter(|(pl, _, _, _)| one_as_drawn(pl, &band.plane))
                 {

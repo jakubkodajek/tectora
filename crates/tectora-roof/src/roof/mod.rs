@@ -239,13 +239,9 @@ impl From<SweepError> for RoofError {
 /// for its geometry (`MODEL-017`, scope of the first switch), the roof from
 /// the definition; the sweeps' refusal where that is refused too. A refusal
 /// for the input, for the work bound or for any other reason stays as it
-/// is. Where an eave band carried past its wall's end crosses the wall line
-/// of a gable whose eave line reaches the band's eave line, the
-/// definition's roof also where the sweeps build one (they carry the band
-/// on through the gable's Front), theirs where the definition refuses it.
+/// is.
 pub fn roof(walls: &[Wall]) -> Result<Roof, RoofError> {
     match roof_with(walls, Path::Sweep) {
-        Ok(r) if band_across_a_gable(walls) => Ok(roof_with(walls, Path::Direct).unwrap_or(r)),
         Ok(r) => Ok(r),
         Err(e) if !geometric(&e) => Err(e),
         Err(e) => match outside_out_of_scope(walls) {
@@ -253,15 +249,6 @@ pub fn roof(walls: &[Wall]) -> Result<Roof, RoofError> {
             _ => Err(e),
         },
     }
-}
-
-/// Whether `walls` are in the scope of the direct construction with an
-/// eave band carried across the wall line of a gable whose eave line
-/// reaches the band's eave line (`MODEL-017`, in front of a gable): there
-/// the sweeps' roof carries the band on through the gable's Front, and
-/// `roof()` gives the definition's.
-fn band_across_a_gable(walls: &[Wall]) -> bool {
-    groups(walls).is_ok_and(|(g, _)| outside::direct_scope(&g) && outside::band_across_a_gable(&g))
 }
 
 /// Whether the sweeps refused a roof for its geometry outside the walls:

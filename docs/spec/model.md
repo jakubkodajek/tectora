@@ -669,9 +669,12 @@ wall line there (decided 2026-12-21, overhang-build D1; `DEV-001` stays
 declined). At the end of a wall that is not an outside corner (an inside
 corner or a joint in line), where the wall's eave band is higher than the
 walls' roof beside it, the band goes on past the wall's end along its eave
-line, between its wall line and its eave line, over that roof (the faces
-of the walls' roof of the wall beside that end), as long as it lies above
-it, and ends where it meets it (the valley). Over the band
+line, between its wall line and its eave line, over that roof: the faces
+of the walls' roof of the wall beside that end and, in front of a gable,
+their continuation in the gable's Front (between its wall line and its
+eave line). It ends at the valley where it meets that roof, at its own eave
+line, or where that roof ends. A wall under a roof the band lies above
+cannot end the band (in front of a gable, below). Over the band
 past the end lie the planes that lie over it in front of the wall (its own,
 and a neighbour's round its other end where that is the lower), each where
 it is the lowest of them; the band is joined to its wall as a Front is
@@ -709,9 +712,9 @@ over `p` are:
   wall: at an inside corner and at a joint in line it ends at the wall's
   end, whatever the neighbour is, and whether or not the neighbour has a
   side in the eave outline. The band carried past a wall's end (above)
-  lies over the walls' roof, not outside the walls; at a joint in line it
-  is empty, since nothing of the walls' roof lies in front of the
-  neighbour.
+  lies over the walls' roof and, outside the walls, only over that roof's
+  continuation in a gable's Front; at a joint in line it is empty, since
+  nothing of the walls' roof lies in front of the neighbour.
 - **Corner**: round an outside corner of walls `i` and `k`, in front of
   neither and within both eave lines (`-v_i ≤ d_i ≤ 0`, `-v_k ≤ d_k ≤ 0`),
   whether or not `i` or `k` has a side in the eave outline. Round an
@@ -788,13 +791,27 @@ own. A gable with an overhang `v` has a Front like any wall (`0 ≤ s ≤ len`,
 wall line longer than `DRAWN_EPS` goes on over it as the same plane,
 between the straight continuations of the two lines that bound that side
 (a line where the face is level with the face beside it, or the gable's
-end); a band carried over the walls' roof (above) is no face of it and
-ends on the gable's wall line, whatever the gable's overhang: also where
-the gable's eave line reaches or passes the band's eave line, the band
-does not go on through the gable's Front (decided 2026-12-21, math review
-own-core-57, MATH-001: the roof is continuous in the gable's overhang; on
-the gable bay of the tests the sweep built the band on to its eave line
-from `og = 0.4`, 0.45 m² and 1.39 m of valley more for 0.1 mm). A face
+end). A band carried past a wall's end (above) goes on over these pieces
+as over the walls' roof behind them, across the gable's wall line: while it
+lies above the piece of the face it lies over inside, down to its own eave
+line, and to the gable's eave line where that comes first (its level end
+there is an `Eave`); on the gable's wall line where the gable has no
+overhang. It is no face of the walls' roof: the gable does not continue it,
+so it never passes its own eave line, and the pieces under it are asked by
+rule 1 as every other. (Fable decision 2026-12-22, own-core-64 decision 1;
+withdraws "the band ends on the gable's wall line" of 2026-12-21,
+own-core-57 MATH-001.) Why: the wall under the band cannot decide it, since
+the lower roof lies between the two. House and bay at 45 degrees, the
+house's south eave 4 and overhang 0.8 (`4.8 + y`), the bay's sides eave 3
+and overhang 0.8 (`0.8 + x`), drawn twice: A the bay `[3, 7] x [-0.4, 0]`
+with a gable overhang of 0.5, B the bay `[3, 7] x [-0.9, 0]` with a gable
+without overhang. Both have the same planes over the same plan; only the
+gable's wall under the bay's roof stands elsewhere. In B the band lies over
+the walls' roof to its eave line, valley `(3.2, -0.8, 4) (5, 1, 5.8)`;
+ending on the gable's wall line in A it lost 0.32 m² of plan and 1.386 m of
+valley for a wall it lies above. The roof is continuous in the gable's
+overhang `og`: at 0 the band ends on the wall line, and from there it grows
+with `og` until its own eave line is reached (0.4 here). A face
 whose side there is no longer than
 `DRAWN_EPS` is not drawn and has no piece of its own: its neighbours on
 the wall line take its width, two of them up to the line where their
@@ -884,10 +901,19 @@ south walls eave 4 and overhang 0.8, north eave 4 and 0.5, gables east
 and west 0.3; the bay `[3, 7] x [-0.4, 0]` with sides at eave 1 and
 overhang 0.8 and a gable front with overhang 0.3: the sweep gives
 110.269060 with the bay's faces only over `[2.2, 3] x [-0.7, 0]` (and
-alike east), no bay ridge; the definition gives 112.712821, the bay's
-faces over `[2.2, 5] x [-0.7, 0]`, WallValley `5.6·√2`. `roof()` returns
+alike east), no bay ridge; the definition gives `80.9·√2 = 114.409877`, the
+bay's faces over `[2.2, 5] x [-0.7, 0]` and the house's band over the whole
+bay to the gable's eave line, WallValley `5.6·√2`. `roof()` returns
 the sweep's, as on every roof the sweep builds; the largest difference
-between the two found on the gable families (2.44 m²).
+between the two found on the gable families (4.14 m²).
+
+Open (2026-12-22): the same question where the lower wing ends in a
+half-hip or an eave wall instead of a gable. The definition as built ends
+the band on that wall's line; the sweep carries it on once that wall's eave
+line reaches the band's. On the gable bay of the tests with the bay's gable
+a half-hip at 4.6 and an overhang of 0.4 the definition gives `79.3·√2`, the
+sweep `79.62·√2`, and below 0.4 the sweep builds a roof without the band
+(`77.3552·√2` at 0.39), so `roof()`, which returns the sweep's, jumps there.
 
 **Scope of the first switch** (overhang-build). The direct construction
 builds this definition, with the walls' roof inside, for roofs on which
@@ -934,18 +960,19 @@ outside the walls and with the roof without overhangs inside them; the
 oracle's gable strips run in CI on three of them with the walls' roof in
 closed form (`roofs_in_front_of_a_gable_agree_with_the_oracle`, math review
 own-core-57, MATH-005).
-Where the eave band of an eave wall is carried past its end at an inside
-corner, over the roof of a lower wall that runs out in front of it to a
-gable in line with it within its overhang, and the gable's eave line
-reaches the band's eave line, the sweeps build a roof that carries the
-band on through the gable's Front; `roof()` gives the definition's roof
-there too (the sweeps' where the definition refuses it), a guard named by
-that geometry (math review own-core-57, MATH-001). Gate against c1a21038:
-none of the 54,000 plates and 30,000 mixed roofs changed; 12 of the 20,000
-house-like roofs did, each such a gable in front of a lower wall under a
-higher eave (11 gable-fronted bays, and h/2026/4547, where a house's end
-gable is the gable in front of the return of a higher wing); the five
-captured sets did not change. The level bottom edges of `GAP-1` (above)
+A guard of 2026-12-21 (own-core-57, MATH-001) that took the definition's
+roof, with the band ending on the gable's wall line, where the sweep builds
+one with the band over a gable's Front is withdrawn (Fable decision
+2026-12-22): the sweep's roof there is the definition's. Gate against
+45000ede: of the 20,000 house-like roofs, the 54,000 plates and the 30,000
+mixed roofs the 12 the guard had moved are the sweep's again (on 10 the
+definition gives every line of it, on h/2026/4547 and 6863 the same area
+with the verge under a higher piece named otherwise), two more the guard
+had answered with the sweep's own figures are the sweep's (h/2026/23 and
+8432), and three house-like roofs (h/2026/579, 5339 and 5494) and one mixed
+roof (2/21/4700), all refused by the sweep, have the band in front of the
+gable (0.21 to 0.56 m² more roof); no plate changed. The level bottom edges
+of `GAP-1` (above)
 moved, against e6ddf7b6, 0.01 to 2.75 m of wall valley to eave on 585 of
 the 54,000 plates and on one house-like roof, all built from the
 definition where the sweep refuses them, with area and every other line
@@ -954,8 +981,8 @@ the same.
 The surfaces over `p` are all such planes; plan roofed twice is where there
 are two or more. Nothing else is roof outside the walls: no plane in front
 of a wall without overhang, none past a wall's end other than round an
-outside corner (and the band carried over the walls' roof, which is not
-outside them), none beyond an eave line. Every boundary is a wall line, an
+outside corner (and the band carried over the walls' roof and that roof's
+continuation in a gable's Front), none beyond an eave line. Every boundary is a wall line, an
 eave line, a wall's end or a line where two planes are level, and no
 order, start wall or hand enters. The roof moves continuously with every
 drawn length but at `DRAWN_EPS`, at `MODEL-002`'s closure and where rule
@@ -2364,7 +2391,8 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::roofs_in_front_of_a_gable_agree_with_the_oracle`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_ridge_within_drawn_of_a_gables_end_from_the_definition_goes_on_in_front`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_half_hip_only_in_its_overhang_is_not_decided_by_the_definition`
-- Oracle: `crates/tectora-roof/tests/outside.rs::a_gable_overhang_reaching_the_bands_eave_line_from_the_definition_keeps_the_band_on_its_wall_line`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_band_over_a_gables_front_grows_with_the_gables_overhang_to_its_eave_line`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_gables_wall_under_the_lower_roof_does_not_decide_the_band_above_it`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_roof_above_a_walls_own_plane_is_found_whichever_wall_labels_the_plane`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::an_overhang_whose_eave_is_above_the_roof_is_left_out`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_short_wall_whose_eave_the_roof_closes_below_has_no_overhang`

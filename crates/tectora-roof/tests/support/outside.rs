@@ -12,7 +12,8 @@
 //! joins the Front it lies beside across their level line, nothing is joined
 //! through a point, and "one plane" is one gradient. A band carried past its
 //! wall's end lies over the walls' roof, inside the walls, where this oracle
-//! does not look.
+//! does not look, and over that roof's continuation in a gable's Front
+//! (Fable decision 2026-12-22): `carried`, joined from its wall's own Front.
 #![allow(dead_code)]
 
 use tectora_roof::{Roof, Wall};
@@ -284,10 +285,11 @@ fn rise(w: &W, p: (f64, f64)) -> f64 {
 /// Whether candidate plane i over p is free under the surface plane m:
 /// rule 1 asks only of a surface above it whose eave (that of the overhang
 /// it lies in) is not higher by more than `DRAWN_EPS`, and planes of one
-/// gradient (pitch and direction) within `DRAWN_EPS` are one plane.
-fn under(ws: &[W], i: usize, m: usize, p: (f64, f64)) -> bool {
+/// gradient (pitch and direction) within `DRAWN_EPS` are one plane. `over`
+/// is that overhang's eave.
+fn under(ws: &[W], i: usize, m: usize, over: f64, p: (f64, f64)) -> bool {
     let (w, o) = (&ws[i], &ws[m]);
-    if m == i || over_e(ws, m, p) > w.e + DRAWN_EPS {
+    if m == i || over > w.e + DRAWN_EPS {
         return false;
     }
     let dz = o.z(p) - w.z(p);
@@ -296,6 +298,42 @@ fn under(ws: &[W], i: usize, m: usize, p: (f64, f64)) -> bool {
     let parallel = (o.n.0 * ro - w.n.0 * rw).hypot(o.n.1 * ro - w.n.1 * rw) <= 1e-4;
     dz > TZ && !(dz <= DRAWN_EPS * 1.5 && parallel)
 }
+
+/// The planes of the eave bands carried past their walls' ends over p in
+/// front of a gable, where the walls' roof goes on as the plane of wall
+/// `below`: (wall of the plane, eave of the band's wall). A band is carried
+/// past an end of its wall that is not an outside corner, over the roof of
+/// the wall beside that end (or of one plane with it), between its wall line and its
+/// eave line, while it lies above that roof; round the wall's other end, an
+/// outside corner, the lower of the two planes is the one over it.
+fn carried(ws: &[W], below: usize, p: (f64, f64)) -> Vec<(usize, f64)> {
+    let n = ws.len();
+    let mut out: Vec<(usize, f64)> = Vec::new();
+    for (i, w) in ws.iter().enumerate() {
+        let (s, d) = (w.s(p), w.d(p));
+        if w.gable || w.v <= 0.0 || d > 0.0 || d < -w.v {
+            continue;
+        }
+        let beside = [(i + n - 1) % n, (i + 1) % n];
+        for end in [0, 1] {
+            let past = if end == 0 { s < 0.0 } else { s > w.len };
+            if !past || w.turn[end] == Turn::Convex || !one(&ws[beside[end]], &ws[below]) {
+                continue;
+            }
+            let q = beside[1 - end];
+            let lower = w.turn[1 - end] == Turn::Convex
+                && !ws[q].gable
+                && ws[q].d(p) >= -ws[q].v
+                && ws[q].z(p) < w.z(p) - TZ;
+            let over = if lower { q } else { i };
+            if ws[over].z(p) > ws[below].z(p) + TZ && !out.iter().any(|x| x.0 == over) {
+                out.push((over, w.e));
+            }
+        }
+    }
+    out
+}
+
 /// Whether p lies inside the polygon q (plan).
 pub fn inside(q: &[(f64, f64)], p: (f64, f64)) -> bool {
     let n = q.len();
@@ -631,6 +669,16 @@ pub fn grid_layers_on(
                     by_gable.push(i);
                 }
             }
+            // Over that roof the bands carried past their walls' ends.
+            let mut bands: Vec<(usize, f64)> = Vec::new();
+            for &j in &by_gable {
+                for (i, e) in carried(&ws, j, p) {
+                    if !here.contains(&i) {
+                        here.push(i);
+                        bands.push((i, e));
+                    }
+                }
+            }
             let near_gable = ws.iter().any(|wg| {
                 wg.gable && wg.v > 1e-9 && wg.d(p) <= 0.0 && wg.d(p).abs() <= dx.max(dy) * 1.01
             });
@@ -658,7 +706,11 @@ pub fn grid_layers_on(
                     _ => false,
                 });
                 for (k, &m) in here.iter().enumerate() {
-                    if under(&ws, i, m, p) {
+                    let over = bands
+                        .iter()
+                        .find(|b| b.0 == m)
+                        .map_or_else(|| over_e(&ws, m, p), |b| b.1);
+                    if under(&ws, i, m, over, p) {
                         blockers.push(first + k);
                     }
                 }

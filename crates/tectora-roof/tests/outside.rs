@@ -2469,28 +2469,30 @@ fn refused_by_the_sweep(
 /// front a gable with overhang 0.3, east and west gables 0.3.
 ///
 /// Faces: N `[-0.3, 10.3] x [2.85, 6.5]`, 38.69. S the rectangle
-/// `[-0.3, 10.3] x [-0.8, 2.85]` (38.69) less `[3, 7] x [-0.8, -0.4]`
-/// (1.6) and less the triangle under the valleys `(3.6, -0.4) (5, 1)
-/// (6.4, -0.4)` (1.96): 35.13. Its band past each south wall's end lies
-/// over the bay's roof, between `y = -0.4` (it ends on the gable's wall
-/// line) and the valley `y = x - 4` where `z_S = z_1`. The bay's west face
+/// `[-0.3, 10.3] x [-0.8, 2.85]` (38.69) less `[3, 7] x [-0.8, -0.7]`
+/// (0.4) and less the triangle under the valleys `(3.3, -0.7) (5, 1)
+/// (6.7, -0.7)` (`1.7² = 2.89`): 35.4. Its band past each south wall's end
+/// lies over the bay's roof and its continuation in the gable's Front,
+/// from the valley `y = x - 4` where `z_S = z_1` to `y = -0.7`, the
+/// gable's eave line, where the bay's roof ends (short of the band's own
+/// eave line `y = -0.8`). The bay's west face
 /// is its walls' roof `[3, 5] x [-0.4, 0]` with the triangle `(4, 0) (5, 0)
 /// (5, 1)`, its Front `[2.2, 3] x [-0.4, 0]`, its Corner with the gable
 /// `[2.2, 3] x [-0.7, -0.4]` and its piece in front of the gable `[3, 5] x
 /// [-0.7, -0.4]` (the ridge `x = 5` continued): `2.8 x 0.7 + 0.5 = 2.46`,
-/// the east face alike. Plan `38.69 + 35.13 + 4.92 = 78.74`, area
-/// `78.74·√2 = 111.355176`. Twice: S over each bay face, `[2.2, 3] x
-/// [-0.7, 0]` (0.56) and over the bay `0.4 x 0.6 + 0.4²/2 = 0.32`: 0.88,
-/// twice that 1.76.
+/// the east face alike. Plan `38.69 + 35.4 + 4.92 = 79.01`, area
+/// `79.01·√2 = 111.737014`. Twice: S over each bay face, `[2.2, 3] x
+/// [-0.7, 0]` (0.56) and over the bay `0.7 x 0.3 + 0.7²/2 = 0.455`: 1.015,
+/// twice that 2.03.
 ///
-/// Lines: Ridge `10.6 + 1.7 = 12.3`. Valley two of `(3.6, -0.4, 4.4)` to
-/// `(5, 1, 5.8)`, `1.4·√3`: 4.849742. Eave: south `2 x 3.3`, north 10.6,
-/// the bay's sides `2 x 0.7`, and the band's level end on the gable's wall
-/// line `2 x 0.6` (`x` 3 to 3.6 at 4.4): 19.8. Verges: each gable end of
+/// Lines: Ridge `10.6 + 1.7 = 12.3`. Valley two of `(3.3, -0.7, 4.1)` to
+/// `(5, 1, 5.8)`, `1.7·√3`: 5.888973. Eave: south `2 x 3.3`, north 10.6,
+/// the bay's sides `2 x 0.7`, and the band's level end on the gable's eave
+/// line `2 x 0.3` (`x` 3 to 3.3 at 4.1): 19.2. Verges: each gable end of
 /// S and N `3.65·√2`, each bay face's side on the gable's eave line `2.8·√2`
-/// and the end side of each south Front `0.4·√2` (`x = 3`, `y` -0.8 to
-/// -0.4, over the bay's corner piece): VergeLeft and VergeRight each
-/// `(7.3 + 2.8 + 0.4)·√2 = 14.849242`. WallValley: the edge `y = 0` of
+/// and the end side of each south Front `0.1·√2` (`x = 3`, `y` -0.8 to
+/// -0.7, beyond the bay's roof): VergeLeft and VergeRight each
+/// `(7.3 + 2.8 + 0.1)·√2 = 14.424978`. WallValley: the edge `y = 0` of
 /// each bay face, `x` 2.2 to 4 (under S's Front and band), `1.8·√2`:
 /// `3.6·√2 = 5.091169`.
 #[test]
@@ -2518,14 +2520,14 @@ fn a_gable_fronted_bay_under_a_higher_eave_is_built_from_the_definition() {
     let input = refused_by_the_sweep("gable bay", &pts, &defs);
     let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
     let want = [
-        ("Eave", 19.8),
+        ("Eave", 19.2),
         ("Ridge", 12.3),
-        ("Valley", 2.8 * r3),
-        ("VergeLeft", 10.5 * r2),
-        ("VergeRight", 10.5 * r2),
+        ("Valley", 3.4 * r3),
+        ("VergeLeft", 10.2 * r2),
+        ("VergeRight", 10.2 * r2),
         ("WallValley", 3.6 * r2),
     ];
-    gives_in_every_pose("gable bay", &input, None, 78.74 * r2, 1.76, &want);
+    gives_in_every_pose("gable bay", &input, None, 79.01 * r2, 2.03, &want);
 }
 
 /// An L-shaped hip roof with a gable-fronted bay, built from the definition
@@ -2539,19 +2541,20 @@ fn a_gable_fronted_bay_under_a_higher_eave_is_built_from_the_definition() {
 /// `(11.6 + 6)/2 x 2.8 = 24.64`, the east triangle 7.84, the inner north
 /// face `6 x 2.8 = 16.8`, the wing's east face `5 x 2.8 = 14`, the wing's
 /// north triangle 7.84, west `(10.6 + 5)/2 x 2.8 = 21.84`. S loses
-/// `[5, 8] x [-0.8, -0.4]` (1.2) and the triangle `(5.6, -0.4) (6.5, 0.5)
-/// (7.4, -0.4)` under the valleys `y = x - 6` (0.81). Each bay face:
+/// `[5, 8] x [-0.8, -0.7]` (0.3) and the triangle `(5.3, -0.7) (6.5, 0.5)
+/// (7.7, -0.7)` under the valleys `y = x - 6` (1.44): its band goes on over
+/// the bay's roof to the gable's eave line `y = -0.7`. Each bay face:
 /// `[4.2, 6.5] x [-0.7, 0]` (1.61) with the triangle `(6, 0) (6.5, 0)
-/// (6.5, 0.5)` (0.125): 1.735. Plan `92.96 - 2.01 + 3.47 = 94.42`, area
-/// `94.42·√2 = 133.530045`. Twice: S over each bay face, `0.8 x 0.7 +
-/// 0.4 x 0.6 + 0.4²/2 = 0.88`: 1.76.
+/// (6.5, 0.5)` (0.125): 1.735. Plan `92.96 - 1.74 + 3.47 = 94.69`, area
+/// `94.69·√2 = 133.911882`. Twice: S over each bay face, `0.8 x 0.7 +
+/// 0.7 x 0.3 + 0.7²/2 = 1.015`: 2.03.
 ///
 /// Lines: Hip five of `2.8·√3` (`14·√3 = 24.248711`); Valley the L's
-/// inside corner `2.8·√3` and the bay's two `0.9·√3`: `4.6·√3 =
-/// 7.967434`; Ridge `6 + 5 + 1.2 = 12.2`. Eave: the L's eave outline
+/// inside corner `2.8·√3` and the bay's two `1.2·√3`: `5.2·√3 =
+/// 9.006664`; Ridge `6 + 5 + 1.2 = 12.2`. Eave: the L's eave outline
 /// `5.8 + 2.8 + 5.6 + 6 + 5 + 5.6 + 10.6 = 41.4`, the bands' level ends on
-/// the gable's wall line `2 x 0.6`, the bay's sides `2 x 0.7`: 44. Verges
-/// each `(2.3 + 0.4)·√2 = 3.818377`. WallValley `2 x 1.8·√2 = 5.091169`.
+/// the gable's eave line `2 x 0.3`, the bay's sides `2 x 0.7`: 43.4. Verges
+/// each `(2.3 + 0.1)·√2 = 3.394113`. WallValley `2 x 1.8·√2 = 5.091169`.
 #[test]
 fn an_l_shaped_hip_roof_with_a_gable_fronted_bay_is_built_from_the_definition() {
     let pts = [
@@ -2573,15 +2576,15 @@ fn an_l_shaped_hip_roof_with_a_gable_fronted_bay_is_built_from_the_definition() 
     let input = refused_by_the_sweep("L with gable bay", &pts, &defs);
     let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
     let want = [
-        ("Eave", 44.0),
+        ("Eave", 43.4),
         ("Hip", 14.0 * r3),
         ("Ridge", 12.2),
-        ("Valley", 4.6 * r3),
-        ("VergeLeft", 2.7 * r2),
-        ("VergeRight", 2.7 * r2),
+        ("Valley", 5.2 * r3),
+        ("VergeLeft", 2.4 * r2),
+        ("VergeRight", 2.4 * r2),
         ("WallValley", 3.6 * r2),
     ];
-    gives_in_every_pose("L with gable bay", &input, None, 94.42 * r2, 1.76, &want);
+    gives_in_every_pose("L with gable bay", &input, None, 94.69 * r2, 2.03, &want);
 }
 
 /// A hip roof `[0, 10] x [0, 8]` at 45 degrees (eave 4, overhang 0.8)
@@ -2592,25 +2595,25 @@ fn an_l_shaped_hip_roof_with_a_gable_fronted_bay_is_built_from_the_definition() 
 ///
 /// The hip roof on the eave outline `11.6 x 9.6 = 111.36` (S and N
 /// `(11.6 + 2)/2 x 4.8 = 32.64`, E and W `9.6 x 4.8 / 2 = 23.04`, ridge
-/// `y = 4` from 4 to 6). S loses `[4, 8] x [-0.8, -0.4]` (1.6) and the
-/// triangle `(5.4, -0.4) (6, 0.2) (6.6, -0.4)` under the valleys `y = x -
-/// 5.8` (0.36). Each bay face: `[4, 6] x [-0.7, 0]` (its walls' roof and,
+/// `y = 4` from 4 to 6). S loses `[4, 8] x [-0.8, -0.7]` (0.4) and the
+/// triangle `(5.1, -0.7) (6, 0.2) (6.9, -0.7)` under the valleys `y = x -
+/// 5.8` (0.81): its band goes on over the bay's roof to the gable's eave
+/// line `y = -0.7`. Each bay face: `[4, 6] x [-0.7, 0]` (its walls' roof and,
 /// the side having no overhang, its piece in front of the gable from the
 /// side's wall line) with the triangle `(5.8, 0) (6, 0) (6, 0.2)` (0.02):
-/// 1.42. Plan `111.36 - 1.96 + 2.84 = 112.24`, area `112.24·√2 =
-/// 158.731330`. Twice: S's band over each bay face `0.4 x 1.4 + 0.4²/2 =
-/// 0.64`: 1.28.
+/// 1.42. Plan `111.36 - 1.21 + 2.84 = 112.99`, area `112.99·√2 =
+/// 159.791990`. Twice: S's band over each bay face `0.7 x 1.1 + 0.7²/2 =
+/// 1.015`: 2.03.
 ///
 /// Lines: Hip four of `4.8·√3` (`19.2·√3 = 33.255376`); Valley two of
-/// `0.6·√3` (2.078461); Ridge `2 + 0.9 = 2.9`. Eave: the eave outline
+/// `0.9·√3` (3.117691); Ridge `2 + 0.9 = 2.9`. Eave: the eave outline
 /// `4.8 + 2.8 + 9.6 + 11.6 + 9.6 = 38.4`, the bands' level ends on the
-/// gable's wall line `2 x 1.4` (`x` 4 to 5.4 at 4.4), each side's eave on
+/// gable's eave line `2 x 1.1` (`x` 4 to 5.1 at 4.1), each side's eave on
 /// its wall line under S's band, `2 x 0.4`, and the level lower side `x =
-/// 4` of each bay face's piece in front of the gable under S's end side,
+/// 4` of each bay face's piece in front of the gable under S's band,
 /// `y` -0.4 to -0.7, `2 x 0.3` (a level bottom edge outside the walls is
-/// an eave): 42.6. Verges each `(2 + 0.4)·√2 = 3.394113` (a bay face on
-/// the gable's eave line, and S's end side `x = 4` over the bay face's
-/// piece in front of the gable). WallValley: each bay face's edge `y =
+/// an eave): 42. Verges each `(2 + 0.1)·√2 = 2.969848` (a bay face on
+/// the gable's eave line, and S's end side `x = 4` from -0.8 to -0.7). WallValley: each bay face's edge `y =
 /// 0`, `x` 4 to 5.8, `1.8·√2`: `3.6·√2 = 5.091169`.
 #[test]
 fn a_gable_fronted_bay_whose_sides_have_no_overhang_is_built_from_the_definition() {
@@ -2631,20 +2634,20 @@ fn a_gable_fronted_bay_whose_sides_have_no_overhang_is_built_from_the_definition
     let input = refused_by_the_sweep("bay sides without overhang", &pts, &defs);
     let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
     let want = [
-        ("Eave", 42.6),
+        ("Eave", 42.0),
         ("Hip", 19.2 * r3),
         ("Ridge", 2.9),
-        ("Valley", 1.2 * r3),
-        ("VergeLeft", 2.4 * r2),
-        ("VergeRight", 2.4 * r2),
+        ("Valley", 1.8 * r3),
+        ("VergeLeft", 2.1 * r2),
+        ("VergeRight", 2.1 * r2),
         ("WallValley", 3.6 * r2),
     ];
     gives_in_every_pose(
         "bay sides without overhang",
         &input,
         None,
-        112.24 * r2,
-        1.28,
+        112.99 * r2,
+        2.03,
         &want,
     );
 }
@@ -2735,7 +2738,7 @@ fn none_without_overhang(
 /// `7·√2 = 9.899495`. On the gable bay of
 /// `a_gable_fronted_bay_under_a_higher_eave_is_built_from_the_definition`
 /// with a half-hip at 9 on the east gable (overhang 0.3, ridge 7.65) the
-/// figures are that roof's: area `78.74·√2`, 1.76 twice.
+/// figures are that roof's: area `79.01·√2`, 2.03 twice.
 #[test]
 fn a_half_hip_above_the_roof_from_the_definition_keeps_its_overhang() {
     let r2 = 2f64.sqrt();
@@ -2788,14 +2791,14 @@ fn a_half_hip_above_the_roof_from_the_definition_keeps_its_overhang() {
     input[5].eave_wall = false;
     let r3 = 3f64.sqrt();
     let want = [
-        ("Eave", 19.8),
+        ("Eave", 19.2),
         ("Ridge", 12.3),
-        ("Valley", 2.8 * r3),
-        ("VergeLeft", 10.5 * r2),
-        ("VergeRight", 10.5 * r2),
+        ("Valley", 3.4 * r3),
+        ("VergeLeft", 10.2 * r2),
+        ("VergeRight", 10.2 * r2),
         ("WallValley", 3.6 * r2),
     ];
-    gives_in_every_pose("bay, half-hip at 9", &input, None, 78.74 * r2, 1.76, &want);
+    gives_in_every_pose("bay, half-hip at 9", &input, None, 79.01 * r2, 2.03, &want);
     none_without_overhang("bay, half-hip at 9", &input, None);
 }
 
@@ -2918,8 +2921,8 @@ fn roofs_in_front_of_a_gable_agree_with_the_oracle() {
 /// with the north eave raised to `10.3 - 2·side`: `z_N = 16.8 - 2·side -
 /// y`, level with `z_S = 4.8 + y` on `y = 6 - side`, so the north face has
 /// a side `side` long on each gable's wall line. The plan is that roof's:
-/// S `[-0.3, 10.3] x [-0.8, 6 - side]` less 3.56, N `10.6 x (0.5 + side)`,
-/// the bay's faces 4.92: 78.74, area `78.74·√2`, 1.76 twice. Ridge
+/// S `[-0.3, 10.3] x [-0.8, 6 - side]` less 3.29, N `10.6 x (0.5 + side)`,
+/// the bay's faces 4.92: 79.01, area `79.01·√2`, 2.03 twice. Ridge
 /// `10.6 + 1.7 = 12.3` (the ridge goes on in front of each gable to its
 /// eave line), on each gable's eave line verges `(6.8 - side)·√2` and `(0.5 +
 /// side)·√2`, so every line total is that roof's, at `side` 6 mm and at
@@ -2938,11 +2941,11 @@ fn a_ridge_within_drawn_of_a_gables_end_from_the_definition_goes_on_in_front() {
     ];
     let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
     let want = [
-        ("Eave", 19.8),
+        ("Eave", 19.2),
         ("Ridge", 12.3),
-        ("Valley", 2.8 * r3),
-        ("VergeLeft", 10.5 * r2),
-        ("VergeRight", 10.5 * r2),
+        ("Valley", 3.4 * r3),
+        ("VergeLeft", 10.2 * r2),
+        ("VergeRight", 10.2 * r2),
         ("WallValley", 3.6 * r2),
     ];
     for side in [0.006, 0.0049] {
@@ -2958,7 +2961,7 @@ fn a_ridge_within_drawn_of_a_gables_end_from_the_definition_goes_on_in_front() {
         ];
         let name = format!("ridge {side} from the gables' end");
         let input = refused_by_the_sweep(&name, &pts, &defs);
-        gives_in_every_pose(&name, &input, None, 78.74 * r2, 1.76, &want);
+        gives_in_every_pose(&name, &input, None, 79.01 * r2, 2.03, &want);
     }
 }
 
@@ -2992,75 +2995,140 @@ fn a_half_hip_only_in_its_overhang_is_not_decided_by_the_definition() {
     }
 }
 
-/// The roof does not jump as a gable's eave line reaches the eave line of
-/// the band carried over the gable's walls' roof (`MODEL-017`, in front of
-/// a gable: the band ends on the gable's wall line whatever the gable's
-/// overhang;: from `og = 0.4` the sweep built the band on through the
-/// gable's Front, 0.45 m² more for 0.1 mm).
-///
 /// The gable bay of
 /// `a_gable_fronted_bay_under_a_higher_eave_is_built_from_the_definition`
-/// with the bay gable's overhang `og`: the band of S (`z_S = 4.8 + y`)
-/// past each south wall's end lies over the bay's walls' roof down to `y =
-/// -0.4`, the valley `y = x - 4` from `(3.6, -0.4, 4.4)` to `(5, 1, 5.8)`
-/// for every `og`. Only the bay's faces grow with it: each over
-/// `[2.2, 5] x [-0.4 - og, 0]` with the triangle 0.5, so the plan is
-/// `78.74 + 5.6·(og - 0.3)`; twice: S over each bay face `[2.2, 3] x
-/// [max(-0.8, -0.4 - og), 0]` and the band over the bay 0.32, so
-/// `2 x (0.8·min(0.4 + og, 0.8) + 0.32)`; Eave `19.8 + 2·(og - 0.3)` (the
-/// bay sides' eaves `0.4 + og` each), Ridge `12.3 + (og - 0.3)` (the bay's
-/// ridge `x = 5` from `y = -0.4 - og` to 1); Valley `2.8·√3`, verges each
-/// `10.5·√2` and WallValley
-/// `3.6·√2` as at 0.3. At `og` 0.3999 the sweep refuses the roof; at 0.4,
-/// 0.4001 and 0.8 it builds another, and `roof()` gives this one.
-#[test]
-fn a_gable_overhang_reaching_the_bands_eave_line_from_the_definition_keeps_the_band_on_its_wall_line()
- {
+/// with its gable's wall on `y = front` and the gable's overhang `og`.
+fn gable_bay(front: f64, og: f64) -> Vec<tectora_roof::Wall> {
     let pts = [
         (0.0, 0.0),
         (3.0, 0.0),
-        (3.0, -0.4),
-        (7.0, -0.4),
+        (3.0, front),
+        (7.0, front),
         (7.0, 0.0),
         (10.0, 0.0),
         (10.0, 6.0),
         (0.0, 6.0),
     ];
+    let defs = [
+        (eave(45.0, 4.0), 0.8),
+        (eave(45.0, 3.0), 0.8),
+        (common::gable(), og),
+        (eave(45.0, 3.0), 0.8),
+        (eave(45.0, 4.0), 0.8),
+        (common::gable(), 0.3),
+        (eave(45.0, 4.0), 0.5),
+        (common::gable(), 0.3),
+    ];
+    walls(&pts, &defs)
+}
+
+/// The figures of `gable_bay(-0.4, og)` by hand (`MODEL-017`, in front of
+/// a gable): area, plan roofed twice, lines.
+///
+/// The bay's roof ends on the gable's eave line `y = -0.4 - og`; the band
+/// of S (`z_S = 4.8 + y`) lies over it from the valley `y = x - 4` down to
+/// `y = -b`, `b = min(0.4 + og, 0.8)`: where the bay's roof ends, or the
+/// band's own eave line. N `38.69`. S `38.69` less `[3, 7] x [-0.8, -b]`,
+/// `4·(0.8 - b)`, and less the triangle under the valleys `(4 - b, -b)
+/// (5, 1) (6 + b, -b)`, `(1 + b)²`. Each bay face `[2.2, 5] x [-0.4 - og,
+/// 0]` with the triangle 0.5: `2.8·(0.4 + og) + 0.5`. Twice: over each bay
+/// face S's Front `[2.2, 3] x [-b, 0]`, `0.8·b`, and the band, `1 + y`
+/// wide, `b - b²/2`.
+///
+/// Valley two of `(1 + b)·√3`. Ridge `10.6` and the bay's from `-0.4 - og`
+/// to 1. Eave: south `2 x 3.3`, north 10.6, the bay's sides `2·(0.4 + og)`
+/// and the band's level end from `x = 3` to the valley, `2·(1 - b)`.
+/// Verges each `2 x 3.65`, a bay face on the gable's eave line 2.8 (at `og`
+/// 0 the side's Front 0.8 and the walls' roof 2, on the gable's wall line)
+/// and the end side of S's Front beyond the bay's roof, `0.8 - b`, all by
+/// `√2`. WallValley the bay's faces' edge `y = 0`, `x` 2.2 to 4:
+/// `2 x 1.8·√2`.
+fn gable_bay_by_hand(og: f64) -> (f64, f64, [(&'static str, f64); 6]) {
     let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
-    for og in [0.3999, 0.4, 0.4001, 0.8] {
-        let defs = [
-            (eave(45.0, 4.0), 0.8),
-            (eave(45.0, 3.0), 0.8),
-            (common::gable(), og),
-            (eave(45.0, 3.0), 0.8),
-            (eave(45.0, 4.0), 0.8),
-            (common::gable(), 0.3),
-            (eave(45.0, 4.0), 0.5),
-            (common::gable(), 0.3),
-        ];
-        let input = walls(&pts, &defs);
+    let b = (0.4 + og).min(0.8);
+    let bay = 2.8 * (0.4 + og) + 0.5;
+    let south = 38.69 - 4.0 * (0.8 - b) - (1.0 + b) * (1.0 + b);
+    let verge = (7.3 + 2.8 + 0.8 - b) * r2;
+    (
+        (38.69 + south + 2.0 * bay) * r2,
+        2.0 * (0.8 * b + b - b * b / 2.0),
+        [
+            ("Eave", 17.2 + 2.0 * (0.4 + og) + 2.0 * (1.0 - b)),
+            ("Ridge", 10.6 + 1.4 + og),
+            ("Valley", 2.0 * (1.0 + b) * r3),
+            ("VergeLeft", verge),
+            ("VergeRight", verge),
+            ("WallValley", 3.6 * r2),
+        ],
+    )
+}
+
+/// The band of a higher eave over the roof in front of a gable grows with
+/// the gable's overhang until the band's own eave line is reached, and the
+/// roof does not jump there (`MODEL-017`, in front of a gable; Fable
+/// decision 2026-12-22, own-core-64 decision 1). `og` 0 (the band ends on
+/// the gable's wall line), 0.2, 0.3999, 0.4 (its eave line), 0.4001 and
+/// 0.8. By hand, for instance: `og` 0 area `77.06·√2 = 108.979297`, 0.2
+/// `78.38·√2 = 110.846059`, 0.4 `79.62·√2 = 112.599684` and valley `3.6·√3
+/// = 6.235383`, 0.8 `81.86·√2 = 115.767522`. Where the sweep builds the
+/// roof it builds this one, and so does the definition.
+#[test]
+fn a_band_over_a_gables_front_grows_with_the_gables_overhang_to_its_eave_line() {
+    use tectora_roof::testing::Path;
+    let r2 = 2f64.sqrt();
+    for (og, plan) in [(0.0, 77.06), (0.2, 78.38), (0.4, 79.62), (0.8, 81.86)] {
+        let (area, _, _) = gable_bay_by_hand(og);
+        assert!((area - plan * r2).abs() < 1e-9, "og {og}: {area:.6}");
+    }
+    for og in [0.0, 0.2, 0.3999, 0.4, 0.4001, 0.8] {
+        let input = gable_bay(-0.4, og);
         assert!(
             tectora_roof::testing::outside_pieces(&input)
                 .unwrap()
                 .is_some(),
             "og {og}: in the direct scope"
         );
-        let swept = tectora_roof::testing::roof_with(&input, tectora_roof::testing::Path::Sweep);
+        let (area, twice, want) = gable_bay_by_hand(og);
+        let name = format!("og {og}");
+        for path in [None, Some(Path::Direct)] {
+            gives_in_every_pose(&name, &input, path, area, twice, &want);
+        }
+        let swept = tectora_roof::testing::roof_with(&input, Path::Sweep);
         assert_eq!(
             swept.is_ok(),
             og >= 0.4,
             "og {og}: the sweep gives {swept:?}"
         );
-        let plan = 78.74 + 5.6 * (og - 0.3);
-        let twice = 2.0 * (0.8 * (0.4f64 + og).min(0.8) + 0.32);
-        let want = [
-            ("Eave", 19.8 + 2.0 * (og - 0.3)),
-            ("Ridge", 12.3 + (og - 0.3)),
-            ("Valley", 2.8 * r3),
-            ("VergeLeft", 10.5 * r2),
-            ("VergeRight", 10.5 * r2),
-            ("WallValley", 3.6 * r2),
-        ];
-        gives_in_every_pose(&format!("og {og}"), &input, None, plan * r2, twice, &want);
+        if og >= 0.4 {
+            gives_in_every_pose(&name, &input, Some(Path::Sweep), area, twice, &want);
+        }
+    }
+}
+
+/// Where the gable's wall stands under the lower roof does not decide the
+/// band above that roof (`MODEL-017`, in front of a gable; Fable decision
+/// 2026-12-22, own-core-64 decision 1, drawings A and B). A: the bay `[3,
+/// 7] x [-0.4, 0]` with a gable overhang of 0.5; B: `[3, 7] x [-0.9, 0]`
+/// with a gable without overhang. Both roofs end on `y = -0.9` and are one:
+/// `b = 0.8`, plan `38.69 + 35.45 + 2 x 3.02 = 80.18`, area `80.18·√2 =
+/// 113.391643`, twice `2 x (0.64 + 0.48) = 2.24`, Eave `17.2 + 1.8 + 0.4 =
+/// 19.4`, Ridge 12.5, Valley `3.6·√3`, verges each `10.1·√2`, WallValley
+/// `3.6·√2`.
+#[test]
+fn a_gables_wall_under_the_lower_roof_does_not_decide_the_band_above_it() {
+    let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
+    let want = [
+        ("Eave", 19.4),
+        ("Ridge", 12.5),
+        ("Valley", 3.6 * r3),
+        ("VergeLeft", 10.1 * r2),
+        ("VergeRight", 10.1 * r2),
+        ("WallValley", 3.6 * r2),
+    ];
+    for (name, front, og) in [("A", -0.4, 0.5), ("B", -0.9, 0.0)] {
+        let input = gable_bay(front, og);
+        for path in [None, Some(tectora_roof::testing::Path::Direct)] {
+            gives_in_every_pose(name, &input, path, 80.18 * r2, 2.24, &want);
+        }
     }
 }

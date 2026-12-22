@@ -144,7 +144,8 @@ pub(super) enum Kind {
     /// joined to its wall across the wall line beyond the corner (a wall
     /// without overhang, whose Corner zone has no width).
     Wrap(bool),
-    /// The eave band carried past the wall's end over the walls' roof.
+    /// The eave band carried past the wall's end over the walls' roof and
+    /// its continuation in front of a gable.
     Carry,
     /// In front of a gable: a face of the walls' roof on the gable's wall
     /// line continued as the same plane.
