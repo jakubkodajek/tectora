@@ -444,3 +444,59 @@ pub(crate) fn locate(poly: &[V2], p: V2) -> Where {
         Where::Outside
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `against` with the box test skipping nothing.
+    fn against_unfiltered(pieces: &[Poly], a: V2, b: V2) -> Vec<(V2, V2)> {
+        let all = [
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+            f64::INFINITY,
+            f64::INFINITY,
+        ];
+        against(pieces, &vec![all; pieces.len()], a, b)
+    }
+
+    /// The box test of `against` (P2) skips no piece that has a side
+    /// within `POINT_EPS_X4` of the side asked: pieces just inside and
+    /// outside both tolerances, beside and beyond its ends, give what they
+    /// give with no box test.
+    #[test]
+    fn against_box_test_skips_only_what_cannot_lie_against() {
+        let (a, b) = (V2::new(0.0, 0.0), V2::new(1.0, 0.0));
+        let offsets = [0.0, 3.9, 4.0, 4.1, 15.9, 16.0, 16.1, 20.0];
+        let mut found = false;
+        for &dy in &offsets {
+            for &dx in &[0.0, 15.9, 16.0, 16.1] {
+                for sign in [1.0, -1.0] {
+                    let (y, x) = (sign * dy * POINT_EPS, 1.0 + dx * POINT_EPS);
+                    // A square below the side whose top runs back along it,
+                    // and one beyond its end.
+                    let square = |x0: f64, x1: f64| -> Poly {
+                        [
+                            V2::new(x0, y - 1.0),
+                            V2::new(x1, y - 1.0),
+                            V2::new(x1, y),
+                            V2::new(x0, y),
+                        ]
+                        .into_iter()
+                        .map(|q| (q, Tag::Inner))
+                        .collect()
+                    };
+                    let pieces = vec![square(0.25, 0.75), square(x, x + 1.0)];
+                    let boxes: Vec<[f64; 4]> = pieces.iter().map(span).collect();
+                    found |= !against(&pieces, &boxes, a, b).is_empty();
+                    assert_eq!(
+                        against(&pieces, &boxes, a, b),
+                        against_unfiltered(&pieces, a, b),
+                        "dy {dy}, dx {dx}, sign {sign}"
+                    );
+                }
+            }
+        }
+        assert!(found, "some of the pieces lie against the side");
+    }
+}

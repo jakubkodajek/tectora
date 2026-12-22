@@ -84,6 +84,17 @@ pub(super) fn lying_on_each_other(
     lines: Vec<JoinedLine>,
     faces: &[Option<(f64, f64)>],
 ) -> Vec<JoinedLine> {
+    lying_on_each_other_with(buildings, lines, faces, false)
+}
+
+/// As [`lying_on_each_other`]; with `all`, every pair of lines is asked,
+/// not only those whose boxes come near each other.
+fn lying_on_each_other_with(
+    buildings: &[Building<'_>],
+    lines: Vec<JoinedLine>,
+    faces: &[Option<(f64, f64)>],
+    all: bool,
+) -> Vec<JoinedLine> {
     let dir = |l: &JoinedLine| {
         l.line.walls[0]
             .and_then(|w| buildings[l.part].walls.get(w))
@@ -107,10 +118,14 @@ pub(super) fn lying_on_each_other(
     }
     for i in 0..n {
         let m = boxes[i];
-        let asked = filed.near(&[m[0] - by, m[1] - by, m[2] + by, m[3] + by]);
+        let asked = if all {
+            (0..n).collect()
+        } else {
+            filed.near(&[m[0] - by, m[1] - by, m[2] + by, m[3] + by])
+        };
         crate::work::tick(asked.len());
         for j in asked {
-            if apart(&boxes[i], &boxes[j], by) {
+            if !all && apart(&boxes[i], &boxes[j], by) {
                 continue;
             }
             let (a, b) = (&lines[i], &lines[j]);
@@ -742,4 +757,64 @@ pub(super) fn once(lines: Vec<JoinedLine>) -> Vec<JoinedLine> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Asking only the lines whose boxes come within twice `DRAWN_EPS +
+    /// SURFACE_EPS` of each other (P7) gives what asking every pair gives:
+    /// eaves and verges of two buildings beside each other and beyond each
+    /// other's ends, just inside and outside that margin.
+    #[test]
+    fn lying_on_each_other_grid_asks_every_pair_that_matters() {
+        let by = 2.0 * (DRAWN_EPS + SURFACE_EPS);
+        let line = |part: usize, kind: LineKind, a: [f64; 3], b: [f64; 3]| JoinedLine {
+            part,
+            line: Line {
+                kind,
+                a,
+                b,
+                walls: [None, None],
+            },
+        };
+        let offsets = [
+            0.0,
+            DRAWN_EPS,
+            DRAWN_EPS + SURFACE_EPS,
+            DRAWN_EPS + 2.0 * SURFACE_EPS,
+            by - 1e-12,
+            by,
+            by + 1e-12,
+            2.0 * by,
+        ];
+        let mut merged = false;
+        for &d in &offsets {
+            for kind in [LineKind::Eave, LineKind::VergeLeft, LineKind::Ridge] {
+                let lines = vec![
+                    line(0, LineKind::Eave, [0.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
+                    // Beside it, back the other way.
+                    line(1, kind, [1.0, d, 0.0], [0.0, d, 0.0]),
+                    // Beyond its end, in line with it.
+                    line(1, kind, [1.0 + d, 0.0, 0.0], [2.0, 0.0, 0.0]),
+                    // Beside its end, across it.
+                    line(2, LineKind::Eave, [1.0 + d, -1.0, 0.0], [1.0 + d, 1.0, 0.0]),
+                ];
+                let faces = vec![None; lines.len()];
+                let filtered = lying_on_each_other_with(&[], lines.clone(), &faces, false);
+                merged |= filtered.len() != lines.len();
+                let every = lying_on_each_other_with(&[], lines, &faces, true);
+                assert_eq!(
+                    format!("{filtered:?}"),
+                    format!("{every:?}"),
+                    "offset {d}, {kind:?}"
+                );
+            }
+        }
+        assert!(
+            merged,
+            "some of the cases have lines that lie on each other"
+        );
+    }
 }

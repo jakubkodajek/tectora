@@ -241,6 +241,20 @@ pub fn above_roof(
     reach_of: &[[f64; 4]],
     pieces: &[crate::Piece],
 ) -> Vec<EndPiece> {
+    above_roof_with(line, of, part, roofs, reach_of, pieces, false)
+}
+
+/// As [`above_roof`]; with `all_near`, the roof beside the line is read on
+/// every face, not only on those that come near it.
+fn above_roof_with(
+    line: &crate::Line,
+    of: &[crate::Line],
+    part: usize,
+    roofs: Roofs<'_, '_>,
+    reach_of: &[[f64; 4]],
+    pieces: &[crate::Piece],
+    all_near: bool,
+) -> Vec<EndPiece> {
     use crate::predicates::{DRAWN_EPS, SURFACE_EPS};
     let (under, solids, bare) = roofs;
     let (a, b) = (line.a, line.b);
@@ -303,6 +317,11 @@ pub fn above_roof(
         bare,
     };
     let (breaks, near) = breaks_of(&e, reach_of);
+    let near = if all_near {
+        vec![true; near.len()]
+    } else {
+        near
+    };
     let (near_under, near_bare) = near.split_at(under.len());
     // A face that is not near the line (above) holds no point read
     // beside it: those points lie within `reach` less `DRAWN_EPS` of it.
@@ -1406,4 +1425,81 @@ pub fn against_faces(
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::predicates::DRAWN_EPS;
+
+    /// Skipping the faces whose boxes lie far from a dormer's end line
+    /// (`face_reach`, P3) and reading the roof beside it only on the faces
+    /// near it (P3) give what reading every face gives: faces beside the
+    /// line and beyond its end at the margins of both, above and below
+    /// the roof read under it.
+    #[test]
+    fn above_roof_reads_every_face_that_matters() {
+        let steps = (DRAWN_EPS / SIDE_PROBE / 5.0).ceil().max(1.0);
+        let reach = SIDE_PROBE * (1.0 + 5.0 * steps) + DRAWN_EPS;
+        let line = crate::Line {
+            kind: K::Valley,
+            a: [0.0, 0.0, 0.0],
+            b: [1.0, 0.0, 0.0],
+            walls: [None, None],
+        };
+        // The dormer's own face, on the left of the line, rising from it.
+        let pieces = [crate::Piece {
+            part: 9,
+            face: 0,
+            polygon: vec![
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [1.0, 1.0, 1.0],
+                [0.0, 1.0, 1.0],
+            ],
+            area: 0.0,
+        }];
+        let square = |x0: f64, x1: f64, y0: f64, y1: f64, z: f64| {
+            vec![[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]]
+        };
+        let base = square(-1.0, 2.0, -3.0, 0.0, -0.5);
+        let (mut raised, mut on_roof) = (false, false);
+        for &d in &[
+            0.5 * SIDE_PROBE,
+            3.0 * SIDE_PROBE,
+            reach - DRAWN_EPS - 1e-9,
+            reach - 1e-9,
+            reach,
+            reach + 1e-9,
+            2.0 * reach,
+            2.0 * reach + 1e-3 + 1e-9,
+        ] {
+            for z in [-0.2, -0.5 + 0.5 * DRAWN_EPS, 0.0, 0.5] {
+                // Beside the line on the side away from the dormer, and
+                // beyond its end.
+                let beside = square(-1.0, 2.0, -d - 1.0, -d, z);
+                let beyond = square(1.0 + d, 3.0, -2.0, -SIDE_PROBE, z);
+                let under: Vec<Under<'_>> = [(0, &base), (1, &beside), (2, &beyond)]
+                    .into_iter()
+                    .map(|(k, p)| (k, p.as_slice(), [0.0, 0.0, p[0][2]]))
+                    .collect();
+                let roofs: Roofs<'_, '_> = (&under, &[], &[]);
+                let reach_of = face_reach(roofs);
+                let of = [line.clone()];
+                let filtered = above_roof_with(&line, &of, 9, roofs, &reach_of, &pieces, false);
+                let every = above_roof_with(&line, &of, 9, roofs, &[], &pieces, true);
+                raised |= filtered.iter().any(|p| p.2 > 0.0);
+                on_roof |= filtered.iter().any(|p| p.2 <= 0.0);
+                assert_eq!(
+                    format!("{filtered:?}"),
+                    format!("{every:?}"),
+                    "offset {d}, height {z}"
+                );
+            }
+        }
+        assert!(
+            raised && on_roof,
+            "the cases read a roof under the line and above it"
+        );
+    }
 }
