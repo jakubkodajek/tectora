@@ -31,6 +31,36 @@ pub struct FaceCut<'s> {
     pub took: Option<[f64; 4]>,
 }
 
+/// Of each line found where a face ends on another building: its
+/// building, face, the other building, the line, its name as a whole and
+/// the other's face it meets.
+type Found = (usize, usize, usize, Line, Named, Option<(usize, usize)>);
+
+/// What the face loop of [`joined`] finds besides the pieces.
+#[derive(Default)]
+struct FoundLines {
+    /// The lines where a face ends on another building: the two buildings
+    /// and the line; for a line where two planes meet or a face ends on a
+    /// wall, its names if it is level and if not (it is named once it is
+    /// known whole, `level_as_a_whole`); and the face of the other
+    /// building the face meets, where it meets a plane.
+    found: Vec<Found>,
+    /// Of the lines found, those a strip taken out carried to the face
+    /// beyond it.
+    found_carried: Vec<bool>,
+    /// The lines a roof has alone that run along a side of a strip taken
+    /// out of a face (its building and face) go to the face beyond it.
+    carried_own: Vec<(usize, usize, Carry)>,
+}
+
+/// The buildings of a join, prepared as parts, and its blocks.
+#[derive(Clone, Copy)]
+struct JoinIn<'a, 'b, 'c> {
+    buildings: &'a [Building<'b>],
+    parts: &'a [Part],
+    blocks: &'a [Block<'c>],
+}
+
 /// The join of `buildings`, the last `dormers` of them dormers, prepared
 /// as `parts`.
 pub(super) fn joined(
@@ -39,203 +69,20 @@ pub(super) fn joined(
     parts: &[Part],
     blocks: &[Block<'_>],
 ) -> Result<Joined, RoofError> {
-    let mut holes: Vec<Vec<V2>> = Vec::with_capacity(blocks.len());
-    let mut hole_tris: Vec<Vec<Poly>> = Vec::with_capacity(blocks.len());
-    for (k, b) in blocks.iter().enumerate() {
-        let mut outline = clean(b.outline);
-        if outline.len() < 3 || outline.iter().any(|q| !q.is_finite()) {
-            return Err(RoofError::Input("a chimney or opening without an outline"));
-        }
-        if signed_area(&outline) < 0.0 {
-            outline.reverse();
-        }
-        hole_tris.push(triangles(&outline, |_| Tag::Block(k))?);
-        holes.push(outline);
-    }
+    let (holes, hole_tris) = hole_outlines(blocks)?;
     let mut out = Joined::default();
-    // The lines where a face ends on another building: the two buildings
-    // and the line; for a line where two planes meet or a face ends on a
-    // wall, its names if it is level and if not (it is named once it is
-    // known whole, `level_as_a_whole`).
-    // And the face of the other building the face meets, where it meets
-    // a plane.
-    // Of each line found: its building, face, the other building, the
-    // line, its name as a whole and the other's face it meets.
-    type Found = (usize, usize, usize, Line, Named, Option<(usize, usize)>);
-    let mut found: Vec<Found> = Vec::new();
-    // Of the lines found, those a strip taken out carried to the face
-    // beyond it.
-    let mut found_carried: Vec<bool> = Vec::new();
-    // The lines a roof has alone that run along a side of a strip taken
-    // out of a face (its building and face) go to the face beyond it.
-    let mut carried_own: Vec<(usize, usize, Carry)> = Vec::new();
-    // What is left of each face of the buildings gone through, before
-    // chimneys and openings are cut out of it.
-    let mut kept: Vec<Vec<Vec<Poly>>> = parts
-        .iter()
-        .map(|p| vec![Vec::new(); p.faces.len()])
-        .collect();
-    for (a, pa) in parts.iter().enumerate() {
-        for (fi, (plan, plane)) in pa.faces.iter().enumerate() {
-            if plan.len() < 3 {
-                continue;
-            }
-            let (mut pieces, mut marks) = start(pa, fi)?;
-            // A face whose box lies clear of this one's cuts nothing from
-            // it and none of its sides lies against a piece of it.
-            // (A piece may reach past its face's box by the tolerance of
-            // the cut that made it, a little more at a sharp corner; the
-            // margin is wider than that for corners over a few degrees.)
-            for b in 0..parts.len() {
-                let _ = cut_by(parts, &kept, a, fi, b, &mut pieces, &mut marks);
-            }
-            let carries = without_narrow_strips(&mut pieces, &marks);
-            for c in &carries {
-                if c.tag == Tag::Own {
-                    carried_own.push((a, fi, *c));
-                }
-            }
-            let carried: Vec<(V2, V2, Tag)> = carries
-                .iter()
-                .filter(|c| c.tag != Tag::Own)
-                .map(|c| (c.to.1, c.to.0, c.tag))
-                .collect();
-            kept[a][fi] = pieces
-                .iter()
-                .map(|p| p.iter().map(|(q, _)| (*q, Tag::Inner)).collect())
-                .collect();
-            let rise = (1.0 + plane.g.dot(plane.g)).sqrt();
-            for (k, tris) in hole_tris.iter().enumerate() {
-                crate::work::tick(pieces.len());
-                let before: f64 = pieces.iter().map(area).sum();
-                for cutter in tris {
-                    let m = cutter.len();
-                    for i in 0..m {
-                        if matches!(cutter[i].1, Tag::Block(..)) {
-                            marks.push((cutter[i].0, cutter[(i + 1) % m].0, cutter[i].1));
-                        }
-                    }
-                    all_without(&mut pieces, cutter);
-                }
-                let left: f64 = pieces.iter().map(area).sum();
-                if before - left > 0.0 {
-                    out.taken.push(Taken {
-                        block: k,
-                        part: a,
-                        face: fi,
-                        area: (before - left) * rise,
-                        plan_area: before - left,
-                    });
-                }
-            }
-            let at = |q: V2| [q.x, q.y, plane.at(q)];
-            for p in &pieces {
-                out.pieces.push(Piece {
-                    part: a,
-                    face: fi,
-                    polygon: p.iter().map(|(q, _)| at(*q)).collect(),
-                    area: area(p) * rise,
-                });
-            }
-            crate::work::tick(pieces.len());
-            let boxes: Vec<[f64; 4]> = pieces.iter().map(span).collect();
-            for (k, &(ma, mb, tag)) in marks.iter().chain(&carried).enumerate() {
-                let is_carried = k >= marks.len();
-                crate::work::tick(1);
-                let Some(u) = (mb - ma).unit() else { continue };
-                // The side the pieces lie on.
-                let into = -u.left();
-                // A side of a chimney or an opening is one line in the
-                // plane, level or not as the whole side is (MODEL-019),
-                // however the pieces of the face it runs along are cut.
-                let whole = matches!(tag, Tag::Block(_))
-                    .then(|| flat(plane.at(ma) - plane.at(mb), (mb - ma).len()));
-                let along = if is_carried {
-                    vec![(ma, mb)]
-                } else {
-                    against(&pieces, &boxes, ma, mb)
-                };
-                for (q, r) in along {
-                    let level =
-                        whole.unwrap_or_else(|| flat(plane.at(q) - plane.at(r), (r - q).len()));
-                    // Where the face meets another plane or its host: a
-                    // gutter where both planes rise away from it, else a
-                    // break (one goes on rising at another pitch), if it is
-                    // level; level or not as the whole line is.
-                    let if_level = |other: V2| {
-                        if plane.g.dot(into) > 0.0 && other.dot(into) < 0.0 {
-                            LineKind::Gutter
-                        } else {
-                            LineKind::Break
-                        }
-                    };
-                    let mut named_whole = None;
-                    let met_face = match tag {
-                        Tag::Plane(b, gi) => Some((b, gi)),
-                        _ => None,
-                    };
-                    let (kind, other) = match tag {
-                        Tag::Plane(b, gi) => {
-                            let lk = if_level(parts[b].faces[gi].1.g);
-                            named_whole = Some((lk, LineKind::Valley));
-                            (if level { lk } else { LineKind::Valley }, b)
-                        }
-                        Tag::Host => {
-                            let lk = if_level(pa.above.map_or(V2::new(0.0, 0.0), |h| h.g));
-                            named_whole = Some((lk, LineKind::Valley));
-                            (if level { lk } else { LineKind::Valley }, a)
-                        }
-                        Tag::Wall(b, _) | Tag::End(b) => {
-                            let lk = if plane.g.dot(into) > 0.0 {
-                                LineKind::WallRear
-                            } else {
-                                LineKind::WallFront
-                            };
-                            named_whole = Some((lk, LineKind::WallValley));
-                            (if level { lk } else { LineKind::WallValley }, b)
-                        }
-                        Tag::Block(k) if blocks[k].kind == BlockKind::Chimney => {
-                            let kind = if !level {
-                                LineKind::WallValley
-                            } else if plane.g.dot(into) > 0.0 {
-                                LineKind::WallRear
-                            } else {
-                                LineKind::WallFront
-                            };
-                            (kind, a)
-                        }
-                        Tag::Block(_) => {
-                            // The side of a hole is an edge of the roof:
-                            // the lower edge of the plane above it, the top
-                            // of the plane below it, a verge beside it.
-                            let up = plane.g.unit();
-                            let kind = if level && plane.g.dot(into) > 0.0 {
-                                LineKind::Eave
-                            } else if level {
-                                LineKind::ShedTop
-                            } else if up.is_some_and(|up| u.cross(up).abs() > PARALLEL_EPS) {
-                                LineKind::VergeOblique
-                            } else if up.is_some_and(|up| into.dot(up.left()) < 0.0) {
-                                LineKind::VergeLeft
-                            } else {
-                                LineKind::VergeRight
-                            };
-                            (kind, a)
-                        }
-                        _ => continue,
-                    };
-                    let line = Line {
-                        kind,
-                        a: at(q),
-                        b: at(r),
-                        walls: [Some(buildings[a].roof.faces[fi].wall), None],
-                    };
-                    found.push((a, fi, other, line, named_whole, met_face));
-                    found_carried.push(is_carried);
-                }
-            }
-        }
-    }
+    let j = JoinIn {
+        buildings,
+        parts,
+        blocks,
+    };
+    let mut acc = FoundLines::default();
+    cut_faces(&j, &hole_tris, &mut out, &mut acc)?;
+    let FoundLines {
+        mut found,
+        found_carried,
+        carried_own,
+    } = acc;
     // A line carried over a strip lies on the edge of the face beyond it,
     // in that face's plane.
     for ((a, fi, _, line, _, _), carried) in found.iter_mut().zip(&found_carried) {
@@ -243,21 +90,7 @@ pub(super) fn joined(
             onto_the_face_beyond(&out.pieces, parts, (*a, *fi), line);
         }
     }
-    let surface: Vec<Surface> = out
-        .pieces
-        .iter()
-        .map(|p| {
-            let plan: Vec<V2> = p.polygon.iter().map(|q| V2::new(q[0], q[1])).collect();
-            let plane = parts[p.part].faces[p.face].1;
-            Surface {
-                span: boxed(&plan),
-                drawn: DRAWN_EPS * (1.0 + plane.g.dot(plane.g)).sqrt(),
-                plan,
-                plane,
-                part: p.part,
-            }
-        })
-        .collect();
+    let surface = surface_of(parts, &out.pieces);
     let sheets = sheets(&surface);
     let filed = Filed::new(parts, &holes, &surface, &sheets);
     let by = Hiders {
@@ -267,98 +100,8 @@ pub(super) fn joined(
         sheets: &sheets,
         filed: &filed,
     };
-    // What a third building hides of them.
-    let mut met: Vec<JoinedLine> = Vec::new();
-    // For every line of `met`: the building and face it is the edge of.
-    let mut met_of: Vec<(usize, Option<usize>)> = Vec::new();
-    // For every line of `met`: its names if level and if not, where it is
-    // named whole.
-    let mut met_whole: Vec<Named> = Vec::new();
-    // For every line of `met`: the faces it is a line of.
-    let mut met_faces: Vec<Vec<(usize, usize)>> = Vec::new();
-    for (a, fi, other, line, whole, met_face) in &found {
-        for (s, t) in seen(&by, line, &[*a, *other], usize::MAX, &[], Some((*a, *fi))) {
-            met.push(JoinedLine {
-                part: *a.min(other),
-                line: stretch(line, s, t),
-            });
-            met_of.push((*a, Some(*fi)));
-            met_whole.push(*whole);
-            met_faces.push(std::iter::once((*a, *fi)).chain(*met_face).collect());
-        }
-    }
-    level_as_a_whole(&mut met, &met_whole);
-    // The lines each roof has alone, where no other building hides them.
-    let mut own: Vec<JoinedLine> = Vec::new();
-    // The one face beside each of them, where it has one.
-    let mut own_face: Vec<Option<usize>> = Vec::new();
-    for (a, b) in buildings.iter().enumerate() {
-        for l in &b.roof.lines {
-            crate::work::tick(b.roof.faces.len());
-            // The faces the line belongs to: those of its walls.
-            let mine: Vec<usize> = b
-                .roof
-                .faces
-                .iter()
-                .enumerate()
-                .filter(|(_, f)| l.walls.contains(&Some(f.wall)))
-                .map(|(i, _)| i)
-                .collect();
-            let shown = seen(&by, l, &[a], a, &mine, None);
-            // Where a strip taken out of one of its faces had it on its
-            // side and nothing else shows it: on the edge of the face
-            // beyond the strip.
-            let mut moved: Vec<Line> = Vec::new();
-            for (_, f, c) in carried_own
-                .iter()
-                .filter(|(p, f, _)| *p == a && mine.contains(f))
-            {
-                for (u, v) in carried_stretch(l, c, &shown) {
-                    let mut m = l.clone();
-                    let (p, q) = (stretch(l, u, v), c);
-                    let to = |x: [f64; 3]| {
-                        let d = q.from.1 - q.from.0;
-                        let k = (V2::new(x[0], x[1]) - q.from.0).dot(d) / d.dot(d);
-                        let w = q.to.0 + (q.to.1 - q.to.0) * k;
-                        [w.x, w.y, x[2]]
-                    };
-                    m.a = to(p.a);
-                    m.b = to(p.b);
-                    onto_the_face_beyond(&out.pieces, parts, (a, *f), &mut m);
-                    // Where another roof has a line of its own on that
-                    // edge, nothing goes over (MODEL-018; review
-                    // own-core-48 MATH-006).
-                    let taken = own_on(buildings, parts, a, *f, &m);
-                    moved.extend(without_stretches(&m, taken));
-                }
-            }
-            let mut each = vec![(l.clone(), shown)];
-            for m in moved {
-                let shown = seen(&by, &m, &[a], a, &mine, None);
-                each.push((m, shown));
-            }
-            for (l, shown) in &each {
-                for &(s, t) in shown {
-                    for (s, t, met) in on_a_roof(parts, a, &mine, l, s, t) {
-                        for (s, t, kind) in against_a_block(&holes, blocks, l, s, t) {
-                            let mut line = stretch(l, s, t);
-                            if let Some(met) = met {
-                                line.kind = met;
-                            }
-                            if let Some(kind) = kind {
-                                line.kind = kind;
-                            }
-                            own.push(JoinedLine { part: a, line });
-                            own_face.push(match mine.as_slice() {
-                                [f] => Some(*f),
-                                _ => None,
-                            });
-                        }
-                    }
-                }
-            }
-        }
-    }
+    let (met, met_of, met_faces) = met_lines(&by, &found);
+    let (own, own_face) = own_lines(&by, &j, &carried_own, &out.pieces);
     // Of each such face, what of it is built and how high it lies: its
     // area and the height of its middle (MODEL-018, a left and a right
     // verge on one line).
@@ -405,6 +148,417 @@ pub(super) fn joined(
     // Lines of two buildings side by side closer than drawn are one, and
     // the strip between them is not built (MODEL-018).
     let (lines, strips) = side_by_side(lines, &of);
+    take_strips(parts, strips, &mut out);
+    // A line found where a face ends on another building may be one a
+    // roof has alone already: it is counted once.
+    out.lines = lines;
+    out.lines = once(std::mem::take(&mut out.lines));
+    out.lines.retain(|l| l.line.length() > POINT_EPS);
+    if out.pieces.iter().any(|p| !p.area.is_finite())
+        || out
+            .lines
+            .iter()
+            .any(|l| l.line.a.iter().chain(&l.line.b).any(|v| !v.is_finite()))
+    {
+        return Err(RoofError::NotFinite);
+    }
+    under_leans(buildings, dormers, &holes, &out)?;
+    Ok(out)
+}
+
+/// The outline of every chimney and opening, counterclockwise, and its
+/// triangles.
+#[allow(clippy::type_complexity)]
+fn hole_outlines(blocks: &[Block<'_>]) -> Result<(Vec<Vec<V2>>, Vec<Vec<Poly>>), RoofError> {
+    let mut holes: Vec<Vec<V2>> = Vec::with_capacity(blocks.len());
+    let mut hole_tris: Vec<Vec<Poly>> = Vec::with_capacity(blocks.len());
+    for (k, b) in blocks.iter().enumerate() {
+        let mut outline = clean(b.outline);
+        if outline.len() < 3 || outline.iter().any(|q| !q.is_finite()) {
+            return Err(RoofError::Input("a chimney or opening without an outline"));
+        }
+        if signed_area(&outline) < 0.0 {
+            outline.reverse();
+        }
+        hole_tris.push(triangles(&outline, |_| Tag::Block(k))?);
+        holes.push(outline);
+    }
+    Ok((holes, hole_tris))
+}
+
+/// Every face of the buildings cut by the other buildings and by the
+/// blocks (`hole_tris`): its pieces and what each block took of it into
+/// `out`, the lines along the sides of what cut it into `acc`.
+fn cut_faces(
+    j: &JoinIn<'_, '_, '_>,
+    hole_tris: &[Vec<Poly>],
+    out: &mut Joined,
+    acc: &mut FoundLines,
+) -> Result<(), RoofError> {
+    let parts = j.parts;
+    // What is left of each face of the buildings gone through, before
+    // chimneys and openings are cut out of it.
+    let mut kept: Vec<Vec<Vec<Poly>>> = parts
+        .iter()
+        .map(|p| vec![Vec::new(); p.faces.len()])
+        .collect();
+    for (a, pa) in parts.iter().enumerate() {
+        for (fi, (plan, plane)) in pa.faces.iter().enumerate() {
+            if plan.len() < 3 {
+                continue;
+            }
+            let (mut pieces, mut marks) = start(pa, fi)?;
+            // A face whose box lies clear of this one's cuts nothing from
+            // it and none of its sides lies against a piece of it.
+            // (A piece may reach past its face's box by the tolerance of
+            // the cut that made it, a little more at a sharp corner; the
+            // margin is wider than that for corners over a few degrees.)
+            for b in 0..parts.len() {
+                let _ = cut_by(parts, &kept, a, fi, b, &mut pieces, &mut marks);
+            }
+            let carries = without_narrow_strips(&mut pieces, &marks);
+            for c in &carries {
+                if c.tag == Tag::Own {
+                    acc.carried_own.push((a, fi, *c));
+                }
+            }
+            let carried: Vec<(V2, V2, Tag)> = carries
+                .iter()
+                .filter(|c| c.tag != Tag::Own)
+                .map(|c| (c.to.1, c.to.0, c.tag))
+                .collect();
+            kept[a][fi] = pieces
+                .iter()
+                .map(|p| p.iter().map(|(q, _)| (*q, Tag::Inner)).collect())
+                .collect();
+            let rise = (1.0 + plane.g.dot(plane.g)).sqrt();
+            take_blocks(
+                &mut pieces,
+                &mut marks,
+                hole_tris,
+                a,
+                fi,
+                rise,
+                &mut out.taken,
+            );
+            let at = |q: V2| [q.x, q.y, plane.at(q)];
+            for p in &pieces {
+                out.pieces.push(Piece {
+                    part: a,
+                    face: fi,
+                    polygon: p.iter().map(|(q, _)| at(*q)).collect(),
+                    area: area(p) * rise,
+                });
+            }
+            crate::work::tick(pieces.len());
+            mark_lines(j, a, fi, &pieces, &marks, &carried, acc);
+        }
+    }
+    Ok(())
+}
+
+/// Cuts the chimneys and openings (`hole_tris`) out of the pieces of face
+/// `fi` of part `a`, marks their sides, and books what each took.
+fn take_blocks(
+    pieces: &mut Vec<Poly>,
+    marks: &mut Vec<(V2, V2, Tag)>,
+    hole_tris: &[Vec<Poly>],
+    a: usize,
+    fi: usize,
+    rise: f64,
+    taken: &mut Vec<Taken>,
+) {
+    for (k, tris) in hole_tris.iter().enumerate() {
+        crate::work::tick(pieces.len());
+        let before: f64 = pieces.iter().map(area).sum();
+        for cutter in tris {
+            let m = cutter.len();
+            for i in 0..m {
+                if matches!(cutter[i].1, Tag::Block(..)) {
+                    marks.push((cutter[i].0, cutter[(i + 1) % m].0, cutter[i].1));
+                }
+            }
+            all_without(pieces, cutter);
+        }
+        let left: f64 = pieces.iter().map(area).sum();
+        if before - left > 0.0 {
+            taken.push(Taken {
+                block: k,
+                part: a,
+                face: fi,
+                area: (before - left) * rise,
+                plan_area: before - left,
+            });
+        }
+    }
+}
+
+/// The lines along the marks of face `fi` of part `a` and along the sides
+/// `carried` to it over a strip, named by what made them, into `acc`.
+fn mark_lines(
+    j: &JoinIn<'_, '_, '_>,
+    a: usize,
+    fi: usize,
+    pieces: &[Poly],
+    marks: &[(V2, V2, Tag)],
+    carried: &[(V2, V2, Tag)],
+    acc: &mut FoundLines,
+) {
+    let JoinIn {
+        buildings,
+        parts,
+        blocks,
+    } = *j;
+    let pa = &parts[a];
+    let plane = &pa.faces[fi].1;
+    let FoundLines {
+        found,
+        found_carried,
+        ..
+    } = acc;
+    let at = |q: V2| [q.x, q.y, plane.at(q)];
+    let boxes: Vec<[f64; 4]> = pieces.iter().map(span).collect();
+    for (k, &(ma, mb, tag)) in marks.iter().chain(carried).enumerate() {
+        let is_carried = k >= marks.len();
+        crate::work::tick(1);
+        let Some(u) = (mb - ma).unit() else { continue };
+        // The side the pieces lie on.
+        let into = -u.left();
+        // A side of a chimney or an opening is one line in the
+        // plane, level or not as the whole side is (MODEL-019),
+        // however the pieces of the face it runs along are cut.
+        let whole = matches!(tag, Tag::Block(_))
+            .then(|| flat(plane.at(ma) - plane.at(mb), (mb - ma).len()));
+        let along = if is_carried {
+            vec![(ma, mb)]
+        } else {
+            against(pieces, &boxes, ma, mb)
+        };
+        for (q, r) in along {
+            let level = whole.unwrap_or_else(|| flat(plane.at(q) - plane.at(r), (r - q).len()));
+            // Where the face meets another plane or its host: a
+            // gutter where both planes rise away from it, else a
+            // break (one goes on rising at another pitch), if it is
+            // level; level or not as the whole line is.
+            let if_level = |other: V2| {
+                if plane.g.dot(into) > 0.0 && other.dot(into) < 0.0 {
+                    LineKind::Gutter
+                } else {
+                    LineKind::Break
+                }
+            };
+            let mut named_whole = None;
+            let met_face = match tag {
+                Tag::Plane(b, gi) => Some((b, gi)),
+                _ => None,
+            };
+            let (kind, other) = match tag {
+                Tag::Plane(b, gi) => {
+                    let lk = if_level(parts[b].faces[gi].1.g);
+                    named_whole = Some((lk, LineKind::Valley));
+                    (if level { lk } else { LineKind::Valley }, b)
+                }
+                Tag::Host => {
+                    let lk = if_level(pa.above.map_or(V2::new(0.0, 0.0), |h| h.g));
+                    named_whole = Some((lk, LineKind::Valley));
+                    (if level { lk } else { LineKind::Valley }, a)
+                }
+                Tag::Wall(b, _) | Tag::End(b) => {
+                    let lk = if plane.g.dot(into) > 0.0 {
+                        LineKind::WallRear
+                    } else {
+                        LineKind::WallFront
+                    };
+                    named_whole = Some((lk, LineKind::WallValley));
+                    (if level { lk } else { LineKind::WallValley }, b)
+                }
+                Tag::Block(k) if blocks[k].kind == BlockKind::Chimney => {
+                    let kind = if !level {
+                        LineKind::WallValley
+                    } else if plane.g.dot(into) > 0.0 {
+                        LineKind::WallRear
+                    } else {
+                        LineKind::WallFront
+                    };
+                    (kind, a)
+                }
+                Tag::Block(_) => {
+                    // The side of a hole is an edge of the roof:
+                    // the lower edge of the plane above it, the top
+                    // of the plane below it, a verge beside it.
+                    let up = plane.g.unit();
+                    let kind = if level && plane.g.dot(into) > 0.0 {
+                        LineKind::Eave
+                    } else if level {
+                        LineKind::ShedTop
+                    } else if up.is_some_and(|up| u.cross(up).abs() > PARALLEL_EPS) {
+                        LineKind::VergeOblique
+                    } else if up.is_some_and(|up| into.dot(up.left()) < 0.0) {
+                        LineKind::VergeLeft
+                    } else {
+                        LineKind::VergeRight
+                    };
+                    (kind, a)
+                }
+                _ => continue,
+            };
+            let line = Line {
+                kind,
+                a: at(q),
+                b: at(r),
+                walls: [Some(buildings[a].roof.faces[fi].wall), None],
+            };
+            found.push((a, fi, other, line, named_whole, met_face));
+            found_carried.push(is_carried);
+        }
+    }
+}
+
+/// The pieces of the joined roof as `seen` asks of them.
+fn surface_of(parts: &[Part], pieces: &[Piece]) -> Vec<Surface> {
+    pieces
+        .iter()
+        .map(|p| {
+            let plan: Vec<V2> = p.polygon.iter().map(|q| V2::new(q[0], q[1])).collect();
+            let plane = parts[p.part].faces[p.face].1;
+            Surface {
+                span: boxed(&plan),
+                drawn: DRAWN_EPS * (1.0 + plane.g.dot(plane.g)).sqrt(),
+                plan,
+                plane,
+                part: p.part,
+            }
+        })
+        .collect()
+}
+
+/// What a third building hides of the lines `found`: the stretches left,
+/// each with the building and face it is the edge of and the faces it is
+/// a line of, named as a whole.
+#[allow(clippy::type_complexity)]
+fn met_lines(
+    by: &Hiders<'_>,
+    found: &[Found],
+) -> (
+    Vec<JoinedLine>,
+    Vec<(usize, Option<usize>)>,
+    Vec<Vec<(usize, usize)>>,
+) {
+    // What a third building hides of them.
+    let mut met: Vec<JoinedLine> = Vec::new();
+    // For every line of `met`: the building and face it is the edge of.
+    let mut met_of: Vec<(usize, Option<usize>)> = Vec::new();
+    // For every line of `met`: its names if level and if not, where it is
+    // named whole.
+    let mut met_whole: Vec<Named> = Vec::new();
+    // For every line of `met`: the faces it is a line of.
+    let mut met_faces: Vec<Vec<(usize, usize)>> = Vec::new();
+    for (a, fi, other, line, whole, met_face) in found {
+        for (s, t) in seen(by, line, &[*a, *other], usize::MAX, &[], Some((*a, *fi))) {
+            met.push(JoinedLine {
+                part: *a.min(other),
+                line: stretch(line, s, t),
+            });
+            met_of.push((*a, Some(*fi)));
+            met_whole.push(*whole);
+            met_faces.push(std::iter::once((*a, *fi)).chain(*met_face).collect());
+        }
+    }
+    level_as_a_whole(&mut met, &met_whole);
+    (met, met_of, met_faces)
+}
+
+/// The lines each roof has alone, where no other building hides them, and
+/// the one face beside each of them, where it has one.
+fn own_lines(
+    by: &Hiders<'_>,
+    j: &JoinIn<'_, '_, '_>,
+    carried_own: &[(usize, usize, Carry)],
+    pieces: &[Piece],
+) -> (Vec<JoinedLine>, Vec<Option<usize>>) {
+    let JoinIn {
+        buildings,
+        parts,
+        blocks,
+    } = *j;
+    let holes = by.holes;
+    // The lines each roof has alone, where no other building hides them.
+    let mut own: Vec<JoinedLine> = Vec::new();
+    // The one face beside each of them, where it has one.
+    let mut own_face: Vec<Option<usize>> = Vec::new();
+    for (a, b) in buildings.iter().enumerate() {
+        for l in &b.roof.lines {
+            crate::work::tick(b.roof.faces.len());
+            // The faces the line belongs to: those of its walls.
+            let mine: Vec<usize> = b
+                .roof
+                .faces
+                .iter()
+                .enumerate()
+                .filter(|(_, f)| l.walls.contains(&Some(f.wall)))
+                .map(|(i, _)| i)
+                .collect();
+            let shown = seen(by, l, &[a], a, &mine, None);
+            // Where a strip taken out of one of its faces had it on its
+            // side and nothing else shows it: on the edge of the face
+            // beyond the strip.
+            let mut moved: Vec<Line> = Vec::new();
+            for (_, f, c) in carried_own
+                .iter()
+                .filter(|(p, f, _)| *p == a && mine.contains(f))
+            {
+                for (u, v) in carried_stretch(l, c, &shown) {
+                    let mut m = l.clone();
+                    let (p, q) = (stretch(l, u, v), c);
+                    let to = |x: [f64; 3]| {
+                        let d = q.from.1 - q.from.0;
+                        let k = (V2::new(x[0], x[1]) - q.from.0).dot(d) / d.dot(d);
+                        let w = q.to.0 + (q.to.1 - q.to.0) * k;
+                        [w.x, w.y, x[2]]
+                    };
+                    m.a = to(p.a);
+                    m.b = to(p.b);
+                    onto_the_face_beyond(pieces, parts, (a, *f), &mut m);
+                    // Where another roof has a line of its own on that
+                    // edge, nothing goes over (MODEL-018; review
+                    // own-core-48 MATH-006).
+                    let taken = own_on(buildings, parts, a, *f, &m);
+                    moved.extend(without_stretches(&m, taken));
+                }
+            }
+            let mut each = vec![(l.clone(), shown)];
+            for m in moved {
+                let shown = seen(by, &m, &[a], a, &mine, None);
+                each.push((m, shown));
+            }
+            for (l, shown) in &each {
+                for &(s, t) in shown {
+                    for (s, t, met) in on_a_roof(parts, a, &mine, l, s, t) {
+                        for (s, t, kind) in against_a_block(holes, blocks, l, s, t) {
+                            let mut line = stretch(l, s, t);
+                            if let Some(met) = met {
+                                line.kind = met;
+                            }
+                            if let Some(kind) = kind {
+                                line.kind = kind;
+                            }
+                            own.push(JoinedLine { part: a, line });
+                            own_face.push(match mine.as_slice() {
+                                [f] => Some(*f),
+                                _ => None,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    (own, own_face)
+}
+
+/// Takes the strips between lines of two buildings side by side closer
+/// than drawn out of their faces and books them (MODEL-018).
+fn take_strips(parts: &[Part], strips: Vec<(usize, usize, Poly)>, out: &mut Joined) {
     let before_strips: std::collections::BTreeSet<(usize, usize)> =
         out.pieces.iter().map(|p| (p.part, p.face)).collect();
     for (b, f, strip) in strips {
@@ -456,24 +610,19 @@ pub(super) fn joined(
         let at = (t.part, t.face);
         built.contains(&at) || !before_strips.contains(&at)
     });
-    // A line found where a face ends on another building may be one a
-    // roof has alone already: it is counted once.
-    out.lines = lines;
-    out.lines = once(std::mem::take(&mut out.lines));
-    out.lines.retain(|l| l.line.length() > POINT_EPS);
-    if out.pieces.iter().any(|p| !p.area.is_finite())
-        || out
-            .lines
-            .iter()
-            .any(|l| l.line.a.iter().chain(&l.line.b).any(|v| !v.is_finite()))
-    {
-        return Err(RoofError::NotFinite);
-    }
-    // Under a face that leans outward above a plane two planes of its
-    // own building lie over each other, and the join takes one roof over
-    // every point: no other building, nothing of a dormer and no block
-    // may lie there (MODEL-023). A dormer's own front that leans over
-    // its host has only the host under it.
+}
+
+// Under a face that leans outward above a plane two planes of its
+// own building lie over each other, and the join takes one roof over
+// every point: no other building, nothing of a dormer and no block
+// may lie there (MODEL-023). A dormer's own front that leans over
+// its host has only the host under it.
+fn under_leans(
+    buildings: &[Building<'_>],
+    dormers: usize,
+    holes: &[Vec<V2>],
+    out: &Joined,
+) -> Result<(), RoofError> {
     let plan = |p: &[[f64; 3]]| -> Vec<V2> { p.iter().map(|q| V2::new(q[0], q[1])).collect() };
     let houses = buildings.len() - dormers;
     for (k, b) in buildings[..houses].iter().enumerate() {
@@ -494,7 +643,7 @@ pub(super) fn joined(
             }
         }
     }
-    Ok(out)
+    Ok(())
 }
 
 /// A met line's names as a whole: if level, and if not (`MODEL-010`).
