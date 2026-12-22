@@ -359,7 +359,8 @@ fn length(geos: &[&RoofGeometry], kind: LineKind) -> f64 {
 /// its gable wall (`[12, 18] x [1, 7]`, under the gable's overhang) and one
 /// through it (`[10, 16] x [1, 7]`). By hand the house alone: eaves `2 x
 /// 13`, ridge 13, four verges of `4.5 / cos 40`, area `2 x 13 x 4.5 / cos
-/// 40`, no abutment where the box stands.
+/// 40`, no abutment where the box stands. The port path gives the house the
+/// same area and lines.
 #[test]
 fn a_left_out_building_that_touches_or_overlaps_a_kept_one_leaves_it_as_if_absent() {
     for (name, b) in [
@@ -393,6 +394,31 @@ fn a_left_out_building_that_touches_or_overlaps_a_kept_one_leaves_it_as_if_absen
         }
         let all: f64 = geos[0].lines.iter().map(|l| l.length()).sum();
         assert!((all - 39.0 - 18.0 / c).abs() < 1e-6, "{name}: other lines");
+        // The port path gives the house the same figures (it reads its
+        // input in float32) and leaves the box out too.
+        let port = with_engine(Engine::Port, || generate_project(&p));
+        assert!(port[0].error.is_none(), "{name}: {:?}", port[0].error);
+        assert!(port[1].error.is_some(), "{name}");
+        assert!(port[0].joined_with.is_empty(), "{name}");
+        assert!(
+            (area(&port[0]) - area(&geos[0])).abs() < 1e-3,
+            "{name}: port"
+        );
+        let codes = |g: &RoofGeometry| {
+            let mut v: Vec<_> = (g.lines.iter())
+                .map(|l| (l.dacad_code(), l.length()))
+                .collect();
+            v.sort_by_key(|l| l.0);
+            v
+        };
+        let (own, by_port) = (codes(&geos[0]), codes(&port[0]));
+        assert_eq!(own.len(), by_port.len(), "{name}: {own:?} {by_port:?}");
+        for (o, p) in own.iter().zip(&by_port) {
+            assert!(
+                o.0 == p.0 && (o.1 - p.1).abs() < 1e-3,
+                "{name}: {o:?}, port {p:?}"
+            );
+        }
     }
 }
 
