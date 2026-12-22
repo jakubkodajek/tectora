@@ -3293,53 +3293,46 @@ fn a_band_over_a_bay_with_a_half_hip_grows_with_its_overhang_to_its_eave_line() 
     assert!((bandless.area() / r2 - 77.3552).abs() < 1e-4);
 }
 
-/// Where the front's plane of a bay cuts the house's plane behind the bay,
-/// the house's bands end with that plane (`MODEL-017`, how wide the band is;
-/// Fable decision 2026-12-22, review 67 MATH-001). The bay of `gable_bay`
-/// hipped: its front an eave wall at 3 with overhang `of`, plane `3.4 + of +
-/// y`, below `z_S = 4.8 + y` for `of < 1.4`.
+/// Over a hipped bay the front's plane ends on the house's wall line and the
+/// house's plane stands behind the whole bay, so its band runs across it
+/// (`MODEL-017`, a plane that reaches the line of walls that stand on both
+/// sides of it, and how wide the band is; Fable decision 2026-12-22, review
+/// 67 round 2). The bay of `gable_bay` hipped: its front an eave wall at 3
+/// with overhang `of`, plane `3.4 + of + y`, below `z_S = 4.8 + y` for `of <
+/// 1.4`.
 ///
-/// Over `y = 0` the front is `w = 4.8 - 2·of` wide (`x` from `2.6 + of`)
-/// and runs on into the house in front of the house's north plane `10.5 -
-/// y`, to the ridge `y = (7.1 - of) / 2 = t`, between the cheeks of the
-/// south plane. So the south plane stands behind the band only for `x` from
-/// 3 to `2.6 + of` and alike on the east: each band is as wide, over the
-/// hip between the bay's side and its front, and ends in a verge. South `(10.6 -
-/// w) x 3.65`, north 38.69 less `w·(t - 2.85)`, the front `(0.4 + of)·(5.6 +
-/// w) / 2 + w·t`, the bay's sides `(0.4 + of)²` together. `of` 0.5: `24.82 +
-/// 36.98 + 4.23 + 12.54 + 0.81 = 79.38`; 1: `28.47 + 38.13 + 5.88 + 8.54 +
-/// 1.96 = 82.98`. Twice: the bands over the bay, `(5.6 - w) x 0.8`, 1.44 and
-/// 2.24.
+/// On `y = 0` the front is `w = 4.8 - 2·of` wide and at `3.4 + of`, where the
+/// south walls on both sides still stand (to 4.8): it ends there in a wall
+/// front `w` long. South and north 38.69 each, the front `r·(5.6 + w) / 2`
+/// with `r = 0.4 + of`, the bay's sides `r²` together. `of` 0.5: `77.38 +
+/// 4.23 + 0.81 = 82.42`; 1: `77.38 + 5.88 + 1.96 = 85.22`. Twice: the south
+/// plane's band over the bay, `5.6 x 0.8 = 4.48`.
 ///
-/// Eave `10.6 + (10.6 - w)`, the front 5.6 and the sides `2·(0.4 + of)`;
-/// Ridge 10.6; two hips `(0.4 + of)·√3`; no ShedTop. On each hand by `√2`:
-/// verges the gables' 7.3, the south plane's and the north plane's edges
-/// beside the front `2.85 + (t - 2.85) = t` and the band's 0.8; WallValley,
-/// both hands together, the bay's sides' edges under the south walls `2·(0.4
-/// + of)` and the front's under the cheeks `2·t`.
+/// Eave `10.6 + 10.6 + 5.6 + 2·r`, Ridge 10.6, two hips `r·√3`, WallFront
+/// `w`, WallValley the sides' tops under the south walls `2·r·√2`, verges the
+/// gables' `7.3·√2` on each hand; no ShedTop.
 #[test]
 fn a_house_band_over_a_hipped_bay_ends_with_the_house_plane_behind_it() {
     let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
-    for (of, plan, twice, eaves) in [(0.5, 79.38, 1.44, 24.8), (1.0, 82.98, 2.24, 26.8)] {
+    for (of, plan, eaves, front) in [(0.5, 82.42, 28.6, 3.8), (1.0, 85.22, 29.6, 2.8)] {
         let mut input = gable_bay(-0.4, of);
         input[2].profile = eave(45.0, 3.0);
         input[2].eave_wall = true;
-        let (w, t, r) = (4.8 - 2.0 * of, (7.1 - of) / 2.0, 0.4 + of);
-        let by_hand =
-            (10.6 - w) * 3.65 + 38.69 - w * (t - 2.85) + r * (5.6 + w) / 2.0 + w * t + r * r;
+        let r = 0.4 + of;
+        let by_hand = 77.38 + r * (5.6 + front) / 2.0 + r * r;
         assert!((by_hand - plan).abs() < 1e-9, "of {of}: {by_hand}");
-        assert!((21.2 - w + 5.6 + 2.0 * r - eaves).abs() < 1e-9, "of {of}");
         let want = [
             ("Eave", eaves),
             ("Hip", 2.0 * r * r3),
             ("Ridge", 10.6),
-            ("VergeLeft", (7.3 + t + 0.8) * r2),
-            ("VergeRight", (7.3 + t + 0.8) * r2),
-            ("WallValley", 2.0 * (r + t) * r2),
+            ("VergeLeft", 7.3 * r2),
+            ("VergeRight", 7.3 * r2),
+            ("WallFront", front),
+            ("WallValley", 2.0 * r * r2),
         ];
         for path in [None, Some(tectora_roof::testing::Path::Direct)] {
             let name = format!("hipped bay, of {of}");
-            gives_in_every_pose(&name, &input, path, plan * r2, twice, &want);
+            gives_in_every_pose(&name, &input, path, plan * r2, 4.48, &want);
         }
     }
 }
@@ -3412,8 +3405,7 @@ fn a_band_past_a_lower_front_that_runs_on_is_as_wide_as_the_plane_behind_it() {
 /// form. The walls' roof: the house `min(4.8 + y, 10.5 - y)`; the bay with
 /// the half-hip `min(0.8 + x, 10.8 - x, 5 + og + y)`, the higher of the two
 /// over `3 <= x <= 7`; the hipped bay `min(0.8 + x, 10.8 - x, 3.4 + of + y)`
-/// alone in the bay and, over `2.6 + of <= x <= 7.4 - of`, its front plane on
-/// through the house under `10.5 - y`.
+/// alone in the bay, the house alone behind it.
 #[test]
 fn roofs_in_front_of_a_half_hip_or_an_eave_wall_agree_with_the_oracle() {
     let house = |y: f64| (4.8 + y).min(10.5 - y);
@@ -3432,13 +3424,7 @@ fn roofs_in_front_of_a_half_hip_or_an_eave_wall_agree_with_the_oracle() {
             let bay = (0.8 + x).min(10.8 - x).min(f);
             if y < 0.0 {
                 bay
-            } else if name == "hipped" {
-                if (2.6 + v..=7.4 - v).contains(&x) {
-                    f.min(10.5 - y)
-                } else {
-                    house(y)
-                }
-            } else if (3.0..=7.0).contains(&x) {
+            } else if name != "hipped" && (3.0..=7.0).contains(&x) {
                 house(y).max(bay)
             } else {
                 house(y)

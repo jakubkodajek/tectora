@@ -374,7 +374,10 @@ fn edges_of(
             yields: g.yields,
             ends: g.ends,
             point: g.point,
-            stands: (g.back || (g.eave_wall && g.overhang <= POINT_EPS))
+            // Every eave wall of `stands` stands on its wall line, also
+            // one that does not stand back: the walls' roof has them all
+            // there (MODEL-017).
+            stands: (g.back || (g.eave_wall && (stands[i] || g.overhang <= POINT_EPS)))
                 && g.profile.first_knot().is_some(),
             over: if stands[i] { 0.0 } else { g.overhang },
         });

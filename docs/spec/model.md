@@ -938,21 +938,16 @@ the band lies over the bay's sides alone and the figures of area are the
 gable's: plan `77.06` at `og` 0, `78.38` at 0.2, `79.5599` at 0.39, `79.62`
 at 0.4, `81.86` at 0.8. Where the front's plane lies below the band
 everywhere (the bay hipped, its front eave 3 with an overhang `of < 1.4`:
-`3.4 + of + y < 4.8 + y`) the band is as wide as the house's plane behind it
-(review 67): the construction's walls' roof has the front's plane running on
-through the house between cheeks at `x = 2.6 + of` and `7.4 - of`, so the
-band is `of - 0.4` wide past each end, no `ShedTop`; with `of = 0.5` plan
-`79.38`, `1.44` of it twice, with `of = 1` `82.98` and `2.24`.
-
-Open (2026-12-22, for the owner; found building review 67): that walls' roof
-is not the one the paragraph on a plane that reaches the line of walls that
-stand back on both sides gives (below, "the higher building lies behind
-it"). In it the front ends on `y = 0` in a wall front of 3.8 and the house's
-plane runs whole behind the bay, as the sweep builds it, and as the
-construction builds it too when the same planes are given with overhangs of
-0. The band then crosses the whole bay: plan `82.42`, `4.48` twice, no
-`ShedTop`. The construction does not see walls with an overhang as walls
-that stand there.
+`3.4 + of + y < 4.8 + y`) it comes in over its own wall and reaches `y = 0`
+at `3.4 + of`, where the south walls on both sides still stand (to 4.8): it
+ends there in a wall front `4.8 - 2·of` long and the house's plane runs
+whole behind the bay (below, "the higher building lies behind it"). So the
+band crosses the whole bay, joined to that plane, without a `ShedTop`: with
+`of = 0.5` plan `82.42`, with `of = 1` `85.22`, `4.48` of it twice
+(Fable decision 2026-12-22, review 67 round 2). In the walls' roof every
+eave wall stands on its wall line, also one with an overhang; until then the
+construction let only walls without an overhang and walls that stand back
+end such a plane, and the front ran on through the house.
 
 **The bay without its bands** (2026-12-22). Below `og` 0.4 the sweep builds
 that half-hip bay without any band over the bay (`77.3552·√2` at 0.39, where
@@ -1033,12 +1028,13 @@ had answered with the sweep's own figures are the sweep's (h/2026/23 and
 8432), and three house-like roofs (h/2026/579, 5339 and 5494) and one mixed
 roof (2/21/4700), all refused by the sweep, have the band in front of the
 gable (0.21 to 0.56 m² more roof); no plate changed. Gate of the band
-as wide as the plane behind it (review 67) against ed2909a9: none of the
-54,000 plates and 30,000 mixed roofs changed; of the 20,000 house-like roofs
-55: 51 have more roof (0.06 to 1.40 m²), three less (h/2026/15760 3.32,
-223 1.57, 2937 0.26) and h/2026/9727 is refused ("a plane its walls do not
-carry"). The 54 built are the same in eight poses and agree with the test
-oracle outside the walls. The level bottom edges
+as wide as the plane behind it, with every eave wall standing in the walls'
+roof (review 67), against ed2909a9: none of the 54,000 plates and 30,000
+mixed roofs changed; of the 20,000 house-like roofs 55: 52 have more roof
+(0.06 to 6.43 m²), two less (h/2026/15760 3.32, 223 1.57) and h/2026/9727 is
+refused ("a plane its walls do not carry"). The 54 built are the same in
+eight poses, agree with the test oracle outside the walls and are inside
+them the roof of the walls without overhangs. The level bottom edges
 of `GAP-1` (above)
 moved, against e6ddf7b6, 0.01 to 2.75 m of wall valley to eave on 585 of
 the 54,000 plates and on one house-like roof, all built from the
