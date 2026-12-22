@@ -25,7 +25,7 @@ use super::outlines::{
     plan_overlay, plan_union, seamless, upright_under,
 };
 use super::part::clad_gables;
-use super::walls::{Alone, kernel_roof, kernel_walls, left_out, line_out, wall_under};
+use super::walls::{Alone, Place, kernel_roof, kernel_walls, left_out, line_out, wall_under};
 use super::{GABLE_EPS, Gap, MARKER_EPS, OffRoof, OwnError};
 use tectora_roof::dormer_ends::{
     Raised, Roofs, Solid, Under, Wall3, above_roof, against_faces, ends_on_host, face_ends_on_host,
@@ -1015,6 +1015,9 @@ fn face_outlines(
     // objects, and its building's face it becomes.
     let mut outlines: std::collections::BTreeMap<(usize, usize), Vec<(Outline, usize)>> =
         std::collections::BTreeMap::new();
+    // Every face with its place among its building's (GEO-011) and where
+    // it is in `outlines`.
+    let mut placed: Vec<(Place, (usize, usize), usize, RoofFace)> = Vec::new();
     for (source, dormer_faces) in [(bare, false), (with_dormers, true)] {
         let mut by_face: std::collections::BTreeMap<(usize, usize), Vec<&tectora_roof::Piece>> =
             std::collections::BTreeMap::new();
@@ -1046,28 +1049,52 @@ fn face_outlines(
             let mut list = Vec::new();
             for o in merged(&pieces) {
                 // A face of the building: under the wall it rises from.
-                let (edge, material) = match parts.get(part) {
+                let (edge, material, place) = match parts.get(part) {
                     Some(p) => {
                         let n = p.edges.len();
-                        let k = wall_under(&roofs[part], &walls[part].0, edge, &o.polygon);
-                        let e = if walls[part].1 { n - 1 - k } else { k };
-                        (e, p.edges[e].material)
+                        let (w, reversed) = &walls[part];
+                        let k = wall_under(&roofs[part], w, edge, &o.polygon);
+                        let e = if *reversed { n - 1 - k } else { k };
+                        let segment = roofs[part].faces[face].segment;
+                        let at = (w.get(k), *reversed);
+                        let place = Place::of(None, e, segment, at, &o.polygon);
+                        (e, p.edges[e].material, place)
                     }
-                    None => (edge, material),
+                    None => {
+                        // A dormer's chain is its walls in order, and it is
+                        // never turned (`dormer_part`).
+                        let d = part - parts.len();
+                        let f = &dormer_roofs[d].faces[face];
+                        let at = (ds.walls[d].get(f.wall), false);
+                        let place = Place::of(Some(d), f.wall, f.segment, at, &o.polygon);
+                        (edge, material, place)
+                    }
                 };
-                let geo = &mut out[home(part)];
-                list.push((o.clone(), geo.faces.len()));
-                geo.faces.push(RoofFace {
-                    edge,
-                    pitch_deg: (1.0 / slope).atan().to_degrees(),
-                    polygon: o.polygon,
-                    area: 0.0,
-                    deducted: o.area,
-                    material,
-                });
+                placed.push((
+                    place,
+                    key,
+                    list.len(),
+                    RoofFace {
+                        edge,
+                        pitch_deg: (1.0 / slope).atan().to_degrees(),
+                        polygon: o.polygon.clone(),
+                        area: 0.0,
+                        deducted: o.area,
+                        material,
+                    },
+                ));
+                list.push((o, 0));
             }
             outlines.insert(key, list);
         }
+    }
+    placed.sort_by(|a, b| a.0.cmp(&b.0));
+    for (_, key, i, f) in placed {
+        let geo = &mut out[home(key.0)];
+        if let Some(o) = outlines.get_mut(&key).and_then(|l| l.get_mut(i)) {
+            o.1 = geo.faces.len();
+        }
+        geo.faces.push(f);
     }
     // The face of its building every piece of the roof with its objects
     // lies in, and what of each face is left.

@@ -203,6 +203,15 @@ their faces (seed 2 of the generated roofs: a window of 0.9204 m² that
 deducts 0.3023 m², the list 141.787 m² against 142.405 m²). The export is
 not changed for it.
 
+Open: a face with both such a window and a chimney or opening. The list
+gives the chimney's row what is left of the face's deduction after the
+whole windows. With the port that is the chimney's own cut. The own core
+deducts a window that lies partly in the chimney only beside it, so the
+chimney's row is short by the part of the window in it and has no length
+(DACAD's run P3a: 0.69 m² for the 0.78 m² the chimney cuts); the rows then
+add up to the roof area, 96.05 m², where the port books the shared part
+twice, 95.96 m².
+
 - Status: enforced
 - Kind: invariant
 - Source: `AGENTS.md` (MCP parity, no roof math in TypeScript); owner decision 2026-12-22 (Jakub: the list export stays unchanged and books a roof window's whole size)
@@ -228,6 +237,37 @@ is told.
 - Oracle: `crates/tectora-core/tests/invariants.rs::roofs_leaving_their_outline_are_flagged`
 - Oracle: `crates/tectora-core/tests/check_cases.rs::hips_outside_the_building`
 - Oracle: `crates/tectora-core/tests/check_cases.rs::built_in_examples_are_sound`
+
+### GEO-011 A roof lists its faces wall by wall
+
+The price-sheet list (`GEO-009`) writes the faces in the order the roof
+gives them and names each after its building and its wall (`Z1.03`: building
+1, wall 3; the walls of the buildings before it are counted on). TERRAN
+pastes it into a sheet that reads the rows from the top, so the order is
+part of the result, whichever engine made the roof:
+
+1. a building's faces stand in the order of its walls counter-clockwise: a
+   building drawn that way from its first wall to its last, one drawn
+   clockwise from its last wall to its first (the calculation turns it
+   round; the names keep the walls' own numbers);
+2. the faces of one wall stand from the eave up: the plane at the eave,
+   then the one above each pitch break or half-hip;
+3. where the join leaves such a plane in several pieces, they stand along
+   the wall counter-clockwise too (the port leaves them one face);
+4. after them the faces of the dormers on that building, dormer by dormer
+   in the order of the job, each in the order of its chain of walls: first
+   cheek, front, last cheek.
+
+Clad gables are listed in the order of the walls too. This is the order of
+DACAD's list; every known job has it by the port.
+
+- Status: enforced
+- Kind: invariant
+- Source: owner decision 2026-12-22 (Jakub: the list export stays unchanged); DACAD's list of TERRAN's L roof (`TERRAN_L_LIST` in `export/mod.rs`) and the order of the faces in DACAD's results on every known job
+- Oracle: `crates/tectora-core/tests/face_order.rs::every_known_job_lists_its_faces_wall_by_wall`
+- Oracle: `crates/tectora-core/tests/face_order.rs::the_order_follows_the_walls_counter_clockwise`
+- Oracle: `crates/tectora-core/tests/face_order.rs::pieces_of_one_plane_stand_along_their_wall`
+- Oracle: `crates/tectora-core/tests/face_order.rs::a_dormers_faces_stand_in_the_order_of_its_walls`
 
 ## DEP: Tectora's departures from DACAD
 

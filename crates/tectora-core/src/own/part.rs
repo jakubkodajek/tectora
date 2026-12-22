@@ -173,4 +173,5 @@ pub(super) fn clad_gables(
             area,
         });
     }
+    geo.clad_faces.sort_by_key(|c| c.edge);
 }

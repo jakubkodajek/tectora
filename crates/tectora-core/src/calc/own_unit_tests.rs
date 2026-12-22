@@ -13,24 +13,12 @@ pub(super) const ENGINE_VAR: &str = "TECTORA_TEST_ENGINE";
 /// The unit tests that do not hold by the own core, each with the reason.
 const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
     (
-        "export::tests::the_list_is_terrans_dacad_list",
-        "the list export (kept as it is in this step): it writes the faces in the order the roof gives them, and the own core gives a wall's face elsewhere than the port; the wall area is 180.000 for the port's 180.001",
-    ),
-    (
         "export::tests::a_chimney_and_a_window_on_one_face_are_numbered_as_dacad_numbers_them",
-        "the list export: DACAD's order of the faces, and a window that lies partly in a chimney; the own core deducts what lies on the face (MODEL-019), the list books the window whole and takes the difference off the chimney's row (0.69 for 0.78 m2)",
+        "GEO-009, open: a window that lies partly in a chimney; the own core deducts what lies on the face (MODEL-019), the list books the window whole and leaves the rest of the face's deductions to the chimney's row (0.69 for 0.78 m2)",
     ),
     (
         "export::tests::the_plan_sheet_shows_windows_and_chimneys_as_dacads_plan_does",
-        "the plan sheet: the same window partly in a chimney, whose row reads 0.69 m2 for the 0.78 m2 it cuts (MODEL-019)",
-    ),
-    (
-        "export::tests::the_sheet_foot_names_the_line_codes_it_lists",
-        "the test names seven line codes; the own core's roof of the same job has one more, which the test has no name for",
-    ),
-    (
-        "export::tests::sheet_metal_is_not_counted_as_tiles",
-        "the list export rounds areas to single precision, as DACAD's files do: 1e-9 m2 between the list and the roof holds only for the port's areas",
+        "GEO-009, open: the plan sheet with the same window partly in a chimney, whose row reads 0.69 m2 for the 0.78 m2 it cuts (MODEL-019)",
     ),
     (
         "model::tests::an_outline_touching_itself_at_one_corner_is_no_overlap",

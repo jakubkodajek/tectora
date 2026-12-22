@@ -279,6 +279,55 @@ pub(super) fn wall_under(roof: &Roof, walls: &[Wall], lead: usize, polygon: &[[f
         .unwrap_or(lead)
 }
 
+/// Where a face stands among its building's faces (`GEO-011`): its dormer
+/// (none first), its wall as drawn, its stretch of the wall's profile from
+/// the eave up, then where it starts along the wall (whole millimetres, so
+/// that rounding decides nothing) and its lowest point.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Place {
+    dormer: Option<usize>,
+    wall: usize,
+    segment: usize,
+    along: i64,
+    low: f64,
+}
+
+impl Place {
+    /// The place of the face `polygon` in stretch `segment` of the wall `w`,
+    /// which is wall `wall` as drawn (`reversed`: from its other end).
+    pub(super) fn of(
+        dormer: Option<usize>,
+        wall: usize,
+        segment: usize,
+        (w, reversed): (Option<&Wall>, bool),
+        polygon: &[[f64; 3]],
+    ) -> Self {
+        let along = w.map_or(0.0, |w| {
+            let (a, b) = if reversed { (w.b, w.a) } else { (w.a, w.b) };
+            let d = b - a;
+            let u = d * (1.0 / d.len().max(MARKER_EPS));
+            polygon
+                .iter()
+                .map(|v| u.dot(V2::new(v[0], v[1]) - a))
+                .fold(f64::INFINITY, f64::min)
+        });
+        Place {
+            dormer,
+            wall,
+            segment,
+            // Of a number no wall reaches the cast takes the nearest end.
+            along: (along * 1e3).round() as i64,
+            low: polygon.iter().map(|v| v[2]).fold(f64::INFINITY, f64::min),
+        }
+    }
+
+    pub(super) fn cmp(&self, o: &Self) -> std::cmp::Ordering {
+        (self.dormer, self.wall, self.segment, self.along)
+            .cmp(&(o.dormer, o.wall, o.segment, o.along))
+            .then(self.low.total_cmp(&o.low))
+    }
+}
+
 /// A building's walls (and whether they were turned) and its roof alone,
 /// as `generate_part` found them where the join must take the roof on.
 pub(super) type Alone = ((Vec<Wall>, bool), Roof);
@@ -306,17 +355,25 @@ pub(super) fn generate_part(part: &RoofPart) -> Result<PartRoof, OwnError> {
         return Ok(PartRoof::ToJoin(((walls, reversed), roof)));
     }
     let mut geo = RoofGeometry::default();
+    let mut placed = Vec::with_capacity(roof.faces.len());
     for f in &roof.faces {
-        let edge = edge_of(wall_under(&roof, &walls, f.wall, &f.polygon));
-        geo.faces.push(RoofFace {
-            edge,
-            pitch_deg: (1.0 / f.slope).atan().to_degrees(),
-            polygon: f.polygon.clone(),
-            area: f.area,
-            deducted: 0.0,
-            material: part.edges[edge].material,
-        });
+        let k = wall_under(&roof, &walls, f.wall, &f.polygon);
+        let edge = edge_of(k);
+        let wall = (walls.get(k), reversed);
+        placed.push((
+            Place::of(None, edge, f.segment, wall, &f.polygon),
+            RoofFace {
+                edge,
+                pitch_deg: (1.0 / f.slope).atan().to_degrees(),
+                polygon: f.polygon.clone(),
+                area: f.area,
+                deducted: 0.0,
+                material: part.edges[edge].material,
+            },
+        ));
     }
+    placed.sort_by(|a, b| a.0.cmp(&b.0));
+    geo.faces = placed.into_iter().map(|(_, f)| f).collect();
     for u in &roof.uprights {
         let is_gable = u
             .wall
