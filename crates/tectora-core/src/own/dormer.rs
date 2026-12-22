@@ -550,9 +550,9 @@ fn kept_stretches(keep: &[Vec<V2>], p: V2, q: V2) -> Vec<(f64, f64)> {
             let (a, b) = (ring[i], ring[(i + 1) % n]);
             // A corner of the ring on the segment is a cut whatever the
             // sides beside it give: through a corner the crossing lies a
-            // rounding past the end of both sides, and the cut is lost
-            // (MATH-001 of own-core-39: a cheek's line through the corner
-            // where the cheek leaves the outline).
+            // rounding past the end of both sides, and the cut is lost (a
+            // cheek's line through the corner where the cheek leaves the
+            // outline).
             if tectora_roof::predicates::segment_distance(a, p, q) <= KEEP_EPS {
                 cuts.push((a - p).dot(d) / d.dot(d));
             }

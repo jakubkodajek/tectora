@@ -2897,7 +2897,7 @@ fn notch_with(d: f64, west: Profile, back: Profile, mirrored: bool) -> Vec<Wall>
 /// back's own plane, it still ends at its hip with the low side wall: it
 /// lies beside the overhang, not over the lower roof; the back's plane is
 /// over the low side only where it is above it, and between the two the
-/// low side is open (math review own-core-34, MATH-001 and MATH-002).
+/// low side is open.
 ///
 /// The notch of `a_low_side_closed_by_the_overhang_of_the_back_keeps_its_plane_under_it`
 /// `d` deep (0.29, and 0.2999 to see nothing jump at 0.30), with the
@@ -2953,9 +2953,8 @@ fn the_plane_beyond_a_notch_above_the_backs_ends_at_its_hip_with_the_low_side() 
 }
 
 /// MODEL-006, MODEL-017: the back's own plane carried over a low side wall
-/// keeps the back's pitch break: below the break height the segment of
-/// the eave, above it the segment above the break, meeting in the break
-/// line (math review own-core-34, MATH-003).
+/// keeps the back's pitch break: below the break height the segment of the
+/// eave, above it the segment above the break, meeting in the break line.
 ///
 /// The notch of `a_low_side_closed_by_the_overhang_of_the_back_keeps_its_plane_under_it`
 /// 0.29 deep, the back breaking from 45° to 60° at 3.4: its plane is
@@ -3000,8 +2999,7 @@ fn the_backs_plane_over_a_low_side_keeps_its_pitch_break() {
 /// MODEL-006, MODEL-013, MODEL-017: where the back's eave segment and the
 /// plane beyond are one as drawn, the back's own surface is still carried
 /// over the low side segment by segment: "one as drawn" holds for the
-/// surfaces, not for the eave segments alone (math review own-core-35,
-/// MATH-002, GAP-MATH-003).
+/// surfaces, not for the eave segments alone.
 ///
 /// The house of `the_backs_plane_over_a_low_side_keeps_its_pitch_break`
 /// with the notch `d` deep: the back's eave segment `z = 3.8 - d + y`
@@ -3053,8 +3051,7 @@ fn a_broken_back_one_plane_as_drawn_with_the_wall_beside_it_keeps_its_break() {
 /// apart are one plane as drawn, so where the back of a notch and the
 /// wall beside it differ by that little the back's overhang over the low
 /// side has no verge over the hip under it, and the hip under it is no
-/// line, as when the two are one plane (math review own-core-34,
-/// MATH-005).
+/// line, as when the two are one plane.
 ///
 /// The notch of `a_low_side_closed_by_the_overhang_of_the_back_keeps_its_plane_under_it`
 /// `d` deep with `d` 0.296 and 0.2999: the back's plane `3.8 - d + y` lies
@@ -3414,8 +3411,7 @@ fn above(r: &Roof, kind: tectora_roof::LineKind, z: f64) -> f64 {
 /// Before, from the walls `(1, 0.2)` and `(1, 0.35)` on, the step's side
 /// came in at the notch's corner (its rank, 0, beat the notch side's 2,
 /// though its line lies 4.25 m further): it stood upright to 7 with a
-/// level eave there, and the valley was gone (MATH-004 of the own-core
-/// math review, `MODEL-017`).
+/// level eave there, and the valley was gone (`MODEL-017`).
 #[test]
 fn walls_waiting_between_the_same_planes_come_in_nearest_first() {
     let pts = [
@@ -3500,8 +3496,7 @@ fn walls_waiting_between_the_same_planes_come_in_nearest_first() {
 /// Before, the step's side `x = 6` (standing back) took the notch's west
 /// side `x = 1`, five metres away, as a wall beside its overhang, and put
 /// its own plane `12 - x` over the notch's back: a face and a verge at 11
-/// over `(1, 0.49)`, with 0.5 m more eave from some start walls
-/// (MATH-003 of the own-core math review).
+/// over `(1, 0.49)`, with 0.5 m more eave from some start walls.
 #[test]
 fn a_plane_beside_an_overhang_is_that_of_a_wall_beside_it_not_one_far_off() {
     let pts = [
@@ -3569,8 +3564,7 @@ fn a_plane_beside_an_overhang_is_that_of_a_wall_beside_it_not_one_far_off() {
 
 /// MODEL-017: the overhang is built as drawn; the free verge of the
 /// back's plane carried over a low notch side is not cut by height,
-/// however far it hangs above the plane beyond (GAP-MATH-001, decided
-/// 2026-12-18).
+/// however far it hangs above the plane beyond (decided 2026-12-18).
 ///
 /// The notch of `a_low_side_closed_by_the_overhang_of_the_back_keeps_its_plane_under_it`,
 /// `d = 0.29` deep, with the wall west of the notch at eave `w` 2.7 and
@@ -3664,16 +3658,15 @@ fn has_line(r: &Roof, kind: tectora_roof::LineKind, a: [f64; 3], b: [f64; 3]) ->
 
 /// The house of
 /// `a_run_passed_exactly_between_eave_lines_in_one_line_comes_in_on_its_wall_line`
-/// with the wing `[0.5, 5.5] x [8, 9]` across nearly all of the north
-/// wall, so that a run passed exactly lies at each end of it in the one
-/// line `y = 8`: `(6, 8)-(5.75, 8)` without and `(5.75, 8)-(5.5, 8)` with
-/// an overhang of 0.5, and `(0.5, 8)-(0.25, 8)` with and `(0.25, 8)-(0, 8)`
-/// without. The wing's east and west walls have overhangs of 0.5, their
-/// eave lines `x = 6` and `x = 0` are the wall lines of the house's east
-/// and west walls (no overhang); no other overhang. 45 degrees, eaves at
-/// `6 - overhang`: every plane is at 6 on its wall line (code review
-/// own-core-37: after the first run comes in, the waiting walls of the
-/// same plane were dropped all over the building).
+/// with the wing `[0.5, 5.5] x [8, 9]` across nearly all of the north wall, so
+/// that a run passed exactly lies at each end of it in the one line `y = 8`:
+/// `(6, 8)-(5.75, 8)` without and `(5.75, 8)-(5.5, 8)` with an overhang of 0.5,
+/// and `(0.5, 8)-(0.25, 8)` with and `(0.25, 8)-(0, 8)` without. The wing's
+/// east and west walls have overhangs of 0.5, their eave lines `x = 6` and `x =
+/// 0` are the wall lines of the house's east and west walls (no overhang); no
+/// other overhang. 45 degrees, eaves at `6 - overhang`: every plane is at 6 on
+/// its wall line (after the first run comes, the waiting walls of the same
+/// plane were dropped all over the building).
 ///
 /// Above the walls the roof without overhangs: the house's ridge `(3, 3)`
 /// to `(3, 5)` at 9 and its four hips of `3·√3`; the wing's planes
@@ -3746,12 +3739,11 @@ fn two_runs_passed_exactly_in_one_line_both_come_in_on_their_wall_line() {
 /// The two plates of the mechanism table whose own planes the sweep does
 /// not bring in over their wall lines (it refuses them, "the roof is above
 /// a wall's own plane over its wall line"), as the definition outside the
-/// walls gives them (`MODEL-017`; decided 2026-12-21, overhang direct4 D1,
-/// math review own-core-54 MATH-001: the expectation was the walls' roof
-/// without overhangs, valleys `3·√3` and `2·√3`, or the refusal). 45
-/// degrees, every eave at `6 - overhang`, so every plane is at 6 on its
-/// wall line and the roof inside the walls is `6 +` the distance to the
-/// outline.
+/// walls gives them (`MODEL-017`; decided 2026-12-21, overhang direct4
+/// D1,: the expectation was the walls' roof without overhangs, valleys
+/// `3·√3` and `2·√3`, or the refusal). 45 degrees, every eave at `6 -
+/// overhang`, so every plane is at 6 on its wall line and the roof inside
+/// the walls is `6 +` the distance to the outline.
 ///
 /// One (1/9/2905): a house `[0, 8] x [0, 6]` with an east bay `[8, 9] x
 /// [0.5, 3.5]`, overhangs from `(0, 0)` anticlockwise 0.5, 1.5, 1.5, 0,
@@ -3772,22 +3764,21 @@ fn two_runs_passed_exactly_in_one_line_both_come_in_on_their_wall_line() {
 /// the sweep's refusal (the next test); here the definition's figures,
 /// `Path::Undecided`.
 ///
-/// Two (0/3/1466): a house `[0, 10] x [0, 6]` with an east wing `[10,
-/// 13] x [0.5, 2.5]`, the house's east wall split at `(10, 0.25)`;
-/// overhangs 0, 1.5, 0, 0.5, 1.5, 1.5, 0.5, 0.01, 0.5. Inside: the house
-/// ridge `y = 3` from `x` 3 to 7 at 9; the wing's ridge `y = 1.5` at 7 from
-/// its front's hips at `x = 12` to the house's east plane `16 - x` at `x =
-/// 9`, 3 long: ridges 7; valleys from `(10, 0.5, 6)` and `(10, 2.5, 6)` to
-/// `(9, 1.5, 7)`, `√3` each, and outside `0.75·√3`: `2.75·√3`; hips
-/// `16.02·√3`; eaves 41.04 and the wing's south strip's level lower side
-/// `y = 0.25`, `x` 10 to 10.25 at 5.75, under the end side of the strip of
-/// `(10,0)-(10,0.25)` (a level bottom edge outside the walls is an eave,
-/// `MODEL-017`, GAP-1; a wall valley before): 41.29; `WallValley`
-/// `1.75·√2`; verges `4.23·√2` and the
+/// Two (0/3/1466): a house `[0, 10] x [0, 6]` with an east wing `[10, 13] x
+/// [0.5, 2.5]`, the house's east wall split at `(10, 0.25)`; overhangs 0,
+/// 1.5, 0, 0.5, 1.5, 1.5, 0.5, 0.01, 0.5. Inside: the house ridge `y = 3`
+/// from `x` 3 to 7 at 9; the wing's ridge `y = 1.5` at 7 from its front's
+/// hips at `x = 12` to the house's east plane `16 - x` at `x = 9`, 3 long:
+/// ridges 7; valleys from `(10, 0.5, 6)` and `(10, 2.5, 6)` to `(9, 1.5,
+/// 7)`, `√3` each, and outside `0.75·√3`: `2.75·√3`; hips `16.02·√3`; eaves
+/// 41.04 and the wing's south strip's level lower side `y = 0.25`, `x` 10
+/// to 10.25 at 5.75, under the end side of the strip of `(10,0)-(10,0.25)`
+/// (a level bottom edge outside the walls is an eave, `MODEL-017`; a wall
+/// valley before): 41.29; `WallValley` `1.75·√2`; verges `4.23·√2` and the
 /// side `y = 0.25`, `x` 10.25 to 11.5 of the strip of `(10,0)-(10,0.25)`
 /// under the wing's south strip, `1.25·√2` (a covered sloping side is a
 /// verge, D2): `5.48·√2`; plan `66` inside and `17.01625` outside with
-/// `0.90625` roofed twice: area `83.01625·√2 = 117.402707`. `roof()` builds
+/// `0.90625` roofed twice: area `83.01625·√2 = 117.402707`. `roof` builds
 /// it from the definition.
 ///
 /// In every pose (drawn, mirrored, turned; from every wall).
@@ -4732,7 +4723,7 @@ fn notch_sides_of_two_pitches_that_come_in_at_one_point_give_one_roof_in_every_p
         let (a, u) = *first.get_or_insert((r.area(), r.under_overhangs));
         // The plan is that of the notch at 45 degrees, 64, nothing twice;
         // the area of the faces by their pitches is 90.458830 by the hand
-        // reading of math review own-core-43 (T2), not re-derived here.
+        // reading (T2), not re-derived here.
         assert!((a - 90.458830).abs() <= 1e-6, "{pose}: area {a}");
         assert!(u.abs() <= 1e-9, "{pose}: roofed twice {u}");
         assert!(
@@ -4932,10 +4923,10 @@ fn the_plane_that_takes_the_place_of_a_step_has_its_eave_on_the_steps_top() {
         ),
         "no wall valley along the cheek"
     );
-    // The same in every pose. Decided (math review own-core-42 GAP-MATH-001
-    // and -002, reading B, not built): the long overhang ends with its own
-    // wall at `y = 0.25` and the passed wall's overhang is built from its
-    // eave line, area `70.065·√2 = 99.086873`; this asserts the roof built.
+    // The same in every pose. Decided (-002, reading B, not built): the
+    // long overhang ends with its own wall at `y = 0.25` and the passed
+    // wall's overhang is built from its eave line, area `70.065·√2 =
+    // 99.086873`; this asserts the roof built.
     let area = (10.51 * 6.5 + 7.0 / 12.0 + 0.8 * 17.0 / 12.0) * s2;
     for (pose, r, f, _) in every_pose_of(&pts, &defs) {
         let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
@@ -5000,10 +4991,9 @@ fn the_plane_that_takes_the_place_of_a_step_beside_a_narrow_bay_has_its_eave_on_
         covered(&r, Eave, [6.25, 0.25, 5.75], [7.0, 0.25, 5.75]),
         "no eave on the step's top"
     );
-    // The same in every pose. Decided (math review own-core-42 GAP-MATH-002,
-    // reading B, not built): the passed wall's overhang is built from its
-    // eave line, twice 0.03625 more, area 116.608980; this asserts the roof
-    // built.
+    // The same in every pose. Decided (reading B, not built): the passed
+    // wall's overhang is built from its eave line, twice 0.03625 more, area
+    // 116.608980; this asserts the roof built.
     for (pose, r, f, _) in every_pose_of(&pts, &defs) {
         let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
         let area = (82.325 + 0.09375) * 2f64.sqrt();
@@ -5101,15 +5091,15 @@ fn of_two_notch_sides_only_the_one_its_roof_closes_below_loses_its_overhang_in_e
 /// reaches the step `x = 0.25` at 5.75, where the main plane `6 + y` is at
 /// `y = -0.25`, the line of the front. With an overhang of 0.001 the
 /// front's eave line `y = -0.251` leaves the step a millimetre of length
-/// there and the west wall comes in on it: above the walls the bay has
-/// its ridge `(0.75, 0)-(0.75, 0.25)` at 6.25 (the front's hips meet
-/// 0.25 inside it; the main plane is at 6.25 at `y = 0.25`) and the valley
+/// there and the west wall comes in on it: above the walls the bay has its
+/// ridge `(0.75, 0)-(0.75, 0.25)` at 6.25 (the front's hips meet 0.25
+/// inside it; the main plane is at 6.25 at `y = 0.25`) and the valley
 /// `(0.5, 0, 6)-(0.75, 0.25, 6.25)`. With an overhang of 0 the step has
 /// just lost its length at that height: a step of no length is the corner
 /// itself, and the wall comes in at that corner, `(0.25, -0.25)` at 5.75,
 /// where the line of the front and that of the main plane meet on its
-/// line, with the same roof above the walls (math review own-core-42,
-/// MATH-002); before, the roof was built without the bay's west plane.
+/// line, with the same roof above the walls; before, the roof was built
+/// without the bay's west plane.
 #[test]
 fn a_passed_wall_whose_step_has_no_length_where_its_line_reaches_it_comes_in_at_the_corner() {
     let pts = [
@@ -5142,22 +5132,22 @@ fn a_passed_wall_whose_step_has_no_length_where_its_line_reaches_it_comes_in_at_
     }
 }
 
-/// MODEL-017: a passed wall that waits to come in with an edge in line
-/// does not come in at a corner where the edges it waits between meet in
-/// line while its own plane is still upright there: it waits for the step
-/// (plate 4/1/4406 of the plate probe, refused by an attempt at MATH-002
-/// of math review own-core-42 that let it come in there). The house `[0,
-/// 10] x [0, 6]` with a bay `[6, 8] x [6, 6.25]` north; the bay's west
-/// wall (overhang 1, eave 5) waits beside `(6, 6)-(5, 6)` (overhang 0.25),
-/// which is one plane with `(5, 6)-(0, 6)` (overhang 1.5); at 4.75 the
-/// line of `(5, 6)-(0, 6)` meets the bay's north eave line `y = 7.25`, where
-/// the west wall is still upright below its eave. 45 degrees, eaves at
-/// `6 - overhang`: every plane is at 6 on its wall line. Above the walls the
-/// roof without overhangs: the house's ridge `(3, 3)-(7, 3)` at 9 and the
-/// hips from its corners; the bay's fronts close at offset 1, where its
-/// west and east sides (0.25 long, `z = x` and `z = 14 - x`) meet on `x =
-/// 7`: the ridge `(7, 5)-(7, 5.25)` at 7, the hips from `(6, 6.25)` and
-/// `(8, 6.25)` and the valleys from `(6, 6)` and `(8, 6)` to its ends.
+/// MODEL-017: a passed wall that waits to come in with an edge in line does
+/// not come in at a corner where the edges it waits between meet in line
+/// while its own plane is still upright there: it waits for the step (plate
+/// 4/1/4406 of the plate probe, refused by an attempt at that let it come in
+/// there). The house `[0, 10] x [0, 6]` with a bay `[6, 8] x [6, 6.25]`
+/// north; the bay's west wall (overhang 1, eave 5) waits beside `(6, 6)-(5,
+/// 6)` (overhang 0.25), which is one plane with `(5, 6)-(0, 6)` (overhang
+/// 1.5); at 4.75 the line of `(5, 6)-(0, 6)` meets the bay's north eave line
+/// `y = 7.25`, where the west wall is still upright below its eave. 45
+/// degrees, eaves at `6 - overhang`: every plane is at 6 on its wall line.
+/// Above the walls the roof without overhangs: the house's ridge `(3, 3)-(7,
+/// 3)` at 9 and the hips from its corners; the bay's fronts close at offset
+/// 1, where its west and east sides (0.25 long, `z = x` and `z = 14 - x`)
+/// meet on `x = 7`: the ridge `(7, 5)-(7, 5.25)` at 7, the hips from `(6,
+/// 6.25)` and `(8, 6.25)` and the valleys from `(6, 6)` and `(8, 6)` to its
+/// ends.
 #[test]
 fn a_passed_wall_still_upright_where_the_edges_beside_it_meet_in_line_waits_for_the_step() {
     let pts = [
@@ -5196,14 +5186,14 @@ fn a_passed_wall_still_upright_where_the_edges_beside_it_meet_in_line_waits_for_
 /// MODEL-010, MODEL-017: one edge is one line. The house `[0, 8] x [0, 6]`
 /// with a notch `[0.5, 2.5] x [0, 0.5]` in its south wall; 45 degrees, the
 /// house's eaves at 4 with overhangs of 0.5, the notch's west side at 3.5
-/// with 1.5, its east side at 3.5 with 0.5, its back at 3 with 1.5 (math
-/// review own-core-43, MATH-003). The west side's plane is at 5 on its wall
-/// line `x = 0.5` and rises west, `5.5 - x`; the house's west plane is
-/// `4.5 + x`: the two are at one height, 5, all along `x = 0.5`, and meet
-/// there in a level line from the back's wall line `y = 0.5` to where the
-/// back's plane `4 + y` reaches 5, `y = 1`. That is a ridge between two
-/// planes, and the wall that stands back below it gives no shed top there
-/// as well (before, the same 0.5 m was booked as both).
+/// with 1.5, its east side at 3.5 with 0.5, its back at 3 with 1.5. The
+/// west side's plane is at 5 on its wall line `x = 0.5` and rises west,
+/// `5.5 - x`; the house's west plane is `4.5 + x`: the two are at one
+/// height, 5, all along `x = 0.5`, and meet there in a level line from the
+/// back's wall line `y = 0.5` to where the back's plane `4 + y` reaches 5,
+/// `y = 1`. That is a ridge between two planes, and the wall that stands
+/// back below it gives no shed top there as well (before, the same 0.5 m
+/// was booked as both).
 #[test]
 fn a_ridge_on_the_line_of_a_wall_that_stands_back_is_booked_once_in_every_pose() {
     let pts = [
@@ -5240,23 +5230,23 @@ fn a_ridge_on_the_line_of_a_wall_that_stands_back_is_booked_once_in_every_pose()
 }
 
 /// Both sides of a notch come in on their own line at one point and one
-/// height, and which of them the sweep meets first must not decide the
-/// roof (`MODEL-009`, `MODEL-012`; math review own-core-43, MATH-001, the
-/// east notch of mixed roof 3/21/2135 on its own). House `[0, 8] x [0, 8]`,
-/// notch `[7.5, 8] x [2, 2.5]` in the east wall; the east walls have no
-/// overhang and their eaves at 3.5. The notch's south side (60 degrees,
-/// eave 3.5) has an overhang of 0.5, so its eave line is `y = 2.5`, the
-/// line of the north side (30 degrees, eave 3.501, no overhang): the two
-/// eave lines lie on each other. The back (45 degrees, eave 2.997) has an
-/// overhang of 0.8, its eave line `x = 8.3`. At 2.997 + 0.3 = 3.297 the
-/// back's line reaches `x = 8`, the line of the east walls, which stand
-/// upright to 3.5: the steps between them and the back lose their length,
-/// and both sides come in on their own line at `(8, 2.5)` in one event.
-/// The back between them grows from there as they part (it is lower than
-/// both), so it stays. From there the roof is refused by name, as the
-/// same notch with all pitches 45 is in every pose. Before, the side met
-/// first came in alone and cleared the back, and the roof was built in
-/// some poses (6 drawn and 2 mirrored of 16) and refused in the others.
+/// height, and which of them the sweep meets first must not decide the roof
+/// (`MODEL-009`, `MODEL-012`; the east notch of mixed roof 3/21/2135 on its
+/// own). House `[0, 8] x [0, 8]`, notch `[7.5, 8] x [2, 2.5]` in the east
+/// wall; the east walls have no overhang and their eaves at 3.5. The
+/// notch's south side (60 degrees, eave 3.5) has an overhang of 0.5, so its
+/// eave line is `y = 2.5`, the line of the north side (30 degrees, eave
+/// 3.501, no overhang): the two eave lines lie on each other. The back (45
+/// degrees, eave 2.997) has an overhang of 0.8, its eave line `x = 8.3`. At
+/// 2.997 + 0.3 = 3.297 the back's line reaches `x = 8`, the line of the
+/// east walls, which stand upright to 3.5: the steps between them and the
+/// back lose their length, and both sides come in on their own line at `(8,
+/// 2.5)` in one event. The back between them grows from there as they part
+/// (it is lower than both), so it stays. From there the roof is refused by
+/// name, as the same notch with all pitches 45 is in every pose. Before,
+/// the side met first came in alone and cleared the back, and the roof was
+/// built in some poses (6 drawn and 2 mirrored of 16) and refused in the
+/// others.
 #[test]
 fn both_sides_of_a_notch_that_come_in_at_one_point_are_one_event_in_every_pose() {
     let pts = [
@@ -5294,12 +5284,12 @@ fn both_sides_of_a_notch_that_come_in_at_one_point_are_one_event_in_every_pose()
 /// 6]` in the north and a bay `[-1, 0] x [2.5, 5.5]` in the west, twenty
 /// one walls with overhangs from 0 to 2.25. Mirrored it was refused (the
 /// overhang of a higher eave has no plane) where it is built as drawn:
-/// the east notch's sides come in at one point in one event (math review
-/// own-core-43, MATH-001), and which of them the sweep met first decided
-/// the roof. It is now one roof in every pose: built from every start,
-/// as drawn, mirrored and turned, with the same area, the same area
-/// roofed twice and the same lengths of every kind of line (left and
-/// right verges trading places in the mirror).
+/// the east notch's sides come in at one point in one event, and which
+/// of them the sweep met first decided the roof. It is now one roof in
+/// every pose: built from every start, as drawn, mirrored and turned,
+/// with the same area, the same area roofed twice and the same lengths
+/// of every kind of line (left and right verges trading places in the
+/// mirror).
 #[test]
 fn a_plate_with_a_notch_whose_sides_come_in_at_one_point_is_one_roof_in_every_pose() {
     let pts = [
@@ -5404,20 +5394,19 @@ fn the_wall_drawn_first_does_not_decide_the_roof() {
 }
 
 /// The notch of mixed roof 2/21/3133 with its sides' overhangs passing
-/// each other (math review own-core-43, MATH-004): the west side (60
-/// degrees, eave 3.5) on `x = 0.5`, the east side (30 degrees, eave 3.5)
-/// on `x = 3.5`, the back's plane (eave 3, overhang 2.5) reaching the line
-/// of the south eaves `y = -0.5` at 3.5. With overhangs 1.6 and 1.5 the
-/// eave lines are `x = 2.1` and `x = 2`, with 1.5 and 1.6 `x = 2` and
-/// `x = 1.9`: both sides come in at 3.5 on their own lines, which pass
-/// each other by 0.1, and the back between them would run backwards.
-/// Which side the sweep met first decided the roof: built from two drawn
-/// starts, refused in the other 26 poses. Now the nearer line comes in
-/// first in every pose and the other, whose line lies beyond the back's
-/// far end, does not come in there: the roof is refused by name in every
-/// pose, as the overhangs' passing is a spec question still open
-/// (MODEL-017). With both 1.5 the lines lie on each other and the roof is
-/// built in every pose (the test above).
+/// each other: the west side (60 degrees, eave 3.5) on `x = 0.5`, the east
+/// side (30 degrees, eave 3.5) on `x = 3.5`, the back's plane (eave 3,
+/// overhang 2.5) reaching the line of the south eaves `y = -0.5` at 3.5.
+/// With overhangs 1.6 and 1.5 the eave lines are `x = 2.1` and `x = 2`,
+/// with 1.5 and 1.6 `x = 2` and `x = 1.9`: both sides come in at 3.5 on
+/// their own lines, which pass each other by 0.1, and the back between
+/// them would run backwards. Which side the sweep met first decided the
+/// roof: built from two drawn starts, refused in the other 26 poses. Now
+/// the nearer line comes in first in every pose and the other, whose line
+/// lies beyond the back's far end, does not come in there: the roof is
+/// refused by name in every pose, as the overhangs' passing is a spec
+/// question still open (MODEL-017). With both 1.5 the lines lie on each
+/// other and the roof is built in every pose (the test above).
 #[test]
 fn notch_sides_whose_overhangs_pass_each_other_give_one_result_in_every_pose() {
     let pts = [
@@ -5463,23 +5452,23 @@ fn notch_sides_whose_overhangs_pass_each_other_give_one_result_in_every_pose() {
     }
 }
 
-/// Mixed roof 2/22/2279 (math review own-core-43, MATH-005): an east notch
-/// `[7.75, 8] x [2, 4]` whose sides' eave lines lie on each other on
-/// `y = 3.5` at 3.5, the south side (45 degrees) with an overhang of 1.5,
-/// the north side (45 degrees) with 0.5; the back (60 degrees, eave 3,
-/// overhang 0.3, eave line `x = 8.05`). Along the south side's wall line
-/// the roof is the back's plane at 3.51 to 3.76, below where the south
-/// side's plane `3.5 + (3.5 - y)` stands on it (5): the south side has no
-/// plane its overhang would be the lower end of and is taken without it
-/// (MODEL-017). Taken so together with the north side, the north side's
-/// plane comes out above its wall line: it keeps its overhang. Its plane
-/// `3.5 + (y - 3.5)` meets the back's `3 + (8.05 - x)·tan 60` in a valley
-/// from `(8.05 - 0.5/tan 60, 3.5, 3.5)` to `(8.05 - 1/tan 60, 4, 4)`, and
-/// its overhang lies over the back's plane from that valley to the east
-/// walls' eave line `x = 8.01`: a trapezoid of height 0.5 roofed twice,
-/// `0.25·(2·(8.01 - 8.05) + 1.5/tan 60)` = 0.196506. The area 88.081859 is
-/// the review's; it was built so before the one-event wake, and refused in
-/// every pose after it, both sides having been taken without overhangs.
+/// Mixed roof 2/22/2279: an east notch `[7.75, 8] x [2, 4]` whose sides'
+/// eave lines lie on each other on `y = 3.5` at 3.5, the south side (45
+/// degrees) with an overhang of 1.5, the north side (45 degrees) with 0.5;
+/// the back (60 degrees, eave 3, overhang 0.3, eave line `x = 8.05`).
+/// Along the south side's wall line the roof is the back's plane at 3.51
+/// to 3.76, below where the south side's plane `3.5 + (3.5 - y)` stands on
+/// it (5): the south side has no plane its overhang would be the lower end
+/// of and is taken without it (MODEL-017). Taken so together with the
+/// north side, the north side's plane comes out above its wall line: it
+/// keeps its overhang. Its plane `3.5 + (y - 3.5)` meets the back's `3 +
+/// (8.05 - x)·tan 60` in a valley from `(8.05 - 0.5/tan 60, 3.5, 3.5)` to
+/// `(8.05 - 1/tan 60, 4, 4)`, and its overhang lies over the back's plane
+/// from that valley to the east walls' eave line `x = 8.01`: a trapezoid
+/// of height 0.5 roofed twice, `0.25·(2·(8.01 - 8.05) + 1.5/tan 60)` =
+/// 0.196506. The area 88.081859 is the review's; it was built so before
+/// the one-event wake, and refused in every pose after it, both sides
+/// having been taken without overhangs.
 #[test]
 fn a_notch_side_that_carries_a_plane_without_its_overhang_keeps_it_in_every_pose() {
     let pts = [
@@ -5926,8 +5915,7 @@ fn the_walls_roof_inside(pose: &str, r: &Roof, pts: &[(f64, f64)], f: &PlanMap) 
 /// x - 1`, the back above it elsewhere: their valley from `(1, 0, 5.5)` to
 /// `(1.5, 0.5, 6)`. The back's plane meets the east side's eave line `x =
 /// 1` only at the corner `(1, 0)`, so it does not come in under that
-/// overhang and nothing is roofed twice (reading A, in force: MODEL-017,
-/// GAP-MATH-001).
+/// overhang and nothing is roofed twice (reading A, in force: MODEL-017).
 ///
 /// The eave outline: `[-0.3, 8] x [0, 8.8]` (73.04), the south overhang
 /// `[-0.3, 1] x [-2.5, 0]` (3.25), the back's `[1, 1.5] x [-2, 0]` (1.0) and
@@ -6104,16 +6092,16 @@ fn heights_over(r: &Roof, x: f64, y: f64) -> Vec<f64> {
     zs
 }
 
-/// Math review own-core-46, MATH-001 (the smallest roof of mixed roof
-/// 2/22/2998): a house `[0, 10] x [0, 8]` with a bay `[1, 2] x [-2, 0]`
-/// on its south wall and a wing `[-1, 0] x [4.5, 7.5]` on its west wall.
-/// Wall 0 `(0, 0)-(1, 0)`: 30 degrees, eave 3, no overhang, the plane
-/// `z = 3 + y·tan 30`. Wall 1, the bay's west wall `(1, 0)-(1, -2)`: 45
-/// degrees, eave 3.5, overhang 1.5, eave line `x = -0.5`, the plane
-/// `z = 4 + x`; wall 7 `(0, 8)-(0, 7.5)` (45 degrees, eave 3.5, overhang
-/// 0.5) has the same eave line and the same plane on another wall line.
-/// Wall 12 `(0, 3.5)-(0, 0)`: 60 degrees, eave 3.5, overhang 1.5, eave
-/// line `x = -1.5`, the plane `z = 3.5 + (x + 1.5)·tan 60`.
+/// Math, (the smallest roof of mixed roof 2/22/2998): a house `[0, 10] x
+/// [0, 8]` with a bay `[1, 2] x [-2, 0]` on its south wall and a wing
+/// `[-1, 0] x [4.5, 7.5]` on its west wall. Wall 0 `(0, 0)-(1, 0)`: 30
+/// degrees, eave 3, no overhang, the plane `z = 3 + y·tan 30`. Wall 1,
+/// the bay's west wall `(1, 0)-(1, -2)`: 45 degrees, eave 3.5, overhang
+/// 1.5, eave line `x = -0.5`, the plane `z = 4 + x`; wall 7 `(0, 8)-(0,
+/// 7.5)` (45 degrees, eave 3.5, overhang 0.5) has the same eave line and
+/// the same plane on another wall line. Wall 12 `(0, 3.5)-(0, 0)`: 60
+/// degrees, eave 3.5, overhang 1.5, eave line `x = -1.5`, the plane `z =
+/// 3.5 + (x + 1.5)·tan 60`.
 ///
 /// At the inside corner `(1, 0)` wall 0's eave (3) is below wall 1's
 /// (3.5): its plane runs on under wall 1's overhang to the wall line
@@ -6280,32 +6268,30 @@ fn a_wall_does_not_stand_back_for_a_short_wall_on_a_roof_that_is_refused_in_ever
     }
 }
 
-/// Math review own-core-47, MATH-001: what lies under an overhang is
-/// decided at that overhang, whatever another wall does (MODEL-017). The
-/// roof of
+/// Math,: what lies under an overhang is decided at that overhang, whatever
+/// another wall does (MODEL-017). The roof of
 /// `a_lower_roof_runs_under_an_overhang_beside_a_wall_that_stands_back_for_a_short_wall`
 /// (place A, south-west) with a bay `[10, 11] x [2, 4]` on its east wall
-/// (place B). At B the bay's north wall `(11, 4)-(10, 4)` (45 degrees,
-/// eave 2.5, overhang 1.5: eave line `y = 5.5`, the plane `z = 8 - y`)
-/// meets the 1 m wall `(10, 4)-(10, 5)` (eave 4, no overhang) at an inside
-/// corner; in its line `(10, 5)-(10, 8)` has eave 3.2 and overhang 0.8
-/// (eave line `x = 10.8`, the plane `z = 14 - x`). The bay's overhang
-/// (1.5) is longer than the short wall (1) and its eave is below 3.2, so
-/// the lower roof runs on past the short wall and under the overhang of
-/// `(10, 5)-(10, 8)` to its wall line; in front of the wall without an
-/// overhang there is only the lower roof, and the overhang ends square at
-/// `y = 5` in a verge from `(10, 5, 4)` to `(10.8, 5, 3.2)` (MODEL-017,
-/// "a wall in the line of one that stands back"). So over `x` in
-/// `[10, 10.8]`, `y` in `[5, 5.5]` two faces lie, `8 - y` (2.5 to 3) under
-/// `14 - x` (3.2 to 4): plan `0.8 · 0.5 = 0.4` roofed twice; south of
-/// `y = 5` only the lower plane, and no valley `(10.8, 4.8)-(10, 4)`. The
-/// eave of `(10, 5)-(10, 8)` runs from `(10.8, 5)` to `(10.8, 8.5)`, 3.5.
-/// At A the samples of that test still have the lower plane `3 + y·tan
-/// 30` under `4 + x`. Nothing else differs from the 13-wall roof, so what
-/// is roofed twice is that roof's and the 0.4 of B. Before, the roof was
-/// built with every wall that stands back for a short wall or with none:
-/// with none, B carried the overhang on to the valley (0.4 m² less in
-/// plan roofed twice, 0.5657 m² less roof); with all, A lost 3.75 m².
+/// (place B). At B the bay's north wall `(11, 4)-(10, 4)` (45 degrees, eave
+/// 2.5, overhang 1.5: eave line `y = 5.5`, the plane `z = 8 - y`) meets the 1
+/// m wall `(10, 4)-(10, 5)` (eave 4, no overhang) at an inside corner; in its
+/// line `(10, 5)-(10, 8)` has eave 3.2 and overhang 0.8 (eave line `x = 10.8`,
+/// the plane `z = 14 - x`). The bay's overhang (1.5) is longer than the short
+/// wall (1) and its eave is below 3.2, so the lower roof runs on past the
+/// short wall and under the overhang of `(10, 5)-(10, 8)` to its wall line; in
+/// front of the wall without an overhang there is only the lower roof, and the
+/// overhang ends square at `y = 5` in a verge from `(10, 5, 4)` to `(10.8, 5,
+/// 3.2)` (MODEL-017, "a wall in the line of one that stands back"). So over
+/// `x` in `[10, 10.8]`, `y` in `[5, 5.5]` two faces lie, `8 - y` (2.5 to 3)
+/// under `14 - x` (3.2 to 4): plan `0.8 · 0.5 = 0.4` roofed twice; south of `y
+/// = 5` only the lower plane, and no valley `(10.8, 4.8)-(10, 4)`. The eave of
+/// `(10, 5)-(10, 8)` runs from `(10.8, 5)` to `(10.8, 8.5)`, 3.5. At A the
+/// samples of that test still have the lower plane `3 + y·tan 30` under `4 +
+/// x`. Nothing else differs from the 13-wall roof, so what is roofed twice is
+/// that roof's and the 0.4 of B. Before, the roof was built with every wall
+/// that stands back for a short wall or with none: with none, B carried the
+/// overhang on to the valley (0.4 m² less in plan roofed twice, 0.5657 m² less
+/// roof); with all, A lost 3.75 m².
 #[test]
 fn an_overhang_beside_a_short_wall_is_decided_at_that_overhang_in_every_pose() {
     let pts = [
@@ -6421,29 +6407,28 @@ fn an_overhang_beside_a_short_wall_is_decided_at_that_overhang_in_every_pose() {
     }
 }
 
-/// Math review own-core-46, MATH-002 (mixed roof 2/23/1474 of the plate
-/// probe): a house `[0, 10] x [0, 8]` with a bay `[10, 10.5] x [2, 4]` in
-/// the east. The south wall `(0, 0)-(10, 0)`: 60 degrees, eave 3.5, no
-/// overhang, the plane `z = 3.5 + y·tan 60`; `(10, 0)-(10, 1)` a gable
-/// without an overhang. The house wall `(10, 1)-(10, 2)` (45 degrees,
-/// eave 4, overhang 0.5, eave line `x = 10.5`) and the bay's front
-/// `(10.5, 2)-(10.5, 4)` (45 degrees, eave 3.5, overhang 0.5, eave line
-/// `x = 11`) carry one plane in space, `z = 14.5 - x`. The house wall
-/// stands back (the bay's south wall, eave 3.5, is lower at the inside
-/// corner `(10, 2)`) and is upright on `x = 10` up to 4.5, where its
-/// plane is over its wall line; the bay's plane has come in from
-/// `x = 11` and reaches `x = 10` at 4.5 too. The plane `14.5 - x` has
-/// caught up with the gable's line there (MODEL-008, the second case):
-/// it goes on over the gable's top, an eave on the gable from where the
-/// south plane is at 4.5, `y = 1/tan 60 = 0.577350`, to `y = 1`
-/// (`1 - 0.577350 = 0.422650` long), and meets the south plane in a hip
-/// that starts at `(10, 0.577350, 4.5)` and runs along both planes,
-/// direction `(-1, 1/tan 60, 1)` per metre west. No step stands on
-/// `y = 1` west of the gable. Before, which of the two walls of the
-/// plane came last in the front decided it: mirrored, the house wall
-/// came last, upright before 4.5 like the gable, and a step stood on
-/// `y = 1` (a shed top and a wall valley to `x = 9.268`) with the
-/// triangle beside it on the 60 degree plane (area 0.0906 more).
+/// Math, (mixed roof 2/23/1474 of the plate probe): a house `[0, 10] x
+/// [0, 8]` with a bay `[10, 10.5] x [2, 4]` in the east. The south wall
+/// `(0, 0)-(10, 0)`: 60 degrees, eave 3.5, no overhang, the plane `z =
+/// 3.5 + y·tan 60`; `(10, 0)-(10, 1)` a gable without an overhang. The
+/// house wall `(10, 1)-(10, 2)` (45 degrees, eave 4, overhang 0.5, eave
+/// line `x = 10.5`) and the bay's front `(10.5, 2)-(10.5, 4)` (45
+/// degrees, eave 3.5, overhang 0.5, eave line `x = 11`) carry one plane
+/// in space, `z = 14.5 - x`. The house wall stands back (the bay's south
+/// wall, eave 3.5, is lower at the inside corner `(10, 2)`) and is
+/// upright on `x = 10` up to 4.5, where its plane is over its wall line;
+/// the bay's plane has come in from `x = 11` and reaches `x = 10` at 4.5
+/// too. The plane `14.5 - x` has caught up with the gable's line there
+/// (MODEL-008, the second case): it goes on over the gable's top, an eave
+/// on the gable from where the south plane is at 4.5, `y = 1/tan 60 =
+/// 0.577350`, to `y = 1` (`1 - 0.577350 = 0.422650` long), and meets the
+/// south plane in a hip that starts at `(10, 0.577350, 4.5)` and runs
+/// along both planes, direction `(-1, 1/tan 60, 1)` per metre west. No
+/// step stands on `y = 1` west of the gable. Before, which of the two
+/// walls of the plane came last in the front decided it: mirrored, the
+/// house wall came last, upright before 4.5 like the gable, and a step
+/// stood on `y = 1` (a shed top and a wall valley to `x = 9.268`) with
+/// the triangle beside it on the 60 degree plane (area 0.0906 more).
 #[test]
 fn a_plane_of_two_walls_that_catches_up_with_a_gables_line_goes_on_over_it_in_every_pose() {
     let pts = [
@@ -6536,23 +6521,22 @@ fn a_plane_of_two_walls_that_catches_up_with_a_gables_line_goes_on_over_it_in_ev
     }
 }
 
-/// Math review own-core-47, MATH-002 (MODEL-008, MODEL-006): the roof of
+/// Math, (MODEL-008, MODEL-006): the roof of
 /// `a_plane_of_two_walls_that_catches_up_with_a_gables_line_goes_on_over_it_in_every_pose`
 /// with its gable `(10, 0)-(10, 1)` an eave wall: 45 degrees, eave 3.5,
-/// overhang 1 (eave line `x = 11`), 60 degrees from 4.5, one metre above
-/// its eave, which is where its plane is over its wall line `x = 10`.
-/// Below 4.5 its plane is `z = 14.5 - x`, the plane of the house wall
-/// `(10, 1)-(10, 2)` (eave 4, overhang 0.5) and the bay's front; at 4.5 it
-/// turns to 60 degrees, `z = 4.5 + √3·(10 - x)`, and so parts from that
-/// plane: a step on `y = 1`, and its own plane over its stretch of the
-/// line `x = 10` above 4.5, `y` from `1/√3` (where the south plane `z =
-/// 3.5 + √3·y` is at 4.5) to 1, a break line `1 - 1/√3 = 0.422650` long.
-/// Its plane meets the south plane in the hip `y = 10 + 1/√3 - x`, at 45
-/// degrees in plan, from `(10, 1/√3)` to `(9.577350, 1)`. So at
-/// `(9.9, 0.9)` the roof is that plane, `4.5 + 0.1·√3`, and at `(9.5,
-/// 0.95)`, west of the hip and below `y = 1`, the south plane, `3.5 +
-/// 0.95·√3`. Before, the 45 degree plane `14.5 - x` went on over all of
-/// it (4.6 and 5.0 there), with no break.
+/// overhang 1 (eave line `x = 11`), 60 degrees from 4.5, one metre above its
+/// eave, which is where its plane is over its wall line `x = 10`. Below 4.5 its
+/// plane is `z = 14.5 - x`, the plane of the house wall `(10, 1)-(10, 2)` (eave
+/// 4, overhang 0.5) and the bay's front; at 4.5 it turns to 60 degrees, `z =
+/// 4.5 + √3·(10 - x)`, and so parts from that plane: a step on `y = 1`, and its
+/// own plane over its stretch of the line `x = 10` above 4.5, `y` from `1/√3`
+/// (where the south plane `z = 3.5 + √3·y` is at 4.5) to 1, a break line `1 -
+/// 1/√3 = 0.422650` long. Its plane meets the south plane in the hip `y = 10 +
+/// 1/√3 - x`, at 45 degrees in plan, from `(10, 1/√3)` to `(9.577350, 1)`. So
+/// at `(9.9, 0.9)` the roof is that plane, `4.5 + 0.1·√3`, and at `(9.5,
+/// 0.95)`, west of the hip and below `y = 1`, the south plane, `3.5 + 0.95·√3`.
+/// Before, the 45 degree plane `14.5 - x` went on over all of it (4.6 and 5.0
+/// there), with no break.
 #[test]
 fn a_wall_that_parts_from_a_plane_of_two_walls_at_its_pitch_break_keeps_its_pitch_in_every_pose() {
     let pts = [
@@ -6628,23 +6612,23 @@ fn a_wall_that_parts_from_a_plane_of_two_walls_at_its_pitch_break_keeps_its_pitc
     }
 }
 
-/// Math review own-core-46, MATH-006 (MODEL-002, decided 2026-12-20): a
-/// recess or a courtyard that the overhangs leave narrower than
-/// `DRAWN_EPS` is closed, in every pose. The house `[0, 8] x [0, 6]`, a
-/// notch `[3, 5] x [0, 3]` in its south side; every wall 45 degrees with
-/// its eave at 3. Courtyard: the notch's sides `(3, 0)-(3, 1)` and
-/// `(5, 1)-(5, 0)` have overhangs of 1 and close its mouth on `x = 4`;
-/// `(3, 1)-(3, 3)` and `(5, 3)-(5, 1)` have `1 - w/2` and leave a slot
-/// `w` wide between `x = 4 - w/2` and `4 + w/2`; the back `(3, 3)-(4, 3)`
-/// and `(4, 3)-(5, 3)` has 0 and 0.1, the house 0.5. Open slot: the
-/// notch `[3, 5] x [0, 2]`, its west side's overhang 1 (eave line
-/// `x = 4`), its east side's `1 - g` (eave line `x = 4 + g`), the back
-/// `(3, 2)-(4, 2)` and `(4, 2)-(5, 2)` with 0 and 0.1. For `w` and `g`
-/// from a micrometre to 4 mm the eave outline is the rectangle `[-0.5,
-/// 8.5] x [-0.5, 6.5]`, 9 by 7, with one pitch and one eave height: its
-/// hipped roof, area `63·√2`, eaves `2·(9 + 7) = 32`, the ridge
-/// `9 - 7 = 2` long at `3 + 3.5`. Before, from 2e-7 m on the slot was
-/// built as a recess or a courtyard (eaves 35.9 or 36.8).
+/// Math, (MODEL-002, decided 2026-12-20): a recess or a courtyard that
+/// the overhangs leave narrower than `DRAWN_EPS` is closed, in every
+/// pose. The house `[0, 8] x [0, 6]`, a notch `[3, 5] x [0, 3]` in its
+/// south side; every wall 45 degrees with its eave at 3. Courtyard: the
+/// notch's sides `(3, 0)-(3, 1)` and `(5, 1)-(5, 0)` have overhangs of
+/// 1 and close its mouth on `x = 4`; `(3, 1)-(3, 3)` and `(5, 3)-(5,
+/// 1)` have `1 - w/2` and leave a slot `w` wide between `x = 4 - w/2`
+/// and `4 + w/2`; the back `(3, 3)-(4, 3)` and `(4, 3)-(5, 3)` has 0
+/// and 0.1, the house 0.5. Open slot: the notch `[3, 5] x [0, 2]`, its
+/// west side's overhang 1 (eave line `x = 4`), its east side's `1 - g`
+/// (eave line `x = 4 + g`), the back `(3, 2)-(4, 2)` and `(4, 2)-(5,
+/// 2)` with 0 and 0.1. For `w` and `g` from a micrometre to 4 mm the
+/// eave outline is the rectangle `[-0.5, 8.5] x [-0.5, 6.5]`, 9 by 7,
+/// with one pitch and one eave height: its hipped roof, area `63·√2`,
+/// eaves `2·(9 + 7) = 32`, the ridge `9 - 7 = 2` long at `3 + 3.5`.
+/// Before, from 2e-7 m on the slot was built as a recess or a courtyard
+/// (eaves 35.9 or 36.8).
 #[test]
 fn a_recess_or_courtyard_narrower_than_drawn_eps_is_closed_in_every_pose() {
     let s2 = 2f64.sqrt();
@@ -6713,20 +6697,20 @@ fn a_recess_or_courtyard_narrower_than_drawn_eps_is_closed_in_every_pose() {
     }
 }
 
-/// Math review own-core-46, MATH-006 (MODEL-010, decided 2026-12-20): two
-/// eaves out of parallel by less than a point over the ridge between them
-/// still close in that ridge, in every pose. The house `[0, 8] x [0, 6]`
-/// with its south-east corner raised by `d` (or a step wall `d` long
-/// halfway along the south side, which is no wall, `MODEL-021`); every
-/// wall 45 degrees, eave 3, overhang 0.5. The eave outline is the
-/// rectangle `[-0.5, 8.5] x [-0.5, 6.5]` to within `d`: its hipped roof
-/// has area `9·7·√2 = 63·√2`, eaves `2·(9 + 7) = 32`, four hips each from
-/// an eave corner up to `3.5` above it, `3.5·√3` long, and the ridge
-/// `9 - 7 = 2` long at `3 + 3.5`. The south plane is out of parallel with
-/// the north one by `d / 8`, so its two hips' tops are `2·d/8` apart in
-/// height: less than a point. Before, for `d` from 1e-8 to 1e-7 the front
-/// closed without the ridge (the two sides not parallel to `PARALLEL_EPS`,
-/// yet ending at one point), and the roof had no ridge.
+/// Math, (MODEL-010, decided 2026-12-20): two eaves out of parallel by
+/// less than a point over the ridge between them still close in that
+/// ridge, in every pose. The house `[0, 8] x [0, 6]` with its south-east
+/// corner raised by `d` (or a step wall `d` long halfway along the south
+/// side, which is no wall, `MODEL-021`); every wall 45 degrees, eave 3,
+/// overhang 0.5. The eave outline is the rectangle `[-0.5, 8.5] x [-0.5,
+/// 6.5]` to within `d`: its hipped roof has area `9·7·√2 = 63·√2`, eaves
+/// `2·(9 + 7) = 32`, four hips each from an eave corner up to `3.5` above
+/// it, `3.5·√3` long, and the ridge `9 - 7 = 2` long at `3 + 3.5`. The
+/// south plane is out of parallel with the north one by `d / 8`, so its
+/// two hips' tops are `2·d/8` apart in height: less than a point. Before,
+/// for `d` from 1e-8 to 1e-7 the front closed without the ridge (the two
+/// sides not parallel to `PARALLEL_EPS`, yet ending at one point), and the
+/// roof had no ridge.
 #[test]
 fn a_ridge_between_eaves_out_of_parallel_by_less_than_a_point_is_kept_in_every_pose() {
     let s2 = 2f64.sqrt();
@@ -6756,24 +6740,24 @@ fn a_ridge_between_eaves_out_of_parallel_by_less_than_a_point_is_kept_in_every_p
     }
 }
 
-/// Math review own-core-47, MATH-003 (MODEL-002): within `DRAWN_EPS` is
-/// the same place for any two walls that face each other across open
-/// plan, in every shape of the recess. House `[0, 8] x [0, 6]`, a notch
-/// `x` in `[3, 5]` in its south side, every wall 45 degrees, eave 3, the
-/// house's overhangs 0.5. Jog: the back `(3, 2)-(4, 2)`, `(4, 2)-(4,
-/// 2.1)`, `(4, 2.1)-(5, 2.1)` without overhangs, the sides `(3, 0)-(3, 2)`
-/// and `(5, 2.1)-(5, 0)` with `h` each: at `h = 1` their eave lines lie
-/// on each other on `x = 4` and close the notch over its whole depth, so
-/// the eave outline is the rectangle `[-0.5, 8.5] x [-0.5, 6.5]`: area
-/// `63·√2`, eaves 32, the ridge `9 - 7 = 2`. Mouth: the sides
-/// `(3, 0)-(3, 1)` and `(5, 1)-(5, 0)` with `h`, `(3, 1)-(3, 2)` and
-/// `(5, 2)-(5, 1)` with 0.6, the back `(3, 2)-(5, 2)` with none: at `h =
-/// 1` the mouth closes on `x = 4` and leaves the courtyard `[3.6, 4.4] x
-/// [1, 2]`, whose eaves run on `x = 3.6`, `x = 4.4` and `y = 2`: eaves
-/// `32 + 1 + 1 + 0.8 = 34.8`. For `h` from `1 - 2 mm` to `1 + 0.5 mm`
-/// (the pair from 4 mm short to 1 mm past) the roof is the one at `h =
-/// 1`. Before, the walls beside a back that is one line were the only
-/// pair put on each other: these were built as a recess (eaves 37, 37.8).
+/// Math, (MODEL-002): within `DRAWN_EPS` is the same place for any two
+/// walls that face each other across open plan, in every shape of the
+/// recess. House `[0, 8] x [0, 6]`, a notch `x` in `[3, 5]` in its south
+/// side, every wall 45 degrees, eave 3, the house's overhangs 0.5. Jog:
+/// the back `(3, 2)-(4, 2)`, `(4, 2)-(4, 2.1)`, `(4, 2.1)-(5, 2.1)`
+/// without overhangs, the sides `(3, 0)-(3, 2)` and `(5, 2.1)-(5, 0)` with
+/// `h` each: at `h = 1` their eave lines lie on each other on `x = 4` and
+/// close the notch over its whole depth, so the eave outline is the
+/// rectangle `[-0.5, 8.5] x [-0.5, 6.5]`: area `63·√2`, eaves 32, the
+/// ridge `9 - 7 = 2`. Mouth: the sides `(3, 0)-(3, 1)` and `(5, 1)-(5, 0)`
+/// with `h`, `(3, 1)-(3, 2)` and `(5, 2)-(5, 1)` with 0.6, the back `(3,
+/// 2)-(5, 2)` with none: at `h = 1` the mouth closes on `x = 4` and leaves
+/// the courtyard `[3.6, 4.4] x [1, 2]`, whose eaves run on `x = 3.6`, `x =
+/// 4.4` and `y = 2`: eaves `32 + 1 + 1 + 0.8 = 34.8`. For `h` from `1 - 2
+/// mm` to `1 + 0.5 mm` (the pair from 4 mm short to 1 mm past) the roof is
+/// the one at `h = 1`. Before, the walls beside a back that is one line
+/// were the only pair put on each other: these were built as a recess
+/// (eaves 37, 37.8).
 #[test]
 fn a_recess_with_a_jog_or_a_facing_pair_at_its_mouth_closes_within_drawn_eps_in_every_pose() {
     let s2 = 2f64.sqrt();
@@ -6835,23 +6819,22 @@ fn a_recess_with_a_jog_or_a_facing_pair_at_its_mouth_closes_within_drawn_eps_in_
     }
 }
 
-/// Math review own-core-47, GAP-MATH-K2 (MODEL-008, decided 2026-12-20):
-/// a wall whose own plane starts on a line at the height another plane
-/// arrives there has been caught up with, and the steeper of the two ends
-/// on the line. House `[0, 10] x [0, 6]`, gables without overhangs on
-/// `x = 0` and `x = 10`; the south wall 45 degrees, eave 3, overhang 1:
-/// `z = 4 + y`. On the north side two walls in one line: `(10, 6)-(5, 6)`
-/// at 45 degrees, eave 3, overhang 1 (eave line `y = 7`, the plane `z =
-/// 10 - y`, at 4 over `y = 6`), and `(5, 6)-(0, 6)` at 60 degrees with no
-/// overhang and its eave at 4, so its plane starts on `y = 6` at the
-/// height the plane `10 - y` arrives there. The 60 degree plane ends;
-/// `10 - y` goes on over its stretch too and meets the south plane in the
-/// ridge `y = 3` at 7, from `x = 0` to 10. Plan: the south plane `10 x
-/// 4 = 40`, the north plane `5 x 4 + 5 x 3 = 35`; area `75·√2`. With the
-/// eave a millimetre lower the 60 degree plane is caught up with just
-/// above its eave (the same plane `10 - y` above a sliver); a millimetre
-/// higher it is still upright when the other arrives: a step, and it
-/// keeps its plane.
+/// Math, GAP-MATH-K2 (MODEL-008, decided 2026-12-20): a wall whose own
+/// plane starts on a line at the height another plane arrives there has
+/// been caught up with, and the steeper of the two ends on the line.
+/// House `[0, 10] x [0, 6]`, gables without overhangs on `x = 0` and `x =
+/// 10`; the south wall 45 degrees, eave 3, overhang 1: `z = 4 + y`. On
+/// the north side two walls in one line: `(10, 6)-(5, 6)` at 45 degrees,
+/// eave 3, overhang 1 (eave line `y = 7`, the plane `z = 10 - y`, at 4
+/// over `y = 6`), and `(5, 6)-(0, 6)` at 60 degrees with no overhang and
+/// its eave at 4, so its plane starts on `y = 6` at the height the plane
+/// `10 - y` arrives there. The 60 degree plane ends; `10 - y` goes on
+/// over its stretch too and meets the south plane in the ridge `y = 3` at
+/// 7, from `x = 0` to 10. Plan: the south plane `10 x 4 = 40`, the north
+/// plane `5 x 4 + 5 x 3 = 35`; area `75·√2`. With the eave a millimetre
+/// lower the 60 degree plane is caught up with just above its eave (the
+/// same plane `10 - y` above a sliver); a millimetre higher it is still
+/// upright when the other arrives: a step, and it keeps its plane.
 ///
 /// The edge of `10 - y` on `y = 6` at 4 over `x` in `[0, 5]` lies on the
 /// top of the 60 degree wall, upright up to 4 and without a face: the
@@ -6901,17 +6884,17 @@ fn a_plane_that_starts_on_a_line_at_the_height_another_arrives_is_caught_up_with
     }
 }
 
-/// Math review own-core-47 (mutant N15, the check `o.met` in `closing`):
-/// a house `[0, 8] x [0, 6]` with a chamber `[3, 5] x [1, 2]` behind a
-/// tongue `[3.1, 5] x [0, 1]` across its mouth; the house walls 30
-/// degrees, eave 3, no overhang. What is roofed twice, by the reviewer's
-/// hand derivation: wall 1's plane (`(3, 0)-(3, 2)`, 45 degrees, eave 3)
-/// under the south plane between `y = 1.616` and 2, 0.2904, and under
-/// the strip of wall 2 (`(3, 2)-(5, 2)`, 75 degrees, eave 3.5, overhang
-/// 0.5), 0.1076 and 0.0831: 0.4812 in every pose. Without the check
-/// nothing was roofed twice. The area (56.3787 as built) is not pinned:
-/// over the chamber the south plane starts on `y = 1.5` at 3.866, above
-/// wall 2's own plane there, an edge that is no line (to be decided).
+/// Math (mutant N15, the check `o.met` in `closing`): a house `[0, 8] x
+/// [0, 6]` with a chamber `[3, 5] x [1, 2]` behind a tongue `[3.1, 5] x
+/// [0, 1]` across its mouth; the house walls 30 degrees, eave 3, no
+/// overhang. What is roofed twice, by the reviewer's hand derivation:
+/// wall 1's plane (`(3, 0)-(3, 2)`, 45 degrees, eave 3) under the south
+/// plane between `y = 1.616` and 2, 0.2904, and under the strip of wall
+/// 2 (`(3, 2)-(5, 2)`, 75 degrees, eave 3.5, overhang 0.5), 0.1076 and
+/// 0.0831: 0.4812 in every pose. Without the check nothing was roofed
+/// twice. The area (56.3787 as built) is not pinned: over the chamber
+/// the south plane starts on `y = 1.5` at 3.866, above wall 2's own
+/// plane there, an edge that is no line (to be decided).
 #[test]
 fn a_wall_facing_the_back_of_a_notch_across_a_tongue_keeps_what_lies_under_it_in_every_pose() {
     let pts = [
@@ -6948,14 +6931,14 @@ fn a_wall_facing_the_back_of_a_notch_across_a_tongue_keeps_what_lies_under_it_in
     }
 }
 
-/// Math review own-core-47 (mutant N12, the check `!has_face(&below, g)`
-/// in `closing`): a house `[0, 8] x [0, 6]`, 45 degrees, eave 3.5,
-/// overhang 0.8, with a notch `[2, 3.5] x [0, 0.5]` in its south side
-/// whose west side is two walls of other eaves and pitches. It is built
-/// in every pose; without the check it was refused. Only that is pinned:
-/// the figures (103.4575 as built) are not derived, and wall 2's plane
-/// starts on `x = 2` between `y = 0.866` and 1.116, off its own wall
-/// `y` 0.375 to 0.5 (to be decided).
+/// Math (mutant N12, the check `!has_face(&below, g)` in `closing`): a
+/// house `[0, 8] x [0, 6]`, 45 degrees, eave 3.5, overhang 0.8, with a
+/// notch `[2, 3.5] x [0, 0.5]` in its south side whose west side is two
+/// walls of other eaves and pitches. It is built in every pose; without
+/// the check it was refused. Only that is pinned: the figures (103.4575
+/// as built) are not derived, and wall 2's plane starts on `x = 2`
+/// between `y = 0.866` and 1.116, off its own wall `y` 0.375 to 0.5 (to
+/// be decided).
 #[test]
 fn a_notch_whose_side_is_two_walls_of_other_eaves_is_built_in_every_pose() {
     let pts = [
@@ -6985,16 +6968,15 @@ fn a_notch_whose_side_is_two_walls_of_other_eaves_is_built_in_every_pose() {
     }
 }
 
-/// Code review own-core-47 (the checks of `grows` taken out of `keeps`
-/// and `woken`): a notch whose two sides are gables, upright for good,
-/// and whose overhangs just close it. House `[0, 8] x [0, 6]`, 45
-/// degrees, eave 3, overhang 0.5; the notch `[3, 5] x [0, 2]`, its sides
-/// `(3, 0)-(3, 2)` and `(5, 2)-(5, 0)` gables with overhangs of 1, its
-/// back `(3, 2)-(5, 2)` an eave wall without one. The sides' overhangs
-/// lie on each other on `x = 4` and close the notch (MODEL-002): the
-/// eave outline is the rectangle `[-0.5, 8.5] x [-0.5, 6.5]` and the roof
-/// is its hipped roof, area `63·√2`, eaves `2·(9 + 7) = 32`, the ridge
-/// `9 - 7 = 2`, in every pose.
+/// Code (the checks of `grows` taken out of `keeps` and `woken`): a notch
+/// whose two sides are gables, upright for good, and whose overhangs just
+/// close it. House `[0, 8] x [0, 6]`, 45 degrees, eave 3, overhang 0.5;
+/// the notch `[3, 5] x [0, 2]`, its sides `(3, 0)-(3, 2)` and `(5, 2)-(5,
+/// 0)` gables with overhangs of 1, its back `(3, 2)-(5, 2)` an eave wall
+/// without one. The sides' overhangs lie on each other on `x = 4` and
+/// close the notch (MODEL-002): the eave outline is the rectangle `[-0.5,
+/// 8.5] x [-0.5, 6.5]` and the roof is its hipped roof, area `63·√2`,
+/// eaves `2·(9 + 7) = 32`, the ridge `9 - 7 = 2`, in every pose.
 #[test]
 fn a_notch_whose_gable_sides_just_close_it_is_roofed_over_in_every_pose() {
     let pts = [
@@ -7197,26 +7179,25 @@ fn a_wall_does_not_stand_back_for_a_short_wall_whose_plane_it_would_cover_in_eve
     }
 }
 
-/// Mixed roof 2/21/4393 (math review own-core-48, MATH-002): a house
-/// `[0, 10] x [0, 6]` with a bay `[10, 10.75] x [0.5, 1.5]` on its east
-/// side. The bay's south wall `(10, 0.5)-(10.75, 0.5)` (60 degrees, eave
-/// 3, overhang 0.5, eave line `y = 0`, plane `3 + √3·y`) meets the house
-/// pieces `(10, 0)-(10, 0.25)` (a gable, overhang 0.5) and `(10, 0.25)-(10,
-/// 0.5)` (45 degrees, eave 4, overhang 0.5) at an inside corner, and runs
-/// in under the verge of the gable and the overhang beside it to the wall
-/// line `x = 10` (MODEL-017), up to its hip with the house's south plane
-/// `3.5 + tan 30·(y + 0.5)` at `√3·y - y/√3 = 0.5·(1 + 1/√3)`, `y =
-/// 0.25·(√3 + 1) = 0.6830`, `z = 4.1830`. Roofed twice over `x` in `[10,
-/// 10.5]`: under the plane `3.5 + √3·y` of the south wall `(3, 0)-(10, 0)`
-/// carried over the gable for `y` in `[0, 0.25]`, 0.125, and under the
-/// house's south plane for `y` in `[0.5, 0.6830]`, `0.5·(0.6830 - 0.5)`:
-/// together `0.125·√3 = 0.216506`. The roof on which the bay's wall
-/// stands back for the short wall beside it is chosen whatever the
-/// roof is above a passed wall's plane at another wall, where the roof on
-/// which no wall stands back is above it as well; the whole roof is the
-/// review's 104.6206 m². It was refused that choice (104.0819 m², nothing
-/// twice) by the place `(10.75, 1.5)-(10, 1.5)` at z 4.3747 over its own
-/// 4.3661, which the roof without the choice has too.
+/// Mixed roof 2/21/4393: a house `[0, 10] x [0, 6]` with a bay `[10, 10.75]
+/// x [0.5, 1.5]` on its east side. The bay's south wall `(10, 0.5)-(10.75,
+/// 0.5)` (60 degrees, eave 3, overhang 0.5, eave line `y = 0`, plane `3 +
+/// √3·y`) meets the house pieces `(10, 0)-(10, 0.25)` (a gable, overhang
+/// 0.5) and `(10, 0.25)-(10, 0.5)` (45 degrees, eave 4, overhang 0.5) at an
+/// inside corner, and runs in under the verge of the gable and the overhang
+/// beside it to the wall line `x = 10` (MODEL-017), up to its hip with the
+/// house's south plane `3.5 + tan 30·(y + 0.5)` at `√3·y - y/√3 = 0.5·(1 +
+/// 1/√3)`, `y = 0.25·(√3 + 1) = 0.6830`, `z = 4.1830`. Roofed twice over
+/// `x` in `[10, 10.5]`: under the plane `3.5 + √3·y` of the south wall `(3,
+/// 0)-(10, 0)` carried over the gable for `y` in `[0, 0.25]`, 0.125, and
+/// under the house's south plane for `y` in `[0.5, 0.6830]`, `0.5·(0.6830 -
+/// 0.5)`: together `0.125·√3 = 0.216506`. The roof on which the bay's wall
+/// stands back for the short wall beside it is chosen whatever the roof is
+/// above a passed wall's plane at another wall, where the roof on which no
+/// wall stands back is above it as well; the whole roof is the review's
+/// 104.6206 m². It was refused that choice (104.0819 m², nothing twice) by
+/// the place `(10.75, 1.5)-(10, 1.5)` at z 4.3747 over its own 4.3661,
+/// which the roof without the choice has too.
 #[test]
 fn a_wall_stands_back_for_a_short_wall_whatever_a_defect_at_another_wall_in_every_pose() {
     let pts = [

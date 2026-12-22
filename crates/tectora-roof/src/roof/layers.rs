@@ -351,7 +351,7 @@ pub(super) fn roof_of(
     }
     // One edge is one line (MODEL-010): where two planes meet in a ridge,
     // the top of an upright face one sweep has there is that ridge, not a
-    // shed top as well (math review own-core-43, MATH-003).
+    // shed top as well.
     let ridges: Vec<Line> = kept
         .iter()
         .filter(|l| l.kind == LineKind::Ridge)
@@ -469,9 +469,8 @@ pub(super) fn beside_planes(
         // Only walls the overhang can reach beside it: along the outline
         // from the wall, those in its line, and past the sides that turn
         // away from it (not back against it) the first wall in its
-        // direction again. A wall in
-        // that direction further on stands elsewhere: its plane is not
-        // beside this overhang (math review own-core-35, MATH-003).
+        // direction again. A wall in that direction further on stands
+        // elsewhere: its plane is not beside this overhang.
         let in_line =
             |o: &Group| same_direction(o.u, g.u) && g.u.left().dot(o.a - g.a).abs() <= POINT_EPS;
         let mut near: Vec<usize> = Vec::new();

@@ -20,10 +20,9 @@ use super::strips::CORNER_SIN;
 /// level along it, where that roof rises away from it, or a rear abutment:
 /// an eave on the wall of another building that stands above it
 /// (MODEL-018). A building's eave is asked of the other buildings, a
-/// dormer's of the other dormers (review own-core-44 GAP-MATH-002) and, for
-/// a wall, of the buildings too (review own-core-45 GAP-MATH-003, decided:
-/// a dormer's eave on the wall of another building that stands above it
-/// is a rear abutment, as between buildings and between dormers).
+/// dormer's of the other dormers and, for a wall, of the buildings too
+/// (decided: a dormer's eave on the wall of another building that stands
+/// above it is a rear abutment, as between buildings and between dormers).
 pub(super) fn on_a_roof(
     parts: &[Part],
     a: usize,
@@ -517,18 +516,17 @@ fn crossings<'a>(by: &Hiders<'a>, q: &Probe<'_>) -> (Vec<f64>, Near<'a>) {
 }
 
 // Where along the line the roof in its own plane lies beside it: on
-// each side, the stretches of the line that the pieces' parts in a
-// band `BESIDE_EPS` wide beside it span (the pieces are convex), each
-// run of them that touches one another counted where the roof reaches
+// each side, the stretches of the line that the pieces' parts in a band
+// `BESIDE_EPS` wide beside it span (the pieces are convex), each run of
+// them that touches one another counted where the roof reaches
 // `BESIDE_EPS` from the line somewhere along it (a sliver narrower than
 // that the join leaves along an edge is no roof, as a point that far
-// beside the line says). Asked of the whole band, not of a point
-// beside the middle of a stretch, so that where the face beside a line
-// narrows to a corner its last stretch keeps its roof wherever the join
-// cuts the line (review own-core-45 MATH-004: 1.04 mm of eave went at
-// a corner of 10.65 degrees in one pose). (The ends are no cuts: where
-// the roof beside a line begins or ends a side of a piece crosses it,
-// and a cut there already.)
+// beside the line says). Asked of the whole band, not of a point beside
+// the middle of a stretch, so that where the face beside a line narrows
+// to a corner its last stretch keeps its roof wherever the join cuts
+// the line (1.04 mm of eave went at a corner of 10.65 degrees in one
+// pose). (The ends are no cuts: where the roof beside a line begins or
+// ends a side of a piece crosses it, and a cut there already.)
 fn roofed_beside(q: &Probe<'_>, near: &[(&Surface, [f64; 4])]) -> Vec<(f64, f64)> {
     let Probe {
         l,
@@ -681,9 +679,9 @@ fn hidden_at(
     // the same plane up to `DRAWN_EPS` from the line in plan is one
     // surface with the roof on its other side (MODEL-018), where the
     // line is an edge of its roof and where the strip between them,
-    // narrower than drawn, is not built (review own-core-45 MATH-003:
-    // a hip with another dormer's cheek face 0.18 mm beside it). Not
-    // where the line is an abutment: a wall stands on its one side.
+    // narrower than drawn, is not built (a hip with another dormer's
+    // cheek face 0.18 mm beside it). Not where the line is an
+    // abutment: a wall stands on its one side.
     let across = |i: usize, k: usize, n: V2| -> bool {
         if beside(i, k, n) {
             return true;
@@ -698,8 +696,8 @@ fn hidden_at(
         // side no more than `DRAWN_EPS` from it, square to the line,
         // with the face beyond it. What lies between an edge that
         // turns from the line by more than a degree and the line is a
-        // corner of a face, no gap (review own-core-47 MATH-002: a
-        // cheek face narrowing at 6.98 degrees beside a verge).
+        // corner of a face, no gap (a cheek face narrowing at 6.98
+        // degrees beside a verge).
         let n = if k == 0 { n } else { -n };
         let count = poly.len();
         crate::work::tick(count);
@@ -806,9 +804,9 @@ fn building_hides(
     // A building whose roof over the point is one plane with
     // a face of the line's own, as drawn, is one surface with
     // it there and hides none of it: a line of a face that is
-    // built is booked (review own-core-46 MATH-001: the
-    // eave of a dormer under a copy of it moved along its
-    // run, its face 0.026 mm above, went in every pose).
+    // built is booked (the eave of a dormer under a copy of
+    // it moved along its run, its face 0.026 mm above, went
+    // in every pose).
     let mut over = pb
         .faces
         .iter()
@@ -848,20 +846,18 @@ fn building_hides(
     // the faces do: under a face of its own building or of
     // another one. The line's own buildings are `skip`: its
     // building, or the two of a line where a face of one
-    // ends on the other (review own-core-43 MATH-002: such a
-    // line under the overhang a dormer stands on was hidden
-    // by the dormer, by pose).
+    // ends on the other (such a line under the overhang a
+    // dormer stands on was hidden by the dormer, by pose).
     let covered = stays_covered(parts, skip, pb, p, z, top);
-    // Inside the solid on both sides of the line: a line
-    // on the side of a solid lies on it, not in it, also
-    // where that side is the end of a dormer's roof within
-    // the dormer's walls (review own-core-43 MATH-002: a
-    // wall abutment under a dormer's gable end on the same
-    // wall line was hidden or not by the pose).
-    // (Asked only where the line runs along a side of the
-    // walls or of a face: where it crosses one at a small
-    // angle a probe beside it would move the end of what
-    // the solid hides by the pose.)
+    // Inside the solid on both sides of the line: a line on
+    // the side of a solid lies on it, not in it, also where
+    // that side is the end of a dormer's roof within the
+    // dormer's walls (a wall abutment under a dormer's
+    // gable end on the same wall line was hidden or not by
+    // the pose). (Asked only where the line runs along a
+    // side of the walls or of a face: where it crosses one
+    // at a small angle a probe beside it would move the end
+    // of what the solid hides by the pose.)
     if in_walls
         && stands
         && !covered
@@ -882,12 +878,11 @@ fn building_hides(
         let h = plane.at(p);
         // Under another overhang that crosses the overhang of one
         // of its own faces from an eave at the same height, or
-        // under another dormer's roof. Only where that roof is:
-        // a dormer has none where it lies below the roof it
-        // stands on (review own-core-45 MATH-005, decided: a
-        // verge went under another dormer's alone roof where
-        // the face beside it was kept, and 16 harness jobs moved
-        // by centimetres with the pose).
+        // under another dormer's roof. Only where that roof is: a
+        // dormer has none where it lies below the roof it stands
+        // on (decided: a verge went under another dormer's alone
+        // roof where the face beside it was kept, and 16 harness
+        // jobs moved by centimetres with the pose).
         if free
             && stands
             && !in_walls
@@ -968,7 +963,7 @@ fn both_sides(q: &Probe<'_>, p: V2, pb: &Part) -> bool {
 /// Whether the side `a`-`b` of an outline runs along the line from `p0`
 /// along `d` (in plan): parallel to it, or with both its ends on it (to
 /// `POINT_EPS`), however small its angle with it, since where such a side
-/// would cross the line is rounding noise (MATH-003 of own-core-40).
+/// would cross the line is rounding noise.
 pub(super) fn runs_along(p0: V2, d: V2, a: V2, b: V2) -> bool {
     let e = b - a;
     let dlen = d.len();
@@ -979,7 +974,7 @@ pub(super) fn runs_along(p0: V2, d: V2, a: V2, b: V2) -> bool {
 /// Where (0 to 1) a line `h0` above a plane at one end and `h1` at the
 /// other passes through it. A line both of whose ends are within
 /// `SURFACE_EPS` of the plane lies in it and passes through nowhere: the
-/// signs of rounding noise there decide nothing (MATH-003 of own-core-40).
+/// signs of rounding noise there decide nothing.
 pub(super) fn through(h0: f64, h1: f64) -> Option<f64> {
     ((h0 > 0.0) != (h1 > 0.0) && (h0 - h1).abs() > 0.0 && h0.abs().max(h1.abs()) > SURFACE_EPS)
         .then(|| h0 / (h0 - h1))

@@ -65,7 +65,7 @@ pub(super) fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {
             // A choice is judged only by the defects it makes: a place
             // over a passed wall's line where the roof on which no wall
             // stands back is above that wall's plane already does not
-            // refuse it (math review own-core-48, MATH-002).
+            // refuse it.
             let known = above_its_wall_line(&only(&[]), &none, true);
             let comes_out = |g: &[Group]| {
                 comes_out_as(g, false).and_then(|r| {
@@ -160,8 +160,7 @@ pub(super) fn roof_without(groups: &[Group], lead: &[usize], reach: u8) -> Resul
                 }
                 // Taken without its overhang together with walls for which
                 // that holds, it carries a plane: those stay without
-                // theirs and it keeps its own (math review own-core-43,
-                // MATH-005).
+                // theirs and it keeps its own.
                 if !keep.contains(&g) && !good.is_empty() {
                     keep.push(g);
                     now = groups.to_vec();

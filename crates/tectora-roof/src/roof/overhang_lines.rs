@@ -311,9 +311,9 @@ pub(super) fn along(parts: &[Part], l: &Line, layer: usize) -> Vec<(f64, f64)> {
         // right with its like `over` on the left, and every other part
         // lies under both or under neither (they are one plane to
         // `SEAM_EPS`), so a roof and its mirror image agree (MODEL-012).
-        // So it is asked once (code review own-core-37: on 11,500
-        // random roofs, 1,500 of them in every pose, the two sides never
-        // disagreed in 370,000 lines found hidden).
+        // So it is asked once (on 11,500 random roofs, 1,500 of them in
+        // every pose, the two sides never disagreed in 370,000 lines
+        // found hidden).
         let over_from = |one: &[&&Part], other: &[&&Part]| {
             one.iter().any(|over| {
                 other.iter().any(|b| same(over, b))

@@ -420,9 +420,8 @@ pub(super) fn carry_cells(
 /// whose side there is no longer than `DRAWN_EPS` does not go on: its
 /// neighbour on the wall line takes its width, to the gable's end where it
 /// lies at an end, and to the line where the two neighbours are level (or
-/// square at its middle) between two (as the oracle's `Strip`; math review
-/// own-core-57, MATH-004). Rule 1 asks them with the eave of the wall whose
-/// plane they are.
+/// square at its middle) between two (as the oracle's `Strip`). Rule 1 asks
+/// them with the eave of the wall whose plane they are.
 pub(super) fn gable_cells(
     groups: &[Group],
     w: &Roof,

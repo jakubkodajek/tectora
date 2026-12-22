@@ -729,8 +729,7 @@ fn waiting_walls_give_the_same_lines_from_every_start() {
         // The second outline with other overhangs: the notch's west side
         // and the wall on `x = 6` wait between the same two planes, and
         // at the notch's corner the side, whose line the corner reaches,
-        // comes in, not the wall five metres away (math review
-        // own-core-34, MATH-004).
+        // comes, not the wall five metres away.
         (
             vec![
                 (0.0, 0.0),
@@ -825,8 +824,7 @@ fn a_low_side_closed_by_the_overhang_of_the_back_from_every_corner() {
             (gable(), 0.0),
         ],
     );
-    // MATH-001, MATH-003, MATH-005 of the math review own-core-34:
-    // the plane beyond the notch above the back's, a back with a pitch
+    // The plane beyond the notch above the back's, a back with a pitch
     // break, and a back one plane as drawn with the wall beside it.
     let mut beyond_above = notch(0.29);
     beyond_above[0].profile = eave(45.0, 3.3);
@@ -856,8 +854,8 @@ fn a_low_side_closed_by_the_overhang_of_the_back_from_every_corner() {
     };
     let mut hanging = notch(0.29);
     hanging[0].profile = eave(45.0, 2.55);
-    // MATH-001 of the math review own-core-35: the plane east of the
-    // notch 1 mm (4 mm) above the back's, a valley drawn on one hand only.
+    // The plane east of the notch 1 mm (4 mm) above the back's, a valley
+    // drawn on one hand only.
     let mm = |d: f64, defs: &[(Profile, f64)]| {
         walls(
             &[

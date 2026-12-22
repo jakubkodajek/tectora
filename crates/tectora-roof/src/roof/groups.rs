@@ -545,8 +545,8 @@ pub(super) fn meet_facing(groups: &mut [Group]) {
     }
     // Any two walls that face each other across open plan: the strip
     // between them, over the stretch they share, holds no other wall
-    // (math review own-core-47, MATH-003: the back may have a jog, the
-    // pair may be at the mouth with a wider part behind).
+    // (the back may have a jog, the pair may be at the mouth with a
+    // wider part behind).
     let open = |i: usize, j: usize, s0: f64, s1: f64, gap: f64| {
         let (a, u) = (groups[i].a, groups[i].u);
         let n = -u.left();

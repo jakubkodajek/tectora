@@ -521,8 +521,7 @@ fn own_lines(
                     m.b = to(p.b);
                     onto_the_face_beyond(pieces, parts, (a, *f), &mut m);
                     // Where another roof has a line of its own on that
-                    // edge, nothing goes over (MODEL-018; review
-                    // own-core-48 MATH-006).
+                    // edge, nothing goes over (MODEL-018).
                     let taken = own_on(buildings, parts, a, *f, &m);
                     moved.extend(without_stretches(&m, taken));
                 }
@@ -738,7 +737,7 @@ pub(super) fn cut_by(
         // end as a whole: its sides on the one line where this dormer face
         // meets its host, at their outermost points (both are planes, so
         // the height is greatest at one of them), whatever pieces the
-        // solid is parted into (MODEL-020; review own-core-48 MATH-001).
+        // solid is parted into (MODEL-020).
         let end_above = end_height(parts, a, fi, b, &cutters);
         for cutter in &cutters {
             let m = cutter.len();
@@ -857,7 +856,7 @@ fn cutters_of(
         let c = (gplane.c - plane.c) / l;
         // Only where the two planes meet on a wall line of the other
         // building does a side on that line become the line they meet
-        // in (MATH-001; elsewhere a cut that is no line stays one).
+        // in (elsewhere a cut that is no line stays one).
         let w = pb.walls.len();
         let on_its_wall = (0..w).any(|i| {
             let (p, q) = (pb.walls[i], pb.walls[(i + 1) % w]);

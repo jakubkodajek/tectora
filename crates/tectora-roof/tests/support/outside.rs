@@ -1,18 +1,18 @@
-//! The roof outside the walls as `MODEL-017` defines it (math review
-//! own-core-49, the overhang oracle). Nothing here calls the kernel: the
-//! surfaces over a plan point follow from the drawn walls alone (wall
-//! segments, eave heights, profiles, overhangs), read from the kernel's
-//! input type. `behind` is the one hook for roofs that are not plates:
-//! `behind(i, x)` says whether wall i's plane is the walls' roof at the plan
-//! point x, which lies 2 mm inside the walls (inside a wall line where a
-//! Front is joined, inside a gable's wall line where its Front is roofed).
-//! It follows the decisions of 2026-12-21 (overhang R1, R4, R5, R7, R8): a
-//! Wrap lies in front of the neighbour's run in line, the lower of two Wraps
-//! over each other is the candidate, rule 1 asks of the eave of the
-//! overhang a candidate lies in, a joined Wrap joins the Front it lies
-//! beside across their level line, nothing is joined through a point, and
-//! "one plane" is one gradient. A band carried past its wall's end lies over
-//! the walls' roof, inside the walls, where this oracle does not look.
+//! The roof outside the walls as `MODEL-017` defines it (the overhang
+//! oracle). Nothing here calls the kernel: the surfaces over a plan point
+//! follow from the drawn walls alone (wall segments, eave heights, profiles,
+//! overhangs), read from the kernel's input type. `behind` is the one hook
+//! for roofs that are not plates: `behind(i, x)` says whether wall i's plane
+//! is the walls' roof at the plan point x, which lies 2 mm inside the walls
+//! (inside a wall line where a Front is joined, inside a gable's wall line
+//! where its Front is roofed). It follows the decisions of 2026-12-21
+//! (overhang R1, R4, R5, R7, R8): a Wrap lies in front of the neighbour's
+//! run in line, the lower of two Wraps over each other is the candidate,
+//! rule 1 asks of the eave of the overhang a candidate lies, a joined Wrap
+//! joins the Front it lies beside across their level line, nothing is joined
+//! through a point, and "one plane" is one gradient. A band carried past its
+//! wall's end lies over the walls' roof, inside the walls, where this oracle
+//! does not look.
 #![allow(dead_code)]
 
 use tectora_roof::{Roof, Wall};

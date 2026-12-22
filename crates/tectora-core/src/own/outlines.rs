@@ -457,13 +457,13 @@ fn lost_outlines(
 /// The outlines of `lost` with their corners put back on `corners`.
 pub(super) fn outlines_of(lost: &geo::MultiPolygon<f64>, corners: &[Point2]) -> Vec<Vec<Point2>> {
     // An outline has no hole: a plan round a hole (a dormer over an
-    // earlier one, MATH-005) is cut through each hole into pieces without.
-    // A cut upright through a hole's corners' middle in x opens that hole
-    // into a notch of both halves, so each half has fewer holes than the
-    // plan cut: as many cuts as holes, so the cutting ends.
-    // A hole of no more plan than the join's area tolerance (a slit where
-    // two buildings' lines meet, MATH-001 of own-core-40) is no hole: it
-    // is dropped before cutting, as the outlines are filtered at the end.
+    // earlier one) is cut through each hole into pieces without. A cut
+    // upright through a hole's corners' middle in x opens that hole into a
+    // notch of both halves, so each half has fewer holes than the plan
+    // cut: as many cuts as holes, so the cutting ends. A hole of no more
+    // plan than the join's area tolerance (a slit where two buildings'
+    // lines meet) is no hole: it is dropped before cutting, as the
+    // outlines are filtered at the end.
     let solid = |p: geo::Polygon<f64>| -> geo::Polygon<f64> {
         let (outer, holes) = p.into_inner();
         let holes = holes

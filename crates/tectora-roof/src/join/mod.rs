@@ -389,12 +389,11 @@ impl<'a> Joiner<'a> {
 
 /// How near the join leaves the ends of the pieces of one line, and how
 /// far off the line through each other they may lie, m: the pieces of one
-/// line are one line within it wherever they are put together (MODEL-025;
-/// review own-core-43 MATH-003 and MATH-007: the join cuts faces in an
-/// order that depends on the pose, and the ends it leaves differ by up to
-/// a few micrometres, 1.04e-7 m and 1.26e-6 m seen; ten micrometres is
-/// still a hundredth of what is drawn, `DRAWN_EPS`, so no line drawn apart
-/// is one).
+/// line are one line within it wherever they are put together (MODEL-025;:
+/// the join cuts faces in an order that depends on the pose, and the ends
+/// it leaves differ by up to a few micrometres, 1.04e-7 m and 1.26e-6 m
+/// seen; ten micrometres is still a hundredth of what is drawn,
+/// `DRAWN_EPS`, so no line drawn apart is one).
 pub const PIECE_EPS: f64 = 1e-5;
 
 #[cfg(test)]

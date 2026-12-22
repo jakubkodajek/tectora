@@ -131,13 +131,13 @@ fn pieces_round_a_hole_that_touches_their_outline_join_alike_from_every_start() 
     }
 }
 
-/// Math review own-core-46 (MODEL-011, MODEL-012): the square `[0, 4]^2`
-/// without the triangle `(2, 0)`, `(3, 1)`, `(1, 1)`, whose corner lies on
-/// the middle of the bottom side, as three pieces of one plane. By hand
-/// one face, `16 - 1 = 15`, its outline passing `(2, 0)` twice: from every
-/// order of the pieces, every start corner of each and in both hands.
-/// Before, the two bottom sides were joined into one side across `(2, 0)`,
-/// the triangle's sides had no corner to go on from, and no face came out.
+/// Math (MODEL-011, MODEL-012): the square `[0, 4]^2` without the triangle
+/// `(2, 0)`, `(3, 1)`, `(1, 1)`, whose corner lies on the middle of the
+/// bottom side, as three pieces of one plane. By hand one face, `16 - 1 =
+/// 15`, its outline passing `(2, 0)` twice: from every order of the
+/// pieces, every start corner of each and in both hands. Before, the two
+/// bottom sides were joined into one side across `(2, 0)`, the triangle's
+/// sides had no corner to go on from, and no face came out.
 #[test]
 fn pieces_round_a_hole_that_touches_the_middle_of_a_side_join_from_every_start() {
     let pieces: [Vec<(f64, f64)>; 3] = [

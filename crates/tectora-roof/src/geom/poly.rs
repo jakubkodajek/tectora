@@ -78,14 +78,14 @@ pub(crate) fn clip(poly: &Poly, n: V2, c: f64, tag: Tag) -> Poly {
     out
 }
 
-/// `clip` where the new side is the line two planes meet in, on a wall
-/// line of the other building: a side of `poly` that lies on that line (that
-/// wall, or a cut that is no line, along its overhang) is that line too.
-/// Two dormers whose walls touch: each face ends on the other's wall at the
+/// `clip` where the new side is the line two planes meet, on a wall line of
+/// the other building: a side of `poly` that lies on that line (that wall,
+/// or a cut that is no line, along its overhang) is that line too. Two
+/// dormers whose walls touch: each face ends on the other's wall at the
 /// height of the roof that starts from that wall, so the wall shows nothing
 /// and the line is where the two planes meet, a gutter, over the walls and
 /// over the overhangs beyond them, as with a gap between them (MODEL-018,
-/// MODEL-010; review own-core-43 MATH-001, decided).
+/// MODEL-010).
 pub(crate) fn clip_meeting(poly: &Poly, n: V2, c: f64, tag: Tag) -> Poly {
     let mut out = clip(poly, n, c, tag);
     let m = out.len();

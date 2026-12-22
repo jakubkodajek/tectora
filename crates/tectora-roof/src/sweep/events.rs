@@ -227,8 +227,7 @@ impl State {
                         let edges = &self.out.edges;
                         // Only the walls of this run, which wait beside the
                         // edges it waited between or beside it: a run in the
-                        // same line elsewhere waits on (code review
-                        // own-core-37).
+                        // same line elsewhere waits on.
                         self.waiting.retain(|x| {
                             let o = &edges[x.edge];
                             let run = x.before == w.before

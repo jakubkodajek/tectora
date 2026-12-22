@@ -20,26 +20,25 @@ use crate::geom::grid::Grid;
 pub(super) const CORNER_SIN: f64 = 0.017_452_406_437_283_51;
 
 /// The convex pieces of one face without the strips narrower than drawn
-/// that the join left of it (MODEL-018; review own-core-45 GAP-MATH-002 and
-/// MATH-003, decided): a strip of roof narrower than `DRAWN_EPS` is no roof
-/// and carries no lines. A strip is what lies between two sides of the
-/// outline of the pieces that face each other and run side by side within
-/// `DRAWN_EPS` of each other, as lines do (MODEL-018): each side taken as
-/// its whole side (the sides of its direction on the line through it, each
-/// on the other's line to `PIECE_EPS`, that touch), over the stretch the
-/// two whole sides share, longer than `DRAWN_EPS`, within `DRAWN_EPS` at
-/// both of its ends, measured in plan. A face that narrows to a corner is
-/// no strip: two sides that meet at an end of what they share at more than
-/// a degree bound a corner, however short they are.
-/// At least one of the two sides is one the join made: a face's own
-/// outline is its building's roof (MODEL-001 to MODEL-017). A strip no
-/// wider than `PIECE_EPS` is the join's rounding, not drawn: the lines
-/// where faces meet are found along it. Nor is a strip both of whose
-/// sides end on another roof or the host: there the lines side by side
-/// decide. But a strip between two upright faces facing each other (two
-/// walls, or a wall and the upright face under a raised dormer end) is a
-/// slot that is no roof: no roof meets either wall there, so it carries
-/// no abutment on either and nothing is carried over it.
+/// that the join left of it (MODEL-018): a strip of roof narrower than
+/// `DRAWN_EPS` is no roof and carries no lines. A strip is what lies
+/// between two sides of the outline of the pieces that face each other and
+/// run side by side within `DRAWN_EPS` of each other, as lines do
+/// (MODEL-018): each side taken as its whole side (the sides of its
+/// direction on the line through it, each on the other's line to
+/// `PIECE_EPS`, that touch), over the stretch the two whole sides share,
+/// longer than `DRAWN_EPS`, within `DRAWN_EPS` at both of its ends,
+/// measured in plan. A face that narrows to a corner is no strip: two sides
+/// that meet at an end of what they share at more than a degree bound a
+/// corner, however short they are. At least one of the two sides is one the
+/// join made: a face's own outline is its building's roof (MODEL-001 to
+/// MODEL-017). A strip no wider than `PIECE_EPS` is the join's rounding,
+/// not drawn: the lines where faces meet are found along it. Nor is a strip
+/// both of whose sides end on another roof or the host: there the lines
+/// side by side decide. But a strip between two upright faces facing each
+/// other (two walls, or a wall and the upright face under a raised dormer
+/// end) is a slot that is no roof: no roof meets either wall there, so it
+/// carries no abutment on either and nothing is carried over it.
 pub(super) fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Tag)]) -> Vec<Carry> {
     let out = outline_sides(pieces, marks);
     if out.iter().all(|s| s.own) {
@@ -464,21 +463,19 @@ pub(super) struct Carry {
 /// line between planes, a wall abutment) on one line in space that touch
 /// or overlap one another, from the faces on both of its sides, taken
 /// together, so that its name does not depend on how the join cut the
-/// faces into pieces (MATH-004 of own-core-40: the pieces of one valley
-/// falling 4.9 mm per metre were gutters where they were shorter than
-/// about 1 m; MATH-003 of own-core-41: a wall abutment rising 6 mm was
-/// level in pieces). Whether a group is level is asked of its two
-/// outermost points.
+/// faces into pieces (the pieces of one valley falling 4.9 mm per metre
+/// were gutters where they were shorter than about 1 m;: a wall abutment
+/// rising 6 mm was level in pieces). Whether a group is level is asked
+/// of its two outermost points.
 ///
 /// Two lines are on one line where each lies on the line through the
 /// other: the ends of each within `ON_LINE` of the other's line, touching
-/// within `PIECE_EPS` (MATH-003 of own-core-43). A piece a
-/// few tenths of a micrometre long at a corner lies on the lines on both
-/// sides of the corner, but they do not lie on its line, which points
-/// nowhere in particular: grouped through it, a level gutter and a valley
-/// leaving its end were one line, and 3.73 m of gutter was named a valley
-/// in one pose (MATH-001 of own-core-41). Such a piece takes no part in
-/// the grouping; it is named as the longest group it lies on.
+/// within `PIECE_EPS`. A piece a few tenths of a micrometre long at a
+/// corner lies on the lines on both sides of the corner, but they do not
+/// lie on its line, which points nowhere in particular: grouped through
+/// it, a level gutter and a valley leaving its end were one line, and
+/// 3.73 m of gutter was named a valley in one pose. Such a piece takes no
+/// part in the grouping; it is named as the longest group it lies on.
 pub(super) fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Named]) {
     /// How far off the line through another a line's ends may be for the
     /// two to lie on one line: a line between two planes is exact to
@@ -630,9 +627,8 @@ pub(super) fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Named]) {
         .collect();
     // A group that lies on a longer one without that one lying on it is
     // named as the longest such group: the whole group, both of its
-    // outermost points on that one's line (review own-core-47 MATH-003: a
-    // gutter with a piece 0.35 um long at the corner of a valley took the
-    // valley's name in one pose).
+    // outermost points on that one's line (a gutter with a piece 0.35 um
+    // long at the corner of a valley took the valley's name in one pose).
     let mut adopted: Vec<Option<(f64, bool)>> = vec![None; named.len()];
     for &(x, y) in &one_way {
         let (rx, ry) = (sets::root(&mut root, x), sets::root(&mut root, y));

@@ -299,10 +299,10 @@ fn above_roof_with(
     let Some((g, left)) = face else {
         return as_is();
     };
-    // The roof under the line is the roof beside it away from the
-    // dormer's face: a face that ends on the line is under it where it
-    // lies on that side, and never where it lies on the dormer's, whatever
-    // the rounding of a point on the line says (MATH-002 of own-core-39).
+    // The roof under the line is the roof beside it away from the dormer's
+    // face: a face that ends on the line is under it where it lies on that
+    // side, and never where it lies on the dormer's, whatever the rounding
+    // of a point on the line says.
     let away = if left { -off } else { off };
     let e = EndLine {
         a,
@@ -427,9 +427,9 @@ fn breaks_of(e: &EndLine<'_, '_>, reach_of: &[[f64; 4]]) -> (Vec<f64>, Vec<bool>
     // Where the line crosses a side of a face under it in plan, and where
     // a corner of such a face lies on it within the band beside it where
     // the roof under it is read: a face the join cut along the line has
-    // its corners there, where a crossing is a matter of rounding (review
-    // own-core-48 MATH-003: a stretch over another dormer's face was read
-    // on the house's plane in one pose).
+    // its corners there, where a crossing is a matter of rounding (a
+    // stretch over another dormer's face was read on the house's plane in
+    // one pose).
     let mut breaks = vec![0.0, 1.0];
     // Which faces of `under`, then of `bare`, come within `reach` of the
     // line in plan (by their bounds, read on the corners visited here):
@@ -498,7 +498,7 @@ fn breaks_of(e: &EndLine<'_, '_>, reach_of: &[[f64; 4]]) -> (Vec<f64>, Vec<bool>
             // Where the line passes a corner of the face, the crossing is
             // on the side within a length, not within a share of the side:
             // a short side was missed in one pose and found in another
-            // (harness seed 6133 of review own-core-43).
+            // (harness seed 6133).
             let slack = ALONG_EPS.max(MARKER_EPS / sd.len());
             if u > 0.0 && u < 1.0 && (-slack..=1.0 + slack).contains(&v) {
                 breaks.push(u);
@@ -510,8 +510,7 @@ fn breaks_of(e: &EndLine<'_, '_>, reach_of: &[[f64; 4]]) -> (Vec<f64>, Vec<bool>
         }
     }
     // Where the line passes through the plane of a face beside it, so that
-    // on each stretch every face lies wholly above or wholly below it
-    // (review own-core-51 MATH-005, decided).
+    // on each stretch every face lies wholly above or wholly below it.
     for (k, polygon, pl) in under.iter().chain(bare) {
         if *k == part {
             continue;
@@ -662,9 +661,8 @@ fn end_pieces(
 // times `SIDE_PROBE` beside it, in the run through `um`, every piece
 // of that face together (the join cuts a face into pieces by the
 // pose); not the projection of the whole face, which reaches where
-// another face lies beside the line (review own-core-53 MATH-001).
-// `of`: the faces and which of them come near the line (above); the
-// others lie nowhere beside it.
+// another face lies beside the line. `of`: the faces and which of
+// them come near the line (above); the others lie nowhere beside it.
 fn extent(
     e: &EndLine<'_, '_>,
     of: (&[Under<'_>], &[bool]),
@@ -776,11 +774,10 @@ fn over_by(e: &EndLine<'_, '_>, pl: &[f64; 3], u0: f64, u1: f64, ext: (f64, f64)
 // stretch where it lies below it or no more than `DRAWN_EPS` above it
 // at both its ends (the roof the end lies on); one that rises more
 // than `DRAWN_EPS` above it (another dormer's overhang or face over
-// it) is no roof under it (MODEL-020; review own-core-51 MATH-005,
-// decided: asked at the stretch's outermost points, never its middle).
-// At `far` times `SIDE_PROBE` beside the stretch from `u0` to `u1`:
-// `None` where nothing is there at all (a slot taken out), else the
-// plane read.
+// it) is no roof under it (MODEL-020; decided: asked at the stretch's
+// outermost points, never its middle). At `far` times `SIDE_PROBE`
+// beside the stretch from `u0` to `u1`: `None` where nothing is there
+// at all (a slot taken out), else the plane read.
 fn read(
     e: &EndLine<'_, '_>,
     nf: &NearFaces<'_>,
@@ -885,8 +882,8 @@ fn read(
 }
 
 // The roof under the end: beside it, or across a slot narrower than
-// `DRAWN_EPS` taken out beside it, the roof beyond (a slot is no roof,
-// review own-core-51 MATH-002); nothing where nothing is there.
+// `DRAWN_EPS` taken out beside it, the roof beyond (a slot is no
+// roof); nothing where nothing is there.
 fn plane_under(e: &EndLine<'_, '_>, nf: &NearFaces<'_>, u0: f64, u1: f64) -> Option<[f64; 3]> {
     use crate::predicates::DRAWN_EPS;
     let steps = (DRAWN_EPS / SIDE_PROBE / 5.0).ceil().max(1.0) as usize;
@@ -1010,13 +1007,12 @@ pub fn facing_ends_as_gutters(
     let eave = |l: &crate::Line| l.kind == K::Eave;
     // The dormers' ends named eaves, and those named gutters already (a
     // gutter the end makes over a slot: the eave across it is the same
-    // gutter, review own-core-51 MATH-004).
+    // gutter).
     let ends: Vec<usize> = (0..lines.len())
         .filter(|&i| lines[i].2 && matches!(lines[i].1.kind, K::Eave | K::Gutter))
         .collect();
     // Where `v` lies along `l` (0 to 1) and whether it is within `tol` of
-    // its line in plan and in height, as a slot is asked (MODEL-018;
-    // review own-core-51 GAP-MATH-001, decided).
+    // its line in plan and in height, as a slot is asked (MODEL-018).
     let along = |l: &crate::Line, v: [f64; 3]| {
         let d = [l.b[0] - l.a[0], l.b[1] - l.a[1], l.b[2] - l.a[2]];
         let l2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
@@ -1113,8 +1109,7 @@ pub fn facing_ends_as_gutters(
         }
     }
     // A gutter never has an eave on it, whatever the order the lines were
-    // named in (review own-core-53 MATH-002): an eave within `tol` of a
-    // gutter, as above, goes there.
+    // named in: an eave within `tol` of a gutter, as above, goes there.
     for j in 0..n {
         let (_, lj, _) = &lines[j];
         if !eave(lj) {

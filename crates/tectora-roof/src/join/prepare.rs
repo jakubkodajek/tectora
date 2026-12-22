@@ -195,8 +195,7 @@ pub(super) fn prepare(k: usize, b: &Building<'_>, above: Option<Plane>) -> Resul
     };
     // A dormer whose roof above its host, taken alone, is nowhere wider
     // than drawn (every face of it a strip narrower than `DRAWN_EPS`) has
-    // no roof as drawn: it takes nothing (MODEL-020; review own-core-48
-    // MATH-002 and GAP-MATH-004, decided).
+    // no roof as drawn: it takes nothing (MODEL-020).
     if part.above.is_some() && !has_roof_as_drawn(&part)? {
         for set in [&mut part.whole, &mut part.solid, &mut part.strip] {
             set.iter_mut().for_each(Vec::clear);
@@ -247,11 +246,10 @@ fn crosses(pa: &Part, fi: usize, pb: &Part, gi: usize) -> bool {
 /// of `pb` lies above it: of two dormers always, whether or not they cross
 /// and whatever the heights of their eaves (a dormer's overhang counts
 /// only where no roof of another dormer lies above it); of two buildings
-/// where they cross each other from eaves at one height (MODEL-018; review
-/// own-core-44 MATH-001, two dormers wall to wall with eaves a millimetre
-/// apart met only over their walls; review own-core-45 MATH-001 and
-/// GAP-MATH-001, decided: asked face pair by face pair whether they cross,
-/// a strip stopped in the air under the other dormer's ridge, an island of
+/// where they cross each other from eaves at one height (MODEL-018; two
+/// dormers wall to wall with eaves a millimetre apart met only over their
+/// walls; decided: asked face pair by face pair whether they cross, a
+/// strip stopped in the air under the other dormer's ridge, an island of
 /// overhang stayed beyond the gutter, and the roof jumped where two
 /// overhangs started to cross).
 pub(super) fn overhangs_meet(pa: &Part, fi: usize, pb: &Part, gi: usize) -> bool {

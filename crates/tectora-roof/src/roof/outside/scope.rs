@@ -17,12 +17,11 @@ pub(in crate::roof) fn direct_scope(groups: &[Group]) -> bool {
 /// whose eave line reaches the band's eave line (`MODEL-017`, in front of a
 /// gable: the band ends on the gable's wall line): at an inside corner the
 /// wall beside it has a lower eave and runs out in front of the wall to a
-/// gable with an overhang, in line with the wall and within its overhang
-/// (a gable-fronted bay under a higher eave). Where the gable's eave line
-/// lies inside the band the sweeps refuse such a roof; where it reaches the
+/// gable with an overhang, in line with the wall and within its overhang (a
+/// gable-fronted bay under a higher eave). Where the gable's eave line lies
+/// inside the band the sweeps refuse such a roof; where it reaches the
 /// band's eave line they carry the band on through the gable's Front, so
-/// `roof()` answers these from the definition too (math review
-/// own-core-57, MATH-001).
+/// `roof` answers these from the definition too.
 pub(in crate::roof) fn band_across_a_gable(groups: &[Group]) -> bool {
     let m = groups.len();
     let eave = |o: &Group| o.profile.first_knot().unwrap_or(f64::NAN);

@@ -162,7 +162,7 @@ pub(super) fn continued_in(mut lines: Vec<Line>) -> Vec<Line> {
 /// carry anywhere on their wall line: no piece outside, named
 /// (`MODEL-024`). A half-hip whose plane the walls' roof does not reach is
 /// roofed in front as a gable is, by the faces on its wall line, and is not
-/// named (math review own-core-57, MATH-002).
+/// named.
 pub(super) fn without_overhang(groups: &[Group], w: &Roof) -> Vec<usize> {
     let carries = carried(groups, w);
     let mut out: Vec<usize> = groups
@@ -697,8 +697,7 @@ pub(super) fn lines(
                 });
                 // A level bottom edge outside the walls is an eave also
                 // there: no upright face stands outside the walls
-                // (`MODEL-017`, decided 2026-12-21, math review own-core-57,
-                // GAP-1).
+                // (`MODEL-017`, decided 2026-12-21).
                 let level_foot = outside_walls && flat(zb - za, s1 - s0) && pf.g.dot(inward) > 0.0;
                 if let Some((_, o)) = higher
                     && !matches!(locate(&o.plan, here), Where::Inside)

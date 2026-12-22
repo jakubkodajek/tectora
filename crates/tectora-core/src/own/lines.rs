@@ -8,8 +8,8 @@ use crate::result::{RoofGeometry, RoofLine};
 /// The lines of `g` whole (`whole_roof_lines`), without a whole line no
 /// longer than `DRAWN_EPS` (with `SURFACE_EPS`): shorter than is drawn,
 /// it is no line of the roof, in any result of the own core (MODEL-025;
-/// review own-core-44 GAP-MATH-004 and own-core-45, decided: a hip roof
-/// 10.004 x 10 m kept a ridge of 4 mm alone and lost it with a chimney).
+/// decided: a hip roof 10.004 x 10 m kept a ridge of 4 mm alone and lost
+/// it with a chimney).
 pub(super) fn whole_and_drawn(g: &mut RoofGeometry) {
     g.lines = whole_roof_lines(std::mem::take(&mut g.lines));
     g.lines.retain(|l| {
@@ -17,21 +17,20 @@ pub(super) fn whole_and_drawn(g: &mut RoofGeometry) {
     });
 }
 
-/// The lines of one part's result whole: pieces of one code that lie on
-/// one straight line in space (within `PIECE_EPS`, the longer one's
-/// line) and share an end (within `PIECE_EPS`), or overlap with the one
-/// going on past the other's end, are one line, from the
-/// one's far end to the other's, measured along its longest piece,
-/// wherever the join parted them and whatever faces lie beside each piece
-/// (MODEL-025; review own-core-43 MATH-005 and MATH-007). The count of a
-/// code is then its straight lines; its length is unchanged but for the
-/// gaps of up to `PIECE_EPS` the join left between the pieces. A piece
-/// that lies wholly over another rather than going on from or past its
-/// end is not joined to it; joined to both through a third piece, the set is one line
-/// from its lowest to its highest end (a piece left doubled counts once).
-/// Each line stays where its first piece was in the list. The pieces are paired by a sweep of
-/// their runs in x, so the work grows with the pairs whose boxes meet, not
-/// with all pairs of lines.
+/// The lines of one part's result whole: pieces of one code that lie on one
+/// straight line in space (within `PIECE_EPS`, the longer one's line) and share
+/// an end (within `PIECE_EPS`), or overlap with the one going on past the
+/// other's end, are one line, from the one's far end to the other's, measured
+/// along its longest piece, wherever the join parted them and whatever faces
+/// lie beside each piece (MODEL-025). The count of a code is then its straight
+/// lines; its length is unchanged but for the gaps of up to `PIECE_EPS` the
+/// join left between the pieces. A piece that lies wholly over another rather
+/// than going on from or past its end is not joined to it; joined to both
+/// through a third piece, the set is one line from its lowest to its highest
+/// end (a piece left doubled counts once). Each line stays where its first
+/// piece was in the list. The pieces are paired by a sweep of their runs in x,
+/// so the work grows with the pairs whose boxes meet, not with all pairs of
+/// lines.
 pub(super) fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
     use tectora_roof::PIECE_EPS;
     use tectora_roof::predicates::POINT_EPS;
@@ -70,9 +69,9 @@ pub(super) fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
             return false;
         }
         let (lo, hi) = (ta.min(tb), ta.max(tb));
-        // From the end or overlapping it, and on past it (review
-        // own-core-45 MATH-002: pieces the join left overlapping by half
-        // a millimetre stayed two, by pose).
+        // From the end or overlapping it, and on past it (pieces the
+        // join left overlapping by half a millimetre stayed two, by
+        // pose).
         (lo - n).abs() <= PIECE_EPS
             || hi.abs() <= PIECE_EPS
             || (lo <= n + PIECE_EPS && hi > n + PIECE_EPS)
@@ -128,10 +127,9 @@ pub(super) fn whole_roof_lines(lines: Vec<RoofLine>) -> Vec<RoofLine> {
             }
         }
     }
-    // Of each set: its lowest end along its longest line and that end,
-    // its highest and that end (along its first line a piece square to the
-    // line and under a micrometre long would give it that piece's ends,
-    // MATH-005 of own-core-43).
+    // Of each set: its lowest end along its longest line and that end, its
+    // highest and that end (along its first line a piece square to the
+    // line and under a micrometre long would give it that piece's ends).
     type Span = (f64, [f64; 3], f64, [f64; 3]);
     let mut span: Vec<Option<Span>> = vec![None; n];
     for i in 0..n {

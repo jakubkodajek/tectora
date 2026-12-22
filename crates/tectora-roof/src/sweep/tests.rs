@@ -2,16 +2,16 @@ use crate::profile::Knot;
 
 use super::*;
 
-/// Math review own-core-46, MATH-005 (MODEL-011, MODEL-012): one face
-/// in `(s, z)` of a 45 degree plane, the rectangle `[0, 4] x [0, 3]`
-/// without the diamond `(2, 0)`, `(1.5, 1)`, `(2, 2)`, `(2.5, 1)`, which
-/// touches the bottom side at `(2, 0)`, made of five strips. By hand
-/// one face (pieces of one plane that lie side by side, the hole
-/// touching their outline in a point), plan `12 - 1 = 11` in `(s, z)`,
-/// area `11·√2` on the plane: from every order of the strips. Before,
-/// the outline closed where it first came back to its starting point,
-/// so started at `(2, 0)` it closed round the outside alone and the
-/// diamond came out as a second outline (area `13·√2`).
+/// Math, (MODEL-011, MODEL-012): one face in `(s, z)` of a 45 degree
+/// plane, the rectangle `[0, 4] x [0, 3]` without the diamond `(2, 0)`,
+/// `(1.5, 1)`, `(2, 2)`, `(2.5, 1)`, which touches the bottom side at
+/// `(2, 0)`, made of five strips. By hand one face (pieces of one plane
+/// that lie side by side, the hole touching their outline in a point),
+/// plan `12 - 1 = 11` in `(s, z)`, area `11·√2` on the plane: from every
+/// order of the strips. Before, the outline closed where it first came
+/// back to its starting point, so started at `(2, 0)` it closed round
+/// the outside alone and the diamond came out as a second outline (area
+/// `13·√2`).
 #[test]
 fn a_face_pinched_at_a_point_is_one_outline_from_every_strip_order() {
     let st = |z0: f64, z1: f64, a0: f64, b0: f64, a1: f64, b1: f64| Strip {

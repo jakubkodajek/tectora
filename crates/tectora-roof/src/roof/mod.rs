@@ -237,13 +237,12 @@ impl From<SweepError> for RoofError {
 /// The roof of `walls` (counter-clockwise, closed): the sweeps' roof, and
 /// where the sweeps refuse a roof in the scope of the direct construction
 /// for its geometry (`MODEL-017`, scope of the first switch), the roof from
-/// the definition; the sweeps' refusal where that is refused too. A
-/// refusal for the input, for the work bound or for any other reason
-/// stays as it is. Where an eave band carried past its wall's end crosses
-/// the wall line of a gable whose eave line reaches the band's eave line,
-/// the definition's roof also where the sweeps build one (they carry the
-/// band on through the gable's Front, MATH-001), theirs where the
-/// definition refuses it.
+/// the definition; the sweeps' refusal where that is refused too. A refusal
+/// for the input, for the work bound or for any other reason stays as it
+/// is. Where an eave band carried past its wall's end crosses the wall line
+/// of a gable whose eave line reaches the band's eave line, the
+/// definition's roof also where the sweeps build one (they carry the band
+/// on through the gable's Front), theirs where the definition refuses it.
 pub fn roof(walls: &[Wall]) -> Result<Roof, RoofError> {
     match roof_with(walls, Path::Sweep) {
         Ok(r) if band_across_a_gable(walls) => Ok(roof_with(walls, Path::Direct).unwrap_or(r)),

@@ -130,17 +130,16 @@ fn lying_on_each_other_with(
             }
             let (a, b) = (&lines[i], &lines[j]);
             // Every pair once: of two buildings, the first building's line
-            // as `a`; of one building (two dormers of one part, MATH-004
-            // of own-core-41), the first line.
+            // as `a`; of one building (two dormers of one part), the first
+            // line.
             if a.part > b.part || (a.part == b.part && i >= j) {
                 continue;
             }
             // Two eaves within `DRAWN_EPS` of each other over more than
-            // `DRAWN_EPS` are one line as drawn (review own-core-43
-            // GAP-MATH-002, decided); any other two within `SURFACE_EPS`.
-            // Within is no more than `DRAWN_EPS` and `SURFACE_EPS`, so two
-            // eaves drawn exactly `DRAWN_EPS` apart are one in every pose
-            // (GAP-MATH-001, decided).
+            // `DRAWN_EPS` are one line as drawn; any other two within
+            // `SURFACE_EPS`. Within is no more than `DRAWN_EPS` and
+            // `SURFACE_EPS`, so two eaves drawn exactly `DRAWN_EPS` apart
+            // are one in every pose.
             let eaves = a.line.kind == LineKind::Eave && b.line.kind == LineKind::Eave;
             // (Of those, what is left of a line beyond the other's end,
             // no more than `DRAWN_EPS`, goes with it.)
@@ -183,8 +182,8 @@ fn lying_on_each_other_with(
             } else if a.line.kind == b.line.kind || is_edge(a.line.kind) == is_edge(b.line.kind) {
                 // One line both have; of a left and a right verge the
                 // verge of the face with the larger built area, of two as
-                // large the lower face's (GAP-MATH-002 of own-core-41,
-                // decided); else of two kinds the one named first.
+                // large the lower face's; else of two kinds the one named
+                // first.
                 let verges = matches!(
                     (a.line.kind, b.line.kind),
                     (LineKind::VergeLeft, LineKind::VergeRight)
@@ -230,13 +229,12 @@ fn lying_on_each_other_with(
 
 /// Lines that lie on each other (within `SURFACE_EPS`), of any building
 /// and found either way, where `lying_on_each_other` and `once` have not
-/// made them one, are one line as built (MODEL-018; review own-core-43
-/// MATH-004 and GAP-MATH-002, decided): a line beside which a face it is a
-/// line of (`faces`) is not built goes where the other has all of its
-/// faces; of an edge of a roof and a line where two faces meet or a face
-/// ends on a wall, both with their faces, the edge goes, but an eave stays
-/// where the other roof goes on rising from it at another pitch (a level
-/// break, not a gutter). `of` goes with the lines.
+/// made them one, are one line as built (MODEL-018): a line beside which a
+/// face it is a line of (`faces`) is not built goes where the other has
+/// all of its faces; of an edge of a roof and a line where two faces meet
+/// or a face ends on a wall, both with their faces, the edge goes, but an
+/// eave stays where the other roof goes on rising from it at another pitch
+/// (a level break, not a gutter). `of` goes with the lines.
 pub(super) fn one_as_built(
     lines: Vec<JoinedLine>,
     of: Vec<(usize, Option<usize>)>,
@@ -287,7 +285,7 @@ pub(super) fn one_as_built(
                 continue;
             }
             // On each other; or an edge within `DRAWN_EPS` of a gutter,
-            // asked below (review own-core-48 MATH-007).
+            // asked below.
             let within = |x: &Line, y: &Line| overlap_within(x, y, DRAWN_EPS + SURFACE_EPS);
             let gutter = (is_edge(a.kind) && b.kind == LineKind::Gutter)
                 || (is_edge(b.kind) && a.kind == LineKind::Gutter);
@@ -346,12 +344,11 @@ pub(super) fn one_as_built(
 /// (`whole_lines`); over the stretch the two whole lines share, longer
 /// than `DRAWN_EPS`, they are one line if they are within `DRAWN_EPS` of
 /// each other at both of its ends (so everywhere on it), and two lines
-/// over all of it if not, whether they cross, meet at an end or neither
-/// (MATH-007 and GAP-MATH-001 of own-core-41, decided). Of the two the
-/// line of the kind named first in MODEL-010 stays, and of two of one
-/// kind the earlier building's. Returns the lines and, for every line
-/// that went with a face of its own, that face's building, the face and
-/// the strip in plan, convex and counter-clockwise.
+/// over all of it if not, whether they cross, meet at an end or neither.
+/// Of the two the line of the kind named first in MODEL-010 stays, and
+/// of two of one kind the earlier building's. Returns the lines and, for
+/// every line that went with a face of its own, that face's building,
+/// the face and the strip in plan, convex and counter-clockwise.
 pub(super) fn side_by_side(
     lines: Vec<JoinedLine>,
     of: &[(usize, Option<usize>)],
@@ -415,10 +412,10 @@ pub(super) fn side_by_side(
             // Lines of two buildings, and of one building a line its roof
             // has alone and one where a face of it ends on another (a
             // dormer's ridge and the gutter where its face meets the next
-            // dormer's, MATH-004 of own-core-41), may be one. Two lines a
-            // roof has alone are its own business, and two where its faces
-            // end on others bound a strip of its own roof (two dormer
-            // walls 3 mm apart): both stay (see MODEL-018).
+            // dormer's), may be one. Two lines a roof has alone are its
+            // own business, and two where its faces end on others bound a
+            // strip of its own roof (two dormer walls 3 mm apart): both
+            // stay (see MODEL-018).
             if !is_edge(a.line.kind)
                 && !is_edge(b.line.kind)
                 && (bi != bj || fi.is_some() != fj.is_some())
@@ -462,11 +459,11 @@ pub(super) fn side_by_side(
         };
         let ((ilo, ihi), (jlo, jhi)) = (extent(i), extent(j));
         let (clo, chi) = (ilo.max(jlo), ihi.min(jhi));
-        // Within `DRAWN_EPS` at both ends of the shared stretch, so
-        // all along it (both are straight): one line; else two. (Within:
-        // no more than it and `SURFACE_EPS`, GAP-MATH-001 of own-core-43.) Side by
-        // side over more than `DRAWN_EPS` (a line that short runs beside
-        // anything near it), or over any length lying on each other.
+        // Within `DRAWN_EPS` at both ends of the shared stretch, so all along
+        // it (both are straight): one line; else two. (Within: no more than it
+        // and `SURFACE_EPS`,.) Side by side over more than `DRAWN_EPS` (a line
+        // that short runs beside anything near it), or over any length lying on
+        // each other.
         let along_j = |s: f64| (s - sa) / (sb - sa);
         let far = |s: f64| from(li, at(lj, along_j(s))).1;
         let (far_lo, far_hi) = (far(clo), far(chi));
@@ -552,7 +549,7 @@ pub(super) fn side_by_side(
 /// for line `i` the lines `j > i` in order that a sweep in x would pair
 /// with it (sorted by where their runs start, each paired with those
 /// after it up to the first that starts more than `by` past its end),
-/// without holding every pair at once (CODE-001). A run with a NaN start
+/// without holding every pair at once. A run with a NaN start
 /// pairs as that sweep paired it: a negative NaN (first in the sweep)
 /// with every line; a positive NaN (last) with every NaN and with the
 /// lines whose sweep reaches the end.

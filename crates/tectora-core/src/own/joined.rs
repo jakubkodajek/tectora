@@ -2,9 +2,8 @@
 //! joined into one roof.
 
 // A difference counts as within a tolerance where it is no more than
-// the tolerance and `SURFACE_EPS` (MODEL-018, GAP-MATH-001 of
-// own-core-43, decided): typed to the tolerance, every pose answers
-// alike.
+// the tolerance and `SURFACE_EPS` (MODEL-018): typed to the
+// tolerance, every pose answers alike.
 use tectora_roof::predicates::{DRAWN_EPS, SURFACE_EPS};
 use tectora_roof::{
     Block, BlockKind, Building, FaceCut, Joined, Joiner, LineKind as K, Piece, Roof, RoofError, V2,
@@ -39,8 +38,8 @@ type Shares = std::collections::BTreeMap<(usize, usize), (f64, f64)>;
 // A face of a dormer that is narrower than drawn between its end on
 // the host and its other sides is not built (MODEL-018), and no line
 // runs where it ends; but its end is still the dormer's end as drawn,
-// under which the upright face stands (MODEL-020, review own-core-51
-// MATH-006): by dormer, the face and its ends on the host.
+// under which the upright face stands (MODEL-020): by dormer, the
+// face and its ends on the host.
 type Narrow = (usize, Vec<[f64; 3]>, Vec<([f64; 3], [f64; 3])>);
 
 /// Every dormer as the join takes it.
@@ -213,9 +212,9 @@ pub(super) fn generate_joined(project: &Project) -> Result<Vec<RoofGeometry>, Ow
     wall_and_dormer_findings(&s, &j, &mut out);
     // In the result a roof line is whole, wherever the join parted it
     // (MODEL-018, MODEL-025); a whole line no longer than `DRAWN_EPS`
-    // (with `SURFACE_EPS`) is no line of the roof as drawn (review
-    // own-core-44 GAP-MATH-004, decided): what the join leaves of a cut at
-    // the end of a line that went, there in one pose and not in another.
+    // (with `SURFACE_EPS`) is no line of the roof as drawn: what the join
+    // leaves of a cut at the end of a line that went, there in one pose
+    // and not in another.
     for g in &mut out {
         whole_and_drawn(g);
     }
@@ -356,16 +355,16 @@ fn dormer_host(
                 })
                 .flatten()
                 .unwrap_or(V2::new(0.0, 0.0));
-            // On a ridge, hip or valley: the probe on faces of more
-            // than one plane (on their border too, as below). Of those the
+            // On a ridge, hip or valley: the probe on faces of more than
+            // one plane (on their border too, as below). Of those the
             // plane the front faces down (its fall has the larger part
-            // along the front's outward square), so that where the
-            // job lies, and on which side of the line the probe falls
-            // by a fraction of a millimetre, decides nothing; a front
-            // that faces down none of them, or down two alike, stands
-            // on no one plane and is refused (MODEL-020; review
-            // own-core-46 GAP-MATH-003, decided: the harness job 87665
-            // took the north plane as drawn and the south one turned).
+            // along the front's outward square), so that where the job
+            // lies, and on which side of the line the probe falls by a
+            // fraction of a millimetre, decides nothing; a front that
+            // faces down none of them, or down two alike, stands on no one
+            // plane and is refused (MODEL-020; decided: the harness job
+            // 87665 took the north plane as drawn and the south one
+            // turned).
             let on_ridge = host_on_ridge(seed, into, bare);
             if let Some(None) = on_ridge {
                 return Err(OwnError::NotCovered(
@@ -703,11 +702,10 @@ fn dormer_footprint(
     // part below a piece the dormer took is in its
     // footprint, unless another face left there lies over
     // it. Decided point by point, by where the planes pass
-    // each other (MATH-002 of own-core-40: decided by a
-    // piece's middle against the host plane, a piece of a
-    // lower building hidden under the roof there and in the
-    // open beyond counted whole, or not at all, as the join
-    // had cut it).
+    // each other (decided by a piece's middle against the
+    // host plane, a piece of a lower building hidden under
+    // the roof there and in the open beyond counted whole,
+    // or not at all, as the join had cut it).
     let left: Vec<&[[f64; 3]]> = new.iter().chain(&over).copied().collect();
     let hidden: Vec<geo::MultiPolygon<f64>> = left.iter().map(|p| hidden_under(p, &gone)).collect();
     let hidden = hidden.iter().any(|h| !h.0.is_empty()).then(|| {
@@ -725,10 +723,10 @@ fn dormer_footprint(
                 });
         geo::BooleanOps::difference(&all, &seen)
     });
-    // The pieces before and after the cut share their
-    // sides only up to rounding: made seamless first, or
-    // the difference keeps slits along those sides that
-    // run round a piece the dormer left (MATH-002).
+    // The pieces before and after the cut share their sides
+    // only up to rounding: made seamless first, or the
+    // difference keeps slits along those sides that run
+    // round a piece the dormer left.
     let [gone, new, over] = seamless([gone, new, over]);
     let (gone, new, over) = (as_slices(&gone), as_slices(&new), as_slices(&over));
     // In one overlay, so that every corner is rounded
@@ -1133,7 +1131,7 @@ fn dormer_ends(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) {
     let mut raised_by = vec![0.0f64; project.dormers.len()];
     // A dormer's end lines on its host plane, whole: the join may part one
     // where other lines meet it, and the decisions below are taken for the
-    // whole line, wherever the join parted it (MATH-002 of own-core-39).
+    // whole line, wherever the join parted it.
     let mut on_host: Vec<(usize, tectora_roof::Line)> = Vec::new();
     // The other lines, and then the dormers' end lines as named, by part
     // (and whether it is an end line), paired before they are booked.
@@ -1152,8 +1150,7 @@ fn dormer_ends(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) {
             None => {
                 let mut line = l.line.clone();
                 // A ridge whose second face is not built is the highest
-                // edge of the one face it has: a shed top (MODEL-020,
-                // review own-core-51 GAP-MATH-004).
+                // edge of the one face it has: a shed top (MODEL-020).
                 if line.kind == K::Ridge
                     && narrow.iter().any(|(d, face, _)| {
                         parts.len() + d == l.part && by_face(face, line.a) && by_face(face, line.b)
@@ -1186,8 +1183,7 @@ fn dormer_ends(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) {
             // The finding is told and measured on the roof the end is
             // built over, where it stands above it over more than is
             // drawn: a stretch shorter than `DRAWN_EPS` is a stub of the
-            // join, there in one pose and gone in another (review
-            // own-core-43 MATH-006).
+            // join, there in one pose and gone in another.
             if h > 0.0 && line.length() > DRAWN_EPS + SURFACE_EPS {
                 raised_by[d] = raised_by[d].max(h);
                 raised.push((d, over));
@@ -1267,8 +1263,7 @@ fn roofs_under<'a>(
     let (dormer_parts, dormer_roofs, dormer_hosts) = (&ds.parts, &ds.roofs, &ds.hosts);
     // The roof a dormer's line may lie above: the roof as built, the
     // buildings' and the other dormers' faces where they are built (MODEL-020:
-    // nothing is read inside another dormer's solid or in a slot taken out,
-    // review own-core-51 MATH-002).
+    // nothing is read inside another dormer's solid or in a slot taken out).
     let under: Vec<Under<'_>> = with_dormers
         .pieces
         .iter()
@@ -1402,8 +1397,7 @@ fn narrow_raised(
 // goes to each dormer (with roof) for the part its own end, the dormer
 // taken alone above its own host, shares with the raised stretches
 // (within `DRAWN_EPS` in plan and height, over more than `DRAWN_EPS`):
-// the greatest height of the end over that part (MODEL-020, review
-// own-core-51 MATH-003).
+// the greatest height of the end over that part (MODEL-020).
 fn share_raised(
     ds: &Dormers,
     by_itself: &[(f64, f64)],
@@ -1774,10 +1768,9 @@ fn wall_and_dormer_findings(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometr
     }
     // A dormer no part of which, taken alone, lies above the plane it
     // stands on has no roof and does not vanish silently: the finding
-    // names it, with its width along its front (GAP-MATH-001 of
-    // own-core-40, decided). One that has roof alone but lies wholly
-    // under later dormers is no such dormer: its opening says what it
-    // took (MATH-002 of own-core-41).
+    // names it, with its width along its front. One that has roof
+    // alone but lies wholly under later dormers is no such dormer:
+    // its opening says what it took.
     for (d, dormer) in project.dormers.iter().enumerate() {
         let (Some(host), Some(&(above, _))) = (dormer_hosts.get(d), by_itself.get(d)) else {
             continue;

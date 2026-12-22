@@ -82,22 +82,21 @@ fn a_piece_shorter_than_a_micrometre_joins_no_two_lines_at_an_angle() {
     }
 }
 
-/// MODEL-025 (review own-core-43 MATH-005): a set of pieces is
-/// measured along its longest piece. Eaves (1,0,0)-(1,5e-7,0), a piece
-/// 0.5 µm long square to the line, then (0,0,0)-(1,0,0) and
-/// (1,0,0)-(2,0,0): by hand one line from (0,0,0) to (2,0,0), 2 m (the
-/// short piece lies within 0.5 µm of it). Measured along the first
-/// piece every end of the two others lies at 0 on it, and the line was
-/// MODEL-018, MODEL-012 (review own-core-51 MATH-001 follow-up; the
-/// harness job 28353, a verge of 6.3 mm crossing a raised end near its
-/// upright face was `WS` in one pose and a verge in another): a verge is
-/// against the upright face under a raised end only where it runs along
-/// it. The face under the end (0, 0, 6)-(1, 0, 6) stands down to z = 5.
-/// A verge from (0.498, -0.002, 5.5) to (0.502, 0.002, 5.504), 6.9 mm
-/// long and within 2 mm of the face at both ends but crossing it at 45
-/// degrees in plan, stays a verge; the same verge along the face, from
-/// (0.4, 0.001, 5.5) to (0.6, 0.001, 5.6), 1 mm from it and 0.4 to 0.5 m
-/// below its top, is a wall abutment over all of its 0.2236 m.
+/// MODEL-025: a set of pieces is measured along its longest piece. Eaves
+/// (1,0,0)-(1,5e-7,0), a piece 0.5 µm long square to the line, then
+/// (0,0,0)-(1,0,0) and (1,0,0)-(2,0,0): by hand one line from (0,0,0) to
+/// (2,0,0), 2 m (the short piece lies within 0.5 µm of it). Measured
+/// along the first piece every end of the two others lies at 0 on it,
+/// and the line was MODEL-018, MODEL-012 (follow-up; the harness job
+/// 28353, a verge of 6.3 mm crossing a raised end near its upright face
+/// was `WS` in one pose and a verge in another): a verge is against the
+/// upright face under a raised end only where it runs along it. The face
+/// under the end (0, 0, 6)-(1, 0, 6) stands down to z = 5. A verge from
+/// (0.498, -0.002, 5.5) to (0.502, 0.002, 5.504), 6.9 mm long and within
+/// 2 mm of the face at both ends but crossing it at 45 degrees in plan,
+/// stays a verge; the same verge along the face, from (0.4, 0.001, 5.5)
+/// to (0.6, 0.001, 5.6), 1 mm from it and 0.4 to 0.5 m below its top, is
+/// a wall abutment over all of its 0.2236 m.
 #[test]
 fn a_verge_crossing_a_raised_ends_face_is_not_against_it() {
     use tectora_roof::LineKind as K;
@@ -142,12 +141,12 @@ fn a_line_is_measured_along_its_longest_piece() {
     assert!((whole[0].length() - 2.0).abs() < 1e-9, "{whole:?}");
 }
 
-/// MODEL-025 (review own-core-43 MATH-007, seed 560): pieces of one
-/// line whose ends the join leaves micrometres apart are one line,
-/// within `PIECE_EPS`. Eaves (0,0,0)-(1,0,0) and (1.000002, 0.000002,
-/// 0)-(2, 0.000002, 0), their ends 2.8 µm apart and the second 2 µm off
-/// the first one's line: by hand one line from (0,0,0) to (2, 2e-6, 0),
-/// 2 m to a micrometre. Ends 1.26 µm apart were two lines in some poses.
+/// MODEL-025 (seed 560): pieces of one line whose ends the join leaves
+/// micrometres apart are one line, within `PIECE_EPS`. Eaves
+/// (0,0,0)-(1,0,0) and (1.000002, 0.000002, 0)-(2, 0.000002, 0), their
+/// ends 2.8 µm apart and the second 2 µm off the first one's line: by
+/// hand one line from (0,0,0) to (2, 2e-6, 0), 2 m to a micrometre. Ends
+/// 1.26 µm apart were two lines in some poses.
 #[test]
 fn pieces_of_a_line_micrometres_apart_are_one_line() {
     let eave = |a: [f64; 3], b: [f64; 3]| RoofLine::new(LineKind::Eave, a, b);
@@ -160,11 +159,11 @@ fn pieces_of_a_line_micrometres_apart_are_one_line() {
     assert!((whole[0].length() - 2.0).abs() < 1e-6, "{whole:?}");
 }
 
-/// MODEL-025 (review own-core-43 mutant O07): a piece that lies over
-/// another rather than going on from its end is not joined to it.
-/// Eaves (0,0,0)-(1,0,0) and (0,0,0)-(0.5,0,0): two lines, 1 m and
-/// 0.5 m (the second is a double the join left, not a piece of the
-/// first), not one line of 1 m.
+/// MODEL-025 (mutant O07): a piece that lies over another rather
+/// than going on from its end is not joined to it. Eaves
+/// (0,0,0)-(1,0,0) and (0,0,0)-(0.5,0,0): two lines, 1 m and 0.5 m
+/// (the second is a double the join left, not a piece of the first),
+/// not one line of 1 m.
 #[test]
 fn a_piece_lying_over_another_is_not_joined_to_it() {
     let eave = |a: [f64; 3], b: [f64; 3]| RoofLine::new(LineKind::Eave, a, b);
@@ -178,15 +177,15 @@ fn a_piece_lying_over_another_is_not_joined_to_it() {
     assert!((total - 1.5).abs() < 1e-12, "{whole:?}");
 }
 
-/// MODEL-025 (review own-core-45 MATH-002, the harness job 12886): a
-/// piece that overlaps another and goes on past its end is one line
-/// with it, from the one's far end to the other's. Eaves
-/// (0,0,0)-(1,0,0) and (0.9995,0.000007,0)-(1.003,0.000007,0), 7 µm
-/// beside its line and overlapping it by 0.5 mm: one line from x = 0
-/// to 1.003, 1.003 m long (by hand: the union of [0, 1] and
-/// [0.9995, 1.003]); not a line of 1 m and one of 3.5 mm, which the
-/// stub rule would then drop. The same with the pieces the other way
-/// round and in the other order.
+/// MODEL-025 (the harness job 12886): a piece that overlaps another
+/// and goes on past its end is one line with it, from the one's far
+/// end to the other's. Eaves (0,0,0)-(1,0,0) and
+/// (0.9995,0.000007,0)-(1.003,0.000007,0), 7 µm beside its line and
+/// overlapping it by 0.5 mm: one line from x = 0 to 1.003, 1.003 m
+/// long (by hand: the union of [0, 1] and [0.9995, 1.003]); not a
+/// line of 1 m and one of 3.5 mm, which the stub rule would then
+/// drop. The same with the pieces the other way round and in the
+/// other order.
 #[test]
 fn a_piece_overlapping_another_past_its_end_is_one_line_with_it() {
     let eave = |a: [f64; 3], b: [f64; 3]| RoofLine::new(LineKind::Eave, a, b);
@@ -202,12 +201,12 @@ fn a_piece_overlapping_another_past_its_end_is_one_line_with_it() {
     }
 }
 
-/// MATH-005, MODEL-025: a plan with many holes is cut into outlines
-/// without any, however many there are. A strip 201 × 1 m with 100
-/// holes 1 × 0.5 m in a row (one in every other metre) has
-/// 201 − 100 · 0.5 = 151 m² of plan: its outlines cover that and no
-/// more, in at least 101 pieces (one between each two holes). Before, a plan was cut no more than 64 deep and an outline
-/// with holes left was taken whole, holes filled.
+/// MODEL-025: a plan with many holes is cut into outlines without any, however
+/// many there are. A strip 201 × 1 m with 100 holes 1 × 0.5 m in a row (one in
+/// every other metre) has 201 − 100 · 0.5 = 151 m² of plan: its outlines cover
+/// that and no more, in at least 101 pieces (one between each two holes).
+/// Before, a plan was cut no more than 64 deep and an outline with holes left
+/// was taken whole, holes filled.
 #[test]
 fn a_plan_with_a_hundred_holes_is_cut_into_outlines_without_holes() {
     let ring = |pts: Vec<(f64, f64)>| geo::LineString::from(pts);
@@ -234,12 +233,11 @@ fn a_plan_with_a_hundred_holes_is_cut_into_outlines_without_holes() {
     assert!(outlines.len() >= 101, "{}", outlines.len());
 }
 
-/// MATH-001 (own-core-40), MODEL-025: a hole without area (three
-/// corners on one line, or off it by rounding: a slit where two
-/// buildings' lines meet) is no hole: the plan is the square
-/// 4 × 4 = 16 m² it was, less at most the slit's 2e-9 m², and is not
-/// refused. Before, the cut through the slit left it in one half and
-/// the plan was refused by name.
+/// MODEL-025: a hole without area (three corners on one line, or off
+/// it by rounding: a slit where two buildings' lines meet) is no
+/// hole: the plan is the square 4 × 4 = 16 m² it was, less at most
+/// the slit's 2e-9 m², and is not refused. Before, the cut through
+/// the slit left it in one half and the plan was refused by name.
 #[test]
 fn a_hole_without_area_is_no_hole_of_the_footprint() {
     let ring = |pts: Vec<(f64, f64)>| geo::LineString::from(pts);

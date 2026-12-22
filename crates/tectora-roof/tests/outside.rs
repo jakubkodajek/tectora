@@ -138,14 +138,13 @@ fn definition_gives(
 
 /// Generated plate 4/1/5132. Walls 9, 10 and 11 (`(4,9)-(4,8)`, `(4,8)-(3,8)`,
 /// `(3,8)-(0,8)`, eave 3, overhang 3) and the rest at 6 less their overhang.
-/// Every fall line of wall 10 with `x` in `[3, 4]` crosses the triangle
-/// `(4,8) (3,9) (4,9)`, where wall 9's plane `x + 2` lies above wall 10's
-/// `14 - y` with the same eave, so rule 1 fails there; but `[3, 4] x [9, 11]`
-/// (2.0 m² of plan) is one plane with wall 11's strip, walls 10 and 11 being
-/// one run, and the path along the run joins it. By hand: the kernel's
-/// 118.970716, which agrees with the definition at every grid point but this
-/// piece, plus `2.0·√2`: 121.799143 (math review own-core-50, section 1);
-/// roofed twice 0.375 as before.
+/// Every fall line of wall 10 with `x` in `[3, 4]` crosses the triangle `(4,8)
+/// (3,9) (4,9)`, where wall 9's plane `x + 2` lies above wall 10's `14 - y`
+/// with the same eave, so rule 1 fails there; but `[3, 4] x [9, 11]` (2.0 m²
+/// of plan) is one plane with wall 11's strip, walls 10 and 11 being one run,
+/// and the path along the run joins it. By hand: the kernel's 118.970716,
+/// which agrees with the definition at every grid point but this piece, plus
+/// `2.0·√2`: 121.799143 (section 1); roofed twice 0.375 as before.
 #[test]
 fn a_strip_cut_off_from_its_fall_lines_is_joined_along_its_run() {
     let pts = [
@@ -172,16 +171,15 @@ fn a_strip_cut_off_from_its_fall_lines_is_joined_along_its_run() {
 /// Generated plate 0/9/3340. Walls 0 and 1 (`(0,0)-(2,0)`, eave 4.5,
 /// overhang 1.5) are one run. Wall 1's plane `6 + y` lies under wall 2's
 /// `4 + x` (same eave) on the triangle `(2,0) (1,-1) (2,-1)` and in the
-/// Corner zone of walls 2 and 3 on `[1, 2] x [-1.01, -1]` (wall 3's overhang
-/// 0.01; wall 2's plane is the lower there but for a triangle of 0.00005
-/// m²), which cuts every fall line of wall 1 with `x` in `[1, 2]`. The
-/// piece beyond, about `[1, 2] x [-1.5, -1.01]`, is joined through wall
-/// 0's strip, where rule 1 holds. The definition's exact polygons give
-/// 132.223311 and roofed twice 0.015000 (math review own-core-52, decided
-/// 2026-12-21, overhang R7), the kernel's figures; the earlier hand figure
-/// 132.218590 / 0.01495 took the piece as 0.49 m² and missed the Corner
-/// zone of 0.01. The oracle's grid of 0.01 m reads 132.29 / 0.0149, within
-/// its 0.1 / 0.01.
+/// Corner zone of walls 2 and 3 on `[1, 2] x [-1.01, -1]` (wall 3's
+/// overhang 0.01; wall 2's plane is the lower there but for a triangle of
+/// 0.00005 m²), which cuts every fall line of wall 1 with `x` in `[1, 2]`.
+/// The piece beyond, about `[1, 2] x [-1.5, -1.01]`, is joined through
+/// wall 0's strip, where rule 1 holds. The definition's exact polygons
+/// give 132.223311 and roofed twice 0.015000 (decided 2026-12-21, overhang
+/// R7), the kernel's figures; the earlier hand figure 132.218590 / 0.01495
+/// took the piece as 0.49 m² and missed the Corner zone of 0.01. The
+/// oracle's grid of 0.01 m reads 132.29 / 0.0149, within its 0.1 / 0.01.
 #[test]
 fn a_piece_behind_a_corner_triangle_is_joined_through_the_wall_beside_it() {
     let pts = [
@@ -211,14 +209,14 @@ fn a_piece_behind_a_corner_triangle_is_joined_through_the_wall_beside_it() {
 /// same eave, lies above wall 5's from `x = 5 + y` over wall 4's strip and
 /// its corner piece round `(10.75, 5)` up to `x = 11.05`, so no fall line of
 /// wall 5 reaches the piece beyond, about `[11.05, 11.5] x [5, 6]`; the path
-/// through wall 6's strip joins it. Its edge `x = 11.05` from `y = 5` to
-/// 5.3 borders the triangle `(10.75,5) (11.05,5) (11.05,5.3)` where wall 3's
+/// through wall 6's strip joins it. Its edge `x = 11.05` from `y = 5` to 5.3
+/// borders the triangle `(10.75,5) (11.05,5) (11.05,5.3)` where wall 3's
 /// plane `16.75 - x` is the lower of walls 3 and 4 (the hip `y = x - 5.75`);
 /// wall 3's eave 5.7 is higher, so rule 1 holds for wall 5 under it, and the
 /// triangle, 0.045 m², is joined along that edge: roofed twice. By hand:
-/// step 1's roof, 149.263170 / 0.52 (math review own-core-50, section 1,
-/// which agrees with the definition at every grid point but the triangle),
-/// plus the triangle: `149.263170 + 0.045·√2` = 149.326810, twice 0.565.
+/// step 1's roof, 149.263170 / 0.52 (section 1, which agrees with the
+/// definition at every grid point but the triangle), plus the triangle:
+/// `149.263170 + 0.045·√2` = 149.326810, twice 0.565.
 #[test]
 fn a_piece_behind_a_neighbours_plane_is_joined_along_its_run() {
     let pts = [
@@ -470,10 +468,9 @@ fn plate_263_from_the_definition_has_the_decided_figures() {
 /// The run passed round an inside corner (`overhangs.rs`,
 /// `a_run_passed_round_an_inside_corner_comes_in_alike_from_every_start`)
 /// from the definition, from every start: 53.092053, 0.041750 roofed
-/// twice (math review own-core-50: the bay's west strip `[-1, 0.5] x
-/// [-0.5, 0]`, under it the wall of 0.5 on `(0.25,0) (0.5,0)
-/// (0.25,-0.25)`, the wall of 0.01 on 0.0025 and the house's west plane
-/// in the corner zone on 0.008).
+/// twice (the bay's west strip `[-1, 0.5] x [-0.5, 0]`, under it the wall
+/// of 0.5 on `(0.25,0) (0.5,0) (0.25,-0.25)`, the wall of 0.01 on 0.0025
+/// and the house's west plane in the corner zone on 0.008).
 #[test]
 fn a_run_passed_round_an_inside_corner_from_the_definition_from_every_start() {
     let pts = [
@@ -1991,16 +1988,16 @@ fn held(name: &str, input: &[tectora_roof::Wall], why: &str, swept: Option<&str>
     rep.finish(name);
 }
 
-/// Plate 4/1/265 (review own-core-54, MATH-005), which the sweep refuses
-/// ("the overhang of a higher eave has no plane"). The Front of
-/// `(6,3)-(6,4)` (overhang 3, plane `12 - x`, eave 3) is free under rule 1
-/// on the triangle `(6,3) (6,4) (7,4)`, joined to its wall, and on `(6.25,3)
-/// (7,3) (7,3.75)` with `[7, 9] x [3, 4]`, which meet the joined part only at
-/// `(7, 4)`: rule 2 drops them, and 2.5 m² of declared overhang have no roof
-/// (with the wall `(6,3)-(6,4)` 2 mm longer the neck is a side and the roof
-/// is 3.23 m² larger). The definition's roof, `103.670693` and `3.04625`
-/// twice, is not given: the definition leaves it undecided (`MODEL-017`,
-/// D3a), so `roof()` keeps the sweep's refusal, in every pose.
+/// Plate 4/1/265, which the sweep refuses ("the overhang of a higher eave
+/// has no plane"). The Front of `(6,3)-(6,4)` (overhang 3, plane `12 - x`,
+/// eave 3) is free under rule 1 on the triangle `(6,3) (6,4) (7,4)`, joined
+/// to its wall, and on `(6.25,3) (7,3) (7,3.75)` with `[7, 9] x [3, 4]`,
+/// which meet the joined part only at `(7, 4)`: rule 2 drops them, and 2.5
+/// m² of declared overhang have no roof (with the wall `(6,3)-(6,4)` 2 mm
+/// longer the neck is a side and the roof is 3.23 m² larger). The
+/// definition's roof, `103.670693` and `3.04625` twice, is not given: the
+/// definition leaves it undecided (`MODEL-017`, D3a), so `roof` keeps the
+/// sweep's refusal, in every pose.
 #[test]
 fn a_roof_whose_overhang_rule_2_leaves_bare_keeps_the_sweeps_refusal() {
     let pts = [
@@ -2047,13 +2044,13 @@ fn a_roof_whose_overhang_rule_2_leaves_bare_keeps_the_sweeps_refusal() {
     );
 }
 
-/// Mixed roof 2/22/3331 (review own-core-54, MATH-006), which the sweep
-/// refuses ("the overhang of a higher eave has no plane"): the plane of the
-/// east wing's south wall `(10,2)-(11.5,2)` (eave 4, overhang 2.5, 60
-/// degrees) is carried by the walls' roof on none of its wall line, yet the
-/// definition keeps a small triangle of its strip at `(10, -0.5)`. The
-/// definition leaves such a roof undecided (`MODEL-017`, D3b), so `roof()`
-/// keeps the sweep's refusal, in every pose.
+/// Mixed roof 2/22/3331, which the sweep refuses ("the overhang of a higher
+/// eave has no plane"): the plane of the east wing's south wall
+/// `(10,2)-(11.5,2)` (eave 4, overhang 2.5, 60 degrees) is carried by the
+/// walls' roof on none of its wall line, yet the definition keeps a small
+/// triangle of its strip at `(10, -0.5)`. The definition leaves such a roof
+/// undecided (`MODEL-017`, D3b), so `roof` keeps the sweep's refusal, in
+/// every pose.
 #[test]
 fn a_roof_with_a_plane_its_walls_do_not_carry_keeps_the_sweeps_refusal() {
     let (t30, t60) = (
@@ -2078,14 +2075,13 @@ fn a_roof_with_a_plane_its_walls_do_not_carry_keeps_the_sweeps_refusal() {
     );
 }
 
-/// Mixed roofs 2/21/1977 and 2/23/5186 (review own-core-54, MATH-006),
-/// which the sweep builds: from the definition the first has the north
-/// plane wrapping in front of the west wall `(0,8)-(0,6)` and ending square
-/// at the end of its run `y = 6`, with the strip of `(0,6)-(0,0)` beside it
-/// 1.07 m higher at `(0,6)`; the second roofs the whole strip of
-/// `(8,1)-(8,6)`, whose plane the walls' roof carries nowhere. The
-/// definition leaves both undecided (`MODEL-017`, D3b); `roof()` is the
-/// sweep's roof, in every pose.
+/// Mixed roofs 2/21/1977 and 2/23/5186, which the sweep builds: from the
+/// definition the first has the north plane wrapping in front of the west
+/// wall `(0,8)-(0,6)` and ending square at the end of its run `y = 6`, with
+/// the strip of `(0,6)-(0,0)` beside it 1.07 m higher at `(0,6)`; the
+/// second roofs the whole strip of `(8,1)-(8,6)`, whose plane the walls'
+/// roof carries nowhere. The definition leaves both undecided (`MODEL-017`,
+/// D3b); `roof` is the sweep's roof, in every pose.
 #[test]
 fn a_wrap_ending_square_with_a_step_or_an_uncarried_plane_is_left_to_the_sweep() {
     let t30 = 1.0 / 30f64.to_radians().tan();
@@ -2157,11 +2153,11 @@ fn one_roof_in_every_pose(name: &str, input: &[tectora_roof::Wall], hip: f64) {
     rep.finish(name);
 }
 
-/// Review own-core-55, CODE-001: two roofs the sweep refuses ("the overhang
-/// of a higher eave has no plane") on which two parallel walls not in line
-/// have one plane in space, and a band carried past the end of one of them
-/// lies over the walls' roof beside it. The lines are the same in every
-/// pose and hand.
+/// MODEL-017, MODEL-010: two roofs the sweep refuses ("the overhang of a higher
+/// eave has no plane") on which two parallel walls not in line have one
+/// plane in space, and a band carried past the end of one of them lies over
+/// the walls' roof beside it. The lines are the same in every pose and
+/// hand.
 ///
 /// First roof, 45 degrees on every wall, points `(0,0) (6.75,0) (6.75,6.25)
 /// (4.5,6.25) (4.5,6.75) (2.25,6.75) (2.25,6.25) (0,6.25)`, overhangs 0,
@@ -2220,10 +2216,10 @@ fn a_band_on_the_hip_of_a_plane_shared_by_two_parallel_walls_is_named_alike_in_e
     one_roof_in_every_pose("review 55 second", &b, 19.0 * 3f64.sqrt());
 }
 
-/// Review own-core-55: a plate with a bump whose eaves differ by `1e-9·i`
-/// fails the sweep's self-check; that refusal is not one for the geometry
-/// outside the walls, so `roof()` answers it as the sweep does, whatever
-/// the definition would give.
+/// MODEL-017: a plate with a bump whose eaves differ by `1e-9·i` fails the
+/// sweep's self-check; that refusal is not one for the geometry outside
+/// the walls, so `roof` answers it as the sweep does, whatever the
+/// definition would give.
 #[test]
 fn a_sweep_refusal_by_its_self_check_is_not_answered_from_the_definition() {
     let p = [
@@ -2608,14 +2604,14 @@ fn an_l_shaped_hip_roof_with_a_gable_fronted_bay_is_built_from_the_definition() 
 /// Lines: Hip four of `4.8·√3` (`19.2·√3 = 33.255376`); Valley two of
 /// `0.6·√3` (2.078461); Ridge `2 + 0.9 = 2.9`. Eave: the eave outline
 /// `4.8 + 2.8 + 9.6 + 11.6 + 9.6 = 38.4`, the bands' level ends on the
-/// gable's wall line `2 x 1.4` (`x` 4 to 5.4 at 4.4), each side's eave
-/// on its wall line under S's band, `2 x 0.4`, and the level lower side
-/// `x = 4` of each bay face's piece in front of the gable under S's end
-/// side, `y` -0.4 to -0.7, `2 x 0.3` (a level bottom edge outside the
-/// walls is an eave, GAP-1): 42.6. Verges each `(2 + 0.4)·√2 = 3.394113`
-/// (a bay face on the gable's eave line, and S's end side `x = 4` over the
-/// bay face's piece in front of the gable). WallValley: each bay face's
-/// edge `y = 0`, `x` 4 to 5.8, `1.8·√2`: `3.6·√2 = 5.091169`.
+/// gable's wall line `2 x 1.4` (`x` 4 to 5.4 at 4.4), each side's eave on
+/// its wall line under S's band, `2 x 0.4`, and the level lower side `x =
+/// 4` of each bay face's piece in front of the gable under S's end side,
+/// `y` -0.4 to -0.7, `2 x 0.3` (a level bottom edge outside the walls is
+/// an eave): 42.6. Verges each `(2 + 0.4)·√2 = 3.394113` (a bay face on
+/// the gable's eave line, and S's end side `x = 4` over the bay face's
+/// piece in front of the gable). WallValley: each bay face's edge `y =
+/// 0`, `x` 4 to 5.8, `1.8·√2`: `3.6·√2 = 5.091169`.
 #[test]
 fn a_gable_fronted_bay_whose_sides_have_no_overhang_is_built_from_the_definition() {
     let pts = [
@@ -2728,7 +2724,7 @@ fn none_without_overhang(
 /// a gable; `MODEL-024`): the plane of a half-hip whose height `H` is above
 /// the ridge is reached nowhere, so its Front is roofed as a gable's is, by
 /// the faces the walls' roof has on its wall line, and its overhang is not
-/// left out (math review own-core-57, MATH-002).
+/// left out.
 ///
 /// The house of `half_hips_from_the_definition_are_eave_walls_at_their_height`
 /// (`z_S = 3.5 + y`, `z_N = 9.5 - y`, ridge `y = 3` at 6.5) with half-hips at
@@ -2804,11 +2800,11 @@ fn a_half_hip_above_the_roof_from_the_definition_keeps_its_overhang() {
 }
 
 /// The roofs in front of a gable against the test oracle (`MODEL-017`, in
-/// front of a gable; math review own-core-57, MATH-005): on a grid of 0.1 m
-/// the surfaces `roof()` builds outside the walls are the oracle's, with
-/// `behind` (where a wall carries its plane just inside its wall line) in
-/// closed form from the walls alone, so the oracle's gable strips are asked
-/// independently of the kernel. The walls' roof of each, at 45 degrees:
+/// front of a gable): on a grid of 0.1 m the surfaces `roof` builds outside
+/// the walls are the oracle's, with `behind` (where a wall carries its
+/// plane just inside its wall line) in closed form from the walls alone, so
+/// the oracle's gable strips are asked independently of the kernel. The
+/// walls' roof of each, at 45 degrees:
 ///
 /// - the gable bay of
 ///   `a_gable_fronted_bay_under_a_higher_eave_is_built_from_the_definition`:
@@ -2914,9 +2910,8 @@ fn roofs_in_front_of_a_gable_agree_with_the_oracle() {
 /// A face of the walls' roof whose side on a gable's wall line is no
 /// longer than `DRAWN_EPS` does not go on as a piece of its own; at the
 /// gable's end, of the plane of the eave wall round that corner, it goes
-/// on into that wall's Corner piece (`MODEL-017`, in front of a gable;
-/// math review own-core-57, MATH-004: the strip was left bare and the
-/// ridge booked as two shed tops).
+/// on into that wall's Corner piece (`MODEL-017`, in front of a gable;:
+/// the strip was left bare and the ridge booked as two shed tops).
 ///
 /// The gable bay of
 /// `a_gable_fronted_bay_under_a_higher_eave_is_built_from_the_definition`
@@ -2968,13 +2963,13 @@ fn a_ridge_within_drawn_of_a_gables_end_from_the_definition_goes_on_in_front() {
 }
 
 /// A half-hip whose triangle lies wholly in its overhang is not decided
-/// (`MODEL-017`, undecided (b); math review own-core-57, MATH-003): on the
-/// house of `half_hips_from_the_definition_are_eave_walls_at_their_height`
-/// (`z_S = 3.5 + y`, ridge 6.5, overhang 0.5) with half-hips at
-/// `H = 6.25`, half an overhang below the ridge, the half-hip's plane is at
-/// `H + 0.5 = 6.75` on its wall line, above the walls' roof there, so its
-/// walls carry it on no stretch of their wall line, and the definition
-/// refuses the roof by name. `roof()` keeps the sweep's answer.
+/// (`MODEL-017`, undecided (b)): on the house of
+/// `half_hips_from_the_definition_are_eave_walls_at_their_height` (`z_S =
+/// 3.5 + y`, ridge 6.5, overhang 0.5) with half-hips at `H = 6.25`, half an
+/// overhang below the ridge, the half-hip's plane is at `H + 0.5 = 6.75` on
+/// its wall line, above the walls' roof there, so its walls carry it on no
+/// stretch of their wall line, and the definition refuses the roof by name.
+/// `roof` keeps the sweep's answer.
 #[test]
 fn a_half_hip_only_in_its_overhang_is_not_decided_by_the_definition() {
     let defs = [
@@ -3000,8 +2995,8 @@ fn a_half_hip_only_in_its_overhang_is_not_decided_by_the_definition() {
 /// The roof does not jump as a gable's eave line reaches the eave line of
 /// the band carried over the gable's walls' roof (`MODEL-017`, in front of
 /// a gable: the band ends on the gable's wall line whatever the gable's
-/// overhang; math review own-core-57, MATH-001: from `og = 0.4` the sweep
-/// built the band on through the gable's Front, 0.45 m² more for 0.1 mm).
+/// overhang;: from `og = 0.4` the sweep built the band on through the
+/// gable's Front, 0.45 m² more for 0.1 mm).
 ///
 /// The gable bay of
 /// `a_gable_fronted_bay_under_a_higher_eave_is_built_from_the_definition`
