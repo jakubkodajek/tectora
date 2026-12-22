@@ -432,14 +432,16 @@ pub fn calc_error_in(
             .find(|w| w.kind == WarningKind::GableInLine)
             .cloned()
     };
+    let mut v = json!({ "kind": e.kind });
+    // Why the own core gives no roof (`DEP-006`).
+    if let Some(reason) = e.reason {
+        v["reason"] = json!(reason);
+    }
     if let Some(w) = part
         .and_then(tectora_core::check::no_eave_wall)
         .or_else(in_line)
     {
-        let mut v = json!({ "kind": e.kind, "message": warning(&w)["message"] });
-        if let Some(reason) = e.reason {
-            v["reason"] = json!(reason);
-        }
+        v["message"] = warning(&w)["message"].clone();
         if !e.parts.is_empty() {
             v["failing_parts"] = json!(e.parts);
         }
@@ -472,7 +474,6 @@ pub fn calc_error_in(
     // The sentences add up: each says something the others do not
     // (review ERR-005: the second used to overwrite the first).
     let mut text = message.to_string();
-    let mut v = json!({ "kind": e.kind });
     // A tower's shaft is cut out like a chimney: name the tower, not a
     // chimney the job may not have (audit 2026-11-28 ERR-005).
     if !e.towers.is_empty() {
@@ -484,9 +485,8 @@ pub fn calc_error_in(
             );
         }
     }
-    // Why the own core gives no roof, and the walls at fault (`DEP-006`).
-    if let Some(reason) = e.reason {
-        v["reason"] = json!(reason);
+    // The walls at fault.
+    if e.reason.is_some() {
         if !e.edges.is_empty() {
             v["edges"] = json!(e.edges);
             let edges: Vec<String> = e.edges.iter().map(|i| i.to_string()).collect();

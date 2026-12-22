@@ -212,6 +212,7 @@ fn add_notices(geos: &mut [RoofGeometry], map: &Rd2Map, notices: &[Notice]) {
 
 /// Runs the core on an RD2 text.
 fn run_core(rd2: &str, flags: u32) -> Result<Outputs, Failure> {
+    crate::calc::count_port_run();
     let out = Run::new(flags).run(rd2.as_bytes()).map_err(classify)?;
     if out.code != 0 {
         // The fallback SOL of a wall chain that does not close: our

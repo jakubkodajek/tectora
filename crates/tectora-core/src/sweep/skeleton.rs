@@ -1109,6 +1109,7 @@ fn share_half_hips(part: &RoofPart) -> RoofPart {
 /// walls at their wall lines, and the two are combined
 /// ([`crate::sweep::raised::combine`]).
 pub fn generate(part: &RoofPart) -> RoofGeometry {
+    crate::calc::count_port_run();
     let input = part;
     let (part, map) = merge_collinear_walls(&share_half_hips(&snap_markers(part)));
     let raised = raised_edges(&part);

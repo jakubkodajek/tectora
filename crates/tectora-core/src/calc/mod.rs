@@ -33,6 +33,25 @@ pub fn core_runs() -> u64 {
     CORE_RUNS.with(std::cell::Cell::get)
 }
 
+thread_local! {
+    /// Runs of the port's core and of its sweep fallback on this thread,
+    /// for [`port_runs`].
+    static PORT_RUNS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times the port's core or its sweep fallback started on this
+/// thread: a test reads it before and after a calculation by
+/// [`Engine::Own`], which must start neither (`DEP-006`).
+#[doc(hidden)]
+pub fn port_runs() -> u64 {
+    PORT_RUNS.with(std::cell::Cell::get)
+}
+
+/// Counts one start of the port ([`port_runs`]).
+pub(crate) fn count_port_run() {
+    PORT_RUNS.with(|n| n.set(n.get() + 1));
+}
+
 /// A count of calculations the own core gave a roof for, shared by the
 /// thread that started a request and the threads [`on_the_engine_of_this_thread`]
 /// carries it to.

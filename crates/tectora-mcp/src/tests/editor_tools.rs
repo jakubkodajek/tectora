@@ -954,10 +954,7 @@ fn a_roof_that_cannot_be_calculated_is_not_stored_as_an_offer() {
                 .unwrap()
                 .extend(extra.as_object().unwrap().clone());
             let err = s.call_tool(tool, &args).unwrap_err();
-            assert!(
-                err.contains("cannot be calculated") || err.contains("no wall of this building"),
-                "{edit} {tool}: {err}"
-            );
+            assert!(err.contains("cannot be calculated"), "{edit} {tool}: {err}");
         }
         assert_eq!(s.store.load(&id).unwrap(), before, "{edit}");
     }

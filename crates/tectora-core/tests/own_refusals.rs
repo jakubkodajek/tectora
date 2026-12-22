@@ -6,7 +6,7 @@
 mod support;
 
 use support::*;
-use tectora_core::calc::{Engine, generate_project_with, wall_area_with};
+use tectora_core::calc::{Engine, generate_project_with, port_runs, wall_area_with};
 use tectora_core::check::WarningKind;
 use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
 use tectora_core::geom::Point2;
@@ -376,8 +376,8 @@ fn refused_dormers_are_named_on_their_own_buildings() {
 }
 
 /// Whatever the own core refuses, no roof and no wall area comes from the
-/// port: every geometry says the own core, and a job with a building
-/// without a roof has no wall area.
+/// port: neither its core nor its sweep fallback starts, every geometry says
+/// the own core, and a job with a building without a roof has no wall area.
 #[test]
 fn no_job_is_calculated_by_the_port_when_the_own_core_is_asked() {
     let mut dormers = job(vec![ridge_house(0.0)]);
@@ -389,6 +389,11 @@ fn no_job_is_calculated_by_the_port_when_the_own_core_is_asked() {
         ("lean", job(vec![leaning_past(1), house(40.0, 10.0)]), false),
         ("dormer", dormers, true),
     ] {
+        // The count does count the port's.
+        let before = port_runs();
+        generate_project_with(&p, Engine::Port);
+        assert!(port_runs() > before, "{name}: the port did not run");
+        let before = port_runs();
         let geos = own(&p);
         assert_eq!(geos.len(), p.parts.len(), "{name}");
         assert!(
@@ -400,6 +405,7 @@ fn no_job_is_calculated_by_the_port_when_the_own_core_is_asked() {
             has_area,
             "{name}"
         );
+        assert_eq!(port_runs(), before, "{name}: the port ran");
     }
     assert!(own(&Project::new("empty")).is_empty());
 }
