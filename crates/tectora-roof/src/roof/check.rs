@@ -44,6 +44,31 @@ pub(super) fn face_over(f: &Face, p: V2) -> Option<f64> {
     Some(c[2] + g.x * (p.x - c[0]) + g.y * (p.y - c[1]))
 }
 
+/// The plan box of a face, `2 * SURFACE_EPS` wider all round: a point off
+/// it is within `SURFACE_EPS` of none of the face's sides and [`face_over`]
+/// finds it inside none of them (no side straddles it, or it is left of all
+/// that do, an even number). Everywhere for a face with a number that is
+/// not finite.
+fn sample_box(f: &Face) -> [f64; 4] {
+    if f.polygon.iter().flatten().all(|v| v.is_finite()) {
+        let b = crate::geom::boxes::plan_box(&f.polygon);
+        let e = 2.0 * SURFACE_EPS;
+        [b[0] - e, b[1] - e, b[2] + e, b[3] + e]
+    } else {
+        [
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+            f64::INFINITY,
+            f64::INFINITY,
+        ]
+    }
+}
+
+/// Whether `p` is not off the box `b` (a point that is not finite is not).
+fn near_box(b: &[f64; 4], p: V2) -> bool {
+    !(p.x < b[0] || p.y < b[1] || p.x > b[2] || p.y > b[3])
+}
+
 /// The post-condition of a finished roof (MODEL-017): just inside an eave
 /// wall's own wall line, wherever its eave line is a side of the eave
 /// outline, no face is above that wall's own plane by more than
@@ -100,6 +125,8 @@ pub(super) fn above_its_wall_line(
             && both > POINT_EPS
             && p.u.left().dot(q.a - p.a).abs() <= both + POINT_EPS
     };
+    let boxes: Vec<[f64; 4]> = roof.faces.iter().map(sample_box).collect();
+    let near = |i: usize, p: V2| near_box(&boxes[i], p);
     let mut fails = Vec::new();
     for (g, w) in groups.iter().enumerate() {
         let len = (w.b - w.a).len();
@@ -155,12 +182,13 @@ pub(super) fn above_its_wall_line(
             let p = on + n * BESIDE_EPS;
             // A point on the edge of a face in plan is no sample: which side
             // it falls on is rounding.
-            let edge = roof.faces.iter().any(|f| {
+            let edge = roof.faces.iter().enumerate().any(|(fi, f)| {
                 let q = &f.polygon;
-                (0..q.len()).any(|i| {
-                    let (a, b) = (q[i], q[(i + 1) % q.len()]);
-                    segment_distance(p, V2::new(a[0], a[1]), V2::new(b[0], b[1])) <= SURFACE_EPS
-                })
+                near(fi, p)
+                    && (0..q.len()).any(|i| {
+                        let (a, b) = (q[i], q[(i + 1) % q.len()]);
+                        segment_distance(p, V2::new(a[0], a[1]), V2::new(b[0], b[1])) <= SURFACE_EPS
+                    })
             });
             if edge {
                 continue;
@@ -168,7 +196,9 @@ pub(super) fn above_its_wall_line(
             let over: Vec<(f64, usize)> = roof
                 .faces
                 .iter()
-                .filter_map(|f| face_over(f, p).map(|z| (z, f.wall)))
+                .enumerate()
+                .filter(|(i, _)| near(*i, p))
+                .filter_map(|(_, f)| face_over(f, p).map(|z| (z, f.wall)))
                 .collect();
             // Where two faces lie over the point, one is an overhang over a
             // lower roof: that is roof twice, and this bound is not asked.
@@ -260,4 +290,71 @@ pub(super) fn without(l: Line, cutters: &[&Line]) -> Vec<Line> {
         at = at.max(hi);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The box test of `above_its_wall_line` skips only what cannot count:
+    /// a sample off a face's `sample_box` is on no side of the face and in
+    /// it nowhere, for faces of every shape and size, the samples just
+    /// beyond the margin among them.
+    #[test]
+    fn a_sample_off_the_box_of_a_face_is_on_none_of_its_sides_and_in_none_of_it() {
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let (mut off, mut inside) = (0, 0);
+        for case in 0..400 {
+            let scale = [1e-3, 1.0, 1e3][case % 3];
+            let n = 3 + case % 9;
+            let (cx, cy) = (next() * scale * 50.0, next() * scale * 50.0);
+            let polygon: Vec<[f64; 3]> = (0..n)
+                .map(|k| {
+                    let a = std::f64::consts::TAU * (k as f64 + next() * 0.9) / n as f64;
+                    let r = scale * (0.2 + next());
+                    [cx + r * a.cos(), cy + r * a.sin(), next() * 10.0]
+                })
+                .collect();
+            let f = Face {
+                wall: 0,
+                segment: 1,
+                slope: 1.0,
+                polygon,
+                area: 0.0,
+            };
+            let b = sample_box(&f);
+            let q = &f.polygon;
+            let on_side = |p: V2| {
+                (0..q.len()).any(|i| {
+                    let (a, c) = (q[i], q[(i + 1) % q.len()]);
+                    segment_distance(p, V2::new(a[0], a[1]), V2::new(c[0], c[1])) <= SURFACE_EPS
+                })
+            };
+            for _ in 0..200 {
+                let d = [0.0, 1e-12, 1e-9, 1e-7, next() * scale][(next() * 5.0) as usize % 5];
+                let (u, v) = (next(), next());
+                let p = match (next() * 5.0) as usize {
+                    0 => V2::new(b[0] - d, b[1] + u * (b[3] - b[1])),
+                    1 => V2::new(b[2] + d, b[1] + u * (b[3] - b[1])),
+                    2 => V2::new(b[0] + u * (b[2] - b[0]), b[1] - d),
+                    3 => V2::new(b[0] + u * (b[2] - b[0]), b[3] + d),
+                    _ => V2::new(b[0] + u * (b[2] - b[0]), b[1] + v * (b[3] - b[1])),
+                };
+                if near_box(&b, p) {
+                    inside += usize::from(face_over(&f, p).is_some());
+                    continue;
+                }
+                off += 1;
+                assert!(face_over(&f, p).is_none(), "case {case}: {p:?} in {q:?}");
+                assert!(!on_side(p), "case {case}: {p:?} on {q:?}");
+            }
+        }
+        assert!(off > 40_000 && inside > 5_000, "{off} off, {inside} inside");
+    }
 }
