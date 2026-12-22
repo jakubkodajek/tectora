@@ -1824,7 +1824,8 @@ fn dormers_have_their_closed_form_area() {
 /// MODEL-019: a chimney or an opening whose outline crosses itself encloses
 /// no one area, so the job names it and the roof is the roof without it, by
 /// both cores. A 12 x 8 m hip roof at 35 degrees without overhang is
-/// 96/cos 35 m2. The outlines: a bow tie of two unequal lobes, and a square
+/// 96/cos 35 m2, a flat one 96 m2. The port, which would stop on such an
+/// outline or take nothing off unsaid, is not handed it (DEP-007). The outlines: a bow tie of two unequal lobes, and a square
 /// with a corner pulled out through the opposite side. The other object of
 /// the job, 1 x 1 m on the front plane, still takes its 1/cos 35 m2.
 #[test]
@@ -1867,6 +1868,20 @@ fn a_chimney_whose_outline_crosses_itself_is_named_and_cut_out_of_nothing() {
             for code in ["WV", "WH", "WS", "P", "OL", "OR", "OS"] {
                 assert_eq!(roof.line(code), 0.0, "{code}");
             }
+        }
+        // A flat roof is the outline, 12 x 8 m, with its four eaves only.
+        for hole in [false, true] {
+            let mut flat = hip.clone();
+            flat.flat_roof = true;
+            if hole {
+                flat.roof_openings.push(crossing.clone());
+            } else {
+                flat.chimneys.push(crossing.clone());
+            }
+            let roof = calc(&flat);
+            assert!((roof.area - 96.0).abs() < 1e-9, "flat: {}", roof.area);
+            assert_eq!(roof.geos[0].lines.len(), 4, "{:?}", roof.geos[0].lines);
+            assert!(roof.geos[0].openings.is_empty());
         }
         // Beside a sound object of the same kind.
         let mut both = hip.clone();

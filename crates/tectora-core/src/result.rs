@@ -317,6 +317,9 @@ pub struct WindowCut {
     pub face: usize,
     pub width: f64,
     pub height: f64,
+    /// What of it was taken off that face, m²: the whole of it, or by the
+    /// own core what lies on the face (MODEL-019).
+    pub taken: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Default)]

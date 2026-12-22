@@ -146,6 +146,7 @@ such a window is a typing error, and the price-sheet list books it whole
 - Oracle: `crates/tectora-core/tests/properties.rs::a_negative_face_area_always_carries_cut_exceeds_face`
 - Oracle: `crates/tectora-core/tests/check_cases.rs::a_window_larger_than_its_face_is_reported`
 - Oracle: `crates/tectora-core/tests/check_cases.rs::windows_larger_than_their_face_by_the_own_core_name_the_largest`
+- Oracle: `crates/tectora-core/tests/check_cases.rs::a_window_over_two_faces_of_one_plane_is_measured_by_its_own_face`
 
 ### GEO-006 Objects only remove area
 
@@ -307,7 +308,8 @@ a wrong roof. `sound` is never loosened to let a case through.
 ### DEP-003 The departures are a closed list
 
 All of them live in `calc::generate_valid`, `calc::departure`,
-`material_split` and `straighten`; the order they are tried in is the
+`material_split` and `straighten`, but `DEP-007`, which is in the cleaning
+of the input (`calc::cleaned`, `flat`); the order they are tried in is the
 code's, not restated here:
 
 | departure | when | marked by |
@@ -321,6 +323,7 @@ code's, not restated here:
 | building or dormer left out by the own core | proposed with `DEP-006`: the own core refuses it; the others keep the own core's roofs | the building's error `not_covered`; `DormerNotCalculated` |
 | material split | walls in line roofed as one plane keep their own materials | none: areas and lines unchanged |
 | straightening | centimetre-rounded turns of a building the core refuses | none: the unturned roof |
+| object left out | a chimney's or opening's outline crosses itself (`DEP-007`) | the problem `outline_crosses` |
 
 A new departure needs a rule here and Jakub's or Fable's dated decision.
 
@@ -434,3 +437,18 @@ none while a building has no roof.
 - Oracle: `crates/tectora-core/tests/own_left_out.rs::a_dormer_of_a_left_out_building_is_left_out_with_it`
 - Oracle: `crates/tectora-core/tests/own_left_out.rs::of_three_buildings_with_one_left_out_the_other_two_stay_joined_with_each_other`
 - Oracle: `crates/tectora-core/tests/own_left_out.rs::the_port_leaves_out_the_box_of_four_gables_as_before`
+
+### DEP-007 An object whose outline crosses itself is not handed to the port
+
+A chimney or roof opening whose outline crosses itself encloses no one area
+(`MODEL-019`). The port stops on some of them, and the job then has no roof,
+and on others takes nothing off without a word. Tectora leaves such an
+object out above the port, on a pitched and on a flat roof, and calculates
+the roof without it. It is marked by the job's problem `outline_crosses`,
+which names it. The port itself is unchanged, and so is its refusal of an
+outline with inward corners that does not cross itself.
+
+- Status: enforced
+- Kind: decision
+- Source: orchestrator decision 2026-12-22 (review own-core-76)
+- Oracle: `crates/tectora-core/tests/roof_cases.rs::a_chimney_whose_outline_crosses_itself_is_named_and_cut_out_of_nothing`

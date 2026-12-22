@@ -1579,10 +1579,16 @@ fn windows(s: &Scene<'_>, j: &Joins<'_>, face_of: &[usize], out: &mut [RoofGeome
             area: cut.area,
             plan_area: cut.area * cos,
         });
+        // The other pieces may be other faces of the same plane.
+        let taken = (cut.pieces.iter())
+            .filter(|&&(piece, _)| face_of[piece] == face_of[first])
+            .map(|&(_, area)| area)
+            .sum();
         geo.window_cuts.push(WindowCut {
             face: face_of[first],
             width: w.width,
             height: w.height,
+            taken,
         });
     }
 }

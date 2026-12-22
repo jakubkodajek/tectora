@@ -1661,10 +1661,8 @@ fn a_negative_face_area_always_carries_cut_exceeds_face() {
             for (i, g) in geos.iter().enumerate() {
                 // What the face would have with its windows taken whole.
                 let mut left: Vec<f64> = g.faces.iter().map(|f| f.area).collect();
-                let taken = (g.openings.iter())
-                    .filter(|o| o.kind == tectora_core::roof::OpeningKind::Window);
-                for (w, o) in g.window_cuts.iter().zip(taken) {
-                    left[w.face] += o.area - w.width * w.height;
+                for w in &g.window_cuts {
+                    left[w.face] += w.taken - w.width * w.height;
                 }
                 for (k, f) in g.faces.iter().enumerate() {
                     prop_assert!(
@@ -1699,16 +1697,19 @@ fn a_negative_face_area_always_carries_cut_exceeds_face() {
                 );
                 for w in warned {
                     prop_assert!((w.value - missing).abs() < 1e-9, "{w:?}, {missing}");
-                    prop_assert!(w.item.is_some_and(|k| k < p.windows.len()), "{w:?}");
-                    for (k, f) in g.faces.iter().enumerate() {
-                        prop_assert!(
-                            left[k] >= -OVERCUT_TOL
-                                || f.edge == usize::MAX
-                                || w.edges.contains(&f.edge),
-                            "part {i}: wall {} not named in {w:?}",
-                            f.edge
-                        );
-                    }
+                    // The walls of those faces and no others.
+                    let walls: std::collections::BTreeSet<usize> = (g.faces.iter().enumerate())
+                        .filter(|(k, f)| left[*k] < -OVERCUT_TOL && f.edge != usize::MAX)
+                        .map(|(_, f)| f.edge)
+                        .collect();
+                    prop_assert_eq!(&w.edges, &walls.into_iter().collect::<Vec<_>>());
+                    // The largest window booked on those faces.
+                    let largest = (g.window_cuts.iter())
+                        .filter(|c| left[c.face] < -OVERCUT_TOL)
+                        .map(|c| c.width * c.height)
+                        .fold(0.0, f64::max);
+                    let named = w.item.and_then(|k| p.windows.get(k));
+                    prop_assert_eq!(named.map(|w| w.width * w.height), Some(largest));
                 }
             }
             return Ok(());

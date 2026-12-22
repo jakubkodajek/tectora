@@ -351,6 +351,7 @@ pub(crate) fn apply_window(geos: &mut [RoofGeometry], w: &RoofWindow) {
             face: k,
             width: w.width,
             height: w.height,
+            taken: d,
         });
     }
 }

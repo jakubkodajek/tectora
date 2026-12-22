@@ -422,6 +422,55 @@ fn windows_over_their_face() {
     assert_eq!(w[0].1, Some(2));
 }
 
+/// GEO-005: a wing 4 m wide whose ridge runs over the house's ridge cuts the
+/// front plane in two faces, each 4 m of the eave. A window of 10 x 5 m
+/// reaching over both is larger than the face it is booked on by far, also
+/// where the other face takes its share.
+#[test]
+fn a_window_over_two_faces_of_one_plane_is_measured_by_its_own_face() {
+    support::by_engine(tectora_core::calc::Engine::Own, || {
+        let mut p = plain_gable();
+        p.parts.push(RoofPart {
+            height: None,
+            name: "wing".into(),
+            edges: vec![
+                edge(4.0, -4.0, 90.0, 3.0, 0.0),
+                edge(8.0, -4.0, 65.0, 3.0, 0.0),
+                edge(8.0, 4.0, 90.0, 3.0, 0.0),
+                edge(4.0, 4.0, 65.0, 3.0, 0.0),
+            ],
+        });
+        p.windows.push(tectora_core::model::RoofWindow {
+            x: 1.0,
+            y: 0.0,
+            width: 10.0,
+            height: 5.0,
+        });
+        let geos = generate_project(&p);
+        let g = &geos[0];
+        assert!(g.error.is_none(), "{:?}", g.error);
+        let front: Vec<usize> = (0..g.faces.len())
+            .filter(|&k| g.faces[k].edge == 0)
+            .collect();
+        assert_eq!(front.len(), 2, "{:?}", g.faces);
+        let face = &g.faces[g.window_cuts[0].face];
+        // The window alone cuts the face, so it has this much to give.
+        let gross = face.area + face.deducted;
+        // Up the slope y the wing's plane, 65 degrees from x = 4, is at the
+        // height of the house's plane at x = 4 + y tan 40/tan 65: a triangle
+        // comes to the 4 m wide strip of each side.
+        let (up, side) = (support::tan(40.0), support::tan(65.0));
+        let want = (4.0 * 4.0 + 4.0 * 4.0 * up / side / 2.0) / support::cos(40.0);
+        assert!((gross - want).abs() < 1e-6, "{gross} {want}");
+        let w: Vec<_> = (g.warnings.iter())
+            .filter(|w| w.kind == WarningKind::CutExceedsFace)
+            .collect();
+        assert_eq!(w.len(), 1, "{:?}", g.warnings);
+        assert!((w[0].value - (50.0 - want)).abs() < 1e-6, "{w:?}");
+        assert_eq!((&w[0].edges[..], w[0].item), (&[0][..], Some(0)));
+    });
+}
+
 #[test]
 fn a_window_that_fits_its_face_is_no_warning() {
     let mut p = plain_gable();
@@ -1668,6 +1717,10 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
     ),
     (
         "walls_in_line_with_the_same_eave_keep_their_planes_by_the_own_core",
+        "is by the own core already",
+    ),
+    (
+        "a_window_over_two_faces_of_one_plane_is_measured_by_its_own_face",
         "is by the own core already",
     ),
     (

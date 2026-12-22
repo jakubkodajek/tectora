@@ -216,15 +216,11 @@ pub(crate) fn windows_over_faces(
         if geo.calculated_by != crate::calc::Engine::Own || geo.error.is_some() {
             continue;
         }
-        // What of each window was taken off, listed in the windows' order.
-        let taken = (geo.openings.iter())
-            .filter(|o| o.kind == crate::result::OpeningKind::Window)
-            .map(|o| o.area);
         // What each face has left with its windows taken whole.
         let mut left: Vec<f64> = geo.faces.iter().map(|f| f.area).collect();
-        for (cut, taken) in geo.window_cuts.iter().zip(taken) {
+        for cut in &geo.window_cuts {
             if let Some(a) = left.get_mut(cut.face) {
-                *a -= cut.width * cut.height - taken;
+                *a -= cut.width * cut.height - cut.taken;
             }
         }
         let over = |k: usize| left.get(k).is_some_and(|a| *a < -OVERCUT_TOL);

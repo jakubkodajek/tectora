@@ -3100,9 +3100,9 @@ An object without plan area is no input for the roof.
 By the own core a chimney or an opening may have inward corners: it is cut
 out as drawn. The port refuses such an object and says so. One whose
 outline crosses itself, or has a corner on another of its sides, encloses
-no one area: by either core it is no input for the roof, the job names it
-(problem `outline_crosses`, chimney or opening and its index), and the roof
-is calculated without it.
+no one area: it is no input for the roof (for the port `DEP-007`), the job
+names it (problem `outline_crosses`, chimney or opening and its index), and
+the roof, pitched or flat, is calculated without it.
 
 A tower's shaft stands through the roofs as a chimney does: its plan
 outline (the tower's own outline as a convex polygon of the same area) is
