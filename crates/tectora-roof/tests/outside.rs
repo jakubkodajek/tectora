@@ -1023,6 +1023,54 @@ fn a_strip_against_a_higher_strip_in_line_from_the_definition_has_its_wall_valle
     );
 }
 
+/// The same two strips (`14 - x` with an overhang of 0.5, `14.5 - x` with
+/// 1.5): the step on `y = 3` is closed as inside the walls. In front of the
+/// walls (`x > 10`) the lower side is a wall valley to its eave line, `x =
+/// 10.5`, `0.5·√2`, and the higher side a verge to its own, `x = 11.5`,
+/// `1.5·√2` (`MODEL-017`), by the definition and by `roof()`.
+#[test]
+fn the_step_between_two_strips_in_line_is_a_wall_valley_under_the_higher_verge() {
+    let pts = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 3.0),
+        (10.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let defs = [
+        (eave(45.0, 3.5), 0.5),
+        (eave(45.0, 3.5), 0.5),
+        (eave(45.0, 3.0), 1.5),
+        (eave(45.0, 3.5), 0.5),
+        (eave(45.0, 3.5), 0.5),
+    ];
+    let built = tectora_roof::roof(&walls(&pts, &defs)).expect("a rectangle");
+    for (by, r) in [("direct", direct("step", &pts, &defs)), ("roof", built)] {
+        // The lines on `y = 3` in front of the walls, by kind.
+        let mut on: Vec<(tectora_roof::LineKind, f64)> = Vec::new();
+        for l in &r.lines {
+            let (a, b) = (l.a[0].min(l.b[0]), l.a[0].max(l.b[0]));
+            if (l.a[1] - 3.0).abs() < 1e-6 && (l.b[1] - 3.0).abs() < 1e-6 && b > 10.0 + 1e-6 {
+                let len = (b - a.max(10.0)) * 2f64.sqrt();
+                match on.iter_mut().find(|(k, _)| *k == l.kind) {
+                    Some((_, sum)) => *sum += len,
+                    None => on.push((l.kind, len)),
+                }
+            }
+        }
+        assert_eq!(on.len(), 2, "{by}: {on:?}");
+        for (kind, len) in on {
+            use tectora_roof::LineKind::{VergeLeft, VergeRight, WallValley};
+            let want = match kind {
+                WallValley => 0.5 * 2f64.sqrt(),
+                VergeLeft | VergeRight => 1.5 * 2f64.sqrt(),
+                other => panic!("{by}: {other:?} on the step"),
+            };
+            assert!((len - want).abs() < 1e-6, "{by}: {kind:?} {len}");
+        }
+    }
+}
+
 /// A bay `[3, 6] x [-1, 0]` on the south side whose front `(3,-1)-(6,-1)`
 /// has an overhang of 2.5 at 60 degrees (plane `4 + (y + 3.5)/tan 30°`):
 /// its west side's plane `4 + (x - 2.5)` (45 degrees, eave 4) and its east

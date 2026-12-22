@@ -695,13 +695,19 @@ an end (on the wall line of the wall whose top is lower, beside a notch)
 stands only where no band goes on over it; the top of an upright cheek that
 nothing lies over is the level lower end of the higher plane, an `Eave`
 (`MODEL-010`), and the lower plane's edge at the cheek's foot is a
-`WallValley`, cut where the two are level; so is a sloping side of a
-piece outside the walls under the edge of a higher piece that ends above
-it. A level bottom edge of a piece outside the walls is always an `Eave`,
-also under the edge or the end side of a higher piece: no upright face
-stands outside the walls (decided 2026-12-21, math review own-core-57,
-GAP-1: the lower edge of a bay side's piece in front of a gable, under the
-end side of the band above it, was booked as a wall valley). Where a plane ends on its level
+`WallValley`, cut where the two are level. Two pieces outside the walls
+that end on one line, one above the other, are closed by the upright of the
+step, as inside: the lower piece's sloping side is a `WallValley` as far as
+the higher piece's edge runs above it and a verge beyond; the higher side is
+a verge (math review own-core-65, GAP-1: a rectangle `10 x 6` whose east
+side is two walls in line, planes `14 - x` with an overhang of 0.5 and
+`14.5 - x` with one of 1.5, has on the line between them a `WallValley` of
+`0.5·√2` and the higher verge of `1.5·√2`). A level bottom edge of a piece
+outside the walls is always an `Eave`, for its own reason: water leaves a
+plane over its level lower edge, whatever stands beside it (decided
+2026-12-21, math review own-core-57, GAP-1: the lower edge of a bay side's
+piece in front of a gable, under the end side of the band above it, was
+booked as a wall valley). Where a plane ends on its level
 line with a plane that goes on beneath it the line is a `Valley`; a side is named by its own plane, whatever lies over
 it: the eave of a plane is its eave also where a higher overhang lies over
 it, and a sloping side that nothing goes on from is its verge also there
@@ -2487,6 +2493,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_higher_band_from_the_definition_goes_on_past_its_walls_end_over_the_lower_roof`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_higher_band_of_a_lower_eave_from_the_definition_goes_on_and_the_roof_below_ends`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_strip_against_a_higher_strip_in_line_from_the_definition_has_its_wall_valley`
+- Oracle: `crates/tectora-roof/tests/outside.rs::the_step_between_two_strips_in_line_is_a_wall_valley_under_the_higher_verge`
 - Oracle: `crates/tectora-roof/tests/outside.rs::overlapping_wraps_from_the_definition_give_the_lower_plane`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_front_beside_joined_wraps_from_the_definition_is_joined_across_their_hips`
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_inside_corner_of_two_pitches_is_not_built_from_the_definition`
