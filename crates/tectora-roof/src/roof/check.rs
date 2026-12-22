@@ -105,15 +105,43 @@ pub(super) fn above_its_wall_line(
     let loops: Vec<&Vec<V2>> = std::iter::once(&roof.outline)
         .chain(&roof.courtyards)
         .collect();
-    let on_outline = |q: V2| {
-        loops.iter().any(|l| {
+    let sides: Vec<(V2, V2)> = loops
+        .iter()
+        .flat_map(|l| {
             let k = l.len();
-            (0..k).any(|j| {
-                let (a, b) = (l[j], l[(j + 1) % k]);
-                !off_side(q, a, b) && segment_distance(q, a, b) <= SURFACE_EPS
-            })
+            (0..k).map(move |j| (l[j], l[(j + 1) % k]))
+        })
+        .collect();
+    // Of `sides`, those `near` holds.
+    let on_outline = |q: V2, near: &[usize]| {
+        near.iter().any(|&j| {
+            let (a, b) = sides[j];
+            !off_side(q, a, b) && segment_distance(q, a, b) <= SURFACE_EPS
         })
     };
+    // The box of the samples of a wall from `p` to `q`, a micrometre
+    // wider for their rounding; everywhere where a number is not finite.
+    let run = |p: V2, q: V2| {
+        let e = 1e-6;
+        let b = [
+            p.x.min(q.x) - e,
+            p.y.min(q.y) - e,
+            p.x.max(q.x) + e,
+            p.y.max(q.y) + e,
+        ];
+        if b.iter().all(|v| v.is_finite()) {
+            b
+        } else {
+            [
+                f64::NEG_INFINITY,
+                f64::NEG_INFINITY,
+                f64::INFINITY,
+                f64::INFINITY,
+            ]
+        }
+    };
+    let meets =
+        |a: &[f64; 4], b: &[f64; 4]| !(a[2] < b[0] || a[0] > b[2] || a[3] < b[1] || a[1] > b[3]);
     // The strip of group `k`: between its wall line and its eave line,
     // along it as far as the eave lines beside it.
     let strip = |k: usize, p: V2| {
@@ -185,20 +213,42 @@ pub(super) fn above_its_wall_line(
         crate::work::tick(m);
         let passed = passed_too && !passers(groups, g).is_empty();
         let k = 64;
+        let at = |j: usize| w.a + w.u * (DRAWN_EPS + (len - 2.0 * DRAWN_EPS) * j as f64 / k as f64);
+        // Only the sides and faces whose boxes the samples' box meets
+        // can be asked of the samples: off them a sample is off the box.
+        let back = run(at(0) - n * w.overhang, at(k) - n * w.overhang);
+        let near_sides: Vec<usize> = (0..sides.len())
+            .filter(|&j| {
+                let (a, b) = sides[j];
+                let e = 2.0 * SURFACE_EPS;
+                let side = [
+                    a.x.min(b.x) - e,
+                    a.y.min(b.y) - e,
+                    a.x.max(b.x) + e,
+                    a.y.max(b.y) + e,
+                ];
+                // (A side with a number that is not finite is asked.)
+                !side.iter().all(|v| v.is_finite()) || meets(&side, &back)
+            })
+            .collect();
+        let beside = run(at(0) + n * BESIDE_EPS, at(k) + n * BESIDE_EPS);
+        let near_faces: Vec<usize> = (0..roof.faces.len())
+            .filter(|&i| meets(&boxes[i], &beside))
+            .collect();
         for j in 0..=k {
             crate::work::tick(roof.faces.len());
             // Not within `DRAWN_EPS` of its ends: where a plane ends that
             // close to the corner it ends there as drawn.
             let t = DRAWN_EPS + (len - 2.0 * DRAWN_EPS) * j as f64 / k as f64;
             let on = w.a + w.u * t;
-            if !passed && !on_outline(on - n * w.overhang) {
+            if !passed && !on_outline(on - n * w.overhang, &near_sides) {
                 continue;
             }
             let p = on + n * BESIDE_EPS;
             // A point on the edge of a face in plan is no sample: which side
             // it falls on is rounding.
-            let edge = roof.faces.iter().enumerate().any(|(fi, f)| {
-                let q = &f.polygon;
+            let edge = near_faces.iter().any(|&fi| {
+                let q = &roof.faces[fi].polygon;
                 near(fi, p)
                     && (0..q.len()).any(|i| {
                         let (a, b) = (q[i], q[(i + 1) % q.len()]);
@@ -209,10 +259,9 @@ pub(super) fn above_its_wall_line(
             if edge {
                 continue;
             }
-            let mut over = roof
-                .faces
+            let mut over = near_faces
                 .iter()
-                .enumerate()
+                .map(|&i| (i, &roof.faces[i]))
                 .filter(|(i, _)| near(*i, p))
                 .filter_map(|(_, f)| face_over(f, p).map(|z| (z, f.wall)));
             // Where two faces lie over the point, one is an overhang over a
