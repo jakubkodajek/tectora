@@ -260,9 +260,8 @@ fn rate(f: &Frame, a: &Surface<'_>, b: &Surface<'_>, s: f64, t: f64) -> Goes {
 }
 
 /// The pieces in front of the gables, for each wall whether its Front is
-/// roofed by the faces on its wall line, and why the roof there is
-/// undecided where it is.
-type GableCells = (Vec<Cell>, Vec<bool>, Option<Refusal>);
+/// roofed by the faces on its wall line.
+type GableCells = (Vec<Cell>, Vec<bool>);
 
 /// The candidates in front of each gable with an overhang (`MODEL-017`, in
 /// front of a gable): every face of the walls' roof `w` with a side on the
@@ -276,19 +275,19 @@ type GableCells = (Vec<Cell>, Vec<bool>, Option<Refusal>);
 /// them with the eave of the wall whose plane they are. A gable with a
 /// half-hip between two outside corners is roofed so too, its own plane
 /// among the faces on its wall line. With them, for every wall, whether its
-/// Front is roofed by those faces, and the refusal where two lines cross in
-/// front of a gable.
+/// Front is roofed by those faces. Where two lines cross in front of a gable
+/// the definition leaves the roof undecided (`doubt`).
 pub(super) fn gable_cells(
     groups: &[Group],
     w: &Roof,
     runs: &[usize],
+    doubt: Doubt,
 ) -> Result<GableCells, RoofError> {
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
     let label = |g: &Group| w.lead.get(g.lead).copied().unwrap_or(g.lead);
     let on = |f: &Frame, p: V2| f.d(p).abs() <= POINT_EPS_X16;
     let m = groups.len();
     let mut by_faces = vec![false; m];
-    let mut crossing = false;
     let mut out: Vec<Cell> = Vec::new();
     for (i, g) in groups.iter().enumerate() {
         let v = g.overhang;
@@ -445,7 +444,7 @@ pub(super) fn gable_cells(
             Some(q) => q,
             None => {
                 let (q, crossed) = bent(groups, &frames, i, &chains)?;
-                crossing |= crossed;
+                doubt.known(crossed.then_some(Refusal::GableUndecided))?;
                 q
             }
         };
@@ -517,5 +516,5 @@ pub(super) fn gable_cells(
         by_faces[i] = true;
         out.append(&mut here);
     }
-    Ok((out, by_faces, crossing.then_some(Refusal::GableUndecided)))
+    Ok((out, by_faces))
 }

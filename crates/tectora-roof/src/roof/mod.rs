@@ -239,11 +239,7 @@ impl From<SweepError> for RoofError {
 /// direct construction (`MODEL-017`, scope) the roof of the definition where
 /// the definition decides it, everywhere else the sweeps'.
 pub fn roof(walls: &[Wall]) -> Result<Roof, RoofError> {
-    let sweep = || roof_with(walls, Path::Sweep);
-    match outside_out_of_scope(walls) {
-        Ok(None) => answer(roof_with(walls, Path::Direct), sweep),
-        _ => sweep(),
-    }
+    posed(walls, answered_from)
 }
 
 /// What [`roof`] gives for a roof in the scope of the definition: `direct`,
@@ -285,24 +281,18 @@ pub enum Path {
 /// two.
 pub fn roof_with(walls: &[Wall], path: Path) -> Result<Roof, RoofError> {
     match path {
-        Path::Sweep => Ok(posed(walls, |w| Ok((roof_from(w)?, None)))?.0),
-        Path::Undecided => Ok(posed(walls, direct_from)?.0),
-        Path::Direct => match posed(walls, direct_from)? {
-            (_, Some(why)) => Err(RoofError::NotCovered(why)),
-            (r, None) => Ok(r),
-        },
+        Path::Sweep => posed(walls, roof_from),
+        Path::Direct => posed(walls, |w| direct_from(w, outside::Doubt::Refuse)),
+        Path::Undecided => posed(walls, |w| direct_from(w, outside::Doubt::Build)),
     }
 }
-
-/// A roof, and why its definition leaves it undecided where it does.
-type Held = (Roof, Option<Refusal>);
 
 /// The roof `from` builds of `walls` from their canonical start, with the
 /// labels of the walls as drawn.
 fn posed(
     walls: &[Wall],
-    from: impl Fn(&[Wall]) -> Result<Held, RoofError>,
-) -> Result<Held, RoofError> {
+    from: impl Fn(&[Wall]) -> Result<Roof, RoofError>,
+) -> Result<Roof, RoofError> {
     // The sweep is run from a start fixed by the outline itself, so the
     // wall drawn first does not decide the roof (MODEL-017, one result in
     // every pose); the labels are then those of the walls as drawn.
@@ -313,7 +303,7 @@ fn posed(
     let n = walls.len();
     let mut turned = walls.to_vec();
     turned.rotate_left(k);
-    let (mut r, held) = from(&turned)?;
+    let mut r = from(&turned)?;
     let Ok((_, drawn)) = groups(walls) else {
         return Err(RoofError::Internal(
             "the walls group differently from another start",
@@ -338,7 +328,7 @@ fn posed(
         *w = label(*w);
     }
     r.without_overhang.sort_unstable();
-    Ok((r, held))
+    Ok(r)
 }
 
 /// A piece outside the walls: lead wall, profile segment, plan.

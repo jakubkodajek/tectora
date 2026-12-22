@@ -1807,6 +1807,55 @@ fn a_long_comb_from_the_definition_needs_about_the_sweeps_work() {
     );
 }
 
+/// MODEL-017 and MODEL-014 on roofs the definition leaves undecided. It
+/// stops as soon as it knows that: at a crossing in front of a gable, a band
+/// beside a valley or a piece left bare it takes fewer steps than the
+/// tentative roof built for tests, whose failure can then stand in for no
+/// reason. And one work meter runs over both constructions: the steps of
+/// `roof` are those of the definition and of the sweep together.
+#[test]
+fn an_undecided_roof_stops_the_definition_and_both_constructions_are_metered() {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use tectora_roof::testing::{Path, roof_with};
+    static N: AtomicU64 = AtomicU64::new(0);
+    fn charge(k: u64) {
+        N.fetch_add(k, Ordering::Relaxed);
+    }
+    let steps = |f: &dyn Fn() -> bool| {
+        N.store(0, Ordering::Relaxed);
+        let ok = tectora_roof::work::metered(charge, f);
+        (ok, N.load(Ordering::Relaxed))
+    };
+    let t30 = 1.0 / 30f64.to_radians().tan();
+    let bare = rows(&[
+        [0.0, 0.0, 2.0, 0.0, 0.5, 3.0, t30],
+        [2.0, 0.0, 10.0, 0.0, 0.8, 3.5, t30],
+        [10.0, 0.0, 10.0, 8.0, 1.5, 3.5, 1.0],
+        [10.0, 8.0, 0.0, 8.0, 0.5, 3.0, t30],
+        [0.0, 8.0, 0.0, 6.0, 2.5, 4.0, 1.0],
+        [0.0, 6.0, 0.0, 0.0, 2.5, 3.0, 1.0],
+    ]);
+    let crossing = walls(
+        &rect(10.0, 6.0),
+        &[
+            (common::gable(), 1.5),
+            (eave(60.0, 3.0), 0.01),
+            (eave(45.0, 3.5), 0.01),
+            (eave(45.0, 4.0), 0.8),
+        ],
+    );
+    for (name, input) in [("left bare", &bare), ("crossing", &crossing)] {
+        let (held, direct) = steps(&|| roof_with(input, Path::Direct).is_ok());
+        let (built, tentative) = steps(&|| roof_with(input, Path::Undecided).is_ok());
+        let (_, sweep) = steps(&|| roof_with(input, Path::Sweep).is_ok());
+        let (_, both) = steps(&|| tectora_roof::roof(input).is_ok());
+        assert!(!held && built, "{name}");
+        assert!(direct < tentative, "{name}: {direct} of {tentative}");
+        assert!(direct > 0 && sweep > 0, "{name}: {direct}, {sweep}");
+        assert_eq!(both, direct + sweep, "{name}");
+    }
+}
+
 /// Every pose of `ws`: as drawn, mirrored and turned by 37 degrees (and
 /// moved), each from every start wall.
 fn poses(ws: &[tectora_roof::Wall]) -> Vec<(String, Vec<tectora_roof::Wall>)> {

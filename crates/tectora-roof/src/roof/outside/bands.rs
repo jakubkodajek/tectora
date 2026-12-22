@@ -117,15 +117,16 @@ type Under<'a> = (&'a Plane, &'a Poly, (f64, f64));
 /// line, as far as their common hip; the band ends where it meets the roof
 /// below it (the valley), and that roof stays under it. Where such a plane
 /// stands behind the wall itself it goes on in front of the wall too, and
-/// the pieces `outside` there end where it is lower. With them, whether
-/// the definition leaves the roof undecided: where one of these planes
-/// adjoins the next behind the wall line in a valley.
+/// the pieces `outside` there end where it is lower. Where one of these
+/// planes adjoins the next behind the wall line in a valley the definition
+/// leaves the roof undecided (`doubt`).
 pub(super) fn carry_cells(
     groups: &[Group],
     w: &Roof,
     runs: &[usize],
     outside: &mut [Cell],
-) -> Result<(Vec<Cell>, Option<Refusal>), RoofError> {
+    doubt: Doubt,
+) -> Result<Vec<Cell>, RoofError> {
     let m = groups.len();
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
     let bs: Vec<Vec<Band>> = groups
@@ -135,7 +136,6 @@ pub(super) fn carry_cells(
         .collect();
     let below = below_faces(groups, w)?;
     let mut out: Vec<Cell> = Vec::new();
-    let mut held = None;
     let mut in_front: Vec<(usize, Plane, Vec<Poly>)> = Vec::new();
     for i in 0..m {
         let g = &groups[i];
@@ -195,7 +195,7 @@ pub(super) fn carry_cells(
                     continue;
                 }
                 if behind.iter().any(|b| b.valley) {
-                    held = Some(Refusal::NotCarried);
+                    doubt.known(Some(Refusal::NotCarried))?;
                 }
                 out.push(Cell {
                     g: o,
@@ -227,7 +227,7 @@ pub(super) fn carry_cells(
             }
         }
     }
-    Ok((out, held))
+    Ok(out)
 }
 
 /// The roof under the band past `end`: the faces of the walls' roof `below`

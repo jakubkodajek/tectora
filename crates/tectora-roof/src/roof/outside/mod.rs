@@ -15,8 +15,8 @@
 //! construction of `roof_from`.
 
 use super::{
-    Face, Group, Held, Line, LineKind, Part, Roof, RoofError, check, join_lines, joined_faces,
-    lying_on, one_as_drawn, one_in_space, one_plane_at_points, share_a_side, side_by_side, swept,
+    Face, Group, Line, LineKind, Part, Roof, RoofError, check, join_lines, joined_faces, lying_on,
+    one_as_drawn, one_in_space, one_plane_at_points, share_a_side, side_by_side, swept,
     without_seams, without_stretch,
 };
 use crate::Refusal;
@@ -77,10 +77,35 @@ fn mean(x: &Poly) -> V2 {
     sum * (1.0 / x.len().max(1) as f64)
 }
 
-/// The roof of an in-scope building from the definition, and why the
-/// definition leaves it undecided where it does ([`undecided_here`]).
-pub(super) fn roof_direct(groups: &[Group], lead: &[usize]) -> Result<Held, RoofError> {
-    let (w, pieces, carried, held) = built(groups, lead)?;
+/// What to do with a roof the definition leaves undecided.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Doubt {
+    /// Refuse it, by name, as soon as that is known: nothing more of the
+    /// roof is built, so that no failure of a figure that is never given
+    /// stands in for the reason.
+    Refuse,
+    /// Build it all the same (for tests).
+    Build,
+}
+
+impl Doubt {
+    /// `why` the roof is undecided, if it is: refused with it, or passed over.
+    fn known(self, why: Option<Refusal>) -> Result<(), RoofError> {
+        match (self, why) {
+            (Doubt::Refuse, Some(why)) => Err(RoofError::NotCovered(why)),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// The roof of an in-scope building from the definition; where the
+/// definition leaves it undecided ([`undecided_here`]), as `doubt` says.
+pub(super) fn roof_direct(
+    groups: &[Group],
+    lead: &[usize],
+    doubt: Doubt,
+) -> Result<Roof, RoofError> {
+    let (w, pieces, carried) = built(groups, lead, doubt)?;
     let label = |g: usize| {
         w.lead
             .get(groups[g].lead)
@@ -240,7 +265,7 @@ pub(super) fn roof_direct(groups: &[Group], lead: &[usize]) -> Result<Held, Roof
     );
     roof.lines = once_each(continued(join_lines(std::mem::take(&mut roof.lines))));
     without_seams(&mut roof);
-    Ok((check(roof, cover)?, held))
+    check(roof, cover)
 }
 
 #[cfg(test)]

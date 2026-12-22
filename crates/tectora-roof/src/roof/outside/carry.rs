@@ -117,29 +117,31 @@ pub(in crate::roof) fn pieces_of(
     groups: &[Group],
     lead: &[usize],
 ) -> Result<(Roof, Vec<Piece>), RoofError> {
-    let (w, pieces, _, _) = built(groups, lead)?;
+    let (w, pieces, _) = built(groups, lead, Doubt::Build)?;
     Ok((w, pieces))
 }
 
-pub(super) type Built = (Roof, Vec<Piece>, Vec<(Piece, f64)>, Option<Refusal>);
+pub(super) type Built = (Roof, Vec<Piece>, Vec<(Piece, f64)>);
 
 /// The walls' roof, the pieces outside the walls and the bands carried
 /// over the walls' roof and its continuation in front of a gable, with the
 /// eave of the wall whose band each is.
-pub(super) fn built(groups: &[Group], lead: &[usize]) -> Result<Built, RoofError> {
+pub(super) fn built(groups: &[Group], lead: &[usize], doubt: Doubt) -> Result<Built, RoofError> {
     let w = walls_roof(groups, lead)?;
     let runs = runs_of(groups);
-    let (gables, by_faces, crossing) = gable_cells(groups, &w, &runs)?;
+    let (gables, by_faces) = gable_cells(groups, &w, &runs, doubt)?;
     let mut cs = cells(groups, &runs, &by_faces);
     cs.extend(gables);
-    let (bands, beside_valley) = carry_cells(groups, &w, &runs, &mut cs)?;
+    let bands = carry_cells(groups, &w, &runs, &mut cs, doubt)?;
     cs.extend(bands);
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
     let carries = carried(groups, &w);
     let mut e = fixpoint(&cs, &frames, &carries)?;
-    let held = crossing.or(beside_valley).or(undecided_here(
-        groups, &cs, &frames, &carries, &runs, &by_faces, &e,
-    )?);
+    if doubt == Doubt::Refuse {
+        doubt.known(undecided_here(
+            groups, &cs, &frames, &carries, &runs, &by_faces, &e,
+        )?)?;
+    }
     // The carried bands, each part once where bands of one plane as drawn
     // are carried over it from both sides.
     let mut carried_out: Vec<(Piece, f64)> = Vec::new();
@@ -162,7 +164,7 @@ pub(super) fn built(groups: &[Group], lead: &[usize]) -> Result<Built, RoofError
             }
         }
     }
-    Ok((w, once_per_plane(&cs, e), carried_out, held))
+    Ok((w, once_per_plane(&cs, e), carried_out))
 }
 
 /// The kept pieces, where pieces of planes that are one as drawn lie over
