@@ -904,13 +904,26 @@ fn side_line(
     let level = flat(zb - za, s1 - s0);
     let level_foot = outside_walls && level && pf.g.dot(inward) > 0.0;
     // The verge of a roof whose gable ends there: on the gable's wall line
-    // or on its eave line.
-    let on_gable = groups.iter().any(|g| {
-        let off = |x: V2| g.u.cross(x - g.a);
+    // or on its eave line, along its Front and the Corner zones at its two
+    // ends, as far as the eave lines of the walls beside it. On the same
+    // line further on the gable ends nothing.
+    let n = groups.len();
+    let on_gable = (0..n).any(|i| {
+        let g = &groups[i];
+        let off = |g: &Group, x: V2| g.u.cross(x - g.a);
         !g.eave_wall
-            && [0.0, -g.overhang]
+            && [0.0, -g.overhang].iter().any(|d| {
+                [a, b]
+                    .iter()
+                    .all(|x| (off(g, *x) - d).abs() <= POINT_EPS_X16)
+            })
+            && [&groups[(i + n - 1) % n], &groups[(i + 1) % n]]
                 .iter()
-                .any(|d| [a, b].iter().all(|x| (off(*x) - d).abs() <= POINT_EPS_X16))
+                .all(|o| {
+                    [a, b]
+                        .iter()
+                        .all(|x| off(o, *x) >= -o.overhang - POINT_EPS_X16)
+                })
     });
     if let Some((_, o)) = higher
         && !((level || on_gable) && matches!(locate(&o.plan, here), Where::Inside))

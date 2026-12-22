@@ -741,8 +741,10 @@ whether that plane ends there or goes on over the piece, and a verge
 beyond (Fable decision 2026-12-22, OPEN-008; withdraws the sloping half of
 D2, by which 0/31/27 had `0.7·√2` more verge). So the sweep names it, and
 DACAD on R1_0787. Not so the verge of a roof in front of a gable, on the
-gable's wall line or its eave line: there the roof itself ends, and the
-side is its verge under whatever overhang it lies. A side is cut where
+gable's wall line or its eave line along its own Front and the Corner zones
+at its two ends: there the roof itself ends, and the side is its verge
+under whatever overhang it lies. On the same line further on the gable ends
+nothing (math review own-core-71, MATH-003). A side is cut where
 another face's edge crosses it, and named by what lies beside it along the
 whole of the stretch; a side that goes on straight in one plane is one
 line.
@@ -2486,6 +2488,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::the_notch_side_its_roof_closes_below_has_no_overhang_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::of_two_notch_sides_only_the_one_its_roof_closes_below_loses_its_overhang_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::the_plane_beside_a_step_lies_over_the_long_overhang_from_its_own_eave`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_gable_in_line_with_a_strips_end_elsewhere_does_not_make_it_a_verge`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::the_plane_of_a_narrow_bay_lies_over_both_strips_beside_it_from_its_own_eave`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_passed_wall_whose_step_has_no_length_where_its_line_reaches_it_comes_in_at_the_corner`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_passed_wall_still_upright_where_the_edges_beside_it_meet_in_line_waits_for_the_step`

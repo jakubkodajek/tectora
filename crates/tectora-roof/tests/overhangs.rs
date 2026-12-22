@@ -4961,6 +4961,55 @@ fn the_plane_beside_a_step_lies_over_the_long_overhang_from_its_own_eave() {
     }
 }
 
+/// The east side of 1/3/5799 above (the strip of `(10, 0)-(10, 0.25)` ends
+/// on `y = 0.25` under the bay's south strip, a wall valley from `x = 10.25`
+/// to 11.3, `1.05·√2`), on a house with a gabled wing `[1, 4]` at the south,
+/// six metres to the west, whose front wall or whose eave line (overhang
+/// 0.3, front on `y = 0.55`) is on that line prolonged. A gable ends its own
+/// roof, not that of a strip elsewhere (`MODEL-017`; math review
+/// own-core-71, MATH-003): the side stays a wall valley. The house's west
+/// wing and the wall at `y = 2` change nothing east of `x = 10`: there the
+/// planes are 1/3/5799's.
+#[test]
+fn a_gable_in_line_with_a_strips_end_elsewhere_does_not_make_it_a_verge() {
+    for (what, y) in [("its front", 0.25), ("its eave line", 0.55)] {
+        let pts = [
+            (0.0, 2.0),
+            (1.0, 2.0),
+            (1.0, y),
+            (4.0, y),
+            (4.0, 2.0),
+            (6.0, 2.0),
+            (6.0, 0.0),
+            (10.0, 0.0),
+            (10.0, 0.25),
+            (10.0, 0.5),
+            (11.0, 0.5),
+            (11.0, 1.5),
+            (10.0, 1.5),
+            (10.0, 6.0),
+            (0.0, 6.0),
+        ];
+        let over = [
+            0.2, 0.2, 0.3, 0.2, 0.2, 0.2, 0.5, 1.5, 0.5, 0.5, 0.3, 0.0, 0.5, 0.0, 0.01,
+        ];
+        let mut defs: Vec<_> = over.iter().map(|&o| (eave(45.0, 6.0 - o), o)).collect();
+        defs[2].0 = gable();
+        for (pose, r, f, _) in every_pose_of(&pts, &defs) {
+            let r = r.unwrap_or_else(|e| panic!("{what}, {pose}: {e:?}"));
+            let (pa, pb) = (f(11.3, 0.25), f(10.25, 0.25));
+            let (a, b) = ([pa.0, pa.1, 4.7], [pb.0, pb.1, 5.75]);
+            assert!(
+                covered(&r, WallValley, a, b),
+                "{what}, {pose}: no wall valley"
+            );
+            for verge in [VergeLeft, VergeRight, VergeOblique] {
+                assert!(!covered(&r, verge, a, b), "{what}, {pose}: {verge:?}");
+            }
+        }
+    }
+}
+
 /// Plate 1/1/2970: a bay `[6, 7] x [0.5, 1]` east of a house `[0, 6] x
 /// [0, 8]` whose east wall is in pieces, the first `(6, 0)-(6, 0.25)` with
 /// an overhang of 1.5 (eave 4.5), the next `(6, 0.25)-(6, 0.5)` with 0.5
