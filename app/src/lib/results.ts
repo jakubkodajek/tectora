@@ -148,49 +148,37 @@ export interface ObjectCounts {
   chimneys: number;
   holes: number;
   dormers: number;
-  /** Per kind, how many the core reported on no roof face (`*_off_roof`). */
+  /** Per kind, how many the core reported on no roof face. */
   off: { windows: number; chimneys: number; holes: number; dormers: number };
-  /** Dormers on the roof the calculation could not include (`dormer_not_calculated`), counted apart from `off` (audit r25 UX-2405). */
+  /** Per kind, how many are left out for a problem of their own, e.g. an outline that crosses itself (MODEL-019). */
+  leftOut: { windows: number; chimneys: number; holes: number };
+  /** Dormers on the roof the calculation could not include, counted apart from `off` (audit r25 UX-2405). */
   uncalculated: number;
 }
 
 /**
  * What the Results panel lists as on the roof: every object of the job but
- * the ones the core's warnings say lie on no roof face, which are counted
- * apart (audit 2026-11-23 UX-1503). From the core's warnings only; nothing
- * is judged from the plan here.
+ * the ones the core counts as off the roof or left out (`result.objects`),
+ * which are counted apart (audit 2026-11-23 UX-1503). Nothing is judged
+ * here; only an index the job no longer has (an older result) is dropped.
  */
 export function objectCounts(project: Project, result: CalcResult | null): ObjectCounts {
-  const off = { window: new Set<number>(), chimney: new Set<number>(), opening: new Set<number>(), dormer: new Set<number>() };
-  const uncalc = new Set<number>();
-  for (const p of result?.parts ?? []) {
-    for (const w of p.geometry.warnings ?? []) {
-      if (w.kind === "dormer_off_roof" && w.dormer !== undefined) off.dormer.add(w.dormer);
-      else if (w.kind === "dormer_not_calculated" && w.dormer !== undefined) uncalc.add(w.dormer);
-      else if ((w.kind === "window_off_roof" || w.kind === "chimney_off_roof" || w.kind === "opening_off_roof") && w.item !== undefined) {
-        off[w.kind.replace("_off_roof", "") as "window" | "chimney" | "opening"].add(w.item);
-      }
-    }
-  }
-  // Only indices the job has (a warning of an older result is not counted).
-  const within = (s: Set<number>, n: number) => [...s].filter((i) => i >= 0 && i < n).length;
-  const windows = project.windows ?? [];
-  const n = { chimneys: project.chimneys?.length ?? 0, holes: project.roof_openings?.length ?? 0, dormers: project.dormers?.length ?? 0 };
-  const o = {
-    windows: within(off.window, windows.length),
-    chimneys: within(off.chimney, n.chimneys),
-    holes: within(off.opening, n.holes),
-    dormers: within(off.dormer, n.dormers),
+  const kind = (key: "dormers" | "chimneys" | "windows" | "roof_openings") => {
+    const total = project[key]?.length ?? 0;
+    const within = (list?: number[]) => (list ?? []).filter((i) => i >= 0 && i < total);
+    const off = within(result?.objects?.[key]?.off_roof);
+    const out = within(result?.objects?.[key]?.left_out);
+    return { gone: new Set([...off, ...out]), on: total - off.length - out.length, off: off.length, out: out.length };
   };
-  // A dormer both off the roof and left out counts once, as off the roof.
-  const uncalculated = within(new Set([...uncalc].filter((i) => !off.dormer.has(i))), n.dormers);
+  const [d, c, w, h] = [kind("dormers"), kind("chimneys"), kind("windows"), kind("roof_openings")];
   return {
-    windows: windows.filter((_, i) => !off.window.has(i)),
-    chimneys: n.chimneys - o.chimneys,
-    holes: n.holes - o.holes,
-    dormers: n.dormers - o.dormers - uncalculated,
-    off: o,
-    uncalculated,
+    windows: (project.windows ?? []).filter((_, i) => !w.gone.has(i)),
+    chimneys: c.on,
+    holes: h.on,
+    dormers: d.on,
+    off: { windows: w.off, chimneys: c.off, holes: h.off, dormers: d.off },
+    leftOut: { windows: w.out, chimneys: c.out, holes: h.out },
+    uncalculated: d.out,
   };
 }
 

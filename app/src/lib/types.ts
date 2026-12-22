@@ -646,6 +646,14 @@ export interface Placements {
   windows: (Placement | null)[];
 }
 
+/** The objects of one kind, each on the roof, on no face or not calculated (core `quantities::KindCount`). */
+export interface KindCount {
+  total: number;
+  on_roof: number;
+  off_roof: number[];
+  left_out: number[];
+}
+
 export interface CalcResult {
   parts: {
     name: string;
@@ -672,6 +680,8 @@ export interface CalcResult {
   /** The O and W rows' totals from the core (`quantities::line_group_totals`): the sum of their codes' rounded totals, else the rounded verge / abutment total (r24 ARCH-2304). */
   code_groups?: { O: number; W: number };
   problems: Problem[];
+  /** The objects on the roof, off it and left out, by index (core `quantities::object_counts`). */
+  objects?: Record<"dormers" | "chimneys" | "windows" | "roof_openings", KindCount>;
   /** Each object's distances on its roof face (core `edit::position`), by index; null off the roof. */
   placements?: Placements;
   /** Every roof line's heights, slope and faces, part by part in line order. */

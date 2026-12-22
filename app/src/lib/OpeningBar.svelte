@@ -225,7 +225,7 @@
     {#if chimney}
       {#if !box}<p class="obj-note" role="status">{t("opening.noArea")}</p>
       {:else if chimney.corners.length !== 4}<p class="obj-note info" role="status">{t("opening.polygon", { n: chimney.corners.length })}</p>{/if}
-      {#if sel && outlineCrosses(result, sel.kind, sel.index)}<p class="obj-note" role="status">{t("prob.outline_crosses")}</p>
+      {#if sel && outlineCrosses(result, sel.kind, sel.index)}<p class="obj-note" role="status">{t(sel.kind === "hole" ? "prob.item.opening" : "prob.item.chimney", { n: sel.index + 1 })}: {t("prob.outline_crosses")}</p>
       {:else if !isConvex(chimney.corners)}<p class="obj-note" role="status">{t("opening.nonConvex")}</p>{/if}
       {#if above && above.up < 0}<p class="obj-note" role="status" data-testid="object-top-below">{t("opening.topBelow")}</p>{/if}
     {/if}

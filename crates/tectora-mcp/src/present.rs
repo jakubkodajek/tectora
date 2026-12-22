@@ -17,41 +17,19 @@ pub(crate) fn round(v: f64, digits: i32) -> f64 {
     (v * f).round() / f + 0.0
 }
 
-/// The objects on and off the roof by kind, as the Results panel counts
-/// them (from the core's `*_off_roof` warnings and `dormer_not_calculated`): `{total, on_roof,
-/// off_roof: [indices]}` per kind.
+/// The objects on and off the roof by kind, as the Results panel counts them
+/// ([`tectora_core::quantities::object_counts`]): `{total, on_roof, off_roof:
+/// [indices], left_out: [indices]}`. A dormer the calculation left out is
+/// listed as off the roof too (audit r22 HUNT-2101).
 pub(crate) fn object_counts(
     p: &tectora_core::Project,
     geos: &[tectora_core::roof::RoofGeometry],
 ) -> Value {
-    use std::collections::BTreeSet;
-    use tectora_core::check::WarningKind as K;
-    let mut off: [BTreeSet<usize>; 4] = Default::default();
-    for w in geos.iter().flat_map(|g| &g.warnings) {
-        let (slot, i) = match w.kind {
-            // A dormer left out of the result is off it too, as the
-            // Results panel counts it (audit r22 HUNT-2101).
-            K::DormerOffRoof | K::DormerNotCalculated => (0, w.dormer),
-            K::ChimneyOffRoof => (1, w.item),
-            K::WindowOffRoof => (2, w.item),
-            K::OpeningOffRoof => (3, w.item),
-            _ => continue,
-        };
-        if let Some(i) = i {
-            off[slot].insert(i);
-        }
-    }
-    let counts = [
-        p.dormers.len(),
-        p.chimneys.len(),
-        p.windows.len(),
-        p.roof_openings.len(),
-    ];
-    let row = |k: usize| {
-        let o: Vec<usize> = off[k].iter().copied().filter(|&i| i < counts[k]).collect();
-        json!({ "total": counts[k], "on_roof": counts[k] - o.len(), "off_roof": o })
-    };
-    json!({ "dormers": row(0), "chimneys": row(1), "windows": row(2), "roof_openings": row(3) })
+    let mut counts = tectora_core::quantities::object_counts(p, geos);
+    let d = &mut counts.dormers;
+    d.off_roof.extend(&d.left_out);
+    d.off_roof.sort_unstable();
+    json!(counts)
 }
 
 /// Every object's placement (`edit::position`) merged with its facts

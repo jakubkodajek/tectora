@@ -71,8 +71,9 @@ pub struct LineDetail {
 /// O(lines · faces · vertices).
 pub fn line_details_of(project: &Project, geos: &[RoofGeometry]) -> Vec<LineDetail> {
     let mut out = Vec::new();
+    let cut = cut_outlines(project);
     for (pi, geo) in geos.iter().enumerate() {
-        let counted = counted_lengths(project, geo);
+        let counted = counted_lengths(project, &cut, geo);
         for (li, l) in geo.lines.iter().enumerate() {
             let (dx, dy, dz) = (l.b[0] - l.a[0], l.b[1] - l.a[1], l.b[2] - l.a[2]);
             let plan = dx.hypot(dy);
@@ -203,25 +204,36 @@ pub fn tower_line_details(project: &Project) -> Vec<TowerLineDetail> {
     out
 }
 
-/// The length each line of `geo` counts with in the results. The core
+/// The outlines of the chimneys and openings of `project` that are cut out
+/// of its roofs, for [`counted_lengths`]: once for a job, since telling an
+/// outline that crosses itself (left out, MODEL-019) takes a time that grows
+/// with the square of its corners.
+pub(crate) fn cut_outlines(project: &Project) -> Vec<&[Point2]> {
+    (project.chimneys.iter())
+        .chain(&project.roof_openings)
+        .filter(|c| !c.crosses())
+        .map(|c| &c.corners[..])
+        .collect()
+}
+
+/// The length each line of `geo` counts with in the results, with the
+/// [`cut_outlines`] of its job. The core
 /// takes the parts of lines on or under chimneys, openings and dormers off
 /// per code (`minus_lines`), not per line: each code's total is shared out
 /// over that code's lines by how much of each lies on or under those
 /// objects in plan, so the lines of a code add up to the results exactly.
 /// What lies on no line of its code (a dormer on the wall line, its eave
 /// on the overhang) comes off the lines of that code nearest an object.
-pub(crate) fn counted_lengths(project: &Project, geo: &RoofGeometry) -> Vec<f64> {
+pub(crate) fn counted_lengths(
+    project: &Project,
+    cut: &[&[Point2]],
+    geo: &RoofGeometry,
+) -> Vec<f64> {
     let mut out: Vec<f64> = geo.lines.iter().map(|l| l.length()).collect();
     if geo.minus_lines.is_empty() {
         return out;
     }
-    let objects: Vec<Vec<Point2>> = project
-        .chimneys
-        .iter()
-        .chain(&project.roof_openings)
-        // Left out of the roof (MODEL-019).
-        .filter(|c| !c.crosses())
-        .map(|c| c.corners.clone())
+    let objects: Vec<Vec<Point2>> = (cut.iter().map(|c| c.to_vec()))
         .chain(geo.footprints.iter().cloned())
         // A tower's shaft, cut out of the roof like a chimney
         // (`calc::with_tower_shafts`, audit MATH-013).

@@ -76,7 +76,7 @@
   const shafts = $derived(towersOnRoof(result));
   const hasObjects = $derived(
     !!objects &&
-      objects.windows.length + objects.chimneys + objects.holes + objects.dormers + objects.off.windows + objects.off.chimneys + objects.off.holes + objects.off.dormers + objects.uncalculated + shafts > 0,
+      objects.windows.length + objects.chimneys + objects.holes + objects.dormers + objects.off.windows + objects.off.chimneys + objects.off.holes + objects.off.dormers + objects.uncalculated + objects.leftOut.windows + objects.leftOut.chimneys + objects.leftOut.holes + shafts > 0,
   );
   let breakdown = $state<CalcBreakdown | null>(null);
   /** The deducted total last shown, kept in place (marked as waiting) while the next breakdown is out. */
@@ -287,22 +287,22 @@
     <h4>{t("res.objects")}</h4>
     <table class="objects" data-testid="res-objects">
       <tbody>
-        {#if objects.windows.length || objects.off.windows}
+        {#if objects.windows.length || objects.off.windows || objects.leftOut.windows}
           <tr>
             <td>
               {t("res.obj.windows", { n: objects.windows.length })}
               {#if objects.windows.length}<small class="joined">{objects.windows.map((w) => `${num(w.width)} × ${num(w.height)} m`).join(", ")}</small>{/if}
-              {#if objects.off.windows}<small class="joined" data-testid="res-off-windows">{t("res.offRoof", { n: objects.off.windows })}</small>{/if}
+              {#if objects.leftOut.windows} <small class="joined">{t("res.notCalculatedN", { n: objects.leftOut.windows })}</small>{/if}{#if objects.off.windows}<small class="joined" data-testid="res-off-windows">{t("res.offRoof", { n: objects.off.windows })}</small>{/if}
             </td>
             <td class="v">{#if deducted.window}−{m2(deducted.window)}{/if}</td>
           </tr>
         {/if}
-        {#if objects.chimneys || objects.off.chimneys || shafts}
+        {#if objects.chimneys || objects.off.chimneys || objects.leftOut.chimneys || shafts}
           <!-- The shafts are deducted as chimneys: the row says so, not "1 chimney −53 m²" (MATH-005). -->
-          <tr data-testid="res-obj-chimneys"><td>{shafts ? t("res.obj.chimneysShafts", { n: objects.chimneys, k: shafts }) : t("res.obj.chimneys", { n: objects.chimneys })}{#if objects.off.chimneys} <small class="joined">{t("res.offRoof", { n: objects.off.chimneys })}</small>{/if}</td><td class="v">{#if deducted.chimney}−{m2(deducted.chimney)}{/if}</td></tr>
+          <tr data-testid="res-obj-chimneys"><td>{shafts ? t("res.obj.chimneysShafts", { n: objects.chimneys, k: shafts }) : t("res.obj.chimneys", { n: objects.chimneys })}{#if objects.leftOut.chimneys} <small class="joined">{t("res.notCalculatedN", { n: objects.leftOut.chimneys })}</small>{/if}{#if objects.off.chimneys} <small class="joined">{t("res.offRoof", { n: objects.off.chimneys })}</small>{/if}</td><td class="v">{#if deducted.chimney}−{m2(deducted.chimney)}{/if}</td></tr>
         {/if}
-        {#if objects.holes || objects.off.holes}
-          <tr><td>{t("res.obj.holes", { n: objects.holes })}{#if objects.off.holes} <small class="joined">{t("res.offRoof", { n: objects.off.holes })}</small>{/if}</td><td class="v">{#if deducted.hole}−{m2(deducted.hole)}{/if}</td></tr>
+        {#if objects.holes || objects.off.holes || objects.leftOut.holes}
+          <tr><td>{t("res.obj.holes", { n: objects.holes })}{#if objects.leftOut.holes} <small class="joined">{t("res.notCalculatedN", { n: objects.leftOut.holes })}</small>{/if}{#if objects.off.holes} <small class="joined">{t("res.offRoof", { n: objects.off.holes })}</small>{/if}</td><td class="v">{#if deducted.hole}−{m2(deducted.hole)}{/if}</td></tr>
         {/if}
         {#if objects.dormers || objects.off.dormers || objects.uncalculated}
           <tr><td>{t("res.obj.dormers", { n: objects.dormers })}{#if objects.uncalculated} <small class="joined" data-testid="res-uncalc-dormers">{t("res.notCalculatedN", { n: objects.uncalculated })}</small>{/if}{#if objects.off.dormers} <small class="joined">{t("res.offRoof", { n: objects.off.dormers })}</small>{/if}</td><td class="v">{#if deducted.dormer}−{m2(deducted.dormer)}{/if}</td></tr>

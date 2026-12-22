@@ -86,6 +86,8 @@ pub fn calc_of(project: &Project, geos: &[crate::result::RoofGeometry]) -> Value
         // The O and W rows' totals (audit r24 ARCH-2304).
         "code_groups": groups,
         "problems": project.problems(),
+        // The objects on the roof, off it and left out, as MCP counts them.
+        "objects": crate::quantities::object_counts(project, geos),
         // Each object's distances from the eave and the sides of its face
         // (editor dimension lines; `edit::position`).
         "placements": crate::edit::position::placements_with(project, Some(geos)),
@@ -192,6 +194,73 @@ mod tests {
         p.roof_openings.clear();
         p.chimneys[0] = crate::edit::probe::chimney_from_rect(2.0, 2.0, 0.02, 0.02, 0.0, 6.0);
         assert!(p.problems().is_empty(), "{:?}", p.problems());
+    }
+
+    /// The objects on and off the roof, once for the Results panel and MCP:
+    /// one on no face is off it, one with a problem of its own is left out
+    /// of the calculation (MODEL-019), so neither is on it.
+    #[test]
+    fn the_calc_result_counts_the_objects_on_off_and_left_out() {
+        use crate::geom::Point2;
+        let mut p = examples::find("gable").unwrap().project();
+        let o = p.parts[0].edges[0].start;
+        let of = |c: &[(f64, f64)]| crate::model::Chimney {
+            corners: (c.iter().map(|&(x, y)| Point2::new(o.x + x, o.y + y))).collect(),
+            height: 9.0,
+        };
+        let sound = |x: f64| of(&[(x, 1.0), (x + 0.5, 1.0), (x + 0.5, 1.5), (x, 1.5)]);
+        let bow = of(&[(2.0, 1.0), (4.0, 1.0), (2.5, 2.5), (3.0, 2.5)]);
+        let window = |x: f64, width: f64| crate::RoofWindow {
+            x: o.x + x,
+            y: o.y + 1.0,
+            width,
+            height: 0.5,
+        };
+        // Crossing, on the roof, off it, without a size, without corners.
+        p.chimneys = vec![
+            bow.clone(),
+            sound(1.0),
+            sound(500.0),
+            of(&[(1.0, 1.0); 4]),
+            of(&[]),
+        ];
+        p.roof_openings = vec![bow];
+        p.windows = vec![window(5.0, 0.0), window(5.0, 0.5)];
+        let v = calc_of(&p, &crate::calc::generate_project(&p));
+        assert_eq!(
+            v["objects"],
+            json!({
+                "dormers": { "total": 0, "on_roof": 0, "off_roof": [], "left_out": [] },
+                "chimneys": { "total": 5, "on_roof": 1, "off_roof": [2], "left_out": [0, 3, 4] },
+                "windows": { "total": 2, "on_roof": 1, "off_roof": [], "left_out": [0] },
+                "roof_openings": { "total": 1, "on_roof": 0, "off_roof": [], "left_out": [0] },
+            })
+        );
+        // A dormer is told by its warning, and by its own index only.
+        let d = examples::EXAMPLES.iter().map(|e| e.project());
+        if let Some(q) = d.into_iter().find(|q| !q.dormers.is_empty()) {
+            use crate::check::{RoofWarning, WarningKind as K};
+            let mut q = q;
+            let one = q.dormers[0].clone();
+            q.dormers = vec![one; 4];
+            let mut g = crate::result::RoofGeometry::default();
+            let named = |kind, dormer, item| RoofWarning {
+                dormer,
+                item,
+                ..RoofWarning::new(kind, 0.0)
+            };
+            g.warnings = vec![
+                named(K::DormerNotCalculated, Some(0), None),
+                named(K::DormerOffRoof, Some(2), None),
+                named(K::DormerNotCalculated, Some(2), None),
+                named(K::DormerOffRoof, None, Some(1)),
+                named(K::DormerOffRoof, Some(9), None),
+            ];
+            assert_eq!(
+                calc_of(&q, &[g])["objects"]["dormers"],
+                json!({ "total": 4, "on_roof": 2, "off_roof": [2], "left_out": [0] })
+            );
+        }
     }
 
     /// The editor's line card reads its figures from the calculation

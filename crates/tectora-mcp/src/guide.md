@@ -209,7 +209,7 @@ The tools cover every operation of the Tectora editor:
   lists where): `calc` and `get_project` add `input_notices` (unusually
   large values, also a hand-drawn line's length, a half-hip or pitch break
   at or above the ridge),
-  `calc` adds `manual_faces` areas, `objects` on and off the roof and
+  `calc` adds `manual_faces` areas, `objects` on and off the roof or left out and
   `non_convex_openings`; `get_history` entries carry their `changes`,
   `refreshed` figures and `reason`; `get_review.pending.changes` lists
   every field changed since the state the user approved;

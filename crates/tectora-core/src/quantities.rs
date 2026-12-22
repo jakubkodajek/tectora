@@ -48,6 +48,81 @@ pub fn plan_quantities(project: &Project) -> PlanQuantities {
     q
 }
 
+/// The objects of one kind, by their index in the job: on the roof, off it
+/// or left out of the calculation, each in one of the three.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct KindCount {
+    pub total: usize,
+    pub on_roof: usize,
+    /// On no roof face (the core's `*_off_roof` warnings).
+    pub off_roof: Vec<usize>,
+    /// Not calculated: a problem of its own ([`Project::problems`],
+    /// `MODEL-019`), or a dormer that stops the calculation
+    /// (`dormer_not_calculated`).
+    pub left_out: Vec<usize>,
+}
+
+/// The objects of a job on and off its roof, by kind.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct ObjectCounts {
+    pub dormers: KindCount,
+    pub chimneys: KindCount,
+    pub windows: KindCount,
+    pub roof_openings: KindCount,
+}
+
+/// How many objects of `project` lie on its calculated roofs `geos`: the one
+/// count of the Results panel and of MCP's `calc`.
+pub fn object_counts(project: &Project, geos: &[crate::result::RoofGeometry]) -> ObjectCounts {
+    use crate::check::WarningKind as K;
+    use crate::model::ProblemItem as P;
+    use std::collections::BTreeSet;
+    let warned = || geos.iter().flat_map(|g| &g.warnings);
+    let problems = project.problems();
+    let count = |total: usize, item: P, off: BTreeSet<usize>, out: BTreeSet<usize>| {
+        let mut left_out = out;
+        left_out.extend(problems.iter().filter(|p| p.item == item).map(|p| p.index));
+        let off_roof: Vec<usize> = off.into_iter().filter(|&i| i < total).collect();
+        let left_out: Vec<usize> = (left_out.into_iter())
+            .filter(|i| *i < total && !off_roof.contains(i))
+            .collect();
+        KindCount {
+            total,
+            on_roof: total - off_roof.len() - left_out.len(),
+            off_roof,
+            left_out,
+        }
+    };
+    let items = |kind: K| (warned().filter(move |w| w.kind == kind)).filter_map(|w| w.item);
+    let dormers = |kind: K| (warned().filter(move |w| w.kind == kind)).filter_map(|w| w.dormer);
+    ObjectCounts {
+        dormers: count(
+            project.dormers.len(),
+            P::Dormer,
+            dormers(K::DormerOffRoof).collect(),
+            dormers(K::DormerNotCalculated).collect(),
+        ),
+        chimneys: count(
+            project.chimneys.len(),
+            P::Chimney,
+            items(K::ChimneyOffRoof).collect(),
+            BTreeSet::new(),
+        ),
+        windows: count(
+            project.windows.len(),
+            P::Window,
+            items(K::WindowOffRoof).collect(),
+            BTreeSet::new(),
+        ),
+        roof_openings: count(
+            project.roof_openings.len(),
+            P::Opening,
+            items(K::OpeningOffRoof).collect(),
+            BTreeSet::new(),
+        ),
+    }
+}
+
 /// The quantities of one part's roof as the totals count them: line
 /// lengths net of the negative lines DACAD books where a chimney or
 /// opening edge lies on a roof line ([`RoofGeometry::minus_lines`]).
@@ -320,9 +395,10 @@ pub fn lines_by_material_in(
     geos: &[crate::result::RoofGeometry],
     project: &Project,
 ) -> Vec<(u8, std::collections::BTreeMap<String, f64>)> {
+    let cut = crate::lineinfo::cut_outlines(project);
     let counted: Vec<Vec<f64>> = geos
         .iter()
-        .map(|g| crate::lineinfo::counted_lengths(project, g))
+        .map(|g| crate::lineinfo::counted_lengths(project, &cut, g))
         .collect();
     lines_by_material_with(
         geos,

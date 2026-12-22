@@ -446,8 +446,9 @@
     }
 
     // Chimneys: a brick prism from inside the roof up to its top, with a cap.
+    // One whose outline crosses itself is left out of the roof (MODEL-019).
     project.chimneys.forEach((c, index) => {
-      if (c.corners.length < 3) return;
+      if (c.corners.length < 3 || outlineCrosses(result, "chimney", index)) return;
       const target: PlanTarget = { type: "item", item: { kind: "chimney", index } };
       const { bottom, top } = chimneyTop(c, (p) => hostHeightAt(result, p));
       const key = itemKey(target.item);

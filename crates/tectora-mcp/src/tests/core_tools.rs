@@ -1611,6 +1611,9 @@ fn an_outline_that_crosses_itself_is_refused_and_listed_as_a_problem() {
         "{r}"
     );
     assert!(r.get("non_convex_openings").is_none(), "{r}");
+    let left = json!({ "total": 1, "on_roof": 0, "off_roof": [], "left_out": [0] });
+    assert_eq!(r["objects"]["chimneys"], left, "{r}");
+    assert_eq!(r["objects"]["roof_openings"], left, "{r}");
     assert!(r["parts"][0].get("error").is_none(), "{r}");
     assert_eq!(r["totals"], bare["totals"]);
     // An export would leave it out unsaid.

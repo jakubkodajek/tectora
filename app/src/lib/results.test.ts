@@ -463,10 +463,11 @@ describe("objectCounts (audit 2026-11-23 UX-1503)", () => {
   const win = (x: number) => ({ x, y: 0, width: 0.78, height: 1.18 });
   const sq = { corners: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }], height: 1 };
   const job = { windows: [win(1), win(2)], chimneys: [sq, sq], roof_openings: [sq], dormers: [] } as unknown as Project;
-  const result = (warnings: RoofWarning[]) =>
-    ({ parts: [{ ...part("A"), geometry: { ...part("A").geometry, warnings } }] }) as unknown as CalcResult;
+  // The core's counts (`quantities::object_counts`): the indices off the roof and left out, by kind.
+  const result = (objects: Partial<Record<"windows" | "chimneys" | "roof_openings" | "dormers", { off_roof?: number[]; left_out?: number[] }>>) =>
+    ({ parts: [part("A")], objects }) as unknown as CalcResult;
   it("takes what the core reported off the roof out of the counts on the roof", () => {
-    const c = objectCounts(job, result([{ kind: "window_off_roof", value: 0, item: 1 }, { kind: "opening_off_roof", value: 0, item: 0 }]));
+    const c = objectCounts(job, result({ windows: { off_roof: [1] }, roof_openings: { off_roof: [0] } }));
     expect(c.windows).toEqual([win(1)]);
     expect([c.chimneys, c.holes, c.dormers]).toEqual([2, 0, 0]);
     expect(c.off).toEqual({ windows: 1, chimneys: 0, holes: 1, dormers: 0 });
@@ -477,19 +478,13 @@ describe("objectCounts (audit 2026-11-23 UX-1503)", () => {
   });
   it("counts everything on the roof without a result, and ignores an index the job does not have", () => {
     expect(objectCounts(job, null).off).toEqual({ windows: 0, chimneys: 0, holes: 0, dormers: 0 });
-    expect(objectCounts(job, result([{ kind: "chimney_off_roof", value: 0, item: 7 }])).chimneys).toBe(2);
+    expect(objectCounts(job, result({ chimneys: { off_roof: [7], left_out: [8] } })).chimneys).toBe(2);
   });
   it("counts a chimney, an opening and a dormer off the roof apart, each by its own index (TEST-1607)", () => {
     const withDormers = { ...job, dormers: [{}, {}] } as unknown as Project;
     const c = objectCounts(
       withDormers,
-      result([
-        { kind: "chimney_off_roof", value: 0, item: 1 },
-        { kind: "opening_off_roof", value: 0, item: 0 },
-        { kind: "dormer_off_roof", value: 0, dormer: 1 },
-        // A dormer warning names its dormer, not an item: an `item` alone is no dormer.
-        { kind: "dormer_off_roof", value: 0, item: 0 },
-      ]),
+      result({ chimneys: { off_roof: [1] }, roof_openings: { off_roof: [0] }, dormers: { off_roof: [1] } }),
     );
     expect([c.chimneys, c.holes, c.dormers]).toEqual([1, 0, 1]);
     expect(c.off).toEqual({ windows: 0, chimneys: 1, holes: 1, dormers: 1 });
@@ -500,14 +495,18 @@ describe("objectCounts (audit 2026-11-23 UX-1503)", () => {
     const withDormers = { ...job, dormers: [{}, {}, {}] } as unknown as Project;
     const c = objectCounts(
       withDormers,
-      result([
-        { kind: "dormer_not_calculated", value: 0, dormer: 0 },
-        { kind: "dormer_off_roof", value: 0, dormer: 2 },
-      ]),
+      result({ dormers: { off_roof: [2], left_out: [0] } }),
     );
     expect(c.dormers).toBe(1);
     expect(c.off.dormers).toBe(1);
     expect(c.uncalculated).toBe(1);
+  });
+
+  it("does not count a chimney, an opening or a window left out for its input as on the roof (MODEL-019)", () => {
+    const c = objectCounts(job, result({ chimneys: { left_out: [0] }, roof_openings: { left_out: [0] }, windows: { left_out: [0] } }));
+    expect([c.chimneys, c.holes, c.windows]).toEqual([1, 0, [win(2)]]);
+    expect(c.leftOut).toEqual({ windows: 1, chimneys: 1, holes: 1 });
+    expect(c.off).toEqual({ windows: 0, chimneys: 0, holes: 0, dormers: 0 });
   });
 });
 
