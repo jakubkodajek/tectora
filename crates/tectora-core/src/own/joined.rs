@@ -190,7 +190,13 @@ pub(super) fn generate_joined(
             with_dormers = next;
         }
     }
-    let joined = join_of(&mut joiner, &zero, &dormers[..dormers.len()], &blocks)?;
+    // Without chimneys and openings the roof is the roof with its
+    // dormers, joined above already.
+    let joined = if blocks.is_empty() {
+        with_dormers.clone()
+    } else {
+        join_of(&mut joiner, &zero, &dormers[..dormers.len()], &blocks)?
+    };
     // Each dormer taken alone: its roof above its host plane, how much
     // and how high (MODEL-020).
     let by_itself = joiner.dormers_alone(&dormers).map_err(OwnError::Roof)?;
