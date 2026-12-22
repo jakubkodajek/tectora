@@ -702,9 +702,11 @@ the wall line, wherever the foot stands; Fable decision 2026-12-22, math
 review own-core-71, MATH-002: 2/21/5432 with the wall's eave at 4.128 and
 4.130 has 116.736169 and 116.736165 m², 0.257135 and 0.257350 twice; the
 houses h/2026/7581, 12392 and 223 have 0.22, 0.31 and 1.97125 m² more of
-plan roofed twice, the mixed roof 3/21/3503 1.073975). It starts from the
-wall's own plane: a wall whose plane the walls' roof reaches nowhere behind
-its line has no overhang to go on. Where the plane beside stands
+plan roofed twice, the mixed roof 3/21/3503 1.073975). The definition
+decides it only while the wall's own plane has a side on the wall line
+(scope, not geometry: beyond that the roof is undecided and the sweep's,
+which continues it without a step; math review own-core-75, MATH-001).
+Where the plane beside stands
 lower, behind an upright step, nothing is shared and the band ends square
 at the end of its stretch, in a verge (below, "A lower front that runs
 on"); where the lower roof itself comes up to the plane there, the band

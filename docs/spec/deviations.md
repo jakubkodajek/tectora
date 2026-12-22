@@ -253,9 +253,17 @@ the sweep's. The sweep still lets the plane bound the corner of its
 overhang up to 5.091276, the level line of the two planes beside it, and
 above that takes the wall without its overhang, the strip `[10, 10.5]` of
 two planes at once: `2·0.5·0.918724 + √2·0.5·0.640314 = 1.371494` m² of
-roof, from 116.631665 to 115.260167. That is the notice of a left-out
-overhang, not the band's rule: where a wall's own plane is no roof, whether
-the planes beside it go on over its overhang is not decided.
+roof, from 116.631665 to 115.260171. That is the notice of a left-out
+overhang (MODEL-024), not the band's rule, and it is a real jump: the
+1.371494 m² that vanish belong to the two planes beside, which do not
+depend on the wall's eave. Decided, not built (Fable decision 2026-12-22,
+math review own-core-75, GAP-MATH-001): a plane that passes along such a
+wall goes on over its strip also where the wall's own plane is no roof,
+with the notice that the eave is not reached; a plane that rises to the
+wall stays left out, because it would end in a free top edge beyond the
+wall. Building it moves the pinned L of
+`an_overhang_whose_eave_is_above_the_roof_is_left_out` by 2.25 m² of plan,
+a decided change of an expected value to be named in the pull request.
 
 **A gable's verge under a higher overhang** (math review own-core-71,
 GAP-MATH-002). A sloping side under a higher plane that goes on over it is
