@@ -172,6 +172,33 @@ pub(crate) fn common(a: &Poly, b: &Poly) -> Poly {
     common_within(a, b, &sides(b))
 }
 
+/// A convex polygon with its box and sides found once, for `common` of
+/// many outlines with it.
+pub(crate) struct Convex {
+    poly: Poly,
+    span: [f64; 4],
+    sides: Sides,
+}
+
+impl Convex {
+    pub(crate) fn new(poly: Poly) -> Self {
+        Convex {
+            span: span(&poly),
+            sides: sides(&poly),
+            poly,
+        }
+    }
+
+    /// `common(a, b)` of `b` this polygon: the same answer and steps.
+    pub(crate) fn common(&self, a: &Poly) -> Poly {
+        crate::work::tick(a.len() + self.poly.len());
+        if apart(&span(a), &self.span, POINT_EPS) {
+            return Vec::new();
+        }
+        common_within(a, &self.poly, &self.sides)
+    }
+}
+
 /// The sides of a convex polygon as `side` gives them, found once for
 /// everything that is cut by it.
 type Sides = Vec<Option<(V2, f64)>>;

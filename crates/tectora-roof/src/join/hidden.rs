@@ -3,7 +3,7 @@
 
 use crate::geom::boxes::{apart, boxed};
 use crate::geom::grid::Grid;
-use crate::geom::poly::{Plane, Poly, Tag, Where, common, locate};
+use crate::geom::poly::{Convex, Plane, Poly, Tag, Where, locate};
 use crate::predicates::{
     BESIDE_EPS, DRAWN_EPS, FLAT_GRADE, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2,
 };
@@ -540,28 +540,33 @@ fn roofed_beside(q: &Probe<'_>, near: &[(&Surface, [f64; 4])]) -> Vec<(f64, f64)
     let mut roofed: Vec<(f64, f64)> = Vec::new();
     if let Some(n) = side {
         let along = |q: V2| (q - p0).dot(d) / d.dot(d);
-        for w in [BESIDE_EPS, -BESIDE_EPS] {
-            let band: Poly = if w > 0.0 {
-                vec![p0, p1, p1 + n * w, p0 + n * w]
-            } else {
-                vec![p0, p0 + n * w, p1 + n * w, p1]
-            }
-            .into_iter()
-            .map(|q| (q, Tag::Inner))
+        // The pieces in the line's surface, asked of both bands.
+        let polys: Vec<Poly> = near
+            .iter()
+            .filter(|(piece, _)| {
+                let plane = &piece.plane;
+                !((plane.at(p0) - l.a[2]).abs() > SURFACE_EPS
+                    || (plane.at(p1) - l.b[2]).abs() > SURFACE_EPS)
+            })
+            .map(|(piece, _)| piece.plan.iter().map(|q| (*q, Tag::Inner)).collect())
             .collect();
+        for w in [BESIDE_EPS, -BESIDE_EPS] {
+            let band = Convex::new(
+                if w > 0.0 {
+                    vec![p0, p1, p1 + n * w, p0 + n * w]
+                } else {
+                    vec![p0, p0 + n * w, p1 + n * w, p1]
+                }
+                .into_iter()
+                .map(|q| (q, Tag::Inner))
+                .collect(),
+            );
             // The stretches of the band, and those where the roof reaches
             // across it (its far side, the line moved by `w`).
             let mut runs: Vec<(f64, f64)> = Vec::new();
             let mut far: Vec<(f64, f64)> = Vec::new();
-            for (piece, _) in near {
-                let plane = &piece.plane;
-                if (plane.at(p0) - l.a[2]).abs() > SURFACE_EPS
-                    || (plane.at(p1) - l.b[2]).abs() > SURFACE_EPS
-                {
-                    continue;
-                }
-                let poly: Poly = piece.plan.iter().map(|q| (*q, Tag::Inner)).collect();
-                let c = common(&poly, &band);
+            for poly in &polys {
+                let c = band.common(poly);
                 if c.is_empty() {
                     continue;
                 }
