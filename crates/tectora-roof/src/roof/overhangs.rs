@@ -206,6 +206,28 @@ impl Band {
     }
 }
 
+/// A plane's piece under the overhangs, and whether it comes in under their
+/// edge: along a stretch of that edge it is below the overhang. Planes that
+/// only meet there, as two from eaves at one height do at the corner of
+/// their eave lines, do not lie over each other.
+struct Under {
+    part: usize,
+    by: usize,
+    plane: (usize, usize, usize),
+    poly: Poly,
+    at_edge: bool,
+}
+
+/// Whether `q` lies on the eave line of the band `b`.
+fn on_eave(b: &Band, q: V2) -> bool {
+    (b.n.dot(q) - b.lo).abs() <= POINT_EPS_X16
+}
+
+/// Where `q` lies along the band `b`.
+fn along_eave(b: &Band, q: V2) -> f64 {
+    b.n.cross(q)
+}
+
 /// Adds the overhangs of one eave height to `parts` (MODEL-017): what the
 /// sweep `over` has within `bands` that the roof does not have yet. Under
 /// one of them stays only what comes in under its edge.
@@ -220,6 +242,40 @@ pub(super) fn overhangs(
     own_strips: &[Vec<(usize, Band, Vec<usize>)>],
     layer: usize,
 ) -> Result<Vec<Line>, RoofError> {
+    let mut new = new_pieces(parts, over, bands, later, own, layer)?;
+    // Over a lower roof that runs in under the overhang of a wall, the
+    // overhang is that wall's own plane. The sweep of its height puts the
+    // plane of a wall parallel to it there where the lower wall has no
+    // side in the eave outline; that plane lies beside the wall's, not
+    // over the lower roof. `carried` names the pieces of the wall's plane
+    // put there, and the lower walls they lie over.
+    let mut put: Vec<(Part, &[usize])> = Vec::new();
+    let mut drawn: Vec<Line> = Vec::new();
+    for b in beside {
+        carry_beside(parts, over, b, layer, &mut new, &mut put, &mut drawn)?;
+    }
+    let mut carried: Vec<(usize, &[usize])> = Vec::with_capacity(put.len());
+    for (piece, lower) in put {
+        carried.push((new.len(), lower));
+        new.push(piece);
+    }
+    let edges = eave_edges(over, bands);
+    let under = unders(parts, &new, &carried, &edges, bands)?;
+    let stays = stays_of(&under);
+    cut_under(parts, new, &under, &stays, own_strips, over)?;
+    Ok(drawn)
+}
+
+/// The pieces of the faces of `over` within `bands` that the roof's
+/// `parts` do not have yet; refused where one ends above a lower part.
+fn new_pieces(
+    parts: &[Part],
+    over: &Roof,
+    bands: &[Band],
+    later: &[Band],
+    own: &[usize],
+    layer: usize,
+) -> Result<Vec<Part>, RoofError> {
     let mut new: Vec<Part> = Vec::new();
     for f in &over.faces {
         crate::work::tick(bands.len() + later.len() + parts.len());
@@ -292,188 +348,191 @@ pub(super) fn overhangs(
         }
         new.extend(found.iter().map(|x| whole.cut(x)));
     }
-    // Over a lower roof that runs in under the overhang of a wall, the
-    // overhang is that wall's own plane. The sweep of its height puts the
-    // plane of a wall parallel to it there where the lower wall has no
-    // side in the eave outline; that plane lies beside the wall's, not
-    // over the lower roof. `carried` names the pieces of the wall's plane
-    // put there, and the lower walls they lie over.
-    let mut put: Vec<(Part, &[usize])> = Vec::new();
-    let mut drawn: Vec<Line> = Vec::new();
-    for b in beside {
-        // The wall's surface segment by segment: each segment's plane
-        // between the heights of its knots (MODEL-006).
-        let mut segments: Vec<(Part, f64, f64)> = Vec::new();
-        for face in over.faces.iter().filter(|f| f.wall == b.own) {
-            if segments.iter().any(|(s, _, _)| s.segment == face.segment) {
-                continue;
-            }
-            let Some(wall) = Part::of(face, layer)? else {
-                continue;
-            };
-            let lo = face
-                .segment
-                .checked_sub(1)
-                .filter(|k| *k >= 1)
-                .and_then(|k| b.knots.get(k))
-                .copied()
-                .unwrap_or(f64::NEG_INFINITY);
-            let hi = b.knots.get(face.segment).copied().unwrap_or(f64::INFINITY);
-            segments.push((wall, lo, hi));
+    Ok(new)
+}
+
+/// The pieces of `new` of a plane parallel to the wall `b` that lie over
+/// the lower roof beside it, with the wall's own plane carried there into
+/// `put` (with the lower walls it lies over) and its sides into `drawn`.
+fn carry_beside<'b>(
+    parts: &[Part],
+    over: &Roof,
+    b: &'b Beside,
+    layer: usize,
+    new: &mut Vec<Part>,
+    put: &mut Vec<(Part, &'b [usize])>,
+    drawn: &mut Vec<Line>,
+) -> Result<(), RoofError> {
+    // The wall's surface segment by segment: each segment's plane
+    // between the heights of its knots (MODEL-006).
+    let mut segments: Vec<(Part, f64, f64)> = Vec::new();
+    for face in over.faces.iter().filter(|f| f.wall == b.own) {
+        if segments.iter().any(|(s, _, _)| s.segment == face.segment) {
+            continue;
         }
-        segments.sort_by_key(|(s, _, _)| s.segment);
-        let Some(eave) = segments.first().map(|(s, _, _)| s.plane) else {
+        let Some(wall) = Part::of(face, layer)? else {
             continue;
         };
-        let mut kept: Vec<Part> = Vec::with_capacity(new.len());
-        crate::work::tick(new.len() * (1 + parts.len()));
-        for r in new.drain(..) {
-            if !b.parallel.contains(&r.wall) {
-                kept.push(r);
+        let lo = face
+            .segment
+            .checked_sub(1)
+            .filter(|k| *k >= 1)
+            .and_then(|k| b.knots.get(k))
+            .copied()
+            .unwrap_or(f64::NEG_INFINITY);
+        let hi = b.knots.get(face.segment).copied().unwrap_or(f64::INFINITY);
+        segments.push((wall, lo, hi));
+    }
+    segments.sort_by_key(|(s, _, _)| s.segment);
+    let Some(eave) = segments.first().map(|(s, _, _)| s.plane) else {
+        return Ok(());
+    };
+    let mut kept: Vec<Part> = Vec::with_capacity(new.len());
+    crate::work::tick(new.len() * (1 + parts.len()));
+    for r in new.drain(..) {
+        if !b.parallel.contains(&r.wall) {
+            kept.push(r);
+            continue;
+        }
+        // A parallel plane no more than `DRAWN_EPS` from the wall's
+        // is the wall's own as drawn (MODEL-013): carried over the
+        // lower roof as it is, it parts nothing from the wall's. Only
+        // where the wall's surface is that one plane: a pitch break
+        // above the eave is the wall's own (MODEL-006).
+        let as_drawn = one_as_drawn(&r.plane, &eave) && b.knots.len() <= 1;
+        let itself: [(Part, f64, f64); 1];
+        let segments: &[(Part, f64, f64)] = if as_drawn {
+            let whole: Poly = r.plan.iter().map(|q| (*q, Tag::Inner)).collect();
+            itself = [(r.cut(&whole), f64::NEG_INFINITY, f64::INFINITY)];
+            &itself
+        } else {
+            &segments
+        };
+        let mut moved = false;
+        let mut rest = r.convex()?;
+        for s in parts
+            .iter()
+            .filter(|s| s.layer == 0 && b.lower.contains(&s.wall))
+        {
+            if apart(&s.bounds(), &r.bounds(), POINT_EPS) {
                 continue;
             }
-            // A parallel plane no more than `DRAWN_EPS` from the wall's
-            // is the wall's own as drawn (MODEL-013): carried over the
-            // lower roof as it is, it parts nothing from the wall's. Only
-            // where the wall's surface is that one plane: a pitch break
-            // above the eave is the wall's own (MODEL-006).
-            let as_drawn = one_as_drawn(&r.plane, &eave) && b.knots.len() <= 1;
-            let itself: [(Part, f64, f64); 1];
-            let segments: &[(Part, f64, f64)] = if as_drawn {
-                let whole: Poly = r.plan.iter().map(|q| (*q, Tag::Inner)).collect();
-                itself = [(r.cut(&whole), f64::NEG_INFINITY, f64::INFINITY)];
-                &itself
-            } else {
-                &segments
-            };
-            let mut moved = false;
-            let mut rest = r.convex()?;
-            for s in parts
-                .iter()
-                .filter(|s| s.layer == 0 && b.lower.contains(&s.wall))
-            {
-                if apart(&s.bounds(), &r.bounds(), POINT_EPS) {
-                    continue;
-                }
-                for c in s.convex()? {
-                    let mut left = Vec::with_capacity(rest.len());
-                    for x in &rest {
-                        let both = common(x, &c);
-                        if area(&both) <= BESIDE_EPS_SQ {
-                            left.push(x.clone());
-                            continue;
-                        }
-                        // The parallel plane goes over all of the lower
-                        // face: it lies beside the overhang. The wall's
-                        // own plane is put where it is above the lower
-                        // roof; elsewhere the lower roof is open.
-                        left.extend(cut_out(x, &both));
-                        moved = true;
-                        for (wall, lo, hi) in segments {
-                            let flat = |z: f64| Plane {
-                                g: V2::new(0.0, 0.0),
-                                c: z,
-                            };
-                            let mut zone = where_above(&both, &wall.plane, &s.plane, 0.0);
-                            if lo.is_finite() {
-                                zone = where_above(&zone, &wall.plane, &flat(*lo), 0.0);
-                            }
-                            if hi.is_finite() {
-                                zone = where_above(&zone, &flat(*hi), &wall.plane, 0.0);
-                            }
-                            if area(&zone) <= BESIDE_EPS_SQ {
-                                continue;
-                            }
-                            edges_of(&zone, wall, *lo, b, s, &mut drawn);
-                            put.push((wall.cut(&zone), &b.lower));
-                        }
-                    }
-                    rest = left;
-                }
-            }
-            // Within the wall's own strip the overhang is the wall's own
-            // surface, built as drawn: where its segment above a pitch
-            // break rises over the parallel plane, that plane does not
-            // come in under it (MODEL-006, MODEL-017).
-            if !as_drawn && b.knots.len() > 1 {
+            for c in s.convex()? {
                 let mut left = Vec::with_capacity(rest.len());
                 for x in &rest {
-                    crate::work::tick(segments.len());
-                    let (within, beyond) = b.band.split(x);
-                    if area(&within) <= BESIDE_EPS_SQ {
+                    let both = common(x, &c);
+                    if area(&both) <= BESIDE_EPS_SQ {
                         left.push(x.clone());
                         continue;
                     }
-                    left.extend(beyond);
+                    // The parallel plane goes over all of the lower
+                    // face: it lies beside the overhang. The wall's
+                    // own plane is put where it is above the lower
+                    // roof; elsewhere the lower roof is open.
+                    left.extend(cut_out(x, &both));
                     moved = true;
                     for (wall, lo, hi) in segments {
                         let flat = |z: f64| Plane {
                             g: V2::new(0.0, 0.0),
                             c: z,
                         };
-                        let mut zone = within.clone();
+                        let mut zone = where_above(&both, &wall.plane, &s.plane, 0.0);
                         if lo.is_finite() {
                             zone = where_above(&zone, &wall.plane, &flat(*lo), 0.0);
                         }
                         if hi.is_finite() {
                             zone = where_above(&zone, &flat(*hi), &wall.plane, 0.0);
                         }
-                        if area(&zone) > BESIDE_EPS_SQ {
-                            put.push((wall.cut(&zone), &[]));
+                        if area(&zone) <= BESIDE_EPS_SQ {
+                            continue;
                         }
+                        edges_of(&zone, wall, *lo, b, s, drawn);
+                        put.push((wall.cut(&zone), &b.lower));
                     }
                 }
                 rest = left;
             }
-            if moved {
-                kept.extend(
-                    rest.iter()
-                        .filter(|x| area(x) > BESIDE_EPS_SQ)
-                        .map(|x| r.cut(x)),
-                );
-            } else {
-                kept.push(r);
-            }
         }
-        new = kept;
+        // Within the wall's own strip the overhang is the wall's own
+        // surface, built as drawn: where its segment above a pitch
+        // break rises over the parallel plane, that plane does not
+        // come in under it (MODEL-006, MODEL-017).
+        if !as_drawn && b.knots.len() > 1 {
+            let mut left = Vec::with_capacity(rest.len());
+            for x in &rest {
+                crate::work::tick(segments.len());
+                let (within, beyond) = b.band.split(x);
+                if area(&within) <= BESIDE_EPS_SQ {
+                    left.push(x.clone());
+                    continue;
+                }
+                left.extend(beyond);
+                moved = true;
+                for (wall, lo, hi) in segments {
+                    let flat = |z: f64| Plane {
+                        g: V2::new(0.0, 0.0),
+                        c: z,
+                    };
+                    let mut zone = within.clone();
+                    if lo.is_finite() {
+                        zone = where_above(&zone, &wall.plane, &flat(*lo), 0.0);
+                    }
+                    if hi.is_finite() {
+                        zone = where_above(&zone, &flat(*hi), &wall.plane, 0.0);
+                    }
+                    if area(&zone) > BESIDE_EPS_SQ {
+                        put.push((wall.cut(&zone), &[]));
+                    }
+                }
+            }
+            rest = left;
+        }
+        if moved {
+            kept.extend(
+                rest.iter()
+                    .filter(|x| area(x) > BESIDE_EPS_SQ)
+                    .map(|x| r.cut(x)),
+            );
+        } else {
+            kept.push(r);
+        }
     }
-    let mut carried: Vec<(usize, &[usize])> = Vec::with_capacity(put.len());
-    for (piece, lower) in put {
-        carried.push((new.len(), lower));
-        new.push(piece);
-    }
-    // The edges of the overhangs: the stretches of the walls' eave lines
-    // along which their sweep has a line, each as (band, from, to) along
-    // the band.
-    let on = |b: &Band, q: V2| (b.n.dot(q) - b.lo).abs() <= POINT_EPS_X16;
-    let along = |b: &Band, q: V2| b.n.cross(q);
+    *new = kept;
+    Ok(())
+}
+
+/// The edges of the overhangs: the stretches of the walls' eave lines
+/// along which their sweep has a line, each as (band, from, to) along the
+/// band.
+fn eave_edges(over: &Roof, bands: &[Band]) -> Vec<(usize, f64, f64)> {
     let mut edges: Vec<(usize, f64, f64)> = Vec::new();
     for l in &over.lines {
         crate::work::tick(bands.len());
         let (p, q) = (V2::new(l.a[0], l.a[1]), V2::new(l.b[0], l.b[1]));
         for (k, b) in bands.iter().enumerate() {
-            if on(b, p) && on(b, q) {
-                let (s, t) = (along(b, p), along(b, q));
+            if on_eave(b, p) && on_eave(b, q) {
+                let (s, t) = (along_eave(b, p), along_eave(b, q));
                 edges.push((k, s.min(t), s.max(t)));
             }
         }
     }
-    // What a plane has under the overhangs, and whether it comes in under
-    // their edge: along a stretch of that edge it is below the overhang.
-    // Planes that only meet there, as two from eaves at one height do at
-    // the corner of their eave lines, do not lie over each other.
-    struct Under {
-        part: usize,
-        by: usize,
-        plane: (usize, usize, usize),
-        poly: Poly,
-        at_edge: bool,
-    }
+    edges
+}
+
+/// What each of the roof's `parts` has under the pieces `new`, and
+/// whether it comes in under their edge.
+fn unders(
+    parts: &[Part],
+    new: &[Part],
+    carried: &[(usize, &[usize])],
+    edges: &[(usize, f64, f64)],
+    bands: &[Band],
+) -> Result<Vec<Under>, RoofError> {
     let mut under: Vec<Under> = Vec::new();
     for (i, s) in parts.iter().enumerate() {
         crate::work::tick(new.len());
         let mut pieces: Option<Vec<Poly>> = None;
-        for r in &new {
+        for r in new {
             if apart(&s.bounds(), &r.bounds(), POINT_EPS) {
                 continue;
             }
@@ -504,8 +563,8 @@ pub(super) fn overhangs(
                             .any(|q| r.plane.at(*q) - s.plane.at(*q) > 2.0 * SEAM_EPS)
                             && edges.iter().any(|&(e, from, to)| {
                                 let band = &bands[e];
-                                on(band, a) && on(band, b) && {
-                                    let (s, t) = (along(band, a), along(band, b));
+                                on_eave(band, a) && on_eave(band, b) && {
+                                    let (s, t) = (along_eave(band, a), along_eave(band, b));
                                     s.max(t).min(to) - s.min(t).max(from) > BESIDE_EPS
                                 }
                             })
@@ -520,7 +579,12 @@ pub(super) fn overhangs(
             }
         }
     }
-    // What one plane has there side by side comes in together.
+    Ok(under)
+}
+
+/// Whether each of `under` stays under the overhang: what one plane has
+/// there side by side comes in together.
+fn stays_of(under: &[Under]) -> Vec<bool> {
     let mut group: Vec<usize> = (0..under.len()).collect();
     let boxes: Vec<[f64; 4]> = under
         .iter()
@@ -551,6 +615,19 @@ pub(super) fn overhangs(
             comes_in[g]
         })
         .collect();
+    stays
+}
+
+/// The roof's `parts` without what goes under the overhangs, and the
+/// pieces `new`.
+fn cut_under(
+    parts: &mut Vec<Part>,
+    new: Vec<Part>,
+    under: &[Under],
+    stays: &[bool],
+    own_strips: &[Vec<(usize, Band, Vec<usize>)>],
+    over: &Roof,
+) -> Result<(), RoofError> {
     let mut out: Vec<Part> = Vec::with_capacity(parts.len() + new.len());
     for (i, s) in parts.drain(..).enumerate() {
         crate::work::tick(under.len());
@@ -564,7 +641,7 @@ pub(super) fn overhangs(
             .collect();
         let cutters: Vec<Poly> = under
             .iter()
-            .zip(&stays)
+            .zip(stays)
             .filter(|(u, stays)| u.part == i && !**stays)
             .flat_map(|(u, _)| {
                 let mut rest = vec![u.poly.clone()];
@@ -595,7 +672,7 @@ pub(super) fn overhangs(
     }
     out.extend(new);
     *parts = out;
-    Ok(drawn)
+    Ok(())
 }
 
 /// The sides of a piece of a wall's own plane carried over a lower roof
