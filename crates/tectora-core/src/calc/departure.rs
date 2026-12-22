@@ -29,15 +29,83 @@ fn generate_roofs_in_budget(project: &Project, engine: Engine) -> Vec<RoofGeomet
     // Tectora's own core first where it is asked for (`DEP-006`,
     // proposed): its roof is the result; anything it refuses or stops on
     // goes on to the port path below exactly as without it.
-    if engine == Engine::Own
-        && let Ok(mut geos) = crate::own::generate_shafted(project)
-        && geos.len() == project.parts.len()
-    {
-        for g in geos.iter_mut() {
-            g.calculated_by = Engine::Own;
+    if engine == Engine::Own {
+        if let Ok(mut geos) = crate::own::generate_shafted(project)
+            && geos.len() == project.parts.len()
+        {
+            for g in geos.iter_mut() {
+                g.calculated_by = Engine::Own;
+            }
+            return geos;
         }
-        return geos;
+        return own_without_refused(project);
     }
+    port_roofs(project)
+}
+
+/// The roofs of a job of several buildings the own core refuses as a
+/// whole (`DEP-006`, proposed): each building it refuses alone (with its
+/// own dormers) is left out with the port path's error for it, and the
+/// others keep the own core's roof, joined as if the left-out buildings
+/// were not there. The port path's roofs of the whole job where no
+/// building or every building is refused alone, where the own core
+/// refuses the rest too, or where the port path gives a left-out building
+/// a roof.
+fn own_without_refused(project: &Project) -> Vec<RoofGeometry> {
+    let n = project.parts.len();
+    let refused: Vec<usize> = if n < 2 {
+        Vec::new()
+    } else {
+        (0..n)
+            .filter(|&k| {
+                let (one, _) = only_part_and_its_dormers(project, k);
+                crate::own::generate_shafted(&one).map_or(true, |g| g.len() != 1)
+            })
+            .collect()
+    };
+    if refused.is_empty() || refused.len() == n {
+        return port_roofs(project);
+    }
+    let keep: Vec<usize> = (0..n).filter(|k| !refused.contains(k)).collect();
+    let mut rest = project.clone();
+    rest.parts = keep.iter().map(|&k| project.parts[k].clone()).collect();
+    let Some(sub) = crate::own::generate_shafted(&rest)
+        .ok()
+        .filter(|g| g.len() == keep.len())
+    else {
+        return port_roofs(project);
+    };
+    let port = port_roofs(project);
+    if port.len() != n || refused.iter().any(|&k| port[k].error.is_none()) {
+        return port;
+    }
+    let mut out = port;
+    for &k in &refused {
+        if let Some(e) = out[k].error.as_mut() {
+            e.parts.clone_from(&refused);
+        }
+    }
+    for (mut g, &k) in sub.into_iter().zip(&keep) {
+        for j in g.joined_with.iter_mut() {
+            *j = keep.get(*j).copied().unwrap_or(*j);
+        }
+        // A dormer of a building left out is not off the others' roofs:
+        // that building's error stands for it, as on the port path.
+        g.warnings.retain(|w| {
+            w.kind != WarningKind::DormerOffRoof
+                || w.dormer
+                    .and_then(|d| project.dormers.get(d))
+                    .is_none_or(|d| nearest_part(project, d).is_none_or(|p| keep.contains(&p)))
+        });
+        g.calculated_by = Engine::Own;
+        out[k] = g;
+    }
+    out
+}
+
+/// The roofs of a valid project by the port path: DACAD's core, and
+/// Tectora's departures where it stops.
+fn port_roofs(project: &Project) -> Vec<RoofGeometry> {
     // DACAD's own core on the project's RD2 (joined in the
     // Modellverschnitt when there are two or more roofs), always first:
     // where it gives a roof, that roof is the result.

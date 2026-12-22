@@ -439,6 +439,14 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
         "the check of this list",
     ),
     (
+        "an_object_inside_a_failing_building_is_not_judged",
+        "building B is left out by both cores (DEP-006), but the own core's roof of the other building alone comes from its one-building path without the objects and from the join with them: the same faces with their corners in another order and the last bits of a height apart",
+    ),
+    (
+        "an_object_off_the_roof_is_warned_while_another_building_fails",
+        "building B is left out by both cores (DEP-006), but the own core's roof of the other building alone comes from its one-building path without the objects and from the join with them: the same faces with their corners in another order and the last bits of a height apart",
+    ),
+    (
         "each_building_carries_the_off_roof_warning_of_its_own_dormer",
         "the T is the departure above the port (DEP-003) and carries its notice WingJoined; the own core needs none (the dormers are left out by both, MODEL-020)",
     ),
@@ -453,14 +461,6 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
     (
         "a_dormer_off_merged_planes_is_warned",
         "the roof is the departure above the port (DEP-003) and carries its notice MergedPlanes; the own core needs none and leaves the dormer out without it (MODEL-020)",
-    ),
-    (
-        "an_object_off_the_roof_is_warned_while_another_building_fails",
-        "building B (four gables) has no roof by either core and the own core gives a job's roof only where it roofs every building (DEP-006): the port path calculates A",
-    ),
-    (
-        "an_object_inside_a_failing_building_is_not_judged",
-        "building B (four gables) has no roof by either core and the own core gives a job's roof only where it roofs every building (DEP-006): the port path calculates Main",
     ),
 ];
 

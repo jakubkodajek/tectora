@@ -1665,15 +1665,12 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
         "err002_calc_items_carry_the_whole_warning",
         "DACAD books the ridge under a chimney longer than it below zero (LineLengthNegative) and joins walls in line (DEV-007); the own core keeps a roof line outside a chimney (MODEL-019) and each wall's plane (MODEL-008)",
     ),
-    (
-        "ac1_a_building_without_a_roof_is_a_calc_error_and_an_object_off_the_roof_a_warning",
-        "building B (four gables) has no roof by either core and the own core gives a job's roof only where it roofs every building (DEP-006): the port path calculates A",
-    ),
 ];
 
 // The tests of this file once more by Tectora's own core
 // (`support::by_engine`); see `by_the_own_core!`.
 by_the_own_core!(
+    ac1_a_building_without_a_roof_is_a_calc_error_and_an_object_off_the_roof_a_warning,
     ac1_a_clean_standard_roof_is_ok_in_calc_and_cannot_check_without_evidence,
     ac1_the_app_check_reads_no_drawing_and_says_so,
     ac1_calc_notices_are_ok_items,
