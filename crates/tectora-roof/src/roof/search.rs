@@ -1,0 +1,259 @@
+//! The search over the choices of walls that stand back: a whole roof per
+//! choice, the first that passes its checks (MODEL-017).
+
+use super::*;
+
+/// The roof from the definition of `MODEL-017` where it is in scope
+/// (`outside::direct_scope`), otherwise `roof_from`.
+pub(super) fn direct_from(walls: &[Wall], guarded: bool) -> Result<Roof, RoofError> {
+    let (groups, lead) = groups(walls)?;
+    if !outside::direct_scope(&groups) {
+        return roof_from(walls);
+    }
+    outside::roof_direct(&groups, &lead, guarded)
+}
+
+pub(super) fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {
+    let (mut groups, lead) = groups(walls)?;
+    from_corners(&mut groups);
+    meet_facing(&mut groups);
+    // A plane with priority ends on an upright face in its line only on
+    // a roof that then closes and passes its check; on any other roof
+    // every plane goes on as one without priority does (MODEL-008).
+    // A wall stands back with one in its line across a wing likewise
+    // only on a roof that then comes out (MODEL-017).
+    let attempt = |groups: &[Group]| {
+        let backs = |reach: u8| {
+            let mut g = groups.to_vec();
+            stand_back(&mut g, reach);
+            g.iter().map(|g| g.back).collect::<Vec<_>>()
+        };
+        // A wall stands back for the short wall beside it only where
+        // that keeps the lower roof under the overhangs that the roof
+        // without it has: each such wall is decided by itself, against
+        // the roof on which no wall does (MODEL-017).
+        let shorts: Vec<usize> = {
+            let mut g = groups.to_vec();
+            stand_back(&mut g, 2);
+            (0..g.len()).filter(|&k| g[k].for_short).collect()
+        };
+        let only = |keep: &[usize]| {
+            let mut g = groups.to_vec();
+            for (k, w) in g.iter_mut().enumerate() {
+                w.short_ok = keep.contains(&k);
+            }
+            g
+        };
+        // A roof that comes out: one that is refused, also for a roof
+        // above a wall's own plane over its wall line, keeps no wall
+        // standing back.
+        let comes_out_as = |g: &[Group], passed: bool| {
+            roof_without(g, &lead, 2).and_then(|r| {
+                match above_its_wall_line(g, &r, passed).is_empty() {
+                    true => Ok(r),
+                    false => Err(RoofError::NotCovered(ABOVE)),
+                }
+            })
+        };
+        let mut out = roof_without(groups, &lead, 2);
+        if !shorts.is_empty()
+            && let Ok(none) = comes_out_as(&only(&[]), false)
+        {
+            let enough = |r: &Roof| {
+                r.under_overhangs + AREA_EPS * none.under_overhangs.max(1.0) >= none.under_overhangs
+            };
+            // A choice is judged only by the defects it makes: a place
+            // over a passed wall's line where the roof on which no wall
+            // stands back is above that wall's plane already does not
+            // refuse it (math review own-core-48, MATH-002).
+            let known = above_its_wall_line(&only(&[]), &none, true);
+            let comes_out = |g: &[Group]| {
+                comes_out_as(g, false).and_then(|r| {
+                    match above_its_wall_line(g, &r, true)
+                        .iter()
+                        .all(|w| known.contains(w))
+                    {
+                        true => Ok(r),
+                        false => Err(RoofError::NotCovered(ABOVE)),
+                    }
+                })
+            };
+            let kept: Vec<usize> = shorts
+                .iter()
+                .copied()
+                .filter(|&k| comes_out(&only(&[k])).is_ok_and(|r| enough(&r)))
+                .collect();
+            out = match comes_out(&only(&kept)) {
+                Ok(r) => Ok(r),
+                Err(_) => Ok(none),
+            };
+        }
+        for reach in [1, 0] {
+            if out.is_ok() {
+                break;
+            }
+            if backs(reach) != backs(reach + 1) {
+                out = roof_without(groups, &lead, reach);
+            }
+        }
+        out
+    };
+    let out = match attempt(&groups) {
+        Err(_) if groups.iter().any(|g| g.ends) => {
+            for g in &mut groups {
+                g.ends = false;
+            }
+            attempt(&groups)
+        }
+        other => other,
+    };
+    let roof = out?;
+    if !above_its_wall_line(&groups, &roof, false).is_empty() {
+        return Err(RoofError::NotCovered(ABOVE));
+    }
+    Ok(roof)
+}
+
+/// The roof of the groups, the walls whose eave the roof closes below
+/// taken without their overhang (MODEL-017): such a wall stands on its
+/// wall line and carries no plane, so there is nothing its overhang would
+/// be the lower end of. That holds only where the roof without the
+/// overhang is below the start of the wall's plane all along the wall, or
+/// where the wall is the back of a recess the overhangs of its sides
+/// close (MODEL-002); any other wall without a plane keeps the roof
+/// refused by name.
+pub(super) fn roof_without(groups: &[Group], lead: &[usize], reach: u8) -> Result<Roof, RoofError> {
+    let m = groups.len();
+    let mut now = groups.to_vec();
+    let mut without: Vec<(usize, f64)> = Vec::new();
+    // Sides of a recess taken as having no face in the sweep of their
+    // height because the roof below the overhangs has none of theirs
+    // (`roof_of`), and those of them for which that does not hold: their
+    // face stays.
+    let (mut tried, mut keep): (Vec<usize>, Vec<usize>) = (Vec::new(), Vec::new());
+    'again: loop {
+        let mut bare = Vec::new();
+        let out = roof_of(now.clone(), lead, reach, &mut bare, &mut tried, &keep);
+        if out.is_ok() || bare.is_empty() || without.len() + bare.len() > m {
+            let mut roof = out?;
+            let holds = |g: usize, start: f64| {
+                let wall = roof.lead.get(now[g].lead);
+                let carries = roof.faces.iter().any(|f| wall == Some(&f.wall));
+                let closed = recess_closed(groups, g)
+                    || highest_inside(&roof, &now[g]).is_some_and(|z| z < start - DRAWN_EPS);
+                !carries && closed
+            };
+            let good: Vec<(usize, f64)> = without
+                .iter()
+                .copied()
+                .filter(|&(g, s)| holds(g, s))
+                .collect();
+            for &(g, start) in &without {
+                if holds(g, start) {
+                    continue;
+                }
+                if tried.contains(&g) && !keep.contains(&g) {
+                    keep.push(g);
+                    now = groups.to_vec();
+                    without.clear();
+                    continue 'again;
+                }
+                // Taken without its overhang together with walls for which
+                // that holds, it carries a plane: those stay without
+                // theirs and it keeps its own (math review own-core-43,
+                // MATH-005).
+                if !keep.contains(&g) && !good.is_empty() {
+                    keep.push(g);
+                    now = groups.to_vec();
+                    without.clear();
+                    for &(o, _) in &good {
+                        let Some((profile, start, _)) = now[o].profile.delayed(now[o].overhang)
+                        else {
+                            return Err(RoofError::NotCovered(BARE));
+                        };
+                        now[o].profile = profile;
+                        now[o].overhang = 0.0;
+                        without.push((o, start));
+                    }
+                    continue 'again;
+                }
+                return Err(RoofError::NotCovered(BARE));
+            }
+            roof.without_overhang = without.iter().map(|(g, _)| now[*g].lead).collect();
+            roof.without_overhang.sort_unstable();
+            return Ok(roof);
+        }
+        for g in bare {
+            // The same plane, from over the wall line.
+            let Some((profile, start, _)) = now[g].profile.delayed(now[g].overhang) else {
+                return Err(RoofError::NotCovered(BARE));
+            };
+            now[g].profile = profile;
+            now[g].overhang = 0.0;
+            without.push((g, start));
+        }
+    }
+}
+
+/// Whether wall `g` is the back of a recess that the overhangs of its two
+/// sides close in front of it (MODEL-002): inside corners at both its
+/// ends, the walls beside it facing each other no further apart than
+/// their overhangs together, and each at least as long as the eave line
+/// of `g` moves before theirs meet: its overhang times their distance
+/// over their overhangs together.
+pub(super) fn recess_closed(groups: &[Group], g: usize) -> bool {
+    let m = groups.len();
+    let (w, p, q) = (&groups[g], &groups[(g + m - 1) % m], &groups[(g + 1) % m]);
+    if w.point || p.point || q.point {
+        return false;
+    }
+    let inside = p.u.cross(w.u) < -PARALLEL_EPS && w.u.cross(q.u) < -PARALLEL_EPS;
+    let facing = (p.u + q.u).len() <= PARALLEL_EPS;
+    let apart = p.u.left().dot(q.a - p.a).abs();
+    let both = p.overhang + q.overhang;
+    if !(inside && facing && apart <= both + POINT_EPS) || both <= POINT_EPS {
+        return false;
+    }
+    let moves = w.overhang * (apart / both).min(1.0);
+    let long = |o: &Group| (o.b - o.a).len() >= moves - POINT_EPS;
+    long(p) && long(q)
+}
+
+/// The highest the roof comes just inside the wall `g`, along the wall.
+/// `None` where no face lies there.
+pub(super) fn highest_inside(roof: &Roof, g: &Group) -> Option<f64> {
+    let length = (g.b - g.a).len();
+    let n = g.u.left();
+    // A line a little inside the wall line, so that a face that ends on
+    // the wall line is crossed and not touched.
+    let c = n.dot(g.a) + 1e-4;
+    let mut top: Option<f64> = None;
+    for f in &roof.faces {
+        let k = f.polygon.len();
+        let mut cuts: Vec<(f64, f64)> = Vec::new();
+        for i in 0..k {
+            let (a, b) = (f.polygon[i], f.polygon[(i + 1) % k]);
+            let (da, db) = (
+                n.dot(V2::new(a[0], a[1])) - c,
+                n.dot(V2::new(b[0], b[1])) - c,
+            );
+            if (da < 0.0) == (db < 0.0) {
+                continue;
+            }
+            let s = da / (da - db);
+            let at = V2::new(a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s);
+            cuts.push((g.u.dot(at - g.a), a[2] + (b[2] - a[2]) * s));
+        }
+        cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for pair in cuts.chunks_exact(2) {
+            let ((t0, z0), (t1, z1)) = (pair[0], pair[1]);
+            let (from, to) = (t0.max(0.0), t1.min(length));
+            if to - from <= POINT_EPS {
+                continue;
+            }
+            let z = |t: f64| z0 + (z1 - z0) * (t - t0) / (t1 - t0);
+            top = Some(top.unwrap_or(f64::MIN).max(z(from)).max(z(to)));
+        }
+    }
+    top
+}

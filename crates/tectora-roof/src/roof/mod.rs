@@ -1,0 +1,438 @@
+//! From walls to a roof: the eave outline (MODEL-002), the sweep over it
+//! (MODEL-003), the faces and lines, and the self-check every result must
+//! pass before it is returned (MODEL-014).
+
+use crate::faces::{area3, outlines, plan_area, union};
+use crate::geom::boxes::{apart, boxed};
+use crate::geom::grid::Cells;
+use crate::geom::lines::stretch;
+use crate::geom::sets;
+use crate::join::{
+    Plane, Poly, Tag, Where, area, clean, clip, common, locate, triangles, without as cut_out,
+};
+use crate::kernel::{EdgeIn, InLine, Node, Strip, Sweep, SweepError, Waiting, sweep, sweep_with};
+use crate::overlap::{self, Half};
+use crate::predicates::{
+    AREA_EPS, BESIDE_EPS, DRAWN_EPS, HEIGHT_EPS, LEVEL_EPS, PARALLEL_EPS, POINT_EPS, SEAM_EPS,
+    SURFACE_EPS, V2, flat, same_direction, same_height, same_point, segment_distance, signed_area,
+};
+use crate::predicates::{BESIDE_EPS_SQ, POINT_EPS_SQ, POINT_EPS_X4, POINT_EPS_X8, POINT_EPS_X16};
+use crate::profile::{Knot, Profile};
+
+mod assemble;
+mod check;
+mod eaves;
+mod groups;
+mod layers;
+mod outside;
+mod overhang_lines;
+mod overhangs;
+mod search;
+
+use assemble::*;
+use check::*;
+use eaves::*;
+use groups::*;
+use layers::*;
+use overhang_lines::*;
+use overhangs::*;
+use search::*;
+
+/// A loop of the eave outline: its corners, and the group each side
+/// from its corner belongs to.
+type Outline = Vec<(V2, Option<usize>)>;
+
+/// One wall of the outline, from `a` to `b`, the building to its left.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Wall {
+    pub a: V2,
+    pub b: V2,
+    /// How far the roof reaches out beyond the wall, in plan, metres.
+    pub overhang: f64,
+    /// The wall's surface above its eave line (the wall line moved out by
+    /// the overhang): vertical below the first knot.
+    pub profile: Profile,
+    /// Where this wall's surface and a parallel neighbour's come to lie in
+    /// one line, this wall's ends there even if it is the flatter one
+    /// (MODEL-008).
+    pub yields: bool,
+    /// Below its eave this wall stands on the wall line, and its overhang
+    /// juts out above whatever lower roof runs into it (MODEL-017). Set
+    /// for a wall that carries a roof plane from its eave; not for a
+    /// gable, whose overhang is the verge of the planes beside it.
+    pub eave_wall: bool,
+    /// The way a wall without length (`a == b`) runs: its plane starts
+    /// from the point and rises to the left of this direction (MODEL-021).
+    /// `None` on such a wall: it is no wall.
+    pub direction: Option<V2>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum LineKind {
+    /// The bottom edge of a roof plane.
+    Eave,
+    /// The horizontal line where two roof planes close.
+    Ridge,
+    /// Two roof planes meeting at a corner that points outward.
+    Hip,
+    /// Two roof planes meeting at a corner that points inward.
+    Valley,
+    /// The end of a roof plane at an upright face, on the plane's left
+    /// seen from outside its eave.
+    VergeLeft,
+    /// As `VergeLeft`, on the right.
+    VergeRight,
+    /// A verge that is not square to the plane's eave in plan.
+    VergeOblique,
+    /// A roof plane running into an upright face that rises above it.
+    WallValley,
+    /// The horizontal line where a plane changes its pitch.
+    Break,
+    /// The horizontal top of a roof plane against an upright face.
+    ShedTop,
+    /// The horizontal line where the roofs of two buildings meet and both
+    /// rise away from it (MODEL-018).
+    Gutter,
+    /// A roof plane ending at its top on the wall of another building.
+    WallFront,
+    /// A roof plane ending at its bottom on the wall of another building:
+    /// the water runs to the wall.
+    WallRear,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Line {
+    pub kind: LineKind,
+    pub a: [f64; 3],
+    pub b: [f64; 3],
+    /// The walls whose surfaces meet in the line (`None`: a step). Where a
+    /// plane meets an upright face the plane's wall comes first.
+    pub walls: [Option<usize>; 2],
+}
+
+impl Line {
+    pub fn length(&self) -> f64 {
+        let d = [
+            self.b[0] - self.a[0],
+            self.b[1] - self.a[1],
+            self.b[2] - self.a[2],
+        ];
+        (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
+    }
+}
+
+/// A roof plane.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Face {
+    /// The first of the walls it belongs to ([`Roof::walls_of`]): walls
+    /// in one plane share one label, that of the first of them in drawing
+    /// order, so which wall labels a shared plane depends on the wall drawn
+    /// first. Compare it with `Roof::lead` of a wall, never with the wall's
+    /// own index.
+    pub wall: usize,
+    /// Segment of the wall's profile (1 above the first knot).
+    pub segment: usize,
+    /// Horizontal run per metre of height (`1 / tan(pitch)`).
+    pub slope: f64,
+    /// Outline in space, counter-clockwise seen from above.
+    pub polygon: Vec<[f64; 3]>,
+    /// Sloped area, m².
+    pub area: f64,
+}
+
+/// A vertical face: a gable, a wall standing above a lower plane, or a
+/// step between two walls in line.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Upright {
+    pub wall: Option<usize>,
+    pub polygon: Vec<[f64; 3]>,
+    pub area: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Roof {
+    pub faces: Vec<Face>,
+    pub uprights: Vec<Upright>,
+    pub lines: Vec<Line>,
+    /// The eave outline, counter-clockwise.
+    pub outline: Vec<V2>,
+    /// The eaves round each courtyard the overhangs close, clockwise
+    /// (MODEL-002).
+    pub courtyards: Vec<Vec<V2>>,
+    /// For every wall the wall its faces are reported under: walls in line
+    /// with one overhang and one profile are one wall to the kernel.
+    pub lead: Vec<usize>,
+    /// Events of the sweep.
+    pub events: usize,
+    /// The plan area that lies under the overhang of a higher eave and is
+    /// roofed twice: by the lower roof and by that overhang (MODEL-017).
+    pub under_overhangs: f64,
+    /// The walls taken without their overhang: the roof closes below
+    /// their eave, so they carry no plane (MODEL-017). By lead wall.
+    pub without_overhang: Vec<usize>,
+}
+
+impl Roof {
+    /// The walls a face of `wall` belongs to.
+    pub fn walls_of(&self, wall: usize) -> impl Iterator<Item = usize> + '_ {
+        self.lead
+            .iter()
+            .enumerate()
+            .filter(move |(_, l)| **l == wall)
+            .map(|(i, _)| i)
+    }
+
+    pub fn area(&self) -> f64 {
+        self.faces.iter().map(|f| f.area).sum()
+    }
+
+    /// Total length of the lines of `kind`.
+    pub fn length(&self, kind: LineKind) -> f64 {
+        self.lines
+            .iter()
+            .filter(|l| l.kind == kind)
+            .map(Line::length)
+            .sum()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum RoofError {
+    /// The walls are no outline the model covers; the text says why.
+    Input(&'static str),
+    /// The overhangs close a courtyard on a roof with a wall that stands
+    /// back, or the roof round it did not come out: not covered yet
+    /// (MODEL-015).
+    Courtyard,
+    /// Outside the model, by name (MODEL-015).
+    NotCovered(&'static str),
+    /// No wall carries a roof plane.
+    NoPlanes,
+    /// The planes never close the roof.
+    Open,
+    /// The sweep ran out of its event budget.
+    Budget,
+    /// A number left the finite range.
+    NotFinite,
+    /// The kernel contradicts itself.
+    Internal(&'static str),
+    /// The result failed the self-check: the planes cover `cover` m² of an
+    /// eave outline of `outline` m².
+    Unsound { cover: f64, outline: f64 },
+}
+
+impl From<SweepError> for RoofError {
+    fn from(e: SweepError) -> Self {
+        match e {
+            SweepError::Open => RoofError::Open,
+            SweepError::Budget => RoofError::Budget,
+            SweepError::Internal(s) => RoofError::Internal(s),
+            SweepError::NotFinite => RoofError::NotFinite,
+            SweepError::NotCovered(s) => RoofError::NotCovered(s),
+        }
+    }
+}
+
+/// The roof of `walls` (counter-clockwise, closed): the sweeps' roof, and
+/// where the sweeps refuse a roof in the scope of the direct construction
+/// for its geometry (`MODEL-017`, scope of the first switch), the roof from
+/// the definition; the sweeps' refusal where that is refused too. A
+/// refusal for the input, for the work bound or for any other reason
+/// stays as it is. Where an eave band carried past its wall's end crosses
+/// the wall line of a gable whose eave line reaches the band's eave line,
+/// the definition's roof also where the sweeps build one (they carry the
+/// band on through the gable's Front, MATH-001), theirs where the
+/// definition refuses it.
+pub fn roof(walls: &[Wall]) -> Result<Roof, RoofError> {
+    match roof_with(walls, Path::Sweep) {
+        Ok(r) if band_across_a_gable(walls) => Ok(roof_with(walls, Path::Direct).unwrap_or(r)),
+        Ok(r) => Ok(r),
+        Err(e) if !geometric(&e) => Err(e),
+        Err(e) => match outside_out_of_scope(walls) {
+            Ok(None) => roof_with(walls, Path::Direct).or(Err(e)),
+            _ => Err(e),
+        },
+    }
+}
+
+/// Whether `walls` are in the scope of the direct construction with an
+/// eave band carried across the wall line of a gable whose eave line
+/// reaches the band's eave line (`MODEL-017`, in front of a gable): there
+/// the sweeps' roof carries the band on through the gable's Front, and
+/// `roof()` gives the definition's.
+fn band_across_a_gable(walls: &[Wall]) -> bool {
+    groups(walls).is_ok_and(|(g, _)| outside::direct_scope(&g) && outside::band_across_a_gable(&g))
+}
+
+/// Whether the sweeps refused a roof for its geometry outside the walls:
+/// the refusals the direct construction answers (`MODEL-017`, first
+/// switch).
+fn geometric(e: &RoofError) -> bool {
+    matches!(e, RoofError::NotCovered(s) if [ABOVE, ENDS, BARE].contains(s))
+}
+
+/// How [`roof_with`] builds the roof outside the walls.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Path {
+    /// The sweeps alone.
+    Sweep,
+    /// From the definition of `MODEL-017` where the roof is in its scope,
+    /// otherwise as `Sweep`; refused where the definition leaves the roof
+    /// undecided (a declared overhang left without roof, a plane its walls
+    /// do not carry).
+    Direct,
+    /// As `Direct`, but built also where the definition leaves the roof
+    /// undecided: the figures the definition gives there, for tests.
+    Undecided,
+}
+
+/// The roof of `walls` built along `path`. `roof()` is `Path::Sweep`, and
+/// `Path::Direct` where the sweeps refuse a roof in its scope.
+#[doc(hidden)]
+pub fn roof_with(walls: &[Wall], path: Path) -> Result<Roof, RoofError> {
+    let from = |w: &[Wall]| match path {
+        Path::Sweep => roof_from(w),
+        Path::Direct => direct_from(w, true),
+        Path::Undecided => direct_from(w, false),
+    };
+    // The sweep is run from a start fixed by the outline itself, so the
+    // wall drawn first does not decide the roof (MODEL-017, one result in
+    // every pose); the labels are then those of the walls as drawn.
+    let k = canonical_start(walls);
+    if k == 0 {
+        return from(walls);
+    }
+    let n = walls.len();
+    let mut turned = walls.to_vec();
+    turned.rotate_left(k);
+    let mut r = from(&turned)?;
+    let Ok((_, drawn)) = groups(walls) else {
+        return Err(RoofError::Internal(
+            "the walls group differently from another start",
+        ));
+    };
+    let label = |i: usize| drawn[(i + k) % n];
+    for f in &mut r.faces {
+        f.wall = label(f.wall);
+    }
+    for u in &mut r.uprights {
+        u.wall = u.wall.map(label);
+    }
+    for l in &mut r.lines {
+        l.walls = l.walls.map(|w| w.map(label));
+    }
+    let mut lead = vec![0; n];
+    for (i, &l) in r.lead.iter().enumerate() {
+        lead[(i + k) % n] = label(l);
+    }
+    r.lead = lead;
+    for w in &mut r.without_overhang {
+        *w = label(*w);
+    }
+    r.without_overhang.sort_unstable();
+    Ok(r)
+}
+
+/// A piece outside the walls: lead wall, profile segment, plan.
+#[doc(hidden)]
+pub type OutsidePiece = (usize, usize, Vec<V2>);
+
+/// The pieces of the roof outside the walls as `MODEL-017` defines them,
+/// for a roof in the scope of the direct construction: (lead wall, profile
+/// segment, plan) of each convex piece; `None` for a roof out of scope.
+/// For tests.
+#[doc(hidden)]
+pub fn outside_pieces(walls: &[Wall]) -> Result<Option<Vec<OutsidePiece>>, RoofError> {
+    let (groups, lead) = groups(walls)?;
+    if !outside::direct_scope(&groups) {
+        return Ok(None);
+    }
+    let (_, pieces) = outside::pieces_of(&groups, &lead)?;
+    Ok(Some(
+        pieces
+            .into_iter()
+            .map(|(g, seg, _, _, x)| (groups[g].lead, seg, x.into_iter().map(|(q, _)| q).collect()))
+            .collect(),
+    ))
+}
+
+/// Why `walls` are out of the scope of the direct construction
+/// (`MODEL-017`, scope of the first switch): the first condition they
+/// fail; `None` for a roof in scope. For tests.
+#[doc(hidden)]
+pub fn outside_out_of_scope(walls: &[Wall]) -> Result<Option<&'static str>, RoofError> {
+    let (groups, _) = groups(walls)?;
+    Ok(outside::out_of_scope(&groups))
+}
+
+/// The wall the sweep starts from: of the walls that begin a run of walls
+/// in line, the one from which the walls, read in drawing direction, are
+/// least by what does not change when the plan is moved or turned (each
+/// wall's length, the turn into it, its overhang, profile and kind,
+/// rounded to a micrometre); 0 where the walls are no closed outline.
+fn canonical_start(walls: &[Wall]) -> usize {
+    let n = walls.len();
+    if n < 3 || walls.iter().any(|w| !w.a.is_finite() || !w.b.is_finite()) {
+        return 0;
+    }
+    let q = |x: f64| (x * 1e6).round() as i64;
+    let dir = |w: &Wall| {
+        (w.b - w.a)
+            .unit()
+            .or(w.direction.filter(|d| d.is_finite()).and_then(|d| d.unit()))
+    };
+    let dirs: Vec<Option<V2>> = walls.iter().map(dir).collect();
+    // The direction of the last wall with one before `i`.
+    let before = |i: usize| (1..=n).find_map(|s| dirs[(i + n - s) % n]);
+    type Key = (i64, i64, i64, i64, String, bool, bool, Option<(i64, i64)>);
+    let key: Vec<Key> = (0..n)
+        .map(|i| {
+            let w = &walls[i];
+            let (t, c) = match (before(i), dirs[i]) {
+                (Some(p), Some(u)) => (q(p.cross(u)), q(p.dot(u))),
+                _ => (0, 0),
+            };
+            let d = match (w.direction, dirs[i]) {
+                (Some(d), Some(u)) if d.is_finite() => Some((q(u.dot(d)), q(u.cross(d)))),
+                _ => None,
+            };
+            (
+                q((w.b - w.a).len()),
+                t,
+                c,
+                q(w.overhang),
+                format!("{:?}", w.profile),
+                w.yields,
+                w.eave_wall,
+                d,
+            )
+        })
+        .collect();
+    // A run of walls in line goes on where a wall turns by nothing and
+    // has the overhang, profile and kind of the wall before.
+    let begins = |i: usize| {
+        let h = (i + n - 1) % n;
+        !(dirs[i].is_some()
+            && key[i].1 == 0
+            && key[i].2 > 0
+            && key[i].3 == key[h].3
+            && key[i].4 == key[h].4
+            && key[i].5 == key[h].5
+            && key[i].6 == key[h].6)
+    };
+    let mut best: Option<usize> = None;
+    for c in (0..n).filter(|&c| begins(c)) {
+        best = match best {
+            Some(b)
+                if (0..n)
+                    .map(|s| &key[(b + s) % n])
+                    .le((0..n).map(|s| &key[(c + s) % n])) =>
+            {
+                Some(b)
+            }
+            _ => Some(c),
+        };
+    }
+    best.unwrap_or(0)
+}
