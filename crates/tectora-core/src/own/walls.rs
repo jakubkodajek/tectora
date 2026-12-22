@@ -274,17 +274,21 @@ pub(super) fn wall_under(roof: &Roof, walls: &[Wall], lead: usize, polygon: &[[f
         .unwrap_or(lead)
 }
 
+/// A building's walls (and whether they were turned) and its roof alone,
+/// as `generate_part` found them where the join must take the roof on.
+pub(super) type Alone = ((Vec<Wall>, bool), Roof);
+
 /// The roof of one building standing alone, without objects; `None`
 /// where two of its planes are one plane as drawn, which only the join of
 /// the building with itself settles (MODEL-017: what lies under an
 /// overhang that close is not built).
-pub(super) fn generate_part(part: &RoofPart) -> Result<Option<RoofGeometry>, OwnError> {
+pub(super) fn generate_part(part: &RoofPart) -> Result<Result<RoofGeometry, Alone>, OwnError> {
     let n = part.edges.len();
     let (walls, reversed) = kernel_walls(part)?;
     let edge_of = |k: usize| if reversed { n - 1 - k } else { k };
     let roof = kernel_roof(&walls)?;
     if planes_one_as_drawn(&roof) {
-        return Ok(None);
+        return Ok(Err(((walls, reversed), roof)));
     }
     let mut geo = RoofGeometry::default();
     for f in &roof.faces {
@@ -310,5 +314,5 @@ pub(super) fn generate_part(part: &RoofPart) -> Result<Option<RoofGeometry>, Own
     clad_gables(part, &walls, reversed, &faces, &mut geo);
     geo.lines.extend(roof.lines.iter().map(line_out));
     geo.warnings.extend(left_out(part, reversed, &roof));
-    Ok(Some(geo))
+    Ok(Ok(geo))
 }

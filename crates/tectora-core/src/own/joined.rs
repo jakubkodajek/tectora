@@ -25,7 +25,7 @@ use super::outlines::{
     plan_overlay, plan_union, seamless, upright_under,
 };
 use super::part::clad_gables;
-use super::walls::{kernel_roof, kernel_walls, left_out, line_out, wall_under};
+use super::walls::{Alone, kernel_roof, kernel_walls, left_out, line_out, wall_under};
 use super::{GABLE_EPS, MARKER_EPS, OffRoof, OwnError};
 use tectora_roof::dormer_ends::{
     Raised, Roofs, Solid, Under, Wall3, above_roof, against_faces, ends_on_host, face_ends_on_host,
@@ -89,9 +89,13 @@ struct Joins<'a> {
 /// the first of the two.
 pub(super) fn generate_joined(
     project: &Project,
+    alone: Option<Alone>,
 ) -> Result<Result<Vec<RoofGeometry>, OffRoof>, OwnError> {
     let parts = &project.parts;
-    let (walls, roofs) = building_roofs(parts)?;
+    let (walls, roofs) = match alone {
+        Some((walls, roof)) if parts.len() == 1 => (vec![walls], vec![roof]),
+        _ => building_roofs(parts)?,
+    };
     let buildings: Vec<Building<'_>> = walls
         .iter()
         .zip(&roofs)

@@ -115,12 +115,17 @@ fn generate_metered(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
         && project.chimneys.is_empty()
         && project.windows.is_empty()
         && project.roof_openings.is_empty();
-    if project.parts.len() == 1
-        && plain
-        && let Some(mut geo) = generate_part(&project.parts[0])?
-    {
-        whole_and_drawn(&mut geo);
-        return Ok(vec![geo]);
+    // A building whose planes are one as drawn goes on to the join with
+    // the roof found here, not found again.
+    let mut alone = None;
+    if project.parts.len() == 1 && plain {
+        match generate_part(&project.parts[0])? {
+            Ok(mut geo) => {
+                whole_and_drawn(&mut geo);
+                return Ok(vec![geo]);
+            }
+            Err(found) => alone = Some(found),
+        }
     }
     // Under a wall that leans outward two planes lie over each other;
     // the join and the objects take one roof over every point.
@@ -146,7 +151,7 @@ fn generate_metered(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
             "a wall leaning outward on a roof with roof windows, or on a dormer",
         ));
     }
-    match generate_joined(project)? {
+    match generate_joined(project, alone)? {
         Ok(geos) => Ok(geos),
         Err(OffRoof(off)) => without_dormers_off_roof(project, &off),
     }
