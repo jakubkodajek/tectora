@@ -16,8 +16,8 @@ use crate::model::{Project, RoofPart};
 use crate::result::{Opening, OpeningKind, RoofFace, RoofGeometry, WindowCut};
 
 use super::dormer::{
-    HOST_PROBE, Host, KEEP_EPS, NOT_OVER_OUTLINE, SIDE_PROBE, SNAP_EPS, STRETCH_EPS, dormer_part,
-    dormer_reach, inside_plan, kept_in, named_wall, piece_plane, wall_plane,
+    Host, KEEP_EPS, NOT_OVER_OUTLINE, SIDE_PROBE, SNAP_EPS, STRETCH_EPS, dormer_part, dormer_reach,
+    host_probe, inside_plan, kept_in, named_wall, piece_plane, wall_plane,
 };
 use super::lines::{JOIN_EPS, ROOF_EPS, whole_and_drawn};
 use super::outlines::{
@@ -358,25 +358,10 @@ fn dormer_host(
     parts: &[RoofPart],
     bare: &Option<Joined>,
 ) -> Result<Option<Host>, OwnError> {
-    let named = d.host_wall.and_then(|[a, b]| named_wall(parts, a, b));
-    Ok(match named {
-        Some((k, i)) => wall_plane(k, &parts[k], i, d).transpose()?,
+    Ok(match named_wall(parts, d) {
+        Some((k, i)) => Some(wall_plane(k, &parts[k], i, d)?),
         None => {
-            // The roof just behind the middle of the dormer's first
-            // wall with a length.
-            let seed = (0..d.edges.len()).find_map(|i| {
-                let (s, e) = (
-                    d.edges[i].start,
-                    d.edges.get(i + 1).map_or(d.end, |e| e.start),
-                );
-                let len = (e.x - s.x).hypot(e.y - s.y);
-                (len > MARKER_EPS).then(|| {
-                    Point2::new(
-                        (s.x + e.x) / 2.0 - (e.y - s.y) / len * HOST_PROBE,
-                        (s.y + e.y) / 2.0 + (e.x - s.x) / len * HOST_PROBE,
-                    )
-                })
-            });
+            let seed = host_probe(d);
             // Of the faces there (on their border too: a seed on the
             // eave outline or on a ridge is decided by geometry, not by
             // rounding) the one seen from above, the highest; between

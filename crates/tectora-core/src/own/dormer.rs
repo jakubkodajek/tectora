@@ -899,18 +899,42 @@ pub(super) struct Host {
     pub(super) stretch: Option<([f64; 3], f64, f64)>,
 }
 
-/// How far behind the middle of a dormer's front its host is looked for,
-/// m (MODEL-020, MODEL-013).
-pub(super) const HOST_PROBE: f64 = 1e-3;
-
 /// How far a wall's plane may leave its stretch of the profile, m.
 pub(super) const STRETCH_EPS: f64 = 1e-6;
 
-/// The wall a dormer names by its ends `a` and `b` (MODEL-020): the
-/// building and the wall with a length whose ends both lie within
+/// How far behind the middle of a dormer's front its host is looked for,
+/// m (MODEL-020, MODEL-013).
+const HOST_PROBE: f64 = 1e-3;
+
+/// The point the host of the dormer `d` is looked for at where it names no
+/// wall (MODEL-020): just behind the middle of its first wall with a length.
+pub(super) fn host_probe(d: &Dormer) -> Option<Point2> {
+    (0..d.edges.len()).find_map(|i| {
+        let (s, e) = (
+            d.edges[i].start,
+            d.edges.get(i + 1).map_or(d.end, |e| e.start),
+        );
+        let len = (e.x - s.x).hypot(e.y - s.y);
+        (len > MARKER_EPS).then(|| {
+            Point2::new(
+                (s.x + e.x) / 2.0 - (e.y - s.y) / len * HOST_PROBE,
+                (s.y + e.y) / 2.0 + (e.x - s.x) / len * HOST_PROBE,
+            )
+        })
+    })
+}
+
+/// The wall the dormer `d` names by the two ends in its record (MODEL-020):
+/// the building and the wall with a length whose ends both lie within
 /// `DRAWN_EPS` of them, either way round; of several the nearest. `None`
-/// where no wall does.
-pub(super) fn named_wall(parts: &[RoofPart], a: Point2, b: Point2) -> Option<(usize, usize)> {
+/// where it has no record, where the record has no length (within
+/// `MARKER_EPS`) or where no wall lies so near: the one place that decides
+/// whether a dormer names a wall.
+pub(super) fn named_wall(parts: &[RoofPart], d: &Dormer) -> Option<(usize, usize)> {
+    let [a, b] = d.host_wall?;
+    if a.distance(b) <= MARKER_EPS {
+        return None;
+    }
     let mut best: Option<(f64, (usize, usize))> = None;
     for (k, part) in parts.iter().enumerate() {
         let n = part.edges.len();
@@ -931,24 +955,22 @@ pub(super) fn named_wall(parts: &[RoofPart], a: Point2, b: Point2) -> Option<(us
 
 /// What the dormer `d` stands on over the wall `i` of `part`, the building
 /// `k`: the plane of the stretch of that wall's profile all of the dormer's
-/// walls stand over (MODEL-020). `None` for a wall without length.
+/// walls stand over (MODEL-020). The wall is one with a length, as
+/// [`named_wall`] gives it.
 pub(super) fn wall_plane(
     k: usize,
     part: &RoofPart,
     i: usize,
     d: &Dormer,
-) -> Option<Result<Host, OwnError>> {
+) -> Result<Host, OwnError> {
     let n = part.edges.len();
     let def = &part.edges[i];
     let (s, e) = (def.start, part.edges[(i + 1) % n].start);
     let len = (e.x - s.x).hypot(e.y - s.y);
-    if len <= MARKER_EPS {
-        return None;
-    }
     let none = || {
-        Some(Err(OwnError::NotCovered(
+        Err(OwnError::NotCovered(
             "a dormer without one roof plane under it",
-        )))
+        ))
     };
     let Ok(profile) = profile(def) else {
         return none();
@@ -999,9 +1021,9 @@ pub(super) fn wall_plane(
                 ins.iter()
                     .all(|&v| v >= lo - STRETCH_EPS && v <= hi + STRETCH_EPS)
             }) else {
-                return Some(Err(OwnError::NotCovered(
+                return Err(OwnError::NotCovered(
                     "a dormer over a pitch break of its host wall",
-                )));
+                ));
             };
             Host {
                 part: k,
@@ -1010,7 +1032,7 @@ pub(super) fn wall_plane(
             }
         }
     };
-    Some(Ok(host))
+    Ok(host)
 }
 
 /// Whether `p` lies inside `polygon` in plan.

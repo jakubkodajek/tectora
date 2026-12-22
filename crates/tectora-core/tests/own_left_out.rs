@@ -274,6 +274,44 @@ fn a_host_wall_is_the_named_one_within_five_millimetres_at_both_ends() {
     }
 }
 
+/// A host-wall record without length names no wall (`MODEL-020`, review
+/// own-core-65 CODE-001): here both its ends lie on a point of the south wall
+/// where an imported wall of 8 mm between two others in line is within `DRAWN_EPS` (5
+/// mm) of it at both ends. The dormer stands just behind the ridge (`y = 4`),
+/// so that wall's plane and the face there, the north one, give two roofs,
+/// and it has the one of a dormer that names none.
+#[test]
+fn a_host_wall_record_without_length_names_no_wall() {
+    let roof = |host: Option<[(f64, f64); 2]>| {
+        let mut p = Project::new("a wall of 8 mm");
+        p.parts = vec![house()];
+        for x in [6.004, 5.996] {
+            p.parts[0].edges.insert(1, edge(x, 0.0, 40.0));
+        }
+        // A wall shorter than 10 mm is one only as an imported record.
+        let start = p.parts[0].edges[1].start;
+        p.parts[0].edges[1].source = Some(tectora_core::model::WallSource {
+            id: 2,
+            roof: 1,
+            start,
+            length: 0.008,
+            angle_deg: 0.0,
+        });
+        let mut d = dormer(5.0, 4.5);
+        d.host_wall = host.map(|w| w.map(|(x, y)| Point2::new(x, y)));
+        p.dormers = vec![d];
+        let g = with_engine(Engine::Own, || generate_project(&p)).swap_remove(0);
+        assert!(g.error.is_none(), "{host:?}: {:?}", g.error);
+        assert_eq!(g.calculated_by, Engine::Own, "{host:?}");
+        (g.faces, g.lines)
+    };
+    let (short, unnamed) = (roof(Some([(5.996, 0.0), (6.004, 0.0)])), roof(None));
+    assert_ne!(short, unnamed, "the two hosts give two roofs");
+    for host in [[(6.0, 0.0); 2], [(6.0, 0.0), (6.0 + 5e-8, 0.0)]] {
+        assert_eq!(roof(Some(host)), unnamed, "{host:?}");
+    }
+}
+
 /// A dormer whose named host wall is no wall and behind whose front no face
 /// lies either is left out, as one that names none (`MODEL-020`).
 #[test]

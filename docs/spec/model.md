@@ -526,7 +526,7 @@ each for one step it takes outside the kernel:
 
 | name | value | decides |
 | --- | --- | --- |
-| `MARKER_EPS` | 1e-7 m | a wall of a dormer has no length; a dormer's line crosses a side of the eave outline ahead of its front, and two such crossings are one (`MODEL-020`) |
+| `MARKER_EPS` | 1e-7 m | a wall of a dormer, or a record of the wall it was placed on, has no length; a dormer's line crosses a side of the eave outline ahead of its front, and two such crossings are one (`MODEL-020`) |
 | `KEEP_EPS` | 1e-9 m | a point lies on the border of the plan a dormer's roof is kept in, and a corner of that plan on a line cut by it (`MODEL-020`); the point a dormer's host is looked for lies on a face's border, and two faces are as high there (`MODEL-020`) |
 | `HOST_PROBE` | 1e-3 m | how far behind the middle of its front a dormer's host is looked for (`MODEL-020`) |
 | `SIDE_PROBE` | 1e-4 m | a hair before and behind that point, where the face under the front is told from the face behind it; either side of a dormer's end line, where its own face and the roof under the line are looked for (`MODEL-020`) |
@@ -3156,7 +3156,9 @@ the wall it was placed on, else the plane of the roof just behind the
 middle of its first wall (`HOST_PROBE`). The wall it was placed on is
 recorded by its two ends; it is the building's wall whose ends both lie
 within `DRAWN_EPS` of them, either way round, the nearest where there are
-several. Where no wall lies so near, the record says nothing and the dormer
+several. A record without length (its two ends within `MARKER_EPS`) names no
+wall, whatever wall is near (review own-core-65 CODE-001). Where no wall
+lies so near, the record says nothing and the dormer
 is looked for as one that names no wall, as the port does (it matches
 within 1 mm, `engine::find_hosts`): a dormer in the middle of the roof is
 not left out for a stale record (Fable decision 2026-12-22, own-core-64
@@ -3458,6 +3460,7 @@ name (`MODEL-023`).
 - Source: plane geometry; DACAD's results on its own cases as the second opinion; Fable decision 2026-12-14 (roof lines inside a dormer are gone); orchestrator decision 2026-12-18 (a dormer's roof never runs on behind); orchestrator decision 2026-12-19 (it ends at the first of where it meets its host plane and its building's eave outline; GAP-MATH-002: no roof beside its building, with a finding; GAP-MATH-001: its end above the roof past the host face is a verge with an upright face; a dormer with no roof built gets a finding of its own kind); orchestrator decision 2026-12-22 (a dormer beside its building with no roof under it is left out with `DormerOffRoof`, as the port does, and the rest of the job is the own core's)
 - Oracle: `crates/tectora-core/tests/own_left_out.rs::a_dormer_whose_named_host_wall_is_no_wall_stands_on_the_face_under_its_front`
 - Oracle: `crates/tectora-core/tests/own_left_out.rs::a_host_wall_is_the_named_one_within_five_millimetres_at_both_ends`
+- Oracle: `crates/tectora-core/tests/own_left_out.rs::a_host_wall_record_without_length_names_no_wall`
 - Oracle: `crates/tectora-core/tests/own_left_out.rs::a_dormer_beside_its_house_whose_named_host_wall_is_no_wall_is_left_out`
 - Oracle: `crates/tectora-roof/tests/dormers.rs::a_gable_dormer_meets_the_roof_in_two_valleys`
 - Oracle: `crates/tectora-roof/tests/dormers.rs::a_shed_dormer_meets_the_roof_in_a_break`
