@@ -1,9 +1,9 @@
 //! Joins the strips one edge swept into the outlines of its faces.
 
 use crate::geom::grid::Cells;
-use crate::kernel::{Edge, Strip};
 use crate::predicates::{ALIGNED_EPS, AREA_EPS, BESIDE_EPS, HEIGHT_EPS, POINT_EPS, V2, twice_area};
 use crate::predicates::{POINT_EPS_X4, POINT_EPS_X8};
+use crate::sweep::{Edge, Strip};
 
 /// A point of a face in the coordinates of its edge: `s` along the edge's
 /// axis, `z` the height.

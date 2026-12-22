@@ -21,10 +21,10 @@ use super::{
 };
 use crate::geom::boxes::{apart, boxed};
 use crate::geom::lines::stretch;
-use crate::geom::sets;
-use crate::join::{
+use crate::geom::poly::{
     Plane, Poly, Tag, Where, area, clip, common, locate, triangles, without as cut_out,
 };
+use crate::geom::sets;
 use crate::predicates::{
     AREA_EPS, BESIDE_EPS, DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SEAM_EPS, SURFACE_EPS, V2, flat,
     same_direction, segment_distance, signed_area,

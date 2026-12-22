@@ -6,11 +6,10 @@ use crate::faces::{area3, outlines, plan_area, union};
 use crate::geom::boxes::{apart, boxed};
 use crate::geom::grid::Cells;
 use crate::geom::lines::stretch;
-use crate::geom::sets;
-use crate::join::{
+use crate::geom::poly::{
     Plane, Poly, Tag, Where, area, clean, clip, common, locate, triangles, without as cut_out,
 };
-use crate::kernel::{EdgeIn, InLine, Node, Strip, Sweep, SweepError, Waiting, sweep, sweep_with};
+use crate::geom::sets;
 use crate::overlap::{self, Half};
 use crate::predicates::{
     AREA_EPS, BESIDE_EPS, DRAWN_EPS, HEIGHT_EPS, LEVEL_EPS, PARALLEL_EPS, POINT_EPS, SEAM_EPS,
@@ -18,6 +17,7 @@ use crate::predicates::{
 };
 use crate::predicates::{BESIDE_EPS_SQ, POINT_EPS_SQ, POINT_EPS_X4, POINT_EPS_X8, POINT_EPS_X16};
 use crate::profile::{Knot, Profile};
+use crate::sweep::{EdgeIn, InLine, Node, Strip, Sweep, SweepError, Waiting, sweep, sweep_with};
 
 mod assemble;
 mod check;

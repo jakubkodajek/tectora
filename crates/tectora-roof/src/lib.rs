@@ -38,4 +38,3 @@ pub use roof::{
     Face, Line, LineKind, Path, Roof, RoofError, Upright, Wall, outside_out_of_scope,
     outside_pieces, roof, roof_with,
 };
-pub(crate) use sweep as kernel;

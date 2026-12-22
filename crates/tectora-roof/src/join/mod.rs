@@ -19,9 +19,7 @@ mod strips;
 mod window;
 
 use crate::geom::boxes::apart;
-pub(crate) use crate::geom::poly::{
-    Plane, Poly, Tag, Where, area, clean, clip, common, locate, triangles, without,
-};
+use crate::geom::poly::{Plane, Poly, area};
 use crate::predicates::POINT_EPS_X16;
 use crate::predicates::V2;
 use crate::roof::{Line, LineKind, Roof, RoofError, Wall};
