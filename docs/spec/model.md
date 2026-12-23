@@ -3971,10 +3971,12 @@ planes start.
 
 ### MODEL-024 A wall taken without its overhang is named
 
-Where the roof closes below a wall's eave and the wall is calculated
-without its overhang (`MODEL-017`, `Roof::without_overhang`), the building's
-result names every such wall that was given an overhang greater than 0, as
-a notice (`overhang_left_out`): the roof is sound, the figures are kept. A
+Where part or all of the overhang given to a wall has no roof, because the
+wall stands above the roof or because the planes beside its own do not reach
+over it (`MODEL-017`, `Roof::without_overhang`), the building's result names
+the wall, as a notice (`overhang_left_out`): the part without roof is not in
+the area, the figures are kept. The text says so and no more: part of the
+overhang may be roofed and counted (math review own-core-82, MATH-003). A
 dormer's wall is named with its dormer. A wall given no overhang is not
 named, and neither is a wall whose own plane the roof does not reach but
 whose Front a neighbour's plane roofs round an outside corner (`MODEL-017`):
@@ -3998,10 +4000,7 @@ it passes the bay's front. Walls in one line with one overhang and one
 profile are one wall and are named together. The value stays the overhang
 the wall was given, not the bare plan. The notice is in
 `calc`'s answer and in the app in cs, sk, en and de.
-Open: the notice's wording says that the wall carries no plane and is
-calculated without its overhang, which is not so where only a piece of the
-overhang has no roof; that a dormer's wall is named
-has no oracle (no dormer whose wall is taken without its overhang has been
+Open: that a dormer's wall is named has no oracle (no dormer whose wall is taken without its overhang has been
 found; the wording is tested on a warning made by hand); and the walls are named from each building's roof
 alone, before the buildings are joined.
 

@@ -277,12 +277,12 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
         }
         WarningKind::OverhangLeftOut => match w.dormer {
             Some(d) => format!(
-                "dormer {d} (0-based): the dormer's roof closes below the eave of one of its walls, so that wall carries no roof plane and its overhang ({:.2} m) is left out; it is calculated standing on its wall line. A notice, the roof is sound. Pass it on; lowering that dormer wall's eave_height or setting its overhang to 0 removes it",
+                "dormer {d} (0-based): part or all of the overhang ({:.2} m) of one of the dormer's walls has no roof; that part is not in the area. A notice, the figures of the rest are right. Pass it on; setting that dormer wall's overhang to 0 removes it",
                 w.value
             ),
             None => format!(
-                "the overhang of the walls with edges {:?} (0-based) is left out (up to {:.2} m): the roof closes below their eave, so they carry no roof plane; they are calculated standing on their wall line. A notice, the roof is sound. Pass it on; lowering those walls' eave_height or setting their overhang to 0 removes it",
-                w.edges, w.value
+                "part or all of the overhang (up to {:.2} m) of the walls with edges {:?} (0-based) has no roof; that part is not in the area. A notice, the figures of the rest are right. Pass it on; setting their overhang to 0 removes it",
+                w.value, w.edges
             ),
         },
         WarningKind::WallsNearLine => {

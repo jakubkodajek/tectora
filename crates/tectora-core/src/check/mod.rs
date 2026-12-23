@@ -283,14 +283,12 @@ pub enum WarningKind {
     /// building's error. `edges`: the gable wall, then the eave wall.
     /// `value`: 0.
     GableInLine,
-    /// Tectora's own core (MODEL-017, MODEL-024): the roof closes below
-    /// the eave of these walls, so they carry no roof plane and their
-    /// overhang would be the lower end of a plane that is not there. They
-    /// are calculated without their overhang, standing on their wall line.
-    /// A notice: the roof is sound and the figures are kept. `edges`: the
-    /// walls given an overhang that is left out (none for a dormer's wall:
-    /// `dormer` names the dormer instead). `value`: the largest overhang
-    /// left out, m.
+    /// Tectora's own core (MODEL-017, MODEL-024): part or all of the
+    /// overhang of these walls has no roof, because the roof closes below
+    /// their eave or because the planes beside their own do not reach over
+    /// it. The part without roof is not in the area. A notice: the figures
+    /// are kept. `edges`: those walls (none for a dormer's wall: `dormer`
+    /// names the dormer instead). `value`: the largest overhang of them, m.
     OverhangLeftOut,
     /// Tectora's own core (MODEL-026): the plan is drawn to a grid after it
     /// was turned, and two walls of one direction lie so near one line that

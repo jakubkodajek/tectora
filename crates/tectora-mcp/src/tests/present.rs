@@ -26,7 +26,9 @@ fn a_wall_left_without_its_overhang_is_told_as_a_notice() {
     let text = v["message"].as_str().unwrap();
     assert!(text.contains("edges [2, 5] (0-based)"), "{text}");
     assert!(
-        text.contains("0.50 m") && text.contains("A notice"),
+        text.contains("0.50 m")
+            && text.contains("A notice")
+            && text.starts_with("part or all of the overhang"),
         "{text}"
     );
     let d = RoofWarning {
@@ -38,7 +40,8 @@ fn a_wall_left_without_its_overhang_is_told_as_a_notice() {
     assert!(v.get("edges").is_none());
     let text = v["message"].as_str().unwrap();
     assert!(
-        text.starts_with("dormer 1 (0-based)") && text.contains("0.30 m"),
+        text.starts_with("dormer 1 (0-based): part or all of the overhang")
+            && text.contains("0.30 m"),
         "{text}"
     );
 }

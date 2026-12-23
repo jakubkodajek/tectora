@@ -215,12 +215,15 @@ describe("warningText", () => {
     const dormer: RoofWarning = { kind: "overhang_left_out", value: 0.3, dormer: 1 };
     i18n.locale = "cs";
     expect(warningText(two)).toContain("Stěny 3, 6");
+    // Part of the overhang may be roofed and counted (MATH-003).
+    for (const w of [two, one, dormer]) expect(warningText(w)).toContain("není celý zastřešený");
     expect(warningText(two)).toContain("0,50 m");
     expect(warningText(one)).toContain("Stěna 4");
     expect(warningText(one)).toContain("0,45 m");
     expect(warningText(dormer)).toContain("Vikýř 2");
     i18n.locale = "en";
     expect(warningText(two)).toContain("Walls 3, 6");
+    for (const w of [two, one, dormer]) expect(warningText(w)).toContain("not fully roofed");
     expect(warningText(one)).toContain("Wall 4");
     expect(warningText(one)).toContain("0.45 m");
     expect(warningText(dormer)).toContain("Dormer 2");
