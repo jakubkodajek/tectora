@@ -18,6 +18,7 @@ mod lines;
 mod one_plane;
 mod outlines;
 mod part;
+mod rooms;
 mod straight;
 mod walls;
 
@@ -124,6 +125,10 @@ fn generate_without_towers(project: &Project) -> Result<Vec<RoofGeometry>, OwnEr
 fn generate_metered(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
     if project.validate().is_err() {
         return Err(OwnError::NotCovered(Gap::NotValid));
+    }
+    if let Some(rooms) = rooms::parted(project) {
+        let geos = generate_metered(&rooms.job).map_err(|e| rooms.why(e))?;
+        return Ok(rooms.whole(project, geos));
     }
     let plain = project.dormers.is_empty()
         && project.chimneys.is_empty()

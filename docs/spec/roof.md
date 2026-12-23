@@ -383,7 +383,7 @@ without any object, has no roof. It carries an error of the kind
 | `clad_gable` | another building stands against a clad gable (`MODEL-022`) |
 | `no_roof_plane` | no wall carries a roof plane: every wall is an upright gable |
 | `open` | the planes never close the roof |
-| `input` | the walls are no outline the model takes (they cross, touch, or one has no length or no usable pitch) |
+| `input` | the walls are no outline the model takes (they cross, touch elsewhere than at one shared corner (`MODEL-002`), or one has no length or no usable pitch) |
 | `too_complex` | the sweep ran out of its event budget |
 | `internal` | the calculation contradicts itself, leaves the finite range or fails its own check (`MODEL-014`) |
 

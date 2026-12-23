@@ -109,6 +109,20 @@ outline had parted: 58 of the 54,000 generated plates and 20 of the
 30,000 mixed roofs, all of them plans whose bays and notches the
 generator laid over each other.
 
+An outline that touches itself at exactly one corner is two rooms that
+meet at a point, and is calculated (decided 2026-12-23): where two of its
+corners are the same point within `DRAWN_EPS`, both loops between them go
+round the way the outline does, and no other wall of the one loop comes
+that near to one of the other, each loop is roofed as a building of its
+own, the two are joined as buildings are (`MODEL-018`), and the result is
+one building's roof under the walls as drawn. Two rooms of 5 x 5 m that
+meet at a corner, at 35 degrees with 0.5 m of overhang, have eave outlines
+of 6 x 6 m that share 1 x 1 m: 71 / cos 35 = 86.675 m2 and 44 m of eaves.
+Walls that touch along a stretch or cross (by however little: no valid
+job), a corner that touches a wall between its ends, and rooms that meet at
+more than one point stay refused. The job is parted before the kernel, which
+itself takes one region only.
+
 DACAD's core instead keeps each wall upright to its own wall top
 (`DEV-001`); the own core does not follow it.
 
@@ -116,6 +130,11 @@ DACAD's core instead keeps each wall upright to its own wall top
 - Kind: closed-form
 - Source: plane geometry; roofing practice (the roof is set out on the eave line); Fable decision 2026-12-14; orchestrator decision 2026-12-19 (an overhang within `DRAWN_EPS` of a facing eave line or wall meets it)
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::mixed_overhangs_are_the_roof_of_the_eave_outline`
+- Oracle: `crates/tectora-core/src/own/tests.rs::an_outline_that_touches_itself_at_one_corner_is_two_rooms_in_every_pose`
+- Oracle: `crates/tectora-core/src/own/tests.rs::the_figures_of_two_rooms_that_meet_at_a_corner_are_those_by_hand`
+- Oracle: `crates/tectora-core/src/own/tests.rs::an_outline_that_touches_itself_within_drawn_eps_is_two_rooms`
+- Oracle: `crates/tectora-core/src/own/tests.rs::an_outline_that_touches_itself_elsewhere_stays_refused`
+- Oracle: `crates/tectora-core/src/own/tests.rs::two_rooms_are_one_building_to_its_windows_and_neighbours`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_recess_under_the_overhang_is_roofed_over`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_recess_the_overhangs_just_close_is_roofed_over`
 - Oracle: `crates/tectora-roof/tests/recess.rs::a_recess_closed_between_level_eaves_is_filled_whatever_the_eave_at_its_back`
