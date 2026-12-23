@@ -233,6 +233,18 @@ roof leaves it bare, 156.3537 m². The sweep roofs it, 156.4822, and so does
 DACAD: where the two agree on a captured roof that is evidence for the
 sweep there.
 
+**The sweep's roof can be short with no notice.** Where the sweep's roof is
+given, a piece of a declared overhang in front of a wall can have no roof
+while no wall is named for it. In the scope, on roofs the definition leaves
+undecided: 1 of 20,000 generated houses (h/2026/2081, 0.08 m² of plan),
+1,108 of 54,000 plates (up to 3.875 m²) and 1 of 30,000 mixed roofs
+(2/21/3591, 0.2 m²: the strip of `(4,8)-(0,8)` ends at `y = 8.4` for 8.5 over
+`2 < x < 4`). Two roofs pinned as built are among them, 1/9/1219 and
+4/3/1771. Out of the scope: 131 houses (up to 0.40 m²; on 106 of them only
+the walls have one eave height, `MODEL-002`), 2,410 plates (up to 3.88 m²)
+and 4,414 mixed roofs (up to 3.0 m²). Whether such a roof is refused by name
+is not decided. No captured roof in the scope is of this kind.
+
 **Planes a few cm apart: whether a band this low over a roof is built.** On
 the captured roof R2_0836 the plane of the higher south wall is 1 cm above
 the bay's plane behind which its band is carried. By the definition the
