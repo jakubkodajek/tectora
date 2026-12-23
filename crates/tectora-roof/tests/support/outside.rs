@@ -321,7 +321,7 @@ fn under(ws: &[W], i: usize, m: usize, over: f64, p: (f64, f64)) -> bool {
     // One plane as drawn: the same gradient (to the kernel's `SEAM_EPS`).
     let (ro, rw) = (rise(o, p), rise(w, p));
     let parallel = (o.n.0 * ro - w.n.0 * rw).hypot(o.n.1 * ro - w.n.1 * rw) <= 1e-4;
-    dz > TZ && !(dz <= DRAWN_EPS * 1.5 && parallel)
+    dz > TZ && !(dz <= DRAWN_EPS + TZ && parallel)
 }
 
 /// The plane of the walls' roof (the lowest `behind` names) 2 mm inside the
