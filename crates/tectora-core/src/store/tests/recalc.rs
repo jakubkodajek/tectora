@@ -1,6 +1,8 @@
 //! The stored result's recalculation and the offer's figures.
 
 use super::*;
+use crate::calc::{Engine, with_engine};
+use crate::model::{EdgeDef, JobStatus, RoofPart};
 
 /// Audit 2026-11-23 ARCH-1102: putting the offer's figures back on a
 /// job that was never there answers `not_found` and, as Revert, Revert
@@ -1114,4 +1116,184 @@ fn a_damaged_origin_record_is_no_recalculation() {
     store.write_result_origins(&id, &good).unwrap();
     assert!(store.recalculation(&id).is_some());
     let _ = fs::remove_dir_all(&store.dir);
+}
+
+/// `p` saved with a result an older engine took from it: `roof_area` is
+/// what that engine gave, on a design today's core gives another roof or
+/// none (`docs/spec/roof.md` DEP-006), and its origin is the one its save
+/// recorded.
+fn stored_by_an_older_engine(
+    store: &Store,
+    mut p: Project,
+    status: JobStatus,
+    roof_area: f64,
+) -> (String, Project) {
+    let id = store.save(None, &p).unwrap();
+    p.job.status = status;
+    p.result_snapshot = Some(crate::snapshot::ResultSnapshot {
+        engine_version: "0.0.1".into(),
+        taken_ms: 1_760_000_000_000,
+        roof_area,
+        ridge_height: 0.0,
+        lines_by_code: Default::default(),
+        area_by_material: Vec::new(),
+    });
+    fs::write(store.path(&id).unwrap(), p.to_json().unwrap()).unwrap();
+    let origin = ResultOrigin {
+        taken_ms: 1_760_000_000_000,
+        input: crate::snapshot::input_digest(&p),
+        checked: "0.0.1".into(),
+        refreshed: None,
+        pinned: false,
+    };
+    store.write_result_origin(&id, &origin).unwrap();
+    (id, p)
+}
+
+/// A house of one wall definition all round.
+fn house(corners: &[(f64, f64)], pitch_deg: f64, overhang: f64) -> RoofPart {
+    let mut part = examples::find("hip").unwrap().project().parts.remove(0);
+    let wall = part.edges[0].clone();
+    part.edges = corners
+        .iter()
+        .map(|&(x, y)| EdgeDef {
+            start: crate::geom::Point2::new(x, y),
+            pitch_deg,
+            eave_height: 0.0,
+            overhang,
+            ..wall.clone()
+        })
+        .collect();
+    part
+}
+
+/// A house of 12 by 12 round a yard of 4 by 4 whose way out, 0.6 m wide,
+/// its overhangs of 0.5 close (MODEL-002). By hand at 45 degrees: the eave
+/// outline is 13 by 13 less the yard's 3 by 3, 160 m2 in plan and
+/// `160 * sqrt(2) = 226.27` m2 of roof. The calculation before Tectora's own
+/// core gave 229.10 m2.
+fn yard_house() -> Project {
+    let mut p = Project::new("yard");
+    let corners = [
+        (0.0, 0.0),
+        (12.0, 0.0),
+        (12.0, 5.7),
+        (8.0, 5.7),
+        (8.0, 4.0),
+        (4.0, 4.0),
+        (4.0, 8.0),
+        (8.0, 8.0),
+        (8.0, 6.3),
+        (12.0, 6.3),
+        (12.0, 12.0),
+        (0.0, 12.0),
+    ];
+    p.parts.push(house(&corners, 45.0, 0.5));
+    p
+}
+
+const YARD_BEFORE: f64 = 229.1;
+const YARD_NOW: f64 = 226.27;
+
+/// An offer made with the calculation before Tectora's own core follows it
+/// when the user opens the job: the new figures by hand ([`yard_house`]),
+/// the offer's in the change log.
+#[test]
+fn an_offer_from_before_the_own_core_is_recalculated_and_logged() {
+    with_engine(Engine::Own, || {
+        let store = temp_store("own-offer");
+        let (id, p) =
+            stored_by_an_older_engine(&store, yard_house(), JobStatus::Offer, YARD_BEFORE);
+        let summary = store.refresh_result(&id).unwrap().expect("recalculated");
+        assert!(
+            summary.contains(&format!("roof area {YARD_BEFORE:.2} -> {YARD_NOW:.2} m2")),
+            "{summary}"
+        );
+        let q = store.load(&id).unwrap();
+        let now = q.result_snapshot.as_ref().unwrap();
+        assert_eq!(now.roof_area, YARD_NOW);
+        assert_eq!(now.engine_version, crate::snapshot::ENGINE_VERSION);
+        let log = store.activity(&id);
+        let entry = log.last().unwrap();
+        assert_eq!(entry.actor, ENGINE_ACTOR);
+        let before = entry.before.as_ref().unwrap();
+        assert_eq!(before.result_snapshot, p.result_snapshot);
+        let area = |d: &crate::snapshot::Difference| {
+            d.key == "roof_area" && d.stored == YARD_BEFORE && d.current == YARD_NOW
+        };
+        let known = store.recalculation(&id).expect("shown as recalculated");
+        assert!(known.differences.iter().any(area), "{known:?}");
+        let _ = fs::remove_dir_all(&store.dir);
+    });
+}
+
+/// A draft, an ordered and a done job keep the figures of the calculation
+/// before Tectora's own core, and the result shows what is different now.
+#[test]
+fn a_job_that_is_no_offer_keeps_its_figures_from_before_the_own_core() {
+    with_engine(Engine::Own, || {
+        let store = temp_store("own-kept");
+        for status in [JobStatus::Draft, JobStatus::Ordered, JobStatus::Done] {
+            let (id, p) = stored_by_an_older_engine(&store, yard_house(), status, YARD_BEFORE);
+            assert!(!store.refresh_stored_result(&id).unwrap(), "{status:?}");
+            let q = store.load(&id).unwrap();
+            assert_eq!(q.result_snapshot, p.result_snapshot, "{status:?}");
+            assert!(store.activity(&id).iter().all(|e| e.actor != ENGINE_ACTOR));
+            let shown = crate::snapshot::status(&q).unwrap();
+            assert!(shown.engine_changed, "{status:?}");
+            let area = (shown.differences.iter())
+                .find(|d| d.key == "roof_area")
+                .expect("the area differs");
+            assert_eq!((area.stored, area.current), (YARD_BEFORE, YARD_NOW));
+        }
+        let _ = fs::remove_dir_all(&store.dir);
+    });
+}
+
+/// An offer whose roof the calculation before Tectora's own core gave and
+/// the own core refuses by name (a gable leaning out from its eave line
+/// against another building, MODEL-023; 132.36 m2 before) keeps its figures, says nothing in
+/// the change log, and has no roof to compare them with: the app shows it as
+/// unchecked.
+#[test]
+fn an_offer_the_own_core_refuses_keeps_its_figures_unchecked() {
+    with_engine(Engine::Own, || {
+        let mut p = Project::new("leaning");
+        let mut leaning = house(
+            &[(0.0, 0.0), (10.0, 0.0), (10.0, 6.0), (0.0, 6.0)],
+            45.0,
+            0.0,
+        );
+        leaning.edges[1].pitch_deg = 115.0;
+        leaning.edges[3].pitch_deg = 90.0;
+        let mut beside = house(
+            &[(10.0, 0.0), (16.0, 0.0), (16.0, 6.0), (10.0, 6.0)],
+            30.0,
+            0.0,
+        );
+        beside.edges[1].pitch_deg = 90.0;
+        beside.edges[3].pitch_deg = 90.0;
+        p.parts = vec![leaning, beside];
+        let store = temp_store("own-refused");
+        let (id, p) = stored_by_an_older_engine(&store, p, JobStatus::Offer, 132.36);
+        assert_eq!(store.refresh_result(&id).unwrap(), None);
+        // Tried once by this engine, not on every open.
+        assert_eq!(
+            store.result_origin(&id, 1_760_000_000_000).unwrap().checked,
+            crate::snapshot::ENGINE_VERSION
+        );
+        let q = store.load(&id).unwrap();
+        assert_eq!(q.result_snapshot, p.result_snapshot);
+        assert!(store.activity(&id).iter().all(|e| e.actor != ENGINE_ACTOR));
+        assert_eq!(store.recalculation(&id), None);
+        // No figures to compare with, and none to store in their place.
+        assert!(matches!(
+            crate::snapshot::take_checked(&q),
+            Err(crate::snapshot::Refused::NotCalculated(_))
+        ));
+        let geos = crate::calc::generate_project(&q);
+        let e = geos[0].error.as_ref().expect("refused by name");
+        assert_eq!(e.kind, crate::result::CalcErrorKind::NotCovered);
+        let _ = fs::remove_dir_all(&store.dir);
+    });
 }
