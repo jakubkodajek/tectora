@@ -496,7 +496,12 @@ fn walls_lines(s: &Sides<'_>) -> Vec<Line> {
         ..
     } = *s;
     let mut w_lines: Vec<Line> = w.lines.clone();
-    for y in yields {
+    // A piece as narrow as a line is wide covers no line along it.
+    let wide = |y: &&Poly| {
+        let sides = |k: usize| (y[(k + 1) % y.len()].0 - y[k].0).len();
+        2.0 * area(y) > POINT_EPS_X16 * (0..y.len()).map(sides).sum::<f64>()
+    };
+    for y in yields.iter().filter(wide) {
         w_lines = w_lines
             .into_iter()
             .flat_map(|l| match stretch_near_convex(&l, y) {

@@ -559,6 +559,7 @@ Every geometric decision of the own core's kernel is made in
 | `FLAT_RISE`, `FLAT_GRADE` | 5e-3 m, 1e-2 | a line is horizontal for its name (`MODEL-010`): half the centimetre walls are drawn to, and below the grade of any line between two roof planes that are not nearly opposite |
 | `SEAM_EPS` | 1e-4 m | two faces on the two sides of an upright line are one plane (`MODEL-021`); heights and pitches come with four decimals |
 | `DRAWN_EPS` | 5e-3 m | an overhang reaches a facing eave line or the facing wall (`MODEL-002`); two parallel faces are one plane as drawn where a line between them is at stake, and the eave line of a wall without length passes the corner of the two eave lines beside it (`MODEL-021`); an eave is lower than another only by more than this (`MODEL-017`); an eave or an overhang typed to the centimetre is up to half of one off |
+| `GRID_EPS` | 1e-10 m | the products of the walls say that a drawing lies on a grid, to this times their length: what the arithmetic of moving or turning it leaves (`MODEL-026`) |
 | `CM_REACH` | √2 · `DRAWN_EPS` | how far rounding to centimetres moves a corner (`MODEL-026`) |
 | `MM_ALIGNED` | 1.5e-3 m | the ends of every wall of a drawing rounded to millimetres are this near across it (twice 0.71 mm, and the error of the fitted frame, `MODEL-026`) |
 | `CM_ONE_LINE` | 1.1e-2 m | two lines of a drawing rounded to centimetres are one line when the means of their corners are nearer (`MODEL-026`) |
@@ -4034,36 +4035,53 @@ everything after it is exact.
 
 - **Frame.** The walls are sorted into frames: two directions square to
   each other, begun by the longest wall not yet in one. A wall that is in
-  no frame stays as it is drawn.
-- **How coarse the frame is.** *Exact*, when its walls lie along one of its
-  walls to `SURFACE_EPS` but for a few: on a grid the direction has to be
-  the drawing's own axis (several walls of a turned building take one
-  skew direction by chance) and the walls beside it at most two or a
-  quarter of all; off any grid at most half. Otherwise the frame is
-  *rounded* when at least `FRAME_WALLS` walls with more than half the
-  length of all walls lie near it; its direction is fitted to them (least
-  squares), and it is a millimetre drawing when every wall is within
-  `MM_ALIGNED` of it and the coordinates are not all whole centimetres, a
-  centimetre drawing otherwise. Where neither holds nothing says that the
-  walls are meant along each other: a general outline is as drawn.
+  no frame stays as it is drawn, and so does one no longer than rounding
+  makes askew (`MM_ALIGNED`, `CM_SPREAD`): it says no direction.
+- **How coarse the frame is.** This is read from its walls and never from
+  where the drawing lies, so a drawing that is moved, turned, mirrored or
+  begun at another corner is straightened alike (`MODEL-012`). The corners
+  of a frame lie on a *grid* of `g` (1 cm, 5, 1, 0.5 or 0.1 mm, the
+  coarsest that fits), however it is turned, where the dot and the cross
+  product of its walls with the longest and the square of each wall are
+  whole numbers of `g²`, to `GRID_EPS` times their length.
+  - *Exact*, when its walls lie along one of them to `SURFACE_EPS` but for a
+    few (a quarter, or the two walls at one corner, always less than half)
+    and, on a grid, every wall runs whole steps of the grid along that
+    direction and across it: rounding brings several walls of a turned
+    building onto one skew direction by chance, but not all of them onto
+    whole steps along it.
+  - Otherwise *rounded*, when at least `FRAME_WALLS` walls with more than
+    half the length of all walls lie near it. Its direction is fitted to
+    them (least squares). On a grid of 5 mm or 1 cm it is a centimetre
+    drawing. Else it is a millimetre drawing (or a finer one, which needs
+    no other tolerances) where the walls are within `MM_ALIGNED` of the
+    direction of the others but for one in eight, and one, or on a grid but
+    for the few above: those are drawn askew, stay as they are drawn, and
+    say nothing about the others. On no grid and with more of them it is a
+    centimetre drawing.
+  - Where neither holds nothing says that the walls are meant along each
+    other: a general outline is as drawn.
 - **One line.** Walls that follow each other in one direction, and then the
-  nearest lines of one direction first, are one line while the means of
-  their corners are nearer than `DRAWN_EPS` (`CM_ONE_LINE` in a centimetre
-  drawing) and all their corners within `DRAWN_EPS` (`CM_SPREAD`) of each
-  other. A larger difference is a drawn step and stays. Two walls of one
-  building that face each other over a common stretch (a slot, a thin
-  piece) are never one line, and in an exact drawing neither are walls of
-  two buildings that are not on one line already.
+  nearest lines of one direction first, are one line while they run nearer
+  to each other than `DRAWN_EPS` (`CM_ONE_LINE` in a centimetre drawing)
+  and all their corners lie within that and the rounding (`CM_SPREAD`) of
+  each other. A larger difference is a drawn step and stays. Two walls of
+  one building that face each other over a common stretch (a slot, a thin
+  piece), or that a wall between them joins (a notch), are never one line,
+  and in an exact drawing neither are walls of two buildings that are not
+  on one line already.
 - **Where the line runs.** At the mean of its corners, as far as that is
   within the rounding's reach of each. In an exact drawing at the middle
   one of its corners, which leaves what is exact where it is, and a single
   wall drawn askew there stays askew.
 - **Corners.** Each corner goes to where the lines of its two walls meet.
-  Nothing moves where no corner would move by more than `SURFACE_EPS`; and
-  nothing moves at all, for all buildings put on lines together, where one
-  corner would have to move by more than `CM_SHIFT` or a wall would lose
-  half its length. A dormer that names its wall by the wall's corners
-  follows them.
+  Where a corner would move by more than `CM_SHIFT` or a wall lose half its
+  length, the line there that the fewest walls share is not what is drawn:
+  its wall there stays as drawn and the rest goes onto its lines. Nothing
+  moves where no corner would move by more than `POINT_EPS`, which the
+  kernel tells apart. A dormer that names its wall by the wall's corners
+  follows them. What has been straightened is an exact drawing and is not
+  straightened again.
 
 What a centimetre drawing cannot say is lost: in a building turned by a
 general angle and drawn to centimetres a step of one centimetre between two
@@ -4089,6 +4107,11 @@ Two walls in one line are not two walls that cross: a corner within
 - Oracle: `crates/tectora-roof/tests/drawn.rs::two_exact_buildings_a_millimetre_apart_stay_apart`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::the_two_sides_of_a_thin_piece_stay_two_lines`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::walls_in_one_line_do_not_cross_by_their_last_digit`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_rounded_outline_is_straightened_alike_wherever_it_lies`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::one_wall_askew_does_not_flatten_the_steps_of_the_others`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_straightened_outline_is_not_straightened_again`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_shallow_notch_does_not_stop_the_other_walls`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::an_outline_of_nonsense_is_left_alone`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_low_wing_turned_and_rounded_keeps_its_roof`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::two_low_wings_turned_and_rounded_keep_their_roof`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_two_centimetre_step_is_built_as_drawn_in_every_turn`

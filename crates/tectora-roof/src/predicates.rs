@@ -42,6 +42,11 @@ pub(crate) const CM_REACH: f64 = std::f64::consts::SQRT_2 * DRAWN_EPS;
 /// apart across them than this: a tenth of twice `CM_REACH`, and a little
 /// more for the frame, which is fitted to rounded corners (`MODEL-026`).
 pub(crate) const MM_ALIGNED: f64 = 0.0015;
+/// A corner of a drawing that was moved or turned is this near to where it
+/// would be without the last digits of the arithmetic, metres: two walls lie
+/// on one grid where their products say so to this times their length
+/// (`MODEL-026`).
+pub(crate) const GRID_EPS: f64 = 1e-10;
 /// Two lines of a drawing rounded to centimetres are one line where the
 /// means of their corners are nearer than this: more than a centimetre,
 /// which rounding makes of one line, and well under the two of a drawn
