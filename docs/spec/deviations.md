@@ -252,10 +252,12 @@ of the scope and the definition leaves nothing else undecided: 54 houses and 286
 mixed roofs are named for them. Largest by hand h/2026/18077 (`0.55 x 2.6` and
 the corner, 1.59 m² of plan), 14495 (`0.45 x 2.15`) and 3028 (`0.5 x 2.25`).
 Open there: the roof itself is still short by what is named; h/2026/10148 lacks
-0.08 m² without a notice, since the definition's roof differs from the sweep's
-inside the walls; and that difference inside (18077: 265.782312 m² by the
-definition, 275.374965 by the sweep) waits for the rule of inside corners of
-the second kind (`MODEL-017`, D2).
+0.08 m² without a notice, and on some roofs, h/2026/18077 among them, the two
+constructions differ inside the walls as well (265.782312 m² by the sweep,
+275.374965 by the definition), so that a wall can be named for an overhang that
+only the definition's roof inside gives it (12 of the 54 houses, all but nothing
+missing). That waits for the rule of inside corners of the second kind
+(`MODEL-017`, D2).
 
 **Planes a few cm apart: whether a band this low over a roof is built.** On
 the captured roof R2_0836 the plane of the higher south wall is 1 cm above
