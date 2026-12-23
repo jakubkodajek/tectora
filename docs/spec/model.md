@@ -2755,6 +2755,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_hipped_wing_ends_on_a_higher_wall_without_an_overhang`
 - Oracle: `crates/tectora-roof/tests/bays.rs::a_bays_front_that_ends_under_the_houses_plane_stays_before_the_house`
 - Oracle: `crates/tectora-roof/tests/bays.rs::a_hipped_bay_before_a_house_is_the_roof_by_hand`
+- Oracle: `crates/tectora-roof/tests/bays.rs::the_closed_forms_are_the_roof_told_point_by_point`
 - Oracle: `crates/tectora-core/tests/roof_cases.rs::walls_beside_a_wing_have_the_area_by_hand`
 - Oracle: `crates/tectora-core/tests/roof_cases.rs::walls_beside_a_bay_with_a_hipped_front_have_the_area_by_hand`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_side_wall_under_the_overhang_beside_it_has_no_plane_below_it_either`
