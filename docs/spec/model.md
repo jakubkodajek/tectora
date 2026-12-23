@@ -1377,7 +1377,7 @@ the answer if it has every face of the sweep's, each piece wider than
 `DRAWN_EPS`, and leaves no piece of a declared overhang without roof, for the two
 then agree wherever the definition leaves the roof undecided and only the missing
 roof tells them apart. On h/2026/13495 the sweep leaves out the wing's plane
-under the overhang of the house, 0.261382 m² of plan (oracle below). Otherwise
+under the overhang of the house, 0.261419 m² of plan (oracle below). Otherwise
 neither roof is shown right and the roof is refused by name ("one of two roofs
 over each other is missing where an overhang lies over a lower roof"), as
 h/2026/1914 is, whose wing's overhang the sweep leaves out over `0.4 x 0.4` of the
