@@ -260,7 +260,8 @@ pub(super) fn overhangs(
         new.push(piece);
     }
     let edges = eave_edges(over, bands);
-    let under = unders(parts, &new, &carried, &edges, bands)?;
+    let dives = dives_of(over);
+    let under = unders(parts, &new, &carried, &edges, &dives, bands)?;
     let stays = stays_of(&under);
     cut_under(parts, new, &under, &stays, own_strips, over)?;
     Ok(drawn)
@@ -519,13 +520,38 @@ fn eave_edges(over: &Roof, bands: &[Band]) -> Vec<(usize, f64, f64)> {
     edges
 }
 
+/// The level valleys of the sweep `over`: along them the front of a lower
+/// roof goes on beneath the overhang that meets it there (MODEL-017).
+fn dives_of(over: &Roof) -> Vec<(V2, V2)> {
+    over.lines
+        .iter()
+        .filter(|l| l.kind == LineKind::Valley && same_height(l.a[2], l.b[2]))
+        .map(|l| (V2::new(l.a[0], l.a[1]), V2::new(l.b[0], l.b[1])))
+        .collect()
+}
+
+/// Whether the edge `a`-`b` lies along one of the level valleys `dives`
+/// for longer than a point (MODEL-013).
+fn on_dive(dives: &[(V2, V2)], a: V2, b: V2) -> bool {
+    let len = (b - a).len();
+    len > BESIDE_EPS
+        && dives.iter().any(|&(p, q)| {
+            let u = (b - a) * (1.0 / len);
+            let off = |x: V2| u.cross(x - a).abs() <= POINT_EPS_X16;
+            let (s, t) = (u.dot(p - a), u.dot(q - a));
+            off(p) && off(q) && s.max(t).min(len) - s.min(t).max(0.0) > BESIDE_EPS
+        })
+}
+
 /// What each of the roof's `parts` has under the pieces `new`, and
-/// whether it comes in under their edge.
+/// whether it comes in under their edge, or goes on beneath them from a
+/// level valley (`dives`).
 fn unders(
     parts: &[Part],
     new: &[Part],
     carried: &[(usize, &[usize])],
     edges: &[(usize, f64, f64)],
+    dives: &[(V2, V2)],
     bands: &[Band],
 ) -> Result<Vec<Under>, RoofError> {
     let mut under: Vec<Under> = Vec::new();
@@ -556,6 +582,7 @@ fn unders(
                     .iter()
                     .any(|(k, lower)| std::ptr::eq(r, &new[*k]) && lower.contains(&s.wall));
                 let at_edge = carries
+                    || (0..m).any(|k| on_dive(dives, both[k].0, both[(k + 1) % m].0))
                     || (0..m).any(|k| {
                         let (a, b) = (both[k].0, both[(k + 1) % m].0);
                         [a, b]

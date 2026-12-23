@@ -1607,6 +1607,33 @@ line of a passed wall the stretch beyond the wall's end that no higher
 plane covers is booked as a verge although the lower roof ends on the
 cheek there (5 cm in the oracle below, summed with the abutments there).
 
+Over the lower roof between two such walls their overhang goes on (as in
+front of a hipped bay, above), for the sweep of its height as well: a plane
+whose own wall lies in front of the higher walls (by more than `DRAWN_EPS`)
+and that comes up, between them, to the line of their overhangs before
+those are over their wall lines is a lower roof coming in under them.
+While they are still upright there, on their eave line, the plane ends on
+that line for the sweep of the overhang; where they have started and it is
+level with them, the overhang goes on across the gap, however steep it is,
+because the higher building lies behind (`MODEL-008`'s question which of
+two planes goes on is asked of two planes over one building, and here the
+walls' roof has answered it: the lower plane ends on the wall). In both the
+lower plane itself goes on beneath the overhang to the wall, and where it
+dives under it the line is a `Valley`. A plane whose own wall lies behind
+that line (a deep overhang out of a notch) still goes on to its own wall
+(decided 2026-12-23: until then the flatter of the two took over the whole
+front of the house, also the overhangs of walls it never comes near. A house
+of 12 x 8 m at 40 degrees, eaves 3, gable ends, with a bay `[4.5, 7.5] x
+[0, 1]`, eaves 2.5, 30 degrees, hipped, all overhangs 0.5, had the bay's
+plane over a strip 13 m long and 0.2 wide, 5 cm under the house's own,
+158.267 m² of roof for 158.9516 and 202.581 m² of wall for 177.577. Of
+18,018 such bays, 20 to 45 degrees, eaves 2 to 3, 0.5 to 2 m deep,
+overhangs 0 to 0.8, 1,704 had another area or other plan roofed twice than
+by hand, now none; 57 steeper than the house whose front comes into its
+roof stay refused by name.). Gate against the
+roofs before: of 54,000 plates none, of 30,000 mixed roofs and 20,000 houses
+four each have another area, by 0.08 to 4.94 m², each the same in all poses.
+
 A wall beside one that stands back keeps, below the overhangs, the side
 it has in the eave outline: where it has a side there and its plane has
 no region in the roof of the eave lines, the rest of its eave line, up to
@@ -2675,6 +2702,9 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::an_overhang_out_of_a_shallow_notch_goes_on_to_its_own_wall`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_hipped_wing_that_reaches_the_higher_wall_before_it_closes_ends_on_it`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_hipped_wing_ends_on_a_higher_wall_without_an_overhang`
+- Oracle: `crates/tectora-roof/tests/bays.rs::a_bays_front_that_ends_under_the_houses_plane_stays_before_the_house`
+- Oracle: `crates/tectora-roof/tests/bays.rs::a_hipped_bay_before_a_house_is_the_roof_by_hand`
+- Oracle: `crates/tectora-core/tests/roof_cases.rs::walls_beside_a_wing_have_the_area_by_hand`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_side_wall_under_the_overhang_beside_it_has_no_plane_below_it_either`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_low_side_closed_by_the_overhang_of_the_back_keeps_its_plane_under_it`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::a_low_side_closed_by_the_overhang_of_the_back_from_every_corner`

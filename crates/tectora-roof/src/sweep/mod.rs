@@ -160,6 +160,9 @@ pub struct Cut {
     pub z: f64,
     pub p: V2,
     pub q: V2,
+    /// The winner is an overhang the loser's plane runs on beneath
+    /// (MODEL-017).
+    pub under: bool,
 }
 
 /// A side of the front at a height where its edge's profile has a knot.

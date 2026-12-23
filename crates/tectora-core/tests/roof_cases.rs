@@ -1759,6 +1759,109 @@ fn walls_under_level_eaves_have_the_area_by_hand() {
     rep.finish("walls under level eaves");
 }
 
+/// The wall area of a gabled house (40 degrees, eaves at [`EAVE`], 0.5 m of
+/// overhang) with a wing in front of it (eaves at `EAVE + d_eave`, pitch
+/// `wing_pitch`, the same overhang), worked out by hand. `h` is the height of
+/// the house's plane over its wall line, `w` that of the wing's over its own.
+///
+/// - House eaves: length times `h`. House gables: as in
+///   [`walls_under_level_eaves`]. Wing sides: length times `w`. The wing's
+///   front: its width times `w`, and as a gable the triangle over it.
+/// - At the two inside corners, where the two eaves are level, the planes meet
+///   in a valley from the corner of the eave lines (MODEL-017): the wall under
+///   the lower plane reaches under the higher one there and rises to it, a
+///   triangle as high as the planes are apart and as long as the higher one
+///   takes to fall by that. Where one eave is higher, the lower roof runs
+///   under its overhang to the wall (MODEL-017), and there is no triangle.
+/// - The wall with the higher eave runs on past the inside corner as far as
+///   its own plane does over the other roof, and is counted from the ground
+///   (DACAD's wall stage, `coresol/walls.rs`): a wing side until the house's
+///   plane has risen to `w`; the house's wall until the wing's roof over that
+///   line has risen to `h`, or, where it never does, across the whole wing.
+fn walls_beside_a_wing(p: &Plan, ov: f64, d_eave: f64, wing_pitch: f64, front_gable: bool) -> f64 {
+    let [side, other_side, front] = p.wing.expect("a wing");
+    let n = p.pts.len();
+    let length = |i: usize| {
+        let (a, b) = (p.pts[i], p.pts[(i + 1) % n]);
+        (b.0 - a.0).hypot(b.1 - a.1)
+    };
+    let (t, tw) = (tan(40.0), tan(wing_pitch));
+    let wing_eave = EAVE + d_eave;
+    let (h, w) = (EAVE + ov * t, wing_eave + ov * tw);
+    let (width, depth) = (length(front), length(side));
+    let gable = |len: f64, foot: f64, slope: f64| len * foot + len * (len / 2.0 * slope) / 2.0;
+    let mut area = 2.0 * depth * w;
+    area += if front_gable {
+        gable(width, w, tw)
+    } else {
+        width * w
+    };
+    for i in (0..n).filter(|&i| ![side, other_side, front].contains(&i)) {
+        area += if p.ends.contains(&i) {
+            gable(length(i), h, t)
+        } else {
+            length(i) * h
+        };
+    }
+    // The two valleys of level eaves.
+    if d_eave == 0.0 {
+        area += (w - h).powi(2) / t.max(tw);
+    }
+    // The wall with the higher eave past the inside corners.
+    if d_eave > 0.0 {
+        area += 2.0 * w * ((w - EAVE) / t - ov);
+    } else if d_eave < 0.0 {
+        let until = (h - wing_eave) / tw - ov;
+        // A hipped front ends the wing's rise at the wing's depth.
+        let risen_at = if front_gable {
+            width / 2.0
+        } else {
+            (width / 2.0).min(depth)
+        };
+        area += h * if until < risen_at { 2.0 * until } else { width };
+    }
+    area
+}
+
+/// The wall area of every catalogue wing roof against the figure by hand
+/// ([`walls_beside_a_wing`]), by the own core. The port is up to 0.064 m2 off
+/// on 9 of the 144.
+#[test]
+fn walls_beside_a_wing_have_the_area_by_hand() {
+    by_engine(tectora_core::calc::Engine::Own, || {
+        let mut rep = Report::default();
+        for p in plans() {
+            let Some([s1, s2, front]) = p.wing else {
+                continue;
+            };
+            for front_gable in [true, false] {
+                for d_eave in [-1.5, -0.5, 0.0, 0.4] {
+                    for wing_pitch in [40.0, 30.0, 50.0] {
+                        let mut pr = roof(&p, Style::Gable(40.0), 0.5, 0.5);
+                        let edges = &mut pr.parts[0].edges;
+                        for &k in &[s1, s2, front] {
+                            edges[k].eave_height = EAVE + d_eave;
+                            edges[k].pitch_deg = wing_pitch;
+                        }
+                        if front_gable {
+                            edges[front].pitch_deg = 90.0;
+                        }
+                        let by_hand = walls_beside_a_wing(&p, 0.5, d_eave, wing_pitch, front_gable);
+                        let measured = tectora_core::openings::measured_wall_area(&pr);
+                        let mut c = rep.case();
+                        c.eq_tol("wall area", measured.unwrap_or(f64::NAN), by_hand, 5e-3);
+                        c.done(format!(
+                            "{} gable {front_gable} eave {d_eave} pitch {wing_pitch}",
+                            p.name
+                        ));
+                    }
+                }
+            }
+        }
+        rep.finish("walls beside a wing");
+    });
+}
+
 /// Every roof Tectora gives has a wall area (review ERR-003).
 #[test]
 fn a_roof_calculated_where_the_core_stops_has_a_wall_area() {
@@ -2007,6 +2110,10 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
     ),
     (
         "a_non_convex_chimney_is_cut_out_by_the_own_core",
+        "is by the own core already",
+    ),
+    (
+        "walls_beside_a_wing_have_the_area_by_hand",
         "is by the own core already",
     ),
     (

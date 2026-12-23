@@ -3,7 +3,8 @@
 
 use crate::predicates::POINT_EPS_SQ;
 use crate::predicates::{
-    HEIGHT_EPS, POINT_EPS, V2, on_segment, opposite, same_direction, same_point, signed_area,
+    DRAWN_EPS, HEIGHT_EPS, POINT_EPS, V2, on_segment, opposite, same_direction, same_point,
+    signed_area,
 };
 use crate::profile::Profile;
 
@@ -78,6 +79,7 @@ impl State {
                             z,
                             p: l[i].p,
                             q: l[j].p,
+                            under: false,
                         });
                         if k == h {
                             l.remove(i);
@@ -332,8 +334,8 @@ impl State {
             Some(u) if self.edge(l[best].e).ends => u,
             _ => best,
         };
-        // A plane that has come in over its own wall up to the line
-        // of walls that stand back on both sides of it, whose faces
+        // A plane whose own wall lies in front that comes in up to the
+        // line of walls that stand back on both sides of it, whose faces
         // are still upright, ends on that line: the higher building
         // lies behind it, and the face goes on across the gap between
         // the two walls (MODEL-017). With such a wall on one side
@@ -368,6 +370,7 @@ impl State {
         };
         let first = run.iter().position(|k| group.contains(k)).unwrap_or(0);
         let last = run.iter().rposition(|k| group.contains(k)).unwrap_or(first);
+        let upright = |k: usize| upright(k) && self.in_front(l, &group, k, z);
         let between =
             run[..first].iter().any(|&k| upright(k)) && run[last + 1..].iter().any(|&k| upright(k));
         let stands = run
@@ -383,19 +386,80 @@ impl State {
                 let (a, b) = (key(x), key(y));
                 a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1))
             });
-        let arrived = group.iter().all(|&k| {
-            let e = self.edge(l[k].e);
-            e.profile.slope_before(z) > 0.0 && e.profile.offset(z) >= e.over - POINT_EPS
-        });
-        let best = match stands {
-            Some(s) if arrived && between => s,
+        let arrived = group
+            .iter()
+            .all(|&k| self.edge(l[k].e).profile.slope_before(z) > 0.0);
+        let mut under = Vec::new();
+        let best = match (stands, self.over_lower(l, run, &group, z)) {
+            (Some(s), _) if arrived && between => s,
+            (_, Some(over)) => {
+                under = group;
+                over
+            }
             _ => best,
         };
         // A side that ends goes to the one of the planes alike nearest
         // to it along the line, then to the one with the longer side,
         // not to the last in the order of the front (MODEL-012).
         let alike: Vec<usize> = if best == plain { tied } else { vec![best] };
-        Some(Winner { best, alike })
+        Some(Winner { best, alike, under })
+    }
+
+    /// Whether the walls of the sides `group`, whose planes come in along the
+    /// line of side `k` at height `z`, stand in front of the wall of `k`: the
+    /// building of `k` lies behind them, and their planes run in under its
+    /// overhang. A plane over its own wall already is in front of a wall that
+    /// stands on that line; one still out in the open whose wall lies further
+    /// in goes on to it (MODEL-017).
+    fn in_front(&self, l: &[Node], group: &[usize], k: usize, z: f64) -> bool {
+        // How far in from here its wall still is.
+        let left = |k: usize| {
+            let e = self.edge(l[k].e);
+            e.over - e.profile.offset(z)
+        };
+        let to = left(k);
+        group.iter().all(|&g| {
+            let own = left(g);
+            own <= POINT_EPS || own < to - DRAWN_EPS
+        })
+    }
+
+    /// The side whose plane goes on where the planes of the sides `group` of
+    /// `run` come up to the line of overhangs on both sides of them that hang
+    /// over them: planes of walls behind them that stand back, with a higher
+    /// eave and not over their wall lines yet. The lower plane runs on under
+    /// the overhang and ends on the wall behind it, so the plane of the
+    /// overhang goes on across the gap between the two walls, however steep
+    /// it is (MODEL-017). Of several the one whose eave is lowest, then the
+    /// flattest (MODEL-009).
+    fn over_lower(&self, l: &[Node], run: &[usize], group: &[usize], z: f64) -> Option<usize> {
+        let eave = |k: usize| self.edge(l[k].e).profile.first_knot();
+        let highest = group
+            .iter()
+            .filter_map(|&k| eave(k))
+            .max_by(f64::total_cmp)?;
+        let hangs = |k: usize| {
+            let e = self.edge(l[k].e);
+            e.stands
+                && e.profile.slope_after(z) > 0.0
+                && e.profile.offset(z) < e.over - POINT_EPS
+                && eave(k).is_some_and(|at| at > highest + DRAWN_EPS)
+                && self.in_front(l, group, k, z)
+        };
+        let first = run.iter().position(|k| group.contains(k))?;
+        let last = run.iter().rposition(|k| group.contains(k))?;
+        let on = |sides: &[usize]| sides.iter().any(|&k| hangs(k));
+        if !(on(&run[..first]) && on(&run[last + 1..])) {
+            return None;
+        }
+        let key = |k: usize| {
+            let at = eave(k).unwrap_or(f64::INFINITY);
+            (at, -self.edge(l[k].e).profile.slope_after(z))
+        };
+        run.iter().copied().filter(|&k| hangs(k)).min_by(|&x, &y| {
+            let (a, b) = (key(x), key(y));
+            a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1))
+        })
     }
 
     /// Hands the sides of the run `run` that end over to the winner `w`
@@ -410,7 +474,7 @@ impl State {
         w: Winner,
     ) -> bool {
         let n = front.len();
-        let Winner { best, alike } = w;
+        let Winner { best, alike, under } = w;
         let span = |k: usize| {
             let (a, b) = (u.dot(front[k].p), u.dot(front[(k + 1) % n].p));
             (a.min(b), a.max(b))
@@ -484,6 +548,7 @@ impl State {
                 z,
                 p: l[k].p,
                 q: l[(k + 1) % n].p,
+                under: under.contains(&k),
             });
             l[k].e = winner;
             changed = true;
@@ -652,4 +717,7 @@ fn pinches(l: &[Node]) -> Vec<(usize, usize)> {
 struct Winner {
     best: usize,
     alike: Vec<usize>,
+    /// The sides whose planes run on beneath the plane that goes on, an
+    /// overhang (MODEL-017).
+    under: Vec<usize>,
 }
