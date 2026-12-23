@@ -1068,19 +1068,7 @@ fn faces_of(parts: &[Part], faces: &mut Vec<Face>) -> f64 {
             done[j] = true;
             cover += signed_area(&parts[j].plan);
         }
-        // Each set of pieces that lie side by side is joined by itself, so
-        // a piece that only touches another at a corner does not keep the
-        // rest from being joined, however the pieces were cut.
-        // A piece cut down to no area is none.
-        let same: Vec<usize> = same
-            .into_iter()
-            .filter(|&j| {
-                parts[j].whole.is_some() || signed_area(&parts[j].plan).abs() > BESIDE_EPS_SQ
-            })
-            .collect();
-        for set in side_by_side(parts, &same) {
-            joined_faces(parts, &set, faces);
-        }
+        faces_of_plane(parts, &same, faces);
     }
     cover
 }

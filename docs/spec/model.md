@@ -512,7 +512,11 @@ itself changes the plan of a roof by at most `r` times its length, so
 - the ends of a line, each where two such wall lines meet, move by at most
   `√2·r` in plan, so a line changes by at most `2·√2·r / cos p` and the sum
   of a code by that times the number of its lines;
-- the codes, the notices and the warnings are the same.
+- the codes, the notices and the warnings are the same, but for a line that
+  has no length as meant: where a hip's top lies on the wall line behind it,
+  rounding can draw the wing deeper than half its width and give it a level
+  top, no longer than the bound of a line. No other line and no second face
+  comes of a top a hair before or behind that wall line (`MODEL-011`).
 
 `MODEL-026` is what makes this hold.
 
@@ -533,6 +537,8 @@ itself changes the plan of a roof by at most `r` times its length, so
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_low_wing_turned_and_rounded_keeps_its_roof`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::two_low_wings_turned_and_rounded_keep_their_roof`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_wing_in_the_house_plane_turned_and_rounded_keeps_its_roof`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::two_low_hipped_wings_turned_and_rounded_keep_their_roof`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_hip_that_ends_a_hair_off_the_wall_line_leaves_no_line_in_the_plane_above`
 
 ### MODEL-013 One table of tolerances
 

@@ -416,15 +416,15 @@ fn side_against(
                 mid - off
             };
             // A band carried on across it, or a face that yields
-            // to one there: no step.
-            if carried.iter().any(|(x, pl)| {
-                one_plane_at_points(pl, &p.plane, &[u, v]) && matches!(locate(x, q), Where::Inside)
-            }) || yields.iter().any(|y| {
-                matches!(
-                    locate(&y.iter().map(|(z, _)| *z).collect::<Vec<_>>(), q),
-                    Where::Inside
-                )
-            }) {
+            // to one there: no step. On the seam of two of its pieces, too.
+            let there = |x: &[V2]| !matches!(locate(x, q), Where::Outside);
+            if carried
+                .iter()
+                .any(|(x, pl)| one_plane_at_points(pl, &p.plane, &[u, v]) && there(x))
+                || yields
+                    .iter()
+                    .any(|y| there(&y.iter().map(|(z, _)| *z).collect::<Vec<_>>()))
+            {
                 continue;
             }
             let up = inner.iter().find(|(plan, pl, _)| {

@@ -3,30 +3,45 @@
 
 use super::*;
 
-/// The faces of the pieces `set` of one plane that lie side by side: their
-/// outline where they join into simple outlines. Where they do not (they
-/// would close round a hole), the face as its sweep made it stays by
-/// itself and the pieces cut from other sweeps are joined without it.
-pub(super) fn joined_faces(parts: &[Part], set: &[usize], out: &mut Vec<Face>) {
-    let union_of = |set: &[usize], out: &mut Vec<Face>| {
-        let plans: Vec<Vec<V2>> = set.iter().map(|&j| parts[j].plan.clone()).collect();
-        match union(&plans).filter(|_| set.len() > 1) {
-            Some(rings) => {
-                out.extend(rings.iter().map(|r| {
-                    let plan: Poly = r.iter().map(|q| (*q, Tag::Inner)).collect();
-                    parts[set[0]].cut(&plan).face()
-                }));
-                true
-            }
-            None => false,
+/// The faces of the pieces `of` of one plane: each set that lies side by
+/// side joined by itself, so a piece that only touches another at a corner
+/// does not keep the rest from being joined, however the pieces were cut.
+/// A piece cut down to no area is none, but where the others close round it
+/// they are joined over it.
+pub(super) fn faces_of_plane(parts: &[Part], of: &[usize], out: &mut Vec<Face>) {
+    let counted: Vec<usize> = (of.iter().copied())
+        .filter(|&j| parts[j].whole.is_some() || signed_area(&parts[j].plan).abs() > BESIDE_EPS_SQ)
+        .collect();
+    let sets = side_by_side(parts, &counted);
+    let gaps = counted.len() < of.len();
+    for set in &sets {
+        let joined = set.len() > 1
+            && (union_of(parts, set, out) || (gaps && sets.len() == 1 && union_of(parts, of, out)));
+        if !joined {
+            pieces_apart(parts, set, out);
         }
-    };
-    if set.len() < 2 || union_of(set, out) {
-        if set.len() < 2 {
-            out.extend(set.iter().map(|&j| parts[j].face()));
-        }
-        return;
     }
+}
+
+/// The outlines of the pieces `set` as faces, where they join into simple
+/// outlines.
+fn union_of(parts: &[Part], set: &[usize], out: &mut Vec<Face>) -> bool {
+    let plans: Vec<Vec<V2>> = set.iter().map(|&j| parts[j].plan.clone()).collect();
+    let Some(rings) = union(&plans) else {
+        return false;
+    };
+    out.extend(rings.iter().map(|r| {
+        let plan: Poly = r.iter().map(|q| (*q, Tag::Inner)).collect();
+        parts[set[0]].cut(&plan).face()
+    }));
+    true
+}
+
+/// The faces of the pieces `set` of one plane that do not join into simple
+/// outlines (they would close round a hole): the face as its sweep made it
+/// stays by itself and the pieces cut from other sweeps are joined without
+/// it.
+fn pieces_apart(parts: &[Part], set: &[usize], out: &mut Vec<Face>) {
     let (swept, cut): (Vec<usize>, Vec<usize>) =
         set.iter().partition(|&&j| parts[j].whole.is_some());
     if swept.is_empty() || cut.len() < 2 {
@@ -35,7 +50,7 @@ pub(super) fn joined_faces(parts: &[Part], set: &[usize], out: &mut Vec<Face>) {
     }
     out.extend(swept.iter().map(|&j| parts[j].face()));
     for sub in side_by_side(parts, &cut) {
-        if !union_of(&sub, out) {
+        if sub.len() < 2 || !union_of(parts, &sub, out) {
             out.extend(sub.iter().map(|&j| parts[j].face()));
         }
     }
@@ -44,7 +59,7 @@ pub(super) fn joined_faces(parts: &[Part], set: &[usize], out: &mut Vec<Face>) {
 /// The pieces `of` of `parts` in sets that lie side by side: two pieces
 /// are in one set where a chain of pieces, each sharing a side with the
 /// next, joins them. Each set in the order of its first piece.
-pub(super) fn side_by_side(parts: &[Part], of: &[usize]) -> Vec<Vec<usize>> {
+fn side_by_side(parts: &[Part], of: &[usize]) -> Vec<Vec<usize>> {
     let polys: Vec<Poly> = of
         .iter()
         .map(|&j| parts[j].plan.iter().map(|q| (*q, Tag::Inner)).collect())

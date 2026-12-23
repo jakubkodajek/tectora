@@ -53,7 +53,11 @@ fn same_roof(what: &str, roof: &Roof, meant: &Meant, r: f64) {
         roof.area
     );
     let codes: Vec<&str> = roof.lines.keys().map(|k| k.as_ref()).collect();
-    let want: Vec<&str> = meant.lines.keys().copied().collect();
+    // A line of no length as meant is one only rounding can bring.
+    let want: Vec<&str> = (meant.lines.iter())
+        .filter(|(code, (length, _))| *length > 0.0 || roof.lines.contains_key(**code))
+        .map(|(code, _)| *code)
+        .collect();
     assert_eq!(codes, want, "{what}: {:?}", roof.lines);
     for (code, &(length, count)) in &meant.lines {
         let within = count as f64 * 2.0 * SQRT_2 * r / cos(40.0) + 1e-6;
@@ -144,6 +148,38 @@ fn two_low_wings_turned_and_rounded_keep_their_roof() {
     let (house, meant) = two_low_wings();
     for per in [1000.0, 100.0] {
         turned_and_rounded("two low wings", &house, &meant, per, TURNS);
+    }
+}
+
+/// The two wings hipped: the top of each hip lies on the house's wall line,
+/// and rounding puts it a hair before or behind it. Each wing has a front
+/// and two sides, 3 m of plan deep, with eaves of 6 and twice 3 m, two hips
+/// up 3 m of plan in both directions, and its sides rise along the house's
+/// wall for 3 m of plan each. Drawn a few millimetres deeper than half its
+/// width by rounding, a wing has a top that long, level against the wall.
+#[test]
+fn two_low_hipped_wings_turned_and_rounded_keep_their_roof() {
+    let up = 3.0 / cos(40.0);
+    let hip = up.hypot(3.0);
+    let lines = BTreeMap::from([
+        ("F", (21.0, 1)),
+        ("G", (4.0 * hip, 4)),
+        ("OL", (2.0 * up, 2)),
+        ("OR", (2.0 * up, 2)),
+        ("T", (2.0 * 21.0 + 2.0 * 12.0, 8)),
+        ("WS", (4.0 * up, 4)),
+        ("WV", (0.0, 2)),
+    ]);
+    let meant = Meant {
+        plan: 126.0 + 36.0,
+        outline: 54.0 + 36.0,
+        faces: 8,
+        notices: Vec::new(),
+        lines,
+    };
+    for per in [1000.0, 100.0] {
+        let house = two_wings(2.0, Side::Hip);
+        turned_and_rounded("two hipped wings", &house, &meant, per, TURNS);
     }
 }
 

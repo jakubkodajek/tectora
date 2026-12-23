@@ -15,9 +15,9 @@
 //! construction of `roof_from`.
 
 use super::{
-    Face, Group, Line, LineKind, Part, Roof, RoofError, check, join_lines, joined_faces, lying_on,
-    one_as_drawn, one_in_space, one_plane_at_points, share_a_side, side_by_side, swept,
-    without_seams, without_stretch,
+    Face, Group, Line, LineKind, Part, Roof, RoofError, check, faces_of_plane, join_lines,
+    lying_on, one_as_drawn, one_in_space, one_plane_at_points, share_a_side, swept, without_seams,
+    without_stretch,
 };
 use crate::Refusal;
 use crate::geom::boxes::{apart, boxed};
@@ -241,15 +241,7 @@ pub(super) fn roof_direct(
             done[j] = true;
             cover += signed_area(&parts[j].plan);
         }
-        let same: Vec<usize> = same
-            .into_iter()
-            .filter(|&j| {
-                parts[j].whole.is_some() || signed_area(&parts[j].plan).abs() > BESIDE_EPS_SQ
-            })
-            .collect();
-        for set in side_by_side(&parts, &same) {
-            joined_faces(&parts, &set, &mut roof.faces);
-        }
+        faces_of_plane(&parts, &same, &mut roof.faces);
     }
     let carried_plans: Vec<(Vec<V2>, Plane)> = parts[parts.len() - n_carried..]
         .iter()

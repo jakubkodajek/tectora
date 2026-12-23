@@ -5,7 +5,7 @@
 mod common;
 
 use common::*;
-use tectora_roof::{V2, straightened};
+use tectora_roof::{Line, LineKind, Profile, V2, straightened};
 
 /// A house of 15 by 5 m with a wing of 5 by 2.5 m in front: the two walls
 /// beside the wing (corners 2, 3 and 6, 7) are on one line.
@@ -181,5 +181,55 @@ fn walls_in_one_line_do_not_cross_by_their_last_digit() {
     let defs: Vec<_> = (0..8).map(|k| (side(k), 0.5)).collect();
     if let Err(e) = build(&pts, &defs) {
         panic!("{e:?}");
+    }
+}
+
+/// A house of 20 by 5 m, eaves at 5 m, with two hipped wings of 5 by 2.5 m
+/// in front, eaves at 2 m, all at 40 degrees with 0.5 m overhang. The top of
+/// each wing's hip (half its width behind its front) lies on the house's
+/// wall line, so rounding puts it a fraction of a millimetre before or
+/// behind it.
+const HIPPED_WINGS: [(f64, f64, Option<f64>); 12] = [
+    (2.5, 0.0, Some(2.0)),
+    (7.5, 0.0, Some(2.0)),
+    (7.5, 2.5, Some(5.0)),
+    (12.5, 2.5, Some(2.0)),
+    (12.5, 0.0, Some(2.0)),
+    (17.5, 0.0, Some(2.0)),
+    (17.5, 2.5, Some(5.0)),
+    (20.0, 2.5, None),
+    (20.0, 7.5, Some(5.0)),
+    (0.0, 7.5, None),
+    (0.0, 2.5, Some(5.0)),
+    (2.5, 2.5, Some(2.0)),
+];
+
+/// The house goes on past the wing's top as one plane, whichever side of
+/// the wall line rounding puts that top on: per house side one face of 21 by
+/// 3 m of plan and per wing three, the eaves 21 + 21 and 6 + 3 + 3 a wing.
+/// At 0.4 degrees to millimetres the top lies 0.17 mm before the wall line
+/// and the house's plane came in two faces; at 72.2 degrees to centimetres
+/// 1.075 m of the wall line under the plane was an eave.
+#[test]
+fn a_hip_that_ends_a_hair_off_the_wall_line_leaves_no_line_in_the_plane_above() {
+    let corners: Vec<(f64, f64)> = HIPPED_WINGS.iter().map(|&(x, y, _)| (x, y)).collect();
+    for (deg, grid) in [(72.2, 1e-2), (0.4, 1e-3)] {
+        let on_lines = straightened(&[turned(&corners, deg, grid)]).expect("rounded");
+        let pts: Vec<(f64, f64)> = on_lines[0].iter().map(|p| (p.x, p.y)).collect();
+        let defs: Vec<(Profile, f64)> = (HIPPED_WINGS.iter())
+            .map(|&(_, _, at)| match at {
+                Some(z) => (eave(40.0, z), 0.5),
+                None => (gable(), 0.5),
+            })
+            .collect();
+        let r = build(&pts, &defs).unwrap_or_else(|e| panic!("{deg}: {e:?}"));
+        assert_eq!(r.faces.len(), 8, "{deg}: faces");
+        let eaves: f64 = (r.lines.iter())
+            .filter(|l| l.kind == LineKind::Eave)
+            .map(Line::length)
+            .sum();
+        // Eight stretches, each off by the rounding of its two ends.
+        let within = 8.0 * 2.0 * grid;
+        assert!((eaves - 66.0).abs() <= within, "{deg}: eaves {eaves}");
     }
 }
