@@ -1111,8 +1111,9 @@ lower side: a Front, Corner zone or Wrap that reaches over a wall line into
 the building is a candidate there too, over the walls' roof, where its plane
 is above that roof; what is below it is inside the building. Where the
 overhangs of two walls in one line with one plane meet over a lower roof,
-they are one surface: a line on which the lower plane is level with it, and
-across which it goes on, is no line of the roof, as under a carried band
+they are one surface, within which no line runs. A line on which the lower
+plane is level with it is that plane's hip outside the walls, though the
+surface goes on across it, and inside them no line, as under a carried band
 (above). It ends at the
 valley where the two are level, at its own eave line, or where rule 1 or 2
 ends it, and is joined to its wall through its pieces outside the walls. Both

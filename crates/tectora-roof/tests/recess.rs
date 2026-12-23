@@ -158,10 +158,11 @@ fn a_higher_overhang_wider_than_the_recess_ends_on_the_lower_roof_beyond_it() {
 /// upper arm's south side at 4 and its end at 3.1 with an overhang of 0.9:
 /// the arms' ends stand in one line with one plane `13 - x`, whose overhangs
 /// meet across the recess in one surface, over the lower arm's plane `8 - y`
-/// beyond their level line `x = 5 + y`. The surface goes on across that line
-/// in one plane, so from `(8.8, 3.8)` to `(9.9, 4.9)` no line runs there,
-/// neither within the surface nor for the plane that ends under it
-/// (`MODEL-010`); before and past it the lower arm's hip is seen.
+/// beyond their level line `x = 5 + y`. No line runs within the surface.
+/// Outside the walls that line is the lower arm's hip, seen or not, up to
+/// `(10, 5, 3)`, whichever of the two ends the surface across it belongs to
+/// and in every pose; inside, from `(8.8, 3.8)` to `(9, 4)`, the surface goes
+/// on over it as a carried band does, and it is none (`MODEL-010`).
 ///
 /// Plan of the eave outline `11 x 10.2` less `0.1 x 4.2` beside the upper
 /// arm's end: 111.78. Twice: from the valley `x = 8.6 - y` to `x = 5 + y`,
@@ -174,8 +175,8 @@ fn a_higher_overhang_wider_than_the_recess_ends_on_the_lower_roof_beyond_it() {
 /// Valley: 2.6 and 2.1 in plan as above, the higher side over the lower arm
 /// level from 4.8 to 8.8. Ridge: `y = 2` from 3 to 7, `x = 2.5` from 2.5 to
 /// 5.7, `y = 5.9` from 2.7 to 6.7: 11.2. Hip along x: 3.5 and 3 (south), 0.5
-/// (south and back), 1.8 and 0.1 (the lower arm's end and north side), 2.1
-/// and 3.2 (the upper arm's end), 3.5 and 0.2 (north): 17.9·√3.
+/// (south and back), 1.8 and 1 (the lower arm's end and north side), 2.1 and
+/// 3.2 (the upper arm's end), 3.5 and 0.2 (north): 18.8·√3.
 #[test]
 fn ends_in_one_line_across_a_recess_are_one_surface_over_the_lower_arm() {
     let pts = [
@@ -203,7 +204,7 @@ fn ends_in_one_line_across_a_recess_are_one_surface_over_the_lower_arm() {
             ("WallValley", 3.4 + 2.0 * R2),
             ("Valley", 4.0 + 4.7 * r3),
             ("Ridge", 11.2),
-            ("Hip", 17.9 * r3),
+            ("Hip", 18.8 * r3),
         ],
     );
 }

@@ -919,24 +919,6 @@ fn side_line(
         if (po.at(q1) - pf.at(q1)).abs() <= 1e2 * SURFACE_EPS {
             return;
         }
-        // Under a surface that goes on across the line in one plane the
-        // face ends at no line either, as a face of the walls' roof under a
-        // carried band does (`walls_lines`, `MODEL-010`).
-        let goes_on = |q: V2| {
-            fs_near.iter().any(|(oi, x)| {
-                *oi != fi
-                    && matches!(locate(&x.plan, q), Where::Inside)
-                    && x.plane.is_some_and(|px| {
-                        [a, b, q1]
-                            .iter()
-                            .all(|r| (px.at(*r) - po.at(*r)).abs() <= 1e2 * SURFACE_EPS)
-                    })
-            })
-        };
-        let over = po.at(q1) > pf.at(q1);
-        if over && goes_on(mid + inward * beside) && goes_on(mid - inward * beside) {
-            return;
-        }
         let kind = if o.wall == f.wall && o.seg != f.seg {
             LineKind::Break
         } else {
