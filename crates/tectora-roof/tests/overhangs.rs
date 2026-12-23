@@ -6356,8 +6356,16 @@ fn a_lower_roof_runs_under_an_overhang_beside_a_wall_that_stands_back_for_a_shor
 /// the sweep comes out, but that roof is above a wall's own plane over
 /// its wall line and is refused. Such a roof keeps no wall standing back,
 /// so the roof on which none does is the roof, as it was before each wall
-/// was decided by itself; it was refused in every pose after. Pinned:
-/// built, and the same, in every pose (the figures are not derived).
+/// was decided by itself; it was refused in every pose after. Pinned: the
+/// sweep builds it, and the same, in every pose (the figures are not
+/// derived).
+///
+/// That roof is short: the strip of the wall `(0, 0)-(1, 0)` (overhang 2.5)
+/// is `[0, 1] x [-2.5, 0]`, and the sweep's eave outline turns in from `y =
+/// -2.5` to `-1.25` at `x = 0.0625`, so `0.9375 * 1.25 = 1.171875` m² of
+/// declared overhang have no roof and no wall is named. The definition
+/// leaves the roof undecided (a piece rule 2 drops), so `roof` refuses it by
+/// name, in every pose (`MODEL-017`; built until 2026-12-23, 102.676324 m²).
 #[test]
 fn a_wall_does_not_stand_back_for_a_short_wall_on_a_roof_that_is_refused_in_every_pose() {
     let pts = [
@@ -6388,7 +6396,7 @@ fn a_wall_does_not_stand_back_for_a_short_wall_on_a_roof_that_is_refused_in_ever
         0.8, 0.5, 1.5,
     ];
     let defs: Vec<(Profile, f64)> = over.iter().map(|&o| (eave(45.0, 6.0 - o), o)).collect();
-    let posed = every_pose_of(&pts, &defs);
+    let posed = every_pose_by(&pts, &defs, &swept);
     let mut first = None;
     for (pose, r, _, _) in posed {
         let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
@@ -6399,6 +6407,7 @@ fn a_wall_does_not_stand_back_for_a_short_wall_on_a_roof_that_is_refused_in_ever
             r.area()
         );
     }
+    refused_bare_in_every_pose(&pts, &defs);
 }
 
 /// Math,: what lies under an overhang is decided at that overhang, whatever
