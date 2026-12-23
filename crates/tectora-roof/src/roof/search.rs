@@ -46,11 +46,10 @@ fn sloping_ridges(groups: &[Group], roof: &mut Roof) {
     }
 }
 
-/// [`answered_from`] of the walls in `groups`. Where the sweeps refuse a
-/// roof out of the definition's scope because overhangs close a recess, it
-/// is the definition's over a lower roof in the recess, and that of the walls
-/// with the recess filled where the eaves of its sides are level. `sweeps`
-/// gives the sweeps' roof of the walls.
+/// [`answered_from`] of the walls in `groups`, which the definition decides
+/// where overhangs close a recess: over the lower roof between eaves apart,
+/// and as the walls with the recess filled between level ones (`filled`).
+/// `sweeps` gives the sweeps' roof of the walls.
 fn answered(
     groups: &[Group],
     lead: &[usize],
@@ -62,22 +61,50 @@ fn answered(
             sweeps,
         );
     }
-    let out = sweeps();
-    if !matches!(
-        out,
-        Err(RoofError::NotCovered(
-            Refusal::Bare | Refusal::Ends | Refusal::Above
-        ))
-    ) {
-        return out;
+    if let Some((full, lead)) = filled(groups, lead) {
+        let swept = || roof_from_groups(full.clone(), &lead);
+        let roof = if outside::closes_over_a_lower_roof(&full) {
+            return closed_over(&full, &lead, &swept);
+        } else if outside::direct_scope(&full) {
+            outside::roof_direct(&full, &lead, outside::Doubt::Refuse)
+        } else if outside::one_eave_height(&full) {
+            swept()
+        } else {
+            swept().and_then(|r| agreed(&full, &lead, r))
+        };
+        return roof.or_else(|_| sweeps());
     }
     if outside::closes_over_a_lower_roof(groups) {
-        outside::roof_direct(groups, lead, outside::Doubt::Refuse).or(out)
-    } else if let Some((groups, lead)) = filled(groups, lead) {
-        let sweeps = || roof_from_groups(groups.clone(), &lead);
-        answered(&groups, &lead, &sweeps).or(out)
+        return closed_over(groups, lead, sweeps);
+    }
+    sweeps()
+}
+
+/// The roof of walls whose overhangs close a recess over a lower roof: the
+/// definition's, and where that refuses it the sweeps' if the definition gives
+/// the same figures.
+fn closed_over(
+    groups: &[Group],
+    lead: &[usize],
+    sweeps: &dyn Fn() -> Result<Roof, RoofError>,
+) -> Result<Roof, RoofError> {
+    outside::roof_direct(groups, lead, outside::Doubt::Refuse).or_else(|refused| {
+        sweeps()
+            .and_then(|r| agreed(groups, lead, r))
+            .map_err(|_| refused)
+    })
+}
+
+/// The sweeps' `roof` where the definition's roof of the walls, built also
+/// where it leaves something undecided, has its area and its plan roofed
+/// twice; otherwise refused.
+fn agreed(groups: &[Group], lead: &[usize], roof: Roof) -> Result<Roof, RoofError> {
+    let other = outside::roof_direct(groups, lead, outside::Doubt::Build)?;
+    let same = |a: f64, b: f64| (a - b).abs() <= AREA_EPS * roof.area().max(1.0);
+    if same(roof.area(), other.area()) && same(roof.under_overhangs, other.under_overhangs) {
+        Ok(roof)
     } else {
-        out
+        Err(RoofError::NotCovered(Refusal::Undecided))
     }
 }
 

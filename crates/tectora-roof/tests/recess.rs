@@ -6,7 +6,7 @@ mod common;
 
 use common::*;
 use std::collections::BTreeMap;
-use tectora_roof::{Roof, V2, Wall};
+use tectora_roof::{Knot, Profile, Roof, V2, Wall};
 
 const R2: f64 = std::f64::consts::SQRT_2;
 
@@ -98,6 +98,22 @@ fn gives(name: &str, walls: &[Wall], once: f64, twice: f64, want: &[(&str, f64)]
                 (got[*k] - v).abs() <= 1e-6,
                 "{name}, {pose}: {k} {:.6}, by hand {v:.6}",
                 got[*k]
+            );
+        }
+    }
+}
+
+/// Asserts the area of the roof and its plan roofed twice in every pose.
+fn covers(name: &str, walls: &[Wall], area: f64, twice: f64) {
+    for (pose, w, _) in poses(walls) {
+        let r = tectora_roof::roof(&w).unwrap_or_else(|e| panic!("{name}, {pose}: {e:?}"));
+        for (what, got, want) in [
+            ("area", r.area(), area),
+            ("twice", r.under_overhangs, twice),
+        ] {
+            assert!(
+                (got - want).abs() <= 1e-6,
+                "{name}, {pose}: {what} {got:.6}, by hand {want:.6}"
             );
         }
     }
@@ -313,4 +329,381 @@ fn the_sides_of_a_notch_end_on_the_plane_of_its_lower_side() {
         );
         assert!((r.under_overhangs - 3.46875).abs() <= 1e-6, "{pose}");
     }
+}
+
+/// An L with its wing to the north, all at 45 degrees with overhangs of 1:
+/// the house `[0, 10] x [0, 6]`, eaves 3, and the wing `[2, 5] x [6, 12]`,
+/// eaves 4. In the house's north wall a notch `[7, 8.5] x [4.5, 6]`, which
+/// the overhangs of its sides close at one height: the roof is that of the
+/// house without it (`MODEL-002`), also under the wing's overhangs.
+///
+/// Plan of the eave outline: `12 x 8` and `5 x 6` north of `y = 7`: 126.
+/// Twice (`MODEL-017`): the wing's side overhangs over the house's north
+/// one, `[1, 2]` and `[5, 6] x [6, 7]`, 2; and carried on over the house's
+/// north plane `10 - y` as far as they are above it, the east one `10 - x`
+/// where `y > x`, the west one `3 + x` where `y > 7 - x`, half a square
+/// each. `(126 + 3)·√2`. The sweeps left the lower roof out under the
+/// carried bands.
+#[test]
+fn a_notch_closed_between_level_eaves_does_not_change_the_roof_beside_it() {
+    let pts = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 6.0),
+        (8.5, 6.0),
+        (8.5, 4.5),
+        (7.0, 4.5),
+        (7.0, 6.0),
+        (5.0, 6.0),
+        (5.0, 12.0),
+        (2.0, 12.0),
+        (2.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let mut defs = vec![(eave(45.0, 3.0), 1.0); 12];
+    for d in &mut defs[7..10] {
+        d.0 = eave(45.0, 4.0);
+    }
+    covers("with the notch", &walls(&pts, &defs), 129.0 * R2, 3.0);
+    let (mut pts, mut defs) = (pts.to_vec(), defs);
+    pts.drain(3..7);
+    defs.drain(3..7);
+    covers("without", &walls(&pts, &defs), 129.0 * R2, 3.0);
+}
+
+/// A recess `[4, 5.5] x [0, 2]` in the south of `[0, 10] x [0, 6]`, its sides'
+/// overhangs of 1 closing it at one height, whose east side goes on only to
+/// `y = -0.3`, where a south wall with an overhang `o` begins; all others 1.
+/// The south eave west of the recess is on `y = -1`. With `o = 0.7` the
+/// east side hides the corner at the mouth, the recess is filled and the roof
+/// is that of the eave outline `12 x 8`, whatever eave is at the back. With
+/// `o = 0` the eave comes round the corner to `x = 5` in front of the east
+/// side's end: it ends there (`MODEL-002`, the eave outline), `[-1, 5] x
+/// [-1, 7]` and `[5, 11] x [-0.3, 7]`, and the recess is not filled, which
+/// would take the eave on to `x = 5.5`. With another eave at the back that
+/// roof is refused. All at 45 degrees from eaves at 3.
+#[test]
+fn a_recess_is_filled_only_where_that_keeps_the_eave_outline() {
+    let pts = [
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 2.0),
+        (5.5, 2.0),
+        (5.5, -0.3),
+        (10.0, -0.3),
+        (10.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let house = |o: f64, back: f64| {
+        let mut defs = vec![(eave(45.0, 3.0), 1.0); 8];
+        defs[4].1 = o;
+        defs[2].0 = eave(45.0, back);
+        walls(&pts, &defs)
+    };
+    for back in [3.0, 2.9, 2.0] {
+        covers(
+            &format!("hidden, {back}"),
+            &house(0.7, back),
+            96.0 * R2,
+            0.0,
+        );
+    }
+    covers("in front", &house(0.0, 3.0), (48.0 + 43.8) * R2, 0.0);
+    for (pose, w, _) in poses(&house(0.0, 2.0)) {
+        match tectora_roof::roof(&w) {
+            Err(tectora_roof::RoofError::NotCovered(_)) => {}
+            other => panic!("{pose}: {:?}", other.map(|r| r.area())),
+        }
+    }
+}
+
+/// `two_arms` with the upper arm's eaves `d` higher (`MODEL-002`,
+/// `MODEL-017`): up to 5 mm they are level and the recess is closed, the plan
+/// 130.2; from there on the upper arm lies over the lower roof as far as the
+/// two meet: in the recess from `y = 4.3 - d/2` to the wall `y = 4.6`, for `x`
+/// from `9.6 - d - y` to `5 + d + y`, `1.29 + 2.6·d + 3·d²/4`, and before its
+/// end `[9, 10] x [4.6, 5]` for `x` up to `5 + d + y`, `0.32 + 0.4·d -
+/// d²/2`: twice `1.61 + 3·d + d²/4`. The roof jumps by 2.3 m² at 5 mm.
+#[test]
+fn the_roof_beside_a_closed_recess_jumps_where_its_eaves_stop_being_level() {
+    for d in [0.0, 0.004, 0.005, 0.0051, 0.01, 0.1, 0.3] {
+        let up = 3.0 + d;
+        let walls = two_arms([3.0, 3.0, 3.0, 3.0, up, up, 3.0, 3.0]);
+        let twice = if d <= 5e-3 {
+            0.0
+        } else {
+            1.61 + 3.0 * d + d * d / 4.0
+        };
+        covers(&format!("{d}"), &walls, (130.2 + twice) * R2, twice);
+    }
+}
+
+/// Plate 1/9/4055 (45 degrees, every plane at 6 on its wall line, so every
+/// eave its overhang lower): `[0, 10] x [0, 8]` with a recess `[9, 10] x [1,
+/// 2]` and a notch `[2, 3] x [0, 0.5]`. The recess is closed between level
+/// eaves, so the east wall goes on across it. In the notch the west side's
+/// plane `8 - x`, eave 3.5, overhang 2.5, comes to the east side's wall `x =
+/// 3`, whose eave is at 6: the notch is open below that and roofed by the
+/// west side's plane alone, 0.5 of plan.
+///
+/// Plan: the eave outline is `[-0.5, 10.5] x [-0.5, 8.5]`, 99, with the west
+/// wall's corner `[-0.5, 1] x [-1.5, -0.5]`, 1.5, and the
+/// east wall's strip 0.3 further out, `[10.5, 10.8] x [3, 8.5]`, 1.65: 102.15.
+/// Twice (`MODEL-017`): the west side's Corner zone `[3, 4.5] x [-0.5, 0]`
+/// under the south overhang, 0.75. `(102.15 + 0.75)·√2 = 145.522576`. The
+/// sweeps left the west side's plane out, `102.15·√2`.
+#[test]
+fn a_low_overhang_runs_under_the_eave_beyond_a_notch_it_closes() {
+    let pts = [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (2.0, 0.0),
+        (2.0, 0.5),
+        (3.0, 0.5),
+        (3.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 1.0),
+        (9.0, 1.0),
+        (9.0, 2.0),
+        (10.0, 2.0),
+        (10.0, 3.0),
+        (10.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let over = [
+        1.5, 0.5, 2.5, 0.0, 0.0, 0.5, 0.5, 0.8, 1.5, 0.8, 0.5, 0.8, 0.5, 0.5,
+    ];
+    let walls = walls(&pts, &over.map(|o| (eave(45.0, 6.0 - o), o)));
+    covers("plate 1/9/4055", &walls, 102.9 * R2, 0.75);
+}
+
+/// Walls of a pitch `low` up to `rise` above the eave and `high` above that.
+fn broken(low: f64, high: f64, rise: f64, e: f64) -> Profile {
+    let knot = |z: f64, pitch: f64| Knot {
+        z,
+        slope: 1.0 / tan(pitch),
+    };
+    Profile::new(vec![knot(e, low), knot(e + rise, high)]).unwrap()
+}
+
+/// Generated house 1575: `[0, 13.15] x [0, 9]` between a gable in the west
+/// and a lower arm `[3.25, 21.05] x [3.4, 11.1]` with a gable in the east,
+/// and a bay `[13.15, 15.45] x [0.55, 2.6]`. Every wall 61 degrees for 2.15 m
+/// of rise, `r = 2.15 / tan 61` of plan, then 38; overhangs 0.95, gables 0.5;
+/// eaves at 3.3, the lower arm's at 2.2. The bay's north side and the lower
+/// arm's south wall, 0.8 m apart, face each other across a recess.
+///
+/// A plane `x` in from its eave line at 3.3 is level with one `f(x)` in from
+/// its eave line at 2.2: `x + g`, `g = 1.1 / tan 61`, up to `a = 1.05 / tan
+/// 61`, then `r + (x tan 61 - 1.05) / tan 38`. In the recess the bay's side
+/// and the lower plane are level `m = (1.1 - g) / 2` in from the bay's eave.
+///
+/// Twice (`MODEL-017`, a recess closed over a lower roof), with `F(p, q)` the
+/// integral of `f` from `p` to `q`:
+/// - the bay's side from its wall to `m`, 2.3 wide (between valley and hip);
+/// - the bay's end over the lower eave, `0.95 x 0.15`, and round the corner;
+/// - the recess's back, carried on over the lower roof north of the recess,
+///   from `3.55 - x` to `2.45 + f(x)`;
+/// - the house's north eave over the lower arm's west one, `0.95²` less the
+///   corner where the lower plane is the higher, and carried on over it.
+///
+/// Plan of the eave outline in strips from the south: `14.6 x 0.55 + 16.9 x
+/// 2.85 + 22.05 x 7.5 + 19.25 x 2.1 = 261.995`. Of the whole plan the part
+/// `steep` is below the break, face by face in the order of the walls.
+#[test]
+fn a_bay_beside_a_lower_arm_has_its_overhang_over_that_arms_roof() {
+    let pts = [
+        (0.0, 0.0),
+        (13.15, 0.0),
+        (13.15, 0.55),
+        (15.45, 0.55),
+        (15.45, 2.6),
+        (13.15, 2.6),
+        (13.15, 3.4),
+        (21.05, 3.4),
+        (21.05, 11.1),
+        (3.25, 11.1),
+        (3.25, 9.0),
+        (0.0, 9.0),
+    ];
+    let (up, low) = (broken(61.0, 38.0, 2.15, 3.3), broken(61.0, 38.0, 2.15, 2.2));
+    let mut defs = vec![(up, 0.95); 12];
+    for w in [6, 8, 9] {
+        defs[w].0 = low.clone();
+    }
+    defs[7] = (gable(), 0.5);
+    defs[11] = (gable(), 0.5);
+
+    let (t, u) = (tan(61.0), tan(38.0));
+    let (r, a, g) = (2.15 / t, 1.05 / t, 1.1 / t);
+    let m = (1.1 - g) / 2.0;
+    // F(0, x), for x up to a and beyond it.
+    let below = |x: f64| x * x / 2.0 + g * x;
+    let from_0 = |x: f64| match x <= a {
+        true => below(x),
+        false => below(a) + (x - a) * (r + (x - a) * t / u / 2.0),
+    };
+    let f = |p: f64, q: f64| from_0(q) - from_0(p);
+    // From p to q in from the back's eave line, its plane north of the bay's.
+    let back = |p: f64, q: f64| f(p, q) + (q * q - p * p) / 2.0 - 1.1 * (q - p);
+    let s = 1.1 - g;
+    let twice = 2.3 * (0.95 - m)
+        + 0.95 * 0.15
+        + (0.95 * 0.95 - s * s) / 2.0
+        + s * m / 2.0
+        + back(m, 0.95)
+        + (0.95 * 0.95 - (0.95 - g) * (0.95 - g) / 2.0)
+        + (f(0.95 - g, 0.95) - 0.95 * g);
+    let steep = r * (14.6 - r / 2.0) + 0.55 * r + 2.3 * r + (2.85 + g) * m + 3.95 * (r - m)
+        - (r * r - m * m)
+        + 2.3 * (r - m)
+        + back(m, r)
+        + 8.4 * (r - 0.15)
+        + 6.1 * 0.15
+        + r * (19.25 - r / 2.0)
+        + r * (3.05 - r / 2.0)
+        + 2.8 * r
+        + f(0.0, r);
+    let area = steep / cos(61.0) + (261.995 + twice - steep) / cos(38.0);
+    covers("house 1575", &walls(&pts, &defs), area, twice);
+}
+
+/// Generated house 854: `[0, 10.3] x [0, 9.5]`, eaves at 3.85, with a wing
+/// `[0, 6.35] x [9.5, 16.15]` to the north, eaves at 5.35 and a half-hip of
+/// 54 degrees from 6.95; walls 67 degrees for 1.85 m of rise, `r = 1.85 / tan
+/// 67` of plan, then 38; overhangs 1, gable and half-hip 0.15. In the north
+/// wall beside the wing a notch `[7.75, 9.75] x [7.7, 9.5]`, just closed by
+/// its sides' overhangs at one height: the roof is that of the house without
+/// it, whatever the eave at its back (`MODEL-002`).
+///
+/// The wing's east overhang lies over the house's north plane, before the
+/// wall `y = 9.5` and carried on past the wing's end (`MODEL-017`), as far as
+/// it is above it: `x` in from its eave line down to `f(x)` in from that
+/// plane's, `x + g`, `g = 1.5 / tan 67`, up to `a = 0.35 / tan 67`, `r + (x
+/// tan 67 - 0.35) / tan 38` up to `r` and `x + 1.5 / tan 38` beyond. Twice is
+/// the integral of `f` over its overhang, 0 to 1. The sweeps with the notch
+/// had 0.774.
+///
+/// Plan of the eave outline: `11.45 x 11.5 + 8.35 x 5.8 = 180.105`. `steep`
+/// is the plan below the break: south, west, the wing's west side and east
+/// side (both less the corner `cut` that the half-hip takes off) and north.
+/// `half` is the half-hip: a trapezoid up to the break, a triangle above.
+#[test]
+fn a_notch_beside_a_higher_wing_does_not_cut_the_roof_under_its_overhang() {
+    let pts = [
+        (0.0, 0.0),
+        (10.3, 0.0),
+        (10.3, 9.5),
+        (9.75, 9.5),
+        (9.75, 7.7),
+        (7.75, 7.7),
+        (7.75, 9.5),
+        (6.35, 9.5),
+        (6.35, 16.15),
+        (0.0, 16.15),
+        (0.0, 9.5),
+    ];
+    let house = |back: f64| {
+        let (low, up) = (
+            broken(67.0, 38.0, 1.85, 3.85),
+            broken(67.0, 38.0, 1.85, 5.35),
+        );
+        let mut defs = vec![(low, 1.0); 11];
+        defs[1] = (gable(), 0.15);
+        defs[4].0 = broken(67.0, 38.0, 1.85, back);
+        defs[7].0 = up.clone();
+        defs[8] = (eave(54.0, 6.95), 0.15);
+        defs[9].0 = up;
+        let mut w = walls(&pts, &defs);
+        w[8].eave_wall = false;
+        w
+    };
+    let (t, u) = (tan(67.0), tan(38.0));
+    let (r, a, g) = (1.85 / t, 0.35 / t, 1.5 / t);
+    // The integral of f up to r, and on to 1.
+    let to_r = a * a / 2.0 + g * a + (r - a) * (r + 0.75 / u);
+    let twice = to_r + (1.0 - r) * ((1.0 + r) / 2.0 + 1.5 / u);
+    // The half-hip: at 6.95 on its eave line, at the break `h` further in.
+    let (from, h) = (1.6 / t, 0.25 / tan(54.0));
+    let cut = (r - from) * h / 2.0;
+    let top = 8.35 - 2.0 * r;
+    let half = h * (8.35 - from - r) + top * top * u / tan(54.0) / 4.0;
+    let steep = r * (11.45 - r / 2.0)
+        + r * (10.5 - r / 2.0)
+        + (6.8 * r - cut)
+        + (5.8 * r + to_r - cut)
+        + 4.1 * r;
+    let flat = 180.105 + twice - steep - half;
+    let area = steep / cos(67.0) + half / cos(54.0) + flat / cos(38.0);
+    for back in [3.85, 3.84, 2.0] {
+        covers(&format!("back at {back}"), &house(back), area, twice);
+    }
+}
+
+/// Walls round the corners `(x, y, overhang of the wall from there)` of a
+/// plate: 45 degrees, every plane at 6 on its wall line.
+fn plate(corners: &[(f64, f64, f64)]) -> Vec<Wall> {
+    let pts: Vec<_> = corners.iter().map(|c| (c.0, c.1)).collect();
+    let defs: Vec<_> = corners
+        .iter()
+        .map(|c| (eave(45.0, 6.0 - c.2), c.2))
+        .collect();
+    walls(&pts, &defs)
+}
+
+/// Two plates the sweeps built in one hand (117.512 and 94.692) and refused
+/// in the other (`MODEL-012`, `MODEL-017`).
+///
+/// 4/9/3995, eave outline `40 - 0.3 + 1 + 36.8 + 4.275 + 1 = 82.775`. Twice:
+/// the south bay's west side `4 + x` over the south overhang `6 + y` where it
+/// is above it, `0.25·0.4 - 0.25²/2`, and round the corner `0.25 x 1`; its
+/// east side and front over it for `x < 2.5 - y`, `0.4²/2` beside the bay and
+/// `(1.4² - 0.4²)/2` before it; in the west notch the north side's 0.4 over
+/// the south side's plane, `0.5 x 0.4`: 1.49875.
+///
+/// 4/9/4236, eave outline `2.1 + 19.5 + 10.5 + 28.5 + 6.4875 = 67.0875`.
+/// Twice: in the south notch the east side `x + 3.5` over the west side's
+/// plane `8 - x`, `x` 2.25 to 2.5, 0.25; north of the west bay the house's
+/// west plane `6 + x` over the bay's north one `11 - y`, `0.4 - 0.4²/2`;
+/// south of it the house's plane with the eave at 4.5 over the bay's south
+/// side `3 + y`, `y` 0.75 to 2, `0.25 x 1.25` and, round the corner, `1 x
+/// 1.25 - 0.25²/2`; and the bay's west plane over the house's lower strip, `y`
+/// from `3.25 + x` to 3, 0.5: 2.60125.
+#[test]
+fn two_plates_built_in_one_hand_only_are_one_roof_in_both() {
+    let first = plate(&[
+        (0.0, 0.0, 2.0),
+        (2.0, 0.0, 0.25),
+        (2.0, -0.4, 1.0),
+        (2.5, -0.4, 1.5),
+        (2.5, 0.0, 3.0),
+        (3.5, 0.0, 2.0),
+        (6.0, 0.0, 2.0),
+        (6.0, 3.0, 0.4),
+        (6.0, 8.0, 0.75),
+        (4.0, 8.0, 1.0),
+        (0.0, 8.0, 2.25),
+        (0.0, 7.5, 0.4),
+        (0.5, 7.5, 0.0),
+        (0.5, 5.5, 2.0),
+        (0.0, 5.5, 0.0),
+    ]);
+    covers("4/9/3995", &first, 84.27375 * R2, 1.49875);
+    let second = plate(&[
+        (0.0, 0.0, 0.0),
+        (2.0, 0.0, 1.0),
+        (2.0, 1.0, 0.0),
+        (2.5, 1.0, 0.4),
+        (2.5, 0.0, 1.5),
+        (3.5, 0.0, 0.0),
+        (8.0, 0.0, 0.25),
+        (8.0, 6.0, 0.75),
+        (0.0, 6.0, 0.4),
+        (0.0, 5.0, 1.0),
+        (-0.25, 5.0, 1.0),
+        (-0.25, 3.0, 2.25),
+        (0.0, 3.0, 2.25),
+        (0.0, 2.0, 1.5),
+    ]);
+    covers("4/9/4236", &second, 69.68875 * R2, 2.60125);
 }

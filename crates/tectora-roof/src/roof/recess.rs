@@ -22,6 +22,18 @@ pub(super) fn filled(groups: &[Group], lead: &[usize]) -> Option<(Vec<Group>, Ve
     some.then_some((now, lead))
 }
 
+/// Whether the side of a recess that goes on `past` the mouth hides the
+/// corner there: it reaches, with the overhang `end` of the wall round its
+/// outside corner, to the eave line of the wall `mouth` that begins at the
+/// mouth. Where it does not, that wall's eave comes round the corner in front
+/// of it, and the eave outline is not that of the filled walls.
+fn hides(end: &Group, side: &Group, mouth: &Group, past: f64) -> bool {
+    let round = [(end, side), (side, end)]
+        .iter()
+        .any(|(a, b)| (a.b - b.a).len() <= POINT_EPS && a.u.cross(b.u) > PARALLEL_EPS);
+    !round || past + end.overhang >= mouth.overhang - POINT_EPS
+}
+
 /// The walls with the recess at whose back wall `g` stands filled to its
 /// mouth, and where that makes the two walls beside the mouth one, the
 /// label of the second and the one it now has. The mouth is square to the
@@ -53,7 +65,7 @@ fn fill(groups: &[Group], g: usize) -> Option<(Vec<Group>, Option<(usize, usize)
     } else if (len(p) - len(q)).abs() <= DRAWN_EPS {
         return None;
     } else if len(q) < len(p) {
-        if !along(after) {
+        if !along(after) || !hides(&groups[before], &groups[p], &groups[after], len(p) - len(q)) {
             return None;
         }
         let corner = groups[p].b - groups[p].u * len(q);
@@ -61,7 +73,7 @@ fn fill(groups: &[Group], g: usize) -> Option<(Vec<Group>, Option<(usize, usize)
         out[p].b = corner;
         (vec![g, q], None)
     } else {
-        if !along(before) {
+        if !along(before) || !hides(&groups[after], &groups[q], &groups[before], len(q) - len(p)) {
             return None;
         }
         let corner = groups[q].a + groups[q].u * len(p);

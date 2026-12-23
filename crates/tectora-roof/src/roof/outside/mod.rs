@@ -42,7 +42,7 @@ mod over;
 mod scope;
 
 pub(super) use carry::pieces_of;
-pub(super) use scope::{closes_over_a_lower_roof, direct_scope, out_of_scope};
+pub(super) use scope::{closes_over_a_lower_roof, direct_scope, one_eave_height, out_of_scope};
 
 use bands::*;
 use carry::*;

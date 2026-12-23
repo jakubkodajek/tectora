@@ -7,6 +7,7 @@ mod common;
 
 use common::*;
 use tectora_roof::LineKind::*;
+use tectora_roof::testing::{Path, roof_with};
 use tectora_roof::{Knot, Profile, Roof, V2, Wall, roof};
 
 /// The plan area of the faces, of the eave outline, and whether every
@@ -3436,6 +3437,14 @@ fn above(r: &Roof, kind: tectora_roof::LineKind, z: f64) -> f64 {
 /// came in at the notch's corner (its rank, 0, beat the notch side's 2,
 /// though its line lies 4.25 m further): it stood upright to 7 with a
 /// level eave there, and the valley was gone (`MODEL-017`).
+///
+/// That is the sweeps' roof, which this test is about. The notch's sides have
+/// their eaves at 4.5 and 6, so the overhang of its west side does not close
+/// it any more (decided 2026-12-23, `MODEL-017`, a recess closed over a lower
+/// roof): its plane is there, and the plane of the back, `5.5 + y`, equal in
+/// eave and higher where `x > 1.5 - y`, cuts its Corner zone east of the
+/// notch, `[2, 2.5] x [-0.5, 0]`, off from it. The definition leaves that
+/// piece without roof, so the house is refused by name.
 #[test]
 fn walls_waiting_between_the_same_planes_come_in_nearest_first() {
     let pts = [
@@ -3475,7 +3484,12 @@ fn walls_waiting_between_the_same_planes_come_in_nearest_first() {
                 turned.clone()
             };
             let mut k = Case::new(format!("from wall {start}, mirrored {mirrored}"));
-            let r = match roof(&v) {
+            let refused = "the roof outside the walls leaves a piece of an overhang without roof";
+            match roof(&v) {
+                Err(tectora_roof::RoofError::NotCovered(x)) if x.text() == refused => {}
+                other => k.errors.push(format!("{:?}", other.map(|r| r.area()))),
+            }
+            let r = match roof_with(&v, Path::Sweep) {
                 Ok(r) => r,
                 Err(e) => {
                     k.errors.push(format!("{e:?}"));

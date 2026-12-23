@@ -44,10 +44,28 @@ pub(in crate::roof) fn closes_over_a_lower_roof(groups: &[Group]) -> bool {
         pairs
     };
     let (near, past) = (met(DRAWN_EPS), met(-DRAWN_EPS));
-    !near.is_empty()
+    near.iter().any(|p| !beside(groups, p.0, p.1))
         && near
             .iter()
-            .all(|p| past.contains(p) && eaves_apart(groups, p.0, p.1))
+            .all(|p| beside(groups, p.0, p.1) || past.contains(p) && eaves_apart(groups, p.0, p.1))
+}
+
+/// Whether walls `i` and `j` stand in one line: an overhang that goes on round
+/// a corner of the one comes to the other's strip from the side and closes
+/// nothing.
+fn beside(groups: &[Group], i: usize, j: usize) -> bool {
+    let (a, b) = (&groups[i], &groups[j]);
+    same_direction(a.u, b.u) && a.u.left().dot(b.a - a.a).abs() <= POINT_EPS
+}
+
+/// Whether every wall that carries a plane has its eave at one height, within
+/// `DRAWN_EPS` from each to the next: the roof is that of the eave outline
+/// (`MODEL-003`), which the sweeps build.
+pub(in crate::roof) fn one_eave_height(groups: &[Group]) -> bool {
+    let eave = |g: &Group| g.profile.first_knot().unwrap_or(f64::NAN);
+    let mut es: Vec<f64> = groups.iter().filter(|g| planed(g)).map(eave).collect();
+    es.sort_by(f64::total_cmp);
+    !es.windows(2).any(|w| w[1] - w[0] > DRAWN_EPS)
 }
 
 /// Whether no eave of wall `i` is within `DRAWN_EPS` of one of wall `j`; a
@@ -92,12 +110,10 @@ fn walls_out_of_scope(groups: &[Group]) -> Option<&'static str> {
             return Some("overhang not on the profile");
         }
     }
-    let eave = |g: &Group| g.profile.first_knot().unwrap_or(f64::NAN);
-    let mut es: Vec<f64> = groups.iter().filter(|g| planed(g)).map(eave).collect();
-    es.sort_by(f64::total_cmp);
-    if !es.windows(2).any(|w| w[1] - w[0] > DRAWN_EPS) {
+    if one_eave_height(groups) {
         return Some("one eave height");
     }
+    let eave = |g: &Group| g.profile.first_knot().unwrap_or(f64::NAN);
     let top = |g: &Group| g.profile.delayed(g.overhang).map_or(f64::NAN, |d| d.1);
     for i in 0..m {
         let k = (i + 1) % m;
