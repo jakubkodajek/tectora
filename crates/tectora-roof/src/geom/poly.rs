@@ -367,24 +367,28 @@ pub(crate) fn without(a: &Poly, b: &Poly) -> Vec<Poly> {
 }
 
 /// `without` for an `a` that is known to have something in common with
-/// the polygon of these sides, its pieces added to `out`.
+/// the polygon of these sides, its pieces added to `out`. A corner within
+/// `POINT_EPS` of a side's line is on it and in neither half: a half with no
+/// corner beyond the line on its side is none. A strip narrower than that
+/// along the line lies on one side, not on both: counted twice, each of
+/// several cuts along one line would double it.
 fn cut_away(a: &Poly, sides: &Sides, scratch: &mut Scratch, out: &mut Vec<Poly>) {
     let mut cut = Cut::new(a, &mut scratch.0, &mut scratch.1);
     for (n, c) in sides.iter().flatten().copied() {
         let rest = cut.poly();
-        // Where no corner lies beyond the side, `clip` keeps of the other
-        // half only the corners on the line, each once: fewer than three
-        // are no polygon.
-        let on_line = rest.iter().try_fold(0, |on, (q, _)| {
-            let d = n.dot(*q) - c;
-            (d <= POINT_EPS).then_some(on + usize::from(d >= -POINT_EPS))
+        crate::work::tick(rest.len());
+        let off = rest.iter().map(|(q, _)| n.dot(*q) - c);
+        let (within, beyond) = off.fold((false, false), |(within, beyond), d| {
+            (within || d < -POINT_EPS, beyond || d > POINT_EPS)
         });
-        if on_line.is_some_and(|on| on < 3) {
-            crate::work::tick(rest.len());
-        } else {
-            let beyond = clip(rest, -n, -c, Tag::Inner);
-            if !beyond.is_empty() {
-                out.push(beyond);
+        if beyond {
+            let part = clip(rest, -n, -c, Tag::Inner);
+            if !part.is_empty() {
+                crate::work::hold(1);
+                out.push(part);
+            }
+            if !within {
+                break;
             }
         }
         if !cut.keep(n, c, Tag::Inner) {
@@ -575,6 +579,33 @@ pub(crate) fn locate(poly: &[V2], p: V2) -> Where {
 mod tests {
     use super::*;
 
+    /// A strip of 5 m by 0.8 of `POINT_EPS` along the line y = 0, its ends
+    /// slanted by a millimetre (upright they would have no length), and ten
+    /// times a piece below that line that reaches past both its ends, with a
+    /// corner in the middle of its upper side: two sides on one line, as the
+    /// pieces of a cut plane have them. Every corner of the strip is on the
+    /// line, so none of it lies beyond either side and nothing is left.
+    /// Given to both halves at each side the strip was left twice by each
+    /// piece, 1024 times by ten.
+    #[test]
+    fn a_strip_thinner_than_a_point_is_not_doubled_by_the_cuts_along_it() {
+        let corners = |from: (f64, f64), to: (f64, f64)| -> Poly {
+            let at = [(from.0, from.1), (to.0, from.1), (to.0, to.1), (from.0, to.1)];
+            at.map(|(x, y)| (V2::new(x, y), Tag::Inner)).to_vec()
+        };
+        let half = 0.4 * POINT_EPS;
+        let mut strip = corners((0.0, -half), (5.0, half));
+        strip[2].0.x += 1e-3;
+        strip[3].0.x += 1e-3;
+        let mut below = corners((-1.0, -1.0), (6.0, 0.0));
+        below.insert(3, (V2::new(2.5, 0.0), Tag::Inner));
+        let mut left = vec![strip];
+        for _ in 0..10 {
+            left = left.iter().flat_map(|p| without(p, &below)).collect();
+        }
+        assert!(left.is_empty(), "{} pieces", left.len());
+    }
+
     /// `against` with the box test skipping nothing.
     fn against_unfiltered(pieces: &[Poly], a: V2, b: V2) -> Vec<(V2, V2)> {
         let all = [
@@ -654,7 +685,14 @@ mod tests {
             }
             let (mut rest, mut out) = (a.clone(), Vec::new());
             for (n, c) in sides(b).iter().flatten().copied() {
-                out.push(clip(&rest, -n, -c, Tag::Inner));
+                // Which half has a corner that is not on the line.
+                let off: Vec<f64> = rest.iter().map(|(q, _)| n.dot(*q) - c).collect();
+                if off.iter().any(|d| *d > POINT_EPS) {
+                    out.push(clip(&rest, -n, -c, Tag::Inner));
+                    if off.iter().all(|d| *d >= -POINT_EPS) {
+                        break;
+                    }
+                }
                 rest = clip(&rest, n, c, Tag::Inner);
                 if rest.is_empty() {
                     break;

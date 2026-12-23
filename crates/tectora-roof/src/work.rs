@@ -46,6 +46,17 @@ pub(crate) fn tick(n: usize) {
     });
 }
 
+/// Steps for one more polygon that is held in memory: some 200 bytes, so
+/// that a calculation is stopped by its bound on the work before it takes
+/// more than a few hundred megabytes.
+const HELD: usize = 128;
+
+/// Counts `n` more polygons that a loop holds on to.
+#[inline]
+pub(crate) fn hold(n: usize) {
+    tick(n.saturating_mul(HELD));
+}
+
 #[cold]
 #[inline(never)]
 fn hand_on(n: u64) {

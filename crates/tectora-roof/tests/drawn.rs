@@ -5,7 +5,7 @@
 mod common;
 
 use common::*;
-use tectora_roof::{Line, LineKind, Profile, V2, straighten, straightened};
+use tectora_roof::{Line, LineKind, Profile, RoofError, V2, straighten, straightened};
 
 /// A house of 15 by 5 m with a wing of 5 by 2.5 m in front: the two walls
 /// beside the wing (corners 2, 3 and 6, 7) are on one line.
@@ -484,6 +484,34 @@ fn a_shallow_notch_does_not_stop_the_other_walls() {
             assert!(skew.abs() < 1e-9, "{width} wide, {deg}: {skew}");
         }
     }
+}
+
+/// A house of 20 by 5 m with two gabled wings of 5 by 2.5 m whose eaves lie
+/// 3 m under its own, turned by 19.6 degrees and rounded to a tenth of a
+/// micrometre, given to the kernel as it is: its walls on one line are off
+/// it by as much as the kernel takes for one point, so strips that thin are
+/// cut along their own line again and again. The work stays that of a roof
+/// (the unturned house takes some 30,000 steps), and what comes of it is a
+/// roof or a reason with a name, never one that says the kernel failed.
+#[test]
+fn walls_a_hair_off_one_line_take_no_more_work_than_a_roof() {
+    let eaves = [2.0, 0.0, 5.0, 0.0, 2.0, 0.0, 5.0, 0.0, 5.0, 0.0, 5.0, 0.0];
+    let corners: Vec<(f64, f64)> = HIPPED_WINGS.iter().map(|&(x, y, _)| (x, y)).collect();
+    let defs: Vec<(Profile, f64)> = (eaves.iter())
+        .map(|&z| (if z > 0.0 { eave(40.0, z) } else { gable() }, 0.5))
+        .collect();
+    let rounded = turned(&corners, 19.6, 1e-7);
+    let pts: Vec<(f64, f64)> = rounded.iter().map(|p| (p.x, p.y)).collect();
+    STEPS.with(|s| s.set(0));
+    let stop = |n: u64| {
+        STEPS.with(|s| s.set(s.get() + n));
+        assert!(STEPS.with(std::cell::Cell::get) < 1_000_000);
+    };
+    let out = tectora_roof::work::metered(stop, || build(&pts, &defs));
+    assert!(
+        matches!(out, Ok(_) | Err(RoofError::NotCovered(_) | RoofError::Budget)),
+        "{out:?}"
+    );
 }
 
 thread_local! {
