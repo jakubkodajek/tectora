@@ -4276,7 +4276,7 @@ everything after it is exact.
 - **How coarse the frame is.** This is read from its walls and never from
   where the drawing lies, so a drawing that is moved, turned, mirrored or
   begun at another corner is straightened alike (`MODEL-012`).
-  - *Its grid* is the coarsest of 1 cm, 5, 1, 0.5 and 0.1 mm that walls with
+  - *Its grid* is the coarsest of 1 cm, 5, 2.5, 2, 1, 0.5 and 0.1 mm that walls with
     at least half the length of all lie on; one that all but a few corners lie
     on goes before a coarser one with half the walls. A few corners (one for
     every eight walls, at least one) given finer or moved by hand say nothing
@@ -4291,18 +4291,23 @@ everything after it is exact.
     one of the longest and its square are whole numbers of `g²`, to
     `GRID_EPS` times their length. How that grid is turned follows from
     them: as whole complex numbers of its steps the walls are multiples of
-    their greatest common divisor. How far a moved corner is off the grid is
+    their greatest common divisor. That is not asked of a wall of more than
+    `MOST_STEPS` steps (3.3 km on 0.1 mm), whose squares no longer say it: only
+    the grid along the axes is looked for there. How far a moved corner is off the grid is
     measured along the grid's own directions, in the drawing's pose or any
     other. The order matters: a millimetre grid holds
     centimetre grids turned against it (by the angles of 3-4-5), and a
     drawing to millimetres may lie on one of those by chance. In a few turns
     the drawing itself lies on both, and turned back by the exact angle
     nothing says which it was drawn on. Of the 899 tenths of a degree of the
-    T house of the oracles these are 26, 37.1, 52.9, 64 and 72.4 degrees to
-    millimetres, which turned back is read as drawn to centimetres (a corner
-    goes up to 1 cm further, and a step of 1 cm is one line then, and told),
-    and 20.6 and 69.4 (cosine 117/125) to centimetres and to 5 mm, which
-    turned back is an exact drawing.
+    T house of the oracles, drawn to millimetres, all walls lie on a turned
+    centimetre grid at 37.1 and 52.9 degrees and on a turned 5 mm grid at 26,
+    64 and 72.4, and at 17.6 all corners but one do (the far corner of the
+    back wall): turned back it is read as drawn to that grid (a corner
+    goes up to 1 cm further, and a step of 1 cm is one line then, and told).
+    To centimetres and to 5 mm the walls are whole steps long along the house
+    as well at 20.6 and 69.4 degrees (cosine 117/125), which turned back is an
+    exact drawing.
   - *Exact*, when at least half of its walls, by their length, lie along one
     direction to `EXACT_EPS` (the others are the walls of an arc, a wall drawn
     askew, a building turned a little) and, on a grid, every wall on it runs
@@ -4317,9 +4322,18 @@ everything after it is exact.
     half the length of all walls lie near it. Its direction is fitted to
     them (least squares). On a grid of 5 mm or 1 cm it is a centimetre
     drawing with that step. Else it is a millimetre drawing, where the walls
-    are within `MM_ALIGNED` of the direction of the others but for one in
+    are within `MM_ALIGNED` (`FINE_ALIGNED` on a grid of 2 or 2.5 mm) of the
+    direction of the others but for one in
     eight, and one, or on a grid but for half their length: those are drawn
-    askew, stay as they are drawn, and say nothing about the others. On no
+    askew, stay as they are drawn, and say nothing about the others. Where one
+    direction holds every wall within `√2·g` across it, it is fitted to all.
+    Where none does a corner was moved, and it is fitted to the walls that lie
+    along it, begun at the direction (that of one of the longest walls, or of
+    all) that explains them best: of the way rounding leaves each wall, `√2·g`,
+    what it is askew to that direction takes a part, and the product
+    of what is left over the walls is the greatest, `MOVED_LEFT` for one
+    farther askew. So a long wall with a corner moved by hand does not turn the
+    frame with it. On no
     grid and with more of them it is a centimetre drawing of a step of 1 cm.
     A step of 5 mm comes from a grid of 5 mm alone.
   - Where neither holds nothing says that the walls are meant along each
@@ -4429,20 +4443,33 @@ axes, the front with a step of a centimetre in it, and that is an exact
 drawing of such a step.
 
 The share depends on the grid and on the house (90,000 turns of each, drawn on
-one line; the third house is 20 by 5 m with two wings, three fronts):
+one line; the third house is 20 by 5 m with two wings, three fronts). A front
+with a short piece has the notice more often: a run of 2.5 m says little of
+its direction. The two-wing house with a step of two or three steps of the
+grid in one of its fronts has it in 21 to 23 % of its turns, all of them built
+right:
 
 | grid | 15 by 5 m | 13.5 by 6.4 m | two wings |
 | --- | --- | --- | --- |
 | 1 cm | 8.2 % | 5.6 % | 9.1 % |
 | 5 mm | 8.8 % | 5.5 % | 9.0 % |
-| 2.5 mm | 12.9 % | 1.2 % | 19.5 % |
-| 2 mm | 0.5 % | 0.0 % | 1.4 % |
+| 2.5 mm | 6.4 % | 2.9 % | 15.8 % |
+| 2 mm | 0.1 % | 0.0 % | 1.4 % |
 | 1 mm | 0.0 % | 0.0 % | 0.0 % |
 
 At 2.5 mm the spread of a line, 3.5 mm, comes within reach of the threshold
-`DRAWN_EPS`, so a drawing on that grid is said to be unclear in one to two
-turns of ten; a step of 5 mm there lies on the threshold itself and is one
-line in half of the turns, told in about half of those. With one corner 5 mm
+`DRAWN_EPS`, so a drawing on that grid is said to be unclear more often; a step
+of 5 mm there lies on the threshold itself and is one line in half of the
+turns, told in all but 2, 5 and 0 of 90,000. On both grids a step of three steps of
+the grid (7.5 and 6 mm) is never one line without a word. Read on a grid it is
+not drawn on (0.5 and 1 mm), 24,412 of the 5 mm steps were lost in silence.
+
+A corner moved by hand in a millimetre plan spoils its own two walls and no
+others: with a step of 6 mm in the front of the T house and one end of its
+15 m back wall 5 mm across it, the step is one line in 87 and 85 of 899 turns
+(one end, the other), 4 and 5 of them without a word. There the askew wall
+lies as near the direction of the others as rounding might have put it, and a
+turn of 0.2 mrad is 2 mm over the front. With one corner 5 mm
 off its grid of centimetres 22 and 28 % of the turns have the notice (one
 wing, two).
 
@@ -4469,6 +4496,8 @@ Two walls in one line are not two walls that cross: a corner within
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_shallow_notch_does_not_stop_the_other_walls`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::an_outline_of_nonsense_is_left_alone`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_front_that_may_be_one_line_or_a_step_is_told`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_corner_of_the_back_wall_off_does_not_take_the_step_of_the_front`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_very_long_wall_on_a_fine_grid_with_a_corner_off_ends`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_corner_off_the_grid_is_read_alike_however_the_drawing_is_turned`
 - Oracle: `crates/tectora-core/src/own/straight.rs::two_buildings_that_may_be_in_line_both_say_so`
 - Oracle: `crates/tectora-mcp/src/tests/present.rs::walls_near_one_line_are_told_with_their_gap`
@@ -4515,6 +4544,16 @@ digits of a turned drawing); where one would, the wall
 is as drawn. With one end of the front `o` off, the part of the common face
 over a wing of width `w` with its overhangs is `w · (d - o/2)` in plan.
 
+So a front more than 2 cm askew from end to end is built as drawn. Where its
+plane is less than `MERGE_TOL` from the house's all over the strip the two
+share, that is not the roof that is meant: its corners may not be moved so far
+(the owner's limit), and the wing runs on under the house's overhang like a
+low roof, that strip roofed twice. The building says so with
+`OverlappingFaces`, the value the plan roofed twice. In the T house of the
+oracles (front eave 2.9) with one end of the front 3 cm back, one surface would be
+`(96 + 6 · (2.5 - 0.015)) / cos 40° = 144.78` m², and as drawn it is
+148.67.
+
 Two pieces of a stepped front that are equally long as meant are no wing and
 house wall. Rounding to a grid `g` moves each of their four ends by up to
 `g·√2/2`, so one comes out up to `2·√2·g` longer than the other: 2.8 mm drawn
@@ -4540,21 +4579,11 @@ should be one plane is open (`OPEN-008`, planes a few cm apart).
 - Oracle: `crates/tectora-core/tests/departure_cases.rs::a_stepped_roof_is_merged_wherever_the_building_stands`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_front_as_long_as_the_one_behind_it_is_no_wing_in_any_turn`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_wing_in_the_house_plane_drawn_a_little_askew_is_in_it`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::two_wings_whose_fronts_lean_alike_are_each_along_the_house`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::a_front_two_centimetres_askew_is_in_the_plane_wherever_the_house_stands`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::a_front_too_askew_for_the_house_plane_is_told`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_wing_in_the_house_plane_barely_turned_is_in_it`
 - Oracle: `crates/tectora-core/src/own/one_plane.rs::a_dormer_follows_the_front_of_a_wing_along_the_house`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::only_a_wall_longer_than_rounding_makes_it_is_a_house_wall`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_wing_in_the_house_plane_names_the_same_house_wall_in_every_pose`
 - Oracle: `crates/tectora-core/tests/departure_cases.rs::a_low_wing_and_a_wing_in_the_house_plane_keep_the_error_or_are_sound`
-So a front more than 2 cm askew from end to end is built as drawn. Where its
-plane is less than `MERGE_TOL` from the house's all over the strip the two
-share, that is not the roof that is meant: its corners may not be moved so far
-(the owner's limit), and the wing runs on under the house's overhang like a
-low roof, that strip roofed twice. The building says so with
-`OverlappingFaces`, the value the plan roofed twice. In the T house of the
-oracles (front eave 2.9) with one end of the front 3 cm back, one surface would be
-`(96 + 6 · (2.5 - 0.015)) / cos 40° = 144.78` m², and as drawn it is
-148.67.
-
-- Oracle: `crates/tectora-core/tests/turned_cases.rs::two_wings_whose_fronts_lean_alike_are_each_along_the_house`
-- Oracle: `crates/tectora-core/tests/turned_cases.rs::a_front_two_centimetres_askew_is_in_the_plane_wherever_the_house_stands`
-- Oracle: `crates/tectora-core/tests/turned_cases.rs::a_front_too_askew_for_the_house_plane_is_told`

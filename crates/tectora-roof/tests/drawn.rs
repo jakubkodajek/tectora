@@ -326,8 +326,10 @@ fn a_rounded_outline_is_straightened_alike_wherever_it_lies() {
 /// which of them it was drawn on:
 ///
 /// - Turned by the angles `COARSE_TOO` all corners of the house to
-///   millimetres, or all but one, lie on a grid of centimetres turned against
-///   it by a small ratio too. Turned back it is read as drawn to centimetres:
+///   millimetres, or all but one, lie on a grid of centimetres (37.1 and 52.9)
+///   or of 5 mm (26, 64 and 72.4) turned against it by a small ratio too; at
+///   17.6 degrees all but the far corner of the back wall do, which is not
+///   the one moved here. Turned back it is read as drawn to that grid:
 ///   a corner goes up to 1 cm further onto its lines, and a step of 1 cm is
 ///   one line then, which is told.
 /// - Turned by 20.6 or 69.4 degrees (cosine 117/125) the walls of the house
@@ -424,6 +426,64 @@ fn one_wall_askew_does_not_flatten_the_steps_of_the_others() {
     }
 }
 
+/// One end of the 15 m back wall moved 5 mm across it in a drawing to
+/// millimetres: that wall is askew by 0.33 mrad and says no more of the
+/// direction of the house than any other, though it is the longest
+/// (MODEL-026). Carried over the 10 m between the two pieces of the front,
+/// that turn would take 3.3 mm off a step of 6 mm between them, and it was one
+/// line in 630 and 623 of 899 turns, in 254 and 280 of them without a word.
+/// The direction the other walls agree on leaves the step but where rounding
+/// itself hides it: in one turn of nine at the most, of which one in ten says
+/// nothing. A step of 1 cm is there in every turn.
+#[test]
+fn a_corner_of_the_back_wall_off_does_not_take_the_step_of_the_front() {
+    for (corner, along_y) in [(4, true), (5, false)] {
+        for (step, most, silent) in [(0.006, 100, 8), (0.01, 0, 0)] {
+            let mut house = T_HOUSE;
+            house[2].1 += step;
+            house[3].1 += step;
+            let mut lost = Vec::new();
+            for deg in tenths() {
+                let mut drawn = turned(&house, deg, 1e-3);
+                let at = &mut drawn[corner];
+                *(if along_y { &mut at.y } else { &mut at.x }) += 5e-3;
+                let found = straighten(std::slice::from_ref(&drawn));
+                let p = found.outlines.unwrap_or(vec![drawn]).remove(0);
+                if beside(p[6], p[7], p[2]) < step / 2.0 {
+                    lost.push(found.doubts.is_empty());
+                }
+            }
+            let what = format!("corner {corner}, step {step}: {} lost", lost.len());
+            let unsaid = lost.iter().filter(|unsaid| **unsaid).count();
+            assert!(lost.len() <= most, "{what}");
+            assert!(unsaid <= silent, "{what}, {unsaid} without a word");
+        }
+    }
+}
+
+/// A house whose longest wall is 900 km, every corner on tenths of a
+/// millimetre and none on halves of one but for the one that is 0.03 mm off:
+/// the square of nine thousand million steps, times another, is no whole
+/// number of 128 bits. How the grid is turned is not asked of a wall so long,
+/// and the outline is straightened in the few steps any house takes.
+#[test]
+fn a_very_long_wall_on_a_fine_grid_with_a_corner_off_ends() {
+    let long = |v: f64| (v * 6e8).round() / 1e4 + 1e-4 * f64::from((v * 4.0) as i32 % 3);
+    let mut house = T_HOUSE.map(|(x, y)| (long(x), long(y)));
+    house[4].1 += 3e-5;
+    for (deg, grid) in [(0.0, 0.0), (0.3, 1e-4), (17.0, 1e-4)] {
+        let mut drawn = turned(&house, deg, grid);
+        if deg > 0.0 {
+            drawn[4].y += 3e-5;
+        }
+        STEPS.with(|s| s.set(0));
+        let count = |n: u64| STEPS.with(|s| s.set(s.get() + n));
+        tectora_roof::work::metered(count, || straightened(&[drawn]));
+        let steps = STEPS.with(std::cell::Cell::get);
+        assert!((1..20_000).contains(&steps), "{deg}: {steps} steps");
+    }
+}
+
 /// How narrow a strip in some direction along `x` holds all of `corners`,
 /// given as (across, along): its border runs through two of them.
 fn narrowest(corners: &[(f64, f64)]) -> f64 {
@@ -447,7 +507,7 @@ fn narrowest(corners: &[(f64, f64)]) -> f64 {
 /// lie in a strip `2 r` wide in one direction, and so do those of a step
 /// once the one side is moved back by it. A step is one from two of the grid
 /// on in a drawing to centimetres or to 5 mm (2 and 1 cm), and from 5 mm on
-/// in one to millimetres.
+/// in one to 2.5, 2 or 1 mm.
 ///
 /// How often it is told, of the 899 turns of each step, is measured (the odds
 /// it is told at are a decision, `UNCLEAR`), in the order of the steps: of one
@@ -456,6 +516,8 @@ fn narrowest(corners: &[(f64, f64)]) -> f64 {
 fn a_front_that_may_be_one_line_or_a_step_is_told() {
     let centimetres = [60..=90, 450..=600, 30..=60, 0..=5];
     let millimetres = [0..=0, 550..=700, 899..=899, 550..=700, 0..=0];
+    let two_and_a_half = [40..=75, 899..=899, 580..=680, 15..=45];
+    let two = [0..=3, 850..=890];
     let cases = [
         (0.01, &[0.0, 0.01, 0.02, 0.03][..], 0.02, &centimetres[..]),
         (0.005, &[0.0, 0.005, 0.01, 0.015], 0.01, &centimetres),
@@ -465,8 +527,11 @@ fn a_front_that_may_be_one_line_or_a_step_is_told() {
             0.005,
             &millimetres,
         ),
+        (0.0025, &[0.0, 0.005, 0.0075, 0.01], 0.005, &two_and_a_half),
+        (0.002, &[0.0, 0.006], 0.005, &two),
     ];
     for (grid, steps, least, often) in cases {
+        let fine = grid < 0.005;
         let mut told = [0, 0];
         for (&step, often) in steps.iter().zip(often) {
             let before = told[0] + told[1];
@@ -488,7 +553,7 @@ fn a_front_that_may_be_one_line_or_a_step_is_told() {
                 let joined = beside(p[2], p[3], p[7]) < 1e-9;
                 let what = format!("{step} at {grid}, {deg}: {gap} {:?}", found.doubts);
                 // A step of one step of the grid is neither.
-                let line = step == 0.0 || step < least && grid == 0.001;
+                let line = step == 0.0 || step < least && fine;
                 if joined && step >= least || !joined && line {
                     assert_eq!(found.doubts.len(), 1, "wrong and not told: {what}");
                 }
@@ -498,7 +563,7 @@ fn a_front_that_may_be_one_line_or_a_step_is_told() {
                 };
                 assert_eq!((d.walls, d.joined), ([(0, 2), (0, 6)], joined), "{what}");
                 assert!((d.gap - gap.abs()).abs() < 1e-9, "{what}");
-                let by = match (joined, grid == 0.001) {
+                let by = match (joined, fine) {
                     (true, _) => least,
                     (false, true) => least.min(gap.abs()),
                     (false, false) => 0.0,

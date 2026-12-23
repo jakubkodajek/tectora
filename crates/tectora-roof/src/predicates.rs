@@ -72,6 +72,17 @@ pub(crate) const UNCLEAR: f64 = 0.10;
 /// spreads it or wider: a wall drawn askew still says something
 /// (`MODEL-026`).
 pub(crate) const LEAST_LEFT: f64 = 1e-3;
+/// So much of the way rounding leaves a wall to lie in counts for one that is
+/// farther askew to a direction than that: one corner in eight may be moved
+/// by hand, over some five times that way (`MODEL-026`).
+pub(crate) const MOVED_LEFT: f64 = 0.03;
+/// The longest wall that is looked for on a grid turned against the axes of
+/// the drawing, in steps of the grid (3.3 km on one of 0.1 mm): the square of
+/// it still has a digit to spare in a float (`MODEL-026`).
+pub(crate) const MOST_STEPS: f64 = 33_554_432.0;
+/// So many whole numbers are tried as the smaller of `a` and `b` in
+/// `a² + b² = n`, which says how a grid is turned (`MODEL-026`).
+pub(crate) const TRIED_SQUARES: i128 = 1000;
 /// How many steps of the grid the error of a frame fitted to rounded corners
 /// puts between two of its lines over the length of a building
 /// (`MODEL-026`).
@@ -83,6 +94,11 @@ pub(crate) const CM_SPREAD: f64 = 0.018;
 /// No corner is moved farther than this (`MODEL-026`, owner decision
 /// 2026-11-15).
 pub const CM_SHIFT: f64 = 0.01;
+/// So much farther than [`CM_SHIFT`] is still no farther: a front drawn 2 cm
+/// askew goes 1 cm at each end, a figure a drawing in centimetres has, and it
+/// does so wherever the building stands and however it is turned (`MODEL-012`,
+/// `MODEL-027`).
+pub const CM_SHIFT_SLACK: f64 = POINT_EPS;
 /// So many walls near two directions square to each other, and more than
 /// half of the length of all walls, are meant along them (`MODEL-026`):
 /// fewer walls of an outline drawn freely come so near by chance.
@@ -94,11 +110,6 @@ pub(crate) const SQUARE_ENOUGH: f64 = 0.1;
 /// and their overhangs are put on together (`MODEL-017`).
 pub(crate) const LEVEL_EPS: f64 = 1e-9;
 
-/// So much farther than [`CM_SHIFT`] is still no farther: a front drawn 2 cm
-/// askew goes 1 cm at each end, a figure a drawing in centimetres has, and it
-/// does so wherever the building stands and however it is turned (`MODEL-012`,
-/// `MODEL-027`).
-pub const CM_SHIFT_SLACK: f64 = POINT_EPS;
 /// Two edges of face pieces whose unit directions cross by less than this
 /// lie on one line, when their ends do (`faces::union`).
 pub(crate) const ALIGNED_EPS: f64 = 1e-7;
