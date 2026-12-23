@@ -1298,20 +1298,20 @@ OPEN-008; until then only where the construction of the paragraphs below
 refused it for its geometry outside the walls, and for a bay without its
 bands). Everywhere outside the scope, but for the recesses above,
 the result is that construction's, roof or refusal. In the scope it is that construction's
-only where the definition leaves the
+only for two classes of failure of the definition's: where it leaves the
 roof undecided (above: a piece of an overhang left without roof, a plane
 the walls do not carry, a crossing in front of a gable, more than one
-fixpoint). That is no new refusal, and the
+fixpoint), and where the roof it builds fails its own check (cover against
+outline, or no one outline). The first is no new refusal, and the
 definition's tentative figure is never given (`OPEN-008` lists where the
 two differ): the definition's construction stops as soon as it knows that it
 leaves the roof undecided, so that no failure of a figure never given stands
-in for the reason. Every
-other failure of the definition's (its own check of cover against outline, no
-one outline, its bound on pieces and rounds, a refusal
+in for the reason. In the second a roof is given only where that
+construction's passes its own checks; where both fail, its refusal is. Every
+other failure of the definition's (its bound on pieces and rounds, a refusal
 of the walls' roof, that of its own check included, a budget used up, a
 number not finite, an internal contradiction) is named and that construction
-is not asked (decided 2026-12-23, math review own-core-85; until then a roof
-that failed its own check was handed to it). The bound of the calculation (`MODEL-014`, `work`) runs over
+is not asked. The bound of the calculation (`MODEL-014`, `work`) runs over
 both constructions together. On 104,000 generated roofs the definition fails
 only by leaving a roof undecided (math review own-core-71, MATH-005).
 

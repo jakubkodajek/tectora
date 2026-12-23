@@ -261,8 +261,10 @@ pub fn answer(
         Err(RoofError::NotCovered(
             Refusal::Undecided | Refusal::LeftBare | Refusal::NotCarried | Refusal::GableUndecided,
         )) => sweep(),
-        // A roof, or a failure of the calculation itself (a roof that fails
-        // its own check is one), which is named.
+        // Its roof fails its own check: the sweep's, a roof only where that
+        // passes its checks.
+        Err(RoofError::Unsound { .. } | RoofError::NotCovered(Refusal::NotOutline)) => sweep(),
+        // A roof, or a failure of the calculation itself, which is named.
         _ => direct,
     }
 }
