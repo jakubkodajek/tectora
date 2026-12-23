@@ -212,7 +212,14 @@ pub fn generate_project_with(project: &Project, engine: Engine) -> Vec<RoofGeome
     if project.flat_roof {
         return crate::flat::generate_project(&with_tower_shafts(project));
     }
-    let geos = generate_project_by(project, |p| {
+    // The own core's roof is that of the straightened walls, and the checks
+    // around it judge it against the walls it was calculated for
+    // (MODEL-026).
+    let walls = match engine {
+        Engine::Own => crate::own::straightened(project),
+        Engine::Port => std::borrow::Cow::Borrowed(project),
+    };
+    let geos = generate_project_by(&walls, |p| {
         generate_valid_with(&with_tower_shafts(p), engine)
     });
     if (geos.iter()).any(|g| g.calculated_by == Engine::Own && g.error.is_none()) {

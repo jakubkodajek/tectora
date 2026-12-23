@@ -947,7 +947,9 @@ fn every_own_core_calculation_is_charged_to_the_work_bound() {
             continue;
         }
         entries += 1;
-        if !body.contains("generate_without_towers(") {
+        // By way of the one metered calculation, or metered itself (what
+        // puts the walls on common lines before it).
+        if !body.contains("generate_without_towers(") && !body.contains(meter) {
             bad.push(format!("own: pub fn {name} calculates around the meter"));
         }
     }

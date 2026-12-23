@@ -35,6 +35,32 @@ pub(crate) const SEAM_EPS: f64 = 1e-4;
 /// The eave line of a wall without length this near the corner of the two
 /// eave lines beside it passes through that corner as drawn.
 pub const DRAWN_EPS: f64 = 5e-3;
+/// Rounding to centimetres moves a corner by up to `DRAWN_EPS` in x and in
+/// y, so by up to this in any direction (`MODEL-026`).
+pub(crate) const CM_REACH: f64 = std::f64::consts::SQRT_2 * DRAWN_EPS;
+/// The ends of the walls of a drawing rounded to millimetres are no farther
+/// apart across them than this: a tenth of twice `CM_REACH`, and a little
+/// more for the frame, which is fitted to rounded corners (`MODEL-026`).
+pub(crate) const MM_ALIGNED: f64 = 0.0015;
+/// Two lines of a drawing rounded to centimetres are one line where the
+/// means of their corners are nearer than this: more than a centimetre,
+/// which rounding makes of one line, and well under the two of a drawn
+/// step (`MODEL-026`).
+pub(crate) const CM_ONE_LINE: f64 = 0.011;
+/// The corners of one line rounded to centimetres are spread no wider than
+/// this across it: twice `CM_REACH` and the error of the frame over the
+/// length of a building (`MODEL-026`).
+pub(crate) const CM_SPREAD: f64 = 0.018;
+/// No corner is moved farther than this (`MODEL-026`, owner decision
+/// 2026-11-15).
+pub(crate) const CM_SHIFT: f64 = 0.01;
+/// So many walls near two directions square to each other, and more than
+/// half of the length of all walls, are meant along them (`MODEL-026`):
+/// fewer walls of an outline drawn freely come so near by chance.
+pub(crate) const FRAME_WALLS: usize = 5;
+/// Two walls whose directions cross by less than this have no corner of
+/// their own to go to (`MODEL-026`).
+pub(crate) const SQUARE_ENOUGH: f64 = 0.1;
 /// Two eaves are at one height: neither wall stands back for the other,
 /// and their overhangs are put on together (`MODEL-017`).
 pub(crate) const LEVEL_EPS: f64 = 1e-9;

@@ -491,6 +491,22 @@ overhang). The scaling properties of
 `crates/tectora-core/tests/properties.rs`, run by the own core, reject
 such drawings for the drawn `k` instead of measuring them.
 
+A building turned by a general angle and then drawn to a grid (the
+coordinates rounded to `g`, 1 mm or 1 cm) is not the same building: each
+corner lies up to `r = g·√2/2` from where it was meant (0.71 mm, 7.1 mm).
+Turning and rounding may change the figures by what those moved corners
+change and by nothing else. A wall line that moves by at most `r` across
+itself changes the plan of a roof by at most `r` times its length, so
+
+- the area of a roof of one pitch `p` changes by at most
+  `r · L / cos p`, `L` the length of all its eave outlines;
+- the ends of a line, each where two such wall lines meet, move by at most
+  `√2·r` in plan, so a line changes by at most `2·√2·r / cos p` and the sum
+  of a code by that times the number of its lines;
+- the codes, the notices and the warnings are the same.
+
+`MODEL-026` is what makes this hold.
+
 - Status: enforced
 - Kind: metamorphic
 - Source: first principles (a roof is a rigid body); Segura et al., "A Survey on Metamorphic Testing"; orchestrator decision 2026-12-19 (scaling holds when no drawn difference crosses a tolerance)
@@ -505,6 +521,8 @@ such drawings for the drawn `k` instead of measuring them.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::notch_sides_whose_overhangs_pass_each_other_give_one_result_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_side_two_planes_in_one_line_could_take_goes_to_the_nearer_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::planes_alike_in_one_line_are_judged_together_in_every_pose`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::a_low_wing_turned_and_rounded_keeps_its_roof`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::two_low_wings_turned_and_rounded_keep_their_roof`
 
 ### MODEL-013 One table of tolerances
 
@@ -525,6 +543,13 @@ Every geometric decision of the own core's kernel is made in
 | `FLAT_RISE`, `FLAT_GRADE` | 5e-3 m, 1e-2 | a line is horizontal for its name (`MODEL-010`): half the centimetre walls are drawn to, and below the grade of any line between two roof planes that are not nearly opposite |
 | `SEAM_EPS` | 1e-4 m | two faces on the two sides of an upright line are one plane (`MODEL-021`); heights and pitches come with four decimals |
 | `DRAWN_EPS` | 5e-3 m | an overhang reaches a facing eave line or the facing wall (`MODEL-002`); two parallel faces are one plane as drawn where a line between them is at stake, and the eave line of a wall without length passes the corner of the two eave lines beside it (`MODEL-021`); an eave is lower than another only by more than this (`MODEL-017`); an eave or an overhang typed to the centimetre is up to half of one off |
+| `CM_REACH` | √2 · `DRAWN_EPS` | how far rounding to centimetres moves a corner (`MODEL-026`) |
+| `MM_ALIGNED` | 1.5e-3 m | the ends of every wall of a drawing rounded to millimetres are this near across it (twice 0.71 mm, and the error of the fitted frame, `MODEL-026`) |
+| `CM_ONE_LINE` | 1.1e-2 m | two lines of a drawing rounded to centimetres are one line when the means of their corners are nearer (`MODEL-026`) |
+| `CM_SPREAD` | 1.8e-2 m | how wide the corners of one such line are spread across it: twice `CM_REACH`, and the error of the fitted frame (`MODEL-026`) |
+| `CM_SHIFT` | 1e-2 m | the farthest a corner is moved back onto its lines (`MODEL-026`) |
+| `FRAME_WALLS` | 5 walls | so many walls near two directions square to each other are meant along them (`MODEL-026`) |
+| `SQUARE_ENOUGH` | 0.1 | two walls whose directions cross by less have no corner of their own to go to (`MODEL-026`) |
 | `MARKER_LEN` | 1e-2 m | a wall that says its direction and is drawn no longer is a wall without length (`MODEL-021`, `tectora_core::own`) |
 
 The adapter `crates/tectora-core/src/own/` decides with these of its own,
@@ -532,6 +557,7 @@ each for one step it takes outside the kernel:
 
 | name | value | decides |
 | --- | --- | --- |
+| `TOGETHER` | 2e-2 m | buildings whose boxes in plan are this near are put on common lines together: two corners rounded to centimetres that were one are up to 1.42 cm apart (`MODEL-026`) |
 | `MARKER_EPS` | 1e-7 m | a wall of a dormer, or a record of the wall it was placed on, has no length; a dormer's line crosses a side of the eave outline ahead of its front, and two such crossings are one (`MODEL-020`) |
 | `KEEP_EPS` | 1e-9 m | a point lies on the border of the plan a dormer's roof is kept in, and a corner of that plan on a line cut by it (`MODEL-020`); the point a dormer's host is looked for lies on a face's border, and two faces are as high there (`MODEL-020`) |
 | `HOST_PROBE` | 1e-3 m | how far behind the middle of its front a dormer's host is looked for (`MODEL-020`) |
@@ -3964,3 +3990,72 @@ mirrored and turned it was still booked).
 - Oracle: `crates/tectora-core/src/own/tests.rs::a_piece_overlapping_another_past_its_end_is_one_line_with_it`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_line_no_longer_than_drawn_is_no_line_of_a_plain_roof`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::pieces_of_a_line_that_overlap_are_one_line_in_every_pose`
+
+### MODEL-026 A rounded drawing stands for walls on common lines
+
+A user draws walls along lines and square to each other, and the corners
+come to the kernel rounded. Along the axes of the drawing rounding keeps a
+wall line straight; turned by a general angle it does not: the two walls of
+a house front beside a wing, meant on one line, lie up to 1.4 mm (drawn to
+millimetres) or 1.4 cm (to centimetres) apart and are not parallel. The
+kernel tells lines apart at a micrometre and would build a step, a wall
+that stands back or a band of overhang (`MODEL-008`, `MODEL-017`) out of
+every such difference. So before a roof is calculated the corners go back
+onto common lines. This is a rule about the drawing, not about the roof:
+everything after it is exact.
+
+- **Frame.** The walls are sorted into frames: two directions square to
+  each other, begun by the longest wall not yet in one. A wall that is in
+  no frame stays as it is drawn.
+- **How coarse the frame is.** *Exact*, when its walls lie along one of its
+  walls to `SURFACE_EPS` but for a few: on a grid the direction has to be
+  the drawing's own axis (several walls of a turned building take one
+  skew direction by chance) and the walls beside it at most two or a
+  quarter of all; off any grid at most half. Otherwise the frame is
+  *rounded* when at least `FRAME_WALLS` walls with more than half the
+  length of all walls lie near it; its direction is fitted to them (least
+  squares), and it is a millimetre drawing when every wall is within
+  `MM_ALIGNED` of it and the coordinates are not all whole centimetres, a
+  centimetre drawing otherwise. Where neither holds nothing says that the
+  walls are meant along each other: a general outline is as drawn.
+- **One line.** Walls that follow each other in one direction, and then the
+  nearest lines of one direction first, are one line while the means of
+  their corners are nearer than `DRAWN_EPS` (`CM_ONE_LINE` in a centimetre
+  drawing) and all their corners within `DRAWN_EPS` (`CM_SPREAD`) of each
+  other. A larger difference is a drawn step and stays. Two walls of one
+  building that face each other over a common stretch (a slot, a thin
+  piece) are never one line, and in an exact drawing neither are walls of
+  two buildings that are not on one line already.
+- **Where the line runs.** At the mean of its corners, as far as that is
+  within the rounding's reach of each. In an exact drawing at the middle
+  one of its corners, which leaves what is exact where it is, and a single
+  wall drawn askew there stays askew.
+- **Corners.** Each corner goes to where the lines of its two walls meet.
+  Nothing moves where no corner would move by more than `SURFACE_EPS`; and
+  nothing moves at all, for all buildings put on lines together, where one
+  corner would have to move by more than `CM_SHIFT` or a wall would lose
+  half its length. A dormer that names its wall by the wall's corners
+  follows them.
+
+What a centimetre drawing cannot say is lost: in a building turned by a
+general angle and drawn to centimetres a step of one centimetre between two
+walls in line looks as rounding does, and is taken for it; along the
+drawing's axes (an exact frame) a 1 cm step is a step. The port has the
+same rule for its input (`DEP-003`, `straighten.rs`, corners moved by at
+most 1 cm).
+
+Two walls in one line are not two walls that cross: a corner within
+`POINT_EPS` of another wall's line lies on neither side of it.
+
+- Status: enforced
+- Kind: decision
+- Source: owner decision 2026-11-15 (a drawing rounded to centimetres is straightened, corners moved by at most 1 cm); closed form of the rounding (`r = g·√2/2`); orchestrator order 2026-12-22 (turned houses, general rule instead of tolerances per roof)
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_turned_and_rounded_outline_goes_back_onto_its_lines`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::an_outline_drawn_exactly_is_left_alone`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_general_outline_is_left_alone`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_corner_two_millimetres_out_goes_in_line_and_a_centimetre_step_stays`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::two_exact_buildings_a_millimetre_apart_stay_apart`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::the_two_sides_of_a_thin_piece_stay_two_lines`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::walls_in_one_line_do_not_cross_by_their_last_digit`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::a_low_wing_turned_and_rounded_keeps_its_roof`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::two_low_wings_turned_and_rounded_keep_their_roof`

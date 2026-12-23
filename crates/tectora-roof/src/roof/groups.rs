@@ -117,7 +117,17 @@ pub(super) fn crosses_itself(walls: &[Wall]) -> bool {
         .map(|w| (w.a, w.b))
         .collect();
     let n = sides.len();
-    let side = |a: V2, b: V2, p: V2| (b - a).cross(p - a);
+    // On which side of the wall `a b` the point `p` lies; on its line within
+    // `POINT_EPS` it is on neither, or the last digit of walls in one line
+    // would say that they cross.
+    let side = |a: V2, b: V2, p: V2| {
+        let twice = (b - a).cross(p - a);
+        if twice.abs() <= POINT_EPS * (b - a).len() {
+            0.0
+        } else {
+            twice.signum()
+        }
+    };
     for i in 0..n {
         crate::work::tick(n);
         for j in i + 2..n {

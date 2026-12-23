@@ -92,24 +92,21 @@ pub(super) fn leans_anywhere(e: &EdgeDef) -> bool {
     outward(e.pitch_deg) || leans(std::slice::from_ref(e))
 }
 
-/// One building as the kernel takes it: its walls, counter-clockwise, and
-/// whether the part was drawn clockwise (wall `k` is then edge `n-1-k`).
-pub(super) fn kernel_walls(part: &RoofPart) -> Result<(Vec<Wall>, bool), OwnError> {
+/// The corners of `part` the kernel takes, wall by wall.
+///
+/// A wall that says which way it runs and is drawn shorter than walls
+/// are drawn apart is a wall without length at its start: the wall
+/// after it starts there (MODEL-021). Each is judged by its length as
+/// drawn, and after several in a row the next wall starts where the
+/// first of them does, wherever the outline begins.
+pub(super) fn outline(part: &RoofPart) -> Vec<Point2> {
     let n = part.edges.len();
-    if n < 3 {
-        return Err(OwnError::Roof(RoofError::Input("fewer than three walls")));
-    }
-    // A wall that says which way it runs and is drawn shorter than walls
-    // are drawn apart is a wall without length at its start: the wall
-    // after it starts there (MODEL-021). Each is judged by its length as
-    // drawn, and after several in a row the next wall starts where the
-    // first of them does, wherever the outline begins.
     let drawn: Vec<Point2> = part.edges.iter().map(|e| e.start).collect();
     let mark = |i: usize| {
         let (a, b) = (drawn[i], drawn[(i + 1) % n]);
         part.edges[i].direction_rad.is_some() && (a.x - b.x).hypot(a.y - b.y) <= MARKER_LEN
     };
-    let outline: Vec<Point2> = (0..n)
+    (0..n)
         .map(|i| {
             let mut j = i;
             for _ in 0..n {
@@ -121,7 +118,17 @@ pub(super) fn kernel_walls(part: &RoofPart) -> Result<(Vec<Wall>, bool), OwnErro
             }
             drawn[j]
         })
-        .collect();
+        .collect()
+}
+
+/// One building as the kernel takes it: its walls, counter-clockwise, and
+/// whether the part was drawn clockwise (wall `k` is then edge `n-1-k`).
+pub(super) fn kernel_walls(part: &RoofPart) -> Result<(Vec<Wall>, bool), OwnError> {
+    let n = part.edges.len();
+    if n < 3 {
+        return Err(OwnError::Roof(RoofError::Input("fewer than three walls")));
+    }
+    let outline = outline(part);
     // A wall without length is a marker of the port's input and means
     // nothing in the model.
     if (0..n).any(|i| {

@@ -14,6 +14,7 @@
 //! - [`work`]: the bound on the work of a calculation, counted for the
 //!   caller.
 
+mod drawn;
 pub mod faces;
 mod geom;
 mod join;
@@ -25,6 +26,7 @@ mod roof;
 mod sweep;
 pub mod work;
 
+pub use drawn::straightened;
 pub use geom::boxes::plan_box;
 pub use geom::grid::Cells;
 pub use geom::sets;

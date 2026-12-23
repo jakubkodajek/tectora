@@ -13,7 +13,7 @@ use crate::planar::inside;
 use crate::result::{CalcError, CalcErrorKind, RoofGeometry};
 
 use super::dormer::{host_probe, named_wall};
-use super::{OwnError, covers, generate_without_towers, nearest_building};
+use super::{OwnError, covers, generate_without_towers, nearest_building, straightened};
 
 /// Buildings are apart from each other where the boxes round what each
 /// covers in plan are more than this apart, m.
@@ -27,11 +27,11 @@ const APART: f64 = 0.01;
 /// run counts its steps against the one work bound of the calculation
 /// (`INP-004`).
 pub(crate) fn generate_or_say_why(project: &Project) -> Vec<RoofGeometry> {
-    let mut whole = project.clone();
+    let mut whole = straightened(project).into_owned();
     whole.towers.clear();
     let mut geos = match covers(&whole).and_then(|()| generate_without_towers(&whole)) {
         Ok(geos) if geos.len() == project.parts.len() => geos,
-        _ => Job::of(project).without_refused(),
+        _ => Job::of(&whole).without_refused(),
     };
     for g in &mut geos {
         g.calculated_by = Engine::Own;
@@ -40,16 +40,16 @@ pub(crate) fn generate_or_say_why(project: &Project) -> Vec<RoofGeometry> {
 }
 
 /// `[min x, min y, max x, max y]` in plan.
-type PlanBox = [f64; 4];
+pub(super) type PlanBox = [f64; 4];
 
-const EMPTY: PlanBox = [
+pub(super) const EMPTY: PlanBox = [
     f64::INFINITY,
     f64::INFINITY,
     f64::NEG_INFINITY,
     f64::NEG_INFINITY,
 ];
 
-fn grown(b: PlanBox, x: f64, y: f64, by: f64) -> PlanBox {
+pub(super) fn grown(b: PlanBox, x: f64, y: f64, by: f64) -> PlanBox {
     [
         b[0].min(x - by),
         b[1].min(y - by),
@@ -58,7 +58,7 @@ fn grown(b: PlanBox, x: f64, y: f64, by: f64) -> PlanBox {
     ]
 }
 
-fn meet(a: PlanBox, b: PlanBox) -> bool {
+pub(super) fn meet(a: PlanBox, b: PlanBox) -> bool {
     a[0] <= b[2] + APART && b[0] <= a[2] + APART && a[1] <= b[3] + APART && b[1] <= a[3] + APART
 }
 

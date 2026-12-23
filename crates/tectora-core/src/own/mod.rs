@@ -17,6 +17,7 @@ mod left_out;
 mod lines;
 mod outlines;
 mod part;
+mod straight;
 mod walls;
 
 use tectora_roof::RoofError;
@@ -29,6 +30,7 @@ pub use gap::Gap;
 use joined::generate_joined;
 pub(crate) use left_out::generate_or_say_why;
 use lines::whole_and_drawn;
+pub(crate) use straight::straightened;
 use walls::{PartRoof, generate_part, leans};
 
 /// Why the own core gives no roof for a building.
@@ -82,6 +84,7 @@ pub fn covers(project: &Project) -> Result<(), OwnError> {
 /// The roof of a project the own core covers ([`covers`]).
 pub fn generate_project(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
     covers(project)?;
+    let project = &*straightened(project);
     // A tower's shaft is cut out like a chimney, and a tower with a
     // problem of its own is no input for the roof (MODEL-019).
     if project.towers.is_empty() {

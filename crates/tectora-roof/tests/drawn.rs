@@ -1,0 +1,185 @@
+//! Outlines whose corners are rounded go back onto common lines (MODEL-026).
+//! What is expected follows from the outline as it was meant and from the
+//! rounding: a corner is moved by it by at most `grid * sqrt(2) / 2`.
+
+mod common;
+
+use common::*;
+use tectora_roof::{V2, straightened};
+
+/// A house of 15 by 5 m with a wing of 5 by 2.5 m in front: the two walls
+/// beside the wing (corners 2, 3 and 6, 7) are on one line.
+const T_HOUSE: [(f64, f64); 8] = [
+    (5.0, 0.0),
+    (10.0, 0.0),
+    (10.0, 2.5),
+    (15.0, 2.5),
+    (15.0, 7.5),
+    (0.0, 7.5),
+    (0.0, 2.5),
+    (5.0, 2.5),
+];
+
+fn points(pts: &[(f64, f64)]) -> Vec<V2> {
+    pts.iter().map(|&(x, y)| V2::new(x, y)).collect()
+}
+
+/// `pts` turned by `deg` about the origin, on a grid of `grid` metres (0:
+/// as calculated).
+fn turned(pts: &[(f64, f64)], deg: f64, grid: f64) -> Vec<V2> {
+    let (s, c) = deg.to_radians().sin_cos();
+    let on = |v: f64| {
+        if grid == 0.0 {
+            v
+        } else {
+            (v / grid).round() * grid
+        }
+    };
+    pts.iter()
+        .map(|&(x, y)| V2::new(on(x * c - y * s), on(x * s + y * c)))
+        .collect()
+}
+
+/// How far `p` lies beside the line through `a` and `b`.
+fn beside(a: V2, b: V2, p: V2) -> f64 {
+    let along = b - a;
+    (along.cross(p - a) / along.len()).abs()
+}
+
+/// The T house turned by a whole degree and rounded: its front is one line
+/// again and every corner square, exactly, and no corner is farther from
+/// where it was meant than two wall lines each off by the rounding put it
+/// (`sqrt(2) * r`), and the fitted direction over the 15 m of the house:
+/// its error is no larger than the ends of its longest wall allow,
+/// `2 r / 15` per metre, so another `r` at most over half its length.
+#[test]
+fn a_turned_and_rounded_outline_goes_back_onto_its_lines() {
+    for grid in [1e-3, 1e-2] {
+        let r = grid * std::f64::consts::SQRT_2 / 2.0;
+        let reach = (std::f64::consts::SQRT_2 + 1.0) * r;
+        for deg in (1..90).map(f64::from) {
+            let rounded = turned(&T_HOUSE, deg, grid);
+            let meant = turned(&T_HOUSE, deg, 0.0);
+            // At 11 degrees all corners happen to be rounded onto the lines
+            // of the house turned by 10.9998: there is nothing to move.
+            let p = &straightened(&[rounded.clone()]).map_or(rounded, |mut out| out.remove(0));
+            for k in [3, 6] {
+                let off = beside(p[2], p[7], p[k]);
+                assert!(off < 1e-9, "{deg} at {grid}: corner {k} is {off} m out");
+            }
+            for k in 0..8 {
+                let (before, after) = (p[k] - p[(k + 7) % 8], p[(k + 1) % 8] - p[k]);
+                let skew = before.dot(after) / (before.len() * after.len());
+                assert!(skew.abs() < 1e-9, "{deg} at {grid}: corner {k} {skew}");
+                let off = (p[k] - meant[k]).len();
+                assert!(off <= reach, "{deg} at {grid}: corner {k} went {off} m");
+            }
+        }
+    }
+}
+
+/// What is drawn exactly moves nowhere: along the axes on any grid, turned
+/// without rounding, far from the origin.
+#[test]
+fn an_outline_drawn_exactly_is_left_alone() {
+    assert!(straightened(&[points(&T_HOUSE)]).is_none());
+    for deg in (0..90).map(f64::from) {
+        assert!(
+            straightened(&[turned(&T_HOUSE, deg, 0.0)]).is_none(),
+            "{deg}"
+        );
+    }
+    let far: Vec<V2> = turned(&T_HOUSE, 33.0, 0.0)
+        .into_iter()
+        .map(|p| p + V2::new(5e5, -3e5))
+        .collect();
+    assert!(straightened(&[far]).is_none());
+}
+
+/// Nothing says of a general outline that its walls are meant along each
+/// other, even where two of them nearly are: a quadrilateral whose front
+/// and back are 3 mm off parallel over 10 m, and stars of many corners.
+#[test]
+fn a_general_outline_is_left_alone() {
+    let four = [(0.0, 0.0), (10.0, 0.0), (11.3, 6.003), (0.7, 6.0)];
+    assert!(straightened(&[points(&four)]).is_none());
+    let mut rng = Rng(7);
+    for case in 0..500 {
+        let pts = star(&mut rng);
+        assert!(straightened(&[points(&pts)]).is_none(), "{case}: {pts:?}");
+    }
+}
+
+/// Drawn along the axes, a corner 2 mm out of the front is rounding and
+/// goes in line (the front stays where its other corners are); 1 cm out it
+/// is a step as drawn (`DRAWN_EPS`, half the centimetre walls are drawn to).
+#[test]
+fn a_corner_two_millimetres_out_goes_in_line_and_a_centimetre_step_stays() {
+    let with = |out: f64| {
+        points(&[
+            (0.0, -out),
+            (6.0, 0.0),
+            (12.0, 0.0),
+            (12.0, 9.0),
+            (0.0, 9.0),
+        ])
+    };
+    let straight = straightened(&[with(0.002)]).expect("2 mm go in line");
+    assert!(straight[0][0].len() < 1e-9, "{:?}", straight[0][0]);
+    assert!((straight[0][1] - V2::new(6.0, 0.0)).len() < 1e-9);
+    assert!(straightened(&[with(0.01)]).is_none());
+}
+
+/// Two buildings whose walls are drawn exactly, 1 mm apart, stand apart; a
+/// building whose corners all are off by its own rounding is another matter.
+#[test]
+fn two_exact_buildings_a_millimetre_apart_stay_apart() {
+    let house = points(&rect(8.0, 6.0));
+    let beside: Vec<V2> = house.iter().map(|&p| p + V2::new(8.001, 0.0)).collect();
+    assert!(straightened(&[house, beside]).is_none());
+}
+
+/// A fin 1.2 cm thick at a house's end, turned and rounded to millimetres:
+/// its two long sides face each other and stay two lines, however near.
+#[test]
+fn the_two_sides_of_a_thin_piece_stay_two_lines() {
+    let fin = [
+        (0.0, 0.0),
+        (15.0, 0.0),
+        (15.0, 3.0),
+        (18.0, 3.0),
+        (18.0, 3.012),
+        (15.0, 3.012),
+        (15.0, 7.0),
+        (0.0, 7.0),
+    ];
+    for deg in [0.0, 17.0, 33.3, 71.0] {
+        let drawn = turned(&fin, deg, 1e-3);
+        let out = straightened(&[drawn.clone()]).map_or(drawn, |mut o| o.remove(0));
+        let thick = beside(out[2], out[3], out[4]);
+        assert!((thick - 0.012).abs() < 2e-3, "{deg}: {thick}");
+    }
+}
+
+/// The T house moved and turned: the walls beside its wing (corners 2, 3
+/// and 6, 7) lie on one line but for the last digits of the arithmetic, by
+/// which the ends of each lie on the two sides of the other. They are
+/// 5 m apart and do not cross.
+#[test]
+fn walls_in_one_line_do_not_cross_by_their_last_digit() {
+    let pts = [
+        (3.650748332497954, 2.54224990244082),
+        (5.2589290249551075, 7.2765666282638835),
+        (2.891770662043575, 8.080656974492461),
+        (4.499951354500729, 12.814973700315527),
+        (-0.23436537132233592, 14.42315439277268),
+        (-5.058907448693797, 0.2202042153034851),
+        (-0.32459072287073226, -1.3879764771536685),
+        (1.2835899695864215, 3.3463402486693967),
+    ];
+    let side = |k: usize| if k % 2 == 1 { gable() } else { eave(40.0, 5.0) };
+    let defs: Vec<_> = (0..8).map(|k| (side(k), 0.5)).collect();
+    if let Err(e) = build(&pts, &defs) {
+        panic!("{e:?}");
+    }
+}
