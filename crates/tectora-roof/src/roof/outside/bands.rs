@@ -38,8 +38,12 @@ struct End<'a> {
     frames: &'a [Frame],
     bs: &'a [Vec<Band>],
     /// The walls whose planes lie over the band in front of its wall: its
-    /// own and the neighbour's round its other end.
+    /// own and the neighbour's round its other end; none where the wall's own
+    /// plane is no roof.
     over: Vec<usize>,
+    /// Whether the wall's own plane is no roof (`passed_walls`): its band is
+    /// then of the planes that pass along it.
+    passed: bool,
 }
 
 impl End<'_> {
@@ -124,6 +128,7 @@ pub(super) fn carry_cells(
     groups: &[Group],
     w: &Roof,
     runs: &[usize],
+    passed: &[bool],
     outside: &mut [Cell],
     doubt: Doubt,
 ) -> Result<Vec<Cell>, RoofError> {
@@ -143,9 +148,12 @@ pub(super) fn carry_cells(
             continue;
         }
         let (h, k) = ((i + m - 1) % m, (i + 1) % m);
-        let mut over = vec![i];
-        over.extend(convex(&groups[h], g).then_some(h));
-        over.extend((convex(g, &groups[k]) && k != h).then_some(k));
+        let mut over = Vec::new();
+        if !passed[i] {
+            over.push(i);
+            over.extend(convex(&groups[h], g).then_some(h));
+            over.extend((convex(g, &groups[k]) && k != h).then_some(k));
+        }
         for at_end in [false, true] {
             if (at_end && convex(g, &groups[k])) || (!at_end && convex(&groups[h], g)) {
                 continue;
@@ -158,6 +166,7 @@ pub(super) fn carry_cells(
                 frames: &frames,
                 bs: &bs,
                 over: over.clone(),
+                passed: passed[i],
             };
             let behind = stretches(&end, w, &below);
             if behind.is_empty() {
@@ -170,9 +179,10 @@ pub(super) fn carry_cells(
             for (o, band, base) in surfaces(&end, &behind) {
                 // Past the end it is carried over the lower roof. In front of
                 // the wall itself the wall's own planes have their pieces, a
-                // plane beside them is its own.
+                // plane beside them is its own; in front of a wall whose own
+                // plane is no roof all have theirs.
                 let mut before: Vec<Poly> = Vec::new();
-                if !end.over.contains(&o) {
+                if !end.passed && !end.over.contains(&o) {
                     before.extend(base.iter().map(|x| end.before(x)));
                     before.retain(|x| area(x) > POINT_EPS_SQ);
                 }
@@ -233,7 +243,8 @@ pub(super) fn carry_cells(
 /// The roof under the band past `end`: the faces of the walls' roof `below`
 /// and the pieces `outside` that stand in the band, as far as they lie along
 /// it without a gap and in front of `behind`; and the pieces of the band's
-/// own planes in front of other walls.
+/// own planes in front of other walls (all others where the wall's own plane
+/// is no roof).
 fn under_band<'a>(
     end: &End<'_>,
     behind: &[Stretch],
@@ -248,7 +259,7 @@ fn under_band<'a>(
     let mut own: Vec<(&Plane, &Poly)> = Vec::new();
     for c in outside {
         let under = c.kind == Kind::Gable || stands_in(c, end);
-        if !(under || end.of_band(&c.plane)) {
+        if !(under || end.passed || end.of_band(&c.plane)) {
             continue;
         }
         for x in &c.pieces {
@@ -352,7 +363,7 @@ fn sides_behind(
     below
         .iter()
         .filter(|(pl, _, _, _)| one_as_drawn(pl, band))
-        .filter_map(|(_, t, _, _)| side_on_line(end.f, t))
+        .filter_map(|(_, t, _, _)| side_on_line(end, t))
         .filter(|&(p, q)| {
             let (a, b) = (end.past(p), end.past(q));
             behind
@@ -364,14 +375,23 @@ fn sides_behind(
 }
 
 /// The side of the convex `t`, a piece of a face of the walls' roof, on the
-/// wall line of frame `f`, where `t` lies just inside that line.
-fn side_on_line(f: &Frame, t: &Poly) -> Option<(V2, V2)> {
-    let n = t.len();
-    if f.d(mean(t)) <= 0.0 {
+/// band's wall line, where `t` lies just inside that line. For a wall whose own
+/// plane is no roof also the stretch in which `t` goes on across the line: a
+/// plane that passes along the wall may be the lower roof's own beyond its
+/// end, and whether a side of a piece lies on the line there depends only on
+/// how the face is cut into pieces.
+fn side_on_line(end: &End<'_>, t: &Poly) -> Option<(V2, V2)> {
+    let f = end.f;
+    let within = match end.passed {
+        true => f.d_at_least(t, 0.0),
+        false => t.clone(),
+    };
+    let n = within.len();
+    if n < 3 || f.d(mean(&within)) <= 0.0 {
         return None;
     }
     (0..n)
-        .map(|j| (t[j].0, t[(j + 1) % n].0))
+        .map(|j| (within[j].0, within[(j + 1) % n].0))
         .find(|&(p, q)| f.d(p).abs() <= POINT_EPS_X16 && f.d(q).abs() <= POINT_EPS_X16)
 }
 
@@ -395,7 +415,7 @@ fn stretches(end: &End<'_>, w: &Roof, below: &[(Plane, Poly, f64, usize)]) -> Ve
     let mut sides: Vec<Side> = below
         .iter()
         .filter_map(|&(plane, ref t, _, label)| {
-            let (p, q) = side_on_line(f, t)?;
+            let (p, q) = side_on_line(end, t)?;
             let (a, b) = (end.past(p), end.past(q));
             let (lo, hi) = (a.min(b).max(-f.len), a.max(b).min(next));
             (hi > lo).then_some(Side {
@@ -426,10 +446,12 @@ fn stretches(end: &End<'_>, w: &Roof, below: &[(Plane, Poly, f64, usize)]) -> Ve
     }
     faces.retain(|x| x.hi - x.lo > DRAWN_EPS);
     let mut out: Vec<Stretch> = Vec::new();
-    // Along the wall itself only from the wall's own plane: a wall whose
-    // plane the roof reaches nowhere has no overhang to go on.
-    let starts =
-        |x: &Side| end.of_band(&x.planes[0].0) && (x.own || x.hi - x.lo.max(0.0) > DRAWN_EPS);
+    // Along the wall itself only from the wall's own plane, or where that is
+    // no roof from a plane that passes along the wall behind it.
+    let starts = |x: &Side| match end.passed {
+        true => passes(f, &x.planes[0].0) && x.hi.min(0.0) - x.lo > DRAWN_EPS,
+        false => end.of_band(&x.planes[0].0) && (x.own || x.hi - x.lo.max(0.0) > DRAWN_EPS),
+    };
     for k in (0..faces.len()).filter(|&k| starts(&faces[k])) {
         // A stretch the one before it goes on to is part of it.
         if out.last().is_some_and(|x| x.hi > faces[k].lo + POINT_EPS) {
@@ -438,7 +460,10 @@ fn stretches(end: &End<'_>, w: &Roof, below: &[(Plane, Poly, f64, usize)]) -> Ve
         let mut run = Stretch {
             lo: faces[k].lo,
             hi: faces[k].hi,
-            beside: Vec::new(),
+            beside: match end.passed {
+                true => wall_of(end, w, faces[k].planes[0]).into_iter().collect(),
+                false => Vec::new(),
+            },
             valley: false,
         };
         let mut j = k;
@@ -455,6 +480,15 @@ fn stretches(end: &End<'_>, w: &Roof, below: &[(Plane, Poly, f64, usize)]) -> Ve
         }
     }
     out
+}
+
+/// The wall whose `plane` a face of the walls' roof with the label `label` is.
+fn wall_of(end: &End<'_>, w: &Roof, (plane, label): (Plane, usize)) -> Option<usize> {
+    (0..end.groups.len()).find(|&o| {
+        let lead = end.groups[o].lead;
+        w.lead.get(lead).copied().unwrap_or(lead) == label
+            && end.bs[o].iter().any(|b| one_as_drawn(&b.plane, &plane))
+    })
 }
 
 /// Whether the band's surface goes on from the face `a` behind the wall
@@ -487,6 +521,10 @@ fn go_on(
     if (from - at).abs() > POINT_EPS_X16 || (xp.at(c) - yp.at(c)).abs() > SURFACE_EPS {
         return false;
     }
+    // One that rises to a wall whose own plane is no roof ends on it.
+    if end.passed && !passes(end.f, &yp) {
+        return false;
+    }
     let side = if at == x.hi { 1.0 } else { -1.0 } * BESIDE_EPS_X4;
     let front = point(at + side) + end.f.n * BESIDE_EPS_X4;
     crate::work::tick(below.len());
@@ -495,14 +533,7 @@ fn go_on(
     }) {
         return false;
     }
-    let wall_of = |plane: &Plane, label: usize| {
-        (0..end.groups.len()).find(|&o| {
-            let lead = end.groups[o].lead;
-            w.lead.get(lead).copied().unwrap_or(lead) == label
-                && end.bs[o].iter().any(|b| one_as_drawn(&b.plane, plane))
-        })
-    };
-    let (Some(ox), Some(oy)) = (wall_of(&xp, xl), wall_of(&yp, yl)) else {
+    let (Some(ox), Some(oy)) = (wall_of(end, w, (xp, xl)), wall_of(end, w, (yp, yl))) else {
         return false;
     };
     let mid = point(0.5 * (y.lo + y.hi));
@@ -531,7 +562,7 @@ fn stands_in(c: &Cell, end: &End<'_>) -> bool {
         sa.max(sb) > -POINT_EPS && da.min(db) < -DRAWN_EPS && da.max(db) > -v + DRAWN_EPS
     };
     match (c.kind, c.into) {
-        (Kind::Wrap(_), Some(t)) => stands(t),
+        (Kind::Wrap(_) | Kind::Pass, Some(t)) => stands(t),
         // Between its wall and the neighbour round the corner it lies at.
         (Kind::Corner, _) => {
             let past_end = c

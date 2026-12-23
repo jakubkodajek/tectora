@@ -434,13 +434,27 @@ fn a_lower_roof_runs_under_the_verge_at_a_step_in_the_eaves() {
 
 /// An L whose inner wall 2 on `y = 4` has its eave at 6.5 and the overhang
 /// 0.5, every other wall a 30° eave at 3. The roof of the others closes at
-/// `3 + 5·tan 30° = 5.89`, below that eave: wall 2 never has a plane, and
-/// the planes that run into it from inside end on it below its eave. Its
-/// overhang would be the lower end of a plane that is not there, so it is
-/// left out and the wall is named: the roof is the roof of the wall
-/// without its overhang, an upright face the roof ends on. The south
-/// plane, 4.5 from its eave line, is the highest there. Before, the roof
-/// with the overhang was refused by name.
+/// `3 + 5·tan 30° = 5.89`, below that eave: wall 2 never has a plane
+/// (`MODEL-017`, an overhang whose own plane is no roof; Fable decision
+/// 2026-12-22, OPEN-008). Behind it stand two planes. The south plane `3 + (y
+/// + 0.5)·t` rises to the wall on `x` 4 to 6 and ends on it: beyond the wall
+/// it would end in a free top edge. The east plane `3 + (10.5 - x)·t` passes
+/// along the wall on `x` 6 to 10, from the hip `x + y = 10`, and goes on over
+/// the strip there, square from `x = 6`, and round the corner: `[6, 10.5] x
+/// [4, 4.5]`, 2.25 of plan. The wall is named, since the rest of its strip has
+/// no roof.
+///
+/// Plan: `11 x 4.5` and the wing's `5 x 6.5`, 82, and the 2.25. Eaves: south
+/// and west 11, the wing's 5 and 6.5, east `4.5 + 0.5`. Hips, each `√(2 + t²)`
+/// per metre of a side: `4.5` twice at the south, `2.5` twice at the north.
+/// Ridge `x = 2` from 4 to 8. Shed tops: the south plane's on the wall, 2, and
+/// the strip's level end at `x = 6`, 0.5. Verges: the west plane's over the
+/// wing's on `y = 4`, 2 of plan, and the strip's outer side, 4.5. Wall valley:
+/// the wing's east plane under the west and the south plane on `y = 4`, 2.5.
+///
+/// The figures do not depend on the eave once the roof closes below it: the
+/// strip was left out whole up to an eave of 6.75 and from there roofed whole
+/// by the east plane, up to 1.15 m above the south plane's top.
 #[test]
 fn an_overhang_whose_eave_is_above_the_roof_is_left_out() {
     let pts = [
@@ -452,25 +466,45 @@ fn an_overhang_whose_eave_is_above_the_roof_is_left_out() {
         (0.0, 10.0),
     ];
     let low = (eave(30.0, 3.0), 0.5);
-    let mut defs = vec![low.clone(); 6];
-    defs[2] = (eave(30.0, 6.5), 0.5);
-    let with = build(&pts, &defs).unwrap();
-    assert_eq!(with.without_overhang, vec![2]);
-    defs[2].1 = 0.0;
-    let roof = build(&pts, &defs).unwrap();
-    assert!(roof.without_overhang.is_empty());
-    for r in [&with, &roof] {
-        assert!(r.faces.iter().all(|f| f.wall != 2));
-        assert!((max_z(r) - (3.0 + 4.5 * tan(30.0))).abs() < 1e-9);
-        // No eave beyond the wall line `y = 4` east of the inner corner.
-        assert!(
-            r.outline
-                .iter()
-                .all(|p| p.x <= 4.5 + 1e-9 || p.y <= 4.0 + 1e-9 || p.x >= 10.5 - 1e-9)
-        );
+    let (t, sloped) = (tan(30.0), 1.0 / cos(30.0));
+    for high in [5.95, 6.5, 7.0, 7.1, 8.0, 12.0] {
+        let mut defs = vec![low.clone(); 6];
+        defs[2] = (eave(30.0, high), 0.5);
+        let with = build(&pts, &defs).unwrap();
+        assert_eq!(with.without_overhang, vec![2], "eave {high}");
+        assert!((with.area() - 84.25 * sloped).abs() < 1e-9, "eave {high}");
+        assert!(with.under_overhangs.abs() < 1e-9, "eave {high}");
+        for (kind, length) in [
+            (Eave, 38.5),
+            (Hip, 14.0 * (2.0 + t * t).sqrt()),
+            (Ridge, 4.0),
+            (ShedTop, 2.5),
+            (VergeLeft, 2.0 * sloped),
+            (VergeRight, 4.5 * sloped),
+            (WallValley, 2.5 * sloped),
+        ] {
+            let got = with.length(kind);
+            assert!(
+                (got - length).abs() < 1e-9,
+                "eave {high}: {kind:?} {got} for {length}"
+            );
+        }
+        defs[2].1 = 0.0;
+        let roof = build(&pts, &defs).unwrap();
+        assert!(roof.without_overhang.is_empty());
+        assert!((roof.area() - 82.0 * sloped).abs() < 1e-9);
+        for r in [&with, &roof] {
+            assert!(r.faces.iter().all(|f| f.wall != 2));
+            assert!((max_z(r) - (3.0 + 4.5 * t)).abs() < 1e-9);
+            // No roof beyond the wall line `y = 4` where the south plane
+            // rises to it.
+            assert!(
+                r.outline
+                    .iter()
+                    .all(|p| p.x <= 4.5 + 1e-9 || p.y <= 4.0 + 1e-9 || p.x >= 6.0 - 1e-9)
+            );
+        }
     }
-    assert!((with.area() - roof.area()).abs() < 1e-9);
-    assert_eq!(with.lines.len(), roof.lines.len());
 }
 
 /// MODEL-017: a short wall whose eave the roof closes below carries no

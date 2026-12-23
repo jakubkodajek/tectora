@@ -132,13 +132,18 @@ pub(super) fn built(groups: &[Group], lead: &[usize], doubt: Doubt) -> Result<Bu
         e => e,
     })?;
     let runs = runs_of(groups);
-    let (gables, by_faces) = gable_cells(groups, &w, &runs, doubt)?;
-    let mut cs = cells(groups, &runs, &by_faces);
+    let carries = carried(groups, &w);
+    let (gables, mut by_faces) = gable_cells(groups, &w, &runs, doubt)?;
+    let passed = passed_walls(groups, &w, &runs, &carries, doubt)?;
+    for (b, p) in by_faces.iter_mut().zip(&passed.walls) {
+        *b |= p;
+    }
+    let mut cs = cells(groups, &runs, &by_faces, &passed.no_corner);
     cs.extend(gables);
-    let bands = carry_cells(groups, &w, &runs, &mut cs, doubt)?;
+    cs.extend(passed.cells);
+    let bands = carry_cells(groups, &w, &runs, &passed.walls, &mut cs, doubt)?;
     cs.extend(bands);
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
-    let carries = carried(groups, &w);
     let mut e = fixpoint(&cs, &frames, &carries)?;
     if doubt == Doubt::Refuse {
         doubt.known(undecided_here(
@@ -179,7 +184,7 @@ pub(super) fn once_per_plane(cs: &[Cell], e: Vec<Vec<Poly>>) -> Vec<Piece> {
         Kind::Front => 0,
         Kind::Corner => 1,
         Kind::Gable => 2,
-        Kind::Wrap(_) => 3,
+        Kind::Wrap(_) | Kind::Pass => 3,
         Kind::Carry => 4,
     };
     let mut order: Vec<usize> = (0..cs.len()).collect();

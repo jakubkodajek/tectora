@@ -1047,6 +1047,49 @@ house's band, which goes over the whole bay to the gable's eave line. Area
 `80.9·√2 = 114.409877`, WallValley `5.6·√2`. The sweep builds no roof over
 the bay's own walls (110.269060).
 
+**An overhang whose own plane is no roof** (Fable decision 2026-12-22,
+OPEN-008; math review own-core-75, GAP-MATH-001). An eave wall with an
+overhang may stand so high that its own plane is no roof: the walls' roof
+carries the plane of its run on no stretch of their wall lines longer than
+`DRAWN_EPS`, and over its strip the plane lies nowhere below the planes that
+stand behind its wall line. Its strip is then roofed by those planes alone,
+each going on in front of its own stretch of the wall line, bounded by the
+squares to the wall line through the stretch's ends, down to the wall's eave
+line:
+
+- a plane that passes along the wall (level across its wall line, or falling
+  away beyond it) goes on; where two of them adjoin in a hip the lower is
+  the roof over every point;
+- a plane that rises towards the wall ends on it (`ShedTop`), because beyond
+  the wall it would end in a free top edge; in front of its stretch the wall
+  has no overhang and is named (`MODEL-024`).
+
+The pieces lie in the wall's overhang: rule 1 asks what lies under them with
+its eave. The neighbour round an outside corner of the wall has its Corner
+zone there where its plane is the one that passes along the wall up to that
+corner; where no plane goes on there, the neighbour's strip ends square at the
+corner, as beside a wall without an overhang. A band carried past the
+wall's end (above) is of the planes that pass along it. Undecided, (b), where
+two of the planes adjoin in a valley, or where another plane than the
+neighbour's comes to the outside corner.
+
+So the strip does not depend on how high above the roof the wall's eave is.
+Two worked examples. The L `(0,0) (10,0) (10,4) (4,4) (4,10) (0,10)`, every
+wall 30 degrees, eave 3 and overhang 0.5, but the inner wall `y = 4` at eave
+6.5: the south plane rises to that wall on `x` 4 to 6, the east plane passes
+along it from 6: `[6, 10.5] x [4, 4.5]` is roof, 2.25 of plan, in all
+`84.25/cos 30° = 97.283520` m². Until 2026-12-23 the strip was left out whole
+at 6.5 (94.685444) and from an eave of 6.75 roofed whole by the east plane, up
+to 1.15 m above the top of the south plane and without a notice (98.438221).
+The mixed roof 2/21/5432 with the wall `(10,0)-(10,1)` at any eave above
+`6 - yn = 5.091276`: both planes behind it pass along it, one of them going on
+past its end over the wing, plan twice 0.274519, area 116.631665, the limit of
+the roof as the eave comes up to that height; it was 115.260171, and 116.270171
+from an eave of 5.25.
+
+Outside the scope below the sweep still leaves the whole strip out and names
+the wall.
+
 **In front of a half-hip or an eave wall** (Fable decision 2026-12-22, math
 review own-core-65, MATH-001; withdraws "the band ends on that wall's
 line"). The band of a higher eave lies over the lower roof, every face of
@@ -2585,6 +2628,10 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_past_its_walls_end_goes_on_to_the_hip_it_shares_with_the_plane_beside_it`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_of_a_wing_above_the_ridge_goes_on_to_its_hip_with_the_houses_far_plane`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_beside_a_valley_that_comes_out_on_its_wall_line_is_not_decided`
+- Oracle: `crates/tectora-roof/tests/outside.rs::the_planes_that_pass_along_a_wall_above_the_roof_go_on_over_its_overhang`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_plane_that_rises_to_a_wall_above_the_roof_ends_on_it_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_band_whose_plane_runs_across_its_wall_line_is_whole_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/outside.rs::roofs_over_a_wall_above_the_roof_agree_with_the_oracle`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_and_the_plane_beside_it_go_on_wherever_the_foot_of_their_hip_stands`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_in_the_place_of_a_bays_side_is_counted_once`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_beyond_a_hip_and_a_half_hip_in_its_overhang_agree_with_the_oracle`
