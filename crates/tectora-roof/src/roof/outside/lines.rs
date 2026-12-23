@@ -859,9 +859,9 @@ fn side_line(
 ) {
     let Sides {
         groups,
-        w,
         carried,
         walls,
+        inner,
         ..
     } = *s;
     let FaceSide {
@@ -890,18 +890,29 @@ fn side_line(
     };
     // Outside the walls, or on a side of a band carried over the
     // walls' roof, of the band's plane (not only level with it
-    // along the side).
+    // along the side), or where a face of the walls' roof is cut off
+    // under such a band.
     let outside_walls = matches!(locate(walls, mid), Where::Outside);
-    if !outside_walls
-        && !carried.iter().any(|(x, pl)| {
-            on_side(x, mid)
-                && one_plane_at_points(pl, &pf, &[a, b])
-                && (pl.g - pf.g).len() <= SEAM_EPS
-        })
+    let across = mid - inward * beside;
+    let of_this_plane =
+        |pl: &Plane| one_plane_at_points(pl, &pf, &[a, b]) && (pl.g - pf.g).len() <= SEAM_EPS;
+    let of_a_band = carried
+        .iter()
+        .any(|(x, pl)| on_side(x, mid) && of_this_plane(pl));
+    let cut_off = !outside_walls && !of_a_band;
+    crate::work::tick(if cut_off { inner.len() } else { 0 });
+    if cut_off
+        && !inner
+            .iter()
+            .any(|(x, pl, _)| matches!(locate(x, across), Where::Inside) && of_this_plane(pl))
     {
         return;
     }
     let partner = partner_across(side, [a, b], inward, beside);
+    // The line where a face cut off is level with the band is the band's.
+    if cut_off && partner.is_some() {
+        return;
+    }
     let (za, zb) = (pf.at(a), pf.at(b));
     let line = |kind: LineKind, other: Option<usize>| Line {
         kind,
@@ -954,7 +965,6 @@ fn side_line(
     // 2026-12-22, OPEN-008; withdraws the sloping half of overhang direct4
     // D2).
     let by_own_plane = level || on_a_gable(groups, a, b);
-    let across = mid - inward * beside;
     let here = mid + inward * beside;
     let higher = fs_near.iter().copied().find(|(oi, o)| {
         *oi != fi
@@ -969,6 +979,9 @@ fn side_line(
         out.push(line(LineKind::WallValley, Some(o.wall)));
         return;
     }
+    if cut_off {
+        return;
+    }
     // A band's side over a lower face across a wall line: the
     // top of a cheek, whose foot is that face's edge.
     if on_wall_line(groups, a, b)
@@ -980,27 +993,32 @@ fn side_line(
     {
         feet.push((line(LineKind::Eave, None), o.wall));
     }
-    let kind = if level {
+    out.push(line(edge_kind(s, side, inward, level), None));
+}
+
+/// What an edge of a face is that nothing goes on from: its eave or its top
+/// where it is level, otherwise its verge.
+fn edge_kind(s: &Sides<'_>, side: &FaceSide<'_>, inward: V2, level: bool) -> LineKind {
+    let FaceSide { f, pf, t, .. } = *side;
+    if level {
         // The level upper end of a plane that nothing goes on
         // from: its top.
-        if pf.g.dot(inward) <= 0.0 {
+        return if pf.g.dot(inward) <= 0.0 {
             LineKind::ShedTop
         } else {
             LineKind::Eave
-        }
-    } else {
-        match dir_of(groups, w, f.wall) {
-            Some(u) if t.dot(u).abs() <= PARALLEL_EPS.sqrt() => {
-                if inward.dot(u) > 0.0 {
-                    LineKind::VergeLeft
-                } else {
-                    LineKind::VergeRight
-                }
+        };
+    }
+    match dir_of(s.groups, s.w, f.wall) {
+        Some(u) if t.dot(u).abs() <= PARALLEL_EPS.sqrt() => {
+            if inward.dot(u) > 0.0 {
+                LineKind::VergeLeft
+            } else {
+                LineKind::VergeRight
             }
-            _ => LineKind::VergeOblique,
         }
-    };
-    out.push(line(kind, None));
+        _ => LineKind::VergeOblique,
+    }
 }
 
 /// The walls' roof's edges with the foot of each cheek in `feet` (a piece
