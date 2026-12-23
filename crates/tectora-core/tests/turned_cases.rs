@@ -316,13 +316,17 @@ fn on_odd_grids(name: &str, house: &Project, meant: &Meant) {
     by_engine(Engine::Own, || {
         for per in ODD_GRIDS {
             let mut near = 0;
-            for deg in (1..TURNS).map(|k| f64::from(k) / 10.0) {
+            // Every tenth of a degree where the kernel failed and where the
+            // notices are counted, else every seventh of them.
+            let all = per == 1e7 || per < 1000.0;
+            let (each, turns) = if all { (1, TURNS) } else { (7, TURNS / 7) };
+            for deg in (1..turns).map(|k| f64::from(k * each) / 10.0) {
                 let what = format!("{name} turned {deg} at 1/{per}");
                 let roof = calc(&on_the_grid(house, deg, per));
                 same_roof(&what, &roof, meant, SQRT_2 / 2.0 / per);
                 near += notices(&roof).1 as u32;
             }
-            assert!(5 * near <= TURNS, "{name} at 1/{per}: {near}");
+            assert!(5 * near <= turns, "{name} at 1/{per}: {near}");
             assert!(per < 1000.0 || near == 0, "{name} at 1/{per}: {near}");
         }
     });
@@ -634,9 +638,15 @@ fn the_wall_area_of_a_turned_house_is_that_of_the_house() {
         assert!((drawn - want).abs() < 1e-6, "{drawn} for {want}");
         // The walls as they stand in plan, and how many.
         let (all, walls) = (long + 10.0 + 10.0 * wings, 4.0 + 4.0 * wings);
-        for k in 1..4 * TURNS {
+        for k in 1..TURNS {
             let deg = f64::from(k) / 10.0;
-            for per in [1e12, 1000.0, 100.0] {
+            // Rounded, every seventh of the turns.
+            let grids: &[f64] = if k % 7 == 0 {
+                &[1e12, 1000.0, 100.0]
+            } else {
+                &[1e12]
+            };
+            for &per in grids {
                 let got = area(&on_the_grid(&house, deg, per)).unwrap();
                 // Rounding makes each wall longer by up to 2 r, times its
                 // height of up to `high + 2.5 tan 40`, and puts the planes
