@@ -58,11 +58,17 @@ impl Straightened<'_> {
 /// `project` with the outlines its rounded walls stand for, itself where
 /// they are drawn exactly, and each building with the step it is drawn to
 /// ([`crate::model::RoofPart::drawn_to`]).
-/// A dormer that names a wall by its two corners
-/// names it where it has gone.
+///
+/// This is the one place where the own core straightens. Each of its three
+/// entries calls it once, first of all, and hands only its result on: the
+/// calculation ([`crate::calc::generate_project_with`]), the wall area
+/// ([`crate::calc::wall_area_with`]) and the core without the pipeline round
+/// it ([`super::generate_project`]). A dormer that names a wall by its two
+/// corners names it where it has gone.
 ///
 /// Every step is counted in the work bound of the running calculation, as
-/// those of the roof are (`INP-004`).
+/// those of the roof are (`INP-004`): some 3,000 for a turned house, up to
+/// eight for each pair of walls (MODEL-026).
 pub(crate) fn straighten(project: &Project) -> Straightened<'_> {
     tectora_roof::work::metered(crate::work::charge, || on_common_lines(project))
 }
