@@ -118,6 +118,13 @@ own, the two are joined as buildings are (`MODEL-018`), and the result is
 one building's roof under the walls as drawn. Two rooms of 5 x 5 m that
 meet at a corner, at 35 degrees with 0.5 m of overhang, have eave outlines
 of 6 x 6 m that share 1 x 1 m: 71 / cos 35 = 86.675 m2 and 44 m of eaves.
+Eaves of the two rooms at that corner no more than `DRAWN_EPS` apart are
+level, as between the sides of a closed recess above: they are put on the
+lowest of them, and the rooms meet in the valley of the one outline (decided
+2026-12-23: 4 mm of eave height had given 87.285 m2, a shared square roofed
+twice and an overlap warning, where the corner drawn 7 mm open gave 86.7).
+Further apart they are eaves at two heights and each overhang runs on as far
+as the other room's wall.
 Walls that touch along a stretch or cross (by however little: no valid
 job), a corner that touches a wall between its ends, and rooms that meet at
 more than one point stay refused. The job is parted before the kernel, which
@@ -133,6 +140,7 @@ DACAD's core instead keeps each wall upright to its own wall top
 - Oracle: `crates/tectora-core/src/own/tests.rs::an_outline_that_touches_itself_at_one_corner_is_two_rooms_in_every_pose`
 - Oracle: `crates/tectora-core/src/own/tests.rs::the_figures_of_two_rooms_that_meet_at_a_corner_are_those_by_hand`
 - Oracle: `crates/tectora-core/src/own/tests.rs::an_outline_that_touches_itself_within_drawn_eps_is_two_rooms`
+- Oracle: `crates/tectora-core/src/own/tests.rs::rooms_whose_eaves_are_level_as_drawn_meet_in_one_valley`
 - Oracle: `crates/tectora-core/src/own/tests.rs::an_outline_that_touches_itself_elsewhere_stays_refused`
 - Oracle: `crates/tectora-core/src/own/tests.rs::two_rooms_are_one_building_to_its_windows_and_neighbours`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_recess_under_the_overhang_is_roofed_over`

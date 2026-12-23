@@ -43,10 +43,10 @@ pub(super) fn parted(project: &Project) -> Option<Rooms> {
             out.of.push((k, (0..part.edges.len()).collect()));
             continue;
         };
-        for walls in rooms {
-            out.job.parts.push(room(part, &walls));
-            out.of.push((k, walls));
-        }
+        let mut parts = [room(part, &rooms[0]), room(part, &rooms[1])];
+        level(&mut parts);
+        out.job.parts.extend(parts);
+        out.of.extend(rooms.map(|walls| (k, walls)));
     }
     Some(out)
 }
@@ -58,6 +58,33 @@ fn room(part: &RoofPart, walls: &[usize]) -> RoofPart {
     out.edges = walls.iter().map(|&i| part.edges[i].clone()).collect();
     out.edges[0].start = corner(part, walls);
     out
+}
+
+/// Puts the eaves of the two `rooms` at the corner they share on one height
+/// where they are level as drawn, no more than `DRAWN_EPS` apart (`MODEL-002`):
+/// on the lowest of them, with every wall of the rooms that has such an eave.
+fn level(rooms: &mut [RoofPart; 2]) {
+    // The walls of a room that meet at the corner are its first and last.
+    let mut eaves: Vec<(f64, usize)> = (rooms.iter().enumerate())
+        .flat_map(|(k, r)| [r.edges.first(), r.edges.last()].map(|e| (k, e)))
+        .filter_map(|(k, e)| Some((e.filter(|e| !e.is_gable())?.eave_height, k)))
+        .collect();
+    eaves.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut from = 0;
+    while from < eaves.len() {
+        let lowest = eaves[from].0;
+        let near = |e: &&(f64, usize)| e.0 - lowest <= DRAWN_EPS;
+        let one = eaves[from..].iter().take_while(near).count();
+        let level = &eaves[from..from + one];
+        if level.iter().any(|e| e.1 != level[0].1) {
+            for e in rooms.iter_mut().flat_map(|r| &mut r.edges) {
+                if level.iter().any(|(z, _)| *z == e.eave_height) {
+                    e.eave_height = lowest;
+                }
+            }
+        }
+        from += one;
+    }
 }
 
 /// The corner at which the room `walls` closes: where the lines of its last
