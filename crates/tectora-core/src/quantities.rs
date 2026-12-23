@@ -302,6 +302,23 @@ pub fn subtract_minus_lines(q: &mut crate::result::RoofQuantities, minus: &[(Str
     }
 }
 
+/// The noise of a calculation in a length, as a part of it: two ways to one
+/// figure end up to this far from each other, and none is measured as well.
+const FIGURE_NOISE: f64 = 1e-9;
+
+/// A length as it is rounded for display (`GEO-009`). One that lies on half a
+/// centimetre but for [`FIGURE_NOISE`] is put on it, on the far side from zero,
+/// so that it is rounded away from zero whichever way it was calculated and
+/// however many decimals it is shown with first. Any other stays as it is.
+pub(crate) fn settled(length: f64) -> f64 {
+    let cm = length.abs() * 100.0;
+    let half = cm.floor() + 0.5;
+    if (cm - half).abs() > cm * FIGURE_NOISE {
+        return length;
+    }
+    (half * (1.0 + 4.0 * f64::EPSILON) / 100.0).copysign(length)
+}
+
 /// Line lengths keyed by DACAD's line codes (see `LineKind::dacad_code`),
 /// rounded to centimetres.
 pub fn dacad_line_totals(project: &Project) -> std::collections::BTreeMap<String, f64> {
@@ -331,7 +348,7 @@ pub fn dacad_line_totals_of(
     for v in totals.values_mut() {
         // `+ 0.0` turns a total rounded to -0.0 into 0.0 (audit r23
         // MATH-2202: printed as "-0.0" though nothing is negative).
-        *v = (*v * 100.0).round() / 100.0 + 0.0;
+        *v = (settled(*v) * 100.0).round() / 100.0 + 0.0;
     }
     totals
 }
@@ -464,7 +481,7 @@ fn lines_by_material_with(
     by.into_iter()
         .map(|(m, mut lines)| {
             for v in lines.values_mut() {
-                *v = (*v * 100.0).round() / 100.0;
+                *v = (settled(*v) * 100.0).round() / 100.0;
             }
             (m, lines)
         })
@@ -651,7 +668,7 @@ pub fn norm_totals_of(geos: &[crate::result::RoofGeometry], norm: Norm) -> NormT
         }
     }
     for v in lines.values_mut() {
-        *v = (*v * 100.0).round() / 100.0;
+        *v = (settled(*v) * 100.0).round() / 100.0;
     }
     NormTotals {
         norm,

@@ -200,6 +200,13 @@ happens once, at the end. The app, the CLI, the MCP tools, the export and the
 calculation breakdown report the same numbers from the core; no roof figure
 is computed in TypeScript.
 
+A line length is rounded to the centimetre half away from zero, as the
+decimal number it is: one that is on half a centimetre but for the noise of
+the calculation (1e-9 of it) is on it. 3.495 m is 3.50 m whichever core
+calculated it, in the totals and in every step of the breakdown (decided
+2026-12-23; on `M3_0019` the own core's verges of 3.495 m and 12.695 m were
+shown as 3.49 and 12.69 beside steps that gave 3.50 and 12.70).
+
 One exception, decided: the price-sheet list export books a roof window at
 its whole size, width x height, on the face it lies on, also where the
 window lies partly off that face. With the port, which takes the whole
@@ -226,6 +233,8 @@ twice, 95.96 m².
 - Oracle: `crates/tectora-core/tests/calc_consistency.rs::generated_roofs_show_the_same_figures_everywhere`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::breakdown_adds_up_for_every_case`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::displayed_steps_recompute`
+- Oracle: `crates/tectora-core/tests/dacad_cases.rs::displayed_steps_recompute_by_the_own_core`
+- Oracle: `crates/tectora-core/src/breakdown.rs::a_length_on_half_a_centimetre_is_rounded_away_from_zero_whatever_its_noise`
 
 ### GEO-010 A suspicious roof is flagged, never silently shown as sound
 

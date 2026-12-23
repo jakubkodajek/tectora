@@ -61,8 +61,10 @@ impl RoofLine {
         }
     }
 
+    /// Its length, on half a centimetre where it is but for the noise of the
+    /// calculation, so that whoever adds lines up rounds alike (`GEO-009`).
     pub fn length(&self) -> f64 {
-        dist3(self.a, self.b)
+        crate::quantities::settled(dist3(self.a, self.b))
     }
 
     /// DACAD's line code, with verges split into OL (left), OR (right) and
