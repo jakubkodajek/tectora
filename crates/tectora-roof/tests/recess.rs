@@ -1139,3 +1139,80 @@ fn a_half_hips_plane_ends_on_the_step_where_the_plane_beside_it_arrived() {
     ];
     lines_are("house 12572", &drawn, &want);
 }
+
+/// Generated house 257: a body `[0, 12.75] x [0, 9.25]` with gables in the
+/// west, a wing `[4.9, 12.75] x [9.25, 13.55]` in the north with a gable in the
+/// west and a body `[6.5, 19.05] x [5.55, 15.05]` in the east. 19 degrees,
+/// overhangs 0.8, eaves 5.95 and on the east body 5.55. The recess `[4.9, 6.5]
+/// x [9.25, 9.9]` is closed between level eaves, so filled the wing's gable
+/// meets the wall `y = 9.25` at the inside corner `(4.9, 9.25)`.
+///
+/// Planes, `t = tan 19`: the body's south `S = 5.95 + (y + 0.8) t`, north `N =
+/// 5.95 + (10.05 - y) t` and east `E = 5.95 + (13.55 - x) t`; the wing's north
+/// `W = 5.95 + (14.35 - y) t`; the east body's south `5.55 + (y - 4.75) t` and
+/// west `5.55 + (x - 5.7) t`, both 0.4 lower, `d = 0.4 / t` of plan.
+///
+/// `W` ends in its verge over the gable's eave line `x = 4.1`, from its eave
+/// at `y = 14.35` to its ridge with `S` at `y = 6.775`, and `S` from there to
+/// the ridge with `N` at `y = 4.625`. `N` has the eave of `W`, so it does not
+/// run in under it (`MODEL-017`, rule 1): it ends on `x = 4.1` too, `4.3 t`
+/// lower, all along from its eave `y = 10.05` to 4.625. That side is the foot of
+/// the step, a wall valley of 5.425 of plan, also behind `y = 9.25`, inside the
+/// walls.
+///
+/// Once is the eave outline, `14.35 x 10.85` and `6.3 x 11.1`, `1.6 x 4.3` and
+/// `7.85 x 5.8` north of it. Twice: `E` and `W` over the lower planes of the east
+/// body, 0.8 wide from its eave line to where they are level, `d` in at the
+/// eave and `d + 0.8` at the wall, each with a wall valley as long under it.
+///
+/// Lines: the wing's ridge with the east body's south plane is on `y = r`, `r =
+/// (19.1 + d) / 2`; the valleys of the lower planes run to it from `(13.55,
+/// 4.75 + d)` and `(5.7 + d, 14.35)`. Hips: three of 5.55 along `x` on the east
+/// body and `10.3 - r` between the ridges, `S` and `E` 7.575 to the wing's
+/// ridge, `E` and `W` from there to `y = r`. The ridges run on `y = 4.625`, 6.775,
+/// `r` (from `x = 18.3 + d - r` to `20.05 + d - r`) and 10.3.
+#[test]
+fn a_wall_that_ends_under_a_gables_verge_has_its_foot_named_inside_the_walls() {
+    let (h, l, p) = (5.95, 5.55, 19.0);
+    let corners = [
+        (0.0, 0.0, h, p, false),
+        (12.75, 0.0, h, p, false),
+        (12.75, 5.55, l, p, false),
+        (19.05, 5.55, l, p, false),
+        (19.05, 15.05, l, p, false),
+        (6.5, 15.05, l, p, false),
+        (6.5, 13.55, h, p, false),
+        (4.9, 13.55, 0.0, 90.0, true),
+        (4.9, 9.9, h, p, false),
+        (6.5, 9.9, l, p, false),
+        (6.5, 9.25, h, p, false),
+        (0.0, 9.25, 0.0, 90.0, true),
+    ];
+    let drawn = with_half_hips(0.8, &corners);
+    let t = tan(p);
+    let d = 0.4 / t;
+    let once = 14.35 * 10.85 + 6.3 * 11.1 + 1.6 * 4.3 + 7.85 * 5.8;
+    let twice = 2.0 * strip(d, d + 0.8, 0.8);
+    let area = (once + twice) / cos(p);
+    assert!((area - 296.700882).abs() < 1e-6, "{area}");
+    covers("house 257", &drawn, area, twice);
+    let r = (19.1 + d) / 2.0;
+    let level = |along: f64| along * (2.0 + t * t).sqrt();
+    let up = |along: f64| along / cos(p);
+    let want = [
+        ("WallValley", up(5.425 + 2.0 * (d + 0.8))),
+        ("VergeRight", up(7.575 + 5.425)),
+        ("VergeLeft", up(2.15 + 5.425)),
+        ("Hip", level(3.0 * 5.55 + (10.3 - r) + 7.575 + (r - 6.775))),
+        ("Valley", level(2.0 * (14.35 - r))),
+        ("Ridge", 4.9 + 1.875 + 1.75 + 3.05),
+        (
+            "Eave",
+            2.3 + 1.6 + 4.9 + 14.35 + 5.55 + 7.1 + 11.1 + 14.15 + 2.0 * d,
+        ),
+        ("Break", 0.0),
+        ("ShedTop", 0.0),
+        ("VergeOblique", 0.0),
+    ];
+    lines_are("house 257", &drawn, &want);
+}

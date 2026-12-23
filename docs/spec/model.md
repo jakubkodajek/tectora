@@ -873,7 +873,12 @@ an end (on the wall line of the wall whose top is lower, beside a notch)
 stands only where no band goes on over it; the top of an upright cheek that
 nothing lies over is the level lower end of the higher plane, an `Eave`
 (`MODEL-010`), and the lower plane's edge at the cheek's foot is a
-`WallValley`, cut where the two are level. Two pieces outside the walls
+`WallValley`, cut where the two are level. So is the side of a face of the
+walls' roof that ends under a band because its eave is not lower than the
+band's (rule 1), inside the walls as outside them: on h/2026/257 the body's
+north plane ends 1.48 m under the wing's verge over 5.425 m of plan, 4.625 of
+them behind its own wall line (math review own-core-85, MATH-001; until then the
+part inside the walls had no line and the house was refused for it). Two pieces outside the walls
 that end on one line, one above the other, are closed by the upright of the
 step, as inside: the lower piece's sloping side is a `WallValley` as far as
 the higher piece's edge runs above it and a verge beyond; the higher side is
@@ -1245,8 +1250,8 @@ stand in for sweeps that failed so when they were asked beside it: an internal
 contradiction, a number not finite or a budget used up is named as it is.
 
 Gate against the roofs before both (0c6c140c), the half-hips at inside corners
-(above) among them. Of 20,000 houses 60 more are built (refused 115 before, 55
-now, 0.275 %), none is newly refused, and 115 have another area, 106 more and 9
+(above) among them. Of 20,000 houses 61 more are built (refused 115 before, 54
+now, 0.27 %), none is newly refused, and 115 have another area, 106 more and 9
 less: median 1.54 m², from -2.78 (h/2026/2193) to +8.07 m² (h/2026/1575, 2.1
 %); 81 of them close over a lower roof, 14 between level eaves, where the
 sweeps left out the band of a higher overhang beside the recess (0.07 to 1.33
@@ -2811,6 +2816,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/recess.rs::a_half_hip_over_a_lower_eave_runs_to_the_valley_with_its_roof`
 - Oracle: `crates/tectora-roof/tests/recess.rs::a_plane_gets_to_a_half_hips_wall_before_the_half_hip_starts`
 - Oracle: `crates/tectora-roof/tests/recess.rs::a_half_hips_plane_ends_on_the_step_where_the_plane_beside_it_arrived`
+- Oracle: `crates/tectora-roof/tests/recess.rs::a_wall_that_ends_under_a_gables_verge_has_its_foot_named_inside_the_walls`
 - Oracle: `crates/tectora-roof/src/roof/search.rs::no_roof_stands_in_for_a_calculation_that_failed`
 - Oracle: `crates/tectora-roof/src/roof/search.rs::sweeps_that_broke_off_are_named_beside_a_refusal`
 - Oracle: `crates/tectora-roof/tests/outside.rs::roof_is_the_definitions_where_it_is_decided_and_the_sweeps_elsewhere`
