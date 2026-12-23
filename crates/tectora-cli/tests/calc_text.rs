@@ -25,8 +25,8 @@ fn calc(path: &PathBuf, summary: bool) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 
-/// A 10 x 8 m hip roof with an L-shaped (not convex) chimney: the
-/// calculation refuses it.
+/// A 10 x 8 m hip roof with an L-shaped (not convex) chimney in its south
+/// plane.
 fn hip_with_l_chimney() -> Value {
     let pts = [(0.0, 0.0), (10.0, 0.0), (10.0, 8.0), (0.0, 8.0)];
     let l = [
@@ -52,35 +52,30 @@ fn hip_with_l_chimney() -> Value {
     })
 }
 
+/// The chimney is cut out of the roof like any other (MODEL-019), and the
+/// text stays English: eaves 11 x 9 m less the chimney's 0.64 m2 in plan, all
+/// at 40 degrees, `98.36 / cos 40 = 128.40` m2. What the calculation refuses
+/// is explained in
+/// [`a_box_of_gables_is_explained_in_english_with_and_without_summary`].
 #[test]
-fn a_refused_roof_is_explained_in_english_with_and_without_summary() {
+fn a_roof_with_an_l_chimney_is_told_in_english_with_and_without_summary() {
     let path = job("l-chimney", &hip_with_l_chimney());
     for summary in [true, false] {
         let text = calc(&path, summary);
         let v: Value = serde_json::from_str(&text).unwrap();
-        assert_eq!(v["calc_error"]["kind"], "non_convex_opening", "{text}");
+        assert_eq!(v["ok"], true, "{text}");
+        let area = v["quantities"]["roof_area"].as_f64().expect("a roof area");
+        assert!((area - 128.40).abs() < 0.005, "{area}: {text}");
         for banned in ["Nicht", "Schornstein", "DACAD", "\\u00d6", "Ö"] {
             assert!(
                 !text.contains(banned),
                 "summary {summary}: `{banned}` in {text}"
             );
         }
-        if !summary {
-            let e = &v["parts"][0]["geometry"]["error"];
-            assert_eq!(e["kind"], "non_convex_opening", "{text}");
-            assert!(
-                e["message"]
-                    .as_str()
-                    .unwrap()
-                    .starts_with("a chimney or roof opening is not convex"),
-                "{text}"
-            );
-        }
     }
 }
 
-/// The same for a roof no core gives: a box of four gables. The binary has
-/// no way to choose the engine, so this runs by the shipping one.
+/// A roof the own core does not give: a box of four gables.
 #[test]
 fn a_box_of_gables_is_explained_in_english_with_and_without_summary() {
     let mut p = hip_with_l_chimney();
