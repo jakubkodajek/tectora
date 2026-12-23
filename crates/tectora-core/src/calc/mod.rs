@@ -13,8 +13,7 @@ pub use wall_area::{measured_wall_area, wall_area, wall_area_with};
 use crate::check::WarningKind;
 use crate::geom::{Point2, signed_area};
 use crate::model::{Chimney, Project, RoofWindow};
-use crate::openings::dacad_convex;
-use crate::planar::on_or_inside;
+use crate::planar::{on_or_inside, turns_one_way};
 use crate::result::RoofGeometry;
 use departure::generate_roofs;
 pub(crate) use departure::without_objects;
@@ -388,7 +387,7 @@ pub fn with_tower_shafts(project: &Project) -> std::borrow::Cow<'_, Project> {
 /// chimney) causes what `geos` (in the order of `project.parts`) report,
 /// so the user is not sent to look for a chimney (audit ERR-005): on a
 /// [`CalcErrorKind::NonConvexOpening`](crate::result::CalcErrorKind) the
-/// shafts the core does not take as convex ([`dacad_convex`]), and on a
+/// shafts the core does not take as convex ([`turns_one_way`]), and on a
 /// [`WarningKind::NoRoofArea`] the shafts that cover every wall corner of
 /// the building. The roofs themselves are not changed.
 pub(crate) fn blame_tower_shafts(project: &Project, geos: &mut [RoofGeometry]) {
@@ -405,7 +404,7 @@ pub(crate) fn blame_tower_shafts(project: &Project, geos: &mut [RoofGeometry]) {
         .collect();
     let not_convex: Vec<usize> = shafts
         .iter()
-        .filter(|(_, fp)| !dacad_convex(fp))
+        .filter(|(_, fp)| !turns_one_way(fp))
         .map(|(k, _)| *k)
         .collect();
     for (i, geo) in geos.iter_mut().enumerate() {

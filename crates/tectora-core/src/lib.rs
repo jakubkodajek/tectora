@@ -37,7 +37,7 @@ pub mod notices;
 pub mod openings;
 pub mod outbox;
 pub mod own;
-mod planar;
+pub mod planar;
 mod printf;
 pub mod quantities;
 pub mod report;
