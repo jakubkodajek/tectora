@@ -604,6 +604,7 @@ Every geometric decision of the own core's kernel is made in
 | `LEVEL_EPS` | 1e-9 m | two eaves are at one height: neither wall stands back for the other, and their overhangs are put on together (`MODEL-017`) |
 | `ALIGNED_EPS` | 1e-7 | two edges of pieces of one plane lie on one line, when their ends do |
 | `AREA_EPS` | 1e-6 | two areas are one, as a part of the larger or of 1 m²: the checks of what the faces cover (`MODEL-014`) |
+| `FIGURE_EPS` | 1e-4 m | two roofs have the same lines of a kind, by their length together (`MODEL-017`, a recess closed over a lower roof) |
 | `RIDGE_GRADE`, `RIDGE_GRADE_SLACK` | 5e-2, 1e-6 | a convex line between two planes whose eave walls do not meet at a corner is a ridge below this grade (`MODEL-010`); the slack is for the rounding that differs from pose to pose |
 | `FLAT_RISE`, `FLAT_GRADE` | 5e-3 m, 1e-2 | a line is horizontal for its name (`MODEL-010`): half the centimetre walls are drawn to, and below the grade of any line between two roof planes that are not nearly opposite |
 | `SEAM_EPS` | 1e-4 m | two faces on the two sides of an upright line are one plane (`MODEL-021`); heights and pitches come with four decimals |
@@ -1171,11 +1172,19 @@ eaves are those of the planes over it); an overhang that goes on round a
 corner in front of a wall in its own line closes nothing. Where it refuses the
 roof (it leaves a piece of an overhang without roof, a plane its walls do not
 carry), the sweeps' roof is given only if the definition's, built all the same,
-has its area and its plan roofed twice; otherwise the roof is refused by name.
-Filled walls are built the same way, by the direct construction in its scope,
-by the sweeps with one eave height, and by them out of the scope only where
-the definition's roof has the same figures; where that gives no roof, the
-drawn walls keep the sweeps' result.
+has the same figures: the area, the plan roofed twice (`AREA_EPS`) and the
+length of the lines of every kind (`FIGURE_EPS`); otherwise the roof is refused
+by name. The area alone does not tell: at one pitch it is the plan's whatever
+planes lie over it, so a recess roofed over has the area of the open one (plate
+4/9/2118: valleys 6.06 for 10.39, eaves 33 for 35.5).
+Filled walls are built the same way: where they still close a recess over a
+lower roof as above, their refusal then being the answer; by the direct
+construction in its scope, by the sweeps with one eave height, and by them out
+of the scope only where the definition's roof has the same figures. Where one of
+these three refuses the filled walls by name, the drawn walls keep the sweeps'
+result. No roof stands in for a calculation that failed (an internal
+contradiction, cover against outline, a budget used up): that failure is the
+answer.
 
 Gate against the roofs before both (0c6c140c). Of 20,000 houses 59 more are
 built (refused 115 before, 56 now, 0.28 %), none is newly refused, and 95 have
@@ -2702,6 +2711,8 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/recess.rs::a_notch_closed_between_level_eaves_does_not_change_the_roof_beside_it`
 - Oracle: `crates/tectora-roof/tests/recess.rs::the_roof_beside_a_closed_recess_jumps_where_its_eaves_stop_being_level`
 - Oracle: `crates/tectora-roof/tests/recess.rs::two_plates_built_in_one_hand_only_are_one_roof_in_both`
+- Oracle: `crates/tectora-roof/tests/recess.rs::a_notch_roofed_over_is_not_the_definitions_roof_though_its_area_is`
+- Oracle: `crates/tectora-roof/tests/recess.rs::a_filled_recess_beside_an_open_one_is_refused_with_it`
 - Oracle: `crates/tectora-roof/tests/outside.rs::roof_is_the_definitions_where_it_is_decided_and_the_sweeps_elsewhere`
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_undecided_roof_stops_the_definition_and_both_constructions_are_metered`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_stretch_shorter_than_a_millimetre_is_named_alike_in_every_pose`

@@ -6,7 +6,8 @@ mod common;
 
 use common::*;
 use std::collections::BTreeMap;
-use tectora_roof::{Knot, Profile, Roof, V2, Wall};
+use tectora_roof::testing::{Path, roof_with};
+use tectora_roof::{Knot, Profile, Roof, RoofError, V2, Wall};
 
 const R2: f64 = std::f64::consts::SQRT_2;
 
@@ -706,4 +707,102 @@ fn two_plates_built_in_one_hand_only_are_one_roof_in_both() {
         (0.0, 2.0, 1.5),
     ]);
     covers("4/9/4236", &second, 69.68875 * R2, 2.60125);
+}
+
+/// Plate 4/9/2118: `[0, 6] x [0, 8]` with a wing `[1, 4] x [8, 8.5]` and a
+/// notch `[0.5, 1.5] x [0, 1.5]`.
+fn open_notch() -> Vec<(f64, f64, f64)> {
+    vec![
+        (0.0, 0.0, 3.0),
+        (0.5, 0.0, 0.0),
+        (0.5, 1.5, 0.0),
+        (1.5, 1.5, 2.0),
+        (1.5, 0.0, 0.5),
+        (6.0, 0.0, 0.25),
+        (6.0, 8.0, 0.5),
+        (4.0, 8.0, 0.75),
+        (4.0, 8.5, 2.0),
+        (1.0, 8.5, 0.25),
+        (1.0, 8.0, 0.0),
+        (0.0, 8.0, 0.0),
+        (0.0, 6.0, 0.75),
+    ]
+}
+
+/// The eaves of the notch's sides are at 6 and 4: it is open, its west side
+/// and back have eaves at 6 and the east side's plane `4.5 + x` roofs it, up
+/// to a wall valley at 5 on the west one. By the definition (`MODEL-017`)
+/// that plane's Corner zone west of the notch, `[-0.5, 0.5] x [-0.5, 0]`, is
+/// cut off from it, so the plate is refused. The sweeps roof the notch over
+/// with the house's planes: the plan and what is roofed twice are the same,
+/// so at one pitch the area is, `102.000153`, and only the lines tell.
+///
+/// The definition's lines, by the planes `6 + x`, `6 + y`, `6.5 - x`, `4.5 +
+/// y`, `4.5 + x`, `12 - x`, `14 - y` and the wing's `10 - x`, `14.5 - y`, `5 +
+/// x`, in plan along `x`: hips 1, 0.25, 2.75, 2.75 and 0.75 round the notch,
+/// 2.5, 3.25, 2, 0.5, 0.5 on the house and 2.25, 1.75 on the wing, 20.25; valleys
+/// 0.25 and 2.25 from the notch, 2 and 1.5 from the wing, 6; ridges `1.5 + 1.5 +
+/// 0.5 + 0.5`. The wall valleys are the plane at the notch's west side, 1.5
+/// level, and at its back, 1 of plan, and the wing's overhangs beside it, 0.75
+/// and 0.25. Eaves: 5 over the notch (its walls' 2.5 at 6, and 0.5 where the
+/// plane ends at 5 above the cut-off piece), `1.25 + 5.25 + 8.5 + 1.75 + 1 + 2
+/// + 6.75` round the house, 6 round the wing: 35.5.
+#[test]
+fn a_notch_roofed_over_is_not_the_definitions_roof_though_its_area_is() {
+    let drawn = plate(&open_notch());
+    let s3 = 3f64.sqrt();
+    let sum = |r: &Roof| lengths(r, false);
+    let swept = roof_with(&drawn, Path::Sweep).unwrap();
+    let defined = roof_with(&drawn, Path::Undecided).unwrap();
+    assert!((swept.area() - defined.area()).abs() <= 1e-6);
+    assert!((swept.under_overhangs - defined.under_overhangs).abs() <= 1e-6);
+    for (kind, want) in [
+        ("Eave", 35.5),
+        ("Hip", 20.25 * s3),
+        ("Valley", 6.0 * s3),
+        ("Ridge", 4.0),
+        ("WallValley", 1.5 + 2.0 * R2),
+    ] {
+        let got = sum(&defined)[kind];
+        assert!(
+            (got - want).abs() <= 1e-6,
+            "{kind} {got:.6}, by hand {want:.6}"
+        );
+        assert!((sum(&swept)[kind] - want).abs() > 1.0, "{kind}");
+    }
+    refused("4/9/2118", &drawn);
+}
+
+/// Asserts that the walls are refused in every pose because the definition
+/// leaves a piece of an overhang without roof.
+fn refused(name: &str, walls: &[Wall]) {
+    let why = "the roof outside the walls leaves a piece of an overhang without roof";
+    for (pose, w, _) in poses(walls) {
+        match tectora_roof::roof(&w) {
+            Err(RoofError::NotCovered(x)) if x.text() == why => {}
+            other => panic!("{name}, {pose}: {:?}", other.map(|r| r.area())),
+        }
+    }
+}
+
+/// The plate above with a second notch `[5, 6] x [5, 6]` in its east wall,
+/// closed between level eaves. The walls with that one filled are the plate
+/// above, so the roof is refused as it is; the sweeps' roof of the walls as
+/// drawn, which has the first notch roofed over, does not stand in for it.
+#[test]
+fn a_filled_recess_beside_an_open_one_is_refused_with_it() {
+    let mut corners = open_notch();
+    corners.splice(
+        6..6,
+        [
+            (6.0, 5.0, 0.5),
+            (5.0, 5.0, 0.0),
+            (5.0, 6.0, 0.5),
+            (6.0, 6.0, 0.25),
+        ],
+    );
+    let drawn = plate(&corners);
+    let swept = roof_with(&drawn, Path::Sweep).unwrap();
+    assert!((swept.area() - 102.000153).abs() <= 1e-6);
+    refused("4/9/2118 with a level notch", &drawn);
 }
