@@ -15,11 +15,12 @@ pub(super) fn direct_from(walls: &[Wall], doubt: outside::Doubt) -> Result<Roof,
 
 /// The roof of `MODEL-017`: in the scope of the definition what [`answer`]
 /// takes of its roof and of `roof_from`'s, the latter only
-/// [whole](outside::whole); out of it `roof_from`'s.
+/// [whole](outside::whole); out of it `roof_from`'s, with every wall
+/// [named](outside::named) whose overhang it leaves in part without roof.
 pub(super) fn answered_from(walls: &[Wall]) -> Result<Roof, RoofError> {
     let (groups, lead) = groups(walls)?;
     if !outside::direct_scope(&groups) {
-        return roof_from(walls);
+        return Ok(outside::named(&groups, roof_from(walls)?));
     }
     answer(
         outside::roof_direct(&groups, &lead, outside::Doubt::Refuse),
@@ -33,7 +34,7 @@ pub(super) fn swept_whole(walls: &[Wall]) -> Result<Roof, RoofError> {
     let (groups, _) = groups(walls)?;
     match outside::direct_scope(&groups) {
         true => outside::whole(&groups, roof),
-        false => Ok(roof),
+        false => Ok(outside::named(&groups, roof)),
     }
 }
 

@@ -1502,6 +1502,28 @@ fn a_wall_taken_without_its_overhang_is_named() {
     bay.parts[0].edges[3].overhang = 0.5;
     assert_eq!(left_out(&bay), vec![vec![]]);
 
+    // A bay 0.25 deep between walls with overhangs of 1, every eave at one
+    // height: 1/6 m² of the strip of each wall beside the bay has no roof
+    // (`a_wall_with_a_bare_piece_of_overhang_out_of_the_scope_is_named_in_every_pose`
+    // of the kernel). Both are named, edges 0 and 4, with their overhang.
+    let mut short = uniform(
+        &[
+            (0.0, 0.0),
+            (4.0, 0.0),
+            (4.0, -0.25),
+            (6.0, -0.25),
+            (6.0, 0.0),
+            (10.0, 0.0),
+            (10.0, 8.0),
+            (0.0, 8.0),
+        ],
+        45.0,
+        4.0,
+        1.0,
+    );
+    short.parts[0].edges[2].overhang = 0.25;
+    assert_eq!(left_out(&short), vec![vec![(vec![0, 4], 1.0, None, true)]]);
+
     // The L as the second of two buildings standing apart.
     let l = l_from(&[0, 1, 2, 3, 4, 5], 0.5);
     let mut two = uniform(

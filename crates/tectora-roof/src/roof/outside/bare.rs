@@ -1,5 +1,5 @@
-//! The declared overhangs a finished roof leaves without roof: refused,
-//! never passed over in silence (`MODEL-017`).
+//! The declared overhangs a finished roof leaves without roof: refused or
+//! named, never passed over in silence (`MODEL-017`, `MODEL-024`).
 
 use super::*;
 
@@ -71,4 +71,13 @@ pub(in crate::roof) fn whole(groups: &[Group], roof: Roof) -> Result<Roof, RoofE
         true => Ok(roof),
         false => Err(RoofError::NotCovered(Refusal::LeftBare)),
     }
+}
+
+/// The sweep's `roof` of a building out of that scope, every wall with a
+/// piece of its declared overhang without roof named (`MODEL-024`).
+pub(in crate::roof) fn named(groups: &[Group], mut roof: Roof) -> Roof {
+    let bare = bare_walls(groups, &roof);
+    roof.without_overhang.extend(bare);
+    roof.without_overhang.sort_unstable();
+    roof
 }

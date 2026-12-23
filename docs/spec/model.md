@@ -3985,10 +3985,22 @@ half-hip whose plane the roof does not reach (its height above the walls'
 roof): its Front is roofed as a gable's is, by the
 faces the walls' roof has on its wall line (`MODEL-017`), so its overhang is
 there (decided 2026-12-21, math review own-core-57, MATH-002: the direct
-construction named such a half-hip, the sweep did not). The notice is in
+construction named such a half-hip, the sweep did not).
+
+Out of the scope of the definition of `MODEL-017` a wall is named as well
+where a piece of its declared overhang straight in front of it has no roof
+(decided 2026-12-23, OPEN-008): wider than `DRAWN_EPS` in every direction (a
+narrower strip is no roof as drawn), and not at the back of a recess that the
+overhangs of its sides close, which has no eave (`MODEL-002`). The commonest
+such piece lies beside a bay shallower than the overhangs beside it: the
+walls move out together, and the bay's side ends where the overhang beside
+it passes the bay's front. Walls in one line with one overhang and one
+profile are one wall and are named together. The value stays the overhang
+the wall was given, not the bare plan. The notice is in
 `calc`'s answer and in the app in cs, sk, en and de.
-Open: whether a wall whose eave the roof closes below, its overhang roofed
-by its neighbour, gets a notice of its own; that a dormer's wall is named
+Open: the notice's wording says that the wall carries no plane and is
+calculated without its overhang, which is not so where only a piece of the
+overhang has no roof; that a dormer's wall is named
 has no oracle (no dormer whose wall is taken without its overhang has been
 found; the wording is tested on a warning made by hand); and the walls are named from each building's roof
 alone, before the buildings are joined.
@@ -3999,6 +4011,8 @@ alone, before the buildings are joined.
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_wall_taken_without_its_overhang_is_named`
 - Oracle: `crates/tectora-core/src/own/tests.rs::left_out_names_every_wall_of_the_group_of_a_lead`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_half_hip_above_the_roof_from_the_definition_keeps_its_overhang`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_wall_with_a_bare_piece_of_overhang_out_of_the_scope_is_named_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/outside.rs::every_built_roof_covers_each_declared_overhang_or_names_the_wall`
 
 ### MODEL-025 A face is reported once, with the outline it has without objects
 

@@ -2376,6 +2376,221 @@ fn a_roof_the_sweep_builds_short_of_a_declared_overhang_is_refused_by_name() {
     }
 }
 
+/// The house `[0, 10] x [0, 8]` with a bay `[4, 6] x [-0.25, 0]` on its
+/// south side and the walls `north`, `x0 y0 x1 y1 overhang eave
+/// run-per-rise`, from `(10, 8)` to `(0, 8)`; eaves at 4, but `east` on the
+/// east wall, 45 degrees, overhangs 1 and 0.25 on the bay's front.
+fn south_bay(east: f64, north: &[[f64; 7]]) -> Vec<tectora_roof::Wall> {
+    let mut r = vec![
+        [0.0, 0.0, 4.0, 0.0, 1.0, 4.0, 1.0],
+        [4.0, 0.0, 4.0, -0.25, 1.0, 4.0, 1.0],
+        [4.0, -0.25, 6.0, -0.25, 0.25, 4.0, 1.0],
+        [6.0, -0.25, 6.0, 0.0, 1.0, 4.0, 1.0],
+        [6.0, 0.0, 10.0, 0.0, 1.0, 4.0, 1.0],
+        [10.0, 0.0, 10.0, 8.0, 1.0, east, 1.0],
+    ];
+    r.extend_from_slice(north);
+    r.push([0.0, 8.0, 0.0, 0.0, 1.0, 4.0, 1.0]);
+    rows(&r)
+}
+
+/// The walls `r` names as taken without their overhang, all or in part.
+fn named_walls(r: &tectora_roof::Roof) -> Vec<usize> {
+    (0..r.lead.len())
+        .filter(|&k| r.without_overhang.contains(&r.lead[k]))
+        .collect()
+}
+
+/// `MODEL-024`: out of the scope of the definition a wall is named where a
+/// piece of its declared overhang has no roof, one case for every reason
+/// such houses are out of it.
+///
+/// All of them have the bay of [`south_bay`]. All walls move out together
+/// (`MODEL-002`): the south walls reach the bay's front when `t * 1 = 0.25
+/// + t * 0.25`, at `t = 1/3`, and there the bay's sides, moved out by `1/3`,
+/// end. So the eave outline runs along `y = -1` to `x = 4 - 1/3`, back to
+/// the front's eave line `y = -0.5` and along that to `x = 6 + 1/3`. The
+/// strip of the wall `(0,0)-(4,0)` is `[0, 4] x [-1, 0]`: `[11/3, 4] x [-1,
+/// -0.5]`, 1/6 m², has no roof; that of `(6,0)-(10,0)` is short of its
+/// mirror image. The strips of the bay's sides, `[3, 4]` and `[6, 7]` by
+/// `[-0.25, 0]`, and of its front, `[4, 6] x [-0.5, -0.25]`, are roofed. So
+/// the walls 0 and 4 are named and no other: the north side is roofed whole
+/// in each case, the closed recess up to the eave line `y = 9`.
+#[test]
+fn a_wall_with_a_bare_piece_of_overhang_out_of_the_scope_is_named_in_every_pose() {
+    let t60 = 1.0 / 60f64.to_radians().tan();
+    let plain = [[10.0, 8.0, 0.0, 8.0, 1.0, 4.0, 1.0]];
+    // A recess `[4, 5] x [7, 8]` that the overhangs of its sides close.
+    let closed = [
+        [10.0, 8.0, 5.0, 8.0, 1.0, 4.0, 1.0],
+        [5.0, 8.0, 5.0, 7.0, 1.0, 4.0, 1.0],
+        [5.0, 7.0, 4.0, 7.0, 1.0, 4.0, 1.0],
+        [4.0, 7.0, 4.0, 8.0, 1.0, 4.0, 1.0],
+        [4.0, 8.0, 0.0, 8.0, 1.0, 4.0, 1.0],
+    ];
+    // A bay `[4, 6] x [8, 9]` with sides of overhang `o` and slope `s`
+    // beside walls of overhang `n`.
+    let bay = |n: f64, o: f64, s: f64| {
+        [
+            [10.0, 8.0, 6.0, 8.0, n, 4.0, 1.0],
+            [6.0, 8.0, 6.0, 9.0, o, 4.0, s],
+            [6.0, 9.0, 4.0, 9.0, n, 4.0, 1.0],
+            [4.0, 9.0, 4.0, 8.0, o, 4.0, s],
+            [4.0, 8.0, 0.0, 8.0, n, 4.0, 1.0],
+        ]
+    };
+    let cases = [
+        ("one eave height", south_bay(4.0, &plain)),
+        ("overhang closes or touches", south_bay(4.5, &closed)),
+        (
+            "inside corner or joint with eaves level, planes apart",
+            south_bay(4.5, &bay(1.0, 0.5, 1.0)),
+        ),
+        (
+            "inside corner or joint with pitches apart",
+            south_bay(4.5, &bay(0.0, 0.0, t60)),
+        ),
+    ];
+    for (reason, input) in &cases {
+        let why = tectora_roof::testing::outside_out_of_scope(input).unwrap();
+        assert_eq!(why, Some(*reason));
+        for (pose, ws) in poses(input) {
+            let r = tectora_roof::roof(&ws).unwrap_or_else(|e| panic!("{reason} {pose}: {e:?}"));
+            let n = ws.len();
+            let length = |k: usize| (ws[k % n].b - ws[k % n].a).len();
+            let is_side = |k: usize| (length(k) - 0.25).abs() < 1e-9;
+            let named = named_walls(&r);
+            // The south walls are named: beside the bay's sides, 4 long.
+            let south =
+                |k: usize| (length(k) - 4.0).abs() < 1e-9 && (is_side(k + 1) || is_side(k + n - 1));
+            assert!(
+                named.len() == 2 && named.iter().all(|&k| south(k)),
+                "{reason} {pose}: {named:?}"
+            );
+        }
+        let r = tectora_roof::roof(input).unwrap();
+        assert_eq!(named_walls(&r), [0, 4], "{reason}");
+        let ring: Vec<(f64, f64)> = r.outline.iter().map(|p| (p.x, p.y)).collect();
+        for (x, y, roofed) in [
+            (3.65, -0.99, true),
+            (3.68, -0.99, false),
+            (3.99, -0.51, false),
+            (3.99, -0.49, true),
+            (6.32, -0.99, false),
+            (6.35, -0.99, true),
+        ] {
+            assert_eq!(
+                outside::inside(&ring, (x, y)),
+                roofed,
+                "{reason} ({x}, {y})"
+            );
+        }
+    }
+}
+
+/// The back of a recess that the overhangs of its sides close (`MODEL-002`):
+/// it has no eave and no plane by that rule, so it is not missed.
+fn closed_back(ws: &[tectora_roof::Wall], i: usize) -> bool {
+    let n = ws.len();
+    let (p, q) = (&ws[(i + n - 1) % n], &ws[(i + 1) % n]);
+    let u = |w: &tectora_roof::Wall| (w.b - w.a).unit().unwrap();
+    let (a, b, c) = (u(p), u(&ws[i]), u(q));
+    a.cross(b) < -1e-9
+        && b.cross(c) < -1e-9
+        && (a + c).len() < 1e-9
+        && (ws[i].b - ws[i].a).len() <= p.overhang + q.overhang + 1e-6
+}
+
+/// Whether the declared overhang of wall `i` has a place without roof, no
+/// face of `r` over it nor within `DRAWN_EPS` along and across the wall: on
+/// a lattice of about 6 cm, skewed so that no side of a face runs along it.
+fn has_bare_place(ws: &[tectora_roof::Wall], r: &tectora_roof::Roof, i: usize) -> bool {
+    let w = &ws[i];
+    let (len, u) = ((w.b - w.a).len(), (w.b - w.a).unit().unwrap());
+    let out = tectora_roof::V2::new(u.y, -u.x);
+    let faces: Vec<Vec<(f64, f64)>> = r
+        .faces
+        .iter()
+        .map(|f| f.polygon.iter().map(|p| (p[0], p[1])).collect())
+        .collect();
+    let eps = outside::DRAWN_EPS;
+    let bare = |s: f64, d: f64| {
+        let q = w.a + u * s + out * d;
+        !faces.iter().any(|f| outside::inside(f, (q.x, q.y)))
+    };
+    let (ns, nd) = ((len / 0.06).ceil(), (w.overhang / 0.06).ceil());
+    (0..ns as usize * nd as usize).any(|k| {
+        let (a, b) = ((k / nd as usize) as f64, (k % nd as usize) as f64);
+        let s = (a + 0.5 + 0.3 * ((b * 0.37).fract() - 0.5)) * len / ns;
+        let d = (b + 0.5 + 0.3 * ((a * 0.41).fract() - 0.5)) * w.overhang / nd;
+        let inside = s > eps && s < len - eps && d > eps && d < w.overhang - eps;
+        inside
+            && bare(s, d)
+            && [(eps, 0.0), (-eps, 0.0), (0.0, eps), (0.0, -eps)]
+                .iter()
+                .all(|&(x, y)| bare(s + x, d + y))
+    })
+}
+
+/// `MODEL-024` as a property: every roof that is built covers each declared
+/// overhang, but for what is narrower than `DRAWN_EPS` and the back of a
+/// closed recess, or names the wall. Houses with a bay or a recess on every
+/// other side, eaves at two heights and overhangs from 0 to 1.5; in the
+/// scope of the definition and out of it.
+#[test]
+fn every_built_roof_covers_each_declared_overhang_or_names_the_wall() {
+    let mut rng = Rng(20261223);
+    let (mut whole, mut named, mut refused, mut inside) = (0, 0, 0, 0);
+    for case in 0..1500 {
+        let (w, d) = (rng.pick(&[8.0, 10.0]), rng.pick(&[6.0, 8.0]));
+        let mut pts = Vec::new();
+        for (x, y, ux, uy) in [(0.0, 0.0, 1.0, 0.0), (w, d, -1.0, 0.0)] {
+            let at = |t: f64, o: f64| (x + ux * t + uy * o, y + uy * t - ux * o);
+            pts.push(at(0.0, 0.0));
+            if rng.unit() < 0.8 {
+                let (t, b) = (rng.pick(&[1.0, 2.0]), rng.pick(&[1.0, 2.0, 3.0]));
+                let o = rng.pick(&[0.25, 0.5, 1.0, 1.5, -0.5, -1.0]);
+                pts.extend([at(t, 0.0), at(t, o), at(t + b, o), at(t + b, 0.0)]);
+            }
+            pts.push(at(w, 0.0));
+        }
+        let defs: Vec<(Profile, f64)> = pts
+            .iter()
+            .map(|_| {
+                let o = rng.pick(&[0.0, 0.25, 0.5, 0.8, 1.0, 1.5]);
+                let z = rng.pick(&[3.0, 3.0, 3.6]);
+                (eave(45.0, z), o)
+            })
+            .collect();
+        let ws = walls(&pts, &defs);
+        let Ok(r) = tectora_roof::roof(&ws) else {
+            refused += 1;
+            continue;
+        };
+        if tectora_roof::testing::outside_out_of_scope(&ws) == Ok(None) {
+            inside += 1;
+        }
+        match r.without_overhang.is_empty() {
+            true => whole += 1,
+            false => named += 1,
+        }
+        for i in 0..ws.len() {
+            let silent = ws[i].overhang > 0.0
+                && !r.without_overhang.contains(&r.lead[i])
+                && !closed_back(&ws, i);
+            assert!(
+                !(silent && has_bare_place(&ws, &r, i)),
+                "house {case}: wall {i} is short without a word: {ws:?}"
+            );
+        }
+    }
+    // The property is not empty on any side.
+    assert!(
+        whole > 300 && named > 100 && inside > 100 && refused < 750,
+        "{whole} whole, {named} named, {inside} in scope, {refused} refused"
+    );
+}
+
 /// Walls round `pts` at 45 degrees with overhangs `over` and eaves `eave`.
 fn ring45(pts: &[(f64, f64)], over: &[f64], eave: &[f64]) -> Vec<tectora_roof::Wall> {
     let n = pts.len();

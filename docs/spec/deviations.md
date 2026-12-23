@@ -234,17 +234,15 @@ roof leaves it bare, 156.3537 m². The sweep roofs it, 156.4822, and so does
 DACAD: where the two agree on a captured roof that is evidence for the
 sweep there.
 
-**The sweep's roof can be short with no notice.** Where the sweep's roof is
-given, a piece of a declared overhang in front of a wall can have no roof
-while no wall is named for it. In the scope, on roofs the definition leaves
-undecided: 1 of 20,000 generated houses (h/2026/2081, 0.08 m² of plan),
-1,108 of 54,000 plates (up to 3.875 m²) and 1 of 30,000 mixed roofs
-(2/21/3591, 0.2 m²: the strip of `(4,8)-(0,8)` ends at `y = 8.4` for 8.5 over
-`2 < x < 4`). Two roofs pinned as built are among them, 1/9/1219 and
-4/3/1771. Out of the scope: 131 houses (up to 0.40 m²; on 106 of them only
-the walls have one eave height, `MODEL-002`), 2,410 plates (up to 3.88 m²)
-and 4,414 mixed roofs (up to 3.0 m²). Whether such a roof is refused by name
-is not decided. No captured roof in the scope is of this kind.
+**No roof is short in silence** (decided 2026-12-23). In the scope the
+sweep's roof of an undecided roof is given only whole (`MODEL-017`): of the
+generated roofs 1 of 20,000 houses (h/2026/2081, 0.08 m² of plan), 1,107 of
+54,000 plates (up to 3.875 m²) and 1 of 30,000 mixed roofs (2/21/3591, 0.2
+m²) are refused for it, the two plates 1/9/1219 (1.171875 m² bare) and
+4/3/1771 (0.05 m²) among them. Out of the scope the roof is given and the
+wall is named (`MODEL-024`): 159 of the 19,884 houses built carry the notice
+(0.80 %, 28 before), 7,418 of 46,602 plates and 6,899 of 20,650 mixed roofs.
+No area changed. No captured roof is newly refused.
 
 **Planes a few cm apart: whether a band this low over a roof is built.** On
 the captured roof R2_0836 the plane of the higher south wall is 1 cm above
@@ -265,10 +263,11 @@ is no roof): a plane that passes along such a wall goes on over its strip, a
 plane that rises to it ends on it, so 2/21/5432 no longer loses 1.371494 m²
 where the wall's eave passes 5.091276, and the pinned L of
 `an_overhang_whose_eave_is_above_the_roof_is_left_out` has 2.25 m² more plan.
-Two things remain. Out of the scope the sweep still leaves the whole strip out
-and names the wall (28 of 20,000 generated houses). And the ruling wants a
-notice that the wall's eave is not reached also where its whole strip is
-roofed by other planes; `MODEL-024` names no wall there yet.
+Out of the scope the sweep still leaves the whole strip out and names the
+wall (28 of 20,000 generated houses). Where other planes roof the whole strip
+of such a wall it gets no notice that its eave is not reached: not built, by
+decision (2026-12-23), since the roof is whole there and `MODEL-024` names
+walls whose strip is bare.
 
 **A gable's verge under a higher overhang** (math review own-core-71,
 GAP-MATH-002). A sloping side under a higher plane that goes on over it is

@@ -42,7 +42,7 @@ mod lines;
 mod passed;
 mod scope;
 
-pub(super) use bare::whole;
+pub(super) use bare::{named, whole};
 pub(super) use carry::pieces_of;
 pub(super) use scope::{direct_scope, out_of_scope};
 
