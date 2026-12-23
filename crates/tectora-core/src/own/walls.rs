@@ -9,6 +9,7 @@ use crate::model::{EdgeDef, RoofPart};
 use crate::result::{LineKind, RoofFace, RoofGeometry, RoofLine, VergeSide};
 
 use super::dormer::piece_plane;
+use super::one_plane::one_face_per_plane;
 use super::part::clad_gables;
 use super::{GABLE_EPS, Gap, MARKER_EPS, OwnError};
 
@@ -176,6 +177,20 @@ pub(super) fn kernel_roof(walls: &[Wall]) -> Result<Roof, OwnError> {
         RoofError::NotCovered(what) => OwnError::NotCovered(Gap::Kernel(what)),
         e => OwnError::Roof(e),
     })
+}
+
+/// The roof of the building `part` from its kernel walls ([`kernel_walls`]),
+/// faces side by side in one plane and of one material as one (MODEL-011).
+pub(super) fn building_roof(
+    part: &RoofPart,
+    walls: &[Wall],
+    reversed: bool,
+) -> Result<Roof, OwnError> {
+    let mut roof = kernel_roof(walls)?;
+    let n = part.edges.len();
+    let material = |k: usize| part.edges[if reversed { n - 1 - k } else { k }].material;
+    one_face_per_plane(&mut roof, |a, b| material(a) == material(b));
+    Ok(roof)
 }
 
 /// A kernel line as a result line with DACAD's code (MODEL-010). Left and
@@ -357,7 +372,7 @@ pub(super) fn generate_part(part: &RoofPart) -> Result<PartRoof, OwnError> {
     let n = part.edges.len();
     let (walls, reversed) = kernel_walls(part)?;
     let edge_of = |k: usize| if reversed { n - 1 - k } else { k };
-    let roof = kernel_roof(&walls)?;
+    let roof = building_roof(part, &walls, reversed)?;
     if planes_one_as_drawn(&roof) {
         return Ok(PartRoof::ToJoin(((walls, reversed), roof)));
     }

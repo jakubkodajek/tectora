@@ -125,11 +125,21 @@ pub fn own() -> bool {
 }
 
 /// The warnings a roof must have where the port path says how it departed
-/// from DACAD's core (`DEP-003`: `MergedPlanes`, `WingJoined`,
+/// from DACAD's core (`DEP-003`: `WingJoined`,
 /// `NotCalculatedByCore`): `notices` by the port, none at all by the own
 /// core, which has nothing to depart from.
 pub fn port_notices(notices: &[WarningKind]) -> Vec<WarningKind> {
     if own() { Vec::new() } else { notices.to_vec() }
+}
+
+/// The notices of a roof the port names a layer's `notice` for: the own core
+/// says of a wing that it was put into the house's plane (MODEL-027), and
+/// has none of the others ([`port_notices`]).
+pub fn notices_of(notice: WarningKind) -> Vec<WarningKind> {
+    match notice {
+        WarningKind::MergedPlanes => vec![notice],
+        _ => port_notices(&[notice]),
+    }
 }
 
 /// Runs `test` with every calculation of these helpers, and every one a

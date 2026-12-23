@@ -13,7 +13,8 @@ use crate::planar::inside;
 use crate::result::{CalcError, CalcErrorKind, RoofGeometry};
 
 use super::dormer::{host_probe, named_wall};
-use super::{OwnError, covers, generate_without_towers, nearest_building, straightened};
+use super::one_plane::wings_in_the_house_plane;
+use super::{OwnError, covers, generate_without_towers, nearest_building, say, straightened};
 
 /// Buildings are apart from each other where the boxes round what each
 /// covers in plan are more than this apart, m.
@@ -27,7 +28,9 @@ const APART: f64 = 0.01;
 /// run counts its steps against the one work bound of the calculation
 /// (`INP-004`).
 pub(crate) fn generate_or_say_why(project: &Project) -> Vec<RoofGeometry> {
-    let mut whole = straightened(project).into_owned();
+    let straight = straightened(project);
+    let (meant, notices) = wings_in_the_house_plane(&straight);
+    let mut whole = meant.into_owned();
     whole.towers.clear();
     let mut geos = match covers(&whole).and_then(|()| generate_without_towers(&whole)) {
         Ok(geos) if geos.len() == project.parts.len() => geos,
@@ -36,6 +39,7 @@ pub(crate) fn generate_or_say_why(project: &Project) -> Vec<RoofGeometry> {
     for g in &mut geos {
         g.calculated_by = Engine::Own;
     }
+    say(&mut geos, notices);
     geos
 }
 

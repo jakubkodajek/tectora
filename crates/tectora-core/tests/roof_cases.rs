@@ -1168,7 +1168,7 @@ fn the_t_house_turned_gives_the_same_roof() {
                 "{name}: {:?}",
                 roof.geos[0].error
             );
-            assert_eq!(kinds(&roof, 0), vec![notice], "{name}");
+            assert_eq!(kinds(&roof, 0), notices_of(notice), "{name}");
             assert!(
                 (roof.area - straight.area).abs() < area_tol,
                 "{name}: {} against {}",
@@ -1267,7 +1267,8 @@ fn a_non_convex_chimney_is_cut_out_by_the_own_core() {
             });
             let roof = calc(&pr);
             assert!(roof.geos[0].error.is_none(), "{:?}", roof.geos[0].error);
-            assert_eq!(kinds(&roof, 0), vec![], "{front}");
+            // At 2.9 the wing is put into the house's plane (MODEL-027).
+            assert_eq!(kinds(&roof, 0), kinds(&bare, 0), "{front}");
             let want = bare.area - 0.75 / cos(40.0);
             assert!((roof.area - want).abs() < 1e-6, "{} {want}", roof.area);
             for code in ["T", "OL", "OR"] {
@@ -1310,6 +1311,14 @@ fn a_wing_a_few_centimetres_under_the_house_plane_is_never_a_lean_to() {
     ]);
     let roof = calc(&pr);
     assert!(!kinds(&roof, 0).contains(&WarningKind::WingJoined));
+    if own() {
+        // One plane with the house's (MODEL-027): the house's 15 x 6 m and
+        // the wing's 5 m from its eave line y = -0.2 to the house's at 0.1.
+        assert_eq!(kinds(&roof, 0), vec![WarningKind::MergedPlanes]);
+        let area = (15.0 * 6.0 + 5.0 * 0.3) / cos(25.0);
+        assert!((roof.area - area).abs() < 1e-6, "{} {area}", roof.area);
+        assert!(roof.line("WV").abs() < 1e-9, "{:?}", roof.lines);
+    }
     if roof.geos[0].error.is_none() {
         assert_sound("shallow wing 3 cm under", &pr, &roof);
         assert!(roof.line("P").abs() < 1e-3, "{:?}", roof.lines);
@@ -1437,10 +1446,14 @@ fn a_wing_flush_with_the_house_side_in_the_house_plane_calculates() {
     assert!(!standard_calculates(&pr), "the core stops");
     let roof = calc(&pr);
     assert!(roof.geos[0].error.is_none(), "{:?}", roof.geos[0].error);
-    assert_eq!(
-        kinds(&roof, 0),
-        port_notices(&[WarningKind::NotCalculatedByCore])
-    );
+    // The port calculates it by its own engine; the own core puts the
+    // wing's plane into the house's (MODEL-027).
+    let notice = if own() {
+        WarningKind::MergedPlanes
+    } else {
+        WarningKind::NotCalculatedByCore
+    };
+    assert_eq!(kinds(&roof, 0), vec![notice]);
     assert_eq!(roof.geos[0].faces.len(), 4, "the back plane is one face");
     // Equal pitch everywhere: area = plan / cos(pitch).
     let plan = 10.0 * 6.0 + 4.0 * 2.0;
@@ -1670,7 +1683,7 @@ fn a_roof_calculated_where_the_core_stops_has_a_wall_area() {
         (2.0, WarningKind::WingJoined),
     ] {
         let pr = jakub_t(front);
-        assert_eq!(kinds(&calc(&pr), 0), port_notices(&[notice]));
+        assert_eq!(kinds(&calc(&pr), 0), notices_of(notice));
         let area = tectora_core::openings::wall_area(&pr)
             .unwrap_or_else(|| panic!("front {front}: no wall area"));
         // Lower front eave, lower walls: within the wing's 10 m of wall
@@ -1913,24 +1926,8 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
         "the port's error for a concave chimney (DEP-002); goes with the port. The own core cuts it out (MODEL-019): `a_non_convex_chimney_is_cut_out_by_the_own_core`",
     ),
     (
-        "wing_plane_in_the_house_plane_is_one_face",
-        "open: whether a wing drawn a few centimetres off the house's plane is one plane (owner decision 2026-11-14) also by the own core. It builds what is drawn: 2.82 a lean-to of 148.816 m2 with WV 6, 2.95 and 3.00 a step with WS 7.832 and PlaneOverWall, the port 144.900 m2 in 2 faces; at 2.90 (2.3 mm off) the area and the lines are the port's, but the wing stays a face of its own",
-    ),
-    (
-        "the_t_house_turned_gives_the_same_roof",
-        "open: outlines turned and rounded to the millimetre (MODEL-012 holds for the drawn corners). T 2.9 turned 1 degree: 148.82 m2 with OverlappingFaces for 144.90; T 2.0 turned 17.3 and 45 degrees refused (NotCovered, Overhang), turned 33 degrees 141.64 m2 with OverhangLeftOut for 148.82",
-    ),
-    (
-        "a_wing_a_few_centimetres_under_the_house_plane_is_never_a_lean_to",
-        "open, as the wing in the house's plane: the own core gives the lean-to the test's name rules out (103.72 m2, WV 5.0 for a plane 3 cm under the house's); the assertions, written for the port's codes P and WH, would let it pass",
-    ),
-    (
         "the_sloping_ridge_of_a_skewed_hip_roof_is_a_ridge",
         "open: MODEL-010 names a line level up to FLAT_RISE (5 mm); this ridge rises about 23 mm and is booked as a fifth hip (G 32.190 m, no F), so its ridge tiles would be priced as hip tiles",
-    ),
-    (
-        "a_wing_flush_with_the_house_side_in_the_house_plane_calculates",
-        "open: area (86.293 m2) and lines are the port's, but the wing's plane and the house's back plane, one plane in space, stay two faces with no line between them (5 faces for 4); MODEL-008 joins walls of one eave line only",
     ),
 ];
 
@@ -1959,6 +1956,10 @@ by_the_own_core!(
     a_roof_calculated_where_the_core_stops_has_a_wall_area,
     dormers_have_their_closed_form_area,
     a_chimney_whose_outline_crosses_itself_is_named_and_cut_out_of_nothing,
+    wing_plane_in_the_house_plane_is_one_face,
+    the_t_house_turned_gives_the_same_roof,
+    a_wing_flush_with_the_house_side_in_the_house_plane_calculates,
+    a_wing_a_few_centimetres_under_the_house_plane_is_never_a_lean_to,
 );
 
 #[test]

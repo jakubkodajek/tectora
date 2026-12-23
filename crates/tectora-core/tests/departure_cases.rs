@@ -276,7 +276,8 @@ fn turned_buildings_with_two_low_wings_get_the_same_roof() {
                 "{n}: {:?}",
                 roof.geos[0].error
             );
-            assert_eq!(kinds(&roof, 0), vec![WarningKind::WingJoined], "{n}");
+            let notice = port_notices(&[WarningKind::WingJoined]);
+            assert_eq!(kinds(&roof, 0), notice, "{n}");
             near(&format!("{n} area"), roof.area, straight.area, 0.15);
             for code in ["T", "F", "WV"] {
                 near(
@@ -354,6 +355,14 @@ fn a_low_wing_and_a_wing_in_the_house_plane_keep_the_error_or_are_sound() {
     let roof = calc(&p);
     match &roof.geos[0].error {
         Some(_) => {}
+        None if own() => {
+            // The plane wing's 6 x 2.5 m go on from the house's eave line,
+            // the low wing's 6 x 3 m run 0.5 m under its overhang.
+            near("area", roof.area, (126.0 + 15.0 + 18.0) / cos(40.0), 1e-6);
+            assert_eq!(kinds(&roof, 0), vec![WarningKind::MergedPlanes]);
+            assert_eq!(roof.geos[0].faces.len(), 3);
+            assert_sound_plan("merge and lean-to", &p, &roof, eave_plan(&p) + 6.0 * 0.5);
+        }
         None => assert_sound("merge and lean-to", &p, &roof),
     }
 }
@@ -391,7 +400,8 @@ fn jakub_t_turned_and_rounded_to_centimetres_gets_the_unturned_roof() {
             "{n}: {:?}",
             roof.geos[0].error
         );
-        assert_eq!(kinds(&roof, 0), vec![WarningKind::WingJoined], "{n}");
+        let notice = port_notices(&[WarningKind::WingJoined]);
+        assert_eq!(kinds(&roof, 0), notice, "{n}");
         assert_eq!(roof.geos[0].faces.len(), 3, "{n}");
         near(&format!("{n} area"), roof.area, lean.area, 0.2);
         near(&format!("{n} WV"), roof.line("WV"), 6.0, 0.1);
@@ -812,12 +822,14 @@ fn a_cm_rounded_t_gets_the_unturned_roof_at_nearly_every_turn() {
         (2.9, WarningKind::MergedPlanes, 2, 3),
         (2.0, WarningKind::WingJoined, 3, 3),
     ] {
+        // The own core gives it at every one (MODEL-026).
+        let budget = if own() { 0 } else { budget };
         let mut off = Vec::new();
         for k in 0..900 {
             let deg = k as f64 * 0.1;
             let roof = calc(&turned_cm(&jakub_t(front), deg));
             let same = roof.geos[0].error.is_none()
-                && kinds(&roof, 0) == vec![notice]
+                && kinds(&roof, 0) == notices_of(notice)
                 && roof.geos[0].faces.len() == faces
                 && roof.line("K").abs() < 1e-6;
             if !same {
@@ -848,7 +860,8 @@ fn a_cm_rounded_t_gets_the_unturned_roof_at_nearly_every_turn() {
     }
     let roof = calc(&turned_cm(&jakub_t(2.0), 1.9));
     assert!(roof.geos[0].error.is_none(), "{:?}", roof.geos[0].error);
-    assert_eq!(kinds(&roof, 0), vec![WarningKind::WingJoined]);
+    let notice = port_notices(&[WarningKind::WingJoined]);
+    assert_eq!(kinds(&roof, 0), notice);
 }
 
 /// MATH-002 (S2): whether a stepped roof is merged, and whether the wing's
@@ -1083,48 +1096,8 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
         "the port path's budget of core runs (DEP-005); goes with the port. The own core's runs are bounded by INP-004 (own_bound.rs)",
     ),
     (
-        "turned_buildings_with_two_low_wings_get_the_same_roof",
-        "open: the own core refuses the two-wing house turned 17.3 degrees and rounded to the millimetre (NotCovered, Overhang) and gives 199.38 m2 at 45 degrees with OverhangLeftOut; unturned 211.48 m2, which is right for both (MODEL-012)",
-    ),
-    (
-        "a_low_wing_and_a_wing_in_the_house_plane_keep_the_error_or_are_sound",
-        "open: the own core's area is right (207.56 m2), but the step of 2.3 mm between the wing's plane and the house's, under DRAWN_EPS, stays between two faces with no line on it, where one plane is one face",
-    ),
-    (
-        "jakub_t_turned_and_rounded_to_centimetres_gets_the_unturned_roof",
-        "open: no rule for outlines rounded to centimetres (DEP-003 straightens them). Merged T turned 1 degree 145.99 m2 with G, K and OverlappingFaces for 144.90; lean-to T turned 1 degree refused (NotCovered, Overhang), turned 33 degrees 138.34 m2 for 148.82",
-    ),
-    (
-        "a_cm_rounded_t_has_no_stray_valley_at_any_of_these_angles",
-        "open, as the test above: turned 4.2 degrees K is 3.915 m where the roof has none, at 2.1 degrees the verge is 27.385 m for 22.192",
-    ),
-    (
-        "a_cm_rounded_t_turned_4_9_degrees_calculates",
-        "open, as the test above: OverlappingFaces at 4.9 degrees",
-    ),
-    (
-        "a_cm_rounded_t_gets_the_unturned_roof_at_nearly_every_turn",
-        "open, as the test above: the own core gives the unturned merged T at 20 of 900 turns and refuses 141, the lean-to T at 20 and refuses 373",
-    ),
-    (
-        "three_wings_turned_15_degrees_and_rounded_calculate_like_the_unturned_one",
-        "open, as the test above: OverhangLeftOut on the turned building",
-    ),
-    (
-        "departed_roofs_far_from_the_origin_keep_their_area",
-        "open: the refusal of the turned T is there at the origin too (T 2.9 turned 33 degrees, millimetres: NotCovered, Overhang), so no figure can be compared; the roofs it does give do not depend on the place (`a_departed_roof_does_not_depend_on_where_the_building_stands`)",
-    ),
-    (
         "a_two_centimetre_step_between_parallel_wall_lines_survives_a_turn",
-        "open: the own core calculates the stepped T unturned, but as a wing running through the house (144.77 m2, WS 7.905) where the T without the step is a lean-to (148.82 m2); turned 2.5 and 3.2 degrees it refuses",
-    ),
-    (
-        "a_stepped_roof_is_merged_wherever_the_building_stands",
-        "open: whether a wing drawn a few centimetres off the house's plane is one plane (owner decision 2026-11-14) also by the own core, which builds the step as drawn: front 2.95 gives 4 faces, WS 7.832, PlaneOverWall",
-    ),
-    (
-        "a_merged_stepped_roof_has_no_stray_valley",
-        "open, as the test above",
+        "the port's error for the step (the own core calculates it as drawn). Open: at 2.5 and 3.2 degrees the rounding to centimetres leaves 1.0 cm of the 2 cm and the own core takes it for rounding (MODEL-026: one line rounded alike is up to 1.01 cm apart over the 900 turns). By the own core: `a_two_centimetre_step_is_built_as_drawn_in_every_turn` (turned_cases.rs)",
     ),
 ];
 
@@ -1140,6 +1113,16 @@ by_the_own_core!(
     a_wing_reaching_above_the_house_wall_is_not_joined_as_a_lean_to,
     a_turned_comb_building_gives_a_result_or_an_error_and_never_panics,
     a_departed_roof_does_not_depend_on_where_the_building_stands,
+    turned_buildings_with_two_low_wings_get_the_same_roof,
+    jakub_t_turned_and_rounded_to_centimetres_gets_the_unturned_roof,
+    a_cm_rounded_t_has_no_stray_valley_at_any_of_these_angles,
+    a_cm_rounded_t_turned_4_9_degrees_calculates,
+    a_cm_rounded_t_gets_the_unturned_roof_at_nearly_every_turn,
+    three_wings_turned_15_degrees_and_rounded_calculate_like_the_unturned_one,
+    departed_roofs_far_from_the_origin_keep_their_area,
+    a_low_wing_and_a_wing_in_the_house_plane_keep_the_error_or_are_sound,
+    a_stepped_roof_is_merged_wherever_the_building_stands,
+    a_merged_stepped_roof_has_no_stray_valley,
 );
 
 #[test]

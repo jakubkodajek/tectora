@@ -59,6 +59,20 @@ pub(super) fn centroid(polygon: &[[f64; 3]]) -> Point2 {
     )
 }
 
+/// A point inside a polygon in plan: the middle of its corners, or where
+/// that lies outside (the polygon has inside corners) the middle of the
+/// first corner with its two neighbours that lies inside.
+pub(super) fn inner_point(polygon: &[[f64; 3]]) -> Point2 {
+    let (n, middle) = (polygon.len(), centroid(polygon));
+    if inside_plan(polygon, middle) {
+        return middle;
+    }
+    (0..n)
+        .map(|i| centroid(&[polygon[(i + n - 1) % n], polygon[i], polygon[(i + 1) % n]]))
+        .find(|&p| inside_plan(polygon, p))
+        .unwrap_or(middle)
+}
+
 /// The plan of the polygons as one area.
 pub(super) fn plan_union<'a>(
     polygons: impl Iterator<Item = &'a [[f64; 3]]>,
@@ -276,7 +290,7 @@ pub(super) fn merged(pieces: &[&tectora_roof::Piece]) -> Vec<Outline> {
             .map(|p| [p.x, p.y, plane[0] * p.x + plane[1] * p.y + plane[2]])
             .collect();
         let mine: Vec<usize> = (0..pieces.len())
-            .filter(|&i| !taken[i] && inside_plan(&lifted, centroid(&pieces[i].polygon)))
+            .filter(|&i| !taken[i] && inside_plan(&lifted, inner_point(&pieces[i].polygon)))
             .collect();
         if lifted.len() < 3 || mine.is_empty() {
             continue;

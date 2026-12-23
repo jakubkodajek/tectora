@@ -14,6 +14,7 @@ use support::wings::*;
 use support::*;
 use tectora_core::Project;
 use tectora_core::calc::Engine;
+use tectora_core::check::WarningKind;
 use tectora_core::geom::Point2;
 
 /// `p` turned by `deg` about the origin, its corners on a grid of `per`
@@ -30,18 +31,21 @@ fn on_the_grid(p: &Project, deg: f64, per: f64) -> Project {
 }
 
 /// What the unturned house must be: the plan of its surfaces, the length of
-/// their eave outlines and its line sums by code, each with its number of
-/// lines. All pitches are 40 degrees.
+/// their eave outlines, its number of faces, its notices and its line sums
+/// by code, each with its number of lines. All pitches are 40 degrees.
 struct Meant {
     plan: f64,
     outline: f64,
+    faces: usize,
+    notices: Vec<WarningKind>,
     lines: BTreeMap<&'static str, (f64, usize)>,
 }
 
 fn same_roof(what: &str, roof: &Roof, meant: &Meant, r: f64) {
     let geo = &roof.geos[0];
     assert!(geo.error.is_none(), "{what}: {:?}", geo.error);
-    assert!(geo.warnings.is_empty(), "{what}: {:?}", geo.warnings);
+    assert_eq!(kinds(roof, 0), meant.notices, "{what}");
+    assert_eq!(geo.faces.len(), meant.faces, "{what}");
     let (area, within) = (meant.plan / cos(40.0), r * meant.outline / cos(40.0));
     assert!(
         (roof.area - area).abs() <= within + 1e-6,
@@ -96,6 +100,8 @@ fn low_wing() -> (Project, Meant) {
     let meant = Meant {
         plan: 96.0 + 18.0,
         outline: 44.0 + 18.0,
+        faces: 3,
+        notices: Vec::new(),
         lines,
     };
     (jakub_t(2.0), meant)
@@ -114,6 +120,8 @@ fn two_low_wings() -> (Project, Meant) {
     let meant = Meant {
         plan: 126.0 + 36.0,
         outline: 54.0 + 36.0,
+        faces: 4,
+        notices: Vec::new(),
         lines,
     };
     (two_wings(2.0, Side::Gable), meant)
@@ -136,5 +144,66 @@ fn two_low_wings_turned_and_rounded_keep_their_roof() {
     let (house, meant) = two_low_wings();
     for per in [1000.0, 100.0] {
         turned_and_rounded("two low wings", &house, &meant, per, TURNS);
+    }
+}
+
+/// The house of `low_wing` with its front to the right of the wing drawn
+/// 2 cm further back: a step (MODEL-026), so the two house planes are no one
+/// plane over the wing, and the wing runs on between them to the back plane.
+/// Every point of the eave outline is roofed once: the house's 16 by 6 m and
+/// the wing's 6 by 2.5 m less the step's 5 by 0.02 m. It is there in every
+/// turn drawn to millimetres; drawn to centimetres, where rounding leaves
+/// more than 1.1 cm of it.
+#[test]
+fn a_two_centimetre_step_is_built_as_drawn_in_every_turn() {
+    let mut house = jakub_t(2.0);
+    for k in [2, 3] {
+        house.parts[0].edges[k].start.y += 0.02;
+    }
+    let area = (96.0 + 15.0 - 5.0 * 0.02) / cos(40.0);
+    let check = |what: &str, roof: &Roof, r: f64| {
+        assert!(roof.geos[0].error.is_none(), "{what}");
+        let within = r * (44.0 + 5.0) / cos(40.0) + 1e-6;
+        assert!((roof.area - area).abs() <= within, "{what}: {}", roof.area);
+    };
+    by_engine(Engine::Own, || {
+        check("as drawn", &calc(&house), 0.0);
+        let every: Vec<f64> = (0..TURNS).map(|k| f64::from(k) / 10.0).collect();
+        for (per, turns) in [(1000.0, every), (100.0, vec![5.6])] {
+            for deg in turns {
+                let roof = calc(&on_the_grid(&house, deg, per));
+                check(
+                    &format!("turned {deg} at 1/{per}"),
+                    &roof,
+                    SQRT_2 / 2.0 / per,
+                );
+            }
+        }
+    });
+}
+
+/// The house of `low_wing` with the wing's eave at 2.9 m, where its plane is
+/// 2.3 mm under the house's: one plane with it (MODEL-027), from the wing's
+/// eave to the ridge. The wing adds 6 by 2.5 m to the house's 16 by 6, its
+/// two verges end on the house's eave line, whose two pieces beside the
+/// wing are 5 m each.
+#[test]
+fn a_wing_in_the_house_plane_turned_and_rounded_keeps_its_roof() {
+    let (house, wing) = (3.0 / cos(40.0), 2.5 / cos(40.0));
+    let lines = BTreeMap::from([
+        ("F", (16.0, 1)),
+        ("OL", (2.0 * house + wing, 3)),
+        ("OR", (2.0 * house + wing, 3)),
+        ("T", (32.0, 4)),
+    ]);
+    let meant = Meant {
+        plan: 96.0 + 15.0,
+        outline: 44.0 + 5.0,
+        faces: 2,
+        notices: vec![WarningKind::MergedPlanes],
+        lines,
+    };
+    for per in [1000.0, 100.0] {
+        turned_and_rounded("a wing in the plane", &jakub_t(2.9), &meant, per, TURNS);
     }
 }

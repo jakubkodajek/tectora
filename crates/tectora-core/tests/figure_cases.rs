@@ -116,13 +116,7 @@ fn a_dormer_on_a_departed_roof_is_recorded_as_a_deduction() {
         let roof = calc(&p);
         let g = &roof.geos[0];
         assert!(g.error.is_none(), "front {front}");
-        // The port path names the layer that made the roof; the own core
-        // calculates it itself and has nothing to name (DEP-003).
-        let want = match engine() {
-            Engine::Port => vec![notice],
-            Engine::Own => vec![],
-        };
-        assert_eq!(kinds(&roof, 0), want, "front {front}");
+        assert_eq!(kinds(&roof, 0), notices_of(notice), "front {front}");
         let dormer: f64 = g
             .openings
             .iter()

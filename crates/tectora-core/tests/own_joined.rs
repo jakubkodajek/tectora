@@ -210,7 +210,8 @@ fn t_house(front: f64) -> tectora_core::Project {
 /// the wing's 6 m, the house's north 16 m and south 5 + 5 m beside the
 /// wing; no `WV`. Verges: the wing's two of plan 2.5 m rising
 /// `2.5·tan 40°` and the house's four of plan 3 m (eave line to ridge).
-/// Three faces. With the wing's eave at 2.0 its plane is 0.9 m below the
+/// Two faces: the wing goes on in the house's front plane (MODEL-011,
+/// MODEL-027). With the wing's eave at 2.0 its plane is 0.9 m below the
 /// overhang: it runs under it to the wall (`WV` 6 m along the wall line
 /// over x 4.5 to 10.5), both surfaces count (`114 / cos 40°`) and the
 /// house's south eave is 16 m. A chimney on the ridge only adds its own
@@ -238,7 +239,7 @@ fn a_wing_plane_millimetres_under_the_house_overhang_is_one_plane_with_it() {
     near("2.9: F", got.get("F"), 16.0);
     let (area, faces) = total(&drawn);
     near("2.9: area", Some(&area), 111.0 / c);
-    assert_eq!(faces, 3);
+    assert_eq!(faces, 2);
     let under = t_house(2.0);
     let got = codes(&under);
     near("2.0: T", got.get("T"), 6.0 + 16.0 + 16.0);

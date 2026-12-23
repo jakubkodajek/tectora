@@ -25,7 +25,9 @@ use super::outlines::{
     plan_overlay, plan_union, seamless, upright_under,
 };
 use super::part::clad_gables;
-use super::walls::{Alone, Place, kernel_roof, kernel_walls, left_out, line_out, wall_under};
+use super::walls::{
+    Alone, Place, building_roof, kernel_roof, kernel_walls, left_out, line_out, wall_under,
+};
 use super::{GABLE_EPS, Gap, MARKER_EPS, OffRoof, OwnError};
 use tectora_roof::dormer_ends::{
     Raised, Roofs, Solid, Under, Wall3, above_roof, against_faces, ends_on_host, face_ends_on_host,
@@ -260,7 +262,7 @@ fn building_roofs(parts: &[RoofPart]) -> Result<(Vec<(Vec<Wall>, bool)>, Vec<Roo
     let mut roofs = Vec::with_capacity(parts.len());
     for part in parts {
         let (w, reversed) = kernel_walls(part)?;
-        roofs.push(kernel_roof(&w)?);
+        roofs.push(building_roof(part, &w, reversed)?);
         walls.push((w, reversed));
     }
     Ok((walls, roofs))

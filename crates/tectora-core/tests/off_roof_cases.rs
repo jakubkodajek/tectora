@@ -35,7 +35,7 @@ fn off_roof(roof: &Roof, part: usize) -> Vec<Option<usize>> {
 /// never by the own core, which calculates these roofs itself.
 fn departed(roof: &Roof, part: usize, notice: WarningKind) -> bool {
     let said = (kinds(roof, part).iter()).filter(|k| **k == notice).count();
-    said == usize::from(engine() == Engine::Port)
+    said == notices_of(notice).len()
 }
 
 /// The faces of two buildings are the same. The own core puts a roof

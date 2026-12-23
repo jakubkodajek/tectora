@@ -423,8 +423,16 @@ total the same; the captured roofs are the same.
 
 ### MODEL-011 A face is one plane piece and its area is its polygon's
 
-A face is a connected piece of one wall's plane at one pitch. Pieces of one
-plane that touch only in a point are separate faces. A face's area is the
+A face is a connected piece of one plane at one pitch. Faces of two walls
+of one building and one material that lie in one plane (to `SURFACE_EPS`)
+and share a side are one face, whatever eave line each rises from: no line
+runs between them, so nothing parts them (a wing whose plane goes on into
+the house's, or which stands flush with the house's side in the plane of
+its back; 2026-12-22, until then only walls of one eave line were one). It
+is reported under the wall that rises furthest in, from the highest eave
+(the house's, not the wing's), the first of several, unlike walls in line
+(`MODEL-025`). Pieces of one plane that touch only in a point are separate
+faces, and so are pieces that together lie round a hole. A face's area is the
 area of its polygon in space; no other figure is reported for it.
 
 Where pieces of one plane that lie side by side are joined into one face,
@@ -468,6 +476,7 @@ core does not follow it.
 - Kind: closed-form
 - Source: plane geometry
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::arms_of_one_width`
+- Oracle: `crates/tectora-core/tests/roof_cases.rs::a_wing_flush_with_the_house_side_in_the_house_plane_calculates`
 - Oracle: `crates/tectora-roof/tests/faces.rs::pieces_round_a_hole_that_touches_their_outline_join_alike_from_every_start`
 - Oracle: `crates/tectora-roof/tests/faces.rs::pieces_round_a_hole_that_touches_the_middle_of_a_side_join_from_every_start`
 - Oracle: `crates/tectora-roof/src/sweep/tests.rs::a_face_pinched_at_a_point_is_one_outline_from_every_strip_order`
@@ -523,6 +532,7 @@ itself changes the plan of a roof by at most `r` times its length, so
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::planes_alike_in_one_line_are_judged_together_in_every_pose`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_low_wing_turned_and_rounded_keeps_its_roof`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::two_low_wings_turned_and_rounded_keep_their_roof`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::a_wing_in_the_house_plane_turned_and_rounded_keeps_its_roof`
 
 ### MODEL-013 One table of tolerances
 
@@ -4051,7 +4061,11 @@ everything after it is exact.
 
 What a centimetre drawing cannot say is lost: in a building turned by a
 general angle and drawn to centimetres a step of one centimetre between two
-walls in line looks as rounding does, and is taken for it; along the
+walls in line looks as rounding does, and is taken for it, and of a step of
+two centimetres now and then so little is left (13 of 3,596 turns of four T
+houses; one line, rounded, is up to 1.01 cm apart in the same turns, so no
+threshold tells the two apart; open: such a building gets no notice);
+along the
 drawing's axes (an exact frame) a 1 cm step is a step. The port has the
 same rule for its input (`DEP-003`, `straighten.rs`, corners moved by at
 most 1 cm).
@@ -4071,3 +4085,34 @@ Two walls in one line are not two walls that cross: a corner within
 - Oracle: `crates/tectora-roof/tests/drawn.rs::walls_in_one_line_do_not_cross_by_their_last_digit`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_low_wing_turned_and_rounded_keeps_its_roof`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::two_low_wings_turned_and_rounded_keep_their_roof`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::a_two_centimetre_step_is_built_as_drawn_in_every_turn`
+
+### MODEL-027 A wing a few centimetres off the house's plane is in it
+
+A wing without a ridge of its own (its front wall stands between two gables
+and in front of a longer house wall of one direction and one pitch) whose
+plane is less than `coplanar::MERGE_TOL` (10 cm, measured upright) above or
+below the house's is meant in the house's plane: a roof step of 3 cm is
+nobody's intention. The front wall's eave is moved by that difference
+before the roof is calculated, so the wing's plane is the house's: the two
+are one surface, counted once, one face (`MODEL-011`), with no line inside;
+the house's eave line ends at the wing. The building says so with the notice
+`MergedPlanes`, naming the front wall and the house wall, its value the
+difference, whatever its size. From 10 cm on the wing is built as drawn.
+
+It is the port's departure for the same walls (`DEP-003`, `coplanar.rs`),
+with one test of which walls it is about (`coplanar::pairs`), one threshold
+and one notice.
+
+It is not a rule for any two parallel planes. Two walls of a stepped house,
+or a bay beside an eave that ends its plane in a hip or a valley, are built
+as drawn also where their planes are centimetres apart; whether they too
+should be one plane is open (`OPEN-008`, planes a few cm apart).
+
+- Status: enforced
+- Kind: decision
+- Source: owner decision 2026-11-14 (a wing a few centimetres off the house's plane is one plane with it); orchestrator ruling 2026-12-22 (it holds for the own core, same threshold, same notice)
+- Oracle: `crates/tectora-core/tests/roof_cases.rs::wing_plane_in_the_house_plane_is_one_face`
+- Oracle: `crates/tectora-core/tests/roof_cases.rs::a_wing_a_few_centimetres_under_the_house_plane_is_never_a_lean_to`
+- Oracle: `crates/tectora-core/tests/departure_cases.rs::a_stepped_roof_is_merged_wherever_the_building_stands`
+- Oracle: `crates/tectora-core/tests/departure_cases.rs::a_low_wing_and_a_wing_in_the_house_plane_keep_the_error_or_are_sound`

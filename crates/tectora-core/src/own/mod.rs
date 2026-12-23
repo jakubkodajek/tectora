@@ -15,6 +15,7 @@ mod gap;
 mod joined;
 mod left_out;
 mod lines;
+mod one_plane;
 mod outlines;
 mod part;
 mod straight;
@@ -30,6 +31,7 @@ pub use gap::Gap;
 use joined::generate_joined;
 pub(crate) use left_out::generate_or_say_why;
 use lines::whole_and_drawn;
+use one_plane::wings_in_the_house_plane;
 pub(crate) use straight::straightened;
 use walls::{PartRoof, generate_part, leans};
 
@@ -84,15 +86,27 @@ pub fn covers(project: &Project) -> Result<(), OwnError> {
 /// The roof of a project the own core covers ([`covers`]).
 pub fn generate_project(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
     covers(project)?;
-    let project = &*straightened(project);
+    let straight = straightened(project);
+    let (mut meant, notices) = wings_in_the_house_plane(&straight);
     // A tower's shaft is cut out like a chimney, and a tower with a
     // problem of its own is no input for the roof (MODEL-019).
-    if project.towers.is_empty() {
-        return generate_without_towers(project);
+    if !meant.towers.is_empty() {
+        let mut p = crate::calc::with_tower_shafts(&meant).into_owned();
+        p.towers.clear();
+        meant = std::borrow::Cow::Owned(p);
     }
-    let mut p = crate::calc::with_tower_shafts(project).into_owned();
-    p.towers.clear();
-    generate_without_towers(&p)
+    let mut geos = generate_without_towers(&meant)?;
+    say(&mut geos, notices);
+    Ok(geos)
+}
+
+/// Gives every building that has its roof the notices about its walls.
+fn say(geos: &mut [RoofGeometry], notices: Vec<(usize, RoofWarning)>) {
+    for (k, notice) in notices {
+        if let Some(g) = geos.get_mut(k).filter(|g| g.error.is_none()) {
+            g.warnings.push(notice);
+        }
+    }
 }
 
 /// The roof of a project without towers (their shafts, if any, among its

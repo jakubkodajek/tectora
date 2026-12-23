@@ -316,13 +316,13 @@ code's, not restated here:
 | --- | --- | --- |
 | gables lowered | failing buildings have gables above all their eaves | `GablesLowered` |
 | dormers left out | each of those dormers alone stops the core | `DormerNotCalculated` |
-| planes merged | stepped or coplanar parallel planes | `MergedPlanes` |
+| planes merged | stepped or coplanar parallel planes (the own core for the same walls: `MODEL-027`) | `MergedPlanes` |
 | wing joined | a low wing is a lean-to against the house wall | `WingJoined` |
 | sweep engine | nothing above applies; without the building's objects | `NotCalculatedByCore` |
 | building left out | one building fails alone; the others keep their roofs | the building's error |
 | building or dormer left out by the own core | proposed with `DEP-006`: the own core refuses it; the others keep the own core's roofs | the building's error `not_covered`; `DormerNotCalculated` |
 | material split | walls in line roofed as one plane keep their own materials | none: areas and lines unchanged |
-| straightening | centimetre-rounded turns of a building the core refuses | none: the unturned roof |
+| straightening | centimetre-rounded turns of a building the core refuses (the own core for every building: `MODEL-026`) | none: the unturned roof |
 | object left out | a chimney's or opening's outline crosses itself (`DEP-007`) | the problem `outline_crosses` |
 
 A new departure needs a rule here and Jakub's or Fable's dated decision.
