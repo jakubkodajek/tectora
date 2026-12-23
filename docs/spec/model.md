@@ -1501,10 +1501,22 @@ The overhangs over one lower roof are laid over it by their eave heights,
 the lowest first. What of a plane comes in under the edge of one goes on
 under the next, higher one where the two pieces share a side: beside a bay
 the house wall may have eaves at two heights, and the bay's plane runs to
-that wall whether the higher overhang has an edge over it or not. It does not
-go on under the overhang of an eave at its own height (within `DRAWN_EPS`),
-which never lies over it; behind that eave's wall line the plane may close the
-overhang of the higher eave, and then it does. (Until
+that wall whether the higher overhang has an edge over it or not. Inside
+the walls it goes on under whatever lies over it there, and so it does in a
+recess that the overhangs close: a plane of an eave at its own height (within
+`DRAWN_EPS`) closes the overhang of the higher eave there. Elsewhere outside
+the walls it goes on only where it is roof at all, as a Front, a Corner or a
+Wrap of its own wall (rule 2) or over a gable, not past the line of another
+wall; and not under a plane that is roof there in the overhang of an eave at
+its own height (rule 1), which never lies over it. A Wrap lies in the overhang
+of the wall it wraps in front of, so what is under it is asked with that wall's
+eave. (Decided 2026-12-23, math review own-core-87, MATH-001 and MATH-002:
+before the bay's north wall of generated roof 3/23/1222 a plane at 3.2 stayed
+under the house's wrap at 3.698 in front of a wall with an eave 4 mm higher,
+0.196 m²; on 2/21/4858 the plane of a bay's north wall went on south of the
+bay's south wall, 0.091 m². Of the 104,000 generated roofs 58 mixed ones
+changed, by up to 1.31 m² (2/21/4842), no house and no plate, and none came in
+or was refused.) (Until
 2026-12-23 each eave height was asked alone, and the part under the higher
 overhang was cut off: 0.36 m² of a bay's plane between eaves 3 mm apart on
 generated roof 3/21/2408, 73.926 m² then and 74.290 now, by hand in the
@@ -2918,6 +2930,8 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_stands_back_for_a_short_wall_whatever_a_defect_at_another_wall_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_goes_on_from_under_one_overhang_to_the_next_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_does_not_go_on_under_the_overhang_of_a_level_eave_in_any_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_does_not_stay_under_the_wrap_of_a_level_eave_outside_the_walls_in_any_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_past_another_walls_line_is_not_carried_on_in_any_pose`
 - Oracle: `crates/tectora-core/src/own/near_level.rs::eaves_less_than_a_centimetre_apart_are_told_in_every_pose`
 - Oracle: `crates/tectora-core/src/own/near_level.rs::a_gable_between_the_eaves_is_told_and_a_rectangle_is_not`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_rectangle_with_four_overhangs_agrees_with_the_definition`

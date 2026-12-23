@@ -7659,3 +7659,127 @@ fn a_plane_does_not_go_on_under_the_overhang_of_a_level_eave_in_any_pose() {
         assert!((got - 2.875 * 2f64.sqrt()).abs() < 1e-6, "{pose}: {got}");
     }
 }
+
+/// MODEL-017, rule 1 outside the walls: a plane does not stay under the
+/// overhang of a level eave there, also where it has come in under a higher
+/// overhang beside it and the point lies behind the wall line of the level
+/// eave (math review own-core-87, MATH-001; generated roof 3/23/1222). Before
+/// the west wall `x = 0` of the house stands a bay `[-0.75, 0] x [6, 7]`; its
+/// north wall `y = 7` has 45 degrees from an eave at 3.0 on `y = 7.5`. North of
+/// it the house's north wall `y = 8` has 30 degrees from an eave at 3.005 on
+/// `y = 8.5`, and round the corner `(0, 8)` its plane is lower than the two of
+/// the west wall there, so it wraps round it.
+///
+/// By hand, over `(-0.25, 7.3)` in front of the bay's north wall: that wall's
+/// plane is at 3.2, the wrap at `3.005 + 1.2 tan 30 = 3.698`, in the overhang of
+/// the west wall with its eave at 3.004, level with 3.0. Two level eaves have one
+/// roof over a point, the upper:
+/// the plane at 3.2 is no surface there. So too over `(-0.1, 7.2)`.
+#[test]
+fn a_plane_does_not_stay_under_the_wrap_of_a_level_eave_outside_the_walls_in_any_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 2.0),
+        (10.0, 8.0),
+        (9.0, 8.0),
+        (9.0, 7.5),
+        (6.0, 7.5),
+        (6.0, 8.0),
+        (0.0, 8.0),
+        (0.0, 7.5),
+        (0.0, 7.0),
+        (-0.75, 7.0),
+        (-0.75, 6.0),
+        (0.0, 6.0),
+    ];
+    let defs = [
+        (eave(30.0, 3.004), 0.0),
+        (eave(45.0, 3.0), 0.8),
+        (eave(45.0, 3.006), 1.0),
+        (gable(), 1.5),
+        (broken(45.0, 2.997, &[(4.197, 70.0)]), 0.8),
+        (eave(45.0, 3.501), 0.3),
+        (eave(45.0, 3.0), 0.0),
+        (eave(45.0, 2.997), 0.8),
+        (eave(30.0, 3.005), 0.5),
+        (eave(60.0, 3.504), 0.5),
+        (eave(45.0, 3.004), 1.0),
+        (eave(45.0, 3.0), 0.5),
+        (eave(60.0, 3.005), 1.0),
+        (eave(60.0, 3.005), 1.5),
+        (eave(60.0, 3.5), 0.5),
+    ];
+    let north = |y: f64| 3.005 + (8.5 - y) * 30f64.to_radians().tan();
+    layers_in_every_pose(
+        &pts,
+        &defs,
+        &[((-0.25, 7.3), &[north(7.3)]), ((-0.1, 7.2), &[north(7.2)])],
+    );
+}
+
+/// MODEL-017, rule 2: a plane that has passed the line of another wall is not
+/// carried on under the overhangs beside it (math review own-core-87, MATH-002;
+/// generated roof 2/21/4858). Before the east wall `x = 8` stands a bay
+/// `[8, 9] x [2, 3]`. The plane of its north wall `y = 3` falls from the south
+/// to its eave at 3.0; south of the bay's own south wall `y = 2` it is no roof:
+/// nothing there is in front of its wall.
+///
+/// By hand, over `(8.1, 1.8)`: in front of the bay's south wall (eave 3.5 on
+/// `y = -0.5`, 30 degrees) at `3.5 + 2.3 tan 30 = 4.828`, and of the house's
+/// east wall (eave 4 on `x = 8.8`) at 4.404. The higher of the two has the lower
+/// eave, so it alone is roof. The north wall's plane would be at 4.559.
+#[test]
+fn a_plane_past_another_walls_line_is_not_carried_on_in_any_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 2.0),
+        (9.0, 2.0),
+        (9.0, 3.0),
+        (8.0, 3.0),
+        (8.0, 6.0),
+        (0.0, 6.0),
+        (0.0, 5.0),
+    ];
+    let defs = [
+        (eave(45.0, 3.5), 0.0),
+        (eave(30.0, 4.0), 0.8),
+        (eave(30.0, 3.5), 2.5),
+        (eave(30.0, 4.0), 0.8),
+        (eave(30.0, 3.0), 1.5),
+        (eave(45.0, 3.5), 1.5),
+        (eave(30.0, 3.0), 1.5),
+        (eave(45.0, 3.5), 0.0),
+        (gable(), 0.0),
+    ];
+    let south = |y: f64| 3.5 + (y + 0.5) * 30f64.to_radians().tan();
+    layers_in_every_pose(
+        &pts,
+        &defs,
+        &[((8.1, 1.8), &[south(1.8)]), ((8.05, 1.7), &[south(1.7)])],
+    );
+}
+
+/// Checks the heights of the roof over plan points, lowest first, in every
+/// pose.
+fn layers_in_every_pose(
+    pts: &[(f64, f64)],
+    defs: &[(Profile, f64)],
+    want: &[((f64, f64), &[f64])],
+) {
+    for (pose, r, f, _) in every_pose_of(pts, defs) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        for &((x, y), heights) in want {
+            let at = f(x, y);
+            let got = heights_over(&r, at.0, at.1);
+            let same = got.len() == heights.len()
+                && got.iter().zip(heights).all(|(g, w)| (g - w).abs() < 1e-6);
+            assert!(
+                same,
+                "{pose}, over ({x}, {y}): {got:?}, by hand {heights:?}"
+            );
+        }
+    }
+}

@@ -24,6 +24,7 @@ use crate::sweep::{EdgeIn, InLine, Node, Strip, Sweep, SweepError, Waiting, swee
 mod assemble;
 mod check;
 mod eaves;
+mod goes_on;
 mod groups;
 mod layers;
 mod outside;
@@ -35,6 +36,7 @@ mod search;
 use assemble::*;
 use check::*;
 use eaves::*;
+use goes_on::*;
 use groups::*;
 use layers::*;
 use overhang_lines::*;

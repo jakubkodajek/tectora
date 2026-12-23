@@ -80,6 +80,7 @@ pub(super) fn roof_of(
         .collect();
     let own_strips = own_strips_of(&groups, &below, &overs);
     let strips = strips_of(&groups, &levels, &overs);
+    let grounds = Grounds::of(&groups)?;
     let c = Layers {
         groups: &groups,
         levels: &levels,
@@ -88,6 +89,7 @@ pub(super) fn roof_of(
         own_strips: &own_strips,
         below: &below,
         keep,
+        grounds: &grounds,
     };
     let mut came_in = CameIn::new();
     for k in 0..levels.len() {
@@ -853,6 +855,7 @@ struct Layers<'a> {
     own_strips: &'a [Vec<(usize, Band, Vec<usize>)>],
     below: &'a Roof,
     keep: &'a [usize],
+    grounds: &'a Grounds<'a>,
 }
 
 /// The overhangs of the `k`-th eave height, into `parts`, and
@@ -876,6 +879,7 @@ fn overhang_layer(
         own_strips,
         below,
         keep,
+        grounds,
     } = *c;
     let m = groups.len();
     let (level, over) = (levels[k], overs[k]);
@@ -997,10 +1001,7 @@ fn overhang_layer(
         &beside,
         own_strips,
         came_in,
-        &|wall| {
-            let g = groups.iter().find(|g| g.lead == wall && g.eave_wall)?;
-            Some((g.profile.first_knot()?, g.a, g.u))
-        },
+        grounds,
         k + 1,
     )?;
     lines.extend(over.lines.iter().map(|l| (k + 1, l.clone())));
