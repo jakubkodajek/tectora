@@ -244,9 +244,18 @@ generated roofs 1 of 20,000 houses (h/2026/2081, 0.08 m² of plan), 1,107 of
 54,000 plates (up to 3.875 m²) and 1 of 30,000 mixed roofs (2/21/3591, 0.2
 m²) are refused for it, the two plates 1/9/1219 (1.171875 m² bare) and
 4/3/1771 (0.05 m²) among them. Out of the scope the roof is given and the
-wall is named (`MODEL-024`): 159 of the 19,884 houses built carry the notice
-(0.80 %, 28 before), 7,418 of 46,602 plates and 6,899 of 20,650 mixed roofs.
-No area changed by it. No captured roof is newly refused.
+wall is named (`MODEL-024`), also where its plane is missing over or under
+another roof: 185 of the 19,939 houses built carry a notice (0.93 %), 4,357 of
+46,782 plates and 7,040 of 20,650 mixed roofs. The missing planes are named only
+where eaves level with planes apart, or pitches apart, are what puts the roof out
+of the scope and the definition leaves nothing else undecided: 54 houses and 286
+mixed roofs are named for them. Largest by hand h/2026/18077 (`0.55 x 2.6` and
+the corner, 1.59 m² of plan), 14495 (`0.45 x 2.15`) and 3028 (`0.5 x 2.25`).
+Open there: the roof itself is still short by what is named; h/2026/10148 lacks
+0.08 m² without a notice, since the definition's roof differs from the sweep's
+inside the walls; and that difference inside (18077: 265.782312 m² by the
+definition, 275.374965 by the sweep) waits for the rule of inside corners of
+the second kind (`MODEL-017`, D2).
 
 **Planes a few cm apart: whether a band this low over a roof is built.** On
 the captured roof R2_0836 the plane of the higher south wall is 1 cm above

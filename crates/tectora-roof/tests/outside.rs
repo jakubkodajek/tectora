@@ -4804,6 +4804,52 @@ fn a_roof_that_lacks_an_overhang_over_a_lower_roof_is_refused_in_every_pose() {
     }
 }
 
+/// h/2026/18077, out of the scope of the definition (eaves level with planes
+/// apart, `MODEL-024`): the walls whose plane the sweep lacks under a higher
+/// overhang are named. Between the low house's east wall `x = 7.1` (eave 1.15,
+/// overhang 1) and the bay's west wall `x = 7.65` (eave 2.55, overhang 1),
+/// `0.55 x 2.6`, the house's own overhang lies under the bay's; the sweep has
+/// only the bay's, and no plan roofed twice.
+#[test]
+fn a_wall_whose_overhang_is_missing_under_a_higher_one_is_named_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (10.1, 0.0),
+        (10.1, 7.55),
+        (9.4, 7.55),
+        (9.4, 10.15),
+        (7.65, 10.15),
+        (7.65, 7.55),
+        (7.1, 7.55),
+        (7.1, 15.25),
+        (0.0, 15.25),
+        (0.0, 7.55),
+    ];
+    let mut input = eaves_but(&pts, (49.0, 2.55, 1.0), &[(7, 1.15, 1.0), (9, 1.15, 1.0)]);
+    for k in [3, 4, 5] {
+        input[k].profile = eave(39.0, 2.55);
+    }
+    for k in [1, 8] {
+        (input[k].profile, input[k].eave_wall, input[k].overhang) = (common::gable(), false, 0.3);
+    }
+    for (pose, w, _) in eight_poses(&input) {
+        let r = tectora_roof::roof(&w).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        assert!(r.under_overhangs.abs() < 1e-9, "{pose}");
+        let named = named_walls(&r);
+        if pose == "drawn" {
+            assert_eq!(named, [5, 6, 7]);
+        }
+        // The bay's west wall, the wall 0.55 between and the low house's wall,
+        // one after the other: the same three walls whatever the pose.
+        let len = |k: usize| (w[k].b - w[k].a).len();
+        let next_to = named.windows(2).all(|x| x[1] == x[0] + 1);
+        assert!(named.len() == 3 && next_to, "{pose}: {named:?}");
+        assert!((len(named[1]) - 0.55).abs() < 1e-9, "{pose}: {named:?}");
+        let ends = len(named[0]) + len(named[2]);
+        assert!((ends - 2.6 - 7.7).abs() < 1e-9, "{pose}: {named:?}");
+    }
+}
+
 /// The roofs over a wall whose own plane is no roof agree with the oracle
 /// outside the walls in every pose: the L, 2/21/5432 and the bay above, and a
 /// house `10.85 x 7.4` with a notch `0.5 x 3.3` in its west side whose north

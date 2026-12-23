@@ -134,6 +134,38 @@ fn missing(full: &Roof, roof: &Roof) -> Result<Vec<usize>, RoofError> {
     Ok(out)
 }
 
+/// The lead walls of the faces that `roof` lacks over or under another one
+/// within the strips of the declared overhangs: a piece of a face of `full`
+/// is missing there, and `full` has more roofs over each other on it. Where
+/// only another plane lies there nothing is lacking.
+fn missing_layers(groups: &[Group], full: &Roof, roof: &Roof) -> Result<Vec<usize>, RoofError> {
+    let (all, there) = (pieces(full)?, pieces(roof)?);
+    let layers = |on: &[(usize, Plane, Poly)], x: &Poly| {
+        crate::work::tick(on.len());
+        on.iter().map(|(_, _, y)| area(&common(x, y))).sum::<f64>()
+    };
+    let mut out = Vec::new();
+    for g in groups.iter().filter(|g| !g.point && g.overhang > POINT_EPS) {
+        let strip = front(g);
+        for (wall, plane, x) in &all {
+            let x = common(x, &strip);
+            if area(&x) <= POINT_EPS_SQ || out.contains(wall) {
+                continue;
+            }
+            let same: Vec<Poly> = there
+                .iter()
+                .filter(|(_, p, _)| one_as_drawn(p, plane))
+                .map(|(_, _, y)| y.clone())
+                .collect();
+            let lacks = |y: &Poly| wide(y) && layers(&all, y) - layers(&there, y) > TWICE_EPS;
+            if uncovered(x, &same).iter().any(lacks) {
+                out.push(*wall);
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Whether `full` roofs more of its plan twice than `roof`, by more than
 /// `TWICE_EPS`: `roof` lacks one of two roofs that lie over each other.
 fn roofs_more_twice(full: &Roof, roof: &Roof) -> bool {
@@ -168,11 +200,21 @@ pub(in crate::roof) fn whole(
     }
 }
 
-/// The sweep's `roof` of a building out of that scope, every wall with a
-/// piece of its declared overhang without roof named (`MODEL-024`).
-pub(in crate::roof) fn named(groups: &[Group], mut roof: Roof) -> Roof {
-    let bare = bare_walls(groups, &roof, |i| mitred_front(groups, i));
-    roof.without_overhang.extend(bare);
+/// The sweep's `roof` of a building out of that scope, every wall named with a
+/// piece of its declared overhang without roof, or whose plane is missing over
+/// or under another roof in a declared overhang (`MODEL-024`). Where the
+/// definition has two roofs over each other is asked only of buildings out of
+/// its scope for the eaves or pitches at an inside corner or a joint
+/// ([`apart_inside`]), and only where it leaves nothing undecided.
+pub(in crate::roof) fn named(groups: &[Group], lead: &[usize], mut roof: Roof) -> Roof {
+    let mut lacks = bare_walls(groups, &roof, |i| mitred_front(groups, i));
+    if apart_inside(groups)
+        && let Ok(full) = roof_direct(groups, lead, Doubt::Refuse)
+    {
+        lacks.extend(missing_layers(groups, &full, &roof).unwrap_or_default());
+    }
+    roof.without_overhang.extend(lacks);
     roof.without_overhang.sort_unstable();
+    roof.without_overhang.dedup();
     roof
 }

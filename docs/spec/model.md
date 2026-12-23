@@ -4273,7 +4273,19 @@ overhang is whole. The commonest
 such piece lies beside a bay shallower than the overhangs beside it: the
 walls move out together, and the bay's side ends where the overhang beside
 it passes the bay's front. Walls in one line with one overhang and one
-profile are one wall and are named together. The value stays the overhang
+profile are one wall and are named together.
+
+A wall is named there too where its plane is missing over or under another roof
+in a declared overhang (decided 2026-12-23, OPEN-008): the definition, asked
+though the roof is out of its scope, has a face of that wall there which the
+roof lacks, and more roofs over each other. It is asked only where the eaves
+level with planes apart, or the pitches apart, at inside corners or joints in
+line are all that puts the roof out of the scope, and where it leaves nothing
+undecided. On h/2026/18077 the overhang of a low house, 0.55 wide and 2.6 long,
+lies under that of the bay beside it and the sweep has only the bay's. The roof
+itself stays the sweep's.
+
+The value stays the overhang
 the wall was given, not the bare plan. The notice is in
 `calc`'s answer and in the app in cs, sk, en and de.
 Open: that a dormer's wall is named has no oracle (no dormer whose wall is taken without its overhang has been
@@ -4287,6 +4299,7 @@ alone, before the buildings are joined.
 - Oracle: `crates/tectora-core/src/own/tests.rs::left_out_names_every_wall_of_the_group_of_a_lead`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_half_hip_above_the_roof_from_the_definition_keeps_its_overhang`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_wall_with_a_bare_piece_of_overhang_out_of_the_scope_is_named_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_wall_whose_overhang_is_missing_under_a_higher_one_is_named_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_overhang_that_ends_on_a_neighbours_level_eave_line_is_whole`
 - Oracle: `crates/tectora-roof/tests/outside.rs::every_built_roof_covers_each_declared_overhang_or_names_the_wall`
 
