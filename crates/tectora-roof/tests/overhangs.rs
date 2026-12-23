@@ -7417,3 +7417,84 @@ fn a_line_that_rises_five_per_cent_is_a_hip_and_just_below_a_ridge_in_every_pose
         }
     }
 }
+
+/// Two eaves at height 0 whose walls run `t` apart, the south one along `x`,
+/// with planes at `p` and `q` degrees, gables at `x = 0` and `x = 20`
+/// (`MODEL-010`). The planes meet where the distances from the two walls are
+/// as `tan q` to `tan p`: a line at `φ` to the south wall with `tan φ = tan q
+/// sin t / (tan p + tan q cos t)`, and `t - φ` to the north one. It is a ridge
+/// while both are below `asin 0.05`, whatever the pitch: at 60 degrees it then
+/// rises up to 8.7 %. Its plan is `20 / cos φ`, its rise `tan p sin φ` of that.
+#[test]
+fn a_ridge_runs_along_both_its_walls_whatever_the_pitch_in_every_pose() {
+    let limit = f64::asin(0.05);
+    let near = 1e-5;
+    let mut cases = Vec::new();
+    for pitch in [5.0, 20.0, 60.0] {
+        cases.push((pitch, pitch, 2.0 * (limit - near), true));
+        cases.push((pitch, pitch, 2.0 * (limit + near), false));
+    }
+    // Nearer to the wall with the steeper plane: at 3.5 degrees it is 2.62
+    // off the other, at 4 it is 3.0, though 1.0 off the steeper one's.
+    cases.push((30.0, 60.0, 3.5f64.to_radians(), true));
+    cases.push((30.0, 60.0, 4.0f64.to_radians(), false));
+    cases.push((60.0, 30.0, 4.0f64.to_radians(), false));
+    for (p, q, t, ridge) in cases {
+        let (tp, tq) = (tan(p), tan(q));
+        let phi = (tq * t.sin() / (tp + tq * t.cos())).atan();
+        let grade = tp * phi.sin();
+        let len = 20.0 / phi.cos() * (1.0 + grade * grade).sqrt();
+        let pts = [
+            (0.0, 0.0),
+            (20.0, 0.0),
+            (20.0, 10.0 + 20.0 * t.tan()),
+            (0.0, 10.0),
+        ];
+        let defs = [
+            (eave(p, 0.0), 0.0),
+            (gable(), 0.0),
+            (eave(q, 0.0), 0.0),
+            (gable(), 0.0),
+        ];
+        for (pose, r, _, _) in every_pose_of(&pts, &defs) {
+            let name = format!("{p} and {q} degrees, {t} apart, {pose}");
+            let r = r.unwrap_or_else(|e| panic!("{name}: {e:?}"));
+            let want = if ridge { [len, 0.0] } else { [0.0, len] };
+            for (got, want) in [r.length(Ridge), r.length(Hip)].iter().zip(want) {
+                assert!((got - want).abs() <= 1e-6, "{name}: {got}, not {want}");
+            }
+        }
+    }
+}
+
+/// An L house, `12 x 6` with a wing `4 x 4` on its north, one pitch and one
+/// eave height, no overhang (`MODEL-010`). The ridges are 6 (`y = 3`) and 4
+/// (`x = 2`), and from the lower one's end `(2, 4)` a hip goes up to the higher
+/// one's at `(3, 3)`, square in plan between the west and the north eave as
+/// every other. The hips are 3, 3, 3, 2, 2 and 1 along `x`, 14, the valley 2,
+/// each `√(2 + tan² p)` long for one of these: at 3 degrees hips 19.8126. A
+/// hip that rises less than 5 %, as all of them do below 4.05 degrees, is a hip.
+#[test]
+fn an_l_house_has_the_same_hips_and_ridges_at_every_pitch() {
+    let pts = [
+        (0.0, 0.0),
+        (12.0, 0.0),
+        (12.0, 6.0),
+        (4.0, 6.0),
+        (4.0, 10.0),
+        (0.0, 10.0),
+    ];
+    for pitch in [3.0, 4.0, 5.0, 30.0] {
+        let per = (2.0 + tan(pitch) * tan(pitch)).sqrt();
+        for (pose, r, _, _) in every_pose_of(&pts, &vec![(eave(pitch, 3.0), 0.0); 6]) {
+            let r = r.unwrap_or_else(|e| panic!("{pitch}, {pose}: {e:?}"));
+            for (kind, want) in [(Hip, 14.0 * per), (Valley, 2.0 * per), (Ridge, 10.0)] {
+                let got = r.length(kind);
+                assert!(
+                    (got - want).abs() <= 1e-6,
+                    "{pitch}, {pose}: {kind:?} {got}, by hand {want}"
+                );
+            }
+        }
+    }
+}

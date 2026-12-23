@@ -112,12 +112,12 @@ pub const FLAT_RISE: f64 = 5e-3;
 /// See `FLAT_RISE`.
 pub(crate) const FLAT_GRADE: f64 = 1e-2;
 /// A convex line between two planes whose eave walls do not meet at a corner
-/// is a ridge where it rises by less than this of its plan length
-/// (`MODEL-010`).
-pub(crate) const RIDGE_GRADE: f64 = 5e-2;
-/// How far below `RIDGE_GRADE` a line's grade has to be, for the rounding
-/// that differs from pose to pose: a line that rises 5 % is a hip in each.
-pub(crate) const RIDGE_GRADE_SLACK: f64 = 1e-6;
+/// is a ridge where it runs along both walls in plan: the sine of its angle
+/// to each is less than this (`MODEL-010`), 2.87 degrees.
+pub(crate) const RIDGE_TURN: f64 = 5e-2;
+/// How far below `RIDGE_TURN` that sine has to be, for the rounding that
+/// differs from pose to pose: a line at the limit is a hip in each.
+pub(crate) const RIDGE_TURN_SLACK: f64 = 1e-6;
 /// Two planes meet along a side only where their difference in height
 /// changes by no more than this per metre of the side, with `SURFACE_EPS`:
 /// on a short stretch two planes that cross are near each other all along

@@ -2,7 +2,8 @@
 //! choice, the first that passes its checks (MODEL-017).
 
 use super::*;
-use crate::predicates::{FIGURE_EPS, RIDGE_GRADE, RIDGE_GRADE_SLACK};
+use crate::predicates::{FIGURE_EPS, RIDGE_TURN, RIDGE_TURN_SLACK};
+use std::collections::BTreeMap;
 
 /// The roof from the definition of `MODEL-017` where it is in scope
 /// (`outside::direct_scope`) or closes a recess over a lower roof, otherwise
@@ -25,23 +26,28 @@ pub(super) fn answered_from(walls: &[Wall]) -> Result<Roof, RoofError> {
 }
 
 /// Names a convex line between two planes whose eave walls do not meet at a
-/// corner a ridge also where it slopes, by less than `RIDGE_GRADE` of its
-/// plan length (`MODEL-010`).
+/// corner a ridge also where it slopes, if it runs along both walls in plan,
+/// within `RIDGE_TURN` (`MODEL-010`).
 fn sloping_ridges(groups: &[Group], roof: &mut Roof) {
     let walls: Vec<&Group> = groups.iter().filter(|g| !g.point).collect();
     let label = |g: &Group| roof.lead.get(g.lead).copied().unwrap_or(g.lead);
     let mut corners: Vec<(usize, usize)> = Vec::new();
+    let mut along = BTreeMap::new();
     for (k, g) in walls.iter().enumerate() {
         let (a, b) = (label(g), label(walls[(k + 1) % walls.len()]));
         corners.push((a.min(b), a.max(b)));
+        along.entry(a).or_insert(g.u);
     }
     for l in &mut roof.lines {
         let (LineKind::Hip, [Some(a), Some(b)]) = (l.kind, l.walls) else {
             continue;
         };
-        let run = (l.b[0] - l.a[0]).hypot(l.b[1] - l.a[1]);
-        let low = (l.b[2] - l.a[2]).abs() < (RIDGE_GRADE - RIDGE_GRADE_SLACK) * run;
-        if low && !corners.contains(&(a.min(b), a.max(b))) {
+        let d = V2::new(l.b[0] - l.a[0], l.b[1] - l.a[1]);
+        let beside = |wall: usize| {
+            let turn = |u: &V2| u.cross(d).abs() < (RIDGE_TURN - RIDGE_TURN_SLACK) * d.len();
+            along.get(&wall).is_some_and(turn)
+        };
+        if beside(a) && beside(b) && !corners.contains(&(a.min(b), a.max(b))) {
             l.kind = LineKind::Ridge;
         }
     }
