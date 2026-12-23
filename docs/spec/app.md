@@ -75,6 +75,7 @@ memory too. A polygon that a cut adds and the calculation holds on to counts
 - Oracle: `crates/tectora-core/tests/own_bound.rs::no_degenerate_input_panics_the_own_core`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::an_estate_of_large_buildings_is_held_in_bounded_memory`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::a_comb_of_long_buildings_is_held_in_bounded_memory`
+- Oracle: `crates/tectora-roof/src/geom/poly.rs::the_pieces_of_a_cut_are_counted_as_held`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::walls_a_hair_off_one_line_take_no_more_work_than_a_roof`
 - Oracle: `crates/tectora-roof/src/geom/poly.rs::a_strip_thinner_than_a_point_is_not_doubled_by_the_cuts_along_it`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::many_sided_dormers_on_each_other_stop_at_the_bound`

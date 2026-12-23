@@ -611,6 +611,28 @@ mod tests {
         assert!(left.is_empty(), "{} pieces", left.len());
     }
 
+    thread_local! {
+        static STEPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
+
+    /// Every piece a cut leaves is counted as held, 128 steps for its some 200
+    /// bytes (INP-004): a square with a square cut out of its middle is four
+    /// pieces. Without them the cut is a few steps for each of its corners.
+    #[test]
+    fn the_pieces_of_a_cut_are_counted_as_held() {
+        let square = |from: f64, to: f64| -> Poly {
+            let at = [(from, from), (to, from), (to, to), (from, to)];
+            at.map(|(x, y)| (V2::new(x, y), Tag::Inner)).to_vec()
+        };
+        let (whole, middle) = (square(0.0, 3.0), square(1.0, 2.0));
+        STEPS.with(|s| s.set(0));
+        let charge = |n: u64| STEPS.with(|s| s.set(s.get() + n));
+        let pieces = crate::work::metered(charge, || without(&whole, &middle));
+        assert_eq!(pieces.len(), 4);
+        let steps = STEPS.with(std::cell::Cell::get);
+        assert!(steps >= 128 * 4, "{steps} steps");
+    }
+
     /// `against` with the box test skipping nothing.
     fn against_unfiltered(pieces: &[Poly], a: V2, b: V2) -> Vec<(V2, V2)> {
         let all = [
@@ -665,7 +687,10 @@ mod tests {
     /// Cutting by one side after the other gives, bit for bit, what cutting
     /// a copy by every side gives: triangles against triangles and bands
     /// that share corners, sides and lines with them, up to and past
-    /// `POINT_EPS`.
+    /// `POINT_EPS`. And nothing is lost or counted twice by it: what is cut
+    /// away and what is common are as large as the whole, but for a strip
+    /// `POINT_EPS` high along each of the cuts, none longer than the polygon
+    /// is round.
     #[test]
     fn a_side_that_cuts_nothing_changes_nothing() {
         let plain_common = |a: &Poly, b: &Poly| -> Poly {
@@ -744,9 +769,17 @@ mod tests {
             }
             let want = plain_common(&a, &b);
             assert_eq!(common(&a, &b), want, "case {case}");
-            assert_eq!(without(&a, &b), plain_without(&a, &b), "case {case}");
+            let left = without(&a, &b);
+            assert_eq!(left, plain_without(&a, &b), "case {case}");
+            let round = |p: &Poly| -> f64 {
+                let sides = p.iter().zip(p.iter().cycle().skip(1));
+                sides.map(|((q, _), (r, _))| (*r - *q).len()).sum()
+            };
+            let lost = area(&a) - area(&want) - left.iter().map(area).sum::<f64>();
+            let within = POINT_EPS * round(&a) * b.len() as f64;
+            assert!(lost.abs() <= within, "case {case}: {lost} m² lost");
             met += usize::from(!want.is_empty());
-            cut += usize::from(without(&a, &b).len() > 1);
+            cut += usize::from(left.len() > 1);
         }
         assert!(met > 5_000 && cut > 5_000, "{met} met, {cut} cut");
     }
