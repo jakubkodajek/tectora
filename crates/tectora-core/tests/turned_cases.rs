@@ -609,6 +609,47 @@ fn only_a_wall_longer_than_rounding_makes_it_is_a_house_wall() {
     });
 }
 
+/// The wall area is that of the walls up to the roof, however the house is
+/// turned: the walls stand 0.5 m behind an eave at 5 m under 40 degrees, so
+/// they are `h = 5 + 0.5 tan 40` high, the two gables of 5 m rise 2.5 m of
+/// plan higher to the ridge, and a wing's walls start at `2 + 0.5 tan 40`:
+/// its front of 5 m, and its two sides, which rise over its 2.5 m of depth.
+/// The house with one wing has 15 m of back and 10 m of front, the one with
+/// two 20 and 10 m. Turned by 0.3 to 1.1 degrees the first had 254.87 m² for
+/// 229.61, and rounded the second had the half metre of a wing's sides under
+/// the house's overhang twice (291.36 for 286.15), by which of the pieces of
+/// its front came out the longest.
+#[test]
+fn the_wall_area_of_a_turned_house_is_that_of_the_house() {
+    let tan = 40f64.to_radians().tan();
+    let (high, low) = (5.0 + 0.5 * tan, 2.0 + 0.5 * tan);
+    let gables = 2.0 * 5.0 * (high + 2.5 * tan / 2.0);
+    let wing = 5.0 * low + 2.0 * 2.5 * (low + 2.5 * tan / 2.0);
+    let one = (jakub_t(2.0), 25.0, 1.0);
+    let two = (two_wings(2.0, Side::Gable), 30.0, 2.0);
+    let area = |p: &Project| tectora_core::calc::wall_area_with(p, Engine::Own);
+    for (house, long, wings) in [one, two] {
+        let want = long * high + gables + wings * wing;
+        let drawn = area(&house).unwrap();
+        assert!((drawn - want).abs() < 1e-6, "{drawn} for {want}");
+        // The walls as they stand in plan, and how many.
+        let (all, walls) = (long + 10.0 + 10.0 * wings, 4.0 + 4.0 * wings);
+        for k in 1..4 * TURNS {
+            let deg = f64::from(k) / 10.0;
+            for per in [1e12, 1000.0, 100.0] {
+                let got = area(&on_the_grid(&house, deg, per)).unwrap();
+                // Rounding makes each wall longer by up to 2 r, times its
+                // height of up to `high + 2.5 tan 40`, and puts the planes
+                // over all of them up or down by 2 r tan 40.
+                let r = SQRT_2 / 2.0 / per;
+                let within = 2.0 * r * (walls * (high + 2.5 * tan) + all * tan) + 1e-6;
+                let what = format!("{wings} wings, {deg} at 1/{per}: {got} for {want}");
+                assert!((got - want).abs() <= within, "{what}");
+            }
+        }
+    }
+}
+
 /// The notice of a wing in the house's plane (MODEL-027) names the front
 /// wall and the house wall that comes first after it, counter-clockwise: the
 /// one to the right of the wing seen from outside, by whatever corner the

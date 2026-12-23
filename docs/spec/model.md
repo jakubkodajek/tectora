@@ -540,6 +540,15 @@ than its grid, turned back by the exact angle, mirrored or drawn from
 another corner, it gives the same figures. What it is rounded to is read
 from its walls relative to each other (`MODEL-026`), not from where it lies.
 
+The wall area is the figures' too: the stretches of a wall under the roof are
+put in order along the wall. The port's wall stage puts them in order by x and
+only then by y, a centimetre being nothing, and mixes them up on a wall a
+degree or less off the y axis (254.87 m² for 229.61 in the test house). A
+wall without a face of its own (a gable) stands under the lowest face that
+covers it whole, whatever other face covers a part of it; the port takes the
+faces in their order until one covers it whole, and which wall's face comes
+first may change with a millimetre. The port keeps both.
+
 - Status: enforced
 - Kind: metamorphic
 - Source: first principles (a roof is a rigid body); Segura et al., "A Survey on Metamorphic Testing"; orchestrator decision 2026-12-19 (scaling holds when no drawn difference crosses a tolerance)
@@ -559,6 +568,7 @@ from its walls relative to each other (`MODEL-026`), not from where it lies.
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_wing_in_the_house_plane_turned_and_rounded_keeps_its_roof`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::two_low_hipped_wings_turned_and_rounded_keep_their_roof`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_hipped_house_turned_and_rounded_keeps_its_roof`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::the_wall_area_of_a_turned_house_is_that_of_the_house`
 - Oracle: `crates/tectora-core/tests/departure_cases.rs::a_departed_roof_does_not_depend_on_where_the_building_stands`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_hip_that_ends_a_hair_off_the_wall_line_leaves_no_line_in_the_plane_above`
 

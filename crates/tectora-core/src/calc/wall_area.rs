@@ -46,7 +46,7 @@ pub fn wall_area_with(project: &Project, engine: Engine) -> Option<f64> {
             let one = without_objects(&only_part(&clean, k));
             let geos = crate::own::generate_or_say_why(&one);
             let roof = geos.first().filter(|g| g.error.is_none())?;
-            total += wall_area_under(&one.parts[0], roof)?;
+            total += wall_area_under(&one.parts[0], roof, Engine::Own)?;
         }
         return total.is_finite().then_some(total);
     }
@@ -70,10 +70,73 @@ fn port_wall_area_alone(one: &Project) -> Option<f64> {
         Ok(a) => Some(a),
         Err(crate::engine::Failure::Dacad(e)) => {
             let geo = depart(one, e.kind)?;
-            wall_area_under(&one.parts[0], &geo)
+            wall_area_under(&one.parts[0], &geo, Engine::Port)
         }
         Err(crate::engine::Failure::Ours(_)) => None,
     }
+}
+
+/// The wall stage's point tolerance, m.
+const T: f64 = 0.01;
+
+/// Whether two points are one to the wall stage.
+fn eq2(p: Point2, q: Point2) -> bool {
+    (p.x - q.x).abs() < T && (p.y - q.y).abs() < T
+}
+
+/// The wall line from `a` to `b` against the outline `poly` of a face: the
+/// line's ends (flags 1 and 2) and where the lines of the outline's sides
+/// cross it (flag 0), in order. An end stays before a crossing at one place
+/// with it.
+///
+/// The port's figures have the wall stage's order: by x, and by y where x is
+/// one to [`T`]. On a wall a degree or less off the y axis points far apart
+/// along it can have one x, and it mixes them up. The own core's is the order
+/// along the wall, which no turn of the building changes (`MODEL-012`).
+fn crossings((a, b): (Point2, Point2), poly: &[Point2], engine: Engine) -> Vec<(Point2, u8)> {
+    let mut out = vec![(a, 1u8), (b, 2u8)];
+    let m = poly.len();
+    for i in 0..m {
+        let (c, d) = (poly[i], poly[(i + 1) % m]);
+        let den = (d.x - c.x) * (b.y - a.y) - (d.y - c.y) * (b.x - a.x);
+        if den.abs() < 1e-9 {
+            continue;
+        }
+        let t = ((a.x - c.x) * (b.y - a.y) - (a.y - c.y) * (b.x - a.x)) / den;
+        let o = Point2::new(c.x + (d.x - c.x) * t, c.y + (d.y - c.y) * t);
+        let within = o.x >= c.x.min(d.x) - T
+            && o.x <= c.x.max(d.x) + T
+            && o.y >= c.y.min(d.y) - T
+            && o.y <= c.y.max(d.y) + T;
+        if within && !out.iter().any(|&(q, f)| f == 0 && eq2(o, q)) {
+            out.push((o, 0));
+        }
+    }
+    // The wall stage sorts in bubble passes.
+    let mut sort = |after: &dyn Fn(Point2, Point2) -> bool| {
+        let mut swapped = true;
+        while swapped {
+            swapped = false;
+            for i in 0..out.len() - 1 {
+                if after(out[i].0, out[i + 1].0) {
+                    out.swap(i, i + 1);
+                    swapped = true;
+                }
+            }
+        }
+    };
+    match engine {
+        Engine::Port => {
+            sort(&|p, q| q.x < p.x - T);
+            sort(&|p, q| (q.x - p.x).abs() < T && q.y < p.y - T);
+        }
+        Engine::Own => {
+            let len = a.distance(b).max(f64::MIN_POSITIVE);
+            let (ux, uy) = ((b.x - a.x) / len, (b.y - a.y) / len);
+            sort(&|p, q| (q.x - p.x) * ux + (q.y - p.y) * uy < -T);
+        }
+    }
+    out
 }
 
 /// The area of the walls of `part` (counter-clockwise) from the ground up
@@ -92,11 +155,17 @@ fn port_wall_area_alone(one: &Project) -> Option<f64> {
 ///
 /// Equal to the wall stage's area within 1e-3 m² on the catalogue roofs
 /// (test `the_measured_wall_area_is_the_wall_stages`).
-pub(crate) fn wall_area_under(part: &RoofPart, geo: &RoofGeometry) -> Option<f64> {
+///
+/// `engine` is whose roof it is. The port's stays as the wall stage measures
+/// it. Under the own core's nothing depends on the pose of the building nor on
+/// the order of the faces (`MODEL-012`): the stretches follow each other along
+/// the wall ([`crossings`]), and in step 3 a face that covers the wall whole
+/// goes before those that cover a part of it, the lowest first (a house's
+/// overhang reaches over half a metre of a wing's side wall, which stands
+/// under the wing's own roof).
+pub(crate) fn wall_area_under(part: &RoofPart, geo: &RoofGeometry, engine: Engine) -> Option<f64> {
     use crate::planar::Plane;
     type P3 = [f64; 3];
-    /// The wall stage's point tolerance, m.
-    const T: f64 = 0.01;
     /// Its tolerance for matching outlines, m.
     const T25: f64 = 0.025;
     let pts = part.outline();
@@ -107,56 +176,8 @@ pub(crate) fn wall_area_under(part: &RoofPart, geo: &RoofGeometry) -> Option<f64
         .filter(|f| f.edge < n && f.pitch_deg < 89.9 && f.polygon.len() >= 3)
         .map(|f| (f.edge, plan(f), Plane::of(f)))
         .collect();
-    let eq2 = |p: Point2, q: Point2| (p.x - q.x).abs() < T && (p.y - q.y).abs() < T;
     let eq3 = |p: P3, q: P3, t: f64| (0..3).all(|k| (p[k] - q[k]).abs() < t);
-    // The crossing list of wall `k` against face `j`: the wall's ends
-    // (flags 1 and 2) and where the lines of the face's sides cross the
-    // wall's line (flag 0), sorted by x, then y.
-    let collect = |(a, b): (Point2, Point2), j: usize| -> Vec<(Point2, u8)> {
-        let mut out = vec![(a, 1u8), (b, 2u8)];
-        let poly = &faces[j].1;
-        let m = poly.len();
-        for i in 0..m {
-            let (c, d) = (poly[i], poly[(i + 1) % m]);
-            let den = (d.x - c.x) * (b.y - a.y) - (d.y - c.y) * (b.x - a.x);
-            if den.abs() < 1e-9 {
-                continue;
-            }
-            let t = ((a.x - c.x) * (b.y - a.y) - (a.y - c.y) * (b.x - a.x)) / den;
-            let o = Point2::new(c.x + (d.x - c.x) * t, c.y + (d.y - c.y) * t);
-            let within = o.x >= c.x.min(d.x) - T
-                && o.x <= c.x.max(d.x) + T
-                && o.y >= c.y.min(d.y) - T
-                && o.y <= c.y.max(d.y) + T;
-            if within && !out.iter().any(|&(q, f)| f == 0 && eq2(o, q)) {
-                out.push((o, 0));
-            }
-        }
-        // The wall stage's two bubble passes (by x, then by y among equal
-        // x), which keep the wall's ends before a crossing at one place.
-        let m = out.len();
-        let mut swapped = true;
-        while swapped {
-            swapped = false;
-            for i in 0..m - 1 {
-                if out[i + 1].0.x < out[i].0.x - T {
-                    out.swap(i, i + 1);
-                    swapped = true;
-                }
-            }
-        }
-        swapped = true;
-        while swapped {
-            swapped = false;
-            for i in 0..m - 1 {
-                if (out[i + 1].0.x - out[i].0.x).abs() < T && out[i + 1].0.y < out[i].0.y - T {
-                    out.swap(i, i + 1);
-                    swapped = true;
-                }
-            }
-        }
-        out
-    };
+    let collect = |line: (Point2, Point2), j: usize| crossings(line, &faces[j].1, engine);
     let on_or_in =
         |poly: &[Point2], p: Point2| inside(poly, p) || crate::planar::near_boundary(poly, p, T);
     // Walks wall `k`'s list against face `j`, adding the stretches inside
@@ -345,6 +366,20 @@ pub(crate) fn wall_area_under(part: &RoofPart, geo: &RoofGeometry) -> Option<f64
         }
     }
     for it in items.iter_mut().filter(|it| !it.ok) {
+        if engine == Engine::Own {
+            let whole = (0..faces.len())
+                .filter(|&j| it.own != Some(j))
+                .filter_map(|j| {
+                    let (list, mut segs) = (collect(it.line, j), Vec::new());
+                    let covers = list.len() != 2 && walk(&mut segs, j, &list) && !segs.is_empty();
+                    let high = |s: &[(P3, P3)]| s.iter().map(|(p, q)| p[2] + q[2]).sum::<f64>();
+                    covers.then(|| (high(&segs) / segs.len() as f64, segs))
+                });
+            if let Some((_, segs)) = whole.min_by(|a, b| a.0.total_cmp(&b.0)) {
+                it.segs.extend(segs);
+                continue;
+            }
+        }
         for j in 0..faces.len() {
             if it.own == Some(j) {
                 continue;
@@ -389,5 +424,5 @@ pub(crate) fn wall_area_under(part: &RoofPart, geo: &RoofGeometry) -> Option<f64
 #[doc(hidden)]
 pub fn measured_wall_area(project: &Project) -> Option<f64> {
     let geos = generate_project(project);
-    wall_area_under(project.parts.first()?, geos.first()?)
+    wall_area_under(project.parts.first()?, geos.first()?, Engine::Port)
 }
