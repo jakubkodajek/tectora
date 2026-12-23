@@ -1835,8 +1835,9 @@ fn a_long_comb_from_the_definition_needs_about_the_sweeps_work() {
 /// stops as soon as it knows that: at a crossing in front of a gable, a band
 /// beside a valley or a piece left bare it takes fewer steps than the
 /// tentative roof built for tests, whose failure can then stand in for no
-/// reason. And one work meter runs over both constructions: the steps of
-/// `roof` are those of the definition and of the sweep together.
+/// reason. And one work meter runs over both constructions and over the
+/// check that the sweep's roof is whole: the steps of `roof` are those of
+/// the three together, and the check takes some of its own.
 #[test]
 fn an_undecided_roof_stops_the_definition_and_both_constructions_are_metered() {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -1872,11 +1873,17 @@ fn an_undecided_roof_stops_the_definition_and_both_constructions_are_metered() {
         let (held, direct) = steps(&|| roof_with(input, Path::Direct).is_ok());
         let (built, tentative) = steps(&|| roof_with(input, Path::Undecided).is_ok());
         let (_, sweep) = steps(&|| roof_with(input, Path::Sweep).is_ok());
-        let (_, both) = steps(&|| tectora_roof::roof(input).is_ok());
+        let (_, whole) = steps(&|| roof_with(input, Path::SweepWhole).is_ok());
+        let (_, all) = steps(&|| tectora_roof::roof(input).is_ok());
         assert!(!held && built, "{name}");
         assert!(direct < tentative, "{name}: {direct} of {tentative}");
         assert!(direct > 0 && sweep > 0, "{name}: {direct}, {sweep}");
-        assert_eq!(both, direct + sweep, "{name}");
+        // The sweep's roof with its check, asked alone, asks once more
+        // whether the roof is in the scope.
+        let (_, scope) = steps(&|| tectora_roof::testing::outside_out_of_scope(input).is_ok());
+        assert!(whole > sweep + scope, "{name}: {whole}, {sweep}, {scope}");
+        let check = whole - sweep - scope;
+        assert_eq!(all, direct + sweep + check, "{name}");
     }
 }
 
