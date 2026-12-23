@@ -5415,10 +5415,40 @@ fn a_plate_with_a_notch_whose_sides_come_in_at_one_point_is_one_roof_in_every_po
 /// bay `[3, 4] x [8, 8.75]` in the north and a notch `[0, 1.5] x [5, 7]`
 /// in the west, twenty walls with overhangs from 0 to 3. Which wall is
 /// drawn first must not decide the roof (MODEL-017, one result in every
-/// pose): the sweep starts from a wall fixed by the outline itself. Before,
-/// it was built (118.4457) from two of the twenty drawn starts and refused
-/// from the others; it is now refused by name in every pose, as from the
-/// drawn start.
+/// pose). Before, it was built (118.4457) from two of the twenty drawn starts
+/// and refused from the others, later refused from all; now every pose gives
+/// the one roof of the definition.
+///
+/// Area: the plan of the eave outline, in strips along x: `y` -0.4 to 1: 9.4
+/// x 1.4; to 4: 7.9 x 3; to 5: 6.4; to 6: 7.4; to 11: 35 without `[4, 5] x
+/// [10.25, 11]` and `[3, 4] x [9.5, 11]`: 83.41. Twice: in the notch the
+/// south side over `[0, 0.5] x [5, 6]` (0.5) and it and the back over `x` 0.5
+/// to 1.5 up to `y = 5.5 + x` (1.5); at the north bay its west side over the
+/// house's north overhang, `x` 2.75 to 3, `y` from `11 - x` to 9.5
+/// (0.34375), and its east side, `x` 4 to 5.5, `y` from `4 + x` to 9.5
+/// (1.125): 3.46875. All at 45 degrees: `86.87875·√2 = 122.8651`.
+///
+/// Lines, every plane being 6 at its wall line and rising 1 per metre, the
+/// plans of the sloping ones read off where two planes are equal. Eave:
+/// south 6.8 (up to `x = 6.4`, where the low overhang of 3 takes over with
+/// 1.4), then along the outline 1, 2 (bay east), 0.5, 0.5 and 1 (bay sides
+/// and the wall north of it), 4, 2, 1, 0.75 (bay west), 2 (bay north), 3, 1
+/// (`x = 0`, `y` 7 to 8), 0.4, 5.8: 33.15. Hip along x: east bay 1 + 1,
+/// north-east corner 2, north bay 1.25 + 0.75, north-west 0.5, the notch's
+/// north corner 0.5, the south-west corner 2.9 twice, the south eave with the
+/// low overhang 1.4, and up to the ridges 1.5 + 1.25 + 1.5 + 0.25 + 0.25:
+/// 18.95. Valley along x: east bay 1 + 1, north bay 1.5 + 0.75 and 0.5 over
+/// the overhang, notch 1.5 + 3.25: 9.5; and the level one where the notch's
+/// south eave at 5 lies on its north side's plane, 0.5. Ridge: bays 0.5 and
+/// 0.75, the arm between notch and north eave 1.5, the house `x = 3.75` from
+/// 2.75 to 5.75 and `y = 2.5` from 2.5 to 3.5: 6.75.
+///
+/// Along walls, slopes 1.5 each at the north bay's sides and east at `y =
+/// 2`, 2 at the notch's back and 1 at `x = 0`: `7.5·√2`, and level 1.5 at the
+/// notch's south wall. Verges (their plan), left: east bay 1, east 1, north
+/// overhang 2 and 1.5, notch 1, low south overhang 2.6: 9.1; right: east bay
+/// 1, north overhang 0.75 and 3, the short wall beside the bay 0.75, the bay
+/// 0.75 and 0.5, notch 0.6, low overhang 1.5: 8.85.
 #[test]
 fn the_wall_drawn_first_does_not_decide_the_roof() {
     let pts = [
@@ -5447,11 +5477,28 @@ fn the_wall_drawn_first_does_not_decide_the_roof() {
         0.4, 0.4, 3.0, 1.5, 0.0, 1.0, 0.0, 0.0, 1.0, 3.0, 2.25, 1.5, 0.75, 0.25, 3.0, 0.0, 2.25,
         1.0, 1.0, 0.4,
     ];
-    let name = "the overhang of a higher eave has no plane";
-    for (pose, r, _, _) in every_pose(&pts, &over) {
-        match r {
-            Err(tectora_roof::RoofError::NotCovered(s)) if s.text() == name => {}
-            other => panic!("{pose}: {:?}", other.map(|r| r.area())),
+    let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
+    let close = |what: String, got: f64, want: f64| {
+        assert!((got - want).abs() <= 1e-6, "{what}: {got}, not {want}");
+    };
+    for (pose, r, _, mirrored) in every_pose(&pts, &over) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let (left, right) = if mirrored { (8.85, 9.1) } else { (9.1, 8.85) };
+        let want = [
+            (Eave, 33.15),
+            (Hip, 18.95 * r3),
+            (Valley, 9.5 * r3 + 0.5),
+            (Ridge, 6.75),
+            (WallValley, 7.5 * r2 + 1.5),
+            (VergeLeft, left * r2),
+            (VergeRight, right * r2),
+            (VergeOblique, 0.0),
+            (Break, 0.0),
+        ];
+        close(format!("{pose}: area"), r.area(), 86.87875 * r2);
+        close(format!("{pose}: twice"), r.under_overhangs, 3.46875);
+        for (kind, len) in want {
+            close(format!("{pose}: {kind:?}"), r.length(kind), len);
         }
     }
 }
