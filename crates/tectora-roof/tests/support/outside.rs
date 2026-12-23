@@ -141,6 +141,20 @@ pub fn one(a: &W, b: &W) -> bool {
         .all(|&d| (a.z(pt(d)) - b.z(pt(d))).abs() <= 1e-6)
 }
 
+/// Whether the planes of walls a and b, in one line or not, are one plane in
+/// space where both lie.
+fn one_plane(a: &W, b: &W) -> bool {
+    if a.gable || b.gable || a.n.0 * b.n.0 + a.n.1 * b.n.1 < 0.999999 {
+        return false;
+    }
+    // From the further inside of the two lines on.
+    let from = (-b.d(a.a)).max(0.0);
+    [0.0, 1.0, 5.0].iter().all(|&d| {
+        let p = (a.a.0 - a.n.0 * (from + d), a.a.1 - a.n.1 * (from + d));
+        (a.z(p) - b.z(p)).abs() <= TZ
+    })
+}
+
 /// From wall i toward its `end` (0 start, 1 end) along the walls of its run
 /// in line with it: the walls passed (i first) and the neighbour round the
 /// outside corner there, if the run ends in one.
@@ -340,7 +354,7 @@ fn passes(ws: &[W], j: usize, i: usize, s: f64) -> bool {
 /// roof (`MODEL-017`): just inside the lines of the walls of its run `grp`
 /// the walls' roof has another plane everywhere (every 1 cm), so that the
 /// wall stands above it, and its plane is no face of that roof elsewhere
-/// (every 10 cm), but for one of a wall in its line that carries the plane.
+/// (every 10 cm), but for one of another wall of the same plane that carries it.
 /// Where none of the planes behind it rises to the wall its own plane is also
 /// nowhere lower over its strip than those, gone on with.
 fn above_roof(
@@ -385,8 +399,7 @@ fn above_roof(
     {
         return false;
     }
-    let of_another = (0..ws.len())
-        .any(|g| grp[g] != grp[i] && one(&ws[g], w) && w.d(ws[g].a).abs() <= 1e-7 && carries(g));
+    let of_another = (0..ws.len()).any(|g| grp[g] != grp[i] && one_plane(&ws[g], w) && carries(g));
     let (lo, hi) = pts
         .iter()
         .fold(((f64::MAX, f64::MAX), (f64::MIN, f64::MIN)), |m, p| {
