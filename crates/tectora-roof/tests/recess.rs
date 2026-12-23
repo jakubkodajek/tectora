@@ -943,3 +943,196 @@ fn a_half_hip_over_a_lower_eave_runs_to_the_valley_with_its_roof() {
     let drawn = with_half_hips(0.55, &corners);
     covers("house 14435", &drawn, area, twice);
 }
+
+/// Asserts the lengths of the kinds of line in `want` in every pose.
+fn lines_are(name: &str, walls: &[Wall], want: &[(&str, f64)]) {
+    for (pose, w, mirrored) in poses(walls) {
+        let r = tectora_roof::roof(&w).unwrap_or_else(|e| panic!("{name}, {pose}: {e:?}"));
+        let got = lengths(&r, mirrored);
+        for (kind, v) in want {
+            let l = got.get(*kind).copied().unwrap_or(0.0);
+            assert!(
+                (l - v).abs() <= 1e-6,
+                "{name}, {pose}: {kind} {l:.6}, by hand {v:.6}"
+            );
+        }
+    }
+}
+
+/// The plan area inside the corners `p`.
+fn plan(p: &[(f64, f64)]) -> f64 {
+    let n = p.len();
+    let twice: f64 = (0..n)
+        .map(|i| p[i].0 * p[(i + 1) % n].1 - p[(i + 1) % n].0 * p[i].1)
+        .sum();
+    twice.abs() / 2.0
+}
+
+/// Generated house 8574 (`MODEL-017`, a half-hip at an inside corner; the
+/// gable stands on its wall line inside the walls, `MODEL-008`). 41 degrees
+/// from 3.75, overhangs 1; the wall `x = 0` a gable, the wall `y = 2.05` a
+/// gable with a half-hip of 49 degrees at 5.3. The recess `[9.95, 10.9] x
+/// [2.05, 2.8]` is closed by level eaves, so filled the walls are `(0,0)
+/// (9.95,0) (9.95,2.05) (15.35,2.05) (15.35,2.8) (17.55,2.8) (17.55,9.7)
+/// (6.9,9.7) (6.9,6.3) (0,6.3)`.
+///
+/// Once is the eave outline, `11.95 x 8.3` in the west, `5.4 x 9.65` and `2.2 x
+/// 8.9` in the east and `5.05 x 3.4` in the north, 188.045.
+///
+/// Planes, `t = tan 41`, `s = tan 49`: south `P0 = 3.75 + (y + 1) t`, the
+/// wall `x = 9.95` `P1 = 3.75 + (10.95 - x) t`, the half-hip `Ph = 5.3 + (y -
+/// 1.05) s`, the wall `x = 15.35` `P5 = 3.75 + (16.35 - x) t`, the two north
+/// planes `P10 = 3.75 + (7.3 - y) t` and `P8 = 3.75 + (10.7 - y) t` with the
+/// west plane between them, `P9 = 3.75 + (x - 5.9) t`.
+///
+/// The hip of `P0` and `P1`, `x + y = 9.95`, gets to the gable's wall line `y =
+/// 2.05` at `x = 7.9` at 6.4013. `Ph` is over that line only from `5.3 + s =
+/// 6.4504`, so `P0` arrives while the gable is still upright and becomes a
+/// plane higher up: an upright step square to both on `x = 7.9` (`MODEL-008`,
+/// first case). So the half-hip's plane has the corners
+/// - `(xw, 1.05)` and `(xe, 1.05)`, where `P1` and `P5` are at 5.3, `1.55 / t`
+///   in from 10.95 and 16.35;
+/// - `(11.125, yt)`, where `P5` and `P9` are level and `Ph` meets them;
+/// - `(xv, yr)`, `Ph = P10` on `y = yr`, to their valley `P9 = P10`;
+/// - `(7.9, yr)` and `(7.9, y0)` on the step, `y0` where `Ph = P0`;
+/// - `(x0, y0)`, where `P0`, `P1` and `Ph` meet, `x0 = 9.95 - y0`.
+///
+/// Twice: `Ph` over `P1` and `P0` south of the gable's wall line, `[7.9,
+/// 10.95] x [1.05, 2.05]` less what is west of `Ph`'s lower end.
+///
+/// The hips at one pitch run `4.45` and `4.45` (east), `5.225` and `0.775`
+/// (north body and to its ridge `x = 11.125`) and `3.05` (`P0` and `P1`) along
+/// `x`, the valleys `4.45` at `(16.35, 1.8)` and `xv - 5.9`.
+#[test]
+fn a_plane_gets_to_a_half_hips_wall_before_the_half_hip_starts() {
+    let (e, h, p) = (3.75, 5.3, 41.0);
+    let corners = [
+        (0.0, 0.0, e, p, false),
+        (9.95, 0.0, e, p, false),
+        (9.95, 2.8, e, p, false),
+        (10.9, 2.8, e, p, false),
+        (10.9, 2.05, h, 49.0, true),
+        (15.35, 2.05, e, p, false),
+        (15.35, 2.8, e, p, false),
+        (17.55, 2.8, e, p, false),
+        (17.55, 9.7, e, p, false),
+        (6.9, 9.7, e, p, false),
+        (6.9, 6.3, e, p, false),
+        (0.0, 6.3, 0.0, 90.0, true),
+    ];
+    let (t, s) = (tan(p), tan(49.0));
+    let half_hip = |y: f64| h + (y - 1.05) * s;
+    let step = 9.95 - 2.05;
+    assert!(e + 3.05 * t < half_hip(2.05));
+    let (xw, xe) = (10.95 - (h - e) / t, 16.35 - (h - e) / t);
+    let yt = 1.05 + (e + 5.225 * t - h) / s;
+    let yr = (e + 7.3 * t - h + 1.05 * s) / (s + t);
+    let xv = 13.2 - yr;
+    let y0 = (h - 1.05 * s - e - t) / (t - s);
+    let x0 = 9.95 - y0;
+    let steep = plan(&[
+        (xw, 1.05),
+        (xe, 1.05),
+        (11.125, yt),
+        (xv, yr),
+        (step, yr),
+        (step, y0),
+        (x0, y0),
+    ]);
+    let once = 11.95 * 8.3 + 5.4 * 9.65 + 2.2 * 8.9 + 5.05 * 3.4;
+    let twice = 3.05 - strip(xw - step, x0 - step, y0 - 1.05);
+    let area = (once + twice - steep) / cos(p) + steep / cos(49.0);
+    assert!((once - 188.045).abs() < 1e-9 && (area - 254.484351).abs() < 1e-6);
+    let drawn = with_half_hips(1.0, &corners);
+    covers("house 8574", &drawn, area, twice);
+    // A line at one pitch, by its plan along `x`, and one on the half-hip.
+    let level = |along: f64| along * (2.0 + t * t).sqrt();
+    let on = |a: (f64, f64), b: (f64, f64)| {
+        ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2) + (half_hip(a.1) - half_hip(b.1)).powi(2)).sqrt()
+    };
+    let hips = level(4.45 + 4.45 + 5.225 + 0.775 + 3.05)
+        + on((xe, 1.05), (11.125, yt))
+        + on((xv, yr), (11.125, yt));
+    let valleys = level(4.45 + xv - 5.9) + (x0 - step) + on((x0, y0), (xw, 1.05));
+    let ridges = (step + 1.0) + (xv - step) + 2.2 + (5.475 - yt);
+    let eaves = 11.95 + 3.05 + (xe - xw) + 0.75 + 2.2 + 8.9 + 12.65 + 3.4 + 6.9;
+    let want = [
+        ("Hip", hips),
+        ("Valley", valleys),
+        ("Ridge", ridges),
+        ("Eave", eaves),
+    ];
+    lines_are("house 8574", &drawn, &want);
+}
+
+/// Generated house 12572 (`MODEL-017`, `MODEL-008`, as house 8574). 36 degrees
+/// from 4.6, overhangs 0.55; the wall `y = 0.3` is a gable with a half-hip of
+/// 53 degrees at 5.45 and an overhang of 0.35. The recess `[11.45, 12.15] x
+/// [0.3, 1.8]` is closed by level eaves, so filled the walls are `(0,0)
+/// (11.45,0) (11.45,0.3) (15.4,0.3) (15.4,1.8) (16.2,1.8) (16.2,8.9)
+/// (4.35,8.9) (4.35,6.1) (0,6.1)`.
+///
+/// Once is the eave outline, `12.55 x 7.2` in the west, `3.95 x 9.5` and `0.8 x
+/// 8.2` in the east and `8.2 x 2.8` in the north, 157.405.
+///
+/// The hip of the south plane `4.6 + (y + 0.55) t` and that of the wall `x =
+/// 11.45`, `t = tan 36`, gets to the gable's wall line at `x = 11.15`, at
+/// `4.6 + 0.85 t = 5.2176`; the half-hip's plane `5.45 + (y + 0.05) s`, `s = tan 53`,
+/// is over that line only from 5.9145. So a step stands on `x = 11.15`, and
+/// the half-hip's plane is the triangle between it, its eave `y = -0.05` to
+/// `xe`, where the plane of the wall `x = 15.4`, `4.6 + (15.95 - x) t`, is at
+/// 5.45, and the hip with that plane, which ends on the step at `yt`. Above
+/// `yt` that plane ends on the step in a shed top, to its ridge height at `y =
+/// 4.25`, where the south plane is as high. Twice: `[11.15, 12] x [-0.05,
+/// 0.3]`, the overhang over the two lower planes.
+///
+/// The hips at one pitch run 3.6 and 3.6 (west), 0.85, 1.4, 0.2 and 0.9
+/// (along the middle), 5 (north-west), 4.1 and 4.1 (east) along `x`; the
+/// valleys 3.6 and 4.1; the ridges are 4.35 on `y = 3.05`, 2.15 on `y = 4.45`
+/// and 0.8 on `y = 5.35`.
+#[test]
+fn a_half_hips_plane_ends_on_the_step_where_the_plane_beside_it_arrived() {
+    let (e, h, p) = (4.6, 5.45, 36.0);
+    let corners = [
+        (0.0, 0.0, e, p, false),
+        (11.45, 0.0, e, p, false),
+        (11.45, 1.8, e, p, false),
+        (12.15, 1.8, e, p, false),
+        (12.15, 0.3, h, 53.0, true),
+        (15.4, 0.3, e, p, false),
+        (15.4, 1.8, e, p, false),
+        (16.2, 1.8, e, p, false),
+        (16.2, 8.9, e, p, false),
+        (4.35, 8.9, e, p, false),
+        (4.35, 6.1, e, p, false),
+        (0.0, 6.1, e, p, false),
+    ];
+    let (t, s) = (tan(p), tan(53.0));
+    let step = 11.45 - 0.3;
+    assert!(e + 0.85 * t < h + 0.35 * s);
+    let xe = 15.95 - (h - e) / t;
+    let up = (e + (15.95 - step) * t - h) / s;
+    let yt = up - 0.05;
+    let steep = (xe - step) * up / 2.0;
+    let once = 12.55 * 7.2 + 3.95 * 9.5 + 0.8 * 8.2 + 8.2 * 2.8;
+    let twice = 0.85 * 0.35;
+    let area = (once + twice - steep) / cos(p) + steep / cos(53.0);
+    assert!((once - 157.405).abs() < 1e-9 && (area - 196.466157).abs() < 1e-6);
+    let mut drawn = with_half_hips(0.55, &corners);
+    drawn[4].overhang = 0.35;
+    covers("house 12572", &drawn, area, twice);
+    let level = |along: f64| along * (2.0 + t * t).sqrt();
+    let hip = ((xe - step).powi(2) + up * up * (1.0 + s * s)).sqrt();
+    let round = 1.3 + 0.8 + 8.2 + 12.95 + 2.8 + 4.35 + 7.2 + 12.55 + 0.85;
+    let want = [
+        (
+            "Hip",
+            level(3.6 + 3.6 + 0.85 + 1.4 + 0.2 + 0.9 + 5.0 + 4.1 + 4.1) + hip,
+        ),
+        ("Valley", level(3.6 + 4.1)),
+        ("Ridge", 4.35 + 2.15 + 0.8),
+        ("ShedTop", 4.25 - yt),
+        ("Eave", round + (xe - step)),
+    ];
+    lines_are("house 12572", &drawn, &want);
+}

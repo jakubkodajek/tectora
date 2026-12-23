@@ -2798,6 +2798,8 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/recess.rs::a_filled_recess_beside_an_open_one_is_refused_with_it`
 - Oracle: `crates/tectora-roof/tests/recess.rs::a_half_hip_at_an_inside_corner_has_its_overhang_over_the_wings_roof`
 - Oracle: `crates/tectora-roof/tests/recess.rs::a_half_hip_over_a_lower_eave_runs_to_the_valley_with_its_roof`
+- Oracle: `crates/tectora-roof/tests/recess.rs::a_plane_gets_to_a_half_hips_wall_before_the_half_hip_starts`
+- Oracle: `crates/tectora-roof/tests/recess.rs::a_half_hips_plane_ends_on_the_step_where_the_plane_beside_it_arrived`
 - Oracle: `crates/tectora-roof/tests/outside.rs::roof_is_the_definitions_where_it_is_decided_and_the_sweeps_elsewhere`
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_undecided_roof_stops_the_definition_and_both_constructions_are_metered`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_stretch_shorter_than_a_millimetre_is_named_alike_in_every_pose`
