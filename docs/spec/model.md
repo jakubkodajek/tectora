@@ -4044,19 +4044,19 @@ everything after it is exact.
   coarsest that fits), however it is turned, where the dot and the cross
   product of its walls with the longest and the square of each wall are
   whole numbers of `g²`, to `GRID_EPS` times their length.
-  - *Exact*, when its walls lie along one of them to `SURFACE_EPS` but for a
-    few (a quarter, or the two walls at one corner, always less than half)
-    and, on a grid, every wall runs whole steps of the grid along that
-    direction and across it: rounding brings several walls of a turned
-    building onto one skew direction by chance, but not all of them onto
-    whole steps along it.
+  - *Exact*, when at least half of its walls, by their length, lie along one
+    of them to `SURFACE_EPS` (the others are the walls of an arc, a wall
+    drawn askew, a building turned a little) and, on a grid, every wall runs
+    whole steps of the grid along that direction and across it: rounding
+    brings several walls of a turned building onto one skew direction by
+    chance, but not all of them onto whole steps along it.
   - Otherwise *rounded*, when at least `FRAME_WALLS` walls with more than
     half the length of all walls lie near it. Its direction is fitted to
     them (least squares). On a grid of 5 mm or 1 cm it is a centimetre
     drawing. Else it is a millimetre drawing (or a finer one, which needs
     no other tolerances) where the walls are within `MM_ALIGNED` of the
     direction of the others but for one in eight, and one, or on a grid but
-    for the few above: those are drawn askew, stay as they are drawn, and
+    for less than half: those are drawn askew, stay as they are drawn, and
     say nothing about the others. On no grid and with more of them it is a
     centimetre drawing.
   - Where neither holds nothing says that the walls are meant along each
@@ -4080,7 +4080,8 @@ everything after it is exact.
   its wall there stays as drawn and the rest goes onto its lines. Nothing
   moves where no corner would move by more than `POINT_EPS`, which the
   kernel tells apart. A dormer that names its wall by the wall's corners
-  follows them. What has been straightened is an exact drawing and is not
+  follows them. The calculation does this once, before anything else looks
+  at the walls. What has been straightened is an exact drawing and is not
   straightened again.
 
 What a centimetre drawing cannot say is lost: in a building turned by a

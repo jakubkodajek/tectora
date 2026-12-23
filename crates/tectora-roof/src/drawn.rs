@@ -79,6 +79,17 @@ impl Side {
         self.len * self.dir.cross(u).abs().min(self.dir.dot(u).abs())
     }
 
+    /// The sine of the angle the wall is turned from the nearer of the two
+    /// directions `u` and square to `u`, counter-clockwise.
+    fn turned(&self, u: V2) -> f64 {
+        let (along, across) = (u.dot(self.dir), u.cross(self.dir));
+        if along.abs() >= across.abs() {
+            across * along.signum()
+        } else {
+            -along * across.signum()
+        }
+    }
+
     /// Whether the wall runs whole numbers of `g` along `u` and across it,
     /// as every wall does that is drawn on a grid along `u`.
     fn on_grid(&self, u: V2, g: f64) -> bool {
@@ -225,20 +236,28 @@ impl Drawing {
     }
 }
 
-/// The direction the walls `near` lie along or square to exactly, but for
-/// [`some`] that are drawn beside it. Rounding puts several walls of a
-/// turned building along one direction by chance: of a drawing on a `grid`
-/// all walls have to lie on that grid along the direction, too.
+/// The direction at least half of the walls `near`, by their length, lie
+/// along or square to exactly: walls drawn beside it (those of an arc, a
+/// building turned a little against another) stay as they are drawn.
+/// Rounding puts several walls of a turned building along one direction by
+/// chance: of a drawing on a `grid` all walls have to lie on that grid along
+/// the direction, too.
 fn exact_direction(near: &[(usize, Side)], grid: Option<Grid>) -> Option<V2> {
-    let some = some(near.len());
-    // Of any `some + 1` walls one is along the direction.
-    let mut tried = near.iter().take(some + 1).map(|(_, r)| r.dir);
-    tried.find(|&u| {
-        let seen = near.iter().inspect(|_| work::tick(1));
-        let beside = seen.filter(|(_, s)| s.off(u) > SURFACE_EPS);
-        beside.take(some + 1).count() <= some
-            && grid.is_none_or(|(g, _)| near.iter().all(|(_, s)| s.on_grid(u, g)))
-    })
+    let &(_, longest) = near.first()?;
+    let mut turned: Vec<(f64, Side)> = (near.iter())
+        .map(|&(_, s)| (s.turned(longest.dir), s))
+        .collect();
+    turned.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // Two walls lie along one direction where neither is off by more than
+    // the noise over its length.
+    let one = |a: &(f64, Side), b: &(f64, Side)| (b.0 - a.0) * a.1.len.min(b.1.len) <= SURFACE_EPS;
+    let length = |walls: &[(f64, Side)]| walls.iter().map(|(_, s)| s.len).sum::<f64>();
+    let most = (turned.chunk_by(one)).max_by(|a, b| length(a).total_cmp(&length(b)))?;
+    // The longest of its walls says it best.
+    let (_, best) = (most.iter()).max_by(|a, b| a.1.len.total_cmp(&b.1.len))?;
+    let on_grid = |(g, _): Grid| near.iter().all(|(_, s)| s.on_grid(best.dir, g));
+    let half = 2.0 * length(most) + SURFACE_EPS >= length(&turned);
+    (half && grid.is_none_or(on_grid)).then_some(best.dir)
 }
 
 /// The grid the corners of the walls `near` lie on, wherever it lies and
@@ -272,16 +291,15 @@ const GRIDS: [Grid; 5] = [
     (1e-4, Rounding::Millimetre),
 ];
 
-/// Up to so many of `n` walls of a frame may be drawn beside it: a quarter,
-/// or the two walls at one corner; less than half.
-fn some(n: usize) -> usize {
-    (n / 4).max(2).min(n.saturating_sub(1) / 2)
+/// The most of `n` walls that are fewer than the others.
+fn less_than_half(n: usize) -> usize {
+    n.saturating_sub(1) / 2
 }
 
 /// So many of `n` walls of a frame say nothing about how the others are
 /// drawn: one, and one of every eight. Of two walls none.
 fn few(n: usize) -> usize {
-    (n / 8).max(1).min(n.saturating_sub(1) / 2)
+    (n / 8).max(1).min(less_than_half(n))
 }
 
 /// How coarsely the walls of a frame are drawn, read from how far they lie
@@ -362,7 +380,7 @@ fn frames(drawing: &Drawing) -> Vec<Frame> {
         let (u, rounding) = if let Some(u) = exact_direction(&near, grid) {
             (u, Rounding::Exact)
         } else if near.len() >= FRAME_WALLS && 2.0 * length(&near) > all {
-            fitted_direction(drawing, &near, longest.dir, grid)
+            fitted_direction(drawing, &near, grid)
         } else {
             left.remove(0);
             continue;
@@ -385,35 +403,44 @@ fn frames(drawing: &Drawing) -> Vec<Frame> {
     out
 }
 
-/// The direction the walls `near` are drawn along, from `start`, and their
-/// rounding: that of their `grid`, else the one that explains how far they
-/// are off it. A drawing is one to millimetres where all but a [`few`] walls
-/// are that near to the direction of the others.
+/// The direction the walls `near` are drawn along, the longest first, and
+/// their rounding: that of their `grid`, else the one that explains how far
+/// they are off it.
 fn fitted_direction(
     drawing: &Drawing,
     near: &[(usize, Side)],
-    start: V2,
     grid: Option<Grid>,
 ) -> (V2, Rounding) {
-    let all = fitted(drawing, near, start);
-    if grid.is_some_and(|(_, r)| r == Rounding::Centimetre) {
-        return (all, Rounding::Centimetre);
-    }
-    let mut by_off = near.to_vec();
-    by_off.sort_by(|a, b| b.1.off(all).total_cmp(&a.1.off(all)));
-    let most = if grid.is_some() {
-        some(near.len())
+    let to_centimetres = grid.is_some_and(|(_, r)| r == Rounding::Centimetre);
+    let to_millimetres = if to_centimetres {
+        None
     } else {
-        few(near.len())
+        // On a grid it is known how the walls are drawn, whatever lies askew.
+        let askew = if grid.is_some() { less_than_half } else { few };
+        aligned_direction(drawing, near, askew(near.len()))
     };
-    for beside in 0..=most {
-        let rest = &by_off[beside..];
-        let u = fitted(drawing, rest, all);
-        if rest.iter().all(|(_, s)| s.off(u) <= MM_ALIGNED) {
-            return (u, Rounding::Millimetre);
+    match to_millimetres {
+        Some(u) => (u, Rounding::Millimetre),
+        None => {
+            let start = near.first().map_or(V2::new(1.0, 0.0), |(_, s)| s.dir);
+            (fitted(drawing, near, start), Rounding::Centimetre)
         }
     }
-    (all, Rounding::Centimetre)
+}
+
+/// The direction all but `askew` of the walls `near` lie along to
+/// [`MM_ALIGNED`], if any: fitted to those that do.
+fn aligned_direction(drawing: &Drawing, near: &[(usize, Side)], askew: usize) -> Option<V2> {
+    // Of any `askew + 1` walls one is among them, and leads to the others:
+    // it is off by the rounding over its length.
+    near.iter().take(askew + 1).find_map(|&(_, lead)| {
+        work::tick(near.len());
+        let by_lead = |s: &Side| s.off(lead.dir) <= MM_ALIGNED * (1.0 + s.len / lead.len);
+        let with: Vec<(usize, Side)> = near.iter().copied().filter(|(_, s)| by_lead(s)).collect();
+        let enough = |n: usize| n + askew >= near.len();
+        let u = enough(with.len()).then(|| fitted(drawing, &with, lead.dir))?;
+        enough(near.iter().filter(|(_, s)| s.off(u) <= MM_ALIGNED).count()).then_some(u)
+    })
 }
 
 /// The direction that brings the walls `near` closest to it or square to it

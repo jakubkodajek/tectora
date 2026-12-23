@@ -29,7 +29,13 @@ pub fn wall_area_with(project: &Project, engine: Engine) -> Option<f64> {
     if project.flat_roof {
         return None;
     }
-    let (clean, _, _) = cleaned(project);
+    // Measured under the own core's roof are the walls it was calculated
+    // for (MODEL-026).
+    let walls = match engine {
+        Engine::Own => crate::own::straightened(project),
+        Engine::Port => std::borrow::Cow::Borrowed(project),
+    };
+    let (clean, _, _) = cleaned(&walls);
     if engine == Engine::Own {
         let roofs = crate::own::generate_or_say_why(&with_tower_shafts(&clean));
         if clean.parts.is_empty() || roofs.iter().any(|g| g.error.is_some()) {
@@ -38,8 +44,9 @@ pub fn wall_area_with(project: &Project, engine: Engine) -> Option<f64> {
         let mut total = 0.0;
         for k in 0..clean.parts.len() {
             let one = without_objects(&only_part(&clean, k));
-            let geos = crate::own::generate_project(&one).ok()?;
-            total += wall_area_under(&one.parts[0], geos.first()?)?;
+            let geos = crate::own::generate_or_say_why(&one);
+            let roof = geos.first().filter(|g| g.error.is_none())?;
+            total += wall_area_under(&one.parts[0], roof)?;
         }
         return total.is_finite().then_some(total);
     }

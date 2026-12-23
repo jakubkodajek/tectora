@@ -14,7 +14,7 @@ use crate::result::{CalcError, CalcErrorKind, RoofGeometry};
 
 use super::dormer::{host_probe, named_wall};
 use super::one_plane::wings_in_the_house_plane;
-use super::{OwnError, covers, generate_without_towers, nearest_building, say, straightened};
+use super::{OwnError, covers, generate_without_towers, nearest_building, say};
 
 /// Buildings are apart from each other where the boxes round what each
 /// covers in plan are more than this apart, m.
@@ -24,12 +24,12 @@ const APART: f64 = 0.01;
 /// reason it has none (`DEP-006`), in the job's order. The project's towers'
 /// shafts are already among its chimneys ([`crate::calc::with_tower_shafts`],
 /// as the calculation pipeline hands it on), so its towers are dropped and
-/// no shaft is cut twice. Every
-/// run counts its steps against the one work bound of the calculation
-/// (`INP-004`).
+/// no shaft is cut twice, and its walls are on their common lines (the
+/// pipeline puts them there once, before it cleans the job: `MODEL-026`,
+/// [`super::straightened`]). Every run counts its steps against the one work
+/// bound of the calculation (`INP-004`).
 pub(crate) fn generate_or_say_why(project: &Project) -> Vec<RoofGeometry> {
-    let straight = straightened(project);
-    let (meant, notices) = wings_in_the_house_plane(&straight);
+    let (meant, notices) = wings_in_the_house_plane(project);
     let mut whole = meant.into_owned();
     whole.towers.clear();
     let mut geos = match covers(&whole).and_then(|()| generate_without_towers(&whole)) {

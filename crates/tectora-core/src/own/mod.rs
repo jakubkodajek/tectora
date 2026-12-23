@@ -83,7 +83,9 @@ pub fn covers(project: &Project) -> Result<(), OwnError> {
     Ok(())
 }
 
-/// The roof of a project the own core covers ([`covers`]).
+/// The roof of a project the own core covers ([`covers`]), as it is drawn:
+/// the entry past the calculation pipeline, which puts the walls on their
+/// common lines itself.
 pub fn generate_project(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
     covers(project)?;
     let straight = straightened(project);
