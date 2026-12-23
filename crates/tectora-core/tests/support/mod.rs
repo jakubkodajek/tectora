@@ -11,7 +11,7 @@ pub mod wings;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use tectora_core::calc::{Engine, generate_project_with};
+use tectora_core::calc::{DEFAULT_ENGINE, Engine, generate_project_with};
 use tectora_core::check::WarningKind;
 use tectora_core::geom::Point2;
 use tectora_core::roof::RoofGeometry;
@@ -110,15 +110,22 @@ impl Roof {
 
 thread_local! {
     /// The roof core this thread's calculations of these helpers run by
-    /// (plan `own-core-switch` step 5): the port unless a test says
-    /// otherwise through [`by_engine`].
-    static ENGINE: std::cell::Cell<Engine> = const { std::cell::Cell::new(Engine::Port) };
+    /// (plan `own-core-switch` step 5): the one that ships unless a test
+    /// says otherwise through [`by_engine`].
+    static ENGINE: std::cell::Cell<Engine> = const { std::cell::Cell::new(DEFAULT_ENGINE) };
 }
 
 /// The roof core [`generate_project`] and [`calc`] calculate by on this
 /// thread.
 pub fn engine() -> Engine {
     ENGINE.with(std::cell::Cell::get)
+}
+
+/// A name of this run of the test, for its temporary folder: the runs of one
+/// test (as declared, by the own core, by the port) share the process, and
+/// each has its own thread or its own core.
+pub fn run_name() -> String {
+    format!("{:?}-{:?}", engine(), std::thread::current().id())
 }
 
 /// Whether the running test is its run by Tectora's own core.
@@ -146,7 +153,7 @@ pub fn notices_of(notice: WarningKind) -> Vec<WarningKind> {
 
 /// Runs `test` with every calculation of these helpers, and every one a
 /// consumer starts itself (`calc::with_engine`), by `engine`, and puts the
-/// port back afterwards, also when `test` fails. By the own core
+/// engine before back afterwards, also when `test` fails. By the own core
 /// at least one of its calculations, its own or a consumer's, must have
 /// been the own core's (`calc::own_runs`), so a test that only ever falls
 /// back to the port does not pass for one of the own core.
@@ -194,9 +201,45 @@ pub fn by_the_own_core_without_an_own_roof(test: impl FnOnce()) {
     );
 }
 
+/// The tests of `properties.rs` that are declared ignored for the port: DACAD's
+/// core does not hold them (each says why where it is declared).
+const IGNORED_BY_THE_PORT: &[&str] = &[
+    "level_eaves_mirror_swaps_verge_sides",
+    "uniform_hip_on_convex_outline",
+    "uniform_hip_on_orthogonal_outline",
+    "regular_start_vertex_does_not_matter",
+    "regular_translation_does_not_matter",
+    "regular_rotation_does_not_matter",
+    "regular_mirror_swaps_verge_sides",
+    "regular_scaling",
+    "regular_with_openings_start_vertex_does_not_matter",
+    "regular_with_openings_translation_does_not_matter",
+    "regular_with_openings_mirror_swaps_verge_sides",
+    "regular_with_openings_scaling",
+    "level_eaves_start_vertex_does_not_matter",
+    "level_eaves_translation_does_not_matter",
+    "level_eaves_scaling",
+    "mixed_eaves_start_vertex_does_not_matter",
+    "mixed_eaves_translation_does_not_matter",
+    "mixed_eaves_rotation_does_not_matter",
+    "mixed_eaves_mirror_swaps_verge_sides",
+    "mixed_eaves_scaling",
+];
+
+/// Runs each of `tests` by the port and names every one that fails, but for
+/// [`IGNORED_BY_THE_PORT`].
+pub fn every_one_by_the_port(tests: &[(&str, fn())]) {
+    let failed: Vec<&str> = (tests.iter())
+        .filter(|(name, _)| !IGNORED_BY_THE_PORT.contains(name))
+        .filter(|(_, test)| std::panic::catch_unwind(|| by_engine(Engine::Port, test)).is_err())
+        .map(|(name, _)| *name)
+        .collect();
+    assert!(failed.is_empty(), "by the port: {}", failed.join(", "));
+}
+
 /// The calculation of a job (`calc::generate_project_with`) by the roof
-/// core of this thread ([`engine`]): the port's, which is
-/// `openings::generate_project`, unless the test runs by the own core.
+/// core of this thread ([`engine`]): the own core's, which is
+/// `openings::generate_project`, unless the test runs by the port.
 pub fn generate_project(p: &Project) -> Vec<RoofGeometry> {
     generate_project_with(p, engine())
 }
@@ -210,6 +253,10 @@ pub fn generate_project(p: &Project) -> Vec<RoofGeometry> {
 /// that is not run this way is listed with its reason in the suite's
 /// `NOT_BY_THE_OWN_CORE`, which [`every_test_runs_by_both_cores_or_says_why`]
 /// checks.
+///
+/// While the port is in the repository every one of them runs by it as well,
+/// in the module's test `every_one_by_the_port`
+/// ([`every_one_by_the_port`]).
 #[macro_export]
 macro_rules! by_the_own_core {
     ($($name:ident $(= $path:path)?),* $(,)?
@@ -237,6 +284,14 @@ macro_rules! by_the_own_core {
                     );
                 }
             )*)?
+            #[test]
+            fn every_one_by_the_port() {
+                let tests: &[(&str, fn())] = &[
+                    $((stringify!($name), $crate::by_the_own_core!(@path $name $(= $path)?)),)*
+                    $($((stringify!($none), $crate::by_the_own_core!(@path $none $(= $none_path)?)),)*)?
+                ];
+                $crate::support::every_one_by_the_port(tests);
+            }
         }
     };
     (@path $name:ident = $path:path) => { $path };

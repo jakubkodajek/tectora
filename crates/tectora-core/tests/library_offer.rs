@@ -10,9 +10,9 @@ use tectora_core::{examples, snapshot};
 
 fn temp_store(name: &str) -> Store {
     let dir = std::env::temp_dir().join(format!(
-        "tectora-offer-{name}-{}-{:?}",
+        "tectora-offer-{name}-{}-{}",
         std::process::id(),
-        support::engine()
+        support::run_name()
     ));
     let _ = std::fs::remove_dir_all(&dir);
     // Figures are checked: waited for as long as a loaded runner needs,

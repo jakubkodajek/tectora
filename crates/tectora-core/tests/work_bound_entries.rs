@@ -66,10 +66,10 @@ fn stacked(n: usize) -> Project {
 }
 
 fn temp_dir(name: &str) -> std::path::PathBuf {
-    // A folder of its own per roof core: both runs of a test share the binary.
+    // A folder of its own per run: the runs of a test share the binary.
     let dir = std::env::temp_dir().join(format!(
-        "tectora-bound-{name}-{:?}-{}",
-        support::engine(),
+        "tectora-bound-{name}-{}-{}",
+        support::run_name(),
         std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&dir);

@@ -1,16 +1,18 @@
-//! The unit tests of this crate once more by Tectora's own core (plan
-//! `own-core-switch` step A4). The suites in `tests/` name each test they
-//! run again (`by_the_own_core!`); a unit test is private to its module, so
-//! here the test binary runs itself with [`ENGINE_VAR`] set and every
-//! calculation that names no engine is the own core's.
+//! The unit tests of this crate by both cores (plan `own-core-switch`). The
+//! usual run is by the engine that ships, Tectora's own core. The suites in
+//! `tests/` run each of their tests by the port as well
+//! (`every_one_by_the_port`); a unit test is private to its module, so here
+//! the test binary runs itself with [`ENGINE_VAR`] set and every calculation
+//! that names no engine is the port's.
 
-/// The environment variable a run of the unit tests by the own core sets
-/// to `own`. Only this crate's test build reads it (`calc::default_engine`):
-/// `TECTORA_TEST_ENGINE=own cargo test -p tectora-core --lib <test>` runs
+/// The environment variable a run of the unit tests by the port sets to
+/// `port`. Only this crate's test build reads it (`calc::default_engine`):
+/// `TECTORA_TEST_ENGINE=port cargo test -p tectora-core --lib <test>` runs
 /// one test by it.
 pub(super) const ENGINE_VAR: &str = "TECTORA_TEST_ENGINE";
 
-/// The unit tests that do not hold by the own core, each with the reason.
+/// The unit tests that do not hold by the own core, each with the reason:
+/// they name the port themselves.
 const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
     (
         "export::tests::a_chimney_and_a_window_on_one_face_are_numbered_as_dacad_numbers_them",
@@ -54,7 +56,7 @@ fn every_unit_test_runs_by_the_own_core_or_says_why() {
     let run = |args: &[&str]| {
         std::process::Command::new(&exe)
             .args(args)
-            .env(ENGINE_VAR, "own")
+            .env(ENGINE_VAR, "port")
             .output()
             .unwrap()
     };
@@ -68,33 +70,32 @@ fn every_unit_test_runs_by_the_own_core_or_says_why() {
         assert!(why.len() > 20, "{name}: say why");
     }
     let mut args = vec!["--exact"];
-    let left_out = (NOT_BY_THE_OWN_CORE.iter().map(|(n, _)| *n))
-        .chain(["calc::own_unit_tests::every_unit_test_runs_by_the_own_core_or_says_why"]);
+    let left_out = ["calc::own_unit_tests::every_unit_test_runs_by_the_own_core_or_says_why"];
     let port = tests
         .iter()
         .copied()
         .filter(|t| THE_PORT_ITSELF.iter().any(|m| t.starts_with(m)));
-    for t in left_out.chain(port) {
+    for t in left_out.into_iter().chain(port) {
         args.extend(["--skip", t]);
     }
     let out = run(&args);
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(
         out.status.success(),
-        "by the own core:\n{}",
+        "by the port:\n{}",
         &text[text.find("\nfailures:").unwrap_or(0)..]
     );
-    // The run did ask for the own core.
+    // The run did ask for the port.
     assert!(text.contains("test calc::own_unit_tests::the_run_asks_for_the_own_core ... ok"));
 }
 
-/// In the run above every calculation that names no engine is the own
-/// core's; in the usual run the shipping engine's.
+/// In the run above every calculation that names no engine is the port's; in
+/// the usual run the shipping engine's.
 #[test]
 fn the_run_asks_for_the_own_core() {
     let p = crate::examples::find("hip").unwrap().project();
     let want = match std::env::var_os(ENGINE_VAR) {
-        Some(_) => super::Engine::Own,
+        Some(_) => super::Engine::Port,
         None => super::DEFAULT_ENGINE,
     };
     assert_eq!(super::generate_project(&p)[0].calculated_by, want);

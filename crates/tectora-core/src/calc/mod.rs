@@ -129,11 +129,11 @@ fn default_engine() -> Engine {
 compile_error!("`test-own-core` is for test runs only: no release calculates by the own core");
 
 /// In this crate's own unit tests [`DEFAULT_ENGINE`] too, unless the run
-/// asks for the own core (`own_unit_tests`): no product build reads this.
+/// asks for the port (`own_unit_tests`): no product build reads this.
 #[cfg(test)]
 fn default_engine() -> Engine {
     match std::env::var(own_unit_tests::ENGINE_VAR) {
-        Ok(v) if v == "own" => Engine::Own,
+        Ok(v) if v == "port" => Engine::Port,
         _ => DEFAULT_ENGINE,
     }
 }

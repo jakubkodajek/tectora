@@ -101,9 +101,9 @@ fn unknown_top_level_keys_survive_load_and_save() {
     assert_eq!(back["another"], v["another"]);
     // Through the store, which is how the app and the MCP server save.
     let dir = std::env::temp_dir().join(format!(
-        "tectora-schema-test-{}-{:?}",
+        "tectora-schema-test-{}-{}",
         std::process::id(),
-        support::engine()
+        support::run_name()
     ));
     let store = Store::new(dir).unwrap();
     let id = store.save(None, &p).unwrap();
@@ -142,9 +142,9 @@ fn an_older_format_migrates_and_a_newer_one_is_refused() {
     assert!(err.contains("newer"), "{err}");
     // And in a library the file is refused as `newer_format`, not dropped.
     let dir = std::env::temp_dir().join(format!(
-        "tectora-schema-newer-{}-{:?}",
+        "tectora-schema-newer-{}-{}",
         std::process::id(),
-        support::engine()
+        support::run_name()
     ));
     let store = Store::new(dir.clone()).unwrap();
     std::fs::write(dir.join("later.tectora"), v.to_string()).unwrap();
@@ -199,9 +199,9 @@ fn files_saved_by_older_releases_open_resave_and_calculate() {
     // the store's load, which migrates them.
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/check");
     let dir = std::env::temp_dir().join(format!(
-        "tectora-schema-old-{}-{:?}",
+        "tectora-schema-old-{}-{}",
         std::process::id(),
-        support::engine()
+        support::run_name()
     ));
     let store = Store::new(dir.clone()).unwrap();
     let mut seen = [0usize; 2];
@@ -270,9 +270,9 @@ fn a_version_4_file_opens_and_saves_as_version_5() {
     assert_eq!(p.schema_version, 5);
     assert!(p.extra.is_empty(), "{:?}", p.extra.keys());
     let dir = std::env::temp_dir().join(format!(
-        "tectora-schema-v4-{}-{:?}",
+        "tectora-schema-v4-{}-{}",
         std::process::id(),
-        support::engine()
+        support::run_name()
     ));
     let store = Store::new(dir.clone()).unwrap();
     std::fs::write(dir.join("old.tectora"), v.to_string()).unwrap();

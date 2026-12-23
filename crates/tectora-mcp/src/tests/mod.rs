@@ -14,7 +14,9 @@
 /// `calculates_no_own_roof:` and must calculate none, so it moves back
 /// once it does. A test of a file that is not run this way is listed with
 /// its reason in [`NOT_BY_THE_OWN_CORE`];
-/// [`every_test_runs_by_both_cores_or_says_why`] checks both.
+/// [`every_test_runs_by_both_cores_or_says_why`] checks both. While the
+/// port is in the repository every one of them runs by it as well, in the
+/// module's test `every_one_by_the_port` ([`every_one_by_the_port`]).
 macro_rules! by_the_own_core {
     ($($(#[$attr:meta])* $name:ident),* $(,)?
      $(; calculates_no_own_roof: $($(#[$none_attr:meta])* $none:ident),* $(,)?)?) => {
@@ -55,6 +57,14 @@ macro_rules! by_the_own_core {
                     );
                 }
             )*)?
+            #[test]
+            fn every_one_by_the_port() {
+                let tests: &[(&str, fn())] = &[
+                    $($(#[$attr])* (stringify!($name), super::$name),)*
+                    $($($(#[$none_attr])* (stringify!($none), super::$none),)*)?
+                ];
+                crate::tests::every_one_by_the_port(tests);
+            }
         }
     };
 }
@@ -81,6 +91,20 @@ mod towers_and_arcs;
 /// `TECTORA_CONFIG_DIR`) run one at a time, so one never sees the
 /// other's half-written defaults.
 pub(super) static SETTINGS_FILE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Runs each of `tests` by the port and names every one that fails.
+fn every_one_by_the_port(tests: &[(&str, fn())]) {
+    let by_the_port = |test: fn()| {
+        std::panic::catch_unwind(|| {
+            tectora_core::calc::with_engine(tectora_core::calc::Engine::Port, test)
+        })
+    };
+    let failed: Vec<&str> = (tests.iter())
+        .filter(|(_, test)| by_the_port(*test).is_err())
+        .map(|(name, _)| *name)
+        .collect();
+    assert!(failed.is_empty(), "by the port: {}", failed.join(", "));
+}
 
 /// Whether the running test is its run by Tectora's own core: a test whose
 /// input only one core refuses, or books its way, asks it and gives the own
