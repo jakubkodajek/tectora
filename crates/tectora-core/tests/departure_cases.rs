@@ -468,6 +468,15 @@ fn moved(p: &Project, dx: f64, dy: f64) -> Project {
     out
 }
 
+/// `p` moved by (`dx`, `dy`) metres as they are.
+fn shifted(p: &Project, dx: f64, dy: f64) -> Project {
+    let mut out = p.clone();
+    for e in out.parts.iter_mut().flat_map(|part| part.edges.iter_mut()) {
+        e.start = Point2::new(e.start.x + dx, e.start.y + dy);
+    }
+    out
+}
+
 /// Area of a 3D polygon from its own corners (Newell, taken from its first
 /// corner so a position far from the origin costs no digits).
 fn polygon_area(poly: &[[f64; 3]]) -> f64 {
@@ -818,6 +827,13 @@ fn a_turned_comb_building_gives_a_result_or_an_error_and_never_panics() {
 /// (`straighten.rs`). The budgets are the counts measured, not a target.
 #[test]
 fn a_cm_rounded_t_gets_the_unturned_roof_at_nearly_every_turn() {
+    // That the drawing may be meant otherwise is said of the drawing
+    // (MODEL-026) and changes nothing of the roof.
+    let of_the_roof = |roof: &Roof| -> Vec<WarningKind> {
+        let mut kinds = kinds(roof, 0);
+        kinds.retain(|k| *k != WarningKind::WallsNearLine);
+        kinds
+    };
     for (front, notice, faces, budget) in [
         (2.9, WarningKind::MergedPlanes, 2, 3),
         (2.0, WarningKind::WingJoined, 3, 3),
@@ -829,7 +845,7 @@ fn a_cm_rounded_t_gets_the_unturned_roof_at_nearly_every_turn() {
             let deg = k as f64 * 0.1;
             let roof = calc(&turned_cm(&jakub_t(front), deg));
             let same = roof.geos[0].error.is_none()
-                && kinds(&roof, 0) == notices_of(notice)
+                && of_the_roof(&roof) == notices_of(notice)
                 && roof.geos[0].faces.len() == faces
                 && roof.line("K").abs() < 1e-6;
             if !same {
@@ -985,8 +1001,15 @@ fn a_departed_roof_does_not_depend_on_where_the_building_stands() {
             want.geos[0].error,
             kinds(&want, 0)
         );
-        for (dx, dy) in [(-1422.91, 2113.9), (503.2, -437.08), (37.0, 12.5)] {
-            let far = calc(&moved(&p, dx, dy));
+        let on_grid = [(-1422.91, 2113.9), (503.2, -437.08), (37.0, 12.5)];
+        // Off the grid the drawing is rounded to (MODEL-012): the port
+        // reads the centimetres from the coordinates themselves.
+        let off_grid = [(0.0003, 0.0), (3.33333, 7.77777), (-812.4567, 95.0005)];
+        let off_grid = off_grid.iter().filter(|_| own());
+        let places = (on_grid.iter().map(|&(dx, dy)| (dx, dy, moved(&p, dx, dy))))
+            .chain(off_grid.map(|&(dx, dy)| (dx, dy, shifted(&p, dx, dy))));
+        for (dx, dy, there) in places {
+            let far = calc(&there);
             let n = format!("{name} at ({dx}, {dy})");
             assert_same_roof_moved(&n, &far, &want, dx, dy);
         }
@@ -1097,7 +1120,7 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
     ),
     (
         "a_two_centimetre_step_between_parallel_wall_lines_survives_a_turn",
-        "the port's error for the step (the own core calculates it as drawn). Open: at 2.5 and 3.2 degrees the rounding to centimetres leaves 1.0 cm of the 2 cm and the own core takes it for rounding (MODEL-026: one line rounded alike is up to 1.01 cm apart over the 900 turns). By the own core: `a_two_centimetre_step_is_built_as_drawn_in_every_turn` (turned_cases.rs)",
+        "the port's error for the step (the own core calculates it as drawn). At 2.5 and 3.2 degrees the rounding to centimetres leaves 1.0 cm of the 2 cm: the own core takes it for one line and says so (`WallsNearLine`, MODEL-026). By the own core: `a_two_centimetre_step_is_built_as_drawn_in_every_turn` (turned_cases.rs)",
     ),
 ];
 

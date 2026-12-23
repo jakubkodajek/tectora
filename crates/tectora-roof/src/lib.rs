@@ -26,7 +26,7 @@ mod roof;
 mod sweep;
 pub mod work;
 
-pub use drawn::straightened;
+pub use drawn::{Doubt, Straightened, straighten, straightened};
 pub use geom::boxes::plan_box;
 pub use geom::grid::Cells;
 pub use geom::sets;

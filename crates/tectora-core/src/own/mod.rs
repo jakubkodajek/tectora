@@ -32,7 +32,7 @@ use joined::generate_joined;
 pub(crate) use left_out::generate_or_say_why;
 use lines::whole_and_drawn;
 use one_plane::wings_in_the_house_plane;
-pub(crate) use straight::straightened;
+pub(crate) use straight::straighten;
 use walls::{PartRoof, generate_part, leans};
 
 /// Why the own core gives no roof for a building.
@@ -88,7 +88,7 @@ pub fn covers(project: &Project) -> Result<(), OwnError> {
 /// common lines itself.
 pub fn generate_project(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
     covers(project)?;
-    let straight = straightened(project);
+    let straight = straighten(project).job;
     let (mut meant, notices) = wings_in_the_house_plane(&straight);
     // A tower's shaft is cut out like a chimney, and a tower with a
     // problem of its own is no input for the roof (MODEL-019).

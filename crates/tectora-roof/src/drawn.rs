@@ -10,22 +10,72 @@
 //! goes to where the lines of its two walls meet.
 
 use crate::predicates::{
-    CM_ONE_LINE, CM_REACH, CM_SHIFT, CM_SPREAD, DRAWN_EPS, FRAME_WALLS, GRID_EPS, MM_ALIGNED,
-    PARALLEL_EPS, POINT_EPS, SQUARE_ENOUGH, SURFACE_EPS, V2, meet,
+    CM_REACH, CM_SHIFT, CM_SPREAD, DRAWN_EPS, FITTED_STEPS, FRAME_WALLS, GRID_EPS, MM_ALIGNED,
+    ONE_LINE_STEPS, PARALLEL_EPS, POINT_EPS, SQUARE_ENOUGH, SURFACE_EPS, V2, meet,
 };
 use crate::work;
 
 /// The most times a frame is fitted to its walls: it settles in two.
 const REFITS: usize = 8;
 
-/// The outlines `loops` with their corners on common lines; `None` where
-/// nothing moves (an outline drawn exactly, in whatever pose) or where it
-/// would take more than rounding.
+/// The outlines a drawing stands for, and what it does not say.
+#[derive(Debug, Default)]
+pub struct Straightened {
+    /// The outlines with their corners on common lines; `None` where nothing
+    /// moves (an outline drawn exactly, in whatever pose) or where it would
+    /// take more than rounding.
+    pub outlines: Option<Vec<Vec<V2>>>,
+    /// Where it may be meant otherwise.
+    pub doubts: Vec<Doubt>,
+}
+
+/// Two walls of one direction so near one line that the rounding of the
+/// drawing hides whether they are meant on one or with a step between them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Doubt {
+    /// The walls as (outline, wall), in the order of the drawing.
+    pub walls: [(usize, usize); 2],
+    /// How far apart they are drawn, metres.
+    pub gap: f64,
+    /// Whether they are taken for one line.
+    pub joined: bool,
+}
+
+/// The outlines of [`straighten`] alone.
 pub fn straightened(loops: &[Vec<V2>]) -> Option<Vec<Vec<V2>>> {
-    let drawing = Drawing::of(loops)?;
+    straighten(loops).outlines
+}
+
+/// Puts the corners of the outlines `loops` on common lines.
+pub fn straighten(loops: &[Vec<V2>]) -> Straightened {
+    let Some(drawing) = Drawing::of(loops) else {
+        return Straightened::default();
+    };
+    let frames: Vec<(Frame, Vec<Common>)> = (frames(&drawing).into_iter())
+        .map(|f| {
+            let lines = common_lines(&drawing, &f);
+            (f, lines)
+        })
+        .collect();
+    let doubts = (frames.iter())
+        .flat_map(|(f, lines)| doubts(&drawing, f, lines))
+        .collect();
+    Straightened {
+        outlines: on_lines(loops, &drawing, &frames),
+        doubts,
+    }
+}
+
+/// The outlines `loops` of the `drawing` with their corners on the lines of
+/// its `frames`, unless nothing moves.
+fn on_lines(
+    loops: &[Vec<V2>],
+    drawing: &Drawing,
+    frames: &[(Frame, Vec<Common>)],
+) -> Option<Vec<Vec<V2>>> {
     let mut lines = vec![None; drawing.points.len()];
-    for frame in frames(&drawing) {
-        for common in common_lines(&drawing, &frame) {
+    for (frame, commons) in frames {
+        for common in commons {
             let Some(at) = common.place(frame.rounding) else {
                 continue;
             };
@@ -159,6 +209,12 @@ impl Drawing {
             i = self.next[i];
         }
         None
+    }
+
+    /// The outline of the wall from point `i`, and its number there.
+    fn wall(&self, i: usize) -> (usize, usize) {
+        let first = self.ring.partition_point(|&r| r < self.ring[i]);
+        (self.ring[i], i - first)
     }
 
     /// The wall after the wall after `wall` along its outline.
@@ -317,14 +373,6 @@ enum Rounding {
 }
 
 impl Rounding {
-    /// Two lines closer than this are one line.
-    fn one_line(self) -> f64 {
-        match self {
-            Rounding::Centimetre => CM_ONE_LINE,
-            _ => DRAWN_EPS,
-        }
-    }
-
     /// The corners of one line are spread no wider than this across it.
     fn spread(self) -> f64 {
         match self {
@@ -349,6 +397,32 @@ struct Frame {
     u: V2,
     walls: Vec<usize>,
     rounding: Rounding,
+    /// The step of the grid it is drawn on.
+    step: f64,
+}
+
+impl Frame {
+    /// Two lines whose corners are nearer than this in the mean are one.
+    fn one_line(&self) -> f64 {
+        match self.rounding {
+            Rounding::Centimetre => ONE_LINE_STEPS * self.step,
+            _ => DRAWN_EPS,
+        }
+    }
+
+    /// How far apart every corner of one run is from every corner of another
+    /// at the least where a step may be drawn between them, and at the most
+    /// where they may be drawn on one line: rounding brings two corners up
+    /// to `√2` steps of the grid nearer to each other or farther apart
+    /// (`MODEL-026`).
+    fn doubtful(&self) -> (f64, f64) {
+        let moved = (std::f64::consts::SQRT_2 + FITTED_STEPS) * self.step;
+        match self.rounding {
+            Rounding::Exact => (f64::INFINITY, 0.0),
+            Rounding::Millimetre => (DRAWN_EPS - moved, DRAWN_EPS + moved),
+            Rounding::Centimetre => (2.0 * self.step - moved, moved),
+        }
+    }
 }
 
 /// The walls of `drawing` in frames, each begun by the longest wall left.
@@ -398,7 +472,17 @@ fn frames(drawing: &Drawing) -> Vec<Frame> {
         }
         left.retain(|&(i, _)| !framed[i]);
         walls.sort_unstable();
-        out.push(Frame { u, walls, rounding });
+        let coarsest = if rounding == Rounding::Centimetre {
+            1e-2
+        } else {
+            1e-3
+        };
+        out.push(Frame {
+            u,
+            walls,
+            rounding,
+            step: grid.map_or(coarsest, |(g, _)| g),
+        });
     }
     out
 }
@@ -481,6 +565,19 @@ struct Common {
     across: Vec<f64>,
     /// Where it runs ([`Common::settle`]).
     at: f64,
+    /// Its runs, each as it lies alone.
+    runs: Vec<Run>,
+}
+
+/// One run of walls across its line.
+#[derive(Debug, Clone, Copy)]
+struct Run {
+    /// Its longest wall.
+    wall: usize,
+    /// The outermost of its corners, and their mean.
+    least: f64,
+    most: f64,
+    at: f64,
 }
 
 impl Common {
@@ -527,7 +624,14 @@ impl Common {
         self.walls.extend(other.walls);
         self.across.extend(other.across);
         self.across.sort_by(f64::total_cmp);
+        self.runs.extend(other.runs);
         self.settle(rounding);
+    }
+
+    /// The runs that lie farthest to either side of the line.
+    fn outermost(&self) -> Option<[Run; 2]> {
+        let by = |a: &&Run, b: &&Run| a.at.total_cmp(&b.at);
+        Some([*self.runs.iter().min_by(by)?, *self.runs.iter().max_by(by)?])
     }
 }
 
@@ -584,6 +688,7 @@ fn runs(drawing: &Drawing, walls: Vec<usize>, u: V2) -> Vec<Common> {
             walls: run,
             across,
             at: 0.0,
+            runs: Vec::new(),
         });
     }
     out
@@ -594,8 +699,17 @@ fn runs(drawing: &Drawing, walls: Vec<usize>, u: V2) -> Vec<Common> {
 fn common_lines(drawing: &Drawing, frame: &Frame) -> Vec<Common> {
     let mut out = Vec::new();
     let mut lines = runs(drawing, frame.walls.clone(), frame.u);
+    let length = |w: &usize| drawing.sides[*w].map_or(0.0, |s| s.len);
     for line in &mut lines {
         line.settle(frame.rounding);
+        let longest = (line.walls.iter().copied()).max_by(|a, b| length(a).total_cmp(&length(b)));
+        let alone = |wall| Run {
+            wall,
+            least: line.least(),
+            most: line.most(),
+            at: line.at,
+        };
+        line.runs = longest.map(alone).into_iter().collect();
     }
     for axis in [0, 1] {
         let (mut here, other): (Vec<Common>, Vec<Common>) =
@@ -620,7 +734,7 @@ fn nearest(drawing: &Drawing, frame: &Frame, lines: &[Common]) -> Option<(usize,
     for (x, a) in lines.iter().enumerate() {
         for (y, b) in lines.iter().enumerate().skip(x + 1) {
             let gap = b.at - a.at;
-            if gap >= frame.rounding.one_line() || best.is_some_and(|(least, ..)| gap >= least) {
+            if gap >= frame.one_line() || best.is_some_and(|(least, ..)| gap >= least) {
                 break;
             }
             if one_line(drawing, frame, a, b, gap) {
@@ -631,32 +745,73 @@ fn nearest(drawing: &Drawing, frame: &Frame, lines: &[Common]) -> Option<(usize,
     best.map(|(_, x, y)| (x, y))
 }
 
+/// Where the `lines` of `frame` may be meant otherwise: two runs of a line
+/// that could as well be a step, and two lines kept apart that could as well
+/// be one.
+fn doubts(drawing: &Drawing, frame: &Frame, lines: &[Common]) -> Vec<Doubt> {
+    let (step_from, one_up_to) = frame.doubtful();
+    let doubt = |a: Run, b: Run, joined: bool| Doubt {
+        walls: [a.wall.min(b.wall), a.wall.max(b.wall)].map(|w| drawing.wall(w)),
+        gap: b.at - a.at,
+        joined,
+    };
+    let mut out: Vec<Doubt> = (lines.iter())
+        .filter_map(Common::outermost)
+        .filter(|[a, b]| b.least - a.most > step_from)
+        .map(|[a, b]| doubt(a, b, true))
+        .collect();
+    for (k, a) in lines.iter().enumerate() {
+        for b in lines[k + 1..].iter().take_while(|b| b.axis == a.axis) {
+            if b.at - a.at >= one_up_to {
+                break;
+            }
+            if b.most().max(a.most()) - a.least().min(b.least()) < one_up_to
+                && !two_as_drawn(drawing, frame, a, b)
+                && let (Some([_, v]), Some([w, _])) = (a.outermost(), b.outermost())
+            {
+                out.push(doubt(v, w, false));
+            }
+        }
+    }
+    out
+}
+
 /// Whether `a` and `b`, `gap` apart, are one line as drawn. In an exact
 /// drawing walls of two outlines are where they are drawn, unless they lie
-/// on one line exactly. Two walls that face each other across a slot or a
-/// thin piece of one building are two lines however near they are.
+/// on one line exactly.
 fn one_line(drawing: &Drawing, frame: &Frame, a: &Common, b: &Common, gap: f64) -> bool {
     let spread = a.most().max(b.most()) - a.least().min(b.least());
-    if spread > frame.rounding.spread() {
-        return false;
-    }
-    let d = normal(frame.u, a.axis).left();
+    let on_one = gap <= SURFACE_EPS || frame.rounding != Rounding::Exact;
+    spread <= frame.rounding.spread()
+        && (on_one || pairs(drawing, a, b).next().is_some())
+        && !two_as_drawn(drawing, frame, a, b)
+}
+
+/// The walls of `a` with those of `b` on the same outline.
+fn pairs<'a>(
+    drawing: &'a Drawing,
+    a: &'a Common,
+    b: &'a Common,
+) -> impl Iterator<Item = (usize, usize)> + 'a {
     work::tick(a.walls.len() * b.walls.len());
-    let pairs = || {
-        a.walls
-            .iter()
-            .flat_map(|&v| b.walls.iter().map(move |&w| (v, w)))
-    };
-    let same = |(v, w): &(usize, usize)| drawing.ring[*v] == drawing.ring[*w];
-    let facing = |(v, w): (usize, usize)| {
+    a.walls
+        .iter()
+        .flat_map(|&v| b.walls.iter().map(move |&w| (v, w)))
+        .filter(|&(v, w)| drawing.ring[v] == drawing.ring[w])
+}
+
+/// Whether the drawing says that `a` and `b` are two lines however near
+/// they are: two of their walls face each other across a slot or a thin
+/// piece of one building, or a wall runs from one to the other.
+fn two_as_drawn(drawing: &Drawing, frame: &Frame, a: &Common, b: &Common) -> bool {
+    let d = normal(frame.u, a.axis).left();
+    let facing = |v: usize, w: usize| {
         let ([v0, v1], [w0, w1]) = (drawing.ends(v, d), drawing.ends(w, d));
         (v1 > v0) != (w1 > w0)
             && v0.max(v1).min(w0.max(w1)) - v0.min(v1).max(w0.min(w1)) > POINT_EPS
     };
-    // A wall that runs from one to the other says that they are two.
-    let step = |(v, w): (usize, usize)| {
+    let step = |v: usize, w: usize| {
         drawing.second_after(v) == Some(w) || drawing.second_after(w) == Some(v)
     };
-    let on_one = gap <= SURFACE_EPS || frame.rounding != Rounding::Exact;
-    (on_one || pairs().any(|p| same(&p))) && !pairs().any(|p| same(&p) && (facing(p) || step(p)))
+    pairs(drawing, a, b).any(|(v, w)| facing(v, w) || step(v, w))
 }

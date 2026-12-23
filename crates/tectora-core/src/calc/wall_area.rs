@@ -32,7 +32,7 @@ pub fn wall_area_with(project: &Project, engine: Engine) -> Option<f64> {
     // Measured under the own core's roof are the walls it was calculated
     // for (MODEL-026).
     let walls = match engine {
-        Engine::Own => crate::own::straightened(project),
+        Engine::Own => crate::own::straighten(project).job,
         Engine::Port => std::borrow::Cow::Borrowed(project),
     };
     let (clean, _, _) = cleaned(&walls);

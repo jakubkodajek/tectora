@@ -5,7 +5,7 @@
 mod common;
 
 use common::*;
-use tectora_roof::{Line, LineKind, Profile, V2, straightened};
+use tectora_roof::{Line, LineKind, Profile, V2, straighten, straightened};
 
 /// A house of 15 by 5 m with a wing of 5 by 2.5 m in front: the two walls
 /// beside the wing (corners 2, 3 and 6, 7) are on one line.
@@ -47,16 +47,28 @@ fn beside(a: V2, b: V2, p: V2) -> f64 {
 }
 
 /// The T house turned by a whole degree and rounded: its front is one line
-/// again and every corner square, exactly, and no corner is farther from
-/// where it was meant than two wall lines each off by the rounding put it
-/// (`sqrt(2) * r`), and the fitted direction over the 15 m of the house:
-/// its error is no larger than the ends of its longest wall allow,
-/// `2 r / 15` per metre, so another `r` at most over half its length.
+/// again and every corner square, exactly. Each of its lines runs where it
+/// was meant: it lies at the mean of its corners, each moved by at most `r`,
+/// so it passes within `r` of the mean of the corners as meant. Its
+/// direction is the mean of the walls' own, weighted by the squares of their
+/// lengths `l`, each off by at most `2 r / l`: by at most
+/// `2 r * sum l / sum l^2` in all.
 #[test]
 fn a_turned_and_rounded_outline_goes_back_onto_its_lines() {
+    let lines: [&[usize]; 7] = [
+        &[0, 1],
+        &[1, 2],
+        &[2, 3, 6, 7],
+        &[3, 4],
+        &[4, 5],
+        &[5, 6],
+        &[7, 0],
+    ];
+    let lengths = [5.0, 2.5, 5.0, 5.0, 15.0, 5.0, 5.0, 2.5];
+    let squares: f64 = lengths.iter().map(|l| l * l).sum();
     for grid in [1e-3, 1e-2] {
         let r = grid * std::f64::consts::SQRT_2 / 2.0;
-        let reach = (std::f64::consts::SQRT_2 + 1.0) * r;
+        let askew = 2.0 * r * lengths.iter().sum::<f64>() / squares;
         for deg in (1..90).map(f64::from) {
             let rounded = turned(&T_HOUSE, deg, grid);
             let meant = turned(&T_HOUSE, deg, 0.0);
@@ -72,8 +84,17 @@ fn a_turned_and_rounded_outline_goes_back_onto_its_lines() {
                 let (before, after) = (p[k] - p[(k + 7) % 8], p[(k + 1) % 8] - p[k]);
                 let skew = before.dot(after) / (before.len() * after.len());
                 assert!(skew.abs() < 1e-9, "{deg} at {grid}: corner {k} {skew}");
-                let off = (p[k] - meant[k]).len();
-                assert!(off <= reach, "{deg} at {grid}: corner {k} went {off} m");
+            }
+            let turn = (p[5] - p[4]).unit().unwrap();
+            let turn = turn.cross((meant[5] - meant[4]).unit().unwrap()).abs();
+            assert!(turn <= askew, "{deg} at {grid}: turned by {turn}");
+            for line in lines {
+                let sum = line.iter().fold(V2::new(0.0, 0.0), |s, &k| s + meant[k]);
+                let off = beside(p[line[0]], p[line[1]], sum * (1.0 / line.len() as f64));
+                assert!(
+                    off <= r + 1e-9,
+                    "{deg} at {grid}: line {line:?} is {off} m off"
+                );
             }
         }
     }
@@ -300,25 +321,87 @@ fn a_rounded_outline_is_straightened_alike_wherever_it_lies() {
 /// one wall of the house is drawn askew: rounding puts the two house walls
 /// up to 1.42 mm nearer (two lines, each off by `sqrt(2) / 2` mm), and a
 /// step is one from `DRAWN_EPS` on. The askew wall says nothing about how
-/// coarse the others are.
+/// coarse the others are. Turned by 37.1 or 52.9 degrees the corners of the
+/// house without one happen to lie on a grid of centimetres turned with it:
+/// there 6.5 mm are no step, and the drawing is said not to tell.
 #[test]
 fn one_wall_askew_does_not_flatten_the_steps_of_the_others() {
-    for askew in [0.003, 0.008] {
+    for askew in [0.0, 0.003, 0.008] {
         for step in [0.0065, 0.008, 0.01] {
             let mut house = T_HOUSE;
             house[2].1 += step;
             house[3].1 += step;
             house[4].0 += askew;
             for deg in tenths() {
-                let p = on_lines(&turned(&house, deg, 1e-3));
+                let drawn = turned(&house, deg, 1e-3);
+                let p = on_lines(&drawn);
                 let left = beside(p[2], p[3], p[7]);
+                let on_a_turned_grid = askew == 0.0 && (deg == 37.1 || deg == 52.9);
+                let said = || !straighten(std::slice::from_ref(&drawn)).doubts.is_empty();
                 assert!(
-                    (left - step).abs() < 2e-3,
+                    (left - step).abs() < 2e-3 || on_a_turned_grid && said(),
                     "{askew} askew, {step} step, {deg}: {left}"
                 );
             }
         }
     }
+}
+
+/// What a drawing does not say is told (MODEL-026): the two pieces of the
+/// front beside the wing, with a step between them, in every turn. Their
+/// corners lie across the front where rounding put them. Drawn to
+/// centimetres a step of 2 cm leaves every corner of the one at least
+/// `2 - sqrt(2) - 0.1` = 0.486 cm behind every corner of the other, and one
+/// line spreads its corners over `sqrt(2) + 0.1` = 1.514 cm at the most: a
+/// front made one line in spite of the first, or left a step in spite of the
+/// second, may be meant otherwise, and no other is. To millimetres the
+/// bounds are 5 mm less and more 1.514 mm.
+#[test]
+fn a_front_that_may_be_one_line_or_a_step_is_told() {
+    let moved = std::f64::consts::SQRT_2 + 0.1;
+    let centimetres = (0.02 - moved * 0.01, moved * 0.01);
+    let cases = [
+        (0.01, vec![0.0, 0.01, 0.02, 0.03], centimetres),
+        (
+            0.001,
+            vec![0.0, 0.004, 0.005, 0.006, 0.008],
+            (5e-3 - moved * 1e-3, 5e-3 + moved * 1e-3),
+        ),
+    ];
+    for (grid, steps, (least, most)) in cases {
+        let mut told = [0, 0];
+        for step in steps {
+            let mut house = T_HOUSE;
+            house[2].1 += step;
+            house[3].1 += step;
+            for deg in tenths() {
+                // The corners of these lie on a turned grid of centimetres.
+                if grid == 0.001 && (deg == 37.1 || deg == 52.9) {
+                    continue;
+                }
+                let drawn = turned(&house, deg, grid);
+                let found = straighten(std::slice::from_ref(&drawn));
+                let p = found.outlines.unwrap_or(vec![drawn.clone()]).remove(0);
+                let front = (p[5] - p[4]).unit().unwrap();
+                let behind = |k: usize| front.cross(drawn[k] - drawn[7]);
+                let ([l0, l1], [r0, r1]) = ([6, 7].map(behind), [2, 3].map(behind));
+                let gap = ((r0 + r1 - l0 - l1) / 2.0).abs();
+                let spread = l0.max(l1).max(r0).max(r1) - l0.min(l1).min(r0).min(r1);
+                let apart = (l0.min(l1) - r0.max(r1)).max(r0.min(r1) - l0.max(l1));
+                let joined = beside(p[2], p[3], p[7]) < 1e-9;
+                let unclear = if joined { apart > least } else { spread < most };
+                let what = format!("{step} at {grid}, {deg}: {gap} {:?}", found.doubts);
+                assert_eq!(found.doubts.len(), usize::from(unclear), "{what}");
+                if let Some(d) = found.doubts.first() {
+                    assert_eq!((d.walls, d.joined), ([(0, 2), (0, 6)], joined), "{what}");
+                    assert!((d.gap - gap).abs() < 1e-9, "{what}");
+                    told[usize::from(joined)] += 1;
+                }
+            }
+        }
+        assert!(told[0] > 0 && told[1] > 0, "at {grid}: {told:?}");
+    }
+    assert!(straighten(&[points(&T_HOUSE)]).doubts.is_empty());
 }
 
 /// What is on common lines is there: straightened again it stays, also

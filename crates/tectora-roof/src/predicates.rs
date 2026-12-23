@@ -47,11 +47,16 @@ pub(crate) const MM_ALIGNED: f64 = 0.0015;
 /// on one grid where their products say so to this times their length
 /// (`MODEL-026`).
 pub(crate) const GRID_EPS: f64 = 1e-10;
-/// Two lines of a drawing rounded to centimetres are one line where the
-/// means of their corners are nearer than this: more than a centimetre,
-/// which rounding makes of one line, and well under the two of a drawn
-/// step (`MODEL-026`).
-pub(crate) const CM_ONE_LINE: f64 = 0.011;
+/// Two lines of a drawing rounded to a grid of centimetres are one line where
+/// the means of their corners are nearer than this many of its steps. One
+/// line is drawn up to `√2` steps apart and a step of two of them down to
+/// `2 - √2`: the middle is one, and [`FITTED_STEPS`] on the side of one line,
+/// which is what most drawings mean (`MODEL-026`).
+pub(crate) const ONE_LINE_STEPS: f64 = 1.0 + FITTED_STEPS;
+/// How many steps of the grid the error of a frame fitted to rounded corners
+/// puts between two of its lines over the length of a building
+/// (`MODEL-026`).
+pub(crate) const FITTED_STEPS: f64 = 0.1;
 /// The corners of one line rounded to centimetres are spread no wider than
 /// this across it: twice `CM_REACH` and the error of the frame over the
 /// length of a building (`MODEL-026`).

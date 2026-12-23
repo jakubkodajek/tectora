@@ -215,13 +215,18 @@ pub fn generate_project_with(project: &Project, engine: Engine) -> Vec<RoofGeome
     // The own core's roof is that of the straightened walls, and the checks
     // around it judge it against the walls it was calculated for
     // (MODEL-026).
-    let walls = match engine {
-        Engine::Own => crate::own::straightened(project),
-        Engine::Port => std::borrow::Cow::Borrowed(project),
+    let calc = |p: &Project| {
+        generate_project_by(p, |p| generate_valid_with(&with_tower_shafts(p), engine))
     };
-    let geos = generate_project_by(&walls, |p| {
-        generate_valid_with(&with_tower_shafts(p), engine)
-    });
+    let geos = match engine {
+        Engine::Port => calc(project),
+        Engine::Own => {
+            let straight = crate::own::straighten(project);
+            let mut geos = calc(&straight.job);
+            straight.say_doubts(&mut geos);
+            geos
+        }
+    };
     if (geos.iter()).any(|g| g.calculated_by == Engine::Own && g.error.is_none()) {
         OWN_RUNS.with(|n| n.borrow().fetch_add(1, std::sync::atomic::Ordering::SeqCst));
     }

@@ -30,6 +30,49 @@ fn on_the_grid(p: &Project, deg: f64, per: f64) -> Project {
     out
 }
 
+/// Where the rounded house stands: a drawing is no other for having been
+/// moved off its grid or turned back (MODEL-012).
+#[derive(Debug, Clone, Copy)]
+enum Pose {
+    Rounded,
+    MovedALittle,
+    MovedAway,
+    TurnedBack,
+}
+
+const POSES: [Pose; 4] = [
+    Pose::Rounded,
+    Pose::MovedALittle,
+    Pose::MovedAway,
+    Pose::TurnedBack,
+];
+
+/// `p`, turned by `deg` and rounded, in `pose`.
+fn in_pose(p: Project, deg: f64, pose: Pose) -> Project {
+    let mut out = p;
+    let (s, c) = deg.to_radians().sin_cos();
+    for e in out.parts.iter_mut().flat_map(|q| q.edges.iter_mut()) {
+        let Point2 { x, y } = e.start;
+        e.start = match pose {
+            Pose::Rounded => e.start,
+            Pose::MovedALittle => Point2::new(x + 0.0003, y),
+            Pose::MovedAway => Point2::new(x + 3.33333, y + 7.77777),
+            Pose::TurnedBack => Point2::new(x * c + y * s, y * c - x * s),
+        };
+    }
+    out
+}
+
+/// The notices of a roof but [`WarningKind::WallsNearLine`], and how often
+/// it has that one.
+fn notices(roof: &Roof) -> (Vec<WarningKind>, usize) {
+    let mut kinds = kinds(roof, 0);
+    let all = kinds.len();
+    kinds.retain(|k| *k != WarningKind::WallsNearLine);
+    let near = all - kinds.len();
+    (kinds, near)
+}
+
 /// What the unturned house must be: the plan of its surfaces, the length of
 /// their eave outlines, its number of faces, its notices and its line sums
 /// by code, each with its number of lines. All pitches are 40 degrees.
@@ -39,12 +82,14 @@ struct Meant {
     faces: usize,
     notices: Vec<WarningKind>,
     lines: BTreeMap<&'static str, (f64, usize)>,
+    /// Whether its ridge runs between the tops of two hips.
+    ridge_between_hips: bool,
 }
 
 fn same_roof(what: &str, roof: &Roof, meant: &Meant, r: f64) {
     let geo = &roof.geos[0];
     assert!(geo.error.is_none(), "{what}: {:?}", geo.error);
-    assert_eq!(kinds(roof, 0), meant.notices, "{what}");
+    assert_eq!(notices(roof).0, meant.notices, "{what}");
     assert_eq!(geo.faces.len(), meant.faces, "{what}");
     let (area, within) = (meant.plan / cos(40.0), r * meant.outline / cos(40.0));
     assert!(
@@ -60,7 +105,12 @@ fn same_roof(what: &str, roof: &Roof, meant: &Meant, r: f64) {
         .collect();
     assert_eq!(codes, want, "{what}: {:?}", roof.lines);
     for (code, &(length, count)) in &meant.lines {
-        let within = count as f64 * 2.0 * SQRT_2 * r / cos(40.0) + 1e-6;
+        let each = if *code == "F" && meant.ridge_between_hips {
+            4.0 * r
+        } else {
+            2.0 * SQRT_2 * r / cos(40.0)
+        };
+        let within = count as f64 * each + 1e-6;
         let got = roof.line(code);
         assert!(
             (got - length).abs() <= within,
@@ -70,21 +120,48 @@ fn same_roof(what: &str, roof: &Roof, meant: &Meant, r: f64) {
 }
 
 /// The house as drawn, exactly, and in `turns` turns over a right angle on a
-/// grid of `per` steps a metre.
-fn turned_and_rounded(name: &str, house: &Project, meant: &Meant, per: f64, turns: u32) {
+/// grid of `per` steps a metre, in every pose. Drawn exactly or to
+/// millimetres it is never said to be drawn unclearly, and to centimetres
+/// in fewer than one turn of `near_line`.
+fn turned_and_rounded(
+    name: &str,
+    house: &Project,
+    meant: &Meant,
+    per: f64,
+    turns: u32,
+    near_line: u32,
+) {
     let r = SQRT_2 / 2.0 / per;
     by_engine(Engine::Own, || {
-        same_roof(name, &calc(house), meant, 0.0);
-        for k in 0..turns {
-            let deg = 90.0 * f64::from(k) / f64::from(turns);
-            let what = format!("{name} turned {deg} at 1/{per}");
-            same_roof(&what, &calc(&on_the_grid(house, deg, per)), meant, r);
+        let drawn = calc(house);
+        same_roof(name, &drawn, meant, 0.0);
+        assert_eq!(notices(&drawn).1, 0, "{name}");
+        for pose in POSES {
+            let mut near = 0;
+            for k in 0..turns {
+                let deg = 90.0 * f64::from(k) / f64::from(turns);
+                let what = format!("{name} turned {deg} at 1/{per}, {pose:?}");
+                let roof = calc(&in_pose(on_the_grid(house, deg, per), deg, pose));
+                same_roof(&what, &roof, meant, r);
+                near += notices(&roof).1 as u32;
+            }
+            assert!(near * near_line <= turns, "{name} 1/{per} {pose:?}: {near}");
+            assert!(per <= 100.0 || near == 0, "{name} 1/{per} {pose:?}: {near}");
         }
     });
 }
 
 /// The turns looked at: every tenth of a degree.
 const TURNS: u32 = 900;
+
+/// The grids a house is drawn to: how many steps a metre has, and how many
+/// turns are looked at.
+const GRIDS: [(f64, u32); 4] = [
+    (100.0, TURNS),
+    (1000.0, TURNS),
+    (2000.0, 180),
+    (10_000.0, 180),
+];
 
 /// One house of 15 by 5 m (eave outline 16 by 6 m) with its ridge along it,
 /// and a wing of 5 by 2.5 m in front whose eave at 2.0 m is far below: its
@@ -107,6 +184,7 @@ fn low_wing() -> (Project, Meant) {
         faces: 3,
         notices: Vec::new(),
         lines,
+        ridge_between_hips: false,
     };
     (jakub_t(2.0), meant)
 }
@@ -127,6 +205,7 @@ fn two_low_wings() -> (Project, Meant) {
         faces: 4,
         notices: Vec::new(),
         lines,
+        ridge_between_hips: false,
     };
     (two_wings(2.0, Side::Gable), meant)
 }
@@ -136,8 +215,8 @@ fn two_low_wings() -> (Project, Meant) {
 #[test]
 fn a_low_wing_turned_and_rounded_keeps_its_roof() {
     let (house, meant) = low_wing();
-    for per in [1000.0, 100.0] {
-        turned_and_rounded("one low wing", &house, &meant, per, TURNS);
+    for (per, turns) in GRIDS {
+        turned_and_rounded("one low wing", &house, &meant, per, turns, 15);
     }
 }
 
@@ -146,8 +225,41 @@ fn a_low_wing_turned_and_rounded_keeps_its_roof() {
 #[test]
 fn two_low_wings_turned_and_rounded_keep_their_roof() {
     let (house, meant) = two_low_wings();
-    for per in [1000.0, 100.0] {
-        turned_and_rounded("two low wings", &house, &meant, per, TURNS);
+    for (per, turns) in GRIDS {
+        turned_and_rounded("two low wings", &house, &meant, per, turns, 6);
+    }
+}
+
+/// The house of `low_wing` hipped at both ends: four planes over 16 by 6 m,
+/// a ridge of 16 - 6 = 10 m between the tops of the hips, each hip up 3 m of
+/// plan in both directions, and the wing as it is.
+#[test]
+fn a_hipped_house_turned_and_rounded_keeps_its_roof() {
+    let up = 3.0 / cos(40.0);
+    let mut house = jakub_t(2.0);
+    for e in house.parts[0].edges.iter_mut() {
+        if e.start.x == 15.0 && e.start.y == 2.5 || e.start.x == 0.0 && e.start.y == 7.5 {
+            (e.pitch_deg, e.eave_height) = (40.0, 5.0);
+        }
+    }
+    let lines = BTreeMap::from([
+        ("F", (10.0, 1)),
+        ("G", (4.0 * up.hypot(3.0), 4)),
+        ("OL", (up, 1)),
+        ("OR", (up, 1)),
+        ("T", (2.0 * 16.0 + 2.0 * 6.0 + 6.0, 5)),
+        ("WV", (6.0, 1)),
+    ]);
+    let meant = Meant {
+        plan: 96.0 + 18.0,
+        outline: 44.0 + 18.0,
+        faces: 5,
+        notices: Vec::new(),
+        lines,
+        ridge_between_hips: true,
+    };
+    for (per, turns) in GRIDS {
+        turned_and_rounded("a hipped house", &house, &meant, per, turns, 15);
     }
 }
 
@@ -176,10 +288,11 @@ fn two_low_hipped_wings_turned_and_rounded_keep_their_roof() {
         faces: 8,
         notices: Vec::new(),
         lines,
+        ridge_between_hips: false,
     };
-    for per in [1000.0, 100.0] {
+    for (per, turns) in GRIDS {
         let house = two_wings(2.0, Side::Hip);
-        turned_and_rounded("two hipped wings", &house, &meant, per, TURNS);
+        turned_and_rounded("two hipped wings", &house, &meant, per, turns, 6);
     }
 }
 
@@ -189,31 +302,39 @@ fn two_low_hipped_wings_turned_and_rounded_keep_their_roof() {
 /// Every point of the eave outline is roofed once: the house's 16 by 6 m and
 /// the wing's 6 by 2.5 m less the step's 5 by 0.02 m. It is there in every
 /// turn drawn to millimetres; drawn to centimetres, where rounding leaves
-/// more than 1.1 cm of it.
+/// more than 1.1 cm of it. In the other turns it is taken for one line, whose
+/// roof has the whole 6 by 2.5 m of the wing, and the building says that it
+/// may be meant otherwise.
 #[test]
 fn a_two_centimetre_step_is_built_as_drawn_in_every_turn() {
     let mut house = jakub_t(2.0);
     for k in [2, 3] {
         house.parts[0].edges[k].start.y += 0.02;
     }
-    let area = (96.0 + 15.0 - 5.0 * 0.02) / cos(40.0);
-    let check = |what: &str, roof: &Roof, r: f64| {
-        assert!(roof.geos[0].error.is_none(), "{what}");
-        let within = r * (44.0 + 5.0) / cos(40.0) + 1e-6;
-        assert!((roof.area - area).abs() <= within, "{what}: {}", roof.area);
-    };
+    let (step, line) = (
+        (96.0 + 15.0 - 5.0 * 0.02) / cos(40.0),
+        (96.0 + 18.0) / cos(40.0),
+    );
     by_engine(Engine::Own, || {
-        check("as drawn", &calc(&house), 0.0);
-        let every: Vec<f64> = (0..TURNS).map(|k| f64::from(k) / 10.0).collect();
-        for (per, turns) in [(1000.0, every), (100.0, vec![5.6])] {
-            for deg in turns {
+        let within = |r: f64| r * (44.0 + 5.0) / cos(40.0) + 1e-6;
+        let drawn = calc(&house);
+        assert!((drawn.area - step).abs() <= within(0.0), "{}", drawn.area);
+        for (per, least) in [(1000.0, TURNS), (100.0, TURNS - TURNS / 50)] {
+            let within = within(SQRT_2 / 2.0 / per);
+            let mut built = 0;
+            for k in 0..TURNS {
+                let deg = f64::from(k) / 10.0;
                 let roof = calc(&on_the_grid(&house, deg, per));
-                check(
-                    &format!("turned {deg} at 1/{per}"),
-                    &roof,
-                    SQRT_2 / 2.0 / per,
-                );
+                let what = format!("turned {deg} at 1/{per}: {}", roof.area);
+                assert!(roof.geos[0].error.is_none(), "{what}");
+                if (roof.area - step).abs() <= within {
+                    built += 1;
+                } else {
+                    assert!((roof.area - line).abs() <= within, "{what}");
+                    assert_eq!(notices(&roof).1, 1, "{what}");
+                }
             }
+            assert!(built >= least, "1/{per}: built {built} times");
         }
     });
 }
@@ -238,8 +359,9 @@ fn a_wing_in_the_house_plane_turned_and_rounded_keeps_its_roof() {
         faces: 2,
         notices: vec![WarningKind::MergedPlanes],
         lines,
+        ridge_between_hips: false,
     };
-    for per in [1000.0, 100.0] {
-        turned_and_rounded("a wing in the plane", &jakub_t(2.9), &meant, per, TURNS);
+    for (per, turns) in GRIDS {
+        turned_and_rounded("a wing in the plane", &jakub_t(2.9), &meant, per, turns, 15);
     }
 }

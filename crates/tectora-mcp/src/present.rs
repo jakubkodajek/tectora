@@ -285,6 +285,21 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
                 w.edges, w.value
             ),
         },
+        WarningKind::WallsNearLine => {
+            let drawn = "the plan is rounded to a grid after it was turned, so it does not say whether they are meant on one line or with a small step between them; the roof is calculated with the likelier of the two";
+            let ask = "A notice, the roof is sound as calculated. Ask the user which is meant only if it matters: a step is drawn clearly by moving that wall at least three grid steps off the line, one line by drawing both walls along the axes or with exact corners";
+            match w.edges[..] {
+                [a, b] => format!(
+                    "edges {a} and {b} (0-based) run {:.1} cm apart in one direction: {drawn}. {ask}",
+                    w.value * 100.0
+                ),
+                _ => format!(
+                    "edge {} (0-based) runs {:.1} cm beside a wall of another building in the same direction: {drawn}. {ask}",
+                    w.edges.first().map_or(0, |e| *e),
+                    w.value * 100.0
+                ),
+            }
+        }
         WarningKind::DormerBesideBuilding => format!(
             "dormer {} (0-based): {:.2} m of its front lies beside the building, where no roof of the building is under it, so that part of the dormer has no roof and adds no area or lines. Tell the user; moving the dormer onto the roof or narrowing it removes it",
             w.dormer.map_or(0, |d| d),

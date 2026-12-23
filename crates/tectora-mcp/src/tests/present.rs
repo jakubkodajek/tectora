@@ -43,6 +43,33 @@ fn a_wall_left_without_its_overhang_is_told_as_a_notice() {
     );
 }
 
+/// MODEL-026: two walls a rounded plan leaves near one line reach the AI
+/// with both walls and their gap; a wall whose pair stands on another
+/// building is told alone.
+#[test]
+fn walls_near_one_line_are_told_with_their_gap() {
+    use tectora_core::check::{RoofWarning, WarningKind};
+    let of = |edges: Vec<usize>| {
+        crate::present::warning(&RoofWarning {
+            edges,
+            ..RoofWarning::new(WarningKind::WallsNearLine, 0.0103)
+        })
+    };
+    let v = of(vec![2, 6]);
+    assert_eq!(v["kind"], "walls_near_line");
+    assert_eq!(v["edges"], serde_json::json!([2, 6]));
+    let text = v["message"].as_str().unwrap();
+    assert!(
+        text.starts_with("edges 2 and 6 (0-based) run 1.0 cm apart") && text.contains("A notice"),
+        "{text}"
+    );
+    let text = of(vec![3])["message"].as_str().unwrap().to_string();
+    assert!(
+        text.starts_with("edge 3 (0-based) runs 1.0 cm beside a wall of another building"),
+        "{text}"
+    );
+}
+
 /// MODEL-020 (CODE-001): the part of a dormer beside its building is told
 /// as a width along its front, by its dormer, never as a height.
 #[test]
@@ -137,6 +164,7 @@ by_the_own_core!(
     calculates_no_own_roof:
     a_total_a_hair_below_zero_is_zero_not_minus_zero,
     a_wall_left_without_its_overhang_is_told_as_a_notice,
+    walls_near_one_line_are_told_with_their_gap,
     a_dormer_beside_its_building_is_told_as_a_width,
     a_dormer_end_above_the_roof_is_told_by_its_dormer,
     a_dormer_without_roof_is_told_by_its_dormer,

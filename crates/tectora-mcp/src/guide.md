@@ -782,6 +782,14 @@ the roof closes below those walls' eave, so they carry no roof plane and
 are calculated standing on their wall line, without their overhang. The
 roof is sound; pass it on. Lowering those walls' `eave_height` (or setting
 their overhang to 0) removes it.
+`walls_near_line` (`edges`: two walls of one direction, or one beside a
+wall of another building; `value` m apart) is a notice of Tectora's own
+roof core about the drawing: the plan was turned and then rounded (to
+centimetres, say), so it does not say whether the two walls are meant on
+one line or with a small step between them. The likelier of the two is
+calculated: one line up to 1.1 steps of the grid (1.1 cm), a step beyond.
+Pass it on. It goes when the plan is drawn along the axes or with exact
+corners.
 `dormer_beside_building` (`dormer`; `value` m along its front) is a
 warning of Tectora's own roof core: that much of the dormer's front lies
 beside its building, where no roof of the building is under it, so that

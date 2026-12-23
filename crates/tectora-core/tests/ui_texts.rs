@@ -79,7 +79,8 @@ fn warning_kinds() -> Vec<String> {
         | W::OverhangLeftOut
         | W::DormerBesideBuilding
         | W::DormerWithoutRoof
-        | W::DormerEndAboveRoof => k,
+        | W::DormerEndAboveRoof
+        | W::WallsNearLine => k,
     };
     [
         W::OutsideOutline,
@@ -123,6 +124,7 @@ fn warning_kinds() -> Vec<String> {
         W::DormerBesideBuilding,
         W::DormerWithoutRoof,
         W::DormerEndAboveRoof,
+        W::WallsNearLine,
     ]
     .into_iter()
     .map(|k| name(all(k)))

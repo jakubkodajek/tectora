@@ -292,6 +292,14 @@ pub enum WarningKind {
     /// `dormer` names the dormer instead). `value`: the largest overhang
     /// left out, m.
     OverhangLeftOut,
+    /// Tectora's own core (MODEL-026): the plan is drawn to a grid after it
+    /// was turned, and two walls of one direction lie so near one line that
+    /// rounding hides whether a small step is meant between them. The roof
+    /// is calculated with the likelier of the two. A notice about the
+    /// drawing: the roof is sound as calculated. `edges`: the two walls, or
+    /// one where the other is a wall of another building, which has the
+    /// same notice. `value`: how far apart the walls are drawn, m.
+    WallsNearLine,
     /// Tectora's own core (MODEL-020): part of a dormer's front lies
     /// beside its building, where no line of the dormer's roof passes over
     /// the building's eave outline, so that part of the dormer has no roof
@@ -354,6 +362,7 @@ impl WarningKind {
                 | WarningKind::FarFromOrigin
                 | WarningKind::ManualFaceOverRoof
                 | WarningKind::OverhangLeftOut
+                | WarningKind::WallsNearLine
         )
     }
 }

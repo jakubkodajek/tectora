@@ -62,6 +62,14 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
       return (w.edges ?? []).length === 1
         ? t("res.warn.break_on_gable_one", { n: (w.edges ?? [0])[0] + 1 })
         : t("res.warn.break_on_gable", { walls: (w.edges ?? []).map((e) => e + 1).join(", ") });
+    case "walls_near_line": {
+      // The other wall of the pair may stand on another building, which names it itself.
+      const [a, b] = w.edges ?? [0];
+      const v = num(w.value * 100);
+      return b === undefined
+        ? t("res.warn.walls_near_line_one", { n: a + 1, v })
+        : t("res.warn.walls_near_line", { a: a + 1, b: b + 1, v });
+    }
     case "overhang_left_out": {
       // The own core's notice (MODEL-024): a dormer's wall by its dormer, one wall in the singular.
       const walls = w.edges ?? [];
@@ -111,7 +119,7 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
  * standard calculation, not a sign that the roof is wrong (core
  * `WarningKind::is_notice`).
  */
-const NOTICES = new Set<RoofWarning["kind"]>(["plane_over_wall", "merged_planes", "wing_joined", "gables_lowered", "far_from_origin", "manual_face_over_roof", "overhang_left_out"]);
+const NOTICES = new Set<RoofWarning["kind"]>(["plane_over_wall", "merged_planes", "wing_joined", "gables_lowered", "far_from_origin", "manual_face_over_roof", "overhang_left_out", "walls_near_line"]);
 
 /**
  * Whether the calculation holds a warning that is not a notice: the Results tab is marked (UX-1401). Also the

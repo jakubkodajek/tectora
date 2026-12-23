@@ -6,8 +6,10 @@ use std::borrow::Cow;
 use tectora_roof::V2;
 use tectora_roof::predicates::DRAWN_EPS;
 
+use crate::check::{RoofWarning, WarningKind};
 use crate::geom::Point2;
 use crate::model::{Dormer, Project};
+use crate::result::RoofGeometry;
 
 use super::left_out::{EMPTY, PlanBox, grown, meet};
 use super::walls::outline;
@@ -17,26 +19,68 @@ use super::walls::outline;
 /// up to 1.42 cm apart.
 const TOGETHER: f64 = 0.02;
 
+/// A job with its walls on common lines.
+pub(crate) struct Straightened<'a> {
+    pub job: Cow<'a, Project>,
+    /// Where the drawing does not say whether two walls are on one line.
+    doubts: Vec<Doubt>,
+}
+
+/// Two walls, each by its building and its number there, `gap` metres apart.
+struct Doubt {
+    walls: [(usize, usize); 2],
+    gap: f64,
+}
+
+impl Straightened<'_> {
+    /// Says on each roof of `geos` which of its walls may be meant
+    /// otherwise ([`WarningKind::WallsNearLine`]).
+    pub fn say_doubts(&self, geos: &mut [RoofGeometry]) {
+        for Doubt { walls, gap } in &self.doubts {
+            let [(a, v), (b, w)] = *walls;
+            let named = if a == b {
+                vec![(a, vec![v, w])]
+            } else {
+                vec![(a, vec![v]), (b, vec![w])]
+            };
+            for (part, edges) in named {
+                if let Some(geo) = geos.get_mut(part).filter(|g| !g.faces.is_empty()) {
+                    geo.warnings.push(RoofWarning {
+                        edges,
+                        ..RoofWarning::new(WarningKind::WallsNearLine, *gap)
+                    });
+                }
+            }
+        }
+    }
+}
+
 /// `project` with the outlines its rounded walls stand for, itself where
 /// they are drawn exactly. A dormer that names a wall by its two corners
 /// names it where it has gone.
 ///
 /// Every step is counted in the work bound of the running calculation, as
 /// those of the roof are (`INP-004`).
-pub(crate) fn straightened(project: &Project) -> Cow<'_, Project> {
+pub(crate) fn straighten(project: &Project) -> Straightened<'_> {
     tectora_roof::work::metered(crate::work::charge, || on_common_lines(project))
 }
 
-fn on_common_lines(project: &Project) -> Cow<'_, Project> {
+fn on_common_lines(project: &Project) -> Straightened<'_> {
     let drawn: Vec<Vec<V2>> = project
         .parts
         .iter()
         .map(|p| outline(p).iter().map(|c| V2::new(c.x, c.y)).collect())
         .collect();
     let mut out = Cow::Borrowed(project);
+    let mut doubts = Vec::new();
     for group in together(&drawn) {
         let rings: Vec<Vec<V2>> = group.iter().map(|&k| drawn[k].clone()).collect();
-        let Some(straight) = tectora_roof::straightened(&rings) else {
+        let found = tectora_roof::straighten(&rings);
+        doubts.extend(found.doubts.iter().map(|d| Doubt {
+            walls: d.walls.map(|(ring, wall)| (group[ring], wall)),
+            gap: d.gap,
+        }));
+        let Some(straight) = found.outlines else {
             continue;
         };
         let job = out.to_mut();
@@ -57,7 +101,7 @@ fn on_common_lines(project: &Project) -> Cow<'_, Project> {
             follow(d, named, &moved);
         }
     }
-    out
+    Straightened { job: out, doubts }
 }
 
 /// Moves the corners the dormer `named` records of its wall with the
@@ -133,7 +177,7 @@ mod tests {
             end: Point2::new(0.0, 0.0),
             host_wall: Some(front(&job)),
         });
-        let out = straightened(&job);
+        let out = straighten(&job).job;
         let at = |k: usize, e: usize| {
             let p = out.parts[k].edges[e].start;
             V2::new(p.x, p.y)
@@ -145,5 +189,38 @@ mod tests {
         }
         assert_ne!(front(&out), front(&job));
         assert_eq!(out.dormers[0].host_wall, Some(front(&out)));
+    }
+
+    /// Two buildings turned by 23 degrees and drawn to centimetres, the
+    /// front of the second 2 cm behind the first's (MODEL-026): of a step of
+    /// 2 cm so little may be left that it is not told from one line. Where it
+    /// is, both buildings say so, each of its own front, with one gap; where
+    /// neither has a roof, neither says anything.
+    #[test]
+    fn two_buildings_that_may_be_in_line_both_say_so() {
+        let house = [(0.0, 0.0), (7.0, 0.0), (7.0, 6.0), (0.0, 6.0)];
+        let mut said = 0;
+        for deg in 1..90 {
+            let garage = [(7.0, 0.02), (11.0, 0.02), (11.0, 5.0), (7.0, 5.0)];
+            let mut job = Project::new("two buildings");
+            let deg = f64::from(deg);
+            job.parts = vec![building(&house, deg), building(&garage, deg)];
+            let found = straighten(&job);
+            let fronts = |d: &&Doubt| d.walls == [(0, 0), (1, 0)];
+            let Some(d) = found.doubts.iter().find(fronts) else {
+                continue;
+            };
+            said += 1;
+            let mut none = vec![RoofGeometry::default(); 2];
+            found.say_doubts(&mut none);
+            assert!(none.iter().all(|g| g.warnings.is_empty()));
+            let geos = crate::calc::generate_project_with(&job, crate::calc::Engine::Own);
+            for g in &geos {
+                let near = |w: &&RoofWarning| w.kind == WarningKind::WallsNearLine;
+                let w = g.warnings.iter().filter(near).find(|w| w.edges == [0]);
+                assert_eq!(w.map(|w| w.value), Some(d.gap), "{deg}");
+            }
+        }
+        assert!(said > 0);
     }
 }
