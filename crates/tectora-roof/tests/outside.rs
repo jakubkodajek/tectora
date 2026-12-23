@@ -4055,7 +4055,7 @@ fn the_planes_that_pass_along_a_wall_above_the_roof_go_on_over_its_overhang() {
     }
 }
 
-/// The L of `an_overhang_whose_eave_is_above_the_roof_is_left_out`
+/// The L of `only_the_plane_that_passes_a_high_wall_roofs_its_overhang`
 /// (overhangs.rs, where its figures are derived) in every pose, by the
 /// definition: only the plane that passes along the high wall goes on over
 /// its strip, in front of its own stretch of it.

@@ -452,11 +452,11 @@ fn a_lower_roof_runs_under_the_verge_at_a_step_in_the_eaves() {
 /// wing's on `y = 4`, 2 of plan, and the strip's outer side, 4.5. Wall valley:
 /// the wing's east plane under the west and the south plane on `y = 4`, 2.5.
 ///
-/// The figures do not depend on the eave once the roof closes below it: the
-/// strip was left out whole up to an eave of 6.75 and from there roofed whole
+/// The figures do not depend on the eave once the wall stands above the roof:
+/// the strip was left out whole up to an eave of 6.75 and from there roofed whole
 /// by the east plane, up to 1.15 m above the south plane's top.
 #[test]
-fn an_overhang_whose_eave_is_above_the_roof_is_left_out() {
+fn only_the_plane_that_passes_a_high_wall_roofs_its_overhang() {
     let pts = [
         (0.0, 0.0),
         (10.0, 0.0),
@@ -482,6 +482,8 @@ fn an_overhang_whose_eave_is_above_the_roof_is_left_out() {
             (VergeLeft, 2.0 * sloped),
             (VergeRight, 4.5 * sloped),
             (WallValley, 2.5 * sloped),
+            (Valley, 0.0),
+            (VergeOblique, 0.0),
         ] {
             let got = with.length(kind);
             assert!(

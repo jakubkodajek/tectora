@@ -262,7 +262,7 @@ roofs in the scope of the definition (`MODEL-017`, an overhang whose own plane
 is no roof): a plane that passes along such a wall goes on over its strip, a
 plane that rises to it ends on it, so 2/21/5432 no longer loses 1.371494 m²
 where the wall's eave passes 5.091276, and the pinned L of
-`an_overhang_whose_eave_is_above_the_roof_is_left_out` has 2.25 m² more plan.
+`only_the_plane_that_passes_a_high_wall_roofs_its_overhang` has 2.25 m² more plan.
 Out of the scope the sweep still leaves the whole strip out and names the
 wall (28 of 20,000 generated houses). Where other planes roof the whole strip
 of such a wall it gets no notice that its eave is not reached: not built, by

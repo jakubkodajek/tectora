@@ -1413,7 +1413,7 @@ fn left_out(p: &tectora_core::Project) -> Vec<Vec<LeftOut>> {
 /// - The L `(0,0) (10,0) (10,4) (4,4) (4,10) (0,10)`, every wall a 30°
 ///   eave at 3 with overhang 0.5 but wall 2 (on `y = 4` from `(10,4)` to
 ///   `(4,4)`), whose eave is at 6.5
-///   (`an_overhang_whose_eave_is_above_the_roof_is_left_out`). Wall 2
+///   (`only_the_plane_that_passes_a_high_wall_roofs_its_overhang`). Wall 2
 ///   carries no plane, so the south plane runs on up to its wall line
 ///   `y = 4`, 4.5 from its eave line `y = -0.5`: it is
 ///   `3 + 4.5·tan 30° = 5.60` high there, below the eave at 6.5. The roof
