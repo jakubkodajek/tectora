@@ -1465,6 +1465,21 @@ a wall was drawn, is millimetres off, and a roof that low under an
 overhang is not built. The two planes then meet as planes from eaves at
 one height do; each still starts at the height it was given.
 
+So the roof jumps where two eaves of a building with an inside corner come
+`DRAWN_EPS` apart: a bay of 0.5 m and 20 degrees before a house with its eaves
+at 3 m has 136.53 m² with its own at 2.9951, where its front goes on over the
+house, and 155.48 at 2.9949, where it runs under the house's overhang. Both
+are the roof of their reading, and no threshold tells which was meant. A
+drawing says heights to the centimetre, so two eaves less than that apart
+(and not at one height, 1 µm) are told, on both sides of the threshold: with
+the notice `WallsNearLine` (`MODEL-026`), its `code` `eave_height`, its value
+the difference of the two heights, naming for every two such heights that
+follow each other two walls that have them, those with an inside corner
+between them first, then the nearest along the outline, then the longest. A
+building without an inside corner has no roof before another, and says
+nothing. (Decided 2026-12-23, math review own-core-86, GAP-MATH-003. Of the
+20,000 generated houses none has two such eaves, so none has the notice.)
+
 A lower roof that comes in under an overhang of its own building no more
 than `DRAWN_EPS` below it, measured square to the two parallel planes, is
 one plane with it as drawn (`MODEL-018`, `MODEL-021`): what of it lies
@@ -2903,6 +2918,8 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_stands_back_for_a_short_wall_whatever_a_defect_at_another_wall_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_goes_on_from_under_one_overhang_to_the_next_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_does_not_go_on_under_the_overhang_of_a_level_eave_in_any_pose`
+- Oracle: `crates/tectora-core/src/own/near_level.rs::eaves_less_than_a_centimetre_apart_are_told_in_every_pose`
+- Oracle: `crates/tectora-core/src/own/near_level.rs::a_gable_between_the_eaves_is_told_and_a_rectangle_is_not`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_rectangle_with_four_overhangs_agrees_with_the_definition`
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_l_shaped_plate_agrees_with_the_definition`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_plate_with_a_bay_agrees_with_the_definition`
@@ -4451,7 +4468,8 @@ makes and is not told from one line: at centimetres a step of 1 cm is taken
 for one line in 62 of 100 turns and for a step in 38, one of 1.5 cm for one
 line in 14, and half of those turns say nothing. Along the drawing's axes (an
 exact frame) a 1 cm step is a step. In a millimetre drawing the threshold is
-`DRAWN_EPS`, and what is within `√2·g` of it is not told apart.
+`DRAWN_EPS`, and what is within `√2·g` of it is not told apart. (Two eaves
+near one height have the same notice with a `code`: `MODEL-017`.)
 
 So a roof whose walls may be meant otherwise has the notice `WallsNearLine`,
 one for each such pair, naming the two walls, its value how far apart they

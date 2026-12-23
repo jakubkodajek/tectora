@@ -301,6 +301,12 @@ pub enum WarningKind {
     /// drawing: the roof is sound as calculated. `edges`: the two walls, or
     /// one where the other is a wall of another building, which has the
     /// same notice. `value`: how far apart the walls are drawn, m.
+    ///
+    /// Also for two walls of one building whose eaves are less than a
+    /// centimetre apart in height (MODEL-017), with `code` [`EAVE_HEIGHT`]:
+    /// up to half of that they are calculated as level, beyond it the lower
+    /// roof goes under the overhang of the higher, and nothing says which is
+    /// meant. `value`: the difference of the two eave heights, m.
     WallsNearLine,
     /// Tectora's own core (MODEL-020): part of a dormer's front lies
     /// beside its building, where no line of the dormer's roof passes over
@@ -329,6 +335,10 @@ pub const MANUAL_OVERLAP_TOL: f64 = 0.01;
 /// Share of the smaller face that must be covered before an overlap is
 /// reported (1 %).
 pub const MANUAL_OVERLAP_SHARE: f64 = 0.01;
+
+/// `code` of a [`WarningKind::WallsNearLine`] about eave heights that are
+/// near each other, not walls in plan.
+pub const EAVE_HEIGHT: &str = "eave_height";
 
 /// Distance from the plan's origin (along x or y) from which
 /// [`WarningKind::FarFromOrigin`] is reported, m.
@@ -399,7 +409,8 @@ pub struct RoofWarning {
     /// ([`WarningKind::NoRoofArea`], audit ERR-005).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub towers: Vec<usize>,
-    /// The line code the finding is about ([`WarningKind::LineLengthNegative`]).
+    /// The line code the finding is about ([`WarningKind::LineLengthNegative`]),
+    /// or [`EAVE_HEIGHT`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
 }

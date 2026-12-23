@@ -6,12 +6,13 @@ use std::borrow::Cow;
 use tectora_roof::V2;
 use tectora_roof::predicates::DRAWN_EPS;
 
-use crate::check::{RoofWarning, WarningKind};
+use crate::check::{EAVE_HEIGHT, RoofWarning, WarningKind};
 use crate::geom::Point2;
 use crate::model::{Dormer, Project};
 use crate::result::RoofGeometry;
 
 use super::left_out::{EMPTY, PlanBox, grown, meet};
+use super::near_level::near_level;
 use super::walls::outline;
 
 /// Buildings nearer than this may share a wall line and are put on common
@@ -22,21 +23,24 @@ const TOGETHER: f64 = 0.02;
 /// A job with its walls on common lines.
 pub(crate) struct Straightened<'a> {
     pub job: Cow<'a, Project>,
-    /// Where the drawing does not say whether two walls are on one line.
+    /// Where the drawing does not say whether two walls are on one line, or
+    /// their eaves on one height.
     doubts: Vec<Doubt>,
 }
 
-/// Two walls, each by its building and its number there, `gap` metres apart.
+/// Two walls, each by its building and its number there, `gap` metres apart
+/// in plan or, where `eaves` says so, with their eave heights.
 struct Doubt {
     walls: [(usize, usize); 2],
     gap: f64,
+    eaves: bool,
 }
 
 impl Straightened<'_> {
     /// Says on each roof of `geos` which of its walls may be meant
     /// otherwise ([`WarningKind::WallsNearLine`]).
     pub fn say_doubts(&self, geos: &mut [RoofGeometry]) {
-        for Doubt { walls, gap } in &self.doubts {
+        for Doubt { walls, gap, eaves } in &self.doubts {
             let [(a, v), (b, w)] = *walls;
             let named = if a == b {
                 vec![(a, vec![v, w])]
@@ -47,6 +51,7 @@ impl Straightened<'_> {
                 if let Some(geo) = geos.get_mut(part).filter(|g| !g.faces.is_empty()) {
                     geo.warnings.push(RoofWarning {
                         edges,
+                        code: eaves.then(|| EAVE_HEIGHT.to_string()),
                         ..RoofWarning::new(WarningKind::WallsNearLine, *gap)
                     });
                 }
@@ -87,6 +92,7 @@ fn on_common_lines(project: &Project) -> Straightened<'_> {
         doubts.extend(found.doubts.iter().map(|d| Doubt {
             walls: d.walls.map(|(ring, wall)| (group[ring], wall)),
             gap: d.gap,
+            eaves: false,
         }));
         for (&k, &step) in group.iter().zip(&found.steps) {
             if step > 0.0 {
@@ -113,6 +119,14 @@ fn on_common_lines(project: &Project) -> Straightened<'_> {
         for (d, named) in job.dormers.iter_mut().zip(&project.dormers) {
             follow(d, named, &moved);
         }
+    }
+    for (k, part) in out.parts.iter().enumerate() {
+        let near = near_level(part).into_iter();
+        doubts.extend(near.map(|(walls, gap)| Doubt {
+            walls: walls.map(|w| (k, w)),
+            gap,
+            eaves: true,
+        }));
     }
     Straightened { job: out, doubts }
 }

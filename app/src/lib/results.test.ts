@@ -209,6 +209,19 @@ describe("warningText", () => {
     i18n.locale = "cs";
   });
 
+  it("tells eaves near one height by their height, not as walls apart in plan (MODEL-017)", () => {
+    const near: RoofWarning = { kind: "walls_near_line", value: 0.0051, edges: [1, 2], code: "eave_height" };
+    i18n.locale = "cs";
+    expect(warningText(near)).toContain("Okapy stěn 2 a 3 jsou od sebe výškově jen 0,51 cm");
+    i18n.locale = "en";
+    expect(warningText(near)).toContain("The eaves of walls 2 and 3 are only 0.51 cm apart in height");
+    for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
+      i18n.locale = locale;
+      expect(warningText(near), locale).not.toMatch(/\{|res\.warn/);
+    }
+    i18n.locale = "cs";
+  });
+
   it("names the walls taken without their overhang from 1, one wall in the singular, a dormer's by its dormer (MODEL-024)", () => {
     const two: RoofWarning = { kind: "overhang_left_out", value: 0.5, edges: [2, 5] };
     const one: RoofWarning = { kind: "overhang_left_out", value: 0.45, edges: [3] };

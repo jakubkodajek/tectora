@@ -66,6 +66,8 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
       // The other wall of the pair may stand on another building, which names it itself.
       const [a, b] = w.edges ?? [0];
       const v = num(w.value * 100);
+      // Eaves near one height, not walls near one line (MODEL-017).
+      if (w.code === "eave_height") return t("res.warn.eaves_near_level", { a: a + 1, b: (b ?? a) + 1, v });
       return b === undefined
         ? t("res.warn.walls_near_line_one", { n: a + 1, v })
         : t("res.warn.walls_near_line", { a: a + 1, b: b + 1, v });
