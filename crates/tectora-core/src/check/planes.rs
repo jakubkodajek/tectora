@@ -65,6 +65,7 @@ pub fn parallel_planes(part: &RoofPart) -> Vec<ParallelPlanes> {
         let Some((mi, di, ci, pi)) = walls[i] else {
             continue;
         };
+        crate::work::tick(n - i);
         for (j, wj) in walls.iter().enumerate().skip(i + 1) {
             let Some((mj, dj, cj, pj)) = *wj else {
                 continue;
@@ -118,6 +119,7 @@ pub fn plane_over_wall(part: &RoofPart, geo: &RoofGeometry) -> Vec<RoofWarning> 
         let m = ((b.y - e.start.y) / len, -(b.x - e.start.x) / len);
         // The inner wall's eave line, as `m·p`.
         let eave = m.0 * e.start.x + m.1 * e.start.y + e.overhang;
+        crate::work::tick(geo.faces.len());
         let past = geo
             .faces
             .iter()
@@ -199,6 +201,7 @@ pub fn wing_planes(part: &RoofPart) -> Vec<ParallelPlanes> {
                         && (ek.overhang - ei.overhang).abs() < 1e-6
                         && collinear(part, k, p.inner))
             };
+            crate::work::tick(n);
             let behind: f64 = (0..n).filter(|&k| same_line(k)).map(wall_len).sum();
             wall_len(p.outer) < behind - longer_by(part.drawn_to)
         })
@@ -305,7 +308,10 @@ pub fn merged_materials(part: &RoofPart, geo: &RoofGeometry) -> Vec<RoofWarning>
         return Vec::new();
     }
     let n = part.edges.len();
-    let has_faces = |e: usize| geo.faces.iter().any(|f| f.edge == e);
+    let has_faces = |e: usize| {
+        crate::work::tick(geo.faces.len());
+        geo.faces.iter().any(|f| f.edge == e)
+    };
     let mut out = Vec::new();
     for j in 0..n {
         let k = (j + 1) % n;

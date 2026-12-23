@@ -88,9 +88,10 @@ pub(super) fn measure_with(
     if outline.iter().all(|piece| piece.len() < 3) {
         return m;
     }
+    let pieces = boxed(outline);
     for p in found.faces.iter().flat_map(|f| f.polygon.iter()) {
         let q = Point2::new(p[0], p[1]);
-        m.outside = m.outside.max(outside_by(outline, q));
+        m.outside = m.outside.max(outside_by(&pieces, q));
     }
     for (i, j, piece, a) in &found.shared {
         if let (Some(pi), Some(pj)) = (found.planes[*i], found.planes[*j])

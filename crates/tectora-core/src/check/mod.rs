@@ -13,13 +13,14 @@
 //! [`WarningKind::MergedWalls`], comes from the calculation itself
 //! (`engine`): walls whose pitch the calculation does not use.
 
-use geo::{Area, BooleanOps, Coord, LineString, MultiPolygon, Polygon};
+use geo::{Area, Coord, LineString, MultiPolygon, Polygon};
 use serde::Serialize;
 
 use crate::geom::{Point2, signed_area};
 use crate::model::RoofPart;
 use crate::result::{RoofFace, RoofGeometry};
 
+mod clip;
 #[cfg(test)]
 mod core_directions;
 mod joins;
@@ -626,11 +627,12 @@ impl<'a> FacePlans<'a> {
             .collect();
         let mut shared = Vec::new();
         for i in 0..faces.len() {
+            crate::work::tick(faces.len() - i);
             for j in i + 1..faces.len() {
                 if planes[i].is_none() || planes[j].is_none() || boxes_apart(&boxes[i], &boxes[j]) {
                     continue;
                 }
-                for piece in plans[i].intersection(&plans[j]) {
+                for piece in clip::intersection(&plans[i], &plans[j]) {
                     let a = piece.unsigned_area();
                     if a < MIN_PIECE {
                         continue;
@@ -701,17 +703,39 @@ fn inside(poly: &[Point2], q: Point2) -> bool {
     c
 }
 
-/// Distance of `q` outside all of `pieces` (0 inside one).
-fn outside_by(pieces: &[Vec<Point2>], q: Point2) -> f64 {
-    if pieces.iter().any(|poly| inside(poly, q)) {
+/// Distance of `q` outside all of `pieces` (0 inside one), each with its
+/// box ([`boxed`]).
+fn outside_by(pieces: &[Boxed<'_>], q: Point2) -> f64 {
+    /// A piece is left out by its box only where the box says so by more
+    /// than this, m: far above the rounding of a distance.
+    const CLEAR: f64 = 1e-6;
+    // How far `q` lies outside the box.
+    let off = |b: &[f64; 4]| {
+        let dx = (b[0] - q.x).max(q.x - b[2]).max(0.0);
+        let dy = (b[1] - q.y).max(q.y - b[3]).max(0.0);
+        dx.hypot(dy)
+    };
+    let holds = |(poly, b): &Boxed<'_>| {
+        off(b) <= CLEAR && {
+            crate::work::tick(poly.len());
+            inside(poly, q)
+        }
+    };
+    crate::work::tick(pieces.len());
+    if pieces.iter().any(holds) {
         return 0.0;
     }
     // The distance itself is asked only of a side whose square is not
     // clearly larger than the least so far: the square's rounding is far
     // below a billionth of it (and below 1e-300).
     let (mut least, mut least2) = (f64::INFINITY, f64::INFINITY);
-    for poly in pieces {
+    crate::work::tick(pieces.len());
+    for (poly, b) in pieces {
+        if off(b) > least + CLEAR {
+            continue;
+        }
         let n = poly.len();
+        crate::work::tick(n);
         for i in 0..n {
             let foot = seg_foot(q, poly[i], poly[(i + 1) % n]);
             let (dx, dy) = (q.x - foot.x, q.y - foot.y);
@@ -724,6 +748,15 @@ fn outside_by(pieces: &[Vec<Point2>], q: Point2) -> f64 {
         }
     }
     least
+}
+
+/// A plan piece with its box.
+type Boxed<'a> = (&'a [Point2], [f64; 4]);
+
+/// `pieces` for [`outside_by`].
+fn boxed(pieces: &[Vec<Point2>]) -> Vec<Boxed<'_>> {
+    crate::work::tick(pieces.iter().map(Vec::len).sum());
+    pieces.iter().map(|p| (p.as_slice(), bbox(p))).collect()
 }
 
 /// The warnings for each part's calculated roof (same order as `parts`);
@@ -1359,7 +1392,7 @@ mod tests {
                 })
                 .fold(f64::INFINITY, f64::min);
             assert_eq!(
-                outside_by(&pieces, q).to_bits(),
+                outside_by(&boxed(&pieces), q).to_bits(),
                 all.to_bits(),
                 "case {case}"
             );

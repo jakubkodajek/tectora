@@ -1,6 +1,7 @@
 //! Checks between the buildings of a job: plan without roof, roof hidden
 //! under a neighbour, a building inside another, doubled roof lines.
 
+use super::clip::{difference, intersection, one, union_all};
 use super::*;
 
 /// Per building, the plan area within its eave outline that no sloped
@@ -37,7 +38,7 @@ pub(super) fn uncovered_plan(
         if !roofed || geos.get(i).is_none_or(|g| g.faces.is_empty()) {
             continue;
         }
-        let mut plan_of = MultiPolygon::new(vec![]);
+        let mut pieces = Vec::new();
         let mut bb = [
             f64::INFINITY,
             f64::INFINITY,
@@ -47,23 +48,17 @@ pub(super) fn uncovered_plan(
         for piece in eave_outline(part) {
             if piece.len() >= 3 && signed_area(&piece).abs() > 1e-9 {
                 bb = join_bbox(bb, bbox(&piece));
-                plan_of = plan_of.union(&MultiPolygon::new(vec![to_geo(&piece)]));
+                pieces.push(one(to_geo(&piece)));
             }
         }
+        let over = |of: &[(Polygon<f64>, [f64; 4])]| {
+            crate::work::tick(of.len());
+            let near = of.iter().filter(|(_, b)| boxes_meet(bb, *b));
+            union_all(near.map(|(poly, _)| one(poly.clone())).collect())
+        };
         // Only the faces over this building's plan matter.
-        let mut roof = MultiPolygon::new(vec![]);
-        for (poly, fb) in &faces {
-            if boxes_meet(bb, *fb) {
-                roof = roof.union(&MultiPolygon::new(vec![poly.clone()]));
-            }
-        }
-        let mut cut = MultiPolygon::new(vec![]);
-        for (poly, cb) in &cuts {
-            if boxes_meet(bb, *cb) {
-                cut = cut.union(&MultiPolygon::new(vec![poly.clone()]));
-            }
-        }
-        out[i] = plan_of.difference(&roof).difference(&cut).unsigned_area();
+        let bare = difference(&union_all(pieces), &over(&faces));
+        out[i] = difference(&bare, &over(&cuts)).unsigned_area();
     }
     out
 }
@@ -83,15 +78,17 @@ pub(super) fn hidden_under_neighbour(
     // (release audit 2026-11-28 MATH-002). Only a cut that meets the hidden
     // piece takes it off: a window anywhere, or a cut elsewhere on the
     // face, leaves the hidden figure as it is (review 2026-11-30 MATH-001).
-    let cut_plan = cuts
-        .iter()
-        .filter(|c| c.len() >= 3 && signed_area(c).is_finite())
-        .fold(MultiPolygon::new(vec![]), |acc, c| {
-            acc.union(&MultiPolygon::new(vec![to_geo(c)]))
-        });
+    let cut_plan = union_all(
+        cuts.iter()
+            .filter(|c| c.len() >= 3 && signed_area(c).is_finite())
+            .map(|c| one(to_geo(c)))
+            .collect(),
+    );
     let ok = |g: &RoofGeometry| g.error.is_none() && !g.faces.is_empty();
-    // Per building: its walls and its sloped faces with their planes.
-    type Host = (MultiPolygon<f64>, [f64; 4], Vec<(Polygon<f64>, [f64; 3])>);
+    // Per building: its walls and its sloped faces with their planes, each
+    // with its box.
+    type Over = (MultiPolygon<f64>, [f64; 4], [f64; 3]);
+    type Host = (MultiPolygon<f64>, [f64; 4], Vec<Over>);
     let hosts: Vec<Option<Host>> = parts
         .iter()
         .zip(geos)
@@ -101,9 +98,12 @@ pub(super) fn hidden_under_neighbour(
                 return None;
             }
             let faces = roof_faces(h)
-                .filter_map(|f| Some((to_geo(&plan(f)), plane_of(&f.polygon)?)))
+                .filter_map(|f| {
+                    let shape = plan_box(f.polygon.iter().map(|p| (p[0], p[1])));
+                    Some((one(to_geo(&plan(f))), shape, plane_of(&f.polygon)?))
+                })
                 .collect();
-            Some((MultiPolygon::new(vec![to_geo(&pts)]), bbox(&pts), faces))
+            Some((one(to_geo(&pts)), bbox(&pts), faces))
         })
         .collect();
     for (k, g) in geos.iter().enumerate() {
@@ -123,11 +123,13 @@ pub(super) fn hidden_under_neighbour(
                 continue;
             }
             let pts = plan(f);
-            let face = MultiPolygon::new(vec![to_geo(&pts)]);
+            let face = one(to_geo(&pts));
             let fb = bbox(&pts);
+            let face_box = plan_box(pts.iter().map(|p| (p.x, p.y)));
+            crate::work::tick(hosts.len());
             // One union per face over every other building, so buildings
             // lying on top of each other do not count a piece twice.
-            let mut hidden = MultiPolygon::new(vec![]);
+            let mut pieces = Vec::new();
             for (j, host) in hosts.iter().enumerate() {
                 let Some((walls, wb, over)) = host.as_ref().filter(|_| j != k) else {
                     continue;
@@ -135,7 +137,7 @@ pub(super) fn hidden_under_neighbour(
                 if !boxes_meet(fb, *wb) {
                     continue;
                 }
-                let inside = face.intersection(walls);
+                let inside = intersection(&face, walls);
                 if inside.unsigned_area() <= MIN_PIECE {
                     continue;
                 }
@@ -144,25 +146,27 @@ pub(super) fn hidden_under_neighbour(
                 // piece cut by one straight line: exact, wherever the faces
                 // cross (judging a piece at one point booked whole pieces
                 // the other roof covers only in part).
-                for (poly, h) in over {
+                crate::work::tick(over.len());
+                for (poly, shape, h) in over {
+                    if boxes_apart(&face_box, shape) {
+                        continue;
+                    }
                     let d = [
                         h[0] - plane[0],
                         h[1] - plane[1],
                         h[2] - plane[2] - HIDDEN_BELOW,
                     ];
-                    for piece in &inside
-                        .intersection(&MultiPolygon::new(vec![poly.clone()]))
-                        .0
-                    {
+                    for piece in &intersection(&inside, poly).0 {
                         let cut = above_line(piece, d);
                         if cut.unsigned_area() > 1e-9 {
-                            hidden = hidden.union(&cut);
+                            pieces.push(cut);
                         }
                     }
                 }
             }
+            let hidden = union_all(pieces);
             let mut counted = hidden.unsigned_area() / cos;
-            if counted > 0.0 && hidden.intersection(&cut_plan).unsigned_area() > MIN_PIECE {
+            if counted > 0.0 && intersection(&hidden, &cut_plan).unsigned_area() > MIN_PIECE {
                 // What the face lost to cuts, windows aside (they never
                 // change its outline): the piece booked with the cut.
                 let windows: f64 = g
@@ -214,10 +218,7 @@ pub(super) fn above_line(piece: &Polygon<f64>, d: [f64; 3]) -> MultiPolygon<f64>
     for hole in piece.interiors() {
         let h = clip(hole);
         if h.len() >= 3 {
-            out = out.difference(&MultiPolygon::new(vec![Polygon::new(
-                LineString::new(h),
-                vec![],
-            )]));
+            out = difference(&out, &one(Polygon::new(LineString::new(h), vec![])));
         }
     }
     out
@@ -253,6 +254,7 @@ pub(super) fn doubled_lines(geos: &[RoofGeometry]) -> Vec<f64> {
     for (k, &(ri, a, b, ba)) in lines.iter().enumerate() {
         let ab = sub3(b, a);
         let len = norm3(ab);
+        crate::work::tick(lines.len() - k);
         for &(rj, c, d, bb) in &lines[k + 1..] {
             if ba[2] < bb[0] || bb[2] < ba[0] || ba[3] < bb[1] || bb[3] < ba[1] {
                 continue;
@@ -328,6 +330,7 @@ pub(super) fn inside_another(parts: &[RoofPart], geos: &[RoofGeometry]) -> Vec<u
         let Some(((poly, bi), area)) = pi else {
             continue;
         };
+        crate::work::tick(plans.len());
         let inside = plans.iter().enumerate().any(|(j, pj)| {
             let Some(((other, bj), _)) = pj else {
                 return false;
@@ -338,7 +341,7 @@ pub(super) fn inside_another(parts: &[RoofPart], geos: &[RoofGeometry]) -> Vec<u
                 && bi[1] >= bj[1] - IN_LINE
                 && bi[2] <= bj[2] + IN_LINE
                 && bi[3] <= bj[3] + IN_LINE
-                && poly.intersection(other).unsigned_area() >= 0.99 * area
+                && intersection(poly, other).unsigned_area() >= 0.99 * area
                 && !in_host_planes(&geos[i], &geos[j])
         });
         if inside {
@@ -351,6 +354,7 @@ pub(super) fn inside_another(parts: &[RoofPart], geos: &[RoofGeometry]) -> Vec<u
 /// Whether every sloped face of `inner` lies in the plane of a face of
 /// `host` (within [`Z_TOL`] at each corner), with at least one such face.
 pub(super) fn in_host_planes(inner: &RoofGeometry, host: &RoofGeometry) -> bool {
+    crate::work::tick(host.faces.len() + inner.faces.len());
     let planes: Vec<[f64; 3]> = host
         .faces
         .iter()
@@ -365,6 +369,7 @@ pub(super) fn in_host_planes(inner: &RoofGeometry, host: &RoofGeometry) -> bool 
         .peekable();
     sloped.peek().is_some()
         && sloped.all(|f| {
+            crate::work::tick(planes.len());
             planes.iter().any(|pl| {
                 f.polygon
                     .iter()

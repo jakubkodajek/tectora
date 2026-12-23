@@ -291,6 +291,65 @@ fn hostile_jobs_stop_at_the_bound_on_the_own_core() {
     assert_eq!(r.err(), Some(tectora_core::work::Refusal::TooComplex));
 }
 
+/// `n` hip roofs of 12 x 8 m on one another, each turned `turn` rad more
+/// about their centre.
+fn turned_hips(n: usize, turn: f64) -> Project {
+    let mut p = tectora_core::examples::find("hip").unwrap().project();
+    let part = p.parts[0].clone();
+    for k in 1..n {
+        let (sin, cos) = (k as f64 * turn).sin_cos();
+        let mut copy = part.clone();
+        for e in &mut copy.edges {
+            let (x, y) = (e.start.x - 6.0, e.start.y - 4.0);
+            e.start = Point2::new(6.0 + x * cos - y * sin, 4.0 + x * sin + y * cos);
+        }
+        p.parts.push(copy);
+    }
+    p.check_limits().expect("inside every count limit");
+    p
+}
+
+/// The checks after the calculation run inside the same bound by both
+/// cores. They counted nothing: 51 hip roofs, each turned 0.12 rad, passed
+/// the own core within the bound and then stayed in the union of their
+/// thousands of faces for more than 8 minutes of a release build.
+#[test]
+fn a_job_whose_checks_are_too_much_work_stops_at_the_bound() {
+    let p = &turned_hips(51, 0.12);
+    std::thread::scope(|scope| {
+        for engine in [Engine::Own, Engine::Port] {
+            scope.spawn(move || {
+                let bare = || tectora_core::edit::position::bare_roof(p).len();
+                let run = || tectora_core::calc::with_engine(engine, bare);
+                let (r, used) = bounded_by(LIMIT, run);
+                assert_eq!((r, used), (Err(TooComplex), LIMIT), "{engine:?}");
+            });
+        }
+    });
+}
+
+/// The checks count every face at least once, by its three corners or more
+/// at 8 steps each (`check::clip`); one step short of what they take they
+/// stop; and the union of the faces does not grow with their square: added
+/// one by one, the 16 unions of 936 faces alone would count
+/// `16 x 936^2 / 2 x 3 x 8` = 168 million steps.
+#[test]
+fn the_checks_of_a_calculated_roof_are_counted() {
+    let p = turned_hips(16, 0.12);
+    for engine in [Engine::Own, Engine::Port] {
+        let geos = generate_project_with(&p, engine);
+        assert!(geos.iter().all(|g| g.error.is_none()), "{engine:?}");
+        let faces: usize = geos.iter().map(|g| g.faces.len()).sum();
+        assert!(faces >= 16 * 4, "{engine:?}: {faces} faces");
+        let check = || tectora_core::check::check(&p.parts, &geos);
+        let (whole, used) = bounded_by(LIMIT, check);
+        assert_eq!(whole, Ok(check()), "{engine:?}: the count changes nothing");
+        assert!(used >= faces as u64 * 24, "{engine:?}: {used} steps");
+        assert!(used < LIMIT / 10, "{engine:?}: {used} steps");
+        assert_eq!(bounded_by(used - 1, check).0, Err(TooComplex), "{engine:?}");
+    }
+}
+
 #[test]
 fn ordinary_jobs_stay_far_below_the_bound_on_the_own_core() {
     // A few stacked copies and the largest estate the limits allow (200

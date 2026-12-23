@@ -134,12 +134,12 @@ pub(super) fn off_roof_objects(
     if !geos.iter().any(|g| sound(g) && !g.faces.is_empty()) {
         return Vec::new();
     }
-    let plans: Vec<Vec<Point2>> = geos
+    let plans: Vec<(Vec<Point2>, [f64; 4])> = geos
         .iter()
         .filter(|g| sound(g))
         .flat_map(|g| &g.faces)
         .filter(|f| f.polygon.len() >= 3)
-        .map(plan)
+        .map(|f| (plan(f), plan_box(f.polygon.iter().map(|p| (p[0], p[1])))))
         .collect();
     let on_roof = |corners: &[Point2]| {
         let n = corners.len().max(1) as f64;
@@ -147,7 +147,13 @@ pub(super) fn off_roof_objects(
             corners.iter().map(|p| p.x).sum::<f64>() / n,
             corners.iter().map(|p| p.y).sum::<f64>() / n,
         );
-        plans.iter().any(|poly| {
+        let own = plan_box(corners.iter().map(|p| (p.x, p.y)));
+        crate::work::tick(plans.len());
+        plans.iter().any(|(poly, shape)| {
+            if boxes_apart(&own, shape) {
+                return false;
+            }
+            crate::work::tick(poly.len() * corners.len());
             corners.iter().chain([&c]).any(|&q| inside(poly, q))
                 || poly.iter().any(|&q| inside(corners, q))
         })
@@ -316,7 +322,10 @@ pub fn overlapping_objects(
             outline.iter().map(|p| p.x).sum::<f64>() / n,
             outline.iter().map(|p| p.y).sum::<f64>() / n,
         );
-        on_dormer.push(dormer_faces.iter().any(|f| inside(f, mid)));
+        on_dormer.push(dormer_faces.iter().any(|f| {
+            crate::work::tick(f.len());
+            inside(f, mid)
+        }));
         shapes.push(outline);
     }
     for c in project.chimneys.iter().chain(&project.roof_openings) {
@@ -390,6 +399,7 @@ pub fn overlapping_objects(
         let Some((pi, bi)) = &plans[i] else {
             continue;
         };
+        crate::work::tick(plans.len() - i);
         for (j, pj) in plans.iter().enumerate().skip(i + 1) {
             let Some((pj, bj)) = pj else {
                 continue;
@@ -404,7 +414,7 @@ pub fn overlapping_objects(
             if bi[2] <= bj[0] || bj[2] <= bi[0] || bi[3] <= bj[1] || bj[3] <= bi[1] {
                 continue;
             }
-            if pi.intersection(pj).unsigned_area() < MIN_PIECE {
+            if clip::intersection(pi, pj).unsigned_area() < MIN_PIECE {
                 continue;
             }
             let Some(&at) = shapes[i].first() else {
@@ -440,10 +450,7 @@ pub fn overlapping_objects(
                 continue;
             };
             let meets = dormer_plans.iter().any(|d| {
-                MultiPolygon::new(vec![to_geo(d)])
-                    .intersection(shaft)
-                    .unsigned_area()
-                    >= MIN_PIECE
+                clip::intersection(&clip::one(to_geo(d)), shaft).unsigned_area() >= MIN_PIECE
             });
             if meets {
                 pairs[g] += 1;

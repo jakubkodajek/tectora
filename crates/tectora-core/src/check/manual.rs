@@ -1,6 +1,8 @@
 //! Checks of the hand-drawn faces: overlaps, faces over a calculated roof,
 //! faces crossing a wall.
 
+use geo::BooleanOps;
+
 use super::*;
 
 /// A hand-drawn face's plan for the overlap checks: polygon, box and plan
