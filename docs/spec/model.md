@@ -216,7 +216,8 @@ eave wall with that eave and the gable's overhang, above the gable's upright
 part (`MODEL-017`, H2): beside an eave wall at an inside corner the lower of
 the two planes runs in under the other's overhang to the wall. (Until
 2026-12-23 the gable stood upright on its eave line there too, which cut the
-lower roof off.)
+lower roof off; roofs out of the scope of `MODEL-017` or undecided there still
+do, `OPEN-008`.)
 
 A gable drawn as several walls in one line is one gable. Gables in one line
 with one overhang, next to each other or with only walls between them that
@@ -1074,8 +1075,11 @@ a right angle, and `H` and the neighbour's eave are apart by more than
 4.43 on h/2026/8574) and 2 more are built (h/2026/3608, 14435), no plate or
 mixed roof and no captured one changes. On 2 of the 20 (h/2026/8574, 12572) the
 roof inside the walls is another too: the plane beside the gable is passed there
-by the next one at the gable's line, further in on its wall line than on its
-eave line.
+by the next one at the gable's line, which stands further in. On 12572 that
+moves the upright step between the two (`MODEL-008`) by 0.35 m; on 8574 the
+half-hip's plane is over the wall line 4.9 cm after the next plane has passed (a
+step), over the eave line before (a break). 9 of 32 such houses still have the sweeps' roof, 0.21 to
+3.16 m² below this one (`OPEN-008`).
 
 Rules 1 and 2 refer to each other: rule 1 asks for the surfaces over `p`,
 which rules 1 and 2 decide. The roof outside the walls is the fixpoint of

@@ -290,8 +290,13 @@ built.
 eave's end that the definition roofs; but a recess that overhangs close is the
 definition's (`MODEL-017`, 2026-12-23), so the overhangs left out beside one
 (up to 8.07 m² on 95 of 20,000 houses) are not among them any more, nor the
-overhangs of a half-hip at an inside corner (20 more). The houses still
-refused, 55 of 20,000 (0.275 %; 115 before), are 21 with an inside corner or a
+overhangs of a half-hip at an inside corner on 22 of the 32 houses that have
+one once their recess is filled (one more is the same either way). On the
+other nine the sweeps' roof still cuts the lower roof off at the half-hip, 0.21
+to 3.16 m² less than the definition's: five in the scope, where the roof in
+front of a gable is not decided (h/2026/354, 1541, 5197, 6335, 10016), four
+out of it by level eaves with planes apart (10148, 10767, 12489, 15717). The
+houses still refused, 55 of 20,000 (0.275 %; 115 before), are 21 with an inside corner or a
 joint in line whose eaves are level and planes apart, 17 with an inside corner
 between two pitches, 16 with overhangs that close or touch and 1 with one eave
 height. Of the 16 eight have a level recess whose filled walls are out of the
