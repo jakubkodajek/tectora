@@ -401,7 +401,9 @@ fn above_roof(
         || (0..steps(lo.0, hi.0)).all(|a| {
             (0..steps(lo.1, hi.1)).all(|b| {
                 let p = (at(a, lo.0), at(b, lo.1));
-                !inside(pts, p) || !behind(i, p)
+                // A face, not a line on which another plane crosses.
+                let near = [p, (p.0 + 3e-3, p.1), (p.0, p.1 + 3e-3)];
+                !near.iter().all(|&q| inside(pts, q) && behind(i, q))
             })
         })
 }
