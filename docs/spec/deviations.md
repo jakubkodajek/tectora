@@ -247,9 +247,11 @@ No area changed by it. No captured roof is newly refused.
 **Planes a few cm apart: whether a band this low over a roof is built.** On
 the captured roof R2_0836 the plane of the higher south wall is 1 cm above
 the bay's plane behind which its band is carried. By the definition the
-band is roof over the bay's roof, 1 cm above it, and both count: 126.9514
-m² as drawn, 0.7752 m² more than the sweep's (126.1762), where DACAD has
-126.2069. No roofer builds two roofs 1 cm apart, but `DRAWN_EPS` (5 mm)
+band is roof over the bay's roof, 1 cm above it, and both count: 126.5669
+m², `1.5 x 0.8` of plan roofed twice, 0.3600 m² more than DACAD's 126.2069
+(the sweep has 126.1762). Until 2026-12-23 it had 126.9514 as drawn and
+126.5669 mirrored: past the hip the bay's plane is the roof on both sides of the
+wall line, and no band is carried there (`MODEL-017`, h/2026/1533). No roofer builds two roofs 1 cm apart, but `DRAWN_EPS` (5 mm)
 does not make them one plane. It gets its own decision with the rule that
 merges nearly coplanar planes; no tolerance was changed for it. Of the same
 kind, below `DRAWN_EPS`: on h/2026/3894 a band lies 3.7 mm over the plane it
@@ -271,16 +273,6 @@ walls whose strip is bare. A pent roof drawn with a high eave wall on its top
 side loses its top overhang by that rule and the wall is named; a gable there
 keeps it, which the notice does not say (math review own-core-82,
 GAP-MATH-005, the owner's to decide).
-
-**What of a face stands on a wall line depends on its pieces.** Past the end of
-an ordinary wall the construction sees a plane behind the wall line only
-where one of the convex pieces its face is cut into has a side on that line,
-and how a face is cut can differ between a plan and its mirror image:
-h/2026/17743 with one wall raised has 232.520337 m² as drawn and 232.496490
-mirrored. For a wall above the roof the pieces are cut on the line first.
-Doing so for every wall alone would leave h/2026/223, 6400 and 8697
-undecided for a valley their bands do not reach (`MODEL-017`), so it waits for
-a narrower test of that valley.
 
 **A gable's verge under a higher overhang** (math review own-core-71,
 GAP-MATH-002). A sloping side under a higher plane that goes on over it is

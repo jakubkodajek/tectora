@@ -432,6 +432,24 @@ fn stands_in(ws: &[W], g: usize, i: usize, end: usize) -> bool {
     past(o.a).max(past(b)) > -1e-9 && d0.min(d1) < -DRAWN_EPS && d0.max(d1) > -w.v + DRAWN_EPS
 }
 
+/// Whether p, inside the walls `pts`, stands straight behind an eave wall whose
+/// plane is lower there than `z`: the walls' roof is no higher than that plane.
+fn above_a_wall(ws: &[W], pts: &[(f64, f64)], z: f64, p: (f64, f64)) -> bool {
+    ws.iter().any(|w| {
+        let f = w.foot(p);
+        let way = |k: usize| {
+            let t = k as f64 / 20.0;
+            (p.0 + (f.0 - p.0) * t, p.1 + (f.1 - p.1) * t)
+        };
+        !w.gable
+            && !w.half
+            && w.d(p) > 0.0
+            && (0.0..=w.len).contains(&w.s(p))
+            && w.z(p) < z - TZ
+            && (0..20).all(|k| inside(pts, way(k)))
+    })
+}
+
 /// A stretch of the line of wall `i` past its end `end`, from `lo` to `hi`
 /// past it, 2 mm inside which the walls' roof has planes that are a band's or
 /// go on from a band's over hips there.
@@ -512,8 +530,12 @@ fn stretches_behind(
                     .filter(|&l| behind(l, x) && (ws[l].z(x) - z).abs() <= 1e-4)
                     .map_or((z, j), |l| (ws[l].z(x), l));
                 // Where one plane is the roof on both sides of the line nothing
-                // is carried out from it.
-                if high[i] && inside(pts, front) && lowest(front).is_some_and(|x| x.1 == j) {
+                // is carried out from it. A plane above that of a wall it
+                // stands behind there is no walls' roof but the band.
+                let both = inside(pts, front)
+                    && lowest(front)
+                        .is_some_and(|x| x.1 == j && !above_a_wall(ws, pts, x.0, front));
+                if both {
                     close(&mut run);
                     last = None;
                     continue;

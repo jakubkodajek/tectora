@@ -4646,6 +4646,50 @@ fn a_band_that_ends_on_the_ridge_under_it_is_not_asked_of_a_valley_beyond() {
     built_in_every_pose("223", &input, area, 4.58375, &[]);
 }
 
+/// h/2026/17743 with the north wall `(2.65, 6.45)-(0, 6.45)` at an eave of
+/// 6.75: 33 degrees, every overhang 0.7, the house's and the wing's eaves 3.75,
+/// the bay's 5.2.
+fn wing_beside_a_raised_wall() -> Vec<tectora_roof::Wall> {
+    let pts = [
+        (0.0, 0.0),
+        (15.85, 0.0),
+        (15.85, 6.45),
+        (10.65, 6.45),
+        (10.65, 10.95),
+        (7.9, 10.95),
+        (7.9, 13.1),
+        (4.45, 13.1),
+        (4.45, 10.95),
+        (2.65, 10.95),
+        (2.65, 6.45),
+        (0.0, 6.45),
+    ];
+    let other = [(5, 5.2, 0.7), (6, 5.2, 0.7), (7, 5.2, 0.7), (10, 6.75, 0.7)];
+    eaves_but(&pts, (33.0, 3.75, 0.7), &other)
+}
+
+/// Also past the end of an ordinary wall nothing is carried out from a plane
+/// that is the roof on both sides of the line (`MODEL-017`), however its face
+/// is cut into pieces: one figure in every pose (232.520337 m² as drawn and
+/// 232.496490 mirrored before).
+///
+/// The outline is `17.25 x 7.85`, the wing `9.4 x 4.5` and the bay `4.85 x
+/// 2.15`, 188.14. The raised wall's band, 0.7 wide, goes from the wing's west
+/// eave line `x = 1.95` to its ridge `x = (1.95 + 11.35)/2 = 6.65`: beyond, the
+/// wing's east plane is the roof before and behind the line. The band of the
+/// bay's west wall ends in the same way where the wing's west plane comes to
+/// its line, 2.5 behind the north eave line; that of its east wall, 1.45 above
+/// the wing's north plane, in the valley `1.45/t` behind it at the eave line
+/// and 0.7 more at the wall.
+#[test]
+fn a_band_ends_where_its_plane_is_the_roof_on_both_sides_however_faces_are_cut() {
+    let t = 33f64.to_radians().tan();
+    let twice = 0.7 * (6.65 - 1.95) + 0.7 * 2.5 + 0.7 * (1.45 / t + 0.35);
+    let area = (188.14 + twice) * (1.0 + t * t).sqrt();
+    let input = wing_beside_a_raised_wall();
+    built_in_every_pose("17743", &input, area, twice, &[]);
+}
+
 /// The roofs over a wall whose own plane is no roof agree with the oracle
 /// outside the walls in every pose: the L, 2/21/5432 and the bay above, and a
 /// house `10.85 x 7.4` with a notch `0.5 x 3.3` in its west side whose north
@@ -4710,6 +4754,7 @@ fn roofs_over_a_wall_above_the_roof_agree_with_the_oracle() {
         ("1533", notch_in_a_bay_with_a_high_back()),
         ("8165", notch_with_a_high_back_and_three_overhangs()),
         ("plane elsewhere", wall_whose_plane_is_a_face_elsewhere()),
+        ("17743", wing_beside_a_raised_wall()),
     ] {
         // The generated houses are big: as drawn and mirrored.
         let house = input.len() > 8;

@@ -1171,11 +1171,15 @@ its line; one that rises to the line there is not carried, though no wall
 stands there, and no wall is named for it, since the wall's own strip is
 roofed (h/2026/13330 with its bay's east wall raised: 1.194 m² less). It lies
 over all of the lower roof there, that roof's pieces in front of this wall
-among them. Past the wall's end, where one plane is the roof on both sides of
-the wall line, nothing is carried out from it: the band ends there and does
+among them. Past the end of any wall, where one plane is the roof on both sides
+of the wall line, nothing is carried out from it: the band ends there and does
 not hang over another plane beyond a hip of its own (h/2026/1533 with the back
 of its notch raised: not over the triangle `0.775² / 2 = 0.3003` of plan;
-decided 2026-12-23, math review own-core-82, MATH-002). The piece of a passing
+decided 2026-12-23, math review own-core-82, MATH-002). What stands behind the
+line is asked of the planes, not of the pieces a face is cut into (h/2026/17743
+with one north wall raised to 6.75: `(188.14 + 6.847963)/cos 33° = 232.496490`
+m² in every pose; until 2026-12-23 232.520337 as drawn and 232.496490
+mirrored). The piece of a passing
 plane is a canopy on the outer face of the wall: it may end square in a free
 top edge beside the stretch of a rising plane (`ShedTop`), and no line is
 given where the plane meets the wall that stands through it.
@@ -2905,6 +2909,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_passed_wall_whose_strip_would_part_the_outline_is_left_out_whole`
 - Oracle: `crates/tectora-roof/tests/outside.rs::the_band_of_a_high_wall_ends_where_its_plane_is_the_roof_on_both_sides`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_that_ends_on_the_ridge_under_it_is_not_asked_of_a_valley_beyond`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_band_ends_where_its_plane_is_the_roof_on_both_sides_however_faces_are_cut`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_short_wall_whose_eave_the_roof_closes_below_has_the_fronts_plane_over_its_overhang`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_recess_closed_by_its_sides_overhangs_is_roofed_over_whatever_its_depth`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::right_angled_outlines_with_overhangs_above_lower_roofs`
