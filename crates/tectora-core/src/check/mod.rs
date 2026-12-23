@@ -20,6 +20,8 @@ use crate::geom::{Point2, signed_area};
 use crate::model::RoofPart;
 use crate::result::{RoofFace, RoofGeometry};
 
+#[cfg(test)]
+mod core_directions;
 mod joins;
 mod manual;
 mod objects;
@@ -1055,7 +1057,7 @@ mod tests {
     /// for a wall shorter than the tolerance.
     #[test]
     fn two_directions_compare_as_in_the_core() {
-        use crate::dcore::num::{Tol, par};
+        use super::core_directions::{Tol, par};
         let mut seen = [0; 3];
         for base in 0..720 {
             for turn in (-12..=12).chain(1788..=1812) {
