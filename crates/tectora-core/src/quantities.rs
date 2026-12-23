@@ -125,10 +125,17 @@ pub fn object_counts(project: &Project, geos: &[crate::result::RoofGeometry]) ->
 
 /// The quantities of one part's roof as the totals count them: line
 /// lengths net of the negative lines DACAD books where a chimney or
-/// opening edge lies on a roof line ([`RoofGeometry::minus_lines`]).
+/// opening edge lies on a roof line ([`RoofGeometry::minus_lines`]), and
+/// settled as every total is (`GEO-009`).
 ///
 /// [`RoofGeometry::minus_lines`]: crate::result::RoofGeometry::minus_lines
 pub fn part_quantities(geo: &crate::result::RoofGeometry) -> crate::result::RoofQuantities {
+    net_quantities(geo).settled()
+}
+
+/// [`part_quantities`] as calculated, to add up: a total is settled once, at
+/// the end.
+fn net_quantities(geo: &crate::result::RoofGeometry) -> crate::result::RoofQuantities {
     let mut q = geo.quantities();
     subtract_minus_lines(&mut q, &geo.minus_lines);
     q
@@ -146,13 +153,23 @@ pub fn roof_totals_of(
     geos: &[crate::result::RoofGeometry],
     project: &Project,
 ) -> crate::result::RoofQuantities {
+    totals_with(geos, project, &crate::tower::quantities(project))
+}
+
+/// [`roof_totals_of`] with the quantities `towers` of the job's towers
+/// already calculated.
+pub(crate) fn totals_with(
+    geos: &[crate::result::RoofGeometry],
+    project: &Project,
+    towers: &crate::result::RoofQuantities,
+) -> crate::result::RoofQuantities {
     let mut total = crate::result::RoofQuantities::default();
     for geo in geos {
-        total.add(&part_quantities(geo));
+        total.add(&net_quantities(geo));
     }
     total.add(&manual_quantities(project));
-    total.add(&crate::tower::quantities(project));
-    total
+    total.add(towers);
+    total.settled()
 }
 
 /// Roof area per pitch, m², pitches rounded to 0.01° and sorted. Offers
@@ -306,6 +323,11 @@ pub fn subtract_minus_lines(q: &mut crate::result::RoofQuantities, minus: &[(Str
 /// figure end up to this far from each other, and none is measured as well.
 const FIGURE_NOISE: f64 = 1e-9;
 
+/// How far past half a centimetre a length on it is put, as a part of it: two
+/// roundings of floating point, so that dividing it into metres and
+/// multiplying it back into centimetres does not bring it under the half.
+const PAST_HALF: f64 = 4.0 * f64::EPSILON;
+
 /// A length as it is rounded for display (`GEO-009`). One that lies on half a
 /// centimetre but for [`FIGURE_NOISE`] is put on it, on the far side from zero,
 /// so that it is rounded away from zero whichever way it was calculated and
@@ -316,7 +338,7 @@ pub(crate) fn settled(length: f64) -> f64 {
     if (cm - half).abs() > cm * FIGURE_NOISE {
         return length;
     }
-    (half * (1.0 + 4.0 * f64::EPSILON) / 100.0).copysign(length)
+    (half * (1.0 + PAST_HALF) / 100.0).copysign(length)
 }
 
 /// Line lengths keyed by DACAD's line codes (see `LineKind::dacad_code`),

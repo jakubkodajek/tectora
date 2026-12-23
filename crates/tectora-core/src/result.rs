@@ -383,6 +383,25 @@ impl RoofQuantities {
             add_material_area(&mut self.area_by_material, m, a);
         }
     }
+
+    /// The same quantities with every length as it is rounded for display,
+    /// which is how the totals by line code round it (`GEO-009`).
+    pub(crate) fn settled(mut self) -> Self {
+        for length in [
+            &mut self.ridge_length,
+            &mut self.hip_length,
+            &mut self.valley_length,
+            &mut self.eave_length,
+            &mut self.verge_length,
+            &mut self.pult_length,
+            &mut self.knick_length,
+            &mut self.gorge_length,
+            &mut self.abutment_length,
+        ] {
+            *length = crate::quantities::settled(*length);
+        }
+        self
+    }
 }
 
 impl LineKind {

@@ -14,7 +14,7 @@ use support::edge;
 use support::{engine, generate_project};
 use tectora_core::calc::Engine;
 use tectora_core::geom::Point2;
-use tectora_core::model::{Chimney, HalfHip, PitchBreak, RoofWindow};
+use tectora_core::model::{Chimney, HalfHip, ManualLine, PitchBreak, RoofWindow};
 use tectora_core::{Project, RoofPart};
 
 fn square(x: f64, y: f64, x2: f64, y2: f64) -> Chimney {
@@ -26,6 +26,17 @@ fn square(x: f64, y: f64, x2: f64, y2: f64) -> Chimney {
             Point2::new(x, y2),
         ],
         height: 10.2,
+    }
+}
+
+/// A line drawn by hand whose length is typed.
+fn drawn_line(code: &str, length: f64) -> ManualLine {
+    ManualLine {
+        a: [0.0; 3],
+        b: [1.0, 0.0, 0.0],
+        code: code.into(),
+        length: Some(length),
+        label: String::new(),
     }
 }
 
@@ -183,6 +194,12 @@ fn surfaces_agree(name: &str, p: &Project) -> Vec<String> {
         ("gorge_length", &["S"]),
     ] {
         check(k, field(k), code(c), 0.006 * c.len() as f64);
+        // A row of one code is that code's total, to the centimetre as the
+        // panel rounds it: half away from zero (GEO-009).
+        if let [one] = c {
+            let shown = (field(k) * 100.0).round() / 100.0;
+            check(&format!("{k} as shown"), shown, code(&[one]), 1e-9);
+        }
     }
 
     let b = tectora_core::breakdown::from_geometry(p, &geos);
@@ -441,6 +458,21 @@ fn generated_roofs_show_the_same_figures_everywhere() {
         let name = format!("seed {seed}");
         bad.extend(deductions_add_up(&name, &p));
         bad.extend(surfaces_agree(&name, &p));
+    }
+    // Sums on half a centimetre that floating point makes a hair less:
+    // 3.86 + 5.395 = 9.255 m is 9.26 m and 1.65 + 5.185 = 6.835 m is 6.84 m,
+    // in every place and for every code with a row of its own.
+    for (a, b, shown) in [(3.86_f64, 5.395, 9.26), (1.65, 5.185, 6.84)] {
+        let raw = ((a + b) * 100.0).round() / 100.0;
+        assert!(raw < shown, "{a} + {b} is no such sum");
+        for code in ["T", "F", "G", "K", "P", "c", "S"] {
+            let mut p = Project::new("drawn lines");
+            p.manual_lines = vec![drawn_line(code, a), drawn_line(code, b)];
+            let name = format!("{code} {a} + {b}");
+            bad.extend(surfaces_agree(&name, &p));
+            let codes = tectora_core::quantities::dacad_line_totals(&p);
+            assert_eq!(codes[code], shown, "{name}");
+        }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
