@@ -2333,6 +2333,42 @@ fn a_wrap_ending_square_with_a_step_or_an_uncarried_plane_is_left_to_the_sweep()
     held("2/23/5186", &b, NOT_CARRIED, None);
 }
 
+/// Mixed roof 2/21/3591, undecided by the definition, which the sweep builds
+/// short: the wall `(4,8)-(0,8)` has an overhang of 0.5, so its strip is
+/// `[0, 4] x [8, 8.5]`, and over `2 < x < 4` the sweep's roof ends at
+/// `y = 8.4`, the line of the wall `(7,8.4)-(4,8.4)`. `2 * 0.1 = 0.2` m² of
+/// declared overhang have no roof and no wall is named for it, so `roof`
+/// refuses it by name, in every pose (`MODEL-017`, the sweep's roof is given
+/// whole).
+#[test]
+fn a_roof_the_sweep_builds_short_of_a_declared_overhang_is_refused_by_name() {
+    let (t45, t60) = (1.0, 1.0 / 60f64.to_radians().tan());
+    let input = rows(&[
+        [0.0, 0.0, 8.0, 0.0, 0.5, 3.0, t45],
+        [8.0, 0.0, 8.0, 8.0, 0.8, 3.5, t45],
+        [8.0, 8.0, 7.0, 8.0, 0.0, 3.5, t45],
+        [7.0, 8.0, 7.0, 8.4, 0.5, 3.0, t45],
+        [7.0, 8.4, 4.0, 8.4, 0.0, 3.5, t45],
+        [4.0, 8.4, 4.0, 8.0, 2.5, 3.0, t60],
+        [4.0, 8.0, 0.0, 8.0, 0.5, 4.0, t60],
+        [0.0, 8.0, 0.0, 0.0, 2.5, 4.0, t45],
+    ]);
+    let sweep =
+        tectora_roof::testing::roof_with(&input, tectora_roof::testing::Path::Sweep).unwrap();
+    assert!(sweep.without_overhang.is_empty(), "no wall is named");
+    let ring: Vec<(f64, f64)> = sweep.outline.iter().map(|p| (p.x, p.y)).collect();
+    for x in [2.01, 3.0, 3.99] {
+        assert!(outside::inside(&ring, (x, 8.39)), "roof at {x}");
+        assert!(!outside::inside(&ring, (x, 8.41)), "no roof at {x}");
+    }
+    for (pose, ws) in poses(&input) {
+        match tectora_roof::roof(&ws) {
+            Err(tectora_roof::RoofError::NotCovered(s)) if s.text() == LEFT_BARE => {}
+            other => panic!("2/21/3591 {pose}: {:?}", other.map(|r| r.area())),
+        }
+    }
+}
+
 /// Walls round `pts` at 45 degrees with overhangs `over` and eaves `eave`.
 fn ring45(pts: &[(f64, f64)], over: &[f64], eave: &[f64]) -> Vec<tectora_roof::Wall> {
     let n = pts.len();

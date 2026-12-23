@@ -1157,7 +1157,14 @@ only for two classes of failure of the definition's: where it leaves the
 roof undecided (above: a piece of an overhang left without roof, a plane
 the walls do not carry, a crossing in front of a gable, more than one
 fixpoint), and where the roof it builds fails its own check (cover against
-outline, or no one outline). The first is no new refusal, and the
+outline, or no one outline). In both the sweep's roof is given only whole:
+where a piece of a declared overhang straight in front of a wall, wider than
+`DRAWN_EPS`, lies under none of its faces and the roof does not name that
+wall as taken without its overhang, the roof is refused by name ("the roof
+outside the walls leaves a piece of an overhang without roof"; decided
+2026-12-23, OPEN-008: until then such a roof was given short). The back of a
+recess that the overhangs of its sides close has no eave (`MODEL-002`) and is
+not missed. The
 definition's tentative figure is never given (`OPEN-008` lists where the
 two differ): the definition's construction stops as soon as it knows that it
 leaves the roof undecided, so that no failure of a figure never given stands
@@ -2638,6 +2645,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_bay_under_the_overhang_beside_it_has_its_own_roof`
 - Oracle: `crates/tectora-roof/tests/outside.rs::roof_is_the_definitions_where_it_is_decided_and_the_sweeps_elsewhere`
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_undecided_roof_stops_the_definition_and_both_constructions_are_metered`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_roof_the_sweep_builds_short_of_a_declared_overhang_is_refused_by_name`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_stretch_shorter_than_a_millimetre_is_named_alike_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/outside.rs::roofs_in_front_of_a_half_hip_or_an_eave_wall_agree_with_the_oracle`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_roof_above_a_walls_own_plane_is_found_whichever_wall_labels_the_plane`

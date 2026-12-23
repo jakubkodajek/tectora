@@ -16,8 +16,8 @@
 
 use super::{
     Face, Group, Line, LineKind, Part, Roof, RoofError, check, faces_of_plane, join_lines,
-    lying_on, one_as_drawn, one_in_space, one_plane_at_points, share_a_side, swept, without_seams,
-    without_stretch,
+    lying_on, one_as_drawn, one_in_space, one_plane_at_points, recess_closed, share_a_side, swept,
+    without_seams, without_stretch,
 };
 use crate::Refusal;
 use crate::geom::boxes::{apart, boxed};
@@ -33,6 +33,7 @@ use crate::predicates::{
 use crate::predicates::{BESIDE_EPS_SQ, BESIDE_EPS_X4, POINT_EPS_SQ, POINT_EPS_X4, POINT_EPS_X16};
 
 mod bands;
+mod bare;
 mod carry;
 mod cells;
 mod fixpoint;
@@ -41,10 +42,12 @@ mod lines;
 mod passed;
 mod scope;
 
+pub(super) use bare::whole;
 pub(super) use carry::pieces_of;
 pub(super) use scope::{direct_scope, out_of_scope};
 
 use bands::*;
+use bare::front_left;
 use carry::*;
 use cells::*;
 use fixpoint::*;
@@ -219,7 +222,7 @@ pub(super) fn roof_direct(
         without_overhang: without_overhang(
             groups,
             &w,
-            &pieces.iter().map(|p| &p.4).collect::<Vec<_>>(),
+            &pieces.iter().map(|p| p.4.clone()).collect::<Vec<_>>(),
         ),
         ..Roof::default()
     };

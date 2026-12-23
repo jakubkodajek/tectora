@@ -214,7 +214,8 @@ wherever that decides it (Fable decision 2026-12-22). These things remain.
 undecided where rule 2 drops a part of a declared overhang (a), where a
 plane is roof outside the walls that its walls do not carry, or ends square
 with a step (b), and where two lines cross in front of a gable (G4). There
-the sweep's roof stays, no roof is refused for it, and the definition's
+the sweep's roof stays if it is whole, and is refused by name if it leaves
+part of a declared overhang without roof (`MODEL-017`); the definition's
 tentative figure (its construction carried through all the same) is
 evidence only. Of the generated roofs the sweep builds:
 

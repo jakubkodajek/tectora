@@ -272,6 +272,10 @@ pub fn answer(
 pub enum Path {
     /// The sweeps alone.
     Sweep,
+    /// The sweeps alone, given only as [`roof()`] gives their roof: refused,
+    /// in the scope of the definition, where a piece of a declared overhang
+    /// has no roof.
+    SweepWhole,
     /// From the definition of `MODEL-017` where the roof is in its scope,
     /// otherwise as `Sweep`; refused where the definition leaves the roof
     /// undecided: a declared overhang left without roof (`LeftBare`), a
@@ -289,6 +293,7 @@ pub enum Path {
 pub fn roof_with(walls: &[Wall], path: Path) -> Result<Roof, RoofError> {
     match path {
         Path::Sweep => posed(walls, roof_from),
+        Path::SweepWhole => posed(walls, swept_whole),
         Path::Direct => posed(walls, |w| direct_from(w, outside::Doubt::Refuse)),
         Path::Undecided => posed(walls, |w| direct_from(w, outside::Doubt::Build)),
     }
