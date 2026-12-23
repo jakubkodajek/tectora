@@ -4086,8 +4086,8 @@ fn roof_is_the_definitions_where_it_is_decided_and_the_sweeps_elsewhere() {
     );
     let gable = "the roof in front of a gable is not decided";
     held("2/23/3454", &crossing, gable, None);
-    // By the class of the definition's failure. Undecided, or a roof that
-    // fails its own check: the sweep's result, a roof or a refusal.
+    // By the class of the definition's failure. Undecided: the sweep's
+    // result, a roof or a refusal.
     use tectora_roof::testing::answer;
     use tectora_roof::{Refusal, RoofError};
     let swept = RoofError::NotCovered(Refusal::Bare);
@@ -4096,11 +4096,6 @@ fn roof_is_the_definitions_where_it_is_decided_and_the_sweeps_elsewhere() {
         RoofError::NotCovered(Refusal::LeftBare),
         RoofError::NotCovered(Refusal::NotCarried),
         RoofError::NotCovered(Refusal::GableUndecided),
-        RoofError::NotCovered(Refusal::NotOutline),
-        RoofError::Unsound {
-            cover: 1.0,
-            outline: 2.0,
-        },
     ] {
         assert_eq!(answer(Err(why.clone()), || s.clone()), s, "{why:?}");
         let refused = answer(Err(why.clone()), || Err(swept.clone()));
@@ -4108,6 +4103,11 @@ fn roof_is_the_definitions_where_it_is_decided_and_the_sweeps_elsewhere() {
     }
     // Any other failure is the answer, by its name; the sweep is not asked.
     for why in [
+        RoofError::NotCovered(Refusal::NotOutline),
+        RoofError::Unsound {
+            cover: 1.0,
+            outline: 2.0,
+        },
         RoofError::NotCovered(Refusal::TooMany),
         RoofError::NotCovered(Refusal::Above),
         RoofError::NotCovered(Refusal::Ends),
