@@ -190,9 +190,14 @@ the parts below and above are two faces.
 
 ### MODEL-007 A half-hip is a gable that turns into a plane
 
-A gable with a half-hip stands upright on its eave line to the half-hip's
-height and rises from there at the half-hip's pitch. The line at that height
-is the eave of the clipped plane.
+A gable with a half-hip stands upright to the half-hip's height and rises from
+there at the half-hip's pitch. The line at that height, on the gable's eave
+line, is the eave of the clipped plane. Outside the walls the half-hip is an
+eave wall with that eave and the gable's overhang, above the gable's upright
+part (`MODEL-017`, H2): beside an eave wall at an inside corner the lower of
+the two planes runs in under the other's overhang to the wall. (Until
+2026-12-23 the gable stood upright on its eave line there too, which cut the
+lower roof off.)
 
 A gable drawn as several walls in one line is one gable. Gables in one line
 with one overhang, next to each other or with only walls between them that
@@ -1032,9 +1037,26 @@ triangle has shrunk to nothing, and one overhang below it its tip reaches
 the wall line. The house `10 x 6`, eaves 3, overhang 0.5, ridge 6.5, has
 `77·√2` of roof at every `H`, and with `h = 6.5 - H` a ridge of `11 - 2h`
 and hips of `4h·√3`. Two gables round
-one outside corner and a gable at an inside corner or in line with
-another wall (whose pieces would go on past its end over the walls' roof
-beside it, G2) are not built yet (direct-gables step 5).
+one outside corner, a gable without a half-hip at an inside corner and one in
+line with another wall (whose pieces would go on past its end over the walls'
+roof beside it, G2) are not built yet (direct-gables step 5).
+
+**A half-hip at an inside corner** (Fable decision 2026-12-23, math review
+own-core-83, GAP-MATH-002). There too the half-hip is an eave wall with eave
+`H`, whatever the two pitches are: the plane with the lower eave runs under
+the other's overhang to the wall, and the higher one's overhang goes on over
+the lower roof to the valley with it, plan roofed twice. The bay of h/2026/18685
+(66 degrees from 6.75, overhang 0.85) has its overhang over the wing's south
+plane, 55 degrees from 4.2: 2.085835 of plan twice, `373.345396` m² where the
+gable upright on its eave line gave `369.708854`. Inside, the gable stands on
+its wall line as every wall of the walls' roof. With an overhang the corner is
+a right angle, and `H` and the neighbour's eave are apart by more than
+`DRAWN_EPS`. Gate: of 20,000 houses 20 have more area (0.33 to 3.64 m², and
+4.43 on h/2026/8574) and 2 more are built (h/2026/3608, 14435), no plate or
+mixed roof and no captured one changes. On 2 of the 20 (h/2026/8574, 12572) the
+roof inside the walls is another too: the plane beside the gable is passed there
+by the next one at the gable's line, further in on its wall line than on its
+eave line.
 
 Rules 1 and 2 refer to each other: rule 1 asks for the surfaces over `p`,
 which rules 1 and 2 decide. The roof outside the walls is the fixpoint of
@@ -1192,36 +1214,39 @@ result. No roof stands in for a calculation that failed (an internal
 contradiction, cover against outline, a budget used up): that failure is the
 answer.
 
-Gate against the roofs before both (0c6c140c). Of 20,000 houses 59 more are
-built (refused 115 before, 56 now, 0.28 %), none is newly refused, and 95 have
-another area, 86 more and 9 less: median 1.77 m², from -2.78 (h/2026/2193) to
-+8.07 m² (h/2026/1575, 2.1 %); 81 of them close over a lower roof, 14 between
-level eaves, where the sweeps left out the band of a higher overhang beside
-the recess (0.07 to 1.33 m²) or a bare step (h/2026/9845, 0.05 m²). Of 54,000 plates 1,272 more are built, 963 are newly refused (the
-definition has other figures than the sweeps), 3,016 have another area (median
-1.06 m², largest 13.07) and 113 other lines only. Of 30,000 mixed roofs one
-more is built, no other changed. Every roof newly built or changed (4,556) is
-the same in eight poses.
+Gate against the roofs before both (0c6c140c), the half-hips at inside corners
+(above) among them. Of 20,000 houses 60 more are built (refused 115 before, 55
+now, 0.275 %), none is newly refused, and 115 have another area, 106 more and 9
+less: median 1.54 m², from -2.78 (h/2026/2193) to +8.07 m² (h/2026/1575, 2.1
+%); 81 of them close over a lower roof, 14 between level eaves, where the
+sweeps left out the band of a higher overhang beside the recess (0.07 to 1.33
+m²) or a bare step (h/2026/9845, 0.05 m²), and 20 have a half-hip at an inside
+corner. Of 54,000 plates 1,272 more are built, 992 are newly refused (the
+definition has other figures than the sweeps, 29 of them lines only), 3,016
+have another area (median 1.06 m², largest 13.07) and 113 other lines only. Of
+30,000 mixed roofs one more is built, no other changed. Every roof newly built
+or changed (4,577) is the same in eight poses.
 
 **Scope** (overhang-build). The direct construction builds this definition,
 with the walls' roof inside, for roofs on which every wall is an eave wall
 with length or a gable, with or without a half-hip, whose two ends are
-outside corners with eave walls (decided 2026-12-21, H2), every
+corners with eave walls (decided 2026-12-21, H2), outside ones or, with a
+half-hip, also inside ones, every
 profile segment rises and its overhang lies on its profile, no wall yields
 or is drawn without length, there is more than one eave height among the
 eave walls (eaves apart by more than `DRAWN_EPS`), no overhang reaches a wall or a facing eave line or the
 strip of a wall facing it (`MODEL-002`'s closure and every touch), and every
 inside corner and joint in line is of the first kind above (eaves apart by
-more than `DRAWN_EPS`, or planes at one height over the corner) and has
-one pitch (the two walls' profiles alike above their eaves: whether
+more than `DRAWN_EPS`, or planes at one height over the corner) and between
+eave walls has one pitch (the two walls' profiles alike above their eaves: whether
 `MODEL-008` asks its question on the wall lines or on the eave lines where
 pitches differ and eaves are apart is not decided), no outside corner is
 sharper than a right angle, and every inside corner with an overhang is a
 right angle (both scoped out 2026-12-21, overhang direct3: the Corner zone
 and the strips at such corners above are decided, D4, but not built). Other
 gables, walls without length, leaning walls, priority,
-courtyards, closed or touching recesses, and the joints of the second kind
-above keep the construction of the paragraphs below until their own rule is
+courtyards, overhangs that touch or close another recess than the two above,
+and the joints of the second kind above keep the construction of the paragraphs below until their own rule is
 built (D2, D3). In this scope `roof()` builds the roof from the
 definition wherever the definition decides it (Fable decision 2026-12-22,
 OPEN-008; until then only where the construction of the paragraphs below
@@ -2719,6 +2744,8 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/recess.rs::two_plates_built_in_one_hand_only_are_one_roof_in_both`
 - Oracle: `crates/tectora-roof/tests/recess.rs::a_notch_roofed_over_is_not_the_definitions_roof_though_its_area_is`
 - Oracle: `crates/tectora-roof/tests/recess.rs::a_filled_recess_beside_an_open_one_is_refused_with_it`
+- Oracle: `crates/tectora-roof/tests/recess.rs::a_half_hip_at_an_inside_corner_has_its_overhang_over_the_wings_roof`
+- Oracle: `crates/tectora-roof/tests/recess.rs::a_half_hip_over_a_lower_eave_runs_to_the_valley_with_its_roof`
 - Oracle: `crates/tectora-roof/tests/outside.rs::roof_is_the_definitions_where_it_is_decided_and_the_sweeps_elsewhere`
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_undecided_roof_stops_the_definition_and_both_constructions_are_metered`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_stretch_shorter_than_a_millimetre_is_named_alike_in_every_pose`

@@ -121,13 +121,23 @@ fn walls_out_of_scope(groups: &[Group]) -> Option<&'static str> {
         let k = (i + 1) % m;
         let (a, b) = (&groups[i], &groups[k]);
         if !a.eave_wall || !b.eave_wall {
-            // A gable, with or without a half-hip, between two eave walls
-            // round outside corners only.
+            // A gable between two eave walls round outside corners; with a
+            // half-hip, an eave wall with the half-hip's height for its
+            // eave, also at an inside corner.
             if !a.eave_wall && !b.eave_wall {
                 return Some("two gables at a corner");
             }
             if !convex(a, b) {
-                return Some("gable at an inside corner or in line");
+                if same_direction(a.u, b.u) || !planed(a) || !planed(b) {
+                    return Some("gable at an inside corner or in line");
+                }
+                if (eave(a) - eave(b)).abs() <= DRAWN_EPS {
+                    return Some("half-hip at an inside corner with its height at the eave");
+                }
+                if a.u.dot(b.u).abs() > 1e-9 {
+                    return Some("inside corner that is no right angle");
+                }
+                continue;
             }
             if a.u.dot(b.u) < -1e-9 {
                 return Some("outside corner sharper than a right angle");

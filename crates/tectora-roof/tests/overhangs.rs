@@ -3442,9 +3442,16 @@ fn above(r: &Roof, kind: tectora_roof::LineKind, z: f64) -> f64 {
 /// their eaves at 4.5 and 6, so the overhang of its west side does not close
 /// it any more (decided 2026-12-23, `MODEL-017`, a recess closed over a lower
 /// roof): its plane is there, and the plane of the back, `5.5 + y`, equal in
-/// eave and higher where `x > 1.5 - y`, cuts its Corner zone east of the
-/// notch, `[2, 2.5] x [-0.5, 0]`, off from it. The definition leaves that
-/// piece without roof, so the house is refused by name.
+/// eave and higher where `x > 1.5 - y`, meets it in the valley `x + y = 1.5`,
+/// which reaches `y = -0.5` at `x = 2`. Two pieces touch what is joined to
+/// their walls only in that point `(2, -0.5)`, so rule 2 leaves them out: the
+/// west side's Corner zone east of it, `[2, 2.5] x [-0.5, 0]`, 0.25 under the
+/// south overhang, and the back's own Front south of it, `[1, 2] x [-1, -0.5]`,
+/// 1.0 with nothing over it. The definition leaves both without roof, so the
+/// house is refused by name. What it does decide is a plan of 51.5665, 0.0015
+/// of it twice: 72.926044. The sweeps' area, 73.100699, is not asserted: it
+/// holds a face of the back's plane over `[1.75, 2] x [-1, -0.5]`, 0.176777,
+/// that is joined to nothing.
 #[test]
 fn walls_waiting_between_the_same_planes_come_in_nearest_first() {
     let pts = [

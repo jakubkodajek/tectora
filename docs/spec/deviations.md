@@ -289,13 +289,18 @@ built.
 **Outside the scope** every roof is the sweep's, with the bare steps past an
 eave's end that the definition roofs; but a recess that overhangs close is the
 definition's (`MODEL-017`, 2026-12-23), so the overhangs left out beside one
-(up to 8.07 m² on 95 of 20,000 houses) are not among them any more. The houses
-still refused, 56 of 20,000 (0.28 %; 115 before), are 21 with a joint in line
-whose eaves are level and planes apart, 17 with an inside corner between two
-pitches, 17 with overhangs that close or touch and 1 with one eave height;
-of the 17 eight have a level recess whose filled walls are out of the scope
-and have other figures by the definition than by the sweeps, two one that is
-not filled (`MODEL-017`). A bare step beside a level recess the sweeps build
+(up to 8.07 m² on 95 of 20,000 houses) are not among them any more, nor the
+overhangs of a half-hip at an inside corner (20 more). The houses still
+refused, 55 of 20,000 (0.275 %; 115 before), are 21 with an inside corner or a
+joint in line whose eaves are level and planes apart, 17 with an inside corner
+between two pitches, 16 with overhangs that close or touch and 1 with one eave
+height. Of the 16 eight have a level recess whose filled walls are out of the
+scope: on three the definition has other figures than the sweeps (h/2026/379
+and 15653, whose filled walls have level eaves with planes apart, and 257, a
+gable at an inside corner, where only the length of a wall valley differs), on
+five it gives no roof (in front of a gable: 7931, 11422, 13516, 14668, 17583).
+On two the recess is not filled because the eave outline would move (8547,
+9908), and six have no level recess (`MODEL-017`). A bare step beside a level recess the sweeps build
 is 0.03 to 0.05 m² (h/2026/13805, 14128).
 
 - Status: open

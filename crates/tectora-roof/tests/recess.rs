@@ -806,3 +806,140 @@ fn a_filled_recess_beside_an_open_one_is_refused_with_it() {
     assert!((swept.area() - 102.000153).abs() <= 1e-6);
     refused("4/9/2118 with a level notch", &drawn);
 }
+
+/// Walls round `corners` with one overhang: the eave and pitch of the wall
+/// from each corner, `true` for a gable, whose half-hip these then are.
+fn with_half_hips(over: f64, corners: &[(f64, f64, f64, f64, bool)]) -> Vec<Wall> {
+    let pts: Vec<_> = corners.iter().map(|c| (c.0, c.1)).collect();
+    let defs: Vec<_> = corners
+        .iter()
+        .map(|c| match c.3 {
+            90.0 => (gable(), over),
+            pitch => (eave(pitch, c.2), over),
+        })
+        .collect();
+    let mut out = walls(&pts, &defs);
+    for (w, c) in out.iter_mut().zip(corners) {
+        w.eave_wall = !c.4;
+    }
+    out
+}
+
+/// The area of a strip from width `a` to width `b`, `along` long.
+fn strip(a: f64, b: f64, along: f64) -> f64 {
+    (a + b) / 2.0 * along
+}
+
+/// Generated house 18685: `[0, 8.7] x [0, 9.6]` with gables in the west, a
+/// bay `[8.7, 11.25] x [0.85, 5.5]` and a wing `[4, 12.45] x [6.1, 15.1]` in
+/// the east, the recess of 0.6 between bay and wing closed by level eaves. 55
+/// degrees, eaves 4.2, overhangs 0.85; the bay's end is a gable with a half-hip
+/// of 66 degrees at 6.75. With the recess filled that gable meets the wing's
+/// south wall at the inside corner `(11.25, 6.1)`.
+///
+/// Outside the walls the half-hip is an eave wall with its eave at 6.75
+/// (`MODEL-017`, H2). So the wing's south plane, `4.2 + (y - 5.25) tan 55`,
+/// runs under its overhang to the wall `x = 11.25`, and the half-hip's plane
+/// `6.75 + (12.1 - x) tan 66` goes on over it, from the eave line `y = 5.25` to
+/// where they are level: `(2.55 + (12.1 - x) tan 66) / tan 55` of plan, 1.7855
+/// at `x = 12.1` and 3.1223 at 11.25, 2.085835 in all, roofed twice. Once is
+/// the eave outline, `10.4 x 0.85 + 12.95 x 5.25 + 14.15 x 5.2 + 10.15 x 5.5 =
+/// 206.2325`. The half-hip's plane lies between the bay's south plane and the
+/// wing's south plane, 5.25 apart, up to the wing's ridge `y = 10.6`, from
+/// there the wing's north plane, to the ridge with the wing's west plane.
+#[test]
+fn a_half_hip_at_an_inside_corner_has_its_overhang_over_the_wings_roof() {
+    let (e, p, h) = (4.2, 55.0, 6.75);
+    let corners = [
+        (0.0, 0.0, e, p, false),
+        (8.7, 0.0, e, p, false),
+        (8.7, 0.85, e, p, false),
+        (11.25, 0.85, h, 66.0, true),
+        (11.25, 5.5, e, p, false),
+        (8.7, 5.5, e, p, false),
+        (8.7, 6.1, e, p, false),
+        (12.45, 6.1, 0.0, 90.0, true),
+        (12.45, 15.1, e, p, false),
+        (4.0, 15.1, e, p, false),
+        (4.0, 9.6, e, p, false),
+        (0.0, 9.6, 0.0, 90.0, true),
+    ];
+    let (t, s) = (tan(p), tan(66.0));
+    let level = |x: f64| (h - e + (12.1 - x) * s) / t;
+    let twice = strip(level(12.1), level(11.25), 0.85);
+    let once = 10.4 * 0.85 + 12.95 * 5.25 + 14.15 * 5.2 + 10.15 * 5.5;
+    // Where the half-hip's plane is as high as the wing's ridge, and where it
+    // meets the wing's west plane, `4.2 + (x - 3.15) tan 55`.
+    let at_ridge = 12.1 - (e + 5.35 * t - h) / s;
+    let top = (h - e + 12.1 * s + 3.15 * t) / (s + t);
+    let steep = 5.25 * (12.1 - at_ridge) + strip(5.25, 15.95 - 2.0 * level(top), at_ridge - top);
+    let area = (once + twice - steep) / cos(p) + steep / cos(66.0);
+    assert!((area - 373.345396).abs() < 1e-6, "{area}");
+    let drawn = with_half_hips(0.85, &corners);
+    covers("house 18685", &drawn, area, twice);
+}
+
+/// Generated house 14435: `[0, 16.25] x [0, 6.55]` with a half-hip of 34
+/// degrees at 3.9 in the east and a wing `[0, 9.75] x [6.55, 13.2]` in the
+/// north, a corner `[8.7, 9.75] x [12.5, 13.2]` left out of it. 22 degrees,
+/// overhangs 0.55, eaves 2.9 and in the wing's west and at that corner 1.75;
+/// the wing's east wall is a gable with a half-hip of 34 degrees at 3.55, its
+/// north one with one of 41 at 3.05. The recess `[8.7, 9.75] x [6.55, 7.15]`
+/// between the house's north wall and that gable is closed by level eaves, so
+/// filled the gable meets the north wall at the inside corner `(9.75, 6.55)`.
+///
+/// The outline is `17.35 x 7.65 + 10.85 x 5.95 + 9.8 x 0.7 = 204.145`. Twice:
+/// - the half-hip's overhang over the house's north plane `2.9 + (7.1 - y) tan
+///   22`, from `y = 7.1` to where they are level, `(0.65 + (10.3 - x) tan 34) /
+///   tan 22` further south, 1.609 at `x = 10.3` and 2.527 at 9.75: 1.137351;
+/// - the overhang of the wall `y = 12.5` over the plane of the corner's west
+///   side, 1.15 lower, to where that is level: `1.15 / tan 22` in from its eave
+///   line at `y = 13.05` and 0.55 more at 12.5: 1.716742.
+///
+/// The half-hip's plane, `u` in from its eave line, lies between the planes of
+/// the wall `y = 12.5` and the house's north wall, 5.95 apart, until it is as
+/// high as the house's ridge `y = 3.275`; then the house's south plane bounds
+/// it, up to the line `y = 6.55`, and that line, up to the wing's west plane.
+#[test]
+fn a_half_hip_over_a_lower_eave_runs_to_the_valley_with_its_roof() {
+    let (e, l, p) = (2.9, 1.75, 22.0);
+    let corners = [
+        (0.0, 0.0, e, p, false),
+        (16.25, 0.0, 3.9, 34.0, true),
+        (16.25, 6.55, e, p, false),
+        (8.7, 6.55, l, p, false),
+        (8.7, 7.15, e, p, false),
+        (9.75, 7.15, 3.55, 34.0, true),
+        (9.75, 12.5, e, p, false),
+        (8.7, 12.5, l, p, false),
+        (8.7, 13.2, 3.05, 41.0, true),
+        (0.0, 13.2, l, p, false),
+        (0.0, 6.55, e, p, false),
+    ];
+    let (t, s, n) = (tan(p), tan(34.0), tan(41.0));
+    let level = |u: f64| (0.65 + u * s) / t;
+    let low = 1.15 / t;
+    let twice = strip(level(0.0), level(0.55), 0.55) + strip(low, low + 0.55, 0.55);
+    let once = 17.35 * 7.65 + 10.85 * 5.95 + 9.8 * 0.7;
+    // As high as the house's ridge, its south plane at `y = 6.55`, and the
+    // wing's west plane `1.75 + (x + 0.55) tan 22`.
+    let ridge = (3.825 * t - 0.65) / s;
+    let line = (7.1 * t - 0.65) / s;
+    let west = (l - 3.55 + 10.85 * t) / (s + t);
+    let north = |u: f64| 13.05 - level(u);
+    let south = |u: f64| level(u) - 0.55;
+    let half_hip = 5.95 * ridge
+        + strip(5.95, north(line) - south(line), line - ridge)
+        + strip(north(line) - 6.55, north(west) - 6.55, west - line);
+    // The two other half-hips are triangles: half their eaves, `1 / tan 22` from
+    // the corners in the east and `1.3 / tan 22` in the north, and their height
+    // to the ridge between their neighbours.
+    let east = (7.65 / 2.0 - 1.0 / t) * (3.825 * t - 1.0) / s;
+    let gabled = (4.9 - 1.3 / t) * (4.9 * t - 1.3) / n;
+    let area = (once + twice - half_hip - east - gabled) / cos(p)
+        + (half_hip + east) / cos(34.0)
+        + gabled / cos(41.0);
+    assert!((area - 225.381213).abs() < 1e-6, "{area}");
+    let drawn = with_half_hips(0.55, &corners);
+    covers("house 14435", &drawn, area, twice);
+}
