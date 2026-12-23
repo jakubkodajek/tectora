@@ -31,8 +31,8 @@ use geo::{BooleanOps, MultiPolygon};
 use crate::check::{RoofWarning, SAME_FIGURE, WarningKind, wing_planes};
 use crate::geom::Point2;
 use crate::model::{Project, RoofPart};
+use crate::planar::{Plane, from_geo, inside, near_boundary, to_geo};
 use crate::result::{LineKind, RoofFace, RoofGeometry, RoofLine};
-use crate::sweep::join::{from_geo, near_boundary, to_geo};
 
 /// Rise of a front plane over (or under) a parallel back plane up to which
 /// the two count as one plane, m. DACAD stops on these within -4 to +2 cm
@@ -316,7 +316,7 @@ fn join(pairs: &[Pair], geo: &mut RoofGeometry) -> Result<(), String> {
         if geo.faces[back].polygon.len() < 3 {
             return Err("the back wall's face is empty".into());
         }
-        let plane = crate::sweep::join::Plane::of(&geo.faces[back]);
+        let plane = Plane::of(&geo.faces[back]);
         let in_plane = |f: &RoofFace| {
             f.polygon.len() >= 3
                 && f.edge != usize::MAX
@@ -474,7 +474,7 @@ fn join(pairs: &[Pair], geo: &mut RoofGeometry) -> Result<(), String> {
                 && member_plans
                     .iter()
                     .any(|m| near_boundary(m, mid, INSIDE_TOL))
-                && crate::openings::inside(&outline, mid)
+                && inside(&outline, mid)
                 && !near_boundary(&outline, mid, INSIDE_TOL)
         };
         let keep: Vec<bool> = geo
@@ -537,7 +537,7 @@ fn nothing_beside(pairs: &[Pair], geo: &RoofGeometry) -> Result<(), String> {
         let Some(joined) = geo.faces.iter().find(|f| f.edge == pair.inner) else {
             continue;
         };
-        let plane = crate::sweep::join::Plane::of(joined);
+        let plane = Plane::of(joined);
         let beside = geo.faces.iter().find(|f| {
             f.edge != usize::MAX
                 && f.edge != pair.inner
@@ -610,7 +610,7 @@ pub(crate) fn join_neighbours_in_one_plane(geo: &mut RoofGeometry) -> Result<(),
         })
     };
     let one_plane = |a: &RoofFace, b: &RoofFace| {
-        let plane = crate::sweep::join::Plane::of(a);
+        let plane = Plane::of(a);
         (a.pitch_deg - b.pitch_deg).abs() < 0.05
             && b.polygon
                 .iter()
@@ -686,8 +686,8 @@ fn outside_pieces(l: &RoofLine, poly: &[Point2]) -> Vec<RoofLine> {
     for w in ts.windows(2) {
         let m = at((w[0] + w[1]) / 2.0);
         let mid = Point2::new(m[0], m[1]);
-        let inside = crate::openings::inside(poly, mid) && !near_boundary(poly, mid, INSIDE_TOL);
-        if inside {
+        let within = inside(poly, mid) && !near_boundary(poly, mid, INSIDE_TOL);
+        if within {
             continue;
         }
         match out.last_mut() {
