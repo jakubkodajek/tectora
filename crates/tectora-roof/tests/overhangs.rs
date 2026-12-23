@@ -4121,6 +4121,15 @@ fn every_pose(pts: &[(f64, f64)], over: &[f64]) -> Vec<Posed> {
 
 /// [`every_pose`] with any walls.
 fn every_pose_of(pts: &[(f64, f64)], defs: &[(Profile, f64)]) -> Vec<Posed> {
+    every_pose_by(pts, defs, &roof)
+}
+
+/// [`every_pose_of`] with each pose built by `built`.
+fn every_pose_by(
+    pts: &[(f64, f64)],
+    defs: &[(Profile, f64)],
+    built: &dyn Fn(&[tectora_roof::Wall]) -> Result<Roof, tectora_roof::RoofError>,
+) -> Vec<Posed> {
     let n = pts.len();
     let (c, s) = (33f64.to_radians().cos(), 33f64.to_radians().sin());
     let maps: Vec<(&str, bool, PlanMap)> = vec![
@@ -4154,10 +4163,28 @@ fn every_pose_of(pts: &[(f64, f64)], defs: &[(Profile, f64)]) -> Vec<Posed> {
                 "turned 33" => Box::new(move |x, y| (c * x - s * y + 101.3, s * x + c * y - 47.9)),
                 _ => Box::new(|x, y| (-y, x)),
             };
-            out.push((format!("{name} from wall {start}"), roof(&ws), g, mirrored));
+            out.push((format!("{name} from wall {start}"), built(&ws), g, mirrored));
         }
     }
     out
+}
+
+/// The sweep's roof alone, also where [`roof`] refuses it.
+fn swept(ws: &[tectora_roof::Wall]) -> Result<Roof, tectora_roof::RoofError> {
+    tectora_roof::testing::roof_with(ws, tectora_roof::testing::Path::Sweep)
+}
+
+/// Asserts that [`roof`] refuses the roof in every pose because a piece of
+/// a declared overhang would have no roof (`MODEL-017`).
+fn refused_bare_in_every_pose(pts: &[(f64, f64)], defs: &[(Profile, f64)]) {
+    for (pose, r, _, _) in every_pose_of(pts, defs) {
+        match r {
+            Err(tectora_roof::RoofError::NotCovered(why))
+                if why.text()
+                    == "the roof outside the walls leaves a piece of an overhang without roof" => {}
+            other => panic!("{pose}: {:?}", other.map(|r| r.area())),
+        }
+    }
 }
 
 /// Checks a plate in every pose: built, its area and what it roofs twice,
@@ -4392,7 +4419,14 @@ fn a_wall_beyond_one_of_its_plane_in_line_comes_in_on_the_step_from_every_pose()
 /// planes `z = 5 + x` (west), `z = 6.5 + y` (front) and `z = 8 - x` (east)
 /// have the hips from `(1, -0.5)` and `(2, -0.5)` to `(1.5, 0)` at 6.5, the
 /// ridge from there to `(1.5, 0.5)` and the valleys from `(1, 0)` and `(2,
-/// 0)` to it. The roof is the same in every pose.
+/// 0)` to it. The sweep's roof is the same in every pose.
+///
+/// It is short: the strip of the bay's west wall is `[-0.5, 1] x [-0.5, 0]`
+/// (overhang 1.5), and the sweep's roof ends at the west wall's eave line
+/// `x = -0.4`, so `0.1 * 0.5 = 0.05` m² of declared overhang have no roof
+/// and no wall is named. The definition leaves the roof undecided for the
+/// same reason (a piece rule 2 drops), so `roof` refuses it by name, in
+/// every pose (`MODEL-017`; built until 2026-12-23, 184.758163 m²).
 #[test]
 fn a_wall_that_comes_in_on_its_line_between_edges_in_line_does_so_in_every_pose() {
     let pts = [
@@ -4421,8 +4455,9 @@ fn a_wall_that_comes_in_on_its_line_between_edges_in_line_does_so_in_every_pose(
         (Valley, [1.0, 0.0, 6.0], [1.5, 0.5, 6.5]),
         (Valley, [2.0, 0.0, 6.0], [1.5, 0.5, 6.5]),
     ];
+    let defs: Vec<_> = over.iter().map(|&o| (eave(45.0, 6.0 - o), o)).collect();
     let mut area = None;
-    for (pose, r, f, _) in every_pose(&pts, &over) {
+    for (pose, r, f, _) in every_pose_by(&pts, &defs, &swept) {
         let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
         let a = *area.get_or_insert(r.area());
         assert!(
@@ -4438,6 +4473,7 @@ fn a_wall_that_comes_in_on_its_line_between_edges_in_line_does_so_in_every_pose(
             );
         }
     }
+    refused_bare_in_every_pose(&pts, &defs);
 }
 
 /// A plate in every pose and from every start: built, the same area in
