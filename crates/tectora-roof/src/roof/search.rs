@@ -91,13 +91,15 @@ fn answered(
 }
 
 /// `roof`, and where it is refused by name what `other` gives. A failure of
-/// the calculation itself (`Internal`, `Unsound`, a budget used up) is handed
-/// on: no other roof stands in for it.
+/// the calculation itself (`Internal`, `Unsound`, a budget used up, and by a
+/// name the bound on pieces and pieces that are no one outline) is handed on:
+/// no other roof stands in for it.
 fn where_refused(
     roof: Result<Roof, RoofError>,
     other: impl FnOnce() -> Result<Roof, RoofError>,
 ) -> Result<Roof, RoofError> {
     match roof {
+        Err(RoofError::NotCovered(Refusal::TooMany | Refusal::NotOutline)) => roof,
         Err(RoofError::NotCovered(_) | RoofError::Courtyard) => other(),
         _ => roof,
     }
@@ -114,8 +116,23 @@ fn closed_over(
     let direct = outside::roof_direct(groups, lead, outside::Doubt::Refuse);
     let refused = direct.clone();
     where_refused(direct, || {
-        sweeps().and_then(|r| agreed(groups, lead, r)).or(refused)
+        agreed_or(refused, sweeps(), |r| agreed(groups, lead, r))
     })
+}
+
+/// The `swept` roof where it `agrees`, otherwise `refused`; but sweeps that
+/// broke off (a budget used up, a contradiction, a number not finite) are
+/// named as they are.
+fn agreed_or(
+    refused: Result<Roof, RoofError>,
+    swept: Result<Roof, RoofError>,
+    agrees: impl FnOnce(Roof) -> Result<Roof, RoofError>,
+) -> Result<Roof, RoofError> {
+    match swept {
+        Ok(roof) => agrees(roof).or(refused),
+        Err(RoofError::Budget | RoofError::Internal(_) | RoofError::NotFinite) => swept,
+        Err(_) => refused,
+    }
 }
 
 /// The sweeps' `roof` where the definition's roof of the walls, built also
@@ -134,11 +151,18 @@ fn agreed(groups: &[Group], lead: &[usize], roof: Roof) -> Result<Roof, RoofErro
 /// `FIGURE_EPS`. At one pitch the area is the plan's whatever planes lie over
 /// it, so it alone does not tell a recess roofed over from an open one.
 fn same_figures(a: &Roof, b: &Roof) -> bool {
+    crate::work::tick(a.lines.len() + b.lines.len());
+    // How much longer the lines of each kind are together on `a`.
+    let mut longer = BTreeMap::new();
+    for (roof, sign) in [(a, 1.0), (b, -1.0)] {
+        for l in &roof.lines {
+            *longer.entry(l.kind).or_insert(0.0) += sign * l.length();
+        }
+    }
     let same = |x: f64, y: f64| (x - y).abs() <= AREA_EPS * a.area().max(1.0);
-    let mut kinds = a.lines.iter().chain(&b.lines).map(|l| l.kind);
     same(a.area(), b.area())
         && same(a.under_overhangs, b.under_overhangs)
-        && kinds.all(|k| (a.length(k) - b.length(k)).abs() <= FIGURE_EPS)
+        && longer.values().all(|d: &f64| d.abs() <= FIGURE_EPS)
 }
 
 pub(super) fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {
@@ -423,6 +447,8 @@ mod tests {
         }
         let (cover, outline) = (1.0, 2.0);
         for why in [
+            RoofError::NotCovered(Refusal::TooMany),
+            RoofError::NotCovered(Refusal::NotOutline),
             RoofError::Internal("text"),
             RoofError::Unsound { cover, outline },
             RoofError::WallsUnsound { cover, outline },
@@ -435,5 +461,76 @@ mod tests {
             let got = where_refused(Err(why.clone()), || panic!("another roof is asked"));
             assert_eq!(got, Err(why));
         }
+    }
+
+    /// The definition refuses the roof by name and the sweeps are asked beside
+    /// it: their roof is given only where it agrees, and where they broke off
+    /// that is said, not the refusal (`MODEL-017`).
+    #[test]
+    fn sweeps_that_broke_off_are_named_beside_a_refusal() {
+        let refused = || Err(RoofError::NotCovered(Refusal::LeftBare));
+        assert_eq!(
+            agreed_or(refused(), Ok(Roof::default()), Ok),
+            Ok(Roof::default())
+        );
+        let differs = |_| Err(RoofError::NotCovered(Refusal::Undecided));
+        assert_eq!(
+            agreed_or(refused(), Ok(Roof::default()), differs),
+            refused()
+        );
+        for why in [
+            RoofError::Budget,
+            RoofError::Internal("text"),
+            RoofError::NotFinite,
+        ] {
+            let got = agreed_or(refused(), Err(why.clone()), |_| panic!("no roof to ask"));
+            assert_eq!(got, Err(why));
+        }
+        let (cover, outline) = (1.0, 2.0);
+        for why in [
+            RoofError::NotCovered(Refusal::Bare),
+            RoofError::Unsound { cover, outline },
+            RoofError::Open,
+        ] {
+            let got = agreed_or(refused(), Err(why), |_| panic!("no roof to ask"));
+            assert_eq!(got, refused());
+        }
+    }
+
+    /// The lines of every kind count, also of a kind only one of the two
+    /// roofs has, and the walk over them is metered.
+    #[test]
+    fn two_roofs_have_the_same_figures_by_every_kind_of_line() {
+        let line = |kind, x: f64| Line {
+            kind,
+            a: [0.0; 3],
+            b: [x, 0.0, 0.0],
+            walls: [None; 2],
+        };
+        let of = |lines: Vec<Line>| Roof {
+            lines,
+            ..Roof::default()
+        };
+        let whole = of(vec![line(LineKind::Eave, 3.0), line(LineKind::Hip, 1.0)]);
+        let parted = of(vec![
+            line(LineKind::Hip, 1.0),
+            line(LineKind::Eave, 1.0),
+            line(LineKind::Eave, 2.0),
+        ]);
+        assert!(same_figures(&whole, &parted) && same_figures(&parted, &whole));
+        let renamed = of(vec![line(LineKind::Eave, 3.0), line(LineKind::Ridge, 1.0)]);
+        assert!(!same_figures(&whole, &renamed) && !same_figures(&renamed, &whole));
+        let more = of(vec![
+            line(LineKind::Eave, 3.0),
+            line(LineKind::Hip, 1.0),
+            line(LineKind::ShedTop, 1.0),
+        ]);
+        assert!(!same_figures(&whole, &more) && !same_figures(&more, &whole));
+        thread_local! {
+            static STEPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+        }
+        let count = |n| STEPS.with(|s| s.set(s.get() + n));
+        crate::work::metered(count, || same_figures(&whole, &parted));
+        assert_eq!(STEPS.with(std::cell::Cell::get), 5);
     }
 }
