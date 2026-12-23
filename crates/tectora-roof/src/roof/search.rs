@@ -2,6 +2,7 @@
 //! choice, the first that passes its checks (MODEL-017).
 
 use super::*;
+use crate::predicates::{RIDGE_GRADE, RIDGE_GRADE_SLACK};
 
 /// The roof from the definition of `MODEL-017` where it is in scope
 /// (`outside::direct_scope`), otherwise `roof_from`.
@@ -17,7 +18,32 @@ pub(super) fn direct_from(walls: &[Wall], doubt: outside::Doubt) -> Result<Roof,
 /// takes of its roof and of `roof_from`'s, out of it `roof_from`'s.
 pub(super) fn answered_from(walls: &[Wall]) -> Result<Roof, RoofError> {
     let (groups, lead) = groups(walls)?;
-    answered(&groups, &lead, &|| roof_from(walls))
+    let mut roof = answered(&groups, &lead, &|| roof_from(walls))?;
+    sloping_ridges(&groups, &mut roof);
+    Ok(roof)
+}
+
+/// Names a convex line between two planes whose eave walls do not meet at a
+/// corner a ridge also where it slopes, by less than `RIDGE_GRADE` of its
+/// plan length (`MODEL-010`).
+fn sloping_ridges(groups: &[Group], roof: &mut Roof) {
+    let walls: Vec<&Group> = groups.iter().filter(|g| !g.point).collect();
+    let label = |g: &Group| roof.lead.get(g.lead).copied().unwrap_or(g.lead);
+    let mut corners: Vec<(usize, usize)> = Vec::new();
+    for (k, g) in walls.iter().enumerate() {
+        let (a, b) = (label(g), label(walls[(k + 1) % walls.len()]));
+        corners.push((a.min(b), a.max(b)));
+    }
+    for l in &mut roof.lines {
+        let (LineKind::Hip, [Some(a), Some(b)]) = (l.kind, l.walls) else {
+            continue;
+        };
+        let run = (l.b[0] - l.a[0]).hypot(l.b[1] - l.a[1]);
+        let low = (l.b[2] - l.a[2]).abs() < (RIDGE_GRADE - RIDGE_GRADE_SLACK) * run;
+        if low && !corners.contains(&(a.min(b), a.max(b))) {
+            l.kind = LineKind::Ridge;
+        }
+    }
 }
 
 /// [`answered_from`] of the walls in `groups`. Where the sweeps refuse a

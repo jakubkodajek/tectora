@@ -1966,12 +1966,18 @@ fn a_break_at_the_height_a_plane_passes_over_a_gable_is_not_counted_on_the_gable
 /// `x = 20`. The planes are `z = y` and `z = (10 + m·x − y)/s` with
 /// `s = √(1 + m²)`, so they meet in `y = z = (10 + m·x)/(1 + s)`: a line
 /// from `x = 0` to `x = 20` that rises `20·m/(1 + s)` and is
-/// `√(20² + 2·(20·m/(1 + s))²)` long. Rising up to 5 mm it is a ridge
-/// (MODEL-010); rising 5 cm it is a hip.
+/// `√(20² + 2·(20·m/(1 + s))²)` long. It is a ridge while it rises less
+/// than 5 % of its plan length (MODEL-010): 5 cm; rising 1.2 m it is a hip.
 #[test]
 fn a_ridge_between_eaves_a_centimetre_out_of_parallel() {
     let mut r = Report::default();
-    for (off, ridge) in [(0.004, true), (0.008, true), (-0.009, true), (0.1, false)] {
+    for (off, ridge) in [
+        (0.004, true),
+        (0.008, true),
+        (-0.009, true),
+        (0.1, true),
+        (2.4, false),
+    ] {
         let m: f64 = off / 20.0;
         let s = (1.0 + m * m).sqrt();
         let rise = 20.0 * m / (1.0 + s);

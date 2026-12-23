@@ -2013,16 +2013,13 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
         "a_non_convex_chimney_stays_an_error_on_a_house_with_a_low_wing",
         "the port's error for a concave chimney (DEP-002); goes with the port. The own core cuts it out (MODEL-019): `a_non_convex_chimney_is_cut_out_by_the_own_core`",
     ),
-    (
-        "the_sloping_ridge_of_a_skewed_hip_roof_is_a_ridge",
-        "open: MODEL-010 names a line level up to FLAT_RISE (5 mm); this ridge rises about 23 mm and is booked as a fifth hip (G 32.190 m, no F), so its ridge tiles would be priced as hip tiles",
-    ),
 ];
 
 // The tests of this file once more by Tectora's own core
 // (`support::by_engine`); see `by_the_own_core!`.
 by_the_own_core!(
     walls_under_level_eaves_have_the_area_by_hand,
+    the_sloping_ridge_of_a_skewed_hip_roof_is_a_ridge,
     plans_with_every_roof_style_are_sound,
     wings_with_other_eave_or_pitch_are_sound,
     wing_plane_below_the_house_plane_is_a_lean_to_against_the_house,

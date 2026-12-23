@@ -389,6 +389,16 @@ and the ridge between them then rises by millimetres; it is covered as a
 ridge. Only the name follows this; the line's ends, its length and the faces
 are the planes' own.
 
+A convex line between two planes whose eave walls do not meet at a corner,
+rising less than 5 % (`RIDGE_GRADE` in `predicates.rs`), is a ridge: two long
+sides out of parallel close in a line that rises a little, and it is covered
+with ridge tiles. The grade is the rise over the plan length; a line of 5 %
+is a hip in every pose (`RIDGE_GRADE_SLACK`). A hip starts at a corner of
+the eave outline where the eave lines of its two planes meet, or falls
+steeply, as where a lower ridge ends against a higher roof. (An own rule for
+the grade of the port's departure, `ridges_between_opposite_walls`; no
+captured roof changes.)
+
 Two planes whose eaves are out of parallel by so little that, over the
 line where they close, the one's side is off the other's by no more than
 a point (`POINT_EPS`) close in that line like two parallel ones: it is a
@@ -416,8 +426,10 @@ total the same; the captured roofs are the same.
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::gable_rectangle`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::shed`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::line_codes_of_the_own_core`
+- Oracle: `crates/tectora-core/tests/roof_cases.rs::the_sloping_ridge_of_a_skewed_hip_roof_is_a_ridge`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::verge_sides_do_not_depend_on_the_way_round`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_ridge_between_eaves_a_centimetre_out_of_parallel`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_line_that_rises_five_per_cent_is_a_hip_and_just_below_a_ridge_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_ridge_on_the_line_of_a_wall_that_stands_back_is_booked_once_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_ridge_between_eaves_out_of_parallel_by_less_than_a_point_is_kept_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_break_between_parallel_planes_goes_on_in_front_of_a_gable_as_a_break`
@@ -589,6 +601,7 @@ Every geometric decision of the own core's kernel is made in
 | `LEVEL_EPS` | 1e-9 m | two eaves are at one height: neither wall stands back for the other, and their overhangs are put on together (`MODEL-017`) |
 | `ALIGNED_EPS` | 1e-7 | two edges of pieces of one plane lie on one line, when their ends do |
 | `AREA_EPS` | 1e-6 | two areas are one, as a part of the larger or of 1 m²: the checks of what the faces cover (`MODEL-014`) |
+| `RIDGE_GRADE`, `RIDGE_GRADE_SLACK` | 5e-2, 1e-6 | a convex line between two planes whose eave walls do not meet at a corner is a ridge below this grade (`MODEL-010`); the slack is for the rounding that differs from pose to pose |
 | `FLAT_RISE`, `FLAT_GRADE` | 5e-3 m, 1e-2 | a line is horizontal for its name (`MODEL-010`): half the centimetre walls are drawn to, and below the grade of any line between two roof planes that are not nearly opposite |
 | `SEAM_EPS` | 1e-4 m | two faces on the two sides of an upright line are one plane (`MODEL-021`); heights and pitches come with four decimals |
 | `DRAWN_EPS` | 5e-3 m | an overhang reaches a facing eave line or the facing wall (`MODEL-002`); two parallel faces are one plane as drawn where a line between them is at stake, and the eave line of a wall without length passes the corner of the two eave lines beside it (`MODEL-021`); an eave is lower than another only by more than this (`MODEL-017`); an eave or an overhang typed to the centimetre is up to half of one off |

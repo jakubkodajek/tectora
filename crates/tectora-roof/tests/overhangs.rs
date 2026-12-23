@@ -7367,3 +7367,39 @@ fn a_wall_stands_back_for_a_short_wall_whatever_a_defect_at_another_wall_in_ever
         );
     }
 }
+
+/// Two eaves at 45 degrees from height 0 whose walls run `2·θ` apart, gables
+/// at `x = 0` and `x = 20` (`MODEL-010`): the planes meet over the line that
+/// halves the angle, from `(0, 10 / (1 + s))` in direction `θ`, where `z =
+/// y`. It rises `sin θ` of its plan length, whatever the walls' heights; with
+/// `sin θ = g` its plan is `20 / cos θ` long and it is `√(1 + g²)` times
+/// that. Below 5 % it is a ridge, from 5 % on a hip, in every pose.
+#[test]
+fn a_line_that_rises_five_per_cent_is_a_hip_and_just_below_a_ridge_in_every_pose() {
+    for (g, ridge) in [
+        (0.03, true),
+        (0.0499, true),
+        (0.05 - 1e-5, true),
+        (0.05, false),
+        (0.05 + 1e-5, false),
+        (0.0501, false),
+    ] {
+        let theta = f64::asin(g);
+        let pts = [
+            (0.0, 0.0),
+            (20.0, 0.0),
+            (20.0, 10.0 + 20.0 * (2.0 * theta).tan()),
+            (0.0, 10.0),
+        ];
+        let up = (eave(45.0, 0.0), 0.0);
+        let defs = [up.clone(), (gable(), 0.0), up, (gable(), 0.0)];
+        let len = 20.0 / theta.cos() * (1.0 + g * g).sqrt();
+        for (pose, r, _, _) in every_pose_of(&pts, &defs) {
+            let r = r.unwrap_or_else(|e| panic!("{g}, {pose}: {e:?}"));
+            let want = if ridge { [len, 0.0] } else { [0.0, len] };
+            for (got, want) in [r.length(Ridge), r.length(Hip)].iter().zip(want) {
+                assert!((got - want).abs() <= 1e-6, "{g}, {pose}: {got}, not {want}");
+            }
+        }
+    }
+}
