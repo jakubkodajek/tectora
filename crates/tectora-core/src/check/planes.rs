@@ -24,7 +24,7 @@ pub struct ParallelPlanes {
 /// millimetres is up to 0.011° off its direction per 5 m.
 pub(super) const PARALLEL_COS: f64 = 4e-7;
 /// Pitches closer than this count as equal, degrees.
-pub(super) const SAME_PITCH: f64 = 1e-3;
+pub(crate) const SAME_PITCH: f64 = 1e-3;
 /// Wall lines closer than this are in line (the calculation joins those
 /// walls instead, see [`WarningKind::MergedWalls`]), m.
 pub(super) const IN_LINE: f64 = 0.01;

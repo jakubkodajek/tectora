@@ -482,6 +482,13 @@ fn a_house_with_any_corner_off_the_grid_has_its_roof_or_says_so() {
     let two_wings = [(1e-6, 0.1), (1e-4, 0.1), (1e-3, 0.12), (5e-3, 0.3)];
     with_any_corner_off_the_grid(&line("one low wing", one.0, one.1, 100.0), &one_wing);
     with_any_corner_off_the_grid(&line("two low wings", two.0, two.1, 100.0), &two_wings);
+    let plane = line(
+        "a wing in the plane",
+        jakub_t(2.9),
+        wing_in_the_plane(),
+        100.0,
+    );
+    with_any_corner_off_the_grid(&plane, &one_wing);
     // To millimetres, with a step of 6 mm, near the least one there is, and
     // of 1 cm (`a_step_of_two_of_the_grid_is_built_or_its_walls_are_named`).
     let near = [(1e-6, 0.75), (1e-4, 0.78), (1e-3, 0.65)];
@@ -655,6 +662,81 @@ fn a_wing_in_the_house_plane_turned_and_rounded_keeps_its_roof() {
     for (per, turns) in GRIDS {
         turned_and_rounded("a wing in the plane", &jakub_t(2.9), &meant, per, turns, 10);
     }
+}
+
+/// The house of `wing_in_the_plane`, drawn exactly but for one end of the
+/// wing's front, which is `o` off: a front askew by so little is meant along
+/// the house (MODEL-027). It goes there about its middle, `o / 2` off, and
+/// the wing's part of the common face, 6 m wide with its overhangs, is that
+/// much shorter. A piece of the house's wall so askew goes onto the line of
+/// the other, and the roof is the exact house's. As drawn, the wing's plane
+/// would run a hair under the house's: two faces over each other.
+#[test]
+fn a_wing_in_the_house_plane_drawn_a_little_askew_is_in_it() {
+    let roof_of = |corner: usize, o: f64| {
+        let mut house = jakub_t(2.9);
+        house.parts[0].edges[corner].start.y += o;
+        calc(&house)
+    };
+    by_engine(Engine::Own, || {
+        for o in [0.001, 0.002, 0.005, 0.01, 0.02]
+            .into_iter()
+            .flat_map(|o| [o, -o])
+        {
+            for corner in [0, 1] {
+                let roof = roof_of(corner, o);
+                let area = (96.0 + 6.0 * (2.5 - o / 2.0)) / cos(40.0);
+                let what = format!("front corner {corner} {o} off: {}", roof.area);
+                assert_eq!(roof.geos[0].error, None, "{what}");
+                assert!((roof.area - area).abs() < 1e-6, "{what} for {area}");
+                assert_eq!(kinds(&roof, 0), [WarningKind::MergedPlanes], "{what}");
+                assert_eq!(roof.geos[0].faces.len(), 2, "{what}");
+            }
+        }
+        for o in [0.001, 0.002, 0.005, 0.01]
+            .into_iter()
+            .flat_map(|o| [o, -o])
+        {
+            for corner in [2, 3, 6, 7] {
+                let roof = roof_of(corner, o);
+                // From `DRAWN_EPS` on the line the askew piece leads to may
+                // be the common one: it is `o` off at the most, and with it
+                // the wing's 6 m.
+                let within = if o.abs() > 0.005 { 6.0 * 0.01 } else { 1e-6 };
+                let what = format!("house corner {corner} {o} off: {}", roof.area);
+                assert_eq!(roof.geos[0].error, None, "{what}");
+                assert!((roof.area - 111.0 / cos(40.0)).abs() <= within, "{what}");
+                assert_eq!(kinds(&roof, 0), [WarningKind::MergedPlanes], "{what}");
+                let faces = roof.geos[0].faces.len();
+                assert!(faces == 2 || o.abs() > 0.005, "{what}: {faces} faces");
+            }
+        }
+    });
+}
+
+/// Turned by a few hundredths of a degree most walls of a house stay along
+/// the axes and one or two go a step aside, so nothing says that it was
+/// turned: a wing in the house's plane is in it all the same (MODEL-027),
+/// also where the two pieces of the house's wall come out a step apart.
+#[test]
+fn a_wing_in_the_house_plane_barely_turned_is_in_it() {
+    let house = jakub_t(2.9);
+    let area = (96.0 + 15.0) / cos(40.0);
+    by_engine(Engine::Own, || {
+        for per in [100.0, 200.0, 1000.0] {
+            let within = SQRT_2 / 2.0 / per * (44.0 + 5.0) / cos(40.0) + 1e-6;
+            for k in (1..=100).chain(89_900..90_000) {
+                let deg = f64::from(k) / 1000.0;
+                let roof = calc(&on_the_grid(&house, deg, per));
+                let what = format!("{deg} at 1/{per}: {}", roof.area);
+                assert_eq!(roof.geos[0].error, None, "{what}");
+                assert!((roof.area - area).abs() <= within, "{what} for {area}");
+                let (of, near) = notices(&roof);
+                assert!(near <= 1, "{what}");
+                assert_eq!(of, [WarningKind::MergedPlanes], "{what}");
+            }
+        }
+    });
 }
 
 /// `p` drawn from its `k`-th corner.

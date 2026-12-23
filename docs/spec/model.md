@@ -4398,6 +4398,18 @@ the house's eave line ends at the wing. The building says so with the notice
 in one line the first after the front wall, counter-clockwise round the
 building), its value the difference, whatever its size. From 10 cm on the wing is built as drawn.
 
+No plane is one with another that is turned against it: a front drawn askew
+to the house by a few millimetres would run a hair under the house's plane at
+one end and through it at the other, two faces over each other. So before the
+planes are compared a front between two gables is turned along the wall of
+its pitch and direction it is askew to the least, about its own middle, which
+leaves the plan before the house as large as drawn; and the pieces of the
+house's wall that are askew to the one named go onto its line. Each corner
+stays on the line of its gable and goes no farther than `CM_SHIFT`, which is
+what straightening may move one by (`MODEL-026`); where one would, the wall
+is as drawn. With one end of the front `o` off, the part of the common face
+over a wing of width `w` with its overhangs is `w · (d - o/2)` in plan.
+
 Two pieces of a stepped front that are equally long as meant are no wing and
 house wall. Rounding to a grid `g` moves each of their four ends by up to
 `g·√2/2`, so one comes out up to `2·√2·g` longer than the other: 2.8 mm drawn
@@ -4422,6 +4434,9 @@ should be one plane is open (`OPEN-008`, planes a few cm apart).
 - Oracle: `crates/tectora-core/tests/roof_cases.rs::a_wing_a_few_centimetres_under_the_house_plane_is_never_a_lean_to`
 - Oracle: `crates/tectora-core/tests/departure_cases.rs::a_stepped_roof_is_merged_wherever_the_building_stands`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_front_as_long_as_the_one_behind_it_is_no_wing_in_any_turn`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::a_wing_in_the_house_plane_drawn_a_little_askew_is_in_it`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::a_wing_in_the_house_plane_barely_turned_is_in_it`
+- Oracle: `crates/tectora-core/src/own/one_plane.rs::a_dormer_follows_the_front_of_a_wing_along_the_house`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::only_a_wall_longer_than_rounding_makes_it_is_a_house_wall`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_wing_in_the_house_plane_names_the_same_house_wall_in_every_pose`
 - Oracle: `crates/tectora-core/tests/departure_cases.rs::a_low_wing_and_a_wing_in_the_house_plane_keep_the_error_or_are_sound`

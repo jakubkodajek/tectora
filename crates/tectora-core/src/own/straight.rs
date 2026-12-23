@@ -119,7 +119,7 @@ fn on_common_lines(project: &Project) -> Straightened<'_> {
 
 /// Moves the corners the dormer `named` records of its wall with the
 /// corners of the outlines they lie on.
-fn follow(d: &mut Dormer, named: &Dormer, moved: &[(V2, V2)]) {
+pub(super) fn follow(d: &mut Dormer, named: &Dormer, moved: &[(V2, V2)]) {
     let (Some(record), Some(drawn)) = (d.host_wall.as_mut(), named.host_wall) else {
         return;
     };
