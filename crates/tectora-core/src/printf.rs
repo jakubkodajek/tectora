@@ -107,3 +107,56 @@ pub fn put_f(out: &mut String, v: f64, width: usize, prec: usize) {
     }
     out.push_str(&body);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fmt_f(v: f64, width: usize, prec: usize) -> String {
+        let mut s = String::new();
+        put_f(&mut s, v, width, prec);
+        s
+    }
+
+    fn f5(v: f64) -> String {
+        fmt_f(v, 10, 5)
+    }
+
+    #[test]
+    fn printf_rounds_ties_up() {
+        assert_eq!(f5(20.015625), "  20.01563");
+        assert_eq!(f5(0.046875), "   0.04688");
+        assert_eq!(f5(-0.015625), "  -0.01563");
+        assert_eq!(f5(0.0), "   0.00000");
+        assert_eq!(f5(-0.0), "  -0.00000");
+        assert_eq!(f5(-0.000001), "  -0.00000");
+        assert_eq!(f5(0.000006), "   0.00001");
+        assert_eq!(f5(9.999996), "  10.00000");
+        assert_eq!(f5(1234.5), "1234.50000");
+        assert_eq!(fmt_f(10.1f32 as f64, 10, 2), "     10.10");
+        assert_eq!(fmt_f(0.5, 0, 0), "1");
+        assert_eq!(fmt_f(123456.789, 3, 5), "123456.78900");
+        assert_eq!(fmt_f(1e-9, 0, 5), "0.00000");
+    }
+
+    #[test]
+    fn printf_matches_exact_rounding_off_ties() {
+        for i in 0..20000 {
+            let v = ((i as f64 * 0.731_234_567).sin() * 10f64.powi(i % 5)) as f32 as f64;
+            let t = v * 200_000.0;
+            if t.fract() == 0.0 && (t as i64) % 2 != 0 {
+                continue; // an exact tie, rounded differently on purpose
+            }
+            let ours = f5(v);
+            let std = format!("{v:10.5}");
+            assert_eq!(ours, std, "{v}");
+        }
+    }
+
+    #[test]
+    fn scanf_drops_negative_zero() {
+        assert!(scan_f32("-0.00000").unwrap().is_sign_positive());
+        assert_eq!(scan_f32("-1.5"), Some(-1.5));
+        assert_eq!(requantize(-0.000001), 0.0);
+    }
+}
