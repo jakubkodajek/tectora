@@ -5,7 +5,7 @@ use super::departure::depart;
 use super::{Engine, cleaned, generate_project, with_tower_shafts};
 use crate::geom::Point2;
 use crate::model::{Project, RoofPart};
-use crate::planar::{inside, plan};
+use crate::planar::{Plane, inside, plan};
 use crate::result::RoofGeometry;
 
 /// The wall area of the project (DACAD's `Stena` group): every roof that
@@ -165,26 +165,82 @@ fn crossings((a, b): (Point2, Point2), poly: &[Point2], engine: Engine) -> Vec<(
 /// overhang reaches over half a metre of a wing's side wall, which stands
 /// under the wing's own roof).
 pub(crate) fn wall_area_under(part: &RoofPart, geo: &RoofGeometry, engine: Engine) -> Option<f64> {
-    use crate::planar::Plane;
-    type P3 = [f64; 3];
-    /// Its tolerance for matching outlines, m.
-    const T25: f64 = 0.025;
-    let pts = part.outline();
-    let n = pts.len();
-    let faces: Vec<(usize, Vec<Point2>, Plane)> = geo
-        .faces
+    let under = Under::of(part, geo, engine);
+    let mut items = under.items();
+    under.own_faces(&mut items);
+    under.faces_in_their_plane(&mut items);
+    under.other_faces(&mut items);
+    for it in items.iter_mut() {
+        it.segs.retain(|(p, q)| !(p[2].abs() < T && q[2].abs() < T));
+    }
+    drop_repeated(&mut items);
+    let total: f64 = items
         .iter()
-        .filter(|f| f.edge < n && f.pitch_deg < 89.9 && f.polygon.len() >= 3)
-        .map(|f| (f.edge, plan(f), Plane::of(f)))
-        .collect();
-    let eq3 = |p: P3, q: P3, t: f64| (0..3).all(|k| (p[k] - q[k]).abs() < t);
-    let collect = |line: (Point2, Point2), j: usize| crossings(line, &faces[j].1, engine);
-    let on_or_in =
-        |poly: &[Point2], p: Point2| inside(poly, p) || crate::planar::near_boundary(poly, p, T);
-    // Walks wall `k`'s list against face `j`, adding the stretches inside
-    // the face to `segs`; false when a stretch of the wall is not inside.
-    let walk = |segs: &mut Vec<(P3, P3)>, j: usize, list: &[(Point2, u8)]| -> bool {
-        let (poly, plane) = (&faces[j].1, &faces[j].2);
+        .flat_map(|it| &it.segs)
+        .map(|(p, q)| (p[2] + q[2]) / 2.0 * (q[0] - p[0]).hypot(q[1] - p[1]))
+        .sum();
+    (total.is_finite() && total > 0.0).then_some(total)
+}
+
+type P3 = [f64; 3];
+
+/// Whether two points are one within `t` along each axis.
+fn eq3(p: P3, q: P3, t: f64) -> bool {
+    (0..3).all(|k| (p[k] - q[k]).abs() < t)
+}
+
+/// Whether `p` lies in `poly` or on its border.
+fn on_or_in(poly: &[Point2], p: Point2) -> bool {
+    inside(poly, p) || crate::planar::near_boundary(poly, p, T)
+}
+
+/// A wall face: every roof face with its wall, and every wall without a roof
+/// face.
+struct Item {
+    wall: usize,
+    own: Option<usize>,
+    /// The wall's line as the wall stage takes it ([`Under::line_of`]).
+    line: (Point2, Point2),
+    segs: Vec<(P3, P3)>,
+    ok: bool,
+}
+
+/// The walls of a part under its roof's faces.
+struct Under<'a> {
+    part: &'a RoofPart,
+    pts: Vec<Point2>,
+    /// The sloped faces: each with its wall, its plan and its plane.
+    faces: Vec<(usize, Vec<Point2>, Plane)>,
+    engine: Engine,
+}
+
+impl<'a> Under<'a> {
+    fn of(part: &'a RoofPart, geo: &RoofGeometry, engine: Engine) -> Self {
+        let pts = part.outline();
+        let n = pts.len();
+        let faces = geo
+            .faces
+            .iter()
+            .filter(|f| f.edge < n && f.pitch_deg < 89.9 && f.polygon.len() >= 3)
+            .map(|f| (f.edge, plan(f), Plane::of(f)))
+            .collect();
+        Under {
+            part,
+            pts,
+            faces,
+            engine,
+        }
+    }
+
+    /// Where the line of a wall crosses the outline of face `j`.
+    fn collect(&self, line: (Point2, Point2), j: usize) -> Vec<(Point2, u8)> {
+        crossings(line, &self.faces[j].1, self.engine)
+    }
+
+    /// Walks a wall's list against face `j`, adding the stretches inside the
+    /// face to `segs`; false when a stretch of the wall is not inside.
+    fn walk(&self, segs: &mut Vec<(P3, P3)>, j: usize, list: &[(Point2, u8)]) -> bool {
+        let (poly, plane) = (&self.faces[j].1, &self.faces[j].2);
         let (mut all, mut within, mut prev) = (true, false, Point2::new(0.0, 0.0));
         for &(cur, flag) in list {
             if within && !eq2(cur, prev) {
@@ -213,27 +269,21 @@ pub(crate) fn wall_area_under(part: &RoofPart, geo: &RoofGeometry, engine: Engin
             prev = cur;
         }
         all
-    };
-    // The wall faces: every roof face with its wall, and every wall
-    // without a roof face.
-    struct Item {
-        wall: usize,
-        own: Option<usize>,
-        /// The wall's line as the wall stage takes it (see `line_of`).
-        line: (Point2, Point2),
-        segs: Vec<([f64; 3], [f64; 3])>,
-        ok: bool,
     }
-    // The core gives a wall with a roof face its line as far as the wall
-    // stands: past an inner corner it runs on under its own face until
-    // that face ends (a higher wing's side wall standing on the house's
-    // roof; the house wall over a lower wing's roof). Here: until the
-    // face's outline or the next corner of the building on the line, and
-    // no stretch twice.
-    let mut claimed: Vec<(Point2, Point2)> = Vec::new();
-    let mut line_of = |k: usize, j: usize| -> (Point2, Point2) {
+
+    /// The line of wall `k` under its face `j`, and what of it is `claimed`.
+    ///
+    /// The core gives a wall with a roof face its line as far as the wall
+    /// stands: past an inner corner it runs on under its own face until
+    /// that face ends (a higher wing's side wall standing on the house's
+    /// roof; the house wall over a lower wing's roof). Here: until the
+    /// face's outline or the next corner of the building on the line, and
+    /// no stretch twice.
+    fn line_of(&self, claimed: &mut Vec<(Point2, Point2)>, k: usize, j: usize) -> (Point2, Point2) {
+        let (part, pts) = (self.part, &self.pts);
+        let n = pts.len();
         let (mut a, mut b) = (pts[k], pts[(k + 1) % n]);
-        let poly = &faces[j].1;
+        let poly = &self.faces[j].1;
         // The wall's end, the corner before or after it, the way out.
         for (end, from, beside, neighbour) in [
             (b, a, pts[(k + 2) % n], (k + 1) % n),
@@ -292,9 +342,12 @@ pub(crate) fn wall_area_under(part: &RoofPart, geo: &RoofGeometry, engine: Engin
             }
         }
         (a, b)
-    };
-    // The wall's own first plane, where it is sloped.
-    let plane_of = |k: usize| -> Option<Plane> {
+    }
+
+    /// Wall `k`'s own first plane, where it is sloped.
+    fn plane_of(&self, k: usize) -> Option<Plane> {
+        let (part, pts) = (self.part, &self.pts);
+        let n = pts.len();
         let e = &part.edges[k];
         let (a, b) = (pts[k], pts[(k + 1) % n]);
         let len = a.distance(b);
@@ -308,92 +361,129 @@ pub(crate) fn wall_area_under(part: &RoofPart, geo: &RoofGeometry, engine: Engin
             b: -my * tan,
             c: e.eave_height + tan * (e.overhang + mx * a.x + my * a.y),
         })
-    };
-    let in_plane = |mine: &Plane, j: usize| {
-        let f = &faces[j].2;
+    }
+
+    /// Whether face `j` lies in the plane `mine`.
+    fn in_plane(&self, mine: &Plane, j: usize) -> bool {
+        let f = &self.faces[j].2;
         (f.a - mine.a).abs() < T && (f.b - mine.b).abs() < T && (f.c - mine.c).abs() < T
-    };
-    let mut items: Vec<Item> = Vec::new();
-    for k in 0..n {
-        if pts[k].distance(pts[(k + 1) % n]) < 1e-9 {
-            continue;
-        }
-        let own: Vec<usize> = (0..faces.len()).filter(|&j| faces[j].0 == k).collect();
-        if own.is_empty() {
-            // A sloped wall whose face another wall carries stands under
-            // that face.
-            let carried =
-                plane_of(k).and_then(|mine| (0..faces.len()).find(|&j| in_plane(&mine, j)));
-            items.push(Item {
-                wall: k,
-                own: None,
-                line: carried.map_or((pts[k], pts[(k + 1) % n]), |j| line_of(k, j)),
-                segs: Vec::new(),
-                ok: false,
-            });
-        }
-        let line = own.first().map(|&j| line_of(k, j));
-        for j in own {
-            items.push(Item {
-                wall: k,
-                own: Some(j),
-                line: line.unwrap_or((pts[k], pts[(k + 1) % n])),
-                segs: Vec::new(),
-                ok: false,
-            });
-        }
     }
-    for it in items.iter_mut() {
-        if let Some(j) = it.own {
-            let list = collect(it.line, j);
-            if list.len() > 2 {
-                it.ok = walk(&mut it.segs, j, &list);
-            }
-        }
-    }
-    for it in items.iter_mut().filter(|it| it.own.is_none()) {
-        let Some(mine) = plane_of(it.wall) else {
-            continue;
-        };
-        for j in 0..faces.len() {
-            if !in_plane(&mine, j) {
+
+    /// The wall faces of the part, none measured yet.
+    fn items(&self) -> Vec<Item> {
+        let (pts, faces) = (&self.pts, &self.faces);
+        let n = pts.len();
+        let mut claimed: Vec<(Point2, Point2)> = Vec::new();
+        let mut items: Vec<Item> = Vec::new();
+        for k in 0..n {
+            if pts[k].distance(pts[(k + 1) % n]) < 1e-9 {
                 continue;
             }
-            let list = collect(it.line, j);
-            if list.len() != 2 && walk(&mut it.segs, j, &list) {
-                it.ok = true;
-                break;
+            let own: Vec<usize> = (0..faces.len()).filter(|&j| faces[j].0 == k).collect();
+            if own.is_empty() {
+                // A sloped wall whose face another wall carries stands under
+                // that face.
+                let carried = self
+                    .plane_of(k)
+                    .and_then(|mine| (0..faces.len()).find(|&j| self.in_plane(&mine, j)));
+                items.push(Item {
+                    wall: k,
+                    own: None,
+                    line: carried.map_or((pts[k], pts[(k + 1) % n]), |j| {
+                        self.line_of(&mut claimed, k, j)
+                    }),
+                    segs: Vec::new(),
+                    ok: false,
+                });
+            }
+            let line = own.first().map(|&j| self.line_of(&mut claimed, k, j));
+            for j in own {
+                items.push(Item {
+                    wall: k,
+                    own: Some(j),
+                    line: line.unwrap_or((pts[k], pts[(k + 1) % n])),
+                    segs: Vec::new(),
+                    ok: false,
+                });
+            }
+        }
+        items
+    }
+
+    /// Every roof face against its own wall (step 1).
+    fn own_faces(&self, items: &mut [Item]) {
+        for it in items.iter_mut() {
+            if let Some(j) = it.own {
+                let list = self.collect(it.line, j);
+                if list.len() > 2 {
+                    it.ok = self.walk(&mut it.segs, j, &list);
+                }
             }
         }
     }
-    for it in items.iter_mut().filter(|it| !it.ok) {
-        if engine == Engine::Own {
-            let whole = (0..faces.len())
-                .filter(|&j| it.own != Some(j))
-                .filter_map(|j| {
-                    let (list, mut segs) = (collect(it.line, j), Vec::new());
-                    let covers = list.len() != 2 && walk(&mut segs, j, &list) && !segs.is_empty();
-                    let high = |s: &[(P3, P3)]| s.iter().map(|(p, q)| p[2] + q[2]).sum::<f64>();
-                    covers.then(|| (high(&segs) / segs.len() as f64, segs))
-                });
-            if let Some((_, segs)) = whole.min_by(|a, b| a.0.total_cmp(&b.0)) {
+
+    /// A sloped wall without a face of its own against the faces in its plane
+    /// (step 2).
+    fn faces_in_their_plane(&self, items: &mut [Item]) {
+        for it in items.iter_mut().filter(|it| it.own.is_none()) {
+            let Some(mine) = self.plane_of(it.wall) else {
+                continue;
+            };
+            for j in 0..self.faces.len() {
+                if !self.in_plane(&mine, j) {
+                    continue;
+                }
+                let list = self.collect(it.line, j);
+                if list.len() != 2 && self.walk(&mut it.segs, j, &list) {
+                    it.ok = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    /// Every wall still open against the other faces (step 3).
+    fn other_faces(&self, items: &mut [Item]) {
+        for it in items.iter_mut().filter(|it| !it.ok) {
+            if self.engine == Engine::Own
+                && let Some(segs) = self.lowest_whole_cover(it)
+            {
                 it.segs.extend(segs);
                 continue;
             }
-        }
-        for j in 0..faces.len() {
-            if it.own == Some(j) {
-                continue;
-            }
-            let list = collect(it.line, j);
-            if list.len() != 2 && walk(&mut it.segs, j, &list) {
-                break;
+            for j in 0..self.faces.len() {
+                if it.own == Some(j) {
+                    continue;
+                }
+                let list = self.collect(it.line, j);
+                if list.len() != 2 && self.walk(&mut it.segs, j, &list) {
+                    break;
+                }
             }
         }
     }
-    for it in items.iter_mut() {
-        it.segs.retain(|(p, q)| !(p[2].abs() < T && q[2].abs() < T));
+
+    /// The stretches of the wall of `it` under the lowest other face that
+    /// covers it whole, if any.
+    fn lowest_whole_cover(&self, it: &Item) -> Option<Vec<(P3, P3)>> {
+        let whole = (0..self.faces.len())
+            .filter(|&j| it.own != Some(j))
+            .filter_map(|j| {
+                let (list, mut segs) = (self.collect(it.line, j), Vec::new());
+                let covers = list.len() != 2 && self.walk(&mut segs, j, &list) && !segs.is_empty();
+                let high = |s: &[(P3, P3)]| s.iter().map(|(p, q)| p[2] + q[2]).sum::<f64>();
+                covers.then(|| (high(&segs) / segs.len() as f64, segs))
+            });
+        whole
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, segs)| segs)
     }
+}
+
+/// Drops the outlines that repeat another's (step 4).
+fn drop_repeated(items: &mut [Item]) {
+    /// The wall stage's tolerance for matching outlines, m.
+    const T25: f64 = 0.025;
     for i in 0..items.len() {
         for j in 0..items.len() {
             if i == j || items[i].segs.len() != items[j].segs.len() {
@@ -412,12 +502,6 @@ pub(crate) fn wall_area_under(part: &RoofPart, geo: &RoofGeometry, engine: Engin
             }
         }
     }
-    let total: f64 = items
-        .iter()
-        .flat_map(|it| &it.segs)
-        .map(|(p, q)| (p[2] + q[2]) / 2.0 * (q[0] - p[0]).hypot(q[1] - p[1]))
-        .sum();
-    (total.is_finite() && total > 0.0).then_some(total)
 }
 
 /// For tests: [`wall_area_under`] for the one building of `project`
