@@ -361,6 +361,24 @@ fn piece_sides(s: &Sides<'_>, outside: &[Part]) -> PieceSides {
     (attached, steps, tops)
 }
 
+/// How far along `t` from `a` the border of `ring` meets that line: at its
+/// corners on the line, and where a side of it runs across. So a stretch of
+/// the line between two of them is inside the ring or outside it as a whole,
+/// and its middle is on no border.
+fn meets_line(ring: &[V2], a: V2, t: V2) -> impl Iterator<Item = f64> {
+    let next = ring.iter().cycle().skip(1);
+    ring.iter().zip(next).filter_map(move |(&c, &d)| {
+        let (h, k) = (t.cross(c - a), t.cross(d - a));
+        if h.abs() <= POINT_EPS_X16 {
+            Some(t.dot(c - a))
+        } else if k.abs() > POINT_EPS_X16 && (h > 0.0) != (k > 0.0) {
+            Some(t.dot(c - a) + t.dot(d - c) * h / (h - k))
+        } else {
+            None
+        }
+    })
+}
+
 /// The side `a` to `b` of the piece `p` on a wall line against the faces
 /// of the walls' roof across it: a step where one rises above the piece,
 /// the top of a cheek where one lies below it.
@@ -396,11 +414,7 @@ fn side_against(
                 cuts.push(len * fa / (fa - fb));
             }
         }
-        for c in carried.iter().flat_map(|x| &x.0) {
-            if t.cross(*c - a).abs() <= POINT_EPS_X16 {
-                cuts.push(t.dot(*c - a));
-            }
-        }
+        cuts.extend(carried.iter().flat_map(|(ring, _)| meets_line(ring, a, t)));
         cuts.retain(|c| *c >= 0.0 && *c <= len);
         cuts.sort_by(f64::total_cmp);
         for c in cuts.windows(2) {
@@ -416,7 +430,8 @@ fn side_against(
                 mid - off
             };
             // A band carried on across it, or a face that yields
-            // to one there: no step. On the seam of two of its pieces, too.
+            // to one there: no step. The middle of a stretch is on a border
+            // of the band only on the seam of two of its pieces.
             let there = |x: &[V2]| !matches!(locate(x, q), Where::Outside);
             if carried
                 .iter()
@@ -1015,4 +1030,24 @@ fn cheek_feet(mut w_edges: Vec<Line>, feet: &[(Line, usize)]) -> Vec<Line> {
         w_edges = next;
     }
     w_edges
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A band's border cuts a side of a piece where it runs across it, not
+    /// only at a corner on it (MODEL-017): a kite from (1, 0) up to (2, 1),
+    /// across to (4, -1) and back crosses the x axis at 1, its corner there,
+    /// and at 3, half way down from height 1 to -1 over 2 m.
+    #[test]
+    fn a_band_is_cut_where_its_border_meets_the_side() {
+        let kite = [(1.0, 0.0), (2.0, 1.0), (4.0, -1.0)].map(|(x, y)| V2::new(x, y));
+        let along = V2::new(1.0, 0.0);
+        let mut at: Vec<f64> = meets_line(&kite, V2::new(0.5, 0.0), along).collect();
+        at.sort_by(f64::total_cmp);
+        assert_eq!(at, [0.5, 2.5]);
+        let above = meets_line(&kite, V2::new(0.0, 2.0), along);
+        assert_eq!(above.count(), 0);
+    }
 }
