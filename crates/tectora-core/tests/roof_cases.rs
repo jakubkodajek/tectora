@@ -1672,6 +1672,292 @@ fn the_measured_wall_area_is_the_wall_stages() {
     }
 }
 
+/// The wall area under a roof whose eaves all start at [`EAVE`], worked out
+/// by hand; `gable(i)` says which walls are gables, `pitch` is every other
+/// wall's (of its lowest plane).
+///
+/// A wall under its own plane is as high as that plane is over the wall's
+/// line, `EAVE + overhang * tan(pitch)`: length times height. Beside an
+/// outside corner whose other wall has the smaller overhang by `d`, that
+/// wall's plane is the lower one: `x` from the corner it lies
+/// `(d - x * sin(angle)) * tan(pitch)` below, down to nothing at
+/// `x = d / sin(angle)`, so a triangle of `d^2 * tan(pitch) / (2 sin(angle))`
+/// is missing. A gable of length `L` between two eaves of one overhang stands
+/// under both planes: `L` times their height at its corners and a triangle
+/// `L` wide and `L / 2 * tan(pitch)` high.
+fn walls_under_level_eaves(
+    pts: &[(f64, f64)],
+    pitch: f64,
+    gable: impl Fn(usize) -> bool,
+    overhang: impl Fn(usize) -> f64,
+) -> f64 {
+    let n = pts.len();
+    let run = |i: usize| {
+        let (a, b) = (pts[i % n], pts[(i + 1) % n]);
+        (b.0 - a.0, b.1 - a.1)
+    };
+    let length = |i: usize| run(i).0.hypot(run(i).1);
+    let t = tan(pitch);
+    let mut area = 0.0;
+    for i in 0..n {
+        let len = length(i);
+        if gable(i) {
+            let beside = overhang((i + 1) % n);
+            assert_eq!(beside, overhang((i + n - 1) % n), "one eave overhang");
+            area += len * (EAVE + beside * t) + len * (len / 2.0 * t) / 2.0;
+            continue;
+        }
+        area += len * (EAVE + overhang(i) * t);
+        // The corner before the wall and the one after it: the two walls
+        // there and the other one of them.
+        for (first, second, other) in [(i + n - 1, i, i + n - 1), (i, i + 1, i + 1)] {
+            let d = overhang(i) - overhang(other % n);
+            if gable(other % n) || d <= 0.0 {
+                continue;
+            }
+            let ((ax, ay), (bx, by)) = (run(first), run(second));
+            let sin = (ax * by - ay * bx) / (length(first % n) * length(second % n));
+            assert!(sin > 0.0, "a smaller overhang only at outside corners");
+            area -= d * d * t / (2.0 * sin);
+        }
+    }
+    area
+}
+
+/// The wall area of every catalogue plan under a hipped, a gabled and a
+/// mansard roof with level eaves, against the figure by hand
+/// ([`walls_under_level_eaves`]): the measure needs no other core's walls to
+/// be proved.
+#[test]
+fn walls_under_level_eaves_have_the_area_by_hand() {
+    let mut rep = Report::default();
+    for p in plans() {
+        for (style, pitch) in [
+            (Style::Hip(40.0), 40.0),
+            (Style::Gable(40.0), 40.0),
+            // The lower plane alone reaches the walls: at the wall's line it
+            // is 0.6 * tan(65) = 1.29 m up, under its break at 1.5 m.
+            (Style::Mansard, 65.0),
+        ] {
+            let gabled = matches!(style, Style::Gable(_));
+            if gabled && p.ends.is_empty() {
+                continue;
+            }
+            let end = |i: usize| p.ends.contains(&i);
+            let by_hand = walls_under_level_eaves(
+                &p.pts,
+                pitch,
+                |i| gabled && end(i),
+                |i| if end(i) { 0.3 } else { 0.6 },
+            );
+            let measured = tectora_core::openings::measured_wall_area(&roof(&p, style, 0.6, 0.3));
+            let mut c = rep.case();
+            c.eq_tol("wall area", measured.unwrap_or(f64::NAN), by_hand, 5e-3);
+            c.done(format!("{} {style:?}", p.name));
+        }
+    }
+    rep.finish("walls under level eaves");
+}
+
+/// The wall area of a gabled house (40 degrees, eaves at [`EAVE`], 0.5 m of
+/// overhang) with a wing in front of it (eaves at `EAVE + d_eave`, pitch
+/// `wing_pitch`, the same overhang), worked out by hand. `h` is the height of
+/// the house's plane over its wall line, `w` that of the wing's over its own.
+///
+/// - House eaves: length times `h`. House gables: as in
+///   [`walls_under_level_eaves`]. Wing sides: length times `w`. The wing's
+///   front: its width times `w`, and as a gable the triangle over it.
+/// - At the two inside corners, where the two eaves are level, the planes meet
+///   in a valley from the corner of the eave lines (MODEL-017): the wall under
+///   the lower plane reaches under the higher one there and rises to it, a
+///   triangle as high as the planes are apart and as long as the higher one
+///   takes to fall by that. Where one eave is higher, the lower roof runs
+///   under its overhang to the wall (MODEL-017), and there is no triangle.
+/// - The wall with the higher eave runs on past the inside corner as far as
+///   its own plane does over the other roof, and is counted from the ground
+///   (DACAD's wall stage, `coresol/walls.rs`): a wing side until the house's
+///   plane has risen to `w`; the house's wall until the wing's roof over that
+///   line has risen to `h`, or, where it never does, across the whole wing.
+fn walls_beside_a_wing(p: &Plan, ov: f64, d_eave: f64, wing_pitch: f64, front_gable: bool) -> f64 {
+    let [side, other_side, front] = p.wing.expect("a wing");
+    let n = p.pts.len();
+    let length = |i: usize| {
+        let (a, b) = (p.pts[i], p.pts[(i + 1) % n]);
+        (b.0 - a.0).hypot(b.1 - a.1)
+    };
+    let (t, tw) = (tan(40.0), tan(wing_pitch));
+    let wing_eave = EAVE + d_eave;
+    let (h, w) = (EAVE + ov * t, wing_eave + ov * tw);
+    let (width, depth) = (length(front), length(side));
+    let gable = |len: f64, foot: f64, slope: f64| len * foot + len * (len / 2.0 * slope) / 2.0;
+    let mut area = 2.0 * depth * w;
+    area += if front_gable {
+        gable(width, w, tw)
+    } else {
+        width * w
+    };
+    for i in (0..n).filter(|&i| ![side, other_side, front].contains(&i)) {
+        area += if p.ends.contains(&i) {
+            gable(length(i), h, t)
+        } else {
+            length(i) * h
+        };
+    }
+    // The two valleys of level eaves.
+    if d_eave == 0.0 {
+        area += (w - h).powi(2) / t.max(tw);
+    }
+    // The wall with the higher eave past the inside corners.
+    if d_eave > 0.0 {
+        area += 2.0 * w * ((w - EAVE) / t - ov);
+    } else if d_eave < 0.0 {
+        let until = (h - wing_eave) / tw - ov;
+        // A hipped front ends the wing's rise at the wing's depth.
+        let risen_at = if front_gable {
+            width / 2.0
+        } else {
+            (width / 2.0).min(depth)
+        };
+        area += h * if until < risen_at { 2.0 * until } else { width };
+    }
+    area
+}
+
+/// The wall area of every catalogue wing roof against the figure by hand
+/// ([`walls_beside_a_wing`]), by the own core. The port is up to 0.064 m2 off
+/// on 9 of the 144.
+#[test]
+fn walls_beside_a_wing_have_the_area_by_hand() {
+    by_engine(tectora_core::calc::Engine::Own, || {
+        let mut rep = Report::default();
+        for p in plans() {
+            let Some([s1, s2, front]) = p.wing else {
+                continue;
+            };
+            for front_gable in [true, false] {
+                for d_eave in [-1.5, -0.5, 0.0, 0.4] {
+                    for wing_pitch in [40.0, 30.0, 50.0] {
+                        let mut pr = roof(&p, Style::Gable(40.0), 0.5, 0.5);
+                        let edges = &mut pr.parts[0].edges;
+                        for &k in &[s1, s2, front] {
+                            edges[k].eave_height = EAVE + d_eave;
+                            edges[k].pitch_deg = wing_pitch;
+                        }
+                        if front_gable {
+                            edges[front].pitch_deg = 90.0;
+                        }
+                        let by_hand = walls_beside_a_wing(&p, 0.5, d_eave, wing_pitch, front_gable);
+                        let measured = tectora_core::openings::measured_wall_area(&pr);
+                        let mut c = rep.case();
+                        c.eq_tol("wall area", measured.unwrap_or(f64::NAN), by_hand, 5e-3);
+                        c.done(format!(
+                            "{} gable {front_gable} eave {d_eave} pitch {wing_pitch}",
+                            p.name
+                        ));
+                    }
+                }
+            }
+        }
+        rep.finish("walls beside a wing");
+    });
+}
+
+/// The wall area of the 12 x 8 m house with a bay of 3 m that comes out by
+/// `depth` and has a hipped front, by hand: that of [`walls_beside_a_wing`],
+/// but for the roofs on which the bay's front goes on over the house.
+///
+/// With `y` from the house's wall line inwards the house's plane is
+/// `h + y tan 40`, the front's `w + (depth + y) tan pitch`. Where the front
+/// comes in behind the house's plane and is flatter, that catches up with it
+/// at `level`; if the front, hipped on both sides, still has a width there, it
+/// is the house's plane from that line up to the ridge, over the whole length
+/// (MODEL-008). The two gables then end under the broken line. With level
+/// eaves the line may lie over the overhang: the eave wall then ends under the
+/// front's plane, and so does the triangle at each inside corner.
+fn walls_beside_a_bay(p: &Plan, depth: f64, ov: f64, d_eave: f64, pitch: f64) -> f64 {
+    let area = walls_beside_a_wing(p, ov, d_eave, pitch, false);
+    let (t, tw) = (tan(40.0), tan(pitch));
+    let (h, w) = (EAVE + ov * t, EAVE + d_eave + ov * tw);
+    if tw >= t || (d_eave < 0.0 && (h - w) / tw >= depth.min(1.5)) {
+        return area;
+    }
+    let level = (w + depth * tw - h) / (t - tw);
+    let front = |y: f64| w + (depth + y) * tw;
+    let ridge = (h + 8.0 * t - front(0.0)) / (t + tw);
+    if level + depth >= 1.5 || level >= ridge {
+        return area;
+    }
+    let plane = |y: f64| if y < level { h + y * t } else { front(y) };
+    let under = |ends: &[f64], foot: f64| -> f64 {
+        (ends.windows(2))
+            .map(|e| (e[1] - e[0]) * ((plane(e[0]) + plane(e[1])) / 2.0 - foot))
+            .sum()
+    };
+    let from = level.max(0.0);
+    let behind = (8.0 - ridge) * (plane(ridge) + h) / 2.0;
+    let gables = 2.0 * (under(&[0.0, from, ridge], 0.0) + behind);
+    let mut change = gables - 2.0 * (8.0 * h + 16.0 * t);
+    if level < 0.0 {
+        let triangle = under(&[((w - h) / t).min(level), level, 0.0], w);
+        change += 9.0 * (plane(0.0) - h) + 2.0 * triangle - (h - w).powi(2) / t;
+    }
+    area + change
+}
+
+/// A bay of 3 m with a hipped front before the 12 x 8 m house, over its pitch,
+/// eave, depth and the overhang, by the own core: the walls are those by hand
+/// ([`walls_beside_a_bay`]). For the bay of 1 m at 30 degrees with its eaves at
+/// 2.5 and 0.5 m of overhang the plane of the house is 3.41955 m high over its
+/// walls, that of the bay 2.78868 m, and 177.577 m2 of wall are
+/// 12 * 3.41955 (the eave wall behind) + 9 * 3.41955 (the one in front beside
+/// the bay) + 3 * 3.41955 (the same behind the bay, whose roof never rises to
+/// it) + 2 * (8 * 3.41955 + 16 tan 40) (the gables) + 5 * 2.78868 (the bay).
+#[test]
+fn walls_beside_a_bay_with_a_hipped_front_have_the_area_by_hand() {
+    let mut rep = Report::default();
+    let mut refused = 0;
+    for depth in [0.5, 1.0, 1.5, 2.0] {
+        let house = [
+            (0.0, 0.0),
+            (4.5, 0.0),
+            (4.5, -depth),
+            (7.5, -depth),
+            (7.5, 0.0),
+            (12.0, 0.0),
+            (12.0, 8.0),
+            (0.0, 8.0),
+        ];
+        let p = plan("bay", &house, &[5, 7], Some([1, 3, 2]));
+        for ov in [0.0, 0.3, 0.5, 0.8] {
+            for d_eave in [-1.0, -0.8, -0.5, -0.2, 0.0] {
+                for pitch in [20.0, 25.0, 30.0, 35.0, 40.0, 45.0] {
+                    let mut pr = roof(&p, Style::Gable(40.0), ov, ov);
+                    for k in [1, 2, 3] {
+                        pr.parts[0].edges[k].eave_height = EAVE + d_eave;
+                        pr.parts[0].edges[k].pitch_deg = pitch;
+                    }
+                    let by_hand = walls_beside_a_bay(&p, depth, ov, d_eave, pitch);
+                    let own = tectora_core::calc::Engine::Own;
+                    let measured = tectora_core::calc::wall_area_with(&pr, own);
+                    // A steeper front that comes in is refused by name
+                    // (MODEL-017, `tests/bays.rs` of the kernel).
+                    if measured.is_none() && pitch > 40.0 {
+                        refused += 1;
+                        continue;
+                    }
+                    let mut c = rep.case();
+                    c.eq_tol("wall area", measured.unwrap_or(f64::NAN), by_hand, 5e-3);
+                    c.done(format!(
+                        "depth {depth} overhang {ov} eave {d_eave} pitch {pitch}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(refused <= 6, "{refused} bays refused");
+    rep.finish("walls beside a bay");
+}
+
 /// Every roof Tectora gives has a wall area (review ERR-003).
 #[test]
 fn a_roof_calculated_where_the_core_stops_has_a_wall_area() {
@@ -1746,6 +2032,7 @@ fn dormers_have_their_closed_form_area() {
     };
     house.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges: vec![
             w(0.0, 0.0, 38.0),
@@ -1922,18 +2209,24 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
         "is by the own core already",
     ),
     (
-        "a_non_convex_chimney_stays_an_error_on_a_house_with_a_low_wing",
-        "the port's error for a concave chimney (DEP-002); goes with the port. The own core cuts it out (MODEL-019): `a_non_convex_chimney_is_cut_out_by_the_own_core`",
+        "walls_beside_a_wing_have_the_area_by_hand",
+        "is by the own core already",
     ),
     (
-        "the_sloping_ridge_of_a_skewed_hip_roof_is_a_ridge",
-        "open: MODEL-010 names a line level up to FLAT_RISE (5 mm); this ridge rises about 23 mm and is booked as a fifth hip (G 32.190 m, no F), so its ridge tiles would be priced as hip tiles",
+        "walls_beside_a_bay_with_a_hipped_front_have_the_area_by_hand",
+        "is by the own core already",
+    ),
+    (
+        "a_non_convex_chimney_stays_an_error_on_a_house_with_a_low_wing",
+        "the port's error for a concave chimney (DEP-002); goes with the port. The own core cuts it out (MODEL-019): `a_non_convex_chimney_is_cut_out_by_the_own_core`",
     ),
 ];
 
 // The tests of this file once more by Tectora's own core
 // (`support::by_engine`); see `by_the_own_core!`.
 by_the_own_core!(
+    walls_under_level_eaves_have_the_area_by_hand,
+    the_sloping_ridge_of_a_skewed_hip_roof_is_a_ridge,
     plans_with_every_roof_style_are_sound,
     wings_with_other_eave_or_pitch_are_sound,
     wing_plane_below_the_house_plane_is_a_lean_to_against_the_house,

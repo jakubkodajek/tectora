@@ -4,27 +4,35 @@
 
 use std::borrow::Cow;
 
-use tectora_roof::predicates::{PARALLEL_EPS, SURFACE_EPS};
-use tectora_roof::{Face, Piece, Roof};
+use tectora_roof::predicates::{CM_SHIFT, DRAWN_EPS, PARALLEL_EPS, SURFACE_EPS, meet};
+use tectora_roof::{Face, Piece, Roof, V2};
 
+use crate::check::planes::pairs;
 use crate::check::{RoofWarning, WarningKind};
-use crate::coplanar::pairs;
-use crate::geom::signed_area;
+use crate::geom::{Point2, signed_area};
 use crate::model::{Project, RoofPart};
 
 use super::dormer::{inside_plan, piece_plane};
 use super::outlines::{inner_point, merged};
+use super::straight::follow;
 
 /// `project` with the front eave of every wing whose plane lies within
-/// [`crate::coplanar::MERGE_TOL`] of the house's moved into that plane, and
-/// the notice of each with its building.
+/// [`crate::check::MERGE_TOL`] of the house's moved into that plane, and
+/// the notice of each with its building. A front, or a piece of the house's
+/// wall, that is drawn askew to the wall it is one plane with is put along it
+/// first ([`Askew`]).
 pub(super) fn wings_in_the_house_plane(
     project: &Project,
 ) -> (Cow<'_, Project>, Vec<(usize, RoofWarning)>) {
     let mut out = Cow::Borrowed(project);
     let mut notices = Vec::new();
     for (k, part) in project.parts.iter().enumerate() {
-        for (outer, inner, rise) in wings_of(part) {
+        let askew = Askew(part);
+        let fronts = askew.fronts_along_the_house();
+        for (outer, inner, rise) in wings_of(&fronts) {
+            let front = [outer, (outer + 1) % part.edges.len()];
+            let front = front.map(|e| (e, fronts.edges[e].start)).into_iter();
+            put_corners(&mut out, k, front.chain(askew.pieces_of(inner)));
             if rise.abs() > SURFACE_EPS {
                 out.to_mut().parts[k].edges[outer].eave_height -= rise;
             }
@@ -38,6 +46,126 @@ pub(super) fn wings_in_the_house_plane(
         }
     }
     (out, notices)
+}
+
+/// Puts `corners` of building `k` of the job `out` where they are given, and
+/// with them the corners a dormer names its wall by.
+fn put_corners(
+    out: &mut Cow<'_, Project>,
+    k: usize,
+    corners: impl Iterator<Item = (usize, Point2)>,
+) {
+    let v2 = |p: Point2| V2::new(p.x, p.y);
+    for (e, to) in corners {
+        let from = out.parts[k].edges[e].start;
+        if from == to {
+            continue;
+        }
+        let job = out.to_mut();
+        job.parts[k].edges[e].start = to;
+        for d in &mut job.dormers {
+            let named = d.clone();
+            follow(d, &named, &[(v2(from), v2(to))]);
+        }
+    }
+}
+
+/// A building whose walls may be drawn a little askew to each other. No plane
+/// is one with another that is turned against it: a front askew by a few
+/// millimetres would run a hair under the house's plane, or through it
+/// (`MODEL-027`).
+struct Askew<'a>(&'a RoofPart);
+
+impl Askew<'_> {
+    fn start(&self, k: usize) -> V2 {
+        let at = self.0.edges[k % self.0.edges.len()].start;
+        V2::new(at.x, at.y)
+    }
+
+    fn side(&self, k: usize) -> V2 {
+        self.start(k + 1) - self.start(k)
+    }
+
+    /// The direction of wall `k` where it is long and sloped.
+    fn sloped(&self, k: usize) -> Option<V2> {
+        let e = &self.0.edges[k];
+        let sloped = !e.is_gable() && e.direction_rad.is_none();
+        (sloped && self.side(k).len() > DRAWN_EPS).then_some(())?;
+        self.side(k).unit()
+    }
+
+    /// The ends of wall `k` on the line along `d` through `p`, where the
+    /// walls beside it meet that line; `None` where one of them went farther
+    /// than [`CM_SHIFT`].
+    fn on_line(&self, k: usize, d: V2, p: V2) -> Option<[(usize, Point2); 2]> {
+        let n = self.0.edges.len();
+        let (across, at) = (d.left(), d.left().dot(p));
+        let end = |corner: usize, beside: usize| {
+            let from = self.start(corner);
+            let by = self.side(beside).unit()?.left();
+            let to = meet(across, at, by, by.dot(from))?;
+            let near = (to - from).len() <= CM_SHIFT;
+            near.then_some((corner, Point2::new(to.x, to.y)))
+        };
+        Some([end(k, (k + n - 1) % n)?, end((k + 1) % n, (k + 1) % n)?])
+    }
+
+    /// The building with every front of a wing (a sloped wall between two
+    /// gables) that is askew to a wall of its pitch and direction turned along
+    /// that wall, about its middle: the plan before the house stays as large.
+    fn fronts_along_the_house(&self) -> Cow<'_, RoofPart> {
+        let (n, edges) = (self.0.edges.len(), &self.0.edges);
+        let mut out = Cow::Borrowed(self.0);
+        if n < 4 {
+            return out;
+        }
+        for k in 0..n {
+            let between = edges[(k + n - 1) % n].is_gable() && edges[(k + 1) % n].is_gable();
+            let Some(front) = self.sloped(k).filter(|_| between) else {
+                continue;
+            };
+            crate::work::tick(n);
+            // The wall it is askew to the least, by the sine of the angle.
+            let house = (1..n)
+                .map(|i| (k + i) % n)
+                .filter(|&i| {
+                    (edges[i].pitch_deg - edges[k].pitch_deg).abs() <= crate::check::SAME_PITCH
+                })
+                .filter_map(|i| self.sloped(i).filter(|d| d.dot(front) > 0.0))
+                .min_by(|a, b| a.cross(front).abs().total_cmp(&b.cross(front).abs()));
+            let Some(house) = house.filter(|d| d.cross(front).abs() > PARALLEL_EPS) else {
+                continue;
+            };
+            let middle = (self.start(k) + self.start(k + 1)) * 0.5;
+            for (corner, to) in self.on_line(k, house, middle).into_iter().flatten() {
+                out.to_mut().edges[corner].start = to;
+            }
+        }
+        out
+    }
+
+    /// The corners of the other pieces of the house's wall `inner` that are
+    /// askew to it, put on its line.
+    fn pieces_of(&self, inner: usize) -> Vec<(usize, Point2)> {
+        let edges = &self.0.edges;
+        let Some(d) = self.sloped(inner) else {
+            return Vec::new();
+        };
+        let one = |k: &usize| {
+            let (a, b) = (&edges[*k], &edges[inner]);
+            let along = self.sloped(*k).filter(|e| e.dot(d) > 0.0);
+            along.is_some_and(|e| e.cross(d).abs() > PARALLEL_EPS)
+                && (a.pitch_deg - b.pitch_deg).abs() <= crate::check::SAME_PITCH
+                && (a.eave_height - b.eave_height).abs() <= SURFACE_EPS
+                && (a.overhang - b.overhang).abs() <= SURFACE_EPS
+        };
+        let on_it = |k| self.on_line(k, d, self.start(inner));
+        (0..edges.len())
+            .filter(one)
+            .filter_map(on_it)
+            .flatten()
+            .collect()
+    }
 }
 
 /// The wings of `part` in the house's plane as meant: the front wall, the
@@ -146,4 +274,45 @@ fn planes_shared(roof: &Roof, alike: impl Fn(usize, usize) -> bool) -> Vec<usize
         first.push(i.unwrap_or(j));
     }
     first
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Dormer;
+
+    /// The front of a wing in the house's plane drawn 1 cm askew goes along
+    /// the house about its middle, 5 mm for each end (MODEL-027), and the
+    /// dormer that names it by its two corners goes with it.
+    #[test]
+    fn a_dormer_follows_the_front_of_a_wing_along_the_house() {
+        const GABLE: f64 = 90.0;
+        let walls = [
+            (5.0, 0.0, 40.0, 2.9),
+            (10.0, 0.01, GABLE, 5.0),
+            (10.0, 2.5, 40.0, 5.0),
+            (15.0, 2.5, GABLE, 5.0),
+            (15.0, 7.5, 40.0, 5.0),
+            (0.0, 7.5, GABLE, 5.0),
+            (0.0, 2.5, 40.0, 5.0),
+            (5.0, 2.5, GABLE, 5.0),
+        ];
+        let wall =
+            |&(x, y, pitch, eave)| crate::edit::plain_edge(Point2::new(x, y), pitch, eave, 0.5);
+        let mut job = Project::new("a wing");
+        job.parts = vec![RoofPart::new("A", walls.iter().map(wall).collect())];
+        let front = |p: &Project| [0, 1].map(|k| p.parts[0].edges[k].start);
+        job.dormers.push(Dormer {
+            edges: Vec::new(),
+            end: Point2::new(0.0, 0.0),
+            host_wall: Some(front(&job)),
+        });
+        let (out, notices) = wings_in_the_house_plane(&job);
+        assert_eq!(notices.len(), 1);
+        for (at, x) in front(&out).into_iter().zip([5.0, 10.0]) {
+            let off = V2::new(at.x - x, at.y - 0.005).len();
+            assert!(off < 1e-9, "{at:?}");
+        }
+        assert_eq!(out.dormers[0].host_wall, Some(front(&out)));
+    }
 }

@@ -207,6 +207,7 @@ fn piece(part: &RoofPart, edges: Vec<(EdgeDef, usize)>) -> Piece {
     (
         RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: part.name.clone(),
             edges,
         },

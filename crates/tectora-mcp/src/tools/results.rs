@@ -238,7 +238,7 @@ impl Server {
                     .enumerate()
                     .filter(|(_, c)| {
                         c.corners.len() >= 3
-                            && !tectora_core::openings::dacad_convex(&c.corners)
+                            && !tectora_core::planar::turns_one_way(&c.corners)
                             && !c.crosses()
                     })
                     .map(move |(i, _)| json!({ "kind": kind, "index": i }))

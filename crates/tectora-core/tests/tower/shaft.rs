@@ -430,7 +430,7 @@ fn r20_every_valid_shafts_cut_is_a_polygon_the_core_takes() {
                 if (area(&fp) - plan).abs() > 1e-6 * plan.max(1.0) {
                     why.push(format!("area {} vs plan {plan}", area(&fp)));
                 }
-                if !tectora_core::openings::dacad_convex(&fp) {
+                if !tectora_core::planar::turns_one_way(&fp) {
                     why.push("not convex as the core reads it".into());
                 }
                 if shortest < 0.02 {

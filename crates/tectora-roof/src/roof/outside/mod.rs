@@ -39,12 +39,13 @@ mod cells;
 mod fixpoint;
 mod gables;
 mod lines;
+mod over;
 mod passed;
 mod scope;
 
 pub(super) use bare::{named, whole};
 pub(super) use carry::pieces_of;
-pub(super) use scope::{direct_scope, out_of_scope};
+pub(super) use scope::{closes_over_a_lower_roof, direct_scope, one_eave_height, out_of_scope};
 
 use bands::*;
 use bare::front_left;
@@ -53,6 +54,7 @@ use cells::*;
 use fixpoint::*;
 use gables::*;
 use lines::*;
+use over::*;
 use passed::*;
 use scope::*;
 
@@ -89,7 +91,8 @@ pub(super) enum Doubt {
     /// roof is built, so that no failure of a figure that is never given
     /// stands in for the reason.
     Refuse,
-    /// Build it all the same (for tests).
+    /// Build it all the same: figures to compare a roof of the sweeps with,
+    /// never given themselves.
     Build,
 }
 

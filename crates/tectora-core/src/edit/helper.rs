@@ -474,6 +474,7 @@ mod tests {
         p.parts.push(RoofPart {
             name: "A".into(),
             height: None,
+            drawn_to: 0.0,
             edges: vec![
                 wall(0.0, 0.0, 40.0),
                 wall(10.0, 0.0, 90.0),

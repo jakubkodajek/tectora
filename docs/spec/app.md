@@ -58,7 +58,9 @@ apart (500 dormers, or 250 dormers and 250 chimneys, on one roof), finishes
 under the bound by the own core. Its indexes by place hold a bounded
 number of entries whatever the boxes, so a job inside the limits whose
 faces span many squares (200 buildings of 120 m) is held in bounded
-memory too.
+memory too. A polygon that a cut adds and the calculation holds on to counts
+128 steps, so a job is stopped before its pieces fill the memory (about
+2 million of them, some 400 MB, at the bound).
 
 - Status: enforced
 - Kind: invariant
@@ -73,7 +75,12 @@ memory too.
 - Oracle: `crates/tectora-core/tests/own_bound.rs::no_degenerate_input_panics_the_own_core`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::an_estate_of_large_buildings_is_held_in_bounded_memory`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::a_comb_of_long_buildings_is_held_in_bounded_memory`
+- Oracle: `crates/tectora-roof/src/geom/poly.rs::the_pieces_of_a_cut_are_counted_as_held`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::walls_a_hair_off_one_line_take_no_more_work_than_a_roof`
+- Oracle: `crates/tectora-roof/src/geom/poly.rs::a_strip_thinner_than_a_point_is_not_doubled_by_the_cuts_along_it`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::many_sided_dormers_on_each_other_stop_at_the_bound`
+- Oracle: `crates/tectora-core/tests/own_hostile.rs::a_building_whose_planes_run_out_of_sight_is_refused_by_name`
+- Oracle: `crates/tectora-core/tests/own_hostile.rs::combs_of_hundreds_of_walls_calculate_well_under_the_bound`
 - Oracle: `crates/tectora-roof/src/join/tests.rs::lines_side_by_side_count_the_pairs_they_compare`
 - Oracle: `crates/tectora-roof/src/join/tests.rs::lines_out_of_reach_in_x_are_not_compared`
 - Oracle: `crates/tectora-core/tests/app_commands.rs::every_own_core_calculation_is_charged_to_the_work_bound`

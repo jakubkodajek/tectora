@@ -130,6 +130,7 @@ fn map_part(part: &RoofPart, m: Power, name: String) -> RoofPart {
     RoofPart {
         // Moving, turning or mirroring keeps the building's height.
         height: part.height,
+        drawn_to: part.drawn_to,
         name,
         edges: map_chain(&part.edges, first, m).0,
     }
@@ -1179,6 +1180,7 @@ mod tests {
     fn part() -> RoofPart {
         RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: "A".into(),
             edges: vec![
                 wall(0.0, 0.0, 30.0),
@@ -1599,6 +1601,7 @@ mod tests {
         let mut p = Project::new("G");
         p.parts.push(RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: "G".into(),
             edges: vec![
                 wall(0.0, 0.0, 30.0),
@@ -1841,6 +1844,7 @@ mod tests {
         let w = |x: f64, y: f64, p: f64| plain_edge(Point2::new(x, y), p, 3.0, overhang);
         RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: "G".into(),
             edges: vec![
                 w(0.0, 0.0, pitches[0]),
@@ -2057,6 +2061,7 @@ mod tests {
         let w = |x: f64, y: f64| plain_edge(Point2::new(x, y), 35.0, 3.0, 0.5);
         let part = RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: "L".into(),
             edges: vec![
                 w(0.0, 0.0),
@@ -2123,6 +2128,7 @@ mod tests {
         let w = |x: f64, y: f64| plain_edge(Point2::new(x, y), 35.0, 3.0, overhang);
         RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: "H".into(),
             edges: vec![w(x0, y0), w(x1, y0), w(x1, y1), w(x0, y1)],
         }

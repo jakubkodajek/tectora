@@ -2,12 +2,15 @@
 //! choice, the first that passes its checks (MODEL-017).
 
 use super::*;
+use crate::predicates::{FIGURE_EPS, RIDGE_TURN, RIDGE_TURN_SLACK};
+use std::collections::BTreeMap;
 
 /// The roof from the definition of `MODEL-017` where it is in scope
-/// (`outside::direct_scope`), otherwise `roof_from`.
+/// (`outside::direct_scope`) or closes a recess over a lower roof, otherwise
+/// `roof_from`.
 pub(super) fn direct_from(walls: &[Wall], doubt: outside::Doubt) -> Result<Roof, RoofError> {
     let (groups, lead) = groups(walls)?;
-    if !outside::direct_scope(&groups) {
+    if !outside::direct_scope(&groups) && !outside::closes_over_a_lower_roof(&groups) {
         return roof_from(walls);
     }
     outside::roof_direct(&groups, &lead, doubt)
@@ -15,17 +18,130 @@ pub(super) fn direct_from(walls: &[Wall], doubt: outside::Doubt) -> Result<Roof,
 
 /// The roof of `MODEL-017`: in the scope of the definition what [`answer`]
 /// takes of its roof and of `roof_from`'s, the latter only
-/// [whole](outside::whole); out of it `roof_from`'s, with every wall
-/// [named](outside::named) whose overhang it leaves in part without roof.
+/// [whole](outside::whole); out of it that of [`out_of_scope`], with every
+/// wall [named](outside::named) whose overhang it leaves in part without roof.
 pub(super) fn answered_from(walls: &[Wall]) -> Result<Roof, RoofError> {
     let (groups, lead) = groups(walls)?;
-    if !outside::direct_scope(&groups) {
-        return Ok(outside::named(&groups, roof_from(walls)?));
+    let mut roof = if outside::direct_scope(&groups) {
+        answer(
+            outside::roof_direct(&groups, &lead, outside::Doubt::Refuse),
+            || outside::whole(&groups, roof_from(walls)?),
+        )?
+    } else {
+        outside::named(&groups, out_of_scope(&groups, &lead, &|| roof_from(walls))?)
+    };
+    sloping_ridges(&groups, &mut roof);
+    Ok(roof)
+}
+
+/// Names a convex line between two planes whose eave walls do not meet at a
+/// corner a ridge also where it slopes, if it runs along both walls in plan,
+/// within `RIDGE_TURN` (`MODEL-010`).
+fn sloping_ridges(groups: &[Group], roof: &mut Roof) {
+    let walls: Vec<&Group> = groups.iter().filter(|g| !g.point).collect();
+    let label = |g: &Group| roof.lead.get(g.lead).copied().unwrap_or(g.lead);
+    let mut corners: Vec<(usize, usize)> = Vec::new();
+    let mut along = BTreeMap::new();
+    for (k, g) in walls.iter().enumerate() {
+        let (a, b) = (label(g), label(walls[(k + 1) % walls.len()]));
+        corners.push((a.min(b), a.max(b)));
+        along.entry(a).or_insert(g.u);
     }
-    answer(
-        outside::roof_direct(&groups, &lead, outside::Doubt::Refuse),
-        || outside::whole(&groups, roof_from(walls)?),
-    )
+    for l in &mut roof.lines {
+        let (LineKind::Hip, [Some(a), Some(b)]) = (l.kind, l.walls) else {
+            continue;
+        };
+        let d = V2::new(l.b[0] - l.a[0], l.b[1] - l.a[1]);
+        let beside = |wall: usize| {
+            let turn = |u: &V2| u.cross(d).abs() < (RIDGE_TURN - RIDGE_TURN_SLACK) * d.len();
+            along.get(&wall).is_some_and(turn)
+        };
+        if beside(a) && beside(b) && !corners.contains(&(a.min(b), a.max(b))) {
+            l.kind = LineKind::Ridge;
+        }
+    }
+}
+
+/// The roof of the walls in `groups`, which are out of the scope of the
+/// definition. It decides where overhangs close a recess all the same: over
+/// the lower roof between eaves apart, and as the walls with the recess filled
+/// between level ones (`filled`). `sweeps` gives the sweeps' roof of the walls.
+fn out_of_scope(
+    groups: &[Group],
+    lead: &[usize],
+    sweeps: &dyn Fn() -> Result<Roof, RoofError>,
+) -> Result<Roof, RoofError> {
+    if let Some((full, lead)) = filled(groups, lead) {
+        let swept = || roof_from_groups(full.clone(), &lead);
+        if outside::closes_over_a_lower_roof(&full) {
+            // Its refusal stands: the sweeps' roof of the drawn walls is not
+            // the filled recess's, and nothing says it is right.
+            return closed_over(&full, &lead, &swept);
+        }
+        let roof = if outside::direct_scope(&full) {
+            outside::roof_direct(&full, &lead, outside::Doubt::Refuse)
+        } else if outside::one_eave_height(&full) {
+            swept()
+        } else {
+            swept().and_then(|r| agreed(&full, &lead, r))
+        };
+        return where_refused(roof, sweeps);
+    }
+    if outside::closes_over_a_lower_roof(groups) {
+        return closed_over(groups, lead, sweeps);
+    }
+    sweeps()
+}
+
+/// `roof`, and where it is refused by name what `other` gives. A failure of
+/// the calculation itself (`Internal`, `Unsound`, a budget used up) is handed
+/// on: no other roof stands in for it.
+fn where_refused(
+    roof: Result<Roof, RoofError>,
+    other: impl FnOnce() -> Result<Roof, RoofError>,
+) -> Result<Roof, RoofError> {
+    match roof {
+        Err(RoofError::NotCovered(_) | RoofError::Courtyard) => other(),
+        _ => roof,
+    }
+}
+
+/// The roof of walls whose overhangs close a recess over a lower roof: the
+/// definition's, and where that refuses it the sweeps' if the definition gives
+/// the same figures, otherwise the definition's refusal.
+fn closed_over(
+    groups: &[Group],
+    lead: &[usize],
+    sweeps: &dyn Fn() -> Result<Roof, RoofError>,
+) -> Result<Roof, RoofError> {
+    let direct = outside::roof_direct(groups, lead, outside::Doubt::Refuse);
+    let refused = direct.clone();
+    where_refused(direct, || {
+        sweeps().and_then(|r| agreed(groups, lead, r)).or(refused)
+    })
+}
+
+/// The sweeps' `roof` where the definition's roof of the walls, built also
+/// where it leaves something undecided, has its figures; otherwise refused.
+fn agreed(groups: &[Group], lead: &[usize], roof: Roof) -> Result<Roof, RoofError> {
+    let other = outside::roof_direct(groups, lead, outside::Doubt::Build)?;
+    if same_figures(&roof, &other) {
+        Ok(roof)
+    } else {
+        Err(RoofError::NotCovered(Refusal::Undecided))
+    }
+}
+
+/// Whether two roofs have the same area and plan roofed twice, within
+/// `AREA_EPS` of the area, and the same length of lines of every kind, within
+/// `FIGURE_EPS`. At one pitch the area is the plan's whatever planes lie over
+/// it, so it alone does not tell a recess roofed over from an open one.
+fn same_figures(a: &Roof, b: &Roof) -> bool {
+    let same = |x: f64, y: f64| (x - y).abs() <= AREA_EPS * a.area().max(1.0);
+    let mut kinds = a.lines.iter().chain(&b.lines).map(|l| l.kind);
+    same(a.area(), b.area())
+        && same(a.under_overhangs, b.under_overhangs)
+        && kinds.all(|k| (a.length(k) - b.length(k)).abs() <= FIGURE_EPS)
 }
 
 /// `roof_from`'s roof as [`answered_from`] gives it where it asks for it.
@@ -39,7 +155,12 @@ pub(super) fn swept_whole(walls: &[Wall]) -> Result<Roof, RoofError> {
 }
 
 pub(super) fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {
-    let (mut groups, lead) = groups(walls)?;
+    let (groups, lead) = groups(walls)?;
+    roof_from_groups(groups, &lead)
+}
+
+/// The sweeps' roof of the walls in `groups`.
+fn roof_from_groups(mut groups: Vec<Group>, lead: &[usize]) -> Result<Roof, RoofError> {
     from_corners(&mut groups);
     meet_facing(&mut groups);
     // A plane with priority ends on an upright face in its line only on
@@ -73,7 +194,7 @@ pub(super) fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {
         // above a wall's own plane over its wall line, keeps no wall
         // standing back.
         let comes_out_as = |g: &[Group], passed: bool| {
-            roof_without(g, &lead, 2).and_then(|r| {
+            roof_without(g, lead, 2).and_then(|r| {
                 match above_its_wall_line(g, &r, passed).is_empty() {
                     true => Ok(r),
                     false => Err(RoofError::NotCovered(Refusal::Above)),
@@ -128,13 +249,13 @@ pub(super) fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {
                 },
             });
         }
-        let mut out = out.unwrap_or_else(|| roof_without(groups, &lead, 2));
+        let mut out = out.unwrap_or_else(|| roof_without(groups, lead, 2));
         for reach in [1, 0] {
             if out.is_ok() {
                 break;
             }
             if backs(reach) != backs(reach + 1) {
-                out = roof_without(groups, &lead, reach);
+                out = roof_without(groups, lead, reach);
             }
         }
         out
@@ -296,4 +417,36 @@ pub(super) fn highest_inside(roof: &Roof, g: &Group) -> Option<f64> {
         }
     }
     top
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Another roof stands in only for one refused by name: a failure of the
+    /// calculation itself is the answer (`MODEL-014`, `MODEL-017`).
+    #[test]
+    fn no_roof_stands_in_for_a_calculation_that_failed() {
+        let named = || RoofError::NotCovered(Refusal::LeftBare);
+        for why in [named(), RoofError::Courtyard] {
+            let got = where_refused(Err(why.clone()), || Ok(Roof::default()));
+            assert_eq!(got, Ok(Roof::default()), "{why:?}");
+            let got = where_refused(Err(why), || Err(named()));
+            assert_eq!(got, Err(named()));
+        }
+        let (cover, outline) = (1.0, 2.0);
+        for why in [
+            RoofError::Internal("text"),
+            RoofError::Unsound { cover, outline },
+            RoofError::WallsUnsound { cover, outline },
+            RoofError::Budget,
+            RoofError::NotFinite,
+            RoofError::Open,
+            RoofError::NoPlanes,
+            RoofError::Input("text"),
+        ] {
+            let got = where_refused(Err(why.clone()), || panic!("another roof is asked"));
+            assert_eq!(got, Err(why));
+        }
+    }
 }

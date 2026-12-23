@@ -226,6 +226,7 @@ fn split(part: &RoofPart, c: &Cut) -> (RoofPart, RoofPart, Vec<usize>) {
         name: part.name.clone(),
         edges: hv.iter().map(|&(v, w)| def(w, pts[v])).collect(),
         height: part.height,
+        drawn_to: part.drawn_to,
     };
     // The wing reaches a little into the house: its roof then ends at the
     // house wall as a wall abutment. Ending exactly on the wall line, the
@@ -274,6 +275,7 @@ fn split(part: &RoofPart, c: &Cut) -> (RoofPart, RoofPart, Vec<usize>) {
             })
             .collect(),
         height: part.height,
+        drawn_to: part.drawn_to,
     };
     // A gable of the wing starts at the wing's eave: one standing higher
     // (the building height the editor gave every wall) leaves the wing's

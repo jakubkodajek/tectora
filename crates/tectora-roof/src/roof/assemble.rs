@@ -175,8 +175,14 @@ pub(super) fn assemble(roof: &mut Roof, layer: &Layer) {
                 });
             }
         } else if loser.profile.slope_before(c.z) > 0.0 && winner.profile.slope_after(c.z) > 0.0 {
+            // Where the plane that ends goes on beneath the other, an
+            // overhang, the line is a valley (MODEL-017).
             lines.push(Line {
-                kind: LineKind::Break,
+                kind: if c.under {
+                    LineKind::Valley
+                } else {
+                    LineKind::Break
+                },
                 a: [c.p.x, c.p.y, c.z],
                 b: [c.q.x, c.q.y, c.z],
                 walls: [wall_of(c.loser), wall_of(c.winner)],

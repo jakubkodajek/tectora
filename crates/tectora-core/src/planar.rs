@@ -98,6 +98,28 @@ pub(crate) fn near_boundary(poly: &[Point2], p: Point2, tol: f64) -> bool {
     })
 }
 
+/// Whether an outline never turns both left and right between consecutive
+/// sides, in single precision and without the turn back into the first
+/// corner: DACAD's convexity test for a chimney (FUN_00da6920).
+pub fn turns_one_way(corners: &[Point2]) -> bool {
+    let p: Vec<(f64, f64)> = corners
+        .iter()
+        .map(|c| (c.x as f32 as f64, c.y as f32 as f64))
+        .collect();
+    let n = p.len();
+    let (mut left, mut right) = (0, 0);
+    for i in 0..n.saturating_sub(1) {
+        let (a, b, c) = (p[i], p[i + 1], p[(i + 2) % n]);
+        let turn = (c.1 - b.1) * (b.0 - a.0) - (c.0 - b.0) * (b.1 - a.1);
+        if turn > 0.0 {
+            left += 1;
+        } else if turn < 0.0 {
+            right += 1;
+        }
+    }
+    left == 0 || right == 0
+}
+
 /// Distance from `q` to the walls of `part` in plan.
 pub(crate) fn outline_distance(part: &RoofPart, q: Point2) -> f64 {
     let o = part.outline();
@@ -224,4 +246,37 @@ pub(crate) fn window_face(geos: &[RoofGeometry], w: &RoofWindow) -> Option<(usiz
             .position(|face| on_or_inside(&plan(face), corner, 1e-4))
             .map(|k| (g, k))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_outline_with_an_inside_corner_turns_both_ways() {
+        let of = |c: &[(f64, f64)]| -> Vec<Point2> {
+            c.iter().map(|&(x, y)| Point2::new(x, y)).collect()
+        };
+        let mut square = of(&[(6.0, 2.0), (6.6, 2.0), (6.6, 2.6), (6.0, 2.6)]);
+        assert!(turns_one_way(&square));
+        square.reverse();
+        assert!(turns_one_way(&square), "either way round");
+        assert!(!turns_one_way(&of(&[
+            (0.0, 0.0),
+            (2.0, 0.0),
+            (2.0, 1.0),
+            (1.0, 1.0),
+            (1.0, 2.0),
+            (0.0, 2.0),
+        ])));
+        // The turn into the first corner, here the only one to the right,
+        // is not looked at.
+        assert!(turns_one_way(&of(&[
+            (1.0, 0.5),
+            (2.0, 0.0),
+            (2.0, 2.0),
+            (0.0, 2.0),
+            (0.0, 0.0),
+        ])));
+    }
 }

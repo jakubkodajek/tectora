@@ -14,7 +14,7 @@ use support::wings::*;
 use support::*;
 use tectora_core::Project;
 use tectora_core::calc::Engine;
-use tectora_core::check::WarningKind;
+use tectora_core::check::{RoofWarning, WarningKind};
 use tectora_core::geom::Point2;
 
 /// `p` turned by `deg` about the origin, its corners on a grid of `per`
@@ -122,7 +122,7 @@ fn same_roof(what: &str, roof: &Roof, meant: &Meant, r: f64) {
 /// The house as drawn, exactly, and in `turns` turns over a right angle on a
 /// grid of `per` steps a metre, in every pose. Drawn exactly or to
 /// millimetres it is never said to be drawn unclearly, and to centimetres
-/// in fewer than one turn of `near_line`.
+/// or 5 mm in no more than one turn of `near_line`.
 fn turned_and_rounded(
     name: &str,
     house: &Project,
@@ -146,7 +146,8 @@ fn turned_and_rounded(
                 near += notices(&roof).1 as u32;
             }
             assert!(near * near_line <= turns, "{name} 1/{per} {pose:?}: {near}");
-            assert!(per <= 100.0 || near == 0, "{name} 1/{per} {pose:?}: {near}");
+            let coarse = per <= 200.0;
+            assert!(coarse || near == 0, "{name} 1/{per} {pose:?}: {near}");
         }
     });
 }
@@ -156,8 +157,9 @@ const TURNS: u32 = 900;
 
 /// The grids a house is drawn to: how many steps a metre has, and how many
 /// turns are looked at.
-const GRIDS: [(f64, u32); 4] = [
+const GRIDS: [(f64, u32); 5] = [
     (100.0, TURNS),
+    (200.0, TURNS),
     (1000.0, TURNS),
     (2000.0, 180),
     (10_000.0, 180),
@@ -216,7 +218,7 @@ fn two_low_wings() -> (Project, Meant) {
 fn a_low_wing_turned_and_rounded_keeps_its_roof() {
     let (house, meant) = low_wing();
     for (per, turns) in GRIDS {
-        turned_and_rounded("one low wing", &house, &meant, per, turns, 15);
+        turned_and_rounded("one low wing", &house, &meant, per, turns, 10);
     }
 }
 
@@ -259,7 +261,7 @@ fn a_hipped_house_turned_and_rounded_keeps_its_roof() {
         ridge_between_hips: true,
     };
     for (per, turns) in GRIDS {
-        turned_and_rounded("a hipped house", &house, &meant, per, turns, 15);
+        turned_and_rounded("a hipped house", &house, &meant, per, turns, 10);
     }
 }
 
@@ -296,30 +298,313 @@ fn two_low_hipped_wings_turned_and_rounded_keep_their_roof() {
     }
 }
 
+/// Grids nobody chooses, and what other programs and floating point leave: 2
+/// and 2.5 mm, a quarter and a twentieth of one, and 10 micrometres to 10
+/// nanometres. No grid is found for most of them, and corners that near one
+/// line are on it all the same.
+const ODD_GRIDS: [f64; 8] = [500.0, 400.0, 4e3, 2e4, 1e5, 1e6, 1e7, 1e8];
+
+/// The house has its roof on every one of [`ODD_GRIDS`] in every turn, and
+/// on those finer than a millimetre nothing is said to be unclear (to 2 mm
+/// and 2.5 mm rounding spreads one line up to 2.8 and 3.5 mm, over half of the
+/// 5 mm a step has at the least: a fifth of the turns at the most).
+/// To 0.1 micrometres 51 turns of the T house
+/// (83 with its wing in the house's plane) were refused with a failure of the
+/// kernel, and one of the house with two wings (19.6 degrees) filled the
+/// memory.
+fn on_odd_grids(name: &str, house: &Project, meant: &Meant) {
+    by_engine(Engine::Own, || {
+        for per in ODD_GRIDS {
+            let mut near = 0;
+            // Every tenth of a degree where the kernel failed and where the
+            // notices are counted, else every seventh of them.
+            let all = per == 1e7 || per < 1000.0;
+            let (each, turns) = if all { (1, TURNS) } else { (7, TURNS / 7) };
+            for deg in (1..turns).map(|k| f64::from(k * each) / 10.0) {
+                let what = format!("{name} turned {deg} at 1/{per}");
+                let roof = calc(&on_the_grid(house, deg, per));
+                same_roof(&what, &roof, meant, SQRT_2 / 2.0 / per);
+                near += notices(&roof).1 as u32;
+            }
+            assert!(5 * near <= turns, "{name} at 1/{per}: {near}");
+            assert!(per < 1000.0 || near == 0, "{name} at 1/{per}: {near}");
+        }
+    });
+}
+
+#[test]
+fn a_low_wing_on_an_odd_grid_keeps_its_roof() {
+    let (house, meant) = low_wing();
+    on_odd_grids("one low wing", &house, &meant);
+}
+
+#[test]
+fn two_low_wings_on_an_odd_grid_keep_their_roof() {
+    let (house, meant) = two_low_wings();
+    on_odd_grids("two low wings", &house, &meant);
+}
+
+/// A house turned and drawn to centimetres, the corner between its front and
+/// the wing moved on by a micrometre up to 5 mm: that corner says nothing
+/// about how the others are drawn (MODEL-026). Every turn gives the roof as
+/// it is meant, changed by no more than the rounding and the move change it,
+/// or says that the walls beside the wing may be meant otherwise; a
+/// micrometre or a tenth of a millimetre hides nothing.
+///
+/// Turned by 20.6 or 69.4 degrees (cosine 117/125) every other corner lies on
+/// its centimetre exactly: that is no rounded drawing, and with the corner
+/// 5 mm along the axis the wing's gable is as askew as it is drawn. Its verge
+/// has then a code of its own (`OS`) and the same length.
+fn with_a_corner_off_the_grid(name: &str, house: &Project, meant: &Meant) {
+    by_engine(Engine::Own, || {
+        for off in [1e-6, 1e-4, 1e-3, 5e-3] {
+            let r = SQRT_2 / 200.0 + off;
+            for deg in (1..TURNS).map(|k| f64::from(k) / 10.0) {
+                let what = format!("{name} turned {deg}, a corner {off} off");
+                let mut drawn = on_the_grid(house, deg, 100.0);
+                drawn.parts[0].edges[2].start.x += off;
+                let exact = [20.6, 69.4].contains(&deg);
+                let mut roof = calc(&drawn);
+                assert!(roof.geos[0].error.is_none(), "{what}");
+                if off > 1e-4 && notices(&roof).1 > 0 {
+                    continue;
+                }
+                let askew = roof.lines.remove("OS").unwrap_or_default();
+                assert!(askew == 0.0 || exact && off == 5e-3, "{what}: {askew}");
+                *roof.lines.entry("OR".into()).or_default() += askew;
+                same_roof(&what, &roof, meant, r);
+            }
+        }
+    });
+}
+
+#[test]
+fn a_low_wing_with_a_corner_off_the_grid_keeps_its_roof() {
+    let (house, meant) = low_wing();
+    with_a_corner_off_the_grid("one low wing", &house, &meant);
+}
+
+#[test]
+fn two_low_wings_with_a_corner_off_the_grid_keep_their_roof() {
+    let (house, meant) = two_low_wings();
+    with_a_corner_off_the_grid("two low wings", &house, &meant);
+}
+
+/// A house under 40 degrees, `plan` square metres of roof in plan within eave
+/// outlines of `outline` metres.
+struct Drawn<'a> {
+    name: &'a str,
+    house: Project,
+    plan: f64,
+    outline: f64,
+    /// How many steps of its grid a metre has.
+    per: f64,
+}
+
+/// Turns, in tenths of a degree, that lost 3 m² of a roof in plan without a
+/// word with a corner 5 mm off, as half the walls lay on some finer grid.
+const LOST_THREE: [u32; 3] = [384, 568, 706];
+
+/// Every corner of a house in turn moved on along x and along y, after it was turned and rounded: the house always has a
+/// roof, its area is the meant one's but for the bound of MODEL-012 (the
+/// rounding and the move) or the building says that its walls may be meant
+/// otherwise, and turned back by the exact angle it has the same roof with
+/// the same notices (MODEL-026). `moves`: how far the corner is moved, and
+/// the most of the turns that may have that notice then, as measured and a
+/// little more.
+fn with_any_corner_off_the_grid(drawn: &Drawn, moves: &[(f64, f64)]) {
+    let Drawn {
+        name, house, per, ..
+    } = drawn;
+    let area = drawn.plan / cos(40.0);
+    by_engine(Engine::Own, || {
+        for &(off, often) in moves {
+            let within = (SQRT_2 / 2.0 / per + off) * drawn.outline / cos(40.0) + 1e-6;
+            let (mut said, mut turns) = (0, 0);
+            let corners = 0..house.parts[0].edges.len();
+            for (corner, along_y) in corners.flat_map(|k| [(k, false), (k, true)]) {
+                // Every seventh tenth of a degree, others for every corner.
+                let first = 1 + (2 * corner + usize::from(along_y)) as u32 % 7;
+                let turned = (first..TURNS).step_by(7).chain(LOST_THREE);
+                for deg in turned.map(|k| f64::from(k) / 10.0) {
+                    let axis = if along_y { "y" } else { "x" };
+                    let what = format!(
+                        "{name} turned {deg} at 1/{per}, corner {corner} {off} off along {axis}"
+                    );
+                    let mut p = on_the_grid(house, deg, *per);
+                    let at = &mut p.parts[0].edges[corner].start;
+                    *(if along_y { &mut at.y } else { &mut at.x }) += off;
+                    let back = calc(&in_pose(p.clone(), deg, Pose::TurnedBack));
+                    let roof = calc(&p);
+                    assert!(
+                        roof.geos[0].error.is_none(),
+                        "{what}: {:?}",
+                        roof.geos[0].error
+                    );
+                    turns += 1;
+                    let near = notices(&roof).1;
+                    said += u32::from(near > 0);
+                    let right = (roof.area - area).abs() <= within;
+                    assert!(
+                        right || near > 0,
+                        "{what}: {} for {area}, not said",
+                        roof.area
+                    );
+                    // On two grids at once: whole centimetres along the house
+                    // as well, or to centimetres turned against it.
+                    let two_grids = [20.6, 26.0, 37.1, 52.9, 64.0, 69.4, 72.4];
+                    if two_grids.contains(&deg) {
+                        continue;
+                    }
+                    assert_eq!(kinds(&roof, 0), kinds(&back, 0), "{what}");
+                    let other = (roof.area - back.area).abs();
+                    assert!(other < 1e-5, "{what}: turned back {}", back.area);
+                    assert_eq!(roof.geos[0].faces.len(), back.geos[0].faces.len(), "{what}");
+                }
+            }
+            let share = f64::from(said) / f64::from(turns);
+            assert!(share <= often, "{name} at 1/{per}, {off} off: {share}");
+        }
+    });
+}
+
+#[test]
+fn a_house_with_any_corner_off_the_grid_has_its_roof_or_says_so() {
+    let line = |name, house, meant: Meant, per| Drawn {
+        name,
+        house,
+        plan: meant.plan,
+        outline: meant.outline,
+        per,
+    };
+    let (one, two) = (low_wing(), two_low_wings());
+    let one_wing = [(1e-6, 0.1), (1e-4, 0.1), (1e-3, 0.12), (5e-3, 0.24)];
+    let two_wings = [(1e-6, 0.1), (1e-4, 0.1), (1e-3, 0.12), (5e-3, 0.3)];
+    with_any_corner_off_the_grid(&line("one low wing", one.0, one.1, 100.0), &one_wing);
+    with_any_corner_off_the_grid(&line("two low wings", two.0, two.1, 100.0), &two_wings);
+    let plane = line(
+        "a wing in the plane",
+        jakub_t(2.9),
+        wing_in_the_plane(),
+        100.0,
+    );
+    with_any_corner_off_the_grid(&plane, &one_wing);
+    // To millimetres, with a step of 6 mm, near the least one there is, and
+    // of 1 cm (`a_step_of_two_of_the_grid_is_built_or_its_walls_are_named`).
+    let near = [(1e-6, 0.75), (1e-4, 0.78), (1e-3, 0.65)];
+    let far = [(1e-6, 0.0), (1e-4, 0.0), (1e-3, 0.0)];
+    for (back, moves) in [(0.006, near), (0.01, far)] {
+        let mut house = jakub_t(2.0);
+        for k in [2, 3] {
+            house.parts[0].edges[k].start.y += back;
+        }
+        let drawn = Drawn {
+            name: "a step",
+            house,
+            plan: 96.0 + 15.0 - 5.0 * back,
+            outline: 49.0,
+            per: 1000.0,
+        };
+        with_any_corner_off_the_grid(&drawn, &moves);
+    }
+}
+
+/// The notice names the two pieces of the front beside the wing (walls 2 and
+/// 6) and how far apart they are drawn, on every grid. That is the
+/// difference of the means of their corners across the direction the house is
+/// drawn along, which is the mean of the walls' own directions weighted by
+/// the squares of their lengths (MODEL-012): with `y` across the direction
+/// the house is turned to and `d` how much farther out across it a wall of
+/// length `l` ends than it begins, that is turned on by
+/// `t = sum(l d) / sum(l^2)`, and the middles of the two pieces are 10 m
+/// apart, so `t` takes `10 t` off their difference.
+#[test]
+fn the_notice_names_the_walls_near_one_line_and_how_far_apart_they_are() {
+    let corners = [
+        (5.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 2.5),
+        (15.0, 2.5),
+        (15.0, 7.5),
+        (0.0, 7.5),
+        (0.0, 2.5),
+        (5.0, 2.5),
+    ];
+    // Drawn to millimetres nothing is unclear but a step near half a
+    // centimetre.
+    for (per, step) in [(100.0, 0.0), (200.0, 0.0), (1000.0, 0.005)] {
+        let mut house = jakub_t(2.0);
+        for k in [2, 3] {
+            house.parts[0].edges[k].start.y += step;
+        }
+        let mut told = 0;
+        for deg in (1..TURNS).map(|k| f64::from(k) / 10.0) {
+            let drawn = on_the_grid(&house, deg, per);
+            let geos = tectora_core::calc::generate_project_with(&drawn, Engine::Own);
+            let near = |w: &&RoofWarning| w.kind == WarningKind::WallsNearLine;
+            let Some(notice) = geos[0].warnings.iter().find(near) else {
+                continue;
+            };
+            told += 1;
+            assert_eq!(notice.edges, [2, 6], "{deg} at 1/{per}");
+            let (s, c) = deg.to_radians().sin_cos();
+            // How far each corner lies off where the house without a step
+            // has it, along the turned axes.
+            let off = |k: usize| {
+                let Point2 { x, y } = drawn.parts[0].edges[k % 8].start;
+                (
+                    x * c + y * s - corners[k % 8].0,
+                    y * c - x * s - corners[k % 8].1,
+                )
+            };
+            let (mut ld, mut ll) = (0.0, 0.0);
+            for k in 0..8 {
+                let ((x0, y0), (x1, y1)) = (corners[k], corners[(k + 1) % 8]);
+                let ((ax, ay), (bx, by)) = (off(k), off(k + 1));
+                let (lx, ly) = (x1 - x0, y1 - y0);
+                ld += lx * (by - ay) - ly * (bx - ax);
+                ll += lx * lx + ly * ly;
+            }
+            let mean = |a: usize, b: usize| (off(a).1 + off(b).1) / 2.0;
+            let gap = (mean(2, 3) - mean(6, 7) - 10.0 * ld / ll).abs();
+            let value = notice.value;
+            assert!(
+                (value - gap).abs() < 1e-4,
+                "{deg} at 1/{per}: {value} for {gap}"
+            );
+        }
+        assert!(told > 0, "at 1/{per}");
+    }
+}
+
 /// The house of `low_wing` with its front to the right of the wing drawn
 /// 2 cm further back: a step (MODEL-026), so the two house planes are no one
 /// plane over the wing, and the wing runs on between them to the back plane.
 /// Every point of the eave outline is roofed once: the house's 16 by 6 m and
 /// the wing's 6 by 2.5 m less the step's 5 by 0.02 m. It is there in every
-/// turn drawn to millimetres; drawn to centimetres, where rounding leaves
-/// more than 1.1 cm of it. In the other turns it is taken for one line, whose
-/// roof has the whole 6 by 2.5 m of the wing, and the building says that it
-/// may be meant otherwise.
+/// turn drawn to millimetres. Two steps of the grid (2 cm to centimetres,
+/// 1 cm to 5 mm) rounding may leave no more of than it makes of one line: 890
+/// and 882 of 900 turns at the least build it, and in the others it is taken for one
+/// line, whose roof has the whole 6 by 2.5 m of the wing, and the building
+/// says of these two pieces of the front that they may be meant otherwise.
 #[test]
-fn a_two_centimetre_step_is_built_as_drawn_in_every_turn() {
-    let mut house = jakub_t(2.0);
-    for k in [2, 3] {
-        house.parts[0].edges[k].start.y += 0.02;
-    }
-    let (step, line) = (
-        (96.0 + 15.0 - 5.0 * 0.02) / cos(40.0),
-        (96.0 + 18.0) / cos(40.0),
-    );
+fn a_step_of_two_of_the_grid_is_built_or_its_walls_are_named() {
+    let line = (96.0 + 18.0) / cos(40.0);
+    let cases = [
+        (1000.0, 0.02, TURNS),
+        (100.0, 0.02, TURNS - TURNS / 90),
+        (200.0, 0.01, TURNS - TURNS / 50),
+    ];
     by_engine(Engine::Own, || {
-        let within = |r: f64| r * (44.0 + 5.0) / cos(40.0) + 1e-6;
-        let drawn = calc(&house);
-        assert!((drawn.area - step).abs() <= within(0.0), "{}", drawn.area);
-        for (per, least) in [(1000.0, TURNS), (100.0, TURNS - TURNS / 50)] {
+        for (per, back, least) in cases {
+            let mut house = jakub_t(2.0);
+            for k in [2, 3] {
+                house.parts[0].edges[k].start.y += back;
+            }
+            let step = (96.0 + 15.0 - 5.0 * back) / cos(40.0);
+            let within = |r: f64| r * (44.0 + 5.0) / cos(40.0) + 1e-6;
+            let drawn = calc(&house);
+            assert!((drawn.area - step).abs() <= within(0.0), "{}", drawn.area);
             let within = within(SQRT_2 / 2.0 / per);
             let mut built = 0;
             for k in 0..TURNS {
@@ -331,7 +616,10 @@ fn a_two_centimetre_step_is_built_as_drawn_in_every_turn() {
                     built += 1;
                 } else {
                     assert!((roof.area - line).abs() <= within, "{what}");
-                    assert_eq!(notices(&roof).1, 1, "{what}");
+                    let near = |w: &&RoofWarning| w.kind == WarningKind::WallsNearLine;
+                    let near = roof.geos[0].warnings.iter().filter(near);
+                    let walls: Vec<&[usize]> = near.map(|w| &w.edges[..]).collect();
+                    assert_eq!(walls, [&[2, 6][..]], "{what}");
                 }
             }
             assert!(built >= least, "1/{per}: built {built} times");
@@ -339,13 +627,18 @@ fn a_two_centimetre_step_is_built_as_drawn_in_every_turn() {
     });
 }
 
+/// See `a_low_wing_on_an_odd_grid_keeps_its_roof`.
+#[test]
+fn a_wing_in_the_house_plane_on_an_odd_grid_keeps_its_roof() {
+    on_odd_grids("a wing in the plane", &jakub_t(2.9), &wing_in_the_plane());
+}
+
 /// The house of `low_wing` with the wing's eave at 2.9 m, where its plane is
 /// 2.3 mm under the house's: one plane with it (MODEL-027), from the wing's
 /// eave to the ridge. The wing adds 6 by 2.5 m to the house's 16 by 6, its
 /// two verges end on the house's eave line, whose two pieces beside the
 /// wing are 5 m each.
-#[test]
-fn a_wing_in_the_house_plane_turned_and_rounded_keeps_its_roof() {
+fn wing_in_the_plane() -> Meant {
     let (house, wing) = (3.0 / cos(40.0), 2.5 / cos(40.0));
     let lines = BTreeMap::from([
         ("F", (16.0, 1)),
@@ -353,17 +646,97 @@ fn a_wing_in_the_house_plane_turned_and_rounded_keeps_its_roof() {
         ("OR", (2.0 * house + wing, 3)),
         ("T", (32.0, 4)),
     ]);
-    let meant = Meant {
+    Meant {
         plan: 96.0 + 15.0,
         outline: 44.0 + 5.0,
         faces: 2,
         notices: vec![WarningKind::MergedPlanes],
         lines,
         ridge_between_hips: false,
-    };
-    for (per, turns) in GRIDS {
-        turned_and_rounded("a wing in the plane", &jakub_t(2.9), &meant, per, turns, 15);
     }
+}
+
+#[test]
+fn a_wing_in_the_house_plane_turned_and_rounded_keeps_its_roof() {
+    let meant = wing_in_the_plane();
+    for (per, turns) in GRIDS {
+        turned_and_rounded("a wing in the plane", &jakub_t(2.9), &meant, per, turns, 10);
+    }
+}
+
+/// The house of `wing_in_the_plane`, drawn exactly but for one end of the
+/// wing's front, which is `o` off: a front askew by so little is meant along
+/// the house (MODEL-027). It goes there about its middle, `o / 2` off, and
+/// the wing's part of the common face, 6 m wide with its overhangs, is that
+/// much shorter. A piece of the house's wall so askew goes onto the line of
+/// the other, and the roof is the exact house's. As drawn, the wing's plane
+/// would run a hair under the house's: two faces over each other.
+#[test]
+fn a_wing_in_the_house_plane_drawn_a_little_askew_is_in_it() {
+    let roof_of = |corner: usize, o: f64| {
+        let mut house = jakub_t(2.9);
+        house.parts[0].edges[corner].start.y += o;
+        calc(&house)
+    };
+    by_engine(Engine::Own, || {
+        for o in [0.001, 0.002, 0.005, 0.01, 0.02]
+            .into_iter()
+            .flat_map(|o| [o, -o])
+        {
+            for corner in [0, 1] {
+                let roof = roof_of(corner, o);
+                let area = (96.0 + 6.0 * (2.5 - o / 2.0)) / cos(40.0);
+                let what = format!("front corner {corner} {o} off: {}", roof.area);
+                assert_eq!(roof.geos[0].error, None, "{what}");
+                assert!((roof.area - area).abs() < 1e-6, "{what} for {area}");
+                assert_eq!(kinds(&roof, 0), [WarningKind::MergedPlanes], "{what}");
+                assert_eq!(roof.geos[0].faces.len(), 2, "{what}");
+            }
+        }
+        for o in [0.001, 0.002, 0.005, 0.01]
+            .into_iter()
+            .flat_map(|o| [o, -o])
+        {
+            for corner in [2, 3, 6, 7] {
+                let roof = roof_of(corner, o);
+                // From `DRAWN_EPS` on the line the askew piece leads to may
+                // be the common one: it is `o` off at the most, and with it
+                // the wing's 6 m.
+                let within = if o.abs() > 0.005 { 6.0 * 0.01 } else { 1e-6 };
+                let what = format!("house corner {corner} {o} off: {}", roof.area);
+                assert_eq!(roof.geos[0].error, None, "{what}");
+                assert!((roof.area - 111.0 / cos(40.0)).abs() <= within, "{what}");
+                assert_eq!(kinds(&roof, 0), [WarningKind::MergedPlanes], "{what}");
+                let faces = roof.geos[0].faces.len();
+                assert!(faces == 2 || o.abs() > 0.005, "{what}: {faces} faces");
+            }
+        }
+    });
+}
+
+/// Turned by a few hundredths of a degree most walls of a house stay along
+/// the axes and one or two go a step aside, so nothing says that it was
+/// turned: a wing in the house's plane is in it all the same (MODEL-027),
+/// also where the two pieces of the house's wall come out a step apart.
+#[test]
+fn a_wing_in_the_house_plane_barely_turned_is_in_it() {
+    let house = jakub_t(2.9);
+    let area = (96.0 + 15.0) / cos(40.0);
+    by_engine(Engine::Own, || {
+        for per in [100.0, 200.0, 1000.0] {
+            let within = SQRT_2 / 2.0 / per * (44.0 + 5.0) / cos(40.0) + 1e-6;
+            for k in (1..=100).chain(89_900..90_000) {
+                let deg = f64::from(k) / 1000.0;
+                let roof = calc(&on_the_grid(&house, deg, per));
+                let what = format!("{deg} at 1/{per}: {}", roof.area);
+                assert_eq!(roof.geos[0].error, None, "{what}");
+                assert!((roof.area - area).abs() <= within, "{what} for {area}");
+                let (of, near) = notices(&roof);
+                assert!(near <= 1, "{what}");
+                assert_eq!(of, [WarningKind::MergedPlanes], "{what}");
+            }
+        }
+    });
 }
 
 /// `p` drawn from its `k`-th corner.
@@ -378,7 +751,7 @@ fn from_corner(p: &Project, k: usize) -> Project {
 /// neither is a wing in front of a longer house wall (MODEL-027), also where
 /// rounding to millimetres makes one a millimetre or two shorter. So every
 /// turn gives the same faces, codes and notices, and the figures of the step
-/// (`a_two_centimetre_step_is_built_as_drawn_in_every_turn`).
+/// (`a_step_of_two_of_the_grid_is_built_or_its_walls_are_named`).
 #[test]
 fn a_front_as_long_as_the_one_behind_it_is_no_wing_in_any_turn() {
     let mut house = jakub_t(2.0);
@@ -404,6 +777,84 @@ fn a_front_as_long_as_the_one_behind_it_is_no_wing_in_any_turn() {
     });
 }
 
+/// The same drawn to centimetres, 2 or 3 cm back: rounding makes one piece
+/// up to `2 sqrt(2)` cm longer than the other, which is no longer house wall.
+/// Where the piece behind is 10 cm longer as meant it is one in every turn,
+/// and the piece in front is put into its plane.
+#[test]
+fn only_a_wall_longer_than_rounding_makes_it_is_a_house_wall() {
+    by_engine(Engine::Own, || {
+        for back in [0.02, 0.03] {
+            for longer in [0.0, 0.1] {
+                let mut house = jakub_t(2.0);
+                for k in [2, 3] {
+                    house.parts[0].edges[k].start.y += back;
+                }
+                for k in [3, 4] {
+                    house.parts[0].edges[k].start.x += longer;
+                }
+                for deg in (1..TURNS).map(|k| f64::from(k) / 10.0) {
+                    let roof = calc(&on_the_grid(&house, deg, 100.0));
+                    let (kinds, near) = notices(&roof);
+                    let what = format!("{back} back, {longer} longer, {deg}");
+                    // Taken for one line, and said so, there is no step.
+                    let one_line = near > 0 && kinds.is_empty();
+                    let merged = kinds.contains(&WarningKind::MergedPlanes);
+                    assert!(merged == (longer > 0.0) || one_line, "{what}: {kinds:?}");
+                    assert!(merged || kinds.is_empty(), "{what}: {kinds:?}");
+                }
+            }
+        }
+    });
+}
+
+/// The wall area is that of the walls up to the roof, however the house is
+/// turned: the walls stand 0.5 m behind an eave at 5 m under 40 degrees, so
+/// they are `h = 5 + 0.5 tan 40` high, the two gables of 5 m rise 2.5 m of
+/// plan higher to the ridge, and a wing's walls start at `2 + 0.5 tan 40`:
+/// its front of 5 m, and its two sides, which rise over its 2.5 m of depth.
+/// The house with one wing has 15 m of back and 10 m of front, the one with
+/// two 20 and 10 m. Turned by 0.3 to 1.1 degrees the first had 254.87 m² for
+/// 229.61, and rounded the second had the half metre of a wing's sides under
+/// the house's overhang twice (291.36 for 286.15), by which of the pieces of
+/// its front came out the longest.
+#[test]
+fn the_wall_area_of_a_turned_house_is_that_of_the_house() {
+    let tan = 40f64.to_radians().tan();
+    let (high, low) = (5.0 + 0.5 * tan, 2.0 + 0.5 * tan);
+    let gables = 2.0 * 5.0 * (high + 2.5 * tan / 2.0);
+    let wing = 5.0 * low + 2.0 * 2.5 * (low + 2.5 * tan / 2.0);
+    let one = (jakub_t(2.0), 25.0, 1.0);
+    let two = (two_wings(2.0, Side::Gable), 30.0, 2.0);
+    let area = |p: &Project| tectora_core::calc::wall_area_with(p, Engine::Own);
+    for (house, long, wings) in [one, two] {
+        let want = long * high + gables + wings * wing;
+        let drawn = area(&house).unwrap();
+        assert!((drawn - want).abs() < 1e-6, "{drawn} for {want}");
+        // The walls as they stand in plan, and how many.
+        let (all, walls) = (long + 10.0 + 10.0 * wings, 4.0 + 4.0 * wings);
+        for k in 1..TURNS {
+            let deg = f64::from(k) / 10.0;
+            // Rounded, every seventh of the turns.
+            let grids: &[f64] = if k % 7 == 0 {
+                &[1e12, 1000.0, 100.0]
+            } else {
+                &[1e12]
+            };
+            for &per in grids {
+                let got = area(&on_the_grid(&house, deg, per)).unwrap();
+                // Rounding makes each wall longer by up to 2 r, times its
+                // height of up to `high + 2.5 tan 40`, and puts the planes
+                // over all of them up or down by 2 r tan 40.
+                let r = SQRT_2 / 2.0 / per;
+                let within = 2.0 * r * (walls * (high + 2.5 * tan) + all * tan) + 1e-6;
+                let what = format!("{wings} wings, {deg} at 1/{per}: {got} for {want}");
+                assert!((got - want).abs() <= within, "{what}");
+            }
+        }
+    }
+}
+
 /// The notice of a wing in the house's plane (MODEL-027) names the front
 /// wall and the house wall that comes first after it, counter-clockwise: the
 /// one to the right of the wing seen from outside, by whatever corner the
@@ -415,7 +866,7 @@ fn a_wing_in_the_house_plane_names_the_same_house_wall_in_every_pose() {
     let named = |p: &Project| -> Vec<Vec<usize>> {
         let geo = &tectora_core::calc::generate_project_with(p, Engine::Own)[0];
         let merged = |w: &&_| -> bool {
-            let w: &tectora_core::check::RoofWarning = w;
+            let w: &RoofWarning = w;
             w.kind == WarningKind::MergedPlanes
         };
         (geo.warnings.iter().filter(merged))

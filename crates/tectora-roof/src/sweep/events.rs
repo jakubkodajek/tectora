@@ -539,6 +539,7 @@ impl State {
             // Where it passes over the step's top: an eave on the upright
             // face (MODEL-008), as in the slot below.
             self.out.cuts.push(Cut {
+                under: false,
                 loser: s,
                 winner: y,
                 z,
@@ -595,6 +596,7 @@ impl State {
             z,
             p: ac,
             q: bc,
+            under: false,
         });
         // Where it runs along the step's face that rises above it.
         self.out.creases.push(Crease {

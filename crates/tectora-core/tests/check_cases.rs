@@ -113,6 +113,7 @@ fn stepped_overhang_is_sound() {
     // in line with zero-length gable walls between them.
     let mut part = RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges: vec![
             edge(0.0, 0.0, 30.0, 3.3, 0.5),
@@ -154,6 +155,7 @@ fn joined_roofs_may_run_on_to_the_other_building() {
     // and under the house's overhang.
     let rect = |x0: f64, y0: f64, x1: f64, y1: f64, eave: f64| RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "R".into(),
         edges: vec![
             edge(x0, y0, 40.0, eave, 0.5),
@@ -179,6 +181,7 @@ fn a_building_inside_another_is_reported_as_covered() {
     // the join, which used to show the walls with no roof and no message.
     let rect = |x0: f64, y0: f64, x1: f64, y1: f64| RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "R".into(),
         edges: vec![
             edge(x0, y0, 40.0, 3.0, 0.5),
@@ -222,6 +225,7 @@ fn split_front(second_pitch: f64, second_eave: f64, break_on_second: bool) -> Pr
     let mut p = Project::new("split front");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges: vec![
             edge(0.0, 0.0, 40.0, 3.0, 0.5),
@@ -309,6 +313,7 @@ fn plain_gable() -> Project {
     let mut p = Project::new("gable");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges: vec![
             edge(0.0, 0.0, 40.0, 3.0, 0.0),
@@ -432,6 +437,7 @@ fn a_window_over_two_faces_of_one_plane_is_measured_by_its_own_face() {
         let mut p = plain_gable();
         p.parts.push(RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: "wing".into(),
             edges: vec![
                 edge(4.0, -4.0, 90.0, 3.0, 0.0),
@@ -501,6 +507,7 @@ fn joined_rows_whose_cut_exceeds_a_face_are_reported() {
             let (x0, y0) = (col as f64 * 9.0, row as f64 * 7.0);
             p.parts.push(RoofPart {
                 height: None,
+                drawn_to: 0.0,
                 name: format!("R{row}{col}"),
                 edges: vec![
                     edge(x0, y0, 35.0, 3.0, 0.5),
@@ -1388,6 +1395,7 @@ fn gable_beside_eave(gable_pitch: f64) -> Project {
     let mut p = Project::new("in line");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "B".into(),
         edges: vec![
             edge(10.0, 4.0, 40.0, 3.0, 0.5),
@@ -1494,6 +1502,7 @@ fn gable_beside_eave_off(dx: f64) -> Project {
 fn with_neighbour(mut p: Project) -> Project {
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "N".into(),
         edges: vec![
             edge(17.5, 4.0, 40.0, 3.0, 0.5),
@@ -1586,6 +1595,7 @@ fn a_rotated_outline_rounded_to_millimetres_is_in_line() {
     let mut p = Project::new("turned");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "B".into(),
         edges: (corners.iter())
             .map(|&(x, y, pitch)| edge(mm(x * c - y * s), mm(x * s + y * c), pitch, 3.0, 0.5))
@@ -1624,6 +1634,7 @@ fn a_direction_marker_does_not_hide_a_gable_in_line() {
     let mut p = Project::new("step");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges,
     });
@@ -1656,6 +1667,7 @@ fn eave_then_gable() -> Project {
     let mut p = Project::new("eave first");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "B".into(),
         edges: vec![
             edge(10.0, 4.0, 40.0, 3.0, 0.5),
@@ -1697,6 +1709,7 @@ fn a_wall_folding_back_is_not_in_line() {
     // along the eave before it.
     let part = RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "F".into(),
         edges: vec![
             edge(0.0, 0.0, 40.0, 3.0, 0.5),

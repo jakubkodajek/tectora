@@ -529,6 +529,7 @@ fn transform_cases(c: &mut Cases) {
     for (name, es) in outlines() {
         let part = RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: name.into(),
             edges: from(&es),
         };
@@ -631,6 +632,7 @@ fn dormer_cases(c: &mut Cases) {
         .into_iter()
         .map(|(name, es)| RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: name.into(),
             edges: from(&es),
         })
@@ -797,6 +799,7 @@ fn notice_cases(c: &mut Cases) {
             project.parts.push(RoofPart {
                 name: "A".into(),
                 height: None,
+                drawn_to: 0.0,
                 edges,
             });
             let pj = to(&project);
@@ -837,6 +840,7 @@ fn notice_cases(c: &mut Cases) {
     hh.parts.push(RoofPart {
         name: "A".into(),
         height: None,
+        drawn_to: 0.0,
         edges: es,
     });
     for ridge in [None, Some(5.0), Some(5.5), Some(6.2)] {
@@ -878,6 +882,7 @@ fn windows_job(pitches: [f64; 4], windows: &[(f64, f64, f64, f64)], flat: bool) 
     let mut p = Project::new("windows");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "W".into(),
         edges: vec![
             w(0.0, 0.0, pitches[0]),
@@ -965,6 +970,7 @@ fn window_cases(c: &mut Cases) {
 fn put_in_place_cases(c: &mut Cases) {
     let shape = |name: &str, pts: &[(f64, f64)]| RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: name.into(),
         edges: pts
             .iter()

@@ -441,6 +441,14 @@ fn breakdown_adds_up_for_every_case() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// [`displayed_steps_recompute`] by Tectora's own core. On `M3_0019` it gives
+/// verges of 3.495 m and 12.695 m a hair below the half centimetre, which the
+/// steps show as 3.50 and 12.70 like the port's (`GEO-009`).
+#[test]
+fn displayed_steps_recompute_by_the_own_core() {
+    tectora_core::calc::with_engine(tectora_core::calc::Engine::Own, displayed_steps_recompute);
+}
+
 /// Audit of the detailed steps the app shows: from the numbers as shown
 /// (rounded to `breakdown::DECIMALS`), every step redone by hand gives the
 /// next number shown to within one unit of its last decimal (plus half a

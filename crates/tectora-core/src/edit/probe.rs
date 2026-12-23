@@ -280,6 +280,7 @@ mod tests {
         let w = |x: f64, y: f64| plain_edge(Point2::new(x, y), 35.0, 3.0, 0.0);
         p.parts.push(RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: "A".into(),
             edges: vec![w(0.0, 0.0), w(12.0, 0.0), w(12.0, 8.0), w(0.0, 8.0)],
         });

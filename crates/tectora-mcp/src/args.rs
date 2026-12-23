@@ -274,6 +274,7 @@ pub(crate) fn parse_part(v: &Value, index: usize) -> Result<RoofPart, String> {
     }
     let mut part = RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: v
             .get("name")
             .and_then(Value::as_str)

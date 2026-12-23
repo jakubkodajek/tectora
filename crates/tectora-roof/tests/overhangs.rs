@@ -7,6 +7,7 @@ mod common;
 
 use common::*;
 use tectora_roof::LineKind::*;
+use tectora_roof::testing::{Path, roof_with};
 use tectora_roof::{Knot, Profile, Roof, V2, Wall, roof};
 
 /// The plan area of the faces, of the eave outline, and whether every
@@ -3472,6 +3473,21 @@ fn above(r: &Roof, kind: tectora_roof::LineKind, z: f64) -> f64 {
 /// came in at the notch's corner (its rank, 0, beat the notch side's 2,
 /// though its line lies 4.25 m further): it stood upright to 7 with a
 /// level eave there, and the valley was gone (`MODEL-017`).
+///
+/// That is the sweeps' roof, which this test is about. The notch's sides have
+/// their eaves at 4.5 and 6, so the overhang of its west side does not close
+/// it any more (decided 2026-12-23, `MODEL-017`, a recess closed over a lower
+/// roof): its plane is there, and the plane of the back, `5.5 + y`, equal in
+/// eave and higher where `x > 1.5 - y`, meets it in the valley `x + y = 1.5`,
+/// which reaches `y = -0.5` at `x = 2`. Two pieces touch what is joined to
+/// their walls only in that point `(2, -0.5)`, so rule 2 leaves them out: the
+/// west side's Corner zone east of it, `[2, 2.5] x [-0.5, 0]`, 0.25 under the
+/// south overhang, and the back's own Front south of it, `[1, 2] x [-1, -0.5]`,
+/// 1.0 with nothing over it. The definition leaves both without roof, so the
+/// house is refused by name. What it does decide is a plan of 51.5665, 0.0015
+/// of it twice: 72.926044. The sweeps' area, 73.100699, is not asserted: it
+/// holds a face of the back's plane over `[1.75, 2] x [-1, -0.5]`, 0.176777,
+/// that is joined to nothing.
 #[test]
 fn walls_waiting_between_the_same_planes_come_in_nearest_first() {
     let pts = [
@@ -3511,7 +3527,12 @@ fn walls_waiting_between_the_same_planes_come_in_nearest_first() {
                 turned.clone()
             };
             let mut k = Case::new(format!("from wall {start}, mirrored {mirrored}"));
-            let r = match roof(&v) {
+            let refused = "the roof outside the walls leaves a piece of an overhang without roof";
+            match roof(&v) {
+                Err(tectora_roof::RoofError::NotCovered(x)) if x.text() == refused => {}
+                other => k.errors.push(format!("{:?}", other.map(|r| r.area()))),
+            }
+            let r = match roof_with(&v, Path::Sweep) {
                 Ok(r) => r,
                 Err(e) => {
                     k.errors.push(format!("{e:?}"));
@@ -5487,10 +5508,40 @@ fn a_plate_with_a_notch_whose_sides_come_in_at_one_point_is_one_roof_in_every_po
 /// bay `[3, 4] x [8, 8.75]` in the north and a notch `[0, 1.5] x [5, 7]`
 /// in the west, twenty walls with overhangs from 0 to 3. Which wall is
 /// drawn first must not decide the roof (MODEL-017, one result in every
-/// pose): the sweep starts from a wall fixed by the outline itself. Before,
-/// it was built (118.4457) from two of the twenty drawn starts and refused
-/// from the others; it is now refused by name in every pose, as from the
-/// drawn start.
+/// pose). Before, it was built (118.4457) from two of the twenty drawn starts
+/// and refused from the others, later refused from all; now every pose gives
+/// the one roof of the definition.
+///
+/// Area: the plan of the eave outline, in strips along x: `y` -0.4 to 1: 9.4
+/// x 1.4; to 4: 7.9 x 3; to 5: 6.4; to 6: 7.4; to 11: 35 without `[4, 5] x
+/// [10.25, 11]` and `[3, 4] x [9.5, 11]`: 83.41. Twice: in the notch the
+/// south side over `[0, 0.5] x [5, 6]` (0.5) and it and the back over `x` 0.5
+/// to 1.5 up to `y = 5.5 + x` (1.5); at the north bay its west side over the
+/// house's north overhang, `x` 2.75 to 3, `y` from `11 - x` to 9.5
+/// (0.34375), and its east side, `x` 4 to 5.5, `y` from `4 + x` to 9.5
+/// (1.125): 3.46875. All at 45 degrees: `86.87875·√2 = 122.8651`.
+///
+/// Lines, every plane being 6 at its wall line and rising 1 per metre, the
+/// plans of the sloping ones read off where two planes are equal. Eave:
+/// south 6.8 (up to `x = 6.4`, where the low overhang of 3 takes over with
+/// 1.4), then along the outline 1, 2 (bay east), 0.5, 0.5 and 1 (bay sides
+/// and the wall north of it), 4, 2, 1, 0.75 (bay west), 2 (bay north), 3, 1
+/// (`x = 0`, `y` 7 to 8), 0.4, 5.8: 33.15. Hip along x: east bay 1 + 1,
+/// north-east corner 2, north bay 1.25 + 0.75, north-west 0.5, the notch's
+/// north corner 0.5, the south-west corner 2.9 twice, the south eave with the
+/// low overhang 1.4, and up to the ridges 1.5 + 1.25 + 1.5 + 0.25 + 0.25:
+/// 18.95. Valley along x: east bay 1 + 1, north bay 1.5 + 0.75 and 0.5 over
+/// the overhang, notch 1.5 + 3.25: 9.5; and the level one where the notch's
+/// south eave at 5 lies on its north side's plane, 0.5. Ridge: bays 0.5 and
+/// 0.75, the arm between notch and north eave 1.5, the house `x = 3.75` from
+/// 2.75 to 5.75 and `y = 2.5` from 2.5 to 3.5: 6.75.
+///
+/// Along walls, slopes 1.5 each at the north bay's sides and east at `y =
+/// 2`, 2 at the notch's back and 1 at `x = 0`: `7.5·√2`, and level 1.5 at the
+/// notch's south wall. Verges (their plan), left: east bay 1, east 1, north
+/// overhang 2 and 1.5, notch 1, low south overhang 2.6: 9.1; right: east bay
+/// 1, north overhang 0.75 and 3, the short wall beside the bay 0.75, the bay
+/// 0.75 and 0.5, notch 0.6, low overhang 1.5: 8.85.
 #[test]
 fn the_wall_drawn_first_does_not_decide_the_roof() {
     let pts = [
@@ -5519,11 +5570,28 @@ fn the_wall_drawn_first_does_not_decide_the_roof() {
         0.4, 0.4, 3.0, 1.5, 0.0, 1.0, 0.0, 0.0, 1.0, 3.0, 2.25, 1.5, 0.75, 0.25, 3.0, 0.0, 2.25,
         1.0, 1.0, 0.4,
     ];
-    let name = "the overhang of a higher eave has no plane";
-    for (pose, r, _, _) in every_pose(&pts, &over) {
-        match r {
-            Err(tectora_roof::RoofError::NotCovered(s)) if s.text() == name => {}
-            other => panic!("{pose}: {:?}", other.map(|r| r.area())),
+    let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
+    let close = |what: String, got: f64, want: f64| {
+        assert!((got - want).abs() <= 1e-6, "{what}: {got}, not {want}");
+    };
+    for (pose, r, _, mirrored) in every_pose(&pts, &over) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let (left, right) = if mirrored { (8.85, 9.1) } else { (9.1, 8.85) };
+        let want = [
+            (Eave, 33.15),
+            (Hip, 18.95 * r3),
+            (Valley, 9.5 * r3 + 0.5),
+            (Ridge, 6.75),
+            (WallValley, 7.5 * r2 + 1.5),
+            (VergeLeft, left * r2),
+            (VergeRight, right * r2),
+            (VergeOblique, 0.0),
+            (Break, 0.0),
+        ];
+        close(format!("{pose}: area"), r.area(), 86.87875 * r2);
+        close(format!("{pose}: twice"), r.under_overhangs, 3.46875);
+        for (kind, len) in want {
+            close(format!("{pose}: {kind:?}"), r.length(kind), len);
         }
     }
 }
@@ -7399,5 +7467,122 @@ fn a_wall_stands_back_for_a_short_wall_whatever_a_defect_at_another_wall_in_ever
             ),
             "{pose}: the bay's south plane does not run to the house wall"
         );
+    }
+}
+
+/// Two eaves at 45 degrees from height 0 whose walls run `2·θ` apart, gables
+/// at `x = 0` and `x = 20` (`MODEL-010`): the planes meet over the line that
+/// halves the angle, from `(0, 10 / (1 + s))` in direction `θ`, where `z =
+/// y`. It rises `sin θ` of its plan length, whatever the walls' heights; with
+/// `sin θ = g` its plan is `20 / cos θ` long and it is `√(1 + g²)` times
+/// that. Below 5 % it is a ridge, from 5 % on a hip, in every pose.
+#[test]
+fn a_line_that_rises_five_per_cent_is_a_hip_and_just_below_a_ridge_in_every_pose() {
+    for (g, ridge) in [
+        (0.03, true),
+        (0.0499, true),
+        (0.05 - 1e-5, true),
+        (0.05, false),
+        (0.05 + 1e-5, false),
+        (0.0501, false),
+    ] {
+        let theta = f64::asin(g);
+        let pts = [
+            (0.0, 0.0),
+            (20.0, 0.0),
+            (20.0, 10.0 + 20.0 * (2.0 * theta).tan()),
+            (0.0, 10.0),
+        ];
+        let up = (eave(45.0, 0.0), 0.0);
+        let defs = [up.clone(), (gable(), 0.0), up, (gable(), 0.0)];
+        let len = 20.0 / theta.cos() * (1.0 + g * g).sqrt();
+        for (pose, r, _, _) in every_pose_of(&pts, &defs) {
+            let r = r.unwrap_or_else(|e| panic!("{g}, {pose}: {e:?}"));
+            let want = if ridge { [len, 0.0] } else { [0.0, len] };
+            for (got, want) in [r.length(Ridge), r.length(Hip)].iter().zip(want) {
+                assert!((got - want).abs() <= 1e-6, "{g}, {pose}: {got}, not {want}");
+            }
+        }
+    }
+}
+
+/// Two eaves at height 0 whose walls run `t` apart, the south one along `x`,
+/// with planes at `p` and `q` degrees, gables at `x = 0` and `x = 20`
+/// (`MODEL-010`). The planes meet where the distances from the two walls are
+/// as `tan q` to `tan p`: a line at `φ` to the south wall with `tan φ = tan q
+/// sin t / (tan p + tan q cos t)`, and `t - φ` to the north one. It is a ridge
+/// while both are below `asin 0.05`, whatever the pitch: at 60 degrees it then
+/// rises up to 8.7 %. Its plan is `20 / cos φ`, its rise `tan p sin φ` of that.
+#[test]
+fn a_ridge_runs_along_both_its_walls_whatever_the_pitch_in_every_pose() {
+    let limit = f64::asin(0.05);
+    let near = 1e-5;
+    let mut cases = Vec::new();
+    for pitch in [5.0, 20.0, 60.0] {
+        cases.push((pitch, pitch, 2.0 * (limit - near), true));
+        cases.push((pitch, pitch, 2.0 * (limit + near), false));
+    }
+    // Nearer to the wall with the steeper plane: at 3.5 degrees it is 2.62
+    // off the other, at 4 it is 3.0, though 1.0 off the steeper one's.
+    cases.push((30.0, 60.0, 3.5f64.to_radians(), true));
+    cases.push((30.0, 60.0, 4.0f64.to_radians(), false));
+    cases.push((60.0, 30.0, 4.0f64.to_radians(), false));
+    for (p, q, t, ridge) in cases {
+        let (tp, tq) = (tan(p), tan(q));
+        let phi = (tq * t.sin() / (tp + tq * t.cos())).atan();
+        let grade = tp * phi.sin();
+        let len = 20.0 / phi.cos() * (1.0 + grade * grade).sqrt();
+        let pts = [
+            (0.0, 0.0),
+            (20.0, 0.0),
+            (20.0, 10.0 + 20.0 * t.tan()),
+            (0.0, 10.0),
+        ];
+        let defs = [
+            (eave(p, 0.0), 0.0),
+            (gable(), 0.0),
+            (eave(q, 0.0), 0.0),
+            (gable(), 0.0),
+        ];
+        for (pose, r, _, _) in every_pose_of(&pts, &defs) {
+            let name = format!("{p} and {q} degrees, {t} apart, {pose}");
+            let r = r.unwrap_or_else(|e| panic!("{name}: {e:?}"));
+            let want = if ridge { [len, 0.0] } else { [0.0, len] };
+            for (got, want) in [r.length(Ridge), r.length(Hip)].iter().zip(want) {
+                assert!((got - want).abs() <= 1e-6, "{name}: {got}, not {want}");
+            }
+        }
+    }
+}
+
+/// An L house, `12 x 6` with a wing `4 x 4` on its north, one pitch and one
+/// eave height, no overhang (`MODEL-010`). The ridges are 6 (`y = 3`) and 4
+/// (`x = 2`), and from the lower one's end `(2, 4)` a hip goes up to the higher
+/// one's at `(3, 3)`, square in plan between the west and the north eave as
+/// every other. The hips are 3, 3, 3, 2, 2 and 1 along `x`, 14, the valley 2,
+/// each `√(2 + tan² p)` long for one of these: at 3 degrees hips 19.8126. A
+/// hip that rises less than 5 %, as all of them do below 4.05 degrees, is a hip.
+#[test]
+fn an_l_house_has_the_same_hips_and_ridges_at_every_pitch() {
+    let pts = [
+        (0.0, 0.0),
+        (12.0, 0.0),
+        (12.0, 6.0),
+        (4.0, 6.0),
+        (4.0, 10.0),
+        (0.0, 10.0),
+    ];
+    for pitch in [3.0, 4.0, 5.0, 30.0] {
+        let per = (2.0 + tan(pitch) * tan(pitch)).sqrt();
+        for (pose, r, _, _) in every_pose_of(&pts, &vec![(eave(pitch, 3.0), 0.0); 6]) {
+            let r = r.unwrap_or_else(|e| panic!("{pitch}, {pose}: {e:?}"));
+            for (kind, want) in [(Hip, 14.0 * per), (Valley, 2.0 * per), (Ridge, 10.0)] {
+                let got = r.length(kind);
+                assert!(
+                    (got - want).abs() <= 1e-6,
+                    "{pitch}, {pose}: {kind:?} {got}, by hand {want}"
+                );
+            }
+        }
     }
 }

@@ -165,6 +165,7 @@ fn merged_front() -> Project {
     let mut p = Project::new("split front");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges: vec![
             edge(0.0, 0.0, 40.0, 3.0, 0.5),
@@ -810,6 +811,7 @@ fn two_buildings() -> Project {
     let mut p = Project::new("two buildings");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges: vec![
             edge(0.0, 0.0, 40.0, 3.0, 0.5),
@@ -820,6 +822,7 @@ fn two_buildings() -> Project {
     });
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "B".into(),
         edges: vec![
             edge(20.0, 0.0, 45.0, 2.5, 0.0),
@@ -974,6 +977,7 @@ fn ac2_small_values_keep_their_floor() {
     );
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "B".into(),
         edges: vec![
             edge(10.0, 0.0, 40.0, 3.0, 0.0),

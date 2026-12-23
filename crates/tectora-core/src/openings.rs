@@ -21,8 +21,8 @@ use geo::{Area, BooleanOps, MultiPolygon};
 use crate::geom::{Point2, signed_area};
 use crate::model::{Chimney, Project, RoofWindow};
 use crate::planar::to_geo;
-pub use crate::planar::window_outline;
 pub(crate) use crate::planar::{inside, lerp3, plan, slope, window_face};
+pub use crate::planar::{turns_one_way as dacad_convex, window_outline};
 use crate::result::{
     LineKind, Opening, OpeningKind, RoofFace, RoofGeometry, RoofLine, VergeSide, WindowCut,
 };
@@ -97,28 +97,6 @@ pub(crate) fn apply_extras(project: &Project, geos: &mut Vec<RoofGeometry>) {
         merge_collinear(&mut geo.lines);
         split_verges_at_knicks(&mut geo.lines);
     }
-}
-
-/// DACAD's convexity test for a chimney (FUN_00da6920): no two turns of
-/// opposite sign between its consecutive sides, in f32 input. Like DACAD
-/// it skips the turn back into the first corner.
-pub fn dacad_convex(corners: &[Point2]) -> bool {
-    let p: Vec<(f64, f64)> = corners
-        .iter()
-        .map(|c| (c.x as f32 as f64, c.y as f32 as f64))
-        .collect();
-    let n = p.len();
-    let (mut left, mut right) = (0, 0);
-    for i in 0..n.saturating_sub(1) {
-        let (a, b, c) = (p[i], p[i + 1], p[(i + 2) % n]);
-        let turn = (c.1 - b.1) * (b.0 - a.0) - (c.0 - b.0) * (b.1 - a.1);
-        if turn > 0.0 {
-            left += 1;
-        } else if turn < 0.0 {
-            right += 1;
-        }
-    }
-    left == 0 || right == 0
 }
 
 /// A piece of a ridge, hip, valley or knick with one of its own planes on

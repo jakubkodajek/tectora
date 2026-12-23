@@ -58,6 +58,7 @@ pub(super) fn dormer_part(d: &Dormer, back: &[Point2]) -> Result<RoofPart, OwnEr
     }
     let part = RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "dormer".into(),
         edges,
     };

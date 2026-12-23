@@ -56,11 +56,19 @@ impl Straightened<'_> {
 }
 
 /// `project` with the outlines its rounded walls stand for, itself where
-/// they are drawn exactly. A dormer that names a wall by its two corners
-/// names it where it has gone.
+/// they are drawn exactly, and each building with the step it is drawn to
+/// ([`crate::model::RoofPart::drawn_to`]).
+///
+/// This is the one place where the own core straightens. Each of its three
+/// entries calls it once, first of all, and hands only its result on: the
+/// calculation ([`crate::calc::generate_project_with`]), the wall area
+/// ([`crate::calc::wall_area_with`]) and the core without the pipeline round
+/// it ([`super::generate_project`]). A dormer that names a wall by its two
+/// corners names it where it has gone.
 ///
 /// Every step is counted in the work bound of the running calculation, as
-/// those of the roof are (`INP-004`).
+/// those of the roof are (`INP-004`): some 3,000 for a turned house, up to
+/// eight for each pair of walls (MODEL-026).
 pub(crate) fn straighten(project: &Project) -> Straightened<'_> {
     tectora_roof::work::metered(crate::work::charge, || on_common_lines(project))
 }
@@ -80,6 +88,11 @@ fn on_common_lines(project: &Project) -> Straightened<'_> {
             walls: d.walls.map(|(ring, wall)| (group[ring], wall)),
             gap: d.gap,
         }));
+        for (&k, &step) in group.iter().zip(&found.steps) {
+            if step > 0.0 {
+                out.to_mut().parts[k].drawn_to = step;
+            }
+        }
         let Some(straight) = found.outlines else {
             continue;
         };
@@ -106,7 +119,7 @@ fn on_common_lines(project: &Project) -> Straightened<'_> {
 
 /// Moves the corners the dormer `named` records of its wall with the
 /// corners of the outlines they lie on.
-fn follow(d: &mut Dormer, named: &Dormer, moved: &[(V2, V2)]) {
+pub(super) fn follow(d: &mut Dormer, named: &Dormer, moved: &[(V2, V2)]) {
     let (Some(record), Some(drawn)) = (d.host_wall.as_mut(), named.host_wall) else {
         return;
     };
@@ -191,23 +204,31 @@ mod tests {
         assert_eq!(out.dormers[0].host_wall, Some(front(&out)));
     }
 
-    /// Two buildings turned by 23 degrees and drawn to centimetres, the
-    /// front of the second 2 cm behind the first's (MODEL-026): of a step of
-    /// 2 cm so little may be left that it is not told from one line. Where it
-    /// is, both buildings say so, each of its own front, with one gap; where
-    /// neither has a roof, neither says anything.
+    /// Two buildings turned by every tenth of a degree and drawn to
+    /// centimetres, the front of the second 2 cm behind the first's
+    /// (MODEL-026): of a step of 2 cm so little may be left that it is not
+    /// told from one line. Wherever the fronts are put on one, and where they
+    /// might be, both buildings say so, each of its own front, with one gap;
+    /// where neither has a roof, neither says anything.
     #[test]
     fn two_buildings_that_may_be_in_line_both_say_so() {
         let house = [(0.0, 0.0), (7.0, 0.0), (7.0, 6.0), (0.0, 6.0)];
         let mut said = 0;
-        for deg in 1..90 {
+        for deg in 1..900 {
             let garage = [(7.0, 0.02), (11.0, 0.02), (11.0, 5.0), (7.0, 5.0)];
             let mut job = Project::new("two buildings");
-            let deg = f64::from(deg);
+            let deg = f64::from(deg) / 10.0;
             job.parts = vec![building(&house, deg), building(&garage, deg)];
             let found = straighten(&job);
             let fronts = |d: &&Doubt| d.walls == [(0, 0), (1, 0)];
             let Some(d) = found.doubts.iter().find(fronts) else {
+                let at = |k: usize, e: usize| {
+                    let p = found.job.parts[k].edges[e].start;
+                    V2::new(p.x, p.y)
+                };
+                let along = at(0, 1) - at(0, 0);
+                let back = along.cross(at(1, 1) - at(0, 0)) / along.len();
+                assert!(back > 1e-3, "{deg}: on one line and not said");
                 continue;
             };
             said += 1;

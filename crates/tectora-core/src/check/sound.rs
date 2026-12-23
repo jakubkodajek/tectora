@@ -129,7 +129,7 @@ pub(super) fn in_overhang_strip(part: &RoofPart, face: &RoofFace, p: Coord<f64>)
 }
 
 /// Plan area of the overlaps of two faces where one lies clear above the
-/// other (at least [`crate::coplanar::MERGE_TOL`]) at every corner of the
+/// other (at least [`MERGE_TOL`]) at every corner of the
 /// overlap and the overlap lies in the upper face's own overhang strip,
 /// between its wall's line and its eave line. Nothing else explains a plan
 /// area covered more than once.
@@ -149,7 +149,7 @@ pub(super) fn explained_overlap(part: &RoofPart, geo: &RoofGeometry) -> f64 {
         let ring = &piece.exterior().0;
         let pts = &ring[..ring.len().saturating_sub(1)];
         let diff = |p: &Coord<f64>| (pi[0] - pj[0]) * p.x + (pi[1] - pj[1]) * p.y + (pi[2] - pj[2]);
-        let clear = crate::coplanar::MERGE_TOL;
+        let clear = MERGE_TOL;
         let (upper, ok) = if pts.iter().all(|p| diff(p) >= clear) {
             (faces[*i], true)
         } else if pts.iter().all(|p| diff(p) <= -clear) {

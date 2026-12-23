@@ -1678,6 +1678,7 @@ fn merge_collinear_walls(part: &RoofPart) -> (RoofPart, Vec<usize>) {
     (
         RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: part.name.clone(),
             edges,
         },
@@ -2233,6 +2234,7 @@ mod tests {
             .collect();
         let mut part = RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: "t".into(),
             edges,
         };

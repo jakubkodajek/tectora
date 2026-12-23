@@ -33,6 +33,7 @@ fn wall(x: f64, y: f64, pitch_deg: f64, eave_height: f64, overhang: f64) -> Edge
 fn part(name: &str, walls: Vec<EdgeDef>) -> RoofPart {
     RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: name.into(),
         edges: walls,
     }

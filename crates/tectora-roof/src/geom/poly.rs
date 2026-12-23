@@ -367,24 +367,28 @@ pub(crate) fn without(a: &Poly, b: &Poly) -> Vec<Poly> {
 }
 
 /// `without` for an `a` that is known to have something in common with
-/// the polygon of these sides, its pieces added to `out`.
+/// the polygon of these sides, its pieces added to `out`. A corner within
+/// `POINT_EPS` of a side's line is on it and in neither half: a half with no
+/// corner beyond the line on its side is none. A strip narrower than that
+/// along the line lies on one side, not on both: counted twice, each of
+/// several cuts along one line would double it.
 fn cut_away(a: &Poly, sides: &Sides, scratch: &mut Scratch, out: &mut Vec<Poly>) {
     let mut cut = Cut::new(a, &mut scratch.0, &mut scratch.1);
     for (n, c) in sides.iter().flatten().copied() {
         let rest = cut.poly();
-        // Where no corner lies beyond the side, `clip` keeps of the other
-        // half only the corners on the line, each once: fewer than three
-        // are no polygon.
-        let on_line = rest.iter().try_fold(0, |on, (q, _)| {
-            let d = n.dot(*q) - c;
-            (d <= POINT_EPS).then_some(on + usize::from(d >= -POINT_EPS))
+        crate::work::tick(rest.len());
+        let off = rest.iter().map(|(q, _)| n.dot(*q) - c);
+        let (within, beyond) = off.fold((false, false), |(within, beyond), d| {
+            (within || d < -POINT_EPS, beyond || d > POINT_EPS)
         });
-        if on_line.is_some_and(|on| on < 3) {
-            crate::work::tick(rest.len());
-        } else {
-            let beyond = clip(rest, -n, -c, Tag::Inner);
-            if !beyond.is_empty() {
-                out.push(beyond);
+        if beyond {
+            let part = clip(rest, -n, -c, Tag::Inner);
+            if !part.is_empty() {
+                crate::work::hold(1);
+                out.push(part);
+            }
+            if !within {
+                break;
             }
         }
         if !cut.keep(n, c, Tag::Inner) {
@@ -575,6 +579,60 @@ pub(crate) fn locate(poly: &[V2], p: V2) -> Where {
 mod tests {
     use super::*;
 
+    /// A strip of 5 m by 0.8 of `POINT_EPS` along the line y = 0, its ends
+    /// slanted by a millimetre (upright they would have no length), and ten
+    /// times a piece below that line that reaches past both its ends, with a
+    /// corner in the middle of its upper side: two sides on one line, as the
+    /// pieces of a cut plane have them. Every corner of the strip is on the
+    /// line, so none of it lies beyond either side and nothing is left.
+    /// Given to both halves at each side the strip was left twice by each
+    /// piece, 1024 times by ten.
+    #[test]
+    fn a_strip_thinner_than_a_point_is_not_doubled_by_the_cuts_along_it() {
+        let corners = |from: (f64, f64), to: (f64, f64)| -> Poly {
+            let at = [
+                (from.0, from.1),
+                (to.0, from.1),
+                (to.0, to.1),
+                (from.0, to.1),
+            ];
+            at.map(|(x, y)| (V2::new(x, y), Tag::Inner)).to_vec()
+        };
+        let half = 0.4 * POINT_EPS;
+        let mut strip = corners((0.0, -half), (5.0, half));
+        strip[2].0.x += 1e-3;
+        strip[3].0.x += 1e-3;
+        let mut below = corners((-1.0, -1.0), (6.0, 0.0));
+        below.insert(3, (V2::new(2.5, 0.0), Tag::Inner));
+        let mut left = vec![strip];
+        for _ in 0..10 {
+            left = left.iter().flat_map(|p| without(p, &below)).collect();
+        }
+        assert!(left.is_empty(), "{} pieces", left.len());
+    }
+
+    thread_local! {
+        static STEPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
+
+    /// Every piece a cut leaves is counted as held, 128 steps for its some 200
+    /// bytes (INP-004): a square with a square cut out of its middle is four
+    /// pieces. Without them the cut is a few steps for each of its corners.
+    #[test]
+    fn the_pieces_of_a_cut_are_counted_as_held() {
+        let square = |from: f64, to: f64| -> Poly {
+            let at = [(from, from), (to, from), (to, to), (from, to)];
+            at.map(|(x, y)| (V2::new(x, y), Tag::Inner)).to_vec()
+        };
+        let (whole, middle) = (square(0.0, 3.0), square(1.0, 2.0));
+        STEPS.with(|s| s.set(0));
+        let charge = |n: u64| STEPS.with(|s| s.set(s.get() + n));
+        let pieces = crate::work::metered(charge, || without(&whole, &middle));
+        assert_eq!(pieces.len(), 4);
+        let steps = STEPS.with(std::cell::Cell::get);
+        assert!(steps >= 128 * 4, "{steps} steps");
+    }
+
     /// `against` with the box test skipping nothing.
     fn against_unfiltered(pieces: &[Poly], a: V2, b: V2) -> Vec<(V2, V2)> {
         let all = [
@@ -629,7 +687,10 @@ mod tests {
     /// Cutting by one side after the other gives, bit for bit, what cutting
     /// a copy by every side gives: triangles against triangles and bands
     /// that share corners, sides and lines with them, up to and past
-    /// `POINT_EPS`.
+    /// `POINT_EPS`. And nothing is lost or counted twice by it: what is cut
+    /// away and what is common are as large as the whole, but for a strip
+    /// `POINT_EPS` high along each of the cuts, none longer than the polygon
+    /// is round.
     #[test]
     fn a_side_that_cuts_nothing_changes_nothing() {
         let plain_common = |a: &Poly, b: &Poly| -> Poly {
@@ -654,7 +715,14 @@ mod tests {
             }
             let (mut rest, mut out) = (a.clone(), Vec::new());
             for (n, c) in sides(b).iter().flatten().copied() {
-                out.push(clip(&rest, -n, -c, Tag::Inner));
+                // Which half has a corner that is not on the line.
+                let off: Vec<f64> = rest.iter().map(|(q, _)| n.dot(*q) - c).collect();
+                if off.iter().any(|d| *d > POINT_EPS) {
+                    out.push(clip(&rest, -n, -c, Tag::Inner));
+                    if off.iter().all(|d| *d >= -POINT_EPS) {
+                        break;
+                    }
+                }
                 rest = clip(&rest, n, c, Tag::Inner);
                 if rest.is_empty() {
                     break;
@@ -701,9 +769,17 @@ mod tests {
             }
             let want = plain_common(&a, &b);
             assert_eq!(common(&a, &b), want, "case {case}");
-            assert_eq!(without(&a, &b), plain_without(&a, &b), "case {case}");
+            let left = without(&a, &b);
+            assert_eq!(left, plain_without(&a, &b), "case {case}");
+            let round = |p: &Poly| -> f64 {
+                let sides = p.iter().zip(p.iter().cycle().skip(1));
+                sides.map(|((q, _), (r, _))| (*r - *q).len()).sum()
+            };
+            let lost = area(&a) - area(&want) - left.iter().map(area).sum::<f64>();
+            let within = POINT_EPS * round(&a) * b.len() as f64;
+            assert!(lost.abs() <= within, "case {case}: {lost} m² lost");
             met += usize::from(!want.is_empty());
-            cut += usize::from(without(&a, &b).len() > 1);
+            cut += usize::from(left.len() > 1);
         }
         assert!(met > 5_000 && cut > 5_000, "{met} met, {cut} cut");
     }

@@ -266,6 +266,7 @@ fn a_hole_without_area_is_no_hole_of_the_footprint() {
 fn part(overhangs: &[f64]) -> RoofPart {
     RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges: overhangs
             .iter()
@@ -400,4 +401,233 @@ fn a_roof_with_nothing_cut_out_is_the_roof_with_its_dormers() {
         );
         assert_eq!(format!("{reused:?}"), format!("{joined:?}"), "job {k}");
     }
+}
+
+/// Two rooms of 5 x 5 m that meet at the corner (5, 5), as one outline: at
+/// 35 degrees with eaves 3 m high and 0.5 m of overhang. `at` is where the
+/// outline comes to that corner the second time.
+fn bow(at: Point2) -> Vec<Point2> {
+    [
+        (0., 0.),
+        (5., 0.),
+        (5., 5.),
+        (10., 5.),
+        (10., 10.),
+        (5., 10.),
+    ]
+    .into_iter()
+    .map(|(x, y)| Point2::new(x, y))
+    .chain([at, Point2::new(0., 5.)])
+    .collect()
+}
+
+fn job_of(outlines: &[Vec<Point2>]) -> crate::model::Project {
+    let mut p = crate::examples::find("gable").unwrap().project();
+    p.parts = (outlines.iter())
+        .map(|pts| {
+            let edges = pts
+                .iter()
+                .map(|&q| crate::edit::plain_edge(q, 35.0, 3.0, 0.5));
+            RoofPart::new("A", edges.collect())
+        })
+        .collect();
+    p
+}
+
+/// `pts` in one of its eight poses, drawn on counter-clockwise.
+fn posed(pts: &[Point2], pose: usize) -> Vec<Point2> {
+    let mut out: Vec<Point2> = (pts.iter())
+        .map(|&p| {
+            let p = if pose >= 4 { Point2::new(-p.x, p.y) } else { p };
+            (0..pose % 4).fold(p, |p, _| Point2::new(-p.y, p.x))
+        })
+        .collect();
+    if pose >= 4 {
+        out.reverse();
+    }
+    out
+}
+
+/// MODEL-002: an outline that touches itself at one corner is two rooms. By
+/// hand: the eave outlines are two squares of 6 x 6 m that share one of
+/// 1 x 1 m, so the roof is 71 / cos 35 = 86.675 m2 and its eaves are
+/// 2 * 24 - 4 = 44 m long. In the shared square the planes meet in a valley
+/// across it, from corner to corner by way of (5, 5), where the two hips that
+/// come there end: six hips of 3 √2 m and two of 2.5 √2 m in plan, and √2 m
+/// of valley, all falling with tan 35 / √2.
+#[test]
+fn an_outline_that_touches_itself_at_one_corner_is_two_rooms_in_every_pose() {
+    let slope = 35f64.to_radians().tan() / 2f64.sqrt();
+    let pitched = |plan: f64| plan * 1f64.hypot(slope);
+    for pose in 0..8 {
+        for clockwise in [false, true] {
+            for first in [0, 2, 3, 6] {
+                let mut pts = posed(&bow(Point2::new(5., 5.)), pose);
+                if clockwise {
+                    pts.reverse();
+                }
+                pts.rotate_left(first);
+                let geos = super::generate_project(&job_of(&[pts])).unwrap();
+                let [g] = &geos[..] else {
+                    panic!("one building: {}", geos.len());
+                };
+                let area: f64 = g.faces.iter().map(|f| f.area).sum();
+                assert!(
+                    (area - 71.0 / 35f64.to_radians().cos()).abs() < 1e-6,
+                    "{area}"
+                );
+                let long = |kind: LineKind| -> f64 {
+                    let of = g.lines.iter().filter(|l| l.kind == kind);
+                    of.map(RoofLine::length).sum()
+                };
+                for (kind, by_hand) in [
+                    (LineKind::Eave, 44.0),
+                    (LineKind::Hip, pitched(23.0 * 2f64.sqrt())),
+                    (LineKind::Valley, pitched(2f64.sqrt())),
+                ] {
+                    assert!(
+                        (long(kind) - by_hand).abs() < 1e-6,
+                        "{kind:?} {}",
+                        long(kind)
+                    );
+                }
+                // One face to a wall, in their order (GEO-011).
+                let mut walls: Vec<usize> = g.faces.iter().map(|f| f.edge).collect();
+                if clockwise {
+                    walls.reverse();
+                }
+                assert_eq!(walls, (0..8).collect::<Vec<_>>(), "pose {pose}");
+                assert!(g.joined_with.is_empty() && g.warnings.is_empty(), "{g:?}");
+            }
+        }
+    }
+}
+
+/// The same roof by the calculation pipeline, as the app asks for it.
+#[test]
+fn the_figures_of_two_rooms_that_meet_at_a_corner_are_those_by_hand() {
+    let p = job_of(&[bow(Point2::new(5., 5.))]);
+    assert!(p.validate().is_ok(), "{:?}", p.validate());
+    let q = crate::calc::with_engine(crate::calc::Engine::Own, || {
+        crate::quantities::roof_totals(&p)
+    });
+    assert!((q.roof_area - 71.0 / 35f64.to_radians().cos()).abs() < 1e-6);
+    assert!((q.eave_length - 44.0).abs() < 1e-6, "{}", q.eave_length);
+}
+
+/// MODEL-002: the two corners are one within `DRAWN_EPS` (5 mm). By hand: a
+/// corner 3.6 mm off moves no eave by more than that, so the roof stays within
+/// 48 m of eaves times 3.6 mm over cos 35, 0.22 m2, of the one that meets.
+/// Rooms drawn over each other there have walls that cross, by however little,
+/// which is no valid job.
+#[test]
+fn an_outline_that_touches_itself_within_drawn_eps_is_two_rooms() {
+    let by_hand = 71.0 / 35f64.to_radians().cos();
+    let valley = |g: &crate::result::RoofGeometry| -> f64 {
+        let of = g.lines.iter().filter(|l| l.kind == LineKind::Valley);
+        of.map(RoofLine::length).sum()
+    };
+    for pose in 0..8 {
+        let job = |x: f64, y: f64| job_of(&[posed(&bow(Point2::new(5.0 + x, 5.0 + y)), pose)]);
+        for (x, y) in [
+            (-0.003, 0.002),
+            (-0.001, 0.004),
+            (0.0, 0.003),
+            (-0.0001, 0.0001),
+        ] {
+            let geos = super::generate_project(&job(x, y))
+                .unwrap_or_else(|e| panic!("pose {pose} {x} {y}: {e}"));
+            let area: f64 = geos[0].faces.iter().map(|f| f.area).sum();
+            assert!((area - by_hand).abs() < 0.22, "pose {pose} {x} {y}: {area}");
+            assert!(
+                (valley(&geos[0]) - 1.578).abs() < 0.02,
+                "pose {pose} {x} {y}"
+            );
+        }
+        for (x, y) in [(0.003, -0.002), (0.02, -0.02)] {
+            assert!(job(x, y).validate().is_err(), "pose {pose} {x} {y}");
+        }
+    }
+}
+
+/// MODEL-002: walls that run along each other, a corner that touches the
+/// middle of a wall and rooms that meet at two corners stay refused.
+#[test]
+fn an_outline_that_touches_itself_elsewhere_stays_refused() {
+    let along = [
+        (0., 0.),
+        (5., 0.),
+        (5., 5.),
+        (10., 5.),
+        (10., 10.),
+        (5., 10.),
+        (5., 4.),
+        (0., 4.),
+    ];
+    let on_a_wall = [
+        (0., 0.),
+        (12., 0.),
+        (12., 8.),
+        (8., 8.),
+        (6., 0.),
+        (4., 8.),
+        (0., 8.),
+    ];
+    let two_corners = [
+        (0., 0.),
+        (5., 0.),
+        (5., 5.),
+        (10., 5.),
+        (10., 10.),
+        (5., 10.),
+        (5., 5.),
+        (2., 7.),
+        (0., 5.),
+        (-3., 5.),
+        (-3., 9.),
+        (-6., 9.),
+        (-6., 4.),
+        (0., 5.),
+    ];
+    for (name, pts) in [
+        ("along", &along[..]),
+        ("on a wall", &on_a_wall),
+        ("two corners", &two_corners),
+    ] {
+        let pts: Vec<Point2> = pts.iter().map(|&(x, y)| Point2::new(x, y)).collect();
+        for pose in 0..8 {
+            let got = super::generate_project(&job_of(&[posed(&pts, pose)]));
+            assert!(got.is_err(), "{name}, pose {pose}");
+        }
+    }
+}
+
+/// The roof of two rooms is one building's: its windows stand in the order of
+/// the job on the faces they lie on, and the building beside it is named by its
+/// number in the job.
+#[test]
+fn two_rooms_are_one_building_to_its_windows_and_neighbours() {
+    let beside = [(9., 6.), (14., 6.), (14., 9.), (9., 9.)];
+    let beside: Vec<Point2> = beside.iter().map(|&(x, y)| Point2::new(x, y)).collect();
+    let mut p = job_of(&[bow(Point2::new(5., 5.)), beside]);
+    // On the roofs over the walls 4 (in line x = 10 is wall 3), 0 and 5.
+    for (x, y) in [(7.5, 9.8), (2.5, 0.2), (5.2, 7.5)] {
+        p.windows.push(crate::model::RoofWindow {
+            x,
+            y,
+            width: 0.4,
+            height: 0.5,
+        });
+    }
+    let geos = super::generate_project(&p).unwrap();
+    let g = &geos[0];
+    let under: Vec<usize> = g.window_cuts.iter().map(|w| g.faces[w.face].edge).collect();
+    assert_eq!(under, [4, 0, 5]);
+    for w in &g.window_cuts {
+        assert!((g.faces[w.face].deducted - 0.2).abs() < 1e-9);
+    }
+    assert_eq!(
+        (&g.joined_with[..], &geos[1].joined_with[..]),
+        (&[1][..], &[0][..])
+    );
 }

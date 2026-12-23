@@ -24,6 +24,7 @@ fn edge(x: f64, y: f64, pitch: f64, eave: f64, overhang: f64) -> EdgeDef {
 fn hip(name: &str, x0: f64, y0: f64, x1: f64, y1: f64, eave: f64) -> RoofPart {
     RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: name.into(),
         edges: vec![
             edge(x0, y0, 35.0, eave, 0.5),
@@ -91,6 +92,7 @@ fn far_apart_buildings_are_not_joined_and_indices_skip_invalid_parts() {
     // An invalid part in between keeps its slot.
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "bad".into(),
         edges: vec![edge(0.0, 0.0, 30.0, 3.0, 0.5)],
     });
@@ -323,6 +325,7 @@ fn a_building_the_core_fails_on_alone_leaves_the_others_their_roofs() {
     let mut p = Project::new("one bad roof");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges: vec![
             edge(0.0, 0.0, 30.0, 3.0, 0.6),
@@ -338,6 +341,7 @@ fn a_building_the_core_fails_on_alone_leaves_the_others_their_roofs() {
     });
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "B".into(),
         edges: vec![
             edge(2.2, 5.9, 45.0, 3.0, 0.0),

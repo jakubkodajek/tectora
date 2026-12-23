@@ -2420,9 +2420,11 @@ fn named_walls(r: &tectora_roof::Roof) -> Vec<usize> {
 fn a_wall_with_a_bare_piece_of_overhang_out_of_the_scope_is_named_in_every_pose() {
     let t60 = 1.0 / 60f64.to_radians().tan();
     let plain = [[10.0, 8.0, 0.0, 8.0, 1.0, 4.0, 1.0]];
-    // A recess `[4, 5] x [7, 8]` that the overhangs of its sides close.
+    // A recess `[4, 5] x [7, 8]` that the overhangs of its sides close, not
+    // filled (`MODEL-002`): the walls beside its mouth have different
+    // overhangs and are not one wall.
     let closed = [
-        [10.0, 8.0, 5.0, 8.0, 1.0, 4.0, 1.0],
+        [10.0, 8.0, 5.0, 8.0, 0.9, 4.0, 1.0],
         [5.0, 8.0, 5.0, 7.0, 1.0, 4.0, 1.0],
         [5.0, 7.0, 4.0, 7.0, 1.0, 4.0, 1.0],
         [4.0, 7.0, 4.0, 8.0, 1.0, 4.0, 1.0],
@@ -2486,6 +2488,26 @@ fn a_wall_with_a_bare_piece_of_overhang_out_of_the_scope_is_named_in_every_pose(
             );
         }
     }
+}
+
+/// The house with that bay and the recess `[4, 5] x [7, 8]` between two walls of
+/// one overhang: the overhangs of its sides close the recess, which is filled
+/// (`MODEL-002`), and the definition builds the roof (`MODEL-017`). It roofs
+/// the strips `[0, 4] x [-1, 0]` and `[6, 10] x [-1, 0]` whole, so no wall is
+/// named. The plan is `[-1, 11] x [-1, 9]`, 120 m², less `[4, 6] x [-1, -0.5]`
+/// in front of the bay's eave line: 119 m² at 45 degrees. (The sweep ends the
+/// strips at `11/3` and `19/3` and is short of 1/3 m² of plan.)
+#[test]
+fn a_filled_recess_leaves_no_piece_of_overhang_bare_beside_a_bay() {
+    let north = [
+        [10.0, 8.0, 5.0, 8.0, 1.0, 4.0, 1.0],
+        [5.0, 8.0, 5.0, 7.0, 1.0, 4.0, 1.0],
+        [5.0, 7.0, 4.0, 7.0, 1.0, 4.0, 1.0],
+        [4.0, 7.0, 4.0, 8.0, 1.0, 4.0, 1.0],
+        [4.0, 8.0, 0.0, 8.0, 1.0, 4.0, 1.0],
+    ];
+    let area = 119.0 * 2f64.sqrt();
+    built_in_every_pose("filled recess", &south_bay(4.5, &north), area, 0.0, &[]);
 }
 
 /// Round an outside corner wider than a right angle the eave line of the

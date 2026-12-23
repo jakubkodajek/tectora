@@ -12,6 +12,7 @@ pub fn block(name: &str, x0: f64, y0: f64, w: f64, d: f64, defs: [(f64, f64, f64
     let corners = [(x0, y0), (x0 + w, y0), (x0 + w, y0 + d), (x0, y0 + d)];
     RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: name.into(),
         edges: corners
             .iter()

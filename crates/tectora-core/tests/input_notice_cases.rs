@@ -29,6 +29,7 @@ fn plain_gable() -> Project {
     let mut p = Project::new("gable");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges: vec![
             edge(0.0, 0.0, 40.0, 3.0, 0.0),

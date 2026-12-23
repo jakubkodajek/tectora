@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::model::Project;
+use crate::quantities::settled;
 use crate::result::{OpeningKind, RoofGeometry};
 
 /// Faces whose formula and engine area differ by more than this, m², are
@@ -577,6 +578,7 @@ fn group<'a>(lines: &'a mut BTreeMap<String, LineGroup>, code: &str) -> &'a mut 
 }
 
 fn line_step(part: Option<usize>, a: [f64; 3], b: [f64; 3], length: f64, typed: bool) -> LineStep {
+    let length = settled(length);
     let delta = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     let squares = delta.map(|d| d * d);
     let digits = (DECIMALS.length..=DECIMALS.max)
@@ -925,7 +927,7 @@ pub fn from_geometry(project: &Project, geos: &[RoofGeometry]) -> Breakdown {
 
     let mut lines: Vec<LineGroup> = lines.into_values().collect();
     for g in &mut lines {
-        g.sum = g.items.iter().map(|l| l.length).sum::<f64>() - g.deducted;
+        g.sum = settled(g.items.iter().map(|l| l.length).sum::<f64>() - g.deducted);
         g.total = round_cm(g.sum);
         let terms: Vec<f64> = g
             .items
@@ -1110,6 +1112,40 @@ mod tests {
         let mf = &b.manual_faces[0];
         assert!((mf.plan_area - 3.0).abs() < 1e-9 && (mf.area - 6.0).abs() < 1e-9);
         assert_matches_totals(&p);
+    }
+
+    /// GEO-009: 3.495 m and 9.2 m of verge are 3.50 m and 12.70 m in all
+    /// (12.695), also where the calculation leaves them a hair below the half;
+    /// 3.4949 m is 3.49 m. The totals of the results say the same.
+    #[test]
+    fn a_length_on_half_a_centimetre_is_rounded_away_from_zero_whatever_its_noise() {
+        for (length, shown, total) in [
+            (3.495 - 2e-15, 3.5, 12.7),
+            (3.495, 3.5, 12.7),
+            (3.495 + 2e-15, 3.5, 12.7),
+            (3.4949, 3.49, 12.69),
+        ] {
+            let mut p = examples::find("gable").unwrap().project();
+            p.parts.clear();
+            for l in [length, 9.2] {
+                p.manual_lines.push(ManualLine {
+                    a: [0.0, 0.0, 0.0],
+                    b: [1.0, 0.0, 0.0],
+                    code: "F".into(),
+                    length: Some(l),
+                    label: String::new(),
+                });
+            }
+            let b = breakdown(&p);
+            let g = b.lines.iter().find(|g| g.code == "F").unwrap();
+            let l = &g.items[0];
+            assert_eq!(round_to(round_to(l.length, l.digits), 2), shown, "{length}");
+            assert_eq!(round_to(round_to(g.sum, g.digits), 2), total, "{length}");
+            assert_eq!(g.total, total);
+            assert_eq!(dacad_line_totals(&p)["F"], total);
+        }
+        assert_eq!(settled(-0.005 + 1e-16), -0.005 * (1.0 + 4.0 * f64::EPSILON));
+        assert_eq!(settled(0.0), 0.0);
     }
 
     #[test]

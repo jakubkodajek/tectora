@@ -42,6 +42,16 @@ pub(crate) const CM_REACH: f64 = std::f64::consts::SQRT_2 * DRAWN_EPS;
 /// apart across them than this: a tenth of twice `CM_REACH`, and a little
 /// more for the frame, which is fitted to rounded corners (`MODEL-026`).
 pub(crate) const MM_ALIGNED: f64 = 0.0015;
+/// A wall of a drawing that is finer than centimetres lies along its frame
+/// where its ends are no farther apart across it than this: `√2` steps of
+/// 2.5 mm, the coarsest such grid, and a little more for the frame
+/// (`MODEL-026`).
+pub(crate) const FINE_ALIGNED: f64 = 0.00375;
+/// What is drawn exactly is where it is meant to this, metres: more than the
+/// arithmetic of turning a drawing leaves on corners a thousand kilometres
+/// away, less than any rounding a drawing is stored with; the kernel tells
+/// two directions apart from there on (`PARALLEL_EPS`, `MODEL-026`).
+pub(crate) const EXACT_EPS: f64 = 1e-9;
 /// A corner of a drawing that was moved or turned is this near to where it
 /// would be without the last digits of the arithmetic, metres: two walls lie
 /// on one grid where their products say so to this times their length
@@ -53,6 +63,15 @@ pub(crate) const GRID_EPS: f64 = 1e-10;
 /// `2 - √2`: the middle is one, and [`FITTED_STEPS`] on the side of one line,
 /// which is what most drawings mean (`MODEL-026`).
 pub(crate) const ONE_LINE_STEPS: f64 = 1.0 + FITTED_STEPS;
+/// What a drawing says of a second reading of two walls, by the part of what
+/// it says of the one taken, from which on it is said (`MODEL-026`): the odds
+/// are a decision.
+pub(crate) const UNCLEAR: f64 = 0.10;
+/// Of the ways a rounded line has to lie, by their number where its corners
+/// are not spread at all, so many are left to one spread as wide as rounding
+/// spreads it or wider: a wall drawn askew still says something
+/// (`MODEL-026`).
+pub(crate) const LEAST_LEFT: f64 = 1e-3;
 /// How many steps of the grid the error of a frame fitted to rounded corners
 /// puts between two of its lines over the length of a building
 /// (`MODEL-026`).
@@ -63,7 +82,7 @@ pub(crate) const FITTED_STEPS: f64 = 0.1;
 pub(crate) const CM_SPREAD: f64 = 0.018;
 /// No corner is moved farther than this (`MODEL-026`, owner decision
 /// 2026-11-15).
-pub(crate) const CM_SHIFT: f64 = 0.01;
+pub const CM_SHIFT: f64 = 0.01;
 /// So many walls near two directions square to each other, and more than
 /// half of the length of all walls, are meant along them (`MODEL-026`):
 /// fewer walls of an outline drawn freely come so near by chance.
@@ -81,6 +100,10 @@ pub(crate) const ALIGNED_EPS: f64 = 1e-7;
 /// Two areas that differ by less than this part of the larger, or of one
 /// square metre, are one area: the checks of what faces cover (MODEL-014).
 pub const AREA_EPS: f64 = 1e-6;
+/// Two roofs whose lines of a kind differ in length by no more than this,
+/// metres, together, have the same lines of it (`MODEL-017`): far above the
+/// rounding of a hundred lines, far below the centimetre walls are drawn to.
+pub(crate) const FIGURE_EPS: f64 = 1e-4;
 
 /// A line whose ends differ in height by no more than this, metres, and
 /// which rises by less than `FLAT_GRADE` of its plan length, is horizontal
@@ -88,6 +111,13 @@ pub const AREA_EPS: f64 = 1e-6;
 pub const FLAT_RISE: f64 = 5e-3;
 /// See `FLAT_RISE`.
 pub(crate) const FLAT_GRADE: f64 = 1e-2;
+/// A convex line between two planes whose eave walls do not meet at a corner
+/// is a ridge where it runs along both walls in plan: the sine of its angle
+/// to each is less than this (`MODEL-010`), 2.87 degrees.
+pub(crate) const RIDGE_TURN: f64 = 5e-2;
+/// How far below `RIDGE_TURN` that sine has to be, for the rounding that
+/// differs from pose to pose: a line at the limit is a hip in each.
+pub(crate) const RIDGE_TURN_SLACK: f64 = 1e-6;
 /// Two planes meet along a side only where their difference in height
 /// changes by no more than this per metre of the side, with `SURFACE_EPS`:
 /// on a short stretch two planes that cross are near each other all along

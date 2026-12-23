@@ -20,11 +20,13 @@ use crate::geom::{Point2, signed_area};
 use crate::model::RoofPart;
 use crate::result::{RoofFace, RoofGeometry};
 
+#[cfg(test)]
+mod core_directions;
 mod joins;
 mod manual;
 mod objects;
 mod outline;
-mod planes;
+pub(crate) mod planes;
 mod sound;
 use joins::*;
 use manual::*;
@@ -119,7 +121,7 @@ pub enum WarningKind {
     /// plane lies, m.
     PlaneOverWall,
     /// Two parallel roof planes lie in one plane (within
-    /// [`crate::coplanar::MERGE_TOL`]): DACAD stops with an error there,
+    /// [`MERGE_TOL`]): DACAD stops with an error there,
     /// Tectora calculates them as one face (Jakub's decision 2026-11-14,
     /// `coplanar.rs`). Not DACAD's result. `edges`: the front wall, then
     /// the wall whose plane it continues. `value`: how far apart the two
@@ -1053,7 +1055,7 @@ mod tests {
     /// for a wall shorter than the tolerance.
     #[test]
     fn two_directions_compare_as_in_the_core() {
-        use crate::dcore::num::{Tol, par};
+        use super::core_directions::{Tol, par};
         let mut seen = [0; 3];
         for base in 0..720 {
             for turn in (-12..=12).chain(1788..=1812) {
