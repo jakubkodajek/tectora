@@ -29,6 +29,7 @@ mod layers;
 mod outside;
 mod overhang_lines;
 mod overhangs;
+mod recess;
 mod search;
 
 use assemble::*;
@@ -38,6 +39,7 @@ use groups::*;
 use layers::*;
 use overhang_lines::*;
 use overhangs::*;
+use recess::*;
 use search::*;
 
 /// A loop of the eave outline: its corners, and the group each side

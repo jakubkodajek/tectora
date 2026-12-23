@@ -17,17 +17,51 @@ pub(super) fn direct_from(walls: &[Wall], doubt: outside::Doubt) -> Result<Roof,
 /// takes of its roof and of `roof_from`'s, out of it `roof_from`'s.
 pub(super) fn answered_from(walls: &[Wall]) -> Result<Roof, RoofError> {
     let (groups, lead) = groups(walls)?;
-    if !outside::direct_scope(&groups) {
-        return roof_from(walls);
+    answered(&groups, &lead, &|| roof_from(walls))
+}
+
+/// [`answered_from`] of the walls in `groups`. Where the sweeps refuse a
+/// roof out of the definition's scope because overhangs close a recess, it
+/// is the definition's over a lower roof in the recess, and that of the walls
+/// with the recess filled where the eaves of its sides are level. `sweeps`
+/// gives the sweeps' roof of the walls.
+fn answered(
+    groups: &[Group],
+    lead: &[usize],
+    sweeps: &dyn Fn() -> Result<Roof, RoofError>,
+) -> Result<Roof, RoofError> {
+    if outside::direct_scope(groups) {
+        return answer(
+            outside::roof_direct(groups, lead, outside::Doubt::Refuse),
+            sweeps,
+        );
     }
-    answer(
-        outside::roof_direct(&groups, &lead, outside::Doubt::Refuse),
-        || roof_from(walls),
-    )
+    let out = sweeps();
+    if !matches!(
+        out,
+        Err(RoofError::NotCovered(
+            Refusal::Bare | Refusal::Ends | Refusal::Above
+        ))
+    ) {
+        return out;
+    }
+    if outside::closes_over_a_lower_roof(groups) {
+        outside::roof_direct(groups, lead, outside::Doubt::Refuse).or(out)
+    } else if let Some((groups, lead)) = filled(groups, lead) {
+        let sweeps = || roof_from_groups(groups.clone(), &lead);
+        answered(&groups, &lead, &sweeps).or(out)
+    } else {
+        out
+    }
 }
 
 pub(super) fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {
-    let (mut groups, lead) = groups(walls)?;
+    let (groups, lead) = groups(walls)?;
+    roof_from_groups(groups, &lead)
+}
+
+/// The sweeps' roof of the walls in `groups`.
+fn roof_from_groups(mut groups: Vec<Group>, lead: &[usize]) -> Result<Roof, RoofError> {
     from_corners(&mut groups);
     meet_facing(&mut groups);
     // A plane with priority ends on an upright face in its line only on
@@ -61,7 +95,7 @@ pub(super) fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {
         // above a wall's own plane over its wall line, keeps no wall
         // standing back.
         let comes_out_as = |g: &[Group], passed: bool| {
-            roof_without(g, &lead, 2).and_then(|r| {
+            roof_without(g, lead, 2).and_then(|r| {
                 match above_its_wall_line(g, &r, passed).is_empty() {
                     true => Ok(r),
                     false => Err(RoofError::NotCovered(Refusal::Above)),
@@ -116,13 +150,13 @@ pub(super) fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {
                 },
             });
         }
-        let mut out = out.unwrap_or_else(|| roof_without(groups, &lead, 2));
+        let mut out = out.unwrap_or_else(|| roof_without(groups, lead, 2));
         for reach in [1, 0] {
             if out.is_ok() {
                 break;
             }
             if backs(reach) != backs(reach + 1) {
-                out = roof_without(groups, &lead, reach);
+                out = roof_without(groups, lead, reach);
             }
         }
         out

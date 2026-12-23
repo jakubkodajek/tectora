@@ -778,7 +778,6 @@ fn partner_across<'f>(
     [a, b]: [V2; 2],
     inward: V2,
     beside: f64,
-    outside_walls: bool,
 ) -> Option<&'f PlanFace> {
     let FaceSide {
         fi, pf, fs_near, t, ..
@@ -809,20 +808,20 @@ fn partner_across<'f>(
                 } || matches!(locate(&o.plan, across_side), Where::Inside))
         })
         .collect();
-    // A band's side across which a face of its own plane lies,
-    // where a face of another plane meets it on their level line
-    // too (the band carried on from a face of its plane over a
-    // lower one): the surface goes on across the side in one
-    // plane, no line, whatever order the faces come in
-    // (`MODEL-010`, `MODEL-017`).
+    // A side across which a face of its own plane lies, where a
+    // face of another plane meets it on their level line too (a
+    // band carried on from a face of its plane over a lower one,
+    // the overhangs of two walls in line that meet over a lower
+    // roof): the surface goes on across the side in one plane, no
+    // line, whatever order the faces come in (`MODEL-010`,
+    // `MODEL-017`).
     let q1 = mid + inward * INWARD;
     partners
         .iter()
         .copied()
         .find(|(_, o)| {
-            !outside_walls
-                && o.plane
-                    .is_some_and(|po| (po.at(q1) - pf.at(q1)).abs() <= 1e2 * SURFACE_EPS)
+            o.plane
+                .is_some_and(|po| (po.at(q1) - pf.at(q1)).abs() <= 1e2 * SURFACE_EPS)
         })
         .or(partners.first().copied())
         .map(|(_, o)| o)
@@ -902,7 +901,7 @@ fn side_line(
     {
         return;
     }
-    let partner = partner_across(side, [a, b], inward, beside, outside_walls);
+    let partner = partner_across(side, [a, b], inward, beside);
     let (za, zb) = (pf.at(a), pf.at(b));
     let line = |kind: LineKind, other: Option<usize>| Line {
         kind,
@@ -918,6 +917,24 @@ fn side_line(
         // no line between them.
         let q1 = mid + inward * INWARD;
         if (po.at(q1) - pf.at(q1)).abs() <= 1e2 * SURFACE_EPS {
+            return;
+        }
+        // Under a surface that goes on across the line in one plane the
+        // face ends at no line either, as a face of the walls' roof under a
+        // carried band does (`walls_lines`, `MODEL-010`).
+        let goes_on = |q: V2| {
+            fs_near.iter().any(|(oi, x)| {
+                *oi != fi
+                    && matches!(locate(&x.plan, q), Where::Inside)
+                    && x.plane.is_some_and(|px| {
+                        [a, b, q1]
+                            .iter()
+                            .all(|r| (px.at(*r) - po.at(*r)).abs() <= 1e2 * SURFACE_EPS)
+                    })
+            })
+        };
+        let over = po.at(q1) > pf.at(q1);
+        if over && goes_on(mid + inward * beside) && goes_on(mid - inward * beside) {
             return;
         }
         let kind = if o.wall == f.wall && o.seg != f.seg {
@@ -943,12 +960,18 @@ fn side_line(
         out.push(line(kind, Some(o.wall)));
         return;
     }
+    // A level bottom edge outside the walls is an eave also
+    // there: water leaves a plane over its level lower edge,
+    // whatever stands beside it (`MODEL-017`, decided 2026-12-21).
+    let level = flat(zb - za, s1 - s0);
+    let level_foot = outside_walls && level && pf.g.dot(inward) > 0.0;
     // A higher surface across it: a sloping side is closed there up to that
     // surface, whether it ends above the side or goes on over the piece. A
     // level side under a surface that goes on over it is named by its own
     // plane, as where nothing lies over it (`MODEL-017`, Fable decision
     // 2026-12-22, OPEN-008; withdraws the sloping half of overhang direct4
     // D2).
+    let by_own_plane = level || on_a_gable(groups, a, b);
     let across = mid - inward * beside;
     let here = mid + inward * beside;
     let higher = fs_near.iter().copied().find(|(oi, o)| {
@@ -956,15 +979,9 @@ fn side_line(
             && matches!(locate(&o.plan, across), Where::Inside)
             && o.plane
                 .is_some_and(|po| po.at(mid) > pf.at(mid) + SURFACE_EPS)
+            && !(by_own_plane && matches!(locate(&o.plan, here), Where::Inside))
     });
-    // A level bottom edge outside the walls is an eave also
-    // there: water leaves a plane over its level lower edge,
-    // whatever stands beside it (`MODEL-017`, decided 2026-12-21).
-    let level = flat(zb - za, s1 - s0);
-    let level_foot = outside_walls && level && pf.g.dot(inward) > 0.0;
-    let on_gable = on_a_gable(groups, a, b);
     if let Some((_, o)) = higher
-        && !((level || on_gable) && matches!(locate(&o.plan, here), Where::Inside))
         && !level_foot
     {
         out.push(line(LineKind::WallValley, Some(o.wall)));

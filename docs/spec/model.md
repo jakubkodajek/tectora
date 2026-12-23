@@ -116,6 +116,7 @@ DACAD's core instead keeps each wall upright to its own wall top
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::mixed_overhangs_are_the_roof_of_the_eave_outline`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_recess_under_the_overhang_is_roofed_over`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_recess_the_overhangs_just_close_is_roofed_over`
+- Oracle: `crates/tectora-roof/tests/recess.rs::a_recess_closed_between_level_eaves_is_filled_whatever_the_eave_at_its_back`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::a_recess_the_overhangs_just_close_from_every_corner`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::a_notch_the_overhangs_just_close_gives_the_same_roof_turned`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::an_overhang_that_reaches_the_facing_wall_closes_the_notch_within_drawn_eps`
@@ -1098,6 +1099,46 @@ side `x = 3` eave 3 and 0.8, the front `y = -0.4` eave 3 and 0.5, north eave
 0` stands 0.9 below it, so the band ends square there, in a verge
 `3.65·√2` long with the south plane's side behind it. The sweep ends it on
 the hip of the first face, `78.59`.
+
+**A recess closed over a lower roof** (decided 2026-12-23, own core, R2).
+`MODEL-002` closes a recess between two sides whose eaves are at one height
+(within `DRAWN_EPS`). Where one side's eave is higher by more than that, the
+recess is open below that eave: the lower side's plane, and the back's
+beside it, run in under the higher overhang to the higher wall as at an
+inside corner. The higher overhang is there from its eave up as everywhere,
+also where it is wider than the recess and reaches over the wall line of the
+lower side: a Front, Corner zone or Wrap that reaches over a wall line into
+the building is a candidate there too, over the walls' roof, where its plane
+is above that roof; what is below it is inside the building. Where the
+overhangs of two walls in one line with one plane meet over a lower roof,
+they are one surface: a line on which the lower plane is level with it, and
+across which it goes on, is no line of the roof, as under a carried band
+(above). It ends at the
+valley where the two are level, at its own eave line, or where rule 1 or 2
+ends it, and is joined to its wall through its pieces outside the walls. Both
+surfaces are roof, plan roofed twice, where its eave is higher than the lower
+roof's. Two arms of a house at 45 degrees with overhangs of 1 and a recess
+`[5, 9] x [4, 4.6]` between them, eaves 3 south and 4 north of it: the higher
+overhang ends in the valley `y = 3.8` over the lower arm, 4.86 of plan roofed
+twice, `135.06·√2` (oracle below).
+
+A recess that `MODEL-002` does close, between level eaves, has no wall with
+an eave, whatever the eave of its back: nothing lower runs in under its sides
+at the back's corners, and its sides do not stand back for it. The roof is
+that of the walls with the recess filled to its mouth, the line square to its
+sides at the end of the shorter; the wall beyond that end goes on along it to
+the other side.
+
+Built so far where the sweeps refuse the roof: the first by the direct
+construction where nothing else puts the roof out of the scope below and
+every closed or touched pair of walls is closed by more than `DRAWN_EPS` with
+eaves apart by more than that (a gable's eaves are those of the planes over
+it); the second where the wall beyond the shorter side is square to the sides
+or, at a notch of level sides, is one wall with the wall beyond the other.
+Every other such roof keeps the sweeps' result. Gate against the roofs before:
+none of the built roofs of 20,000 houses, 54,000 plates and 30,000 mixed roofs
+changed; refused before and built now are 70 houses (refused 115 before, 45
+now, 0.225 %), 1,191 plates and 5 mixed roofs.
 
 **Scope** (overhang-build). The direct construction builds this definition,
 with the walls' roof inside, for roofs on which every wall is an eave wall
@@ -2603,6 +2644,10 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_in_the_place_of_a_bays_side_is_counted_once`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_beyond_a_hip_and_a_half_hip_in_its_overhang_agree_with_the_oracle`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_bay_under_the_overhang_beside_it_has_its_own_roof`
+- Oracle: `crates/tectora-roof/tests/recess.rs::a_higher_overhang_wider_than_the_recess_ends_on_the_lower_roof_beyond_it`
+- Oracle: `crates/tectora-roof/tests/recess.rs::ends_in_one_line_across_a_recess_are_one_surface_over_the_lower_arm`
+- Oracle: `crates/tectora-roof/tests/recess.rs::the_sides_of_a_notch_end_on_the_plane_of_its_lower_side`
+- Oracle: `crates/tectora-roof/tests/recess.rs::a_closed_notch_with_a_low_back_leaves_the_plain_hip_roof`
 - Oracle: `crates/tectora-roof/tests/outside.rs::roof_is_the_definitions_where_it_is_decided_and_the_sweeps_elsewhere`
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_undecided_roof_stops_the_definition_and_both_constructions_are_metered`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_stretch_shorter_than_a_millimetre_is_named_alike_in_every_pose`

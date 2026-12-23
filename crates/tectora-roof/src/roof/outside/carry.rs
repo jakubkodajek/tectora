@@ -135,8 +135,13 @@ pub(super) fn built(groups: &[Group], lead: &[usize], doubt: Doubt) -> Result<Bu
     let (gables, by_faces) = gable_cells(groups, &w, &runs, doubt)?;
     let mut cs = cells(groups, &runs, &by_faces);
     cs.extend(gables);
+    let over = match closes_or_touches(groups) {
+        true => over_walls_roof(groups, &w, &mut cs)?,
+        false => Vec::new(),
+    };
     let bands = carry_cells(groups, &w, &runs, &mut cs, doubt)?;
     cs.extend(bands);
+    cs.extend(over);
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
     let carries = carried(groups, &w);
     let mut e = fixpoint(&cs, &frames, &carries)?;

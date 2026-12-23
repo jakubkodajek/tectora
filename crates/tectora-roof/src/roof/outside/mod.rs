@@ -38,10 +38,11 @@ mod cells;
 mod fixpoint;
 mod gables;
 mod lines;
+mod over;
 mod scope;
 
 pub(super) use carry::pieces_of;
-pub(super) use scope::{direct_scope, out_of_scope};
+pub(super) use scope::{closes_over_a_lower_roof, direct_scope, out_of_scope};
 
 use bands::*;
 use carry::*;
@@ -49,6 +50,7 @@ use cells::*;
 use fixpoint::*;
 use gables::*;
 use lines::*;
+use over::*;
 use scope::*;
 
 /// One convex piece outside the walls: group, segment, slope, plane, plan.
