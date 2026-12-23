@@ -744,9 +744,12 @@ fn open_notch() -> Vec<(f64, f64, f64)> {
 /// 0.25 and 2.25 from the notch, 2 and 1.5 from the wing, 6; ridges `1.5 + 1.5 +
 /// 0.5 + 0.5`. The wall valleys are the plane at the notch's west side, 1.5
 /// level, and at its back, 1 of plan, and the wing's overhangs beside it, 0.75
-/// and 0.25. Eaves: 5 over the notch (its walls' 2.5 at 6, and 0.5 where the
-/// plane ends at 5 above the cut-off piece), `1.25 + 5.25 + 8.5 + 1.75 + 1 + 2
-/// + 6.75` round the house, 6 round the wing: 35.5.
+/// and 0.25. Eaves, piece by piece: 3 over the notch, its west side's 1.5 and
+/// its back's 1 at 6 and 0.5 on `x = 0.5` where the plane `4.5 + x` ends at 5
+/// above the cut-off piece; 26.5 round the house, 1.25 on `y = -3`, 5.25 on `y
+/// = -0.5` from `x = 1`, 8.5 on `x = 6.25`, 1.75 on `y = 8.5`, 1 on `y = 8`, 2
+/// on `x = 0` and 6.75 on `x = -0.75`; 6 round the wing, 1.25 on `x = 4.75`, 4
+/// on `y = 10.5` and 0.75 on `x = 0.75`: 35.5.
 #[test]
 fn a_notch_roofed_over_is_not_the_definitions_roof_though_its_area_is() {
     let drawn = plate(&open_notch());
