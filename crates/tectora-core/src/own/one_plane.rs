@@ -7,8 +7,8 @@ use std::borrow::Cow;
 use tectora_roof::predicates::{PARALLEL_EPS, SURFACE_EPS};
 use tectora_roof::{Face, Piece, Roof};
 
+use crate::check::planes::pairs;
 use crate::check::{RoofWarning, WarningKind};
-use crate::coplanar::pairs;
 use crate::geom::signed_area;
 use crate::model::{Project, RoofPart};
 
@@ -16,7 +16,7 @@ use super::dormer::{inside_plan, piece_plane};
 use super::outlines::{inner_point, merged};
 
 /// `project` with the front eave of every wing whose plane lies within
-/// [`crate::coplanar::MERGE_TOL`] of the house's moved into that plane, and
+/// [`crate::check::MERGE_TOL`] of the house's moved into that plane, and
 /// the notice of each with its building.
 pub(super) fn wings_in_the_house_plane(
     project: &Project,

@@ -4241,7 +4241,7 @@ Two walls in one line are not two walls that cross: a corner within
 A wing without a ridge of its own (its front wall stands between two gables
 and in front of a house wall of one direction and one pitch that is longer
 than rounding makes it, its pieces in one line taken together) whose
-plane is less than `coplanar::MERGE_TOL` (10 cm, measured upright) above or
+plane is less than `check::planes::MERGE_TOL` (10 cm, measured upright) above or
 below the house's is meant in the house's plane: a roof step of 3 cm is
 nobody's intention. The front wall's eave is moved by that difference
 before the roof is calculated, so the wing's plane is the house's: the two
@@ -4260,7 +4260,7 @@ found the building drawn to (`MODEL-026`; none for walls drawn exactly), and
 never by less than `DRAWN_EPS`.
 
 It is the port's departure for the same walls (`DEP-003`, `coplanar.rs`),
-with one test of which walls it is about (`coplanar::pairs`), one threshold
+with one test of which walls it is about (`check::planes::pairs`), one threshold
 and one notice.
 
 It is not a rule for any two parallel planes. Two walls of a stepped house,

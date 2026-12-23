@@ -28,18 +28,14 @@
 
 use geo::{BooleanOps, MultiPolygon};
 
-use crate::check::{RoofWarning, SAME_FIGURE, WarningKind, wing_planes};
+pub use crate::check::planes::MERGE_TOL;
+pub(crate) use crate::check::planes::{Pair, pairs};
+use crate::check::{RoofWarning, WarningKind};
 use crate::geom::Point2;
-use crate::model::{Project, RoofPart};
+use crate::model::Project;
 use crate::planar::{Plane, from_geo, inside, near_boundary, to_geo};
 use crate::result::{LineKind, RoofFace, RoofGeometry, RoofLine};
 
-/// Rise of a front plane over (or under) a parallel back plane up to which
-/// the two count as one plane, m. DACAD stops on these within -4 to +2 cm
-/// (the measured T) and keeps steps of a few centimetres above; under the
-/// back plane the house's overhang would lie a few centimetres over the
-/// wing's roof. Neither is built; 10 cm is a roofer's "the same plane".
-pub const MERGE_TOL: f64 = 0.10;
 /// The offsets the core calculates the front planes at, m above the back
 /// plane: above DACAD's error band and its 2 cm point merge.
 const OFFSETS: [f64; 3] = [0.10, 0.15, 0.20];
@@ -50,45 +46,6 @@ const LINEAR_TOL: f64 = 2e-3;
 const MIN_LINE: f64 = 1e-3;
 /// A line piece this far inside a joined face lies inside it, m.
 const INSIDE_TOL: f64 = 2e-3;
-
-/// One front wall and the back wall whose plane it continues.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Pair {
-    pub(crate) outer: usize,
-    pub(crate) inner: usize,
-    pub(crate) rise: f64,
-}
-
-/// The pairs of `part` whose planes count as one (one per front wall,
-/// the back wall with the smallest rise, of equal ones the first round the
-/// building). Only a front wall between two
-/// gables, in front of a longer house wall ([`wing_planes`]): beside an
-/// eave a hip or a valley ends the front plane, and the standard result
-/// there is sound (a hipped house with a jog, a hipped wing).
-pub(crate) fn pairs(part: &RoofPart) -> Vec<Pair> {
-    let mut out: Vec<Pair> = Vec::new();
-    for p in wing_planes(part) {
-        if p.rise.abs() >= MERGE_TOL {
-            continue;
-        }
-        let pair = Pair {
-            outer: p.outer,
-            inner: p.inner,
-            rise: p.rise,
-        };
-        match out.iter_mut().find(|q| q.outer == p.outer) {
-            Some(q) if q.rise.abs() <= p.rise.abs() + SAME_FIGURE => {}
-            Some(q) => *q = pair,
-            None => out.push(pair),
-        }
-    }
-    // A wall both in front of one plane and behind another would move
-    // twice; leave such buildings to DACAD's error.
-    if out.iter().any(|p| out.iter().any(|q| q.inner == p.outer)) {
-        return Vec::new();
-    }
-    out
-}
 
 /// The roof of the one building of `bare` (no dormers, chimneys, openings
 /// or windows; the caller applies those to the result) with its parallel

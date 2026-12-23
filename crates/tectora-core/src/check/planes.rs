@@ -202,6 +202,52 @@ pub fn wing_planes(part: &RoofPart) -> Vec<ParallelPlanes> {
     wings
 }
 
+/// Rise of a front plane over (or under) a parallel back plane up to which
+/// the two count as one plane, m. DACAD stops on these within -4 to +2 cm
+/// (the measured T) and keeps steps of a few centimetres above; under the
+/// back plane the house's overhang would lie a few centimetres over the
+/// wing's roof. Neither is built; 10 cm is a roofer's "the same plane".
+pub const MERGE_TOL: f64 = 0.10;
+
+/// One front wall and the back wall whose plane it continues.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Pair {
+    pub(crate) outer: usize,
+    pub(crate) inner: usize,
+    pub(crate) rise: f64,
+}
+
+/// The pairs of `part` whose planes count as one (one per front wall,
+/// the back wall with the smallest rise, of equal ones the first round the
+/// building). Only a front wall between two
+/// gables, in front of a longer house wall ([`wing_planes`]): beside an
+/// eave a hip or a valley ends the front plane, and the standard result
+/// there is sound (a hipped house with a jog, a hipped wing).
+pub(crate) fn pairs(part: &RoofPart) -> Vec<Pair> {
+    let mut out: Vec<Pair> = Vec::new();
+    for p in wing_planes(part) {
+        if p.rise.abs() >= MERGE_TOL {
+            continue;
+        }
+        let pair = Pair {
+            outer: p.outer,
+            inner: p.inner,
+            rise: p.rise,
+        };
+        match out.iter_mut().find(|q| q.outer == p.outer) {
+            Some(q) if q.rise.abs() <= p.rise.abs() + SAME_FIGURE => {}
+            Some(q) => *q = pair,
+            None => out.push(pair),
+        }
+    }
+    // A wall both in front of one plane and behind another would move
+    // twice; leave such buildings to DACAD's error.
+    if out.iter().any(|p| out.iter().any(|q| q.inner == p.outer)) {
+        return Vec::new();
+    }
+    out
+}
+
 /// [`WarningKind::MergedMaterials`] for one calculated part: neighbouring
 /// walls in line, with equal eave height, overhang and cladding, of
 /// different materials, where the roof has faces of one of them only (the
@@ -292,7 +338,7 @@ pub fn coplanar_error_walls(part: &RoofPart, kind: crate::result::CalcErrorKind)
     }
     parallel_planes(part)
         .into_iter()
-        .filter(|p| p.rise < crate::coplanar::MERGE_TOL && p.rise > -ERROR_WALLS_RISE)
+        .filter(|p| p.rise < MERGE_TOL && p.rise > -ERROR_WALLS_RISE)
         .min_by(|a, b| a.rise.abs().total_cmp(&b.rise.abs()))
         .map(|p| vec![p.outer, p.inner])
         .unwrap_or_default()
