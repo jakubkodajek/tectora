@@ -404,6 +404,31 @@ fn a_front_that_may_be_one_line_or_a_step_is_told() {
     assert!(straighten(&[points(&T_HOUSE)]).doubts.is_empty());
 }
 
+/// The walls of an arc are no walls of the house drawn askew by rounding: a
+/// house of 20 by 10 m whose end is a half circle in 44 walls, each turned by
+/// 4.09 degrees against the last, the first and the middle ones 2.05 degrees
+/// (12.8 mm) off the house. Drawn to millimetres no corner of the arc
+/// between two of its walls moves, and none of the house by more than the
+/// lines of two walls do, `sqrt(2)` times `2 r` each.
+#[test]
+fn the_walls_of_an_arc_stay_as_they_are_drawn() {
+    let mut house = vec![(0.0, 0.0), (20.0, 0.0)];
+    for k in 1..44 {
+        let (s, c) = (-90.0 + 180.0 * f64::from(k) / 44.0).to_radians().sin_cos();
+        house.push((20.0 + 5.0 * c, 5.0 + 5.0 * s));
+    }
+    house.extend([(20.0, 10.0), (0.0, 10.0)]);
+    let on_arc = 2..house.len() - 2;
+    for deg in tenths() {
+        let drawn = turned(&house, deg, 1e-3);
+        for (k, (p, q)) in on_lines(&drawn).iter().zip(&drawn).enumerate() {
+            let went = (*p - *q).len();
+            let most = if on_arc.contains(&k) { 1e-12 } else { 2e-3 };
+            assert!(went <= most, "{deg}: corner {k} went {went}");
+        }
+    }
+}
+
 /// What is on common lines is there: straightened again it stays, also
 /// where a step lies near `DRAWN_EPS`.
 #[test]

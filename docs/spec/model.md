@@ -4079,7 +4079,7 @@ everything after it is exact.
     drawing. Else it is a millimetre drawing (or a finer one, which needs
     no other tolerances) where the walls are within `MM_ALIGNED` of the
     direction of the others but for one in eight, and one, or on a grid but
-    for less than half: those are drawn askew, stay as they are drawn, and
+    for half their length: those are drawn askew, stay as they are drawn, and
     say nothing about the others. On no grid and with more of them it is a
     centimetre drawing.
   - Where neither holds nothing says that the walls are meant along each
@@ -4087,9 +4087,8 @@ everything after it is exact.
 - **One line.** Walls that follow each other in one direction, and then the
   nearest lines of one direction first, are one line while they run nearer
   to each other than `DRAWN_EPS` (`ONE_LINE_STEPS` steps of the grid in a
-  centimetre drawing)
-  and all their corners lie within that and the rounding (`CM_SPREAD`) of
-  each other. A larger difference is a drawn step and stays. Two walls of
+  centimetre drawing) and all their corners lie within that and the rounding
+  (`CM_SPREAD`) of each other. A larger difference is a drawn step and stays. Two walls of
   one building that face each other over a common stretch (a slot, a thin
   piece), or that a wall between them joins (a notch), are never one line,
   and in an exact drawing neither are walls of two buildings that are not
@@ -4158,6 +4157,7 @@ Two walls in one line are not two walls that cross: a corner within
 - Oracle: `crates/tectora-roof/tests/drawn.rs::walls_in_one_line_do_not_cross_by_their_last_digit`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_rounded_outline_is_straightened_alike_wherever_it_lies`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::one_wall_askew_does_not_flatten_the_steps_of_the_others`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::the_walls_of_an_arc_stay_as_they_are_drawn`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_straightened_outline_is_not_straightened_again`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_shallow_notch_does_not_stop_the_other_walls`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::an_outline_of_nonsense_is_left_alone`

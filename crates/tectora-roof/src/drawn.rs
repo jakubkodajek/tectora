@@ -347,15 +347,10 @@ const GRIDS: [Grid; 5] = [
     (1e-4, Rounding::Millimetre),
 ];
 
-/// The most of `n` walls that are fewer than the others.
-fn less_than_half(n: usize) -> usize {
-    n.saturating_sub(1) / 2
-}
-
 /// So many of `n` walls of a frame say nothing about how the others are
 /// drawn: one, and one of every eight. Of two walls none.
 fn few(n: usize) -> usize {
-    (n / 8).max(1).min(less_than_half(n))
+    (n / 8).max(1).min(n.saturating_sub(1) / 2)
 }
 
 /// How coarsely the walls of a frame are drawn, read from how far they lie
@@ -425,6 +420,11 @@ impl Frame {
     }
 }
 
+/// The length of `walls` together.
+fn length(walls: &[(usize, Side)]) -> f64 {
+    walls.iter().map(|(_, s)| s.len).sum()
+}
+
 /// The walls of `drawing` in frames, each begun by the longest wall left.
 /// A wall is in none where nothing says that it is meant along others: it
 /// stays as it is drawn.
@@ -436,7 +436,6 @@ fn frames(drawing: &Drawing) -> Vec<Frame> {
         .filter_map(|(i, s)| s.map(|s| (i, s)))
         .collect();
     left.sort_by(|a, b| b.1.len.total_cmp(&a.1.len));
-    let length = |walls: &[(usize, Side)]| walls.iter().map(|(_, s)| s.len).sum::<f64>();
     let all = length(&left);
     let mut framed = vec![false; drawing.points.len()];
     let mut out = Vec::new();
@@ -499,9 +498,14 @@ fn fitted_direction(
     let to_millimetres = if to_centimetres {
         None
     } else {
-        // On a grid it is known how the walls are drawn, whatever lies askew.
-        let askew = if grid.is_some() { less_than_half } else { few };
-        aligned_direction(drawing, near, askew(near.len()))
+        // On a grid it is known how the walls are drawn, so half of them, by
+        // length, may lie askew; without one all but a few speak for it.
+        let half = length(near) / 2.0;
+        let enough = |with: &[(usize, Side)]| match grid {
+            Some(_) => length(with) >= half,
+            None => with.len() + few(near.len()) >= near.len(),
+        };
+        aligned_direction(drawing, near, enough)
     };
     match to_millimetres {
         Some(u) => (u, Rounding::Millimetre),
@@ -512,18 +516,31 @@ fn fitted_direction(
     }
 }
 
-/// The direction all but `askew` of the walls `near` lie along to
-/// [`MM_ALIGNED`], if any: fitted to those that do.
-fn aligned_direction(drawing: &Drawing, near: &[(usize, Side)], askew: usize) -> Option<V2> {
-    // Of any `askew + 1` walls one is among them, and leads to the others:
-    // it is off by the rounding over its length.
-    near.iter().take(askew + 1).find_map(|&(_, lead)| {
+/// The direction `enough` of the walls `near`, more than half of them by
+/// length or by number, lie along to [`MM_ALIGNED`], if any: fitted to those
+/// that do.
+fn aligned_direction(
+    drawing: &Drawing,
+    near: &[(usize, Side)],
+    enough: impl Fn(&[(usize, Side)]) -> bool,
+) -> Option<V2> {
+    let along = |off: &dyn Fn(&Side) -> bool| -> Vec<(usize, Side)> {
+        near.iter().copied().filter(|(_, s)| off(s)).collect()
+    };
+    // Among the longest walls with half the length, or more walls than say
+    // nothing, is one of them. It leads to the others: it is off by the
+    // rounding over its length.
+    let half = length(near) / 2.0;
+    let mut before = 0.0;
+    let leads = near.iter().enumerate().take_while(|(k, (_, s))| {
+        before += s.len;
+        before - s.len <= half || *k <= few(near.len())
+    });
+    leads.into_iter().find_map(|(_, &(_, lead))| {
         work::tick(near.len());
-        let by_lead = |s: &Side| s.off(lead.dir) <= MM_ALIGNED * (1.0 + s.len / lead.len);
-        let with: Vec<(usize, Side)> = near.iter().copied().filter(|(_, s)| by_lead(s)).collect();
-        let enough = |n: usize| n + askew >= near.len();
-        let u = enough(with.len()).then(|| fitted(drawing, &with, lead.dir))?;
-        enough(near.iter().filter(|(_, s)| s.off(u) <= MM_ALIGNED).count()).then_some(u)
+        let with = along(&|s| s.off(lead.dir) <= MM_ALIGNED * (1.0 + s.len / lead.len));
+        let u = enough(&with).then(|| fitted(drawing, &with, lead.dir))?;
+        enough(&along(&|s| s.off(u) <= MM_ALIGNED)).then_some(u)
     })
 }
 
