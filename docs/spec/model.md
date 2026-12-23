@@ -635,6 +635,7 @@ Every geometric decision of the own core's kernel is made in
 | `ALIGNED_EPS` | 1e-7 | two edges of pieces of one plane lie on one line, when their ends do |
 | `AREA_EPS` | 1e-6 | two areas are one, as a part of the larger or of 1 m²: the checks of what the faces cover (`MODEL-014`) |
 | `FIGURE_EPS` | 1e-4 m | two roofs have the same lines of a kind, by their length together (`MODEL-017`, a recess closed over a lower roof) |
+| `TWICE_EPS` | 1e-6 m² | a roof has no more of its plan roofed twice than another (`MODEL-017`, scope) |
 | `RIDGE_TURN`, `RIDGE_TURN_SLACK` | 5e-2, 1e-6 | the sine of the angle in plan between a wall and a convex line of its plane: below it to both its walls, which do not meet at a corner, the line is a ridge (`MODEL-010`); the slack is for the rounding that differs from pose to pose |
 | `FLAT_RISE`, `FLAT_GRADE` | 5e-3 m, 1e-2 | a line is horizontal for its name (`MODEL-010`): half the centimetre walls are drawn to, and below the grade of any line between two roof planes that are not nearly opposite |
 | `SEAM_EPS` | 1e-4 m | two faces on the two sides of an upright line are one plane (`MODEL-021`); heights and pitches come with four decimals |
@@ -1368,14 +1369,24 @@ wall as taken without its overhang, the roof is refused by name ("the roof
 outside the walls leaves a piece of an overhang without roof"; decided
 2026-12-23, OPEN-008: until then such a roof was given short). The back of a
 recess that the overhangs of its sides close has no eave (`MODEL-002`) and is
-not missed. The
-definition's tentative figure is never given (`OPEN-008` lists where the
-two differ): the definition's construction stops as soon as it knows that it
-leaves the roof undecided, so that no failure of a figure never given stands
-in for the reason. In the second a roof is given only where that
-construction's passes its own checks; where both fail, its refusal is, but
-for an internal contradiction of it, which never takes the place of the name
-the definition's refusal has. Every
+not missed. A second measure tells whether one of two roofs over each other is
+missing (decided 2026-12-23, OPEN-008). The definition's roof is built all the
+same, and its plan roofed twice compared with the sweep's: where it has more, by
+over `TWICE_EPS`, the sweep's roof lacks a roof there. The definition's is then
+the answer if it has every face of the sweep's, each piece wider than
+`DRAWN_EPS`, and leaves no piece of a declared overhang without roof, for the two
+then agree wherever the definition leaves the roof undecided and only the missing
+roof tells them apart. On h/2026/13495 the sweep leaves out the wing's plane
+under the overhang of the house, 0.261382 m² of plan (oracle below). Otherwise
+neither roof is shown right and the roof is refused by name ("one of two roofs
+over each other is missing where an overhang lies over a lower roof"), as
+h/2026/1914 is, whose wing's overhang the sweep leaves out over `0.4 x 0.4` of the
+house's lower roof. Nowhere else is the definition's tentative figure given
+(`OPEN-008` lists where the two differ). Where the definition's roof fails its
+own check there is nothing to compare with, and the roof is refused by that
+failure's name; where both constructions fail, the sweep's refusal is the
+answer, but for an internal contradiction of it, which never takes the place of
+the name the definition's refusal has. Every
 other failure of the definition's (its bound on pieces and rounds, a refusal
 of the walls' roof, that of its own check included, a budget used up, a
 number not finite, an internal contradiction) is named and that construction
@@ -2899,6 +2910,8 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::roof_is_the_definitions_where_it_is_decided_and_the_sweeps_elsewhere`
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_undecided_roof_stops_the_definition_and_both_constructions_are_metered`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_roof_the_sweep_builds_short_of_a_declared_overhang_is_refused_by_name`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_lower_roof_the_sweep_leaves_out_comes_from_the_definition`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_roof_that_lacks_an_overhang_over_a_lower_roof_is_refused_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_stretch_shorter_than_a_millimetre_is_named_alike_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/outside.rs::roofs_in_front_of_a_half_hip_or_an_eave_wall_agree_with_the_oracle`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_roof_above_a_walls_own_plane_is_found_whichever_wall_labels_the_plane`

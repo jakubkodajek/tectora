@@ -214,19 +214,23 @@ wherever that decides it (Fable decision 2026-12-22). These things remain.
 undecided where rule 2 drops a part of a declared overhang (a), where a
 plane is roof outside the walls that its walls do not carry, or ends square
 with a step (b), and where two lines cross in front of a gable (G4). There
-the sweep's roof stays if it is whole, and is refused by name if it leaves
-part of a declared overhang without roof (`MODEL-017`); the definition's
-tentative figure (its construction carried through all the same) is
-evidence only. Of the generated roofs the sweep builds:
+the sweep's roof stays if it is whole; is refused by name if it leaves part
+of a declared overhang without roof; and where it lacks one of two roofs over
+each other gives way to the definition's roof, if that has every face of the
+sweep's, or is refused by name (`MODEL-017`, 2026-12-23). Otherwise the
+definition's tentative figure (its construction carried through all the same)
+is evidence only. Of the generated roofs so undecided:
 
-| roofs | undecided | figures differ | why | largest difference | median |
-| --- | --- | --- | --- | --- | --- |
-| 20,000 houses | 88 | 12 | 8 G4, 4 (b) | 0.595 m² (h/2026/10011) | 0.36 |
-| 54,000 plates | 2,139 | 1,495 | (a) | 7.849 m² (4/1/5469) | 0.68 |
-| 30,000 mixed | 22 | 5 | (b) | 3.811 m² (2/21/3591) | 0.50 |
+| roofs | undecided | refused, bare | a roof missing: definition's | a roof missing: refused | the sweep's | of these the definition has other figures |
+| --- | --- | --- | --- | --- | --- | --- |
+| 20,000 houses | 88 | 1 | 6 | 5 | 76 | 0 |
+| 54,000 plates | 2,139 | 1,107 | 218 | 100 | 714 | 145, up to 6.05 m² (4/3/1027), median 0.28 |
+| 30,000 mixed | 22 | 1 | 0 | 1 | 19 | 2, up to 0.25 m² (2/21/1977) |
 
-The houses are h/2026/1914, 2081, 2640, 4465, 6414, 9751, 10011, 13495,
-14809, 18083, 18512 and 19057. Worked example, the captured roof R2_0170:
+On those 147 the definition has no more plan roofed twice than the sweep. The
+houses are h/2026/2640, 4465, 6414, 13495, 18083 and 18512, whose roof is now
+the definition's (0.03 to 0.57 m² more than the sweep's), and 1914, 9751, 10011,
+14809 and 19057, now refused. Worked example, the captured roof R2_0170:
 over the strip `[2.05, 2.85] x [-0.8, -0.65]` the plane of the lower south
 wall lies under a plane that wraps round the corner in front of it; rule 1
 keeps the strip and rule 2 does not join it to its wall, so the tentative

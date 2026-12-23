@@ -1,7 +1,10 @@
-//! The declared overhangs a finished roof leaves without roof: refused or
-//! named, never passed over in silence (`MODEL-017`, `MODEL-024`).
+//! What a finished roof of the sweeps leaves out of the declared overhangs, a
+//! piece without any roof or one of two roofs over each other: refused, put
+//! right from the definition or named, never passed over in silence
+//! (`MODEL-017`, `MODEL-024`).
 
 use super::*;
+use crate::predicates::TWICE_EPS;
 
 /// What is left of the declared overhang straight in front of the wall `g`
 /// outside the plans `roofed`, as convex pieces.
@@ -71,8 +74,9 @@ fn wide(x: &Poly) -> bool {
 }
 
 /// The lead walls with a piece of their declared overhang, `strip` for the
-/// wall of an index, without roof on `roof` that it does not name yet. A face that cannot be cut into
-/// triangles roofs nothing here: a wall is rather named than passed over.
+/// wall of an index, without roof on `roof` that it does not name yet. A face
+/// that cannot be cut into triangles roofs nothing here: a wall is rather
+/// named than passed over.
 fn bare_walls(groups: &[Group], roof: &Roof, strip: impl Fn(usize) -> Poly) -> Vec<usize> {
     let mut roofed: Vec<Poly> = Vec::new();
     for f in &roof.faces {
@@ -97,13 +101,70 @@ fn bare_walls(groups: &[Group], roof: &Roof, strip: impl Fn(usize) -> Poly) -> V
     bare
 }
 
-/// The sweep's `roof` of a building in the scope of the definition, given
-/// only whole (`MODEL-017`): refused by name where it leaves a piece of a
-/// declared overhang without roof and does not name its wall.
-pub(in crate::roof) fn whole(groups: &[Group], roof: Roof) -> Result<Roof, RoofError> {
-    match bare_walls(groups, &roof, |i| front(&groups[i])).is_empty() {
-        true => Ok(roof),
-        false => Err(RoofError::NotCovered(Refusal::LeftBare)),
+/// The faces of a finished roof as convex pieces: lead wall, plane, plan.
+fn pieces(roof: &Roof) -> Result<Vec<(usize, Plane, Poly)>, RoofError> {
+    let mut out = Vec::new();
+    for f in &roof.faces {
+        if let Some(p) = Part::of(f, 0)? {
+            out.extend(p.convex()?.into_iter().map(|x| (p.wall, p.plane, x)));
+        }
+    }
+    Ok(out)
+}
+
+/// The lead walls of the faces of `full` of which a piece is missing on
+/// `roof`: no face of one plane with it as drawn lies there. What is narrower
+/// than `DRAWN_EPS` is not missed.
+fn missing(full: &Roof, roof: &Roof) -> Result<Vec<usize>, RoofError> {
+    let there = pieces(roof)?;
+    let mut out = Vec::new();
+    for (wall, plane, x) in pieces(full)? {
+        crate::work::tick(there.len());
+        let same: Vec<Poly> = there
+            .iter()
+            .filter(|(_, p, _)| one_as_drawn(p, &plane))
+            .map(|(_, _, y)| y.clone())
+            .collect();
+        if uncovered(x, &same).iter().any(wide) {
+            out.push(wall);
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    Ok(out)
+}
+
+/// Whether `full` roofs more of its plan twice than `roof`, by more than
+/// `TWICE_EPS`: `roof` lacks one of two roofs that lie over each other.
+fn roofs_more_twice(full: &Roof, roof: &Roof) -> bool {
+    full.under_overhangs - roof.under_overhangs > TWICE_EPS
+}
+
+/// The sweep's `roof` of a building in the scope of the definition, where the
+/// definition leaves something undecided, given only whole (`MODEL-017`). It
+/// is refused by name where it leaves a piece of a declared overhang without
+/// roof and does not name its wall. Where it lacks one of two roofs that the
+/// definition has over each other, the definition's roof is the answer if it
+/// has all of the sweep's faces: then the two agree where the definition
+/// leaves it open, and only the missing roof tells them apart. Otherwise the
+/// roof is refused by the name of what it lacks. A definition whose roof fails
+/// cannot be compared with: its failure is the answer.
+pub(in crate::roof) fn whole(
+    groups: &[Group],
+    lead: &[usize],
+    roof: Roof,
+) -> Result<Roof, RoofError> {
+    let short = |r: &Roof| !bare_walls(groups, r, |i| front(&groups[i])).is_empty();
+    if short(&roof) {
+        return Err(RoofError::NotCovered(Refusal::LeftBare));
+    }
+    let full = roof_direct(groups, lead, Doubt::Build)?;
+    if !roofs_more_twice(&full, &roof) || missing(&full, &roof)?.is_empty() {
+        return Ok(roof);
+    }
+    match short(&full) || !missing(&roof, &full)?.is_empty() {
+        true => Err(RoofError::NotCovered(Refusal::LayerMissing)),
+        false => Ok(full),
     }
 }
 

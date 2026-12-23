@@ -25,7 +25,7 @@ pub(super) fn answered_from(walls: &[Wall]) -> Result<Roof, RoofError> {
     let mut roof = if outside::direct_scope(&groups) {
         answer(
             outside::roof_direct(&groups, &lead, outside::Doubt::Refuse),
-            || outside::whole(&groups, roof_from(walls)?),
+            || outside::whole(&groups, &lead, roof_from(walls)?),
         )?
     } else {
         outside::named(&groups, out_of_scope(&groups, &lead, &|| roof_from(walls))?)
@@ -147,9 +147,9 @@ fn same_figures(a: &Roof, b: &Roof) -> bool {
 /// `roof_from`'s roof as [`answered_from`] gives it where it asks for it.
 pub(super) fn swept_whole(walls: &[Wall]) -> Result<Roof, RoofError> {
     let roof = roof_from(walls)?;
-    let (groups, _) = groups(walls)?;
+    let (groups, lead) = groups(walls)?;
     match outside::direct_scope(&groups) {
-        true => outside::whole(&groups, roof),
+        true => outside::whole(&groups, &lead, roof),
         false => Ok(outside::named(&groups, roof)),
     }
 }
