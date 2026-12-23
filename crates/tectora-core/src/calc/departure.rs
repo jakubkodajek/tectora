@@ -4,6 +4,7 @@
 //! (`.claude/rules/core.md`).
 
 use super::Engine;
+pub(crate) use super::alone::{only_part, without_objects};
 use crate::check::{RoofWarning, WarningKind};
 use crate::geom::Point2;
 use crate::model::{Project, RoofPart};
@@ -568,14 +569,6 @@ fn swept(alone: &Project) -> Option<RoofGeometry> {
     finish_departed(alone, part, origin, departed)
 }
 
-/// `project` with only its building `k` (and every dormer, chimney,
-/// opening and window: those beside the building apply to nothing).
-pub(crate) fn only_part(project: &Project, k: usize) -> Project {
-    let mut alone = project.clone();
-    alone.parts = project.parts.get(k).cloned().into_iter().collect();
-    alone
-}
-
 /// `project` with only its building `k` and the dormers whose nearest
 /// building is `k` ([`nearest_part`]), and the job's index of each dormer
 /// kept, in order (audit r24 MATH-2301: a building's own try carries only
@@ -597,16 +590,6 @@ fn dormers_of_the_job(geo: &mut RoofGeometry, ids: &[usize]) {
     for w in geo.warnings.iter_mut() {
         w.dormer = w.dormer.map(|d| ids.get(d).copied().unwrap_or(d));
     }
-}
-
-/// `project` without dormers, chimneys, openings and windows.
-pub(crate) fn without_objects(project: &Project) -> Project {
-    let mut bare = project.clone();
-    bare.dormers.clear();
-    bare.chimneys.clear();
-    bare.roof_openings.clear();
-    bare.windows.clear();
-    bare
 }
 
 /// The lowest x and y of a building's corners, to whole centimetres: the

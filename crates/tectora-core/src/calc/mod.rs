@@ -4,6 +4,7 @@
 //! ([`departure`]), applies the objects (`crate::openings`) and names the
 //! objects a failure is blamed on. The wall area is in [`wall_area`](mod@wall_area).
 
+mod alone;
 pub mod departure;
 pub mod wall_area;
 
@@ -15,8 +16,8 @@ use crate::geom::{Point2, signed_area};
 use crate::model::{Chimney, Project, RoofWindow};
 use crate::planar::{on_or_inside, turns_one_way};
 use crate::result::RoofGeometry;
+pub(crate) use alone::without_objects;
 use departure::generate_roofs;
-pub(crate) use departure::without_objects;
 
 thread_local! {
     /// Roof calculations started on this thread, for [`core_runs`].

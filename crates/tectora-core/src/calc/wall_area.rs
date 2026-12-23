@@ -1,6 +1,7 @@
 //! The wall area of a job (DACAD's `Stena` group).
 
-use super::departure::{depart, only_part, without_objects};
+use super::alone::{only_part, without_objects};
+use super::departure::depart;
 use super::{Engine, cleaned, generate_project, with_tower_shafts};
 use crate::geom::Point2;
 use crate::model::{Project, RoofPart};
