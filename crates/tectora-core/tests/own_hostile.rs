@@ -114,3 +114,27 @@ fn combs_of_hundreds_of_walls_calculate_well_under_the_bound() {
         assert!(used < LIMIT / 10, "{used} steps");
     }
 }
+
+/// The comb of 124 teeth with an overhang of 300 m and every eave 1 cm above
+/// the one before: each overhang comes to every wall, 137,268 pairs, each a
+/// recess that may close over a lower roof (`MODEL-017`). The question
+/// whether it does compares no pair with every other and counts its steps, so
+/// the job ends at a tenth of the bound in about the time that takes
+/// (a second or two unoptimised; comparing them took minutes that no bound
+/// saw, 9 s optimised).
+#[test]
+fn a_comb_with_stepped_eaves_and_overhangs_past_every_wall_stops_at_the_bound() {
+    let mut part = comb(124, 0.0);
+    for (i, e) in part.edges.iter_mut().enumerate() {
+        e.eave_height = 3.0 + 0.01 * i as f64;
+        e.overhang = 300.0;
+    }
+    let mut p = Project::new("stepped comb");
+    p.parts = vec![part];
+    p.check_limits().expect("inside every limit");
+    let start = std::time::Instant::now();
+    let (r, used) = bounded_by(LIMIT / 10, || generate_project_with(&p, Engine::Own));
+    let took = start.elapsed();
+    assert!(r.is_err(), "it calculates within {used} steps");
+    assert!(took < std::time::Duration::from_secs(20), "{took:?}");
+}

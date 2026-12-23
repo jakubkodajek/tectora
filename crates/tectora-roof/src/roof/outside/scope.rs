@@ -2,6 +2,7 @@
 //! (MODEL-017).
 
 use super::*;
+use std::collections::HashSet;
 
 /// Whether the roof is built from the definition (`MODEL-017`,
 /// scope): every wall an eave wall with length whose profile
@@ -29,16 +30,17 @@ pub(in crate::roof) fn out_of_scope(groups: &[Group]) -> Option<&'static str> {
 
 /// Whether a roof is out of [`direct_scope`] only because overhangs close
 /// recesses between walls whose eaves are apart (`MODEL-017`, a recess
-/// closed over a lower roof): the definition builds it where the sweeps
-/// refuse it.
+/// closed over a lower roof): the definition is asked for it before the
+/// sweeps.
 pub(in crate::roof) fn closes_over_a_lower_roof(groups: &[Group]) -> bool {
     if walls_out_of_scope(groups).is_some() {
         return false;
     }
     let met = |reach: f64| {
-        let mut pairs = Vec::new();
+        let mut pairs = HashSet::new();
         any_met(groups, reach, |i, j| {
-            pairs.push((i, j));
+            crate::work::tick(1);
+            pairs.insert((i, j));
             false
         });
         pairs

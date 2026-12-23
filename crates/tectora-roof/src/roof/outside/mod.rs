@@ -86,7 +86,8 @@ pub(super) enum Doubt {
     /// roof is built, so that no failure of a figure that is never given
     /// stands in for the reason.
     Refuse,
-    /// Build it all the same (for tests).
+    /// Build it all the same: figures to compare a roof of the sweeps with,
+    /// never given themselves.
     Build,
 }
 
