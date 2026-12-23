@@ -2379,7 +2379,17 @@ point that two faces lie over (an overhang over a lower roof: roof
 twice), at a point on the edge of a face, of a wall that a parallel plane
 of another pitch takes over (`MODEL-008`), of a wall with priority or a
 lean, of a wall taken without its overhang, nor of the back of a recess
-the overhangs close and its sides (`MODEL-002`). It is asked of a wall
+the overhangs close and its sides (`MODEL-002`). Nor is it asked where
+the wall's plane ends on a gable's upright face before it gets to the wall
+line: from an inside corner of the two the gable stays on its line while
+the eave moves in (`MODEL-003`, `MODEL-005`), and where a corner is drawn
+1 cm beside the line of a gable and an eave, the face goes on at a flat
+angle through the eave's strip; the wall's plane is the sliver in front of
+it, and behind it another plane rightly comes down to the wall line. The
+sample is left out only where that sliver, a face of the wall itself, is
+there (2026-12-22, item "gable in line with an eave": the house `7.5 x
+12.2` of the oracle with the corner 6 mm to 30 cm out was refused;
+2 mm out is in line, `MODEL-026`). It is asked of a wall
 without a face of its own as of any other: a passed wall's eave line is
 no side of the outline, so nothing is asked of it there, and where its
 eave line is a side the argument holds whatever plane came to lie
@@ -2593,6 +2603,8 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_strip_on_a_carried_stretch_shorter_than_drawn_is_not_roofed_from_the_definition`
 - Oracle: `crates/tectora-roof/tests/outside.rs::wraps_past_a_corner_from_the_definition_agree_with_the_oracle`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_valley_across_a_joint_of_a_run_from_the_definition_is_kept_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/outside.rs::an_eave_that_ends_on_the_gable_beside_it_is_no_breach`
+- Oracle: `crates/tectora-core/tests/check_cases.rs::a_gable_drawn_beside_an_eave_line_is_built_as_drawn`
 
 ### MODEL-018 Several buildings are one roof
 

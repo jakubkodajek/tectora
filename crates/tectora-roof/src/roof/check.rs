@@ -293,6 +293,9 @@ pub(super) fn above_its_wall_line(
             if !high {
                 continue;
             }
+            if ends_on_a_gable(groups, roof, g, [on - n * w.overhang, p]) {
+                continue;
+            }
             if !passed && !on_a_side(on - n * w.overhang, near_sides.get_or_init(find_sides)) {
                 continue;
             }
@@ -320,6 +323,32 @@ pub(super) fn above_its_wall_line(
         }
     }
     fails
+}
+
+/// Whether the plane of the wall `g` ends on the upright face of a gable
+/// beside it on the way from the point `eave` of its eave line to the point
+/// `on` straight behind it: from an inside corner a gable's face goes on
+/// along its eave line (`MODEL-003`, `MODEL-005`), and where that line runs
+/// across the wall's strip the wall's plane lies in front of the face and
+/// never gets to `on` (`MODEL-017`).
+fn ends_on_a_gable(groups: &[Group], roof: &Roof, g: usize, [eave, on]: [V2; 2]) -> bool {
+    let (m, w) = (groups.len(), &groups[g]);
+    let own = roof.lead.get(w.lead).copied().unwrap_or(w.lead);
+    let ends = |gable: &Group, turn: f64| {
+        let past = |p: V2| gable.u.left().dot(p - gable.a) + gable.overhang;
+        let (from, to) = (past(eave), past(on));
+        if gable.point || !gable.profile.knots().is_empty() || turn > -PARALLEL_EPS {
+            return false;
+        }
+        if from.signum() == to.signum() || from.abs().min(to.abs()) <= POINT_EPS {
+            return false;
+        }
+        let before = eave + (on - eave) * (from / (from - to) / 2.0);
+        crate::work::tick(roof.faces.len());
+        (roof.faces.iter()).any(|f| f.wall == own && over_plan(&f.polygon, before))
+    };
+    let (before, after) = (&groups[(g + m - 1) % m], &groups[(g + 1) % m]);
+    ends(before, before.u.cross(w.u)) || ends(after, w.u.cross(after.u))
 }
 
 /// The self-check (MODEL-014): every number finite, every plane with a

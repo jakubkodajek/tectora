@@ -4186,3 +4186,42 @@ fn roofs_in_front_of_a_half_hip_or_an_eave_wall_agree_with_the_oracle() {
         );
     }
 }
+
+/// A house of 7.5 by 12.2 m, eaves 3 m, 40 degrees, overhang 0.5 m, its west
+/// side a gable stub of 1.2 m and an eave whose common corner is drawn `d`
+/// beside their line. The stub's upright face goes on along its eave line
+/// from there, across the west eave's strip, and the eave's plane is the
+/// sliver in front of it: no face stands above a wall's own plane that is
+/// not cut off from it (MODEL-017). Every plane has one pitch and covers the
+/// eave outline once, so the area is the outline's over the cosine; the
+/// eaves are its sides but the stub's.
+#[test]
+fn an_eave_that_ends_on_the_gable_beside_it_is_no_breach() {
+    for d in [0.006, 0.01, 0.03, 0.1, 0.3] {
+        let pts = [(0.0, 0.0), (7.5, 0.0), (7.5, 12.2), (0.0, 12.2), (d, 11.0)];
+        let e = (eave(40.0, 3.0), 0.5);
+        let defs = [e.clone(), e.clone(), e.clone(), (gable(), 0.5), e];
+        let r = build(&pts, &defs).unwrap_or_else(|e| panic!("{d}: {e:?}"));
+        // The eave outline moves each wall out by 0.5; at a corner turning
+        // by `t` its sides gain `0.5 tan(t / 2)` each, and the area half of
+        // the overhang times both.
+        let (stub, west) = ((d / 1.2f64).atan(), (d / 11.0f64).atan());
+        let gain = |t: f64| 0.5 * (t / 2.0).tan();
+        let quarter = std::f64::consts::FRAC_PI_2;
+        let (g3, g4, g0) = (
+            gain(quarter + stub),
+            gain(-stub - west),
+            gain(quarter + west),
+        );
+        let walls = 7.5 * 12.2 - d * 12.2 / 2.0;
+        let length = 7.5 + 12.2 + 7.5 + d.hypot(1.2) + d.hypot(11.0);
+        let plan = walls + 0.5 * length + 0.5 * (2.0 * 0.5 + g3 + g4 + g0);
+        let mut c = Case::new(format!("corner {d} out"));
+        c.eq("area", r.area(), plan / cos(40.0));
+        let eaves = 7.5 + 12.2 + 7.5 + d.hypot(11.0) + 2.0 * (0.5 + 0.5) + g3 + g4 + 2.0 * g0;
+        c.len(&r, tectora_roof::LineKind::Eave, eaves);
+        let mut report = Report::default();
+        report.add(c);
+        report.finish("an eave that ends on the gable beside it");
+    }
+}

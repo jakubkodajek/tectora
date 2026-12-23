@@ -1404,11 +1404,32 @@ fn gable_beside_eave(gable_pitch: f64) -> Project {
 /// and no warning (MODEL-008). Every plane has one pitch, so its area is the
 /// eave outline's, `plan` m2, over the pitch's cosine.
 fn has_its_roof(p: &Project, plan: f64, pitch: f64) {
+    has_its_roof_within(p, plan, pitch, 1e-6);
+}
+
+fn has_its_roof_within(p: &Project, plan: f64, pitch: f64, tolerance: f64) {
     let geos = generate_project(p);
     assert!(geos[0].error.is_none(), "{:?}", geos[0].error);
     assert_eq!(kinds(p), []);
     let want = plan / support::cos(pitch);
-    assert!((area(p) - want).abs() < 1e-6, "{} {want}", area(p));
+    assert!((area(p) - want).abs() < tolerance, "{} {want}", area(p));
+}
+
+/// The plan of the eave outline (0.5 m overhang all round) of the reported
+/// building with the corner of its gable stub and its eave `d` m inside the
+/// line of the two (`gable_beside_eave_off`): the walls' plan, the overhang
+/// times their length, and at each corner the overhang squared times the
+/// tangent of half the turn. The corners turn by 90 degrees twice, by 90
+/// degrees and the skew of the stub, by 90 degrees and the skew of the
+/// eave, and back by the two skews at the corner itself.
+fn plan_with_a_corner_off(d: f64) -> f64 {
+    let (stub, eave) = ((d / 1.2).atan(), (d / 11.0).atan());
+    let half = |turn: f64| (turn / 2.0).tan();
+    let quarter = std::f64::consts::FRAC_PI_2;
+    let walls = 7.5 * 12.2 - d * 12.2 / 2.0;
+    let length = 7.5 + 12.2 + 7.5 + d.hypot(1.2) + d.hypot(11.0);
+    let corners = 2.0 + half(quarter + stub) + half(quarter + eave) - half(stub + eave);
+    walls + 0.5 * length + 0.25 * corners
 }
 
 #[test]
@@ -1496,6 +1517,10 @@ fn walls_a_tenth_of_a_degree_apart_are_in_line() {
     // MATH-001: the core still merges the planes' walls as one line and
     // stops; the warning has to name them as it does for 0°.
     let p = gable_beside_eave_off(0.002);
+    if own() {
+        // Rounding, no step (`DRAWN_EPS`): the roof of the walls in line.
+        return has_its_roof(&p, 8.5 * 13.2, 40.0);
+    }
     let geos = generate_project(&p);
     assert!(geos[0].error.is_some(), "{:?}", geos[0].warnings);
     assert_eq!(gable_in_line_of(&p, 0), Some(vec![3, 4]));
@@ -1506,6 +1531,19 @@ fn walls_half_a_degree_apart_are_in_line() {
     // MATH-001: 1 cm across a 1.2 m stub is 0.48°, inside the core's
     // tolerance (normalised directions within 0.01).
     let p = with_neighbour(gable_beside_eave_off(0.01));
+    if own() {
+        // A step as drawn (more than `DRAWN_EPS`), and the neighbour's roof
+        // from the building's east eave line x = 18 to its own gable's at
+        // 25.5, 9 m deep. Twice (MODEL-018, an overhang over another roof):
+        // the neighbour's gable overhang, x 17 to 17.5, where its roof
+        // (`y - 3.5`, `12.5 - y` over the eave) is above the building's east
+        // plane (`18 - x`), 0.5 x 9 less a triangle strip of 0.375 at each
+        // end; and its front overhang over the corner of the building's,
+        // half of 0.5 x 0.5.
+        let twice = 0.5 * 9.0 - 2.0 * 0.375 + 0.125;
+        let plan = plan_with_a_corner_off(0.01) + 7.5 * 9.0 + twice;
+        return has_its_roof(&p, plan, 40.0);
+    }
     let geos = generate_project(&p);
     assert!(geos[0].error.is_some(), "{:?}", geos[0].warnings);
     assert_eq!(gable_in_line_of(&p, 0), Some(vec![3, 4]));
@@ -1516,6 +1554,20 @@ fn walls_one_and_a_half_degrees_apart_are_not_in_line() {
     // 3 cm across the 1.2 m stub (1.4°): outside the core's tolerance.
     let p = gable_beside_eave_off(0.03);
     assert!(tectora_core::check::gable_in_line(&p.parts[0]).is_none());
+}
+
+/// MODEL-017, MODEL-026: by the own core a step between the gable stub and
+/// the eave is built as it is drawn, from 6 mm on. The stub's upright face
+/// goes on along its line from the corner and the eave's plane ends on it,
+/// so nothing rises above a wall's own plane; every plane has one pitch and
+/// the roof covers the eave outline once.
+#[test]
+fn a_gable_drawn_beside_an_eave_line_is_built_as_drawn() {
+    support::by_engine(tectora_core::calc::Engine::Own, || {
+        for d in [0.006, 0.01, 0.03, 0.1, 0.3] {
+            has_its_roof(&gable_beside_eave_off(d), plan_with_a_corner_off(d), 40.0);
+        }
+    });
 }
 
 #[test]
@@ -1539,6 +1591,12 @@ fn a_rotated_outline_rounded_to_millimetres_is_in_line() {
             .map(|&(x, y, pitch)| edge(mm(x * c - y * s), mm(x * s + y * c), pitch, 3.0, 0.5))
             .collect(),
     });
+    if own() {
+        // As the outline was meant (MODEL-026), within what rounding does to
+        // its eave outline, 42 m long and off by up to 0.71 mm (MODEL-012).
+        let within = 42.0 * 0.5e-3 * 2f64.sqrt() / support::cos(40.0);
+        return has_its_roof_within(&p, 8.5 * 12.5, 40.0, within);
+    }
     let geos = generate_project(&p);
     assert!(geos[0].error.is_some(), "{:?}", geos[0].warnings);
     assert_eq!(gable_in_line_of(&p, 0), Some(vec![3, 4]));
@@ -1763,18 +1821,6 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
         "retries_skipped_is_a_warning_not_a_notice",
         "the port path's retry budget (DEP-005); goes with the port",
     ),
-    (
-        "walls_a_tenth_of_a_degree_apart_are_in_line",
-        "open: the own core refuses the building with its corner 2 mm out of line (NotCovered, Overhang: the roof is above a wall's own plane over its wall line), where it gives 146.467 m2 in line, and no warning names the walls",
-    ),
-    (
-        "walls_half_a_degree_apart_are_in_line",
-        "open, as above: refused 1 cm out of line, beside a neighbour that keeps its roof; 3 cm out of line refused too",
-    ),
-    (
-        "a_rotated_outline_rounded_to_millimetres_is_in_line",
-        "open, as above: the outline turned 71 degrees and rounded to millimetres is refused; in line it is 8.5 x 12.5 m at 40 degrees, 138.70 m2",
-    ),
 ];
 
 // The tests of this file once more by Tectora's own core
@@ -1804,6 +1850,10 @@ by_the_own_core!(
     the_pair_across_the_end_of_the_wall_list_is_named,
     a_calculated_roof_with_a_gable_in_line_is_not_warned,
     faces_that_do_not_close_beside_a_gable_in_line_name_the_walls,
+    walls_a_tenth_of_a_degree_apart_are_in_line,
+    walls_half_a_degree_apart_are_in_line,
+    a_rotated_outline_rounded_to_millimetres_is_in_line,
+    a_gable_drawn_beside_an_eave_line_is_built_as_drawn,
     ;
     calculates_no_own_roof:
     a_bow_tie_is_refused_and_the_same_corners_in_order_are_accepted = super::manual_face_crossing::a_bow_tie_is_refused_and_the_same_corners_in_order_are_accepted,
