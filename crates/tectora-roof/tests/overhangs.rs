@@ -7355,6 +7355,13 @@ fn a_lower_walls_own_strip_lies_under_the_overhang_that_passes_it_in_every_pose(
 /// (-1.5, 5.5)` (eave 5.25 over its 5); a roof chosen for its plan roofed
 /// twice is asked the bound of its own plane over its wall line for such
 /// a wall too.
+///
+/// `roof()` refuses the plate: the sweep has 1.20375 m² roofed twice, the
+/// definition 1.77375 (`MODEL-017`). In the notch the wall `(2, 0)-(2, 0.4)`,
+/// eave 4.5 and overhang 1.5, runs under the overhang 0.4 of the back, eave
+/// 5.6: both planes are roof over the triangle `(2, 0.4) (2, -0.4) (2.8,
+/// -0.4)`, 0.32 m², where the sweep has only the upper one. The definition's
+/// roof is not shown right either: it leaves a piece of an overhang bare.
 #[test]
 fn a_wall_does_not_stand_back_for_a_short_wall_whose_plane_it_would_cover_in_every_pose() {
     let pts = [
@@ -7380,7 +7387,17 @@ fn a_wall_does_not_stand_back_for_a_short_wall_whose_plane_it_would_cover_in_eve
     let over = [
         0.4, 1.0, 1.5, 0.4, 0.4, 0.75, 3.0, 0.4, 0.5, 0.4, 1.5, 0.0, 0.5, 1.0, 0.75, 0.0, 0.5, 1.0,
     ];
-    for (pose, r, g, _) in every_pose(&pts, &over) {
+    let defs: Vec<_> = over.iter().map(|&o| (eave(45.0, 6.0 - o), o)).collect();
+    let why =
+        "one of two roofs over each other is missing where an overhang lies over a lower roof";
+    for (pose, r, _, _) in every_pose(&pts, &over) {
+        match r {
+            Err(tectora_roof::RoofError::NotCovered(x)) if x.text() == why => {}
+            other => panic!("{pose}: {:?}", other.map(|r| r.area())),
+        }
+    }
+    let sweep = |ws: &[tectora_roof::Wall]| roof_with(ws, Path::Sweep);
+    for (pose, r, g, _) in every_pose_by(&pts, &defs, &sweep) {
         let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
         let (px, py) = g(0.028, 5.582);
         let z = height_at(&r, px, py);
