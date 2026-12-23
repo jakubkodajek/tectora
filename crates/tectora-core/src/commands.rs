@@ -1418,6 +1418,7 @@ mod tests {
         let mut p = Project::new("N");
         let part = |x0: f64, x1: f64, pitch: f64, overhang: f64| crate::model::RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: "N".into(),
             edges: [(x0, 0.0), (x1, 0.0), (x1, 8.0), (x0, 8.0)]
                 .iter()

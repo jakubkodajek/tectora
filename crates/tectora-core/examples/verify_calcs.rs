@@ -892,6 +892,7 @@ fn random_project(seed: u64) -> Project {
     }
     let mut part = RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges,
     };
@@ -913,6 +914,7 @@ fn random_project(seed: u64) -> Project {
         }
         p.parts.push(RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: "B".into(),
             edges: e2,
         });

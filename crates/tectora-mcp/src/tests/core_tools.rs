@@ -1983,6 +1983,7 @@ fn set_outline_repairs_a_part_without_edges() {
     let mut p = Project::new("Empty");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges: Vec::new(),
     });

@@ -1746,6 +1746,7 @@ fn dormers_have_their_closed_form_area() {
     };
     house.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges: vec![
             w(0.0, 0.0, 38.0),

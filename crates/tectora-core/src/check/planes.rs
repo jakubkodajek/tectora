@@ -142,10 +142,16 @@ pub fn plane_over_wall(part: &RoofPart, geo: &RoofGeometry) -> Vec<RoofWarning> 
         .collect()
 }
 
-/// A house wall is longer than the wing in front of it by more than this, m:
-/// drawn to millimetres two equal walls are up to 2.9 mm longer or shorter
-/// than each other (`MODEL-027`).
+/// A house wall is longer than the wing in front of it by more than this in
+/// any drawing, m: half the centimetre walls are drawn to (`DRAWN_EPS`).
 const LONGER_BY: f64 = 5e-3;
+/// A house wall is longer than the wing in front of it by more than this, m,
+/// in a building whose corners are rounded to `step`: rounding moves a corner
+/// by up to `√2/2` steps, so two equal walls come out up to `2·√2` steps
+/// longer or shorter than each other (`MODEL-027`).
+fn longer_by(step: f64) -> f64 {
+    (2.0 * std::f64::consts::SQRT_2 * step).max(LONGER_BY)
+}
 /// Two rises, or two depths of a face behind an eave, are one within this, m:
 /// the last digits of a turned building do not choose between two walls.
 pub(crate) const SAME_FIGURE: f64 = 1e-6;
@@ -189,7 +195,7 @@ pub fn wing_planes(part: &RoofPart) -> Vec<ParallelPlanes> {
                         && collinear(part, k, p.inner))
             };
             let behind: f64 = (0..n).filter(|&k| same_line(k)).map(wall_len).sum();
-            gable_beside && wall_len(p.outer) < behind - LONGER_BY
+            gable_beside && wall_len(p.outer) < behind - longer_by(part.drawn_to)
         })
         .collect();
     wings.sort_by_key(|p| (p.outer, (p.inner + n - p.outer) % n));

@@ -33,6 +33,7 @@ fn one_building(edges: Vec<tectora_core::EdgeDef>) -> Project {
     let mut p = Project::new("consistency");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges,
     });

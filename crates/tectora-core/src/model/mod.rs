@@ -379,6 +379,12 @@ pub struct RoofPart {
     /// editor showed it then ([`RoofPart::building_height`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub height: Option<f64>,
+    /// The step the walls' corners were found to be rounded to when the own
+    /// core put them on common lines, m (`MODEL-026`): lengths of walls say
+    /// no more than that. Set for one calculation, never saved; 0 where the
+    /// walls are taken as they are drawn.
+    #[serde(skip)]
+    pub drawn_to: f64,
 }
 
 impl RoofPart {
@@ -388,6 +394,7 @@ impl RoofPart {
             name: name.into(),
             edges,
             height: None,
+            drawn_to: 0.0,
         }
     }
 
@@ -889,6 +896,7 @@ mod tests {
         let mut e = crate::edit::plain_edge(Point2::new(0.0, 0.0), 40.0, 3.0, 0.5);
         p.parts.push(RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: "A".into(),
             edges: vec![e.clone(); 3],
         });

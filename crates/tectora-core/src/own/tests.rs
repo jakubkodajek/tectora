@@ -266,6 +266,7 @@ fn a_hole_without_area_is_no_hole_of_the_footprint() {
 fn part(overhangs: &[f64]) -> RoofPart {
     RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges: overhangs
             .iter()

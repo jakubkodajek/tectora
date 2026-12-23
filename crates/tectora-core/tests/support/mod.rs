@@ -39,6 +39,7 @@ pub fn project(edges: Vec<EdgeDef>) -> Project {
     let mut p = Project::new("analytic");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges,
     });

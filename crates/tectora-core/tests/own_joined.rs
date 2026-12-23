@@ -302,6 +302,7 @@ fn a_gutter_millimetres_beside_a_rear_abutment_is_one_line() {
         let mut p = tectora_core::Project::new("side by side");
         let part = |name: &str, edges| RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: name.into(),
             edges,
         };
@@ -366,6 +367,7 @@ fn a_plane_two_walls_in_line_share_names_each_face_by_its_own_wall() {
     let mut p = tectora_core::Project::new("notch");
     p.parts.push(tectora_core::RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges: vec![
             edge(0.0, 0.0, 30.0, 3.0, 0.0),

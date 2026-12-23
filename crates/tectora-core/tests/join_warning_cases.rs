@@ -266,6 +266,7 @@ fn a_cross_gable_drawn_as_two_buildings_hides_no_roof() {
 fn no_more_roof_is_said_hidden_than_the_building_counts() {
     let walls = |name: &str, pts: [(f64, f64, f64, f64, f64); 4]| RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: name.into(),
         edges: pts
             .iter()

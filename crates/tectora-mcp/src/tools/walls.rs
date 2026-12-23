@@ -248,6 +248,7 @@ impl Server {
         let mut part = RoofPart {
             // A new outline keeps the building's height (review ARCH-001).
             height: old.height,
+            drawn_to: 0.0,
             name: old.name,
             edges,
         };
@@ -512,6 +513,7 @@ impl Server {
             );
             RoofPart {
                 height: None,
+                drawn_to: 0.0,
                 name: String::new(),
                 edges: pts
                     .into_iter()

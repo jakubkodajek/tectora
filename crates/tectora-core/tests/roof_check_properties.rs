@@ -72,6 +72,7 @@ fn part() -> impl Strategy<Value = RoofPart> {
             let corners = [(x0, y0), (x0 + w, y0), (x0 + w, y0 + d), (x0, y0 + d)];
             RoofPart {
                 height: None,
+                drawn_to: 0.0,
                 name: "P".into(),
                 edges: corners
                     .iter()

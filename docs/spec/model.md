@@ -4129,7 +4129,9 @@ everything after it is exact.
   kernel tells the directions of two walls apart. A dormer that names its wall by the wall's corners
   follows them. The calculation does this once, before anything else looks
   at the walls, in one place (`tectora_core::own::straighten`). What has been
-  straightened is an exact drawing and is not straightened again.
+  straightened is an exact drawing and is not straightened again. The step a
+  building was found to be drawn to goes with it, for what still depends on
+  it (`MODEL-027`).
 - **Its cost.** Every step is metered in the work bound of the calculation
   (`INP-004`): about 3,000 steps for a house of 8 walls turned and rounded,
   1.8 million for a comb of 2,000 walls, and no more than eight for each pair
@@ -4228,7 +4230,7 @@ Two walls in one line are not two walls that cross: a corner within
 
 A wing without a ridge of its own (its front wall stands between two gables
 and in front of a house wall of one direction and one pitch that is longer
-by more than `DRAWN_EPS`, its pieces in one line taken together) whose
+than rounding makes it, its pieces in one line taken together) whose
 plane is less than `coplanar::MERGE_TOL` (10 cm, measured upright) above or
 below the house's is meant in the house's plane: a roof step of 3 cm is
 nobody's intention. The front wall's eave is moved by that difference
@@ -4240,11 +4242,12 @@ in one line the first after the front wall, counter-clockwise round the
 building), its value the difference, whatever its size. From 10 cm on the wing is built as drawn.
 
 Two pieces of a stepped front that are equally long as meant are no wing and
-house wall. Drawn to millimetres in a turned house they come out up to
-2.9 mm longer than each other, which `DRAWN_EPS` covers; drawn to
-centimetres up to 2.9 cm, which it does not: a T house whose front is 3 cm
-back on one side has the notice in 109 of 900 such turns (open; the area
-moves by less than the rounding moves it).
+house wall. Rounding to a grid `g` moves each of their four ends by up to
+`g·√2/2`, so one comes out up to `2·√2·g` longer than the other: 2.8 mm drawn
+to millimetres, 2.8 cm to centimetres. So the house wall is longer than the
+wing when it is so by more than that, `g` being the step the straightening
+found the building drawn to (`MODEL-026`; none for walls drawn exactly), and
+never by less than `DRAWN_EPS`.
 
 It is the port's departure for the same walls (`DEP-003`, `coplanar.rs`),
 with one test of which walls it is about (`coplanar::pairs`), one threshold
@@ -4262,5 +4265,6 @@ should be one plane is open (`OPEN-008`, planes a few cm apart).
 - Oracle: `crates/tectora-core/tests/roof_cases.rs::a_wing_a_few_centimetres_under_the_house_plane_is_never_a_lean_to`
 - Oracle: `crates/tectora-core/tests/departure_cases.rs::a_stepped_roof_is_merged_wherever_the_building_stands`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_front_as_long_as_the_one_behind_it_is_no_wing_in_any_turn`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::only_a_wall_longer_than_rounding_makes_it_is_a_house_wall`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_wing_in_the_house_plane_names_the_same_house_wall_in_every_pose`
 - Oracle: `crates/tectora-core/tests/departure_cases.rs::a_low_wing_and_a_wing_in_the_house_plane_keep_the_error_or_are_sound`

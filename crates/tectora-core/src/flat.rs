@@ -178,6 +178,7 @@ mod tests {
         p.flat_roof = true;
         p.parts.push(RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: "L".into(),
             edges: vec![
                 wall(0.0, 0.0, 3.0, 0.5),

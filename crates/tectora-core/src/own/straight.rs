@@ -56,7 +56,9 @@ impl Straightened<'_> {
 }
 
 /// `project` with the outlines its rounded walls stand for, itself where
-/// they are drawn exactly. A dormer that names a wall by its two corners
+/// they are drawn exactly, and each building with the step it is drawn to
+/// ([`crate::model::RoofPart::drawn_to`]).
+/// A dormer that names a wall by its two corners
 /// names it where it has gone.
 ///
 /// Every step is counted in the work bound of the running calculation, as
@@ -80,6 +82,11 @@ fn on_common_lines(project: &Project) -> Straightened<'_> {
             walls: d.walls.map(|(ring, wall)| (group[ring], wall)),
             gap: d.gap,
         }));
+        for (&k, &step) in group.iter().zip(&found.steps) {
+            if step > 0.0 {
+                out.to_mut().parts[k].drawn_to = step;
+            }
+        }
         let Some(straight) = found.outlines else {
             continue;
         };

@@ -177,6 +177,7 @@ impl WallList {
                     k += 1;
                     let mut part = RoofPart {
                         height: None,
+                        drawn_to: 0.0,
                         name: format!("Part {group}{suffix}"),
                         edges,
                     };

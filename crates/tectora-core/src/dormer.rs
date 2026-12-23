@@ -279,6 +279,7 @@ fn footprint(d: &Dormer, reach: f64) -> Option<(RoofPart, usize)> {
     });
     let mut part = RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "dormer".into(),
         edges,
     };

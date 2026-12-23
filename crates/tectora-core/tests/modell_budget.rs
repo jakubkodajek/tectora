@@ -15,6 +15,7 @@ use support::own;
 fn part(name: &str, corners: &[(f64, f64)]) -> RoofPart {
     RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: name.into(),
         edges: corners
             .iter()

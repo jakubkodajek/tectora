@@ -874,6 +874,7 @@ pub fn face_to_part(
     }
     let mut part = crate::model::RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: name.to_string(),
         edges: face
             .points

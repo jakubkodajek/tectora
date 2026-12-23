@@ -578,6 +578,37 @@ fn a_front_as_long_as_the_one_behind_it_is_no_wing_in_any_turn() {
     });
 }
 
+/// The same drawn to centimetres, 2 or 3 cm back: rounding makes one piece
+/// up to `2 sqrt(2)` cm longer than the other, which is no longer house wall.
+/// Where the piece behind is 10 cm longer as meant it is one in every turn,
+/// and the piece in front is put into its plane.
+#[test]
+fn only_a_wall_longer_than_rounding_makes_it_is_a_house_wall() {
+    by_engine(Engine::Own, || {
+        for back in [0.02, 0.03] {
+            for longer in [0.0, 0.1] {
+                let mut house = jakub_t(2.0);
+                for k in [2, 3] {
+                    house.parts[0].edges[k].start.y += back;
+                }
+                for k in [3, 4] {
+                    house.parts[0].edges[k].start.x += longer;
+                }
+                for deg in (1..TURNS).map(|k| f64::from(k) / 10.0) {
+                    let roof = calc(&on_the_grid(&house, deg, 100.0));
+                    let (kinds, near) = notices(&roof);
+                    let what = format!("{back} back, {longer} longer, {deg}");
+                    // Taken for one line, and said so, there is no step.
+                    let one_line = near > 0 && kinds.is_empty();
+                    let merged = kinds.contains(&WarningKind::MergedPlanes);
+                    assert!(merged == (longer > 0.0) || one_line, "{what}: {kinds:?}");
+                    assert!(merged || kinds.is_empty(), "{what}: {kinds:?}");
+                }
+            }
+        }
+    });
+}
+
 /// The notice of a wing in the house's plane (MODEL-027) names the front
 /// wall and the house wall that comes first after it, counter-clockwise: the
 /// one to the right of the wing seen from outside, by whatever corner the
