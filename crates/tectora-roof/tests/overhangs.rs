@@ -436,8 +436,8 @@ fn a_lower_roof_runs_under_the_verge_at_a_step_in_the_eaves() {
 /// 0.5, every other wall a 30° eave at 3. The roof of the others closes at
 /// `3 + 5·tan 30° = 5.89`, below that eave: wall 2 never has a plane
 /// (`MODEL-017`, an overhang whose own plane is no roof; Fable decision
-/// 2026-12-22, OPEN-008). Behind it stand two planes. The south plane `3 + (y
-/// + 0.5)·t` rises to the wall on `x` 4 to 6 and ends on it: beyond the wall
+/// 2026-12-22, OPEN-008). Behind it stand two planes. The south plane `3 + (y +
+/// 0.5)·t` rises to the wall on `x` 4 to 6 and ends on it: beyond the wall
 /// it would end in a free top edge. The east plane `3 + (10.5 - x)·t` passes
 /// along the wall on `x` 6 to 10, from the hip `x + y = 10`, and goes on over
 /// the strip there, square from `x = 6`, and round the corner: `[6, 10.5] x
