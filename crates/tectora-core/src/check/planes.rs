@@ -186,6 +186,11 @@ pub fn wing_planes(part: &RoofPart) -> Vec<ParallelPlanes> {
             let gable_beside = [p.outer + n - 1, p.outer + 1]
                 .iter()
                 .all(|&k| part.edges[k % n].is_gable());
+            // Before the walls behind are looked for: every pair of a comb's
+            // teeth is parallel, and few walls stand between gables.
+            if !gable_beside {
+                return false;
+            }
             let same_line = |k: usize| {
                 let (ek, ei) = (&part.edges[k], &part.edges[p.inner]);
                 k == p.inner
@@ -195,7 +200,7 @@ pub fn wing_planes(part: &RoofPart) -> Vec<ParallelPlanes> {
                         && collinear(part, k, p.inner))
             };
             let behind: f64 = (0..n).filter(|&k| same_line(k)).map(wall_len).sum();
-            gable_beside && wall_len(p.outer) < behind - longer_by(part.drawn_to)
+            wall_len(p.outer) < behind - longer_by(part.drawn_to)
         })
         .collect();
     wings.sort_by_key(|p| (p.outer, (p.inner + n - p.outer) % n));
