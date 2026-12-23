@@ -29,6 +29,10 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
         "DACAD's refusal of a chimney that is not convex (`dacad_convex`); the own core cuts it out (MODEL-019). Goes with the port",
     ),
     (
+        "store::tests::summary::a_slow_job_is_over_the_work_bound_by_both_cores",
+        "names both cores itself, so a second run is the same run",
+    ),
+    (
         "store::tests::summary::the_listing_marks_a_roof_the_core_refused_as_not_calculated",
         "the job is refused by the port only (a chimney that is not convex); the_listing_marks_a_roof_no_core_gives_by_both_cores has one both refuse",
     ),
