@@ -7762,6 +7762,69 @@ fn a_plane_past_another_walls_line_is_not_carried_on_in_any_pose() {
     );
 }
 
+/// MODEL-008, MODEL-004: a roof in which a lower roof runs in through a wall
+/// that still stands upright is refused by name (math review own-core-87,
+/// MATH-003; generated roof 3/22/2685, until then 118.175 m²). In the north side
+/// `y = 8` of the house stand a bay `[6.5, 7.5] x [8, 8.4]`, whose front has 30
+/// degrees from an eave at 3.006, a wall of 0.25 m with 45 degrees from 3.006
+/// and, `x` in `[7.75, 8]`, one of 60 degrees from an eave at 3.5 on `y = 8.5`.
+///
+/// By hand: that last wall stands upright on `y = 8` up to
+/// `3.5 + 0.5 tan 60 = 4.366`. The bay front's plane is there at
+/// `3.006 + 0.9 tan 30 = 3.526`, 0.84 m below. It ends the plane of the 0.25 m
+/// wall where the two are level, `8 - y = 0.9 tan 30 / (1 - tan 30) = 1.2294`,
+/// z = 4.235, and stops there on the line `x = 7.75`, on which the last wall's
+/// roof stands higher still. The sweeps gave it on out to `x = 8.063`.
+#[test]
+fn a_lower_roof_through_an_upright_wall_is_refused_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (2.0, 0.75),
+        (4.0, 0.75),
+        (4.0, 0.0),
+        (5.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 1.0),
+        (7.6, 1.0),
+        (7.6, 4.0),
+        (8.0, 4.0),
+        (8.0, 8.0),
+        (7.75, 8.0),
+        (7.5, 8.0),
+        (7.5, 8.4),
+        (6.5, 8.4),
+        (6.5, 8.0),
+        (0.0, 8.0),
+        (0.0, 5.0),
+    ];
+    let defs = [
+        (broken(45.0, 3.004, &[(3.404, 30.0)]), 1.0),
+        (eave(60.0, 3.0), 0.3),
+        (eave(45.0, 3.501), 0.0),
+        (eave(45.0, 3.0), 0.0),
+        (eave(45.0, 3.0), 0.8),
+        (broken(60.0, 3.5, &[(4.3, 70.0)]), 1.0),
+        (eave(45.0, 3.006), 0.3),
+        (eave(45.0, 3.504), 0.5),
+        (eave(45.0, 3.004), 0.0),
+        (eave(45.0, 3.497), 0.8),
+        (eave(45.0, 3.5), 1.0),
+        (eave(60.0, 3.5), 0.5),
+        (eave(45.0, 3.006), 0.0),
+        (broken(45.0, 3.0, &[(3.8, 60.0)]), 0.8),
+        (eave(30.0, 3.006), 0.5),
+        (eave(30.0, 3.005), 0.5),
+        (eave(30.0, 3.505), 0.5),
+        (broken(60.0, 3.001, &[(3.401, 70.0)]), 0.3),
+        (broken(60.0, 3.004, &[(3.404, 70.0)]), 0.5),
+    ];
+    for (pose, r, _, _) in every_pose_of(&pts, &defs) {
+        let why = tectora_roof::RoofError::NotCovered(tectora_roof::Refusal::Through);
+        assert_eq!(r.map(|r| r.area()), Err(why), "{pose}");
+    }
+}
+
 /// Checks the heights of the roof over plan points, lowest first, in every
 /// pose.
 fn layers_in_every_pose(

@@ -350,6 +350,23 @@ plane's pitch that turns to 60 degrees at 4.5, its 60 degree plane above
 the break was lost to the 45 degree plane in every pose, 0.0906 m² and
 the break 0.4226 m long; oracle below). Gate against the roofs before (0b44b617): none of the 54,000 generated plates and 30,000 mixed roofs changed beyond the change of `MODEL-017` of the same day, the cut pose check (1,000 roofs each of four kinds) has the same 14 roofs that depend on the pose, and none of the five captured sets changed.
 
+A lower plane never runs in through a wall below the height at which that
+wall's own plane is over its wall line: the wall still stands upright there
+(`MODEL-004`), and a plane that goes on in a line beside it ends on the step at
+its end. Where the sweeps cannot build a roof with a wall standing back for
+the lower roof before it (`MODEL-017`) and only give one in which it does not,
+that roof is refused by name if such a plane goes through the wall ("a lower
+roof runs in through the wall of a higher eave"); the planes round the wall's
+outside corners meet its own in a hip and are not asked. (Decided 2026-12-23,
+math review own-core-87, MATH-003: on generated roof 3/22/2685 a bay's plane
+went on at 3.526 through a wall of 0.25 m that stands to 4.366, 118.175 m²
+without a word. Of the 104,000 generated roofs 48 mixed ones are newly refused;
+47 of them can be compared with the roof of their walls alone, and each lacked
+0.05 to 36 m² of it. Building 3/22/2685 is open: with the strip of the wall
+`y = 8` west of the bay ended at the next wall on its line, the slot's plane
+still goes on through the wall `x = 8` round the corner, which does not stand
+back.)
+
 A step stands only between its two walls. Once one of them has ended and a
 plane with a side of its own arrives in the step's line, that plane passes
 over the step's top and goes on: the top is the plane's lower edge there,
@@ -380,6 +397,7 @@ DACAD's core joins walls in line before it compares their pitches
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_of_two_walls_that_catches_up_with_a_gables_line_goes_on_over_it_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_that_parts_from_a_plane_of_two_walls_at_its_pitch_break_keeps_its_pitch_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_that_starts_on_a_line_at_the_height_another_arrives_is_caught_up_with_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_lower_roof_through_an_upright_wall_is_refused_in_every_pose`
 
 ### MODEL-009 Everything that happens at one height is one event
 

@@ -97,6 +97,7 @@ fn reason_of(gap: Gap) -> NotCoveredReason {
             Refusal::Ends
             | Refusal::Bare
             | Refusal::Above
+            | Refusal::Through
             | Refusal::Undecided
             | Refusal::TooMany
             | Refusal::NotOutline

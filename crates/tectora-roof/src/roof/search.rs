@@ -266,7 +266,14 @@ fn roof_from_groups(mut groups: Vec<Group>, lead: &[usize]) -> Result<Roof, Roof
                 break;
             }
             if backs(reach) != backs(reach + 1) {
-                out = roof_without(groups, lead, reach);
+                out = roof_without(groups, lead, reach).and_then(|roof| {
+                    let (all, now) = (backs(2), backs(reach));
+                    let given_up = |k: usize| all[k] && !now[k];
+                    match (0..groups.len()).any(|k| given_up(k) && run_through(groups, &roof, k)) {
+                        true => Err(RoofError::NotCovered(Refusal::Through)),
+                        false => Ok(roof),
+                    }
+                });
             }
         }
         out
@@ -391,34 +398,78 @@ pub(super) fn recess_closed(groups: &[Group], g: usize) -> bool {
     long(p) && long(q)
 }
 
+/// Whether a lower roof runs in through the wall `k` where it still stands
+/// upright (MODEL-004, MODEL-008): a face from an eave lower by more than
+/// `DRAWN_EPS` lies on both sides of the wall line, over a stretch longer than
+/// that, below the start of the wall's plane there. The planes of the walls
+/// round its outside corners may: they meet its own in a hip.
+fn run_through(groups: &[Group], roof: &Roof, k: usize) -> bool {
+    let (m, g) = (groups.len(), &groups[k]);
+    let label = |g: &Group| roof.lead.get(g.lead).copied().unwrap_or(g.lead);
+    let eave = |g: &Group| g.profile.first_knot().filter(|_| g.eave_wall);
+    let lower = |f: &Face| {
+        let own = groups.iter().find(|o| label(o) == f.wall).and_then(eave);
+        own.zip(eave(g)).is_some_and(|(z, own)| z < own - DRAWN_EPS)
+    };
+    let round = |f: &Face| {
+        let (p, q) = (&groups[(k + m - 1) % m], &groups[(k + 1) % m]);
+        p.u.cross(g.u) > PARALLEL_EPS && label(p) == f.wall
+            || g.u.cross(q.u) > PARALLEL_EPS && label(q) == f.wall
+    };
+    let Some((_, top, _)) = g.profile.delayed(g.overhang) else {
+        return false;
+    };
+    let length = (g.b - g.a).len();
+    crate::work::tick(m * roof.faces.len());
+    roof.faces
+        .iter()
+        .filter(|f| lower(f) && !round(f))
+        .any(|f| {
+            let outside = beside_line(f, g, -BESIDE_EPS);
+            beside_line(f, g, BESIDE_EPS).iter().any(|a| {
+                let [(t0, z0), (t1, z1)] = *a;
+                let z = |t: f64| z0 + (z1 - z0) * (t - t0) / (t1 - t0);
+                outside.iter().any(|b| {
+                    let (from, to) = (t0.max(b[0].0).max(0.0), t1.min(b[1].0).min(length));
+                    to - from > DRAWN_EPS && z((from + to) / 2.0) < top - DRAWN_EPS
+                })
+            })
+        })
+}
+
+/// Where the face lies over the line `off` inside the wall line of `g`: the
+/// ends of each stretch, their places along the wall and their heights.
+fn beside_line(f: &Face, g: &Group, off: f64) -> Vec<[(f64, f64); 2]> {
+    let n = g.u.left();
+    let c = n.dot(g.a) + off;
+    let k = f.polygon.len();
+    let mut cuts: Vec<(f64, f64)> = Vec::new();
+    for i in 0..k {
+        let (a, b) = (f.polygon[i], f.polygon[(i + 1) % k]);
+        let (da, db) = (
+            n.dot(V2::new(a[0], a[1])) - c,
+            n.dot(V2::new(b[0], b[1])) - c,
+        );
+        if (da < 0.0) == (db < 0.0) {
+            continue;
+        }
+        let s = da / (da - db);
+        let at = V2::new(a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s);
+        cuts.push((g.u.dot(at - g.a), a[2] + (b[2] - a[2]) * s));
+    }
+    cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+    cuts.chunks_exact(2).map(|c| [c[0], c[1]]).collect()
+}
+
 /// The highest the roof comes just inside the wall `g`, along the wall.
 /// `None` where no face lies there.
 pub(super) fn highest_inside(roof: &Roof, g: &Group) -> Option<f64> {
     let length = (g.b - g.a).len();
-    let n = g.u.left();
-    // A line a little inside the wall line, so that a face that ends on
-    // the wall line is crossed and not touched.
-    let c = n.dot(g.a) + 1e-4;
     let mut top: Option<f64> = None;
     for f in &roof.faces {
-        let k = f.polygon.len();
-        let mut cuts: Vec<(f64, f64)> = Vec::new();
-        for i in 0..k {
-            let (a, b) = (f.polygon[i], f.polygon[(i + 1) % k]);
-            let (da, db) = (
-                n.dot(V2::new(a[0], a[1])) - c,
-                n.dot(V2::new(b[0], b[1])) - c,
-            );
-            if (da < 0.0) == (db < 0.0) {
-                continue;
-            }
-            let s = da / (da - db);
-            let at = V2::new(a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s);
-            cuts.push((g.u.dot(at - g.a), a[2] + (b[2] - a[2]) * s));
-        }
-        cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
-        for pair in cuts.chunks_exact(2) {
-            let ((t0, z0), (t1, z1)) = (pair[0], pair[1]);
+        // A line a little inside the wall line, so that a face that ends on
+        // the wall line is crossed and not touched.
+        for [(t0, z0), (t1, z1)] in beside_line(f, g, BESIDE_EPS) {
             let (from, to) = (t0.max(0.0), t1.min(length));
             if to - from <= POINT_EPS {
                 continue;

@@ -20,6 +20,9 @@ pub enum Refusal {
     /// A wall's own plane does not bound the roof over its wall line
     /// (MODEL-017).
     Above,
+    /// A lower roof runs in through a wall that still stands upright there
+    /// (MODEL-008).
+    Through,
     /// The two rules outside the walls have more than one fixpoint
     /// (`MODEL-017`, D7).
     Undecided,
@@ -58,6 +61,7 @@ impl Refusal {
             Refusal::Ends => "the overhang of a higher eave ends above a lower roof",
             Refusal::Bare => "the overhang of a higher eave has no plane",
             Refusal::Above => "the roof is above a wall's own plane over its wall line",
+            Refusal::Through => "a lower roof runs in through the wall of a higher eave",
             Refusal::Undecided => "the roof outside the walls is not decided",
             Refusal::TooMany => "the roof outside the walls needs too many pieces",
             Refusal::NotOutline => "the roof outside the walls is not one outline",
