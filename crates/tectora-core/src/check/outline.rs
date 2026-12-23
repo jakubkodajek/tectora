@@ -75,23 +75,24 @@ pub fn eave_outline(part: &RoofPart) -> Vec<Vec<Point2>> {
 /// Measures a calculated roof against `outline`, the pieces of the eave
 /// outlines ([`eave_outline`]) of every building it may cover.
 pub fn measure(outline: &[Vec<Point2>], geo: &RoofGeometry) -> Measures {
-    measure_with(outline, geo, &FacePlans::of(geo))
+    measure_with(&Outline::of(outline), geo, &FacePlans::of(geo))
 }
 
 /// [`measure`] with the faces of `geo` found before.
 pub(super) fn measure_with(
-    outline: &[Vec<Point2>],
+    outline: &Outline<'_>,
     geo: &RoofGeometry,
     found: &FacePlans<'_>,
 ) -> Measures {
     let mut m = Measures::default();
-    if outline.iter().all(|piece| piece.len() < 3) {
+    if outline.is_empty() {
         return m;
     }
-    let pieces = boxed(outline);
+    let corners = (found.faces.iter()).flat_map(|f| f.polygon.iter().map(|p| (p[0], p[1])));
+    let outline = outline.around(plan_box(corners));
     for p in found.faces.iter().flat_map(|f| f.polygon.iter()) {
         let q = Point2::new(p[0], p[1]);
-        m.outside = m.outside.max(outside_by(&pieces, q));
+        m.outside = m.outside.max(outline.outside_by(q));
     }
     for (i, j, piece, a) in &found.shared {
         if let (Some(pi), Some(pj)) = (found.planes[*i], found.planes[*j])
