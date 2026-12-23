@@ -1672,6 +1672,93 @@ fn the_measured_wall_area_is_the_wall_stages() {
     }
 }
 
+/// The wall area under a roof whose eaves all start at [`EAVE`], worked out
+/// by hand; `gable(i)` says which walls are gables, `pitch` is every other
+/// wall's (of its lowest plane).
+///
+/// A wall under its own plane is as high as that plane is over the wall's
+/// line, `EAVE + overhang * tan(pitch)`: length times height. Beside an
+/// outside corner whose other wall has the smaller overhang by `d`, that
+/// wall's plane is the lower one: `x` from the corner it lies
+/// `(d - x * sin(angle)) * tan(pitch)` below, down to nothing at
+/// `x = d / sin(angle)`, so a triangle of `d^2 * tan(pitch) / (2 sin(angle))`
+/// is missing. A gable of length `L` between two eaves of one overhang stands
+/// under both planes: `L` times their height at its corners and a triangle
+/// `L` wide and `L / 2 * tan(pitch)` high.
+fn walls_under_level_eaves(
+    pts: &[(f64, f64)],
+    pitch: f64,
+    gable: impl Fn(usize) -> bool,
+    overhang: impl Fn(usize) -> f64,
+) -> f64 {
+    let n = pts.len();
+    let run = |i: usize| {
+        let (a, b) = (pts[i % n], pts[(i + 1) % n]);
+        (b.0 - a.0, b.1 - a.1)
+    };
+    let length = |i: usize| run(i).0.hypot(run(i).1);
+    let t = tan(pitch);
+    let mut area = 0.0;
+    for i in 0..n {
+        let len = length(i);
+        if gable(i) {
+            let beside = overhang((i + 1) % n);
+            assert_eq!(beside, overhang((i + n - 1) % n), "one eave overhang");
+            area += len * (EAVE + beside * t) + len * (len / 2.0 * t) / 2.0;
+            continue;
+        }
+        area += len * (EAVE + overhang(i) * t);
+        // The corner before the wall and the one after it: the two walls
+        // there and the other one of them.
+        for (first, second, other) in [(i + n - 1, i, i + n - 1), (i, i + 1, i + 1)] {
+            let d = overhang(i) - overhang(other % n);
+            if gable(other % n) || d <= 0.0 {
+                continue;
+            }
+            let ((ax, ay), (bx, by)) = (run(first), run(second));
+            let sin = (ax * by - ay * bx) / (length(first % n) * length(second % n));
+            assert!(sin > 0.0, "a smaller overhang only at outside corners");
+            area -= d * d * t / (2.0 * sin);
+        }
+    }
+    area
+}
+
+/// The wall area of every catalogue plan under a hipped, a gabled and a
+/// mansard roof with level eaves, against the figure by hand
+/// ([`walls_under_level_eaves`]): the measure needs no other core's walls to
+/// be proved.
+#[test]
+fn walls_under_level_eaves_have_the_area_by_hand() {
+    let mut rep = Report::default();
+    for p in plans() {
+        for (style, pitch) in [
+            (Style::Hip(40.0), 40.0),
+            (Style::Gable(40.0), 40.0),
+            // The lower plane alone reaches the walls: at the wall's line it
+            // is 0.6 * tan(65) = 1.29 m up, under its break at 1.5 m.
+            (Style::Mansard, 65.0),
+        ] {
+            let gabled = matches!(style, Style::Gable(_));
+            if gabled && p.ends.is_empty() {
+                continue;
+            }
+            let end = |i: usize| p.ends.contains(&i);
+            let by_hand = walls_under_level_eaves(
+                &p.pts,
+                pitch,
+                |i| gabled && end(i),
+                |i| if end(i) { 0.3 } else { 0.6 },
+            );
+            let measured = tectora_core::openings::measured_wall_area(&roof(&p, style, 0.6, 0.3));
+            let mut c = rep.case();
+            c.eq_tol("wall area", measured.unwrap_or(f64::NAN), by_hand, 5e-3);
+            c.done(format!("{} {style:?}", p.name));
+        }
+    }
+    rep.finish("walls under level eaves");
+}
+
 /// Every roof Tectora gives has a wall area (review ERR-003).
 #[test]
 fn a_roof_calculated_where_the_core_stops_has_a_wall_area() {
@@ -1935,6 +2022,7 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
 // The tests of this file once more by Tectora's own core
 // (`support::by_engine`); see `by_the_own_core!`.
 by_the_own_core!(
+    walls_under_level_eaves_have_the_area_by_hand,
     plans_with_every_roof_style_are_sound,
     wings_with_other_eave_or_pitch_are_sound,
     wing_plane_below_the_house_plane_is_a_lean_to_against_the_house,
