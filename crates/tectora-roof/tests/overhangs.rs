@@ -7505,3 +7505,157 @@ fn an_l_house_has_the_same_hips_and_ridges_at_every_pitch() {
         }
     }
 }
+
+/// MODEL-017: a bay `[-0.25, 0] x [5, 5.5]` before the west wall of a house of
+/// 6 x 6 m, between two pieces of that wall whose overhangs of 0.8 have their
+/// eaves at 3.497 (south of `y = 5`) and at 3.5 (north of `y = 5.5`). The bay's
+/// own west wall has 45 degrees from an eave at 3.001 on `x = -1.05`, its south
+/// wall 60 degrees from an eave at 3 on `y = 5`. Both are 0.5 m below the two
+/// overhangs, and their roof runs under them to the house wall `x = 0`.
+///
+/// By hand, with the bay's planes `3 + √3 (y - 5)` and `3.001 + x + 1.05` and
+/// the house's north plane `3 + 6.5 - y`:
+///
+/// - the south plane reaches the north plane at
+///   `y1 = (6.5 + 5 √3) / (1 + √3) = 5.5490`, and the hip between the bay's
+///   planes, `y = 5 + (0.001 + x + 1.05) / √3`, does so at `x1 = -0.1000`;
+/// - so the south plane has the plan between `y = 5` and the hip from
+///   `x = -1.05` to `x1` and up to `y1` from there to the wall, 0.31598 m², at
+///   60 degrees 0.63196 m²;
+/// - the west plane has the plan `(-1.05, 5.0006)`, `(x1, y1)`,
+///   `(-0.351, 5.8)`, `(-1.05, 5.8)` (5.8 is the verge of the bay's gable, and
+///   at -0.351 the north plane is as high as it), 0.46742 m², at 45 degrees
+///   0.66103 m².
+///
+/// The overhangs are laid over the bay by their eave heights. The south plane
+/// comes in under the edge of the one at 3.497 as far as `y = 5.1449`; what of
+/// it lies beyond, under the one at 3.5, has no edge of that overhang over it
+/// and was cut off, with 0.3637 m² of roof (generated roof 3/21/2408, math
+/// review own-core-86, MATH-002).
+#[test]
+fn a_plane_goes_on_from_under_one_overhang_to_the_next_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (2.0, 0.0),
+        (2.0, 0.75),
+        (4.0, 0.75),
+        (4.0, 0.0),
+        (5.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 2.0),
+        (6.0, 6.0),
+        (0.0, 6.0),
+        (0.0, 5.5),
+        (-0.25, 5.5),
+        (-0.25, 5.0),
+        (0.0, 5.0),
+        (0.0, 4.0),
+    ];
+    let defs = [
+        (eave(60.0, 3.006), 0.5),
+        (eave(60.0, 3.0), 0.5),
+        (broken(60.0, 3.006, &[(3.406, 70.0)]), 0.3),
+        (eave(30.0, 3.004), 0.8),
+        (eave(45.0, 3.0), 0.0),
+        (eave(60.0, 2.997), 0.5),
+        (gable(), 0.5),
+        (gable(), 0.5),
+        (broken(30.0, 3.5, &[(4.7, 70.0)]), 1.0),
+        (eave(45.0, 3.0), 0.5),
+        (eave(45.0, 3.5), 0.8),
+        (gable(), 0.3),
+        (eave(45.0, 3.001), 0.8),
+        (broken(60.0, 3.0, &[(4.2, 70.0)]), 0.0),
+        (eave(45.0, 3.497), 0.8),
+        (eave(30.0, 3.001), 1.5),
+    ];
+    let root = 3f64.sqrt();
+    let y1 = (6.5 + 5.0 * root) / (1.0 + root);
+    let x1 = root * (y1 - 5.0) - 1.051;
+    let foot = 0.001 / root;
+    let south = (x1 + 1.05) * (foot + y1 - 5.0) / 2.0 - x1 * (y1 - 5.0);
+    let corners = [(-1.05, 5.0 + foot), (x1, y1), (-0.351, 5.8), (-1.05, 5.8)];
+    let west = 0.5
+        * (0..4)
+            .map(|i| {
+                let (a, b) = (corners[i], corners[(i + 1) % 4]);
+                a.0 * b.1 - b.0 * a.1
+            })
+            .sum::<f64>();
+    let by_hand = [south * 2.0, west * 2f64.sqrt()];
+    for (got, rounded) in by_hand.iter().zip([0.63196, 0.66103]) {
+        assert!((got - rounded).abs() < 1e-5, "{got}, not {rounded}");
+    }
+    for (pose, r, f, _) in every_pose_of(&pts, &defs) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        // The faces that start on the bay's two eave lines.
+        for (at, want) in [((-0.5, 5.0), by_hand[0]), ((-1.05, 5.4), by_hand[1])] {
+            let at = f(at.0, at.1);
+            let starts_there = |face: &&tectora_roof::Face| {
+                let p = &face.polygon;
+                (0..p.len()).any(|i| {
+                    let (a, b) = (p[i], p[(i + 1) % p.len()]);
+                    let (a, b) = (V2::new(a[0], a[1]), V2::new(b[0], b[1]));
+                    let q = V2::new(at.0, at.1);
+                    (q - a).len() + (b - q).len() < (b - a).len() + 1e-9
+                })
+            };
+            let got: f64 = (r.faces.iter().filter(starts_there)).map(|f| f.area).sum();
+            assert!((got - want).abs() < 1e-6, "{pose}: {got}, by hand {want}");
+        }
+    }
+}
+
+/// MODEL-017: what has come in under one overhang does not go on under the
+/// overhang of an eave at its own height. All planes have 45 degrees. The front
+/// `y = 1`, `x` in `[6, 7]`, has its eave at 4 and an overhang of 2, so its
+/// plane is `5 + y`. Behind it stands the wall `x = 6`, `y` in `[0, 1]`, with
+/// its eave at 4.5 and an overhang of 1.5, `12 - x`, and round the corner
+/// `(6, 0)` the wall `y = 0` with its eave at 4 too and an overhang of 2,
+/// `6 + y`. By hand:
+///
+/// - the hip of the last two is `x + y = 6`. On its far side the plane over the
+///   front's is the wall `x = 6`'s, from a higher eave: the front's runs under
+///   it to that wall. On the near side it is that of the wall `y = 0`, from an
+///   eave at the same height: the front's plane ends on the hip;
+/// - it meets `12 - x` of the wall `x = 6`, `y > 2`, and `8 - y` of the wall
+///   `y = 2` at `(5.5, 1.5)`, and that and `13 - x` of the wall `x = 7` at
+///   `(6.5, 1.5)`.
+///
+/// So its plan is `(6, 0)`, `(7, -1)`, `(7.5, -1)`, `(7.5, 0.5)`,
+/// `(6.5, 1.5)`, `(5.5, 1.5)`, `(6, 1)`: 2.875 m².
+#[test]
+fn a_plane_does_not_go_on_under_the_overhang_of_a_level_eave_in_any_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 1.0),
+        (7.0, 1.0),
+        (7.0, 2.0),
+        (6.0, 2.0),
+        (6.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let defs = [
+        (eave(45.0, 4.0), 2.0),
+        (eave(45.0, 4.5), 1.5),
+        (eave(45.0, 4.0), 2.0),
+        (eave(45.0, 5.5), 0.5),
+        (eave(45.0, 3.75), 2.25),
+        (eave(45.0, 5.0), 1.0),
+        (eave(45.0, 3.0), 3.0),
+        (eave(45.0, 6.0), 0.0),
+    ];
+    for (pose, r, f, _) in every_pose_of(&pts, &defs) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        // The face with the corner of the front's eave line.
+        let (x, y) = f(7.5, -1.0);
+        let has_it = |face: &&tectora_roof::Face| {
+            (face.polygon.iter())
+                .any(|p| (p[0] - x).hypot(p[1] - y) < 1e-6 && (p[2] - 4.0).abs() < 1e-6)
+        };
+        let got: f64 = r.faces.iter().filter(has_it).map(|f| f.area).sum();
+        assert!((got - 2.875 * 2f64.sqrt()).abs() < 1e-6, "{pose}: {got}");
+    }
+}

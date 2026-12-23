@@ -1482,6 +1482,23 @@ and meets the other in the hip. (Until 2026-12-21 this paragraph also cut
 what does not come in under the edge of an overhang; that cut is built
 until step 4 above.)
 
+The overhangs over one lower roof are laid over it by their eave heights,
+the lowest first. What of a plane comes in under the edge of one goes on
+under the next, higher one where the two pieces share a side: beside a bay
+the house wall may have eaves at two heights, and the bay's plane runs to
+that wall whether the higher overhang has an edge over it or not. It does not
+go on under the overhang of an eave at its own height (within `DRAWN_EPS`),
+which never lies over it; behind that eave's wall line the plane may close the
+overhang of the higher eave, and then it does. (Until
+2026-12-23 each eave height was asked alone, and the part under the higher
+overhang was cut off: 0.36 m² of a bay's plane between eaves 3 mm apart on
+generated roof 3/21/2408, 73.926 m² then and 74.290 now, by hand in the
+oracle; math review own-core-86, MATH-002. Gate against the roofs before:
+none of the 20,000 houses changed, 20 of the 54,000 plates and 258 of the
+30,000 mixed roofs did, by up to 6.13 m² (3/21/2891), none came in or was
+refused. Of these 278 inside the walls 146 have more of the walls' roof and
+none has less; 6 depend on the pose, 7 before.)
+
 A gable without length (`MODEL-021`) where the eave of a wall line steps
 is such a wall too: the higher roof ends in a verge its overhang beyond
 the step and the lower roof runs under that verge to the step. Under the
@@ -2884,6 +2901,8 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_lower_walls_own_strip_lies_under_the_overhang_that_passes_it_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_does_not_stand_back_for_a_short_wall_whose_plane_it_would_cover_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_stands_back_for_a_short_wall_whatever_a_defect_at_another_wall_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_goes_on_from_under_one_overhang_to_the_next_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_does_not_go_on_under_the_overhang_of_a_level_eave_in_any_pose`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_rectangle_with_four_overhangs_agrees_with_the_definition`
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_l_shaped_plate_agrees_with_the_definition`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_plate_with_a_bay_agrees_with_the_definition`

@@ -89,8 +89,18 @@ pub(super) fn roof_of(
         below: &below,
         keep,
     };
+    let mut came_in = CameIn::new();
     for (k, &level) in levels.iter().enumerate() {
-        overhang_layer(&c, k, level, bare, tried, &mut parts, &mut lines)?;
+        overhang_layer(
+            &c,
+            k,
+            level,
+            bare,
+            tried,
+            &mut came_in,
+            &mut parts,
+            &mut lines,
+        )?;
     }
     let mut roof = Roof {
         outline: top.outline.clone(),
@@ -864,6 +874,7 @@ fn overhang_layer(
     level: f64,
     bare: &mut Vec<usize>,
     tried: &mut Vec<usize>,
+    came_in: &mut CameIn,
     parts: &mut Vec<Part>,
     lines: &mut Vec<(usize, Line)>,
 ) -> Result<(), RoofError> {
@@ -987,7 +998,21 @@ fn overhang_layer(
         .filter_map(|g| over.lead.get(g.lead).copied())
         .collect();
     let beside = beside_planes(groups, level, over, below);
-    let drawn = overhangs(parts, over, bands, &later, &own, &beside, own_strips, k + 1)?;
+    let drawn = overhangs(
+        parts,
+        over,
+        bands,
+        &later,
+        &own,
+        &beside,
+        own_strips,
+        came_in,
+        &|wall| {
+            let g = groups.iter().find(|g| g.lead == wall && g.eave_wall)?;
+            Some((g.profile.first_knot()?, g.a, g.u))
+        },
+        k + 1,
+    )?;
     lines.extend(over.lines.iter().map(|l| (k + 1, l.clone())));
     lines.extend(drawn.into_iter().map(|l| (k + 1, l)));
     lines.extend(ends.into_iter().map(|l| (k + 1, l)));
