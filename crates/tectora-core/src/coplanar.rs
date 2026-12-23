@@ -28,7 +28,7 @@
 
 use geo::{BooleanOps, MultiPolygon};
 
-use crate::check::{RoofWarning, WarningKind, wing_planes};
+use crate::check::{RoofWarning, SAME_FIGURE, WarningKind, wing_planes};
 use crate::geom::Point2;
 use crate::model::{Project, RoofPart};
 use crate::result::{LineKind, RoofFace, RoofGeometry, RoofLine};
@@ -60,7 +60,8 @@ pub(crate) struct Pair {
 }
 
 /// The pairs of `part` whose planes count as one (one per front wall,
-/// the back wall with the smallest rise). Only a front wall between two
+/// the back wall with the smallest rise, of equal ones the first round the
+/// building). Only a front wall between two
 /// gables, in front of a longer house wall ([`wing_planes`]): beside an
 /// eave a hip or a valley ends the front plane, and the standard result
 /// there is sound (a hipped house with a jog, a hipped wing).
@@ -76,7 +77,7 @@ pub(crate) fn pairs(part: &RoofPart) -> Vec<Pair> {
             rise: p.rise,
         };
         match out.iter_mut().find(|q| q.outer == p.outer) {
-            Some(q) if q.rise.abs() <= p.rise.abs() => {}
+            Some(q) if q.rise.abs() <= p.rise.abs() + SAME_FIGURE => {}
             Some(q) => *q = pair,
             None => out.push(pair),
         }

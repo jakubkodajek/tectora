@@ -365,3 +365,70 @@ fn a_wing_in_the_house_plane_turned_and_rounded_keeps_its_roof() {
         turned_and_rounded("a wing in the plane", &jakub_t(2.9), &meant, per, turns, 15);
     }
 }
+
+/// `p` drawn from its `k`-th corner.
+fn from_corner(p: &Project, k: usize) -> Project {
+    let mut out = p.clone();
+    out.parts[0].edges.rotate_left(k);
+    out
+}
+
+/// The house of `low_wing` with its front to the right of the wing drawn
+/// 3 cm further back. The two pieces of the front are 5 m each as meant:
+/// neither is a wing in front of a longer house wall (MODEL-027), also where
+/// rounding to millimetres makes one a millimetre or two shorter. So every
+/// turn gives the same faces, codes and notices, and the figures of the step
+/// (`a_two_centimetre_step_is_built_as_drawn_in_every_turn`).
+#[test]
+fn a_front_as_long_as_the_one_behind_it_is_no_wing_in_any_turn() {
+    let mut house = jakub_t(2.0);
+    for k in [2, 3] {
+        house.parts[0].edges[k].start.y += 0.03;
+    }
+    by_engine(Engine::Own, || {
+        let want = calc(&house);
+        assert!(want.geos[0].error.is_none());
+        assert_eq!(kinds(&want, 0), Vec::new());
+        let area = (96.0 + 15.0 - 5.0 * 0.03) / cos(40.0);
+        assert!((want.area - area).abs() < 1e-6, "{}", want.area);
+        let codes = |r: &Roof| -> Vec<String> { r.lines.keys().map(|k| k.to_string()).collect() };
+        for k in 0..TURNS {
+            let deg = f64::from(k) / 10.0;
+            let roof = calc(&on_the_grid(&house, deg, 1000.0));
+            assert_eq!(kinds(&roof, 0), Vec::new(), "{deg}");
+            assert_eq!(codes(&roof), codes(&want), "{deg}");
+            assert_eq!(roof.geos[0].faces.len(), want.geos[0].faces.len(), "{deg}");
+            let within = SQRT_2 / 2000.0 * 49.0 / cos(40.0);
+            assert!((roof.area - area).abs() <= within, "{deg}: {}", roof.area);
+        }
+    });
+}
+
+/// The notice of a wing in the house's plane (MODEL-027) names the front
+/// wall and the house wall that comes first after it, counter-clockwise: the
+/// one to the right of the wing seen from outside, by whatever corner the
+/// drawing starts and however it is turned, though the house wall to the
+/// left lies in the same line.
+#[test]
+fn a_wing_in_the_house_plane_names_the_same_house_wall_in_every_pose() {
+    let house = jakub_t(2.9);
+    let named = |p: &Project| -> Vec<Vec<usize>> {
+        let geo = &tectora_core::calc::generate_project_with(p, Engine::Own)[0];
+        let merged = |w: &&_| -> bool {
+            let w: &tectora_core::check::RoofWarning = w;
+            w.kind == WarningKind::MergedPlanes
+        };
+        (geo.warnings.iter().filter(merged))
+            .map(|w| w.edges.clone())
+            .collect()
+    };
+    for start in 0..8 {
+        let want = vec![vec![(8 - start) % 8, (10 - start) % 8]];
+        for deg in (0..360).step_by(5).map(f64::from) {
+            for per in [1e12, 1000.0, 100.0] {
+                let p = from_corner(&on_the_grid(&house, deg, per), start);
+                assert_eq!(named(&p), want, "from corner {start}, {deg} at 1/{per}");
+            }
+        }
+    }
+}

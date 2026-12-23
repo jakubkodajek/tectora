@@ -127,7 +127,7 @@ pub fn plane_over_wall(part: &RoofPart, geo: &RoofGeometry) -> Vec<RoofWarning> 
             .fold(f64::NEG_INFINITY, f64::max);
         if past > OVER_WALL_TOL {
             match best.iter_mut().find(|b| b.0 == p.outer) {
-                Some(b) if b.3 >= past => {}
+                Some(b) if b.3 >= past - SAME_FIGURE => {}
                 Some(b) => *b = (p.outer, p.inner, p.rise, past),
                 None => best.push((p.outer, p.inner, p.rise, past)),
             }
@@ -142,9 +142,20 @@ pub fn plane_over_wall(part: &RoofPart, geo: &RoofGeometry) -> Vec<RoofWarning> 
         .collect()
 }
 
+/// A house wall is longer than the wing in front of it by more than this, m:
+/// drawn to millimetres two equal walls are up to 2.9 mm longer or shorter
+/// than each other (`MODEL-027`).
+const LONGER_BY: f64 = 5e-3;
+/// Two rises, or two depths of a face behind an eave, are one within this, m:
+/// the last digits of a turned building do not choose between two walls.
+pub(crate) const SAME_FIGURE: f64 = 1e-6;
+
 /// The parallel planes of `part` whose outer wall is the front of a wing
 /// without a ridge of its own: gables on both sides of it, in front of a
-/// longer house wall.
+/// longer house wall. By the front wall, each with its house walls in the
+/// order they follow it round the building, so that which wall is taken
+/// among equals does not depend on the corner the drawing starts from nor on
+/// how it is turned.
 ///
 /// Only gables on both sides leave the outer plane nothing to end it
 /// before the inner plane: with an eave beside it, a hip or a valley ends
@@ -163,7 +174,7 @@ pub fn wing_planes(part: &RoofPart) -> Vec<ParallelPlanes> {
         let b = part.edges[(k + 1) % n].start;
         (b.x - a.x).hypot(b.y - a.y)
     };
-    parallel_planes(part)
+    let mut wings: Vec<ParallelPlanes> = parallel_planes(part)
         .into_iter()
         .filter(|p| {
             let gable_beside = [p.outer + n - 1, p.outer + 1]
@@ -178,9 +189,11 @@ pub fn wing_planes(part: &RoofPart) -> Vec<ParallelPlanes> {
                         && collinear(part, k, p.inner))
             };
             let behind: f64 = (0..n).filter(|&k| same_line(k)).map(wall_len).sum();
-            gable_beside && wall_len(p.outer) < behind
+            gable_beside && wall_len(p.outer) < behind - LONGER_BY
         })
-        .collect()
+        .collect();
+    wings.sort_by_key(|p| (p.outer, (p.inner + n - p.outer) % n));
+    wings
 }
 
 /// [`WarningKind::MergedMaterials`] for one calculated part: neighbouring
