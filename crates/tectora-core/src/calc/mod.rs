@@ -72,19 +72,18 @@ pub fn own_runs() -> u64 {
     OWN_RUNS.with(|n| n.borrow().load(std::sync::atomic::Ordering::SeqCst))
 }
 
-/// Which roof core calculates a pitched job (ADR-0014, proposed;
-/// `DEP-006`, proposed).
+/// Which roof core calculates a pitched job (ADR-0014, `DEP-006`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Engine {
-    /// The port of DACAD's core with Tectora's departures above it: the
-    /// engine that ships.
+    /// The port of DACAD's core with Tectora's departures above it: reached
+    /// only by tests and tools, as the second opinion. The serde default,
+    /// because only the own core's roofs say which core made them.
     #[default]
     Port,
     /// Tectora's own core (`crate::own`, ADR-0013) alone: a building it
     /// refuses has no roof and carries the reason, a dormer it refuses is
-    /// left out with a warning (`DEP-006`). Reached only by tests and tools
-    /// so far.
+    /// left out with a warning (`DEP-006`). The engine that ships.
     Own,
 }
 
@@ -97,8 +96,8 @@ impl Engine {
 }
 
 /// The engine [`generate_project`] calculates by. Changing it is the
-/// owner's decision (ADR-0014): until then the port ships.
-pub const DEFAULT_ENGINE: Engine = Engine::Port;
+/// owner's decision (ADR-0014).
+pub const DEFAULT_ENGINE: Engine = Engine::Own;
 
 thread_local! {
     /// The engine a test asked for on this thread ([`with_engine`]);
