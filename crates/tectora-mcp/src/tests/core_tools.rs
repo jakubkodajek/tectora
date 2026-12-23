@@ -1290,52 +1290,54 @@ fn t_house(s: &mut Server, front: f64, garage: bool) -> String {
 
 #[test]
 fn calc_names_merged_planes_and_wing_joined_with_edges() {
-    // TEST-007: the notices of a roof that is not the standard result.
-    let mut s = server();
-    for (front, kind, edges, says) in [
-        (2.9, "merged_planes", json!([0, 2]), "0.2 cm apart"),
-        (2.0, "wing_joined", json!([0, 1, 7]), "edges [0, 1, 7]"),
-    ] {
-        for garage in [false, true] {
-            let id = t_house(&mut s, front, garage);
-            let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
-            let part = &r["parts"][0];
-            assert!(part.get("error").is_none(), "{front} {garage}: {r}");
-            let w = &part["warnings"];
-            assert_eq!(w.as_array().map(Vec::len), Some(1), "{front}: {w}");
-            assert_eq!(w[0]["kind"], kind, "{front}: {w}");
-            assert_eq!(w[0]["edges"], edges, "{front}: {w}");
-            let msg = w[0]["message"].as_str().unwrap();
-            assert!(msg.contains(says), "{msg}");
-            assert!(msg.contains("0-based"), "{msg}");
-            if garage {
-                assert!(r["parts"][1].get("error").is_none(), "{r}");
-                assert!(r["parts"][1].get("warnings").is_none(), "{r}");
+    tectora_core::calc::with_engine(tectora_core::calc::Engine::Port, || {
+        // TEST-007: the notices of a roof that is not the standard result.
+        let mut s = server();
+        for (front, kind, edges, says) in [
+            (2.9, "merged_planes", json!([0, 2]), "0.2 cm apart"),
+            (2.0, "wing_joined", json!([0, 1, 7]), "edges [0, 1, 7]"),
+        ] {
+            for garage in [false, true] {
+                let id = t_house(&mut s, front, garage);
+                let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
+                let part = &r["parts"][0];
+                assert!(part.get("error").is_none(), "{front} {garage}: {r}");
+                let w = &part["warnings"];
+                assert_eq!(w.as_array().map(Vec::len), Some(1), "{front}: {w}");
+                assert_eq!(w[0]["kind"], kind, "{front}: {w}");
+                assert_eq!(w[0]["edges"], edges, "{front}: {w}");
+                let msg = w[0]["message"].as_str().unwrap();
+                assert!(msg.contains(says), "{msg}");
+                assert!(msg.contains("0-based"), "{msg}");
+                if garage {
+                    assert!(r["parts"][1].get("error").is_none(), "{r}");
+                    assert!(r["parts"][1].get("warnings").is_none(), "{r}");
+                }
+                assert!(!r.to_string().contains("DACAD"), "{r}");
             }
-            assert!(!r.to_string().contains("DACAD"), "{r}");
         }
-    }
-    // A hip roof with one corner moved: Tectora's own engine, said.
-    let r = s
-        .call_tool(
-            "create_project",
-            &json!({
-                "name": "quad", "summary": "Footprint",
-                "parts": [{ "points": [[0, 0.2], [12, 0], [12, 8], [0, 8]],
-                    "defaults": { "pitch_deg": 35, "eave_height": 3, "overhang": 0.5 } }]
-            }),
-        )
-        .unwrap();
-    let id = r["id"].as_str().unwrap().to_string();
-    let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
-    let w = &r["parts"][0]["warnings"];
-    assert_eq!(w[0]["kind"], "not_calculated_by_core", "{r}");
-    assert!(
-        w[0]["message"].as_str().unwrap().contains("self-check"),
-        "{w}"
-    );
-    assert!(r["total"]["roof_area_m2"].as_f64().unwrap() > 100.0, "{r}");
-    let _ = std::fs::remove_dir_all(&s.store.dir);
+        // A hip roof with one corner moved: Tectora's own engine, said.
+        let r = s
+            .call_tool(
+                "create_project",
+                &json!({
+                    "name": "quad", "summary": "Footprint",
+                    "parts": [{ "points": [[0, 0.2], [12, 0], [12, 8], [0, 8]],
+                        "defaults": { "pitch_deg": 35, "eave_height": 3, "overhang": 0.5 } }]
+                }),
+            )
+            .unwrap();
+        let id = r["id"].as_str().unwrap().to_string();
+        let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
+        let w = &r["parts"][0]["warnings"];
+        assert_eq!(w[0]["kind"], "not_calculated_by_core", "{r}");
+        assert!(
+            w[0]["message"].as_str().unwrap().contains("self-check"),
+            "{w}"
+        );
+        assert!(r["total"]["roof_area_m2"].as_f64().unwrap() > 100.0, "{r}");
+        let _ = std::fs::remove_dir_all(&s.store.dir);
+    });
 }
 
 /// Audit ERR-005: an error or a 0 m² roof that a tower's shaft causes

@@ -1201,33 +1201,35 @@ mod tests {
 
     #[test]
     fn non_convex_chimney_leaves_no_roof() {
-        let l_shape = Chimney {
-            corners: [
-                (4.0, 2.0),
-                (5.2, 2.0),
-                (5.2, 2.6),
-                (4.6, 2.6),
-                (4.6, 3.2),
-                (4.0, 3.2),
-            ]
-            .iter()
-            .map(|&(x, y)| Point2::new(x, y))
-            .collect(),
-            ..square(0.0, 0.0, 1.0, 1.0)
-        };
-        assert!(!dacad_convex(&l_shape.corners));
-        assert!(dacad_convex(&square(6.0, 2.0, 0.6, 0.6).corners));
-        for chimneys in [
-            vec![l_shape.clone()],
-            vec![square(6.0, 2.0, 0.6, 0.6), l_shape],
-        ] {
-            let mut p = gable();
-            p.chimneys = chimneys;
-            let geo = &generate_project(&p)[0];
-            assert!(geo.faces.is_empty() && geo.lines.is_empty());
-            let err = geo.error.as_ref().expect("DACAD's error is reported");
-            assert_eq!(err.kind, crate::result::CalcErrorKind::NonConvexOpening);
-        }
+        crate::calc::with_engine(crate::calc::Engine::Port, || {
+            let l_shape = Chimney {
+                corners: [
+                    (4.0, 2.0),
+                    (5.2, 2.0),
+                    (5.2, 2.6),
+                    (4.6, 2.6),
+                    (4.6, 3.2),
+                    (4.0, 3.2),
+                ]
+                .iter()
+                .map(|&(x, y)| Point2::new(x, y))
+                .collect(),
+                ..square(0.0, 0.0, 1.0, 1.0)
+            };
+            assert!(!dacad_convex(&l_shape.corners));
+            assert!(dacad_convex(&square(6.0, 2.0, 0.6, 0.6).corners));
+            for chimneys in [
+                vec![l_shape.clone()],
+                vec![square(6.0, 2.0, 0.6, 0.6), l_shape],
+            ] {
+                let mut p = gable();
+                p.chimneys = chimneys;
+                let geo = &generate_project(&p)[0];
+                assert!(geo.faces.is_empty() && geo.lines.is_empty());
+                let err = geo.error.as_ref().expect("DACAD's error is reported");
+                assert_eq!(err.kind, crate::result::CalcErrorKind::NonConvexOpening);
+            }
+        });
     }
 
     #[test]

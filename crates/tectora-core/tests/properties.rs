@@ -746,19 +746,21 @@ fn dacad_fixture(name: &str) -> Project {
 /// a reported sliver of 0.004 to 0.016 m2).
 #[test]
 fn single_line_faces_are_dacads() {
-    for (name, edge) in [
-        ("F5_single_line_face", 3),
-        ("F6_single_line_face", 0),
-        ("F8_single_line_face", 1),
-        ("G6_single_line_face", 0),
-        ("V6_vertical_single_line_face", 0),
-    ] {
-        let p = dacad_fixture(name);
-        let geos = generate_project(&p);
-        let f = geos[0].faces.iter().find(|f| f.edge == edge).unwrap();
-        assert!(single_line_face(f), "{name}: {f:?}");
-        assert!(f.area > 1e-3, "{name}: {f:?}");
-    }
+    support::by_engine(tectora_core::calc::Engine::Port, || {
+        for (name, edge) in [
+            ("F5_single_line_face", 3),
+            ("F6_single_line_face", 0),
+            ("F8_single_line_face", 1),
+            ("G6_single_line_face", 0),
+            ("V6_vertical_single_line_face", 0),
+        ] {
+            let p = dacad_fixture(name);
+            let geos = generate_project(&p);
+            let f = geos[0].faces.iter().find(|f| f.edge == edge).unwrap();
+            assert!(single_line_face(f), "{name}: {f:?}");
+            assert!(f.area > 1e-3, "{name}: {f:?}");
+        }
+    });
 }
 
 /// The PR #18 CI counterexample of `faces_are_flat_at_their_pitch` (before
@@ -768,49 +770,53 @@ fn single_line_faces_are_dacads() {
 /// direction; same class as `single_line_faces_are_dacads`.
 #[test]
 fn single_line_face_reads_as_vertical() {
-    let p = dacad_fixture("V6_vertical_single_line_face");
-    let geos = generate_project(&p);
-    let f = geos[0].faces.iter().find(|f| f.edge == 0).unwrap();
-    let n = newell(&f.polygon);
-    let pitch = n[0].hypot(n[1]).atan2(n[2].abs()).to_degrees();
-    assert!(pitch > 89.0, "{pitch} {f:?}");
-    assert!(
-        (f.pitch_deg - p.parts[0].edges[0].pitch_deg).abs() < 1e-4,
-        "{f:?}"
-    );
-    assert!(single_line_face(f), "{f:?}");
+    support::by_engine(tectora_core::calc::Engine::Port, || {
+        let p = dacad_fixture("V6_vertical_single_line_face");
+        let geos = generate_project(&p);
+        let f = geos[0].faces.iter().find(|f| f.edge == 0).unwrap();
+        let n = newell(&f.polygon);
+        let pitch = n[0].hypot(n[1]).atan2(n[2].abs()).to_degrees();
+        assert!(pitch > 89.0, "{pitch} {f:?}");
+        assert!(
+            (f.pitch_deg - p.parts[0].edges[0].pitch_deg).abs() < 1e-4,
+            "{f:?}"
+        );
+        assert!(single_line_face(f), "{f:?}");
+    });
 }
 
 #[test]
 fn merged_apex_corner_is_within_dacad_tolerance() {
-    let p = dacad_fixture("P16_merged_apex");
+    support::by_engine(tectora_core::calc::Engine::Port, || {
+        let p = dacad_fixture("P16_merged_apex");
 
-    let geos = generate_project(&p);
-    // The case's chimney (x 1.9..3.2, y 5.1..6.2) lies beside the roof,
-    // which ends at x 0.98: DACAD cuts nothing for it, and the result says
-    // so. No other warning.
-    let kinds: Vec<_> = geos[0].warnings.iter().map(|w| (w.kind, w.item)).collect();
-    assert_eq!(
-        kinds,
-        [(tectora_core::check::WarningKind::ChimneyOffRoof, Some(0))],
-        "{:?}",
-        geos[0].warnings
-    );
-    assert_eq!(edge_plane_misfits(&p, &geos), Vec::<String>::new());
-    // The corner itself: on faces 0 and 1, 1.16 cm above face 4's plane.
-    let e = &p.parts[0].edges[4];
-    let b = p.parts[0].edges[0].start;
-    let (dx, dy) = (b.x - e.start.x, b.y - e.start.y);
-    let face = geos[0].faces.iter().find(|f| f.edge == 4).unwrap();
-    let off = face
-        .polygon
-        .iter()
-        .map(|v| {
-            let inward = ((v[0] - e.start.x) * -dy + (v[1] - e.start.y) * dx) / dx.hypot(dy);
-            (v[2] - (e.eave_height + inward + e.overhang)).abs()
-        })
-        .fold(0.0, f64::max);
-    assert!((off - 0.0116).abs() < 2e-4, "{off}");
+        let geos = generate_project(&p);
+        // The case's chimney (x 1.9..3.2, y 5.1..6.2) lies beside the roof,
+        // which ends at x 0.98: DACAD cuts nothing for it, and the result says
+        // so. No other warning.
+        let kinds: Vec<_> = geos[0].warnings.iter().map(|w| (w.kind, w.item)).collect();
+        assert_eq!(
+            kinds,
+            [(tectora_core::check::WarningKind::ChimneyOffRoof, Some(0))],
+            "{:?}",
+            geos[0].warnings
+        );
+        assert_eq!(edge_plane_misfits(&p, &geos), Vec::<String>::new());
+        // The corner itself: on faces 0 and 1, 1.16 cm above face 4's plane.
+        let e = &p.parts[0].edges[4];
+        let b = p.parts[0].edges[0].start;
+        let (dx, dy) = (b.x - e.start.x, b.y - e.start.y);
+        let face = geos[0].faces.iter().find(|f| f.edge == 4).unwrap();
+        let off = face
+            .polygon
+            .iter()
+            .map(|v| {
+                let inward = ((v[0] - e.start.x) * -dy + (v[1] - e.start.y) * dx) / dx.hypot(dy);
+                (v[2] - (e.eave_height + inward + e.overhang)).abs()
+            })
+            .fold(0.0, f64::max);
+        assert!((off - 0.0116).abs() < 2e-4, "{off}");
+    });
 }
 face_tests!(
     faces_mixed_overhang,

@@ -458,69 +458,73 @@ fn the_card_of_a_job_out_of_the_limits_with_a_face_has_no_roof() {
 
 #[test]
 fn the_listing_marks_a_roof_the_core_refused_as_not_calculated() {
-    // ERRU-005: a refused roof was listed as 0.00 m², like an empty one.
-    let store = temp_store("card-refused");
-    let walls: Vec<_> = [(0.0, 0.0), (12.0, 0.0), (12.0, 8.0), (0.0, 8.0)]
+    crate::calc::with_engine(crate::calc::Engine::Port, || {
+        // ERRU-005: a refused roof was listed as 0.00 m², like an empty one.
+        let store = temp_store("card-refused");
+        let walls: Vec<_> = [(0.0, 0.0), (12.0, 0.0), (12.0, 8.0), (0.0, 8.0)]
+            .iter()
+            .map(|&(x, y)| card_edge(x, y, 35.0, 3.0, 0.5))
+            .collect();
+        let corners: Vec<_> = [
+            (4.0, 3.0),
+            (6.0, 3.0),
+            (6.0, 4.0),
+            (5.0, 4.0),
+            (5.0, 5.0),
+            (4.0, 5.0),
+        ]
         .iter()
-        .map(|&(x, y)| card_edge(x, y, 35.0, 3.0, 0.5))
+        .map(|&(x, y)| serde_json::json!({ "x": x, "y": y }))
         .collect();
-    let corners: Vec<_> = [
-        (4.0, 3.0),
-        (6.0, 3.0),
-        (6.0, 4.0),
-        (5.0, 4.0),
-        (5.0, 5.0),
-        (4.0, 5.0),
-    ]
-    .iter()
-    .map(|&(x, y)| serde_json::json!({ "x": x, "y": y }))
-    .collect();
-    let p = serde_json::json!({
-        "schema_version": 2, "name": "refused",
-        "parts": [{ "name": "A", "edges": walls }],
-        "chimneys": [{ "corners": corners, "height": 9.0 }],
+        let p = serde_json::json!({
+            "schema_version": 2, "name": "refused",
+            "parts": [{ "name": "A", "edges": walls }],
+            "chimneys": [{ "corners": corners, "height": 9.0 }],
+        });
+        let id = store
+            .save(None, &Project::from_json(&p.to_string()).unwrap())
+            .unwrap();
+        let s = store.summarize(&id).unwrap();
+        assert!(!s.figures_pending, "{s:?}");
+        assert_eq!((s.parts, s.parts_failed), (1, 1), "{s:?}");
+        let ok = store
+            .save(None, &examples::find("hip").unwrap().project())
+            .unwrap();
+        assert_eq!(store.summarize(&ok).unwrap().parts_failed, 0);
+        let _ = fs::remove_dir_all(&store.dir);
     });
-    let id = store
-        .save(None, &Project::from_json(&p.to_string()).unwrap())
-        .unwrap();
-    let s = store.summarize(&id).unwrap();
-    assert!(!s.figures_pending, "{s:?}");
-    assert_eq!((s.parts, s.parts_failed), (1, 1), "{s:?}");
-    let ok = store
-        .save(None, &examples::find("hip").unwrap().project())
-        .unwrap();
-    assert_eq!(store.summarize(&ok).unwrap().parts_failed, 0);
-    let _ = fs::remove_dir_all(&store.dir);
 }
 
 #[test]
 fn the_listing_marks_a_job_with_one_building_without_roof_as_partly_calculated() {
-    // ERRU-005: the other buildings' area was listed as if complete. The
-    // two buildings of `a_building_the_core_fails_on_alone_leaves_the_others_their_roofs`.
-    let store = temp_store("card-partial");
-    let mut hh = card_edge(6.0, 12.8, 90.0, 3.0, 0.5);
-    hh["half_hip"] = serde_json::json!({ "height": 5.0, "pitch_deg": 50.0 });
-    let p = serde_json::json!({
-        "schema_version": 2, "name": "partial",
-        "parts": [
-            { "name": "A", "edges": [
-                card_edge(0.0, 0.0, 30.0, 3.0, 0.6), card_edge(6.2, 0.0, 90.0, 3.0, 0.6),
-                card_edge(6.2, 5.9, 30.0, 3.0, 0.6), card_edge(0.0, 5.9, 90.0, 3.0, 0.6),
-            ] },
-            { "name": "B", "edges": [
-                card_edge(2.2, 5.9, 45.0, 3.0, 0.0), card_edge(6.0, 5.9, 30.0, 2.5, 0.0),
-                hh, card_edge(2.2, 12.8, 90.0, 3.5, 0.5),
-            ] },
-        ],
+    crate::calc::with_engine(crate::calc::Engine::Port, || {
+        // ERRU-005: the other buildings' area was listed as if complete. The
+        // two buildings of `a_building_the_core_fails_on_alone_leaves_the_others_their_roofs`.
+        let store = temp_store("card-partial");
+        let mut hh = card_edge(6.0, 12.8, 90.0, 3.0, 0.5);
+        hh["half_hip"] = serde_json::json!({ "height": 5.0, "pitch_deg": 50.0 });
+        let p = serde_json::json!({
+            "schema_version": 2, "name": "partial",
+            "parts": [
+                { "name": "A", "edges": [
+                    card_edge(0.0, 0.0, 30.0, 3.0, 0.6), card_edge(6.2, 0.0, 90.0, 3.0, 0.6),
+                    card_edge(6.2, 5.9, 30.0, 3.0, 0.6), card_edge(0.0, 5.9, 90.0, 3.0, 0.6),
+                ] },
+                { "name": "B", "edges": [
+                    card_edge(2.2, 5.9, 45.0, 3.0, 0.0), card_edge(6.0, 5.9, 30.0, 2.5, 0.0),
+                    hh, card_edge(2.2, 12.8, 90.0, 3.5, 0.5),
+                ] },
+            ],
+        });
+        let id = store
+            .save(None, &Project::from_json(&p.to_string()).unwrap())
+            .unwrap();
+        let s = store.summarize(&id).unwrap();
+        assert!(!s.figures_pending, "{s:?}");
+        assert_eq!((s.parts, s.parts_failed), (2, 1), "{s:?}");
+        assert!(s.roof_area > 0.0, "{s:?}");
+        let _ = fs::remove_dir_all(&store.dir);
     });
-    let id = store
-        .save(None, &Project::from_json(&p.to_string()).unwrap())
-        .unwrap();
-    let s = store.summarize(&id).unwrap();
-    assert!(!s.figures_pending, "{s:?}");
-    assert_eq!((s.parts, s.parts_failed), (2, 1), "{s:?}");
-    assert!(s.roof_area > 0.0, "{s:?}");
-    let _ = fs::remove_dir_all(&store.dir);
 }
 
 /// The two tests above with a building no core gives a roof, a box of four

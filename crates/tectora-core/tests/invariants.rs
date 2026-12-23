@@ -836,92 +836,94 @@ fn reference_area(p: &Project, eaves: &[Point2]) -> f64 {
 #[test]
 #[ignore = "survey; run by hand"]
 fn census_of_area_artefacts() {
-    use proptest::strategy::ValueTree;
-    use proptest::test_runner::TestRunner;
-    let cases: usize = std::env::var("CENSUS_CASES")
-        .ok()
-        .and_then(|c| c.parse().ok())
-        .unwrap_or(3000);
-    let dir = std::env::var("TECTORA_CENSUS_DIR").ok();
-    let buckets = [1e-5, 1e-4, 1e-3, 3e-3, 1e-2, 3e-2, f64::MAX];
-    let label = |i: usize| {
-        if i == 0 {
-            format!("<= {:e}", buckets[0])
-        } else if buckets[i] == f64::MAX {
-            format!(" > {:e}", buckets[i - 1])
-        } else {
-            format!("<= {:e}", buckets[i])
-        }
-    };
-    for mode in [Overhangs::Zero, Overhangs::Uniform, Overhangs::Mixed] {
-        let mut runner = TestRunner::deterministic();
-        let strategy = convex_roof(15.0, mode);
-        let mut reported = vec![0usize; buckets.len()];
-        let mut polygons = vec![0usize; buckets.len()];
-        let (mut errors, mut conditioned, mut conditioned_bad) = (0, 0, 0);
-        let mut worst: Vec<(f64, f64, Project)> = Vec::new();
-        let mut done = 0;
-        while done < cases {
-            let Ok(tree) = strategy.new_tree(&mut runner) else {
-                continue;
-            };
-            done += 1;
-            let (p, eaves) = tree.current();
-            let roof = calc(&p);
-            if roof.geos.iter().any(|g| g.error.is_some()) {
-                errors += 1;
-                continue;
+    support::by_engine(tectora_core::calc::Engine::Port, || {
+        use proptest::strategy::ValueTree;
+        use proptest::test_runner::TestRunner;
+        let cases: usize = std::env::var("CENSUS_CASES")
+            .ok()
+            .and_then(|c| c.parse().ok())
+            .unwrap_or(3000);
+        let dir = std::env::var("TECTORA_CENSUS_DIR").ok();
+        let buckets = [1e-5, 1e-4, 1e-3, 3e-3, 1e-2, 3e-2, f64::MAX];
+        let label = |i: usize| {
+            if i == 0 {
+                format!("<= {:e}", buckets[0])
+            } else if buckets[i] == f64::MAX {
+                format!(" > {:e}", buckets[i - 1])
+            } else {
+                format!("<= {:e}", buckets[i])
             }
-            let want = reference_area(&p, &eaves);
-            let poly: f64 = roof
-                .faces()
-                .map(|f| plan_of(&f.polygon) / cos(f.pitch_deg))
-                .sum();
-            let rel = (roof.area - want).abs() / want;
-            let rel_poly = (poly - want).abs() / want;
-            reported[buckets.iter().position(|&b| rel <= b).unwrap()] += 1;
-            polygons[buckets.iter().position(|&b| rel_poly <= b).unwrap()] += 1;
-            if well_conditioned(&p.parts[0].edges, &eaves) {
-                conditioned += 1;
-                if rel > 1e-4 {
-                    conditioned_bad += 1;
+        };
+        for mode in [Overhangs::Zero, Overhangs::Uniform, Overhangs::Mixed] {
+            let mut runner = TestRunner::deterministic();
+            let strategy = convex_roof(15.0, mode);
+            let mut reported = vec![0usize; buckets.len()];
+            let mut polygons = vec![0usize; buckets.len()];
+            let (mut errors, mut conditioned, mut conditioned_bad) = (0, 0, 0);
+            let mut worst: Vec<(f64, f64, Project)> = Vec::new();
+            let mut done = 0;
+            while done < cases {
+                let Ok(tree) = strategy.new_tree(&mut runner) else {
+                    continue;
+                };
+                done += 1;
+                let (p, eaves) = tree.current();
+                let roof = calc(&p);
+                if roof.geos.iter().any(|g| g.error.is_some()) {
+                    errors += 1;
+                    continue;
+                }
+                let want = reference_area(&p, &eaves);
+                let poly: f64 = roof
+                    .faces()
+                    .map(|f| plan_of(&f.polygon) / cos(f.pitch_deg))
+                    .sum();
+                let rel = (roof.area - want).abs() / want;
+                let rel_poly = (poly - want).abs() / want;
+                reported[buckets.iter().position(|&b| rel <= b).unwrap()] += 1;
+                polygons[buckets.iter().position(|&b| rel_poly <= b).unwrap()] += 1;
+                if well_conditioned(&p.parts[0].edges, &eaves) {
+                    conditioned += 1;
+                    if rel > 1e-4 {
+                        conditioned_bad += 1;
+                    }
+                }
+                worst.push((rel, rel_poly, p));
+            }
+            worst.sort_by(|a, b| b.0.total_cmp(&a.0));
+            eprintln!("\n== overhangs {mode:?}: {cases} convex roofs, {errors} with a DACAD error");
+            eprintln!("relative error   reported area   face polygons");
+            for i in 0..buckets.len() {
+                eprintln!(
+                    "{:>14}   {:>13}   {:>13}",
+                    label(i),
+                    reported[i],
+                    polygons[i]
+                );
+            }
+            eprintln!(
+                "well-conditioned: {conditioned}, of which {conditioned_bad} with area error > 1e-4"
+            );
+            for (k, (rel, rel_poly, p)) in worst.iter().take(5).enumerate() {
+                eprintln!(
+                    "#{k}: reported {:.4} %, polygons {:.4} %\n{}",
+                    rel * 100.0,
+                    rel_poly * 100.0,
+                    describe(p)
+                );
+            }
+            if let Some(d) = &dir {
+                std::fs::create_dir_all(d).unwrap();
+                for (k, (_, _, p)) in worst.iter().take(20).enumerate() {
+                    std::fs::write(
+                        format!("{d}/census_{mode:?}_{k:02}.json"),
+                        p.to_json().unwrap(),
+                    )
+                    .unwrap();
                 }
             }
-            worst.push((rel, rel_poly, p));
         }
-        worst.sort_by(|a, b| b.0.total_cmp(&a.0));
-        eprintln!("\n== overhangs {mode:?}: {cases} convex roofs, {errors} with a DACAD error");
-        eprintln!("relative error   reported area   face polygons");
-        for i in 0..buckets.len() {
-            eprintln!(
-                "{:>14}   {:>13}   {:>13}",
-                label(i),
-                reported[i],
-                polygons[i]
-            );
-        }
-        eprintln!(
-            "well-conditioned: {conditioned}, of which {conditioned_bad} with area error > 1e-4"
-        );
-        for (k, (rel, rel_poly, p)) in worst.iter().take(5).enumerate() {
-            eprintln!(
-                "#{k}: reported {:.4} %, polygons {:.4} %\n{}",
-                rel * 100.0,
-                rel_poly * 100.0,
-                describe(p)
-            );
-        }
-        if let Some(d) = &dir {
-            std::fs::create_dir_all(d).unwrap();
-            for (k, (_, _, p)) in worst.iter().take(20).enumerate() {
-                std::fs::write(
-                    format!("{d}/census_{mode:?}_{k:02}.json"),
-                    p.to_json().unwrap(),
-                )
-                .unwrap();
-            }
-        }
-    }
+    });
 }
 
 /// Found by `mutated_project_json_never_panics`: a corner at x = −1e308 is

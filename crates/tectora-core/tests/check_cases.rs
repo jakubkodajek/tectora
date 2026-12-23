@@ -29,39 +29,45 @@ fn kinds(p: &Project) -> Vec<WarningKind> {
 
 #[test]
 fn hips_outside_the_building() {
-    // 60.35 m2 of faces on a 35.2 m2 roof: hips run 3.7 m out of the walls.
-    let geos = generate_project(&fixture("C1_hips_outside"));
-    let w = &geos[0].warnings;
-    assert_eq!(
-        w.iter().map(|w| w.kind).collect::<Vec<_>>(),
-        [WarningKind::OutsideOutline, WarningKind::OverlappingFaces]
-    );
-    assert!((w[0].value - 3.687).abs() < 1e-3, "{w:?}");
+    support::by_engine(tectora_core::calc::Engine::Port, || {
+        // 60.35 m2 of faces on a 35.2 m2 roof: hips run 3.7 m out of the walls.
+        let geos = generate_project(&fixture("C1_hips_outside"));
+        let w = &geos[0].warnings;
+        assert_eq!(
+            w.iter().map(|w| w.kind).collect::<Vec<_>>(),
+            [WarningKind::OutsideOutline, WarningKind::OverlappingFaces]
+        );
+        assert!((w[0].value - 3.687).abs() < 1e-3, "{w:?}");
+    });
 }
 
 #[test]
 fn reported_area_differs_from_the_faces() {
-    // DACAD books one face 8 % too big; the roof is 1.2 % over its faces.
-    let geos = generate_project(&fixture("C2_face_area_vs_polygon"));
-    let w = &geos[0].warnings;
-    assert_eq!(w.len(), 1, "{w:?}");
-    assert_eq!(w[0].kind, WarningKind::AreaMismatch);
-    assert!((w[0].value - 0.0121).abs() < 2e-4, "{w:?}");
+    support::by_engine(tectora_core::calc::Engine::Port, || {
+        // DACAD books one face 8 % too big; the roof is 1.2 % over its faces.
+        let geos = generate_project(&fixture("C2_face_area_vs_polygon"));
+        let w = &geos[0].warnings;
+        assert_eq!(w.len(), 1, "{w:?}");
+        assert_eq!(w[0].kind, WarningKind::AreaMismatch);
+        assert!((w[0].value - 0.0121).abs() < 2e-4, "{w:?}");
+    });
 }
 
 #[test]
 fn faces_passing_through_each_other() {
-    assert_eq!(
-        kinds(&fixture("C3_faces_overlap")),
-        [WarningKind::OverlappingFaces]
-    );
-    // DACAD's mixed-overhang model folds two faces through each other; with
-    // the walls moved out to where the overhangs end the roof is sound.
-    assert_eq!(
-        kinds(&fixture("C4_mixed_overhang_model")),
-        [WarningKind::OverlappingFaces]
-    );
-    assert_eq!(kinds(&fixture("C4_mixed_overhang_model_walls_moved")), []);
+    support::by_engine(tectora_core::calc::Engine::Port, || {
+        assert_eq!(
+            kinds(&fixture("C3_faces_overlap")),
+            [WarningKind::OverlappingFaces]
+        );
+        // DACAD's mixed-overhang model folds two faces through each other; with
+        // the walls moved out to where the overhangs end the roof is sound.
+        assert_eq!(
+            kinds(&fixture("C4_mixed_overhang_model")),
+            [WarningKind::OverlappingFaces]
+        );
+        assert_eq!(kinds(&fixture("C4_mixed_overhang_model_walls_moved")), []);
+    });
 }
 
 /// The own core gives those roofs without the fault: no warning, and every
@@ -240,26 +246,28 @@ fn split_front(second_pitch: f64, second_eave: f64, break_on_second: bool) -> Pr
 
 #[test]
 fn walls_in_line_with_the_same_eave_are_one_wall() {
-    // The calculation joins walls in line with the same eave height and
-    // overhang before it looks at their pitches (byte-identical with the
-    // DACAD core emulator): the second wall's 25° and its pitch break are
-    // not used, the whole front is 40°. The roof stays as calculated and
-    // carries a warning naming both walls.
-    for p in [split_front(25.0, 3.0, false), split_front(40.0, 3.0, true)] {
-        let geos = generate_project(&p);
-        let g = &geos[0];
-        assert!(g.error.is_none());
-        assert!(g.faces.iter().all(|f| f.pitch_deg == 40.0), "{:?}", g.faces);
-        let w: Vec<_> = g
-            .warnings
-            .iter()
-            .filter(|w| w.kind == WarningKind::MergedWalls)
-            .collect();
-        assert_eq!(w.len(), 1, "{:?}", g.warnings);
-        assert_eq!(w[0].edges, [0, 1]);
-    }
-    // Same definitions: nothing is lost, no warning.
-    assert_eq!(kinds(&split_front(40.0, 3.0, false)), []);
+    support::by_engine(tectora_core::calc::Engine::Port, || {
+        // The calculation joins walls in line with the same eave height and
+        // overhang before it looks at their pitches (byte-identical with the
+        // DACAD core emulator): the second wall's 25° and its pitch break are
+        // not used, the whole front is 40°. The roof stays as calculated and
+        // carries a warning naming both walls.
+        for p in [split_front(25.0, 3.0, false), split_front(40.0, 3.0, true)] {
+            let geos = generate_project(&p);
+            let g = &geos[0];
+            assert!(g.error.is_none());
+            assert!(g.faces.iter().all(|f| f.pitch_deg == 40.0), "{:?}", g.faces);
+            let w: Vec<_> = g
+                .warnings
+                .iter()
+                .filter(|w| w.kind == WarningKind::MergedWalls)
+                .collect();
+            assert_eq!(w.len(), 1, "{:?}", g.warnings);
+            assert_eq!(w[0].edges, [0, 1]);
+        }
+        // Same definitions: nothing is lost, no warning.
+        assert_eq!(kinds(&split_front(40.0, 3.0, false)), []);
+    });
 }
 
 /// By the own core each of the two walls keeps its own plane (MODEL-008):
@@ -283,29 +291,31 @@ fn walls_in_line_with_the_same_eave_keep_their_planes_by_the_own_core() {
 
 #[test]
 fn merged_walls_name_the_edges_as_entered() {
-    // The same roof entered clockwise: the warning names the edges in the
-    // order the user entered them.
-    let mut p = split_front(25.0, 3.0, false);
-    let part = &mut p.parts[0];
-    let n = part.edges.len();
-    let starts: Vec<_> = part.edges.iter().map(|e| e.start).collect();
-    let mut cw = Vec::new();
-    for i in (0..n).rev() {
-        let mut e = part.edges[i].clone();
-        e.start = starts[(i + 1) % n];
-        cw.push(e);
-    }
-    part.edges = cw;
-    let geos = generate_project(&p);
-    let w = &geos[0].warnings;
-    assert_eq!(w.len(), 1, "{w:?}");
-    // Entered clockwise, edge 4 is the 40° wall (5,0)-(0,0), which is
-    // kept, and edge 3 the 25° wall (10,0)-(5,0), which loses its pitch.
-    assert_eq!(w[0].edges, [4, 3]);
-    let e = &p.parts[0].edges;
-    assert_eq!(e[3].pitch_deg, 25.0);
-    assert!(geos[0].faces.iter().all(|f| f.pitch_deg == 40.0));
-    assert!(geos[0].faces.iter().any(|f| f.edge == 4));
+    support::by_engine(tectora_core::calc::Engine::Port, || {
+        // The same roof entered clockwise: the warning names the edges in the
+        // order the user entered them.
+        let mut p = split_front(25.0, 3.0, false);
+        let part = &mut p.parts[0];
+        let n = part.edges.len();
+        let starts: Vec<_> = part.edges.iter().map(|e| e.start).collect();
+        let mut cw = Vec::new();
+        for i in (0..n).rev() {
+            let mut e = part.edges[i].clone();
+            e.start = starts[(i + 1) % n];
+            cw.push(e);
+        }
+        part.edges = cw;
+        let geos = generate_project(&p);
+        let w = &geos[0].warnings;
+        assert_eq!(w.len(), 1, "{w:?}");
+        // Entered clockwise, edge 4 is the 40° wall (5,0)-(0,0), which is
+        // kept, and edge 3 the 25° wall (10,0)-(5,0), which loses its pitch.
+        assert_eq!(w[0].edges, [4, 3]);
+        let e = &p.parts[0].edges;
+        assert_eq!(e[3].pitch_deg, 25.0);
+        assert!(geos[0].faces.iter().all(|f| f.pitch_deg == 40.0));
+        assert!(geos[0].faces.iter().any(|f| f.edge == 4));
+    });
 }
 
 /// A 12 × 8 m gable roof, 40°, eave 3 m, no overhang.
@@ -572,28 +582,30 @@ fn shallow_wing_under_the_house_plane() -> Project {
 /// outline drawn clockwise (review TEST-006).
 #[test]
 fn a_failing_part_names_its_parallel_walls_also_drawn_clockwise() {
-    let p = shallow_wing_under_the_house_plane();
-    let geos = generate_project(&p);
-    let e = geos[0].error.as_ref().expect("the calculation stops");
-    assert_eq!(e.edges, [0, 2], "{e:?}");
+    support::by_engine(tectora_core::calc::Engine::Port, || {
+        let p = shallow_wing_under_the_house_plane();
+        let geos = generate_project(&p);
+        let e = geos[0].error.as_ref().expect("the calculation stops");
+        assert_eq!(e.edges, [0, 2], "{e:?}");
 
-    // The same building drawn the other way round: wall k is wall 7 - k.
-    let mut cw = p.clone();
-    let part = &mut cw.parts[0];
-    let n = part.edges.len();
-    let starts: Vec<_> = part.edges.iter().map(|e| e.start).collect();
-    let defs = part.edges.clone();
-    for k in 0..n {
-        // Wall k of the clockwise outline runs from the end of wall
-        // n-1-k back to its start.
-        part.edges[k] = EdgeDef {
-            start: starts[(n - k) % n],
-            ..defs[n - 1 - k].clone()
-        };
-    }
-    let geos = generate_project(&cw);
-    let e = geos[0].error.as_ref().expect("the calculation stops");
-    assert_eq!(e.edges, [7, 5], "{e:?}");
+        // The same building drawn the other way round: wall k is wall 7 - k.
+        let mut cw = p.clone();
+        let part = &mut cw.parts[0];
+        let n = part.edges.len();
+        let starts: Vec<_> = part.edges.iter().map(|e| e.start).collect();
+        let defs = part.edges.clone();
+        for k in 0..n {
+            // Wall k of the clockwise outline runs from the end of wall
+            // n-1-k back to its start.
+            part.edges[k] = EdgeDef {
+                start: starts[(n - k) % n],
+                ..defs[n - 1 - k].clone()
+            };
+        }
+        let geos = generate_project(&cw);
+        let e = geos[0].error.as_ref().expect("the calculation stops");
+        assert_eq!(e.edges, [7, 5], "{e:?}");
+    });
 }
 
 /// The walls are named only where parallel planes can be the cause
@@ -602,42 +614,44 @@ fn a_failing_part_names_its_parallel_walls_also_drawn_clockwise() {
 /// the eave a little" is no advice.
 #[test]
 fn error_walls_are_named_only_where_parallel_planes_can_be_the_cause() {
-    let mut p = shallow_wing_under_the_house_plane();
-    p.chimneys.push(tectora_core::Chimney {
-        corners: [(2.0, 2.0), (3.0, 2.0), (2.5, 2.3), (3.0, 3.0), (2.0, 3.0)]
-            .iter()
-            .map(|&(x, y)| tectora_core::geom::Point2::new(x, y))
-            .collect(),
-        height: 14.0,
-    });
-    let geos = generate_project(&p);
-    let e = geos[0].error.as_ref().expect("no roof");
-    assert_eq!(e.kind, tectora_core::roof::CalcErrorKind::NonConvexOpening);
-    assert!(e.edges.is_empty(), "{e:?}");
+    support::by_engine(tectora_core::calc::Engine::Port, || {
+        let mut p = shallow_wing_under_the_house_plane();
+        p.chimneys.push(tectora_core::Chimney {
+            corners: [(2.0, 2.0), (3.0, 2.0), (2.5, 2.3), (3.0, 3.0), (2.0, 3.0)]
+                .iter()
+                .map(|&(x, y)| tectora_core::geom::Point2::new(x, y))
+                .collect(),
+            height: 14.0,
+        });
+        let geos = generate_project(&p);
+        let e = geos[0].error.as_ref().expect("no roof");
+        assert_eq!(e.kind, tectora_core::roof::CalcErrorKind::NonConvexOpening);
+        assert!(e.edges.is_empty(), "{e:?}");
 
-    // Two low wings between gables, their planes 0.9 m under the house's
-    // (no single cut closes this roof, so the error stands).
-    let mut comb = Project::new("comb");
-    comb.parts.push(RoofPart::new(
-        "A",
-        vec![
-            edge(2.5, 2.5, 90.0, 5.0, 0.5),
-            edge(2.5, 0.0, 40.0, 2.0, 0.5),
-            edge(7.5, 0.0, 90.0, 5.0, 0.5),
-            edge(7.5, 2.5, 90.0, 5.0, 0.5),
-            edge(12.5, 2.5, 90.0, 5.0, 0.5),
-            edge(12.5, 0.0, 40.0, 2.0, 0.5),
-            edge(17.5, 0.0, 90.0, 5.0, 0.5),
-            edge(17.5, 2.5, 90.0, 5.0, 0.5),
-            edge(20.0, 2.5, 90.0, 5.0, 0.5),
-            edge(20.0, 7.5, 40.0, 5.0, 0.5),
-            edge(0.0, 7.5, 90.0, 5.0, 0.5),
-            edge(0.0, 2.5, 40.0, 5.0, 0.5),
-        ],
-    ));
-    let geos = generate_project(&comb);
-    let e = geos[0].error.as_ref().expect("no roof");
-    assert!(e.edges.is_empty(), "{e:?}");
+        // Two low wings between gables, their planes 0.9 m under the house's
+        // (no single cut closes this roof, so the error stands).
+        let mut comb = Project::new("comb");
+        comb.parts.push(RoofPart::new(
+            "A",
+            vec![
+                edge(2.5, 2.5, 90.0, 5.0, 0.5),
+                edge(2.5, 0.0, 40.0, 2.0, 0.5),
+                edge(7.5, 0.0, 90.0, 5.0, 0.5),
+                edge(7.5, 2.5, 90.0, 5.0, 0.5),
+                edge(12.5, 2.5, 90.0, 5.0, 0.5),
+                edge(12.5, 0.0, 40.0, 2.0, 0.5),
+                edge(17.5, 0.0, 90.0, 5.0, 0.5),
+                edge(17.5, 2.5, 90.0, 5.0, 0.5),
+                edge(20.0, 2.5, 90.0, 5.0, 0.5),
+                edge(20.0, 7.5, 40.0, 5.0, 0.5),
+                edge(0.0, 7.5, 90.0, 5.0, 0.5),
+                edge(0.0, 2.5, 40.0, 5.0, 0.5),
+            ],
+        ));
+        let geos = generate_project(&comb);
+        let e = geos[0].error.as_ref().expect("no roof");
+        assert!(e.edges.is_empty(), "{e:?}");
+    });
 }
 
 // Audit 2026-11-24 HUNT-1801 (owner decision 2): a hand-drawn face whose
@@ -1723,34 +1737,36 @@ fn a_wall_folding_back_is_not_in_line() {
 
 #[test]
 fn an_error_of_another_object_does_not_blame_the_walls() {
-    // MATH-005 / ARCH-003: the 11 m wall as the gable and the stub as the
-    // eave calculate; a non-convex chimney stops the roof, and the walls
-    // in line are not its cause.
-    let mut p = gable_beside_eave(40.0);
-    p.parts[0].edges[4].pitch_deg = 90.0;
-    assert!(tectora_core::check::gable_in_line(&p.parts[0]).is_some());
-    assert!(generate_project(&p)[0].error.is_none());
-    let corners = [
-        (12.0, 8.0),
-        (14.0, 8.0),
-        (14.0, 10.0),
-        (13.0, 8.5),
-        (12.0, 10.0),
-    ];
-    p.chimneys.push(tectora_core::model::Chimney {
-        corners: (corners.iter())
-            .map(|&(x, y)| tectora_core::geom::Point2 { x, y })
-            .collect(),
-        height: 10.0,
+    support::by_engine(tectora_core::calc::Engine::Port, || {
+        // MATH-005 / ARCH-003: the 11 m wall as the gable and the stub as the
+        // eave calculate; a non-convex chimney stops the roof, and the walls
+        // in line are not its cause.
+        let mut p = gable_beside_eave(40.0);
+        p.parts[0].edges[4].pitch_deg = 90.0;
+        assert!(tectora_core::check::gable_in_line(&p.parts[0]).is_some());
+        assert!(generate_project(&p)[0].error.is_none());
+        let corners = [
+            (12.0, 8.0),
+            (14.0, 8.0),
+            (14.0, 10.0),
+            (13.0, 8.5),
+            (12.0, 10.0),
+        ];
+        p.chimneys.push(tectora_core::model::Chimney {
+            corners: (corners.iter())
+                .map(|&(x, y)| tectora_core::geom::Point2 { x, y })
+                .collect(),
+            height: 10.0,
+        });
+        let geos = generate_project(&p);
+        let e = geos[0].error.as_ref().expect("stopped by the chimney");
+        assert_eq!(
+            e.kind,
+            tectora_core::roof::CalcErrorKind::NonConvexOpening,
+            "{e:?}"
+        );
+        assert_eq!(gable_in_line_of(&p, 0), None);
     });
-    let geos = generate_project(&p);
-    let e = geos[0].error.as_ref().expect("stopped by the chimney");
-    assert_eq!(
-        e.kind,
-        tectora_core::roof::CalcErrorKind::NonConvexOpening,
-        "{e:?}"
-    );
-    assert_eq!(gable_in_line_of(&p, 0), None);
 }
 
 #[test]

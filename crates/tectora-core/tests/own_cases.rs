@@ -1094,100 +1094,103 @@ const PORT_DIFFERS: [(usize, &str); 2] = [
 /// above. Two independent programs, so agreement is evidence for both.
 #[test]
 fn own_core_agrees_with_the_port_on_random_plain_roofs() {
-    let mut errors = Vec::new();
-    let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
-    let mut stats: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
-    for i in 0..600 {
-        let pitch = rng.pick(&[20.0, 25.0, 30.0, 35.0, 40.0, 45.0]);
-        let ov = rng.pick(&[0.0, 0.3, 0.5]);
-        let e = 3.0;
-        let (class, p) = match i % 4 {
-            0 => {
-                let (w, d) = (rng.len(6, 14), rng.len(4, 9));
-                let mut defs = [(pitch, e, ov); 4];
-                for k in [1, 3] {
-                    if rng.next().is_multiple_of(2) {
-                        defs[k] = (G, e, ov);
+    support::by_engine(tectora_core::calc::Engine::Port, || {
+        let mut errors = Vec::new();
+        let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
+        let mut stats: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+        for i in 0..600 {
+            let pitch = rng.pick(&[20.0, 25.0, 30.0, 35.0, 40.0, 45.0]);
+            let ov = rng.pick(&[0.0, 0.3, 0.5]);
+            let e = 3.0;
+            let (class, p) = match i % 4 {
+                0 => {
+                    let (w, d) = (rng.len(6, 14), rng.len(4, 9));
+                    let mut defs = [(pitch, e, ov); 4];
+                    for k in [1, 3] {
+                        if rng.next().is_multiple_of(2) {
+                            defs[k] = (G, e, ov);
+                        }
+                    }
+                    defs[2].0 = rng.pick(&[pitch, pitch, 25.0, 50.0]);
+                    ("rectangle", rect(w, d, defs))
+                }
+                1 => {
+                    let (w, d, a, b) =
+                        (rng.len(8, 14), rng.len(8, 14), rng.len(3, 6), rng.len(3, 6));
+                    (
+                        "L",
+                        uniform(
+                            &[(0.0, 0.0), (w, 0.0), (w, a), (b, a), (b, d), (0.0, d)],
+                            pitch,
+                            e,
+                            ov,
+                        ),
+                    )
+                }
+                2 => {
+                    let (w, a, s, t, d) = (
+                        rng.len(10, 14),
+                        rng.len(3, 5),
+                        rng.len(1, 3),
+                        rng.len(3, 5),
+                        rng.len(3, 6),
+                    );
+                    (
+                        "T",
+                        uniform(
+                            &[
+                                (0.0, 0.0),
+                                (w, 0.0),
+                                (w, a),
+                                (s + t, a),
+                                (s + t, a + d),
+                                (s, a + d),
+                                (s, a),
+                                (0.0, a),
+                            ],
+                            pitch,
+                            e,
+                            ov,
+                        ),
+                    )
+                }
+                _ => {
+                    let (w, d) = (rng.len(6, 14), rng.len(4, 9));
+                    let mut p = rect(
+                        w,
+                        d,
+                        [(pitch, e, ov), (G, e, ov), (pitch, e, ov), (G, e, ov)],
+                    );
+                    for k in [0, 2] {
+                        p.parts[0].edges[k].breaks = vec![PitchBreak {
+                            height: e + 1.0,
+                            pitch_deg: pitch - 10.0,
+                        }];
+                    }
+                    ("gambrel", p)
+                }
+            };
+            let s = stats.entry(class).or_default();
+            let listed = PORT_DIFFERS.iter().any(|d| d.0 == i);
+            match against_the_port(&p) {
+                Ok(d) if d.is_empty() => {
+                    s.0 += 1;
+                    if listed {
+                        errors.push(format!("{class} {i}: listed and no longer differs"));
                     }
                 }
-                defs[2].0 = rng.pick(&[pitch, pitch, 25.0, 50.0]);
-                ("rectangle", rect(w, d, defs))
-            }
-            1 => {
-                let (w, d, a, b) = (rng.len(8, 14), rng.len(8, 14), rng.len(3, 6), rng.len(3, 6));
-                (
-                    "L",
-                    uniform(
-                        &[(0.0, 0.0), (w, 0.0), (w, a), (b, a), (b, d), (0.0, d)],
-                        pitch,
-                        e,
-                        ov,
-                    ),
-                )
-            }
-            2 => {
-                let (w, a, s, t, d) = (
-                    rng.len(10, 14),
-                    rng.len(3, 5),
-                    rng.len(1, 3),
-                    rng.len(3, 5),
-                    rng.len(3, 6),
-                );
-                (
-                    "T",
-                    uniform(
-                        &[
-                            (0.0, 0.0),
-                            (w, 0.0),
-                            (w, a),
-                            (s + t, a),
-                            (s + t, a + d),
-                            (s, a + d),
-                            (s, a),
-                            (0.0, a),
-                        ],
-                        pitch,
-                        e,
-                        ov,
-                    ),
-                )
-            }
-            _ => {
-                let (w, d) = (rng.len(6, 14), rng.len(4, 9));
-                let mut p = rect(
-                    w,
-                    d,
-                    [(pitch, e, ov), (G, e, ov), (pitch, e, ov), (G, e, ov)],
-                );
-                for k in [0, 2] {
-                    p.parts[0].edges[k].breaks = vec![PitchBreak {
-                        height: e + 1.0,
-                        pitch_deg: pitch - 10.0,
-                    }];
+                Ok(d) => {
+                    s.1 += 1;
+                    if !listed {
+                        errors.push(format!("{class} {i} p={pitch} ov={ov}: {}", d.join("; ")));
+                    }
                 }
-                ("gambrel", p)
+                Err(e) => errors.push(format!("{class} {i}: {e}")),
             }
-        };
-        let s = stats.entry(class).or_default();
-        let listed = PORT_DIFFERS.iter().any(|d| d.0 == i);
-        match against_the_port(&p) {
-            Ok(d) if d.is_empty() => {
-                s.0 += 1;
-                if listed {
-                    errors.push(format!("{class} {i}: listed and no longer differs"));
-                }
-            }
-            Ok(d) => {
-                s.1 += 1;
-                if !listed {
-                    errors.push(format!("{class} {i} p={pitch} ov={ov}: {}", d.join("; ")));
-                }
-            }
-            Err(e) => errors.push(format!("{class} {i}: {e}")),
         }
-    }
-    println!("own core against the port (the same, differ as listed): {stats:?}");
-    assert!(errors.is_empty(), "{}", errors.join("\n"));
+        println!("own core against the port (the same, differ as listed): {stats:?}");
+        assert!(errors.is_empty(), "{}", errors.join("\n"));
+    });
 }
 
 /// MODEL-023 through the adapter. A house of 10 by 10, every wall at 45°

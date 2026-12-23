@@ -388,44 +388,46 @@ fn a_chimney_or_shaft_over_a_hidden_piece_says_nothing_is_hidden() {
 /// window 3 m away removed the warning while the piece still counted).
 #[test]
 fn a_window_or_hole_away_from_a_hidden_piece_keeps_its_figure() {
-    let hip = |name: &str, x0: f64, y0: f64, w: f64, d: f64| {
-        block(name, x0, y0, w, d, [(40.0, 4.0, 0.5); 4])
-    };
-    let plain = job(vec![
-        hip("house", 0.0, 0.0, 12.0, 8.0),
-        hip("annex", 4.0, -4.0, 4.0, 4.0),
-    ]);
-    let want = warned(&calc(&plain), 0, WarningKind::HiddenUnderNeighbour);
-    assert!(want > 1.0, "the plain annex job hides {want} m2");
-    let mut cases = Vec::new();
-    for (w, h) in [(0.78, 1.18), (1.5, 1.6)] {
+    support::by_engine(tectora_core::calc::Engine::Port, || {
+        let hip = |name: &str, x0: f64, y0: f64, w: f64, d: f64| {
+            block(name, x0, y0, w, d, [(40.0, 4.0, 0.5); 4])
+        };
+        let plain = job(vec![
+            hip("house", 0.0, 0.0, 12.0, 8.0),
+            hip("annex", 4.0, -4.0, 4.0, 4.0),
+        ]);
+        let want = warned(&calc(&plain), 0, WarningKind::HiddenUnderNeighbour);
+        assert!(want > 1.0, "the plain annex job hides {want} m2");
+        let mut cases = Vec::new();
+        for (w, h) in [(0.78, 1.18), (1.5, 1.6)] {
+            let mut p = plain.clone();
+            p.windows.push(RoofWindow {
+                x: 9.0,
+                y: 1.0,
+                width: w,
+                height: h,
+            });
+            cases.push((format!("window {w} x {h}"), p));
+        }
         let mut p = plain.clone();
-        p.windows.push(RoofWindow {
-            x: 9.0,
-            y: 1.0,
-            width: w,
-            height: h,
+        p.roof_openings.push(Chimney {
+            corners: vec![
+                Point2::new(9.2, 0.6),
+                Point2::new(10.4, 0.6),
+                Point2::new(10.4, 1.8),
+                Point2::new(9.2, 1.8),
+            ],
+            height: 0.0,
         });
-        cases.push((format!("window {w} x {h}"), p));
-    }
-    let mut p = plain.clone();
-    p.roof_openings.push(Chimney {
-        corners: vec![
-            Point2::new(9.2, 0.6),
-            Point2::new(10.4, 0.6),
-            Point2::new(10.4, 1.8),
-            Point2::new(9.2, 1.8),
-        ],
-        height: 0.0,
+        cases.push(("hole".into(), p));
+        for (what, p) in cases {
+            let got = warned(&calc(&p), 0, WarningKind::HiddenUnderNeighbour);
+            assert!(
+                (got - want).abs() < 0.05,
+                "{what}: hidden {got}, plain {want}"
+            );
+        }
     });
-    cases.push(("hole".into(), p));
-    for (what, p) in cases {
-        let got = warned(&calc(&p), 0, WarningKind::HiddenUnderNeighbour);
-        assert!(
-            (got - want).abs() < 0.05,
-            "{what}: hidden {got}, plain {want}"
-        );
-    }
 }
 
 /// Tests not run by the own core, each with its reason.

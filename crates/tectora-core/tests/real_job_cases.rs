@@ -486,25 +486,27 @@ fn one_lean_to_that_cannot_be_lowered_keeps_the_others_lowered() {
 /// user's order (review 2026-11-30 of PR #62, MATH-002).
 #[test]
 fn lowered_walls_of_a_clockwise_building_are_in_order() {
-    let mut p = only_garage(4.4);
-    p.parts[0].edges.reverse();
-    // Reversing the corners keeps each wall's start: shift so each edge
-    // keeps its own definition on the same wall.
-    let starts: Vec<Point2> = p.parts[0].edges.iter().map(|e| e.start).collect();
-    let n = starts.len();
-    for (i, e) in p.parts[0].edges.iter_mut().enumerate() {
-        e.start = starts[(i + n - 1) % n];
-    }
-    let g = generate_project(&p);
-    let w = g[0]
-        .warnings
-        .iter()
-        .find(|w| w.kind == WarningKind::GablesLowered)
-        .unwrap_or_else(|| panic!("{:?} {:?}", kinds(&g[0]), g[0].error));
-    let mut sorted = w.edges.clone();
-    sorted.sort_unstable();
-    assert_eq!(w.edges, sorted);
-    assert_eq!(w.edges.len(), 3);
+    support::by_engine(tectora_core::calc::Engine::Port, || {
+        let mut p = only_garage(4.4);
+        p.parts[0].edges.reverse();
+        // Reversing the corners keeps each wall's start: shift so each edge
+        // keeps its own definition on the same wall.
+        let starts: Vec<Point2> = p.parts[0].edges.iter().map(|e| e.start).collect();
+        let n = starts.len();
+        for (i, e) in p.parts[0].edges.iter_mut().enumerate() {
+            e.start = starts[(i + n - 1) % n];
+        }
+        let g = generate_project(&p);
+        let w = g[0]
+            .warnings
+            .iter()
+            .find(|w| w.kind == WarningKind::GablesLowered)
+            .unwrap_or_else(|| panic!("{:?} {:?}", kinds(&g[0]), g[0].error));
+        let mut sorted = w.edges.clone();
+        sorted.sort_unstable();
+        assert_eq!(w.edges, sorted);
+        assert_eq!(w.edges.len(), 3);
+    });
 }
 
 /// The gable roof of `a_roof_that_closes_keeps_its_high_gables` (gables at
@@ -614,34 +616,36 @@ fn a_dormer_left_out_is_named_on_the_nearest_building() {
 /// departure. Counted through the departures' own counter.
 #[test]
 fn the_dormer_retries_stop_at_their_counted_budget() {
-    use tectora_core::openings::retry;
-    let pi = std::f64::consts::PI;
-    let p = l_house_with_dormers(&[(9.5, 9.0, pi)]);
-    let run = |budget: Option<usize>| {
-        retry::set_budget_for_tests(budget);
-        let before = retry::spent();
-        let g = generate_project(&p);
-        let after = retry::spent();
-        retry::set_budget_for_tests(None);
-        (g, after.0 - before.0, after.1 - before.1)
-    };
-    let (g, runs, walls) = run(None);
-    assert!(g[0].error.is_none(), "{:?}", g[0].error);
-    assert!(kinds(&g[0]).contains(&WarningKind::DormerNotCalculated));
-    assert_eq!((runs, walls), (3, 21));
-    let (g, runs, walls) = run(Some(20));
-    assert!(g[0].error.is_some(), "{:?}", kinds(&g[0]));
-    assert!(!kinds(&g[0]).contains(&WarningKind::DormerNotCalculated));
-    assert!(walls <= 20 && runs <= 2, "{runs} runs, {walls} wall-runs");
-    // Audit r23 MATH-2201: the building that keeps the core's error says
-    // that the tries were cut short.
-    assert!(
-        kinds(&g[0]).contains(&WarningKind::RetriesSkipped),
-        "{:?}",
-        kinds(&g[0])
-    );
-    let (g, ..) = run(None);
-    assert!(!kinds(&g[0]).contains(&WarningKind::RetriesSkipped));
+    support::by_engine(tectora_core::calc::Engine::Port, || {
+        use tectora_core::openings::retry;
+        let pi = std::f64::consts::PI;
+        let p = l_house_with_dormers(&[(9.5, 9.0, pi)]);
+        let run = |budget: Option<usize>| {
+            retry::set_budget_for_tests(budget);
+            let before = retry::spent();
+            let g = generate_project(&p);
+            let after = retry::spent();
+            retry::set_budget_for_tests(None);
+            (g, after.0 - before.0, after.1 - before.1)
+        };
+        let (g, runs, walls) = run(None);
+        assert!(g[0].error.is_none(), "{:?}", g[0].error);
+        assert!(kinds(&g[0]).contains(&WarningKind::DormerNotCalculated));
+        assert_eq!((runs, walls), (3, 21));
+        let (g, runs, walls) = run(Some(20));
+        assert!(g[0].error.is_some(), "{:?}", kinds(&g[0]));
+        assert!(!kinds(&g[0]).contains(&WarningKind::DormerNotCalculated));
+        assert!(walls <= 20 && runs <= 2, "{runs} runs, {walls} wall-runs");
+        // Audit r23 MATH-2201: the building that keeps the core's error says
+        // that the tries were cut short.
+        assert!(
+            kinds(&g[0]).contains(&WarningKind::RetriesSkipped),
+            "{:?}",
+            kinds(&g[0])
+        );
+        let (g, ..) = run(None);
+        assert!(!kinds(&g[0]).contains(&WarningKind::RetriesSkipped));
+    });
 }
 
 /// Audit r23 TEST-2201: the round-22 job of about 1900 walls (15 round
@@ -775,40 +779,42 @@ fn unrelated_buildings_do_not_take_the_roof_of_a_house_with_a_bad_dormer() {
 /// building's own try still runs after a refused whole-job try.
 #[test]
 fn a_job_over_the_retry_budget_keeps_the_error_and_says_so() {
-    use tectora_core::openings::retry;
-    let run = |p: &Project, budget: usize| {
-        retry::set_budget_for_tests(Some(budget));
-        let g = generate_project(p);
-        retry::set_budget_for_tests(None);
-        g
-    };
-    let p = l_house_and_boxes(3);
-    let walls: usize = p.parts.iter().map(|q| q.edges.len()).sum();
-    // Room for the bare whole job only: every dormer try is refused.
-    let g = run(&p, walls + 2);
-    assert!(g[0].error.is_some(), "{:?}", kinds(&g[0]));
-    assert!(
-        kinds(&g[0]).contains(&WarningKind::RetriesSkipped),
-        "{:?}",
-        kinds(&g[0])
-    );
-    for geo in &g[1..] {
-        assert!(geo.error.is_none(), "{:?}", geo.error);
-        assert!(!kinds(geo).contains(&WarningKind::RetriesSkipped));
-    }
-    // Room for the whole job's bare run and the house's tries, not for
-    // the whole job's last run: the refusal ends that departure only, and
-    // the house's own try leaves the dormer out.
-    let p = l_house_and_boxes(20);
-    let walls: usize = p.parts.iter().map(|q| q.edges.len()).sum();
-    let g = run(&p, walls + 70);
-    assert!(g[0].error.is_none(), "{:?}", g[0].error);
-    assert!(
-        kinds(&g[0]).contains(&WarningKind::DormerNotCalculated),
-        "{:?}",
-        kinds(&g[0])
-    );
-    assert!(!kinds(&g[0]).contains(&WarningKind::RetriesSkipped));
+    support::by_engine(tectora_core::calc::Engine::Port, || {
+        use tectora_core::openings::retry;
+        let run = |p: &Project, budget: usize| {
+            retry::set_budget_for_tests(Some(budget));
+            let g = generate_project(p);
+            retry::set_budget_for_tests(None);
+            g
+        };
+        let p = l_house_and_boxes(3);
+        let walls: usize = p.parts.iter().map(|q| q.edges.len()).sum();
+        // Room for the bare whole job only: every dormer try is refused.
+        let g = run(&p, walls + 2);
+        assert!(g[0].error.is_some(), "{:?}", kinds(&g[0]));
+        assert!(
+            kinds(&g[0]).contains(&WarningKind::RetriesSkipped),
+            "{:?}",
+            kinds(&g[0])
+        );
+        for geo in &g[1..] {
+            assert!(geo.error.is_none(), "{:?}", geo.error);
+            assert!(!kinds(geo).contains(&WarningKind::RetriesSkipped));
+        }
+        // Room for the whole job's bare run and the house's tries, not for
+        // the whole job's last run: the refusal ends that departure only, and
+        // the house's own try leaves the dormer out.
+        let p = l_house_and_boxes(20);
+        let walls: usize = p.parts.iter().map(|q| q.edges.len()).sum();
+        let g = run(&p, walls + 70);
+        assert!(g[0].error.is_none(), "{:?}", g[0].error);
+        assert!(
+            kinds(&g[0]).contains(&WarningKind::DormerNotCalculated),
+            "{:?}",
+            kinds(&g[0])
+        );
+        assert!(!kinds(&g[0]).contains(&WarningKind::RetriesSkipped));
+    });
 }
 
 /// Audit r24 MATH-2301 (math's `cap_24`): the L house with the dormer that
@@ -943,28 +949,30 @@ fn a_house_keeps_its_roof_when_its_own_try_carries_only_its_own_dormers() {
 /// the house's error stands for them.
 #[test]
 fn a_failing_house_joined_to_a_neighbour_puts_no_dormer_off_its_roof() {
-    use tectora_core::openings::retry;
-    let pi = std::f64::consts::PI;
-    let mut p = l_house_with_dormers(&[(9.5, 9.0, pi), (12.0, 9.0, pi)]);
-    // A garage against the L house's east gable, sharing its wall line.
-    let e = |x: f64, y: f64| edge(x, y, 30.0, 2.6, 0.3);
-    p.parts.push(RoofPart::new(
-        "Garage",
-        vec![e(16.0, 1.0), e(22.0, 1.0), e(22.0, 7.0), e(16.0, 7.0)],
-    ));
-    // Every departure of the whole job is refused: the house keeps the
-    // core's error.
-    retry::set_budget_for_tests(Some(0));
-    let g = generate_project(&p);
-    retry::set_budget_for_tests(None);
-    assert!(g[0].error.is_some(), "{:?}", kinds(&g[0]));
-    assert!(kinds(&g[0]).contains(&WarningKind::RetriesSkipped));
-    assert!(g[1].error.is_none(), "{:?}", g[1].error);
-    assert!(
-        warned(&g[1], WarningKind::DormerOffRoof).is_empty(),
-        "{:?}",
-        g[1].warnings
-    );
+    support::by_engine(tectora_core::calc::Engine::Port, || {
+        use tectora_core::openings::retry;
+        let pi = std::f64::consts::PI;
+        let mut p = l_house_with_dormers(&[(9.5, 9.0, pi), (12.0, 9.0, pi)]);
+        // A garage against the L house's east gable, sharing its wall line.
+        let e = |x: f64, y: f64| edge(x, y, 30.0, 2.6, 0.3);
+        p.parts.push(RoofPart::new(
+            "Garage",
+            vec![e(16.0, 1.0), e(22.0, 1.0), e(22.0, 7.0), e(16.0, 7.0)],
+        ));
+        // Every departure of the whole job is refused: the house keeps the
+        // core's error.
+        retry::set_budget_for_tests(Some(0));
+        let g = generate_project(&p);
+        retry::set_budget_for_tests(None);
+        assert!(g[0].error.is_some(), "{:?}", kinds(&g[0]));
+        assert!(kinds(&g[0]).contains(&WarningKind::RetriesSkipped));
+        assert!(g[1].error.is_none(), "{:?}", g[1].error);
+        assert!(
+            warned(&g[1], WarningKind::DormerOffRoof).is_empty(),
+            "{:?}",
+            g[1].warnings
+        );
+    });
 }
 
 /// r25 TEST (mutant D3, `dormers_of_the_job` skipped): a building's own

@@ -1212,34 +1212,36 @@ fn the_t_house_turned_gives_the_same_roof() {
 /// and a notice naming a cause that did not exist).
 #[test]
 fn a_non_convex_chimney_stays_an_error_on_a_house_with_a_low_wing() {
-    let bad = Chimney {
-        corners: vec![
-            Point2::new(2.0, 4.0),
-            Point2::new(3.0, 4.0),
-            Point2::new(2.5, 4.3),
-            Point2::new(3.0, 5.0),
-            Point2::new(2.0, 5.0),
-        ],
-        height: 9.0,
-    };
-    // Wing with its own ridge, eaves 1 m under the house's.
-    let mut hipped = jakub_t(5.0);
-    for k in [0, 1, 7] {
-        hipped.parts[0].edges[k].pitch_deg = 40.0;
-        hipped.parts[0].edges[k].eave_height = 4.0;
-    }
-    assert_eq!(
-        kinds(&calc(&hipped), 0),
-        vec![],
-        "sound without the chimney"
-    );
-    for mut pr in [hipped, jakub_t(2.0), jakub_t(2.9)] {
-        pr.chimneys.push(bad.clone());
-        let roof = calc(&pr);
-        let e = roof.geos[0].error.as_ref().expect("no roof");
-        assert_eq!(e.kind, tectora_core::roof::CalcErrorKind::NonConvexOpening);
-        assert!(roof.geos[0].faces.is_empty());
-    }
+    support::by_engine(tectora_core::calc::Engine::Port, || {
+        let bad = Chimney {
+            corners: vec![
+                Point2::new(2.0, 4.0),
+                Point2::new(3.0, 4.0),
+                Point2::new(2.5, 4.3),
+                Point2::new(3.0, 5.0),
+                Point2::new(2.0, 5.0),
+            ],
+            height: 9.0,
+        };
+        // Wing with its own ridge, eaves 1 m under the house's.
+        let mut hipped = jakub_t(5.0);
+        for k in [0, 1, 7] {
+            hipped.parts[0].edges[k].pitch_deg = 40.0;
+            hipped.parts[0].edges[k].eave_height = 4.0;
+        }
+        assert_eq!(
+            kinds(&calc(&hipped), 0),
+            vec![],
+            "sound without the chimney"
+        );
+        for mut pr in [hipped, jakub_t(2.0), jakub_t(2.9)] {
+            pr.chimneys.push(bad.clone());
+            let roof = calc(&pr);
+            let e = roof.geos[0].error.as_ref().expect("no roof");
+            assert_eq!(e.kind, tectora_core::roof::CalcErrorKind::NonConvexOpening);
+            assert!(roof.geos[0].faces.is_empty());
+        }
+    });
 }
 
 /// The own core calculates the same chimney (MODEL-019). By hand: a square

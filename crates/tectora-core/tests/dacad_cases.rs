@@ -46,61 +46,65 @@ const LINE_GROUPS: [(&str, &str); 13] = [
 
 #[test]
 fn norm_groups_match_dacad() {
-    use tectora_core::quantities::{Norm, norm_totals};
-    let mut failures = Vec::new();
-    let mut count = 0;
-    for (dir, norm) in [
-        ("DIN", Norm::Din),
-        ("ONORM", Norm::Onorm),
-        ("SIA", Norm::Sia),
-    ] {
-        for (name, case) in fixtures_in(&format!("dacad_norms/{dir}")) {
-            count += 1;
-            let ours = norm_totals(&project(&name, &case), norm);
-            let r = &case["dacad_results"];
-            // DACAD stores a "-Norm" group only when it differs from the base.
-            let group = |base: &Value, key: &str| {
-                base.get(format!("{key}-Norm"))
-                    .or_else(|| base.get(key))
-                    .and_then(Value::as_f64)
-                    .unwrap_or(0.0)
-            };
-            let area = group(&r["area_groups"], TILES);
-            if (ours.roof_area - area).abs() > TOL {
-                failures.push(format!(
-                    "{dir} {name}: area ours {:.4} DACAD {area:.4}",
-                    ours.roof_area
-                ));
-            }
-            for (key, code) in LINE_GROUPS {
-                let want = group(&r["line_groups"], key);
-                let got = ours.lines_by_type.get(code).copied().unwrap_or(0.0);
-                if (got - want).abs() > 0.011 {
+    tectora_core::calc::with_engine(tectora_core::calc::Engine::Port, || {
+        use tectora_core::quantities::{Norm, norm_totals};
+        let mut failures = Vec::new();
+        let mut count = 0;
+        for (dir, norm) in [
+            ("DIN", Norm::Din),
+            ("ONORM", Norm::Onorm),
+            ("SIA", Norm::Sia),
+        ] {
+            for (name, case) in fixtures_in(&format!("dacad_norms/{dir}")) {
+                count += 1;
+                let ours = norm_totals(&project(&name, &case), norm);
+                let r = &case["dacad_results"];
+                // DACAD stores a "-Norm" group only when it differs from the base.
+                let group = |base: &Value, key: &str| {
+                    base.get(format!("{key}-Norm"))
+                        .or_else(|| base.get(key))
+                        .and_then(Value::as_f64)
+                        .unwrap_or(0.0)
+                };
+                let area = group(&r["area_groups"], TILES);
+                if (ours.roof_area - area).abs() > TOL {
                     failures.push(format!(
-                        "{dir} {name}: {code} ours {got:.4} DACAD {want:.4}"
+                        "{dir} {name}: area ours {:.4} DACAD {area:.4}",
+                        ours.roof_area
                     ));
+                }
+                for (key, code) in LINE_GROUPS {
+                    let want = group(&r["line_groups"], key);
+                    let got = ours.lines_by_type.get(code).copied().unwrap_or(0.0);
+                    if (got - want).abs() > 0.011 {
+                        failures.push(format!(
+                            "{dir} {name}: {code} ours {got:.4} DACAD {want:.4}"
+                        ));
+                    }
                 }
             }
         }
-    }
-    assert!(count >= 33, "norm fixtures missing");
-    assert!(
-        failures.is_empty(),
-        "differences from DACAD:\n{}",
-        failures.join("\n")
-    );
+        assert!(count >= 33, "norm fixtures missing");
+        assert!(
+            failures.is_empty(),
+            "differences from DACAD:\n{}",
+            failures.join("\n")
+        );
+    });
 }
 
 #[test]
 fn engine_matches_dacad() {
-    let cases = fixtures();
-    assert!(cases.len() >= 51, "fixtures missing");
-    let failures = compare(cases);
-    assert!(
-        failures.is_empty(),
-        "differences from DACAD:\n{}",
-        failures.join("\n")
-    );
+    tectora_core::calc::with_engine(tectora_core::calc::Engine::Port, || {
+        let cases = fixtures();
+        assert!(cases.len() >= 51, "fixtures missing");
+        let failures = compare(cases);
+        assert!(
+            failures.is_empty(),
+            "differences from DACAD:\n{}",
+            failures.join("\n")
+        );
+    });
 }
 
 /// Audit 2026-11-24 HUNT-2002: the hand-drawn face checks (Tectora's own,
@@ -150,35 +154,39 @@ fn no_case_without_hand_drawn_faces_gets_a_hand_drawn_face_warning() {
 /// naming its core in the JSON.
 #[test]
 fn the_port_engine_is_todays_calculation_on_every_fixture() {
-    use tectora_core::calc::{Engine, generate_project_with};
-    let cases: Vec<(String, Value)> = fixtures()
-        .into_iter()
-        .chain(fixtures_in("multiroof"))
-        .collect();
-    assert!(cases.len() >= 68, "fixtures missing");
-    for (name, case) in cases {
-        let p = project(&name, &case);
-        let port = generate_project_with(&p, Engine::Port);
-        assert_eq!(port, generate_project(&p), "{name}");
-        for g in &port {
-            let json = serde_json::to_value(g).unwrap();
-            assert!(json.get("calculated_by").is_none(), "{name}");
+    tectora_core::calc::with_engine(tectora_core::calc::Engine::Port, || {
+        use tectora_core::calc::{Engine, generate_project_with};
+        let cases: Vec<(String, Value)> = fixtures()
+            .into_iter()
+            .chain(fixtures_in("multiroof"))
+            .collect();
+        assert!(cases.len() >= 68, "fixtures missing");
+        for (name, case) in cases {
+            let p = project(&name, &case);
+            let port = generate_project_with(&p, Engine::Port);
+            assert_eq!(port, generate_project(&p), "{name}");
+            for g in &port {
+                let json = serde_json::to_value(g).unwrap();
+                assert!(json.get("calculated_by").is_none(), "{name}");
+            }
         }
-    }
+    });
 }
 
 /// Random projects of two or three roofs of our own (the mr3 stress set),
 /// calculated by DACAD: joined by the Modellverschnitt.
 #[test]
 fn joined_roofs_match_dacad() {
-    let cases = fixtures_in("multiroof");
-    assert!(cases.len() >= 17, "fixtures missing");
-    let failures = compare(cases);
-    assert!(
-        failures.is_empty(),
-        "differences from DACAD:\n{}",
-        failures.join("\n")
-    );
+    tectora_core::calc::with_engine(tectora_core::calc::Engine::Port, || {
+        let cases = fixtures_in("multiroof");
+        assert!(cases.len() >= 17, "fixtures missing");
+        let failures = compare(cases);
+        assert!(
+            failures.is_empty(),
+            "differences from DACAD:\n{}",
+            failures.join("\n")
+        );
+    });
 }
 
 /// The INT Tectora hands to the Modellverschnitt for three of them is the
@@ -218,35 +226,37 @@ fn int_matches_dacad() {
 #[test]
 #[ignore = "needs DACAD_SAMPLES (private DACAD material outside the repository)"]
 fn samples_match_dacad() {
-    let dir = std::env::var("DACAD_SAMPLES").expect("DACAD_SAMPLES");
-    let cases = read_fixtures(std::path::Path::new(&dir));
-    let only = std::env::var("DACAD_ONLY").ok();
-    let mut bad = Vec::new();
-    let mut total = 0;
-    for (name, case) in cases {
-        if only
-            .as_deref()
-            .is_some_and(|o| !o.split(',').any(|x| x == name))
-        {
-            continue;
+    tectora_core::calc::with_engine(tectora_core::calc::Engine::Port, || {
+        let dir = std::env::var("DACAD_SAMPLES").expect("DACAD_SAMPLES");
+        let cases = read_fixtures(std::path::Path::new(&dir));
+        let only = std::env::var("DACAD_ONLY").ok();
+        let mut bad = Vec::new();
+        let mut total = 0;
+        for (name, case) in cases {
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|x| x == name))
+            {
+                continue;
+            }
+            total += 1;
+            let n = name.clone();
+            let Ok(f) = std::panic::catch_unwind(move || compare_tol(vec![(n, case)], sample_tol))
+            else {
+                println!("{name}: not supported");
+                bad.push(name);
+                continue;
+            };
+            if f.is_empty() {
+                println!("{name}: ok");
+            } else {
+                println!("{}", f.join("\n"));
+                bad.push(name);
+            }
         }
-        total += 1;
-        let n = name.clone();
-        let Ok(f) = std::panic::catch_unwind(move || compare_tol(vec![(n, case)], sample_tol))
-        else {
-            println!("{name}: not supported");
-            bad.push(name);
-            continue;
-        };
-        if f.is_empty() {
-            println!("{name}: ok");
-        } else {
-            println!("{}", f.join("\n"));
-            bad.push(name);
-        }
-    }
-    println!("{} of {total} match", total - bad.len());
-    assert!(bad.is_empty(), "{bad:?}");
+        println!("{} of {total} match", total - bad.len());
+        assert!(bad.is_empty(), "{bad:?}");
+    });
 }
 
 fn compare(cases: Vec<(String, Value)>) -> Vec<String> {

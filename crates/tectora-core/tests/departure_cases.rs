@@ -415,43 +415,45 @@ fn jakub_t_turned_and_rounded_to_centimetres_gets_the_unturned_roof() {
 /// the core's own, with no departure notice and nothing straightened.
 #[test]
 fn a_cm_turned_t_the_core_calculates_is_not_straightened() {
-    for front in [5.0, 3.05] {
-        for deg in CM_ANGLES {
-            let p = turned_cm(&jakub_t(front), deg);
-            let n = format!("front {front} turned {deg}");
-            let want = tectora_core::engine::generate(&p)
-                .unwrap_or_else(|e| panic!("{n}: the core stops: {e:?}"));
-            let roof = calc(&p);
-            assert!(
-                roof.geos[0].error.is_none(),
-                "{n}: {:?}",
-                roof.geos[0].error
-            );
-            assert_eq!(roof.geos.len(), want.len(), "{n}");
-            for (got, want) in roof.geos.iter().zip(&want) {
-                let sum = |g: &tectora_core::roof::RoofGeometry| -> f64 {
-                    g.faces.iter().map(|f| f.area).sum()
-                };
-                assert_eq!(got.faces.len(), want.faces.len(), "{n}");
-                near(&format!("{n} area"), sum(got), sum(want), 1e-9);
-                // generate_project adds its own checks' warnings; what must
-                // be absent is every departure notice.
+    support::by_engine(tectora_core::calc::Engine::Port, || {
+        for front in [5.0, 3.05] {
+            for deg in CM_ANGLES {
+                let p = turned_cm(&jakub_t(front), deg);
+                let n = format!("front {front} turned {deg}");
+                let want = tectora_core::engine::generate(&p)
+                    .unwrap_or_else(|e| panic!("{n}: the core stops: {e:?}"));
+                let roof = calc(&p);
                 assert!(
-                    got.warnings.iter().all(|w| !matches!(
-                        w.kind,
-                        WarningKind::MergedPlanes
-                            | WarningKind::WingJoined
-                            | WarningKind::NotCalculatedByCore
-                    )),
+                    roof.geos[0].error.is_none(),
                     "{n}: {:?}",
-                    got.warnings
+                    roof.geos[0].error
                 );
-                for (a, b) in got.faces.iter().zip(&want.faces) {
-                    assert_eq!(a.polygon, b.polygon, "{n}: polygon moved");
+                assert_eq!(roof.geos.len(), want.len(), "{n}");
+                for (got, want) in roof.geos.iter().zip(&want) {
+                    let sum = |g: &tectora_core::roof::RoofGeometry| -> f64 {
+                        g.faces.iter().map(|f| f.area).sum()
+                    };
+                    assert_eq!(got.faces.len(), want.faces.len(), "{n}");
+                    near(&format!("{n} area"), sum(got), sum(want), 1e-9);
+                    // generate_project adds its own checks' warnings; what must
+                    // be absent is every departure notice.
+                    assert!(
+                        got.warnings.iter().all(|w| !matches!(
+                            w.kind,
+                            WarningKind::MergedPlanes
+                                | WarningKind::WingJoined
+                                | WarningKind::NotCalculatedByCore
+                        )),
+                        "{n}: {:?}",
+                        got.warnings
+                    );
+                    for (a, b) in got.faces.iter().zip(&want.faces) {
+                        assert_eq!(a.polygon, b.polygon, "{n}: polygon moved");
+                    }
                 }
             }
         }
-    }
+    });
 }
 
 // ============================================================ fix round 1
@@ -605,30 +607,32 @@ fn a_cm_rounded_t_turned_4_9_degrees_calculates() {
 /// the building gets a roof as if it had not been drawn.
 #[test]
 fn a_two_centimetre_step_between_parallel_wall_lines_survives_a_turn() {
-    let stepped = |deg: f64| {
-        let mut p = jakub_t(2.0);
-        p.parts[0].edges[2].start.y += 0.02;
-        p.parts[0].edges[3].start.y += 0.02;
-        if deg == 0.0 { p } else { turned_cm(&p, deg) }
-    };
-    let straight = calc(&stepped(0.0));
-    assert!(
-        straight.geos[0].error.is_some(),
-        "the unturned step is a DACAD error today: {:?}",
-        kinds(&straight, 0)
-    );
-    let mut bad = Vec::new();
-    for deg in [2.5, 3.2, 5.6] {
-        let roof = calc(&stepped(deg));
-        if roof.geos[0].error.is_none() {
-            bad.push(format!(
-                "turned {deg}: roof {:?}, area {:.3}, as if the step were not drawn",
-                kinds(&roof, 0),
-                roof.area
-            ));
+    support::by_engine(tectora_core::calc::Engine::Port, || {
+        let stepped = |deg: f64| {
+            let mut p = jakub_t(2.0);
+            p.parts[0].edges[2].start.y += 0.02;
+            p.parts[0].edges[3].start.y += 0.02;
+            if deg == 0.0 { p } else { turned_cm(&p, deg) }
+        };
+        let straight = calc(&stepped(0.0));
+        assert!(
+            straight.geos[0].error.is_some(),
+            "the unturned step is a DACAD error today: {:?}",
+            kinds(&straight, 0)
+        );
+        let mut bad = Vec::new();
+        for deg in [2.5, 3.2, 5.6] {
+            let roof = calc(&stepped(deg));
+            if roof.geos[0].error.is_none() {
+                bad.push(format!(
+                    "turned {deg}: roof {:?}, area {:.3}, as if the step were not drawn",
+                    kinds(&roof, 0),
+                    roof.area
+                ));
+            }
         }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    });
 }
 
 /// TEST-001 (S1): a wing whose roof reaches above the house's roof at the
@@ -673,13 +677,15 @@ fn a_wing_reaching_above_the_house_wall_is_not_joined_as_a_lean_to() {
 /// no hang (the bound itself is `wing_split::tests::the_peel_is_bounded`).
 #[test]
 fn five_low_wings_keep_the_core_error() {
-    let p = wings_front(50.0, &[2.5, 12.5, 22.5, 32.5, 42.5], &[2.0; 5], Side::Gable);
-    let roof = calc(&p);
-    assert!(
-        roof.geos[0].error.is_some(),
-        "five wings are over the peel's bound: {:?}",
-        kinds(&roof, 0)
-    );
+    support::by_engine(tectora_core::calc::Engine::Port, || {
+        let p = wings_front(50.0, &[2.5, 12.5, 22.5, 32.5, 42.5], &[2.0; 5], Side::Gable);
+        let roof = calc(&p);
+        assert!(
+            roof.geos[0].error.is_some(),
+            "five wings are over the peel's bound: {:?}",
+            kinds(&roof, 0)
+        );
+    });
 }
 
 /// The own core has no bound of wings to peel off: the same five wings are
