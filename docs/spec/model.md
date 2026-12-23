@@ -581,11 +581,14 @@ Every geometric decision of the own core's kernel is made in
 | `FLAT_RISE`, `FLAT_GRADE` | 5e-3 m, 1e-2 | a line is horizontal for its name (`MODEL-010`): half the centimetre walls are drawn to, and below the grade of any line between two roof planes that are not nearly opposite |
 | `SEAM_EPS` | 1e-4 m | two faces on the two sides of an upright line are one plane (`MODEL-021`); heights and pitches come with four decimals |
 | `DRAWN_EPS` | 5e-3 m | an overhang reaches a facing eave line or the facing wall (`MODEL-002`); two parallel faces are one plane as drawn where a line between them is at stake, and the eave line of a wall without length passes the corner of the two eave lines beside it (`MODEL-021`); an eave is lower than another only by more than this (`MODEL-017`); an eave or an overhang typed to the centimetre is up to half of one off |
-| `GRID_EPS` | 1e-10 m | the products of the walls say that a drawing lies on a grid, to this times their length: what the arithmetic of moving or turning it leaves (`MODEL-026`) |
+| `EXACT_EPS` | 1e-9 m | what is drawn exactly is where it is meant to this: more than the arithmetic of turning a drawing leaves, and from there on the kernel tells two directions apart (`PARALLEL_EPS`, `MODEL-026`) |
+| `GRID_EPS` | 1e-10 m | the products of the walls say that a drawing lies on a grid turned against its axes, to this times their length: what the arithmetic of moving or turning it leaves (`MODEL-026`) |
 | `CM_REACH` | √2 · `DRAWN_EPS` | how far rounding to centimetres moves a corner (`MODEL-026`) |
 | `MM_ALIGNED` | 1.5e-3 m | the ends of every wall of a drawing rounded to millimetres are this near across it (twice 0.71 mm, and the error of the fitted frame, `MODEL-026`) |
+| `FINE_ALIGNED` | 3.75e-3 m | the ends of a wall of a drawing finer than centimetres that lies along its frame are this near across it: `√2` steps of 2.5 mm, the coarsest such grid, and the error of the fitted frame (`MODEL-026`) |
 | `ONE_LINE_STEPS` | 1.1 | two lines of a centimetre drawing are one line when the means of their corners are nearer than so many steps of its grid (`MODEL-026`) |
-| `FITTED_STEPS` | 0.1 | so many steps of the grid the error of the fitted frame puts between two lines over the length of a building (`MODEL-026`) |
+| `FITTED_STEPS` | 0.1 | so many steps of the grid the error of the fitted frame puts between two lines over the length of a building: `ONE_LINE_STEPS` lies that far on the side of one line (`MODEL-026`) |
+| `UNCLEAR` | 0.25 | from so much of the weight of the reading taken on, the other reading of two walls is said (`MODEL-026`): a quarter. Measured: at 0.2 the T house of the oracles would be told unclear in more than one turn of 15, at 0.22 so would the house with three wings turned by 15 degrees (its other reading has 0.227), which is pinned without a notice; at 0.25 five more of 783 steps of 2 cm go unsaid than at 0.22 |
 | `CM_SPREAD` | 1.8e-2 m | how wide the corners of one such line are spread across it: twice `CM_REACH`, and the error of the fitted frame (`MODEL-026`) |
 | `CM_SHIFT` | 1e-2 m | the farthest a corner is moved back onto its lines (`MODEL-026`) |
 | `FRAME_WALLS` | 5 walls | so many walls near two directions square to each other are meant along them (`MODEL-026`) |
@@ -4063,28 +4066,48 @@ everything after it is exact.
   makes askew (`MM_ALIGNED`, `CM_SPREAD`): it says no direction.
 - **How coarse the frame is.** This is read from its walls and never from
   where the drawing lies, so a drawing that is moved, turned, mirrored or
-  begun at another corner is straightened alike (`MODEL-012`). The corners
-  of a frame lie on a *grid* of `g` (1 cm, 5, 1, 0.5 or 0.1 mm, the
-  coarsest that fits), however it is turned, where the dot and the cross
-  product of its walls with the longest and the square of each wall are
-  whole numbers of `g²`, to `GRID_EPS` times their length.
+  begun at another corner is straightened alike (`MODEL-012`).
+  - *Its grid* is the coarsest of 1 cm, 5, 1, 0.5 and 0.1 mm that walls with
+    at least half the length of all lie on; one that all but a few corners lie
+    on goes before a coarser one with half the walls. A few walls (one in
+    eight, at least one) given finer or moved by hand say nothing about how
+    the others are drawn. A wall lies on a grid of `g` when it runs whole
+    steps of `g` along the drawing's own axes, to `EXACT_EPS`. Only where no
+    grid lies along them (the drawing was turned back) is one looked for
+    however it is turned: there the dot and the cross product of a wall with
+    one of the longest and its square are whole numbers of `g²`, to
+    `GRID_EPS` times their length. The order matters: a millimetre grid holds
+    centimetre grids turned against it (by the angles of 3-4-5), and a
+    drawing to millimetres may lie on one of those by chance.
   - *Exact*, when at least half of its walls, by their length, lie along one
-    of them to `SURFACE_EPS` (the others are the walls of an arc, a wall
-    drawn askew, a building turned a little) and, on a grid, every wall runs
-    whole steps of the grid along that direction and across it: rounding
-    brings several walls of a turned building onto one skew direction by
-    chance, but not all of them onto whole steps along it.
+    direction to `EXACT_EPS` (the others are the walls of an arc, a wall drawn
+    askew, a building turned a little) and, on a grid, every wall on it runs
+    whole steps along that direction and across it, and no wall off it lies
+    beside the direction by as little as rounding puts it there
+    (`MM_ALIGNED`), unless the direction is one of the drawing's axes.
+    Rounding brings several walls of a turned building onto one skew
+    direction by chance, but not all of them onto whole steps along it. In an
+    outline of fewer than `FRAME_WALLS` walls near the frame, which is not
+    fitted, `SURFACE_EPS` takes the place of `EXACT_EPS`.
   - Otherwise *rounded*, when at least `FRAME_WALLS` walls with more than
     half the length of all walls lie near it. Its direction is fitted to
     them (least squares). On a grid of 5 mm or 1 cm it is a centimetre
-    drawing. Else it is a millimetre drawing (or a finer one, which needs
-    no other tolerances) where the walls are within `MM_ALIGNED` of the
-    direction of the others but for one in eight, and one, or on a grid but
-    for half their length: those are drawn askew, stay as they are drawn, and
-    say nothing about the others. On no grid and with more of them it is a
-    centimetre drawing.
+    drawing with that step. Else it is a millimetre drawing, where the walls
+    are within `MM_ALIGNED` of the direction of the others but for one in
+    eight, and one, or on a grid but for half their length: those are drawn
+    askew, stay as they are drawn, and say nothing about the others. On no
+    grid and with more of them it is a centimetre drawing of a step of 1 cm.
+    A step of 5 mm comes from a grid of 5 mm alone.
   - Where neither holds nothing says that the walls are meant along each
     other: a general outline is as drawn.
+
+  The millimetre class is the floor: a drawing on 0.25 mm, on a micrometre,
+  or with the digits single precision leaves lies on no grid of the list, and
+  its lines within `DRAWN_EPS` are one line as well. Half a micrometre
+  between two walls is nothing a user drew, and everything the kernel tells
+  apart: left as they were, such walls were refused with a failure of the
+  kernel in 51 of 899 turns, and one roof cut its strips along their own line
+  until the memory was full (`INP-004`).
 - **One line.** Walls that follow each other in one direction, and then the
   nearest lines of one direction first, are one line while they run nearer
   to each other than `DRAWN_EPS` (`ONE_LINE_STEPS` steps of the grid in a
@@ -4102,46 +4125,72 @@ everything after it is exact.
   Where a corner would move by more than `CM_SHIFT` or a wall lose half its
   length, the line there that the fewest walls share is not what is drawn:
   its wall there stays as drawn and the rest goes onto its lines. Nothing
-  moves where no corner would move by more than `POINT_EPS`, which the
-  kernel tells apart. A dormer that names its wall by the wall's corners
+  moves where no corner would move by more than `EXACT_EPS`, from which on the
+  kernel tells the directions of two walls apart. A dormer that names its wall by the wall's corners
   follows them. The calculation does this once, before anything else looks
-  at the walls. What has been straightened is an exact drawing and is not
-  straightened again.
+  at the walls, in one place (`tectora_core::own::straighten`). What has been
+  straightened is an exact drawing and is not straightened again.
+- **Its cost.** Every step is metered in the work bound of the calculation
+  (`INP-004`): about 3,000 steps for a house of 8 walls turned and rounded,
+  1.8 million for a comb of 2,000 walls, and no more than eight for each pair
+  of walls where no two run alike (32 million for a ring of 2,000).
 
 **What a rounded drawing does not say is said.** Rounding to a grid `g`
-moves a corner up to `r = g·√2/2` across a line, so a corner of one run and
-one of another come up to `2r = √2·g` nearer to each other or farther apart.
-Two runs of one line are drawn up to `√2·g` apart, and of a step of `2g`,
-the smallest a centimetre drawing is taken to say, as little as
-`(2 - √2)·g` may be left. Between the two (5.9 and 14.1 mm for centimetres)
-no threshold tells them apart. Theirs is the middle, one step, moved by the
-error of the fitted frame (`FITTED_STEPS`) to the side of one line, which
-nearly every drawing means: of 40,000 T houses drawn to centimetres in
-random turns 28 fronts meant as one line were taken for a step, and 141
-steps of 2 cm for one line. In a millimetre drawing the threshold is
+moves a corner up to `r = g·√2/2` across a line, so the corners of one line
+are spread up to `√2·g` across it, and two runs of it are drawn up to that far
+apart. Of a step of `2g` as little as `(2 - √2)·g` may be left. Between the two
+(5.9 and 14.1 mm for centimetres) no threshold tells them apart. Theirs is the
+middle, one step, moved a tenth (`FITTED_STEPS`) to the side of one line,
+which nearly every drawing means. A step under `2g` is no more than rounding
+makes and is not told from one line: at centimetres a step of 1 cm is taken
+for one line in 62 of 100 turns and for a step in 38, one of 1.5 cm for one
+line in 14, and half of those turns say nothing. Along the drawing's axes (an
+exact frame) a 1 cm step is a step. In a millimetre drawing the threshold is
 `DRAWN_EPS`, and what is within `√2·g` of it is not told apart.
 
 So a roof whose walls may be meant otherwise has the notice `WallsNearLine`,
 one for each such pair, naming the two walls, its value how far apart they
-are drawn. A pair may be meant otherwise when, in a rounded frame, its two
-runs do not face each other, no wall runs from one to the other, and
+are drawn. A pair is asked in a rounded frame, where its two runs do not face
+each other and no wall runs from one to the other. Its other reading is, in a
+centimetre drawing, a step of `2g` for what is taken for one line and one line
+for what is kept apart; in a millimetre drawing `DRAWN_EPS` apart, on the
+other side of the threshold. The two readings are weighed:
 
-- they are taken for one line, and every corner of one is farther from
-  every corner of the other than a step leaves at the least:
-  `2g - (√2 + FITTED_STEPS)·g`, in a millimetre drawing
-  `DRAWN_EPS - (√2 + FITTED_STEPS)·g`; or
-- they are kept apart, and no two of their corners are farther apart than
-  one line is drawn at the most: `(√2 + FITTED_STEPS)·g`, in a millimetre
-  drawing `DRAWN_EPS + (√2 + FITTED_STEPS)·g`.
+- The direction of the frame is known only from its rounded walls: over all
+  directions in which every line's corners lie within `√2·g` across it (and,
+  where a corner does not lie on the grid, the distance it is off it). A turn
+  of a milliradian moves two walls 10 m apart by a whole centimetre, so the
+  two readings are weighed in all of them (64 over their range).
+- In one direction a line whose corners are spread by `s` across it may run
+  anywhere over `√2·g - s`. The product of that over all runs is how well the
+  direction explains the drawing, and with the two runs at the distance of a
+  reading in one, how well that reading does.
+- The pair may be meant otherwise when the sum over the directions is for the
+  other reading more than `UNCLEAR` times that for the one taken.
 
-It is asked of the corners and not of their means because the corners are
-what rounding moves: means farther apart than that are often made of
-corners that are nearer, and those no step leaves. An exact frame has no
-such pair. A step of a single step of the grid is no more than rounding
-makes: it is taken for one line and not always said; along the drawing's
-axes (an exact frame) a 1 cm step is a step. The port has the
-same rule for its input (`DEP-003`, `straighten.rs`, corners moved by at
-most 1 cm).
+How often it is said and what it reaches, measured in 200,000 random turns of
+each of two houses with one front beside a wing (15 by 5 m, all lengths whole
+half metres; 13.5 by 6.4 m, no round length), on centimetres and on 5 mm:
+
+| drawn | taken otherwise | of those without the notice | said in all |
+| --- | --- | --- | --- |
+| one line, 1 cm | 93 and 233 | 88 and 69 | 5.2 and 2.7 % |
+| one line, 5 mm | 56 and 127 | 24 and 24 | 5.6 and 2.5 % |
+| step of 2 cm, 1 cm | 1,674 and 783 | 0 and 31 | 2.9 and 1.2 % |
+| step of 1 cm, 5 mm | 2,517 and 1,251 | 11 and 21 | 3.1 and 1.3 % |
+
+and in 60,000 random houses of 8 to 20 walls with several fronts, at
+centimetres: 70 of 93,920 pairs of one line were kept apart, 6 of them
+without a notice, 66 of 145,720 steps of 2 cm were taken for one line, 2 of
+them without, and 3.4 % of the houses have it. So it reaches more than nine
+of ten steps taken for one line, not every one: the others are drawings the
+rounding made much more like one line. The fronts of one line that are kept
+apart without a word are those of a house turned by less than 0.04 degrees:
+all its corners lie exactly along the axes, the front with a step of a
+centimetre in it, and that is an exact drawing of such a step.
+
+The port has the same rule for its input (`DEP-003`, `straighten.rs`, corners
+moved by at most 1 cm).
 
 Two walls in one line are not two walls that cross: a corner within
 `POINT_EPS` of another wall's line lies on neither side of it.
@@ -4167,7 +4216,13 @@ Two walls in one line are not two walls that cross: a corner within
 - Oracle: `crates/tectora-mcp/src/tests/present.rs::walls_near_one_line_are_told_with_their_gap`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_low_wing_turned_and_rounded_keeps_its_roof`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::two_low_wings_turned_and_rounded_keep_their_roof`
-- Oracle: `crates/tectora-core/tests/turned_cases.rs::a_two_centimetre_step_is_built_as_drawn_in_every_turn`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::a_step_of_two_of_the_grid_is_built_or_its_walls_are_named`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::a_low_wing_on_an_odd_grid_keeps_its_roof`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::two_low_wings_on_an_odd_grid_keep_their_roof`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::a_wing_in_the_house_plane_on_an_odd_grid_keeps_its_roof`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::a_low_wing_with_a_corner_off_the_grid_keeps_its_roof`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::two_low_wings_with_a_corner_off_the_grid_keep_their_roof`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::the_notice_names_the_walls_near_one_line_and_how_far_apart_they_are`
 
 ### MODEL-027 A wing a few centimetres off the house's plane is in it
 

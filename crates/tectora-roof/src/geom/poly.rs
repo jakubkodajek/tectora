@@ -590,7 +590,12 @@ mod tests {
     #[test]
     fn a_strip_thinner_than_a_point_is_not_doubled_by_the_cuts_along_it() {
         let corners = |from: (f64, f64), to: (f64, f64)| -> Poly {
-            let at = [(from.0, from.1), (to.0, from.1), (to.0, to.1), (from.0, to.1)];
+            let at = [
+                (from.0, from.1),
+                (to.0, from.1),
+                (to.0, to.1),
+                (from.0, to.1),
+            ];
             at.map(|(x, y)| (V2::new(x, y), Tag::Inner)).to_vec()
         };
         let half = 0.4 * POINT_EPS;

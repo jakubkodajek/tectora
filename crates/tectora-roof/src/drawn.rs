@@ -10,10 +10,12 @@
 //! goes to where the lines of its two walls meet.
 
 use crate::predicates::{
-    CM_REACH, CM_SHIFT, CM_SPREAD, DRAWN_EPS, FITTED_STEPS, FRAME_WALLS, GRID_EPS, MM_ALIGNED,
-    ONE_LINE_STEPS, PARALLEL_EPS, POINT_EPS, SQUARE_ENOUGH, SURFACE_EPS, V2, meet,
+    CM_REACH, CM_SHIFT, CM_SPREAD, DRAWN_EPS, EXACT_EPS, FINE_ALIGNED, FRAME_WALLS, GRID_EPS,
+    MM_ALIGNED, ONE_LINE_STEPS, PARALLEL_EPS, POINT_EPS, SQUARE_ENOUGH, SURFACE_EPS, V2, meet,
 };
 use crate::work;
+
+mod unclear;
 
 /// The most times a frame is fitted to its walls: it settles in two.
 const REFITS: usize = 8;
@@ -27,6 +29,9 @@ pub struct Straightened {
     pub outlines: Option<Vec<Vec<V2>>>,
     /// Where it may be meant otherwise.
     pub doubts: Vec<Doubt>,
+    /// Per outline the step its corners are rounded to, metres, the coarsest
+    /// of its frames; 0 where it is drawn exactly.
+    pub steps: Vec<f64>,
 }
 
 /// Two walls of one direction so near one line that the rounding of the
@@ -58,11 +63,19 @@ pub fn straighten(loops: &[Vec<V2>]) -> Straightened {
         })
         .collect();
     let doubts = (frames.iter())
-        .flat_map(|(f, lines)| doubts(&drawing, f, lines))
+        .flat_map(|(f, lines)| unclear::doubts(&drawing, f, lines))
         .collect();
+    let mut steps = vec![0.0; loops.len()];
+    for frame in frames.iter().map(|(f, _)| f) {
+        for &w in &frame.walls {
+            let step: &mut f64 = &mut steps[drawing.ring[w]];
+            *step = step.max(frame.step);
+        }
+    }
     Straightened {
         outlines: on_lines(loops, &drawing, &frames),
         doubts,
+        steps,
     }
 }
 
@@ -91,7 +104,7 @@ fn on_lines(
     }
     let moved = drawing.moved_keeping_walls(lines)?;
     let mut both = moved.iter().zip(&drawing.points);
-    if !both.any(|(to, from)| (*to - *from).len() > POINT_EPS) {
+    if !both.any(|(to, from)| (*to - *from).len() > EXACT_EPS) {
         return None;
     }
     let mut corners = moved.into_iter().map(|p| p + drawing.middle);
@@ -141,10 +154,17 @@ impl Side {
     }
 
     /// Whether the wall runs whole numbers of `g` along `u` and across it,
-    /// as every wall does that is drawn on a grid along `u`.
-    fn on_grid(&self, u: V2, g: f64) -> bool {
-        let whole = |v: f64| (v - (v / g).round() * g).abs() <= SURFACE_EPS;
+    /// but for `noise`, as every wall does that is drawn on a grid along `u`.
+    fn on_grid(&self, u: V2, g: f64, noise: f64) -> bool {
+        let whole = |v: f64| (v - (v / g).round() * g).abs() <= noise;
         whole(self.len * self.dir.dot(u)) && whole(self.len * self.dir.cross(u))
+    }
+
+    /// How far the wall is from running whole numbers of `g` along the axes
+    /// of the drawing.
+    fn off_grid(&self, g: f64) -> f64 {
+        let off = |v: f64| v - (v / g).round() * g;
+        off(self.len * self.dir.x).hypot(off(self.len * self.dir.y))
     }
 
     /// The direction of `u`'s frame the wall runs in: 0 along `u`, 1
@@ -227,6 +247,22 @@ impl Drawing {
         [wall, self.next[wall]].map(|i| self.points[i].dot(normal))
     }
 
+    /// The two ends of each of `walls`, across a line along the direction
+    /// `axis` of the frame of `u`, and along it.
+    fn corners(&self, walls: &[usize], u: V2, axis: usize) -> Vec<(f64, f64)> {
+        let across = normal(u, axis);
+        work::tick(2 * walls.len());
+        (walls.iter())
+            .flat_map(|&w| [w, self.next[w]])
+            .map(|i| {
+                (
+                    self.points[i].dot(across),
+                    self.points[i].dot(-across.left()),
+                )
+            })
+            .collect()
+    }
+
     /// Every corner where the lines of the walls before and after it meet;
     /// on the line of the longer one where they are one line or all but
     /// parallel, on the only line where one wall stays as drawn.
@@ -293,12 +329,14 @@ impl Drawing {
 }
 
 /// The direction at least half of the walls `near`, by their length, lie
-/// along or square to exactly: walls drawn beside it (those of an arc, a
-/// building turned a little against another) stay as they are drawn.
+/// along or square to within `noise`: walls drawn beside it (those of an
+/// arc, a building turned a little against another) stay as they are drawn.
 /// Rounding puts several walls of a turned building along one direction by
-/// chance: of a drawing on a `grid` all walls have to lie on that grid along
-/// the direction, too.
-fn exact_direction(near: &[(usize, Side)], grid: Option<Grid>) -> Option<V2> {
+/// chance. So of a drawing on a `grid` every wall on it has to run whole
+/// steps of it along the direction, too, and no other wall may lie beside the
+/// direction as near as rounding brings it, unless that is one of the
+/// drawing's own axes: nothing says that such a drawing was turned.
+fn exact_direction(near: &[(usize, Side)], grid: Option<&Grid>, noise: f64) -> Option<V2> {
     let &(_, longest) = near.first()?;
     let mut turned: Vec<(f64, Side)> = (near.iter())
         .map(|&(_, s)| (s.turned(longest.dir), s))
@@ -306,46 +344,135 @@ fn exact_direction(near: &[(usize, Side)], grid: Option<Grid>) -> Option<V2> {
     turned.sort_by(|a, b| a.0.total_cmp(&b.0));
     // Two walls lie along one direction where neither is off by more than
     // the noise over its length.
-    let one = |a: &(f64, Side), b: &(f64, Side)| (b.0 - a.0) * a.1.len.min(b.1.len) <= SURFACE_EPS;
+    let one = |a: &(f64, Side), b: &(f64, Side)| (b.0 - a.0) * a.1.len.min(b.1.len) <= noise;
     let length = |walls: &[(f64, Side)]| walls.iter().map(|(_, s)| s.len).sum::<f64>();
     let most = (turned.chunk_by(one)).max_by(|a, b| length(a).total_cmp(&length(b)))?;
     // The longest of its walls says it best.
     let (_, best) = (most.iter()).max_by(|a, b| a.1.len.total_cmp(&b.1.len))?;
-    let on_grid = |(g, _): Grid| near.iter().all(|(_, s)| s.on_grid(best.dir, g));
-    let half = 2.0 * length(most) + SURFACE_EPS >= length(&turned);
-    (half && grid.is_none_or(on_grid)).then_some(best.dir)
+    let u = best.dir;
+    let whole = |k: usize| {
+        near[k]
+            .1
+            .on_grid(u, grid.map_or(0.0, |g| g.step), SURFACE_EPS)
+    };
+    let on = |k: &usize| grid.is_some_and(|g| g.walls.binary_search(k).is_ok());
+    let on_axes = u.x.abs().min(u.y.abs()) <= PARALLEL_EPS;
+    let along = (0..near.len()).all(|k| {
+        let off = near[k].1.off(u);
+        let rounded = off > noise && off <= MM_ALIGNED;
+        if on(&k) {
+            whole(k)
+        } else {
+            on_axes || !rounded
+        }
+    });
+    (2.0 * length(most) + SURFACE_EPS >= length(&turned) && along).then_some(u)
 }
 
-/// The grid the corners of the walls `near` lie on, wherever it lies and
-/// however it is turned: on one of `g` the dot and the cross product of any
-/// two walls are whole numbers of `g²`, and so is the square of each.
-fn grid_of(near: &[(usize, Side)]) -> Option<Grid> {
-    let along = |s: &Side| s.dir * s.len;
-    let r = near.first()?.1;
-    GRIDS.into_iter().find(|(g, _)| {
-        let whole = |v: f64, len: f64| {
-            let steps = v / (g * g);
-            (steps - steps.round()).abs() * g * g <= GRID_EPS * len
+/// The grid a drawing is rounded to.
+struct Grid {
+    /// Its step, metres, and what rounding to it is.
+    step: f64,
+    rounding: Rounding,
+    /// Which of the walls it was read from lie on it.
+    walls: Vec<usize>,
+}
+
+/// The coarsest grid that walls with at least half the length of all walls
+/// `near` lie on: a few corners given finer, or moved, say nothing about the
+/// others. One that all but [`few`] corners lie on comes first: half the
+/// walls of a drawing to 5 mm lie on centimetres by chance now and then.
+/// Whole steps between the corners along the drawing's own axes say it best;
+/// only where there is no such grid it is looked for however it is turned: a
+/// fine grid holds coarser ones turned against it, and a drawing on it is on
+/// one of those by chance (`MODEL-026`).
+fn grid_of(drawing: &Drawing, near: &[(usize, Side)]) -> Option<Grid> {
+    let half = length(near) / 2.0;
+    let enough = |g: &Grid| g.walls.iter().map(|&k| near[k].1.len).sum::<f64>() >= half;
+    let mut found: Vec<Grid> = (GRIDS.iter())
+        .map(|&grid| own_grid(near, grid))
+        .filter(enough)
+        .collect();
+    if found.is_empty() {
+        // The squares of the finer ones are near the noise of the products:
+        // only all walls say so.
+        let sure = |g: &Grid| match g.rounding {
+            Rounding::Centimetre => enough(g),
+            _ => g.walls.len() == near.len(),
         };
-        near.iter().all(|(_, s)| {
-            let (a, b, len) = (along(&r), along(s), r.len + s.len);
-            whole(a.dot(b), len) && whole(a.cross(b), len) && whole(b.dot(b), len)
-        })
-    })
+        // One corner off the grid spoils two walls.
+        let leads = (2 * few(near.len()) + 1).min(LEADS);
+        let turned = |&grid: &(f64, Rounding)| {
+            let mut on = (near.iter().take(leads)).map(|(_, lead)| turned_grid(near, grid, lead));
+            on.find(sure)
+        };
+        found = GRIDS.iter().filter_map(turned).collect();
+    }
+    let but_few = |g: &Grid| {
+        let off: Vec<usize> = (0..near.len())
+            .filter(|k| g.walls.binary_search(k).is_err())
+            .map(|k| near[k].0)
+            .collect();
+        let after = |w: usize| drawing.wall_from(drawing.next[w]);
+        let share = |w: usize, v: usize| after(w) == Some(v) || after(v) == Some(w);
+        off.len() <= 2 * few(near.len()) && off.iter().all(|&w| off.iter().any(|&v| share(w, v)))
+    };
+    let best = found.iter().position(but_few).unwrap_or(0);
+    found.into_iter().nth(best)
 }
 
-/// The step of a grid, metres, and the rounding to it.
-type Grid = (f64, Rounding);
+/// Which of the walls `near` lie on the grid along the drawing's own axes.
+fn own_grid(near: &[(usize, Side)], (step, rounding): (f64, Rounding)) -> Grid {
+    work::tick(near.len());
+    let axis = V2::new(1.0, 0.0);
+    let on = |k: &usize| near[*k].1.on_grid(axis, step, EXACT_EPS);
+    Grid {
+        step,
+        rounding,
+        walls: (0..near.len()).filter(on).collect(),
+    }
+}
+
+/// Which of the walls `near` lie on one grid with the wall `lead`, however it
+/// is turned: on one of `g` the dot and the cross product of any two walls
+/// are whole numbers of `g²`, and so is the square of each.
+fn turned_grid(near: &[(usize, Side)], (g, rounding): (f64, Rounding), lead: &Side) -> Grid {
+    work::tick(near.len());
+    let along = |s: &Side| s.dir * s.len;
+    let whole = |v: f64, len: f64| {
+        let steps = v / (g * g);
+        (steps - steps.round()).abs() * g * g <= GRID_EPS * len
+    };
+    let on = |k: &usize| {
+        let s = &near[*k].1;
+        let (a, b, len) = (along(lead), along(s), lead.len + s.len);
+        whole(a.dot(b), len) && whole(a.cross(b), len) && whole(b.dot(b), len)
+    };
+    Grid {
+        step: g,
+        rounding,
+        walls: (0..near.len()).filter(on).collect(),
+    }
+}
+
+/// So many of the longest walls are tried as the one that lies on a turned
+/// grid.
+const LEADS: usize = 9;
 
 /// The grids drawings are rounded to, the coarsest first. What is
 /// finer than a millimetre is told apart as a millimetre is.
-const GRIDS: [Grid; 5] = [
-    (1e-2, Rounding::Centimetre),
+const GRIDS: [(f64, Rounding); 5] = [
+    (CENTIMETRE, Rounding::Centimetre),
     (5e-3, Rounding::Centimetre),
-    (1e-3, Rounding::Millimetre),
+    (MILLIMETRE, Rounding::Millimetre),
     (5e-4, Rounding::Millimetre),
     (1e-4, Rounding::Millimetre),
 ];
+
+/// The step of a drawing whose grid says nothing, by how far its walls lie
+/// off their directions, metres.
+const CENTIMETRE: f64 = 1e-2;
+const MILLIMETRE: f64 = 1e-3;
 
 /// So many of `n` walls of a frame say nothing about how the others are
 /// drawn: one, and one of every eight. Of two walls none.
@@ -372,7 +499,7 @@ impl Rounding {
     fn spread(self) -> f64 {
         match self {
             Rounding::Exact => DRAWN_EPS,
-            Rounding::Millimetre => DRAWN_EPS + MM_ALIGNED,
+            Rounding::Millimetre => DRAWN_EPS + FINE_ALIGNED,
             Rounding::Centimetre => CM_SPREAD,
         }
     }
@@ -381,7 +508,7 @@ impl Rounding {
     fn aligned(self) -> f64 {
         match self {
             Rounding::Exact => DRAWN_EPS,
-            Rounding::Millimetre => MM_ALIGNED,
+            Rounding::Millimetre => FINE_ALIGNED,
             Rounding::Centimetre => CM_SPREAD,
         }
     }
@@ -394,6 +521,9 @@ struct Frame {
     rounding: Rounding,
     /// The step of the grid it is drawn on.
     step: f64,
+    /// Those of its walls that do not lie on that grid, each with how far
+    /// off it one of its ends is.
+    stray: Vec<(usize, f64)>,
 }
 
 impl Frame {
@@ -401,21 +531,7 @@ impl Frame {
     fn one_line(&self) -> f64 {
         match self.rounding {
             Rounding::Centimetre => ONE_LINE_STEPS * self.step,
-            _ => DRAWN_EPS,
-        }
-    }
-
-    /// How far apart every corner of one run is from every corner of another
-    /// at the least where a step may be drawn between them, and at the most
-    /// where they may be drawn on one line: rounding brings two corners up
-    /// to `√2` steps of the grid nearer to each other or farther apart
-    /// (`MODEL-026`).
-    fn doubtful(&self) -> (f64, f64) {
-        let moved = (std::f64::consts::SQRT_2 + FITTED_STEPS) * self.step;
-        match self.rounding {
-            Rounding::Exact => (f64::INFINITY, 0.0),
-            Rounding::Millimetre => (DRAWN_EPS - moved, DRAWN_EPS + moved),
-            Rounding::Centimetre => (2.0 * self.step - moved, moved),
+            _ => DRAWN_EPS - SURFACE_EPS,
         }
     }
 }
@@ -449,11 +565,15 @@ fn frames(drawing: &Drawing) -> Vec<Frame> {
             .filter(|(_, s)| s.off(longest.dir) <= limit(s))
             .collect();
         work::tick(left.len() + near.len());
-        let grid = grid_of(&near);
-        let (u, rounding) = if let Some(u) = exact_direction(&near, grid) {
-            (u, Rounding::Exact)
-        } else if near.len() >= FRAME_WALLS && 2.0 * length(&near) > all {
-            fitted_direction(drawing, &near, grid)
+        let grid = grid_of(drawing, &near);
+        let meant = near.len() >= FRAME_WALLS && 2.0 * length(&near) > all;
+        // An outline of fewer walls is not fitted: what is askew by no more
+        // than a surface is thick is exact there.
+        let noise = if meant { EXACT_EPS } else { SURFACE_EPS };
+        let (u, rounding, step) = if let Some(u) = exact_direction(&near, grid.as_ref(), noise) {
+            (u, Rounding::Exact, 0.0)
+        } else if meant {
+            fitted_direction(drawing, &near, grid.as_ref())
         } else {
             left.remove(0);
             continue;
@@ -471,49 +591,52 @@ fn frames(drawing: &Drawing) -> Vec<Frame> {
         }
         left.retain(|&(i, _)| !framed[i]);
         walls.sort_unstable();
-        let coarsest = if rounding == Rounding::Centimetre {
-            1e-2
-        } else {
-            1e-3
-        };
+        let stray = grid.map_or(Vec::new(), |g| {
+            let on = |k: &usize| g.walls.binary_search(k).is_ok();
+            let off = (0..near.len()).filter(|k| !on(k));
+            off.map(|k| (near[k].0, near[k].1.off_grid(g.step)))
+                .collect()
+        });
         out.push(Frame {
             u,
             walls,
             rounding,
-            step: grid.map_or(coarsest, |(g, _)| g),
+            step,
+            stray,
         });
     }
     out
 }
 
-/// The direction the walls `near` are drawn along, the longest first, and
-/// their rounding: that of their `grid`, else the one that explains how far
-/// they are off it.
+/// The direction the walls `near` are drawn along, the longest first, with
+/// their rounding and its step: those of their `grid` where the walls lie as
+/// near the direction as that puts them, else what explains how far they are
+/// off it.
 fn fitted_direction(
     drawing: &Drawing,
     near: &[(usize, Side)],
-    grid: Option<Grid>,
-) -> (V2, Rounding) {
-    let to_centimetres = grid.is_some_and(|(_, r)| r == Rounding::Centimetre);
-    let to_millimetres = if to_centimetres {
-        None
-    } else {
+    grid: Option<&Grid>,
+) -> (V2, Rounding, f64) {
+    let half = length(near) / 2.0;
+    let most = |with: &[(usize, Side)]| with.len() + few(near.len()) >= near.len();
+    let to_millimetres = match grid {
+        Some(g) if g.rounding == Rounding::Centimetre => None,
         // On a grid it is known how the walls are drawn, so half of them, by
         // length, may lie askew; without one all but a few speak for it.
-        let half = length(near) / 2.0;
-        let enough = |with: &[(usize, Side)]| match grid {
-            Some(_) => length(with) >= half,
-            None => with.len() + few(near.len()) >= near.len(),
-        };
-        aligned_direction(drawing, near, enough)
-    };
-    match to_millimetres {
-        Some(u) => (u, Rounding::Millimetre),
-        None => {
-            let start = near.first().map_or(V2::new(1.0, 0.0), |(_, s)| s.dir);
-            (fitted(drawing, near, start), Rounding::Centimetre)
+        Some(g) => {
+            aligned_direction(drawing, near, |with| length(with) >= half).map(|u| (u, g.step))
         }
+        None => aligned_direction(drawing, near, most).map(|u| (u, MILLIMETRE)),
+    };
+    if let Some((u, step)) = to_millimetres {
+        return (u, Rounding::Millimetre, step);
     }
+    let start = near.first().map_or(V2::new(1.0, 0.0), |(_, s)| s.dir);
+    let step = match grid {
+        Some(g) if g.rounding == Rounding::Centimetre => g.step,
+        _ => CENTIMETRE,
+    };
+    (fitted(drawing, near, start), Rounding::Centimetre, step)
 }
 
 /// The direction `enough` of the walls `near`, more than half of them by
@@ -587,13 +710,11 @@ struct Common {
 }
 
 /// One run of walls across its line.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct Run {
-    /// Its longest wall.
-    wall: usize,
-    /// The outermost of its corners, and their mean.
-    least: f64,
-    most: f64,
+    /// Its walls, the longest first.
+    walls: Vec<usize>,
+    /// The mean of its corners.
     at: f64,
 }
 
@@ -646,9 +767,9 @@ impl Common {
     }
 
     /// The runs that lie farthest to either side of the line.
-    fn outermost(&self) -> Option<[Run; 2]> {
+    fn outermost(&self) -> Option<[&Run; 2]> {
         let by = |a: &&Run, b: &&Run| a.at.total_cmp(&b.at);
-        Some([*self.runs.iter().min_by(by)?, *self.runs.iter().max_by(by)?])
+        Some([self.runs.iter().min_by(by)?, self.runs.iter().max_by(by)?])
     }
 }
 
@@ -719,14 +840,9 @@ fn common_lines(drawing: &Drawing, frame: &Frame) -> Vec<Common> {
     let length = |w: &usize| drawing.sides[*w].map_or(0.0, |s| s.len);
     for line in &mut lines {
         line.settle(frame.rounding);
-        let longest = (line.walls.iter().copied()).max_by(|a, b| length(a).total_cmp(&length(b)));
-        let alone = |wall| Run {
-            wall,
-            least: line.least(),
-            most: line.most(),
-            at: line.at,
-        };
-        line.runs = longest.map(alone).into_iter().collect();
+        let mut walls = line.walls.clone();
+        walls.sort_by(|a, b| length(b).total_cmp(&length(a)));
+        line.runs = vec![Run { walls, at: line.at }];
     }
     for axis in [0, 1] {
         let (mut here, other): (Vec<Common>, Vec<Common>) =
@@ -760,37 +876,6 @@ fn nearest(drawing: &Drawing, frame: &Frame, lines: &[Common]) -> Option<(usize,
         }
     }
     best.map(|(_, x, y)| (x, y))
-}
-
-/// Where the `lines` of `frame` may be meant otherwise: two runs of a line
-/// that could as well be a step, and two lines kept apart that could as well
-/// be one.
-fn doubts(drawing: &Drawing, frame: &Frame, lines: &[Common]) -> Vec<Doubt> {
-    let (step_from, one_up_to) = frame.doubtful();
-    let doubt = |a: Run, b: Run, joined: bool| Doubt {
-        walls: [a.wall.min(b.wall), a.wall.max(b.wall)].map(|w| drawing.wall(w)),
-        gap: b.at - a.at,
-        joined,
-    };
-    let mut out: Vec<Doubt> = (lines.iter())
-        .filter_map(Common::outermost)
-        .filter(|[a, b]| b.least - a.most > step_from)
-        .map(|[a, b]| doubt(a, b, true))
-        .collect();
-    for (k, a) in lines.iter().enumerate() {
-        for b in lines[k + 1..].iter().take_while(|b| b.axis == a.axis) {
-            if b.at - a.at >= one_up_to {
-                break;
-            }
-            if b.most().max(a.most()) - a.least().min(b.least()) < one_up_to
-                && !two_as_drawn(drawing, frame, a, b)
-                && let (Some([_, v]), Some([w, _])) = (a.outermost(), b.outermost())
-            {
-                out.push(doubt(v, w, false));
-            }
-        }
-    }
-    out
 }
 
 /// Whether `a` and `b`, `gap` apart, are one line as drawn. In an exact

@@ -1120,7 +1120,7 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
     ),
     (
         "a_two_centimetre_step_between_parallel_wall_lines_survives_a_turn",
-        "the port's error for the step (the own core calculates it as drawn). At 2.5 and 3.2 degrees the rounding to centimetres leaves 1.0 cm of the 2 cm: the own core takes it for one line and says so (`WallsNearLine`, MODEL-026). By the own core: `a_two_centimetre_step_is_built_as_drawn_in_every_turn` (turned_cases.rs)",
+        "the port's error for the step (the own core calculates it as drawn). At 2.5 and 3.2 degrees the rounding to centimetres leaves 1.0 cm of the 2 cm: the own core takes it for one line and says so (`WallsNearLine`, MODEL-026). By the own core: `a_step_of_two_of_the_grid_is_built_or_its_walls_are_named` (turned_cases.rs)",
     ),
 ];
 

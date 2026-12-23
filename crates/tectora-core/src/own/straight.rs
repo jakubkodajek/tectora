@@ -191,23 +191,31 @@ mod tests {
         assert_eq!(out.dormers[0].host_wall, Some(front(&out)));
     }
 
-    /// Two buildings turned by 23 degrees and drawn to centimetres, the
-    /// front of the second 2 cm behind the first's (MODEL-026): of a step of
-    /// 2 cm so little may be left that it is not told from one line. Where it
-    /// is, both buildings say so, each of its own front, with one gap; where
-    /// neither has a roof, neither says anything.
+    /// Two buildings turned by every tenth of a degree and drawn to
+    /// centimetres, the front of the second 2 cm behind the first's
+    /// (MODEL-026): of a step of 2 cm so little may be left that it is not
+    /// told from one line. Wherever the fronts are put on one, and where they
+    /// might be, both buildings say so, each of its own front, with one gap;
+    /// where neither has a roof, neither says anything.
     #[test]
     fn two_buildings_that_may_be_in_line_both_say_so() {
         let house = [(0.0, 0.0), (7.0, 0.0), (7.0, 6.0), (0.0, 6.0)];
         let mut said = 0;
-        for deg in 1..90 {
+        for deg in 1..900 {
             let garage = [(7.0, 0.02), (11.0, 0.02), (11.0, 5.0), (7.0, 5.0)];
             let mut job = Project::new("two buildings");
-            let deg = f64::from(deg);
+            let deg = f64::from(deg) / 10.0;
             job.parts = vec![building(&house, deg), building(&garage, deg)];
             let found = straighten(&job);
             let fronts = |d: &&Doubt| d.walls == [(0, 0), (1, 0)];
             let Some(d) = found.doubts.iter().find(fronts) else {
+                let at = |k: usize, e: usize| {
+                    let p = found.job.parts[k].edges[e].start;
+                    V2::new(p.x, p.y)
+                };
+                let along = at(0, 1) - at(0, 0);
+                let back = along.cross(at(1, 1) - at(0, 0)) / along.len();
+                assert!(back > 1e-3, "{deg}: on one line and not said");
                 continue;
             };
             said += 1;

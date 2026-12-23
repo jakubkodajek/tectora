@@ -42,6 +42,16 @@ pub(crate) const CM_REACH: f64 = std::f64::consts::SQRT_2 * DRAWN_EPS;
 /// apart across them than this: a tenth of twice `CM_REACH`, and a little
 /// more for the frame, which is fitted to rounded corners (`MODEL-026`).
 pub(crate) const MM_ALIGNED: f64 = 0.0015;
+/// A wall of a drawing that is finer than centimetres lies along its frame
+/// where its ends are no farther apart across it than this: `√2` steps of
+/// 2.5 mm, the coarsest such grid, and a little more for the frame
+/// (`MODEL-026`).
+pub(crate) const FINE_ALIGNED: f64 = 0.00375;
+/// What is drawn exactly is where it is meant to this, metres: more than the
+/// arithmetic of turning a drawing leaves on corners a thousand kilometres
+/// away, less than any rounding a drawing is stored with; the kernel tells
+/// two directions apart from there on (`PARALLEL_EPS`, `MODEL-026`).
+pub(crate) const EXACT_EPS: f64 = 1e-9;
 /// A corner of a drawing that was moved or turned is this near to where it
 /// would be without the last digits of the arithmetic, metres: two walls lie
 /// on one grid where their products say so to this times their length
@@ -53,6 +63,10 @@ pub(crate) const GRID_EPS: f64 = 1e-10;
 /// `2 - √2`: the middle is one, and [`FITTED_STEPS`] on the side of one line,
 /// which is what most drawings mean (`MODEL-026`).
 pub(crate) const ONE_LINE_STEPS: f64 = 1.0 + FITTED_STEPS;
+/// What a drawing says of a second reading of two walls, by the part of what
+/// it says of the one taken, from which on it is not told apart
+/// (`MODEL-026`).
+pub(crate) const UNCLEAR: f64 = 0.25;
 /// How many steps of the grid the error of a frame fitted to rounded corners
 /// puts between two of its lines over the length of a building
 /// (`MODEL-026`).
