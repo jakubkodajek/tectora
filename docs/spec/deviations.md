@@ -242,7 +242,7 @@ m²) are refused for it, the two plates 1/9/1219 (1.171875 m² bare) and
 4/3/1771 (0.05 m²) among them. Out of the scope the roof is given and the
 wall is named (`MODEL-024`): 159 of the 19,884 houses built carry the notice
 (0.80 %, 28 before), 7,418 of 46,602 plates and 6,899 of 20,650 mixed roofs.
-No area changed. No captured roof is newly refused.
+No area changed by it. No captured roof is newly refused.
 
 **Planes a few cm apart: whether a band this low over a roof is built.** On
 the captured roof R2_0836 the plane of the higher south wall is 1 cm above
@@ -267,7 +267,20 @@ Out of the scope the sweep still leaves the whole strip out and names the
 wall (28 of 20,000 generated houses). Where other planes roof the whole strip
 of such a wall it gets no notice that its eave is not reached: not built, by
 decision (2026-12-23), since the roof is whole there and `MODEL-024` names
-walls whose strip is bare.
+walls whose strip is bare. A pent roof drawn with a high eave wall on its top
+side loses its top overhang by that rule and the wall is named; a gable there
+keeps it, which the notice does not say (math review own-core-82,
+GAP-MATH-005, the owner's to decide).
+
+**What of a face stands on a wall line depends on its pieces.** Past the end of
+an ordinary wall the construction sees a plane behind the wall line only
+where one of the convex pieces its face is cut into has a side on that line,
+and how a face is cut can differ between a plan and its mirror image:
+h/2026/17743 with one wall raised has 232.520337 m² as drawn and 232.496490
+mirrored. For a wall above the roof the pieces are cut on the line first.
+Doing so for every wall alone would leave h/2026/223, 6400 and 8697
+undecided for a valley their bands do not reach (`MODEL-017`), so it waits for
+a narrower test of that valley.
 
 **A gable's verge under a higher overhang** (math review own-core-71,
 GAP-MATH-002). A sloping side under a higher plane that goes on over it is

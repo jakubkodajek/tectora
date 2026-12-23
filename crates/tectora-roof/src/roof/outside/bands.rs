@@ -363,7 +363,7 @@ fn sides_behind(
     below
         .iter()
         .filter(|(pl, _, _, _)| one_as_drawn(pl, band))
-        .filter_map(|(_, t, _, _)| side_on_line(end, t))
+        .flat_map(|(pl, t, _, _)| sides_on_line(end, (pl, t), below))
         .filter(|&(p, q)| {
             let (a, b) = (end.past(p), end.past(q));
             behind
@@ -374,24 +374,56 @@ fn sides_behind(
         .collect()
 }
 
-/// The side of the convex `t`, a piece of a face of the walls' roof, on the
-/// band's wall line, where `t` lies just inside that line. For a wall whose own
-/// plane is no roof also the stretch in which `t` goes on across the line: a
-/// plane that passes along the wall may be the lower roof's own beyond its
-/// end, and whether a side of a piece lies on the line there depends only on
-/// how the face is cut into pieces.
-fn side_on_line(end: &End<'_>, t: &Poly) -> Option<(V2, V2)> {
+/// Where the piece `t` of the plane `plane` of the walls' roof `below` stands
+/// just inside the band's wall line: its side on that line. For a wall whose
+/// own plane is no roof all of the line that `t` reaches from inside, but
+/// where that plane goes on across the line: it is the roof on both sides
+/// there and nothing is carried out from it, and whether a side of a piece
+/// lies on the line depends only on how the face is cut into pieces.
+fn sides_on_line(
+    end: &End<'_>,
+    (plane, t): (&Plane, &Poly),
+    below: &[(Plane, Poly, f64, usize)],
+) -> Vec<(V2, V2)> {
     let f = end.f;
-    let within = match end.passed {
-        true => f.d_at_least(t, 0.0),
-        false => t.clone(),
-    };
-    let n = within.len();
-    if n < 3 || f.d(mean(&within)) <= 0.0 {
-        return None;
+    if !end.passed {
+        return match f.d(mean(t)) > 0.0 {
+            true => side_on_line(f, t).into_iter().collect(),
+            false => Vec::new(),
+        };
     }
+    // A piece that only touches the line from the other side is none.
+    let part = |x: Poly| match x.len() >= 3 && f.d(mean(&x)).abs() > POINT_EPS {
+        true => side_on_line(f, &x),
+        false => None,
+    };
+    let Some((p, q)) = part(f.d_at_least(t, 0.0)) else {
+        return Vec::new();
+    };
+    let (lo, hi) = (f.s(p).min(f.s(q)), f.s(p).max(f.s(q)));
+    crate::work::tick(below.len());
+    let mut rest = vec![(lo, hi)];
+    for (_, o, _, _) in below.iter().filter(|x| one_as_drawn(&x.0, plane)) {
+        let Some((a, b)) = part(f.d_at_most(o, 0.0)) else {
+            continue;
+        };
+        let (a, b) = (f.s(a).min(f.s(b)), f.s(a).max(f.s(b)));
+        rest = rest
+            .into_iter()
+            .flat_map(|(x, y)| [(x, y.min(a)), (x.max(b), y)])
+            .filter(|(x, y)| y - x > POINT_EPS)
+            .collect();
+    }
+    rest.into_iter()
+        .map(|(a, b)| (f.at(a, 0.0), f.at(b, 0.0)))
+        .collect()
+}
+
+/// The side of the convex `t` on the wall line of the frame `f`.
+fn side_on_line(f: &Frame, t: &Poly) -> Option<(V2, V2)> {
+    let n = t.len();
     (0..n)
-        .map(|j| (within[j].0, within[(j + 1) % n].0))
+        .map(|j| (t[j].0, t[(j + 1) % n].0))
         .find(|&(p, q)| f.d(p).abs() <= POINT_EPS_X16 && f.d(q).abs() <= POINT_EPS_X16)
 }
 
@@ -414,8 +446,11 @@ fn stretches(end: &End<'_>, w: &Roof, below: &[(Plane, Poly, f64, usize)]) -> Ve
         .fold(f64::INFINITY, f64::min);
     let mut sides: Vec<Side> = below
         .iter()
-        .filter_map(|&(plane, ref t, _, label)| {
-            let (p, q) = side_on_line(end, t)?;
+        .flat_map(|(plane, t, _, label)| {
+            let sides = sides_on_line(end, (plane, t), below);
+            sides.into_iter().map(move |x| (*plane, *label, x))
+        })
+        .filter_map(|(plane, label, (p, q))| {
             let (a, b) = (end.past(p), end.past(q));
             let (lo, hi) = (a.min(b).max(-f.len), a.max(b).min(next));
             (hi > lo).then_some(Side {

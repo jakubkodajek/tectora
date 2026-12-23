@@ -117,7 +117,7 @@ pub(in crate::roof) fn pieces_of(
     groups: &[Group],
     lead: &[usize],
 ) -> Result<(Roof, Vec<Piece>), RoofError> {
-    let (w, pieces, _) = built(groups, lead, Doubt::Build)?;
+    let (w, pieces, _) = built(groups, lead, Strips::GoneOn, Doubt::Build)?;
     Ok((w, pieces))
 }
 
@@ -125,8 +125,14 @@ pub(super) type Built = (Roof, Vec<Piece>, Vec<(Piece, f64)>);
 
 /// The walls' roof, the pieces outside the walls and the bands carried
 /// over the walls' roof and its continuation in front of a gable, with the
-/// eave of the wall whose band each is.
-pub(super) fn built(groups: &[Group], lead: &[usize], doubt: Doubt) -> Result<Built, RoofError> {
+/// eave of the wall whose band each is; `strips` says what becomes of the
+/// overhangs of walls whose own plane is no roof.
+pub(super) fn built(
+    groups: &[Group],
+    lead: &[usize],
+    strips: Strips,
+    doubt: Doubt,
+) -> Result<Built, RoofError> {
     let w = walls_roof(groups, lead).map_err(|e| match e {
         RoofError::Unsound { cover, outline } => RoofError::WallsUnsound { cover, outline },
         e => e,
@@ -134,11 +140,11 @@ pub(super) fn built(groups: &[Group], lead: &[usize], doubt: Doubt) -> Result<Bu
     let runs = runs_of(groups);
     let carries = carried(groups, &w);
     let (gables, mut by_faces) = gable_cells(groups, &w, &runs, doubt)?;
-    let passed = passed_walls(groups, &w, &runs, &carries, doubt)?;
+    let passed = passed_walls(groups, &w, &runs, &carries, strips, doubt)?;
     for (b, p) in by_faces.iter_mut().zip(&passed.walls) {
         *b |= p;
     }
-    let mut cs = cells(groups, &runs, &by_faces, &passed.no_corner);
+    let mut cs = cells(groups, &runs, &by_faces, &passed);
     cs.extend(gables);
     cs.extend(passed.cells);
     let bands = carry_cells(groups, &w, &runs, &passed.walls, &mut cs, doubt)?;

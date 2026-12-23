@@ -104,13 +104,31 @@ impl Doubt {
 }
 
 /// The roof of an in-scope building from the definition; where the
-/// definition leaves it undecided ([`undecided_here`]), as `doubt` says.
+/// definition leaves it undecided ([`undecided_here`]), as `doubt` says. Where
+/// the planes that go on over the overhang of a wall whose own plane is no
+/// roof leave the roof in more than one outline, that overhang is left out.
 pub(super) fn roof_direct(
     groups: &[Group],
     lead: &[usize],
     doubt: Doubt,
 ) -> Result<Roof, RoofError> {
-    let (w, pieces, carried) = built(groups, lead, doubt)?;
+    match roof_with_strips(groups, lead, Strips::GoneOn, doubt) {
+        Err(RoofError::NotCovered(Refusal::NotOutline)) => {
+            roof_with_strips(groups, lead, Strips::LeftOut, doubt)
+        }
+        out => out,
+    }
+}
+
+/// [`roof_direct`] with the overhangs of walls whose own plane is no roof as
+/// `strips` says.
+fn roof_with_strips(
+    groups: &[Group],
+    lead: &[usize],
+    strips: Strips,
+    doubt: Doubt,
+) -> Result<Roof, RoofError> {
+    let (w, pieces, carried) = built(groups, lead, strips, doubt)?;
     let label = |g: usize| {
         w.lead
             .get(groups[g].lead)

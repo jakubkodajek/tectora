@@ -16,6 +16,16 @@ pub(super) struct Passed {
     pub(super) no_corner: Vec<[bool; 2]>,
 }
 
+/// What becomes of the overhang of a wall whose own plane is no roof.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Strips {
+    /// The planes that pass along the wall go on over it.
+    GoneOn,
+    /// It is left out whole: where the roof with those planes gone on is not
+    /// one outline.
+    LeftOut,
+}
+
 /// Whether the plane `p` passes along the wall of frame `f` or falls away
 /// beyond it. One that rises towards the wall would end beyond it in a free
 /// top edge.
@@ -33,8 +43,11 @@ struct Span<'a> {
 
 /// The walls of `groups` whose own plane is nowhere the roof: an eave wall
 /// with an overhang whose run the walls' roof `w` carries on no stretch of
-/// their wall lines longer than `DRAWN_EPS`, and whose plane is nowhere over
-/// its strip lower than the planes that stand behind it. Over the strip lie
+/// their wall lines longer than `DRAWN_EPS`, so that the wall stands above
+/// every plane behind it there, and whose plane is no face of that roof
+/// elsewhere either. Where all of those planes pass along the wall, its own
+/// is roof beside them as long as it is somewhere the lower one over the strip
+/// ([`own_is_lower`]). Over its strip lie, unless `strips` leaves it out,
 /// those of them that pass along the wall ([`passes`]), each in front of its
 /// own stretch of the wall line, the lowest of them where they adjoin in a
 /// hip. Where two adjoin in a valley, and where a plane other than the
@@ -45,6 +58,7 @@ pub(super) fn passed_walls(
     w: &Roof,
     runs: &[usize],
     carries: &[Vec<(f64, f64)>],
+    strips: Strips,
     doubt: Doubt,
 ) -> Result<Passed, RoofError> {
     let m = groups.len();
@@ -59,18 +73,25 @@ pub(super) fn passed_walls(
     };
     for (i, g) in groups.iter().enumerate() {
         crate::work::tick(m);
-        if !g.eave_wall || g.overhang <= POINT_EPS || carried(runs[i]) {
+        if !g.eave_wall
+            || g.overhang <= POINT_EPS
+            || carried(runs[i])
+            || has_face(groups, w, carries, i)
+        {
             continue;
         }
         let f = &frames[i];
         let mut chains = chains_on(groups, &frames, w, i)?;
         chains.retain(|c| c.hi - c.lo > DRAWN_EPS);
         chains.sort_by(|a, b| a.lo.total_cmp(&b.lo));
-        if own_is_lower(g, f, &chains) {
+        if !is_crossed(f, &chains) && own_is_lower(g, f, &chains) {
             continue;
         }
         out.walls[i] = true;
-        let spans = spans(f, &chains, doubt)?;
+        let spans = match strips {
+            Strips::GoneOn => spans(f, &chains, doubt)?,
+            Strips::LeftOut => Vec::new(),
+        };
         for (at_end, k) in [(false, (i + m - 1) % m), (true, (i + 1) % m)] {
             let (a, b) = if at_end { (i, k) } else { (k, i) };
             if !convex(&groups[a], &groups[b]) || groups[k].overhang <= POINT_EPS {
@@ -104,6 +125,12 @@ pub(super) fn passed_walls(
     Ok(out)
 }
 
+/// Whether one of the planes behind the wall of frame `f` rises to it: gone
+/// on with it would cross the wall, which stands above it.
+fn is_crossed(f: &Frame, chains: &[Chain]) -> bool {
+    chains.iter().any(|c| !passes(f, &c.band.plane))
+}
+
 /// Whether the plane of the wall `g` lies below one of those behind it
 /// somewhere over its strip.
 fn own_is_lower(g: &Group, f: &Frame, chains: &[Chain]) -> bool {
@@ -115,6 +142,21 @@ fn own_is_lower(g: &Group, f: &Frame, chains: &[Chain]) -> bool {
             !within.is_empty() && area(&above(&within, &c.band.plane, &b.plane)) > BARE_EPS
         })
     })
+}
+
+/// Whether the plane of the wall `i`, which its run carries on no wall line,
+/// is a face of the walls' roof `w` all the same, away from the wall. A face
+/// reported under a wall in its line may be that wall's where it carries the
+/// plane.
+fn has_face(groups: &[Group], w: &Roof, carries: &[Vec<(f64, f64)>], i: usize) -> bool {
+    let label = |g: usize| w.lead.get(groups[g].lead).copied();
+    let of_another =
+        (0..groups.len()).any(|g| g != i && label(g) == label(i) && !carries[g].is_empty());
+    crate::work::tick(groups.len() + w.faces.len());
+    !of_another
+        && w.faces
+            .iter()
+            .any(|f| Some(f.wall) == label(i) && f.area > BARE_EPS)
 }
 
 /// The `chains` that pass along the wall of frame `f`, joined where they

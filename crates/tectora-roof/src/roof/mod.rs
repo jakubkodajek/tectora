@@ -254,14 +254,29 @@ pub fn answer(
     direct: Result<Roof, RoofError>,
     sweep: impl FnOnce() -> Result<Roof, RoofError>,
 ) -> Result<Roof, RoofError> {
+    // The sweep's answer in the place of the definition's `named` failure: a
+    // defect of the sweep's own does not hide why the roof has none.
+    let instead = |named: &RoofError| match sweep() {
+        Err(RoofError::Internal(_)) if matches!(named, RoofError::NotCovered(_)) => {
+            Err(named.clone())
+        }
+        out => out,
+    };
     match &direct {
         // The definition does not decide the roof.
-        Err(RoofError::NotCovered(
-            Refusal::Undecided | Refusal::LeftBare | Refusal::NotCarried | Refusal::GableUndecided,
-        )) => sweep(),
+        Err(
+            named @ RoofError::NotCovered(
+                Refusal::Undecided
+                | Refusal::LeftBare
+                | Refusal::NotCarried
+                | Refusal::GableUndecided,
+            ),
+        ) => instead(named),
         // Its roof fails its own check: the sweep's, a roof only where that
         // passes its checks.
-        Err(RoofError::Unsound { .. } | RoofError::NotCovered(Refusal::NotOutline)) => sweep(),
+        Err(named @ (RoofError::Unsound { .. } | RoofError::NotCovered(Refusal::NotOutline))) => {
+            instead(named)
+        }
         // A roof, or a failure of the calculation itself, which is named.
         _ => direct,
     }

@@ -194,14 +194,14 @@ pub(super) fn convex(a: &Group, b: &Group) -> bool {
 
 /// The candidates of every wall (MODEL-017: Front, Corner, Wrap), but in
 /// front of the walls that `by_faces` names: their Fronts are roofed by the
-/// faces of the walls' roof on their wall lines (`gable_cells`,
-/// `passed_walls`), and round the corners `no_corner` names at a wall's start
-/// and end.
+/// faces of the walls' roof on their wall lines (`gable_cells`). The plane of
+/// a wall that `passed` names is no roof: it is no candidate and takes no
+/// place from another, and round the corners named there is none.
 pub(super) fn cells(
     groups: &[Group],
     runs: &[usize],
     by_faces: &[bool],
-    no_corner: &[[bool; 2]],
+    passed: &Passed,
 ) -> Vec<Cell> {
     let m = groups.len();
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
@@ -235,7 +235,7 @@ pub(super) fn cells(
                 });
             }
         };
-    for i in 0..m {
+    for i in (0..m).filter(|&i| !passed.walls[i]) {
         crate::work::tick(m);
         let (g, f) = (&groups[i], &frames[i]);
         let (h, k) = ((i + m - 1) % m, (i + 1) % m);
@@ -286,7 +286,7 @@ pub(super) fn cells(
                 // Where a neighbour round an outside corner is lower behind
                 // its own wall line, its plane is the candidate.
                 let mut pieces = vec![base];
-                for &(o, _) in &beyond {
+                for &(o, _) in beyond.iter().filter(|x| !passed.walls[x.0]) {
                     let behind = frames[o].d_at_least(&front, 0.0);
                     for bo in &bs[o] {
                         let within = in_band(&frames[o], bo, &behind);
@@ -299,7 +299,7 @@ pub(super) fn cells(
             }
             for &(o, at_end) in &ends {
                 let (go, fo) = (&groups[o], &frames[o]);
-                if go.overhang <= POINT_EPS || no_corner[i][usize::from(at_end)] {
+                if go.overhang <= POINT_EPS || passed.no_corner[i][usize::from(at_end)] {
                     continue;
                 }
                 let big = 2.0 * (v + go.overhang) + 1.0;
@@ -319,7 +319,7 @@ pub(super) fn cells(
                     }
                     // The lower of the two planes is the candidate.
                     let mut pieces = vec![base];
-                    for bo in &bs[o] {
+                    for bo in bs[o].iter().filter(|_| !passed.walls[o]) {
                         let within = in_band(fo, bo, &q);
                         if !within.is_empty() {
                             pieces = less_where_above(pieces, &within, &b.plane, &bo.plane);
@@ -355,6 +355,7 @@ pub(super) fn cells(
             // a corner.
             let j = step(last);
             let j_convex = j != i
+                && !passed.walls[j]
                 && if at_end {
                     convex(&groups[last], &groups[j])
                 } else {
