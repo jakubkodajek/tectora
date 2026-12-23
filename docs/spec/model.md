@@ -125,7 +125,11 @@ lowest of them, and the rooms meet in the valley of the one outline (decided
 twice and an overlap warning, where the corner drawn 7 mm open gave 86.7).
 Further apart they are eaves at two heights and each overhang runs on as far
 as the other room's wall.
-Walls that touch along a stretch or cross (by however little: no valid
+Walls cross where the ends of each lie on either side of the other's line,
+more than 1 mm from it (`CROSSING_EPS`); nearer they are drawn on it, so two
+rooms drawn up to 1 mm over each other at the corner are a valid job and the
+same two rooms (decided 2026-12-23, tested on both sides of it).
+Walls that touch along a stretch or cross (no valid
 job), a corner that touches a wall between its ends, and rooms that meet at
 more than one point stay refused. The job is parted before the kernel, which
 itself takes one region only.
@@ -140,6 +144,7 @@ DACAD's core instead keeps each wall upright to its own wall top
 - Oracle: `crates/tectora-core/src/own/tests.rs::an_outline_that_touches_itself_at_one_corner_is_two_rooms_in_every_pose`
 - Oracle: `crates/tectora-core/src/own/tests.rs::the_figures_of_two_rooms_that_meet_at_a_corner_are_those_by_hand`
 - Oracle: `crates/tectora-core/src/own/tests.rs::an_outline_that_touches_itself_within_drawn_eps_is_two_rooms`
+- Oracle: `crates/tectora-core/src/own/tests.rs::rooms_drawn_over_each_other_are_a_job_up_to_a_millimetre`
 - Oracle: `crates/tectora-core/src/own/tests.rs::rooms_whose_eaves_are_level_as_drawn_meet_in_one_valley`
 - Oracle: `crates/tectora-core/src/own/tests.rs::an_outline_that_touches_itself_elsewhere_stays_refused`
 - Oracle: `crates/tectora-core/src/own/tests.rs::two_rooms_are_one_building_to_its_windows_and_neighbours`

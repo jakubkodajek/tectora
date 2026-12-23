@@ -518,8 +518,9 @@ fn the_figures_of_two_rooms_that_meet_at_a_corner_are_those_by_hand() {
 /// MODEL-002: the two corners are one within `DRAWN_EPS` (5 mm). By hand: a
 /// corner 3.6 mm off moves no eave by more than that, so the roof stays within
 /// 48 m of eaves times 3.6 mm over cos 35, 0.22 m2, of the one that meets.
-/// Rooms drawn over each other there have walls that cross, by however little,
-/// which is no valid job.
+/// Rooms drawn over each other there by more than `CROSSING_EPS` have walls
+/// that cross, which is no valid job
+/// (`rooms_drawn_over_each_other_are_a_job_up_to_a_millimetre`).
 #[test]
 fn an_outline_that_touches_itself_within_drawn_eps_is_two_rooms() {
     let by_hand = 71.0 / 35f64.to_radians().cos();
@@ -547,6 +548,28 @@ fn an_outline_that_touches_itself_within_drawn_eps_is_two_rooms() {
         for (x, y) in [(0.003, -0.002), (0.02, -0.02)] {
             assert!(job(x, y).validate().is_err(), "pose {pose} {x} {y}");
         }
+    }
+}
+
+/// MODEL-002: walls cross where the ends of each lie more than
+/// `CROSSING_EPS` (1 mm) on either side of the other's line. The second room's
+/// corner drawn over the first by `d` in x and in y lies `d` past the first's
+/// two walls there, and their corner `d` past its own two: with 0.9 mm a job
+/// and the roof of the rooms that meet, 71 / cos 35 less what 48 m of eaves
+/// moved by 1.3 mm take at the most, with 1.1 mm walls that cross.
+#[test]
+fn rooms_drawn_over_each_other_are_a_job_up_to_a_millimetre() {
+    assert_eq!(crate::model::CROSSING_EPS, 1e-3);
+    let by_hand = 71.0 / 35f64.to_radians().cos();
+    for pose in 0..8 {
+        let over = |d: f64| job_of(&[posed(&bow(Point2::new(5.0 + d, 5.0 - d)), pose)]);
+        let geos = super::generate_project(&over(0.0009)).unwrap();
+        let area: f64 = geos[0].faces.iter().map(|f| f.area).sum();
+        assert!((area - by_hand).abs() < 0.076, "pose {pose}: {area}");
+        assert!(geos[0].warnings.is_empty(), "{:?}", geos[0].warnings);
+        let crossed = over(0.0011);
+        assert!(crossed.problems().iter().any(|p| p.code == "walls_cross"));
+        assert!(crossed.validate().is_err(), "pose {pose}");
     }
 }
 
