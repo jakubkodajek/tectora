@@ -179,8 +179,9 @@ fn roofs_more_twice(full: &Roof, roof: &Roof) -> bool {
 /// definition has over each other, the definition's roof is the answer if it
 /// has all of the sweep's faces: then the two agree where the definition
 /// leaves it open, and only the missing roof tells them apart. Otherwise the
-/// roof is refused by the name of what it lacks. A definition whose roof fails
-/// cannot be compared with: its failure is the answer.
+/// roof is refused by the name of what it lacks. A definition's roof that fails
+/// its own check is nothing to compare with: the sweep's is given, as it passes
+/// its checks (`answer`).
 pub(in crate::roof) fn whole(
     groups: &[Group],
     lead: &[usize],
@@ -190,7 +191,12 @@ pub(in crate::roof) fn whole(
     if short(&roof) {
         return Err(RoofError::NotCovered(Refusal::LeftBare));
     }
-    let full = roof_direct(groups, lead, Doubt::Build)?;
+    let full = match roof_direct(groups, lead, Doubt::Build) {
+        Err(RoofError::Unsound { .. } | RoofError::NotCovered(Refusal::NotOutline)) => {
+            return Ok(roof);
+        }
+        out => out?,
+    };
     if !roofs_more_twice(&full, &roof) || missing(&full, &roof)?.is_empty() {
         return Ok(roof);
     }

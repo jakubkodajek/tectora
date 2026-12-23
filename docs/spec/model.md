@@ -1383,10 +1383,12 @@ over each other is missing where an overhang lies over a lower roof"), as
 h/2026/1914 is, whose wing's overhang the sweep leaves out over `0.4 x 0.4` of the
 house's lower roof. Nowhere else is the definition's tentative figure given
 (`OPEN-008` lists where the two differ). Where the definition's roof fails its
-own check there is nothing to compare with, and the roof is refused by that
-failure's name; where both constructions fail, the sweep's refusal is the
-answer, but for an internal contradiction of it, which never takes the place of
-the name the definition's refusal has. Every
+own check there is nothing to compare with: the sweep's roof is given only where
+that passes its own checks (the two hipped wings turned by 1.6 degrees and
+drawn to the centimetre, `MODEL-012`; none of the 104,000 generated roofs);
+where both fail, the sweep's refusal is the answer, but for an internal
+contradiction of it, which never takes the place of the name the definition's
+refusal has. Every
 other failure of the definition's (its bound on pieces and rounds, a refusal
 of the walls' roof, that of its own check included, a budget used up, a
 number not finite, an internal contradiction) is named and that construction
