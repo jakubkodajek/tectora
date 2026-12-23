@@ -4123,16 +4123,17 @@ fn bay_beside_a_high_wall() -> Vec<tectora_roof::Wall> {
 /// (4.7 - y)·t`, which runs into the house to its valley with the plane of the
 /// wall north of the bay. Both pass along the wall, so both go on over its
 /// strip `[11.85, 12.25]`, and `N` past its end over the bay, whose own south
-/// plane `S = 3 + (y - 2.4)·t` lies under it up to `y = 3.55` and whose east
-/// plane `E = 3 + (13.3 - x)·t` over the triangle `(12.15, 3.55) (12.25, 3.55)
-/// (12.25, 3.65)`. `N` stands behind the wall line there on both sides of it,
-/// so no side of its face lies on the line beyond 3.55: the band goes on all
-/// the same.
+/// plane `S = 3 + (y - 2.4)·t` lies under it up to `y = 3.55`. From there `N` is
+/// the roof on both sides of the wall line and nothing is carried out from it
+/// (decided 2026-12-23, math review own-core-82, MATH-002): it does not hang
+/// over the bay's east plane `E = 3 + (13.3 - x)·t` past their hip, over the
+/// triangle `(12.15, 3.55) (12.25, 3.55) (12.25, 3.65)`, `0.1²/2 = 0.005`.
 ///
-/// Plan once `12.65·8 + 1.05·2.3 = 103.615`, twice `0.4·1.15 + 0.1²/2 =
-/// 0.465`. Eaves `8 + 2·12.65 + 2.9 + 1.05 + 2.3 + 1.45 = 41`; ridges 4.65 and
-/// 2.55; hips `3·4 + 1.45 + 1.15 + 1.05 = 15.65` and the valley 2.55, each
-/// `√(2 + t²)`; the verges of the south plane 2.55 and of `N` 1.5, and `S`'s
+/// Plan once `12.65·8 + 1.05·2.3 = 103.615`, twice `0.4·1.15 = 0.46`. Eaves
+/// `8 + 2·12.65 + 2.9 + 1.05 + 2.3 + 1.45` and the band's level end over that
+/// triangle 0.1, 41.1; ridges 4.65 and 2.55; hips `3·4 + 1.45 + 2·1.15 = 15.75`
+/// and the valley 2.55, each `√(2 + t²)`; the verges of the south plane 2.55
+/// and of `N` 1.4, and `S`'s
 /// wall valley on the house 1.15, each by `1/cos 34°`.
 #[test]
 fn a_band_whose_plane_runs_across_its_wall_line_is_whole_in_every_pose() {
@@ -4143,14 +4144,14 @@ fn a_band_whose_plane_runs_across_its_wall_line_is_whole_in_every_pose() {
         "bay beside a high wall",
         &bay_beside_a_high_wall(),
         None,
-        104.08 * sloped,
-        0.465,
+        104.075 * sloped,
+        0.46,
         &[
-            ("Eave", 41.0),
-            ("Hip", 15.65 * hip),
+            ("Eave", 41.1),
+            ("Hip", 15.75 * hip),
             ("Ridge", 7.2),
             ("Valley", 2.55 * hip),
-            ("VergeLeft", 1.5 * sloped),
+            ("VergeLeft", 1.4 * sloped),
             ("VergeRight", 2.55 * sloped),
             ("WallValley", 1.15 * sloped),
         ],
