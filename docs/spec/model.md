@@ -650,6 +650,10 @@ Every geometric decision of the own core's kernel is made in
 | `LEAST_LEFT` | 1e-3 | a run spread as wide as rounding spreads it, or wider, still has so much of that width left to lie in: a wall drawn askew says little, not nothing (`MODEL-026`) |
 | `CM_SPREAD` | 1.8e-2 m | how wide the corners of one such line are spread across it: twice `CM_REACH`, and the error of the fitted frame (`MODEL-026`) |
 | `CM_SHIFT` | 1e-2 m | the farthest a corner is moved back onto its lines (`MODEL-026`) |
+| `CM_SHIFT_SLACK` | `POINT_EPS` | so much farther is no farther for a front turned along its house: 2 cm askew is 1 cm at each end, a figure a centimetre drawing has, in every pose (`MODEL-027`) |
+| `MOVED_LEFT` | 0.03 | what a wall farther askew to a direction than rounding puts it says for that direction, as a part of the way rounding leaves a wall: one corner in eight may be moved by hand, over some five times that way (`MODEL-026`) |
+| `MOST_STEPS` | 33,554,432 steps | the longest wall whose grid is looked for turned against the axes: the square of it still has a digit to spare in a float (`MODEL-026`) |
+| `TRIED_SQUARES` | 1000 | so many whole numbers are tried as the smaller of the two squares that say how a grid is turned (`MODEL-026`) |
 | `FRAME_WALLS` | 5 walls | so many walls near two directions square to each other are meant along them (`MODEL-026`) |
 | `SQUARE_ENOUGH` | 0.1 | two walls whose directions cross by less have no corner of their own to go to (`MODEL-026`) |
 | `MARKER_LEN` | 1e-2 m | a wall that says its direction and is drawn no longer is a wall without length (`MODEL-021`, `tectora_core::own`) |
@@ -4497,12 +4501,17 @@ building), its value the difference, whatever its size. From 10 cm on the wing i
 No plane is one with another that is turned against it: a front drawn askew
 to the house by a few millimetres would run a hair under the house's plane at
 one end and through it at the other, two faces over each other. So before the
-planes are compared a front between two gables is turned along the wall of
-its pitch and direction it is askew to the least, about its own middle, which
+planes are compared a front between two gables is turned along the wall of the
+house behind it, about its own middle, which
 leaves the plan before the house as large as drawn; and the pieces of the
-house's wall that are askew to the one named go onto its line. Each corner
+house's wall that are askew to the one named go onto its line. The wall of the
+house is one of the front's pitch and direction beside which the outline goes
+on outwards (it has an inside corner): another wing's front is none, however
+near its direction is. Of several it is the one in whose plane the front lies
+as meant, and of those the one it is askew to the least. Each corner
 stays on the line of its gable and goes no farther than `CM_SHIFT`, which is
-what straightening may move one by (`MODEL-026`); where one would, the wall
+what straightening may move one by (`MODEL-026`; `CM_SHIFT_SLACK` for the last
+digits of a turned drawing); where one would, the wall
 is as drawn. With one end of the front `o` off, the part of the common face
 over a wing of width `w` with its overhangs is `w · (d - o/2)` in plan.
 
@@ -4536,3 +4545,16 @@ should be one plane is open (`OPEN-008`, planes a few cm apart).
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::only_a_wall_longer_than_rounding_makes_it_is_a_house_wall`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_wing_in_the_house_plane_names_the_same_house_wall_in_every_pose`
 - Oracle: `crates/tectora-core/tests/departure_cases.rs::a_low_wing_and_a_wing_in_the_house_plane_keep_the_error_or_are_sound`
+So a front more than 2 cm askew from end to end is built as drawn. Where its
+plane is less than `MERGE_TOL` from the house's all over the strip the two
+share, that is not the roof that is meant: its corners may not be moved so far
+(the owner's limit), and the wing runs on under the house's overhang like a
+low roof, that strip roofed twice. The building says so with
+`OverlappingFaces`, the value the plan roofed twice. In the T house of the
+oracles (front eave 2.9) with one end of the front 3 cm back, one surface would be
+`(96 + 6 · (2.5 - 0.015)) / cos 40° = 144.78` m², and as drawn it is
+148.67.
+
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::two_wings_whose_fronts_lean_alike_are_each_along_the_house`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::a_front_two_centimetres_askew_is_in_the_plane_wherever_the_house_stands`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::a_front_too_askew_for_the_house_plane_is_told`

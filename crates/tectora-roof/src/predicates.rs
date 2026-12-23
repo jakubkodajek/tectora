@@ -94,6 +94,11 @@ pub(crate) const SQUARE_ENOUGH: f64 = 0.1;
 /// and their overhangs are put on together (`MODEL-017`).
 pub(crate) const LEVEL_EPS: f64 = 1e-9;
 
+/// So much farther than [`CM_SHIFT`] is still no farther: a front drawn 2 cm
+/// askew goes 1 cm at each end, a figure a drawing in centimetres has, and it
+/// does so wherever the building stands and however it is turned (`MODEL-012`,
+/// `MODEL-027`).
+pub const CM_SHIFT_SLACK: f64 = POINT_EPS;
 /// Two edges of face pieces whose unit directions cross by less than this
 /// lie on one line, when their ends do (`faces::union`).
 pub(crate) const ALIGNED_EPS: f64 = 1e-7;

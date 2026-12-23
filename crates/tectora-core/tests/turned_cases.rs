@@ -450,9 +450,14 @@ fn with_any_corner_off_the_grid(drawn: &Drawn, moves: &[(f64, f64)]) {
                         "{what}: {} for {area}, not said",
                         roof.area
                     );
-                    // On two grids at once: whole centimetres along the house
-                    // as well, or to centimetres turned against it.
-                    let two_grids = [20.6, 26.0, 37.1, 52.9, 64.0, 69.4, 72.4];
+                    // On two grids at once: to centimetres whole steps along
+                    // the house as well, to millimetres on a grid of
+                    // centimetres or of 5 mm turned against it.
+                    let two_grids: &[f64] = if *per < 1000.0 {
+                        &[20.6, 69.4]
+                    } else {
+                        &[26.0, 37.1, 52.9, 64.0, 72.4]
+                    };
                     if two_grids.contains(&deg) {
                         continue;
                     }
@@ -711,6 +716,140 @@ fn a_wing_in_the_house_plane_drawn_a_little_askew_is_in_it() {
                 assert!(faces == 2 || o.abs() > 0.005, "{what}: {faces} faces");
             }
         }
+    });
+}
+
+/// `p` turned by `deg` about the origin, exactly, and moved by `by`.
+fn placed(p: &Project, deg: f64, by: (f64, f64)) -> Project {
+    let mut out = on_the_grid(p, deg, 1e12);
+    for e in out.parts[0].edges.iter_mut() {
+        e.start = Point2::new(e.start.x + by.0, e.start.y + by.1);
+    }
+    out
+}
+
+/// Where a house stands in the cases below: turned by so many degrees and
+/// moved by so many metres.
+const PLACES: [(f64, (f64, f64)); 6] = [
+    (0.0, (0.0, 0.0)),
+    (13.0, (0.0, 0.0)),
+    (37.0, (0.0, 0.0)),
+    (180.0, (0.0, 0.0)),
+    (0.0, (100.0, 250.0)),
+    (211.3, (3.33333, 7.77777)),
+];
+
+/// Two wings in the plane of a house of 20 m, the left end of either front
+/// `o` back, as one front line drawn askew gives them (MODEL-027): each goes
+/// along the house wall between and beside them about its own middle, never
+/// along the other wing's front. The house has 21 by 6 m of plan and each
+/// wing 6 by `2.5 - o / 2`: with both 1 cm back 155.94 m² of plan, 203.5652
+/// under 40 degrees. A low wing beside the one in the plane has 6 by
+/// `3 - o / 2`, up to the house's wall line.
+#[test]
+fn two_wings_whose_fronts_lean_alike_are_each_along_the_house() {
+    let leaning = |fronts: [f64; 2], o: [f64; 2]| {
+        let mut p = wings_front(20.0, &[2.5, 12.5], &fronts, Side::Gable);
+        for (corner, o) in [0, 4].into_iter().zip(o) {
+            p.parts[0].edges[corner].start.y += o;
+        }
+        p
+    };
+    let by = [
+        [0.006, 0.007],
+        [0.01, 0.01],
+        [0.01, 0.011],
+        [0.01, 0.02],
+        [-0.01, -0.01],
+        [0.005, 0.005],
+        [0.01, -0.01],
+    ];
+    by_engine(Engine::Own, || {
+        for (o, (deg, to)) in by.into_iter().flat_map(|o| PLACES.map(|at| (o, at))) {
+            let plan = 126.0 + 6.0 * (5.0 - (o[0] + o[1]) / 2.0);
+            let roof = calc(&placed(&leaning([2.9, 2.9], o), deg, to));
+            let what = format!("{o:?} back, {deg} {to:?}: {}", roof.area);
+            assert!((roof.area - plan / cos(40.0)).abs() < 1e-6, "{what}");
+            assert_eq!(kinds(&roof, 0), [WarningKind::MergedPlanes; 2], "{what}");
+            assert_eq!(roof.geos[0].faces.len(), 2, "{what}");
+            // The low wing is built as drawn: its eave line stands
+            // `0.5 / cos` of its angle before the wall, second order.
+            let plan = 126.0 + 6.0 * (2.5 - o[0] / 2.0) + 6.0 * (3.0 - o[1] / 2.0);
+            let roof = calc(&placed(&leaning([2.9, 2.0], o), deg, to));
+            let what = format!("{o:?} back, one low, {deg} {to:?}: {}", roof.area);
+            assert!((roof.area - plan / cos(40.0)).abs() < 1e-4, "{what}");
+            assert_eq!(kinds(&roof, 0), [WarningKind::MergedPlanes], "{what}");
+        }
+    });
+}
+
+/// A front 2 cm askew goes 1 cm at each end, which is as far as a corner may
+/// go (MODEL-026), and is in the house's plane wherever the house stands; one
+/// a hair more askew is built as drawn there, and it is told (MODEL-012,
+/// MODEL-027).
+#[test]
+fn a_front_two_centimetres_askew_is_in_the_plane_wherever_the_house_stands() {
+    const HAIR: f64 = 1e-6;
+    by_engine(Engine::Own, || {
+        for (o, back) in [0.02 - HAIR, 0.02, 0.02 + HAIR]
+            .into_iter()
+            .flat_map(|o| [(o, o), (o, -o)])
+        {
+            for ((deg, to), corner) in PLACES.into_iter().flat_map(|at| [(at, 0), (at, 1)]) {
+                let mut house = jakub_t(2.9);
+                house.parts[0].edges[corner].start.y += back;
+                let roof = calc(&placed(&house, deg, to));
+                let what = format!("corner {corner} {back} back, {deg} {to:?}: {}", roof.area);
+                if o > 0.02 {
+                    assert_eq!(kinds(&roof, 0), [WarningKind::OverlappingFaces], "{what}");
+                    continue;
+                }
+                let area = (96.0 + 6.0 * (2.5 - back / 2.0)) / cos(40.0);
+                assert!((roof.area - area).abs() < 1e-6, "{what} for {area}");
+                assert_eq!(kinds(&roof, 0), [WarningKind::MergedPlanes], "{what}");
+            }
+        }
+    });
+}
+
+/// A front more askew than that is built as drawn: its corners may not go so
+/// far. Its plane is still a few centimetres off the house's, less than 10,
+/// and nobody means a roof so little under another. With one end 3 cm back
+/// the wing's plane is `0.0022 + 0.8391 * 0.03 * (10 - x) / 5` under the
+/// house's at `x`, 3.0 cm at the most; as meant the two are one surface of
+/// `96 + 6 * (2.5 - 0.015) = 110.91` m² of plan, 144.7827 under 40 degrees
+/// (and 1e-4 for the eave line, which is not level then). As drawn the wing
+/// goes on under the house's overhang, up to 6 by 0.5 m of plan are roofed
+/// twice, and the building says so, whichever way its front leans.
+#[test]
+fn a_front_too_askew_for_the_house_plane_is_told() {
+    by_engine(Engine::Own, || {
+        for o in [0.021, 0.025, 0.03, 0.05, 0.07, 0.09]
+            .into_iter()
+            .flat_map(|o| [o, -o])
+        {
+            for ((deg, to), corner) in PLACES.into_iter().flat_map(|at| [(at, 0), (at, 1)]) {
+                let mut house = jakub_t(2.9);
+                house.parts[0].edges[corner].start.y += o;
+                let roof = calc(&placed(&house, deg, to));
+                let what = format!("corner {corner} {o} back, {deg} {to:?}: {}", roof.area);
+                assert_eq!(roof.geos[0].error, None, "{what}");
+                let meant = (96.0 + 6.0 * (2.5 - o / 2.0)) / cos(40.0);
+                assert!(roof.area > meant - 1e-3, "{what} for {meant}");
+                assert_eq!(kinds(&roof, 0), [WarningKind::OverlappingFaces], "{what}");
+                let twice = roof.geos[0].warnings[0].value;
+                assert!(twice > 0.25 && twice < 3.0 + 1e-3, "{what}: {twice} twice");
+                // What is over the meant roof is what is roofed twice.
+                if o > 0.0 {
+                    let over = (roof.area - meant) * cos(40.0);
+                    assert!((over - twice).abs() < 0.2, "{what}: {over} for {twice}");
+                }
+            }
+        }
+        // 12 cm under the house's plane a wing is a low roof of its own.
+        let mut low = jakub_t(2.0);
+        low.parts[0].edges[0].start.y += 0.03;
+        assert_eq!(kinds(&calc(&low), 0), []);
     });
 }
 

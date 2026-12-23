@@ -4,7 +4,9 @@
 
 use std::borrow::Cow;
 
-use tectora_roof::predicates::{CM_SHIFT, DRAWN_EPS, PARALLEL_EPS, SURFACE_EPS, meet};
+use tectora_roof::predicates::{
+    CM_SHIFT, CM_SHIFT_SLACK, DRAWN_EPS, PARALLEL_EPS, SURFACE_EPS, meet,
+};
 use tectora_roof::{Face, Piece, Roof, V2};
 
 use crate::check::planes::pairs;
@@ -27,7 +29,7 @@ pub(super) fn wings_in_the_house_plane(
     let mut out = Cow::Borrowed(project);
     let mut notices = Vec::new();
     for (k, part) in project.parts.iter().enumerate() {
-        let askew = Askew(part);
+        let askew = Askew::of(part);
         let fronts = askew.fronts_along_the_house();
         for (outer, inner, rise) in wings_of(&fronts) {
             let front = [outer, (outer + 1) % part.edges.len()];
@@ -63,6 +65,7 @@ fn put_corners(
         }
         let job = out.to_mut();
         job.parts[k].edges[e].start = to;
+        crate::work::tick(job.dormers.len());
         for d in &mut job.dormers {
             let named = d.clone();
             follow(d, &named, &[(v2(from), v2(to))]);
@@ -74,11 +77,21 @@ fn put_corners(
 /// is one with another that is turned against it: a front askew by a few
 /// millimetres would run a hair under the house's plane, or through it
 /// (`MODEL-027`).
-struct Askew<'a>(&'a RoofPart);
+struct Askew<'a> {
+    part: &'a RoofPart,
+    /// 1 where the building lies to the left of its walls, -1 where it is
+    /// drawn clockwise.
+    inward: f64,
+}
 
-impl Askew<'_> {
+impl<'a> Askew<'a> {
+    fn of(part: &'a RoofPart) -> Self {
+        let inward = signed_area(&part.outline()).signum();
+        Askew { part, inward }
+    }
+
     fn start(&self, k: usize) -> V2 {
-        let at = self.0.edges[k % self.0.edges.len()].start;
+        let at = self.part.edges[k % self.part.edges.len()].start;
         V2::new(at.x, at.y)
     }
 
@@ -88,7 +101,7 @@ impl Askew<'_> {
 
     /// The direction of wall `k` where it is long and sloped.
     fn sloped(&self, k: usize) -> Option<V2> {
-        let e = &self.0.edges[k];
+        let e = &self.part.edges[k];
         let sloped = !e.is_gable() && e.direction_rad.is_none();
         (sloped && self.side(k).len() > DRAWN_EPS).then_some(())?;
         self.side(k).unit()
@@ -98,24 +111,67 @@ impl Askew<'_> {
     /// walls beside it meet that line; `None` where one of them went farther
     /// than [`CM_SHIFT`].
     fn on_line(&self, k: usize, d: V2, p: V2) -> Option<[(usize, Point2); 2]> {
-        let n = self.0.edges.len();
+        let n = self.part.edges.len();
         let (across, at) = (d.left(), d.left().dot(p));
         let end = |corner: usize, beside: usize| {
             let from = self.start(corner);
             let by = self.side(beside).unit()?.left();
             let to = meet(across, at, by, by.dot(from))?;
-            let near = (to - from).len() <= CM_SHIFT;
+            let near = (to - from).len() <= CM_SHIFT + CM_SHIFT_SLACK;
             near.then_some((corner, Point2::new(to.x, to.y)))
         };
         Some([end(k, (k + n - 1) % n)?, end((k + 1) % n, (k + 1) % n)?])
     }
 
+    /// Whether something of the building stands out before wall `k` beside it:
+    /// at an inside corner the outline goes on outwards. A front of a wing has
+    /// none, a wall of the house beside a wing has one.
+    fn stands_behind(&self, k: usize) -> bool {
+        let n = self.part.edges.len();
+        let turns = |a: usize, b: usize| self.side(a).cross(self.side(b)) * self.inward;
+        turns((k + n - 1) % n, k) < 0.0 || turns(k, (k + 1) % n) < 0.0
+    }
+
+    /// How far the plane of wall `i` is from that of wall `k` of its pitch,
+    /// upright, over the middle of `k`.
+    fn apart(&self, k: usize, i: usize) -> f64 {
+        let middle = |w: usize| (self.start(w) + self.start(w + 1)) * 0.5;
+        let out = |w: usize| self.side(w).unit().map(|d| d.left() * -self.inward);
+        let (a, b) = (&self.part.edges[k], &self.part.edges[i]);
+        let behind = out(i).map_or(0.0, |m| m.dot(middle(k) - middle(i)));
+        let lower = a.overhang - b.overhang + behind;
+        (a.eave_height - b.eave_height + a.pitch_deg.to_radians().tan() * lower).abs()
+    }
+
+    /// The wall of the house the wall `k` is askew to, by its direction: one
+    /// of its pitch and direction with a wing beside it. No other front is
+    /// one to a front, whatever it is askew to; a piece of the house's wall may
+    /// go along any. Of several the one in whose plane it lies
+    /// as meant, and of those the one it is askew to the least.
+    fn house_wall(&self, k: usize) -> Option<V2> {
+        let (n, edges) = (self.part.edges.len(), &self.part.edges);
+        let front = self.sloped(k)?;
+        let same_pitch =
+            |i: usize| (edges[i].pitch_deg - edges[k].pitch_deg).abs() <= crate::check::SAME_PITCH;
+        let piece = self.stands_behind(k);
+        let far = |i: usize| self.apart(k, i) >= crate::check::MERGE_TOL;
+        (1..n)
+            .map(|i| (k + i) % n)
+            .filter(|&i| same_pitch(i) && (piece || self.stands_behind(i)))
+            .filter_map(|i| Some((far(i), self.sloped(i).filter(|d| d.dot(front) > 0.0)?)))
+            .min_by(|(a, d), (b, e)| {
+                let askew = |d: &V2| d.cross(front).abs();
+                a.cmp(b).then(askew(d).total_cmp(&askew(e)))
+            })
+            .map(|(_, d)| d)
+    }
+
     /// The building with every front of a wing (a sloped wall between two
-    /// gables) that is askew to a wall of its pitch and direction turned along
+    /// gables) that is askew to the wall of the house behind it turned along
     /// that wall, about its middle: the plan before the house stays as large.
-    fn fronts_along_the_house(&self) -> Cow<'_, RoofPart> {
-        let (n, edges) = (self.0.edges.len(), &self.0.edges);
-        let mut out = Cow::Borrowed(self.0);
+    fn fronts_along_the_house(&self) -> Cow<'a, RoofPart> {
+        let (n, edges) = (self.part.edges.len(), &self.part.edges);
+        let mut out = Cow::Borrowed(self.part);
         if n < 4 {
             return out;
         }
@@ -125,15 +181,8 @@ impl Askew<'_> {
                 continue;
             };
             crate::work::tick(n);
-            // The wall it is askew to the least, by the sine of the angle.
-            let house = (1..n)
-                .map(|i| (k + i) % n)
-                .filter(|&i| {
-                    (edges[i].pitch_deg - edges[k].pitch_deg).abs() <= crate::check::SAME_PITCH
-                })
-                .filter_map(|i| self.sloped(i).filter(|d| d.dot(front) > 0.0))
-                .min_by(|a, b| a.cross(front).abs().total_cmp(&b.cross(front).abs()));
-            let Some(house) = house.filter(|d| d.cross(front).abs() > PARALLEL_EPS) else {
+            let askew = |d: &V2| d.cross(front).abs() > PARALLEL_EPS;
+            let Some(house) = self.house_wall(k).filter(askew) else {
                 continue;
             };
             let middle = (self.start(k) + self.start(k + 1)) * 0.5;
@@ -147,7 +196,7 @@ impl Askew<'_> {
     /// The corners of the other pieces of the house's wall `inner` that are
     /// askew to it, put on its line.
     fn pieces_of(&self, inner: usize) -> Vec<(usize, Point2)> {
-        let edges = &self.0.edges;
+        let edges = &self.part.edges;
         let Some(d) = self.sloped(inner) else {
             return Vec::new();
         };

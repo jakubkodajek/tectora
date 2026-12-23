@@ -747,7 +747,7 @@ pub fn check_cut(
             if joined && roofed && geo.error.is_none() && geo.faces.is_empty() {
                 return vec![RoofWarning::new(WarningKind::Covered, 0.0)];
             }
-            let mut w = warnings(&outline, geo, parts.get(i).filter(|_| !joined));
+            let mut w = warnings(&outline, geo, parts.get(i), joined);
             if let Some(part) = parts.get(i) {
                 w.extend(plane_over_wall(part, geo));
                 if geo.error.is_none() && !geo.faces.is_empty() {
@@ -995,17 +995,17 @@ fn no_area(geo: &RoofGeometry) -> bool {
     area.is_finite() && area < NO_AREA
 }
 
-/// The warnings of one roof measured against `outline`. `alone`: the
-/// building, when its roof is not joined with another one's.
+/// The warnings of the roof of the building `part` measured against
+/// `outline`. `joined`: whether it is joined with another one's.
 fn warnings(
     outline: &[Vec<Point2>],
     geo: &RoofGeometry,
-    alone: Option<&RoofPart>,
+    part: Option<&RoofPart>,
+    joined: bool,
 ) -> Vec<RoofWarning> {
     if geo.error.is_some() || geo.faces.is_empty() {
         return Vec::new();
     }
-    let joined = alone.is_none();
     let faces = FacePlans::of(geo);
     let m = measure_with(outline, geo, &faces);
     let mut out = Vec::new();
@@ -1014,7 +1014,11 @@ fn warnings(
     }
     // Faces of one building standing over its roof count like faces
     // passing through each other.
-    let overlap = m.overlap + alone.map_or(0.0, |part| faces_over_roof(part, &faces));
+    let alone = part.filter(|_| !joined);
+    let mut overlap = m.overlap + alone.map_or(0.0, |part| faces_over_roof(part, &faces));
+    if geo.calculated_by == crate::calc::Engine::Own {
+        overlap += part.map_or(0.0, |part| askew_front_overlap(part, &faces));
+    }
     if overlap > OVERLAP_TOL {
         out.push(RoofWarning::new(WarningKind::OverlappingFaces, overlap));
     }
