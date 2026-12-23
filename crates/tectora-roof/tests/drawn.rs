@@ -62,7 +62,8 @@ fn a_turned_and_rounded_outline_goes_back_onto_its_lines() {
             let meant = turned(&T_HOUSE, deg, 0.0);
             // At 11 degrees all corners happen to be rounded onto the lines
             // of the house turned by 10.9998: there is nothing to move.
-            let p = &straightened(&[rounded.clone()]).map_or(rounded, |mut out| out.remove(0));
+            let p = &straightened(std::slice::from_ref(&rounded))
+                .map_or(rounded, |mut out| out.remove(0));
             for k in [3, 6] {
                 let off = beside(p[2], p[7], p[k]);
                 assert!(off < 1e-9, "{deg} at {grid}: corner {k} is {off} m out");
@@ -155,7 +156,7 @@ fn the_two_sides_of_a_thin_piece_stay_two_lines() {
     ];
     for deg in [0.0, 17.0, 33.3, 71.0] {
         let drawn = turned(&fin, deg, 1e-3);
-        let out = straightened(&[drawn.clone()]).map_or(drawn, |mut o| o.remove(0));
+        let out = straightened(std::slice::from_ref(&drawn)).map_or(drawn, |mut o| o.remove(0));
         let thick = beside(out[2], out[3], out[4]);
         assert!((thick - 0.012).abs() < 2e-3, "{deg}: {thick}");
     }
