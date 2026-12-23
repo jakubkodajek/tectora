@@ -523,6 +523,7 @@ fn eave_edges(over: &Roof, bands: &[Band]) -> Vec<(usize, f64, f64)> {
 /// The level valleys of the sweep `over`: along them the front of a lower
 /// roof goes on beneath the overhang that meets it there (MODEL-017).
 fn dives_of(over: &Roof) -> Vec<(V2, V2)> {
+    crate::work::tick(over.lines.len());
     over.lines
         .iter()
         .filter(|l| l.kind == LineKind::Valley && same_height(l.a[2], l.b[2]))
@@ -578,6 +579,8 @@ fn unders(
                     continue;
                 }
                 let m = both.len();
+                // Each side is looked for among the valleys and the edges.
+                crate::work::tick(m * (dives.len() + edges.len()));
                 let carries = carried
                     .iter()
                     .any(|(k, lower)| std::ptr::eq(r, &new[*k]) && lower.contains(&s.wall));
@@ -768,5 +771,61 @@ pub(super) fn edges_of(
             b: [q.x, q.y, zq],
             walls: [Some(b.own), None],
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    /// The plan `[0, 1] x [0, 1]`, level at the height `z`.
+    fn level_piece(wall: usize, z: f64, layer: usize) -> Part {
+        let plan: Vec<V2> = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+            .map(|(x, y)| V2::new(x, y))
+            .to_vec();
+        let at: Vec<[f64; 3]> = plan.iter().map(|q| [q.x, q.y, z]).collect();
+        Part {
+            wall,
+            segment: 1,
+            slope: 0.0,
+            plane: Plane::of(&at).unwrap(),
+            plan,
+            whole: None,
+            layer,
+        }
+    }
+
+    /// INP-004: ten overhangs over one lower face, each piece with its four
+    /// sides looked for among 100,000 level valleys, are 4 million steps, and
+    /// all of them are counted. Where the caller's bound is a million, the
+    /// look stops there: no more than one piece (400,000 steps) and one
+    /// batch over it.
+    #[test]
+    fn looking_for_the_level_valleys_is_counted_and_stops_at_the_bound() {
+        static STEPS: AtomicU64 = AtomicU64::new(0);
+        static STOPPED: AtomicU64 = AtomicU64::new(0);
+        fn charge(n: u64) {
+            STEPS.fetch_add(n, Ordering::Relaxed);
+        }
+        fn stop_at_a_million(n: u64) {
+            if STOPPED.fetch_add(n, Ordering::Relaxed) + n > 1_000_000 {
+                std::panic::resume_unwind(Box::new("over the bound"));
+            }
+        }
+        let lower = [level_piece(0, 0.0, 0)];
+        let over: Vec<Part> = (0..10).map(|_| level_piece(1, 1.0, 1)).collect();
+        let dives: Vec<(V2, V2)> = (0..100_000)
+            .map(|k| f64::from(k) + 5.0)
+            .map(|x| (V2::new(x, 5.0), V2::new(x, 6.0)))
+            .collect();
+        let look = || unders(&lower, &over, &[], &[], &dives, &[]).map(|u| u.len());
+        assert_eq!(crate::work::metered(charge, look), Ok(10));
+        let steps = STEPS.load(Ordering::Relaxed);
+        assert!(steps >= 4_000_000, "{steps}");
+        let stopped = std::panic::catch_unwind(|| crate::work::metered(stop_at_a_million, look));
+        assert!(stopped.is_err());
+        let steps = STOPPED.load(Ordering::Relaxed);
+        assert!(steps <= 1_500_000, "{steps}");
     }
 }
