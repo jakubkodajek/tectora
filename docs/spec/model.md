@@ -716,6 +716,7 @@ roofs the same, 2 listed as the port's point and level merge (`DEV-005`).
 - Source: `tests/fixtures/dacad_cases` (DACAD's own results); coordinator note 2026-12-14 (classify every difference)
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::own_core_differs_from_dacad_only_where_listed`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::own_core_agrees_with_the_port_on_random_plain_roofs`
+- Oracle: `crates/tectora-core/tests/port_frozen.rs::own_core_agrees_with_the_frozen_figures_on_random_plain_roofs`
 
 ### MODEL-017 A lower roof runs under the overhang of a higher eave
 
