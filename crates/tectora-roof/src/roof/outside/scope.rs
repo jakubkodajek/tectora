@@ -134,12 +134,12 @@ fn walls_out_of_scope(groups: &[Group]) -> Option<&'static str> {
                 if (eave(a) - eave(b)).abs() <= DRAWN_EPS {
                     return Some("half-hip at an inside corner with its height at the eave");
                 }
-                if a.u.dot(b.u).abs() > 1e-9 {
+                if a.u.dot(b.u).abs() > SQUARE_EPS {
                     return Some("inside corner that is no right angle");
                 }
                 continue;
             }
-            if a.u.dot(b.u) < -1e-9 {
+            if a.u.dot(b.u) < -SQUARE_EPS {
                 return Some("outside corner sharper than a right angle");
             }
             continue;
@@ -154,7 +154,7 @@ fn walls_out_of_scope(groups: &[Group]) -> Option<&'static str> {
         // meets the Fronts only in the wall corner, and the plan past the
         // first wall's end behind the second's wall line is no candidate's;
         // what roofs the eave outline's corner there is not decided yet.
-        if convex(a, b) && a.u.dot(b.u) < -1e-9 {
+        if convex(a, b) && a.u.dot(b.u) < -SQUARE_EPS {
             return Some("outside corner sharper than a right angle");
         }
         // An inside corner that is no right angle, with an overhang: each
@@ -163,7 +163,7 @@ fn walls_out_of_scope(groups: &[Group]) -> Option<&'static str> {
         // holds is not decided yet.
         if !convex(a, b)
             && !same_direction(a.u, b.u)
-            && a.u.dot(b.u).abs() > 1e-9
+            && a.u.dot(b.u).abs() > SQUARE_EPS
             && a.overhang.max(b.overhang) > POINT_EPS
         {
             return Some("inside corner that is no right angle");

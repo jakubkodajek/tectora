@@ -629,6 +629,7 @@ Every geometric decision of the own core's kernel is made in
 | `POINT_EPS` | 1e-7 m | two points are one; in the eave outline the side of a wall without length is a point while it has not come to this length when the walls have taken their places (`MODEL-021`) |
 | `HEIGHT_EPS` | 1e-9 m | two heights are one level |
 | `PARALLEL_EPS` | 1e-9 | two unit directions are parallel, two planes have one gradient |
+| `SQUARE_EPS` | 1e-9 | the cosine of the angle between two walls: above it the angle is no right one (`MODEL-017`, scope) |
 | `RATE_EPS`, `SLOPE_EPS` | 1e-12 | a rate is zero, two slopes are one |
 | `SURFACE_EPS` | 1e-6 m | a point lies in a roof plane (`MODEL-017`, `MODEL-018`) |
 | `BESIDE_EPS` | 1e-4 m | how far beside a line its two sides are looked at (`MODEL-018`); two pieces of the roof outside the walls are joined across a side they share at least this long (`MODEL-017`, rule 2) |
@@ -1238,8 +1239,10 @@ construction in its scope, by the sweeps with one eave height, and by them out
 of the scope only where the definition's roof has the same figures. Where one of
 these three refuses the filled walls by name, the drawn walls keep the sweeps'
 result. No roof stands in for a calculation that failed (an internal
-contradiction, cover against outline, a budget used up): that failure is the
-answer.
+contradiction, cover against outline, no one outline, a bound on pieces or a
+budget used up): that failure is the answer. Nor does the definition's refusal
+stand in for sweeps that failed so when they were asked beside it: an internal
+contradiction, a number not finite or a budget used up is named as it is.
 
 Gate against the roofs before both (0c6c140c), the half-hips at inside corners
 (above) among them. Of 20,000 houses 60 more are built (refused 115 before, 55
@@ -2808,6 +2811,8 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/recess.rs::a_half_hip_over_a_lower_eave_runs_to_the_valley_with_its_roof`
 - Oracle: `crates/tectora-roof/tests/recess.rs::a_plane_gets_to_a_half_hips_wall_before_the_half_hip_starts`
 - Oracle: `crates/tectora-roof/tests/recess.rs::a_half_hips_plane_ends_on_the_step_where_the_plane_beside_it_arrived`
+- Oracle: `crates/tectora-roof/src/roof/search.rs::no_roof_stands_in_for_a_calculation_that_failed`
+- Oracle: `crates/tectora-roof/src/roof/search.rs::sweeps_that_broke_off_are_named_beside_a_refusal`
 - Oracle: `crates/tectora-roof/tests/outside.rs::roof_is_the_definitions_where_it_is_decided_and_the_sweeps_elsewhere`
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_undecided_roof_stops_the_definition_and_both_constructions_are_metered`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_stretch_shorter_than_a_millimetre_is_named_alike_in_every_pose`

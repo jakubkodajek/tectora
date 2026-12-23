@@ -10,6 +10,9 @@ pub const POINT_EPS: f64 = 1e-7;
 pub(crate) const HEIGHT_EPS: f64 = 1e-9;
 /// Two unit directions whose cross product is below this are parallel.
 pub const PARALLEL_EPS: f64 = 1e-9;
+/// Two unit directions whose scalar product is above this are not square to
+/// each other (`MODEL-017`, scope).
+pub(crate) const SQUARE_EPS: f64 = 1e-9;
 /// A length that changes slower than this per metre of height does not
 /// change.
 pub(crate) const RATE_EPS: f64 = 1e-12;
