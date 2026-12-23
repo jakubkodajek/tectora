@@ -2488,6 +2488,30 @@ fn a_wall_with_a_bare_piece_of_overhang_out_of_the_scope_is_named_in_every_pose(
     }
 }
 
+/// Round an outside corner wider than a right angle the eave line of the
+/// neighbour with the smaller overhang cuts the end off a strip: the eave
+/// outline ends there (`MODEL-002`), so the overhang is whole and its wall is
+/// not named (`MODEL-024`). The plan `(0, 0) (8, 0) (8, 4) (4, 8) (0, 8)` at 45
+/// degrees, all eaves level, overhangs 1 but for the slanted wall without one:
+/// its line `x + y = 12` cuts `[8, 9] x [3, 4]`, half of it, off the strip of
+/// the wall before it, and as much off that of the wall after it.
+#[test]
+fn an_overhang_that_ends_on_a_neighbours_level_eave_line_is_whole() {
+    let input = eaves_but(
+        &[(0.0, 0.0), (8.0, 0.0), (8.0, 4.0), (4.0, 8.0), (0.0, 8.0)],
+        (45.0, 3.0, 1.0),
+        &[(2, 3.0, 0.0)],
+    );
+    assert_eq!(
+        tectora_roof::testing::outside_out_of_scope(&input),
+        Ok(Some("one eave height"))
+    );
+    // The outline is `[-1, 9] x [-1, 9]` less the triangle beyond the line, of
+    // legs 9 + 9 - 12 = 6.
+    let area = (100.0 - 18.0) * 2f64.sqrt();
+    built_in_every_pose("wide corner", &input, area, 0.0, &[]);
+}
+
 /// The back of a recess that the overhangs of its sides close (`MODEL-002`):
 /// it has no eave and no plane by that rule, so it is not missed.
 fn closed_back(ws: &[tectora_roof::Wall], i: usize) -> bool {
