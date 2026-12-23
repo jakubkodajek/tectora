@@ -327,7 +327,7 @@ impl<'a> Under<'a> {
                     }
                 }
                 // Without an overhang the face ends at a corner on the line.
-                if engine == Engine::Own && c.0 > T && c.1.abs() < ON_LINE {
+                if self.engine == Engine::Own && c.0 > T && c.1.abs() < ON_LINE {
                     stops.push(c.0);
                 }
             }
