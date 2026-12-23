@@ -1216,3 +1216,44 @@ fn a_wall_that_ends_under_a_gables_verge_has_its_foot_named_inside_the_walls() {
     ];
     lines_are("house 257", &drawn, &want);
 }
+
+/// House 257 with its recess drawn filled, and the eave of the body's north
+/// wall `y = 9.25` at `low`. The gable stands on its wall line `x = 4.9`
+/// (`MODEL-017`), its verge is on `x = 4.1`. At 5.95 the wall's plane has the
+/// eave of the planes over the gable and ends under the verge, as above. At
+/// 5.55 their eave is higher (rule 1), and it runs on to the gable's wall: 0.8
+/// wide from its eave `y = 10.05` to its ridge with the body's south plane,
+/// where `5.55 + (10.05 - y) t = 5.95 + (y + 0.8) t`, `y = (9.25 - d) / 2`, all
+/// roofed twice, and as long a wall valley.
+#[test]
+fn a_lower_wall_runs_under_a_gables_verge_and_a_level_one_ends_there() {
+    let (h, l, p) = (5.95, 5.55, 19.0);
+    let t = tan(p);
+    let d = 0.4 / t;
+    let once = 14.35 * 10.85 + 6.3 * 11.1 + 1.6 * 4.3 + 7.85 * 5.8;
+    let beside = 2.0 * strip(d, d + 0.8, 0.8);
+    let ridge = (9.25 - d) / 2.0;
+    for (low, under, foot) in [
+        (h, 0.0, 10.05 - 4.625),
+        (l, 0.8 * (10.05 - ridge), 10.05 - ridge),
+    ] {
+        let corners = [
+            (0.0, 0.0, h, p, false),
+            (12.75, 0.0, h, p, false),
+            (12.75, 5.55, l, p, false),
+            (19.05, 5.55, l, p, false),
+            (19.05, 15.05, l, p, false),
+            (6.5, 15.05, l, p, false),
+            (6.5, 13.55, h, p, false),
+            (4.9, 13.55, 0.0, 90.0, true),
+            (4.9, 9.25, low, p, false),
+            (0.0, 9.25, 0.0, 90.0, true),
+        ];
+        let name = format!("house 257 with the wall at {low}");
+        let drawn = with_half_hips(0.8, &corners);
+        let twice = beside + under;
+        covers(&name, &drawn, (once + twice) / cos(p), twice);
+        let foot = ("WallValley", (foot + 2.0 * (d + 0.8)) / cos(p));
+        lines_are(&name, &drawn, &[foot]);
+    }
+}

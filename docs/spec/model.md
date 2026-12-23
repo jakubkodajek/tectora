@@ -1071,6 +1071,20 @@ one outside corner, a gable without a half-hip at an inside corner and one in
 line with another wall (whose pieces would go on past its end over the walls'
 roof beside it, G2) are not built yet (direct-gables step 5).
 
+A gable without a half-hip at an inside corner stands on its wall line inside the
+walls too, and rule 1 says what that means for the wall beside it (derived
+2026-12-23, math review own-core-85, GAP-MATH-002). The planes over the gable
+have their verge on its eave line. Where their eave is higher than that wall's by
+more than `DRAWN_EPS`, the wall's plane runs under the verge to the gable's wall:
+on h/2026/257 with the wall `y = 9.25` at 5.55 instead of 5.95 over 6.005842 of
+plan, 4.804674 m² of it twice, `301.782404` m². Where the eaves are level, as on
+all 34 of the 20,000 generated houses that have such a corner and two eave
+heights, nothing lies under the verge: the wall's plane ends on the gable's eave
+line, with a wall valley there, and the roof is the one a gable upright on its
+eave line gives (h/2026/257, 1548 and 2616: wall valleys of 5.425 / cos 19, 4.7 /
+cos 38 and 4.6 / cos 50, each beside a face with the same eave). The sweeps build
+both.
+
 **A half-hip at an inside corner** (Fable decision 2026-12-23, math review
 own-core-83, GAP-MATH-002). There too the half-hip is an eave wall with eave
 `H`, whatever the two pitches are: the plane with the lower eave runs under
@@ -2817,6 +2831,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/recess.rs::a_plane_gets_to_a_half_hips_wall_before_the_half_hip_starts`
 - Oracle: `crates/tectora-roof/tests/recess.rs::a_half_hips_plane_ends_on_the_step_where_the_plane_beside_it_arrived`
 - Oracle: `crates/tectora-roof/tests/recess.rs::a_wall_that_ends_under_a_gables_verge_has_its_foot_named_inside_the_walls`
+- Oracle: `crates/tectora-roof/tests/recess.rs::a_lower_wall_runs_under_a_gables_verge_and_a_level_one_ends_there`
 - Oracle: `crates/tectora-roof/src/roof/search.rs::no_roof_stands_in_for_a_calculation_that_failed`
 - Oracle: `crates/tectora-roof/src/roof/search.rs::sweeps_that_broke_off_are_named_beside_a_refusal`
 - Oracle: `crates/tectora-roof/tests/outside.rs::roof_is_the_definitions_where_it_is_decided_and_the_sweeps_elsewhere`
