@@ -1862,6 +1862,102 @@ fn walls_beside_a_wing_have_the_area_by_hand() {
     });
 }
 
+/// The wall area of the 12 x 8 m house with a bay of 3 m that comes out by
+/// `depth` and has a hipped front, by hand: that of [`walls_beside_a_wing`],
+/// but for the roofs on which the bay's front goes on over the house.
+///
+/// With `y` from the house's wall line inwards the house's plane is
+/// `h + y tan 40`, the front's `w + (depth + y) tan pitch`. Where the front
+/// comes in behind the house's plane and is flatter, that catches up with it
+/// at `level`; if the front, hipped on both sides, still has a width there, it
+/// is the house's plane from that line up to the ridge, over the whole length
+/// (MODEL-008). The two gables then end under the broken line. With level
+/// eaves the line may lie over the overhang: the eave wall then ends under the
+/// front's plane, and so does the triangle at each inside corner.
+fn walls_beside_a_bay(p: &Plan, depth: f64, ov: f64, d_eave: f64, pitch: f64) -> f64 {
+    let area = walls_beside_a_wing(p, ov, d_eave, pitch, false);
+    let (t, tw) = (tan(40.0), tan(pitch));
+    let (h, w) = (EAVE + ov * t, EAVE + d_eave + ov * tw);
+    if tw >= t || (d_eave < 0.0 && (h - w) / tw >= depth.min(1.5)) {
+        return area;
+    }
+    let level = (w + depth * tw - h) / (t - tw);
+    let front = |y: f64| w + (depth + y) * tw;
+    let ridge = (h + 8.0 * t - front(0.0)) / (t + tw);
+    if level + depth >= 1.5 || level >= ridge {
+        return area;
+    }
+    let plane = |y: f64| if y < level { h + y * t } else { front(y) };
+    let under = |ends: &[f64], foot: f64| -> f64 {
+        (ends.windows(2))
+            .map(|e| (e[1] - e[0]) * ((plane(e[0]) + plane(e[1])) / 2.0 - foot))
+            .sum()
+    };
+    let from = level.max(0.0);
+    let behind = (8.0 - ridge) * (plane(ridge) + h) / 2.0;
+    let gables = 2.0 * (under(&[0.0, from, ridge], 0.0) + behind);
+    let mut change = gables - 2.0 * (8.0 * h + 16.0 * t);
+    if level < 0.0 {
+        let triangle = under(&[((w - h) / t).min(level), level, 0.0], w);
+        change += 9.0 * (plane(0.0) - h) + 2.0 * triangle - (h - w).powi(2) / t;
+    }
+    area + change
+}
+
+/// A bay of 3 m with a hipped front before the 12 x 8 m house, over its pitch,
+/// eave, depth and the overhang, by the own core: the walls are those by hand
+/// ([`walls_beside_a_bay`]). For the bay of 1 m at 30 degrees with its eaves at
+/// 2.5 and 0.5 m of overhang the plane of the house is 3.41955 m high over its
+/// walls, that of the bay 2.78868 m, and 177.577 m2 of wall are
+/// 12 * 3.41955 (the eave wall behind) + 9 * 3.41955 (the one in front beside
+/// the bay) + 3 * 3.41955 (the same behind the bay, whose roof never rises to
+/// it) + 2 * (8 * 3.41955 + 16 tan 40) (the gables) + 5 * 2.78868 (the bay).
+#[test]
+fn walls_beside_a_bay_with_a_hipped_front_have_the_area_by_hand() {
+    let mut rep = Report::default();
+    let mut refused = 0;
+    for depth in [0.5, 1.0, 1.5, 2.0] {
+        let house = [
+            (0.0, 0.0),
+            (4.5, 0.0),
+            (4.5, -depth),
+            (7.5, -depth),
+            (7.5, 0.0),
+            (12.0, 0.0),
+            (12.0, 8.0),
+            (0.0, 8.0),
+        ];
+        let p = plan("bay", &house, &[5, 7], Some([1, 3, 2]));
+        for ov in [0.0, 0.3, 0.5, 0.8] {
+            for d_eave in [-1.0, -0.8, -0.5, -0.2, 0.0] {
+                for pitch in [20.0, 25.0, 30.0, 35.0, 40.0, 45.0] {
+                    let mut pr = roof(&p, Style::Gable(40.0), ov, ov);
+                    for k in [1, 2, 3] {
+                        pr.parts[0].edges[k].eave_height = EAVE + d_eave;
+                        pr.parts[0].edges[k].pitch_deg = pitch;
+                    }
+                    let by_hand = walls_beside_a_bay(&p, depth, ov, d_eave, pitch);
+                    let own = tectora_core::calc::Engine::Own;
+                    let measured = tectora_core::calc::wall_area_with(&pr, own);
+                    // A steeper front that comes in is refused by name
+                    // (MODEL-017, `tests/bays.rs` of the kernel).
+                    if measured.is_none() && pitch > 40.0 {
+                        refused += 1;
+                        continue;
+                    }
+                    let mut c = rep.case();
+                    c.eq_tol("wall area", measured.unwrap_or(f64::NAN), by_hand, 5e-3);
+                    c.done(format!(
+                        "depth {depth} overhang {ov} eave {d_eave} pitch {pitch}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(refused <= 6, "{refused} bays refused");
+    rep.finish("walls beside a bay");
+}
+
 /// Every roof Tectora gives has a wall area (review ERR-003).
 #[test]
 fn a_roof_calculated_where_the_core_stops_has_a_wall_area() {
@@ -2114,6 +2210,10 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
     ),
     (
         "walls_beside_a_wing_have_the_area_by_hand",
+        "is by the own core already",
+    ),
+    (
+        "walls_beside_a_bay_with_a_hipped_front_have_the_area_by_hand",
         "is by the own core already",
     ),
     (

@@ -80,6 +80,9 @@ fn port_wall_area_alone(one: &Project) -> Option<f64> {
 /// The wall stage's point tolerance, m.
 const T: f64 = 0.01;
 
+/// A corner of a face of the own core this near to a wall's line lies on it, m.
+const ON_LINE: f64 = 1e-6;
+
 /// Whether two points are one to the wall stage.
 fn eq2(p: Point2, q: Point2) -> bool {
     (p.x - q.x).abs() < T && (p.y - q.y).abs() < T
@@ -322,6 +325,10 @@ impl<'a> Under<'a> {
                     if sx > T {
                         stops.push(sx);
                     }
+                }
+                // Without an overhang the face ends at a corner on the line.
+                if engine == Engine::Own && c.0 > T && c.1.abs() < ON_LINE {
+                    stops.push(c.0);
                 }
             }
             let Some(stop) = stops.into_iter().reduce(f64::min) else {

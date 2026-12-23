@@ -1630,7 +1630,9 @@ plane over a strip 13 m long and 0.2 wide, 5 cm under the house's own,
 18,018 such bays, 20 to 45 degrees, eaves 2 to 3, 0.5 to 2 m deep,
 overhangs 0 to 0.8, 1,704 had another area or other plan roofed twice than
 by hand, now none; 57 steeper than the house whose front comes into its
-roof stay refused by name.). Gate against the
+roof stay refused by name. The walls of 474 of them were wrong on 76, now on
+none; 54 of those had no overhang, where the end of the higher wall's run
+over the lower roof was found on one side of the bay only). Gate against the
 roofs before: of 54,000 plates none, of 30,000 mixed roofs and 20,000 houses
 four each have another area, by 0.08 to 4.94 m², each the same in all poses.
 
@@ -2705,6 +2707,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/bays.rs::a_bays_front_that_ends_under_the_houses_plane_stays_before_the_house`
 - Oracle: `crates/tectora-roof/tests/bays.rs::a_hipped_bay_before_a_house_is_the_roof_by_hand`
 - Oracle: `crates/tectora-core/tests/roof_cases.rs::walls_beside_a_wing_have_the_area_by_hand`
+- Oracle: `crates/tectora-core/tests/roof_cases.rs::walls_beside_a_bay_with_a_hipped_front_have_the_area_by_hand`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_side_wall_under_the_overhang_beside_it_has_no_plane_below_it_either`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_low_side_closed_by_the_overhang_of_the_back_keeps_its_plane_under_it`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::a_low_side_closed_by_the_overhang_of_the_back_from_every_corner`
