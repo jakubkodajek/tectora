@@ -14,11 +14,17 @@ use tectora_core::store::{Store, now_ms};
 use crate::server::ToolResult;
 use crate::{Server, worker};
 
-/// A job of 51 hip roofs stacked on one another (what `transform_part`
-/// with 50 copies and no offset makes) with a chimney: within every input
-/// limit, far too complex to calculate within a write. The commit timeout
-/// is short, so the first calculation gives up at once and every later one
-/// sees it still running.
+/// The angle between two copies of [`heavy`], rad.
+const TURN: f64 = 0.06;
+
+/// A job of 51 hip roofs on one another, each turned a little more about
+/// their centre (what `transform_part` rotating with 50 copies makes), with
+/// a chimney: within every input limit, and over the work bound by both
+/// roof cores (`a_heavy_job_is_over_the_work_bound_by_both_cores`), so no
+/// machine is fast enough to calculate it. Copies that lie exactly on one
+/// another are not: they take a seventh of the bound and are slow only by
+/// the clock. The commit timeout is short, so the first calculation gives
+/// up at once and every later one sees it still running.
 fn heavy() -> (Server, String) {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -31,8 +37,16 @@ fn heavy() -> (Server, String) {
     s.commit_timeout = Duration::from_millis(50);
     let mut p = tectora_core::examples::find("hip").unwrap().project();
     let part = p.parts[0].clone();
-    for _ in 0..50 {
-        p.parts.push(part.clone());
+    // The middle of the 12 x 8 m building.
+    let (mx, my) = (6.0, 4.0);
+    for k in 1..=50 {
+        let (sin, cos) = (f64::from(k) * TURN).sin_cos();
+        let mut copy = part.clone();
+        for e in &mut copy.edges {
+            let (x, y) = (e.start.x - mx, e.start.y - my);
+            e.start = Point2::new(mx + x * cos - y * sin, my + x * sin + y * cos);
+        }
+        p.parts.push(copy);
     }
     assert!(p.parts.len() >= Server::HEAVY_PARTS);
     p.chimneys.push(tectora_core::model::Chimney {
@@ -57,6 +71,35 @@ fn timed(s: &mut Server, name: &str, args: Value) -> (ToolResult, Duration) {
 /// Well under the minutes a snap took before; the bound is the commit
 /// timeout, the rest is the save of a 51-building job in a debug build.
 const QUICK: Duration = Duration::from_secs(20);
+
+/// The heavy job is heavy by counted steps, not by the clock: both roof
+/// cores stop at the work bound, with the objects and without them, so its
+/// tests hold on a machine of any speed.
+#[test]
+fn a_heavy_job_is_over_the_work_bound_by_both_cores() {
+    use tectora_core::calc::{Engine, generate_project, with_engine};
+    use tectora_core::work::{Refusal, calculate};
+    let (s, id) = heavy();
+    let p = s.store.load(&id).unwrap();
+    // Side by side: the port takes half a minute for each in a debug build.
+    let stops = &|engine: Engine, bare: bool| {
+        let r = with_engine(engine, || {
+            calculate(|| match bare {
+                true => tectora_core::edit::position::bare_roof(&p).len(),
+                false => generate_project(&p).len(),
+            })
+        });
+        assert_eq!(r, Err(Refusal::TooComplex), "{engine:?}, bare: {bare}");
+    };
+    std::thread::scope(|scope| {
+        for engine in [Engine::Own, Engine::Port] {
+            for bare in [false, true] {
+                scope.spawn(move || stops(engine, bare));
+            }
+        }
+    });
+    let _ = std::fs::remove_dir_all(&s.store.dir);
+}
 
 #[test]
 fn the_snapping_tools_answer_within_the_bound_on_a_job_too_complex_to_calculate() {
@@ -629,9 +672,9 @@ fn deleting_and_transforming_a_building_answer_within_the_bound_on_a_heavy_job()
 // The tests of this file once more with every calculation of their thread
 // by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
 by_the_own_core!(
-    deleting_and_transforming_a_building_answer_within_the_bound_on_a_heavy_job,
     ;
     calculates_no_own_roof:
+    deleting_and_transforming_a_building_answer_within_the_bound_on_a_heavy_job,
     the_snapping_tools_answer_within_the_bound_on_a_job_too_complex_to_calculate,
     a_refused_argument_answers_before_any_roof_calculation,
     every_roof_calculation_of_a_tool_is_bounded,
