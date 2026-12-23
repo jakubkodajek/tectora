@@ -615,7 +615,8 @@ Every geometric decision of the own core's kernel is made in
 | `FINE_ALIGNED` | 3.75e-3 m | the ends of a wall of a drawing finer than centimetres that lies along its frame are this near across it: `√2` steps of 2.5 mm, the coarsest such grid, and the error of the fitted frame (`MODEL-026`) |
 | `ONE_LINE_STEPS` | 1.1 | two lines of a centimetre drawing are one line when the means of their corners are nearer than so many steps of its grid (`MODEL-026`) |
 | `FITTED_STEPS` | 0.1 | so many steps of the grid the error of the fitted frame puts between two lines over the length of a building: `ONE_LINE_STEPS` lies that far on the side of one line (`MODEL-026`) |
-| `UNCLEAR` | 0.25 | from so much of the weight of the reading taken on, the other reading of two walls is said (`MODEL-026`): a quarter. Measured: at 0.2 the T house of the oracles would be told unclear in more than one turn of 15, at 0.22 so would the house with three wings turned by 15 degrees (its other reading has 0.227), which is pinned without a notice; at 0.25 five more of 783 steps of 2 cm go unsaid than at 0.22 |
+| `UNCLEAR` | 0.10 | from so much of the weight of the reading taken on, the other reading of two walls is said (`MODEL-026`): one in ten. These odds are a decision (orchestrator ruling 2026-12-23), a notice too many before a step lost without a word: at 0.25 up to 31 of 783 steps of 2 cm went unsaid, at 0.10 none, and about one turned centimetre drawing in twelve has the notice (`MODEL-026` has the rates) |
+| `LEAST_LEFT` | 1e-3 | a run spread as wide as rounding spreads it, or wider, still has so much of that width left to lie in: a wall drawn askew says little, not nothing (`MODEL-026`) |
 | `CM_SPREAD` | 1.8e-2 m | how wide the corners of one such line are spread across it: twice `CM_REACH`, and the error of the fitted frame (`MODEL-026`) |
 | `CM_SHIFT` | 1e-2 m | the farthest a corner is moved back onto its lines (`MODEL-026`) |
 | `FRAME_WALLS` | 5 walls | so many walls near two directions square to each other are meant along them (`MODEL-026`) |
@@ -4177,22 +4178,37 @@ everything after it is exact.
   begun at another corner is straightened alike (`MODEL-012`).
   - *Its grid* is the coarsest of 1 cm, 5, 1, 0.5 and 0.1 mm that walls with
     at least half the length of all lie on; one that all but a few corners lie
-    on goes before a coarser one with half the walls. A few walls (one in
-    eight, at least one) given finer or moved by hand say nothing about how
-    the others are drawn. A wall lies on a grid of `g` when it runs whole
+    on goes before a coarser one with half the walls. A few corners (one for
+    every eight walls, at least one) given finer or moved by hand say nothing
+    about how the others are drawn; one spoils the two walls it is between,
+    also where it leaves one of them farther askew than rounding does (up to
+    `CM_SPREAD`). A wall lies on a grid of `g` when it runs whole
     steps of `g` along the drawing's own axes, to `EXACT_EPS`. Only where no
     grid lies along them (the drawing was turned back) is one looked for
-    however it is turned: there the dot and the cross product of a wall with
+    however it is turned, and then only one that all but those few corners
+    lie on: half the walls of a drawing lie on some coarser
+    grid turned against it by chance. There the dot and the cross product of a wall with
     one of the longest and its square are whole numbers of `g²`, to
-    `GRID_EPS` times their length. The order matters: a millimetre grid holds
+    `GRID_EPS` times their length. How that grid is turned follows from
+    them: as whole complex numbers of its steps the walls are multiples of
+    their greatest common divisor. How far a moved corner is off the grid is
+    measured along the grid's own directions, in the drawing's pose or any
+    other. The order matters: a millimetre grid holds
     centimetre grids turned against it (by the angles of 3-4-5), and a
-    drawing to millimetres may lie on one of those by chance.
+    drawing to millimetres may lie on one of those by chance. In a few turns
+    the drawing itself lies on both, and turned back by the exact angle
+    nothing says which it was drawn on. Of the 899 tenths of a degree of the
+    T house of the oracles these are 26, 37.1, 52.9, 64 and 72.4 degrees to
+    millimetres, which turned back is read as drawn to centimetres (a corner
+    goes up to 1 cm further, and a step of 1 cm is one line then, and told),
+    and 20.6 and 69.4 (cosine 117/125) to centimetres and to 5 mm, which
+    turned back is an exact drawing.
   - *Exact*, when at least half of its walls, by their length, lie along one
     direction to `EXACT_EPS` (the others are the walls of an arc, a wall drawn
     askew, a building turned a little) and, on a grid, every wall on it runs
     whole steps along that direction and across it, and no wall off it lies
     beside the direction by as little as rounding puts it there
-    (`MM_ALIGNED`), unless the direction is one of the drawing's axes.
+    (`MM_ALIGNED`), unless the direction is one of the grid's own.
     Rounding brings several walls of a turned building onto one skew
     direction by chance, but not all of them onto whole steps along it. In an
     outline of fewer than `FRAME_WALLS` walls near the frame, which is not
@@ -4260,44 +4276,75 @@ exact frame) a 1 cm step is a step. In a millimetre drawing the threshold is
 
 So a roof whose walls may be meant otherwise has the notice `WallsNearLine`,
 one for each such pair, naming the two walls, its value how far apart they
-are drawn. A pair is asked in a rounded frame, where its two runs do not face
-each other and no wall runs from one to the other. Its other reading is, in a
-centimetre drawing, a step of `2g` for what is taken for one line and one line
-for what is kept apart; in a millimetre drawing `DRAWN_EPS` apart, on the
-other side of the threshold. The two readings are weighed:
+are drawn. A pair is asked where its two runs do not face each other and no
+wall runs from one to the other, in a rounded frame, and in an exact one on a
+grid with a wall askew by no more than rounding makes it (`√2·g`): turned by a
+few hundredths of a degree most walls of a house stay along the axes and one
+or two go a step aside. Its other reading is, in a centimetre drawing, a step
+of `2g` for what is taken for one line and one line for what is kept apart; in
+a millimetre drawing `DRAWN_EPS` apart, on the other side of the threshold. The
+two readings are weighed:
 
 - The direction of the frame is known only from its rounded walls: over all
   directions in which every line's corners lie within `√2·g` across it (and,
-  where a corner does not lie on the grid, the distance it is off it). A turn
-  of a milliradian moves two walls 10 m apart by a whole centimetre, so the
-  two readings are weighed in all of them (64 over their range).
+  where a corner does not lie on the grid, the distance it is off it; the
+  farthest, where the others lie on it turned one way as well as another). A
+  turn of a milliradian moves two walls 10 m apart by a whole centimetre, so
+  the two readings are weighed in all of them (64 over their range).
 - In one direction a line whose corners are spread by `s` across it may run
-  anywhere over `√2·g - s`. The product of that over all runs is how well the
-  direction explains the drawing, and with the two runs at the distance of a
-  reading in one, how well that reading does.
+  anywhere over `√2·g - s`, and `LEAST_LEFT` of it at the least. The product
+  of that over all runs is how well the direction explains the drawing, and
+  with the runs at the distance of a reading in one, how well that reading
+  does. Of a centimetre line all its runs are weighed so, those on the two
+  sides of the widest gap between them as the two sides of the step (of gaps
+  as wide as each other any may be it); else the outermost two.
 - The pair may be meant otherwise when the sum over the directions is for the
   other reading more than `UNCLEAR` times that for the one taken.
 
-How often it is said and what it reaches, measured in 200,000 random turns of
-each of two houses with one front beside a wing (15 by 5 m, all lengths whole
-half metres; 13.5 by 6.4 m, no round length), on centimetres and on 5 mm:
+That is a balance, not a proof: the odds from which it is said are a decision
+(`MODEL-013`, `UNCLEAR`). A lower limit says it of more houses drawn on one
+line, a higher one leaves steps lost without a word.
+
+How often it is said and what it reaches, measured in 200,000 turns of each
+of two houses with one front beside a wing (15 by 5 m, all lengths whole half
+metres; 13.5 by 6.4 m, no round length), on centimetres and on 5 mm:
 
 | drawn | taken otherwise | of those without the notice | said in all |
 | --- | --- | --- | --- |
-| one line, 1 cm | 93 and 233 | 88 and 69 | 5.2 and 2.7 % |
-| one line, 5 mm | 56 and 127 | 24 and 24 | 5.6 and 2.5 % |
-| step of 2 cm, 1 cm | 1,674 and 783 | 0 and 31 | 2.9 and 1.2 % |
-| step of 1 cm, 5 mm | 2,517 and 1,251 | 11 and 21 | 3.1 and 1.3 % |
+| one line, 1 cm | 93 and 233 | 46 and 51 | 8.2 and 5.6 % |
+| one line, 5 mm | 56 and 127 | 0 and 13 | 8.8 and 5.4 % |
+| step of 2 cm, 1 cm | 1,674 and 783 | 0 and 0 | 4.8 and 2.7 % |
+| step of 1 cm, 5 mm | 2,517 and 1,251 | 11 and 0 | 5.1 and 2.8 % |
 
-and in 60,000 random houses of 8 to 20 walls with several fronts, at
-centimetres: 70 of 93,920 pairs of one line were kept apart, 6 of them
-without a notice, 66 of 145,720 steps of 2 cm were taken for one line, 2 of
-them without, and 3.4 % of the houses have it. So it reaches more than nine
-of ten steps taken for one line, not every one: the others are drawings the
-rounding made much more like one line. The fronts of one line that are kept
-apart without a word are those of a house turned by less than 0.04 degrees:
-all its corners lie exactly along the axes, the front with a step of a
-centimetre in it, and that is an exact drawing of such a step.
+The 11 are turns of 89.98 degrees, where rounding leaves the front with a step
+of 5 mm drawn exactly along the axes, and it is built so. In 60,000 random
+houses of 8 to 20 walls with several fronts, at centimetres: 70 of 93,920
+pairs of one line were kept apart, none of them without a notice; 66 of
+145,720 steps of 2 cm were not built as such, one of them without (it is
+drawn 9 mm deep and built so), and 6.0 % of the houses have the notice (5.9 %
+at 5 mm, 0.9 % at 1 mm). So no step of two steps of the grid is made one line
+without a word. The fronts of one line that are kept apart without one are
+those of a house turned by less than 0.04 degrees: its corners lie along the
+axes, the front with a step of a centimetre in it, and that is an exact
+drawing of such a step.
+
+The share depends on the grid and on the house (90,000 turns of each, drawn on
+one line; the third house is 20 by 5 m with two wings, three fronts):
+
+| grid | 15 by 5 m | 13.5 by 6.4 m | two wings |
+| --- | --- | --- | --- |
+| 1 cm | 8.2 % | 5.6 % | 9.1 % |
+| 5 mm | 8.8 % | 5.5 % | 9.0 % |
+| 2.5 mm | 12.9 % | 1.2 % | 19.5 % |
+| 2 mm | 0.5 % | 0.0 % | 1.4 % |
+| 1 mm | 0.0 % | 0.0 % | 0.0 % |
+
+At 2.5 mm the spread of a line, 3.5 mm, comes within reach of the threshold
+`DRAWN_EPS`, so a drawing on that grid is said to be unclear in one to two
+turns of ten; a step of 5 mm there lies on the threshold itself and is one
+line in half of the turns, told in about half of those. With one corner 5 mm
+off its grid of centimetres 22 and 28 % of the turns have the notice (one
+wing, two).
 
 The port has the same rule for its input (`DEP-003`, `straighten.rs`, corners
 moved by at most 1 cm).
@@ -4322,6 +4369,7 @@ Two walls in one line are not two walls that cross: a corner within
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_shallow_notch_does_not_stop_the_other_walls`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::an_outline_of_nonsense_is_left_alone`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_front_that_may_be_one_line_or_a_step_is_told`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_corner_off_the_grid_is_read_alike_however_the_drawing_is_turned`
 - Oracle: `crates/tectora-core/src/own/straight.rs::two_buildings_that_may_be_in_line_both_say_so`
 - Oracle: `crates/tectora-mcp/src/tests/present.rs::walls_near_one_line_are_told_with_their_gap`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_low_wing_turned_and_rounded_keeps_its_roof`
@@ -4332,6 +4380,7 @@ Two walls in one line are not two walls that cross: a corner within
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_wing_in_the_house_plane_on_an_odd_grid_keeps_its_roof`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_low_wing_with_a_corner_off_the_grid_keeps_its_roof`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::two_low_wings_with_a_corner_off_the_grid_keep_their_roof`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::a_house_with_any_corner_off_the_grid_has_its_roof_or_says_so`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::the_notice_names_the_walls_near_one_line_and_how_far_apart_they_are`
 
 ### MODEL-027 A wing a few centimetres off the house's plane is in it

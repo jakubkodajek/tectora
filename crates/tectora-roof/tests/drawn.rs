@@ -5,7 +5,7 @@
 mod common;
 
 use common::*;
-use tectora_roof::{Line, LineKind, Profile, RoofError, V2, straighten, straightened};
+use tectora_roof::{Doubt, Line, LineKind, Profile, RoofError, V2, straighten, straightened};
 
 /// A house of 15 by 5 m with a wing of 5 by 2.5 m in front: the two walls
 /// beside the wing (corners 2, 3 and 6, 7) are on one line.
@@ -317,6 +317,85 @@ fn a_rounded_outline_is_straightened_alike_wherever_it_lies() {
     }
 }
 
+/// A corner moved on from where it was rounded to says nothing about how the
+/// others are drawn, wherever the drawing lies (MODEL-012): turned back by the
+/// exact angle it goes onto the same lines and has the same notices as before.
+/// A plain house to millimetres with a corner a tenth of one off has none.
+///
+/// In a few turns two grids hold the corners, and turned back nothing says
+/// which of them it was drawn on:
+///
+/// - Turned by the angles `COARSE_TOO` all corners of the house to
+///   millimetres, or all but one, lie on a grid of centimetres turned against
+///   it by a small ratio too. Turned back it is read as drawn to centimetres:
+///   a corner goes up to 1 cm further onto its lines, and a step of 1 cm is
+///   one line then, which is told.
+/// - Turned by 20.6 or 69.4 degrees (cosine 117/125) the walls of the house
+///   are whole centimetres long along it and along the axes: turned back it is
+///   a drawing along its axes, whose moved corner stays where it is.
+#[test]
+fn a_corner_off_the_grid_is_read_alike_however_the_drawing_is_turned() {
+    const COARSE_TOO: [f64; 5] = [26.0, 37.1, 52.9, 64.0, 72.4];
+    let cases = [
+        (1e-2, 0.0),
+        (1e-2, 0.02),
+        (5e-3, 0.0),
+        (1e-3, 0.0),
+        (1e-3, 0.006),
+        (1e-3, 0.01),
+    ];
+    let said = |found: &[Doubt]| -> Vec<_> {
+        let of = found.iter();
+        of.map(|d| (d.walls, d.joined, (d.gap * 1e7).round()))
+            .collect()
+    };
+    let one_line = |p: &[V2]| beside(p[6], p[7], p[2]) < 1e-9;
+    for (grid, step) in cases {
+        let mut house = T_HOUSE;
+        house[2].1 += step;
+        house[3].1 += step;
+        for (off, deg) in [1e-6, 1e-4, 1e-3, 5e-3]
+            .into_iter()
+            .flat_map(|off| tenths().map(move |deg| (off, deg)))
+        {
+            let mut drawn = turned(&house, deg, grid);
+            drawn[2].x += off;
+            let (s, c) = deg.to_radians().sin_cos();
+            let back = |p: &V2| V2::new(p.x * c + p.y * s, p.y * c - p.x * s);
+            let drawn_back: Vec<V2> = drawn.iter().map(back).collect();
+            let here = straighten(std::slice::from_ref(&drawn));
+            let there = straighten(std::slice::from_ref(&drawn_back));
+            let what = format!("{step} at {grid}, {off} off, {deg}");
+            let of = |found: &Option<Vec<Vec<V2>>>, as_drawn: Vec<V2>| {
+                found.as_ref().map_or(as_drawn, |o| o[0].clone())
+            };
+            let want: Vec<V2> = of(&here.outlines, drawn).iter().map(back).collect();
+            let got = of(&there.outlines, drawn_back);
+            let coarse_too = grid == 1e-3 && COARSE_TOO.contains(&deg);
+            let within = if coarse_too {
+                1e-2
+            } else if grid > 1e-3 && [20.6, 69.4].contains(&deg) {
+                off
+            } else {
+                1e-7
+            };
+            for (p, q) in want.iter().zip(&got) {
+                assert!((*p - *q).len() <= within, "{what}: {p:?} {q:?}");
+            }
+            if coarse_too {
+                let told = there.doubts.iter().any(|d| d.joined);
+                let flattened = step > 0.0 && one_line(&got) && !one_line(&want);
+                assert!(!flattened || told, "{what}");
+            } else {
+                assert_eq!(said(&here.doubts), said(&there.doubts), "{what}");
+            }
+            let plain = grid == 1e-3 && step == 0.0 && off <= 1e-4;
+            let told = here.doubts.len() + there.doubts.len();
+            assert!(!plain || told == 0, "{what}: {told}");
+        }
+    }
+}
+
 /// A step drawn in a drawing to millimetres stays in every turn, also where
 /// one wall of the house is drawn askew: rounding puts the two house walls
 /// up to 1.42 mm nearer (two lines, each off by `sqrt(2) / 2` mm), and a
@@ -366,19 +445,31 @@ fn narrowest(corners: &[(f64, f64)]) -> f64 {
 /// where the corners allow the other reading at all: rounding moves a corner
 /// by up to `r = g * sqrt(2) / 2` across a line, so the corners of one line
 /// lie in a strip `2 r` wide in one direction, and so do those of a step
-/// once the one side is moved back by it. A step is one from 2 cm on in a
-/// drawing to centimetres or to 5 mm (from two of its steps), and from
-/// 5 mm on to millimetres.
+/// once the one side is moved back by it. A step is one from two of the grid
+/// on in a drawing to centimetres or to 5 mm (2 and 1 cm), and from 5 mm on
+/// in one to millimetres.
+///
+/// How often it is told, of the 899 turns of each step, is measured (the odds
+/// it is told at are a decision, `UNCLEAR`), in the order of the steps: of one
+/// line in no more than one turn of ten.
 #[test]
 fn a_front_that_may_be_one_line_or_a_step_is_told() {
+    let centimetres = [60..=90, 450..=600, 30..=60, 0..=5];
+    let millimetres = [0..=0, 550..=700, 899..=899, 550..=700, 0..=0];
     let cases = [
-        (0.01, [0.0, 0.01, 0.02, 0.03], 0.02),
-        (0.005, [0.0, 0.005, 0.01, 0.015], 0.01),
-        (0.001, [0.0, 0.004, 0.006, 0.008], 0.005),
+        (0.01, &[0.0, 0.01, 0.02, 0.03][..], 0.02, &centimetres[..]),
+        (0.005, &[0.0, 0.005, 0.01, 0.015], 0.01, &centimetres),
+        (
+            0.001,
+            &[0.0, 0.004, 0.005, 0.006, 0.008],
+            0.005,
+            &millimetres,
+        ),
     ];
-    for (grid, steps, least) in cases {
+    for (grid, steps, least, often) in cases {
         let mut told = [0, 0];
-        for step in steps {
+        for (&step, often) in steps.iter().zip(often) {
+            let before = told[0] + told[1];
             let mut house = T_HOUSE;
             house[2].1 += step;
             house[3].1 += step;
@@ -418,6 +509,8 @@ fn a_front_that_may_be_one_line_or_a_step_is_told() {
                 assert!(strip <= most, "cannot be otherwise, {strip}: {what}");
                 told[usize::from(joined)] += 1;
             }
+            let now = told[0] + told[1] - before;
+            assert!(often.contains(&now), "{step} at {grid}: told {now} times");
         }
         assert!(told[0] > 0 && told[1] > 0, "at {grid}: {told:?}");
     }

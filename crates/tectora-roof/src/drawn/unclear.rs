@@ -13,7 +13,7 @@
 use std::f64::consts::SQRT_2;
 
 use super::{Common, Doubt, Drawing, Frame, Rounding, Run, two_as_drawn};
-use crate::predicates::{CM_SPREAD, DRAWN_EPS, UNCLEAR};
+use crate::predicates::{CM_SPREAD, DRAWN_EPS, LEAST_LEFT, UNCLEAR};
 use crate::work;
 
 /// The directions looked at over the range the walls allow.
@@ -26,6 +26,14 @@ const HALVINGS: usize = 40;
 /// that could as well be a step, and two lines kept apart that could as well
 /// be one.
 pub(super) fn doubts(drawing: &Drawing, frame: &Frame, lines: &[Common]) -> Vec<Doubt> {
+    let as_rounded = frame.perhaps.map(|(rounding, step)| Frame {
+        walls: frame.walls.clone(),
+        stray: frame.stray.clone(),
+        rounding,
+        step,
+        ..*frame
+    });
+    let frame = as_rounded.as_ref().unwrap_or(frame);
     if frame.rounding == Rounding::Exact {
         return Vec::new();
     }
@@ -48,7 +56,12 @@ pub(super) fn doubts(drawing: &Drawing, frame: &Frame, lines: &[Common]) -> Vec<
             continue;
         };
         let (line, step) = readings(a, b);
-        if directions.may_be(drawing, frame, c.axis, [a, b], step, line) {
+        let sides = match frame.rounding {
+            Rounding::Centimetre => c.either_side(),
+            _ => vec![(vec![a], vec![b])],
+        };
+        let mut may_be = sides.iter();
+        if may_be.any(|s| directions.may_be(drawing, frame, c.axis, s, step, line)) {
             out.push(doubt(a, b, true));
         }
     }
@@ -62,7 +75,7 @@ pub(super) fn doubts(drawing: &Drawing, frame: &Frame, lines: &[Common]) -> Vec<
                 continue;
             };
             let (line, step) = readings(v, w);
-            if directions.may_be(drawing, frame, a.axis, [v, w], line, step)
+            if directions.may_be(drawing, frame, a.axis, &(vec![v], vec![w]), line, step)
                 && !two_as_drawn(drawing, frame, a, b)
             {
                 out.push(doubt(v, w, false));
@@ -71,6 +84,9 @@ pub(super) fn doubts(drawing: &Drawing, frame: &Frame, lines: &[Common]) -> Vec<
     }
     out
 }
+
+/// The runs of a line on the two sides of a step there may be in it.
+pub(super) type Sides<'a> = (Vec<&'a Run>, Vec<&'a Run>);
 
 /// A corner across a line and along it.
 type Corner = (f64, f64);
@@ -116,38 +132,45 @@ impl Directions {
         Directions { fit }
     }
 
-    /// Whether `runs`, along the direction `axis` of `frame`, may be meant
-    /// `otherwise` apart, though they are taken to be `taken` apart: all
-    /// directions together say more than [`UNCLEAR`] times as much for it, or
-    /// nothing for what is taken.
+    /// Whether the runs on the two `sides`, along the direction `axis` of
+    /// `frame`, may be meant `otherwise` apart, though they are taken to be
+    /// `taken` apart: all directions together say more than [`UNCLEAR`] times
+    /// as much for it, or nothing for what is taken.
     fn may_be(
         &self,
         drawing: &Drawing,
         frame: &Frame,
         axis: usize,
-        runs: [&Run; 2],
+        (near, far): &Sides,
         otherwise: f64,
         taken: f64,
     ) -> bool {
-        let [a, b] = runs.map(|r| drawing.corners(&r.walls, frame.u, axis));
-        work::tick(2 * TURNS * (a.len() + b.len()));
-        let [on_a, on_b] = runs.map(|r| wide(frame, r));
+        let runs: Vec<(Vec<Corner>, bool)> = (near.iter().map(|r| (r, false)))
+            .chain(far.iter().map(|r| (r, true)))
+            .map(|(r, far)| (drawing.corners(&r.walls, frame.u, axis), far))
+            .collect();
+        let count = runs.iter().map(|(c, _)| c.len()).sum::<usize>();
+        work::tick(2 * TURNS * count);
         // Where they are drawn wider than that, they are as wide as drawn.
-        let drawn = spread(&a, 0.0).max(spread(&b, 0.0));
-        let wide = on_a.max(on_b).max(drawn) * (1.0 + 1e-3);
-        let said = |t: f64, by: f64| {
-            let on_one: Vec<Corner> = (a.iter().copied())
-                .chain(b.iter().map(|&(across, along)| (across - by, along)))
-                .collect();
-            let alone = |c: &[Corner]| (wide - spread(c, t)).max(wide * 1e-3);
-            (wide - spread(&on_one, t)).max(0.0) / (alone(&a) * alone(&b))
-        };
+        let rounded = near.iter().chain(far).map(|r| wide(frame, r));
+        let drawn = runs.iter().map(|(c, _)| spread(c, 0.0));
+        let wide = rounded.chain(drawn).fold(0.0, f64::max) * (1.0 + LEAST_LEFT);
         let best = (self.fit.iter()).fold(f64::MIN, |m, &(_, fit)| m.max(fit));
-        let sum = |by: f64| -> f64 {
-            let one = |&(t, fit): &(f64, f64)| (fit - best).exp() * said(t, by);
-            self.fit.iter().map(one).sum()
-        };
-        let (otherwise, taken) = (sum(otherwise), sum(taken));
+        let mut sums = [0.0, 0.0];
+        for &(t, fit) in &self.fit {
+            let ends: Vec<(f64, f64)> = runs.iter().map(|(c, _)| ends(c, t)).collect();
+            let alone: f64 = (ends.iter())
+                .map(|(least, most)| (wide - (most - least)).max(wide * LEAST_LEFT) / wide)
+                .product();
+            for (sum, by) in sums.iter_mut().zip([otherwise, taken]) {
+                let all = (ends.iter().zip(&runs)).fold(NONE, |all, (&(least, most), (_, far))| {
+                    let by = if *far { by } else { 0.0 };
+                    (all.0.min(least - by), all.1.max(most - by))
+                });
+                *sum += (fit - best).exp() * (wide - (all.1 - all.0)).max(0.0) / alone;
+            }
+        }
+        let [otherwise, taken] = sums;
         otherwise > UNCLEAR * taken || taken <= 0.0
     }
 }
@@ -162,6 +185,16 @@ fn wide(frame: &Frame, run: &Run) -> f64 {
 /// How far `corners` are spread across their line in a direction turned by
 /// `t` from the frame's.
 fn spread(corners: &[Corner], t: f64) -> f64 {
-    let across = || corners.iter().map(|(across, along)| across - t * along);
-    across().fold(f64::MIN, f64::max) - across().fold(f64::MAX, f64::min)
+    let (least, most) = ends(corners, t);
+    most - least
+}
+
+/// No corner yet.
+const NONE: (f64, f64) = (f64::INFINITY, f64::NEG_INFINITY);
+
+/// Where `corners` lie across their line in a direction turned by `t` from the
+/// frame's, at the least and at the most.
+fn ends(corners: &[Corner], t: f64) -> (f64, f64) {
+    let across = corners.iter().map(|(across, along)| across - t * along);
+    across.fold(NONE, |(least, most), at| (least.min(at), most.max(at)))
 }

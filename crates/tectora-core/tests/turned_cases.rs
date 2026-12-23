@@ -14,7 +14,7 @@ use support::wings::*;
 use support::*;
 use tectora_core::Project;
 use tectora_core::calc::Engine;
-use tectora_core::check::WarningKind;
+use tectora_core::check::{RoofWarning, WarningKind};
 use tectora_core::geom::Point2;
 
 /// `p` turned by `deg` about the origin, its corners on a grid of `per`
@@ -218,7 +218,7 @@ fn two_low_wings() -> (Project, Meant) {
 fn a_low_wing_turned_and_rounded_keeps_its_roof() {
     let (house, meant) = low_wing();
     for (per, turns) in GRIDS {
-        turned_and_rounded("one low wing", &house, &meant, per, turns, 15);
+        turned_and_rounded("one low wing", &house, &meant, per, turns, 10);
     }
 }
 
@@ -261,7 +261,7 @@ fn a_hipped_house_turned_and_rounded_keeps_its_roof() {
         ridge_between_hips: true,
     };
     for (per, turns) in GRIDS {
-        turned_and_rounded("a hipped house", &house, &meant, per, turns, 15);
+        turned_and_rounded("a hipped house", &house, &meant, per, turns, 10);
     }
 }
 
@@ -390,6 +390,118 @@ fn two_low_wings_with_a_corner_off_the_grid_keep_their_roof() {
     with_a_corner_off_the_grid("two low wings", &house, &meant);
 }
 
+/// A house under 40 degrees, `plan` square metres of roof in plan within eave
+/// outlines of `outline` metres.
+struct Drawn<'a> {
+    name: &'a str,
+    house: Project,
+    plan: f64,
+    outline: f64,
+    /// How many steps of its grid a metre has.
+    per: f64,
+}
+
+/// Turns, in tenths of a degree, that lost 3 m² of a roof in plan without a
+/// word with a corner 5 mm off, as half the walls lay on some finer grid.
+const LOST_THREE: [u32; 3] = [384, 568, 706];
+
+/// Every corner of a house in turn moved on along x and along y, after it was turned and rounded: the house always has a
+/// roof, its area is the meant one's but for the bound of MODEL-012 (the
+/// rounding and the move) or the building says that its walls may be meant
+/// otherwise, and turned back by the exact angle it has the same roof with
+/// the same notices (MODEL-026). `moves`: how far the corner is moved, and
+/// the most of the turns that may have that notice then, as measured and a
+/// little more.
+fn with_any_corner_off_the_grid(drawn: &Drawn, moves: &[(f64, f64)]) {
+    let Drawn {
+        name, house, per, ..
+    } = drawn;
+    let area = drawn.plan / cos(40.0);
+    by_engine(Engine::Own, || {
+        for &(off, often) in moves {
+            let within = (SQRT_2 / 2.0 / per + off) * drawn.outline / cos(40.0) + 1e-6;
+            let (mut said, mut turns) = (0, 0);
+            let corners = 0..house.parts[0].edges.len();
+            for (corner, along_y) in corners.flat_map(|k| [(k, false), (k, true)]) {
+                // Every seventh tenth of a degree, others for every corner.
+                let first = 1 + (2 * corner + usize::from(along_y)) as u32 % 7;
+                let turned = (first..TURNS).step_by(7).chain(LOST_THREE);
+                for deg in turned.map(|k| f64::from(k) / 10.0) {
+                    let axis = if along_y { "y" } else { "x" };
+                    let what = format!(
+                        "{name} turned {deg} at 1/{per}, corner {corner} {off} off along {axis}"
+                    );
+                    let mut p = on_the_grid(house, deg, *per);
+                    let at = &mut p.parts[0].edges[corner].start;
+                    *(if along_y { &mut at.y } else { &mut at.x }) += off;
+                    let back = calc(&in_pose(p.clone(), deg, Pose::TurnedBack));
+                    let roof = calc(&p);
+                    assert!(
+                        roof.geos[0].error.is_none(),
+                        "{what}: {:?}",
+                        roof.geos[0].error
+                    );
+                    turns += 1;
+                    let near = notices(&roof).1;
+                    said += u32::from(near > 0);
+                    let right = (roof.area - area).abs() <= within;
+                    assert!(
+                        right || near > 0,
+                        "{what}: {} for {area}, not said",
+                        roof.area
+                    );
+                    // On two grids at once: whole centimetres along the house
+                    // as well, or to centimetres turned against it.
+                    let two_grids = [20.6, 26.0, 37.1, 52.9, 64.0, 69.4, 72.4];
+                    if two_grids.contains(&deg) {
+                        continue;
+                    }
+                    assert_eq!(kinds(&roof, 0), kinds(&back, 0), "{what}");
+                    let other = (roof.area - back.area).abs();
+                    assert!(other < 1e-5, "{what}: turned back {}", back.area);
+                    assert_eq!(roof.geos[0].faces.len(), back.geos[0].faces.len(), "{what}");
+                }
+            }
+            let share = f64::from(said) / f64::from(turns);
+            assert!(share <= often, "{name} at 1/{per}, {off} off: {share}");
+        }
+    });
+}
+
+#[test]
+fn a_house_with_any_corner_off_the_grid_has_its_roof_or_says_so() {
+    let line = |name, house, meant: Meant, per| Drawn {
+        name,
+        house,
+        plan: meant.plan,
+        outline: meant.outline,
+        per,
+    };
+    let (one, two) = (low_wing(), two_low_wings());
+    let one_wing = [(1e-6, 0.1), (1e-4, 0.1), (1e-3, 0.12), (5e-3, 0.24)];
+    let two_wings = [(1e-6, 0.1), (1e-4, 0.1), (1e-3, 0.12), (5e-3, 0.3)];
+    with_any_corner_off_the_grid(&line("one low wing", one.0, one.1, 100.0), &one_wing);
+    with_any_corner_off_the_grid(&line("two low wings", two.0, two.1, 100.0), &two_wings);
+    // To millimetres, with a step of 6 mm, near the least one there is, and
+    // of 1 cm (`a_step_of_two_of_the_grid_is_built_or_its_walls_are_named`).
+    let near = [(1e-6, 0.75), (1e-4, 0.78), (1e-3, 0.65)];
+    let far = [(1e-6, 0.0), (1e-4, 0.0), (1e-3, 0.0)];
+    for (back, moves) in [(0.006, near), (0.01, far)] {
+        let mut house = jakub_t(2.0);
+        for k in [2, 3] {
+            house.parts[0].edges[k].start.y += back;
+        }
+        let drawn = Drawn {
+            name: "a step",
+            house,
+            plan: 96.0 + 15.0 - 5.0 * back,
+            outline: 49.0,
+            per: 1000.0,
+        };
+        with_any_corner_off_the_grid(&drawn, &moves);
+    }
+}
+
 /// The notice names the two pieces of the front beside the wing (walls 2 and
 /// 6) and how far apart they are drawn, on every grid. That is the
 /// difference of the means of their corners across the direction the house is
@@ -422,7 +534,7 @@ fn the_notice_names_the_walls_near_one_line_and_how_far_apart_they_are() {
         for deg in (1..TURNS).map(|k| f64::from(k) / 10.0) {
             let drawn = on_the_grid(&house, deg, per);
             let geos = tectora_core::calc::generate_project_with(&drawn, Engine::Own);
-            let near = |w: &&tectora_core::check::RoofWarning| w.kind == WarningKind::WallsNearLine;
+            let near = |w: &&RoofWarning| w.kind == WarningKind::WallsNearLine;
             let Some(notice) = geos[0].warnings.iter().find(near) else {
                 continue;
             };
@@ -497,9 +609,10 @@ fn a_step_of_two_of_the_grid_is_built_or_its_walls_are_named() {
                     built += 1;
                 } else {
                     assert!((roof.area - line).abs() <= within, "{what}");
-                    let mut near = roof.geos[0].warnings.iter();
-                    let near = near.find(|w| w.kind == WarningKind::WallsNearLine);
-                    assert_eq!(near.map(|w| &w.edges[..]), Some(&[2, 6][..]), "{what}");
+                    let near = |w: &&RoofWarning| w.kind == WarningKind::WallsNearLine;
+                    let near = roof.geos[0].warnings.iter().filter(near);
+                    let walls: Vec<&[usize]> = near.map(|w| &w.edges[..]).collect();
+                    assert_eq!(walls, [&[2, 6][..]], "{what}");
                 }
             }
             assert!(built >= least, "1/{per}: built {built} times");
@@ -540,7 +653,7 @@ fn wing_in_the_plane() -> Meant {
 fn a_wing_in_the_house_plane_turned_and_rounded_keeps_its_roof() {
     let meant = wing_in_the_plane();
     for (per, turns) in GRIDS {
-        turned_and_rounded("a wing in the plane", &jakub_t(2.9), &meant, per, turns, 15);
+        turned_and_rounded("a wing in the plane", &jakub_t(2.9), &meant, per, turns, 10);
     }
 }
 
@@ -671,7 +784,7 @@ fn a_wing_in_the_house_plane_names_the_same_house_wall_in_every_pose() {
     let named = |p: &Project| -> Vec<Vec<usize>> {
         let geo = &tectora_core::calc::generate_project_with(p, Engine::Own)[0];
         let merged = |w: &&_| -> bool {
-            let w: &tectora_core::check::RoofWarning = w;
+            let w: &RoofWarning = w;
             w.kind == WarningKind::MergedPlanes
         };
         (geo.warnings.iter().filter(merged))

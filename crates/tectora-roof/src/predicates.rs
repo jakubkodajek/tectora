@@ -64,9 +64,14 @@ pub(crate) const GRID_EPS: f64 = 1e-10;
 /// which is what most drawings mean (`MODEL-026`).
 pub(crate) const ONE_LINE_STEPS: f64 = 1.0 + FITTED_STEPS;
 /// What a drawing says of a second reading of two walls, by the part of what
-/// it says of the one taken, from which on it is not told apart
+/// it says of the one taken, from which on it is said (`MODEL-026`): the odds
+/// are a decision.
+pub(crate) const UNCLEAR: f64 = 0.10;
+/// Of the ways a rounded line has to lie, by their number where its corners
+/// are not spread at all, so many are left to one spread as wide as rounding
+/// spreads it or wider: a wall drawn askew still says something
 /// (`MODEL-026`).
-pub(crate) const UNCLEAR: f64 = 0.25;
+pub(crate) const LEAST_LEFT: f64 = 1e-3;
 /// How many steps of the grid the error of a frame fitted to rounded corners
 /// puts between two of its lines over the length of a building
 /// (`MODEL-026`).
@@ -77,7 +82,7 @@ pub(crate) const FITTED_STEPS: f64 = 0.1;
 pub(crate) const CM_SPREAD: f64 = 0.018;
 /// No corner is moved farther than this (`MODEL-026`, owner decision
 /// 2026-11-15).
-pub(crate) const CM_SHIFT: f64 = 0.01;
+pub const CM_SHIFT: f64 = 0.01;
 /// So many walls near two directions square to each other, and more than
 /// half of the length of all walls, are meant along them (`MODEL-026`):
 /// fewer walls of an outline drawn freely come so near by chance.
