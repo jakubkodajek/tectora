@@ -4453,14 +4453,14 @@ right:
 | --- | --- | --- | --- |
 | 1 cm | 8.2 % | 5.6 % | 9.1 % |
 | 5 mm | 8.8 % | 5.5 % | 9.0 % |
-| 2.5 mm | 6.4 % | 2.9 % | 15.8 % |
-| 2 mm | 0.1 % | 0.0 % | 1.4 % |
+| 2.5 mm | 6.4 % | 2.8 % | 15.6 % |
+| 2 mm | 0.1 % | 0.0 % | 1.0 % |
 | 1 mm | 0.0 % | 0.0 % | 0.0 % |
 
 At 2.5 mm the spread of a line, 3.5 mm, comes within reach of the threshold
 `DRAWN_EPS`, so a drawing on that grid is said to be unclear more often; a step
 of 5 mm there lies on the threshold itself and is one line in half of the
-turns, told in all but 2, 5 and 0 of 90,000. On both grids a step of three steps of
+turns, told in all but 2, 4 and 0 of 90,000. On both grids a step of three steps of
 the grid (7.5 and 6 mm) is never one line without a word. Read on a grid it is
 not drawn on (0.5 and 1 mm), 24,412 of the 5 mm steps were lost in silence.
 
