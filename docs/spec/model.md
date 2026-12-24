@@ -947,7 +947,9 @@ it is the lowest of them; the band is joined to its wall as a Front is
 its plane just inside. The roof below the band stays under it, roofed
 twice, where the band's wall's eave is higher than that roof's wall's by
 more than `DRAWN_EPS` (rule 1: a plane lies under the overhang of a higher
-eave), and ends at the valley elsewhere. So a lower roof also stays under
+eave), and ends at the valley elsewhere. Where the bands of two walls lie over it,
+of one plane or two, it ends if it ends under either (P/3/21/1835, 81.960895 m² in
+every pose; until 2026-12-24 82.125229 on one hand). So a lower roof also stays under
 the overhang of a wall whose band a neighbour's plane wraps into: that
 overhang's eave is the wall's. The walls' roof's upright step beside such
 an end (on the wall line of the wall whose top is lower, beside a notch)

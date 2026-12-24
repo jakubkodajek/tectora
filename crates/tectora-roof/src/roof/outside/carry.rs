@@ -210,8 +210,10 @@ pub(super) fn built_round(
 
 /// The cells of `cs`, those of the lower planes first by their heights over the
 /// middle of the walls' corners: which of two planes a few millimetres apart
-/// comes first is then the same on the mirrored plan. Every cell of one plane
-/// keeps its place among them: the heights are compared to `POINT_EPS`.
+/// comes first is then the same on the mirrored plan. Of one plane, the heights
+/// compared to `POINT_EPS`, first those in the overhang of the lower eave: where two
+/// bands of it lie over a roof, that yields to it if it yields to either (rule 1);
+/// others keep their place.
 fn lower_first(groups: &[Group], cs: &[Cell]) -> Vec<usize> {
     crate::work::tick(groups.len() + cs.len());
     let sum = (groups.iter()).fold(V2::new(0.0, 0.0), |m, g| m + g.a);
@@ -220,7 +222,9 @@ fn lower_first(groups: &[Group], cs: &[Cell]) -> Vec<usize> {
         .map(|c| (c.plane.at(middle) / POINT_EPS).round())
         .collect();
     let mut order: Vec<usize> = (0..cs.len()).collect();
-    order.sort_by(|&a, &b| height[a].total_cmp(&height[b]));
+    order.sort_by(|&a, &b| {
+        (height[a].total_cmp(&height[b])).then(cs[a].over_e.total_cmp(&cs[b].over_e))
+    });
     order
 }
 
