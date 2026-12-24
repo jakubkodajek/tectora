@@ -530,14 +530,22 @@ fn walls_lines(s: &Sides<'_>) -> Vec<Line> {
         crate::work::tick(n * inner.len());
         for k in 0..n {
             let (p, q) = (x[k], x[(k + 1) % n]);
+            // On a side this short every plane that meets the band there is level
+            // with it at both ends.
+            if (q - p).len() <= BESIDE_EPS {
+                continue;
+            }
             let Some(t) = (q - p).unit() else { continue };
             let mid = (p + q) * 0.5;
-            let off = t.left() * BESIDE_EPS_X4;
-            let (under, z) = if matches!(locate(x, mid + off), Where::Inside) {
-                (mid + off, mid - off)
-            } else {
-                (mid - off, mid + off)
-            };
+            // The band lies on the side of its farthest corner, and a piece of it
+            // narrower than the usual step is looked into no deeper than it is; how the
+            // planes part from the side is asked at the usual step all the same.
+            let depth = (x.iter().map(|c| t.cross(*c - p)))
+                .fold(0.0f64, |m, d| if d.abs() > m.abs() { d } else { m });
+            let into = t.left() * depth.signum();
+            let under = mid + into * BESIDE_EPS_X4.min(0.25 * depth.abs());
+            let z = mid - into * BESIDE_EPS_X4;
+            let deep = mid + into * BESIDE_EPS_X4;
             // Across the side a face of the band's plane, under the band a
             // face of another plane below it.
             let across = inner.iter().any(|(plan, ipl, _)| {
@@ -545,7 +553,7 @@ fn walls_lines(s: &Sides<'_>) -> Vec<Line> {
             });
             let below = inner.iter().any(|(plan, ipl, _)| {
                 matches!(locate(plan, under), Where::Inside)
-                    && ipl.at(under) < pl.at(under) - SEAM_EPS
+                    && ipl.at(deep) < pl.at(deep) - SEAM_EPS
             });
             // Not a side between two pieces of the bands.
             let banded = carried
@@ -734,6 +742,7 @@ fn face_sides(s: &Sides<'_>, faces: &[Face], out: &mut Vec<Line>, feet: &mut Vec
             }
             cuts.retain(|s| *s >= 0.0 && *s <= len);
             cuts.sort_by(f64::total_cmp);
+            one_cut_each(&mut cuts, len);
             crate::work::tick(cuts.len() * fs_near.len());
             let side = FaceSide {
                 f,
@@ -748,6 +757,19 @@ fn face_sides(s: &Sides<'_>, faces: &[Face], out: &mut Vec<Line>, feet: &mut Vec
             }
         }
     }
+}
+
+/// Leaves one of the sorted `cuts` of a side of the length `len` where several
+/// come to one point: an edge that comes to the side there at an angle is found
+/// `POINT_EPS_X16` over its sine away from it (mixed roof 3/23/2784, a hip in two
+/// parts 2.9 um apart on one hand of the plan).
+fn one_cut_each(cuts: &mut Vec<f64>, len: f64) {
+    let near = 4.0 * POINT_EPS_X16;
+    if len <= near {
+        return;
+    }
+    cuts.retain(|s| *s <= 0.0 || *s >= len || *s > near && *s < len - near);
+    cuts.dedup_by(|b, a| *b < len && *b - *a <= near);
 }
 
 /// A side of a face outside the walls, from `p` along `t`, and the faces

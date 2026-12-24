@@ -60,15 +60,18 @@ fn uncovered(front: Poly, roofed: &[Poly]) -> Vec<Poly> {
 }
 
 /// Whether the convex `x` is wider than `DRAWN_EPS` in every direction: a
-/// narrower strip is no roof as drawn, and is not missed.
+/// narrower strip is no roof as drawn, and is not missed. One drawn as wide as
+/// that is not wider in any pose, whatever turning the plan leaves of its digits
+/// (`LEVEL_SLACK`).
 fn wide(x: &Poly) -> bool {
     let n = x.len();
     n > 2
         && (0..n).all(|i| {
             let (a, b) = (x[i].0, x[(i + 1) % n].0);
-            (b - a)
-                .unit()
-                .is_none_or(|u| x.iter().any(|(q, _)| u.cross(*q - a).abs() > DRAWN_EPS))
+            (b - a).unit().is_none_or(|u| {
+                let far = |q: V2| u.cross(q - a).abs();
+                x.iter().any(|(q, _)| far(*q) > DRAWN_EPS + LEVEL_SLACK)
+            })
         })
 }
 

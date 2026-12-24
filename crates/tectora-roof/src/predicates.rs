@@ -38,6 +38,10 @@ pub(crate) const SEAM_EPS: f64 = 1e-4;
 /// The eave line of a wall without length this near the corner of the two
 /// eave lines beside it passes through that corner as drawn.
 pub const DRAWN_EPS: f64 = 5e-3;
+/// What the digits of two typed heights add to their difference, metres, and far
+/// more: 3.015 - 3.01 is a hair more than `DRAWN_EPS` as binary numbers and
+/// 3.005 - 3 a hair less.
+pub const LEVEL_SLACK: f64 = 1e-9;
 /// Rounding to centimetres moves a corner by up to `DRAWN_EPS` in x and in
 /// y, so by up to this in any direction (`MODEL-026`).
 pub(crate) const CM_REACH: f64 = std::f64::consts::SQRT_2 * DRAWN_EPS;

@@ -394,18 +394,10 @@ of strip left out), 2/23/1423, 2/23/190, 2/23/1089, 2/22/996, 3/21/3680, 3/23/15
 and 3/23/2222; none lacks more than 0.3 m² but the first. Two of them (2/23/1089,
 3/23/2222) agreed better before. Not looked into further.
 
-**Two planes 4 mm apart are one or the other by the hand of the plan**
-(3/23/3466, open). Two walls in line of one pitch, 4 mm apart, carry their
-overhangs over the same strip. Area and plan roofed twice are the same in every
-pose, 159.006496 and 0.700792 m²; which of the two walls a piece of 0.5 m² and the
-lines round it belong to is not the same on the mirrored plan.
-
-Mixed roofs with one eave wall raised show more of it (open, not looked into):
-P/3/21/980, P/3/22/2463 and P/2/21/4407 differ in their lines only, by up to
-2.9 m, and P/2/21/798, P/2/23/3475 and P/3/21/3366 are refused in one pose and
-built, or refused with another reason, in another. 3/23/2784 is not one of them:
-three of its planes meet in one point, and a hip 3 µm long is there in one pose
-and not in the other.
+**A refusal that has two reasons names one of them by the hand of the plan**
+(open). The raised mixed roof P/3/21/3366 is refused in every pose: the sweeps
+lack 1.1 m² of the band of its wall 7 over the lower roof beside it. On the
+mirrored plan the refusal names a piece of an overhang without roof instead.
 
 **References read a tie as a step** (open list, 2026-12-24). On five mixed
 roofs a plane comes in over its overhang at the height where the next wall in

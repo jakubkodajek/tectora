@@ -16,8 +16,8 @@
 
 use super::{
     Face, Group, Line, LineKind, Part, Roof, RoofError, check, faces_of_plane, join_lines,
-    lying_on, one_as_drawn, one_in_space, one_plane_at_points, recess_closed, share_a_side, swept,
-    without_seams, without_stretch,
+    lying_on, one_as_drawn, one_in_space, one_plane_at_points, recess_closed, share_a_side,
+    share_more, swept, without_seams, without_stretch,
 };
 use crate::Refusal;
 use crate::geom::boxes::{apart, boxed};
@@ -27,8 +27,8 @@ use crate::geom::poly::{
 };
 use crate::geom::sets;
 use crate::predicates::{
-    AREA_EPS, BESIDE_EPS, DRAWN_EPS, LEVEL_ALONG, PARALLEL_EPS, POINT_EPS, SEAM_EPS, SQUARE_EPS,
-    SURFACE_EPS, V2, flat, same_direction, same_point, segment_distance, signed_area,
+    AREA_EPS, BESIDE_EPS, DRAWN_EPS, LEVEL_ALONG, LEVEL_SLACK, PARALLEL_EPS, POINT_EPS, SEAM_EPS,
+    SQUARE_EPS, SURFACE_EPS, V2, flat, same_direction, same_point, segment_distance, signed_area,
 };
 use crate::predicates::{BESIDE_EPS_SQ, BESIDE_EPS_X4, POINT_EPS_SQ, POINT_EPS_X4, POINT_EPS_X16};
 
