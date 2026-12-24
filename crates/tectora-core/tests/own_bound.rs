@@ -389,6 +389,102 @@ fn openings_that_cross_thousands_of_times_stop_at_the_bound() {
     assert_eq!((r, used), (Err(TooComplex), LIMIT));
 }
 
+/// `houses` separate houses of ten walls and, on one spot off their roofs,
+/// `n` chimneys and `n` openings of 0.6 x 0.8 m on each other.
+fn objects_on_one_spot(houses: usize, n: usize) -> Project {
+    let ten = [
+        (0.0, 0.0),
+        (14.0, 0.0),
+        (14.0, 8.0),
+        (11.0, 8.0),
+        (11.0, 11.0),
+        (7.0, 11.0),
+        (7.0, 8.0),
+        (4.0, 8.0),
+        (4.0, 10.0),
+        (0.0, 10.0),
+    ];
+    let mut p = Project::new("one spot");
+    for i in 0..houses {
+        let (x, y) = ((i % 20) as f64 * 18.0, (i / 20) as f64 * 16.0);
+        let edges = ten.map(|(dx, dy)| edge(x + dx, y + dy, 35.0, 0.0));
+        p.parts.push(RoofPart::new(format!("P{i}"), edges.to_vec()));
+    }
+    for i in 0..n {
+        let x = 1000.0 + i as f64 * 1e-4;
+        let corners = [
+            (x, 1000.0),
+            (x + 0.6, 1000.0),
+            (x + 0.6, 1000.8),
+            (x, 1000.8),
+        ];
+        let shaft = Chimney {
+            corners: corners.map(|(x, y)| Point2::new(x, y)).to_vec(),
+            height: 10.0,
+        };
+        p.chimneys.push(shaft.clone());
+        p.roof_openings.push(shaft);
+    }
+    p.check_limits().expect("inside every count limit");
+    p
+}
+
+/// The building an overlap is told on is looked for once per object and
+/// counted by the walls it is looked for among. It was looked for once per
+/// overlapping pair and counted nothing: with 200 houses, 500 of each kind
+/// and 500 windows the port took 75 s of a release build within the bound.
+/// Every pair overlaps, so each object but the last is the first of one and
+/// asks all walls once: 199 houses of ten walls more are `99 x 1990` steps
+/// more, whatever else the check counts.
+#[test]
+fn the_building_of_an_overlap_is_looked_for_once_per_object() {
+    let steps = |houses: usize| {
+        let p = objects_on_one_spot(houses, 50);
+        let bare = Project {
+            chimneys: Vec::new(),
+            roof_openings: Vec::new(),
+            ..p.clone()
+        };
+        let geos = generate_project_with(&bare, Engine::Port);
+        let check = || tectora_core::check::overlapping_objects(&p, &geos);
+        let (found, used) = bounded_by(LIMIT, check);
+        let found = found.expect("within the bound");
+        let last_row = (houses - 1) / 20 * 20;
+        let (at, pairs) = (found[0].0, found[0].1.value);
+        assert_eq!((found.len(), pairs), (1, 100.0 * 99.0 / 2.0));
+        assert!(at >= last_row, "the nearest is in the last row: {at}");
+        used
+    };
+    assert_eq!(steps(200) - steps(1), 99 * 1990);
+}
+
+/// The whole job, with its windows, by both cores: its 1,124,250 pairs are
+/// two thirds of the bound. The port finishes within it; the own core,
+/// which takes more steps before the checks, does not.
+#[test]
+fn objects_by_the_hundred_on_one_spot_are_held_to_the_bound() {
+    let mut p = objects_on_one_spot(200, 500);
+    for c in p.chimneys.clone() {
+        p.windows.push(tectora_core::model::RoofWindow {
+            x: c.corners[0].x,
+            y: c.corners[0].y,
+            width: 0.6,
+            height: 0.8,
+        });
+    }
+    p.check_limits().expect("inside every count limit");
+    let run = |engine| bounded_by(LIMIT, || generate_project_with(&p, engine).len());
+    let (port, used) = run(Engine::Port);
+    // Each of the pairs is one call on two rectangles (`check::clip`).
+    let pairs = 1500 * 1499 / 2;
+    assert_eq!(port, Ok(200));
+    assert!(
+        (pairs * (64 + 8 * 10)..LIMIT).contains(&used),
+        "{used} steps"
+    );
+    assert_eq!(run(Engine::Own), (Err(TooComplex), LIMIT));
+}
+
 #[test]
 fn ordinary_jobs_stay_far_below_the_bound_on_the_own_core() {
     // A few stacked copies and the largest estate the limits allow (200

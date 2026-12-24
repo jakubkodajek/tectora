@@ -160,10 +160,7 @@ pub(super) fn manual_faces_crossing(
         .filter(|(i, _)| crossing.get(*i).copied().unwrap_or(false))
         .filter_map(|(i, f)| {
             let at = f.points[0];
-            let part = (0..parts).min_by(|&a, &b| {
-                crate::planar::outline_distance(&project.parts[a], at)
-                    .total_cmp(&crate::planar::outline_distance(&project.parts[b], at))
-            })?;
+            let part = nearest_of(&project.parts[..parts], at)?;
             Some((
                 part,
                 RoofWarning {
@@ -184,11 +181,7 @@ pub(super) fn manual_faces_too_few(project: &crate::Project) -> Vec<(Option<usiz
         .filter(|(_, f)| f.points.len() < 3)
         .map(|(i, f)| {
             let part = match f.points.first() {
-                Some(&at) if at.x.is_finite() && at.y.is_finite() => (0..project.parts.len())
-                    .min_by(|&a, &b| {
-                        crate::planar::outline_distance(&project.parts[a], at)
-                            .total_cmp(&crate::planar::outline_distance(&project.parts[b], at))
-                    }),
+                Some(&at) if at.x.is_finite() && at.y.is_finite() => nearest_of(&project.parts, at),
                 _ => (!project.parts.is_empty()).then_some(0),
             };
             (

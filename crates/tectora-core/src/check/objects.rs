@@ -100,9 +100,14 @@ pub fn off_roof(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<(usize, 
         let plans = manual_plans(project, &crossing);
         let mut found = manual_faces_overlap(&plans);
         found.append(&mut manual_faces_over_roof(&plans, geos));
+        // The building of each face once: hundreds of faces on each other
+        // are a hundred thousand pairs.
+        let parts = &project.parts[..project.parts.len().min(geos.len())];
+        let mut near: Vec<Option<Option<usize>>> = vec![None; project.manual_faces.len()];
         out.extend(found.into_iter().filter_map(|w| {
-            let at = project.manual_faces.get(w.face?)?.points.first().copied()?;
-            Some((nearest_part(project, geos, at)?, w))
+            let i = w.face?;
+            let at = project.manual_faces.get(i)?.points.first().copied()?;
+            Some(((*near[i].get_or_insert_with(|| nearest_of(parts, at)))?, w))
         }));
         // Faces of fewer than three corners, left out of the result.
         out.extend(
@@ -113,17 +118,21 @@ pub fn off_roof(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<(usize, 
     out
 }
 
-/// The part (of those with a geometry) whose outline is nearest to `at`.
-pub(super) fn nearest_part(
-    project: &crate::Project,
-    geos: &[RoofGeometry],
-    at: Point2,
-) -> Option<usize> {
-    let parts = project.parts.len().min(geos.len());
-    (0..parts).min_by(|&a, &b| {
-        crate::planar::outline_distance(&project.parts[a], at)
-            .total_cmp(&crate::planar::outline_distance(&project.parts[b], at))
-    })
+/// The part (of those with a geometry) whose outline is nearest to `at`,
+/// the first of equally near ones. Counted by the walls it asks: a caller
+/// asks once for an object, not once for each pair it is in.
+fn nearest_part(project: &crate::Project, geos: &[RoofGeometry], at: Point2) -> Option<usize> {
+    let parts = &project.parts[..project.parts.len().min(geos.len())];
+    crate::work::tick(parts.iter().map(|p| p.edges.len()).sum());
+    nearest_of(parts, at)
+}
+
+/// The first of `parts` whose outline is nearest to `at`.
+pub(super) fn nearest_of(parts: &[RoofPart], at: Point2) -> Option<usize> {
+    let away = |p| crate::planar::outline_distance(p, at);
+    (parts.iter().map(away).enumerate())
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(k, _)| k)
 }
 
 pub(super) fn off_roof_objects(
@@ -158,12 +167,6 @@ pub(super) fn off_roof_objects(
                 || poly.iter().any(|&q| inside(corners, q))
         })
     };
-    let nearest = |q: Point2| {
-        (0..project.parts.len().min(geos.len())).min_by(|&a, &b| {
-            crate::planar::outline_distance(&project.parts[a], q)
-                .total_cmp(&crate::planar::outline_distance(&project.parts[b], q))
-        })
-    };
     // An object inside the walls of a building that failed belongs to that
     // building, whose roof is not there to judge it against (HUNT-1603).
     let failing: Vec<Vec<Point2>> = project
@@ -179,7 +182,7 @@ pub(super) fn off_roof_objects(
         if in_failing(at) {
             return;
         }
-        if let Some(part) = nearest(at).filter(|&p| sound(&geos[p])) {
+        if let Some(part) = nearest_part(project, geos, at).filter(|&p| sound(&geos[p])) {
             out.push((
                 part,
                 RoofWarning {
@@ -400,6 +403,8 @@ pub fn overlapping_objects(
             continue;
         };
         crate::work::tick(plans.len() - i);
+        // The building this object's pairs are told on, once it has one.
+        let mut near = None;
         for (j, pj) in plans.iter().enumerate().skip(i + 1) {
             let Some((pj, bj)) = pj else {
                 continue;
@@ -420,11 +425,7 @@ pub fn overlapping_objects(
             let Some(&at) = shapes[i].first() else {
                 continue;
             };
-            let near = (0..pairs.len()).min_by(|&a, &b| {
-                crate::planar::outline_distance(&project.parts[a], at)
-                    .total_cmp(&crate::planar::outline_distance(&project.parts[b], at))
-            });
-            if let Some(k) = near {
+            if let Some(k) = *near.get_or_insert_with(|| nearest_part(project, geos, at)) {
                 pairs[k] += 1;
             }
         }
