@@ -8407,6 +8407,344 @@ fn a_lower_plane_beyond_a_closed_recess_ends_on_the_higher_wall_in_every_pose() 
 /// The corners of an outline and the walls between them.
 type House = (Vec<(f64, f64)>, Vec<(Profile, f64)>);
 
+/// A plane in plan, `z = a x + b y + c`, or the line on which that is zero.
+type Flat = [f64; 3];
+
+/// The line in plan on which the planes `p` and `q` are level.
+fn level_on(p: Flat, q: Flat) -> Flat {
+    [p[0] - q[0], p[1] - q[1], p[2] - q[2]]
+}
+
+/// The sloped area of the piece of the plane `p` that the lines `round` bound,
+/// one after the other.
+fn piece_between(p: Flat, round: &[Flat]) -> f64 {
+    let n = round.len();
+    let corners: Vec<(f64, f64)> = (0..n)
+        .map(|i| (round[i], round[(i + 1) % n]))
+        .map(|(s, t)| {
+            let det = s[0] * t[1] - s[1] * t[0];
+            let x = (s[1] * t[2] - t[1] * s[2]) / det;
+            (x, (t[0] * s[2] - s[0] * t[2]) / det)
+        })
+        .collect();
+    plan_of(&corners) * (1.0 + p[0] * p[0] + p[1] * p[1]).sqrt()
+}
+
+/// Corners, and the definition and the overhang of the wall from each.
+type Drawn = (Vec<(f64, f64)>, Vec<(Profile, f64)>);
+
+/// The walls of the generated roof 3/23/4389, the sides of its notch
+/// `[0.5, 1.5] x [0, 0.75]` with the overhang `sides`, and without the notch.
+fn house_4389(sides: Option<f64>) -> Drawn {
+    let mut pts = vec![(0.0, 0.0)];
+    let mut defs = Vec::new();
+    if let Some(o) = sides {
+        pts.extend([
+            (0.25, 0.0),
+            (0.5, 0.0),
+            (0.5, 0.75),
+            (1.5, 0.75),
+            (1.5, 0.0),
+            (2.5, 0.0),
+        ]);
+        defs.extend([
+            (eave(30.0, 3.0), 0.5),
+            (eave(60.0, 3.5), 0.5),
+            (eave(45.0, 3.0), o),
+            (eave(30.0, 3.505), 0.0),
+            (eave(45.0, 3.0), o),
+            (broken(45.0, 3.004, &[(4.204, 30.0)]), 0.5),
+        ]);
+    }
+    pts.extend([
+        (10.0, 0.0),
+        (10.0, 1.0),
+        (10.25, 1.0),
+        (10.25, 2.0),
+        (10.0, 2.0),
+        (10.0, 3.0),
+        (10.0, 8.0),
+        (0.0, 8.0),
+    ]);
+    defs.extend([
+        (eave(45.0, 2.997), 0.8),
+        (broken(45.0, 2.997, &[(4.197, 60.0)]), 0.0),
+        (eave(45.0, 3.5), 1.0),
+        (eave(45.0, 3.5), 0.3),
+        (eave(60.0, 3.0), 0.5),
+        (eave(60.0, 3.0), 1.0),
+        (broken(30.0, 3.004, &[(4.204, 70.0)]), 1.5),
+        (gable(), 0.5),
+        (broken(45.0, 3.004, &[(3.404, 70.0)]), 0.0),
+    ]);
+    (pts, defs)
+}
+
+/// MODEL-002, MODEL-008: a closed recess says nothing of walls that are not
+/// beside it (math review own-core-93, MATH-001; generated roof 3/23/4389). The
+/// notch in the south wall is 8.5 m from the bump `[10, 10.25] x [1, 2]` on the
+/// east one. There the plane of 30 degrees from 3.004 on `x = 11.5` catches up
+/// at `x = 10.426`, in front of the wall, with the 45 degree one of the bump's
+/// front from 3.5 on `x = 10.55`, and goes on over it: the front keeps a strip
+/// of 0.372 m², with the notch closed (0.5 m of overhang at its sides), open
+/// (0.4 m) or not drawn. It had 40.73 m² only where the notch is closed.
+///
+/// By hand, every piece between the lines on which the drawn planes are level;
+/// 172.562806 m² for the closed notch.
+#[test]
+fn a_closed_recess_does_not_change_the_walls_far_from_it_in_any_pose() {
+    let (up, half) = (3f64.sqrt(), 1.0 / 3f64.sqrt());
+    let t70 = 70f64.to_radians().tan();
+    let (x, y) = (|at: f64| [1.0, 0.0, -at], |at: f64| [0.0, 1.0, -at]);
+    // The planes round the house, above a pitch break by themselves.
+    let south_first = [0.0, half, 3.0 + 0.5 * half];
+    let south_second = [0.0, up, 3.5 + 0.5 * up];
+    let west = [1.0, 0.0, 3.004];
+    let west_top = [t70, 0.0, 3.404 - 0.4 * t70];
+    let mouth = [0.0, 1.0, 3.504];
+    let mouth_top = [0.0, half, 4.204 - 0.7 * half];
+    let south = [0.0, 1.0, 3.797];
+    let corner = [-1.0, 0.0, 12.997];
+    let corner_top = [-up, 0.0, 4.197 + 8.8 * up];
+    let bump_south = [0.0, 1.0, 3.5];
+    let bump = [-1.0, 0.0, 14.05];
+    let beside = [-up, 0.0, 3.0 + 11.0 * up];
+    let east = [-half, 0.0, 3.004 + 11.5 * half];
+    let broke = 11.5 - 1.2 * up;
+    let east_top = [-t70, 0.0, 4.204 + broke * t70];
+    // The eave lines of the bump's front and of the wall `x = 10` beyond it, out
+    // together from `x = 10.25` and 10, meet over the wall `y = 2` between them.
+    let end = 2.0 + 0.5 * 0.25 / 0.7;
+    let on = level_on;
+    let at_east = [
+        (
+            bump,
+            vec![x(10.55), y(end), on(bump, east), on(bump, bump_south)],
+        ),
+        (beside, vec![x(11.0), y(3.0), on(beside, east), y(end)]),
+        (
+            east,
+            vec![
+                x(11.5),
+                y(8.5),
+                x(broke),
+                on(east, bump_south),
+                on(east, bump),
+                y(end),
+                on(beside, east),
+                y(3.0),
+            ],
+        ),
+    ];
+    let strip = piece_between(at_east[0].0, &at_east[0].1);
+    assert!((strip - 0.371677).abs() < 1e-6, "by hand {strip}");
+    let closed = [
+        (east_top, vec![x(broke), y(8.5), on(east_top, bump_south)]),
+        (
+            bump_south,
+            vec![
+                on(east, bump_south),
+                on(east_top, bump_south),
+                y(8.5),
+                on(corner_top, bump_south),
+                on(corner, bump_south),
+                y(0.0),
+                on(bump, bump_south),
+            ],
+        ),
+        (corner, vec![y(1.0), x(8.8), on(corner, south), x(10.0)]),
+        (
+            corner_top,
+            vec![
+                x(8.8),
+                on(corner_top, bump_south),
+                y(8.5),
+                on(corner_top, south),
+            ],
+        ),
+        (
+            south,
+            vec![
+                y(-0.8),
+                on(corner, south),
+                on(corner_top, south),
+                y(8.5),
+                x(2.5),
+            ],
+        ),
+        (mouth, vec![y(-0.5), x(2.5), y(0.7), x(1.0)]),
+        (
+            mouth_top,
+            vec![y(0.7), x(2.5), y(8.5), on(west_top, mouth_top), x(1.0)],
+        ),
+        (
+            south_second,
+            vec![y(-0.5), x(1.0), on(west_top, south_second)],
+        ),
+        (
+            south_first,
+            vec![y(-0.5), x(0.25), on(west, south_first), x(0.0)],
+        ),
+        // Beside 0.25 the west plane lies under the 60 degree one's eave line.
+        (west, vec![on(west, south_first), x(0.25), y(8.5), x(0.0)]),
+        (west, vec![y(-0.5), x(0.4), y(8.5), x(0.25)]),
+        (
+            west_top,
+            vec![
+                y(-0.5),
+                on(west_top, south_second),
+                x(1.0),
+                on(west_top, mouth_top),
+                y(8.5),
+                x(0.4),
+            ],
+        ),
+    ];
+    let area: f64 = (at_east.iter().chain(&closed))
+        .map(|(p, round)| piece_between(*p, round))
+        .sum();
+    assert!((area - 172.562806).abs() < 1e-6, "by hand {area}");
+    for (sides, whole) in [(Some(0.5), Some(area)), (Some(0.4), None), (None, None)] {
+        let (pts, defs) = house_4389(sides);
+        for (pose, r, _, _) in every_pose_of(&pts, &defs) {
+            let r = r.unwrap_or_else(|e| panic!("{sides:?} {pose}: {e:?}"));
+            assert!(
+                whole.is_none_or(|w| (r.area() - w).abs() < 1e-5),
+                "{pose}: {}",
+                r.area()
+            );
+        }
+        // The strip of the front, its plane above it no more, the bump's south
+        // plane and the east one beside them.
+        layers_in_every_pose(
+            &pts,
+            &defs,
+            &[
+                ((10.5, 1.0), &[3.55]),
+                ((10.3, 1.0), &[3.004 + 1.2 * half]),
+                ((10.1, 0.2), &[3.7]),
+                ((9.6, 5.0), &[3.004 + 1.9 * half]),
+            ],
+        );
+    }
+}
+
+/// MODEL-008: a lower roof is said to run in through a wall only where it does
+/// (math review own-core-93, MATH-003). On generated roof 3/21/4685 the west
+/// and the east plane, 30 and 45 degrees from 3.005 on `x = -0.3` and 2.997 on
+/// `x = 11`, meet the 60 degree one of the south wall, 3.5 on `y = -0.8`, in
+/// hips that cross its wall line below 4.886: they go out over it, as on the
+/// roof of the walls, whose notch `[9, 10] x [1, 1.5]` the south plane before
+/// it closes over the lower one.
+///
+/// On 2/23/2237 the plane of the bump `[6, 6.5] x [2, 2.5]`, 45 degrees from
+/// 3.0 on `x = 6.8`, is drawn to the end of the bump's overhang of 1 cm at
+/// `y = 2.51` and so 1 cm along the wall `x = 6` beside it, upright to 4.0.
+#[test]
+fn a_plane_that_only_goes_out_over_a_wall_does_not_run_in_through_it() {
+    let pts = [
+        (0.0, 0.0),
+        (0.25, 0.0),
+        (0.5, 0.0),
+        (0.5, 1.5),
+        (1.5, 1.5),
+        (1.5, 0.0),
+        (2.5, 0.0),
+        (10.0, 0.0),
+        (10.0, 1.0),
+        (9.0, 1.0),
+        (9.0, 1.5),
+        (10.0, 1.5),
+        (10.0, 8.0),
+        (7.0, 8.0),
+        (0.0, 8.0),
+        (0.0, 7.75),
+        (0.0, 7.5),
+        (1.5, 7.5),
+        (1.5, 6.5),
+        (0.0, 6.5),
+        (0.0, 5.5),
+    ];
+    let defs = [
+        (eave(30.0, 3.497), 0.0),
+        (broken(60.0, 3.005, &[(3.405, 30.0)]), 0.5),
+        (eave(60.0, 3.0), 0.3),
+        (eave(45.0, 3.006), 1.0),
+        (broken(45.0, 2.997, &[(3.797, 60.0)]), 1.5),
+        (eave(45.0, 3.005), 0.5),
+        (eave(60.0, 3.5), 0.8),
+        (eave(60.0, 3.0), 0.5),
+        (eave(45.0, 3.5), 0.0),
+        (eave(30.0, 3.0), 0.0),
+        (broken(45.0, 3.005, &[(4.205, 60.0)]), 1.5),
+        (eave(45.0, 2.997), 1.0),
+        (eave(60.0, 3.504), 0.5),
+        (eave(60.0, 3.5), 0.0),
+        (gable(), 1.0),
+        (eave(45.0, 3.005), 0.0),
+        (eave(45.0, 3.001), 0.5),
+        (eave(60.0, 3.5), 0.0),
+        (eave(60.0, 3.0), 0.8),
+        (broken(45.0, 2.997, &[(4.197, 70.0)]), 0.0),
+        (eave(30.0, 3.005), 0.3),
+    ];
+    let half = 1.0 / 3f64.sqrt();
+    layers_in_every_pose(
+        &pts,
+        &defs,
+        &[
+            ((9.6, 0.1), &[2.997 + 1.4]),
+            ((9.6, -0.1), &[2.997 + 1.4]),
+            ((2.6, 0.1), &[3.005 + 2.9 * half]),
+            ((2.6, -0.1), &[3.005 + 2.9 * half]),
+            ((5.0, -0.1), &[3.5 + 0.7 * 3f64.sqrt()]),
+        ],
+    );
+    let pts = [
+        (0.0, 0.0),
+        (0.5, 0.0),
+        (0.5, 0.5),
+        (1.0, 0.5),
+        (1.0, 0.0),
+        (2.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 1.0),
+        (6.0, 2.0),
+        (6.5, 2.0),
+        (6.5, 2.5),
+        (6.0, 2.5),
+        (6.0, 6.0),
+        (0.0, 6.0),
+        (0.0, 3.0),
+    ];
+    let defs = [
+        (eave(45.0, 3.0), 0.0),
+        (eave(45.0, 3.5), 0.8),
+        (eave(45.0, 3.5), 0.0),
+        (eave(30.0, 3.5), 0.01),
+        (eave(45.0, 3.0), 0.5),
+        (eave(30.0, 3.5), 0.3),
+        (eave(30.0, 3.0), 2.5),
+        (gable(), 0.01),
+        (gable(), 0.8),
+        (eave(45.0, 3.0), 0.3),
+        (eave(45.0, 4.0), 0.01),
+        (eave(45.0, 4.0), 0.0),
+        (eave(60.0, 3.5), 0.3),
+        (eave(30.0, 4.0), 1.5),
+        (eave(60.0, 3.5), 0.5),
+    ];
+    layers_in_every_pose(
+        &pts,
+        &defs,
+        &[
+            ((5.9, 2.3), &[3.9]),
+            ((5.9, 2.505), &[3.9]),
+            ((5.9, 3.0), &[4.1]),
+        ],
+    );
+}
+
 /// The walls of the generated roof 3/23/470, its recess `[0, 0.5] x [5.5, 6]`
 /// just closed by an overhang of 0.5 and a side without one; the back of the
 /// recess with the definition `back`.

@@ -2,7 +2,7 @@
 //! choice, the first that passes its checks (MODEL-017).
 
 use super::*;
-use crate::predicates::{FIGURE_EPS, RIDGE_TURN, RIDGE_TURN_SLACK};
+use crate::predicates::{CM_SHIFT, FIGURE_EPS, RIDGE_TURN, RIDGE_TURN_SLACK};
 use std::collections::BTreeMap;
 
 /// The roof from the definition of `MODEL-017` where it is in scope
@@ -321,30 +321,34 @@ fn roof_from_groups(mut groups: Vec<Group>, lead: &[usize]) -> Result<Roof, Roof
     let mut out = built(&mut groups);
     // The sides of a recess they close stand back for nothing at its back, so
     // the roof is the eave outline's: a plane of a lower eave that goes on in
-    // it over the wall of a higher one ends on that wall's upright face
-    // instead, and a roof in which one still runs in is refused (MODEL-002,
-    // MODEL-008).
+    // it over the wall of a higher one beside the same recess ends on that
+    // wall's upright face instead, and a roof in which one still runs in
+    // through a wall is refused (MODEL-002, MODEL-008).
     let closed = (0..groups.len()).any(|g| closed_without_an_eave(&groups, g));
-    let mut walls: Option<Result<Roof, RoofError>> = None;
+    let mut walls: Option<Vec<Roof>> = None;
     while closed && let Ok(roof) = &out {
-        let mut through: Vec<usize> = (0..groups.len())
-            .filter(|&k| run_through(&groups, roof, k))
-            .collect();
+        let mut through = runs_in(&groups, roof);
         if through.is_empty() {
             break;
         }
-        let Ok(walls) = walls.get_or_insert_with(|| roof_without(&alone(&groups), lead, 2)) else {
-            return Err(RoofError::NotCovered(Refusal::Through));
-        };
-        through.retain(|&k| comes_in_through(&groups, roof, walls, k));
+        // The roof of the walls alone, their sides of closed recesses kept, of
+        // those between level sides and of all: what either has comes from
+        // inside. Where neither is built nothing shows what comes in.
+        let walls = walls.get_or_insert_with(|| {
+            [closed_without_an_eave, recess_closed]
+                .iter()
+                .filter_map(|shut| roof_without(&alone(&groups, *shut), lead, 2).ok())
+                .collect()
+        });
+        through.retain(|r| !walls.is_empty() && walls.iter().all(|w| r.comes_in(&groups, w)));
         if through.is_empty() {
             break;
         }
-        if through.iter().all(|&k| groups[k].holds) {
+        if through.iter().any(|r| !r.beside || groups[r.wall].holds) {
             return Err(RoofError::NotCovered(Refusal::Through));
         }
-        for k in through {
-            groups[k].holds = true;
+        for r in through {
+            groups[r.wall].holds = true;
         }
         out = built(&mut groups);
     }
@@ -470,10 +474,10 @@ fn run_through(groups: &[Group], roof: &Roof, k: usize) -> bool {
 
 /// Where a face from an eave lower by more than `DRAWN_EPS` lies on both sides
 /// of the line of wall `k`, over a stretch longer than that, below the start of
-/// the wall's plane there: the ends of each stretch, their places along the
-/// wall and the heights just inside. The planes of the walls round its outside
+/// the wall's plane there: the face's wall and the ends of each stretch, their
+/// places along the wall and the heights just inside. The planes of the walls round its outside
 /// corners may: they meet its own in a hip.
-fn lower_through(groups: &[Group], roof: &Roof, k: usize) -> Vec<[(f64, f64); 2]> {
+fn lower_through(groups: &[Group], roof: &Roof, k: usize) -> Vec<(usize, [(f64, f64); 2])> {
     let (m, g) = (groups.len(), &groups[k]);
     let label = |g: &Group| roof.lead.get(g.lead).copied().unwrap_or(g.lead);
     let eave = |g: &Group| g.profile.first_knot().filter(|_| g.eave_wall);
@@ -500,7 +504,7 @@ fn lower_through(groups: &[Group], roof: &Roof, k: usize) -> Vec<[(f64, f64); 2]
             for b in &outside {
                 let (from, to) = (t0.max(b[0].0).max(first), t1.min(b[1].0).min(last));
                 if to - from > DRAWN_EPS && z((from + to) / 2.0) < top - DRAWN_EPS {
-                    found.push([(from, z(from)), (to, z(to))]);
+                    found.push((f.wall, [(from, z(from)), (to, z(to))]));
                 }
             }
         }
@@ -530,38 +534,118 @@ fn upright_stretch(groups: &[Group], k: usize) -> (f64, f64) {
     (from, to)
 }
 
-/// Whether what of a lower roof lies on both sides of the line of wall `k`
-/// comes in through it: the roof `alone` of the walls has another surface just
-/// inside, over a stretch longer than `DRAWN_EPS`. A plane the walls' roof has
-/// there goes out over the wall instead, which is not decided (MODEL-017).
-fn comes_in_through(groups: &[Group], roof: &Roof, alone: &Roof, k: usize) -> bool {
-    let through = lower_through(groups, roof, k);
-    crate::work::tick(through.len() * alone.faces.len());
-    let has: Vec<[(f64, f64); 2]> = (alone.faces.iter())
-        .flat_map(|f| beside_line(f, &groups[k], BESIDE_EPS))
-        .collect();
-    through.iter().any(|&[(from, z0), (to, z1)]| {
+/// Where a lower roof runs in through the line of a wall that stands higher.
+struct RunIn {
+    wall: usize,
+    /// The ends of the stretch, along the wall and the heights just inside.
+    ends: [(f64, f64); 2],
+    /// The wall and the plane are beside one closed recess.
+    beside: bool,
+}
+
+impl RunIn {
+    /// Whether the plane comes in through the wall: the roof `alone` of the
+    /// walls has another surface just inside, over a stretch longer than
+    /// `DRAWN_EPS`. A plane the walls' roof has there goes out over the wall
+    /// instead, which is not decided (MODEL-017).
+    fn comes_in(&self, groups: &[Group], alone: &Roof) -> bool {
+        crate::work::tick(alone.faces.len());
+        let [(from, z0), (to, z1)] = self.ends;
         let z = |t: f64| z0 + (z1 - z0) * (t - from) / (to - from);
-        let same = |[(s, a), (t, b)]: &&[(f64, f64); 2]| {
+        let same = |[(s, a), (t, b)]: &[(f64, f64); 2]| {
             (a - z(*s)).abs() <= SEAM_EPS && (b - z(*t)).abs() <= SEAM_EPS
         };
-        let covered: f64 = (has.iter().filter(same))
+        let covered: f64 = (alone.faces.iter())
+            .flat_map(|f| beside_line(f, &groups[self.wall], BESIDE_EPS))
+            .filter(same)
             .map(|[(s, _), (t, _)]| (t.min(to) - s.max(from)).max(0.0))
             .sum();
         to - from - covered > DRAWN_EPS
-    })
+    }
 }
 
-/// The walls without their overhangs, each upright on its wall line to where
-/// its plane is over it, but for the sides of the recesses they close: their
-/// roof is the walls' roof with those recesses closed (MODEL-002, MODEL-017).
-fn alone(groups: &[Group]) -> Vec<Group> {
+/// The walls beside the recess with its back at `g`: its two sides, and beyond
+/// its mouth on either hand the wall that begins there with those that go on in
+/// its line.
+fn beside_recess(groups: &[Group], g: usize) -> Vec<usize> {
     let m = groups.len();
-    let closes = |k: usize| {
-        [k + 1, k + m - 1]
-            .iter()
-            .any(|g| closed_without_an_eave(groups, g % m))
+    let in_line = |a: &Group, b: &Group| {
+        same_direction(a.u, b.u) && a.u.left().dot(b.a - a.a).abs() <= POINT_EPS
     };
+    let mut found = vec![(g + 1) % m, (g + m - 1) % m];
+    for step in [1, m - 1] {
+        let first = &groups[(g + 2 * step) % m];
+        let on = (2..m - 1).map(|n| (g + n * step) % m);
+        found.extend(on.take_while(|&o| in_line(first, &groups[o])));
+    }
+    crate::work::tick(found.len());
+    found
+}
+
+/// How much of the stretch `(from, to)` of the wall `g` has the roof line in
+/// front of it at which the plane of `wall` ends the wall's `own`.
+fn caught(g: &Group, own: usize, wall: usize, roof: &Roof, (from, to): (f64, f64)) -> f64 {
+    let between = |l: &&Line| l.walls.contains(&Some(own)) && l.walls.contains(&Some(wall));
+    let at = |p: [f64; 3]| V2::new(p[0], p[1]) - g.a;
+    crate::work::tick(roof.lines.len());
+    (roof.lines.iter())
+        .filter(between)
+        .map(|l| (at(l.a), at(l.b)))
+        .filter(|(a, b)| g.u.left().dot(*a).min(g.u.left().dot(*b)) < -DRAWN_EPS)
+        .map(|(a, b)| (g.u.dot(a), g.u.dot(b)))
+        .map(|(a, b)| (a.max(b).min(to) - a.min(b).max(from)).max(0.0))
+        .sum()
+}
+
+/// The stretches over which a lower roof lies on both sides of a wall's line
+/// ([`lower_through`]) and runs in through the wall. Beside the closed recess
+/// that parts the two walls that is every one. Elsewhere none where the
+/// wall's own plane has come up in front of the wall and the lower one has
+/// caught up with it there: the lower goes on over it and the wall's ends
+/// (MODEL-008). And nowhere one no longer than a centimetre that lies under
+/// the overhang of the wall round an inside corner: the lower roof is drawn to
+/// the end of that overhang.
+fn runs_in(groups: &[Group], roof: &Roof) -> Vec<RunIn> {
+    let m = groups.len();
+    let label = |g: &Group| roof.lead.get(g.lead).copied().unwrap_or(g.lead);
+    let beside: Vec<Vec<usize>> = (0..m)
+        .filter(|&g| closed_without_an_eave(groups, g))
+        .map(|g| beside_recess(groups, g))
+        .collect();
+    let mut found = Vec::new();
+    for (k, g) in groups.iter().enumerate() {
+        let sliver = |inside: bool, o: &Group| match inside && o.overhang <= CM_SHIFT + POINT_EPS {
+            true => o.overhang,
+            false => 0.0,
+        };
+        let (p, q) = (&groups[(k + m - 1) % m], &groups[(k + 1) % m]);
+        let first = sliver(p.u.cross(g.u) < -PARALLEL_EPS, p);
+        let last = (g.b - g.a).len() - sliver(g.u.cross(q.u) < -PARALLEL_EPS, q);
+        for (wall, ends) in lower_through(groups, roof, k) {
+            let [(from, _), (to, _)] = ends;
+            let beside = beside
+                .iter()
+                .any(|b| b.contains(&k) && b.iter().any(|&o| label(&groups[o]) == wall && o != k));
+            if to.min(last) - from.max(first) <= DRAWN_EPS
+                || !beside && to - from - caught(g, label(g), wall, roof, (from, to)) <= DRAWN_EPS
+            {
+                continue;
+            }
+            found.push(RunIn {
+                wall: k,
+                ends,
+                beside,
+            });
+        }
+    }
+    found
+}
+/// The walls without their overhangs, each upright on its wall line to where
+/// its plane is over it, but for the sides of the recesses that are `shut`: their
+/// roof is the walls' roof with those recesses closed (MODEL-002, MODEL-017).
+fn alone(groups: &[Group], shut: fn(&[Group], usize) -> bool) -> Vec<Group> {
+    let m = groups.len();
+    let closes = |k: usize| [k + 1, k + m - 1].iter().any(|g| shut(groups, g % m));
     let mut out = groups.to_vec();
     for (k, g) in out.iter_mut().enumerate().filter(|(k, _)| !closes(*k)) {
         crate::work::tick(1);

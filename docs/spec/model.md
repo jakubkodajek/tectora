@@ -57,9 +57,10 @@ refused). Not where the eave of a wall beyond the mouth comes round its corner
 in front of the longer side: such a roof stays refused.
 Nor is a wall of a higher eave any less a wall beside such a recess: a plane of
 a lower eave that comes to its line where it still stands upright ends on it,
-and goes on only over what does not stand there (`MODEL-008`). A roof in which a
-lower plane still comes in through a wall, over a stretch where the roof of the
-walls has another surface, is refused by name. (Decided 2026-12-24, math review
+and goes on only over what does not stand there (`MODEL-008`). Beside a recess
+are its sides and the walls beyond its mouth that begin there, on either hand,
+with those in one line with them; the plane and the wall both are. Of walls
+elsewhere in the house a closed recess says nothing. (Decided 2026-12-24, math review
 own-core-90, MATH-001: on 3/21/1159 a plane of 30 degrees came to the line of
 two walls beyond the recess at 3.866 and went on through the one that stands to
 4.004 for 5.5 m, 158.672 m²; by hand it goes on over the gable alone, 175.3008.
@@ -67,7 +68,26 @@ Gate against the roofs before: no house changed; of the 54,000 plates one is
 newly refused; of the 30,000 mixed roofs 30 have other figures and 504 are newly
 refused. 500 of the 505 can be compared with the roof of their walls: they lacked
 up to 69.7 m² of it, half of them more than 6.8, and all but four more than
-0.1.)
+0.1. Scoped to the walls beside the recess the same day, math review
+own-core-93, MATH-001: on 3/23/4389 a notch 8.5 m away had given the front of a
+bump 40.73 m² where it has 0.3717 without the notch, or with it open; 172.5628
+m² by hand, was 158.0951.)
+In a house with such a recess the roof is refused by name if a lower plane still
+runs in through a wall, wherever that is: over a stretch longer than `DRAWN_EPS`
+where it lies on both sides of the wall's line below the wall's own plane and the
+roof of the walls, built without the overhangs, has another surface just inside.
+None does so
+
+- away from the recess, where the wall's own plane has come up in front of it
+  and the lower one has caught up with it there: that one goes on over it
+  (`MODEL-008`);
+- under the overhang of the wall round an inside corner, where that is no longer
+  than a centimetre: the lower roof is drawn to its end;
+- where the roof of the walls is not built, which shows nothing.
+
+(Decided 2026-12-24, math review own-core-93, MATH-003. Of the 505 roofs refused
+before 401 still are; 104 are built, 83 of them with a plane that catches up with
+another, by the figures from before that refusal.)
 What closing takes away is the plane of the back and nothing else. The front of
 a wall beyond the mouth, and the zone round that wall's outside corner, are
 asked as `MODEL-017` asks them: where the overhang of the side across the recess
@@ -206,6 +226,8 @@ DACAD's core instead keeps each wall upright to its own wall top
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_recess_between_sides_level_as_drawn_has_no_plane_of_its_back_in_any_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_lower_plane_beyond_a_closed_recess_ends_on_the_higher_wall_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_lower_plane_through_a_wall_of_a_house_with_a_closed_recess_is_refused_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_closed_recess_does_not_change_the_walls_far_from_it_in_any_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_that_only_goes_out_over_a_wall_does_not_run_in_through_it`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::the_back_of_a_just_closed_recess_gives_one_roof_whatever_its_eave`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::house_470_gives_one_answer_whatever_the_eave_of_its_back`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::a_recess_the_overhangs_just_close_from_every_corner`
@@ -476,7 +498,8 @@ by name if such a plane goes through it ("a lower roof runs in through the wall
 of a higher eave"); the planes round the wall's outside corners meet its own in a
 hip and are not asked. A roof whose walls all stand back, or never had to, is
 built unasked, so one with a plane through a wall can still be among those built
-(math review own-core-90, MATH-003). (Decided 2026-12-23,
+(math review own-core-90, MATH-003). In a house with a closed recess every wall
+is asked (`MODEL-002`). (Decided 2026-12-23,
 math review own-core-87, MATH-003: on generated roof 3/22/2685 a bay's plane
 went on at 3.526 through a wall of 0.25 m that stands to 4.366, 118.175 m²
 without a word. Of the 104,000 generated roofs 48 mixed ones are newly refused;
