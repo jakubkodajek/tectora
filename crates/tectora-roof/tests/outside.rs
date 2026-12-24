@@ -5025,6 +5025,45 @@ fn a_named_bare_strip_is_no_second_roof_missing_in_every_pose() {
     }
 }
 
+/// Where the sweep's roof leaves bare what the definition roofs, and has nothing
+/// else than the definition, the definition's roof is given (`MODEL-017`): the
+/// raised plate P/0/1/63, a bay `[8.5, 9] x [8, 10]` whose west wall has its eave at
+/// 7. The bay's front goes on past that wall over `[8, 8.5] x [9.5, 10]`; `0.5 ·
+/// 1.5` further south stays bare and the wall is named. Plan: `80 + 1 + 1`, south
+/// `10.01 · 0.5`, round the bay `1.25 + 0.5 + 0.25`, west `1.6 + 0.3 + 1 + 1.5 +
+/// 0.025`: 93.43; twice `0.8 · 1.5 - 0.8²/2 + 0.01 · 1.5 - 0.01²/2 = 0.89495`. Times √2
+/// 133.395624 m²; the sweep leaves the 0.5 with the front bare, 132.688517.
+#[test]
+fn a_piece_the_sweep_leaves_bare_is_the_definitions_in_every_pose() {
+    let plate = [
+        (0.0, 0.0, 0.5),
+        (10.0, 0.0, 0.0),
+        (10.0, 8.0, 0.0),
+        (9.0, 8.0, 0.5),
+        (9.0, 10.0, 0.5),
+        (8.5, 10.0, 0.5),
+        (8.5, 8.0, 0.0),
+        (0.0, 8.0, 0.8),
+        (0.0, 6.0, 1.5),
+        (-0.5, 6.0, 0.5),
+        (-0.5, 4.0, 1.5),
+        (0.0, 4.0, 0.01),
+    ];
+    let pts: Vec<_> = plate.iter().map(|&(x, y, _)| (x, y)).collect();
+    let mut input = eaves_but(&pts, (45.0, 6.0, 0.0), &[]);
+    for (w, &(_, _, o)) in input.iter_mut().zip(&plate) {
+        (w.profile, w.overhang) = (eave(45.0, 6.0 - o), o);
+    }
+    input[5].profile = eave(45.0, 7.0);
+    for (pose, w, _) in eight_poses(&input) {
+        let r = tectora_roof::roof(&w).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let area = (93.43 + 0.89495) * 2f64.sqrt();
+        assert!((r.area() - area).abs() < 1e-6, "{pose}: {}", r.area());
+        assert!((r.under_overhangs - 0.89495).abs() < 1e-6, "{pose}");
+        assert_eq!(named_walls(&r).len(), 1, "{pose}");
+    }
+}
+
 /// h/2026/10148: what is missing is asked by the faces the given roof itself has
 /// inside the walls (`MODEL-024`); the definition's roof of this house differs
 /// inside and has no plan roofed twice. The wing's east wall `x = 8.6`, eave

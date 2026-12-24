@@ -1418,8 +1418,10 @@ not missed. A second measure tells whether one of two roofs over each other is
 missing (decided 2026-12-23, OPEN-008). The definition's roof is built all the
 same, and each of its faces looked for on the sweep's: where a piece wider than
 `DRAWN_EPS` has no face of its plane on the sweep's roof and fewer roofs lie over
-each other there, but not none, the sweep's roof lacks a roof. (A place with no
-roof at all is the first measure's: the plate P/0/1/2944 leaves the strip `[8, 9] x
+each other there, the sweep's roof lacks a roof: one of two where it has another
+over the place, and none at all where the place is bare. (A bare place is the first
+measure's: such a roof is not refused for it, but given with its wall named unless the
+definition's has all of its faces, as on P/0/1/63; the plate P/0/1/2944 leaves the strip `[8, 9] x
 [1.5, 2.3]` of a raised wall bare and names the wall, 98.005000 m²; until
 2026-12-24 it was refused for a second roof, math review own-core-91, MATH-001.) Each piece is asked by itself,
 for what the sweep has too much in one place does not make up for a roof missing
@@ -1428,8 +1430,8 @@ of the two was compared as a whole, and plate 4/9/1453 was given without 2 m² o
 the lower plane under an overhang, as the sweep has 2.25 m² too much elsewhere).
 The definition's is then
 the answer if it leaves no piece of a declared overhang without roof and one of two
-holds. Either only a piece of an overhang that rule 2 drops leaves it undecided: the
-definition decides over the sweeps, and what the sweep has more is no roof (decided
+holds. Either one of two roofs is missing and only a piece of an overhang that rule 2
+drops leaves the definition undecided: it decides over the sweeps, and what the sweep has more is no roof (decided
 2026-12-24; plate 4/9/1453 is `(138.5375 + 6.14375)·√2 = 204.610186` m², refused
 until then). Or it has every face of the sweep's, each piece wider than
 `DRAWN_EPS`, for the two then agree wherever the definition leaves the roof
@@ -3023,6 +3025,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_undecided_roof_stops_the_definition_and_both_constructions_are_metered`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_roof_the_sweep_builds_short_of_a_declared_overhang_is_refused_by_name`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_lower_roof_the_sweep_leaves_out_comes_from_the_definition`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_piece_the_sweep_leaves_bare_is_the_definitions_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_named_bare_strip_is_no_second_roof_missing_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_roof_that_lacks_an_overhang_over_a_lower_roof_is_refused_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_stretch_shorter_than_a_millimetre_is_named_alike_in_every_pose`
