@@ -247,14 +247,23 @@ impl<'a> Places<'a> {
         crate::model::guarded(|| generate_project_with(&only, self.engine)).unwrap_or_default()
     }
 
+    /// All the roof of dormer `k` with its overhangs, on the walls and nothing
+    /// else; empty when it does not exist or is not calculated.
+    pub(crate) fn dormer_roof(&self, k: usize) -> MultiPolygon<f64> {
+        dormer_union(&self.roof_of(self.p.dormers.get(k).cloned().into_iter().collect()))
+    }
+
     fn dormer(&self, k: usize) -> Rc<DormerPlace> {
         if let Some(known) = self.dormers.borrow().get(&k) {
             return known.clone();
         }
-        let d = self.p.dormers.get(k).cloned();
-        let faces = self.roof_of(d.iter().cloned().collect());
-        let roof = dormer_union(&faces);
-        let bare = d.filter(|d| d.edges.iter().any(|e| e.overhang != 0.0));
+        let roof = self.dormer_roof(k);
+        let bare = self
+            .p
+            .dormers
+            .get(k)
+            .cloned()
+            .filter(|d| d.edges.iter().any(|e| e.overhang != 0.0));
         let cut = bare.map_or_else(
             || roof.clone(),
             |mut d| {

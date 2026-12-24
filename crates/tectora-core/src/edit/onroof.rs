@@ -35,7 +35,7 @@ use serde::Serialize;
 
 use super::position::{bare_roof, outline};
 use super::transform::{ItemKind, ItemRef};
-use crate::check::same_place::SamePlace;
+use crate::check::same_place::{Places, SamePlace};
 use crate::check::to_geo;
 use crate::model::Project;
 
@@ -150,36 +150,6 @@ fn introduced_towers(before: Option<&Project>, after: &Project) -> Vec<usize> {
         .collect()
 }
 
-/// The plan of dormer `index` of `project` as the calculation gives it
-/// (its faces, and its outline where the producer keeps one), calculated
-/// with the walls and this dormer alone; empty when it does not exist or
-/// is not calculated.
-fn dormer_plan(project: &Project, index: usize) -> Vec<Vec<crate::geom::Point2>> {
-    let Some(d) = project.dormers.get(index) else {
-        return Vec::new();
-    };
-    let mut alone = project.clone();
-    alone.dormers = vec![d.clone()];
-    alone.towers.clear();
-    alone.windows.clear();
-    alone.chimneys.clear();
-    alone.roof_openings.clear();
-    let geos = crate::calc::generate_project(&alone);
-    geos.iter()
-        .flat_map(|g| {
-            (g.faces.iter())
-                .filter(|f| f.edge == usize::MAX && f.pitch_deg < 89.9 && f.polygon.len() >= 3)
-                .map(|f| {
-                    (f.polygon.iter())
-                        .map(|q| crate::geom::Point2::new(q[0], q[1]))
-                        .collect::<Vec<_>>()
-                })
-                .chain(g.footprints.iter().cloned())
-        })
-        .filter(|s| s.len() >= 3 && s.iter().all(|p| p.x.is_finite() && p.y.is_finite()))
-        .collect()
-}
-
 /// How much of an object's plan lies within the towers' shafts.
 #[derive(Debug, Clone, Default)]
 struct Overlap {
@@ -259,10 +229,8 @@ impl<'a> Side<'a> {
     /// others (a window's in its face); `None` when it has none.
     fn plan(&self, item: ItemRef) -> Option<MultiPolygon<f64>> {
         if item.kind == ItemKind::Dormer {
-            let mut m = MultiPolygon::<f64>::new(Vec::new());
-            for s in dormer_plan(self.p, item.index) {
-                m = m.union(&MultiPolygon::new(vec![to_geo(&s)]));
-            }
+            // As it is calculated on the walls alone.
+            let m = Places::new(self.p, crate::calc::current_engine()).dormer_roof(item.index);
             return (!m.0.is_empty()).then_some(m);
         }
         let pts = outline(self.p, self.bare(), item)?;
@@ -1181,7 +1149,8 @@ mod tests {
         let mut d = dormers::default_params(DormerKind::Gable, Point2::new(3.0, 0.3), 0.0, 4.26);
         d.width = 4.0;
         job.dormers.push(dormers::build_dormer(&d));
-        let back = (dormer_plan(&job, 0).iter().flatten())
+        let roof = Places::new(&job, crate::calc::current_engine()).dormer_roof(0);
+        let back = (roof.0.iter().flat_map(|p| p.exterior().coords()))
             .map(|q| q.y)
             .fold(f64::NEG_INFINITY, f64::max);
         assert!(back > 0.3 + 2.0 + 0.8, "the dormer reaches y = {back}");
