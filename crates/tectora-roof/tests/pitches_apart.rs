@@ -992,8 +992,14 @@ fn a_plane_beside_a_walls_own_goes_on_before_it_where_the_run_passes_its_end() {
 /// 143.204692 m².)
 #[test]
 fn a_plane_that_comes_in_at_the_height_the_next_wall_starts_at_ends_on_the_line() {
+    tied_on_the_line(3.506, 150.930823);
+}
+
+/// Mixed roof 3/21/323 with its first wall from `z` on, no lower than the plane
+/// in its line on the wall line: that one is caught up at `y0`.
+fn tied_on_the_line(z: f64, want: f64) {
     let drawn = mixed(&[
-        (0.0, 0.0, 0.0, &[(3.506, 30.0), (3.906, 70.0)]),
+        (0.0, 0.0, 0.0, &[(z, 30.0), (z + 0.4, 70.0)]),
         (1.0, 0.0, 0.5, &[(3.006, 45.0)]),
         (10.0, 0.0, 0.3, &[(3.505, 45.0)]),
         (10.0, 8.0, 0.5, &[(3.5, 60.0)]),
@@ -1001,7 +1007,8 @@ fn a_plane_that_comes_in_at_the_height_the_next_wall_starts_at_ends_on_the_line(
         (0.0, 6.0, 0.5, &[(2.997, 45.0)]),
     ]);
     let b = 0.4 / tan(30.0);
-    let (p0, p0b) = (north(3.506, 30.0, 0.0), north(3.906, 70.0, b));
+    let y0 = (z - 3.506) / (tan(45.0) - tan(30.0));
+    let (p0, p0b) = (north(z, 30.0, 0.0), north(z + 0.4, 70.0, b));
     let p1 = north(3.006, 45.0, -0.5);
     let p2 = west(3.505, 45.0, 10.3);
     let p3 = south(3.5, 60.0, 8.5);
@@ -1017,7 +1024,9 @@ fn a_plane_that_comes_in_at_the_height_the_next_wall_starts_at_ends_on_the_line(
             p0,
             vec![
                 across(p0, p5, 0.0),
-                across(p0, p2, 0.0),
+                (1.0, 0.0),
+                (1.0, y0),
+                across(p0, p2, y0),
                 across(p0, p2, b),
                 across(p0, p5, b),
             ],
@@ -1032,8 +1041,8 @@ fn a_plane_that_comes_in_at_the_height_the_next_wall_starts_at_ends_on_the_line(
                 (1.0, -0.5),
                 (10.3, -0.5),
                 on(p1, p2, 10.3),
-                across(p1, p2, 0.0),
-                (1.0, 0.0),
+                across(p1, p2, y0),
+                (1.0, y0),
             ],
         ),
         (
@@ -1044,7 +1053,7 @@ fn a_plane_that_comes_in_at_the_height_the_next_wall_starts_at_ends_on_the_line(
                 north_top,
                 south_top,
                 across(p0, p2, b),
-                across(p0, p2, 0.0),
+                across(p0, p2, y0),
             ],
         ),
         (
@@ -1085,9 +1094,9 @@ fn a_plane_that_comes_in_at_the_height_the_next_wall_starts_at_ends_on_the_line(
         (-0.5, 6.0),
     ];
     let (area, twice) = sum(&faces, &outline);
-    assert!((area - 150.930823).abs() < 1e-6, "{area}");
+    assert!((area - want).abs() < 1e-6, "{area}");
     assert!(twice.abs() < 1e-9, "{twice}");
-    has_figures("mixed roof 3/21/323", &drawn, area, 0.0);
+    has_figures(&format!("mixed roof 3/21/323 from {z}"), &drawn, area, 0.0);
 }
 
 /// Mixed roof 2/22/4859, the same tie with the plane that goes on on the
@@ -1181,4 +1190,284 @@ fn a_filled_recess_beside_a_raised_wall_keeps_the_lower_roof_under_its_band() {
     let area = (once + twice - steep) / cos(31.0) + steep / cos(38.0);
     assert!((twice - 5.203648).abs() < 1e-6 && (area - 245.566231).abs() < 1e-6);
     has_figures("raised house 19222", &house(&rows), area, twice);
+}
+
+/// A flatter plane a millimetre above the steeper one in its line on the wall
+/// line catches it up behind the line, and from there on the roof is the tie's
+/// (`MODEL-008`), round the corner beyond the steeper wall too: in front of the
+/// east wall the caught-up plane has no more than the few millimetres it has
+/// behind it. Gone on round the corner it stood up to 0.34 m over the roof just
+/// inside, and the roofs had 65.596764, 55.831557 and 150.951083 m².
+///
+/// A house `8 x 5`: on `y = 0` the west half without overhang from 3.001 with
+/// 20 degrees, the east half over 0.5 m to 3 on the line with 35; the other
+/// walls with 45 to 3.7 on their lines. The two planes are level at `y0 = 0.001
+/// / (tan 35 - tan 20)`, 3 mm behind the line. Under an east overhang of 1.5 m
+/// the hip leaves the roof through the south eave line, under one of 0.3 m
+/// through the east one. The third is mixed roof 3/21/323 a millimetre above its
+/// tie, 4.8 cm² of roof more than there.
+#[test]
+fn a_plane_caught_up_behind_the_line_keeps_no_strip_round_the_corner() {
+    for (overhang, want) in [(1.5, 65.429825), (0.3, 55.718885)] {
+        let drawn = mixed(&[
+            (0.0, 0.0, 0.0, &[(3.001, 20.0)]),
+            (4.0, 0.0, 0.5, &[(3.0 - 0.5 * tan(35.0), 35.0)]),
+            (8.0, 0.0, overhang, &[(3.7 - overhang, 45.0)]),
+            (8.0, 5.0, 0.3, &[(3.4, 45.0)]),
+            (0.0, 5.0, 0.3, &[(3.4, 45.0)]),
+        ]);
+        let (e, y0) = (8.0 + overhang, 0.001 / (tan(35.0) - tan(20.0)));
+        let (p0, p1) = (north(3.001, 20.0, 0.0), north(3.0, 35.0, 0.0));
+        let (p2, p3) = (west(3.7, 45.0, 8.0), south(3.7, 45.0, 5.0));
+        let p4 = east(3.7, 45.0, 0.0);
+        let on = |p, q, x| cross(level(p, q), x_at(x));
+        let across = |p, q, y| cross(level(p, q), y_at(y));
+        let east_top = cross(level(p0, p2), level(p0, p3));
+        let west_top = cross(level(p0, p4), level(p0, p3));
+        // From the south eave line round to the top of the hip.
+        let (of_p1, of_p0, of_p2) = if overhang > 1.0 {
+            let (foot, turn) = (across(p1, p2, -0.5), across(p1, p2, y0));
+            (vec![foot, turn], vec![turn], vec![turn, foot, (e, -0.5)])
+        } else {
+            let foot = on(p0, p2, e);
+            (vec![(e, -0.5), (e, y0)], vec![(e, y0), foot], vec![foot])
+        };
+        let faces = vec![
+            (
+                p0,
+                [
+                    vec![(-0.3, 0.0), (4.0, 0.0), (4.0, y0)],
+                    of_p0,
+                    vec![east_top, west_top, on(p0, p4, -0.3)],
+                ]
+                .concat(),
+            ),
+            (p1, [vec![(4.0, y0), (4.0, -0.5)], of_p1].concat()),
+            (
+                p2,
+                [of_p2, vec![(e, 5.3), across(p2, p3, 5.3), east_top]].concat(),
+            ),
+            (
+                p3,
+                vec![across(p2, p3, 5.3), across(p3, p4, 5.3), west_top, east_top],
+            ),
+            (p4, vec![on(p0, p4, -0.3), west_top, (-0.3, 5.3)]),
+        ];
+        let outline = [
+            (-0.3, 0.0),
+            (4.0, 0.0),
+            (4.0, -0.5),
+            (e, -0.5),
+            (e, 5.3),
+            (-0.3, 5.3),
+        ];
+        let (area, twice) = sum(&faces, &outline);
+        assert!((area - want).abs() < 1e-6, "{area}");
+        assert!(twice.abs() < 1e-9, "{twice}");
+        covers(&format!("east overhang {overhang}"), &drawn, area, 0.0);
+    }
+    tied_on_the_line(3.507, 150.931307);
+}
+
+/// Mixed roof 3/22/2116. On the south the steep plane of the wall without overhang
+/// (45 degrees from 3.505) is caught up 0.17 m behind the line by the one beside it
+/// (30 degrees from 3.0, 1 m of overhang); in front of the east wall, whose own
+/// plane is above the roof on its wall line, the caught-up plane ends there, the
+/// other goes on, and the north plane comes round the other corner. Of those two the
+/// lower is the roof, as far as the ridge and no farther: 69.461747 m².
+#[test]
+fn a_plane_going_on_round_the_corner_ends_at_the_one_from_the_other_corner() {
+    let drawn = mixed(&[
+        (0.0, 0.0, 1.0, &[(3.0, 30.0)]),
+        (1.0, 0.0, 0.0, &[(3.505, 45.0)]),
+        (6.0, 0.0, 1.5, &[(3.0, 60.0)]),
+        (6.0, 6.0, 0.0, &[(3.006, 45.0)]),
+        (0.0, 6.0, 0.8, &[(3.5, 30.0), (4.3, 60.0)]),
+    ]);
+    let k = -0.8 + 0.8 / tan(30.0);
+    let (p0, p1) = (north(3.0, 30.0, -1.0), north(3.505, 45.0, 0.0));
+    let (p2, p3) = (west(3.0, 60.0, 7.5), south(3.006, 45.0, 6.0));
+    let (p4, p5) = (east(3.5, 30.0, -0.8), east(4.3, 60.0, k));
+    let on = |p, q, x| cross(level(p, q), x_at(x));
+    let across = |p, q, y| cross(level(p, q), y_at(y));
+    let up = on(p0, p1, 0.0).1;
+    let (te, tw) = (
+        cross(level(p0, p2), level(p0, p3)),
+        cross(level(p0, p5), level(p0, p3)),
+    );
+    let faces = vec![
+        (
+            p0,
+            vec![
+                (1.0, -1.0),
+                (1.0, up),
+                across(p0, p2, up),
+                te,
+                tw,
+                on(p0, p4, k),
+                on(p0, p4, -0.8),
+                (-0.8, -1.0),
+            ],
+        ),
+        (
+            p1,
+            vec![
+                across(p1, p2, 0.0),
+                across(p0, p2, up),
+                (1.0, up),
+                (1.0, 0.0),
+            ],
+        ),
+        (
+            p2,
+            vec![
+                (7.5, 6.0),
+                across(p2, p3, 6.0),
+                te,
+                across(p0, p2, up),
+                across(p1, p2, 0.0),
+                (7.5, 0.0),
+            ],
+        ),
+        (
+            p3,
+            vec![
+                (-0.8, 6.0),
+                on(p3, p4, -0.8),
+                on(p3, p4, k),
+                tw,
+                te,
+                across(p2, p3, 6.0),
+            ],
+        ),
+        (
+            p4,
+            vec![
+                on(p0, p4, -0.8),
+                on(p0, p4, k),
+                on(p3, p4, k),
+                on(p3, p4, -0.8),
+            ],
+        ),
+        (p5, vec![on(p0, p4, k), tw, on(p3, p4, k)]),
+    ];
+    let outline = [
+        (-0.8, -1.0),
+        (1.0, -1.0),
+        (1.0, 0.0),
+        (7.5, 0.0),
+        (7.5, 6.0),
+        (-0.8, 6.0),
+    ];
+    let (area, twice) = sum(&faces, &outline);
+    assert!((area - 69.461747).abs() < 1e-6 && twice.abs() < 1e-9);
+    has_figures("mixed roof 3/22/2116", &drawn, area, twice);
+}
+
+/// Raised mixed roof P/3/21/187. On the west the plane of the northern wall (45
+/// degrees) is caught up behind the line by the southern wall's (30 degrees, then 60),
+/// which is the roof from there on, also where its upper part is above the
+/// caught-up plane carried on. Round the north corner the same planes go on, and the
+/// north plane has its eave as far as its hip with them: no piece of its overhang
+/// is left to the plane that ended (0.4899 m² were missing): 101.927986 m².
+#[test]
+fn a_caught_up_plane_takes_nothing_from_the_overhang_round_the_corner() {
+    let drawn = mixed(&[
+        (0.0, 0.0, 0.5, &[(3.004, 45.0)]),
+        (2.0, 0.0, 0.0, &[(3.501, 60.0)]),
+        (10.0, 0.0, 0.5, &[(3.004, 30.0)]),
+        (10.0, 6.0, 0.5, &[(6.504, 30.0)]),
+        (0.0, 6.0, 0.8, &[(3.006, 45.0)]),
+        (0.0, 3.0, 1.5, &[(2.997, 30.0), (4.197, 60.0)]),
+    ]);
+    let k = -1.5 + 1.2 / tan(30.0);
+    let (p0, p1) = (north(3.004, 45.0, -0.5), north(3.501, 60.0, 0.0));
+    let (p2, p3) = (west(3.004, 30.0, 10.5), south(6.504, 30.0, 6.5));
+    let p4 = east(3.006, 45.0, -0.8);
+    let (low, high) = (east(2.997, 30.0, -1.5), east(4.197, 60.0, k));
+    let on = |p, q, x| cross(level(p, q), x_at(x));
+    let across = |p, q, y| cross(level(p, q), y_at(y));
+    let up = on(p0, p1, 0.0).1;
+    let caught = across(p4, low, 0.0).0;
+    let (south_top, north_top) = (
+        cross(level(p0, p2), level(p0, high)),
+        cross(level(p3, p2), level(p3, high)),
+    );
+    let faces = vec![
+        (
+            p0,
+            vec![
+                (2.0, -0.5),
+                (2.0, up),
+                across(p0, p2, up),
+                south_top,
+                on(p0, low, k),
+                across(p0, low, -0.5),
+            ],
+        ),
+        (
+            p1,
+            vec![
+                across(p1, p2, 0.0),
+                across(p0, p2, up),
+                (2.0, up),
+                (2.0, 0.0),
+            ],
+        ),
+        (
+            p2,
+            vec![
+                across(p2, p3, 6.5),
+                north_top,
+                south_top,
+                across(p0, p2, up),
+                across(p1, p2, 0.0),
+                (10.5, 0.0),
+                (10.5, 6.5),
+            ],
+        ),
+        (
+            p3,
+            vec![across(p3, high, 6.5), north_top, across(p2, p3, 6.5)],
+        ),
+        (
+            p4,
+            vec![(-0.8, 3.0), (caught, 3.0), (caught, 6.5), (-0.8, 6.5)],
+        ),
+        (
+            low,
+            vec![
+                across(p0, low, -0.5),
+                on(p0, low, k),
+                (k, 6.5),
+                (caught, 6.5),
+                (caught, 3.0),
+                (-1.5, 3.0),
+                (-1.5, -0.5),
+            ],
+        ),
+        (
+            high,
+            vec![
+                on(p0, low, k),
+                south_top,
+                north_top,
+                across(p3, high, 6.5),
+                (k, 6.5),
+            ],
+        ),
+    ];
+    let outline = [
+        (-1.5, -0.5),
+        (2.0, -0.5),
+        (2.0, 0.0),
+        (10.5, 0.0),
+        (10.5, 6.5),
+        (-0.8, 6.5),
+        (-0.8, 3.0),
+        (-1.5, 3.0),
+    ];
+    let (area, twice) = sum(&faces, &outline);
+    assert!((area - 101.927986).abs() < 1e-6 && twice.abs() < 1e-9);
+    covers("raised mixed roof P/3/21/187", &drawn, area, twice);
 }

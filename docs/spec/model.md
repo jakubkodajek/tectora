@@ -325,7 +325,8 @@ differ, there are two cases.
   So the roof jumps at the tie: with the first wall of 3/21/323 a millimetre
   lower its plane is ahead of the other from the start, a step stands on
   `x = 1` and the roof has 143.2 m²; a millimetre higher it catches up with
-  the other 2 mm behind the line and the roof is the tie's. A drawing does
+  the other 2 mm behind the line and the roof is the tie's, round the corner
+  beyond the other wall too (150.931307 m² for 150.930823 at the tie). A drawing does
   not say which is meant, so two walls in line whose planes are no more than
   `DRAWN_EPS` apart on their wall line, on either side or at one height,
   have the notice `WallsNearLine` with the `code` `eave_height`
@@ -426,6 +427,9 @@ to a micrometre), and the result is labelled by the walls as drawn.
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::walls_in_line_with_two_pitches_part_at_a_step`
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_plane_that_comes_in_at_the_height_the_next_wall_starts_at_ends_on_the_line`
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_long_plane_that_ends_on_the_line_leaves_the_roof_to_the_short_walls`
+- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_plane_caught_up_behind_the_line_keeps_no_strip_round_the_corner`
+- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_plane_going_on_round_the_corner_ends_at_the_one_from_the_other_corner`
+- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_caught_up_plane_takes_nothing_from_the_overhang_round_the_corner`
 - Oracle: `crates/tectora-core/src/own/near_level.rs::two_planes_that_tie_on_their_wall_line_are_told_on_both_sides`
 
 ### MODEL-010 Lines are named by what meets in them
@@ -1046,7 +1050,17 @@ lie over each other in front of it, only the lower of the two planes is a
 candidate there, whatever their eaves, as round a corner. A wall's own
 plane in its Front that is the lower beside a joined Wrap in front of it is
 joined across their level line, the hip continued as `MODEL-002`'s roof has
-it, and from there along its run. The level upper end of a piece that
+it, and from there along its run. Where a wall in line with it catches its
+plane up behind the wall line (`MODEL-008`), the wall at the corner has a Wrap
+no farther behind its line than its plane is the roof there: from that point on
+the plane that caught it up goes on in front of the neighbour, as far as it is
+behind the neighbour's wall line and where it is below the neighbour's plane,
+joined to its wall across that line (decided 2026-12-24, math review
+own-core-92, MATH-003; before, a strip of the caught-up plane stood in front of
+the neighbour up to 0.34 m over the roof just inside). The plane that ended takes
+nothing more there from the neighbour's either, also where it would be the lower
+again farther on (P/3/21/187), and over a plane that comes round the neighbour's
+other corner the lower of the two is the candidate (3/22/2116). The level upper end of a piece that
 nothing goes on from is a `ShedTop` (`MODEL-010`). A band carried past its
 wall's end that goes on from a face of the walls' roof of its own plane
 (two walls not in line with one plane in space) over the face beside that

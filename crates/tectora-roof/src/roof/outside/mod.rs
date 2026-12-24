@@ -35,6 +35,7 @@ use crate::predicates::{BESIDE_EPS_SQ, BESIDE_EPS_X4, POINT_EPS_SQ, POINT_EPS_X4
 mod bands;
 mod bare;
 mod carry;
+mod caught;
 mod cells;
 mod fixpoint;
 mod gables;
@@ -51,6 +52,7 @@ pub(super) use scope::{closes_over_a_lower_roof, direct_scope, one_eave_height, 
 use bands::*;
 use bare::{Faced, front_left};
 use carry::*;
+use caught::*;
 use cells::*;
 use fixpoint::*;
 use gables::*;

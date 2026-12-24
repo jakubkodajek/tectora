@@ -196,12 +196,15 @@ pub(super) fn convex(a: &Group, b: &Group) -> bool {
 /// front of the walls that `by_faces` names: their Fronts are roofed by the
 /// faces of the walls' roof on their wall lines (`gable_cells`). The plane of
 /// a wall that `passed` names is no roof: it is no candidate and takes no
-/// place from another, and round the corners named there is none.
+/// place from another, and round the corners named there is none. In front of a
+/// neighbour a plane goes no farther behind its wall than `ends` says of the
+/// two, where another caught it up (`caught_up`).
 pub(super) fn cells(
     groups: &[Group],
     runs: &[usize],
     by_faces: &[bool],
     passed: &Passed,
+    ends: &dyn Fn(usize, usize) -> Option<f64>,
 ) -> Vec<Cell> {
     let m = groups.len();
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
@@ -211,6 +214,12 @@ pub(super) fn cells(
         .map(|(g, f)| bands(g, f))
         .collect();
     let eave = |g: &Group| g.profile.first_knot().unwrap_or(f64::NAN);
+    // What of the strip `x` in front of the wall `t` lies behind the wall `o`,
+    // as far as its plane goes there.
+    let behind = |o: usize, t: usize, x: &Poly| {
+        let y = frames[o].d_at_least(x, 0.0);
+        ends(o, t).map_or(y.clone(), |to| frames[o].d_at_most(&y, to))
+    };
     let mut out = Vec::new();
     let mut push =
         |g: usize, b: &Band, kind: Kind, pieces: Vec<Poly>, over_e: f64, into: Option<usize>| {
@@ -240,7 +249,7 @@ pub(super) fn cells(
         let (g, f) = (&groups[i], &frames[i]);
         let (h, k) = ((i + m - 1) % m, (i + 1) % m);
         // The neighbours round an outside corner: (neighbour, at my end).
-        let ends: Vec<(usize, bool)> = [(h, false), (k, true)]
+        let corners: Vec<(usize, bool)> = [(h, false), (k, true)]
             .into_iter()
             .filter(|&(o, at_end)| {
                 if at_end {
@@ -287,9 +296,9 @@ pub(super) fn cells(
                 // its own wall line, its plane is the candidate.
                 let mut pieces = vec![base];
                 for &(o, _) in beyond.iter().filter(|x| !passed.walls[x.0]) {
-                    let behind = frames[o].d_at_least(&front, 0.0);
+                    let there = behind(o, i, &front);
                     for bo in &bs[o] {
-                        let within = in_band(&frames[o], bo, &behind);
+                        let within = in_band(&frames[o], bo, &there);
                         if !within.is_empty() {
                             pieces = less_where_above(pieces, &within, &b.plane, &bo.plane);
                         }
@@ -297,7 +306,7 @@ pub(super) fn cells(
                 }
                 push(i, b, Kind::Front, pieces, eave(g), None);
             }
-            for &(o, at_end) in &ends {
+            for &(o, at_end) in &corners {
                 let (go, fo) = (&groups[o], &frames[o]);
                 if go.overhang <= POINT_EPS || passed.no_corner[i][usize::from(at_end)] {
                     continue;
@@ -331,7 +340,7 @@ pub(super) fn cells(
         }
         // In front of a neighbour round an outside corner, behind my wall
         // line, where my plane is the lower one.
-        for &(o, at_end) in &ends {
+        for &(o, at_end) in &corners {
             // The neighbour and the walls of its run in line beyond it: the
             // wrap lies in front of the run, not only of the wall at the
             // corner.
@@ -367,12 +376,12 @@ pub(super) fn cells(
                     continue;
                 }
                 let front_t = ft.rect(0.0, ft.len, -gt.overhang, 0.0);
-                let zone = f.d_at_least(&front_t, 0.0);
+                let zone = behind(i, t, &front_t);
                 if zone.is_empty() {
                     continue;
                 }
                 let other = j_convex
-                    .then(|| frames[j].d_at_least(&front_t, 0.0))
+                    .then(|| behind(j, t, &front_t))
                     .filter(|z| !z.is_empty());
                 for b in &bs[i] {
                     let mine = in_band(f, b, &zone);

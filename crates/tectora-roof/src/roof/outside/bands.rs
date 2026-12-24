@@ -38,7 +38,8 @@ struct End<'a> {
     frames: &'a [Frame],
     bs: &'a [Vec<Band>],
     /// The walls whose planes lie over the band in front of its wall: its
-    /// own and the neighbour's round its other end; none where the wall's own
+    /// own, the neighbour's round its other end and those that caught that one
+    /// up (`go_on_round`); none where the wall's own
     /// plane is no roof.
     over: Vec<usize>,
     /// Whether the wall's own plane is no roof (`passed_walls`): its band is
@@ -134,7 +135,7 @@ pub(super) fn carry_cells(
     groups: &[Group],
     w: &Roof,
     runs: &[usize],
-    passed: &[bool],
+    (passed, caught): (&[bool], &[Vec<usize>]),
     outside: &mut [Cell],
     doubt: Doubt,
 ) -> Result<Vec<Cell>, RoofError> {
@@ -159,6 +160,7 @@ pub(super) fn carry_cells(
             over.push(i);
             over.extend(convex(&groups[h], g).then_some(h));
             over.extend((convex(g, &groups[k]) && k != h).then_some(k));
+            over.extend(&caught[i]);
         }
         for at_end in [false, true] {
             if (at_end && convex(g, &groups[k])) || (!at_end && convex(&groups[h], g)) {

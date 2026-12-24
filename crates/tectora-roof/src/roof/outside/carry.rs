@@ -158,14 +158,20 @@ pub(super) fn built_round(
     for (b, p) in by_faces.iter_mut().zip(&passed.walls) {
         *b |= p;
     }
-    let mut cs = cells(groups, &runs, &by_faces, &passed);
+    let mut cs = cells(groups, &runs, &by_faces, &passed, &|_, _| None);
+    let rounds = caught_up(groups, w, &cs)?;
+    if !rounds.is_empty() {
+        let ends = |i, t| ends_at(&rounds, i, t);
+        cs = cells(groups, &runs, &by_faces, &passed, &ends);
+    }
+    let caught = go_on_round(groups, &runs, &rounds, &mut cs);
     cs.extend(gables);
     cs.extend(passed.cells);
     let over = match closes_or_touches(groups) {
         true => over_walls_roof(groups, w, &mut cs)?,
         false => Vec::new(),
     };
-    let bands = carry_cells(groups, w, &runs, &passed.walls, &mut cs, doubt)?;
+    let bands = carry_cells(groups, w, &runs, (&passed.walls, &caught), &mut cs, doubt)?;
     cs.extend(bands);
     cs.extend(over);
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
