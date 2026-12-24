@@ -6,7 +6,7 @@
 //! where one metre up the slope is cos 40 in plan, so every plan here is a
 //! rectangle written down by hand.
 
-use tectora_core::calc::{Engine, generate_project_with};
+use tectora_core::calc::{Engine, current_engine, generate_project_with};
 use tectora_core::check::WarningKind;
 use tectora_core::commands::{self, RestoredObjects};
 use tectora_core::edit::carry::carry;
@@ -19,6 +19,8 @@ use tectora_core::edit::{check_object_write, plain_edge};
 use tectora_core::geom::Point2;
 use tectora_core::model::{Chimney, Project, RoofPart, RoofWindow};
 use tectora_core::tower::Tower;
+
+mod support;
 
 const KINDS: [ItemKind; 4] = [
     ItemKind::Chimney,
@@ -860,6 +862,13 @@ fn stands_as_before(p: &Project, q: &Project, k: usize, pairs: &[(ItemRef, ItemR
 /// A dormer moved, nudged up the slope or turned takes what lies on its own
 /// roof along, so its own chimney does not refuse the edit; what stands on
 /// the house's roof stays.
+///
+/// Half a metre up the slope the dormer's eave at 4 m lies under the house's
+/// roof (`3 + 1.5·tan 40 = 4.26`), so its own roof starts where it comes out:
+/// at `y = 2` 0.678 m from its side, and the chimney from 0.4 to 0.8 m there
+/// stands half on the house's roof. The own core refuses that: of the
+/// chimney's 0.16 m² a triangle of `0.278 x 0.331 / 2 = 0.046` is off the
+/// dormer. The port leaves that dormer out, so there is nothing to stand on.
 #[test]
 fn a_dormer_takes_the_objects_on_its_own_roof_along() {
     let p = furnished();
@@ -885,7 +894,15 @@ fn a_dormer_takes_the_objects_on_its_own_roof_along() {
         let mut q = p.clone();
         transform_items(&mut q, &[item(ItemKind::Dormer, 0)], map, 0).unwrap();
         assert_eq!(carry(&p, &mut q, &[(0, 0)], &[]), ON_THE_DORMER, "{map:?}");
-        assert_eq!(refusal(Some(&p), &q), None, "{map:?}");
+        let under_the_house = matches!(map, PlanMap::Move { dy: 0.5, .. });
+        let off = under_the_house && current_engine() == Engine::Own;
+        let why = "objects_overlap: chimney 1 would lie on dormer 0 (0.114 m²); \
+                   delete or move one of them first";
+        assert_eq!(
+            refusal(Some(&p), &q).as_deref(),
+            off.then_some(why),
+            "{map:?}"
+        );
         assert_eq!(q.chimneys[0], p.chimneys[0]);
         stands_as_before(&p, &q, 0, &same);
     }
@@ -1252,4 +1269,160 @@ fn many_dormers_with_their_own_chimneys_get_their_roof() {
         assert!(by_pair < 10, "{engine:?}: {few} for 100, {many} for 300");
         assert!(many < LIMIT / 100, "{engine:?}: {many}");
     }
+}
+
+/// Every test of this file once more by the port.
+#[test]
+fn every_one_by_the_port() {
+    support::every_one_by_the_port(&[
+        (
+            "every_two_kinds_are_refused_in_either_order",
+            every_two_kinds_are_refused_in_either_order,
+        ),
+        (
+            "objects_that_touch_or_overlap_by_4_mm_pass_and_by_6_mm_do_not",
+            objects_that_touch_or_overlap_by_4_mm_pass_and_by_6_mm_do_not,
+        ),
+        (
+            "a_strip_round_a_corner_is_as_wide_as_it_is_not_as_long",
+            a_strip_round_a_corner_is_as_wide_as_it_is_not_as_long,
+        ),
+        (
+            "an_overlap_the_job_has_may_shrink_and_not_grow",
+            an_overlap_the_job_has_may_shrink_and_not_grow,
+        ),
+        (
+            "a_building_moves_with_its_overlap_and_is_not_copied_with_it",
+            a_building_moves_with_its_overlap_and_is_not_copied_with_it,
+        ),
+        (
+            "a_flatter_wall_that_pushes_one_window_into_another_is_refused",
+            a_flatter_wall_that_pushes_one_window_into_another_is_refused,
+        ),
+        (
+            "undo_back_to_an_overlap_is_not_refused",
+            undo_back_to_an_overlap_is_not_refused,
+        ),
+        (
+            "undo_of_a_building_edit_with_a_stored_overlap_is_not_refused",
+            undo_of_a_building_edit_with_a_stored_overlap_is_not_refused,
+        ),
+        (
+            "a_saved_job_with_an_overlap_is_calculated_with_a_warning_naming_both",
+            a_saved_job_with_an_overlap_is_calculated_with_a_warning_naming_both,
+        ),
+        (
+            "the_warning_counts_the_pairs_and_names_the_first",
+            the_warning_counts_the_pairs_and_names_the_first,
+        ),
+        (
+            "the_editor_is_told_both_objects",
+            the_editor_is_told_both_objects,
+        ),
+        (
+            "a_tower_set_into_another_is_refused_before_it_is_stored",
+            a_tower_set_into_another_is_refused_before_it_is_stored,
+        ),
+        (
+            "an_object_of_the_host_roof_may_not_reach_into_a_dormer",
+            an_object_of_the_host_roof_may_not_reach_into_a_dormer,
+        ),
+        (
+            "an_object_on_the_dormers_own_roof_is_no_overlap",
+            an_object_on_the_dormers_own_roof_is_no_overlap,
+        ),
+        (
+            "a_job_with_a_tower_in_a_dormer_is_warned",
+            a_job_with_a_tower_in_a_dormer_is_warned,
+        ),
+        (
+            "two_dormers_in_one_place_are_left_as_they_were",
+            two_dormers_in_one_place_are_left_as_they_were,
+        ),
+        (
+            "objects_without_a_plan_claim_no_place",
+            objects_without_a_plan_claim_no_place,
+        ),
+        (
+            "hundreds_of_objects_are_judged_in_few_steps",
+            hundreds_of_objects_are_judged_in_few_steps,
+        ),
+        (
+            "a_stored_overlap_keeps_the_roof_edits_are_measured_on",
+            a_stored_overlap_keeps_the_roof_edits_are_measured_on,
+        ),
+        (
+            "a_new_dormer_is_judged_alone_in_a_job_with_another_overlap",
+            a_new_dormer_is_judged_alone_in_a_job_with_another_overlap,
+        ),
+        (
+            "towers_are_judged_as_they_are_drawn",
+            towers_are_judged_as_they_are_drawn,
+        ),
+        (
+            "how_deep_two_objects_overlap_does_not_depend_on_the_direction",
+            how_deep_two_objects_overlap_does_not_depend_on_the_direction,
+        ),
+        (
+            "a_building_turns_with_its_allowed_overlap_by_any_angle",
+            a_building_turns_with_its_allowed_overlap_by_any_angle,
+        ),
+        (
+            "every_dormer_is_asked_for_the_warning",
+            every_dormer_is_asked_for_the_warning,
+        ),
+        (
+            "undo_puts_nothing_on_what_came_since",
+            undo_puts_nothing_on_what_came_since,
+        ),
+        (
+            "a_dormer_takes_the_objects_on_its_own_roof_along",
+            a_dormer_takes_the_objects_on_its_own_roof_along,
+        ),
+        (
+            "what_a_turned_dormer_carries_is_turned_by_the_same_angle",
+            what_a_turned_dormer_carries_is_turned_by_the_same_angle,
+        ),
+        (
+            "many_small_turns_of_a_dormer_leave_its_objects_in_their_place",
+            many_small_turns_of_a_dormer_leave_its_objects_in_their_place,
+        ),
+        (
+            "a_copied_dormer_has_its_own_objects",
+            a_copied_dormer_has_its_own_objects,
+        ),
+        (
+            "a_carried_chimney_keeps_its_height_above_the_dormer",
+            a_carried_chimney_keeps_its_height_above_the_dormer,
+        ),
+        (
+            "a_dormer_carries_nothing_twice_nor_without_a_move",
+            a_dormer_carries_nothing_twice_nor_without_a_move,
+        ),
+        (
+            "a_dormer_placed_by_its_distances_takes_its_objects_along",
+            a_dormer_placed_by_its_distances_takes_its_objects_along,
+        ),
+        (
+            "the_carry_command_answers_with_the_job_and_the_items",
+            the_carry_command_answers_with_the_job_and_the_items,
+        ),
+        (
+            "a_dormer_edit_is_judged_with_what_it_carries",
+            a_dormer_edit_is_judged_with_what_it_carries,
+        ),
+        (
+            "small_edits_do_not_push_two_objects_into_each_other",
+            small_edits_do_not_push_two_objects_into_each_other,
+        ),
+        ("a_stored_pair_goes_no_deeper", a_stored_pair_goes_no_deeper),
+        (
+            "a_building_edited_many_times_keeps_its_pairs",
+            a_building_edited_many_times_keeps_its_pairs,
+        ),
+        (
+            "many_dormers_with_their_own_chimneys_get_their_roof",
+            many_dormers_with_their_own_chimneys_get_their_roof,
+        ),
+    ]);
 }
