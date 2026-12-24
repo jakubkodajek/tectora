@@ -137,8 +137,8 @@ fn level_in_line(walls: &mut [Wall]) {
 /// decided there as of equal heights, not by the last digits (MODEL-008). They are
 /// the eave of a wall and the height at which the plane of a wall standing farther
 /// out arrives on its line, the eaves of two walls, and their wall tops (where the
-/// planes pass the wall lines). From the lowest eave up, each with the
-/// eaves level with it, onto those below, as an eave that is moved moves its top
+/// planes pass the wall lines, [`level_tops`]). From the lowest eave up, each with
+/// the eaves level with it, onto those below, as an eave that is moved moves its top
 /// and where its plane arrives; none by more than `SURFACE_EPS`.
 fn level_ties(walls: &mut [Wall]) {
     let mut eaves: Vec<(usize, V2)> = (walls.iter().enumerate())
@@ -147,12 +147,17 @@ fn level_ties(walls: &mut [Wall]) {
         .collect();
     let eave = |w: &Wall| w.profile.first_knot().unwrap_or(f64::NAN);
     let top = |w: &Wall| Some(w.profile.delayed(w.overhang)?.1);
-    eaves.sort_by(|x, y| eave(&walls[x.0]).total_cmp(&eave(&walls[y.0])));
+    let key = |i: usize| (eave(&walls[i]), top(&walls[i]).unwrap_or(f64::NAN));
+    eaves.sort_by(|x, y| {
+        let (x, y) = (key(x.0), key(y.0));
+        x.0.total_cmp(&y.0).then(x.1.total_cmp(&y.1))
+    });
     let drawn: Vec<f64> = eaves.iter().map(|&(i, _)| eave(&walls[i])).collect();
+    let runs = eaves_in_line(walls, |_, _| true);
     for (k, &(j, v)) in eaves.iter().enumerate() {
         crate::work::tick(eaves.len());
         let onto = &walls[j];
-        let (own, own_top) = (eave(onto), top(onto));
+        let own = eave(onto);
         let near = |z: &f64| (z - own).abs().max((z - drawn[k]).abs()) <= SURFACE_EPS;
         let arrives = |&(i, u): &(usize, V2)| {
             let from = &walls[i];
@@ -161,15 +166,20 @@ fn level_ties(walls: &mut [Wall]) {
                 .then(|| from.profile.delayed(ahead))?
                 .map(|x| x.1)
         };
-        // Where this eave would be with its top on that of a wall below.
-        let one_top = |&(i, _): &(usize, V2)| Some(own + (top(&walls[i])? - own_top?));
-        let below = || eaves[..k].iter();
         let from_own = |x: &f64, y: &f64| (x - own).abs().total_cmp(&(y - own).abs());
-        let eaves_below = below().map(|&(i, _)| eave(&walls[i]));
+        let eaves_below = eaves[..k].iter().map(|&(i, _)| eave(&walls[i]));
         let level = eaves_below.clone().any(|z| same_height(z, own));
         let there = (eaves_below.filter(|_| !level).find(near))
             .or_else(|| (eaves.iter().filter_map(arrives).filter(near)).min_by(from_own))
-            .or_else(|| below().filter(|_| !level).filter_map(one_top).find(near));
+            .or_else(|| {
+                // Where this eave would be with its top on the one of its group.
+                let own_top = top(onto).filter(|_| !level)?;
+                let tops = eaves.iter().map(|&(i, _)| (i, top(&walls[i])));
+                level_tops(tops.collect(), &runs, j)
+                    .into_iter()
+                    .map(|z| own + (z - own_top))
+                    .find(near)
+            });
         let Some(there) = there.filter(|&z| !same_height(z, own)) else {
             continue;
         };
@@ -179,6 +189,31 @@ fn level_ties(walls: &mut [Wall]) {
             }
         }
     }
+}
+
+/// Where the top of the wall `j` goes of the wall `tops`, by [`on_one_height`]: on
+/// the lowest top of its group in the building, the walls side by side in line
+/// (`runs`) on one height before; else on that of its group in its line.
+fn level_tops(tops: Vec<(usize, Option<f64>)>, runs: &[Vec<usize>], j: usize) -> Vec<f64> {
+    let mut tops: Vec<(usize, f64)> = (tops.into_iter())
+        .filter_map(|(i, z)| Some((i, z?)))
+        .collect();
+    crate::work::tick(tops.len());
+    let mut own = Vec::new();
+    for run in runs.iter().map(Some).chain([None]) {
+        let of: Vec<usize> = (0..tops.len())
+            .filter(|&k| run.is_none_or(|run| run.contains(&tops[k].0)))
+            .collect();
+        let heights: Vec<f64> = of.iter().map(|&k| tops[k].1).collect();
+        for (k, z) in of.into_iter().zip(on_one_height(&heights)) {
+            tops[k].1 = z;
+            if tops[k].0 == j {
+                own.push(z);
+            }
+        }
+    }
+    own.reverse();
+    own
 }
 
 /// The runs of eave walls side by side in one line of which each and the next

@@ -425,7 +425,11 @@ differ, there are two cases.
   (decided 2026-12-24, math review own-core-94, MATH-004: until then a sweep had
   the step from 0.1 µm below the tie on and the definition from 1 µm, and a house
   `8 x 5` with 20 degrees from 3 beside 35 that come in there jumped between
-  65.423464 and 68.899294 m² where nothing was said). This is the case of a plane
+  65.423464 and 68.899294 m² where nothing was said). With hips too: on a `12 x 8`
+  m house of 40 degrees with 25 on the second half of its south side, 142.614633 m²
+  on the tie and 147.363582 from 1.0 um below it, the definition's roof was refused
+  from 1.0 to 1.4 um below, for a crack of 2.7 um at the corner of the two wall
+  lines, and the sweep gave the tie's (math review own-core-96, MATH-005). This is the case of a plane
   that comes in over its overhang at the height where another starts: on
   the house `[0, 10] x [0, 8]` of mixed roof 3/21/323 the wall of 1 m
   without overhang starts at 3.506 with 30 degrees and the one of 9 m comes
@@ -454,7 +458,13 @@ differ, there are two cases.
   2026-12-24, math review own-core-92, MATH-004).
   Walls side by side in line are at one height there with the lowest of
   them: from the lowest up, each group is what lies within `SURFACE_EPS` of its
-  lowest, so that neither small steps add up nor the hand of the plan decides.
+  lowest, so that neither small steps add up nor the hand of the plan decides. It is
+  the height on the wall line that is asked, not the eave: planes of 50, 20 and 45
+  degrees at 3, 0.7 um above and 1.4 um above have the first two at one height, and a
+  `9 x 5` house 68.035174 m² with overhangs of 0, 0.3 and 0.8, 68.408761 with 0.8, 0.3
+  and 0 (decided 2026-12-24, math review own-core-96, MATH-004: taken by the eaves from
+  the lowest up, the 20 degrees had gone with the 45 in the first of the two,
+  63.812261).
 
 Eaves of walls side by side in one line with one overhang are level where they
 lie no more than `DRAWN_EPS` above the lowest eave of their group, and lie on
@@ -491,8 +501,8 @@ notice begins just beyond, where the other roof does (decided 2026-12-24, math
 review own-core-93, MATH-004: between a nanometre and a micrometre the roof had
 been the other one, 15.45 m² more, and nothing was said).
 Eaves anywhere in a building within `SURFACE_EPS` of each other, and wall tops
-(where the planes pass the wall lines), are ties too and go on the height of the
-lowest-starting wall of them: a plate at 45 degrees whose wall tops were
+(where the planes pass the wall lines), are ties too, each kind in groups from its
+lowest height up as walls in line are, those in line first: a plate at 45 degrees whose wall tops were
 1 to 3 nm or 0.1 um apart step by step was refused by a failed self-check, and has
 the 110.308658 m² of tops on one height since, for steps up to 0.3 um on its eight
 walls (decided 2026-12-24, math review own-core-95, MATH-002; no figure of the

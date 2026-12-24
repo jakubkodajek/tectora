@@ -1841,3 +1841,112 @@ fn a_tie_on_the_wall_line_holds_within_a_micrometre_on_either_side() {
     near("both, below".into(), &two(-1.1e-6, 0.5), 68.899294 + strip);
     near("3/21/323, below".into(), &mixed_323(-1.1e-6), 143.204692);
 }
+
+/// Asserts that `roof` has the area `want` to 1e-5 m² from every start, as drawn,
+/// turned and mirrored.
+fn area_in_every_pose(name: &str, drawn: &[Wall], want: f64) {
+    let (s, c) = 37f64.to_radians().sin_cos();
+    let at = |p: V2| V2::new(c * p.x - s * p.y + 3.7, s * p.x + c * p.y - 2.1);
+    let turned = |w: &Wall| {
+        let mut x = w.clone();
+        (x.a, x.b) = (at(w.a), at(w.b));
+        x
+    };
+    let turned: Vec<Wall> = drawn.iter().map(turned).collect();
+    for (pose, w) in [
+        ("drawn", drawn.to_vec()),
+        ("mirrored", mirrored(drawn)),
+        ("turned", turned.clone()),
+        ("turned and mirrored", mirrored(&turned)),
+    ] {
+        for k in 0..w.len() {
+            let mut w = w.clone();
+            w.rotate_left(k);
+            match tectora_roof::roof(&w) {
+                Ok(r) => assert!(
+                    (r.area() - want).abs() < 1e-5,
+                    "{name}, {pose}, start {k}: {} want {want}",
+                    r.area()
+                ),
+                Err(e) => panic!("{name}, {pose}, start {k}: {e:?}"),
+            }
+        }
+    }
+}
+
+/// MODEL-008: with hips the tie begins at `SURFACE_EPS` as with gables, whichever
+/// construction answers (math review own-core-96, MATH-005). A house `12 x 8` of 40
+/// degrees from 3 over half a metre whose south side has 25 degrees from `x = 6`
+/// on, its plane `off` from the other's height on the wall line. On the tie the 25
+/// degrees go on over the first half, 142.614633 m² by hand: the strip in front
+/// of the wall line of each its own, behind it the lowest of the 25 degrees and the
+/// three hips. Below it each keeps its own half beside a step on `x = 6`,
+/// 147.363582; above it the 25 degrees are caught up micrometres behind the line
+/// and go on there as on the tie. From 1.0 to 1.4 um below the tie the
+/// definition's roof failed on a crack of 2.7 um at the corner where the two
+/// wall lines meet, and the sweep's roof of the tie was given, 142.614625.
+#[test]
+fn a_tie_with_hips_begins_at_a_micrometre_on_either_side() {
+    let hips = |off: f64| {
+        house(&[
+            (0.0, 0.0, 3.0, 40.0, 0.5),
+            (
+                6.0,
+                0.0,
+                3.0 + 0.5 * (tan(40.0) - tan(25.0)) + off,
+                25.0,
+                0.5,
+            ),
+            (12.0, 0.0, 3.0, 40.0, 0.5),
+            (12.0, 8.0, 3.0, 40.0, 0.5),
+            (0.0, 8.0, 3.0, 40.0, 0.5),
+        ])
+    };
+    for off in [-1.5e-6, -1.3e-6, -1.1e-6] {
+        area_in_every_pose(&format!("hips {off}"), &hips(off), 147.363582);
+        assert!(roof_with(&hips(off), Path::Direct).is_ok(), "{off}");
+    }
+    for off in [-0.9e-6, 0.0, 0.9e-6, 1.1e-6, 1.3e-6, 1.5e-6] {
+        area_in_every_pose(&format!("hips {off}"), &hips(off), 142.614633);
+    }
+}
+
+/// MODEL-008: heights on the wall line are grouped from the lowest up, whatever the
+/// overhangs and so the eaves (math review own-core-96, MATH-004). A house `9 x 5`
+/// whose south side is three walls of 3 m, 50, 20 and 45 degrees, their planes on
+/// the wall line at 3, 0.7 um above and 1.4 um above. The first two are at one
+/// height, where the 20 degrees go on over both, and the third has its own plane
+/// beside a step on `x = 6`: by hand 68.035174 m² with the overhangs 0, 0.3 and
+/// 0.8 and 68.408761 with 0.8, 0.3 and 0. Asked by the eaves from the lowest up,
+/// the 20 degrees came up to the 45 degrees first and went on over all three,
+/// 63.812261 with the one order of the overhangs and not with the other.
+#[test]
+fn heights_on_the_wall_line_are_grouped_from_the_lowest_up_whatever_the_eaves() {
+    let three = |over: [f64; 3], tops: [f64; 3]| {
+        let at = |k: usize, pitch: f64| {
+            let z = 3.0 + tops[k] - over[k] * tan(pitch);
+            (3.0 * k as f64, 0.0, z, pitch, over[k])
+        };
+        house(&[
+            at(0, 50.0),
+            at(1, 20.0),
+            at(2, 45.0),
+            (9.0, 0.0, 3.4, 45.0, 0.3),
+            (9.0, 5.0, 3.4, 45.0, 0.3),
+            (0.0, 5.0, 3.4, 45.0, 0.3),
+        ])
+    };
+    for tops in [[0.0, 0.7e-6, 1.4e-6], [0.0, 0.0, 1.4e-6]] {
+        let named = |over: &str| format!("{over}, tops {tops:?}");
+        area_in_every_pose(
+            &named("0, 0.3, 0.8"),
+            &three([0.0, 0.3, 0.8], tops),
+            68.035174,
+        );
+        area_in_every_pose(
+            &named("0.8, 0.3, 0"),
+            &three([0.8, 0.3, 0.0], tops),
+            68.408761,
+        );
+    }
+}
