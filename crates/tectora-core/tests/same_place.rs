@@ -750,3 +750,49 @@ fn a_building_turns_with_its_allowed_overlap_by_any_angle() {
     }
     assert!(on_each_other(Some(&jobs[3]), &p));
 }
+
+/// The dormer of [`with_dormer`] `n` times, one every 6 m along a longer
+/// house.
+fn dormers_in_a_row(n: usize) -> Project {
+    let mut p = with_dormer(0.3);
+    let one = p.dormers.remove(0);
+    for k in [1, 2] {
+        p.parts[0].edges[k].start.x = 6.0 * n as f64 + 2.0;
+    }
+    for k in 0..n {
+        let mut d = one.clone();
+        let dx = 6.0 * k as f64 - 2.0;
+        for e in &mut d.edges {
+            e.start.x += dx;
+        }
+        d.end.x += dx;
+        p.dormers.push(d);
+    }
+    p
+}
+
+/// The warning counts the overlaps the edit rule refuses, however many
+/// dormers the job has and however many chimneys only stand under an eave.
+#[test]
+fn every_dormer_is_asked_for_the_warning() {
+    // Dormer `k` stands at x = 2 + 6 k .. 4 + 6 k. Behind the front strip:
+    // across the cheek, or beside it under the overhang.
+    let over = |k: usize| block(3.7 + 6.0 * k as f64, 1.4, 0.5, 0.5);
+    let under = |k: usize| block(4.02 + 6.0 * k as f64, 1.4, 0.5, 0.5);
+    for harmless in [0, 4, 6] {
+        let mut p = dormers_in_a_row(6);
+        p.chimneys = (0..6)
+            .map(|k| if k < harmless { under(k) } else { over(k) })
+            .collect();
+        for engine in [Engine::Port, Engine::Own] {
+            let geos = generate_project_with(&p, engine);
+            let said: Vec<_> = (geos[0].warnings.iter())
+                .filter(|w| w.kind == WarningKind::ObjectsOverlap)
+                .map(|w| (w.value as usize, w.objects[0].index, w.objects[1].index))
+                .collect();
+            let want = [(6 - harmless, harmless, harmless)];
+            assert_eq!(said, want[..usize::from(harmless < 6)], "{engine:?}");
+        }
+        assert_eq!(on_each_other(None, &p), harmless < 6);
+    }
+}

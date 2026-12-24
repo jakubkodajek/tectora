@@ -6,7 +6,7 @@
 use std::cell::OnceCell;
 
 use super::objects::nearest_part;
-use super::same_place::{Places, dormer_of, dormer_union, wide};
+use super::same_place::{Places, behind_front, dormer_of, dormer_union, wide};
 use super::*;
 use crate::edit::transform::{ItemKind, ItemRef};
 
@@ -14,10 +14,10 @@ use crate::edit::transform::{ItemKind, ItemRef};
 /// asked, m.
 const DORMER_STRIP: f64 = 0.25;
 
-/// How many objects behind the fronts of the dormers are judged on the roof
-/// of the dormer alone, which is a calculation of its own: beyond it a job
-/// with hundreds of them would take as many times as long.
-const DORMERS_ASKED: usize = 4;
+/// How far beside its walls a dormer is asked for an object, m: farther out
+/// there is only its overhang, which claims no place. Its walls and its roof
+/// are the same but for the rounding of the calculation, in centimetres.
+const ASKED_ASIDE: f64 = 0.05;
 
 /// The plan of an object with its box.
 struct PlanShape {
@@ -227,13 +227,14 @@ impl<'a> OnDormers<'a> {
     /// shaft its roof meets anywhere in plan is a pair (audit r22 UX-2102; a
     /// warning for a stored job, owner decision 2026-11-30), once per shaft;
     /// so is another object there where the edit rule says so
-    /// ([`Places::shared`]).
+    /// ([`Places::shared`]). That is a calculation for each dormer asked,
+    /// counted like every other (`INP-004`), so only those an object stands
+    /// within the walls of are asked.
     fn behind_the_fronts(&self, objects: &[PlanShape], fronts: &[PlanShape], told: &mut Told) {
         if self.project.dormers.is_empty() || objects.is_empty() {
             return;
         }
         let places = Places::new(self.project, crate::calc::current_engine());
-        let mut asked = Vec::new();
         for (g, geo) in self.geos.iter().enumerate().take(told.0.len()) {
             let roofs: Vec<PlanShape> = super::same_place::dormer_plans(std::slice::from_ref(geo))
                 .iter()
@@ -252,24 +253,20 @@ impl<'a> OnDormers<'a> {
                     }
                     continue;
                 }
-                // Told by the front wall already, or the dormer's own.
-                let Some(d) = met.find(|d| {
+                let mut asked: Vec<ItemRef> = Vec::new();
+                for d in met {
+                    // A dormer has several faces, and one told by its front
+                    // wall already is not told twice.
                     let front = fronts.iter().find(|f| f.of == d.of);
-                    front.is_some_and(|f| !a.meets(f))
-                }) else {
-                    continue;
-                };
-                if self.carry(a) {
-                    continue;
-                }
-                if !asked.contains(&d.of) {
-                    if asked.len() == DORMERS_ASKED {
+                    if asked.contains(&d.of) || front.is_none_or(|f| a.meets(f)) {
                         continue;
                     }
                     asked.push(d.of);
-                }
-                if places.shared(a.of, d.of).is_some() {
-                    told.add(g, a.of, d.of);
+                    let within = (self.project.dormers.get(d.of.index))
+                        .is_some_and(|d| behind_front(d, &a.plan, ASKED_ASIDE));
+                    if within && !self.carry(a) && places.shared(a.of, d.of).is_some() {
+                        told.add(g, a.of, d.of);
+                    }
                 }
             }
         }

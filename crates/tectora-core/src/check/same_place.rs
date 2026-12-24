@@ -186,7 +186,7 @@ impl<'a> Places<'a> {
     /// unless it lies on the dormer's own roof.
     fn in_dormer(&self, item: ItemRef, k: usize, eps: f64) -> Option<Shared> {
         let own = self.plan(item)?;
-        if !behind_front(self.p.dormers.get(k)?, &own) {
+        if !behind_front(self.p.dormers.get(k)?, &own, DORMER_ASIDE) {
             return None;
         }
         let d = self.dormer(k);
@@ -332,10 +332,10 @@ fn wider(m: &MultiPolygon<f64>, eps: f64) -> Option<Shared> {
     (surely || !clip::narrowed(m, eps / 2.0).0.is_empty()).then_some(both)
 }
 
-/// Whether `m` can meet dormer `d`: a dormer whose walls all run one way is
-/// as wide as they are, however far it runs back. Asked before its roof is
+/// Whether `m` can meet dormer `d`, up to `aside` m beside it: a dormer whose
+/// walls all run one way is as wide as they are, however far it runs back. Asked before its roof is
 /// worked out, which is a calculation.
-fn behind_front(d: &Dormer, m: &MultiPolygon<f64>) -> bool {
+pub(super) fn behind_front(d: &Dormer, m: &MultiPolygon<f64>, aside: f64) -> bool {
     let mut walls: Vec<Point2> = d.edges.iter().map(|e| e.start).collect();
     walls.push(d.end);
     let runs: Vec<(Point2, f64)> = (walls.windows(2))
@@ -363,7 +363,7 @@ fn behind_front(d: &Dormer, m: &MultiPolygon<f64>) -> bool {
     let wall = span(&mut walls.iter().map(|q| along(q.x, q.y)));
     let corners = (m.0.iter()).flat_map(|p| p.exterior().0.iter());
     let item = span(&mut corners.map(|c| along(c.x, c.y)));
-    item.0 < wall.1 + DORMER_ASIDE && wall.0 - DORMER_ASIDE < item.1
+    item.0 < wall.1 + aside && wall.0 - aside < item.1
 }
 
 /// Whether the middle of the four corners of `window` lies on `roof`.
