@@ -635,30 +635,37 @@ fn rooms_whose_eaves_are_level_as_drawn_meet_in_one_valley() {
     }
 }
 
-/// MODEL-002: whether the eaves at the shared corner are level is asked from
-/// each to the next. With one room's two walls there at 3.0 and 3.004 and the
-/// other room at 3.008 all are on 3.0: 71 / cos 35 as by hand above.
+/// MODEL-002: the eaves at the shared corner are level with the lowest of them.
+/// With one room's two walls there 4 mm apart and the other room 5 mm above the
+/// lower one all are on that: 71 / cos 35 as by hand above, whatever the digits of
+/// the heights say of the 5 mm (8.005 - 8 is more than 0.005 as binary numbers;
+/// math review own-core-90, MATH-004). With the other room 8 mm above it is not
+/// level with the lower wall, though 4 mm above the other one: it stays apart, and
+/// both rooms' walls say that a few millimetres decide.
 #[test]
-fn eaves_of_two_rooms_are_level_from_each_to_the_next() {
+fn eaves_of_two_rooms_are_level_with_the_lowest_at_the_corner() {
     for pose in 0..8 {
-        let mut p = job_of(&[posed(&bow(Point2::new(5., 5.)), pose)]);
-        let edges = &mut p.parts[0].edges;
-        let n = edges.len();
-        let shared = |at: Point2| at.x.abs() == 5.0 && at.y.abs() == 5.0;
-        let far = |at: Point2| at.x.abs().max(at.y.abs()) > 5.0;
-        let starts: Vec<Point2> = edges.iter().map(|e| e.start).collect();
-        for i in 0..n {
-            let (a, b) = (starts[i], starts[(i + 1) % n]);
-            edges[i].eave_height = match () {
-                () if far(a) || far(b) => 3.008,
-                () if shared(a) => 3.004,
-                () => 3.0,
-            };
+        for (low, up, level) in [(3.0, 0.005, true), (8.0, 0.005, true), (3.0, 0.008, false)] {
+            let mut p = job_of(&[posed(&bow(Point2::new(5., 5.)), pose)]);
+            let edges = &mut p.parts[0].edges;
+            let n = edges.len();
+            let shared = |at: Point2| at.x.abs() == 5.0 && at.y.abs() == 5.0;
+            let far = |at: Point2| at.x.abs().max(at.y.abs()) > 5.0;
+            let starts: Vec<Point2> = edges.iter().map(|e| e.start).collect();
+            for i in 0..n {
+                let (a, b) = (starts[i], starts[(i + 1) % n]);
+                edges[i].eave_height = match () {
+                    () if far(a) || far(b) => low + up,
+                    () if shared(a) => low + 0.004,
+                    () => low,
+                };
+            }
+            let geos = generate_project_with(&p, Engine::Own);
+            let area: f64 = geos[0].faces.iter().map(|f| f.area).sum();
+            let by_hand = 71.0 / 35f64.to_radians().cos();
+            let on_one = (area - by_hand).abs() < 1e-6;
+            assert_eq!(on_one, level, "pose {pose}, {low} and {up} more: {area}");
         }
-        let geos = super::generate_project(&p).unwrap();
-        let area: f64 = geos[0].faces.iter().map(|f| f.area).sum();
-        let by_hand = 71.0 / 35f64.to_radians().cos();
-        assert!((area - by_hand).abs() < 1e-6, "pose {pose}: {area}");
     }
 }
 

@@ -161,10 +161,10 @@ own, the two are joined as buildings are (`MODEL-018`), and the result is
 one building's roof under the walls as drawn. Two rooms of 5 x 5 m that
 meet at a corner, at 35 degrees with 0.5 m of overhang, have eave outlines
 of 6 x 6 m that share 1 x 1 m: 71 / cos 35 = 86.675 m2 and 44 m of eaves.
-Eaves of the two rooms at that corner no more than `DRAWN_EPS` from each to
-the next are level (3.0, 3.004 and 3.008 all three, as eaves in one line are,
-`MODEL-008`; math review own-core-87, MATH-005): they are put on the
-lowest of them, and the rooms meet in the valley of the one outline (decided
+Eaves of the two rooms at that corner no more than `DRAWN_EPS` above the lowest
+of them are level, in the groups of `MODEL-008` (3.0, 3.004 and 3.005 all three,
+3.008 not; math reviews own-core-87, MATH-005, and own-core-90, GAP-MATH-001):
+they are put on that one, and the rooms meet in the valley of the one outline (decided
 2026-12-23: 4 mm of eave height had given 87.285 m2, a shared square roofed
 twice and an overlap warning, where the corner drawn 7 mm open gave 86.7).
 Further apart they are eaves at two heights and each overhang runs on as far
@@ -363,10 +363,22 @@ differ, there are two cases.
   overhang of 1.5 reaches the house's 60 degree south wall at its eave
   4); the pose check and the five captured sets are unchanged.
 
-Eaves of walls side by side in one line with one overhang are level within
-`DRAWN_EPS`, from each to the next, and lie on the lowest of them; pitch
-breaks stay at their heights. So walls that then have one profile are one
-wall, and two with different pitches part at the step above. Further apart
+Eaves of walls side by side in one line with one overhang are level where they
+lie no more than `DRAWN_EPS` above the lowest eave of their group, and lie on
+that one; the groups are taken from the lowest eave of the line up, and pitch
+breaks stay at their heights. So no eave moves more than `DRAWN_EPS`, and ten
+walls each 4 mm above the last are five groups of two and not one eave (decided
+2026-12-24, math review own-core-90, GAP-MATH-001: they were level from each to
+the next, and all ten lay on the first). `DRAWN_EPS` is asked with `LEVEL_SLACK`,
+here and wherever two eaves are compared: 3.005 above 3, 3.015 above 3.01 and
+8.005 above 8 are level, though as binary numbers two of the three differ by
+more than 0.005 (MATH-004). Eaves of one line that stay less than 1 cm apart are
+told. Gate against the roofs before: no area of the 104,000 changed and none came
+in or was refused, 7 mixed roofs differ in the last digits (no line of the
+generated roofs has more than two eaves near each other).
+
+Walls that then have one profile are one wall, and two with different pitches
+part at the step above. Further apart
 the plane that starts lower and is steeper is caught up with by the flatter
 one a few millimetres above the eave, which goes on across both: the roof
 jumps there, and the notice `eave_height` of `MODEL-017` says so. By hand, a
@@ -468,6 +480,7 @@ DACAD's core joins walls in line before it compares their pitches
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_that_starts_on_a_line_at_the_height_another_arrives_is_caught_up_with_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_lower_roof_through_an_upright_wall_is_refused_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::eaves_in_line_within_drawn_eps_are_level_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::eaves_in_line_are_level_with_the_lowest_of_their_group_in_every_pose`
 
 ### MODEL-009 Everything that happens at one height is one event
 
@@ -742,6 +755,7 @@ Every geometric decision of the own core's kernel is made in
 | `FLAT_RISE`, `FLAT_GRADE` | 5e-3 m, 1e-2 | a line is horizontal for its name (`MODEL-010`): half the centimetre walls are drawn to, and below the grade of any line between two roof planes that are not nearly opposite |
 | `SEAM_EPS` | 1e-4 m | two faces on the two sides of an upright line are one plane (`MODEL-021`); heights and pitches come with four decimals |
 | `DRAWN_EPS` | 5e-3 m | an overhang reaches a facing eave line or the facing wall (`MODEL-002`); two parallel faces are one plane as drawn where a line between them is at stake, and the eave line of a wall without length passes the corner of the two eave lines beside it (`MODEL-021`); an eave is lower than another only by more than this (`MODEL-017`); an eave or an overhang typed to the centimetre is up to half of one off |
+| `LEVEL_SLACK` | 1e-9 m | what the last digits of two typed heights add to their difference, and far more: two eaves are level up to `DRAWN_EPS` and this (`MODEL-008`) |
 | `EXACT_EPS` | 1e-9 m | what is drawn exactly is where it is meant to this: more than the arithmetic of turning a drawing leaves, and from there on the kernel tells two directions apart (`PARALLEL_EPS`, `MODEL-026`) |
 | `GRID_EPS` | 1e-10 m | the products of the walls say that a drawing lies on a grid turned against its axes, to this times their length: what the arithmetic of moving or turning it leaves (`MODEL-026`) |
 | `CM_REACH` | √2 · `DRAWN_EPS` | how far rounding to centimetres moves a corner (`MODEL-026`) |
@@ -1547,7 +1561,8 @@ roofs, and the verge goes on above it over the lower roof. Where it has
 an overhang the two overhangs cross at the corner, and the wall still
 counts by the eaves alone (open: `MODEL-015`).
 
-An eave is lower than another only by more than `DRAWN_EPS`: an eave
+An eave is lower than another only by more than `DRAWN_EPS` (and `LEVEL_SLACK`,
+`MODEL-008`): an eave
 height typed to the centimetre, or taken from a plane carried on to where
 a wall was drawn, is millimetres off, and a roof that low under an
 overhang is not built. The two planes then meet as planes from eaves at

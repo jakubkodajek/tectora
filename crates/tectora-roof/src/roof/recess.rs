@@ -130,7 +130,6 @@ fn closed_by_level_sides(groups: &[Group], g: usize) -> bool {
         let o = &groups[k % m];
         o.profile.first_knot().filter(|_| o.eave_wall)
     };
-    let level = |a: f64, b: f64| (a - b).abs() <= DRAWN_EPS;
     recess_closed(groups, g)
         && matches!((eave(g + m - 1), eave(g + 1)), (Some(a), Some(b)) if level(a, b))
 }

@@ -7,7 +7,7 @@ use crate::geom::boxes::{apart, boxed, span};
 use crate::geom::poly::all_without;
 use crate::geom::poly::{Plane, Poly, Tag, area, clean, clip, common, triangles};
 use crate::predicates::POINT_EPS_SQ;
-use crate::predicates::{AREA_EPS, DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2};
+use crate::predicates::{AREA_EPS, DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2, level};
 use crate::roof::RoofError;
 
 use super::Building;
@@ -339,7 +339,7 @@ pub(super) fn near_level(pa: &Part, pb: &Part, below: f64) -> Vec<([usize; 2], f
 /// overhangs started to cross).
 pub(super) fn overhangs_meet(pa: &Part, fi: usize, pb: &Part, gi: usize) -> bool {
     let dormers = pa.above.is_some() && pb.above.is_some();
-    dormers || ((pa.eave[fi] - pb.eave[gi]).abs() <= DRAWN_EPS && crosses(pa, fi, pb, gi))
+    dormers || (level(pa.eave[fi], pb.eave[gi]) && crosses(pa, fi, pb, gi))
 }
 
 /// The face of the triangles `inner` lies within the face of `outer` in

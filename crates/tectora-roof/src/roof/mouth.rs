@@ -49,7 +49,7 @@ fn mouths(groups: &[Group]) -> Vec<Mouth> {
             };
             let lower = eave(wall)
                 .zip(eave(over[0]))
-                .is_some_and(|(low, high)| low < high - DRAWN_EPS);
+                .is_some_and(|(low, high)| lower(low, high));
             if lower
                 && !groups[wall].point
                 && groups[wall].overhang > POINT_EPS
@@ -98,7 +98,7 @@ fn under_the_mouth(groups: &[Group], roof: Roof, mouth: &Mouth) -> Result<Roof, 
     let higher: Vec<usize> = (mouth.over.iter())
         .filter(|&&k| {
             let o = &groups[k];
-            (o.profile.first_knot().filter(|_| o.eave_wall)).is_some_and(|z| z > low + DRAWN_EPS)
+            (o.profile.first_knot().filter(|_| o.eave_wall)).is_some_and(|z| lower(low, z))
         })
         .map(|&k| label(k))
         .collect();

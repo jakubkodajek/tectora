@@ -98,7 +98,7 @@ impl<'a> Grounds<'a> {
         let (Some(by), Some(own)) = (self.eave(u.by), self.eave(u.plane.0)) else {
             return (Vec::new(), vec![u.poly.clone()]);
         };
-        let higher = |z: f64| z > own + DRAWN_EPS;
+        let higher = |z: f64| lower(own, z);
         let mut may: Vec<Poly> = Vec::new();
         let mut rest = vec![u.poly.clone()];
         for x in &self.inside {

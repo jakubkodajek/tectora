@@ -228,7 +228,7 @@ pub(super) fn beside_planes(
             };
             if j != w
                 && turn < -PARALLEL_EPS
-                && eave_of(o).is_some_and(|z| z < g.level - DRAWN_EPS)
+                && eave_of(o).is_some_and(|z| crate::predicates::lower(z, g.level))
                 && let Some(&l) = below.lead.get(o.lead)
             {
                 lower.push(l);

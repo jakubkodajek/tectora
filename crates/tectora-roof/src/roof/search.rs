@@ -448,7 +448,8 @@ fn lower_through(groups: &[Group], roof: &Roof, k: usize) -> Vec<[(f64, f64); 2]
     let eave = |g: &Group| g.profile.first_knot().filter(|_| g.eave_wall);
     let lower = |f: &Face| {
         let own = groups.iter().find(|o| label(o) == f.wall).and_then(eave);
-        own.zip(eave(g)).is_some_and(|(z, own)| z < own - DRAWN_EPS)
+        own.zip(eave(g))
+            .is_some_and(|(z, own)| crate::predicates::lower(z, own))
     };
     let round = |f: &Face| {
         let (p, q) = (&groups[(k + m - 1) % m], &groups[(k + 1) % m]);

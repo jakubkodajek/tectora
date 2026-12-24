@@ -8290,6 +8290,86 @@ fn house_470_gives_one_answer_whatever_the_eave_of_its_back() {
     }
 }
 
+/// MODEL-008: an eave is level with the lowest of its group and with no other,
+/// so no eave moves more than 5 mm however many walls stand in the line (math
+/// review own-core-90, GAP-MATH-001, MATH-004). The south side of a 12 x 8 m
+/// house of 40 degrees with gables at its ends, its walls 40 degrees but for one
+/// of 25 whose eave is the highest: `steep` are the groups the others fall into,
+/// each its length in the eave line and its height, `flat` the height of the last
+/// one's group. 5 mm are 5 mm whatever the digits after them say: 3.005 - 3,
+/// 3.015 - 3.01 and 8.005 - 8 lie on both sides of it as binary numbers.
+///
+/// By hand, `s` the depth from the south eave line: the flat plane is level with
+/// a steep one of the height `h` at `s = (flat - h) / (tan 40 - tan 25)`, where
+/// that one ends and the flat one goes on across the whole side, to the north
+/// plane at `(9 tan 40 + 3 - flat) / (tan 40 + tan 25)`.
+#[test]
+fn eaves_in_line_are_level_with_the_lowest_of_their_group_in_every_pose() {
+    let (t, c) = (|d: f64| d.to_radians().tan(), |d: f64| d.to_radians().cos());
+    let apart = |steep: &[(f64, f64)], flat: f64| {
+        let top = (9.0 * t(40.0) + 3.0 - flat) / (t(40.0) + t(25.0));
+        let strips: f64 = (steep.iter())
+            .map(|(long, h)| long * (flat - h) / (t(40.0) - t(25.0)))
+            .sum();
+        13.0 * ((9.0 - top) / c(40.0) + top / c(25.0)) + strips * (1.0 / c(40.0) - 1.0 / c(25.0))
+    };
+    // Level walls part at a step: each rises to the north plane by itself.
+    let level = |flat: f64| {
+        let top = 9.0 * t(40.0) / (t(40.0) + t(25.0));
+        (117.0 - flat * top) / c(40.0) + flat * top / c(25.0)
+    };
+    let steps = |n: usize, by: f64| (0..n).map(|k| 3.0 + by * k as f64).collect::<Vec<_>>();
+    let cases = [
+        // Two groups of two; the first walls 3.5 and 3 m in the eave line.
+        (
+            vec![3.0, 3.005, 3.01, 3.015],
+            vec![2, 3],
+            apart(&[(6.5, 3.0)], 3.01),
+        ),
+        // 3.004 is level with 3 and 3.008 is not.
+        (
+            vec![3.0, 3.008, 3.004],
+            vec![1],
+            apart(&[(9.0, 3.0)], 3.008),
+        ),
+        // Five groups of two.
+        (
+            steps(10, 0.004),
+            vec![8, 9],
+            apart(
+                &[(2.9, 3.0), (2.4, 3.008), (2.4, 3.016), (2.4, 3.024)],
+                3.032,
+            ),
+        ),
+        (vec![3.0, 3.005], vec![1], level(6.5)),
+        (vec![3.01, 3.015], vec![1], level(6.5)),
+        (vec![8.0, 8.005], vec![1], level(6.5)),
+        (
+            vec![8.0, 8.005 + 1e-6],
+            vec![1],
+            apart(&[(6.5, 3.0)], 3.005001),
+        ),
+    ];
+    for (eaves, flat, area) in cases {
+        let n = eaves.len();
+        let low = eaves[0];
+        let mut pts: Vec<(f64, f64)> = (0..n).map(|k| (12.0 * k as f64 / n as f64, 0.0)).collect();
+        pts.extend([(12.0, 0.0), (12.0, 8.0), (0.0, 8.0)]);
+        let mut defs: Vec<(Profile, f64)> = (eaves.iter().enumerate())
+            .map(|(k, z)| (eave(if flat.contains(&k) { 25.0 } else { 40.0 }, *z), 0.5))
+            .collect();
+        defs.extend([(gable(), 0.5), (eave(40.0, low), 0.5), (gable(), 0.5)]);
+        for (pose, r, _, _) in every_pose_of(&pts, &defs) {
+            let r = r.unwrap_or_else(|e| panic!("{eaves:?}, {pose}: {e:?}"));
+            assert!(
+                (r.area() - area).abs() < 1e-5,
+                "{eaves:?}, {pose}: {}, by hand {area}",
+                r.area()
+            );
+        }
+    }
+}
+
 /// MODEL-008: walls in one line whose eaves are no more than 5 mm apart are
 /// level as drawn and lie on the lowest (math review own-core-87,
 /// GAP-MATH-001). A 12 x 8 m house of 40 degrees, eaves at 3 and 0.5 m of

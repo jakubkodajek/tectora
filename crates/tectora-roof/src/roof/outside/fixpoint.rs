@@ -23,7 +23,7 @@ pub(super) fn rule_1(cells: &[Cell], e: &[Vec<Poly>]) -> Result<Vec<Vec<Poly>>, 
         let mut pieces = c.pieces.clone();
         for (m, o) in cells.iter().enumerate() {
             if o.g == c.g
-                || o.over_e > c.e + DRAWN_EPS
+                || lower(c.e, o.over_e)
                 || e[m].is_empty()
                 || apart(&o.bbox, &c.bbox, POINT_EPS)
                 || one_as_drawn(&o.plane, &c.plane)

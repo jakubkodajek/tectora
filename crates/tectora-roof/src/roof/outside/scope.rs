@@ -61,13 +61,13 @@ fn beside(groups: &[Group], i: usize, j: usize) -> bool {
 }
 
 /// Whether every wall that carries a plane has its eave at one height, within
-/// `DRAWN_EPS` from each to the next: the roof is that of the eave outline
+/// `DRAWN_EPS` of the lowest: the roof is that of the eave outline
 /// (`MODEL-003`), which the sweeps build.
 pub(in crate::roof) fn one_eave_height(groups: &[Group]) -> bool {
     let eave = |g: &Group| g.profile.first_knot().unwrap_or(f64::NAN);
     let mut es: Vec<f64> = groups.iter().filter(|g| planed(g)).map(eave).collect();
     es.sort_by(f64::total_cmp);
-    !es.windows(2).any(|w| w[1] - w[0] > DRAWN_EPS)
+    es.iter().all(|z| level(es[0], *z))
 }
 
 /// Whether no eave of wall `i` is within `DRAWN_EPS` of one of wall `j`; a
@@ -81,7 +81,7 @@ fn eaves_apart(groups: &[Group], i: usize, j: usize) -> bool {
             .filter(move |&k| (k == g) == groups[g].eave_wall)
             .filter_map(|k| groups[k].profile.first_knot())
     };
-    eaves(i).all(|a| eaves(j).all(|b| (a - b).abs() > DRAWN_EPS))
+    eaves(i).all(|a| eaves(j).all(|b| !level(a, b)))
 }
 
 /// As [`out_of_scope`], for the walls by themselves and at their corners.
@@ -131,7 +131,7 @@ fn walls_out_of_scope(groups: &[Group]) -> Option<&'static str> {
                 if same_direction(a.u, b.u) || !planed(a) || !planed(b) {
                     return Some("gable at an inside corner or in line");
                 }
-                if (eave(a) - eave(b)).abs() <= DRAWN_EPS {
+                if level(eave(a), eave(b)) {
                     return Some("half-hip at an inside corner with its height at the eave");
                 }
                 if a.u.dot(b.u).abs() > SQUARE_EPS {
@@ -144,10 +144,7 @@ fn walls_out_of_scope(groups: &[Group]) -> Option<&'static str> {
             }
             continue;
         }
-        if !convex(a, b)
-            && (eave(a) - eave(b)).abs() <= DRAWN_EPS
-            && (top(a) - top(b)).abs() > SURFACE_EPS
-        {
+        if !convex(a, b) && level(eave(a), eave(b)) && (top(a) - top(b)).abs() > SURFACE_EPS {
             return Some("inside corner or joint with eaves level, planes apart");
         }
         // An outside corner sharper than a right angle: its Corner zone

@@ -28,7 +28,7 @@ use crate::geom::poly::{
 use crate::geom::sets;
 use crate::predicates::{
     AREA_EPS, BESIDE_EPS, DRAWN_EPS, LEVEL_ALONG, PARALLEL_EPS, POINT_EPS, SEAM_EPS, SQUARE_EPS,
-    SURFACE_EPS, V2, flat, same_direction, same_point, segment_distance, signed_area,
+    SURFACE_EPS, V2, flat, level, lower, same_direction, same_point, segment_distance, signed_area,
 };
 use crate::predicates::{BESIDE_EPS_SQ, BESIDE_EPS_X4, POINT_EPS_SQ, POINT_EPS_X4, POINT_EPS_X16};
 
@@ -152,7 +152,7 @@ pub(super) fn roof_direct(
     for ((_, _, _, _, x), oe) in &carried {
         for (_, t, e, _) in &below {
             crate::work::tick(t.len());
-            if *oe > e + DRAWN_EPS {
+            if lower(*e, *oe) {
                 continue;
             }
             let y = common(x, t);

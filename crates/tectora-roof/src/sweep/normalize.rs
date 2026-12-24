@@ -2,7 +2,7 @@
 //! go, folded sides close into a top line, touching corners split a loop.
 
 use crate::predicates::{
-    DRAWN_EPS, HEIGHT_EPS, POINT_EPS, V2, on_segment, opposite, same_direction, same_point,
+    DRAWN_EPS, HEIGHT_EPS, POINT_EPS, V2, lower, on_segment, opposite, same_direction, same_point,
     same_slope, signed_area,
 };
 use crate::predicates::{POINT_EPS_SQ, POINT_EPS_X4};
@@ -463,7 +463,7 @@ impl State {
             e.stands
                 && e.profile.slope_after(z) > 0.0
                 && e.profile.offset(z) < e.over - POINT_EPS
-                && eave(k).is_some_and(|at| at > highest + DRAWN_EPS)
+                && eave(k).is_some_and(|at| lower(highest, at))
                 && self.in_front(l, group, k, z)
         };
         let first = run.iter().position(|k| group.contains(k))?;
@@ -585,7 +585,7 @@ impl State {
         e.holds
             && e.profile.offset(z) < e.over - POINT_EPS
             && matches!((e.profile.first_knot(), w.profile.first_knot()),
-                (Some(own), Some(low)) if low < own - DRAWN_EPS)
+                (Some(own), Some(low)) if lower(low, own))
     }
 
     /// Puts a step between neighbours in line (MODEL-008).

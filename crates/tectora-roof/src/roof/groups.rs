@@ -106,26 +106,20 @@ pub(super) fn one_gable(walls: &[Wall]) -> Vec<Wall> {
     out
 }
 
-/// Puts the eaves of the walls `of` on one height where they are no more than
-/// `DRAWN_EPS` from each to the next: on the lowest of them.
-fn on_the_lowest(walls: &mut [Wall], of: &[usize]) {
-    let mut eaves: Vec<(f64, usize)> = (of.iter())
-        .filter_map(|&i| Some((walls[i].profile.first_knot()?, i)))
+/// Puts the eaves of the walls `of` that are level as drawn on the lowest of
+/// them.
+fn level_eaves(walls: &mut [Wall], of: &[usize]) {
+    let eaves: Vec<(usize, f64)> = (of.iter())
+        .filter_map(|&i| Some((i, walls[i].profile.first_knot()?)))
         .collect();
-    crate::work::tick(eaves.len());
-    eaves.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let (mut last, mut lowest) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
-    for (z, i) in eaves {
-        if z - last > DRAWN_EPS {
-            lowest = z;
-        }
-        last = z;
-        walls[i].profile = walls[i].profile.starting_at(lowest);
+    let heights: Vec<f64> = eaves.iter().map(|e| e.1).collect();
+    for ((i, _), z) in eaves.iter().zip(on_the_lowest(&heights)) {
+        walls[*i].profile = walls[*i].profile.starting_at(z);
     }
 }
 
 /// Puts the eaves of walls side by side in one line with one overhang on one
-/// height where they are level as drawn, within `DRAWN_EPS` (MODEL-008).
+/// height where they are level as drawn (MODEL-008).
 fn level_in_line(walls: &mut [Wall]) {
     let real: Vec<(usize, V2)> = (walls.iter().enumerate())
         .filter_map(|(i, w)| Some((i, (w.b - w.a).unit()?)))
@@ -149,7 +143,7 @@ fn level_in_line(walls: &mut [Wall]) {
     for k in (first + 1..=first + n).map(|k| k % n) {
         run.push(real[k].0);
         if !goes_on[k] {
-            on_the_lowest(walls, &run);
+            level_eaves(walls, &run);
             run.clear();
         }
     }
@@ -373,17 +367,17 @@ pub(super) fn stand_back(groups: &mut [Group], reach: u8) {
                 .fold(f64::INFINITY, f64::min)
         };
         let corner = |o: usize| if o == (k + 1) % m { g.b } else { g.a };
-        let lower = |o: usize| {
+        let runs_in = |o: usize| {
             let top = if groups[o].overhang <= POINT_EPS {
                 over(corner(o))
             } else {
                 level
             };
             top.is_finite()
-                && eave_of(&groups[o]).unwrap_or(lowest) < top - DRAWN_EPS
+                && lower(eave_of(&groups[o]).unwrap_or(lowest), top)
                 && !closed_without_an_eave(groups, o)
         };
-        let back = ends.iter().any(|(t, o)| *t < -PARALLEL_EPS && lower(*o));
+        let back = ends.iter().any(|(t, o)| *t < -PARALLEL_EPS && runs_in(*o));
         marks[k] = (level, back);
     }
     let met: Vec<bool> = marks.iter().map(|m| m.1).collect();
@@ -400,7 +394,7 @@ pub(super) fn stand_back(groups: &mut [Group], reach: u8) {
             [(turn(k), (k + m - 1) % m), (turn((k + 1) % m), (k + 1) % m)]
                 .iter()
                 .any(|(t, o)| {
-                    *t < -PARALLEL_EPS && eave_of(&groups[*o]).is_some_and(|e| e < z - DRAWN_EPS)
+                    *t < -PARALLEL_EPS && eave_of(&groups[*o]).is_some_and(|e| lower(e, z))
                 })
         })
         .collect();
@@ -432,7 +426,7 @@ pub(super) fn stand_back(groups: &mut [Group], reach: u8) {
         let (n, c) = (groups[k].u.left(), groups[k].u.left().dot(groups[k].a));
         [1, m - 1].iter().any(|&d| {
             let mut i = (k + d) % m;
-            let mut lower = false;
+            let mut below = false;
             while i != o {
                 let g = &groups[i];
                 let out = n.dot(g.a) - c <= POINT_EPS && n.dot(g.b) - c <= POINT_EPS;
@@ -440,10 +434,10 @@ pub(super) fn stand_back(groups: &mut [Group], reach: u8) {
                 if i == k || !out || z.is_some_and(|z| z > lk.min(lo) + LEVEL_EPS) {
                     return false;
                 }
-                lower |= z.is_some_and(|z| z < lk.min(lo) - DRAWN_EPS);
+                below |= z.is_some_and(|z| lower(z, lk.min(lo)));
                 i = (i + d) % m;
             }
-            lower
+            below
         })
     };
     let in_line = |a: &Group, b: &Group| {
@@ -478,7 +472,7 @@ pub(super) fn stand_back(groups: &mut [Group], reach: u8) {
             && beyond(k, o).is_some_and(|(j, corner)| {
                 corner < -PARALLEL_EPS
                     && groups[j].overhang > (groups[k].b - groups[k].a).len() + POINT_EPS
-                    && eave_of(&groups[j]).is_some_and(|z| z < lo - DRAWN_EPS)
+                    && eave_of(&groups[j]).is_some_and(|z| lower(z, lo))
             })
     };
     // The walls that stand back for a short wall beside them: they do

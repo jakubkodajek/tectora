@@ -4,7 +4,7 @@
 //! result is one roof again, under the walls as drawn.
 
 use tectora_roof::V2;
-use tectora_roof::predicates::{DRAWN_EPS, segment_distance};
+use tectora_roof::predicates::{DRAWN_EPS, on_the_lowest, segment_distance};
 
 use crate::check::{EAVE_HEIGHT, RoofWarning};
 use crate::geom::{Point2, perimeter, signed_area};
@@ -62,29 +62,22 @@ fn room(part: &RoofPart, walls: &[usize]) -> RoofPart {
 }
 
 /// Puts the eaves of the two `rooms` at the corner they share on one height
-/// where they are level as drawn, no more than `DRAWN_EPS` from each to the next
-/// (`MODEL-002`): on the lowest of them, with every wall of the rooms that has such an eave.
+/// where they are level as drawn (`MODEL-002`): on the lowest of them, with every
+/// wall of the rooms that has such an eave.
 fn level(rooms: &mut [RoofPart; 2]) {
     // The walls of a room that meet at the corner are its first and last.
-    let mut eaves: Vec<(f64, usize)> = (rooms.iter().enumerate())
+    let eaves: Vec<(f64, usize)> = (rooms.iter().enumerate())
         .flat_map(|(k, r)| [r.edges.first(), r.edges.last()].map(|e| (k, e)))
         .filter_map(|(k, e)| Some((e.filter(|e| !e.is_gable())?.eave_height, k)))
         .collect();
-    eaves.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut from = 0;
-    while from < eaves.len() {
-        let lowest = eaves[from].0;
-        let steps = eaves[from..].windows(2);
-        let one = 1 + steps.take_while(|w| w[1].0 - w[0].0 <= DRAWN_EPS).count();
-        let level = &eaves[from..from + one];
-        if level.iter().any(|e| e.1 != level[0].1) {
-            for e in rooms.iter_mut().flat_map(|r| &mut r.edges) {
-                if level.iter().any(|(z, _)| *z == e.eave_height) {
-                    e.eave_height = lowest;
-                }
-            }
+    let lowest = on_the_lowest(&eaves.iter().map(|e| e.0).collect::<Vec<_>>());
+    let of_both =
+        |z: f64| [0, 1].map(|k| (0..eaves.len()).any(|i| lowest[i] == z && eaves[i].1 == k));
+    for e in rooms.iter_mut().flat_map(|r| &mut r.edges) {
+        let at = eaves.iter().position(|(z, _)| *z == e.eave_height);
+        if let Some(i) = at.filter(|&i| of_both(lowest[i]) == [true; 2]) {
+            e.eave_height = lowest[i];
         }
-        from += one;
     }
 }
 
