@@ -292,13 +292,14 @@ pub enum WarningKind {
     /// it. The part without roof is not in the area. A notice: the figures
     /// are kept. `edges`: those walls (none for a dormer's wall: `dormer`
     /// names the dormer instead). `value`: the largest overhang of them, m.
-    ///
-    /// With `code` [`UNDER_ANOTHER_ROOF`]: two roofs lie one above the other
-    /// over the overhangs at these walls, and the plane that hangs from their
-    /// wall lines is missing there. No overhang is bare, but the area lacks
-    /// that plane and is too small. `value` is the overhang all the same, not
-    /// how much is missing.
     OverhangLeftOut,
+    /// Tectora's own core (MODEL-024): two roofs lie one above the other over
+    /// the overhangs at these walls, and the plane that hangs from their wall
+    /// lines is missing there. No overhang is bare, but the area lacks that
+    /// plane and is too small: a warning, not a notice. `edges` and `dormer`
+    /// as for [`WarningKind::OverhangLeftOut`]. `value`: the largest overhang
+    /// of those walls, m, not how much is missing.
+    LayerLeftOut,
     /// Tectora's own core (MODEL-026): the plan is drawn to a grid after it
     /// was turned, and two walls of one direction lie so near one line that
     /// rounding hides whether a small step is meant between them. The roof
@@ -348,10 +349,6 @@ pub const MANUAL_OVERLAP_SHARE: f64 = 0.01;
 /// `code` of a [`WarningKind::WallsNearLine`] about eave heights that are
 /// near each other, not walls in plan.
 pub const EAVE_HEIGHT: &str = "eave_height";
-
-/// `code` of a [`WarningKind::OverhangLeftOut`] about walls whose plane is
-/// missing over or under another roof, not over a bare overhang.
-pub const UNDER_ANOTHER_ROOF: &str = "under_another_roof";
 
 /// Distance from the plan's origin (along x or y) from which
 /// [`WarningKind::FarFromOrigin`] is reported, m.
@@ -423,7 +420,7 @@ pub struct RoofWarning {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub towers: Vec<usize>,
     /// The line code the finding is about ([`WarningKind::LineLengthNegative`]),
-    /// [`EAVE_HEIGHT`] or [`UNDER_ANOTHER_ROOF`].
+    /// or [`EAVE_HEIGHT`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
 }

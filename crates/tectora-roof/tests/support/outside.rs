@@ -387,6 +387,16 @@ fn above_roof(
         .map(|k| (k as f64 + 0.5) * w.len / m as f64)
         .filter_map(|s| just_inside(ws, behind, i, s).map(|j| (s, j)))
         .collect();
+    // Where the plane found lies above the wall's own on its line the walls'
+    // roof is no higher than the wall's own: what is found there is a band
+    // (`MODEL-028`), and the wall's plane is roof under it or cut away by it.
+    let banded = |&(s, j): &(f64, usize)| {
+        let q = (w.a.0 + w.u.0 * s, w.a.1 + w.u.1 * s);
+        ws[j].z(q) > w.z(q) + TZ
+    };
+    if there.iter().any(banded) {
+        return false;
+    }
     let lower = |&(s, j): &(f64, usize)| {
         (0..=20).any(|k| {
             let d = w.v * k as f64 / 20.0;
@@ -430,6 +440,25 @@ fn stands_in(ws: &[W], g: usize, i: usize, end: usize) -> bool {
     let past = |p| if end == 0 { -w.s(p) } else { w.s(p) - w.len };
     let (d0, d1) = (w.d(o.a), w.d(b));
     past(o.a).max(past(b)) > -1e-9 && d0.min(d1) < -DRAWN_EPS && d0.max(d1) > -w.v + DRAWN_EPS
+}
+
+/// Whether p, inside the walls `pts`, stands straight behind an eave wall whose
+/// plane is lower there than `z`: the walls' roof is no higher than that plane,
+/// so what lies at `z` is a band over it (`MODEL-028`).
+fn above_a_wall(ws: &[W], pts: &[(f64, f64)], z: f64, p: (f64, f64)) -> bool {
+    ws.iter().any(|w| {
+        let f = w.foot(p);
+        let way = |k: usize| {
+            let t = k as f64 / 20.0;
+            (p.0 + (f.0 - p.0) * t, p.1 + (f.1 - p.1) * t)
+        };
+        !w.gable
+            && !w.half
+            && w.d(p) > 0.0
+            && (0.0..=w.len).contains(&w.s(p))
+            && w.z(p) < z - TZ
+            && (0..20).all(|k| inside(pts, way(k)))
+    })
 }
 
 /// A stretch of the line of wall `i` past its end `end`, from `lo` to `hi`
@@ -511,9 +540,12 @@ fn stretches_behind(
                 let (z, j) = last
                     .filter(|&l| behind(l, x) && (ws[l].z(x) - z).abs() <= 1e-4)
                     .map_or((z, j), |l| (ws[l].z(x), l));
-                // Where one plane is the roof on both sides of the line nothing
-                // is carried out from it.
-                if inside(pts, front) && lowest(front).is_some_and(|x| x.1 == j) {
+                // Where one plane of the walls' roof lies on both sides of the
+                // line nothing is carried out from it. A band there is none of
+                // its planes, whosever it is (`MODEL-028`).
+                let before = lowest(front)
+                    .filter(|x| inside(pts, front) && !above_a_wall(ws, pts, x.0, front));
+                if before.is_some_and(|x| x.1 == j) {
                     close(&mut run);
                     last = None;
                     continue;
@@ -526,7 +558,8 @@ fn stretches_behind(
                 let mine = if high[i] { t < 0.0 && along } else { mine };
                 // Where the lower roof in front comes up to it nothing goes
                 // on past the hip there.
-                let met = inside(pts, front) && lowest(front).is_none_or(|(y, _)| y > z - 1e-2);
+                let met = inside(pts, front) && lowest(front).is_none()
+                    || before.is_some_and(|(y, _)| y > z - 1e-2);
                 let hip = last.is_some_and(|l| {
                     l == j || ((ws[l].z(x) - z).abs() <= 0.03 && ws[l].z(x) >= z - TZ && !met)
                 });
@@ -710,7 +743,7 @@ fn carried(
 /// Whether the band of wall i, there the plane of `over`, comes square from
 /// i's wall line to p: at every point of the way inside the walls `pts`
 /// (every 2 cm) it lies above the walls' roof, the lowest plane `behind`
-/// names (else the valley comes first).
+/// names or that of a wall it stands behind (else the valley comes first).
 fn from_its_step(
     ws: &[W],
     pts: &[(f64, f64)],
@@ -724,6 +757,7 @@ fn from_its_step(
         let t = (k as f64 + 0.5) / n as f64;
         let q = (f.0 + (p.0 - f.0) * t, f.1 + (p.1 - f.1) * t);
         !inside(pts, q)
+            || above_a_wall(ws, pts, ws[over].z(q), q)
             || (0..m)
                 .filter(|&j| !ws[j].gable && behind(j, q))
                 .map(|j| ws[j].z(q))

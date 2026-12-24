@@ -315,22 +315,22 @@ fn left_out_names_every_wall_of_the_group_of_a_lead() {
     let p = part(&[0.5, 0.0, 0.0, 0.5, 0.0, 0.5]);
     assert!(left_out(&p, false, &roof).is_none());
     // A wall without its plane under another roof is not one without a roof
-    // over its overhang: a notice of its own, by its code.
+    // over its overhang: a warning of its own, for the area lacks it.
     let both = Roof {
         lead: (0..6).collect(),
         without_overhang: vec![0],
         layer_left_out: vec![3],
         ..Roof::default()
     };
-    let named = |w: Option<RoofWarning>| w.map(|w| (w.edges, w.value, w.code));
-    let code = Some("under_another_roof".to_string());
+    let named = |w: Option<RoofWarning>| w.map(|w| (w.edges, w.value, w.kind));
+    assert!(!WarningKind::LayerLeftOut.is_notice());
     assert_eq!(
         named(left_out(&p, false, &both)),
-        Some((vec![0], 0.5, None))
+        Some((vec![0], 0.5, WarningKind::OverhangLeftOut))
     );
     assert_eq!(
         named(layer_left_out(&p, false, &both)),
-        Some((vec![3], 0.5, code))
+        Some((vec![3], 0.5, WarningKind::LayerLeftOut))
     );
     // A lead out of range names nothing and does not panic.
     let stray = Roof {
