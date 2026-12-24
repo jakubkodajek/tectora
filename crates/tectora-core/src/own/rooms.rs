@@ -62,8 +62,8 @@ fn room(part: &RoofPart, walls: &[usize]) -> RoofPart {
 }
 
 /// Puts the eaves of the two `rooms` at the corner they share on one height
-/// where they are level as drawn, no more than `DRAWN_EPS` apart (`MODEL-002`):
-/// on the lowest of them, with every wall of the rooms that has such an eave.
+/// where they are level as drawn, no more than `DRAWN_EPS` from each to the next
+/// (`MODEL-002`): on the lowest of them, with every wall of the rooms that has such an eave.
 fn level(rooms: &mut [RoofPart; 2]) {
     // The walls of a room that meet at the corner are its first and last.
     let mut eaves: Vec<(f64, usize)> = (rooms.iter().enumerate())
@@ -74,8 +74,8 @@ fn level(rooms: &mut [RoofPart; 2]) {
     let mut from = 0;
     while from < eaves.len() {
         let lowest = eaves[from].0;
-        let near = |e: &&(f64, usize)| e.0 - lowest <= DRAWN_EPS;
-        let one = eaves[from..].iter().take_while(near).count();
+        let steps = eaves[from..].windows(2);
+        let one = 1 + steps.take_while(|w| w[1].0 - w[0].0 <= DRAWN_EPS).count();
         let level = &eaves[from..from + one];
         if level.iter().any(|e| e.1 != level[0].1) {
             for e in rooms.iter_mut().flat_map(|r| &mut r.edges) {

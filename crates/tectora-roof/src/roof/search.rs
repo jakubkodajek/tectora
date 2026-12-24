@@ -120,18 +120,18 @@ fn closed_over(
     })
 }
 
-/// The `swept` roof where it `agrees`, otherwise `refused`; but sweeps that
-/// broke off (a budget used up, a contradiction, a number not finite) are
-/// named as they are.
+/// The `swept` roof where it `agrees`, otherwise `refused`; but sweeps or a
+/// comparison that broke off (a budget used up, a contradiction, a number not
+/// finite) are named as they are.
 fn agreed_or(
     refused: Result<Roof, RoofError>,
     swept: Result<Roof, RoofError>,
     agrees: impl FnOnce(Roof) -> Result<Roof, RoofError>,
 ) -> Result<Roof, RoofError> {
-    match swept {
-        Ok(roof) => agrees(roof).or(refused),
-        Err(RoofError::Budget | RoofError::Internal(_) | RoofError::NotFinite) => swept,
+    match swept.and_then(agrees) {
+        Err(why @ (RoofError::Budget | RoofError::Internal(_) | RoofError::NotFinite)) => Err(why),
         Err(_) => refused,
+        roof => roof,
     }
 }
 
@@ -535,6 +535,9 @@ mod tests {
             RoofError::NotFinite,
         ] {
             let got = agreed_or(refused(), Err(why.clone()), |_| panic!("no roof to ask"));
+            assert_eq!(got, Err(why.clone()));
+            // So is the comparison where it broke off itself.
+            let got = agreed_or(refused(), Ok(Roof::default()), |_| Err(why.clone()));
             assert_eq!(got, Err(why));
         }
         let (cover, outline) = (1.0, 2.0);

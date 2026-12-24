@@ -635,6 +635,33 @@ fn rooms_whose_eaves_are_level_as_drawn_meet_in_one_valley() {
     }
 }
 
+/// MODEL-002: whether the eaves at the shared corner are level is asked from
+/// each to the next. With one room's two walls there at 3.0 and 3.004 and the
+/// other room at 3.008 all are on 3.0: 71 / cos 35 as by hand above.
+#[test]
+fn eaves_of_two_rooms_are_level_from_each_to_the_next() {
+    for pose in 0..8 {
+        let mut p = job_of(&[posed(&bow(Point2::new(5., 5.)), pose)]);
+        let edges = &mut p.parts[0].edges;
+        let n = edges.len();
+        let shared = |at: Point2| at.x.abs() == 5.0 && at.y.abs() == 5.0;
+        let far = |at: Point2| at.x.abs().max(at.y.abs()) > 5.0;
+        let starts: Vec<Point2> = edges.iter().map(|e| e.start).collect();
+        for i in 0..n {
+            let (a, b) = (starts[i], starts[(i + 1) % n]);
+            edges[i].eave_height = match () {
+                () if far(a) || far(b) => 3.008,
+                () if shared(a) => 3.004,
+                () => 3.0,
+            };
+        }
+        let geos = super::generate_project(&p).unwrap();
+        let area: f64 = geos[0].faces.iter().map(|f| f.area).sum();
+        let by_hand = 71.0 / 35f64.to_radians().cos();
+        assert!((area - by_hand).abs() < 1e-6, "pose {pose}: {area}");
+    }
+}
+
 /// MODEL-002: walls that run along each other, a corner that touches the
 /// middle of a wall and rooms that meet at two corners stay refused.
 #[test]
