@@ -1066,7 +1066,7 @@ fn kept_lines(parts: &[Part], lines: &[(usize, Line)]) -> Vec<Line> {
 
 /// The faces of `parts` into `faces`: the pieces of one plane that lie
 /// side by side are one face. Returns the plan they cover.
-fn faces_of(parts: &[Part], faces: &mut Vec<Face>) -> f64 {
+pub(super) fn faces_of(parts: &[Part], faces: &mut Vec<Face>) -> f64 {
     let mut cover = 0.0;
     let mut done = vec![false; parts.len()];
     for i in 0..parts.len() {

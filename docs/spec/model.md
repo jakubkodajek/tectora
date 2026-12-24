@@ -52,7 +52,7 @@ not stand back for it (`MODEL-017`), however low it is drawn and whether or
 not the walls beyond the mouth are one wall (decided 2026-12-23, math review
 own-core-87, GAP-MATH-003: with sides at 3.497 and 3.5 and a back at 3.001 the
 back of 3/21/2891 carried a plane under their overhangs, 125.196 m² for the
-117.812 of the closed recess, and with the sides at one height the roof was
+118.427 of the closed recess, and with the sides at one height the roof was
 refused). Not where the eave of a wall beyond the mouth comes round its corner
 in front of the longer side: such a roof stays refused.
 Nor is a wall of a higher eave any less a wall beside such a recess: a plane of
@@ -68,6 +68,16 @@ newly refused; of the 30,000 mixed roofs 30 have other figures and 504 are newly
 refused. 500 of the 505 can be compared with the roof of their walls: they lacked
 up to 69.7 m² of it, half of them more than 6.8, and all but four more than
 0.1.)
+What closing takes away is the plane of the back and nothing else. The front of
+a wall beyond the mouth, and the zone round that wall's outside corner, are
+asked as `MODEL-017` asks them: where the overhang of the side across the recess
+is that of a higher eave, the lower plane is roof under it, from the hip with
+its neighbour's plane to the valley with the sides', and the plan is there
+twice. (Decided 2026-12-24, math review own-core-90, GAP-MATH-002: beside the
+mouth of 3/21/2891 the plane from 3.0 lies under the overhang from 3.5 over
+0.434998 m² of plan, by hand; the roof has 118.426908 m². Gate against the roofs
+before: no house and no plate changed; 113 of the 30,000 mixed roofs have other
+figures, all larger, by up to 1.63 m² (2/22/4259).)
 Where the overhangs just close a recess, the eave lines of its two
 sides lie on each other and neither is an eave: no side of the recess is
 left in the outline, not even as a point (`MODEL-021` is about a side that

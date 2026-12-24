@@ -317,7 +317,10 @@ fn roof_from_groups(mut groups: Vec<Group>, lead: &[usize]) -> Result<Roof, Roof
         }
         out = built(&mut groups);
     }
-    let roof = out?;
+    let roof = match closed {
+        true => under_the_mouths(&groups, out?)?,
+        false => out?,
+    };
     if !above_its_wall_line(&groups, &roof, false).is_empty() {
         return Err(RoofError::NotCovered(Refusal::Above));
     }

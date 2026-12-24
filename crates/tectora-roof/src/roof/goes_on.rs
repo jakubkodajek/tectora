@@ -7,7 +7,7 @@ use super::*;
 pub(super) struct Grounds<'a> {
     groups: &'a [Group],
     /// The plan of the walls, as convex pieces.
-    inside: Vec<Poly>,
+    pub(super) inside: Vec<Poly>,
     /// The recesses that the overhangs of their sides close.
     recesses: Vec<Band>,
     /// The strips in front of the gables: over them the roof inside goes on.

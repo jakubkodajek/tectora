@@ -7854,8 +7854,9 @@ fn layers_in_every_pose(
 /// 3.5, its back one at 3.001. The sides stood back for that eave and the back
 /// carried a plane under their overhangs, 125.196145 m².
 ///
-/// By hand the roof is that of the eave outline, no plan twice, face by face
-/// below: `x1` and `x2` are where the bay's 60 degree planes reach the 30
+/// By hand the roof is that of the eave outline and the strip of the lower west
+/// plane under the higher overhangs beside the mouth (math review own-core-90,
+/// GAP-MATH-002), face by face below: `x1` and `x2` are where the bay's 60 degree planes reach the 30
 /// degree one of the west wall `y in [0, 5]`, `r` the ridge of that one with
 /// the east plane, `(h, -0.3)` the start of its hip with the 60 degree south
 /// plane and `v` where the hip on the 70 degree north plane ends on `x = 5`.
@@ -7974,16 +7975,29 @@ fn a_recess_between_sides_level_as_drawn_has_no_plane_of_its_back_in_any_pose() 
         (-0.3, 5.0),
     ]);
     let at70 = plan(&[(5.0, 6.8), (5.0, v), (6.303, 6.8)]);
-    let area = at45.iter().sum::<f64>() * 2f64.sqrt()
+    // Beside the closed mouth the plane `3.8 + x` is roof under the higher
+    // overhangs too, as MODEL-017 asks it of the front of its wall beyond the
+    // mouth: under the south side's `11 - y` between their hip `x + y = 6.5` and
+    // the valley `x + y = 7.2` with the sides' plane `4.5 + x`, and round the
+    // corner, over `y < 7`, where it is lower than the house's `y - 2.703`.
+    let under = plan(&[
+        (-0.5, 7.0),
+        (0.0, 7.0),
+        (0.0, 7.2),
+        (-0.3, 7.5),
+        (-0.8, 7.5),
+        (-0.8, 7.3),
+    ]) + plan(&[(0.0, 6.503), (0.0, 7.0), (-0.5, 7.0), (-0.0015, 6.5015)]);
+    let area = (at45.iter().sum::<f64>() + under) * 2f64.sqrt()
         + at60.iter().sum::<f64>() * 2.0
         + at30 * 2.0 / s
         + at70 / 70f64.to_radians().cos();
-    assert!((area - 117.811729).abs() < 1e-5, "by hand {area}");
+    assert!((area - 118.426908).abs() < 1e-5, "by hand {area}");
     for (pose, r, _, _) in every_pose_of(&pts, &defs) {
         let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
         assert!((r.area() - area).abs() < 1e-5, "{pose}: {}", r.area());
         assert!(
-            r.under_overhangs.abs() < 1e-6,
+            (r.under_overhangs - under).abs() < 1e-6,
             "{pose}: {}",
             r.under_overhangs
         );
@@ -8140,10 +8154,13 @@ fn a_lower_plane_beyond_a_closed_recess_ends_on_the_higher_wall_in_every_pose() 
     );
 }
 
+/// The corners of an outline and the walls between them.
+type House = (Vec<(f64, f64)>, Vec<(Profile, f64)>);
+
 /// The walls of the generated roof 3/23/470, its recess `[0, 0.5] x [5.5, 6]`
 /// just closed by an overhang of 0.5 and a side without one; the back of the
 /// recess with the definition `back`.
-fn house_470(back: Profile) -> (Vec<(f64, f64)>, Vec<(Profile, f64)>) {
+fn house_470(back: Profile) -> House {
     let pts = vec![
         (0.0, 0.0),
         (3.0, 0.0),
