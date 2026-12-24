@@ -446,6 +446,15 @@ the eaves level with it, on the arriving height and gives the tie's roof; the
 notice begins just beyond, where the other roof does (decided 2026-12-24, math
 review own-core-93, MATH-004: between a nanometre and a micrometre the roof had
 been the other one, 15.45 m² more, and nothing was said).
+Eaves anywhere in a building within `SURFACE_EPS` of each other, and wall tops
+(where the planes pass the wall lines), are ties too and go on the height of the
+lowest-starting wall of them: a plate at 45 degrees whose wall tops were
+1 to 3 nm or 0.1 um apart step by step was refused by a failed self-check, and has
+the 110.308658 m² of tops on one height since, for steps up to 0.3 um on its eight
+walls (decided 2026-12-24, math review own-core-95, MATH-002; no figure of the
+104,000 changed). Open: with steps of 0.5 um to 0.3 mm, where the tops of some walls
+are a tie and of others not or none is, that plate is refused by name (the overhang
+of a higher eave has no plane), and from 1 mm it is built, 110.310071 m².
 Asked are walls that look one way with nothing between them but walls in the
 strip between their two lines or in a recess no deeper than the greater of their
 overhangs; two walls whose pitches and breaks are the same there are one plane and
@@ -827,6 +836,7 @@ first may change with a millimetre. The port keeps both.
 - Source: first principles (a roof is a rigid body); Segura et al., "A Survey on Metamorphic Testing"; orchestrator decision 2026-12-19 (scaling holds when no drawn difference crosses a tolerance)
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_between_two_stretches_of_one_wall_ends_on_it_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_between_two_standing_walls_ends_on_the_one_beside_it_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_plate_whose_wall_tops_are_nanometres_apart_has_the_roof_of_one_height`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_lower_eave_goes_on_under_the_overhang_beside_a_closed_recess_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::general_outlines_with_hips_only`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::general_outlines_with_gables_and_breaks`

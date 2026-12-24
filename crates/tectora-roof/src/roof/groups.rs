@@ -133,37 +133,46 @@ fn level_in_line(walls: &mut [Wall]) {
     }
 }
 
-/// Puts an eave on whose line the plane of a wall standing farther out arrives
-/// within `SURFACE_EPS` of its height on that height, with the other eaves level
-/// with it: the two are a tie, and which plane goes on is decided as of equal
-/// heights, not by the last digits (MODEL-008). From the lowest eave up, as an
-/// eave that is moved moves where its own plane arrives.
+/// Puts heights within `SURFACE_EPS` of each other on one: which plane goes on is
+/// decided there as of equal heights, not by the last digits (MODEL-008). They are
+/// the eave of a wall and the height at which the plane of a wall standing farther
+/// out arrives on its line, the eaves of two walls, and their wall tops (where the
+/// planes pass the wall lines). From the lowest eave up, each with the
+/// eaves level with it, onto those below, as an eave that is moved moves its top
+/// and where its plane arrives; none by more than `SURFACE_EPS`.
 fn level_ties(walls: &mut [Wall]) {
     let mut eaves: Vec<(usize, V2)> = (walls.iter().enumerate())
         .filter(|(_, w)| w.eave_wall && w.a.is_finite() && w.overhang.is_finite())
         .filter_map(|(i, w)| Some((i, w.profile.first_knot().and((w.b - w.a).unit())?)))
         .collect();
     let eave = |w: &Wall| w.profile.first_knot().unwrap_or(f64::NAN);
+    let top = |w: &Wall| Some(w.profile.delayed(w.overhang)?.1);
     eaves.sort_by(|x, y| eave(&walls[x.0]).total_cmp(&eave(&walls[y.0])));
-    for &(j, v) in &eaves {
+    let drawn: Vec<f64> = eaves.iter().map(|&(i, _)| eave(&walls[i])).collect();
+    for (k, &(j, v)) in eaves.iter().enumerate() {
         crate::work::tick(eaves.len());
         let onto = &walls[j];
-        let own = eave(onto);
+        let (own, own_top) = (eave(onto), top(onto));
+        let near = |z: &f64| (z - own).abs().max((z - drawn[k]).abs()) <= SURFACE_EPS;
         let arrives = |&(i, u): &(usize, V2)| {
             let from = &walls[i];
             let ahead = v.left().dot(onto.a - from.a) + from.overhang - onto.overhang;
-            let there = (same_direction(u, v) && ahead > POINT_EPS)
-                .then(|| from.profile.delayed(ahead))??
-                .1;
-            ((there - own).abs() <= SURFACE_EPS).then_some(there)
+            (same_direction(u, v) && ahead > POINT_EPS)
+                .then(|| from.profile.delayed(ahead))?
+                .map(|x| x.1)
         };
-        let near = |x: &f64, y: &f64| (x - own).abs().total_cmp(&(y - own).abs());
-        let Some(there) = eaves.iter().filter_map(arrives).min_by(near) else {
+        // Where this eave would be with its top on that of a wall below.
+        let one_top = |&(i, _): &(usize, V2)| Some(own + (top(&walls[i])? - own_top?));
+        let below = || eaves[..k].iter();
+        let from_own = |x: &f64, y: &f64| (x - own).abs().total_cmp(&(y - own).abs());
+        let eaves_below = below().map(|&(i, _)| eave(&walls[i]));
+        let level = eaves_below.clone().any(|z| same_height(z, own));
+        let there = (eaves_below.filter(|_| !level).find(near))
+            .or_else(|| (eaves.iter().filter_map(arrives).filter(near)).min_by(from_own))
+            .or_else(|| below().filter(|_| !level).filter_map(one_top).find(near));
+        let Some(there) = there.filter(|&z| !same_height(z, own)) else {
             continue;
         };
-        if same_height(there, own) {
-            continue;
-        }
         for &(i, _) in &eaves {
             if same_height(eave(&walls[i]), own) {
                 walls[i].profile = walls[i].profile.starting_at(there);
@@ -259,7 +268,11 @@ pub(super) fn groups(walls: &[Wall]) -> Result<(Vec<Group>, Vec<usize>), RoofErr
     let mut walls = one_gable(walls);
     level_in_line(&mut walls);
     level_ties(&mut walls);
-    let walls = &walls[..];
+    grouped(&walls)
+}
+
+/// The groups of `walls` at the heights and overhangs given, not levelled.
+pub(super) fn grouped(walls: &[Wall]) -> Result<(Vec<Group>, Vec<usize>), RoofError> {
     let mut real = Vec::new();
     for (i, w) in walls.iter().enumerate() {
         if !w.a.is_finite() || !w.b.is_finite() || !w.overhang.is_finite() {

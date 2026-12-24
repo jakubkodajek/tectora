@@ -733,6 +733,61 @@ mod tests {
         assert_eq!(got, swept());
     }
 
+    /// MODEL-017, scope: a plate with a bump whose wall tops are `1e-9·i` apart
+    /// fails, as it is, the self-check of the sweeps' roof, and that of the roof of
+    /// the walls without their overhangs, from which the definition starts (its
+    /// outline is the walls' plan, `8 * 6 + 3 * 0.25 = 48.75`). No roof is given:
+    /// the answer is the failure of the walls' roof. `groups` puts such tops on one
+    /// height (MODEL-008), and the roof is built.
+    #[test]
+    fn a_walls_roof_that_fails_its_self_check_is_the_answer() {
+        let p = [
+            (0.0, 0.0),
+            (8.0, 0.0),
+            (8.0, 6.0),
+            (7.0, 6.0),
+            (7.0, 6.25),
+            (4.0, 6.25),
+            (4.0, 6.0),
+            (0.0, 6.0),
+        ];
+        let o = [1.0, 0.0, 2.0, 1.0, 0.75, 0.75, 0.0, 2.25];
+        let walls: Vec<Wall> = (0..8)
+            .map(|i| {
+                let (a, b) = (p[i], p[(i + 1) % 8]);
+                let z = 6.0 - o[i] + 1e-9 * i as f64;
+                Wall {
+                    a: V2::new(a.0, a.1),
+                    b: V2::new(b.0, b.1),
+                    overhang: o[i],
+                    profile: Profile::new(vec![Knot { z, slope: 1.0 }]).expect("a profile"),
+                    yields: false,
+                    direction: None,
+                    eave_wall: true,
+                }
+            })
+            .collect();
+        let (g, lead) = grouped(&walls).expect("groups");
+        let sweep = roof_from_groups(g.clone(), &lead);
+        assert!(
+            matches!(sweep, Err(RoofError::Unsound { .. })),
+            "the sweep gives {sweep:?}"
+        );
+        let direct = outside::roof_direct(&g, &lead, outside::Doubt::Refuse);
+        assert!(
+            matches!(
+                direct,
+                Err(RoofError::WallsUnsound { cover, outline })
+                    if (outline - 48.75).abs() < 1e-6 && cover < outline
+            ),
+            "the definition gives {direct:?}"
+        );
+        let answered = answer(direct.clone(), || sweep.clone());
+        assert_eq!(format!("{answered:?}"), format!("{direct:?}"));
+        let roof = answered_from(&walls).expect("the tops on one height");
+        assert!((roof.area() - 110.308658).abs() < 1e-5, "{}", roof.area());
+    }
+
     /// Another roof stands in only for one refused by name: a failure of the
     /// calculation itself is the answer (`MODEL-014`, `MODEL-017`).
     #[test]
