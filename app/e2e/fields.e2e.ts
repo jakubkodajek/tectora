@@ -244,8 +244,9 @@ test.describe("number fields", () => {
     await pressPlan(page, -6, -6);
     await expect.poll(async () => JSON.stringify((await loadProject(id)).chimneys[0]) !== before).toBe(true);
 
+    // Clear of the chimney: no edit puts one object on another (INP-005).
     await tool(page, "tool.dormer").click();
-    await pressPlan(page, 4, 1);
+    await pressPlan(page, 8, 1);
     await confirmDormer(page);
     const db = bar(page, "dormer.title");
     await waitForProject(id, (p) => p.dormers.length === 1);

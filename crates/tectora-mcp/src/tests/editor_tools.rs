@@ -448,12 +448,16 @@ fn transform_items_moves_copies_and_follows_the_roof() {
     let p = s.store.load(&id).unwrap();
     assert_eq!(p.chimneys[0].corners[0], Point2::new(4.0, 2.0));
     assert!((p.chimneys[0].height - (6.0 + 40f64.to_radians().tan())).abs() < 2e-3);
-    let r = call(
-        &mut s,
-        "transform_items",
-        json!({ "id": id, "summary": "c",
-        "items": [{ "kind": "chimney", "index": 0 }], "op": "rotate", "deg": 90, "copies": 1 }),
+    // Turned in place the copy would stand on the original (INP-005).
+    let mut copy = json!({ "id": id, "summary": "c",
+        "items": [{ "kind": "chimney", "index": 0 }], "op": "rotate", "deg": 90, "copies": 1 });
+    let e = s.call_tool("transform_items", &copy).unwrap_err();
+    assert!(
+        e.starts_with("objects_overlap: chimney 1 would lie on chimney 0"),
+        "{e}"
     );
+    copy["centre"] = json!([5, 2]);
+    let r = call(&mut s, "transform_items", copy);
     assert_eq!(r["items"][0]["index"], 1);
     assert_eq!(s.store.load(&id).unwrap().chimneys.len(), 2);
     assert!(
