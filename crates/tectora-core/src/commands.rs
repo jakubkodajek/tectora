@@ -1126,14 +1126,16 @@ fn check_write_with(
     check_walls(walls_before, after, &walls)?;
     // What the restored objects shared they shared with each other, on their
     // own buildings (each alone: those of several states would stand in each
-    // other) or on the job's.
-    let restored: Vec<Project> = (walls_before.iter())
+    // other) or on the job's. Restored objects without buildings are no whole
+    // state: what they stood with is not said, so they count as in the job.
+    let whole = walls_before.filter(|_| !own.parts.is_empty());
+    let restored: Vec<Project> = (whole.iter())
         .flat_map(|b| {
             let each = own.parts.iter().map(|part| own.state(vec![part.clone()]));
             std::iter::once(own.state(b.parts.clone())).chain(each)
         })
         .collect();
-    let states: Vec<&Project> = walls_before.into_iter().chain(&restored).collect();
+    let states: Vec<&Project> = (whole.or(before).into_iter()).chain(&restored).collect();
     // The rules calculate the roof: inside the work bound, and a job too
     // complex to calculate skips them, as MCP `commit` does (ERR-003).
     match crate::work::calculate(|| crate::edit::check_object_from(before, &states, after)) {
