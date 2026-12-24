@@ -2841,6 +2841,73 @@ fn a_plate_whose_wall_tops_are_nanometres_apart_has_the_roof_of_one_height() {
     }
 }
 
+/// MODEL-008, MODEL-012: the same plate with steps of 0.5 um to 2 mm from wall
+/// to wall, as drawn and rounded to the four decimals a height is typed with, has
+/// one roof in every pose (math review own-core-96, MATH-002: from 0.5 um to
+/// 0.3 mm it was refused as drawn and built mirrored). By hand: every plane is at
+/// 45 degrees and the eave outline is that of the plate, `10.25 x 7 + 4.75 + 1 =
+/// 77.5` m2 of plan; under the overhang of 2 m of the wall `(8, 6)-(7, 6)` goes on
+/// the plane of the wall beside it, half a square metre at one height and `k`
+/// square metres more with the steps. The area is `√2 (78 + k)`; the lines are
+/// those of the drawn pose, a side of a hundredth of a millimetre here or there.
+#[test]
+fn a_plate_with_steps_of_a_micrometre_to_millimetres_has_one_roof_in_every_pose() {
+    let typed = |k: f64| {
+        let mut w = stepped_plate(k);
+        for w in &mut w {
+            let z = (w.profile.knots()[0].z * 1e4).round() / 1e4;
+            w.profile = eave(45.0, z);
+        }
+        w
+    };
+    let mut cases: Vec<(String, f64, Vec<tectora_roof::Wall>)> = Vec::new();
+    for k in [
+        5e-7, 1e-6, 1.5e-6, 3e-6, 1e-5, 5e-5, 1e-4, 1.5e-4, 3e-4, 7e-4, 1e-3, 2e-3,
+    ] {
+        cases.push((format!("{k}"), k, stepped_plate(k)));
+    }
+    for k in [1e-4, 2e-4, 3e-4, 1e-3] {
+        cases.push((format!("typed {k}"), k, typed(k)));
+    }
+    let mut bad = Vec::new();
+    for (name, k, walls) in &cases {
+        let want = 2f64.sqrt() * (78.0 + k);
+        let mut first: Option<std::collections::BTreeMap<String, f64>> = None;
+        for (pose, w, mirrored) in eight_poses(walls) {
+            let r = match tectora_roof::roof(&w) {
+                Ok(r) => r,
+                Err(e) => {
+                    bad.push(format!("{name}, {pose}: {e:?}"));
+                    continue;
+                }
+            };
+            if (r.area() - want).abs() > 5e-6 {
+                bad.push(format!("{name}, {pose}: area {}, want {want}", r.area()));
+            }
+            let mut got: std::collections::BTreeMap<String, f64> = Default::default();
+            for l in &r.lines {
+                let kind = match (format!("{:?}", l.kind).as_str(), mirrored) {
+                    ("VergeLeft", true) => "VergeRight".to_string(),
+                    ("VergeRight", true) => "VergeLeft".to_string(),
+                    (k, _) => k.to_string(),
+                };
+                *got.entry(kind).or_default() += l.length();
+            }
+            let of = |m: &std::collections::BTreeMap<String, f64>, k: &str| {
+                m.get(k).copied().unwrap_or(0.0)
+            };
+            let first = first.get_or_insert_with(|| got.clone());
+            for kind in got.keys().chain(first.keys()) {
+                let (a, b) = (of(&got, kind), of(first, kind));
+                if (a - b).abs() > 2e-5 {
+                    bad.push(format!("{name}, {pose}: {kind} {a}, as drawn {b}"));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
 /// MODEL-017, scope: on generated plate 4/9/1747 (all at 45 degrees, wall tops at
 /// 6) the sweep's roof and the definition's both fail their self-check, 0.5 m² more
 /// roof than outline. No roof is given: `roof` refuses it by that failure. Until

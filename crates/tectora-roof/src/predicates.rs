@@ -23,8 +23,10 @@ pub(crate) const SLOPE_EPS: f64 = 1e-12;
 /// Two surfaces closer than this at a point are one surface there, and a
 /// line this close to a surface lies in it, metres (MODEL-018).
 pub const SURFACE_EPS: f64 = 1e-6;
-/// How far beside a line its two sides are looked at.
-pub(crate) const BESIDE_EPS: f64 = 1e-4;
+/// How far beside a line its two sides are looked at, and the longest side
+/// that is no line: the last decimal of a typed length, whatever turning the
+/// plan leaves of its digits (`LEVEL_SLACK`).
+pub(crate) const BESIDE_EPS: f64 = 1e-4 + LEVEL_SLACK;
 
 /// Two faces on the two sides of an upright line are one plane where they
 /// are this near each other, in metres and as the difference of their unit

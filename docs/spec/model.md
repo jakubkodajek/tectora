@@ -496,9 +496,11 @@ lowest-starting wall of them: a plate at 45 degrees whose wall tops were
 1 to 3 nm or 0.1 um apart step by step was refused by a failed self-check, and has
 the 110.308658 m² of tops on one height since, for steps up to 0.3 um on its eight
 walls (decided 2026-12-24, math review own-core-95, MATH-002; no figure of the
-104,000 changed). Open: with steps of 0.5 um to 0.3 mm, where the tops of some walls
-are a tie and of others not or none is, that plate is refused by name (the overhang
-of a higher eave has no plane), and from 1 mm it is built, 110.310071 m².
+104,000 changed). With steps of 0.5 um to 0.3 mm, where the tops of some walls
+are a tie and of others not or none is, that plate was refused as drawn and built
+mirrored, and is built alike in every pose since: `√2 (78 + k)` m² with steps of `k`
+metres, 110.308799 for eaves typed 0.1 mm apart and 110.310072 for 1 mm (decided
+2026-12-24, math review own-core-96, MATH-002).
 Asked are walls that look one way with nothing between them but walls in the
 strip between their two lines or in a recess no deeper than the greater of their
 overhangs; two walls whose pitches and breaks are the same there are one plane and
