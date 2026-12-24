@@ -1,7 +1,7 @@
 //! Eaves of one building so near one height that nothing says whether they
 //! are meant level (`docs/spec/model.md`, MODEL-017).
 
-use tectora_roof::predicates::DRAWN_EPS;
+use tectora_roof::predicates::{DRAWN_EPS, LEVEL_SLACK, SURFACE_EPS};
 
 use crate::geom::signed_area;
 use crate::model::RoofPart;
@@ -43,13 +43,14 @@ pub(super) fn near_level(part: &RoofPart) -> Vec<([usize; 2], f64)> {
         .collect()
 }
 
-/// The neighbours in line of `part` whose planes are at one height on their
-/// wall line, or so near it that nothing says whether they are, each with the
+/// The neighbours in line of `part` whose planes are so near one height on their
+/// wall line that nothing says whether they are meant level, each with the
 /// difference, m (MODEL-008): which of them is higher there decides, by a
 /// millimetre, whether the steeper of the two ends at the other, which goes on
 /// over both walls, or a step stands between them. Where the one comes in there
 /// over its overhang and the other starts there or comes in at another pitch,
-/// they are told within `DRAWN_EPS` and at one height. Two planes that start on one
+/// they are told within `DRAWN_EPS`; within `SURFACE_EPS` the kernel has the two
+/// level, and there is nothing to tell. Two planes that start on one
 /// eave line, or come in at one pitch, part at a step at one height: they are
 /// told as two eaves are, less than a centimetre apart and not level.
 pub(super) fn near_tie(part: &RoofPart) -> Vec<([usize; 2], f64)> {
@@ -82,8 +83,8 @@ pub(super) fn near_tie(part: &RoofPart) -> Vec<([usize; 2], f64)> {
             let walls = [i.min(j), i.max(j)];
             let (after, came) = (apart(a.1, b.1), apart(a.2, b.2));
             let tie = (a.0 - b.0).abs();
-            if after && came && tie <= DRAWN_EPS + SAME {
-                return Some((walls, tie));
+            if after && came && tie <= DRAWN_EPS + LEVEL_SLACK {
+                return (tie > SURFACE_EPS).then_some((walls, tie));
             }
             // Both from one line: that of their eaves, or the wall line.
             let start = if !apart(e.overhang, f.overhang) {
@@ -269,7 +270,9 @@ mod tests {
     /// the same height: the steeper ends there, 150.93 m2. With the first wall
     /// 1 mm lower, its plane is ahead from the start and they part at a step,
     /// 143.2 m2; 1 mm higher it catches up with the other 2 mm behind the line.
-    /// All three say so, 5 mm on both sides too, and 7 mm nothing. Two walls in line that both
+    /// Within `SURFACE_EPS` of the height the kernel has the tie's roof and nothing
+    /// is said, as of any two equal heights; from there on to 5 mm on both sides it
+    /// is, and at 7 mm nothing again. Two walls in line that both
     /// start on the line at one height part at a step, and say nothing.
     ///
     /// The areas by hand, as `tied_on_the_line` there has them, for the first
@@ -308,15 +311,29 @@ mod tests {
             for (off, want) in [
                 (-0.005, 143.203385),
                 (-0.001, 143.204440),
+                (-1.1e-6, 143.204692),
+                (-5e-7, 150.930823),
                 (0.0, 150.930823),
+                (5e-7, 150.930823),
+                (1.1e-6, 150.930823),
                 (0.001, 150.939391),
                 (0.005, 150.973633),
             ] {
                 let p = house(3.506 + off, 0.5, pose);
                 let geos = generate_project_with(&p, Engine::Own);
                 let got: f64 = geos[0].faces.iter().map(|f| f.area).sum();
-                assert!((got - want).abs() < 1e-6, "pose {pose} {off}: {got}");
+                // A micrometre of height moves the roof by some 1e-5 m2.
+                let near = if off != 0.0 && f64::abs(off) < 2e-6 {
+                    2e-5
+                } else {
+                    1e-6
+                };
+                assert!((got - want).abs() < near, "pose {pose} {off}: {got}");
                 let said = told(&geos[0]);
+                if f64::abs(off) < 1e-6 {
+                    assert!(said.is_empty(), "pose {pose} {off}: {said:?}");
+                    continue;
+                }
                 let [w] = said[..] else {
                     panic!("pose {pose} {off}: {:?}", geos[0].warnings);
                 };

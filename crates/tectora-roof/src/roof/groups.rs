@@ -103,6 +103,66 @@ pub(super) fn one_gable(walls: &[Wall]) -> Vec<Wall> {
     out
 }
 
+/// Puts the planes of walls in line that are at one height on their wall line,
+/// within `SURFACE_EPS`, on the lowest of them there, each eave with the others at
+/// its height: they are a tie, and which of them goes on is decided as of equal
+/// heights by every construction, not by the last digits (MODEL-008).
+fn level_on_the_line(walls: &mut [Wall]) {
+    // The runs of eave walls in one line; no line goes round the building.
+    let real: Vec<(usize, V2)> = (walls.iter().enumerate())
+        .filter_map(|(i, w)| Some((i, (w.b - w.a).unit()?)))
+        .collect();
+    let n = real.len();
+    let one_line = |k: usize| {
+        let ((i, u), (j, v)) = (real[k % n], real[(k + 1) % n]);
+        let (p, q) = (&walls[i], &walls[j]);
+        p.eave_wall
+            && q.eave_wall
+            && same_direction(u, v)
+            && u.left().dot(q.a - p.a).abs() <= POINT_EPS
+    };
+    let goes_on: Vec<bool> = (0..n).map(one_line).collect();
+    let Some(last) = goes_on.iter().position(|on| !on) else {
+        return;
+    };
+    let mut run: Vec<usize> = Vec::new();
+    for k in (last + 1..=last + n).map(|k| k % n) {
+        run.push(real[k].0);
+        if goes_on[k] {
+            continue;
+        }
+        let run = std::mem::take(&mut run);
+        let on_line: Vec<(usize, f64, usize)> = (run.iter())
+            .filter_map(|&i| {
+                let (_, z, below) = walls[i].profile.delayed(walls[i].overhang)?;
+                Some((i, z, below))
+            })
+            .collect();
+        let heights: Vec<f64> = on_line.iter().map(|x| x.1).collect();
+        for (&(i, z, below), to) in on_line.iter().zip(on_one_height(&heights)) {
+            if same_height(z, to) {
+                continue;
+            }
+            let Some(eave) = walls[i].profile.first_knot() else {
+                continue;
+            };
+            crate::work::tick(walls.len());
+            for (o, w) in walls.iter_mut().enumerate() {
+                let same = (w.profile.first_knot()).is_some_and(|e| same_height(e, eave));
+                if o == i || same && !run.contains(&o) {
+                    // Past a pitch break the wall's own breaks move with it.
+                    let moved = if o == i { below + 1 } else { 1 };
+                    let mut knots = w.profile.knots().to_vec();
+                    knots.iter_mut().take(moved).for_each(|k| k.z += to - z);
+                    if let Some(p) = Profile::new(knots) {
+                        w.profile = p;
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// The refusal of an outline whose walls cross or touch (MODEL-002).
 const CROSSES: &str = "the walls cross or touch each other";
 
@@ -153,7 +213,9 @@ pub(super) fn crosses_itself(walls: &[Wall]) -> bool {
 }
 
 pub(super) fn groups(walls: &[Wall]) -> Result<(Vec<Group>, Vec<usize>), RoofError> {
-    let walls = &one_gable(walls)[..];
+    let mut walls = one_gable(walls);
+    level_on_the_line(&mut walls);
+    let walls = &walls[..];
     let mut real = Vec::new();
     for (i, w) in walls.iter().enumerate() {
         if !w.a.is_finite() || !w.b.is_finite() || !w.overhang.is_finite() {

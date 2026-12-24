@@ -325,9 +325,13 @@ differ, there are two cases.
   On the walls' roof (`MODEL-017`), where every wall starts on its wall
   line, the same is asked there: two walls in line whose planes are at one
   height on the wall line are level on it, and the steeper of the two ends
-  (decided 2026-12-24; one height is within `SURFACE_EPS` where the definition
-  builds the roof, but only within `POINT_EPS` below the tie where a sweep
-  does: open, math review own-core-94, MATH-004). This is the case of a plane
+  (decided 2026-12-24). At one height is within `SURFACE_EPS`, whichever
+  construction builds the roof: the kernel puts such planes on the lowest of
+  them on the line before it begins, each eave with those at its height
+  (decided 2026-12-24, math review own-core-94, MATH-004: until then a sweep had
+  the step from 0.1 µm below the tie on and the definition from 1 µm, and a house
+  `8 x 5` with 20 degrees from 3 beside 35 that come in there jumped between
+  65.423464 and 68.899294 m² where nothing was said). This is the case of a plane
   that comes in over its overhang at the height where another starts: on
   the house `[0, 10] x [0, 8]` of mixed roof 3/21/323 the wall of 1 m
   without overhang starts at 3.506 with 30 degrees and the one of 9 m comes
@@ -342,10 +346,12 @@ differ, there are two cases.
   `x = 1` and the roof has 143.2 m²; a millimetre higher it catches up with
   the other 2 mm behind the line and the roof is the tie's, round the corner
   beyond the other wall too (150.931307 m² for 150.930823 at the tie). A drawing does
-  not say which is meant, so two walls in line whose planes are no more than
-  `DRAWN_EPS` apart on their wall line, on either side or at one height,
-  have the notice `WallsNearLine` with the `code` `eave_height`
-  (`MODEL-017`), its value how far they are apart there. Two that start on
+  not say which is meant, so two walls in line whose planes are more than
+  `SURFACE_EPS` and no more than `DRAWN_EPS` apart on their wall line, on either
+  side, have the notice `WallsNearLine` with the `code` `eave_height`
+  (`MODEL-017`), its value how far they are apart there. Within `SURFACE_EPS`,
+  and at one height, the roof is the tie's and nothing is said: equal heights as
+  typed are an ordinary drawing (decided 2026-12-24, MATH-004). Two that start on
   one line, on the wall line without an overhang or on one eave line, or that
   come in at one pitch, part at a step at one height; a flatter one a millimetre
   above goes on over both (the shed above has 42.568974 m² with the 20 degrees
@@ -450,6 +456,7 @@ to a micrometre), and the result is labelled by the walls as drawn.
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::walls_in_line_with_two_pitches_part_at_a_step`
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_plane_that_comes_in_at_the_height_the_next_wall_starts_at_ends_on_the_line`
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_long_plane_that_ends_on_the_line_leaves_the_roof_to_the_short_walls`
+- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_tie_on_the_wall_line_holds_within_a_micrometre_on_either_side`
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_plane_caught_up_behind_the_line_keeps_no_strip_round_the_corner`
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_plane_going_on_round_the_corner_ends_at_the_one_from_the_other_corner`
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_caught_up_plane_takes_nothing_from_the_overhang_round_the_corner`
@@ -707,7 +714,7 @@ Every geometric decision of the own core's kernel is made in
 | `PARALLEL_EPS` | 1e-9 | two unit directions are parallel, two planes have one gradient |
 | `SQUARE_EPS` | 1e-9 | the cosine of the angle between two walls: above it the angle is no right one (`MODEL-017`, scope) |
 | `RATE_EPS`, `SLOPE_EPS` | 1e-12 | a rate is zero, two slopes are one |
-| `SURFACE_EPS` | 1e-6 m | a point lies in a roof plane (`MODEL-017`, `MODEL-018`) |
+| `SURFACE_EPS` | 1e-6 m | a point lies in a roof plane (`MODEL-017`, `MODEL-018`); two planes are at one height on the line of their walls, a tie (`MODEL-008`) |
 | `BESIDE_EPS` | 1e-4 m | how far beside a line its two sides are looked at (`MODEL-018`); two pieces of the roof outside the walls are joined across a side they share at least this long (`MODEL-017`, rule 2) |
 | `LEVEL_EPS` | 1e-9 m | two eaves are at one height: neither wall stands back for the other, and their overhangs are put on together (`MODEL-017`) |
 | `ALIGNED_EPS` | 1e-7 | two edges of pieces of one plane lie on one line, when their ends do |

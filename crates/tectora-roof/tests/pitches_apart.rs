@@ -1790,3 +1790,54 @@ fn a_plane_does_not_go_on_beyond_a_wall_that_stands_between() {
         68.499927,
     );
 }
+
+/// MODEL-008: planes within `SURFACE_EPS` of one height on the wall line are the
+/// tie, whichever construction answers, and just below it the step is the roof. The
+/// sweeps had kept the tie to 0.1 µm only and gave the step from there on. Mixed
+/// roof 3/21/323 (above, 150.930823 m² by hand at the tie and 143.204692 with the
+/// step), and a house `8 x 5` with 20 degrees from 3 beside 35 degrees that come in
+/// at 3 over half a metre: the 35 degree plane ends on the line and the 20 degree
+/// one goes on, 65.423464 m² by hand, or both keep their own beside a step on
+/// `x = 4`, 68.899294. So with the 20 degrees over the same half metre, 1.4634 m²
+/// more, which has the tie on the wall line of two planes that both come in there.
+#[test]
+fn a_tie_on_the_wall_line_holds_within_a_micrometre_on_either_side() {
+    let two = |off: f64, over: f64| {
+        house(&[
+            (0.0, 0.0, 3.0 + off - over * tan(20.0), 20.0, over),
+            (4.0, 0.0, 3.0 - 0.5 * tan(35.0), 35.0, 0.5),
+            (8.0, 0.0, 2.2, 45.0, 1.5),
+            (8.0, 5.0, 3.4, 45.0, 0.3),
+            (0.0, 5.0, 3.4, 45.0, 0.3),
+        ])
+    };
+    let mixed_323 = |off: f64| {
+        mixed(&[
+            (0.0, 0.0, 0.0, &[(3.506 + off, 30.0), (3.906, 70.0)]),
+            (1.0, 0.0, 0.5, &[(3.006, 45.0)]),
+            (10.0, 0.0, 0.3, &[(3.505, 45.0)]),
+            (10.0, 8.0, 0.5, &[(3.5, 60.0)]),
+            (0.0, 8.0, 1.5, &[(3.5, 30.0)]),
+            (0.0, 6.0, 0.5, &[(2.997, 45.0)]),
+        ])
+    };
+    let near = |name: String, drawn: &[Wall], want: f64| {
+        for w in [drawn.to_vec(), mirrored(drawn)] {
+            for k in 0..w.len() {
+                let mut w = w.clone();
+                w.rotate_left(k);
+                let area = tectora_roof::roof(&w).unwrap().area();
+                assert!((area - want).abs() < 2e-5, "{name}, start {k}: {area}");
+            }
+        }
+    };
+    let strip = 4.3 * 0.5 / cos(20.0);
+    for off in [-9e-7, -5e-7, -2e-7, -5e-8, 0.0, 2e-7, 5e-7, 9e-7, 1.1e-6] {
+        near(format!("house {off}"), &two(off, 0.0), 65.423464);
+        near(format!("both {off}"), &two(off, 0.5), 65.423464 + strip);
+        near(format!("3/21/323 {off}"), &mixed_323(off), 150.930823);
+    }
+    near("house, below".into(), &two(-1.1e-6, 0.0), 68.899294);
+    near("both, below".into(), &two(-1.1e-6, 0.5), 68.899294 + strip);
+    near("3/21/323, below".into(), &mixed_323(-1.1e-6), 143.204692);
+}

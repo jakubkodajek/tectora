@@ -438,7 +438,7 @@ fn come_in(groups: &[Group], edges: &mut [EdgeIn]) {
 /// Of each of the heights `of` the lowest of its group: from the lowest up, each
 /// group is what is within `SURFACE_EPS` of its lowest. Taken pair by pair small
 /// steps would add up, and the wall drawn first would decide.
-fn on_one_height(of: &[f64]) -> Vec<f64> {
+pub(super) fn on_one_height(of: &[f64]) -> Vec<f64> {
     let mut order: Vec<usize> = (0..of.len()).collect();
     order.sort_by(|&a, &b| of[a].total_cmp(&of[b]));
     let mut out = of.to_vec();
