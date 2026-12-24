@@ -72,11 +72,12 @@ fn wide(x: &Poly) -> bool {
         })
 }
 
-/// The lead walls with a piece of their declared overhang, `strip` for the
-/// wall of an index, without roof on `roof` that it does not name yet. A face
+/// The lead walls with a piece of their declared overhang ([`mitred_front`])
+/// without roof on `roof` that it does not name yet, in the scope of the
+/// definition and out of it. A face
 /// that cannot be cut into triangles roofs nothing here: a wall is rather
 /// named than passed over.
-fn bare_walls(groups: &[Group], roof: &Roof, strip: impl Fn(usize) -> Poly) -> Vec<usize> {
+fn bare_walls(groups: &[Group], roof: &Roof) -> Vec<usize> {
     let mut roofed: Vec<Poly> = Vec::new();
     for f in &roof.faces {
         let Ok(Some(p)) = Part::of(f, 0) else {
@@ -92,7 +93,7 @@ fn bare_walls(groups: &[Group], roof: &Roof, strip: impl Fn(usize) -> Poly) -> V
         .map(|(i, g)| (i, roof.lead.get(g.lead).copied().unwrap_or(g.lead)))
         .filter(|(_, lead)| !roof.without_overhang.contains(lead))
         .filter(|&(i, _)| !recess_closed(groups, i))
-        .filter(|&(i, _)| uncovered(strip(i), &roofed).iter().any(wide))
+        .filter(|&(i, _)| uncovered(mitred_front(groups, i), &roofed).iter().any(wide))
         .map(|(_, lead)| lead)
         .collect();
     bare.sort_unstable();
@@ -233,7 +234,7 @@ pub(in crate::roof) fn whole(
     lead: &[usize],
     roof: Roof,
 ) -> Result<Roof, RoofError> {
-    let short = |r: &Roof| !bare_walls(groups, r, |i| front(&groups[i])).is_empty();
+    let short = |r: &Roof| !bare_walls(groups, r).is_empty();
     if short(&roof) {
         return Err(RoofError::NotCovered(Refusal::LeftBare));
     }
@@ -265,7 +266,7 @@ pub(in crate::roof) fn whole(
 /// end where no roof lies, is asked only of buildings out of the scope for the
 /// eaves or pitches at an inside corner or a joint ([`apart_inside`]).
 pub(in crate::roof) fn named(groups: &[Group], mut roof: Roof) -> Roof {
-    let bare = bare_walls(groups, &roof, |i| mitred_front(groups, i));
+    let bare = bare_walls(groups, &roof);
     if apart_inside(groups) {
         let missing = missing_layers(groups, &roof).unwrap_or_default();
         roof.layer_left_out = missing.under;

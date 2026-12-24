@@ -1453,7 +1453,9 @@ fixpoint), and where the roof it builds fails its own check (cover against
 outline, or no one outline). In both the sweep's roof is given only whole:
 where a piece of a declared overhang straight in front of a wall, wider than
 `DRAWN_EPS`, lies under none of its faces and the roof does not name that
-wall as taken without its overhang, the roof is refused by name ("the roof
+wall as taken without its overhang (as `MODEL-024` counts it: not what lies
+beyond the level eave line of a neighbour round an outside corner wider than a
+right angle, where the eave outline ends), the roof is refused by name ("the roof
 outside the walls leaves a piece of an overhang without roof"; decided
 2026-12-23, OPEN-008: until then such a roof was given short). The back of a
 recess that the overhangs of its sides close has no eave (`MODEL-002`) and is
@@ -4451,8 +4453,9 @@ A wall is named there too where its plane is missing over or under another roof
 in a declared overhang (decided 2026-12-23, OPEN-008), and for that reason, not as
 a wall whose overhang has no roof: nothing is bare there, the area lacks one of
 two roofs (`Roof::layer_left_out`; the notice's code `under_another_roof`). It is
-asked only where the eaves level with planes apart, or the pitches apart, at
-inside corners or joints in line are what puts the roof out of the scope. The
+asked only where the eaves level with planes apart at inside corners or joints in
+line are what puts the roof out of the scope (two pitches are in it since
+2026-12-24). The
 definition is laid outside the walls round the faces the given roof itself has
 inside them, and a piece of it counts where the given roof has fewer roofs over
 each other, outside the walls or straight in front of one, and where its plane is
