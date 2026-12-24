@@ -29,8 +29,9 @@ pub(crate) const BESIDE_EPS: f64 = 1e-4;
 /// Two faces on the two sides of an upright line are one plane where they
 /// are this near each other, in metres and as the difference of their unit
 /// normals (MODEL-021): heights and pitches come with four decimals, so two
-/// planes meant as one differ by up to half of the last one.
-pub(crate) const SEAM_EPS: f64 = 1e-4;
+/// planes meant as one differ by up to the last one, whatever turning the plan
+/// leaves of its digits (`LEVEL_SLACK`).
+pub(crate) const SEAM_EPS: f64 = 1e-4 + LEVEL_SLACK;
 /// Two parallel faces this near each other, metres, are one plane as drawn
 /// where a line between them is at stake (`MODEL-021`): an eave typed to
 /// the centimetre is up to half of one off the plane it is meant to lie

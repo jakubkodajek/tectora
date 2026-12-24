@@ -12,7 +12,7 @@ use tectora_roof::{LineKind, V2, Wall, roof};
 type Drawn = ((f64, f64), f64, &'static [(f64, f64)]);
 
 #[rustfmt::skip]
-const POSED: [(&str, &[Drawn]); 9] = [
+const POSED: [(&str, &[Drawn]); 11] = [
     ("P/2/21/798", &[
         ((0.0, 0.0), 0.8, &[(3.5, 45.0)]),
         ((1.0, 0.0), 0.5, &[(3.0, 30.0)]),
@@ -135,6 +135,22 @@ const POSED: [(&str, &[Drawn]); 9] = [
         ((0.0, 8.0), 0.0, &[(3.5, 45.0)]),
         ((0.0, 7.0), 0.0, &[(3.006, 45.0)]),
     ]),
+    // Two walls in line whose planes are 0.1 mm apart on their line.
+    ("3/21/323, its first wall 0.1 mm higher", &[
+        ((0.0, 0.0), 0.0, &[(3.5061, 30.0), (3.9061, 70.0)]),
+        ((1.0, 0.0), 0.5, &[(3.006, 45.0)]),
+        ((10.0, 0.0), 0.3, &[(3.505, 45.0)]),
+        ((10.0, 8.0), 0.5, &[(3.5, 60.0)]),
+        ((0.0, 8.0), 1.5, &[(3.5, 30.0)]),
+        ((0.0, 6.0), 0.5, &[(2.997, 45.0)]),
+    ]),
+    ("house 8 x 5, two walls 0.1 mm apart on their line", &[
+        ((0.0, 0.0), 0.0, &[(3.0001, 20.0)]),
+        ((4.0, 0.0), 0.5, &[(2.6498962308951453, 35.0)]),
+        ((8.0, 0.0), 1.5, &[(2.2, 45.0)]),
+        ((8.0, 5.0), 0.3, &[(3.4, 45.0)]),
+        ((0.0, 5.0), 0.3, &[(3.4, 45.0)]),
+    ]),
 ];
 
 fn drawn(of: &[Drawn]) -> Vec<Wall> {
@@ -148,8 +164,8 @@ fn drawn(of: &[Drawn]) -> Vec<Wall> {
     walls(&pts, &defs)
 }
 
-/// The walls turned by `deg` degrees, mirrored first if so asked.
-fn posed(ws: &[Wall], deg: f64, mirrored: bool) -> Vec<Wall> {
+/// The walls turned by `deg` degrees, mirrored first if so asked, and moved by `by`.
+fn posed(ws: &[Wall], deg: f64, mirrored: bool, by: V2) -> Vec<Wall> {
     let (s, c) = match deg as i32 {
         0 => (0.0, 1.0),
         90 => (1.0, 0.0),
@@ -158,7 +174,7 @@ fn posed(ws: &[Wall], deg: f64, mirrored: bool) -> Vec<Wall> {
         _ => deg.to_radians().sin_cos(),
     };
     let m = if mirrored { -1.0 } else { 1.0 };
-    let at = |p: V2| V2::new(m * p.x * c - p.y * s, m * p.x * s + p.y * c);
+    let at = |p: V2| V2::new(m * p.x * c - p.y * s, m * p.x * s + p.y * c) + by;
     let mut out: Vec<Wall> = (ws.iter())
         .map(|w| Wall {
             a: at(if mirrored { w.b } else { w.a }),
@@ -209,15 +225,18 @@ fn a_comparison_on_its_tolerance_is_decided_alike_in_every_pose() {
         let ws = drawn(of);
         let want = answer(&ws, false);
         for mirrored in [false, true] {
-            for deg in [0.0, 37.0, 90.0, 180.0, 200.0, 270.0] {
-                let got = answer(&posed(&ws, deg, mirrored), mirrored);
+            for k in 0..12 {
+                let deg = [0.0, 37.0, 90.0, 180.0, 200.0, 270.0][k % 6];
+                // As drawn about the origin, and away from it, with other digits.
+                let by = [V2::new(0.0, 0.0), V2::new(13.7, -5.3)][k / 6];
+                let got = answer(&posed(&ws, deg, mirrored, by), mirrored);
                 let same = match (&want, &got) {
                     (Ok(a), Ok(b)) => a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-5),
                     (a, b) => a == b,
                 };
                 if !same {
                     bad.push(format!(
-                        "{id} {deg} {mirrored}: {got:.6?}\n  want {want:.6?}"
+                        "{id} {deg} {mirrored} {by:?}: {got:.6?}\n  want {want:.6?}"
                     ));
                 }
             }
