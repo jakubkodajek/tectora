@@ -565,6 +565,35 @@ fn plain_star(n: usize) -> Project {
     p
 }
 
+/// A house of 900 by 300 km with a wing, its corners on tenths of a
+/// millimetre but for one 0.03 mm off, inside the greatest coordinate a job
+/// may have: how its grid is turned was worked out in squares that no longer
+/// fit a whole number (MODEL-026), a panic with overflow checks and no end
+/// without them. It takes a step or two for each pair of its walls to see
+/// that nothing is to be straightened, and the job ends with a roof or with
+/// the reason it has none.
+#[test]
+fn a_very_long_house_on_a_fine_grid_ends() {
+    let long = |v: f64| (v * 6e8).round() / 1e4 + 1e-4 * f64::from((v * 4.0) as i32 % 3);
+    let walls = [
+        (5.0, 0.0, 40.0),
+        (10.0, 0.0, 90.0),
+        (10.0, 2.5, 40.0),
+        (15.0, 2.5, 90.0),
+        (15.0, 7.5, 40.0),
+        (0.0, 7.5, 90.0),
+        (0.0, 2.5, 40.0),
+        (5.0, 2.5, 90.0),
+    ];
+    let mut p = Project::new("very long");
+    let edges = (walls.iter()).map(|&(x, y, pitch)| edge(long(x), long(y), pitch, 0.5));
+    p.parts.push(RoofPart::new("T", edges.collect()));
+    p.parts[0].edges[4].start.y += 3e-5;
+    let (geos, steps) = bounded_by(10_000_000, || generate_project_with(&p, Engine::Own));
+    let geos = geos.unwrap_or_else(|e| panic!("{e:?} after {steps} steps"));
+    assert!(geos[0].error.is_some() || !geos[0].faces.is_empty());
+}
+
 /// A building of 300 walls in a star finishes under the bound: joining
 /// its lines, taking out its seams and chaining its faces' outlines ask
 /// only the pieces nearby (measured 2026-12-19: 409.6 million steps

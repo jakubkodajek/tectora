@@ -1939,9 +1939,14 @@ fn walls_beside_a_bay_with_a_hipped_front_have_the_area_by_hand() {
                     let by_hand = walls_beside_a_bay(&p, depth, ov, d_eave, pitch);
                     let own = tectora_core::calc::Engine::Own;
                     let measured = tectora_core::calc::wall_area_with(&pr, own);
-                    // A steeper front that comes in is refused by name
-                    // (MODEL-017, `tests/bays.rs` of the kernel).
-                    if measured.is_none() && pitch > 40.0 {
+                    // A front that dives under the house's overhang and is
+                    // over the house's plane at its wall is refused by name
+                    // (MODEL-017, `tests/bays.rs` of the kernel). At 45
+                    // degrees it is `depth` higher over the house's eave line
+                    // than its own eave and rises faster than the house.
+                    let dives = pitch == 45.0 && ov > 0.0 && depth == -d_eave;
+                    if dives {
+                        assert_eq!(measured, None, "{depth} {ov} {d_eave}");
                         refused += 1;
                         continue;
                     }
@@ -1954,7 +1959,8 @@ fn walls_beside_a_bay_with_a_hipped_front_have_the_area_by_hand() {
             }
         }
     }
-    assert!(refused <= 6, "{refused} bays refused");
+    // Of depths 0.5 and 1 m, each with three overhangs.
+    assert_eq!(refused, 6);
     rep.finish("walls beside a bay");
 }
 

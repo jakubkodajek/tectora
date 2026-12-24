@@ -203,8 +203,9 @@ is computed in TypeScript.
 A line length is rounded to the centimetre half away from zero, as the
 decimal number it is: one that is on half a centimetre but for the noise of
 the calculation (1e-9 of it) is on it. 3.495 m is 3.50 m whichever core
-calculated it, in the totals and in every step of the breakdown (decided
-2026-12-23; on `M3_0019` the own core's verges of 3.495 m and 12.695 m were
+calculated it, in the totals by line code, in the sums the result panel
+prints (a job's and a building's) and in every step of the breakdown: ridges
+of 3.86 m and 5.395 m are 9.26 m everywhere (decided 2026-12-23; on `M3_0019` the own core's verges of 3.495 m and 12.695 m were
 shown as 3.49 and 12.69 beside steps that gave 3.50 and 12.70).
 
 One exception, decided: the price-sheet list export books a roof window at

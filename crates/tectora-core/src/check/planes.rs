@@ -253,6 +253,46 @@ pub(crate) fn pairs(part: &RoofPart) -> Vec<Pair> {
     out
 }
 
+/// Plan area of `part` that the front of a wing (between two gables) and a
+/// wall of the house of its pitch and direction both roof, nowhere
+/// [`MERGE_TOL`] apart. Parallel planes that near are made one before the
+/// calculation; a front drawn too askew to the house for that is built as
+/// drawn, and its roof runs on under the house's overhang as a lower one
+/// would, though nobody means a roof a few centimetres under another
+/// (`MODEL-027`). What passes through is measured already ([`Measures`]).
+pub(super) fn askew_front_overlap(part: &RoofPart, found: &FacePlans<'_>) -> f64 {
+    let n = part.edges.len();
+    let side = |k: usize| {
+        let (a, b) = (part.edges[k].start, part.edges[(k + 1) % n].start);
+        (b.x - a.x, b.y - a.y)
+    };
+    let front = |k: usize| {
+        !part.edges[k].is_gable()
+            && part.edges[(k + n - 1) % n].is_gable()
+            && part.edges[(k + 1) % n].is_gable()
+    };
+    let one_way = |k: usize, w: usize| {
+        let ((ax, ay), (bx, by)) = (side(k), side(w));
+        let pitch = |e: usize| part.edges[e].pitch_deg;
+        ax * bx + ay * by > 0.0 && (pitch(k) - pitch(w)).abs() <= SAME_PITCH
+    };
+    let mut sum = 0.0;
+    for (i, j, piece, area) in &found.shared {
+        let (k, w) = (found.faces[*i].edge, found.faces[*j].edge);
+        let (Some(a), Some(b)) = (found.planes[*i], found.planes[*j]) else {
+            continue;
+        };
+        if k.max(w) >= n || !(front(k) || front(w)) || !one_way(k, w) || crossing(piece, a, b) {
+            continue;
+        }
+        let apart = |p: &Coord<f64>| (a[0] - b[0]) * p.x + (a[1] - b[1]) * p.y + a[2] - b[2];
+        if (piece.exterior().0.iter()).all(|p| apart(p).abs() < MERGE_TOL) {
+            sum += area;
+        }
+    }
+    sum
+}
+
 /// [`WarningKind::MergedMaterials`] for one calculated part: neighbouring
 /// walls in line, with equal eave height, overhang and cladding, of
 /// different materials, where the roof has faces of one of them only (the

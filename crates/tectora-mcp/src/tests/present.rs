@@ -73,6 +73,27 @@ fn walls_near_one_line_are_told_with_their_gap() {
     );
 }
 
+/// MODEL-017: two eaves less than a centimetre apart in height reach the AI
+/// with both walls and the difference in millimetres, not as walls apart in
+/// plan.
+#[test]
+fn eaves_near_one_height_are_told_with_their_difference() {
+    use tectora_core::check::{EAVE_HEIGHT, RoofWarning, WarningKind};
+    let v = crate::present::warning(&RoofWarning {
+        edges: vec![1, 2],
+        code: Some(EAVE_HEIGHT.to_string()),
+        ..RoofWarning::new(WarningKind::WallsNearLine, 0.0051)
+    });
+    assert_eq!(v["kind"], "walls_near_line");
+    assert_eq!(v["code"], "eave_height");
+    let text = v["message"].as_str().unwrap();
+    assert!(
+        text.starts_with("the eaves of edges [1, 2] (0-based) are only 5.1 mm apart")
+            && text.contains("A notice"),
+        "{text}"
+    );
+}
+
 /// MODEL-020 (CODE-001): the part of a dormer beside its building is told
 /// as a width along its front, by its dormer, never as a height.
 #[test]
@@ -168,6 +189,7 @@ by_the_own_core!(
     a_total_a_hair_below_zero_is_zero_not_minus_zero,
     a_wall_left_without_its_overhang_is_told_as_a_notice,
     walls_near_one_line_are_told_with_their_gap,
+    eaves_near_one_height_are_told_with_their_difference,
     a_dormer_beside_its_building_is_told_as_a_width,
     a_dormer_end_above_the_roof_is_told_by_its_dormer,
     a_dormer_without_roof_is_told_by_its_dormer,

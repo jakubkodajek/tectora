@@ -518,8 +518,9 @@ fn the_figures_of_two_rooms_that_meet_at_a_corner_are_those_by_hand() {
 /// MODEL-002: the two corners are one within `DRAWN_EPS` (5 mm). By hand: a
 /// corner 3.6 mm off moves no eave by more than that, so the roof stays within
 /// 48 m of eaves times 3.6 mm over cos 35, 0.22 m2, of the one that meets.
-/// Rooms drawn over each other there have walls that cross, by however little,
-/// which is no valid job.
+/// Rooms drawn over each other there by more than `CROSSING_EPS` have walls
+/// that cross, which is no valid job
+/// (`rooms_drawn_over_each_other_are_a_job_up_to_a_millimetre`).
 #[test]
 fn an_outline_that_touches_itself_within_drawn_eps_is_two_rooms() {
     let by_hand = 71.0 / 35f64.to_radians().cos();
@@ -546,6 +547,81 @@ fn an_outline_that_touches_itself_within_drawn_eps_is_two_rooms() {
         }
         for (x, y) in [(0.003, -0.002), (0.02, -0.02)] {
             assert!(job(x, y).validate().is_err(), "pose {pose} {x} {y}");
+        }
+    }
+}
+
+/// MODEL-002: walls cross where the ends of each lie more than
+/// `CROSSING_EPS` (1 mm) on either side of the other's line. The second room's
+/// corner drawn over the first by `d` in x and in y lies `d` past the first's
+/// two walls there, and their corner `d` past its own two: with 0.9 mm a job
+/// and the roof of the rooms that meet, 71 / cos 35 less what 48 m of eaves
+/// moved by 1.3 mm take at the most, with 1.1 mm walls that cross.
+#[test]
+fn rooms_drawn_over_each_other_are_a_job_up_to_a_millimetre() {
+    assert_eq!(crate::model::CROSSING_EPS, 1e-3);
+    let by_hand = 71.0 / 35f64.to_radians().cos();
+    for pose in 0..8 {
+        let over = |d: f64| job_of(&[posed(&bow(Point2::new(5.0 + d, 5.0 - d)), pose)]);
+        let geos = super::generate_project(&over(0.0009)).unwrap();
+        let area: f64 = geos[0].faces.iter().map(|f| f.area).sum();
+        assert!((area - by_hand).abs() < 0.076, "pose {pose}: {area}");
+        assert!(geos[0].warnings.is_empty(), "{:?}", geos[0].warnings);
+        let crossed = over(0.0011);
+        assert!(crossed.problems().iter().any(|p| p.code == "walls_cross"));
+        assert!(crossed.validate().is_err(), "pose {pose}");
+    }
+}
+
+/// MODEL-002: eaves of the two rooms no more than `DRAWN_EPS` apart are level:
+/// the roof of the one outline, 71 / cos 35 with 44 m of eaves and the valley
+/// of the test above. At 2 cm they are eaves apart and each overhang runs under
+/// or over the other as far as that room's wall (MODEL-018): of the shared
+/// square the rooms' own quarters of 0.5 x 0.5 m are roofed once and the other
+/// two twice, 71.5 m2 of plan, and the higher overhang comes through the lower
+/// roof over a triangle at (5, 5) of 2 cm / tan 35 = 2.86 cm on two sides.
+#[test]
+fn rooms_whose_eaves_are_level_as_drawn_meet_in_one_valley() {
+    let (cos, tan) = (35f64.to_radians().cos(), 35f64.to_radians().tan());
+    let slope = tan / 2f64.sqrt();
+    let level = [71.0 / cos, 44.0, 2f64.sqrt() * 1f64.hypot(slope)];
+    for pose in 0..8 {
+        for (first, second) in [(3.0, 3.0), (3.0, 3.004), (3.004, 3.0), (3.0, 3.02)] {
+            let mut p = job_of(&[posed(&bow(Point2::new(5., 5.)), pose)]);
+            for e in &mut p.parts[0].edges {
+                let mid = e.start.x.abs().max(e.start.y.abs()) > 5.0;
+                e.eave_height = if mid { second } else { first };
+            }
+            // The wall that starts at the shared corner belongs to the room
+            // of the corner after it.
+            let n = p.parts[0].edges.len();
+            for i in 0..n {
+                let at = p.parts[0].edges[i].start;
+                if at.x.abs() == 5.0 && at.y.abs() == 5.0 {
+                    p.parts[0].edges[i].eave_height = p.parts[0].edges[(i + 1) % n].eave_height;
+                }
+            }
+            let geos = super::generate_project(&p).unwrap();
+            let long = |kind: LineKind| -> f64 {
+                let of = geos[0].lines.iter().filter(|l| l.kind == kind);
+                of.map(RoofLine::length).sum()
+            };
+            let area: f64 = geos[0].faces.iter().map(|f| f.area).sum();
+            let name = format!("pose {pose}, eaves {first} and {second}: {area}");
+            if second > 3.01 {
+                let through = (0.02 / tan).powi(2) / 2.0;
+                assert!((area - (71.5 + through) / cos).abs() < 1e-3, "{name}");
+                continue;
+            }
+            let got = [area, long(LineKind::Eave), long(LineKind::Valley)];
+            for (got, by_hand) in got.iter().zip(level) {
+                assert!((got - by_hand).abs() < 1e-6, "{name}: {got} for {by_hand}");
+            }
+            assert!(
+                geos[0].warnings.is_empty(),
+                "{name}: {:?}",
+                geos[0].warnings
+            );
         }
     }
 }

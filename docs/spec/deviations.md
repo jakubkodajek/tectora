@@ -324,18 +324,33 @@ built.
 eave's end that the definition roofs; but a recess that overhangs close is the
 definition's (`MODEL-017`, 2026-12-23), so the overhangs left out beside one
 (up to 8.07 m² on 95 of 20,000 houses) are not among them any more, nor the
-overhangs of a half-hip at an inside corner (20 more). The houses still
-refused, 55 of 20,000 (0.275 %; 115 before), are 21 with an inside corner or a
-joint in line whose eaves are level and planes apart, 17 with an inside corner
-between two pitches, 16 with overhangs that close or touch and 1 with one eave
-height. Of the 16 eight have a level recess whose filled walls are out of the
-scope: on three the definition has other figures than the sweeps (h/2026/379
-and 15653, whose filled walls have level eaves with planes apart, and 257, a
-gable at an inside corner, where only the length of a wall valley differs), on
-five it gives no roof (in front of a gable: 7931, 11422, 13516, 14668, 17583).
-On two the recess is not filled because the eave outline would move (8547,
-9908), and six have no level recess (`MODEL-017`). A bare step beside a level recess the sweeps build
-is 0.03 to 0.05 m² (h/2026/13805, 14128).
+overhangs of a half-hip at an inside corner on 22 of the 32 houses that have
+one once their recess is filled (one more is the same either way). On the
+other nine the sweeps' roof still cuts the lower roof off at the half-hip, 0.21
+to 3.16 m² less than the definition's: five in the scope, where the roof in
+front of a gable is not decided (h/2026/354, 1541, 5197, 6335, 10016), four
+out of it by level eaves with planes apart (10148, 10767, 12489, 15717). The
+houses still refused, 54 of 20,000 (0.27 %; 115 before), are 21 with an inside
+corner or a joint in line whose eaves are level and planes apart, 17 with an
+inside corner between two pitches, 15 with overhangs that close or touch and 1
+with one eave height. Of the 15 seven have a level recess whose filled walls are
+out of the scope: on two the definition has other figures than the sweeps
+(h/2026/379 and 15653, whose filled walls have level eaves with planes apart),
+on five it gives no roof (in front of a gable: 7931, 11422, 13516, 14668,
+17583). On two the recess is not filled because the eave outline would move
+(8547, 9908), and six have no level recess (`MODEL-017`). A bare step beside a
+level recess the sweeps build is 0.03 to 0.05 m² (h/2026/13805, 14128).
+
+**Sides without a line on the sweeps' roofs** (counted 2026-12-23, math review
+own-core-85). On 154 of 20,000 houses, all built by the sweeps, a face has a side
+that no line names, 0.5 m in the median and 13.4 at most. On 93 more every such
+side is rightly hidden: the level line of a face under one that goes on over it
+inside the walls, or a strip narrower than `DRAWN_EPS` between two planes that
+are one as drawn (`MODEL-017`). Most of the 154 are the level end of a lower piece at the foot of a
+bare step past an eave's end (h/2026/13857: 13.15 m on `y = 8.4`, 6.8 cm under the
+eave above it; h/2026/10674), some the edges of a piece the sweeps leave standing
+over a lower roof (h/2026/7935). The definition's roofs have none
+longer than 2 mm.
 
 - Status: open
 - Source: `crates/tectora-roof/src/roof/mod.rs` (`roof`), `crates/tectora-roof/src/roof/outside/carry.rs` (`undecided_here`); Fable decision 2026-12-22; Fable review 67, 2026-12-22

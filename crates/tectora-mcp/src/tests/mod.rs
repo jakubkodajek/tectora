@@ -91,6 +91,10 @@ fn by_the_own_core_now() -> bool {
 
 /// The tests not run once more by the own core, `file::test`, with why.
 const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
+    (
+        "bounds::a_heavy_job_is_over_the_work_bound_by_both_cores",
+        "names both cores itself",
+    ),
     // What the port path answers where DACAD's core stops or books a
     // roof its way: the own core gives a sound roof there, so the error,
     // the departure or the warning the test reads is not on its result.
