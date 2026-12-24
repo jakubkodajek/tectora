@@ -1,0 +1,384 @@
+//! Two roof objects that claim the same place on the roof (`INP-005`).
+//!
+//! Chimneys, roof windows, openings and towers' shafts are judged by their
+//! plans, a dormer by the place it takes from the host roof. The edit rule
+//! (`crate::edit::overlap`) refuses what a write adds, the calculation
+//! ([`claimed_twice`]) refuses a job that holds such a pair. Every loop here
+//! counts its steps (`INP-004`): the pairs are found by their boxes along x,
+//! and only a pair whose boxes meet is worked out.
+
+use std::cell::{OnceCell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use geo::{Area, Contains, MultiPolygon};
+use serde::Serialize;
+
+use super::{clip, plan, to_geo};
+use crate::calc::{Engine, generate_project_with};
+use crate::edit::transform::{ItemKind, ItemRef};
+use crate::geom::Point2;
+use crate::model::{Dormer, Project};
+use crate::own::DRAWN_EPS;
+use crate::result::RoofGeometry;
+
+/// How far beside its walls a dormer is still looked for, m: its roof
+/// without the overhang stays within them, up to rounding.
+const DORMER_ASIDE: f64 = 0.5;
+
+/// Two objects that claim one place.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct SamePlace {
+    #[serde(flatten)]
+    pub item: ItemRef,
+    pub over: ItemRef,
+    /// The plan area both claim, m².
+    pub area: f64,
+}
+
+/// The plan two objects both claim.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Shared {
+    /// m².
+    pub(crate) area: f64,
+    /// The length of its outline, m.
+    pub(crate) around: f64,
+}
+
+/// `[min x, min y, max x, max y]`.
+type Extent = [f64; 4];
+
+fn extent(pts: &[Point2]) -> Option<Extent> {
+    let first = pts.first()?;
+    let b = pts
+        .iter()
+        .fold([first.x, first.y, first.x, first.y], |b, p| {
+            [b[0].min(p.x), b[1].min(p.y), b[2].max(p.x), b[3].max(p.y)]
+        });
+    b.iter().all(|v| v.is_finite()).then_some(b)
+}
+
+fn meet(a: &Extent, b: &Extent) -> bool {
+    a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+}
+
+/// The place a dormer takes from the host roof, and all its own roof covers.
+struct DormerPlace {
+    /// Its walls and its roof without the overhangs.
+    cut: MultiPolygon<f64>,
+    /// With them: what an object on the dormer's own roof lies on.
+    roof: MultiPolygon<f64>,
+}
+
+/// The objects of a job with the places they claim, each worked out when it
+/// is first asked for.
+pub(crate) struct Places<'a> {
+    p: &'a Project,
+    engine: Engine,
+    /// The roof the windows sit on: the walls alone.
+    bare: OnceCell<Vec<RoofGeometry>>,
+    plans: RefCell<HashMap<ItemRef, Option<Rc<MultiPolygon<f64>>>>>,
+    dormers: RefCell<HashMap<usize, Rc<DormerPlace>>>,
+}
+
+impl<'a> Places<'a> {
+    pub(crate) fn new(p: &'a Project, engine: Engine) -> Self {
+        Places {
+            p,
+            engine,
+            bare: OnceCell::new(),
+            plans: RefCell::default(),
+            dormers: RefCell::default(),
+        }
+    }
+
+    /// Every object with a box it surely lies in; `dormers` too, or not.
+    /// In the order they are named by: chimneys, windows, openings, towers,
+    /// dormers.
+    fn extents(&self, dormers: bool) -> Vec<(ItemRef, Extent)> {
+        let p = self.p;
+        let mut out = Vec::new();
+        let mut add = |kind, index, e: Option<Extent>| {
+            out.extend(e.map(|e| (ItemRef { kind, index }, e)));
+        };
+        for (i, c) in p.chimneys.iter().enumerate() {
+            add(ItemKind::Chimney, i, extent(&c.corners));
+        }
+        for (i, w) in p.windows.iter().enumerate() {
+            // Whichever way its face looks, the window is no farther from
+            // its corner than its diagonal.
+            let r = w.width.hypot(w.height);
+            let at = |s: f64| Point2::new(w.x + s * r, w.y + s * r);
+            add(ItemKind::Window, i, extent(&[at(-1.0), at(1.0)]));
+        }
+        for (i, c) in p.roof_openings.iter().enumerate() {
+            add(ItemKind::RoofOpening, i, extent(&c.corners));
+        }
+        for (i, t) in p.towers.iter().enumerate() {
+            add(ItemKind::Tower, i, extent(&t.drawn_plan()));
+        }
+        if dormers {
+            for (i, d) in p.dormers.iter().enumerate() {
+                // Its host's eaves and its own walls hold it.
+                let host = crate::edit::onroof::host_box(p, d);
+                add(ItemKind::Dormer, i, extent(&host));
+            }
+        }
+        out
+    }
+
+    /// The first pair that claims one place, is not `known` (asked before the
+    /// two are worked out) and that `refused` does not let pass: `of_dormers`
+    /// the pairs with a dormer (never two of them, `OPEN-009`), else those
+    /// without.
+    pub(crate) fn first(
+        &self,
+        of_dormers: bool,
+        known: &dyn Fn(ItemRef, ItemRef) -> bool,
+        refused: &dyn Fn(ItemRef, ItemRef, Shared) -> bool,
+    ) -> Option<SamePlace> {
+        if of_dormers && self.p.dormers.is_empty() {
+            return None;
+        }
+        let mut all: Vec<(usize, (ItemRef, Extent))> =
+            self.extents(of_dormers).into_iter().enumerate().collect();
+        all.sort_by(|a, b| a.1.1[0].total_cmp(&b.1.1[0]));
+        let is_dormer = |it: &ItemRef| it.kind == ItemKind::Dormer;
+        for (i, (na, (a, ea))) in all.iter().enumerate() {
+            for (nb, (b, eb)) in &all[i + 1..] {
+                if eb[0] >= ea[2] {
+                    break;
+                }
+                crate::work::tick(1);
+                if (is_dormer(a) != is_dormer(b)) != of_dormers || !meet(ea, eb) {
+                    continue;
+                }
+                let (item, over) = if na < nb { (*a, *b) } else { (*b, *a) };
+                if !known(item, over)
+                    && let Some(both) = self.shared(item, over)
+                    && refused(item, over, both)
+                {
+                    let area = both.area;
+                    return Some(SamePlace { item, over, area });
+                }
+            }
+        }
+        None
+    }
+
+    /// The plan `a` and `b` both claim; `None` when they only touch
+    /// or overlap by no more than `DRAWN_EPS`, or one of them has no plan.
+    pub(crate) fn shared(&self, a: ItemRef, b: ItemRef) -> Option<Shared> {
+        match (a.kind, b.kind) {
+            (ItemKind::Dormer, ItemKind::Dormer) => None,
+            (ItemKind::Dormer, _) => self.in_dormer(b, a.index),
+            (_, ItemKind::Dormer) => self.in_dormer(a, b.index),
+            _ => wide(&clip::intersection(&*self.plan(a)?, &*self.plan(b)?)),
+        }
+    }
+
+    /// The part of `item` in the place dormer `k` takes from the host roof,
+    /// unless it lies on the dormer's own roof.
+    fn in_dormer(&self, item: ItemRef, k: usize) -> Option<Shared> {
+        let own = self.plan(item)?;
+        if !behind_front(self.p.dormers.get(k)?, &own) {
+            return None;
+        }
+        let d = self.dormer(k);
+        let both = wide(&clip::intersection(&own, &d.cut))?;
+        if item.kind == ItemKind::Tower {
+            return Some(both);
+        }
+        // A window is the dormer's when its middle lies on the dormer's
+        // roof, as `overlapping_objects` books it: it hangs from one face.
+        // Anything else has to lie there whole.
+        if item.kind == ItemKind::Window && holds_middle(&d.roof, &own) {
+            return None;
+        }
+        wide(&clip::difference(&own, &d.roof))?;
+        Some(both)
+    }
+
+    /// The plan of `item` (no dormer); `None` for one the calculation does
+    /// not take: no area, an outline that crosses itself, a window on no face.
+    fn plan(&self, item: ItemRef) -> Option<Rc<MultiPolygon<f64>>> {
+        if let Some(known) = self.plans.borrow().get(&item) {
+            return known.clone();
+        }
+        let found = self.outline(item).filter(|pts| {
+            // `outline_crosses` compares every two sides.
+            crate::work::tick(pts.len() * pts.len() / 2);
+            pts.len() >= 3
+                && pts.iter().all(|q| q.x.is_finite() && q.y.is_finite())
+                && !crate::model::outline_crosses(pts)
+        });
+        let found = found.map(|pts| Rc::new(clip::one(to_geo(&pts))));
+        self.plans.borrow_mut().insert(item, found.clone());
+        found
+    }
+
+    fn outline(&self, item: ItemRef) -> Option<Vec<Point2>> {
+        let p = self.p;
+        match item.kind {
+            ItemKind::Chimney => p.chimneys.get(item.index).map(|c| c.corners.clone()),
+            ItemKind::RoofOpening => p.roof_openings.get(item.index).map(|c| c.corners.clone()),
+            ItemKind::Tower => p.towers.get(item.index).map(|t| t.drawn_plan()),
+            ItemKind::Window => {
+                let w = p.windows.get(item.index)?;
+                if !(w.width > 0.0 && w.height > 0.0) {
+                    return None;
+                }
+                let bare = self.bare.get_or_init(|| self.roof_of(Vec::new()));
+                crate::planar::window_face(bare, w)?;
+                Some(crate::planar::window_outline(bare, w))
+            }
+            ItemKind::Dormer | ItemKind::ManualLine | ItemKind::ManualFace => None,
+        }
+    }
+
+    /// The roof of the walls with `dormers` and nothing else on it.
+    fn roof_of(&self, dormers: Vec<Dormer>) -> Vec<RoofGeometry> {
+        let mut only = self.p.clone();
+        only.dormers = dormers;
+        only.towers.clear();
+        only.windows.clear();
+        only.chimneys.clear();
+        only.roof_openings.clear();
+        only.manual_lines.clear();
+        only.manual_faces.clear();
+        crate::model::guarded(|| generate_project_with(&only, self.engine)).unwrap_or_default()
+    }
+
+    fn dormer(&self, k: usize) -> Rc<DormerPlace> {
+        if let Some(known) = self.dormers.borrow().get(&k) {
+            return known.clone();
+        }
+        let d = self.p.dormers.get(k).cloned();
+        let faces = self.roof_of(d.iter().cloned().collect());
+        let roof = dormer_plan(&faces);
+        let bare = d.filter(|d| d.edges.iter().any(|e| e.overhang != 0.0));
+        let cut = bare.map_or_else(
+            || roof.clone(),
+            |mut d| {
+                for e in &mut d.edges {
+                    e.overhang = 0.0;
+                }
+                dormer_plan(&self.roof_of(vec![d]))
+            },
+        );
+        let place = Rc::new(DormerPlace { cut, roof });
+        self.dormers.borrow_mut().insert(k, place.clone());
+        place
+    }
+}
+
+fn is_dormer_face(f: &crate::result::RoofFace) -> bool {
+    f.edge == usize::MAX && f.pitch_deg < 89.9 && f.polygon.len() >= 3
+}
+
+/// The plans of the dormers' faces in `geos`, and of the dormers themselves
+/// where the producer keeps them.
+fn dormer_plans(geos: &[RoofGeometry]) -> Vec<Vec<Point2>> {
+    geos.iter()
+        .flat_map(|g| {
+            (g.faces.iter())
+                .filter(|f| is_dormer_face(f))
+                .map(plan)
+                .chain(g.footprints.iter().cloned())
+        })
+        .filter(|s| s.len() >= 3 && s.iter().all(|q| q.x.is_finite() && q.y.is_finite()))
+        .collect()
+}
+
+fn dormer_plan(geos: &[RoofGeometry]) -> MultiPolygon<f64> {
+    let parts = dormer_plans(geos);
+    clip::union_all(parts.iter().map(|s| clip::one(to_geo(s))).collect())
+}
+
+/// `m` where a circle `DRAWN_EPS` across fits into it, else `None`.
+fn wide(m: &MultiPolygon<f64>) -> Option<Shared> {
+    if m.0.is_empty() || clip::narrowed(m, DRAWN_EPS / 2.0).0.is_empty() {
+        return None;
+    }
+    let sides = (m.0.iter())
+        .flat_map(|p| std::iter::once(p.exterior()).chain(p.interiors()))
+        .flat_map(|r| r.lines());
+    Some(Shared {
+        area: m.unsigned_area(),
+        around: sides
+            .map(|l| (l.end.x - l.start.x).hypot(l.end.y - l.start.y))
+            .sum(),
+    })
+}
+
+/// Whether `m` can meet dormer `d`: a dormer whose walls all run one way is
+/// as wide as they are, however far it runs back. Asked before its roof is
+/// worked out, which is a calculation.
+fn behind_front(d: &Dormer, m: &MultiPolygon<f64>) -> bool {
+    let mut walls: Vec<Point2> = d.edges.iter().map(|e| e.start).collect();
+    walls.push(d.end);
+    let runs: Vec<(Point2, f64)> = (walls.windows(2))
+        .map(|w| {
+            (
+                Point2::new(w[1].x - w[0].x, w[1].y - w[0].y),
+                w[0].distance(w[1]),
+            )
+        })
+        .filter(|r| r.1 > DRAWN_EPS)
+        .collect();
+    let Some(&(run, len)) = runs.first() else {
+        return true;
+    };
+    let across = |r: &(Point2, f64)| (run.x * r.0.y - run.y * r.0.x).abs() / len;
+    if runs.iter().any(|r| across(r) > DRAWN_EPS) {
+        return true;
+    }
+    let along = |x: f64, y: f64| (x * run.x + y * run.y) / len;
+    let span = |at: &mut dyn Iterator<Item = f64>| {
+        at.fold((f64::INFINITY, f64::NEG_INFINITY), |s, v| {
+            (s.0.min(v), s.1.max(v))
+        })
+    };
+    let wall = span(&mut walls.iter().map(|q| along(q.x, q.y)));
+    let corners = (m.0.iter()).flat_map(|p| p.exterior().0.iter());
+    let item = span(&mut corners.map(|c| along(c.x, c.y)));
+    item.0 < wall.1 + DORMER_ASIDE && wall.0 - DORMER_ASIDE < item.1
+}
+
+/// Whether the middle of the four corners of `window` lies on `roof`.
+fn holds_middle(roof: &MultiPolygon<f64>, window: &MultiPolygon<f64>) -> bool {
+    let corners = || (window.0.iter()).flat_map(|p| p.exterior().0.iter().skip(1));
+    let n = corners().count().max(1) as f64;
+    let mid = corners().fold((0.0, 0.0), |m, c| (m.0 + c.x / n, m.1 + c.y / n));
+    roof.contains(&geo::Point::new(mid.0, mid.1))
+}
+
+/// The first two objects of `p` that claim one place, without the dormers,
+/// whose place is known only from their roofs ([`in_a_dormer`]).
+pub(crate) fn claimed_twice(p: &Project, engine: Engine) -> Option<SamePlace> {
+    Places::new(p, engine).first(false, &|_, _| false, &|_, _, _| true)
+}
+
+/// The first object of `p` that reaches into the place of a dormer, on the
+/// calculated roofs `geos`: only where an object meets a dormer of the
+/// result in plan the dormers near it are worked out alone.
+pub(crate) fn in_a_dormer(p: &Project, geos: &[RoofGeometry], engine: Engine) -> Option<SamePlace> {
+    if p.dormers.is_empty() {
+        return None;
+    }
+    let places = Places::new(p, engine);
+    let objects = places.extents(false);
+    if objects.is_empty() {
+        return None;
+    }
+    let plans = dormer_plans(geos);
+    let dormers: Vec<Extent> = plans.iter().filter_map(|s| extent(s)).collect();
+    let met = objects.iter().any(|(_, e)| {
+        crate::work::tick(dormers.len());
+        dormers.iter().any(|d| meet(d, e))
+    });
+    if !met {
+        return None;
+    }
+    places.first(true, &|_, _| false, &|_, _, _| true)
+}

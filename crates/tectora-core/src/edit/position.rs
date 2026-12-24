@@ -78,7 +78,7 @@ pub fn bare_roof(project: &Project) -> Vec<RoofGeometry> {
     if rest.parts.is_empty() {
         return Vec::new();
     }
-    crate::model::guarded(|| crate::calc::generate_project(&rest)).unwrap_or_default()
+    crate::model::guarded(|| crate::calc::generate_to_edit(&rest)).unwrap_or_default()
 }
 
 fn dot(a: Point2, b: Point2) -> f64 {

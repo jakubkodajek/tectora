@@ -25,6 +25,7 @@ pub mod height;
 pub mod helper;
 pub mod onroof;
 pub mod openings;
+pub mod overlap;
 pub mod position;
 pub mod probe;
 pub mod round;
@@ -304,7 +305,7 @@ pub fn check_windows(project: &Project) -> Result<(), OversizeWindow> {
     }
     let mut bare = project.clone();
     bare.windows.clear();
-    let mut geos = crate::calc::generate_project(&bare);
+    let mut geos = crate::calc::generate_to_edit(&bare);
     for (index, w) in project.windows.iter().enumerate() {
         let Some((g, k)) = crate::planar::window_face(&geos, w) else {
             continue;
@@ -380,7 +381,8 @@ pub fn check_windows_write(before: Option<&Project>, after: &Project) -> Result<
 }
 
 /// Every object rule of a write: [`check_windows_write`], then
-/// [`onroof::check_objects_write`] (nothing put off the roof).
+/// [`onroof::check_objects_write`] (nothing put off the roof or on
+/// another object).
 pub fn check_object_write(before: Option<&Project>, after: &Project) -> Result<(), String> {
     check_windows_write(before, after)?;
     onroof::check_objects_write(before, after)

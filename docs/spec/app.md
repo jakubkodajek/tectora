@@ -97,6 +97,43 @@ Only the checks of hand-drawn faces have a budget of their own
 - Oracle: `crates/tectora-roof/src/join/tests.rs::lines_out_of_reach_in_x_are_not_compared`
 - Oracle: `crates/tectora-core/tests/app_commands.rs::every_own_core_calculation_is_charged_to_the_work_bound`
 
+### INP-005 Two roof objects never claim the same place on the roof
+
+Chimneys, roof windows, roof openings and towers (their shafts) do not overlap
+in plan, whichever two they are, two of one kind too: a circle of 5 mm
+(`DRAWN_EPS`) fits into no two of their plans at once. Objects that touch, or
+overlap by a strip up to that wide, are fine. A roof window's plan is the one
+it has on the face it sits on, a tower's the shaft as it is drawn.
+
+A dormer claims the place it takes from the host roof: its walls and the plan
+of its own roof, without the overhang beyond its walls. A chimney, window or
+opening of the host roof may not reach into it; one that lies wholly on the
+dormer's own roof (its overhang included, a strip up to 5 mm aside), or a
+window whose middle lies there, belongs to the dormer and is no overlap. A
+tower's shaft may not stand in a dormer at all. Two dormers are not judged
+(`OPEN-009`).
+
+An edit that makes such an overlap, or a bigger one, is refused with
+`objects_overlap`, in either order, and names both objects (`edit::overlap`);
+it is one check for the editor, its saves and every MCP write. A job that has
+an overlap already opens as it is and stays editable: an object can be
+deleted, moved away or moved with its building (up to the rounding of the
+corners to millimetres), and Undo back to it is not refused. A copy of the
+building would make a second overlap and is refused. Such a job gives no roof:
+every building of it ends with the error `objects_overlap` naming both
+objects, by either engine, until one of them is moved or removed. A result
+stored in the job stays as it is. Plans that are no input for the calculation
+(an outline that crosses itself, no area, a window on no face of the roof)
+claim no place here; their own rules name them. In a job too complex to
+calculate the check is skipped at the edit as the other object rules are
+(`INP-004`).
+
+- Status: enforced
+- Kind: decision
+- Source: owner decision 2026-12-24
+- Oracle: `crates/tectora-core/tests/same_place.rs`
+- Oracle: `crates/tectora-mcp/src/tests/same_place.rs::placing_an_object_on_another_is_refused_and_saves_nothing`
+
 ## DATA: job files and the library
 
 ### DATA-001 Every model change raises the format version and migrates

@@ -400,3 +400,16 @@ longer than 2 mm.
 
 - Status: open
 - Source: `crates/tectora-roof/src/roof/mod.rs` (`roof`), `crates/tectora-roof/src/roof/outside/carry.rs` (`undecided_here`); Fable decision 2026-12-22; Fable review 67, 2026-12-22
+
+### OPEN-009 Two dormers in one place still calculate
+
+`INP-005` refuses two objects in one place, but not two dormers. Dormers that
+touch, share a cheek or run into each other's roof are real combinations
+which the cores join (`MODEL-025`), and where a join ends and one dormer
+standing in another begins is not decided. Today an edit that puts a dormer
+on another one is accepted, both are calculated and deducted, and only front
+walls on top of each other (a strip 0.25 m deep) carry the warning
+`objects_overlap`.
+
+- Status: open
+- Source: owner decision 2026-12-24 (`INP-005`), which leaves the pair of dormers aside

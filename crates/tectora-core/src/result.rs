@@ -232,6 +232,11 @@ pub struct CalcError {
     /// every other kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<NotCoveredReason>,
+    /// The two objects that claim one place on the roof
+    /// ([`CalcErrorKind::ObjectsOverlap`], `INP-005`). Empty for every other
+    /// kind.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub objects: Vec<crate::edit::transform::ItemRef>,
 }
 
 /// Why Tectora's own roof core gives a building no roof (`DEP-006`): one
@@ -280,6 +285,9 @@ pub enum CalcErrorKind {
     /// Tectora's own core gives no roof ([`CalcError::reason`] says why,
     /// `DEP-006`).
     NotCovered,
+    /// Two roof objects claim one place ([`CalcError::objects`]); no engine
+    /// is asked (`INP-005`).
+    ObjectsOverlap,
 }
 
 impl std::fmt::Display for CalcError {

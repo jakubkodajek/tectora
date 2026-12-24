@@ -28,6 +28,7 @@ mod manual;
 mod objects;
 mod outline;
 pub(crate) mod planes;
+pub(crate) mod same_place;
 mod sound;
 use joins::*;
 use manual::*;

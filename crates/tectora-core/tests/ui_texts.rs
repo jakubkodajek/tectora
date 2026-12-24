@@ -142,7 +142,8 @@ fn calc_error_kinds() -> Vec<String> {
         | K::Cut
         | K::Geometry
         | K::NoEnd
-        | K::NotCovered => k,
+        | K::NotCovered
+        | K::ObjectsOverlap => k,
     };
     [
         K::OpenFaces,
@@ -152,6 +153,7 @@ fn calc_error_kinds() -> Vec<String> {
         K::Geometry,
         K::NoEnd,
         K::NotCovered,
+        K::ObjectsOverlap,
     ]
     .into_iter()
     .map(|k| name(all(k)))

@@ -9,6 +9,7 @@
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::edit::onroof::Misplaced;
 use crate::{Project, snapshot};
 
 /// Why a command refused: the code of [`Project::check_input`]
@@ -127,13 +128,15 @@ pub fn check_windows(project: &Project) -> Result<Value, CommandError> {
 }
 
 /// The first window, chimney or roof opening that the edit from `before`
-/// to `after` puts off the roof (`edit::onroof::object_off_roof`), `null`
-/// when none, with the same guards as [`calc`]. The editor asks before it
-/// stores a placed, moved, copied, turned or typed object.
+/// to `after` puts off the roof, or the first object it puts in the place of
+/// another one (with `over`, the other; `INP-005`): `edit::onroof::misplaced`,
+/// `null` when none, with the same guards as [`calc`]. The editor asks before
+/// it stores a placed, moved, copied, turned or typed object, and while one
+/// is dragged, to draw it as refused.
 pub fn object_off_roof(before: &Project, after: &Project) -> Result<Value, CommandError> {
     check_input(before)?;
     check_input(after)?;
-    let off = calculating(|| crate::edit::onroof::object_off_roof(Some(before), after))?;
+    let off = calculating(|| crate::edit::onroof::misplaced(Some(before), after))?;
     Ok(serde_json::to_value(off).unwrap_or(Value::Null))
 }
 
@@ -191,7 +194,7 @@ pub fn roof_check_listed(
 /// Whether dormer `index` of `project` can be saved as it is
 /// (`edit::dormers::check_params` on the roof under its front): `Ok` or the
 /// code `dormer_pitch` / `dormer_segments` / `dormer_below_roof` /
-/// `dormer_in_tower` with the English reason. The editor's dormer bar and dialog ask it before they
+/// `dormer_in_tower` / `objects_overlap` with the English reason. The editor's dormer bar and dialog ask it before they
 /// store a value, as MCP
 /// `add_dormer` / `update_dormer` do (MATH-001, MATH-003).
 pub fn check_dormer(project: &Project, index: usize) -> Result<(), CommandError> {
@@ -230,6 +233,28 @@ pub fn check_dormer_edit(
             detail: format!(
                 "the dormer would run {area:.2} m² into the shaft of tower {tower}; move it or make it narrower"
             ),
+        });
+    }
+    // Nor may it stand on a chimney, window or opening of the host roof
+    // (`INP-005`); an overlap of two other objects is not the dormer's.
+    let dormer = crate::edit::transform::ItemRef {
+        kind: crate::edit::transform::ItemKind::Dormer,
+        index,
+    };
+    // A new dormer is judged against the job without it, so an overlap the
+    // job has elsewhere is not found in its place.
+    let without = before.is_none().then(|| {
+        let mut p = project.clone();
+        p.dormers.remove(index);
+        p
+    });
+    let before = before.or(without.as_ref());
+    if let Some(two) = calculating(|| crate::edit::overlap::new_overlap(before, project))?
+        .filter(|two| [two.item, two.over].contains(&dormer))
+    {
+        return Err(CommandError {
+            code: "objects_overlap",
+            detail: crate::edit::overlap::message(&two),
         });
     }
     Ok(())
@@ -832,20 +857,25 @@ pub fn set_tower(
         .map_err(refused)?;
     check_input(&next)?;
     // A tower set over a chimney, window, opening or dormer of the job is
-    // refused (owner decision 1 of audit r23), before anything is stored,
-    // as the save and MCP set_tower refuse it; a job too complex to
-    // calculate skips the rule, as the save does.
-    let over =
-        match crate::work::calculate(|| crate::edit::onroof::object_off_roof(Some(project), &next))
-        {
-            Ok(o) => o,
-            Err(crate::work::Refusal::TooComplex) => None,
-            Err(crate::work::Refusal::Failed(d)) => return Err(CommandError::internal(d)),
-        };
-    if let Some(off) = over.filter(|o| o.by_tower) {
+    // refused (owner decision 1 of audit r23), and one into another tower
+    // (`INP-005`), before anything is stored, as the save and MCP set_tower
+    // refuse it; a job too complex to calculate skips the rule, as the save
+    // does.
+    let bad = match crate::work::calculate(|| crate::edit::onroof::misplaced(Some(project), &next))
+    {
+        Ok(o) => o,
+        Err(crate::work::Refusal::TooComplex) => None,
+        Err(crate::work::Refusal::Failed(d)) => return Err(CommandError::internal(d)),
+    };
+    let code = match &bad {
+        Some(Misplaced::OffRoof(off)) if off.by_tower => Some("tower_over_object"),
+        Some(Misplaced::SamePlace(_)) => Some("objects_overlap"),
+        _ => None,
+    };
+    if let (Some(code), Some(bad)) = (code, bad) {
         return Err(CommandError {
-            code: "tower_over_object",
-            detail: crate::edit::onroof::off_roof_message(&off),
+            code,
+            detail: bad.message(),
         });
     }
     Ok(serde_json::json!({ "project": next, "index": i }))

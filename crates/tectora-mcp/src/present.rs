@@ -483,6 +483,9 @@ pub fn calc_error_in(
         CalcErrorKind::NotCovered => {
             "the roof cannot be calculated; undo the last change or adjust the pitches, eave heights and overhangs"
         }
+        CalcErrorKind::ObjectsOverlap => {
+            "two roof objects claim the same place, so no roof is calculated; move or delete one of them"
+        }
     };
     let message = e.reason.map_or(message, not_covered);
     // The sentences add up: each says something the others do not
@@ -498,6 +501,19 @@ pub fn calc_error_in(
                 towers_named(&e.towers)
             );
         }
+    }
+    // Two objects in one place: which two (`INP-005`).
+    if let [item, over] = e.objects[..] {
+        v["objects"] = json!(e.objects);
+        let named = |it: tectora_core::edit::transform::ItemRef| {
+            let kind = tectora_core::edit::onroof::kind_name(it.kind);
+            format!("{kind} {}", it.index)
+        };
+        text = format!(
+            "{} and {} claim the same place on the roof, so no roof is calculated; move or delete one of them",
+            named(item),
+            named(over)
+        );
     }
     // The walls at fault.
     if e.reason.is_some() {

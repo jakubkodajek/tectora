@@ -206,8 +206,53 @@ pub fn generate_project(project: &Project) -> Vec<RoofGeometry> {
 /// the engine a figure is about. With [`Engine::Own`] the own core
 /// calculates the cleaned job alone (`DEP-006`); everything around the
 /// calculation (cleaning, checks, blame, the order of the walls) is the
-/// same for both. A flat roof has its own calculation either way.
+/// same for both. A flat roof has its own calculation either way. A job with
+/// two objects in one place is refused before it is calculated, one with an
+/// object in a dormer's place as soon as the dormers' roofs are known
+/// (`INP-005`).
 pub fn generate_project_with(project: &Project, engine: Engine) -> Vec<RoofGeometry> {
+    if let Some(two) = crate::check::same_place::claimed_twice(project, engine) {
+        return overlap_refused(project, &two);
+    }
+    let geos = generate_judged(project, engine);
+    match crate::check::same_place::in_a_dormer(project, &geos, engine) {
+        Some(two) => overlap_refused(project, &two),
+        None => geos,
+    }
+}
+
+/// The answer for a job two of whose objects claim one place (`INP-005`): no
+/// roof for any building, the error naming the two.
+fn overlap_refused(
+    project: &Project,
+    two: &crate::check::same_place::SamePlace,
+) -> Vec<RoofGeometry> {
+    let refused = RoofGeometry {
+        error: Some(crate::result::CalcError {
+            kind: crate::result::CalcErrorKind::ObjectsOverlap,
+            code: None,
+            message_id: None,
+            message: crate::edit::overlap::message(two),
+            parts: Vec::new(),
+            edges: Vec::new(),
+            towers: Vec::new(),
+            reason: None,
+            objects: vec![two.item, two.over],
+        }),
+        ..RoofGeometry::default()
+    };
+    vec![refused; project.parts.len()]
+}
+
+/// The roof an edit measures its objects on, by the engine of the switch:
+/// that of a job whose objects claim one place twice too, so the two can be
+/// moved apart by the same rules as any other object.
+pub(crate) fn generate_to_edit(project: &Project) -> Vec<RoofGeometry> {
+    generate_judged(project, current_engine())
+}
+
+/// [`generate_project_with`] whatever place the objects claim.
+fn generate_judged(project: &Project, engine: Engine) -> Vec<RoofGeometry> {
     CORE_RUNS.with(|n| n.set(n.get() + 1));
     if project.flat_roof {
         return crate::flat::generate_project(&with_tower_shafts(project));

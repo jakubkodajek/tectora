@@ -1352,6 +1352,7 @@ fn a_failure_a_towers_shaft_causes_names_the_tower() {
         edges: Vec::new(),
         towers: Vec::new(),
         reason: None,
+        objects: Vec::new(),
     };
     let chimney = calc_error(&e);
     assert!(chimney.get("towers").is_none(), "{chimney}");
@@ -1407,6 +1408,7 @@ fn calc_error_keeps_every_sentence() {
         edges: edges.to_vec(),
         towers: Vec::new(),
         reason: None,
+        objects: Vec::new(),
     };
     let v = calc_error(&e(CalcErrorKind::Cut, &[0, 2], &[1]));
     let msg = v["message"].as_str().unwrap();
