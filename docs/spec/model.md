@@ -4398,7 +4398,10 @@ profile are one wall and are named together.
 A wall is named there too where its plane is missing over or under another roof
 in a declared overhang (decided 2026-12-23, OPEN-008), and for that reason, not as
 a wall whose overhang has no roof: nothing is bare there, the area lacks one of
-two roofs (`Roof::layer_left_out`; the notice's code `under_another_roof`). It is
+two roofs (`Roof::layer_left_out`). This finding is a warning of its own,
+`layer_left_out`, not a notice: the area is known to be too small, so the Results tab
+is marked and the roof check does not pass (decided 2026-12-24, math review
+own-core-91; until then it was a notice with a code). It is
 asked only where the eaves level with planes apart, or the pitches apart, at
 inside corners or joints in line are what puts the roof out of the scope. The
 definition is laid outside the walls round the faces the given roof itself has
@@ -4413,8 +4416,8 @@ MATH-002: until then the definition's own roof was compared, which on these
 houses differs inside the walls too, so walls were named for planes the given roof
 does not have). Where no roof lies over the place at all, the wall is named as one
 whose overhang is not fully roofed (h/2026/4903: `0.05 · 0.585` m² at each end of
-a wall set back). The text of the code says that the area is too small and does not call the
-other figures right; how much is missing is not told, and the notice's value stays
+a wall set back). The text of the warning says that the area is too small and does not call the
+other figures right; how much is missing is not told, and its value stays
 the overhang. The figures by hand are the plan of the named wall's strip outside the
 walls that lies under or over the other roof's eave outline and has one roof. On
 h/2026/18077 the strip of a low house's wall is 1 m wide; `0.55 · 2.6 = 1.43` m² of it

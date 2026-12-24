@@ -1550,8 +1550,8 @@ fn a_wall_taken_without_its_overhang_is_named() {
     assert_eq!(left_out(&chimney), one(vec![2]));
 }
 
-/// MODEL-024: a wall whose plane is missing under another roof is named with
-/// the code `under_another_roof`, not as a wall whose overhang has no roof. The
+/// MODEL-024: a wall whose plane is missing under another roof is named by
+/// the warning `layer_left_out`, not as a wall whose overhang has no roof. The
 /// house of the kernel's
 /// `a_wall_is_named_for_what_hangs_from_the_given_roof_in_every_pose`: the
 /// wing's east wall `x = 8.6` (edge 7, overhang 0.85) ends its overhang at 9.45
@@ -1588,12 +1588,13 @@ fn a_wall_missing_under_another_roof_is_named_by_that_reason() {
         .map(|w| serde_json::to_value(w).unwrap())
         .collect();
     let named_7 = serde_json::json!({
-        "kind": "overhang_left_out",
+        "kind": "layer_left_out",
         "value": 0.85,
         "edges": [7],
-        "code": "under_another_roof",
     });
     assert_eq!(named, [named_7]);
+    // The area is too small, so it is a warning (the Results tab is marked).
+    assert!(!given[0].warnings[0].kind.is_notice());
 }
 
 /// The sloped area of a planar 3D polygon (Newell).

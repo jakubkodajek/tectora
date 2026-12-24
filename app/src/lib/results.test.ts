@@ -223,10 +223,9 @@ describe("warningText", () => {
   });
 
   it("tells a wall missing under another roof as area that is missing, not as a bare overhang (MODEL-024)", () => {
-    const code = "under_another_roof";
-    const two: RoofWarning = { kind: "overhang_left_out", value: 1, edges: [6, 7], code };
-    const one: RoofWarning = { kind: "overhang_left_out", value: 0.85, edges: [7], code };
-    const dormer: RoofWarning = { kind: "overhang_left_out", value: 0.3, dormer: 1, code };
+    const two: RoofWarning = { kind: "layer_left_out", value: 1, edges: [6, 7] };
+    const one: RoofWarning = { kind: "layer_left_out", value: 0.85, edges: [7] };
+    const dormer: RoofWarning = { kind: "layer_left_out", value: 0.3, dormer: 1 };
     i18n.locale = "cs";
     expect(warningText(two)).toContain("Stěny 7, 8");
     expect(warningText(one)).toContain("Stěna 8");
@@ -241,7 +240,7 @@ describe("warningText", () => {
       i18n.locale = locale;
       for (const w of [two, one, dormer]) {
         expect(warningText(w), locale).not.toMatch(/\{|res\.warn/);
-        expect(warningText(w), locale).not.toBe(warningText({ ...w, code: undefined }));
+        expect(warningText(w), locale).not.toBe(warningText({ ...w, kind: "overhang_left_out" }));
       }
     }
     i18n.locale = "cs";
@@ -332,13 +331,14 @@ describe("warningText for every kind", () => {
     break_below_half_hip: { kind: "break_below_half_hip", value: 0, edges: [1, 3] },
     gable_in_line: { kind: "gable_in_line", value: 0, edges: [3, 4] },
     overhang_left_out: { kind: "overhang_left_out", value: 0.5, edges: [2, 5] },
+    layer_left_out: { kind: "layer_left_out", value: 0.5, edges: [2, 5] },
     walls_near_line: { kind: "walls_near_line", value: 0.0103, edges: [2, 6] },
     dormer_beside_building: { kind: "dormer_beside_building", value: 0.6, dormer: 1 },
     dormer_without_roof: { kind: "dormer_without_roof", value: 2, dormer: 1 },
     dormer_end_above_roof: { kind: "dormer_end_above_roof", value: 3, dormer: 0 },
   };
-  it("gives a filled-in sentence for all 42 kinds in all four languages (TEST-003)", () => {
-    expect(Object.keys(every)).toHaveLength(42);
+  it("gives a filled-in sentence for all 43 kinds in all four languages (TEST-003)", () => {
+    expect(Object.keys(every)).toHaveLength(43);
     for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
       i18n.locale = locale;
       for (const w of Object.values(every)) {
@@ -506,6 +506,8 @@ describe("an object placed on no roof face (audit 2026-11-23 UX-1401)", () => {
   it("marks the Results tab for a warning, not for a notice of the core", () => {
     expect(hasRoofWarning(warned([{ kind: "window_off_roof", value: 0, item: 0 }]))).toBe(true);
     expect(hasRoofWarning(warned([], [{ kind: "overlapping_faces", value: 1 }]))).toBe(true);
+    // The area is known to be too small (MODEL-024).
+    expect(hasRoofWarning(warned([{ kind: "layer_left_out", value: 1, edges: [7] }]))).toBe(true);
     for (const kind of ["plane_over_wall", "merged_planes", "wing_joined", "gables_lowered", "far_from_origin", "overhang_left_out", "walls_near_line"] as const) {
       expect(hasRoofWarning(warned([{ kind, value: 1 }])), kind).toBe(false);
     }

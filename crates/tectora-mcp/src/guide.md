@@ -782,9 +782,10 @@ core: part or all of the overhang of each of those walls has no roof, because
 the walls beside it or the roof behind it leave it out. That part is not in
 the area; the figures of the rest are right. Pass it on. Setting the
 overhang to 0 removes it.
-With `code` `under_another_roof` it is about two roofs that lie one above the
-other over the overhangs at those walls: only one of them is calculated along
-part of the walls, so the area is too small there by the other one. How much
+`layer_left_out` (`edges`, or `dormer` for a dormer's wall; `value` as for
+`overhang_left_out`) is a warning of Tectora's own roof core: two roofs lie
+one above the other over the overhangs at those walls, and only one of them is
+calculated along part of the walls, so the area is too small there by the other one. How much
 is not known (`value` is the overhang, not what is missing). Tell the user
 before the area goes into an offer. It goes when the overhangs or the eave
 heights leave no roof over the other.

@@ -3,7 +3,7 @@
 
 use tectora_roof::{Knot, LineKind as K, Profile, Roof, RoofError, V2, Wall};
 
-use crate::check::{RoofWarning, UNDER_ANOTHER_ROOF, WarningKind};
+use crate::check::{RoofWarning, WarningKind};
 use crate::geom::{Point2, signed_area};
 use crate::model::{EdgeDef, RoofPart};
 use crate::result::{LineKind, RoofFace, RoofGeometry, RoofLine, VergeSide};
@@ -225,24 +225,23 @@ pub(super) fn line_out(l: &tectora_roof::Line) -> RoofLine {
 /// given an overhang above 0. `value` is the largest of those overhangs.
 /// None where no such wall is left.
 pub(super) fn left_out(part: &RoofPart, reversed: bool, roof: &Roof) -> Option<RoofWarning> {
-    overhang_notice(part, reversed, roof, &roof.without_overhang)
+    let kind = WarningKind::OverhangLeftOut;
+    named_overhangs(part, reversed, roof, (kind, &roof.without_overhang))
 }
 
-/// The notice naming the walls of `part` whose plane is missing over or under
+/// The warning naming the walls of `part` whose plane is missing over or under
 /// another roof (MODEL-024, [`Roof::layer_left_out`]), as [`left_out`] names
-/// its walls, by the code [`UNDER_ANOTHER_ROOF`].
+/// its walls.
 pub(super) fn layer_left_out(part: &RoofPart, reversed: bool, roof: &Roof) -> Option<RoofWarning> {
-    overhang_notice(part, reversed, roof, &roof.layer_left_out).map(|w| RoofWarning {
-        code: Some(UNDER_ANOTHER_ROOF.to_string()),
-        ..w
-    })
+    let kind = WarningKind::LayerLeftOut;
+    named_overhangs(part, reversed, roof, (kind, &roof.layer_left_out))
 }
 
-fn overhang_notice(
+fn named_overhangs(
     part: &RoofPart,
     reversed: bool,
     roof: &Roof,
-    leads: &[usize],
+    (kind, leads): (WarningKind, &[usize]),
 ) -> Option<RoofWarning> {
     let n = part.edges.len();
     let mut edges: Vec<usize> = leads
@@ -260,7 +259,7 @@ fn overhang_notice(
         .fold(0.0, f64::max);
     (!edges.is_empty()).then(|| RoofWarning {
         edges,
-        ..RoofWarning::new(WarningKind::OverhangLeftOut, value)
+        ..RoofWarning::new(kind, value)
     })
 }
 

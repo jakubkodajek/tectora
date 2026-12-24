@@ -47,20 +47,18 @@ fn a_wall_left_without_its_overhang_is_told_as_a_notice() {
 }
 
 /// MODEL-024: a wall whose plane is missing over or under another roof is told
-/// with its code: the area is too small, and nothing says that the figures are
+/// as a warning of its own: the area is too small, and nothing says that the figures are
 /// right or that the overhang is bare.
 #[test]
 fn a_wall_missing_under_another_roof_is_told_as_area_that_is_missing() {
-    use tectora_core::check::{RoofWarning, UNDER_ANOTHER_ROOF, WarningKind};
+    use tectora_core::check::{RoofWarning, WarningKind};
     let told = |edges: Vec<usize>, dormer: Option<usize>| {
         let v = crate::present::warning(&RoofWarning {
             edges,
             dormer,
-            code: Some(UNDER_ANOTHER_ROOF.to_string()),
-            ..RoofWarning::new(WarningKind::OverhangLeftOut, 0.5)
+            ..RoofWarning::new(WarningKind::LayerLeftOut, 0.5)
         });
-        assert_eq!(v["kind"], "overhang_left_out");
-        assert_eq!(v["code"], "under_another_roof");
+        assert_eq!(v["kind"], "layer_left_out");
         let text = v["message"].as_str().unwrap().to_string();
         assert!(text.contains("the area is too small"), "{text}");
         assert!(!text.contains("right"), "{text}");
