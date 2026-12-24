@@ -13,6 +13,7 @@ use super::transform::{ItemKind, ItemRef};
 use crate::check::same_place::{Places, SamePlace, Shared};
 use crate::geom::Point2;
 use crate::model::{Project, RoofPart};
+use crate::own::DRAWN_EPS;
 
 /// How far the sides of the common plan of two objects may move out before
 /// it counts as bigger, m: a turned or moved building has its corners
@@ -160,7 +161,11 @@ pub fn new_overlap_restoring(
         if still(had) || was.unchanged(a) && was.unchanged(b) && on_put_back.iter().any(still) {
             return false;
         }
-        true
+        // Two that moved together (their building was turned) and shared no
+        // place before may be as much deeper as the rounding of both makes.
+        let moved = !was.unchanged(a) && !was.unchanged(b);
+        let rounded = DRAWN_EPS + 2.0 * ROUNDING;
+        !moved || had.shared(*a0, *b0).is_some() || places.shared_over(a, b, rounded).is_some()
     };
     let found =
         (places.first(false, &known, &refused)).or_else(|| places.first(true, &known, &refused))?;

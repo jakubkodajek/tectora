@@ -169,27 +169,32 @@ impl<'a> Places<'a> {
     /// The plan `a` and `b` both claim; `None` when they only touch
     /// or overlap by no more than `DRAWN_EPS`, or one of them has no plan.
     pub(crate) fn shared(&self, a: ItemRef, b: ItemRef) -> Option<Shared> {
+        self.shared_over(a, b, DRAWN_EPS)
+    }
+
+    /// [`Places::shared`] with a strip up to `eps` m wide let pass.
+    pub(crate) fn shared_over(&self, a: ItemRef, b: ItemRef, eps: f64) -> Option<Shared> {
         match (a.kind, b.kind) {
             (ItemKind::Dormer, ItemKind::Dormer) => None,
-            (ItemKind::Dormer, _) => self.in_dormer(b, a.index),
-            (_, ItemKind::Dormer) => self.in_dormer(a, b.index),
-            _ => wide(&clip::intersection(&*self.plan(a)?, &*self.plan(b)?)),
+            (ItemKind::Dormer, _) => self.in_dormer(b, a.index, eps),
+            (_, ItemKind::Dormer) => self.in_dormer(a, b.index, eps),
+            _ => wider(&clip::intersection(&*self.plan(a)?, &*self.plan(b)?), eps),
         }
     }
 
     /// The part of `item` in the place dormer `k` takes from the host roof,
     /// unless it lies on the dormer's own roof.
-    fn in_dormer(&self, item: ItemRef, k: usize) -> Option<Shared> {
+    fn in_dormer(&self, item: ItemRef, k: usize, eps: f64) -> Option<Shared> {
         let own = self.plan(item)?;
         if !behind_front(self.p.dormers.get(k)?, &own) {
             return None;
         }
         let d = self.dormer(k);
-        let both = wide(&clip::intersection(&own, &d.cut))?;
+        let both = wider(&clip::intersection(&own, &d.cut), eps)?;
         if item.kind == ItemKind::Tower {
             return Some(both);
         }
-        (!on_roof(item.kind, &own, &d.roof)).then_some(both)
+        (!on_roof(item.kind, &own, &d.roof, eps)).then_some(both)
     }
 
     /// The plan of `item` (no dormer); `None` for one the calculation does
@@ -290,14 +295,24 @@ pub(super) fn dormer_union(geos: &[RoofGeometry]) -> MultiPolygon<f64> {
 
 /// Whether an object with the plan `own` belongs to the dormers whose roofs
 /// are `roof`: a window when its middle lies there, for it hangs from one
-/// face; anything else has to lie there whole.
-pub(super) fn on_roof(kind: ItemKind, own: &MultiPolygon<f64>, roof: &MultiPolygon<f64>) -> bool {
+/// face; anything else has to lie there whole, up to a strip `eps` m wide.
+pub(super) fn on_roof(
+    kind: ItemKind,
+    own: &MultiPolygon<f64>,
+    roof: &MultiPolygon<f64>,
+    eps: f64,
+) -> bool {
     kind == ItemKind::Window && holds_middle(roof, own)
-        || wide(&clip::difference(own, roof)).is_none()
+        || wider(&clip::difference(own, roof), eps).is_none()
 }
 
 /// `m` where a circle `DRAWN_EPS` across fits into it, else `None`.
 pub(super) fn wide(m: &MultiPolygon<f64>) -> Option<Shared> {
+    wider(m, DRAWN_EPS)
+}
+
+/// `m` where a circle `eps` m across fits into it, else `None`.
+fn wider(m: &MultiPolygon<f64>, eps: f64) -> Option<Shared> {
     if m.0.is_empty() {
         return None;
     }
@@ -313,8 +328,8 @@ pub(super) fn wide(m: &MultiPolygon<f64>) -> Option<Shared> {
     // Every point of `m` lies within half that of its outline where no such
     // circle fits, so its area is about half of this at most: no need to
     // narrow it, which costs more than all the rest.
-    let surely = both.area > both.around * DRAWN_EPS;
-    (surely || !clip::narrowed(m, DRAWN_EPS / 2.0).0.is_empty()).then_some(both)
+    let surely = both.area > both.around * eps;
+    (surely || !clip::narrowed(m, eps / 2.0).0.is_empty()).then_some(both)
 }
 
 /// Whether `m` can meet dormer `d`: a dormer whose walls all run one way is

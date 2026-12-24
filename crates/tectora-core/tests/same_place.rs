@@ -684,3 +684,69 @@ fn towers_are_judged_as_they_are_drawn() {
     assert_eq!(calculation_warns(&two(1.0)), None);
     assert!(calculation_warns(&two(0.994)).is_some());
 }
+
+/// Overlaps 4.5 and 5.5 mm deep, of 5 mm allowed, in every direction.
+#[test]
+fn how_deep_two_objects_overlap_does_not_depend_on_the_direction() {
+    let turned = |c: &Chimney, deg: f64| {
+        let (sin, cos) = deg.to_radians().sin_cos();
+        let mut c = c.clone();
+        for q in &mut c.corners {
+            let (x, y) = (q.x - 6.0, q.y - 4.0);
+            *q = Point2::new(6.0 + x * cos - y * sin, 4.0 + x * sin + y * cos);
+        }
+        c
+    };
+    let mut flat = house();
+    flat.flat_roof = true;
+    for deg in 0..180 {
+        for (into, refused) in [
+            (0.0045, false),
+            (0.004_999_9, false),
+            (0.005_000_1, true),
+            (0.0055, true),
+        ] {
+            let mut p = flat.clone();
+            p.chimneys = vec![block(5.0, 3.0, 1.0, 1.0), block(5.0, 4.0 - into, 1.0, 1.0)]
+                .iter()
+                .map(|c| turned(c, f64::from(deg)))
+                .collect();
+            assert_eq!(on_each_other(None, &p), refused, "{into} m at {deg}");
+        }
+    }
+}
+
+/// A building turned with two objects a strip under 5 mm into each other: the
+/// corners are rounded to millimetres, and that is no edit of the two.
+#[test]
+fn a_building_turns_with_its_allowed_overlap_by_any_angle() {
+    let mut jobs = Vec::new();
+    for into in [0.0045, 0.005] {
+        let mut p = house();
+        p.chimneys = vec![block(4.0, 1.0, 1.0, 1.0), block(4.0, 2.0 - into, 1.0, 1.0)];
+        jobs.push(p);
+        let mut p = house();
+        p.chimneys = vec![block(4.0, 1.0, 1.0, 1.0)];
+        p.windows = vec![window(5.0 - into, 1.0, 1.0, 1.0)];
+        jobs.push(p);
+        let mut p = with_dormer(0.0);
+        p.chimneys = vec![block(6.0 - into, 1.3, 0.5, 0.5)];
+        jobs.push(p);
+    }
+    for (k, job) in jobs.iter().enumerate() {
+        assert_eq!(refusal(None, job), None, "{k}");
+        for deg in 1..180 {
+            let mut p = job.clone();
+            let centre = Point2::new(6.0, 4.0);
+            let deg = f64::from(deg);
+            transform_part(&mut p, 0, PlanMap::Rotate { centre, deg }, 0);
+            assert_eq!(refusal(Some(job), &p), None, "{k} at {deg}");
+        }
+    }
+    // One of the two moved alone has no such allowance.
+    let mut p = jobs[3].clone();
+    for q in &mut p.chimneys[0].corners {
+        q.y += 0.001;
+    }
+    assert!(on_each_other(Some(&jobs[3]), &p));
+}

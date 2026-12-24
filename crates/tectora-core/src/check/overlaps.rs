@@ -219,7 +219,7 @@ impl<'a> OnDormers<'a> {
     /// dormer (audit-core-r1 MATH-004).
     fn carry(&self, a: &PlanShape) -> bool {
         let roofs = self.roofs.get_or_init(|| dormer_union(self.geos));
-        super::same_place::on_roof(a.of.kind, &a.plan, roofs)
+        super::same_place::on_roof(a.of.kind, &a.plan, roofs, crate::own::DRAWN_EPS)
     }
 
     /// The pairs the front walls do not show, on the building the dormers are
