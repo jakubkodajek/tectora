@@ -26,7 +26,8 @@ use super::outlines::{
 };
 use super::part::clad_gables;
 use super::walls::{
-    Alone, Place, building_roof, kernel_roof, kernel_walls, left_out, line_out, wall_under,
+    Alone, Place, building_roof, kernel_roof, kernel_walls, layer_left_out, left_out, line_out,
+    wall_under,
 };
 use super::{GABLE_EPS, Gap, MARKER_EPS, OffRoof, OwnError};
 use tectora_roof::dormer_ends::{
@@ -1811,17 +1812,18 @@ fn wall_and_dormer_findings(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometr
     // dormer (its closed part numbers its walls otherwise than
     // `Dormer::edges`).
     for (k, part) in parts.iter().enumerate() {
-        out[k]
-            .warnings
-            .extend(left_out(part, walls[k].1, &roofs[k]));
+        let notices = [left_out, layer_left_out].map(|f| f(part, walls[k].1, &roofs[k]));
+        out[k].warnings.extend(notices.into_iter().flatten());
     }
     for (d, ((part, reversed), roof)) in dormer_parts.iter().zip(dormer_roofs).enumerate() {
-        if let Some(w) = left_out(part, *reversed, roof) {
-            out[dormer_hosts[d].part].warnings.push(RoofWarning {
-                dormer: Some(d),
-                ..RoofWarning::new(WarningKind::OverhangLeftOut, w.value)
-            });
-        }
+        let notices = [left_out, layer_left_out].map(|f| f(part, *reversed, roof));
+        let of_dormer = |w: RoofWarning| RoofWarning {
+            dormer: Some(d),
+            edges: Vec::new(),
+            ..w
+        };
+        let notices = notices.into_iter().flatten().map(of_dormer);
+        out[dormer_hosts[d].part].warnings.extend(notices);
     }
     // A dormer that stands partly beside its building has no roof there
     // (MODEL-020); the finding names it, with how wide that part is along

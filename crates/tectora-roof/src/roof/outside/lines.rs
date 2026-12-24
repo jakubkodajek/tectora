@@ -184,16 +184,11 @@ pub(super) fn continued_in(mut lines: Vec<Line>) -> Vec<Line> {
 /// half-hip whose plane the walls' roof does not reach is
 /// roofed in front as a gable is, by the faces on its wall line, and is not
 /// named.
-pub(super) fn without_overhang(groups: &[Group], w: &Roof, outside: &[&Poly]) -> Vec<usize> {
+pub(super) fn without_overhang(groups: &[Group], w: &Roof, outside: &[Poly]) -> Vec<usize> {
     let carries = carried(groups, w);
     let bare = |g: &Group| {
-        let f = Frame::of(g);
-        let mut rest = vec![f.rect(0.0, f.len, -g.overhang, 0.0)];
-        for x in outside {
-            crate::work::tick(rest.len());
-            rest = rest.iter().flat_map(|r| cut_out(r, x)).collect();
-        }
-        rest.iter().map(area).sum::<f64>() > BARE_EPS
+        let left = front_left(g, outside);
+        left.iter().map(area).sum::<f64>() > BARE_EPS
     };
     let mut out: Vec<usize> = groups
         .iter()
