@@ -4067,9 +4067,9 @@ face, is no window. The face is taken as it is without the dormers, chimneys
 and openings: a window that lies in a chimney or an opening, partly or as a
 whole, or runs under a dormer is deducted as if that object were not there,
 so what the two share is taken off twice, and the roof is smaller than what
-is built by that much. No roofer places a window there;
-it stands so only in jobs stored before, and those keep the roof area and the
-price-sheet list they had by the port (`GEO-009`; on a 10 x 6 m hip roof at
+is built by that much. No roofer places a window there. A job that holds such
+an overlap carries the warning `objects_overlap` and keeps the roof area and
+the price-sheet list it has by the port (`GEO-009`; on a 10 x 6 m hip roof at
 45 degrees, `60·√2` m², a chimney of 1 m² in plan and a window of `0.3·√2` m²
 half in it leave `58.7·√2` m², and one of 0.09 m² wholly in it leaves
 `59·√2 - 0.09` m²). DACAD takes the whole
