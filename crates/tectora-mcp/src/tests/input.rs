@@ -916,7 +916,12 @@ fn leaving_the_draft_with_a_kept_result_checks_the_roof_like_the_app() {
 fn export_plan_never_writes_through_a_link_in_the_exports_folder() {
     let mut s = server();
     let id = hip_job(&mut s);
-    let outside = std::env::temp_dir().join(format!("tectora-exp-out-{}", now_ms()));
+    // The runs of this test by the two cores go on side by side.
+    let outside = std::env::temp_dir().join(format!(
+        "tectora-exp-out-{}-{:?}",
+        now_ms(),
+        std::thread::current().id()
+    ));
     std::fs::create_dir_all(&outside).unwrap();
     let exports = s.store.dir.join("exports");
     std::fs::create_dir_all(&exports).unwrap();

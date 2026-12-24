@@ -329,9 +329,10 @@ fn check_roof_takes_a_sheet_given_in_the_call() {
 fn check_roof_with_a_path_outside_the_job_folders_waits_for_the_user() {
     let _settings = SETTINGS_FILE.lock().unwrap_or_else(|e| e.into_inner());
     let base = std::env::temp_dir().join(format!(
-        "tectora-mcp-check-outside-{}-{}",
+        "tectora-mcp-check-outside-{}-{}-{:?}",
         now_ms(),
-        std::process::id()
+        std::process::id(),
+        std::thread::current().id()
     ));
     unsafe { std::env::set_var("TECTORA_CONFIG_DIR", base.join("cfg")) };
     std::fs::create_dir_all(base.join("other")).unwrap();
