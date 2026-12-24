@@ -296,6 +296,16 @@ line of a gable. The geometry is one, the rule is by the kind of wall. The
 verge is kept at the gable because the hand-derived gabled bays have it. A
 captured roof with a gable-fronted bay under a higher eave decides it.
 
+**Where a band lies in front of the wall line of another** (math review
+own-core-88, MATH-003 and GAP-MATH-002). A band is carried past its wall's end as
+far as one plane is the roof on both sides of the wall line (`MODEL-017`). The own
+core asks that of the walls' roof; read of the finished roof, where the band
+itself lies in front, the run ends at once. The two readings differ on three of the
+raised plates, and the test oracle, which reads the finished roof, does not
+confirm the own core's there: P/4/1/36 (0.6425 m² of plan by the oracle's samples),
+P/4/1/2907 (0.8550) and P/4/1/324 (1.8200, of which the reading explains 0.9975).
+None of the three is shown right. The rule proposed for it is `MODEL-028`.
+
 **Generated plates still wrong.** On 849 of the 54,000 plates the ridges,
 hips and valleys differ from the roof without overhangs (1,279 before the
 switch; none went from right to wrong).
