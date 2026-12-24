@@ -324,7 +324,9 @@ pub(super) fn stand_back(groups: &mut [Group], reach: u8) {
             } else {
                 level
             };
-            top.is_finite() && eave_of(&groups[o]).unwrap_or(lowest) < top - DRAWN_EPS
+            top.is_finite()
+                && eave_of(&groups[o]).unwrap_or(lowest) < top - DRAWN_EPS
+                && !closed_without_an_eave(groups, o)
         };
         let back = ends.iter().any(|(t, o)| *t < -PARALLEL_EPS && lower(*o));
         marks[k] = (level, back);

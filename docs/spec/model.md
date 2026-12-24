@@ -46,7 +46,23 @@ moment. A recess no wider than the overhangs on its sides closes and is
 roofed over where the eaves of its sides are level, within `DRAWN_EPS`; a wall
 whose neighbours close in front of it has no eave and no plane. Between eaves
 further apart the higher overhang goes on over the lower roof to the valley
-with it (`MODEL-017`, a recess closed over a lower roof). Where the overhangs just close a recess, the eave lines of its two
+with it (`MODEL-017`, a recess closed over a lower roof).
+A back that is closed so is no eave to anything else either: its two sides do
+not stand back for it (`MODEL-017`), however low it is drawn and whether or
+not the walls beyond the mouth are one wall, so the roof is the same whatever
+eave the back is given (decided 2026-12-23, math review own-core-87,
+GAP-MATH-003: with sides at 3.497 and 3.5 and a back at 3.001 the back of
+3/21/2891 carried a plane under their overhangs, 125.196 m² for the 117.812 of
+the closed recess, and with the sides at one height the roof was refused).
+Gate against the roofs before: of 20,000 houses 8 refused ones are built; of
+the 54,000 plates one has another figure and 158 refused ones are built; of the
+30,000 mixed roofs 189 have other figures, by up to 20.4 m² (3/21/1159), 349
+refused ones are built and 2 built ones refused. Of these 705 roofs 697 have
+the same figures when the back is given the eave of its sides, 5 the same area
+and other lines, one another area (3/23/470, 2.46 m²), and 2 have no such back.
+Not where the eave of a wall beyond the mouth comes round its corner in front
+of the longer side: such a roof stays refused.
+Where the overhangs just close a recess, the eave lines of its two
 sides lie on each other and neither is an eave: no side of the recess is
 left in the outline, not even as a point (`MODEL-021` is about a side that
 shrinks between the walls beside its own). Nor is the line where they meet a
@@ -152,6 +168,7 @@ DACAD's core instead keeps each wall upright to its own wall top
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_recess_the_overhangs_just_close_is_roofed_over`
 - Oracle: `crates/tectora-roof/tests/recess.rs::a_recess_closed_between_level_eaves_is_filled_whatever_the_eave_at_its_back`
 - Oracle: `crates/tectora-roof/tests/recess.rs::a_recess_is_filled_only_where_that_keeps_the_eave_outline`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_recess_between_sides_level_as_drawn_has_no_plane_of_its_back_in_any_pose`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::a_recess_the_overhangs_just_close_from_every_corner`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::a_notch_the_overhangs_just_close_gives_the_same_roof_turned`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::an_overhang_that_reaches_the_facing_wall_closes_the_notch_within_drawn_eps`

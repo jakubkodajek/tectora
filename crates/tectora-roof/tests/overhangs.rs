@@ -7846,3 +7846,146 @@ fn layers_in_every_pose(
         }
     }
 }
+
+/// MODEL-002: the sides of a recess that are level as drawn close it, and its
+/// back has no eave and no plane, also where the walls beyond the mouth are not
+/// one wall (math review own-core-87, GAP-MATH-003; generated roof 3/21/2891).
+/// The recess is `[0, 0.75] x [6, 7]`; its sides have their eaves at 3.497 and
+/// 3.5, its back one at 3.001. The sides stood back for that eave and the back
+/// carried a plane under their overhangs, 125.196145 m².
+///
+/// By hand the roof is that of the eave outline, no plan twice, face by face
+/// below: `x1` and `x2` are where the bay's 60 degree planes reach the 30
+/// degree one of the west wall `y in [0, 5]`, `r` the ridge of that one with
+/// the east plane, `(h, -0.3)` the start of its hip with the 60 degree south
+/// plane and `v` where the hip on the 70 degree north plane ends on `x = 5`.
+#[test]
+fn a_recess_between_sides_level_as_drawn_has_no_plane_of_its_back_in_any_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (0.25, 0.0),
+        (0.5, 0.0),
+        (0.5, -1.0),
+        (2.5, -1.0),
+        (2.5, 0.0),
+        (3.5, 0.0),
+        (6.0, 0.0),
+        (6.0, 8.0),
+        (5.0, 8.0),
+        (0.0, 8.0),
+        (0.0, 7.0),
+        (0.75, 7.0),
+        (0.75, 6.0),
+        (0.0, 6.0),
+        (0.0, 5.0),
+    ];
+    let defs = [
+        (gable(), 0.0),
+        (gable(), 0.3),
+        (eave(60.0, 3.0), 0.0),
+        (gable(), 0.8),
+        (eave(60.0, 3.0), 0.5),
+        (gable(), 0.3),
+        (eave(60.0, 3.5), 1.5),
+        (eave(45.0, 3.0), 1.5),
+        (broken(45.0, 2.997, &[(4.197, 70.0)]), 0.0),
+        (gable(), 1.5),
+        (eave(45.0, 3.0), 0.8),
+        (eave(45.0, 3.497), 0.8),
+        (eave(45.0, 3.001), 0.3),
+        (eave(45.0, 3.5), 1.5),
+        (eave(45.0, 3.0), 1.5),
+        (eave(30.0, 3.504), 0.3),
+    ];
+    let (t, s) = (30f64.to_radians().tan(), 3f64.sqrt());
+    let plan = |p: &[(f64, f64)]| {
+        let twice: f64 = (0..p.len())
+            .map(|i| (p[i], p[(i + 1) % p.len()]))
+            .map(|(a, b)| a.0 * b.1 - b.0 * a.1)
+            .sum();
+        twice.abs() / 2.0
+    };
+    // 3 + (x - 0.5) s, 3 + (3 - x) s, 10.5 - x and 3.5 + 1.2 s against
+    // 3.504 + (x + 0.3) t.
+    let west = 0.504 + 0.3 * t;
+    let x1 = (west + 0.5 * s) / (s - t);
+    let x2 = (3.0 * s - west) / (s + t);
+    let r = (7.5 - west) / (1.0 + t);
+    let h = (1.2 * s - 0.004) / t - 0.3;
+    let south = |x: f64| (7.0 - x) / s - 1.5;
+    let v = 6.8 - (5.5 - 4.197) / 70f64.to_radians().tan();
+    let ridge = 3.35;
+    let at45 = [
+        // The east plane 10.5 - x.
+        plan(&[
+            (7.5, 7.997),
+            (6.303, 6.8),
+            (5.0, v),
+            (5.0, 9.5),
+            (ridge, 9.5),
+            (ridge, 5.0),
+            (r, 5.0),
+            (r, south(r)),
+            (7.0, -1.5),
+            (7.5, -1.5),
+        ]),
+        // The north plane below its break.
+        plan(&[
+            (5.0, 8.0),
+            (5.0, 6.8),
+            (6.303, 6.8),
+            (7.5, 7.997),
+            (7.5, 8.0),
+        ]),
+        // The west planes from -0.8 and -1.5 and the north plane between.
+        plan(&[
+            (-0.8, 7.5),
+            (-0.3, 7.5),
+            (2.2, 5.0),
+            (ridge, 5.0),
+            (ridge, 9.5),
+            (-0.8, 9.5),
+        ]),
+        plan(&[(-1.0, 7.5), (1.5, 5.0), (2.2, 5.0), (-0.3, 7.5)]),
+        plan(&[(-1.5, 5.0), (1.5, 5.0), (-1.0, 7.5), (-1.5, 7.5)]),
+    ];
+    let at60 = [
+        1.5 * (x1 - 0.5),
+        1.5 * (3.0 - x2),
+        plan(&[
+            (7.0, -1.5),
+            (r, south(r)),
+            (h, -0.3),
+            (3.5, -0.3),
+            (3.5, -1.5),
+        ]),
+    ];
+    let at30 = plan(&[
+        (-0.3, 0.0),
+        (0.25, 0.0),
+        (0.25, -0.3),
+        (x1, -0.3),
+        (x1, -1.8),
+        (x2, -1.8),
+        (x2, -0.3),
+        (h, -0.3),
+        (r, south(r)),
+        (r, 5.0),
+        (-0.3, 5.0),
+    ]);
+    let at70 = plan(&[(5.0, 6.8), (5.0, v), (6.303, 6.8)]);
+    let area = at45.iter().sum::<f64>() * 2f64.sqrt()
+        + at60.iter().sum::<f64>() * 2.0
+        + at30 * 2.0 / s
+        + at70 / 70f64.to_radians().cos();
+    assert!((area - 117.811729).abs() < 1e-5, "by hand {area}");
+    for (pose, r, _, _) in every_pose_of(&pts, &defs) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        assert!((r.area() - area).abs() < 1e-5, "{pose}: {}", r.area());
+        assert!(
+            r.under_overhangs.abs() < 1e-6,
+            "{pose}: {}",
+            r.under_overhangs
+        );
+    }
+}
