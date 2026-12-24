@@ -347,6 +347,7 @@ pub(crate) fn generate_project_by(
                                 | WarningKind::BreakOnGable
                                 | WarningKind::BreakBelowHalfHip
                                 | WarningKind::OverhangLeftOut
+                                | WarningKind::LayerLeftOut
                         ) {
                             w.edges.sort_unstable();
                         }

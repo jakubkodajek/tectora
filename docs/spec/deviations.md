@@ -216,27 +216,42 @@ plane is roof outside the walls that its walls do not carry, or ends square
 with a step (b), and where two lines cross in front of a gable (G4). There
 the sweep's roof stays if it is whole; is refused by name if it leaves part
 of a declared overhang without roof; and where it lacks one of two roofs over
-each other gives way to the definition's roof, if that has every face of the
-sweep's, or is refused by name (`MODEL-017`, 2026-12-23). Otherwise the
+each other gives way to the definition's roof, in class (a) always and in (b) and
+G4 if that has every face of the sweep's, or is refused by name (`MODEL-017`,
+2026-12-24). Otherwise the
 definition's tentative figure (its construction carried through all the same)
 is evidence only. Of the generated roofs so undecided:
 
 | roofs | undecided | refused, bare | a roof missing: definition's | a roof missing: refused | the sweep's | of these the definition has other figures |
 | --- | --- | --- | --- | --- | --- | --- |
 | 20,000 houses | 88 | 1 | 6 | 5 | 76 | 0 |
-| 54,000 plates | 2,139 | 1,107 | 218 | 130 | 684 | 117, up to 6.05 m² (4/3/1027) |
+| 54,000 plates | 2,139 | 1,107 | 348 | 0 | 684 | 117, up to 6.05 m² (4/3/1027) |
 | 30,000 mixed | 22 | 1 | 0 | 1 | 19 | 2, up to 0.25 m² (2/21/1977) |
 
 On those 119 the sweep's roof has nowhere fewer roofs over each other than the
 definition's where a face of the definition's is not among its own. Until 2026-12-24
 the plan roofed twice was compared as one total, so a roof that lacked one roof here
-and had one too much there passed: 30 of the plates refused now, 0.005 to 2.0 m² of
+and had one too much there passed: 30 of the plates, 0.005 to 2.0 m² of
 plan (4/9/1453: the triangle `(6, 6) (8, 8) (8, 6)`, `2²/2 = 2`; the definition has
 `(138.5375 + 6.14375)·√2 = 204.610186` m²). The pair 0/9/1703 and 0/1/4835 lacks
 the same strip, `0.05 · (0.2 + 0.25)/2 = 0.01125` m², and gets one answer. The
 houses are h/2026/2640, 4465, 6414, 13495, 18083 and 18512, whose roof is now
 the definition's (0.03 to 0.57 m² more than the sweep's), and 1914, 9751, 10011,
-14809 and 19057, now refused. Worked example, the captured roof R2_0170:
+14809 and 19057, now refused. The 130 plates were refused too for a day, for the
+sweep has faces the definition does not have there; all of them are of class (a),
+the oracle agrees with the definition's roof on each, and it is given. So it is on 40
+raised roofs of class (a); on one, H/2026/18778, the oracle has no answer. The eight
+poses agree on 168 of the 170. Mirrored, the sweep refuses 4/1/1966 by itself (the
+overhang of a higher eave has no plane), so that hand stays refused, and on P/1/1/2913
+0.5 m of a level top beside a higher plane is a `ShedTop` in one hand and a
+`WallValley` in the other, with one area. Of the raised
+houses and plates 189 stay refused so, 152 of class (b), 32 of G4 and 5 with a
+recess closed. The oracle judges 111 of class (b), generated or raised, and agrees with the definition on 106; on five raised houses
+it wants one roof less (H/2026/18571 on 2.97 m² of plan, 13783 on 0.1425, 10368 and
+15107 on 0.0375, 205 on 0.0075), and on G4 it has no answer. So neither class is
+given. H/2026/7861 is one of them: the sweep's south plane lies over the east plane
+beyond their hip on 0.4724 m², and the definition's roof, 227.003294 m², lacks a
+triangle of the sweep's with legs of 2.8 cm. Worked example, the captured roof R2_0170:
 over the strip `[2.05, 2.85] x [-0.8, -0.65]` the plane of the lower south
 wall lies under a plane that wraps round the corner in front of it; rule 1
 keeps the strip and rule 2 does not join it to its wall, so the tentative
@@ -252,10 +267,11 @@ generated roofs 1 of 20,000 houses (h/2026/2081, 0.08 m² of plan), 1,107 of
 m²) are refused for it, the two plates 1/9/1219 (1.171875 m² bare) and
 4/3/1771 (0.05 m²) among them. So it is where the definition fails its own check
 and so has no roof to compare with: the sweep's roof is asked by the faces it has
-itself, and refused where one of two roofs is missing (0 of the 104,000 generated
-roofs, 1 of 35,000 raised ones, H/2026/4788, which lacks nothing; a drawn bay,
-`a_roof_whose_definition_fails_its_check_is_asked_for_what_it_lacks`, lacks 0.4 m²
-of plan).
+itself, and refused where one of two roofs is missing. Two roofs that failed it in one
+hand only, on a hole of a fraction of a millimetre, do not any more (`MODEL-014`,
+2026-12-24). Still failing are the plates 1/3/2826, 1/9/5235, 4/9/1747 and 4/9/5100
+(cover against outline) and the raised house H/2026/425 (no one outline, in every
+pose alike).
 
 Out of the scope the roof is given and the
 wall is named (`MODEL-024`), also where its plane is missing over or under
@@ -263,9 +279,9 @@ another roof: 183 of the 19,940 houses built carry a notice (0.92 %), 4,357 of
 46,752 plates and 7,353 of 20,650 mixed roofs. The missing planes are asked for only
 where eaves level with planes apart, or pitches apart, are what puts the roof out
 of the scope: 51 houses and 1,123 mixed roofs are named for them, no plate. By hand
-h/2026/18077 lacks `0.55 · 2.6 + 0.55²/2 = 1.58125` and `1 - 0.55²/2 = 0.84875` m²
-of plan, 14495 `0.45 · 2.15 - 0.17655²/2 = 0.952`, 3028 `0.4 · 2.25 = 0.9` and
-`0.8 · 0.7 = 0.56`, 10148 `0.1 · 0.85 = 0.085`. Open there:
+(the wall's strip under or over the other roof's eave outline, `MODEL-024`) h/2026/18077
+lacks `0.55 · 2.6 + 1 · 1 = 2.43` m² of plan, 14495 `0.45 · 2.15 - 0.17655²/2 = 0.952`,
+3028 `0.4 · 2.25 + 0.8 · 0.7 = 1.46`, 10148 `0.1 · 0.85 = 0.085`. Open there:
 
 - the roof itself is still short by what is named. That waits for the rule of
   inside corners of the second kind (`MODEL-017`, D2);
@@ -279,7 +295,13 @@ of plan, 14495 `0.45 · 2.15 - 0.17655²/2 = 0.952`, 3028 `0.4 · 2.25 = 0.9` an
   corner or in line, is not asked for a missing roof, since the definition does not
   say what lies there: such a roof can be short in silence. The test oracle finds
   more than 0.02 m² of plan missing without a notice on 24 of 247 sampled mixed roofs
-  (up to 0.63 m², 2/21/2158), all of that kind, and on none of 292 sampled houses;
+  (up to 0.63 m² by its samples, 2/21/2158), all of that kind, and on none of 292
+  sampled houses. By hand 2/21/2158 lacks `1.5 · 0.5 = 0.75` m² of plan, 0.866 m² of
+  roof: the strip `[3, 4.5] x [8, 8.5]` of wall 9 lies over the plane of the bump, which
+  goes on under its gable's verge overhang of 2.5 m. A check that asks every wall's
+  own strip of the finished roof alone would find it; as tried (math review
+  own-core-91, GAP-MATH-002) it also flags nine roofs of 26 that the oracle does not
+  confirm, so it is not built;
 - where two planes a few mm apart in height meet at an outside corner a wall can be
   named though nothing is missing (3/22/3774, 4 mm).
 
@@ -320,23 +342,15 @@ line of a gable. The geometry is one, the rule is by the kind of wall. The
 verge is kept at the gable because the hand-derived gabled bays have it. A
 captured roof with a gable-fronted bay under a higher eave decides it.
 
-**Where a band lies in front of the wall line of another** (math review
-own-core-88, MATH-003 and GAP-MATH-002). A band carried past its wall's end ends
-where one plane is the roof on both sides of the wall line (`MODEL-017`). The own
-core asks that of the walls' roof; read of the finished roof, where the band
-itself lies in front, the run ends at once. The two readings differ on five of the
-raised plates known, and the test oracle, which reads the finished roof, does not
-confirm the own core's there: P/4/1/36 (0.6425 m² of plan by the oracle's samples),
-P/4/1/2907 (0.8550), P/4/1/324 (1.8200, of which the reading explains 0.9975),
-P/4/1/1326 (0.4450) and P/4/1/1002 (0.5475, of which it explains 0.5325).
-None of the five is shown right. The rule proposed for it is `MODEL-028`.
-
-**Raised plates the oracle does not confirm** (counted 2026-12-24, not looked into).
-Of the raised plates in the scope whose roof the definition changed, seven more
-differ from the test oracle by either reading: P/4/1/326 (0.1375 m² of plan), 720
-(0.1150), 1350 (0.2275), 1806 (0.1025) and 2003 (1.3275), and 476 (1.0625) and 2837
-(3.5775), whose raised wall stands above the roof and is named. Which side is wrong
-is not known. The raised plates of the kinds 0 and 1 are compared in part only.
+**Raised plates the oracle does not confirm** (counted 2026-12-24).
+Of the raised plates in the scope whose roof the definition changed, seven
+differ from the test oracle. On P/4/1/720 (0.1150 m² of plan), 1350 (0.2275) and 1806
+(0.1025) the plane that goes on over the strip of a wall whose own plane is no roof
+goes on round the outside corner over the whole Corner zone too, and by the oracle
+only over the part where it is the lower of the two; `MODEL-017` does not say which.
+On P/4/1/326 (0.1375) and 2003 (1.3275) the oracle has the north plane over the strip
+of the west wall beside it as a second roof. On 476 (1.0625) and 2837 (3.5775)
+the raised wall stands above the roof and is named. Which side is wrong is not known. The raised plates of the kinds 0 and 1 are compared in part only.
 
 **Generated plates still wrong.** On 849 of the 54,000 plates the ridges,
 hips and valleys differ from the roof without overhangs (1,279 before the

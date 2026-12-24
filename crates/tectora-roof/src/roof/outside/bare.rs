@@ -163,17 +163,17 @@ fn fewer_layers(all: &[Faced], there: &[Faced], x: Poly) -> Vec<bool> {
     fewer.map(|(_, [_, given])| *given > 0).collect()
 }
 
-/// Whether the roof `there` lacks one of two roofs over each other that `all`
-/// has: a piece of a face of `all` is missing on it, and fewer roofs lie over
-/// each other there. Where only another plane lies there nothing is lacking.
+/// The places where the roof `there` lacks a roof that `all` has, wider than
+/// `DRAWN_EPS`: of each, whether `there` has another roof over it, or none and the
+/// place is bare. A piece of a face of `all` is missing on it, and fewer roofs lie
+/// over each other there; where only another plane lies there nothing is lacking.
 /// Each piece is asked by itself: what `there` has too much elsewhere does not
 /// make up for it.
-fn lacks_a_layer(all: &[Faced], there: &[Faced]) -> bool {
-    all.iter().any(|(_, plane, x)| {
-        left_of(x.clone(), plane, there)
-            .into_iter()
-            .any(|y| !fewer_layers(all, there, y).is_empty())
-    })
+fn lacking(all: &[Faced], there: &[Faced]) -> Vec<bool> {
+    all.iter()
+        .flat_map(|(_, plane, x)| left_of(x.clone(), plane, there))
+        .flat_map(|y| fewer_layers(all, there, y))
+        .collect()
 }
 
 /// The lead walls of the pieces that `roof` lacks outside the walls or straight
@@ -221,17 +221,20 @@ fn missing_layers(groups: &[Group], roof: &Roof) -> Result<Missing, RoofError> {
 /// The sweep's `roof` of a building in the scope of the definition, where the
 /// definition leaves something undecided, given only whole (`MODEL-017`). It
 /// is refused by name where it leaves a piece of a declared overhang without
-/// roof and does not name its wall. Where it lacks one of two roofs that the
-/// definition has over each other, the definition's roof is the answer if it
-/// has all of the sweep's faces: then the two agree where the definition
-/// leaves it open, and only the missing roof tells them apart. Otherwise the
-/// roof is refused by the name of what it lacks. A definition's roof that fails
-/// its own check is nothing to compare with: the sweep's is given, as it passes
-/// its checks (`answer`).
+/// roof and does not name its wall. Where it lacks a roof that the definition
+/// has ([`lacking`]), the definition's roof is the answer if it leaves nothing
+/// bare itself and has all of the sweep's faces too. It also is where it is
+/// `undecided` only for a piece of an overhang that rule 2 drops and the sweep's
+/// lacks one of two roofs over each other: a plane that its walls do not carry, or
+/// a crossing in front of a gable, may itself be the roof the sweep lacks.
+/// Otherwise a roof that lacks one of two is refused by that name, and one with a
+/// bare place, whose wall it names, is given. Of a definition's roof that fails its own check the pieces outside the
+/// walls are asked ([`missing_layers`]).
 pub(in crate::roof) fn whole(
     groups: &[Group],
     lead: &[usize],
     roof: Roof,
+    undecided: &RoofError,
 ) -> Result<Roof, RoofError> {
     let short = |r: &Roof| !bare_walls(groups, r, |i| front(&groups[i])).is_empty();
     if short(&roof) {
@@ -249,12 +252,17 @@ pub(in crate::roof) fn whole(
         out => out?,
     };
     let (all, there) = (pieces(&full)?, pieces(&roof)?);
-    if !lacks_a_layer(&all, &there) {
+    let missing = lacking(&all, &there);
+    if missing.is_empty() {
         return Ok(roof);
     }
-    match short(&full) || lacks_a_face(&there, &all) {
-        true => Err(RoofError::NotCovered(Refusal::LayerMissing)),
-        false => Ok(full),
+    let layer = missing.contains(&true);
+    let dropped = matches!(undecided, RoofError::NotCovered(Refusal::LeftBare));
+    let decides = layer && dropped || !lacks_a_face(&there, &all);
+    match (decides && !short(&full), layer) {
+        (true, _) => Ok(full),
+        (false, true) => Err(RoofError::NotCovered(Refusal::LayerMissing)),
+        (false, false) => Ok(roof),
     }
 }
 
@@ -296,12 +304,15 @@ mod tests {
         // and two: three square metres on both.
         let all = [flat(0.0, 2.0, 1.0), flat(0.0, 1.0, 2.0)];
         let there = [flat(0.0, 2.0, 3.0), flat(1.0, 2.0, 2.0)];
-        assert!(lacks_a_layer(&all, &there) && lacks_a_layer(&there, &all));
+        assert!(lacking(&all, &there).contains(&true) && lacking(&there, &all).contains(&true));
         // Another plane in the place of one is no roof missing.
         let other = [flat(0.0, 2.0, 3.0), flat(0.0, 1.0, 2.0)];
-        assert!(!lacks_a_layer(&all, &other) && lacks_a_face(&all, &other));
+        assert!(lacking(&all, &other).is_empty() && lacks_a_face(&all, &other));
         // Nor is what is narrower than two walls are drawn apart.
         let nearly = [flat(0.0, 2.0, 1.0), flat(0.0, 0.996, 2.0)];
-        assert!(!lacks_a_layer(&all, &nearly) && !lacks_a_face(&all, &nearly));
+        assert!(lacking(&all, &nearly).is_empty() && !lacks_a_face(&all, &nearly));
+        // Where no roof lies the place is bare, and lacks none under another.
+        let bare = lacking(&all, &[flat(1.0, 2.0, 1.0)]);
+        assert!(!bare.is_empty() && !bare.contains(&true));
     }
 }

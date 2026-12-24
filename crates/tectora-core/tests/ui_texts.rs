@@ -77,6 +77,7 @@ fn warning_kinds() -> Vec<String> {
         | W::BreakBelowHalfHip
         | W::GableInLine
         | W::OverhangLeftOut
+        | W::LayerLeftOut
         | W::DormerBesideBuilding
         | W::DormerWithoutRoof
         | W::DormerEndAboveRoof
@@ -121,6 +122,7 @@ fn warning_kinds() -> Vec<String> {
         W::BreakBelowHalfHip,
         W::GableInLine,
         W::OverhangLeftOut,
+        W::LayerLeftOut,
         W::DormerBesideBuilding,
         W::DormerWithoutRoof,
         W::DormerEndAboveRoof,
