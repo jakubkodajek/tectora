@@ -9,10 +9,12 @@ use super::*;
 /// A piece cut down to no area is none, but where the others close round it,
 /// or their outline is simpler with it, they are joined over it: a piece of
 /// 0.1 mm at a hip's foot left out on one hand of the plan only would leave a
-/// notch with lines of its own there (raised mixed roof P/2/21/4407).
+/// notch with lines of its own there (raised mixed roof P/2/21/4407). A piece
+/// as narrow as two lines that are one is a line and has no area either,
+/// however long it is.
 pub(super) fn faces_of_plane(parts: &[Part], of: &[usize], out: &mut Vec<Face>) {
     let counted: Vec<usize> = (of.iter().copied())
-        .filter(|&j| parts[j].whole.is_some() || signed_area(&parts[j].plan).abs() > BESIDE_EPS_SQ)
+        .filter(|&j| parts[j].whole.is_some() || counts(&parts[j].plan))
         .collect();
     let sets = side_by_side(parts, &counted);
     let gaps = counted.len() < of.len();
@@ -31,6 +33,14 @@ pub(super) fn faces_of_plane(parts: &[Part], of: &[usize], out: &mut Vec<Face>) 
             pieces_apart(parts, set, out);
         }
     }
+}
+
+/// Whether the piece `plan` has an area.
+fn counts(plan: &[V2]) -> bool {
+    let long = (plan.iter().zip(plan.iter().cycle().skip(1)))
+        .map(|(a, b)| (*b - *a).len())
+        .fold(0.0, f64::max);
+    signed_area(plan).abs() > BESIDE_EPS_SQ.max(POINT_EPS_X4 * long)
 }
 
 /// Whether `a` has fewer corners than `b`, in no more outlines.
