@@ -18,7 +18,7 @@ mod normalize;
 mod record;
 
 use crate::Refusal;
-use crate::predicates::{HEIGHT_EPS, POINT_EPS, RATE_EPS, V2, meet};
+use crate::predicates::{HEIGHT_EPS, POINT_EPS, RATE_EPS, V2, height_above, meet};
 use crate::profile::Profile;
 
 use normalize::joined;
@@ -313,7 +313,7 @@ pub fn sweep_with(
         if front.is_empty() {
             break;
         }
-        if z_end.is_some_and(|end| z >= end - HEIGHT_EPS) {
+        if z_end.is_some_and(|end| !height_above(end, z)) {
             s.out.front = s.located(&front, z)?;
             break;
         }

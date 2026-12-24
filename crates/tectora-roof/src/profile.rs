@@ -2,7 +2,7 @@
 //! height (MODEL-001). Vertical where the slope is zero, a roof plane where
 //! it is positive, a face leaning outward where it is negative (MODEL-023).
 
-use crate::predicates::{HEIGHT_EPS, same_slope};
+use crate::predicates::{HEIGHT_EPS, height_above, same_height, same_slope};
 
 /// From `z` upward the line advances `slope` metres per metre of height
 /// (`1 / tan(pitch)`; 0 is a vertical face).
@@ -89,7 +89,7 @@ impl Profile {
                 let below = self
                     .knots
                     .iter()
-                    .filter(|k| k.z <= z + HEIGHT_EPS)
+                    .filter(|k| !height_above(k.z, z))
                     .count()
                     .saturating_sub(1);
                 return Self::new(knots).map(|p| (p, z, below));
@@ -116,7 +116,7 @@ impl Profile {
     /// The segment in force just above `z`: 0 below the first knot, `k`
     /// above knot `k - 1`.
     pub fn segment_after(&self, z: f64) -> usize {
-        self.knots.iter().filter(|k| k.z <= z + HEIGHT_EPS).count()
+        self.knots.iter().filter(|k| !height_above(k.z, z)).count()
     }
 
     /// The slope of segment `seg`.
@@ -133,7 +133,7 @@ impl Profile {
 
     /// The slope in force just below `z`.
     pub fn slope_before(&self, z: f64) -> f64 {
-        self.slope_of(self.knots.iter().filter(|k| k.z < z - HEIGHT_EPS).count())
+        self.slope_of(self.knots.iter().filter(|k| height_above(z, k.z)).count())
     }
 
     /// The offset at height `z`.
@@ -151,14 +151,14 @@ impl Profile {
 
     /// The first knot above `z`.
     pub fn next_knot(&self, z: f64) -> Option<f64> {
-        self.knots.iter().map(|k| k.z).find(|&k| k > z + HEIGHT_EPS)
+        self.knots.iter().map(|k| k.z).find(|&k| height_above(k, z))
     }
 
     /// The knot at height `z`, as `(segment below, segment above)`.
     pub fn knot_at(&self, z: f64) -> Option<(usize, usize)> {
         self.knots
             .iter()
-            .position(|k| (k.z - z).abs() <= HEIGHT_EPS)
+            .position(|k| same_height(k.z, z))
             .map(|i| (i, i + 1))
     }
 

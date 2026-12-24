@@ -8290,6 +8290,51 @@ fn house_470_gives_one_answer_whatever_the_eave_of_its_back() {
     }
 }
 
+/// MODEL-013: a height is the same as another or above or below it, also where the
+/// two are one tolerance apart (math review own-core-90, MATH-007). With one eave
+/// a nanometre off the others the sweep neither met it at their height nor came to
+/// it later, and 12 x 8 m with 0.5 m of overhang had 31 or 13 m of eaves for the
+/// `2 (13 + 9) = 44` round its outline; an L-shaped house has the same 44, and one
+/// with gables at its ends 26.
+#[test]
+fn an_eave_a_nanometre_off_keeps_every_eave_line_in_every_pose() {
+    let whole = [(0.0, 0.0), (12.0, 0.0), (12.0, 8.0), (0.0, 8.0)];
+    let ell = [
+        (0.0, 0.0),
+        (12.0, 0.0),
+        (12.0, 5.0),
+        (6.0, 5.0),
+        (6.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let houses: [(&[(f64, f64)], bool, f64); 3] = [
+        (&whole, false, 44.0),
+        (&whole, true, 26.0),
+        (&ell, false, 44.0),
+    ];
+    for (pts, gables, eaves) in houses {
+        for off in [-2.0, -1.1, -1.0, -0.9, -0.5, 0.5, 0.9, 1.0, 1.1, 2.0] {
+            for wall in 0..pts.len() {
+                let defs: Vec<(Profile, f64)> = (0..pts.len())
+                    .map(|k| match gables && k % 2 == 1 {
+                        true => (gable(), 0.5),
+                        false if k == wall => (eave(40.0, 3.0 + off * 1e-9), 0.5),
+                        false => (eave(40.0, 3.0), 0.5),
+                    })
+                    .collect();
+                for (pose, r, _, _) in every_pose_of(pts, &defs) {
+                    let r = r.unwrap_or_else(|e| panic!("wall {wall} {off} nm, {pose}: {e:?}"));
+                    let got = r.length(tectora_roof::LineKind::Eave);
+                    assert!(
+                        (got - eaves).abs() < 1e-6,
+                        "wall {wall} {off} nm, {pose}: {got}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// MODEL-008: an eave is level with the lowest of its group and with no other,
 /// so no eave moves more than 5 mm however many walls stand in the line (math
 /// review own-core-90, GAP-MATH-001, MATH-004). The south side of a 12 x 8 m

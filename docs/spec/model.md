@@ -741,7 +741,7 @@ Every geometric decision of the own core's kernel is made in
 | name | value | decides |
 | --- | --- | --- |
 | `POINT_EPS` | 1e-7 m | two points are one; in the eave outline the side of a wall without length is a point while it has not come to this length when the walls have taken their places (`MODEL-021`) |
-| `HEIGHT_EPS` | 1e-9 m | two heights are one level |
+| `HEIGHT_EPS` | 1e-9 m | two heights are one level; any two are that or one is above the other, by their difference (`height_above`) |
 | `PARALLEL_EPS` | 1e-9 | two unit directions are parallel, two planes have one gradient |
 | `SQUARE_EPS` | 1e-9 | the cosine of the angle between two walls: above it the angle is no right one (`MODEL-017`, scope) |
 | `RATE_EPS`, `SLOPE_EPS` | 1e-12 | a rate is zero, two slopes are one |
@@ -816,6 +816,12 @@ Arithmetic is float64. The tolerances that decide geometry are far below
 the centimetre the user types and far above float64 noise at building size;
 `FLAT_RISE` decides only a name and is of the size of the user's rounding.
 None is tuned to any other program's output.
+Of two heights exactly one of three things holds: they are the same, or one is
+above the other. The three are asked of the one difference `a - b`; asked as
+`a > b + HEIGHT_EPS` the sum is rounded and an eave 1 nm above the others was
+neither at their height nor above it: the area stayed and 13 of the 44 m of eaves
+of a 12 x 8 m house were lost, 31 with the eave 1 nm below (math review
+own-core-90, MATH-007).
 Being lengths, they make the figures exact under moving, turning,
 mirroring and the start corner, but not under scaling: a drawn difference
 that a scale carries across one of them changes what the drawing means
@@ -826,6 +832,7 @@ that a scale carries across one of them changes what the drawing means
 - Source: Fable decision 2026-12-14; CGAL, "Robustness Issues" ("Encapsulate basic arithmetic in predicates and constructions"), <https://doc.cgal.org/6.0/Manual/devman_robustness.html>
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_ring_drawn_to_four_decimals`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::planes_reach_an_upright_face_nearly_parallel_to_them`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::an_eave_a_nanometre_off_keeps_every_eave_line_in_every_pose`
 
 ### MODEL-014 A roof that fails its own check is never returned
 

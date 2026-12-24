@@ -269,6 +269,13 @@ pub fn same_height(a: f64, b: f64) -> bool {
     (a - b).abs() <= HEIGHT_EPS
 }
 
+/// The height `a` is above `b` and not the same: of any two heights they are the
+/// same or one is above the other, however near `HEIGHT_EPS` they lie. Asked as
+/// `a > b + HEIGHT_EPS` the sum is rounded, and a height can be neither.
+pub(crate) fn height_above(a: f64, b: f64) -> bool {
+    a - b > HEIGHT_EPS
+}
+
 /// A line of plan length `run` that rises `rise` is horizontal for its
 /// name (`MODEL-010`). A rise of exactly `FLAT_RISE` is within it, with
 /// `SURFACE_EPS` for the rounding that differs from pose to pose

@@ -2,8 +2,8 @@
 //! go, folded sides close into a top line, touching corners split a loop.
 
 use crate::predicates::{
-    DRAWN_EPS, HEIGHT_EPS, POINT_EPS, V2, lower, on_segment, opposite, same_direction, same_point,
-    same_slope, signed_area,
+    DRAWN_EPS, POINT_EPS, V2, height_above, lower, on_segment, opposite, same_direction,
+    same_height, same_point, same_slope, signed_area,
 };
 use crate::predicates::{POINT_EPS_SQ, POINT_EPS_X4};
 use crate::profile::Profile;
@@ -171,9 +171,7 @@ impl State {
             let parted = pinches(&l).into_iter().find_map(|(i, k)| {
                 let n = l.len();
                 let fresh = self.fresh.iter().any(|&(s, y, at)| {
-                    (at - z).abs() <= HEIGHT_EPS
-                        && l[k].e == y
-                        && (l[i].e == s || l[(i + n - 1) % n].e == s)
+                    same_height(at, z) && l[k].e == y && (l[i].e == s || l[(i + n - 1) % n].e == s)
                 });
                 if fresh {
                     return None;
@@ -263,7 +261,7 @@ impl State {
         let (slope, moved) = (profile(run[0]).slope_after(z), profile(run[0]).offset(z));
         run.iter().all(|&k| {
             let p = profile(k);
-            (p.first_knot()).is_some_and(|own| (own - from).abs() <= HEIGHT_EPS)
+            (p.first_knot()).is_some_and(|own| same_height(own, from))
                 && p.offset(z) > 0.0
                 && (p.offset(z) - moved).abs() <= POINT_EPS_X4
                 && p.segment_after(z) == 1
@@ -327,7 +325,7 @@ impl State {
                 // A knot at this height within `HEIGHT_EPS` is passed:
                 // the event's height and a delayed knot come out of
                 // the arithmetic a little apart (MODEL-012).
-                .filter(|kn| kn.z > z + HEIGHT_EPS)
+                .filter(|kn| height_above(kn.z, z))
                 .map(|kn| (kn.z, kn.slope))
                 .collect();
             (!e.yields, e.profile.slope_after(z), rest)
