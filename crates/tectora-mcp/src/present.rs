@@ -285,11 +285,16 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
                 w.edges, w.value
             ),
         },
-        WarningKind::WallsNearLine if w.code.as_deref() == Some(EAVE_HEIGHT) => format!(
-            "the eaves of edges {:?} (0-based) are only {:.1} mm apart in height: up to 5 mm they are calculated as level, and the two roofs meet; farther apart the lower roof goes under the overhang of the higher. The difference can be many m2, and nothing says which is meant. A notice, the roof is sound as calculated. Ask the user, and set both to one eave_height if they are meant level, or a centimetre or more apart if not",
-            w.edges,
-            w.value * 1000.0
-        ),
+        WarningKind::WallsNearLine if w.code.as_deref() == Some(EAVE_HEIGHT) => {
+            let mm = w.value * 1000.0;
+            let which = match w.edges[..] {
+                [a] => format!("the eave of edge {a} (0-based) and an eave of the building beside it"),
+                _ => format!("the eaves of edges {:?} (0-based)", w.edges),
+            };
+            format!(
+                "{which} are only {mm:.1} mm apart in height: up to 5 mm they are calculated as level, and the two roofs meet; farther apart the lower roof goes under the overhang of the higher or, where the two walls are in one line, the flatter roof may go on along both. The difference can be many m2, and nothing says which is meant. A notice, the roof is sound as calculated. Ask the user, and set both to one eave_height if they are meant level, or a centimetre or more apart if not"
+            )
+        }
         WarningKind::WallsNearLine => {
             let drawn = "the plan is rounded to a grid after it was turned, so it does not say whether they are meant on one line or with a small step between them; the roof is calculated with the likelier of the two";
             let ask = "A notice, the roof is sound as calculated. Ask the user which is meant only if it matters: a step is drawn clearly by moving that wall at least three grid steps off the line, one line by drawing both walls along the axes or with exact corners";

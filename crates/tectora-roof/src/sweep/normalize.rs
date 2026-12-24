@@ -1,11 +1,11 @@
 //! The clean-up of the front at an event (MODEL-009): sides of no length
 //! go, folded sides close into a top line, touching corners split a loop.
 
-use crate::predicates::POINT_EPS_SQ;
 use crate::predicates::{
     DRAWN_EPS, HEIGHT_EPS, POINT_EPS, V2, on_segment, opposite, same_direction, same_point,
-    signed_area,
+    same_slope, signed_area,
 };
+use crate::predicates::{POINT_EPS_SQ, POINT_EPS_X4};
 use crate::profile::Profile;
 
 use super::{Cut, Edge, InLine, Node, State, SweepError, Top};
@@ -237,7 +237,7 @@ impl State {
             for &k in &run {
                 seen[k] = true;
             }
-            if run.len() < 2 {
+            if run.len() < 2 || self.just_parted(&front, &run, z) {
                 continue;
             }
             let Some(w) = self.run_winner(l, &front, &run, z) else {
@@ -248,6 +248,26 @@ impl State {
             }
         }
         false
+    }
+
+    /// Whether the planes of the sides `run`, not all of one pitch, have all
+    /// started on their line at one height and are still in their first
+    /// pitch: they part from the line, and are on one yet only because they
+    /// have hardly moved. One that comes in from further out moved more. None has caught up with another (MODEL-008).
+    fn just_parted(&self, front: &[Node], run: &[usize], z: f64) -> bool {
+        crate::work::tick(run.len());
+        let profile = |k: usize| &self.edge(front[k].e).profile;
+        let Some(from) = profile(run[0]).first_knot() else {
+            return false;
+        };
+        let (slope, moved) = (profile(run[0]).slope_after(z), profile(run[0]).offset(z));
+        run.iter().all(|&k| {
+            let p = profile(k);
+            (p.first_knot()).is_some_and(|own| (own - from).abs() <= HEIGHT_EPS)
+                && p.offset(z) > 0.0
+                && (p.offset(z) - moved).abs() <= POINT_EPS_X4
+                && p.segment_after(z) == 1
+        }) && (run.iter()).any(|&k| !same_slope(profile(k).slope_after(z), slope))
     }
 
     /// The run of sides in one line (direction `u`) that side `start` of

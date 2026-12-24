@@ -89,6 +89,19 @@ fn eaves_near_one_height_are_told_with_their_difference() {
             && text.contains("A notice"),
         "{text}"
     );
+    // The other wall stands on another building, which names it (MODEL-018).
+    let one = crate::present::warning(&RoofWarning {
+        edges: vec![3],
+        code: Some(EAVE_HEIGHT.to_string()),
+        ..RoofWarning::new(WarningKind::WallsNearLine, 0.0049)
+    });
+    let text = one["message"].as_str().unwrap();
+    assert!(
+        text.starts_with(
+            "the eave of edge 3 (0-based) and an eave of the building beside it are only 4.9 mm"
+        ),
+        "{text}"
+    );
 }
 
 /// MODEL-020 (CODE-001): the part of a dormer beside its building is told

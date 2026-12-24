@@ -172,6 +172,10 @@ pub fn join_all(
 /// change.
 type DormerKey = (*const Wall, usize, *const Roof, [u64; 3]);
 
+/// Two eave walls, each by its building and its number there, and how far
+/// apart in height their eaves are.
+pub type NearLevel = ([(usize, usize); 2], f64);
+
 /// Several joins of the same buildings ([`join_all`]), each with dormers
 /// and blocks of its own: every building, and every dormer that comes
 /// again at the same place in the list, is prepared for the join once
@@ -351,6 +355,22 @@ impl<'a> Joiner<'a> {
                 }
             }
             out.push((total, top));
+        }
+        Ok(out)
+    }
+
+    /// The eave walls of every two buildings whose overhangs cross and whose
+    /// eaves are less than `below` apart in height and not at one, each wall by
+    /// its building and its number there, with the difference (MODEL-018).
+    pub fn near_level(&mut self, below: f64) -> Result<Vec<NearLevel>, RoofError> {
+        self.ready(&[])?;
+        let houses = &self.parts[..self.buildings.len()];
+        let mut out = Vec::new();
+        for (b, pb) in houses.iter().enumerate() {
+            for (a, pa) in houses[..b].iter().enumerate() {
+                let near = prepare::near_level(pa, pb, below).into_iter();
+                out.extend(near.map(|([v, w], gap)| ([(a, v), (b, w)], gap)));
+            }
         }
         Ok(out)
     }

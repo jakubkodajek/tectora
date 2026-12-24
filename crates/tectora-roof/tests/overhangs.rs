@@ -7989,3 +7989,61 @@ fn a_recess_between_sides_level_as_drawn_has_no_plane_of_its_back_in_any_pose() 
         );
     }
 }
+
+/// MODEL-008: walls in one line whose eaves are no more than 5 mm apart are
+/// level as drawn and lie on the lowest (math review own-core-87,
+/// GAP-MATH-001). A 12 x 8 m house of 40 degrees, eaves at 3 and 0.5 m of
+/// overhang, whose south wall has the pitch `p` east of `x = 6`: 25 degrees
+/// with its eave up to 5 mm higher, or 55 up to 5 mm lower. As drawn 2 nm
+/// apart the flatter plane took the other's whole stretch.
+///
+/// By hand, `u` the depth from the south eave line and `t = tan p`: the east
+/// half rises to the north plane at `u1 = 9 tan 40 / (tan 40 + t)`, the hips
+/// at its ends run `t / tan 40` along the eave per metre of depth, and a step
+/// parts the two halves on `x = 6`. The plan at `p` is `6.5 u1`, less the
+/// triangle `u1² t / (2 tan 40)` where the east end is a hip; all else of the
+/// 13 x 9 m is at 40 degrees. More than 5 mm apart the flatter plane passes
+/// over the steeper one's edge and goes on along the whole side.
+#[test]
+fn eaves_in_line_within_drawn_eps_are_level_in_every_pose() {
+    let pts = [(0.0, 0.0), (6.0, 0.0), (12.0, 0.0), (12.0, 8.0), (0.0, 8.0)];
+    let (tan, cos) = (|d: f64| d.to_radians().tan(), |d: f64| d.to_radians().cos());
+    let a = tan(40.0);
+    let area = |plan: f64, p: f64| (117.0 - plan) / cos(40.0) + plan / cos(p);
+    for (p, up) in [(25.0, 1.0), (55.0, -1.0)] {
+        for hipped in [true, false] {
+            let end = if hipped { eave(40.0, 3.0) } else { gable() };
+            let house = |d: f64| {
+                [
+                    (eave(40.0, 3.0), 0.5),
+                    (eave(p, 3.0 + up * d), 0.5),
+                    (end.clone(), 0.5),
+                    (eave(40.0, 3.0), 0.5),
+                    (end.clone(), 0.5),
+                ]
+            };
+            let ends = if hipped { 1.0 } else { 0.0 };
+            let u1 = 9.0 * a / (a + tan(p));
+            let level = area(6.5 * u1 - ends * u1 * u1 * tan(p) / (2.0 * a), p);
+            // Beyond the threshold the flatter of the two is the whole side.
+            let q = p.min(40.0);
+            let u2 = 9.0 * a / (a + tan(q));
+            let apart = area(13.0 * u2 - ends * u2 * u2 * tan(q) / a, q);
+            for d in [0.0, 2e-9, 1e-7, 1e-6, 1e-3, 0.0049, 0.0051] {
+                let want = if d < 0.005 { level } else { apart };
+                for (pose, r, _, _) in every_pose_of(&pts, &house(d)) {
+                    let r = r.unwrap_or_else(|e| panic!("{pose} {p} {d}: {e:?}"));
+                    // Eaves `d` apart move the planes' ends by as much.
+                    assert!(
+                        (r.area() - want).abs() < 1e-6 + 10.0 * d,
+                        "{pose}, {p} degrees, hipped {hipped}, {d}: {}, by hand {want}",
+                        r.area()
+                    );
+                    let eaves = if hipped { 44.0 } else { 26.0 };
+                    let got = r.length(tectora_roof::LineKind::Eave);
+                    assert!((got - eaves).abs() < 1e-6 + 10.0 * d, "{pose} {d}: {got}");
+                }
+            }
+        }
+    }
+}

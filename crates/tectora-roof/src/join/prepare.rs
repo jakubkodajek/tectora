@@ -45,6 +45,8 @@ pub(super) struct Part {
     k: usize,
     /// For every face the height of its wall's eave.
     eave: Vec<f64>,
+    /// For every face its wall.
+    of: Vec<usize>,
     /// A dormer's host plane: there is only what lies above it.
     pub(super) above: Option<Plane>,
 }
@@ -245,6 +247,7 @@ pub(super) fn prepare(k: usize, b: &Building<'_>, above: Option<Plane>) -> Resul
         solid: unasked(),
         strip: unasked(),
         eave,
+        of: b.roof.faces.iter().map(|f| f.wall).collect(),
         k,
     };
     // A dormer whose roof above its host, taken alone, is nowhere wider
@@ -296,11 +299,39 @@ fn crosses(pa: &Part, fi: usize, pb: &Part, gi: usize) -> bool {
     lo < -SURFACE_EPS && hi > SURFACE_EPS
 }
 
+/// The eave walls of the buildings `pa` and `pb` whose overhangs cross and
+/// whose eaves are more than `SURFACE_EPS` and less than `below` apart in
+/// height, with that difference: whether they are level decides whether the
+/// overhangs meet or run under each other (MODEL-018).
+pub(super) fn near_level(pa: &Part, pb: &Part, below: f64) -> Vec<([usize; 2], f64)> {
+    let mut out: Vec<([usize; 2], f64)> = Vec::new();
+    if apart(&pa.around, &pb.around, 0.0) {
+        return out;
+    }
+    crate::work::tick(pa.faces.len() * pb.faces.len());
+    for fi in 0..pa.faces.len() {
+        for gi in 0..pb.faces.len() {
+            let gap = (pa.eave[fi] - pb.eave[gi]).abs();
+            let walls = [pa.of[fi], pb.of[gi]];
+            if gap > SURFACE_EPS
+                && gap < below
+                && !apart(&pa.boxes[fi], &pb.boxes[gi], 0.0)
+                && !out.iter().any(|(w, _)| *w == walls)
+                && crosses(pa, fi, pb, gi)
+            {
+                out.push((walls, gap));
+            }
+        }
+    }
+    out
+}
+
 /// The overhang of face `fi` of `pa` ends where the overhang of face `gi`
 /// of `pb` lies above it: of two dormers always, whether or not they cross
 /// and whatever the heights of their eaves (a dormer's overhang counts
 /// only where no roof of another dormer lies above it); of two buildings
-/// where they cross each other from eaves at one height (MODEL-018; two
+/// where they cross each other from eaves level as drawn, within
+/// `DRAWN_EPS` (MODEL-018; two
 /// dormers wall to wall with eaves a millimetre apart met only over their
 /// walls; decided: asked face pair by face pair whether they cross, a
 /// strip stopped in the air under the other dormer's ridge, an island of
@@ -308,7 +339,7 @@ fn crosses(pa: &Part, fi: usize, pb: &Part, gi: usize) -> bool {
 /// overhangs started to cross).
 pub(super) fn overhangs_meet(pa: &Part, fi: usize, pb: &Part, gi: usize) -> bool {
     let dormers = pa.above.is_some() && pb.above.is_some();
-    dormers || ((pa.eave[fi] - pb.eave[gi]).abs() <= SURFACE_EPS && crosses(pa, fi, pb, gi))
+    dormers || ((pa.eave[fi] - pb.eave[gi]).abs() <= DRAWN_EPS && crosses(pa, fi, pb, gi))
 }
 
 /// The face of the triangles `inner` lies within the face of `outer` in

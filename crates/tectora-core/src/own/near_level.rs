@@ -1,15 +1,20 @@
-//! Eaves of one building so near one height that nothing says whether they
-//! are meant level (`docs/spec/model.md`, MODEL-017).
+//! Eaves of one building, or of two whose overhangs cross, so near one height
+//! that nothing says whether they are meant level (`docs/spec/model.md`,
+//! MODEL-017, MODEL-018).
 
-use tectora_roof::predicates::DRAWN_EPS;
+use std::collections::BTreeMap;
 
-use crate::geom::signed_area;
+use tectora_roof::NearLevel;
+use tectora_roof::predicates::{DRAWN_EPS, segment_distance};
+
+use crate::check::{EAVE_HEIGHT, RoofWarning, WarningKind};
+use crate::geom::{Point2, signed_area};
 use crate::model::RoofPart;
 
 /// Two eaves less than this apart, m, are told: a drawing says heights to
 /// the centimetre, and `DRAWN_EPS`, the half of it, decides whether they are
 /// calculated as level.
-const TOLD_BELOW: f64 = 2.0 * DRAWN_EPS;
+pub(super) const TOLD_BELOW: f64 = 2.0 * DRAWN_EPS;
 /// Heights that are one number, m, whatever the arithmetic left of it: eaves
 /// a whole centimetre apart are two heights.
 const SAME: f64 = 1e-6;
@@ -18,27 +23,113 @@ const SAME: f64 = 1e-6;
 const TURNS: f64 = 1e-3;
 
 /// The walls of `part` whose eaves are near one height and not on it, each
-/// with the difference, m: two walls for every two such heights that follow
-/// each other. Only a building with an inner corner has any: there the roof
-/// of one wall meets the overhang of another, and goes under it or joins it.
+/// with the difference, m: neighbours in one line with one overhang, where the
+/// roof of one goes on over the other or ends beside it (MODEL-008), and in a
+/// building with an inner corner, where the roof of one wall meets the overhang
+/// of another, two walls for every two such heights that follow each other.
 pub(super) fn near_level(part: &RoofPart) -> Vec<([usize; 2], f64)> {
     let mut heights: Vec<f64> = (part.edges.iter())
         .filter(|e| !e.is_gable())
         .map(|e| e.eave_height)
         .collect();
     heights.sort_by(f64::total_cmp);
-    let near = |w: &&[f64]| w[1] - w[0] > SAME && w[1] - w[0] < TOLD_BELOW - SAME;
+    let near = |w: &&[f64]| is_near(w[1] - w[0]);
     let told: Vec<&[f64]> = heights.windows(2).filter(near).collect();
     if told.is_empty() {
         return Vec::new();
     }
+    let mut out = in_line(part);
     let inner = inner_corners(part);
-    if !inner.contains(&true) {
-        return Vec::new();
+    if inner.contains(&true) {
+        let named = |w: &[f64], out: &[([usize; 2], f64)]| {
+            let one = |k: usize, z: f64| (part.edges[k].eave_height - z).abs() <= SAME;
+            (out.iter())
+                .any(|&([a, b], _)| one(a, w[0]) && one(b, w[1]) || one(a, w[1]) && one(b, w[0]))
+        };
+        for w in told {
+            if !named(w, &out)
+                && let Some(walls) = nearest(part, &inner, w[0], w[1])
+            {
+                out.push((walls, w[1] - w[0]));
+            }
+        }
     }
-    (told.iter())
-        .filter_map(|w| Some((nearest(part, &inner, w[0], w[1])?, w[1] - w[0])))
+    out
+}
+
+/// Whether two eaves so far apart are told.
+fn is_near(gap: f64) -> bool {
+    gap > SAME && gap < TOLD_BELOW - SAME
+}
+
+/// The walls side by side in one line with one overhang whose eaves are near
+/// one height and not on it.
+fn in_line(part: &RoofPart) -> Vec<([usize; 2], f64)> {
+    let pts = part.outline();
+    let n = pts.len();
+    (0..n)
+        .filter_map(|i| {
+            let j = (i + 1) % n;
+            let (a, b) = (&part.edges[i], &part.edges[j]);
+            let gap = (a.eave_height - b.eave_height).abs();
+            let (p, q, r) = (pts[i], pts[j], pts[(j + 1) % n]);
+            let along = (q.x - p.x) * (r.x - q.x) + (q.y - p.y) * (r.y - q.y);
+            let in_line = turn(p, q, r).abs() <= SAME && along > 0.0;
+            let told = !a.is_gable() && !b.is_gable() && is_near(gap);
+            (told && in_line && (a.overhang - b.overhang).abs() <= SAME)
+                .then_some(([i.min(j), i.max(j)], gap))
+        })
         .collect()
+}
+
+/// The notices of the buildings `parts` whose overhangs cross and whose eaves
+/// are near one height and not on it, by the building: for every two of them
+/// and every such difference the two walls nearest to each other, then the
+/// longest (MODEL-018).
+pub(super) fn between(parts: &[RoofPart], near: &[NearLevel]) -> Vec<(usize, RoofWarning)> {
+    let side = |(k, w): (usize, usize)| {
+        let pts = parts[k].outline();
+        let at = |i: usize| tectora_roof::V2::new(pts[i % pts.len()].x, pts[i % pts.len()].y);
+        (at(w), at(w + 1))
+    };
+    // By the two buildings and the difference, how near and long the walls are.
+    type Ranked<'a> = ((f64, f64), &'a NearLevel);
+    let mut best: BTreeMap<(usize, usize, i64), Ranked<'_>> = BTreeMap::new();
+    for found in near.iter().filter(|(_, gap)| is_near(*gap)) {
+        let ([v, w], gap) = found;
+        let ((a, b), (c, d)) = (side(*v), side(*w));
+        let apart = [
+            segment_distance(a, c, d),
+            segment_distance(b, c, d),
+            segment_distance(c, a, b),
+            segment_distance(d, a, b),
+        ];
+        let apart = apart.into_iter().fold(f64::INFINITY, f64::min);
+        // To the micrometre: the last digits of a turned plan decide nothing.
+        let key = |x: f64| (x / SAME).round();
+        let rank = (key(apart), -key((b - a).len() + (d - c).len()));
+        let to = (v.0, w.0, key(*gap) as i64);
+        if best.get(&to).is_none_or(|(r, _)| rank < *r) {
+            best.insert(to, (rank, found));
+        }
+    }
+    (best.into_values())
+        .flat_map(|(_, (walls, gap))| {
+            walls.map(|(k, w)| {
+                let notice = RoofWarning {
+                    edges: vec![w],
+                    code: Some(EAVE_HEIGHT.to_string()),
+                    ..RoofWarning::new(WarningKind::WallsNearLine, *gap)
+                };
+                (k, notice)
+            })
+        })
+        .collect()
+}
+
+/// How far `r` lies beside the line from `p` to `q`, to its left positive.
+fn turn(p: Point2, q: Point2, r: Point2) -> f64 {
+    ((q.x - p.x) * (r.y - q.y) - (q.y - p.y) * (r.x - q.x)) / p.distance(q)
 }
 
 /// Whether the outline of `part` turns inwards at the start of each wall.
@@ -49,8 +140,7 @@ fn inner_corners(part: &RoofPart) -> Vec<bool> {
     (0..n)
         .map(|i| {
             let (p, q, r) = (pts[(i + n - 1) % n], pts[i], pts[(i + 1) % n]);
-            let cross = (q.x - p.x) * (r.y - q.y) - (q.y - p.y) * (r.x - q.x);
-            way * cross < -TURNS * p.distance(q) * q.distance(r)
+            way * turn(p, q, r) < -TURNS * q.distance(r)
         })
         .collect()
 }
@@ -203,5 +293,121 @@ mod tests {
         ];
         let geos = generate_project_with(&job(&house, 0), Engine::Own);
         assert!(geos[0].error.is_none() && told(&geos[0]).is_empty());
+    }
+
+    /// MODEL-008: the front of a 12 x 8 m house of 40 degrees goes on from its
+    /// middle at 25 degrees with an eave `up` higher. Within 5 mm the two are
+    /// level and part at a step, 147.01 m2 (by hand in the kernel's
+    /// `eaves_in_line_within_drawn_eps_are_level_in_every_pose`); farther apart
+    /// the flatter plane goes on along the whole front, 141.30 m2. Both name the
+    /// two walls, though the house has no inner corner, and so does an L-shaped
+    /// one, whose walls at its inner corner have eaves at the same two heights.
+    #[test]
+    fn eaves_in_line_less_than_a_centimetre_apart_are_told_in_every_pose() {
+        let house = |up: f64| {
+            vec![
+                (0.0, 0.0, 40.0, 3.0),
+                (6.0, 0.0, 25.0, 3.0 + up),
+                (12.0, 0.0, 40.0, 3.0),
+                (12.0, 8.0, 40.0, 3.0),
+                (0.0, 8.0, 40.0, 3.0),
+            ]
+        };
+        let ell = |up: f64| {
+            let mut walls = house(up);
+            walls.splice(4..4, [(6.0, 8.0, 40.0, 3.0), (6.0, 12.0, 40.0, 3.0)]);
+            walls[6].1 = 12.0;
+            walls
+        };
+        for pose in 0..8 {
+            for (up, area) in [(0.0049, 147.01), (0.0051, 141.30)] {
+                let geos = generate_project_with(&job(&house(up), pose), Engine::Own);
+                let got: f64 = geos[0].faces.iter().map(|f| f.area).sum();
+                assert!((got - area).abs() < 0.05, "pose {pose} {up}: {got}");
+                for walls in [house(up), ell(up)] {
+                    let p = job(&walls, pose);
+                    let geos = generate_project_with(&p, Engine::Own);
+                    let said = told(&geos[0]);
+                    let [w] = said[..] else {
+                        panic!("pose {pose} {up}: {:?}", geos[0].warnings);
+                    };
+                    assert!(
+                        (w.value - up).abs() < 1e-9 && w.code.as_deref() == Some("eave_height")
+                    );
+                    let pitches: Vec<f64> = (w.edges.iter())
+                        .map(|&k| p.parts[0].edges[k].pitch_deg)
+                        .collect();
+                    let [a, b] = w.edges[..] else {
+                        panic!("two walls: {:?}", w.edges);
+                    };
+                    assert!(pitches.contains(&25.0) && pitches.contains(&40.0));
+                    // Side by side along the outline, and in one line.
+                    let pts = p.parts[0].outline();
+                    let at = |k: usize| pts[k % pts.len()];
+                    let line = |k: usize| (at(k).x - at(k + 1).x).abs() < 1e-9;
+                    assert!(b == a + 1 && line(a) == line(b), "pose {pose}: {a} {b}");
+                }
+            }
+            for up in [0.0, 0.01, 0.02] {
+                let geos = generate_project_with(&job(&house(up), pose), Engine::Own);
+                assert!(told(&geos[0]).is_empty(), "pose {pose} {up}");
+            }
+        }
+    }
+
+    /// MODEL-018: two gable houses of 12 x 8 and 12 x 6 m, 1.2 m apart, 40
+    /// degrees, 1 m of overhang. Eaves within 5 mm meet in a gutter,
+    /// 14 x 17.2 / cos 40 = 314.34 m2; farther apart they run under each other,
+    /// 14 x 18 / cos 40 = 328.96. Each house says so with its wall in the gap. So
+    /// far apart that no overhang meets the other's, nothing is said.
+    #[test]
+    fn eaves_of_two_buildings_less_than_a_centimetre_apart_are_told() {
+        let both = |gap: f64, up: f64, pose: usize| {
+            let house = |y: f64, depth: f64, z: f64| {
+                vec![
+                    (0.0, y, 40.0, z),
+                    (12.0, y, 90.0, z),
+                    (12.0, y + depth, 40.0, z),
+                    (0.0, y + depth, 90.0, z),
+                ]
+            };
+            let mut p = job(&house(0.0, 8.0, 3.0), pose);
+            let other = job(&house(8.0 + gap, 6.0, 3.0 + up), pose);
+            p.parts.extend(other.parts);
+            for e in p.parts.iter_mut().flat_map(|r| &mut r.edges) {
+                e.overhang = 1.0;
+            }
+            p
+        };
+        for pose in 0..8 {
+            for (up, area) in [(0.0049, 314.3421), (0.0051, 328.9626)] {
+                for up in [up, -up] {
+                    let p = both(1.2, up, pose);
+                    let geos = generate_project_with(&p, Engine::Own);
+                    let faces = geos.iter().flat_map(|g| &g.faces);
+                    let got: f64 = faces.map(|f| f.area).sum();
+                    assert!((got - area).abs() < 1e-3, "pose {pose} {up}: {got}");
+                    let walls = [0, 1].map(|k| {
+                        let said = told(&geos[k]);
+                        let [w] = said[..] else {
+                            panic!("pose {pose} {up}: {:?}", geos[k].warnings);
+                        };
+                        assert!((w.value - up.abs()).abs() < 1e-9);
+                        assert_eq!(w.code.as_deref(), Some("eave_height"));
+                        let [e] = w.edges[..] else {
+                            panic!("one wall: {:?}", w.edges);
+                        };
+                        let pts = p.parts[k].outline();
+                        let (a, b) = (pts[e], pts[(e + 1) % pts.len()]);
+                        Point2::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)
+                    });
+                    assert!((walls[0].distance(walls[1]) - 1.2).abs() < 1e-9);
+                }
+            }
+            for (gap, up) in [(1.2, 0.0), (1.2, 0.01), (2.1, 0.004), (2.1, 0.006)] {
+                let geos = generate_project_with(&both(gap, up, pose), Engine::Own);
+                assert!(geos.iter().all(|g| told(g).is_empty()), "{pose} {gap} {up}");
+            }
+        }
     }
 }

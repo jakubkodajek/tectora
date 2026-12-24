@@ -283,7 +283,8 @@ differ, there are two cases.
 - They part from one line (walls in line with different pitches or eave
   heights), or one of them is still upright and becomes a plane higher up:
   an upright step stands between them, square to both, and each plane ends
-  on it in a verge.
+  on it in a verge. Planes that start on their line at one height part from
+  it so however little they have moved when the front is looked at.
 - A plane has caught up with the line of an upright face that never becomes
   a plane (a gable, a wall): the plane goes on over the top of that face,
   across the stretch no other plane has reached yet. The top is the plane's
@@ -326,6 +327,22 @@ differ, there are two cases.
   on 2/21/32, where the plane `4 + y` of a bay's south wall with an
   overhang of 1.5 reaches the house's 60 degree south wall at its eave
   4); the pose check and the five captured sets are unchanged.
+
+Eaves of walls side by side in one line with one overhang are level within
+`DRAWN_EPS`, from each to the next, and lie on the lowest of them; pitch
+breaks stay at their heights. So walls that then have one profile are one
+wall, and two with different pitches part at the step above. Further apart
+the plane that starts lower and is steeper is caught up with by the flatter
+one a few millimetres above the eave, which goes on across both: the roof
+jumps there, and the notice `eave_height` of `MODEL-017` says so. By hand, a
+12 x 8 m house of 40 degrees with 0.5 m of overhang whose south side has 25
+degrees from its middle on: 147.0145 m² level, 141.2963 with that eave more
+than 5 mm higher (decided 2026-12-23, math review own-core-87,
+GAP-MATH-001: the jump was at an eave 2 nm higher). Gate against the roofs
+before: no house and no plate changed; of the 30,000 mixed roofs, whose
+generator draws eaves 1 to 6 mm apart, 1277 have the figures their level
+eaves give, by up to 25.2 m² (3/23/4369), 28 refused ones are built and 14
+built ones refused.
 
 Walls in line whose planes are one plane in space (the same pitches and,
 within `SURFACE_EPS`, the same height on the wall line) carry one plane:
@@ -415,6 +432,7 @@ DACAD's core joins walls in line before it compares their pitches
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_that_parts_from_a_plane_of_two_walls_at_its_pitch_break_keeps_its_pitch_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_that_starts_on_a_line_at_the_height_another_arrives_is_caught_up_with_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_lower_roof_through_an_upright_wall_is_refused_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::eaves_in_line_within_drawn_eps_are_level_in_every_pose`
 
 ### MODEL-009 Everything that happens at one height is one event
 
@@ -1498,7 +1516,8 @@ An eave is lower than another only by more than `DRAWN_EPS`: an eave
 height typed to the centimetre, or taken from a plane carried on to where
 a wall was drawn, is millimetres off, and a roof that low under an
 overhang is not built. The two planes then meet as planes from eaves at
-one height do; each still starts at the height it was given.
+one height do; each still starts at the height it was given (walls in one
+line with one overhang on the lowest of theirs, `MODEL-008`).
 
 So the roof jumps where two eaves of a building with an inside corner come
 `DRAWN_EPS` apart: a bay of 0.5 m and 20 degrees before a house with its eaves
@@ -1510,9 +1529,13 @@ drawing says heights to the centimetre, so two eaves less than that apart
 the notice `WallsNearLine` (`MODEL-026`), its `code` `eave_height`, its value
 the difference of the two heights, naming for every two such heights that
 follow each other two walls that have them, those with an inside corner
-between them first, then the nearest along the outline, then the longest. A
-building without an inside corner has no roof before another, and says
-nothing. (Decided 2026-12-23, math review own-core-86, GAP-MATH-003. Of the
+between them first, then the nearest along the outline, then the longest.
+Two walls side by side in one line with one overhang whose eaves are so near
+are told too, before those and also in a building without an inside corner:
+there the flatter plane goes on over the steeper one or parts from it at a
+step (`MODEL-008`). Other eaves of a building without an inside corner have no
+such jump and say nothing: its planes meet in hips, wherever they start. Two
+buildings whose overhangs cross are told as `MODEL-018` says. (Decided 2026-12-23, math review own-core-86, GAP-MATH-003. Of the
 20,000 generated houses none has two such eaves, so none has the notice.)
 
 A lower roof that comes in under an overhang of its own building no more
@@ -2969,6 +2992,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_past_another_walls_line_is_not_carried_on_in_any_pose`
 - Oracle: `crates/tectora-core/src/own/near_level.rs::eaves_less_than_a_centimetre_apart_are_told_in_every_pose`
 - Oracle: `crates/tectora-core/src/own/near_level.rs::a_gable_between_the_eaves_is_told_and_a_rectangle_is_not`
+- Oracle: `crates/tectora-core/src/own/near_level.rs::eaves_in_line_less_than_a_centimetre_apart_are_told_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_rectangle_with_four_overhangs_agrees_with_the_definition`
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_l_shaped_plate_agrees_with_the_definition`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_plate_with_a_bay_agrees_with_the_definition`
@@ -3001,14 +3025,22 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   building: inside that building's walls and below its roof.
 - A roof that runs under the overhang of another roof stays, as far as the
   other building's wall (`MODEL-017`). Only where two overhangs from eaves
-  at one height cross each other (over the plan they share each is the
+  at one height, within `DRAWN_EPS`, cross each other (over the plan they share each is the
   higher one somewhere) does each end on the other: they meet in a valley
   from the corner of their eaves, the way they do on one building, and in a
   gutter where they meet level. Overhangs from eaves at two heights cut
   nothing: each runs on under the other as far as that building's wall,
   and its eave is counted there (DACAD's sample 3D_TIE: a turret's roof
   under the verge overhang of the house beside it). Of two dormers see
-  below.
+  below. So the roof jumps where the eaves come `DRAWN_EPS` apart: two gable
+  houses of 12 x 8 and 12 x 6 m, 1.2 m apart, with 40 degrees and 1 m of
+  overhang have `14 * 17.2 / cos 40 = 314.342` m² level and
+  `14 * 18 / cos 40 = 328.963` further apart. As on one building
+  (`MODEL-017`) eaves less than a centimetre apart are told on both sides of
+  it, by each of the two buildings with its own wall: of all the pairs of
+  walls whose overhangs cross and differ so, the two nearest to each other,
+  then the longest (decided 2026-12-23, math review own-core-87,
+  GAP-MATH-002: the jump was at 1 µm, and nothing told it).
 - Where faces of two buildings are one plane as drawn, the common part is
   counted once: with the building whose face lies within the other's in
   plan (a box drawn in the house's own roof plane keeps its face, and the
@@ -3406,6 +3438,8 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_end_and_an_eave_within_drawn_in_plan_and_height_are_one_gutter_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/join.rs::two_hip_roofs_cross_in_four_valleys`
 - Oracle: `crates/tectora-roof/tests/join.rs::a_roof_ends_on_the_wall_of_a_higher_building`
+- Oracle: `crates/tectora-roof/tests/join.rs::overhangs_of_two_buildings_are_level_within_drawn_eps`
+- Oracle: `crates/tectora-core/src/own/near_level.rs::eaves_of_two_buildings_less_than_a_centimetre_apart_are_told`
 - Oracle: `crates/tectora-roof/tests/join.rs::two_eaves_on_one_line_are_one_gutter`
 - Oracle: `crates/tectora-roof/tests/join.rs::an_eave_on_the_wall_of_a_higher_building_is_a_rear_abutment`
 - Oracle: `crates/tectora-roof/tests/join.rs::a_building_given_twice_is_counted_once`

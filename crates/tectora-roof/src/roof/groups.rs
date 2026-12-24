@@ -103,6 +103,55 @@ pub(super) fn one_gable(walls: &[Wall]) -> Vec<Wall> {
     out
 }
 
+/// Puts the eaves of the walls `of` on one height where they are no more than
+/// `DRAWN_EPS` from each to the next: on the lowest of them.
+fn on_the_lowest(walls: &mut [Wall], of: &[usize]) {
+    let mut eaves: Vec<(f64, usize)> = (of.iter())
+        .filter_map(|&i| Some((walls[i].profile.first_knot()?, i)))
+        .collect();
+    crate::work::tick(eaves.len());
+    eaves.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let (mut last, mut lowest) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for (z, i) in eaves {
+        if z - last > DRAWN_EPS {
+            lowest = z;
+        }
+        last = z;
+        walls[i].profile = walls[i].profile.starting_at(lowest);
+    }
+}
+
+/// Puts the eaves of walls side by side in one line with one overhang on one
+/// height where they are level as drawn, within `DRAWN_EPS` (MODEL-008).
+fn level_in_line(walls: &mut [Wall]) {
+    let real: Vec<(usize, V2)> = (walls.iter().enumerate())
+        .filter_map(|(i, w)| Some((i, (w.b - w.a).unit()?)))
+        .collect();
+    let n = real.len();
+    let one_line = |k: usize| {
+        let ((i, u), (j, v)) = (real[k % n], real[(k + 1) % n]);
+        let (p, q) = (&walls[i], &walls[j]);
+        p.eave_wall
+            && q.eave_wall
+            && same_direction(u, v)
+            && u.left().dot(q.a - p.a).abs() <= POINT_EPS
+            && (p.overhang - q.overhang).abs() <= POINT_EPS
+    };
+    // Whether the wall is in one line with the next.
+    let goes_on: Vec<bool> = (0..n).map(one_line).collect();
+    let Some(first) = goes_on.iter().position(|on| !on) else {
+        return;
+    };
+    let mut run = Vec::new();
+    for k in (first + 1..=first + n).map(|k| k % n) {
+        run.push(real[k].0);
+        if !goes_on[k] {
+            on_the_lowest(walls, &run);
+            run.clear();
+        }
+    }
+}
+
 /// The refusal of an outline whose walls cross or touch (MODEL-002).
 const CROSSES: &str = "the walls cross or touch each other";
 
@@ -153,7 +202,9 @@ pub(super) fn crosses_itself(walls: &[Wall]) -> bool {
 }
 
 pub(super) fn groups(walls: &[Wall]) -> Result<(Vec<Group>, Vec<usize>), RoofError> {
-    let walls = &one_gable(walls)[..];
+    let mut walls = one_gable(walls);
+    level_in_line(&mut walls);
+    let walls = &walls[..];
     let mut real = Vec::new();
     for (i, w) in walls.iter().enumerate() {
         if !w.a.is_finite() || !w.b.is_finite() || !w.overhang.is_finite() {

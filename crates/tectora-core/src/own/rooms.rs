@@ -6,6 +6,7 @@
 use tectora_roof::V2;
 use tectora_roof::predicates::{DRAWN_EPS, segment_distance};
 
+use crate::check::{EAVE_HEIGHT, RoofWarning};
 use crate::geom::{Point2, perimeter, signed_area};
 use crate::model::{Project, RoofPart};
 use crate::planar::inside;
@@ -244,6 +245,10 @@ impl Rooms {
         for c in &mut geo.clad_faces {
             c.edge = wall(c.edge);
         }
+        // The eaves of the rooms are those of one building, which tells the ones
+        // near one height itself.
+        let eaves = |w: &RoofWarning| w.code.as_deref() == Some(EAVE_HEIGHT);
+        geo.warnings.retain(|w| !eaves(w));
         for e in geo.warnings.iter_mut().flat_map(|w| &mut w.edges) {
             *e = wall(*e);
         }

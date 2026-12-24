@@ -215,9 +215,13 @@ describe("warningText", () => {
     expect(warningText(near)).toContain("Okapy stěn 2 a 3 jsou od sebe výškově jen 0,51 cm");
     i18n.locale = "en";
     expect(warningText(near)).toContain("The eaves of walls 2 and 3 are only 0.51 cm apart in height");
+    // The other wall stands on another building, which names it (MODEL-018).
+    const one: RoofWarning = { ...near, edges: [3] };
+    expect(warningText(one)).toContain("The eave of wall 4 and that of the neighbouring building are only 0.51 cm apart");
     for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
       i18n.locale = locale;
       expect(warningText(near), locale).not.toMatch(/\{|res\.warn/);
+      expect(warningText(one), locale).not.toMatch(/\{|res\.warn/);
     }
     i18n.locale = "cs";
   });
