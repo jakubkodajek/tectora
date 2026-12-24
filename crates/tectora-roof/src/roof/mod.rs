@@ -178,6 +178,10 @@ pub struct Roof {
     /// The walls taken without their overhang: the roof closes below
     /// their eave, so they carry no plane (MODEL-017). By lead wall.
     pub without_overhang: Vec<usize>,
+    /// The walls whose plane is missing over or under another roof in a
+    /// declared overhang: nothing is bare there, but the area lacks one of the
+    /// two roofs (MODEL-024). By lead wall.
+    pub layer_left_out: Vec<usize>,
 }
 
 impl Roof {
@@ -260,14 +264,29 @@ pub fn answer(
     direct: Result<Roof, RoofError>,
     sweep: impl FnOnce() -> Result<Roof, RoofError>,
 ) -> Result<Roof, RoofError> {
+    // The sweep's answer in the place of the definition's `named` failure: a
+    // defect of the sweep's own does not hide why the roof has none.
+    let instead = |named: &RoofError| match sweep() {
+        Err(RoofError::Internal(_)) if matches!(named, RoofError::NotCovered(_)) => {
+            Err(named.clone())
+        }
+        out => out,
+    };
     match &direct {
         // The definition does not decide the roof.
-        Err(RoofError::NotCovered(
-            Refusal::Undecided | Refusal::LeftBare | Refusal::NotCarried | Refusal::GableUndecided,
-        )) => sweep(),
+        Err(
+            named @ RoofError::NotCovered(
+                Refusal::Undecided
+                | Refusal::LeftBare
+                | Refusal::NotCarried
+                | Refusal::GableUndecided,
+            ),
+        ) => instead(named),
         // Its roof fails its own check: the sweep's, a roof only where that
         // passes its checks.
-        Err(RoofError::Unsound { .. } | RoofError::NotCovered(Refusal::NotOutline)) => sweep(),
+        Err(named @ (RoofError::Unsound { .. } | RoofError::NotCovered(Refusal::NotOutline))) => {
+            instead(named)
+        }
         // A roof, or a failure of the calculation itself, which is named.
         _ => direct,
     }
@@ -278,6 +297,10 @@ pub fn answer(
 pub enum Path {
     /// The sweeps alone.
     Sweep,
+    /// The sweeps alone, given only as [`roof()`] gives their roof: refused
+    /// (in the scope of the definition) or with the wall named (out of it)
+    /// where a piece of a declared overhang has no roof.
+    SweepWhole,
     /// From the definition of `MODEL-017` where the roof is in its scope,
     /// otherwise as `Sweep`; refused where the definition leaves the roof
     /// undecided: a declared overhang left without roof (`LeftBare`), a
@@ -295,6 +318,7 @@ pub enum Path {
 pub fn roof_with(walls: &[Wall], path: Path) -> Result<Roof, RoofError> {
     match path {
         Path::Sweep => posed(walls, roof_from),
+        Path::SweepWhole => posed(walls, swept_whole),
         Path::Direct => posed(walls, |w| direct_from(w, outside::Doubt::Refuse)),
         Path::Undecided => posed(walls, |w| direct_from(w, outside::Doubt::Build)),
     }
@@ -337,10 +361,12 @@ fn posed(
         lead[(i + k) % n] = label(l);
     }
     r.lead = lead;
-    for w in &mut r.without_overhang {
-        *w = label(*w);
+    for walls in [&mut r.without_overhang, &mut r.layer_left_out] {
+        for w in walls.iter_mut() {
+            *w = label(*w);
+        }
+        walls.sort_unstable();
     }
-    r.without_overhang.sort_unstable();
     Ok(r)
 }
 

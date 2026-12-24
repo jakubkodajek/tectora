@@ -233,6 +233,7 @@ pub(crate) fn window_face(geos: &[RoofGeometry], w: &RoofWindow) -> Option<(usiz
                 )
             };
             let poly = plan(face);
+            crate::work::tick(poly.len());
             inside(&poly, probe(1.0)) || inside(&poly, probe(-1.0))
         });
         if let Some(k) = hit {

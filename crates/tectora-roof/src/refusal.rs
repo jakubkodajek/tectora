@@ -34,6 +34,10 @@ pub enum Refusal {
     /// Rule 2 leaves a piece of a declared overhang without roof that rule
     /// 1 keeps (`MODEL-017`, undecided: refused).
     LeftBare,
+    /// The roof lacks one of the two roofs that lie over each other where an
+    /// overhang reaches over a lower one, and neither construction's roof is
+    /// shown right (`MODEL-017`).
+    LayerMissing,
     /// A plane is roofed outside the walls that its walls carry nowhere, or
     /// a plane in front of a neighbour ends square at the end of that
     /// neighbour's run with an upright step in the overhang (`MODEL-017`,
@@ -67,6 +71,9 @@ impl Refusal {
             Refusal::NotOutline => "the roof outside the walls is not one outline",
             Refusal::LeftBare => {
                 "the roof outside the walls leaves a piece of an overhang without roof"
+            }
+            Refusal::LayerMissing => {
+                "one of two roofs over each other is missing where an overhang lies over a lower roof"
             }
             Refusal::NotCarried => "the roof outside the walls has a plane its walls do not carry",
             Refusal::GableUndecided => "the roof in front of a gable is not decided",

@@ -6,12 +6,12 @@ use super::*;
 /// A face's side on the gable's wall line, from `s` `lo` to `hi`, and
 /// the lines bounding its piece in front: each a point on the wall
 /// line and one on the eave line.
-struct Chain {
-    o: usize,
-    band: Band,
-    side: (V2, V2),
-    lo: f64,
-    hi: f64,
+pub(super) struct Chain {
+    pub(super) o: usize,
+    pub(super) band: Band,
+    pub(super) side: (V2, V2),
+    pub(super) lo: f64,
+    pub(super) hi: f64,
     lo_line: Option<(V2, V2)>,
     hi_line: Option<(V2, V2)>,
 }
@@ -337,9 +337,9 @@ pub(super) fn gable_cells(
 }
 
 /// The sides of the faces of the walls' roof `w` on the wall line of the
-/// gable `i`, each face's unbroken stretch of them as one, with the lines
-/// that bound the face there continued to the gable's eave line.
-fn chains_on(
+/// wall `i`, each face's unbroken stretch of them as one; for a gable with the
+/// lines that bound the face there continued to the gable's eave line.
+pub(super) fn chains_on(
     groups: &[Group],
     frames: &[Frame],
     w: &Roof,
@@ -393,7 +393,8 @@ fn chains_on(
             }
             // The face's sides that bound it, continued past the wall
             // line to the eave line `d = -v`; a face too narrow to go
-            // on needs none.
+            // on needs none, nor one in front of an eave wall, whose piece
+            // is square.
             let prev = plan[(first + n - 1) % n];
             let next = plan[(first + len + 1) % n];
             let reach = |from: V2, at: V2| -> Option<V2> {
@@ -403,7 +404,7 @@ fn chains_on(
             };
             let lines = match (reach(prev, p), reach(next, q)) {
                 (Some(p2), Some(q2)) => Some(((p, p2), (q, q2))),
-                _ if hi - lo <= DRAWN_EPS => None,
+                _ if hi - lo <= DRAWN_EPS || groups[i].eave_wall => None,
                 _ => return Err(RoofError::NotCovered(Refusal::GableUndecided)),
             };
             let (lo_line, hi_line) = match lines {

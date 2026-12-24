@@ -1038,7 +1038,10 @@ hips and valleys behind one band meet again over it, and which is taken
 first is then not said by the order of the planes on the line. So a band
 beside such a valley is not built: the roof is undecided, (b) below (math
 review own-core-71, MATH-001; none on 104,000 generated roofs, which put
-one bay on a side). In depth it ends at that valley, at its own
+one bay on a side). A valley on the line beyond where the band has ended does
+not touch it: the band is built (h/2026/223, whose east band ends on the
+ridge of the wing under it, 1.2 m before that valley: 204.698689 m²; math
+review own-core-82, GAP-MATH-002). In depth it ends at that valley, at its own
 eave line, or where the lower roof under it ends. What stands behind the band
 decides its width; what lies under it does not end it, be it a gable, a
 half-hip, an eave wall or a hip between two lower faces (in front of a
@@ -1340,6 +1343,88 @@ house's band, which goes over the whole bay to the gable's eave line. Area
 `80.9·√2 = 114.409877`, WallValley `5.6·√2`. The sweep builds no roof over
 the bay's own walls (110.269060).
 
+**An overhang whose own plane is no roof** (Fable decision 2026-12-22,
+OPEN-008; math reviews own-core-75, GAP-MATH-001, and own-core-82). An eave
+wall with an overhang may stand above the roof: the walls' roof carries the
+plane of its run on no stretch of their wall lines longer than `DRAWN_EPS`,
+so the wall's top is above every plane that stands behind its line, and its
+plane is no face of that roof elsewhere either (one that a wall in its line
+carries is that wall's). Where one of the planes behind its line rises to it,
+that plane gone on with would cross the wall, and the rule below holds. Where
+all of them pass along it nothing crosses it, and its own plane is roof
+beside them as long as it is the lower one somewhere over its strip (a steep
+half-hip whose hip lies wholly in the overhang): that is an ordinary overhang,
+of a plane no wall line carries (undecided, (b)), and the rule below holds only
+once the plane is nowhere lower.
+
+By that rule the wall's own plane is no roof outside the walls either, not in
+its strip nor round its corners, and its strip is roofed by the planes behind
+its wall line alone, each going on in front of its own stretch of the wall
+line, bounded by the squares to the wall line through the stretch's ends, down
+to the wall's eave line:
+
+- a plane that passes along the wall (level across its wall line, or falling
+  away beyond it) goes on; where two of them adjoin in a hip the lower is
+  the roof over every point;
+- a plane that rises towards the wall ends on it (`ShedTop`), because beyond
+  the wall it would end in a free top edge; in front of its stretch the wall
+  has no overhang and is named (`MODEL-024`).
+
+The pieces lie in the wall's overhang: rule 1 asks what lies under them with
+its eave. The neighbour round an outside corner of the wall has its Corner
+zone there, all of it, where its plane is the one that passes along the wall
+up to that corner; where no plane goes on there, the neighbour's strip ends
+square at the corner, as beside a wall without an overhang. Undecided, (b),
+where two of the planes adjoin in a valley, or where another plane than the
+neighbour's comes to the outside corner. Where the roof with these pieces is
+not one outline, the strip is left out whole and the wall named.
+
+A band carried past the wall's end (above) is of the planes that pass along
+its line; one that rises to the line there is not carried, though no wall
+stands there, and no wall is named for it, since the wall's own strip is
+roofed (h/2026/13330 with its bay's east wall raised: 1.194 m² less). It lies
+over all of the lower roof there, that roof's pieces in front of this wall
+among them. Past the end of any wall, where one plane is the roof on both sides
+of the wall line, nothing is carried out from it: the band ends there and does
+not hang over another plane beyond a hip of its own (h/2026/1533 with the back
+of its notch raised: not over the triangle `0.775² / 2 = 0.3003` of plan;
+decided 2026-12-23, math review own-core-82, MATH-002). What stands behind the
+line is asked of the planes, not of the pieces a face is cut into (h/2026/17743
+with one north wall raised to 6.75: `(188.14 + 6.847963)/cos 33° = 232.496490`
+m² in every pose; until 2026-12-23 232.520337 as drawn and 232.496490
+mirrored). The piece of a passing
+plane is a canopy on the outer face of the wall: it may end square in a free
+top edge beside the stretch of a rising plane (`ShedTop`), and no line is
+given where the plane meets the wall that stands through it.
+
+So the strip does not depend on how high above the roof the wall's eave is.
+Where a plane rises to the wall the rule starts at the eave height at which
+the wall's top (its plane on its wall line) passes the highest plane on that
+line. Below it the wall's own plane is a face and its strip an ordinary one,
+and there the roof steps, a consequence of the decision that a rising plane
+ends on the wall. Where every plane passes along the wall the roof is
+continuous there. Three worked examples. The L `(0,0) (10,0) (10,4) (4,4)
+(4,10) (0,10)`, every wall 30 degrees, eave 3 and overhang 0.5, but the inner
+wall `y = 4` at eave `e`: its top is `e + 0.5t`, the south plane on its line
+`3 + 4.5t`, so the rule starts at `e = 3 + 4t = 5.3094`. Below, the whole
+strip and the west plane's band are roof, `86.25/cos 30° = 99.592921` m².
+Above, the south plane rises to that wall on `x` 4 to 6 and the east plane
+passes along it from 6: `[6, 10.5] x [4, 4.5]` is roof, 2.25 of plan, in all
+`84.25/cos 30° = 97.283520` m². The step is `2/cos 30° = 2.309401` m². Until
+2026-12-23 the strip was left out whole at 6.5 (94.685444) and from an eave of
+6.75 roofed whole by the east plane, up to 1.15 m above the top of the south
+plane and without a notice (98.438221). The mixed roof 2/21/5432 with the wall
+`(10,0)-(10,1)` at any eave above `6 - yn = 5.091276`: both planes behind it
+pass along it, one of them going on past its end over the wing, plan twice
+0.274519, area 116.631665, the limit of the roof as the eave comes up to that
+height; it was 115.260171, and 116.270171 from an eave of 5.25. A pent roof
+drawn with a high eave wall on its top side is such a roof too: its one plane
+rises to that wall, so its top overhang is left out and the wall named; drawn
+with a gable there it has it.
+
+Outside the scope below the sweep still leaves the whole strip out and names
+the wall.
+
 **In front of a half-hip or an eave wall** (Fable decision 2026-12-22, math
 review own-core-65, MATH-001; withdraws "the band ends on that wall's
 line"). The band of a higher eave lies over the lower roof, every face of
@@ -1491,12 +1576,49 @@ only for two classes of failure of the definition's: where it leaves the
 roof undecided (above: a piece of an overhang left without roof, a plane
 the walls do not carry, a crossing in front of a gable, more than one
 fixpoint), and where the roof it builds fails its own check (cover against
-outline, or no one outline). The first is no new refusal, and the
-definition's tentative figure is never given (`OPEN-008` lists where the
-two differ): the definition's construction stops as soon as it knows that it
-leaves the roof undecided, so that no failure of a figure never given stands
-in for the reason. In the second a roof is given only where that
-construction's passes its own checks; where both fail, its refusal is. Every
+outline, or no one outline). In both the sweep's roof is given only whole:
+where a piece of a declared overhang straight in front of a wall, wider than
+`DRAWN_EPS`, lies under none of its faces and the roof does not name that
+wall as taken without its overhang, the roof is refused by name ("the roof
+outside the walls leaves a piece of an overhang without roof"; decided
+2026-12-23, OPEN-008: until then such a roof was given short). The back of a
+recess that the overhangs of its sides close has no eave (`MODEL-002`) and is
+not missed. A second measure tells whether one of two roofs over each other is
+missing (decided 2026-12-23, OPEN-008). The definition's roof is built all the
+same, and each of its faces looked for on the sweep's: where a piece wider than
+`DRAWN_EPS` has no face of its plane on the sweep's roof and fewer roofs lie over
+each other there, the sweep's roof lacks a roof. Each piece is asked by itself,
+for what the sweep has too much in one place does not make up for a roof missing
+in another (math review own-core-88, MATH-001: until then the plan roofed twice
+of the two was compared as a whole, and plate 4/9/1453 was given without 2 m² of
+the lower plane under an overhang, as the sweep has 2.25 m² too much elsewhere).
+The definition's is then
+the answer if it has every face of the sweep's, each piece wider than
+`DRAWN_EPS`, and leaves no piece of a declared overhang without roof, for the two
+then agree wherever the definition leaves the roof undecided and only the missing
+roof tells them apart. On h/2026/13495 the sweep leaves out the wing's plane
+under the overhang of the house, 0.261419 m² of plan (oracle below). Otherwise
+neither roof is shown right and the roof is refused by name ("one of two roofs
+over each other is missing where an overhang lies over a lower roof"), as
+h/2026/1914 is, whose wing's overhang the sweep leaves out over `0.4 x 0.4` of the
+house's lower roof. Nowhere else is the definition's tentative figure given
+(`OPEN-008` lists where the two differ). Where the definition's roof fails its
+own check, its figures are nothing to compare with, but its pieces are: the
+definition is laid outside the walls round the sweep's own faces inside them (the
+lowest where some lie over each other), what hangs from a wall line on which the
+sweep's roof has no face of its plane left out, and the sweep's roof is refused by
+the same name where it lacks one of two roofs over each other outside the walls or
+straight in front of one (math review own-core-88, GAP-MATH-001: until then such a
+roof was given short in silence, a house with a raised notch and a bay without
+0.4 m² of plan). Otherwise it is given where
+it passes its own checks (the two hipped wings turned by 1.6 degrees and
+drawn to the centimetre, `MODEL-012`; none of the 104,000 generated roofs);
+where both fail, the sweep's refusal is the answer, but for an internal
+contradiction of it, which never takes the place of the name the definition's
+refusal has. Where the comparison itself breaks off (the bound on pieces, a
+budget used up, an internal contradiction of the definition's roof built all
+the same) that is the answer, by its own name, and not the refusal by which the
+sweep was asked. Every
 other failure of the definition's (its bound on pieces and rounds, a refusal
 of the walls' roof, that of its own check included, a budget used up, a
 number not finite, an internal contradiction) is named and that construction
@@ -3049,6 +3171,10 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_past_its_walls_end_goes_on_to_the_hip_it_shares_with_the_plane_beside_it`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_of_a_wing_above_the_ridge_goes_on_to_its_hip_with_the_houses_far_plane`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_beside_a_valley_that_comes_out_on_its_wall_line_is_not_decided`
+- Oracle: `crates/tectora-roof/tests/outside.rs::the_planes_that_pass_along_a_wall_above_the_roof_go_on_over_its_overhang`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_plane_that_rises_to_a_wall_above_the_roof_ends_on_it_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_band_whose_plane_runs_across_its_wall_line_is_whole_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/outside.rs::roofs_over_a_wall_above_the_roof_agree_with_the_oracle`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_and_the_plane_beside_it_go_on_wherever_the_foot_of_their_hip_stands`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_in_the_place_of_a_bays_side_is_counted_once`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_band_beyond_a_hip_and_a_half_hip_in_its_overhang_agree_with_the_oracle`
@@ -3075,10 +3201,20 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/src/roof/search.rs::sweeps_that_broke_off_are_named_beside_a_refusal`
 - Oracle: `crates/tectora-roof/tests/outside.rs::roof_is_the_definitions_where_it_is_decided_and_the_sweeps_elsewhere`
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_undecided_roof_stops_the_definition_and_both_constructions_are_metered`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_roof_the_sweep_builds_short_of_a_declared_overhang_is_refused_by_name`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_lower_roof_the_sweep_leaves_out_comes_from_the_definition`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_roof_that_lacks_an_overhang_over_a_lower_roof_is_refused_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_stretch_shorter_than_a_millimetre_is_named_alike_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/outside.rs::roofs_in_front_of_a_half_hip_or_an_eave_wall_agree_with_the_oracle`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_roof_above_a_walls_own_plane_is_found_whichever_wall_labels_the_plane`
-- Oracle: `crates/tectora-roof/tests/overhangs.rs::an_overhang_whose_eave_is_above_the_roof_is_left_out`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::only_the_plane_that_passes_a_high_wall_roofs_its_overhang`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_wall_is_above_the_roof_from_where_its_top_passes_the_planes_on_its_line`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_wall_above_the_roof_takes_nothing_from_the_plane_round_its_corner`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_wall_whose_plane_is_a_face_elsewhere_keeps_its_overhang`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_passed_wall_whose_strip_would_part_the_outline_is_left_out_whole`
+- Oracle: `crates/tectora-roof/tests/outside.rs::the_band_of_a_high_wall_ends_where_its_plane_is_the_roof_on_both_sides`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_band_that_ends_on_the_ridge_under_it_is_not_asked_of_a_valley_beyond`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_band_ends_where_its_plane_is_the_roof_on_both_sides_however_faces_are_cut`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_short_wall_whose_eave_the_roof_closes_below_has_the_fronts_plane_over_its_overhang`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_recess_closed_by_its_sides_overhangs_is_roofed_over_whatever_its_depth`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::right_angled_outlines_with_overhangs_above_lower_roofs`
@@ -4424,10 +4560,12 @@ planes start.
 
 ### MODEL-024 A wall taken without its overhang is named
 
-Where the roof closes below a wall's eave and the wall is calculated
-without its overhang (`MODEL-017`, `Roof::without_overhang`), the building's
-result names every such wall that was given an overhang greater than 0, as
-a notice (`overhang_left_out`): the roof is sound, the figures are kept. A
+Where part or all of the overhang given to a wall has no roof, because the
+wall stands above the roof or because the planes beside its own do not reach
+over it (`MODEL-017`, `Roof::without_overhang`), the building's result names
+the wall, as a notice (`overhang_left_out`): the part without roof is not in
+the area, the figures are kept. The text says so and no more: part of the
+overhang may be roofed and counted (math review own-core-82, MATH-003). A
 dormer's wall is named with its dormer. A wall given no overhang is not
 named, and neither is a wall whose own plane the roof does not reach but
 whose Front a neighbour's plane roofs round an outside corner (`MODEL-017`):
@@ -4438,11 +4576,48 @@ half-hip whose plane the roof does not reach (its height above the walls'
 roof): its Front is roofed as a gable's is, by the
 faces the walls' roof has on its wall line (`MODEL-017`), so its overhang is
 there (decided 2026-12-21, math review own-core-57, MATH-002: the direct
-construction named such a half-hip, the sweep did not). The notice is in
+construction named such a half-hip, the sweep did not).
+
+Out of the scope of the definition of `MODEL-017` a wall is named as well
+where a piece of its declared overhang straight in front of it has no roof
+(decided 2026-12-23, OPEN-008): wider than `DRAWN_EPS` in every direction (a
+narrower strip is no roof as drawn), and not at the back of a recess that the
+overhangs of its sides close, which has no eave (`MODEL-002`), nor beyond the
+eave line of a neighbour round an outside corner wider than a right angle whose
+eave is level with the wall's own: the eave outline ends there, and the
+overhang is whole. The commonest
+such piece lies beside a bay shallower than the overhangs beside it: the
+walls move out together, and the bay's side ends where the overhang beside
+it passes the bay's front. Walls in one line with one overhang and one
+profile are one wall and are named together.
+
+A wall is named there too where its plane is missing over or under another roof
+in a declared overhang (decided 2026-12-23, OPEN-008), and for that reason, not as
+a wall whose overhang has no roof: nothing is bare there, the area lacks one of
+two roofs (`Roof::layer_left_out`; the notice's code `under_another_roof`). It is
+asked only where the eaves level with planes apart, or the pitches apart, at
+inside corners or joints in line are what puts the roof out of the scope. The
+definition is laid outside the walls round the faces the given roof itself has
+inside them, and a piece of it counts where the given roof has fewer roofs over
+each other, outside the walls or straight in front of one, and where its plane is
+a face of the given roof just inside the wall line it hangs from: its own wall's,
+or that of the wall whose band is carried past its end (math review own-core-88,
+MATH-002: until then the definition's own roof was compared, which on these
+houses differs inside the walls too, so walls were named for planes the given roof
+does not have). Where no roof lies over the place at all, the wall is named as one
+whose overhang is not fully roofed (h/2026/4903: `0.05 · 0.585` m² at each end of
+a wall set back). The text of the code says that the area is too small and does not call the
+other figures right; how much is missing is not told, and the notice's value stays
+the overhang. On h/2026/18077 the overhang of a low house lies under that of the
+bay beside it, `0.55 · 2.6 + 0.55²/2 = 1.58125` m² under the bay's west plane and
+`1 - 0.55²/2 = 0.84875` under its north plane, and the sweep has only the bay's;
+on h/2026/10148 it is `0.1 · 0.85 = 0.085` m². The roof
+itself stays the sweep's.
+
+The value stays the overhang
+the wall was given, not the bare plan. The notice is in
 `calc`'s answer and in the app in cs, sk, en and de.
-Open: whether a wall whose eave the roof closes below, its overhang roofed
-by its neighbour, gets a notice of its own; that a dormer's wall is named
-has no oracle (no dormer whose wall is taken without its overhang has been
+Open: that a dormer's wall is named has no oracle (no dormer whose wall is taken without its overhang has been
 found; the wording is tested on a warning made by hand); and the walls are named from each building's roof
 alone, before the buildings are joined.
 
@@ -4452,6 +4627,14 @@ alone, before the buildings are joined.
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_wall_taken_without_its_overhang_is_named`
 - Oracle: `crates/tectora-core/src/own/tests.rs::left_out_names_every_wall_of_the_group_of_a_lead`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_half_hip_above_the_roof_from_the_definition_keeps_its_overhang`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_wall_with_a_bare_piece_of_overhang_out_of_the_scope_is_named_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_wall_whose_overhang_is_missing_under_a_higher_one_is_named_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_wall_is_named_for_what_hangs_from_the_given_roof_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_wall_with_a_bare_strip_is_not_named_for_a_second_roof_in_every_pose`
+- Oracle: `crates/tectora-core/tests/own_cases.rs::a_wall_missing_under_another_roof_is_named_by_that_reason`
+- Oracle: `crates/tectora-mcp/src/tests/present.rs::a_wall_missing_under_another_roof_is_told_as_area_that_is_missing`
+- Oracle: `crates/tectora-roof/tests/outside.rs::an_overhang_that_ends_on_a_neighbours_level_eave_line_is_whole`
+- Oracle: `crates/tectora-roof/tests/outside.rs::every_built_roof_covers_each_declared_overhang_or_names_the_wall`
 
 ### MODEL-025 A face is reported once, with the outline it has without objects
 
@@ -4883,3 +5066,40 @@ should be one plane is open (`OPEN-008`, planes a few cm apart).
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::only_a_wall_longer_than_rounding_makes_it_is_a_house_wall`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_wing_in_the_house_plane_names_the_same_house_wall_in_every_pose`
 - Oracle: `crates/tectora-core/tests/departure_cases.rs::a_low_wing_and_a_wing_in_the_house_plane_keep_the_error_or_are_sound`
+
+### MODEL-028 A band goes on under the band of another wall
+
+Proposed, not in force: it waits for the owner's or the orchestrator's decision
+(`OPEN-008`, where a band lies in front of the wall line of another).
+
+`MODEL-017` carries a band past its wall's end over the lower roof, and ends it
+where one plane is the roof on both sides of the wall line. The roof on both
+sides is the walls' roof: the roof each wall gives over the plan the walls
+enclose, before any band is carried. A band carried over it in front of the
+line, this one or another wall's, lies on that roof and is not part of it, so it
+does not end the run: the run goes on over the lower roof, under or beside the
+other band, until the walls' roof itself has one plane on both sides.
+
+Worked case, the raised plate P/4/1/36: a bay `[1, 2] x [-0.5, 0]`, every plane
+45 degrees. The house wall `y = 0` from `(2, 0)` to `(3, 0)` has its eave at 5.5
+and overhang 2, so its band is `7.5 + y`, from `y = -2`. The bay's west wall
+gives `5 + x`, its front `6.5 + y` and its east wall `8 - x`, without overhang.
+West of `(2, 0)` along `y = 0`:
+
+- behind the line the walls' roof is `5 + x`: the bay's front and east planes meet
+  it at `(1.5, 0)`, height 6.5, and end there;
+- in front it is the bay's east plane `8 - x` from 1.5 to 2, lower than `5 + x`
+  by `2x - 3`, so the roof steps and the run goes on;
+- at `x = 1.5` both are 6.5, and west of it `5 + x` is the roof on both sides: the
+  run ends there.
+
+So the band is roof over `[1.5, 2] x [-2, 0]`, 1.0 m² of plan, the lower of
+`7.5 + y` and `5 + x`, with the hip `y = x - 2.5` from `(1.5, -1)` to
+`(2, -0.5)`, and the bay's roof lies under it. Read of the finished roof, the
+plane in front of the line is the band's own `5 + x`, the same as behind, and the
+band would end at `x = 2`. The own core builds the first reading; the test oracle
+follows only sentences in force and reads the finished roof.
+
+- Status: proposed
+- Kind: decision
+- Source: math review own-core-88, GAP-MATH-002

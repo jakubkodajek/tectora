@@ -16,6 +16,9 @@
 //! Front, and in front of an eave wall or a half-hip that stands in the band
 //! (Fable decision 2026-12-22): `carried`, only in front of the stretches of
 //! its wall line just inside which the walls' roof has its plane (review 67).
+//! In front of an eave wall whose own plane is no roof (`above_roof`) lie the
+//! planes that pass along it, each in front of its own stretch of its line
+//! (`MODEL-017`, OPEN-008).
 #![allow(dead_code)]
 
 use tectora_roof::{Roof, Wall};
@@ -136,6 +139,20 @@ pub fn one(a: &W, b: &W) -> bool {
     [-a.v.min(b.v), 0.0, 1.0, 5.0]
         .iter()
         .all(|&d| (a.z(pt(d)) - b.z(pt(d))).abs() <= 1e-6)
+}
+
+/// Whether the planes of walls a and b, in one line or not, are one plane in
+/// space where both lie.
+fn one_plane(a: &W, b: &W) -> bool {
+    if a.gable || b.gable || a.n.0 * b.n.0 + a.n.1 * b.n.1 < 0.999999 {
+        return false;
+    }
+    // From the further inside of the two lines on.
+    let from = (-b.d(a.a)).max(0.0);
+    [0.0, 1.0, 5.0].iter().all(|&d| {
+        let p = (a.a.0 - a.n.0 * (from + d), a.a.1 - a.n.1 * (from + d));
+        (a.z(p) - b.z(p)).abs() <= TZ
+    })
 }
 
 /// From wall i toward its `end` (0 start, 1 end) along the walls of its run
@@ -304,7 +321,104 @@ fn under(ws: &[W], i: usize, m: usize, over: f64, p: (f64, f64)) -> bool {
     // One plane as drawn: the same gradient (to the kernel's `SEAM_EPS`).
     let (ro, rw) = (rise(o, p), rise(w, p));
     let parallel = (o.n.0 * ro - w.n.0 * rw).hypot(o.n.1 * ro - w.n.1 * rw) <= 1e-4;
-    dz > TZ && !(dz <= DRAWN_EPS * 1.5 && parallel)
+    dz > TZ && !(dz <= DRAWN_EPS + TZ && parallel)
+}
+
+/// The plane of the walls' roof (the lowest `behind` names) 2 mm inside the
+/// line of wall i at `s` along it.
+fn just_inside(
+    ws: &[W],
+    behind: &dyn Fn(usize, (f64, f64)) -> bool,
+    i: usize,
+    s: f64,
+) -> Option<usize> {
+    let w = &ws[i];
+    let x = (
+        w.a.0 + w.u.0 * s - w.n.0 * 2e-3,
+        w.a.1 + w.u.1 * s - w.n.1 * 2e-3,
+    );
+    (0..ws.len())
+        .filter(|&j| !ws[j].gable && behind(j, x))
+        .min_by(|&a, &b| ws[a].z(x).total_cmp(&ws[b].z(x)))
+}
+
+/// Whether the plane of wall j does not rise from the line of wall i outward:
+/// it passes along i (`MODEL-017`, an overhang whose own plane is no roof).
+fn passes(ws: &[W], j: usize, i: usize, s: f64) -> bool {
+    let w = &ws[i];
+    let at = |d: f64| (w.a.0 + w.u.0 * s - w.n.0 * d, w.a.1 + w.u.1 * s - w.n.1 * d);
+    ws[j].z(at(-0.01)) <= ws[j].z(at(0.0)) + TZ
+}
+
+/// Whether wall i is an eave wall with an overhang whose own plane is no
+/// roof (`MODEL-017`): just inside the lines of the walls of its run `grp`
+/// the walls' roof has another plane everywhere (every 1 cm), so that the
+/// wall stands above it, and its plane is no face of that roof elsewhere
+/// (every 10 cm), but for one of another wall of the same plane that carries it.
+/// Where none of the planes behind it rises to the wall its own plane is also
+/// nowhere lower over its strip than those, gone on with.
+fn above_roof(
+    ws: &[W],
+    pts: &[(f64, f64)],
+    behind: &dyn Fn(usize, (f64, f64)) -> bool,
+    grp: &[usize],
+    i: usize,
+) -> bool {
+    let w = &ws[i];
+    if w.gable || w.half || w.v <= 1e-9 {
+        return false;
+    }
+    let carries = |g: usize| {
+        let o = &ws[g];
+        let m = (o.len / 0.01).ceil() as usize;
+        (0..m)
+            .map(|k| (k as f64 + 0.5) * o.len / m as f64)
+            .any(|s| {
+                let foot = (o.a.0 + o.u.0 * s, o.a.1 + o.u.1 * s);
+                behind(g, (foot.0 - o.n.0 * 2e-3, foot.1 - o.n.1 * 2e-3))
+            })
+    };
+    if (0..ws.len()).any(|g| grp[g] == grp[i] && carries(g)) {
+        return false;
+    }
+    let m = (w.len / 0.01).ceil() as usize;
+    // A sample on a line of the roof has no plane of its own.
+    let there: Vec<(f64, usize)> = (0..m)
+        .map(|k| (k as f64 + 0.5) * w.len / m as f64)
+        .filter_map(|s| just_inside(ws, behind, i, s).map(|j| (s, j)))
+        .collect();
+    let lower = |&(s, j): &(f64, usize)| {
+        (0..=20).any(|k| {
+            let d = w.v * k as f64 / 20.0;
+            let p = (w.a.0 + w.u.0 * s + w.n.0 * d, w.a.1 + w.u.1 * s + w.n.1 * d);
+            w.z(p) < ws[j].z(p) - 1e-6
+        })
+    };
+    if there.is_empty()
+        || there.iter().all(|&(s, j)| passes(ws, j, i, s)) && there.iter().any(lower)
+    {
+        return false;
+    }
+    let of_another = (0..ws.len()).any(|g| grp[g] != grp[i] && one_plane(&ws[g], w) && carries(g));
+    let (lo, hi) = pts
+        .iter()
+        .fold(((f64::MAX, f64::MAX), (f64::MIN, f64::MIN)), |m, p| {
+            (
+                (m.0.0.min(p.0), m.0.1.min(p.1)),
+                (m.1.0.max(p.0), m.1.1.max(p.1)),
+            )
+        });
+    let at = |k: usize, lo: f64| lo + 0.1 * (k as f64 + 0.43);
+    let steps = |lo: f64, hi: f64| ((hi - lo) / 0.1) as usize;
+    of_another
+        || (0..steps(lo.0, hi.0)).all(|a| {
+            (0..steps(lo.1, hi.1)).all(|b| {
+                let p = (at(a, lo.0), at(b, lo.1));
+                // A face, not a line on which another plane crosses.
+                let near = [p, (p.0 + 3e-3, p.1), (p.0, p.1 + 3e-3)];
+                !near.iter().all(|&q| inside(pts, q) && behind(i, q))
+            })
+        })
 }
 
 /// Whether wall g stands in the band of wall i past the end `end` of i: part
@@ -335,10 +449,12 @@ struct Behind {
 /// roof in front of the wall line below them, one plane of the run being the
 /// wall's own or, past the end, that of its neighbour round its other end.
 /// They are followed from the wall itself (negative there), and count where
-/// they reach past its end.
+/// they reach past its end. Behind a wall whose own plane is no roof (`high`)
+/// a run is of the planes that pass along it and starts behind the wall.
 fn stretches_behind(
     ws: &[W],
     pts: &[(f64, f64)],
+    high: &[bool],
     behind: &dyn Fn(usize, (f64, f64)) -> bool,
 ) -> Vec<Behind> {
     let n = ws.len();
@@ -384,20 +500,37 @@ fn stretches_behind(
                     break;
                 }
                 let (x, front) = (at(t, 2e-3), at(t, -2e-3));
-                let Some((z, j)) = lowest(x).filter(|_| inside(pts, x)) else {
+                if !inside(pts, x) {
                     break;
+                }
+                // A sample on a line of the roof has no answer of its own.
+                let Some((z, j)) = lowest(x) else {
+                    continue;
                 };
+                // Another plane that only crosses the roof here is not it.
+                let (z, j) = last
+                    .filter(|&l| behind(l, x) && (ws[l].z(x) - z).abs() <= 1e-4)
+                    .map_or((z, j), |l| (ws[l].z(x), l));
+                // Where one plane is the roof on both sides of the line nothing
+                // is carried out from it.
+                if inside(pts, front) && lowest(front).is_some_and(|x| x.1 == j) {
+                    close(&mut run);
+                    last = None;
+                    continue;
+                }
                 let mine = [Some(i), (round && t > 0.0).then_some(q)]
                     .iter()
                     .flatten()
                     .any(|&m| behind(m, x) && ws[m].z(x) - z <= TZ);
+                let along = passes(ws, j, i, if end == 0 { -t } else { w.len + t });
+                let mine = if high[i] { t < 0.0 && along } else { mine };
                 // Where the lower roof in front comes up to it nothing goes
                 // on past the hip there.
                 let met = inside(pts, front) && lowest(front).is_none_or(|(y, _)| y > z - 1e-2);
                 let hip = last.is_some_and(|l| {
                     l == j || ((ws[l].z(x) - z).abs() <= 0.03 && ws[l].z(x) >= z - TZ && !met)
                 });
-                if !hip {
+                if !hip || (high[i] && !along) {
                     close(&mut run);
                 }
                 let (b, has) = run.get_or_insert_with(|| {
@@ -460,12 +593,21 @@ fn beside_in_front(
     })
 }
 
+/// A piece of the roof over a point outside the walls.
+struct Piece {
+    /// The plane's wall.
+    j: usize,
+    /// Whether it lies there in front of a gable.
+    by_gable: bool,
+    /// The wall whose own plane is no roof that it goes on in front of.
+    over: Option<usize>,
+}
+
 /// The planes of the eave bands carried past their walls' ends over p
 /// outside the walls: (wall of the plane, the band's wall, its end). A band is
 /// carried past an end of its wall that is not an outside corner, between its
 /// wall line and its eave line, over the pieces of the lower roof there,
-/// `pieces` (the plane's wall, whether a gable's strip has it), while it lies
-/// above one: the walls' roof continued in front of a gable, and the
+/// `pieces`, while it lies above one: the walls' roof continued in front of a gable, and the
 /// candidates in front of a wall that stands in the band. It is the lower end
 /// of a face of the walls' roof: only where 2 mm inside p's foot on the
 /// band's wall line `behind` names a plane of the band, up to the next wall
@@ -475,9 +617,10 @@ fn beside_in_front(
 /// planes is the one over it.
 fn carried(
     ws: &[W],
+    high: &[bool],
     stretches: &[Behind],
     behind: &dyn Fn(usize, (f64, f64)) -> bool,
-    pieces: &[(usize, bool)],
+    pieces: &[Piece],
     p: (f64, f64),
 ) -> Vec<(usize, usize, usize)> {
     let n = ws.len();
@@ -531,22 +674,31 @@ fn carried(
             let over = stretch
                 .planes
                 .iter()
-                .chain(round.then_some(&q))
+                .chain((round && !high[i]).then_some(&q))
                 .copied()
                 .filter(|&j| j != q || ws[q].d(p) >= -ws[q].v)
-                .fold(i, |o, j| if ws[j].z(p) < ws[o].z(p) - TZ { j } else { o });
-            let lies = pieces.iter().any(|&(j, by_gable)| {
-                let below = by_gable
-                    || match zone(ws, j, p) {
-                        Some(Zone::Front) => stands_in(ws, j, i, end),
-                        Some(Zone::Corner(k)) => {
-                            stands_in(ws, j, i, end) || stands_in(ws, k, i, end)
-                        }
-                        Some(Zone::Wrap(k)) => stands_in(ws, k, i, end),
-                        None => false,
-                    };
-                below && ws[over].z(p) > ws[j].z(p) + TZ
-            });
+                .fold(if high[i] { stretch.planes[0] } else { i }, |o, j| {
+                    if ws[j].z(p) < ws[o].z(p) - TZ { j } else { o }
+                });
+            let lies = pieces.iter().any(
+                |&Piece {
+                     j,
+                     by_gable,
+                     over: high,
+                 }| {
+                    let below = by_gable
+                        || high.is_some_and(|h| stands_in(ws, h, i, end))
+                        || match zone(ws, j, p) {
+                            Some(Zone::Front) => stands_in(ws, j, i, end),
+                            Some(Zone::Corner(k)) => {
+                                stands_in(ws, j, i, end) || stands_in(ws, k, i, end)
+                            }
+                            Some(Zone::Wrap(k)) => stands_in(ws, k, i, end),
+                            None => false,
+                        };
+                    below && ws[over].z(p) > ws[j].z(p) + TZ
+                },
+            );
             if lies && !out.iter().any(|x| x.0 == over) {
                 out.push((over, i, end));
             }
@@ -887,7 +1039,25 @@ pub fn grid_layers_on(
         .filter(|&g| (ws[g].gable || ws[g].half) && ws[g].v > 1e-9)
         .map(|g| Strip::new(&ws, g, behind))
         .collect();
-    let stretches = stretches_behind(&ws, &pts, behind);
+    let high: Vec<bool> = (0..n)
+        .map(|i| above_roof(&ws, &pts, behind, &grp, i))
+        .collect();
+    let stretches = stretches_behind(&ws, &pts, &high, behind);
+    // The plane that goes on over the strip of the wall i at `s` along it.
+    let passing =
+        |i: usize, s: f64| just_inside(&ws, behind, i, s).filter(|&j| passes(&ws, j, i, s));
+    // Whether one does at the corner of the walls i and k, where either is
+    // high.
+    let cornered = |i: usize, k: usize| {
+        [(i, k), (k, i)].iter().all(|&(g, o)| {
+            let s = if (g + 1) % n == o {
+                ws[g].len - 5e-3
+            } else {
+                5e-3
+            };
+            !high[g] || passing(g, s).is_some()
+        })
+    };
     // The candidates at each node, flat: node c has those of off[c]..off[c+1]
     // (wall, whether it seeds the flood), and for each the candidates at
     // the same node that would lie above it under rule 1 if they are roof.
@@ -904,7 +1074,20 @@ pub fn grid_layers_on(
         if !inside(&pts, p) {
             let mut here: Vec<usize> = (0..n)
                 .filter(|&i| !ws[i].gable && candidate(&ws, i, p))
+                .filter(|&i| match zone(&ws, i, p) {
+                    Some(Zone::Front) => !high[i],
+                    Some(Zone::Wrap(k)) => !high[k],
+                    Some(Zone::Corner(k)) => cornered(i, k),
+                    None => true,
+                })
                 .collect();
+            let over_high: Vec<(usize, usize)> = (0..n)
+                .filter(|&i| high[i] && (-ws[i].v..=0.0).contains(&ws[i].d(p)))
+                .filter(|&i| (0.0..=ws[i].len).contains(&ws[i].s(p)))
+                .filter_map(|i| Some((passing(i, ws[i].s(p))?, i)))
+                .filter(|x| !here.contains(&x.0))
+                .collect();
+            here.extend(over_high.iter().map(|x| x.0));
             // In front of a gable: the face of the walls' roof on its wall
             // line, continued between the continued lines bounding it.
             // A half-hip that is on its wall line nowhere lies there where
@@ -926,16 +1109,22 @@ pub fn grid_layers_on(
             }
             // Over that roof the bands carried past their walls' ends.
             let mut bands: Vec<(usize, usize, usize)> = Vec::new();
-            let pieces: Vec<(usize, bool)> =
-                here.iter().map(|&j| (j, by_gable.contains(&j))).collect();
-            for b in carried(&ws, &stretches, behind, &pieces, p) {
+            let pieces: Vec<Piece> = here
+                .iter()
+                .map(|&j| Piece {
+                    j,
+                    by_gable: by_gable.contains(&j),
+                    over: over_high.iter().find(|x| x.0 == j).map(|x| x.1),
+                })
+                .collect();
+            for b in carried(&ws, &high, &stretches, behind, &pieces, p) {
                 if !here.contains(&b.0) {
                     here.push(b.0);
                     bands.push(b);
                 }
             }
             // In front of a wall the lower plane beside its own.
-            if let Some(b) = beside_in_front(&ws, &stretches, behind, p) {
+            if let Some(b) = beside_in_front(&ws, &stretches, behind, p).filter(|b| !high[b.1]) {
                 here.retain(|&j| {
                     !(j == b.1 || matches!(zone(&ws, j, p), Some(Zone::Wrap(k)) if k == b.1))
                         || ws[j].z(p) <= ws[b.0].z(p) + TZ
@@ -959,13 +1148,18 @@ pub fn grid_layers_on(
                 // overhang, whose Corner zone has no width, next to its
                 // wall line beyond the corner in its Wrap.
                 let near = w.d(p).abs() <= dx.max(dy) * 1.01;
-                let z = zone(&ws, i, p);
+                let past = over_high.iter().find(|x| x.0 == i).map(|x| x.1);
+                let z = zone(&ws, i, p).filter(|_| past.is_none());
                 wrap_of.push(match z {
                     Some(Zone::Wrap(k)) => Some(k),
                     _ => None,
                 });
                 front.push(z == Some(Zone::Front));
                 seed.push(match z {
+                    // Next to the line of the wall it goes on over.
+                    _ if past.is_some() => {
+                        past.is_some_and(|k| ws[k].d(p).abs() <= dx.max(dy) * 1.01)
+                    }
                     _ if by_gable.contains(&i) => near_gable || tip == Some(i),
                     Some(Zone::Front) => {
                         let f = w.foot(p);
@@ -980,7 +1174,9 @@ pub fn grid_layers_on(
                     let over = bands
                         .iter()
                         .find(|b| b.0 == m)
-                        .map_or_else(|| over_e(&ws, m, p), |b| ws[b.1].e);
+                        .map(|b| b.1)
+                        .or(over_high.iter().find(|x| x.0 == m).map(|x| x.1))
+                        .map_or_else(|| over_e(&ws, m, p), |k| ws[k].e);
                     if under(&ws, i, m, over, p) {
                         blockers.push(first + k);
                     }

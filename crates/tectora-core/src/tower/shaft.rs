@@ -21,6 +21,7 @@ pub(super) fn roof_height_near(
         if f.polygon.len() < 3 || f.pitch_deg >= 89.9 {
             continue;
         }
+        crate::work::tick(f.polygon.len());
         let plan: Vec<Point2> = f.polygon.iter().map(|v| Point2::new(v[0], v[1])).collect();
         if !point_in(&plan, probe) && !on_outline(&plan, probe) {
             continue;

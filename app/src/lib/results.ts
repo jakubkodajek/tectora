@@ -78,6 +78,13 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
     case "overhang_left_out": {
       // The own core's notice (MODEL-024): a dormer's wall by its dormer, one wall in the singular.
       const walls = w.edges ?? [];
+      // A roof missing over or under another one, not a bare overhang.
+      if (w.code === "under_another_roof") {
+        if (w.dormer !== undefined && walls.length === 0) return t("res.warn.layer_left_out_dormer", { n: w.dormer + 1 });
+        return walls.length === 1
+          ? t("res.warn.layer_left_out_one", { n: walls[0] + 1 })
+          : t("res.warn.layer_left_out", { walls: walls.map((e) => e + 1).join(", ") });
+      }
       if (w.dormer !== undefined && walls.length === 0) return t("res.warn.overhang_left_out_dormer", { n: w.dormer + 1, v: num(w.value) });
       return walls.length === 1
         ? t("res.warn.overhang_left_out_one", { n: walls[0] + 1, v: num(w.value) })

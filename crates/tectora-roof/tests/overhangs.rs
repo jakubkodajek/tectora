@@ -435,15 +435,29 @@ fn a_lower_roof_runs_under_the_verge_at_a_step_in_the_eaves() {
 
 /// An L whose inner wall 2 on `y = 4` has its eave at 6.5 and the overhang
 /// 0.5, every other wall a 30° eave at 3. The roof of the others closes at
-/// `3 + 5·tan 30° = 5.89`, below that eave: wall 2 never has a plane, and
-/// the planes that run into it from inside end on it below its eave. Its
-/// overhang would be the lower end of a plane that is not there, so it is
-/// left out and the wall is named: the roof is the roof of the wall
-/// without its overhang, an upright face the roof ends on. The south
-/// plane, 4.5 from its eave line, is the highest there. Before, the roof
-/// with the overhang was refused by name.
+/// `3 + 5·tan 30° = 5.89`, below that eave: wall 2 never has a plane
+/// (`MODEL-017`, an overhang whose own plane is no roof; Fable decision
+/// 2026-12-22, OPEN-008). Behind it stand two planes. The south plane `3 + (y +
+/// 0.5)·t` rises to the wall on `x` 4 to 6 and ends on it: beyond the wall
+/// it would end in a free top edge. The east plane `3 + (10.5 - x)·t` passes
+/// along the wall on `x` 6 to 10, from the hip `x + y = 10`, and goes on over
+/// the strip there, square from `x = 6`, and round the corner: `[6, 10.5] x
+/// [4, 4.5]`, 2.25 of plan. The wall is named, since the rest of its strip has
+/// no roof.
+///
+/// Plan: `11 x 4.5` and the wing's `5 x 6.5`, 82, and the 2.25. Eaves: south
+/// and west 11, the wing's 5 and 6.5, east `4.5 + 0.5`. Hips, each `√(2 + t²)`
+/// per metre of a side: `4.5` twice at the south, `2.5` twice at the north.
+/// Ridge `x = 2` from 4 to 8. Shed tops: the south plane's on the wall, 2, and
+/// the strip's level end at `x = 6`, 0.5. Verges: the west plane's over the
+/// wing's on `y = 4`, 2 of plan, and the strip's outer side, 4.5. Wall valley:
+/// the wing's east plane under the west and the south plane on `y = 4`, 2.5.
+///
+/// The figures do not depend on the eave once the wall stands above the roof:
+/// the strip was left out whole up to an eave of 6.75 and from there roofed whole
+/// by the east plane, up to 1.15 m above the south plane's top.
 #[test]
-fn an_overhang_whose_eave_is_above_the_roof_is_left_out() {
+fn only_the_plane_that_passes_a_high_wall_roofs_its_overhang() {
     let pts = [
         (0.0, 0.0),
         (10.0, 0.0),
@@ -453,25 +467,47 @@ fn an_overhang_whose_eave_is_above_the_roof_is_left_out() {
         (0.0, 10.0),
     ];
     let low = (eave(30.0, 3.0), 0.5);
-    let mut defs = vec![low.clone(); 6];
-    defs[2] = (eave(30.0, 6.5), 0.5);
-    let with = build(&pts, &defs).unwrap();
-    assert_eq!(with.without_overhang, vec![2]);
-    defs[2].1 = 0.0;
-    let roof = build(&pts, &defs).unwrap();
-    assert!(roof.without_overhang.is_empty());
-    for r in [&with, &roof] {
-        assert!(r.faces.iter().all(|f| f.wall != 2));
-        assert!((max_z(r) - (3.0 + 4.5 * tan(30.0))).abs() < 1e-9);
-        // No eave beyond the wall line `y = 4` east of the inner corner.
-        assert!(
-            r.outline
-                .iter()
-                .all(|p| p.x <= 4.5 + 1e-9 || p.y <= 4.0 + 1e-9 || p.x >= 10.5 - 1e-9)
-        );
+    let (t, sloped) = (tan(30.0), 1.0 / cos(30.0));
+    for high in [5.95, 6.5, 7.0, 7.1, 8.0, 12.0] {
+        let mut defs = vec![low.clone(); 6];
+        defs[2] = (eave(30.0, high), 0.5);
+        let with = build(&pts, &defs).unwrap();
+        assert_eq!(with.without_overhang, vec![2], "eave {high}");
+        assert!((with.area() - 84.25 * sloped).abs() < 1e-9, "eave {high}");
+        assert!(with.under_overhangs.abs() < 1e-9, "eave {high}");
+        for (kind, length) in [
+            (Eave, 38.5),
+            (Hip, 14.0 * (2.0 + t * t).sqrt()),
+            (Ridge, 4.0),
+            (ShedTop, 2.5),
+            (VergeLeft, 2.0 * sloped),
+            (VergeRight, 4.5 * sloped),
+            (WallValley, 2.5 * sloped),
+            (Valley, 0.0),
+            (VergeOblique, 0.0),
+        ] {
+            let got = with.length(kind);
+            assert!(
+                (got - length).abs() < 1e-9,
+                "eave {high}: {kind:?} {got} for {length}"
+            );
+        }
+        defs[2].1 = 0.0;
+        let roof = build(&pts, &defs).unwrap();
+        assert!(roof.without_overhang.is_empty());
+        assert!((roof.area() - 82.0 * sloped).abs() < 1e-9);
+        for r in [&with, &roof] {
+            assert!(r.faces.iter().all(|f| f.wall != 2));
+            assert!((max_z(r) - (3.0 + 4.5 * t)).abs() < 1e-9);
+            // No roof beyond the wall line `y = 4` where the south plane
+            // rises to it.
+            assert!(
+                r.outline
+                    .iter()
+                    .all(|p| p.x <= 4.5 + 1e-9 || p.y <= 4.0 + 1e-9 || p.x >= 6.0 - 1e-9)
+            );
+        }
     }
-    assert!((with.area() - roof.area()).abs() < 1e-9);
-    assert_eq!(with.lines.len(), roof.lines.len());
 }
 
 /// MODEL-017: a short wall whose eave the roof closes below carries no
@@ -4108,6 +4144,15 @@ fn every_pose(pts: &[(f64, f64)], over: &[f64]) -> Vec<Posed> {
 
 /// [`every_pose`] with any walls.
 fn every_pose_of(pts: &[(f64, f64)], defs: &[(Profile, f64)]) -> Vec<Posed> {
+    every_pose_by(pts, defs, &roof)
+}
+
+/// [`every_pose_of`] with each pose built by `built`.
+fn every_pose_by(
+    pts: &[(f64, f64)],
+    defs: &[(Profile, f64)],
+    built: &dyn Fn(&[tectora_roof::Wall]) -> Result<Roof, tectora_roof::RoofError>,
+) -> Vec<Posed> {
     let n = pts.len();
     let (c, s) = (33f64.to_radians().cos(), 33f64.to_radians().sin());
     let maps: Vec<(&str, bool, PlanMap)> = vec![
@@ -4141,10 +4186,28 @@ fn every_pose_of(pts: &[(f64, f64)], defs: &[(Profile, f64)]) -> Vec<Posed> {
                 "turned 33" => Box::new(move |x, y| (c * x - s * y + 101.3, s * x + c * y - 47.9)),
                 _ => Box::new(|x, y| (-y, x)),
             };
-            out.push((format!("{name} from wall {start}"), roof(&ws), g, mirrored));
+            out.push((format!("{name} from wall {start}"), built(&ws), g, mirrored));
         }
     }
     out
+}
+
+/// The sweep's roof alone, also where [`roof`] refuses it.
+fn swept(ws: &[tectora_roof::Wall]) -> Result<Roof, tectora_roof::RoofError> {
+    tectora_roof::testing::roof_with(ws, tectora_roof::testing::Path::Sweep)
+}
+
+/// Asserts that [`roof`] refuses the roof in every pose because a piece of
+/// a declared overhang would have no roof (`MODEL-017`).
+fn refused_bare_in_every_pose(pts: &[(f64, f64)], defs: &[(Profile, f64)]) {
+    for (pose, r, _, _) in every_pose_of(pts, defs) {
+        match r {
+            Err(tectora_roof::RoofError::NotCovered(why))
+                if why.text()
+                    == "the roof outside the walls leaves a piece of an overhang without roof" => {}
+            other => panic!("{pose}: {:?}", other.map(|r| r.area())),
+        }
+    }
 }
 
 /// Checks a plate in every pose: built, its area and what it roofs twice,
@@ -4379,7 +4442,14 @@ fn a_wall_beyond_one_of_its_plane_in_line_comes_in_on_the_step_from_every_pose()
 /// planes `z = 5 + x` (west), `z = 6.5 + y` (front) and `z = 8 - x` (east)
 /// have the hips from `(1, -0.5)` and `(2, -0.5)` to `(1.5, 0)` at 6.5, the
 /// ridge from there to `(1.5, 0.5)` and the valleys from `(1, 0)` and `(2,
-/// 0)` to it. The roof is the same in every pose.
+/// 0)` to it. The sweep's roof is the same in every pose.
+///
+/// It is short: the strip of the bay's west wall is `[-0.5, 1] x [-0.5, 0]`
+/// (overhang 1.5), and the sweep's roof ends at the west wall's eave line
+/// `x = -0.4`, so `0.1 * 0.5 = 0.05` m² of declared overhang have no roof
+/// and no wall is named. The definition leaves the roof undecided for the
+/// same reason (a piece rule 2 drops), so `roof` refuses it by name, in
+/// every pose (`MODEL-017`; built until 2026-12-23, 184.758163 m²).
 #[test]
 fn a_wall_that_comes_in_on_its_line_between_edges_in_line_does_so_in_every_pose() {
     let pts = [
@@ -4408,8 +4478,9 @@ fn a_wall_that_comes_in_on_its_line_between_edges_in_line_does_so_in_every_pose(
         (Valley, [1.0, 0.0, 6.0], [1.5, 0.5, 6.5]),
         (Valley, [2.0, 0.0, 6.0], [1.5, 0.5, 6.5]),
     ];
+    let defs: Vec<_> = over.iter().map(|&o| (eave(45.0, 6.0 - o), o)).collect();
     let mut area = None;
-    for (pose, r, f, _) in every_pose(&pts, &over) {
+    for (pose, r, f, _) in every_pose_by(&pts, &defs, &swept) {
         let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
         let a = *area.get_or_insert(r.area());
         assert!(
@@ -4425,6 +4496,7 @@ fn a_wall_that_comes_in_on_its_line_between_edges_in_line_does_so_in_every_pose(
             );
         }
     }
+    refused_bare_in_every_pose(&pts, &defs);
 }
 
 /// A plate in every pose and from every start: built, the same area in
@@ -6354,8 +6426,16 @@ fn a_lower_roof_runs_under_an_overhang_beside_a_wall_that_stands_back_for_a_shor
 /// the sweep comes out, but that roof is above a wall's own plane over
 /// its wall line and is refused. Such a roof keeps no wall standing back,
 /// so the roof on which none does is the roof, as it was before each wall
-/// was decided by itself; it was refused in every pose after. Pinned:
-/// built, and the same, in every pose (the figures are not derived).
+/// was decided by itself; it was refused in every pose after. Pinned: the
+/// sweep builds it, and the same, in every pose (the figures are not
+/// derived).
+///
+/// That roof is short: the strip of the wall `(0, 0)-(1, 0)` (overhang 2.5)
+/// is `[0, 1] x [-2.5, 0]`, and the sweep's eave outline turns in from `y =
+/// -2.5` to `-1.25` at `x = 0.0625`, so `0.9375 * 1.25 = 1.171875` m² of
+/// declared overhang have no roof and no wall is named. The definition
+/// leaves the roof undecided (a piece rule 2 drops), so `roof` refuses it by
+/// name, in every pose (`MODEL-017`; built until 2026-12-23, 102.676324 m²).
 #[test]
 fn a_wall_does_not_stand_back_for_a_short_wall_on_a_roof_that_is_refused_in_every_pose() {
     let pts = [
@@ -6386,7 +6466,7 @@ fn a_wall_does_not_stand_back_for_a_short_wall_on_a_roof_that_is_refused_in_ever
         0.8, 0.5, 1.5,
     ];
     let defs: Vec<(Profile, f64)> = over.iter().map(|&o| (eave(45.0, 6.0 - o), o)).collect();
-    let posed = every_pose_of(&pts, &defs);
+    let posed = every_pose_by(&pts, &defs, &swept);
     let mut first = None;
     for (pose, r, _, _) in posed {
         let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
@@ -6397,6 +6477,7 @@ fn a_wall_does_not_stand_back_for_a_short_wall_on_a_roof_that_is_refused_in_ever
             r.area()
         );
     }
+    refused_bare_in_every_pose(&pts, &defs);
 }
 
 /// Math,: what lies under an overhang is decided at that overhang, whatever
@@ -7264,6 +7345,158 @@ fn a_lower_walls_own_strip_lies_under_the_overhang_that_passes_it_in_every_pose(
     }
 }
 
+/// How many faces of the roof lie over `p` in plan.
+fn layers_at(r: &Roof, p: (f64, f64)) -> usize {
+    let over = |f: &&tectora_roof::Face| {
+        let q = &f.polygon;
+        (0..q.len()).fold(false, |inside, i| {
+            let (a, b) = (q[i], q[(i + 1) % q.len()]);
+            let crosses = (a[1] > p.1) != (b[1] > p.1)
+                && p.0 < a[0] + (p.1 - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
+            inside != crosses
+        })
+    };
+    r.faces.iter().filter(over).count()
+}
+
+/// What the sweep has too much in one place does not make up for a roof it
+/// lacks in another (`MODEL-017`): plates at 45 degrees with all wall lines at
+/// 6, where the overhang of a wall with a lower eave goes on under that of the
+/// wall it meets at an inside corner, as far as it is the lower of the two.
+///
+/// Plate 4/9/1453, at `(6, 6)`: `z = 12 - x` of the wall `(6, 6)-(6, 7.5)`, eave
+/// 3, under `z = 12 - y` of the wall `(8, 6)-(6, 6)`, eave 3.75, up to the end
+/// `x = 8` of that wall: the triangle `(6, 6) (8, 8) (8, 6)`, 2 m² of plan, has
+/// two roofs, the sweep's one. The definition's roof: the eave outline in
+/// strips along x is `4.75 · 0.75 + 10.75 · 2.5 + 13 · 2.5 + 12.65 · 1.5 +
+/// 10.25 · 1.5 + 12 + 9 · 3 + 4.5 · 0.5 = 138.5375`; twice, in the same order
+/// round the walls, `0.06875 + 1.125 + 0.2 + 1 + 0.21875 + 0.03125 + 2.5 + 1 =
+/// 6.14375`: 144.68125·√2 = 204.610186. The sweep has 2.25 m² more of it twice
+/// on the south side and none of the triangle, 6.39375.
+///
+/// On 0/9/1703 and 0/1/4835 the same piece is missing in the notch, 0.05 wide
+/// and `(0.2 + 0.25)/2` deep to the diagonal of the inside corner, 0.01125. The sweep has
+/// 0.0005 too much elsewhere on the one and 0.375 on the other: one answer.
+#[test]
+fn a_roof_lacking_in_one_place_is_not_made_up_for_in_another_in_every_pose() {
+    let plate_1453 = (
+        vec![
+            (0.0, 0.0),
+            (0.25, 0.0),
+            (0.5, 0.0),
+            (0.5, -0.75),
+            (3.5, -0.75),
+            (3.5, 0.0),
+            (8.0, 0.0),
+            (8.0, 2.0),
+            (8.4, 2.0),
+            (8.4, 2.5),
+            (8.0, 2.5),
+            (8.0, 6.0),
+            (6.0, 6.0),
+            (6.0, 7.5),
+            (5.5, 7.5),
+            (5.5, 6.0),
+            (4.5, 6.0),
+            (0.0, 6.0),
+            (0.0, 5.5),
+            (-1.5, 5.5),
+            (-1.5, 5.0),
+            (0.0, 5.0),
+        ],
+        vec![
+            0.5, 0.4, 0.25, 3.0, 1.5, 3.0, 3.0, 0.5, 2.25, 1.0, 0.25, 2.25, 3.0, 2.0, 1.0, 1.5,
+            3.0, 0.0, 0.5, 2.25, 0.0, 2.0,
+        ],
+    );
+    let plate_1703 = (
+        vec![
+            (0.0, 0.0),
+            (0.5, 0.0),
+            (0.5, -3.0),
+            (1.0, -3.0),
+            (1.0, 0.0),
+            (6.0, 0.0),
+            (6.0, 0.5),
+            (9.0, 0.5),
+            (9.0, 3.5),
+            (6.0, 3.5),
+            (6.0, 4.5),
+            (6.0, 8.0),
+            (5.75, 8.0),
+            (5.5, 8.0),
+            (5.5, 8.5),
+            (2.5, 8.5),
+            (2.5, 8.0),
+            (0.0, 8.0),
+            (0.0, 6.0),
+        ],
+        vec![
+            0.0, 0.0, 0.5, 0.3, 0.5, 0.8, 0.8, 0.01, 0.5, 0.8, 0.3, 0.5, 0.01, 0.3, 0.0, 0.3, 1.5,
+            0.3, 0.8,
+        ],
+    );
+    let plate_4835 = (
+        vec![
+            (0.0, 0.0),
+            (0.5, 0.0),
+            (0.5, -0.5),
+            (3.5, -0.5),
+            (3.5, 0.0),
+            (10.0, 0.0),
+            (10.0, 8.0),
+            (9.75, 8.0),
+            (9.5, 8.0),
+            (9.5, 8.5),
+            (7.5, 8.5),
+            (7.5, 8.0),
+            (6.5, 8.0),
+            (0.0, 8.0),
+            (0.0, 7.0),
+            (-3.0, 7.0),
+            (-3.0, 6.5),
+            (0.0, 6.5),
+            (0.0, 5.5),
+        ],
+        vec![
+            0.5, 1.5, 0.5, 0.8, 0.8, 1.5, 0.5, 0.0, 0.3, 1.5, 0.5, 1.5, 0.0, 1.5, 0.8, 0.01, 1.5,
+            0.0, 0.5,
+        ],
+    );
+    let once = 4.75 * 0.75 + 23.75 * 2.5 + 22.9 * 1.5 + 12.0 + 27.0 + 2.25;
+    let twice = 0.06875 + 1.125 + 0.2 + 1.0 + 0.21875 + 0.03125 + 2.5 + 1.0;
+    let direct = |w: &[Wall]| roof_with(w, Path::Undecided);
+    let swept = |w: &[Wall]| roof_with(w, Path::Sweep);
+    let why =
+        "one of two roofs over each other is missing where an overhang lies over a lower roof";
+    for ((pts, over), at) in [
+        (plate_1453, (7.5, 6.5)),
+        (plate_1703, (5.78, 8.4)),
+        (plate_4835, (9.77, 8.4)),
+    ] {
+        let defs: Vec<_> = over.iter().map(|&o| (eave(45.0, 6.0 - o), o)).collect();
+        for (pose, r, f, _) in every_pose_by(&pts, &defs, &direct) {
+            let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+            assert_eq!(layers_at(&r, f(at.0, at.1)), 2, "{pose} at {at:?}");
+            if pts.len() == 22 {
+                let area = (once + twice) * 2f64.sqrt();
+                assert!((r.area() - area).abs() < 1e-6, "{pose}: {}", r.area());
+                assert!((r.under_overhangs - twice).abs() < 1e-6, "{pose}");
+            }
+        }
+        for (pose, r, f, _) in every_pose_by(&pts, &defs, &swept) {
+            let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+            assert_eq!(layers_at(&r, f(at.0, at.1)), 1, "{pose} at {at:?}");
+        }
+        for (pose, r, _, _) in every_pose(&pts, &over) {
+            match r {
+                Err(tectora_roof::RoofError::NotCovered(x)) if x.text() == why => {}
+                other => panic!("{pose} at {at:?}: {:?}", other.map(|r| r.area())),
+            }
+        }
+    }
+}
+
 /// Plate 4/3/610 stays right where a lower wall's own strip lies under the
 /// overhang that passes it (MODEL-017): the roof with the house wall
 /// `(3.5, 6)-(0, 6)` standing back for the short wall `(0, 6)-(0, 5.5)`
@@ -7274,6 +7507,13 @@ fn a_lower_walls_own_strip_lies_under_the_overhang_that_passes_it_in_every_pose(
 /// (-1.5, 5.5)` (eave 5.25 over its 5); a roof chosen for its plan roofed
 /// twice is asked the bound of its own plane over its wall line for such
 /// a wall too.
+///
+/// `roof()` refuses the plate: the sweep has 1.20375 m² roofed twice, the
+/// definition 1.77375 (`MODEL-017`). In the notch the wall `(2, 0)-(2, 0.4)`,
+/// eave 4.5 and overhang 1.5, runs under the overhang 0.4 of the back, eave
+/// 5.6: both planes are roof over the triangle `(2, 0.4) (2, -0.4) (2.8,
+/// -0.4)`, 0.32 m², where the sweep has only the upper one. The definition's
+/// roof is not shown right either: it leaves a piece of an overhang bare.
 #[test]
 fn a_wall_does_not_stand_back_for_a_short_wall_whose_plane_it_would_cover_in_every_pose() {
     let pts = [
@@ -7299,7 +7539,17 @@ fn a_wall_does_not_stand_back_for_a_short_wall_whose_plane_it_would_cover_in_eve
     let over = [
         0.4, 1.0, 1.5, 0.4, 0.4, 0.75, 3.0, 0.4, 0.5, 0.4, 1.5, 0.0, 0.5, 1.0, 0.75, 0.0, 0.5, 1.0,
     ];
-    for (pose, r, g, _) in every_pose(&pts, &over) {
+    let defs: Vec<_> = over.iter().map(|&o| (eave(45.0, 6.0 - o), o)).collect();
+    let why =
+        "one of two roofs over each other is missing where an overhang lies over a lower roof";
+    for (pose, r, _, _) in every_pose(&pts, &over) {
+        match r {
+            Err(tectora_roof::RoofError::NotCovered(x)) if x.text() == why => {}
+            other => panic!("{pose}: {:?}", other.map(|r| r.area())),
+        }
+    }
+    let sweep = |ws: &[tectora_roof::Wall]| roof_with(ws, Path::Sweep);
+    for (pose, r, g, _) in every_pose_by(&pts, &defs, &sweep) {
         let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
         let (px, py) = g(0.028, 5.582);
         let z = height_at(&r, px, py);

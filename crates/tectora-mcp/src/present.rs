@@ -114,7 +114,7 @@ pub(crate) fn describe_part(part: &RoofPart) -> Value {
 /// A plausibility warning of a calculated roof (`tectora_core::check`),
 /// with what it means for whoever reads the result.
 pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
-    use tectora_core::check::{EAVE_HEIGHT, WarningKind};
+    use tectora_core::check::{EAVE_HEIGHT, UNDER_ANOTHER_ROOF, WarningKind};
     let message = match w.kind {
         WarningKind::OutsideOutline => format!(
             "part of the roof lies up to {:.2} m outside the eave outline; check pitches and overhangs",
@@ -275,14 +275,24 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
                 eave.map_or(0, |e| *e)
             )
         }
+        WarningKind::OverhangLeftOut if w.code.as_deref() == Some(UNDER_ANOTHER_ROOF) => {
+            let at = match w.dormer {
+                Some(d) => format!("dormer {d} (0-based), at one of its walls"),
+                None => format!("the walls with edges {:?} (0-based)", w.edges),
+            };
+            format!(
+                "{at}: two roofs lie one above the other over the overhangs there (these walls' overhang is up to {:.2} m), and only one of them is calculated along part of the walls. The other is missing, so the area is too small, by up to the plan of the overhang they share; how much is not known. Tell the user before the area goes into an offer; overhangs or eave heights chosen so that the two roofs do not lie over each other remove it",
+                w.value
+            )
+        }
         WarningKind::OverhangLeftOut => match w.dormer {
             Some(d) => format!(
-                "dormer {d} (0-based): the dormer's roof closes below the eave of one of its walls, so that wall carries no roof plane and its overhang ({:.2} m) is left out; it is calculated standing on its wall line. A notice, the roof is sound. Pass it on; lowering that dormer wall's eave_height or setting its overhang to 0 removes it",
+                "dormer {d} (0-based): part or all of the overhang ({:.2} m) of one of the dormer's walls has no roof; that part is not in the area. A notice, the figures of the rest are right. Pass it on; setting that dormer wall's overhang to 0 removes it",
                 w.value
             ),
             None => format!(
-                "the overhang of the walls with edges {:?} (0-based) is left out (up to {:.2} m): the roof closes below their eave, so they carry no roof plane; they are calculated standing on their wall line. A notice, the roof is sound. Pass it on; lowering those walls' eave_height or setting their overhang to 0 removes it",
-                w.edges, w.value
+                "part or all of the overhang (up to {:.2} m) of the walls with edges {:?} (0-based) has no roof; that part is not in the area. A notice, the figures of the rest are right. Pass it on; setting their overhang to 0 removes it",
+                w.value, w.edges
             ),
         },
         WarningKind::WallsNearLine if w.code.as_deref() == Some(EAVE_HEIGHT) => {

@@ -777,11 +777,17 @@ meet at a clear angle (a few millimetres are not enough).
 hand-drawn face with fewer than three corners has no area and is left out;
 set it again with `set_manual` or remove it.
 `overhang_left_out` (`edges`, or `dormer` for a dormer's wall; `value`
-the largest overhang left out, m) is a notice of Tectora's own roof core:
-the roof closes below those walls' eave, so they carry no roof plane and
-are calculated standing on their wall line, without their overhang. The
-roof is sound; pass it on. Lowering those walls' `eave_height` (or setting
-their overhang to 0) removes it.
+the largest of those walls' overhangs, m) is a notice of Tectora's own roof
+core: part or all of the overhang of each of those walls has no roof, because
+the walls beside it or the roof behind it leave it out. That part is not in
+the area; the figures of the rest are right. Pass it on. Setting the
+overhang to 0 removes it.
+With `code` `under_another_roof` it is about two roofs that lie one above the
+other over the overhangs at those walls: only one of them is calculated along
+part of the walls, so the area is too small there by the other one. How much
+is not known (`value` is the overhang, not what is missing). Tell the user
+before the area goes into an offer. It goes when the overhangs or the eave
+heights leave no roof over the other.
 `walls_near_line` (`edges`: two walls of one direction, or one beside a
 wall of another building; `value` m apart) is a notice of Tectora's own
 roof core about the drawing: the plan was turned and then rounded (to
@@ -793,7 +799,12 @@ corners. With `code` `eave_height` it is about two walls of one building
 whose eaves are less than 1 cm apart in height (`value`, m): up to 5 mm they
 are calculated as level, beyond it the lower roof goes under the overhang of
 the higher, which can be many m² more. It goes when both walls have one
-`eave_height`, or eaves 1 cm or more apart.
+`eave_height`, or eaves 1 cm or more apart. The same code is given where the
+roof of one wall reaches the eave line of the other within 5 mm of that
+eave's height (`value`), as a bay's front does at the house wall behind it:
+there a millimetre decides which of the two roofs goes on. It goes when an
+eave height, pitch or overhang of the two moves them apart, or makes them meet
+exactly.
 `dormer_beside_building` (`dormer`; `value` m along its front) is a
 warning of Tectora's own roof core: that much of the dormer's front lies
 beside its building, where no roof of the building is under it, so that

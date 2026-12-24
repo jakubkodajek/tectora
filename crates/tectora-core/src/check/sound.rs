@@ -355,6 +355,7 @@ pub fn sound(part: &RoofPart, geo: &RoofGeometry, fit: Fit) -> Result<(), String
             ring.pop();
         }
         let r = ring.len();
+        crate::work::tick(r * r);
         for (i, v) in ring.iter().enumerate() {
             for j in 0..r {
                 let apart = j != i && (j + 1) % r != i;
@@ -369,6 +370,7 @@ pub fn sound(part: &RoofPart, geo: &RoofGeometry, fit: Fit) -> Result<(), String
             if len < 1e-4 {
                 continue;
             }
+            crate::work::tick(planes.len() + geo.lines.len());
             // A side along another wall's eave line is that eave: a face
             // ending there at another height ends in the air under (or
             // over) that eave instead of at a wall.
@@ -405,6 +407,7 @@ pub fn sound(part: &RoofPart, geo: &RoofGeometry, fit: Fit) -> Result<(), String
         }
     }
     for l in &geo.lines {
+        crate::work::tick(segs.len());
         let on_side = l.length() < NEAR
             || segs
                 .iter()
@@ -421,6 +424,7 @@ pub fn sound(part: &RoofPart, geo: &RoofGeometry, fit: Fit) -> Result<(), String
     // Two faces of one plane side by side are one face: a line between
     // them (a valley, a verge) is no roof line.
     for (i, &(ni, oi, si)) in face_planes.iter().enumerate() {
+        crate::work::tick(face_planes.len() - i);
         for (j, &(nj, oj, sj)) in face_planes.iter().enumerate().skip(i + 1) {
             let same = ni[0] * nj[0] + ni[1] * nj[1] + ni[2] * nj[2] > 1.0 - 1e-6 && {
                 let d = sub3(oj, oi);
@@ -431,6 +435,7 @@ pub fn sound(part: &RoofPart, geo: &RoofGeometry, fit: Fit) -> Result<(), String
             }
             let end = |k: usize| face_planes.get(k + 1).map_or(segs.len(), |f| f.2);
             let (mine, theirs) = (&segs[si..end(i)], &segs[sj..end(j)]);
+            crate::work::tick(mine.len() * theirs.len());
             let shared = mine.iter().any(|&(a, b)| {
                 norm3(sub3(b, a)) >= 2.0 * NEAR
                     && theirs
@@ -469,13 +474,12 @@ pub fn sound(part: &RoofPart, geo: &RoofGeometry, fit: Fit) -> Result<(), String
         }
     }
     // Plan coverage of the eave outline.
-    let mut outline = MultiPolygon::new(vec![]);
-    for piece in eave_outline(part) {
-        if piece.len() >= 3 && signed_area(&piece).abs() > 1e-12 {
-            outline = outline.union(&MultiPolygon::new(vec![to_geo(&piece)]));
-        }
-    }
-    let plan = outline.unsigned_area();
+    let pieces = eave_outline(part)
+        .into_iter()
+        .filter(|p| p.len() >= 3 && signed_area(p).abs() > 1e-12)
+        .map(|p| clip::one(to_geo(&p)))
+        .collect();
+    let plan = clip::union_all(pieces).unsigned_area();
     let tiling = 1e-4 * plan.max(1.0) + 1e-3 * sides;
     let mut eaves = part
         .edges
