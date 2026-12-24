@@ -1,7 +1,6 @@
 //! The choice of roof core in the calculation pipeline (ADR-0014 and
-//! `DEP-006`, both proposed): `calc::generate_project_with(project,
-//! Engine)`. The port is the default and gives today's calculation; the
-//! own core, where it is asked for, gives the closed forms of plain roofs,
+//! `DEP-006`): `calc::generate_project_with(project, Engine)`. The own core
+//! is the engine that ships and gives the closed forms of plain roofs,
 //! and a building it refuses is named, not calculated by the port. The expected
 //! values are derived by hand in each test; nothing is taken from either
 //! core.
@@ -38,25 +37,30 @@ fn names_its_core(g: &RoofGeometry) -> bool {
         .is_some()
 }
 
-/// The port is the engine that ships, and `generate_project_with(p,
-/// Engine::Port)` is `generate_project(p)` on every built-in example:
-/// the same roofs, none of them saying which core made it.
+/// The own core is the engine that ships (`DEP-006`), and
+/// `generate_project_with(p, Engine::Own)` is `generate_project(p)` on every
+/// built-in example: the same roofs, all of them saying the own core made
+/// them. The port, where it is asked for, does not name itself.
 #[test]
-fn the_port_is_the_default_and_todays_calculation() {
-    assert_eq!(DEFAULT_ENGINE, Engine::Port);
+fn the_own_core_is_the_default_and_the_port_does_not_name_itself() {
+    assert_eq!(DEFAULT_ENGINE, Engine::Own);
     assert_eq!(Engine::default(), Engine::Port);
     for ex in tectora_core::examples::EXAMPLES {
         let p = ex.project();
         let today = tectora_core::calc::generate_project(&p);
-        let port = generate_project_with(&p, Engine::Port);
-        assert_eq!(port, today, "{}", ex.id);
-        for g in &port {
+        let own = generate_project_with(&p, Engine::Own);
+        assert_eq!(own, today, "{}", ex.id);
+        for g in &own {
+            assert_eq!(g.calculated_by, Engine::Own, "{}", ex.id);
+            assert!(names_its_core(g), "{}", ex.id);
+        }
+        for g in &generate_project_with(&p, Engine::Port) {
             assert_eq!(g.calculated_by, Engine::Port, "{}", ex.id);
             assert!(!names_its_core(g), "{}", ex.id);
         }
         assert_eq!(
             tectora_core::calc::wall_area(&p),
-            wall_area_with(&p, Engine::Port),
+            wall_area_with(&p, Engine::Own),
             "{}",
             ex.id
         );
