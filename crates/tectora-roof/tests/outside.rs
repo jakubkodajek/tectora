@@ -5234,11 +5234,23 @@ fn a_band_beside_another_band_is_carried_by_the_walls_roof_in_every_pose() {
             (w.profile, w.overhang) = (eave(45.0, 6.0 - o), o);
         }
         input[raised].profile = eave(45.0, high);
-        for (pose, w, _) in eight_poses(&input) {
+        for (pose, w, mirrored) in eight_poses(&input) {
             let r = tectora_roof::roof(&w).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
             let area = (once + twice) * 2f64.sqrt();
             assert!((r.area() - area).abs() < 1e-6, "{pose}: {}", r.area());
             assert!((r.under_overhangs - twice).abs() < 1e-6, "{pose}");
+            // The oracle finds a band's end to 1 cm: turned, a point of its grid
+            // lies nearer than that beside it.
+            if pose != "drawn" && !mirrored {
+                continue;
+            }
+            let ws = outside::walls(&w);
+            let behind = |i: usize, x: (f64, f64)| {
+                let z = ws[i].z(x);
+                (outside::built_layers(&r, x).first()).is_some_and(|k| (k - z).abs() < 1e-4)
+            };
+            let diff = outside::differences(&w, &r, &behind, 0.1, 1e-4);
+            assert!(diff.is_empty(), "{pose}: {:?}", diff.first());
         }
     }
 }
