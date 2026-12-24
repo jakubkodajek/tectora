@@ -360,7 +360,7 @@ mod tests {
                     let found = super::near_tie(&p.parts[0]);
                     let gap = f64::abs(off);
                     let what = format!("pose {pose}, overhang {over}, {off}: {found:?}");
-                    if gap < 1e-9 || gap > 0.01 - 1e-6 {
+                    if !(1e-9..=0.01 - 1e-6).contains(&gap) {
                         assert!(found.is_empty(), "{what}");
                     } else {
                         let edges = if pose >= 4 { [3, 4] } else { [0, 1] };

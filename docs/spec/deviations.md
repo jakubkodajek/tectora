@@ -423,8 +423,8 @@ Each of them names its wall, so nothing goes in silence. Nothing is built for it
 
 **Raised roofs that the scope with two pitches refuses** (open, asked of 3 houses and
 15 mixed roofs of 152, 2026-12-24). None of the 18 refused roofs is confirmed right.
-Sixteen lack a piece of roof, from 13 cm² to 0.56 m² of plan, or have a strip of
-overhang bare; one of them, P/2/23/987, is built since with its wall named. Two (P/2/21/4089
+Sixteen lack a piece of roof, from 13 cm² to 0.56 m² of plan, have a strip of
+overhang bare or a plane that its walls do not carry; one of them, P/2/23/987, is built since with its wall named. Two (P/2/21/4089
 and P/2/23/4739) agree with the outside reference at every point asked and are refused for
 17 and 75 cm² of a second layer under an overhang: these two may be refused for next
 to nothing.
