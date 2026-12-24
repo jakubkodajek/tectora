@@ -261,8 +261,9 @@ Out of the scope the roof is given and the
 wall is named (`MODEL-024`), also where its plane is missing over or under
 another roof: 183 of the 19,940 houses built carry a notice (0.92 %), 4,357 of
 46,752 plates and 7,353 of 20,650 mixed roofs. The missing planes are asked for only
-where eaves level with planes apart, or pitches apart, are what puts the roof out
-of the scope: 51 houses and 1,123 mixed roofs are named for them, no plate. By hand
+where eaves level with planes apart are what puts the roof out of the scope (until
+2026-12-24 also pitches apart: 51 houses and 1,123 mixed roofs were named for the
+two, no plate; the counts here and in the table above are from before that). By hand
 h/2026/18077 lacks `0.55 · 2.6 + 0.55²/2 = 1.58125` and `1 - 0.55²/2 = 0.84875` m²
 of plan, 14495 `0.45 · 2.15 - 0.17655²/2 = 0.952`, 3028 `0.4 · 2.25 = 0.9` and
 `0.8 · 0.7 = 0.56`, 10148 `0.1 · 0.85 = 0.085`. Open there:
@@ -362,14 +363,14 @@ other nine the sweeps' roof still cuts the lower roof off at the half-hip, 0.21
 to 3.16 m² less than the definition's: five in the scope, where the roof in
 front of a gable is not decided (h/2026/354, 1541, 5197, 6335, 10016), four
 out of it by level eaves with planes apart (10148, 10767, 12489, 15717). The
-houses still refused, 37 of 20,000 (0.19 %; 115 before), are 21 with an inside
+houses still refused, 43 of 20,000 (0.22 %; 115 before), are 21 with an inside
 corner or a joint in line whose eaves are level and planes apart, 15 with
-overhangs that close or touch and 1 with one eave height; the 17 with an inside
+overhangs that close or touch, 1 with one eave height and 6 in the scope whose
+roof is not whole (above, "what is short"); the 17 with an inside
 corner between two pitches are the definition's since 2026-12-23
 (`MODEL-017`). With them the scope has 322 more houses, 77 with another area,
-and 365 more mixed roofs of 30,000, 117 with another area, 13 newly built and 7
-newly refused (2/21/577, 2/21/1469, 2/22/1393, 2/23/1857, 3/21/2440, 3/21/3195,
-3/23/3486): of those seven the roof before lacked a layer of up to 20.39 m².
+and 365 more mixed roofs of 30,000, 139 with another area, 19 newly built and 80
+newly refused (below).
 Of the 15 seven have a level recess whose filled walls are out of the scope: on
 two the definition has other figures than the sweeps
 (h/2026/379 and 15653, whose filled walls have level eaves with planes apart),
@@ -378,9 +379,26 @@ on five it gives no roof (in front of a gable: 7931, 11422, 13516, 14668,
 (8547, 9908), and six have no level recess (`MODEL-017`). A bare step beside a
 level recess the sweeps build is 0.03 to 0.05 m² (h/2026/13805, 14128).
 
-Two mixed roofs among them (2/22/3738 and 2/23/381) differ by 0.04 and 0.01 m²
-between the two hands of the plan as long as the sides of the pieces a face is
-cut into decide what stands behind a band.
+**Two pitches at an inside corner, beside a wall that stands above the roof**
+(counted 2026-12-24). Since such corners are in the scope, a sweep's roof there is
+given only whole too: 80 more mixed roofs are refused, 45 for one of two roofs
+missing, 32 for a bare piece, 3 for a plane its walls do not carry. 78 of the 80
+differed from the test oracles outside or inside the walls or carried a notice; the
+sweep's roof of the other two (2/21/3702, 2/22/4278) agreed with both, so they may
+be refused for nothing (not looked into). A wall
+whose own plane is no roof takes its overhang with it, by the rule above, and is
+named: 2/23/1423 loses 13.81 m² because its south wall is at 6.5 over its line
+where the roof is at 6.470. On eight such roofs, all with a wall named, the test
+oracle has another roof on 1 to 618 points of its 10 cm lattice: 2/21/4165 (6.1 m²
+of strip left out), 2/23/1423, 2/23/190, 2/23/1089, 2/22/996, 3/21/3680, 3/23/156
+and 3/23/2222; none lacks more than 0.3 m² but the first. Two of them (2/23/1089,
+3/23/2222) agreed better before. Not looked into further.
+
+**Two planes 4 mm apart are one or the other by the hand of the plan**
+(3/23/3466, open). Two walls in line of one pitch, 4 mm apart, carry their
+overhangs over the same strip. Area and plan roofed twice are the same in every
+pose, 159.006496 and 0.700792 m²; which of the two walls a piece of 0.5 m² and the
+lines round it belong to is not the same on the mirrored plan.
 
 **References read a tie as a step** (open list, 2026-12-24). On five mixed
 roofs a plane comes in over its overhang at the height where the next wall in
