@@ -1100,16 +1100,16 @@ pub fn check_wall_rules(before: &Project, after: &Project) -> Result<Value, Comm
 /// (`edit::check_windows_write`), and no window, chimney or roof opening the
 /// write puts off the roof (`edit::onroof`); `before` is the job as it was.
 pub fn check_write(before: Option<&Project>, after: &Project) -> Result<(), CommandError> {
-    check_write_with(before, before, after, &[])
+    check_write_with(before, before, after, &RestoredObjects::default())
 }
 
-/// [`check_write`]; the wall rules judge against `walls_before` and
-/// `known_walls`, the object rules against `before`.
+/// [`check_write`]; the wall rules judge against `walls_before` and the walls
+/// of `own`, the object rules against `before` and the buildings of `own`.
 fn check_write_with(
     walls_before: Option<&Project>,
     before: Option<&Project>,
     after: &Project,
-    known_walls: &[crate::model::EdgeDef],
+    own: &RestoredObjects,
 ) -> Result<(), CommandError> {
     // The towers' limits with their own codes (a tower duplicated in the
     // editor), still `too_many` as the general count limit.
@@ -1118,10 +1118,16 @@ fn check_write_with(
         detail,
     })?;
     check_input(after)?;
-    check_walls(walls_before, after, known_walls)?;
+    // A wall Undo or Redo put back is the job's own too.
+    let walls: Vec<crate::model::EdgeDef> = (own.parts.iter().flat_map(|p| &p.edges))
+        .chain(own.dormers.iter().flat_map(|d| &d.edges))
+        .cloned()
+        .collect();
+    check_walls(walls_before, after, &walls)?;
     // The rules calculate the roof: inside the work bound, and a job too
     // complex to calculate skips them, as MCP `commit` does (ERR-003).
-    match crate::work::calculate(|| crate::edit::check_object_write(before, after)) {
+    match crate::work::calculate(|| crate::edit::check_object_restoring(before, &own.parts, after))
+    {
         Ok(r) => r.map_err(CommandError::out_of_range),
         Err(crate::work::Refusal::TooComplex) => Ok(()),
         Err(crate::work::Refusal::Failed(d)) => Err(CommandError::internal(d)),
@@ -1143,7 +1149,8 @@ pub struct RestoredObjects {
     pub dormers: Vec<crate::model::Dormer>,
     pub towers: Vec<crate::tower::Tower>,
     /// The buildings of those states: their walls count as the job's own
-    /// for the wall rules (`edit::wallrules`, audit r25).
+    /// for the wall rules (`edit::wallrules`, audit r25), and an overlap
+    /// they were stored with is measured on them (`INP-005`).
     pub parts: Vec<crate::model::RoofPart>,
 }
 
@@ -1159,11 +1166,6 @@ pub fn check_write_restoring(
     let Some(before) = before else {
         return check_write(None, after);
     };
-    // A wall Undo or Redo put back is the job's own too.
-    let walls: Vec<crate::model::EdgeDef> = (restored.parts.iter().flat_map(|p| &p.edges))
-        .chain(restored.dormers.iter().flat_map(|d| &d.edges))
-        .cloned()
-        .collect();
     let mut known = before.clone();
     known.windows.extend(restored.windows.iter().cloned());
     known.chimneys.extend(restored.chimneys.iter().cloned());
@@ -1172,7 +1174,7 @@ pub fn check_write_restoring(
         .extend(restored.roof_openings.iter().cloned());
     known.dormers.extend(restored.dormers.iter().cloned());
     known.towers.extend(restored.towers.iter().cloned());
-    check_write_with(Some(before), Some(&known), after, &walls)
+    check_write_with(Some(before), Some(&known), after, restored)
 }
 
 /// The values of a new job or standard roof (`edit::check_new_wall`,

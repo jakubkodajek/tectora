@@ -11,7 +11,7 @@ use tectora_core::check::WarningKind;
 use tectora_core::commands::{self, RestoredObjects};
 use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
 use tectora_core::edit::onroof::misplaced;
-use tectora_core::edit::transform::{ItemKind, ItemRef, PlanMap, transform_part};
+use tectora_core::edit::transform::{ItemKind, ItemRef, PlanMap, delete_part, transform_part};
 use tectora_core::edit::{check_object_write, plain_edge};
 use tectora_core::geom::Point2;
 use tectora_core::model::{Chimney, Project, RoofPart, RoofWindow};
@@ -320,6 +320,56 @@ fn undo_back_to_an_overlap_is_not_refused() {
     commands::check_write_restoring(Some(&now), &old, &restored).expect("undo");
     let e = commands::check_write(Some(&now), &old).unwrap_err();
     assert!(e.detail.starts_with("objects_overlap:"), "{e:?}");
+}
+
+/// Everything of `p`, as the editor remembers a state Undo puts back.
+fn all_of(p: &Project) -> RestoredObjects {
+    RestoredObjects {
+        windows: p.windows.clone(),
+        chimneys: p.chimneys.clone(),
+        roof_openings: p.roof_openings.clone(),
+        dormers: p.dormers.clone(),
+        towers: p.towers.clone(),
+        parts: p.parts.clone(),
+    }
+}
+
+/// `old` edited to `now` and undone: the edit and its Undo both save.
+fn undone(old: &Project, now: &Project) {
+    commands::check_write(Some(old), now).expect("the edit");
+    commands::check_write_restoring(Some(now), old, &all_of(old)).expect("its undo");
+}
+
+/// A stored overlap judged after Undo on the buildings Undo put back, not on
+/// the ones it took away.
+#[test]
+fn undo_of_a_building_edit_with_a_stored_overlap_is_not_refused() {
+    let away = PlanMap::Move { dx: 20.0, dy: 0.0 };
+    let mut old = house();
+    put(&mut old, ItemKind::Chimney, 4.0, 1.0);
+    put(&mut old, ItemKind::Window, 4.5, 1.0);
+    let mut now = old.clone();
+    transform_part(&mut now, 0, away, 0);
+    undone(&old, &now);
+    let mut now = old.clone();
+    delete_part(&mut now, 0).unwrap();
+    assert!(now.windows.is_empty() && now.chimneys.is_empty());
+    undone(&old, &now);
+    // A chimney over the cheek of a dormer.
+    let mut old = with_dormer(0.0);
+    old.chimneys.push(block(5.5, 1.3, 1.0, 0.5));
+    let mut now = old.clone();
+    transform_part(&mut now, 0, away, 0);
+    undone(&old, &now);
+    // Two windows into each other on a flat slope, apart on a steep one.
+    let pitched = |deg: f64| {
+        let mut p = house();
+        p.windows = vec![window(4.0, 1.0, 1.0, 1.0), window(4.0, 2.05, 1.0, 1.0)];
+        p.parts[0].edges[0].pitch_deg = deg;
+        p.parts[0].edges[2].pitch_deg = deg;
+        p
+    };
+    undone(&pitched(20.0), &pitched(45.0));
 }
 
 /// A saved job with an overlap opens unchanged and is calculated, each object
