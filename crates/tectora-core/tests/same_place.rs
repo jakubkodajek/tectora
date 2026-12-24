@@ -908,6 +908,50 @@ fn what_a_turned_dormer_carries_is_turned_by_the_same_angle() {
     assert!((side[0].y - side[1].y).abs() < 1e-9);
 }
 
+/// Turned a little many times, a dormer's objects stand on it as after one
+/// turn: at its angle and in their place.
+#[test]
+fn many_small_turns_of_a_dormer_leave_its_objects_in_their_place() {
+    // A corner of an object as the dormer sees it: from the start of its
+    // front wall, along it and square to it.
+    let seen = |p: &Project, c: Point2| {
+        let (s, e) = (p.dormers[0].edges[0].start, p.dormers[0].end);
+        let l = s.distance(e);
+        let (ux, uy) = ((e.x - s.x) / l, (e.y - s.y) / l);
+        let (x, y) = (c.x - s.x, c.y - s.y);
+        [x * ux + y * uy, y * ux - x * uy]
+    };
+    let on_it = |p: &Project| {
+        let chimney = p.chimneys[1].corners.iter().map(|c| seen(p, *c));
+        let window = seen(p, Point2::new(p.windows[0].x, p.windows[0].y));
+        let hole = p.roof_openings[0].corners.iter().map(|c| seen(p, *c));
+        (chimney.chain([window]).chain(hole)).collect::<Vec<_>>()
+    };
+    let start = furnished();
+    let centre = item_centre(&start, item(ItemKind::Dormer, 0)).unwrap();
+    let turned = |times: usize, deg: f64| {
+        let mut p = start.clone();
+        for k in 0..times {
+            let mut q = p.clone();
+            let turn = PlanMap::Rotate { centre, deg };
+            transform_items(&mut q, &[item(ItemKind::Dormer, 0)], turn, 0).unwrap();
+            assert_eq!(carry(&p, &mut q, &[(0, 0)], &[]), ON_THE_DORMER, "turn {k}");
+            assert_eq!(refusal(Some(&p), &q), None, "turn {k}");
+            p = q;
+        }
+        p
+    };
+    let was = on_it(&start);
+    // Not 100 times 0.1 degrees: after 86 the port calculates no roof for the
+    // dormer (`DormerNotCalculated`), and then nothing lies on it.
+    for (times, deg) in [(1, 10.0), (50, 0.2), (80, 0.1)] {
+        for (a, b) in was.iter().zip(on_it(&turned(times, deg))) {
+            let off = (a[0] - b[0]).hypot(a[1] - b[1]);
+            assert!(off < 1e-3, "{times} x {deg}: {a:?} {b:?}");
+        }
+    }
+}
+
 /// A copied dormer gets copies of them; the first dormer keeps its own.
 #[test]
 fn a_copied_dormer_has_its_own_objects() {

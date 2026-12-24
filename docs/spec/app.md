@@ -114,7 +114,9 @@ window whose middle lies there, belongs to the dormer and is no overlap. It
 goes with the dormer: an edit that moves, turns or copies the dormer (dragged,
 nudged, placed by its distances, given another start or direction, in the
 editor and over MCP) leaves it where it was on the dormer, the top of a chimney
-as high above the dormer's eave (`edit::carry`). The edit is judged with what
+as high above the dormer's eave (`edit::carry`). It is taken by the way the
+dormer's stored corners went, not rounded to millimetres again, so many small
+turns end where one does. The edit is judged with what
 it takes along, in the dormer's bar and window as at the save. A dormer made
 another size takes nothing along. A
 tower's shaft may not stand in a dormer at all. Two dormers are not judged
