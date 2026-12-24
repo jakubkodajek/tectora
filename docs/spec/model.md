@@ -311,8 +311,10 @@ differ, there are two cases.
   4); the pose check and the five captured sets are unchanged.
   On the walls' roof (`MODEL-017`), where every wall starts on its wall
   line, the same is asked there: two walls in line whose planes are at one
-  height on the wall line (within `SURFACE_EPS`) are level on it, and the
-  steeper of the two ends (decided 2026-12-24). This is the case of a plane
+  height on the wall line are level on it, and the steeper of the two ends
+  (decided 2026-12-24; one height is within `SURFACE_EPS` where the definition
+  builds the roof, but only within `POINT_EPS` below the tie where a sweep
+  does: open, math review own-core-94, MATH-004). This is the case of a plane
   that comes in over its overhang at the height where another starts: on
   the house `[0, 10] x [0, 8]` of mixed roof 3/21/323 the wall of 1 m
   without overhang starts at 3.506 with 30 degrees and the one of 9 m comes
@@ -915,7 +917,11 @@ planes that has to reach past the wall's end, not each of them: a plane
 beside the wall's own goes on in front of the wall also where it stands
 behind the wall's other end only (decided 2026-12-24: mixed roof 3/21/3367,
 where it ended on the wall line at a step of up to 0.294 m over
-`0.294² / 2 = 0.0432` m² of plan). The definition
+`0.294² / 2 = 0.0432` m² of plan). A run that ends at the wall's end, on a
+step, does not reach past it, and the wall's own plane keeps its Front (Fable
+decision 2026-12-24, math review own-core-94, GAP-MATH-002: mixed roof
+2/21/3581 has 67.742179 m² by hand; with the plane beside in front of the wall,
+as on the roof of the eave outline, it would have 66.814535). The definition
 decides it only while the wall's own plane has a side on the wall line
 (scope, not geometry: beyond that the roof is undecided and the sweep's,
 which continues it without a step; math review own-core-75, MATH-001).
@@ -948,8 +954,10 @@ its plane just inside. The roof below the band stays under it, roofed
 twice, where the band's wall's eave is higher than that roof's wall's by
 more than `DRAWN_EPS` (rule 1: a plane lies under the overhang of a higher
 eave), and ends at the valley elsewhere. Where the bands of two walls lie over it,
-of one plane or two, it ends if it ends under either (P/3/21/1835, 81.960895 m² in
-every pose; until 2026-12-24 82.125229 on one hand). So a lower roof also stays under
+of one plane or two, it ends if it ends under either (P/3/21/1835, whose figure is the
+same in every pose since 2026-12-24 but is not a derived one: a plane of it is carried by
+no wall of its run, (b) below, and the test oracle differs on 2.14 m² of plan; open, math
+review own-core-94, GAP-MATH-001). So a lower roof also stays under
 the overhang of a wall whose band a neighbour's plane wraps into: that
 overhang's eave is the wall's. The walls' roof's upright step beside such
 an end (on the wall line of the wall whose top is lower, beside a notch)

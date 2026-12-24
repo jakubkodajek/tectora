@@ -424,23 +424,43 @@ Each of them names its wall, so nothing goes in silence. Nothing is built for it
 **Raised roofs that the scope with two pitches refuses** (open, asked of 3 houses and
 15 mixed roofs of 152, 2026-12-24). None of the 18 refused roofs is confirmed right.
 Sixteen lack a piece of roof, from 13 cm² to 0.56 m² of plan, have a strip of
-overhang bare or a plane that its walls do not carry; one of them, P/2/23/987, is built since with its wall named. Two (P/2/21/4089
-and P/2/23/4739) agree with the outside reference at every point asked and are refused for
-17 and 75 cm² of a second layer under an overhang: these two may be refused for next
-to nothing.
+overhang bare or a plane that its walls do not carry; one of them, P/2/23/987, is built since with its wall named. The
+other two are not refused for next to nothing (math review own-core-94): P/2/23/4739 lacks
+the band of a wall with 1 cm of overhang over the lower roof, three pieces 10.0 mm wide,
+0.025 m² in all; P/2/21/4089 lacks 1.1 m² of a second layer in 12 pieces, the smallest a
+triangle 38 mm at its narrowest. Both are wider than the 5 mm below which a piece does
+not count.
 
-**A plane goes on past a wall that stands between** (open). Two walls in one
-line that come in at exactly one height (within `HEIGHT_EPS`), with a third
-between them that starts higher: the flatter plane goes on over the other
-beyond the wall between, which keeps its own. A micrometre apart each keeps its
-own instead. On a house `9 x 5` with 50, 35 and 20 degrees in line, the middle
-one 2 mm up, that is 65.887333 m² for 68.5. The notice compares neighbours only
-and says nothing of it.
+**A plane goes on past a wall that stands between** (open; to be mended before
+the own core gives results). Two walls in one line whose planes are at one
+height on the wall line, both coming in over their overhangs or one of them
+starting there, with a third between them that starts higher: the flatter plane
+goes on over the other beyond the wall between, which keeps its own. A
+micrometre apart each keeps its own instead. Heights anybody types suffice: on
+a house `9 x 5` with a south side of three walls of 3 m, 45 degrees from 2.5
+with 0.5 m of overhang, 35 from 3.2 and 20 from 3.0 without, the others 45
+degrees from 3.4 with 0.3 m, the roof has 63.965529 m²; by hand it is
+67.128535. With 50, 35 and 20 degrees at 3.0 over the line, the middle one 2 mm
+up, it has 65.887333 for 68.499927 by hand (math review own-core-94, MATH-001).
+The notice compares neighbours only and says nothing of it.
 
 **A refusal that has two reasons names one of them by the hand of the plan**
 (open). The raised mixed roof P/3/21/3366 is refused in every pose: the sweeps
 lack 1.1 m² of the band of its wall `(9.5, 6)-(9.5, 8.25)` over the lower roof
 beside it. On the mirrored plan the refusal names a piece of an overhang without roof instead.
+
+**Right roofs that are refused** (open, math review own-core-94). The mixed roof
+2/22/4278 lacks a triangle of 0.5 cm² of second layer, 7.1 mm at its narrowest:
+more than the 5 mm of the rule. On the raised plates P/1/9/4441 and P/1/3/1608
+the definition's roofs (117.803919 and 123.241641 m²) agree with the outside
+reference at every point asked; they drop a declared strip and are refused.
+
+**The band of a plane that has passed its own ridge** (open, H/2026/5188).
+Beside a raised wall the west plane of the wing, gone on past the wing's ridge
+inside the body, passes along that wall and is carried as its band over the
+wing's east plane: `3.253 · 0.65 = 2.1146` m² of plan roofed twice, 197.395618
+m² in all for 195.206375 without it. It follows the letter of `MODEL-017` ("a
+plane that passes along the wall goes on"); nobody would draw it.
 
 **References read a tie as a step** (open list, 2026-12-24). On five mixed
 roofs a plane comes in over its overhang at the height where the next wall in
