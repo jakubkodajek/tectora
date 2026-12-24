@@ -295,11 +295,25 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
                 w.value, w.edges
             ),
         },
-        WarningKind::WallsNearLine if w.code.as_deref() == Some(EAVE_HEIGHT) => format!(
-            "the eaves of edges {:?} (0-based) are only {:.1} mm apart in height: up to 5 mm they are calculated as level, and the two roofs meet; farther apart the lower roof goes under the overhang of the higher. For two walls in line it is the height of their planes over the wall line: which of them is higher decides whether the steeper plane ends there and the other goes on over both walls, or a step stands between them. The difference can be many m2, and nothing says which is meant. A notice, the roof is sound as calculated. Ask the user, and set both to one eave_height if they are meant level, or a centimetre or more apart if not",
-            w.edges,
-            w.value * 1000.0
-        ),
+        WarningKind::WallsNearLine if w.code.as_deref() == Some(EAVE_HEIGHT) => {
+            // Never told as no gap at all.
+            let mm = match w.value * 1000.0 {
+                mm if mm < 0.1 => "less than 0.1".to_string(),
+                mm => format!("{mm:.1}"),
+            };
+            let which = match w.edges[..] {
+                [a] => format!(
+                    "the eave of edge {a} (0-based) and an eave of the building beside it are {mm} mm apart in height"
+                ),
+                _ => format!(
+                    "the roofs of edges {:?} (0-based) meet at heights {mm} mm apart (their eaves; for eaves drawn at other heights the roof of one edge, where it reaches the eave line of the other, against that eave, and there every millimetre can decide which roof goes on)",
+                    w.edges
+                ),
+            };
+            format!(
+                "{which}: up to 5 mm eaves are calculated as level, and the two roofs meet; farther apart the lower roof goes under the overhang of the higher or, where the two walls are in one line, the flatter roof may go on along both. The difference can be many m2, and nothing says which is meant. A notice, the roof is sound as calculated. Ask the user, and set both to one eave_height if they are meant level, or a centimetre or more apart if not; for eaves drawn at other heights check eave_height, pitch_deg and overhang of both edges"
+            )
+        }
         WarningKind::WallsNearLine => {
             let drawn = "the plan is rounded to a grid after it was turned, so it does not say whether they are meant on one line or with a small step between them; the roof is calculated with the likelier of the two";
             let ask = "A notice, the roof is sound as calculated. Ask the user which is meant only if it matters: a step is drawn clearly by moving that wall at least three grid steps off the line, one line by drawing both walls along the axes or with exact corners";

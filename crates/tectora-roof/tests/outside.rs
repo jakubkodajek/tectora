@@ -2804,13 +2804,8 @@ fn a_band_on_the_hip_of_a_plane_shared_by_two_parallel_walls_is_named_alike_in_e
     one_roof_in_every_pose("review 55 second", &b, 18.25 * 3f64.sqrt());
 }
 
-/// MODEL-017, scope: a plate with a bump whose eaves differ by `1e-9·i`
-/// fails the self-check of the sweep's roof, and that of the roof of the
-/// walls without their overhangs, from which the definition starts, too (its
-/// outline is the walls' plan, `8 * 6 + 3 * 0.25 = 48.75`). No roof is
-/// given: `roof` refuses it by the failure of the walls' roof.
-#[test]
-fn a_roof_that_fails_the_self_check_of_both_constructions_is_refused() {
+/// A plate at 45 degrees with a bump, the top of its wall `i` at `6 + k i`.
+fn stepped_plate(k: f64) -> Vec<tectora_roof::Wall> {
     let p = [
         (0.0, 0.0),
         (8.0, 0.0),
@@ -2822,26 +2817,68 @@ fn a_roof_that_fails_the_self_check_of_both_constructions_is_refused() {
         (0.0, 6.0),
     ];
     let o = [1.0, 0.0, 2.0, 1.0, 0.75, 0.75, 0.0, 2.25];
-    let e: Vec<f64> = (0..8).map(|i| 6.0 - o[i] + 1e-9 * i as f64).collect();
-    let input = ring45(&p, &o, &e);
+    let e: Vec<f64> = (0..8).map(|i| 6.0 - o[i] + k * i as f64).collect();
+    ring45(&p, &o, &e)
+}
+
+/// MODEL-008: heights within `SURFACE_EPS` of a tie have the tie's roof (math
+/// review own-core-95, MATH-002). The plate of the test below, whose wall tops are
+/// at `6 + k i`: a fraction of a nanometre to 0.7 um apart. `roof` refused it at
+/// `k` from 1e-9 to 3e-9 and at 1e-7, and built it at 5e-10 and at 1e-8.
+#[test]
+fn a_plate_whose_wall_tops_are_nanometres_apart_has_the_roof_of_one_height() {
+    let level = tectora_roof::roof(&stepped_plate(0.0)).expect("one height");
+    assert!((level.area() - 110.308658).abs() < 1e-6, "{}", level.area());
+    for k in [1e-15, 5e-10, 1e-9, 2e-9, 3e-9, 1e-8, 3e-8, 1e-7, 3e-7] {
+        for (pose, walls) in poses(&stepped_plate(k)) {
+            let r = tectora_roof::roof(&walls).unwrap_or_else(|e| panic!("{k} {pose}: {e:?}"));
+            assert!(
+                (r.area() - level.area()).abs() < 1e-5,
+                "{k} {pose}: {}",
+                r.area()
+            );
+        }
+    }
+}
+
+/// MODEL-017, scope: on generated plate 4/9/1747 (all at 45 degrees, wall tops at
+/// 6) the sweep's roof and the definition's both fail their self-check, 0.5 m² more
+/// roof than outline. No roof is given: `roof` refuses it by that failure. Until
+/// 2026-12-24 this was asked on the plate above with tops 1 or 3 nm apart, which
+/// are one height since; its failure is asked below the levelling, in
+/// `search.rs::a_walls_roof_that_fails_its_self_check_is_the_answer`.
+#[test]
+fn a_roof_that_fails_the_self_check_of_both_constructions_is_refused() {
+    use tectora_roof::RoofError::Unsound;
+    let p = [
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (2.0, -0.4),
+        (5.0, -0.4),
+        (5.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 0.25),
+        (6.0, 0.5),
+        (5.5, 0.5),
+        (5.5, 1.0),
+        (6.0, 1.0),
+        (6.0, 6.0),
+        (0.0, 6.0),
+        (0.0, 4.0),
+        (1.0, 4.0),
+        (1.0, 1.0),
+        (0.0, 1.0),
+    ];
+    let o = [
+        1.0, 0.0, 0.25, 1.5, 1.0, 1.0, 0.0, 1.5, 3.0, 1.0, 1.0, 0.0, 2.25, 0.0, 0.4, 0.5, 0.5,
+    ];
+    let input = ring45(&p, &o, &o.map(|o| 6.0 - o));
+    let unsound = |r: &Result<tectora_roof::Roof, tectora_roof::RoofError>| matches!(r, Err(Unsound { cover, outline }) if (cover - outline - 0.5).abs() < 1e-6);
     let sweep = tectora_roof::testing::roof_with(&input, tectora_roof::testing::Path::Sweep);
-    assert!(
-        matches!(sweep, Err(tectora_roof::RoofError::Unsound { .. })),
-        "the sweep gives {sweep:?}"
-    );
+    assert!(unsound(&sweep), "the sweep gives {sweep:?}");
     let direct = tectora_roof::testing::roof_with(&input, tectora_roof::testing::Path::Direct);
-    assert!(
-        matches!(
-            direct,
-            Err(tectora_roof::RoofError::WallsUnsound { cover, outline })
-                if (outline - 48.75).abs() < 1e-6 && cover < outline
-        ),
-        "the definition gives {direct:?}"
-    );
-    assert_eq!(
-        format!("{:?}", tectora_roof::roof(&input)),
-        format!("{direct:?}")
-    );
+    assert!(unsound(&direct), "the definition gives {direct:?}");
+    assert!(unsound(&tectora_roof::roof(&input)));
 }
 
 /// `walls` in eight poses: drawn, from three other starts, turned by 37

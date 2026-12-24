@@ -12,7 +12,9 @@ use crate::roof::{Line, LineKind, RoofError};
 
 use super::hidden::{Filed, Hiders, Kept, Surface, on_a_roof, seen, sheets};
 use super::pairs::{lying_on_each_other, once, one_as_built, side_by_side, without_stretches};
-use super::prepare::{Part, above_host, one_plane_measured_square, overhangs_meet, within};
+use super::prepare::{
+    Part, above_host, corner_to_corner, one_plane_measured_square, overhangs_meet, within,
+};
 use super::strips::{
     Carry, against_a_block, carried_stretch, level_as_a_whole, onto_the_face_beyond, own_on,
     without_narrow_strips,
@@ -852,15 +854,20 @@ fn cutters_of(
     // What of the other face can cut this one: the part
     // over its building's solid, and where two overhangs
     // from eaves at one height, or of two dormers at any
-    // heights, cross each other the other overhang. Of two
-    // buildings from eaves at two heights each runs on under
-    // the other to that building's wall.
+    // heights, cross each other the other overhang: of
+    // buildings corner to corner also as far as it comes
+    // over this one's walls. Of two buildings from eaves at two heights each
+    // runs on under the other to that building's wall.
     let over = |pb: &Part| -> Vec<Poly> {
         let mut all = pb.solid(gi).to_vec();
         if overhangs_meet(pa, fi, pb, gi) {
-            all.extend(
+            let mine = if corner_to_corner(pa, pb) {
+                &pa.whole[fi]
+            } else {
                 pa.strip(fi)
-                    .iter()
+            };
+            all.extend(
+                mine.iter()
                     .flat_map(|t| pb.strip(gi).iter().map(move |c| common(t, c)))
                     .filter(|r| !r.is_empty()),
             );

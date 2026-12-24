@@ -1,11 +1,11 @@
 //! The clean-up of the front at an event (MODEL-009): sides of no length
 //! go, folded sides close into a top line, touching corners split a loop.
 
-use crate::predicates::POINT_EPS_SQ;
 use crate::predicates::{
-    DRAWN_EPS, HEIGHT_EPS, POINT_EPS, V2, on_segment, opposite, same_direction, same_point,
-    signed_area,
+    DRAWN_EPS, POINT_EPS, V2, height_above, lower, on_segment, opposite, same_direction,
+    same_height, same_point, same_slope, signed_area,
 };
+use crate::predicates::{POINT_EPS_SQ, POINT_EPS_X4};
 use crate::profile::Profile;
 
 use super::{Cut, Edge, InLine, Node, State, SweepError, Top};
@@ -171,9 +171,7 @@ impl State {
             let parted = pinches(&l).into_iter().find_map(|(i, k)| {
                 let n = l.len();
                 let fresh = self.fresh.iter().any(|&(s, y, at)| {
-                    (at - z).abs() <= HEIGHT_EPS
-                        && l[k].e == y
-                        && (l[i].e == s || l[(i + n - 1) % n].e == s)
+                    same_height(at, z) && l[k].e == y && (l[i].e == s || l[(i + n - 1) % n].e == s)
                 });
                 if fresh {
                     return None;
@@ -239,7 +237,7 @@ impl State {
             }
             let mut runs = vec![run];
             while let Some(run) = runs.pop() {
-                if run.len() < 2 {
+                if run.len() < 2 || self.just_parted(&front, &run, z) {
                     continue;
                 }
                 let Some(w) = self.run_winner(l, &front, &run, z) else {
@@ -252,6 +250,26 @@ impl State {
             }
         }
         false
+    }
+
+    /// Whether the planes of the sides `run`, not all of one pitch, have all
+    /// started on their line at one height and are still in their first
+    /// pitch: they part from the line, and are on one yet only because they
+    /// have hardly moved. One that comes in from further out moved more. None has caught up with another (MODEL-008).
+    fn just_parted(&self, front: &[Node], run: &[usize], z: f64) -> bool {
+        crate::work::tick(run.len());
+        let profile = |k: usize| &self.edge(front[k].e).profile;
+        let Some(from) = profile(run[0]).first_knot() else {
+            return false;
+        };
+        let (slope, moved) = (profile(run[0]).slope_after(z), profile(run[0]).offset(z));
+        run.iter().all(|&k| {
+            let p = profile(k);
+            (p.first_knot()).is_some_and(|own| same_height(own, from))
+                && p.offset(z) > 0.0
+                && (p.offset(z) - moved).abs() <= POINT_EPS_X4
+                && p.segment_after(z) == 1
+        }) && (run.iter()).any(|&k| !same_slope(profile(k).slope_after(z), slope))
     }
 
     /// The run of sides in one line (direction `u`) that side `start` of
@@ -311,7 +329,7 @@ impl State {
                 // A knot at this height within `HEIGHT_EPS` is passed:
                 // the event's height and a delayed knot come out of
                 // the arithmetic a little apart (MODEL-012).
-                .filter(|kn| kn.z > z + HEIGHT_EPS)
+                .filter(|kn| height_above(kn.z, z))
                 .map(|kn| (kn.z, kn.slope))
                 .collect();
             (!e.yields, e.profile.slope_after(z), rest)
@@ -461,7 +479,7 @@ impl State {
             e.stands
                 && e.profile.slope_after(z) > 0.0
                 && e.profile.offset(z) < e.over - POINT_EPS
-                && eave(k).is_some_and(|at| at > highest + DRAWN_EPS)
+                && eave(k).is_some_and(|at| lower(highest, at))
                 && self.in_front(l, group, k, z)
         };
         let first = run.iter().position(|k| group.contains(k))?;
@@ -516,6 +534,7 @@ impl State {
                 }
             })
         };
+        let nearest = |k: usize| nearest_of(k, &|_| true).unwrap_or(best);
         let winner = l[best].e;
         let sw = self.edge(winner).profile.slope_after(z);
         // Whether the planes alike moved with an upright face before:
@@ -550,6 +569,7 @@ impl State {
             (sx <= 0.0 && e.profile.next_knot(z).is_some())
                 || crate::predicates::same_slope(sx, sw)
                 || with_it(bx)
+                || self.held(l[k].e, l[nearest(k)].e, z)
         };
         let of_the_winner = |k: usize| l[k].e == winner || alike.iter().any(|&t| l[t].e == l[k].e);
         // The plane goes on from its own side: not beyond a side between the
@@ -566,9 +586,26 @@ impl State {
             .filter_map(|&k| Some((k, l[nearest_of(k, &|t| !parted(k, t))?].e)))
             .collect();
         if over.is_empty() {
-            let beyond = run.split(|&k| parts(k));
-            let without = |r: &&[usize]| !r.iter().any(|&k| of_the_winner(k));
-            return Some(beyond.filter(without).map(<[usize]>::to_vec).collect());
+            // With a wall that is still upright at an end of it: a plane that
+            // has come in between two of them ends on them (MODEL-017).
+            let upright = |k: usize| {
+                let p = &self.edge(l[k].e).profile;
+                p.slope_after(z) <= 0.0 && p.next_knot(z).is_some()
+            };
+            let ends: Vec<usize> = (0..run.len()).filter(|&i| parts(run[i])).collect();
+            let firsts = std::iter::once(None).chain(ends.iter().map(|&i| Some(i)));
+            let lasts = (ends.iter().map(|&i| Some(i))).chain(std::iter::once(None));
+            let mut beyond = Vec::new();
+            for (a, b) in firsts.zip(lasts) {
+                let (from, to) = (a.map_or(0, |i| i + 1), b.unwrap_or(run.len()));
+                if from == to || run[from..to].iter().any(|&k| of_the_winner(k)) {
+                    continue;
+                }
+                let end = |i: Option<usize>| i.map(|i| run[i]).filter(|&k| upright(k));
+                let within = run[from..to].iter().copied();
+                beyond.push((end(a).into_iter()).chain(within).chain(end(b)).collect());
+            }
+            return Some(beyond);
         }
         for (k, winner) in over {
             let x = l[k].e;
@@ -583,6 +620,17 @@ impl State {
             l[k].e = winner;
         }
         None
+    }
+
+    /// Whether the plane of edge `x` keeps its side although the plane of the
+    /// lower eave `winner` has come up to its line: its own is not over its
+    /// wall line yet, so the wall behind it is upright there (MODEL-008).
+    fn held(&self, x: usize, winner: usize, z: f64) -> bool {
+        let (e, w) = (self.edge(x), self.edge(winner));
+        e.holds
+            && e.profile.offset(z) < e.over - POINT_EPS
+            && matches!((e.profile.first_knot(), w.profile.first_knot()),
+                (Some(own), Some(low)) if lower(low, own))
     }
 
     /// Puts a step between neighbours in line (MODEL-008).
@@ -618,6 +666,7 @@ impl State {
                     stands: false,
                     over: 0.0,
                     came: 0.0,
+                    holds: false,
                 });
                 out.push(Node {
                     p: q,

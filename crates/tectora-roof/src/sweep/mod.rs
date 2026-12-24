@@ -18,7 +18,7 @@ mod normalize;
 mod record;
 
 use crate::Refusal;
-use crate::predicates::{HEIGHT_EPS, POINT_EPS, RATE_EPS, V2, meet};
+use crate::predicates::{HEIGHT_EPS, POINT_EPS, RATE_EPS, V2, height_above, meet};
 use crate::profile::Profile;
 
 use normalize::joined;
@@ -52,6 +52,9 @@ pub struct EdgeIn {
     /// wall of the walls' roof stands on its wall line, and its plane comes
     /// in to it over its overhang (MODEL-008). 0 where it starts there.
     pub came: f64,
+    /// A plane of a lower eave does not go on over it while its own plane is
+    /// not over its wall line: the wall is upright there (MODEL-008).
+    pub holds: bool,
 }
 
 /// What happens where two neighbours of the front come to lie in one line
@@ -88,6 +91,7 @@ pub struct Edge {
     pub stands: bool,
     over: f64,
     pub came: f64,
+    holds: bool,
 }
 
 impl Edge {
@@ -300,6 +304,7 @@ pub fn sweep_with(
                     stands: e.stands,
                     over: e.over,
                     came: e.came,
+                    holds: e.holds,
                 })
                 .collect(),
             ..Sweep::default()
@@ -323,7 +328,7 @@ pub fn sweep_with(
         if front.is_empty() {
             break;
         }
-        if z_end.is_some_and(|end| z >= end - HEIGHT_EPS) {
+        if z_end.is_some_and(|end| !height_above(end, z)) {
             s.out.front = s.located(&front, z)?;
             break;
         }

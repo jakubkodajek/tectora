@@ -98,6 +98,29 @@ fn one_wall(x: &Group, y: &Group) -> bool {
         && x.eave_wall == y.eave_wall
 }
 
+/// Whether wall `g` is the back of a recess between level sides that has no
+/// eave although it is not filled: the walls beyond its mouth are not one wall
+/// (other overhangs, say), so the eave outline is not that of the filled
+/// walls. Not where an eave comes round the corner at the mouth in front of
+/// the longer side (`hides`): such a roof is not decided (MODEL-017).
+pub(super) fn closed_without_an_eave(groups: &[Group], g: usize) -> bool {
+    let m = groups.len();
+    if m < 6 || !closed_by_level_sides(groups, g) {
+        return false;
+    }
+    let at = |k: usize| &groups[(g + k) % m];
+    let (before, p, q, after) = (at(m - 2), at(m - 1), at(1), at(2));
+    let past = (p.b - p.a).len() - (q.b - q.a).len();
+    let along = |o: &Group| same_direction(o.u, groups[g].u);
+    if past > DRAWN_EPS {
+        !along(after) || hides(before, p, after, past)
+    } else if past < -DRAWN_EPS {
+        !along(before) || hides(after, q, before, -past)
+    } else {
+        true
+    }
+}
+
 /// Whether wall `g` is the back of a recess that its two sides, with eaves
 /// within `DRAWN_EPS` of each other, close in front of it: it has no eave
 /// and no plane (MODEL-002).
@@ -107,7 +130,6 @@ fn closed_by_level_sides(groups: &[Group], g: usize) -> bool {
         let o = &groups[k % m];
         o.profile.first_knot().filter(|_| o.eave_wall)
     };
-    let level = |a: f64, b: f64| (a - b).abs() <= DRAWN_EPS;
     recess_closed(groups, g)
         && matches!((eave(g + m - 1), eave(g + 1)), (Some(a), Some(b)) if level(a, b))
 }

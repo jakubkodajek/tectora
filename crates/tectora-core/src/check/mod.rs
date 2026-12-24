@@ -312,11 +312,10 @@ pub enum WarningKind {
     /// centimetre apart in height (MODEL-017), with `code` [`EAVE_HEIGHT`]:
     /// up to half of that they are calculated as level, beyond it the lower
     /// roof goes under the overhang of the higher, and nothing says which is
-    /// meant. `value`: the difference of the two eave heights, m. Likewise
-    /// for two walls in line whose planes are within half a centimetre of one
-    /// height over their wall line (MODEL-008): which of them is higher
-    /// decides whether the steeper ends at the other or a step stands between
-    /// them. `value`: the difference of these two heights, m.
+    /// meant. `value`: the difference of the two eave heights, m. So too where
+    /// the roof of one wall reaches the eave line of the other within
+    /// `DRAWN_EPS` of that eave's height (MODEL-008); `value` is the
+    /// difference there.
     WallsNearLine,
     /// Tectora's own core (MODEL-020): part of a dormer's front lies
     /// beside its building, where no line of the dormer's roof passes over
@@ -656,6 +655,20 @@ impl<'a> FacePlans<'a> {
             planes,
             shared,
         }
+    }
+
+    /// Leaves out what faces of the two rooms of `part` have in common, where
+    /// its outline is two rooms that meet at a corner: they are joined as two
+    /// buildings are, whose overhangs from eaves at two heights run through
+    /// each other (MODEL-002, MODEL-018). Of level eaves there is one roof over
+    /// a point, and two are told.
+    fn room_by_room(&mut self, part: Option<&RoofPart>) {
+        let Some(eaves) = part.and_then(crate::own::rooms::room_eaves) else {
+            return;
+        };
+        let of = |i: usize| eaves.get(self.faces[i].edge);
+        let apart = |i, j| of(i).zip(of(j)).is_some_and(|(a, b)| a.apart(b));
+        self.shared.retain(|(i, j, ..)| !apart(*i, *j));
     }
 }
 
@@ -1113,7 +1126,10 @@ fn warnings(
     if geo.error.is_some() || geo.faces.is_empty() {
         return Vec::new();
     }
-    let faces = FacePlans::of(geo);
+    let mut faces = FacePlans::of(geo);
+    if geo.calculated_by == crate::calc::Engine::Own {
+        faces.room_by_room(part);
+    }
     let m = measure_with(outline, geo, &faces);
     let mut out = Vec::new();
     if m.outside > OUTSIDE_TOL {

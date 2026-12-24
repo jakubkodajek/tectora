@@ -65,9 +65,15 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
     case "walls_near_line": {
       // The other wall of the pair may stand on another building, which names it itself.
       const [a, b] = w.edges ?? [0];
-      const v = num(w.value * 100);
-      // Eaves near one height, not walls near one line (MODEL-017).
-      if (w.code === "eave_height") return t("res.warn.eaves_near_level", { a: a + 1, b: (b ?? a) + 1, v });
+      const cm = w.value * 100;
+      const v = num(cm);
+      // Eaves near one height, not walls near one line (MODEL-017, MODEL-018).
+      if (w.code === "eave_height") {
+        const v = cm < 0.01 ? `<\u00a0${num(0.01)}` : num(cm); // a gap is never told as none
+        return b === undefined
+          ? t("res.warn.eaves_near_level_one", { n: a + 1, v })
+          : t("res.warn.eaves_near_level", { a: a + 1, b: b + 1, v });
+      }
       return b === undefined
         ? t("res.warn.walls_near_line_one", { n: a + 1, v })
         : t("res.warn.walls_near_line", { a: a + 1, b: b + 1, v });

@@ -43,6 +43,36 @@ pub const DRAWN_EPS: f64 = 5e-3;
 /// more: 3.015 - 3.01 is a hair more than `DRAWN_EPS` as binary numbers and
 /// 3.005 - 3 a hair less.
 pub const LEVEL_SLACK: f64 = 1e-9;
+
+/// Two heights are level as drawn: no more than `DRAWN_EPS` apart, whatever
+/// their last digits (`MODEL-008`, `MODEL-018`).
+pub fn level(a: f64, b: f64) -> bool {
+    (a - b).abs() <= DRAWN_EPS + LEVEL_SLACK
+}
+
+/// The height `low` is below `high` and not level with it as drawn.
+pub fn lower(low: f64, high: f64) -> bool {
+    low < high && !level(low, high)
+}
+
+/// Of each of the heights `of` the lowest one of its group: from the lowest up,
+/// each group is what is level with its lowest, so that no height is farther
+/// from it than `DRAWN_EPS` and many small steps do not add up (`MODEL-008`).
+pub fn on_the_lowest(of: &[f64]) -> Vec<f64> {
+    let mut order: Vec<usize> = (0..of.len()).collect();
+    crate::work::tick(of.len());
+    order.sort_by(|&a, &b| of[a].total_cmp(&of[b]));
+    let mut out = of.to_vec();
+    let mut lowest = f64::NAN;
+    for i in order {
+        if !level(of[i], lowest) {
+            lowest = of[i];
+        }
+        out[i] = lowest;
+    }
+    out
+}
+
 /// Rounding to centimetres moves a corner by up to `DRAWN_EPS` in x and in
 /// y, so by up to this in any direction (`MODEL-026`).
 pub(crate) const CM_REACH: f64 = std::f64::consts::SQRT_2 * DRAWN_EPS;
@@ -239,6 +269,13 @@ pub fn same_point(a: V2, b: V2) -> bool {
 
 pub fn same_height(a: f64, b: f64) -> bool {
     (a - b).abs() <= HEIGHT_EPS
+}
+
+/// The height `a` is above `b` and not the same: of any two heights they are the
+/// same or one is above the other, however near `HEIGHT_EPS` they lie. Asked as
+/// `a > b + HEIGHT_EPS` the sum is rounded, and a height can be neither.
+pub(crate) fn height_above(a: f64, b: f64) -> bool {
+    a - b > HEIGHT_EPS
 }
 
 /// A line of plan length `run` that rises `rise` is horizontal for its

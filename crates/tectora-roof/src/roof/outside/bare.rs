@@ -26,7 +26,7 @@ fn mitred_front(groups: &[Group], i: usize) -> Poly {
     let level = |o: &Group| {
         o.eave_wall
             && match (o.profile.first_knot(), g.profile.first_knot()) {
-                (Some(a), Some(b)) => (a - b).abs() <= DRAWN_EPS,
+                (Some(a), Some(b)) => crate::predicates::level(a, b),
                 _ => false,
             }
     };

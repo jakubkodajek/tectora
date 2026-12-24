@@ -1,7 +1,9 @@
 //! What the sweep records between two heights: the strips swept, the
 //! level tops, and the tests of how the front grows.
 
-use crate::predicates::{HEIGHT_EPS, POINT_EPS, RATE_EPS, V2, meet, same_direction, same_point};
+use crate::predicates::{
+    HEIGHT_EPS, POINT_EPS, RATE_EPS, V2, meet, same_direction, same_height, same_point,
+};
 
 use super::{Crease, Edge, Front, InLine, Level, Node, State, Strip};
 
@@ -175,9 +177,10 @@ impl State {
     pub(super) fn woken(&self, l: &[Node], i: usize, z: f64) -> bool {
         let n = l.len();
         n >= 3
-            && self.woke.iter().any(|&(e, p, at)| {
-                (at - z).abs() <= HEIGHT_EPS && e == l[i].e && same_point(p, l[i].p)
-            })
+            && self
+                .woke
+                .iter()
+                .any(|&(e, p, at)| same_height(at, z) && e == l[i].e && same_point(p, l[i].p))
     }
 
     /// Whether the side `i` has come down to a point just as the walls
@@ -187,6 +190,6 @@ impl State {
         self.in_line == InLine::Step
             && l.len() >= 3
             && !self.edge(l[i].e).is_step()
-            && self.end.is_some_and(|end| (z - end).abs() <= HEIGHT_EPS)
+            && self.end.is_some_and(|end| same_height(z, end))
     }
 }

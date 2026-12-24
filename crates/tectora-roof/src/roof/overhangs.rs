@@ -210,24 +210,27 @@ impl Band {
 /// edge: along a stretch of that edge it is below the overhang. Planes that
 /// only meet there, as two from eaves at one height do at the corner of
 /// their eave lines, do not lie over each other.
-struct Under {
+pub(super) struct Under {
     part: usize,
-    by: usize,
-    plane: PlaneOf,
-    poly: Poly,
+    pub(super) by: usize,
+    pub(super) plane: PlaneOf,
+    pub(super) poly: Poly,
     at_edge: bool,
 }
 
+impl Under {
+    /// The same piece with another outline.
+    pub(super) fn part_of(&self, poly: Poly) -> Under {
+        Under { poly, ..*self }
+    }
+}
+
 /// A plane of a layer: its wall, the segment of its profile, the layer.
-type PlaneOf = (usize, usize, usize);
+pub(super) type PlaneOf = (usize, usize, usize);
 
 /// What of the lower planes has come in under the overhangs of the eave
 /// heights so far.
 pub(super) type CameIn = Vec<(PlaneOf, Poly)>;
-
-/// The eave height of a wall's plane and its wall line, a point of it and its
-/// direction; `None` for a wall without an eave.
-pub(super) type EaveOf<'a> = dyn Fn(usize) -> Option<(f64, V2, V2)> + 'a;
 
 /// Whether `q` lies on the eave line of the band `b`.
 fn on_eave(b: &Band, q: V2) -> bool {
@@ -253,7 +256,7 @@ pub(super) fn overhangs(
     beside: &[Beside],
     own_strips: &[Vec<(usize, Band, Vec<usize>)>],
     came_in: &mut CameIn,
-    eave: &EaveOf,
+    grounds: &Grounds,
     layer: usize,
 ) -> Result<Vec<Line>, RoofError> {
     let mut new = new_pieces(parts, over, bands, later, own, layer)?;
@@ -277,7 +280,7 @@ pub(super) fn overhangs(
     let dives = dives_of(over);
     let mut under = unders(parts, &new, &carried, &edges, &dives, bands)?;
     let mut stays = stays_of(&under);
-    go_on(&mut under, &mut stays, came_in, eave);
+    go_on(&mut under, &mut stays, came_in, grounds);
     came_in.extend(
         (under.iter().zip(&stays))
             .filter(|(_, stays)| **stays)
@@ -666,59 +669,6 @@ fn stays_of(under: &[Under]) -> Vec<bool> {
         })
         .collect();
     stays
-}
-
-/// Lets what of a plane `came_in` under the overhangs of the lower eave
-/// heights go on under one beside it: the overhangs of two eave heights are
-/// one roof over the lower one (MODEL-017). The overhang of an eave at the
-/// plane's own height never lies over it; a plane from such an eave may do
-/// behind its wall line, where it closes the overhang of the higher eave, so
-/// a piece of `under` on both sides of that line is parted there.
-fn go_on(under: &mut Vec<Under>, stays: &mut Vec<bool>, came_in: &CameIn, eave: &EaveOf) {
-    // The pieces that may go on, not reached yet.
-    let mut may: Vec<usize> = Vec::new();
-    for k in 0..under.len() {
-        crate::work::tick(came_in.len());
-        let u = &under[k];
-        if stays[k] || !came_in.iter().any(|(plane, _)| *plane == u.plane) {
-            continue;
-        }
-        let (Some((by, a, along)), Some((own, _, _))) = (eave(u.by), eave(u.plane.0)) else {
-            continue;
-        };
-        if by > own + DRAWN_EPS {
-            may.push(k);
-            continue;
-        }
-        let (n, at) = (along.left(), along.left().dot(a));
-        let behind = clip(&u.poly, -n, -at, Tag::Inner);
-        if area(&behind) <= POINT_EPS_SQ {
-            continue;
-        }
-        let front = clip(&u.poly, n, at, Tag::Inner);
-        may.push(k);
-        if area(&front) > POINT_EPS_SQ {
-            let front = Under {
-                poly: front,
-                ..under[k]
-            };
-            under[k].poly = behind;
-            under.push(front);
-            stays.push(false);
-        }
-    }
-    let share = |plane: PlaneOf, a: &Poly, u: &Under| plane == u.plane && share_a_side(a, &u.poly);
-    crate::work::tick(may.len() * came_in.len());
-    let (mut on, mut rest): (Vec<usize>, Vec<usize>) = (may.into_iter())
-        .partition(|&k| (came_in.iter()).any(|(plane, poly)| share(*plane, poly, &under[k])));
-    while let Some(k) = on.pop() {
-        crate::work::tick(rest.len());
-        stays[k] = true;
-        let (next, left) =
-            (rest.into_iter()).partition(|&j| share(under[k].plane, &under[k].poly, &under[j]));
-        rest = left;
-        on.extend::<Vec<usize>>(next);
-    }
 }
 
 /// The roof's `parts` without what goes under the overhangs, and the

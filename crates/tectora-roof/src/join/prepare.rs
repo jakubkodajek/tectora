@@ -2,12 +2,16 @@
 //! tests of two buildings against each other.
 
 use std::cell::OnceCell;
+use std::collections::BTreeMap;
 
 use crate::geom::boxes::{apart, boxed, span};
 use crate::geom::poly::all_without;
 use crate::geom::poly::{Plane, Poly, Tag, area, clean, clip, common, triangles};
 use crate::predicates::POINT_EPS_SQ;
-use crate::predicates::{AREA_EPS, DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2};
+use crate::predicates::{
+    AREA_EPS, DRAWN_EPS, LEVEL_SLACK, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2, level,
+    on_the_lowest, segment_distance,
+};
 use crate::roof::RoofError;
 
 use super::Building;
@@ -45,6 +49,11 @@ pub(super) struct Part {
     k: usize,
     /// For every face the height of its wall's eave.
     eave: Vec<f64>,
+    /// For every face the lowest eave its own is level with as drawn, of the
+    /// eaves of buildings side by side ([`on_one_level`]).
+    level: Vec<f64>,
+    /// For every face its wall.
+    of: Vec<usize>,
     /// A dormer's host plane: there is only what lies above it.
     pub(super) above: Option<Plane>,
 }
@@ -244,7 +253,9 @@ pub(super) fn prepare(k: usize, b: &Building<'_>, above: Option<Plane>) -> Resul
         within: unasked(),
         solid: unasked(),
         strip: unasked(),
+        level: eave.clone(),
         eave,
+        of: b.roof.faces.iter().map(|f| f.wall).collect(),
         k,
     };
     // A dormer whose roof above its host, taken alone, is nowhere wider
@@ -296,11 +307,95 @@ fn crosses(pa: &Part, fi: usize, pb: &Part, gi: usize) -> bool {
     lo < -SURFACE_EPS && hi > SURFACE_EPS
 }
 
+/// The eave walls of the buildings `pa` and `pb` whose overhangs cross and
+/// whose eaves are more than `SURFACE_EPS` and less than `below` apart in
+/// height, with that difference: whether they are level decides whether the
+/// overhangs meet or run under each other (MODEL-018).
+pub(super) fn near_level(pa: &Part, pb: &Part, below: f64) -> Vec<([usize; 2], f64)> {
+    let mut out: Vec<([usize; 2], f64)> = Vec::new();
+    if apart(&pa.around, &pb.around, 0.0) {
+        return out;
+    }
+    crate::work::tick(pa.faces.len() * pb.faces.len());
+    for fi in 0..pa.faces.len() {
+        for gi in 0..pb.faces.len() {
+            let gap = (pa.eave[fi] - pb.eave[gi]).abs();
+            let walls = [pa.of[fi], pb.of[gi]];
+            if gap > SURFACE_EPS
+                && gap < below
+                && !apart(&pa.boxes[fi], &pb.boxes[gi], 0.0)
+                && !out.iter().any(|(w, _)| *w == walls)
+                && crosses(pa, fi, pb, gi)
+            {
+                out.push((walls, gap));
+            }
+        }
+    }
+    out
+}
+
+/// Puts the eaves of the buildings `parts` that are level as drawn on one level,
+/// in the groups of MODEL-008 as the eaves of one house: of the overhangs of
+/// buildings side by side, in a row of them too, that cross each other each eave is
+/// level with the lowest of its group, and two steps of 4 mm do not add up
+/// (MODEL-018). Only eaves within twice `DRAWN_EPS` of each other can be in
+/// question.
+pub(super) fn on_one_level(parts: &mut [Part]) {
+    let near = 2.0 * (DRAWN_EPS + LEVEL_SLACK);
+    let mut eaves: Vec<(f64, usize, usize)> = (parts.iter().enumerate())
+        .flat_map(|(k, p)| p.eave.iter().enumerate().map(move |(f, z)| (*z, k, f)))
+        .filter(|(z, ..)| z.is_finite())
+        .collect();
+    crate::work::tick(eaves.len());
+    eaves.sort_by(|x, y| x.0.total_cmp(&y.0));
+    // Where no two heights are near and not the same there is nothing to ask.
+    let asked = |w: &[(f64, usize, usize)]| w[1].0 > w[0].0 && w[1].0 - w[0].0 <= near;
+    if !eaves.windows(2).any(asked) {
+        return;
+    }
+    // The row each building is in, and the eaves whose overhangs cross.
+    let mut row: Vec<usize> = (0..parts.len()).collect();
+    let mut cross = vec![false; eaves.len()];
+    for (i, &(z, a, f)) in eaves.iter().enumerate() {
+        for (j, &(_, b, g)) in eaves.iter().enumerate().skip(i + 1) {
+            crate::work::tick(1);
+            if eaves[j].0 - z > near {
+                break;
+            }
+            let known = row[a] == row[b] && cross[i] && cross[j];
+            if a == b
+                || known
+                || apart(&parts[a].boxes[f], &parts[b].boxes[g], 0.0)
+                || !crosses(&parts[a], f, &parts[b], g)
+            {
+                continue;
+            }
+            (cross[i], cross[j]) = (true, true);
+            let (from, to) = (row[b], row[a]);
+            crate::work::tick(row.len());
+            for r in row.iter_mut().filter(|r| **r == from) {
+                *r = to;
+            }
+        }
+    }
+    let mut rows: BTreeMap<usize, Vec<(f64, usize, usize)>> = BTreeMap::new();
+    for (e, _) in eaves.iter().zip(cross).filter(|(_, cross)| *cross) {
+        rows.entry(row[e.1]).or_default().push(*e);
+    }
+    for of in rows.values() {
+        let heights: Vec<f64> = of.iter().map(|e| e.0).collect();
+        for (&(_, k, f), z) in of.iter().zip(on_the_lowest(&heights)) {
+            parts[k].level[f] = z;
+        }
+    }
+}
+
 /// The overhang of face `fi` of `pa` ends where the overhang of face `gi`
 /// of `pb` lies above it: of two dormers always, whether or not they cross
 /// and whatever the heights of their eaves (a dormer's overhang counts
 /// only where no roof of another dormer lies above it); of two buildings
-/// where they cross each other from eaves at one height (MODEL-018; two
+/// where they cross each other from eaves level as drawn, on one level of
+/// [`on_one_level`] (MODEL-018; two
 /// dormers wall to wall with eaves a millimetre apart met only over their
 /// walls; decided: asked face pair by face pair whether they cross, a
 /// strip stopped in the air under the other dormer's ridge, an island of
@@ -308,7 +403,42 @@ fn crosses(pa: &Part, fi: usize, pb: &Part, gi: usize) -> bool {
 /// overhangs started to cross).
 pub(super) fn overhangs_meet(pa: &Part, fi: usize, pb: &Part, gi: usize) -> bool {
     let dormers = pa.above.is_some() && pb.above.is_some();
-    dormers || ((pa.eave[fi] - pb.eave[gi]).abs() <= SURFACE_EPS && crosses(pa, fi, pb, gi))
+    let level = match (pa.above, pb.above) {
+        (None, None) => pa.level[fi] == pb.level[gi],
+        _ => level(pa.eave[fi], pb.eave[gi]),
+    };
+    dormers || (level && crosses(pa, fi, pb, gi))
+}
+
+/// The two buildings stand corner to corner, as two rooms do (MODEL-002): a
+/// corner of one is a corner of the other, no other one lies on the other's
+/// outline, and nothing of one lies within the walls of the other.
+pub(super) fn corner_to_corner(pa: &Part, pb: &Part) -> bool {
+    let touching = |p: &Part, q: &Part| -> Vec<V2> {
+        crate::work::tick(p.walls.len() * q.walls.len());
+        let n = q.walls.len();
+        let near = |c: &V2| {
+            (0..n).any(|i| segment_distance(*c, q.walls[i], q.walls[(i + 1) % n]) <= DRAWN_EPS)
+        };
+        p.walls.iter().copied().filter(near).collect()
+    };
+    if pa.above.is_some() || pb.above.is_some() {
+        return false;
+    }
+    let ([a], [b]) = (&touching(pa, pb)[..], &touching(pb, pa)[..]) else {
+        return false;
+    };
+    if (*a - *b).len() > DRAWN_EPS {
+        return false;
+    }
+    crate::work::tick(pa.wall_tris.len() * pb.wall_tris.len());
+    let mut both = 0.0;
+    for (t, _) in &pa.wall_tris {
+        for (c, _) in &pb.wall_tris {
+            both += area(&common(t, c));
+        }
+    }
+    both <= DRAWN_EPS * DRAWN_EPS
 }
 
 /// The face of the triangles `inner` lies within the face of `outer` in

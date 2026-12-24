@@ -41,6 +41,7 @@ pub(super) fn eave_loops(groups: &[Group], stands: &[bool]) -> Result<Vec<Outlin
             stands: false,
             over: 0.0,
             came: 0.0,
+            holds: false,
         })
         .collect();
     let start: Vec<Node> = (0..m)
@@ -58,6 +59,15 @@ pub(super) fn eave_loops(groups: &[Group], stands: &[bool]) -> Result<Vec<Outlin
     let beside = |g: usize, o: Option<usize>, next: bool| {
         o.is_none_or(|o| o == if next { (g + 1) % m } else { (g + m - 1) % m })
     };
+    // The back and the sides of a recess the overhangs close are none of these:
+    // where they just close it, all three come down to one point together.
+    let mut shut = vec![false; m];
+    for g in (0..m).filter(|&g| closed_without_an_eave(groups, g)) {
+        let of = [(g + m - 1) % m, g, (g + 1) % m];
+        if of.iter().all(|&k| !stands[k]) {
+            of.iter().for_each(|&k| shut[k] = true);
+        }
+    }
     let mut outer: Option<Outline> = None;
     let mut yards: Vec<Outline> = Vec::new();
     for l in &out.front {
@@ -85,7 +95,8 @@ pub(super) fn eave_loops(groups: &[Group], stands: &[bool]) -> Result<Vec<Outlin
                 let remains = same_point(sides[i].0, after.0)
                     && sides[i].1.is_some_and(|g| {
                         !groups[g].point
-                            && !(beside(g, before.1, false) && beside(g, after.1, true))
+                            && (shut[g]
+                                || !(beside(g, before.1, false) && beside(g, after.1, true)))
                     });
                 !remains
             })

@@ -577,6 +577,14 @@ fn group<'a>(lines: &'a mut BTreeMap<String, LineGroup>, code: &str) -> &'a mut 
     })
 }
 
+/// Adds a line of the exact `length` to its group. The sum is of the lengths
+/// as they are calculated: it is settled once, when it is whole (`GEO-009`).
+fn add_line(lines: &mut BTreeMap<String, LineGroup>, code: &str, step: LineStep, length: f64) {
+    let g = group(lines, code);
+    g.sum += length;
+    g.items.push(step);
+}
+
 fn line_step(part: Option<usize>, a: [f64; 3], b: [f64; 3], length: f64, typed: bool) -> LineStep {
     let length = settled(length);
     let delta = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
@@ -732,13 +740,8 @@ pub fn from_geometry(project: &Project, geos: &[RoofGeometry]) -> Breakdown {
         roof_area += part_area;
 
         for l in &geo.lines {
-            group(&mut lines, l.dacad_code()).items.push(line_step(
-                Some(pi),
-                l.a,
-                l.b,
-                l.length(),
-                false,
-            ));
+            let step = line_step(Some(pi), l.a, l.b, l.length(), false);
+            add_line(&mut lines, l.dacad_code(), step, l.length());
         }
         for (code, len) in &geo.minus_lines {
             group(&mut lines, code).deducted += len;
@@ -898,7 +901,7 @@ pub fn from_geometry(project: &Project, geos: &[RoofGeometry]) -> Breakdown {
             };
             let mut step = line_step(None, a, b, l.length, false);
             step.tower = Some([ti, l.tier]);
-            group(&mut lines, l.code).items.push(step);
+            add_line(&mut lines, l.code, step, l.length);
         }
         roof_area += r.roof_area();
         towers.push(TowerStep {
@@ -916,18 +919,13 @@ pub fn from_geometry(project: &Project, geos: &[RoofGeometry]) -> Breakdown {
     }
 
     for l in project.manual_lines.iter().filter(|l| l.counted()) {
-        group(&mut lines, &l.code).items.push(line_step(
-            None,
-            l.a,
-            l.b,
-            l.length(),
-            l.length.is_some(),
-        ));
+        let step = line_step(None, l.a, l.b, l.length(), l.length.is_some());
+        add_line(&mut lines, &l.code, step, l.length());
     }
 
     let mut lines: Vec<LineGroup> = lines.into_values().collect();
     for g in &mut lines {
-        g.sum = settled(g.items.iter().map(|l| l.length).sum::<f64>() - g.deducted);
+        g.sum = settled(g.sum - g.deducted);
         g.total = round_cm(g.sum);
         let terms: Vec<f64> = g
             .items
@@ -1146,6 +1144,32 @@ mod tests {
         }
         assert_eq!(settled(-0.005 + 1e-16), -0.005 * (1.0 + 4.0 * f64::EPSILON));
         assert_eq!(settled(0.0), 0.0);
+    }
+
+    /// GEO-009: a total is settled once, of the lengths as calculated. Two
+    /// lines a hair under 1.005 m and 0.5 m that are together 1.505 m less
+    /// 1.8e-9 m, more than the noise of a length (1e-9 of it), are 1.50 m in
+    /// all, though the first alone is shown as 1.01 m.
+    #[test]
+    fn a_sum_of_lines_is_rounded_once() {
+        let first = 1.005 * (1.0 - 0.9e-9);
+        let lengths = [first, 1.505 * (1.0 - 1.2e-9) - first];
+        let mut p = examples::find("gable").unwrap().project();
+        p.parts.clear();
+        for l in lengths {
+            p.manual_lines.push(ManualLine {
+                a: [0.0, 0.0, 0.0],
+                b: [1.0, 0.0, 0.0],
+                code: "F".into(),
+                length: Some(l),
+                label: String::new(),
+            });
+        }
+        let b = breakdown(&p);
+        let g = b.lines.iter().find(|g| g.code == "F").unwrap();
+        assert_eq!(round_cm(g.items[0].length), 1.01);
+        assert_eq!(g.total, 1.5);
+        assert_eq!(dacad_line_totals(&p)["F"], 1.5);
     }
 
     #[test]

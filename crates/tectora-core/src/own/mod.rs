@@ -19,7 +19,7 @@ mod near_level;
 mod one_plane;
 mod outlines;
 mod part;
-mod rooms;
+pub(crate) mod rooms;
 mod straight;
 mod walls;
 

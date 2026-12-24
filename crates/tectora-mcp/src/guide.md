@@ -800,12 +800,13 @@ corners. With `code` `eave_height` it is about two walls of one building
 whose eaves are less than 1 cm apart in height (`value`, m): up to 5 mm they
 are calculated as level, beyond it the lower roof goes under the overhang of
 the higher, which can be many m² more. It goes when both walls have one
-`eave_height`, or eaves 1 cm or more apart. The same `code` tells two walls in
-line whose planes are within 5 mm of one height over their wall line, or less
-than 1 cm where both start or come in alike (`value` is that difference): which
-of them is higher there decides whether the steeper plane ends at the other,
-which then goes on over both walls, or a step stands between them. It goes when
-one of the two eaves is moved by 1 cm.
+`eave_height`, or eaves 1 cm or more apart. The same code is given where the
+roof of one wall reaches the eave line of the other within 5 mm of that
+eave's height (`value`), as a bay's front does at the house wall behind it:
+there a millimetre decides which of the two roofs goes on. Only on the height
+itself, to a thousandth of a millimetre, nothing is said, so type such heights
+with all their digits. It goes when an eave height, pitch or overhang of the two moves them
+apart, or makes them meet exactly.
 `dormer_beside_building` (`dormer`; `value` m along its front) is a
 warning of Tectora's own roof core: that much of the dormer's front lies
 beside its building, where no roof of the building is under it, so that

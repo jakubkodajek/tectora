@@ -4,8 +4,9 @@
 //! result is one roof again, under the walls as drawn.
 
 use tectora_roof::V2;
-use tectora_roof::predicates::{DRAWN_EPS, segment_distance};
+use tectora_roof::predicates::{DRAWN_EPS, on_the_lowest, segment_distance};
 
+use crate::check::{EAVE_HEIGHT, RoofWarning};
 use crate::geom::{Point2, perimeter, signed_area};
 use crate::model::{Project, RoofPart};
 use crate::planar::inside;
@@ -61,29 +62,22 @@ fn room(part: &RoofPart, walls: &[usize]) -> RoofPart {
 }
 
 /// Puts the eaves of the two `rooms` at the corner they share on one height
-/// where they are level as drawn, no more than `DRAWN_EPS` apart (`MODEL-002`):
-/// on the lowest of them, with every wall of the rooms that has such an eave.
+/// where they are level as drawn (`MODEL-002`): on the lowest of them, with every
+/// wall of the rooms that has such an eave.
 fn level(rooms: &mut [RoofPart; 2]) {
     // The walls of a room that meet at the corner are its first and last.
-    let mut eaves: Vec<(f64, usize)> = (rooms.iter().enumerate())
+    let eaves: Vec<(f64, usize)> = (rooms.iter().enumerate())
         .flat_map(|(k, r)| [r.edges.first(), r.edges.last()].map(|e| (k, e)))
         .filter_map(|(k, e)| Some((e.filter(|e| !e.is_gable())?.eave_height, k)))
         .collect();
-    eaves.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut from = 0;
-    while from < eaves.len() {
-        let lowest = eaves[from].0;
-        let near = |e: &&(f64, usize)| e.0 - lowest <= DRAWN_EPS;
-        let one = eaves[from..].iter().take_while(near).count();
-        let level = &eaves[from..from + one];
-        if level.iter().any(|e| e.1 != level[0].1) {
-            for e in rooms.iter_mut().flat_map(|r| &mut r.edges) {
-                if level.iter().any(|(z, _)| *z == e.eave_height) {
-                    e.eave_height = lowest;
-                }
-            }
+    let lowest = on_the_lowest(&eaves.iter().map(|e| e.0).collect::<Vec<_>>());
+    let of_both =
+        |z: f64| [0, 1].map(|k| (0..eaves.len()).any(|i| lowest[i] == z && eaves[i].1 == k));
+    for e in rooms.iter_mut().flat_map(|r| &mut r.edges) {
+        let at = eaves.iter().position(|(z, _)| *z == e.eave_height);
+        if let Some(i) = at.filter(|&i| of_both(lowest[i]) == [true; 2]) {
+            e.eave_height = lowest[i];
         }
-        from += one;
     }
 }
 
@@ -109,6 +103,48 @@ fn corner(part: &RoofPart, walls: &[usize]) -> Point2 {
     } else {
         Point2::new((p.x + q.x) / 2.0, (p.y + q.y) / 2.0)
     }
+}
+
+/// Whose eave a wall of a building of two rooms has.
+pub(crate) struct RoomEave {
+    second: bool,
+    /// The lowest eave of the building it is level with as drawn, as `level`
+    /// has them; `None` for a gable.
+    level: Option<f64>,
+}
+
+impl RoomEave {
+    /// The two walls are of two rooms and their eaves are apart: their
+    /// overhangs run through each other as those of two buildings do.
+    pub(crate) fn apart(&self, other: &RoomEave) -> bool {
+        self.second != other.second && (self.level.is_none() || self.level != other.level)
+    }
+}
+
+/// Of every wall of `part` its room and its eave there, where its outline is two
+/// rooms that meet at a corner.
+pub(crate) fn room_eaves(part: &RoofPart) -> Option<Vec<RoomEave>> {
+    let walls = tectora_roof::work::metered(crate::work::charge, || rooms_of(part))?;
+    let mut rooms = [room(part, &walls[0]), room(part, &walls[1])];
+    level(&mut rooms);
+    let eaves = (rooms.iter().flat_map(|r| &r.edges)).filter(|e| !e.is_gable());
+    let heights: Vec<f64> = eaves.map(|e| e.eave_height).collect();
+    let mut levels = on_the_lowest(&heights).into_iter();
+    let mut out: Vec<(usize, RoomEave)> = Vec::with_capacity(part.edges.len());
+    for (k, (walls, room)) in walls.iter().zip(&rooms).enumerate() {
+        out.extend(walls.iter().zip(&room.edges).map(|(&w, e)| {
+            let level = (!e.is_gable()).then(|| levels.next()).flatten();
+            (
+                w,
+                RoomEave {
+                    second: k == 1,
+                    level,
+                },
+            )
+        }));
+    }
+    out.sort_by_key(|(w, _)| *w);
+    Some(out.into_iter().map(|(_, eave)| eave).collect())
 }
 
 /// The two rooms of `part`, each its walls in drawing order from the corner
@@ -244,6 +280,10 @@ impl Rooms {
         for c in &mut geo.clad_faces {
             c.edge = wall(c.edge);
         }
+        // The eaves of the rooms are those of one building, which tells the ones
+        // near one height itself.
+        let eaves = |w: &RoofWarning| w.code.as_deref() == Some(EAVE_HEIGHT);
+        geo.warnings.retain(|w| !eaves(w));
         for e in geo.warnings.iter_mut().flat_map(|w| &mut w.edges) {
             *e = wall(*e);
         }

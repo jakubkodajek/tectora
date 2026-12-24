@@ -2,7 +2,9 @@
 //! edges woken there and the pockets the front leaves.
 
 use crate::predicates::POINT_EPS_X16;
-use crate::predicates::{HEIGHT_EPS, POINT_EPS, RATE_EPS, V2, meet, on_segment, same_point};
+use crate::predicates::{
+    HEIGHT_EPS, POINT_EPS, RATE_EPS, V2, height_above, meet, on_segment, same_height, same_point,
+};
 use crate::profile::Profile;
 
 use super::normalize::{clusters, round_each_other};
@@ -79,16 +81,14 @@ impl State {
                         continue;
                     }
                     let dt = (gap.max(0.0)) / -closing;
-                    if knot.is_some_and(|kz| z + dt > kz + HEIGHT_EPS) {
+                    if knot.is_some_and(|kz| height_above(z + dt, kz)) {
                         continue;
                     }
                     // A slot opened here parts from the step it touches.
                     let h = (i + n - 1) % n;
                     if dt <= HEIGHT_EPS
                         && self.fresh.iter().any(|&(s, y, at)| {
-                            (at - z).abs() <= HEIGHT_EPS
-                                && l[k].e == y
-                                && (l[i].e == s || l[h].e == s)
+                            same_height(at, z) && l[k].e == y && (l[i].e == s || l[h].e == s)
                         })
                     {
                         continue;
@@ -121,7 +121,7 @@ impl State {
                             continue;
                         }
                         let dt = (gap.max(0.0)) / -closing;
-                        if knot.is_some_and(|kz| z + dt > kz + HEIGHT_EPS) {
+                        if knot.is_some_and(|kz| height_above(z + dt, kz)) {
                             continue;
                         }
                         let q = p.p + *v * dt;
@@ -418,11 +418,8 @@ impl State {
                 // pass each other, and it does not come in there.
                 let within = |f: &Edge| {
                     let (a, b) = (self.edge(l[i].e), self.edge(before));
-                    let eave_here = |e: &Edge| {
-                        e.profile
-                            .first_knot()
-                            .is_some_and(|k| (k - z).abs() <= HEIGHT_EPS)
-                    };
+                    let eave_here =
+                        |e: &Edge| e.profile.first_knot().is_some_and(|k| same_height(k, z));
                     let here = |e: usize| {
                         eave_here(f) && eave_here(self.edge(e)) && came.iter().any(|&(c, _)| c == e)
                     };
@@ -440,7 +437,7 @@ impl State {
                 // in sloping at the corner the step leaves. While
                 // it stands upright it waits for the step.
                 let sloping = f.profile.slope_after(z) > 0.0
-                    && f.profile.first_knot().is_some_and(|k| k < z - HEIGHT_EPS);
+                    && f.profile.first_knot().is_some_and(|k| height_above(z, k));
                 (only.is_none_or(|e| e == w.edge)
                     && (w.with.is_none() || (reached && sloping))
                     && w.before == before
@@ -529,7 +526,7 @@ impl State {
         // takes its place, and the edge in line needs no side of its own.
         // Not where that plane only comes out here, on its wall line.
         if ex.profile.slope_after(z) > 0.0
-            && ex.profile.first_knot().is_some_and(|k| k < z - HEIGHT_EPS)
+            && ex.profile.first_knot().is_some_and(|k| height_above(z, k))
             && (ex.n.dot(near) - ex.k(z)).abs() <= POINT_EPS
         {
             let w = self.waiting.remove(k);
@@ -584,6 +581,7 @@ impl State {
             stands: false,
             over: 0.0,
             came: 0.0,
+            holds: false,
         };
         self.out.edges.push(step);
         let s2 = self.out.edges.len() - 1;
