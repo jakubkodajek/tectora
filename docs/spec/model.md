@@ -3224,6 +3224,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_wrap_from_the_definition_lies_in_front_of_its_neighbours_run`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_strip_on_a_carried_stretch_shorter_than_drawn_is_not_roofed_from_the_definition`
 - Oracle: `crates/tectora-roof/tests/outside.rs::wraps_past_a_corner_from_the_definition_agree_with_the_oracle`
+- Oracle: `crates/tectora-roof/tests/outside.rs::planes_caught_up_behind_the_line_agree_with_the_oracle`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_valley_across_a_joint_of_a_run_from_the_definition_is_kept_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_eave_that_ends_on_the_gable_beside_it_is_no_breach`
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_band_goes_on_over_a_wing_of_another_pitch_as_far_as_its_plane_stands_behind_it`

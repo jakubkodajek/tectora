@@ -5892,3 +5892,86 @@ fn an_eave_that_ends_on_the_gable_beside_it_is_no_breach() {
         report.finish("an eave that ends on the gable beside it");
     }
 }
+
+/// `MODEL-017`, "Where a wall in line with it catches its plane up" and "Nor does it
+/// go on beyond the eave line of a plane that goes on from it": roofs whose figures
+/// are by hand (`tests/pitches_apart.rs`; math review own-core-94), point by point.
+/// Read from the drawn walls, the plane that comes round the corner goes no farther
+/// behind its line than it is roof just inside, the one that caught it up goes on
+/// from there, and no band hangs beside a plane that would be the lower past its own
+/// eave. Until then the oracle had these four off over 0.525, 1.1975, 1.5225 and
+/// 0.0625 m² of plan.
+#[test]
+fn planes_caught_up_behind_the_line_agree_with_the_oracle() {
+    type Row<'a> = ((f64, f64), f64, &'a [(f64, f64)]);
+    let house: &[Row] = &[
+        ((0.0, 0.0), 0.0, &[(3.001, 20.0)]),
+        ((4.0, 0.0), 0.5, &[(2.6498962308951453, 35.0)]),
+        ((8.0, 0.0), 1.5, &[(2.2, 45.0)]),
+        ((8.0, 5.0), 0.3, &[(3.4, 45.0)]),
+        ((0.0, 5.0), 0.3, &[(3.4, 45.0)]),
+    ];
+    let mixed_2308: &[Row] = &[
+        ((0.0, 0.0), 1.5, &[(4.0, 60.0)]),
+        ((8.0, 0.0), 0.5, &[]),
+        ((8.0, 6.0), 0.0, &[(4.0, 30.0)]),
+        ((5.0, 6.0), 0.0, &[(3.0, 60.0)]),
+        ((0.0, 6.0), 2.5, &[(3.0, 30.0)]),
+        ((0.0, 4.0), 0.01, &[(3.5, 60.0)]),
+    ];
+    let mixed_2116: &[Row] = &[
+        ((0.0, 0.0), 1.0, &[(3.0, 30.0)]),
+        ((1.0, 0.0), 0.0, &[(3.505, 45.0)]),
+        ((6.0, 0.0), 1.5, &[(3.0, 60.0)]),
+        ((6.0, 6.0), 0.0, &[(3.006, 45.0)]),
+        ((0.0, 6.0), 0.8, &[(3.5, 30.0), (4.3, 60.0)]),
+    ];
+    let raised_4810: &[Row] = &[
+        ((0.0, 0.0), 0.5, &[(3.0, 30.0)]),
+        ((8.0, 0.0), 1.0, &[(3.5, 60.0)]),
+        ((8.0, 0.5), 0.5, &[(3.001, 45.0), (4.201, 60.0)]),
+        ((8.4, 0.5), 0.8, &[(6.5, 45.0), (7.3, 30.0)]),
+        ((8.4, 2.5), 0.0, &[(3.006, 30.0)]),
+        ((8.0, 2.5), 0.5, &[(3.506, 60.0)]),
+        ((8.0, 3.5), 0.8, &[(3.0, 45.0)]),
+        ((8.0, 8.0), 0.5, &[(3.501, 60.0)]),
+        ((0.0, 8.0), 0.8, &[(3.505, 45.0)]),
+    ];
+    for (name, of) in [
+        ("house 8 x 5", house),
+        ("2/21/2308", mixed_2308),
+        ("3/22/2116", mixed_2116),
+        ("P/3/22/4810", raised_4810),
+    ] {
+        let pts: Vec<_> = of.iter().map(|w| w.0).collect();
+        let defs: Vec<_> = (of.iter())
+            .map(|&(_, over, profile)| match profile {
+                [] => (gable(), over),
+                [(z, pitch), breaks @ ..] => (broken(*pitch, *z, breaks), over),
+            })
+            .collect();
+        let drawn = walls(&pts, &defs);
+        let mirror = |w: &tectora_roof::Wall| {
+            let mut x = w.clone();
+            x.a = tectora_roof::V2::new(-w.b.x, w.b.y);
+            x.b = tectora_roof::V2::new(-w.a.x, w.a.y);
+            x
+        };
+        let mirrored: Vec<_> = drawn.iter().rev().map(mirror).collect();
+        for input in [drawn, mirrored] {
+            let r = tectora_roof::roof(&input).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+            let ws = outside::walls(&input);
+            let behind = |i: usize, x: (f64, f64)| {
+                let z = ws[i].z(x);
+                (outside::built_layers(&r, x).iter()).any(|k| (k - z).abs() < 1e-4)
+            };
+            let diff = outside::differences(&input, &r, &behind, 0.05, 1e-4);
+            assert!(
+                diff.is_empty(),
+                "{name}: {} grid points differ, first {:?}",
+                diff.len(),
+                &diff[..diff.len().min(4)]
+            );
+        }
+    }
+}
