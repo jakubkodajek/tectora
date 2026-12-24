@@ -305,7 +305,7 @@ pub fn check_windows(project: &Project) -> Result<(), OversizeWindow> {
     }
     let mut bare = project.clone();
     bare.windows.clear();
-    let mut geos = crate::calc::generate_to_edit(&bare);
+    let mut geos = crate::calc::generate_project(&bare);
     for (index, w) in project.windows.iter().enumerate() {
         let Some((g, k)) = crate::planar::window_face(&geos, w) else {
             continue;

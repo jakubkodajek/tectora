@@ -471,7 +471,6 @@ fn not_closed(part: Option<usize>) -> crate::result::CalcError {
         edges: Vec::new(),
         towers: Vec::new(),
         reason: None,
-        objects: Vec::new(),
     }
 }
 

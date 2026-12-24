@@ -18,8 +18,8 @@
 //! edge. A tower's shaft is not roof: an object within it is off the roof.
 //! A dormer is judged against the towers' shafts only (Jakub, 2026-11-30,
 //! audit r22 UX-2102): a new or moved dormer whose calculated roof runs
-//! into a shaft is refused; a job that has one already gives no roof until
-//! the two are apart (`INP-005`, owner decision 2026-12-24). The other way round, a new or moved
+//! into a shaft is refused; one the job already has keeps calculating with
+//! the `objects_overlap` warning. The other way round, a new or moved
 //! tower whose shaft would stand over a chimney, window, opening or dormer
 //! is refused (`tower_over_object`, owner decision 1 of audit r23). For
 //! the shafts only an overlap the job did not have, or a bigger one, is

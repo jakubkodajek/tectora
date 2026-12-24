@@ -1,6 +1,6 @@
 //! The edit rule of `INP-005`: no write puts a roof object in the place of
 //! another one. What claims a place, and when two claim the same one, is
-//! `crate::check::same_place`; the calculation asks it too.
+//! `crate::check::same_place`; the calculation warns by it.
 //!
 //! Only what the write adds is refused: a pair the job had already may stay,
 //! move with its building or come apart, but not grow, so a job that holds

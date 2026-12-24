@@ -318,7 +318,6 @@ impl<'a> Job<'a> {
                 parts: found.left_out.iter().filter_map(same).collect(),
                 edges: walls.clone(),
                 towers: Vec::new(),
-                objects: Vec::new(),
                 reason: Some(e.reason()),
             });
         }

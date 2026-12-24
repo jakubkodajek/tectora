@@ -1,4 +1,5 @@
-//! `INP-005`: two roof objects never claim the same place on the roof.
+//! `INP-005`: no edit puts two roof objects in one place; a job stored
+//! with such a pair is calculated and names the two.
 //!
 //! The house is 12 x 8 m with a gable roof of 40 degrees over the long
 //! walls, eaves at 3 m, no overhang. All objects stand on the south slope,
@@ -6,6 +7,7 @@
 //! rectangle written down by hand.
 
 use tectora_core::calc::{Engine, generate_project_with};
+use tectora_core::check::WarningKind;
 use tectora_core::commands::{self, RestoredObjects};
 use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
 use tectora_core::edit::onroof::misplaced;
@@ -13,7 +15,6 @@ use tectora_core::edit::transform::{ItemKind, ItemRef, PlanMap, transform_part};
 use tectora_core::edit::{check_object_write, plain_edge};
 use tectora_core::geom::Point2;
 use tectora_core::model::{Chimney, Project, RoofPart, RoofWindow};
-use tectora_core::result::CalcErrorKind;
 use tectora_core::tower::Tower;
 
 const KINDS: [ItemKind; 4] = [
@@ -102,21 +103,22 @@ fn on_each_other(before: Option<&Project>, after: &Project) -> bool {
     refusal(before, after).is_some_and(|e| e.starts_with("objects_overlap:"))
 }
 
-/// The two objects both engines refuse `p` for; `None` when they do not.
-fn calculation_refuses(p: &Project) -> Option<Vec<ItemRef>> {
+/// The two objects both engines name in the warning of the roof of `p`, which
+/// they give all the same; `None` without a warning.
+fn calculation_warns(p: &Project) -> Option<Vec<ItemRef>> {
     let of = |engine| {
         let geos = generate_project_with(p, engine);
         assert_eq!(geos.len(), p.parts.len());
-        let e = geos[0].error.clone()?;
-        if e.kind != CalcErrorKind::ObjectsOverlap {
-            return None;
-        }
-        assert!(geos.iter().all(|g| g.error.as_ref() == Some(&e)));
         assert!(
             geos.iter()
-                .all(|g| g.faces.is_empty() && g.lines.is_empty())
+                .all(|g| g.error.is_none() && !g.faces.is_empty())
         );
-        Some(e.objects)
+        let mut said = (geos.iter().flat_map(|g| &g.warnings))
+            .filter(|w| w.kind == WarningKind::ObjectsOverlap);
+        let w = said.next()?;
+        assert!(said.next().is_none());
+        assert_eq!(w.objects.len(), 2, "{w:?}");
+        Some(w.objects.clone())
     };
     let port = of(Engine::Port);
     assert_eq!(port, of(Engine::Own));
@@ -150,7 +152,7 @@ fn every_two_kinds_are_refused_in_either_order() {
                 // Half a metre each way.
                 assert!(why.contains("(0.250 m²)"), "{why}");
             }
-            let two = calculation_refuses(&after).expect("not calculated");
+            let two = calculation_warns(&after).expect("warned");
             assert_eq!(two.len(), 2);
             for it in [
                 ItemRef {
@@ -183,7 +185,7 @@ fn objects_that_touch_or_overlap_by_4_mm_pass_and_by_6_mm_do_not() {
                         refused,
                         "{first:?} {second:?} {into}: {why:?}"
                     );
-                    let calc = calculation_refuses(&after);
+                    let calc = calculation_warns(&after);
                     assert_eq!(calc.is_some(), refused, "{first:?} {second:?} {into}");
                 }
             }
@@ -320,39 +322,66 @@ fn undo_back_to_an_overlap_is_not_refused() {
     assert!(e.detail.starts_with("objects_overlap:"), "{e:?}");
 }
 
-/// A saved job with an overlap opens unchanged; its calculation answers with
-/// the error for each building and no figure is stored for it.
+/// A saved job with an overlap opens unchanged and is calculated, each object
+/// deducted whole; the building it is on names the two, and the result can be
+/// stored.
 #[test]
-fn a_saved_job_with_an_overlap_opens_and_is_not_calculated() {
+fn a_saved_job_with_an_overlap_is_calculated_with_a_warning_naming_both() {
     let mut job = house();
     let mut second = house().parts.remove(0);
     for e in &mut second.edges {
         e.start.x += 40.0;
     }
     job.parts.push(second);
+    // Left out of the calculation, and still counted in the numbers.
+    job.chimneys.push(block(9.0, 1.0, 0.0, 1.0));
     put(&mut job, ItemKind::Chimney, 4.0, 1.0);
     put(&mut job, ItemKind::Window, 4.5, 1.0);
     let text = serde_json::to_string(&job).unwrap();
     let opened: Project = serde_json::from_str(&text).unwrap();
     assert_eq!(opened, job);
     commands::check_input(&opened).expect("opens");
-    let v = commands::calc(&opened).expect("answers");
-    for part in v["parts"].as_array().unwrap() {
-        let e = &part["geometry"]["error"];
-        assert_eq!(e["kind"], "objects_overlap", "{v}");
-        assert_eq!(
-            e["objects"],
-            serde_json::json!([{ "kind": "chimney", "index": 0 }, { "kind": "window", "index": 0 }])
-        );
-    }
+    let v = commands::calc(&opened).expect("calculates");
+    let warnings = &v["parts"][0]["geometry"]["warnings"];
     assert_eq!(
-        commands::take_snapshot(&opened).unwrap_err().code,
-        "not_calculated"
+        *warnings,
+        serde_json::json!([{ "kind": "objects_overlap", "value": 1.0,
+            "objects": [{ "kind": "window", "index": 0 }, { "kind": "chimney", "index": 1 }] }])
     );
-    // A flat roof is no exception.
-    let mut flat = job.clone();
-    flat.flat_roof = true;
-    assert!(calculation_refuses(&flat).is_some());
+    assert!(
+        v["parts"][1]["geometry"]
+            .get("warnings")
+            .is_none_or(|w| w == &serde_json::json!([]))
+    );
+    // Two roofs of 12 x 8 m less a square metre each, on the slope: the
+    // standard calculation deducts both in full.
+    let area: f64 = (generate_project_with(&opened, Engine::Port).iter())
+        .flat_map(|g| &g.faces)
+        .map(|f| f.area)
+        .sum();
+    assert!(
+        (area - 190.0 / 40f64.to_radians().cos()).abs() < 0.01,
+        "{area}"
+    );
+    // A chimney with no size is no result to store: without it the overlap
+    // stays, and the result can be stored.
+    let mut opened = opened;
+    opened.chimneys.remove(0);
+    commands::take_snapshot(&opened).expect("stored");
+}
+
+/// Three on one spot: how many pairs, and the first of them by name.
+#[test]
+fn the_warning_counts_the_pairs_and_names_the_first() {
+    let mut p = house();
+    for x in [4.0, 4.2, 4.4] {
+        put(&mut p, ItemKind::Chimney, x, 1.0);
+    }
+    let geos = generate_project_with(&p, Engine::Port);
+    let w = &geos[0].warnings[0];
+    assert_eq!((w.kind, w.value), (WarningKind::ObjectsOverlap, 3.0));
+    let kind = ItemKind::Chimney;
+    assert_eq!(w.objects, [0, 1].map(|index| ItemRef { kind, index }));
 }
 
 /// The editor's question names both objects as data, the changed one first.
@@ -415,7 +444,7 @@ fn chimney_by_dormer(overhang: f64, c: Chimney) -> (bool, bool) {
             "{why}"
         );
     }
-    (why.is_some(), calculation_refuses(&after).is_some())
+    (why.is_some(), calculation_warns(&after).is_some())
 }
 
 /// An object of the house's roof may not reach into a dormer, but stands
@@ -461,22 +490,23 @@ fn an_object_on_the_dormers_own_roof_is_no_overlap() {
     let mut after = before.clone();
     after.windows.push(window(4.2, 1.05, 0.6, 0.45));
     assert_eq!(refusal(Some(&before), &after), None);
-    assert_eq!(calculation_refuses(&after), None);
+    assert_eq!(calculation_warns(&after), None);
     after.windows[0].x = 3.6;
     assert!(on_each_other(Some(&before), &after));
-    assert!(calculation_refuses(&after).is_some());
+    assert!(calculation_warns(&after).is_some());
     let inside = chimney_by_dormer(0.0, block(4.7, 1.1, 0.4, 0.4));
     assert_eq!(inside, (false, false));
 }
 
 /// A shaft takes the dormer's place whole or in part: no dormer carries it.
+/// A stored job that has one calculates (owner decision 2026-11-30).
 #[test]
-fn a_job_with_a_tower_in_a_dormer_is_not_calculated() {
+fn a_job_with_a_tower_in_a_dormer_is_warned() {
     let mut p = with_dormer(0.0);
     p.towers
         .push(Tower::pyramid(Point2::new(5.0, 1.6), 0.5, 12.0, 2.0));
     assert!(misplaced(None, &p).is_some());
-    let two = calculation_refuses(&p).expect("refused");
+    let two = calculation_warns(&p).expect("warned");
     assert_eq!(two[0].kind, ItemKind::Tower);
     assert_eq!(two[1].kind, ItemKind::Dormer);
 }
@@ -488,7 +518,11 @@ fn two_dormers_in_one_place_are_left_as_they_were() {
     let mut after = before.clone();
     after.dormers.push(before.dormers[0].clone());
     assert_eq!(refusal(Some(&before), &after), None);
-    assert_eq!(calculation_refuses(&after), None);
+    let kind = ItemKind::Dormer;
+    assert_eq!(
+        calculation_warns(&after),
+        Some([0, 1].map(|index| ItemRef { kind, index }).to_vec())
+    );
 }
 
 /// What is no input for the calculation claims no place.
@@ -502,9 +536,10 @@ fn objects_without_a_plan_claim_no_place() {
         corners: c.map(|(x, y)| Point2::new(x, y)).to_vec(),
         height: 9.0,
     });
+    assert_eq!(calculation_warns(&p), None);
     p.windows.push(window(40.0, 40.0, 1.0, 1.0));
     p.windows.push(window(40.0, 40.0, 1.0, 1.0));
-    assert_eq!(calculation_refuses(&p), None);
+    assert_eq!(tectora_core::edit::overlap::new_overlap(None, &p), None);
 }
 
 /// As many objects as a job takes, side by side in a field of 0.5 m steps:
@@ -531,9 +566,9 @@ fn hundreds_of_objects_are_judged_in_few_steps() {
     let mut stack = house();
     stack.chimneys = vec![block(4.0, 1.0, 1.0, 1.0); 500];
     let (r, steps) = tectora_core::work::bounded_by(tectora_core::work::LIMIT, || {
-        generate_project_with(&stack, Engine::Port)
+        tectora_core::edit::overlap::new_overlap(None, &stack)
     });
-    assert!(r.unwrap()[0].error.is_some());
+    assert!(r.unwrap().is_some());
     assert!(steps < 200_000, "{steps}");
     // The same stack stored: an edit beside it does not ask each pair.
     let mut edit = stack.clone();
@@ -555,7 +590,7 @@ fn a_stored_overlap_keeps_the_roof_edits_are_measured_on() {
         p.towers
             .push(Tower::pyramid(Point2::new(x, 6.0), 1.0, 12.0, 2.0));
     }
-    assert!(calculation_refuses(&p).is_some());
+    assert!(calculation_warns(&p).is_some());
     assert!(
         !tectora_core::edit::position::bare_roof(&p)[0]
             .faces
@@ -596,6 +631,6 @@ fn towers_are_judged_as_they_are_drawn() {
         }
         p
     };
-    assert_eq!(calculation_refuses(&two(1.0)), None);
-    assert!(calculation_refuses(&two(0.994)).is_some());
+    assert_eq!(calculation_warns(&two(1.0)), None);
+    assert!(calculation_warns(&two(0.994)).is_some());
 }

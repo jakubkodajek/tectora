@@ -2,8 +2,8 @@
 //!
 //! Chimneys, roof windows, openings and towers' shafts are judged by their
 //! plans, a dormer by the place it takes from the host roof. The edit rule
-//! (`crate::edit::overlap`) refuses what a write adds, the calculation
-//! ([`claimed_twice`]) refuses a job that holds such a pair. Every loop here
+//! (`crate::edit::overlap`) refuses what a write adds, the calculation says
+//! which pairs a stored job holds (`super::overlapping_objects`). Every loop here
 //! counts its steps (`INP-004`): the pairs are found by their boxes along x,
 //! and only a pair whose boxes meet is worked out.
 
@@ -189,14 +189,7 @@ impl<'a> Places<'a> {
         if item.kind == ItemKind::Tower {
             return Some(both);
         }
-        // A window is the dormer's when its middle lies on the dormer's
-        // roof, as `overlapping_objects` books it: it hangs from one face.
-        // Anything else has to lie there whole.
-        if item.kind == ItemKind::Window && holds_middle(&d.roof, &own) {
-            return None;
-        }
-        wide(&clip::difference(&own, &d.roof))?;
-        Some(both)
+        (!on_roof(item.kind, &own, &d.roof)).then_some(both)
     }
 
     /// The plan of `item` (no dormer); `None` for one the calculation does
@@ -255,7 +248,7 @@ impl<'a> Places<'a> {
         }
         let d = self.p.dormers.get(k).cloned();
         let faces = self.roof_of(d.iter().cloned().collect());
-        let roof = dormer_plan(&faces);
+        let roof = dormer_union(&faces);
         let bare = d.filter(|d| d.edges.iter().any(|e| e.overhang != 0.0));
         let cut = bare.map_or_else(
             || roof.clone(),
@@ -263,7 +256,7 @@ impl<'a> Places<'a> {
                 for e in &mut d.edges {
                     e.overhang = 0.0;
                 }
-                dormer_plan(&self.roof_of(vec![d]))
+                dormer_union(&self.roof_of(vec![d]))
             },
         );
         let place = Rc::new(DormerPlace { cut, roof });
@@ -278,7 +271,7 @@ fn is_dormer_face(f: &crate::result::RoofFace) -> bool {
 
 /// The plans of the dormers' faces in `geos`, and of the dormers themselves
 /// where the producer keeps them.
-fn dormer_plans(geos: &[RoofGeometry]) -> Vec<Vec<Point2>> {
+pub(super) fn dormer_plans(geos: &[RoofGeometry]) -> Vec<Vec<Point2>> {
     geos.iter()
         .flat_map(|g| {
             (g.faces.iter())
@@ -290,25 +283,38 @@ fn dormer_plans(geos: &[RoofGeometry]) -> Vec<Vec<Point2>> {
         .collect()
 }
 
-fn dormer_plan(geos: &[RoofGeometry]) -> MultiPolygon<f64> {
+pub(super) fn dormer_union(geos: &[RoofGeometry]) -> MultiPolygon<f64> {
     let parts = dormer_plans(geos);
     clip::union_all(parts.iter().map(|s| clip::one(to_geo(s))).collect())
 }
 
+/// Whether an object with the plan `own` belongs to the dormers whose roofs
+/// are `roof`: a window when its middle lies there, for it hangs from one
+/// face; anything else has to lie there whole.
+pub(super) fn on_roof(kind: ItemKind, own: &MultiPolygon<f64>, roof: &MultiPolygon<f64>) -> bool {
+    kind == ItemKind::Window && holds_middle(roof, own)
+        || wide(&clip::difference(own, roof)).is_none()
+}
+
 /// `m` where a circle `DRAWN_EPS` across fits into it, else `None`.
-fn wide(m: &MultiPolygon<f64>) -> Option<Shared> {
-    if m.0.is_empty() || clip::narrowed(m, DRAWN_EPS / 2.0).0.is_empty() {
+pub(super) fn wide(m: &MultiPolygon<f64>) -> Option<Shared> {
+    if m.0.is_empty() {
         return None;
     }
     let sides = (m.0.iter())
         .flat_map(|p| std::iter::once(p.exterior()).chain(p.interiors()))
         .flat_map(|r| r.lines());
-    Some(Shared {
+    let both = Shared {
         area: m.unsigned_area(),
         around: sides
             .map(|l| (l.end.x - l.start.x).hypot(l.end.y - l.start.y))
             .sum(),
-    })
+    };
+    // Every point of `m` lies within half that of its outline where no such
+    // circle fits, so its area is about half of this at most: no need to
+    // narrow it, which costs more than all the rest.
+    let surely = both.area > both.around * DRAWN_EPS;
+    (surely || !clip::narrowed(m, DRAWN_EPS / 2.0).0.is_empty()).then_some(both)
 }
 
 /// Whether `m` can meet dormer `d`: a dormer whose walls all run one way is
@@ -353,32 +359,29 @@ fn holds_middle(roof: &MultiPolygon<f64>, window: &MultiPolygon<f64>) -> bool {
     roof.contains(&geo::Point::new(mid.0, mid.1))
 }
 
-/// The first two objects of `p` that claim one place, without the dormers,
-/// whose place is known only from their roofs ([`in_a_dormer`]).
-pub(crate) fn claimed_twice(p: &Project, engine: Engine) -> Option<SamePlace> {
-    Places::new(p, engine).first(false, &|_, _| false, &|_, _, _| true)
-}
-
-/// The first object of `p` that reaches into the place of a dormer, on the
-/// calculated roofs `geos`: only where an object meets a dormer of the
-/// result in plan the dormers near it are worked out alone.
-pub(crate) fn in_a_dormer(p: &Project, geos: &[RoofGeometry], engine: Engine) -> Option<SamePlace> {
-    if p.dormers.is_empty() {
-        return None;
-    }
-    let places = Places::new(p, engine);
-    let objects = places.extents(false);
-    if objects.is_empty() {
-        return None;
-    }
-    let plans = dormer_plans(geos);
-    let dormers: Vec<Extent> = plans.iter().filter_map(|s| extent(s)).collect();
-    let met = objects.iter().any(|(_, e)| {
-        crate::work::tick(dormers.len());
-        dormers.iter().any(|d| meet(d, e))
-    });
-    if !met {
-        return None;
-    }
-    places.first(true, &|_, _| false, &|_, _, _| true)
+/// The dormer of `p` whose roof has the face or outline `s`: the nearest one
+/// whose front wall it lies behind.
+pub(super) fn dormer_of(p: &Project, s: &[Point2]) -> Option<usize> {
+    crate::work::tick(p.dormers.len());
+    let n = s.len().max(1) as f64;
+    let mid = s
+        .iter()
+        .fold((0.0, 0.0), |m, q| (m.0 + q.x / n, m.1 + q.y / n));
+    let away = |d: &Dormer| {
+        let start = d.edges.first()?.start;
+        let (run, len) = (
+            Point2::new(d.end.x - start.x, d.end.y - start.y),
+            start.distance(d.end),
+        );
+        let (x, y) = (mid.0 - start.x, mid.1 - start.y);
+        let along = (x * run.x + y * run.y) / len;
+        let back = (run.x * y - run.y * x) / len;
+        let beside = (-along).max(along - len).max(0.0);
+        let off = beside + (-back).max(0.0);
+        (len > 0.0 && off.is_finite()).then_some((off > DORMER_ASIDE, back.abs() + off))
+    };
+    (p.dormers.iter().enumerate())
+        .filter_map(|(k, d)| Some((k, away(d)?)))
+        .min_by(|a, b| a.1.0.cmp(&b.1.0).then(a.1.1.total_cmp(&b.1.1)))
+        .map(|(k, _)| k)
 }

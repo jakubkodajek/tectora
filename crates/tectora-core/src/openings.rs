@@ -1323,7 +1323,6 @@ mod tests {
             edges: Vec::new(),
             towers: Vec::new(),
             reason: None,
-            objects: Vec::new(),
         };
         let mut geos = vec![RoofGeometry {
             error: Some(error(CalcErrorKind::NonConvexOpening)),
@@ -1375,7 +1374,6 @@ mod tests {
                         edges: Vec::new(),
                         towers: Vec::new(),
                         reason: None,
-                        objects: Vec::new(),
                     }),
                     ..RoofGeometry::default()
                 }]
@@ -1415,7 +1413,6 @@ mod tests {
             edges: Vec::new(),
             towers: Vec::new(),
             reason: None,
-            objects: Vec::new(),
         };
         // The calculation fails while the culprit's shaft is cut.
         let calc = |q: &Project| -> Vec<RoofGeometry> {

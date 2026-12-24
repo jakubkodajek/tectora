@@ -97,7 +97,7 @@ Only the checks of hand-drawn faces have a budget of their own
 - Oracle: `crates/tectora-roof/src/join/tests.rs::lines_out_of_reach_in_x_are_not_compared`
 - Oracle: `crates/tectora-core/tests/app_commands.rs::every_own_core_calculation_is_charged_to_the_work_bound`
 
-### INP-005 Two roof objects never claim the same place on the roof
+### INP-005 No edit puts two roof objects in one place
 
 Chimneys, roof windows, roof openings and towers (their shafts) do not overlap
 in plan, whichever two they are, two of one kind too: a circle of 5 mm
@@ -119,20 +119,30 @@ it is one check for the editor, its saves and every MCP write. A job that has
 an overlap already opens as it is and stays editable: an object can be
 deleted, moved away or moved with its building (up to the rounding of the
 corners to millimetres), and Undo back to it is not refused. A copy of the
-building would make a second overlap and is refused. Such a job gives no roof:
-every building of it ends with the error `objects_overlap` naming both
-objects, by either engine, until one of them is moved or removed. A result
-stored in the job stays as it is. Plans that are no input for the calculation
-(an outline that crosses itself, no area, a window on no face of the roof)
-claim no place here; their own rules name them. In a job too complex to
-calculate the check is skipped at the edit as the other object rules are
-(`INP-004`).
+building would make a second overlap and is refused.
+
+The calculation refuses nothing for it: a stored job with an overlap is
+calculated by either engine as any other, each object deducted by the engine's
+own rule, with the warning `objects_overlap` on the building nearest to the
+pair (`check::overlapping_objects`; a flat roof has no such warning). It counts
+the pairs and names the first two objects as the refusal does. Warning and
+refusal use one definition (`check::same_place`); beyond it the warning keeps
+two dormers whose front walls lie on each other (`OPEN-009`), a dormer whose
+roof with its overhang meets a shaft (owner decision 2026-11-30), and windows
+off the roof on one spot, which no edit is refused for.
+
+Plans that are no input for the calculation (an outline that crosses itself,
+no area, a window on no face of the roof) claim no place at an edit; their own
+rules name them. In a job too complex to calculate the check is skipped at the
+edit as the other object rules are (`INP-004`).
 
 - Status: enforced
 - Kind: decision
 - Source: owner decision 2026-12-24
 - Oracle: `crates/tectora-core/tests/same_place.rs`
 - Oracle: `crates/tectora-mcp/src/tests/same_place.rs::placing_an_object_on_another_is_refused_and_saves_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/same_place.rs::a_saved_overlap_is_named_by_calc_and_can_be_moved_apart`
+- Oracle: `crates/tectora-core/tests/check_warning_cases.rs::objects_on_top_of_each_other_are_warned`
 
 ## DATA: job files and the library
 

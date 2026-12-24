@@ -204,7 +204,8 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
         ),
         WarningKind::NoRoofArea => "the roof of this building has no area (0.00 m2): a chimney or roof opening larger than the roof took all of it (cm typed as m), or every eave is at about 100 m, where the calculation closes the faces empty; check the chimneys, openings and eave heights".to_string(),
         WarningKind::ObjectsOverlap => format!(
-            "{:.0} pair(s) of objects on this roof lie on top of each other in plan (windows, chimneys, roof openings, dormers, tower shafts, also a dormer running into a shaft); each is still deducted and its lines counted in full. Usually one object was added twice: delete the duplicate; a dormer in a shaft: move it clear of the tower",
+            "{}{:.0} pair(s) of objects on this roof lie on top of each other in plan (windows, chimneys, roof openings, dormers, tower shafts, also a dormer running into a shaft); each is still deducted and its lines counted in full. Usually one object was added twice: delete the duplicate; a dormer in a shaft: move it clear of the tower",
+            two_named(&w.objects),
             w.value
         ),
         WarningKind::DormerAboveRoof => match w.dormer {
@@ -366,10 +367,29 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
     if !w.towers.is_empty() {
         v["towers"] = json!(w.towers);
     }
+    if !w.objects.is_empty() {
+        v["objects"] = json!(w.objects);
+    }
     if let Some(c) = &w.code {
         v["code"] = json!(c);
     }
     v
+}
+
+/// "roof window 0 lies on chimney 1 (0-based): " before the sentence that
+/// counts the pairs; nothing without a pair.
+fn two_named(objects: &[tectora_core::edit::transform::ItemRef]) -> String {
+    use tectora_core::edit::onroof::kind_name;
+    match objects {
+        [a, b] => format!(
+            "{} {} lies on {} {} (0-based): ",
+            kind_name(a.kind),
+            a.index,
+            kind_name(b.kind),
+            b.index
+        ),
+        _ => String::new(),
+    }
 }
 
 /// "tower 2 (0-based)" or "towers 0, 3 (0-based)".
@@ -483,9 +503,6 @@ pub fn calc_error_in(
         CalcErrorKind::NotCovered => {
             "the roof cannot be calculated; undo the last change or adjust the pitches, eave heights and overhangs"
         }
-        CalcErrorKind::ObjectsOverlap => {
-            "two roof objects claim the same place, so no roof is calculated; move or delete one of them"
-        }
     };
     let message = e.reason.map_or(message, not_covered);
     // The sentences add up: each says something the others do not
@@ -501,19 +518,6 @@ pub fn calc_error_in(
                 towers_named(&e.towers)
             );
         }
-    }
-    // Two objects in one place: which two (`INP-005`).
-    if let [item, over] = e.objects[..] {
-        v["objects"] = json!(e.objects);
-        let named = |it: tectora_core::edit::transform::ItemRef| {
-            let kind = tectora_core::edit::onroof::kind_name(it.kind);
-            format!("{kind} {}", it.index)
-        };
-        text = format!(
-            "{} and {} claim the same place on the roof, so no roof is calculated; move or delete one of them",
-            named(item),
-            named(over)
-        );
     }
     // The walls at fault.
     if e.reason.is_some() {

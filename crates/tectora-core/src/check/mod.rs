@@ -27,6 +27,7 @@ mod joins;
 mod manual;
 mod objects;
 mod outline;
+mod overlaps;
 pub(crate) mod planes;
 pub(crate) mod same_place;
 mod sound;
@@ -34,6 +35,7 @@ use joins::*;
 use manual::*;
 pub use objects::*;
 pub use outline::*;
+pub use overlaps::overlapping_objects;
 pub use planes::*;
 pub use sound::*;
 
@@ -164,10 +166,12 @@ pub enum WarningKind {
     /// (audit HUNTC-004), or the calculation closed every face empty
     /// (eaves at 100 m, its top level; audit MATHC-003). `value`: 0.
     NoRoofArea,
-    /// Windows, chimneys, openings or dormers lie on top of each other in
-    /// plan: each is deducted and its lines counted as if it were alone
+    /// Windows, chimneys, openings, towers or dormers lie on top of each
+    /// other in plan (`INP-005`: a job from before edits were refused for it,
+    /// or two dormers, `OPEN-009`): each is deducted and its lines counted as
+    /// if it were alone
     /// (audit MATH-003). Reported on the building nearest to them.
-    /// `value`: the number of overlapping pairs.
+    /// `value`: the number of overlapping pairs; `objects`: the first pair.
     ObjectsOverlap,
     /// A dormer's roof rises above the highest point of the roof it sits
     /// on: its pitch or eave height lets it miss the roof face before the
@@ -416,6 +420,11 @@ pub struct RoofWarning {
     /// ([`WarningKind::NoRoofArea`], audit ERR-005).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub towers: Vec<usize>,
+    /// The first two objects that claim one place
+    /// ([`WarningKind::ObjectsOverlap`], `INP-005`), as an edit's refusal
+    /// names them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub objects: Vec<crate::edit::transform::ItemRef>,
     /// The line code the finding is about ([`WarningKind::LineLengthNegative`]),
     /// or [`EAVE_HEIGHT`].
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -434,6 +443,7 @@ impl RoofWarning {
             face: None,
             other_face: None,
             towers: Vec::new(),
+            objects: Vec::new(),
             code: None,
         }
     }

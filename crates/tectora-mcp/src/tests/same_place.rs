@@ -104,7 +104,7 @@ fn a_tower_in_a_tower_is_refused_in_a_job_with_nothing_else() {
     assert!(e.starts_with("objects_overlap: tower 1"), "{e}");
 }
 
-/// A job saved with an overlap: read, not calculated by name, its stored
+/// A job saved with an overlap: calculated with both named, its stored
 /// result kept, and put right by moving one of the two.
 #[test]
 fn a_saved_overlap_is_named_by_calc_and_can_be_moved_apart() {
@@ -124,14 +124,18 @@ fn a_saved_overlap_is_named_by_calc_and_can_be_moved_apart() {
     s.store.save(Some(id.clone()), &p).unwrap();
 
     let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
-    let e = &r["parts"][0]["error"];
-    assert_eq!(e["kind"], "objects_overlap", "{r}");
+    assert!(r["parts"][0].get("error").is_none(), "{r}");
+    let w = &r["parts"][0]["warnings"][0];
+    assert_eq!(w["kind"], "objects_overlap", "{r}");
     assert_eq!(
-        e["objects"],
-        json!([{ "kind": "chimney", "index": 0 }, { "kind": "window", "index": 0 }])
+        w["objects"],
+        json!([{ "kind": "window", "index": 0 }, { "kind": "chimney", "index": 0 }])
     );
-    let text = e["message"].as_str().unwrap();
-    assert!(text.contains("chimney 0") && text.contains("roof window 0"));
+    let text = w["message"].as_str().unwrap();
+    assert!(
+        text.starts_with("roof window 0 lies on chimney 0 (0-based)"),
+        "{text}"
+    );
 
     let shift = |dx: f64| {
         json!({ "id": id, "op": "move", "dx": dx, "dy": 0, "summary": "apart",
@@ -147,7 +151,7 @@ fn a_saved_overlap_is_named_by_calc_and_can_be_moved_apart() {
     assert_eq!(s.store.load(&id).unwrap().result_snapshot, stored);
     s.call_tool("transform_items", &shift(3.0)).unwrap();
     let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
-    assert!(r["parts"][0].get("error").is_none(), "{r}");
+    assert!(r["parts"][0].get("warnings").is_none(), "{r}");
 }
 
 // The tests of this file once more with every calculation of their thread

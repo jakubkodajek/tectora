@@ -688,7 +688,7 @@ pub fn host_roof(project: &crate::Project) -> Vec<crate::result::RoofGeometry> {
     let mut rest = project.clone();
     rest.dormers.clear();
     // A roof the core cannot calculate gives no host, not a crash.
-    crate::model::guarded(|| crate::calc::generate_to_edit(&rest)).unwrap_or_default()
+    crate::model::guarded(|| crate::calc::generate_project(&rest)).unwrap_or_default()
 }
 
 /// [`host_slope`] on a calculated roof that leaves the dormer out.
