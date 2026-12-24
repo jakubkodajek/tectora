@@ -43,6 +43,8 @@ fn a_face_pinched_at_a_point_is_one_outline_from_every_strip_order() {
         point: false,
         stands: false,
         over: 0.0,
+        came: 0.0,
+        holds: false,
     };
     let want = 11.0 * 2f64.sqrt();
     let mut orders: Vec<Vec<usize>> = vec![vec![]];

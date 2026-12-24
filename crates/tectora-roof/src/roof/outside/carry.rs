@@ -158,14 +158,20 @@ pub(super) fn built_round(
     for (b, p) in by_faces.iter_mut().zip(&passed.walls) {
         *b |= p;
     }
-    let mut cs = cells(groups, &runs, &by_faces, &passed);
+    let mut cs = cells(groups, &runs, &by_faces, &passed, &|_, _| None);
+    let rounds = caught_up(groups, w, &cs)?;
+    if !rounds.is_empty() {
+        let ends = |i, t| ends_at(&rounds, i, t);
+        cs = cells(groups, &runs, &by_faces, &passed, &ends);
+    }
+    let caught = go_on_round(groups, &runs, &rounds, &mut cs);
     cs.extend(gables);
     cs.extend(passed.cells);
     let over = match closes_or_touches(groups) {
         true => over_walls_roof(groups, w, &mut cs)?,
         false => Vec::new(),
     };
-    let bands = carry_cells(groups, w, &runs, &passed.walls, &mut cs, doubt)?;
+    let bands = carry_cells(groups, w, &runs, (&passed.walls, &caught), &mut cs, doubt)?;
     cs.extend(bands);
     cs.extend(over);
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
@@ -177,14 +183,13 @@ pub(super) fn built_round(
     }
     // The carried bands, each part once where bands of one plane as drawn
     // are carried over it from both sides.
-    let mut carried_out: Vec<(Piece, f64)> = Vec::new();
-    for (c, ps) in cs.iter().zip(e.iter_mut()) {
-        if c.kind != Kind::Carry {
-            continue;
-        }
-        for p in std::mem::take(ps) {
+    let mut carried_out: Vec<(usize, (Piece, f64))> = Vec::new();
+    let order = lower_first(groups, &cs);
+    for &i in order.iter().filter(|&&i| cs[i].kind == Kind::Carry) {
+        let c = &cs[i];
+        for p in std::mem::take(&mut e[i]) {
             let mut rest = vec![p];
-            for ((_, _, _, plane, q), _) in &carried_out {
+            for (_, ((_, _, _, plane, q), _)) in &carried_out {
                 if one_as_drawn(plane, &c.plane) {
                     crate::work::tick(rest.len());
                     rest = rest.iter().flat_map(|r| cut_out(r, q)).collect();
@@ -192,19 +197,43 @@ pub(super) fn built_round(
             }
             for r in rest {
                 if area(&r) > POINT_EPS_SQ {
-                    carried_out.push(((c.g, c.seg, c.slope, c.plane, r), c.over_e));
+                    carried_out.push((i, ((c.g, c.seg, c.slope, c.plane, r), c.over_e)));
                 }
             }
         }
     }
-    Ok((once_per_plane(&cs, e), carried_out))
+    // In the order of the walls again.
+    carried_out.sort_by_key(|x| x.0);
+    let carried_out = carried_out.into_iter().map(|x| x.1).collect();
+    Ok((once_per_plane(&cs, &order, e), carried_out))
+}
+
+/// The cells of `cs`, those of the lower planes first by their heights over the
+/// middle of the walls' corners: which of two planes a few millimetres apart
+/// comes first is then the same on the mirrored plan. Of one plane, the heights
+/// compared to `POINT_EPS`, first those in the overhang of the lower eave: where two
+/// bands of it lie over a roof, that yields to it if it yields to either (rule 1);
+/// others keep their place.
+fn lower_first(groups: &[Group], cs: &[Cell]) -> Vec<usize> {
+    crate::work::tick(groups.len() + cs.len());
+    let sum = (groups.iter()).fold(V2::new(0.0, 0.0), |m, g| m + g.a);
+    let middle = sum * (1.0 / groups.len().max(1) as f64);
+    let height: Vec<f64> = (cs.iter())
+        .map(|c| (c.plane.at(middle) / POINT_EPS).round())
+        .collect();
+    let mut order: Vec<usize> = (0..cs.len()).collect();
+    order.sort_by(|&a, &b| {
+        (height[a].total_cmp(&height[b])).then(cs[a].over_e.total_cmp(&cs[b].over_e))
+    });
+    order
 }
 
 /// The kept pieces, where pieces of planes that are one as drawn lie over
 /// each other, as one surface (`MODEL-017` rule 1, `MODEL-013`): a piece
 /// keeps only what no piece before it of that plane has, Fronts before
-/// Corner zones before Wraps.
-pub(super) fn once_per_plane(cs: &[Cell], e: Vec<Vec<Poly>>) -> Vec<Piece> {
+/// Corner zones before Wraps, and of two of a kind the one that comes first in
+/// `order`. In the order of their walls.
+fn once_per_plane(cs: &[Cell], order: &[usize], e: Vec<Vec<Poly>>) -> Vec<Piece> {
     let rank = |k: Kind| match k {
         Kind::Front => 0,
         Kind::Corner => 1,
@@ -212,15 +241,15 @@ pub(super) fn once_per_plane(cs: &[Cell], e: Vec<Vec<Poly>>) -> Vec<Piece> {
         Kind::Wrap(_) | Kind::Pass => 3,
         Kind::Carry => 4,
     };
-    let mut order: Vec<usize> = (0..cs.len()).collect();
-    order.sort_by_key(|&i| (rank(cs[i].kind), cs[i].g, i));
+    let mut order = order.to_vec();
+    order.sort_by_key(|&i| rank(cs[i].kind));
     let mut e: Vec<Option<Vec<Poly>>> = e.into_iter().map(Some).collect();
-    let mut out: Vec<Piece> = Vec::new();
+    let mut out: Vec<(usize, Piece)> = Vec::new();
     for i in order {
         let c = &cs[i];
         for p in e[i].take().unwrap_or_default() {
             let mut rest = vec![p];
-            for (g, _, _, plane, q) in &out {
+            for (_, (g, _, _, plane, q)) in &out {
                 if *g == c.g || !one_as_drawn(plane, &c.plane) {
                     continue;
                 }
@@ -232,12 +261,13 @@ pub(super) fn once_per_plane(cs: &[Cell], e: Vec<Vec<Poly>>) -> Vec<Piece> {
             }
             for r in rest {
                 if area(&r) > POINT_EPS_SQ {
-                    out.push((c.g, c.seg, c.slope, c.plane, r));
+                    out.push((i, (c.g, c.seg, c.slope, c.plane, r)));
                 }
             }
         }
     }
-    out
+    out.sort_by_key(|&(i, _)| (rank(cs[i].kind), cs[i].g, i));
+    out.into_iter().map(|x| x.1).collect()
 }
 
 /// The faces of the walls' roof as convex pieces: plane, plan and the eave

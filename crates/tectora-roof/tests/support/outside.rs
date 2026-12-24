@@ -19,6 +19,14 @@
 //! In front of an eave wall whose own plane is no roof (`above_roof`) lie the
 //! planes that pass along it, each in front of its own stretch of its line
 //! (`MODEL-017`, OPEN-008).
+//!
+//! Open: it is wrong on ties (math review own-core-96). It looks 2 mm inside the
+//! wall line, so in front of a wall whose plane ends on that line, or less than
+//! 2 mm behind it, it wants no roof at all. Three roofs whose figures are by hand
+//! differ from it there: mixed roof 3/21/323 (150.930823 m2 in `MODEL-008`; 435 points
+//! of its lattice), the `12 x 8` house with 25 and 40 degrees at one height on the
+//! wall line (142.614633 m2, 295 points), and that house with 55 degrees caught up
+//! 1.7 mm behind the line (296 points). A count of points off says nothing there.
 #![allow(dead_code)]
 
 use tectora_roof::{Roof, Wall};
@@ -431,6 +439,133 @@ fn above_roof(
         })
 }
 
+/// A plane caught up behind the line of the neighbour round an outside corner by
+/// that of a wall in line with it (`MODEL-008`): in front of the wall `t` the plane
+/// of the wall `i` is a Wrap only as far behind its own line as it is the walls'
+/// roof just inside the line of `t`; from there on the planes that are roof there
+/// go on in its place, `later` (`MODEL-017`, decided 2026-12-24).
+struct CaughtUp {
+    i: usize,
+    t: usize,
+    /// How far behind the line of `i` each begins, and its wall.
+    later: Vec<(f64, usize)>,
+}
+
+/// Those of every wall, followed from the corner along the lines of the
+/// neighbours: planes that look the way of `i`, each level with the one before it
+/// where they meet and the lower beyond.
+fn caught_up(ws: &[W], behind: &dyn Fn(usize, (f64, f64)) -> bool) -> Vec<CaughtUp> {
+    let n = ws.len();
+    let mut out = Vec::new();
+    for (i, end) in (0..n).flat_map(|i| [(i, 0), (i, 1)]) {
+        for (t, _) in wrapped(ws, i, end) {
+            let (w, o) = (&ws[i], &ws[t]);
+            if w.gable || o.gable || o.half || o.v <= 0.0 {
+                continue;
+            }
+            // Along the line of `t` from the corner on.
+            let along = |x: f64| if end == 1 { x } else { o.len - x };
+            let at = |x: f64| (o.a.0 + o.u.0 * along(x), o.a.1 + o.u.1 * along(x));
+            // The walls' roof just inside there. Where planes at several heights are
+            // named (a caller that says of every wall that it carries its plane), it
+            // is not known, and nothing is followed.
+            let plane = |x: f64| {
+                let q = (at(x).0 - o.n.0 * 2e-3, at(x).1 - o.n.1 * 2e-3);
+                let (lo, hi) = (0..n)
+                    .filter(|&j| !ws[j].gable && behind(j, q))
+                    .map(|j| ws[j].z(q))
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| {
+                        (lo.min(z), hi.max(z))
+                    });
+                (hi - lo < 1e-3).then(|| just_inside(ws, behind, t, along(x)))?
+            };
+            let same_way = |j: usize| ws[j].n.0 * w.n.0 + ws[j].n.1 * w.n.1 > 0.999999;
+            if !(0..n).any(|j| !ws[j].gable && same_way(j) && !one_plane(w, &ws[j])) {
+                continue;
+            }
+            let mut later: Vec<(f64, usize)> = Vec::new();
+            let mut last: Option<(f64, usize)> = None;
+            for k in 0..(o.len / 0.01).ceil() as usize {
+                let x = 0.005 + 0.01 * k as f64;
+                // A sample on a line of the roof has no plane of its own.
+                let Some(j) = plane(x).filter(|_| x < o.len) else {
+                    continue;
+                };
+                if !same_way(j) {
+                    break;
+                }
+                let mut from = 0.0;
+                if let Some((y, l)) = last {
+                    if l == j || one_plane(&ws[l], &ws[j]) {
+                        last = Some((x, l));
+                        continue;
+                    }
+                    let (mut lo, mut hi) = (y, x);
+                    for _ in 0..40 {
+                        let mid = 0.5 * (lo + hi);
+                        if plane(mid) == Some(j) {
+                            hi = mid
+                        } else {
+                            lo = mid
+                        }
+                    }
+                    from = hi;
+                    let (p, q) = (at(from), at(x));
+                    if (ws[l].z(p) - ws[j].z(p)).abs() > 1e-4 || ws[l].z(q) < ws[j].z(q) {
+                        break;
+                    }
+                }
+                last = Some((x, j));
+                if later.is_empty() && (j == i || one_plane(w, &ws[j])) {
+                    continue;
+                }
+                later.push((w.d(at(from)), j));
+            }
+            if !later.is_empty() {
+                out.push(CaughtUp { i, t, later });
+            }
+        }
+    }
+    out
+}
+
+/// In front of a wall whose neighbour's plane was caught up before p (`rounds`): the
+/// wall and the planes that lie there, the lowest of those that come round its
+/// corners below its own (each with whether it is one that goes on in a Wrap's
+/// place), or its own if there is none.
+fn round_caught_up(
+    ws: &[W],
+    rounds: &[CaughtUp],
+    p: (f64, f64),
+) -> Option<(usize, Vec<(usize, bool)>)> {
+    let t = (rounds.iter())
+        .find(|r| {
+            let o = &ws[r.t];
+            (0.0..=o.len).contains(&o.s(p))
+                && (-o.v..=0.0).contains(&o.d(p))
+                && ws[r.i].d(p) >= r.later[0].0
+        })?
+        .t;
+    let mut there: Vec<(usize, bool)> = Vec::new();
+    for m in 0..ws.len() {
+        let caught = (rounds.iter())
+            .filter(|r| (r.i, r.t) == (m, t))
+            .flat_map(|r| r.later.iter().rev())
+            .find(|x| ws[m].d(p) >= x.0);
+        match caught {
+            Some(&(_, j)) => there.push((j, true)),
+            None if zone(ws, m, p) == Some(Zone::Wrap(t)) => there.push((m, false)),
+            None => {}
+        }
+    }
+    there.retain(|x| ws[x.0].z(p) < ws[t].z(p) - TZ);
+    let low = (there.iter())
+        .map(|x| ws[x.0].z(p))
+        .fold(f64::INFINITY, f64::min);
+    there.retain(|x| ws[x.0].z(p) <= low + TZ);
+    Some((t, there))
+}
+
 /// Whether wall g stands in the band of wall i past the end `end` of i: part
 /// of g lies more than `DRAWN_EPS` in front of i's wall line and more than
 /// that behind i's eave line.
@@ -622,7 +757,10 @@ fn beside_in_front(
         let over = x.planes.iter().chain(&round).fold(x.i, |o, &j| {
             if ws[j].z(p) < ws[o].z(p) - TZ { j } else { o }
         });
-        (over != x.i && Some(over) != round).then_some((over, x.i, x.end))
+        // Past its eave line a plane is no roof, nor is one that goes on beside it
+        // where it would be the lower (`MODEL-017`, decided 2026-12-24).
+        let reaches = ws[over].d(p) >= -ws[over].v - TZ;
+        (over != x.i && Some(over) != round && reaches).then_some((over, x.i, x.end))
     })
 }
 
@@ -713,6 +851,11 @@ fn carried(
                 .fold(if high[i] { stretch.planes[0] } else { i }, |o, j| {
                     if ws[j].z(p) < ws[o].z(p) - TZ { j } else { o }
                 });
+            // Past its eave line a plane is no roof, nor is one that goes on
+            // beside it where it would be the lower (`MODEL-017`).
+            if ws[over].d(p) < -ws[over].v - TZ {
+                continue;
+            }
             let lies = pieces.iter().any(
                 |&Piece {
                      j,
@@ -1077,6 +1220,7 @@ pub fn grid_layers_on(
         .map(|i| above_roof(&ws, &pts, behind, &grp, i))
         .collect();
     let stretches = stretches_behind(&ws, &pts, &high, behind);
+    let rounds = caught_up(&ws, behind);
     // The plane that goes on over the strip of the wall i at `s` along it.
     let passing =
         |i: usize, s: f64| just_inside(&ws, behind, i, s).filter(|&j| passes(&ws, j, i, s));
@@ -1115,13 +1259,27 @@ pub fn grid_layers_on(
                     None => true,
                 })
                 .collect();
-            let over_high: Vec<(usize, usize)> = (0..n)
+            let mut over_high: Vec<(usize, usize)> = (0..n)
                 .filter(|&i| high[i] && (-ws[i].v..=0.0).contains(&ws[i].d(p)))
                 .filter(|&i| (0.0..=ws[i].len).contains(&ws[i].s(p)))
                 .filter_map(|i| Some((passing(i, ws[i].s(p))?, i)))
                 .filter(|x| !here.contains(&x.0))
                 .collect();
             here.extend(over_high.iter().map(|x| x.0));
+            // Where a plane that comes round a corner was caught up the one that
+            // caught it up, joined to its face across the wall line there.
+            if let Some((t, there)) = round_caught_up(&ws, &rounds, p).filter(|x| !high[x.0]) {
+                here.retain(|&j| j != t && zone(&ws, j, p) != Some(Zone::Wrap(t)));
+                if there.is_empty() {
+                    here.push(t);
+                }
+                for (j, goes_on) in there {
+                    if !here.contains(&j) {
+                        here.push(j);
+                        over_high.extend(goes_on.then_some((j, t)));
+                    }
+                }
+            }
             // In front of a gable: the face of the walls' roof on its wall
             // line, continued between the continued lines bounding it.
             // A half-hip that is on its wall line nowhere lies there where

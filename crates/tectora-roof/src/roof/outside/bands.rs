@@ -10,7 +10,7 @@ use super::*;
 #[derive(Clone, Copy)]
 struct Side {
     planes: [(Plane, usize); 2],
-    /// Whether the wall's own plane is one of them, longer than `DRAWN_EPS`.
+    /// Whether the wall's own plane is one of them, however short.
     own: bool,
     lo: f64,
     hi: f64,
@@ -38,7 +38,8 @@ struct End<'a> {
     frames: &'a [Frame],
     bs: &'a [Vec<Band>],
     /// The walls whose planes lie over the band in front of its wall: its
-    /// own and the neighbour's round its other end; none where the wall's own
+    /// own, the neighbour's round its other end and those that caught that one
+    /// up (`go_on_round`); none where the wall's own
     /// plane is no roof.
     over: Vec<usize>,
     /// Whether the wall's own plane is no roof (`passed_walls`): its band is
@@ -134,7 +135,7 @@ pub(super) fn carry_cells(
     groups: &[Group],
     w: &Roof,
     runs: &[usize],
-    passed: &[bool],
+    (passed, caught): (&[bool], &[Vec<usize>]),
     outside: &mut [Cell],
     doubt: Doubt,
 ) -> Result<Vec<Cell>, RoofError> {
@@ -159,6 +160,7 @@ pub(super) fn carry_cells(
             over.push(i);
             over.extend(convex(&groups[h], g).then_some(h));
             over.extend((convex(g, &groups[k]) && k != h).then_some(k));
+            over.extend(&caught[i]);
         }
         for at_end in [false, true] {
             if (at_end && convex(g, &groups[k])) || (!at_end && convex(&groups[h], g)) {
@@ -191,6 +193,16 @@ pub(super) fn carry_cells(
                 let mut before: Vec<Poly> = Vec::new();
                 if !end.passed && !end.over.contains(&o) {
                     before.extend(base.iter().map(|x| end.before(x)));
+                    // A run of planes that goes on past both ends is there
+                    // once in front of the wall.
+                    for (_, _, there) in
+                        (in_front.iter()).filter(|x| x.0 == i && one_as_drawn(&x.1, &band.plane))
+                    {
+                        for t in there {
+                            crate::work::tick(before.len());
+                            before = before.iter().flat_map(|x| cut_out(x, t)).collect();
+                        }
+                    }
                     before.retain(|x| area(x) > POINT_EPS_SQ);
                 }
                 let mut base: Vec<Poly> = base.iter().map(|x| end.beyond(x)).collect();
@@ -291,7 +303,8 @@ fn under_band<'a>(
 
 /// The band's surface over each of `behind`, from the wall line to the eave
 /// line: per plane its wall, its segment and where it is the roof, the
-/// lowest of the planes there.
+/// lowest of the planes there. Beyond the eave of a plane that goes on from the
+/// band's behind the wall line nothing higher than that plane goes on.
 fn surfaces(end: &End<'_>, behind: &[Stretch]) -> Vec<(usize, Band, Vec<Poly>)> {
     let mut out: Vec<(usize, Band, Vec<Poly>)> = Vec::new();
     for b in behind {
@@ -305,7 +318,13 @@ fn surfaces(end: &End<'_>, behind: &[Stretch]) -> Vec<(usize, Band, Vec<Poly>)> 
                 }
                 for &q in walls.iter().filter(|&&q| q != o) {
                     for other in &end.bs[q] {
-                        let within = in_band(&end.frames[q], other, &past);
+                        // Below the eave of a plane beside, too: it is no roof there,
+                        // and a higher one beyond it would hang in the air.
+                        let mut other = *other;
+                        if b.beside.contains(&q) && other.seg == 1 {
+                            other.lo = f64::NEG_INFINITY;
+                        }
+                        let within = in_band(&end.frames[q], &other, &past);
                         if within.is_empty() {
                             continue;
                         }
@@ -445,10 +464,10 @@ fn side_on_line(f: &Frame, t: &Poly) -> Option<(V2, V2)> {
 }
 
 /// The stretches of the wall line that reach past `end` just inside which the
-/// walls' roof `below` has one of the planes over the band, each longer than
-/// `DRAWN_EPS`, with those adjoining them there whose plane goes on from the
-/// band's in a hip: what stands behind the band carried there, and so how
-/// wide it is (`MODEL-017`). Of the `sides` on that line.
+/// walls' roof `below` has one of the planes over the band, however short, with
+/// those adjoining them there whose plane goes on from the band's in a hip:
+/// what stands behind the band carried there, and so how wide it is
+/// (`MODEL-017`). Of the `sides` on that line.
 fn stretches(
     end: &End<'_>,
     w: &Roof,
@@ -462,7 +481,7 @@ fn stretches(
             let (plane, _, _, label) = &below[x.piece];
             Side {
                 planes: [(*plane, *label); 2],
-                own: x.hi - x.lo > DRAWN_EPS
+                own: x.hi - x.lo > POINT_EPS_X16
                     && end.bs[end.i].iter().any(|b| one_as_drawn(plane, &b.plane)),
                 lo: x.lo,
                 hi: x.hi,
@@ -486,13 +505,13 @@ fn stretches(
             _ => faces.push(x),
         }
     }
-    faces.retain(|x| x.hi - x.lo > DRAWN_EPS);
+    faces.retain(|x| x.hi - x.lo > POINT_EPS_X16);
     let mut out: Vec<Stretch> = Vec::new();
     // Along the wall itself only from the wall's own plane, or where that is
     // no roof from a plane that passes along the wall behind it.
     let starts = |x: &Side| match end.passed {
         true => passes(f, &x.planes[0].0) && x.hi.min(0.0) - x.lo > DRAWN_EPS,
-        false => end.of_band(&x.planes[0].0) && (x.own || x.hi - x.lo.max(0.0) > DRAWN_EPS),
+        false => end.of_band(&x.planes[0].0) && (x.own || x.hi - x.lo.max(0.0) > POINT_EPS_X16),
     };
     for k in (0..faces.len()).filter(|&k| starts(&faces[k])) {
         // A stretch the one before it goes on to is part of it.
@@ -509,15 +528,19 @@ fn stretches(
             valley: false,
         };
         let mut j = k;
-        while j > 0 && faces[j].lo > 0.0 && go_on(end, w, below, &faces, (j, j - 1), &mut run) {
+        while j > 0 && go_on(end, w, below, &faces, (j, j - 1), &mut run) {
             j -= 1;
         }
         let mut j = k;
         while j + 1 < faces.len() && go_on(end, w, below, &faces, (j, j + 1), &mut run) {
             j += 1;
         }
-        // One that ends before the wall does is the wall's Front's.
-        if run.hi > DRAWN_EPS || run.valley {
+        // One that ends before the wall does is the wall's Front's. Of what
+        // reaches past the end by less than the lines' and the pieces' own
+        // probes beside a line (`BESIDE_EPS_X4`) a part would be kept, another
+        // on the mirrored plan (h/2026/4905: 0.22 mm of an eave of 4.60 that
+        // comes to 5.05 there, 2.5e-8 m²).
+        if run.hi > BESIDE_EPS_X4 || run.valley {
             out.push(run);
         }
     }

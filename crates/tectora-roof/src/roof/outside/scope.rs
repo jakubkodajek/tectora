@@ -7,26 +7,24 @@ use std::collections::HashSet;
 /// Whether the roof is built from the definition (`MODEL-017`,
 /// scope): every wall an eave wall with length whose profile
 /// rises, no priority, more than one eave height, no overhang near a wall
-/// or a facing strip, and at every inside corner and joint in line one
-/// pitch, with eaves apart by more than `DRAWN_EPS` or planes level over
-/// the corner.
+/// or a facing strip, and at every inside corner and joint in line eaves
+/// apart by more than `DRAWN_EPS` or planes level over the corner.
 pub(in crate::roof) fn direct_scope(groups: &[Group]) -> bool {
     out_of_scope(groups).is_none()
 }
 
-/// Reasons of [`out_of_scope`] at an inside corner or a joint in line.
+/// Reason of [`out_of_scope`] at an inside corner or a joint in line.
 const PLANES_APART: &str = "inside corner or joint with eaves level, planes apart";
-const PITCHES_APART: &str = "inside corner or joint with pitches apart";
 
-/// Whether a roof is out of [`direct_scope`] only for the eaves or the pitches
-/// at inside corners or joints in line. The rules outside the walls still say
-/// there which roofs lie over each other.
+/// Whether a roof is out of [`direct_scope`] only for level eaves with
+/// planes apart at inside corners or joints in line. The rules outside the
+/// walls still say there which roofs lie over each other.
 pub(super) fn apart_inside(groups: &[Group]) -> bool {
     let m = groups.len();
     let mut corners = (0..m).filter_map(|i| corner_out_of_scope(&groups[i], &groups[(i + 1) % m]));
     wall_out_of_scope(groups).is_none()
         && walls_out_of_scope(groups).is_some()
-        && corners.all(|why| matches!(why, PLANES_APART | PITCHES_APART))
+        && corners.all(|why| why == PLANES_APART)
 }
 
 /// Whether a wall carries a plane outside the walls: an eave wall, or a
@@ -76,13 +74,13 @@ fn beside(groups: &[Group], i: usize, j: usize) -> bool {
 }
 
 /// Whether every wall that carries a plane has its eave at one height, within
-/// `DRAWN_EPS` from each to the next: the roof is that of the eave outline
+/// `DRAWN_EPS` of the lowest: the roof is that of the eave outline
 /// (`MODEL-003`), which the sweeps build.
 pub(in crate::roof) fn one_eave_height(groups: &[Group]) -> bool {
     let eave = |g: &Group| g.profile.first_knot().unwrap_or(f64::NAN);
     let mut es: Vec<f64> = groups.iter().filter(|g| planed(g)).map(eave).collect();
     es.sort_by(f64::total_cmp);
-    !es.windows(2).any(|w| w[1] - w[0] > DRAWN_EPS)
+    es.iter().all(|z| level(es[0], *z))
 }
 
 /// Whether no eave of wall `i` is within `DRAWN_EPS` of one of wall `j`; a
@@ -96,7 +94,7 @@ fn eaves_apart(groups: &[Group], i: usize, j: usize) -> bool {
             .filter(move |&k| (k == g) == groups[g].eave_wall)
             .filter_map(|k| groups[k].profile.first_knot())
     };
-    eaves(i).all(|a| eaves(j).all(|b| (a - b).abs() > DRAWN_EPS))
+    eaves(i).all(|a| eaves(j).all(|b| !level(a, b)))
 }
 
 /// As [`out_of_scope`], for the walls by themselves and at their corners.
@@ -155,7 +153,7 @@ fn corner_out_of_scope(a: &Group, b: &Group) -> Option<&'static str> {
             if same_direction(a.u, b.u) || !planed(a) || !planed(b) {
                 return Some("gable at an inside corner or in line");
             }
-            if (eave(a) - eave(b)).abs() <= DRAWN_EPS {
+            if level(eave(a), eave(b)) {
                 return Some("half-hip at an inside corner with its height at the eave");
             }
             if a.u.dot(b.u).abs() > SQUARE_EPS {
@@ -168,10 +166,7 @@ fn corner_out_of_scope(a: &Group, b: &Group) -> Option<&'static str> {
         }
         return None;
     }
-    if !convex(a, b)
-        && (eave(a) - eave(b)).abs() <= DRAWN_EPS
-        && (top(a) - top(b)).abs() > SURFACE_EPS
-    {
+    if !convex(a, b) && level(eave(a), eave(b)) && (top(a) - top(b)).abs() > SURFACE_EPS {
         return Some(PLANES_APART);
     }
     // An outside corner sharper than a right angle: its Corner zone
@@ -192,25 +187,7 @@ fn corner_out_of_scope(a: &Group, b: &Group) -> Option<&'static str> {
     {
         return Some("inside corner that is no right angle");
     }
-    // An inside corner or a joint in line whose pitches differ: whether
-    // `MODEL-008` asks its question on the wall lines or on the eave
-    // lines is not decided yet.
-    if !convex(a, b) && !one_pitch(a, b) {
-        return Some(PITCHES_APART);
-    }
     None
-}
-
-/// Whether two walls' profiles have the same pitches at the same heights
-/// above their eaves.
-pub(super) fn one_pitch(a: &Group, b: &Group) -> bool {
-    let (ka, kb) = (a.profile.knots(), b.profile.knots());
-    let (ea, eb) = (ka[0].z, kb[0].z);
-    ka.len() == kb.len()
-        && ka.iter().zip(kb).all(|(p, q)| {
-            (p.slope - q.slope).abs() <= 1e-9 * p.slope.abs().max(1.0)
-                && ((p.z - ea) - (q.z - eb)).abs() <= SURFACE_EPS
-        })
 }
 
 /// Whether an overhang comes within `DRAWN_EPS` of a wall other than its

@@ -1218,3 +1218,39 @@ fn an_eave_on_the_wall_of_a_higher_building_is_a_rear_abutment() {
         close(&format!("{name}: gutter"), j.length(Gutter), 0.0);
     }
 }
+
+/// Overhangs of two buildings are level as drawn where their eaves are no more
+/// than `DRAWN_EPS` apart (math review own-core-87, GAP-MATH-002). Two gable
+/// houses of 12 x 8 and 12 x 6 m, 1.2 m apart, 40 degrees, 1 m of overhang all
+/// round: their eave lines lie `0.8` past each other.
+///
+/// By hand: level they meet in a gutter, and the two cover `-1 <= y <= 16.2`
+/// once, `14 * 17.2 / cos 40 = 314.3421`; an eave a few millimetres higher
+/// moves the gutter and nothing else, since the pitches are the same. Eaves
+/// further apart run under each other: `14 * (10 + 8) / cos 40 = 328.9626`, and
+/// both eaves in the gap are eaves.
+#[test]
+fn overhangs_of_two_buildings_are_level_within_drawn_eps() {
+    let cos = 40f64.to_radians().cos();
+    let house = |y: f64, depth: f64, z: f64| {
+        part(
+            &[(0.0, y), (12.0, y), (12.0, y + depth), (0.0, y + depth)],
+            &[
+                (eave(40.0, z), 1.0),
+                (gable(), 1.0),
+                (eave(40.0, z), 1.0),
+                (gable(), 1.0),
+            ],
+        )
+    };
+    for d in [0.0, 2e-6, 1e-3, 0.0049, -0.0049, 0.0051, -0.0051, 0.02] {
+        let j = joined(&[house(0.0, 8.0, 3.0), house(9.2, 6.0, 3.0 + d)]);
+        let level = f64::abs(d) < 0.005;
+        let deep = if level { 17.2 } else { 18.0 };
+        close(&format!("area at {d}"), j.area(), 14.0 * deep / cos);
+        let eaves = if level { 28.0 } else { 56.0 };
+        close(&format!("eaves at {d}"), j.length(Eave), eaves);
+        let gutter = if level { 14.0 } else { 0.0 };
+        close(&format!("gutter at {d}"), j.length(Gutter), gutter);
+    }
+}

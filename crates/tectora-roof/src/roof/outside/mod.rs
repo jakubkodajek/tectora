@@ -16,8 +16,8 @@
 
 use super::{
     Face, Group, Line, LineKind, Part, Roof, RoofError, check, faces_of_plane, join_lines,
-    lying_on, one_as_drawn, one_in_space, one_plane_at_points, recess_closed, share_a_side, swept,
-    without_seams, without_stretch,
+    lying_on, one_as_drawn, one_in_space, one_plane_at_points, recess_closed, share_a_side,
+    share_more, swept, without_seams, without_stretch,
 };
 use crate::Refusal;
 use crate::geom::boxes::{apart, boxed};
@@ -28,13 +28,14 @@ use crate::geom::poly::{
 use crate::geom::sets;
 use crate::predicates::{
     AREA_EPS, BESIDE_EPS, DRAWN_EPS, LEVEL_ALONG, PARALLEL_EPS, POINT_EPS, SEAM_EPS, SQUARE_EPS,
-    SURFACE_EPS, V2, flat, same_direction, same_point, segment_distance, signed_area,
+    SURFACE_EPS, V2, flat, level, lower, same_direction, same_point, segment_distance, signed_area,
 };
 use crate::predicates::{BESIDE_EPS_SQ, BESIDE_EPS_X4, POINT_EPS_SQ, POINT_EPS_X4, POINT_EPS_X16};
 
 mod bands;
 mod bare;
 mod carry;
+mod caught;
 mod cells;
 mod fixpoint;
 mod gables;
@@ -51,6 +52,7 @@ pub(super) use scope::{closes_over_a_lower_roof, direct_scope, one_eave_height, 
 use bands::*;
 use bare::{Faced, front_left};
 use carry::*;
+use caught::*;
 use cells::*;
 use fixpoint::*;
 use gables::*;
@@ -134,7 +136,7 @@ fn yielding(groups: &[Group], w: &Roof, carried: &[(Piece, f64)]) -> Result<Vec<
     for ((_, _, _, _, x), oe) in carried {
         for (_, t, e, _) in &below {
             crate::work::tick(t.len());
-            if *oe > e + DRAWN_EPS {
+            if lower(*e, *oe) {
                 continue;
             }
             let y = common(x, t);

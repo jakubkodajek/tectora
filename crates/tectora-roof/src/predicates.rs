@@ -23,14 +23,17 @@ pub(crate) const SLOPE_EPS: f64 = 1e-12;
 /// Two surfaces closer than this at a point are one surface there, and a
 /// line this close to a surface lies in it, metres (MODEL-018).
 pub const SURFACE_EPS: f64 = 1e-6;
-/// How far beside a line its two sides are looked at.
-pub(crate) const BESIDE_EPS: f64 = 1e-4;
+/// How far beside a line its two sides are looked at, and the longest side
+/// that is no line: the last decimal of a typed length, whatever turning the
+/// plan leaves of its digits (`LEVEL_SLACK`).
+pub(crate) const BESIDE_EPS: f64 = 1e-4 + LEVEL_SLACK;
 
 /// Two faces on the two sides of an upright line are one plane where they
 /// are this near each other, in metres and as the difference of their unit
 /// normals (MODEL-021): heights and pitches come with four decimals, so two
-/// planes meant as one differ by up to half of the last one.
-pub(crate) const SEAM_EPS: f64 = 1e-4;
+/// planes meant as one differ by up to the last one, whatever turning the plan
+/// leaves of its digits (`LEVEL_SLACK`).
+pub(crate) const SEAM_EPS: f64 = 1e-4 + LEVEL_SLACK;
 /// Two parallel faces this near each other, metres, are one plane as drawn
 /// where a line between them is at stake (`MODEL-021`): an eave typed to
 /// the centimetre is up to half of one off the plane it is meant to lie
@@ -38,6 +41,40 @@ pub(crate) const SEAM_EPS: f64 = 1e-4;
 /// The eave line of a wall without length this near the corner of the two
 /// eave lines beside it passes through that corner as drawn.
 pub const DRAWN_EPS: f64 = 5e-3;
+/// What the digits of two typed heights add to their difference, metres, and far
+/// more: 3.015 - 3.01 is a hair more than `DRAWN_EPS` as binary numbers and
+/// 3.005 - 3 a hair less.
+pub const LEVEL_SLACK: f64 = 1e-9;
+
+/// Two heights are level as drawn: no more than `DRAWN_EPS` apart, whatever
+/// their last digits (`MODEL-008`, `MODEL-018`).
+pub fn level(a: f64, b: f64) -> bool {
+    (a - b).abs() <= DRAWN_EPS + LEVEL_SLACK
+}
+
+/// The height `low` is below `high` and not level with it as drawn.
+pub fn lower(low: f64, high: f64) -> bool {
+    low < high && !level(low, high)
+}
+
+/// Of each of the heights `of` the lowest one of its group: from the lowest up,
+/// each group is what is level with its lowest, so that no height is farther
+/// from it than `DRAWN_EPS` and many small steps do not add up (`MODEL-008`).
+pub fn on_the_lowest(of: &[f64]) -> Vec<f64> {
+    let mut order: Vec<usize> = (0..of.len()).collect();
+    crate::work::tick(of.len());
+    order.sort_by(|&a, &b| of[a].total_cmp(&of[b]));
+    let mut out = of.to_vec();
+    let mut lowest = f64::NAN;
+    for i in order {
+        if !level(of[i], lowest) {
+            lowest = of[i];
+        }
+        out[i] = lowest;
+    }
+    out
+}
+
 /// Rounding to centimetres moves a corner by up to `DRAWN_EPS` in x and in
 /// y, so by up to this in any direction (`MODEL-026`).
 pub(crate) const CM_REACH: f64 = std::f64::consts::SQRT_2 * DRAWN_EPS;
@@ -234,6 +271,13 @@ pub fn same_point(a: V2, b: V2) -> bool {
 
 pub fn same_height(a: f64, b: f64) -> bool {
     (a - b).abs() <= HEIGHT_EPS
+}
+
+/// The height `a` is above `b` and not the same: of any two heights they are the
+/// same or one is above the other, however near `HEIGHT_EPS` they lie. Asked as
+/// `a > b + HEIGHT_EPS` the sum is rounded, and a height can be neither.
+pub(crate) fn height_above(a: f64, b: f64) -> bool {
+    a - b > HEIGHT_EPS
 }
 
 /// A line of plan length `run` that rises `rise` is horizontal for its

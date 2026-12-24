@@ -121,8 +121,7 @@ fn on_common_lines(project: &Project) -> Straightened<'_> {
         }
     }
     for (k, part) in out.parts.iter().enumerate() {
-        let near = near_level(part).into_iter();
-        doubts.extend(near.map(|(walls, gap)| Doubt {
+        doubts.extend(near_level(part).into_iter().map(|(walls, gap)| Doubt {
             walls: walls.map(|w| (k, w)),
             gap,
             eaves: true,

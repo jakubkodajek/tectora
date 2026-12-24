@@ -188,8 +188,9 @@ fn tidy(mut ring: Vec<Sz>) -> Vec<Sz> {
         crate::work::tick(1);
         let (a, b, c) = (ring[(i + n - 1) % n], ring[i % n], ring[(i + 1) % n]);
         let (ab, bc) = (V2::new(b.s - a.s, b.z - a.z), V2::new(c.s - b.s, c.z - b.z));
-        let straight =
-            ab.cross(bc).abs() <= POINT_EPS * (ab.len() + bc.len()).max(1.0) && ab.dot(bc) > 0.0;
+        // By the length of its sides, of a face a tenth of a millimetre wide
+        // too: its right corner is no straight one by the last bit of a dot.
+        let straight = ab.cross(bc).abs() <= POINT_EPS * (ab.len() + bc.len()) && ab.dot(bc) > 0.0;
         if near(a, b) || straight {
             ring.remove(i % n);
             since_change = 0;
@@ -333,14 +334,14 @@ pub fn union(polys: &[Vec<V2>]) -> Option<Vec<Vec<V2>>> {
             ring.push(at);
             at = segs[next].1;
         }
+        // Sides left over beside one corner, where the corners of pieces cut
+        // by different lines lie micrometres apart, are no outline, whether
+        // they close or not (MODEL-014).
+        let first = ring[0];
+        if (ring.iter().chain([&at])).all(|p| (*p - first).len() <= BESIDE_EPS) {
+            continue;
+        }
         if !closed {
-            // Sides left over beside one corner, where the corners of pieces
-            // cut by different lines lie micrometres apart, are no outline
-            // (MODEL-014).
-            let first = ring[0];
-            if (ring.iter().chain([&at])).all(|p| (*p - first).len() <= BESIDE_EPS) {
-                continue;
-            }
             return None;
         }
         // Without corners on the straight line between their neighbours,

@@ -6,21 +6,47 @@ use super::*;
 /// The faces of the pieces `of` of one plane: each set that lies side by
 /// side joined by itself, so a piece that only touches another at a corner
 /// does not keep the rest from being joined, however the pieces were cut.
-/// A piece cut down to no area is none, but where the others close round it
-/// they are joined over it.
+/// A piece cut down to no area is none, but where the others close round it,
+/// or their outline is simpler with it, they are joined over it: a piece of
+/// 0.1 mm at a hip's foot left out on one hand of the plan only would leave a
+/// notch with lines of its own there (raised mixed roof P/2/21/4407). A piece
+/// as narrow as two lines that are one is a line and has no area either,
+/// however long it is.
 pub(super) fn faces_of_plane(parts: &[Part], of: &[usize], out: &mut Vec<Face>) {
     let counted: Vec<usize> = (of.iter().copied())
-        .filter(|&j| parts[j].whole.is_some() || signed_area(&parts[j].plan).abs() > BESIDE_EPS_SQ)
+        .filter(|&j| parts[j].whole.is_some() || counts(&parts[j].plan))
         .collect();
     let sets = side_by_side(parts, &counted);
     let gaps = counted.len() < of.len();
     for set in &sets {
-        let joined = set.len() > 1
-            && (union_of(parts, set, out) || (gaps && sets.len() == 1 && union_of(parts, of, out)));
+        let from = out.len();
+        let joined = set.len() > 1 && union_of(parts, set, out);
+        if gaps && sets.len() == 1 && set.len() > 1 {
+            let mut all = Vec::new();
+            if union_of(parts, of, &mut all) && (!joined || simpler(&all, &out[from..])) {
+                out.truncate(from);
+                out.append(&mut all);
+                continue;
+            }
+        }
         if !joined {
             pieces_apart(parts, set, out);
         }
     }
+}
+
+/// Whether the piece `plan` has an area.
+fn counts(plan: &[V2]) -> bool {
+    let long = (plan.iter().zip(plan.iter().cycle().skip(1)))
+        .map(|(a, b)| (*b - *a).len())
+        .fold(0.0, f64::max);
+    signed_area(plan).abs() > BESIDE_EPS_SQ.max(POINT_EPS_X4 * long)
+}
+
+/// Whether `a` has fewer corners than `b`, in no more outlines.
+fn simpler(a: &[Face], b: &[Face]) -> bool {
+    let corners = |f: &[Face]| f.iter().map(|f| f.polygon.len()).sum::<usize>();
+    a.len() <= b.len() && corners(a) < corners(b)
 }
 
 /// The outlines of the pieces `set` as faces, where they join into simple
@@ -93,6 +119,12 @@ fn side_by_side(parts: &[Part], of: &[usize]) -> Vec<Vec<usize>> {
 /// Whether two convex pieces lie side by side: a side of one runs along a
 /// side of the other for more than `BESIDE_EPS`.
 pub(super) fn share_a_side(a: &Poly, b: &Poly) -> bool {
+    share_more(a, b, BESIDE_EPS)
+}
+
+/// Whether a side of one of two convex pieces runs along a side of the other for
+/// more than `least`.
+pub(super) fn share_more(a: &Poly, b: &Poly, least: f64) -> bool {
     let (n, m) = (a.len(), b.len());
     (0..n).any(|i| {
         let (p, q) = (a[i].0, a[(i + 1) % n].0);
@@ -104,7 +136,7 @@ pub(super) fn share_a_side(a: &Poly, b: &Poly) -> bool {
             let (c, d) = (b[j].0, b[(j + 1) % m].0);
             u.cross(c - p).abs() <= POINT_EPS_X16 && u.cross(d - p).abs() <= POINT_EPS_X16 && {
                 let (s, t) = (u.dot(c - p), u.dot(d - p));
-                s.max(t).min(len) - s.min(t).max(0.0) > BESIDE_EPS
+                s.max(t).min(len) - s.min(t).max(0.0) > least
             }
         })
     })

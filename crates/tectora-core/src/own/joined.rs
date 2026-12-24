@@ -6,8 +6,8 @@
 // tolerance, every pose answers alike.
 use tectora_roof::predicates::{DRAWN_EPS, SURFACE_EPS};
 use tectora_roof::{
-    Block, BlockKind, Building, FaceCut, Joined, Joiner, LineKind as K, Piece, Roof, RoofError, V2,
-    Wall, plan_box,
+    Block, BlockKind, Building, FaceCut, Joined, Joiner, LineKind as K, NearLevel, Piece, Roof,
+    RoofError, V2, Wall, plan_box,
 };
 
 use crate::check::{self, RoofWarning, WarningKind};
@@ -20,6 +20,7 @@ use super::dormer::{
     inside_plan, kept_in, named_wall, piece_plane, wall_plane,
 };
 use super::lines::{JOIN_EPS, ROOF_EPS, whole_and_drawn};
+use super::near_level::{self, TOLD_BELOW};
 use super::outlines::{
     LOST_NEAR, OUTLINE_EPS, Outline, centroid, hidden_under, merged, outlines_of, plan_lost,
     plan_overlay, plan_union, seamless, upright_under,
@@ -29,7 +30,7 @@ use super::walls::{
     Alone, Place, building_roof, kernel_roof, kernel_walls, layer_left_out, left_out, line_out,
     wall_under,
 };
-use super::{GABLE_EPS, Gap, MARKER_EPS, OffRoof, OwnError};
+use super::{GABLE_EPS, Gap, MARKER_EPS, OffRoof, OwnError, say};
 use tectora_roof::dormer_ends::{
     Raised, Roofs, Solid, Under, Wall3, above_roof, against_faces, ends_on_host, face_ends_on_host,
     face_reach, facing_ends_as_gutters, on_walls, shared_stretch, whole_lines,
@@ -228,6 +229,22 @@ pub(super) fn generate_joined(
     joined_with(&s, &j, &mut out);
     gables(&s, &j, &mut out);
     wall_and_dormer_findings(&s, &j, &mut out);
+    let as_drawn = |(k, w): (usize, usize)| {
+        let turned = walls[k].1;
+        (
+            k,
+            if turned {
+                parts[k].edges.len() - 1 - w
+            } else {
+                w
+            },
+        )
+    };
+    let near: Vec<NearLevel> = (joiner.near_level(TOLD_BELOW).map_err(OwnError::Roof)?)
+        .into_iter()
+        .map(|(walls, gap)| (walls.map(as_drawn), gap))
+        .collect();
+    say(&mut out, near_level::between(parts, &near));
     // In the result a roof line is whole, wherever the join parted it
     // (MODEL-018, MODEL-025); a whole line no longer than `DRAWN_EPS`
     // (with `SURFACE_EPS`) is no line of the roof as drawn: what the join

@@ -492,7 +492,10 @@ pub(crate) fn triangles(p: &[V2], outer: impl Fn(usize) -> Tag) -> Result<Vec<Po
             if (b - a).cross(c - b) <= POINT_EPS_SQ {
                 return false;
             }
-            // No other corner inside the ear or on its new side.
+            // No other corner inside the ear or on its new side, within
+            // `POINT_EPS` of a side; of one shorter than a metre too, or a slot a
+            // tenth of a millimetre wide shuts every ear beside it.
+            let near = [b - a, c - b, a - c].map(|s| -POINT_EPS * s.len().min(1.0));
             idx.iter().all(|&j| {
                 let q = p[j];
                 if [a, b, c].iter().any(|v| (*v - q).len() <= POINT_EPS) {
@@ -503,7 +506,7 @@ pub(crate) fn triangles(p: &[V2], outer: impl Fn(usize) -> Tag) -> Result<Vec<Po
                     (c - b).cross(q - b),
                     (a - c).cross(q - c),
                 );
-                !(d1 >= -POINT_EPS && d2 >= -POINT_EPS && d3 >= -POINT_EPS)
+                !(d1 >= near[0] && d2 >= near[1] && d3 >= near[2])
             })
         });
         let Some(k) = ear else {
@@ -578,6 +581,26 @@ pub(crate) fn locate(poly: &[V2], p: V2) -> Where {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A face with a slot 0.12 mm wide and 0.36 mm high in its side: every
+    /// ear along that side passes the slot's corners, and is one all the
+    /// same. The triangles have the area of the face.
+    #[test]
+    fn a_face_with_a_slot_a_tenth_of_a_millimetre_wide_is_cut_into_triangles() {
+        let p = [
+            (14.856080193, -0.654027015),
+            (13.566802979, 2.025920217),
+            (13.566802979, 1.680378334),
+            (13.566921355, 1.680378334),
+            (13.566802979, 1.680021128),
+            (13.566802979, -0.654027015),
+        ]
+        .map(|(x, y)| V2::new(x, y));
+        let cut = triangles(&p, |_| Tag::Own).unwrap();
+        let sum: f64 = cut.iter().map(area).sum();
+        assert_eq!(cut.len(), 4);
+        assert!((sum - signed_area(&p)).abs() <= 1e-12, "{sum}");
+    }
 
     /// A strip of 5 m by 0.8 of `POINT_EPS` along the line y = 0, its ends
     /// slanted by a millimetre (upright they would have no length), and ten

@@ -1042,6 +1042,76 @@ fn joined_faces_keep_no_slot_of_a_dropped_sliver_in_any_pose() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// MODEL-012, MODEL-017: a plane that has only a triangle 0.12 mm by
+/// 0.36 mm in the eave outline has a face there in every pose. The house of
+/// the pose property `mixed_eaves_mirror_swaps_verge_sides`
+/// (`tectora-core`): the right corner of that triangle was a straight one
+/// where the last bit of a dot product said so, the wall had no plane then,
+/// and the roof was an internal error as drawn and a roof mirrored.
+///
+/// The area by hand. West of `x = 7.701387` the planes of 10 degrees of the
+/// south and the west wall: 23.157359 + 8.123413. The front plane
+/// (10.83 degrees) is as high as the plane of 30 degrees at 13.573424 on the
+/// line `y = 1.7` of the wall behind and at 13.566921 on its eave line, and
+/// goes on behind the wall line from the first: the lowest of the planes
+/// over each piece of plan give 0.912851 (behind), 9.560928 (north),
+/// 20.482103 (east), 1.756716 (front) and 0.000076 (30 degrees), 63.993446
+/// together. Under the overhang the front plane goes on over the plane of
+/// 30 degrees from 13.566921 to the line both are at one height on, a
+/// triangle of 0.0065025 by 0.0196217 m, 0.000065 more.
+#[test]
+fn a_plane_a_tenth_of_a_millimetre_wide_at_its_eave_is_one_in_any_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (7.701386548259012, 0.0),
+        (7.701386548259012, 1.7),
+        (13.566802979063073, 1.7),
+        (13.566802979063073, 0.0),
+        (17.175381604020135, 0.0),
+        (17.175381604020135, 4.0),
+        (0.0, 4.0),
+    ];
+    let defs = [
+        (eave(10.0, 2.0), 0.0),
+        (gable(), 0.0),
+        (eave(10.0, 4.465158779178202), 0.01962166557904313),
+        (eave(30.0, 3.368971131318822), 0.0),
+        (
+            eave(10.831464789221519, 2.922399077570209),
+            0.6540270151471328,
+        ),
+        (eave(21.68799105855205, 2.0), 0.0),
+        (eave(23.86726883546676, 3.6119330143197663), 0.0),
+        (eave(10.0, 2.0), 0.0),
+    ];
+    let mut bad = Vec::new();
+    // And with that eave 0.01 mm lower, 0.06 mm more of eave line.
+    for (h, want) in [(3.368971131318822, 63.993511), (3.36896, 63.993512)] {
+        let mut defs = defs.clone();
+        defs[3].0 = eave(30.0, h);
+        let drawn = walls(&pts, &defs);
+        for s in 0..drawn.len() {
+            let mut w = drawn.clone();
+            w.rotate_left(s);
+            for deg in [0.0, 37.0, 90.0, 180.0] {
+                let (sin, cos) = f64::to_radians(deg).sin_cos();
+                let w = map(&w, |p| {
+                    V2::new(p.x * cos - p.y * sin, p.x * sin + p.y * cos)
+                });
+                for (hand, w) in [("", w.clone()), (" mirrored", mirror(&w))] {
+                    let label = format!("{h}, start {s}, turned by {deg}{hand}");
+                    match roof(&w) {
+                        Ok(r) if (r.area() - want).abs() <= 1.1e-6 => {}
+                        Ok(r) => bad.push(format!("{label}: area {} want {want}", r.area())),
+                        Err(e) => bad.push(format!("{label}: {e:?}")),
+                    }
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
 /// MODEL-014: `faces::union` drops a side shorter than the distance at
 /// which two corners are one (`16·POINT_EPS`, 1.6 µm) and corners that lie
 /// on the straight line between their neighbours. Two such sides in a row

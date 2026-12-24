@@ -206,7 +206,11 @@ the calculation (1e-9 of it) is on it. 3.495 m is 3.50 m whichever core
 calculated it, in the totals by line code, in the sums the result panel
 prints (a job's and a building's) and in every step of the breakdown: ridges
 of 3.86 m and 5.395 m are 9.26 m everywhere (decided 2026-12-23; on `M3_0019` the own core's verges of 3.495 m and 12.695 m were
-shown as 3.49 and 12.69 beside steps that gave 3.50 and 12.70).
+shown as 3.49 and 12.69 beside steps that gave 3.50 and 12.70). A total is
+the sum of its lengths as calculated and is put on half a centimetre so only
+once, as a whole; the breakdown shows the same total and each length by itself
+(math review own-core-87, MATH-005: 1.505 m less 1.8 nm in two lines was 1.50
+in the results and 1.51 in the breakdown).
 
 One exception, decided: the price-sheet list export books a roof window at
 its whole size, width x height, on the face it lies on, also where the
@@ -236,6 +240,7 @@ twice, 95.96 m².
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::displayed_steps_recompute`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::displayed_steps_recompute_by_the_own_core`
 - Oracle: `crates/tectora-core/src/breakdown.rs::a_length_on_half_a_centimetre_is_rounded_away_from_zero_whatever_its_noise`
+- Oracle: `crates/tectora-core/src/breakdown.rs::a_sum_of_lines_is_rounded_once`
 
 ### GEO-010 A suspicious roof is flagged, never silently shown as sound
 

@@ -1912,10 +1912,21 @@ fn walls_beside_a_bay(p: &Plan, depth: f64, ov: f64, d_eave: f64, pitch: f64) ->
 /// 12 * 3.41955 (the eave wall behind) + 9 * 3.41955 (the one in front beside
 /// the bay) + 3 * 3.41955 (the same behind the bay, whose roof never rises to
 /// it) + 2 * (8 * 3.41955 + 16 tan 40) (the gables) + 5 * 2.78868 (the bay).
+///
+/// Six of the bays are `steep`: at 45 degrees the front is `depth` higher over
+/// the house's eave line than its own eave and rises faster than the house, so
+/// it is under the house's plane there and over it at the wall. They were
+/// refused by name until 2026-12-24 (`MODEL-017`, `tests/bays.rs` of the
+/// kernel). For 0.5 m of depth, 0.3 m of overhang and the bay's eaves at 2.5 the
+/// house's plane is `h = 3 + 0.3 tan 40 = 3.251730` over its walls, the bay's
+/// `w = 2.5 + 0.3 = 2.8` over its own. The house's wall runs on behind the bay
+/// from both sides until the bay's roof has risen to `h`: `(h - 2.5) - 0.3 =
+/// 0.451730`. So `(24 - 3) h + 2 (8 h + 16 tan 40) + (2 * 0.5 + 3) w + 2 *
+/// 0.451730 h = 161.303001`.
 #[test]
 fn walls_beside_a_bay_with_a_hipped_front_have_the_area_by_hand() {
     let mut rep = Report::default();
-    let mut refused = 0;
+    let mut steep = 0;
     for depth in [0.5, 1.0, 1.5, 2.0] {
         let house = [
             (0.0, 0.0),
@@ -1940,16 +1951,9 @@ fn walls_beside_a_bay_with_a_hipped_front_have_the_area_by_hand() {
                     let own = tectora_core::calc::Engine::Own;
                     let measured = tectora_core::calc::wall_area_with(&pr, own);
                     // A front that dives under the house's overhang and is
-                    // over the house's plane at its wall is refused by name
-                    // (MODEL-017, `tests/bays.rs` of the kernel). At 45
-                    // degrees it is `depth` higher over the house's eave line
-                    // than its own eave and rises faster than the house.
+                    // over the house's plane at its wall (`steep` above).
                     let dives = pitch == 45.0 && ov > 0.0 && depth == -d_eave;
-                    if dives {
-                        assert_eq!(measured, None, "{depth} {ov} {d_eave}");
-                        refused += 1;
-                        continue;
-                    }
+                    steep += usize::from(dives);
                     let mut c = rep.case();
                     c.eq_tol("wall area", measured.unwrap_or(f64::NAN), by_hand, 5e-3);
                     c.done(format!(
@@ -1960,7 +1964,7 @@ fn walls_beside_a_bay_with_a_hipped_front_have_the_area_by_hand() {
         }
     }
     // Of depths 0.5 and 1 m, each with three overhangs.
-    assert_eq!(refused, 6);
+    assert_eq!(steep, 6);
     rep.finish("walls beside a bay");
 }
 

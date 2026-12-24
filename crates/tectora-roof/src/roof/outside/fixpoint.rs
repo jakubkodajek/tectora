@@ -23,7 +23,7 @@ pub(super) fn rule_1(cells: &[Cell], e: &[Vec<Poly>]) -> Result<Vec<Vec<Poly>>, 
         let mut pieces = c.pieces.clone();
         for (m, o) in cells.iter().enumerate() {
             if o.g == c.g
-                || o.over_e > c.e + DRAWN_EPS
+                || lower(c.e, o.over_e)
                 || e[m].is_empty()
                 || apart(&o.bbox, &c.bbox, POINT_EPS)
                 || one_as_drawn(&o.plane, &c.plane)
@@ -84,7 +84,13 @@ pub(super) fn rule_2(
             if !(ca.run == cb.run || hip) {
                 continue;
             }
-            if share_a_side(pa, &free[list[b].0][list[b].1]) {
+            // Where a cell is cut in two is not the roof's: a sliver between two
+            // cuts is joined to its cell by whatever side it has.
+            let least = match list[a].0 == list[b].0 {
+                true => POINT_EPS_X16,
+                false => BESIDE_EPS,
+            };
+            if share_more(pa, &free[list[b].0][list[b].1], least) {
                 reached[b] = true;
                 stack.push(b);
             }

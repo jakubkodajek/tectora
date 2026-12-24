@@ -18,7 +18,7 @@ mod normalize;
 mod record;
 
 use crate::Refusal;
-use crate::predicates::{HEIGHT_EPS, POINT_EPS, RATE_EPS, V2, meet};
+use crate::predicates::{HEIGHT_EPS, POINT_EPS, RATE_EPS, V2, height_above, meet};
 use crate::profile::Profile;
 
 use normalize::joined;
@@ -48,6 +48,13 @@ pub struct EdgeIn {
     /// overhang, where it starts on its eave line. Out there it hangs in
     /// the open and ends on no face (MODEL-017).
     pub over: f64,
+    /// The slope with which its plane comes in to where the edge starts: a
+    /// wall of the walls' roof stands on its wall line, and its plane comes
+    /// in to it over its overhang (MODEL-008). 0 where it starts there.
+    pub came: f64,
+    /// A plane of a lower eave does not go on over it while its own plane is
+    /// not over its wall line: the wall is upright there (MODEL-008).
+    pub holds: bool,
 }
 
 /// What happens where two neighbours of the front come to lie in one line
@@ -83,11 +90,22 @@ pub struct Edge {
     pub point: bool,
     pub stands: bool,
     over: f64,
+    pub came: f64,
+    holds: bool,
 }
 
 impl Edge {
     fn k(&self, z: f64) -> f64 {
         self.c + self.profile.offset(z)
+    }
+
+    /// The slope of its plane just below `z`: the one it came in with where
+    /// the edge starts at `z` ([`EdgeIn::came`]).
+    pub fn slope_to(&self, z: f64) -> f64 {
+        match self.profile.first_knot() {
+            Some(k) if (k - z).abs() <= HEIGHT_EPS => self.came,
+            _ => self.profile.slope_before(z),
+        }
     }
 
     pub fn is_step(&self) -> bool {
@@ -285,6 +303,8 @@ pub fn sweep_with(
                     point: e.point,
                     stands: e.stands,
                     over: e.over,
+                    came: e.came,
+                    holds: e.holds,
                 })
                 .collect(),
             ..Sweep::default()
@@ -308,7 +328,7 @@ pub fn sweep_with(
         if front.is_empty() {
             break;
         }
-        if z_end.is_some_and(|end| z >= end - HEIGHT_EPS) {
+        if z_end.is_some_and(|end| !height_above(end, z)) {
             s.out.front = s.located(&front, z)?;
             break;
         }

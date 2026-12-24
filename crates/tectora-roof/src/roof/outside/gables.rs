@@ -295,7 +295,7 @@ pub(super) fn gable_cells(
         }
         let f = &frames[i];
         let mut here: Vec<Cell> = Vec::new();
-        let chains = without_narrow(chains_on(groups, &frames, w, i)?, f, v, i, m);
+        let chains = without_narrow(chains_on(groups, &frames, w, i)?, groups, &frames, i);
         let quads = match straight(f, v, &chains) {
             Some(q) => q,
             None => {
@@ -431,14 +431,28 @@ pub(super) fn chains_on(
 /// take their width. One at an end of the gable of the plane of the eave
 /// wall round that corner goes on into that wall's Corner piece, its
 /// neighbour across the end.
-fn without_narrow(mut chains: Vec<Chain>, f: &Frame, v: f64, i: usize, m: usize) -> Vec<Chain> {
+fn without_narrow(
+    mut chains: Vec<Chain>,
+    groups: &[Group],
+    frames: &[Frame],
+    i: usize,
+) -> Vec<Chain> {
+    let (f, v, m) = (&frames[i], groups[i].overhang, groups.len());
     chains.sort_by(|a, b| a.lo.total_cmp(&b.lo));
     let square = |s: f64| Some((f.at(s, 0.0), f.at(s, -v)));
     let touch = |a: f64, b: f64| (a - b).abs() <= POINT_EPS_X16;
+    // A face of two walls in line is found by the first of them, wherever the
+    // corner is: its plane is asked, not its wall.
+    let of_wall = |c: &Chain, k: usize| {
+        planed(&groups[k])
+            && bands(&groups[k], &frames[k])
+                .iter()
+                .any(|b| one_as_drawn(&b.plane, &c.band.plane))
+    };
     let into_corner = |c: &Chain| {
         c.lo_line.is_some()
-            && ((touch(c.hi, f.len) && c.o == (i + 1) % m)
-                || (touch(c.lo, 0.0) && c.o == (i + m - 1) % m))
+            && ((touch(c.hi, f.len) && of_wall(c, (i + 1) % m))
+                || (touch(c.lo, 0.0) && of_wall(c, (i + m - 1) % m)))
     };
     let mut kept: Vec<Chain> = Vec::new();
     while let Some(k) = (0..chains.len())
