@@ -13,7 +13,7 @@
   import { DORMER_KINDS, buildDormer, defaultParams, dormerSection, parseDormer, eaveFor, solveDormer, type DormerKind, type DormerParams, type HostSlope, type SectionProblem, type SectionTarget } from "./dormers";
   import { MAX_ROUND_SEGMENTS } from "./roundroof";
   import { formatNumber, numeric } from "./numeric.svelte";
-  import type { Dormer, Placement, Project } from "./types";
+  import type { Placement, Project } from "./types";
   import PlaceFields from "./PlaceFields.svelte";
   import { notifyError, notifyRefusal } from "./notify.svelte";
   import { describeError, dormerRefusal, type Described } from "./errors";
@@ -27,7 +27,7 @@
     fresh = false,
     blocked = $bindable(null),
     notice = $bindable(null),
-    original = null,
+    index = null,
   }: {
     project: Project;
     /** The core gave no roof for a building of the job: no roof under the front is not "off the roof" (ERRU-006). */
@@ -42,8 +42,8 @@
     blocked?: string | null;
     /** A warning OK does not wait for (the dormer rises above the roof), for the footer next to OK (UX-109). */
     notice?: string | null;
-    /** The dormer as the job has it (null for a new one): an overlap with a tower's shaft it already had stays editable (r23 HUNT-2202). */
-    original?: Dormer | null;
+    /** The dormer's number in the job (null for a new one): an overlap with a tower's shaft it already had stays editable (r23 HUNT-2202). */
+    index?: number | null;
   } = $props();
   // Set once the dialog is gone: a late answer then writes nothing.
   let closed = false;
@@ -215,11 +215,15 @@
   }
   async function checkedNow(patch: Partial<DormerParams>, apply: () => void): Promise<true | string | false> {
     const next = { ...$state.snapshot(params), ...patch } as DormerParams;
-    const probe = { ...$state.snapshot(project), dormers: [buildDormer(next)] } as Project;
+    // The whole job, as the save judges it: a new dormer comes last.
+    const before = $state.snapshot(project) as Project;
+    const at = index ?? before.dormers.length;
+    const d = buildDormer(next);
+    if (index !== null) d.host_wall = before.dormers[at]?.host_wall;
+    const probe = { ...before, dormers: [...before.dormers.slice(0, at), d, ...before.dormers.slice(at + 1)] };
     try {
-      const before = original ? ({ ...$state.snapshot(project), dormers: [$state.snapshot(original)] } as Project) : null;
-      if (before) await carryAlong(before, probe, 0);
-      await api.checkDormer(probe, 0, before);
+      if (index !== null) await carryAlong(before, probe, at);
+      await api.checkDormer(probe, at, index === null ? null : before);
     } catch (e) {
       if (closed) return false;
       const why = dormerRefusal(e);

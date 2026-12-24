@@ -542,10 +542,22 @@ export function dormerRefusal(e: unknown): string | null {
   if (code === "dormer_segments") return t("dormer.err.segments");
   // Into a tower's shaft (r22 UX-2102, refused by Jakub's decision 2026-11-30).
   if (code === "dormer_in_tower") return t("err.dormer_in_tower");
+  const detail = toAppError(e).detail;
   // On a chimney, window or opening of the roof (`INP-005`): which one.
-  const two = code === "objects_overlap" ? offRoofFromDetail(toAppError(e).detail) : null;
-  if (two?.over) return takenBy(two.kind === "dormer" ? two.over : two);
-  return null;
+  const two = code === "objects_overlap" ? offRoofFromDetail(detail) : null;
+  if (two?.over && [two.kind, two.over.kind].includes("dormer")) return takenBy(two.kind === "dormer" ? two.over : two);
+  // An object the dormer carries lands on another one or off the roof: both named.
+  if (two) return offRoofReason(two);
+  if (code !== "object_off_roof" && code !== "tower_over_object") return null;
+  const off = offRoofFromDetail(detail) ?? carriedOffRoof(detail);
+  return off ? offRoofReason(off) : t("err.object_off_roof");
+}
+
+/** The window, chimney or opening a refused dormer edit takes off the roof, from the core's text. */
+function carriedOffRoof(detail: string | null | undefined): OffRoofInfo | null {
+  const m = (detail ?? "").match(/^object_off_roof: (roof window|chimney|roof opening) (\d+) would lie ([\d.]+) m²/);
+  if (!m) return null;
+  return { kind: m[1] === "roof window" ? "window" : m[1] === "chimney" ? "chimney" : "roof_opening", index: +m[2], off_area: +m[3] };
 }
 
 /** What the core's on-roof rule refused (`edit::onroof::OffRoof`, also read back from a refusal's text). */

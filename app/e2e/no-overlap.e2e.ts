@@ -277,3 +277,42 @@ test("a new start in the dormer's bar and window, and a turn, take the objects o
   const turned = [0, 2].flatMap((i) => [was[i] * cos - was[i + 1] * sin, was[i] * sin + was[i + 1] * cos]);
   for (const [i, v] of turned.entries()) expect(Math.abs(now[i] - v)).toBeLessThanOrEqual(2);
 });
+
+test("a dormer moved in its bar or window so that its chimney lands on another one or past the verge is refused there, and nothing is stored", async ({ app, page }) => {
+  const id = await withDormer("Dormer carries onto");
+  let p = await loadProject(id);
+  p.windows = [];
+  p.chimneys = [square(3.9, 1.1, 0.3, 9), square(9.9, 1.1, 0.3, 9)];
+  await bridge("save_project", { id, project: p });
+  p = await loadProject(id);
+  await openEditor(app, "Dormer carries onto");
+  const front = (await planMap(page))(2.2, 1.15);
+  await page.mouse.click(front.x, front.y);
+  const chimney = cs("opening.chimney");
+  const both = cs("opening.overlap", { what: chimney.toLowerCase(), n: 1, over: chimney.toLowerCase(), m: 2 });
+  const inBar = bar(page, "dormer.title").getByLabel(/^X/);
+  await setField(inBar, "8");
+  await expect(inBar).toHaveAttribute("title", both);
+  await expect(app.toasts().filter({ hasText: cs("dormer.refusedTitle") })).toHaveCount(1);
+  expect(await loadProject(id)).toEqual(p);
+
+  await bar(page, "dormer.title").getByRole("button", { name: cs("dormer.edit") }).click();
+  const dlg = page.getByRole("dialog");
+  const ok = dlg.getByRole("button", { name: cs("common.ok"), exact: true });
+  await setField(dlg.getByLabel(/^X/), "8");
+  await ok.click();
+  await expect(dlg.getByTestId("dormer-ok-blocked")).toHaveText(both);
+  await expect(ok).toBeDisabled();
+  // The chimney 1.9 m from the dormer's start, the verge at 12.5.
+  await setField(dlg.getByLabel(/^X/), "10.4");
+  await ok.click();
+  await expect(dlg.getByTestId("dormer-ok-blocked")).toContainText(`${chimney} 1`);
+  await expect(ok).toBeDisabled();
+  await setField(dlg.getByLabel(/^X/), "5");
+  await expect(ok).toBeEnabled();
+  await ok.click();
+  await expect(dlg).toHaveCount(0);
+  await waitForProject(id, (q) => q.dormers[0].edges[0].start.x === 5);
+  p = await loadProject(id);
+  expect(p.chimneys.map((c: any) => c.corners[0].x)).toEqual([6.9, 9.9]);
+});

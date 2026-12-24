@@ -992,3 +992,34 @@ fn the_carry_command_answers_with_the_job_and_the_items() {
         "out_of_range"
     );
 }
+
+/// The dormer's bar and window ask one question before they store: whether
+/// the save would take the edit, with all the dormer carries.
+#[test]
+fn a_dormer_edit_is_judged_with_what_it_carries() {
+    let edited = |own: Chimney, x: f64| {
+        let mut p = with_dormer(0.0);
+        p.chimneys = vec![own, block(8.4, 1.1, 0.4, 0.4)];
+        let mut q = p.clone();
+        for e in &mut q.dormers[0].edges {
+            e.start.x += x - 4.0;
+        }
+        q.dormers[0].end.x += x - 4.0;
+        assert_eq!(carry(&p, &mut q, &[(0, 0)], &[]).len(), 1);
+        let asked = commands::check_dormer_edit(Some(&p), &q, 0);
+        assert_eq!(asked.is_ok(), commands::check_write(Some(&p), &q).is_ok());
+        asked.err().map(|e| (e.code, e.detail))
+    };
+    let (code, detail) = edited(block(4.4, 1.1, 0.4, 0.4), 8.0).expect("onto the other chimney");
+    assert_eq!(code, "objects_overlap");
+    assert!(
+        detail.contains("chimney 1 would lie on chimney 0 (0.160 m²)")
+            || detail.contains("chimney 0 would lie on chimney 1 (0.160 m²)"),
+        "{detail}"
+    );
+    // The front reaches from 10.8 past the verge at 12.
+    let (code, detail) = edited(block(5.0, 1.1, 0.4, 0.4), 10.8).expect("past the verge");
+    assert_eq!(code, "object_off_roof");
+    assert!(detail.contains("chimney 0 would lie"), "{detail}");
+    assert_eq!(edited(block(4.4, 1.1, 0.4, 0.4), 6.0), None);
+}

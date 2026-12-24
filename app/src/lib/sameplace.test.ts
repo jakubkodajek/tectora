@@ -43,6 +43,17 @@ describe("a refusal for two objects in one place", () => {
     expect(dormerRefusal({ ...e, detail: "objects_overlap: chimney 2 would lie on dormer 0 (0.250 m²); delete or move one of them first" })).toBe("Tady už je komín 3");
   });
 
+  it("names what a dormer carries onto another object or off the roof, in every language", () => {
+    const onto = { code: "objects_overlap", detail: "objects_overlap: chimney 1 would lie on chimney 0 (0.160 m²); delete or move one of them first" };
+    const off = { code: "object_off_roof", detail: "object_off_roof: chimney 1 would lie 0.06 m² off the roof; place it within the roof's outline" };
+    const want = { cs: ["komín 2", "komín 1"], sk: ["komín 2", "komín 1"], en: ["chimney 2", "chimney 1"], de: ["schornstein 2", "schornstein 1"] };
+    for (const { id: l } of LOCALES) {
+      i18n.locale = l;
+      for (const name of want[l]) expect(dormerRefusal(onto)?.toLowerCase()).toContain(name);
+      expect(dormerRefusal(off)?.toLowerCase()).toContain(want[l][0]);
+    }
+  });
+
   it("names both in the warning of a job saved with an overlap, in every language", () => {
     const w = { kind: "objects_overlap", value: 2, objects: [{ kind: "window", index: 1 }, { kind: "tower", index: 0 }] } as const;
     const want = { cs: ["střešní okno 2", "věž 1"], sk: ["strešné okno 2", "veža 1"], en: ["roof window 2", "tower 1"], de: ["Dachfenster 2", "Turm 1"] };

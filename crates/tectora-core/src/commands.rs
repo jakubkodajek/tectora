@@ -194,7 +194,8 @@ pub fn roof_check_listed(
 /// Whether dormer `index` of `project` can be saved as it is
 /// (`edit::dormers::check_params` on the roof under its front): `Ok` or the
 /// code `dormer_pitch` / `dormer_segments` / `dormer_below_roof` /
-/// `dormer_in_tower` / `objects_overlap` with the English reason. The
+/// `dormer_in_tower`, or what the save of the edit would refuse
+/// (`objects_overlap`, `object_off_roof`, …), with the English reason. The
 /// editor's dormer bar and dialog ask it before they store a value, as MCP
 /// `add_dormer` / `update_dormer` do (MATH-001, MATH-003).
 pub fn check_dormer(project: &Project, index: usize) -> Result<(), CommandError> {
@@ -235,12 +236,8 @@ pub fn check_dormer_edit(
             ),
         });
     }
-    // Nor may it stand on a chimney, window or opening of the host roof
-    // (`INP-005`); an overlap of two other objects is not the dormer's.
-    let dormer = crate::edit::transform::ItemRef {
-        kind: crate::edit::transform::ItemKind::Dormer,
-        index,
-    };
+    // Then the whole edit as its save judges it, with the objects the dormer
+    // carries (`INP-005`): nothing is stored that cannot be saved.
     // A new dormer is judged against the job without it, so an overlap the
     // job has elsewhere is not found in its place.
     let without = before.is_none().then(|| {
@@ -248,16 +245,15 @@ pub fn check_dormer_edit(
         p.dormers.remove(index);
         p
     });
-    let before = before.or(without.as_ref());
-    if let Some(two) = calculating(|| crate::edit::overlap::new_overlap(before, project))?
-        .filter(|two| [two.item, two.over].contains(&dormer))
-    {
-        return Err(CommandError {
-            code: "objects_overlap",
-            detail: crate::edit::overlap::message(&two),
-        });
-    }
-    Ok(())
+    check_write(before.or(without.as_ref()), project).map_err(|e| {
+        // The object rules name themselves in the reason.
+        let named = ["objects_overlap", "object_off_roof", "tower_over_object"];
+        let code = named.into_iter().find(|c| e.detail.starts_with(c));
+        CommandError {
+            code: code.unwrap_or(e.code),
+            ..e
+        }
+    })
 }
 
 /// Where object `it` sits on its roof face (`edit::position::placement`),
