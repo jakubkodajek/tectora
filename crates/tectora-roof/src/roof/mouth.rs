@@ -236,7 +236,17 @@ fn with_pieces(mut roof: Roof, parts: Vec<Part>, new: Vec<Part>) -> Result<Roof,
             .flat_map(|(_, s)| s.iter().cloned())
             .chain(before.iter().cloned())
             .collect();
-        for l in sides.iter().flat_map(|l| less_of(l.clone(), &others)) {
+        // A side two pieces share runs one way round the one and the other
+        // way round the other. Of a piece thinner than `SEAM_EPS` the side
+        // beyond lies on this one too, but runs along with it.
+        let against = |l: &Line| -> Vec<Line> {
+            let d = |l: &Line| V2::new(l.b[0] - l.a[0], l.b[1] - l.a[1]);
+            crate::work::tick(others.len());
+            (others.iter().filter(|o| d(o).dot(d(l)) < 0.0))
+                .cloned()
+                .collect()
+        };
+        for l in (sides.iter()).flat_map(|l| less_of(l.clone(), &against(l))) {
             lines.extend(
                 cut_at(&l, &parts)
                     .into_iter()

@@ -397,19 +397,19 @@ impl State {
         let upright = |k: usize| upright(k) && self.in_front(l, &group, k, z);
         let between =
             run[..first].iter().any(|&k| upright(k)) && run[last + 1..].iter().any(|&k| upright(k));
-        let stands = run
-            .iter()
-            .copied()
-            .filter(|&k| upright(k))
-            .min_by(|&x, &y| {
-                let key = |k: usize| {
-                    let p = &self.edge(l[k].e).profile;
-                    let at = p.next_knot(z).unwrap_or(f64::INFINITY);
-                    (at, p.slope_after(at))
-                };
-                let (a, b) = (key(x), key(y));
-                a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1))
-            });
+        // Of walls that stand there the one whose plane starts lowest, then the
+        // flattest.
+        let up = |k: usize| {
+            let p = &self.edge(l[k].e).profile;
+            let at = p.next_knot(z).unwrap_or(f64::INFINITY);
+            (at, p.slope_after(at))
+        };
+        let by_up = |&x: &usize, &y: &usize| {
+            let (a, b) = (up(x), up(y));
+            a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1))
+        };
+        let standing: Vec<usize> = run.iter().copied().filter(|&k| upright(k)).collect();
+        let stands = standing.iter().copied().min_by(by_up);
         let arrived = group
             .iter()
             .all(|&k| self.edge(l[k].e).profile.slope_before(z) > 0.0);
@@ -429,7 +429,14 @@ impl State {
             () if best == plain => tied,
             // Upright faces of one line are one face.
             () if faces.contains(&best) => faces,
-            () => vec![best],
+            // So are walls that stand on it alike, and one wall with sides on
+            // both hands of the planes that come in.
+            () if stands == Some(best) => (standing.into_iter())
+                .filter(|k| by_up(k, &best).is_eq())
+                .collect(),
+            () => (run.iter().copied())
+                .filter(|&k| l[k].e == l[best].e)
+                .collect(),
         };
         Some(Winner { best, alike, under })
     }

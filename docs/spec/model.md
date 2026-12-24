@@ -377,7 +377,11 @@ differ, there are two cases.
   generated roof 3/23/1123 the plane of a 0.5 m wall lay behind a gable 3 m
   from it, 4.55 m², beyond a wall between the two; now 62.762507 m², whose
   faces inside the walls are those of the house without overhangs). Upright
-  faces of one line are one face. Gate against the roofs before, with the end
+  faces of one line are one face, and so are the stretches of one wall, or of
+  walls alike, that stand on both hands of a plane that ends on them: each side
+  is asked from the nearest (`MODEL-012`; math review own-core-93, MATH-002: on
+  2/23/1372 only the far stretch was asked as drawn, 126.335 m², 126.218
+  mirrored; 3/23/3820 likewise). Gate against the roofs before, with the end
   at the wall across of `MODEL-017`: no house and no plate changed; of the
   30,000 mixed roofs 80 did, by up to 21.2 m² (3/22/1421), 8 refused ones are
   built and 8 built ones refused. Of the 76 that can be compared with the roof
@@ -799,6 +803,8 @@ first may change with a millimetre. The port keeps both.
 - Status: enforced
 - Kind: metamorphic
 - Source: first principles (a roof is a rigid body); Segura et al., "A Survey on Metamorphic Testing"; orchestrator decision 2026-12-19 (scaling holds when no drawn difference crosses a tolerance)
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_between_two_stretches_of_one_wall_ends_on_it_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_lower_eave_goes_on_under_the_overhang_beside_a_closed_recess_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::general_outlines_with_hips_only`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::general_outlines_with_gables_and_breaks`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::right_angled_outlines_with_gables_and_breaks`

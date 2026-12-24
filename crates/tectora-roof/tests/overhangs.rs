@@ -8430,12 +8430,9 @@ fn piece_between(p: Flat, round: &[Flat]) -> f64 {
     plan_of(&corners) * (1.0 + p[0] * p[0] + p[1] * p[1]).sqrt()
 }
 
-/// Corners, and the definition and the overhang of the wall from each.
-type Drawn = (Vec<(f64, f64)>, Vec<(Profile, f64)>);
-
 /// The walls of the generated roof 3/23/4389, the sides of its notch
 /// `[0.5, 1.5] x [0, 0.75]` with the overhang `sides`, and without the notch.
-fn house_4389(sides: Option<f64>) -> Drawn {
+fn house_4389(sides: Option<f64>) -> House {
     let mut pts = vec![(0.0, 0.0)];
     let mut defs = Vec::new();
     if let Some(o) = sides {
@@ -8742,6 +8739,152 @@ fn a_plane_that_only_goes_out_over_a_wall_does_not_run_in_through_it() {
             ((5.9, 2.505), &[3.9]),
             ((5.9, 3.0), &[4.1]),
         ],
+    );
+}
+
+/// MODEL-012, MODEL-008: of upright walls that lie in the line of a plane that
+/// comes in between them, each is asked on its own hand (math review
+/// own-core-93, MATH-002; generated roof 2/23/1372). The plane of the bump's
+/// front `x = 8.5`, 45 degrees from 3.5, comes to `x = 8` at 4.0. There the wall
+/// `y in [4, 5]`, 45 degrees from 3.5 on `x = 8.8`, stands to 4.3, and so does
+/// the short stretch of it south of the bump's own back: the plane ends on the
+/// wall, which goes on over the gap to `y = 2.5`. As drawn only the far stretch
+/// was asked and the bump's plane had gone on instead.
+#[test]
+fn a_plane_between_two_stretches_of_one_wall_ends_on_it_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (0.5, 0.0),
+        (0.5, -0.5),
+        (2.5, -0.5),
+        (2.5, 0.0),
+        (8.0, 0.0),
+        (8.0, 1.0),
+        (8.0, 2.0),
+        (8.5, 2.0),
+        (8.5, 4.0),
+        (8.0, 4.0),
+        (8.0, 5.0),
+        (8.0, 8.0),
+        (7.0, 8.0),
+        (7.0, 11.0),
+        (5.0, 11.0),
+        (5.0, 8.0),
+        (0.0, 8.0),
+        (0.0, 6.0),
+    ];
+    let defs = [
+        (eave(30.0, 3.0), 0.5),
+        (gable(), 0.01),
+        (eave(30.0, 3.5), 0.5),
+        (eave(45.0, 3.0), 0.0),
+        (eave(30.0, 3.5), 0.01),
+        (eave(45.0, 3.5), 0.8),
+        (eave(45.0, 3.0), 1.5),
+        (eave(45.0, 3.0), 0.5),
+        (eave(45.0, 3.5), 0.0),
+        (gable(), 0.0),
+        (eave(45.0, 3.5), 0.8),
+        (eave(45.0, 3.5), 0.3),
+        (eave(45.0, 4.0), 1.5),
+        (eave(30.0, 4.0), 0.5),
+        (eave(45.0, 3.0), 2.5),
+        (eave(30.0, 3.5), 1.5),
+        (eave(60.0, 3.5), 0.0),
+        (eave(45.0, 3.5), 0.5),
+        (eave(45.0, 4.0), 0.0),
+    ];
+    let areas: Vec<f64> = (every_pose_of(&pts, &defs).into_iter())
+        .map(|(pose, r, _, _)| r.unwrap_or_else(|e| panic!("{pose}: {e:?}")).area())
+        .collect();
+    assert!((areas[0] - 126.217911).abs() < 1e-5, "{}", areas[0]);
+    assert!(
+        areas.iter().all(|a| (a - areas[0]).abs() < 1e-6),
+        "{areas:?}"
+    );
+    layers_in_every_pose(
+        &pts,
+        &defs,
+        &[
+            // The wall's plane behind it, the bump's before.
+            ((7.5, 3.0), &[12.3 - 7.5]),
+            ((7.9, 3.9), &[12.3 - 7.9]),
+            ((8.2, 3.0), &[12.0 - 8.2]),
+        ],
+    );
+}
+
+/// MODEL-010, MODEL-012: a lower plane that goes on beneath the overhang beside
+/// a closed recess has its eave there too (math review own-core-93, MATH-002;
+/// generated roof 3/21/648). The wall `x = 6`, `y in [1, 2]`, has 1 m of
+/// overhang at 3.0 beside the recess `[4.5, 6] x [2, 3]`; its neighbour in the
+/// recess, `y = 2`, has 0.3 m, so its eave line on `x = 7` runs from 1.0 to 2.3.
+/// The overhang from 3.504 across the recess begins at `y = 2 + 0.3 / 1.3`, where
+/// those of the two sides meet; the 0.069 m under it were left out as drawn.
+#[test]
+fn a_lower_eave_goes_on_under_the_overhang_beside_a_closed_recess_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 1.0),
+        (6.0, 2.0),
+        (4.5, 2.0),
+        (4.5, 3.0),
+        (6.0, 3.0),
+        (6.0, 8.0),
+        (5.75, 8.0),
+        (5.5, 8.0),
+        (5.5, 9.0),
+        (2.5, 9.0),
+        (2.5, 8.0),
+        (0.0, 8.0),
+        (0.0, 6.0),
+        (-0.75, 6.0),
+        (-0.75, 5.0),
+        (0.0, 5.0),
+    ];
+    let defs = [
+        (eave(30.0, 3.0), 0.3),
+        (eave(45.0, 3.501), 0.8),
+        (eave(45.0, 3.0), 1.0),
+        (eave(30.0, 3.001), 0.3),
+        (broken(45.0, 3.0, &[(3.4, 60.0)]), 0.3),
+        (eave(45.0, 3.006), 1.0),
+        (eave(30.0, 3.504), 1.0),
+        (eave(30.0, 3.505), 1.0),
+        (broken(45.0, 3.5, &[(4.7, 30.0)]), 0.8),
+        (eave(45.0, 3.501), 0.5),
+        (eave(45.0, 3.505), 1.0),
+        (eave(45.0, 3.505), 0.0),
+        (broken(45.0, 3.004, &[(3.804, 30.0)]), 1.0),
+        (eave(30.0, 3.001), 0.5),
+        (gable(), 1.5),
+        (eave(45.0, 3.505), 0.0),
+        (eave(60.0, 3.5), 0.5),
+        (eave(30.0, 3.0), 0.5),
+    ];
+    let mut whole = Vec::new();
+    for (pose, r, f, _) in every_pose_of(&pts, &defs) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let at = |x: f64, y: f64| f(x, y);
+        let (from, to) = (at(7.0, 1.0), at(7.0, 2.3));
+        let near = |p: [f64; 3], q: (f64, f64)| (p[0] - q.0).hypot(p[1] - q.1) < 1e-6;
+        let eaves: Vec<_> = r.lines.iter().filter(|l| l.kind == Eave).collect();
+        let low: Vec<_> = (eaves.iter())
+            .filter(|l| (l.a[2] - 3.0).abs() < 1e-6)
+            .filter(|l| near(l.a, from) || near(l.b, from))
+            .collect();
+        assert_eq!(low.len(), 1, "{pose}");
+        assert!(
+            near(low[0].a, to) || near(low[0].b, to),
+            "{pose}: {:?}",
+            low[0]
+        );
+        whole.push(eaves.iter().map(|l| l.length()).sum::<f64>());
+    }
+    assert!(
+        whole.iter().all(|w| (w - whole[0]).abs() < 1e-6),
+        "{whole:?}"
     );
 }
 
