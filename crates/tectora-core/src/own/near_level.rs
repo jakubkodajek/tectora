@@ -1,0 +1,207 @@
+//! Eaves of one building so near one height that nothing says whether they
+//! are meant level (`docs/spec/model.md`, MODEL-017).
+
+use tectora_roof::predicates::DRAWN_EPS;
+
+use crate::geom::signed_area;
+use crate::model::RoofPart;
+
+/// Two eaves less than this apart, m, are told: a drawing says heights to
+/// the centimetre, and `DRAWN_EPS`, the half of it, decides whether they are
+/// calculated as level.
+const TOLD_BELOW: f64 = 2.0 * DRAWN_EPS;
+/// Heights that are one number, m, whatever the arithmetic left of it: eaves
+/// a whole centimetre apart are two heights.
+const SAME: f64 = 1e-6;
+/// The least sine of the turn at an inner corner: the walls of a line drawn
+/// a little askew have none.
+const TURNS: f64 = 1e-3;
+
+/// The walls of `part` whose eaves are near one height and not on it, each
+/// with the difference, m: two walls for every two such heights that follow
+/// each other. Only a building with an inner corner has any: there the roof
+/// of one wall meets the overhang of another, and goes under it or joins it.
+pub(super) fn near_level(part: &RoofPart) -> Vec<([usize; 2], f64)> {
+    let mut heights: Vec<f64> = (part.edges.iter())
+        .filter(|e| !e.is_gable())
+        .map(|e| e.eave_height)
+        .collect();
+    heights.sort_by(f64::total_cmp);
+    let near = |w: &&[f64]| w[1] - w[0] > SAME && w[1] - w[0] < TOLD_BELOW - SAME;
+    let told: Vec<&[f64]> = heights.windows(2).filter(near).collect();
+    if told.is_empty() {
+        return Vec::new();
+    }
+    let inner = inner_corners(part);
+    if !inner.contains(&true) {
+        return Vec::new();
+    }
+    (told.iter())
+        .filter_map(|w| Some((nearest(part, &inner, w[0], w[1])?, w[1] - w[0])))
+        .collect()
+}
+
+/// Whether the outline of `part` turns inwards at the start of each wall.
+fn inner_corners(part: &RoofPart) -> Vec<bool> {
+    let pts = part.outline();
+    let n = pts.len();
+    let way = signed_area(&pts).signum();
+    (0..n)
+        .map(|i| {
+            let (p, q, r) = (pts[(i + n - 1) % n], pts[i], pts[(i + 1) % n]);
+            let cross = (q.x - p.x) * (r.y - q.y) - (q.y - p.y) * (r.x - q.x);
+            way * cross < -TURNS * p.distance(q) * q.distance(r)
+        })
+        .collect()
+}
+
+/// The two walls with eaves at `low` and `high` that follow each other round
+/// the outline with the fewest walls between them, those with an inner
+/// corner between them first, then the longest.
+fn nearest(part: &RoofPart, inner: &[bool], low: f64, high: f64) -> Option<[usize; 2]> {
+    let n = part.edges.len();
+    let at = |i: usize, z: f64| {
+        let e = &part.edges[i];
+        !e.is_gable() && (e.eave_height - z).abs() <= SAME
+    };
+    let pts = part.outline();
+    let long = |i: usize| pts[i].distance(pts[(i + 1) % n]);
+    let mut best: Option<((bool, usize, f64), [usize; 2])> = None;
+    for i in 0..n {
+        let other = if at(i, low) {
+            high
+        } else if at(i, high) {
+            low
+        } else {
+            continue;
+        };
+        let Some(steps) = (1..n).find(|k| at((i + k) % n, other)) else {
+            continue;
+        };
+        crate::work::tick(steps);
+        let j = (i + steps) % n;
+        let turns = (1..=steps).any(|k| inner[(i + k) % n]);
+        let key = (!turns, steps, -(long(i) + long(j)));
+        if best.is_none_or(|(b, _)| key < b) {
+            best = Some((key, [i.min(j), i.max(j)]));
+        }
+    }
+    best.map(|(_, walls)| walls)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::calc::{Engine, generate_project_with};
+    use crate::check::{RoofWarning, WarningKind};
+    use crate::geom::Point2;
+    use crate::model::{Project, RoofPart};
+    use crate::result::RoofGeometry;
+
+    /// The 12 x 8 m house with 40 degrees, its eaves at 3 m and gables at its
+    /// ends, and a bay of 3 x 0.5 m with 20 degrees and its eaves at `eave`
+    /// before its front, all with 0.5 m of overhang.
+    fn bay(eave: f64) -> Vec<(f64, f64, f64, f64)> {
+        vec![
+            (4.5, 0.0, 20.0, eave),
+            (7.5, 0.0, 20.0, eave),
+            (7.5, 0.5, 40.0, 3.0),
+            (12.0, 0.5, 90.0, 3.0),
+            (12.0, 8.5, 40.0, 3.0),
+            (0.0, 8.5, 90.0, 3.0),
+            (0.0, 0.5, 40.0, 3.0),
+            (4.5, 0.5, 20.0, eave),
+        ]
+    }
+
+    /// The building of `walls` (corner, pitch, eave) turned by `pose % 4`
+    /// quarters, from `pose` 4 on mirrored first.
+    fn job(walls: &[(f64, f64, f64, f64)], pose: usize) -> Project {
+        let at = |x: f64, y: f64| {
+            let p = if pose >= 4 { (-x, y) } else { (x, y) };
+            let (x, y) = (0..pose % 4).fold(p, |(x, y), _| (-y, x));
+            Point2::new(x, y)
+        };
+        let n = walls.len();
+        let edge = |i: usize| {
+            // Mirrored, the outline runs the other way round: a wall starts
+            // where it ended.
+            let (own, from) = if pose >= 4 {
+                (n - 1 - i, n - i)
+            } else {
+                (i, i)
+            };
+            let (x, y) = (walls[from % n].0, walls[from % n].1);
+            crate::edit::plain_edge(at(x, y), walls[own].2, walls[own].3, 0.5)
+        };
+        let mut p = Project::new("near level");
+        p.parts = vec![RoofPart::new("house", (0..n).map(edge).collect())];
+        p
+    }
+
+    fn told(g: &RoofGeometry) -> Vec<&RoofWarning> {
+        let near = |w: &&RoofWarning| w.kind == WarningKind::WallsNearLine;
+        g.warnings.iter().filter(near).collect()
+    }
+
+    /// MODEL-017: where the bay's eaves are 4.9 mm below the house's they are
+    /// level and its front goes on over the house, 136.53 m2; 5.1 mm below, the
+    /// bay runs under the house's overhang, 155.48 m2 (`Kind::LevelGoesOn` and
+    /// `Kind::Under` of `tests/bays.rs` of the kernel, by hand). Both say so,
+    /// with a wall of the bay and the house's wall it meets in an inner corner.
+    /// Level eaves and eaves a centimetre or more apart say nothing.
+    #[test]
+    fn eaves_less_than_a_centimetre_apart_are_told_in_every_pose() {
+        for pose in 0..8 {
+            for (below, area) in [(0.0049, 136.53), (0.0051, 155.48)] {
+                let p = job(&bay(3.0 - below), pose);
+                let geos = generate_project_with(&p, Engine::Own);
+                let got: f64 = geos[0].faces.iter().map(|f| f.area).sum();
+                assert!((got - area).abs() < 0.02, "pose {pose} {below}: {got}");
+                let said = told(&geos[0]);
+                let [w] = said[..] else {
+                    panic!("pose {pose} {below}: {:?}", geos[0].warnings);
+                };
+                assert!((w.value - below).abs() < 1e-9, "{}", w.value);
+                assert_eq!(w.code.as_deref(), Some("eave_height"));
+                let [a, b] = w.edges[..] else {
+                    panic!("two walls: {:?}", w.edges);
+                };
+                let eaves = [a, b].map(|k| p.parts[0].edges[k].eave_height);
+                assert_ne!(eaves[0], eaves[1]);
+                let corner = p.parts[0].edges[if b == a + 1 { b } else { a }].start;
+                let is_inner = [(4.5, 0.5), (7.5, 0.5)].iter().any(|&(x, y)| {
+                    let mirrored = if pose >= 4 { (-x, y) } else { (x, y) };
+                    let at = (0..pose % 4).fold(mirrored, |(x, y): (f64, f64), _| (-y, x));
+                    corner == Point2::new(at.0, at.1)
+                });
+                assert!(is_inner, "pose {pose}: {a} {b} meet at {corner:?}");
+            }
+            for below in [0.0, 0.01, 0.02, 0.5] {
+                let geos = generate_project_with(&job(&bay(3.0 - below), pose), Engine::Own);
+                assert!(told(&geos[0]).is_empty(), "pose {pose} {below}");
+            }
+        }
+    }
+
+    /// MODEL-017: a gable between the two eaves hides nothing: the house front
+    /// at 3 m and the front of the wing before it 4 mm lower are told, though
+    /// they do not meet. A rectangle has no roof before another: its eaves 4 mm
+    /// apart are what they are drawn, and nothing is said.
+    #[test]
+    fn a_gable_between_the_eaves_is_told_and_a_rectangle_is_not() {
+        let mut wing = bay(2.996);
+        wing[7].2 = 90.0;
+        wing[1].2 = 90.0;
+        let geos = generate_project_with(&job(&wing, 0), Engine::Own);
+        assert_eq!(told(&geos[0]).len(), 1, "{:?}", geos[0].warnings);
+        assert_eq!(told(&geos[0])[0].edges, [0, 2]);
+        let house = [
+            (0.0, 0.0, 40.0, 3.0),
+            (12.0, 0.0, 40.0, 2.996),
+            (12.0, 8.0, 40.0, 3.0),
+            (0.0, 8.0, 40.0, 3.0),
+        ];
+        let geos = generate_project_with(&job(&house, 0), Engine::Own);
+        assert!(geos[0].error.is_none() && told(&geos[0]).is_empty());
+    }
+}

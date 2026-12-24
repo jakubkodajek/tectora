@@ -60,7 +60,12 @@ number of entries whatever the boxes, so a job inside the limits whose
 faces span many squares (200 buildings of 120 m) is held in bounded
 memory too. A polygon that a cut adds and the calculation holds on to counts
 128 steps, so a job is stopped before its pieces fill the memory (about
-2 million of them, some 400 MB, at the bound).
+2 million of them, some 400 MB, at the bound). The checks of the calculated
+roof run inside the same bound by both cores: a call of the polygon clipper
+cannot be stopped, so its steps are counted by the corners it is given and by
+how often their sides cross before it starts, and the faces of a roof are joined two by two, not one by one.
+Only the checks of hand-drawn faces have a budget of their own
+(`MANUAL_CLIP_BUDGET`): what they find is a note, for which no job is refused.
 
 - Status: enforced
 - Kind: invariant
@@ -68,6 +73,11 @@ memory too. A polygon that a cut adds and the calculation holds on to counts
 - Oracle: `crates/tectora-core/tests/app_commands.rs::no_app_command_calculates_a_roof_outside_the_work_bound`
 - Oracle: `crates/tectora-core/tests/work_bound.rs::ordinary_jobs_stay_far_below_the_bound`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::hostile_jobs_stop_at_the_bound_on_the_own_core`
+- Oracle: `crates/tectora-core/tests/own_bound.rs::a_job_whose_checks_are_too_much_work_stops_at_the_bound`
+- Oracle: `crates/tectora-core/tests/own_bound.rs::the_checks_of_a_calculated_roof_are_counted`
+- Oracle: `crates/tectora-core/tests/own_bound.rs::openings_that_cross_thousands_of_times_stop_at_the_bound`
+- Oracle: `crates/tectora-core/tests/own_bound.rs::the_building_of_an_overlap_is_looked_for_once_per_object`
+- Oracle: `crates/tectora-core/tests/own_bound.rs::objects_by_the_hundred_on_one_spot_are_held_to_the_bound`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::ordinary_jobs_stay_far_below_the_bound_on_the_own_core`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::the_count_changes_no_roof_that_finishes`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::five_hundred_dormers_on_one_roof_finish_under_the_bound`
@@ -76,6 +86,8 @@ memory too. A polygon that a cut adds and the calculation holds on to counts
 - Oracle: `crates/tectora-core/tests/own_bound.rs::an_estate_of_large_buildings_is_held_in_bounded_memory`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::a_comb_of_long_buildings_is_held_in_bounded_memory`
 - Oracle: `crates/tectora-roof/src/geom/poly.rs::the_pieces_of_a_cut_are_counted_as_held`
+- Oracle: `crates/tectora-roof/src/roof/overhangs.rs::looking_for_the_level_valleys_is_counted_and_stops_at_the_bound`
+- Oracle: `crates/tectora-core/tests/work_bound.rs::a_house_of_level_valleys_stops_at_the_bound`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::walls_a_hair_off_one_line_take_no_more_work_than_a_roof`
 - Oracle: `crates/tectora-roof/src/geom/poly.rs::a_strip_thinner_than_a_point_is_not_doubled_by_the_cuts_along_it`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::many_sided_dormers_on_each_other_stop_at_the_bound`

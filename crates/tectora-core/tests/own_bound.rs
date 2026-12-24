@@ -291,6 +291,200 @@ fn hostile_jobs_stop_at_the_bound_on_the_own_core() {
     assert_eq!(r.err(), Some(tectora_core::work::Refusal::TooComplex));
 }
 
+/// `n` hip roofs of 12 x 8 m on one another, each turned `turn` rad more
+/// about their centre.
+fn turned_hips(n: usize, turn: f64) -> Project {
+    let mut p = tectora_core::examples::find("hip").unwrap().project();
+    let part = p.parts[0].clone();
+    for k in 1..n {
+        let (sin, cos) = (k as f64 * turn).sin_cos();
+        let mut copy = part.clone();
+        for e in &mut copy.edges {
+            let (x, y) = (e.start.x - 6.0, e.start.y - 4.0);
+            e.start = Point2::new(6.0 + x * cos - y * sin, 4.0 + x * sin + y * cos);
+        }
+        p.parts.push(copy);
+    }
+    p.check_limits().expect("inside every count limit");
+    p
+}
+
+/// The checks after the calculation run inside the same bound by both
+/// cores. They counted nothing: 51 hip roofs, each turned 0.12 rad, passed
+/// the own core within the bound and then stayed in the union of their
+/// thousands of faces for more than 8 minutes of a release build.
+#[test]
+fn a_job_whose_checks_are_too_much_work_stops_at_the_bound() {
+    let p = &turned_hips(51, 0.12);
+    std::thread::scope(|scope| {
+        for engine in [Engine::Own, Engine::Port] {
+            scope.spawn(move || {
+                let bare = || tectora_core::edit::position::bare_roof(p).len();
+                let run = || tectora_core::calc::with_engine(engine, bare);
+                let (r, used) = bounded_by(LIMIT, run);
+                assert_eq!((r, used), (Err(TooComplex), LIMIT), "{engine:?}");
+            });
+        }
+    });
+}
+
+/// The checks count every face at least once, by its three corners or more
+/// at 8 steps each (`check::clip`); one step short of what they take they
+/// stop; and the union of the faces does not grow with their square: added
+/// one by one, the 16 unions of 936 faces alone would count
+/// `16 x 936^2 / 2 x 3 x 8` = 168 million steps.
+#[test]
+fn the_checks_of_a_calculated_roof_are_counted() {
+    let p = turned_hips(16, 0.12);
+    for engine in [Engine::Own, Engine::Port] {
+        let geos = generate_project_with(&p, engine);
+        assert!(geos.iter().all(|g| g.error.is_none()), "{engine:?}");
+        let faces: usize = geos.iter().map(|g| g.faces.len()).sum();
+        assert!(faces >= 16 * 4, "{engine:?}: {faces} faces");
+        let check = || tectora_core::check::check(&p.parts, &geos);
+        let (whole, used) = bounded_by(LIMIT, check);
+        assert_eq!(whole, Ok(check()), "{engine:?}: the count changes nothing");
+        assert!(used >= faces as u64 * 24, "{engine:?}: {used} steps");
+        assert!(used < LIMIT / 10, "{engine:?}: {used} steps");
+        assert_eq!(bounded_by(used - 1, check).0, Err(TooComplex), "{engine:?}");
+    }
+}
+
+/// A roof opening 41 m wide and high beside the house: a spine with 124
+/// teeth, 497 corners, the teeth along x or, `up`, along y.
+fn comb(up: bool, shift: f64) -> Chimney {
+    let step = 40.0 / 124.0;
+    let mut outline = vec![(-1.0, shift)];
+    for tooth in 0..124 {
+        let y = f64::from(tooth) * step + shift;
+        let half = y + step * 0.5;
+        outline.extend([(40.0, y), (40.0, half), (0.0, half), (0.0, y + step)]);
+    }
+    // The last tooth ends on the spine.
+    outline.truncate(outline.len() - 2);
+    outline.push((-1.0, 123.5 * step + shift));
+    let turned = |(x, y): (f64, f64)| match up {
+        true => Point2::new(200.0 + y, 200.0 + x),
+        false => Point2::new(200.0 + x, 200.0 + y),
+    };
+    Chimney {
+        corners: outline.into_iter().map(turned).collect(),
+        height: 10.0,
+    }
+}
+
+/// 80 combs across each other: two of them cross 61,504 times, which the
+/// clipper works through one by one, so counting their corners alone let
+/// the 3,160 pairs run for 45 s of a release build within a sixth of the
+/// bound. By the own core only: the port refuses an opening that is not
+/// convex before any check.
+#[test]
+fn openings_that_cross_thousands_of_times_stop_at_the_bound() {
+    let mut p = separate(1);
+    p.roof_openings = (0..80)
+        .map(|i| comb(i % 2 == 0, f64::from(i) * 1e-4))
+        .collect();
+    p.check_limits().expect("inside every count limit");
+    let (r, used) = bounded_by(LIMIT, || generate_project_with(&p, Engine::Own).len());
+    assert_eq!((r, used), (Err(TooComplex), LIMIT));
+}
+
+/// `houses` separate houses of ten walls and, on one spot off their roofs,
+/// `n` chimneys and `n` openings of 0.6 x 0.8 m on each other.
+fn objects_on_one_spot(houses: usize, n: usize) -> Project {
+    let ten = [
+        (0.0, 0.0),
+        (14.0, 0.0),
+        (14.0, 8.0),
+        (11.0, 8.0),
+        (11.0, 11.0),
+        (7.0, 11.0),
+        (7.0, 8.0),
+        (4.0, 8.0),
+        (4.0, 10.0),
+        (0.0, 10.0),
+    ];
+    let mut p = Project::new("one spot");
+    for i in 0..houses {
+        let (x, y) = ((i % 20) as f64 * 18.0, (i / 20) as f64 * 16.0);
+        let edges = ten.map(|(dx, dy)| edge(x + dx, y + dy, 35.0, 0.0));
+        p.parts.push(RoofPart::new(format!("P{i}"), edges.to_vec()));
+    }
+    for i in 0..n {
+        let x = 1000.0 + i as f64 * 1e-4;
+        let corners = [
+            (x, 1000.0),
+            (x + 0.6, 1000.0),
+            (x + 0.6, 1000.8),
+            (x, 1000.8),
+        ];
+        let shaft = Chimney {
+            corners: corners.map(|(x, y)| Point2::new(x, y)).to_vec(),
+            height: 10.0,
+        };
+        p.chimneys.push(shaft.clone());
+        p.roof_openings.push(shaft);
+    }
+    p.check_limits().expect("inside every count limit");
+    p
+}
+
+/// The building an overlap is told on is looked for once per object and
+/// counted by the walls it is looked for among. It was looked for once per
+/// overlapping pair and counted nothing: with 200 houses, 500 of each kind
+/// and 500 windows the port took 75 s of a release build within the bound.
+/// Every pair overlaps, so each object but the last is the first of one and
+/// asks all walls once: 199 houses of ten walls more are `99 x 1990` steps
+/// more, whatever else the check counts.
+#[test]
+fn the_building_of_an_overlap_is_looked_for_once_per_object() {
+    let steps = |houses: usize| {
+        let p = objects_on_one_spot(houses, 50);
+        let bare = Project {
+            chimneys: Vec::new(),
+            roof_openings: Vec::new(),
+            ..p.clone()
+        };
+        let geos = generate_project_with(&bare, Engine::Port);
+        let check = || tectora_core::check::overlapping_objects(&p, &geos);
+        let (found, used) = bounded_by(LIMIT, check);
+        let found = found.expect("within the bound");
+        let last_row = (houses - 1) / 20 * 20;
+        let (at, pairs) = (found[0].0, found[0].1.value);
+        assert_eq!((found.len(), pairs), (1, 100.0 * 99.0 / 2.0));
+        assert!(at >= last_row, "the nearest is in the last row: {at}");
+        used
+    };
+    assert_eq!(steps(200) - steps(1), 99 * 1990);
+}
+
+/// The whole job, with its windows, by both cores: its 1,124,250 pairs are
+/// two thirds of the bound. The port finishes within it; the own core,
+/// which takes more steps before the checks, does not.
+#[test]
+fn objects_by_the_hundred_on_one_spot_are_held_to_the_bound() {
+    let mut p = objects_on_one_spot(200, 500);
+    for c in p.chimneys.clone() {
+        p.windows.push(tectora_core::model::RoofWindow {
+            x: c.corners[0].x,
+            y: c.corners[0].y,
+            width: 0.6,
+            height: 0.8,
+        });
+    }
+    p.check_limits().expect("inside every count limit");
+    let run = |engine| bounded_by(LIMIT, || generate_project_with(&p, engine).len());
+    let (port, used) = run(Engine::Port);
+    // Each of the pairs is one call on two rectangles (`check::clip`).
+    let pairs = 1500 * 1499 / 2;
+    assert_eq!(port, Ok(200));
+    assert!(
+        (pairs * (64 + 8 * 10)..LIMIT).contains(&used),
+        "{used} steps"
+    );
+    assert_eq!(run(Engine::Own), (Err(TooComplex), LIMIT));
+}
+
 #[test]
 fn ordinary_jobs_stay_far_below_the_bound_on_the_own_core() {
     // A few stacked copies and the largest estate the limits allow (200
@@ -563,6 +757,35 @@ fn plain_star(n: usize) -> Project {
         e.overhang = 0.0;
     }
     p
+}
+
+/// A house of 900 by 300 km with a wing, its corners on tenths of a
+/// millimetre but for one 0.03 mm off, inside the greatest coordinate a job
+/// may have: how its grid is turned was worked out in squares that no longer
+/// fit a whole number (MODEL-026), a panic with overflow checks and no end
+/// without them. It takes a step or two for each pair of its walls to see
+/// that nothing is to be straightened, and the job ends with a roof or with
+/// the reason it has none.
+#[test]
+fn a_very_long_house_on_a_fine_grid_ends() {
+    let long = |v: f64| (v * 6e8).round() / 1e4 + 1e-4 * f64::from((v * 4.0) as i32 % 3);
+    let walls = [
+        (5.0, 0.0, 40.0),
+        (10.0, 0.0, 90.0),
+        (10.0, 2.5, 40.0),
+        (15.0, 2.5, 90.0),
+        (15.0, 7.5, 40.0),
+        (0.0, 7.5, 90.0),
+        (0.0, 2.5, 40.0),
+        (5.0, 2.5, 90.0),
+    ];
+    let mut p = Project::new("very long");
+    let edges = (walls.iter()).map(|&(x, y, pitch)| edge(long(x), long(y), pitch, 0.5));
+    p.parts.push(RoofPart::new("T", edges.collect()));
+    p.parts[0].edges[4].start.y += 3e-5;
+    let (geos, steps) = bounded_by(10_000_000, || generate_project_with(&p, Engine::Own));
+    let geos = geos.unwrap_or_else(|e| panic!("{e:?} after {steps} steps"));
+    assert!(geos[0].error.is_some() || !geos[0].faces.is_empty());
 }
 
 /// A building of 300 walls in a star finishes under the bound: joining

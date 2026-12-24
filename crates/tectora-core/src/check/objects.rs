@@ -100,9 +100,14 @@ pub fn off_roof(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<(usize, 
         let plans = manual_plans(project, &crossing);
         let mut found = manual_faces_overlap(&plans);
         found.append(&mut manual_faces_over_roof(&plans, geos));
+        // The building of each face once: hundreds of faces on each other
+        // are a hundred thousand pairs.
+        let parts = &project.parts[..project.parts.len().min(geos.len())];
+        let mut near: Vec<Option<Option<usize>>> = vec![None; project.manual_faces.len()];
         out.extend(found.into_iter().filter_map(|w| {
-            let at = project.manual_faces.get(w.face?)?.points.first().copied()?;
-            Some((nearest_part(project, geos, at)?, w))
+            let i = w.face?;
+            let at = project.manual_faces.get(i)?.points.first().copied()?;
+            Some(((*near[i].get_or_insert_with(|| nearest_of(parts, at)))?, w))
         }));
         // Faces of fewer than three corners, left out of the result.
         out.extend(
@@ -113,17 +118,21 @@ pub fn off_roof(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<(usize, 
     out
 }
 
-/// The part (of those with a geometry) whose outline is nearest to `at`.
-pub(super) fn nearest_part(
-    project: &crate::Project,
-    geos: &[RoofGeometry],
-    at: Point2,
-) -> Option<usize> {
-    let parts = project.parts.len().min(geos.len());
-    (0..parts).min_by(|&a, &b| {
-        crate::planar::outline_distance(&project.parts[a], at)
-            .total_cmp(&crate::planar::outline_distance(&project.parts[b], at))
-    })
+/// The part (of those with a geometry) whose outline is nearest to `at`,
+/// the first of equally near ones. Counted by the walls it asks: a caller
+/// asks once for an object, not once for each pair it is in.
+fn nearest_part(project: &crate::Project, geos: &[RoofGeometry], at: Point2) -> Option<usize> {
+    let parts = &project.parts[..project.parts.len().min(geos.len())];
+    crate::work::tick(parts.iter().map(|p| p.edges.len()).sum());
+    nearest_of(parts, at)
+}
+
+/// The first of `parts` whose outline is nearest to `at`.
+pub(super) fn nearest_of(parts: &[RoofPart], at: Point2) -> Option<usize> {
+    let away = |p| crate::planar::outline_distance(p, at);
+    (parts.iter().map(away).enumerate())
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(k, _)| k)
 }
 
 pub(super) fn off_roof_objects(
@@ -134,12 +143,12 @@ pub(super) fn off_roof_objects(
     if !geos.iter().any(|g| sound(g) && !g.faces.is_empty()) {
         return Vec::new();
     }
-    let plans: Vec<Vec<Point2>> = geos
+    let plans: Vec<(Vec<Point2>, [f64; 4])> = geos
         .iter()
         .filter(|g| sound(g))
         .flat_map(|g| &g.faces)
         .filter(|f| f.polygon.len() >= 3)
-        .map(plan)
+        .map(|f| (plan(f), plan_box(f.polygon.iter().map(|p| (p[0], p[1])))))
         .collect();
     let on_roof = |corners: &[Point2]| {
         let n = corners.len().max(1) as f64;
@@ -147,15 +156,15 @@ pub(super) fn off_roof_objects(
             corners.iter().map(|p| p.x).sum::<f64>() / n,
             corners.iter().map(|p| p.y).sum::<f64>() / n,
         );
-        plans.iter().any(|poly| {
+        let own = plan_box(corners.iter().map(|p| (p.x, p.y)));
+        crate::work::tick(plans.len());
+        plans.iter().any(|(poly, shape)| {
+            if boxes_apart(&own, shape) {
+                return false;
+            }
+            crate::work::tick(poly.len() * corners.len());
             corners.iter().chain([&c]).any(|&q| inside(poly, q))
                 || poly.iter().any(|&q| inside(corners, q))
-        })
-    };
-    let nearest = |q: Point2| {
-        (0..project.parts.len().min(geos.len())).min_by(|&a, &b| {
-            crate::planar::outline_distance(&project.parts[a], q)
-                .total_cmp(&crate::planar::outline_distance(&project.parts[b], q))
         })
     };
     // An object inside the walls of a building that failed belongs to that
@@ -173,7 +182,7 @@ pub(super) fn off_roof_objects(
         if in_failing(at) {
             return;
         }
-        if let Some(part) = nearest(at).filter(|&p| sound(&geos[p])) {
+        if let Some(part) = nearest_part(project, geos, at).filter(|&p| sound(&geos[p])) {
             out.push((
                 part,
                 RoofWarning {
@@ -316,7 +325,10 @@ pub fn overlapping_objects(
             outline.iter().map(|p| p.x).sum::<f64>() / n,
             outline.iter().map(|p| p.y).sum::<f64>() / n,
         );
-        on_dormer.push(dormer_faces.iter().any(|f| inside(f, mid)));
+        on_dormer.push(dormer_faces.iter().any(|f| {
+            crate::work::tick(f.len());
+            inside(f, mid)
+        }));
         shapes.push(outline);
     }
     for c in project.chimneys.iter().chain(&project.roof_openings) {
@@ -390,6 +402,9 @@ pub fn overlapping_objects(
         let Some((pi, bi)) = &plans[i] else {
             continue;
         };
+        crate::work::tick(plans.len() - i);
+        // The building this object's pairs are told on, once it has one.
+        let mut near = None;
         for (j, pj) in plans.iter().enumerate().skip(i + 1) {
             let Some((pj, bj)) = pj else {
                 continue;
@@ -404,17 +419,13 @@ pub fn overlapping_objects(
             if bi[2] <= bj[0] || bj[2] <= bi[0] || bi[3] <= bj[1] || bj[3] <= bi[1] {
                 continue;
             }
-            if pi.intersection(pj).unsigned_area() < MIN_PIECE {
+            if clip::intersection(pi, pj).unsigned_area() < MIN_PIECE {
                 continue;
             }
             let Some(&at) = shapes[i].first() else {
                 continue;
             };
-            let near = (0..pairs.len()).min_by(|&a, &b| {
-                crate::planar::outline_distance(&project.parts[a], at)
-                    .total_cmp(&crate::planar::outline_distance(&project.parts[b], at))
-            });
-            if let Some(k) = near {
+            if let Some(k) = *near.get_or_insert_with(|| nearest_part(project, geos, at)) {
                 pairs[k] += 1;
             }
         }
@@ -440,10 +451,7 @@ pub fn overlapping_objects(
                 continue;
             };
             let meets = dormer_plans.iter().any(|d| {
-                MultiPolygon::new(vec![to_geo(d)])
-                    .intersection(shaft)
-                    .unsigned_area()
-                    >= MIN_PIECE
+                clip::intersection(&clip::one(to_geo(d)), shaft).unsigned_area() >= MIN_PIECE
             });
             if meets {
                 pairs[g] += 1;

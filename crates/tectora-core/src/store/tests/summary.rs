@@ -322,28 +322,41 @@ fn cached_summary_follows_saves_files_and_deletes() {
     let _ = fs::remove_dir_all(&store.dir);
 }
 
-/// `n` overlapping rectangles with 8 pitch breaks on every wall: within
-/// every limit, but slow to join (ARCH-001's reproducer).
-fn slow_project(n: usize) -> Project {
-    let breaks: Vec<serde_json::Value> = (0..8)
-            .map(|k| serde_json::json!({"height": 3.2 + k as f64 * 0.15, "pitch_deg": 40.0 - k as f64 * 3.0}))
-            .collect();
-    let edge = |x: f64, y: f64| serde_json::json!({"start": {"x": x, "y": y}, "pitch_deg": 40.0, "eave_height": 3.0, "overhang": 0.5, "breaks": breaks});
-    let parts: Vec<serde_json::Value> = (0..n)
-            .map(|i| {
-                let (x, y) = (i as f64 * 0.5, i as f64 * 0.3);
-                serde_json::json!({"name": format!("B{i}"), "edges": [edge(x, y), edge(x + 10.0, y), edge(x + 10.0, y + 8.0), edge(x, y + 8.0)]})
-            })
-            .collect();
-    let p = serde_json::json!({"schema_version": 2, "name": "slow", "parts": parts});
+/// Four round buildings of 120 walls on one another, each turned 0.01 rad:
+/// within every limit, but over the work bound by both roof cores, so slow
+/// by its counted steps (seconds of a release build) and never done within
+/// the budget of a listing because the machine is fast (ARCH-001).
+fn slow_project() -> Project {
+    let wall = |k: usize, i: usize| {
+        let a = std::f64::consts::TAU * i as f64 / 120.0 + k as f64 * 0.01;
+        card_edge(5.0 * a.cos(), 5.0 * a.sin(), 35.0, 3.0, 0.5)
+    };
+    let parts: Vec<serde_json::Value> = (0..4)
+        .map(|k| {
+            let edges: Vec<_> = (0..120).map(|i| wall(k, i)).collect();
+            serde_json::json!({ "name": format!("B{k}"), "edges": edges })
+        })
+        .collect();
+    let p = serde_json::json!({ "schema_version": 2, "name": "slow", "parts": parts });
     Project::from_json(&p.to_string()).unwrap()
+}
+
+/// The slow job is slow by counted steps: both roof cores stop at the bound.
+#[test]
+fn a_slow_job_is_over_the_work_bound_by_both_cores() {
+    use crate::calc::{Engine, generate_project_with};
+    let p = slow_project();
+    for engine in [Engine::Own, Engine::Port] {
+        let r = crate::work::calculate(|| generate_project_with(&p, engine).len());
+        assert_eq!(r, Err(crate::work::Refusal::TooComplex), "{engine:?}");
+    }
 }
 
 #[test]
 fn a_slow_job_is_listed_at_once_without_its_figures() {
     // ARCH-001: one job within the limits blocked listing for minutes.
     let store = temp_store("slow-scan").with_summary_budget(std::time::Duration::from_millis(100));
-    let slow = slow_project(4);
+    let slow = slow_project();
     assert!(slow.check_limits().is_ok());
     let slow_id = store.save(None, &slow).unwrap();
     let fast_id = store

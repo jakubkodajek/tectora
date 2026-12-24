@@ -415,15 +415,20 @@ pub fn outline_crosses(corners: &[Point2]) -> bool {
     })
 }
 
+/// How far the ends of two walls lie on either side of each other's line at
+/// the least for the walls to cross, m: a corner drawn nearer to a wall lies
+/// on it (`MODEL-002`).
+pub(crate) const CROSSING_EPS: f64 = 1e-3;
+
 pub(super) fn loop_crossings(pts: &[Point2]) -> Vec<usize> {
     let n = pts.len();
     let seg = |i: usize| (pts[i], pts[(i + 1) % n]);
-    // Side of `c` relative to the line a-b, with a tolerance of 1 mm in
-    // distance so that corners lying on a wall do not count as crossing.
+    // Side of `c` relative to the line a-b; a corner lying on a wall within
+    // `CROSSING_EPS` does not count as crossing.
     let side = |a: Point2, b: Point2, c: Point2| {
         let len = a.distance(b);
         let cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-        if len <= 0.0 || cross.abs() <= 1e-3 * len {
+        if len <= 0.0 || cross.abs() <= CROSSING_EPS * len {
             0
         } else if cross > 0.0 {
             1

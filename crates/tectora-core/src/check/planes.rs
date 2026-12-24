@@ -65,6 +65,7 @@ pub fn parallel_planes(part: &RoofPart) -> Vec<ParallelPlanes> {
         let Some((mi, di, ci, pi)) = walls[i] else {
             continue;
         };
+        crate::work::tick(n - i);
         for (j, wj) in walls.iter().enumerate().skip(i + 1) {
             let Some((mj, dj, cj, pj)) = *wj else {
                 continue;
@@ -118,6 +119,7 @@ pub fn plane_over_wall(part: &RoofPart, geo: &RoofGeometry) -> Vec<RoofWarning> 
         let m = ((b.y - e.start.y) / len, -(b.x - e.start.x) / len);
         // The inner wall's eave line, as `m·p`.
         let eave = m.0 * e.start.x + m.1 * e.start.y + e.overhang;
+        crate::work::tick(geo.faces.len());
         let past = geo
             .faces
             .iter()
@@ -199,6 +201,7 @@ pub fn wing_planes(part: &RoofPart) -> Vec<ParallelPlanes> {
                         && (ek.overhang - ei.overhang).abs() < 1e-6
                         && collinear(part, k, p.inner))
             };
+            crate::work::tick(n);
             let behind: f64 = (0..n).filter(|&k| same_line(k)).map(wall_len).sum();
             wall_len(p.outer) < behind - longer_by(part.drawn_to)
         })
@@ -253,6 +256,46 @@ pub(crate) fn pairs(part: &RoofPart) -> Vec<Pair> {
     out
 }
 
+/// Plan area of `part` that the front of a wing (between two gables) and a
+/// wall of the house of its pitch and direction both roof, nowhere
+/// [`MERGE_TOL`] apart. Parallel planes that near are made one before the
+/// calculation; a front drawn too askew to the house for that is built as
+/// drawn, and its roof runs on under the house's overhang as a lower one
+/// would, though nobody means a roof a few centimetres under another
+/// (`MODEL-027`). What passes through is measured already ([`Measures`]).
+pub(super) fn askew_front_overlap(part: &RoofPart, found: &FacePlans<'_>) -> f64 {
+    let n = part.edges.len();
+    let side = |k: usize| {
+        let (a, b) = (part.edges[k].start, part.edges[(k + 1) % n].start);
+        (b.x - a.x, b.y - a.y)
+    };
+    let front = |k: usize| {
+        !part.edges[k].is_gable()
+            && part.edges[(k + n - 1) % n].is_gable()
+            && part.edges[(k + 1) % n].is_gable()
+    };
+    let one_way = |k: usize, w: usize| {
+        let ((ax, ay), (bx, by)) = (side(k), side(w));
+        let pitch = |e: usize| part.edges[e].pitch_deg;
+        ax * bx + ay * by > 0.0 && (pitch(k) - pitch(w)).abs() <= SAME_PITCH
+    };
+    let mut sum = 0.0;
+    for (i, j, piece, area) in &found.shared {
+        let (k, w) = (found.faces[*i].edge, found.faces[*j].edge);
+        let (Some(a), Some(b)) = (found.planes[*i], found.planes[*j]) else {
+            continue;
+        };
+        if k.max(w) >= n || !(front(k) || front(w)) || !one_way(k, w) || crossing(piece, a, b) {
+            continue;
+        }
+        let apart = |p: &Coord<f64>| (a[0] - b[0]) * p.x + (a[1] - b[1]) * p.y + a[2] - b[2];
+        if (piece.exterior().0.iter()).all(|p| apart(p).abs() < MERGE_TOL) {
+            sum += area;
+        }
+    }
+    sum
+}
+
 /// [`WarningKind::MergedMaterials`] for one calculated part: neighbouring
 /// walls in line, with equal eave height, overhang and cladding, of
 /// different materials, where the roof has faces of one of them only (the
@@ -265,7 +308,10 @@ pub fn merged_materials(part: &RoofPart, geo: &RoofGeometry) -> Vec<RoofWarning>
         return Vec::new();
     }
     let n = part.edges.len();
-    let has_faces = |e: usize| geo.faces.iter().any(|f| f.edge == e);
+    let has_faces = |e: usize| {
+        crate::work::tick(geo.faces.len());
+        geo.faces.iter().any(|f| f.edge == e)
+    };
     let mut out = Vec::new();
     for j in 0..n {
         let k = (j + 1) % n;

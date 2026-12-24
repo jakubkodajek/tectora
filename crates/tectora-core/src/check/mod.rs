@@ -13,13 +13,14 @@
 //! [`WarningKind::MergedWalls`], comes from the calculation itself
 //! (`engine`): walls whose pitch the calculation does not use.
 
-use geo::{Area, BooleanOps, Coord, LineString, MultiPolygon, Polygon};
+use geo::{Area, Coord, LineString, MultiPolygon, Polygon};
 use serde::Serialize;
 
 use crate::geom::{Point2, signed_area};
 use crate::model::RoofPart;
 use crate::result::{RoofFace, RoofGeometry};
 
+mod clip;
 #[cfg(test)]
 mod core_directions;
 mod joins;
@@ -301,6 +302,12 @@ pub enum WarningKind {
     /// drawing: the roof is sound as calculated. `edges`: the two walls, or
     /// one where the other is a wall of another building, which has the
     /// same notice. `value`: how far apart the walls are drawn, m.
+    ///
+    /// Also for two walls of one building whose eaves are less than a
+    /// centimetre apart in height (MODEL-017), with `code` [`EAVE_HEIGHT`]:
+    /// up to half of that they are calculated as level, beyond it the lower
+    /// roof goes under the overhang of the higher, and nothing says which is
+    /// meant. `value`: the difference of the two eave heights, m.
     WallsNearLine,
     /// Tectora's own core (MODEL-020): part of a dormer's front lies
     /// beside its building, where no line of the dormer's roof passes over
@@ -329,6 +336,10 @@ pub const MANUAL_OVERLAP_TOL: f64 = 0.01;
 /// Share of the smaller face that must be covered before an overlap is
 /// reported (1 %).
 pub const MANUAL_OVERLAP_SHARE: f64 = 0.01;
+
+/// `code` of a [`WarningKind::WallsNearLine`] about eave heights that are
+/// near each other, not walls in plan.
+pub const EAVE_HEIGHT: &str = "eave_height";
 
 /// Distance from the plan's origin (along x or y) from which
 /// [`WarningKind::FarFromOrigin`] is reported, m.
@@ -399,7 +410,8 @@ pub struct RoofWarning {
     /// ([`WarningKind::NoRoofArea`], audit ERR-005).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub towers: Vec<usize>,
-    /// The line code the finding is about ([`WarningKind::LineLengthNegative`]).
+    /// The line code the finding is about ([`WarningKind::LineLengthNegative`]),
+    /// or [`EAVE_HEIGHT`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
 }
@@ -615,11 +627,12 @@ impl<'a> FacePlans<'a> {
             .collect();
         let mut shared = Vec::new();
         for i in 0..faces.len() {
+            crate::work::tick(faces.len() - i);
             for j in i + 1..faces.len() {
                 if planes[i].is_none() || planes[j].is_none() || boxes_apart(&boxes[i], &boxes[j]) {
                     continue;
                 }
-                for piece in plans[i].intersection(&plans[j]) {
+                for piece in clip::intersection(&plans[i], &plans[j]) {
                     let a = piece.unsigned_area();
                     if a < MIN_PIECE {
                         continue;
@@ -690,29 +703,113 @@ fn inside(poly: &[Point2], q: Point2) -> bool {
     c
 }
 
-/// Distance of `q` outside all of `pieces` (0 inside one).
-fn outside_by(pieces: &[Vec<Point2>], q: Point2) -> f64 {
-    if pieces.iter().any(|poly| inside(poly, q)) {
-        return 0.0;
-    }
-    // The distance itself is asked only of a side whose square is not
-    // clearly larger than the least so far: the square's rounding is far
-    // below a billionth of it (and below 1e-300).
-    let (mut least, mut least2) = (f64::INFINITY, f64::INFINITY);
-    for poly in pieces {
-        let n = poly.len();
-        for i in 0..n {
-            let foot = seg_foot(q, poly[i], poly[(i + 1) % n]);
-            let (dx, dy) = (q.x - foot.x, q.y - foot.y);
-            let d2 = dx * dx + dy * dy;
-            if d2 > least2 * (1.0 + 1e-9) + 1e-300 {
-                continue;
-            }
-            least = least.min(q.distance(foot));
-            least2 = least2.min(d2);
+/// A plan piece with its box.
+type Boxed<'a> = (&'a [Point2], [f64; 4]);
+
+/// The pieces of the eave outlines of a job with their boxes, in runs of
+/// neighbours (the pieces of one building follow each other) with the box
+/// of the run, so a corner asks the buildings around it, not all of them.
+#[derive(Clone)]
+struct Outline<'a> {
+    runs: Vec<(Vec<Boxed<'a>>, [f64; 4])>,
+}
+
+/// A piece is left out by its box only where the box says so by more than
+/// this, m: far above the rounding of a distance.
+const CLEAR: f64 = 1e-6;
+
+impl<'a> Outline<'a> {
+    /// Pieces in one run: about those of a small house.
+    const RUN: usize = 8;
+
+    fn of(pieces: &'a [Vec<Point2>]) -> Self {
+        crate::work::tick(pieces.iter().map(Vec::len).sum());
+        let runs = pieces.chunks(Self::RUN).map(|run| {
+            let run: Vec<Boxed<'_>> = run.iter().map(|p| (p.as_slice(), bbox(p))).collect();
+            let all = run.iter().map(|p| p.1).reduce(join_bbox);
+            (run, all.unwrap_or_default())
+        });
+        Outline {
+            runs: runs.collect(),
         }
     }
-    least
+
+    /// Whether no piece has an inside.
+    fn is_empty(&self) -> bool {
+        (self.runs.iter()).all(|(run, _)| run.iter().all(|(poly, _)| poly.len() < 3))
+    }
+
+    /// The runs that can hold or be nearest to a corner in the box `of`:
+    /// no corner there is further from the pieces than from the far end of
+    /// the run whose far end is nearest.
+    fn around(&self, of: [f64; 4]) -> Outline<'a> {
+        crate::work::tick(2 * self.runs.len());
+        let far = |b: &[f64; 4]| {
+            let x = (b[2] - of[0]).max(of[2] - b[0]);
+            let y = (b[3] - of[1]).max(of[3] - b[1]);
+            x.hypot(y)
+        };
+        let gap = |b: &[f64; 4]| {
+            let x = (b[0] - of[2]).max(of[0] - b[2]).max(0.0);
+            let y = (b[1] - of[3]).max(of[1] - b[3]).max(0.0);
+            x.hypot(y)
+        };
+        let reach = self.runs.iter().map(|r| far(&r.1));
+        let reach = reach.fold(f64::INFINITY, f64::min) + CLEAR;
+        let runs = self.runs.iter().filter(|r| gap(&r.1) <= reach);
+        Outline {
+            runs: runs.cloned().collect(),
+        }
+    }
+
+    /// Distance of `q` outside all of the pieces (0 inside one).
+    fn outside_by(&self, q: Point2) -> f64 {
+        // How far `q` lies outside the box.
+        let off = |b: &[f64; 4]| {
+            let dx = (b[0] - q.x).max(q.x - b[2]).max(0.0);
+            let dy = (b[1] - q.y).max(q.y - b[3]).max(0.0);
+            dx.hypot(dy)
+        };
+        crate::work::tick(self.runs.len());
+        for (run, _) in self.runs.iter().filter(|r| off(&r.1) <= CLEAR) {
+            crate::work::tick(run.len());
+            for (poly, _) in run.iter().filter(|p| off(&p.1) <= CLEAR) {
+                crate::work::tick(poly.len());
+                if inside(poly, q) {
+                    return 0.0;
+                }
+            }
+        }
+        // The distance itself is asked only of a side whose square is not
+        // clearly larger than the least so far: the square's rounding is far
+        // below a billionth of it (and below 1e-300).
+        let (mut least, mut least2) = (f64::INFINITY, f64::INFINITY);
+        crate::work::tick(self.runs.len());
+        for (run, b) in &self.runs {
+            if off(b) > least + CLEAR {
+                continue;
+            }
+            crate::work::tick(run.len());
+            for (poly, b) in run {
+                if off(b) > least + CLEAR {
+                    continue;
+                }
+                let n = poly.len();
+                crate::work::tick(n);
+                for i in 0..n {
+                    let foot = seg_foot(q, poly[i], poly[(i + 1) % n]);
+                    let (dx, dy) = (q.x - foot.x, q.y - foot.y);
+                    let d2 = dx * dx + dy * dy;
+                    if d2 > least2 * (1.0 + 1e-9) + 1e-300 {
+                        continue;
+                    }
+                    least = least.min(q.distance(foot));
+                    least2 = least2.min(d2);
+                }
+            }
+        }
+        least
+    }
 }
 
 /// The warnings for each part's calculated roof (same order as `parts`);
@@ -736,6 +833,7 @@ pub fn check_cut(
     cuts: &[Vec<Point2>],
 ) -> Vec<Vec<RoofWarning>> {
     let outline: Vec<Vec<Point2>> = parts.iter().flat_map(eave_outline).collect();
+    let outline = Outline::of(&outline);
     let joined = parts.len() > 1;
     let mut out: Vec<Vec<RoofWarning>> = geos
         .iter()
@@ -747,7 +845,7 @@ pub fn check_cut(
             if joined && roofed && geo.error.is_none() && geo.faces.is_empty() {
                 return vec![RoofWarning::new(WarningKind::Covered, 0.0)];
             }
-            let mut w = warnings(&outline, geo, parts.get(i).filter(|_| !joined));
+            let mut w = warnings(&outline, geo, parts.get(i), joined);
             if let Some(part) = parts.get(i) {
                 w.extend(plane_over_wall(part, geo));
                 if geo.error.is_none() && !geo.faces.is_empty() {
@@ -995,17 +1093,17 @@ fn no_area(geo: &RoofGeometry) -> bool {
     area.is_finite() && area < NO_AREA
 }
 
-/// The warnings of one roof measured against `outline`. `alone`: the
-/// building, when its roof is not joined with another one's.
+/// The warnings of the roof of the building `part` measured against
+/// `outline`. `joined`: whether it is joined with another one's.
 fn warnings(
-    outline: &[Vec<Point2>],
+    outline: &Outline<'_>,
     geo: &RoofGeometry,
-    alone: Option<&RoofPart>,
+    part: Option<&RoofPart>,
+    joined: bool,
 ) -> Vec<RoofWarning> {
     if geo.error.is_some() || geo.faces.is_empty() {
         return Vec::new();
     }
-    let joined = alone.is_none();
     let faces = FacePlans::of(geo);
     let m = measure_with(outline, geo, &faces);
     let mut out = Vec::new();
@@ -1014,7 +1112,11 @@ fn warnings(
     }
     // Faces of one building standing over its roof count like faces
     // passing through each other.
-    let overlap = m.overlap + alone.map_or(0.0, |part| faces_over_roof(part, &faces));
+    let alone = part.filter(|_| !joined);
+    let mut overlap = m.overlap + alone.map_or(0.0, |part| faces_over_roof(part, &faces));
+    if geo.calculated_by == crate::calc::Engine::Own {
+        overlap += part.map_or(0.0, |part| askew_front_overlap(part, &faces));
+    }
     if overlap > OVERLAP_TOL {
         out.push(RoofWarning::new(WarningKind::OverlappingFaces, overlap));
     }
@@ -1321,9 +1423,10 @@ mod tests {
         for case in 0..5_000 {
             let (sin, cos) = (unit() * 6.3).sin_cos();
             let turned = |x: f64, y: f64| Point2::new(x * cos - y * sin, x * sin + y * cos);
-            let pieces: Vec<Vec<Point2>> = (0..3)
+            let pieces: Vec<Vec<Point2>> = (0..3 + 9 * (case % 2))
                 .map(|_| {
-                    let (x, y) = ((unit() * 5.0).floor(), (unit() * 5.0).floor());
+                    let far = if case % 2 == 0 { 5.0 } else { 30.0 };
+                    let (x, y) = ((unit() * far).floor(), (unit() * far).floor());
                     let (w, h) = (1.0 + (unit() * 4.0).floor(), 1.0 + (unit() * 4.0).floor());
                     [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
                         .map(|(x, y)| turned(x, y))
@@ -1344,10 +1447,15 @@ mod tests {
                 })
                 .fold(f64::INFINITY, f64::min);
             assert_eq!(
-                outside_by(&pieces, q).to_bits(),
+                Outline::of(&pieces).outside_by(q).to_bits(),
                 all.to_bits(),
                 "case {case}"
             );
+            // Asked around a box that holds the corner: the same.
+            let (dx, dy) = (unit() * 2.0, unit() * 2.0);
+            let around = [q.x - dx, q.y - dy, q.x + dy, q.y + dx];
+            let near = Outline::of(&pieces).around(around).outside_by(q);
+            assert_eq!(near.to_bits(), all.to_bits(), "case {case}, around");
             outside += usize::from(all > 0.0);
         }
         assert!(outside > 1_000, "{outside}");

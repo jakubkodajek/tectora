@@ -5,8 +5,7 @@
 use serde_json::{Value, json};
 
 use crate::Project;
-use crate::quantities::{dacad_line_totals_of, manual_quantities, part_quantities};
-use crate::result::RoofQuantities;
+use crate::quantities::{dacad_line_totals_of, part_quantities, totals_with};
 
 /// One tower in the report: its roof ([`crate::tower::TowerResult`], `null`
 /// for a tower with problems), the roof area and the area of its vertical
@@ -44,7 +43,6 @@ pub fn calc(project: &Project) -> Value {
 /// [`calc`] of roofs already calculated (`openings::generate_project`), so
 /// a caller that needs them for more calculates them once.
 pub fn calc_of(project: &Project, geos: &[crate::result::RoofGeometry]) -> Value {
-    let mut total = RoofQuantities::default();
     let parts: Vec<Value> = project
         .parts
         .iter()
@@ -52,16 +50,15 @@ pub fn calc_of(project: &Project, geos: &[crate::result::RoofGeometry]) -> Value
         .map(|(part, geometry)| {
             // Net of the core's negative lines, as the totals.
             let q = part_quantities(geometry);
-            total.add(&q);
             json!({ "name": part.name, "geometry": geometry, "quantities": q })
         })
         .collect();
-    // Lines and faces added by hand (DACAD: Dachlinieneingabe, Neue Dachfläche).
-    total.add(&manual_quantities(project));
     // Towers and turrets (`tower`): their roofs in the totals, each one's
     // tiers, lines and shaft to list and draw.
     let tower_results = crate::tower::results(project);
-    total.add(&crate::tower::quantities_of(&tower_results));
+    // The lines and faces added by hand are in them too.
+    let of_towers = crate::tower::quantities_of(&tower_results);
+    let total = totals_with(geos, project, &of_towers);
     let towers: Vec<Value> = project
         .towers
         .iter()

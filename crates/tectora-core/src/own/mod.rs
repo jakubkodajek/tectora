@@ -15,6 +15,7 @@ mod gap;
 mod joined;
 mod left_out;
 mod lines;
+mod near_level;
 mod one_plane;
 mod outlines;
 mod part;
