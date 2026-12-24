@@ -46,6 +46,33 @@ fn a_wall_left_without_its_overhang_is_told_as_a_notice() {
     );
 }
 
+/// MODEL-024: a wall whose plane is missing over or under another roof is told
+/// with its code: the area is too small, and nothing says that the figures are
+/// right or that the overhang is bare.
+#[test]
+fn a_wall_missing_under_another_roof_is_told_as_area_that_is_missing() {
+    use tectora_core::check::{RoofWarning, UNDER_ANOTHER_ROOF, WarningKind};
+    let told = |edges: Vec<usize>, dormer: Option<usize>| {
+        let v = crate::present::warning(&RoofWarning {
+            edges,
+            dormer,
+            code: Some(UNDER_ANOTHER_ROOF.to_string()),
+            ..RoofWarning::new(WarningKind::OverhangLeftOut, 0.5)
+        });
+        assert_eq!(v["kind"], "overhang_left_out");
+        assert_eq!(v["code"], "under_another_roof");
+        let text = v["message"].as_str().unwrap().to_string();
+        assert!(text.contains("the area is too small"), "{text}");
+        assert!(!text.contains("right"), "{text}");
+        assert!(!text.contains("has no roof"), "{text}");
+        text
+    };
+    let text = told(vec![6, 7], None);
+    assert!(text.contains("edges [6, 7] (0-based)"), "{text}");
+    let text = told(vec![], Some(1));
+    assert!(text.contains("dormer 1 (0-based)"), "{text}");
+}
+
 /// MODEL-026: two walls a rounded plan leaves near one line reach the AI
 /// with both walls and their gap; a wall whose pair stands on another
 /// building is told alone.
@@ -188,6 +215,7 @@ by_the_own_core!(
     calculates_no_own_roof:
     a_total_a_hair_below_zero_is_zero_not_minus_zero,
     a_wall_left_without_its_overhang_is_told_as_a_notice,
+    a_wall_missing_under_another_roof_is_told_as_area_that_is_missing,
     walls_near_one_line_are_told_with_their_gap,
     eaves_near_one_height_are_told_with_their_difference,
     a_dormer_beside_its_building_is_told_as_a_width,

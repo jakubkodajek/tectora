@@ -613,7 +613,7 @@ export interface RoofWarning {
   face?: number;
   /** manual_faces_overlap: the second hand-drawn face of the pair. */
   other_face?: number;
-  /** line_length_negative: the line code whose total is below zero; walls_near_line: `eave_height` where the eaves of the two walls are near one height (`value` m apart), else absent. */
+  /** line_length_negative: the line code whose total is below zero; walls_near_line: `eave_height` where the eaves of the two walls are near one height (`value` m apart), else absent; overhang_left_out: `under_another_roof` where a plane is missing over or under another roof, else absent. */
   code?: string;
   /** no_roof_area: the towers (from 0) whose shaft took all of the roof; tower_base_below_roof: the tower whose roof starts below this roof; tower_eave_below_roof: the tower whose overhang's eave lies below this roof. */
   towers?: number[];

@@ -1550,6 +1550,52 @@ fn a_wall_taken_without_its_overhang_is_named() {
     assert_eq!(left_out(&chimney), one(vec![2]));
 }
 
+/// MODEL-024: a wall whose plane is missing under another roof is named with
+/// the code `under_another_roof`, not as a wall whose overhang has no roof. The
+/// house of the kernel's
+/// `a_wall_is_named_for_what_hangs_from_the_given_roof_in_every_pose`: the
+/// wing's east wall `x = 8.6` (edge 7, overhang 0.85) ends its overhang at 9.45
+/// under that of the bay's half-hip, which begins at 9.35, and the given roof
+/// has only the half-hip's over the `0.1 x 0.85` of plan both roof.
+#[test]
+fn a_wall_missing_under_another_roof_is_named_by_that_reason() {
+    let pts = [
+        (0.0, 0.0),
+        (15.15, 0.0),
+        (15.15, 9.05),
+        (14.1, 9.05),
+        (14.1, 10.7),
+        (9.35, 10.7),
+        (9.35, 9.05),
+        (8.6, 9.05),
+        (8.6, 17.35),
+        (2.85, 17.35),
+        (2.85, 9.05),
+        (0.0, 9.05),
+    ];
+    let mut p = uniform(&pts, 33.0, 4.45, 0.85);
+    let e = &mut p.parts[0].edges;
+    (e[7].pitch_deg, e[9].pitch_deg) = (23.0, 23.0);
+    for k in [1, 4, 8, 11] {
+        e[k].pitch_deg = 90.0;
+    }
+    e[4].half_hip = Some(tectora_core::model::HalfHip {
+        pitch_deg: 52.0,
+        height: 5.5,
+    });
+    let given = generate_project(&p).expect("the own core calculates the roof");
+    let named: Vec<_> = (given[0].warnings.iter())
+        .map(|w| serde_json::to_value(w).unwrap())
+        .collect();
+    let named_7 = serde_json::json!({
+        "kind": "overhang_left_out",
+        "value": 0.85,
+        "edges": [7],
+        "code": "under_another_roof",
+    });
+    assert_eq!(named, [named_7]);
+}
+
 /// The sloped area of a planar 3D polygon (Newell).
 fn area3(poly: &[[f64; 3]]) -> f64 {
     let n = poly.len();

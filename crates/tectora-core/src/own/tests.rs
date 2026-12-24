@@ -1,6 +1,6 @@
 use tectora_roof::Roof;
 
-use crate::check::WarningKind;
+use crate::check::{RoofWarning, WarningKind};
 use crate::geom::{Point2, signed_area};
 use crate::model::DEFAULT_MATERIAL;
 use crate::model::{EdgeDef, RoofPart};
@@ -8,7 +8,7 @@ use crate::result::{LineKind, RoofLine};
 
 use super::lines::whole_roof_lines;
 use super::outlines::outlines_of;
-use super::walls::left_out;
+use super::walls::{layer_left_out, left_out};
 use tectora_roof::dormer_ends::against_faces;
 
 /// MODEL-025: pieces of one line whose ends the join leaves under a
@@ -314,6 +314,24 @@ fn left_out_names_every_wall_of_the_group_of_a_lead() {
     assert!(left_out(&p, true, &Roof::default()).is_none());
     let p = part(&[0.5, 0.0, 0.0, 0.5, 0.0, 0.5]);
     assert!(left_out(&p, false, &roof).is_none());
+    // A wall without its plane under another roof is not one without a roof
+    // over its overhang: a notice of its own, by its code.
+    let both = Roof {
+        lead: (0..6).collect(),
+        without_overhang: vec![0],
+        layer_left_out: vec![3],
+        ..Roof::default()
+    };
+    let named = |w: Option<RoofWarning>| w.map(|w| (w.edges, w.value, w.code));
+    let code = Some("under_another_roof".to_string());
+    assert_eq!(
+        named(left_out(&p, false, &both)),
+        Some((vec![0], 0.5, None))
+    );
+    assert_eq!(
+        named(layer_left_out(&p, false, &both)),
+        Some((vec![3], 0.5, code))
+    );
     // A lead out of range names nothing and does not panic.
     let stray = Roof {
         without_overhang: vec![9],

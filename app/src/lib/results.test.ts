@@ -222,6 +222,31 @@ describe("warningText", () => {
     i18n.locale = "cs";
   });
 
+  it("tells a wall missing under another roof as area that is missing, not as a bare overhang (MODEL-024)", () => {
+    const code = "under_another_roof";
+    const two: RoofWarning = { kind: "overhang_left_out", value: 1, edges: [6, 7], code };
+    const one: RoofWarning = { kind: "overhang_left_out", value: 0.85, edges: [7], code };
+    const dormer: RoofWarning = { kind: "overhang_left_out", value: 0.3, dormer: 1, code };
+    i18n.locale = "cs";
+    expect(warningText(two)).toContain("Stěny 7, 8");
+    expect(warningText(one)).toContain("Stěna 8");
+    expect(warningText(dormer)).toContain("Vikýř 2");
+    for (const w of [two, one, dormer]) expect(warningText(w)).toContain("Plocha střechy je menší, než má být");
+    i18n.locale = "en";
+    expect(warningText(two)).toContain("Walls 7, 8");
+    expect(warningText(one)).toContain("Wall 8");
+    expect(warningText(dormer)).toContain("Dormer 2");
+    for (const w of [two, one, dormer]) expect(warningText(w)).toContain("The roof area is too small");
+    for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
+      i18n.locale = locale;
+      for (const w of [two, one, dormer]) {
+        expect(warningText(w), locale).not.toMatch(/\{|res\.warn/);
+        expect(warningText(w), locale).not.toBe(warningText({ ...w, code: undefined }));
+      }
+    }
+    i18n.locale = "cs";
+  });
+
   it("names the walls taken without their overhang from 1, one wall in the singular, a dormer's by its dormer (MODEL-024)", () => {
     const two: RoofWarning = { kind: "overhang_left_out", value: 0.5, edges: [2, 5] };
     const one: RoofWarning = { kind: "overhang_left_out", value: 0.45, edges: [3] };

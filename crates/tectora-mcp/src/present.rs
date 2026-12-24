@@ -114,7 +114,7 @@ pub(crate) fn describe_part(part: &RoofPart) -> Value {
 /// A plausibility warning of a calculated roof (`tectora_core::check`),
 /// with what it means for whoever reads the result.
 pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
-    use tectora_core::check::{EAVE_HEIGHT, WarningKind};
+    use tectora_core::check::{EAVE_HEIGHT, UNDER_ANOTHER_ROOF, WarningKind};
     let message = match w.kind {
         WarningKind::OutsideOutline => format!(
             "part of the roof lies up to {:.2} m outside the eave outline; check pitches and overhangs",
@@ -273,6 +273,16 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
                 "gable edge {} (0-based) lies in line with eave edge {}: at their shared corner the gable's roof edge stands above the eave, so the roof planes never meet and no roof is calculated. Tell the user; make both walls eaves or both gables (update_edges gable), or move the corner between them so the walls are no longer in line",
                 gable.map_or(0, |e| *e),
                 eave.map_or(0, |e| *e)
+            )
+        }
+        WarningKind::OverhangLeftOut if w.code.as_deref() == Some(UNDER_ANOTHER_ROOF) => {
+            let at = match w.dormer {
+                Some(d) => format!("dormer {d} (0-based), at one of its walls"),
+                None => format!("the walls with edges {:?} (0-based)", w.edges),
+            };
+            format!(
+                "{at}: two roofs lie one above the other over the overhangs there (these walls' overhang is up to {:.2} m), and only one of them is calculated along part of the walls. The other is missing, so the area is too small, by up to the plan of the overhang they share; how much is not known. Tell the user before the area goes into an offer; overhangs or eave heights chosen so that the two roofs do not lie over each other remove it",
+                w.value
             )
         }
         WarningKind::OverhangLeftOut => match w.dormer {
