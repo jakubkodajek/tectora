@@ -71,6 +71,8 @@ describe("warningText", () => {
     i18n.locale = "en";
     expect(warningText(own)).toContain("Roof window 2,");
     expect(warningText(own)).toContain("27.34 m² larger than the face");
+    // True as well of a window lying in a chimney, deducted all the same (MODEL-019).
+    expect(warningText(own)).toContain("What lies beyond the face is not taken off");
     expect(warningText(own)).not.toContain("too small");
     expect(warningText(kinds[0])).toContain("(27.34 m² below zero)");
     i18n.locale = "cs";

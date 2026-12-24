@@ -131,7 +131,7 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
         WarningKind::Covered => "no face of this part's roof is left after joining it with the other parts: another part covers it (a building drawn inside or on top of another); move or delete one of them".to_string(),
         WarningKind::CutExceedsFace => match w.item {
             Some(i) => format!(
-                "roof window {i} (0-based), alone or with the other windows on its roof face, is {:.2} m2 larger than the face; only what lies on the face is taken off the roof area, but the price-sheet list books windows whole; check the window's size (cm typed as m, width and height swapped)",
+                "roof window {i} (0-based), alone or with the other windows on its roof face, is {:.2} m2 larger than the face less what other objects take of it; what lies beyond the face is not taken off the roof area, but the price-sheet list books windows whole; check the window's size (cm typed as m, width and height swapped)",
                 w.value
             ),
             None => format!(
