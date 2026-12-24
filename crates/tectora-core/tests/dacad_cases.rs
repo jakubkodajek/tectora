@@ -1223,7 +1223,8 @@ fn only_within_dormers(name: &str, case: &Value, differing: &[String]) -> bool {
             .map(|g| g.faces.iter().map(|f| f.area).sum::<f64>() + g.clad_area)
             .sum()
     };
-    let port = tectora_core::calc::generate_project(&project);
+    let engine = tectora_core::calc::Engine::Port;
+    let port = tectora_core::calc::generate_project_with(&project, engine);
     let dacad_area = results["area_groups"][TILES].as_f64().unwrap_or(0.0);
     let same_under = !differing.iter().any(|c| c == "area")
         || ((area(&port) - dacad_area).abs() <= TOL
@@ -2624,6 +2625,7 @@ fn own_core_on_roofs_outside_the_repository() {
 #[test]
 #[ignore = "a measurement, run by hand in a release build"]
 fn own_core_speed_against_the_port() {
+    use tectora_core::calc::{Engine, generate_project_with};
     const RUNS: u32 = 5;
     let mut cases = fixtures();
     if let Ok(dirs) = std::env::var("TECTORA_OWN_ROOFS") {
@@ -2644,7 +2646,9 @@ fn own_core_speed_against_the_port() {
         else {
             continue;
         };
-        if !own_ok || std::panic::catch_unwind(move || generate_project(&q)).is_err() {
+        if !own_ok
+            || std::panic::catch_unwind(move || generate_project_with(&q, Engine::Port)).is_err()
+        {
             continue;
         }
         let time = |f: &dyn Fn()| {
@@ -2655,7 +2659,7 @@ fn own_core_speed_against_the_port() {
             t.elapsed().as_secs_f64() * 1e3 / f64::from(RUNS)
         };
         let port = time(&|| {
-            let _ = generate_project(&project);
+            let _ = generate_project_with(&project, Engine::Port);
         });
         let own = time(&|| {
             let _ = tectora_core::own::generate_project(&project);
@@ -2693,7 +2697,7 @@ fn own_core_speed_against_the_port() {
 /// the edit fixture job, every built-in example and the roofs of
 /// `TECTORA_OWN_ROOFS` when set (directories separated by `:`). A survey,
 /// not a gate: it prints how many jobs the own core calculates and why it
-/// hands the others to the port, every warning kind that is on an own roof
+/// refuses the others, every warning kind that is on an own roof
 /// and not (as often) on the port's roof of the same job, and the time
 /// each engine takes; it fails only when either engine panics. Run it in a
 /// release build:
