@@ -1671,3 +1671,122 @@ fn a_band_does_not_go_on_beyond_the_eave_of_the_plane_beside_it() {
     assert!((twice - 1.352630).abs() < 1e-6, "{twice}");
     has_figures("raised mixed roof P/3/22/4810", &drawn, area, twice);
 }
+
+/// A house `9 x 5` whose south side is three walls of 3 m in line, `front` their
+/// eave, pitch and overhang, the other walls 45 degrees from 3.4 with 0.3 m. The
+/// plane of the first wall and that of the third are at 3.0 on the wall line; the
+/// wall between them starts higher and stands upright there. So the two are no
+/// neighbours, and the third takes nothing from the first beyond the wall between
+/// (MODEL-008): the middle plane, the flatter, catches the first one up at `yc`
+/// behind the line and goes on over both walls, and the third, lower and flatter
+/// from the start, keeps its own 3 m beside a step on `x = 6`.
+fn over_a_wall_between(front: [(f64, f64, f64); 3], want: f64) {
+    let [w0, w1, w2] = front;
+    let drawn = house(&[
+        (0.0, 0.0, w0.0, w0.1, w0.2),
+        (3.0, 0.0, w1.0, w1.1, w1.2),
+        (6.0, 0.0, w2.0, w2.1, w2.2),
+        (9.0, 0.0, 3.4, 45.0, 0.3),
+        (9.0, 5.0, 3.4, 45.0, 0.3),
+        (0.0, 5.0, 3.4, 45.0, 0.3),
+    ]);
+    let [p0, p1, p2] = front.map(|(z, pitch, over)| north(z, pitch, -over));
+    let (pe, pn, pw) = (
+        west(3.4, 45.0, 9.3),
+        south(3.4, 45.0, 5.3),
+        east(3.4, 45.0, -0.3),
+    );
+    let on = |p, q, x| cross(level(p, q), x_at(x));
+    let yc = on(p0, p1, 0.0).1;
+    // The first plane reaches the west one before it is caught up, or not.
+    let hip = on(p0, pw, -0.3);
+    let (own, from) = if hip.1 < yc {
+        (vec![hip], cross(level(p0, pw), y_at(yc)))
+    } else {
+        (vec![], (-0.3, yc))
+    };
+    let west_top = cross(level(p1, pw), level(p1, pn));
+    let east_top = cross(level(p2, pe), level(p2, pn));
+    let onto_west = if own.is_empty() {
+        on(p1, pw, -0.3)
+    } else {
+        from
+    };
+    let mut first = vec![(-0.3, -w0.2), (3.0, -w0.2), (3.0, yc), from];
+    first.extend(&own);
+    let mut west_side = own.clone();
+    west_side.extend([onto_west, west_top, (-0.3, 5.3)]);
+    let middle = vec![
+        from,
+        (3.0, yc),
+        (3.0, 0.0),
+        (6.0, 0.0),
+        on(p1, pn, 6.0),
+        west_top,
+        onto_west,
+    ];
+    let third = vec![
+        (6.0, -w2.2),
+        (9.3, -w2.2),
+        on(p2, pe, 9.3),
+        east_top,
+        on(p2, pn, 6.0),
+    ];
+    let north_side = vec![
+        (9.3, 5.3),
+        (-0.3, 5.3),
+        west_top,
+        on(p1, pn, 6.0),
+        on(p2, pn, 6.0),
+        east_top,
+    ];
+    let faces = [
+        (p0, first),
+        (p1, middle),
+        (p2, third),
+        (pe, vec![on(p2, pe, 9.3), (9.3, 5.3), east_top]),
+        (pn, north_side),
+        (pw, west_side),
+    ];
+    let outline = [
+        (-0.3, -w0.2),
+        (3.0, -w0.2),
+        (3.0, 0.0),
+        (6.0, 0.0),
+        (6.0, -w2.2),
+        (9.3, -w2.2),
+        (9.3, 5.3),
+        (-0.3, 5.3),
+    ];
+    let (area, twice) = sum(&faces, &outline);
+    assert!(
+        (area - want).abs() < 1e-6 && twice.abs() < 1e-9,
+        "{area} {twice}"
+    );
+    has_figures("three walls in line", &drawn, area, 0.0);
+}
+
+/// MODEL-008: planes at one height on the wall line are settled together only
+/// with their neighbours, not across a wall that stands upright between them. The
+/// flatter one had gone on over the first wall's 3 m too: 63.965529 m² for
+/// 67.128535, and 65.887333 for 68.499927.
+#[test]
+fn a_plane_does_not_go_on_beyond_a_wall_that_stands_between() {
+    over_a_wall_between(
+        [(2.5, 45.0, 0.5), (3.2, 35.0, 0.0), (3.0, 20.0, 0.0)],
+        67.128535,
+    );
+    over_a_wall_between(
+        [(2.5, 45.0, 0.5), (3.01, 35.0, 0.0), (3.0, 20.0, 0.0)],
+        66.535607,
+    );
+    let came = |pitch: f64| 3.0 - 0.5 * tan(pitch);
+    over_a_wall_between(
+        [
+            (came(50.0), 50.0, 0.5),
+            (3.002, 35.0, 0.0),
+            (came(20.0), 20.0, 0.5),
+        ],
+        68.499927,
+    );
+}

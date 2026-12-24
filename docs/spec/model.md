@@ -292,6 +292,19 @@ differ, there are two cases.
   settled together: one plane goes on, a wall without priority before one
   with it and then the flattest, and every plane it has caught up with, or
   that has caught up with it, ends on the line over its own stretch.
+  It goes on from side to side: not beyond one that keeps its own, as a wall
+  that is still upright there does; the sides beyond that one are settled by
+  themselves (decided 2026-12-24, math review own-core-94, MATH-001: on a house
+  `9 x 5` with a south side of three walls of 3 m, 45 degrees from 2.5 with
+  0.5 m of overhang, 35 from 3.2 and 20 from 3.0 without, the 20 degrees had gone
+  on behind the first wall too, 63.965529 m²; by hand it is 67.128535. With 50, 35
+  and 20 degrees at 3.0 over the line, the middle one 2 mm up, it is 68.499927 for
+  65.887333). Upright faces of one line are one face, and so are the stretches of
+  one wall, or of walls alike, that stand on both hands of a plane that ends on
+  them: each side is asked from the nearest (`MODEL-012`). Gate against the roofs
+  before: no house and no plate changed, raised or not; of the 30,000 mixed roofs
+  80 did, 8 refused ones are built and 8 built ones refused; of 29,996 raised ones
+  99, 10 and 3.
   A wall whose own plane starts on the line at the height (within
   `SURFACE_EPS`) at which another plane arrives there has been caught up
   with: this case, and the steeper of the two ends on the line (decided
@@ -441,6 +454,7 @@ to a micrometre), and the result is labelled by the walls as drawn.
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_plane_going_on_round_the_corner_ends_at_the_one_from_the_other_corner`
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_caught_up_plane_takes_nothing_from_the_overhang_round_the_corner`
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::walls_in_line_are_levelled_with_the_lowest_of_them_on_either_hand`
+- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_plane_does_not_go_on_beyond_a_wall_that_stands_between`
 - Oracle: `crates/tectora-core/src/own/near_level.rs::two_planes_that_start_on_one_line_a_few_millimetres_apart_are_told`
 - Oracle: `crates/tectora-core/src/own/near_level.rs::two_planes_that_tie_on_their_wall_line_are_told_on_both_sides`
 

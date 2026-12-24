@@ -237,14 +237,18 @@ impl State {
             for &k in &run {
                 seen[k] = true;
             }
-            if run.len() < 2 {
-                continue;
-            }
-            let Some(w) = self.run_winner(l, &front, &run, z) else {
-                continue;
-            };
-            if self.hand_over(l, &front, &run, z, u, w) {
-                return true;
+            let mut runs = vec![run];
+            while let Some(run) = runs.pop() {
+                if run.len() < 2 {
+                    continue;
+                }
+                let Some(w) = self.run_winner(l, &front, &run, z) else {
+                    continue;
+                };
+                match self.hand_over(l, &front, &run, z, u, w) {
+                    Some(beyond) => runs.extend(beyond),
+                    None => return true,
+                }
             }
         }
         false
@@ -326,12 +330,14 @@ impl State {
         // A plane whose wall has priority does not pass over an
         // upright face that never becomes a plane: it ends on it, and
         // the face goes on along its line (MODEL-008).
-        let upright = run.iter().copied().find(|&k| {
-            let e = self.edge(l[k].e);
-            !e.is_step() && e.profile.slope_after(z) <= 0.0 && e.profile.next_knot(z).is_none()
-        });
-        let best = match upright {
-            Some(u) if self.edge(l[best].e).ends => u,
+        let faces: Vec<usize> = (run.iter().copied())
+            .filter(|&k| {
+                let e = self.edge(l[k].e);
+                !e.is_step() && e.profile.slope_after(z) <= 0.0 && e.profile.next_knot(z).is_none()
+            })
+            .collect();
+        let best = match faces.first() {
+            Some(&face) if self.edge(l[best].e).ends => face,
             _ => best,
         };
         // A plane whose own wall lies in front that comes in up to the
@@ -373,19 +379,19 @@ impl State {
         let upright = |k: usize| upright(k) && self.in_front(l, &group, k, z);
         let between =
             run[..first].iter().any(|&k| upright(k)) && run[last + 1..].iter().any(|&k| upright(k));
-        let stands = run
-            .iter()
-            .copied()
-            .filter(|&k| upright(k))
-            .min_by(|&x, &y| {
-                let key = |k: usize| {
-                    let p = &self.edge(l[k].e).profile;
-                    let at = p.next_knot(z).unwrap_or(f64::INFINITY);
-                    (at, p.slope_after(at))
-                };
-                let (a, b) = (key(x), key(y));
-                a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1))
-            });
+        // Of walls that stand there the one whose plane starts lowest, then the
+        // flattest.
+        let up = |k: usize| {
+            let p = &self.edge(l[k].e).profile;
+            let at = p.next_knot(z).unwrap_or(f64::INFINITY);
+            (at, p.slope_after(at))
+        };
+        let by_up = |&x: &usize, &y: &usize| {
+            let (a, b) = (up(x), up(y));
+            a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1))
+        };
+        let standing: Vec<usize> = run.iter().copied().filter(|&k| upright(k)).collect();
+        let stands = standing.iter().copied().min_by(by_up);
         let arrived = group
             .iter()
             .all(|&k| self.edge(l[k].e).profile.slope_before(z) > 0.0);
@@ -401,7 +407,19 @@ impl State {
         // A side that ends goes to the one of the planes alike nearest
         // to it along the line, then to the one with the longer side,
         // not to the last in the order of the front (MODEL-012).
-        let alike: Vec<usize> = if best == plain { tied } else { vec![best] };
+        let alike: Vec<usize> = match () {
+            () if best == plain => tied,
+            // Upright faces of one line are one face.
+            () if faces.contains(&best) => faces,
+            // So are walls that stand on it alike, and one wall with sides on
+            // both hands of the planes that come in.
+            () if stands == Some(best) => (standing.into_iter())
+                .filter(|k| by_up(k, &best).is_eq())
+                .collect(),
+            () => (run.iter().copied())
+                .filter(|&k| l[k].e == l[best].e)
+                .collect(),
+        };
         Some(Winner { best, alike, under })
     }
 
@@ -463,7 +481,9 @@ impl State {
     }
 
     /// Hands the sides of the run `run` that end over to the winner `w`
-    /// (direction `u`, height `z`); whether a side changed hands.
+    /// (direction `u`, height `z`). `None` where a side changed hands, else what
+    /// of the run lies beyond a side that keeps its own, seen from the winner:
+    /// each such part is settled by itself.
     fn hand_over(
         &mut self,
         l: &mut [Node],
@@ -472,32 +492,29 @@ impl State {
         z: f64,
         u: V2,
         w: Winner,
-    ) -> bool {
+    ) -> Option<Vec<Vec<usize>>> {
         let n = front.len();
         let Winner { best, alike, under } = w;
         let span = |k: usize| {
             let (a, b) = (u.dot(front[k].p), u.dot(front[(k + 1) % n].p));
             (a.min(b), a.max(b))
         };
-        let nearest = |k: usize| {
+        // The side of the winner nearest to `k` of those `free` says.
+        let nearest_of = |k: usize, free: &dyn Fn(usize) -> bool| {
             let (a0, a1) = span(k);
             let gap = |t: usize| {
                 let (b0, b1) = span(t);
                 (b0 - a1).max(a0 - b1).max(0.0)
             };
             let len = |t: usize| span(t).1 - span(t).0;
-            alike
-                .iter()
-                .copied()
-                .min_by(|&x, &y| {
-                    let (gx, gy) = (gap(x), gap(y));
-                    if (gx - gy).abs() > POINT_EPS {
-                        gx.total_cmp(&gy)
-                    } else {
-                        len(y).total_cmp(&len(x))
-                    }
-                })
-                .unwrap_or(best)
+            alike.iter().copied().filter(|&t| free(t)).min_by(|&x, &y| {
+                let (gx, gy) = (gap(x), gap(y));
+                if (gx - gy).abs() > POINT_EPS {
+                    gx.total_cmp(&gy)
+                } else {
+                    len(y).total_cmp(&len(x))
+                }
+            })
         };
         let winner = l[best].e;
         let sw = self.edge(winner).profile.slope_after(z);
@@ -524,24 +541,37 @@ impl State {
                     .all(|&bw| crate::predicates::same_slope(bx, bw))
             }
         };
-        let mut changed = false;
-        for &k in run {
-            let x = l[k].e;
-            if x == winner || alike.iter().any(|&t| l[t].e == x) {
-                continue;
-            }
-            let winner = l[nearest(k)].e;
-            let e = self.edge(x);
+        // Only a plane that has caught up with the other, or been caught up
+        // with, ends: walls that part from one line, and a face that is still
+        // upright, keep a step (MODEL-008).
+        let keeps = |k: usize| {
+            let e = self.edge(l[k].e);
             let (sx, bx) = (e.profile.slope_after(z), e.slope_to(z));
-            // Only a plane that has caught up with the other, or been
-            // caught up with: walls that part from one line, and a face
-            // that is still upright, keep a step (MODEL-008).
-            if (sx <= 0.0 && e.profile.next_knot(z).is_some())
+            (sx <= 0.0 && e.profile.next_knot(z).is_some())
                 || crate::predicates::same_slope(sx, sw)
                 || with_it(bx)
-            {
-                continue;
-            }
+        };
+        let of_the_winner = |k: usize| l[k].e == winner || alike.iter().any(|&t| l[t].e == l[k].e);
+        // The plane goes on from its own side: not beyond a side between the
+        // two that keeps its own.
+        let place = |k: usize| run.iter().position(|&r| r == k).unwrap_or(0);
+        let parts = |t: usize| !of_the_winner(t) && span(t).1 - span(t).0 > POINT_EPS && keeps(t);
+        let parted = |k: usize, from: usize| {
+            let (a, b) = (place(k), place(from));
+            run[a.min(b)..=a.max(b)].iter().any(|&t| t != k && parts(t))
+        };
+        crate::work::tick(run.len() * run.len());
+        let over: Vec<(usize, usize)> = (run.iter())
+            .filter(|&&k| !of_the_winner(k) && !keeps(k))
+            .filter_map(|&k| Some((k, l[nearest_of(k, &|t| !parted(k, t))?].e)))
+            .collect();
+        if over.is_empty() {
+            let beyond = run.split(|&k| parts(k));
+            let without = |r: &&[usize]| !r.iter().any(|&k| of_the_winner(k));
+            return Some(beyond.filter(without).map(<[usize]>::to_vec).collect());
+        }
+        for (k, winner) in over {
+            let x = l[k].e;
             self.out.cuts.push(Cut {
                 loser: x,
                 winner,
@@ -551,9 +581,8 @@ impl State {
                 under: under.contains(&k),
             });
             l[k].e = winner;
-            changed = true;
         }
-        changed
+        None
     }
 
     /// Puts a step between neighbours in line (MODEL-008).

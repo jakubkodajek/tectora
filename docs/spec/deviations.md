@@ -431,19 +431,6 @@ the band of a wall with 1 cm of overhang over the lower roof, three pieces 10.0 
 triangle 38 mm at its narrowest. Both are wider than the 5 mm below which a piece does
 not count.
 
-**A plane goes on past a wall that stands between** (open; to be mended before
-the own core gives results). Two walls in one line whose planes are at one
-height on the wall line, both coming in over their overhangs or one of them
-starting there, with a third between them that starts higher: the flatter plane
-goes on over the other beyond the wall between, which keeps its own. A
-micrometre apart each keeps its own instead. Heights anybody types suffice: on
-a house `9 x 5` with a south side of three walls of 3 m, 45 degrees from 2.5
-with 0.5 m of overhang, 35 from 3.2 and 20 from 3.0 without, the others 45
-degrees from 3.4 with 0.3 m, the roof has 63.965529 m²; by hand it is
-67.128535. With 50, 35 and 20 degrees at 3.0 over the line, the middle one 2 mm
-up, it has 65.887333 for 68.499927 by hand (math review own-core-94, MATH-001).
-The notice compares neighbours only and says nothing of it.
-
 **A refusal that has two reasons names one of them by the hand of the plan**
 (open). The raised mixed roof P/3/21/3366 is refused in every pose: the sweeps
 lack 1.1 m² of the band of its wall `(9.5, 6)-(9.5, 8.25)` over the lower roof
