@@ -6,6 +6,7 @@
   // `edit::dormers::section`, mirrored in dormers.ts and parity-tested).
   import { onDestroy } from "svelte";
   import { api } from "./api";
+  import { carryAlong } from "./carry";
   import { numberLocale, t } from "./i18n.svelte";
   import { radiogroup } from "./tabs";
   import { materialIds, materialName } from "./materials";
@@ -217,6 +218,7 @@
     const probe = { ...$state.snapshot(project), dormers: [buildDormer(next)] } as Project;
     try {
       const before = original ? ({ ...$state.snapshot(project), dormers: [$state.snapshot(original)] } as Project) : null;
+      if (before) await carryAlong(before, probe, 0);
       await api.checkDormer(probe, 0, before);
     } catch (e) {
       if (closed) return false;

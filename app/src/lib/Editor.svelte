@@ -39,6 +39,7 @@
   import { textfield } from "./textfield";
   import ContextMenu, { type MenuEntry, type MenuState } from "./ContextMenu.svelte";
   import { moveCorner, samePoint } from "./corners";
+  import { carriesAny, carryAlong, takeCarried } from "./carry";
   import { MCP_KIND, followRoof, itemCentre, itemExists, itemOf, moveItem, rotateItem, deleteItem, placementOf, transformItem, type ItemRef, type PlanTarget } from "./items";
   import { spotOffRings } from "./planlabels";
   import { snapToRoof, type ManualSel } from "./manual";
@@ -2859,6 +2860,17 @@
     }
     const d = buildDormer($state.snapshot(dormerDlg.params) as DormerParams);
     const i = dormerDlg.index === null ? null : dialogHolds.dormer!.index;
+    // Moved or turned, it takes what lies on its own roof along.
+    if (i !== null && i < project.dormers.length && carriesAny(project)) {
+      const was = snapshot();
+      const next = JSON.parse(was) as Project;
+      next.dormers[i] = d;
+      const along = await carryAlong(JSON.parse(was) as Project, next, i);
+      if (!project || !dormerDlg) return;
+      // An AI save landed while the core answered: once more on the job as it is.
+      if (snapshot() !== was) return applyDormerDialogNow();
+      if (along.length) takeCarried(project, next);
+    }
     if (i === null || i >= project.dormers.length) {
       project.dormers.push(d);
       dormerSel = project.dormers.length - 1;
@@ -3349,6 +3361,9 @@
     const shafts = others || p.dormers.length ? (p.towers ?? []).map((w) => [w.center, w.rotation_deg ?? 0, w.shape, w.width, w.depth ?? null, w.sides ?? null, w.corner_radius ?? 0]) : [];
     return JSON.stringify([p.windows ?? [], p.chimneys.map((c) => c.corners), (p.roof_openings ?? []).map((c) => c.corners), others ? p.dormers : [], shafts]);
   };
+  /** A dormer an edit moved or copied: its number before and after. */
+  type DormerMove = { from: number; to: number };
+  const dormerMove = (it: ItemRef, now: ItemRef = it): DormerMove | undefined => (it.kind === "dormer" ? { from: it.index, to: now.index } : undefined);
   /** Edits of objects that wait for the core's off-roof answer, one after another, each on the job as the one before left it. */
   let onRoofQueue: Promise<unknown> = Promise.resolve();
   let onRoofPending = 0;
@@ -3357,16 +3372,20 @@
    * undo step) once the core says it leaves every window, chimney and
    * opening on the roof; refused with the reason otherwise. An edit that
    * moves none of them (a dormer, a hand-drawn line) is stored at once.
-   * `change` returning false changes nothing. Resolves to whether it was
+   * `change` returning false changes nothing; one that moves or copies a
+   * dormer returns its number before and after, and what lies on the
+   * dormer's own roof goes with it (`carryAlong`). Resolves to whether it was
    * stored. Undo and Redo wait for it (`calm`), as for an edit at the core.
    */
-  function onRoofEdit(change: (job: Project) => boolean | void, after?: () => void, quiet?: (off: OffRoof) => boolean): Promise<boolean> {
+  function onRoofEdit(change: (job: Project) => boolean | void | DormerMove, after?: () => void, quiet?: (off: OffRoof) => boolean): Promise<boolean> {
     const attempt = async (tries = 0): Promise<boolean> => {
       if (!project) return false;
       const was = snapshot();
       const next = JSON.parse(was) as Project;
-      if (change(next) === false) return false;
+      const made = change(next);
+      if (made === false) return false;
       const before = JSON.parse(was) as Project;
+      if (typeof made === "object" && carriesAny(before)) await carryAlong(before, next, made.from, made.to);
       if (objectPlan(next) !== objectPlan(before)) {
         const off = await offRoof(before, next);
         if (off) {
@@ -3695,7 +3714,7 @@
   /** The session's state, for what the editor shows and closes. */
   let dragState = $state<DragState>("idle");
   /** The roof and the object's centre when the drag was pressed (the drop's roof follow maps from them). */
-  let dragStart: { result: CalcResult | null; from: Point2 | null; with?: ObjectsWith; asked?: boolean } = { result: null, from: null };
+  let dragStart: { result: CalcResult | null; from: Point2 | null; with?: ObjectsWith; asked?: boolean; along?: ItemRef[] } = { result: null, from: null };
   /** A drag is open: pressed, moving, or its drop still with the core. */
   const dragging = () => drag.active;
   /**
@@ -3829,7 +3848,14 @@
       if (!itemExists(base, it)) return false;
       moveItem(base, it, to.x, to.y);
       const next = JSON.stringify(base);
-      askPlace.ask(() => ({ before: JSON.parse(d.base) as Project, next: JSON.parse(next) as Project, item: it, outline: [] }));
+      const start = dragStart;
+      askPlace.ask(async () => {
+        const probe = { before: JSON.parse(d.base) as Project, next: JSON.parse(next) as Project, item: it, outline: [] };
+        // What lies on a dormer goes with it: the core says what, the next steps draw it.
+        if (it.kind === "dormer") start.along = await carryAlong(probe.before, probe.next, it.index);
+        return probe;
+      });
+      for (const c of start.along ?? []) moveItem(base, c, to.x, to.y);
       project = base;
       selectItem(it);
     } else if (target.type === "part") {
@@ -3888,6 +3914,7 @@
   /** An object dropped: stored when it stays on the roof, otherwise back where the drag began, with the reason (core edit::onroof). */
   async function finishItemDrag(from: string, moved: Project, it: ItemRef) {
     const drawn = snapshot();
+    if (it.kind === "dormer") await carryAlong(JSON.parse(from) as Project, moved, it.index);
     const off = await offRoof(JSON.parse(from) as Project, moved);
     // Only onto the job as it was dropped: an AI save in between wins.
     if (!project || snapshot() !== drawn) return;
@@ -3963,6 +3990,7 @@
         [copy] = transformItem(job, it, translation(off.x, off.y), 1);
         if (!copy) return false;
         if (from) followRoof(job, copy, from, { x: from.x + off.x, y: from.y + off.y }, before);
+        return dormerMove(it, copy);
       },
       () => copy && selectItem(copy),
     );
@@ -4238,6 +4266,7 @@
       const from = itemCentre(job, it);
       moveItem(job, it, v[0], v[1]);
       if (from) followRoof(job, it, from, { x: from.x + v[0], y: from.y + v[1] }, before);
+      return dormerMove(it);
     });
     return true;
   }
@@ -4293,9 +4322,11 @@
     if (placing) clearSelection();
   }
 
-  function setDormer(d: Dormer, at: number) {
+  /** Dormer `at` as its bar changed it; `along` the job with what it takes along, if anything. */
+  function setDormer(d: Dormer, at: number, along: Project | null) {
     if (!project || !project.dormers[at]) return;
     project.dormers[at] = d;
+    if (along) takeCarried(project, along);
     commit();
   }
 

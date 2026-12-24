@@ -253,6 +253,31 @@ impl<'a> Places<'a> {
         dormer_union(&self.roof_of(self.p.dormers.get(k).cloned().into_iter().collect()))
     }
 
+    /// The chimneys, windows and openings that lie on the own roof of dormer
+    /// `k` and so belong to it (`INP-005`).
+    pub(crate) fn on_dormer(&self, k: usize) -> Vec<ItemRef> {
+        let Some(d) = self.p.dormers.get(k) else {
+            return Vec::new();
+        };
+        let roof = OnceCell::new();
+        (self.extents(false).into_iter())
+            .map(|(it, _)| it)
+            .filter(|it| it.kind != ItemKind::Tower)
+            .filter(|it| {
+                crate::work::tick(1);
+                self.plan(*it).is_some_and(|own| {
+                    behind_front(d, &own, DORMER_ASIDE)
+                        && on_roof(
+                            it.kind,
+                            &own,
+                            roof.get_or_init(|| self.dormer_roof(k)),
+                            DRAWN_EPS,
+                        )
+                })
+            })
+            .collect()
+    }
+
     fn dormer(&self, k: usize) -> Rc<DormerPlace> {
         if let Some(known) = self.dormers.borrow().get(&k) {
             return known.clone();

@@ -111,7 +111,12 @@ A dormer claims the place it takes from the host roof: its walls and the plan
 of its own roof, without the overhang beyond its walls. A chimney, window or
 opening of the host roof may not reach into it; one that lies wholly on the
 dormer's own roof (its overhang included, a strip up to 5 mm aside), or a
-window whose middle lies there, belongs to the dormer and is no overlap. A
+window whose middle lies there, belongs to the dormer and is no overlap. It
+goes with the dormer: an edit that moves, turns or copies the dormer (dragged,
+nudged, placed by its distances, given another start or direction, in the
+editor and over MCP) leaves it where it was on the dormer, the top of a chimney
+as high above the dormer's eave (`edit::carry`). A dormer made another size
+takes nothing along. A
 tower's shaft may not stand in a dormer at all. Two dormers are not judged
 (`OPEN-009`).
 
@@ -146,6 +151,7 @@ edit as the other object rules are (`INP-004`).
 - Oracle: `crates/tectora-core/tests/same_place.rs`
 - Oracle: `crates/tectora-mcp/src/tests/same_place.rs::placing_an_object_on_another_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/same_place.rs::a_revert_onto_what_the_user_placed_is_refused`
+- Oracle: `crates/tectora-mcp/src/tests/same_place.rs::a_dormer_takes_the_objects_on_its_own_roof_along`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_brings_back_a_stored_overlap`
 - Oracle: `crates/tectora-mcp/src/tests/same_place.rs::a_saved_overlap_is_named_by_calc_and_can_be_moved_apart`
 - Oracle: `crates/tectora-core/tests/check_warning_cases.rs::objects_on_top_of_each_other_are_warned`

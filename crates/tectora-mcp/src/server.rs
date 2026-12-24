@@ -148,6 +148,31 @@ impl Server {
         .flatten()
     }
 
+    /// What the dormers of the edit from `before` to `p` take along
+    /// (`tectora_core::edit::carry`), bounded as [`Server::roof_of`]: `None`
+    /// and `p` as it is when the job is too complex to calculate here.
+    pub(crate) fn carry(
+        &self,
+        before: &Project,
+        p: &mut Project,
+        dormers: Vec<(usize, usize)>,
+        listed: &[tectora_core::edit::transform::ItemRef],
+    ) -> Option<Vec<tectora_core::edit::transform::ItemRef>> {
+        if dormers.is_empty() || !tectora_core::edit::carry::has_objects(before) {
+            return Some(Vec::new());
+        }
+        let (was, mut next, listed) = (before.clone(), p.clone(), listed.to_vec());
+        let done = self.bounded(before, move || {
+            tectora_core::work::calculate(|| {
+                tectora_core::edit::carry::carry(&was, &mut next, &dormers, &listed)
+            })
+            .map(|carried| (next, carried))
+        });
+        let (next, carried) = done?.ok()?;
+        *p = next;
+        Some(carried)
+    }
+
     /// [`Server::roof_of`] without any object (`position::bare_roof`): the
     /// roof the delete cascade and a building's transform read the faces of
     /// the objects from (review ARCH-001). `None` when the job is too

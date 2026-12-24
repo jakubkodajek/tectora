@@ -214,6 +214,13 @@ export const api = {
   objectOffRoof: (before: Project, project: Project) =>
     invoke<OffRoofInfo | null>("object_off_roof", { before, project }),
   /**
+   * Completes the edit from `before` to `project` that moved, turned or copied dormer `from` (`to` its number after): the
+   * chimneys, windows and openings on its own roof go with it (core `edit::carry`, as in the MCP tools). `carried` lists them
+   * by their numbers after.
+   */
+  carryDormer: (before: Project, project: Project, from: number, to: number) =>
+    invoke<{ project: Project; carried: { kind: "chimney" | "window" | "roof_opening"; index: number }[] }>("carry_dormer", { before, project, from, to }),
+  /**
    * The first wall rule the edit from `before` to `project` newly breaks (a pitch break on a plain gable, below the eave or the
    * half-hip, two at one height, a half-hip below the eave), or null (core `check_wall_rules`, audit r25 HUNT-2402). Text:
    * `wall.rule.<code>`; every save and MCP write refuses the same edit (error code `wall_rule`).

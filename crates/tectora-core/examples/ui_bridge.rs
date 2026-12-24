@@ -209,6 +209,12 @@ fn calc_command(cmd: &str, a: &Value) -> Option<Result<Value, Value>> {
                 .map_err(|Fail(e)| json!({ "code": "invalid_input", "detail": e }))?;
             commands::object_off_roof(&before, &p).map_err(err)
         }),
+        "carry_dormer" => project().and_then(|p| {
+            let bad = |Fail(e): Fail| json!({ "code": "invalid_input", "detail": e });
+            let before = arg::<Project>(a, "before").map_err(bad)?;
+            let (from, to) = (arg(a, "from").map_err(bad)?, arg(a, "to").map_err(bad)?);
+            commands::carry_dormer(&before, &p, from, to).map_err(err)
+        }),
         "roof_helper_context" => project().and_then(|p| {
             let bad = |Fail(e): Fail| json!({ "code": "invalid_input", "detail": e });
             let (part, edge) = (arg(a, "part").map_err(bad)?, arg(a, "edge").map_err(bad)?);

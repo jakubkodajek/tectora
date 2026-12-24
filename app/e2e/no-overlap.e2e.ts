@@ -6,6 +6,7 @@ import type { Page } from "@playwright/test";
 import { bar, clickPlan, dormerDialog, openEditor, planMap, setField, tool } from "./editor";
 import { bridge, createExample, expect, loadProject, test, waitForProject, writeOldJob, type App } from "./fixtures";
 import { cs } from "./i18n";
+import { buildDormer, defaultParams } from "../src/lib/dormers";
 
 const refused = (page: Page) => page.getByTestId("plan-refused");
 const square = (x: number, y: number, side: number, height: number) => ({
@@ -174,3 +175,105 @@ for (const theme of THEMES) {
     expect((await loadProject(id)).dormers).toHaveLength(0);
   });
 }
+
+/** The gable example with a gable dormer 2.5 m wide from (2, 1), a chimney and a window on the dormer's own roof. */
+async function withDormer(name: string) {
+  const id = await stage(name);
+  const p = await loadProject(id);
+  p.dormers = [buildDormer({ ...defaultParams("gable", { x: 2, y: 1 }, 0, 5), width: 2.5 })];
+  p.chimneys = [square(2.4, 1.1, 0.3, 9)];
+  p.windows = [{ x: 3.3, y: 1.3, width: 0.3, height: 0.3 }];
+  await bridge("save_project", { id, project: p });
+  return id;
+}
+
+/** Where the chimney and the window of `p` stand, seen from the start of dormer `dormer`, in mm. */
+const onDormer = (p: any, chimney = 0, win = 0, dormer = 0) => {
+  const s = p.dormers[dormer].edges[0].start;
+  const mm = (v: number) => Math.round(v * 1000);
+  return [p.chimneys[chimney].corners[0].x - s.x, p.chimneys[chimney].corners[0].y - s.y, p.windows[win].x - s.x, p.windows[win].y - s.y].map(mm);
+};
+
+test("a dormer dragged, nudged, placed or copied takes the chimney and the window on its own roof along", async ({ app, page }) => {
+  const id = await withDormer("Dormer carries");
+  let p = await loadProject(id);
+  const was = onDormer(p);
+  await openEditor(app, "Dormer carries");
+  const at = await planMap(page);
+  const area = page.locator("g.dormer path.dormer-area").first();
+  await expect(area).toBeVisible();
+  const chimney = page.locator("path.opening.chimney");
+  const drawn = (await chimney.boundingBox())!;
+  // The front's left half, clear of both objects.
+  const from = at(2.2, 1.15);
+  const by = at(4.2, 1.15).x - from.x;
+
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + by / 2, from.y, { steps: 6 });
+  await page.mouse.move(from.x + by, from.y, { steps: 6 });
+  await page.waitForTimeout(400);
+  await page.mouse.move(from.x + by + 1, from.y);
+  // The chimney is drawn on the dormer while it moves, and nothing is red.
+  await expect.poll(async () => Math.abs((await chimney.boundingBox())!.x - drawn.x - by)).toBeLessThan(4);
+  await expect(refused(page)).toHaveCount(0);
+  await shot(page, "drag-dormer-with-its-chimney");
+  await page.mouse.up();
+  await waitForProject(id, (q) => q.dormers[0].edges[0].start.x > 3.5);
+  p = await loadProject(id);
+  expect(onDormer(p)).toEqual(was);
+
+  const start = p.dormers[0].edges[0].start.x;
+  await page.keyboard.press("ArrowRight");
+  await waitForProject(id, (q) => q.dormers[0].edges[0].start.x > start + 0.04);
+  p = await loadProject(id);
+  expect(onDormer(p)).toEqual(was);
+
+  // The distance from the left in the dormer's bar, then a copy.
+  const db = bar(page, "dormer.title");
+  await setField(db.getByLabel(cs("place.fromLeft")).first(), "1.5");
+  await waitForProject(id, (q) => q.dormers[0].edges[0].start.x < start - 0.5);
+  p = await loadProject(id);
+  for (const [i, v] of onDormer(p).entries()) expect(Math.abs(v - was[i])).toBeLessThanOrEqual(1);
+  await db.locator(".which").click();
+  await page.keyboard.press("Control+d");
+  await waitForProject(id, (q) => q.dormers.length === 2);
+  p = await loadProject(id);
+  expect([p.chimneys.length, p.windows.length]).toEqual([2, 2]);
+  for (const [i, v] of onDormer(p, 1, 1, 1).entries()) expect(Math.abs(v - was[i])).toBeLessThanOrEqual(2);
+  expect(await app.dialogs()).toEqual([]);
+  await expect(app.toasts().filter({ hasText: cs("opening.overlap.title") })).toHaveCount(0);
+
+  // One Undo takes the copy back with its objects.
+  await page.keyboard.press("Control+z");
+  await waitForProject(id, (q) => q.dormers.length === 1 && q.chimneys.length === 1 && q.windows.length === 1);
+});
+
+test("a new start in the dormer's bar and window, and a turn, take the objects on its roof along", async ({ app, page }) => {
+  const id = await withDormer("Dormer start");
+  let p = await loadProject(id);
+  const was = onDormer(p);
+  await openEditor(app, "Dormer start");
+  const front = (await planMap(page))(2.2, 1.15);
+  await page.mouse.click(front.x, front.y);
+  const db = bar(page, "dormer.title");
+  await setField(db.getByLabel(/^X/), "4.5");
+  await waitForProject(id, (q) => q.dormers[0].edges[0].start.x === 4.5);
+  expect(onDormer(await loadProject(id))).toEqual(was);
+
+  await db.getByRole("button", { name: cs("dormer.edit") }).click();
+  const dlg = page.getByRole("dialog");
+  await setField(dlg.getByLabel(/^X/), "6");
+  await dlg.getByRole("button", { name: cs("common.ok"), exact: true }).click();
+  await expect(dlg).toHaveCount(0);
+  await waitForProject(id, (q) => q.dormers[0].edges[0].start.x === 6);
+  expect(onDormer(await loadProject(id))).toEqual(was);
+
+  // Turned about its start by 10 degrees, and they with it.
+  await setField(db.getByLabel(cs("edge.direction")), "10");
+  await waitForProject(id, (q) => q.dormers[0].end.y > 1.4);
+  const now = onDormer(await loadProject(id));
+  const [sin, cos] = [Math.sin(Math.PI / 18), Math.cos(Math.PI / 18)];
+  const turned = [0, 2].flatMap((i) => [was[i] * cos - was[i + 1] * sin, was[i] * sin + was[i + 1] * cos]);
+  for (const [i, v] of turned.entries()) expect(Math.abs(now[i] - v)).toBeLessThanOrEqual(2);
+});

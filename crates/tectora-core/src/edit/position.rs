@@ -454,8 +454,9 @@ pub const MAX_DISTANCE: f64 = 500.0;
 /// the side distances then change). It must stay on the same face with
 /// each value given reached, else nothing changes and an error says why.
 /// The object keeps its height above the roof (a dormer's eave
-/// and a chimney's top follow the roof, [`follow_roof`]). Returns whether
-/// it moved.
+/// and a chimney's top follow the roof, [`follow_roof`]); a dormer takes
+/// what lies on its own roof along ([`super::carry`]). Returns whether it
+/// moved.
 pub fn place(
     project: &mut Project,
     it: ItemRef,
@@ -532,6 +533,9 @@ pub fn place(
         && (done.from_left < -1e-3 || done.from_right < -1e-3)
     {
         return leave(project, "past the other side");
+    }
+    if it.kind == ItemKind::Dormer {
+        super::carry::carry(&before, project, &[(it.index, it.index)], &[]);
     }
     Ok(moved)
 }

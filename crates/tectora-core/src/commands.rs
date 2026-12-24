@@ -298,6 +298,28 @@ pub fn place_item(
     Ok(moved)
 }
 
+/// Completes the editor's edit from `before` to `project` that moved, turned
+/// or copied dormer `from` (`to` its number after): what lies on its own roof
+/// goes with it (`edit::carry::carry`, as in the MCP tools). `{project,
+/// carried}`, `carried` the objects moved or made, by their numbers after.
+pub fn carry_dormer(
+    before: &Project,
+    project: &Project,
+    from: usize,
+    to: usize,
+) -> Result<Value, CommandError> {
+    check_input(before)?;
+    check_input(project)?;
+    if from >= before.dormers.len() || to >= project.dormers.len() {
+        return Err(CommandError::out_of_range(format!(
+            "dormer {from} or {to} does not exist"
+        )));
+    }
+    let mut next = project.clone();
+    let carried = calculating(|| crate::edit::carry::carry(before, &mut next, &[(from, to)], &[]))?;
+    Ok(serde_json::json!({ "project": next, "carried": carried }))
+}
+
 /// A request the edit operation refused or found no solution for: the UI
 /// shows its own message, `detail` is the English reason.
 fn refused(detail: String) -> CommandError {

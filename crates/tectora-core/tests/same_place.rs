@@ -9,9 +9,12 @@
 use tectora_core::calc::{Engine, generate_project_with};
 use tectora_core::check::WarningKind;
 use tectora_core::commands::{self, RestoredObjects};
+use tectora_core::edit::carry::carry;
 use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
 use tectora_core::edit::onroof::misplaced;
-use tectora_core::edit::transform::{ItemKind, ItemRef, PlanMap, delete_part, transform_part};
+use tectora_core::edit::transform::{
+    ItemKind, ItemRef, PlanMap, delete_part, item_centre, transform_items, transform_part,
+};
 use tectora_core::edit::{check_object_write, plain_edge};
 use tectora_core::geom::Point2;
 use tectora_core::model::{Chimney, Project, RoofPart, RoofWindow};
@@ -707,7 +710,7 @@ fn how_deep_two_objects_overlap_does_not_depend_on_the_direction() {
             (0.0055, true),
         ] {
             let mut p = flat.clone();
-            p.chimneys = vec![block(5.0, 3.0, 1.0, 1.0), block(5.0, 4.0 - into, 1.0, 1.0)]
+            p.chimneys = [block(5.0, 3.0, 1.0, 1.0), block(5.0, 4.0 - into, 1.0, 1.0)]
                 .iter()
                 .map(|c| turned(c, f64::from(deg)))
                 .collect();
@@ -810,4 +813,182 @@ fn undo_puts_nothing_on_what_came_since() {
     after.chimneys = old.chimneys.clone();
     let e = commands::check_write_restoring(Some(&now), &after, &all_of(&old)).unwrap_err();
     assert!(e.detail.starts_with("objects_overlap:"), "{e:?}");
+}
+
+/// [`with_dormer`] with a chimney, a window and an opening on the dormer's
+/// own roof and a chimney of the house's roof beside it, in one list.
+fn furnished() -> Project {
+    let mut p = with_dormer(0.0);
+    p.chimneys.push(block(9.0, 1.0, 0.5, 0.5));
+    p.chimneys.push(block(4.4, 1.1, 0.4, 0.4));
+    p.windows.push(window(5.1, 1.6, 0.3, 0.3));
+    p.roof_openings.push(block(4.75, 1.6, 0.3, 0.3));
+    assert_eq!(calculation_warns(&p), None);
+    p
+}
+
+const fn item(kind: ItemKind, index: usize) -> ItemRef {
+    ItemRef { kind, index }
+}
+
+const ON_THE_DORMER: [ItemRef; 3] = [
+    item(ItemKind::Chimney, 1),
+    item(ItemKind::Window, 0),
+    item(ItemKind::RoofOpening, 0),
+];
+
+/// Where `it` stands seen from the front of dormer `k`: along it and back.
+fn seen_from(p: &Project, k: usize, it: ItemRef) -> (f64, f64) {
+    let (d, at) = (&p.dormers[k], item_centre(p, it).unwrap());
+    let s = d.edges[0].start;
+    let (rx, ry) = (d.end.x - s.x, d.end.y - s.y);
+    let len = rx.hypot(ry);
+    let (x, y) = (at.x - s.x, at.y - s.y);
+    ((x * rx + y * ry) / len, (rx * y - ry * x) / len)
+}
+
+fn stands_as_before(p: &Project, q: &Project, k: usize, pairs: &[(ItemRef, ItemRef)]) {
+    for &(old, new) in pairs {
+        let (a, b) = (seen_from(p, 0, old), seen_from(q, k, new));
+        assert!(
+            (a.0 - b.0).abs() < 3e-3 && (a.1 - b.1).abs() < 3e-3,
+            "{new:?} stands at {b:?}, not {a:?}"
+        );
+    }
+}
+
+/// A dormer moved, nudged up the slope or turned takes what lies on its own
+/// roof along, so its own chimney does not refuse the edit; what stands on
+/// the house's roof stays.
+#[test]
+fn a_dormer_takes_the_objects_on_its_own_roof_along() {
+    let p = furnished();
+    let same = ON_THE_DORMER.map(|it| (it, it));
+    let about = item_centre(&p, item(ItemKind::Dormer, 0)).unwrap();
+    for map in [
+        PlanMap::Move { dx: 1.5, dy: 0.0 },
+        PlanMap::Move { dx: 0.05, dy: 0.0 },
+        PlanMap::Move { dx: 0.0, dy: 0.5 },
+        PlanMap::Rotate {
+            centre: about,
+            deg: 7.0,
+        },
+        PlanMap::Rotate {
+            centre: about,
+            deg: 15.25,
+        },
+        PlanMap::Rotate {
+            centre: Point2::new(6.0, 4.0),
+            deg: 180.0,
+        },
+    ] {
+        let mut q = p.clone();
+        transform_items(&mut q, &[item(ItemKind::Dormer, 0)], map, 0).unwrap();
+        assert_eq!(carry(&p, &mut q, &[(0, 0)], &[]), ON_THE_DORMER, "{map:?}");
+        assert_eq!(refusal(Some(&p), &q), None, "{map:?}");
+        assert_eq!(q.chimneys[0], p.chimneys[0]);
+        stands_as_before(&p, &q, 0, &same);
+    }
+}
+
+/// A turned object stays a true square: its sides turn by the angle asked
+/// for, not by one read off millimetres.
+#[test]
+fn what_a_turned_dormer_carries_is_turned_by_the_same_angle() {
+    let p = furnished();
+    let mut q = p.clone();
+    let centre = Point2::new(6.0, 4.0);
+    let half = PlanMap::Rotate { centre, deg: 180.0 };
+    transform_items(&mut q, &[item(ItemKind::Dormer, 0)], half, 0).unwrap();
+    carry(&p, &mut q, &[(0, 0)], &[]);
+    for (a, b) in p.chimneys[1].corners.iter().zip(&q.chimneys[1].corners) {
+        assert!((a.x + b.x - 12.0).abs() < 2e-3 && (a.y + b.y - 8.0).abs() < 2e-3);
+    }
+    let side = &q.chimneys[1].corners;
+    assert!((side[0].y - side[1].y).abs() < 1e-9);
+}
+
+/// A copied dormer gets copies of them; the first dormer keeps its own.
+#[test]
+fn a_copied_dormer_has_its_own_objects() {
+    let p = furnished();
+    let mut q = p.clone();
+    let map = PlanMap::Move { dx: 2.3, dy: 0.0 };
+    transform_items(&mut q, &[item(ItemKind::Dormer, 0)], map, 1).unwrap();
+    let copies = [
+        item(ItemKind::Chimney, 2),
+        item(ItemKind::Window, 1),
+        item(ItemKind::RoofOpening, 1),
+    ];
+    assert_eq!(carry(&p, &mut q, &[(0, 1)], &[]), copies);
+    assert_eq!(refusal(Some(&p), &q), None);
+    assert_eq!(q.chimneys[..2], p.chimneys[..]);
+    let pairs: Vec<_> = ON_THE_DORMER.into_iter().zip(copies).collect();
+    stands_as_before(&p, &q, 1, &pairs);
+}
+
+/// The tops of its chimneys rise with the dormer's eave.
+#[test]
+fn a_carried_chimney_keeps_its_height_above_the_dormer() {
+    let p = furnished();
+    let mut q = p.clone();
+    let up = PlanMap::Move { dx: 0.0, dy: 0.5 };
+    transform_items(&mut q, &[item(ItemKind::Dormer, 0)], up, 0).unwrap();
+    for e in &mut q.dormers[0].edges {
+        e.eave_height += 0.42;
+    }
+    carry(&p, &mut q, &[(0, 0)], &[]);
+    assert!((q.chimneys[1].height - p.chimneys[1].height - 0.42).abs() < 1e-9);
+    assert_eq!(q.chimneys[0].height, p.chimneys[0].height);
+}
+
+/// What the edit moves by itself is not moved twice, and a dormer that
+/// stands where it stood, or was made another size, carries nothing.
+#[test]
+fn a_dormer_carries_nothing_twice_nor_without_a_move() {
+    let p = furnished();
+    let mut q = p.clone();
+    let both = [item(ItemKind::Dormer, 0), item(ItemKind::Chimney, 1)];
+    transform_items(&mut q, &both, PlanMap::Move { dx: 1.5, dy: 0.0 }, 0).unwrap();
+    assert_eq!(carry(&p, &mut q, &[(0, 0)], &both), ON_THE_DORMER[1..]);
+    stands_as_before(&p, &q, 0, &ON_THE_DORMER.map(|it| (it, it)));
+
+    let mut q = p.clone();
+    assert_eq!(carry(&p, &mut q, &[(0, 0)], &[]), []);
+    q.dormers[0].end.x += 0.3;
+    let wider = q.clone();
+    assert_eq!(carry(&p, &mut q, &[(0, 0)], &[]), []);
+    assert_eq!(q, wider);
+}
+
+/// The distance fields of the editor and MCP `place_item`.
+#[test]
+fn a_dormer_placed_by_its_distances_takes_its_objects_along() {
+    let p = furnished();
+    let it = item(ItemKind::Dormer, 0);
+    let at = commands::item_placement(&p, it).unwrap().unwrap();
+    let q = commands::place_item(&p, it, None, Some(at.from_left + 1.5), None).unwrap();
+    assert!((q.chimneys[1].corners[0].x - p.chimneys[1].corners[0].x - 1.5).abs() < 2e-3);
+    assert_eq!(q.chimneys[0], p.chimneys[0]);
+    assert_eq!(refusal(Some(&p), &q), None);
+}
+
+/// The editor's command: the job with the objects carried, and which.
+#[test]
+fn the_carry_command_answers_with_the_job_and_the_items() {
+    let p = furnished();
+    let mut q = p.clone();
+    let map = PlanMap::Move { dx: 1.5, dy: 0.0 };
+    transform_items(&mut q, &[item(ItemKind::Dormer, 0)], map, 0).unwrap();
+    let r = commands::carry_dormer(&p, &q, 0, 0).unwrap();
+    assert_eq!(
+        r["carried"][0],
+        serde_json::json!({ "kind": "chimney", "index": 1 })
+    );
+    let moved: Project = serde_json::from_value(r["project"].clone()).unwrap();
+    assert_eq!(refusal(Some(&p), &moved), None);
+    assert_eq!(
+        commands::carry_dormer(&p, &q, 1, 0).unwrap_err().code,
+        "out_of_range"
+    );
 }

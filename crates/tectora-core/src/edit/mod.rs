@@ -17,6 +17,7 @@ use crate::model::{EdgeDef, GABLE_PITCH_DEG, HalfHip, PitchBreak, Project};
 
 pub mod arcs;
 pub mod calc;
+pub mod carry;
 pub mod corners;
 pub mod dormers;
 pub mod evidence;

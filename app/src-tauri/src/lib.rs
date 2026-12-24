@@ -800,6 +800,14 @@ fn object_off_roof(before: Project, project: Project) -> CmdResult<Value> {
     guard(|| Ok(commands::object_off_roof(&before, &project)?))
 }
 
+/// The edit from `before` to `project` that moved, turned or copied dormer
+/// `from` (`to` its number after) with what lies on its own roof taken along
+/// (`tectora_core::commands::carry_dormer`, as the MCP tools do it).
+#[tauri::command(async)]
+fn carry_dormer(before: Project, project: Project, from: usize, to: usize) -> CmdResult<Value> {
+    guard(|| Ok(commands::carry_dormer(&before, &project, from, to)?))
+}
+
 /// The first wall rule the edit from `before` to `project` newly breaks
 /// (`tectora_core::commands::check_wall_rules`: a pitch break on a plain
 /// gable, below the eave or the half-hip, two at one height, a half-hip
@@ -1730,6 +1738,7 @@ pub fn run() {
             calc_breakdown,
             check_windows,
             object_off_roof,
+            carry_dormer,
             check_wall_rules,
             dormer_host,
             check_dormer,

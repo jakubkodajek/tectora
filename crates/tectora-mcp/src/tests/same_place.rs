@@ -193,6 +193,96 @@ fn a_revert_onto_what_the_user_placed_is_refused() {
     }
 }
 
+/// Moving, turning, copying, placing and a new start of a dormer take the
+/// chimney and the window on its own roof along; the reply lists them.
+#[test]
+fn a_dormer_takes_the_objects_on_its_own_roof_along() {
+    let mut s = server();
+    let id = job(&mut s);
+    // The front from (7, 1) to (9, 1), the ridge back to y = 2.38.
+    s.call_tool(
+        "add_dormer",
+        &json!({ "id": id, "kind": "gable", "start": [7, 1], "width": 2.0, "pitch_deg": 45,
+            "eave_height": 4, "overhang": 0, "summary": "dormer" }),
+    )
+    .unwrap();
+    s.call_tool(
+        "set_openings",
+        &json!({ "id": id, "summary": "on the dormer", "chimneys": [
+            { "x": 4, "y": 1, "width": 1, "depth": 1, "height": 9 },
+            { "x": 7.4, "y": 1.1, "width": 0.4, "depth": 0.4, "height": 9 }],
+            "windows": [{ "x": 8.1, "y": 1.6, "width": 0.3, "height": 0.3 }] }),
+    )
+    .unwrap();
+    let was = s.store.load(&id).unwrap();
+    let it = json!([{ "kind": "dormer", "index": 0 }]);
+    let own = json!([{ "kind": "chimney", "index": 1 }, { "kind": "window", "index": 0 }]);
+    let at = |s: &Server| {
+        let p = s.store.load(&id).unwrap();
+        assert_eq!(p.chimneys[0], was.chimneys[0]);
+        let from = |d: f64| (d * 1e3).round() / 1e3;
+        let x = p.dormers[0].edges[0].start.x;
+        (
+            from(p.chimneys[1].corners[0].x - x),
+            from(p.windows[0].x - x),
+            x,
+        )
+    };
+
+    let r = s
+        .call_tool(
+            "transform_items",
+            &json!({ "id": id, "op": "move", "dx": 0.5, "items": it, "summary": "move" }),
+        )
+        .unwrap();
+    assert_eq!(r["carried"], own);
+    assert_eq!(at(&s), (0.4, 1.1, 7.5));
+
+    let r = s
+        .call_tool(
+            "update_dormer",
+            &json!({ "id": id, "index": 0, "start": [8.0, 1.0], "summary": "start" }),
+        )
+        .unwrap();
+    assert_eq!(r["carried"], own);
+    assert_eq!(at(&s), (0.4, 1.1, 8.0));
+
+    s.call_tool(
+        "place_item",
+        &json!({ "id": id, "kind": "dormer", "index": 0, "from_left": 7.0, "summary": "place" }),
+    )
+    .unwrap();
+    assert_eq!(at(&s), (0.4, 1.1, 7.0));
+
+    let r = s
+        .call_tool(
+            "transform_items",
+            &json!({ "id": id, "op": "rotate", "deg": 180, "centre": [6, 4], "copies": 1,
+                "items": it, "summary": "copy to the back" }),
+        )
+        .unwrap();
+    assert_eq!(
+        r["carried"],
+        json!([{ "kind": "chimney", "index": 2 }, { "kind": "window", "index": 1 }])
+    );
+    let r = s
+        .call_tool(
+            "transform_items",
+            &json!({ "id": id, "op": "rotate", "deg": 5, "items": it, "summary": "turn" }),
+        )
+        .unwrap();
+    assert_eq!(r["carried"], own);
+    // An edit that carries nothing does not speak of it.
+    let r = s
+        .call_tool(
+            "transform_items",
+            &json!({ "id": id, "op": "move", "dx": -0.5, "summary": "chimney",
+                "items": [{ "kind": "chimney", "index": 0 }] }),
+        )
+        .unwrap();
+    assert!(r.get("carried").is_none());
+}
+
 // The tests of this file once more with every calculation of their thread
 // by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
 by_the_own_core!(
@@ -200,4 +290,5 @@ by_the_own_core!(
     a_tower_in_a_tower_is_refused_in_a_job_with_nothing_else,
     a_saved_overlap_is_named_by_calc_and_can_be_moved_apart,
     a_revert_onto_what_the_user_placed_is_refused,
+    a_dormer_takes_the_objects_on_its_own_roof_along,
 );
