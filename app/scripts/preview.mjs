@@ -4,8 +4,6 @@
 //   npm run preview                 library: <repo>/target/ui-preview-library
 //   TECTORA_PREVIEW_DIR=/some/dir npm run preview
 //   TECTORA_PREVIEW_PORT / TECTORA_BRIDGE_PORT: other ports (Vite / ui_bridge)
-//   TECTORA_PREVIEW_ENGINE=own: a bridge built to calculate by Tectora's own
-//     core (tectora-core's feature `test-own-core`, no release has it)
 //
 // Point `tectora mcp --dir` at the same folder to watch AI edits live.
 import { spawn, spawnSync } from "node:child_process";
@@ -25,8 +23,7 @@ const win = process.platform === "win32";
 
 // Build first, then run the binaries directly, so stopping this script stops
 // them too (npx and cargo run would leave their children running).
-const engine = process.env.TECTORA_PREVIEW_ENGINE === "own" ? ["--features", "test-own-core"] : [];
-const build = spawnSync("cargo", ["build", "-q", "-p", "tectora-core", "--example", "ui_bridge", ...engine], {
+const build = spawnSync("cargo", ["build", "-q", "-p", "tectora-core", "--example", "ui_bridge"], {
   cwd: repo,
   stdio: "inherit",
   shell: win,

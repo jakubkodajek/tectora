@@ -27,11 +27,7 @@ fs.mkdirSync(e2e, { recursive: true });
 fs.writeFileSync(path.join(e2e, MARK), "");
 for (const d of ["library", "config", "files"]) fs.mkdirSync(path.join(e2e, d), { recursive: true });
 
-// TECTORA_PREVIEW_ENGINE=own runs the suite on Tectora's own roof core: the
-// bridge (scripts/preview.mjs) and the MCP server are built with the test
-// feature that no release has.
-const engine = process.env.TECTORA_PREVIEW_ENGINE === "own" ? ["--features", "tectora-core/test-own-core"] : [];
-const build = spawnSync("cargo", ["build", "-q", "-p", "tectora-cli", ...engine], { cwd: repo, stdio: "inherit", shell: win });
+const build = spawnSync("cargo", ["build", "-q", "-p", "tectora-cli"], { cwd: repo, stdio: "inherit", shell: win });
 if (build.status !== 0) process.exit(build.status ?? 1);
 
 const child = spawn(process.execPath, [path.join(app, "scripts", "preview.mjs")], {

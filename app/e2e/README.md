@@ -11,7 +11,6 @@ npm run e2e                       # all tests (builds ui_bridge + tectora CLI fi
 npx playwright test library       # one file
 npx playwright test -g "MCP parity"
 npm run e2e:report                # HTML report after a CI-style run
-TECTORA_PREVIEW_ENGINE=own npm run e2e   # by Tectora's own roof core (a test build)
 ```
 
 The run uses its own ports and folder (library, settings, scratch files),

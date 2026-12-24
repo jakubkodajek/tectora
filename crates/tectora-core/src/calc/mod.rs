@@ -113,20 +113,10 @@ pub fn current_engine() -> Engine {
         .unwrap_or_else(default_engine)
 }
 
-/// [`DEFAULT_ENGINE`]; the own core in a build with the feature
-/// `test-own-core`, with which the browser preview and the end-to-end suite
-/// run by it (`TECTORA_PREVIEW_ENGINE=own`, `app/e2e/README.md`).
 #[cfg(not(test))]
 fn default_engine() -> Engine {
-    if cfg!(feature = "test-own-core") {
-        Engine::Own
-    } else {
-        DEFAULT_ENGINE
-    }
+    DEFAULT_ENGINE
 }
-
-#[cfg(all(feature = "test-own-core", not(debug_assertions)))]
-compile_error!("`test-own-core` is for test runs only: no release calculates by the own core");
 
 /// In this crate's own unit tests [`DEFAULT_ENGINE`] too, unless the run
 /// asks for the port (`own_unit_tests`): no product build reads this.
