@@ -101,10 +101,6 @@ pub(crate) const ALIGNED_EPS: f64 = 1e-7;
 /// square metre, are one area: the checks of what faces cover (MODEL-014).
 pub const AREA_EPS: f64 = 1e-6;
 
-/// A roof that roofs this much more of its plan twice than another, m², has a
-/// roof over or under another that the other lacks (MODEL-017). Two figures
-/// come this near each other from different ways of cutting the plan.
-pub(crate) const TWICE_EPS: f64 = 1e-6;
 /// Two roofs whose lines of a kind differ in length by no more than this,
 /// metres, together, have the same lines of it (`MODEL-017`): far above the
 /// rounding of a hundred lines, far below the centimetre walls are drawn to.

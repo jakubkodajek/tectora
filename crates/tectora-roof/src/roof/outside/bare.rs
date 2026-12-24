@@ -4,7 +4,6 @@
 //! (`MODEL-017`, `MODEL-024`).
 
 use super::*;
-use crate::predicates::TWICE_EPS;
 
 /// What is left of the declared overhang straight in front of the wall `g`
 /// outside the plans `roofed`, as convex pieces.
@@ -101,8 +100,11 @@ fn bare_walls(groups: &[Group], roof: &Roof, strip: impl Fn(usize) -> Poly) -> V
     bare
 }
 
-/// The faces of a finished roof as convex pieces: lead wall, plane, plan.
-fn pieces(roof: &Roof) -> Result<Vec<(usize, Plane, Poly)>, RoofError> {
+/// A convex piece of a face: the lead wall of its plane, the plane, the plan.
+type Faced = (usize, Plane, Poly);
+
+/// The faces of a finished roof as convex pieces.
+fn pieces(roof: &Roof) -> Result<Vec<Faced>, RoofError> {
     let mut out = Vec::new();
     for f in &roof.faces {
         if let Some(p) = Part::of(f, 0)? {
@@ -112,38 +114,67 @@ fn pieces(roof: &Roof) -> Result<Vec<(usize, Plane, Poly)>, RoofError> {
     Ok(out)
 }
 
-/// The lead walls of the faces of `full` of which a piece is missing on
-/// `roof`: no face of one plane with it as drawn lies there. What is narrower
-/// than `DRAWN_EPS` is not missed.
-fn missing(full: &Roof, roof: &Roof) -> Result<Vec<usize>, RoofError> {
-    let there = pieces(roof)?;
-    let mut out = Vec::new();
-    for (wall, plane, x) in pieces(full)? {
-        crate::work::tick(there.len());
-        let same: Vec<Poly> = there
-            .iter()
-            .filter(|(_, p, _)| one_as_drawn(p, &plane))
-            .map(|(_, _, y)| y.clone())
-            .collect();
-        if uncovered(x, &same).iter().any(wide) {
-            out.push(wall);
-        }
-    }
-    out.sort_unstable();
-    out.dedup();
-    Ok(out)
+/// What is left of the convex `x`, of the plane `plane`, outside the pieces
+/// `there` of one plane with it as drawn, as pieces wider than `DRAWN_EPS`.
+fn left_of(x: Poly, plane: &Plane, there: &[Faced]) -> Vec<Poly> {
+    crate::work::tick(there.len());
+    let same: Vec<Poly> = there
+        .iter()
+        .filter(|(_, p, _)| one_as_drawn(p, plane))
+        .map(|(_, _, y)| y.clone())
+        .collect();
+    let mut rest = uncovered(x, &same);
+    rest.retain(wide);
+    rest
 }
 
-/// The lead walls of the faces that `roof` lacks over or under another one
-/// within the strips of the declared overhangs: a piece of a face of `full`
-/// is missing there, and `full` has more roofs over each other on it. Where
-/// only another plane lies there nothing is lacking.
+/// Whether the roof `there` lacks a piece that `all` has.
+fn lacks_a_face(all: &[Faced], there: &[Faced]) -> bool {
+    all.iter()
+        .any(|(_, plane, x)| !left_of(x.clone(), plane, there).is_empty())
+}
+
+/// Whether somewhere on the convex `x`, over a place wider than `DRAWN_EPS`,
+/// fewer of the pieces `there` lie over each other than of `all`.
+fn fewer_layers(all: &[Faced], there: &[Faced], x: Poly) -> bool {
+    let bounds = poly_bounds(std::slice::from_ref(&x));
+    let mut places = vec![(x, 0)];
+    for (on, layer) in [(all, 1), (there, -1)] {
+        crate::work::tick(on.len());
+        for (_, _, y) in on {
+            if apart(&poly_bounds(std::slice::from_ref(y)), &bounds, POINT_EPS) {
+                continue;
+            }
+            crate::work::tick(places.len());
+            let mut cut = Vec::with_capacity(places.len());
+            for (place, n) in places {
+                cut.extend(cut_out(&place, y).into_iter().map(|r| (r, n)));
+                cut.push((common(&place, y), n + layer));
+            }
+            cut.retain(|(place, _)| wide(place));
+            places = cut;
+        }
+    }
+    places.iter().any(|&(_, n)| n > 0)
+}
+
+/// Whether the roof `there` lacks one of two roofs over each other that `all`
+/// has: a piece of a face of `all` is missing on it, and fewer roofs lie over
+/// each other there. Where only another plane lies there nothing is lacking.
+/// Each piece is asked by itself: what `there` has too much elsewhere does not
+/// make up for it.
+fn lacks_a_layer(all: &[Faced], there: &[Faced]) -> bool {
+    all.iter().any(|(_, plane, x)| {
+        left_of(x.clone(), plane, there)
+            .into_iter()
+            .any(|y| fewer_layers(all, there, y))
+    })
+}
+
+/// The lead walls of the faces of `full` that `roof` lacks over or under
+/// another one ([`lacks_a_layer`]) within the strips of the declared overhangs.
 fn missing_layers(groups: &[Group], full: &Roof, roof: &Roof) -> Result<Vec<usize>, RoofError> {
     let (all, there) = (pieces(full)?, pieces(roof)?);
-    let layers = |on: &[(usize, Plane, Poly)], x: &Poly| {
-        crate::work::tick(on.len());
-        on.iter().map(|(_, _, y)| area(&common(x, y))).sum::<f64>()
-    };
     let mut out = Vec::new();
     for g in groups.iter().filter(|g| !g.point && g.overhang > POINT_EPS) {
         let strip = front(g);
@@ -152,24 +183,15 @@ fn missing_layers(groups: &[Group], full: &Roof, roof: &Roof) -> Result<Vec<usiz
             if area(&x) <= POINT_EPS_SQ || out.contains(wall) {
                 continue;
             }
-            let same: Vec<Poly> = there
-                .iter()
-                .filter(|(_, p, _)| one_as_drawn(p, plane))
-                .map(|(_, _, y)| y.clone())
-                .collect();
-            let lacks = |y: &Poly| wide(y) && layers(&all, y) - layers(&there, y) > TWICE_EPS;
-            if uncovered(x, &same).iter().any(lacks) {
+            if left_of(x, plane, &there)
+                .into_iter()
+                .any(|y| fewer_layers(&all, &there, y))
+            {
                 out.push(*wall);
             }
         }
     }
     Ok(out)
-}
-
-/// Whether `full` roofs more of its plan twice than `roof`, by more than
-/// `TWICE_EPS`: `roof` lacks one of two roofs that lie over each other.
-fn roofs_more_twice(full: &Roof, roof: &Roof) -> bool {
-    full.under_overhangs - roof.under_overhangs > TWICE_EPS
 }
 
 /// The sweep's `roof` of a building in the scope of the definition, where the
@@ -197,10 +219,11 @@ pub(in crate::roof) fn whole(
         }
         out => out?,
     };
-    if !roofs_more_twice(&full, &roof) || missing(&full, &roof)?.is_empty() {
+    let (all, there) = (pieces(&full)?, pieces(&roof)?);
+    if !lacks_a_layer(&all, &there) {
         return Ok(roof);
     }
-    match short(&full) || !missing(&roof, &full)?.is_empty() {
+    match short(&full) || lacks_a_face(&there, &all) {
         true => Err(RoofError::NotCovered(Refusal::LayerMissing)),
         false => Ok(full),
     }
@@ -223,4 +246,33 @@ pub(in crate::roof) fn named(groups: &[Group], lead: &[usize], mut roof: Roof) -
     roof.without_overhang.sort_unstable();
     roof.without_overhang.dedup();
     roof
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn flat(x0: f64, x1: f64, height: f64) -> Faced {
+        let plan = [(x0, 0.0), (x1, 0.0), (x1, 1.0), (x0, 1.0)]
+            .iter()
+            .map(|&(x, y)| (V2::new(x, y), Tag::Inner))
+            .collect();
+        let g = V2::new(0.0, 0.0);
+        (0, Plane { g, c: height }, plan)
+    }
+
+    #[test]
+    fn a_roof_too_much_beside_one_that_is_missing_does_not_make_up_for_it() {
+        // Two roofs over the left half and one over the right, against one
+        // and two: three square metres on both.
+        let all = [flat(0.0, 2.0, 1.0), flat(0.0, 1.0, 2.0)];
+        let there = [flat(0.0, 2.0, 3.0), flat(1.0, 2.0, 2.0)];
+        assert!(lacks_a_layer(&all, &there) && lacks_a_layer(&there, &all));
+        // Another plane in the place of one is no roof missing.
+        let other = [flat(0.0, 2.0, 3.0), flat(0.0, 1.0, 2.0)];
+        assert!(!lacks_a_layer(&all, &other) && lacks_a_face(&all, &other));
+        // Nor is what is narrower than two walls are drawn apart.
+        let nearly = [flat(0.0, 2.0, 1.0), flat(0.0, 0.996, 2.0)];
+        assert!(!lacks_a_layer(&all, &nearly) && !lacks_a_face(&all, &nearly));
+    }
 }

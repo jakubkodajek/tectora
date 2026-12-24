@@ -635,7 +635,6 @@ Every geometric decision of the own core's kernel is made in
 | `ALIGNED_EPS` | 1e-7 | two edges of pieces of one plane lie on one line, when their ends do |
 | `AREA_EPS` | 1e-6 | two areas are one, as a part of the larger or of 1 m²: the checks of what the faces cover (`MODEL-014`) |
 | `FIGURE_EPS` | 1e-4 m | two roofs have the same lines of a kind, by their length together (`MODEL-017`, a recess closed over a lower roof) |
-| `TWICE_EPS` | 1e-6 m² | a roof has no more of its plan roofed twice than another (`MODEL-017`, scope) |
 | `RIDGE_TURN`, `RIDGE_TURN_SLACK` | 5e-2, 1e-6 | the sine of the angle in plan between a wall and a convex line of its plane: below it to both its walls, which do not meet at a corner, the line is a ridge (`MODEL-010`); the slack is for the rounding that differs from pose to pose |
 | `FLAT_RISE`, `FLAT_GRADE` | 5e-3 m, 1e-2 | a line is horizontal for its name (`MODEL-010`): half the centimetre walls are drawn to, and below the grade of any line between two roof planes that are not nearly opposite |
 | `SEAM_EPS` | 1e-4 m | two faces on the two sides of an upright line are one plane (`MODEL-021`); heights and pitches come with four decimals |
@@ -1371,8 +1370,14 @@ outside the walls leaves a piece of an overhang without roof"; decided
 recess that the overhangs of its sides close has no eave (`MODEL-002`) and is
 not missed. A second measure tells whether one of two roofs over each other is
 missing (decided 2026-12-23, OPEN-008). The definition's roof is built all the
-same, and its plan roofed twice compared with the sweep's: where it has more, by
-over `TWICE_EPS`, the sweep's roof lacks a roof there. The definition's is then
+same, and each of its faces looked for on the sweep's: where a piece wider than
+`DRAWN_EPS` has no face of its plane on the sweep's roof and fewer roofs lie over
+each other there, the sweep's roof lacks a roof. Each piece is asked by itself,
+for what the sweep has too much in one place does not make up for a roof missing
+in another (math review own-core-88, MATH-001: until then the plan roofed twice
+of the two was compared as a whole, and plate 4/9/1453 was given without 2 m² of
+the lower plane under an overhang, as the sweep has 2.25 m² too much elsewhere).
+The definition's is then
 the answer if it has every face of the sweep's, each piece wider than
 `DRAWN_EPS`, and leaves no piece of a declared overhang without roof, for the two
 then agree wherever the definition leaves the roof undecided and only the missing

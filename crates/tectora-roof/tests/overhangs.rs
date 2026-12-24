@@ -7345,6 +7345,158 @@ fn a_lower_walls_own_strip_lies_under_the_overhang_that_passes_it_in_every_pose(
     }
 }
 
+/// How many faces of the roof lie over `p` in plan.
+fn layers_at(r: &Roof, p: (f64, f64)) -> usize {
+    let over = |f: &&tectora_roof::Face| {
+        let q = &f.polygon;
+        (0..q.len()).fold(false, |inside, i| {
+            let (a, b) = (q[i], q[(i + 1) % q.len()]);
+            let crosses = (a[1] > p.1) != (b[1] > p.1)
+                && p.0 < a[0] + (p.1 - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
+            inside != crosses
+        })
+    };
+    r.faces.iter().filter(over).count()
+}
+
+/// What the sweep has too much in one place does not make up for a roof it
+/// lacks in another (`MODEL-017`): plates at 45 degrees with all wall lines at
+/// 6, where the overhang of a wall with a lower eave goes on under that of the
+/// wall it meets at an inside corner, as far as it is the lower of the two.
+///
+/// Plate 4/9/1453, at `(6, 6)`: `z = 12 - x` of the wall `(6, 6)-(6, 7.5)`, eave
+/// 3, under `z = 12 - y` of the wall `(8, 6)-(6, 6)`, eave 3.75, up to the end
+/// `x = 8` of that wall: the triangle `(6, 6) (8, 8) (8, 6)`, 2 m² of plan, has
+/// two roofs, the sweep's one. The definition's roof: the eave outline in
+/// strips along x is `4.75 · 0.75 + 10.75 · 2.5 + 13 · 2.5 + 12.65 · 1.5 +
+/// 10.25 · 1.5 + 12 + 9 · 3 + 4.5 · 0.5 = 138.5375`; twice, in the same order
+/// round the walls, `0.06875 + 1.125 + 0.2 + 1 + 0.21875 + 0.03125 + 2.5 + 1 =
+/// 6.14375`: 144.68125·√2 = 204.610186. The sweep has 2.25 m² more of it twice
+/// on the south side and none of the triangle, 6.39375.
+///
+/// On 0/9/1703 and 0/1/4835 the same piece is missing in the notch, `0.05 · 0.25
+/// - 0.05²/2 = 0.01125` below the diagonal of the inside corner. The sweep has
+/// 0.0005 too much elsewhere on the one and 0.375 on the other: one answer.
+#[test]
+fn a_roof_lacking_in_one_place_is_not_made_up_for_in_another_in_every_pose() {
+    let plate_1453 = (
+        vec![
+            (0.0, 0.0),
+            (0.25, 0.0),
+            (0.5, 0.0),
+            (0.5, -0.75),
+            (3.5, -0.75),
+            (3.5, 0.0),
+            (8.0, 0.0),
+            (8.0, 2.0),
+            (8.4, 2.0),
+            (8.4, 2.5),
+            (8.0, 2.5),
+            (8.0, 6.0),
+            (6.0, 6.0),
+            (6.0, 7.5),
+            (5.5, 7.5),
+            (5.5, 6.0),
+            (4.5, 6.0),
+            (0.0, 6.0),
+            (0.0, 5.5),
+            (-1.5, 5.5),
+            (-1.5, 5.0),
+            (0.0, 5.0),
+        ],
+        vec![
+            0.5, 0.4, 0.25, 3.0, 1.5, 3.0, 3.0, 0.5, 2.25, 1.0, 0.25, 2.25, 3.0, 2.0, 1.0, 1.5,
+            3.0, 0.0, 0.5, 2.25, 0.0, 2.0,
+        ],
+    );
+    let plate_1703 = (
+        vec![
+            (0.0, 0.0),
+            (0.5, 0.0),
+            (0.5, -3.0),
+            (1.0, -3.0),
+            (1.0, 0.0),
+            (6.0, 0.0),
+            (6.0, 0.5),
+            (9.0, 0.5),
+            (9.0, 3.5),
+            (6.0, 3.5),
+            (6.0, 4.5),
+            (6.0, 8.0),
+            (5.75, 8.0),
+            (5.5, 8.0),
+            (5.5, 8.5),
+            (2.5, 8.5),
+            (2.5, 8.0),
+            (0.0, 8.0),
+            (0.0, 6.0),
+        ],
+        vec![
+            0.0, 0.0, 0.5, 0.3, 0.5, 0.8, 0.8, 0.01, 0.5, 0.8, 0.3, 0.5, 0.01, 0.3, 0.0, 0.3, 1.5,
+            0.3, 0.8,
+        ],
+    );
+    let plate_4835 = (
+        vec![
+            (0.0, 0.0),
+            (0.5, 0.0),
+            (0.5, -0.5),
+            (3.5, -0.5),
+            (3.5, 0.0),
+            (10.0, 0.0),
+            (10.0, 8.0),
+            (9.75, 8.0),
+            (9.5, 8.0),
+            (9.5, 8.5),
+            (7.5, 8.5),
+            (7.5, 8.0),
+            (6.5, 8.0),
+            (0.0, 8.0),
+            (0.0, 7.0),
+            (-3.0, 7.0),
+            (-3.0, 6.5),
+            (0.0, 6.5),
+            (0.0, 5.5),
+        ],
+        vec![
+            0.5, 1.5, 0.5, 0.8, 0.8, 1.5, 0.5, 0.0, 0.3, 1.5, 0.5, 1.5, 0.0, 1.5, 0.8, 0.01, 1.5,
+            0.0, 0.5,
+        ],
+    );
+    let once = 4.75 * 0.75 + 23.75 * 2.5 + 22.9 * 1.5 + 12.0 + 27.0 + 2.25;
+    let twice = 0.06875 + 1.125 + 0.2 + 1.0 + 0.21875 + 0.03125 + 2.5 + 1.0;
+    let direct = |w: &[Wall]| roof_with(w, Path::Undecided);
+    let swept = |w: &[Wall]| roof_with(w, Path::Sweep);
+    let why =
+        "one of two roofs over each other is missing where an overhang lies over a lower roof";
+    for ((pts, over), at) in [
+        (plate_1453, (7.5, 6.5)),
+        (plate_1703, (5.78, 8.4)),
+        (plate_4835, (9.77, 8.4)),
+    ] {
+        let defs: Vec<_> = over.iter().map(|&o| (eave(45.0, 6.0 - o), o)).collect();
+        for (pose, r, f, _) in every_pose_by(&pts, &defs, &direct) {
+            let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+            assert_eq!(layers_at(&r, f(at.0, at.1)), 2, "{pose} at {at:?}");
+            if pts.len() == 22 {
+                let area = (once + twice) * 2f64.sqrt();
+                assert!((r.area() - area).abs() < 1e-6, "{pose}: {}", r.area());
+                assert!((r.under_overhangs - twice).abs() < 1e-6, "{pose}");
+            }
+        }
+        for (pose, r, f, _) in every_pose_by(&pts, &defs, &swept) {
+            let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+            assert_eq!(layers_at(&r, f(at.0, at.1)), 1, "{pose} at {at:?}");
+        }
+        for (pose, r, _, _) in every_pose(&pts, &over) {
+            match r {
+                Err(tectora_roof::RoofError::NotCovered(x)) if x.text() == why => {}
+                other => panic!("{pose} at {at:?}: {:?}", other.map(|r| r.area())),
+            }
+        }
+    }
+}
+
 /// Plate 4/3/610 stays right where a lower wall's own strip lies under the
 /// overhang that passes it (MODEL-017): the roof with the house wall
 /// `(3.5, 6)-(0, 6)` standing back for the short wall `(0, 6)-(0, 5.5)`
