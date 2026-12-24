@@ -12,7 +12,7 @@ use crate::model::{Dormer, Project};
 use crate::result::RoofGeometry;
 
 use super::left_out::{EMPTY, PlanBox, grown, meet};
-use super::near_level::near_level;
+use super::near_level::{near_level, near_tie};
 use super::walls::outline;
 
 /// Buildings nearer than this may share a wall line and are put on common
@@ -121,8 +121,13 @@ fn on_common_lines(project: &Project) -> Straightened<'_> {
         }
     }
     for (k, part) in out.parts.iter().enumerate() {
-        let near = near_level(part).into_iter();
-        doubts.extend(near.map(|(walls, gap)| Doubt {
+        let mut near = near_level(part);
+        for tie in near_tie(part) {
+            if near.iter().all(|x| x.0 != tie.0) {
+                near.push(tie);
+            }
+        }
+        doubts.extend(near.into_iter().map(|(walls, gap)| Doubt {
             walls: walls.map(|w| (k, w)),
             gap,
             eaves: true,

@@ -326,7 +326,11 @@ differ, there are two cases.
   lower its plane is ahead of the other from the start, a step stands on
   `x = 1` and the roof has 143.2 m²; a millimetre higher it catches up with
   the other 2 mm behind the line and the roof is the tie's. A drawing does
-  not say which is meant.
+  not say which is meant, so two walls in line whose planes are no more than
+  `DRAWN_EPS` apart on their wall line, on either side or at one height,
+  have the notice `WallsNearLine` with the `code` `eave_height`
+  (`MODEL-017`), its value how far they are apart there; not two that part
+  at a step in any case.
 
 Walls in line whose planes are one plane in space (the same pitches and,
 within `SURFACE_EPS`, the same height on the wall line) carry one plane:
@@ -422,6 +426,7 @@ to a micrometre), and the result is labelled by the walls as drawn.
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::walls_in_line_with_two_pitches_part_at_a_step`
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_plane_that_comes_in_at_the_height_the_next_wall_starts_at_ends_on_the_line`
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_long_plane_that_ends_on_the_line_leaves_the_roof_to_the_short_walls`
+- Oracle: `crates/tectora-core/src/own/near_level.rs::two_planes_that_tie_on_their_wall_line_are_told_on_both_sides`
 
 ### MODEL-010 Lines are named by what meets in them
 
