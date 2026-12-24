@@ -78,6 +78,17 @@ mouth of 3/21/2891 the plane from 3.0 lies under the overhang from 3.5 over
 0.434998 m² of plan, by hand; the roof has 118.426908 m². Gate against the roofs
 before: no house and no plate changed; 113 of the 30,000 mixed roofs have other
 figures, all larger, by up to 1.63 m² (2/22/4259).)
+So the roof is the same whatever eave the back is given, below its sides, level
+with them or above, and also where it is a gable. Where the overhangs only just
+close such a recess, its back and both sides come down to one point of the eave
+outline, and none of them is left there. (Decided 2026-12-24, math review
+own-core-90, MATH-002: they had stayed, and from an eave a millimetre above its
+sides on the back had a plane; 3/23/470 had 117.10, 119.57, 119.26 or 118.67 m²
+as its back's eave was drawn. That roof is refused now whatever its back, by the
+rule above; a 12 x 8 m house with such a recess has 151.100894 by hand. Gate
+against the roofs before: no house changed; of the 54,000 plates one refused one
+is built and 5 have other lines on the same area; of the 30,000 mixed roofs 3 have other
+figures (3/23/982 121.6686 m² for 124.0041) and 2 refused ones are built.)
 Where the overhangs just close a recess, the eave lines of its two
 sides lie on each other and neither is an eave: no side of the recess is
 left in the outline, not even as a point (`MODEL-021` is about a side that
@@ -181,7 +192,7 @@ DACAD's core instead keeps each wall upright to its own wall top
 - Oracle: `crates/tectora-core/src/own/tests.rs::an_outline_that_touches_itself_within_drawn_eps_is_two_rooms`
 - Oracle: `crates/tectora-core/src/own/tests.rs::rooms_drawn_over_each_other_are_a_job_up_to_a_millimetre`
 - Oracle: `crates/tectora-core/src/own/tests.rs::rooms_whose_eaves_are_level_as_drawn_meet_in_one_valley`
-- Oracle: `crates/tectora-core/src/own/tests.rs::eaves_of_two_rooms_are_level_from_each_to_the_next`
+- Oracle: `crates/tectora-core/src/own/tests.rs::eaves_of_two_rooms_are_level_with_the_lowest_at_the_corner`
 - Oracle: `crates/tectora-core/src/own/tests.rs::an_outline_that_touches_itself_elsewhere_stays_refused`
 - Oracle: `crates/tectora-core/src/own/tests.rs::two_rooms_are_one_building_to_its_windows_and_neighbours`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_recess_under_the_overhang_is_roofed_over`
@@ -191,6 +202,8 @@ DACAD's core instead keeps each wall upright to its own wall top
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_recess_between_sides_level_as_drawn_has_no_plane_of_its_back_in_any_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_lower_plane_beyond_a_closed_recess_ends_on_the_higher_wall_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_lower_plane_through_a_wall_of_a_house_with_a_closed_recess_is_refused_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::the_back_of_a_just_closed_recess_gives_one_roof_whatever_its_eave`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::house_470_gives_one_answer_whatever_the_eave_of_its_back`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::a_recess_the_overhangs_just_close_from_every_corner`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::a_notch_the_overhangs_just_close_gives_the_same_roof_turned`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::an_overhang_that_reaches_the_facing_wall_closes_the_notch_within_drawn_eps`

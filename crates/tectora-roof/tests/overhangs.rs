@@ -8223,6 +8223,73 @@ fn a_lower_plane_through_a_wall_of_a_house_with_a_closed_recess_is_refused_in_ev
     }
 }
 
+/// MODEL-002: a recess that its overhangs just close leaves nothing in the eave
+/// outline, whatever eave its back is given (math review own-core-90, MATH-002).
+/// The recess `[0, 0.5] x [4.5, 5]` of a 12 x 8 m house, one side with an
+/// overhang of 0.5 and one with none: all three sides came down to the one point
+/// `(0, 4.5)` of the outline and stayed there, and from an eave a millimetre
+/// above its sides on the back had a plane.
+///
+/// By hand, all other planes at 40 degrees from 3.5: the outline is
+/// `12.5 x 9 + 0.5 x 4 = 114.5`; the west wall south of the recess has 60 degrees
+/// from `x = 0` and is level with the one north of it, from `x = -0.5`, at
+/// `w = 0.5 tan 40 / (tan 60 - tan 40)`, along 5 m.
+#[test]
+fn the_back_of_a_just_closed_recess_gives_one_roof_whatever_its_eave() {
+    let pts = [
+        (0.0, 0.0),
+        (12.0, 0.0),
+        (12.0, 8.0),
+        (0.0, 8.0),
+        (0.0, 5.0),
+        (0.5, 5.0),
+        (0.5, 4.5),
+        (0.0, 4.5),
+    ];
+    let (tan, cos) = (40f64.to_radians().tan(), 40f64.to_radians().cos());
+    let w = 0.5 * tan / (3f64.sqrt() - tan);
+    let area = (114.5 - 5.0 * w) / cos + 5.0 * w * 2.0;
+    assert!((area - 151.100894).abs() < 1e-5, "by hand {area}");
+    let backs = [2.9, 3.3, 3.495, 3.5, 3.501, 3.5049, 3.506, 4.0].map(|z| eave(60.0, z));
+    for (k, back) in backs.into_iter().chain([gable()]).enumerate() {
+        let defs = [
+            (eave(40.0, 3.5), 0.5),
+            (eave(40.0, 3.5), 0.5),
+            (eave(40.0, 3.5), 0.5),
+            (eave(40.0, 3.5), 0.5),
+            (eave(40.0, 3.5), 0.5),
+            (back, 0.5),
+            (eave(60.0, 3.5), 0.0),
+            (eave(60.0, 3.5), 0.0),
+        ];
+        for (pose, r, _, _) in every_pose_of(&pts, &defs) {
+            let r = r.unwrap_or_else(|e| panic!("back {k}, {pose}: {e:?}"));
+            assert!(
+                (r.area() - area).abs() < 1e-5,
+                "back {k}, {pose}: {}",
+                r.area()
+            );
+            assert!(r.under_overhangs.abs() < 1e-6, "back {k}, {pose}");
+        }
+    }
+}
+
+/// The same of the generated roof 3/23/470 (MATH-002): its back at 3.5, 3.501,
+/// 3.5049 and 3.506 gave 119.565, 117.101, 119.264 and 118.671 m². The answer is
+/// one now: the refusal of the lower plane above.
+#[test]
+fn house_470_gives_one_answer_whatever_the_eave_of_its_back() {
+    let backs =
+        [3.0, 3.499, 3.5, 3.501, 3.5049, 3.506, 4.5].map(|z| broken(60.0, z, &[(z + 0.8, 70.0)]));
+    for (k, back) in backs.into_iter().chain([gable()]).enumerate() {
+        let (pts, defs) = house_470(back);
+        for (pose, r, _, _) in every_pose_of(&pts, &defs) {
+            let why = tectora_roof::RoofError::NotCovered(tectora_roof::Refusal::Through);
+            assert_eq!(r.map(|r| r.area()), Err(why), "back {k}, {pose}");
+        }
+    }
+}
+
 /// MODEL-008: walls in one line whose eaves are no more than 5 mm apart are
 /// level as drawn and lie on the lowest (math review own-core-87,
 /// GAP-MATH-001). A 12 x 8 m house of 40 degrees, eaves at 3 and 0.5 m of
