@@ -778,11 +778,9 @@ hand-drawn face with fewer than three corners has no area and is left out;
 set it again with `set_manual` or remove it.
 `overhang_left_out` (`edges`, or `dormer` for a dormer's wall; `value`
 the largest of those walls' overhangs, m) is a notice of Tectora's own roof
-core: part or all of the overhang of each of those walls has no roof of that
-wall, because the walls beside it or the roof behind it leave it out. Where no
-roof lies there at all it is not in the area; where the plane of the wall across
-from it runs out over the wall, as on a house or bay very shallow for its
-overhangs, that plane is. The figures of the rest are right. Pass it on. Setting the
+core: part or all of the overhang of each of those walls has no roof, because
+the walls beside it or the roof behind it leave it out. That part is not in
+the area; the figures of the rest are right. Pass it on. Setting the
 overhang to 0 removes it.
 `layer_left_out` (`edges`, or `dormer` for a dormer's wall; `value` as for
 `overhang_left_out`) is a warning of Tectora's own roof core: two roofs lie

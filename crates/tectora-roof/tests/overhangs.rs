@@ -8071,20 +8071,23 @@ fn a_plane_between_two_standing_walls_ends_on_the_one_beside_it_in_every_pose() 
     }
 }
 
-/// MODEL-024: the wall is named over whose overhang the plane of the wall across
-/// from it runs out (math review own-core-93, MATH-006). By hand, all at 30
-/// degrees, `t = tan 30`: a house of 10 x 1 m between gables, 2.5 m of overhang
-/// south from an eave at 3.5 and 1.5 m north from 3.0. The two planes would close
-/// on `y = -0.25 / t = -0.433`, outside the south wall, where the north plane is at
-/// `3 + 2.5 t = 4.443` under the start of the south one at 4.943: the south
-/// overhang is left out, `10 x 2.5 / cos 30 = 28.867513` m². With both eaves at 3
+/// MODEL-024: a wall is named for plan of its overhang without any roof, not for
+/// a piece that the plane of the wall across from it roofs (math review
+/// own-core-95, MATH-001). By hand, all at 30 degrees, `t = tan 30`: a house of
+/// 10 x 1 m between gables, 2.5 m of overhang south from an eave at 3.5 and 1.5 m
+/// north from 3.0. The two planes would close on `y = -0.25 / t = -0.433`, outside
+/// the south wall, where the north plane is at `3 + 2.5 t = 4.443` under the start
+/// of the south one at 4.943: the roof is the north plane over the house and its
+/// own overhang, `10 x 2.5 / cos 30 = 28.867513` m², nothing lies over the
+/// `10 x 2.5` m² south of the house, and the wall is named. With both eaves at 3
 /// and 0.2 m of overhang north they close on `y = -0.65` and are the roof of the
 /// eave outline, `10 x 3.7 / cos 30`, and nothing is said. The bay of generated
 /// roof 2/21/4858 is the first house at the end of a greater one: its planes close
-/// on `y = 2 - 0.25 / t = 1.567`, its south wall is at `y = 2`, and what the north
-/// plane roofs between the two is no roof of that wall, which had not been said.
+/// on `y = 2 - 0.25 / t = 1.567`, and the north plane roofs the strip between there
+/// and its south wall `y = 2`. No plan of the 2.5 m² of overhang is bare, and
+/// nothing is said.
 #[test]
-fn an_overhang_that_the_wall_across_roofs_is_named_in_every_pose() {
+fn an_overhang_is_named_where_it_is_bare_and_not_where_the_wall_across_roofs_it() {
     let shallow = [(0.0, 0.0), (10.0, 0.0), (10.0, 1.0), (0.0, 1.0)];
     let house = |z: f64, north: f64| {
         [
@@ -8129,7 +8132,17 @@ fn an_overhang_that_the_wall_across_roofs_is_named_in_every_pose() {
     };
     named(&shallow, &house(3.5, 1.5), 25.0 / c, Some(0));
     named(&shallow, &house(3.0, 0.2), 37.0 / c, None);
-    named(&bay, &defs, 94.477335, Some(2));
+    named(&bay, &defs, 94.477335, None);
+    let drawn = |pts: &[(f64, f64)], defs: &[(Profile, f64)]| {
+        let first = every_pose_of(pts, defs).swap_remove(0);
+        first.1.expect("the roof as drawn")
+    };
+    let (bays, one) = (drawn(&bay, &defs), drawn(&shallow, &house(3.5, 1.5)));
+    for (i, j) in (0..20).flat_map(|i| (0..50).map(move |j| (i, j))) {
+        let (x, y) = (0.025 + 0.05 * f64::from(i), 0.025 + 0.05 * f64::from(j));
+        assert!(layers_at(&bays, (8.0 + x, 2.0 - y)) > 0, "bare at {x}, {y}");
+        assert_eq!(layers_at(&one, (10.0 * x, -y)), 0, "roof at {x}, {y}");
+    }
     let north = |y: f64| 3.0 + (4.5 - y) * 30f64.to_radians().tan();
     layers_in_every_pose(&bay, &defs, &[((8.5, 1.8), &[north(1.8)])]);
 }

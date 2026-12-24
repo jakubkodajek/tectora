@@ -4679,21 +4679,19 @@ walls move out together, and the bay's side ends where the overhang beside
 it passes the bay's front. Walls in one line with one overhang and one
 profile are one wall and are named together.
 
-A wall is also named where only the plane of a wall across from it roofs a piece
-of its overhang: from eaves that are not level, that plane passes over the wall's
-line under the start of the wall's own plane there, and the two close outside the
-wall. What lies behind that ridge is no roof of this wall, and to end the plane at
-the wall would put a step on it. It is kept, counted and the wall named. In a
+Named is plan without any roof, wider than `DRAWN_EPS`, and nothing else. In a
 house of 10 x 1 m between gables, 30 degrees, 2.5 m of overhang south from an eave
-at 3.5 and 1.5 m north from 3.0, the south wall carries nothing else, its overhang
-is left out and the roof is the north plane, 28.867513 m²; in the bay of
-generated roof 2/21/4858, 1 m deep before a house, its plane goes on into the
-house, and the 0.27 m² of plan between the ridge `y = 1.567` and the wall `y = 2`
-are the north wall's. From level eaves the two planes are the roof of the eave
-outline (`MODEL-002`) and nothing is told (decided 2026-12-24, math review
-own-core-93, MATH-006: until then 94.477335 m² without a word; of the 104,000
-generated roofs 2,905 mixed ones name such a wall since, no house and no plate, and
-no figure changed).
+at 3.5 and 1.5 m north from 3.0, the north plane passes the south wall 0.5 m under
+the start of that wall's own plane: the roof is the north plane over the house and
+its own overhang, 28.867513 m², the `10 x 2.5` m² south of the house are bare and
+the south wall is named. Where the plane of the wall across from it roofs a piece
+of the overhang, nothing is missing and nothing is said: in the bay of generated roof
+2/21/4858, 1 m deep before a house, from the same eaves, the south wall's plane goes
+on into the house, the north wall's roofs the 0.27 m² of plan between the ridge
+`y = 1.567` and the wall `y = 2`, and all 2.5 m² of the overhang have a roof
+(94.477335 m²; decided 2026-12-24, math review own-core-95, MATH-001: for a day
+2,905 generated mixed roofs named such a wall, and the text said that area was
+missing where none was).
 
 A wall is named there too where its plane is missing over or under another roof
 in a declared overhang (decided 2026-12-23, OPEN-008), and for that reason, not as
@@ -4747,7 +4745,7 @@ alone, before the buildings are joined.
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_wall_missing_under_another_roof_is_named_by_that_reason`
 - Oracle: `crates/tectora-mcp/src/tests/present.rs::a_wall_missing_under_another_roof_is_told_as_area_that_is_missing`
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_overhang_that_ends_on_a_neighbours_level_eave_line_is_whole`
-- Oracle: `crates/tectora-roof/tests/overhangs.rs::an_overhang_that_the_wall_across_roofs_is_named_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::an_overhang_is_named_where_it_is_bare_and_not_where_the_wall_across_roofs_it`
 - Oracle: `crates/tectora-roof/tests/outside.rs::every_built_roof_covers_each_declared_overhang_or_names_the_wall`
 
 ### MODEL-025 A face is reported once, with the outline it has without objects
