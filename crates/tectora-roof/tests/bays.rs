@@ -4,7 +4,7 @@
 mod common;
 use common::*;
 use std::collections::BTreeMap;
-use tectora_roof::{LineKind, Roof, RoofError, V2, Wall, roof};
+use tectora_roof::{LineKind, Refusal, Roof, RoofError, V2, Wall, roof};
 
 /// The house's pitch and eave; the bay's walls along `x`.
 const HOUSE: f64 = 40.0;
@@ -74,9 +74,8 @@ enum Kind {
     Level,
     /// Eaves at one height, the front goes on over the whole house.
     LevelGoesOn,
-    /// Steeper than the house, its front is under the house's plane at the
-    /// eave line and over `h` at the wall: the house's overhang ends beside
-    /// it and lies over its front only on both sides of the bay.
+    /// Its front dives under the house's overhang at the eave line and is
+    /// over `h` at the wall: refused by name (not built, `MODEL-017`).
     Dives,
 }
 
@@ -150,17 +149,6 @@ fn kind(b: Bay) -> Kind {
 /// - `GoesOn`: as `ComesIn` up to the level line, and from there up to the
 ///   ridge with the plane behind the whole length is the bay's.
 /// - `Level`, `LevelGoesOn`: the same with nothing roofed twice.
-/// - `Dives`: the bay's front is level with the house's plane at `u0`, between
-///   the house's eave line and its wall line, and over it from there on:
-///   `all - S(u0)` of the house is the bay's. In front of that line the
-///   house's plane is the higher and its eave too, so its overhang lies over
-///   the bay, but not all along: "sideways it lies only in front of the
-///   stretches of its wall line past the wall's end just inside which the
-///   walls' roof has a plane of the band" (`MODEL-017`). At the wall line the
-///   bay's front stands between the two stretches, `at_wall` wide, so in front
-///   of it `at_wall u0` of overhang is not there. `House - (all - S(u0)) -
-///   at_wall u0` and `W d + all` with the bay's `W v - S(v)` beside that under
-///   the overhang; twice `W v - (S(v) - S(u0)) - at_wall u0`.
 fn by_hand(b: Bay) -> (f64, f64) {
     let (t, tt) = (tan(b.pitch), tan(HOUSE));
     let (v, d) = (b.overhang, b.depth);
@@ -204,13 +192,7 @@ fn by_hand(b: Bay) -> (f64, f64) {
             let house = long * deep - all - front;
             (roof(house, s.wide * d + all + front), 0.0)
         }
-        Kind::Dives => {
-            let (all, front, band) = (cut(s.closes), cut(s.level), cut(v));
-            let bare = s.at_wall * s.level;
-            let twice = s.wide * v - (band - front) - bare;
-            let house = long * deep - (all - front) - bare;
-            (roof(house, s.wide * d + all + s.wide * v - band), twice)
-        }
+        Kind::Dives => panic!("no roof by hand: {b:?}"),
     }
 }
 
@@ -246,7 +228,6 @@ fn the_closed_forms_are_the_roof_told_point_by_point() {
         (Kind::GoesOn, (20.0, 2.9, 1.0, 0.5), 140.3487, 0.8511),
         (Kind::Level, (35.0, 3.0, 1.0, 0.3), 145.6199, 0.0),
         (Kind::LevelGoesOn, (20.0, 3.0, 0.5, 0.5), 136.5649, 0.0),
-        (Kind::Dives, (42.0, 2.3, 0.75, 0.5), 158.4853, 1.2338),
     ] {
         let b = Bay {
             pitch,
@@ -304,51 +285,11 @@ fn a_bays_front_that_ends_under_the_houses_plane_stays_before_the_house() {
     rep.finish("a bay");
 }
 
-/// A bay steeper than the house, 42 degrees from 2.3, 0.75 m deep, with 0.5 m
-/// of overhang, in eight poses (refused by name until 2026-12-24, when the
-/// definition took in inside corners between two pitches, `MODEL-017`).
-///
-/// With `t = tan 42 = 0.900404` and `T = tan 40 = 0.839100` the bay's front
-/// is at `2.3 + 0.75 t = 2.975303` on the house's eave line, 2.47 cm under
-/// it, and gains `t - T = 0.061304` a metre: level at `u0 = 0.402858`,
-/// before the wall line at 0.5. The bay is 4 m wide. At the house's height
-/// its sides are `4 - 1.4 / t = 2.445142` apart on the eave line and `2 T / t
-/// = 1.863829` a metre less further in: 1.513228 on the wall line, none at
-/// 1.311892. `S(u) = u (2.445142 - 0.931915 u)` is 0.833800 at `u0`, 0.989593
-/// at the wall line and 1.603881 where they close. Before the front `1.513228
-/// u0 = 0.609616` of overhang is not there.
-///
-/// - Twice `2 - (0.989593 - 0.833800) - 0.609616 = 1.234592`.
-/// - The house `13 * 9 - (1.603881 - 0.833800) - 0.609616 = 115.620303`.
-/// - The bay `3 + 1.603881 + 2 - 0.989593 = 5.614289`, all in plan.
-///
-/// Roof: `115.620303 / cos 40 + 5.614289 / cos 42 = 158.486357`.
-#[test]
-fn a_steep_bays_front_between_two_ends_of_the_overhang_is_the_roof_by_hand() {
-    let b = Bay {
-        pitch: 42.0,
-        eave: 2.3,
-        depth: 0.75,
-        overhang: 0.5,
-    };
-    assert_eq!(kind(b), Kind::Dives);
-    let (area, twice) = by_hand(b);
-    assert!((area - 158.486357).abs() < 1e-6, "{area}");
-    assert!((twice - 1.234592).abs() < 1e-6, "{twice}");
-    let mut rep = Report::default();
-    for pose in 0..8 {
-        let r = posed(b, pose % 4, pose > 3).unwrap();
-        let mut c = Case::new(format!("pose {pose}"));
-        c.eq("area", r.area(), area);
-        c.eq("twice", r.under_overhangs, twice);
-        rep.add(c);
-    }
-    rep.finish("a steep bay");
-}
-
-/// The same over the bay's pitch, eave, depth and overhang. How many bays
-/// there are of each kind follows from their numbers alone and was counted
-/// apart from this test.
+/// The same over the bay's pitch, eave, depth and overhang. Refused by name
+/// is only a steeper bay whose front dives under the house's overhang and
+/// comes out of it before the wall: the overhang there ends beside the bay
+/// (not built, `MODEL-017`). How many bays there are of each kind follows
+/// from their numbers alone and was counted apart from this test.
 #[test]
 fn a_hipped_bay_before_a_house_is_the_roof_by_hand() {
     let mut rep = Report::default();
@@ -371,11 +312,13 @@ fn a_hipped_bay_before_a_house_is_the_roof_by_hand() {
                     let kind = kind(b);
                     *kinds.entry(kind).or_default() += 1;
                     match posed(b, pose % 4, pose > 3) {
+                        Ok(_) if kind == Kind::Dives => c.errors.push("a roof".into()),
                         Ok(r) => {
                             let (area, twice) = by_hand(b);
                             c.eq("area", r.area(), area);
                             c.eq("twice", r.under_overhangs, twice);
                         }
+                        Err(RoofError::NotCovered(Refusal::Ends)) if kind == Kind::Dives => {}
                         Err(x) => c.errors.push(format!("{x:?}")),
                     }
                     rep.add(c);

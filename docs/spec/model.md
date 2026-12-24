@@ -326,11 +326,7 @@ differ, there are two cases.
   lower its plane is ahead of the other from the start, a step stands on
   `x = 1` and the roof has 143.2 m²; a millimetre higher it catches up with
   the other 2 mm behind the line and the roof is the tie's. A drawing does
-  not say which is meant, so two walls in line whose planes are no more than
-  `DRAWN_EPS` apart on their wall line, on either side or at one height,
-  have the notice `WallsNearLine` with the `code` `eave_height`
-  (`MODEL-017`), its value how far they are apart there; not two that part
-  at a step in any case.
+  not say which is meant.
 
 Walls in line whose planes are one plane in space (the same pitches and,
 within `SURFACE_EPS`, the same height on the wall line) carry one plane:
@@ -426,7 +422,6 @@ to a micrometre), and the result is labelled by the walls as drawn.
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::walls_in_line_with_two_pitches_part_at_a_step`
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_plane_that_comes_in_at_the_height_the_next_wall_starts_at_ends_on_the_line`
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_long_plane_that_ends_on_the_line_leaves_the_roof_to_the_short_walls`
-- Oracle: `crates/tectora-core/src/own/near_level.rs::two_planes_that_tie_on_their_wall_line_are_told_on_both_sides`
 
 ### MODEL-010 Lines are named by what meets in them
 
@@ -1767,21 +1762,11 @@ plane over a strip 13 m long and 0.2 wide, 5 cm under the house's own,
 18,018 such bays, 20 to 45 degrees, eaves 2 to 3, 0.5 to 2 m deep,
 overhangs 0 to 0.8, 1,704 had another area or other plan roofed twice than
 by hand, now none; 57 steeper than the house whose front comes into its
-roof stayed refused by name (built since 2026-12-24, below). The walls of 474
+roof stay refused by name. The walls of 474
 of them were wrong on 76, now on none; 54 of those had no overhang, where the end of the higher wall's run
 over the lower roof was found on one side of the bay only). Gate against the
 roofs before: of 54,000 plates none, of 30,000 mixed roofs and 20,000 houses
 four each have another area, by 0.08 to 4.94 m², each the same in all poses.
-
-Such a steep bay is the definition's (`MODEL-017`, its scope below, decided
-2026-12-24): its front is under the house's plane on the house's eave line
-and over it on the wall line, level with it at `u0` behind the eave line. The
-house's overhang lies over the bay up to `u0`, but only in front of the two
-stretches of the wall line behind which the house's plane stands, not in front
-of the bay's front between them, `w` wide on the wall line, so `w·u0` of it is
-not there. The bay of 42 degrees from 2.3, 0.75 m deep, with 0.5 m of overhang
-before that house has `u0 = 0.402858`, `w = 1.513228` and 158.486357 m² of
-roof, 1.234592 roofed twice; all 57 are the closed form in every figure.
 
 A wall beside one that stands back keeps, below the overhangs, the side
 it has in the eave outline: where it has a side there and its plane has
@@ -2853,7 +2838,6 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_hipped_wing_ends_on_a_higher_wall_without_an_overhang`
 - Oracle: `crates/tectora-roof/tests/bays.rs::a_bays_front_that_ends_under_the_houses_plane_stays_before_the_house`
 - Oracle: `crates/tectora-roof/tests/bays.rs::a_hipped_bay_before_a_house_is_the_roof_by_hand`
-- Oracle: `crates/tectora-roof/tests/bays.rs::a_steep_bays_front_between_two_ends_of_the_overhang_is_the_roof_by_hand`
 - Oracle: `crates/tectora-roof/tests/bays.rs::the_closed_forms_are_the_roof_told_point_by_point`
 - Oracle: `crates/tectora-core/tests/roof_cases.rs::walls_beside_a_wing_have_the_area_by_hand`
 - Oracle: `crates/tectora-core/tests/roof_cases.rs::walls_beside_a_bay_with_a_hipped_front_have_the_area_by_hand`

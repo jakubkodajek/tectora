@@ -6,8 +6,6 @@ use tectora_roof::predicates::DRAWN_EPS;
 use crate::geom::signed_area;
 use crate::model::RoofPart;
 
-use super::walls::profile;
-
 /// Two eaves less than this apart, m, are told: a drawing says heights to
 /// the centimetre, and `DRAWN_EPS`, the half of it, decides whether they are
 /// calculated as level.
@@ -40,46 +38,6 @@ pub(super) fn near_level(part: &RoofPart) -> Vec<([usize; 2], f64)> {
     }
     (told.iter())
         .filter_map(|w| Some((nearest(part, &inner, w[0], w[1])?, w[1] - w[0])))
-        .collect()
-}
-
-/// The neighbours in line of `part` whose planes are at one height on their
-/// wall line, or within `DRAWN_EPS` of it, each with the difference, m
-/// (MODEL-008): which of them is higher there decides, by a millimetre,
-/// whether the steeper of the two ends at the other, which goes on over both
-/// walls, or a step stands between them. Only where the one comes in there over its overhang and the
-/// other starts there or comes in at another pitch: two planes that both start
-/// on the line, or come in at one pitch, part at a step in any case.
-pub(super) fn near_tie(part: &RoofPart) -> Vec<([usize; 2], f64)> {
-    let pts = part.outline();
-    let n = pts.len();
-    // The height of a wall's plane on its wall line, and its pitch there and
-    // just outside, 0 where it starts there.
-    let on_line = |i: usize| {
-        let e = &part.edges[i];
-        let own = profile(e).ok().filter(|_| !e.is_gable())?;
-        let (_, z, _) = own.delayed(e.overhang)?;
-        let came = if e.overhang > 0.0 {
-            own.slope_before(z)
-        } else {
-            0.0
-        };
-        Some((z, own.slope_after(z), came))
-    };
-    let apart = |a: f64, b: f64| (a - b).abs() > SAME;
-    (0..n)
-        .filter_map(|i| {
-            crate::work::tick(1);
-            let j = (i + 1) % n;
-            let (p, q, r) = (pts[i], pts[j], pts[(j + 1) % n]);
-            let (ux, uy, vx, vy) = (q.x - p.x, q.y - p.y, r.x - q.x, r.y - q.y);
-            let long = p.distance(q) * q.distance(r);
-            let in_line = (ux * vy - uy * vx).abs() < TURNS * long && ux * vx + uy * vy > 0.0;
-            let (a, b) = (on_line(i).filter(|_| in_line)?, on_line(j)?);
-            let near = (a.0 - b.0).abs() <= DRAWN_EPS + SAME;
-            (near && apart(a.1, b.1) && apart(a.2, b.2))
-                .then(|| ([i.min(j), i.max(j)], (a.0 - b.0).abs()))
-        })
         .collect()
 }
 
@@ -136,7 +94,7 @@ mod tests {
     use crate::calc::{Engine, generate_project_with};
     use crate::check::{RoofWarning, WarningKind};
     use crate::geom::Point2;
-    use crate::model::{PitchBreak, Project, RoofPart};
+    use crate::model::{Project, RoofPart};
     use crate::result::RoofGeometry;
 
     /// The 12 x 8 m house with 40 degrees, its eaves at 3 m and gables at its
@@ -245,65 +203,5 @@ mod tests {
         ];
         let geos = generate_project_with(&job(&house, 0), Engine::Own);
         assert!(geos[0].error.is_none() && told(&geos[0]).is_empty());
-    }
-
-    /// MODEL-008: mixed roof 3/21/323 (`tests/pitches_apart.rs` of the kernel,
-    /// by hand). Without an overhang the first wall starts at 3.506, and the
-    /// one in line with it comes in over its overhang at `3.006 + 0.5 tan 45`,
-    /// the same height: the steeper ends there, 150.93 m2. With the first wall
-    /// 1 mm lower, its plane is ahead from the start and they part at a step,
-    /// 143.2 m2; 1 mm higher it catches up with the other 2 mm behind the line.
-    /// All three say so, 5 mm on both sides too, and 7 mm nothing. Two walls in line that both
-    /// start on the line part at a step at any height, and say nothing.
-    #[test]
-    fn two_planes_that_tie_on_their_wall_line_are_told_on_both_sides() {
-        let house = |z: f64, over: f64, pose: usize| {
-            let rows = [
-                (0.0, 0.0, 30.0, z),
-                (1.0, 0.0, 45.0, 3.506 - over),
-                (10.0, 0.0, 45.0, 3.505),
-                (10.0, 8.0, 60.0, 3.5),
-                (0.0, 8.0, 30.0, 3.5),
-                (0.0, 6.0, 45.0, 2.997),
-            ];
-            let mut p = job(&rows, pose);
-            for e in &mut p.parts[0].edges {
-                e.overhang = match (e.pitch_deg, e.eave_height) {
-                    (30.0, h) if h == z => 0.0,
-                    (30.0, _) => 1.5,
-                    (45.0, h) if h == 3.505 => 0.3,
-                    (45.0, h) if h == 3.506 - over => over,
-                    _ => 0.5,
-                };
-                if e.overhang == 0.0 && e.pitch_deg == 30.0 {
-                    let (height, pitch_deg) = (3.906, 70.0);
-                    e.breaks.push(PitchBreak { height, pitch_deg });
-                }
-            }
-            p
-        };
-        for pose in 0..8 {
-            for off in [-0.005, -0.001, 0.0, 0.001, 0.005] {
-                let p = house(3.506 + off, 0.5, pose);
-                let geos = generate_project_with(&p, Engine::Own);
-                let got: f64 = geos[0].faces.iter().map(|f| f.area).sum();
-                let want = if off < 0.0 { 143.2 } else { 150.93 };
-                assert!((got - want).abs() < 0.2, "pose {pose} {off}: {got}");
-                let said = told(&geos[0]);
-                let [w] = said[..] else {
-                    panic!("pose {pose} {off}: {:?}", geos[0].warnings);
-                };
-                assert!((w.value - off.abs()).abs() < 1e-9, "{}", w.value);
-                assert_eq!(w.code.as_deref(), Some("eave_height"));
-                let edges = if pose >= 4 { [4, 5] } else { [0, 1] };
-                assert_eq!(w.edges, edges, "pose {pose} {off}");
-            }
-            for (off, over) in [(-0.007, 0.5), (0.007, 0.5), (0.0, 0.0)] {
-                let p = house(3.506 + off, over, pose);
-                let geos = generate_project_with(&p, Engine::Own);
-                assert!(!geos[0].faces.is_empty(), "pose {pose} {off} {over}");
-                assert!(told(&geos[0]).is_empty(), "pose {pose} {off} {over}");
-            }
-        }
     }
 }

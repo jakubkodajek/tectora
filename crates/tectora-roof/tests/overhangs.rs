@@ -2758,32 +2758,10 @@ fn notch(d: f64, mirrored: bool) -> Vec<Wall> {
 /// line at `x = 3.5 + 3.4 + 0.8·tan 30° = 7.36188`: hip
 /// `√(0.46188² + 0.8² + 0.46188²) = 1.03280`, abutment on `y = 0.8`
 /// `0.86188·√2 = 1.21889`, its plan `0.8·(0.4 + 0.86188)/2 = 0.50475`,
-/// all of it under the back's plane (`3.8 + y > x - 3.5` there).
-///
-/// Outside the walls the back's overhang is as long as its wall (`x` from 4
-/// to 7) and goes on past both ends in front of the stretch of its wall line
-/// `y = 0.8` behind which its plane stands (`MODEL-017`, whatever the
-/// pitches; decided 2026-12-24):
-///
-/// - East to `x = 7.36188`, where the east side's plane comes to the step of
-///   the plane east of the notch. South of the notch that roof begins on
-///   `y = 0`, and there the overhang ends in an eave of 0.36188. The plane
-///   east of the notch has the back's eave height, so under the overhang it
-///   is no roof and its hip with the east side is no line.
-/// - West to the hip of the west side with the front, which is on `y = 0.8`
-///   where `3 + (4.3 - x) tan 60 = 2.6 + 1.3 tan 37`: `x = 3.965356`. The
-///   front's roof reaches to the west side's eave line `x = 4.3`, so
-///   `1.2·(4.3 - 3.965356) = 0.401573` of it lies under the overhang. The
-///   hip left is that one, from `y = 0.4 / tan 37 - 0.5 = 0.030818` on the
-///   eave line to `y = 0.8`.
-///
-/// Under the overhang together `0.504752 + 0.401573 = 0.906325`; its ends
-/// are square to its eave, so no verge is oblique. Area 143.705429. Until
-/// then the overhang ended where the eave outline ends it, at `x = 4.3` and
-/// from 6.66667 over the hip: 0.504752 under it, a verge of `√(0.46188² +
-/// 0.8² + 0.8²) = 1.22202` over the hip, an eave of 0.23333 on `y = 0` and
-/// 142.584524 in all, while with 45 degrees everywhere the same house had its
-/// overhang past both ends already.
+/// all of it under the back's plane (`3.8 + y > x - 3.5` there), which
+/// ends over the hip in a verge `√(0.46188² + 0.8² + 0.8²) = 1.22202` and
+/// on `y = 0` from 6.66667 to 6.9 at 3.8 in an eave. Before, the east
+/// side had no plane and an eave of 0.695 lay on the back's wall line.
 #[test]
 fn a_low_side_closed_by_the_overhang_of_the_back_keeps_its_plane_under_it() {
     let s2 = 2f64.sqrt();
@@ -2878,39 +2856,15 @@ fn a_low_side_closed_by_the_overhang_of_the_back_keeps_its_plane_under_it() {
     let mut k = Case::new("second roof".into());
     let t = tan(30.0);
     let reach = 6.9 + 0.8 * t;
+    let w = reach - 6.9;
     k.eq(
         "east side faces",
         r.faces.iter().filter(|f| f.wall == 3).count() as f64,
         1.0,
     );
-    // Where the front's plane is over the back's wall line and, on the west
-    // side's eave line, as high as that eave.
-    let front = 2.6 + 1.3 * tan(37.0);
-    let west = 4.3 - (front - 3.0) / tan(60.0);
-    let foot = 0.4 / tan(37.0) - 0.5;
-    // The ridges with the north plane `11.5 - y`: of the front, of the plane
-    // of 30 degrees and, at 3.85, of the back. The three meet at steps on
-    // `west` and `reach`.
-    let (y0, y4) = (8.9 - 0.5 * tan(37.0), 8.1);
-    let (y0, y4) = (y0 / (1.0 + tan(37.0)), y4 / (1.0 + t));
-    let side = 4.3 - west;
-    let plan_37 = west * (y0 + 0.5) + side * ((0.8 + foot) / 2.0 + 0.5);
-    let plan_60 = side * (0.8 - foot) / 2.0;
-    let plan_30 = (12.3 - reach) * y4;
-    let back = (reach - west) * 4.25 - (reach - 7.0) * 0.4;
-    let north = west * (8.5 - y0) + (reach - west) * 4.65 + (12.3 - reach) * (8.5 - y4);
-    let plan_45 = 0.8 * (0.4 + reach - 6.5) / 2.0 + back + north;
-    let area = plan_30 / cos(30.0) + plan_37 / cos(37.0) + plan_60 / cos(60.0) + plan_45 * s2;
-    k.eq("area by hand", area, 143.7054292345);
-    k.eq("area", r.area(), area);
-    k.eq(
-        "under",
-        r.under_overhangs,
-        0.8 * (0.4 + reach - 6.5) / 2.0 + 1.2 * (4.3 - west),
-    );
-    let hip = V2::new(4.3 - west, 0.8 - foot).len();
-    k.len(&r, Hip, hip.hypot(front - 3.0));
-    k.len(&r, VergeOblique, 0.0);
+    k.eq("under", r.under_overhangs, 0.8 * (0.4 + reach - 6.5) / 2.0);
+    k.len(&r, Hip, (w * w + 0.64 + w * w).sqrt());
+    k.len(&r, VergeOblique, (w * w + 0.64 + 0.64).sqrt());
     let on =
         |l: &tectora_roof::Line, y: f64| (l.a[1] - y).abs() < 1e-6 && (l.b[1] - y).abs() < 1e-6;
     let abutment = r
@@ -2932,7 +2886,7 @@ fn a_low_side_closed_by_the_overhang_of_the_back_keeps_its_plane_under_it() {
         .filter(|l| l.kind == Eave && on(l, 0.0) && l.walls[0] == Some(2))
         .map(|l| l.length())
         .sum::<f64>();
-    k.eq("back eave east of the notch", east, reach - 7.0);
+    k.eq("back eave east of the notch", east, 6.9 - 20.0 / 3.0);
     rep.add(k);
     rep.finish("a_low_side_closed_by_the_overhang_of_the_back_keeps_its_plane_under_it");
 }

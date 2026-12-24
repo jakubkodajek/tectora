@@ -307,11 +307,7 @@ pub enum WarningKind {
     /// centimetre apart in height (MODEL-017), with `code` [`EAVE_HEIGHT`]:
     /// up to half of that they are calculated as level, beyond it the lower
     /// roof goes under the overhang of the higher, and nothing says which is
-    /// meant. `value`: the difference of the two eave heights, m. Likewise
-    /// for two walls in line whose planes are within half a centimetre of one
-    /// height over their wall line (MODEL-008): which of them is higher
-    /// decides whether the steeper ends at the other or a step stands between
-    /// them. `value`: the difference of these two heights, m.
+    /// meant. `value`: the difference of the two eave heights, m.
     WallsNearLine,
     /// Tectora's own core (MODEL-020): part of a dormer's front lies
     /// beside its building, where no line of the dormer's roof passes over

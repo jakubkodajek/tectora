@@ -286,7 +286,7 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
             ),
         },
         WarningKind::WallsNearLine if w.code.as_deref() == Some(EAVE_HEIGHT) => format!(
-            "the eaves of edges {:?} (0-based) are only {:.1} mm apart in height: up to 5 mm they are calculated as level, and the two roofs meet; farther apart the lower roof goes under the overhang of the higher. For two walls in line it is the height of their planes over the wall line: which of them is higher decides whether the steeper plane ends there and the other goes on over both walls, or a step stands between them. The difference can be many m2, and nothing says which is meant. A notice, the roof is sound as calculated. Ask the user, and set both to one eave_height if they are meant level, or a centimetre or more apart if not",
+            "the eaves of edges {:?} (0-based) are only {:.1} mm apart in height: up to 5 mm they are calculated as level, and the two roofs meet; farther apart the lower roof goes under the overhang of the higher. The difference can be many m2, and nothing says which is meant. A notice, the roof is sound as calculated. Ask the user, and set both to one eave_height if they are meant level, or a centimetre or more apart if not",
             w.edges,
             w.value * 1000.0
         ),
