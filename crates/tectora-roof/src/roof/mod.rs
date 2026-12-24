@@ -174,6 +174,10 @@ pub struct Roof {
     /// The walls taken without their overhang: the roof closes below
     /// their eave, so they carry no plane (MODEL-017). By lead wall.
     pub without_overhang: Vec<usize>,
+    /// The walls whose plane is missing over or under another roof in a
+    /// declared overhang: nothing is bare there, but the area lacks one of the
+    /// two roofs (MODEL-024). By lead wall.
+    pub layer_left_out: Vec<usize>,
 }
 
 impl Roof {
@@ -353,10 +357,12 @@ fn posed(
         lead[(i + k) % n] = label(l);
     }
     r.lead = lead;
-    for w in &mut r.without_overhang {
-        *w = label(*w);
+    for walls in [&mut r.without_overhang, &mut r.layer_left_out] {
+        for w in walls.iter_mut() {
+            *w = label(*w);
+        }
+        walls.sort_unstable();
     }
-    r.without_overhang.sort_unstable();
     Ok(r)
 }
 

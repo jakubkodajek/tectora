@@ -38,6 +38,7 @@ mod carry;
 mod cells;
 mod fixpoint;
 mod gables;
+mod laid;
 mod lines;
 mod over;
 mod passed;
@@ -48,11 +49,12 @@ pub(super) use carry::pieces_of;
 pub(super) use scope::{closes_over_a_lower_roof, direct_scope, one_eave_height, out_of_scope};
 
 use bands::*;
-use bare::front_left;
+use bare::{Faced, front_left};
 use carry::*;
 use cells::*;
 use fixpoint::*;
 use gables::*;
+use laid::*;
 use lines::*;
 use over::*;
 use passed::*;
@@ -123,6 +125,51 @@ pub(super) fn roof_direct(
     }
 }
 
+/// Where the walls' roof `w` yields to a band carried over it: under such a
+/// band it stays where the band's eave is higher than its wall's (rule 1), and
+/// is cut away elsewhere.
+fn yielding(groups: &[Group], w: &Roof, carried: &[(Piece, f64)]) -> Result<Vec<Poly>, RoofError> {
+    let below = below_faces(groups, w)?;
+    let mut yields: Vec<Poly> = Vec::new();
+    for ((_, _, _, _, x), oe) in carried {
+        for (_, t, e, _) in &below {
+            crate::work::tick(t.len());
+            if *oe > e + DRAWN_EPS {
+                continue;
+            }
+            let y = common(x, t);
+            if area(&y) > POINT_EPS_SQ {
+                yields.push(y);
+            }
+        }
+    }
+    Ok(yields)
+}
+
+/// The faces of the walls' roof `w` less what `yields` to a band.
+fn under_bands(w: &Roof, yields: &[Poly]) -> Result<Vec<Part>, RoofError> {
+    let mut parts: Vec<Part> = Vec::new();
+    for f in &w.faces {
+        let Some(p) = Part::of(f, 0)? else { continue };
+        let bb = boxed(&p.plan);
+        if !yields
+            .iter()
+            .any(|y| !apart(&poly_bounds(std::slice::from_ref(y)), &bb, POINT_EPS))
+        {
+            parts.push(p);
+            continue;
+        }
+        let mut rest = triangles(&p.plan, |_| Tag::Inner)?;
+        for y in yields {
+            crate::work::tick(rest.len());
+            rest = rest.iter().flat_map(|r| cut_out(r, y)).collect();
+        }
+        rest.retain(|r| area(r) > POINT_EPS_SQ);
+        parts.extend(rest.iter().map(|r| p.cut(r)));
+    }
+    Ok(parts)
+}
+
 /// [`roof_direct`] with the overhangs of walls whose own plane is no roof as
 /// `strips` says.
 fn roof_with_strips(
@@ -168,22 +215,7 @@ fn roof_with_strips(
         Some(mut rings) if rings.len() == 1 => rings.swap_remove(0),
         _ => return Err(RoofError::NotCovered(Refusal::NotOutline)),
     };
-    // Under a carried band the walls' roof stays where the band's eave is
-    // higher than its wall's (rule 1), and is cut away elsewhere.
-    let below = below_faces(groups, &w)?;
-    let mut yields: Vec<Poly> = Vec::new();
-    for ((_, _, _, _, x), oe) in &carried {
-        for (_, t, e, _) in &below {
-            crate::work::tick(t.len());
-            if *oe > e + DRAWN_EPS {
-                continue;
-            }
-            let y = common(x, t);
-            if area(&y) > POINT_EPS_SQ {
-                yields.push(y);
-            }
-        }
-    }
+    let yields = yielding(groups, &w, &carried)?;
     let carried: Vec<Piece> = carried.into_iter().map(|(p, _)| p).collect();
     let twice = pieces.iter().map(|p| area(&p.4)).sum::<f64>()
         - apart_pieces.iter().map(area).sum::<f64>()
@@ -191,37 +223,7 @@ fn roof_with_strips(
         - yields.iter().map(area).sum::<f64>();
     let n_carried = carried.len();
     let pieces: Vec<Piece> = pieces.into_iter().chain(carried).collect();
-    let mut parts: Vec<Part> = Vec::new();
-    for f in &w.faces {
-        let Some(p) = Part::of(f, 0)? else { continue };
-        let bb = boxed(&p.plan);
-        if !yields
-            .iter()
-            .any(|y| !apart(&poly_bounds(std::slice::from_ref(y)), &bb, POINT_EPS))
-        {
-            parts.push(p);
-            continue;
-        }
-        // The face less what yields to a band carried over it.
-        let mut rest = triangles(&p.plan, |_| Tag::Inner)?;
-        for y in &yields {
-            crate::work::tick(rest.len());
-            rest = rest.iter().flat_map(|r| cut_out(r, y)).collect();
-        }
-        for r in rest {
-            if area(&r) > POINT_EPS_SQ {
-                parts.push(Part {
-                    wall: p.wall,
-                    segment: p.segment,
-                    slope: p.slope,
-                    plane: p.plane,
-                    plan: r.iter().map(|(q, _)| *q).collect(),
-                    whole: None,
-                    layer: p.layer,
-                });
-            }
-        }
-    }
+    let mut parts = under_bands(&w, &yields)?;
     let first_outside = parts.len();
     for (g, seg, slope, plane, x) in &pieces {
         parts.push(Part {

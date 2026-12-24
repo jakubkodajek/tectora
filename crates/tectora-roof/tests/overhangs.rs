@@ -7374,8 +7374,8 @@ fn layers_at(r: &Roof, p: (f64, f64)) -> usize {
 /// 6.14375`: 144.68125·√2 = 204.610186. The sweep has 2.25 m² more of it twice
 /// on the south side and none of the triangle, 6.39375.
 ///
-/// On 0/9/1703 and 0/1/4835 the same piece is missing in the notch, `0.05 · 0.25
-/// - 0.05²/2 = 0.01125` below the diagonal of the inside corner. The sweep has
+/// On 0/9/1703 and 0/1/4835 the same piece is missing in the notch, 0.05 wide
+/// and `(0.2 + 0.25)/2` deep to the diagonal of the inside corner, 0.01125. The sweep has
 /// 0.0005 too much elsewhere on the one and 0.375 on the other: one answer.
 #[test]
 fn a_roof_lacking_in_one_place_is_not_made_up_for_in_another_in_every_pose() {

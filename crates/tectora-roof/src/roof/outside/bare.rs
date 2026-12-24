@@ -101,7 +101,7 @@ fn bare_walls(groups: &[Group], roof: &Roof, strip: impl Fn(usize) -> Poly) -> V
 }
 
 /// A convex piece of a face: the lead wall of its plane, the plane, the plan.
-type Faced = (usize, Plane, Poly);
+pub(super) type Faced = (usize, Plane, Poly);
 
 /// The faces of a finished roof as convex pieces.
 fn pieces(roof: &Roof) -> Result<Vec<Faced>, RoofError> {
@@ -171,24 +171,32 @@ fn lacks_a_layer(all: &[Faced], there: &[Faced]) -> bool {
     })
 }
 
-/// The lead walls of the faces of `full` that `roof` lacks over or under
-/// another one ([`lacks_a_layer`]) within the strips of the declared overhangs.
-fn missing_layers(groups: &[Group], full: &Roof, roof: &Roof) -> Result<Vec<usize>, RoofError> {
-    let (all, there) = (pieces(full)?, pieces(roof)?);
-    let mut out = Vec::new();
-    for g in groups.iter().filter(|g| !g.point && g.overhang > POINT_EPS) {
-        let strip = front(g);
-        for (wall, plane, x) in &all {
-            let x = common(x, &strip);
-            if area(&x) <= POINT_EPS_SQ || out.contains(wall) {
-                continue;
-            }
-            if left_of(x, plane, &there)
-                .into_iter()
-                .any(|y| fewer_layers(&all, &there, y))
-            {
-                out.push(*wall);
-            }
+/// The lead walls of the pieces that `roof` lacks over or under another one
+/// ([`lacks_a_layer`]) outside the walls or straight in front of one, by the
+/// definition's roof laid round its own faces inside them ([`laid_round`]).
+fn missing_layers(groups: &[Group], roof: &Roof) -> Result<Vec<usize>, RoofError> {
+    let there = pieces(roof)?;
+    let all = laid_round(groups, roof, &there)?;
+    let walls = within_walls(groups)?;
+    let strips: Vec<Poly> = groups
+        .iter()
+        .filter(|g| !g.point && g.overhang > POINT_EPS)
+        .map(front)
+        .collect();
+    let mut out: Vec<usize> = Vec::new();
+    for (wall, plane, x) in &all {
+        if out.contains(wall) {
+            continue;
+        }
+        let lacks = left_of(x.clone(), plane, &there).into_iter().any(|y| {
+            crate::work::tick(strips.len());
+            let in_front = strips.iter().map(|s| common(&y, s));
+            in_front
+                .chain(uncovered(y.clone(), &walls))
+                .any(|z| wide(&z) && fewer_layers(&all, &there, z))
+        });
+        if lacks {
+            out.push(*wall);
         }
     }
     Ok(out)
@@ -215,7 +223,10 @@ pub(in crate::roof) fn whole(
     }
     let full = match roof_direct(groups, lead, Doubt::Build) {
         Err(RoofError::Unsound { .. } | RoofError::NotCovered(Refusal::NotOutline)) => {
-            return Ok(roof);
+            return match missing_layers(groups, &roof)?.is_empty() {
+                true => Ok(roof),
+                false => Err(RoofError::NotCovered(Refusal::LayerMissing)),
+            };
         }
         out => out?,
     };
@@ -230,19 +241,19 @@ pub(in crate::roof) fn whole(
 }
 
 /// The sweep's `roof` of a building out of that scope, every wall named with a
-/// piece of its declared overhang without roof, or whose plane is missing over
-/// or under another roof in a declared overhang (`MODEL-024`). Where the
-/// definition has two roofs over each other is asked only of buildings out of
-/// its scope for the eaves or pitches at an inside corner or a joint
-/// ([`apart_inside`]), and only where it leaves nothing undecided.
-pub(in crate::roof) fn named(groups: &[Group], lead: &[usize], mut roof: Roof) -> Roof {
-    let mut lacks = bare_walls(groups, &roof, |i| mitred_front(groups, i));
-    if apart_inside(groups)
-        && let Ok(full) = roof_direct(groups, lead, Doubt::Refuse)
-    {
-        lacks.extend(missing_layers(groups, &full, &roof).unwrap_or_default());
+/// piece of its declared overhang without roof (`without_overhang`), and every
+/// wall whose plane is missing over or under another roof in one
+/// (`layer_left_out`, `MODEL-024`). The latter is asked only of buildings out of
+/// the scope for the eaves or pitches at an inside corner or a joint
+/// ([`apart_inside`]).
+pub(in crate::roof) fn named(groups: &[Group], mut roof: Roof) -> Roof {
+    let bare = bare_walls(groups, &roof, |i| mitred_front(groups, i));
+    if apart_inside(groups) {
+        let mut lacks = missing_layers(groups, &roof).unwrap_or_default();
+        lacks.sort_unstable();
+        roof.layer_left_out = lacks;
     }
-    roof.without_overhang.extend(lacks);
+    roof.without_overhang.extend(bare);
     roof.without_overhang.sort_unstable();
     roof.without_overhang.dedup();
     roof

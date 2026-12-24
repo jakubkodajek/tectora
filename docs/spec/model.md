@@ -1388,8 +1388,15 @@ over each other is missing where an overhang lies over a lower roof"), as
 h/2026/1914 is, whose wing's overhang the sweep leaves out over `0.4 x 0.4` of the
 house's lower roof. Nowhere else is the definition's tentative figure given
 (`OPEN-008` lists where the two differ). Where the definition's roof fails its
-own check there is nothing to compare with: the sweep's roof is given only where
-that passes its own checks (the two hipped wings turned by 1.6 degrees and
+own check, its figures are nothing to compare with, but its pieces are: the
+definition is laid outside the walls round the sweep's own faces inside them (the
+lowest where some lie over each other), what hangs from a wall line on which the
+sweep's roof has no face of its plane left out, and the sweep's roof is refused by
+the same name where it lacks one of two roofs over each other outside the walls or
+straight in front of one (math review own-core-88, GAP-MATH-001: until then such a
+roof was given short in silence, a house with a raised notch and a bay without
+0.4 m² of plan). Otherwise it is given where
+it passes its own checks (the two hipped wings turned by 1.6 degrees and
 drawn to the centimetre, `MODEL-012`; none of the 104,000 generated roofs);
 where both fail, the sweep's refusal is the answer, but for an internal
 contradiction of it, which never takes the place of the name the definition's
@@ -4286,13 +4293,22 @@ it passes the bay's front. Walls in one line with one overhang and one
 profile are one wall and are named together.
 
 A wall is named there too where its plane is missing over or under another roof
-in a declared overhang (decided 2026-12-23, OPEN-008): the definition, asked
-though the roof is out of its scope, has a face of that wall there which the
-roof lacks, and more roofs over each other. It is asked only where the eaves
-level with planes apart, or the pitches apart, at inside corners or joints in
-line are all that puts the roof out of the scope, and where it leaves nothing
-undecided. On h/2026/18077 the overhang of a low house, 0.55 wide and 2.6 long,
-lies under that of the bay beside it and the sweep has only the bay's. The roof
+in a declared overhang (decided 2026-12-23, OPEN-008), and for that reason, not as
+a wall whose overhang has no roof: nothing is bare there, the area lacks one of
+two roofs (`Roof::layer_left_out`; the notice's code `under_another_roof`). It is
+asked only where the eaves level with planes apart, or the pitches apart, at
+inside corners or joints in line are what puts the roof out of the scope. The
+definition is laid outside the walls round the faces the given roof itself has
+inside them, and a piece of it counts where the given roof has fewer roofs over
+each other, outside the walls or straight in front of one, and where its plane is
+a face of the given roof just inside the wall line it hangs from: its own wall's,
+or that of the wall whose band is carried past its end (math review own-core-88,
+MATH-002: until then the definition's own roof was compared, which on these
+houses differs inside the walls too, so walls were named for planes the given roof
+does not have). On h/2026/18077 the overhang of a low house lies under that of the
+bay beside it, `0.55 · 2.6 + 0.55²/2 = 1.58125` m² under the bay's west plane and
+`1 - 0.55²/2 = 0.84875` under its north plane, and the sweep has only the bay's;
+on h/2026/10148 it is `0.1 · 0.85 = 0.085` m². The roof
 itself stays the sweep's.
 
 The value stays the overhang

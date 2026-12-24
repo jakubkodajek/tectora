@@ -29,11 +29,7 @@ pub(super) fn answered_from(walls: &[Wall]) -> Result<Roof, RoofError> {
             |roof| outside::whole(&groups, &lead, roof),
         )?
     } else {
-        outside::named(
-            &groups,
-            &lead,
-            out_of_scope(&groups, &lead, &|| roof_from(walls))?,
-        )
+        outside::named(&groups, out_of_scope(&groups, &lead, &|| roof_from(walls))?)
     };
     sloping_ridges(&groups, &mut roof);
     Ok(roof)
@@ -172,7 +168,7 @@ pub(super) fn swept_whole(walls: &[Wall]) -> Result<Roof, RoofError> {
     let (groups, lead) = groups(walls)?;
     match outside::direct_scope(&groups) {
         true => outside::whole(&groups, &lead, roof),
-        false => Ok(outside::named(&groups, &lead, roof)),
+        false => Ok(outside::named(&groups, roof)),
     }
 }
 

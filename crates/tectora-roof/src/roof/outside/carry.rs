@@ -123,6 +123,9 @@ pub(in crate::roof) fn pieces_of(
 
 pub(super) type Built = (Roof, Vec<Piece>, Vec<(Piece, f64)>);
 
+/// The pieces outside the walls and the carried bands ([`Built`]).
+pub(super) type Round = (Vec<Piece>, Vec<(Piece, f64)>);
+
 /// The walls' roof, the pieces outside the walls and the bands carried
 /// over the walls' roof and its continuation in front of a gable, with the
 /// eave of the wall whose band each is; `strips` says what becomes of the
@@ -137,10 +140,21 @@ pub(super) fn built(
         RoofError::Unsound { cover, outline } => RoofError::WallsUnsound { cover, outline },
         e => e,
     })?;
+    let (pieces, carried) = built_round(groups, &w, strips, doubt)?;
+    Ok((w, pieces, carried))
+}
+
+/// The pieces and the carried bands of [`built`] round the walls' roof `w`.
+pub(super) fn built_round(
+    groups: &[Group],
+    w: &Roof,
+    strips: Strips,
+    doubt: Doubt,
+) -> Result<Round, RoofError> {
     let runs = runs_of(groups);
-    let carries = carried(groups, &w);
-    let (gables, mut by_faces) = gable_cells(groups, &w, &runs, doubt)?;
-    let passed = passed_walls(groups, &w, &runs, &carries, strips, doubt)?;
+    let carries = carried(groups, w);
+    let (gables, mut by_faces) = gable_cells(groups, w, &runs, doubt)?;
+    let passed = passed_walls(groups, w, &runs, &carries, strips, doubt)?;
     for (b, p) in by_faces.iter_mut().zip(&passed.walls) {
         *b |= p;
     }
@@ -148,10 +162,10 @@ pub(super) fn built(
     cs.extend(gables);
     cs.extend(passed.cells);
     let over = match closes_or_touches(groups) {
-        true => over_walls_roof(groups, &w, &mut cs)?,
+        true => over_walls_roof(groups, w, &mut cs)?,
         false => Vec::new(),
     };
-    let bands = carry_cells(groups, &w, &runs, &passed.walls, &mut cs, doubt)?;
+    let bands = carry_cells(groups, w, &runs, &passed.walls, &mut cs, doubt)?;
     cs.extend(bands);
     cs.extend(over);
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
@@ -183,7 +197,7 @@ pub(super) fn built(
             }
         }
     }
-    Ok((w, once_per_plane(&cs, e), carried_out))
+    Ok((once_per_plane(&cs, e), carried_out))
 }
 
 /// The kept pieces, where pieces of planes that are one as drawn lie over
