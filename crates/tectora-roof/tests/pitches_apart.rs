@@ -503,7 +503,16 @@ fn sum(faces: &[(Pl, Vec<(f64, f64)>)], outline: &[(f64, f64)]) -> (f64, f64) {
 /// `x = 5.5`, between the two walls beside the bay. Two overhangs lie over a
 /// lower roof: the short wall's over the bay's east plane, up to its hip with
 /// the house's east plane, whose eave is lower than that one's; and the one
-/// west of the bay over the bay's planes as far as `sx`.
+/// west of the bay over the bay's planes as far as the bay's ridge `x46`.
+/// East of that the bay's east plane is the roof on both sides of `y = 6`, and
+/// "where one plane is the roof on both sides of the wall line, nothing is
+/// carried out from it" (`MODEL-017`, h/2026/1533).
+///
+/// Carried on to `sx`, as long as that sentence was not built, the roof had
+/// 167.822499 m² and 3.425939 roofed twice. Between `x46 = 8.454456` and `sx =
+/// 8.635707` that was too much of the wall's own plane, `(0.153818 + 0.214235)
+/// / 2 * 0.181251 = 0.033355` in plan at 60 degrees, 0.066710, and of the plane
+/// carried with it 0.024417 in plan at 30 degrees, 0.028195.
 #[test]
 fn a_plane_does_not_take_over_a_wall_that_only_its_eave_line_is_in_line_with() {
     let drawn = mixed(&[
@@ -607,8 +616,8 @@ fn a_plane_does_not_take_over_a_wall_that_only_its_eave_line_is_in_line_with() {
             p4,
             vec![
                 across(p4, p5, 8.25),
-                on(p4, p5, sx),
-                on(p4, p7, sx),
+                on(p4, p5, x46),
+                on(p4, p7, x46),
                 on(p4, p7, 5.5),
                 on(p4, p8, 5.5),
                 up(p4, p8, p9b),
@@ -652,8 +661,8 @@ fn a_plane_does_not_take_over_a_wall_that_only_its_eave_line_is_in_line_with() {
             vec![
                 (5.5, 7.5),
                 on(p4, p7, 5.5),
-                on(p4, p7, sx),
-                on(p5, p7, sx),
+                on(p4, p7, x46),
+                on(p5, p7, x46),
                 up(p5, p7, p6b),
                 across(p6b, p7, 7.5),
             ],
@@ -702,8 +711,8 @@ fn a_plane_does_not_take_over_a_wall_that_only_its_eave_line_is_in_line_with() {
         (0.0, 7.0),
     ];
     let (area, twice) = sum(&faces, &outline);
-    assert!((area - 167.822499).abs() < 1e-6, "{area}");
-    assert!((twice - 3.425939).abs() < 1e-6, "{twice}");
+    assert!((area - 167.727594).abs() < 1e-6, "{area}");
+    assert!((twice - 3.368167).abs() < 1e-6, "{twice}");
     covers("mixed roof 3/23/3468", &drawn, area, twice);
 }
 
