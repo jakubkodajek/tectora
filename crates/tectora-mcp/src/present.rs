@@ -166,7 +166,7 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
         WarningKind::MergedPlanes => {
             let (outer, inner) = (w.edges.first().map_or(0, |e| *e), w.edges.get(1).map_or(0, |e| *e));
             format!(
-                "the roof planes of edges {outer} and {inner} (0-based) lie in one plane ({:.1} cm apart), so Tectora calculated them as one face, with edge {outer}'s eave in that plane; the standard calculation stops with an error on such a roof or leaves a step of those few centimetres. Tell the user; no change needed unless the planes were meant to differ",
+                "the roof planes of edges {outer} and {inner} (0-based) lie in one plane ({:.1} cm apart), so Tectora calculated them as one face, with edge {outer}'s eave in that plane. Tell the user; no change needed unless the planes were meant to differ",
                 w.value * 100.0
             )
         }

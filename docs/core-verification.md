@@ -211,7 +211,7 @@ Four more kinds are notices, not faults. `plane_over_wall` (`value` = m
 higher, `edges` = outer wall, inner wall) is a hint about the input: a wall's
 plane runs on over a parallel inner wall's eave because the walls beside it
 are gables. The other three mark a roof that is not the core's result
-(`docs/architecture.md`, "Departures"):
+(`docs/architecture.md`, "The port"):
 
 | Notice | Meaning | `edges` |
 |---|---|---|

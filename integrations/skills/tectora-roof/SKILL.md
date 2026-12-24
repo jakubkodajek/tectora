@@ -162,8 +162,9 @@ app, restart the AI app, and try again.
    heights, slope and the pitches of the faces it bounds. Tell the user about every part's
    `warnings` and `error` from `calc` as the guide's "Warnings and errors"
    says: fix what is yours to fix, never bend the input to make a warning
-   go away, and say so when the roof is not the standard calculation's
-   result (`merged_planes`, `wing_joined`, `not_calculated_by_core`).
+   go away, and say so when a building or dormer has no roof (`not_covered`,
+   `dormer_not_calculated`) or a wing was put into the house's plane
+   (`merged_planes`).
    `import_job` of a bundle already in the library adds a copy "… (2)"
    with `copy_of` and a `note`: tell the user. Quote `line_groups_m` (O,
    W) from `calc` for verges and abutments in total.

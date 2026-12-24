@@ -497,7 +497,7 @@ The tools cover every operation of the Tectora editor:
   building, its height, a dormer's material or a narrower dormer pass;
   only a write that makes the overlap bigger is refused. A chimney, opening or round shaft a few millimetres
   longer than the ridge or hip it stands on can bring that line's total
-  below zero (the standard calculation's rule, kept): the warning
+  below zero: the warning
   `line_length_negative` names the line `code`; check the object's size.
   `calc` also lists every
   tier's pitch, area and material (a material number from 1, as on walls),
@@ -684,7 +684,7 @@ highest point.
 
 <!-- guide: topic=warnings roles=builder,checker title="Warnings and errors of the calculation" -->
 **Warnings and errors.** `calc` adds `warnings` to a part whose result needs
-a look; the result is still the standard calculation's, so never "fix" it by
+a look; the result stands, so never "fix" it by
 bending the input, tell the user. `outside_outline`, `overlapping_faces`
 and `area_mismatch`: the roof looks geometrically wrong; check pitches and
 overhangs. `doubled_line` (joined roofs: a line lies on another one, `value` m
@@ -713,31 +713,18 @@ the wall whose material is not in the area per material). `plane_over_wall`: a w
 is parallel to an inner wall's (`edges`: outer, inner) and runs on over its
 eave because the walls beside it are gables: a wing drawn that way has no
 ridge of its own. For a cross-gabled wing make its side walls eaves and its
-front a gable or a hip; ask the user before changing it. A `calc_error` with
-`edges` names two such walls whose planes lie in one plane, or the outer one
-a little below, so they never meet. Where the standard calculation stops
-with an error, Tectora calculates the building another way and shows the
-result only if it passes a self-check (planar faces at their pitches, every
-wall's eave height, the plan covered, every line on a face); otherwise the
-error stands. Three codes say which way was taken; the figures are then
-not the standard result: `merged_planes` (`edges`: two parallel planes
-within 10 cm of one plane, calculated as one face; also where the standard
-calculation would leave a step of those few centimetres), `wing_joined`
-(`edges`: a wing whose eaves are too low to reach the house's roof,
-calculated as a lean-to against the house wall) and
-`not_calculated_by_core` (Tectora's own engine). A fourth, `gables_lowered`
-(`edges`: gable walls, `value`: eave m), says gable walls stood above
-every eave of the building so the roof did not close (a lean-to whose eave
-wall was lowered after drawing); they were calculated at its highest eave,
-which changes no figure of a single building; joined to another building
-the verge may differ by a few centimetres. Clad gables are left as drawn.
-Setting those gables' `eave_height` to `value` removes
-it. Windows, chimneys,
-openings and dormers are applied to such a roof as to any other, and other
-buildings of the job keep their roofs. `merged_planes`, `wing_joined` and
-`gables_lowered` are notices (like `plane_over_wall` and `far_from_origin`): pass them on,
-they need no fix. `not_calculated_by_core` is a warning: the app marks
-the results for it, so have the user check that roof.
+front a gable or a hip; ask the user before changing it.
+Every pitched roof is calculated by Tectora's own roof core, and nothing
+else calculates what it refuses: that building or dormer has no roof and
+says why (`not_covered` and `dormer_not_calculated`, below).
+`merged_planes` (`edges`: the wing's front wall and the house wall behind it,
+`value` m) is a notice: the wing's plane lies less than 10 cm above or below
+the house's plane, so its eave was moved by `value` and the two are one face.
+Pass it on like the notices `plane_over_wall` and `far_from_origin`, it needs
+no fix. `wing_joined`, `gables_lowered`,
+`not_calculated_by_core` and `retries_skipped` belong to the former
+calculation, which is kept for comparison only: `calc` does not give them
+any more.
 `dormer_not_calculated` (`dormer`: its index) is a warning: that dormer
 alone stopped the roof calculation (it reaches over a valley into another
 wing, past a roof edge, ...), so the roof and the other dormers were
@@ -750,8 +737,6 @@ many dormers the job has.
 half-hip, so the first break is calculated as a half-hip and the gable is
 hipped above it; the figures are kept. Tell the user and remove the breaks
 (`update_edges` `breaks: null`) or set the half-hip that was meant.
-Where the standard calculation stops and Tectora's own engine calculates
-(`not_calculated_by_core`), the break is that gable's half-hip too.
 `break_below_half_hip` (`edges`): those gables have a pitch break at or
 below their half-hip; the break is not used, and a new one like it is
 refused. Tell the user; move the break above the half-hip or remove it.
@@ -823,15 +808,9 @@ own roof core: where the dormer's roof comes down to the roof it stands
 on, its end stands that high above the roof under it (the roof as built,
 other dormers included; the greatest height of the upright face that
 closes it, told only where it is longer than 5 mm) and is closed with an
-upright face; area and lines are as built. Pass it on. Under Tectora's
-own core `dormer_above_roof` names its dormer too and means what it means
-under the standard calculation: the dormer's top above the highest point
-of its building's roof; there the area and lines are as built, not too
-large.
-`retries_skipped` beside a building's `error`: the job is too large for
-those tries (they are counted against a budget), so the building keeps
-the error, which may not name the real cause; check that building's
-dormers, move or delete the one that stops it, and calculate again.
+upright face; area and lines are as built. Pass it on. `dormer_above_roof`
+names its dormer too: its top is above the highest point of its building's
+roof; the area and lines are as built.
 `covered`: the part has no roof
 of its own because another part covers it; move or delete one of them.
 `cut_exceeds_face`: a face lost more than it has (a window larger than its
