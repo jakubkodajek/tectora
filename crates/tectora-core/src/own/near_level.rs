@@ -5,11 +5,13 @@
 use std::collections::BTreeMap;
 
 use tectora_roof::NearLevel;
-use tectora_roof::predicates::{DRAWN_EPS, segment_distance};
+use tectora_roof::predicates::{DRAWN_EPS, level, same_slope, segment_distance};
 
 use crate::check::{EAVE_HEIGHT, RoofWarning, WarningKind};
 use crate::geom::{Point2, signed_area};
-use crate::model::RoofPart;
+use crate::model::{EdgeDef, RoofPart};
+
+use super::walls::profile;
 
 /// Two eaves less than this apart, m, are told: a drawing says heights to
 /// the centimetre, and `DRAWN_EPS`, the half of it, decides whether they are
@@ -27,7 +29,19 @@ const TURNS: f64 = 1e-3;
 /// roof of one goes on over the other or ends beside it (MODEL-008), and in a
 /// building with an inner corner, where the roof of one wall meets the overhang
 /// of another, two walls for every two such heights that follow each other.
+/// Then the walls whose roof comes up at the eave of another one ([`arrivals`]).
 pub(super) fn near_level(part: &RoofPart) -> Vec<([usize; 2], f64)> {
+    let mut out = eaves_near_level(part);
+    for found in arrivals(part) {
+        if !out.iter().any(|(walls, _)| *walls == found.0) {
+            out.push(found);
+        }
+    }
+    out
+}
+
+/// The walls of `part` whose eaves themselves are near one height.
+fn eaves_near_level(part: &RoofPart) -> Vec<([usize; 2], f64)> {
     let mut heights: Vec<f64> = (part.edges.iter())
         .filter(|e| !e.is_gable())
         .map(|e| e.eave_height)
@@ -62,6 +76,78 @@ fn is_near(gap: f64) -> bool {
     gap > SAME && gap < TOLD_BELOW - SAME
 }
 
+/// The walls of `part` whose roof comes up to the eave line of another wall of
+/// its side of the building at the height of that eave, within `DRAWN_EPS`, each
+/// with the other wall and the difference there, m: walls in one line with
+/// different overhangs, the front of a bay and the house behind it, a recess
+/// (MODEL-008). At that height the two planes come to lie in one line, and which
+/// of them goes on is another roof on either side of it. Two planes with the same
+/// pitches are one.
+fn arrivals(part: &RoofPart) -> Vec<([usize; 2], f64)> {
+    let pts = part.outline();
+    let n = pts.len();
+    let way = signed_area(&pts).signum();
+    // Of each wall with an eave the direction outwards.
+    let outwards: Vec<Option<(f64, f64)>> = (0..n)
+        .map(|i| {
+            let (p, q) = (pts[i], pts[(i + 1) % n]);
+            let long = p.distance(q);
+            let (x, y) = (way * (q.y - p.y) / long, way * (p.x - q.x) / long);
+            (long > DRAWN_EPS && !part.edges[i].is_gable()).then_some((x, y))
+        })
+        .collect();
+    let mut out = Vec::new();
+    for i in 0..n {
+        let Some((x, y)) = outwards[i] else {
+            continue;
+        };
+        let out_to = |k: usize| x * pts[k % n].x + y * pts[k % n].y;
+        crate::work::tick(n);
+        // Round the outline from this wall as far as nothing leaves the strip
+        // between the lines of the two walls.
+        for step in [1, n - 1] {
+            let (mut low, mut high) = (out_to(i), out_to(i));
+            for j in (1..n).map(|k| (i + k * step) % n) {
+                crate::work::tick(1);
+                let ends = [out_to(j), out_to(j + 1)];
+                let along = (outwards[j])
+                    .is_some_and(|(v, w)| (x * w - y * v).abs() <= SAME && x * v + y * w > 0.0);
+                // A recess no deeper than an overhang between them parts no roof.
+                let recess = part.edges[i].overhang.max(part.edges[j].overhang) + SAME;
+                let in_strip =
+                    low >= out_to(i).min(ends[0]) - recess && high <= out_to(i).max(ends[0]) + SAME;
+                if along && in_strip {
+                    let gap = arrival(&part.edges[i], out_to(i), &part.edges[j], ends[0]);
+                    out.extend(gap.map(|gap| ([i.min(j), i.max(j)], gap)));
+                }
+                low = low.min(ends[0]).min(ends[1]);
+                high = high.max(ends[0]).max(ends[1]);
+            }
+        }
+    }
+    out.sort_by_key(|(walls, _)| *walls);
+    out.dedup_by_key(|(walls, _)| *walls);
+    out
+}
+
+/// How far apart in height the plane of the wall `a` and the eave of the wall
+/// `b` are on the eave line of `b`, where `a` comes up to it from farther out, is
+/// not one plane with `b` and the two are level there; `at_a` and `at_b` say how far out
+/// the two walls stand.
+fn arrival(a: &EdgeDef, at_a: f64, b: &EdgeDef, at_b: f64) -> Option<f64> {
+    let far = at_a + a.overhang - at_b - b.overhang;
+    let one_line = (at_a - at_b).abs() <= SAME && level(a.overhang, b.overhang);
+    if far <= SAME || one_line {
+        return None;
+    }
+    let (from, onto) = (profile(a).ok()?, profile(b).ok()?);
+    let (from, z, _) = from.delayed(far)?;
+    let one_plane = from.knots().len() == onto.knots().len()
+        && (from.knots().iter().zip(onto.knots()))
+            .all(|(p, q)| same_slope(p.slope, q.slope) && level(p.z, q.z));
+    (level(z, b.eave_height) && !one_plane).then_some((z - b.eave_height).abs())
+}
+
 /// The walls side by side in one line with one overhang whose eaves are near
 /// one height and not on it: neighbours, and two of one line with only walls of
 /// other heights between them, which are level with each other all the same
@@ -80,7 +166,7 @@ fn in_line(part: &RoofPart) -> Vec<([usize; 2], f64)> {
                 && !b.is_gable()
                 && turn(p, q, r).abs() <= SAME
                 && along > 0.0
-                && (a.overhang - b.overhang).abs() <= SAME
+                && level(a.overhang, b.overhang)
         })
         .collect();
     let apart =
@@ -415,6 +501,173 @@ mod tests {
                 [[3.0, 3.005], [3.005, 3.01], [3.01, 3.015]]
             );
             assert!(told_of(&[3.0, 3.5, 3.01], pose).is_empty());
+        }
+    }
+
+    /// The building of `walls` (corner, pitch, eave, overhang) in the pose `pose`,
+    /// its area and what its notices say.
+    fn told_of(walls: &[(f64, f64, f64, f64, f64)], pose: usize) -> (f64, Vec<([f64; 2], f64)>) {
+        let plain: Vec<_> = walls.iter().map(|w| (w.0, w.1, w.2, w.3)).collect();
+        let mut p = job(&plain, pose);
+        let n = walls.len();
+        for (i, e) in p.parts[0].edges.iter_mut().enumerate() {
+            e.overhang = walls[if pose >= 4 { n - 1 - i } else { i }].4;
+        }
+        let geos = generate_project_with(&p, Engine::Own);
+        assert!(geos[0].error.is_none(), "{:?}", geos[0].error);
+        let said = (told(&geos[0]).iter())
+            .map(|w| {
+                assert_eq!(w.code.as_deref(), Some("eave_height"));
+                let mut pitches = [0, 1].map(|k| p.parts[0].edges[w.edges[k]].pitch_deg);
+                pitches.sort_by(f64::total_cmp);
+                (pitches, w.value)
+            })
+            .collect();
+        (geos[0].faces.iter().map(|f| f.area).sum(), said)
+    }
+
+    /// MODEL-008: overhangs of 0.5 and 0.501 are one eave line, on which eaves
+    /// 1 mm and 2 um apart are level (math review own-core-90, MATH-006). The
+    /// 12 x 8 m house of 40 degrees whose front has 25 degrees from its middle on
+    /// has 147.0145 m2 either way, by hand in the kernel's
+    /// `eaves_in_line_within_drawn_eps_are_level_in_every_pose`; the area jumped
+    /// by 5.7. With 6 mm between the overhangs the steeper plane comes up at the
+    /// other eave line 5 mm higher, and that is told.
+    #[test]
+    fn overhangs_a_millimetre_apart_are_one_eave_line_in_every_pose() {
+        let house = |over: f64, up: f64| {
+            [
+                (0.0, 0.0, 40.0, 3.0, 0.5),
+                (6.0, 0.0, 25.0, 3.0 + up, over),
+                (12.0, 0.0, 40.0, 3.0, 0.5),
+                (12.0, 8.0, 40.0, 3.0, 0.5),
+                (0.0, 8.0, 40.0, 3.0, 0.5),
+            ]
+        };
+        for pose in 0..8 {
+            for over in [0.499, 0.501, 0.505] {
+                for up in [-0.001, -2e-6, 0.0, 2e-6, 0.001] {
+                    let (area, said) = told_of(&house(over, up), pose);
+                    let name = format!("pose {pose}, {over}, {up}: {area} {said:?}");
+                    assert!((area - 147.0145).abs() < 0.1, "{name}");
+                    assert_eq!(said.len(), usize::from(up.abs() > 1e-6), "{name}");
+                }
+            }
+            let (_, said) = told_of(&house(0.494, 0.005), pose);
+            assert_eq!(said.len(), 1, "{said:?}");
+        }
+    }
+
+    /// MODEL-008: walls in one line with other overhangs, whose planes come to lie
+    /// in one line on the eave line of the inner one: 45 degrees from 3.0 on an
+    /// overhang of 0.5 are at 3.5 on the wall line, on which `p` degrees start from
+    /// 3.5 + d. Which goes on is decided there: at 30 degrees the area jumps from
+    /// 147.27 to 142.77 m2, and both sides say so with the two walls and `d` (math
+    /// review own-core-90, MATH-006). Nothing is said 6 mm off, nor where the two
+    /// have one pitch and are one plane.
+    #[test]
+    fn a_plane_that_comes_up_at_another_eave_of_its_line_is_told_in_every_pose() {
+        let house = |p: f64, d: f64| {
+            [
+                (0.0, 0.0, 45.0, 3.0, 0.5),
+                (6.0, 0.0, p, 3.5 + d, 0.0),
+                (12.0, 0.0, 90.0, 3.0, 0.5),
+                (12.0, 8.0, 40.0, 3.0, 0.5),
+                (0.0, 8.0, 90.0, 3.0, 0.5),
+            ]
+        };
+        for pose in 0..8 {
+            for p in [30.0, 60.0] {
+                let mut areas = Vec::new();
+                for d in [-0.005, -0.001, -2e-6, -2e-9, 0.0, 2e-9, 2e-6, 0.001, 0.005] {
+                    let (area, said) = told_of(&house(p, d), pose);
+                    let [(pitches, by)] = said[..] else {
+                        panic!("pose {pose}, {p} {d}: {said:?}");
+                    };
+                    let mut want = [45.0, p];
+                    want.sort_by(f64::total_cmp);
+                    assert!(pitches == want && (by - f64::abs(d)).abs() < 1e-9);
+                    areas.push(area);
+                }
+                assert!((areas[0] - areas[8]).abs() > 4.0, "{p}: {areas:?}");
+            }
+            for (p, d) in [(30.0, -0.006), (30.0, 0.006), (45.0, 0.0), (45.0, 0.001)] {
+                let (_, said) = told_of(&house(p, d), pose);
+                assert!(said.is_empty(), "pose {pose}, {p} {d}: {said:?}");
+            }
+        }
+    }
+
+    /// MODEL-008: a west side as that of generated roof 3/23/470, 45 degrees from 3
+    /// on 0.5 m of overhang, a recess of 0.5 x 0.5 m under that overhang and 60
+    /// degrees from 3.497 without one: 3 mm apart on their wall line (math review
+    /// own-core-90, MATH-006). A recess deeper than the overhangs parts the two.
+    #[test]
+    fn a_recess_between_two_eaves_of_one_line_hides_no_tie() {
+        let house = |deep: f64| {
+            [
+                (0.0, 0.0, 90.0, 3.0, 0.5),
+                (8.0, 0.0, 40.0, 3.0, 0.5),
+                (8.0, 8.0, 90.0, 3.0, 0.5),
+                (0.0, 8.0, 45.0, 3.0, 0.5),
+                (0.0, 5.0, 90.0, 3.0, 0.0),
+                (deep, 5.0, 90.0, 3.0, 0.0),
+                (deep, 4.5, 90.0, 3.0, 0.0),
+                (0.0, 4.5, 60.0, 3.497, 0.0),
+            ]
+        };
+        for pose in 0..8 {
+            let (_, said) = told_of(&house(0.5), pose);
+            let [([45.0, 60.0], by)] = said[..] else {
+                panic!("pose {pose}: {said:?}");
+            };
+            assert!((by - 0.003).abs() < 1e-9, "{by}");
+            let (_, said) = told_of(&house(0.75), pose);
+            assert!(said.is_empty(), "pose {pose}: {said:?}");
+        }
+    }
+
+    /// MODEL-008: the front of a bay 3 x 1 m, 45 degrees from 3.0 on an overhang
+    /// of 0.5, is at 4.5 on the line of the house wall behind it, whose plane of
+    /// 60 degrees starts there at 4.5 + d without an overhang: 157.0647 m2 below,
+    /// 172.5132 above (math review own-core-90, MATH-006). Both name the bay's
+    /// front and the house walls beside it. The house's front 1.2 m behind it, or
+    /// a tie at the back of the house, is another matter.
+    #[test]
+    fn a_bays_plane_that_comes_up_at_the_eave_behind_it_is_told_in_every_pose() {
+        let house = |d: f64| {
+            [
+                (4.5, 0.0, 45.0, 3.0, 0.5),
+                (7.5, 0.0, 45.0, 3.0, 0.5),
+                (7.5, 1.0, 60.0, 4.5 + d, 0.0),
+                (12.0, 1.0, 90.0, 3.0, 0.5),
+                (12.0, 9.0, 40.0, 3.0, 0.5),
+                (0.0, 9.0, 90.0, 3.0, 0.5),
+                (0.0, 1.0, 60.0, 4.5 + d, 0.0),
+                (4.5, 1.0, 45.0, 3.0, 0.5),
+            ]
+        };
+        for pose in 0..8 {
+            for (d, area) in [
+                (-0.004, 157.0647),
+                (-2e-6, 157.0647),
+                (2e-6, 172.5132),
+                (0.004, 172.5132),
+            ] {
+                let (got, said) = told_of(&house(d), pose);
+                let name = format!("pose {pose}, {d}: {got} {said:?}");
+                assert!((got - area).abs() < 0.1, "{name}");
+                assert_eq!(said.len(), 2, "{name}");
+                assert!(said.iter().all(|s| s.0 == [45.0, 60.0]), "{name}");
+            }
+            for d in [-2e-9, 0.0, 1e-9, 2e-9] {
+                let (_, said) = told_of(&house(d), pose);
+                assert_eq!(said.len(), 2, "pose {pose}, {d}: {said:?}");
+            }
+            for d in [-0.006, 0.006, 0.2] {
+                let (_, said) = told_of(&house(d), pose);
+                assert!(said.is_empty(), "pose {pose}, {d}: {said:?}");
+            }
         }
     }
 

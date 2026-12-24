@@ -388,9 +388,27 @@ the next, and all ten lay on the first). `DRAWN_EPS` is asked with `LEVEL_SLACK`
 here and wherever two eaves are compared: 3.005 above 3, 3.015 above 3.01 and
 8.005 above 8 are level, though as binary numbers two of the three differ by
 more than 0.005 (MATH-004). Eaves of one line that stay less than 1 cm apart are
-told. Gate against the roofs before: no area of the 104,000 changed and none came
+told. Overhangs of eave walls side by side in one line that are one within
+`DRAWN_EPS` are one eave line in the same way, on the shortest of them, and their
+eaves are asked as above (0.5 and 0.501 gave 5.7 m² less with an eave 1 mm lower
+than 2 µm lower; math review own-core-90, MATH-006). Gate of the levels against
+the roofs before: no area of the 104,000 changed and none came
 in or was refused, 7 mixed roofs differ in the last digits (no line of the
 generated roofs has more than two eaves near each other).
+
+The roof jumps as well where the plane of one wall reaches the eave line of a
+wall behind it, parallel to it, at the height of that wall's eave and at another
+pitch: below it one of the two planes goes on, above it the other. By hand and in
+the oracles: 45 degrees from 3.0 on 0.5 m of overhang beside 30 degrees from 3.5
+without, 147.27 m² with the second eave a little lower and 142.77 with it at 3.5
+or higher; the front of a bay of 3 x 1 m and the house wall behind it, 157.06 and
+172.51. Such heights are not drawn but follow from pitch and overhang, so
+no eave is moved: the notice `eave_height` of `MODEL-017` names the two walls on
+both sides within `DRAWN_EPS` of the tie, and on it, with the difference there.
+Asked are walls that look one way with nothing between them but walls in the
+strip between their two lines or in a recess no deeper than the greater of their
+overhangs; two walls whose pitches and breaks are the same there are one plane and
+are not told (decided 2026-12-24, math review own-core-90, MATH-006).
 
 Walls that then have one profile are one wall, and two with different pitches
 part at the step above. Further apart
@@ -497,6 +515,10 @@ DACAD's core joins walls in line before it compares their pitches
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::eaves_in_line_within_drawn_eps_are_level_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::eaves_in_line_are_level_with_the_lowest_of_their_group_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_does_not_go_on_beyond_a_wall_that_keeps_its_side_in_any_pose`
+- Oracle: `crates/tectora-core/src/own/near_level.rs::overhangs_a_millimetre_apart_are_one_eave_line_in_every_pose`
+- Oracle: `crates/tectora-core/src/own/near_level.rs::a_plane_that_comes_up_at_another_eave_of_its_line_is_told_in_every_pose`
+- Oracle: `crates/tectora-core/src/own/near_level.rs::a_recess_between_two_eaves_of_one_line_hides_no_tie`
+- Oracle: `crates/tectora-core/src/own/near_level.rs::a_bays_plane_that_comes_up_at_the_eave_behind_it_is_told_in_every_pose`
 
 ### MODEL-009 Everything that happens at one height is one event
 

@@ -118,9 +118,24 @@ fn level_eaves(walls: &mut [Wall], of: &[usize]) {
     }
 }
 
-/// Puts the eaves of walls side by side in one line with one overhang on one
-/// height where they are level as drawn (MODEL-008).
+/// Puts the eaves of walls side by side in one line on one eave line where their
+/// overhangs are one as drawn, and those on one eave line on one height where
+/// they are level as drawn (MODEL-008).
 fn level_in_line(walls: &mut [Wall]) {
+    for run in eaves_in_line(walls, |_, _| true) {
+        let over: Vec<f64> = run.iter().map(|&i| walls[i].overhang).collect();
+        for (i, overhang) in run.into_iter().zip(on_the_lowest(&over)) {
+            walls[i].overhang = overhang;
+        }
+    }
+    for run in eaves_in_line(walls, |p, q| (p.overhang - q.overhang).abs() <= POINT_EPS) {
+        level_eaves(walls, &run);
+    }
+}
+
+/// The runs of eave walls side by side in one line of which each and the next
+/// are `alike`.
+fn eaves_in_line(walls: &[Wall], alike: impl Fn(&Wall, &Wall) -> bool) -> Vec<Vec<usize>> {
     let real: Vec<(usize, V2)> = (walls.iter().enumerate())
         .filter_map(|(i, w)| Some((i, (w.b - w.a).unit()?)))
         .collect();
@@ -132,21 +147,24 @@ fn level_in_line(walls: &mut [Wall]) {
             && q.eave_wall
             && same_direction(u, v)
             && u.left().dot(q.a - p.a).abs() <= POINT_EPS
-            && (p.overhang - q.overhang).abs() <= POINT_EPS
+            && alike(p, q)
     };
     // Whether the wall is in one line with the next.
     let goes_on: Vec<bool> = (0..n).map(one_line).collect();
     let Some(first) = goes_on.iter().position(|on| !on) else {
-        return;
+        return Vec::new();
     };
-    let mut run = Vec::new();
+    let mut runs = vec![Vec::new()];
     for k in (first + 1..=first + n).map(|k| k % n) {
-        run.push(real[k].0);
+        if let Some(run) = runs.last_mut() {
+            run.push(real[k].0);
+        }
         if !goes_on[k] {
-            level_eaves(walls, &run);
-            run.clear();
+            runs.push(Vec::new());
         }
     }
+    runs.retain(|run| run.len() > 1);
+    runs
 }
 
 /// The refusal of an outline whose walls cross or touch (MODEL-002).
