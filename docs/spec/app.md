@@ -102,10 +102,9 @@ Only the checks of hand-drawn faces have a budget of their own
 Chimneys, roof windows, roof openings and towers (their shafts) do not overlap
 in plan, whichever two they are, two of one kind too: a circle of 5 mm
 (`DRAWN_EPS`) fits into no two of their plans at once. Objects that touch, or
-overlap by a strip up to that wide, are fine, in every direction; two that
-move with their building may gain the rounding of its corners to millimetres
-(2 mm). A roof window's plan is the one
-it has on the face it sits on, a tower's the shaft as it is drawn.
+overlap by a strip up to that wide, are fine, in every direction. A roof
+window's plan is the one it has on the face it sits on, a tower's the shaft as
+it is drawn.
 
 A dormer claims the place it takes from the host roof: its walls and the plan
 of its own roof, without the overhang beyond its walls. A chimney, window or
@@ -121,15 +120,18 @@ another size takes nothing along. A
 tower's shaft may not stand in a dormer at all. Two dormers are not judged
 (`OPEN-009`).
 
-An edit that makes such an overlap, or a bigger one, is refused with
+An edit that makes such an overlap, or a deeper one, is refused with
 `objects_overlap`, in either order, and names both objects (`edit::overlap`);
 it is one check for the editor, its saves and every MCP write, and for a
 revert, in the app or over MCP: an object does not come back onto one placed
 there since. A pair one stored state had comes back with it. A job that has
 an overlap already opens as it is and stays editable: an object can be
-deleted, moved away or moved with its building (up to the rounding of the
-corners to millimetres), and Undo back to it is not refused. A copy of the
-building would make a second overlap and is refused.
+deleted, moved away or moved with its building, and Undo back to it is not
+refused. A copy of the building would make a second overlap and is refused.
+Deeper is measured by the largest circle that fits into both plans, so many
+small edits do not add up. Only where both objects made one and the same
+motion (a building moved, turned or mirrored, `edit::motion`) may it grow by
+the rounding of their corners to millimetres (2 mm).
 
 The calculation refuses nothing for it: a stored job with an overlap is
 calculated by either engine as any other, each object deducted by the engine's

@@ -8,17 +8,21 @@
 
 use std::collections::HashMap;
 
-use super::onroof::{GROWTH_SLACK, kind_name};
+use super::motion::moved_as_one;
+use super::onroof::kind_name;
 use super::transform::{ItemKind, ItemRef};
 use crate::check::same_place::{Places, SamePlace, Shared};
 use crate::geom::Point2;
 use crate::model::Project;
 use crate::own::DRAWN_EPS;
 
-/// How far the sides of the common plan of two objects may move out before
-/// it counts as bigger, m: a turned or moved building has its corners
-/// rounded to millimetres, which moves each by up to 0.71 mm.
+/// How far the rounding of its corners to millimetres moves a side of an
+/// object that is turned or moved, m: each corner by up to 0.71 mm.
 const ROUNDING: f64 = 1e-3;
+
+/// By how much the clipping, which rounds to a grid, tells two equal depths
+/// apart, m.
+const DEPTH_NOISE: f64 = 1e-8;
 
 /// What an object is told by from the job before to the job after: its plan
 /// (a dormer: all of it), not its height or label.
@@ -132,26 +136,31 @@ impl<'a> Known<'a> {
         self.same_walls && self.was.unchanged(a) && self.was.unchanged(b)
     }
 
-    /// Whether `a` and `b`, which share `now` in the job after (`places`),
-    /// share more than they did here, or were not both here.
-    fn grew(&self, a: ItemRef, b: ItemRef, now: Shared, places: &Places) -> bool {
+    /// Whether `a` and `b`, which share a place in the job after (`places`),
+    /// lie deeper in each other than they did here, or were not both here.
+    fn grew(&self, a: ItemRef, b: ItemRef, places: &Places) -> bool {
         let (Some((a0, _)), Some((b0, _))) = (self.was.0.get(&a), self.was.0.get(&b)) else {
             return true;
         };
-        if let Some(had) = self.places.shared(*a0, *b0) {
-            // A dormer's roof is a calculation: it moves by more.
-            let slack = if a.kind == ItemKind::Dormer || b.kind == ItemKind::Dormer {
-                GROWTH_SLACK
+        let had = self.places.shared(*a0, *b0).is_some();
+        // Two moved as one (their building was turned) may be as much deeper
+        // as the rounding of both makes; no others by any measure, or many
+        // small edits would add up.
+        if moved_as_one((&self.places, [*a0, *b0]), (places, [a, b])) {
+            // A dormer the calculation left out before says nothing of what the
+            // two shared.
+            if !(self.places.stands(*a0) && self.places.stands(*b0)) {
+                return false;
+            }
+            let was = if had {
+                self.places.depth(*a0, *b0)
             } else {
-                had.around * ROUNDING
+                0.0
             };
-            return now.area > had.area + slack;
+            let rounded = was.max(DRAWN_EPS) + 2.0 * ROUNDING;
+            return places.shared_over(a, b, rounded).is_some();
         }
-        // Two that moved together (their building was turned) and shared no
-        // place before may be as much deeper as the rounding of both makes.
-        let moved = !self.was.unchanged(a) && !self.was.unchanged(b);
-        let rounded = DRAWN_EPS + 2.0 * ROUNDING;
-        !moved || places.shared_over(a, b, rounded).is_some()
+        !had || places.depth(a, b) > self.places.depth(*a0, *b0) + DEPTH_NOISE
     }
 }
 
@@ -169,8 +178,7 @@ pub fn new_overlap_from(states: &[&Project], after: &Project) -> Option<SamePlac
     let states: Vec<Known> = states.iter().map(|s| Known::new(s, after)).collect();
     let places = Places::new(after, crate::calc::current_engine());
     let known = |a, b| states.iter().any(|s| s.unchanged(a, b));
-    let refused =
-        |a: ItemRef, b: ItemRef, now: Shared| states.iter().all(|s| s.grew(a, b, now, &places));
+    let refused = |a: ItemRef, b: ItemRef, _: Shared| states.iter().all(|s| s.grew(a, b, &places));
     let found =
         (places.first(false, &known, &refused)).or_else(|| places.first(true, &known, &refused))?;
     let stood = |it| states.first().is_some_and(|s| s.was.unchanged(it));

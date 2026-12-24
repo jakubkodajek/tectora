@@ -11,7 +11,7 @@ use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use geo::{Area, Contains, MultiPolygon};
+use geo::{Area, BoundingRect, Contains, MultiPolygon, Translate};
 use serde::Serialize;
 
 use super::{clip, plan, to_geo};
@@ -25,6 +25,9 @@ use crate::result::RoofGeometry;
 /// How far beside its walls a dormer is still looked for, m: its roof
 /// without the overhang stays within them, up to rounding.
 const DORMER_ASIDE: f64 = 0.5;
+
+/// To what a depth is worked out, m.
+const DEPTH_STEP: f64 = 1e-9;
 
 /// Two objects that claim one place.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -182,6 +185,25 @@ impl<'a> Places<'a> {
         }
     }
 
+    /// Whether the calculation gives `it` a place: a dormer it leaves out has
+    /// none.
+    pub(crate) fn stands(&self, it: ItemRef) -> bool {
+        it.kind != ItemKind::Dormer || !self.dormer(it.index).cut.0.is_empty()
+    }
+
+    /// How deep `a` and `b` lie in each other, m: the circle that fits into
+    /// the plan both claim. 0 for two that share nothing.
+    pub(crate) fn depth(&self, a: ItemRef, b: ItemRef) -> f64 {
+        let plan = |it: ItemRef| match it.kind {
+            ItemKind::Dormer => Some(self.dormer(it.index).cut.clone()),
+            _ => self.plan(it).map(|m| (*m).clone()),
+        };
+        let (Some(a), Some(b)) = (plan(a), plan(b)) else {
+            return 0.0;
+        };
+        depth(&clip::intersection(&a, &b))
+    }
+
     /// The part of `item` in the place dormer `k` takes from the host roof,
     /// unless it lies on the dormer's own roof.
     fn in_dormer(&self, item: ItemRef, k: usize, eps: f64) -> Option<Shared> {
@@ -215,7 +237,11 @@ impl<'a> Places<'a> {
         found
     }
 
-    fn outline(&self, item: ItemRef) -> Option<Vec<Point2>> {
+    pub(crate) fn project(&self) -> &Project {
+        self.p
+    }
+
+    pub(crate) fn outline(&self, item: ItemRef) -> Option<Vec<Point2>> {
         let p = self.p;
         match item.kind {
             ItemKind::Chimney => p.chimneys.get(item.index).map(|c| c.corners.clone()),
@@ -364,6 +390,25 @@ fn wider(m: &MultiPolygon<f64>, eps: f64) -> Option<Shared> {
     // narrow it, which costs more than all the rest.
     let surely = both.area > both.around * eps;
     (surely || !clip::narrowed(m, eps / 2.0).0.is_empty()).then_some(both)
+}
+
+/// The largest circle that fits into `m`, by its width, m.
+fn depth(m: &MultiPolygon<f64>) -> f64 {
+    let Some(b) = m.bounding_rect() else {
+        return 0.0;
+    };
+    // From its own corner: far from it the clipping would lose the last digits.
+    let m = m.translate(-b.min().x, -b.min().y);
+    let (mut lo, mut hi) = (0.0, b.width().min(b.height()));
+    while hi - lo > DEPTH_STEP {
+        let mid = (lo + hi) / 2.0;
+        if clip::narrowed(&m, mid / 2.0).0.is_empty() {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    lo
 }
 
 /// Whether `m` can meet dormer `d`, up to `aside` m beside it: a dormer whose

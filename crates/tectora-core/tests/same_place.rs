@@ -1023,3 +1023,129 @@ fn a_dormer_edit_is_judged_with_what_it_carries() {
     assert!(detail.contains("chimney 0 would lie"), "{detail}");
     assert_eq!(edited(block(4.4, 1.1, 0.4, 0.4), 6.0), None);
 }
+
+/// `p` with chimney `i` moved by `dx`, `dy` m.
+fn nudged(p: &Project, i: usize, dx: f64, dy: f64) -> Project {
+    let mut q = p.clone();
+    for c in &mut q.chimneys[i].corners {
+        *c = Point2::new(
+            ((c.x + dx) * 1e3).round() / 1e3,
+            ((c.y + dy) * 1e3).round() / 1e3,
+        );
+    }
+    q
+}
+
+/// How far chimney 1 reaches over chimney 0 along x, m.
+fn reach(p: &Project) -> f64 {
+    p.chimneys[0].corners[1].x - p.chimneys[1].corners[0].x
+}
+
+/// Many small edits do not add up: each is refused from the depth on that
+/// one edit would be, whichever of the two is moved, or both.
+#[test]
+fn small_edits_do_not_push_two_objects_into_each_other() {
+    let closer: [fn(&Project) -> Project; 5] = [
+        |p| nudged(p, 1, -0.001, 0.0),
+        |p| nudged(&nudged(p, 1, -0.001, 0.0), 0, 0.001, 0.0),
+        |p| nudged(&nudged(p, 1, 0.001, 0.0), 0, 0.002, 0.0),
+        |p| nudged(&nudged(p, 1, -0.001, 0.0), 0, 0.0, 0.001),
+        |p| nudged(&nudged(p, 1, 0.1, 0.0), 0, 0.101, 0.0),
+    ];
+    for (k, step) in closer.iter().enumerate() {
+        for stored in [0.0, 0.007] {
+            let mut p = house();
+            p.chimneys = vec![
+                block(4.0, 1.0, 1.0, 1.0),
+                block(5.0 - stored, 1.0, 1.0, 1.0),
+            ];
+            for _ in 0..12 {
+                let q = step(&p);
+                if refusal(Some(&p), &q).is_some() {
+                    break;
+                }
+                p = q;
+            }
+            let most = stored.max(0.005) + 1e-6;
+            assert!(reach(&p) < most, "{k} from {stored}: {}", reach(&p));
+        }
+    }
+}
+
+/// A pair of a stored job slides along itself and comes apart, but goes no
+/// deeper, a window and a dormer like a chimney.
+#[test]
+fn a_stored_pair_goes_no_deeper() {
+    let mut p = house();
+    p.chimneys = vec![block(4.0, 1.0, 1.0, 1.0), block(4.8, 1.0, 1.0, 1.0)];
+    assert_eq!(refusal(Some(&p), &nudged(&p, 1, 0.0, 0.3)), None);
+    assert_eq!(refusal(Some(&p), &nudged(&p, 1, 0.1, 0.0)), None);
+    assert!(on_each_other(Some(&p), &nudged(&p, 1, -0.001, 0.0)));
+    let mut p = house();
+    p.windows = vec![window(4.0, 1.0, 1.0, 1.0), window(4.0, 1.9, 1.0, 1.0)];
+    let mut q = p.clone();
+    q.windows[1].y -= 0.001;
+    assert!(on_each_other(Some(&p), &q));
+    // Off to the side: a millimetre there is almost a turn of the two.
+    p.windows[1] = window(4.5, 1.9, 1.0, 1.0);
+    let mut q = p.clone();
+    q.windows[1].y -= 0.001;
+    assert!(on_each_other(Some(&p), &q));
+    let mut p = with_dormer(0.0);
+    p.chimneys = vec![block(5.8, 1.3, 0.5, 0.5)];
+    assert!(on_each_other(Some(&p), &nudged(&p, 0, -0.001, 0.0)));
+    assert_eq!(refusal(Some(&p), &nudged(&p, 0, 0.01, 0.0)), None);
+}
+
+/// Turned, mirrored or lifted again and again, a building keeps what its
+/// objects share: nothing is refused and nothing drifts.
+#[test]
+fn a_building_edited_many_times_keeps_its_pairs() {
+    let mut jobs = Vec::new();
+    for x in [5.0, 4.996, 4.8] {
+        let mut p = house();
+        p.chimneys = vec![block(4.0, 1.0, 1.0, 1.0), block(x, 1.0, 1.0, 1.0)];
+        jobs.push(p);
+    }
+    let mut p = house();
+    p.windows = vec![window(4.0, 1.0, 1.0, 1.0), window(4.9, 1.1, 1.0, 1.0)];
+    p.chimneys = vec![block(4.4, 1.9, 1.0, 0.5)];
+    jobs.push(p);
+    let mut p = with_dormer(0.0);
+    p.chimneys = vec![block(5.8, 1.3, 0.5, 0.5)];
+    put(&mut p, ItemKind::Tower, 5.5, 2.4);
+    jobs.push(p);
+    let centre = Point2::new(6.0, 4.0);
+    for (k, job) in jobs.iter().enumerate() {
+        for map in [
+            PlanMap::Rotate { centre, deg: 37.0 },
+            PlanMap::Rotate { centre, deg: 0.05 },
+            PlanMap::Mirror { centre, deg: 20.0 },
+            PlanMap::Move {
+                dx: 0.123,
+                dy: -1.7,
+            },
+        ] {
+            let mut p = job.clone();
+            for n in 0..40 {
+                let mut q = p.clone();
+                transform_part(&mut q, 0, map, 0);
+                assert_eq!(refusal(Some(&p), &q), None, "{k} {map:?} edit {n}");
+                p = q;
+            }
+            if k < 3 {
+                let d = |i: usize| p.chimneys[i].corners[0];
+                let apart = d(0).distance(d(1));
+                let was = job.chimneys[1].corners[0].x - 4.0;
+                assert!((apart - was).abs() < 0.01, "{k} {map:?}: {apart}");
+            }
+        }
+        let mut p = job.clone();
+        for h in [3.5, 2.75, 4.1] {
+            let mut q = p.clone();
+            tectora_core::edit::height::set_part_height(&mut q, 0, h).unwrap();
+            assert_eq!(refusal(Some(&p), &q), None, "{k} height {h}");
+            p = q;
+        }
+    }
+}
