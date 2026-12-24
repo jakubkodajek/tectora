@@ -9252,24 +9252,26 @@ fn an_eave_a_nanometre_off_keeps_every_eave_line_in_every_pose() {
 /// so no eave moves more than 5 mm however many walls stand in the line (math
 /// review own-core-90, GAP-MATH-001, MATH-004). The south side of a 12 x 8 m
 /// house of 40 degrees with gables at its ends, its walls 40 degrees but for one
-/// of 25 whose eave is the highest: `steep` are the groups the others fall into,
-/// each its length in the eave line and its height, `flat` the height of the last
-/// one's group. 5 mm are 5 mm whatever the digits after them say: 3.005 - 3,
-/// 3.015 - 3.01 and 8.005 - 8 lie on both sides of it as binary numbers.
+/// of 25 whose eave is the highest: `flat` is the height of the group of that one,
+/// `long` its length in the eave line. 5 mm are 5 mm whatever the digits after them
+/// say: 3.005 - 3, 3.015 - 3.01 and 8.005 - 8 lie on both sides of it as binary
+/// numbers.
 ///
-/// By hand, `s` the depth from the south eave line: the flat plane is level with
-/// a steep one of the height `h` at `s = (flat - h) / (tan 40 - tan 25)`, where
-/// that one ends and the flat one goes on across the whole side, to the north
-/// plane at `(9 tan 40 + 3 - flat) / (tan 40 + tan 25)`.
+/// By hand, `s` the depth from the south eave line: beyond 5 mm as within them each
+/// wall keeps its pitch and a step parts it from the next, for on their wall line
+/// the planes are 18 cm apart (`3 + 0.5 tan 40 = 3.4195`, `3.0051 + 0.5 tan 25 =
+/// 3.2383`) and none is caught up there (`MODEL-008`, decided 2026-12-24). The flat
+/// plane goes up to the north one at `(9 tan 40 + 3 - flat) / (tan 40 + tan 25)`,
+/// over `long`; all else of the 13 x 9 m is at 40 degrees, at whatever height:
+/// 145.145787 m², 148.062574, 149.357617 and 145.140758 for the rows that are not
+/// all one group (until then the flat plane went on across the whole side,
+/// 137.594147, 137.593916, 137.715906 and 137.566480).
 #[test]
 fn eaves_in_line_are_level_with_the_lowest_of_their_group_in_every_pose() {
     let (t, c) = (|d: f64| d.to_radians().tan(), |d: f64| d.to_radians().cos());
-    let apart = |steep: &[(f64, f64)], flat: f64| {
+    let apart = |long: f64, flat: f64| {
         let top = (9.0 * t(40.0) + 3.0 - flat) / (t(40.0) + t(25.0));
-        let strips: f64 = (steep.iter())
-            .map(|(long, h)| long * (flat - h) / (t(40.0) - t(25.0)))
-            .sum();
-        13.0 * ((9.0 - top) / c(40.0) + top / c(25.0)) + strips * (1.0 / c(40.0) - 1.0 / c(25.0))
+        (117.0 - long * top) / c(40.0) + long * top / c(25.0)
     };
     // Level walls part at a step: each rises to the north plane by itself.
     let level = |flat: f64| {
@@ -9278,35 +9280,16 @@ fn eaves_in_line_are_level_with_the_lowest_of_their_group_in_every_pose() {
     };
     let steps = |n: usize, by: f64| (0..n).map(|k| 3.0 + by * k as f64).collect::<Vec<_>>();
     let cases = [
-        // Two groups of two; the first walls 3.5 and 3 m in the eave line.
-        (
-            vec![3.0, 3.005, 3.01, 3.015],
-            vec![2, 3],
-            apart(&[(6.5, 3.0)], 3.01),
-        ),
+        // Two groups of two; the last walls 3 and 3.5 m in the eave line.
+        (vec![3.0, 3.005, 3.01, 3.015], vec![2, 3], apart(6.5, 3.01)),
         // 3.004 is level with 3 and 3.008 is not.
-        (
-            vec![3.0, 3.008, 3.004],
-            vec![1],
-            apart(&[(9.0, 3.0)], 3.008),
-        ),
+        (vec![3.0, 3.008, 3.004], vec![1], apart(4.0, 3.008)),
         // Five groups of two.
-        (
-            steps(10, 0.004),
-            vec![8, 9],
-            apart(
-                &[(2.9, 3.0), (2.4, 3.008), (2.4, 3.016), (2.4, 3.024)],
-                3.032,
-            ),
-        ),
+        (steps(10, 0.004), vec![8, 9], apart(2.9, 3.032)),
         (vec![3.0, 3.005], vec![1], level(6.5)),
         (vec![3.01, 3.015], vec![1], level(6.5)),
         (vec![8.0, 8.005], vec![1], level(6.5)),
-        (
-            vec![8.0, 8.005 + 1e-6],
-            vec![1],
-            apart(&[(6.5, 3.0)], 3.005001),
-        ),
+        (vec![8.0, 8.005 + 1e-6], vec![1], apart(6.5, 3.005001)),
     ];
     for (eaves, flat, area) in cases {
         let n = eaves.len();
@@ -9340,8 +9323,14 @@ fn eaves_in_line_are_level_with_the_lowest_of_their_group_in_every_pose() {
 /// at its ends run `t / tan 40` along the eave per metre of depth, and a step
 /// parts the two halves on `x = 6`. The plan at `p` is `6.5 u1`, less the
 /// triangle `u1² t / (2 tan 40)` where the east end is a hip; all else of the
-/// 13 x 9 m is at 40 degrees. More than 5 mm apart the flatter plane passes
-/// over the steeper one's edge and goes on along the whole side.
+/// 13 x 9 m is at 40 degrees. More than 5 mm apart it is the same roof, moved by as
+/// much: on the wall line the two planes are 18 cm apart (at 25 degrees; 29 cm at
+/// 55), and neither catches the other up (`MODEL-008`, decided 2026-12-24). With the
+/// eave `e` higher `u1 = (9 tan 40 - e) / (tan 40 + t)`, and the hip begins `e / tan
+/// 40` in from the corner, or, `e` lower, at the depth `e / t`: 5.1 mm apart
+/// 147.024146 m² with 25 degrees and hips, 145.140858 with gables, 158.090391 and
+/// 162.222887 with 55 (until then the flatter plane went on along the whole side,
+/// 141.296254 m² for the first).
 #[test]
 fn eaves_in_line_within_drawn_eps_are_level_in_every_pose() {
     let pts = [(0.0, 0.0), (6.0, 0.0), (12.0, 0.0), (12.0, 8.0), (0.0, 8.0)];
@@ -9363,17 +9352,23 @@ fn eaves_in_line_within_drawn_eps_are_level_in_every_pose() {
             let ends = if hipped { 1.0 } else { 0.0 };
             let u1 = 9.0 * a / (a + tan(p));
             let level = area(6.5 * u1 - ends * u1 * u1 * tan(p) / (2.0 * a), p);
-            // Beyond the threshold the flatter of the two is the whole side.
-            let q = p.min(40.0);
-            let u2 = 9.0 * a / (a + tan(q));
-            let apart = area(13.0 * u2 - ends * u2 * u2 * tan(q) / a, q);
+            // Beyond the threshold too each has its own.
+            let e = up * 0.0051;
+            let u2 = (9.0 * a - e) / (a + tan(p));
+            let cut = if e > 0.0 {
+                e * u2 / a + u2 * u2 * tan(p) / (2.0 * a)
+            } else {
+                (u2 + e / tan(p)).powi(2) * tan(p) / (2.0 * a)
+            };
+            let apart = area(6.5 * u2 - ends * cut, p);
             for d in [0.0, 2e-9, 1e-7, 1e-6, 1e-3, 0.0049, 0.0051] {
                 let want = if d < 0.005 { level } else { apart };
                 for (pose, r, _, _) in every_pose_of(&pts, &house(d)) {
                     let r = r.unwrap_or_else(|e| panic!("{pose} {p} {d}: {e:?}"));
-                    // Eaves `d` apart move the planes' ends by as much.
+                    // Eaves `d` apart move the planes' ends by as much; those
+                    // that are not level are where they are drawn.
                     assert!(
-                        (r.area() - want).abs() < 1e-6 + 10.0 * d,
+                        (r.area() - want).abs() < 1e-6 + if d < 0.005 { 10.0 * d } else { 0.0 },
                         "{pose}, {p} degrees, hipped {hipped}, {d}: {}, by hand {want}",
                         r.area()
                     );

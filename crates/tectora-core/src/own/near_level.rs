@@ -432,8 +432,9 @@ mod tests {
     /// middle at 25 degrees with an eave `up` higher. Within 5 mm the two are
     /// level and part at a step, 147.01 m2 (by hand in the kernel's
     /// `eaves_in_line_within_drawn_eps_are_level_in_every_pose`); farther apart
-    /// the flatter plane goes on along the whole front, 141.30 m2. Both name the
-    /// two walls, though the house has no inner corner, and so does an L-shaped
+    /// too, as they are 18 cm apart on the wall line, 147.024146 m2 by hand there (the
+    /// flatter plane went on along the whole front, 141.30, until the question of
+    /// MODEL-008 was asked on the wall lines). Both name the two walls, though the house has no inner corner, and so does an L-shaped
     /// one, whose walls at its inner corner have eaves at the same two heights.
     #[test]
     fn eaves_in_line_less_than_a_centimetre_apart_are_told_in_every_pose() {
@@ -453,7 +454,7 @@ mod tests {
             walls
         };
         for pose in 0..8 {
-            for (up, area) in [(0.0049, 147.01), (0.0051, 141.30)] {
+            for (up, area) in [(0.0049, 147.01), (0.0051, 147.024)] {
                 let geos = generate_project_with(&job(&house(up), pose), Engine::Own);
                 let got: f64 = geos[0].faces.iter().map(|f| f.area).sum();
                 assert!((got - area).abs() < 0.05, "pose {pose} {up}: {got}");

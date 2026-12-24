@@ -506,13 +506,21 @@ are not told (decided 2026-12-24, math review own-core-90, MATH-006).
 
 Walls that then have one profile are one wall, and two with different pitches
 part at the step above. Further apart
-the plane that starts lower and is steeper is caught up with by the flatter
-one a few millimetres above the eave, which goes on across both: the roof
-jumps there, and the notice `eave_height` of `MODEL-017` says so. By hand, a
-12 x 8 m house of 40 degrees with 0.5 m of overhang whose south side has 25
-degrees from its middle on: 147.0145 m² level, 141.2963 with that eave more
-than 5 mm higher (decided 2026-12-23, math review own-core-87,
-GAP-MATH-001: the jump was at an eave 2 nm higher). Gate against the roofs
+the question is asked on the wall line, as for all walls in line: each wall keeps
+the plane of its pitch and a step stands between them, and a plane ends only
+where it is caught up on that line, the steeper at a tie, with the notice beside it.
+By hand, a 12 x 8 m house of 40 degrees with 0.5 m of overhang and eaves at 3 whose
+south side has 25 degrees from its middle on: 147.0145 m² level, and with that eave
+5.1 mm higher the planes are at `3 + 0.5 tan 40 = 3.4195` and `3.0051 + 0.5 tan 25
+= 3.2383` on the wall line, neither catches the other up, and the 25 degrees go up to the north
+plane at `(9 tan 40 - 0.0051) / (tan 40 + tan 25)` behind the eave line on their own
+half: 147.024146 m². So the roof does not jump at 5 mm (decided 2026-12-24; from
+2026-12-23, math review own-core-87, GAP-MATH-001, it was asked on the eave lines,
+where the flatter plane caught up with the steeper 14 mm behind them and went on across
+both, 141.296254 m²). The notice `eave_height` still tells of eaves of one line less
+than 1 cm apart, on both sides of 5 mm: they are most likely meant level. Where the
+definition of `MODEL-017` does not build the roof the sweeps still ask on the eave
+lines. Gate of the levels against the roofs
 before: no house and no plate changed; of the 30,000 mixed roofs, whose
 generator draws eaves 1 to 6 mm apart, 1277 have the figures their level
 eaves give, by up to 25.2 m² (3/23/4369), 28 refused ones are built and 14
