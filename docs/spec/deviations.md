@@ -487,5 +487,41 @@ eave above it; h/2026/10674), some the edges of a piece the sweeps leave standin
 over a lower roof (h/2026/7935). The definition's roofs have none
 longer than 2 mm.
 
+**Two pitches in one line outside the definition's scope** (open, waits for a
+decision; math review own-core-96, GAP-MATH-001). Two walls in line of 40 and 25
+degrees with one overhang of 0.5 m keep a step where their eaves are more than 5 mm
+apart (`MODEL-008`), because they are asked on the wall line. Where another part of
+the house is outside the scope of `MODEL-017` the sweeps build the roof, and they
+still ask on the eave line, where the 25 degrees go on over both. The house
+`12 x 8` with eaves at 3, the 25 degrees `d` higher, in m²:
+
+| `d` | nothing else (definition) | splayed bay on the north side (sweeps) | west half of the north side a gable (sweeps) |
+| --- | --- | --- | --- |
+| 5 mm | 147.014454 | 151.428043 | 147.014454 |
+| 5.1 mm | 147.024146 | 145.704138 | 139.781455 |
+| 9.9 mm | 147.033262 | 145.739502 | 139.817804 |
+| 10.1 mm | 147.033641 | 145.740974 | 139.819318 |
+| 18 cm | 147.351776 | 146.952135 | 141.070194 |
+
+So the sweeps' roof jumps by 5.72 and 7.23 m² at 5 mm. The notice `eave_height` tells of it
+only up to 1 cm; from there on nothing does. To decide: a notice wherever the
+sweeps build such walls, or the wall line for the sweeps too.
+
+**A strip round an inside corner, 2.7 to 4.3 mm wide** (to check, math review
+own-core-96). A piece a roof lacks counts where a circle of 5 mm fits into it.
+For several pieces `wide` (`crates/tectora-roof/src/roof/outside/bare.rs`) asks
+what is left of them without a band of 2.5 mm along their outer sides, and at a corner
+turned inward the bands end at the corner. By reading the code an L-shaped strip of
+2.7 to 4.3 mm would then count, though no such circle fits into it, and its roof
+be refused. Not run; no generated roof has such a strip.
+
+**A line of 3 mm with another name mirrored** (open, math review own-core-96,
+MATH-003). On mixed roof 3/21/4806 the end of a valley at `(2.804, 7.298)`, where three
+faces are within a millimetre of each other, is 3.17 mm of wall valley
+and 0.23 mm of hip as drawn and 2.94 mm of valley mirrored (Valley 0.460514 and
+0.463458, WallValley 6.339229 and 6.336058, Hip 27.182435 and 27.182207). The area is
+81.103724 m² and the plan roofed twice 1.915212 in both. Several tolerances meet there
+(which face lies across, level along the stretch or crossing it), not one.
+
 - Status: open
 - Source: `crates/tectora-roof/src/roof/mod.rs` (`roof`), `crates/tectora-roof/src/roof/outside/carry.rs` (`undecided_here`); Fable decision 2026-12-22; Fable review 67, 2026-12-22

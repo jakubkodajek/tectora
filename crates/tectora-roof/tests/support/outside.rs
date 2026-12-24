@@ -19,6 +19,14 @@
 //! In front of an eave wall whose own plane is no roof (`above_roof`) lie the
 //! planes that pass along it, each in front of its own stretch of its line
 //! (`MODEL-017`, OPEN-008).
+//!
+//! Open: it is wrong on ties (math review own-core-96). It looks 2 mm inside the
+//! wall line, so in front of a wall whose plane ends on that line, or less than
+//! 2 mm behind it, it wants no roof at all. Three roofs whose figures are by hand
+//! differ from it there: mixed roof 3/21/323 (150.930823 m2 in `MODEL-008`; 435 points
+//! of its lattice), the `12 x 8` house with 25 and 40 degrees at one height on the
+//! wall line (142.614633 m2, 295 points), and that house with 55 degrees caught up
+//! 1.7 mm behind the line (296 points). A count of points off says nothing there.
 #![allow(dead_code)]
 
 use tectora_roof::{Roof, Wall};

@@ -532,7 +532,7 @@ where the flatter plane caught up with the steeper 14 mm behind them and went on
 both, 141.296254 m²). The notice `eave_height` still tells of eaves of one line less
 than 1 cm apart, on both sides of 5 mm: they are most likely meant level. Where the
 definition of `MODEL-017` does not build the roof the sweeps still ask on the eave
-lines. Gate of the levels against the roofs
+lines, with jumps of 5.72 and 7.23 m² at 5 mm on two houses (`OPEN-008`, open). Gate of the levels against the roofs
 before: no house and no plate changed; of the 30,000 mixed roofs, whose
 generator draws eaves 1 to 6 mm apart, 1277 have the figures their level
 eaves give, by up to 25.2 m² (3/23/4369), 28 refused ones are built and 14
