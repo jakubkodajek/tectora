@@ -528,6 +528,10 @@ back.)
 
 Open, not decided:
 
+- Overhangs of one line no more than `DRAWN_EPS` apart are one, on the lesser of
+  them, and nothing is told, while eaves as near each other are told
+  (`eave_height` of `MODEL-017`): 0.5 and 0.504 m have the 152.7327 m² of 0.5 and
+  0.5, where 0.5 and 0.506 have 152.7836 (math review own-core-93, GAP-MATH-002).
 - The roof over a gable's overhang where a recess beside the gable is closed by it
   and the plane of a wall beyond the recess lies in one line with the one behind
   the gable: generated roof 3/22/2850, 110.616268 m². The west walls `x = 0` have
@@ -3724,6 +3728,15 @@ house's plane `3 + y` ending on a wall from (8, 1) to (2, 1.005) was `WV`
 
 The buildings may be given in any order: only what two roofs share is
 reported with the first of them.
+
+Open, not decided (math review own-core-93, GAP-MATH-001): two buildings back to
+back on one wall line, each with its overhang over the other, count the plan
+between that line and the valley of their planes twice, and nothing is told.
+Gable houses of 12 x 8 and 12 x 6 m on either side of `y = 8`, 40 and 30 degrees,
+level eaves and 0.5 m of overhang: the planes are level on `y = 8.0924`, so
+`12 * 0.0924 = 1.1088` m² of plan are there twice. With 40 and 55 degrees and 1 m
+of overhang it is 3.1177 m². Buildings that only share a corner are asked over the
+walls too (above).
 
 Open: a random probe of two to four overlapping L- and T-shaped buildings
 with roofs of `MODEL-017` (2026-12-14, 9600 sets) still finds about seven
