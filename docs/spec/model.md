@@ -1282,13 +1282,10 @@ or is drawn without length, there is more than one eave height among the
 eave walls (eaves apart by more than `DRAWN_EPS`), no overhang reaches a wall or a facing eave line or the
 strip of a wall facing it (`MODEL-002`'s closure and every touch), and every
 inside corner and joint in line is of the first kind above (eaves apart by
-more than `DRAWN_EPS`, or planes at one height over the corner), whatever the
-two pitches are (decided 2026-12-23, math review own-core-85: `MODEL-008` asks
-its question on the wall lines, at the heights the walls end at, not on the
-eave lines; until then two pitches were out of the scope and the sweep's, which
-asks on the eave lines: on mixed roof 3/23/3468 the plane of a wall 2.25 m long
-took over the 5 m of the wall in line with it because their overhangs of 1 and
-1.5 m bring both eave lines to `x = 11`), no outside corner is
+more than `DRAWN_EPS`, or planes at one height over the corner) and between
+eave walls has one pitch (the two walls' profiles alike above their eaves: whether
+`MODEL-008` asks its question on the wall lines or on the eave lines where
+pitches differ and eaves are apart is not decided), no outside corner is
 sharper than a right angle, and every inside corner with an overhang is a
 right angle (both scoped out 2026-12-21, overhang direct3: the Corner zone
 and the strips at such corners above are decided, D4, but not built). Other
@@ -2888,14 +2885,6 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::wraps_past_a_corner_from_the_definition_agree_with_the_oracle`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_valley_across_a_joint_of_a_run_from_the_definition_is_kept_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_eave_that_ends_on_the_gable_beside_it_is_no_breach`
-- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_band_goes_on_over_a_wing_of_another_pitch_as_far_as_its_plane_stands_behind_it`
-- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::two_bands_go_on_over_a_bay_of_another_pitch_to_the_step_between_them`
-- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_higher_bay_of_another_pitch_ends_at_a_step_over_the_house`
-- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_steeper_bay_ends_at_its_ridge_on_the_houses_plane`
-- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_lower_building_of_another_pitch_runs_in_under_the_higher_overhangs`
-- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_flatter_wing_runs_in_behind_the_wall_line_of_the_steeper_house`
-- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_steeper_bay_under_the_eave_beside_it_is_built_from_the_definition`
-- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_level_top_at_a_cheeks_foot_is_named_alike_on_both_hands`
 - Oracle: `crates/tectora-core/tests/check_cases.rs::a_gable_drawn_beside_an_eave_line_is_built_as_drawn`
 
 ### MODEL-018 Several buildings are one roof

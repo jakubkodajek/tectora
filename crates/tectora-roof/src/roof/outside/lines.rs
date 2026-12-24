@@ -1034,10 +1034,10 @@ fn cheek_feet(mut w_edges: Vec<Line>, feet: &[(Line, usize)]) -> Vec<Line> {
         for r in w_edges {
             crate::work::tick(1);
             match lying_on(&plan(&r), &plan(top)) {
-                Some(c) if r.walls.contains(&Some(*wall)) && r.kind != LineKind::WallValley => {
+                Some(c) if r.walls[0] == Some(*wall) && r.kind != LineKind::WallValley => {
                     let mut foot = stretch(&r, c.0, c.1);
                     foot.kind = LineKind::WallValley;
-                    foot.walls = [Some(*wall), top.walls[0]];
+                    foot.walls = [r.walls[0], top.walls[0]];
                     next.push(foot);
                     next.extend(without_stretch(&r, c));
                 }

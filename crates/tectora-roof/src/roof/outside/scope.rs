@@ -168,8 +168,26 @@ fn walls_out_of_scope(groups: &[Group]) -> Option<&'static str> {
         {
             return Some("inside corner that is no right angle");
         }
+        // An inside corner or a joint in line whose pitches differ: whether
+        // `MODEL-008` asks its question on the wall lines or on the eave
+        // lines is not decided yet.
+        if !convex(a, b) && !one_pitch(a, b) {
+            return Some("inside corner or joint with pitches apart");
+        }
     }
     None
+}
+
+/// Whether two walls' profiles have the same pitches at the same heights
+/// above their eaves.
+pub(super) fn one_pitch(a: &Group, b: &Group) -> bool {
+    let (ka, kb) = (a.profile.knots(), b.profile.knots());
+    let (ea, eb) = (ka[0].z, kb[0].z);
+    ka.len() == kb.len()
+        && ka.iter().zip(kb).all(|(p, q)| {
+            (p.slope - q.slope).abs() <= 1e-9 * p.slope.abs().max(1.0)
+                && ((p.z - ea) - (q.z - eb)).abs() <= SURFACE_EPS
+        })
 }
 
 /// Whether an overhang comes within `DRAWN_EPS` of a wall other than its

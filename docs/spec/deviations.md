@@ -296,32 +296,16 @@ other nine the sweeps' roof still cuts the lower roof off at the half-hip, 0.21
 to 3.16 m² less than the definition's: five in the scope, where the roof in
 front of a gable is not decided (h/2026/354, 1541, 5197, 6335, 10016), four
 out of it by level eaves with planes apart (10148, 10767, 12489, 15717). The
-houses still refused, 37 of 20,000 (0.19 %; 115 before), are 21 with an inside
-corner or a joint in line whose eaves are level and planes apart, 15 with
-overhangs that close or touch and 1 with one eave height; the 17 with an inside
-corner between two pitches are the definition's since 2026-12-23
-(`MODEL-017`). With them the scope has 322 more houses, 77 with another area,
-and 365 more mixed roofs of 30,000, 122 with another area, 13 newly built and 7
-newly refused (2/21/577, 2/21/1469, 2/22/1393, 2/23/1857, 3/21/2440, 3/21/3195,
-3/23/3486): of those seven the roof before lacked a layer of up to 20.39 m². Of the 15 seven have a level recess whose filled walls are
+houses still refused, 54 of 20,000 (0.27 %; 115 before), are 21 with an inside
+corner or a joint in line whose eaves are level and planes apart, 17 with an
+inside corner between two pitches, 15 with overhangs that close or touch and 1
+with one eave height. Of the 15 seven have a level recess whose filled walls are
 out of the scope: on two the definition has other figures than the sweeps
 (h/2026/379 and 15653, whose filled walls have level eaves with planes apart),
 on five it gives no roof (in front of a gable: 7931, 11422, 13516, 14668,
 17583). On two the recess is not filled because the eave outline would move
 (8547, 9908), and six have no level recess (`MODEL-017`). A bare step beside a
 level recess the sweeps build is 0.03 to 0.05 m² (h/2026/13805, 14128).
-
-Two mixed roofs among them (2/22/3738 and 2/23/381) differ by 0.04 and 0.01 m²
-between the two hands of the plan as long as the sides of the pieces a face is
-cut into decide what stands behind a band.
-
-**A hip behind the wall itself with the band going on at the other end**
-(3/21/3367). The plane beside the wall's own adjoins it in a hip 0.294 m in from
-the wall's start, a joint in line, and the band goes on past the wall's other
-end. `MODEL-017` carries the plane beside in front of the wall where it "reaches
-past the end"; it does not here, only the run of the two does. The kernel ends
-it on the wall line, at a step of up to 0.294 m over `0.294² / 2 = 0.0432` m² of
-plan; the test oracle carries it on. To be decided.
 
 **Sides without a line on the sweeps' roofs** (counted 2026-12-23, math review
 own-core-85). On 154 of 20,000 houses, all built by the sweeps, a face has a side
