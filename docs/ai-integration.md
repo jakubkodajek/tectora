@@ -607,7 +607,9 @@ zákazku 2026-014 v Tectore." (sk), "Check job 2026-014 in Tectora." (en),
   a later edit changed a value the step also set, the revert is refused with
   `revert_conflict` and the file stays as it is. Revert all undoes the steps
   one by one, latest first, the same way, so an edit the user made between
-  two AI steps is kept too (or the whole revert is refused).
+  two AI steps is kept too (or the whole revert is refused). An object that
+  would come back onto one placed there since refuses the revert with
+  `objects_overlap` (`INP-005`).
 - A revert's change-log entry starts with the fixed English sentence the app
   translates (`Reverted: <summary>`, `Reverted <n> changes since: <summary>`);
   a revert of a revert says what it did and quotes the oldest change it

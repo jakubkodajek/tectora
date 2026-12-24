@@ -3,6 +3,7 @@
 // from the core (`check/mod.rs`, the Modellverschnitt's own join); nothing here
 // guesses from the plan.
 
+import { twoNames } from "./errors";
 import { num } from "./format";
 import { t } from "./i18n.svelte";
 import { partLabel } from "./partname";
@@ -120,7 +121,10 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
       // A line code's total below zero (r22 MATH-2104): the code with its name.
       return t("res.warn.line_length_negative", { code: w.code ? `${w.code} ${lineName(w.code)}` : "", v: num(w.value) });
     case "objects_overlap":
-      return t("res.warn.objects_overlap", { n: Math.round(w.value) });
+      // The first two by name, as the refusal of an edit names them (INP-005).
+      return w.objects?.length === 2
+        ? t("res.warn.objects_overlap_named", { ...twoNames(w.objects[0], w.objects[1]), k: Math.round(w.value) })
+        : t("res.warn.objects_overlap", { n: Math.round(w.value) });
     case "no_roof_area":
       // A tower's shaft took the roof: name it, not a chimney (ERR-005).
       if (w.towers?.length) return t("res.warn.no_roof_area_tower", { names: w.towers.map((i) => t("tower.n", { n: i + 1 })).join(", ") });

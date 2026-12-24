@@ -204,7 +204,8 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
         ),
         WarningKind::NoRoofArea => "the roof of this building has no area (0.00 m2): a chimney or roof opening larger than the roof took all of it (cm typed as m), or every eave is at about 100 m, where the calculation closes the faces empty; check the chimneys, openings and eave heights".to_string(),
         WarningKind::ObjectsOverlap => format!(
-            "{:.0} pair(s) of objects on this roof lie on top of each other in plan (windows, chimneys, roof openings, dormers, tower shafts, also a dormer running into a shaft); each is still deducted and its lines counted in full. Usually one object was added twice: delete the duplicate; a dormer in a shaft: move it clear of the tower",
+            "{}{:.0} pair(s) of objects on this roof lie on top of each other in plan (windows, chimneys, roof openings, dormers, tower shafts, also a dormer running into a shaft); each is still deducted and its lines counted in full. Usually one object was added twice: delete the duplicate; a dormer in a shaft: move it clear of the tower",
+            two_named(&w.objects),
             w.value
         ),
         WarningKind::DormerAboveRoof => match w.dormer {
@@ -380,10 +381,29 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
     if !w.towers.is_empty() {
         v["towers"] = json!(w.towers);
     }
+    if !w.objects.is_empty() {
+        v["objects"] = json!(w.objects);
+    }
     if let Some(c) = &w.code {
         v["code"] = json!(c);
     }
     v
+}
+
+/// "roof window 0 lies on chimney 1 (0-based): " before the sentence that
+/// counts the pairs; nothing without a pair.
+fn two_named(objects: &[tectora_core::edit::transform::ItemRef]) -> String {
+    use tectora_core::edit::onroof::kind_name;
+    match objects {
+        [a, b] => format!(
+            "{} {} lies on {} {} (0-based): ",
+            kind_name(a.kind),
+            a.index,
+            kind_name(b.kind),
+            b.index
+        ),
+        _ => String::new(),
+    }
 }
 
 /// "tower 2 (0-based)" or "towers 0, 3 (0-based)".
@@ -654,7 +674,7 @@ pub(crate) fn roof_trouble_of(geos: &[RoofGeometry], project: &Project) -> Optio
 /// `revert_out_of_limits_damaged` (the same, while the job file itself
 /// cannot be read, audit 2026-11-23 ARCH-1503), `revert_outside` (a
 /// revert of the whole review while another program saved the job
-/// unlogged, ADR 0007).
+/// unlogged, ADR 0007). `objects_overlap` begins with its code already.
 pub(crate) fn coded(e: StoreError) -> String {
     match e {
         StoreError::RevertStale { .. }

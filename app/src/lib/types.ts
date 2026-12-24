@@ -518,6 +518,12 @@ export interface CalcError {
   towers?: number[];
 }
 
+/** A roof object as the core names it (`edit::transform::ItemRef`). */
+export interface CoreItem {
+  kind: "window" | "chimney" | "roof_opening" | "dormer" | "tower";
+  index: number;
+}
+
 /** An input the roof engine cannot work with (that part is not calculated). */
 export interface Problem {
   item: "part" | "dormer" | "chimney" | "opening" | "window" | "tower";
@@ -618,6 +624,8 @@ export interface RoofWarning {
   code?: string;
   /** no_roof_area: the towers (from 0) whose shaft took all of the roof; tower_base_below_roof: the tower whose roof starts below this roof; tower_eave_below_roof: the tower whose overhang's eave lies below this roof. */
   towers?: number[];
+  /** objects_overlap: the first two objects in one place (from 0). */
+  objects?: CoreItem[];
 }
 
 /**

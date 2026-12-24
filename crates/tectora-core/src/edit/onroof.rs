@@ -35,6 +35,7 @@ use serde::Serialize;
 
 use super::position::{bare_roof, outline};
 use super::transform::{ItemKind, ItemRef};
+use crate::check::same_place::{Places, SamePlace};
 use crate::check::to_geo;
 use crate::model::Project;
 
@@ -149,36 +150,6 @@ fn introduced_towers(before: Option<&Project>, after: &Project) -> Vec<usize> {
         .collect()
 }
 
-/// The plan of dormer `index` of `project` as the calculation gives it
-/// (its faces, and its outline where the producer keeps one), calculated
-/// with the walls and this dormer alone; empty when it does not exist or
-/// is not calculated.
-fn dormer_plan(project: &Project, index: usize) -> Vec<Vec<crate::geom::Point2>> {
-    let Some(d) = project.dormers.get(index) else {
-        return Vec::new();
-    };
-    let mut alone = project.clone();
-    alone.dormers = vec![d.clone()];
-    alone.towers.clear();
-    alone.windows.clear();
-    alone.chimneys.clear();
-    alone.roof_openings.clear();
-    let geos = crate::calc::generate_project(&alone);
-    geos.iter()
-        .flat_map(|g| {
-            (g.faces.iter())
-                .filter(|f| f.edge == usize::MAX && f.pitch_deg < 89.9 && f.polygon.len() >= 3)
-                .map(|f| {
-                    (f.polygon.iter())
-                        .map(|q| crate::geom::Point2::new(q[0], q[1]))
-                        .collect::<Vec<_>>()
-                })
-                .chain(g.footprints.iter().cloned())
-        })
-        .filter(|s| s.len() >= 3 && s.iter().all(|p| p.x.is_finite() && p.y.is_finite()))
-        .collect()
-}
-
 /// How much of an object's plan lies within the towers' shafts.
 #[derive(Debug, Clone, Default)]
 struct Overlap {
@@ -258,10 +229,8 @@ impl<'a> Side<'a> {
     /// others (a window's in its face); `None` when it has none.
     fn plan(&self, item: ItemRef) -> Option<MultiPolygon<f64>> {
         if item.kind == ItemKind::Dormer {
-            let mut m = MultiPolygon::<f64>::new(Vec::new());
-            for s in dormer_plan(self.p, item.index) {
-                m = m.union(&MultiPolygon::new(vec![to_geo(&s)]));
-            }
+            // As it is calculated on the walls alone.
+            let m = Places::new(self.p, crate::calc::current_engine()).dormer_roof(item.index);
             return (!m.0.is_empty()).then_some(m);
         }
         let pts = outline(self.p, self.bare(), item)?;
@@ -353,7 +322,7 @@ fn boxes_meet(a: &[crate::geom::Point2], b: &[crate::geom::Point2], margin: f64)
 /// several metres, so its walls alone miss a tower over its back (audit
 /// r24 HUNT-2301); the host's box still keeps a tower on another house
 /// from calculating every dormer.
-fn host_box(project: &Project, d: &crate::model::Dormer) -> Vec<crate::geom::Point2> {
+pub(crate) fn host_box(project: &Project, d: &crate::model::Dormer) -> Vec<crate::geom::Point2> {
     let mut pts: Vec<_> = d.edges.iter().map(|e| e.start).collect();
     pts.push(d.end);
     let at = d.edges.first().map_or(d.end, |e| e.start);
@@ -548,8 +517,10 @@ fn objects_off(a: &Side, b: Option<&Side>, judged: &[ItemRef]) -> Option<OffRoof
     })
 }
 
-fn kind_name(kind: ItemKind) -> &'static str {
+/// An object's kind as the MCP tools name it.
+pub fn kind_name(kind: ItemKind) -> &'static str {
     match kind {
+        ItemKind::Tower => "tower",
         ItemKind::Window => "roof window",
         ItemKind::Chimney => "chimney",
         ItemKind::Dormer => "dormer",
@@ -590,14 +561,61 @@ pub fn off_roof_message(off: &OffRoof) -> String {
     )
 }
 
-/// [`object_off_roof`] as a refusal for a write (MCP `commit`, the app's
-/// save), with the object named as the MCP tools name it.
+/// Why a write is refused for where its objects stand: the one answer the
+/// editor, its save and the MCP tools ask for ([`misplaced`]).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum Misplaced {
+    OffRoof(OffRoof),
+    SamePlace(SamePlace),
+}
+
+impl Misplaced {
+    /// The refusal in English, the code first.
+    pub fn message(&self) -> String {
+        match self {
+            Misplaced::OffRoof(off) => off_roof_message(off),
+            Misplaced::SamePlace(s) => super::overlap::message(s),
+        }
+    }
+}
+
+/// The first object the write from `before` to `after` puts where it cannot
+/// stand: off the roof ([`object_off_roof`]) or in the place of another one
+/// (`super::overlap`, `INP-005`).
+pub fn misplaced(before: Option<&Project>, after: &Project) -> Option<Misplaced> {
+    misplaced_from(before, before.as_slice(), after)
+}
+
+/// [`misplaced`] with the overlaps judged against `states`
+/// (`super::overlap::new_overlap_from`).
+fn misplaced_from(
+    before: Option<&Project>,
+    states: &[&Project],
+    after: &Project,
+) -> Option<Misplaced> {
+    object_off_roof(before, after)
+        .map(Misplaced::OffRoof)
+        .or_else(|| super::overlap::new_overlap_from(states, after).map(Misplaced::SamePlace))
+}
+
+/// [`misplaced`] as a refusal for a write (MCP `commit`, the app's save),
+/// with the objects named as the MCP tools name them.
 pub fn check_objects_write(before: Option<&Project>, after: &Project) -> Result<(), String> {
-    match crate::model::guarded(|| object_off_roof(before, after))
+    check_objects_from(before, before.as_slice(), after)
+}
+
+/// [`check_objects_write`] with the overlaps judged against `states`.
+pub fn check_objects_from(
+    before: Option<&Project>,
+    states: &[&Project],
+    after: &Project,
+) -> Result<(), String> {
+    match crate::model::guarded(|| misplaced_from(before, states, after))
         .ok()
         .flatten()
     {
-        Some(off) => Err(off_roof_message(&off)),
+        Some(m) => Err(m.message()),
         None => Ok(()),
     }
 }
@@ -1131,7 +1149,8 @@ mod tests {
         let mut d = dormers::default_params(DormerKind::Gable, Point2::new(3.0, 0.3), 0.0, 4.26);
         d.width = 4.0;
         job.dormers.push(dormers::build_dormer(&d));
-        let back = (dormer_plan(&job, 0).iter().flatten())
+        let roof = Places::new(&job, crate::calc::current_engine()).dormer_roof(0);
+        let back = (roof.0.iter().flat_map(|p| p.exterior().coords()))
             .map(|q| q.y)
             .fold(f64::NEG_INFINITY, f64::max);
         assert!(back > 0.3 + 2.0 + 0.8, "the dormer reaches y = {back}");

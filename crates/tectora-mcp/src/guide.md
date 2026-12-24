@@ -101,6 +101,18 @@ no roof either (the message says "inside the shaft of tower N"). A sliver
 under 2 cm beyond an eave or verge, or between the facets of a curved
 roof, does not count. A job that already has such an
 object stays editable around it, and moving it onto the roof works.
+No two objects share one place on the roof: a write that puts a chimney,
+window, opening or tower on another one, or into a dormer (its walls and its
+own roof), is refused with `objects_overlap: <object> N would lie on <object>
+M (… m²)`, whichever was there first; so is a revert that would put an object
+back where another one was placed since. Delete or move one of the two first.
+Objects may touch; up to 5 mm is rounding. A window or chimney on the
+dormer's own roof is no overlap, and it goes with the dormer: moved, turned,
+copied, placed by its distances or given a new `start`, the dormer takes the
+chimneys, windows and openings on its own roof along (`carried` in the
+reply), chimney tops with its eave. A job saved with one before this rule opens,
+stays editable and is calculated, each of the two deducted; the warning
+`objects_overlap` of `calc` names the first two in `objects`. Tell the user.
 Creating tools refuse a pitch under 2 degrees, a negative eave height or
 overhang and an empty job name; a write that changes nothing answers
 `saved: false`.
@@ -315,7 +327,8 @@ The tools cover every operation of the Tectora editor:
   `calc` on it for its figures. On such a job a write answers within its
   bound: `quantities: null` with a `calculation_note`; `set_manual` saves
   its lines without snapping to the roof (`snap_note`), a
-  `transform_items` move does not follow the roof (`follow_roof_note`),
+  `transform_items` move does not follow the roof and leaves what lies on a
+  dormer where it was (`follow_roof_note`),
   and `add_dormer`, `update_dormer`, `place_item`, `roof_helper` points and a
   `view_drawing` overlay answer "takes too long to calculate here" and
   save nothing. Tell the user; the job needs simplifying. `parts_without_roof` counts the buildings
@@ -493,10 +506,11 @@ The tools cover every operation of the Tectora editor:
   chimney, window, opening or dormer of the job is refused with
   `tower_over_object: tower T would stand over <object> N (… m²)`. A job
   that already has such an overlap still calculates, with the warning
-  `objects_overlap`, and stays editable: moving, turning or copying the
-  building, its height, a dormer's material or a narrower dormer pass;
-  only a write that makes the overlap bigger is refused. A chimney, opening or round shaft a few millimetres
-  longer than the ridge or hip it stands on can bring that line's total
+  `objects_overlap` (`calc`), and stays editable (moving or turning the
+  building, its height, a dormer's material or a narrower dormer pass);
+  only a write that makes the overlap bigger is refused. A
+  chimney, opening or round shaft a few millimetres longer than the ridge or
+  hip it stands on can bring that line's total
   below zero: the warning
   `line_length_negative` names the line `code`; check the object's size.
   `calc` also lists every
@@ -690,7 +704,8 @@ and `area_mismatch`: the roof looks geometrically wrong; check pitches and
 overhangs. `doubled_line` (joined roofs: a line lies on another one, `value` m
 counted twice), `no_roof_area` (a chimney or opening took the whole roof, or
 eaves at 100 m), `objects_overlap` (`value` pairs of windows, chimneys,
-openings or dormers on top of each other, each still deducted whole),
+openings, towers or dormers on top of each other, `objects` the first two of
+them, each still deducted whole),
 `dormer_above_roof` (a dormer `value` m higher than the roof it sits on),
 `hidden_under_neighbour` (joined buildings: `value` m² of this roof lies
 inside another building's walls under its roof, hidden yet counted; the

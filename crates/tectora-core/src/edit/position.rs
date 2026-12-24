@@ -454,8 +454,9 @@ pub const MAX_DISTANCE: f64 = 500.0;
 /// the side distances then change). It must stay on the same face with
 /// each value given reached, else nothing changes and an error says why.
 /// The object keeps its height above the roof (a dormer's eave
-/// and a chimney's top follow the roof, [`follow_roof`]). Returns whether
-/// it moved.
+/// and a chimney's top follow the roof, [`follow_roof`]); a dormer takes
+/// what lies on its own roof along ([`super::carry`]). Returns whether it
+/// moved.
 pub fn place(
     project: &mut Project,
     it: ItemRef,
@@ -463,6 +464,17 @@ pub fn place(
     from_left: Option<f64>,
     from_right: Option<f64>,
 ) -> Result<bool, String> {
+    place_and_carry(project, it, from_eave, from_left, from_right).map(|(moved, _)| moved)
+}
+
+/// [`place`], with the objects a dormer took along.
+pub fn place_and_carry(
+    project: &mut Project,
+    it: ItemRef,
+    from_eave: Option<f64>,
+    from_left: Option<f64>,
+    from_right: Option<f64>,
+) -> Result<(bool, Vec<ItemRef>), String> {
     // Everything that needs no roof first (HUNT-2001).
     check_place(project, it, from_eave, from_left, from_right)?;
     let bare = bare_roof(project);
@@ -487,7 +499,7 @@ pub fn place(
     // field would show another number than the one typed, and a side step
     // measured there but applied along this face put objects off the roof
     // (review MATH-002). Then nothing changes and the call says why.
-    let leave = |project: &mut Project, what: &str| -> Result<bool, String> {
+    let leave = |project: &mut Project, what: &str| {
         *project = before.clone();
         Err(format!(
             "the object would leave its roof face ({what}); give a smaller distance"
@@ -533,7 +545,11 @@ pub fn place(
     {
         return leave(project, "past the other side");
     }
-    Ok(moved)
+    let mut carried = Vec::new();
+    if it.kind == ItemKind::Dormer {
+        carried = super::carry::carry(&before, project, &[(it.index, it.index)], &[]);
+    }
+    Ok((moved, carried))
 }
 
 /// Moves an object by `d` in plan without rounding (the distances are

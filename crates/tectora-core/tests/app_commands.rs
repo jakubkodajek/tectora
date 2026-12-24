@@ -309,6 +309,7 @@ fn no_app_command_calculates_a_roof_outside_the_work_bound() {
         // Placing by distances calculates the bare roof (HUNT-2001): only
         // through `commands::item_placement` / `commands::place_item`.
         "position::place(",
+        "position::place_and_carry(",
         "position::placement(",
         "position::placements(",
         "bare_roof(",
@@ -362,6 +363,7 @@ fn no_app_command_calculates_a_roof_outside_the_work_bound() {
         // `check_write_restoring`, need no bound of their own).
         for what in [
             "check_object_write(",
+            "check_object_from(",
             "check_objects_write(",
             "check_windows(",
             "check_windows_write(",

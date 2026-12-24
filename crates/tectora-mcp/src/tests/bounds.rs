@@ -340,6 +340,7 @@ fn every_roof_calculation_of_a_tool_is_bounded() {
                 "snapshot::take(",
                 // Placing by distances calculates the bare roof (HUNT-2001).
                 "position::place(",
+                "position::place_and_carry(",
                 "position::placement(",
                 "position::placements(",
                 "bare_roof(",
@@ -379,6 +380,7 @@ fn every_roof_calculation_of_a_tool_is_bounded() {
                     }
                     "roof_trouble(" => f == "export_ready",
                     "position::place("
+                    | "position::place_and_carry("
                     | "position::placement("
                     | "position::placements("
                     | "bare_roof("

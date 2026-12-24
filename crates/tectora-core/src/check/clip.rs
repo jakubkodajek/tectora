@@ -7,7 +7,7 @@
 //! no steps left for. No check calls the clipper past this module
 //! (`every_plan_operation_is_counted`).
 
-use geo::{BooleanOps, Coord, Line, MultiPolygon, Polygon};
+use geo::{BooleanOps, Buffer, Coord, Line, MultiPolygon, Polygon};
 
 /// Steps a call of the clipper takes whatever it is given.
 const CALL: usize = 64;
@@ -111,6 +111,13 @@ pub(super) fn union_all(mut parts: Vec<MultiPolygon<f64>>) -> MultiPolygon<f64> 
     parts.pop().unwrap_or(nothing)
 }
 
+/// What is left of `m` when `by` is taken off all round: nothing where no
+/// circle of that radius fits into it.
+pub(super) fn narrowed(m: &MultiPolygon<f64>, by: f64) -> MultiPolygon<f64> {
+    count(m, &MultiPolygon::new(Vec::new()));
+    m.buffer(-by)
+}
+
 /// One polygon as the operations here take it.
 pub(super) fn one(poly: Polygon<f64>) -> MultiPolygon<f64> {
     MultiPolygon::new(vec![poly])
@@ -194,6 +201,21 @@ mod tests {
         assert!(found <= 36 * 35 / 2, "{found}");
     }
 
+    /// A strip loses `by` on each side: 5 mm wide, 2.4 mm off leaves
+    /// 0.2 x 995.2 mm, 2.6 mm off nothing. Uncounted it is not.
+    #[test]
+    fn a_strip_narrowed_by_half_its_width_is_gone() {
+        let s = strip(0.0, 0.005);
+        let left = narrowed(&s, 0.0024).unsigned_area();
+        assert!((left - 0.0002 * 0.9952).abs() < 1e-6, "{left}");
+        assert_eq!(narrowed(&s, 0.0026).unsigned_area(), 0.0);
+        assert!(
+            crate::work::bounded_by(CALL as u64, || narrowed(&s, 0.001))
+                .0
+                .is_err()
+        );
+    }
+
     /// No other file of the checks imports the clipper's trait, so none can
     /// call it uncounted.
     #[test]
@@ -209,7 +231,7 @@ mod tests {
                 continue;
             }
             let text = std::fs::read_to_string(&path).unwrap();
-            let raw = ["BooleanOps", "unary_union", "i_overlay"];
+            let raw = ["BooleanOps", "Buffer", "unary_union", "i_overlay"];
             for word in raw {
                 assert!(!text.contains(word), "{}: {word}", path.display());
             }

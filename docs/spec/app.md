@@ -97,6 +97,70 @@ Only the checks of hand-drawn faces have a budget of their own
 - Oracle: `crates/tectora-roof/src/join/tests.rs::lines_out_of_reach_in_x_are_not_compared`
 - Oracle: `crates/tectora-core/tests/app_commands.rs::every_own_core_calculation_is_charged_to_the_work_bound`
 
+### INP-005 No edit puts two roof objects in one place
+
+Chimneys, roof windows, roof openings and towers (their shafts) do not overlap
+in plan, whichever two they are, two of one kind too: a circle of 5 mm
+(`DRAWN_EPS`) fits into no two of their plans at once. Objects that touch, or
+overlap by a strip up to that wide, are fine, in every direction. A roof
+window's plan is the one it has on the face it sits on, a tower's the shaft as
+it is drawn.
+
+A dormer claims the place it takes from the host roof: its walls and the plan
+of its own roof, without the overhang beyond its walls. A chimney, window or
+opening of the host roof may not reach into it; one that lies wholly on the
+dormer's own roof (its overhang included, a strip up to 5 mm aside), or a
+window whose middle lies there, belongs to the dormer and is no overlap. It
+goes with the dormer: an edit that moves, turns or copies the dormer (dragged,
+nudged, placed by its distances, given another start or direction, in the
+editor and over MCP) leaves it where it was on the dormer, the top of a chimney
+as high above the dormer's eave (`edit::carry`). It is taken by the way the
+dormer's stored corners went, not rounded to millimetres again, so many small
+turns end where one does. The edit is judged with what
+it takes along, in the dormer's bar and window as at the save. A dormer made
+another size takes nothing along. A
+tower's shaft may not stand in a dormer at all. Two dormers are not judged
+(`OPEN-009`).
+
+An edit that makes such an overlap, or a deeper one, is refused with
+`objects_overlap`, in either order, and names both objects (`edit::overlap`);
+it is one check for the editor, its saves and every MCP write, and for a
+revert, in the app or over MCP: an object does not come back onto one placed
+there since. A pair one stored state had comes back with it. A job that has
+an overlap already opens as it is and stays editable: an object can be
+deleted, moved away or moved with its building, and Undo back to it is not
+refused. A copy of the building would make a second overlap and is refused.
+Deeper is measured by the largest circle that fits into both plans, so many
+small edits do not add up. Only where both objects made one and the same
+motion (a building moved, turned or mirrored, `edit::motion`) may it grow by
+the rounding of their corners to millimetres (2 mm).
+
+The calculation refuses nothing for it: a stored job with an overlap is
+calculated by either engine as any other, each object deducted by the engine's
+own rule, with the warning `objects_overlap` on the building nearest to the
+pair (`check::overlapping_objects`; a flat roof has no such warning). It counts
+the pairs and names the first two objects as the refusal does. Warning and
+refusal use one definition (`check::same_place`); beyond it the warning keeps
+two dormers whose front walls lie on each other (`OPEN-009`), a dormer whose
+roof with its overhang meets a shaft (owner decision 2026-11-30), and windows
+off the roof on one spot, which no edit is refused for.
+
+Plans that are no input for the calculation (an outline that crosses itself,
+no area, a window on no face of the roof) claim no place at an edit; their own
+rules name them. In a job too complex to calculate the check is skipped at the
+edit as the other object rules are (`INP-004`).
+
+- Status: enforced
+- Kind: decision
+- Source: owner decision 2026-12-24
+- Oracle: `crates/tectora-core/tests/same_place.rs`
+- Oracle: `crates/tectora-mcp/src/tests/same_place.rs::placing_an_object_on_another_is_refused_and_saves_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/same_place.rs::a_revert_onto_what_the_user_placed_is_refused`
+- Oracle: `crates/tectora-mcp/src/tests/same_place.rs::a_dormer_takes_the_objects_on_its_own_roof_along`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_brings_back_a_stored_overlap`
+- Oracle: `crates/tectora-mcp/src/tests/same_place.rs::a_saved_overlap_is_named_by_calc_and_can_be_moved_apart`
+- Oracle: `crates/tectora-core/tests/check_warning_cases.rs::objects_on_top_of_each_other_are_warned`
+
 ## DATA: job files and the library
 
 ### DATA-001 Every model change raises the format version and migrates

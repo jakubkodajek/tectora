@@ -65,6 +65,7 @@ const CODES: &[&str] = &[
     "out_of_range",
     "object_off_roof",
     "tower_over_object",
+    "objects_overlap",
     "dormer_in_tower",
     "walls_cross",
     "walls_overlap",

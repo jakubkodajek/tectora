@@ -287,7 +287,10 @@ pub(crate) fn generate_project_by(
         found.push(w);
     }
     // Objects lying on top of each other: said, each still deducted.
-    for (part, w) in crate::check::overlapping_objects(&clean, &geos) {
+    for (part, mut w) in crate::check::overlapping_objects(&clean, &geos) {
+        for it in &mut w.objects {
+            it.index = ids.of(*it);
+        }
         geos[part].warnings.push(w);
     }
     // A tower whose roof starts under the building's (audit r2 UX-002).
@@ -548,6 +551,21 @@ struct KeptIds {
     chimneys: Vec<usize>,
     openings: Vec<usize>,
     windows: Vec<usize>,
+}
+
+impl KeptIds {
+    /// The index in the project of the object `it` of the cleaned one.
+    fn of(&self, it: crate::edit::transform::ItemRef) -> usize {
+        use crate::edit::transform::ItemKind;
+        let kept = match it.kind {
+            ItemKind::Dormer => &self.dormers,
+            ItemKind::Chimney => &self.chimneys,
+            ItemKind::RoofOpening => &self.openings,
+            ItemKind::Window => &self.windows,
+            ItemKind::Tower | ItemKind::ManualLine | ItemKind::ManualFace => return it.index,
+        };
+        kept.get(it.index).copied().unwrap_or(it.index)
+    }
 }
 
 /// The project without what cannot be calculated: invalid parts, dormers,

@@ -83,6 +83,7 @@ mod own_consumers;
 mod parity;
 mod present;
 mod relay;
+mod same_place;
 mod session;
 mod tool_coverage;
 mod towers_and_arcs;
@@ -213,6 +214,11 @@ fn files() -> Vec<(&'static str, &'static str, &'static [&'static str])> {
             "relay",
             include_str!("relay.rs"),
             relay::by_the_own_core::RUN,
+        ),
+        (
+            "same_place",
+            include_str!("same_place.rs"),
+            same_place::by_the_own_core::RUN,
         ),
         (
             "session",
