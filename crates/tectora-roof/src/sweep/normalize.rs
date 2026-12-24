@@ -586,9 +586,26 @@ impl State {
             .filter_map(|&k| Some((k, l[nearest_of(k, &|t| !parted(k, t))?].e)))
             .collect();
         if over.is_empty() {
-            let beyond = run.split(|&k| parts(k));
-            let without = |r: &&[usize]| !r.iter().any(|&k| of_the_winner(k));
-            return Some(beyond.filter(without).map(<[usize]>::to_vec).collect());
+            // With a wall that is still upright at an end of it: a plane that
+            // has come in between two of them ends on them (MODEL-017).
+            let upright = |k: usize| {
+                let p = &self.edge(l[k].e).profile;
+                p.slope_after(z) <= 0.0 && p.next_knot(z).is_some()
+            };
+            let ends: Vec<usize> = (0..run.len()).filter(|&i| parts(run[i])).collect();
+            let firsts = std::iter::once(None).chain(ends.iter().map(|&i| Some(i)));
+            let lasts = (ends.iter().map(|&i| Some(i))).chain(std::iter::once(None));
+            let mut beyond = Vec::new();
+            for (a, b) in firsts.zip(lasts) {
+                let (from, to) = (a.map_or(0, |i| i + 1), b.unwrap_or(run.len()));
+                if from == to || run[from..to].iter().any(|&k| of_the_winner(k)) {
+                    continue;
+                }
+                let end = |i: Option<usize>| i.map(|i| run[i]).filter(|&k| upright(k));
+                let within = run[from..to].iter().copied();
+                beyond.push((end(a).into_iter()).chain(within).chain(end(b)).collect());
+            }
+            return Some(beyond);
         }
         for (k, winner) in over {
             let x = l[k].e;

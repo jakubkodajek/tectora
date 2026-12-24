@@ -383,7 +383,13 @@ differ, there are two cases.
   walls alike, that stand on both hands of a plane that ends on them: each side
   is asked from the nearest (`MODEL-012`; math review own-core-93, MATH-002: on
   2/23/1372 only the far stretch was asked as drawn, 126.335 m², 126.218
-  mirrored; 3/23/3820 likewise). Gate against the roofs before, with the end
+  mirrored; 3/23/3820 likewise). A plane that
+  comes in between two walls that stand back (`MODEL-017`) ends on the one of the
+  two that starts lower, also where a wall of the line that starts lower still
+  stands beyond them (decided 2026-12-24, math review own-core-93, "to check": since the end at a
+  parting side it had gone on into the house there, 17.7 m² for 0.76 on generated
+  roof 2/21/2575, now 121.254594 m²; seven other mixed roofs have other
+  figures, by up to 1.97 m², no house and no plate). Gate against the roofs before, with the end
   at the wall across of `MODEL-017`: no house and no plate changed; of the
   30,000 mixed roofs 80 did, by up to 21.2 m² (3/22/1421), 8 refused ones are
   built and 8 built ones refused. Of the 76 that can be compared with the roof
@@ -522,6 +528,20 @@ back.)
 
 Open, not decided:
 
+- The roof over a gable's overhang where a recess beside the gable is closed by it
+  and the plane of a wall beyond the recess lies in one line with the one behind
+  the gable: generated roof 3/22/2850, 110.616268 m². The west walls `x = 0` have
+  60 degrees from 3.5 north of the recess `y` in `[3, 4]` and 45 from 3.505 south
+  of it, the gable `y = 4` has 0.5 m of overhang. In the sweep of the eave outline
+  the recess is closed, the flatter plane catches up with the other 7 mm in and
+  goes on over it (`MODEL-008`), but only in the strip `y` in `[3.5, 4]`: inside
+  the walls the roof is that of the walls, where the two never meet. So the strip
+  lies up to 0.73 m under the roof behind the gable that it should continue, and
+  1.26 m over the plane of the recess's own back wall. With the south eave at 3.5
+  or lower the strip is the plane behind the gable, 113.469685 m². The roof before
+  the recess was closed had a jump on that gable line too; 124 of the 5,000 roofs
+  of that seed have one of more than 1 cm somewhere on a gable line, right or
+  wrong, 126 before (math review own-core-93).
 - Generated roof 3/23/4321, right as drawn with 89.35925 m² and refused since
   eaves within `DRAWN_EPS` are level. Its north walls `x` in `[5, 5.5]` and
   `[5.5, 6]` have 45 degrees from 2.997 and 30 from 3.0. As drawn the 30 degree
@@ -802,6 +822,7 @@ first may change with a millimetre. The port keeps both.
 - Kind: metamorphic
 - Source: first principles (a roof is a rigid body); Segura et al., "A Survey on Metamorphic Testing"; orchestrator decision 2026-12-19 (scaling holds when no drawn difference crosses a tolerance)
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_between_two_stretches_of_one_wall_ends_on_it_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_between_two_standing_walls_ends_on_the_one_beside_it_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_lower_eave_goes_on_under_the_overhang_beside_a_closed_recess_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::general_outlines_with_hips_only`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::general_outlines_with_gables_and_breaks`

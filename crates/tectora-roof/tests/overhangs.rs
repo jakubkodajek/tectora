@@ -8013,6 +8013,64 @@ fn a_plane_past_another_walls_line_is_not_carried_on_in_any_pose() {
     );
 }
 
+/// MODEL-017, MODEL-008: a plane that comes in between two walls that stand back
+/// ends on them also where the one of the line whose plane starts lowest stands
+/// farther off, beyond one of the two (generated roof 2/21/2575). All at 45
+/// degrees: in the north side `y = 8` of a house, whose south eave is at 3, stand
+/// from the west a wall with an eave at 4.5, a bay 0.5 m deep with an eave at 3, a
+/// wall with an eave at 4, one with 3.5, the three with 1 m of overhang, and a bay
+/// 0.25 m deep at 3.
+///
+/// By hand: the first bay's plane is at 3.5 on `y = 8`, where the walls stand up to
+/// 5.5, 5 and 4.5. The lowest of them is not beside the bay, so the face behind the
+/// bay is that of the wall beside it that starts lower: over `(5.5, 6)` at
+/// `4 + 3 = 7`, as over `(8, 6)`. The bay's plane would be at 5.5 there. Over
+/// `(5.5, 8.2)` it is, `3 + 0.3`. The area is the eave outline's plan over cos 45:
+/// 12 x 8, the bays' 3 x 0.5 and 1 x 0.25, and 4 x 1, 2 x 1 and 2 x 1 of overhang,
+/// `105.75 √2`.
+#[test]
+fn a_plane_between_two_standing_walls_ends_on_the_one_beside_it_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (12.0, 0.0),
+        (12.0, 8.25),
+        (11.0, 8.25),
+        (11.0, 8.0),
+        (9.0, 8.0),
+        (7.0, 8.0),
+        (7.0, 8.5),
+        (4.0, 8.5),
+        (4.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let defs = [
+        (eave(45.0, 3.0), 0.0),
+        (gable(), 0.0),
+        (eave(45.0, 3.0), 0.0),
+        (gable(), 0.0),
+        (eave(45.0, 3.5), 1.0),
+        (eave(45.0, 4.0), 1.0),
+        (gable(), 0.0),
+        (eave(45.0, 3.0), 0.0),
+        (gable(), 0.0),
+        (eave(45.0, 4.5), 1.0),
+        (gable(), 0.0),
+    ];
+    layers_in_every_pose(
+        &pts,
+        &defs,
+        &[
+            ((5.5, 6.0), &[7.0]),
+            ((8.0, 6.0), &[7.0]),
+            ((5.5, 8.2), &[3.3]),
+        ],
+    );
+    for (pose, r, _, _) in every_pose_of(&pts, &defs) {
+        let area = r.unwrap_or_else(|e| panic!("{pose}: {e:?}")).area();
+        assert!((area - 105.75 * 2f64.sqrt()).abs() < 1e-6, "{pose}: {area}");
+    }
+}
+
 /// MODEL-024: the wall is named over whose overhang the plane of the wall across
 /// from it runs out (math review own-core-93, MATH-006). By hand, all at 30
 /// degrees, `t = tan 30`: a house of 10 x 1 m between gables, 2.5 m of overhang
