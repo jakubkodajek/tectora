@@ -10,7 +10,7 @@ use super::*;
 #[derive(Clone, Copy)]
 struct Side {
     planes: [(Plane, usize); 2],
-    /// Whether the wall's own plane is one of them, longer than `DRAWN_EPS`.
+    /// Whether the wall's own plane is one of them, however short.
     own: bool,
     lo: f64,
     hi: f64,
@@ -174,6 +174,16 @@ pub(super) fn carry_cells(
                 let mut before: Vec<Poly> = Vec::new();
                 if !end.over.contains(&o) {
                     before.extend(base.iter().map(|x| end.before(x)));
+                    // A run of planes that goes on past both ends is there
+                    // once in front of the wall.
+                    for (_, _, there) in
+                        (in_front.iter()).filter(|x| x.0 == i && one_as_drawn(&x.1, &band.plane))
+                    {
+                        for t in there {
+                            crate::work::tick(before.len());
+                            before = before.iter().flat_map(|x| cut_out(x, t)).collect();
+                        }
+                    }
                     before.retain(|x| area(x) > POINT_EPS_SQ);
                 }
                 let mut base: Vec<Poly> = base.iter().map(|x| end.beyond(x)).collect();
@@ -376,9 +386,9 @@ fn side_on_line(f: &Frame, t: &Poly) -> Option<(V2, V2)> {
 }
 
 /// The stretches of the wall line that reach past `end` just inside which the
-/// walls' roof `below` has one of the planes over the band, each longer than
-/// `DRAWN_EPS`, with those adjoining them there whose plane goes on from the
-/// band's in a hip: what stands behind the band carried there, and so how
+/// walls' roof `below` has one of the planes over the band, however short (what
+/// is left out is roof that is missing), with those adjoining them there whose
+/// plane goes on from the band's in a hip: what stands behind the band carried there, and so how
 /// wide it is (`MODEL-017`). Up to the next wall on that line, whose overhang
 /// is its own.
 fn stretches(end: &End<'_>, w: &Roof, below: &[(Plane, Poly, f64, usize)]) -> Vec<Stretch> {
@@ -400,7 +410,7 @@ fn stretches(end: &End<'_>, w: &Roof, below: &[(Plane, Poly, f64, usize)]) -> Ve
             let (lo, hi) = (a.min(b).max(-f.len), a.max(b).min(next));
             (hi > lo).then_some(Side {
                 planes: [(plane, label); 2],
-                own: hi - lo > DRAWN_EPS
+                own: hi - lo > POINT_EPS_X16
                     && end.bs[end.i].iter().any(|b| one_as_drawn(&plane, &b.plane)),
                 lo,
                 hi,
@@ -424,12 +434,12 @@ fn stretches(end: &End<'_>, w: &Roof, below: &[(Plane, Poly, f64, usize)]) -> Ve
             _ => faces.push(x),
         }
     }
-    faces.retain(|x| x.hi - x.lo > DRAWN_EPS);
+    faces.retain(|x| x.hi - x.lo > POINT_EPS_X16);
     let mut out: Vec<Stretch> = Vec::new();
     // Along the wall itself only from the wall's own plane: a wall whose
     // plane the roof reaches nowhere has no overhang to go on.
     let starts =
-        |x: &Side| end.of_band(&x.planes[0].0) && (x.own || x.hi - x.lo.max(0.0) > DRAWN_EPS);
+        |x: &Side| end.of_band(&x.planes[0].0) && (x.own || x.hi - x.lo.max(0.0) > POINT_EPS_X16);
     for k in (0..faces.len()).filter(|&k| starts(&faces[k])) {
         // A stretch the one before it goes on to is part of it.
         if out.last().is_some_and(|x| x.hi > faces[k].lo + POINT_EPS) {
@@ -442,7 +452,7 @@ fn stretches(end: &End<'_>, w: &Roof, below: &[(Plane, Poly, f64, usize)]) -> Ve
             valley: false,
         };
         let mut j = k;
-        while j > 0 && faces[j].lo > 0.0 && go_on(end, w, below, &faces, (j, j - 1), &mut run) {
+        while j > 0 && go_on(end, w, below, &faces, (j, j - 1), &mut run) {
             j -= 1;
         }
         let mut j = k;
@@ -450,7 +460,7 @@ fn stretches(end: &End<'_>, w: &Roof, below: &[(Plane, Poly, f64, usize)]) -> Ve
             j += 1;
         }
         // One that ends before the wall does is the wall's Front's.
-        if run.hi > DRAWN_EPS || run.valley {
+        if run.hi > POINT_EPS_X16 || run.valley {
             out.push(run);
         }
     }

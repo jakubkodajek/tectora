@@ -507,7 +507,7 @@ impl State {
         // wall of it has (MODEL-008, MODEL-012).
         let before: Vec<f64> = alike
             .iter()
-            .map(|&t| self.edge(l[t].e).profile.slope_before(z))
+            .map(|&t| self.edge(l[t].e).slope_to(z))
             .collect();
         // A wall that was upright before moved with the plane only if
         // every wall of it did; one that was sloping, if a sloping wall
@@ -532,7 +532,7 @@ impl State {
             }
             let winner = l[nearest(k)].e;
             let e = self.edge(x);
-            let (sx, bx) = (e.profile.slope_after(z), e.profile.slope_before(z));
+            let (sx, bx) = (e.profile.slope_after(z), e.slope_to(z));
             // Only a plane that has caught up with the other, or been
             // caught up with: walls that part from one line, and a face
             // that is still upright, keep a step (MODEL-008).
@@ -588,6 +588,7 @@ impl State {
                     point: false,
                     stands: false,
                     over: 0.0,
+                    came: 0.0,
                 });
                 out.push(Node {
                     p: q,

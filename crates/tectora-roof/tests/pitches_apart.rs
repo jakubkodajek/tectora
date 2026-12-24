@@ -1,0 +1,1106 @@
+//! Walls of two pitches at an inside corner or in line (`MODEL-008`,
+//! `MODEL-017`): which of two planes goes on is asked on the wall line, at the
+//! heights the walls end at, not on the eave line. Generated houses with the
+//! figures by hand from the drawn walls.
+mod common;
+
+use common::*;
+use tectora_roof::testing::{Path, roof_with};
+use tectora_roof::{Knot, LineKind, Profile, V2, Wall};
+
+/// Walls as `x, y, eave height, pitch, overhang` of their first corner; a
+/// pitch of 90 is a gable.
+fn house(rows: &[(f64, f64, f64, f64, f64)]) -> Vec<Wall> {
+    let pts: Vec<_> = rows.iter().map(|r| (r.0, r.1)).collect();
+    let defs: Vec<_> = rows
+        .iter()
+        .map(|r| match r.3 {
+            90.0 => (gable(), r.4),
+            pitch => (eave(pitch, r.2), r.4),
+        })
+        .collect();
+    walls(&pts, &defs)
+}
+
+/// The mirror image of `drawn`.
+fn mirrored(drawn: &[Wall]) -> Vec<Wall> {
+    let one = |w: &Wall| {
+        let mut x = w.clone();
+        (x.a, x.b) = (V2::new(-w.b.x, w.b.y), V2::new(-w.a.x, w.a.y));
+        x
+    };
+    drawn.iter().rev().map(one).collect()
+}
+
+/// Asserts that the definition decides the roof and that `roof` has its area
+/// and plan roofed twice by hand, from every start, turned and mirrored.
+fn covers(name: &str, drawn: &[Wall], area: f64, twice: f64) {
+    assert!(
+        roof_with(drawn, Path::Direct).is_ok(),
+        "{name}: not decided"
+    );
+    has_figures(name, drawn, area, twice);
+}
+
+/// Asserts that `roof` has the area and the plan roofed twice by hand, from
+/// every start, turned and mirrored.
+fn has_figures(name: &str, drawn: &[Wall], area: f64, twice: f64) {
+    let mut poses: Vec<Vec<Wall>> = (0..drawn.len())
+        .map(|k| {
+            let mut w = drawn.to_vec();
+            w.rotate_left(k);
+            w
+        })
+        .collect();
+    for deg in [37.0f64, 90.0, 200.0] {
+        let (s, c) = deg.to_radians().sin_cos();
+        let at = |p: V2| V2::new(c * p.x - s * p.y + 3.7, s * p.x + c * p.y - 2.1);
+        let turned = |w: &Wall| {
+            let mut x = w.clone();
+            (x.a, x.b) = (at(w.a), at(w.b));
+            x
+        };
+        poses.push(drawn.iter().map(turned).collect());
+    }
+    poses.push(mirrored(drawn));
+    for (k, w) in poses.iter().enumerate() {
+        let r = tectora_roof::roof(w).unwrap_or_else(|e| panic!("{name}, pose {k}: {e:?}"));
+        for (what, got, want) in [
+            ("area", r.area(), area),
+            ("twice", r.under_overhangs, twice),
+        ] {
+            assert!(
+                (got - want).abs() <= 1e-6,
+                "{name}, pose {k}: {what} {got:.6}, by hand {want:.6}"
+            );
+        }
+    }
+}
+
+/// The plan area inside the corners `p`.
+fn plan(p: &[(f64, f64)]) -> f64 {
+    let n = p.len();
+    let twice: f64 = (0..n)
+        .map(|i| p[i].0 * p[(i + 1) % n].1 - p[(i + 1) % n].0 * p[i].1)
+        .sum();
+    twice.abs() / 2.0
+}
+
+fn tan(deg: f64) -> f64 {
+    deg.to_radians().tan()
+}
+
+fn cos(deg: f64) -> f64 {
+    deg.to_radians().cos()
+}
+
+/// House 10642: 22 degrees from 3.15, a wing of 15 degrees from 2 in the
+/// north east, overhangs 0.95. The body's north plane stands behind its wall
+/// line `y = 6.4` as far as `x = 17.35`, so its band goes on over the whole
+/// wing, `0.95 x 8.6` with the overhang in the east.
+#[test]
+fn a_band_goes_on_over_a_wing_of_another_pitch_as_far_as_its_plane_stands_behind_it() {
+    let rows = [
+        (0.0, 0.0, 3.15, 22.0, 0.95),
+        (17.35, 0.0, 3.15, 22.0, 0.95),
+        (17.35, 6.4, 2.0, 15.0, 0.95),
+        (17.35, 10.25, 2.0, 15.0, 0.95),
+        (9.7, 10.25, 2.0, 15.0, 0.95),
+        (9.7, 6.4, 3.15, 22.0, 0.95),
+        (6.3, 6.4, 3.15, 22.0, 0.95),
+        (6.3, 10.25, 3.15, 22.0, 0.95),
+        (0.0, 10.25, 3.15, 22.0, 0.95),
+        (0.0, 6.4, 3.15, 22.0, 0.95),
+    ];
+    let twice = 0.95 * 8.6;
+    let once = 19.25 * 8.3 + 8.2 * 3.85 + 9.55 * 3.85;
+    let wing = 9.55 * 4.8;
+    let area = (once - wing + twice) / cos(22.0) + wing / cos(15.0);
+    assert!((area - 252.855913).abs() < 1e-6, "{area}");
+    covers("house 10642", &house(&rows), area, twice);
+}
+
+/// House 10121: 29 degrees from 4.15 with gables in the west and east, a bay
+/// `[2.15, 8.05]` of 22 degrees from 3.45 in front of the south side. The two
+/// south walls beside the bay have overhangs of 0.6 and 0.9; both bands go on
+/// over the bay to the step between their planes on `x = 7.3`.
+#[test]
+fn two_bands_go_on_over_a_bay_of_another_pitch_to_the_step_between_them() {
+    let rows = [
+        (0.0, 0.0, 4.15, 29.0, 0.6),
+        (2.15, 0.0, 3.45, 22.0, 0.6),
+        (2.15, -0.75, 3.45, 22.0, 0.6),
+        (8.05, -0.75, 3.45, 22.0, 0.6),
+        (8.05, 0.0, 4.15, 29.0, 0.9),
+        (15.15, 0.0, 0.0, 90.0, 0.8),
+        (15.15, 9.45, 4.15, 29.0, 0.6),
+        (0.0, 9.45, 0.0, 90.0, 0.6),
+    ];
+    let twice = 0.6 * 5.75 + 0.9 * 1.35;
+    let area = (7.9 * 10.65 + 8.65 * 10.95) / cos(29.0) + 7.1 * 1.35 / cos(22.0);
+    assert!((area - 214.829489).abs() < 1e-6, "{area}");
+    covers("house 10121", &house(&rows), area, twice);
+}
+
+/// House 6248: 19 degrees from 2.85, a bay of 15 degrees from 3.85 with its
+/// sides on `x = 0.75` and `x = 2.1`, overhangs 0.45. The bay's roof stands
+/// 1.2 deep over the body's on its wall lines and ends there at a step, its
+/// shed top 1.35 long.
+#[test]
+fn a_higher_bay_of_another_pitch_ends_at_a_step_over_the_house() {
+    let mut rows = vec![
+        (0.0, 0.0),
+        (13.85, 0.0),
+        (13.85, 7.05),
+        (11.65, 7.05),
+        (11.65, 15.35),
+        (3.75, 15.35),
+        (3.75, 7.05),
+        (2.1, 7.05),
+        (2.1, 10.05),
+        (0.75, 10.05),
+        (0.75, 7.05),
+        (0.0, 7.05),
+    ]
+    .into_iter()
+    .map(|(x, y)| (x, y, 2.85, 19.0, 0.45))
+    .collect::<Vec<_>>();
+    for r in &mut rows[7..10] {
+        (r.2, r.3) = (3.85, 15.0);
+    }
+    let once = 14.75 * 7.95 + 8.8 * 8.3;
+    let area = (once - 1.35 * 1.2) / cos(19.0) + 2.25 * 4.2 / cos(15.0);
+    assert!((area - 209.337874).abs() < 1e-6, "{area}");
+    covers("house 6248", &house(&rows), area, 1.08);
+}
+
+/// House 15278: 32 degrees from 4.75 with gables of overhang 0.1, a bay of 46
+/// degrees from 4.2 in front of the north side `y = 9.1`, overhangs 0.7. The
+/// bay's ridge `x = 1.475` meets the house's north plane at `yr`; its sides pass the house's eave line `y = 9.8` `dx` in from their own
+/// and are level with its plane `dw` in on the wall line.
+#[test]
+fn a_steeper_bay_ends_at_its_ridge_on_the_houses_plane() {
+    let rows = [
+        (0.0, 0.0, 4.75, 32.0, 0.7),
+        (16.15, 0.0, 4.75, 32.0, 0.7),
+        (16.15, 9.1, 4.75, 32.0, 0.7),
+        (13.2, 9.1, 4.75, 32.0, 0.7),
+        (13.2, 18.25, 0.0, 90.0, 0.1),
+        (3.35, 18.25, 4.75, 32.0, 0.7),
+        (3.35, 9.1, 4.75, 32.0, 0.7),
+        (2.1, 9.1, 4.2, 46.0, 0.7),
+        (2.1, 9.8, 4.2, 46.0, 0.7),
+        (0.85, 9.8, 4.2, 46.0, 0.7),
+        (0.85, 9.1, 4.75, 32.0, 0.7),
+        (0.0, 9.1, 0.0, 90.0, 0.1),
+    ];
+    let (t, u) = (tan(32.0), tan(46.0));
+    let main = 16.95 * 10.5 + 11.25 * 8.55;
+    let ridge = 4.2 + (2.8 - 1.475) * u;
+    let yr = 9.8 - (ridge - 4.75) / t;
+    let dx = 0.55 / u;
+    let hole = (2.65 - 2.0 * dx) * (9.8 - yr) / 2.0;
+    let dw = (4.75 + 0.7 * t - 4.2) / u;
+    let bay = 2.65 * 1.4 + (2.65 - 2.0 * dw) * (9.1 - yr) / 2.0;
+    let area = (main - hole) / cos(32.0) + bay / cos(46.0);
+    // The bay goes on under the house's band, 0.7 deep, and under the overhang
+    // of the wing beside it, 0.15 wide.
+    let twice = 0.7 * (dx + dw) + 0.7 * 0.15;
+    assert!((area - 327.724894).abs() < 1e-6, "{area}");
+    covers("house 15278", &house(&rows), area, twice);
+}
+
+/// House 15099: 52 degrees from 5.55, a lower building of 55 degrees from 4.45
+/// in the north east, overhangs 0.8. The lower south plane runs in under the
+/// overhangs of the house's east side and of its bay `[13.9, 16.85] x [0.65,
+/// 2.45]` to their walls, the lower west plane under the house's north side.
+#[test]
+fn a_lower_building_of_another_pitch_runs_in_under_the_higher_overhangs() {
+    let (e, p, l, q) = (5.55, 52.0, 4.45, 55.0);
+    let rows = [
+        (0.0, 0.0, e, p, 0.8),
+        (13.9, 0.0, e, p, 0.8),
+        (13.9, 0.65, e, p, 0.8),
+        (16.85, 0.65, e, p, 0.8),
+        (16.85, 2.45, e, p, 0.8),
+        (13.9, 2.45, e, p, 0.8),
+        (13.9, 3.15, l, q, 0.8),
+        (17.25, 3.15, l, q, 0.8),
+        (17.25, 12.25, l, q, 0.8),
+        (11.1, 12.25, l, q, 0.8),
+        (11.1, 9.1, e, p, 0.8),
+        (0.0, 9.1, e, p, 0.8),
+    ];
+    let (t, u) = (tan(p), tan(q));
+    let once = 15.5 * 10.7 + 2.95 * 3.4 + 7.75 * 3.15 + 3.35 * 6.65 + 0.4 * 0.9;
+    // The west plane, from its eave line `x = 10.3` to where the band of `y =
+    // 9.1` is level with it, `1.1 / u` at the eave line of the band and
+    // `(1.1 + 0.8 t) / u` at the wall.
+    let west = 0.8 * (1.1 + 0.4 * t) / u;
+    // The south plane `4.45 + (y - 2.35) u` under the bay's north band as far
+    // as `yb`, and west of `x = 14.7` under the east band as far as that is
+    // over it, 13.9 at `ye`; beyond the hip with the lower east plane that one
+    // under the bay's north band up to its eave line `y = 3.25`.
+    let yb = (1.1 + 3.25 * t + 2.35 * u) / (t + u);
+    let ye = 2.35 + (1.1 + 0.8 * t) / u;
+    let level = ((yb - 2.35) * u - 1.1) / t;
+    let hip = 18.05 - (yb - 2.35);
+    let end = 18.05 - 1.1 / u;
+    let south = 3.75 * (yb - 2.45)
+        + 0.8 * 0.1
+        + (ye - yb) * (0.8 - level) / 2.0
+        + (3.25 - yb) * (17.65 - (hip + end) / 2.0);
+    let twice = west + south;
+    // What lies at 55 degrees: south, east, north and west plane.
+    let yv = (1.1 + 9.9 * t + 2.35 * u) / (t + u);
+    let r = 14.175;
+    let yn = 9.9 - ((r - 10.3) * u - 1.1) / t;
+    let xn = 10.3 + (1.1 + 0.8 * t) / u;
+    let xr = 18.05 - (yv - 2.35);
+    let steep = plan(&[
+        (18.05, 2.35),
+        (xr, yv),
+        (4.8 + yv, yv),
+        (13.9, ye),
+        (13.9, 2.45),
+        (16.85, 2.45),
+        (16.85, 2.35),
+    ]) + plan(&[(18.05, 13.05), (r, 9.175), (r, yn), (xr, yv), (18.05, 2.35)])
+        + plan(&[(10.3, 13.05), (r, 9.175), (18.05, 13.05)])
+        + plan(&[(10.3, 9.1), (xn, 9.1), (r, yn), (r, 9.175), (10.3, 13.05)]);
+    let area = (once + twice - steep) / cos(p) + steep / cos(q);
+    assert!((area - 376.236802).abs() < 1e-6, "{area} {twice}");
+    covers("house 15099", &house(&rows), area, twice);
+}
+
+/// House 3242: 36 degrees from 4.7 with a gable in the west, a wing of 22
+/// degrees from 3.65 in the east, overhangs 0.5. The house's south and east
+/// planes and the wing's planes, `x1(z)` where the east one is at `z`.
+#[test]
+fn a_flatter_wing_runs_in_behind_the_wall_line_of_the_steeper_house() {
+    let rows = [
+        (0.0, 0.0, 4.7, 36.0, 0.5),
+        (10.3, 0.0, 4.7, 36.0, 0.5),
+        (10.3, 0.65, 3.65, 22.0, 0.5),
+        (15.35, 0.65, 3.65, 22.0, 0.5),
+        (15.35, 8.3, 3.65, 22.0, 0.5),
+        (5.0, 8.3, 3.65, 22.0, 0.5),
+        (5.0, 8.0, 4.7, 36.0, 0.5),
+        (0.0, 8.0, 0.0, 90.0, 0.5),
+    ];
+    let (t, u) = (tan(36.0), tan(22.0));
+    let y0 = (3.65 - 4.7 + 8.8 * u - 0.5 * t) / (t + u);
+    let r = (8.8 + 0.15) / 2.0;
+    let x1 = |z: f64| 10.8 - (z - 4.7) / t;
+    let (xa, xb) = (x1(4.7 + (y0 + 0.5) * t), x1(3.65 + (8.8 - r) * u));
+    let yb = 0.15 + (4.7 - 3.65) / u;
+    let yv = 0.15 + (4.7 + 0.5 * t - 3.65) / u;
+    let south = plan(&[(-0.5, -0.5), (10.8, -0.5), (xa, y0), (-0.5, y0)]) + 5.8 * (4.0 - y0);
+    let east = plan(&[(10.8, -0.5), (xa, y0), (xb, r), (10.8, yb)]);
+    let wing = plan(&[
+        (10.3, 0.15),
+        (15.85, 0.15),
+        (15.85, 8.8),
+        (4.5, 8.8),
+        (4.5, 8.0),
+        (5.3, 8.0),
+        (5.3, y0),
+        (xa, y0),
+        (xb, r),
+        (10.3, yv),
+    ]);
+    let once = 11.3 * 9.0 + 5.05 * 8.65 + 6.3 * 0.3;
+    let steep = south + east + 5.8 * 4.5;
+    let area = steep / cos(36.0) + wing / cos(22.0);
+    assert!((area - 171.763242).abs() < 1e-6, "{area}");
+    covers("house 3242", &house(&rows), area, steep + wing - once);
+}
+
+/// House 11150: 38 degrees from 3.1 with a gable in the east, a gabled bay of
+/// 50 degrees from 2.6 through the west side, 0.3 in front of it. Both of the
+/// bay's planes end on the house's north plane, at `yb` and `yr`.
+#[test]
+fn a_steeper_bay_under_the_eave_beside_it_is_built_from_the_definition() {
+    let rows = [
+        (0.0, 0.0, 3.1, 38.0, 0.55),
+        (11.55, 0.0, 0.0, 90.0, 0.15),
+        (11.55, 8.8, 3.1, 38.0, 0.55),
+        (0.0, 8.8, 3.1, 38.0, 0.55),
+        (0.0, 8.25, 2.6, 50.0, 0.55),
+        (-0.3, 8.25, 0.0, 90.0, 0.15),
+        (-0.3, 3.35, 2.6, 50.0, 0.55),
+        (0.0, 3.35, 3.1, 38.0, 0.55),
+    ];
+    let (t, u) = (tan(38.0), tan(50.0));
+    let yb = (2.6 + 8.8 * u - 3.1 - 9.35 * t) / (u - t);
+    let yr = (3.1 + 9.35 * t - 2.6 + 2.8 * u) / (t + u);
+    // Where the west plane is as high as the north plane at `y`, and where the
+    // bay's two planes are as high as the west plane at `x`.
+    let xw = |y: f64| -0.55 + (9.35 - y);
+    let up = |x: f64| (3.1 + (x + 0.55) * t - 2.6) / u;
+    let bay = plan(&[
+        (-0.45, 8.8),
+        (-0.45, yb),
+        (xw(yb), yb),
+        (0.0, 8.8 - up(0.0)),
+        (0.0, 8.8),
+    ]) + plan(&[
+        (-0.45, 2.8),
+        (-0.45, yr),
+        (xw(yr), yr),
+        (0.0, 2.8 + up(0.0)),
+        (0.0, 2.8),
+    ]);
+    let west = plan(&[
+        (-0.55, -0.55),
+        (4.4, 4.4),
+        (xw(yr), yr),
+        (-0.45, 2.8 + up(-0.45)),
+        (-0.45, 3.35),
+        (-0.55, 3.35),
+    ]) + plan(&[
+        (-0.55, 9.35),
+        (xw(yb), yb),
+        (-0.45, 8.8 - up(-0.45)),
+        (-0.45, 8.25),
+        (-0.55, 8.25),
+    ]);
+    let south = plan(&[(-0.55, -0.55), (4.4, 4.4), (11.7, 4.4), (11.7, -0.55)]);
+    let north = plan(&[
+        (-0.55, 9.35),
+        (xw(yb), yb),
+        (-0.45, yb),
+        (-0.45, yr),
+        (xw(yr), yr),
+        (4.4, 4.4),
+        (11.7, 4.4),
+        (11.7, 9.35),
+    ]);
+    let area = bay / cos(50.0) + (west + south + north) / cos(38.0);
+    let twice = bay + west + south + north - (12.25 * 9.9 - 0.1 * 4.9);
+    assert!((area - 156.076787).abs() < 1e-6, "{area}");
+    covers("house 11150", &house(&rows), area, twice);
+}
+
+/// Mixed roof 2/22/4360, 45 degrees but for three walls: on `x = 3` a level
+/// top 0.2 m long ends at the foot of an upright cheek. It is named by the
+/// cheek (`MODEL-017`) on both hands of the plan, whichever of the line's two
+/// walls comes first.
+#[test]
+fn a_level_top_at_a_cheeks_foot_is_named_alike_on_both_hands() {
+    let drawn = house(&[
+        (0.0, 0.0, 4.0, 45.0, 1.5),
+        (2.0, 0.0, 3.0, 45.0, 0.3),
+        (2.0, -1.0, 3.5, 45.0, 0.0),
+        (3.0, -1.0, 4.0, 45.0, 0.5),
+        (3.0, 0.0, 3.5, 45.0, 2.5),
+        (4.0, 0.0, 4.0, 45.0, 0.0),
+        (6.0, 0.0, 3.5, 60.0, 0.8),
+        (6.0, 1.0, 3.0, 30.0, 0.8),
+        (6.0, 8.0, 3.5, 45.0, 2.5),
+        (0.0, 8.0, 4.0, 60.0, 0.0),
+    ]);
+    let lengths = |walls: &[Wall], verges: [&str; 2]| {
+        let mut out = std::collections::BTreeMap::new();
+        for l in &tectora_roof::roof(walls).unwrap().lines {
+            let kind = match format!("{:?}", l.kind).as_str() {
+                "VergeLeft" => verges[0].to_string(),
+                "VergeRight" => verges[1].to_string(),
+                k => k.to_string(),
+            };
+            *out.entry(kind).or_insert(0.0) += l.length();
+        }
+        out
+    };
+    let a = lengths(&drawn, ["VergeLeft", "VergeRight"]);
+    let b = lengths(&mirrored(&drawn), ["VergeRight", "VergeLeft"]);
+    assert!(a.keys().eq(b.keys()), "{a:?} {b:?}");
+    for (kind, l) in &a {
+        assert!((l - b[kind]).abs() <= 1e-6, "{kind}: {l:.6} {:.6}", b[kind]);
+    }
+}
+
+/// A wall of a generated roof as `x, y, overhang` of its first corner and its
+/// eave and pitch, with a second pitch from the height it starts at.
+fn mixed(rows: &[(f64, f64, f64, &[(f64, f64)])]) -> Vec<Wall> {
+    let pts: Vec<_> = rows.iter().map(|r| (r.0, r.1)).collect();
+    let defs: Vec<_> = rows
+        .iter()
+        .map(|r| {
+            let knot = |&(z, pitch): &(f64, f64)| Knot {
+                z,
+                slope: 1.0 / tan(pitch),
+            };
+            let knots = r.3.iter().map(knot).collect();
+            (Profile::new(knots).unwrap(), r.2)
+        })
+        .collect();
+    walls(&pts, &defs)
+}
+
+/// The plane of a wall `z = c + x gx + y gy`, and its pitch.
+#[derive(Clone, Copy)]
+struct Pl(f64, f64, f64, f64);
+
+/// The plane of `pitch` that is at `z` on the line `at` and rises to the
+/// `north`, `south`, `east` or `west`.
+fn north(z: f64, pitch: f64, at: f64) -> Pl {
+    Pl(z - at * tan(pitch), 0.0, tan(pitch), pitch)
+}
+fn south(z: f64, pitch: f64, at: f64) -> Pl {
+    Pl(z + at * tan(pitch), 0.0, -tan(pitch), pitch)
+}
+fn east(z: f64, pitch: f64, at: f64) -> Pl {
+    Pl(z - at * tan(pitch), tan(pitch), 0.0, pitch)
+}
+fn west(z: f64, pitch: f64, at: f64) -> Pl {
+    Pl(z + at * tan(pitch), -tan(pitch), 0.0, pitch)
+}
+
+/// A line in plan, `a x + b y = c`: where two planes are level, or square to
+/// an axis.
+type InPlan = (f64, f64, f64);
+fn level(p: Pl, q: Pl) -> InPlan {
+    (p.1 - q.1, p.2 - q.2, q.0 - p.0)
+}
+fn x_at(x: f64) -> InPlan {
+    (1.0, 0.0, x)
+}
+fn y_at(y: f64) -> InPlan {
+    (0.0, 1.0, y)
+}
+
+/// Where two lines in plan cross.
+fn cross(l: InPlan, m: InPlan) -> (f64, f64) {
+    let d = l.0 * m.1 - l.1 * m.0;
+    ((l.2 * m.1 - l.1 * m.2) / d, (l.0 * m.2 - l.2 * m.0) / d)
+}
+
+/// The roof's area and the plan roofed twice, from each plane's plan and the
+/// plan of the whole roof.
+fn sum(faces: &[(Pl, Vec<(f64, f64)>)], outline: &[(f64, f64)]) -> (f64, f64) {
+    let area = faces.iter().map(|(p, x)| plan(x) / cos(p.3)).sum();
+    let plans: f64 = faces.iter().map(|(_, x)| plan(x)).sum();
+    (area, plans - plan(outline))
+}
+
+/// Mixed roof 3/23/3468. The bay's east wall `(9.5, 6)-(9.5, 8.25)` (30
+/// degrees from 3.001, overhang 1.5) and the house's east wall
+/// `(10, 1)-(10, 6)` (45 degrees from 3, overhang 1) have their eave lines
+/// on `x = 11`, but stand half a metre apart: neither has caught up with the
+/// other on its wall line (`MODEL-008`), and the house keeps its own planes
+/// behind its 5 m. Asked on the eave lines, the flatter plane of the 2.25 m
+/// took them over, 134.147116 m² of roof. The third wall with that eave line,
+/// `(10, 0)-(10, 1)`, is at `3.504 + tan 30 = 4.081` on the wall line where the
+/// long one is at `3.8 + 0.2 tan 60 = 4.146`: they part at a step on `y = 1`.
+///
+/// The planes are cut where two of them are level, at the pitch breaks and on
+/// two steps: `sx`, where the bay's east plane comes to the height at which
+/// the plane of the short wall `(10, 6)-(9.5, 6)` is over its wall line, and
+/// `x = 5.5`, between the two walls beside the bay. Two overhangs lie over a
+/// lower roof: the short wall's over the bay's east plane, up to its hip with
+/// the house's east plane, whose eave is lower than that one's; and the one
+/// west of the bay over the bay's planes as far as `sx`.
+#[test]
+fn a_plane_does_not_take_over_a_wall_that_only_its_eave_line_is_in_line_with() {
+    let drawn = mixed(&[
+        (0.0, 0.0, 0.5, &[(3.005, 45.0), (4.205, 70.0)]),
+        (10.0, 0.0, 1.0, &[(3.504, 30.0), (4.304, 60.0)]),
+        (10.0, 1.0, 1.0, &[(3.0, 45.0), (3.8, 60.0)]),
+        (10.0, 6.0, 0.5, &[(3.5, 60.0)]),
+        (9.5, 6.0, 1.5, &[(3.001, 30.0)]),
+        (9.5, 8.25, 0.0, &[(3.004, 45.0)]),
+        (6.5, 8.25, 0.3, &[(3.0, 45.0), (3.4, 30.0)]),
+        (6.5, 6.0, 1.5, &[(3.501, 60.0)]),
+        (5.5, 6.0, 1.0, &[(3.006, 60.0)]),
+        (0.0, 6.0, 0.0, &[(3.0, 30.0), (4.2, 70.0)]),
+    ]);
+    // Where the planes from 30 degrees up turn steeper.
+    let (b1, b9) = (11.0 - 0.8 / tan(30.0), 1.2 / tan(30.0));
+    let (p0, p0b) = (north(3.005, 45.0, -0.5), north(4.205, 70.0, 0.7));
+    let (p1, p1b) = (west(3.504, 30.0, 11.0), west(4.304, 60.0, b1));
+    let (p2, p2b) = (west(3.0, 45.0, 11.0), west(3.8, 60.0, 10.2));
+    let p3 = south(3.5, 60.0, 6.5);
+    let p4 = west(3.001, 30.0, 11.0);
+    let p5 = south(3.004, 45.0, 8.25);
+    let (p6, p6b) = (east(3.0, 45.0, 6.2), east(3.4, 30.0, 6.6));
+    let p7 = south(3.501, 60.0, 7.5);
+    let p8 = south(3.006, 60.0, 7.0);
+    let (p9, p9b) = (east(3.0, 30.0, 0.0), east(4.2, 70.0, b9));
+    let sx = cross(level(p3, p4), y_at(6.0)).0;
+    let up = |p, q, r| cross(level(p, q), level(p, r));
+    let on = |p, q, x| cross(level(p, q), x_at(x));
+    let across = |p, q, y| cross(level(p, q), y_at(y));
+    let x24 = across(p2, p4, 6.0).0;
+    let x46 = across(p4, p6b, 6.0).0;
+    let faces = vec![
+        (
+            p0,
+            vec![
+                (11.0, -0.5),
+                on(p0, p1, 11.0),
+                across(p0, p1, 0.7),
+                across(p0, p9b, 0.7),
+                on(p0, p9, b9),
+                across(p0, p9, -0.5),
+            ],
+        ),
+        (
+            p0b,
+            vec![
+                across(p0, p1, 0.7),
+                on(p0b, p1, b1),
+                across(p0b, p1b, 1.0),
+                across(p0b, p2b, 1.0),
+                up(p0b, p2b, p3),
+                up(p0b, p3, p9b),
+                across(p0, p9b, 0.7),
+            ],
+        ),
+        (
+            p1,
+            vec![
+                (11.0, 1.0),
+                (b1, 1.0),
+                on(p0b, p1, b1),
+                across(p0, p1, 0.7),
+                on(p0, p1, 11.0),
+            ],
+        ),
+        (p1b, vec![(b1, 1.0), across(p0b, p1b, 1.0), on(p0b, p1, b1)]),
+        (
+            p2,
+            vec![
+                (11.0, 1.0),
+                (11.0, 6.0),
+                (x24, 6.0),
+                (x24, 6.5),
+                across(p2, p3, 6.5),
+                on(p2, p3, 10.2),
+                (10.2, 1.0),
+            ],
+        ),
+        (
+            p2b,
+            vec![
+                on(p2, p3, 10.2),
+                up(p0b, p2b, p3),
+                across(p0b, p2b, 1.0),
+                (10.2, 1.0),
+            ],
+        ),
+        (
+            p3,
+            vec![
+                across(p3, p4, 6.5),
+                up(p3, p4, p9b),
+                up(p0b, p3, p9b),
+                up(p0b, p2b, p3),
+                on(p2, p3, 10.2),
+                across(p2, p3, 6.5),
+            ],
+        ),
+        (
+            p4,
+            vec![
+                across(p4, p5, 8.25),
+                on(p4, p5, sx),
+                on(p4, p7, sx),
+                on(p4, p7, 5.5),
+                on(p4, p8, 5.5),
+                up(p4, p8, p9b),
+                up(p3, p4, p9b),
+                (sx, 6.0),
+                (10.0, 6.0),
+                on(p2b, p3, 10.0),
+                on(p2, p3, 10.2),
+                across(p2, p3, 6.5),
+                (x24, 6.5),
+                (x24, 6.0),
+                (11.0, 6.0),
+                (11.0, 8.25),
+            ],
+        ),
+        (
+            p5,
+            vec![
+                across(p5, p6, 8.25),
+                on(p5, p6, 6.6),
+                up(p4, p5, p6b),
+                across(p4, p5, 8.25),
+            ],
+        ),
+        (
+            p6,
+            vec![
+                (6.2, 6.0),
+                (6.6, 6.0),
+                on(p5, p6, 6.6),
+                across(p5, p6, 8.25),
+                (6.2, 8.25),
+            ],
+        ),
+        (
+            p6b,
+            vec![(6.6, 6.0), (x46, 6.0), up(p4, p5, p6b), on(p5, p6, 6.6)],
+        ),
+        (
+            p7,
+            vec![
+                (5.5, 7.5),
+                on(p4, p7, 5.5),
+                on(p4, p7, sx),
+                on(p5, p7, sx),
+                up(p5, p7, p6b),
+                across(p6b, p7, 7.5),
+            ],
+        ),
+        (
+            p8,
+            vec![
+                (5.5, 7.0),
+                on(p4, p8, 5.5),
+                up(p4, p8, p9b),
+                on(p8, p9, b9),
+                across(p8, p9, 7.0),
+            ],
+        ),
+        (
+            p9,
+            vec![
+                (0.0, -0.5),
+                across(p0, p9, -0.5),
+                on(p0, p9, b9),
+                on(p8, p9, b9),
+                across(p8, p9, 7.0),
+                (0.0, 7.0),
+            ],
+        ),
+        (
+            p9b,
+            vec![
+                on(p0, p9, b9),
+                across(p0, p9b, 0.7),
+                up(p0b, p3, p9b),
+                up(p3, p4, p9b),
+                up(p4, p8, p9b),
+                on(p8, p9, b9),
+            ],
+        ),
+    ];
+    let outline = [
+        (0.0, -0.5),
+        (11.0, -0.5),
+        (11.0, 8.25),
+        (6.2, 8.25),
+        (6.2, 7.5),
+        (5.5, 7.5),
+        (5.5, 7.0),
+        (0.0, 7.0),
+    ];
+    let (area, twice) = sum(&faces, &outline);
+    assert!((area - 167.822499).abs() < 1e-6, "{area}");
+    assert!((twice - 3.425939).abs() < 1e-6, "{twice}");
+    covers("mixed roof 3/23/3468", &drawn, area, twice);
+}
+
+/// Mixed roof 2/21/472. On `y = 8` the wall `x > 7` is at `3 + 1.5 tan 30 =
+/// 3.866` on the wall line and the one west of it at `3.5 + 0.5 tan 60 =
+/// 4.366`, on `x = 0` the walls are at 4 and 3.006: both pairs part at an
+/// upright step, on `x = 7` and on `y = 5` (`MODEL-008`), and every plane
+/// ends on the step at the end of its own wall or where it is level with
+/// another. Nothing is roofed twice.
+#[test]
+fn walls_in_line_at_two_heights_part_at_a_step_on_two_sides_of_a_house() {
+    let drawn = mixed(&[
+        (0.0, 0.0, 0.0, &[(3.0, 45.0)]),
+        (10.0, 0.0, 0.01, &[(4.0, 60.0)]),
+        (10.0, 8.0, 1.5, &[(3.0, 30.0)]),
+        (7.0, 8.0, 0.5, &[(3.5, 60.0)]),
+        (0.0, 8.0, 0.0, &[(4.0, 45.0)]),
+        (0.0, 5.0, 0.01, &[(3.0, 30.0)]),
+    ]);
+    let p0 = north(3.0, 45.0, 0.0);
+    let p1 = west(4.0, 60.0, 10.01);
+    let p2 = south(3.0, 30.0, 9.5);
+    let p3 = south(3.5, 60.0, 8.5);
+    let p4 = east(4.0, 45.0, 0.0);
+    let p5 = east(3.0, 30.0, -0.01);
+    let top = cross(level(p0, p1), level(p0, p2));
+    let on = |p, q, x| cross(level(p, q), x_at(x));
+    let faces = vec![
+        (
+            p0,
+            vec![
+                (-0.01, 0.0),
+                (10.01, 0.0),
+                on(p0, p1, 10.01),
+                top,
+                (7.0, top.1),
+                on(p0, p5, 7.0),
+            ],
+        ),
+        (p1, vec![on(p0, p1, 10.01), top, on(p1, p2, 10.01)]),
+        (
+            p2,
+            vec![
+                (7.0, 9.5),
+                (7.0, top.1),
+                top,
+                on(p1, p2, 10.01),
+                (10.01, 9.5),
+            ],
+        ),
+        (
+            p3,
+            vec![
+                (0.0, 8.5),
+                on(p3, p4, 0.0),
+                cross(level(p3, p4), y_at(5.0)),
+                (7.0, 5.0),
+                (7.0, 8.5),
+            ],
+        ),
+        (
+            p4,
+            vec![(0.0, 5.0), cross(level(p3, p4), y_at(5.0)), on(p3, p4, 0.0)],
+        ),
+        (
+            p5,
+            vec![(-0.01, 0.0), on(p0, p5, 7.0), (7.0, 5.0), (-0.01, 5.0)],
+        ),
+    ];
+    let outline = [
+        (-0.01, 0.0),
+        (10.01, 0.0),
+        (10.01, 9.5),
+        (7.0, 9.5),
+        (7.0, 8.5),
+        (0.0, 8.5),
+        (0.0, 5.0),
+        (-0.01, 5.0),
+    ];
+    let (area, twice) = sum(&faces, &outline);
+    assert!((area - 127.288207).abs() < 1e-6, "{area}");
+    assert!(twice.abs() < 1e-9, "{twice}");
+    covers("mixed roof 2/21/472", &drawn, area, 0.0);
+}
+
+/// Mixed roof 3/21/2367. On `y = 8` the wall `x > 6` is at `3.4 + 0.1 tan 60
+/// = 3.573` on the wall line and the one west of it, without an overhang, at
+/// 3.5; on `x = 0` the walls are at `3.006 + 0.3 tan 30 = 3.179` and 3.297.
+/// Both pairs part at an upright step, on `x = 6` and on `y = 6`
+/// (`MODEL-008`). Nothing is roofed twice.
+#[test]
+fn walls_in_line_a_few_centimetres_apart_on_their_line_part_at_a_step() {
+    let drawn = mixed(&[
+        (0.0, 0.0, 1.5, &[(3.005, 45.0)]),
+        (8.0, 0.0, 0.0, &[(3.001, 60.0), (3.401, 70.0)]),
+        (8.0, 8.0, 0.5, &[(3.0, 45.0), (3.4, 60.0)]),
+        (6.0, 8.0, 0.0, &[(3.5, 60.0)]),
+        (0.0, 8.0, 0.3, &[(3.006, 30.0)]),
+        (0.0, 6.0, 0.3, &[(2.997, 45.0)]),
+    ]);
+    let b1 = 8.0 - 0.4 / tan(60.0);
+    let p0 = north(3.005, 45.0, -1.5);
+    let (p1, p1b) = (west(3.001, 60.0, 8.0), west(3.401, 70.0, b1));
+    let (p2, p2b) = (south(3.0, 45.0, 8.5), south(3.4, 60.0, 8.1));
+    let p3 = south(3.5, 60.0, 8.0);
+    let p4 = east(3.006, 30.0, -0.3);
+    let p5 = east(2.997, 45.0, -0.3);
+    let on = |p, q, x| cross(level(p, q), x_at(x));
+    let across = |p, q, y| cross(level(p, q), y_at(y));
+    let top = cross(level(p0, p5), level(p5, p1b));
+    let north_top = cross(level(p4, p1b), level(p4, p2b));
+    let faces = vec![
+        (
+            p0,
+            vec![
+                across(p0, p5, -1.5),
+                across(p0, p1, -1.5),
+                on(p0, p1, b1),
+                top,
+            ],
+        ),
+        (
+            p1,
+            vec![
+                (8.0, -1.5),
+                on(p1, p2, 8.0),
+                across(p1, p2, 8.1),
+                on(p1, p2b, b1),
+                on(p0, p1, b1),
+                across(p0, p1, -1.5),
+            ],
+        ),
+        (
+            p1b,
+            vec![
+                on(p1, p2b, b1),
+                north_top,
+                (north_top.0, 6.0),
+                (top.0, 6.0),
+                top,
+                on(p0, p1, b1),
+            ],
+        ),
+        (
+            p2,
+            vec![
+                (6.0, 8.5),
+                (8.0, 8.5),
+                on(p1, p2, 8.0),
+                across(p1, p2, 8.1),
+                (6.0, 8.1),
+            ],
+        ),
+        (
+            p2b,
+            vec![
+                (6.0, 8.1),
+                on(p2b, p4, 6.0),
+                north_top,
+                on(p1, p2b, b1),
+                across(p1, p2, 8.1),
+            ],
+        ),
+        (p3, vec![(6.0, 8.0), on(p3, p4, 6.0), across(p3, p4, 8.0)]),
+        (
+            p4,
+            vec![
+                (-0.3, 6.0),
+                (north_top.0, 6.0),
+                north_top,
+                on(p2b, p4, 6.0),
+                on(p3, p4, 6.0),
+                across(p3, p4, 8.0),
+                (-0.3, 8.0),
+            ],
+        ),
+        (
+            p5,
+            vec![
+                (-0.3, -1.5),
+                across(p0, p5, -1.5),
+                top,
+                (top.0, 6.0),
+                (-0.3, 6.0),
+            ],
+        ),
+    ];
+    let outline = [
+        (-0.3, -1.5),
+        (8.0, -1.5),
+        (8.0, 8.5),
+        (6.0, 8.5),
+        (6.0, 8.0),
+        (-0.3, 8.0),
+    ];
+    let (area, twice) = sum(&faces, &outline);
+    assert!((area - 131.787453).abs() < 1e-6, "{area}");
+    assert!(twice.abs() < 1e-9, "{twice}");
+    covers("mixed roof 3/21/2367", &drawn, area, 0.0);
+}
+
+/// Mixed roof 3/21/3367, a run of planes behind a wall that reaches past its
+/// end (`MODEL-017`). The wall `(1, 0)-(2, 0)` (45 degrees from 3.5, overhang
+/// 0.8: `4.3 + y`) goes on past its end `x = 2` over the wing south of it.
+/// Behind it stands, from its start to `x = 1.294`, the plane of the west wall
+/// (`3.006 + x`): the two are level on `x = 1.294 + y`, a hip whose foot lies
+/// behind the wall itself. The run of the two planes reaches past the end, so
+/// the west plane goes on in front of the wall too, as the lower of the two,
+/// as far as that hip: a triangle of `0.294 x 0.294 / 2 = 0.0432` m² the
+/// wall's plane had, at a step of up to 0.294 m on the wall line. At one
+/// pitch the area stays, 95.250916 m²; the hip goes on from the wall line by
+/// `0.294 sqrt 3 = 0.5092` to `x = 1`, and the shed top of 0.294 m on the wall
+/// line goes.
+#[test]
+fn a_plane_beside_a_walls_own_goes_on_before_it_where_the_run_passes_its_end() {
+    let drawn = mixed(&[
+        (0.0, 0.0, 0.5, &[(3.006, 45.0)]),
+        (1.0, 0.0, 0.8, &[(3.5, 45.0)]),
+        (2.0, 0.0, 0.5, &[(3.0, 30.0), (4.2, 70.0)]),
+        (2.0, -2.25, 0.0, &[(3.001, 60.0)]),
+        (5.0, -2.25, 0.0, &[(3.0, 45.0)]),
+        (5.0, 0.0, 0.5, &[(3.506, 45.0)]),
+        (6.0, 0.0, 0.5, &[(3.504, 45.0), (3.904, 30.0)]),
+        (6.0, 1.0, 0.5, &[(3.004, 45.0)]),
+        (6.0, 8.0, 0.0, &[(3.497, 45.0)]),
+        (5.0, 8.0, 0.8, &[(3.506, 45.0)]),
+        (0.0, 8.0, 1.0, &[(3.0, 45.0)]),
+        (0.0, 6.0, 0.0, &[(3.006, 45.0)]),
+    ]);
+    let own = north(3.5, 45.0, -0.8);
+    let beside = east(3.006, 45.0, 0.0);
+    // The wing's planes from the west, turning steeper at 4.2, and the east.
+    let b = 1.5 + 1.2 / tan(30.0);
+    let (w1, w2) = (east(3.0, 30.0, 1.5), east(4.2, 70.0, b));
+    let e = west(3.0, 45.0, 5.0);
+    let foot = cross(level(own, beside), x_at(1.0));
+    let top = cross(level(own, beside), level(own, e));
+    assert!((foot.1 + 0.294).abs() < 1e-9 && (top.0 - 2.497).abs() < 1e-9);
+    let face = plan(&[
+        (1.0, -0.8),
+        cross(level(own, w1), y_at(-0.8)),
+        cross(level(own, w1), x_at(b)),
+        cross(level(own, w2), level(own, e)),
+        top,
+        foot,
+    ]) * 2f64.sqrt();
+    assert!((face - 4.301429).abs() < 1e-6, "{face}");
+    covers("mixed roof 3/21/3367", &drawn, 95.250916, 1.618236);
+    for (hand, walls, sign, wall) in [
+        ("drawn", drawn.clone(), 1.0, 1),
+        ("mirrored", mirrored(&drawn), -1.0, 10),
+    ] {
+        let r = tectora_roof::roof(&walls).unwrap();
+        let of_wall = r.faces.iter().filter(|f| f.wall == wall);
+        let got: f64 = of_wall.map(|f| f.area).sum();
+        assert!((got - face).abs() < 1e-6, "{hand}: {got:.6} for {face:.6}");
+        let hip = r.lines.iter().any(|l| {
+            let near = |p: [f64; 3], q: (f64, f64)| {
+                (p[0] - sign * q.0).abs() < 1e-6 && (p[1] - q.1).abs() < 1e-6
+            };
+            l.kind == LineKind::Hip
+                && (near(l.a, foot) && near(l.b, top) || near(l.a, top) && near(l.b, foot))
+        });
+        assert!(hip, "{hand}: no hip from {foot:?} to {top:?}");
+        let shed = r.lines.iter().any(|l| l.kind == LineKind::ShedTop);
+        assert!(!shed, "{hand}: a shed top on the wall line");
+    }
+}
+
+/// Mixed roof 3/21/323, a tie on the wall line (`MODEL-008`). On `y = 0` the
+/// wall `(0, 0)-(1, 0)` has no overhang and starts at 3.506 with 30 degrees,
+/// from 3.906 with 70; the one in line with it comes in over 0.5 m of
+/// overhang from 3.006 with 45 and is at 3.506 there too. The steeper of the
+/// two ends on the line, so of the 45 degree plane the overhang is left and the
+/// other goes on over all 10 m. (A step on `x = 1` instead of the tie would give
+/// 143.204692 m².)
+#[test]
+fn a_plane_that_comes_in_at_the_height_the_next_wall_starts_at_ends_on_the_line() {
+    let drawn = mixed(&[
+        (0.0, 0.0, 0.0, &[(3.506, 30.0), (3.906, 70.0)]),
+        (1.0, 0.0, 0.5, &[(3.006, 45.0)]),
+        (10.0, 0.0, 0.3, &[(3.505, 45.0)]),
+        (10.0, 8.0, 0.5, &[(3.5, 60.0)]),
+        (0.0, 8.0, 1.5, &[(3.5, 30.0)]),
+        (0.0, 6.0, 0.5, &[(2.997, 45.0)]),
+    ]);
+    let b = 0.4 / tan(30.0);
+    let (p0, p0b) = (north(3.506, 30.0, 0.0), north(3.906, 70.0, b));
+    let p1 = north(3.006, 45.0, -0.5);
+    let p2 = west(3.505, 45.0, 10.3);
+    let p3 = south(3.5, 60.0, 8.5);
+    let p4 = east(3.5, 30.0, -1.5);
+    let p5 = east(2.997, 45.0, -0.5);
+    let on = |p, q, x| cross(level(p, q), x_at(x));
+    let across = |p, q, y| cross(level(p, q), y_at(y));
+    let low = cross(level(p0b, p4), level(p0b, p5));
+    let south_top = cross(level(p0b, p4), level(p0b, p2));
+    let north_top = cross(level(p3, p4), level(p3, p2));
+    let faces = vec![
+        (
+            p0,
+            vec![
+                across(p0, p5, 0.0),
+                across(p0, p2, 0.0),
+                across(p0, p2, b),
+                across(p0, p5, b),
+            ],
+        ),
+        (
+            p0b,
+            vec![across(p0, p5, b), across(p0, p2, b), south_top, low],
+        ),
+        (
+            p1,
+            vec![
+                (1.0, -0.5),
+                (10.3, -0.5),
+                on(p1, p2, 10.3),
+                across(p1, p2, 0.0),
+                (1.0, 0.0),
+            ],
+        ),
+        (
+            p2,
+            vec![
+                on(p1, p2, 10.3),
+                on(p2, p3, 10.3),
+                north_top,
+                south_top,
+                across(p0, p2, b),
+                across(p0, p2, 0.0),
+            ],
+        ),
+        (
+            p3,
+            vec![(-1.5, 8.5), north_top, on(p2, p3, 10.3), (10.3, 8.5)],
+        ),
+        (
+            p4,
+            vec![
+                (-1.5, 6.0),
+                (low.0, 6.0),
+                low,
+                south_top,
+                north_top,
+                (-1.5, 8.5),
+            ],
+        ),
+        (
+            p5,
+            vec![
+                (-0.5, 0.0),
+                across(p0, p5, 0.0),
+                across(p0, p5, b),
+                low,
+                (low.0, 6.0),
+                (-0.5, 6.0),
+            ],
+        ),
+    ];
+    let outline = [
+        (-0.5, 0.0),
+        (1.0, 0.0),
+        (1.0, -0.5),
+        (10.3, -0.5),
+        (10.3, 8.5),
+        (-1.5, 8.5),
+        (-1.5, 6.0),
+        (-0.5, 6.0),
+    ];
+    let (area, twice) = sum(&faces, &outline);
+    assert!((area - 150.930823).abs() < 1e-6, "{area}");
+    assert!(twice.abs() < 1e-9, "{twice}");
+    has_figures("mixed roof 3/21/323", &drawn, area, 0.0);
+}
+
+/// Mixed roof 2/22/4859, the same tie with the plane that goes on on the
+/// shorter wall. On `x = 0` the wall `7 < y < 8` starts at 4 with 30
+/// degrees, the one south of it comes in from 3.5 over 0.5 m with 45 and is at
+/// 4 there: it is steeper and ends on the line. Every plane but that of 30
+/// degrees has 45: the triangle of that one, from `x = 0` to the west end of
+/// the ridge, is all that is not `sqrt 2` of its plan. The ridge is where
+/// `3.3 + y = 12.01 - y`. (A step on `y = 7` would give 143.702323 m².)
+#[test]
+fn a_long_plane_that_ends_on_the_line_leaves_the_roof_to_the_short_walls() {
+    let drawn = mixed(&[
+        (0.0, 0.0, 0.3, &[(3.0, 45.0)]),
+        (10.0, 0.0, 0.0, &[(3.5, 45.0)]),
+        (10.0, 2.0, 2.5, &[(3.0, 45.0)]),
+        (10.0, 8.0, 0.01, &[(4.0, 45.0)]),
+        (0.0, 8.0, 0.0, &[(4.0, 30.0)]),
+        (0.0, 7.0, 0.5, &[(3.5, 45.0)]),
+    ]);
+    // Its foot runs from the hip with the south plane, `3.3 + y = 4`, to the
+    // north eave line `y = 8.01`, where the north plane is at 4 too.
+    let ridge = (12.01 + 3.3) / 2.0;
+    let deep = (ridge - 4.0) / tan(30.0);
+    let flat = (8.01 - 0.7) * deep / 2.0;
+    let all = 0.5 * 7.3 + 10.0 * 8.31 + 2.5 * 6.01;
+    let area = (all - flat) * 2f64.sqrt() + flat / cos(30.0);
+    assert!((area - 137.926841).abs() < 1e-6, "{area}");
+    has_figures("mixed roof 2/22/4859", &drawn, area, 0.0);
+}

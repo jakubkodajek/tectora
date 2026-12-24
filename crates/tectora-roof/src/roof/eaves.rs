@@ -40,6 +40,7 @@ pub(super) fn eave_loops(groups: &[Group], stands: &[bool]) -> Result<Vec<Outlin
             point: g.point,
             stands: false,
             over: 0.0,
+            came: 0.0,
         })
         .collect();
     let start: Vec<Node> = (0..m)

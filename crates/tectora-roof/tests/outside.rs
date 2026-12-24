@@ -1211,12 +1211,21 @@ fn a_front_beside_joined_wraps_from_the_definition_is_joined_across_their_hips()
     assert!(n > 10, "points of the front's own plane: {n}");
 }
 
-/// `MODEL-017`, scope: an L whose inside corner has
-/// eaves 0.5 apart but pitches of 30 and 45 degrees is left to the old
-/// construction until it is decided whether `MODEL-008` asks there on the
-/// wall lines or on the eave lines; with one pitch it is built.
+/// `MODEL-017`, scope: an L whose inside corner has eaves 0.5 apart is built
+/// from the definition with one pitch and, since `MODEL-008` is asked on the
+/// wall lines (decided 2026-12-23), also with 30 and 45 degrees there.
+///
+/// By hand: the wing's east plane, `3.5 + (4.5 - x) tan 30`, meets its west
+/// plane `3.5 + x` at `x = t = 4.5 / (1 + √3)`. Its north hip and its valley
+/// with the plane `7.5 - y` both go south by the height they rise, so it is
+/// 3.5 m long all along: a plan of `3.5 (4.5 - t)`. Its overhang lies over
+/// the lower roof between that valley, `0.5 tan 30` further south on the wall
+/// line than on the eave line, where it is on `y = 4`, and the lower eave
+/// `y = 4.5`: `0.5 (0.5 + 0.25 tan 30)` roofed twice. All else has 45
+/// degrees, over the plan `9 x 5 + 5 x 3`: 82.717166 m² of roof.
 #[test]
-fn an_inside_corner_of_two_pitches_is_not_built_from_the_definition() {
+fn an_inside_corner_of_two_pitches_is_built_from_the_definition() {
+    use tectora_roof::testing::{Path, roof_with};
     let scope = |pts: &[(f64, f64)], defs: &[(Profile, f64)]| {
         tectora_roof::testing::outside_pieces(&walls(pts, defs))
             .unwrap()
@@ -1241,7 +1250,18 @@ fn an_inside_corner_of_two_pitches_is_not_built_from_the_definition() {
         ]
     };
     assert!(scope(&l, &defs(45.0)), "one pitch");
-    assert!(!scope(&l, &defs(30.0)), "two pitches");
+    assert!(scope(&l, &defs(30.0)), "two pitches");
+    let t = 4.5 / (1.0 + 3f64.sqrt());
+    let wing = 3.5 * (4.5 - t);
+    let twice = 0.5 * (0.5 + 0.25 * tan(30.0));
+    let area = (60.0 + twice - wing) * 2f64.sqrt() + wing / cos(30.0);
+    assert!((area - 82.717166).abs() < 1e-6, "{area}");
+    let drawn = walls(&l, &defs(30.0));
+    for r in [roof_with(&drawn, Path::Direct), tectora_roof::roof(&drawn)] {
+        let r = r.unwrap();
+        assert!((r.area() - area).abs() < 1e-6, "{}", r.area());
+        assert!((r.under_overhangs - twice).abs() < 1e-6);
+    }
 }
 
 /// A rectangle `[0, 8] x [0, 6]` whose north side is two walls in line,

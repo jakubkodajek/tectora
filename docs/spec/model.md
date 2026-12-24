@@ -309,6 +309,24 @@ differ, there are two cases.
   on 2/21/32, where the plane `4 + y` of a bay's south wall with an
   overhang of 1.5 reaches the house's 60 degree south wall at its eave
   4); the pose check and the five captured sets are unchanged.
+  On the walls' roof (`MODEL-017`), where every wall starts on its wall
+  line, the same is asked there: two walls in line whose planes are at one
+  height on the wall line (within `SURFACE_EPS`) are level on it, and the
+  steeper of the two ends (decided 2026-12-24). This is the case of a plane
+  that comes in over its overhang at the height where another starts: on
+  the house `[0, 10] x [0, 8]` of mixed roof 3/21/323 the wall of 1 m
+  without overhang starts at 3.506 with 30 degrees and the one of 9 m comes
+  in from 3.006 over 0.5 m with 45; the 45 degree plane ends on the line, by
+  hand 150.930823 m². Two planes that both start on the line at one height,
+  with no overhang in front of it, or that come in at one pitch, part at a
+  step, the first case: a shed roof `8 x 5` whose eave wall is two halves
+  of 20 and 35 degrees from 3 has the area `4·(5/cos 20 + 5/cos 35)` and the
+  step between them.
+  So the roof jumps at the tie: with the first wall of 3/21/323 a millimetre
+  lower its plane is ahead of the other from the start, a step stands on
+  `x = 1` and the roof has 143.2 m²; a millimetre higher it catches up with
+  the other 2 mm behind the line and the roof is the tie's. A drawing does
+  not say which is meant.
 
 Walls in line whose planes are one plane in space (the same pitches and,
 within `SURFACE_EPS`, the same height on the wall line) carry one plane:
@@ -401,6 +419,9 @@ to a micrometre), and the result is labelled by the walls as drawn.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::both_sides_of_a_notch_that_come_in_at_one_point_are_one_event_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plate_with_a_notch_whose_sides_come_in_at_one_point_is_one_roof_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::the_wall_drawn_first_does_not_decide_the_roof`
+- Oracle: `crates/tectora-roof/tests/closed_forms.rs::walls_in_line_with_two_pitches_part_at_a_step`
+- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_plane_that_comes_in_at_the_height_the_next_wall_starts_at_ends_on_the_line`
+- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_long_plane_that_ends_on_the_line_leaves_the_roof_to_the_short_walls`
 
 ### MODEL-010 Lines are named by what meets in them
 
@@ -412,9 +433,9 @@ to a micrometre), and the result is labelled by the walls as drawn.
 | valley | two planes meet at a corner pointing inward | `K` |
 | verge, left / right | a plane ends on an upright face, on its left / right seen from outside its eave | `OL` / `OR` |
 | verge, oblique | a verge not square to its plane's eave in plan | `OS` |
-| wall valley | a plane runs along an upright face that rises above it | `WS` |
+| wall valley | a plane runs along an upright face that rises above it; also level, where its top ends at the foot of a cheek (`MODEL-017`) | `WS` |
 | break | a plane changes its pitch, or ends on a parallel plane that goes on (`MODEL-008`) | `c` |
-| shed top | a plane's horizontal top against an upright face | `P` |
+| shed top | a plane's horizontal top against an upright face, but at the foot of a cheek (above) | `P` |
 | gutter | the roofs of two buildings meet in a horizontal line and both rise away from it (`MODEL-018`) | `S` |
 | wall abutment, front / rear | a plane ends level on the wall of another building, at its top / at its bottom, where the water runs to the wall (`MODEL-018`) | `WV` / `WH` |
 
@@ -429,6 +450,12 @@ the centimetre, so two eaves meant parallel can be a centimetre out of it,
 and the ridge between them then rises by millimetres; it is covered as a
 ridge. Only the name follows this; the line's ends, its length and the faces
 are the planes' own.
+
+A plane's edge at the foot of a cheek, the upright step whose top is the eave
+of the higher plane, is a wall valley also where it is level (decided
+2026-12-24: `MODEL-017` names it so; until then a level one was a shed top on
+one hand of the plan and a wall valley on the other, 0.2 m on mixed roof
+2/22/4360). The hand of the plan and the wall drawn first decide no name.
 
 A convex line between two planes whose eave walls do not meet at a corner is a
 ridge also where it slopes, if in plan it runs along both walls: within
@@ -830,7 +857,10 @@ going on over the upright step on the band's wall line (Fable decision
 2026-12-22, review 67). Sideways it lies only in front of the stretches of
 its wall line past the wall's end, up to the next wall on that line, just
 inside which the walls' roof has a plane of the band (its own, or the
-neighbour's that wraps round its other end), each longer than `DRAWN_EPS`:
+neighbour's that wraps round its other end), however short (decided
+2026-12-24: `DRAWN_EPS` levels what is drawn, eaves and walls, not where two
+planes meet; a stretch of 3.5 mm left out was 0.000014 m² on seven bays of
+`tests/bays.rs` with two pitches):
 bounded by the squares to the wall line through the ends of each stretch, or
 by the valley with the lower roof where that comes first; no path along the
 band joins it beyond a stretch. The planes that take part are those of the
@@ -850,7 +880,12 @@ the wall line, wherever the foot stands; Fable decision 2026-12-22, math
 review own-core-71, MATH-002: 2/21/5432 with the wall's eave at 4.128 and
 4.130 has 116.736169 and 116.736165 m², 0.257135 and 0.257350 twice; the
 houses h/2026/7581, 12392 and 223 have 0.22, 0.31 and 1.97125 m² more of
-plan roofed twice, the mixed roof 3/21/3503 1.073975). The definition
+plan roofed twice, the mixed roof 3/21/3503 1.073975). It is the run of
+planes that has to reach past the wall's end, not each of them: a plane
+beside the wall's own goes on in front of the wall also where it stands
+behind the wall's other end only (decided 2026-12-24: mixed roof 3/21/3367,
+where it ended on the wall line at a step of up to 0.294 m over
+`0.294² / 2 = 0.0432` m² of plan). The definition
 decides it only while the wall's own plane has a side on the wall line
 (scope, not geometry: beyond that the roof is undecided and the sweep's,
 which continues it without a step; math review own-core-75, MATH-001).
@@ -1299,10 +1334,13 @@ or is drawn without length, there is more than one eave height among the
 eave walls (eaves apart by more than `DRAWN_EPS`), no overhang reaches a wall or a facing eave line or the
 strip of a wall facing it (`MODEL-002`'s closure and every touch), and every
 inside corner and joint in line is of the first kind above (eaves apart by
-more than `DRAWN_EPS`, or planes at one height over the corner) and between
-eave walls has one pitch (the two walls' profiles alike above their eaves: whether
-`MODEL-008` asks its question on the wall lines or on the eave lines where
-pitches differ and eaves are apart is not decided), no outside corner is
+more than `DRAWN_EPS`, or planes at one height over the corner), whatever the
+two pitches are (decided 2026-12-23 and 24, math review own-core-85:
+`MODEL-008` asks its question on the wall lines, at the heights the walls end at, not on the
+eave lines; until then two pitches were out of the scope and the sweep's, which
+asks on the eave lines: on mixed roof 3/23/3468 the plane of a wall 2.25 m long
+took over the 5 m of the wall in line with it because their overhangs of 1 and
+1.5 m bring both eave lines to `x = 11`), no outside corner is
 sharper than a right angle, and every inside corner with an overhang is a
 right angle (both scoped out 2026-12-21, overhang direct3: the Corner zone
 and the strips at such corners above are decided, D4, but not built). Other
@@ -1724,8 +1762,8 @@ plane over a strip 13 m long and 0.2 wide, 5 cm under the house's own,
 18,018 such bays, 20 to 45 degrees, eaves 2 to 3, 0.5 to 2 m deep,
 overhangs 0 to 0.8, 1,704 had another area or other plan roofed twice than
 by hand, now none; 57 steeper than the house whose front comes into its
-roof stay refused by name. The walls of 474 of them were wrong on 76, now on
-none; 54 of those had no overhang, where the end of the higher wall's run
+roof stay refused by name. The walls of 474
+of them were wrong on 76, now on none; 54 of those had no overhang, where the end of the higher wall's run
 over the lower roof was found on one side of the bay only). Gate against the
 roofs before: of 54,000 plates none, of 30,000 mixed roofs and 20,000 houses
 four each have another area, by 0.08 to 4.94 m², each the same in all poses.
@@ -2933,12 +2971,24 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::the_step_between_two_strips_in_line_is_a_wall_valley_under_the_higher_verge`
 - Oracle: `crates/tectora-roof/tests/outside.rs::overlapping_wraps_from_the_definition_give_the_lower_plane`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_front_beside_joined_wraps_from_the_definition_is_joined_across_their_hips`
-- Oracle: `crates/tectora-roof/tests/outside.rs::an_inside_corner_of_two_pitches_is_not_built_from_the_definition`
+- Oracle: `crates/tectora-roof/tests/outside.rs::an_inside_corner_of_two_pitches_is_built_from_the_definition`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_wrap_from_the_definition_lies_in_front_of_its_neighbours_run`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_strip_on_a_carried_stretch_shorter_than_drawn_is_not_roofed_from_the_definition`
 - Oracle: `crates/tectora-roof/tests/outside.rs::wraps_past_a_corner_from_the_definition_agree_with_the_oracle`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_valley_across_a_joint_of_a_run_from_the_definition_is_kept_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_eave_that_ends_on_the_gable_beside_it_is_no_breach`
+- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_band_goes_on_over_a_wing_of_another_pitch_as_far_as_its_plane_stands_behind_it`
+- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::two_bands_go_on_over_a_bay_of_another_pitch_to_the_step_between_them`
+- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_higher_bay_of_another_pitch_ends_at_a_step_over_the_house`
+- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_steeper_bay_ends_at_its_ridge_on_the_houses_plane`
+- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_lower_building_of_another_pitch_runs_in_under_the_higher_overhangs`
+- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_flatter_wing_runs_in_behind_the_wall_line_of_the_steeper_house`
+- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_steeper_bay_under_the_eave_beside_it_is_built_from_the_definition`
+- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_level_top_at_a_cheeks_foot_is_named_alike_on_both_hands`
+- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_plane_does_not_take_over_a_wall_that_only_its_eave_line_is_in_line_with`
+- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::walls_in_line_at_two_heights_part_at_a_step_on_two_sides_of_a_house`
+- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::walls_in_line_a_few_centimetres_apart_on_their_line_part_at_a_step`
+- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_plane_beside_a_walls_own_goes_on_before_it_where_the_run_passes_its_end`
 - Oracle: `crates/tectora-core/tests/check_cases.rs::a_gable_drawn_beside_an_eave_line_is_built_as_drawn`
 
 ### MODEL-018 Several buildings are one roof

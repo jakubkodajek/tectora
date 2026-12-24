@@ -296,16 +296,53 @@ other nine the sweeps' roof still cuts the lower roof off at the half-hip, 0.21
 to 3.16 m² less than the definition's: five in the scope, where the roof in
 front of a gable is not decided (h/2026/354, 1541, 5197, 6335, 10016), four
 out of it by level eaves with planes apart (10148, 10767, 12489, 15717). The
-houses still refused, 54 of 20,000 (0.27 %; 115 before), are 21 with an inside
-corner or a joint in line whose eaves are level and planes apart, 17 with an
-inside corner between two pitches, 15 with overhangs that close or touch and 1
-with one eave height. Of the 15 seven have a level recess whose filled walls are
-out of the scope: on two the definition has other figures than the sweeps
+houses still refused, 37 of 20,000 (0.19 %; 115 before), are 21 with an inside
+corner or a joint in line whose eaves are level and planes apart, 15 with
+overhangs that close or touch and 1 with one eave height; the 17 with an inside
+corner between two pitches are the definition's since 2026-12-23
+(`MODEL-017`). With them the scope has 322 more houses, 77 with another area,
+and 365 more mixed roofs of 30,000, 117 with another area, 13 newly built and 7
+newly refused (2/21/577, 2/21/1469, 2/22/1393, 2/23/1857, 3/21/2440, 3/21/3195,
+3/23/3486): of those seven the roof before lacked a layer of up to 20.39 m².
+Of the 15 seven have a level recess whose filled walls are out of the scope: on
+two the definition has other figures than the sweeps
 (h/2026/379 and 15653, whose filled walls have level eaves with planes apart),
 on five it gives no roof (in front of a gable: 7931, 11422, 13516, 14668,
 17583). On two the recess is not filled because the eave outline would move
 (8547, 9908), and six have no level recess (`MODEL-017`). A bare step beside a
 level recess the sweeps build is 0.03 to 0.05 m² (h/2026/13805, 14128).
+
+Two mixed roofs among them (2/22/3738 and 2/23/381) differ by 0.04 and 0.01 m²
+between the two hands of the plan as long as the sides of the pieces a face is
+cut into decide what stands behind a band.
+
+**References read a tie as a step** (open list, 2026-12-24). On five mixed
+roofs a plane comes in over its overhang at the height where the next wall in
+line starts, and the steeper one ends on the wall line (`MODEL-008`). The test
+oracle and the grid over the walls part the two planes at a step instead. Which
+of the two a roofer would build there is not known; two are derived by hand
+under the tie.
+
+| mixed roof | area with the tie, m² | by hand |
+| --- | --- | --- |
+| 3/21/323 | 150.930823 | yes |
+| 2/22/4859 | 137.926841 | yes |
+| 2/21/4481 | 68.226142 | no |
+| 2/23/4930 | 122.586845 | no |
+| 3/22/2048 | 75.442739 | no |
+
+**The side of a notch under the overhang behind it has no line** (open,
+2026-12-24; roofs of one pitch as well). The plane beside a
+notch ends under the overhang of the wall behind the notch, and that side has
+no line: 0.8094 m in the plan, from `(7, 0.173205)` to `(7.36188, 0.8)`, on the
+house of 45 degrees looked at. Its area and area roofed twice are right.
+
+**A recess closed by the overhangs, with two pitches** (h/2026/10657, built
+since 2026-12-24). The recess is filled as for one pitch (`MODEL-017`) and the
+filled walls are in the scope now: 228.774382 m², 6.001188 roofed twice. On the
+filled walls neither reference differs anywhere; on the walls as drawn they
+do, because they do not fill the recess. The sweeps give the filled walls
+228.271770.
 
 **Sides without a line on the sweeps' roofs** (counted 2026-12-23, math review
 own-core-85). On 154 of 20,000 houses, all built by the sweeps, a face has a side

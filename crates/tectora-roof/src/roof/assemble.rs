@@ -125,7 +125,7 @@ pub(super) fn assemble(roof: &mut Roof, layer: &Layer) {
         let (loser, winner) = (&out.edges[c.loser], &out.edges[c.winner]);
         // A loser upright up to this height has no plane below the line,
         // whether or not its plane would start there (MODEL-008).
-        let upright = loser.profile.slope_before(c.z) <= 0.0;
+        let upright = loser.slope_to(c.z) <= 0.0;
         if loser.is_step() || upright {
             // The top of a cheek or of an upright wall a plane passes
             // over: the plane's lower edge there, an eave on an upright
@@ -134,7 +134,10 @@ pub(super) fn assemble(roof: &mut Roof, layer: &Layer) {
             // is that ridge or shed top.
             let d = c.q - c.p;
             let len = d.len();
-            if len <= POINT_EPS {
+            // A plane that came in to its wall line at this very height has
+            // its edge there all along its side already.
+            let starts = winner.profile.first_knot().filter(|_| winner.came > 0.0);
+            if len <= POINT_EPS || starts.is_some_and(|k| same_height(k, c.z)) {
                 continue;
             }
             let u = d * (1.0 / len);
@@ -174,7 +177,7 @@ pub(super) fn assemble(roof: &mut Roof, layer: &Layer) {
                     walls: [wall_of(c.winner), None],
                 });
             }
-        } else if loser.profile.slope_before(c.z) > 0.0 && winner.profile.slope_after(c.z) > 0.0 {
+        } else if loser.slope_to(c.z) > 0.0 && winner.profile.slope_after(c.z) > 0.0 {
             // Where the plane that ends goes on beneath the other, an
             // overhang, the line is a valley (MODEL-017).
             lines.push(Line {
@@ -187,7 +190,7 @@ pub(super) fn assemble(roof: &mut Roof, layer: &Layer) {
                 b: [c.q.x, c.q.y, c.z],
                 walls: [wall_of(c.loser), wall_of(c.winner)],
             });
-        } else if loser.profile.slope_before(c.z) > 0.0 {
+        } else if loser.slope_to(c.z) > 0.0 {
             // A plane with priority that ended on an upright face: level
             // against it, seen from its eave (MODEL-008, MODEL-010).
             lines.push(Line {

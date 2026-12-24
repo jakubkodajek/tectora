@@ -381,9 +381,46 @@ fn edges_of(
             stands: (g.back || (g.eave_wall && (stands[i] || g.overhang <= POINT_EPS)))
                 && g.profile.first_knot().is_some(),
             over: if stands[i] { 0.0 } else { g.overhang },
+            came: 0.0,
         });
     }
+    if stands.iter().all(|s| *s) {
+        come_in(groups, &mut edges);
+    }
     Ok(edges)
+}
+
+/// The slope with which each plane of the walls' roof comes in to its wall
+/// line, and one height for neighbours in line whose planes are at one height
+/// there within `SURFACE_EPS`: they are level on that line, and one of them
+/// ends on it (MODEL-008).
+fn come_in(groups: &[Group], edges: &mut [EdgeIn]) {
+    let n = groups.len();
+    for (g, e) in groups.iter().zip(edges.iter_mut()) {
+        if let (Some(z), true) = (e.profile.first_knot(), g.overhang > POINT_EPS) {
+            e.came = g.profile.slope_before(z);
+        }
+    }
+    for i in 0..n {
+        let j = (i + 1) % n;
+        let (Some(a), Some(b)) = (edges[i].profile.first_knot(), edges[j].profile.first_knot())
+        else {
+            continue;
+        };
+        if a == b
+            || (a - b).abs() > SURFACE_EPS
+            || !same_direction(edges[i].u, edges[j].u)
+            || (edges[i].c - edges[j].c).abs() > POINT_EPS
+        {
+            continue;
+        }
+        let (k, z) = if a < b { (j, a) } else { (i, b) };
+        let mut knots = edges[k].profile.knots().to_vec();
+        knots[0].z = z;
+        if let Some(p) = Profile::new(knots) {
+            edges[k].profile = p;
+        }
+    }
 }
 
 /// The nodes of each loop of the outline, the steps of the outline added
@@ -433,6 +470,7 @@ fn starts_of(
                         point: false,
                         stands: false,
                         over: 0.0,
+                        came: 0.0,
                     });
                     owner.push(None);
                     edges.len() - 1
