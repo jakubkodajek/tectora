@@ -1566,3 +1566,108 @@ fn walls_in_line_are_levelled_with_the_lowest_of_them_on_either_hand() {
         }
     }
 }
+
+/// Raised mixed roof P/3/22/4810. A house with 30 degrees on the south has on the
+/// east side a bay 0.4 m deep, `(8, 0.5)-(8.4, 2.5)`, whose front is raised above
+/// the roof and has no plane, and beyond it 1 m of wall with 60 degrees from
+/// 3.506 at `x = 8.5`. The house's south plane passes over the bay between the two
+/// valleys and goes on behind the wall line beyond it as far as its hip with that
+/// steep plane. Its band ends there: past the steep plane's eave line it had
+/// hung on over the bay's north plane, higher than the steep plane would be
+/// there, with nothing under or beside it: 0.1235 m² of plan, 120.805916 m².
+#[test]
+fn a_band_does_not_go_on_beyond_the_eave_of_the_plane_beside_it() {
+    let drawn = mixed(&[
+        (0.0, 0.0, 0.5, &[(3.0, 30.0)]),
+        (8.0, 0.0, 1.0, &[(3.5, 60.0)]),
+        (8.0, 0.5, 0.5, &[(3.001, 45.0), (4.201, 60.0)]),
+        (8.4, 0.5, 0.8, &[(6.5, 45.0), (7.3, 30.0)]),
+        (8.4, 2.5, 0.0, &[(3.006, 30.0)]),
+        (8.0, 2.5, 0.5, &[(3.506, 60.0)]),
+        (8.0, 3.5, 0.8, &[(3.0, 45.0)]),
+        (8.0, 8.0, 0.5, &[(3.501, 60.0)]),
+        (0.0, 8.0, 0.8, &[(3.505, 45.0)]),
+    ]);
+    let p0 = north(3.0, 30.0, -0.5);
+    let p1 = west(3.5, 60.0, 9.0);
+    let (p2, p4) = (north(3.001, 45.0, 0.0), south(3.006, 30.0, 2.5));
+    let (p5, p6) = (west(3.506, 60.0, 8.5), west(3.0, 45.0, 8.8));
+    let (p7, p8) = (south(3.501, 60.0, 8.5), east(3.505, 45.0, -0.8));
+    let on = |p, q, x| cross(level(p, q), x_at(x));
+    let across = |p, q, y| cross(level(p, q), y_at(y));
+    // The two valleys on the bay are level lines.
+    let (low, high) = (on(p0, p2, 0.0).1, on(p0, p4, 0.0).1);
+    let east_top = cross(level(p0, p6), level(p0, p7));
+    let west_top = cross(level(p0, p8), level(p0, p7));
+    let faces = vec![
+        (
+            p0,
+            vec![
+                (-0.8, -0.5),
+                (9.0, -0.5),
+                on(p0, p1, 9.0),
+                across(p0, p1, low),
+                (9.2, low),
+                (9.2, high),
+                across(p0, p5, high),
+                across(p0, p5, 3.5),
+                across(p0, p6, 3.5),
+                east_top,
+                west_top,
+                on(p0, p8, -0.8),
+            ],
+        ),
+        (
+            p1,
+            vec![on(p0, p1, 9.0), on(p1, p2, 9.0), across(p0, p1, low)],
+        ),
+        (p2, vec![(8.0, 0.0), (9.2, 0.0), (9.2, low), (8.0, low)]),
+        (p4, vec![(8.0, high), (9.2, high), (9.2, 2.5), (8.0, 2.5)]),
+        (
+            p5,
+            vec![
+                across(p0, p5, high),
+                on(p4, p5, 8.5),
+                (8.5, 3.5),
+                across(p0, p5, 3.5),
+            ],
+        ),
+        (
+            p6,
+            vec![
+                (8.8, 3.5),
+                (8.8, 8.5),
+                across(p6, p7, 8.5),
+                east_top,
+                across(p0, p6, 3.5),
+            ],
+        ),
+        (
+            p7,
+            vec![
+                across(p6, p7, 8.5),
+                (-0.8, 8.5),
+                on(p7, p8, -0.8),
+                west_top,
+                east_top,
+            ],
+        ),
+        (p8, vec![on(p0, p8, -0.8), west_top, on(p7, p8, -0.8)]),
+    ];
+    let outline = [
+        (-0.8, -0.5),
+        (9.0, -0.5),
+        (9.0, 0.0),
+        (9.2, 0.0),
+        (9.2, 2.5),
+        (8.5, 2.5),
+        (8.5, 3.5),
+        (8.8, 3.5),
+        (8.8, 8.5),
+        (-0.8, 8.5),
+    ];
+    let (area, twice) = sum(&faces, &outline);
+    assert!((area - 120.663306).abs() < 1e-6, "{area}");
+    assert!((twice - 1.352630).abs() < 1e-6, "{twice}");
+    has_figures("raised mixed roof P/3/22/4810", &drawn, area, twice);
+}

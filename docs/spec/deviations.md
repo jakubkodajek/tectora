@@ -394,6 +394,19 @@ of strip left out), 2/23/1423, 2/23/190, 2/23/1089, 2/22/996, 3/21/3680, 3/23/15
 and 3/23/2222; none lacks more than 0.3 m² but the first. Two of them (2/23/1089,
 3/23/2222) agreed better before. Not looked into further.
 
+**How much a wall a few centimetres above the roof takes with it** (open, math
+review own-core-92, GAP-MATH-002; for the owner). By that rule the overhang goes
+whole as soon as the wall's top is over every plane behind it, by however little.
+On generated mixed roofs that is up to 14 % of the roof for 3 cm:
+
+| mixed roof | m² that go | why | wall named |
+| --- | --- | --- | --- |
+| 2/23/1423 | 13.81 (97.062750 to 83.251171) | the wall's top is at 6.5, the roof on its line at 6.470 | 0 |
+| 2/23/1089 | 2.10 (97.957016 to 95.857080) | the east plane reaches the line at 4.732, the wall's top is at 4.8 | 4 |
+| 2/21/4165 | 5.68 of strip | the wall stands above the roof | 6 |
+
+Each of them names its wall, so nothing goes in silence. Nothing is built for it.
+
 **A plane goes on past a wall that stands between** (open). Two walls in one
 line that come in at exactly one height (within `HEIGHT_EPS`), with a third
 between them that starts higher: the flatter plane goes on over the other

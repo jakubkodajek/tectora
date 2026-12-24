@@ -1285,7 +1285,11 @@ among them. Past the end of any wall, where one plane is the roof on both sides
 of the wall line, nothing is carried out from it: the band ends there and does
 not hang over another plane beyond a hip of its own (h/2026/1533 with the back
 of its notch raised: not over the triangle `0.775² / 2 = 0.3003` of plan;
-decided 2026-12-23, math review own-core-82, MATH-002). What stands behind the
+decided 2026-12-23, math review own-core-82, MATH-002). Nor does it go on beyond
+the eave line of a plane that goes on from it behind the wall line in a hip:
+where that plane, continued below its eave, would be the lower, no roof lies
+(P/3/22/4810: 0.1235 m² of plan hung there up to 0.86 m over everything else;
+decided 2026-12-24, 120.663306 m² by hand for 120.805916). What stands behind the
 line is asked of the planes, not of the pieces a face is cut into (h/2026/17743
 with one north wall raised to 6.75: `(188.14 + 6.847963)/cos 33° = 232.496490`
 m² in every pose; until 2026-12-23 232.520337 as drawn and 232.496490
@@ -3166,6 +3170,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_valley_across_a_joint_of_a_run_from_the_definition_is_kept_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_eave_that_ends_on_the_gable_beside_it_is_no_breach`
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_band_goes_on_over_a_wing_of_another_pitch_as_far_as_its_plane_stands_behind_it`
+- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_band_does_not_go_on_beyond_the_eave_of_the_plane_beside_it`
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::two_bands_go_on_over_a_bay_of_another_pitch_to_the_step_between_them`
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_higher_bay_of_another_pitch_ends_at_a_step_over_the_house`
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_steeper_bay_ends_at_its_ridge_on_the_houses_plane`

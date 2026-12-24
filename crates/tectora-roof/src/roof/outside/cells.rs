@@ -93,7 +93,10 @@ pub(super) fn bands(g: &Group, f: &Frame) -> Vec<Band> {
 }
 
 pub(super) fn in_band(f: &Frame, b: &Band, p: &Poly) -> Poly {
-    let mut x = f.d_at_least(p, b.lo);
+    let mut x = match b.lo.is_finite() {
+        true => f.d_at_least(p, b.lo),
+        false => p.clone(),
+    };
     if b.hi.is_finite() && !x.is_empty() {
         x = f.d_at_most(&x, b.hi);
     }

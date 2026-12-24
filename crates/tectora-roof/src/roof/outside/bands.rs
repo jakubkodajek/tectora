@@ -303,7 +303,8 @@ fn under_band<'a>(
 
 /// The band's surface over each of `behind`, from the wall line to the eave
 /// line: per plane its wall, its segment and where it is the roof, the
-/// lowest of the planes there.
+/// lowest of the planes there. Beyond the eave of a plane that goes on from the
+/// band's behind the wall line nothing higher than that plane goes on.
 fn surfaces(end: &End<'_>, behind: &[Stretch]) -> Vec<(usize, Band, Vec<Poly>)> {
     let mut out: Vec<(usize, Band, Vec<Poly>)> = Vec::new();
     for b in behind {
@@ -317,7 +318,13 @@ fn surfaces(end: &End<'_>, behind: &[Stretch]) -> Vec<(usize, Band, Vec<Poly>)> 
                 }
                 for &q in walls.iter().filter(|&&q| q != o) {
                     for other in &end.bs[q] {
-                        let within = in_band(&end.frames[q], other, &past);
+                        // Below the eave of a plane beside, too: it is no roof there,
+                        // and a higher one beyond it would hang in the air.
+                        let mut other = *other;
+                        if b.beside.contains(&q) && other.seg == 1 {
+                            other.lo = f64::NEG_INFINITY;
+                        }
+                        let within = in_band(&end.frames[q], &other, &past);
                         if within.is_empty() {
                             continue;
                         }
