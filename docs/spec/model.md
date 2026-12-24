@@ -375,8 +375,10 @@ differ, there are two cases.
   that is still upright there does; the sides beyond that one are settled by
   themselves (decided 2026-12-24, math review own-core-90, MATH-005: on
   generated roof 3/23/1123 the plane of a 0.5 m wall lay behind a gable 3 m
-  from it, 4.55 m², beyond a wall between the two; now 62.762507 m², whose
-  faces inside the walls are those of the house without overhangs). Upright
+  from it, 4.55 m², beyond a wall between the two; now 62.762507 m², by
+  hand from the planes as drawn 62.762485, the rest is the levelling. That piece is
+  gone; 7.63 m² inside the walls still differ from the house without overhangs,
+  where the plane of the wall 9 behind the gable 10 has 2.65 m² and not 15.21). Upright
   faces of one line are one face, and so are the stretches of one wall, or of
   walls alike, that stand on both hands of a plane that ends on them: each side
   is asked from the nearest (`MODEL-012`; math review own-core-93, MATH-002: on
@@ -520,15 +522,6 @@ back.)
 
 Open, not decided:
 
-- A plane past the line of the wall across from its own, outside the walls,
-  where the ridge of the two planes lies there: generated roof 2/21/4858, a bay
-  1 m deep whose south wall has 2.5 m of overhang and an eave 0.5 m higher than
-  its north wall with 1.5 m. The ridge lies at `y = 1.567`, 0.43 m south of the
-  south wall `y = 2`, and the north wall's plane runs out to it, 0.27 m² of plan
-  over which rule 2 of `MODEL-017` knows only the south wall's. It is the ridge
-  of the eave outline and no piece of an overhang: a plain house of 10 x 1 m
-  with these eaves has it over its whole length. To end the plane at the wall
-  would put a step of 0.5 m on that wall of every so shallow house.
 - Generated roof 3/23/4321, right as drawn with 89.35925 m² and refused since
   eaves within `DRAWN_EPS` are level. Its north walls `x` in `[5, 5.5]` and
   `[5.5, 6]` have 45 degrees from 2.997 and 30 from 3.0. As drawn the 30 degree
@@ -4652,6 +4645,22 @@ walls move out together, and the bay's side ends where the overhang beside
 it passes the bay's front. Walls in one line with one overhang and one
 profile are one wall and are named together.
 
+A wall is also named where only the plane of a wall across from it roofs a piece
+of its overhang: from eaves that are not level, that plane passes over the wall's
+line under the start of the wall's own plane there, and the two close outside the
+wall. What lies behind that ridge is no roof of this wall, and to end the plane at
+the wall would put a step on it. It is kept, counted and the wall named. In a
+house of 10 x 1 m between gables, 30 degrees, 2.5 m of overhang south from an eave
+at 3.5 and 1.5 m north from 3.0, the south wall carries nothing else, its overhang
+is left out and the roof is the north plane, 28.867513 m²; in the bay of
+generated roof 2/21/4858, 1 m deep before a house, its plane goes on into the
+house, and the 0.27 m² of plan between the ridge `y = 1.567` and the wall `y = 2`
+are the north wall's. From level eaves the two planes are the roof of the eave
+outline (`MODEL-002`) and nothing is told (decided 2026-12-24, math review
+own-core-93, MATH-006: until then 94.477335 m² without a word; of the 104,000
+generated roofs 2,905 mixed ones name such a wall since, no house and no plate, and
+no figure changed).
+
 A wall is named there too where its plane is missing over or under another roof
 in a declared overhang (decided 2026-12-23, OPEN-008), and for that reason, not as
 a wall whose overhang has no roof: nothing is bare there, the area lacks one of
@@ -4704,6 +4713,7 @@ alone, before the buildings are joined.
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_wall_missing_under_another_roof_is_named_by_that_reason`
 - Oracle: `crates/tectora-mcp/src/tests/present.rs::a_wall_missing_under_another_roof_is_told_as_area_that_is_missing`
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_overhang_that_ends_on_a_neighbours_level_eave_line_is_whole`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::an_overhang_that_the_wall_across_roofs_is_named_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/outside.rs::every_built_roof_covers_each_declared_overhang_or_names_the_wall`
 
 ### MODEL-025 A face is reported once, with the outline it has without objects

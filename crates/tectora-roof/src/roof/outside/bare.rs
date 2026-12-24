@@ -100,6 +100,48 @@ fn bare_walls(groups: &[Group], roof: &Roof, strip: impl Fn(usize) -> Poly) -> V
     bare
 }
 
+/// The lead walls with a piece of their declared overhang that only the plane of a
+/// wall across from it roofs: that plane passes under the start of the wall's own
+/// over its line and the two close in front of it, so what lies there behind the
+/// ridge is no roof of this wall (`MODEL-024`), as in a house so shallow that its
+/// roof closes below the wall. From eaves that are level it is one: there the two
+/// planes are the roof of the eave outline (`MODEL-002`).
+fn overrun(groups: &[Group], roof: &Roof) -> Result<Vec<usize>, RoofError> {
+    let faces = pieces(roof)?;
+    let lead_of = |g: &Group| roof.lead.get(g.lead).copied().unwrap_or(g.lead);
+    let mut out = Vec::new();
+    for (i, g) in groups.iter().enumerate() {
+        crate::work::tick(groups.len() + faces.len());
+        let n = g.u.left();
+        // The walls across from it, behind it, with an eave at another height.
+        let eave = |o: &Group| o.profile.first_knot();
+        let apart = |o: &Group| (eave(o).zip(eave(g))).is_some_and(|(y, z)| !level(y, z));
+        let across: Vec<usize> = groups
+            .iter()
+            .filter(|o| o.eave_wall && !o.point && opposite(o.u, g.u))
+            .filter(|o| n.dot(o.a - g.a) > POINT_EPS && apart(o))
+            .map(lead_of)
+            .collect();
+        let asked = g.eave_wall && !g.point && g.overhang > POINT_EPS;
+        if !asked || across.is_empty() || recess_closed(groups, i) {
+            continue;
+        }
+        let Some((_, start, _)) = g.profile.delayed(g.overhang) else {
+            continue;
+        };
+        let runs_out =
+            |(wall, plane, _): &&Faced| across.contains(wall) && plane.at(g.a) < start - DRAWN_EPS;
+        let (over, others): (Vec<&Faced>, Vec<&Faced>) = faces.iter().partition(runs_out);
+        let others: Vec<Poly> = others.into_iter().map(|f| f.2.clone()).collect();
+        let strip = front(g);
+        let ran = |f: &&Faced| uncovered(common(&strip, &f.2), &others).iter().any(wide);
+        if over.iter().any(ran) {
+            out.push(lead_of(g));
+        }
+    }
+    Ok(out)
+}
+
 /// A convex piece of a face: the lead wall of its plane, the plane, the plan.
 pub(super) type Faced = (usize, Plane, Poly);
 
@@ -267,7 +309,8 @@ pub(in crate::roof) fn whole(
 }
 
 /// The sweep's `roof` of a building out of that scope, every wall named with a
-/// piece of its declared overhang without roof (`without_overhang`), and every
+/// piece of its declared overhang without roof or with none of its own
+/// ([`overrun`]) (`without_overhang`), and every
 /// wall whose plane is missing over or under another roof in one
 /// (`layer_left_out`, `MODEL-024`). The latter, and the band carried past a wall's
 /// end where no roof lies, is asked only of buildings out of the scope for the
@@ -279,7 +322,9 @@ pub(in crate::roof) fn named(groups: &[Group], mut roof: Roof) -> Roof {
         roof.layer_left_out = missing.under;
         roof.without_overhang.extend(missing.bare);
     }
-    roof.without_overhang.extend(bare);
+    let overrun = overrun(groups, &roof).unwrap_or_default();
+    roof.without_overhang
+        .extend(bare.into_iter().chain(overrun));
     roof.without_overhang.sort_unstable();
     roof.without_overhang.dedup();
     roof

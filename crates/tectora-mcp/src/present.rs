@@ -287,11 +287,11 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
         }
         WarningKind::OverhangLeftOut => match w.dormer {
             Some(d) => format!(
-                "dormer {d} (0-based): part or all of the overhang ({:.2} m) of one of the dormer's walls has no roof; that part is not in the area. A notice, the figures of the rest are right. Pass it on; setting that dormer wall's overhang to 0 removes it",
+                "dormer {d} (0-based): part or all of the overhang ({:.2} m) of one of the dormer's walls has no roof of that wall; where no roof lies at all it is not in the area. A notice, the figures of the rest are right. Pass it on; setting that dormer wall's overhang to 0 removes it",
                 w.value
             ),
             None => format!(
-                "part or all of the overhang (up to {:.2} m) of the walls with edges {:?} (0-based) has no roof; that part is not in the area. A notice, the figures of the rest are right. Pass it on; setting their overhang to 0 removes it",
+                "part or all of the overhang (up to {:.2} m) of the walls with edges {:?} (0-based) has no roof of that wall; where no roof lies at all it is not in the area. A notice, the figures of the rest are right. Pass it on; setting their overhang to 0 removes it",
                 w.value, w.edges
             ),
         },

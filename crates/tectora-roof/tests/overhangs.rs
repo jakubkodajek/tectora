@@ -8013,6 +8013,69 @@ fn a_plane_past_another_walls_line_is_not_carried_on_in_any_pose() {
     );
 }
 
+/// MODEL-024: the wall is named over whose overhang the plane of the wall across
+/// from it runs out (math review own-core-93, MATH-006). By hand, all at 30
+/// degrees, `t = tan 30`: a house of 10 x 1 m between gables, 2.5 m of overhang
+/// south from an eave at 3.5 and 1.5 m north from 3.0. The two planes would close
+/// on `y = -0.25 / t = -0.433`, outside the south wall, where the north plane is at
+/// `3 + 2.5 t = 4.443` under the start of the south one at 4.943: the south
+/// overhang is left out, `10 x 2.5 / cos 30 = 28.867513` m². With both eaves at 3
+/// and 0.2 m of overhang north they close on `y = -0.65` and are the roof of the
+/// eave outline, `10 x 3.7 / cos 30`, and nothing is said. The bay of generated
+/// roof 2/21/4858 is the first house at the end of a greater one: its planes close
+/// on `y = 2 - 0.25 / t = 1.567`, its south wall is at `y = 2`, and what the north
+/// plane roofs between the two is no roof of that wall, which had not been said.
+#[test]
+fn an_overhang_that_the_wall_across_roofs_is_named_in_every_pose() {
+    let shallow = [(0.0, 0.0), (10.0, 0.0), (10.0, 1.0), (0.0, 1.0)];
+    let house = |z: f64, north: f64| {
+        [
+            (eave(30.0, z), 2.5),
+            (gable(), 0.0),
+            (eave(30.0, 3.0), north),
+            (gable(), 0.0),
+        ]
+    };
+    let bay = [
+        (0.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 2.0),
+        (9.0, 2.0),
+        (9.0, 3.0),
+        (8.0, 3.0),
+        (8.0, 6.0),
+        (0.0, 6.0),
+        (0.0, 5.0),
+    ];
+    let defs = [
+        (eave(45.0, 3.5), 0.0),
+        (eave(30.0, 4.0), 0.8),
+        (eave(30.0, 3.5), 2.5),
+        (eave(30.0, 4.0), 0.8),
+        (eave(30.0, 3.0), 1.5),
+        (eave(45.0, 3.5), 1.5),
+        (eave(30.0, 3.0), 1.5),
+        (eave(45.0, 3.5), 0.0),
+        (gable(), 0.0),
+    ];
+    let c = 30f64.to_radians().cos();
+    let named = |pts: &[(f64, f64)], defs: &[(Profile, f64)], area: f64, wall: Option<usize>| {
+        let n = pts.len();
+        for (i, (pose, r, _, mirrored)) in every_pose_of(pts, defs).into_iter().enumerate() {
+            let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+            assert!((r.area() - area).abs() < 1e-5, "{pose}: {}", r.area());
+            let drawn = |w: usize| if mirrored { 2 * n - 2 - w } else { w };
+            let want: Vec<usize> = (wall.iter().map(|&w| (drawn(w) + n - i % n) % n)).collect();
+            assert_eq!(r.without_overhang, want, "{pose}");
+        }
+    };
+    named(&shallow, &house(3.5, 1.5), 25.0 / c, Some(0));
+    named(&shallow, &house(3.0, 0.2), 37.0 / c, None);
+    named(&bay, &defs, 94.477335, Some(2));
+    let north = |y: f64| 3.0 + (4.5 - y) * 30f64.to_radians().tan();
+    layers_in_every_pose(&bay, &defs, &[((8.5, 1.8), &[north(1.8)])]);
+}
+
 /// MODEL-008, MODEL-004: a roof in which a lower roof runs in through a wall
 /// that still stands upright is refused by name (math review own-core-87,
 /// MATH-003; generated roof 3/22/2685, until then 118.175 m²). In the north side
