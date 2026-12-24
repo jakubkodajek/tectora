@@ -400,6 +400,13 @@ overhangs over the same strip. Area and plan roofed twice are the same in every
 pose, 159.006496 and 0.700792 m²; which of the two walls a piece of 0.5 m² and the
 lines round it belong to is not the same on the mirrored plan.
 
+Mixed roofs with one eave wall raised show more of it (open, not looked into):
+P/3/21/980, P/3/22/2463 and P/2/21/4407 differ in their lines only, by up to
+2.9 m, and P/2/21/798, P/2/23/3475 and P/3/21/3366 are refused in one pose and
+built, or refused with another reason, in another. 3/23/2784 is not one of them:
+three of its planes meet in one point, and a hip 3 µm long is there in one pose
+and not in the other.
+
 **References read a tie as a step** (open list, 2026-12-24). On five mixed
 roofs a plane comes in over its overhang at the height where the next wall in
 line starts, and the steeper one ends on the wall line (`MODEL-008`). The test
