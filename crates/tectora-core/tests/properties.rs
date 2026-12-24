@@ -2169,6 +2169,86 @@ proptest! {
     }
 }
 
+/// Jobs a run of the pose properties has failed on by the own core, asked
+/// every time and not only when they are drawn again (the runner keeps no
+/// file of its failures): the roof is the own core's and has the same totals
+/// from every corner, turned, moved and mirrored.
+#[test]
+fn jobs_the_pose_properties_failed_on_stay_right_by_the_own_core() {
+    // `mixed_eaves_mirror_swaps_verge_sides`, 5000 cases: an internal error
+    // as drawn, 63.993511 m2 mirrored.
+    let sliver = project(
+        [
+            ((0.0, 0.0), 10.0, 2.0, 0.0),
+            ((7.701386548259012, 0.0), 90.0, 2.0, 0.0),
+            (
+                (7.701386548259012, 1.7),
+                10.0,
+                4.465158779178202,
+                0.01962166557904313,
+            ),
+            ((13.566802979063073, 1.7), 30.0, 3.368971131318822, 0.0),
+            (
+                (13.566802979063073, 0.0),
+                10.831464789221519,
+                2.922399077570209,
+                0.6540270151471328,
+            ),
+            ((17.175381604020135, 0.0), 21.68799105855205, 2.0, 0.0),
+            (
+                (17.175381604020135, 4.0),
+                23.86726883546676,
+                3.6119330143197663,
+                0.0,
+            ),
+            ((0.0, 4.0), 10.0, 2.0, 0.0),
+        ]
+        .map(|((x, y), pitch, eave, ov)| edge(Point2::new(x, y), pitch, eave, ov))
+        .to_vec(),
+    );
+    let mut with_chimney = sliver.clone();
+    with_chimney.chimneys.push(Chimney {
+        corners: [
+            (2.6007183597242007, 2.94138783814393),
+            (2.05052478170327, 3.3017347331644484),
+            (1.5241718497545924, 2.4980757952564066),
+            (2.0743654277755232, 2.137728900235888),
+        ]
+        .map(|(x, y)| Point2::new(x, y))
+        .to_vec(),
+        height: 9.0,
+    });
+    support::by_engine(tectora_core::calc::Engine::Own, || {
+        for p in [&sliver, &with_chimney] {
+            let same = |q: &Project, swap: bool| {
+                let (a, b) = poses(p, q).unwrap_or_else(|e| panic!("{e}"));
+                same_totals(&totals(&a), &totals(&b), swap)
+                    .unwrap_or_else(|e| panic!("{e}\n{}", describe(q)));
+            };
+            same(&mirrored(p), true);
+            for k in 1..p.parts[0].edges.len() {
+                let mut q = p.clone();
+                q.parts[0].edges.rotate_left(k);
+                same(&q, false);
+            }
+            for deg in [37.0, 90.0, 180.0, 270.0f64] {
+                let (s, c) = deg.to_radians().sin_cos();
+                let turned = |v: Point2| Point2::new(v.x * c - v.y * s, v.x * s + v.y * c);
+                same(&transform(p, turned, |a| a + deg.to_radians()), false);
+            }
+            let moved = |v: Point2| Point2::new(v.x + 39.68, v.y - 15.09);
+            same(&transform(p, moved, |a| a), false);
+        }
+    });
+    // Without the chimney the area by hand
+    // (`a_plane_a_tenth_of_a_millimetre_wide_at_its_eave_is_one_in_any_pose`
+    // of `tectora-roof`).
+    support::by_engine(tectora_core::calc::Engine::Own, || {
+        let area = totals(&run(&sliver).unwrap()).1;
+        assert!((area - 63.993511).abs() <= 1e-5, "{area}");
+    });
+}
+
 /// This suite by Tectora's own core too (plan `own-core-switch` step 5):
 /// the same properties. A test not run by it is listed here with the
 /// reason.
@@ -2184,6 +2264,10 @@ const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
     (
         "any_check_file_shaped_json_never_panics_a_save",
         "a check file, no roof",
+    ),
+    (
+        "jobs_the_pose_properties_failed_on_stay_right_by_the_own_core",
+        "by the own core itself: jobs its properties failed on",
     ),
     (
         "any_bytes_as_check_file_never_panic_or_lock_the_job",
