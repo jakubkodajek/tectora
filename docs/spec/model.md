@@ -730,7 +730,9 @@ that a scale carries across one of them changes what the drawing means
 Before a roof leaves the core it is checked: every number finite, every
 plane with a positive plan area, and the planes covering the eave outline
 exactly once (to 1e-6 of its area; a hole smaller than that, left where corners of
-the faces lie a fraction of a millimetre apart, is none). An outline the model does not cover is
+the faces lie a fraction of a millimetre apart, is none). Where the pieces of
+one plane are joined to one face, sides left over within `BESIDE_EPS` of one
+corner are no outline either, so they do not keep the pieces apart. An outline the model does not cover is
 refused by name (a courtyard closed by the overhangs on a roof with a wall
 that stands back, no plane at all, a
 roof that never closes); the core never panics and stops at a bound of
@@ -741,6 +743,7 @@ events.
 - Source: first principles; owner decision 2026-11-14 ("an error is better than a wrong roof")
 - Oracle: `crates/tectora-roof/tests/faces.rs::a_hole_smaller_than_the_cover_is_told_is_no_hole`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_sliver_between_the_faces_of_one_hand_is_no_hole_in_the_outline`
+- Oracle: `crates/tectora-roof/tests/outside.rs::the_pieces_of_a_plane_whose_corners_lie_micrometres_apart_are_one_face`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::general_outlines_with_gables_and_breaks`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::right_angled_outlines_with_gables_and_breaks`
 

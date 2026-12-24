@@ -323,7 +323,8 @@ pub fn union(polys: &[Vec<V2>]) -> Option<Vec<Vec<V2>>> {
             // started with (MODEL-011, MODEL-012).
             let next = (0..segs.len())
                 .filter(|&i| (!used[i] || i == start) && near(segs[i].0, at))
-                .max_by(|&a, &b| turn(a).total_cmp(&turn(b)))?;
+                .max_by(|&a, &b| turn(a).total_cmp(&turn(b)));
+            let Some(next) = next else { break };
             if next == start {
                 closed = true;
                 break;
@@ -333,6 +334,13 @@ pub fn union(polys: &[Vec<V2>]) -> Option<Vec<Vec<V2>>> {
             at = segs[next].1;
         }
         if !closed {
+            // Sides left over beside one corner, where the corners of pieces
+            // cut by different lines lie micrometres apart, are no outline
+            // (MODEL-014).
+            let first = ring[0];
+            if (ring.iter().chain([&at])).all(|p| (*p - first).len() <= BESIDE_EPS) {
+                continue;
+            }
             return None;
         }
         // Without corners on the straight line between their neighbours,

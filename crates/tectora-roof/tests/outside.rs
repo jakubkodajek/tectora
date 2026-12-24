@@ -5077,6 +5077,43 @@ fn a_piece_the_sweep_leaves_bare_is_the_definitions_in_every_pose() {
     }
 }
 
+/// The pieces of one plane are one face also where their corners meet some
+/// micrometres apart (`MODEL-014`): a house of 20 by 5 m with two hipped wings of
+/// 5 by 2.5 m in front, every plane 40 degrees, overhang 0.5, turned by 9.6 degrees
+/// and drawn to the millimetre, as `tectora-core` hands it over. Eight faces: two of
+/// the house, three of each wing; `21 · 6 + 2 · 6 · 3 = 162` m² of plan, to 1 mm of
+/// its outline. The south plane comes from 17 pieces and stayed in them, for two of
+/// its corners lie 1.7 micrometres apart.
+#[test]
+fn the_pieces_of_a_plane_whose_corners_lie_micrometres_apart_are_one_face() {
+    let rows = [
+        (2.4649322882393916, 0.4170718797218096, Some(2.0)),
+        (7.394968825893084, 1.2508558381850583, Some(2.0)),
+        (6.978090548362833, 3.715793090955273, Some(5.0)),
+        (11.908127086016526, 4.549577049418522, Some(2.0)),
+        (12.325005363546778, 2.084639796648307, Some(2.0)),
+        (17.254877480783996, 2.918395947791132, Some(2.0)),
+        (16.837999203253744, 5.3833332005613475, Some(5.0)),
+        (19.302855440928028, 5.800197776552702, None),
+        (18.469098885867524, 10.730072282093133, Some(5.0)),
+        (-1.2508828443307696, 7.394964255560561, None),
+        (-0.41712628927026785, 2.465089750020131, Some(5.0)),
+        (2.04805401070914, 2.8820091324920245, Some(2.0)),
+    ];
+    let pts: Vec<_> = rows.iter().map(|&(x, y, _)| (x, y)).collect();
+    let mut input = eaves_but(&pts, (40.0, 5.0, 0.5), &[]);
+    for (w, (_, _, low)) in input.iter_mut().zip(rows) {
+        match low {
+            Some(z) => w.profile = eave(40.0, z),
+            None => (w.profile, w.eave_wall) = (common::gable(), false),
+        }
+    }
+    let r = tectora_roof::roof(&input).unwrap();
+    assert_eq!(r.faces.len(), 8);
+    let plan = r.area() * 40f64.to_radians().cos();
+    assert!((plan - 162.0).abs() < 0.09, "{plan}");
+}
+
 /// h/2026/10148: what is missing is asked by the faces the given roof itself has
 /// inside the walls (`MODEL-024`); the definition's roof of this house differs
 /// inside and has no plan roofed twice. The wing's east wall `x = 8.6`, eave
