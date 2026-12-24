@@ -259,7 +259,7 @@ off the roof beyond the face it lies on (`GEO-005`, decided 2026-12-14).
 - Oracle: `crates/tectora-core/tests/own_list.rs::a_window_partly_under_a_dormer_is_listed_as_by_the_port`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::breakdown_adds_up_for_every_case`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::displayed_steps_recompute`
-- Oracle: `crates/tectora-core/tests/dacad_cases.rs::displayed_steps_recompute_by_the_own_core`
+- Oracle: `crates/tectora-core/tests/dacad_cases.rs::every_case_adds_up_by_the_port`
 - Oracle: `crates/tectora-core/src/breakdown.rs::a_length_on_half_a_centimetre_is_rounded_away_from_zero_whatever_its_noise`
 - Oracle: `crates/tectora-core/src/breakdown.rs::a_sum_of_lines_is_rounded_once`
 

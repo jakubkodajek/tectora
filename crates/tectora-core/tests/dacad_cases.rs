@@ -451,19 +451,24 @@ fn breakdown_adds_up_for_every_case() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// [`displayed_steps_recompute`] by Tectora's own core. On `M3_0019` it gives
-/// verges of 3.495 m and 12.695 m a hair below the half centimetre, which the
-/// steps show as 3.50 and 12.70 like the port's (`GEO-009`).
+/// The tests of every fixture case that name no engine, once more by the
+/// port.
 #[test]
-fn displayed_steps_recompute_by_the_own_core() {
-    tectora_core::calc::with_engine(tectora_core::calc::Engine::Own, displayed_steps_recompute);
+fn every_case_adds_up_by_the_port() {
+    tectora_core::calc::with_engine(tectora_core::calc::Engine::Port, || {
+        no_case_without_hand_drawn_faces_gets_a_hand_drawn_face_warning();
+        breakdown_adds_up_for_every_case();
+        displayed_steps_recompute();
+    });
 }
 
 /// Audit of the detailed steps the app shows: from the numbers as shown
 /// (rounded to `breakdown::DECIMALS`), every step redone by hand gives the
 /// next number shown to within one unit of its last decimal (plus half a
 /// unit per term of a sum), and the chain ends within 0.005 of the result.
-/// Runs over every example and every DACAD case.
+/// Runs over every example and every DACAD case. On `M3_0019` the own core
+/// gives verges of 3.495 m and 12.695 m a hair below the half centimetre,
+/// which the steps show as 3.50 and 12.70 like the port's (`GEO-009`).
 #[test]
 fn displayed_steps_recompute() {
     use tectora_core::breakdown::{Breakdown, DECIMALS as D};
