@@ -154,10 +154,50 @@ fn a_saved_overlap_is_named_by_calc_and_can_be_moved_apart() {
     assert!(r["parts"][0].get("warnings").is_none(), "{r}");
 }
 
+/// The chimney the AI deleted does not come back onto the window the user put
+/// there since.
+#[test]
+fn a_revert_onto_what_the_user_placed_is_refused() {
+    let mut s = server();
+    let id = job(&mut s);
+    s.call_tool(
+        "delete_items",
+        &json!({ "id": id, "summary": "x", "items": [{ "kind": "chimney", "index": 0 }] }),
+    )
+    .unwrap();
+    let gone = s.store.load(&id).unwrap();
+    let mut p = gone.clone();
+    p.windows.push(tectora_core::model::RoofWindow {
+        x: 4.2,
+        y: 1.2,
+        width: 0.5,
+        height: 0.5,
+    });
+    tectora_core::commands::check_write(Some(&gone), &p).unwrap();
+    s.store.save_checked(&id, &p, &gone).unwrap();
+    let ts = s.store.activity(&id).last().unwrap().ts_ms;
+    for (tool, args) in [
+        ("revert_last_change", json!({ "id": id, "summary": "back" })),
+        (
+            "revert_to",
+            json!({ "id": id, "ts_ms": ts, "summary": "back" }),
+        ),
+    ] {
+        let e = s.call_tool(tool, &args).unwrap_err();
+        assert!(
+            e.starts_with("objects_overlap: chimney 0 would lie on roof window 0"),
+            "{tool}: {e}"
+        );
+        assert!(e.ends_with("nothing was reverted"), "{tool}: {e}");
+        assert_eq!(s.store.load(&id).unwrap(), p, "{tool} saved");
+    }
+}
+
 // The tests of this file once more with every calculation of their thread
 // by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
 by_the_own_core!(
     placing_an_object_on_another_is_refused_and_saves_nothing,
     a_tower_in_a_tower_is_refused_in_a_job_with_nothing_else,
     a_saved_overlap_is_named_by_calc_and_can_be_moved_apart,
+    a_revert_onto_what_the_user_placed_is_refused,
 );

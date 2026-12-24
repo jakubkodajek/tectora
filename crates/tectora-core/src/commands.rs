@@ -1124,10 +1124,19 @@ fn check_write_with(
         .cloned()
         .collect();
     check_walls(walls_before, after, &walls)?;
+    // What the restored objects shared they shared with each other, on their
+    // own buildings (each alone: those of several states would stand in each
+    // other) or on the job's.
+    let restored: Vec<Project> = (walls_before.iter())
+        .flat_map(|b| {
+            let each = own.parts.iter().map(|part| own.state(vec![part.clone()]));
+            std::iter::once(own.state(b.parts.clone())).chain(each)
+        })
+        .collect();
+    let states: Vec<&Project> = walls_before.into_iter().chain(&restored).collect();
     // The rules calculate the roof: inside the work bound, and a job too
     // complex to calculate skips them, as MCP `commit` does (ERR-003).
-    match crate::work::calculate(|| crate::edit::check_object_restoring(before, &own.parts, after))
-    {
+    match crate::work::calculate(|| crate::edit::check_object_from(before, &states, after)) {
         Ok(r) => r.map_err(CommandError::out_of_range),
         Err(crate::work::Refusal::TooComplex) => Ok(()),
         Err(crate::work::Refusal::Failed(d)) => Err(CommandError::internal(d)),
@@ -1152,6 +1161,21 @@ pub struct RestoredObjects {
     /// for the wall rules (`edit::wallrules`, audit r25), and an overlap
     /// they were stored with is measured on them (`INP-005`).
     pub parts: Vec<crate::model::RoofPart>,
+}
+
+impl RestoredObjects {
+    /// The restored objects on the buildings `parts`.
+    fn state(&self, parts: Vec<crate::model::RoofPart>) -> Project {
+        Project {
+            parts,
+            windows: self.windows.clone(),
+            chimneys: self.chimneys.clone(),
+            roof_openings: self.roof_openings.clone(),
+            dormers: self.dormers.clone(),
+            towers: self.towers.clone(),
+            ..Project::new("")
+        }
+    }
 }
 
 /// [`check_write`] for a save of the editor after Undo or Redo: the objects

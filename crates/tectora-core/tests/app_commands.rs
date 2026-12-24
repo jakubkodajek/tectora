@@ -362,6 +362,7 @@ fn no_app_command_calculates_a_roof_outside_the_work_bound() {
         // `check_write_restoring`, need no bound of their own).
         for what in [
             "check_object_write(",
+            "check_object_from(",
             "check_objects_write(",
             "check_windows(",
             "check_windows_write(",

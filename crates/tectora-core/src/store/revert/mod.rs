@@ -115,6 +115,31 @@ fn revert_summary(log: &[ActivityEntry], out: &[usize], back: &[usize]) -> Optio
     })
 }
 
+/// Refuses a revert to `target` that puts a roof object in the place of
+/// another one (`INP-005`), as the save of such an edit is refused. The two
+/// may lie there when they did in the job `now` or in the version `earlier`
+/// the revert goes back to. A job file that cannot be read (`now` `None`) or a
+/// roof too complex to calculate (`INP-004`) judges nothing.
+pub(super) fn refuse_overlap(
+    id: &str,
+    now: Option<&Project>,
+    earlier: Option<&Project>,
+    target: &Project,
+) -> Result<(), StoreError> {
+    let Some(now) = now else {
+        return Ok(());
+    };
+    let states: Vec<&Project> = std::iter::once(now).chain(earlier).collect();
+    let two = crate::work::calculate(|| crate::edit::overlap::new_overlap_from(&states, target));
+    match two {
+        Ok(Some(two)) => Err(StoreError::ObjectsOverlap {
+            id: id.to_string(),
+            detail: crate::edit::overlap::message(&two),
+        }),
+        _ => Ok(()),
+    }
+}
+
 /// Characters of a revert's or put-back's own sentence that an AI's long
 /// reason leaves ([`with_reason`]).
 const MIN_WHAT_CHARS: usize = 120;
@@ -385,7 +410,8 @@ impl Store {
     /// file can be newer than the last entry's result, and an edit can lie
     /// between two entries; such edits are kept (ERR-001). Refuses, with
     /// nothing written, when one of them touches a value a reverted change
-    /// set. The caller holds the job's lock and read `log` under it, so the
+    /// set, or when an object would come back on one placed there since
+    /// ([`refuse_overlap`]). The caller holds the job's lock and read `log` under it, so the
     /// file read here is the one written over (no second try with a log
     /// that may be stale, ERR-1002). Returns the job, whether the revert
     /// wrote it (nothing is written when it ends as it was) and whether
@@ -428,6 +454,7 @@ impl Store {
                 StoreError::RevertOutOfLimits { id, detail }
             }
         })?;
+        refuse_overlap(id, before.as_ref(), log[pos].before.as_ref(), &target)?;
         // What this revert does to the job's version ([`versions`]): one
         // that moves it is logged even when the file already is as before
         // (the user typed the old value back, an AI set and reset it), so

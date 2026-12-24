@@ -102,7 +102,9 @@ Only the checks of hand-drawn faces have a budget of their own
 Chimneys, roof windows, roof openings and towers (their shafts) do not overlap
 in plan, whichever two they are, two of one kind too: a circle of 5 mm
 (`DRAWN_EPS`) fits into no two of their plans at once. Objects that touch, or
-overlap by a strip up to that wide, are fine. A roof window's plan is the one
+overlap by a strip up to that wide, are fine, in every direction; two that
+move with their building may gain the rounding of its corners to millimetres
+(2 mm). A roof window's plan is the one
 it has on the face it sits on, a tower's the shaft as it is drawn.
 
 A dormer claims the place it takes from the host roof: its walls and the plan
@@ -115,7 +117,9 @@ tower's shaft may not stand in a dormer at all. Two dormers are not judged
 
 An edit that makes such an overlap, or a bigger one, is refused with
 `objects_overlap`, in either order, and names both objects (`edit::overlap`);
-it is one check for the editor, its saves and every MCP write. A job that has
+it is one check for the editor, its saves and every MCP write, and for a
+revert, in the app or over MCP: an object does not come back onto one placed
+there since. A pair one stored state had comes back with it. A job that has
 an overlap already opens as it is and stays editable: an object can be
 deleted, moved away or moved with its building (up to the rounding of the
 corners to millimetres), and Undo back to it is not refused. A copy of the
@@ -141,6 +145,8 @@ edit as the other object rules are (`INP-004`).
 - Source: owner decision 2026-12-24
 - Oracle: `crates/tectora-core/tests/same_place.rs`
 - Oracle: `crates/tectora-mcp/src/tests/same_place.rs::placing_an_object_on_another_is_refused_and_saves_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/same_place.rs::a_revert_onto_what_the_user_placed_is_refused`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_brings_back_a_stored_overlap`
 - Oracle: `crates/tectora-mcp/src/tests/same_place.rs::a_saved_overlap_is_named_by_calc_and_can_be_moved_apart`
 - Oracle: `crates/tectora-core/tests/check_warning_cases.rs::objects_on_top_of_each_other_are_warned`
 

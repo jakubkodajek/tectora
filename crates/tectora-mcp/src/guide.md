@@ -103,7 +103,8 @@ object stays editable around it, and moving it onto the roof works.
 No two objects share one place on the roof: a write that puts a chimney,
 window, opening or tower on another one, or into a dormer (its walls and its
 own roof), is refused with `objects_overlap: <object> N would lie on <object>
-M (… m²)`, whichever was there first. Delete or move one of the two first.
+M (… m²)`, whichever was there first; so is a revert that would put an object
+back where another one was placed since. Delete or move one of the two first.
 Objects may touch; up to 5 mm is rounding. A window or chimney on the
 dormer's own roof is no overlap. A job saved with one before this rule opens,
 stays editable and is calculated, each of the two deducted; the warning

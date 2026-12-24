@@ -796,3 +796,18 @@ fn every_dormer_is_asked_for_the_warning() {
         assert_eq!(on_each_other(None, &p), harmless < 6);
     }
 }
+
+/// A window an AI put where the restored chimney stood is in no state Undo
+/// goes back to: the two were never there together.
+#[test]
+fn undo_puts_nothing_on_what_came_since() {
+    let mut old = house();
+    put(&mut old, ItemKind::Chimney, 4.0, 1.0);
+    let mut now = house();
+    put(&mut now, ItemKind::Window, 4.5, 1.0);
+    commands::check_write(None, &now).unwrap();
+    let mut after = now.clone();
+    after.chimneys = old.chimneys.clone();
+    let e = commands::check_write_restoring(Some(&now), &after, &all_of(&old)).unwrap_err();
+    assert!(e.detail.starts_with("objects_overlap:"), "{e:?}");
+}

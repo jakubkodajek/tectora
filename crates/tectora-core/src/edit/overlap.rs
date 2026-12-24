@@ -12,7 +12,7 @@ use super::onroof::{GROWTH_SLACK, kind_name};
 use super::transform::{ItemKind, ItemRef};
 use crate::check::same_place::{Places, SamePlace, Shared};
 use crate::geom::Point2;
-use crate::model::{Project, RoofPart};
+use crate::model::Project;
 use crate::own::DRAWN_EPS;
 
 /// How far the sides of the common plan of two objects may move out before
@@ -109,67 +109,72 @@ impl Was {
     }
 }
 
-/// The first two objects the write from `before` to `after` puts in one
-/// place, or deeper into each other than they were; the one the write
-/// changed is `item`. `before` is `None` for a new job: every pair is new.
-pub fn new_overlap(before: Option<&Project>, after: &Project) -> Option<SamePlace> {
-    new_overlap_restoring(before, &[], after)
+/// A state of the job the write is judged against: what two objects shared
+/// there they may go on sharing.
+struct Known<'a> {
+    was: Was,
+    places: Places<'a>,
+    /// On the same walls two objects that stand as they stood share what
+    /// they shared.
+    same_walls: bool,
 }
 
-/// [`new_overlap`] where Undo or Redo put back the buildings `own`: two
-/// objects of the job that stand as they stood had what they share on one of
-/// these too.
-pub fn new_overlap_restoring(
-    before: Option<&Project>,
-    own: &[RoofPart],
-    after: &Project,
-) -> Option<SamePlace> {
-    let engine = crate::calc::current_engine();
-    let was = before.map(|b| Was::new(b, after)).unwrap_or_default();
-    // On the same walls two objects that stand as they stood share what they
-    // shared.
-    let same_walls =
-        before.is_some_and(|b| b.parts == after.parts && b.flat_roof == after.flat_roof);
-    let known = |a, b| same_walls && was.unchanged(a) && was.unchanged(b);
-    let had = before.map(|b| Places::new(b, engine));
-    // Each building alone: those of several states would stand in each other.
-    let put_back: Vec<Project> = before
-        .iter()
-        .flat_map(|b| {
-            own.iter().map(|part| Project {
-                parts: vec![part.clone()],
-                ..(*b).clone()
-            })
-        })
-        .collect();
-    let on_put_back: Vec<Places> = put_back.iter().map(|p| Places::new(p, engine)).collect();
-    let places = Places::new(after, engine);
-    let refused = |a: ItemRef, b: ItemRef, now: Shared| {
-        let (Some(had), Some((a0, _)), Some((b0, _))) = (&had, was.0.get(&a), was.0.get(&b)) else {
+impl<'a> Known<'a> {
+    fn new(state: &'a Project, after: &Project) -> Self {
+        Known {
+            was: Was::new(state, after),
+            places: Places::new(state, crate::calc::current_engine()),
+            same_walls: state.parts == after.parts && state.flat_roof == after.flat_roof,
+        }
+    }
+
+    fn unchanged(&self, a: ItemRef, b: ItemRef) -> bool {
+        self.same_walls && self.was.unchanged(a) && self.was.unchanged(b)
+    }
+
+    /// Whether `a` and `b`, which share `now` in the job after (`places`),
+    /// share more than they did here, or were not both here.
+    fn grew(&self, a: ItemRef, b: ItemRef, now: Shared, places: &Places) -> bool {
+        let (Some((a0, _)), Some((b0, _))) = (self.was.0.get(&a), self.was.0.get(&b)) else {
             return true;
         };
-        let grew = |h: Shared| {
+        if let Some(had) = self.places.shared(*a0, *b0) {
             // A dormer's roof is a calculation: it moves by more.
             let slack = if a.kind == ItemKind::Dormer || b.kind == ItemKind::Dormer {
                 GROWTH_SLACK
             } else {
-                h.around * ROUNDING
+                had.around * ROUNDING
             };
-            now.area > h.area + slack
-        };
-        let still = |on: &Places| on.shared(*a0, *b0).is_some_and(|h| !grew(h));
-        if still(had) || was.unchanged(a) && was.unchanged(b) && on_put_back.iter().any(still) {
-            return false;
+            return now.area > had.area + slack;
         }
         // Two that moved together (their building was turned) and shared no
         // place before may be as much deeper as the rounding of both makes.
-        let moved = !was.unchanged(a) && !was.unchanged(b);
+        let moved = !self.was.unchanged(a) && !self.was.unchanged(b);
         let rounded = DRAWN_EPS + 2.0 * ROUNDING;
-        !moved || had.shared(*a0, *b0).is_some() || places.shared_over(a, b, rounded).is_some()
-    };
+        !moved || places.shared_over(a, b, rounded).is_some()
+    }
+}
+
+/// The first two objects the write from `before` to `after` puts in one
+/// place, or deeper into each other than they were; the one the write
+/// changed is `item`. `before` is `None` for a new job: every pair is new.
+pub fn new_overlap(before: Option<&Project>, after: &Project) -> Option<SamePlace> {
+    new_overlap_from(before.as_slice(), after)
+}
+
+/// [`new_overlap`] of a write that puts back what the job was (Undo, a
+/// revert): `states` are the job before the write, then the states it goes
+/// back to. Two objects one of them had in one place are not refused.
+pub fn new_overlap_from(states: &[&Project], after: &Project) -> Option<SamePlace> {
+    let states: Vec<Known> = states.iter().map(|s| Known::new(s, after)).collect();
+    let places = Places::new(after, crate::calc::current_engine());
+    let known = |a, b| states.iter().any(|s| s.unchanged(a, b));
+    let refused =
+        |a: ItemRef, b: ItemRef, now: Shared| states.iter().all(|s| s.grew(a, b, now, &places));
     let found =
         (places.first(false, &known, &refused)).or_else(|| places.first(true, &known, &refused))?;
-    Some(if was.unchanged(found.item) && !was.unchanged(found.over) {
+    let stood = |it| states.first().is_some_and(|s| s.was.unchanged(it));
+    Some(if stood(found.item) && !stood(found.over) {
         SamePlace {
             item: found.over,
             over: found.item,

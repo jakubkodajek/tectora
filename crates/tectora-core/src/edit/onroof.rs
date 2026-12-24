@@ -37,7 +37,7 @@ use super::position::{bare_roof, outline};
 use super::transform::{ItemKind, ItemRef};
 use crate::check::same_place::SamePlace;
 use crate::check::to_geo;
-use crate::model::{Project, RoofPart};
+use crate::model::Project;
 
 /// Plan area of an object that may lie beyond the roof's outline, m²
 /// (1 cm²: the rounding of a corner placed on the eave or a verge).
@@ -616,35 +616,34 @@ impl Misplaced {
 /// stand: off the roof ([`object_off_roof`]) or in the place of another one
 /// (`super::overlap`, `INP-005`).
 pub fn misplaced(before: Option<&Project>, after: &Project) -> Option<Misplaced> {
-    misplaced_restoring(before, &[], after)
+    misplaced_from(before, before.as_slice(), after)
 }
 
-/// [`misplaced`] where Undo or Redo put back the buildings `own`.
-fn misplaced_restoring(
+/// [`misplaced`] with the overlaps judged against `states`
+/// (`super::overlap::new_overlap_from`).
+fn misplaced_from(
     before: Option<&Project>,
-    own: &[RoofPart],
+    states: &[&Project],
     after: &Project,
 ) -> Option<Misplaced> {
     object_off_roof(before, after)
         .map(Misplaced::OffRoof)
-        .or_else(|| {
-            super::overlap::new_overlap_restoring(before, own, after).map(Misplaced::SamePlace)
-        })
+        .or_else(|| super::overlap::new_overlap_from(states, after).map(Misplaced::SamePlace))
 }
 
 /// [`misplaced`] as a refusal for a write (MCP `commit`, the app's save),
 /// with the objects named as the MCP tools name them.
 pub fn check_objects_write(before: Option<&Project>, after: &Project) -> Result<(), String> {
-    check_objects_restoring(before, &[], after)
+    check_objects_from(before, before.as_slice(), after)
 }
 
-/// [`check_objects_write`] where Undo or Redo put back the buildings `own`.
-pub fn check_objects_restoring(
+/// [`check_objects_write`] with the overlaps judged against `states`.
+pub fn check_objects_from(
     before: Option<&Project>,
-    own: &[RoofPart],
+    states: &[&Project],
     after: &Project,
 ) -> Result<(), String> {
-    match crate::model::guarded(|| misplaced_restoring(before, own, after))
+    match crate::model::guarded(|| misplaced_from(before, states, after))
         .ok()
         .flatten()
     {

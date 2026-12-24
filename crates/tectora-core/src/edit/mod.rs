@@ -384,17 +384,18 @@ pub fn check_windows_write(before: Option<&Project>, after: &Project) -> Result<
 /// [`onroof::check_objects_write`] (nothing put off the roof or on
 /// another object).
 pub fn check_object_write(before: Option<&Project>, after: &Project) -> Result<(), String> {
-    check_object_restoring(before, &[], after)
+    check_object_from(before, before.as_slice(), after)
 }
 
-/// [`check_object_write`] where Undo or Redo put back the buildings `own`.
-pub fn check_object_restoring(
+/// [`check_object_write`] with the overlaps judged against `states`: the job
+/// before the write and the states Undo or Redo went back to.
+pub fn check_object_from(
     before: Option<&Project>,
-    own: &[crate::model::RoofPart],
+    states: &[&Project],
     after: &Project,
 ) -> Result<(), String> {
     check_windows_write(before, after)?;
-    onroof::check_objects_restoring(before, own, after)
+    onroof::check_objects_from(before, states, after)
 }
 
 /// The values of a new roof wall as every creating command takes them

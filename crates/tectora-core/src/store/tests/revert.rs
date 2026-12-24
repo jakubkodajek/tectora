@@ -1002,3 +1002,99 @@ fn a_long_reason_always_ends_the_revert_and_put_back_line() {
     assert!(e.summary.starts_with(RESTORED_PREFIX), "{}", e.summary);
     let _ = fs::remove_dir_all(&store.dir);
 }
+
+/// The gable example with a chimney 1 x 1 m from (4, 1.5) and, `with`, a roof
+/// window on it.
+fn chimney_job(with: bool) -> Project {
+    let mut p = examples::find("gable").unwrap().project();
+    let at = |x, y| crate::geom::Point2::new(x, y);
+    p.chimneys = vec![crate::model::Chimney {
+        corners: vec![at(4.0, 1.5), at(5.0, 1.5), at(5.0, 2.5), at(4.0, 2.5)],
+        height: 9.0,
+    }];
+    if with {
+        p.windows = vec![window_on_the_chimney()];
+    }
+    p
+}
+
+fn window_on_the_chimney() -> crate::model::RoofWindow {
+    crate::model::RoofWindow {
+        x: 4.2,
+        y: 1.6,
+        width: 0.5,
+        height: 0.5,
+    }
+}
+
+/// `INP-005`: an AI deleted a chimney, the user put a window there: putting
+/// the chimney back is refused by every way of reverting, with both objects
+/// named, and nothing is written.
+#[test]
+fn a_revert_puts_nothing_on_what_the_user_placed_since() {
+    let store = temp_store("revert-overlap");
+    let p = chimney_job(false);
+    let id = store.save_as(None, &p, USER_ACTOR, "create").unwrap();
+    let mut gone = p.clone();
+    gone.chimneys.clear();
+    store
+        .save_as(Some(id.clone()), &gone, "claude", "No chimney")
+        .unwrap();
+    let step = store.activity(&id).last().unwrap().ts_ms;
+    let mut mine = gone.clone();
+    mine.windows = vec![window_on_the_chimney()];
+    store.save_checked(&id, &mine, &gone).unwrap();
+    let entries = store.activity(&id).len();
+    for e in [
+        store.revert_last(&id, "claude", None).unwrap_err(),
+        store.revert_to(&id, step, USER_ACTOR, None).unwrap_err(),
+        store
+            .revert_review(&id, step, USER_ACTOR, None)
+            .unwrap_err(),
+    ] {
+        assert_eq!(e.code(), "objects_overlap", "{e}");
+        assert_eq!(e.id(), Some(id.as_str()));
+        let d = e.detail().unwrap();
+        assert!(
+            d.starts_with("objects_overlap: chimney 0 would lie on roof window 0"),
+            "{d}"
+        );
+    }
+    assert_eq!(store.load(&id).unwrap(), mine);
+    assert_eq!(store.activity(&id).len(), entries);
+    // With the window moved away the chimney comes back.
+    let mut apart = mine.clone();
+    apart.windows[0].x = 8.0;
+    store.save_checked(&id, &apart, &mine).unwrap();
+    let back = store.revert_last(&id, USER_ACTOR, None).unwrap();
+    assert_eq!((back.chimneys.len(), back.windows.len()), (1, 1));
+    let _ = fs::remove_dir_all(&store.dir);
+}
+
+/// A pair the job was stored with comes back with the revert of what took it
+/// apart, on a building that was moved since too.
+#[test]
+fn a_revert_brings_back_a_stored_overlap() {
+    for moved in [false, true] {
+        let store = temp_store("revert-stored-overlap");
+        let p = chimney_job(true);
+        let id = store.save_as(None, &p, USER_ACTOR, "create").unwrap();
+        let mut now = p.clone();
+        if moved {
+            let by = crate::edit::transform::PlanMap::Move { dx: 20.0, dy: 0.0 };
+            crate::edit::transform::transform_part(&mut now, 0, by, 0);
+        } else {
+            now.chimneys.clear();
+        }
+        store
+            .save_as(Some(id.clone()), &now, "claude", "Apart")
+            .unwrap();
+        assert_eq!(store.revert_last(&id, USER_ACTOR, None).unwrap(), p);
+        // And the revert of that revert, and once more back.
+        for want in [&now, &p] {
+            let last = store.activity(&id).last().unwrap().ts_ms;
+            assert_eq!(&store.revert_to(&id, last, USER_ACTOR, None).unwrap(), want);
+        }
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}
