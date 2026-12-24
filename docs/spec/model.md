@@ -1395,8 +1395,13 @@ planes lie over it, so a recess roofed over has the area of the open one (plate
 4/9/2118: valleys 6.06 for 10.39, eaves 33 for 35.5).
 Filled walls are built the same way: where they still close a recess over a
 lower roof as above, their refusal then being the answer; by the direct
-construction in its scope, by the sweeps with one eave height, and by them out
-of the scope only where the definition's roof has the same figures. Where one of
+construction in its scope, and where it refuses them there by the sweeps, held
+to the same reading as those of the drawn walls (no piece of an overhang left
+without roof); by the sweeps with one eave height, and by them out
+of the scope only where the definition's roof has the same figures. The filled
+walls are asked before the drawn ones are given up to the sweeps: the sweeps of
+the drawn walls lay one band into the recess and lose the roof under it
+(H/2026/19222, 241.16 m² for 245.57). Where one of
 these three refuses the filled walls by name, the drawn walls keep the sweeps'
 result. No roof stands in for a calculation that failed (an internal
 contradiction, cover against outline, no one outline, a bound on pieces or a

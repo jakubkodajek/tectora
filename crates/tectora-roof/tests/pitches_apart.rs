@@ -52,7 +52,7 @@ fn has_figures(name: &str, drawn: &[Wall], area: f64, twice: f64) {
             w
         })
         .collect();
-    for deg in [37.0f64, 90.0, 200.0] {
+    for deg in [37.0f64, 90.0, 180.0, 200.0, 270.0] {
         let (s, c) = deg.to_radians().sin_cos();
         let at = |p: V2| V2::new(c * p.x - s * p.y + 3.7, s * p.x + c * p.y - 2.1);
         let turned = |w: &Wall| {
@@ -61,6 +61,7 @@ fn has_figures(name: &str, drawn: &[Wall], area: f64, twice: f64) {
             x
         };
         poses.push(drawn.iter().map(turned).collect());
+        poses.push(mirrored(drawn).iter().map(turned).collect());
     }
     poses.push(mirrored(drawn));
     for (k, w) in poses.iter().enumerate() {
@@ -1115,4 +1116,69 @@ fn a_long_plane_that_ends_on_the_line_leaves_the_roof_to_the_short_walls() {
     let area = (all - flat) * 2f64.sqrt() + flat / cos(30.0);
     assert!((area - 137.926841).abs() < 1e-6, "{area}");
     has_figures("mixed roof 2/22/4859", &drawn, area, 0.0);
+}
+
+/// Raised house H/2026/19222: a house `[0, 14.8] x [0, 7.85]` with a wing of
+/// 6.65 m on its west and a bay of 38 degrees beside that wing, whose south
+/// side is 0.85 m from the house's: the overhangs of 0.8 close the recess
+/// between two eaves at 5, and it is filled to its mouth `x = 9.25`
+/// (`MODEL-002`, `MODEL-017`). The bay's east wall has its eave at 8, its band
+/// goes on over the house as far as the house's ridge. The definition leaves
+/// the filled walls to the sweeps, and it is the filled walls they are asked
+/// for: on the drawn ones the house's north plane is missing under that band.
+///
+/// Plan: `16.4 x 9.45 + 10.85 x 3.7 + 8.25 x 0.95`. Twice: the bay's east band
+/// over the house's north side `[9.25, 10.05] x [3.925, 8.65]`, and the wing's
+/// east band over the bay's north plane from `y = 12.35` to the valley of the
+/// two. Of 38 degrees are the bay's north plane and its east plane; what lies
+/// round them is worked out from the planes.
+#[test]
+fn a_filled_recess_beside_a_raised_wall_keeps_the_lower_roof_under_its_band() {
+    let rows = [
+        (0.0, 0.0, 5.0, 31.0, 0.8),
+        (14.8, 0.0, 5.0, 31.0, 0.8),
+        (14.8, 7.85, 5.0, 31.0, 0.8),
+        (6.65, 7.85, 6.15, 31.0, 0.8),
+        (6.65, 8.7, 5.0, 38.0, 0.8),
+        (9.25, 8.7, 8.0, 38.0, 0.8),
+        (9.25, 11.55, 5.0, 38.0, 0.8),
+        (6.65, 11.55, 6.15, 31.0, 0.8),
+        (6.65, 12.5, 6.15, 31.0, 0.8),
+        (0.0, 12.5, 6.15, 31.0, 0.8),
+        (0.0, 7.85, 5.0, 31.0, 0.8),
+    ];
+    let (a, b) = (tan(31.0), tan(38.0));
+    // Eave lines: the house's south at -0.8, its north at 8.65, the bay's north
+    // at 12.35 and east at 10.05, the wing's east at 7.45.
+    let once = 16.4 * 9.45 + 10.85 * 3.7 + 8.25 * 0.95;
+    let ridge = (8.65 - 0.8) / 2.0;
+    let valley = |x: f64| 12.35 - (1.15 + (7.45 - x) * a) / b;
+    let twice = 0.8 * (8.65 - ridge) + 0.8 * (12.35 - (valley(6.65) + valley(7.45)) / 2.0);
+    // The bay's east plane: from its eave at 8 up to where it meets the house's
+    // south plane and the bay's north one, on the hip of those two.
+    let (low, high) = (-0.8 + 3.0 / a, 12.35 - 3.0 / b);
+    let run = (high - low) / (1.0 / a + 1.0 / b);
+    let tip = (10.05 - run / b, low + run / a);
+    let east = plan(&[(10.05, low), (10.05, high), tip]);
+    // The bay's north plane, down to the step over the wing on `y = 7.85`.
+    let top = (12.35 - 7.85) * b;
+    let hip = {
+        // Level with the house's south and west planes, `y = x`.
+        let y = (12.35 * b + 0.8 * -a) / (a + b);
+        (y, y)
+    };
+    let north = plan(&[
+        (10.05, 12.35),
+        (10.05, high),
+        tip,
+        hip,
+        (-0.8 + top / a, 7.85),
+        (7.45 - (top - 1.15) / a, 7.85),
+        (6.65, valley(6.65)),
+        (6.65, 12.35),
+    ]);
+    let steep = east + north;
+    let area = (once + twice - steep) / cos(31.0) + steep / cos(38.0);
+    assert!((twice - 5.203648).abs() < 1e-6 && (area - 245.566231).abs() < 1e-6);
+    has_figures("raised house 19222", &house(&rows), area, twice);
 }

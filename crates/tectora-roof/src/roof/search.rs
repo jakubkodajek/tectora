@@ -97,7 +97,11 @@ fn out_of_scope(
             return closed_over(&full, &lead, &swept);
         }
         let roof = if outside::direct_scope(&full) {
-            outside::roof_direct(&full, &lead, outside::Doubt::Refuse)
+            answered_whole(
+                outside::roof_direct(&full, &lead, outside::Doubt::Refuse),
+                swept,
+                |roof| outside::whole(&full, &lead, roof),
+            )
         } else if outside::one_eave_height(&full) {
             swept()
         } else {
