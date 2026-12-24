@@ -247,11 +247,17 @@ fn a_dormer_takes_the_objects_on_its_own_roof_along() {
     assert_eq!(r["carried"], own);
     assert_eq!(at(&s), (0.4, 1.1, 8.0));
 
-    s.call_tool(
-        "place_item",
-        &json!({ "id": id, "kind": "dormer", "index": 0, "from_left": 7.0, "summary": "place" }),
-    )
-    .unwrap();
+    let place = |kind: &str, by: Value| {
+        let mut args = json!({ "id": id, "kind": kind, "index": 0, "summary": "place" });
+        args.as_object_mut()
+            .unwrap()
+            .extend(by.as_object().unwrap().clone());
+        args
+    };
+    let r = s
+        .call_tool("place_item", &place("dormer", json!({ "from_left": 7.0 })))
+        .unwrap();
+    assert_eq!(r["carried"], own);
     assert_eq!(at(&s), (0.4, 1.1, 7.0));
 
     let r = s
@@ -273,6 +279,12 @@ fn a_dormer_takes_the_objects_on_its_own_roof_along() {
         .unwrap();
     assert_eq!(r["carried"], own);
     // An edit that carries nothing does not speak of it.
+    let r = s
+        .call_tool("place_item", &place("chimney", json!({ "from_left": 4.2 })))
+        .unwrap();
+    assert!(r.get("carried").is_none() && r.get("placement").is_some());
+    s.call_tool("place_item", &place("chimney", json!({ "from_left": 4.0 })))
+        .unwrap();
     let r = s
         .call_tool(
             "transform_items",

@@ -325,7 +325,7 @@ pub(crate) fn place_item_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "place_item",
-        "description": "Put a dormer, chimney, roof window or roof opening at given distances on the roof face it stands on, as the editor's dimension fields (\"From eave\", \"From left\" / \"From right\"): `from_eave` is measured along the slope from the lowest edge of the face (the eave at the overhang, or a pitch break) to the object's lowest point; `from_left` or `from_right` level along the eave from the face's edge (verge, hip, valley) to the object, at the height of its lowest point, left and right as seen looking up the slope. An omitted `from_eave` keeps the distance from the eave; omitted side values keep the place along the eave (on a hip or valley face, whose sides slant, the side distances then change). The object must stay on the same face with each given value reached, else nothing is saved and the error says why (distances are 0 or more). The object keeps its height above the roof; a dormer takes the chimneys, windows and openings on its own roof along. get_project lists each object's current `placement`.",
+        "description": "Put a dormer, chimney, roof window or roof opening at given distances on the roof face it stands on, as the editor's dimension fields (\"From eave\", \"From left\" / \"From right\"): `from_eave` is measured along the slope from the lowest edge of the face (the eave at the overhang, or a pitch break) to the object's lowest point; `from_left` or `from_right` level along the eave from the face's edge (verge, hip, valley) to the object, at the height of its lowest point, left and right as seen looking up the slope. An omitted `from_eave` keeps the distance from the eave; omitted side values keep the place along the eave (on a hip or valley face, whose sides slant, the side distances then change). The object must stay on the same face with each given value reached, else nothing is saved and the error says why (distances are 0 or more). The object keeps its height above the roof; a dormer takes the chimneys, windows and openings on its own roof along (`carried` in the reply). get_project lists each object's current `placement`.",
         "inputSchema": schema(json!({
             "id": id,
             "kind": { "type": "string", "enum": ["dormer", "chimney", "window", "roof_opening"] },
@@ -697,7 +697,8 @@ impl Server {
             .bounded(&p, move || {
                 let mut q = q;
                 tectora_core::work::calculate(|| {
-                    let moved = tectora_core::edit::position::place(&mut q, it, fe, fl, fr);
+                    let moved =
+                        tectora_core::edit::position::place_and_carry(&mut q, it, fe, fl, fr);
                     let pl = tectora_core::edit::position::placement(&q, it);
                     (moved, pl)
                 })
@@ -709,13 +710,18 @@ impl Server {
                 tectora_core::work::Refusal::Failed(d) => d,
             })?;
         let (moved, pl) = moved;
-        if !moved? {
+        let (moved, carried) = moved?;
+        if !moved {
             return Err("the object already is at these distances".into());
         }
         p = q;
         refuse_new_problems(&before, &p)?;
         let r = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
-        Ok(json!({ "saved": r, "placement": pl }))
+        let mut out = json!({ "saved": r, "placement": pl });
+        if !carried.is_empty() {
+            out["carried"] = json!(carried);
+        }
+        Ok(out)
     }
 
     pub(crate) fn face_to_part(&self, args: &Value) -> ToolResult {
