@@ -391,9 +391,9 @@ fn edges_of(
 }
 
 /// The slope with which each plane of the walls' roof comes in to its wall
-/// line, and one height for neighbours in line whose planes are at one height
-/// there within `SURFACE_EPS`: they are level on that line, and one of them
-/// ends on it (MODEL-008).
+/// line, and one height for the planes of walls side by side in line that are at
+/// one height there: they are level on that line, and one of them ends on it
+/// (MODEL-008).
 fn come_in(groups: &[Group], edges: &mut [EdgeIn]) {
     let n = groups.len();
     for (g, e) in groups.iter().zip(edges.iter_mut()) {
@@ -401,26 +401,55 @@ fn come_in(groups: &[Group], edges: &mut [EdgeIn]) {
             e.came = g.profile.slope_before(z);
         }
     }
-    for i in 0..n {
-        let j = (i + 1) % n;
-        let (Some(a), Some(b)) = (edges[i].profile.first_knot(), edges[j].profile.first_knot())
-        else {
-            continue;
-        };
-        if a == b
-            || (a - b).abs() > SURFACE_EPS
-            || !same_direction(edges[i].u, edges[j].u)
-            || (edges[i].c - edges[j].c).abs() > POINT_EPS
-        {
+    let height = |e: &EdgeIn| e.profile.first_knot();
+    let goes_on = |i: usize| {
+        let (a, b) = (&edges[i], &edges[(i + 1) % n]);
+        height(a).is_some()
+            && height(b).is_some()
+            && same_direction(a.u, b.u)
+            && (a.c - b.c).abs() <= POINT_EPS
+    };
+    let goes_on: Vec<bool> = (0..n).map(goes_on).collect();
+    // No wall line goes round the building: each run ends somewhere.
+    let Some(last) = goes_on.iter().position(|on| !on) else {
+        return;
+    };
+    let mut run: Vec<(usize, f64)> = Vec::new();
+    for i in (last + 1..=last + n).map(|i| i % n) {
+        run.extend(height(&edges[i]).map(|z| (i, z)));
+        if goes_on[i] {
             continue;
         }
-        let (k, z) = if a < b { (j, a) } else { (i, b) };
-        let mut knots = edges[k].profile.knots().to_vec();
-        knots[0].z = z;
-        if let Some(p) = Profile::new(knots) {
-            edges[k].profile = p;
+        let run = std::mem::take(&mut run);
+        let heights: Vec<f64> = run.iter().map(|x| x.1).collect();
+        for ((k, was), z) in run.into_iter().zip(on_one_height(&heights)) {
+            if z == was {
+                continue;
+            }
+            let mut knots = edges[k].profile.knots().to_vec();
+            knots[0].z = z;
+            if let Some(p) = Profile::new(knots) {
+                edges[k].profile = p;
+            }
         }
     }
+}
+
+/// Of each of the heights `of` the lowest of its group: from the lowest up, each
+/// group is what is within `SURFACE_EPS` of its lowest. Taken pair by pair small
+/// steps would add up, and the wall drawn first would decide.
+fn on_one_height(of: &[f64]) -> Vec<f64> {
+    let mut order: Vec<usize> = (0..of.len()).collect();
+    order.sort_by(|&a, &b| of[a].total_cmp(&of[b]));
+    let mut out = of.to_vec();
+    let mut lowest = f64::NEG_INFINITY;
+    for i in order {
+        if of[i] - lowest > SURFACE_EPS {
+            lowest = of[i];
+        }
+        out[i] = lowest;
+    }
+    out
 }
 
 /// The nodes of each loop of the outline, the steps of the outline added
@@ -1124,4 +1153,31 @@ fn faces_of(parts: &[Part], faces: &mut Vec<Face>) -> f64 {
         faces_of_plane(parts, &same, faces);
     }
     cover
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// MODEL-008: three walls in line 0.9 um apart, drawn from any of them on and
+    /// in any order: the lowest two are at one height and the third, 1.8 um up,
+    /// is not. Pair by pair the third came down with the second where that one was
+    /// asked first.
+    #[test]
+    fn walls_in_line_are_at_one_height_with_the_lowest_of_them() {
+        let z = [3.0, 3.0 + 0.9e-6, 3.0 + 1.8e-6];
+        for [a, b, c] in [
+            [0, 1, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+            [1, 0, 2],
+            [0, 2, 1],
+        ] {
+            let got = on_one_height(&[z[a], z[b], z[c]]);
+            let want = |k: usize| if k == 2 { z[2] } else { z[0] };
+            assert_eq!(got, [want(a), want(b), want(c)], "{a} {b} {c}");
+        }
+        assert_eq!(on_one_height(&[]), Vec::<f64>::new());
+    }
 }

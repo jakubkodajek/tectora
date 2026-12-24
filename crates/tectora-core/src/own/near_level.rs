@@ -44,12 +44,14 @@ pub(super) fn near_level(part: &RoofPart) -> Vec<([usize; 2], f64)> {
 }
 
 /// The neighbours in line of `part` whose planes are at one height on their
-/// wall line, or within `DRAWN_EPS` of it, each with the difference, m
-/// (MODEL-008): which of them is higher there decides, by a millimetre,
-/// whether the steeper of the two ends at the other, which goes on over both
-/// walls, or a step stands between them. Only where the one comes in there over its overhang and the
-/// other starts there or comes in at another pitch: two planes that both start
-/// on the line, or come in at one pitch, part at a step in any case.
+/// wall line, or so near it that nothing says whether they are, each with the
+/// difference, m (MODEL-008): which of them is higher there decides, by a
+/// millimetre, whether the steeper of the two ends at the other, which goes on
+/// over both walls, or a step stands between them. Where the one comes in there
+/// over its overhang and the other starts there or comes in at another pitch,
+/// they are told within `DRAWN_EPS` and at one height. Two planes that start on one
+/// eave line, or come in at one pitch, part at a step at one height: they are
+/// told as two eaves are, less than a centimetre apart and not level.
 pub(super) fn near_tie(part: &RoofPart) -> Vec<([usize; 2], f64)> {
     let pts = part.outline();
     let n = pts.len();
@@ -76,9 +78,23 @@ pub(super) fn near_tie(part: &RoofPart) -> Vec<([usize; 2], f64)> {
             let long = p.distance(q) * q.distance(r);
             let in_line = (ux * vy - uy * vx).abs() < TURNS * long && ux * vx + uy * vy > 0.0;
             let (a, b) = (on_line(i).filter(|_| in_line)?, on_line(j)?);
-            let near = (a.0 - b.0).abs() <= DRAWN_EPS + SAME;
-            (near && apart(a.1, b.1) && apart(a.2, b.2))
-                .then(|| ([i.min(j), i.max(j)], (a.0 - b.0).abs()))
+            let [e, f] = [i, j].map(|k| &part.edges[k]);
+            let walls = [i.min(j), i.max(j)];
+            let (after, came) = (apart(a.1, b.1), apart(a.2, b.2));
+            let tie = (a.0 - b.0).abs();
+            if after && came && tie <= DRAWN_EPS + SAME {
+                return Some((walls, tie));
+            }
+            // Both from one line: that of their eaves, or the wall line.
+            let start = if !apart(e.overhang, f.overhang) {
+                (e.eave_height - f.eave_height).abs()
+            } else if !came {
+                tie
+            } else {
+                return None;
+            };
+            let near = start > SAME && start < TOLD_BELOW - SAME;
+            ((after || came) && near).then_some((walls, start))
         })
         .collect()
 }
@@ -254,7 +270,13 @@ mod tests {
     /// 1 mm lower, its plane is ahead from the start and they part at a step,
     /// 143.2 m2; 1 mm higher it catches up with the other 2 mm behind the line.
     /// All three say so, 5 mm on both sides too, and 7 mm nothing. Two walls in line that both
-    /// start on the line part at a step at any height, and say nothing.
+    /// start on the line at one height part at a step, and say nothing.
+    ///
+    /// The areas by hand, as `tied_on_the_line` there has them, for the first
+    /// wall at `3.506 + off` and its pitch break at 3.906: from the tie on the 45
+    /// degree plane is there as far as `y0 = off / (tan 45 - tan 30)`. Below it the
+    /// first plane is roof on its own metre only, and there as far as the 45
+    /// degree plane comes up to its 70 degrees.
     #[test]
     fn two_planes_that_tie_on_their_wall_line_are_told_on_both_sides() {
         let house = |z: f64, over: f64, pose: usize| {
@@ -283,12 +305,17 @@ mod tests {
             p
         };
         for pose in 0..8 {
-            for off in [-0.005, -0.001, 0.0, 0.001, 0.005] {
+            for (off, want) in [
+                (-0.005, 143.203385),
+                (-0.001, 143.204440),
+                (0.0, 150.930823),
+                (0.001, 150.939391),
+                (0.005, 150.973633),
+            ] {
                 let p = house(3.506 + off, 0.5, pose);
                 let geos = generate_project_with(&p, Engine::Own);
                 let got: f64 = geos[0].faces.iter().map(|f| f.area).sum();
-                let want = if off < 0.0 { 143.2 } else { 150.93 };
-                assert!((got - want).abs() < 0.2, "pose {pose} {off}: {got}");
+                assert!((got - want).abs() < 1e-6, "pose {pose} {off}: {got}");
                 let said = told(&geos[0]);
                 let [w] = said[..] else {
                     panic!("pose {pose} {off}: {:?}", geos[0].warnings);
@@ -303,6 +330,48 @@ mod tests {
                 let geos = generate_project_with(&p, Engine::Own);
                 assert!(!geos[0].faces.is_empty(), "pose {pose} {off} {over}");
                 assert!(told(&geos[0]).is_empty(), "pose {pose} {off} {over}");
+            }
+        }
+    }
+
+    /// MODEL-008: a shed `8 x 5` whose eave wall is two halves of 20 and 35
+    /// degrees without overhang (or with one alike). At one height they part at
+    /// a step; with the flatter a little higher it goes on over both, 3.1 m2 less.
+    /// Less than a centimetre apart they say so, whichever is the higher; level
+    /// and from a centimetre on nothing.
+    #[test]
+    fn two_planes_that_start_on_one_line_a_few_millimetres_apart_are_told() {
+        for pose in 0..8 {
+            for over in [0.0, 0.5] {
+                for off in [
+                    -0.01, -0.009, -0.0051, -0.005, -0.001, 0.0, 0.001, 0.005, 0.0051, 0.009, 0.01,
+                ] {
+                    let rows = [
+                        (0.0, 0.0, 20.0, 3.0 + off),
+                        (4.0, 0.0, 35.0, 3.0),
+                        (8.0, 0.0, 90.0, 3.0),
+                        (8.0, 5.0, 90.0, 3.0),
+                        (0.0, 5.0, 90.0, 3.0),
+                    ];
+                    let mut p = job(&rows, pose);
+                    for e in &mut p.parts[0].edges {
+                        e.overhang = if e.is_gable() { 0.0 } else { over };
+                    }
+                    let found = super::near_tie(&p.parts[0]);
+                    let gap = f64::abs(off);
+                    let what = format!("pose {pose}, overhang {over}, {off}: {found:?}");
+                    if gap < 1e-9 || gap > 0.01 - 1e-6 {
+                        assert!(found.is_empty(), "{what}");
+                    } else {
+                        let edges = if pose >= 4 { [3, 4] } else { [0, 1] };
+                        assert!(
+                            matches!(found[..], [(w, g)] if w == edges && (g - gap).abs() < 1e-9),
+                            "{what}"
+                        );
+                    }
+                    let geos = generate_project_with(&p, Engine::Own);
+                    assert_eq!(told(&geos[0]).len(), found.len(), "{what}");
+                }
             }
         }
     }

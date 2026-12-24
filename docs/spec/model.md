@@ -330,8 +330,16 @@ differ, there are two cases.
   not say which is meant, so two walls in line whose planes are no more than
   `DRAWN_EPS` apart on their wall line, on either side or at one height,
   have the notice `WallsNearLine` with the `code` `eave_height`
-  (`MODEL-017`), its value how far they are apart there; not two that part
-  at a step in any case.
+  (`MODEL-017`), its value how far they are apart there. Two that start on
+  one line, on the wall line without an overhang or on one eave line, or that
+  come in at one pitch, part at a step at one height; a flatter one a millimetre
+  above goes on over both (the shed above has 42.568974 m² with the 20 degrees
+  at 3.001 for 45.699047 level). They have the notice where they are less than
+  a centimetre apart and not level, whichever is the higher (decided
+  2026-12-24, math review own-core-92, MATH-004).
+  Walls side by side in line are at one height there with the lowest of
+  them: from the lowest up, each group is what lies within `SURFACE_EPS` of its
+  lowest, so that neither small steps add up nor the hand of the plan decides.
 
 Walls in line whose planes are one plane in space (the same pitches and,
 within `SURFACE_EPS`, the same height on the wall line) carry one plane:
@@ -430,6 +438,8 @@ to a micrometre), and the result is labelled by the walls as drawn.
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_plane_caught_up_behind_the_line_keeps_no_strip_round_the_corner`
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_plane_going_on_round_the_corner_ends_at_the_one_from_the_other_corner`
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_caught_up_plane_takes_nothing_from_the_overhang_round_the_corner`
+- Oracle: `crates/tectora-roof/tests/pitches_apart.rs::walls_in_line_are_levelled_with_the_lowest_of_them_on_either_hand`
+- Oracle: `crates/tectora-core/src/own/near_level.rs::two_planes_that_start_on_one_line_a_few_millimetres_apart_are_told`
 - Oracle: `crates/tectora-core/src/own/near_level.rs::two_planes_that_tie_on_their_wall_line_are_told_on_both_sides`
 
 ### MODEL-010 Lines are named by what meets in them

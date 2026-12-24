@@ -1471,3 +1471,98 @@ fn a_caught_up_plane_takes_nothing_from_the_overhang_round_the_corner() {
     assert!((area - 101.927986).abs() < 1e-6 && twice.abs() < 1e-9);
     covers("raised mixed roof P/3/21/187", &drawn, area, twice);
 }
+
+/// Three walls in line, 3 m each, on the front of a house `9 x 5` whose other
+/// walls have 45 degrees: 50 degrees coming in to 3 m over 0.5 m of overhang, 35
+/// degrees without overhang 1.8 um up, and 20 degrees coming in 0.9 um up. The
+/// third is within `SURFACE_EPS` of the lowest and at one height with it; the
+/// middle one is not. It is flatter than the first and over it, so it catches it
+/// up on the line (`MODEL-008`), and it stands behind the third, a step between
+/// them: 35 degrees behind the first 6 m, 20 behind the last 3. Taken pair by
+/// pair from the other hand the middle wall came down to the third and with it to
+/// the first, 63.622085 m².
+#[test]
+fn walls_in_line_are_levelled_with_the_lowest_of_them_on_either_hand() {
+    let from = |pitch: f64, up: f64| 3.0 + up - 0.5 * tan(pitch);
+    let drawn = mixed(&[
+        (0.0, 0.0, 0.5, &[(from(50.0, 0.0), 50.0)]),
+        (3.0, 0.0, 0.0, &[(3.0 + 1.8e-6, 35.0)]),
+        (6.0, 0.0, 0.5, &[(from(20.0, 0.9e-6), 20.0)]),
+        (9.0, 0.0, 0.3, &[(3.4, 45.0)]),
+        (9.0, 5.0, 0.3, &[(3.4, 45.0)]),
+        (0.0, 5.0, 0.3, &[(3.4, 45.0)]),
+    ]);
+    let (p0, p1, p2) = (
+        north(3.0, 50.0, 0.0),
+        north(3.0, 35.0, 0.0),
+        north(3.0, 20.0, 0.0),
+    );
+    let (pe, pn, pw) = (
+        west(3.7, 45.0, 9.0),
+        south(3.7, 45.0, 5.0),
+        east(3.7, 45.0, 0.0),
+    );
+    let on = |p, q, x| cross(level(p, q), x_at(x));
+    let west_top = cross(level(p1, pw), level(p1, pn));
+    let east_top = cross(level(p2, pe), level(p2, pn));
+    let faces = vec![
+        (p0, vec![(-0.3, -0.5), (3.0, -0.5), (3.0, 0.0), (-0.3, 0.0)]),
+        (
+            p1,
+            vec![
+                (-0.3, 0.0),
+                (6.0, 0.0),
+                on(p1, pn, 6.0),
+                west_top,
+                on(p1, pw, -0.3),
+            ],
+        ),
+        (
+            p2,
+            vec![
+                (6.0, -0.5),
+                (9.3, -0.5),
+                on(p2, pe, 9.3),
+                east_top,
+                on(p2, pn, 6.0),
+            ],
+        ),
+        (pe, vec![on(p2, pe, 9.3), (9.3, 5.3), east_top]),
+        (pw, vec![on(p1, pw, -0.3), west_top, (-0.3, 5.3)]),
+        (
+            pn,
+            vec![
+                (9.3, 5.3),
+                (-0.3, 5.3),
+                west_top,
+                on(p1, pn, 6.0),
+                on(p2, pn, 6.0),
+                east_top,
+            ],
+        ),
+    ];
+    let outline = [
+        (-0.3, -0.5),
+        (3.0, -0.5),
+        (3.0, 0.0),
+        (6.0, 0.0),
+        (6.0, -0.5),
+        (9.3, -0.5),
+        (9.3, 5.3),
+        (-0.3, 5.3),
+    ];
+    let (hand, twice) = sum(&faces, &outline);
+    assert!(
+        (hand - 68.493363).abs() < 1e-6 && twice.abs() < 1e-9,
+        "{hand} {twice}"
+    );
+    for w in [drawn.clone(), mirrored(&drawn)] {
+        for k in 0..w.len() {
+            let mut w = w.clone();
+            w.rotate_left(k);
+            let area = tectora_roof::roof(&w).unwrap().area();
+            // 1.8 um of height moves it by some 7e-6 m².
+            assert!((area - hand).abs() < 1e-5, "start {k}: {area} {hand}");
+        }
+    }
+}

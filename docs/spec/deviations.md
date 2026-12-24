@@ -394,10 +394,18 @@ of strip left out), 2/23/1423, 2/23/190, 2/23/1089, 2/22/996, 3/21/3680, 3/23/15
 and 3/23/2222; none lacks more than 0.3 m² but the first. Two of them (2/23/1089,
 3/23/2222) agreed better before. Not looked into further.
 
+**A plane goes on past a wall that stands between** (open). Two walls in one
+line that come in at exactly one height (within `HEIGHT_EPS`), with a third
+between them that starts higher: the flatter plane goes on over the other
+beyond the wall between, which keeps its own. A micrometre apart each keeps its
+own instead. On a house `9 x 5` with 50, 35 and 20 degrees in line, the middle
+one 2 mm up, that is 65.887333 m² for 68.5. The notice compares neighbours only
+and says nothing of it.
+
 **A refusal that has two reasons names one of them by the hand of the plan**
 (open). The raised mixed roof P/3/21/3366 is refused in every pose: the sweeps
-lack 1.1 m² of the band of its wall 7 over the lower roof beside it. On the
-mirrored plan the refusal names a piece of an overhang without roof instead.
+lack 1.1 m² of the band of its wall `(9.5, 6)-(9.5, 8.25)` over the lower roof
+beside it. On the mirrored plan the refusal names a piece of an overhang without roof instead.
 
 **References read a tie as a step** (open list, 2026-12-24). On five mixed
 roofs a plane comes in over its overhang at the height where the next wall in
