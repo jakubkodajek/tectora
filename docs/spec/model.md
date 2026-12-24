@@ -865,7 +865,10 @@ inside which the walls' roof has a plane of the band (its own, or the
 neighbour's that wraps round its other end), however short (decided
 2026-12-24: `DRAWN_EPS` levels what is drawn, eaves and walls, not where two
 planes meet; a stretch of 3.5 mm left out was 0.000014 m² on seven bays of
-`tests/bays.rs` with two pitches):
+`tests/bays.rs` with two pitches; only one that reaches past the wall's end by
+no more than `BESIDE_EPS_X4`, 0.4 mm, is left out, because the lines are asked
+that far beside them: on h/2026/4905 0.22 mm of 2.5e-8 m² was there on one hand
+of the plan and not on the other):
 bounded by the squares to the wall line through the ends of each stretch, or
 by the valley with the lower roof where that comes first; no path along the
 band joins it beyond a stretch. The planes that take part are those of the

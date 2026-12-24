@@ -420,9 +420,12 @@ fn a_level_top_at_a_cheeks_foot_is_named_alike_on_both_hands() {
     }
 }
 
+/// A wall drawn: its start, its overhang and the knots of its profile.
+type Drawn<'a> = (f64, f64, f64, &'a [(f64, f64)]);
+
 /// A wall of a generated roof as `x, y, overhang` of its first corner and its
 /// eave and pitch, with a second pitch from the height it starts at.
-fn mixed(rows: &[(f64, f64, f64, &[(f64, f64)])]) -> Vec<Wall> {
+fn mixed(rows: &[Drawn<'_>]) -> Vec<Wall> {
     let pts: Vec<_> = rows.iter().map(|r| (r.0, r.1)).collect();
     let defs: Vec<_> = rows
         .iter()

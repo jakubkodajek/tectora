@@ -386,10 +386,10 @@ fn side_on_line(f: &Frame, t: &Poly) -> Option<(V2, V2)> {
 }
 
 /// The stretches of the wall line that reach past `end` just inside which the
-/// walls' roof `below` has one of the planes over the band, however short (what
-/// is left out is roof that is missing), with those adjoining them there whose
-/// plane goes on from the band's in a hip: what stands behind the band carried there, and so how
-/// wide it is (`MODEL-017`). Up to the next wall on that line, whose overhang
+/// walls' roof `below` has one of the planes over the band, however short, with
+/// those adjoining them there whose plane goes on from the band's in a hip:
+/// what stands behind the band carried there, and so how wide it is
+/// (`MODEL-017`). Up to the next wall on that line, whose overhang
 /// is its own.
 fn stretches(end: &End<'_>, w: &Roof, below: &[(Plane, Poly, f64, usize)]) -> Vec<Stretch> {
     crate::work::tick(below.len() + end.frames.len());
@@ -459,8 +459,12 @@ fn stretches(end: &End<'_>, w: &Roof, below: &[(Plane, Poly, f64, usize)]) -> Ve
         while j + 1 < faces.len() && go_on(end, w, below, &faces, (j, j + 1), &mut run) {
             j += 1;
         }
-        // One that ends before the wall does is the wall's Front's.
-        if run.hi > POINT_EPS_X16 || run.valley {
+        // One that ends before the wall does is the wall's Front's. Of what
+        // reaches past the end by less than the lines' and the pieces' own
+        // probes beside a line (`BESIDE_EPS_X4`) a part would be kept, another
+        // on the mirrored plan (h/2026/4905: 0.22 mm of an eave of 4.60 that
+        // comes to 5.05 there, 2.5e-8 m²).
+        if run.hi > BESIDE_EPS_X4 || run.valley {
             out.push(run);
         }
     }

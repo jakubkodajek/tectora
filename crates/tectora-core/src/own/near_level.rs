@@ -271,7 +271,7 @@ mod tests {
                 e.overhang = match (e.pitch_deg, e.eave_height) {
                     (30.0, h) if h == z => 0.0,
                     (30.0, _) => 1.5,
-                    (45.0, h) if h == 3.505 => 0.3,
+                    (45.0, 3.505) => 0.3,
                     (45.0, h) if h == 3.506 - over => over,
                     _ => 0.5,
                 };
