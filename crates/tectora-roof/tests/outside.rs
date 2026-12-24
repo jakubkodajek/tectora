@@ -4804,21 +4804,23 @@ fn a_roof_that_lacks_an_overhang_over_a_lower_roof_is_refused_in_every_pose() {
     }
 }
 
-/// Where the definition's roof fails its own check, the sweep's is asked the
-/// same by the definition's pieces outside the walls (`MODEL-017`). A house at
+/// One building has one answer in both hands (`MODEL-012`). A house at
 /// 32 degrees with a wing, a notch in its south side and a bay `[12.3, 12.75] x
 /// [0.6, 5.5]` whose sides hang over the house's lower roof, eave 3.35 over 2.5.
-/// The back of the notch at the common eave: the definition decides the roof.
 /// Its eave outline is `13.5 · 7.25 - 1.15 · 1.2 + 9.9 · 8.8 + 0.45 · 6.1 =
 /// 186.36`; the sides' overhangs go in over the house's roof as far as their
 /// planes behind the bay, to `x = 11.75` and 12.1, twice `1.35 · 0.8 + 1 · 0.4 =
-/// 1.48`. At 4.0 that back rises out of the roof and the definition's pieces
-/// make no one outline; the sides have not moved, and the sweep starts them at
-/// `x = 12.55` and 12.5: refused by the name of what is missing. Of the mirror
-/// image the sweep has them whole, and that roof is given: the sweep depends on
-/// the hand of the plan there, the answer is short in neither.
+/// 1.48`. With the notch's east side `x = 5.05` at 4.0 its overhang `[4.65, 5.05]`
+/// goes on over the plane of the notch's back, `2.5 + (y - 0.8)·tan 32°`, as far as
+/// that comes up to its own, `4 + (x - 4.65)·tan 32°`: from `y = 0.8` over
+/// `1.5/tan 32° = 2.400502` at the eave line and 0.4 more at the wall, twice
+/// `0.4 · (2.400502 + 0.2) = 1.040201` more. In all `(186.36 + 1.48 + 1.040201)/
+/// cos 32° = 222.723454`. The hip from `(5.05, 2.4005)` comes to the ridge
+/// `y = 3.225` a quarter of a millimetre beside its end; the faces of one hand
+/// leave that sliver free, and it is no hole in the outline. Until 2026-12-24 it
+/// was one there, and that hand was refused.
 #[test]
-fn a_roof_whose_definition_fails_its_check_is_asked_for_what_it_lacks() {
+fn a_sliver_between_the_faces_of_one_hand_is_no_hole_in_the_outline() {
     let pts = [
         (0.0, 0.0),
         (3.1, 0.0),
@@ -4844,26 +4846,15 @@ fn a_roof_whose_definition_fails_its_check_is_asked_for_what_it_lacks() {
     input[9].overhang = 0.8;
     let mut high = input.clone();
     high[3].profile = eave(32.0, 4.0);
-    let twice = 1.35 * 0.8 + 0.4;
     let plan = 13.5 * 7.25 - 1.15 * 1.2 + 9.9 * 8.8 + 0.45 * 6.1;
-    for (pose, w, _) in eight_poses(&input) {
-        let r = tectora_roof::roof(&w).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
-        assert!((r.under_overhangs - twice).abs() < 1e-6, "{pose}");
-        let area = (plan + twice) / common::cos(32.0);
-        assert!((r.area() - area).abs() < 1e-6, "{pose}: {}", r.area());
-    }
-    let why =
-        "one of two roofs over each other is missing where an overhang lies over a lower roof";
-    for (pose, w, mirrored) in eight_poses(&high) {
-        match tectora_roof::roof(&w) {
-            Err(tectora_roof::RoofError::NotCovered(x)) if !mirrored && x.text() == why => {}
-            Ok(r) if mirrored => {
-                for (x, y) in [(12.0, 6.0), (12.3, 0.4)] {
-                    let layers = outside::built_layers(&r, (-x, y)).len();
-                    assert_eq!(layers, 2, "{pose} at ({x}, {y})");
-                }
-            }
-            other => panic!("{pose}: {:?}", other.map(|r| r.area())),
+    let sides = 1.35 * 0.8 + 0.4;
+    let raised = 0.4 * (1.5 / 32f64.to_radians().tan() + 0.2);
+    for (input, twice) in [(input, sides), (high, sides + raised)] {
+        for (pose, w, _) in eight_poses(&input) {
+            let r = tectora_roof::roof(&w).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+            assert!((r.under_overhangs - twice).abs() < 1e-6, "{pose}");
+            let area = (plan + twice) / common::cos(32.0);
+            assert!((r.area() - area).abs() < 1e-6, "{pose}: {}", r.area());
         }
     }
 }

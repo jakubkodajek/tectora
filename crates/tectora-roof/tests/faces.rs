@@ -186,3 +186,28 @@ fn pieces_round_a_hole_that_touches_the_middle_of_a_side_join_from_every_start()
         }
     }
 }
+
+/// MODEL-014: the pieces cover an outline once to 1e-6 of its area, so a hole
+/// smaller than that is none. Two halves of a square of 4 m² whose common side has
+/// a nick, `base²/4` large: 0.0625 mm² at 0.5 mm, 1 cm² at 2 cm.
+#[test]
+fn a_hole_smaller_than_the_cover_is_told_is_no_hole() {
+    let halves = |base: f64| {
+        let v = |x: f64, y: f64| V2::new(x, y);
+        let nick = v(1.0 + base / 2.0, 1.0 + base / 2.0);
+        let low = vec![v(0.0, 0.0), v(2.0, 0.0), v(2.0, 1.0), v(0.0, 1.0)];
+        let (from, to) = (v(1.0, 1.0), v(1.0 + base, 1.0));
+        let high = vec![
+            v(0.0, 1.0),
+            from,
+            nick,
+            to,
+            v(2.0, 1.0),
+            v(2.0, 2.0),
+            v(0.0, 2.0),
+        ];
+        union(&[low, high])
+    };
+    assert_eq!(halves(0.0005).map(|r| r.len()), Some(1));
+    assert!(halves(0.02).is_none());
+}

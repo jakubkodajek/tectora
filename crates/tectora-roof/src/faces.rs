@@ -208,7 +208,8 @@ fn tidy(mut ring: Vec<Sz>) -> Vec<Sz> {
 /// one plane that lie side by side without lying on each other, each
 /// counter-clockwise. Sides that two pieces share cancel; what is left is
 /// chained into outlines. `None` where that gives no simple outlines (a
-/// hole, an open chain, or another area than the pieces have).
+/// hole larger than `AREA_EPS` of the area, an open chain, or another area
+/// than the pieces have).
 pub fn union(polys: &[Vec<V2>]) -> Option<Vec<Vec<V2>>> {
     const EPS: f64 = POINT_EPS_X4;
     struct On {
@@ -380,18 +381,16 @@ pub fn union(polys: &[Vec<V2>]) -> Option<Vec<Vec<V2>>> {
             .sum::<f64>()
             / 2.0
     };
-    let (mut whole, mut pieces) = (0.0, 0.0);
-    for r in &out {
-        let a = area(r);
-        if a <= 0.0 {
-            return None;
-        }
-        whole += a;
+    let pieces: f64 = polys.iter().map(|p| area(p)).sum();
+    let least = AREA_EPS * pieces.abs().max(1.0);
+    // A hole too small to be missed in the cover is none: corners of the
+    // pieces that lie a fraction of a millimetre apart leave it (MODEL-014).
+    out.retain(|r| !(-least..=0.0).contains(&area(r)));
+    if out.iter().any(|r| area(r) <= 0.0) {
+        return None;
     }
-    for p in polys {
-        pieces += area(p);
-    }
-    ((whole - pieces).abs() <= AREA_EPS * pieces.abs().max(1.0)).then_some(out)
+    let whole: f64 = out.iter().map(|r| area(r)).sum();
+    ((whole - pieces).abs() <= least).then_some(out)
 }
 
 /// Whether `p` lies in the triangle `a`, `b`, `c` or on its sides.
