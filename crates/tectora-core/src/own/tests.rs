@@ -736,7 +736,7 @@ fn eaves_of_buildings_in_a_row_are_level_with_the_lowest_of_them() {
             let by_hand = 14.0 * (26.0 - 0.8 * gutters) / 40f64.to_radians().cos();
             let area = row(at, pose);
             assert!(
-                (area - by_hand).abs() < 0.2,
+                (area - by_hand).abs() < 1e-6,
                 "pose {pose}, {at:?}: {area} for {by_hand}"
             );
         }
