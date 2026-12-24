@@ -1,0 +1,92 @@
+// Two roof objects in one place (`INP-005`): what the user reads when the
+// core refuses an edit, a dormer or a whole calculation for it.
+import { beforeEach, describe, expect, it } from "vitest";
+import { describeCalcError, describeError, dormerRefusal, offRoofFromDetail, offRoofReason, offRoofShort, towerRefusal, transformRefusal } from "./errors";
+import { LOCALES, i18n } from "./i18n.svelte";
+import { following } from "./latest";
+
+const detail = "objects_overlap: roof window 1 would lie on chimney 0 (0.250 m²); delete or move one of them first";
+const refused = { kind: "window", index: 1, over: { kind: "chimney", index: 0 } } as const;
+
+describe("a refusal for two objects in one place", () => {
+  beforeEach(() => (i18n.locale = "cs"));
+
+  it("is read back from the core's text, towers too", () => {
+    expect(offRoofFromDetail(detail)).toEqual(refused);
+    expect(offRoofFromDetail("objects_overlap: tower 2 would lie on tower 0 (1.000 m²); delete or move one of them first")).toEqual({ kind: "tower", index: 2, over: { kind: "tower", index: 0 } });
+  });
+
+  it("names both objects by their numbers in the list, in every language", () => {
+    const want = { cs: ["střešní okno 2", "komín 1"], sk: ["strešné okno 2", "komín 1"], en: ["roof window 2", "chimney 1"], de: ["Dachfenster 2", "Schornstein 1"] };
+    for (const { id: l } of LOCALES) {
+      i18n.locale = l;
+      const text = offRoofReason(refused);
+      for (const name of want[l]) expect(text).toContain(name);
+      expect(text).not.toMatch(/[{}]|objects_overlap/);
+      // Beside the pointer: only what is there already.
+      expect(offRoofShort(refused).toLowerCase()).toContain(want[l][1].toLowerCase());
+      expect(offRoofShort(refused).length).toBeLessThan(40);
+    }
+  });
+
+  it("reaches the save, the building dialog and the tower dialog as that text", () => {
+    const text = offRoofReason(refused);
+    expect(describeError({ code: "out_of_range", detail }, "save").message).toBe(text);
+    expect(transformRefusal({ code: "out_of_range", detail })?.text).toBe(text);
+    expect(towerRefusal({ code: "objects_overlap", detail })?.text).toBe(text);
+  });
+
+  it("tells a dormer's field which object is in its place", () => {
+    const e = { code: "objects_overlap", detail: "objects_overlap: dormer 0 would lie on chimney 2 (0.250 m²); delete or move one of them first" };
+    expect(dormerRefusal(e)).toBe("Tady už je komín 3");
+    expect(dormerRefusal({ ...e, detail: "objects_overlap: chimney 2 would lie on dormer 0 (0.250 m²); delete or move one of them first" })).toBe("Tady už je komín 3");
+  });
+
+  it("names both when the roof is not calculated for it", () => {
+    const d = describeCalcError({ kind: "objects_overlap", message: "", objects: [{ kind: "chimney", index: 0 }, { kind: "tower", index: 1 }] });
+    expect(d.title).toBe("Dva prvky jsou na jednom místě (komín 1, věž 2)");
+    expect(d.code).toBe("objects_overlap");
+  });
+
+  it("says off the roof and in a shaft as briefly", () => {
+    expect(offRoofShort({ kind: "chimney", index: 0, off_area: 0.2 })).toBe("Mimo střechu");
+    expect(offRoofShort({ kind: "chimney", index: 0, off_area: 0.2, tower: 1 })).toBe("Tady už je věž 2");
+    expect(offRoofShort({ kind: "window", index: 3, off_area: 0.2, tower: 1, by_tower: true })).toBe("Tady už je střešní okno 4");
+  });
+});
+
+describe("following: the core is asked while the pointer moves", () => {
+  it("has one question out, asks the newest next and drops the answer after a stop", async () => {
+    const asked: number[] = [];
+    const seen: number[] = [];
+    const answers: ((n: number) => void)[] = [];
+    const f = following(
+      (n: number) => {
+        asked.push(n);
+        return new Promise<number>((done) => answers.push(done));
+      },
+      (n) => seen.push(n),
+    );
+    for (const n of [1, 2, 3]) f.ask(n);
+    expect(asked).toEqual([1]);
+    answers[0](1);
+    await new Promise((r) => setTimeout(r));
+    expect([asked, seen]).toEqual([[1, 3], [1]]);
+    f.ask(4);
+    f.stop();
+    answers[1](3);
+    await new Promise((r) => setTimeout(r));
+    expect([asked, seen]).toEqual([[1, 3], [1]]);
+    f.ask(5);
+    expect(asked).toEqual([1, 3, 5]);
+  });
+
+  it("goes on after a question that failed", async () => {
+    const seen: number[] = [];
+    const f = following(async (n: number) => (n === 1 ? Promise.reject(new Error("x")) : n), (n) => seen.push(n));
+    f.ask(1);
+    f.ask(2);
+    await new Promise((r) => setTimeout(r));
+    expect(seen).toEqual([2]);
+  });
+});

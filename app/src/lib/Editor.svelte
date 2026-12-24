@@ -44,9 +44,9 @@
   import { snapToRoof, type ManualSel } from "./manual";
   import { keptSelection } from "./selection";
   import { fitlabels } from "./fitlabels";
-  import { blamedWalls, describeCalcError, describeError, describeProblem, describeRefusal, dialogRefusal, offRoofReason, toAppError, towerNames, towerRefusal, transformRefusal, type AppError, type Described } from "./errors";
+  import { blamedWalls, describeCalcError, describeError, describeProblem, describeRefusal, dialogRefusal, offRoofReason, offRoofShort, toAppError, towerNames, towerRefusal, transformRefusal, type AppError, type Described, type OffRoofInfo } from "./errors";
   import { dismiss, info, notify, notifyError, notifyRefusal, notifyWarning, toasts } from "./notify.svelte";
-  import { nonConvexOpenings, openingList, type OpeningSel } from "./openings";
+  import { nonConvexOpenings, openingList, windowOutline, type OpeningSel } from "./openings";
   import { roundTo } from "./rounding";
   import { buildDormer, defaultParams, nearestWallAngle, parseDormer, roofHeightAt, type DormerParams } from "./dormers";
   import Roof3D from "./Roof3D.svelte";
@@ -56,7 +56,7 @@
   import TransformForm from "./TransformForm.svelte";
   import { insideOutline, towersOnPart, transformPart, translation, type ObjectsWith, type TransformMode, type TransformOp } from "./transform";
   import { adoptLists } from "./adopt";
-  import { latest, sequence } from "./latest";
+  import { following, latest, sequence } from "./latest";
   import { api, onCheckChanged, onProjectsChanged, type PartRemoval, type RestoredObjects } from "./api";
   import { handOverDeleted } from "./deleted";
   import { changedEdges, changedItems, describeChanges, describeFigure, ghostOf } from "./changes";
@@ -420,7 +420,7 @@
   function undoFrees(e: unknown): boolean {
     const err = toAppError(e);
     const text = `${err.code} ${err.detail ?? ""}`;
-    return /\b(tower_over_object|object_off_roof|wall_rule)\b/.test(text) || wallRefusalOf(err) !== null || /would stand over/.test(text);
+    return /\b(tower_over_object|object_off_roof|objects_overlap|wall_rule)\b/.test(text) || wallRefusalOf(err) !== null || /would stand over/.test(text);
   }
   /**
    * The file is readable again after a save failed because of it (a newer
@@ -658,6 +658,10 @@
     pendingTimer = setTimeout(() => seq === calcSeq && (calcPending = true), PENDING_MS);
     try {
       const r = await api.calc($state.snapshot(project) as Project);
+      // An object on its way over another one: the core gives no roof for
+      // that job, and the drop there is refused, so the roof under the drag
+      // stays drawn as it was.
+      if (dragging() && result && r.parts.some((p) => p.geometry.error?.kind === "objects_overlap")) return;
       if (seq === calcSeq) (result = r), (calcFailure = null);
       if (seq === calcSeq) checkPlaced(r, seq);
     } catch (e) {
@@ -2656,7 +2660,7 @@
         }
         notifyOffRoof(off);
         recalc();
-        return t("opening.offRoof.title");
+        return offRoofShort(off);
       }
       if (inDialog) {
         const d = describeRefusal(e, "place");
@@ -3315,12 +3319,12 @@
     commit();
   }
 
-  type OffRoof = { kind: "window" | "chimney" | "roof_opening" | "dormer"; index: number; off_area: number; tower?: number; by_tower?: boolean };
+  type OffRoof = OffRoofInfo;
   /** Says in the user's language that `off` would lie off the roof, a dormer in a tower's shaft, or a tower over an object (core edit::onroof). */
   function notifyOffRoof(off: OffRoof) {
     // Titled like the dialogs: a dormer beside a tower is on the roof (r23 UX-2204).
-    const title = off.by_tower ? t("tower.overObject.title") : off.kind === "dormer" ? t("dormer.refusedTitle") : t("opening.offRoof.title");
-    notify({ kind: "error", code: off.by_tower ? "tower_over_object" : "object_off_roof", title, message: offRoofText(off) });
+    const title = off.over ? t("opening.overlap.title") : off.by_tower ? t("tower.overObject.title") : off.kind === "dormer" ? t("dormer.refusedTitle") : t("opening.offRoof.title");
+    notify({ kind: "error", code: off.over ? "objects_overlap" : off.by_tower ? "tower_over_object" : "object_off_roof", title, message: offRoofText(off) });
   }
   /** Why `off` was refused, in the user's language. */
   function offRoofText(off: OffRoof): string {
@@ -3343,10 +3347,11 @@
   /** Where the windows, chimneys and openings of `p` lie (and its dormers beside towers): an edit that leaves it as it was needs no off-roof check. */
   // Dormers too where the job has towers: a dormer must not run into a shaft (r22 UX-2102).
   // Towers' shafts too where the job has objects: a tower must not stand over one (r23 UX-2201).
+  // Two towers, and a dormer beside any other object: no two in one place (`INP-005`).
   const objectPlan = (p: Project) => {
-    const objects = !!(p.windows?.length || p.chimneys.length || p.roof_openings?.length || p.dormers.length);
-    const shafts = objects ? (p.towers ?? []).map((w) => [w.center, w.rotation_deg ?? 0, w.shape, w.width, w.depth ?? null, w.sides ?? null, w.corner_radius ?? 0]) : [];
-    return JSON.stringify([p.windows ?? [], p.chimneys.map((c) => c.corners), (p.roof_openings ?? []).map((c) => c.corners), p.towers?.length ? p.dormers : [], shafts]);
+    const others = !!(p.windows?.length || p.chimneys.length || p.roof_openings?.length || p.towers?.length);
+    const shafts = others || p.dormers.length ? (p.towers ?? []).map((w) => [w.center, w.rotation_deg ?? 0, w.shape, w.width, w.depth ?? null, w.sides ?? null, w.corner_radius ?? 0]) : [];
+    return JSON.stringify([p.windows ?? [], p.chimneys.map((c) => c.corners), (p.roof_openings ?? []).map((c) => c.corners), others ? p.dormers : [], shafts]);
   };
   /** Edits of objects that wait for the core's off-roof answer, one after another, each on the job as the one before left it. */
   let onRoofQueue: Promise<unknown> = Promise.resolve();
@@ -3394,16 +3399,35 @@
     return pendingEdits.track(run);
   }
 
+  /** `side` m square along the nearest wall, its first corner at the click. */
+  const squareAt = (x: number, y: number, side: number) =>
+    api.chimneyFromRect({ x, y, width: side, depth: side, rotation: +((nearestWallAngle(project!.parts, { x, y }) * 180) / Math.PI).toFixed(2), height: 0 });
+  /** 1 × 1 m [no source: placeholder size]. */
+  const newHole = (x: number, y: number) => squareAt(x, y, 1);
+  /**
+   * 0.6 m square, top 1 m above the roof at its middle [no source: common
+   * size]. The middle of the turned square, not x + 0.3: turned along a
+   * wall it can lie on the other side of the click (MCP add_object, core
+   * `probe::chimney_default_base`).
+   */
+  async function newChimney(x: number, y: number): Promise<Chimney> {
+    const chimney = await squareAt(x, y, 0.6);
+    const c = chimney.corners;
+    const mid = { x: c.reduce((a, p) => a + p.x, 0) / c.length, y: c.reduce((a, p) => a + p.y, 0) / c.length };
+    chimney.height = roundTo((roofHeightAt(result, mid) ?? presets.eave_height) + 1, 2);
+    return chimney;
+  }
+  /** 0.78 x 1.18 m, a common skylight size [no source: common size]. */
+  const newWindow = (x: number, y: number): RoofWindow => ({ x, y, width: 0.78, height: 1.18 });
+
   /** Places a roof opening with its first corner at the click (DACAD: Öffnung). */
   const placeHole = (x: number, y: number) => pendingEdits.track(placeHoleNow(x, y));
   async function placeHoleNow(x: number, y: number) {
     if (!project) return;
     placing = false;
-    // 1 × 1 m square along the nearest wall [no source: placeholder size].
-    const angle = nearestWallAngle(project.parts, { x, y });
     let hole: Chimney;
     try {
-      hole = await api.chimneyFromRect({ x, y, width: 1, depth: 1, rotation: +((angle * 180) / Math.PI).toFixed(2), height: 0 });
+      hole = await newHole(x, y);
     } catch (e) {
       notifyError(e, "calc");
       return;
@@ -3427,17 +3451,9 @@
   async function placeChimneyNow(x: number, y: number) {
     if (!project) return;
     placing = false;
-    // 0.6 m square, top 1 m above the roof at its middle [no source: common
-    // size]. The middle of the turned square, not x + 0.3: turned along a
-    // wall it can lie on the other side of the click (MCP add_object, core
-    // `probe::chimney_default_base`).
-    const angle = nearestWallAngle(project.parts, { x, y });
     let chimney: Chimney;
     try {
-      chimney = await api.chimneyFromRect({ x, y, width: 0.6, depth: 0.6, rotation: +((angle * 180) / Math.PI).toFixed(2), height: 0 });
-      const c = chimney.corners;
-      const mid = { x: c.reduce((a, p) => a + p.x, 0) / c.length, y: c.reduce((a, p) => a + p.y, 0) / c.length };
-      chimney.height = roundTo((roofHeightAt(result, mid) ?? presets.eave_height) + 1, 2);
+      chimney = await newChimney(x, y);
     } catch (e) {
       notifyError(e, "calc");
       return;
@@ -3463,8 +3479,7 @@
     return onRoofEdit(
       (job) => {
         job.windows ??= [];
-        // 0.78 x 1.18 m, a common skylight size [no source: common size].
-        at = job.windows.push({ x, y, width: 0.78, height: 1.18 }) - 1;
+        at = job.windows.push(newWindow(x, y)) - 1;
       },
       () => {
         selectOpening({ kind: "window", index: at });
@@ -3488,9 +3503,8 @@
     // the dialog's own buttons (r22 UI-2102, r23 UI-2201): no toast there.
     let why: string | null = null;
     const inDialog = (off: OffRoof) => {
-      if (!objDlg) return false;
-      why = offRoofText(off);
-      return true;
+      why = objDlg ? offRoofText(off) : offRoofShort(off);
+      return objDlg;
     };
     return onRoofEdit(
       (job) => {
@@ -3542,7 +3556,7 @@
         // In the object dialog the field says why, no toast over its OK (r23 UI-2201).
         if (objDlg) return offRoofText(off);
         notifyOffRoof(off);
-        return t("opening.offRoof.title");
+        return offRoofShort(off);
       }
       const big = (e as { tooLarge?: { index: number; area: number; face_area: number } } | null)?.tooLarge;
       if (!big) {
@@ -3669,6 +3683,7 @@
       changed: (state) => {
         if (state === "armed") dragStart = { result, from: null };
         dragState = state;
+        if (state === "idle") forgetPlace();
         // A read that met a save of ours while the drag was open (the
         // outside save itself waits in `drag.defer`).
         if (state === "idle" && reloadWanted && !inFlight) {
@@ -3754,6 +3769,52 @@
     done.catch(() => {});
   }
 
+  /**
+   * The place under the pointer is refused by the core: the object dragged
+   * there (`item`) or the outline of the one a click would place, drawn in
+   * the danger colour with the reason beside it (owner, 2026-12-24).
+   */
+  let refusedPlace = $state<{ item: ItemRef | null; outline: Point2[]; text: string } | null>(null);
+  /** Asks the core about the object under the pointer while it moves (`object_off_roof`, as the drop does). */
+  type Probe = { before: Project; next: Project; item: ItemRef | null; outline: Point2[] };
+  const askPlace = following(
+    async (probe: () => Probe | Promise<Probe>) => {
+      const { before, next, item, outline } = await probe();
+      const off = objectPlan(before) === objectPlan(next) ? null : await offRoof(before, next);
+      return off && { item, outline, text: offRoofShort(off) };
+    },
+    (r) => (refusedPlace = r),
+  );
+  function forgetPlace() {
+    askPlace.stop();
+    refusedPlace = null;
+  }
+
+  /** The pointer moved with a chimney, window or opening to place: may a click put it there? (A dormer and a tower are sized in their dialogs, which say it.) */
+  function hoverPlace(at: Point2 | null) {
+    const kind = placing;
+    if (!project || !at || (kind !== "chimney" && kind !== "window" && kind !== "hole")) return forgetPlace();
+    const { x, y } = at;
+    askPlace.ask(async () => {
+      const before = snapshot();
+      const next = JSON.parse(before) as Project;
+      let outline: Point2[];
+      if (kind === "window") {
+        const w = newWindow(x, y);
+        (next.windows ??= []).push(w);
+        outline = windowOutline(result, w);
+      } else {
+        const c = await (kind === "chimney" ? newChimney(x, y) : newHole(x, y));
+        (kind === "chimney" ? next.chimneys : (next.roof_openings ??= [])).push(c);
+        outline = c.corners;
+      }
+      return { before: JSON.parse(before) as Project, next, item: null, outline };
+    });
+  }
+  $effect(() => {
+    if (!placing) untrack(forgetPlace);
+  });
+
   /** One drag step; false when it changed nothing. */
   function dragStep(d: Drag<PlanTarget, Point2>, to: Point2): boolean {
     const target = d.target;
@@ -3771,6 +3832,8 @@
       const it = target.item;
       if (!itemExists(base, it)) return false;
       moveItem(base, it, to.x, to.y);
+      const next = JSON.stringify(base);
+      askPlace.ask(() => ({ before: JSON.parse(d.base) as Project, next: JSON.parse(next) as Project, item: it, outline: [] }));
       project = base;
       selectItem(it);
     } else if (target.type === "part") {
@@ -4912,12 +4975,16 @@
                 bind:towerSel
                 {manualDraft}
                 {placing}
+                refused={refusedPlace}
                 onplace={place}
                 onmove={moveVertex}
                 oninsert={insertVertex}
                 ondrawpoint={addDrawPoint}
                 ondrawclose={finishDraw}
-                oncursor={(p) => (cursor = p)}
+                oncursor={(p) => {
+                  cursor = p;
+                  if (placing) hoverPlace(p);
+                }}
                 ondrag={dragObject}
                 ondragarm={armDrag}
                 ondragend={endDragPress}

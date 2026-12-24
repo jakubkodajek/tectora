@@ -502,7 +502,7 @@ export interface RoofQuantities {
 
 /** The error DACAD's roof calculation ends with (no roof then). */
 export interface CalcError {
-  kind: "open_faces" | "no_solution" | "non_convex_opening" | "cut" | "geometry" | "no_end" | "not_covered";
+  kind: "open_faces" | "no_solution" | "non_convex_opening" | "cut" | "geometry" | "no_end" | "not_covered" | "objects_overlap";
   /** not_covered: why Tectora's own core gives the building no roof. */
   reason?: "overhang" | "lean" | "courtyard" | "clad_gable" | "no_roof_plane" | "open" | "input" | "too_complex" | "internal";
   /** DACAD's error code, e.g. E00002. */
@@ -516,6 +516,14 @@ export interface CalcError {
   edges?: number[];
   /** non_convex_opening: the towers (from 0) whose shaft, cut out like a chimney, causes it. */
   towers?: number[];
+  /** objects_overlap: the two objects in one place (from 0). */
+  objects?: CoreItem[];
+}
+
+/** A roof object as the core names it (`edit::transform::ItemRef`). */
+export interface CoreItem {
+  kind: "window" | "chimney" | "roof_opening" | "dormer" | "tower";
+  index: number;
 }
 
 /** An input the roof engine cannot work with (that part is not calculated). */

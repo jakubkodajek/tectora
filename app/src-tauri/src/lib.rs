@@ -792,9 +792,9 @@ fn check_windows(project: Project) -> CmdResult<Value> {
     guard(|| Ok(commands::check_windows(&project)?))
 }
 
-/// The first window, chimney or roof opening the edit from `before` to
-/// `project` puts off the roof (`tectora_core::commands::object_off_roof`),
-/// or null; the editor refuses such an edit, as every save and MCP write does.
+/// The first object the edit from `before` to `project` puts off the roof or
+/// on another one (`tectora_core::commands::object_off_roof`), or null; the
+/// editor refuses such an edit, as every save and MCP write does.
 #[tauri::command(async)]
 fn object_off_roof(before: Project, project: Project) -> CmdResult<Value> {
     guard(|| Ok(commands::object_off_roof(&before, &project)?))
