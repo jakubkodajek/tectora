@@ -4063,15 +4063,16 @@ lies on the face is taken off the face's area. Where the corner lies on a
 line of the roof, the face is the one of those meeting there that holds
 most of the window, so the corner a building is drawn from changes nothing
 (`MODEL-012`). A window without a size, or of which nothing lies on a
-face, is no window: also one that lies inside a chimney or an opening as a
-whole, which has taken the roof there. A window that lies partly in a chimney
-or an opening is deducted as if that object were not there, on the face it
-lies on without it, so what the two share is taken off twice, and the roof is
-smaller than what is built by that much. No roofer places a window there;
+face, is no window. The face is taken as it is without the dormers, chimneys
+and openings: a window that lies in a chimney or an opening, partly or as a
+whole, or runs under a dormer is deducted as if that object were not there,
+so what the two share is taken off twice, and the roof is smaller than what
+is built by that much. No roofer places a window there;
 it stands so only in jobs stored before, and those keep the roof area and the
 price-sheet list they had by the port (`GEO-009`; on a 10 x 6 m hip roof at
 45 degrees, `60·√2` m², a chimney of 1 m² in plan and a window of `0.3·√2` m²
-half in it leave `58.7·√2` m²). DACAD takes the whole
+half in it leave `58.7·√2` m², and one of 0.09 m² wholly in it leaves
+`59·√2 - 0.09` m²). DACAD takes the whole
 `width x height` off also where the window reaches over a ridge, hip or
 valley; on its own cases every window lies on its face and the two agree.
 The price-sheet list export keeps booking the whole `width x height`, so
@@ -4115,7 +4116,7 @@ to C38).
 
 - Status: enforced
 - Kind: closed-form
-- Source: plane geometry; Fable decision 2026-12-14 (a window is deducted as far as it lies on its face); DACAD's results on its own cases as the second opinion; orchestrator instruction 2026-12-24 (a window partly in a chimney is booked so that the list of a stored job stays as it is)
+- Source: plane geometry; Fable decision 2026-12-14 (a window is deducted as far as it lies on its face); DACAD's results on its own cases as the second opinion; orchestrator instruction 2026-12-24 (a window in a chimney, an opening or under a dormer, partly or as a whole, is booked so that the list of a stored job stays as it is)
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_chimney_in_a_plane_is_cut_out_with_abutments_all_round`
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_chimney_on_the_ridge_has_two_fronts_and_no_rear`
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_chimney_on_the_eave_takes_the_eave_it_covers`
@@ -4124,7 +4125,7 @@ to C38).
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_roof_window_takes_what_lies_on_its_face`
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_window_with_its_corner_on_a_hip_does_not_depend_on_the_start_corner`
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_window_without_a_size_is_no_window`
-- Oracle: `crates/tectora-core/tests/own_joined.rs::a_window_inside_a_chimney_deducts_nothing`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_window_inside_a_chimney_is_deducted_whole`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_window_partly_in_a_chimney_or_an_opening_is_deducted_whole`
 - Oracle: `crates/tectora-roof/tests/objects.rs::every_block_tells_what_it_took`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::objects_of_the_own_core`

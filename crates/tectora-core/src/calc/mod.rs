@@ -290,7 +290,7 @@ pub(crate) fn generate_project_by(
     // (GEO-005): said, the result unchanged.
     for (part, mut w) in crate::check::windows_over_faces(&clean, &geos) {
         w.item = w.item.map(|i| ids.windows.get(i).copied().unwrap_or(i));
-        // A face below zero (MODEL-019, a window partly in a chimney) has the
+        // A face below zero (MODEL-019, a window in a chimney) has the
         // same warning already, without the window's name.
         let found = &mut geos[part].warnings;
         found.retain(|g| g.kind != w.kind || g.edges != w.edges);

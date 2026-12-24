@@ -1,7 +1,9 @@
 //! Plan outlines of faces and of what the join takes away, by boolean
 //! operations on polygons (`geo`).
 
-use tectora_roof::{Cells, V2, plan_box};
+use std::collections::BTreeMap;
+
+use tectora_roof::{Cells, Piece, V2, plan_box};
 
 use crate::geom::{Point2, signed_area};
 
@@ -23,6 +25,24 @@ pub(super) const OUTLINE_EPS: f64 = 1e-9;
 pub(super) struct Outline {
     pub(super) polygon: Vec<[f64; 3]>,
     pub(super) area: f64,
+}
+
+/// Per face of a building or a dormer (part and face of the join): its
+/// outlines without the objects, each with its building's face it becomes.
+#[derive(Default)]
+pub(super) struct Outlines(pub(super) BTreeMap<(usize, usize), Vec<(Outline, usize)>>);
+
+impl Outlines {
+    /// The face of its building the piece `p` of a join lies in. `None`
+    /// where no outline is of its face.
+    pub(super) fn face_of(&self, p: &Piece) -> Option<usize> {
+        let list = self.0.get(&(p.part, p.face))?;
+        let at = centroid(&p.polygon);
+        (list.iter())
+            .find(|(o, _)| inside_plan(&o.polygon, at))
+            .or(list.first())
+            .map(|(_, face)| *face)
+    }
 }
 
 /// The plan of what of the face piece `poly` lies under one of the pieces

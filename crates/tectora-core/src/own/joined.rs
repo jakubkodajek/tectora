@@ -4,7 +4,7 @@
 // A difference counts as within a tolerance where it is no more than
 // the tolerance and `SURFACE_EPS` (MODEL-018): typed to the
 // tolerance, every pose answers alike.
-use tectora_roof::predicates::{AREA_EPS, DRAWN_EPS, SURFACE_EPS};
+use tectora_roof::predicates::{DRAWN_EPS, SURFACE_EPS};
 use tectora_roof::{
     Block, BlockKind, Building, FaceCut, Joined, Joiner, LineKind as K, NearLevel, Piece, Roof,
     RoofError, V2, Wall, plan_box,
@@ -12,7 +12,7 @@ use tectora_roof::{
 
 use crate::check::{self, RoofWarning, WarningKind};
 use crate::geom::Point2;
-use crate::model::{Project, RoofPart, RoofWindow};
+use crate::model::{Project, RoofPart};
 use crate::result::{Opening, OpeningKind, RoofFace, RoofGeometry, WindowCut};
 
 use super::dormer::{
@@ -22,8 +22,8 @@ use super::dormer::{
 use super::lines::{JOIN_EPS, ROOF_EPS, whole_and_drawn};
 use super::near_level::{self, TOLD_BELOW};
 use super::outlines::{
-    LOST_NEAR, OUTLINE_EPS, Outline, centroid, hidden_under, merged, outlines_of, plan_lost,
-    plan_overlay, plan_union, seamless, upright_under,
+    LOST_NEAR, OUTLINE_EPS, Outlines, hidden_under, merged, outlines_of, plan_lost, plan_overlay,
+    plan_union, seamless, upright_under,
 };
 use super::part::clad_gables;
 use super::walls::{
@@ -218,13 +218,13 @@ pub(super) fn generate_joined(
         joined: &joined,
         by_itself: &by_itself,
     };
-    let face_of = face_outlines(&s, &j, &mut out)?;
+    let outlines = face_outlines(&s, &j, &mut out)?;
     for (fp, k) in footprints.into_iter().zip(footprint_of) {
         out[k].footprints.push(fp);
     }
     dormer_ends(&s, &j, &mut out);
     dormers_above_roof(&s, &j, &mut out);
-    windows(&s, &j, &face_of, &mut out);
+    windows(&s, &j, &outlines, &mut out);
     clad(&s, &j, &mut out)?;
     joined_with(&s, &j, &mut out);
     gables(&s, &j, &mut out);
@@ -1006,13 +1006,12 @@ fn book_blocks(
 // face), from the roof before the objects that stand on it, so that,
 // as with the port, the objects do not cut a face's outline and its
 // `area` and `deducted` together are its outline's area (GEO-004).
-/// Returns, per piece of the joined roof, the face of its building it lies
-/// in.
+/// Returns where each face of a building lies ([`Outlines`]).
 fn face_outlines(
     s: &Scene<'_>,
     j: &Joins<'_>,
     out: &mut [RoofGeometry],
-) -> Result<Vec<usize>, OwnError> {
+) -> Result<Outlines, OwnError> {
     let Scene {
         project,
         walls,
@@ -1031,10 +1030,7 @@ fn face_outlines(
         part.checked_sub(parts.len())
             .map_or(part, |d| dormer_hosts[d].part)
     };
-    // Per face: its outlines, each with the area it had before the
-    // objects, and its building's face it becomes.
-    let mut outlines: std::collections::BTreeMap<(usize, usize), Vec<(Outline, usize)>> =
-        std::collections::BTreeMap::new();
+    let mut outlines = Outlines::default();
     // Every face with its place among its building's (GEO-011) and where
     // it is in `outlines`.
     let mut placed: Vec<(Place, (usize, usize), usize, RoofFace)> = Vec::new();
@@ -1105,20 +1101,18 @@ fn face_outlines(
                 ));
                 list.push((o, 0));
             }
-            outlines.insert(key, list);
+            outlines.0.insert(key, list);
         }
     }
     placed.sort_by(|a, b| a.0.cmp(&b.0));
     for (_, key, i, f) in placed {
         let geo = &mut out[home(key.0)];
-        if let Some(o) = outlines.get_mut(&key).and_then(|l| l.get_mut(i)) {
+        if let Some(o) = outlines.0.get_mut(&key).and_then(|l| l.get_mut(i)) {
             o.1 = geo.faces.len();
         }
         geo.faces.push(f);
     }
-    // The face of its building every piece of the roof with its objects
-    // lies in, and what of each face is left.
-    let mut face_of = Vec::with_capacity(joined.pieces.len());
+    // What of each face the objects leave.
     for p in &joined.pieces {
         if let Some(d) = p.part.checked_sub(parts.len()) {
             // A dormer on one stretch of a wall with pitch breaks must
@@ -1132,21 +1126,14 @@ fn face_outlines(
                 return Err(OwnError::NotCovered(Gap::DormerOverBreak));
             }
         }
-        let Some(list) = outlines.get(&(p.part, p.face)) else {
+        let Some(face) = outlines.face_of(p) else {
             return Err(OwnError::NotCovered(Gap::PieceOfNoFace));
         };
-        let at = centroid(&p.polygon);
-        let face = list
-            .iter()
-            .find(|(o, _)| inside_plan(&o.polygon, at))
-            .or(list.first())
-            .map_or(0, |(_, f)| *f);
         let geo = &mut out[home(p.part)];
         if let Some(f) = geo.faces.get_mut(face) {
             f.area += p.area;
             f.deducted -= p.area;
         }
-        face_of.push(face);
     }
     // Rounding: a face that lost nothing has nothing deducted.
     for f in out.iter_mut().flat_map(|g| g.faces.iter_mut()) {
@@ -1154,7 +1141,7 @@ fn face_outlines(
             f.deducted = 0.0;
         }
     }
-    Ok(face_of)
+    Ok(outlines)
 }
 
 /// The dormers' end lines: booked as named, the upright faces under the
@@ -1567,71 +1554,50 @@ fn dormers_above_roof(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) {
     }
 }
 
-// What the roof window `w` takes off the roof: its cut, and what of the
-// face it shares with a chimney or an opening it lies partly in, m². That is
-// deducted for the window too, as the price-sheet list books it (MODEL-019,
-// GEO-009): the face loses the window as if the object were not there. A
-// window that lies in such an object as a whole is none.
-fn window_cut(j: &Joins<'_>, w: &RoofWindow) -> Option<(tectora_roof::WindowCut, f64)> {
-    let cut = |roof: &Joined| roof.window(w.x, w.y, w.width, w.height);
-    let clear = || cut(j.joined).map(|c| (c, 0.0));
-    let Some(whole) = cut(j.with_dormers) else {
-        return clear();
-    };
-    let host = (whole.part, whole.face);
-    let left = (j.joined)
-        .window_on_face(host, (w.x, w.y), w.width, w.height)
-        .filter(|c| c.area > AREA_EPS);
-    match left {
-        Some(left) if whole.area - left.area > AREA_EPS => {
-            let shared = whole.area - left.area;
-            Some((left, shared))
-        }
-        _ => clear(),
-    }
-}
-
-// A roof window takes what of it lies on its face off that face.
-fn windows(s: &Scene<'_>, j: &Joins<'_>, face_of: &[usize], out: &mut [RoofGeometry]) {
-    let project = s.project;
-    let (parts, dormer_hosts) = (&project.parts, &s.dormers.hosts);
+// A roof window takes off its face what of it lies on that face as it is
+// without the dormers, chimneys and openings, whatever of them takes the
+// roof there too (MODEL-019, GEO-009).
+fn windows(s: &Scene<'_>, j: &Joins<'_>, outlines: &Outlines, out: &mut [RoofGeometry]) {
+    let (parts, dormer_hosts) = (&s.project.parts, &s.dormers.hosts);
     let home = |part: usize| {
         part.checked_sub(parts.len())
             .map_or(part, |d| dormer_hosts[d].part)
     };
-    for w in &project.windows {
-        let Some((cut, shared)) = window_cut(j, w) else {
+    for w in &s.project.windows {
+        let Some(seen) = j.with_dormers.window(w.x, w.y, w.width, w.height) else {
+            continue;
+        };
+        // A dormer's own face is in the roof with the dormers only.
+        let host = (seen.part, seen.face);
+        let (roof, cut) = (j.bare)
+            .window_on_face(host, (w.x, w.y), w.width, w.height)
+            .map_or((j.with_dormers, seen), |cut| (j.bare, cut));
+        // The pieces may lie in several faces of one plane.
+        let taken: Vec<(usize, f64)> = (cut.pieces.iter())
+            .filter_map(|&(piece, area)| Some((outlines.face_of(&roof.pieces[piece])?, area)))
+            .collect();
+        let Some(&(first, _)) = taken.first() else {
             continue;
         };
         let geo = &mut out[home(cut.part)];
-        for &(piece, area) in &cut.pieces {
-            let face = &mut geo.faces[face_of[piece]];
-            face.area -= area;
-            face.deducted += area;
+        for &(face, area) in &taken {
+            geo.faces[face].area -= area;
+            geo.faces[face].deducted += area;
         }
-        let Some(&(first, _)) = cut.pieces.first() else {
-            continue;
-        };
-        let face = &mut geo.faces[face_of[first]];
-        face.area -= shared;
-        face.deducted += shared;
-        let cos = face.pitch_deg.to_radians().cos().max(0.0);
-        let area = cut.area + shared;
+        let cos = geo.faces[first].pitch_deg.to_radians().cos().max(0.0);
         geo.openings.push(Opening {
             kind: OpeningKind::Window,
-            area,
-            plan_area: area * cos,
+            area: cut.area,
+            plan_area: cut.area * cos,
         });
-        // The other pieces may be other faces of the same plane.
-        let on_first: f64 = (cut.pieces.iter())
-            .filter(|&&(piece, _)| face_of[piece] == face_of[first])
-            .map(|&(_, area)| area)
-            .sum();
         geo.window_cuts.push(WindowCut {
-            face: face_of[first],
+            face: first,
             width: w.width,
             height: w.height,
-            taken: on_first + shared,
+            taken: (taken.iter())
+                .filter(|(face, _)| *face == first)
+                .map(|(_, area)| area)
+                .sum(),
         });
     }
 }

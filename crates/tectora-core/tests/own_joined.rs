@@ -111,16 +111,16 @@ fn a_chimney_side_is_named_by_the_whole_side_in_every_pose() {
     }
 }
 
-/// MODEL-019: a roof window that lies inside a chimney lies on no face,
-/// since the chimney took the roof there: it is no window. A hip roof of
+/// MODEL-019: a roof window that lies inside a chimney is deducted as if the
+/// chimney were not there, like one that lies partly in it. A hip roof of
 /// 10 by 6 m at 45° from eaves at 0 without overhang has `60·√2` m²; a
 /// chimney over (4, 1) to (5, 2), in the south plane, takes `√2`. A
 /// window of 0.3 by 0.3 m (in the roof plane) with its corner at
 /// (4.3, 1.3) lies wholly inside the chimney (0.3/√2 up the slope in
-/// plan): the roof keeps `59·√2` and lists no window. The same window at
-/// (6, 1), clear of the chimney on the south plane, takes `0.09` m².
+/// plan) and takes its `0.09` m² all the same: `59·√2 - 0.09`. So does the
+/// same window at (6, 1), clear of the chimney on the south plane.
 #[test]
-fn a_window_inside_a_chimney_deducts_nothing() {
+fn a_window_inside_a_chimney_is_deducted_whole() {
     use tectora_core::model::RoofWindow;
     use tectora_core::roof::OpeningKind;
     let mut p = uniform(
@@ -156,16 +156,13 @@ fn a_window_inside_a_chimney_deducts_nothing() {
         width: 0.3,
         height: 0.3,
     };
-    let mut inside = p.clone();
-    inside.windows.push(window(4.3, 1.3));
-    let (a, listed, cuts) = area(&inside);
-    assert!((a - 59.0 * s).abs() <= 1e-6, "inside: area {a}");
-    assert_eq!((listed, cuts), (0, 0), "inside: a window is listed");
-    let mut beside = p.clone();
-    beside.windows.push(window(6.0, 1.0));
-    let (a, listed, cuts) = area(&beside);
-    assert!((a - (59.0 * s - 0.09)).abs() <= 1e-6, "beside: area {a}");
-    assert_eq!((listed, cuts), (1, 1), "beside: the window");
+    for (what, x, y) in [("inside", 4.3, 1.3), ("beside", 6.0, 1.0)] {
+        let mut p = p.clone();
+        p.windows.push(window(x, y));
+        let (a, listed, cuts) = area(&p);
+        assert!((a - (59.0 * s - 0.09)).abs() <= 1e-6, "{what}: area {a}");
+        assert_eq!((listed, cuts), (1, 1), "{what}: the window");
+    }
 }
 
 /// A face that such a window and its chimney take more than whole (MODEL-019:

@@ -134,8 +134,9 @@ A face whose deductions exceed it carries `CutExceedsFace`. Whether a
 deduction may exceed its face at all, and whether a negative building total
 may be shown as a complete result, is not decided (`OPEN-007`). By
 Tectora's own core a window deducts only what of it lies on its face
-(`MODEL-019`), so a face goes below zero only where a window lies partly in
-a chimney or an opening that leaves less of the face than the two share. It
+(`MODEL-019`), so a face goes below zero only where a window lies in
+a chimney or an opening, or under a dormer, that leaves less of the face
+than the two share. It
 carries the same warning where
 the windows of a face, each at its whole `width x height`, are larger than
 what the face has beside its other cuts, by the area by which they are:
@@ -224,20 +225,29 @@ their faces (seed 2 of the generated roofs: a window of 0.9204 m² that
 deducts 0.3023 m², the list 141.787 m² against 142.405 m²). The export is
 not changed for it.
 
-A window that lies partly in a chimney or an opening is deducted beside it
-and once more in it by both engines (`MODEL-019`), so the chimney's row is
-the chimney's own cut and the list of such a stored job is byte for byte the
-port's (DACAD's run P3a: 0.78 m² for the chimney, 0.92 m² for the window, the
-roof 95.96 m² in the list and in the results; what is built is 96.05 m²).
+A window that lies in a chimney or an opening, partly or as a whole, or runs
+under a dormer is deducted there once more by both engines (`MODEL-019`), so
+the chimney's or the dormer's row is its own cut and the list of such a stored
+job is byte for byte the port's (DACAD's run P3a: 0.78 m² for the chimney,
+0.92 m² for the window, the roof 95.96 m² in the list and in the results;
+what is built is 96.05 m²).
 
-Open: the list of two more kinds of stored jobs differs from the port's. A
-window that lies in a chimney or an opening as a whole is no window by the
-own core (`MODEL-019`) and has no row in the list, where the port books it.
-And on a face with a window that reaches over a ridge, hip or valley and a
-chimney or opening anywhere on the face, the list gives the chimney's row
-what is left of the face's deduction after the whole windows: too little by
-the part of the window off the face, and without a length (0.05 m² for a
-chimney that cuts 0.78 m²).
+A window on a dormer's own roof is booked on the dormer's face, the port books
+it on the face of the house under it. The totals are the same, the rows of the
+list are not: on a 12 x 8 m gable house at 35 degrees (overhang 0.5 m) with a
+gable dormer from (4, 1) to (6.4, 1), a window of 0.5 x 0.5 m at (4.1, 1.8) is
+`Fenster2.01/1` and the row `Z2.01/1`, by the port `Fenster1.01/1` and
+`Z1.01/2`; the roof is 142.276 m² by both.
+
+Open: on a face with a window that reaches over a ridge, hip or valley and a
+chimney, an opening or a dormer anywhere on the face, the list gives that
+object's row what is left of the face's deduction after the whole windows: too
+little by the part of the window off the face, and without a length. On a 10 x
+8 m hip roof at 35 degrees without overhang, with a window of 0.78 x 1.18 m at
+(5, 3.6) and a chimney over (4, 1) to (4.8, 1.8), the chimney's row is 0.242 m²
+and the roof 96.500 m², by the port 0.781 m² and 95.960 m². The port deducts a
+window whole also beyond its face; doing so here would take a mistyped window
+off the roof beyond the face it lies on (`GEO-005`, decided 2026-12-14).
 
 - Status: enforced
 - Kind: invariant
@@ -245,6 +255,8 @@ chimney that cuts 0.78 m²).
 - Oracle: `crates/tectora-core/tests/calc_consistency.rs::example_roofs_show_the_same_figures_everywhere`
 - Oracle: `crates/tectora-core/tests/calc_consistency.rs::generated_roofs_show_the_same_figures_everywhere`
 - Oracle: `crates/tectora-core/tests/own_list.rs::a_window_partly_in_a_chimney_is_listed_as_by_the_port`
+- Oracle: `crates/tectora-core/tests/own_list.rs::windows_within_a_chimney_or_an_opening_are_listed_as_by_the_port`
+- Oracle: `crates/tectora-core/tests/own_list.rs::a_window_partly_under_a_dormer_is_listed_as_by_the_port`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::breakdown_adds_up_for_every_case`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::displayed_steps_recompute`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::displayed_steps_recompute_by_the_own_core`
