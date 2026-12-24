@@ -431,14 +431,13 @@ the band of a wall with 1 cm of overhang over the lower roof, three pieces 10.0 
 triangle 38 mm at its narrowest. Both are wider than the 5 mm below which a piece does
 not count.
 
-**A refusal that has two reasons names one of them by the hand of the plan**
-(open). The raised mixed roof P/3/21/3366 is refused in every pose: the sweeps
-lack 1.1 m² of the band of its wall `(9.5, 6)-(9.5, 8.25)` over the lower roof
-beside it. On the mirrored plan the refusal names a piece of an overhang without roof instead.
-
 **Right roofs that are refused** (open, math review own-core-94). The mixed roof
 2/22/4278 lacks a triangle of 0.5 cm² of second layer, 7.1 mm at its narrowest:
-more than the 5 mm of the rule. On the raised plates P/1/9/4441 and P/1/3/1608
+more than the 5 mm of the rule. So with the raised plates P/1/3/3549 and
+P/1/1/3306, given until 2026-12-24 with 94.986290 and 93.691578 m²: of a strip 1 cm
+wide the sweeps and the definition's roof each lack a half square of 1 cm at a corner,
+0.5 cm², in which a circle of 5.9 mm fits; until the pieces were asked together it fell
+into narrower ones. On the raised plates P/1/9/4441 and P/1/3/1608
 the definition's roofs (117.803919 and 123.241641 m²) agree with the outside
 reference at every point asked; they drop a declared strip and are refused.
 

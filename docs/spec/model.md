@@ -717,7 +717,7 @@ Every geometric decision of the own core's kernel is made in
 | `FLAT_RISE`, `FLAT_GRADE` | 5e-3 m, 1e-2 | a line is horizontal for its name (`MODEL-010`): half the centimetre walls are drawn to, and below the grade of any line between two roof planes that are not nearly opposite |
 | `SEAM_EPS` | 1e-4 m + `LEVEL_SLACK` | two faces on the two sides of an upright line are one plane (`MODEL-021`); heights and pitches come with four decimals, and two that differ by the last one are on this in every pose (decided 2026-12-24, math review own-core-94, MATH-002: on mixed roof 3/21/323 with its first wall at 3.5061 the 9 m seam of its two planes was no line as drawn, 3.615257 m of `WallValley`, and one once turned, 12.615257) |
 | `DRAWN_EPS` | 5e-3 m | an overhang reaches a facing eave line or the facing wall (`MODEL-002`); two parallel faces are one plane as drawn where a line between them is at stake, and the eave line of a wall without length passes the corner of the two eave lines beside it (`MODEL-021`); an eave is lower than another only by more than this (`MODEL-017`); an eave or an overhang typed to the centimetre is up to half of one off |
-| `LEVEL_SLACK` | 1e-9 m | what the last digits of two typed heights add to their difference, and far more: a strip drawn exactly `DRAWN_EPS` wide is not wider in any pose, so it is no roof and is not missed (`MODEL-017`, `MODEL-024`) |
+| `LEVEL_SLACK` | 1e-9 m | what the last digits of two typed heights add to their difference, and far more: two planes are level or one up to a tolerance and this in every pose (`MODEL-008`, `MODEL-012`) |
 | `EXACT_EPS` | 1e-9 m | what is drawn exactly is where it is meant to this: more than the arithmetic of turning a drawing leaves, and from there on the kernel tells two directions apart (`PARALLEL_EPS`, `MODEL-026`) |
 | `GRID_EPS` | 1e-10 m | the products of the walls say that a drawing lies on a grid turned against its axes, to this times their length: what the arithmetic of moving or turning it leaves (`MODEL-026`) |
 | `CM_REACH` | √2 · `DRAWN_EPS` | how far rounding to centimetres moves a corner (`MODEL-026`) |
@@ -1548,7 +1548,13 @@ until then). Or it has every face of the sweep's, each piece wider than
 undecided and only the missing roof tells them apart. The second is asked where a
 plane is roof that its walls do not carry and where two lines cross in front of a
 gable: there what the definition has more or less than the sweep may be the very
-piece it cannot decide. The measure of a piece is its least width, not its area. On
+piece it cannot decide. The measure of a piece is its width, not its area: the
+widest circle that fits in what is missing of one plane, taken together and not
+piece by piece, for how a plan falls into pieces depends on where the outline starts
+and on its hand (`MODEL-012`; decided 2026-12-24, math review own-core-94, MATH-003:
+on plate 1/9/5622 three strips 1 cm wide under an overhang of 1 cm fell into
+pieces 5 mm wide on the mirrored plan, and were not missed there: 101.487501 m² for
+101.331937). On
 h/2026/13495 the sweep leaves out the wing's plane
 under the overhang of the house, 0.261419 m² of plan (oracle below). Otherwise
 neither roof is shown right and the roof is refused by name ("one of two roofs

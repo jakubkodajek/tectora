@@ -59,20 +59,78 @@ fn uncovered(front: Poly, roofed: &[Poly]) -> Vec<Poly> {
     rest
 }
 
-/// Whether the convex `x` is wider than `DRAWN_EPS` in every direction: a
-/// narrower strip is no roof as drawn, and is not missed. One drawn as wide as
-/// that is not wider in any pose, whatever turning the plan leaves of its digits
-/// (`LEVEL_SLACK`).
-fn wide(x: &Poly) -> bool {
-    let n = x.len();
-    n > 2
-        && (0..n).all(|i| {
-            let (a, b) = (x[i].0, x[(i + 1) % n].0);
-            (b - a).unit().is_none_or(|u| {
-                let far = |q: V2| u.cross(q - a).abs();
-                x.iter().any(|(q, _)| far(*q) > DRAWN_EPS + LEVEL_SLACK)
+/// Whether the plan that the convex `pieces` cover side by side is wider than
+/// `DRAWN_EPS` somewhere: a circle of more than that across fits in it. A narrower
+/// strip is no roof as drawn, and is not missed. It is asked of the pieces
+/// together, for how a plan falls into them depends on where the outline starts and
+/// on its hand (`MODEL-012`). One drawn as wide as that is not wider in any pose,
+/// whatever turning the plan leaves of its digits.
+fn wide(pieces: &[Poly]) -> bool {
+    // A cut keeps what lies within `POINT_EPS` of its line.
+    let r = DRAWN_EPS * 0.5 + 2.0 * POINT_EPS;
+    let sides = |x: &Poly| {
+        let n = x.len();
+        (0..n)
+            .map(|i| (x[i].0, x[(i + 1) % n].0))
+            .collect::<Vec<_>>()
+    };
+    let round = |x: &Poly| {
+        !sides(x)
+            .into_iter()
+            .fold(x.clone(), |rest, (a, b)| {
+                let Some(u) = (b - a).unit() else {
+                    return rest;
+                };
+                let n = u.left() * -1.0;
+                clip(&rest, n, n.dot(a) - r, Tag::Inner)
             })
-        })
+            .is_empty()
+    };
+    if pieces.iter().any(round) {
+        return true;
+    }
+    if pieces.len() < 2 {
+        return false;
+    }
+    // The sides of the plan they cover together, and what of the plan is not
+    // within `r` of one.
+    let mut near = Vec::new();
+    for (k, x) in pieces.iter().enumerate() {
+        crate::work::tick(x.len() * pieces.len());
+        for (a, b) in sides(x) {
+            let Some(u) = (b - a).unit() else { continue };
+            let len = (b - a).len();
+            let mut shared: Vec<(f64, f64)> = Vec::new();
+            for (_, y) in pieces.iter().enumerate().filter(|(o, _)| *o != k) {
+                shared.extend(sides(y).into_iter().filter_map(|(c, d)| {
+                    let on = |q: V2| u.cross(q - a).abs() <= BESIDE_EPS;
+                    let (from, to) = (u.dot(d - a), u.dot(c - a));
+                    (on(c) && on(d) && from < to).then_some((from, to))
+                }));
+            }
+            shared.sort_by(|p, q| p.0.total_cmp(&q.0));
+            shared.push((len, len));
+            let mut at = 0.0;
+            for (from, to) in shared {
+                if from.min(len) - at > BESIDE_EPS {
+                    let (p, q) = (
+                        a + u * (at - 2.0 * BESIDE_EPS),
+                        a + u * (from.min(len) + 2.0 * BESIDE_EPS),
+                    );
+                    let n = u.left() * r;
+                    near.push(
+                        [p - n, q - n, q + n, p + n]
+                            .map(|q| (q, Tag::Inner))
+                            .to_vec(),
+                    );
+                }
+                at = to.max(at);
+            }
+        }
+    }
+    pieces
+        .iter()
+        .any(|x| !uncovered(x.clone(), &near).is_empty())
 }
 
 /// The lead walls with a piece of their declared overhang ([`mitred_front`])
@@ -86,7 +144,7 @@ fn bare_walls(groups: &[Group], roof: &Roof) -> Vec<usize> {
         let Ok(Some(p)) = Part::of(f, 0) else {
             continue;
         };
-        roofed.extend(triangles(&p.plan, |_| Tag::Inner).unwrap_or_default());
+        roofed.extend(cut_face(&p).unwrap_or_default());
     }
     crate::work::tick(groups.len() * roofed.len());
     let mut bare: Vec<usize> = groups
@@ -96,7 +154,7 @@ fn bare_walls(groups: &[Group], roof: &Roof) -> Vec<usize> {
         .map(|(i, g)| (i, roof.lead.get(g.lead).copied().unwrap_or(g.lead)))
         .filter(|(_, lead)| !roof.without_overhang.contains(lead))
         .filter(|&(i, _)| !recess_closed(groups, i))
-        .filter(|&(i, _)| uncovered(mitred_front(groups, i), &roofed).iter().any(wide))
+        .filter(|&(i, _)| wide(&uncovered(mitred_front(groups, i), &roofed)))
         .map(|(_, lead)| lead)
         .collect();
     bare.sort_unstable();
@@ -107,77 +165,122 @@ fn bare_walls(groups: &[Group], roof: &Roof) -> Vec<usize> {
 /// A convex piece of a face: the lead wall of its plane, the plane, the plan.
 pub(super) type Faced = (usize, Plane, Poly);
 
+/// A face as convex pieces. The sweeps leave a crack a tenth of a millimetre wide
+/// in some, on one hand of the plan and not on the other, whose sides cross: such a
+/// face is cut with the corners that near each other as one.
+fn cut_face(p: &Part) -> Result<Vec<Poly>, RoofError> {
+    p.convex().or_else(|e| {
+        let near = |a: &V2, b: &V2| (*a - *b).len() <= 4.0 * BESIDE_EPS;
+        let mut plan: Vec<V2> = Vec::with_capacity(p.plan.len());
+        for q in &p.plan {
+            if plan.last().is_none_or(|l| !near(l, q)) {
+                plan.push(*q);
+            }
+        }
+        while plan.len() > 1 && near(&plan[0], &plan[plan.len() - 1]) {
+            plan.pop();
+        }
+        triangles(&super::super::clean(&plan), |_| Tag::Inner).map_err(|_| e)
+    })
+}
+
 /// The faces of a finished roof as convex pieces.
 fn pieces(roof: &Roof) -> Result<Vec<Faced>, RoofError> {
     let mut out = Vec::new();
     for f in &roof.faces {
         if let Some(p) = Part::of(f, 0)? {
-            out.extend(p.convex()?.into_iter().map(|x| (p.wall, p.plane, x)));
+            out.extend(cut_face(&p)?.into_iter().map(|x| (p.wall, p.plane, x)));
         }
     }
     Ok(out)
 }
 
-/// What is left of the convex `x`, of the plane `plane`, outside the pieces
-/// `there` of one plane with it as drawn, as pieces wider than `DRAWN_EPS`.
-fn left_of(x: Poly, plane: &Plane, there: &[Faced]) -> Vec<Poly> {
-    crate::work::tick(there.len());
-    let same: Vec<Poly> = there
-        .iter()
-        .filter(|(_, p, _)| one_as_drawn(p, plane))
-        .map(|(_, _, y)| y.clone())
-        .collect();
-    let mut rest = uncovered(x, &same);
-    rest.retain(wide);
-    rest
+/// What is left of each plane of `all` outside the pieces `there` of one plane
+/// with it as drawn: its lead wall and the pieces, where they are wider than
+/// `DRAWN_EPS` together ([`wide`]).
+fn left_of(all: &[Faced], there: &[Faced]) -> Vec<(usize, Vec<Poly>)> {
+    let mut planes: Vec<(usize, &Plane, Vec<Poly>)> = Vec::new();
+    for (wall, plane, x) in all {
+        crate::work::tick(there.len() + planes.len());
+        let same: Vec<Poly> = there
+            .iter()
+            .filter(|(_, p, _)| one_as_drawn(p, plane))
+            .map(|(_, _, y)| y.clone())
+            .collect();
+        let rest = uncovered(x.clone(), &same);
+        if rest.is_empty() {
+            continue;
+        }
+        match (planes.iter_mut()).find(|(w, p, _)| w == wall && one_as_drawn(p, plane)) {
+            Some((_, _, left)) => left.extend(rest),
+            None => planes.push((*wall, plane, rest)),
+        }
+    }
+    (planes.into_iter())
+        .filter(|(_, _, left)| wide(left))
+        .map(|(wall, _, left)| (wall, left))
+        .collect()
 }
 
 /// Whether the roof `there` lacks a piece that `all` has.
 fn lacks_a_face(all: &[Faced], there: &[Faced]) -> bool {
-    all.iter()
-        .any(|(_, plane, x)| !left_of(x.clone(), plane, there).is_empty())
+    !left_of(all, there).is_empty()
 }
 
-/// The places on the convex `x`, wider than `DRAWN_EPS`, over which fewer of
-/// the pieces `there` lie over each other than of `all`: of each, whether one of
-/// `there` lies over it at all.
-fn fewer_layers(all: &[Faced], there: &[Faced], x: Poly) -> Vec<bool> {
-    let bounds = poly_bounds(std::slice::from_ref(&x));
-    // Per place how many of `all` and of `there` lie over it.
-    let mut places = vec![(x, [0, 0])];
-    for (side, on) in [all, there].into_iter().enumerate() {
-        crate::work::tick(on.len());
-        for (_, _, y) in on {
-            if apart(&poly_bounds(std::slice::from_ref(y)), &bounds, POINT_EPS) {
-                continue;
+/// The places on the convex pieces `left` over which fewer of the pieces `there`
+/// lie over each other than of `all`: whether some of them, wider than
+/// `DRAWN_EPS` together, have none of `there` over them, and whether some have one.
+fn fewer_layers(all: &[Faced], there: &[Faced], left: &[Poly]) -> [bool; 2] {
+    let mut kinds = [Vec::new(), Vec::new()];
+    for x in left {
+        let bounds = poly_bounds(std::slice::from_ref(x));
+        // Per place how many of `all` and of `there` lie over it.
+        let mut places = vec![(x.clone(), [0, 0])];
+        for (side, on) in [all, there].into_iter().enumerate() {
+            crate::work::tick(on.len());
+            for (_, _, y) in on {
+                if apart(&poly_bounds(std::slice::from_ref(y)), &bounds, POINT_EPS) {
+                    continue;
+                }
+                crate::work::tick(places.len());
+                let mut cut = Vec::with_capacity(places.len());
+                for (place, n) in places {
+                    let shared = common(&place, y);
+                    if shared.is_empty() {
+                        cut.push((place, n));
+                        continue;
+                    }
+                    cut.extend(cut_out(&place, y).into_iter().map(|r| (r, n)));
+                    let mut n = n;
+                    n[side] += 1;
+                    cut.push((shared, n));
+                }
+                places = cut;
             }
-            crate::work::tick(places.len());
-            let mut cut = Vec::with_capacity(places.len());
-            for (place, n) in places {
-                cut.extend(cut_out(&place, y).into_iter().map(|r| (r, n)));
-                let mut n = n;
-                n[side] += 1;
-                cut.push((common(&place, y), n));
+        }
+        for (place, [of_all, given]) in places {
+            if given < of_all {
+                kinds[usize::from(given > 0)].push(place);
             }
-            cut.retain(|(place, _)| wide(place));
-            places = cut;
         }
     }
-    let fewer = places.iter().filter(|(_, [of_all, given])| given < of_all);
-    fewer.map(|(_, [_, given])| *given > 0).collect()
+    kinds.map(|places| wide(&places))
 }
 
 /// The places where the roof `there` lacks a roof that `all` has, wider than
 /// `DRAWN_EPS`: of each, whether `there` has another roof over it, or none and the
 /// place is bare. A piece of a face of `all` is missing on it, and fewer roofs lie
 /// over each other there; where only another plane lies there nothing is lacking.
-/// Each piece is asked by itself: what `there` has too much elsewhere does not
+/// Each plane is asked by itself: what `there` has too much elsewhere does not
 /// make up for it.
 fn lacking(all: &[Faced], there: &[Faced]) -> Vec<bool> {
-    all.iter()
-        .flat_map(|(_, plane, x)| left_of(x.clone(), plane, there))
-        .flat_map(|y| fewer_layers(all, there, y))
-        .collect()
+    let mut out = Vec::new();
+    for (_, left) in left_of(all, there) {
+        let [bare, under] = fewer_layers(all, there, &left);
+        out.extend(bare.then_some(false));
+        out.extend(under.then_some(true));
+    }
+    out
 }
 
 /// The lead walls of the pieces that `roof` lacks outside the walls or straight
@@ -201,18 +304,22 @@ fn missing_layers(groups: &[Group], roof: &Roof) -> Result<Missing, RoofError> {
         .map(front)
         .collect();
     let mut out = Missing::default();
-    for (wall, plane, x) in &all {
-        for y in left_of(x.clone(), plane, &there) {
-            crate::work::tick(strips.len());
-            let mut asked: Vec<Poly> = strips.iter().map(|s| common(&y, s)).collect();
-            asked.extend(uncovered(y, &walls));
-            asked.retain(wide);
-            for roofed in (asked.into_iter()).flat_map(|z| fewer_layers(&all, &there, z)) {
-                match roofed {
-                    true => out.under.push(*wall),
-                    false => out.bare.push(*wall),
-                }
-            }
+    for (wall, left) in left_of(&all, &there) {
+        crate::work::tick(left.len() * (strips.len() + walls.len()));
+        let before = (strips.iter()).map(|s| {
+            left.iter()
+                .map(|y| common(y, s))
+                .filter(|y| !y.is_empty())
+                .collect()
+        });
+        let outside = (left.iter())
+            .flat_map(|y| uncovered(y.clone(), &walls))
+            .collect();
+        let asked: Vec<Vec<Poly>> = before.chain([outside]).collect();
+        for places in asked.iter().filter(|p| wide(p)) {
+            let [bare, under] = fewer_layers(&all, &there, places);
+            out.bare.extend(bare.then_some(wall));
+            out.under.extend(under.then_some(wall));
         }
     }
     for walls in [&mut out.under, &mut out.bare] {
