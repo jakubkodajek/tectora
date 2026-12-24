@@ -348,7 +348,7 @@ pub(super) fn dormer_plans(geos: &[RoofGeometry]) -> Vec<Vec<Point2>> {
         .collect()
 }
 
-pub(super) fn dormer_union(geos: &[RoofGeometry]) -> MultiPolygon<f64> {
+fn dormer_union(geos: &[RoofGeometry]) -> MultiPolygon<f64> {
     let parts = dormer_plans(geos);
     clip::union_all(parts.iter().map(|s| clip::one(to_geo(s))).collect())
 }

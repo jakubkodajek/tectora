@@ -1149,3 +1149,63 @@ fn a_building_edited_many_times_keeps_its_pairs() {
         }
     }
 }
+
+/// A row house with `n` dormers, 3 m apart, with a chimney on each one's own
+/// roof.
+fn row_of_dormers(n: usize) -> Project {
+    let mut p = Project::new("Row");
+    let e = |x, y, pitch| plain_edge(Point2::new(x, y), pitch, 3.0, 0.0);
+    let l = 3.0 * n as f64 + 4.0;
+    let walls = vec![
+        e(0.0, 0.0, 40.0),
+        e(l, 0.0, 90.0),
+        e(l, 8.0, 40.0),
+        e(0.0, 8.0, 90.0),
+    ];
+    p.parts.push(RoofPart::new("Row", walls));
+    for k in 0..n {
+        let x = 1.0 + 3.0 * k as f64;
+        let mut d = default_params(DormerKind::Gable, Point2::new(x, 1.0), 0.0, 4.0);
+        d.width = 2.0;
+        d.pitch_deg = 45.0;
+        d.overhang = 0.3;
+        d.side_overhang = 0.3;
+        p.dormers.push(build_dormer(&d));
+        p.chimneys.push(block(x + 0.8, 1.3, 0.4, 0.4));
+    }
+    p
+}
+
+/// What an object costs to be told from the dormers does not grow with all
+/// the dormers of the job: 300 of them, each with its own chimney, get their
+/// roof, and no warning.
+#[test]
+fn many_dormers_with_their_own_chimneys_get_their_roof() {
+    use tectora_core::check::overlapping_objects;
+    use tectora_core::work::{LIMIT, bounded_by};
+    for engine in [Engine::Port, Engine::Own] {
+        let cost = |n| {
+            let p = row_of_dormers(n);
+            let (geos, _) = bounded_by(LIMIT, || generate_project_with(&p, engine));
+            let geos = geos.unwrap_or_else(|e| panic!("{engine:?} {n}: {e:?}"));
+            assert!(geos[0].error.is_none() && !geos[0].faces.is_empty());
+            let warnings = &geos[0].warnings;
+            assert!(
+                !warnings
+                    .iter()
+                    .any(|w| w.kind == WarningKind::ObjectsOverlap)
+            );
+            let (told, steps) = bounded_by(LIMIT, || overlapping_objects(&p, &geos));
+            assert_eq!(told, Ok(Vec::new()));
+            steps
+        };
+        let (few, many) = (cost(100), cost(300));
+        println!("{engine:?}: {few} for 100, {many} for 300");
+        // The clipping grows with the objects. What grows with their pairs
+        // are comparisons of two boxes, one step each.
+        let (each_few, each_many) = (few / 100, many / 300);
+        let by_pair = each_many.saturating_sub(each_few) / 200;
+        assert!(by_pair < 10, "{engine:?}: {few} for 100, {many} for 300");
+        assert!(many < LIMIT / 100, "{engine:?}: {many}");
+    }
+}

@@ -6,7 +6,7 @@
 use std::cell::OnceCell;
 
 use super::objects::nearest_part;
-use super::same_place::{Places, behind_front, dormer_of, dormer_union, wide};
+use super::same_place::{Places, behind_front, dormer_of, wide};
 use super::*;
 use crate::edit::transform::{ItemKind, ItemRef};
 
@@ -28,39 +28,39 @@ struct PlanShape {
     bbox: [f64; 4],
 }
 
+/// `[min x, min y, max x, max y]`.
+fn box_of(s: &[Point2]) -> [f64; 4] {
+    let none = [
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    ];
+    s.iter().fold(none, |b, p| {
+        [b[0].min(p.x), b[1].min(p.y), b[2].max(p.x), b[3].max(p.y)]
+    })
+}
+
+fn boxes_meet(a: &[f64; 4], b: &[f64; 4]) -> bool {
+    a[2] > b[0] && b[2] > a[0] && a[3] > b[1] && b[3] > a[1]
+}
+
 impl PlanShape {
     /// `None` for an outline without a plan of its own.
     fn new(of: ItemRef, s: &[Point2]) -> Option<PlanShape> {
         let ok = s.len() >= 3
             && s.iter().all(|p| p.x.is_finite() && p.y.is_finite())
             && signed_area(s).abs() >= MIN_PIECE;
-        ok.then(|| {
-            let mut bbox = [
-                f64::INFINITY,
-                f64::INFINITY,
-                f64::NEG_INFINITY,
-                f64::NEG_INFINITY,
-            ];
-            for p in s {
-                bbox = [
-                    bbox[0].min(p.x),
-                    bbox[1].min(p.y),
-                    bbox[2].max(p.x),
-                    bbox[3].max(p.y),
-                ];
-            }
-            PlanShape {
-                of,
-                at: s[0],
-                plan: MultiPolygon::new(vec![to_geo(s)]),
-                bbox,
-            }
+        ok.then(|| PlanShape {
+            of,
+            at: s[0],
+            plan: MultiPolygon::new(vec![to_geo(s)]),
+            bbox: box_of(s),
         })
     }
 
     fn near(&self, other: &PlanShape) -> bool {
-        let (a, b) = (&self.bbox, &other.bbox);
-        a[2] > b[0] && b[2] > a[0] && a[3] > b[1] && b[3] > a[1]
+        boxes_meet(&self.bbox, &other.bbox)
     }
 
     /// Whether the two claim one place (`INP-005`); two dormers, and a dormer
@@ -197,12 +197,42 @@ fn fronts_of(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<PlanShape> 
     out
 }
 
+/// The plans of the dormers' faces with their boxes, by where they begin
+/// along x.
+struct Faces {
+    all: Vec<([f64; 4], MultiPolygon<f64>)>,
+    /// How long the longest box is along x, m.
+    longest: f64,
+}
+
+impl Faces {
+    fn new(geos: &[RoofGeometry]) -> Faces {
+        let mut all: Vec<_> = (super::same_place::dormer_plans(geos).iter())
+            .map(|s| (box_of(s), clip::one(to_geo(s))))
+            .collect();
+        all.sort_by(|a, b| a.0[0].total_cmp(&b.0[0]));
+        let longest = all.iter().map(|(b, _)| b[2] - b[0]).fold(0.0, f64::max);
+        Faces { all, longest }
+    }
+
+    /// Those whose boxes meet box `b`.
+    fn near(&self, b: &[f64; 4]) -> Vec<MultiPolygon<f64>> {
+        let first = (self.all).partition_point(|(f, _)| f[0] < b[0] - self.longest);
+        (self.all[first..].iter())
+            .take_while(|(f, _)| f[0] < b[2])
+            .inspect(|_| crate::work::tick(1))
+            .filter(|(f, _)| boxes_meet(f, b))
+            .map(|(_, plan)| plan.clone())
+            .collect()
+    }
+}
+
 /// The dormers as they stand on the calculated roof.
 struct OnDormers<'a> {
     project: &'a crate::Project,
     geos: &'a [RoofGeometry],
-    /// The plan of all their roofs, once asked.
-    roofs: OnceCell<MultiPolygon<f64>>,
+    /// The plans of their faces, once asked.
+    roofs: OnceCell<Faces>,
 }
 
 impl<'a> OnDormers<'a> {
@@ -216,10 +246,13 @@ impl<'a> OnDormers<'a> {
     }
 
     /// Whether `a` lies on a dormer's own roof and so is not on top of the
-    /// dormer (audit-core-r1 MATH-004).
+    /// dormer (audit-core-r1 MATH-004). Only the faces whose boxes meet its
+    /// box are joined: with all of them many dormers cost more than the
+    /// whole roof.
     fn carry(&self, a: &PlanShape) -> bool {
-        let roofs = self.roofs.get_or_init(|| dormer_union(self.geos));
-        super::same_place::on_roof(a.of.kind, &a.plan, roofs, crate::own::DRAWN_EPS)
+        let faces = self.roofs.get_or_init(|| Faces::new(self.geos));
+        let roof = clip::union_all(faces.near(&a.bbox));
+        super::same_place::on_roof(a.of.kind, &a.plan, &roof, crate::own::DRAWN_EPS)
     }
 
     /// The pairs the front walls do not show, on the building the dormers are
