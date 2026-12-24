@@ -303,19 +303,23 @@ test.describe("chimneys, windows and openings", () => {
     await waitForProject(id, (p) => p.roof_openings?.length === 1);
   });
 
-  test("a non-convex chimney stops the calculation and the notice shows it", async ({ app, page }) => {
+  test("a chimney with an inward corner is cut out as drawn, with no notice", async ({ app, page }) => {
+    // 10 x 8 m hip roof at 40 degrees with 0.5 m overhang: 11 x 9 = 99 m2 of
+    // plan. The chimney's plan area is 3 m2, so 96 / cos 40 = 125.32 m2.
     const id = await createExample("hip", "Valba");
     const p = await loadProject(id);
     p.chimneys = [{ corners: [{ x: 5, y: 3 }, { x: 7, y: 3 }, { x: 6, y: 3.3 }, { x: 7, y: 5 }, { x: 5, y: 5 }], height: 9 }];
     await bridge("save_project", { id, project: p });
     await openEditor(app, "Valba");
-    const notice = page.locator(".warn-bar").filter({ hasText: cs("opening.nonConvexAll", { n: 1 }) });
-    await expect(notice).toBeVisible();
-    await notice.getByRole("button", { name: cs("opening.show") }).click();
-    await expect(bar(page, "opening.chimney")).toContainText(cs("opening.nonConvex"));
+    await expect.poll(() => shownArea(page)).toBeCloseTo(125.32, 2);
+    await expect(page.locator(".warn-bar")).toHaveCount(0);
+    await clickPlan(page, 5.5, 4);
+    const ob = bar(page, "opening.chimney");
+    await expect(ob).toContainText(cs("opening.polygon", { n: 5 }));
+    await expect(ob.locator(".obj-note:not(.info)")).toHaveCount(0);
     await page.keyboard.press("Delete");
-    await expect(notice).toHaveCount(0);
-    await expect(page.locator(".results .hero strong")).not.toHaveText("—");
+    await waitForProject(id, (p) => !p.chimneys?.length);
+    await expect.poll(() => shownArea(page)).toBeCloseTo(99 / Math.cos((40 * Math.PI) / 180), 2);
   });
 });
 

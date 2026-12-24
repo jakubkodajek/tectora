@@ -1994,8 +1994,9 @@ fn open_faces_beside_a_gable_in_line_name_both_walls() {
 }
 
 /// Review 2026-12-12 MATH-005 / ARCH-003: the 11 m wall as the gable and
-/// the stub as the eave calculate; a non-convex chimney stops the roof,
-/// and neither the warning nor the error text blames the walls.
+/// the stub as the eave calculate; a non-convex chimney stops the roof by
+/// the port and is cut out by the own core (MODEL-019), and neither the
+/// warning nor the error text blames the walls.
 #[test]
 fn a_chimney_error_does_not_blame_walls_in_line() {
     let mut s = server();
@@ -2007,7 +2008,9 @@ fn a_chimney_error_does_not_blame_walls_in_line() {
             "chimneys": [{ "corners": [[12, 8], [14, 8], [14, 10], [13, 8.5], [12, 10]] }]
         })),
     );
-    assert!(text.contains("non_convex_opening"), "{text}");
+    let stopped = !by_the_own_core_now();
+    assert_eq!(text.contains("non_convex_opening"), stopped, "{text}");
+    assert_eq!(text.contains("\"error\""), stopped, "{text}");
     assert!(!text.contains("gable_in_line"), "{text}");
     assert!(!text.contains("lies in line"), "{text}");
 }

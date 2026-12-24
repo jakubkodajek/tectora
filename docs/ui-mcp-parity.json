@@ -198,7 +198,7 @@
     "lib/notify.svelte.ts": { "no_data": "notices" },
     "lib/numeric.svelte.ts": { "no_data": "number fields" },
     "lib/offer.ts": { "mcp": ["list_projects", "get_project", "calc"], "note": "the offer's figures: stored_area_m2, result_differs, stored_result" },
-    "lib/openings.ts": { "mcp": ["get_project", "calc"], "note": "box, window outline, non-convex: placements and non_convex_openings; an outline that crosses itself: problems" },
+    "lib/openings.ts": { "mcp": ["get_project", "calc"], "note": "box, window outline: placements; the shapes the 3D view clips by: corners of get_project; an outline that crosses itself: problems" },
     "lib/partname.ts": { "no_data": "a building's display name" },
     "lib/placesteps.ts": { "no_data": "placing tool texts" },
     "lib/planfit.ts": { "no_data": "plan view fitting" },

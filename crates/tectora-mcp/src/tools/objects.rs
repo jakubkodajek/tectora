@@ -255,7 +255,7 @@ pub(crate) fn set_openings_tool() -> Value {
             },
             "chimneys": {
                 "type": "array",
-                "description": "Chimneys as convex plan polygons (`corners`, in order round the outline, which may not cross itself), or as a rectangle: corner `x`, `y`, `width`, `depth` (all four required) and `rotation_deg`.",
+                "description": "Chimneys as plan polygons (`corners`, in order round the outline, which may turn inward but not cross itself), or as a rectangle: corner `x`, `y`, `width`, `depth` (all four required) and `rotation_deg`.",
                 "items": {
                     "type": "object",
                     "properties": {
@@ -268,7 +268,7 @@ pub(crate) fn set_openings_tool() -> Value {
             },
             "roof_openings": {
                 "type": "array",
-                "description": "Holes in the roof as convex plan polygons, the corners in order round the outline, which may not cross itself.",
+                "description": "Holes in the roof as plan polygons, the corners in order round the outline, which may turn inward but not cross itself.",
                 "items": {
                     "type": "object",
                     "properties": {

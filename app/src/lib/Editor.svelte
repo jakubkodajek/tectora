@@ -46,7 +46,7 @@
   import { fitlabels } from "./fitlabels";
   import { blamedWalls, describeCalcError, describeError, describeProblem, describeRefusal, dialogRefusal, offRoofReason, toAppError, towerNames, towerRefusal, transformRefusal, type AppError, type Described } from "./errors";
   import { dismiss, info, notify, notifyError, notifyRefusal, notifyWarning, toasts } from "./notify.svelte";
-  import { nonConvexOpenings, openingList, type OpeningSel } from "./openings";
+  import { openingList, type OpeningSel } from "./openings";
   import { roundTo } from "./rounding";
   import { buildDormer, defaultParams, nearestWallAngle, parseDormer, roofHeightAt, type DormerParams } from "./dormers";
   import Roof3D from "./Roof3D.svelte";
@@ -525,15 +525,7 @@
   const pending = $derived(pendingList.length ? pendingList[0] : null);
   /** The steps Revert all takes out: the AI's creation of the job stays (HUNT-1601, ERR-1705). */
   const revertSteps = $derived(pendingList.filter((a) => !a.created).length);
-  // DACAD calculates no roof once a chimney or roof opening is non-convex.
-  const nonConvex = $derived(project ? nonConvexOpenings(project, result) : []);
-  /** DACAD's calculation error, if it gave no roof. The non-convex case
-      has its own bar above, with a button to show the opening. */
-  const calcError = $derived.by(() => {
-    const e = result?.parts.find((p) => p.geometry.error)?.geometry.error ?? null;
-    return e && !(e.kind === "non_convex_opening" && nonConvex.length) ? e : null;
-  });
-  /** The core gave no roof for a part (the non-convex case too): its figures
+  /** The core gave no roof for a part: its figures
       are zero, so no export and no offer or order from it (ERR-003). */
   const roofError = $derived(result?.parts.find((p) => p.geometry.error)?.geometry.error ?? null);
   // No result at all: the calculation failed as a whole (too many breaks,
@@ -4841,8 +4833,8 @@
             <button class="btn sm accept" aria-disabled={reviewBusy} aria-busy={reviewBusy} title={t("review.accept")} onclick={() => !reviewBusy && pressBanner(accept)}><Icon name="check" size={14} />{t("review.accept")}</button>
           </div>
         {/if}
-        {#if calcError}
-          {@const d = describeCalcError(calcError, project, blamedWalls(result))}
+        {#if roofError}
+          {@const d = describeCalcError(roofError, project, blamedWalls(result))}
           <div class="warn-bar" role="alert">
             <i class="dot"></i>
             <div class="warn-text">
@@ -4872,13 +4864,6 @@
             {:else if first.code === "outline_crosses"}
               <button class="btn sm" onclick={() => (openSel = { kind: first.item === "opening" ? "hole" : "chimney", index: first.index })}>{t("opening.show")}</button>
             {/if}
-          </div>
-        {/if}
-        {#if nonConvex.length}
-          <div class="warn-bar" role="alert">
-            <i class="dot"></i>
-            <span>{t("opening.nonConvexAll", { n: nonConvex.length })}</span>
-            <button class="btn sm" onclick={() => (openSel = nonConvex[0])}>{t("opening.show")}</button>
           </div>
         {/if}
         <div class="views" class:split={prefs.layout === "split"} bind:this={viewsEl}>
@@ -5415,9 +5400,6 @@
     border-bottom: 1px solid var(--border);
     color: var(--text);
     font-size: 13px;
-  }
-  .warn-bar > span {
-    flex: 1;
   }
   .warn-bar .dot {
     flex: none;

@@ -84,7 +84,8 @@ in the user's language, e.g. "Pitch of the street side set to 42° per drawing".
 
 `set_openings` stores roof windows (`x`, `y` = plan point of the lower
 corner at the start of the eave; `width` along the eave, `height` up the
-slope) and chimneys (convex plan `corners`). A window deducts
+slope) and chimneys (plan `corners` in order; an inward corner is cut out as
+drawn). A window deducts
 width × height and adds no lines; a chimney deducts its plan area / cos(pitch)
 and adds WV (downhill), WH (uphill) and WS (sloped sides) abutment lines.
 A window larger than what is left of its roof face is refused: check the
@@ -210,7 +211,7 @@ The tools cover every operation of the Tectora editor:
   large values, also a hand-drawn line's length, a half-hip or pitch break
   at or above the ridge),
   `calc` adds `manual_faces` areas, `objects` on and off the roof or left out and
-  `non_convex_openings`; `get_history` entries carry their `changes`,
+  `non_convex_openings` (only where the calculation stopped on them); `get_history` entries carry their `changes`,
   `refreshed` figures and `reason`; `get_review.pending.changes` lists
   every field changed since the state the user approved;
   `list_projects` gives the library card's offer area, "differs" mark,

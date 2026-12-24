@@ -104,8 +104,8 @@ export function windowOutline(result: CalcResult | null, w: RoofWindow): Point2[
   ];
 }
 
-/** True when a plan polygon turns the same way at every corner. DACAD
- *  calculates no roof at all once a chimney or roof opening is non-convex. */
+/** True when a plan polygon turns the same way at every corner: what the 3D
+ *  view can clip a roof face with (`clipConvex`). */
 export function isConvex(corners: Point2[]): boolean {
   const n = corners.length;
   if (n < 3) return false;
@@ -125,16 +125,4 @@ export function isConvex(corners: Point2[]): boolean {
 export function outlineCrosses(result: CalcResult | null, kind: OpeningKind, index: number): boolean {
   const item = kind === "hole" ? "opening" : kind;
   return (result?.problems ?? []).some((p) => p.code === "outline_crosses" && p.item === item && p.index === index);
-}
-
-/** Chimneys and roof openings that keep DACAD from calculating the roof. One
- *  whose outline crosses itself is left out and does not (`outlineCrosses`). */
-export function nonConvexOpenings(project: Project, result: CalcResult | null): { kind: OpeningKind; index: number }[] {
-  const bad: { kind: OpeningKind; index: number }[] = [];
-  const look = (kind: OpeningKind) => (c: Chimney, index: number) => {
-    if (!isConvex(c.corners) && !outlineCrosses(result, kind, index)) bad.push({ kind, index });
-  };
-  project.chimneys.forEach(look("chimney"));
-  (project.roof_openings ?? []).forEach(look("hole"));
-  return bad;
 }

@@ -1564,6 +1564,36 @@ fn calc_warns_about_a_face_that_lost_more_than_it_has() {
     let _ = std::fs::remove_dir_all(&s.store.dir);
 }
 
+/// MODEL-019: a chimney with an inward corner is cut out as drawn, and
+/// `calc` names it in `non_convex_openings` only where the calculation
+/// stopped on it. The gable house of 12 x 8 m at 40 degrees has
+/// `96 / cos 40` m2; the chimney over (5, 1) (7, 1) (6, 1.3) (7, 3) (5, 3)
+/// has 3 m2 in plan, on the south plane.
+#[test]
+fn a_chimney_that_is_not_convex_is_named_only_where_it_stops_the_roof() {
+    let mut s = server();
+    let id = gable_job(&mut s, 40.0);
+    s.call_tool(
+        "set_openings",
+        &json!({ "id": id, "summary": "c", "chimneys": [
+            { "corners": [[5, 1], [7, 1], [6, 1.3], [7, 3], [5, 3]] }
+        ] }),
+    )
+    .unwrap();
+    let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
+    if by_the_own_core_now() {
+        assert!(r["parts"][0].get("error").is_none(), "{r}");
+        assert!(r.get("non_convex_openings").is_none(), "{r}");
+        let area = r["total"]["roof_area_m2"].as_f64().unwrap();
+        let want = 93.0 / 40f64.to_radians().cos();
+        assert!((area - want).abs() < 0.0051, "{area} {want}");
+        return;
+    }
+    assert_eq!(r["parts"][0]["error"]["kind"], "non_convex_opening", "{r}");
+    let named = json!([{ "kind": "chimney", "index": 0 }]);
+    assert_eq!(r["non_convex_openings"], named, "{r}");
+}
+
 /// MODEL-019: an outline that crosses itself is refused in a write, and in
 /// a job that has it (a file) it is listed under `problems`, not among the
 /// ones that are not convex, and cuts nothing out of the roof.
@@ -2270,6 +2300,7 @@ by_the_own_core!(
     list_projects_names_and_finds_the_jobs_waiting_for_review,
     edge_input_outside_dacad_limits_is_refused,
     set_openings_refuses_a_window_larger_than_its_face,
+    a_chimney_that_is_not_convex_is_named_only_where_it_stops_the_roof,
     an_outline_that_crosses_itself_is_refused_and_listed_as_a_problem,
     calc_warns_about_a_face_that_lost_more_than_it_has,
     set_openings_refuses_a_chimney_or_opening_without_area,
