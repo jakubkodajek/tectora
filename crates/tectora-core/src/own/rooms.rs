@@ -108,16 +108,16 @@ fn corner(part: &RoofPart, walls: &[usize]) -> Point2 {
 /// Whose eave a wall of a building of two rooms has.
 pub(crate) struct RoomEave {
     second: bool,
-    /// Its height in the roof; `None` for a gable.
-    height: Option<f64>,
+    /// The lowest eave of the building it is level with as drawn, as `level`
+    /// has them; `None` for a gable.
+    level: Option<f64>,
 }
 
 impl RoomEave {
     /// The two walls are of two rooms and their eaves are apart: their
     /// overhangs run through each other as those of two buildings do.
     pub(crate) fn apart(&self, other: &RoomEave) -> bool {
-        let one_height = |(a, b)| tectora_roof::predicates::level(a, b);
-        self.second != other.second && !self.height.zip(other.height).is_some_and(one_height)
+        self.second != other.second && (self.level.is_none() || self.level != other.level)
     }
 }
 
@@ -127,15 +127,18 @@ pub(crate) fn room_eaves(part: &RoofPart) -> Option<Vec<RoomEave>> {
     let walls = tectora_roof::work::metered(crate::work::charge, || rooms_of(part))?;
     let mut rooms = [room(part, &walls[0]), room(part, &walls[1])];
     level(&mut rooms);
+    let eaves = (rooms.iter().flat_map(|r| &r.edges)).filter(|e| !e.is_gable());
+    let heights: Vec<f64> = eaves.map(|e| e.eave_height).collect();
+    let mut levels = on_the_lowest(&heights).into_iter();
     let mut out: Vec<(usize, RoomEave)> = Vec::with_capacity(part.edges.len());
     for (k, (walls, room)) in walls.iter().zip(&rooms).enumerate() {
         out.extend(walls.iter().zip(&room.edges).map(|(&w, e)| {
-            let height = (!e.is_gable()).then_some(e.eave_height);
+            let level = (!e.is_gable()).then(|| levels.next()).flatten();
             (
                 w,
                 RoomEave {
                     second: k == 1,
-                    height,
+                    level,
                 },
             )
         }));

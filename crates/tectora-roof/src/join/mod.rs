@@ -396,6 +396,9 @@ impl<'a> Joiner<'a> {
         // is the error.
         for (k, b) in all.iter().enumerate().take(houses).skip(self.parts.len()) {
             self.parts.push(prepare(k, b, None)?);
+            if k + 1 == houses {
+                prepare::on_one_level(&mut self.parts);
+            }
         }
         for (d, dormer) in dormers.iter().enumerate() {
             let key: DormerKey = (

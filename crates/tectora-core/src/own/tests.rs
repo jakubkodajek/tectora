@@ -658,8 +658,10 @@ fn rooms_whose_eaves_are_level_as_drawn_meet_in_one_valley() {
 /// lower one all are on that: 71 / cos 35 as by hand above, whatever the digits of
 /// the heights say of the 5 mm (8.005 - 8 is more than 0.005 as binary numbers;
 /// math review own-core-90, MATH-004). With the other room 8 mm above it is not
-/// level with the lower wall, though 4 mm above the other one: it stays apart, and
-/// both rooms' walls say that a few millimetres decide.
+/// level with the lower wall, though 4 mm above the other one: it stays apart at
+/// both, and the overhangs run through each other over two squares of 0.5 x 0.5 m
+/// beside the corner, 71.5 / cos 35 (math review own-core-93, MATH-005: at the wall
+/// 4 mm below it had met the other room, 86.98 m²).
 #[test]
 fn eaves_of_two_rooms_are_level_with_the_lowest_at_the_corner() {
     for pose in 0..8 {
@@ -680,9 +682,63 @@ fn eaves_of_two_rooms_are_level_with_the_lowest_at_the_corner() {
             }
             let geos = generate_project_with(&p, Engine::Own);
             let area: f64 = geos[0].faces.iter().map(|f| f.area).sum();
-            let by_hand = 71.0 / 35f64.to_radians().cos();
-            let on_one = (area - by_hand).abs() < 1e-6;
-            assert_eq!(on_one, level, "pose {pose}, {low} and {up} more: {area}");
+            let by_hand = if level { 71.0 } else { 71.5 } / 35f64.to_radians().cos();
+            let near = if level { 1e-6 } else { 0.01 };
+            let name = format!("pose {pose}, {low} and {up} more: {area}");
+            assert!((area - by_hand).abs() < near, "{name}");
+            // The overhangs that run through each other as drawn are no fault.
+            let over = |w: &&RoofWarning| w.kind == WarningKind::OverlappingFaces;
+            let told = geos[0].warnings.iter().filter(over).count();
+            assert_eq!(told, 0, "{name}");
+        }
+    }
+}
+
+/// MODEL-018, MODEL-008: three gable houses in a row, 12 m wide, 8, 6 and 6 m deep
+/// and 1.2 m apart, 40 degrees, 1 m of overhang, eaves at 3.0, 3.004 and 3.008. The
+/// last one is not level with the lowest, though 4 mm above the one beside it: the
+/// first two meet in a gutter over the strip of 0.8 m their overhangs share, and
+/// the last two run under each other there. 14 x (10 + 8 + 8 - 0.8) / cos 40; with
+/// all three at one height two such strips are gone, with the last at 3.02 one (math
+/// review own-core-93, MATH-005: each two of them had been asked by themselves).
+#[test]
+fn eaves_of_buildings_in_a_row_are_level_with_the_lowest_of_them() {
+    let row = |at: [f64; 3], pose: usize| {
+        let deep = [(0.0, 8.0), (9.2, 15.2), (16.4, 22.4)];
+        let houses = deep.map(|(y0, y1)| {
+            let c = [(0.0, y0), (12.0, y0), (12.0, y1), (0.0, y1)];
+            posed(&c.map(|(x, y)| Point2::new(x, y)), pose)
+        });
+        let mut p = job_of(&houses);
+        for (part, z) in p.parts.iter_mut().zip(at) {
+            let n = part.edges.len();
+            for i in 0..n {
+                let long = part.edges[i].start.distance(part.edges[(i + 1) % n].start);
+                part.edges[i].eave_height = z;
+                part.edges[i].overhang = 1.0;
+                part.edges[i].pitch_deg = if long > 11.0 { 40.0 } else { 90.0 };
+            }
+        }
+        let geos = generate_project_with(&p, Engine::Own);
+        geos.iter()
+            .flat_map(|g| &g.faces)
+            .map(|f| f.area)
+            .sum::<f64>()
+    };
+    for pose in 0..8 {
+        for (at, gutters) in [
+            ([3.0, 3.0, 3.0], 2.0),
+            ([3.0, 3.004, 3.005], 2.0),
+            ([3.0, 3.004, 3.008], 1.0),
+            ([3.008, 3.004, 3.0], 1.0),
+            ([3.0, 3.004, 3.02], 1.0),
+        ] {
+            let by_hand = 14.0 * (26.0 - 0.8 * gutters) / 40f64.to_radians().cos();
+            let area = row(at, pose);
+            assert!(
+                (area - by_hand).abs() < 0.2,
+                "pose {pose}, {at:?}: {area} for {by_hand}"
+            );
         }
     }
 }

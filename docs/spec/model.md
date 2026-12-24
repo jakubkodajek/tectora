@@ -3335,7 +3335,13 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   they were). So the roof jumps where the eaves come `DRAWN_EPS` apart: two gable
   houses of 12 x 8 and 12 x 6 m, 1.2 m apart, with 40 degrees and 1 m of
   overhang have `14 * 17.2 / cos 40 = 314.342` m² level and
-  `14 * 18 / cos 40 = 328.963` further apart. As on one building
+  `14 * 18 / cos 40 = 328.963` further apart. Of more than two eaves, of two
+  buildings or of several side by side whose overhangs cross, the groups of
+  `MODEL-008` say which are level: of three such houses at 3.0, 3.004 and 3.008 the
+  first two meet in a gutter and the third, 8 mm above the lowest, runs under and
+  over its neighbour (decided 2026-12-24, math review own-core-93, MATH-005: two
+  by two all three were level, and of two rooms at 3.0 / 3.004 and 3.008 one pair
+  of walls was and the other not, 86.980 m² for 71.5 / cos 35 = 87.285). As on one building
   (`MODEL-017`) eaves less than a centimetre apart are told on both sides of
   it, by each of the two buildings with its own wall: of all the pairs of
   walls whose overhangs cross and differ so, the two nearest to each other,
@@ -3787,6 +3793,7 @@ shorter (C60, C66); the roof ends at that eave in both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wall_abutment_rising_exactly_flat_rise_is_level_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::dormers_wall_to_wall_at_two_eave_heights_have_one_gutter_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_eave_on_the_wall_of_a_higher_dormer_is_a_rear_abutment_in_every_pose`
+- Oracle: `crates/tectora-core/src/own/tests.rs::eaves_of_buildings_in_a_row_are_level_with_the_lowest_of_them`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_eave_under_the_upright_cheek_of_a_shed_dormer_is_a_rear_abutment_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_eave_on_a_break_stays_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_overhang_under_another_dormers_roof_is_not_built_in_every_pose`
