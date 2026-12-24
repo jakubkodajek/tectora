@@ -168,6 +168,94 @@ fn a_window_inside_a_chimney_deducts_nothing() {
     assert_eq!((listed, cuts), (1, 1), "beside: the window");
 }
 
+/// A face that such a window and its chimney take more than whole (MODEL-019:
+/// what they share counts twice) has one warning, the one that names the
+/// window (GEO-005): the south face of a hip roof of 4 x 2 m at 35 degrees,
+/// `3 / cos 35 = 3.66` m², under a chimney of 1.58 m² in plan and a window of
+/// 1.6 x 1.18 m half in it.
+#[test]
+fn a_face_overcut_by_a_window_in_a_chimney_has_one_warning() {
+    use tectora_core::check::WarningKind;
+    let mut p = uniform(
+        &[(0.0, 0.0), (4.0, 0.0), (4.0, 2.0), (0.0, 2.0)],
+        35.0,
+        0.0,
+        0.0,
+    );
+    let chimney = [(0.9, 0.05), (3.0, 0.05), (3.0, 0.8), (0.9, 0.8)];
+    p.chimneys.push(Chimney {
+        corners: chimney.map(|(x, y)| Point2::new(x, y)).to_vec(),
+        height: 9.0,
+    });
+    p.windows.push(tectora_core::model::RoofWindow {
+        x: 1.2,
+        y: 0.1,
+        width: 1.6,
+        height: 1.18,
+    });
+    let geos = tectora_core::calc::generate_project_with(&p, tectora_core::calc::Engine::Own);
+    let south = geos[0].faces.iter().find(|f| f.edge == 0).unwrap();
+    assert!(south.area < 0.0, "{}", south.area);
+    let over: Vec<_> = (geos[0].warnings.iter())
+        .filter(|w| w.kind == WarningKind::CutExceedsFace)
+        .map(|w| (w.edges.clone(), w.item))
+        .collect();
+    assert_eq!(over, [(vec![0], Some(0))]);
+}
+
+/// A stored window that lies partly in a chimney or an opening is deducted
+/// as if the object were not there (MODEL-019), so what the two share is off
+/// the roof twice, as the price-sheet list books it (GEO-009). The hip roof
+/// of 10 by 6 m at 45° has `60·√2` m², the chimney over (4, 1) to (5, 2)
+/// takes `√2`, and a window 0.6 m wide and `0.5·√2` m up the slope (0.5 m in
+/// plan) takes `0.3·√2` whichever half of it is in the chimney: `58.7·√2` m².
+/// Before, the window with its corner on the roof took `0.15·√2` and the one
+/// with its corner in the chimney nothing.
+#[test]
+fn a_window_partly_in_a_chimney_or_an_opening_is_deducted_whole() {
+    use tectora_core::roof::OpeningKind;
+    let s = 2f64.sqrt();
+    let square: Vec<Point2> = [(4.0, 1.0), (5.0, 1.0), (5.0, 2.0), (4.0, 2.0)]
+        .map(|(x, y)| Point2::new(x, y))
+        .to_vec();
+    let block = Chimney {
+        corners: square,
+        height: 9.0,
+    };
+    for (what, x) in [("corner on the roof", 3.7), ("corner in the object", 4.7)] {
+        for chimney in [true, false] {
+            let mut p = uniform(
+                &[(0.0, 0.0), (10.0, 0.0), (10.0, 6.0), (0.0, 6.0)],
+                45.0,
+                0.0,
+                0.0,
+            );
+            if chimney {
+                p.chimneys.push(block.clone());
+            } else {
+                p.roof_openings.push(block.clone());
+            }
+            p.windows.push(tectora_core::model::RoofWindow {
+                x,
+                y: 1.2,
+                width: 0.6,
+                height: 0.5 * s,
+            });
+            let geos = generate_project(&p).expect("the own core calculates the roof");
+            let area: f64 = geos[0].faces.iter().map(|f| f.area).sum();
+            assert!((area - 58.7 * s).abs() <= 1e-6, "{what}: {area}");
+            let windows: Vec<f64> = (geos[0].openings.iter())
+                .filter(|o| o.kind == OpeningKind::Window)
+                .map(|o| o.area)
+                .collect();
+            assert_eq!(windows.len(), 1, "{what}: {windows:?}");
+            assert!((windows[0] - 0.3 * s).abs() <= 1e-6, "{what}: {windows:?}");
+            let cut = &geos[0].window_cuts[0];
+            assert!((cut.taken - 0.3 * s).abs() <= 1e-6, "{what}: {cut:?}");
+        }
+    }
+}
+
 /// The T-shaped house of `figure_cases.rs` (`t_house`): a house of 15 by
 /// 5 m (y 2.5 to 7.5) with eaves north and south at 40° and 5 m, gables
 /// east and west, and a wing of 5 by 2.5 m in front (x 5 to 10) with its

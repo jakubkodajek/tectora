@@ -133,8 +133,10 @@ and `DEV-006`.
 A face whose deductions exceed it carries `CutExceedsFace`. Whether a
 deduction may exceed its face at all, and whether a negative building total
 may be shown as a complete result, is not decided (`OPEN-007`). By
-Tectora's own core no face goes below zero, because a window deducts only
-what of it lies on its face (`MODEL-019`). It carries the same warning where
+Tectora's own core a window deducts only what of it lies on its face
+(`MODEL-019`), so a face goes below zero only where a window lies partly in
+a chimney or an opening that leaves less of the face than the two share. It
+carries the same warning where
 the windows of a face, each at its whole `width x height`, are larger than
 what the face has beside its other cuts, by the area by which they are:
 such a window is a typing error, and the price-sheet list books it whole
@@ -222,20 +224,27 @@ their faces (seed 2 of the generated roofs: a window of 0.9204 m² that
 deducts 0.3023 m², the list 141.787 m² against 142.405 m²). The export is
 not changed for it.
 
-Open: a face with both such a window and a chimney or opening. The list
-gives the chimney's row what is left of the face's deduction after the
-whole windows. With the port that is the chimney's own cut. The own core
-deducts a window that lies partly in the chimney only beside it, so the
-chimney's row is short by the part of the window in it and has no length
-(DACAD's run P3a: 0.69 m² for the 0.78 m² the chimney cuts); the rows then
-add up to the roof area, 96.05 m², where the port books the shared part
-twice, 95.96 m².
+A window that lies partly in a chimney or an opening is deducted beside it
+and once more in it by both engines (`MODEL-019`), so the chimney's row is
+the chimney's own cut and the list of such a stored job is byte for byte the
+port's (DACAD's run P3a: 0.78 m² for the chimney, 0.92 m² for the window, the
+roof 95.96 m² in the list and in the results; what is built is 96.05 m²).
+
+Open: the list of two more kinds of stored jobs differs from the port's. A
+window that lies in a chimney or an opening as a whole is no window by the
+own core (`MODEL-019`) and has no row in the list, where the port books it.
+And on a face with a window that reaches over a ridge, hip or valley and a
+chimney or opening anywhere on the face, the list gives the chimney's row
+what is left of the face's deduction after the whole windows: too little by
+the part of the window off the face, and without a length (0.05 m² for a
+chimney that cuts 0.78 m²).
 
 - Status: enforced
 - Kind: invariant
 - Source: `AGENTS.md` (MCP parity, no roof math in TypeScript); owner decision 2026-12-22 (Jakub: the list export stays unchanged and books a roof window's whole size)
 - Oracle: `crates/tectora-core/tests/calc_consistency.rs::example_roofs_show_the_same_figures_everywhere`
 - Oracle: `crates/tectora-core/tests/calc_consistency.rs::generated_roofs_show_the_same_figures_everywhere`
+- Oracle: `crates/tectora-core/tests/own_list.rs::a_window_partly_in_a_chimney_is_listed_as_by_the_port`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::breakdown_adds_up_for_every_case`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::displayed_steps_recompute`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::displayed_steps_recompute_by_the_own_core`
@@ -294,6 +303,9 @@ DACAD's list; every known job has it by the port.
 ## DEP: Tectora's departures from DACAD
 
 ### DEP-001 A roof the core calculates is not replaced
+
+This rule and `DEP-002` to `DEP-005` are about the port (`Engine::Port`),
+which no longer ships (`DEP-006`).
 
 Tectora calculates another way only where the core stops with a DACAD error,
 leaves a centimetre step between two planes that are one, or the core path

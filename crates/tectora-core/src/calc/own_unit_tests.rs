@@ -15,18 +15,6 @@ pub(super) const ENGINE_VAR: &str = "TECTORA_TEST_ENGINE";
 /// they name the port themselves.
 const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
     (
-        "export::tests::a_chimney_and_a_window_on_one_face_are_numbered_as_dacad_numbers_them",
-        "GEO-009, open: a window that lies partly in a chimney; the own core deducts what lies on the face (MODEL-019), the list books the window whole and leaves the rest of the face's deductions to the chimney's row (0.69 for 0.78 m2)",
-    ),
-    (
-        "export::tests::the_plan_sheet_shows_windows_and_chimneys_as_dacads_plan_does",
-        "GEO-009, open: the plan sheet with the same window partly in a chimney, whose row reads 0.69 m2 for the 0.78 m2 it cuts (MODEL-019)",
-    ),
-    (
-        "model::tests::an_outline_touching_itself_at_one_corner_is_no_overlap",
-        "the own core refuses walls that touch each other in one corner (reason `input`); the outline check lets them pass, so this waits for the kernel or for a decision",
-    ),
-    (
         "openings::tests::non_convex_chimney_leaves_no_roof",
         "DACAD's refusal of a chimney that is not convex (`dacad_convex`); the own core cuts it out (MODEL-019). Goes with the port",
     ),

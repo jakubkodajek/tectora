@@ -1,7 +1,7 @@
 //! The calculation pipeline: every caller's entry point
 //! ([`generate_project`]) cleans the project, calculates its roofs by
-//! DACAD's core or, where it stops, Tectora's departures
-//! ([`departure`]), applies the objects (`crate::openings`) and names the
+//! Tectora's own core (`crate::own`; the port of DACAD's core and its
+//! departures, [`departure`], where a test asks for them), applies the objects (`crate::openings`) and names the
 //! objects a failure is blamed on. The wall area is in [`wall_area`](mod@wall_area).
 
 mod alone;
@@ -290,7 +290,11 @@ pub(crate) fn generate_project_by(
     // (GEO-005): said, the result unchanged.
     for (part, mut w) in crate::check::windows_over_faces(&clean, &geos) {
         w.item = w.item.map(|i| ids.windows.get(i).copied().unwrap_or(i));
-        geos[part].warnings.push(w);
+        // A face below zero (MODEL-019, a window partly in a chimney) has the
+        // same warning already, without the window's name.
+        let found = &mut geos[part].warnings;
+        found.retain(|g| g.kind != w.kind || g.edges != w.edges);
+        found.push(w);
     }
     // Objects lying on top of each other: said, each still deducted.
     for (part, w) in crate::check::overlapping_objects(&clean, &geos) {
