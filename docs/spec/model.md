@@ -1393,7 +1393,10 @@ that passes its own checks (the two hipped wings turned by 1.6 degrees and
 drawn to the centimetre, `MODEL-012`; none of the 104,000 generated roofs);
 where both fail, the sweep's refusal is the answer, but for an internal
 contradiction of it, which never takes the place of the name the definition's
-refusal has. Every
+refusal has. Where the comparison itself breaks off (the bound on pieces, a
+budget used up, an internal contradiction of the definition's roof built all
+the same) that is the answer, by its own name, and not the refusal by which the
+sweep was asked. Every
 other failure of the definition's (its bound on pieces and rounds, a refusal
 of the walls' roof, that of its own check included, a budget used up, a
 number not finite, an internal contradiction) is named and that construction
