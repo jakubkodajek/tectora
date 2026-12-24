@@ -224,10 +224,16 @@ is evidence only. Of the generated roofs so undecided:
 | roofs | undecided | refused, bare | a roof missing: definition's | a roof missing: refused | the sweep's | of these the definition has other figures |
 | --- | --- | --- | --- | --- | --- | --- |
 | 20,000 houses | 88 | 1 | 6 | 5 | 76 | 0 |
-| 54,000 plates | 2,139 | 1,107 | 218 | 100 | 714 | 145, up to 6.05 m² (4/3/1027), median 0.28 |
+| 54,000 plates | 2,139 | 1,107 | 218 | 130 | 684 | 117, up to 6.05 m² (4/3/1027) |
 | 30,000 mixed | 22 | 1 | 0 | 1 | 19 | 2, up to 0.25 m² (2/21/1977) |
 
-On those 147 the definition has no more plan roofed twice than the sweep. The
+On those 119 the sweep's roof has nowhere fewer roofs over each other than the
+definition's where a face of the definition's is not among its own. Until 2026-12-24
+the plan roofed twice was compared as one total, so a roof that lacked one roof here
+and had one too much there passed: 30 of the plates refused now, 0.005 to 2.0 m² of
+plan (4/9/1453: the triangle `(6, 6) (8, 8) (8, 6)`, `2²/2 = 2`; the definition has
+`(138.5375 + 6.14375)·√2 = 204.610186` m²). The pair 0/9/1703 and 0/1/4835 lacks
+the same strip, `0.05 · (0.2 + 0.25)/2 = 0.01125` m², and gets one answer. The
 houses are h/2026/2640, 4465, 6414, 13495, 18083 and 18512, whose roof is now
 the definition's (0.03 to 0.57 m² more than the sweep's), and 1914, 9751, 10011,
 14809 and 19057, now refused. Worked example, the captured roof R2_0170:
@@ -238,26 +244,44 @@ roof leaves it bare, 156.3537 m². The sweep roofs it, 156.4822, and so does
 DACAD: where the two agree on a captured roof that is evidence for the
 sweep there.
 
-**No roof is short in silence** (decided 2026-12-23). In the scope the
+**What is short is refused or named, as far as it is asked** (decided 2026-12-23,
+math review own-core-88). In the scope the
 sweep's roof of an undecided roof is given only whole (`MODEL-017`): of the
 generated roofs 1 of 20,000 houses (h/2026/2081, 0.08 m² of plan), 1,107 of
 54,000 plates (up to 3.875 m²) and 1 of 30,000 mixed roofs (2/21/3591, 0.2
 m²) are refused for it, the two plates 1/9/1219 (1.171875 m² bare) and
-4/3/1771 (0.05 m²) among them. Out of the scope the roof is given and the
+4/3/1771 (0.05 m²) among them. So it is where the definition fails its own check
+and so has no roof to compare with: the sweep's roof is asked by the faces it has
+itself, and refused where one of two roofs is missing (0 of the 104,000 generated
+roofs, 1 of 35,000 raised ones, H/2026/4788, which lacks nothing; a drawn bay,
+`a_roof_whose_definition_fails_its_check_is_asked_for_what_it_lacks`, lacks 0.4 m²
+of plan).
+
+Out of the scope the roof is given and the
 wall is named (`MODEL-024`), also where its plane is missing over or under
-another roof: 185 of the 19,939 houses built carry a notice (0.93 %), 4,357 of
-46,782 plates and 7,040 of 20,650 mixed roofs. The missing planes are named only
+another roof: 183 of the 19,940 houses built carry a notice (0.92 %), 4,357 of
+46,752 plates and 7,353 of 20,650 mixed roofs. The missing planes are asked for only
 where eaves level with planes apart, or pitches apart, are what puts the roof out
-of the scope and the definition leaves nothing else undecided: 54 houses and 286
-mixed roofs are named for them. Largest by hand h/2026/18077 (`0.55 x 2.6` and
-the corner, 1.59 m² of plan), 14495 (`0.45 x 2.15`) and 3028 (`0.5 x 2.25`).
-Open there: the roof itself is still short by what is named; h/2026/10148 lacks
-0.08 m² without a notice, and on some roofs, h/2026/18077 among them, the two
-constructions differ inside the walls as well (265.782312 m² by the sweep,
-275.374965 by the definition), so that a wall can be named for an overhang that
-only the definition's roof inside gives it (12 of the 54 houses, all but nothing
-missing). That waits for the rule of inside corners of the second kind
-(`MODEL-017`, D2).
+of the scope: 51 houses and 1,123 mixed roofs are named for them, no plate. By hand
+h/2026/18077 lacks `0.55 · 2.6 + 0.55²/2 = 1.58125` and `1 - 0.55²/2 = 0.84875` m²
+of plan, 14495 `0.45 · 2.15 - 0.17655²/2 = 0.952`, 3028 `0.4 · 2.25 = 0.9` and
+`0.8 · 0.7 = 0.56`, 10148 `0.1 · 0.85 = 0.085`. Open there:
+
+- the roof itself is still short by what is named. That waits for the rule of
+  inside corners of the second kind (`MODEL-017`, D2);
+- the question is asked of the faces the given roof has just inside its wall
+  lines, so where the given roof is wrong inside the walls (h/2026/18077 has
+  265.782312 m² by the sweep, 275.374965 by the definition) the notice tells only
+  what hangs from the roof as given;
+- a piece inside the walls past a wall's end, which no declared overhang covers, is
+  not counted;
+- a roof that is out of the scope for another reason too, mostly a gable at an inside
+  corner or in line, is not asked for a missing roof, since the definition does not
+  say what lies there: such a roof can be short in silence. The test oracle finds
+  more than 0.02 m² of plan missing without a notice on 24 of 247 sampled mixed roofs
+  (up to 0.63 m², 2/21/2158), all of that kind, and on none of 292 sampled houses;
+- where two planes a few mm apart in height meet at an outside corner a wall can be
+  named though nothing is missing (3/22/3774, 4 mm).
 
 **Planes a few cm apart: whether a band this low over a roof is built.** On
 the captured roof R2_0836 the plane of the higher south wall is 1 cm above
@@ -301,7 +325,7 @@ own-core-88, MATH-003 and GAP-MATH-002). A band carried past its wall's end ends
 where one plane is the roof on both sides of the wall line (`MODEL-017`). The own
 core asks that of the walls' roof; read of the finished roof, where the band
 itself lies in front, the run ends at once. The two readings differ on three of the
-raised plates, and the test oracle, which reads the finished roof, does not
+raised plates known, and the test oracle, which reads the finished roof, does not
 confirm the own core's there: P/4/1/36 (0.6425 m² of plan by the oracle's samples),
 P/4/1/2907 (0.8550) and P/4/1/324 (1.8200, of which the reading explains 0.9975).
 None of the three is shown right. The rule proposed for it is `MODEL-028`.
