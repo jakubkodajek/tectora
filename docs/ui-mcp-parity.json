@@ -82,7 +82,7 @@
     "delete_part": { "mcp": ["delete_items"], "note": "the towers on the part and the dormers, chimneys, windows and openings on its roof go with it (removed_with_parts; judged by the plan where the roof could not be calculated)" },
     "replace_part": { "mcp": ["create_standard_roof"], "note": "with replace_part" },
     "check_wall_rules": { "mcp": ["update_edges", "roof_helper", "edit_walls", "transform_part"], "note": "every MCP write refuses a wall rule the write newly breaks with the same reason (core edit::wallrules), also on a job merged with the app's save" },
-    "object_off_roof": { "mcp": ["update_opening", "set_openings", "add_object", "place_item", "transform_items"], "note": "every MCP write refuses an object put off the roof with the same reason (core edit::onroof)" },
+    "object_off_roof": { "mcp": ["update_opening", "set_openings", "add_object", "place_item", "transform_items", "set_tower", "add_dormer"], "note": "every MCP write refuses an object put off the roof or on another object with the same reason (core edit::onroof, edit::overlap)" },
     "create_bug_report": { "mcp": ["create_bug_report"] },
     "bug_report_name": { "user_only": "the default file name in the Save as dialog" },
     "show_bug_report": { "user_only": "reveals a saved file in Finder / Explorer" },

@@ -100,6 +100,14 @@ no roof either (the message says "inside the shaft of tower N"). A sliver
 under 2 cm beyond an eave or verge, or between the facets of a curved
 roof, does not count. A job that already has such an
 object stays editable around it, and moving it onto the roof works.
+No two objects share one place on the roof: a write that puts a chimney,
+window, opening or tower on another one, or into a dormer (its walls and its
+own roof), is refused with `objects_overlap: <object> N would lie on <object>
+M (… m²)`, whichever was there first. Delete or move one of the two first.
+Objects may touch; up to 5 mm is rounding. A window or chimney on the
+dormer's own roof is no overlap. A saved job that already has one opens and
+can be edited (move or delete one of the two), but `calc` gives it no roof:
+the `error` of each part, of kind `objects_overlap`, names both in `objects`.
 Creating tools refuse a pitch under 2 degrees, a negative eave height or
 overhang and an empty job name; a write that changes nothing answers
 `saved: false`.
@@ -491,11 +499,11 @@ The tools cover every operation of the Tectora editor:
   other way round too: a new or moved tower whose shaft would stand over a
   chimney, window, opening or dormer of the job is refused with
   `tower_over_object: tower T would stand over <object> N (… m²)`. A job
-  that already has such an overlap still calculates, with the warning
-  `objects_overlap`, and stays editable: moving, turning or copying the
-  building, its height, a dormer's material or a narrower dormer pass;
-  only a write that makes the overlap bigger is refused. A chimney, opening or round shaft a few millimetres
-  longer than the ridge or hip it stands on can bring that line's total
+  that already has such an overlap opens and stays editable (moving or
+  turning the building, its height, a dormer's material or a narrower dormer
+  pass), but no roof is calculated until the two are apart (`objects_overlap`,
+  see "objects"); only a write that makes the overlap bigger is refused. A
+  chimney, opening or round shaft a few millimetres longer than the ridge or hip it stands on can bring that line's total
   below zero (the standard calculation's rule, kept): the warning
   `line_length_negative` names the line `code`; check the object's size.
   `calc` also lists every
@@ -688,8 +696,9 @@ bending the input, tell the user. `outside_outline`, `overlapping_faces`
 and `area_mismatch`: the roof looks geometrically wrong; check pitches and
 overhangs. `doubled_line` (joined roofs: a line lies on another one, `value` m
 counted twice), `no_roof_area` (a chimney or opening took the whole roof, or
-eaves at 100 m), `objects_overlap` (`value` pairs of windows, chimneys,
-openings or dormers on top of each other, each still deducted),
+eaves at 100 m), `objects_overlap` (`value` pairs of dormers on top of each
+other, or of a dormer and a chimney or opening on its own roof just behind
+its front, each still deducted),
 `dormer_above_roof` (a dormer `value` m higher than the roof it sits on),
 `hidden_under_neighbour` (joined buildings: `value` m² of this roof lies
 inside another building's walls under its roof, hidden yet counted; the

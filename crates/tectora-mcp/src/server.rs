@@ -486,8 +486,9 @@ impl Server {
     /// The object rules of a write from `before` to `project`
     /// (`edit::check_object_write`): no window of no size or larger than
     /// its face (HUNTC-003), no window, chimney or roof opening put off the
-    /// roof, no dormer into a tower's shaft and no tower over an object
-    /// (edit::onroof). `Ok(true)` when the roof is too complex to calculate
+    /// roof, no dormer into a tower's shaft, no tower over an object
+    /// (edit::onroof) and no object on another one (edit::overlap). `Ok(true)` when the roof is
+    /// too complex to calculate
     /// here and the rules were skipped.
     pub(crate) fn check_objects(
         &self,
@@ -498,6 +499,7 @@ impl Server {
             && project.chimneys.is_empty()
             && project.roof_openings.is_empty()
             && (project.dormers.is_empty() || project.towers.is_empty())
+            && project.towers.len() < 2
         {
             return Ok(false);
         }
