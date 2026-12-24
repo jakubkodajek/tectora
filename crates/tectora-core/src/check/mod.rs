@@ -650,14 +650,15 @@ impl<'a> FacePlans<'a> {
     /// Leaves out what faces of the two rooms of `part` have in common, where
     /// its outline is two rooms that meet at a corner: they are joined as two
     /// buildings are, whose overhangs from eaves at two heights run through
-    /// each other (MODEL-002, MODEL-018).
+    /// each other (MODEL-002, MODEL-018). Of level eaves there is one roof over
+    /// a point, and two are told.
     fn room_by_room(&mut self, part: Option<&RoofPart>) {
-        let Some(room) = part.and_then(crate::own::rooms::room_of_walls) else {
+        let Some(eaves) = part.and_then(crate::own::rooms::room_eaves) else {
             return;
         };
-        let of = |i: usize| room.get(self.faces[i].edge);
-        self.shared
-            .retain(|(i, j, ..)| of(*i).is_none() || of(*j).is_none() || of(*i) == of(*j));
+        let of = |i: usize| eaves.get(self.faces[i].edge);
+        let apart = |i, j| of(i).zip(of(j)).is_some_and(|(a, b)| a.apart(b));
+        self.shared.retain(|(i, j, ..)| !apart(*i, *j));
     }
 }
 

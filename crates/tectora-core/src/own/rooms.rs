@@ -105,15 +105,43 @@ fn corner(part: &RoofPart, walls: &[usize]) -> Point2 {
     }
 }
 
-/// Of every wall of `part` the room it is of, where its outline is two rooms
-/// that meet at a corner.
-pub(crate) fn room_of_walls(part: &RoofPart) -> Option<Vec<bool>> {
-    let [_, second] = tectora_roof::work::metered(crate::work::charge, || rooms_of(part))?;
-    let mut out = vec![false; part.edges.len()];
-    for w in second {
-        *out.get_mut(w)? = true;
+/// Whose eave a wall of a building of two rooms has.
+pub(crate) struct RoomEave {
+    second: bool,
+    /// Its height in the roof; `None` for a gable.
+    height: Option<f64>,
+}
+
+impl RoomEave {
+    /// The two walls are of two rooms and their eaves are apart: their
+    /// overhangs run through each other as those of two buildings do.
+    pub(crate) fn apart(&self, other: &RoomEave) -> bool {
+        let one_height = |(a, b)| tectora_roof::predicates::level(a, b);
+        self.second != other.second && !self.height.zip(other.height).is_some_and(one_height)
     }
-    Some(out)
+}
+
+/// Of every wall of `part` its room and its eave there, where its outline is two
+/// rooms that meet at a corner.
+pub(crate) fn room_eaves(part: &RoofPart) -> Option<Vec<RoomEave>> {
+    let walls = tectora_roof::work::metered(crate::work::charge, || rooms_of(part))?;
+    let mut rooms = [room(part, &walls[0]), room(part, &walls[1])];
+    level(&mut rooms);
+    let mut out: Vec<(usize, RoomEave)> = Vec::with_capacity(part.edges.len());
+    for (k, (walls, room)) in walls.iter().zip(&rooms).enumerate() {
+        out.extend(walls.iter().zip(&room.edges).map(|(&w, e)| {
+            let height = (!e.is_gable()).then_some(e.eave_height);
+            (
+                w,
+                RoomEave {
+                    second: k == 1,
+                    height,
+                },
+            )
+        }));
+    }
+    out.sort_by_key(|(w, _)| *w);
+    Some(out.into_iter().map(|(_, eave)| eave).collect())
 }
 
 /// The two rooms of `part`, each its walls in drawing order from the corner

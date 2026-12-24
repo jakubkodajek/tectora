@@ -7,7 +7,9 @@ use crate::geom::boxes::{apart, boxed, span};
 use crate::geom::poly::all_without;
 use crate::geom::poly::{Plane, Poly, Tag, area, clean, clip, common, triangles};
 use crate::predicates::POINT_EPS_SQ;
-use crate::predicates::{AREA_EPS, DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2, level};
+use crate::predicates::{
+    AREA_EPS, DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2, level, segment_distance,
+};
 use crate::roof::RoofError;
 
 use super::Building;
@@ -340,6 +342,37 @@ pub(super) fn near_level(pa: &Part, pb: &Part, below: f64) -> Vec<([usize; 2], f
 pub(super) fn overhangs_meet(pa: &Part, fi: usize, pb: &Part, gi: usize) -> bool {
     let dormers = pa.above.is_some() && pb.above.is_some();
     dormers || (level(pa.eave[fi], pb.eave[gi]) && crosses(pa, fi, pb, gi))
+}
+
+/// The two buildings stand corner to corner, as two rooms do (MODEL-002): a
+/// corner of one is a corner of the other, no other one lies on the other's
+/// outline, and nothing of one lies within the walls of the other.
+pub(super) fn corner_to_corner(pa: &Part, pb: &Part) -> bool {
+    let touching = |p: &Part, q: &Part| -> Vec<V2> {
+        crate::work::tick(p.walls.len() * q.walls.len());
+        let n = q.walls.len();
+        let near = |c: &V2| {
+            (0..n).any(|i| segment_distance(*c, q.walls[i], q.walls[(i + 1) % n]) <= DRAWN_EPS)
+        };
+        p.walls.iter().copied().filter(near).collect()
+    };
+    if pa.above.is_some() || pb.above.is_some() {
+        return false;
+    }
+    let ([a], [b]) = (&touching(pa, pb)[..], &touching(pb, pa)[..]) else {
+        return false;
+    };
+    if (*a - *b).len() > DRAWN_EPS {
+        return false;
+    }
+    crate::work::tick(pa.wall_tris.len() * pb.wall_tris.len());
+    let mut both = 0.0;
+    for (t, _) in &pa.wall_tris {
+        for (c, _) in &pb.wall_tris {
+            both += area(&common(t, c));
+        }
+    }
+    both <= DRAWN_EPS * DRAWN_EPS
 }
 
 /// The face of the triangles `inner` lies within the face of `outer` in

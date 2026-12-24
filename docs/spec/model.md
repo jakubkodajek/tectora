@@ -170,7 +170,9 @@ twice and an overlap warning, where the corner drawn 7 mm open gave 86.7).
 Further apart they are eaves at two heights and each overhang runs on as far
 as the other room's wall. Where the two overhangs then pass through each other
 no overlap is told, as none is of two buildings (`GEO-010`; until 2026-12-23
-that sound roof carried the warning `OverlappingFaces`).
+that sound roof carried the warning `OverlappingFaces`); faces of two rooms
+through each other from level eaves are told, as there is one roof over a point
+(math review own-core-90, MATH-008).
 Walls cross where the ends of each lie on either side of the other's line,
 more than 1 mm from it (`CROSSING_EPS`); nearer they are drawn on it, so two
 rooms drawn up to 1 mm over each other at the corner are a valid job and the
@@ -192,6 +194,8 @@ DACAD's core instead keeps each wall upright to its own wall top
 - Oracle: `crates/tectora-core/src/own/tests.rs::an_outline_that_touches_itself_within_drawn_eps_is_two_rooms`
 - Oracle: `crates/tectora-core/src/own/tests.rs::rooms_drawn_over_each_other_are_a_job_up_to_a_millimetre`
 - Oracle: `crates/tectora-core/src/own/tests.rs::rooms_whose_eaves_are_level_as_drawn_meet_in_one_valley`
+- Oracle: `crates/tectora-core/src/own/tests.rs::a_steeper_rooms_overhang_from_a_level_eave_meets_the_other_roof_once`
+- Oracle: `crates/tectora-core/src/own/tests.rs::faces_of_two_rooms_through_each_other_are_told_where_their_eaves_are_level`
 - Oracle: `crates/tectora-core/src/own/tests.rs::eaves_of_two_rooms_are_level_with_the_lowest_at_the_corner`
 - Oracle: `crates/tectora-core/src/own/tests.rs::an_outline_that_touches_itself_elsewhere_stays_refused`
 - Oracle: `crates/tectora-core/src/own/tests.rs::two_rooms_are_one_building_to_its_windows_and_neighbours`
@@ -3105,7 +3109,13 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   nothing: each runs on under the other as far as that building's wall,
   and its eave is counted there (DACAD's sample 3D_TIE: a turret's roof
   under the verge overhang of the house beside it). Of two dormers see
-  below. So the roof jumps where the eaves come `DRAWN_EPS` apart: two gable
+  below. Of two buildings that stand corner to corner, as the two rooms of
+  `MODEL-002` do, each ends on the other also as far as the higher overhang
+  comes in over the walls: with other pitches the valley runs there, and the
+  roof under it was counted a second time (decided 2026-12-24, math review
+  own-core-90, MATH-008: rooms of 35 and 50 degrees with 0.5 m of overhang,
+  0.0268 m² of plan twice; two buildings that share more than a corner are as
+  they were). So the roof jumps where the eaves come `DRAWN_EPS` apart: two gable
   houses of 12 x 8 and 12 x 6 m, 1.2 m apart, with 40 degrees and 1 m of
   overhang have `14 * 17.2 / cos 40 = 314.342` m² level and
   `14 * 18 / cos 40 = 328.963` further apart. As on one building

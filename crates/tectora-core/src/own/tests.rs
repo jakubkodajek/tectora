@@ -669,6 +669,88 @@ fn eaves_of_two_rooms_are_level_with_the_lowest_at_the_corner() {
     }
 }
 
+/// MODEL-018, GEO-010: two overhangs from level eaves that cross meet in one
+/// valley, also as far as the steeper one comes in over the walls of the other
+/// (math review own-core-90, MATH-008). The rooms of the tests above with 50 or 70
+/// degrees on the second one's walls and an overhang `o`: by hand every point of
+/// the two eave outlines has one roof, `2 (5 + 2 o)² - (2 o)²` m² of plan. The
+/// second room's overhang lay over the first room's roof as well, by 0.0268 m² at
+/// 50 degrees and 0.5 m, 0.996 at 70 and 1.5, and nothing said so. The valley
+/// runs from each corner `(5 + o, 5 - o)` of the shared square straight to
+/// `(s, s)`, where `(5 + o - s) tan 35 = (s - 5 + o) tan b`.
+#[test]
+fn a_steeper_rooms_overhang_from_a_level_eave_meets_the_other_roof_once() {
+    for (pitch, o) in [(50.0, 0.5), (70.0, 0.5), (70.0, 1.5)] {
+        for pose in 0..8 {
+            for up in [0.0, 0.004] {
+                let mut p = job_of(&[posed(&bow(Point2::new(5., 5.)), pose)]);
+                let edges = &mut p.parts[0].edges;
+                let n = edges.len();
+                let far = |at: Point2| at.x.abs().max(at.y.abs()) > 5.0;
+                let starts: Vec<Point2> = edges.iter().map(|e| e.start).collect();
+                for i in 0..n {
+                    edges[i].overhang = o;
+                    if far(starts[i]) || far(starts[(i + 1) % n]) {
+                        edges[i].eave_height += up;
+                        edges[i].pitch_deg = pitch;
+                    }
+                }
+                let geos = generate_project_with(&p, Engine::Own);
+                let name = format!("{pitch} degrees, {o} m, pose {pose}, {up}");
+                assert!(geos[0].error.is_none(), "{name}: {:?}", geos[0].error);
+                let plan = |f: &crate::result::RoofFace| f.area * f.pitch_deg.to_radians().cos();
+                let got: f64 = geos[0].faces.iter().map(plan).sum();
+                let by_hand = 2.0 * (5.0 + 2.0 * o).powi(2) - (2.0 * o).powi(2);
+                assert!((got - by_hand).abs() < 1e-6, "{name}: {got} for {by_hand}");
+                // Two eaves of the shared square are lost to each room.
+                let long = |kind: LineKind| -> f64 {
+                    let of = geos[0].lines.iter().filter(|l| l.kind == kind);
+                    of.map(RoofLine::length).sum()
+                };
+                let eaves = 8.0 * (5.0 + 2.0 * o) - 8.0 * o;
+                let got = long(LineKind::Eave);
+                assert!((got - eaves).abs() < 1e-6, "{name}: {got} for {eaves}");
+                let (a, b) = (35f64.to_radians().tan(), f64::to_radians(pitch).tan());
+                let s = 5.0 - o + 2.0 * o * a / (a + b);
+                // From the corner (5 + o, 5 - o) of the eaves to (s, s), twice.
+                let valley = 2.0 * (5.0 + o - s).hypot(s - 5.0 + o).hypot((5.0 + o - s) * a);
+                let got = long(LineKind::Valley);
+                assert!((got - valley).abs() < 1e-6, "{name}: {got} for {valley}");
+            }
+        }
+    }
+}
+
+/// GEO-010, MODEL-002: faces of two rooms that pass through each other are told
+/// but where their eaves are apart (math review own-core-90, MATH-008). The faces
+/// are those of the two rooms with eaves 2 cm apart and 1.5 m of overhang, whose
+/// overhangs run through each other as drawn; said to be the roof of rooms with
+/// eaves 4 mm apart, which have one roof over a point, they are a fault.
+#[test]
+fn faces_of_two_rooms_through_each_other_are_told_where_their_eaves_are_level() {
+    let rooms = |up: f64| {
+        let mut p = job_of(&[bow(Point2::new(5., 5.))]);
+        let edges = &mut p.parts[0].edges;
+        let far = |at: Point2| at.x.max(at.y) > 5.0;
+        let n = edges.len();
+        let starts: Vec<Point2> = edges.iter().map(|e| e.start).collect();
+        for i in 0..n {
+            edges[i].overhang = 1.5;
+            if far(starts[i]) || far(starts[(i + 1) % n]) {
+                edges[i].eave_height += up;
+            }
+        }
+        p
+    };
+    let geos = generate_project_with(&rooms(0.02), Engine::Own);
+    let told = |up: f64| {
+        let said = crate::check::check(&rooms(up).parts, &geos);
+        let over = |w: &&crate::check::RoofWarning| w.kind == WarningKind::OverlappingFaces;
+        said[0].iter().filter(over).count()
+    };
+    assert_eq!([0.02, 0.006, 0.004, 0.0].map(told), [0, 0, 1, 1]);
+}
+
 /// MODEL-002: walls that run along each other, a corner that touches the
 /// middle of a wall and rooms that meet at two corners stay refused.
 #[test]
