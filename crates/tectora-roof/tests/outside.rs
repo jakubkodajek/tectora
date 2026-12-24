@@ -2438,7 +2438,6 @@ fn named_walls(r: &tectora_roof::Roof) -> Vec<usize> {
 /// in each case, the closed recess up to the eave line `y = 9`.
 #[test]
 fn a_wall_with_a_bare_piece_of_overhang_out_of_the_scope_is_named_in_every_pose() {
-    let t60 = 1.0 / 60f64.to_radians().tan();
     let plain = [[10.0, 8.0, 0.0, 8.0, 1.0, 4.0, 1.0]];
     // A recess `[4, 5] x [7, 8]` that the overhangs of its sides close, not
     // filled (`MODEL-002`): the walls beside its mouth have different
@@ -2450,27 +2449,20 @@ fn a_wall_with_a_bare_piece_of_overhang_out_of_the_scope_is_named_in_every_pose(
         [4.0, 7.0, 4.0, 8.0, 1.0, 4.0, 1.0],
         [4.0, 8.0, 0.0, 8.0, 1.0, 4.0, 1.0],
     ];
-    // A bay `[4, 6] x [8, 9]` with sides of overhang `o` and slope `s`
-    // beside walls of overhang `n`.
-    let bay = |n: f64, o: f64, s: f64| {
-        [
-            [10.0, 8.0, 6.0, 8.0, n, 4.0, 1.0],
-            [6.0, 8.0, 6.0, 9.0, o, 4.0, s],
-            [6.0, 9.0, 4.0, 9.0, n, 4.0, 1.0],
-            [4.0, 9.0, 4.0, 8.0, o, 4.0, s],
-            [4.0, 8.0, 0.0, 8.0, n, 4.0, 1.0],
-        ]
-    };
+    // A bay `[4, 6] x [8, 9]` with sides of overhang 0.5 beside walls of 1.
+    let bay = [
+        [10.0, 8.0, 6.0, 8.0, 1.0, 4.0, 1.0],
+        [6.0, 8.0, 6.0, 9.0, 0.5, 4.0, 1.0],
+        [6.0, 9.0, 4.0, 9.0, 1.0, 4.0, 1.0],
+        [4.0, 9.0, 4.0, 8.0, 0.5, 4.0, 1.0],
+        [4.0, 8.0, 0.0, 8.0, 1.0, 4.0, 1.0],
+    ];
     let cases = [
         ("one eave height", south_bay(4.0, &plain)),
         ("overhang closes or touches", south_bay(4.5, &closed)),
         (
             "inside corner or joint with eaves level, planes apart",
-            south_bay(4.5, &bay(1.0, 0.5, 1.0)),
-        ),
-        (
-            "inside corner or joint with pitches apart",
-            south_bay(4.5, &bay(0.0, 0.0, t60)),
+            south_bay(4.5, &bay),
         ),
     ];
     for (reason, input) in &cases {
@@ -2528,6 +2520,40 @@ fn a_filled_recess_leaves_no_piece_of_overhang_bare_beside_a_bay() {
     ];
     let area = 119.0 * 2f64.sqrt();
     built_in_every_pose("filled recess", &south_bay(4.5, &north), area, 0.0, &[]);
+}
+
+/// The house with that bay and one of another pitch on its north side, `[4, 6] x
+/// [8, 9]` with sides of 60 degrees, no overhang on the north side: two pitches
+/// at an inside corner are in the scope (`MODEL-017`, decided 2026-12-24), so
+/// the definition roofs the strips beside the south bay whole and no wall is
+/// named.
+///
+/// The plan is `[-1, 11] x [-1, 8]`, 108 m², less `[4, 6] x [-1, -0.5]` in
+/// front of the south bay's eave line and with the north bay, `108 - 1 + 2 =
+/// 109`. Each side of the north bay lies between its valley with the house,
+/// `s tan 60` behind `y = 8` at `s` from the bay's side, and its hip with the
+/// bay's front, `s tan 60` behind `y = 9`: 1 m long over all of its 1 m to the
+/// ridge. So 2 m² of plan are at 60 degrees and 107 at 45: `107 sqrt 2 + 4 =
+/// 155.320851`, nothing roofed twice. Until then the sweep's roof was given,
+/// 154.849447 m², which ends the strips at `11/3` and `19/3`, 1/3 m² of plan
+/// short, with those two walls named.
+#[test]
+fn a_bay_of_another_pitch_leaves_no_piece_of_overhang_bare_beside_a_bay() {
+    let t60 = 1.0 / 60f64.to_radians().tan();
+    let north = [
+        [10.0, 8.0, 6.0, 8.0, 0.0, 4.0, 1.0],
+        [6.0, 8.0, 6.0, 9.0, 0.0, 4.0, t60],
+        [6.0, 9.0, 4.0, 9.0, 0.0, 4.0, 1.0],
+        [4.0, 9.0, 4.0, 8.0, 0.0, 4.0, t60],
+        [4.0, 8.0, 0.0, 8.0, 0.0, 4.0, 1.0],
+    ];
+    let area = 107.0 * 2f64.sqrt() + 4.0;
+    let input = south_bay(4.5, &north);
+    assert_eq!(
+        tectora_roof::testing::outside_out_of_scope(&input),
+        Ok(None)
+    );
+    built_in_every_pose("bay of another pitch", &input, area, 0.0, &[]);
 }
 
 /// Round an outside corner wider than a right angle the eave line of the
