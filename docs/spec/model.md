@@ -404,7 +404,9 @@ without, 147.27 m² with the second eave a little lower and 142.77 with it at 3.
 or higher; the front of a bay of 3 x 1 m and the house wall behind it, 157.06 and
 172.51. Such heights are not drawn but follow from pitch and overhang, so
 no eave is moved: the notice `eave_height` of `MODEL-017` names the two walls on
-both sides within `DRAWN_EPS` of the tie, and on it, with the difference there.
+both sides within `DRAWN_EPS` of the tie, with the difference there. On the tie
+itself (1 µm) nothing is told, as of equal eaves: walls of one wall top with other
+overhangs are drawn so, 95 of 100 of the generated plates.
 Asked are walls that look one way with nothing between them but walls in the
 strip between their two lines or in a recess no deeper than the greater of their
 overhangs; two walls whose pitches and breaks are the same there are one plane and

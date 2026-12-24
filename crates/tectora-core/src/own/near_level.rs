@@ -82,7 +82,8 @@ fn is_near(gap: f64) -> bool {
 /// different overhangs, the front of a bay and the house behind it, a recess
 /// (MODEL-008). At that height the two planes come to lie in one line, and which
 /// of them goes on is another roof on either side of it. Two planes with the same
-/// pitches are one.
+/// pitches are one, and a tie within `SAME` is one height, as walls of one wall
+/// top with other overhangs have it.
 fn arrivals(part: &RoofPart) -> Vec<([usize; 2], f64)> {
     let pts = part.outline();
     let n = pts.len();
@@ -145,7 +146,8 @@ fn arrival(a: &EdgeDef, at_a: f64, b: &EdgeDef, at_b: f64) -> Option<f64> {
     let one_plane = from.knots().len() == onto.knots().len()
         && (from.knots().iter().zip(onto.knots()))
             .all(|(p, q)| same_slope(p.slope, q.slope) && level(p.z, q.z));
-    (level(z, b.eave_height) && !one_plane).then_some((z - b.eave_height).abs())
+    let gap = (z - b.eave_height).abs();
+    (gap > SAME && level(z, b.eave_height) && !one_plane).then_some(gap)
 }
 
 /// The walls side by side in one line with one overhang whose eaves are near
@@ -563,8 +565,9 @@ mod tests {
     /// overhang of 0.5 are at 3.5 on the wall line, on which `p` degrees start from
     /// 3.5 + d. Which goes on is decided there: at 30 degrees the area jumps from
     /// 147.27 to 142.77 m2, and both sides say so with the two walls and `d` (math
-    /// review own-core-90, MATH-006). Nothing is said 6 mm off, nor where the two
-    /// have one pitch and are one plane.
+    /// review own-core-90, MATH-006). Nothing is said 6 mm off, on the tie itself,
+    /// which is one height as meant, nor where the two have one pitch and are one
+    /// plane.
     #[test]
     fn a_plane_that_comes_up_at_another_eave_of_its_line_is_told_in_every_pose() {
         let house = |p: f64, d: f64| {
@@ -579,7 +582,7 @@ mod tests {
         for pose in 0..8 {
             for p in [30.0, 60.0] {
                 let mut areas = Vec::new();
-                for d in [-0.005, -0.001, -2e-6, -2e-9, 0.0, 2e-9, 2e-6, 0.001, 0.005] {
+                for d in [-0.005, -0.001, -2e-6, 2e-6, 0.001, 0.005] {
                     let (area, said) = told_of(&house(p, d), pose);
                     let [(pitches, by)] = said[..] else {
                         panic!("pose {pose}, {p} {d}: {said:?}");
@@ -589,9 +592,15 @@ mod tests {
                     assert!(pitches == want && (by - f64::abs(d)).abs() < 1e-9);
                     areas.push(area);
                 }
-                assert!((areas[0] - areas[8]).abs() > 4.0, "{p}: {areas:?}");
+                assert!((areas[0] - areas[5]).abs() > 4.0, "{p}: {areas:?}");
             }
-            for (p, d) in [(30.0, -0.006), (30.0, 0.006), (45.0, 0.0), (45.0, 0.001)] {
+            for (p, d) in [
+                (30.0, -0.006),
+                (30.0, 0.006),
+                (30.0, 2e-9),
+                (30.0, 0.0),
+                (45.0, 0.001),
+            ] {
                 let (_, said) = told_of(&house(p, d), pose);
                 assert!(said.is_empty(), "pose {pose}, {p} {d}: {said:?}");
             }
@@ -660,11 +669,7 @@ mod tests {
                 assert_eq!(said.len(), 2, "{name}");
                 assert!(said.iter().all(|s| s.0 == [45.0, 60.0]), "{name}");
             }
-            for d in [-2e-9, 0.0, 1e-9, 2e-9] {
-                let (_, said) = told_of(&house(d), pose);
-                assert_eq!(said.len(), 2, "pose {pose}, {d}: {said:?}");
-            }
-            for d in [-0.006, 0.006, 0.2] {
+            for d in [-0.006, -2e-9, 0.0, 2e-9, 0.006, 0.2] {
                 let (_, said) = told_of(&house(d), pose);
                 assert!(said.is_empty(), "pose {pose}, {d}: {said:?}");
             }
