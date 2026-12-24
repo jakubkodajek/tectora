@@ -281,7 +281,7 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
                 None => format!("the walls with edges {:?} (0-based)", w.edges),
             };
             format!(
-                "{at}: two roofs lie one above the other over the overhangs there (these walls' overhang is up to {:.2} m), and only one of them is calculated along part of the walls. The other is missing, so the area is too small, by up to the plan of the overhang they share; how much is not known. Tell the user before the area goes into an offer; overhangs or eave heights chosen so that the two roofs do not lie over each other remove it",
+                "{at}: two roofs lie one above the other over the overhangs there (these walls' overhang is up to {:.2} m), and only one of them is calculated along part of the walls. The other is missing, so the area is too small; how much is not known. Tell the user before the area goes into an offer; overhangs or eave heights chosen so that the two roofs do not lie over each other remove it",
                 w.value
             )
         }

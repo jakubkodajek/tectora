@@ -65,6 +65,8 @@ fn a_wall_missing_under_another_roof_is_told_as_area_that_is_missing() {
         assert!(text.contains("the area is too small"), "{text}");
         assert!(!text.contains("right"), "{text}");
         assert!(!text.contains("has no roof"), "{text}");
+        // No bound: h/2026/18077 lacks 3.70 m² of roof over 2.43 m² of plan.
+        assert!(!text.contains("up to the plan"), "{text}");
         text
     };
     let text = told(vec![6, 7], None);

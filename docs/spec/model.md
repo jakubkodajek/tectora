@@ -4404,7 +4404,10 @@ inside corners or joints in line are what puts the roof out of the scope. The
 definition is laid outside the walls round the faces the given roof itself has
 inside them, and a piece of it counts where the given roof has fewer roofs over
 each other, outside the walls or straight in front of one, and where its plane is
-a face of the given roof just inside the wall line it hangs from: its own wall's,
+a face of the given roof just inside the wall line it hangs from, on some stretch of
+that line longer than `DRAWN_EPS` (of a wall's whole run, `MODEL-012`; not point by
+point: h/2026/10767 has the wing's plane on the wing's line beside the bay only, and
+lacks its overhang in front of the bay): its own wall's,
 or that of the wall whose band is carried past its end (math review own-core-88,
 MATH-002: until then the definition's own roof was compared, which on these
 houses differs inside the walls too, so walls were named for planes the given roof
@@ -4412,10 +4415,13 @@ does not have). Where no roof lies over the place at all, the wall is named as o
 whose overhang is not fully roofed (h/2026/4903: `0.05 · 0.585` m² at each end of
 a wall set back). The text of the code says that the area is too small and does not call the
 other figures right; how much is missing is not told, and the notice's value stays
-the overhang. On h/2026/18077 the overhang of a low house lies under that of the
-bay beside it, `0.55 · 2.6 + 0.55²/2 = 1.58125` m² under the bay's west plane and
-`1 - 0.55²/2 = 0.84875` under its north plane, and the sweep has only the bay's;
-on h/2026/10148 it is `0.1 · 0.85 = 0.085` m². The roof
+the overhang. The figures by hand are the plan of the named wall's strip outside the
+walls that lies under or over the other roof's eave outline and has one roof. On
+h/2026/18077 the strip of a low house's wall is 1 m wide; `0.55 · 2.6 = 1.43` m² of it
+lie in the slot beside the bay and `1 · 1` round the bay's corner, 2.43, and the sweep
+has only the bay's roof there. On h/2026/10148 it is `0.1 · 0.85 = 0.085` m². What the
+core itself finds missing only decides whether a wall is named and can be less (1.9625
+on 18077), for it lays the definition round the inside as given. The roof
 itself stays the sweep's.
 
 The value stays the overhang

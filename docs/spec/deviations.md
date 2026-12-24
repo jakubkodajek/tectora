@@ -279,9 +279,9 @@ another roof: 183 of the 19,940 houses built carry a notice (0.92 %), 4,357 of
 46,752 plates and 7,353 of 20,650 mixed roofs. The missing planes are asked for only
 where eaves level with planes apart, or pitches apart, are what puts the roof out
 of the scope: 51 houses and 1,123 mixed roofs are named for them, no plate. By hand
-h/2026/18077 lacks `0.55 · 2.6 + 0.55²/2 = 1.58125` and `1 - 0.55²/2 = 0.84875` m²
-of plan, 14495 `0.45 · 2.15 - 0.17655²/2 = 0.952`, 3028 `0.4 · 2.25 = 0.9` and
-`0.8 · 0.7 = 0.56`, 10148 `0.1 · 0.85 = 0.085`. Open there:
+(the wall's strip under or over the other roof's eave outline, `MODEL-024`) h/2026/18077
+lacks `0.55 · 2.6 + 1 · 1 = 2.43` m² of plan, 14495 `0.45 · 2.15 - 0.17655²/2 = 0.952`,
+3028 `0.4 · 2.25 + 0.8 · 0.7 = 1.46`, 10148 `0.1 · 0.85 = 0.085`. Open there:
 
 - the roof itself is still short by what is named. That waits for the rule of
   inside corners of the second kind (`MODEL-017`, D2);

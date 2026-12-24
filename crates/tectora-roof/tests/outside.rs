@@ -4870,9 +4870,9 @@ fn lacking_walls(r: &tectora_roof::Roof) -> Vec<usize> {
 /// overhang is named for that. The low house's east wall `x = 7.1`, eave 1.15,
 /// has its overhang to `x = 8.1`. The bay beside it, its west wall `x = 7.65`
 /// and its north wall `y = 10.15` with eave 2.55 and overhang 1, hangs over it:
-/// `0.55 · 2.6 + 0.55²/2 = 1.58125` in front of the west wall up to the hip and
-/// `1 - 0.55²/2 = 0.84875` in front of the north wall, 2.43 m² of plan with one
-/// roof in the place of two; the sweep has no plan roofed twice.
+/// `0.55 · 2.6 = 1.43` in the slot in front of the west wall and `1 · 1` round the
+/// corner and in front of the north wall, 2.43 m² of plan with one roof in the
+/// place of two; the sweep has no plan roofed twice.
 ///
 /// The bay's west wall is not named: the sweep has no face of its plane
 /// anywhere, the bay's north plane covers the bay and that overhang, so nothing
@@ -4906,6 +4906,19 @@ fn a_wall_whose_overhang_is_missing_under_a_higher_one_is_named_in_every_pose() 
         let (named, lacking) = (named_walls(&r), lacking_walls(&r));
         if pose == "drawn" {
             assert_eq!((&named[..], &lacking[..]), (&[6][..], &[7][..]));
+            // The wall's strip by squares of 1 cm: the bay's roof and no other.
+            let low = |x: f64| 1.15 + (8.1 - x) * 49f64.to_radians().tan();
+            let one = |&(x, y): &(f64, f64)| match outside::built_layers(&r, (x, y))[..] {
+                [z] => z > low(x) + 0.1,
+                _ => false,
+            };
+            let square = |i: i32, j: i32| (7.105 + 0.01 * i as f64, 7.555 + 0.01 * j as f64);
+            let strip = (0..100).flat_map(|i| (0..370).map(move |j| square(i, j)));
+            let lacking = strip
+                .filter(|&(x, y)| x < 7.65 || y > 10.15)
+                .filter(one)
+                .count();
+            assert_eq!(lacking, 24_300);
         }
         let len = |k: &usize| (w[*k].b - w[*k].a).len();
         let of = |walls: &[usize], want: f64| matches!(walls, [k] if (len(k) - want).abs() < 1e-9);
