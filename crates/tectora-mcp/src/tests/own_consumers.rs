@@ -357,7 +357,7 @@ fn every_tool_that_reads_a_result_shows_the_figures_of_every_known_job_by_the_ow
 
 /// The tools follow the engine of their thread (`calc::with_engine`):
 /// `calc` on the courtyard of `own_jobs`, which the two cores give
-/// differently, answers the port's area without it and the own core's
+/// differently, answers the own core's area without it and the port's
 /// with it.
 #[test]
 fn the_tools_follow_the_engine_of_their_thread() {
@@ -374,16 +374,16 @@ fn the_tools_follow_the_engine_of_their_thread() {
     let mut s = server();
     let id = s.store.save(None, &p).unwrap();
     let by_default = s.call_tool("calc", &json!({ "id": id })).unwrap();
-    assert_eq!(by_default["total"]["roof_area_m2"].as_f64(), Some(port));
-    let by_own = call(&mut s, "calc", json!({ "id": id })).unwrap();
-    assert_eq!(by_own["total"]["roof_area_m2"].as_f64(), Some(own));
+    assert_eq!(by_default["total"]["roof_area_m2"].as_f64(), Some(own));
+    let by_port = with_engine(Engine::Port, || s.call_tool("calc", &json!({ "id": id }))).unwrap();
+    assert_eq!(by_port["total"]["roof_area_m2"].as_f64(), Some(port));
 }
 
 /// A job of [`Server::HEAVY_PARTS`] buildings is calculated on a thread of
 /// its own (`Server::within`), and a library card's figures are too
 /// (`Store::summarize`): both calculate by the engine of the calling
-/// thread, so a write's quantities and the card's area are the own core's
-/// under `calc::with_engine` and the port's without it, and the own
+/// thread, so a write's quantities and the card's area are the port's
+/// under `calc::with_engine` and the own core's without it, and the own
 /// core's roofs count to the calling thread (`calc::own_runs`).
 #[test]
 fn a_heavy_job_and_its_library_card_follow_the_engine_of_the_calling_thread() {
@@ -419,7 +419,10 @@ fn a_heavy_job_and_its_library_card_follow_the_engine_of_the_calling_thread() {
         .unwrap()["quantities"]["roof_area_m2"]
             .as_f64()
     };
-    assert_eq!(write(&mut s, height + 0.5), Some(port));
+    assert_eq!(
+        with_engine(Engine::Port, || write(&mut s, height + 0.5)),
+        Some(port)
+    );
     let before = tectora_core::calc::own_runs();
     assert_eq!(
         with_engine(Engine::Own, || write(&mut s, height + 1.0)),
@@ -433,7 +436,7 @@ fn a_heavy_job_and_its_library_card_follow_the_engine_of_the_calling_thread() {
             .unwrap()
             .with_summary_budget(std::time::Duration::from_secs(600))
     };
-    assert_eq!(card(&fresh(&s)), port);
+    assert_eq!(with_engine(Engine::Port, || card(&fresh(&s))), port);
     let before = tectora_core::calc::own_runs();
     assert_eq!(with_engine(Engine::Own, || card(&fresh(&s))), own);
     assert!(tectora_core::calc::own_runs() > before);
