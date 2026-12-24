@@ -155,9 +155,8 @@ pub struct RoofGeometry {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub joined_with: Vec<usize>,
     /// The roof core that calculated this roof ([`crate::calc::Engine`]):
-    /// the port, or Tectora's own core where it was asked for and gave a
-    /// roof (`DEP-006`, proposed). Written only for the own core, so every
-    /// answer of the port stays as it was.
+    /// Tectora's own core, the engine that ships (`DEP-006`), or the port
+    /// where a test asks for it. Written only for the own core.
     #[serde(default, skip_serializing_if = "crate::calc::Engine::is_port")]
     pub calculated_by: crate::calc::Engine,
 }

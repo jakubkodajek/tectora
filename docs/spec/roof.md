@@ -347,7 +347,7 @@ code's, not restated here:
 | wing joined | a low wing is a lean-to against the house wall | `WingJoined` |
 | sweep engine | nothing above applies; without the building's objects | `NotCalculatedByCore` |
 | building left out | one building fails alone; the others keep their roofs | the building's error |
-| building or dormer left out by the own core | proposed with `DEP-006`: the own core refuses it; the others keep the own core's roofs | the building's error `not_covered`; `DormerNotCalculated` |
+| building or dormer left out by the own core | `DEP-006`, the engine that ships: the own core refuses it; the others keep the own core's roofs | the building's error `not_covered`; `DormerNotCalculated` |
 | material split | walls in line roofed as one plane keep their own materials | none: areas and lines unchanged |
 | straightening | centimetre-rounded turns of a building the core refuses (the own core for every building: `MODEL-026`) | none: the unturned roof |
 | object left out | a chimney's or opening's outline crosses itself (`DEP-007`) | the problem `outline_crosses` |
@@ -395,8 +395,8 @@ whichever run reaches it, and no run starts anew with a bound of its own.
 
 With the own core as the engine (`calc::Engine::Own`) every pitched roof is
 the own core's. What it refuses (`MODEL-015`) or stops on is never handed to
-another calculation. The port stays the engine that ships until this rule is
-in force; until then `Engine::Own` is reached only by tests and tools.
+another calculation. It is the engine that ships (`calc::DEFAULT_ENGINE`);
+`Engine::Port` is reached only by tests and tools, as the second opinion.
 
 **A building.** A building the own core refuses or stops on standing alone,
 without any object, has no roof. It carries an error of the kind
@@ -452,9 +452,10 @@ building has an error, and no figure of the job is shown as if it were
 whole. The wall area is measured under the own core's roofs, and there is
 none while a building has no roof.
 
-- Status: proposed
+- Status: enforced
 - Kind: decision
 - Source: owner instruction 2026-12-22 (the own core replaces the port); Fable decisions 2026-12-22 (`own-core-switch` F2, F7; a building left out alone); ADR-0014 (proposed)
+- Oracle: `crates/tectora-core/tests/engine_choice.rs::the_own_core_is_the_default_and_the_port_does_not_name_itself`
 - Oracle: `crates/tectora-core/tests/own_refusals.rs::a_refused_building_carries_the_own_cores_reason`
 - Oracle: `crates/tectora-core/tests/own_refusals.rs::a_refused_dormer_is_left_out_and_its_building_keeps_its_roof`
 - Oracle: `crates/tectora-core/tests/own_refusals.rs::a_leaning_building_is_left_out_and_the_one_it_leans_over_keeps_its_roof`

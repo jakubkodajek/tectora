@@ -41,8 +41,9 @@ decision on:
   difference is either inside a `DEV` entry (expected, decided) or a
   defect of the own core. The port is not patched meanwhile, and rule 2
   above keeps holding for it.
-- Until the own core is switched on for a class of roofs, the port's result
-  is what ships for that class (`DEP-001`).
+- The own core is the engine of every pitched roof (`DEP-006`); the port is
+  reached only by tests and tools. The `DEP` rules about the port's
+  departures hold where it is.
 
 The port is byte-exact **for a given input**. Which input Tectora feeds it
 (the pose of the job, the walls as straightened, the buildings it is run

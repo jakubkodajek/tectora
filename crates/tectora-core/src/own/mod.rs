@@ -3,9 +3,7 @@
 //! (`docs/spec/model.md`) and its roof back into a [`RoofGeometry`] with
 //! DACAD's line codes (MODEL-010).
 //!
-//! Not the engine that ships yet: [`crate::calc::generate_project`] still
-//! calculates by the port. This module is what the comparison with the port,
-//! the tests of the model and [`crate::calc::Engine::Own`] call. It refuses
+//! The engine that ships ([`crate::calc::Engine::Own`], `DEP-006`). It refuses
 //! by name everything the model does not cover (MODEL-015) instead of
 //! guessing; the pipeline shows that as the building's error (`DEP-006`,
 //! [`left_out`]).

@@ -28,7 +28,7 @@ pub(crate) fn generate_roofs(project: &Project, engine: Engine) -> Vec<RoofGeome
 /// [`generate_roofs`] inside the retry budget of its calculation.
 fn generate_roofs_in_budget(project: &Project, engine: Engine) -> Vec<RoofGeometry> {
     // What Tectora's own core refuses is named, never calculated by the
-    // port path (`DEP-006`, proposed).
+    // port path (`DEP-006`).
     if engine == Engine::Own {
         return crate::own::generate_or_say_why(project);
     }
