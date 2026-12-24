@@ -134,12 +134,14 @@ fn lacks_a_face(all: &[Faced], there: &[Faced]) -> bool {
         .any(|(_, plane, x)| !left_of(x.clone(), plane, there).is_empty())
 }
 
-/// Whether somewhere on the convex `x`, over a place wider than `DRAWN_EPS`,
-/// fewer of the pieces `there` lie over each other than of `all`.
-fn fewer_layers(all: &[Faced], there: &[Faced], x: Poly) -> bool {
+/// The places on the convex `x`, wider than `DRAWN_EPS`, over which fewer of
+/// the pieces `there` lie over each other than of `all`: of each, whether one of
+/// `there` lies over it at all.
+fn fewer_layers(all: &[Faced], there: &[Faced], x: Poly) -> Vec<bool> {
     let bounds = poly_bounds(std::slice::from_ref(&x));
-    let mut places = vec![(x, 0)];
-    for (on, layer) in [(all, 1), (there, -1)] {
+    // Per place how many of `all` and of `there` lie over it.
+    let mut places = vec![(x, [0, 0])];
+    for (side, on) in [all, there].into_iter().enumerate() {
         crate::work::tick(on.len());
         for (_, _, y) in on {
             if apart(&poly_bounds(std::slice::from_ref(y)), &bounds, POINT_EPS) {
@@ -149,13 +151,16 @@ fn fewer_layers(all: &[Faced], there: &[Faced], x: Poly) -> bool {
             let mut cut = Vec::with_capacity(places.len());
             for (place, n) in places {
                 cut.extend(cut_out(&place, y).into_iter().map(|r| (r, n)));
-                cut.push((common(&place, y), n + layer));
+                let mut n = n;
+                n[side] += 1;
+                cut.push((common(&place, y), n));
             }
             cut.retain(|(place, _)| wide(place));
             places = cut;
         }
     }
-    places.iter().any(|&(_, n)| n > 0)
+    let fewer = places.iter().filter(|(_, [of_all, given])| given < of_all);
+    fewer.map(|(_, [_, given])| *given > 0).collect()
 }
 
 /// Whether the roof `there` lacks one of two roofs over each other that `all`
@@ -167,14 +172,22 @@ fn lacks_a_layer(all: &[Faced], there: &[Faced]) -> bool {
     all.iter().any(|(_, plane, x)| {
         left_of(x.clone(), plane, there)
             .into_iter()
-            .any(|y| fewer_layers(all, there, y))
+            .any(|y| !fewer_layers(all, there, y).is_empty())
     })
 }
 
-/// The lead walls of the pieces that `roof` lacks over or under another one
-/// ([`lacks_a_layer`]) outside the walls or straight in front of one, by the
-/// definition's roof laid round its own faces inside them ([`laid_round`]).
-fn missing_layers(groups: &[Group], roof: &Roof) -> Result<Vec<usize>, RoofError> {
+/// The lead walls of the pieces that `roof` lacks outside the walls or straight
+/// in front of one, by the definition's roof laid round its own faces inside
+/// them ([`laid_round`]).
+#[derive(Default)]
+struct Missing {
+    /// Over or under another roof ([`fewer_layers`]).
+    under: Vec<usize>,
+    /// Where no roof lies.
+    bare: Vec<usize>,
+}
+
+fn missing_layers(groups: &[Group], roof: &Roof) -> Result<Missing, RoofError> {
     let there = pieces(roof)?;
     let all = laid_round(groups, roof, &there)?;
     let walls = within_walls(groups)?;
@@ -183,21 +196,24 @@ fn missing_layers(groups: &[Group], roof: &Roof) -> Result<Vec<usize>, RoofError
         .filter(|g| !g.point && g.overhang > POINT_EPS)
         .map(front)
         .collect();
-    let mut out: Vec<usize> = Vec::new();
+    let mut out = Missing::default();
     for (wall, plane, x) in &all {
-        if out.contains(wall) {
-            continue;
-        }
-        let lacks = left_of(x.clone(), plane, &there).into_iter().any(|y| {
+        for y in left_of(x.clone(), plane, &there) {
             crate::work::tick(strips.len());
-            let in_front = strips.iter().map(|s| common(&y, s));
-            in_front
-                .chain(uncovered(y.clone(), &walls))
-                .any(|z| wide(&z) && fewer_layers(&all, &there, z))
-        });
-        if lacks {
-            out.push(*wall);
+            let mut asked: Vec<Poly> = strips.iter().map(|s| common(&y, s)).collect();
+            asked.extend(uncovered(y, &walls));
+            asked.retain(wide);
+            for roofed in (asked.into_iter()).flat_map(|z| fewer_layers(&all, &there, z)) {
+                match roofed {
+                    true => out.under.push(*wall),
+                    false => out.bare.push(*wall),
+                }
+            }
         }
+    }
+    for walls in [&mut out.under, &mut out.bare] {
+        walls.sort_unstable();
+        walls.dedup();
     }
     Ok(out)
 }
@@ -223,9 +239,11 @@ pub(in crate::roof) fn whole(
     }
     let full = match roof_direct(groups, lead, Doubt::Build) {
         Err(RoofError::Unsound { .. } | RoofError::NotCovered(Refusal::NotOutline)) => {
-            return match missing_layers(groups, &roof)?.is_empty() {
-                true => Ok(roof),
-                false => Err(RoofError::NotCovered(Refusal::LayerMissing)),
+            let missing = missing_layers(groups, &roof)?;
+            return match (&missing.under[..], &missing.bare[..]) {
+                ([], []) => Ok(roof),
+                ([], _) => Err(RoofError::NotCovered(Refusal::LeftBare)),
+                _ => Err(RoofError::NotCovered(Refusal::LayerMissing)),
             };
         }
         out => out?,
@@ -243,15 +261,15 @@ pub(in crate::roof) fn whole(
 /// The sweep's `roof` of a building out of that scope, every wall named with a
 /// piece of its declared overhang without roof (`without_overhang`), and every
 /// wall whose plane is missing over or under another roof in one
-/// (`layer_left_out`, `MODEL-024`). The latter is asked only of buildings out of
-/// the scope for the eaves or pitches at an inside corner or a joint
-/// ([`apart_inside`]).
+/// (`layer_left_out`, `MODEL-024`). The latter, and the band carried past a wall's
+/// end where no roof lies, is asked only of buildings out of the scope for the
+/// eaves or pitches at an inside corner or a joint ([`apart_inside`]).
 pub(in crate::roof) fn named(groups: &[Group], mut roof: Roof) -> Roof {
     let bare = bare_walls(groups, &roof, |i| mitred_front(groups, i));
     if apart_inside(groups) {
-        let mut lacks = missing_layers(groups, &roof).unwrap_or_default();
-        lacks.sort_unstable();
-        roof.layer_left_out = lacks;
+        let missing = missing_layers(groups, &roof).unwrap_or_default();
+        roof.layer_left_out = missing.under;
+        roof.without_overhang.extend(missing.bare);
     }
     roof.without_overhang.extend(bare);
     roof.without_overhang.sort_unstable();

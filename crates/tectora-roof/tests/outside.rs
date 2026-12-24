@@ -4926,6 +4926,43 @@ fn a_wall_whose_overhang_is_missing_under_a_higher_one_is_named_in_every_pose() 
     }
 }
 
+/// h/2026/4903: a wall is named for a second roof only where one lies over the
+/// place. The wall `x = 17.05`, set back 0.45 between two walls `x = 17.5` of
+/// overhang 0.65, has overhang 1.15 at the same eave: `17.05 + 1.15 = 18.2` against
+/// 18.15. The given roof has its strip of 5 cm along the middle of the wall only;
+/// at both ends `0.05 x 0.585` of plan lies free, so its overhang is not fully
+/// roofed, and no second roof is missing.
+#[test]
+fn a_wall_with_a_bare_strip_is_not_named_for_a_second_roof_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (10.5, 0.0),
+        (10.5, 1.5),
+        (17.5, 1.5),
+        (17.5, 5.75),
+        (17.05, 5.75),
+        (17.05, 7.4),
+        (17.5, 7.4),
+        (17.5, 8.15),
+        (6.65, 8.15),
+        (6.65, 6.45),
+        (0.0, 6.45),
+    ];
+    let mut input = eaves_but(&pts, (48.0, 4.0, 0.65), &[(1, 4.0, 1.25), (5, 4.0, 1.15)]);
+    input[11].profile = eave(58.0, 6.5);
+    (input[11].overhang, input[11].eave_wall) = (0.25, false);
+    for (pose, w, _) in eight_poses(&input) {
+        let r = tectora_roof::roof(&w).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let named = named_walls(&r);
+        let long = |k: usize| (w[k].b - w[k].a).len();
+        assert!(
+            matches!(named[..], [k] if (long(k) - 1.65).abs() < 1e-9),
+            "{pose}: {named:?}"
+        );
+        assert_eq!(lacking_walls(&r), [], "{pose}");
+    }
+}
+
 /// h/2026/10148: what is missing is asked by the faces the given roof itself has
 /// inside the walls (`MODEL-024`); the definition's roof of this house differs
 /// inside and has no plan roofed twice. The wing's east wall `x = 8.6`, eave

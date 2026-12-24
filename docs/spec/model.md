@@ -4391,7 +4391,9 @@ a face of the given roof just inside the wall line it hangs from: its own wall's
 or that of the wall whose band is carried past its end (math review own-core-88,
 MATH-002: until then the definition's own roof was compared, which on these
 houses differs inside the walls too, so walls were named for planes the given roof
-does not have). The text says that the area is too small and does not call the
+does not have). Where no roof lies over the place at all, the wall is named as one
+whose overhang is not fully roofed (h/2026/4903: `0.05 · 0.585` m² at each end of
+a wall set back). The text of the code says that the area is too small and does not call the
 other figures right; how much is missing is not told, and the notice's value stays
 the overhang. On h/2026/18077 the overhang of a low house lies under that of the
 bay beside it, `0.55 · 2.6 + 0.55²/2 = 1.58125` m² under the bay's west plane and
@@ -4415,6 +4417,7 @@ alone, before the buildings are joined.
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_wall_with_a_bare_piece_of_overhang_out_of_the_scope_is_named_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_wall_whose_overhang_is_missing_under_a_higher_one_is_named_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/outside.rs::a_wall_is_named_for_what_hangs_from_the_given_roof_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_wall_with_a_bare_strip_is_not_named_for_a_second_roof_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_wall_missing_under_another_roof_is_named_by_that_reason`
 - Oracle: `crates/tectora-mcp/src/tests/present.rs::a_wall_missing_under_another_roof_is_told_as_area_that_is_missing`
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_overhang_that_ends_on_a_neighbours_level_eave_line_is_whole`
