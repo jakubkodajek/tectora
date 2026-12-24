@@ -115,10 +115,18 @@ fn eaves_near_one_height_are_told_with_their_difference() {
     assert_eq!(v["code"], "eave_height");
     let text = v["message"].as_str().unwrap();
     assert!(
-        text.starts_with("the eaves of edges [1, 2] (0-based) are only 5.1 mm apart")
+        text.starts_with("the roofs of edges [1, 2] (0-based) meet at heights 5.1 mm apart")
             && text.contains("A notice"),
         "{text}"
     );
+    // Micrometres are a gap too, never told as none (MODEL-008).
+    let hair = crate::present::warning(&RoofWarning {
+        edges: vec![1, 2],
+        code: Some(EAVE_HEIGHT.to_string()),
+        ..RoofWarning::new(WarningKind::WallsNearLine, 2e-6)
+    });
+    let text = hair["message"].as_str().unwrap();
+    assert!(text.contains("less than 0.1 mm apart"), "{text}");
     // The other wall stands on another building, which names it (MODEL-018).
     let one = crate::present::warning(&RoofWarning {
         edges: vec![3],
@@ -128,7 +136,7 @@ fn eaves_near_one_height_are_told_with_their_difference() {
     let text = one["message"].as_str().unwrap();
     assert!(
         text.starts_with(
-            "the eave of edge 3 (0-based) and an eave of the building beside it are only 4.9 mm"
+            "the eave of edge 3 (0-based) and an eave of the building beside it are 4.9 mm"
         ),
         "{text}"
     );

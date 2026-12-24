@@ -429,10 +429,15 @@ the oracles: 45 degrees from 3.0 on 0.5 m of overhang beside 30 degrees from 3.5
 without, 147.27 m² with the second eave a little lower and 142.77 with it at 3.5
 or higher; the front of a bay of 3 x 1 m and the house wall behind it, 157.06 and
 172.51. Such heights are not drawn but follow from pitch and overhang, so
-no eave is moved: the notice `eave_height` of `MODEL-017` names the two walls on
+no eave is moved by more than the tie's `SURFACE_EPS`: the notice `eave_height` of `MODEL-017` names the two walls on
 both sides within `DRAWN_EPS` of the tie, with the difference there. On the tie
-itself (1 µm) nothing is told, as of equal eaves: walls of one wall top with other
-overhangs are drawn so, 95 of 100 of the generated plates.
+itself nothing is told, as of equal eaves: walls of one wall top with other
+overhangs are drawn so, 95 of 100 of the generated plates. The tie is
+every height within `SURFACE_EPS` of the arrival: the kernel puts such an eave, and
+the eaves level with it, on the arriving height and gives the tie's roof; the
+notice begins just beyond, where the other roof does (decided 2026-12-24, math
+review own-core-93, MATH-004: between a nanometre and a micrometre the roof had
+been the other one, 15.45 m² more, and nothing was said).
 Asked are walls that look one way with nothing between them but walls in the
 strip between their two lines or in a recess no deeper than the greater of their
 overhangs; two walls whose pitches and breaks are the same there are one plane and

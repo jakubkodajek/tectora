@@ -2759,11 +2759,12 @@ fn a_band_on_the_hip_of_a_plane_shared_by_two_parallel_walls_is_named_alike_in_e
     one_roof_in_every_pose("review 55 second", &b, 18.25 * 3f64.sqrt());
 }
 
-/// MODEL-017, scope: a plate with a bump whose eaves differ by `1e-9·i`
-/// fails the self-check of the sweep's roof, and that of the roof of the
-/// walls without their overhangs, from which the definition starts, too (its
-/// outline is the walls' plan, `8 * 6 + 3 * 0.25 = 48.75`). No roof is
-/// given: `roof` refuses it by the failure of the walls' roof.
+/// MODEL-017, scope: a plate with a bump whose eaves differ by `3e-9·i`
+/// fails the self-check of the sweep's roof, and that of the roof of the walls
+/// without their overhangs, from which the definition starts, too (its outline
+/// is the walls' plan, `8 * 6 + 3 * 0.25 = 48.75`). No roof is given: `roof`
+/// refuses it by the failure of the walls' roof. (With `1e-9·i`, the input until
+/// 2026-12-24, ties go on one height since and the sweep has its own refusal.)
 #[test]
 fn a_roof_that_fails_the_self_check_of_both_constructions_is_refused() {
     let p = [
@@ -2777,7 +2778,7 @@ fn a_roof_that_fails_the_self_check_of_both_constructions_is_refused() {
         (0.0, 6.0),
     ];
     let o = [1.0, 0.0, 2.0, 1.0, 0.75, 0.75, 0.0, 2.25];
-    let e: Vec<f64> = (0..8).map(|i| 6.0 - o[i] + 1e-9 * i as f64).collect();
+    let e: Vec<f64> = (0..8).map(|i| 6.0 - o[i] + 3e-9 * i as f64).collect();
     let input = ring45(&p, &o, &e);
     let sweep = tectora_roof::testing::roof_with(&input, tectora_roof::testing::Path::Sweep);
     assert!(

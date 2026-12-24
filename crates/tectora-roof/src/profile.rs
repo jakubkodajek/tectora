@@ -99,11 +99,12 @@ impl Profile {
         None
     }
 
-    /// The profile with its first knot at `z`, at or below where it is: it
-    /// leans at the same pitch up to the same heights.
+    /// The profile with its first knot at `z`, below its second: it leans at
+    /// the same pitch up to the same heights.
     pub(crate) fn starting_at(&self, z: f64) -> Self {
         let mut knots = self.knots.clone();
-        if let Some(first) = knots.first_mut() {
+        let below_next = knots.get(1).is_none_or(|next| height_above(next.z, z));
+        if let Some(first) = knots.first_mut().filter(|_| below_next) {
             first.z = z;
         }
         Self { knots }

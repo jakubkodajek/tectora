@@ -212,9 +212,12 @@ describe("warningText", () => {
   it("tells eaves near one height by their height, not as walls apart in plan (MODEL-017)", () => {
     const near: RoofWarning = { kind: "walls_near_line", value: 0.0051, edges: [1, 2], code: "eave_height" };
     i18n.locale = "cs";
-    expect(warningText(near)).toContain("Okapy stěn 2 a 3 jsou od sebe výškově jen 0,51 cm");
+    expect(warningText(near)).toContain("Střechy stěn 2 a 3 se potkávají ve výškách, které se liší jen o 0,51 cm");
     i18n.locale = "en";
-    expect(warningText(near)).toContain("The eaves of walls 2 and 3 are only 0.51 cm apart in height");
+    expect(warningText(near)).toContain("The roofs of walls 2 and 3 meet at heights only 0.51 cm apart");
+    // A gap of micrometres is none that is told as zero (MODEL-008).
+    expect(warningText({ ...near, value: 2e-6 })).toContain("only <\u00a00.01 cm apart");
+    expect(warningText({ ...near, value: 1.2e-4 })).toContain("only 0.01 cm apart");
     // The other wall stands on another building, which names it (MODEL-018).
     const one: RoofWarning = { ...near, edges: [3] };
     expect(warningText(one)).toContain("The eave of wall 4 and that of the neighbouring building are only 0.51 cm apart");

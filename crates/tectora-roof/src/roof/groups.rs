@@ -133,6 +133,45 @@ fn level_in_line(walls: &mut [Wall]) {
     }
 }
 
+/// Puts an eave on whose line the plane of a wall standing farther out arrives
+/// within `SURFACE_EPS` of its height on that height, with the other eaves level
+/// with it: the two are a tie, and which plane goes on is decided as of equal
+/// heights, not by the last digits (MODEL-008). From the lowest eave up, as an
+/// eave that is moved moves where its own plane arrives.
+fn level_ties(walls: &mut [Wall]) {
+    let mut eaves: Vec<(usize, V2)> = (walls.iter().enumerate())
+        .filter(|(_, w)| w.eave_wall && w.a.is_finite() && w.overhang.is_finite())
+        .filter_map(|(i, w)| Some((i, w.profile.first_knot().and((w.b - w.a).unit())?)))
+        .collect();
+    let eave = |w: &Wall| w.profile.first_knot().unwrap_or(f64::NAN);
+    eaves.sort_by(|x, y| eave(&walls[x.0]).total_cmp(&eave(&walls[y.0])));
+    for &(j, v) in &eaves {
+        crate::work::tick(eaves.len());
+        let onto = &walls[j];
+        let own = eave(onto);
+        let arrives = |&(i, u): &(usize, V2)| {
+            let from = &walls[i];
+            let ahead = v.left().dot(onto.a - from.a) + from.overhang - onto.overhang;
+            let there = (same_direction(u, v) && ahead > POINT_EPS)
+                .then(|| from.profile.delayed(ahead))??
+                .1;
+            ((there - own).abs() <= SURFACE_EPS).then_some(there)
+        };
+        let near = |x: &f64, y: &f64| (x - own).abs().total_cmp(&(y - own).abs());
+        let Some(there) = eaves.iter().filter_map(arrives).min_by(near) else {
+            continue;
+        };
+        if same_height(there, own) {
+            continue;
+        }
+        for &(i, _) in &eaves {
+            if same_height(eave(&walls[i]), own) {
+                walls[i].profile = walls[i].profile.starting_at(there);
+            }
+        }
+    }
+}
+
 /// The runs of eave walls side by side in one line of which each and the next
 /// are `alike`.
 fn eaves_in_line(walls: &[Wall], alike: impl Fn(&Wall, &Wall) -> bool) -> Vec<Vec<usize>> {
@@ -219,6 +258,7 @@ pub(super) fn crosses_itself(walls: &[Wall]) -> bool {
 pub(super) fn groups(walls: &[Wall]) -> Result<(Vec<Group>, Vec<usize>), RoofError> {
     let mut walls = one_gable(walls);
     level_in_line(&mut walls);
+    level_ties(&mut walls);
     let walls = &walls[..];
     let mut real = Vec::new();
     for (i, w) in walls.iter().enumerate() {

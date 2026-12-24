@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use tectora_roof::NearLevel;
-use tectora_roof::predicates::{DRAWN_EPS, level, same_slope, segment_distance};
+use tectora_roof::predicates::{DRAWN_EPS, SURFACE_EPS, level, same_slope, segment_distance};
 
 use crate::check::{EAVE_HEIGHT, RoofWarning, WarningKind};
 use crate::geom::{Point2, signed_area};
@@ -82,8 +82,8 @@ fn is_near(gap: f64) -> bool {
 /// different overhangs, the front of a bay and the house behind it, a recess
 /// (MODEL-008). At that height the two planes come to lie in one line, and which
 /// of them goes on is another roof on either side of it. Two planes with the same
-/// pitches are one, and a tie within `SAME` is one height, as walls of one wall
-/// top with other overhangs have it.
+/// pitches are one. Within `SURFACE_EPS` the kernel has the two level, as walls of
+/// one wall top with other overhangs are, and there is nothing to tell.
 fn arrivals(part: &RoofPart) -> Vec<([usize; 2], f64)> {
     let pts = part.outline();
     let n = pts.len();
@@ -147,7 +147,7 @@ fn arrival(a: &EdgeDef, at_a: f64, b: &EdgeDef, at_b: f64) -> Option<f64> {
         && (from.knots().iter().zip(onto.knots()))
             .all(|(p, q)| same_slope(p.slope, q.slope) && level(p.z, q.z));
     let gap = (z - b.eave_height).abs();
-    (gap > SAME && level(z, b.eave_height) && !one_plane).then_some(gap)
+    (gap > SURFACE_EPS && level(z, b.eave_height) && !one_plane).then_some(gap)
 }
 
 /// The walls side by side in one line with one overhang whose eaves are near
@@ -565,42 +565,46 @@ mod tests {
     /// overhang of 0.5 are at 3.5 on the wall line, on which `p` degrees start from
     /// 3.5 + d. Which goes on is decided there: at 30 degrees the area jumps from
     /// 147.27 to 142.77 m2, and both sides say so with the two walls and `d` (math
-    /// review own-core-90, MATH-006). Nothing is said 6 mm off, on the tie itself,
-    /// which is one height as meant, nor where the two have one pitch and are one
-    /// plane.
+    /// review own-core-90, MATH-006). Within `SURFACE_EPS` the kernel has one height and
+    /// one roof, and beyond it the notice begins, with no gap between the two (math
+    /// review own-core-93, MATH-004). Nothing is said 6 mm off, on the tie, nor where
+    /// the two have one pitch and are one plane.
     #[test]
     fn a_plane_that_comes_up_at_another_eave_of_its_line_is_told_in_every_pose() {
         let house = |p: f64, d: f64| {
             [
                 (0.0, 0.0, 45.0, 3.0, 0.5),
                 (6.0, 0.0, p, 3.5 + d, 0.0),
-                (12.0, 0.0, 90.0, 3.0, 0.5),
+                (12.0, 0.0, 40.0, 3.0, 0.5),
                 (12.0, 8.0, 40.0, 3.0, 0.5),
-                (0.0, 8.0, 90.0, 3.0, 0.5),
+                (0.0, 8.0, 40.0, 3.0, 0.5),
             ]
         };
         for pose in 0..8 {
-            for p in [30.0, 60.0] {
-                let mut areas = Vec::new();
-                for d in [-0.005, -0.001, -2e-6, 2e-6, 0.001, 0.005] {
+            for (p, below, tie, above) in [
+                (30.0, 147.2714, 142.7683, 142.7683),
+                (60.0, 151.7745, 151.7745, 156.1094),
+            ] {
+                for d in [-0.005, -0.001, -2e-6, -1.1e-6, 1.1e-6, 2e-6, 0.001, 0.005] {
                     let (area, said) = told_of(&house(p, d), pose);
                     let [(pitches, by)] = said[..] else {
                         panic!("pose {pose}, {p} {d}: {said:?}");
                     };
                     let mut want = [45.0, p];
                     want.sort_by(f64::total_cmp);
-                    assert!(pitches == want && (by - f64::abs(d)).abs() < 1e-9);
-                    areas.push(area);
+                    assert!(pitches == want && (by - f64::abs(d)).abs() < 1e-12);
+                    // On either side the one roof or the other.
+                    let want = if d < 0.0 { below } else { above };
+                    let near = 1e-4 + 100.0 * d.abs();
+                    assert!((area - want).abs() < near, "pose {pose}, {p} {d}: {area}");
                 }
-                assert!((areas[0] - areas[5]).abs() > 4.0, "{p}: {areas:?}");
+                for d in [-9e-7, -1e-7, -2e-9, 0.0, 2e-9, 1e-7, 9e-7] {
+                    let (area, said) = told_of(&house(p, d), pose);
+                    assert!((area - tie).abs() < 1e-4, "pose {pose}, {p} {d}: {area}");
+                    assert!(said.is_empty(), "pose {pose}, {p} {d}: {said:?}");
+                }
             }
-            for (p, d) in [
-                (30.0, -0.006),
-                (30.0, 0.006),
-                (30.0, 2e-9),
-                (30.0, 0.0),
-                (45.0, 0.001),
-            ] {
+            for (p, d) in [(30.0, -0.006), (30.0, 0.006), (45.0, 0.001)] {
                 let (_, said) = told_of(&house(p, d), pose);
                 assert!(said.is_empty(), "pose {pose}, {p} {d}: {said:?}");
             }
@@ -660,6 +664,8 @@ mod tests {
             for (d, area) in [
                 (-0.004, 157.0647),
                 (-2e-6, 157.0647),
+                (-1.1e-6, 157.0647),
+                (1.1e-6, 172.5132),
                 (2e-6, 172.5132),
                 (0.004, 172.5132),
             ] {
@@ -669,9 +675,11 @@ mod tests {
                 assert_eq!(said.len(), 2, "{name}");
                 assert!(said.iter().all(|s| s.0 == [45.0, 60.0]), "{name}");
             }
-            for d in [-0.006, -2e-9, 0.0, 2e-9, 0.006, 0.2] {
-                let (_, said) = told_of(&house(d), pose);
+            for d in [-0.006, -9e-7, -2e-9, 0.0, 2e-9, 9e-7, 0.006, 0.2] {
+                let (area, said) = told_of(&house(d), pose);
                 assert!(said.is_empty(), "pose {pose}, {d}: {said:?}");
+                // On the tie the roof below it.
+                assert!(d.abs() > 1e-6 || (area - 157.0647).abs() < 1e-4, "{area}");
             }
         }
     }
