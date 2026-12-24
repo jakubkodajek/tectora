@@ -308,6 +308,10 @@ test.describe("chimneys, windows and openings", () => {
     // plan. The chimney's plan area is 3 m2, so 96 / cos 40 = 125.32 m2.
     const id = await createExample("hip", "Valba");
     const p = await loadProject(id);
+    for (const e of p.parts[0].edges) {
+      e.start.x = Math.min(e.start.x, 10);
+      e.pitch_deg = 40;
+    }
     p.chimneys = [{ corners: [{ x: 5, y: 3 }, { x: 7, y: 3 }, { x: 6, y: 3.3 }, { x: 7, y: 5 }, { x: 5, y: 5 }], height: 9 }];
     await bridge("save_project", { id, project: p });
     await openEditor(app, "Valba");
