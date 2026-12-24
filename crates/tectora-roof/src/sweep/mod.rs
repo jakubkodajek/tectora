@@ -48,6 +48,9 @@ pub struct EdgeIn {
     /// overhang, where it starts on its eave line. Out there it hangs in
     /// the open and ends on no face (MODEL-017).
     pub over: f64,
+    /// A plane of a lower eave does not go on over it while its own plane is
+    /// not over its wall line: the wall is upright there (MODEL-008).
+    pub holds: bool,
 }
 
 /// What happens where two neighbours of the front come to lie in one line
@@ -83,6 +86,7 @@ pub struct Edge {
     pub point: bool,
     pub stands: bool,
     over: f64,
+    holds: bool,
 }
 
 impl Edge {
@@ -285,6 +289,7 @@ pub fn sweep_with(
                     point: e.point,
                     stands: e.stands,
                     over: e.over,
+                    holds: e.holds,
                 })
                 .collect(),
             ..Sweep::default()

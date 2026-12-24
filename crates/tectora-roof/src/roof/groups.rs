@@ -32,6 +32,9 @@ pub(super) struct Group {
     pub(super) short_ok: bool,
     /// It would stand back for a short wall beside it.
     pub(super) for_short: bool,
+    /// No plane of a lower eave goes on over it while it stands upright
+    /// behind its overhang (MODEL-008): found by the roof without it.
+    pub(super) holds: bool,
 }
 
 /// A gable drawn as several walls in one line is one gable (MODEL-007):
@@ -276,6 +279,7 @@ pub(super) fn groups(walls: &[Wall]) -> Result<(Vec<Group>, Vec<usize>), RoofErr
                     point: false,
                     short_ok: true,
                     for_short: false,
+                    holds: false,
                 });
             }
         }

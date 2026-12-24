@@ -383,6 +383,7 @@ fn edges_of(
             stands: (g.back || (g.eave_wall && (stands[i] || g.overhang <= POINT_EPS)))
                 && g.profile.first_knot().is_some(),
             over: if stands[i] { 0.0 } else { g.overhang },
+            holds: g.holds,
         });
     }
     Ok(edges)
@@ -435,6 +436,7 @@ fn starts_of(
                         point: false,
                         stands: false,
                         over: 0.0,
+                        holds: false,
                     });
                     owner.push(None);
                     edges.len() - 1

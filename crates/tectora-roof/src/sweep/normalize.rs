@@ -559,6 +559,7 @@ impl State {
             if (sx <= 0.0 && e.profile.next_knot(z).is_some())
                 || crate::predicates::same_slope(sx, sw)
                 || with_it(bx)
+                || self.held(x, winner, z)
             {
                 continue;
             }
@@ -574,6 +575,17 @@ impl State {
             changed = true;
         }
         changed
+    }
+
+    /// Whether the plane of edge `x` keeps its side although the plane of the
+    /// lower eave `winner` has come up to its line: its own is not over its
+    /// wall line yet, so the wall behind it is upright there (MODEL-008).
+    fn held(&self, x: usize, winner: usize, z: f64) -> bool {
+        let (e, w) = (self.edge(x), self.edge(winner));
+        e.holds
+            && e.profile.offset(z) < e.over - POINT_EPS
+            && matches!((e.profile.first_knot(), w.profile.first_knot()),
+                (Some(own), Some(low)) if low < own - DRAWN_EPS)
     }
 
     /// Puts a step between neighbours in line (MODEL-008).
@@ -608,6 +620,7 @@ impl State {
                     point: false,
                     stands: false,
                     over: 0.0,
+                    holds: false,
                 });
                 out.push(Node {
                     p: q,

@@ -583,6 +583,7 @@ impl State {
             point: false,
             stands: false,
             over: 0.0,
+            holds: false,
         };
         self.out.edges.push(step);
         let s2 = self.out.edges.len() - 1;

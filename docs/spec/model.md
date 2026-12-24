@@ -49,19 +49,25 @@ further apart the higher overhang goes on over the lower roof to the valley
 with it (`MODEL-017`, a recess closed over a lower roof).
 A back that is closed so is no eave to anything else either: its two sides do
 not stand back for it (`MODEL-017`), however low it is drawn and whether or
-not the walls beyond the mouth are one wall, so the roof is the same whatever
-eave the back is given (decided 2026-12-23, math review own-core-87,
-GAP-MATH-003: with sides at 3.497 and 3.5 and a back at 3.001 the back of
-3/21/2891 carried a plane under their overhangs, 125.196 m² for the 117.812 of
-the closed recess, and with the sides at one height the roof was refused).
-Gate against the roofs before: of 20,000 houses 8 refused ones are built; of
-the 54,000 plates one has another figure and 158 refused ones are built; of the
-30,000 mixed roofs 189 have other figures, by up to 20.4 m² (3/21/1159), 349
-refused ones are built and 2 built ones refused. Of these 705 roofs 697 have
-the same figures when the back is given the eave of its sides, 5 the same area
-and other lines, one another area (3/23/470, 2.46 m²), and 2 have no such back.
-Not where the eave of a wall beyond the mouth comes round its corner in front
-of the longer side: such a roof stays refused.
+not the walls beyond the mouth are one wall (decided 2026-12-23, math review
+own-core-87, GAP-MATH-003: with sides at 3.497 and 3.5 and a back at 3.001 the
+back of 3/21/2891 carried a plane under their overhangs, 125.196 m² for the
+117.812 of the closed recess, and with the sides at one height the roof was
+refused). Not where the eave of a wall beyond the mouth comes round its corner
+in front of the longer side: such a roof stays refused.
+Nor is a wall of a higher eave any less a wall beside such a recess: a plane of
+a lower eave that comes to its line where it still stands upright ends on it,
+and goes on only over what does not stand there (`MODEL-008`). A roof in which a
+lower plane still comes in through a wall, over a stretch where the roof of the
+walls has another surface, is refused by name. (Decided 2026-12-24, math review
+own-core-90, MATH-001: on 3/21/1159 a plane of 30 degrees came to the line of
+two walls beyond the recess at 3.866 and went on through the one that stands to
+4.004 for 5.5 m, 158.672 m²; by hand it goes on over the gable alone, 175.3008.
+Gate against the roofs before: no house changed; of the 54,000 plates one is
+newly refused; of the 30,000 mixed roofs 30 have other figures and 504 are newly
+refused. 500 of the 505 can be compared with the roof of their walls: they lacked
+up to 69.7 m² of it, half of them more than 6.8, and all but four more than
+0.1.)
 Where the overhangs just close a recess, the eave lines of its two
 sides lie on each other and neither is an eave: no side of the recess is
 left in the outline, not even as a point (`MODEL-021` is about a side that
@@ -173,6 +179,8 @@ DACAD's core instead keeps each wall upright to its own wall top
 - Oracle: `crates/tectora-roof/tests/recess.rs::a_recess_closed_between_level_eaves_is_filled_whatever_the_eave_at_its_back`
 - Oracle: `crates/tectora-roof/tests/recess.rs::a_recess_is_filled_only_where_that_keeps_the_eave_outline`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_recess_between_sides_level_as_drawn_has_no_plane_of_its_back_in_any_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_lower_plane_beyond_a_closed_recess_ends_on_the_higher_wall_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_lower_plane_through_a_wall_of_a_house_with_a_closed_recess_is_refused_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::a_recess_the_overhangs_just_close_from_every_corner`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::a_notch_the_overhangs_just_close_gives_the_same_roof_turned`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::an_overhang_that_reaches_the_facing_wall_closes_the_notch_within_drawn_eps`
