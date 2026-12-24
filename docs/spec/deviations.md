@@ -295,7 +295,13 @@ lacks `0.55 · 2.6 + 1 · 1 = 2.43` m² of plan, 14495 `0.45 · 2.15 - 0.17655²
   corner or in line, is not asked for a missing roof, since the definition does not
   say what lies there: such a roof can be short in silence. The test oracle finds
   more than 0.02 m² of plan missing without a notice on 24 of 247 sampled mixed roofs
-  (up to 0.63 m², 2/21/2158), all of that kind, and on none of 292 sampled houses;
+  (up to 0.63 m² by its samples, 2/21/2158), all of that kind, and on none of 292
+  sampled houses. By hand 2/21/2158 lacks `1.5 · 0.5 = 0.75` m² of plan, 0.866 m² of
+  roof: the strip `[3, 4.5] x [8, 8.5]` of wall 9 lies over the plane of the bump, which
+  goes on under its gable's verge overhang of 2.5 m. A check that asks every wall's
+  own strip of the finished roof alone would find it; as tried (math review
+  own-core-91, GAP-MATH-002) it also flags nine roofs of 26 that the oracle does not
+  confirm, so it is not built;
 - where two planes a few mm apart in height meet at an outside corner a wall can be
   named though nothing is missing (3/22/3774, 4 mm).
 
