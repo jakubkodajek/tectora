@@ -658,10 +658,6 @@
     pendingTimer = setTimeout(() => seq === calcSeq && (calcPending = true), PENDING_MS);
     try {
       const r = await api.calc($state.snapshot(project) as Project);
-      // An object on its way over another one: the core gives no roof for
-      // that job, and the drop there is refused, so the roof under the drag
-      // stays drawn as it was.
-      if (dragging() && result && r.parts.some((p) => p.geometry.error?.kind === "objects_overlap")) return;
       if (seq === calcSeq) (result = r), (calcFailure = null);
       if (seq === calcSeq) checkPlaced(r, seq);
     } catch (e) {

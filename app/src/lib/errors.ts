@@ -275,7 +275,7 @@ export function describeCalcError(
     ? t("calc.err.tower_shaft", { names: towerNames(shafts, project) })
     : blamed.length
       ? `${t(`calc.err.${kind}`)} (${t("calc.err.towersBlamed", { names: towerNames(blamed, project) })})`
-      : t(`calc.err.${kind}`) + (e.objects?.length ? ` (${e.objects.map((it) => `${overName(it)} ${it.index + 1}`).join(", ")})` : "");
+      : t(`calc.err.${kind}`);
   // The kind's own hint always; the parallel walls the core names for this
   // error come on top of it, never instead of it. A gable in line with an
   // eave the core blames replaces the general hint: it names the two walls
@@ -581,8 +581,8 @@ export function offRoofShort(off: OffRoofInfo): string {
   return off.tower !== undefined ? takenBy({ kind: "tower", index: off.tower }) : t("opening.offRoof.title");
 }
 
-/** The two objects of a refusal by `edit::overlap`, first the one the edit changed. */
-const twoNames = (a: CoreItem, b: CoreItem) => ({ what: overName(a), n: a.index + 1, over: overName(b), m: b.index + 1 });
+/** The two objects of a refusal by `edit::overlap` (first the one the edit changed) or of the warning about a stored overlap. */
+export const twoNames = (a: CoreItem, b: CoreItem) => ({ what: overName(a), n: a.index + 1, over: overName(b), m: b.index + 1 });
 
 /** Why `off` was refused, in the user's language: off the roof, a dormer in a tower's shaft, or a tower over an object. */
 export function offRoofReason(off: OffRoofInfo): string {

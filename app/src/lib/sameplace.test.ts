@@ -1,9 +1,10 @@
 // Two roof objects in one place (`INP-005`): what the user reads when the
 // core refuses an edit, a dormer or a whole calculation for it.
 import { beforeEach, describe, expect, it } from "vitest";
-import { describeCalcError, describeError, dormerRefusal, offRoofFromDetail, offRoofReason, offRoofShort, towerRefusal, transformRefusal } from "./errors";
+import { describeError, dormerRefusal, offRoofFromDetail, offRoofReason, offRoofShort, towerRefusal, transformRefusal } from "./errors";
 import { LOCALES, i18n } from "./i18n.svelte";
 import { following } from "./latest";
+import { warningText } from "./results";
 
 const detail = "objects_overlap: roof window 1 would lie on chimney 0 (0.250 m²); delete or move one of them first";
 const refused = { kind: "window", index: 1, over: { kind: "chimney", index: 0 } } as const;
@@ -42,10 +43,15 @@ describe("a refusal for two objects in one place", () => {
     expect(dormerRefusal({ ...e, detail: "objects_overlap: chimney 2 would lie on dormer 0 (0.250 m²); delete or move one of them first" })).toBe("Tady už je komín 3");
   });
 
-  it("names both when the roof is not calculated for it", () => {
-    const d = describeCalcError({ kind: "objects_overlap", message: "", objects: [{ kind: "chimney", index: 0 }, { kind: "tower", index: 1 }] });
-    expect(d.title).toBe("Dva prvky jsou na jednom místě (komín 1, věž 2)");
-    expect(d.code).toBe("objects_overlap");
+  it("names both in the warning of a job saved with an overlap, in every language", () => {
+    const w = { kind: "objects_overlap", value: 2, objects: [{ kind: "window", index: 1 }, { kind: "tower", index: 0 }] } as const;
+    const want = { cs: ["střešní okno 2", "věž 1"], sk: ["strešné okno 2", "veža 1"], en: ["roof window 2", "tower 1"], de: ["Dachfenster 2", "Turm 1"] };
+    for (const { id: l } of LOCALES) {
+      i18n.locale = l;
+      const text = warningText({ ...w, objects: [...w.objects] });
+      for (const name of [...want[l], ": 2)"]) expect(text).toContain(name);
+      expect(text).not.toMatch(/[{}]|res\.warn/);
+    }
   });
 
   it("says off the roof and in a shaft as briefly", () => {
