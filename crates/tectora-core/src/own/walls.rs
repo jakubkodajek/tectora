@@ -3,7 +3,7 @@
 
 use tectora_roof::{Knot, LineKind as K, Profile, Roof, RoofError, V2, Wall};
 
-use crate::check::{RoofWarning, WarningKind};
+use crate::check::{RoofWarning, UNDER_ANOTHER_ROOF, WarningKind};
 use crate::geom::{Point2, signed_area};
 use crate::model::{EdgeDef, RoofPart};
 use crate::result::{LineKind, RoofFace, RoofGeometry, RoofLine, VergeSide};
@@ -225,9 +225,27 @@ pub(super) fn line_out(l: &tectora_roof::Line) -> RoofLine {
 /// given an overhang above 0. `value` is the largest of those overhangs.
 /// None where no such wall is left.
 pub(super) fn left_out(part: &RoofPart, reversed: bool, roof: &Roof) -> Option<RoofWarning> {
+    overhang_notice(part, reversed, roof, &roof.without_overhang)
+}
+
+/// The notice naming the walls of `part` whose plane is missing over or under
+/// another roof (MODEL-024, [`Roof::layer_left_out`]), as [`left_out`] names
+/// its walls, by the code [`UNDER_ANOTHER_ROOF`].
+pub(super) fn layer_left_out(part: &RoofPart, reversed: bool, roof: &Roof) -> Option<RoofWarning> {
+    overhang_notice(part, reversed, roof, &roof.layer_left_out).map(|w| RoofWarning {
+        code: Some(UNDER_ANOTHER_ROOF.to_string()),
+        ..w
+    })
+}
+
+fn overhang_notice(
+    part: &RoofPart,
+    reversed: bool,
+    roof: &Roof,
+    leads: &[usize],
+) -> Option<RoofWarning> {
     let n = part.edges.len();
-    let mut edges: Vec<usize> = roof
-        .without_overhang
+    let mut edges: Vec<usize> = leads
         .iter()
         .flat_map(|&lead| std::iter::once(lead).chain(roof.walls_of(lead)))
         .filter(|&k| k < n)
@@ -408,5 +426,6 @@ pub(super) fn generate_part(part: &RoofPart) -> Result<PartRoof, OwnError> {
     clad_gables(part, &walls, reversed, &faces, &mut geo);
     geo.lines.extend(roof.lines.iter().map(line_out));
     geo.warnings.extend(left_out(part, reversed, &roof));
+    geo.warnings.extend(layer_left_out(part, reversed, &roof));
     Ok(PartRoof::Done(geo))
 }

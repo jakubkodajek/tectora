@@ -101,6 +101,7 @@ fn reason_of(gap: Gap) -> NotCoveredReason {
             | Refusal::TooMany
             | Refusal::NotOutline
             | Refusal::LeftBare
+            | Refusal::LayerMissing
             | Refusal::NotCarried
             | Refusal::GableUndecided,
         ) => R::Overhang,

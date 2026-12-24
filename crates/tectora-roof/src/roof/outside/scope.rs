@@ -7,11 +7,24 @@ use std::collections::HashSet;
 /// Whether the roof is built from the definition (`MODEL-017`,
 /// scope): every wall an eave wall with length whose profile
 /// rises, no priority, more than one eave height, no overhang near a wall
-/// or a facing strip, and at every inside corner and joint in line one
-/// pitch, with eaves apart by more than `DRAWN_EPS` or planes level over
-/// the corner.
+/// or a facing strip, and at every inside corner and joint in line eaves
+/// apart by more than `DRAWN_EPS` or planes level over the corner.
 pub(in crate::roof) fn direct_scope(groups: &[Group]) -> bool {
     out_of_scope(groups).is_none()
+}
+
+/// Reason of [`out_of_scope`] at an inside corner or a joint in line.
+const PLANES_APART: &str = "inside corner or joint with eaves level, planes apart";
+
+/// Whether a roof is out of [`direct_scope`] only for level eaves with
+/// planes apart at inside corners or joints in line. The rules outside the
+/// walls still say there which roofs lie over each other.
+pub(super) fn apart_inside(groups: &[Group]) -> bool {
+    let m = groups.len();
+    let mut corners = (0..m).filter_map(|i| corner_out_of_scope(&groups[i], &groups[(i + 1) % m]));
+    wall_out_of_scope(groups).is_none()
+        && walls_out_of_scope(groups).is_some()
+        && corners.all(|why| why == PLANES_APART)
 }
 
 /// Whether a wall carries a plane outside the walls: an eave wall, or a
@@ -87,6 +100,12 @@ fn eaves_apart(groups: &[Group], i: usize, j: usize) -> bool {
 /// As [`out_of_scope`], for the walls by themselves and at their corners.
 fn walls_out_of_scope(groups: &[Group]) -> Option<&'static str> {
     let m = groups.len();
+    wall_out_of_scope(groups)
+        .or_else(|| (0..m).find_map(|i| corner_out_of_scope(&groups[i], &groups[(i + 1) % m])))
+}
+
+/// As [`out_of_scope`], for each wall by itself and the eave heights.
+fn wall_out_of_scope(groups: &[Group]) -> Option<&'static str> {
     for g in groups {
         if g.point {
             return Some("wall without length");
@@ -115,59 +134,61 @@ fn walls_out_of_scope(groups: &[Group]) -> Option<&'static str> {
     if one_eave_height(groups) {
         return Some("one eave height");
     }
+    None
+}
+
+/// As [`out_of_scope`], for the corner or the joint of wall `a` and the next
+/// one, `b`; the same from either side.
+fn corner_out_of_scope(a: &Group, b: &Group) -> Option<&'static str> {
     let eave = |g: &Group| g.profile.first_knot().unwrap_or(f64::NAN);
     let top = |g: &Group| g.profile.delayed(g.overhang).map_or(f64::NAN, |d| d.1);
-    for i in 0..m {
-        let k = (i + 1) % m;
-        let (a, b) = (&groups[i], &groups[k]);
-        if !a.eave_wall || !b.eave_wall {
-            // A gable between two eave walls round outside corners; with a
-            // half-hip, an eave wall with the half-hip's height for its
-            // eave, also at an inside corner.
-            if !a.eave_wall && !b.eave_wall {
-                return Some("two gables at a corner");
-            }
-            if !convex(a, b) {
-                if same_direction(a.u, b.u) || !planed(a) || !planed(b) {
-                    return Some("gable at an inside corner or in line");
-                }
-                if (eave(a) - eave(b)).abs() <= DRAWN_EPS {
-                    return Some("half-hip at an inside corner with its height at the eave");
-                }
-                if a.u.dot(b.u).abs() > SQUARE_EPS {
-                    return Some("inside corner that is no right angle");
-                }
-                continue;
-            }
-            if a.u.dot(b.u) < -SQUARE_EPS {
-                return Some("outside corner sharper than a right angle");
-            }
-            continue;
+    if !a.eave_wall || !b.eave_wall {
+        // A gable between two eave walls round outside corners; with a
+        // half-hip, an eave wall with the half-hip's height for its
+        // eave, also at an inside corner.
+        if !a.eave_wall && !b.eave_wall {
+            return Some("two gables at a corner");
         }
-        if !convex(a, b)
-            && (eave(a) - eave(b)).abs() <= DRAWN_EPS
-            && (top(a) - top(b)).abs() > SURFACE_EPS
-        {
-            return Some("inside corner or joint with eaves level, planes apart");
+        if !convex(a, b) {
+            if same_direction(a.u, b.u) || !planed(a) || !planed(b) {
+                return Some("gable at an inside corner or in line");
+            }
+            if (eave(a) - eave(b)).abs() <= DRAWN_EPS {
+                return Some("half-hip at an inside corner with its height at the eave");
+            }
+            if a.u.dot(b.u).abs() > SQUARE_EPS {
+                return Some("inside corner that is no right angle");
+            }
+            return None;
         }
-        // An outside corner sharper than a right angle: its Corner zone
-        // meets the Fronts only in the wall corner, and the plan past the
-        // first wall's end behind the second's wall line is no candidate's;
-        // what roofs the eave outline's corner there is not decided yet.
-        if convex(a, b) && a.u.dot(b.u) < -SQUARE_EPS {
+        if a.u.dot(b.u) < -SQUARE_EPS {
             return Some("outside corner sharper than a right angle");
         }
-        // An inside corner that is no right angle, with an overhang: each
-        // strip, ending at its wall's end, reaches past the other's eave
-        // line, where the roof of the eave outline ends; which of the two
-        // holds is not decided yet.
-        if !convex(a, b)
-            && !same_direction(a.u, b.u)
-            && a.u.dot(b.u).abs() > SQUARE_EPS
-            && a.overhang.max(b.overhang) > POINT_EPS
-        {
-            return Some("inside corner that is no right angle");
-        }
+        return None;
+    }
+    if !convex(a, b)
+        && (eave(a) - eave(b)).abs() <= DRAWN_EPS
+        && (top(a) - top(b)).abs() > SURFACE_EPS
+    {
+        return Some(PLANES_APART);
+    }
+    // An outside corner sharper than a right angle: its Corner zone
+    // meets the Fronts only in the wall corner, and the plan past the
+    // first wall's end behind the second's wall line is no candidate's;
+    // what roofs the eave outline's corner there is not decided yet.
+    if convex(a, b) && a.u.dot(b.u) < -SQUARE_EPS {
+        return Some("outside corner sharper than a right angle");
+    }
+    // An inside corner that is no right angle, with an overhang: each
+    // strip, ending at its wall's end, reaches past the other's eave
+    // line, where the roof of the eave outline ends; which of the two
+    // holds is not decided yet.
+    if !convex(a, b)
+        && !same_direction(a.u, b.u)
+        && a.u.dot(b.u).abs() > SQUARE_EPS
+        && a.overhang.max(b.overhang) > POINT_EPS
+    {
+        return Some("inside corner that is no right angle");
     }
     None
 }

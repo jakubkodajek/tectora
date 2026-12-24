@@ -150,6 +150,11 @@ pub(super) enum Kind {
     /// In front of a gable: a face of the walls' roof on the gable's wall
     /// line continued as the same plane.
     Gable,
+    /// In front of an eave wall whose own plane is no roof: a plane that
+    /// passes along the wall behind it, going on over its overhang. What of
+    /// it is not joined to its wall leaves that overhang without roof, and
+    /// the wall is named (`without_overhang`).
+    Pass,
 }
 
 /// A candidate: one plane of one wall over convex pieces of plan.
@@ -162,7 +167,7 @@ pub(super) struct Cell {
     /// The wall's eave (rule 1).
     pub(super) e: f64,
     /// The eave of the overhang the piece lies in: its wall's, but for a
-    /// Wrap, which lies in its neighbour's overhang (rule 1: what lies
+    /// Wrap or a Pass, which lies in the overhang of the wall behind it (rule 1: what lies
     /// under it lies under the overhang of that eave).
     pub(super) over_e: f64,
     pub(super) kind: Kind,
@@ -173,7 +178,7 @@ pub(super) struct Cell {
     /// on its wall's line past its end, across which it is joined to its
     /// wall.
     pub(super) joined_to: Vec<Poly>,
-    /// A Wrap's neighbour, in front of which it lies.
+    /// The wall in front of which a Wrap or a Pass lies.
     pub(super) into: Option<usize>,
 }
 
@@ -189,8 +194,15 @@ pub(super) fn convex(a: &Group, b: &Group) -> bool {
 
 /// The candidates of every wall (MODEL-017: Front, Corner, Wrap), but in
 /// front of the walls that `by_faces` names: their Fronts are roofed by the
-/// faces of the walls' roof on their wall lines (`gable_cells`).
-pub(super) fn cells(groups: &[Group], runs: &[usize], by_faces: &[bool]) -> Vec<Cell> {
+/// faces of the walls' roof on their wall lines (`gable_cells`). The plane of
+/// a wall that `passed` names is no roof: it is no candidate and takes no
+/// place from another, and round the corners named there is none.
+pub(super) fn cells(
+    groups: &[Group],
+    runs: &[usize],
+    by_faces: &[bool],
+    passed: &Passed,
+) -> Vec<Cell> {
     let m = groups.len();
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
     let bs: Vec<Vec<Band>> = groups
@@ -223,7 +235,7 @@ pub(super) fn cells(groups: &[Group], runs: &[usize], by_faces: &[bool]) -> Vec<
                 });
             }
         };
-    for i in 0..m {
+    for i in (0..m).filter(|&i| !passed.walls[i]) {
         crate::work::tick(m);
         let (g, f) = (&groups[i], &frames[i]);
         let (h, k) = ((i + m - 1) % m, (i + 1) % m);
@@ -274,7 +286,7 @@ pub(super) fn cells(groups: &[Group], runs: &[usize], by_faces: &[bool]) -> Vec<
                 // Where a neighbour round an outside corner is lower behind
                 // its own wall line, its plane is the candidate.
                 let mut pieces = vec![base];
-                for &(o, _) in &beyond {
+                for &(o, _) in beyond.iter().filter(|x| !passed.walls[x.0]) {
                     let behind = frames[o].d_at_least(&front, 0.0);
                     for bo in &bs[o] {
                         let within = in_band(&frames[o], bo, &behind);
@@ -287,7 +299,7 @@ pub(super) fn cells(groups: &[Group], runs: &[usize], by_faces: &[bool]) -> Vec<
             }
             for &(o, at_end) in &ends {
                 let (go, fo) = (&groups[o], &frames[o]);
-                if go.overhang <= POINT_EPS {
+                if go.overhang <= POINT_EPS || passed.no_corner[i][usize::from(at_end)] {
                     continue;
                 }
                 let big = 2.0 * (v + go.overhang) + 1.0;
@@ -307,7 +319,7 @@ pub(super) fn cells(groups: &[Group], runs: &[usize], by_faces: &[bool]) -> Vec<
                     }
                     // The lower of the two planes is the candidate.
                     let mut pieces = vec![base];
-                    for bo in &bs[o] {
+                    for bo in bs[o].iter().filter(|_| !passed.walls[o]) {
                         let within = in_band(fo, bo, &q);
                         if !within.is_empty() {
                             pieces = less_where_above(pieces, &within, &b.plane, &bo.plane);
@@ -343,6 +355,7 @@ pub(super) fn cells(groups: &[Group], runs: &[usize], by_faces: &[bool]) -> Vec<
             // a corner.
             let j = step(last);
             let j_convex = j != i
+                && !passed.walls[j]
                 && if at_end {
                     convex(&groups[last], &groups[j])
                 } else {
@@ -458,6 +471,6 @@ pub(super) fn seeds(c: &Cell, f: &Frame, carries: &[(f64, f64)], x: &Poly) -> bo
             }
             _ => false,
         }
-    }) || (matches!(c.kind, Kind::Carry | Kind::Gable)
+    }) || (matches!(c.kind, Kind::Carry | Kind::Gable | Kind::Pass)
         && c.joined_to.iter().any(|t| share_a_side(x, t)))
 }

@@ -117,33 +117,58 @@ pub(in crate::roof) fn pieces_of(
     groups: &[Group],
     lead: &[usize],
 ) -> Result<(Roof, Vec<Piece>), RoofError> {
-    let (w, pieces, _) = built(groups, lead, Doubt::Build)?;
+    let (w, pieces, _) = built(groups, lead, Strips::GoneOn, Doubt::Build)?;
     Ok((w, pieces))
 }
 
 pub(super) type Built = (Roof, Vec<Piece>, Vec<(Piece, f64)>);
 
+/// The pieces outside the walls and the carried bands ([`Built`]).
+pub(super) type Round = (Vec<Piece>, Vec<(Piece, f64)>);
+
 /// The walls' roof, the pieces outside the walls and the bands carried
 /// over the walls' roof and its continuation in front of a gable, with the
-/// eave of the wall whose band each is.
-pub(super) fn built(groups: &[Group], lead: &[usize], doubt: Doubt) -> Result<Built, RoofError> {
+/// eave of the wall whose band each is; `strips` says what becomes of the
+/// overhangs of walls whose own plane is no roof.
+pub(super) fn built(
+    groups: &[Group],
+    lead: &[usize],
+    strips: Strips,
+    doubt: Doubt,
+) -> Result<Built, RoofError> {
     let w = walls_roof(groups, lead).map_err(|e| match e {
         RoofError::Unsound { cover, outline } => RoofError::WallsUnsound { cover, outline },
         e => e,
     })?;
+    let (pieces, carried) = built_round(groups, &w, strips, doubt)?;
+    Ok((w, pieces, carried))
+}
+
+/// The pieces and the carried bands of [`built`] round the walls' roof `w`.
+pub(super) fn built_round(
+    groups: &[Group],
+    w: &Roof,
+    strips: Strips,
+    doubt: Doubt,
+) -> Result<Round, RoofError> {
     let runs = runs_of(groups);
-    let (gables, by_faces) = gable_cells(groups, &w, &runs, doubt)?;
-    let mut cs = cells(groups, &runs, &by_faces);
+    let carries = carried(groups, w);
+    let (gables, mut by_faces) = gable_cells(groups, w, &runs, doubt)?;
+    let passed = passed_walls(groups, w, &runs, &carries, strips, doubt)?;
+    for (b, p) in by_faces.iter_mut().zip(&passed.walls) {
+        *b |= p;
+    }
+    let mut cs = cells(groups, &runs, &by_faces, &passed);
     cs.extend(gables);
+    cs.extend(passed.cells);
     let over = match closes_or_touches(groups) {
-        true => over_walls_roof(groups, &w, &mut cs)?,
+        true => over_walls_roof(groups, w, &mut cs)?,
         false => Vec::new(),
     };
-    let bands = carry_cells(groups, &w, &runs, &mut cs, doubt)?;
+    let bands = carry_cells(groups, w, &runs, &passed.walls, &mut cs, doubt)?;
     cs.extend(bands);
     cs.extend(over);
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
-    let carries = carried(groups, &w);
     let mut e = fixpoint(&cs, &frames, &carries)?;
     if doubt == Doubt::Refuse {
         doubt.known(undecided_here(
@@ -172,7 +197,7 @@ pub(super) fn built(groups: &[Group], lead: &[usize], doubt: Doubt) -> Result<Bu
             }
         }
     }
-    Ok((w, once_per_plane(&cs, e), carried_out))
+    Ok((once_per_plane(&cs, e), carried_out))
 }
 
 /// The kept pieces, where pieces of planes that are one as drawn lie over
@@ -184,7 +209,7 @@ pub(super) fn once_per_plane(cs: &[Cell], e: Vec<Vec<Poly>>) -> Vec<Piece> {
         Kind::Front => 0,
         Kind::Corner => 1,
         Kind::Gable => 2,
-        Kind::Wrap(_) => 3,
+        Kind::Wrap(_) | Kind::Pass => 3,
         Kind::Carry => 4,
     };
     let mut order: Vec<usize> = (0..cs.len()).collect();

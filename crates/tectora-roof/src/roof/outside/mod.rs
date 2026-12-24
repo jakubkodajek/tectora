@@ -16,8 +16,8 @@
 
 use super::{
     Face, Group, Line, LineKind, Part, Roof, RoofError, check, faces_of_plane, join_lines,
-    lying_on, one_as_drawn, one_in_space, one_plane_at_points, share_a_side, swept, without_seams,
-    without_stretch,
+    lying_on, one_as_drawn, one_in_space, one_plane_at_points, recess_closed, share_a_side, swept,
+    without_seams, without_stretch,
 };
 use crate::Refusal;
 use crate::geom::boxes::{apart, boxed};
@@ -33,24 +33,31 @@ use crate::predicates::{
 use crate::predicates::{BESIDE_EPS_SQ, BESIDE_EPS_X4, POINT_EPS_SQ, POINT_EPS_X4, POINT_EPS_X16};
 
 mod bands;
+mod bare;
 mod carry;
 mod cells;
 mod fixpoint;
 mod gables;
+mod laid;
 mod lines;
 mod over;
+mod passed;
 mod scope;
 
+pub(super) use bare::{named, whole};
 pub(super) use carry::pieces_of;
 pub(super) use scope::{closes_over_a_lower_roof, direct_scope, one_eave_height, out_of_scope};
 
 use bands::*;
+use bare::{Faced, front_left};
 use carry::*;
 use cells::*;
 use fixpoint::*;
 use gables::*;
+use laid::*;
 use lines::*;
 use over::*;
+use passed::*;
 use scope::*;
 
 /// One convex piece outside the walls: group, segment, slope, plane, plan.
@@ -102,13 +109,76 @@ impl Doubt {
 }
 
 /// The roof of an in-scope building from the definition; where the
-/// definition leaves it undecided ([`undecided_here`]), as `doubt` says.
+/// definition leaves it undecided ([`undecided_here`]), as `doubt` says. Where
+/// the planes that go on over the overhang of a wall whose own plane is no
+/// roof leave the roof in more than one outline, that overhang is left out.
 pub(super) fn roof_direct(
     groups: &[Group],
     lead: &[usize],
     doubt: Doubt,
 ) -> Result<Roof, RoofError> {
-    let (w, pieces, carried) = built(groups, lead, doubt)?;
+    match roof_with_strips(groups, lead, Strips::GoneOn, doubt) {
+        Err(RoofError::NotCovered(Refusal::NotOutline)) => {
+            roof_with_strips(groups, lead, Strips::LeftOut, doubt)
+        }
+        out => out,
+    }
+}
+
+/// Where the walls' roof `w` yields to a band carried over it: under such a
+/// band it stays where the band's eave is higher than its wall's (rule 1), and
+/// is cut away elsewhere.
+fn yielding(groups: &[Group], w: &Roof, carried: &[(Piece, f64)]) -> Result<Vec<Poly>, RoofError> {
+    let below = below_faces(groups, w)?;
+    let mut yields: Vec<Poly> = Vec::new();
+    for ((_, _, _, _, x), oe) in carried {
+        for (_, t, e, _) in &below {
+            crate::work::tick(t.len());
+            if *oe > e + DRAWN_EPS {
+                continue;
+            }
+            let y = common(x, t);
+            if area(&y) > POINT_EPS_SQ {
+                yields.push(y);
+            }
+        }
+    }
+    Ok(yields)
+}
+
+/// The faces of the walls' roof `w` less what `yields` to a band.
+fn under_bands(w: &Roof, yields: &[Poly]) -> Result<Vec<Part>, RoofError> {
+    let mut parts: Vec<Part> = Vec::new();
+    for f in &w.faces {
+        let Some(p) = Part::of(f, 0)? else { continue };
+        let bb = boxed(&p.plan);
+        if !yields
+            .iter()
+            .any(|y| !apart(&poly_bounds(std::slice::from_ref(y)), &bb, POINT_EPS))
+        {
+            parts.push(p);
+            continue;
+        }
+        let mut rest = triangles(&p.plan, |_| Tag::Inner)?;
+        for y in yields {
+            crate::work::tick(rest.len());
+            rest = rest.iter().flat_map(|r| cut_out(r, y)).collect();
+        }
+        rest.retain(|r| area(r) > POINT_EPS_SQ);
+        parts.extend(rest.iter().map(|r| p.cut(r)));
+    }
+    Ok(parts)
+}
+
+/// [`roof_direct`] with the overhangs of walls whose own plane is no roof as
+/// `strips` says.
+fn roof_with_strips(
+    groups: &[Group],
+    lead: &[usize],
+    strips: Strips,
+    doubt: Doubt,
+) -> Result<Roof, RoofError> {
+    let (w, pieces, carried) = built(groups, lead, strips, doubt)?;
     let label = |g: usize| {
         w.lead
             .get(groups[g].lead)
@@ -145,22 +215,7 @@ pub(super) fn roof_direct(
         Some(mut rings) if rings.len() == 1 => rings.swap_remove(0),
         _ => return Err(RoofError::NotCovered(Refusal::NotOutline)),
     };
-    // Under a carried band the walls' roof stays where the band's eave is
-    // higher than its wall's (rule 1), and is cut away elsewhere.
-    let below = below_faces(groups, &w)?;
-    let mut yields: Vec<Poly> = Vec::new();
-    for ((_, _, _, _, x), oe) in &carried {
-        for (_, t, e, _) in &below {
-            crate::work::tick(t.len());
-            if *oe > e + DRAWN_EPS {
-                continue;
-            }
-            let y = common(x, t);
-            if area(&y) > POINT_EPS_SQ {
-                yields.push(y);
-            }
-        }
-    }
+    let yields = yielding(groups, &w, &carried)?;
     let carried: Vec<Piece> = carried.into_iter().map(|(p, _)| p).collect();
     let twice = pieces.iter().map(|p| area(&p.4)).sum::<f64>()
         - apart_pieces.iter().map(area).sum::<f64>()
@@ -168,37 +223,7 @@ pub(super) fn roof_direct(
         - yields.iter().map(area).sum::<f64>();
     let n_carried = carried.len();
     let pieces: Vec<Piece> = pieces.into_iter().chain(carried).collect();
-    let mut parts: Vec<Part> = Vec::new();
-    for f in &w.faces {
-        let Some(p) = Part::of(f, 0)? else { continue };
-        let bb = boxed(&p.plan);
-        if !yields
-            .iter()
-            .any(|y| !apart(&poly_bounds(std::slice::from_ref(y)), &bb, POINT_EPS))
-        {
-            parts.push(p);
-            continue;
-        }
-        // The face less what yields to a band carried over it.
-        let mut rest = triangles(&p.plan, |_| Tag::Inner)?;
-        for y in &yields {
-            crate::work::tick(rest.len());
-            rest = rest.iter().flat_map(|r| cut_out(r, y)).collect();
-        }
-        for r in rest {
-            if area(&r) > POINT_EPS_SQ {
-                parts.push(Part {
-                    wall: p.wall,
-                    segment: p.segment,
-                    slope: p.slope,
-                    plane: p.plane,
-                    plan: r.iter().map(|(q, _)| *q).collect(),
-                    whole: None,
-                    layer: p.layer,
-                });
-            }
-        }
-    }
+    let mut parts = under_bands(&w, &yields)?;
     let first_outside = parts.len();
     for (g, seg, slope, plane, x) in &pieces {
         parts.push(Part {
@@ -220,7 +245,7 @@ pub(super) fn roof_direct(
         without_overhang: without_overhang(
             groups,
             &w,
-            &pieces.iter().map(|p| &p.4).collect::<Vec<_>>(),
+            &pieces.iter().map(|p| p.4.clone()).collect::<Vec<_>>(),
         ),
         ..Roof::default()
     };

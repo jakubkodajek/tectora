@@ -119,6 +119,7 @@ pub(crate) const ALIGNED_EPS: f64 = 1e-7;
 /// Two areas that differ by less than this part of the larger, or of one
 /// square metre, are one area: the checks of what faces cover (MODEL-014).
 pub const AREA_EPS: f64 = 1e-6;
+
 /// Two roofs whose lines of a kind differ in length by no more than this,
 /// metres, together, have the same lines of it (`MODEL-017`): far above the
 /// rounding of a hundred lines, far below the centimetre walls are drawn to.

@@ -2360,7 +2360,7 @@ fn own_core_on_roofs_outside_the_repository() {
         (
             "R2_0836",
             &["G", "OL", "T", "WS", "WV", "area"],
-            "as drawn: the plane of the higher south wall (eave 4.30, 0.8 out) is 1 cm above the bay's south plane (eave 3.80, 1.5 out from that wall's line). Its band goes on past the wall's end over the bay's roof as far as the plane stands behind it, 1 cm above that roof, which stays under it (MODEL-017): 126.9514 m2 against 126.2069. DACAD's point merge in height makes the two one plane and builds no band. Whether a band this low over a roof is built is open (OPEN-008)",
+            "as drawn: the plane of the higher south wall (eave 4.30, 0.8 out) is 1 cm above the bay's south plane (eave 3.80, 1.5 out from that wall's line). Its band goes on past the wall's end over the bay's roof as far as the plane stands behind it, 1 cm above that roof, which stays under it (MODEL-017): 126.5669 m2 against 126.2069. DACAD's point merge in height makes the two one plane and builds no band. Whether a band this low over a roof is built is open (OPEN-008)",
         ),
         (
             "R2_0909",

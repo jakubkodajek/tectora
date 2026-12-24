@@ -266,13 +266,14 @@ fn the_own_core_refuses_what_the_model_does_not_cover() {
     l.parts[0].edges[2].eave_height = 3.6;
     assert!(generate_project(&l).is_ok());
     // With its eave above the roof behind it the wall has no plane of its
-    // own for the overhang to belong to: the overhang is left out and the
-    // roof is the roof of the wall without it (MODEL-017). Before, this
-    // roof was refused.
+    // own: the east plane, which passes along it, goes on over its strip on
+    // `[6, 10.5] x [4, 4.5]`, 2.25 of plan at 30 degrees more than the roof
+    // of the wall without the overhang (MODEL-017).
     l.parts[0].edges[2].eave_height = 6.5;
     let with = area(&l);
     l.parts[0].edges[2].overhang = 0.0;
-    assert!((with - area(&l)).abs() <= TOL);
+    let more = 2.25 / 30f64.to_radians().cos();
+    assert!((with - area(&l) - more).abs() <= TOL);
 
     // A wall of no length that says which way it runs is a plane from a
     // point (MODEL-021); one that does not is no wall, and the model does
@@ -1412,7 +1413,7 @@ fn left_out(p: &tectora_core::Project) -> Vec<Vec<LeftOut>> {
 /// - The L `(0,0) (10,0) (10,4) (4,4) (4,10) (0,10)`, every wall a 30°
 ///   eave at 3 with overhang 0.5 but wall 2 (on `y = 4` from `(10,4)` to
 ///   `(4,4)`), whose eave is at 6.5
-///   (`an_overhang_whose_eave_is_above_the_roof_is_left_out`). Wall 2
+///   (`only_the_plane_that_passes_a_high_wall_roofs_its_overhang`). Wall 2
 ///   carries no plane, so the south plane runs on up to its wall line
 ///   `y = 4`, 4.5 from its eave line `y = -0.5`: it is
 ///   `3 + 4.5·tan 30° = 5.60` high there, below the eave at 6.5. The roof
@@ -1501,6 +1502,28 @@ fn a_wall_taken_without_its_overhang_is_named() {
     bay.parts[0].edges[3].overhang = 0.5;
     assert_eq!(left_out(&bay), vec![vec![]]);
 
+    // A bay 0.25 deep between walls with overhangs of 1, every eave at one
+    // height: 1/6 m² of the strip of each wall beside the bay has no roof
+    // (`a_wall_with_a_bare_piece_of_overhang_out_of_the_scope_is_named_in_every_pose`
+    // of the kernel). Both are named, edges 0 and 4, with their overhang.
+    let mut short = uniform(
+        &[
+            (0.0, 0.0),
+            (4.0, 0.0),
+            (4.0, -0.25),
+            (6.0, -0.25),
+            (6.0, 0.0),
+            (10.0, 0.0),
+            (10.0, 8.0),
+            (0.0, 8.0),
+        ],
+        45.0,
+        4.0,
+        1.0,
+    );
+    short.parts[0].edges[2].overhang = 0.25;
+    assert_eq!(left_out(&short), vec![vec![(vec![0, 4], 1.0, None, true)]]);
+
     // The L as the second of two buildings standing apart.
     let l = l_from(&[0, 1, 2, 3, 4, 5], 0.5);
     let mut two = uniform(
@@ -1525,6 +1548,52 @@ fn a_wall_taken_without_its_overhang_is_named() {
         height: 8.0,
     });
     assert_eq!(left_out(&chimney), one(vec![2]));
+}
+
+/// MODEL-024: a wall whose plane is missing under another roof is named with
+/// the code `under_another_roof`, not as a wall whose overhang has no roof. The
+/// house of the kernel's
+/// `a_wall_is_named_for_what_hangs_from_the_given_roof_in_every_pose`: the
+/// wing's east wall `x = 8.6` (edge 7, overhang 0.85) ends its overhang at 9.45
+/// under that of the bay's half-hip, which begins at 9.35, and the given roof
+/// has only the half-hip's over the `0.1 x 0.85` of plan both roof.
+#[test]
+fn a_wall_missing_under_another_roof_is_named_by_that_reason() {
+    let pts = [
+        (0.0, 0.0),
+        (15.15, 0.0),
+        (15.15, 9.05),
+        (14.1, 9.05),
+        (14.1, 10.7),
+        (9.35, 10.7),
+        (9.35, 9.05),
+        (8.6, 9.05),
+        (8.6, 17.35),
+        (2.85, 17.35),
+        (2.85, 9.05),
+        (0.0, 9.05),
+    ];
+    let mut p = uniform(&pts, 33.0, 4.45, 0.85);
+    let e = &mut p.parts[0].edges;
+    (e[7].pitch_deg, e[9].pitch_deg) = (23.0, 23.0);
+    for k in [1, 4, 8, 11] {
+        e[k].pitch_deg = 90.0;
+    }
+    e[4].half_hip = Some(tectora_core::model::HalfHip {
+        pitch_deg: 52.0,
+        height: 5.5,
+    });
+    let given = generate_project(&p).expect("the own core calculates the roof");
+    let named: Vec<_> = (given[0].warnings.iter())
+        .map(|w| serde_json::to_value(w).unwrap())
+        .collect();
+    let named_7 = serde_json::json!({
+        "kind": "overhang_left_out",
+        "value": 0.85,
+        "edges": [7],
+        "code": "under_another_roof",
+    });
+    assert_eq!(named, [named_7]);
 }
 
 /// The sloped area of a planar 3D polygon (Newell).

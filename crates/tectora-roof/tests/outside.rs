@@ -1855,8 +1855,9 @@ fn a_long_comb_from_the_definition_needs_about_the_sweeps_work() {
 /// stops as soon as it knows that: at a crossing in front of a gable, a band
 /// beside a valley or a piece left bare it takes fewer steps than the
 /// tentative roof built for tests, whose failure can then stand in for no
-/// reason. And one work meter runs over both constructions: the steps of
-/// `roof` are those of the definition and of the sweep together.
+/// reason. And one work meter runs over both constructions and over the
+/// check that the sweep's roof is whole: the steps of `roof` are those of
+/// the three together, and the check takes some of its own.
 #[test]
 fn an_undecided_roof_stops_the_definition_and_both_constructions_are_metered() {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -1892,11 +1893,17 @@ fn an_undecided_roof_stops_the_definition_and_both_constructions_are_metered() {
         let (held, direct) = steps(&|| roof_with(input, Path::Direct).is_ok());
         let (built, tentative) = steps(&|| roof_with(input, Path::Undecided).is_ok());
         let (_, sweep) = steps(&|| roof_with(input, Path::Sweep).is_ok());
-        let (_, both) = steps(&|| tectora_roof::roof(input).is_ok());
+        let (_, whole) = steps(&|| roof_with(input, Path::SweepWhole).is_ok());
+        let (_, all) = steps(&|| tectora_roof::roof(input).is_ok());
         assert!(!held && built, "{name}");
         assert!(direct < tentative, "{name}: {direct} of {tentative}");
         assert!(direct > 0 && sweep > 0, "{name}: {direct}, {sweep}");
-        assert_eq!(both, direct + sweep, "{name}");
+        // The sweep's roof with its check, asked alone, asks once more
+        // whether the roof is in the scope.
+        let (_, scope) = steps(&|| tectora_roof::testing::outside_out_of_scope(input).is_ok());
+        assert!(whole > sweep + scope, "{name}: {whole}, {sweep}, {scope}");
+        let check = whole - sweep - scope;
+        assert_eq!(all, direct + sweep + check, "{name}");
     }
 }
 
@@ -2351,6 +2358,303 @@ fn a_wrap_ending_square_with_a_step_or_an_uncarried_plane_is_left_to_the_sweep()
         [0.0, 6.0, 0.0, 0.0, 0.8, 4.0, 1.0],
     ]);
     held("2/23/5186", &b, NOT_CARRIED, None);
+}
+
+/// Mixed roof 2/21/3591, undecided by the definition, which the sweep builds
+/// short: the wall `(4,8)-(0,8)` has an overhang of 0.5, so its strip is
+/// `[0, 4] x [8, 8.5]`, and over `2 < x < 4` the sweep's roof ends at
+/// `y = 8.4`, the line of the wall `(7,8.4)-(4,8.4)`. `2 * 0.1 = 0.2` m² of
+/// declared overhang have no roof and no wall is named for it, so `roof`
+/// refuses it by name, in every pose (`MODEL-017`, the sweep's roof is given
+/// whole).
+#[test]
+fn a_roof_the_sweep_builds_short_of_a_declared_overhang_is_refused_by_name() {
+    let (t45, t60) = (1.0, 1.0 / 60f64.to_radians().tan());
+    let input = rows(&[
+        [0.0, 0.0, 8.0, 0.0, 0.5, 3.0, t45],
+        [8.0, 0.0, 8.0, 8.0, 0.8, 3.5, t45],
+        [8.0, 8.0, 7.0, 8.0, 0.0, 3.5, t45],
+        [7.0, 8.0, 7.0, 8.4, 0.5, 3.0, t45],
+        [7.0, 8.4, 4.0, 8.4, 0.0, 3.5, t45],
+        [4.0, 8.4, 4.0, 8.0, 2.5, 3.0, t60],
+        [4.0, 8.0, 0.0, 8.0, 0.5, 4.0, t60],
+        [0.0, 8.0, 0.0, 0.0, 2.5, 4.0, t45],
+    ]);
+    let sweep =
+        tectora_roof::testing::roof_with(&input, tectora_roof::testing::Path::Sweep).unwrap();
+    assert!(sweep.without_overhang.is_empty(), "no wall is named");
+    let ring: Vec<(f64, f64)> = sweep.outline.iter().map(|p| (p.x, p.y)).collect();
+    for x in [2.01, 3.0, 3.99] {
+        assert!(outside::inside(&ring, (x, 8.39)), "roof at {x}");
+        assert!(!outside::inside(&ring, (x, 8.41)), "no roof at {x}");
+    }
+    for (pose, ws) in poses(&input) {
+        match tectora_roof::roof(&ws) {
+            Err(tectora_roof::RoofError::NotCovered(s)) if s.text() == LEFT_BARE => {}
+            other => panic!("2/21/3591 {pose}: {:?}", other.map(|r| r.area())),
+        }
+    }
+}
+
+/// The house `[0, 10] x [0, 8]` with a bay `[4, 6] x [-0.25, 0]` on its
+/// south side and the walls `north`, `x0 y0 x1 y1 overhang eave
+/// run-per-rise`, from `(10, 8)` to `(0, 8)`; eaves at 4, but `east` on the
+/// east wall, 45 degrees, overhangs 1 and 0.25 on the bay's front.
+fn south_bay(east: f64, north: &[[f64; 7]]) -> Vec<tectora_roof::Wall> {
+    let mut r = vec![
+        [0.0, 0.0, 4.0, 0.0, 1.0, 4.0, 1.0],
+        [4.0, 0.0, 4.0, -0.25, 1.0, 4.0, 1.0],
+        [4.0, -0.25, 6.0, -0.25, 0.25, 4.0, 1.0],
+        [6.0, -0.25, 6.0, 0.0, 1.0, 4.0, 1.0],
+        [6.0, 0.0, 10.0, 0.0, 1.0, 4.0, 1.0],
+        [10.0, 0.0, 10.0, 8.0, 1.0, east, 1.0],
+    ];
+    r.extend_from_slice(north);
+    r.push([0.0, 8.0, 0.0, 0.0, 1.0, 4.0, 1.0]);
+    rows(&r)
+}
+
+/// The walls `r` names as taken without their overhang, all or in part.
+fn named_walls(r: &tectora_roof::Roof) -> Vec<usize> {
+    (0..r.lead.len())
+        .filter(|&k| r.without_overhang.contains(&r.lead[k]))
+        .collect()
+}
+
+/// `MODEL-024`: out of the scope of the definition a wall is named where a
+/// piece of its declared overhang has no roof, one case for every reason
+/// such houses are out of it.
+///
+/// All of them have the bay of [`south_bay`]. All walls move out together
+/// (`MODEL-002`): the south walls reach the bay's front when `t` comes to
+/// `0.25 + 0.25·t`, at `t = 1/3`, and there the bay's sides, moved out by 1/3,
+/// end. So the eave outline runs along `y = -1` to `x = 4 - 1/3`, back to
+/// the front's eave line `y = -0.5` and along that to `x = 6 + 1/3`. The
+/// strip of the wall `(0,0)-(4,0)` is `[0, 4] x [-1, 0]`: `[11/3, 4] x [-1,
+/// -0.5]`, 1/6 m², has no roof; that of `(6,0)-(10,0)` is short of its
+/// mirror image. The strips of the bay's sides, `[3, 4]` and `[6, 7]` by
+/// `[-0.25, 0]`, and of its front, `[4, 6] x [-0.5, -0.25]`, are roofed. So
+/// the walls 0 and 4 are named and no other: the north side is roofed whole
+/// in each case, the closed recess up to the eave line `y = 9`.
+#[test]
+fn a_wall_with_a_bare_piece_of_overhang_out_of_the_scope_is_named_in_every_pose() {
+    let t60 = 1.0 / 60f64.to_radians().tan();
+    let plain = [[10.0, 8.0, 0.0, 8.0, 1.0, 4.0, 1.0]];
+    // A recess `[4, 5] x [7, 8]` that the overhangs of its sides close, not
+    // filled (`MODEL-002`): the walls beside its mouth have different
+    // overhangs and are not one wall.
+    let closed = [
+        [10.0, 8.0, 5.0, 8.0, 0.9, 4.0, 1.0],
+        [5.0, 8.0, 5.0, 7.0, 1.0, 4.0, 1.0],
+        [5.0, 7.0, 4.0, 7.0, 1.0, 4.0, 1.0],
+        [4.0, 7.0, 4.0, 8.0, 1.0, 4.0, 1.0],
+        [4.0, 8.0, 0.0, 8.0, 1.0, 4.0, 1.0],
+    ];
+    // A bay `[4, 6] x [8, 9]` with sides of overhang `o` and slope `s`
+    // beside walls of overhang `n`.
+    let bay = |n: f64, o: f64, s: f64| {
+        [
+            [10.0, 8.0, 6.0, 8.0, n, 4.0, 1.0],
+            [6.0, 8.0, 6.0, 9.0, o, 4.0, s],
+            [6.0, 9.0, 4.0, 9.0, n, 4.0, 1.0],
+            [4.0, 9.0, 4.0, 8.0, o, 4.0, s],
+            [4.0, 8.0, 0.0, 8.0, n, 4.0, 1.0],
+        ]
+    };
+    let cases = [
+        ("one eave height", south_bay(4.0, &plain)),
+        ("overhang closes or touches", south_bay(4.5, &closed)),
+        (
+            "inside corner or joint with eaves level, planes apart",
+            south_bay(4.5, &bay(1.0, 0.5, 1.0)),
+        ),
+        (
+            "inside corner or joint with pitches apart",
+            south_bay(4.5, &bay(0.0, 0.0, t60)),
+        ),
+    ];
+    for (reason, input) in &cases {
+        let why = tectora_roof::testing::outside_out_of_scope(input).unwrap();
+        assert_eq!(why, Some(*reason));
+        for (pose, ws) in poses(input) {
+            let r = tectora_roof::roof(&ws).unwrap_or_else(|e| panic!("{reason} {pose}: {e:?}"));
+            let n = ws.len();
+            let length = |k: usize| (ws[k % n].b - ws[k % n].a).len();
+            let is_side = |k: usize| (length(k) - 0.25).abs() < 1e-9;
+            let named = named_walls(&r);
+            // The south walls are named: beside the bay's sides, 4 long.
+            let south =
+                |k: usize| (length(k) - 4.0).abs() < 1e-9 && (is_side(k + 1) || is_side(k + n - 1));
+            assert!(
+                named.len() == 2 && named.iter().all(|&k| south(k)),
+                "{reason} {pose}: {named:?}"
+            );
+        }
+        let r = tectora_roof::roof(input).unwrap();
+        assert_eq!(named_walls(&r), [0, 4], "{reason}");
+        let ring: Vec<(f64, f64)> = r.outline.iter().map(|p| (p.x, p.y)).collect();
+        for (x, y, roofed) in [
+            (3.65, -0.99, true),
+            (3.68, -0.99, false),
+            (3.99, -0.51, false),
+            (3.99, -0.49, true),
+            (6.32, -0.99, false),
+            (6.35, -0.99, true),
+        ] {
+            assert_eq!(
+                outside::inside(&ring, (x, y)),
+                roofed,
+                "{reason} ({x}, {y})"
+            );
+        }
+    }
+}
+
+/// The house with that bay and the recess `[4, 5] x [7, 8]` between two walls of
+/// one overhang: the overhangs of its sides close the recess, which is filled
+/// (`MODEL-002`), and the definition builds the roof (`MODEL-017`). It roofs
+/// the strips `[0, 4] x [-1, 0]` and `[6, 10] x [-1, 0]` whole, so no wall is
+/// named. The plan is `[-1, 11] x [-1, 9]`, 120 m², less `[4, 6] x [-1, -0.5]`
+/// in front of the bay's eave line: 119 m² at 45 degrees. (The sweep ends the
+/// strips at `11/3` and `19/3` and is short of 1/3 m² of plan.)
+#[test]
+fn a_filled_recess_leaves_no_piece_of_overhang_bare_beside_a_bay() {
+    let north = [
+        [10.0, 8.0, 5.0, 8.0, 1.0, 4.0, 1.0],
+        [5.0, 8.0, 5.0, 7.0, 1.0, 4.0, 1.0],
+        [5.0, 7.0, 4.0, 7.0, 1.0, 4.0, 1.0],
+        [4.0, 7.0, 4.0, 8.0, 1.0, 4.0, 1.0],
+        [4.0, 8.0, 0.0, 8.0, 1.0, 4.0, 1.0],
+    ];
+    let area = 119.0 * 2f64.sqrt();
+    built_in_every_pose("filled recess", &south_bay(4.5, &north), area, 0.0, &[]);
+}
+
+/// Round an outside corner wider than a right angle the eave line of the
+/// neighbour with the smaller overhang cuts the end off a strip: the eave
+/// outline ends there (`MODEL-002`), so the overhang is whole and its wall is
+/// not named (`MODEL-024`). The plan `(0, 0) (8, 0) (8, 4) (4, 8) (0, 8)` at 45
+/// degrees, all eaves level, overhangs 1 but for the slanted wall without one:
+/// its line `x + y = 12` cuts `[8, 9] x [3, 4]`, half of it, off the strip of
+/// the wall before it, and as much off that of the wall after it.
+#[test]
+fn an_overhang_that_ends_on_a_neighbours_level_eave_line_is_whole() {
+    let input = eaves_but(
+        &[(0.0, 0.0), (8.0, 0.0), (8.0, 4.0), (4.0, 8.0), (0.0, 8.0)],
+        (45.0, 3.0, 1.0),
+        &[(2, 3.0, 0.0)],
+    );
+    assert_eq!(
+        tectora_roof::testing::outside_out_of_scope(&input),
+        Ok(Some("one eave height"))
+    );
+    // The outline is `[-1, 9] x [-1, 9]` less the triangle beyond the line, of
+    // legs 9 + 9 - 12 = 6.
+    let area = (100.0 - 18.0) * 2f64.sqrt();
+    built_in_every_pose("wide corner", &input, area, 0.0, &[]);
+}
+
+/// The back of a recess that the overhangs of its sides close (`MODEL-002`):
+/// it has no eave and no plane by that rule, so it is not missed.
+fn closed_back(ws: &[tectora_roof::Wall], i: usize) -> bool {
+    let n = ws.len();
+    let (p, q) = (&ws[(i + n - 1) % n], &ws[(i + 1) % n]);
+    let u = |w: &tectora_roof::Wall| (w.b - w.a).unit().unwrap();
+    let (a, b, c) = (u(p), u(&ws[i]), u(q));
+    a.cross(b) < -1e-9
+        && b.cross(c) < -1e-9
+        && (a + c).len() < 1e-9
+        && (ws[i].b - ws[i].a).len() <= p.overhang + q.overhang + 1e-6
+}
+
+/// Whether the declared overhang of wall `i` has a place without roof, no
+/// face of `r` over it nor within `DRAWN_EPS` along and across the wall: on
+/// a lattice of about 6 cm, skewed so that no side of a face runs along it.
+fn has_bare_place(ws: &[tectora_roof::Wall], r: &tectora_roof::Roof, i: usize) -> bool {
+    let w = &ws[i];
+    let (len, u) = ((w.b - w.a).len(), (w.b - w.a).unit().unwrap());
+    let out = tectora_roof::V2::new(u.y, -u.x);
+    let faces: Vec<Vec<(f64, f64)>> = r
+        .faces
+        .iter()
+        .map(|f| f.polygon.iter().map(|p| (p[0], p[1])).collect())
+        .collect();
+    let eps = outside::DRAWN_EPS;
+    let bare = |s: f64, d: f64| {
+        let q = w.a + u * s + out * d;
+        !faces.iter().any(|f| outside::inside(f, (q.x, q.y)))
+    };
+    let (ns, nd) = ((len / 0.06).ceil(), (w.overhang / 0.06).ceil());
+    (0..ns as usize * nd as usize).any(|k| {
+        let (a, b) = ((k / nd as usize) as f64, (k % nd as usize) as f64);
+        let s = (a + 0.5 + 0.3 * ((b * 0.37).fract() - 0.5)) * len / ns;
+        let d = (b + 0.5 + 0.3 * ((a * 0.41).fract() - 0.5)) * w.overhang / nd;
+        let inside = s > eps && s < len - eps && d > eps && d < w.overhang - eps;
+        inside
+            && bare(s, d)
+            && [(eps, 0.0), (-eps, 0.0), (0.0, eps), (0.0, -eps)]
+                .iter()
+                .all(|&(x, y)| bare(s + x, d + y))
+    })
+}
+
+/// `MODEL-024` as a property: every roof that is built covers each declared
+/// overhang, but for what is narrower than `DRAWN_EPS` and the back of a
+/// closed recess, or names the wall. Houses with a bay or a recess on every
+/// other side, eaves at two heights and overhangs from 0 to 1.5; in the
+/// scope of the definition and out of it.
+#[test]
+fn every_built_roof_covers_each_declared_overhang_or_names_the_wall() {
+    let mut rng = Rng(20261223);
+    let (mut whole, mut named, mut refused, mut inside) = (0, 0, 0, 0);
+    for case in 0..1500 {
+        let (w, d) = (rng.pick(&[8.0, 10.0]), rng.pick(&[6.0, 8.0]));
+        let mut pts = Vec::new();
+        for (x, y, ux, uy) in [(0.0, 0.0, 1.0, 0.0), (w, d, -1.0, 0.0)] {
+            let at = |t: f64, o: f64| (x + ux * t + uy * o, y + uy * t - ux * o);
+            pts.push(at(0.0, 0.0));
+            if rng.unit() < 0.8 {
+                let (t, b) = (rng.pick(&[1.0, 2.0]), rng.pick(&[1.0, 2.0, 3.0]));
+                let o = rng.pick(&[0.25, 0.5, 1.0, 1.5, -0.5, -1.0]);
+                pts.extend([at(t, 0.0), at(t, o), at(t + b, o), at(t + b, 0.0)]);
+            }
+            pts.push(at(w, 0.0));
+        }
+        let defs: Vec<(Profile, f64)> = pts
+            .iter()
+            .map(|_| {
+                let o = rng.pick(&[0.0, 0.25, 0.5, 0.8, 1.0, 1.5]);
+                let z = rng.pick(&[3.0, 3.0, 3.6]);
+                (eave(45.0, z), o)
+            })
+            .collect();
+        let ws = walls(&pts, &defs);
+        let Ok(r) = tectora_roof::roof(&ws) else {
+            refused += 1;
+            continue;
+        };
+        if tectora_roof::testing::outside_out_of_scope(&ws) == Ok(None) {
+            inside += 1;
+        }
+        match r.without_overhang.is_empty() {
+            true => whole += 1,
+            false => named += 1,
+        }
+        for i in 0..ws.len() {
+            let silent = ws[i].overhang > 0.0
+                && !r.without_overhang.contains(&r.lead[i])
+                && !closed_back(&ws, i);
+            assert!(
+                !(silent && has_bare_place(&ws, &r, i)),
+                "house {case}: wall {i} is short without a word: {ws:?}"
+            );
+        }
+    }
+    // The property is not empty on any side.
+    assert!(
+        whole > 300 && named > 100 && inside > 100 && refused < 750,
+        "{whole} whole, {named} named, {inside} in scope, {refused} refused"
+    );
 }
 
 /// Walls round `pts` at 45 degrees with overhangs `over` and eaves `eave`.
@@ -3748,6 +4052,1101 @@ fn a_band_and_the_plane_beside_it_go_on_wherever_the_foot_of_their_hip_stands() 
     }
 }
 
+/// 2/21/5432 above with the wall `(10,0)-(10,1)` so high that its own plane
+/// is no roof (`MODEL-017`, an overhang whose own plane is no roof; Fable
+/// decision 2026-12-22, OPEN-008): from an eave of `6 - yn = 5.091276` its
+/// plane is nowhere the lowest over its strip. Behind the wall stand the
+/// house's south plane `A` (60 degrees) up to `yn = (2.5 - 0.01·t)/(1 + t)` and
+/// the wing's north plane `N` (45) from there to the ridge `r = (2.5 + t)/(1 +
+/// t)`, 0.549038 past the wall's end. Both pass along it, so both go on over its
+/// overhang, 0.5 wide, `N` past the end over the wing's south plane: plan
+/// twice `(r - 1)/2 = 0.274519`.
+///
+/// Area, with the constant `c` of the test above: the strip past the end is
+/// `N`'s, `√2·(r - 1)/2`, and in front of the wall `N` has `0.5·(1 - yn)` that
+/// the wall's own plane had: `c + √2·(r - 1)/2 - (2 - √2)·(1 - yn)/2 =
+/// 116.631665`, the limit of the roof as the eave comes up to 5.091276, and the
+/// same at every eave above. Until then the strip was left out (115.260171) and
+/// above an eave of 5.25 the part past the end (116.270171). Neither plane ends in the
+/// air.
+#[test]
+fn the_planes_that_pass_along_a_wall_above_the_roof_go_on_over_its_overhang() {
+    use tectora_roof::LineKind::*;
+    let pts = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 1.0),
+        (13.0, 1.0),
+        (13.0, 3.0),
+        (10.0, 3.0),
+        (10.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let (t, r2) = (3f64.sqrt(), 2f64.sqrt());
+    let ridge = (2.5 + t) / (1.0 + t);
+    let yn = (2.5 - 0.01 * t) / (1.0 + t);
+    // The constant, from the roof at an eave of 4 (as `figures` above).
+    let v = 0.5 / t;
+    let uc = ridge - 1.0 - v;
+    let n = t / 2.0 * (0.5 - uc).powi(2);
+    let inside = (2.0 - 0.5 * t - yn).powi(2) / (2.0 * t);
+    let c = 116.730868 - 2.0 * (0.240625 - n) - r2 * n - (2.0 - r2) * inside;
+    let area = c + r2 * (ridge - 1.0) / 2.0 - (2.0 - r2) * (1.0 - yn) / 2.0;
+    assert!((area - 116.631665).abs() < 2e-6, "{area}");
+    for e in [5.095, 5.2, 6.0, 9.0] {
+        let defs = [
+            (eave(60.0, 3.5), 0.01),
+            (eave(60.0, e), 0.5),
+            (eave(60.0, 3.5), 0.0),
+            (eave(45.0, 4.0), 0.3),
+            (eave(45.0, 3.0), 0.0),
+            (eave(45.0, 3.5), 0.0),
+            (eave(45.0, 4.0), 0.0),
+            (eave(60.0, 3.0), 0.5),
+        ];
+        for (pose, w, _) in eight_poses(&walls(&pts, &defs)) {
+            let r = tectora_roof::roof(&w).unwrap_or_else(|x| panic!("{e} {pose}: {x:?}"));
+            assert!((r.area() - area).abs() < 3e-6, "{e} {pose}: {}", r.area());
+            let twice = r.under_overhangs;
+            assert!(
+                (twice - (ridge - 1.0) / 2.0).abs() < 1e-6,
+                "{e} {pose}: twice {twice}"
+            );
+            assert_eq!(r.length(ShedTop), 0.0, "{e} {pose}: a plane in the air");
+            let wv = r.length(WallValley);
+            let want = 2.0 * (ridge - 1.0) + 0.5 * r2;
+            assert!((wv - want).abs() < 1e-6, "{e} {pose}: wall valley {wv}");
+            assert!(r.without_overhang.is_empty(), "{e} {pose}");
+        }
+    }
+}
+
+/// The L of `only_the_plane_that_passes_a_high_wall_roofs_its_overhang`
+/// (overhangs.rs, where its figures are derived) in every pose, by the
+/// definition: only the plane that passes along the high wall goes on over
+/// its strip, in front of its own stretch of it.
+#[test]
+fn a_plane_that_rises_to_a_wall_above_the_roof_ends_on_it_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 4.0),
+        (4.0, 4.0),
+        (4.0, 10.0),
+        (0.0, 10.0),
+    ];
+    let t = 30f64.to_radians().tan();
+    let sloped = (1.0 + t * t).sqrt();
+    let want = [
+        ("Eave", 38.5),
+        ("Hip", 14.0 * (2.0 + t * t).sqrt()),
+        ("Ridge", 4.0),
+        ("ShedTop", 2.5),
+        ("VergeLeft", 2.0 * sloped),
+        ("VergeRight", 4.5 * sloped),
+        ("WallValley", 2.5 * sloped),
+    ];
+    for high in [6.5, 8.0] {
+        let mut defs = vec![(eave(30.0, 3.0), 0.5); 6];
+        defs[2].0 = eave(30.0, high);
+        let input = walls(&pts, &defs);
+        for path in [None, Some(tectora_roof::testing::Path::Direct)] {
+            gives_in_every_pose(
+                "L with a high inner wall",
+                &input,
+                path,
+                84.25 * sloped,
+                0.0,
+                &want,
+            );
+        }
+    }
+}
+
+/// The house `12.65 x 8` of eaves with a bay east (34 degrees, eaves 3,
+/// overhangs 0.4, the bay's south wall 0.6) whose east wall south of the bay,
+/// `(11.85,0)-(11.85,3)`, has its eave at 6 (`MODEL-017`, an overhang whose own
+/// plane is no roof).
+fn bay_beside_a_high_wall() -> Vec<tectora_roof::Wall> {
+    let pts = [
+        (0.0, 0.0),
+        (11.85, 0.0),
+        (11.85, 3.0),
+        (12.9, 3.0),
+        (12.9, 4.3),
+        (11.85, 4.3),
+        (11.85, 7.2),
+        (0.0, 7.2),
+    ];
+    let mut defs = vec![(eave(34.0, 3.0), 0.4); 8];
+    defs[1].0 = eave(34.0, 6.0);
+    defs[2].1 = 0.6;
+    walls(&pts, &defs)
+}
+
+/// Behind the high wall of `bay_beside_a_high_wall` stand the house's south
+/// plane `3 + (y + 0.4)·t` and, from `y = 2.15`, the bay's north plane `N = 3 +
+/// (4.7 - y)·t`, which runs into the house to its valley with the plane of the
+/// wall north of the bay. Both pass along the wall, so both go on over its
+/// strip `[11.85, 12.25]`, and `N` past its end over the bay, whose own south
+/// plane `S = 3 + (y - 2.4)·t` lies under it up to `y = 3.55`. From there `N` is
+/// the roof on both sides of the wall line and nothing is carried out from it
+/// (decided 2026-12-23, math review own-core-82, MATH-002): it does not hang
+/// over the bay's east plane `E = 3 + (13.3 - x)·t` past their hip, over the
+/// triangle `(12.15, 3.55) (12.25, 3.55) (12.25, 3.65)`, `0.1²/2 = 0.005`.
+///
+/// Plan once `12.65·8 + 1.05·2.3 = 103.615`, twice `0.4·1.15 = 0.46`. Eaves
+/// `8 + 2·12.65 + 2.9 + 1.05 + 2.3 + 1.45` and the band's level end over that
+/// triangle 0.1, 41.1; ridges 4.65 and 2.55; hips `3·4 + 1.45 + 2·1.15 = 15.75`
+/// and the valley 2.55, each `√(2 + t²)`; the verges of the south plane 2.55
+/// and of `N` 1.4, and `S`'s
+/// wall valley on the house 1.15, each by `1/cos 34°`.
+#[test]
+fn a_band_whose_plane_runs_across_its_wall_line_is_whole_in_every_pose() {
+    let t = 34f64.to_radians().tan();
+    let sloped = (1.0 + t * t).sqrt();
+    let hip = (2.0 + t * t).sqrt();
+    gives_in_every_pose(
+        "bay beside a high wall",
+        &bay_beside_a_high_wall(),
+        None,
+        104.075 * sloped,
+        0.46,
+        &[
+            ("Eave", 41.1),
+            ("Hip", 15.75 * hip),
+            ("Ridge", 7.2),
+            ("Valley", 2.55 * hip),
+            ("VergeLeft", 1.4 * sloped),
+            ("VergeRight", 2.55 * sloped),
+            ("WallValley", 1.15 * sloped),
+        ],
+    );
+}
+
+/// Walls of eaves at one pitch, eave height and overhang but for the walls
+/// `other`: (wall, eave height, overhang).
+fn eaves_but(
+    pts: &[(f64, f64)],
+    (pitch, z, over): (f64, f64, f64),
+    other: &[(usize, f64, f64)],
+) -> Vec<tectora_roof::Wall> {
+    let mut defs = vec![(eave(pitch, z), over); pts.len()];
+    for &(i, z, over) in other {
+        defs[i] = (eave(pitch, z), over);
+    }
+    walls(pts, &defs)
+}
+
+/// Asserts that `roof()` gives `input` in every pose with the `area`, `twice`
+/// of it roofed twice, and the walls `named` as left without their overhang.
+fn built_in_every_pose(
+    name: &str,
+    input: &[tectora_roof::Wall],
+    area: f64,
+    twice: f64,
+    named: &[usize],
+) {
+    let height = |w: &tectora_roof::Wall| w.profile.first_knot().unwrap();
+    let who = |ws: &[tectora_roof::Wall], of: &[usize]| {
+        let mut out: Vec<(i64, i64)> = of
+            .iter()
+            .map(|&k| ((ws[k].b - ws[k].a).len(), height(&ws[k])))
+            .map(|(l, z)| ((l * 1e6).round() as i64, (z * 1e6).round() as i64))
+            .collect();
+        out.sort_unstable();
+        out
+    };
+    for (pose, w, _) in eight_poses(input) {
+        let r = tectora_roof::roof(&w).unwrap_or_else(|e| panic!("{name} {pose}: {e:?}"));
+        assert!(
+            (r.area() - area).abs() <= 1e-6 && (r.under_overhangs - twice).abs() <= 1e-6,
+            "{name} {pose}: area {:.6}, twice {:.6}, by hand {area:.6} and {twice:.6}",
+            r.area(),
+            r.under_overhangs
+        );
+        let got = who(&w, &named_walls(&r));
+        assert_eq!(got, who(input, named), "{name} {pose}");
+    }
+}
+
+/// h/2026/2659 with the wall 7, `(0, 5.45)-(-0.3, 5.45)`, at an eave of 6.85.
+fn wall_whose_plane_is_a_face_elsewhere() -> Vec<tectora_roof::Wall> {
+    let pts = [
+        (0.0, 0.0),
+        (17.65, 0.0),
+        (17.65, 6.05),
+        (6.3, 6.05),
+        (6.3, 9.25),
+        (0.0, 9.25),
+        (0.0, 6.05),
+        (0.0, 5.45),
+        (-0.3, 5.45),
+        (-0.3, 2.4),
+        (0.0, 2.4),
+    ];
+    let mut input = eaves_but(
+        &pts,
+        (49.0, 3.85, 0.8),
+        &[(3, 2.55, 0.8), (5, 2.55, 0.8), (7, 6.85, 0.8)],
+    );
+    input[4].profile = eave(63.0, 4.9);
+    input[4].overhang = 0.2;
+    input[4].eave_wall = false;
+    input
+}
+
+/// A short wall whose plane no wall line carries, and which is a face of the
+/// roof 1.5 m away all the same (`MODEL-017`; math review own-core-82,
+/// MATH-001): its overhang is an ordinary one, and the roof is built.
+///
+/// `t = tan 49°`. The house `19.25 x 7.65`, the wing north of it `7.9 x 2.6`
+/// and the bay's overhang `0.3 x 4.65` are 169.1975 of plan. Of it lies under
+/// the wing's half-hip (63 degrees, 4.9 on its eave line, the ridge at `2.55 +
+/// 3.95t`) the triangle `h² / (t · tan 63°)`, `h = 3.95t - 2.35`.
+///
+/// Twice: the plane of the bay's west wall ends on that of the wing's east
+/// wall at `x = a = 3.15 - 0.65/t`. It and the plane of the high wall lie over
+/// the wing's west plane on `[-0.8, a] x [6.05, 6.25]`, and over the house's
+/// west plane on `[-0.3, a] x [5.45, 6.05]` but for the triangle beyond the
+/// valley from `(a, b)`, `b = 5.45 + 3/t - a`, `(6.05 - b)² / 2`. The house's
+/// north plane lies over the wing's east plane up to its eave line, 0.8 wide
+/// and `0.8 + 1.3/t` and `1.3/t` long.
+#[test]
+fn a_wall_whose_plane_is_a_face_elsewhere_keeps_its_overhang() {
+    let t = 49f64.to_radians().tan();
+    let u = 63f64.to_radians().tan();
+    let h = 3.95 * t - 2.35;
+    let tip = h * h / (t * u);
+    let a = 3.15 - 0.65 / t;
+    let b = 5.45 + 3.0 / t - a;
+    let twice =
+        (a + 0.8) * 0.2 + (a + 0.3) * 0.6 - 0.5 * (6.05 - b).powi(2) + 0.8 * (0.4 + 1.3 / t);
+    let area = (169.1975 - tip + twice) * (1.0 + t * t).sqrt() + tip * (1.0 + u * u).sqrt();
+    let input = wall_whose_plane_is_a_face_elsewhere();
+    built_in_every_pose("plane elsewhere", &input, area, twice, &[]);
+}
+
+/// Where the planes that pass along a high wall cannot go on over its strip
+/// without parting the eave outline, the strip is left out whole and the wall
+/// named; the roof is built (`MODEL-017`; math review own-core-82, MATH-001).
+/// Both plates are 45 degrees, `6 - overhang` at the eaves, but for the one
+/// high wall 4.
+///
+/// 0/1/857, wall 4 `(9.5, 8)-(9.5, 10)` with overhang 0.3 and eave 11.7: the
+/// house 80, the bay 2, the strips of the step `0.25 x 1.5`, of the bay's
+/// north side `1 x 1.5` and of its west side `0.01 x 3.5`; nothing twice.
+///
+/// 4/1/476, wall 4 `(6, 1)-(7.5, 1)` with overhang 1.5 and eave 10.5: the
+/// house 36, the strips `3 x 0.5` and `0.25 x 0.5` beside it, the bay with
+/// its overhangs `1.9 x 2` and the strip north of the bay `0.5 x 3`, 42.925;
+/// that strip's plane, 0.5 below the bay's, runs on under the bay's overhang
+/// to their valley `y = x - 4.5`, which over `x` 6 to 6.5 is `0.5·7.5 -
+/// (6.5² - 6²)/2 = 0.625` to `y = 3`.
+#[test]
+fn a_passed_wall_whose_strip_would_part_the_outline_is_left_out_whole() {
+    let r2 = 2f64.sqrt();
+    let raised = |pts: &[(f64, f64)], over: &[f64], z: f64| {
+        let mut defs = plate(over);
+        defs[4].0 = eave(45.0, z);
+        walls(pts, &defs)
+    };
+    let a = raised(
+        &[
+            (0.0, 0.0),
+            (10.0, 0.0),
+            (10.0, 8.0),
+            (9.75, 8.0),
+            (9.5, 8.0),
+            (9.5, 10.0),
+            (8.5, 10.0),
+            (8.5, 8.0),
+            (0.0, 8.0),
+        ],
+        &[0.0, 0.0, 1.5, 0.0, 0.3, 1.5, 0.01, 0.0, 0.0],
+        11.7,
+    );
+    built_in_every_pose("0/1/857", &a, 83.91 * r2, 0.0, &[4]);
+    let b = raised(
+        &[
+            (0.0, 0.0),
+            (2.0, 0.0),
+            (6.0, 0.0),
+            (6.0, 0.5),
+            (6.0, 1.0),
+            (7.5, 1.0),
+            (7.5, 1.5),
+            (6.0, 1.5),
+            (6.0, 6.0),
+            (0.0, 6.0),
+        ],
+        &[0.0, 0.0, 3.0, 0.25, 1.5, 0.4, 1.5, 0.5, 0.0, 0.0],
+        10.5,
+    );
+    built_in_every_pose("4/1/476", &b, 43.55 * r2, 0.625, &[4]);
+}
+
+/// Where the rule for a wall above the roof starts if a plane rises to it
+/// (`MODEL-017`; math review own-core-82, GAP-MATH-001): at the eave height at
+/// which the wall's top passes the highest plane on its line. On the L of
+/// `only_the_plane_that_passes_a_high_wall_roofs_its_overhang` the wall `y =
+/// 4` stands `0.5t` above its eave and the south plane is `3 + 4.5t` on it, so
+/// the rule starts at an eave of `3 + 4t = 5.3094`.
+///
+/// Below it the wall's own plane is roof next to the line and the whole strip
+/// `[4, 10.5] x [4, 4.5]` is roofed: 3 of plan east of the wing's eave line
+/// `x = 4.5` beside the 82, and the west plane past the wall's end over the
+/// wing's east plane, `[2, 4.5] x [4, 4.5]`, 1.25 twice. Above it the south
+/// plane ends on the wall: 84.25 of plan. The step, `2/cos 30° = 2.309401`,
+/// comes from the decision that a plane that rises to a wall ends on it.
+#[test]
+fn a_wall_is_above_the_roof_from_where_its_top_passes_the_planes_on_its_line() {
+    let t = 30f64.to_radians().tan();
+    let sloped = (1.0 + t * t).sqrt();
+    let start = 3.0 + 4.0 * t;
+    let pts = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 4.0),
+        (4.0, 4.0),
+        (4.0, 10.0),
+        (0.0, 10.0),
+    ];
+    let l = |z: f64| eaves_but(&pts, (30.0, 3.0, 0.5), &[(2, z, 0.5)]);
+    for z in [5.3, start - 0.006] {
+        built_in_every_pose("L below", &l(z), 86.25 * sloped, 1.25, &[]);
+    }
+    for z in [start + 0.001, 5.31, 5.8, 5.95] {
+        built_in_every_pose("L above", &l(z), 84.25 * sloped, 0.0, &[2]);
+    }
+}
+
+/// A wall above the roof takes no place from the plane round its corner
+/// (`MODEL-017`). The same L with the wall `y = 4` at an eave of 3.9 and an
+/// overhang of 3, the east wall's 2. The wall's top `3.9 + 3t = 5.632` is above
+/// the south plane there, `3 + 4.5t = 5.598`, which ends on it; the east plane
+/// `3 + (12 - x)·t` passes along it from their hip at `x = 7.5` and goes on over
+/// `[7.5, 12] x [4, 7]`, 13.5, round the corner too. There the wall's own plane
+/// `3.9 + (7 - y)·t` would be the lower one next to `(10, 7)`, 3.9 against 4.155,
+/// but it is no roof. Plan `12.5 x 4.5 + 5 x 6.5 + 13.5 = 102.25`.
+#[test]
+fn a_wall_above_the_roof_takes_nothing_from_the_plane_round_its_corner() {
+    let t = 30f64.to_radians().tan();
+    let pts = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 4.0),
+        (4.0, 4.0),
+        (4.0, 10.0),
+        (0.0, 10.0),
+    ];
+    let input = eaves_but(&pts, (30.0, 3.0, 0.5), &[(1, 3.0, 2.0), (2, 3.9, 3.0)]);
+    let area = 102.25 * (1.0 + t * t).sqrt();
+    built_in_every_pose("corner of a high wall", &input, area, 0.0, &[2]);
+}
+
+/// h/2026/13945: the back of the notch `[0, 0.65] x [2.4, 5.45]` in the west
+/// side is a high wall, every other eave 3.5 at 15 degrees, overhangs 0.9 but
+/// the notch's south side without one.
+fn notch_with_a_high_back() -> Vec<tectora_roof::Wall> {
+    let pts = [
+        (0.0, 0.0),
+        (11.85, 0.0),
+        (11.85, 0.45),
+        (19.0, 0.45),
+        (19.0, 8.7),
+        (6.05, 8.7),
+        (6.05, 6.15),
+        (0.0, 6.15),
+        (0.0, 5.45),
+        (0.65, 5.45),
+        (0.65, 2.4),
+        (0.0, 2.4),
+    ];
+    let mut input = eaves_but(&pts, (15.0, 3.5, 0.9), &[(9, 6.5, 0.9), (10, 3.5, 0.0)]);
+    input[3].profile = gable();
+    input[3].eave_wall = false;
+    input
+}
+
+/// h/2026/1533: the back of the notch `[14.9, 15.6] x [5.1, 6.65]` in the
+/// east side of a bay is a high wall with an overhang of 1.2; 17 degrees, every
+/// other eave 3.35 and overhang 0.75, a gable west with 0.4.
+fn notch_in_a_bay_with_a_high_back() -> Vec<tectora_roof::Wall> {
+    let pts = [
+        (0.0, 0.0),
+        (12.9, 0.0),
+        (12.9, 3.2),
+        (15.6, 3.2),
+        (15.6, 5.1),
+        (14.9, 5.1),
+        (14.9, 6.65),
+        (15.6, 6.65),
+        (15.6, 7.2),
+        (12.9, 7.2),
+        (12.9, 9.0),
+        (0.0, 9.0),
+    ];
+    let mut input = eaves_but(&pts, (17.0, 3.35, 0.75), &[(5, 4.85, 1.2)]);
+    input[11].profile = gable();
+    input[11].overhang = 0.4;
+    input[11].eave_wall = false;
+    input
+}
+
+/// h/2026/16835: the back of the notch `[7.1, 10.2] x [5.9, 7.75]` in the
+/// north side of a house of 32 degrees is a high wall; west of it a wing, its
+/// eaves 0.8 higher. Gables east and north.
+fn notch_beside_a_higher_wing() -> Vec<tectora_roof::Wall> {
+    let pts = [
+        (0.0, 0.0),
+        (15.65, 0.0),
+        (15.65, 7.75),
+        (10.2, 7.75),
+        (10.2, 5.9),
+        (7.1, 5.9),
+        (7.1, 7.75),
+        (6.5, 7.75),
+        (6.5, 13.5),
+        (0.0, 13.5),
+        (0.0, 7.75),
+    ];
+    let o = 0.85;
+    let mut input = eaves_but(
+        &pts,
+        (32.0, 3.45, o),
+        &[(5, 9.45, o), (7, 4.25, o), (9, 4.25, o)],
+    );
+    for i in [1, 8] {
+        input[i].profile = gable();
+        input[i].eave_wall = false;
+    }
+    input
+}
+
+/// h/2026/8165: the back of the notch `[0, 1.25] x [1.75, 5.15]` in the west
+/// side of a house of 31 degrees is a high wall.
+fn notch_with_a_high_back_and_three_overhangs() -> Vec<tectora_roof::Wall> {
+    let pts = [
+        (0.0, 0.0),
+        (15.7, 0.0),
+        (15.7, 7.3),
+        (13.6, 7.3),
+        (13.6, 12.0),
+        (5.7, 12.0),
+        (5.7, 7.3),
+        (0.0, 7.3),
+        (0.0, 5.15),
+        (1.25, 5.15),
+        (1.25, 1.75),
+        (0.0, 1.75),
+    ];
+    let other = [(4, 4.4, 0.35), (7, 4.4, 0.75), (9, 10.4, 0.55)];
+    eaves_but(&pts, (31.0, 4.4, 0.55), &other)
+}
+
+/// The band of a high wall goes on past both ends of the wall over all of the
+/// lower roof there, and ends where its plane is the roof on both sides of
+/// the line (`MODEL-017`; math review own-core-82, MATH-002). One pitch in
+/// each roof, so the area is the plan by `1/cos`.
+///
+/// 13945: the outline is `13.65 x 7.95` and `14.75 x 10.05` less their common
+/// `7.6 x 7.5` and the open notch `0.65 x 2.15`, 198.3575. The house's south
+/// and north planes pass behind the back `x = 0.65` and go on to its eave line
+/// `x = -0.25`. North of the notch they lie over the plane of its side,
+/// `y - 4.55` from its eave line, as far as the north plane, `7.05 - y`, is
+/// above it: to `y = 5.8`; south of it over `2.4 - y` as far as the west plane
+/// comes to the line, `x + 0.9 = 1.55`, to `y = 0.85`. Twice `0.9·(1.25 +
+/// 1.55) = 2.52`.
+///
+/// 16835: the outline is `17.35 x 9.45` and the wing `8.2 x 6.6` beyond it
+/// less the open notch `1.4 x 1.85`, 208.5175. In the strip of the back,
+/// `y` 5.05 to 5.9, no plane rises or is lower but where the bands are twice:
+/// the planes of the walls west of the notch go on past `x = 7.1` to 7.95 over
+/// the back's strip and the plane that passes there, `y` from the ridge 2.95
+/// to 6.75, `0.85·3.8`; the wing's east plane, 4.25 at `x = 7.35`, over the
+/// north plane, 3.45 at `y = 8.6`, from their valley `y = x + 1.25 - 0.8/t` to
+/// 8.6 over `x` 6.5 to 7.35, on both sides of the back's line `x = 7.1`.
+///
+/// 1533: the outline is `14.05 x 10.5` and the bay `2.7 x 5.5` less the open
+/// notch `0.25 x 0.05`, 162.3625. The bay's planes go on over the back's strip,
+/// 1.2 wide, over the planes of the notch's sides: down to `y = 4.4`, where the
+/// one of the south side, `5.85 - y`, has come up to the bay's east plane on the
+/// line, `16.35 - 14.9`, and up to the hip of the one of the north side, `y -
+/// 5.9`, with the bay's north plane, `7.95 - y`, at 6.925: `1.2·(1.45 + 1.025) =
+/// 2.97` twice. Beyond, the north plane is the roof on both sides of the line
+/// and does not hang over the bay's east plane past their hip, over the triangle
+/// `(15.325, 6.925) (16.1, 6.925) (16.1, 7.7)`, `0.775²/2 = 0.3003`.
+///
+/// 8165: the outline is `16.8 x 8.4`, the wing `9 x 4.5`, `0.2 x 3.25` beside
+/// the deeper overhang of the west wall and less the open notch `1.25 x 2.3`,
+/// 179.395. Beyond the back's ends the bands lie over the planes of the
+/// notch's sides, 0.55 wide, up to `(7.85 + 4.6)/2 = 6.225` and down to
+/// `(2.3 - 0.55)/2 = 0.875`: `0.55·3.05 = 1.6775` twice.
+#[test]
+fn the_band_of_a_high_wall_ends_where_its_plane_is_the_roof_on_both_sides() {
+    let t15 = 15f64.to_radians().tan();
+    let s15 = (1.0 + t15 * t15).sqrt();
+    let h15 = (2.0 + t15 * t15).sqrt();
+    gives_in_every_pose(
+        "13945",
+        &notch_with_a_high_back(),
+        None,
+        200.8775 * s15,
+        2.52,
+        &[
+            ("Eave", 55.2),
+            ("Hip", 16.2 * h15),
+            ("Ridge", 18.85),
+            ("Valley", 7.6 * h15),
+            ("VergeLeft", 7.25 * s15),
+            ("VergeRight", 7.75 * s15),
+            ("WallValley", 3.0 * s15),
+        ],
+    );
+    let t = 32f64.to_radians().tan();
+    // The valley `y = x + c` between the wing's plane and the north plane.
+    let c = 1.25 - 0.8 / t;
+    let over_north = 0.85 * (8.6 - c) - 0.5 * (7.35f64.powi(2) - 6.5f64.powi(2));
+    let twice = 0.85 * 3.8 + over_north;
+    let area = (208.5175 + twice) * (1.0 + t * t).sqrt();
+    built_in_every_pose("16835", &notch_beside_a_higher_wing(), area, twice, &[]);
+    let area = (162.3625 + 2.97) / 17f64.to_radians().cos();
+    built_in_every_pose("1533", &notch_in_a_bay_with_a_high_back(), area, 2.97, &[]);
+    let t = 31f64.to_radians().tan();
+    let area = 181.0725 * (1.0 + t * t).sqrt();
+    let three = notch_with_a_high_back_and_three_overhangs();
+    built_in_every_pose("8165", &three, area, 1.6775, &[]);
+    // Its hips are one length from both hands (0.35 mm apart before).
+    for (pose, w, _) in eight_poses(&three) {
+        let hips = tectora_roof::roof(&w)
+            .unwrap()
+            .length(tectora_roof::LineKind::Hip);
+        let want = 24.1 * (2.0 + t * t).sqrt();
+        assert!(
+            (hips - want).abs() < 1e-6,
+            "{pose}: hips {hips}, by hand {want}"
+        );
+    }
+}
+
+/// h/2026/223: the bands of a house's north walls over a lower wing
+/// (`MODEL-017`; math review own-core-82). 15 degrees, every overhang 0.95,
+/// the house's eaves 3.75, the wing's 2.4.
+///
+/// The outline is `18.75 x 8.5` and the wing `7.1 x 4.8` less the open notch
+/// `1.05 x 0.3`, 193.14. The north plane of the west wall `(4.5, 6.6)-(0,
+/// 6.6)` lies in front of it over the wing's strip, `0.95 x 0.95`, and past
+/// its end as far as it stands behind the line, to `x = 5.35`, where the walls'
+/// roof steps down to the wing: `0.85 x 0.95`, together 1.71. The east wall's
+/// lies over the wing's east plane from its eave line to the wing's ridge,
+/// `x` 10.65 to 7.625: `3.025 x 0.95 = 2.87375`. The valley of the wing's
+/// planes comes out on the line 1.2 m beyond that end and does not touch the
+/// band.
+#[test]
+fn a_band_that_ends_on_the_ridge_under_it_is_not_asked_of_a_valley_beyond() {
+    let pts = [
+        (0.0, 0.0),
+        (16.85, 0.0),
+        (16.85, 6.6),
+        (9.7, 6.6),
+        (9.7, 11.4),
+        (4.5, 11.4),
+        (4.5, 9.65),
+        (5.55, 9.65),
+        (5.55, 7.45),
+        (4.5, 7.45),
+        (4.5, 6.6),
+        (0.0, 6.6),
+    ];
+    let low = [3, 4, 5, 6, 7, 8, 9].map(|i| (i, 2.4, 0.95));
+    let input = eaves_but(&pts, (15.0, 3.75, 0.95), &low);
+    let t = 15f64.to_radians().tan();
+    let area = (193.14 + 4.58375) * (1.0 + t * t).sqrt();
+    built_in_every_pose("223", &input, area, 4.58375, &[]);
+}
+
+/// h/2026/17743 with the north wall `(2.65, 6.45)-(0, 6.45)` at an eave of
+/// 6.75: 33 degrees, every overhang 0.7, the house's and the wing's eaves 3.75,
+/// the bay's 5.2.
+fn wing_beside_a_raised_wall() -> Vec<tectora_roof::Wall> {
+    let pts = [
+        (0.0, 0.0),
+        (15.85, 0.0),
+        (15.85, 6.45),
+        (10.65, 6.45),
+        (10.65, 10.95),
+        (7.9, 10.95),
+        (7.9, 13.1),
+        (4.45, 13.1),
+        (4.45, 10.95),
+        (2.65, 10.95),
+        (2.65, 6.45),
+        (0.0, 6.45),
+    ];
+    let other = [(5, 5.2, 0.7), (6, 5.2, 0.7), (7, 5.2, 0.7), (10, 6.75, 0.7)];
+    eaves_but(&pts, (33.0, 3.75, 0.7), &other)
+}
+
+/// Also past the end of an ordinary wall nothing is carried out from a plane
+/// that is the roof on both sides of the line (`MODEL-017`), however its face
+/// is cut into pieces: one figure in every pose (232.520337 m² as drawn and
+/// 232.496490 mirrored before).
+///
+/// The outline is `17.25 x 7.85`, the wing `9.4 x 4.5` and the bay `4.85 x
+/// 2.15`, 188.14. The raised wall's band, 0.7 wide, goes from the wing's west
+/// eave line `x = 1.95` to its ridge `x = (1.95 + 11.35)/2 = 6.65`: beyond, the
+/// wing's east plane is the roof before and behind the line. The band of the
+/// bay's west wall ends in the same way where the wing's west plane comes to
+/// its line, 2.5 behind the north eave line; that of its east wall, 1.45 above
+/// the wing's north plane, in the valley `1.45/t` behind it at the eave line
+/// and 0.7 more at the wall.
+#[test]
+fn a_band_ends_where_its_plane_is_the_roof_on_both_sides_however_faces_are_cut() {
+    let t = 33f64.to_radians().tan();
+    let twice = 0.7 * (6.65 - 1.95) + 0.7 * 2.5 + 0.7 * (1.45 / t + 0.35);
+    let area = (188.14 + twice) * (1.0 + t * t).sqrt();
+    let input = wing_beside_a_raised_wall();
+    built_in_every_pose("17743", &input, area, twice, &[]);
+}
+
+/// h/2026/13495: a house and a wing with the eave 0.65 lower; 69 degrees,
+/// from 1.65 above the eave 43; every overhang 0.85.
+fn low_wing_under_a_house_overhang() -> Vec<tectora_roof::Wall> {
+    let high = || broken(69.0, 4.25, &[(5.9, 43.0)]);
+    let low = || broken(69.0, 3.6, &[(5.25, 43.0)]);
+    let mut input = walls(
+        &[
+            (0.0, 0.0),
+            (20.0, 0.0),
+            (20.0, 9.85),
+            (20.0, 16.7),
+            (13.05, 16.7),
+            (13.05, 9.85),
+            (8.4, 9.85),
+            (8.4, 16.7),
+            (0.0, 16.7),
+            (0.0, 9.85),
+        ],
+        &[
+            (high(), 0.85),
+            (high(), 0.85),
+            (high(), 0.85),
+            (eave(63.0, 6.1), 0.85),
+            (high(), 0.85),
+            (high(), 0.85),
+            (low(), 0.85),
+            (common::gable(), 0.85),
+            (low(), 0.85),
+            (high(), 0.85),
+        ],
+    );
+    input[3].eave_wall = false;
+    input
+}
+
+/// A lower roof that the sweep leaves out under a higher overhang comes from
+/// the definition (`MODEL-017`), also where that leaves something else
+/// undecided (here in front of the half-hip): its roof has every face of the
+/// sweep's and one more. The wing's east plane goes on under the overhang of
+/// the house wall `(13.05, 9.85)-(8.4, 9.85)` to that wall line, as far as it
+/// is the lower. With `s` = tan 69 and `f` = tan 43 the breaks are 1.65/s
+/// behind the eave lines `x = 9.25` and `y = 10.7`, 5.25 and 5.9 high. The
+/// planes meet on the wing's break 0.65/s beyond the house's, on the house's
+/// break 0.65/f behind the wing's, and from there in the diagonal to the wall
+/// line. The piece left out is above the wing's break, at 43 degrees.
+#[test]
+fn a_lower_roof_the_sweep_leaves_out_comes_from_the_definition() {
+    use tectora_roof::testing::{Path, roof_with};
+    let (s, f) = (69f64.to_radians().tan(), 43f64.to_radians().tan());
+    let (behind, wide) = (0.85 - 1.65 / s, 0.65 / f);
+    let plan = behind * (wide + behind / 2.0) + wide * 0.65 / s / 2.0;
+    for (pose, w, _) in eight_poses(&low_wing_under_a_house_overhang()) {
+        let r = tectora_roof::roof(&w).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let short = roof_with(&w, Path::Sweep).unwrap();
+        let more = (
+            r.under_overhangs - short.under_overhangs,
+            r.area() - short.area(),
+        );
+        let want = (plan, plan * (1.0 + f * f).sqrt());
+        assert!(
+            (more.0 - want.0).abs() < 1e-6 && (more.1 - want.1).abs() < 1e-6,
+            "{pose}: {more:?}, by hand {want:?}"
+        );
+        assert!(named_walls(&r).is_empty(), "{pose}");
+        let why = roof_with(&w, Path::Direct).unwrap_err();
+        assert_eq!(
+            why,
+            tectora_roof::RoofError::NotCovered(tectora_roof::Refusal::GableUndecided)
+        );
+    }
+}
+
+/// h/2026/1914 is refused by the name of what the sweep's roof lacks
+/// (`MODEL-017`). The wing's south wall `(13.45, 0.6)-(13.9, 0.6)`, eave 5.55
+/// and overhang 0.4, hangs over the house's lower roof. The sweep starts its
+/// plane on the hip of the lower roof, at `x = 14.25 - 0.6`, and leaves the
+/// overhang out from there to `x = 14.05`, `0.4 x 0.4`. Between the wall line
+/// `x = 13.45` and 13.65 it has the lower plane in the place of the wing's, so
+/// neither roof has all faces of the other.
+#[test]
+fn a_roof_that_lacks_an_overhang_over_a_lower_roof_is_refused_in_every_pose() {
+    use tectora_roof::testing::{Path, roof_with};
+    let mut input = walls(
+        &[
+            (0.0, 0.0),
+            (13.45, 0.0),
+            (13.45, 0.6),
+            (13.9, 0.6),
+            (13.9, 5.5),
+            (13.45, 5.5),
+            (13.45, 6.75),
+            (0.0, 6.75),
+        ],
+        &vec![(eave(52.0, 4.7), 0.8); 8],
+    );
+    input[0].overhang = 0.0;
+    input[2].overhang = 0.4;
+    (input[2].profile, input[4].profile) = (eave(52.0, 5.55), eave(52.0, 5.55));
+    for k in [3, 7] {
+        (input[k].profile, input[k].eave_wall) = (common::gable(), false);
+    }
+    let why =
+        "one of two roofs over each other is missing where an overhang lies over a lower roof";
+    for (pose, w, _) in eight_poses(&input) {
+        let twice = |p: Path| roof_with(&w, p).unwrap().under_overhangs;
+        let lacks = twice(Path::Undecided) - twice(Path::Sweep);
+        assert!((lacks - 0.16).abs() < 1e-6, "{pose}: {lacks}");
+        match tectora_roof::roof(&w) {
+            Err(tectora_roof::RoofError::NotCovered(x)) if x.text() == why => {}
+            other => panic!("{pose}: {:?}", other.map(|r| r.area())),
+        }
+    }
+}
+
+/// Where the definition's roof fails its own check, the sweep's is asked the
+/// same by the definition's pieces outside the walls (`MODEL-017`). A house at
+/// 32 degrees with a wing, a notch in its south side and a bay `[12.3, 12.75] x
+/// [0.6, 5.5]` whose sides hang over the house's lower roof, eave 3.35 over 2.5.
+/// The back of the notch at the common eave: the definition decides the roof.
+/// Its eave outline is `13.5 · 7.25 - 1.15 · 1.2 + 9.9 · 8.8 + 0.45 · 6.1 =
+/// 186.36`; the sides' overhangs go in over the house's roof as far as their
+/// planes behind the bay, to `x = 11.75` and 12.1, twice `1.35 · 0.8 + 1 · 0.4 =
+/// 1.48`. At 4.0 that back rises out of the roof and the definition's pieces
+/// make no one outline; the sides have not moved, and the sweep starts them at
+/// `x = 12.55` and 12.5: refused by the name of what is missing. Of the mirror
+/// image the sweep has them whole, and that roof is given: the sweep depends on
+/// the hand of the plan there, the answer is short in neither.
+#[test]
+fn a_roof_whose_definition_fails_its_check_is_asked_for_what_it_lacks() {
+    let pts = [
+        (0.0, 0.0),
+        (3.1, 0.0),
+        (3.1, 1.2),
+        (5.05, 1.2),
+        (5.05, 0.0),
+        (12.3, 0.0),
+        (12.3, 0.6),
+        (12.75, 0.6),
+        (12.75, 5.5),
+        (12.3, 5.5),
+        (12.3, 6.45),
+        (9.1, 6.45),
+        (9.1, 15.25),
+        (0.0, 15.25),
+        (0.0, 6.45),
+    ];
+    let mut input = eaves_but(&pts, (32.0, 2.5, 0.4), &[(6, 3.35, 0.4), (8, 3.35, 0.8)]);
+    input[5].overhang = 0.8;
+    for (k, over) in [(7, 0.8), (12, 0.4)] {
+        (input[k].profile, input[k].eave_wall, input[k].overhang) = (common::gable(), false, over);
+    }
+    input[9].overhang = 0.8;
+    let mut high = input.clone();
+    high[3].profile = eave(32.0, 4.0);
+    let twice = 1.35 * 0.8 + 0.4;
+    let plan = 13.5 * 7.25 - 1.15 * 1.2 + 9.9 * 8.8 + 0.45 * 6.1;
+    for (pose, w, _) in eight_poses(&input) {
+        let r = tectora_roof::roof(&w).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        assert!((r.under_overhangs - twice).abs() < 1e-6, "{pose}");
+        let area = (plan + twice) / common::cos(32.0);
+        assert!((r.area() - area).abs() < 1e-6, "{pose}: {}", r.area());
+    }
+    let why =
+        "one of two roofs over each other is missing where an overhang lies over a lower roof";
+    for (pose, w, mirrored) in eight_poses(&high) {
+        match tectora_roof::roof(&w) {
+            Err(tectora_roof::RoofError::NotCovered(x)) if !mirrored && x.text() == why => {}
+            Ok(r) if mirrored => {
+                for (x, y) in [(12.0, 6.0), (12.3, 0.4)] {
+                    let layers = outside::built_layers(&r, (-x, y)).len();
+                    assert_eq!(layers, 2, "{pose} at ({x}, {y})");
+                }
+            }
+            other => panic!("{pose}: {:?}", other.map(|r| r.area())),
+        }
+    }
+}
+
+/// The walls whose plane is missing over or under another roof.
+fn lacking_walls(r: &tectora_roof::Roof) -> Vec<usize> {
+    (0..r.lead.len())
+        .filter(|&k| r.layer_left_out.contains(&r.lead[k]))
+        .collect()
+}
+
+/// h/2026/18077, out of the scope of the definition (eaves level with planes
+/// apart, `MODEL-024`): the wall whose plane the sweep lacks under a higher
+/// overhang is named for that. The low house's east wall `x = 7.1`, eave 1.15,
+/// has its overhang to `x = 8.1`. The bay beside it, its west wall `x = 7.65`
+/// and its north wall `y = 10.15` with eave 2.55 and overhang 1, hangs over it:
+/// `0.55 · 2.6 + 0.55²/2 = 1.58125` in front of the west wall up to the hip and
+/// `1 - 0.55²/2 = 0.84875` in front of the north wall, 2.43 m² of plan with one
+/// roof in the place of two; the sweep has no plan roofed twice.
+///
+/// The bay's west wall is not named: the sweep has no face of its plane
+/// anywhere, the bay's north plane covers the bay and that overhang, so nothing
+/// of it hangs there. The wall 0.55 long between the two is named by the sweep
+/// for its own overhang, as its plane is no roof.
+#[test]
+fn a_wall_whose_overhang_is_missing_under_a_higher_one_is_named_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (10.1, 0.0),
+        (10.1, 7.55),
+        (9.4, 7.55),
+        (9.4, 10.15),
+        (7.65, 10.15),
+        (7.65, 7.55),
+        (7.1, 7.55),
+        (7.1, 15.25),
+        (0.0, 15.25),
+        (0.0, 7.55),
+    ];
+    let mut input = eaves_but(&pts, (49.0, 2.55, 1.0), &[(7, 1.15, 1.0), (9, 1.15, 1.0)]);
+    for k in [3, 4, 5] {
+        input[k].profile = eave(39.0, 2.55);
+    }
+    for k in [1, 8] {
+        (input[k].profile, input[k].eave_wall, input[k].overhang) = (common::gable(), false, 0.3);
+    }
+    for (pose, w, _) in eight_poses(&input) {
+        let r = tectora_roof::roof(&w).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        assert!(r.under_overhangs.abs() < 1e-9, "{pose}");
+        let (named, lacking) = (named_walls(&r), lacking_walls(&r));
+        if pose == "drawn" {
+            assert_eq!((&named[..], &lacking[..]), (&[6][..], &[7][..]));
+        }
+        let len = |k: &usize| (w[*k].b - w[*k].a).len();
+        let of = |walls: &[usize], want: f64| matches!(walls, [k] if (len(k) - want).abs() < 1e-9);
+        assert!(
+            of(&named, 0.55) && of(&lacking, 7.7),
+            "{pose}: {named:?} {lacking:?}"
+        );
+    }
+}
+
+/// h/2026/4903: a wall is named for a second roof only where one lies over the
+/// place. The wall `x = 17.05`, set back 0.45 between two walls `x = 17.5` of
+/// overhang 0.65, has overhang 1.15 at the same eave: `17.05 + 1.15 = 18.2` against
+/// 18.15. The given roof has its strip of 5 cm along the middle of the wall only;
+/// at both ends `0.05 x 0.585` of plan lies free, so its overhang is not fully
+/// roofed, and no second roof is missing.
+#[test]
+fn a_wall_with_a_bare_strip_is_not_named_for_a_second_roof_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (10.5, 0.0),
+        (10.5, 1.5),
+        (17.5, 1.5),
+        (17.5, 5.75),
+        (17.05, 5.75),
+        (17.05, 7.4),
+        (17.5, 7.4),
+        (17.5, 8.15),
+        (6.65, 8.15),
+        (6.65, 6.45),
+        (0.0, 6.45),
+    ];
+    let mut input = eaves_but(&pts, (48.0, 4.0, 0.65), &[(1, 4.0, 1.25), (5, 4.0, 1.15)]);
+    input[11].profile = eave(58.0, 6.5);
+    (input[11].overhang, input[11].eave_wall) = (0.25, false);
+    for (pose, w, _) in eight_poses(&input) {
+        let r = tectora_roof::roof(&w).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let named = named_walls(&r);
+        let long = |k: usize| (w[k].b - w[k].a).len();
+        assert!(
+            matches!(named[..], [k] if (long(k) - 1.65).abs() < 1e-9),
+            "{pose}: {named:?}"
+        );
+        assert_eq!(lacking_walls(&r), [], "{pose}");
+    }
+}
+
+/// h/2026/10148: what is missing is asked by the faces the given roof itself has
+/// inside the walls (`MODEL-024`); the definition's roof of this house differs
+/// inside and has no plan roofed twice. The wing's east wall `x = 8.6`, eave
+/// 4.45 and overhang 0.85, has its plane up to its line on the given roof, and
+/// its overhang ends at 9.45 under that of the bay's half-hip `y = 10.7`, which
+/// begins at 9.35: `0.1 x 0.85` of plan has one roof.
+///
+/// On h/2026/17892 the definition's roof has more plan roofed twice than the
+/// given one, but only by planes the given one does not have at those wall
+/// lines: no wall is named.
+#[test]
+fn a_wall_is_named_for_what_hangs_from_the_given_roof_in_every_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (15.15, 0.0),
+        (15.15, 9.05),
+        (14.1, 9.05),
+        (14.1, 10.7),
+        (9.35, 10.7),
+        (9.35, 9.05),
+        (8.6, 9.05),
+        (8.6, 17.35),
+        (2.85, 17.35),
+        (2.85, 9.05),
+        (0.0, 9.05),
+    ];
+    let mut input = eaves_but(&pts, (33.0, 4.45, 0.85), &[]);
+    for k in [7, 9] {
+        input[k].profile = eave(23.0, 4.45);
+    }
+    input[4].profile = eave(52.0, 5.5);
+    input[4].eave_wall = false;
+    for k in [1, 8, 11] {
+        (input[k].profile, input[k].eave_wall) = (common::gable(), false);
+    }
+    for (pose, w, _) in eight_poses(&input) {
+        let r = tectora_roof::roof(&w).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        assert!(r.under_overhangs.abs() < 1e-9, "{pose}");
+        assert_eq!(named_walls(&r), [], "{pose}");
+        let lacking = lacking_walls(&r);
+        let long = |k: usize| (w[k].b - w[k].a).len();
+        assert!(
+            matches!(lacking[..], [k] if (long(k) - 8.3).abs() < 1e-9),
+            "{pose}: {lacking:?}"
+        );
+    }
+    let pts = [
+        (0.0, 0.0),
+        (11.1, 0.0),
+        (11.1, 7.6),
+        (9.55, 7.6),
+        (9.55, 9.8),
+        (8.35, 9.8),
+        (8.35, 7.6),
+        (7.4, 7.6),
+        (7.4, 11.2),
+        (0.0, 11.2),
+        (0.0, 7.6),
+    ];
+    let other = [(7, 5.3, 0.95), (9, 5.3, 0.95), (10, 4.6, 0.5)];
+    let mut input = eaves_but(&pts, (28.0, 4.6, 0.95), &other);
+    for k in [3, 4, 5] {
+        input[k].profile = eave(48.0, 4.6);
+    }
+    for k in [1, 8] {
+        (input[k].profile, input[k].eave_wall) = (common::gable(), false);
+    }
+    for (pose, w, _) in eight_poses(&input) {
+        let r = tectora_roof::roof(&w).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        assert_eq!(
+            (named_walls(&r), lacking_walls(&r)),
+            (vec![], vec![]),
+            "{pose}"
+        );
+    }
+}
+
+/// The roofs over a wall whose own plane is no roof agree with the oracle
+/// outside the walls in every pose: the L, 2/21/5432 and the bay above, and a
+/// house `10.85 x 7.4` with a notch `0.5 x 3.3` in its west side whose north
+/// wall is high. The planes of the walls `x = 0` on both sides of that notch
+/// are one plane, and the face at the high wall's outside corner bears the
+/// label of either, by the hand of the plan.
+/// The five houses are those of the tests above; on 13945 the ridge comes out
+/// on one of the oracle's samples behind the high wall, where no plane has the
+/// name of the roof and the oracle took the wall for an ordinary one.
+#[test]
+fn roofs_over_a_wall_above_the_roof_agree_with_the_oracle() {
+    let l = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 4.0),
+        (4.0, 4.0),
+        (4.0, 10.0),
+        (0.0, 10.0),
+    ];
+    let mut l_defs = vec![(eave(30.0, 3.0), 0.5); 6];
+    l_defs[2].0 = eave(30.0, 8.0);
+    let mixed = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 1.0),
+        (13.0, 1.0),
+        (13.0, 3.0),
+        (10.0, 3.0),
+        (10.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let mixed_defs = [
+        (eave(60.0, 3.5), 0.05),
+        (eave(60.0, 6.0), 0.5),
+        (eave(60.0, 3.5), 0.0),
+        (eave(45.0, 4.0), 0.3),
+        (eave(45.0, 3.0), 0.0),
+        (eave(45.0, 3.5), 0.0),
+        (eave(45.0, 4.0), 0.0),
+        (eave(60.0, 3.0), 0.5),
+    ];
+    let notch = [
+        (0.0, 0.0),
+        (10.85, 0.0),
+        (10.85, 7.4),
+        (0.0, 7.4),
+        (0.0, 5.7),
+        (0.5, 5.7),
+        (0.5, 2.4),
+        (0.0, 2.4),
+    ];
+    let mut notch_defs = vec![(eave(25.0, 3.1), 0.4); 8];
+    notch_defs[4].0 = eave(25.0, 4.6);
+    for (name, input) in [
+        ("L", walls(&l, &l_defs)),
+        ("5432", walls(&mixed, &mixed_defs)),
+        ("bay", bay_beside_a_high_wall()),
+        ("notch", walls(&notch, &notch_defs)),
+        // A ridge on one of the oracle's samples behind the wall.
+        ("13945", notch_with_a_high_back()),
+        ("16835", notch_beside_a_higher_wing()),
+        ("1533", notch_in_a_bay_with_a_high_back()),
+        ("8165", notch_with_a_high_back_and_three_overhangs()),
+        ("plane elsewhere", wall_whose_plane_is_a_face_elsewhere()),
+        ("17743", wing_beside_a_raised_wall()),
+    ] {
+        // The generated houses are big: as drawn and mirrored.
+        let house = input.len() > 8;
+        for (pose, w, mirrored) in eight_poses(&input) {
+            if house && pose != "drawn" && !mirrored {
+                continue;
+            }
+            let r = tectora_roof::testing::roof_with(&w, tectora_roof::testing::Path::Direct)
+                .unwrap_or_else(|e| panic!("{name} {pose}: {e:?}"));
+            let ws = outside::walls(&w);
+            let behind = |i: usize, x: (f64, f64)| {
+                let z = ws[i].z(x);
+                outside::built_layers(&r, x)
+                    .first()
+                    .is_some_and(|k| (k - z).abs() < 1e-4)
+            };
+            let diff = outside::differences(&w, &r, &behind, 0.1, 1e-4);
+            assert!(diff.is_empty(), "{name} {pose}: {:?}", diff.first());
+        }
+    }
+}
+
 /// A valley that comes out on a band's wall line past its end
 /// (`MODEL-017`, undecided (b); math review own-core-71, MATH-001). 5432's
 /// wing beside a house whose north wall `y = 1.6` ends at the inside corner
@@ -4125,6 +5524,11 @@ fn roof_is_the_definitions_where_it_is_decided_and_the_sweeps_elsewhere() {
         assert_eq!(answer(Err(why.clone()), || s.clone()), s, "{why:?}");
         let refused = answer(Err(why.clone()), || Err(swept.clone()));
         assert_eq!(refused, Err(swept.clone()), "{why:?}");
+        // A defect of the sweep's own does not take the place of the name.
+        if matches!(why, RoofError::NotCovered(_)) {
+            let broken = || Err(RoofError::Internal("the sweep's"));
+            assert_eq!(answer(Err(why.clone()), broken), Err(why));
+        }
     }
     // Any other failure is the answer, by its name; the sweep is not asked.
     for why in [

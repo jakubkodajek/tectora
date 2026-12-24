@@ -17,12 +17,39 @@ pub(super) fn direct_from(walls: &[Wall], doubt: outside::Doubt) -> Result<Roof,
 }
 
 /// The roof of `MODEL-017`: in the scope of the definition what [`answer`]
-/// takes of its roof and of `roof_from`'s, out of it `roof_from`'s.
+/// takes of its roof and of `roof_from`'s, the latter only
+/// [whole](outside::whole); out of it that of [`out_of_scope`], with every
+/// wall [named](outside::named) whose overhang it leaves in part without roof.
 pub(super) fn answered_from(walls: &[Wall]) -> Result<Roof, RoofError> {
     let (groups, lead) = groups(walls)?;
-    let mut roof = answered(&groups, &lead, &|| roof_from(walls))?;
+    let mut roof = if outside::direct_scope(&groups) {
+        answered_whole(
+            outside::roof_direct(&groups, &lead, outside::Doubt::Refuse),
+            || roof_from(walls),
+            |roof| outside::whole(&groups, &lead, roof),
+        )?
+    } else {
+        outside::named(&groups, out_of_scope(&groups, &lead, &|| roof_from(walls))?)
+    };
     sloping_ridges(&groups, &mut roof);
     Ok(roof)
+}
+
+/// What [`answer`] takes of the definition's roof `direct` and the `sweep`'s,
+/// the latter as `whole` gives it. That is asked after the answer: where it
+/// breaks off, that is no failure of the sweep's, and the definition's refusal
+/// does not take the place of its name.
+fn answered_whole(
+    direct: Result<Roof, RoofError>,
+    sweep: impl FnOnce() -> Result<Roof, RoofError>,
+    whole: impl FnOnce(Roof) -> Result<Roof, RoofError>,
+) -> Result<Roof, RoofError> {
+    let decided = direct.is_ok();
+    let roof = answer(direct, sweep)?;
+    match decided {
+        true => Ok(roof),
+        false => whole(roof),
+    }
 }
 
 /// Names a convex line between two planes whose eave walls do not meet at a
@@ -53,21 +80,15 @@ fn sloping_ridges(groups: &[Group], roof: &mut Roof) {
     }
 }
 
-/// [`answered_from`] of the walls in `groups`, which the definition decides
-/// where overhangs close a recess: over the lower roof between eaves apart,
-/// and as the walls with the recess filled between level ones (`filled`).
-/// `sweeps` gives the sweeps' roof of the walls.
-fn answered(
+/// The roof of the walls in `groups`, which are out of the scope of the
+/// definition. It decides where overhangs close a recess all the same: over
+/// the lower roof between eaves apart, and as the walls with the recess filled
+/// between level ones (`filled`). `sweeps` gives the sweeps' roof of the walls.
+fn out_of_scope(
     groups: &[Group],
     lead: &[usize],
     sweeps: &dyn Fn() -> Result<Roof, RoofError>,
 ) -> Result<Roof, RoofError> {
-    if outside::direct_scope(groups) {
-        return answer(
-            outside::roof_direct(groups, lead, outside::Doubt::Refuse),
-            sweeps,
-        );
-    }
     if let Some((full, lead)) = filled(groups, lead) {
         let swept = || roof_from_groups(full.clone(), &lead);
         if outside::closes_over_a_lower_roof(&full) {
@@ -163,6 +184,16 @@ fn same_figures(a: &Roof, b: &Roof) -> bool {
     same(a.area(), b.area())
         && same(a.under_overhangs, b.under_overhangs)
         && longer.values().all(|d: &f64| d.abs() <= FIGURE_EPS)
+}
+
+/// `roof_from`'s roof as [`answered_from`] gives it where it asks for it.
+pub(super) fn swept_whole(walls: &[Wall]) -> Result<Roof, RoofError> {
+    let roof = roof_from(walls)?;
+    let (groups, lead) = groups(walls)?;
+    match outside::direct_scope(&groups) {
+        true => outside::whole(&groups, &lead, roof),
+        false => Ok(outside::named(&groups, roof)),
+    }
 }
 
 pub(super) fn roof_from(walls: &[Wall]) -> Result<Roof, RoofError> {
@@ -433,6 +464,29 @@ pub(super) fn highest_inside(roof: &Roof, g: &Group) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The comparison of the sweep's roof with the definition's breaks off: its
+    /// own failure is the answer, not the refusal by which the sweep was asked
+    /// (`MODEL-017`, scope). A roof the definition decides is not compared.
+    #[test]
+    fn a_comparison_that_breaks_off_keeps_its_own_name() {
+        let refused = || Err(RoofError::NotCovered(Refusal::NotCarried));
+        let swept = || Ok(Roof::default());
+        for why in [
+            RoofError::Internal("text"),
+            RoofError::Budget,
+            RoofError::NotFinite,
+            RoofError::NotCovered(Refusal::TooMany),
+            RoofError::NotCovered(Refusal::LayerMissing),
+        ] {
+            let got = answered_whole(refused(), swept, |_| Err(why.clone()));
+            assert_eq!(got, Err(why));
+        }
+        let broken = || Err(RoofError::Internal("the sweep's"));
+        assert_eq!(answered_whole(refused(), broken, Ok), refused());
+        let got = answered_whole(swept(), broken, |_| panic!("the roof is decided"));
+        assert_eq!(got, swept());
+    }
 
     /// Another roof stands in only for one refused by name: a failure of the
     /// calculation itself is the answer (`MODEL-014`, `MODEL-017`).
