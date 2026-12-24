@@ -140,7 +140,9 @@ lowest of them, and the rooms meet in the valley of the one outline (decided
 2026-12-23: 4 mm of eave height had given 87.285 m2, a shared square roofed
 twice and an overlap warning, where the corner drawn 7 mm open gave 86.7).
 Further apart they are eaves at two heights and each overhang runs on as far
-as the other room's wall.
+as the other room's wall. Where the two overhangs then pass through each other
+no overlap is told, as none is of two buildings (`GEO-010`; until 2026-12-23
+that sound roof carried the warning `OverlappingFaces`).
 Walls cross where the ends of each lie on either side of the other's line,
 more than 1 mm from it (`CROSSING_EPS`); nearer they are drawn on it, so two
 rooms drawn up to 1 mm over each other at the corner are a valid job and the

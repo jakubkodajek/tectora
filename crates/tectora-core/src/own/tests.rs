@@ -1,5 +1,6 @@
 use tectora_roof::Roof;
 
+use crate::calc::{Engine, generate_project_with};
 use crate::check::WarningKind;
 use crate::geom::{Point2, signed_area};
 use crate::model::DEFAULT_MATERIAL;
@@ -611,6 +612,14 @@ fn rooms_whose_eaves_are_level_as_drawn_meet_in_one_valley() {
             if second > 3.01 {
                 let through = (0.02 / tan).powi(2) / 2.0;
                 assert!((area - (71.5 + through) / cos).abs() < 1e-3, "{name}");
+                // What the two rooms' overhangs share is no fault of the roof,
+                // as it is none of two buildings'.
+                let said = generate_project_with(&p, Engine::Own);
+                assert!(
+                    said[0].warnings.is_empty(),
+                    "{name}: {:?}",
+                    said[0].warnings
+                );
                 continue;
             }
             let got = [area, long(LineKind::Eave), long(LineKind::Valley)];

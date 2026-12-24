@@ -112,6 +112,17 @@ fn corner(part: &RoofPart, walls: &[usize]) -> Point2 {
     }
 }
 
+/// Of every wall of `part` the room it is of, where its outline is two rooms
+/// that meet at a corner.
+pub(crate) fn room_of_walls(part: &RoofPart) -> Option<Vec<bool>> {
+    let [_, second] = tectora_roof::work::metered(crate::work::charge, || rooms_of(part))?;
+    let mut out = vec![false; part.edges.len()];
+    for w in second {
+        *out.get_mut(w)? = true;
+    }
+    Some(out)
+}
+
 /// The two rooms of `part`, each its walls in drawing order from the corner
 /// they share: the outline comes back to one of its corners, within
 /// `DRAWN_EPS`, just once, both runs go round the way the outline does, and

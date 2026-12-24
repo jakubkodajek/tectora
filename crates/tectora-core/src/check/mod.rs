@@ -646,6 +646,19 @@ impl<'a> FacePlans<'a> {
             shared,
         }
     }
+
+    /// Leaves out what faces of the two rooms of `part` have in common, where
+    /// its outline is two rooms that meet at a corner: they are joined as two
+    /// buildings are, whose overhangs from eaves at two heights run through
+    /// each other (MODEL-002, MODEL-018).
+    fn room_by_room(&mut self, part: Option<&RoofPart>) {
+        let Some(room) = part.and_then(crate::own::rooms::room_of_walls) else {
+            return;
+        };
+        let of = |i: usize| room.get(self.faces[i].edge);
+        self.shared
+            .retain(|(i, j, ..)| of(*i).is_none() || of(*j).is_none() || of(*i) == of(*j));
+    }
 }
 
 pub(crate) fn to_geo(pts: &[Point2]) -> Polygon<f64> {
@@ -1017,7 +1030,10 @@ fn warnings(
     if geo.error.is_some() || geo.faces.is_empty() {
         return Vec::new();
     }
-    let faces = FacePlans::of(geo);
+    let mut faces = FacePlans::of(geo);
+    if geo.calculated_by == crate::calc::Engine::Own {
+        faces.room_by_room(part);
+    }
     let m = measure_with(outline, geo, &faces);
     let mut out = Vec::new();
     if m.outside > OUTSIDE_TOL {
