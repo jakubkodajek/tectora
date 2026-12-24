@@ -252,9 +252,11 @@ generated roofs 1 of 20,000 houses (h/2026/2081, 0.08 m² of plan), 1,107 of
 m²) are refused for it, the two plates 1/9/1219 (1.171875 m² bare) and
 4/3/1771 (0.05 m²) among them. So it is where the definition fails its own check
 and so has no roof to compare with: the sweep's roof is asked by the faces it has
-itself, and refused where one of two roofs is missing. No generated or raised roof
-known does: the two that did, in one hand only, failed on a hole of a fraction of a
-millimetre (`MODEL-014`, 2026-12-24).
+itself, and refused where one of two roofs is missing. Two roofs that failed it in one
+hand only, on a hole of a fraction of a millimetre, do not any more (`MODEL-014`,
+2026-12-24). Still failing are the plates 1/3/2826, 1/9/5235, 4/9/1747 and 4/9/5100
+(cover against outline) and the raised house H/2026/425 (no one outline, in every
+pose alike).
 
 Out of the scope the roof is given and the
 wall is named (`MODEL-024`), also where its plane is missing over or under

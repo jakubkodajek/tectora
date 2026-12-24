@@ -4954,6 +4954,78 @@ fn a_wall_with_a_bare_strip_is_not_named_for_a_second_roof_in_every_pose() {
     }
 }
 
+/// A place without any roof is no second roof missing (`MODEL-017`): the roof is
+/// given and names the wall. Two raised plates at 45 degrees, wall lines at 6; one
+/// short wall has a higher eave than its neighbours and the sweeps leave its
+/// strip out.
+///
+/// P/4/1/256, wall `(4, 6)-(4, 7)`, eave 8.6: house 36, south with its corners
+/// `6 + 3 + 0.5`, east `3 + 2.25 + 0.75 + 9` with the bay, the bay in the north
+/// `1 + 0.5`, west `2.25 + 1.5 + 1.75` and the notch -0.75: 66.75 m² of plan, and
+/// bare `0.4 · 1`. P/0/1/2944, wall `(8.5, 1.5)-(8, 1.5)`, eave 8.2: `64 + 0.25 + 1
+/// · 0.8 + 0.5 · 0.5 + 0.5 · 8 = 69.3`, and bare `1 · 0.8`. Times √2 94.398755 and
+/// 98.005000 m².
+#[test]
+fn a_named_bare_strip_is_no_second_roof_missing_in_every_pose() {
+    let plate_256 = [
+        (0.0, 0.0, 1.0),
+        (6.0, 0.0, 3.0),
+        (6.0, 1.0, 0.0),
+        (8.25, 1.0, 0.75),
+        (8.25, 2.0, 3.0),
+        (6.0, 2.0, 3.0),
+        (6.0, 3.0, 0.0),
+        (6.0, 6.0, 0.0),
+        (4.0, 6.0, 0.4),
+        (4.0, 7.0, 0.0),
+        (3.0, 7.0, 0.5),
+        (3.0, 6.0, 0.0),
+        (0.0, 6.0, 2.25),
+        (0.0, 5.0, 0.0),
+        (1.5, 5.0, 0.0),
+        (1.5, 4.5, 0.0),
+        (0.0, 4.5, 1.5),
+        (0.0, 3.5, 0.5),
+    ];
+    let plate_2944 = [
+        (0.0, 0.0, 0.0),
+        (8.0, 0.0, 0.0),
+        (8.0, 0.5, 0.8),
+        (8.0, 1.0, 0.8),
+        (8.5, 1.0, 0.5),
+        (8.5, 1.5, 0.8),
+        (8.0, 1.5, 0.0),
+        (8.0, 8.0, 0.0),
+        (0.0, 8.0, 0.5),
+        (0.0, 6.0, 0.5),
+    ];
+    for (plate, raised, high, plan) in [
+        (&plate_256[..], 8, 8.6, 66.75),
+        (&plate_2944[..], 5, 8.2, 69.3),
+    ] {
+        let pts: Vec<_> = plate.iter().map(|&(x, y, _)| (x, y)).collect();
+        let mut input = eaves_but(&pts, (45.0, 6.0, 0.0), &[]);
+        for (w, &(_, _, o)) in input.iter_mut().zip(plate) {
+            (w.profile, w.overhang) = (eave(45.0, 6.0 - o), o);
+        }
+        input[raised].profile = eave(45.0, high);
+        let long = (input[raised].b - input[raised].a).len();
+        for (pose, w, _) in eight_poses(&input) {
+            let r = tectora_roof::roof(&w).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+            let area = plan * 2f64.sqrt();
+            assert!((r.area() - area).abs() < 1e-6, "{pose}: {}", r.area());
+            assert!(r.under_overhangs.abs() < 1e-9, "{pose}");
+            assert_eq!(lacking_walls(&r), [], "{pose}");
+            let of = |k: usize| (w[k].b - w[k].a).len();
+            assert!(
+                matches!(named_walls(&r)[..], [k] if (of(k) - long).abs() < 1e-9),
+                "{pose}: {:?}",
+                named_walls(&r)
+            );
+        }
+    }
+}
+
 /// h/2026/10148: what is missing is asked by the faces the given roof itself has
 /// inside the walls (`MODEL-024`); the definition's roof of this house differs
 /// inside and has no plan roofed twice. The wing's east wall `x = 8.6`, eave

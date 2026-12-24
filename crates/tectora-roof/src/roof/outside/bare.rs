@@ -165,14 +165,14 @@ fn fewer_layers(all: &[Faced], there: &[Faced], x: Poly) -> Vec<bool> {
 
 /// Whether the roof `there` lacks one of two roofs over each other that `all`
 /// has: a piece of a face of `all` is missing on it, and fewer roofs lie over
-/// each other there. Where only another plane lies there nothing is lacking.
-/// Each piece is asked by itself: what `there` has too much elsewhere does not
-/// make up for it.
+/// each other there, but not none: that is a bare place. Where only another
+/// plane lies there nothing is lacking. Each piece is asked by itself: what
+/// `there` has too much elsewhere does not make up for it.
 fn lacks_a_layer(all: &[Faced], there: &[Faced]) -> bool {
     all.iter().any(|(_, plane, x)| {
         left_of(x.clone(), plane, there)
             .into_iter()
-            .any(|y| !fewer_layers(all, there, y).is_empty())
+            .any(|y| fewer_layers(all, there, y).contains(&true))
     })
 }
 
@@ -303,5 +303,7 @@ mod tests {
         // Nor is what is narrower than two walls are drawn apart.
         let nearly = [flat(0.0, 2.0, 1.0), flat(0.0, 0.996, 2.0)];
         assert!(!lacks_a_layer(&all, &nearly) && !lacks_a_face(&all, &nearly));
+        // Where no roof lies the place is bare, and lacks none under another.
+        assert!(!lacks_a_layer(&all, &[flat(1.0, 2.0, 1.0)]));
     }
 }
