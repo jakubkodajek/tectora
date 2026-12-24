@@ -8557,7 +8557,8 @@ fn an_eave_a_nanometre_off_keeps_every_eave_line_in_every_pose() {
         (6.0, 8.0),
         (0.0, 8.0),
     ];
-    let houses: [(&[(f64, f64)], bool, f64); 3] = [
+    type House<'a> = (&'a [(f64, f64)], bool, f64);
+    let houses: [House<'_>; 3] = [
         (&whole, false, 44.0),
         (&whole, true, 26.0),
         (&ell, false, 44.0),
