@@ -4850,3 +4850,40 @@ should be one plane is open (`OPEN-008`, planes a few cm apart).
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::only_a_wall_longer_than_rounding_makes_it_is_a_house_wall`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_wing_in_the_house_plane_names_the_same_house_wall_in_every_pose`
 - Oracle: `crates/tectora-core/tests/departure_cases.rs::a_low_wing_and_a_wing_in_the_house_plane_keep_the_error_or_are_sound`
+
+### MODEL-028 A band goes on under the band of another wall
+
+Proposed, not in force: it waits for the owner's or the orchestrator's decision
+(`OPEN-008`, where a band lies in front of the wall line of another).
+
+`MODEL-017` carries a band past its wall's end over the lower roof, and ends it
+where one plane is the roof on both sides of the wall line. The roof on both
+sides is the walls' roof: the roof each wall gives over the plan the walls
+enclose, before any band is carried. A band carried over it in front of the
+line, this one or another wall's, lies on that roof and is not part of it, so it
+does not end the run: the run goes on over the lower roof, under or beside the
+other band, until the walls' roof itself has one plane on both sides.
+
+Worked case, the raised plate P/4/1/36: a bay `[1, 2] x [-0.5, 0]`, every plane
+45 degrees. The house wall `y = 0` from `(2, 0)` to `(3, 0)` has its eave at 5.5
+and overhang 2, so its band is `7.5 + y`, from `y = -2`. The bay's west wall
+gives `5 + x`, its front `6.5 + y` and its east wall `8 - x`, without overhang.
+West of `(2, 0)` along `y = 0`:
+
+- behind the line the walls' roof is `5 + x`: the bay's front and east planes meet
+  it at `(1.5, 0)`, height 6.5, and end there;
+- in front it is the bay's east plane `8 - x` from 1.5 to 2, lower than `5 + x`
+  by `2x - 3`, so the roof steps and the run goes on;
+- at `x = 1.5` both are 6.5, and west of it `5 + x` is the roof on both sides: the
+  run ends there.
+
+So the band is roof over `[1.5, 2] x [-2, 0]`, 1.0 m² of plan, the lower of
+`7.5 + y` and `5 + x`, with the hip `y = x - 2.5` from `(1.5, -1)` to
+`(2, -0.5)`, and the bay's roof lies under it. Read of the finished roof, the
+plane in front of the line is the band's own `5 + x`, the same as behind, and the
+band would end at `x = 2`. The own core builds the first reading; the test oracle
+follows only sentences in force and reads the finished roof.
+
+- Status: proposed
+- Kind: decision
+- Source: math review own-core-88, GAP-MATH-002

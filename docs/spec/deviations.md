@@ -297,8 +297,8 @@ verge is kept at the gable because the hand-derived gabled bays have it. A
 captured roof with a gable-fronted bay under a higher eave decides it.
 
 **Where a band lies in front of the wall line of another** (math review
-own-core-88, MATH-003 and GAP-MATH-002). A band is carried past its wall's end as
-far as one plane is the roof on both sides of the wall line (`MODEL-017`). The own
+own-core-88, MATH-003 and GAP-MATH-002). A band carried past its wall's end ends
+where one plane is the roof on both sides of the wall line (`MODEL-017`). The own
 core asks that of the walls' roof; read of the finished roof, where the band
 itself lies in front, the run ends at once. The two readings differ on three of the
 raised plates, and the test oracle, which reads the finished roof, does not
