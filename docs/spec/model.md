@@ -466,14 +466,17 @@ plane's pitch that turns to 60 degrees at 4.5, its 60 degree plane above
 the break was lost to the 45 degree plane in every pose, 0.0906 m² and
 the break 0.4226 m long; oracle below). Gate against the roofs before (0b44b617): none of the 54,000 generated plates and 30,000 mixed roofs changed beyond the change of `MODEL-017` of the same day, the cut pose check (1,000 roofs each of four kinds) has the same 14 roofs that depend on the pose, and none of the five captured sets changed.
 
-A lower plane never runs in through a wall below the height at which that
+A lower plane runs in through a wall nowhere below the height at which that
 wall's own plane is over its wall line: the wall still stands upright there
 (`MODEL-004`), and a plane that goes on in a line beside it ends on the step at
-its end. Where the sweeps cannot build a roof with a wall standing back for
-the lower roof before it (`MODEL-017`) and only give one in which it does not,
-that roof is refused by name if such a plane goes through the wall ("a lower
-roof runs in through the wall of a higher eave"); the planes round the wall's
-outside corners meet its own in a hip and are not asked. (Decided 2026-12-23,
+its end. The core checks this of some walls only: where the sweeps cannot build
+a roof with a wall standing back for the lower roof before it (`MODEL-017`) and
+only give one in which it does not, that wall is asked, and the roof is refused
+by name if such a plane goes through it ("a lower roof runs in through the wall
+of a higher eave"); the planes round the wall's outside corners meet its own in a
+hip and are not asked. A roof whose walls all stand back, or never had to, is
+built unasked, so one with a plane through a wall can still be among those built
+(math review own-core-90, MATH-003). (Decided 2026-12-23,
 math review own-core-87, MATH-003: on generated roof 3/22/2685 a bay's plane
 went on at 3.526 through a wall of 0.25 m that stands to 4.366, 118.175 m²
 without a word. Of the 104,000 generated roofs 48 mixed ones are newly refused;
@@ -482,6 +485,26 @@ without a word. Of the 104,000 generated roofs 48 mixed ones are newly refused;
 `y = 8` west of the bay ended at the next wall on its line, the slot's plane
 still goes on through the wall `x = 8` round the corner, which does not stand
 back.)
+
+Open, not decided:
+
+- A plane past the line of the wall across from its own, outside the walls,
+  where the ridge of the two planes lies there: generated roof 2/21/4858, a bay
+  1 m deep whose south wall has 2.5 m of overhang and an eave 0.5 m higher than
+  its north wall with 1.5 m. The ridge lies at `y = 1.567`, 0.43 m south of the
+  south wall `y = 2`, and the north wall's plane runs out to it, 0.27 m² of plan
+  over which rule 2 of `MODEL-017` knows only the south wall's. It is the ridge
+  of the eave outline and no piece of an overhang: a plain house of 10 x 1 m
+  with these eaves has it over its whole length. To end the plane at the wall
+  would put a step of 0.5 m on that wall of every so shallow house.
+- Generated roof 3/23/4321, right as drawn with 89.35925 m² and refused since
+  eaves within `DRAWN_EPS` are level. Its north walls `x` in `[5, 5.5]` and
+  `[5.5, 6]` have 45 degrees from 2.997 and 30 from 3.0. As drawn the 30 degree
+  plane takes both stretches; level, the two part at a step on `x = 5.5`. The
+  wall `x = 5` beside them has its eave at 3.504 with 1 m of overhang, which now
+  passes that step and ends in the air above the lower of the two planes: the
+  limit "the overhang of a higher eave ends above a lower roof". With 0.5 m of
+  overhang, up to the step, the level roof is built.
 
 A step stands only between its two walls. Once one of them has ended and a
 plane with a side of its own arrives in the step's line, that plane passes
