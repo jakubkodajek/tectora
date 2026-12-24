@@ -194,8 +194,8 @@ pub fn roof_check_listed(
 /// Whether dormer `index` of `project` can be saved as it is
 /// (`edit::dormers::check_params` on the roof under its front): `Ok` or the
 /// code `dormer_pitch` / `dormer_segments` / `dormer_below_roof` /
-/// `dormer_in_tower` / `objects_overlap` with the English reason. The editor's dormer bar and dialog ask it before they
-/// store a value, as MCP
+/// `dormer_in_tower` / `objects_overlap` with the English reason. The
+/// editor's dormer bar and dialog ask it before they store a value, as MCP
 /// `add_dormer` / `update_dormer` do (MATH-001, MATH-003).
 pub fn check_dormer(project: &Project, index: usize) -> Result<(), CommandError> {
     check_dormer_edit(None, project, index)
