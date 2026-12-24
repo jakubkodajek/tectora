@@ -4868,10 +4868,7 @@ should be one plane is open (`OPEN-008`, planes a few cm apart).
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_wing_in_the_house_plane_names_the_same_house_wall_in_every_pose`
 - Oracle: `crates/tectora-core/tests/departure_cases.rs::a_low_wing_and_a_wing_in_the_house_plane_keep_the_error_or_are_sound`
 
-### MODEL-028 A band goes on under the band of another wall
-
-Proposed, not in force: it waits for the owner's or the orchestrator's decision
-(`OPEN-008`, where a band lies in front of the wall line of another).
+### MODEL-028 A band beside another band is carried by the walls' roof
 
 `MODEL-017` carries a band past its wall's end over the lower roof, and ends it
 where one plane is the roof on both sides of the wall line. The roof on both
@@ -4879,13 +4876,22 @@ sides is the walls' roof: the roof each wall gives over the plan the walls
 enclose, before any band is carried. A band carried over it in front of the
 line, this one or another wall's, lies on that roof and is not part of it, so it
 does not end the run: the run goes on over the lower roof, under or beside the
-other band, until the walls' roof itself has one plane on both sides.
+other band, until the walls' roof itself has one plane on both sides. Nor does such
+a band make a wall one whose own plane is no roof (`MODEL-017`): that too is asked
+of the walls' roof. Read of the finished roof the question has no answer: with the
+band in place the plane in front of the line is the band's own, and the band should
+not be there; without it the plane in front is another, and it should.
 
-Worked case, the raised plate P/4/1/36: a bay `[1, 2] x [-0.5, 0]`, every plane
-45 degrees. The house wall `y = 0` from `(2, 0)` to `(3, 0)` has its eave at 5.5
-and overhang 2, so its band is `7.5 + y`, from `y = -2`. The bay's west wall
-gives `5 + x`, its front `6.5 + y` and its east wall `8 - x`, without overhang.
-West of `(2, 0)` along `y = 0`:
+Where the line leaves the walls no walls' roof stands behind it, and the run ends
+there at the latest. Where only the side in front of the line is outside the walls
+there is no walls' roof in front, so nothing to be one with: the run goes on over the
+overhang there, as over any lower roof.
+
+Worked case 1, a band with its own plane in front, the raised plate P/4/1/36: a bay
+`[1, 2] x [-0.5, 0]`, every plane 45 degrees. The house wall `y = 0` from `(2, 0)` to
+`(3, 0)` has its eave at 5.5 and overhang 2, so its band is `7.5 + y`, from `y = -2`.
+The bay's west wall gives `5 + x`, its front `6.5 + y` (overhang 1.5) and its east
+wall `8 - x`, without overhang. West of `(2, 0)` along `y = 0`:
 
 - behind the line the walls' roof is `5 + x`: the bay's front and east planes meet
   it at `(1.5, 0)`, height 6.5, and end there;
@@ -4896,11 +4902,33 @@ West of `(2, 0)` along `y = 0`:
 
 So the band is roof over `[1.5, 2] x [-2, 0]`, 1.0 m² of plan, the lower of
 `7.5 + y` and `5 + x`, with the hip `y = x - 2.5` from `(1.5, -1)` to
-`(2, -0.5)`, and the bay's roof lies under it. Read of the finished roof, the
-plane in front of the line is the band's own `5 + x`, the same as behind, and the
-band would end at `x = 2`. The own core builds the first reading; the test oracle
-follows only sentences in force and reads the finished roof.
+`(2, -0.5)`: 0.625 and 0.375. Under it lies the bay's front plane, on `1.0 - 0.5²/2 =
+0.875`; on the triangle `(1.5, 0) (2, -0.5) (2, 0)`, 0.125, the bay's east plane is cut
+away, for its eave 6.0 is not lower than the band's (`MODEL-017`, rule 1). The eave
+outline in strips along x is `0.5 · 2 + 0.25 · 4 + 2.75 · 9 + 9 + 5 · 7 + 0.4 · 3 =
+71.95`; twice lie those 0.875 and, west of the bay, its west plane under the south
+wall's, `1.75 · 1.5 - 1.5²/2 = 1.5`: `(71.95 + 2.375)·√2 = 105.111423` m². Ended at
+`x = 2` the band would leave 1.237437 m² less.
 
-- Status: proposed
+Worked case 2, another wall's band in front, the raised plate P/4/1/324: a bay
+`[-0.5, 0] x [6, 7]`. The house's west wall `(0, 6)-(0, 5)`, eave 4.5 and overhang 3,
+has the plane `7.5 + x`; the bay has `6.5 + x` (its west wall, eave 3.75, overhang
+2.25), `y` (its south wall, eave 5.5, overhang 0.5) and `13 - y` (its north wall).
+North of `(0, 6)` along `x = 0` the walls' roof behind the line is `7.5 + x` up to
+`y = 6.5` and in front the bay's south plane `y`; there that plane meets `13 - y`,
+which is the roof on both sides beyond, so the run ends at 6.5. The band lies over
+`[-2.75, 0] x [6, 6.5]`, 1.375 m². Under it is the bay's west plane, on `∫(y - 3.75)dy
+= 1.25`; the bay's south plane is cut away on the triangle `(-0.5, 6) (0, 6) (0, 6.5)`,
+0.125, for its eave is higher than the band's. South of `y = 6` the bay's corner lies
+in the same way under the house wall's own strip: the west plane on `∫(y - 3.75)dy`
+from 5.5 to 6, 1.0, without the south plane's triangle of 0.125. In the finished roof
+the bay's south wall has no face left, but it is no wall whose plane is no roof: in the
+walls' roof it has one. The eave outline in strips along x is `0.25 + 1.25 · 2.25 +
+0.75 · 3.5 + 0.35 · 10.75 + 2.4 · 11 + 8 · 10.25 + 1.5 · 4.5 = 124.6`; twice lie 1.25
+and 1.0 and, at the north joint, `0.4 · 0.25 - 0.25²/2 = 0.06875`: `(124.6 +
+2.31875)·√2 = 179.490218` m².
+
+- Status: enforced
 - Kind: decision
-- Source: math review own-core-88, GAP-MATH-002
+- Source: math review own-core-88, GAP-MATH-002, and own-core-91, GAP-MATH-004; decided 2026-12-24
+- Oracle: `crates/tectora-roof/tests/outside.rs::a_band_beside_another_band_is_carried_by_the_walls_roof_in_every_pose`

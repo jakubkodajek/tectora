@@ -5189,6 +5189,60 @@ fn roofs_over_a_wall_above_the_roof_agree_with_the_oracle() {
     }
 }
 
+/// `MODEL-028`, its two worked cases, with their figures there: a band goes on past
+/// its wall's end while the walls' roof, before any band, has different planes on
+/// the two sides of the wall line. On P/4/1/36 the band's own plane lies in front
+/// of the line; on P/4/1/324 another wall's band lies over the bay, and under it and
+/// under the house wall's strip the bay's west plane.
+#[test]
+fn a_band_beside_another_band_is_carried_by_the_walls_roof_in_every_pose() {
+    let plate_36 = [
+        (0.0, 0.0, 1.5),
+        (1.0, 0.0, 2.0),
+        (1.0, -0.5, 1.5),
+        (2.0, -0.5, 0.0),
+        (2.0, 0.0, 2.0),
+        (3.0, 0.0, 0.0),
+        (8.0, 0.0, 0.4),
+        (8.0, 3.0, 0.0),
+        (8.0, 6.0, 1.0),
+        (7.0, 6.0, 1.0),
+        (0.0, 6.0, 1.5),
+        (0.0, 5.0, 0.75),
+    ];
+    let plate_324 = [
+        (0.0, 0.0, 2.25),
+        (2.0, 0.0, 1.5),
+        (10.0, 0.0, 1.5),
+        (10.0, 3.0, 0.0),
+        (10.0, 8.0, 0.75),
+        (0.0, 8.0, 1.5),
+        (0.0, 7.5, 0.4),
+        (0.0, 7.0, 0.25),
+        (-0.5, 7.0, 2.25),
+        (-0.5, 6.0, 0.5),
+        (0.0, 6.0, 3.0),
+        (0.0, 5.0, 0.75),
+    ];
+    for (plate, raised, high, once, twice) in [
+        (&plate_36, 4, 5.5, 71.95, 0.875 + 1.5),
+        (&plate_324, 10, 4.5, 124.6, 1.25 + 1.0 + 0.06875),
+    ] {
+        let pts: Vec<_> = plate.iter().map(|&(x, y, _)| (x, y)).collect();
+        let mut input = eaves_but(&pts, (45.0, 6.0, 0.0), &[]);
+        for (w, &(_, _, o)) in input.iter_mut().zip(plate) {
+            (w.profile, w.overhang) = (eave(45.0, 6.0 - o), o);
+        }
+        input[raised].profile = eave(45.0, high);
+        for (pose, w, _) in eight_poses(&input) {
+            let r = tectora_roof::roof(&w).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+            let area = (once + twice) * 2f64.sqrt();
+            assert!((r.area() - area).abs() < 1e-6, "{pose}: {}", r.area());
+            assert!((r.under_overhangs - twice).abs() < 1e-6, "{pose}");
+        }
+    }
+}
+
 /// A valley that comes out on a band's wall line past its end
 /// (`MODEL-017`, undecided (b); math review own-core-71, MATH-001). 5432's
 /// wing beside a house whose north wall `y = 1.6` ends at the inside corner
