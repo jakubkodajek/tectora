@@ -8472,3 +8472,136 @@ fn eaves_in_line_within_drawn_eps_are_level_in_every_pose() {
         }
     }
 }
+
+/// MODEL-008: a plane goes on over the side beside it only, not over one that
+/// lies beyond a wall in their line that keeps its own (math review own-core-90,
+/// MATH-005; generated roof 3/23/1123). East side of the house: a wall `y in
+/// [0.5, 1]` of 30 degrees from 3.0 on `x = 7.5`, a bay `[6, 7] x [1, 3]`, a
+/// wall `y in [3, 4]` of 60 degrees from 3.5 on `x = 6.5` and a gable
+/// `y in [4, 6]`. The first wall's plane was handed the gable's side behind the
+/// second one's back.
+///
+/// By hand, with `t = tan 30`: over `(5.8, 5)`, behind the gable, only the
+/// north wall's plane from 3.504 on `y = 6.5` at 45 degrees, 5.004; the first
+/// wall's would be there at `3 + 1.7 t = 3.98`. That plane ends where the bay's
+/// side planes, 30 degrees from 3.004 on `y = 1` and 45 from 3.004 on `y = 3`,
+/// meet: `y - 1 = 2 / (1 + t)`, `y = 2.268`. Over `(5.5, 2.2)` it is alone at
+/// `3 + 2 t`; over `(5.5, 2.35)` the south wall's is, 45 degrees from 3.5 on
+/// `y = 0` or its upper part of 60 degrees from 4.205 at `y = 1.2 / t`.
+/// The faces inside the walls are those of the house without overhangs.
+#[test]
+fn a_plane_does_not_go_on_beyond_a_wall_that_keeps_its_side_in_any_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 0.5),
+        (6.0, 1.0),
+        (7.0, 1.0),
+        (7.0, 3.0),
+        (6.0, 3.0),
+        (6.0, 4.0),
+        (6.0, 6.0),
+        (5.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let defs = [
+        (eave(30.0, 3.5), 0.0),
+        (broken(30.0, 3.005, &[(4.205, 60.0)]), 0.0),
+        (eave(45.0, 3.506), 1.0),
+        (eave(30.0, 3.0), 1.5),
+        (eave(30.0, 3.004), 0.0),
+        (broken(60.0, 3.006, &[(3.806, 70.0)]), 0.5),
+        (eave(45.0, 3.004), 0.0),
+        (eave(60.0, 3.5), 0.5),
+        (gable(), 1.0),
+        (eave(45.0, 3.504), 0.5),
+        (gable(), 0.0),
+        (eave(45.0, 3.004), 0.5),
+    ];
+    let t = 30f64.to_radians().tan();
+    layers_in_every_pose(
+        &pts,
+        &defs,
+        &[
+            ((5.8, 5.0), &[5.004]),
+            ((5.5, 2.2), &[3.0 + 2.0 * t]),
+            ((5.5, 2.35), &[4.205 + (2.35 - 1.2 / t) / t]),
+        ],
+    );
+}
+
+/// MODEL-017: what has come in under an overhang goes on beside it as far as
+/// the ridge with the wall across from its own, or that wall's line (math
+/// review own-core-90, MATH-005; generated roof 2/22/4965). The east side of
+/// the house has a recess `x > 8.5, y in [0.5, 3.5]` under the 1.5 m overhang
+/// of its back (45 degrees from 3.0 on `x = 10`), and north of it a wing whose
+/// north wall `y = 5.25, x in [8.5, 9]` has 30 degrees from 3.0 on `y = 5.55`
+/// and whose south wall `y = 3.5` has 30 degrees from 3.5 on `y = 3`.
+///
+/// By hand, `t = tan 30`: the two planes of the wing meet where
+/// `3 + (5.55 - y) t = 3.5 + (y - 3) t`, at `y = 3.842`. So over `(8.8, 4)`
+/// the north one lies at `3 + 1.55 t` under the back's overhang at 4.2; over
+/// `(8.8, 3.7)` and `(8.7, 3.4)` there is none of it. Over the first it went on, at
+/// 4.068, to the line of the south wall.
+#[test]
+fn a_plane_goes_on_no_farther_than_the_wall_across_in_any_pose() {
+    let pts = [
+        (0.0, 0.0),
+        (0.5, 0.0),
+        (1.0, 0.0),
+        (1.0, 0.25),
+        (1.5, 0.25),
+        (1.5, 0.0),
+        (2.5, 0.0),
+        (10.0, 0.0),
+        (10.0, 0.25),
+        (10.0, 0.5),
+        (8.5, 0.5),
+        (8.5, 3.5),
+        (10.0, 3.5),
+        (10.0, 4.5),
+        (10.0, 6.0),
+        (9.0, 6.0),
+        (9.0, 5.25),
+        (8.5, 5.25),
+        (8.5, 6.0),
+        (7.5, 6.0),
+        (0.0, 6.0),
+        (0.0, 5.0),
+    ];
+    let defs = [
+        (eave(30.0, 4.0), 0.5),
+        (eave(45.0, 3.5), 0.5),
+        (eave(45.0, 3.0), 0.3),
+        (eave(45.0, 3.5), 0.8),
+        (eave(30.0, 4.0), 0.0),
+        (eave(45.0, 3.5), 0.5),
+        (eave(30.0, 4.0), 0.8),
+        (eave(60.0, 3.0), 2.5),
+        (eave(45.0, 3.0), 1.5),
+        (eave(45.0, 4.0), 0.0),
+        (eave(45.0, 3.0), 1.5),
+        (eave(30.0, 3.5), 0.5),
+        (eave(60.0, 4.0), 0.8),
+        (eave(45.0, 3.5), 2.5),
+        (eave(45.0, 3.0), 1.5),
+        (eave(30.0, 4.0), 0.8),
+        (eave(30.0, 3.0), 0.3),
+        (gable(), 0.01),
+        (eave(30.0, 3.5), 0.5),
+        (eave(45.0, 4.0), 2.5),
+        (eave(60.0, 3.5), 0.5),
+        (eave(45.0, 4.0), 0.0),
+    ];
+    let north = |y: f64| 3.0 + (5.55 - y) * 30f64.to_radians().tan();
+    for (pose, r, f, _) in every_pose_of(&pts, &defs) {
+        let r = r.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        for (x, y, there) in [(8.8, 4.0, true), (8.8, 3.7, false), (8.7, 3.4, false)] {
+            let at = f(x, y);
+            let got = heights_over(&r, at.0, at.1);
+            let has = got.iter().any(|z| (z - north(y)).abs() < 1e-6);
+            assert_eq!(has, there, "{pose}, over ({x}, {y}): {got:?}");
+        }
+    }
+}

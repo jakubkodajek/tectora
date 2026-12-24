@@ -345,6 +345,17 @@ differ, there are two cases.
   settled together: one plane goes on, a wall without priority before one
   with it and then the flattest, and every plane it has caught up with, or
   that has caught up with it, ends on the line over its own stretch.
+  It goes on from side to side: not beyond one that keeps its own, as a wall
+  that is still upright there does; the sides beyond that one are settled by
+  themselves (decided 2026-12-24, math review own-core-90, MATH-005: on
+  generated roof 3/23/1123 the plane of a 0.5 m wall lay behind a gable 3 m
+  from it, 4.55 m², beyond a wall between the two; now 62.762507 m², whose
+  faces inside the walls are those of the house without overhangs). Upright
+  faces of one line are one face. Gate against the roofs before, with the end
+  at the wall across of `MODEL-017`: no house and no plate changed; of the
+  30,000 mixed roofs 80 did, by up to 21.2 m² (3/22/1421), 8 refused ones are
+  built and 8 built ones refused. Of the 76 that can be compared with the roof
+  of their walls alone 57 have more of it and 3 less (3/22/2850 by 1.8 m²).
   A wall whose own plane starts on the line at the height (within
   `SURFACE_EPS`) at which another plane arrives there has been caught up
   with: this case, and the steeper of the two ends on the line (decided
@@ -481,6 +492,7 @@ DACAD's core joins walls in line before it compares their pitches
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_lower_roof_through_an_upright_wall_is_refused_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::eaves_in_line_within_drawn_eps_are_level_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::eaves_in_line_are_level_with_the_lowest_of_their_group_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_does_not_go_on_beyond_a_wall_that_keeps_its_side_in_any_pose`
 
 ### MODEL-009 Everything that happens at one height is one event
 
@@ -1617,7 +1629,10 @@ the lowest first. What of a plane comes in under the edge of one goes on
 under the next, higher one where the two pieces share a side: beside a bay
 the house wall may have eaves at two heights, and the bay's plane runs to
 that wall whether the higher overhang has an edge over it or not. Inside
-the walls it goes on under whatever lies over it there, and so it does in a
+the walls it goes on under whatever lies over it there as far as the wall
+across from its own: to the ridge of the two planes, or to that wall's line
+where the ridge lies past it (math review own-core-90, MATH-005: on generated
+roof 2/22/4965 it went on over that wall's plane, 0.16 m²). So it does in a
 recess that the overhangs close: a plane of an eave at its own height (within
 `DRAWN_EPS`) closes the overhang of the higher eave there. Elsewhere outside
 the walls it goes on only where it is roof at all, as a Front, a Corner or a
@@ -3047,6 +3062,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_does_not_go_on_under_the_overhang_of_a_level_eave_in_any_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_does_not_stay_under_the_wrap_of_a_level_eave_outside_the_walls_in_any_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_past_another_walls_line_is_not_carried_on_in_any_pose`
+- Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_goes_on_no_farther_than_the_wall_across_in_any_pose`
 - Oracle: `crates/tectora-core/src/own/near_level.rs::eaves_less_than_a_centimetre_apart_are_told_in_every_pose`
 - Oracle: `crates/tectora-core/src/own/near_level.rs::a_gable_between_the_eaves_is_told_and_a_rectangle_is_not`
 - Oracle: `crates/tectora-core/src/own/near_level.rs::eaves_in_line_less_than_a_centimetre_apart_are_told_in_every_pose`
