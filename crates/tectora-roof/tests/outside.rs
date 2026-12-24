@@ -1878,11 +1878,10 @@ fn an_undecided_roof_stops_the_definition_and_both_constructions_are_metered() {
         assert!(!held && built, "{name}");
         assert!(direct < tentative, "{name}: {direct} of {tentative}");
         assert!(direct > 0 && sweep > 0, "{name}: {direct}, {sweep}");
-        // The sweep's roof with its check, asked alone, asks once more
-        // whether the roof is in the scope.
-        let (_, scope) = steps(&|| tectora_roof::testing::outside_out_of_scope(input).is_ok());
-        assert!(whole > sweep + scope, "{name}: {whole}, {sweep}, {scope}");
-        let check = whole - sweep - scope;
+        // The sweep's roof with its check, asked alone, asks once more why
+        // the definition has none.
+        assert!(whole > sweep + direct, "{name}: {whole}, {sweep}, {direct}");
+        let check = whole - sweep - direct;
         assert_eq!(all, direct + sweep + check, "{name}");
     }
 }

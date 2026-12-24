@@ -216,27 +216,42 @@ plane is roof outside the walls that its walls do not carry, or ends square
 with a step (b), and where two lines cross in front of a gable (G4). There
 the sweep's roof stays if it is whole; is refused by name if it leaves part
 of a declared overhang without roof; and where it lacks one of two roofs over
-each other gives way to the definition's roof, if that has every face of the
-sweep's, or is refused by name (`MODEL-017`, 2026-12-23). Otherwise the
+each other gives way to the definition's roof, in class (a) always and in (b) and
+G4 if that has every face of the sweep's, or is refused by name (`MODEL-017`,
+2026-12-24). Otherwise the
 definition's tentative figure (its construction carried through all the same)
 is evidence only. Of the generated roofs so undecided:
 
 | roofs | undecided | refused, bare | a roof missing: definition's | a roof missing: refused | the sweep's | of these the definition has other figures |
 | --- | --- | --- | --- | --- | --- | --- |
 | 20,000 houses | 88 | 1 | 6 | 5 | 76 | 0 |
-| 54,000 plates | 2,139 | 1,107 | 218 | 130 | 684 | 117, up to 6.05 m² (4/3/1027) |
+| 54,000 plates | 2,139 | 1,107 | 348 | 0 | 684 | 117, up to 6.05 m² (4/3/1027) |
 | 30,000 mixed | 22 | 1 | 0 | 1 | 19 | 2, up to 0.25 m² (2/21/1977) |
 
 On those 119 the sweep's roof has nowhere fewer roofs over each other than the
 definition's where a face of the definition's is not among its own. Until 2026-12-24
 the plan roofed twice was compared as one total, so a roof that lacked one roof here
-and had one too much there passed: 30 of the plates refused now, 0.005 to 2.0 m² of
+and had one too much there passed: 30 of the plates, 0.005 to 2.0 m² of
 plan (4/9/1453: the triangle `(6, 6) (8, 8) (8, 6)`, `2²/2 = 2`; the definition has
 `(138.5375 + 6.14375)·√2 = 204.610186` m²). The pair 0/9/1703 and 0/1/4835 lacks
 the same strip, `0.05 · (0.2 + 0.25)/2 = 0.01125` m², and gets one answer. The
 houses are h/2026/2640, 4465, 6414, 13495, 18083 and 18512, whose roof is now
 the definition's (0.03 to 0.57 m² more than the sweep's), and 1914, 9751, 10011,
-14809 and 19057, now refused. Worked example, the captured roof R2_0170:
+14809 and 19057, now refused. The 130 plates were refused too for a day, for the
+sweep has faces the definition does not have there; all of them are of class (a),
+the oracle agrees with the definition's roof on each, and it is given. So it is on 40
+raised roofs of class (a); on one, H/2026/18778, the oracle has no answer. The eight
+poses agree on 168 of the 170. Mirrored, the sweep refuses 4/1/1966 by itself (the
+overhang of a higher eave has no plane), so that hand stays refused, and on P/1/1/2913
+0.5 m of a level top beside a higher plane is a `ShedTop` in one hand and a
+`WallValley` in the other, with one area. Of the raised
+houses and plates 189 stay refused so, 152 of class (b), 32 of G4 and 5 with a
+recess closed. The oracle judges 111 of class (b), generated or raised, and agrees with the definition on 106; on five raised houses
+it wants one roof less (H/2026/18571 on 2.97 m² of plan, 13783 on 0.1425, 10368 and
+15107 on 0.0375, 205 on 0.0075), and on G4 it has no answer. So neither class is
+given. H/2026/7861 is one of them: the sweep's south plane lies over the east plane
+beyond their hip on 0.4724 m², and the definition's roof, 227.003294 m², lacks a
+triangle of the sweep's with legs of 2.8 cm. Worked example, the captured roof R2_0170:
 over the strip `[2.05, 2.85] x [-0.8, -0.65]` the plane of the lower south
 wall lies under a plane that wraps round the corner in front of it; rule 1
 keeps the strip and rule 2 does not join it to its wall, so the tentative

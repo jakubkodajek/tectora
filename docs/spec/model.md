@@ -1427,10 +1427,17 @@ in another (math review own-core-88, MATH-001: until then the plan roofed twice
 of the two was compared as a whole, and plate 4/9/1453 was given without 2 m² of
 the lower plane under an overhang, as the sweep has 2.25 m² too much elsewhere).
 The definition's is then
-the answer if it has every face of the sweep's, each piece wider than
-`DRAWN_EPS`, and leaves no piece of a declared overhang without roof, for the two
-then agree wherever the definition leaves the roof undecided and only the missing
-roof tells them apart. On h/2026/13495 the sweep leaves out the wing's plane
+the answer if it leaves no piece of a declared overhang without roof and one of two
+holds. Either only a piece of an overhang that rule 2 drops leaves it undecided: the
+definition decides over the sweeps, and what the sweep has more is no roof (decided
+2026-12-24; plate 4/9/1453 is `(138.5375 + 6.14375)·√2 = 204.610186` m², refused
+until then). Or it has every face of the sweep's, each piece wider than
+`DRAWN_EPS`, for the two then agree wherever the definition leaves the roof
+undecided and only the missing roof tells them apart. The second is asked where a
+plane is roof that its walls do not carry and where two lines cross in front of a
+gable: there what the definition has more or less than the sweep may be the very
+piece it cannot decide. The measure of a piece is its least width, not its area. On
+h/2026/13495 the sweep leaves out the wing's plane
 under the overhang of the house, 0.261419 m² of plan (oracle below). Otherwise
 neither roof is shown right and the roof is refused by name ("one of two roofs
 over each other is missing where an overhang lies over a lower roof"), as

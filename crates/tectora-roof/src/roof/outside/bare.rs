@@ -223,15 +223,17 @@ fn missing_layers(groups: &[Group], roof: &Roof) -> Result<Missing, RoofError> {
 /// is refused by name where it leaves a piece of a declared overhang without
 /// roof and does not name its wall. Where it lacks one of two roofs that the
 /// definition has over each other, the definition's roof is the answer if it
-/// has all of the sweep's faces: then the two agree where the definition
-/// leaves it open, and only the missing roof tells them apart. Otherwise the
-/// roof is refused by the name of what it lacks. A definition's roof that fails
-/// its own check is nothing to compare with: the sweep's is given, as it passes
-/// its checks (`answer`).
+/// leaves nothing bare itself and either is `undecided` only for a piece of an
+/// overhang that rule 2 drops, or has all of the sweep's faces too: a plane that
+/// its walls do not carry, or a crossing in front of a gable, may itself be the
+/// roof the sweep lacks. Otherwise the roof is refused by the name of what it
+/// lacks. Of a definition's roof that fails its own check the pieces outside the
+/// walls are asked ([`missing_layers`]).
 pub(in crate::roof) fn whole(
     groups: &[Group],
     lead: &[usize],
     roof: Roof,
+    undecided: &RoofError,
 ) -> Result<Roof, RoofError> {
     let short = |r: &Roof| !bare_walls(groups, r, |i| front(&groups[i])).is_empty();
     if short(&roof) {
@@ -252,9 +254,10 @@ pub(in crate::roof) fn whole(
     if !lacks_a_layer(&all, &there) {
         return Ok(roof);
     }
-    match short(&full) || lacks_a_face(&there, &all) {
-        true => Err(RoofError::NotCovered(Refusal::LayerMissing)),
-        false => Ok(full),
+    let dropped = matches!(undecided, RoofError::NotCovered(Refusal::LeftBare));
+    match !short(&full) && (dropped || !lacks_a_face(&there, &all)) {
+        true => Ok(full),
+        false => Err(RoofError::NotCovered(Refusal::LayerMissing)),
     }
 }
 

@@ -26,7 +26,7 @@ pub(super) fn answered_from(walls: &[Wall]) -> Result<Roof, RoofError> {
         answered_whole(
             outside::roof_direct(&groups, &lead, outside::Doubt::Refuse),
             || roof_from(walls),
-            |roof| outside::whole(&groups, &lead, roof),
+            |roof, why| outside::whole(&groups, &lead, roof, why),
         )?
     } else {
         outside::named(&groups, out_of_scope(&groups, &lead, &|| roof_from(walls))?)
@@ -36,19 +36,19 @@ pub(super) fn answered_from(walls: &[Wall]) -> Result<Roof, RoofError> {
 }
 
 /// What [`answer`] takes of the definition's roof `direct` and the `sweep`'s,
-/// the latter as `whole` gives it. That is asked after the answer: where it
-/// breaks off, that is no failure of the sweep's, and the definition's refusal
-/// does not take the place of its name.
+/// the latter as `whole` gives it, told why the definition has none. That is
+/// asked after the answer: where it breaks off, that is no failure of the
+/// sweep's, and the definition's refusal does not take the place of its name.
 fn answered_whole(
     direct: Result<Roof, RoofError>,
     sweep: impl FnOnce() -> Result<Roof, RoofError>,
-    whole: impl FnOnce(Roof) -> Result<Roof, RoofError>,
+    whole: impl FnOnce(Roof, &RoofError) -> Result<Roof, RoofError>,
 ) -> Result<Roof, RoofError> {
-    let decided = direct.is_ok();
+    let why = direct.as_ref().err().cloned();
     let roof = answer(direct, sweep)?;
-    match decided {
-        true => Ok(roof),
-        false => whole(roof),
+    match why {
+        None => Ok(roof),
+        Some(why) => whole(roof, &why),
     }
 }
 
@@ -186,12 +186,17 @@ fn same_figures(a: &Roof, b: &Roof) -> bool {
         && longer.values().all(|d: &f64| d.abs() <= FIGURE_EPS)
 }
 
-/// `roof_from`'s roof as [`answered_from`] gives it where it asks for it.
+/// `roof_from`'s roof as [`answered_from`] gives it where it asks for it. A
+/// roof that the definition decides stands against it as a decided one.
 pub(super) fn swept_whole(walls: &[Wall]) -> Result<Roof, RoofError> {
     let roof = roof_from(walls)?;
     let (groups, lead) = groups(walls)?;
     match outside::direct_scope(&groups) {
-        true => outside::whole(&groups, &lead, roof),
+        true => {
+            let direct = outside::roof_direct(&groups, &lead, outside::Doubt::Refuse);
+            let decided = RoofError::NotCovered(Refusal::LeftBare);
+            outside::whole(&groups, &lead, roof, &direct.err().unwrap_or(decided))
+        }
         false => Ok(outside::named(&groups, roof)),
     }
 }
@@ -479,12 +484,12 @@ mod tests {
             RoofError::NotCovered(Refusal::TooMany),
             RoofError::NotCovered(Refusal::LayerMissing),
         ] {
-            let got = answered_whole(refused(), swept, |_| Err(why.clone()));
+            let got = answered_whole(refused(), swept, |_, _| Err(why.clone()));
             assert_eq!(got, Err(why));
         }
         let broken = || Err(RoofError::Internal("the sweep's"));
-        assert_eq!(answered_whole(refused(), broken, Ok), refused());
-        let got = answered_whole(swept(), broken, |_| panic!("the roof is decided"));
+        assert_eq!(answered_whole(refused(), broken, |r, _| Ok(r)), refused());
+        let got = answered_whole(swept(), broken, |_, _| panic!("the roof is decided"));
         assert_eq!(got, swept());
     }
 
