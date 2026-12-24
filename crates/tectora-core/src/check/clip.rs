@@ -2,27 +2,70 @@
 //!
 //! The checks run after the roof is calculated, inside the same work bound,
 //! and one call of the clipper cannot be stopped: so every call counts its
-//! steps here before it starts, by the corners it is given, and a job over
-//! the bound stops before the call it has no steps left for. No check calls
-//! the clipper past this module (`every_plan_operation_is_counted`).
+//! steps here before it starts, by the corners it is given and by how often
+//! their sides cross, and a job over the bound stops before the call it has
+//! no steps left for. No check calls the clipper past this module
+//! (`every_plan_operation_is_counted`).
 
-use geo::{BooleanOps, MultiPolygon, Polygon};
+use geo::{BooleanOps, Coord, Line, MultiPolygon, Polygon};
 
 /// Steps a call of the clipper takes whatever it is given.
 const CALL: usize = 64;
 /// Steps for a corner given to the clipper: it sorts the sides and sweeps
 /// over them, some ten comparisons for each.
 const CORNER: usize = 8;
+/// Steps for two sides that cross: the clipper cuts both there, sorts the
+/// pieces and links them again (0.2 microseconds of a release build, where
+/// a step is some 0.02).
+const CROSSING: usize = 12;
+/// Up to this many sides the crossings are not looked for: all they can be
+/// (28) are little beside the call.
+const FEW: usize = 8;
 
 /// Counts one call on `a` and `b` before it starts.
 fn count(a: &MultiPolygon<f64>, b: &MultiPolygon<f64>) {
-    let corners = |m: &MultiPolygon<f64>| -> usize {
-        m.iter()
+    let rings = || {
+        a.iter()
+            .chain(b)
             .flat_map(|p| std::iter::once(p.exterior()).chain(p.interiors()))
-            .map(|r| r.0.len())
+    };
+    crate::work::tick(CALL + CORNER * rings().map(|r| r.0.len()).sum::<usize>());
+    if rings().map(|r| r.0.len().saturating_sub(1)).sum::<usize>() > FEW {
+        count_crossings(rings().flat_map(|r| r.lines()).collect());
+    }
+}
+
+/// Counts [`CROSSING`] for every two of `sides` that cross, and a step for
+/// every two compared to find them: those whose extents along x, or along
+/// y where the sides are shorter that way, overlap.
+fn count_crossings(sides: Vec<Line<f64>>) {
+    let long = |of: fn(Coord<f64>) -> f64| -> f64 {
+        (sides.iter())
+            .map(|l| (of(l.end) - of(l.start)).abs())
             .sum()
     };
-    crate::work::tick(CALL + CORNER * (corners(a) + corners(b)));
+    let turn = long(|c| c.x) > long(|c| c.y);
+    let at = |c: Coord<f64>| if turn { (c.y, c.x) } else { (c.x, c.y) };
+    // Each side from its lower end along the axis, by that end.
+    let mut sides: Vec<[(f64, f64); 2]> = (sides.iter())
+        .map(|l| (at(l.start), at(l.end)))
+        .map(|(p, q)| if p.0 <= q.0 { [p, q] } else { [q, p] })
+        .collect();
+    sides.sort_unstable_by(|a, b| a[0].0.total_cmp(&b[0].0));
+    // On which side of `a` the point lies.
+    let off = |a: &[(f64, f64); 2], p: (f64, f64)| {
+        (a[1].0 - a[0].0) * (p.1 - a[0].1) - (a[1].1 - a[0].1) * (p.0 - a[0].0)
+    };
+    let apart = |a: &[(f64, f64); 2], b: &[(f64, f64); 2]| off(a, b[0]) * off(a, b[1]) < 0.0;
+    for (i, a) in sides.iter().enumerate() {
+        let near = sides[i + 1..].iter().take_while(|b| b[0].0 < a[1].0);
+        let (mut seen, mut crossing) = (0, 0);
+        for b in near {
+            seen += 1;
+            crossing += usize::from(apart(a, b) && apart(b, a));
+        }
+        crate::work::tick(seen + CROSSING * crossing);
+    }
 }
 
 /// The plan `a` and `b` share.
@@ -76,7 +119,7 @@ pub(super) fn one(poly: Polygon<f64>) -> MultiPolygon<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use geo::{Area, Coord, LineString};
+    use geo::{Area, LineString};
 
     /// The rectangle from `(x, 0)` to `(x + w, 1)`.
     fn strip(x: f64, w: f64) -> MultiPolygon<f64> {
@@ -112,6 +155,43 @@ mod tests {
             assert_eq!(run(steps).1, steps);
             assert_eq!(run(steps - 1).0, Err(crate::work::TooComplex));
         }
+    }
+
+    /// Sides that cross are counted, those that only meet are not: a grid
+    /// of 9 upright and 9 level strips has 18 x 18 = 324 crossings, the 9
+    /// level ones beside each other none, and turning the grid, so that its
+    /// sides are compared along the other axis, changes nothing.
+    #[test]
+    fn crossings_are_counted() {
+        let steps = |a: &MultiPolygon<f64>, b: &MultiPolygon<f64>| {
+            crate::work::bounded_by(1_000_000, || count(a, b)).1 as usize
+        };
+        let strips = |up: bool| {
+            let bar = |i: i32| {
+                let (lo, hi) = (f64::from(i), f64::from(i) + 0.5);
+                let ring = [(lo, -1.0), (hi, -1.0), (hi, 10.0), (lo, 10.0)];
+                let ring = ring.map(|(x, y)| {
+                    if up {
+                        Coord { x, y }
+                    } else {
+                        Coord { x: y, y: x }
+                    }
+                });
+                Polygon::new(LineString::new(ring.to_vec()), vec![])
+            };
+            MultiPolygon::new((0..9).map(bar).collect())
+        };
+        let (up, level) = (strips(true), strips(false));
+        let corners = CALL + CORNER * 2 * 9 * 5;
+        let compared = 72 * 71 / 2;
+        for (a, b) in [(&up, &level), (&level, &up)] {
+            let found = steps(a, b) - corners;
+            assert!(found >= CROSSING * 324, "{found}");
+            assert!(found <= CROSSING * 324 + compared, "{found}");
+        }
+        let none = MultiPolygon::new(Vec::new());
+        let found = steps(&level, &none) - (CALL + CORNER * 9 * 5);
+        assert!(found <= 36 * 35 / 2, "{found}");
     }
 
     /// No other file of the checks imports the clipper's trait, so none can

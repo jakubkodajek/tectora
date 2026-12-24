@@ -350,6 +350,45 @@ fn the_checks_of_a_calculated_roof_are_counted() {
     }
 }
 
+/// A roof opening 41 m wide and high beside the house: a spine with 124
+/// teeth, 497 corners, the teeth along x or, `up`, along y.
+fn comb(up: bool, shift: f64) -> Chimney {
+    let step = 40.0 / 124.0;
+    let mut outline = vec![(-1.0, shift)];
+    for tooth in 0..124 {
+        let y = f64::from(tooth) * step + shift;
+        let half = y + step * 0.5;
+        outline.extend([(40.0, y), (40.0, half), (0.0, half), (0.0, y + step)]);
+    }
+    // The last tooth ends on the spine.
+    outline.truncate(outline.len() - 2);
+    outline.push((-1.0, 123.5 * step + shift));
+    let turned = |(x, y): (f64, f64)| match up {
+        true => Point2::new(200.0 + y, 200.0 + x),
+        false => Point2::new(200.0 + x, 200.0 + y),
+    };
+    Chimney {
+        corners: outline.into_iter().map(turned).collect(),
+        height: 10.0,
+    }
+}
+
+/// 80 combs across each other: two of them cross 61,504 times, which the
+/// clipper works through one by one, so counting their corners alone let
+/// the 3,160 pairs run for 45 s of a release build within a sixth of the
+/// bound. By the own core only: the port refuses an opening that is not
+/// convex before any check.
+#[test]
+fn openings_that_cross_thousands_of_times_stop_at_the_bound() {
+    let mut p = separate(1);
+    p.roof_openings = (0..80)
+        .map(|i| comb(i % 2 == 0, f64::from(i) * 1e-4))
+        .collect();
+    p.check_limits().expect("inside every count limit");
+    let (r, used) = bounded_by(LIMIT, || generate_project_with(&p, Engine::Own).len());
+    assert_eq!((r, used), (Err(TooComplex), LIMIT));
+}
+
 #[test]
 fn ordinary_jobs_stay_far_below_the_bound_on_the_own_core() {
     // A few stacked copies and the largest estate the limits allow (200

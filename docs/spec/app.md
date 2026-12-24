@@ -62,8 +62,8 @@ memory too. A polygon that a cut adds and the calculation holds on to counts
 128 steps, so a job is stopped before its pieces fill the memory (about
 2 million of them, some 400 MB, at the bound). The checks of the calculated
 roof run inside the same bound by both cores: a call of the polygon clipper
-cannot be stopped, so its steps are counted by the corners it is given before
-it starts, and the faces of a roof are joined two by two, not one by one.
+cannot be stopped, so its steps are counted by the corners it is given and by
+how often their sides cross before it starts, and the faces of a roof are joined two by two, not one by one.
 Only the checks of hand-drawn faces have a budget of their own
 (`MANUAL_CLIP_BUDGET`): what they find is a note, for which no job is refused.
 
@@ -75,6 +75,7 @@ Only the checks of hand-drawn faces have a budget of their own
 - Oracle: `crates/tectora-core/tests/own_bound.rs::hostile_jobs_stop_at_the_bound_on_the_own_core`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::a_job_whose_checks_are_too_much_work_stops_at_the_bound`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::the_checks_of_a_calculated_roof_are_counted`
+- Oracle: `crates/tectora-core/tests/own_bound.rs::openings_that_cross_thousands_of_times_stop_at_the_bound`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::ordinary_jobs_stay_far_below_the_bound_on_the_own_core`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::the_count_changes_no_roof_that_finishes`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::five_hundred_dormers_on_one_roof_finish_under_the_bound`
