@@ -703,15 +703,15 @@ fn the_consumers_follow_the_engine_of_their_thread() {
             .as_f64()
             .unwrap()
     };
-    assert_eq!(tectora_core::calc::current_engine(), Engine::Port);
-    assert!(same(reported(), port, port));
-    assert!(same(with_engine(Engine::Own, reported), own, own));
-    assert_eq!(tectora_core::calc::current_engine(), Engine::Port);
-    assert!(same(reported(), port, port));
+    assert_eq!(tectora_core::calc::current_engine(), Engine::Own);
+    assert!(same(reported(), own, own));
+    assert!(same(with_engine(Engine::Port, reported), port, port));
+    assert_eq!(tectora_core::calc::current_engine(), Engine::Own);
+    assert!(same(reported(), own, own));
     // Put back after a panic too.
-    let r = std::panic::catch_unwind(|| with_engine(Engine::Own, || panic!("inside")));
+    let r = std::panic::catch_unwind(|| with_engine(Engine::Port, || panic!("inside")));
     assert!(r.is_err());
-    assert_eq!(tectora_core::calc::current_engine(), Engine::Port);
+    assert_eq!(tectora_core::calc::current_engine(), Engine::Own);
 }
 
 #[path = "support/fixture_jobs.rs"]
