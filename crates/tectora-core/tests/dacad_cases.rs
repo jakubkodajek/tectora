@@ -6,12 +6,11 @@
 //! holds the same cases measured to DIN, ÖNORM and SIA.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
 use tectora_core::own::OwnError;
 
 use serde_json::Value;
+use tectora_core::calc::generate_project;
 use tectora_core::geom::Point2;
-use tectora_core::openings::generate_project;
 use tectora_core::{Chimney, Project};
 
 /// Half a unit of DACAD's 2-decimal output plus float32 noise.
@@ -44,67 +43,66 @@ const LINE_GROUPS: [(&str, &str); 13] = [
     ("Schlucht -", "S"),
 ];
 
+/// Where DACAD counts under a norm the piece of a line that a small opening
+/// takes, and Tectora keeps the line as cut: the chimney of 0.6 m on the
+/// ridge (DIN and ÖNORM), the dormer 2 m wide in the eave (ÖNORM). Tectora's
+/// figure there is DACAD's own without the norm. No figure the app shows
+/// follows a norm.
+const CUT_LINE_KEPT: [(&str, &str, &str); 3] = [
+    ("DIN", "C28_chimney_ridge", "F"),
+    ("ONORM", "C28_chimney_ridge", "F"),
+    ("ONORM", "C29_dormer_gable", "T"),
+];
+
 #[test]
 fn norm_groups_match_dacad() {
-    tectora_core::calc::with_engine(tectora_core::calc::Engine::Port, || {
-        use tectora_core::quantities::{Norm, norm_totals};
-        let mut failures = Vec::new();
-        let mut count = 0;
-        for (dir, norm) in [
-            ("DIN", Norm::Din),
-            ("ONORM", Norm::Onorm),
-            ("SIA", Norm::Sia),
-        ] {
-            for (name, case) in fixtures_in(&format!("dacad_norms/{dir}")) {
-                count += 1;
-                let ours = norm_totals(&project(&name, &case), norm);
-                let r = &case["dacad_results"];
-                // DACAD stores a "-Norm" group only when it differs from the base.
-                let group = |base: &Value, key: &str| {
-                    base.get(format!("{key}-Norm"))
-                        .or_else(|| base.get(key))
-                        .and_then(Value::as_f64)
-                        .unwrap_or(0.0)
+    use tectora_core::quantities::{Norm, norm_totals};
+    let mut failures = Vec::new();
+    let mut count = 0;
+    for (dir, norm) in [
+        ("DIN", Norm::Din),
+        ("ONORM", Norm::Onorm),
+        ("SIA", Norm::Sia),
+    ] {
+        for (name, case) in fixtures_in(&format!("dacad_norms/{dir}")) {
+            count += 1;
+            let ours = norm_totals(&project(&name, &case), norm);
+            let r = &case["dacad_results"];
+            // DACAD stores a "-Norm" group only when it differs from the base.
+            let group = |base: &Value, key: &str| {
+                base.get(format!("{key}-Norm"))
+                    .or_else(|| base.get(key))
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0)
+            };
+            let area = group(&r["area_groups"], TILES);
+            if (ours.roof_area - area).abs() > TOL {
+                failures.push(format!(
+                    "{dir} {name}: area ours {:.4} DACAD {area:.4}",
+                    ours.roof_area
+                ));
+            }
+            for (key, code) in LINE_GROUPS {
+                let want = if CUT_LINE_KEPT.contains(&(dir, name.as_str(), code)) {
+                    r["line_groups"][key].as_f64().unwrap()
+                } else {
+                    group(&r["line_groups"], key)
                 };
-                let area = group(&r["area_groups"], TILES);
-                if (ours.roof_area - area).abs() > TOL {
+                let got = ours.lines_by_type.get(code).copied().unwrap_or(0.0);
+                if (got - want).abs() > 0.011 {
                     failures.push(format!(
-                        "{dir} {name}: area ours {:.4} DACAD {area:.4}",
-                        ours.roof_area
+                        "{dir} {name}: {code} ours {got:.4} DACAD {want:.4}"
                     ));
-                }
-                for (key, code) in LINE_GROUPS {
-                    let want = group(&r["line_groups"], key);
-                    let got = ours.lines_by_type.get(code).copied().unwrap_or(0.0);
-                    if (got - want).abs() > 0.011 {
-                        failures.push(format!(
-                            "{dir} {name}: {code} ours {got:.4} DACAD {want:.4}"
-                        ));
-                    }
                 }
             }
         }
-        assert!(count >= 33, "norm fixtures missing");
-        assert!(
-            failures.is_empty(),
-            "differences from DACAD:\n{}",
-            failures.join("\n")
-        );
-    });
-}
-
-#[test]
-fn engine_matches_dacad() {
-    tectora_core::calc::with_engine(tectora_core::calc::Engine::Port, || {
-        let cases = fixtures();
-        assert!(cases.len() >= 51, "fixtures missing");
-        let failures = compare(cases);
-        assert!(
-            failures.is_empty(),
-            "differences from DACAD:\n{}",
-            failures.join("\n")
-        );
-    });
+    }
+    assert!(count >= 33, "norm fixtures missing");
+    assert!(
+        failures.is_empty(),
+        "differences from DACAD:\n{}",
+        failures.join("\n")
+    );
 }
 
 /// Audit 2026-11-24 HUNT-2002: the hand-drawn face checks (Tectora's own,
@@ -146,221 +144,6 @@ fn no_case_without_hand_drawn_faces_gets_a_hand_drawn_face_warning() {
             .collect();
         assert!(bad.is_empty(), "{name}: {bad:?}");
     }
-}
-
-/// The port named as the engine (`calc::Engine::Port`, ADR-0014
-/// proposed) is the calculation every fixture case is checked by: the
-/// same roofs, errors and warnings as `generate_project`, none of them
-/// naming its core in the JSON.
-#[test]
-fn the_port_engine_is_todays_calculation_on_every_fixture() {
-    tectora_core::calc::with_engine(tectora_core::calc::Engine::Port, || {
-        use tectora_core::calc::{Engine, generate_project_with};
-        let cases: Vec<(String, Value)> = fixtures()
-            .into_iter()
-            .chain(fixtures_in("multiroof"))
-            .collect();
-        assert!(cases.len() >= 68, "fixtures missing");
-        for (name, case) in cases {
-            let p = project(&name, &case);
-            let port = generate_project_with(&p, Engine::Port);
-            assert_eq!(port, generate_project(&p), "{name}");
-            for g in &port {
-                let json = serde_json::to_value(g).unwrap();
-                assert!(json.get("calculated_by").is_none(), "{name}");
-            }
-        }
-    });
-}
-
-/// Random projects of two or three roofs of our own (the mr3 stress set),
-/// calculated by DACAD: joined by the Modellverschnitt.
-#[test]
-fn joined_roofs_match_dacad() {
-    tectora_core::calc::with_engine(tectora_core::calc::Engine::Port, || {
-        let cases = fixtures_in("multiroof");
-        assert!(cases.len() >= 17, "fixtures missing");
-        let failures = compare(cases);
-        assert!(
-            failures.is_empty(),
-            "differences from DACAD:\n{}",
-            failures.join("\n")
-        );
-    });
-}
-
-/// The INT Tectora hands to the Modellverschnitt for three of them is the
-/// one DACAD's core wrote, to the last printed digit but for signs of zero
-/// and float noise.
-#[test]
-fn int_matches_dacad() {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/multiroof");
-    let mut n = 0;
-    for (name, case) in fixtures_in("multiroof") {
-        let Ok(want) = std::fs::read_to_string(dir.join(format!("{name}.INT"))) else {
-            continue;
-        };
-        let mut p = project(&name, &case);
-        for part in &mut p.parts {
-            part.normalize_ccw();
-        }
-        let files = tectora_core::sweep::producer::files_with(
-            &p,
-            &tectora_core::sweep::producer::SweepProducer,
-        )
-        .expect("files");
-        if let Err(d) = tectora_core::modell::compare_sol(&files.int, &want, 2e-5) {
-            panic!(
-                "{name}: INT differs at token {}: ours {:?} DACAD {:?}",
-                d.token, d.a, d.b
-            );
-        }
-        n += 1;
-    }
-    assert_eq!(n, 3);
-}
-
-/// DACAD's own sample roofs, recalculated with the current DACAD. They are
-/// derived from third-party files and stay outside the repository; point
-/// `DACAD_SAMPLES` at their directory to run this.
-#[test]
-#[ignore = "needs DACAD_SAMPLES (private DACAD material outside the repository)"]
-fn samples_match_dacad() {
-    tectora_core::calc::with_engine(tectora_core::calc::Engine::Port, || {
-        let dir = std::env::var("DACAD_SAMPLES").expect("DACAD_SAMPLES");
-        let cases = read_fixtures(std::path::Path::new(&dir));
-        let only = std::env::var("DACAD_ONLY").ok();
-        let mut bad = Vec::new();
-        let mut total = 0;
-        for (name, case) in cases {
-            if only
-                .as_deref()
-                .is_some_and(|o| !o.split(',').any(|x| x == name))
-            {
-                continue;
-            }
-            total += 1;
-            let n = name.clone();
-            let Ok(f) = std::panic::catch_unwind(move || compare_tol(vec![(n, case)], sample_tol))
-            else {
-                println!("{name}: not supported");
-                bad.push(name);
-                continue;
-            };
-            if f.is_empty() {
-                println!("{name}: ok");
-            } else {
-                println!("{}", f.join("\n"));
-                bad.push(name);
-            }
-        }
-        println!("{} of {total} match", total - bad.len());
-        assert!(bad.is_empty(), "{bad:?}");
-    });
-}
-
-fn compare(cases: Vec<(String, Value)>) -> Vec<String> {
-    compare_tol(cases, |_| TOL)
-}
-
-/// DACAD snaps the vertices of joined buildings to whole centimetres, which
-/// the engine does not yet; allow for it on the samples.
-fn sample_tol(v: f64) -> f64 {
-    std::env::var("DACAD_TOL")
-        .ok()
-        .and_then(|t| t.parse().ok())
-        .unwrap_or(0.03f64)
-        .max(v.abs() * 0.002)
-}
-
-fn compare_tol(cases: Vec<(String, Value)>, tol: fn(f64) -> f64) -> Vec<String> {
-    let mut failures = Vec::new();
-    for (name, case) in cases {
-        let project = project(&name, &case);
-        let geos = generate_project(&project);
-        // DACAD_FILES=<dir> writes the RD2 the engine hands to DACAD's
-        // core, for comparing with DACAD's.
-        if let Ok(dir) = std::env::var("DACAD_FILES") {
-            let mut p = project.clone();
-            for part in &mut p.parts {
-                part.normalize_ccw();
-            }
-            match tectora_core::engine::rd2_text(&p) {
-                Ok((rd2, _)) => std::fs::write(format!("{dir}/{name}.RD2"), rd2).unwrap(),
-                Err(e) => println!("{name}: no RD2: {e}"),
-            }
-            if let Err(e) = tectora_core::engine::generate(&p) {
-                println!("{name}: {e}");
-            }
-        }
-        if std::env::var("DACAD_PARTS").is_ok() {
-            for p in &project.parts {
-                println!("part {}", p.name);
-                for e in &p.edges {
-                    println!(
-                        "  ({:.3},{:.3}) {:.2} eave {:.4} ov {:.2} dir {:?}",
-                        e.start.x,
-                        e.start.y,
-                        e.pitch_deg,
-                        e.eave_height,
-                        e.overhang,
-                        e.direction_rad
-                    );
-                }
-            }
-        }
-        if std::env::var("DACAD_DUMP").is_ok() {
-            for (gi, g) in geos.iter().enumerate() {
-                for l in &g.lines {
-                    let f = |p: [f64; 3]| format!("({:.3},{:.3},{:.3})", p[0], p[1], p[2]);
-                    println!(
-                        "{gi} {:3} {:7.3} {} {}",
-                        l.dacad_code(),
-                        l.length(),
-                        f(l.a),
-                        f(l.b)
-                    );
-                }
-                for f in &g.faces {
-                    println!("{gi} face edge {} area {:.4}", f.edge, f.area);
-                }
-            }
-        }
-        let mut ours: BTreeMap<String, f64> = BTreeMap::new();
-        for l in geos.iter().flat_map(|g| &g.lines) {
-            *ours.entry(l.dacad_code().to_string()).or_default() += l.length();
-        }
-        for (code, len) in geos.iter().flat_map(|g| &g.minus_lines) {
-            *ours.entry(code.clone()).or_default() -= len;
-        }
-        ours.retain(|_, v| *v > TOL);
-        let results = &case["dacad_results"];
-        let theirs: BTreeMap<String, f64> = results["lines_by_type"]
-            .as_object()
-            .unwrap()
-            .iter()
-            .map(|(k, v)| (k.clone(), v.as_f64().unwrap()))
-            .filter(|(_, v)| *v > TOL)
-            .collect();
-        let codes: BTreeSet<&String> = ours.keys().chain(theirs.keys()).collect();
-        for code in codes {
-            let a = ours.get(code).copied().unwrap_or(0.0);
-            let b = theirs.get(code).copied().unwrap_or(0.0);
-            if (a - b).abs() > tol(b) {
-                failures.push(format!("{name}: {code} ours {a:.4} DACAD {b:.4}"));
-            }
-        }
-        let area: f64 = geos
-            .iter()
-            .map(|g| g.faces.iter().map(|f| f.area).sum::<f64>() + g.clad_area)
-            .sum();
-        // No tiles group when DACAD gave no roof (non-convex chimney).
-        let dacad_area = results["area_groups"][TILES].as_f64().unwrap_or(0.0);
-        if (area - dacad_area).abs() > tol(dacad_area) {
-            failures.push(format!("{name}: area ours {area:.4} DACAD {dacad_area:.4}"));
-        }
-    }
-    failures
 }
 
 /// The step-by-step calculation the app shows adds up to the results for
@@ -449,17 +232,6 @@ fn breakdown_adds_up_for_every_case() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-}
-
-/// The tests of every fixture case that name no engine, once more by the
-/// port.
-#[test]
-fn every_case_adds_up_by_the_port() {
-    tectora_core::calc::with_engine(tectora_core::calc::Engine::Port, || {
-        no_case_without_hand_drawn_faces_gets_a_hand_drawn_face_warning();
-        breakdown_adds_up_for_every_case();
-        displayed_steps_recompute();
-    });
 }
 
 /// Audit of the detailed steps the app shows: from the numbers as shown
@@ -1184,6 +956,18 @@ fn compared(name: &str, case: &Value, differing: &[String]) -> Option<Compared> 
     })
 }
 
+/// What the port took off for the dormers of the roof `name`, m², where its
+/// area was DACAD's: frozen before the port was removed, for the roofs kept
+/// outside the repository, in the JSON file (`{"<name>": <m²>}`) that
+/// `TECTORA_PORT_DORMERS` names. Without a record a roof whose area differs
+/// is counted as differing.
+fn ports_dormers(name: &str) -> Option<f64> {
+    let file = std::env::var_os("TECTORA_PORT_DORMERS")?;
+    let text = std::fs::read_to_string(file).expect("the file TECTORA_PORT_DORMERS names");
+    let all: BTreeMap<String, f64> = serde_json::from_str(&text).expect("a number per roof");
+    all.get(name).copied()
+}
+
 /// Whether the roof has dormers and every stretch of a line of the codes
 /// `differing` that only one of the two has (there is one) lies, in plan, within the width of one of
 /// its dormers and behind that dormer's front, 3 cm and the dormer's
@@ -1214,8 +998,8 @@ fn only_within_dormers(name: &str, case: &Value, differing: &[String]) -> bool {
         })
     };
     // Under a dormer the roof is gone on every face it stands over; DACAD
-    // takes the whole of it off the host plane, also past the ridge. The
-    // port says how much that is.
+    // takes the whole of it off the host plane, also past the ridge.
+    // `ports_dormers` says how much that is.
     let dormers = |gs: &[tectora_core::result::RoofGeometry]| -> f64 {
         gs.iter()
             .flat_map(|g| &g.openings)
@@ -1228,12 +1012,10 @@ fn only_within_dormers(name: &str, case: &Value, differing: &[String]) -> bool {
             .map(|g| g.faces.iter().map(|f| f.area).sum::<f64>() + g.clad_area)
             .sum()
     };
-    let engine = tectora_core::calc::Engine::Port;
-    let port = tectora_core::calc::generate_project_with(&project, engine);
     let dacad_area = results["area_groups"][TILES].as_f64().unwrap_or(0.0);
     let same_under = !differing.iter().any(|c| c == "area")
-        || ((area(&port) - dacad_area).abs() <= TOL
-            && (area(&geos) + dormers(&geos) - dacad_area - dormers(&port)).abs() <= TOL);
+        || ports_dormers(name)
+            .is_some_and(|whole| (area(&geos) + dormers(&geos) - dacad_area - whole).abs() <= TOL);
     !only.is_empty() && only.iter().all(inside) && same_under
 }
 
@@ -1842,7 +1624,7 @@ fn own_figures_against_dacad(name: &str, case: &Value) -> Result<(Vec<String>, f
             worst = worst.max((a - b).abs());
         }
     }
-    // DACAD's area counts the clad gables (MODEL-022), as the port's does.
+    // DACAD's area counts the clad gables (MODEL-022).
     let area: f64 = geos
         .iter()
         .map(|g| g.faces.iter().map(|f| f.area).sum::<f64>() + g.clad_area)
@@ -2018,7 +1800,6 @@ fn print_unmatched_lines(name: &str, geos: &[tectora_core::result::RoofGeometry]
 ///   house 126.2986.
 #[test]
 fn a_box_in_the_house_plane_is_counted_with_the_box_by_the_own_core() {
-    use tectora_core::calc::{Engine, generate_project_with};
     use tectora_core::check::WarningKind;
     let cos = 40f64.to_radians().cos();
     let cases = [
@@ -2033,11 +1814,7 @@ fn a_box_in_the_house_plane_is_counted_with_the_box_by_the_own_core() {
         for part in &mut p.parts {
             part.normalize_ccw();
         }
-        let geos = generate_project_with(&p, Engine::Own);
-        assert!(
-            geos.iter().all(|g| g.calculated_by == Engine::Own),
-            "{name}"
-        );
+        let geos = generate_project(&p);
         let area = |i: usize| geos[i].faces.iter().map(|f| f.area).sum::<f64>();
         let (house, b) = (area(0), area(1));
         let want_box = box_plan / cos;
@@ -2621,310 +2398,4 @@ fn own_core_on_roofs_outside_the_repository() {
         println!("  stopped  {s}");
     }
     assert!(stopped.is_empty(), "{}", stopped.join("\n"));
-}
-
-/// How long the own core takes against the port on the roofs both
-/// calculate: the fixture cases, and the roofs of `TECTORA_OWN_ROOFS` when
-/// set. A measurement, not a check: run it by hand in a release build,
-/// `cargo test --release -p tectora-core --test dacad_cases own_core_speed -- --ignored --nocapture`.
-#[test]
-#[ignore = "a measurement, run by hand in a release build"]
-fn own_core_speed_against_the_port() {
-    use tectora_core::calc::{Engine, generate_project_with};
-    const RUNS: u32 = 5;
-    let mut cases = fixtures();
-    if let Ok(dirs) = std::env::var("TECTORA_OWN_ROOFS") {
-        for dir in dirs.split(':').filter(|d| !d.is_empty()) {
-            cases.extend(read_fixtures(std::path::Path::new(dir)));
-        }
-    }
-    let (mut port_all, mut own_all, mut both) = (0.0f64, 0.0f64, 0);
-    let mut rows = Vec::new();
-    for (name, case) in cases {
-        let mut project = project(&name, &case);
-        for part in &mut project.parts {
-            part.normalize_ccw();
-        }
-        let (p, q) = (project.clone(), project.clone());
-        let Ok(own_ok) =
-            std::panic::catch_unwind(move || tectora_core::own::generate_project(&p).is_ok())
-        else {
-            continue;
-        };
-        if !own_ok
-            || std::panic::catch_unwind(move || generate_project_with(&q, Engine::Port)).is_err()
-        {
-            continue;
-        }
-        let time = |f: &dyn Fn()| {
-            let t = std::time::Instant::now();
-            for _ in 0..RUNS {
-                f();
-            }
-            t.elapsed().as_secs_f64() * 1e3 / f64::from(RUNS)
-        };
-        let port = time(&|| {
-            let _ = generate_project_with(&project, Engine::Port);
-        });
-        let own = time(&|| {
-            let _ = tectora_core::own::generate_project(&project);
-        });
-        port_all += port;
-        own_all += own;
-        both += 1;
-        rows.push((own / port.max(1e-9), name, port, own));
-    }
-    rows.sort_by(|a, b| b.0.total_cmp(&a.0));
-    println!(
-        "own core against the port on {both} roofs, ms per roof: port {port_all:.1} in all, own {own_all:.1} in all"
-    );
-    for (ratio, name, port, own) in rows.iter().take(10) {
-        println!(
-            "  slowest against the port  {name}: port {port:.2} ms, own {own:.2} ms ({ratio:.1}x)"
-        );
-    }
-    for (ratio, name, port, own) in rows.iter().rev().take(5) {
-        println!(
-            "  fastest against the port  {name}: port {port:.2} ms, own {own:.2} ms ({ratio:.2}x)"
-        );
-    }
-    rows.sort_by(|a, b| (b.3 - b.2).total_cmp(&(a.3 - a.2)));
-    for (ratio, name, port, own) in rows.iter().take(10) {
-        println!(
-            "  most time lost to the port  {name}: port {port:.2} ms, own {own:.2} ms ({ratio:.1}x)"
-        );
-    }
-}
-
-/// The two engines through the whole pipeline
-/// (`calc::generate_project_with`, plan `own-core-switch` step 5, gaps 9
-/// and 10): every fixture case, the multi-roof cases, the check fixtures,
-/// the edit fixture job, every built-in example and the roofs of
-/// `TECTORA_OWN_ROOFS` when set (directories separated by `:`). A survey,
-/// not a gate: it prints how many jobs the own core calculates and why it
-/// refuses the others, every warning kind that is on an own roof
-/// and not (as often) on the port's roof of the same job, and the time
-/// each engine takes; it fails only when either engine panics. Run it in a
-/// release build:
-/// `cargo test --release -p tectora-core --test dacad_cases engine_survey -- --ignored --nocapture`.
-#[test]
-#[ignore = "a survey and a measurement, run by hand in a release build"]
-fn engine_survey_through_the_pipeline() {
-    use std::time::Instant;
-    use tectora_core::calc::{Engine, generate_project_with};
-    use tectora_core::check::job_warnings;
-    let fixture_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures");
-    let mut jobs: Vec<(String, Project)> = Vec::new();
-    for sub in ["dacad_cases", "multiroof"] {
-        for (name, case) in fixtures_in(sub) {
-            let p = project(&name, &case);
-            jobs.push((format!("{sub}/{name}"), p));
-        }
-    }
-    for (sub, ext) in [("check", "json"), ("edit", "tectora")] {
-        let mut files: Vec<PathBuf> = std::fs::read_dir(fixture_dir.join(sub))
-            .unwrap()
-            .map(|e| e.unwrap().path())
-            .filter(|p| p.extension().is_some_and(|x| x == ext))
-            .collect();
-        files.sort();
-        for f in files {
-            let Ok(p) = Project::from_json(&std::fs::read_to_string(&f).unwrap()) else {
-                continue;
-            };
-            let name = f.file_stem().unwrap().to_string_lossy().into_owned();
-            jobs.push((format!("{sub}/{name}"), p));
-        }
-    }
-    for ex in tectora_core::examples::EXAMPLES {
-        jobs.push((format!("example/{}", ex.id), ex.project()));
-    }
-    if let Ok(dirs) = std::env::var("TECTORA_OWN_ROOFS") {
-        for (i, dir) in dirs.split(':').filter(|d| !d.is_empty()).enumerate() {
-            // A set by its folder and its place in the list (two sets can
-            // end in the same folder name).
-            let last = dir.trim_end_matches('/').rsplit('/').next().unwrap_or(dir);
-            let set = format!("{last}#{}", i + 1);
-            println!("set {set}: {dir}");
-            for (name, case) in read_fixtures(std::path::Path::new(dir)) {
-                let p = project(&name, &case);
-                jobs.push((format!("{set}/{name}"), p));
-            }
-        }
-    }
-    let counts = |geos: &[tectora_core::result::RoofGeometry], p: &Project| {
-        let mut c: BTreeMap<String, usize> = BTreeMap::new();
-        for w in geos
-            .iter()
-            .flat_map(|g| g.warnings.iter())
-            .chain(job_warnings(p, geos).iter())
-        {
-            *c.entry(format!("{:?}", w.kind)).or_default() += 1;
-        }
-        c
-    };
-    let (mut t_port, mut t_own, mut t_both_own) = (0.0f64, 0.0f64, 0.0f64);
-    let mut t_both_port = 0.0f64;
-    let (mut own_all, mut fell_back, mut mixed, mut flat) = (0, 0, 0, 0);
-    let mut why: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut only_own: BTreeMap<String, (usize, Vec<String>)> = BTreeMap::new();
-    let mut only_port: BTreeMap<String, (usize, Vec<String>)> = BTreeMap::new();
-    let mut structure: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-    let mut panics = Vec::new();
-    let mut slow: Vec<(f64, String, f64, f64)> = Vec::new();
-    for (name, p) in &jobs {
-        let run = |engine: Engine| {
-            let q = p.clone();
-            let t = Instant::now();
-            let r = std::panic::catch_unwind(move || generate_project_with(&q, engine));
-            (r, t.elapsed().as_secs_f64() * 1e3)
-        };
-        let (port, tp) = run(Engine::Port);
-        let (own, to) = run(Engine::Own);
-        let (Ok(port), Ok(own)) = (port, own) else {
-            panics.push(name.clone());
-            continue;
-        };
-        t_port += tp;
-        t_own += to;
-        if p.flat_roof {
-            flat += 1;
-            continue;
-        }
-        let by_own = own
-            .iter()
-            .filter(|g| g.calculated_by == Engine::Own)
-            .count();
-        if by_own == own.len() && !own.is_empty() {
-            own_all += 1;
-            t_both_own += to;
-            t_both_port += tp;
-            slow.push((to - tp, name.clone(), tp, to));
-        } else if by_own == 0 {
-            fell_back += 1;
-            let q = p.clone();
-            let reason = match std::panic::catch_unwind(move || {
-                tectora_core::own::generate_project(&q).map(|_| ())
-            }) {
-                Ok(Ok(())) => "own core gives a roof alone, not in the pipeline".to_string(),
-                Ok(Err(OwnError::NotCovered(what))) => format!("NotCovered: {what}"),
-                Ok(Err(OwnError::Roof(e))) => {
-                    let s = format!("{e:?}");
-                    format!("Roof: {}", s.split(['(', ' ', '{']).next().unwrap_or(&s))
-                }
-                Err(_) => "own core panics alone".to_string(),
-            };
-            why.entry(reason).or_default().push(name.clone());
-        } else {
-            mixed += 1;
-        }
-        if by_own == 0 {
-            continue;
-        }
-        // The result's structure against the port's (MODEL-025): faces per
-        // wall, gable area, joins, dormer footprints.
-        if by_own == own.len() && port.iter().all(|g| g.error.is_none()) {
-            let per_wall = |geos: &[tectora_core::result::RoofGeometry]| {
-                let mut m: BTreeMap<(usize, usize), usize> = BTreeMap::new();
-                for (k, g) in geos.iter().enumerate() {
-                    // A face without an outline (the port's) is none.
-                    for f in g.faces.iter().filter(|f| f.polygon.len() >= 3) {
-                        *m.entry((k, f.edge)).or_default() += 1;
-                    }
-                }
-                m
-            };
-            let gables = |geos: &[tectora_core::result::RoofGeometry]| -> f64 {
-                geos.iter()
-                    .flat_map(|g| &g.gables)
-                    .map(|q| {
-                        let n = q.len();
-                        let mut c = [0.0f64; 3];
-                        for i in 0..n {
-                            let (a, b) = (q[i], q[(i + 1) % n]);
-                            c[0] += a[1] * b[2] - a[2] * b[1];
-                            c[1] += a[2] * b[0] - a[0] * b[2];
-                            c[2] += a[0] * b[1] - a[1] * b[0];
-                        }
-                        0.5 * (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt()
-                    })
-                    .sum()
-            };
-            let joins = |geos: &[tectora_core::result::RoofGeometry]| {
-                geos.iter()
-                    .map(|g| g.joined_with.clone())
-                    .collect::<Vec<_>>()
-            };
-            let feet = |geos: &[tectora_core::result::RoofGeometry]| {
-                geos.iter().map(|g| g.footprints.len()).sum::<usize>()
-            };
-            for (what, differs) in [
-                ("faces per wall", per_wall(&own) != per_wall(&port)),
-                ("gable area", (gables(&own) - gables(&port)).abs() > 0.01),
-                ("joined_with", joins(&own) != joins(&port)),
-                ("number of dormer footprints", feet(&own) != feet(&port)),
-            ] {
-                if differs {
-                    structure.entry(what).or_default().push(name.clone());
-                }
-            }
-        }
-        let (cp, co) = (counts(&port, p), counts(&own, p));
-        for (k, &n) in &co {
-            if n > cp.get(k).copied().unwrap_or(0) {
-                let e = only_own.entry(k.clone()).or_default();
-                e.0 += 1;
-                e.1.push(name.clone());
-            }
-        }
-        for (k, &n) in &cp {
-            if n > co.get(k).copied().unwrap_or(0) {
-                let e = only_port.entry(k.clone()).or_default();
-                e.0 += 1;
-                e.1.push(name.clone());
-            }
-        }
-    }
-    println!(
-        "engine survey on {} jobs: own core calculates {own_all}, hands {fell_back} to the port, {mixed} mixed, {flat} flat roofs (own calculation), {} panics",
-        jobs.len(),
-        panics.len()
-    );
-    for (reason, names) in &why {
-        let ex: Vec<_> = names.iter().take(3).cloned().collect();
-        println!(
-            "  falls back  {reason}: {} ({})",
-            names.len(),
-            ex.join(", ")
-        );
-    }
-    for (kind, (n, names)) in &only_own {
-        let ex: Vec<_> = names.iter().take(3).cloned().collect();
-        println!("  own only    {kind}: {n} jobs ({})", ex.join(", "));
-    }
-    for (kind, (n, names)) in &only_port {
-        let ex: Vec<_> = names.iter().take(3).cloned().collect();
-        println!("  port only   {kind}: {n} jobs ({})", ex.join(", "));
-    }
-    for (what, names) in &structure {
-        let ex: Vec<_> = names.iter().take(3).cloned().collect();
-        println!(
-            "  structure   {what} differs from the port's: {} jobs ({})",
-            names.len(),
-            ex.join(", ")
-        );
-    }
-    println!(
-        "  time through the pipeline, ms: all jobs port {t_port:.1}, own {t_own:.1} ({:.2}x); jobs the own core calculates port {t_both_port:.1}, own {t_both_own:.1} ({:.2}x)",
-        t_own / t_port.max(1e-9),
-        t_both_own / t_both_port.max(1e-9)
-    );
-    slow.sort_by(|a, b| b.0.total_cmp(&a.0));
-    for (_, name, tp, to) in slow.iter().take(10) {
-        println!("  most time lost  {name}: port {tp:.2} ms, own {to:.2} ms");
-    }
-    for name in &panics {
-        println!("  panics      {name}");
-    }
-    assert!(panics.is_empty(), "{}", panics.join("\n"));
 }

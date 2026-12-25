@@ -112,15 +112,8 @@ fn a_refused_roof_gives_its_code_and_an_english_message() {
     let e = &r["parts"][0]["error"];
     assert_eq!(e["kind"], REFUSED, "{r}");
     let message = e["message"].as_str().unwrap();
-    match tectora_core::calc::DEFAULT_ENGINE {
-        tectora_core::calc::Engine::Port => {
-            assert!(message.contains("faces do not close"), "{r}");
-        }
-        tectora_core::calc::Engine::Own => {
-            assert!(e["reason"].is_string(), "{r}");
-            assert!(message.len() > 20, "{r}");
-        }
-    }
+    assert!(e["reason"].is_string(), "{r}");
+    assert!(message.len() > 20, "{r}");
     assert_eq!(r["calc_error"]["kind"], REFUSED, "{r}");
     assert!(r.get("dacad_error").is_none(), "{r}");
 }
@@ -224,14 +217,8 @@ fn area_by_material_lists_every_material_by_number_in_english() {
     }
 }
 
-/// The error kind of a building without a roof by the engine that ships:
-/// the port's faces stay open, the own core names what it does not cover
-/// (DEP-006). The binary has no way to choose the engine, so these tests
-/// run by the shipping one; the input is refused by both.
-const REFUSED: &str = match tectora_core::calc::DEFAULT_ENGINE {
-    tectora_core::calc::Engine::Port => "open_faces",
-    tectora_core::calc::Engine::Own => "not_covered",
-};
+/// The error kind of a building without a roof (DEP-006).
+const REFUSED: &str = "not_covered";
 
 /// Every wall leaning outward: valid input, but no core closes its roof
 /// ([`REFUSED`]), as in `a_refused_roof_gives_its_code_and_an_english_message`.

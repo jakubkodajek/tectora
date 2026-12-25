@@ -109,21 +109,11 @@ pub fn jakub_t(front: f64) -> Project {
     ))
 }
 
-/// One of the 12 hip roofs (corner moved) the standard calculation stops
-/// on.
+/// One of the 12 hip roofs of the 20 with a corner moved by 0.2 m that
+/// DACAD's core stops on.
 pub fn departed_hip() -> Project {
-    let corners = [(0.0, 0.0), (12.0, 0.0), (12.0, 8.0), (0.0, 8.0)];
-    for c in 0..4 {
-        for (dx, dy) in [(0.2, 0.0), (-0.2, 0.0), (0.0, 0.2), (0.0, -0.2), (0.2, 0.2)] {
-            let mut pts = corners;
-            pts[c] = (pts[c].0 + dx, pts[c].1 + dy);
-            let p = uniform(&pts, 35.0, 3.0, 0.5);
-            if tectora_core::engine::generate(&p).is_err() {
-                return p;
-            }
-        }
-    }
-    panic!("no departed hip roof");
+    let corners = [(0.0, 0.2), (12.0, 0.0), (12.0, 8.0), (0.0, 8.0)];
+    uniform(&corners, 35.0, 3.0, 0.5)
 }
 
 pub fn departed(roof: &Roof) -> bool {

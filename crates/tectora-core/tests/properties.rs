@@ -1,10 +1,9 @@
 //! Property-based tests of the roof engine.
 //!
-//! These check invariants that hold whatever DACAD does: the engine never
-//! panics, its output is finite, closed-form roofs have their textbook
+//! These check invariants of every roof: the engine never panics, its output is finite, closed-form roofs have their textbook
 //! quantities, and the result does not depend on how the same roof is
 //! entered (start vertex, orientation, position, rotation, mirroring).
-//! DACAD parity itself is tested in `dacad_cases.rs`.
+//! DACAD's captured results are compared in `dacad_cases.rs`.
 
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
@@ -13,7 +12,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 mod support;
 
 use proptest::prelude::*;
-use support::generate_project;
+use tectora_core::calc::generate_project;
 use tectora_core::geom::{Point2, signed_area};
 use tectora_core::roof::RoofGeometry;
 use tectora_core::{Chimney, EdgeDef, Project, RoofPart, RoofWindow};
@@ -97,14 +96,13 @@ fn totals(geos: &[RoofGeometry]) -> (BTreeMap<String, f64>, f64) {
     (lines, area)
 }
 
-/// Runs the engine and rejects the case when DACAD itself reports an
-/// error for it (the roof then has no faces or lines): the properties
-/// below are about roofs DACAD calculates. Which inputs DACAD refuses is
-/// its own behaviour, checked in `dacad_cases.rs`.
+/// Runs the engine and rejects a case it refuses by name (the roof then has
+/// no faces or lines): the properties below are about calculated roofs. What
+/// is refused, and why, is checked in `own_refusals.rs`.
 fn roof(p: &Project) -> Result<Vec<RoofGeometry>, TestCaseError> {
     let geos = run(p).map_err(|e| fail(p, e))?;
     if let Some(e) = geos.iter().find_map(|g| g.error.as_ref()) {
-        return Err(TestCaseError::reject(format!("DACAD error {e}")));
+        return Err(TestCaseError::reject(format!("refused: {e}")));
     }
     Ok(geos)
 }
@@ -113,28 +111,18 @@ fn roof(p: &Project) -> Result<Vec<RoofGeometry>, TestCaseError> {
 type Posed = (Vec<RoofGeometry>, Vec<RoofGeometry>);
 
 /// The roofs of one job in two poses `p` and `q` for a property that
-/// compares them. By the port as [`roof`]. By the own core, the own core
-/// itself: a pose it refuses (the job falls back to the port) is not
-/// measured by the port; a job refused in both poses has nothing to
-/// compare and is rejected (it counts against the global reject limit, so
-/// a generator that draws mostly refused jobs fails the run instead of
-/// passing it unmeasured), and one refused in one pose and calculated in
-/// the other fails, for the figures depend on the pose.
+/// compares them. A job refused in both poses has nothing to compare and is
+/// rejected (it counts against the global reject limit, so a generator that
+/// draws mostly refused jobs fails the run instead of passing it
+/// unmeasured), and one refused in one pose and calculated in the other
+/// fails, for the figures depend on the pose.
 fn poses(p: &Project, q: &Project) -> Result<Posed, TestCaseError> {
-    use tectora_core::calc::Engine;
-    if support::engine() != Engine::Own {
-        return Ok((roof(p)?, roof(q)?));
-    }
     let (a, b) = (
         run(p).map_err(|e| fail(p, e))?,
         run(q).map_err(|e| fail(q, e))?,
     );
-    let own = |g: &[RoofGeometry]| {
-        !g.is_empty()
-            && g.iter()
-                .all(|g| g.calculated_by == Engine::Own && g.error.is_none())
-    };
-    match (own(&a), own(&b)) {
+    let calculated = |g: &[RoofGeometry]| !g.is_empty() && g.iter().all(|g| g.error.is_none());
+    match (calculated(&a), calculated(&b)) {
         (true, true) => Ok((a, b)),
         (false, false) => Err(TestCaseError::reject(
             "the own core refuses the job in both poses",
@@ -575,7 +563,6 @@ proptest! {
 
     /// Openings never take away more than a face holds.
     #[test]
-    #[ignore = "known bug #8: window and chimney deductions can exceed the face"]
     fn face_areas_are_not_negative(p in any_project()) {
         let geos = run(&p).map_err(|e| fail(&p, e))?;
         for f in geos.iter().flat_map(|g| &g.faces) {
@@ -593,7 +580,7 @@ proptest! {
 
 /// Face geometry checks, for one overhang everywhere or one per edge.
 macro_rules! face_tests {
-    ($name:ident, uniform: $uniform:expr, flat: [$($attr:meta),*], planes: [$($pattr:meta),*]) => {
+    ($name:ident, uniform: $uniform:expr) => {
         mod $name {
             use super::*;
 
@@ -602,7 +589,6 @@ macro_rules! face_tests {
 
             /// Every face is a flat polygon at its own pitch (Newell normal).
             #[test]
-            $(#[$attr])*
             fn faces_are_flat_at_their_pitch(p in tidy_project($uniform)) {
                 let geos = roof(&p)?;
                 for f in geos.iter().flat_map(|g| &g.faces) {
@@ -613,9 +599,6 @@ macro_rules! face_tests {
                     prop_assert!(f.polygon.len() >= 3, "face {} has {} points\n{}", f.edge, f.polygon.len(), describe(&p));
                     let n = newell(&f.polygon);
                     let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-                    if single_line_face(f) {
-                        continue;
-                    }
                     let c = f.polygon[0];
                     for v in &f.polygon {
                         let d = ((v[0] - c[0]) * n[0] + (v[1] - c[1]) * n[1] + (v[2] - c[2]) * n[2]) / len;
@@ -629,46 +612,14 @@ macro_rules! face_tests {
             /// A face at its edge's pitch lies in the edge's plane
             /// (see [`edge_plane_misfits`]).
             #[test]
-            $(#[$pattr])*
             fn faces_lie_in_their_edge_planes(p in tidy_project($uniform)) {
                 let geos = roof(&p)?;
                 let bad = edge_plane_misfits(&p, &geos);
                 prop_assert!(bad.is_empty(), "{}\n{}", bad.join("\n"), describe(&p));
             }
             }
-
-            /// The tests of this module for `by_the_own_core!`.
-            #[allow(dead_code)]
-            pub mod call {
-                pub fn faces_are_flat_at_their_pitch() {
-                    super::faces_are_flat_at_their_pitch()
-                }
-                pub fn faces_lie_in_their_edge_planes() {
-                    super::faces_lie_in_their_edge_planes()
-                }
-            }
         }
     };
-}
-
-/// A face DACAD's core writes bounded by a single line: its polygon has no
-/// area (two of its three corners coincide) but its reported area, taken
-/// from its edge list, is a sliver of a few hundredths of a square metre.
-/// It has no plane to be flat in (cases `F5_*`, `F6_*`, `F8_*`, `G6_*`, SO2
-/// byte-identical to DACAD's; see `single_line_faces_are_dacads`).
-fn single_line_face(f: &tectora_core::roof::RoofFace) -> bool {
-    // Corners within a millimetre are one (the coinciding pair can differ
-    // in the last float32 digit).
-    let mut corners: Vec<[f64; 3]> = Vec::new();
-    for v in &f.polygon {
-        if !corners
-            .iter()
-            .any(|c| (0..3).all(|k| (c[k] - v[k]).abs() < 1e-3))
-        {
-            corners.push(*v);
-        }
-    }
-    corners.len() < 3 && f.area < 0.05
 }
 
 /// DACAD's point merge distance in plan (POINT_EPS, 2 cm).
@@ -717,114 +668,8 @@ fn edge_plane_misfits(p: &Project, geos: &[RoofGeometry]) -> Vec<String> {
     bad
 }
 
-face_tests!(faces_uniform_overhang, uniform: true, flat: [], planes: []);
-
-/// The counterexample a random seed drew on PR #16: on a 5-gon with one
-/// overhang, four roof planes nearly meet at the top and DACAD merges their
-/// corners there, so a corner of the 45° face is the merged point of its
-/// neighbours, 1.16 cm off its own plane. The engine's SO2 is byte-identical
-/// to DACAD's (DACAD core emulator), so this is DACAD's behaviour within its
-/// point tolerance, not a port bug.
-/// The engine writes the RD2 DACAD was run on and gives DACAD's SO2 (from
-/// the DACAD core emulator) for fixture `name` in `tests/fixtures/check`.
-fn dacad_fixture(name: &str) -> Project {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/check");
-    let read = |ext: &str| std::fs::read(dir.join(format!("{name}.{ext}"))).unwrap();
-    let p: Project = serde_json::from_slice(&read("json")).unwrap();
-    let (rd2, _) = tectora_core::engine::rd2_text(&p).unwrap();
-    assert_eq!(rd2.as_bytes(), read("RD2").as_slice(), "{name} RD2");
-    let out = tectora_core::dcore::pipeline::Run::new(0x4a8)
-        .run(&read("RD2"))
-        .unwrap();
-    assert!(out.sol == read("SO2"), "{name} SO2 differs from DACAD's");
-    p
-}
-
-/// Counterexamples of `faces_are_flat_at_their_pitch` under other seeds:
-/// with one overhang, where a short wall meets its neighbours at a sharp
-/// angle DACAD writes a face bounded by a single line (zero polygon area,
-/// a reported sliver of 0.004 to 0.016 m2).
-#[test]
-fn single_line_faces_are_dacads() {
-    support::by_engine(tectora_core::calc::Engine::Port, || {
-        for (name, edge) in [
-            ("F5_single_line_face", 3),
-            ("F6_single_line_face", 0),
-            ("F8_single_line_face", 1),
-            ("G6_single_line_face", 0),
-            ("V6_vertical_single_line_face", 0),
-        ] {
-            let p = dacad_fixture(name);
-            let geos = generate_project(&p);
-            let f = geos[0].faces.iter().find(|f| f.edge == edge).unwrap();
-            assert!(single_line_face(f), "{name}: {f:?}");
-            assert!(f.area > 1e-3, "{name}: {f:?}");
-        }
-    });
-}
-
-/// The PR #18 CI counterexample of `faces_are_flat_at_their_pitch` (before
-/// single-line faces were skipped): the face's Newell normal is horizontal,
-/// so the polygon reads as vertical while DACAD labels it with its edge's
-/// pitch. Its two distinct corners make one line, so the normal has no
-/// direction; same class as `single_line_faces_are_dacads`.
-#[test]
-fn single_line_face_reads_as_vertical() {
-    support::by_engine(tectora_core::calc::Engine::Port, || {
-        let p = dacad_fixture("V6_vertical_single_line_face");
-        let geos = generate_project(&p);
-        let f = geos[0].faces.iter().find(|f| f.edge == 0).unwrap();
-        let n = newell(&f.polygon);
-        let pitch = n[0].hypot(n[1]).atan2(n[2].abs()).to_degrees();
-        assert!(pitch > 89.0, "{pitch} {f:?}");
-        assert!(
-            (f.pitch_deg - p.parts[0].edges[0].pitch_deg).abs() < 1e-4,
-            "{f:?}"
-        );
-        assert!(single_line_face(f), "{f:?}");
-    });
-}
-
-#[test]
-fn merged_apex_corner_is_within_dacad_tolerance() {
-    support::by_engine(tectora_core::calc::Engine::Port, || {
-        let p = dacad_fixture("P16_merged_apex");
-
-        let geos = generate_project(&p);
-        // The case's chimney (x 1.9..3.2, y 5.1..6.2) lies beside the roof,
-        // which ends at x 0.98: DACAD cuts nothing for it, and the result says
-        // so. No other warning.
-        let kinds: Vec<_> = geos[0].warnings.iter().map(|w| (w.kind, w.item)).collect();
-        assert_eq!(
-            kinds,
-            [(tectora_core::check::WarningKind::ChimneyOffRoof, Some(0))],
-            "{:?}",
-            geos[0].warnings
-        );
-        assert_eq!(edge_plane_misfits(&p, &geos), Vec::<String>::new());
-        // The corner itself: on faces 0 and 1, 1.16 cm above face 4's plane.
-        let e = &p.parts[0].edges[4];
-        let b = p.parts[0].edges[0].start;
-        let (dx, dy) = (b.x - e.start.x, b.y - e.start.y);
-        let face = geos[0].faces.iter().find(|f| f.edge == 4).unwrap();
-        let off = face
-            .polygon
-            .iter()
-            .map(|v| {
-                let inward = ((v[0] - e.start.x) * -dy + (v[1] - e.start.y) * dx) / dx.hypot(dy);
-                (v[2] - (e.eave_height + inward + e.overhang)).abs()
-            })
-            .fold(0.0, f64::max);
-        assert!((off - 0.0116).abs() < 2e-4, "{off}");
-    });
-}
-face_tests!(
-    faces_mixed_overhang,
-    uniform: false,
-    flat: [ignore = "DACAD-dependent: with unequal overhangs at sharp corners DACAD's core writes faces bounded by a single line (confirmed: SO2 byte-identical to DACAD's)"],
-    // Passes (audit TEST-002); the reason above holds only for the flatness test.
-    planes: []
-);
+face_tests!(faces_uniform_overhang, uniform: true);
+face_tests!(faces_mixed_overhang, uniform: false);
 
 /// Whether scaling `p` by `k` carries a drawn difference across
 /// `DRAWN_EPS` and so changes what the drawing means (MODEL-012,
@@ -890,10 +735,9 @@ fn crosses_a_tolerance(p: &Project, k: f64) -> bool {
     })
 }
 
-/// Invariance tests, instantiated for a generator; `$attr` lets known bugs
-/// be ignored for one generator only.
+/// Invariance tests, instantiated for a generator.
 macro_rules! invariance_tests {
-    ($name:ident, $gen:expr, order: [$($order:meta),*], placement: [$($place:meta),*], moved: [$($moved:meta),*]) => {
+    ($name:ident, $gen:expr) => {
         mod $name {
             use super::*;
 
@@ -902,7 +746,6 @@ macro_rules! invariance_tests {
 
             /// The same roof entered from another start vertex gives the same totals.
             #[test]
-            $(#[$order])*
             fn start_vertex_does_not_matter(p in $gen, k in 1usize..12) {
                 let mut q = p.clone();
                 let n = q.parts[0].edges.len();
@@ -914,7 +757,6 @@ macro_rules! invariance_tests {
 
             /// Entering the outline clockwise is normalised to the same roof.
             #[test]
-            $(#[$place])*
             fn orientation_does_not_matter(p in $gen) {
                 let mut q = p.clone();
                 let part = &mut q.parts[0];
@@ -933,11 +775,8 @@ macro_rules! invariance_tests {
                 same_totals(&a, &b, false).map_err(|e| fail(&p, e))?;
             }
 
-            /// Moving the roof changes nothing. Offsets stay near the origin:
-            /// the engine snaps in absolute f32 like DACAD, so at ~1000 m a merge
-            /// can flip (DACAD's own areas drift there too) and that is not a bug.
+            /// Moving the roof changes nothing.
             #[test]
-            $(#[$moved])*
             fn translation_does_not_matter(
                 p in $gen,
                 dx in -50.0..50.0f64,
@@ -951,7 +790,6 @@ macro_rules! invariance_tests {
 
             /// Turning the roof in plan changes nothing.
             #[test]
-            $(#[$order])*
             fn rotation_does_not_matter(p in $gen, deg in prop_oneof![Just(90.0), Just(180.0), Just(270.0), 0.0..360.0f64]) {
                 let (s, c) = deg.to_radians().sin_cos();
                 let q = transform(&p, |v| Point2::new(v.x * c - v.y * s, v.x * s + v.y * c), |a| a + deg.to_radians());
@@ -962,7 +800,6 @@ macro_rules! invariance_tests {
 
             /// A mirrored roof has the same totals with left and right verges swapped.
             #[test]
-            $(#[$order])*
             fn mirror_swaps_verge_sides(p in $gen) {
                 // A window extends from its corner along the eave, so it is not
                 // mirror-symmetric; leave windows out.
@@ -973,27 +810,21 @@ macro_rules! invariance_tests {
                 same_totals(&a, &b, true).map_err(|e| fail(&p, e))?;
             }
 
-            /// Scaling plan and heights by k scales the area by k². Line totals are
-            /// not compared: the engine drops pieces below DACAD's centimetre
-            /// thresholds, which do not scale. Scaling holds only when no
-            /// drawn difference crosses a tolerance (MODEL-012): by the own
-            /// core a drawing that has one which `k` carries across
+            /// Scaling plan and heights by k scales the area by k². Line totals
+            /// are not compared: the shortest line drawn does not scale. Scaling
+            /// holds only when no drawn difference crosses a tolerance
+            /// (MODEL-012): a drawing that has one which `k` carries across
             /// `DRAWN_EPS` is rejected, not measured.
             #[test]
-            $(#[$moved])*
             fn scaling(p in $gen, k in 0.5..3.0f64) {
-                // Chimneys near a line follow absolute DACAD thresholds.
+                // Objects do not scale with the tolerances they are drawn to.
                 let mut p = p;
                 p.chimneys.clear();
                 p.windows.clear();
-                // By the own core only: the port keeps DACAD's absolute
-                // tolerances, whatever the drawing.
-                if support::engine() == tectora_core::calc::Engine::Own {
-                    prop_assume!(
-                        !crosses_a_tolerance(&p, k),
-                        "a drawn difference the scale carries across DRAWN_EPS"
-                    );
-                }
+                prop_assume!(
+                    !crosses_a_tolerance(&p, k),
+                    "a drawn difference the scale carries across DRAWN_EPS"
+                );
                 let mut q = transform(&p, |v| Point2::new(v.x * k, v.y * k), |a| a);
                 for e in q.parts.iter_mut().flat_map(|p| &mut p.edges) {
                     e.eave_height *= k;
@@ -1012,7 +843,6 @@ macro_rules! invariance_tests {
                 let (a, b) = poses(&p, &q)?;
                 let (a, b) = (totals(&a), totals(&b));
                 let want = a.1 * k * k;
-                // Merges at DACAD's absolute tolerance shift the area by mm².
                 prop_assert!(
                     (b.1 - want).abs() <= AREA_TOL.max(1e-4 * want),
                     "area {} want {want}\n{}",
@@ -1021,78 +851,30 @@ macro_rules! invariance_tests {
                 );
             }
             }
-
-            /// The tests of this module for `by_the_own_core!`.
-            #[allow(dead_code)]
-            pub mod call {
-                pub fn start_vertex_does_not_matter() {
-                    super::start_vertex_does_not_matter()
-                }
-                pub fn orientation_does_not_matter() {
-                    super::orientation_does_not_matter()
-                }
-                pub fn translation_does_not_matter() {
-                    super::translation_does_not_matter()
-                }
-                pub fn rotation_does_not_matter() {
-                    super::rotation_does_not_matter()
-                }
-                pub fn mirror_swaps_verge_sides() {
-                    super::mirror_swaps_verge_sides()
-                }
-                pub fn scaling() {
-                    super::scaling()
-                }
-            }
         }
     };
 }
 
-// The "order" tests (start vertex, mirror, rotation) compare one roof
-// entered differently. DACAD itself is not invariant there: its tolerances
-// are per coordinate and its sweep takes near-simultaneous events in input
-// order (core-stress S02, P3), so failures near the centimetre threshold
-// are expected; larger ones need a DACAD run before they count as bugs.
-// Orientation must hold. The "moved" tests (translation, scale) do not
-// hold for DACAD either: its core reads the RD2 coordinates with four
-// decimals and merges at absolute tolerances, and confirmed DACAD runs of
-// failing cases give the same totals as ours (a 7-wall hip roof moved by
-// (39.68, -15.09): 123.0159 and 123.0571 m², as in DACAD's SO2; RD2s
-// identical). They stay to be run with --ignored.
-invariance_tests!(
-    regular,
-    regular_project(),
-    order: [ignore = "DACAD-dependent (12 mirrored failures run in the emulator: SO2 byte-equal to ours in both orientations): G/K differ by up to 10 cm, and DACAD leaves one WS segment uncoded (00) in one orientation, so WS differs by up to 2 m"],
-    placement: [],
-    moved: [ignore = "DACAD-dependent: its tolerances are absolute, so moved or scaled roofs differ (confirmed in DACAD)"]
-);
+// One roof entered differently or drawn somewhere else is one roof
+// (MODEL-012): the start vertex, the orientation, a mirror, a turn, a move
+// and a scale change nothing.
+invariance_tests!(regular, regular_project());
 invariance_tests!(
     regular_with_openings,
-    (regular_project(), prop::collection::vec(chimney(), 1..3), prop::collection::vec(window(), 0..2))
+    (
+        regular_project(),
+        prop::collection::vec(chimney(), 1..3),
+        prop::collection::vec(window(), 0..2)
+    )
         .prop_map(|(mut p, c, w)| {
             p.chimneys = c;
             p.windows = w;
             p
-        }),
-    order: [ignore = "DACAD-dependent: chimney side tests use the line's stored direction"],
-    placement: [],
-    moved: [ignore = "DACAD-dependent: its tolerances are absolute, so moved or scaled roofs differ (confirmed in DACAD)"]
+        })
 );
-invariance_tests!(
-    level_eaves,
-    level_project(),
-    order: [ignore = "DACAD-dependent: near-simultaneous events follow input order"],
-    placement: [],
-    moved: [ignore = "DACAD-dependent: its tolerances are absolute, so moved or scaled roofs differ (confirmed in DACAD)"]
-);
+invariance_tests!(level_eaves, level_project());
 // Mixed eave heights (raised eaves, walls standing above the roof).
-invariance_tests!(
-    mixed_eaves,
-    any_project(),
-    order: [ignore = "DACAD-dependent: near-simultaneous events follow input order"],
-    placement: [],
-    moved: [ignore = "DACAD-dependent: its tolerances are absolute, so moved or scaled roofs differ (confirmed in DACAD)"]
-);
+invariance_tests!(mixed_eaves, any_project());
 
 proptest! {
     #![proptest_config(config(256))]
@@ -1102,7 +884,6 @@ proptest! {
     /// face's area is its plan area / cos(pitch), and the eave runs round
     /// the pushed-out outline.
     #[test]
-    #[ignore = "DACAD-dependent: at low pitch with a small overhang DACAD's core lets hips cross (confirmed in DACAD: a 4-gon at 15 deg, overhang 0.025, gives G 14.546 and 14.675 m2 instead of 10.29)"]
     fn uniform_hip_on_convex_outline(
         pts in convex_outline(),
         pitch in 15.0..65.0f64,
@@ -1137,7 +918,6 @@ proptest! {
     /// Orthogonal outline with notches, uniform hip roof: mitred offset area
     /// is A + o·P + 4o² and the eave is P + 8o.
     #[test]
-    #[ignore = "DACAD-dependent: DACAD's core lets hips cross on long narrow roofs and refuses some notches (confirmed in DACAD: 4 x 15.09 m at 15 deg, overhang 0.03, gives 127.40 m2 instead of 63.69)"]
     fn uniform_hip_on_orthogonal_outline(
         pts in orthogonal_outline(),
         pitch in 15.0..65.0f64,
@@ -1160,7 +940,6 @@ proptest! {
 
     /// Gable roof on a rectangle: closed forms for every quantity.
     #[test]
-    #[ignore = "DACAD-dependent: DACAD's core shortens overhangs of about a centimetre (confirmed in DACAD: 2 x 2 m at 10 deg, eave overhang 0.0115, gives 4.0851 m2 instead of 4.1085)"]
     fn gable_rectangle_closed_form(
         w in 2.0..20.0f64,
         d in 2.0..14.0f64,
@@ -1348,19 +1127,11 @@ proptest! {
 
     /// MODEL-012 (review own-core-39 MATH-001): a job with dormers moved
     /// by a metre or by a nanometre has the same area and the same total
-    /// of every line code; by the own core to rounding, by the port to
-    /// DACAD's resolution. Line totals to 0.1 µm since a line in a plane
+    /// of every line code, to rounding. Line totals to 0.1 µm since a line in a plane
     /// is no longer cut by the sign of rounding noise (own-core-40
     /// MATH-003: on 71,082 random jobs the largest difference is 0.07 µm).
     #[test]
     fn moving_a_dormer_job_changes_no_total(p in turned_dormer_project()) {
-        // About the own core: the port gives DACAD's result, which moves
-        // by more than DACAD's resolution with a dormer (a job of this
-        // generator: 0.0216 m² moved by 1 m), a property of DACAD's core
-        // this test is not about.
-        if support::engine() != tectora_core::calc::Engine::Own {
-            return Ok(());
-        }
         let (line_tol, area_tol) = (1e-7, 1e-6);
         for dx in [1.0, 1e-9] {
             let q = transform(&p, |v| Point2::new(v.x + dx, v.y), |a| a);
@@ -1494,12 +1265,8 @@ proptest! {
     /// on each other, also where two dormers of one building have them.
     #[test]
     fn no_two_lines_of_a_roof_lie_on_each_other(p in dormer_copies_project()) {
-        // About the own core's join: the port gives DACAD's lines.
-        if support::engine() != tectora_core::calc::Engine::Own {
-            return Ok(());
-        }
         let geos = run(&p).map_err(|e| fail(&p, e))?;
-        if geos.is_empty() || geos.iter().any(|g| g.calculated_by != tectora_core::calc::Engine::Own) {
+        if geos.is_empty() || geos.iter().any(|g| g.error.is_some()) {
             return Err(TestCaseError::reject("the own core refuses the job"));
         }
         let on = lines_on_each_other(&geos);
@@ -1557,11 +1324,8 @@ proptest! {
     /// one part lie on one straight line and share an end.
     #[test]
     fn no_line_of_a_roof_is_given_in_pieces(p in dormer_copies_project()) {
-        if support::engine() != tectora_core::calc::Engine::Own {
-            return Ok(());
-        }
         let geos = run(&p).map_err(|e| fail(&p, e))?;
-        if geos.is_empty() || geos.iter().any(|g| g.calculated_by != tectora_core::calc::Engine::Own) {
+        if geos.is_empty() || geos.iter().any(|g| g.error.is_some()) {
             return Err(TestCaseError::reject("the own core refuses the job"));
         }
         let pieces = lines_in_pieces(&geos);
@@ -1618,9 +1382,7 @@ fn area3(poly: &[[f64; 3]]) -> f64 {
 
 // ------------------------------------------- deductions larger than a face
 
-/// A roof window of up to 6 x 6 m: larger than many faces, so its
-/// deduction (the full `width x height`, as DACAD deducts it) can leave a
-/// face with a negative area.
+/// A roof window of up to 6 x 6 m: larger than many faces, so its whole size (`width x height`) can be more than its face has.
 fn large_window() -> impl Strategy<Value = RoofWindow> {
     (0.5..10.0f64, 0.5..8.0f64, 0.4..6.0f64, 0.4..6.0f64).prop_map(|(x, y, width, height)| {
         RoofWindow {
@@ -1640,135 +1402,87 @@ fn overcut_project() -> impl Strategy<Value = Project> {
     })
 }
 
-/// TEST-002: a face may end below zero (DACAD deducts a window's full
-/// `width x height` whatever the face holds), but never silently. For each
-/// part: some face is below `-OVERCUT_TOL` exactly when the part carries
-/// `cut_exceeds_face`, the warning's value is the area missing below zero,
-/// and it names the walls of those faces. This replaces what the ignored
-/// `face_areas_are_not_negative` meant to guard (it forbids the DACAD
-/// behaviour `cut_exceeds_face` documents, and its generator never draws a
-/// window larger than a face, so it passes and guards nothing). The run
-/// must draw negative faces, or it would guard nothing either. By the own
-/// core no face is below zero (MODEL-019); the warning is there exactly when
-/// the windows of a face at their whole size are larger than what the face
-/// has beside its other cuts (GEO-005), and the run must draw such windows.
+/// TEST-002: no face is below zero (GEO-005, MODEL-019), whatever the size of
+/// its windows, and never silently: the warning `cut_exceeds_face` is there
+/// exactly when the windows of a face at their whole size are larger than what
+/// the face has beside its other cuts, its value is the area missing and it
+/// names the walls of those faces. The run must draw such windows, or it would
+/// guard nothing.
 #[test]
 fn a_negative_face_area_always_carries_cut_exceeds_face() {
     use std::cell::Cell;
     use tectora_core::check::{OVERCUT_TOL, WarningKind};
 
     let mut runner = proptest::test_runner::TestRunner::new(config(256));
-    let negative = Cell::new(0usize);
+    let short = Cell::new(0usize);
     let result = runner.run(&overcut_project(), |p| {
         let geos = run(&p).map_err(|e| fail(&p, e))?;
-        if support::engine() == tectora_core::calc::Engine::Own {
-            // A window larger than its face takes what lies on the face
-            // (MODEL-019): no face goes below zero, and the window is
-            // warned about (GEO-005).
-            for (i, g) in geos.iter().enumerate() {
-                // What the face would have with its windows taken whole.
-                let mut left: Vec<f64> = g.faces.iter().map(|f| f.area).collect();
-                for w in &g.window_cuts {
-                    left[w.face] += w.taken - w.width * w.height;
-                }
-                for (k, f) in g.faces.iter().enumerate() {
-                    prop_assert!(
-                        f.area >= -1e-9,
-                        "part {i} face {k}: {}\n{}",
-                        f.area,
-                        describe(&p)
-                    );
-                    let windows: f64 = (g.window_cuts.iter())
-                        .filter(|w| w.face == k)
-                        .map(|w| w.width * w.height)
-                        .sum();
-                    if windows > f.area + f.deducted + OVERCUT_TOL {
-                        negative.set(negative.get() + 1);
-                        prop_assert!(left[k] < -OVERCUT_TOL, "part {i} face {k}: {}", left[k]);
-                    }
-                }
-                let missing: f64 = (left.iter().filter(|a| **a < -OVERCUT_TOL))
-                    .map(|a| -a)
-                    .sum();
-                let warned: Vec<_> = (g.warnings.iter())
-                    .filter(|w| w.kind == WarningKind::CutExceedsFace)
-                    .collect();
-                prop_assert_eq!(
-                    warned.len(),
-                    usize::from(missing > 0.0),
-                    "part {}: {:?}, {} m2\n{}",
-                    i,
-                    g.warnings,
-                    missing,
+        // A window larger than its face takes what lies on the face
+        // (MODEL-019): no face goes below zero, and the window is
+        // warned about (GEO-005).
+        for (i, g) in geos.iter().enumerate() {
+            // What the face would have with its windows taken whole.
+            let mut left: Vec<f64> = g.faces.iter().map(|f| f.area).collect();
+            for w in &g.window_cuts {
+                left[w.face] += w.taken - w.width * w.height;
+            }
+            for (k, f) in g.faces.iter().enumerate() {
+                prop_assert!(
+                    f.area >= -1e-9,
+                    "part {i} face {k}: {}\n{}",
+                    f.area,
                     describe(&p)
                 );
-                for w in warned {
-                    prop_assert!((w.value - missing).abs() < 1e-9, "{w:?}, {missing}");
-                    // The walls of those faces and no others.
-                    let walls: std::collections::BTreeSet<usize> = (g.faces.iter().enumerate())
-                        .filter(|(k, f)| left[*k] < -OVERCUT_TOL && f.edge != usize::MAX)
-                        .map(|(_, f)| f.edge)
-                        .collect();
-                    prop_assert_eq!(&w.edges, &walls.into_iter().collect::<Vec<_>>());
-                    // The largest window booked on those faces.
-                    let largest = (g.window_cuts.iter())
-                        .filter(|c| left[c.face] < -OVERCUT_TOL)
-                        .map(|c| c.width * c.height)
-                        .fold(0.0, f64::max);
-                    let named = w.item.and_then(|k| p.windows.get(k));
-                    prop_assert_eq!(named.map(|w| w.width * w.height), Some(largest));
+                let windows: f64 = (g.window_cuts.iter())
+                    .filter(|w| w.face == k)
+                    .map(|w| w.width * w.height)
+                    .sum();
+                if windows > f.area + f.deducted + OVERCUT_TOL {
+                    short.set(short.get() + 1);
+                    prop_assert!(left[k] < -OVERCUT_TOL, "part {i} face {k}: {}", left[k]);
                 }
             }
-            return Ok(());
-        }
-        for (i, g) in geos.iter().enumerate() {
-            let below: Vec<_> = g.faces.iter().filter(|f| f.area < -OVERCUT_TOL).collect();
-            let warned: Vec<_> = g
-                .warnings
-                .iter()
+            let missing: f64 = (left.iter().filter(|a| **a < -OVERCUT_TOL))
+                .map(|a| -a)
+                .sum();
+            let warned: Vec<_> = (g.warnings.iter())
                 .filter(|w| w.kind == WarningKind::CutExceedsFace)
                 .collect();
-            if below.is_empty() {
-                prop_assert!(
-                    warned.is_empty(),
-                    "part {i}: cut_exceeds_face {warned:?} with no face below zero\n{}",
-                    describe(&p)
-                );
-                continue;
-            }
-            negative.set(negative.get() + 1);
             prop_assert_eq!(
                 warned.len(),
-                1,
-                "part {}: faces {:?} below zero, warnings {:?}\n{}",
+                usize::from(missing > 0.0),
+                "part {}: {:?}, {} m2\n{}",
                 i,
-                below.iter().map(|f| f.area).collect::<Vec<_>>(),
                 g.warnings,
+                missing,
                 describe(&p)
             );
-            let missing: f64 = below.iter().map(|f| -f.area).sum();
-            prop_assert!(
-                (warned[0].value - missing).abs() < 1e-9,
-                "part {i}: warning value {} but {missing} m2 missing",
-                warned[0].value
-            );
-            for f in below.iter().filter(|f| f.edge != usize::MAX) {
-                prop_assert!(
-                    warned[0].edges.contains(&f.edge),
-                    "part {i}: wall {} of a face below zero not named in {:?}",
-                    f.edge,
-                    warned[0].edges
-                );
+            for w in warned {
+                prop_assert!((w.value - missing).abs() < 1e-9, "{w:?}, {missing}");
+                // The walls of those faces and no others.
+                let walls: std::collections::BTreeSet<usize> = (g.faces.iter().enumerate())
+                    .filter(|(k, f)| left[*k] < -OVERCUT_TOL && f.edge != usize::MAX)
+                    .map(|(_, f)| f.edge)
+                    .collect();
+                prop_assert_eq!(&w.edges, &walls.into_iter().collect::<Vec<_>>());
+                // The largest window booked on those faces.
+                let largest = (g.window_cuts.iter())
+                    .filter(|c| left[c.face] < -OVERCUT_TOL)
+                    .map(|c| c.width * c.height)
+                    .fold(0.0, f64::max);
+                let named = w.item.and_then(|k| p.windows.get(k));
+                prop_assert_eq!(named.map(|w| w.width * w.height), Some(largest));
             }
         }
+
         Ok(())
     });
     if let Err(e) = result {
         panic!("{e}");
     }
     assert!(
-        negative.get() > 0,
-        "no case drew a face below zero: the property guards nothing"
+        short.get() > 0,
+        "no case drew a window larger than its face: the property guards nothing"
     );
 }
 
@@ -2224,136 +1938,29 @@ fn jobs_the_pose_properties_failed_on_stay_right_by_the_own_core() {
         .to_vec(),
         height: 9.0,
     });
-    support::by_engine(tectora_core::calc::Engine::Own, || {
-        for p in [&sliver, &with_chimney] {
-            let same = |q: &Project, swap: bool| {
-                let (a, b) = poses(p, q).unwrap_or_else(|e| panic!("{e}"));
-                same_totals(&totals(&a), &totals(&b), swap)
-                    .unwrap_or_else(|e| panic!("{e}\n{}", describe(q)));
-            };
-            same(&mirrored(p), true);
-            for k in 1..p.parts[0].edges.len() {
-                let mut q = p.clone();
-                q.parts[0].edges.rotate_left(k);
-                same(&q, false);
-            }
-            for deg in [37.0, 90.0, 180.0, 270.0f64] {
-                let (s, c) = deg.to_radians().sin_cos();
-                let turned = |v: Point2| Point2::new(v.x * c - v.y * s, v.x * s + v.y * c);
-                same(&transform(p, turned, |a| a + deg.to_radians()), false);
-            }
-            let moved = |v: Point2| Point2::new(v.x + 39.68, v.y - 15.09);
-            same(&transform(p, moved, |a| a), false);
+    for p in [&sliver, &with_chimney] {
+        let same = |q: &Project, swap: bool| {
+            let (a, b) = poses(p, q).unwrap_or_else(|e| panic!("{e}"));
+            same_totals(&totals(&a), &totals(&b), swap)
+                .unwrap_or_else(|e| panic!("{e}\n{}", describe(q)));
+        };
+        same(&mirrored(p), true);
+        for k in 1..p.parts[0].edges.len() {
+            let mut q = p.clone();
+            q.parts[0].edges.rotate_left(k);
+            same(&q, false);
         }
-    });
+        for deg in [37.0, 90.0, 180.0, 270.0f64] {
+            let (s, c) = deg.to_radians().sin_cos();
+            let turned = |v: Point2| Point2::new(v.x * c - v.y * s, v.x * s + v.y * c);
+            same(&transform(p, turned, |a| a + deg.to_radians()), false);
+        }
+        let moved = |v: Point2| Point2::new(v.x + 39.68, v.y - 15.09);
+        same(&transform(p, moved, |a| a), false);
+    }
     // Without the chimney the area by hand
     // (`a_plane_a_tenth_of_a_millimetre_wide_at_its_eave_is_one_in_any_pose`
     // of `tectora-roof`).
-    support::by_engine(tectora_core::calc::Engine::Own, || {
-        let area = totals(&run(&sliver).unwrap()).1;
-        assert!((area - 63.993511).abs() <= 1e-5, "{area}");
-    });
-}
-
-/// This suite by Tectora's own core too (plan `own-core-switch` step 5):
-/// the same properties. A test not run by it is listed here with the
-/// reason.
-const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
-    (
-        "every_test_runs_by_both_cores_or_says_why",
-        "the check of this list",
-    ),
-    (
-        "any_sequence_of_check_calls_writes_a_file_that_reads_back",
-        "a check file, no roof",
-    ),
-    (
-        "any_check_file_shaped_json_never_panics_a_save",
-        "a check file, no roof",
-    ),
-    (
-        "jobs_the_pose_properties_failed_on_stay_right_by_the_own_core",
-        "by the own core itself: jobs its properties failed on",
-    ),
-    (
-        "any_bytes_as_check_file_never_panic_or_lock_the_job",
-        "a check file, no roof",
-    ),
-    (
-        "single_line_faces_are_dacads",
-        "about the port's single-line faces (DACAD's artefact), which the own core does not make",
-    ),
-    (
-        "single_line_face_reads_as_vertical",
-        "about the port's single-line faces (DACAD's artefact), which the own core does not make",
-    ),
-    (
-        "merged_apex_corner_is_within_dacad_tolerance",
-        "about the port's point merge at an apex (DACAD's tolerance)",
-    ),
-];
-
-by_the_own_core!(
-    a_negative_face_area_always_carries_cut_exceeds_face,
-    level_eaves_mirror_swaps_verge_sides = super::level_eaves::call::mirror_swaps_verge_sides,
-    never_panics_and_stays_finite,
-    half_hips_and_breaks_never_panic_and_bad_ones_are_reported,
-    face_areas_are_not_negative,
-    degenerate_input_never_panics,
-    uniform_hip_on_convex_outline,
-    uniform_hip_on_orthogonal_outline,
-    gable_rectangle_closed_form,
-    shed_rectangle_closed_form,
-    openings_only_remove_area,
-    what_the_faces_lose_is_listed,
-    moving_a_dormer_job_changes_no_total,
-    no_two_lines_of_a_roof_lie_on_each_other,
-    no_line_of_a_roof_is_given_in_pieces,
-    regular_start_vertex_does_not_matter = super::regular::call::start_vertex_does_not_matter,
-    regular_orientation_does_not_matter = super::regular::call::orientation_does_not_matter,
-    regular_translation_does_not_matter = super::regular::call::translation_does_not_matter,
-    regular_rotation_does_not_matter = super::regular::call::rotation_does_not_matter,
-    regular_mirror_swaps_verge_sides = super::regular::call::mirror_swaps_verge_sides,
-    regular_scaling = super::regular::call::scaling,
-    regular_with_openings_start_vertex_does_not_matter =
-        super::regular_with_openings::call::start_vertex_does_not_matter,
-    regular_with_openings_orientation_does_not_matter =
-        super::regular_with_openings::call::orientation_does_not_matter,
-    regular_with_openings_translation_does_not_matter =
-        super::regular_with_openings::call::translation_does_not_matter,
-    regular_with_openings_rotation_does_not_matter =
-        super::regular_with_openings::call::rotation_does_not_matter,
-    regular_with_openings_mirror_swaps_verge_sides =
-        super::regular_with_openings::call::mirror_swaps_verge_sides,
-    regular_with_openings_scaling = super::regular_with_openings::call::scaling,
-    level_eaves_start_vertex_does_not_matter =
-        super::level_eaves::call::start_vertex_does_not_matter,
-    level_eaves_orientation_does_not_matter = super::level_eaves::call::orientation_does_not_matter,
-    level_eaves_translation_does_not_matter = super::level_eaves::call::translation_does_not_matter,
-    level_eaves_rotation_does_not_matter = super::level_eaves::call::rotation_does_not_matter,
-    level_eaves_scaling = super::level_eaves::call::scaling,
-    mixed_eaves_start_vertex_does_not_matter =
-        super::mixed_eaves::call::start_vertex_does_not_matter,
-    mixed_eaves_orientation_does_not_matter = super::mixed_eaves::call::orientation_does_not_matter,
-    mixed_eaves_translation_does_not_matter = super::mixed_eaves::call::translation_does_not_matter,
-    mixed_eaves_rotation_does_not_matter = super::mixed_eaves::call::rotation_does_not_matter,
-    mixed_eaves_mirror_swaps_verge_sides = super::mixed_eaves::call::mirror_swaps_verge_sides,
-    mixed_eaves_scaling = super::mixed_eaves::call::scaling,
-    faces_uniform_overhang_faces_are_flat_at_their_pitch =
-        super::faces_uniform_overhang::call::faces_are_flat_at_their_pitch,
-    faces_uniform_overhang_faces_lie_in_their_edge_planes =
-        super::faces_uniform_overhang::call::faces_lie_in_their_edge_planes,
-    faces_mixed_overhang_faces_are_flat_at_their_pitch =
-        super::faces_mixed_overhang::call::faces_are_flat_at_their_pitch,
-    faces_mixed_overhang_faces_lie_in_their_edge_planes =
-        super::faces_mixed_overhang::call::faces_lie_in_their_edge_planes,
-);
-
-#[test]
-fn every_test_runs_by_both_cores_or_says_why() {
-    support::every_test_runs_by_both_cores_or_says_why(
-        include_str!("properties.rs"),
-        by_the_own_core::RUN,
-        NOT_BY_THE_OWN_CORE,
-    );
+    let area = totals(&run(&sliver).unwrap()).1;
+    assert!((area - 63.993511).abs() <= 1e-5, "{area}");
 }

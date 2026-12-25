@@ -147,7 +147,7 @@ pub fn roof_totals(project: &Project) -> crate::result::RoofQuantities {
 }
 
 /// [`roof_totals`] of roofs already calculated
-/// (`openings::generate_project(project)`), so a caller that needs the
+/// (`calc::generate_project(project)`), so a caller that needs the
 /// roofs too calculates them once.
 pub fn roof_totals_of(
     geos: &[crate::result::RoofGeometry],

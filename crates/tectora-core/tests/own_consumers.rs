@@ -4,10 +4,9 @@
 //! the Tauri command and the browser preview's bridge), the stored result
 //! of the job, the 3D geometry, the step-by-step breakdown ("Postup"),
 //! the quantities and their split by material and pitch, the line details
-//! and the roof check. Each job of `support/own_jobs.rs` is calculated by
-//! `Engine::Own` once and every consumer is read from that result and,
-//! through `calc::with_engine`, from its own calculation; nothing is
-//! expected from outside, the consumers are compared with each other.
+//! and the roof check. Each job of `support/own_jobs.rs` is calculated
+//! once and every consumer is read from that result and from its own
+//! calculation; nothing is expected from outside, the consumers are compared with each other.
 //!
 //! Totals compared with each other agree to 1e-9 relative; where a
 //! consumer rounds by its documented rule (line totals to centimetres,
@@ -22,7 +21,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 use tectora_core::Project;
-use tectora_core::calc::{Engine, generate_project_with, with_engine};
+use tectora_core::calc::generate_project;
 use tectora_core::roof::RoofGeometry;
 
 /// Relative tolerance of two figures that must be the same.
@@ -135,26 +134,20 @@ fn on_an_object_side(project: &Project, p: [f64; 3]) -> bool {
 }
 
 /// What the consumers disagree on for one job, one line per mismatch,
-/// each led by the consumer's name. Every consumer runs by the own core
-/// (`calc::with_engine`), also where it calculates something more itself
-/// (the report's placements calculate the roof without objects).
+/// each led by the consumer's name.
 fn mismatches(p: &Project, geos: &[RoofGeometry]) -> Vec<String> {
-    with_engine(Engine::Own, || mismatches_by_own(p, geos))
-}
-
-fn mismatches_by_own(p: &Project, geos: &[RoofGeometry]) -> Vec<String> {
     let mut out = Vec::new();
     let mut say = |consumer: &str, what: String| out.push(format!("{consumer}: {what}"));
     let raw = exact(geos);
     let all = with_towers(p, &raw);
     let scale = all.area.max(1.0);
 
-    // -- the calculation by the engine a consumer resolves --------------
-    let again = with_engine(Engine::Own, || tectora_core::calc::generate_project(p));
+    // -- the calculation a consumer starts itself -----------------------
+    let again = tectora_core::calc::generate_project(p);
     if again != geos {
         say(
             "calculation",
-            "calc::generate_project under Engine::Own differs from generate_project_with".into(),
+            "a second generate_project differs from the first".into(),
         );
     }
 
@@ -199,12 +192,6 @@ fn mismatches_by_own(p: &Project, geos: &[RoofGeometry]) -> Vec<String> {
                 format!("part {i}: {faces} faces vs {}", g.faces.len()),
             );
         }
-        if report["parts"][i]["geometry"]["calculated_by"] != "own" {
-            say(
-                "report",
-                format!("part {i} does not say the own core made it"),
-            );
-        }
     }
     let codes = report["codes"].as_object().cloned().unwrap_or_default();
     let want_codes: BTreeMap<String, f64> =
@@ -238,17 +225,17 @@ fn mismatches_by_own(p: &Project, geos: &[RoofGeometry]) -> Vec<String> {
             );
         }
     }
-    // The same report through the engine the report resolves itself.
-    let resolved = with_engine(Engine::Own, || tectora_core::report::calc(p));
+    // The same report with its own calculation.
+    let resolved = tectora_core::report::calc(p);
     if resolved != report {
         say(
             "report",
-            "report::calc under Engine::Own differs from calc_of on the result".into(),
+            "report::calc differs from calc_of on the result".into(),
         );
     }
 
     // -- the Tauri command / preview bridge (commands::calc) ------------
-    match with_engine(Engine::Own, || tectora_core::commands::calc(p)) {
+    match tectora_core::commands::calc(p) {
         Ok(mut v) => {
             if let Some(o) = v.as_object_mut() {
                 o.remove("stored_result");
@@ -291,7 +278,7 @@ fn mismatches_by_own(p: &Project, geos: &[RoofGeometry]) -> Vec<String> {
             ),
         );
     }
-    match with_engine(Engine::Own, || tectora_core::commands::take_snapshot(p)) {
+    match tectora_core::commands::take_snapshot(p) {
         Ok(mut s) => {
             s.taken_ms = snap.taken_ms;
             if s != snap {
@@ -305,7 +292,7 @@ fn mismatches_by_own(p: &Project, geos: &[RoofGeometry]) -> Vec<String> {
     }
     let mut stored = p.clone();
     stored.result_snapshot = Some(snap.clone());
-    match with_engine(Engine::Own, || tectora_core::snapshot::status(&stored)) {
+    match tectora_core::snapshot::status(&stored) {
         Some(st) if st.differences.is_empty() => {}
         Some(st) => say(
             "stored result",
@@ -509,12 +496,9 @@ fn mismatches_by_own(p: &Project, geos: &[RoofGeometry]) -> Vec<String> {
             say("breakdown", format!("line {code} has no group"));
         }
     }
-    let resolved = with_engine(Engine::Own, || tectora_core::breakdown::breakdown(p));
+    let resolved = tectora_core::breakdown::breakdown(p);
     if resolved != b {
-        say(
-            "breakdown",
-            "breakdown() under Engine::Own differs from from_geometry".into(),
-        );
+        say("breakdown", "breakdown() differs from from_geometry".into());
     }
 
     // -- quantities and their splits ------------------------------------
@@ -599,7 +583,7 @@ fn mismatches_by_own(p: &Project, geos: &[RoofGeometry]) -> Vec<String> {
     }
 
     // -- the roof check --------------------------------------------------
-    let check = with_engine(Engine::Own, || tectora_core::commands::roof_check(p, &[]));
+    let check = tectora_core::commands::roof_check(p, &[]);
     let items = check["items"].as_array().cloned().unwrap_or_default();
     let calc_items: Vec<&Value> = items.iter().filter(|i| i["group"] == "calc").collect();
     let warned = calc_items
@@ -646,8 +630,7 @@ fn mismatches_by_own(p: &Project, geos: &[RoofGeometry]) -> Vec<String> {
     out
 }
 
-/// Every job of `own_jobs`, drawn and moved, by the own core: whether the
-/// own core gave its roof, and what the consumers disagree on.
+/// Every job of `own_jobs`, drawn and moved, by the own core.
 /// One job's survey: its name, its pose, and what the consumers disagree
 /// on, or why the own core gave no roof.
 type Surveyed = (String, &'static str, Result<Vec<String>, String>);
@@ -656,11 +639,8 @@ fn survey() -> Vec<Surveyed> {
     own_jobs::jobs()
         .into_iter()
         .map(|(name, pose, p)| {
-            let geos = generate_project_with(&p, Engine::Own);
-            let by_own = geos.iter().all(|g| g.calculated_by == Engine::Own);
-            let r = if !by_own {
-                Err("calculated by the port".to_string())
-            } else if let Some(e) = geos.iter().find_map(|g| g.error.as_ref()) {
+            let geos = generate_project(&p);
+            let r = if let Some(e) = geos.iter().find_map(|g| g.error.as_ref()) {
                 Err(format!("error {e}"))
             } else {
                 Ok(mismatches(&p, &geos))
@@ -675,51 +655,18 @@ fn every_consumer_shows_the_figures_of_an_own_roof() {
     let mut bad = Vec::new();
     for (name, pose, r) in survey() {
         match r {
-            Err(why) => bad.push(format!("{name} ({pose}): not by the own core: {why}")),
+            Err(why) => bad.push(format!("{name} ({pose}): {why}")),
             Ok(m) => bad.extend(m.into_iter().map(|m| format!("{name} ({pose}): {m}"))),
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// The seam the consumers are read through: `calc::with_engine` makes
-/// every calculation of its thread, also the ones a consumer starts
-/// itself, the engine's, and puts the shipping engine back after it. The
-/// courtyard of `own_jobs` is a roof the two cores give differently
-/// (`MODEL-002`; the port's area is the larger), so the report's area
-/// tells which core calculated it.
-#[test]
-fn the_consumers_follow_the_engine_of_their_thread() {
-    let (_, p) = own_jobs::drawn()
-        .into_iter()
-        .find(|j| j.0 == "courtyard")
-        .unwrap();
-    let area = |geos: &[RoofGeometry]| exact(geos).area;
-    let own = area(&generate_project_with(&p, Engine::Own));
-    let port = area(&generate_project_with(&p, Engine::Port));
-    assert!((own - port).abs() > 1.0, "own {own}, port {port}");
-    let reported = || {
-        tectora_core::report::calc(&p)["totals"]["roof_area"]
-            .as_f64()
-            .unwrap()
-    };
-    assert_eq!(tectora_core::calc::current_engine(), Engine::Own);
-    assert!(same(reported(), own, own));
-    assert!(same(with_engine(Engine::Port, reported), port, port));
-    assert_eq!(tectora_core::calc::current_engine(), Engine::Own);
-    assert!(same(reported(), own, own));
-    // Put back after a panic too.
-    let r = std::panic::catch_unwind(|| with_engine(Engine::Port, || panic!("inside")));
-    assert!(r.is_err());
-    assert_eq!(tectora_core::calc::current_engine(), Engine::Own);
-}
-
 #[path = "support/fixture_jobs.rs"]
 mod fixture_jobs;
 use fixture_jobs::known_jobs;
 
-/// Every job the repository knows (`known_jobs`) by the own core: each is
-/// the own core's roof, and its consumers agree with each other on it as
+/// Every job the repository knows (`known_jobs`) by the own core: its consumers agree with each other on it as
 /// on the jobs of `own_jobs`.
 #[test]
 fn every_consumer_agrees_on_every_known_job_by_the_own_core() {
@@ -727,11 +674,7 @@ fn every_consumer_agrees_on_every_known_job_by_the_own_core() {
     let jobs = known_jobs();
     assert!(jobs.len() > 100, "{} jobs", jobs.len());
     for (name, p) in jobs {
-        let geos = generate_project_with(&p, Engine::Own);
-        if !geos.iter().all(|g| g.calculated_by == Engine::Own) {
-            bad.push(format!("{name}: not by the own core"));
-            continue;
-        }
+        let geos = generate_project(&p);
         bad.extend(
             mismatches(&p, &geos)
                 .into_iter()

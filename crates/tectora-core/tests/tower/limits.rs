@@ -289,36 +289,3 @@ mod with_material_tiers {
         }
     }
 }
-
-/// The tests of this file not run by the own core, with why.
-const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
-    "every_test_runs_by_both_cores_or_says_why",
-    "the check of this list",
-)];
-
-// The tests of this file once more by Tectora's own core
-// (`support::by_engine`); see `by_the_own_core!`.
-crate::by_the_own_core!(
-    towers_at_the_limits_give_a_bounded_answer,
-    a_job_at_the_tower_limits_answers_calc_in_a_bounded_size,
-    p08_a_file_with_a_bad_tower_opens_and_the_buildings_keep_their_roof,
-    ;
-    calculates_no_own_roof:
-    a_pitch_whose_rise_rounds_to_nothing_is_refused,
-    r03_the_count_check_refuses_the_51st_tower,
-    r24_a_tower_label_with_a_line_break_is_refused_on_a_write,
-    p10_copies_of_a_building_with_a_tower_stay_within_the_tower_limit,
-    with_preset_tiers_r01_every_tower_rule_names_its_code = super::with_preset_tiers::r01_every_tower_rule_names_its_code,
-    with_preset_tiers_r16_a_curve_outside_its_tiers_heights_is_refused = super::with_preset_tiers::r16_a_curve_outside_its_tiers_heights_is_refused,
-    with_material_tiers_the_tower_limits_of_a_calculation_end_with_their_codes = super::with_material_tiers::the_tower_limits_of_a_calculation_end_with_their_codes,
-    with_material_tiers_p16_extreme_but_valid_towers_calculate_to_finite_figures = super::with_material_tiers::p16_extreme_but_valid_towers_calculate_to_finite_figures,
-);
-
-#[test]
-fn every_test_runs_by_both_cores_or_says_why() {
-    crate::support::every_test_runs_by_both_cores_or_says_why(
-        include_str!("limits.rs"),
-        by_the_own_core::RUN,
-        NOT_BY_THE_OWN_CORE,
-    );
-}

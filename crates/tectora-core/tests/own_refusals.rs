@@ -6,7 +6,7 @@
 mod support;
 
 use support::*;
-use tectora_core::calc::{Engine, generate_project_with, port_runs, wall_area_with};
+use tectora_core::calc::{generate_project, wall_area};
 use tectora_core::check::WarningKind;
 use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
 use tectora_core::geom::Point2;
@@ -15,7 +15,7 @@ use tectora_core::roof::{CalcErrorKind, NotCoveredReason as R, RoofGeometry};
 use tectora_core::{EdgeDef, Project};
 
 fn own(p: &Project) -> Vec<RoofGeometry> {
-    generate_project_with(p, Engine::Own)
+    generate_project(p)
 }
 
 fn area(g: &RoofGeometry) -> f64 {
@@ -379,7 +379,7 @@ fn refused_dormers_are_named_on_their_own_buildings() {
 /// port: neither its core nor its sweep fallback starts, every geometry says
 /// the own core, and a job with a building without a roof has no wall area.
 #[test]
-fn no_job_is_calculated_by_the_port_when_the_own_core_is_asked() {
+fn a_job_with_a_building_without_a_roof_has_no_wall_area() {
     let mut dormers = job(vec![ridge_house(0.0)]);
     dormers.dormers = vec![refused_dormer(0.0)];
     for (name, p, has_area) in [
@@ -389,23 +389,10 @@ fn no_job_is_calculated_by_the_port_when_the_own_core_is_asked() {
         ("lean", job(vec![leaning_past(1), house(40.0, 10.0)]), false),
         ("dormer", dormers, true),
     ] {
-        // The count does count the port's.
-        let before = port_runs();
-        generate_project_with(&p, Engine::Port);
-        assert!(port_runs() > before, "{name}: the port did not run");
-        let before = port_runs();
         let geos = own(&p);
         assert_eq!(geos.len(), p.parts.len(), "{name}");
-        assert!(
-            geos.iter().all(|g| g.calculated_by == Engine::Own),
-            "{name}"
-        );
-        assert_eq!(
-            wall_area_with(&p, Engine::Own).is_some(),
-            has_area,
-            "{name}"
-        );
-        assert_eq!(port_runs(), before, "{name}: the port ran");
+        assert_eq!(geos.iter().any(|g| g.error.is_some()), !has_area, "{name}");
+        assert_eq!(wall_area(&p).is_some(), has_area, "{name}");
     }
     assert!(own(&Project::new("empty")).is_empty());
 }

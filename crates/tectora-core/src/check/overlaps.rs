@@ -212,7 +212,7 @@ fn on_dormers(
     if project.dormers.is_empty() || objects.is_empty() {
         return;
     }
-    let places = Places::new(project, crate::calc::current_engine());
+    let places = Places::new(project);
     let no_roof = without_roof(geos);
     // The dormers' faces, each with the building it is cut into.
     let faces: Vec<(usize, PlanShape)> = (geos.iter().enumerate())

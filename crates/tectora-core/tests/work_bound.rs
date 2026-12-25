@@ -61,9 +61,7 @@ fn buildings_stacked_on_each_other_stop_at_the_bound_instead_of_running_for_minu
     p.check_limits().expect("inside every count limit");
     // With a small bound the calculation stops there: the joins count
     // their work, wherever it goes.
-    let (r, used) = bounded_by(5_000_000, || {
-        tectora_core::openings::generate_project(&p).len()
-    });
+    let (r, used) = bounded_by(5_000_000, || tectora_core::calc::generate_project(&p).len());
     assert_eq!(r, Err(TooComplex));
     assert_eq!(used, 5_000_000);
 }
@@ -98,9 +96,7 @@ fn bays(n: usize) -> Project {
 fn a_house_of_level_valleys_stops_at_the_bound() {
     let p = bays(120);
     p.check_limits().expect("inside every count limit");
-    let (r, used) = bounded_by(2_000_000, || {
-        tectora_core::calc::generate_project_with(&p, tectora_core::calc::Engine::Own).len()
-    });
+    let (r, used) = bounded_by(2_000_000, || tectora_core::calc::generate_project(&p).len());
     assert_eq!(r, Err(TooComplex));
     assert_eq!(used, 2_000_000);
 }
@@ -111,7 +107,7 @@ fn ordinary_jobs_stay_far_below_the_bound() {
     // of the bound, so no real job meets it.
     for p in [stacked(3), separate(200)] {
         p.check_limits().unwrap();
-        let (r, used) = bounded_by(LIMIT, || tectora_core::openings::generate_project(&p).len());
+        let (r, used) = bounded_by(LIMIT, || tectora_core::calc::generate_project(&p).len());
         assert_eq!(r, Ok(p.parts.len()), "{}", p.name);
         assert!(used < LIMIT / 50, "{}: {used} steps", p.name);
     }
@@ -119,7 +115,7 @@ fn ordinary_jobs_stay_far_below_the_bound() {
         "gable", "hip", "half-hip", "pyramid", "shed", "l-shape", "t-shape", "u-shape",
     ] {
         let p = tectora_core::examples::find(name).expect(name).project();
-        let (r, used) = bounded_by(LIMIT, || tectora_core::openings::generate_project(&p).len());
+        let (r, used) = bounded_by(LIMIT, || tectora_core::calc::generate_project(&p).len());
         assert!(r.is_ok() && used < LIMIT / 250, "{name}: {used}");
     }
 }
@@ -144,35 +140,4 @@ fn the_app_commands_answer_too_complex_with_its_code() {
     assert_eq!(e.code, "too_complex", "{e}");
     // A small job still calculates under the same bound.
     assert!(tectora_core::commands::calc(&stacked(2)).is_ok());
-}
-
-/// Tests not run by the own core, each with its reason.
-const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
-    (
-        "a_house_of_level_valleys_stops_at_the_bound",
-        "asks the own core itself: the port has no such valleys to look for",
-    ),
-    (
-        "every_test_runs_by_both_cores_or_says_why",
-        "the check of this list",
-    ),
-];
-
-// The tests of this file once more by Tectora's own core
-// (`support::by_engine`); see `by_the_own_core!`.
-by_the_own_core!(
-    ordinary_jobs_stay_far_below_the_bound,
-    the_app_commands_answer_too_complex_with_its_code,
-    ;
-    calculates_no_own_roof:
-    buildings_stacked_on_each_other_stop_at_the_bound_instead_of_running_for_minutes,
-);
-
-#[test]
-fn every_test_runs_by_both_cores_or_says_why() {
-    support::every_test_runs_by_both_cores_or_says_why(
-        include_str!("work_bound.rs"),
-        by_the_own_core::RUN,
-        NOT_BY_THE_OWN_CORE,
-    );
 }

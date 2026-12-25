@@ -143,7 +143,7 @@ impl Server {
     pub(crate) fn roof_of(&self, project: &Project) -> Option<Vec<RoofGeometry>> {
         let p = project.clone();
         self.bounded(project, move || {
-            tectora_core::work::calculate(|| tectora_core::openings::generate_project(&p)).ok()
+            tectora_core::work::calculate(|| tectora_core::calc::generate_project(&p)).ok()
         })
         .flatten()
     }
@@ -208,9 +208,6 @@ impl Server {
         }
         let (tx, rx) = std::sync::mpsc::channel();
         let busy = std::sync::Arc::clone(&self.calc_busy);
-        // By the engine of this thread, which is the shipping one outside
-        // tests.
-        let f = tectora_core::calc::on_the_engine_of_this_thread(f);
         let started = std::thread::Builder::new()
             .name("commit calculation".into())
             .spawn(move || {

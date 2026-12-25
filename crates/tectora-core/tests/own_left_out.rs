@@ -3,7 +3,7 @@
 //! with no roof under it (`MODEL-020`), and a building it refuses alone
 //! while the others get its roof (`DEP-006`). Each roof is checked by hand.
 
-use tectora_core::calc::{Engine, generate_project, with_engine};
+use tectora_core::calc::generate_project;
 use tectora_core::check::WarningKind;
 use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
 use tectora_core::geom::Point2;
@@ -79,10 +79,9 @@ fn two_buildings() -> Project {
 #[test]
 fn a_box_of_four_gables_is_left_out_and_the_other_building_keeps_the_own_roof() {
     let p = two_buildings();
-    let geos = with_engine(Engine::Own, || generate_project(&p));
+    let geos = generate_project(&p);
     assert_eq!(geos.len(), 2);
     assert!(geos[0].error.is_none(), "{:?}", geos[0].error);
-    assert_eq!(geos[0].calculated_by, Engine::Own);
     assert!(
         (area(&geos[0]) - house_area()).abs() < 1e-6,
         "{} vs {}",
@@ -92,7 +91,7 @@ fn a_box_of_four_gables_is_left_out_and_the_other_building_keeps_the_own_roof() 
     // The house's roof is the own core's roof of the house alone.
     let mut alone = Project::new("alone");
     alone.parts = vec![house()];
-    let own_alone = with_engine(Engine::Own, || generate_project(&alone));
+    let own_alone = generate_project(&alone);
     assert_eq!(geos[0].faces, own_alone[0].faces);
     assert_eq!(geos[0].lines, own_alone[0].lines);
     // The box is left out with the own core's reason: no wall of it
@@ -105,32 +104,13 @@ fn a_box_of_four_gables_is_left_out_and_the_other_building_keeps_the_own_roof() 
 }
 
 #[test]
-fn the_port_leaves_out_the_box_of_four_gables_as_before() {
-    let p = two_buildings();
-    let geos = with_engine(Engine::Port, || generate_project(&p));
-    assert!(geos[0].error.is_none(), "{:?}", geos[0].error);
-    assert_eq!(geos[0].calculated_by, Engine::Port);
-    // The port reads its input in float32.
-    assert!(
-        (area(&geos[0]) - house_area()).abs() < 1e-3,
-        "{} vs {}",
-        area(&geos[0]),
-        house_area()
-    );
-    let e = geos[1].error.as_ref().expect("the box fails");
-    assert_eq!(e.parts, [1], "{e:?}");
-    assert!(geos.iter().all(|g| g.calculated_by == Engine::Port));
-}
-
-#[test]
 fn a_dormer_beside_its_house_is_left_out_and_the_house_is_the_own_cores() {
     let mut p = Project::new("dormer beside");
     p.parts = vec![house()];
     // Dormer 0 on the roof, dormer 1 beside the gable wall at x = 12
     // (its eave outline ends at 12.5): no face lies behind its front.
     p.dormers = vec![dormer(5.0, 1.0), dormer(14.0, 1.0)];
-    let geos = with_engine(Engine::Own, || generate_project(&p));
-    assert_eq!(geos[0].calculated_by, Engine::Own);
+    let geos = generate_project(&p);
     assert!(geos[0].error.is_none(), "{:?}", geos[0].error);
     let off: Vec<_> = geos[0]
         .warnings
@@ -142,7 +122,7 @@ fn a_dormer_beside_its_house_is_left_out_and_the_house_is_the_own_cores() {
     // The roof is the own core's roof with dormer 0 alone.
     let mut kept = p.clone();
     kept.dormers.truncate(1);
-    let own_kept = with_engine(Engine::Own, || generate_project(&kept));
+    let own_kept = generate_project(&kept);
     assert_eq!(geos[0].faces, own_kept[0].faces);
     assert_eq!(geos[0].lines, own_kept[0].lines);
     assert_eq!(geos[0].openings, own_kept[0].openings);
@@ -153,8 +133,7 @@ fn a_dormer_beside_its_house_alone_leaves_the_house_as_without_it() {
     let mut p = Project::new("dormer beside");
     p.parts = vec![house()];
     p.dormers = vec![dormer(14.0, 1.0)];
-    let geos = with_engine(Engine::Own, || generate_project(&p));
-    assert_eq!(geos[0].calculated_by, Engine::Own);
+    let geos = generate_project(&p);
     assert!((area(&geos[0]) - house_area()).abs() < 1e-6);
     assert_eq!(
         geos[0]
@@ -164,34 +143,18 @@ fn a_dormer_beside_its_house_alone_leaves_the_house_as_without_it() {
             .collect::<Vec<_>>(),
         [(WarningKind::DormerOffRoof, Some(0))]
     );
-    // The port leaves it out the same way.
-    let port = with_engine(Engine::Port, || generate_project(&p));
-    assert_eq!(port[0].calculated_by, Engine::Port);
-    assert_eq!(
-        port[0]
-            .warnings
-            .iter()
-            .map(|w| (w.kind, w.dormer))
-            .collect::<Vec<_>>(),
-        [(WarningKind::DormerOffRoof, Some(0))]
-    );
 }
 
-/// The roof by `engine` of the house with the dormer `d` placed on the wall
+/// The roof of the house with the dormer `d` placed on the wall
 /// `host`.
-fn with_dormer_on(
-    host: Option<[(f64, f64); 2]>,
-    d: tectora_core::Dormer,
-    engine: Engine,
-) -> RoofGeometry {
+fn with_dormer_on(host: Option<[(f64, f64); 2]>, d: tectora_core::Dormer) -> RoofGeometry {
     let mut p = Project::new("dormer on a wall");
     p.parts = vec![house()];
     let mut d = d;
     d.host_wall = host.map(|w| w.map(|(x, y)| Point2::new(x, y)));
     p.dormers = vec![d];
-    let mut geos = with_engine(engine, || generate_project(&p));
+    let mut geos = generate_project(&p);
     assert!(geos[0].error.is_none(), "{host:?}: {:?}", geos[0].error);
-    assert_eq!(geos[0].calculated_by, engine, "{host:?}");
     geos.swap_remove(0)
 }
 
@@ -200,8 +163,7 @@ fn with_dormer_on(
 /// short of its end and half a millimetre past it) is not left out: the
 /// first stands on the face under its front, the second on the wall it
 /// means (`MODEL-020`; Fable decision 2026-12-22, own-core-64 decision 5).
-/// The roof is the one of the dormer placed on the south wall, and the
-/// port's: with the front `[5, 7]` on `y = 1`, 45 degrees and no overhang.
+/// The roof is the one of the dormer placed on the south wall: with the front `[5, 7]` on `y = 1`, 45 degrees and no overhang.
 ///
 /// By hand with the dormer's eave 4.5: its planes `z = 4.5 + u`, `u` 0 to 1
 /// in from each side, come down to the south plane `3 + (y + 0.5)·tan 40`
@@ -210,22 +172,21 @@ fn with_dormer_on(
 /// at 40 degrees and put on at 45. With the eave 3.5 (the decision's input)
 /// the dormer stands above the south plane only from `u = 4.258649 - 3.5 =
 /// 0.758649`, at most 0.24 m high: each half a triangle of the plan `(1 -
-/// 0.758649)² / (2·tan 40)`; the port books no face for so small a dormer
-/// and has the bare house's area there.
+/// 0.758649)² / (2·tan 40)`.
 #[test]
 fn a_dormer_whose_named_host_wall_is_no_wall_stands_on_the_face_under_its_front() {
     let (t, c) = (40f64.to_radians().tan(), 40f64.to_radians().cos());
     let above = 1.0 - (3.0 + 1.5 * t - 3.5);
     let with = |plan: f64| house_area() + 2.0 * plan * (2f64.sqrt() - 1.0 / c);
-    for (eave, want, ports) in [
-        (4.5, with(2.0 / t - 1.5), with(2.0 / t - 1.5)),
-        (3.5, with(above * above / (2.0 * t)), house_area()),
+    for (eave, want) in [
+        (4.5, with(2.0 / t - 1.5)),
+        (3.5, with(above * above / (2.0 * t))),
     ] {
         let d = || dormer_at(5.0, 1.0, eave);
-        let south = with_dormer_on(Some([(0.0, 0.0), (12.0, 0.0)]), d(), Engine::Own);
+        let south = with_dormer_on(Some([(0.0, 0.0), (12.0, 0.0)]), d());
         assert_eq!(south.openings.len(), 1, "{:?}", south.openings);
         for host in [[(0.0, 0.0), (11.0, 0.0)], [(0.0, 0.0), (12.0005, 0.0)]] {
-            let own = with_dormer_on(Some(host), d(), Engine::Own);
+            let own = with_dormer_on(Some(host), d());
             assert!(
                 own.warnings
                     .iter()
@@ -241,12 +202,6 @@ fn a_dormer_whose_named_host_wall_is_no_wall_stands_on_the_face_under_its_front(
             assert_eq!(own.faces, south.faces, "{eave} {host:?}");
             assert_eq!(own.lines, south.lines, "{eave} {host:?}");
             assert_eq!(own.openings, south.openings, "{eave} {host:?}");
-            let port = with_dormer_on(Some(host), d(), Engine::Port);
-            assert!(
-                (area(&port) - ports).abs() < 1e-3,
-                "{eave} {host:?}: port {}, by hand {ports}",
-                area(&port)
-            );
         }
     }
 }
@@ -260,7 +215,7 @@ fn a_dormer_whose_named_host_wall_is_no_wall_stands_on_the_face_under_its_front(
 #[test]
 fn a_host_wall_is_the_named_one_within_five_millimetres_at_both_ends() {
     let roof = |host| {
-        let r = with_dormer_on(host, dormer(5.0, 4.5), Engine::Own);
+        let r = with_dormer_on(host, dormer(5.0, 4.5));
         (r.faces, r.lines)
     };
     let (named, unnamed) = (roof(Some([(0.0, 0.0), (12.0, 0.0)])), roof(None));
@@ -301,9 +256,8 @@ fn a_host_wall_record_without_length_names_no_wall() {
         let mut d = dormer(5.0, 4.5);
         d.host_wall = host.map(|w| w.map(|(x, y)| Point2::new(x, y)));
         p.dormers = vec![d];
-        let g = with_engine(Engine::Own, || generate_project(&p)).swap_remove(0);
+        let g = generate_project(&p).swap_remove(0);
         assert!(g.error.is_none(), "{host:?}: {:?}", g.error);
-        assert_eq!(g.calculated_by, Engine::Own, "{host:?}");
         (g.faces, g.lines)
     };
     let (short, unnamed) = (roof(Some([(5.996, 0.0), (6.004, 0.0)])), roof(None));
@@ -317,11 +271,7 @@ fn a_host_wall_record_without_length_names_no_wall() {
 /// lies either is left out, as one that names none (`MODEL-020`).
 #[test]
 fn a_dormer_beside_its_house_whose_named_host_wall_is_no_wall_is_left_out() {
-    let g = with_dormer_on(
-        Some([(0.0, 0.0), (11.0, 0.0)]),
-        dormer(14.0, 1.0),
-        Engine::Own,
-    );
+    let g = with_dormer_on(Some([(0.0, 0.0), (11.0, 0.0)]), dormer(14.0, 1.0));
     assert!((area(&g) - house_area()).abs() < 1e-6);
     assert_eq!(
         g.warnings
@@ -332,7 +282,7 @@ fn a_dormer_beside_its_house_whose_named_host_wall_is_no_wall_is_left_out() {
     );
 }
 
-/// A box of four gables on the rectangle, 3 m high: no core gives it a roof.
+/// A box of four gables on the rectangle, 3 m high: the core gives it no roof.
 fn box_at(x0: f64, y0: f64, x1: f64, y1: f64) -> RoofPart {
     let mut b = box_of_gables();
     for (e, (x, y)) in b
@@ -360,8 +310,7 @@ fn length(geos: &[&RoofGeometry], kind: LineKind) -> f64 {
 /// its gable wall (`[12, 18] x [1, 7]`, under the gable's overhang) and one
 /// through it (`[10, 16] x [1, 7]`). By hand the house alone: eaves `2 x
 /// 13`, ridge 13, four verges of `4.5 / cos 40`, area `2 x 13 x 4.5 / cos
-/// 40`, no abutment where the box stands. The port path gives the house the
-/// same area and lines.
+/// 40`, no abutment where the box stands.
 #[test]
 fn a_left_out_building_that_touches_or_overlaps_a_kept_one_leaves_it_as_if_absent() {
     for (name, b) in [
@@ -370,9 +319,8 @@ fn a_left_out_building_that_touches_or_overlaps_a_kept_one_leaves_it_as_if_absen
     ] {
         let mut p = Project::new(name);
         p.parts = vec![house(), b];
-        let geos = with_engine(Engine::Own, || generate_project(&p));
+        let geos = generate_project(&p);
         assert!(geos[0].error.is_none(), "{name}: {:?}", geos[0].error);
-        assert_eq!(geos[0].calculated_by, Engine::Own, "{name}");
         assert_eq!(
             geos[1].error.as_ref().map(|e| e.parts.clone()),
             Some(vec![1]),
@@ -395,31 +343,6 @@ fn a_left_out_building_that_touches_or_overlaps_a_kept_one_leaves_it_as_if_absen
         }
         let all: f64 = geos[0].lines.iter().map(|l| l.length()).sum();
         assert!((all - 39.0 - 18.0 / c).abs() < 1e-6, "{name}: other lines");
-        // The port path gives the house the same figures (it reads its
-        // input in float32) and leaves the box out too.
-        let port = with_engine(Engine::Port, || generate_project(&p));
-        assert!(port[0].error.is_none(), "{name}: {:?}", port[0].error);
-        assert!(port[1].error.is_some(), "{name}");
-        assert!(port[0].joined_with.is_empty(), "{name}");
-        assert!(
-            (area(&port[0]) - area(&geos[0])).abs() < 1e-3,
-            "{name}: port"
-        );
-        let codes = |g: &RoofGeometry| {
-            let mut v: Vec<_> = (g.lines.iter())
-                .map(|l| (l.dacad_code(), l.length()))
-                .collect();
-            v.sort_by_key(|l| l.0);
-            v
-        };
-        let (own, by_port) = (codes(&geos[0]), codes(&port[0]));
-        assert_eq!(own.len(), by_port.len(), "{name}: {own:?} {by_port:?}");
-        for (o, p) in own.iter().zip(&by_port) {
-            assert!(
-                o.0 == p.0 && (o.1 - p.1).abs() < 1e-3,
-                "{name}: {o:?}, port {p:?}"
-            );
-        }
     }
 }
 
@@ -448,9 +371,8 @@ fn a_dormer_of_a_left_out_building_is_left_out_with_it() {
     p.parts = vec![house(), box_at(10.0, 1.0, 16.0, 7.0)];
     for host in [boxed, None, Some([(10.0, 1.0), (15.0, 1.0)])] {
         p.dormers = vec![on(host)];
-        let geos = with_engine(Engine::Own, || generate_project(&p));
+        let geos = generate_project(&p);
         assert!(geos[0].error.is_none(), "{host:?}: {:?}", geos[0].error);
-        assert_eq!(geos[0].calculated_by, Engine::Own, "{host:?}");
         assert!(
             (area(&geos[0]) - house_area()).abs() < 1e-6,
             "{host:?}: {}, by hand {}",
@@ -466,9 +388,8 @@ fn a_dormer_of_a_left_out_building_is_left_out_with_it() {
     let mut under = dormer(10.5, 2.0);
     under.host_wall = south.map(|w| w.map(|(x, y)| Point2::new(x, y)));
     p.dormers = vec![on(boxed), under];
-    let geos = with_engine(Engine::Own, || generate_project(&p));
-    let alone = with_dormer_on(south, dormer(10.5, 2.0), Engine::Own);
-    assert_eq!(geos[0].calculated_by, Engine::Own);
+    let geos = generate_project(&p);
+    let alone = with_dormer_on(south, dormer(10.5, 2.0));
     assert_eq!(geos[0].faces, alone.faces);
     assert_eq!(geos[0].lines, alone.lines);
     let of = |g: &RoofGeometry| -> Vec<_> {
@@ -500,13 +421,12 @@ fn three_buildings() -> Project {
 
 #[test]
 fn of_three_buildings_with_one_left_out_the_other_two_stay_joined_with_each_other() {
-    let geos = with_engine(Engine::Own, || generate_project(&three_buildings()));
+    let geos = generate_project(&three_buildings());
     assert_eq!(geos.len(), 3);
     assert_eq!(geos[0].joined_with, [2]);
     assert_eq!(geos[2].joined_with, [0]);
     for k in [0, 2] {
         assert!(geos[k].error.is_none(), "{k}: {:?}", geos[k].error);
-        assert_eq!(geos[k].calculated_by, Engine::Own, "{k}");
     }
     assert_eq!(
         geos[1].error.as_ref().map(|e| e.parts.clone()),
@@ -536,15 +456,13 @@ fn of_three_buildings_with_one_left_out_the_other_two_stay_joined_with_each_othe
 fn leaving_a_building_out_counts_every_run_against_one_bound() {
     use tectora_core::work::bounded_by;
     let p = three_buildings();
-    let own = || with_engine(Engine::Own, || generate_project(&p));
+    let own = || generate_project(&p);
     let (whole, used) = bounded_by(u64::MAX, own);
     assert!(whole.is_ok());
     // The two houses alone are only a part of it.
     let mut kept = p.clone();
     kept.parts.remove(1);
-    let (_, part) = bounded_by(u64::MAX, || {
-        with_engine(Engine::Own, || generate_project(&kept))
-    });
+    let (_, part) = bounded_by(u64::MAX, || generate_project(&kept));
     assert!(part > 0 && part < used, "the kept two {part} of {used}");
     assert!(bounded_by(used - 1, own).0.is_err());
     let (again, same) = bounded_by(used, own);

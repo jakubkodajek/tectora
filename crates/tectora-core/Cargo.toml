@@ -18,7 +18,6 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 [dev-dependencies]
 approx = "0.5.1"
-flate2 = "1.1"
 proptest = "1"
 # The preview bridge sends bug reports like the app does (examples/ui_bridge.rs).
 tectora-relay = { path = "../tectora-relay" }

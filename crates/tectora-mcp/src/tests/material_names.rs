@@ -39,7 +39,3 @@ fn default_material_names_are_english_never_the_reference_programs_german() {
     assert!(project.to_string().contains("\"sheet metal\""), "{project}");
     let _ = std::fs::remove_dir_all(&s.store.dir);
 }
-
-// The tests of this file once more with every calculation of their thread
-// by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
-by_the_own_core!(default_material_names_are_english_never_the_reference_programs_german,);

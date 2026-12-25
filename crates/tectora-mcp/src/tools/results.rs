@@ -132,7 +132,7 @@ impl Server {
             format!("Calculating “{}”", p.name),
             Some(&id),
         );
-        let geos = tectora_core::openings::generate_project(&p);
+        let geos = tectora_core::calc::generate_project(&p);
         let parts: Vec<Value> = p
             .parts
             .iter()
@@ -393,7 +393,7 @@ impl Server {
             Some(&id),
         );
         let (geos, lines, tower_lines) = tectora_core::model::guarded(|| {
-            let geos = tectora_core::openings::generate_project(&p);
+            let geos = tectora_core::calc::generate_project(&p);
             let lines = tectora_core::lineinfo::line_details_of(&p, &geos);
             (geos, lines, tectora_core::lineinfo::tower_line_details(&p))
         })?;

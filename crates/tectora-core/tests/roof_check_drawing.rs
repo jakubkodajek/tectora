@@ -579,39 +579,3 @@ fn math001_a_wing_wall_inside_the_other_building_is_not_a_warning() {
     // Every other wall is measured (4 of A, 3 of B).
     assert_eq!(outline.len(), 7, "{v:#}");
 }
-
-/// The tests of this file not run by the own core, with why.
-const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
-    "every_test_runs_by_both_cores_or_says_why",
-    "the check of this list",
-)];
-
-// The tests of this file once more by Tectora's own core
-// (`support::by_engine`); see `by_the_own_core!`.
-by_the_own_core!(
-    ac4_the_exact_roof_plan_puts_every_wall_and_roof_line_on_the_drawing,
-    ac4_a_ridge_shifted_half_a_metre_flags_the_ridge_and_all_four_hips,
-    ac4_a_drawing_of_the_wall_lines_only_is_on_wall,
-    ac4_a_wall_on_no_drawn_line_is_a_warning,
-    ac4_the_sheet_transform_is_the_overlays,
-    ac4_the_tolerance_is_5_cm_in_reality_and_at_least_half_a_millimetre,
-    ac4_a_wrong_scale_puts_the_outline_off_the_drawing,
-    ac4_lines_unavailable_make_the_drawing_items_cannot_check,
-    ac4_a_roof_far_off_the_sheet_is_roof_off_sheet_not_a_long_loop,
-    ac4_a_clockwise_building_has_the_same_eave_lines,
-    math004_a_share_at_the_threshold_is_printed_on_its_side,
-    err002_a_fifth_roof_plan_is_reported_not_dropped,
-    math001_a_wing_wall_inside_the_other_building_is_not_a_warning,
-    ;
-    calculates_no_own_roof:
-    ac4_zero_length_direction_walls_are_skipped,
-);
-
-#[test]
-fn every_test_runs_by_both_cores_or_says_why() {
-    support::every_test_runs_by_both_cores_or_says_why(
-        include_str!("roof_check_drawing.rs"),
-        by_the_own_core::RUN,
-        NOT_BY_THE_OWN_CORE,
-    );
-}

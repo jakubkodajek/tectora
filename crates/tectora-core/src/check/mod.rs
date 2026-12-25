@@ -888,12 +888,6 @@ pub fn check_cut(
                     }
                 }
             }
-            // The own core tells each dormer above the roof itself, by the
-            // dormer and with this meaning (MODEL-020), and a dormer has one
-            // finding of each kind: here it would be told twice.
-            if geo.calculated_by != crate::calc::Engine::Own {
-                w.extend(dormer_above_roof(geo));
-            }
             if let Some(part) = parts.get(i) {
                 w.extend(merged_materials(part, geo));
                 w.extend(break_on_gable(part));
@@ -1138,9 +1132,7 @@ fn warnings(
         return Vec::new();
     }
     let mut faces = FacePlans::of(geo);
-    if geo.calculated_by == crate::calc::Engine::Own {
-        faces.room_by_room(part);
-    }
+    faces.room_by_room(part);
     let m = measure_with(outline, geo, &faces);
     let mut out = Vec::new();
     if m.outside > OUTSIDE_TOL {
@@ -1150,9 +1142,7 @@ fn warnings(
     // passing through each other.
     let alone = part.filter(|_| !joined);
     let mut overlap = m.overlap + alone.map_or(0.0, |part| faces_over_roof(part, &faces));
-    if geo.calculated_by == crate::calc::Engine::Own {
-        overlap += part.map_or(0.0, |part| askew_front_overlap(part, &faces));
-    }
+    overlap += part.map_or(0.0, |part| askew_front_overlap(part, &faces));
     if overlap > OVERLAP_TOL {
         out.push(RoofWarning::new(WarningKind::OverlappingFaces, overlap));
     }
@@ -1245,7 +1235,7 @@ mod tests {
         );
         let mut p = Project::new("house");
         p.parts.push(part.clone());
-        let geo = crate::engine::generate(&p).expect("calculates").remove(0);
+        let geo = crate::calc::generate_project(&p).remove(0);
         (part, geo)
     }
 

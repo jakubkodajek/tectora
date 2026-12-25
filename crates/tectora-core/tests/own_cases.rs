@@ -1,8 +1,7 @@
 //! The own roof core (`tectora_core::own`, ADR-0013) on roofs whose lines
 //! follow from plane geometry: which DACAD line code each kind of line
 //! gets (MODEL-010) and what the adapter refuses (MODEL-015). The expected
-//! lengths are derived by hand in each test; nothing is taken from the own
-//! core or from the port.
+//! lengths are derived by hand in each test; nothing is taken from the core.
 
 mod support;
 use std::collections::BTreeMap;
@@ -1028,171 +1027,6 @@ fn a_dormer_stands_on_one_stretch_of_a_host_wall_with_a_pitch_break() {
     }
 }
 
-// ------------------------------------------------- against the port
-
-struct Rng(u64);
-
-impl Rng {
-    fn next(&mut self) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0
-    }
-
-    fn pick<T: Copy>(&mut self, of: &[T]) -> T {
-        of[(self.next() % of.len() as u64) as usize]
-    }
-
-    /// A length on the half-metre grid in `lo..=hi` metres.
-    fn len(&mut self, lo: u64, hi: u64) -> f64 {
-        (2 * lo + self.next() % (2 * (hi - lo) + 1)) as f64 / 2.0
-    }
-}
-
-/// The figures in which the own core and the port differ on `p` by more
-/// than 2 cm (the port merges points that close, DEV-005).
-fn against_the_port(p: &tectora_core::Project) -> Result<Vec<String>, String> {
-    let own = generate_project(p).map_err(|e| e.to_string())?;
-    let port = calc(p);
-    let mut ours: BTreeMap<String, f64> = BTreeMap::new();
-    for l in own.iter().flat_map(|g| &g.lines) {
-        *ours.entry(l.dacad_code().to_string()).or_default() += l.length();
-    }
-    let mut out = Vec::new();
-    let all: std::collections::BTreeSet<&String> = ours.keys().chain(port.lines.keys()).collect();
-    for code in all {
-        let (a, b) = (ours.get(code).copied().unwrap_or(0.0), port.line(code));
-        if (a - b).abs() > 0.02 {
-            out.push(format!("{code} {a:.3}/{b:.3}"));
-        }
-    }
-    let area: f64 = own.iter().flat_map(|g| &g.faces).map(|f| f.area).sum();
-    if (area - port.area).abs() > 0.02 {
-        out.push(format!("area {area:.3}/{:.3}", port.area));
-    }
-    Ok(out)
-}
-
-/// Roofs on which the two differ, by their number in the run below. Both
-/// are the port's: it merges heights within 1 cm and points within 2 cm
-/// (DEV-005).
-const PORT_DIFFERS: [(usize, &str); 2] = [
-    (
-        431,
-        "a break 3 mm under the ridge: the port merges the two levels, loses the ridge and one break and books 93.55 m² for 67.31",
-    ),
-    (
-        564,
-        "a ridge 2 cm long: the port merges its ends into one point",
-    ),
-];
-
-/// MODEL-016: on plain roofs (rectangles with eaves, gables and two
-/// pitches, L and T houses with hips, gambrels) the own core and the port
-/// give the same line totals and area to 2 cm, except on the roofs listed
-/// above. Two independent programs, so agreement is evidence for both.
-#[test]
-fn own_core_agrees_with_the_port_on_random_plain_roofs() {
-    support::by_engine(tectora_core::calc::Engine::Port, || {
-        let mut errors = Vec::new();
-        let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
-        let mut stats: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
-        for i in 0..600 {
-            let pitch = rng.pick(&[20.0, 25.0, 30.0, 35.0, 40.0, 45.0]);
-            let ov = rng.pick(&[0.0, 0.3, 0.5]);
-            let e = 3.0;
-            let (class, p) = match i % 4 {
-                0 => {
-                    let (w, d) = (rng.len(6, 14), rng.len(4, 9));
-                    let mut defs = [(pitch, e, ov); 4];
-                    for k in [1, 3] {
-                        if rng.next().is_multiple_of(2) {
-                            defs[k] = (G, e, ov);
-                        }
-                    }
-                    defs[2].0 = rng.pick(&[pitch, pitch, 25.0, 50.0]);
-                    ("rectangle", rect(w, d, defs))
-                }
-                1 => {
-                    let (w, d, a, b) =
-                        (rng.len(8, 14), rng.len(8, 14), rng.len(3, 6), rng.len(3, 6));
-                    (
-                        "L",
-                        uniform(
-                            &[(0.0, 0.0), (w, 0.0), (w, a), (b, a), (b, d), (0.0, d)],
-                            pitch,
-                            e,
-                            ov,
-                        ),
-                    )
-                }
-                2 => {
-                    let (w, a, s, t, d) = (
-                        rng.len(10, 14),
-                        rng.len(3, 5),
-                        rng.len(1, 3),
-                        rng.len(3, 5),
-                        rng.len(3, 6),
-                    );
-                    (
-                        "T",
-                        uniform(
-                            &[
-                                (0.0, 0.0),
-                                (w, 0.0),
-                                (w, a),
-                                (s + t, a),
-                                (s + t, a + d),
-                                (s, a + d),
-                                (s, a),
-                                (0.0, a),
-                            ],
-                            pitch,
-                            e,
-                            ov,
-                        ),
-                    )
-                }
-                _ => {
-                    let (w, d) = (rng.len(6, 14), rng.len(4, 9));
-                    let mut p = rect(
-                        w,
-                        d,
-                        [(pitch, e, ov), (G, e, ov), (pitch, e, ov), (G, e, ov)],
-                    );
-                    for k in [0, 2] {
-                        p.parts[0].edges[k].breaks = vec![PitchBreak {
-                            height: e + 1.0,
-                            pitch_deg: pitch - 10.0,
-                        }];
-                    }
-                    ("gambrel", p)
-                }
-            };
-            let s = stats.entry(class).or_default();
-            let listed = PORT_DIFFERS.iter().any(|d| d.0 == i);
-            match against_the_port(&p) {
-                Ok(d) if d.is_empty() => {
-                    s.0 += 1;
-                    if listed {
-                        errors.push(format!("{class} {i}: listed and no longer differs"));
-                    }
-                }
-                Ok(d) => {
-                    s.1 += 1;
-                    if !listed {
-                        errors.push(format!("{class} {i} p={pitch} ov={ov}: {}", d.join("; ")));
-                    }
-                }
-                Err(e) => errors.push(format!("{class} {i}: {e}")),
-            }
-        }
-        println!("own core against the port (the same, differ as listed): {stats:?}");
-        assert!(errors.is_empty(), "{}", errors.join("\n"));
-    });
-}
-
 /// MODEL-023 through the adapter. A house of 10 by 10, every wall at 45°
 /// from an eave at 3, upright from 4, leaning outward at 135° from 5 and
 /// at 45° again from 5.5: the lower planes come 1 m in, the leaning faces
@@ -1663,8 +1497,7 @@ fn faces_keep_their_outline(name: &str, geos: &[tectora_core::roof::RoofGeometry
 /// south and north ones trapezoids of plan `(10 + 4) / 2 · 3 = 21`, the
 /// east and west ones triangles of plan `6 · 3 / 2 = 9`, each at `√2`.
 /// A chimney of 1 by 1 about `(4.5, 1.5)` in the south plane and a roof
-/// window on the north one cut nothing out of a face's outline (as with
-/// the port, whose faces keep theirs): still four faces, each with the
+/// window on the north one cut nothing out of a face's outline: still four faces, each with the
 /// polygon of the roof without them; the south face's area is
 /// `21√2 - √2` with `√2` deducted, the north one's `21√2 - 0.96` with
 /// `0.96` deducted.
@@ -1733,8 +1566,7 @@ fn a_plane_with_objects_on_it_is_one_face_with_its_whole_outline() {
 /// A it keeps `y` from `max(x, 10 - x)`: plan `6 + 5 = 11`, the east one
 /// the same; its south plane keeps the triangle `(5,5) (7,5) (6,6)`,
 /// plan 1, and its north end the triangle of plan 4. Together 96, A's 72
-/// and B's 24 beyond it. Eight faces, one per plane, each at `√2`; the
-/// port gives the same planes one face each.
+/// and B's 24 beyond it. Eight faces, one per plane, each at `√2`.
 #[test]
 fn a_plane_of_a_joined_roof_is_one_face() {
     let s = 2f64.sqrt();
@@ -1780,12 +1612,6 @@ fn a_plane_of_a_joined_roof_is_one_face() {
             plan(k, wall)
         );
     }
-    let port = tectora_core::calc::generate_project_with(&p, tectora_core::calc::Engine::Port);
-    assert_eq!(
-        faces_per_wall(&port),
-        faces_per_wall(&geos),
-        "against the port"
-    );
 }
 
 /// Gaps 2 and 3 of the switch: the gables of a joined roof stand in 3D,
@@ -1796,8 +1622,7 @@ fn a_plane_of_a_joined_roof_is_one_face() {
 /// gable on its north wall `y = 12` (base 4, height 2, area 4), its south
 /// wall `y = 4` a gable too, inside A's roof (B's ridge `z = 2` meets A's
 /// north plane `z = 6 - y` at `y = 4`, so nothing of it stands out). A
-/// third building far away is joined with neither. The same three gables
-/// with the port; a single building with a chimney keeps its gables too.
+/// third building far away is joined with neither. A single building with a chimney keeps its gables too.
 #[test]
 fn the_gables_of_a_joined_roof_stand_and_its_joins_are_named() {
     let g = 90.0;
@@ -1845,15 +1670,6 @@ fn the_gables_of_a_joined_roof_stand_and_its_joins_are_named() {
         areas(&geos[1])
     );
     assert!(areas(&geos[2]).is_empty());
-    let port = tectora_core::calc::generate_project_with(&p, tectora_core::calc::Engine::Port);
-    for k in 0..2 {
-        assert!(
-            near_all(areas(&geos[k]), &areas(&port[k])),
-            "building {k}: own {:?}, port {:?}",
-            areas(&geos[k]),
-            areas(&port[k])
-        );
-    }
     // Every gable stands upright in its wall's eave line.
     for q in geos.iter().flat_map(|g| &g.gables) {
         assert!(plan_area(q) <= 1e-9, "{q:?}");
@@ -1861,13 +1677,6 @@ fn the_gables_of_a_joined_roof_stand_and_its_joins_are_named() {
     assert_eq!(geos[0].joined_with, vec![1]);
     assert_eq!(geos[1].joined_with, vec![0]);
     assert!(geos[2].joined_with.is_empty());
-    let joins: Vec<_> = port.iter().map(|g| g.joined_with.clone()).collect();
-    assert_eq!(
-        joins,
-        geos.iter()
-            .map(|g| g.joined_with.clone())
-            .collect::<Vec<_>>()
-    );
 
     // One building with a chimney goes the joined way and keeps both
     // gables; two buildings standing apart are joined with nothing.
@@ -1959,20 +1768,13 @@ fn a_dormer_leaves_its_footprint_on_its_host() {
     // `11 · 5.5 / 2 = 30.25` each. The dormer's front gable on `y = 1`
     // stands from its eaves at 6 over `x` 5 to 7 up to its ridge at 7:
     // 1. The gable closing the dormer's walls behind it is under the
-    // roof and stands nowhere. The port has the same three.
+    // roof and stands nowhere.
     let mut gables: Vec<f64> = geos[0].gables.iter().map(|q| area3(q)).collect();
     gables.sort_by(f64::total_cmp);
     let want = [1.0, 30.25, 30.25];
     assert!(
         gables.len() == 3 && gables.iter().zip(want).all(|(a, b)| (a - b).abs() <= TOL),
         "{gables:?}"
-    );
-    let port = tectora_core::calc::generate_project_with(&p, tectora_core::calc::Engine::Port);
-    let mut by_port: Vec<f64> = port[0].gables.iter().map(|q| area3(q)).collect();
-    by_port.sort_by(f64::total_cmp);
-    assert!(
-        by_port.len() == 3 && by_port.iter().zip(want).all(|(a, b)| (a - b).abs() <= 1e-3),
-        "port {by_port:?}"
     );
 }
 

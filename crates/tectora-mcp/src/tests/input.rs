@@ -8,7 +8,6 @@ use serde_json::{Value, json};
 use tectora_core::store::{Store, now_ms};
 
 use crate::Server;
-use crate::tests::by_the_own_core_now;
 
 fn server() -> Server {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -1712,8 +1711,10 @@ fn a_negative_wall_index_is_no_missing_argument() {
 
 /// Audit r22 HUNT-2101: a dormer left out of the roof
 /// (`dormer_not_calculated`) counts as off the roof in `calc`'s `objects`,
-/// as the Results panel counts it. The L house of `real_job_cases.rs` with
-/// one dormer over the valley (left out) and one that is calculated.
+/// as the Results panel counts it. A gable house with one dormer on its
+/// ridge whose front looks along it (left out: `MODEL-020`,
+/// `own_joined.rs::a_dormer_on_a_ridge_whose_front_faces_down_neither_plane_is_refused_in_every_pose`)
+/// and one that is calculated.
 #[test]
 fn a_dormer_left_out_counts_as_off_the_roof() {
     use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
@@ -1722,51 +1723,30 @@ fn a_dormer_left_out_counts_as_off_the_roof() {
     let mut s = server();
     let id = gable_job(&mut s);
     let mut p = s.store.load(&id).unwrap();
-    let gable = |x: f64, y: f64| plain_edge(Point2::new(x, y), 90.0, 3.2, 0.5);
-    let eave = |x: f64, y: f64| plain_edge(Point2::new(x, y), 40.0, 3.2, 0.5);
-    p.parts[0].edges = vec![
-        eave(0.0, 0.0),
-        gable(16.0, 0.0),
-        eave(16.0, 9.0),
-        eave(9.0, 9.0),
-        gable(9.0, 17.0),
-        eave(0.0, 17.0),
-    ];
     let pi = std::f64::consts::PI;
-    for x in [9.5, 12.0] {
-        let mut d = default_params(DormerKind::Shed, Point2::new(x, 9.0), pi, 4.0);
-        d.width = 3.0;
-        d.front_pitch_deg = 15.0;
-        p.dormers.push(build_dormer(&d));
-    }
-    if by_the_own_core_now() {
-        // The own core builds the dormer over the valley. It refuses one on
-        // the ridge whose front looks along it (`MODEL-020`,
-        // `own_joined.rs::a_dormer_on_a_ridge_whose_front_faces_down_neither_plane_is_refused_in_every_pose`).
-        let wall = |x: f64, y: f64, pitch: f64| plain_edge(Point2::new(x, y), pitch, 3.0, 0.0);
-        p.parts[0].edges = vec![
-            wall(0.0, 0.0, 25.0),
-            wall(10.0, 0.0, 90.0),
-            wall(10.0, 8.0, 25.0),
-            wall(0.0, 8.0, 90.0),
-        ];
-        let side = |y: f64, pitch: f64, dir: Option<f64>| {
-            let mut e = plain_edge(Point2::new(5.644, y), pitch, 4.097, 0.0);
-            e.direction_rad = dir;
-            e
-        };
-        p.dormers[0] = tectora_core::Dormer {
-            edges: vec![
-                side(2.5, 45.0, Some(0.0)),
-                side(2.5, 90.0, None),
-                side(5.5, 45.0, Some(pi)),
-            ],
-            end: Point2::new(5.644, 5.5),
-            host_wall: None,
-        };
-        let good = default_params(DormerKind::Gable, Point2::new(1.0, 1.0), 0.0, 4.5);
-        p.dormers[1] = build_dormer(&good);
-    }
+    let wall = |x: f64, y: f64, pitch: f64| plain_edge(Point2::new(x, y), pitch, 3.0, 0.0);
+    p.parts[0].edges = vec![
+        wall(0.0, 0.0, 25.0),
+        wall(10.0, 0.0, 90.0),
+        wall(10.0, 8.0, 25.0),
+        wall(0.0, 8.0, 90.0),
+    ];
+    let side = |y: f64, pitch: f64, dir: Option<f64>| {
+        let mut e = plain_edge(Point2::new(5.644, y), pitch, 4.097, 0.0);
+        e.direction_rad = dir;
+        e
+    };
+    p.dormers.push(tectora_core::Dormer {
+        edges: vec![
+            side(2.5, 45.0, Some(0.0)),
+            side(2.5, 90.0, None),
+            side(5.5, 45.0, Some(pi)),
+        ],
+        end: Point2::new(5.644, 5.5),
+        host_wall: None,
+    });
+    let good = default_params(DormerKind::Gable, Point2::new(1.0, 1.0), 0.0, 4.5);
+    p.dormers.push(build_dormer(&good));
     s.store.save(Some(id.clone()), &p).unwrap();
     let c = s.call_tool("calc", &json!({ "id": id })).unwrap();
     let kinds: Vec<&str> = c["parts"][0]["warnings"]
@@ -1922,14 +1902,7 @@ fn a_gable_in_line_with_an_eave_is_named() {
         .call_tool("calc", &json!({ "id": id }))
         .unwrap()
         .to_string();
-    if by_the_own_core_now() {
-        return in_line_calculates(&text);
-    }
-    assert!(text.contains("gable_in_line"), "{text}");
-    assert!(
-        text.contains("gable edge 3 (0-based) lies in line with eave edge 4"),
-        "{text}"
-    );
+    in_line_calculates(&text)
 }
 
 /// The reported building by the own core (`MODEL-008`: walls in line keep
@@ -1982,21 +1955,12 @@ fn open_faces_beside_a_gable_in_line_name_both_walls() {
         json!([{}, {}, {}, { "gable": true, "half_hip": { "height": 3.01, "pitch_deg": 40 } }, {}]),
         None,
     );
-    if by_the_own_core_now() {
-        return in_line_calculates(&text);
-    }
-    assert!(text.contains("open_faces"), "{text}");
-    assert!(
-        text.contains("gable edge 3 (0-based) lies in line with eave edge 4"),
-        "{text}"
-    );
-    assert!(!text.contains("its faces do not close"), "{text}");
+    in_line_calculates(&text)
 }
 
 /// Review 2026-12-12 MATH-005 / ARCH-003: the 11 m wall as the gable and
-/// the stub as the eave calculate; a non-convex chimney stops the roof by
-/// the port and is cut out by the own core (MODEL-019), and neither the
-/// warning nor the error text blames the walls.
+/// the stub as the eave calculate; a non-convex chimney is cut out
+/// (MODEL-019), and no text blames the walls.
 #[test]
 fn a_chimney_error_does_not_blame_walls_in_line() {
     let mut s = server();
@@ -2008,9 +1972,7 @@ fn a_chimney_error_does_not_blame_walls_in_line() {
             "chimneys": [{ "corners": [[12, 8], [14, 8], [14, 10], [13, 8.5], [12, 10]] }]
         })),
     );
-    let stopped = !by_the_own_core_now();
-    assert_eq!(text.contains("non_convex_opening"), stopped, "{text}");
-    assert_eq!(text.contains("\"error\""), stopped, "{text}");
+    assert!(!text.contains("\"error\""), "{text}");
     assert!(!text.contains("gable_in_line"), "{text}");
     assert!(!text.contains("lies in line"), "{text}");
 }
@@ -2283,71 +2245,3 @@ fn the_log_keeps_the_code_of_a_file_error() {
         "tool drawing_info failed: not_pdf"
     );
 }
-
-// The tests of this file once more with every calculation of their thread
-// by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
-by_the_own_core!(
-    a_dormer_left_out_counts_as_off_the_roof,
-    a_gable_in_line_with_an_eave_is_named,
-    open_faces_beside_a_gable_in_line_name_both_walls,
-    a_misspelt_hip_neighbour_or_measure_is_refused_and_nothing_saved,
-    a_job_number_that_is_not_text_is_refused_by_create_and_duplicate,
-    a_write_to_an_offered_job_says_its_stored_figures_differ,
-    editing_a_part_without_walls_says_so,
-    an_export_of_a_roofless_job_is_a_plain_refusal,
-    a_regular_polygon_with_tiny_sides_is_refused,
-    a_helper_that_gives_a_wall_no_wall_takes_saves_nothing,
-    a_dormer_below_the_roof_or_flatter_than_2_degrees_is_refused,
-    a_gable_made_an_eave_takes_the_neighbours_pitch,
-    invisible_or_long_summaries_and_control_characters_in_job_texts_are_refused,
-    a_repeated_closing_corner_is_dropped,
-    a_short_last_wall_is_not_taken_for_a_repeated_closing_corner,
-    a_job_text_it_already_had_does_not_block_other_writes,
-    a_copy_of_a_job_with_an_old_refused_text_is_made,
-    notes_are_capped_at_a_million_characters,
-    every_write_keeps_the_text_rules,
-    blank_looking_summaries_and_names_are_refused,
-    a_job_name_over_500_characters_is_refused,
-    hand_drawn_line_and_face_labels_keep_the_text_rules,
-    export_stamps_and_line_names_keep_the_text_rules,
-    a_summary_of_combining_marks_only_is_refused,
-    export_names_are_trimmed_alike_and_an_empty_one_says_so,
-    leaving_the_draft_with_a_kept_result_checks_the_roof_like_the_app,
-    #[cfg(unix)]
-    export_plan_never_writes_through_a_link_in_the_exports_folder,
-    get_project_leaves_a_result_an_older_engine_stored,
-    a_bug_report_written_over_mcp_is_queued_in_the_outbox,
-    bug_reports_are_listed_and_read_back_but_only_real_ones_by_plain_name,
-    a_report_about_a_job_that_does_not_open_is_written_with_its_load_error,
-    roof_at_gives_the_roof_height_and_pitch_and_null_off_the_roof,
-    roof_at_and_object_placement_treat_a_towers_shaft_as_no_roof,
-    add_object_places_each_kind_with_the_editors_defaults,
-    add_object_off_the_roof_or_with_bad_input_is_refused_and_saves_nothing,
-    a_dormer_into_a_towers_shaft_is_refused,
-    a_tower_over_a_chimney_is_refused,
-    a_stored_dormer_under_a_tower_stays_editable,
-    a_negative_wall_index_is_no_missing_argument,
-    a_chimney_on_a_ridge_of_two_pitches_reports_its_true_deduction,
-    breaks_go_with_a_switch_to_gable_and_are_refused_on_a_plain_gable,
-    a_building_of_gables_only_is_told_it_has_no_eave_wall,
-    a_chimney_error_does_not_blame_walls_in_line,
-    gable_true_and_half_hip_null_clear_the_breaks_a_gable_has_stored,
-    an_eave_pitch_the_core_takes_for_a_gable_is_refused,
-    a_point_without_both_coordinates_is_refused,
-    a_new_break_below_the_half_hip_is_refused,
-    the_export_name_limit_is_said_in_bytes,
-    the_log_never_names_a_job_a_file_or_an_unknown_tool,
-    ;
-    calculates_no_own_roof:
-    a_standard_roof_outside_the_forms_bounds_is_refused,
-    a_request_that_is_not_an_object_gets_invalid_request,
-    update_settings_explains_a_refused_pitch_and_publishes_its_range,
-    a_standard_roof_pitch_is_refused_with_its_real_limits,
-    a_job_of_hand_drawn_faces_only_stores_its_offer_figures,
-    the_client_name_keeps_the_text_rules,
-    an_empty_job_is_not_exported_as_a_list_or_sheet,
-    the_bug_report_tools_are_listed_with_their_inputs,
-    a_bug_report_over_mcp_refuses_a_path_a_missing_summary_and_a_long_text,
-    the_bug_report_tools_say_zip_and_do_not_claim_a_change_when_they_only_read,
-    the_log_keeps_the_code_of_a_file_error,
-);

@@ -127,7 +127,7 @@ impl<'a> Known<'a> {
     fn new(state: &'a Project, after: &Project) -> Self {
         Known {
             was: Was::new(state, after),
-            places: Places::new(state, crate::calc::current_engine()),
+            places: Places::new(state),
             same_walls: state.parts == after.parts && state.flat_roof == after.flat_roof,
         }
     }
@@ -176,7 +176,7 @@ pub fn new_overlap(before: Option<&Project>, after: &Project) -> Option<SamePlac
 /// back to. Two objects one of them had in one place are not refused.
 pub fn new_overlap_from(states: &[&Project], after: &Project) -> Option<SamePlace> {
     let states: Vec<Known> = states.iter().map(|s| Known::new(s, after)).collect();
-    let places = Places::new(after, crate::calc::current_engine());
+    let places = Places::new(after);
     let known = |a, b| states.iter().any(|s| s.unchanged(a, b));
     let refused = |a: ItemRef, b: ItemRef, _: Shared| states.iter().all(|s| s.grew(a, b, &places));
     let found =

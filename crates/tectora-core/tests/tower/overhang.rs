@@ -330,34 +330,3 @@ mod with_material_tiers {
         assert!(p[0].1.contains("below the ground"), "{}", p[0].1);
     }
 }
-
-/// The tests of this file not run by the own core, with why.
-const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
-    "every_test_runs_by_both_cores_or_says_why",
-    "the check of this list",
-)];
-
-// The tests of this file once more by Tectora's own core
-// (`support::by_engine`); see `by_the_own_core!`.
-crate::by_the_own_core!(
-
-    ;
-    calculates_no_own_roof:
-    a_tower_overhang_carries_the_first_tier_on_to_the_eave,
-    a_tower_overhang_is_optional_and_refused_where_it_cannot_be,
-    a_rectangular_tower_overhang_is_the_typed_distance_on_every_side,
-    rounded_corners_of_a_tower_are_pushed_out_by_the_overhang,
-    r08_a_rectangular_tower_with_an_overhang_keeps_both_pitches,
-    with_preset_tiers_r13_an_overhang_under_a_tier_leaning_out_is_refused = super::with_preset_tiers::r13_an_overhang_under_a_tier_leaning_out_is_refused,
-    with_material_tiers_a_curved_first_tier_carries_its_tangent_on_to_the_eave = super::with_material_tiers::a_curved_first_tier_carries_its_tangent_on_to_the_eave,
-    with_material_tiers_an_overhang_under_a_steep_first_tier_is_refused_with_its_pitch = super::with_material_tiers::an_overhang_under_a_steep_first_tier_is_refused_with_its_pitch,
-);
-
-#[test]
-fn every_test_runs_by_both_cores_or_says_why() {
-    crate::support::every_test_runs_by_both_cores_or_says_why(
-        include_str!("overhang.rs"),
-        by_the_own_core::RUN,
-        NOT_BY_THE_OWN_CORE,
-    );
-}

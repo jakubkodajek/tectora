@@ -427,36 +427,3 @@ fn a_rectangular_towers_area_by_pitch_adds_up_to_its_roof() {
     assert!((at(63.43) - 2.0 * 11.25f64.sqrt()).abs() < 1e-6, "{by:?}");
     assert!((at(71.57) - 3.0 * 10f64.sqrt()).abs() < 1e-6, "{by:?}");
 }
-
-/// The tests of this file not run by the own core, with why.
-const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
-    "every_test_runs_by_both_cores_or_says_why",
-    "the check of this list",
-)];
-
-// The tests of this file once more by Tectora's own core
-// (`support::by_engine`); see `by_the_own_core!`.
-crate::by_the_own_core!(
-    the_price_sheet_list_has_the_turrets_faces_lines_and_shaft_hole,
-    a_rectangular_towers_two_pitches_are_both_listed,
-    the_list_rows_of_a_tower_carry_the_dialogs_tier_numbers,
-    a_rectangular_tower_lists_both_pitches_of_a_tier_under_its_number,
-    the_plan_sheet_labels_every_roof_tier_of_a_tower,
-    r25_the_breakdown_and_line_details_keep_a_towers_pitches,
-    with_preset_tiers_r07_a_flat_top_is_in_the_breakdowns_materials = super::with_preset_tiers::r07_a_flat_top_is_in_the_breakdowns_materials,
-    with_preset_tiers_r15_the_list_has_the_towers_lines_and_materials = super::with_preset_tiers::r15_the_list_has_the_towers_lines_and_materials,
-    with_material_tiers_the_breakdown_names_each_tower_tier_by_its_list_row = super::with_material_tiers::the_breakdown_names_each_tower_tier_by_its_list_row,
-    ;
-    calculates_no_own_roof:
-    the_line_details_list_the_towers_lines,
-    a_rectangular_towers_area_by_pitch_adds_up_to_its_roof,
-);
-
-#[test]
-fn every_test_runs_by_both_cores_or_says_why() {
-    crate::support::every_test_runs_by_both_cores_or_says_why(
-        include_str!("lists.rs"),
-        by_the_own_core::RUN,
-        NOT_BY_THE_OWN_CORE,
-    );
-}

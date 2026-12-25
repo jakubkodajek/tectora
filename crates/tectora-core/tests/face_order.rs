@@ -1,19 +1,17 @@
 //! `GEO-011`: the order in which a roof lists its faces, which is the
-//! order of the rows of the price-sheet list, by both roof cores.
+//! order of the rows of the price-sheet list.
 
 #[path = "support/fixture_jobs.rs"]
 mod fixture_jobs;
 
 use fixture_jobs::known_jobs;
-use tectora_core::calc::{Engine, generate_project_with, with_engine};
+use tectora_core::calc::generate_project;
 use tectora_core::examples::{StandardRoof, standard_roof};
 use tectora_core::export::{ListOptions, dacad_list};
 use tectora_core::geom::Point2;
 use tectora_core::model::{EdgeDef, PitchBreak, RoofPart};
 use tectora_core::roof::{RoofFace, RoofGeometry};
 use tectora_core::{Dormer, Project};
-
-const BOTH: [Engine; 2] = [Engine::Port, Engine::Own];
 
 /// The middle of the corners of a face.
 fn middle(f: &RoofFace) -> [f64; 3] {
@@ -44,7 +42,7 @@ fn turned(part: &RoofPart) -> RoofPart {
     }
 }
 
-/// GEO-011: every known job by both cores: the faces of the walls in the
+/// GEO-011: every known job: the faces of the walls in the
 /// order of the walls, those of one wall from the eave up, the dormers'
 /// after them; the names in the list follow.
 #[test]
@@ -56,26 +54,24 @@ fn every_known_job_lists_its_faces_wall_by_wall() {
     assert!(jobs.len() > 110, "{} jobs", jobs.len());
     let mut bad = Vec::new();
     for (name, p) in &jobs {
-        for engine in BOTH {
-            for (k, g) in generate_project_with(p, engine).iter().enumerate() {
-                let e = edges(g);
-                if !e.is_sorted() {
-                    bad.push(format!("{name} {engine:?} building {k}: {e:?}"));
+        for (k, g) in generate_project(p).iter().enumerate() {
+            let e = edges(g);
+            if !e.is_sorted() {
+                bad.push(format!("{name} building {k}: {e:?}"));
+            }
+            for w in g.faces.windows(2) {
+                let [a, b] = w else { unreachable!() };
+                if a.edge == b.edge
+                    && a.edge < p.parts[k].edges.len()
+                    && (a.pitch_deg - b.pitch_deg).abs() > 0.1
+                    && middle(a)[2] > middle(b)[2]
+                {
+                    bad.push(format!("{name} building {k}: wall {}", a.edge));
                 }
-                for w in g.faces.windows(2) {
-                    let [a, b] = w else { unreachable!() };
-                    if a.edge == b.edge
-                        && a.edge < p.parts[k].edges.len()
-                        && (a.pitch_deg - b.pitch_deg).abs() > 0.1
-                        && middle(a)[2] > middle(b)[2]
-                    {
-                        bad.push(format!("{name} {engine:?} building {k}: wall {}", a.edge));
-                    }
-                }
-                let clad: Vec<usize> = g.clad_faces.iter().map(|c| c.edge).collect();
-                if !clad.is_sorted() {
-                    bad.push(format!("{name} {engine:?} building {k}: clad {clad:?}"));
-                }
+            }
+            let clad: Vec<usize> = g.clad_faces.iter().map(|c| c.edge).collect();
+            if !clad.is_sorted() {
+                bad.push(format!("{name} building {k}: clad {clad:?}"));
             }
         }
     }
@@ -97,17 +93,15 @@ fn the_order_follows_the_walls_counter_clockwise() {
     for (part, walls) in [(part.clone(), [1, 2, 3, 4]), (turned(&part), [4, 3, 2, 1])] {
         let mut p = Project::new("m");
         p.parts.push(part);
-        for engine in BOTH {
-            let list = with_engine(engine, || dacad_list(&p, &ListOptions::new("m", "")));
-            let rows: Vec<&str> = (list.lines())
-                .filter(|r| r.starts_with("Z1."))
-                .map(|r| r.split('°').next().unwrap())
-                .collect();
-            let want: Vec<String> = (walls.iter())
-                .flat_map(|w| [60, 30].map(|d| format!("Z1.{w:02} {d},00")))
-                .collect();
-            assert_eq!(rows, want, "{engine:?}\n{list}");
-        }
+        let list = dacad_list(&p, &ListOptions::new("m", ""));
+        let rows: Vec<&str> = (list.lines())
+            .filter(|r| r.starts_with("Z1."))
+            .map(|r| r.split('°').next().unwrap())
+            .collect();
+        let want: Vec<String> = (walls.iter())
+            .flat_map(|w| [60, 30].map(|d| format!("Z1.{w:02} {d},00")))
+            .collect();
+        assert_eq!(rows, want, "{list}");
     }
 }
 
@@ -115,7 +109,7 @@ fn the_order_follows_the_walls_counter_clockwise() {
 /// middle (x from 8 to 12): the planes of its two eave walls are left in
 /// two pieces each, the front's (y below 3) left before right, the rear's
 /// right before left; drawn clockwise the front wall is the last and still
-/// comes first. The port leaves them one face each.
+/// comes first.
 #[test]
 fn pieces_of_one_plane_stand_along_their_wall() {
     let low = standard_roof(StandardRoof::Gable, 20.0, 6.0, 45.0, 3.0, 0.0);
@@ -126,7 +120,7 @@ fn pieces_of_one_plane_stand_along_their_wall() {
     for part in [low.clone(), turned(&low)] {
         let mut p = Project::new("x");
         p.parts = vec![part, high.clone()];
-        let g = generate_project_with(&p, Engine::Own);
+        let g = generate_project(&p);
         let at: Vec<(bool, bool)> = (g[0].faces.iter())
             .map(|f| (middle(f)[1] < 3.0, middle(f)[0] < 10.0))
             .collect();
@@ -165,20 +159,18 @@ fn a_dormers_faces_stand_in_the_order_of_its_walls() {
     };
     let dormers = vec![dormer(8.0), dormer(2.0)];
     p.dormers = dormers;
-    for engine in BOTH {
-        let g = generate_project_with(&p, engine);
-        let x: Vec<f64> = (g[0].faces.iter())
-            .filter(|f| f.edge == usize::MAX)
-            .map(|f| middle(f)[0])
-            .collect();
-        assert_eq!(x.len(), 6, "{engine:?}: {x:?} {:?}", g[0].error);
-        for (d, left) in [(0, 8.0), (3, 2.0)] {
-            let x = &x[d..d + 3];
-            assert!(
-                left < x[0] && x[0] < x[1] && x[1] < x[2] && x[2] < left + 2.0,
-                "{engine:?}: {x:?}"
-            );
-        }
-        assert_eq!(g[0].faces.last().unwrap().edge, usize::MAX);
+    let g = generate_project(&p);
+    let x: Vec<f64> = (g[0].faces.iter())
+        .filter(|f| f.edge == usize::MAX)
+        .map(|f| middle(f)[0])
+        .collect();
+    assert_eq!(x.len(), 6, "{x:?} {:?}", g[0].error);
+    for (d, left) in [(0, 8.0), (3, 2.0)] {
+        let x = &x[d..d + 3];
+        assert!(
+            left < x[0] && x[0] < x[1] && x[1] < x[2] && x[2] < left + 2.0,
+            "{x:?}"
+        );
     }
+    assert_eq!(g[0].faces.last().unwrap().edge, usize::MAX);
 }

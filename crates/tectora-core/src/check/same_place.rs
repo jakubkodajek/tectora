@@ -15,7 +15,7 @@ use geo::{Area, BoundingRect, MultiPolygon, Translate};
 use serde::Serialize;
 
 use super::{clip, plan, to_geo};
-use crate::calc::{Engine, generate_project_with};
+use crate::calc::generate_project;
 use crate::edit::transform::{ItemKind, ItemRef};
 use crate::geom::Point2;
 use crate::model::{Dormer, Project};
@@ -77,7 +77,6 @@ struct DormerPlace {
 /// is first asked for.
 pub(crate) struct Places<'a> {
     p: &'a Project,
-    engine: Engine,
     /// The roof the windows sit on: the walls alone.
     bare: OnceCell<Vec<RoofGeometry>>,
     plans: RefCell<HashMap<ItemRef, Option<Rc<MultiPolygon<f64>>>>>,
@@ -85,10 +84,9 @@ pub(crate) struct Places<'a> {
 }
 
 impl<'a> Places<'a> {
-    pub(crate) fn new(p: &'a Project, engine: Engine) -> Self {
+    pub(crate) fn new(p: &'a Project) -> Self {
         Places {
             p,
-            engine,
             bare: OnceCell::new(),
             plans: RefCell::default(),
             dormers: RefCell::default(),
@@ -270,7 +268,7 @@ impl<'a> Places<'a> {
         only.roof_openings.clear();
         only.manual_lines.clear();
         only.manual_faces.clear();
-        crate::model::guarded(|| generate_project_with(&only, self.engine)).unwrap_or_default()
+        crate::model::guarded(|| generate_project(&only)).unwrap_or_default()
     }
 
     /// All the roof of dormer `k` with its overhangs, on the walls and nothing

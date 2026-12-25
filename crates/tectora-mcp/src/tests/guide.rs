@@ -756,37 +756,3 @@ fn a_ridge_label_on_top_of_the_covering_is_a_note_not_a_warning() {
         assert!(t.contains(&format!("{when} {then}")), "{what}: {t}");
     }
 }
-
-// The tests of this file once more with every calculation of their thread
-// by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
-by_the_own_core!(
-    start_checks_brief_is_the_checker_topic,
-    ;
-    calculates_no_own_roof:
-    the_guide_starts_with_a_marker_and_its_topics_are_unique,
-    the_guide_without_arguments_is_a_short_index_with_the_common_rules,
-    every_builder_step_answers_with_its_own_text,
-    a_whole_step_as_a_float_is_that_step_and_refusals_carry_a_code,
-    the_builder_role_gives_the_common_rules_the_model_and_the_steps,
-    the_checker_role_gives_the_common_rules_and_the_brief_with_every_checklist_code,
-    topic_all_is_the_whole_guide_without_markers,
-    every_topic_answers_its_own_section_without_markers,
-    a_role_step_or_topic_that_does_not_exist_is_refused,
-    the_guide_tool_offers_role_step_and_topic_and_points_a_checker_at_start_check,
-    the_checkers_skill_names_no_write_tool_but_the_check_tools,
-    step_6_has_the_builder_start_the_checker_itself_and_check_in_the_same_chat_without_one,
-    the_check_session_topic_names_the_mode_and_a_checker_with_a_fresh_context,
-    the_checkers_brief_covers_a_check_in_the_chat_that_built_the_roof,
-    the_builders_skill_starts_the_checker_itself,
-    the_checkers_skill_names_its_three_ways_to_run,
-    the_guide_names_the_rule_for_a_check_its_own_subagent_left_open,
-    step_6_and_the_skill_fall_back_to_a_same_chat_check_when_the_check_did_not_run,
-    step_6_and_the_skill_say_where_an_incomplete_checks_reason_is_and_what_to_ask,
-    the_rules_for_every_role_have_the_builder_start_the_checker_as_a_subagent,
-    step_6_and_the_skill_name_the_items_not_checked_and_why,
-    the_checker_answers_finding_only_with_a_warning_or_error,
-    step_6_and_the_skill_say_what_to_do_with_a_finding_the_drawing_cannot_decide,
-    extents_and_wall_lengths_are_recorded_on_the_wall_lines,
-    fix_rounds_used_is_explained_as_counted_when_a_check_ends_with_open_findings,
-    a_ridge_label_on_top_of_the_covering_is_a_note_not_a_warning,
-);

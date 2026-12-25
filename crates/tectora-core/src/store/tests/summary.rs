@@ -341,15 +341,12 @@ fn slow_project() -> Project {
     Project::from_json(&p.to_string()).unwrap()
 }
 
-/// The slow job is slow by counted steps: both roof cores stop at the bound.
+/// The slow job is slow by counted steps: the core stops at the bound.
 #[test]
-fn a_slow_job_is_over_the_work_bound_by_both_cores() {
-    use crate::calc::{Engine, generate_project_with};
+fn a_slow_job_is_over_the_work_bound() {
     let p = slow_project();
-    for engine in [Engine::Own, Engine::Port] {
-        let r = crate::work::calculate(|| generate_project_with(&p, engine).len());
-        assert_eq!(r, Err(crate::work::Refusal::TooComplex), "{engine:?}");
-    }
+    let r = crate::work::calculate(|| crate::calc::generate_project(&p).len());
+    assert_eq!(r, Err(crate::work::Refusal::TooComplex));
 }
 
 #[test]
@@ -456,112 +453,36 @@ fn the_card_of_a_job_out_of_the_limits_with_a_face_has_no_roof() {
     let _ = fs::remove_dir_all(&store.dir);
 }
 
+/// ERRU-005: a refused roof was listed as 0.00 m², like an empty one, and
+/// the other buildings' area as if complete. With a building the core gives
+/// no roof, a box of four gables (DEP-006), alone and beside one it does.
 #[test]
-fn the_listing_marks_a_roof_the_core_refused_as_not_calculated() {
-    crate::calc::with_engine(crate::calc::Engine::Port, || {
-        // ERRU-005: a refused roof was listed as 0.00 m², like an empty one.
-        let store = temp_store("card-refused");
-        let walls: Vec<_> = [(0.0, 0.0), (12.0, 0.0), (12.0, 8.0), (0.0, 8.0)]
-            .iter()
-            .map(|&(x, y)| card_edge(x, y, 35.0, 3.0, 0.5))
-            .collect();
-        let corners: Vec<_> = [
-            (4.0, 3.0),
-            (6.0, 3.0),
-            (6.0, 4.0),
-            (5.0, 4.0),
-            (5.0, 5.0),
-            (4.0, 5.0),
-        ]
-        .iter()
-        .map(|&(x, y)| serde_json::json!({ "x": x, "y": y }))
-        .collect();
-        let p = serde_json::json!({
-            "schema_version": 2, "name": "refused",
-            "parts": [{ "name": "A", "edges": walls }],
-            "chimneys": [{ "corners": corners, "height": 9.0 }],
-        });
-        let id = store
-            .save(None, &Project::from_json(&p.to_string()).unwrap())
-            .unwrap();
-        let s = store.summarize(&id).unwrap();
-        assert!(!s.figures_pending, "{s:?}");
-        assert_eq!((s.parts, s.parts_failed), (1, 1), "{s:?}");
-        let ok = store
-            .save(None, &examples::find("hip").unwrap().project())
-            .unwrap();
-        assert_eq!(store.summarize(&ok).unwrap().parts_failed, 0);
-        let _ = fs::remove_dir_all(&store.dir);
-    });
-}
-
-#[test]
-fn the_listing_marks_a_job_with_one_building_without_roof_as_partly_calculated() {
-    crate::calc::with_engine(crate::calc::Engine::Port, || {
-        // ERRU-005: the other buildings' area was listed as if complete. The
-        // two buildings of `a_building_the_core_fails_on_alone_leaves_the_others_their_roofs`.
-        let store = temp_store("card-partial");
-        let mut hh = card_edge(6.0, 12.8, 90.0, 3.0, 0.5);
-        hh["half_hip"] = serde_json::json!({ "height": 5.0, "pitch_deg": 50.0 });
-        let p = serde_json::json!({
-            "schema_version": 2, "name": "partial",
-            "parts": [
-                { "name": "A", "edges": [
-                    card_edge(0.0, 0.0, 30.0, 3.0, 0.6), card_edge(6.2, 0.0, 90.0, 3.0, 0.6),
-                    card_edge(6.2, 5.9, 30.0, 3.0, 0.6), card_edge(0.0, 5.9, 90.0, 3.0, 0.6),
-                ] },
-                { "name": "B", "edges": [
-                    card_edge(2.2, 5.9, 45.0, 3.0, 0.0), card_edge(6.0, 5.9, 30.0, 2.5, 0.0),
-                    hh, card_edge(2.2, 12.8, 90.0, 3.5, 0.5),
-                ] },
-            ],
-        });
-        let id = store
-            .save(None, &Project::from_json(&p.to_string()).unwrap())
-            .unwrap();
-        let s = store.summarize(&id).unwrap();
-        assert!(!s.figures_pending, "{s:?}");
-        assert_eq!((s.parts, s.parts_failed), (2, 1), "{s:?}");
-        assert!(s.roof_area > 0.0, "{s:?}");
-        let _ = fs::remove_dir_all(&store.dir);
-    });
-}
-
-/// The two tests above with a building no core gives a roof, a box of four
-/// gables (DEP-006), by both cores: a refused roof is never a card of
-/// 0.00 m², and the area of the others is said to be a part of the job.
-#[test]
-fn the_listing_marks_a_roof_no_core_gives_by_both_cores() {
-    use crate::calc::{Engine, with_engine};
+fn the_listing_marks_a_roof_the_core_does_not_give() {
     let block = |x: f64, eaves: f64| {
         serde_json::json!({ "name": "B", "edges": [
             card_edge(x, 0.0, eaves, 3.0, 0.5), card_edge(x + 10.0, 0.0, 90.0, 3.0, 0.5),
             card_edge(x + 10.0, 8.0, eaves, 3.0, 0.5), card_edge(x, 8.0, 90.0, 3.0, 0.5),
         ] })
     };
-    for engine in [Engine::Port, Engine::Own] {
-        let store = temp_store("card-no-core");
-        let card = |parts: Vec<serde_json::Value>| {
-            let p = serde_json::json!({
-                "schema_version": 2, "name": "gables", "parts": parts,
-            });
-            let p = Project::from_json(&p.to_string()).unwrap();
-            with_engine(engine, || {
-                let id = store.save(None, &p).unwrap();
-                store.summarize(&id).unwrap()
-            })
-        };
-        let s = card(vec![block(0.0, 90.0)]);
-        assert!(!s.figures_pending, "{engine:?} {s:?}");
-        assert_eq!((s.parts, s.parts_failed), (1, 1), "{engine:?} {s:?}");
-        let s = card(vec![block(0.0, 40.0), block(30.0, 90.0)]);
-        assert!(!s.figures_pending, "{engine:?} {s:?}");
-        assert_eq!((s.parts, s.parts_failed), (2, 1), "{engine:?} {s:?}");
-        // The gable roof by hand: 11 x 9 m of plan at 40 degrees.
-        let want = 11.0 * 9.0 / 40f64.to_radians().cos();
-        assert!((s.roof_area - want).abs() < 0.01, "{engine:?} {s:?}");
-        let _ = fs::remove_dir_all(&store.dir);
-    }
+    let store = temp_store("card-no-core");
+    let card = |parts: Vec<serde_json::Value>| {
+        let p = serde_json::json!({
+            "schema_version": 2, "name": "gables", "parts": parts,
+        });
+        let p = Project::from_json(&p.to_string()).unwrap();
+        let id = store.save(None, &p).unwrap();
+        store.summarize(&id).unwrap()
+    };
+    let s = card(vec![block(0.0, 90.0)]);
+    assert!(!s.figures_pending, "{s:?}");
+    assert_eq!((s.parts, s.parts_failed), (1, 1), "{s:?}");
+    let s = card(vec![block(0.0, 40.0), block(30.0, 90.0)]);
+    assert!(!s.figures_pending, "{s:?}");
+    assert_eq!((s.parts, s.parts_failed), (2, 1), "{s:?}");
+    // The gable roof by hand: 11 x 9 m of plan at 40 degrees.
+    let want = 11.0 * 9.0 / 40f64.to_radians().cos();
+    assert!((s.roof_area - want).abs() < 0.01, "{s:?}");
+    let _ = fs::remove_dir_all(&store.dir);
 }
 
 /// Owner decision 7 of audit round 22: a tower left out of the figures

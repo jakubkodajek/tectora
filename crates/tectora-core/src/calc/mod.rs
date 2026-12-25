@@ -1,15 +1,12 @@
 //! The calculation pipeline: every caller's entry point
 //! ([`generate_project`]) cleans the project, calculates its roofs by
-//! Tectora's own core (`crate::own`; the port of DACAD's core and its
-//! departures, [`departure`], where a test asks for them), applies the objects (`crate::openings`) and names the
-//! objects a failure is blamed on. The wall area is in [`wall_area`](mod@wall_area).
+//! Tectora's own core (`crate::own`), which cuts the objects into them too,
+//! and names the objects a failure is blamed on. The wall area is in [`wall_area`](mod@wall_area).
 
 mod alone;
-pub mod departure;
 pub mod wall_area;
 
-pub use departure::{departure_runs, retry};
-pub use wall_area::{measured_wall_area, wall_area, wall_area_with};
+pub use wall_area::wall_area;
 
 use crate::check::WarningKind;
 use crate::geom::{Point2, signed_area};
@@ -17,7 +14,6 @@ use crate::model::{Chimney, Project, RoofWindow};
 use crate::planar::{on_or_inside, turns_one_way};
 use crate::result::RoofGeometry;
 pub(crate) use alone::without_objects;
-use departure::generate_roofs;
 
 thread_local! {
     /// Roof calculations started on this thread, for [`core_runs`].
@@ -33,192 +29,23 @@ pub fn core_runs() -> u64 {
     CORE_RUNS.with(std::cell::Cell::get)
 }
 
-thread_local! {
-    /// Runs of the port's core and of its sweep fallback on this thread,
-    /// for [`port_runs`].
-    static PORT_RUNS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-}
-
-/// How many times the port's core or its sweep fallback started on this
-/// thread: a test reads it before and after a calculation by
-/// [`Engine::Own`], which must start neither (`DEP-006`).
-#[doc(hidden)]
-pub fn port_runs() -> u64 {
-    PORT_RUNS.with(std::cell::Cell::get)
-}
-
-/// Counts one start of the port ([`port_runs`]).
-pub(crate) fn count_port_run() {
-    PORT_RUNS.with(|n| n.set(n.get() + 1));
-}
-
-/// A count of calculations the own core gave a roof for, shared by the
-/// thread that started a request and the threads [`on_the_engine_of_this_thread`]
-/// carries it to.
-type OwnRuns = std::sync::Arc<std::sync::atomic::AtomicU64>;
-
-thread_local! {
-    /// Calculations on this thread (and the threads it handed its engine
-    /// to) the own core gave a roof for, for [`own_runs`].
-    static OWN_RUNS: std::cell::RefCell<OwnRuns> = std::cell::RefCell::new(OwnRuns::default());
-}
-
-/// How many calculations on this thread ([`generate_project_with`]) gave
-/// at least one building the own core's roof: tests read it before and
-/// after a test that runs by [`Engine::Own`] through consumers that start
-/// their own calculation, so a test whose every job is refused does not
-/// pass for one of the own core.
-pub fn own_runs() -> u64 {
-    OWN_RUNS.with(|n| n.borrow().load(std::sync::atomic::Ordering::SeqCst))
-}
-
-/// Which roof core calculates a pitched job (ADR-0014, `DEP-006`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Engine {
-    /// The port of DACAD's core with Tectora's departures above it: reached
-    /// only by tests and tools, as the second opinion. The serde default,
-    /// because only the own core's roofs say which core made them.
-    #[default]
-    Port,
-    /// Tectora's own core (`crate::own`, ADR-0013) alone: a building it
-    /// refuses has no roof and carries the reason, a dormer it refuses is
-    /// left out with a warning (`DEP-006`). The engine that ships.
-    Own,
-}
-
-impl Engine {
-    /// Whether this is the port (`serde`'s skip test of
-    /// [`RoofGeometry::calculated_by`]).
-    pub fn is_port(&self) -> bool {
-        *self == Engine::Port
-    }
-}
-
-/// The engine [`generate_project`] calculates by. Changing it is the
-/// owner's decision (ADR-0014).
-pub const DEFAULT_ENGINE: Engine = Engine::Own;
-
-thread_local! {
-    /// The engine a test asked for on this thread ([`with_engine`]);
-    /// `None`, always outside tests: [`DEFAULT_ENGINE`].
-    static ENGINE_FOR_TESTS: std::cell::Cell<Option<Engine>> = const { std::cell::Cell::new(None) };
-}
-
-/// The engine [`generate_project`] and [`wall_area`] calculate by on this
-/// thread: [`DEFAULT_ENGINE`] unless a test runs inside [`with_engine`].
-pub fn current_engine() -> Engine {
-    ENGINE_FOR_TESTS
-        .with(std::cell::Cell::get)
-        .unwrap_or_else(default_engine)
-}
-
-#[cfg(not(test))]
-fn default_engine() -> Engine {
-    DEFAULT_ENGINE
-}
-
-/// In this crate's own unit tests [`DEFAULT_ENGINE`] too, unless the run
-/// asks for the port (`own_unit_tests`): no product build reads this.
-#[cfg(test)]
-fn default_engine() -> Engine {
-    match std::env::var(own_unit_tests::ENGINE_VAR) {
-        Ok(v) if v == "port" => Engine::Port,
-        _ => DEFAULT_ENGINE,
-    }
-}
-
-#[cfg(test)]
-mod own_unit_tests;
-
-/// For tests only: runs `f` with every calculation it starts on this
-/// thread through [`generate_project`] (and [`wall_area`]) by `engine`,
-/// so a test reads what the consumers that take no engine argument (the
-/// report, the breakdown, the stored result, the roof check, the MCP
-/// tools) show for a roof of that core. The engine before is put back
-/// afterwards, also when `f` panics. The shipping engine stays
-/// [`DEFAULT_ENGINE`]: nothing outside tests calls this.
-#[doc(hidden)]
-pub fn with_engine<T>(engine: Engine, f: impl FnOnce() -> T) -> T {
-    struct Back(Option<Engine>);
-    impl Drop for Back {
-        fn drop(&mut self) {
-            ENGINE_FOR_TESTS.with(|e| e.set(self.0));
-        }
-    }
-    let _back = Back(ENGINE_FOR_TESTS.with(|e| e.replace(Some(engine))));
-    f()
-}
-
-/// For a calculation a request hands to a thread of its own (the MCP
-/// server's deadline for a heavy job, the library card's figures): `f`
-/// wrapped so that on that thread it calculates by the engine a test asked
-/// for on this thread ([`with_engine`]) and counts the own core's roofs to
-/// this thread's [`own_runs`]. Outside [`with_engine`], so always outside
-/// tests, the wrapped `f` is `f` and its thread calculates by
-/// [`DEFAULT_ENGINE`].
-#[doc(hidden)]
-pub fn on_the_engine_of_this_thread<T>(f: impl FnOnce() -> T + Send) -> impl FnOnce() -> T + Send {
-    let carried = ENGINE_FOR_TESTS
-        .with(std::cell::Cell::get)
-        .map(|engine| (engine, OWN_RUNS.with(|n| n.borrow().clone())));
-    move || match carried {
-        None => f(),
-        Some((engine, runs)) => {
-            struct Back(Option<OwnRuns>);
-            impl Drop for Back {
-                fn drop(&mut self) {
-                    if let Some(runs) = self.0.take() {
-                        OWN_RUNS.with(|n| *n.borrow_mut() = runs);
-                    }
-                }
-            }
-            let _back = Back(Some(OWN_RUNS.with(|n| n.replace(runs))));
-            with_engine(engine, f)
-        }
-    }
-}
-
 /// Generates every part of the project with its dormers, windows and
-/// chimneys applied, one geometry per part, by [`current_engine`]
-/// ([`DEFAULT_ENGINE`] outside tests).
+/// chimneys applied, one geometry per part.
 ///
 /// Parts entered clockwise are generated as their counter-clockwise
 /// equivalent (face edge indices still refer to the part as given). Input
 /// that [`Project::validate`] rejects is left out instead of producing NaN:
 /// an invalid part gets an empty geometry.
 pub fn generate_project(project: &Project) -> Vec<RoofGeometry> {
-    generate_project_with(project, current_engine())
-}
-
-/// [`generate_project`] by the roof core `engine`: tests and tools name
-/// the engine a figure is about. With [`Engine::Own`] the own core
-/// calculates the cleaned job alone (`DEP-006`); everything around the
-/// calculation (cleaning, checks, blame, the order of the walls) is the
-/// same for both. A flat roof has its own calculation either way.
-pub fn generate_project_with(project: &Project, engine: Engine) -> Vec<RoofGeometry> {
     CORE_RUNS.with(|n| n.set(n.get() + 1));
     if project.flat_roof {
         return crate::flat::generate_project(&with_tower_shafts(project));
     }
-    // The own core's roof is that of the straightened walls, and the checks
-    // around it judge it against the walls it was calculated for
-    // (MODEL-026).
-    let calc = |p: &Project| {
-        generate_project_by(p, |p| generate_valid_with(&with_tower_shafts(p), engine))
-    };
-    let geos = match engine {
-        Engine::Port => calc(project),
-        Engine::Own => {
-            let straight = crate::own::straighten(project);
-            let mut geos = calc(&straight.job);
-            straight.say_doubts(&mut geos);
-            geos
-        }
-    };
-    if (geos.iter()).any(|g| g.calculated_by == Engine::Own && g.error.is_none()) {
-        OWN_RUNS.with(|n| n.borrow().fetch_add(1, std::sync::atomic::Ordering::SeqCst));
-    }
+    // The roof is that of the straightened walls, and the checks around it
+    // judge it against the walls it was calculated for (MODEL-026).
+    let straight = crate::own::straighten(project);
+    let mut geos = generate_project_by(&straight.job, |p| generate_valid(&with_tower_shafts(p)));
+    straight.say_doubts(&mut geos);
     geos
 }
 
@@ -276,7 +103,7 @@ pub(crate) fn generate_project_by(
         w.item = w.item.map(|i| kept.get(i).copied().unwrap_or(i));
         geos[part].warnings.push(w);
     }
-    // Windows larger than their face, which the own core cuts to it
+    // Windows larger than their face, which are cut to it
     // (GEO-005): said, the result unchanged.
     for (part, mut w) in crate::check::windows_over_faces(&clean, &geos) {
         w.item = w.item.map(|i| ids.windows.get(i).copied().unwrap_or(i));
@@ -632,19 +459,16 @@ fn cleaned(project: &Project) -> (Project, Slots, KeptIds) {
     (clean, slots, ids)
 }
 
-/// [`generate_valid_with`] by [`current_engine`] (the tests of `openings`
-/// call it).
-#[cfg(test)]
+/// The roofs of a cleaned project (`cleaned`) with its towers' shafts: what
+/// the core refuses is named and has no roof (`DEP-006`).
 pub(crate) fn generate_valid(project: &Project) -> Vec<RoofGeometry> {
-    generate_valid_with(project, current_engine())
-}
-
-/// [`generate_valid`] by the roof core `engine`.
-pub(crate) fn generate_valid_with(project: &Project, engine: Engine) -> Vec<RoofGeometry> {
-    let mut geos = generate_roofs(project, engine);
+    let mut geos = crate::own::generate_or_say_why(project);
     // Walls in line the core roofed as one plane keep their own materials
     // (Jakub, 2026-11-21; `material_split.rs`): only the material per face
     // changes, never the roof.
     crate::material_split::split(project, &mut geos);
     geos
 }
+
+#[cfg(test)]
+mod tests;

@@ -11,7 +11,7 @@ pub mod wings;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use tectora_core::calc::{DEFAULT_ENGINE, Engine, generate_project_with};
+pub use tectora_core::calc::generate_project;
 use tectora_core::check::WarningKind;
 use tectora_core::geom::Point2;
 use tectora_core::roof::RoofGeometry;
@@ -106,294 +106,10 @@ impl Roof {
     }
 }
 
-// ---------------------------------------------------------------- engine
-
-thread_local! {
-    /// The roof core this thread's calculations of these helpers run by
-    /// (plan `own-core-switch` step 5): the one that ships unless a test
-    /// says otherwise through [`by_engine`].
-    static ENGINE: std::cell::Cell<Engine> = const { std::cell::Cell::new(DEFAULT_ENGINE) };
-}
-
-/// The roof core [`generate_project`] and [`calc`] calculate by on this
-/// thread.
-pub fn engine() -> Engine {
-    ENGINE.with(std::cell::Cell::get)
-}
-
-/// A name of this run of the test, for its temporary folder: the runs of one
-/// test (as declared, by the own core, by the port) share the process, and
-/// each has its own thread or its own core.
+/// A name of this run of a test, for its temporary folder: each test has its
+/// own thread.
 pub fn run_name() -> String {
-    format!("{:?}-{:?}", engine(), std::thread::current().id())
-}
-
-/// Whether the running test is its run by Tectora's own core.
-pub fn own() -> bool {
-    engine() == Engine::Own
-}
-
-/// The warnings a roof must have where the port path says how it departed
-/// from DACAD's core (`DEP-003`: `WingJoined`,
-/// `NotCalculatedByCore`): `notices` by the port, none at all by the own
-/// core, which has nothing to depart from.
-pub fn port_notices(notices: &[WarningKind]) -> Vec<WarningKind> {
-    if own() { Vec::new() } else { notices.to_vec() }
-}
-
-/// The notices of a roof the port names a layer's `notice` for: the own core
-/// says of a wing that it was put into the house's plane (MODEL-027), and
-/// has none of the others ([`port_notices`]).
-pub fn notices_of(notice: WarningKind) -> Vec<WarningKind> {
-    match notice {
-        WarningKind::MergedPlanes => vec![notice],
-        _ => port_notices(&[notice]),
-    }
-}
-
-/// Runs `test` with every calculation of these helpers, and every one a
-/// consumer starts itself (`calc::with_engine`), by `engine`, and puts the
-/// engine before back afterwards, also when `test` fails. By the own core
-/// at least one of its calculations, its own or a consumer's, must have
-/// been the own core's (`calc::own_runs`), so a test that only ever falls
-/// back to the port does not pass for one of the own core.
-pub fn by_engine(engine: Engine, test: impl FnOnce()) {
-    struct Back(Engine);
-    impl Drop for Back {
-        fn drop(&mut self) {
-            ENGINE.with(|e| e.set(self.0));
-        }
-    }
-    let _back = Back(ENGINE.with(|e| e.replace(engine)));
-    let before = tectora_core::calc::own_runs();
-    let runs_before = tectora_core::calc::core_runs();
-    // The consumers that take no engine argument (the list export, the
-    // line totals, the report) calculate by the same core.
-    tectora_core::calc::with_engine(engine, test);
-    if engine == Engine::Own {
-        assert!(
-            tectora_core::calc::own_runs() > before,
-            "no calculation of this test was the own core's ({} calculations, \
-             all by the port path; one with none goes to `calculates_no_own_roof`)",
-            tectora_core::calc::core_runs() - runs_before
-        );
-    }
-}
-
-/// [`by_engine`]`(Engine::Own, test)` for a test that calculates no roof
-/// the own core gives (no building, a flat roof, only input both cores
-/// refuse): it must calculate none, so it moves back to the tests that
-/// need an own roof once it does.
-pub fn by_the_own_core_without_an_own_roof(test: impl FnOnce()) {
-    struct Back(Engine);
-    impl Drop for Back {
-        fn drop(&mut self) {
-            ENGINE.with(|e| e.set(self.0));
-        }
-    }
-    let _back = Back(ENGINE.with(|e| e.replace(Engine::Own)));
-    let before = tectora_core::calc::own_runs();
-    tectora_core::calc::with_engine(Engine::Own, test);
-    assert_eq!(
-        tectora_core::calc::own_runs(),
-        before,
-        "a calculation of this test was the own core's: move it out of `calculates_no_own_roof`"
-    );
-}
-
-/// All the tests of `properties.rs` that are declared ignored, 25: the port
-/// does not hold them (each says why where it is declared). They ran by the
-/// own core only before it became the default, and do so now.
-const IGNORED_BY_THE_PORT: &[&str] = &[
-    "face_areas_are_not_negative",
-    "faces_mixed_overhang_faces_are_flat_at_their_pitch",
-    "gable_rectangle_closed_form",
-    "level_eaves_mirror_swaps_verge_sides",
-    "uniform_hip_on_convex_outline",
-    "uniform_hip_on_orthogonal_outline",
-    "regular_start_vertex_does_not_matter",
-    "regular_translation_does_not_matter",
-    "regular_rotation_does_not_matter",
-    "regular_mirror_swaps_verge_sides",
-    "regular_scaling",
-    "regular_with_openings_start_vertex_does_not_matter",
-    "regular_with_openings_translation_does_not_matter",
-    "regular_with_openings_rotation_does_not_matter",
-    "regular_with_openings_mirror_swaps_verge_sides",
-    "regular_with_openings_scaling",
-    "level_eaves_start_vertex_does_not_matter",
-    "level_eaves_translation_does_not_matter",
-    "level_eaves_rotation_does_not_matter",
-    "level_eaves_scaling",
-    "mixed_eaves_start_vertex_does_not_matter",
-    "mixed_eaves_translation_does_not_matter",
-    "mixed_eaves_rotation_does_not_matter",
-    "mixed_eaves_mirror_swaps_verge_sides",
-    "mixed_eaves_scaling",
-];
-
-/// Runs each of `tests` by the port and names every one that fails, but for
-/// [`IGNORED_BY_THE_PORT`].
-pub fn every_one_by_the_port(tests: &[(&str, fn())]) {
-    let failed: Vec<&str> = (tests.iter())
-        .filter(|(name, _)| !IGNORED_BY_THE_PORT.contains(name))
-        .filter(|(_, test)| std::panic::catch_unwind(|| by_engine(Engine::Port, test)).is_err())
-        .map(|(name, _)| *name)
-        .collect();
-    assert!(failed.is_empty(), "by the port: {}", failed.join(", "));
-}
-
-/// The calculation of a job (`calc::generate_project_with`) by the roof
-/// core of this thread ([`engine`]): the own core's, which is
-/// `openings::generate_project`, unless the test runs by the port.
-pub fn generate_project(p: &Project) -> Vec<RoofGeometry> {
-    generate_project_with(p, engine())
-}
-
-/// The tests of a suite once more by Tectora's own core (plan
-/// `own-core-switch` step 5): each `name` (a test of the suite, or
-/// `name = path` for one in a module) becomes a test of the module
-/// `by_the_own_core` that runs it with [`by_engine`]`(Engine::Own, ..)`.
-/// A test named after `calculates_no_own_roof:` runs with
-/// [`by_the_own_core_without_an_own_roof`] instead. A test of the suite
-/// that is not run this way is listed with its reason in the suite's
-/// `NOT_BY_THE_OWN_CORE`, which [`every_test_runs_by_both_cores_or_says_why`]
-/// checks.
-///
-/// While the port is in the repository every one of them runs by it as well,
-/// in the module's test `every_one_by_the_port`
-/// ([`every_one_by_the_port`]).
-#[macro_export]
-macro_rules! by_the_own_core {
-    ($($name:ident $(= $path:path)?),* $(,)?
-     $(; calculates_no_own_roof: $($none:ident $(= $none_path:path)?),* $(,)?)?) => {
-        mod by_the_own_core {
-            /// The tests run by the own core.
-            pub const RUN: &[&str] = &[
-                $($crate::by_the_own_core!(@name $name $(= $path)?),)*
-                $($($crate::by_the_own_core!(@name $none $(= $none_path)?),)*)?
-            ];
-            $(
-                #[test]
-                fn $name() {
-                    $crate::support::by_engine(
-                        tectora_core::calc::Engine::Own,
-                        $crate::by_the_own_core!(@path $name $(= $path)?),
-                    );
-                }
-            )*
-            $($(
-                #[test]
-                fn $none() {
-                    $crate::support::by_the_own_core_without_an_own_roof(
-                        $crate::by_the_own_core!(@path $none $(= $none_path)?),
-                    );
-                }
-            )*)?
-            #[test]
-            fn every_one_by_the_port() {
-                let tests: &[(&str, fn())] = &[
-                    $((stringify!($name), $crate::by_the_own_core!(@path $name $(= $path)?)),)*
-                    $($((stringify!($none), $crate::by_the_own_core!(@path $none $(= $none_path)?)),)*)?
-                ];
-                $crate::support::every_one_by_the_port(tests);
-            }
-        }
-    };
-    (@path $name:ident = $path:path) => { $path };
-    (@name $name:ident = $path:path) => { stringify!($path) };
-    (@name $name:ident) => { stringify!($name) };
-    (@path $name:ident) => { super::$name };
-}
-
-/// The names of the tests a suite's source declares: `#[test]` functions
-/// and the functions of its `proptest!` blocks (they take `x in ..`).
-pub fn test_names(source: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let lines: Vec<&str> = source.lines().collect();
-    let name_of = |line: &str| {
-        let mut t = line.trim_start();
-        // Any visibility (`pub`, `pub(super)`, ..) and `async` first: a
-        // test of a module is `pub(super)` for its `by_the_own_core!`.
-        if let Some(r) = t.strip_prefix("pub") {
-            t = r.trim_start();
-            if t.starts_with('(') {
-                t = t[t.find(')')? + 1..].trim_start();
-            }
-        }
-        if let Some(r) = t.strip_prefix("async ") {
-            t = r.trim_start();
-        }
-        let rest = t.strip_prefix("fn ")?;
-        let end = rest.find('(')?;
-        Some(rest[..end].trim().to_string())
-    };
-    for (i, line) in lines.iter().enumerate() {
-        let t = line.trim();
-        if t == "#[test]" {
-            if let Some(n) = lines[i + 1..].iter().take(4).find_map(|l| name_of(l)) {
-                out.push(n);
-            }
-        } else if let Some(n) = name_of(line) {
-            // A proptest function: its first argument is `x in strategy`.
-            let args = t.split_once('(').map(|x| x.1).unwrap_or("");
-            let next = lines.get(i + 1).map(|l| l.trim()).unwrap_or("");
-            if args.contains(" in ") || (args.is_empty() && next.contains(" in ")) {
-                out.push(n);
-            }
-        }
-    }
-    out.sort();
-    out.dedup();
-    out
-}
-
-/// Every test of a suite (`source`) runs by the own core too (`run`, the
-/// names given to [`by_the_own_core!`]) or is listed in `not` with its
-/// reason, no name is in both, and every name is a test of the suite. A
-/// test of a module a macro makes once per generator is named by its path
-/// (`level_eaves::mirror_swaps_verge_sides`); the source has it by its
-/// last part.
-pub fn every_test_runs_by_both_cores_or_says_why(source: &str, run: &[&str], not: &[(&str, &str)]) {
-    let all = test_names(source);
-    let path = |n: &str| {
-        n.split("::")
-            .map(str::trim)
-            .filter(|p| *p != "super")
-            .collect::<Vec<_>>()
-            .join("::")
-    };
-    let last = |n: &str| n.rsplit("::").next().unwrap_or(n).trim().to_string();
-    let run: Vec<String> = run.iter().map(|n| path(n)).collect();
-    let not: Vec<(String, &str)> = not.iter().map(|(n, w)| (path(n), *w)).collect();
-    let mut errors = Vec::new();
-    for n in &all {
-        if !run
-            .iter()
-            .chain(not.iter().map(|(m, _)| m))
-            .any(|m| last(m) == *n)
-        {
-            errors.push(format!(
-                "{n}: neither run by the own core nor listed with its reason"
-            ));
-        }
-    }
-    for (n, why) in &not {
-        if run.iter().any(|m| {
-            m.trim_start_matches("call::") == n.as_str() || path(&m.replace("::call::", "::")) == *n
-        }) {
-            errors.push(format!("{n}: run by the own core and listed as not"));
-        }
-        if why.trim().is_empty() {
-            errors.push(format!("{n}: no reason given"));
-        }
-    }
-    for n in run.iter().chain(not.iter().map(|(n, _)| n)) {
-        if !all.iter().any(|m| *m == last(n)) {
-            errors.push(format!("{n}: no such test in the suite"));
-        }
-    }
-    assert!(errors.is_empty(), "{}", errors.join("\n"));
+    format!("{:?}", std::thread::current().id())
 }
 
 pub fn calc(p: &Project) -> Roof {
@@ -582,12 +298,6 @@ pub enum Fit {
     /// cover the eave outline more than once there (up to `OVER_COVER`).
     /// They must still cover all of it. Notices do not count as warnings.
     DacadSteps,
-    /// As `DacadSteps`, for roofs joined from several buildings by the
-    /// Modellverschnitt: it snaps corners to float32 grid points of the
-    /// joined model, which leaves faces up to a few millimetres out of
-    /// their plane (pitch up to 0.1° off on a 3 m wing; the same join
-    /// of two buildings drawn by hand gives the same faces).
-    DacadJoined,
 }
 
 /// The most of the eave outline's plan area the faces of a roof with eaves
@@ -613,7 +323,7 @@ pub fn check_structure(c: &mut Case<'_>, roof: &Roof, plan: f64) {
 pub fn check_structure_fit(c: &mut Case<'_>, roof: &Roof, plan: f64, fit: Fit) {
     let (near, sliver) = match fit {
         Fit::Exact => (2e-3, 0.0),
-        Fit::Dacad | Fit::DacadSteps | Fit::DacadJoined => (0.025, 0.02),
+        Fit::Dacad | Fit::DacadSteps => (0.025, 0.02),
     };
     // A sound roof gets no plausibility warning (tectora_core::check).
     // `PlaneOverWall` is a hint about the input on a roof that is the
@@ -622,7 +332,7 @@ pub fn check_structure_fit(c: &mut Case<'_>, roof: &Roof, plan: f64, fit: Fit) {
     // wing against the house) count for the closed-form and level fits,
     // whose roofs are all standard results; only the two fits of roofs
     // with eaves at different heights let them pass.
-    let stepped = matches!(fit, Fit::DacadSteps | Fit::DacadJoined);
+    let stepped = fit == Fit::DacadSteps;
     for g in &roof.geos {
         let warnings: Vec<_> = g
             .warnings
@@ -671,11 +381,7 @@ pub fn check_structure_fit(c: &mut Case<'_>, roof: &Roof, plan: f64, fit: Fit) {
         plan_sum += av[2].abs();
         if a3 > 1e-6 {
             let pitch = (av[2].abs() / a3).clamp(-1.0, 1.0).acos().to_degrees();
-            let (pitch_tol, planar_tol) = if fit == Fit::DacadJoined {
-                (0.1, 3e-3)
-            } else {
-                (0.01, 1e-3)
-            };
+            let (pitch_tol, planar_tol) = (0.01, 1e-3);
             c.eq_tol("face pitch", pitch, f.pitch_deg, pitch_tol);
             let nrm = [av[0] / a3, av[1] / a3, av[2] / a3];
             let o = f.polygon[0];
@@ -723,7 +429,7 @@ pub fn check_structure_fit(c: &mut Case<'_>, roof: &Roof, plan: f64, fit: Fit) {
         Fit::Exact => 1e-4 * plan.max(1.0),
         // Up to 1 mm on average along every side; the largest seen, each
         // byte-identical to DACAD in its core emulator, is 0.6 mm.
-        Fit::Dacad | Fit::DacadSteps | Fit::DacadJoined => 1e-4 * plan.max(1.0) + 1e-3 * sides,
+        Fit::Dacad | Fit::DacadSteps => 1e-4 * plan.max(1.0) + 1e-3 * sides,
     };
     if stepped {
         c.ok(
@@ -755,7 +461,7 @@ pub fn check_structure_fit(c: &mut Case<'_>, roof: &Roof, plan: f64, fit: Fit) {
             .sum();
         let t = match fit {
             Fit::Exact => 2e-3 * (1.0 + want_sides / 100.0),
-            Fit::Dacad | Fit::DacadSteps | Fit::DacadJoined => 0.1 + 2e-3 * want_sides / 10.0,
+            Fit::Dacad | Fit::DacadSteps => 0.1 + 2e-3 * want_sides / 10.0,
         };
         c.eq_tol("face sides vs lines", sides, want_sides, t);
     }

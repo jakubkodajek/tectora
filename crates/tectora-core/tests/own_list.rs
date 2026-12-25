@@ -1,8 +1,8 @@
-//! The price-sheet list of stored jobs by Tectora's own core against the
-//! port's (`GEO-009`: the owner keeps the list unchanged).
+//! The price-sheet list of stored jobs against the one the port of DACAD's
+//! core gave (`GEO-009`: the owner keeps the list unchanged).
 
 use tectora_core::Project;
-use tectora_core::calc::{Engine, generate_project_with, with_engine};
+use tectora_core::calc::generate_project;
 use tectora_core::check::WarningKind;
 use tectora_core::edit::check_object_write;
 use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
@@ -44,17 +44,9 @@ fn p3a(windows: Vec<RoofWindow>) -> Project {
 
 /// The list the port gave for the job `what`, frozen before its removal in
 /// `tests/fixtures/port_frozen/lists.json` (GEO-009). A record of another
-/// program: never written from the own core.
-fn ports_list(what: &str, decimals: usize, p: &Project) -> String {
-    let options = options(decimals);
-    let port = with_engine(Engine::Port, || dacad_list(p, &options));
+/// program: never written from the core under test.
+fn ports_list(what: &str, decimals: usize) -> String {
     let key = format!("{what}, {decimals} decimals");
-    if let Some(dir) = std::env::var_os("TECTORA_WRITE_PORT_LISTS") {
-        let name = format!("{key}.json").replace(['/', ' '], "_");
-        let record = serde_json::json!({ "job": key, "list": port });
-        std::fs::write(std::path::Path::new(&dir).join(name), record.to_string()).unwrap();
-        return port;
-    }
     let file = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../tests/fixtures/port_frozen/lists.json"
@@ -62,12 +54,10 @@ fn ports_list(what: &str, decimals: usize, p: &Project) -> String {
     let file: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
     let record = (file["lists"].as_array().unwrap().iter()).find(|r| r["job"] == key.as_str());
-    let list = record.unwrap_or_else(|| panic!("{key}: no frozen list"))["list"]
+    record.unwrap_or_else(|| panic!("{key}: no frozen list"))["list"]
         .as_str()
         .unwrap()
-        .to_string();
-    assert_eq!(port, list, "{key}: the port against its frozen list");
-    list
+        .to_string()
 }
 
 fn options(decimals: usize) -> ListOptions {
@@ -82,12 +72,12 @@ fn listed_as_by_the_port(what: &str, p: &Project) {
     for decimals in 1..=3 {
         let own = dacad_list(p, &options(decimals));
         assert!(own.contains("Fenster1.01/1"), "{what}: {own}");
-        assert_eq!(own, ports_list(what, decimals, p), "{what}");
+        assert_eq!(own, ports_list(what, decimals), "{what}");
     }
 }
 
 fn roof_area(p: &Project) -> f64 {
-    (generate_project_with(p, Engine::Own).iter())
+    (generate_project(p).iter())
         .flat_map(|g| &g.faces)
         .map(|f| f.area)
         .sum()
@@ -141,8 +131,8 @@ fn windows_within_a_chimney_or_an_opening_are_listed_as_by_the_port() {
 
 /// Chimneys and openings that overlap are cut out once (MODEL-019), as they
 /// are built: two of 1 m² half in each other take 1.5 m² of the plan of 80 m²,
-/// the same one twice takes 1 m². The port cuts each out, 2 m². So the
-/// price-sheet list of such a stored job is not the port's (GEO-009).
+/// the same one twice takes 1 m². DACAD cuts each out, 2 m². So the
+/// price-sheet list of such a stored job is not DACAD's (GEO-009).
 #[test]
 fn chimneys_and_openings_that_overlap_are_cut_out_once() {
     let cos = 35f64.to_radians().cos();
@@ -158,16 +148,8 @@ fn chimneys_and_openings_that_overlap_are_cut_out_once() {
         ("a chimney and an opening", both_kinds, 1.5),
         ("one chimney twice", twice, 1.0),
     ] {
-        let by_the_port: f64 = (generate_project_with(&p, Engine::Port).iter())
-            .flat_map(|g| &g.faces)
-            .map(|f| f.area)
-            .sum();
-        assert!((by_the_port - 78.0 / cos).abs() < 1e-3, "{what}");
         let got = roof_area(&p);
         assert!((got - (80.0 - cut) / cos).abs() < 1e-6, "{what}: {got}");
-        let options = ListOptions::new("w", "10.11.2026 09:47");
-        let list = |engine| with_engine(engine, || dacad_list(&p, &options));
-        assert_ne!(list(Engine::Own), list(Engine::Port), "{what}");
     }
     // A tower's shaft is cut out as a chimney is.
     let mut shaft = p3a(vec![]);
@@ -202,13 +184,11 @@ fn a_window_partly_under_a_dormer_is_listed_as_by_the_port() {
     p.windows.push(window(3.7, 1.5, 0.8, 0.8));
     let taken = bare - roof_area(&p);
     assert!((taken - 0.64).abs() <= 1e-6, "{taken}");
-    for engine in [Engine::Own, Engine::Port] {
-        let warned = with_engine(engine, || generate_project_with(&p, engine))
-            .iter()
-            .flat_map(|g| &g.warnings)
-            .any(|w| w.kind == WarningKind::ObjectsOverlap);
-        assert!(warned, "{engine:?}");
-    }
+    let warned = generate_project(&p)
+        .iter()
+        .flat_map(|g| &g.warnings)
+        .any(|w| w.kind == WarningKind::ObjectsOverlap);
+    assert!(warned);
     let e = check_object_write(None, &p).unwrap_err();
     assert!(e.starts_with("objects_overlap"), "{e}");
     listed_as_by_the_port("under a dormer", &p);
@@ -274,7 +254,7 @@ fn a_window_on_a_dormer_is_deducted_where_it_is_drawn() {
         let area = w.width * w.height;
         let p = dormer_house(kind, w);
         assert_eq!(check_object_write(None, &p), Ok(()), "{kind:?}");
-        let geo = &generate_project_with(&p, Engine::Own)[0];
+        let geo = &generate_project(&p)[0];
         let cut = &geo.window_cuts[0];
         let face = &geo.faces[cut.face];
         assert_eq!(face.edge, usize::MAX, "{kind:?}: a dormer's face");
@@ -285,7 +265,7 @@ fn a_window_on_a_dormer_is_deducted_where_it_is_drawn() {
         assert!((hole.plan_area - area * cos).abs() < 1e-9, "{hole:?}");
         for decimals in 1..=2 {
             let own = dacad_list(&p, &options(decimals));
-            let port = ports_list(&format!("{kind:?} dormer"), decimals, &p);
+            let port = ports_list(&format!("{kind:?} dormer"), decimals);
             assert!(own.contains("Fenster2.01/1"), "{kind:?}: {own}");
             assert!(port.contains("Fenster1.01/1"), "{kind:?}: {port}");
             assert_eq!(window_apart(&own), window_apart(&port), "{kind:?}");
@@ -299,7 +279,7 @@ fn a_window_on_a_dormer_is_deducted_where_it_is_drawn() {
 #[test]
 fn a_window_over_a_dormers_ridge_is_taken_off_both_slopes() {
     let p = dormer_house(DormerKind::Gable, window(4.8, 1.3, 0.3, 0.4));
-    let geo = &generate_project_with(&p, Engine::Own)[0];
+    let geo = &generate_project(&p)[0];
     let first = geo.window_cuts[0].face;
     assert!((geo.window_cuts[0].taken - 0.12).abs() < 1e-9);
     let taken: Vec<(usize, f64)> = (geo.faces.iter().enumerate())
@@ -327,7 +307,7 @@ fn a_window_over_a_dormers_ridge_is_taken_off_both_slopes() {
 #[test]
 fn a_window_beside_a_dormer_is_deducted_from_the_house() {
     let p = dormer_house(DormerKind::Gable, window(7.0, 1.05, 0.3, 0.4));
-    let geo = &generate_project_with(&p, Engine::Own)[0];
+    let geo = &generate_project(&p)[0];
     let cut = &geo.window_cuts[0];
     assert_eq!(geo.faces[cut.face].edge, 0);
     assert!((cut.taken - 0.12).abs() < 1e-9, "{cut:?}");
@@ -336,7 +316,7 @@ fn a_window_beside_a_dormer_is_deducted_from_the_house() {
     }
     // To the centimetre: the port's roof of 125.3705 m² is a float32.
     let own = dacad_list(&p, &options(2));
-    assert_eq!(own, ports_list("beside a dormer", 2, &p));
+    assert_eq!(own, ports_list("beside a dormer", 2));
 }
 
 /// A 12 x 8 m gable house of `house` degrees, eaves at 3 m, and on it a dormer
@@ -398,7 +378,7 @@ fn a_window_takes_no_more_than_its_face_has() {
     ] {
         let mut p = dormer_job(house, dormer, &windows);
         assert_eq!(check_object_write(None, &p), Ok(()), "{house}");
-        let geos = generate_project_with(&p, Engine::Own);
+        let geos = generate_project(&p);
         let face = (geos[0].faces.iter())
             .find(|f| f.edge == usize::MAX)
             .unwrap();
@@ -423,7 +403,7 @@ fn a_window_that_two_slopes_hold_is_not_too_large() {
     let dormer = (DormerKind::Gable, 2.0, 30.0, 4.5, 0.0);
     let p = dormer_job(40.0, dormer, &[(4.3, 1.05, 1.4, 1.0)]);
     assert_eq!(check_object_write(None, &p), Ok(()));
-    let geos = generate_project_with(&p, Engine::Own);
+    let geos = generate_project(&p);
     let slopes: Vec<_> = (geos[0].faces.iter())
         .filter(|f| f.edge == usize::MAX)
         .collect();
@@ -444,7 +424,7 @@ fn a_window_on_a_dormers_overhang_is_the_dormers() {
     let dormer = (DormerKind::Gable, 2.0, 45.0, 4.0, 0.5);
     let p = dormer_job(40.0, dormer, &[(4.3, 0.55, 0.4, 0.5)]);
     assert_eq!(check_object_write(None, &p), Ok(()));
-    let geo = &generate_project_with(&p, Engine::Own)[0];
+    let geo = &generate_project(&p)[0];
     let cut = &geo.window_cuts[0];
     let face = &geo.faces[cut.face];
     assert_eq!(face.edge, usize::MAX);
@@ -476,11 +456,11 @@ fn a_window_between_two_dormers_is_deducted_once() {
     };
     let p = job((4.1, 3.9, 0.78, 1.0));
     assert_eq!(check_object_write(None, &p), Ok(()));
-    let geo = &generate_project_with(&p, Engine::Own)[0];
+    let geo = &generate_project(&p)[0];
     let mut bare = p.clone();
     bare.windows.clear();
     assert!((roof_area(&bare) - roof_area(&p) - 0.78).abs() < 1e-9);
-    let bare = &generate_project_with(&bare, Engine::Own)[0];
+    let bare = &generate_project(&bare)[0];
     let mut off: Vec<(bool, f64)> = (geo.faces.iter().zip(&bare.faces))
         .map(|(f, b)| (f.edge == usize::MAX, b.area - f.area))
         .filter(|(_, a)| *a > 1e-9)
@@ -500,7 +480,7 @@ fn a_window_between_two_dormers_is_deducted_once() {
 
     let p = job((3.9, 1.3, 0.78, 0.6));
     assert!(check_object_write(None, &p).is_err());
-    let geo = &generate_project_with(&p, Engine::Own)[0];
+    let geo = &generate_project(&p)[0];
     let cut = &geo.window_cuts[0];
     assert_eq!(geo.faces[cut.face].edge, 0);
     assert!((cut.taken - 0.468).abs() < 1e-9, "{cut:?}");

@@ -1,86 +1,42 @@
 //! The wall area of a job (DACAD's `Stena` group).
 
 use super::alone::{only_part, without_objects};
-use super::departure::depart;
-use super::{Engine, cleaned, generate_project, with_tower_shafts};
+use super::{cleaned, with_tower_shafts};
 use crate::geom::Point2;
 use crate::model::{Project, RoofPart};
 use crate::planar::{Plane, inside, plan};
 use crate::result::RoofGeometry;
 
-/// The wall area of the project (DACAD's `Stena` group): every roof that
-/// [`generate_project`] gives has one. `None` for a flat roof and where a
-/// building has no roof.
-///
-/// Where the standard calculation gives the roofs, the area is its wall
-/// stage's. Where it stops and a building is calculated another way
-/// ([`depart`]), that building's walls are measured under the roof it got
-/// ([`wall_area_under`]), the same way the wall stage measures them.
+/// The wall area of the project (DACAD's `Stena` group): every building's
+/// walls measured under the roof it gets standing alone
+/// ([`wall_area_under`], as DACAD's wall stage measures each building before
+/// the roofs are joined). `None` for a flat roof and where a building of the
+/// job has no roof (`DEP-006`).
 pub fn wall_area(project: &Project) -> Option<f64> {
-    wall_area_with(project, super::current_engine())
-}
-
-/// [`wall_area`] under the roofs the roof core `engine` gives
-/// ([`super::generate_project_with`]). With [`Engine::Own`] every
-/// building's walls are measured under the roof the own core gives it
-/// standing alone ([`wall_area_under`], as the wall stage measures each
-/// building before the roofs are joined), and there is no area where a
-/// building of the job has no roof (`DEP-006`).
-pub fn wall_area_with(project: &Project, engine: Engine) -> Option<f64> {
     if project.flat_roof {
         return None;
     }
-    // Measured under the own core's roof are the walls it was calculated
-    // for (MODEL-026).
-    let walls = match engine {
-        Engine::Own => crate::own::straighten(project).job,
-        Engine::Port => std::borrow::Cow::Borrowed(project),
-    };
+    // Measured are the walls the roof was calculated for (MODEL-026).
+    let walls = crate::own::straighten(project).job;
     let (clean, _, _) = cleaned(&walls);
-    if engine == Engine::Own {
-        let roofs = crate::own::generate_or_say_why(&with_tower_shafts(&clean));
-        if clean.parts.is_empty() || roofs.iter().any(|g| g.error.is_some()) {
-            return None;
-        }
-        let mut total = 0.0;
-        for k in 0..clean.parts.len() {
-            let one = without_objects(&only_part(&clean, k));
-            let geos = crate::own::generate_or_say_why(&one);
-            let roof = geos.first().filter(|g| g.error.is_none())?;
-            total += wall_area_under(&one.parts[0], roof, Engine::Own)?;
-        }
-        return total.is_finite().then_some(total);
+    let roofs = crate::own::generate_or_say_why(&with_tower_shafts(&clean));
+    if clean.parts.is_empty() || roofs.iter().any(|g| g.error.is_some()) {
+        return None;
     }
-    if let Ok(a) = crate::engine::wall_area(&clean) {
-        return Some(a);
-    }
-    // The buildings one by one: the wall stage measures every building
-    // under its own roof, before the roofs are joined.
     let mut total = 0.0;
     for k in 0..clean.parts.len() {
         let one = without_objects(&only_part(&clean, k));
-        total += port_wall_area_alone(&one)?;
+        let geos = crate::own::generate_or_say_why(&one);
+        let roof = geos.first().filter(|g| g.error.is_none())?;
+        total += wall_area_under(&one.parts[0], roof)?;
     }
-    (!clean.parts.is_empty() && total.is_finite()).then_some(total)
-}
-
-/// The wall area of the one building of `one` (without objects) by the
-/// port: its wall stage, or under the roof a departure gives it.
-fn port_wall_area_alone(one: &Project) -> Option<f64> {
-    match crate::engine::wall_area(one) {
-        Ok(a) => Some(a),
-        Err(crate::engine::Failure::Dacad(e)) => {
-            let geo = depart(one, e.kind)?;
-            wall_area_under(&one.parts[0], &geo, Engine::Port)
-        }
-        Err(crate::engine::Failure::Ours(_)) => None,
-    }
+    total.is_finite().then_some(total)
 }
 
 /// The wall stage's point tolerance, m.
 const T: f64 = 0.01;
 
-/// A corner of a face of the own core this near to a wall's line lies on it, m.
+/// A corner of a face this near to a wall's line lies on it, m.
 const ON_LINE: f64 = 1e-6;
 
 /// Whether two points are one to the wall stage.
@@ -90,14 +46,10 @@ fn eq2(p: Point2, q: Point2) -> bool {
 
 /// The wall line from `a` to `b` against the outline `poly` of a face: the
 /// line's ends (flags 1 and 2) and where the lines of the outline's sides
-/// cross it (flag 0), in order. An end stays before a crossing at one place
-/// with it.
-///
-/// The port's figures have the wall stage's order: by x, and by y where x is
-/// one to [`T`]. On a wall a degree or less off the y axis points far apart
-/// along it can have one x, and it mixes them up. The own core's is the order
-/// along the wall, which no turn of the building changes (`MODEL-012`).
-fn crossings((a, b): (Point2, Point2), poly: &[Point2], engine: Engine) -> Vec<(Point2, u8)> {
+/// cross it (flag 0), in the order along the wall, which no turn of the
+/// building changes (`MODEL-012`). An end stays before a crossing at one
+/// place with it.
+fn crossings((a, b): (Point2, Point2), poly: &[Point2]) -> Vec<(Point2, u8)> {
     let mut out = vec![(a, 1u8), (b, 2u8)];
     let m = poly.len();
     for i in 0..m {
@@ -117,27 +69,17 @@ fn crossings((a, b): (Point2, Point2), poly: &[Point2], engine: Engine) -> Vec<(
         }
     }
     // The wall stage sorts in bubble passes.
-    let mut sort = |after: &dyn Fn(Point2, Point2) -> bool| {
-        let mut swapped = true;
-        while swapped {
-            swapped = false;
-            for i in 0..out.len() - 1 {
-                if after(out[i].0, out[i + 1].0) {
-                    out.swap(i, i + 1);
-                    swapped = true;
-                }
+    let len = a.distance(b).max(f64::MIN_POSITIVE);
+    let (ux, uy) = ((b.x - a.x) / len, (b.y - a.y) / len);
+    let mut swapped = true;
+    while swapped {
+        swapped = false;
+        for i in 0..out.len() - 1 {
+            let (p, q) = (out[i].0, out[i + 1].0);
+            if (q.x - p.x) * ux + (q.y - p.y) * uy < -T {
+                out.swap(i, i + 1);
+                swapped = true;
             }
-        }
-    };
-    match engine {
-        Engine::Port => {
-            sort(&|p, q| q.x < p.x - T);
-            sort(&|p, q| (q.x - p.x).abs() < T && q.y < p.y - T);
-        }
-        Engine::Own => {
-            let len = a.distance(b).max(f64::MIN_POSITIVE);
-            let (ux, uy) = ((b.x - a.x) / len, (b.y - a.y) / len);
-            sort(&|p, q| (q.x - p.x) * ux + (q.y - p.y) * uy < -T);
         }
     }
     out
@@ -145,8 +87,7 @@ fn crossings((a, b): (Point2, Point2), poly: &[Point2], engine: Engine) -> Vec<(
 
 /// The area of the walls of `part` (counter-clockwise) from the ground up
 /// to its roof `geo`, built the way DACAD's wall stage builds the wall
-/// polygons from the core's result (`coresol/walls.rs`, which this
-/// follows step by step on the roof's faces instead of the core SOL):
+/// polygons from its core's result:
 ///
 /// 1. every roof face against its own wall: the stretches of the wall
 ///    inside the face's outline, at the face's height;
@@ -157,18 +98,18 @@ fn crossings((a, b): (Point2, Point2), poly: &[Point2], engine: Engine) -> Vec<(
 /// 4. stretches at the ground and outlines that repeat another's are
 ///    dropped; every stretch left stands down to z = 0.
 ///
-/// Equal to the wall stage's area within 1e-3 m² on the catalogue roofs
-/// (test `the_measured_wall_area_is_the_wall_stages`).
+/// Proved against figures by hand (`tests/roof_cases.rs`,
+/// `walls_under_level_eaves_have_the_area_by_hand` and
+/// `walls_beside_a_wing_have_the_area_by_hand`).
 ///
-/// `engine` is whose roof it is. The port's stays as the wall stage measures
-/// it. Under the own core's nothing depends on the pose of the building nor on
+/// Nothing depends on the pose of the building nor on
 /// the order of the faces (`MODEL-012`): the stretches follow each other along
 /// the wall ([`crossings`]), and in step 3 a face that covers the wall whole
 /// goes before those that cover a part of it, the lowest first (a house's
 /// overhang reaches over half a metre of a wing's side wall, which stands
 /// under the wing's own roof).
-pub(crate) fn wall_area_under(part: &RoofPart, geo: &RoofGeometry, engine: Engine) -> Option<f64> {
-    let under = Under::of(part, geo, engine);
+pub(crate) fn wall_area_under(part: &RoofPart, geo: &RoofGeometry) -> Option<f64> {
+    let under = Under::of(part, geo);
     let mut items = under.items();
     under.own_faces(&mut items);
     under.faces_in_their_plane(&mut items);
@@ -214,11 +155,10 @@ struct Under<'a> {
     pts: Vec<Point2>,
     /// The sloped faces: each with its wall, its plan and its plane.
     faces: Vec<(usize, Vec<Point2>, Plane)>,
-    engine: Engine,
 }
 
 impl<'a> Under<'a> {
-    fn of(part: &'a RoofPart, geo: &RoofGeometry, engine: Engine) -> Self {
+    fn of(part: &'a RoofPart, geo: &RoofGeometry) -> Self {
         let pts = part.outline();
         let n = pts.len();
         let faces = geo
@@ -227,17 +167,12 @@ impl<'a> Under<'a> {
             .filter(|f| f.edge < n && f.pitch_deg < 89.9 && f.polygon.len() >= 3)
             .map(|f| (f.edge, plan(f), Plane::of(f)))
             .collect();
-        Under {
-            part,
-            pts,
-            faces,
-            engine,
-        }
+        Under { part, pts, faces }
     }
 
     /// Where the line of a wall crosses the outline of face `j`.
     fn collect(&self, line: (Point2, Point2), j: usize) -> Vec<(Point2, u8)> {
-        crossings(line, &self.faces[j].1, self.engine)
+        crossings(line, &self.faces[j].1)
     }
 
     /// Walks a wall's list against face `j`, adding the stretches inside the
@@ -327,7 +262,7 @@ impl<'a> Under<'a> {
                     }
                 }
                 // Without an overhang the face ends at a corner on the line.
-                if self.engine == Engine::Own && c.0 > T && c.1.abs() < ON_LINE {
+                if c.0 > T && c.1.abs() < ON_LINE {
                     stops.push(c.0);
                 }
             }
@@ -452,9 +387,7 @@ impl<'a> Under<'a> {
     /// Every wall still open against the other faces (step 3).
     fn other_faces(&self, items: &mut [Item]) {
         for it in items.iter_mut().filter(|it| !it.ok) {
-            if self.engine == Engine::Own
-                && let Some(segs) = self.lowest_whole_cover(it)
-            {
+            if let Some(segs) = self.lowest_whole_cover(it) {
                 it.segs.extend(segs);
                 continue;
             }
@@ -509,12 +442,4 @@ fn drop_repeated(items: &mut [Item]) {
             }
         }
     }
-}
-
-/// For tests: [`wall_area_under`] for the one building of `project`
-/// (counter-clockwise) under the roof the calculation gives it.
-#[doc(hidden)]
-pub fn measured_wall_area(project: &Project) -> Option<f64> {
-    let geos = generate_project(project);
-    wall_area_under(project.parts.first()?, geos.first()?, Engine::Port)
 }

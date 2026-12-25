@@ -19,8 +19,8 @@ const TURN: f64 = 0.06;
 
 /// A job of 51 hip roofs on one another, each turned a little more about
 /// their centre (what `transform_part` rotating with 50 copies makes), with
-/// a chimney: within every input limit, and over the work bound by both
-/// roof cores (`a_heavy_job_is_over_the_work_bound_by_both_cores`), so no
+/// a chimney: within every input limit, and over the work bound
+/// (`a_heavy_job_is_over_the_work_bound`), so no
 /// machine is fast enough to calculate it. Copies that lie exactly on one
 /// another are not: they take a seventh of the bound and are slow only by
 /// the clock. The commit timeout is short, so the first calculation gives
@@ -72,32 +72,22 @@ fn timed(s: &mut Server, name: &str, args: Value) -> (ToolResult, Duration) {
 /// timeout, the rest is the save of a 51-building job in a debug build.
 const QUICK: Duration = Duration::from_secs(20);
 
-/// The heavy job is heavy by counted steps, not by the clock: both roof
-/// cores stop at the work bound, with the objects and without them, so its
+/// The heavy job is heavy by counted steps, not by the clock: the
+/// calculation stops at the work bound, with the objects and without them, so its
 /// tests hold on a machine of any speed.
 #[test]
-fn a_heavy_job_is_over_the_work_bound_by_both_cores() {
-    use tectora_core::calc::{Engine, generate_project, with_engine};
+fn a_heavy_job_is_over_the_work_bound() {
+    use tectora_core::calc::generate_project;
     use tectora_core::work::{Refusal, calculate};
     let (s, id) = heavy();
     let p = s.store.load(&id).unwrap();
-    // Side by side: the port takes half a minute for each in a debug build.
-    let stops = &|engine: Engine, bare: bool| {
-        let r = with_engine(engine, || {
-            calculate(|| match bare {
-                true => tectora_core::edit::position::bare_roof(&p).len(),
-                false => generate_project(&p).len(),
-            })
+    for bare in [false, true] {
+        let r = calculate(|| match bare {
+            true => tectora_core::edit::position::bare_roof(&p).len(),
+            false => generate_project(&p).len(),
         });
-        assert_eq!(r, Err(Refusal::TooComplex), "{engine:?}, bare: {bare}");
-    };
-    std::thread::scope(|scope| {
-        for engine in [Engine::Own, Engine::Port] {
-            for bare in [false, true] {
-                scope.spawn(move || stops(engine, bare));
-            }
-        }
-    });
+        assert_eq!(r, Err(Refusal::TooComplex), "bare: {bare}");
+    }
     let _ = std::fs::remove_dir_all(&s.store.dir);
 }
 
@@ -670,17 +660,3 @@ fn deleting_and_transforming_a_building_answer_within_the_bound_on_a_heavy_job()
     assert_eq!(s.store.load(&id).unwrap().parts.len(), 50);
     let _ = std::fs::remove_dir_all(&s.store.dir);
 }
-
-// The tests of this file once more with every calculation of their thread
-// by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
-by_the_own_core!(
-    ;
-    calculates_no_own_roof:
-    deleting_and_transforming_a_building_answer_within_the_bound_on_a_heavy_job,
-    the_snapping_tools_answer_within_the_bound_on_a_job_too_complex_to_calculate,
-    a_refused_argument_answers_before_any_roof_calculation,
-    every_roof_calculation_of_a_tool_is_bounded,
-    the_scan_takes_a_call_only_inside_the_bounding_closure,
-    the_review_and_the_stored_result_answer_within_the_bound_on_a_heavy_job,
-    check_roof_answers_not_calculated_within_the_bound_on_a_heavy_job,
-);

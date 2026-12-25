@@ -228,7 +228,7 @@ fn p14_a_rounded_reflex_corner_of_an_l_stays_a_valid_outline() {
         "{before} -> {after}"
     );
     assert!(p.problems().is_empty(), "{:?}", p.problems());
-    let geos = tectora_core::openings::generate_project(&p);
+    let geos = tectora_core::calc::generate_project(&p);
     assert!(geos[0].error.is_none(), "{:?}", geos[0].error);
 }
 
@@ -417,39 +417,4 @@ mod with_preset_tiers {
         assert!(arcs::outline_spoiled(&bow, &bow).is_none());
         let _ = crossed;
     }
-}
-
-/// The tests of this file not run by the own core, with why.
-const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
-    "every_test_runs_by_both_cores_or_says_why",
-    "the check of this list",
-)];
-
-// The tests of this file once more by Tectora's own core
-// (`support::by_engine`); see `by_the_own_core!`.
-by_the_own_core!(
-    p14_a_rounded_reflex_corner_of_an_l_stays_a_valid_outline,
-    ;
-    calculates_no_own_roof:
-    a_three_wall_semicircle_is_found_and_straightened_on_any_wall,
-    a_rounded_corner_straightened_is_the_corner_again,
-    the_corner_radius_changes_through_the_arc_command,
-    reshape_through_the_command_keeps_the_wall_count_asked_for,
-    a_rounded_corner_across_the_first_wall_is_restored,
-    p12_a_wall_of_a_clockwise_outline_bends_outward_too,
-    p13_arc_walls_take_the_eave_not_the_gable,
-    p15_the_first_corner_and_the_last_wall_wrap_around,
-    with_preset_tiers_r05_a_rounded_corner_of_too_many_walls_is_too_flat = super::with_preset_tiers::r05_a_rounded_corner_of_too_many_walls_is_too_flat,
-    with_preset_tiers_r06_a_marker_wall_is_no_arc = super::with_preset_tiers::r06_a_marker_wall_is_no_arc,
-    with_preset_tiers_r19_walls_that_are_no_arc_are_not_taken_for_one = super::with_preset_tiers::r19_walls_that_are_no_arc_are_not_taken_for_one,
-    with_preset_tiers_r23_an_arc_that_crosses_the_outline_is_refused_with_its_reason = super::with_preset_tiers::r23_an_arc_that_crosses_the_outline_is_refused_with_its_reason,
-);
-
-#[test]
-fn every_test_runs_by_both_cores_or_says_why() {
-    support::every_test_runs_by_both_cores_or_says_why(
-        include_str!("arcs.rs"),
-        by_the_own_core::RUN,
-        NOT_BY_THE_OWN_CORE,
-    );
 }

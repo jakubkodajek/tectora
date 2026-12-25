@@ -1362,36 +1362,3 @@ fn roof_helper_build_up_returns_the_core_patch() {
     );
     let _ = std::fs::remove_dir_all(&s.store.dir);
 }
-
-// The tests of this file once more with every calculation of their thread
-// by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
-by_the_own_core!(
-    get_review_keeps_the_steps_the_user_did_not_revert,
-    get_history_marks_what_a_revert_undid,
-    a_put_back_by_revert_to_is_told_as_a_put_back,
-    a_review_past_the_log_trim_still_waits_over_mcp,
-    an_ais_take_back_of_the_users_revert_of_accepted_work_waits,
-    a_tower_merged_onto_a_chimney_saved_meanwhile_is_refused,
-    restore_offer_result_puts_only_the_offer_figures_back,
-    exporting_a_recalculated_offer_names_the_figures_that_stay_behind,
-    a_job_with_too_deep_unknown_keys_is_refused_with_its_code,
-    only_tools_that_answer_with_a_note_promise_one,
-    the_offer_figures_go_back_after_the_change_log_dropped_the_recalculation,
-    restore_offer_result_checks_its_input_tells_the_app_and_marks_one_entry,
-    mcp_says_when_a_stored_result_was_left_out,
-    mcp_says_cut_names_are_cut_not_that_offer_figures_are_lost,
-    mcp_reverts_answer_busy_while_the_job_is_being_saved,
-    mcp_says_when_a_dropped_stored_result_was_replaced_by_this_write,
-    revert_to_undoes_every_change_since_the_given_step,
-    a_summary_that_reads_like_a_revert_is_undone_as_a_change,
-    revert_to_a_put_back_by_itself_brings_the_recalculation_back,
-    a_revert_to_a_version_outside_the_limits_says_so_and_changes_nothing,
-    create_from_example_makes_the_example_job,
-    roof_helper_merge_sets_the_core_values,
-    roof_helper_hip_sets_the_core_values,
-    roof_helper_build_up_returns_the_core_patch,
-    ;
-    calculates_no_own_roof:
-    a_write_raced_by_a_delete_does_not_bring_the_job_back,
-    breaks_merged_onto_a_gable_saved_meanwhile_are_refused,
-);

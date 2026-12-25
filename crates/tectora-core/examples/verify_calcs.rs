@@ -120,7 +120,7 @@ fn verify(st: &mut Stats, case: &str, p: &Project) {
     if p.check_limits().is_err() || !p.problems().is_empty() {
         return;
     }
-    let geos = match std::panic::catch_unwind(|| tectora_core::openings::generate_project(p)) {
+    let geos = match std::panic::catch_unwind(|| tectora_core::calc::generate_project(p)) {
         Ok(g) => g,
         Err(_) => {
             st.check(

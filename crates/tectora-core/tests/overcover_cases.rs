@@ -2,8 +2,8 @@
 //! the 3 % cap a roof passes only when the extra cover is higher overhangs
 //! over lower roofs (two low wings: the house's front over their roofs).
 
+use tectora_core::calc::generate_project;
 use tectora_core::check::{Fit, sound};
-use tectora_core::openings::generate_project;
 use tectora_core::{Project, RoofPart};
 
 mod support;
@@ -207,28 +207,4 @@ fn sound_explains_a_strip_only_where_it_lies_clear_above() {
     sound_check(&part, &clear, Fit::JOINED).expect("a strip 0.3 m above is explained");
     let (part, near) = with_strip_copy(&p.parts[0], &geo, 0, 1, rect, 0.05);
     cover_refused(&part, &near, "a strip 5 cm above is not explained");
-}
-
-/// Tests not run by the own core, each with its reason.
-const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
-    "every_test_runs_by_both_cores_or_says_why",
-    "the check of this list",
-)];
-
-// The tests of this file once more by Tectora's own core
-// (`support::by_engine`); see `by_the_own_core!`.
-by_the_own_core!(
-    the_overhang_over_two_low_wings_is_explained_and_nothing_else_is,
-    sound_refuses_a_cover_that_lies_outside_the_overhang_strip,
-    sound_refuses_any_extra_cover_on_a_level_roof,
-    sound_explains_a_strip_only_where_it_lies_clear_above,
-);
-
-#[test]
-fn every_test_runs_by_both_cores_or_says_why() {
-    support::every_test_runs_by_both_cores_or_says_why(
-        include_str!("overcover_cases.rs"),
-        by_the_own_core::RUN,
-        NOT_BY_THE_OWN_CORE,
-    );
 }

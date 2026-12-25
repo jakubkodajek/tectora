@@ -230,7 +230,7 @@ impl<'a> Side<'a> {
     fn plan(&self, item: ItemRef) -> Option<MultiPolygon<f64>> {
         if item.kind == ItemKind::Dormer {
             // As it is calculated on the walls alone.
-            let m = Places::new(self.p, crate::calc::current_engine()).dormer_roof(item.index);
+            let m = Places::new(self.p).dormer_roof(item.index);
             return (!m.0.is_empty()).then_some(m);
         }
         let pts = outline(self.p, self.bare(), item)?;
@@ -1149,7 +1149,7 @@ mod tests {
         let mut d = dormers::default_params(DormerKind::Gable, Point2::new(3.0, 0.3), 0.0, 4.26);
         d.width = 4.0;
         job.dormers.push(dormers::build_dormer(&d));
-        let roof = Places::new(&job, crate::calc::current_engine()).dormer_roof(0);
+        let roof = Places::new(&job).dormer_roof(0);
         let back = (roof.0.iter().flat_map(|p| p.exterior().coords()))
             .map(|q| q.y)
             .fold(f64::NEG_INFINITY, f64::max);

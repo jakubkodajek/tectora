@@ -1,7 +1,6 @@
 //! The stored result's recalculation and the offer's figures.
 
 use super::*;
-use crate::calc::{Engine, with_engine};
 use crate::model::{EdgeDef, JobStatus, RoofPart};
 
 /// Audit 2026-11-23 ARCH-1102: putting the offer's figures back on a
@@ -1200,54 +1199,49 @@ const YARD_NOW: f64 = 226.27;
 /// the offer's in the change log.
 #[test]
 fn an_offer_from_before_the_own_core_is_recalculated_and_logged() {
-    with_engine(Engine::Own, || {
-        let store = temp_store("own-offer");
-        let (id, p) =
-            stored_by_an_older_engine(&store, yard_house(), JobStatus::Offer, YARD_BEFORE);
-        let summary = store.refresh_result(&id).unwrap().expect("recalculated");
-        assert!(
-            summary.contains(&format!("roof area {YARD_BEFORE:.2} -> {YARD_NOW:.2} m2")),
-            "{summary}"
-        );
-        let q = store.load(&id).unwrap();
-        let now = q.result_snapshot.as_ref().unwrap();
-        assert_eq!(now.roof_area, YARD_NOW);
-        assert_eq!(now.engine_version, crate::snapshot::ENGINE_VERSION);
-        let log = store.activity(&id);
-        let entry = log.last().unwrap();
-        assert_eq!(entry.actor, ENGINE_ACTOR);
-        let before = entry.before.as_ref().unwrap();
-        assert_eq!(before.result_snapshot, p.result_snapshot);
-        let area = |d: &crate::snapshot::Difference| {
-            d.key == "roof_area" && d.stored == YARD_BEFORE && d.current == YARD_NOW
-        };
-        let known = store.recalculation(&id).expect("shown as recalculated");
-        assert!(known.differences.iter().any(area), "{known:?}");
-        let _ = fs::remove_dir_all(&store.dir);
-    });
+    let store = temp_store("own-offer");
+    let (id, p) = stored_by_an_older_engine(&store, yard_house(), JobStatus::Offer, YARD_BEFORE);
+    let summary = store.refresh_result(&id).unwrap().expect("recalculated");
+    assert!(
+        summary.contains(&format!("roof area {YARD_BEFORE:.2} -> {YARD_NOW:.2} m2")),
+        "{summary}"
+    );
+    let q = store.load(&id).unwrap();
+    let now = q.result_snapshot.as_ref().unwrap();
+    assert_eq!(now.roof_area, YARD_NOW);
+    assert_eq!(now.engine_version, crate::snapshot::ENGINE_VERSION);
+    let log = store.activity(&id);
+    let entry = log.last().unwrap();
+    assert_eq!(entry.actor, ENGINE_ACTOR);
+    let before = entry.before.as_ref().unwrap();
+    assert_eq!(before.result_snapshot, p.result_snapshot);
+    let area = |d: &crate::snapshot::Difference| {
+        d.key == "roof_area" && d.stored == YARD_BEFORE && d.current == YARD_NOW
+    };
+    let known = store.recalculation(&id).expect("shown as recalculated");
+    assert!(known.differences.iter().any(area), "{known:?}");
+    let _ = fs::remove_dir_all(&store.dir);
 }
 
 /// A draft, an ordered and a done job keep the figures of the calculation
 /// before Tectora's own core, and the result shows what is different now.
 #[test]
 fn a_job_that_is_no_offer_keeps_its_figures_from_before_the_own_core() {
-    with_engine(Engine::Own, || {
-        let store = temp_store("own-kept");
-        for status in [JobStatus::Draft, JobStatus::Ordered, JobStatus::Done] {
-            let (id, p) = stored_by_an_older_engine(&store, yard_house(), status, YARD_BEFORE);
-            assert!(!store.refresh_stored_result(&id).unwrap(), "{status:?}");
-            let q = store.load(&id).unwrap();
-            assert_eq!(q.result_snapshot, p.result_snapshot, "{status:?}");
-            assert!(store.activity(&id).iter().all(|e| e.actor != ENGINE_ACTOR));
-            let shown = crate::snapshot::status(&q).unwrap();
-            assert!(shown.engine_changed, "{status:?}");
-            let area = (shown.differences.iter())
-                .find(|d| d.key == "roof_area")
-                .expect("the area differs");
-            assert_eq!((area.stored, area.current), (YARD_BEFORE, YARD_NOW));
-        }
-        let _ = fs::remove_dir_all(&store.dir);
-    });
+    let store = temp_store("own-kept");
+    for status in [JobStatus::Draft, JobStatus::Ordered, JobStatus::Done] {
+        let (id, p) = stored_by_an_older_engine(&store, yard_house(), status, YARD_BEFORE);
+        assert!(!store.refresh_stored_result(&id).unwrap(), "{status:?}");
+        let q = store.load(&id).unwrap();
+        assert_eq!(q.result_snapshot, p.result_snapshot, "{status:?}");
+        assert!(store.activity(&id).iter().all(|e| e.actor != ENGINE_ACTOR));
+        let shown = crate::snapshot::status(&q).unwrap();
+        assert!(shown.engine_changed, "{status:?}");
+        let area = (shown.differences.iter())
+            .find(|d| d.key == "roof_area")
+            .expect("the area differs");
+        assert_eq!((area.stored, area.current), (YARD_BEFORE, YARD_NOW));
+    }
+    let _ = fs::remove_dir_all(&store.dir);
 }
 
 /// An offer whose roof the calculation before Tectora's own core gave and
@@ -1257,43 +1251,41 @@ fn a_job_that_is_no_offer_keeps_its_figures_from_before_the_own_core() {
 /// unchecked.
 #[test]
 fn an_offer_the_own_core_refuses_keeps_its_figures_unchecked() {
-    with_engine(Engine::Own, || {
-        let mut p = Project::new("leaning");
-        let mut leaning = house(
-            &[(0.0, 0.0), (10.0, 0.0), (10.0, 6.0), (0.0, 6.0)],
-            45.0,
-            0.0,
-        );
-        leaning.edges[1].pitch_deg = 115.0;
-        leaning.edges[3].pitch_deg = 90.0;
-        let mut beside = house(
-            &[(10.0, 0.0), (16.0, 0.0), (16.0, 6.0), (10.0, 6.0)],
-            30.0,
-            0.0,
-        );
-        beside.edges[1].pitch_deg = 90.0;
-        beside.edges[3].pitch_deg = 90.0;
-        p.parts = vec![leaning, beside];
-        let store = temp_store("own-refused");
-        let (id, p) = stored_by_an_older_engine(&store, p, JobStatus::Offer, 132.36);
-        assert_eq!(store.refresh_result(&id).unwrap(), None);
-        // Tried once by this engine, not on every open.
-        assert_eq!(
-            store.result_origin(&id, 1_760_000_000_000).unwrap().checked,
-            crate::snapshot::ENGINE_VERSION
-        );
-        let q = store.load(&id).unwrap();
-        assert_eq!(q.result_snapshot, p.result_snapshot);
-        assert!(store.activity(&id).iter().all(|e| e.actor != ENGINE_ACTOR));
-        assert_eq!(store.recalculation(&id), None);
-        // No figures to compare with, and none to store in their place.
-        assert!(matches!(
-            crate::snapshot::take_checked(&q),
-            Err(crate::snapshot::Refused::NotCalculated(_))
-        ));
-        let geos = crate::calc::generate_project(&q);
-        let e = geos[0].error.as_ref().expect("refused by name");
-        assert_eq!(e.kind, crate::result::CalcErrorKind::NotCovered);
-        let _ = fs::remove_dir_all(&store.dir);
-    });
+    let mut p = Project::new("leaning");
+    let mut leaning = house(
+        &[(0.0, 0.0), (10.0, 0.0), (10.0, 6.0), (0.0, 6.0)],
+        45.0,
+        0.0,
+    );
+    leaning.edges[1].pitch_deg = 115.0;
+    leaning.edges[3].pitch_deg = 90.0;
+    let mut beside = house(
+        &[(10.0, 0.0), (16.0, 0.0), (16.0, 6.0), (10.0, 6.0)],
+        30.0,
+        0.0,
+    );
+    beside.edges[1].pitch_deg = 90.0;
+    beside.edges[3].pitch_deg = 90.0;
+    p.parts = vec![leaning, beside];
+    let store = temp_store("own-refused");
+    let (id, p) = stored_by_an_older_engine(&store, p, JobStatus::Offer, 132.36);
+    assert_eq!(store.refresh_result(&id).unwrap(), None);
+    // Tried once by this engine, not on every open.
+    assert_eq!(
+        store.result_origin(&id, 1_760_000_000_000).unwrap().checked,
+        crate::snapshot::ENGINE_VERSION
+    );
+    let q = store.load(&id).unwrap();
+    assert_eq!(q.result_snapshot, p.result_snapshot);
+    assert!(store.activity(&id).iter().all(|e| e.actor != ENGINE_ACTOR));
+    assert_eq!(store.recalculation(&id), None);
+    // No figures to compare with, and none to store in their place.
+    assert!(matches!(
+        crate::snapshot::take_checked(&q),
+        Err(crate::snapshot::Refused::NotCalculated(_))
+    ));
+    let geos = crate::calc::generate_project(&q);
+    let e = geos[0].error.as_ref().expect("refused by name");
+    assert_eq!(e.kind, crate::result::CalcErrorKind::NotCovered);
+    let _ = fs::remove_dir_all(&store.dir);
 }

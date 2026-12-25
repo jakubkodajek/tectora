@@ -162,7 +162,7 @@ mod with_material_tiers {
             "calc totals {}",
             roof(&with) - roof(&alone)
         );
-        let geos = tectora_core::openings::generate_project(&p);
+        let geos = tectora_core::calc::generate_project(&p);
         let q = tectora_core::quantities::roof_totals_of(&geos, &p);
         assert!(
             (q.roof_area - roof(&with)).abs() < 1e-6,
@@ -244,32 +244,4 @@ mod with_material_tiers {
             r.tiers[0].area
         );
     }
-}
-
-/// The tests of this file not run by the own core, with why.
-const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
-    "every_test_runs_by_both_cores_or_says_why",
-    "the check of this list",
-)];
-
-// The tests of this file once more by Tectora's own core
-// (`support::by_engine`); see `by_the_own_core!`.
-crate::by_the_own_core!(
-    with_material_tiers_p01_a_flat_topped_tower_has_its_top_in_every_total = super::with_material_tiers::p01_a_flat_topped_tower_has_its_top_in_every_total,
-    ;
-    calculates_no_own_roof:
-    the_turrets_roof_area_matches_the_surface_it_draws,
-    a_cone_on_a_round_tower_is_pi_r_times_its_slant,
-    with_preset_tiers_r09_the_figures_do_not_depend_on_how_finely_the_job_is_drawn = super::with_preset_tiers::r09_the_figures_do_not_depend_on_how_finely_the_job_is_drawn,
-    with_material_tiers_p17_a_ledge_is_an_annulus_and_a_cornice_leans_over_ninety_degrees = super::with_material_tiers::p17_a_ledge_is_an_annulus_and_a_cornice_leans_over_ninety_degrees,
-    with_material_tiers_p19_a_bell_follows_pappus = super::with_material_tiers::p19_a_bell_follows_pappus,
-);
-
-#[test]
-fn every_test_runs_by_both_cores_or_says_why() {
-    crate::support::every_test_runs_by_both_cores_or_says_why(
-        include_str!("area.rs"),
-        by_the_own_core::RUN,
-        NOT_BY_THE_OWN_CORE,
-    );
 }

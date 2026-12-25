@@ -191,7 +191,7 @@ fn a_face_overcut_by_a_window_in_a_chimney_has_one_warning() {
         width: 1.6,
         height: 1.18,
     });
-    let geos = tectora_core::calc::generate_project_with(&p, tectora_core::calc::Engine::Own);
+    let geos = tectora_core::calc::generate_project(&p);
     let south = geos[0].faces.iter().find(|f| f.edge == 0).unwrap();
     assert!(south.area.abs() < 1e-9, "{}", south.area);
     let left = 1.425 / 35f64.to_radians().cos();
@@ -3641,9 +3641,7 @@ fn a_lower_eave_under_the_overhang_a_dormer_stands_on_stays_whole() {
 
 /// MODEL-020 (review own-core-40, to check; own-core-41 MATH-005): a
 /// dormer has at most one finding of each kind also through the
-/// calculation the app runs with the own core, which checks the roof
-/// afterwards, and `DormerAboveRoof` means under the own core what it
-/// means under the standard calculation: the job of
+/// calculation the app runs, which checks the roof afterwards: the job of
 /// `a_dormer_with_its_front_beside_a_ridge_stands_on_the_face_under_its_front`
 /// (front facing north) has the one `DormerAboveRoof` of its dormer, its
 /// ridge 8.5 m above the house's 7 m by 1.5 m, and the one
@@ -3652,7 +3650,6 @@ fn a_lower_eave_under_the_overhang_a_dormer_stands_on_stays_whole() {
 /// 3 m, the end's height.)
 #[test]
 fn a_dormer_above_the_roof_is_told_once_through_the_calculation() {
-    use tectora_core::calc::{Engine, generate_project_with};
     use tectora_core::check::WarningKind;
     let w = |x, y, q| (x, y, q, 3.0, 0.0);
     let house: &[Wall5] = &[
@@ -3663,8 +3660,7 @@ fn a_dormer_above_the_roof_is_told_once_through_the_calculation() {
     ];
     let d = gable_dormer((6.0, 4.001), (4.0, 4.001), 7.5);
     let p = job_of(&[house], &[(&d, (4.0, 4.001))]);
-    let g = generate_project_with(&p, Engine::Own);
-    assert!(g.iter().all(|g| g.calculated_by == Engine::Own));
+    let g = tectora_core::calc::generate_project(&p);
     for (kind, want) in [
         (WarningKind::DormerAboveRoof, 1.5),
         (WarningKind::DormerEndAboveRoof, 3.0),

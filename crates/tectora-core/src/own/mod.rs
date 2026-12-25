@@ -3,7 +3,7 @@
 //! (`docs/spec/model.md`) and its roof back into a [`RoofGeometry`] with
 //! DACAD's line codes (MODEL-010).
 //!
-//! The engine that ships ([`crate::calc::Engine::Own`], `DEP-006`). It refuses
+//! It is the one roof core Tectora has (`DEP-006`, ADR-0015). It refuses
 //! by name everything the model does not cover (MODEL-015) instead of
 //! guessing; the pipeline shows that as the building's error (`DEP-006`,
 //! [`left_out`]).

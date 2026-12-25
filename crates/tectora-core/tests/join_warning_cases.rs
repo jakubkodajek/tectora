@@ -8,7 +8,7 @@ use support::buildings::*;
 use support::*;
 use tectora_core::check::WarningKind;
 use tectora_core::geom::Point2;
-use tectora_core::model::{Chimney, RoofWindow};
+use tectora_core::model::Chimney;
 use tectora_core::{Project, RoofPart};
 
 fn all_kinds(roof: &Roof) -> Vec<WarningKind> {
@@ -175,22 +175,9 @@ fn pyramid_roofs_in_a_row_say_the_plan_left_without_roof() {
         hip("right", 8.0, 0.0, 8.0, 8.0, 40.0, 6.0),
     ]));
     assert!(roof.geos.iter().all(|g| g.error.is_none()));
-    if own() {
-        assert_eq!(all_kinds(&roof), vec![]);
-        let want = (17.0 * 9.0 + 4.0 * 0.125) / cos(40.0);
-        near("area", roof.area, want, 1e-6);
-        return;
-    }
-    let missing = 17.0 * 9.0 - roof.area * cos(40.0);
-    assert!(missing > 10.0, "plan without roof {missing}");
-    let said =
-        warned(&roof, 0, WarningKind::UncoveredPlan) + warned(&roof, 1, WarningKind::UncoveredPlan);
-    // At least what the area lacks (faces lying over each other in the
-    // join make up part of the rest).
-    assert!(
-        said > missing - 0.05,
-        "said {said}, the area lacks {missing}"
-    );
+    assert_eq!(all_kinds(&roof), vec![]);
+    let want = (17.0 * 9.0 + 4.0 * 0.125) / cos(40.0);
+    near("area", roof.area, want, 1e-6);
 }
 
 /// A hipped annex with the house's eave height in front of it: each roof's
@@ -207,12 +194,10 @@ fn an_annex_of_the_same_eave_says_the_roof_hidden_in_the_house() {
     ]));
     assert!(roof.geos.iter().all(|g| g.error.is_none()));
     let strip = 0.5 * 4.0 / cos(40.0);
-    if own() {
-        assert_eq!(all_kinds(&roof), vec![]);
-        let want = (13.0 * 9.0 + 5.0 * 4.0) / cos(40.0);
-        near("area", roof.area, want, 1e-6);
-    }
-    for part in if own() { 0..0 } else { 0..2 } {
+    assert_eq!(all_kinds(&roof), vec![]);
+    let want = (13.0 * 9.0 + 5.0 * 4.0) / cos(40.0);
+    near("area", roof.area, want, 1e-6);
+    for part in 0..0 {
         let v = warned(&roof, part, WarningKind::HiddenUnderNeighbour);
         assert!(
             v > 0.8 * strip && v < 1.3 * strip,
@@ -380,86 +365,4 @@ fn a_chimney_or_shaft_over_a_hidden_piece_says_nothing_is_hidden() {
             roof.geos[1].warnings
         );
     }
-}
-
-/// A roof window or a hole elsewhere on the face neither shrinks nor hides
-/// the roof that lies under a neighbour: only a cut over the hidden piece
-/// takes it out (review 2026-11-30 MATH-001 / TEST-001: a 1.5 x 1.6 m
-/// window 3 m away removed the warning while the piece still counted).
-#[test]
-fn a_window_or_hole_away_from_a_hidden_piece_keeps_its_figure() {
-    support::by_engine(tectora_core::calc::Engine::Port, || {
-        let hip = |name: &str, x0: f64, y0: f64, w: f64, d: f64| {
-            block(name, x0, y0, w, d, [(40.0, 4.0, 0.5); 4])
-        };
-        let plain = job(vec![
-            hip("house", 0.0, 0.0, 12.0, 8.0),
-            hip("annex", 4.0, -4.0, 4.0, 4.0),
-        ]);
-        let want = warned(&calc(&plain), 0, WarningKind::HiddenUnderNeighbour);
-        assert!(want > 1.0, "the plain annex job hides {want} m2");
-        let mut cases = Vec::new();
-        for (w, h) in [(0.78, 1.18), (1.5, 1.6)] {
-            let mut p = plain.clone();
-            p.windows.push(RoofWindow {
-                x: 9.0,
-                y: 1.0,
-                width: w,
-                height: h,
-            });
-            cases.push((format!("window {w} x {h}"), p));
-        }
-        let mut p = plain.clone();
-        p.roof_openings.push(Chimney {
-            corners: vec![
-                Point2::new(9.2, 0.6),
-                Point2::new(10.4, 0.6),
-                Point2::new(10.4, 1.8),
-                Point2::new(9.2, 1.8),
-            ],
-            height: 0.0,
-        });
-        cases.push(("hole".into(), p));
-        for (what, p) in cases {
-            let got = warned(&calc(&p), 0, WarningKind::HiddenUnderNeighbour);
-            assert!(
-                (got - want).abs() < 0.05,
-                "{what}: hidden {got}, plain {want}"
-            );
-        }
-    });
-}
-
-/// Tests not run by the own core, each with its reason.
-const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[
-    (
-        "every_test_runs_by_both_cores_or_says_why",
-        "the check of this list",
-    ),
-    (
-        "a_window_or_hole_away_from_a_hidden_piece_keeps_its_figure",
-        "needs more than 1 m2 of roof hidden under a neighbour, which only the port's join leaves (DEV-009); goes with the port",
-    ),
-];
-
-// The tests of this file once more by Tectora's own core
-// (`support::by_engine`); see `by_the_own_core!`.
-by_the_own_core!(
-    a_building_drawn_inside_another_one_is_warned,
-    a_lower_garage_against_a_house_is_joined_by_closed_forms,
-    a_box_in_the_roof_plane_of_the_house_is_not_a_building_inside_another,
-    pyramid_roofs_in_a_row_say_the_plan_left_without_roof,
-    an_annex_of_the_same_eave_says_the_roof_hidden_in_the_house,
-    a_cross_gable_drawn_as_two_buildings_hides_no_roof,
-    no_more_roof_is_said_hidden_than_the_building_counts,
-    a_chimney_or_shaft_over_a_hidden_piece_says_nothing_is_hidden,
-);
-
-#[test]
-fn every_test_runs_by_both_cores_or_says_why() {
-    support::every_test_runs_by_both_cores_or_says_why(
-        include_str!("join_warning_cases.rs"),
-        by_the_own_core::RUN,
-        NOT_BY_THE_OWN_CORE,
-    );
 }

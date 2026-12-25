@@ -3,9 +3,7 @@
 //! `get_project`, `calc_breakdown`, `line_details`, `check_roof` and the
 //! stored result (`store_result`, then `calc`'s `stored_result`). Each job
 //! of `tectora-core/tests/support/own_jobs.rs` (drawn and moved) is
-//! calculated by `Engine::Own` in the core, and each tool, run with every
-//! calculation of this thread by the own core (`calc::with_engine`), must
-//! answer what the core's consumers give for that result. Figures the
+//! calculated in the core, and each tool must answer what the core's consumers give for that result. Figures the
 //! tools round to centimetres (`present::round`, `quantities_of`) are
 //! compared with the core's figure rounded the same way.
 
@@ -17,7 +15,7 @@ mod fixture_jobs;
 
 use serde_json::{Value, json};
 use tectora_core::Project;
-use tectora_core::calc::{Engine, generate_project_with, with_engine};
+use tectora_core::calc::generate_project;
 use tectora_core::roof::RoofGeometry;
 use tectora_core::store::{Store, now_ms};
 
@@ -57,9 +55,9 @@ fn server() -> Scratch {
     Scratch(Server::new(Store::new(dir).unwrap()))
 }
 
-/// Tool `name` with every calculation of this thread by the own core.
+/// The answer of tool `name`.
 fn call(s: &mut Server, name: &str, args: Value) -> Result<Value, String> {
-    with_engine(Engine::Own, || s.call_tool(name, &args))
+    s.call_tool(name, &args)
 }
 
 fn r2(v: f64) -> f64 {
@@ -78,14 +76,14 @@ fn mismatches(s: &mut Server, p: &Project, geos: &[RoofGeometry]) -> Vec<String>
     let mut out = Vec::new();
     let mut say = |tool: &str, what: String| out.push(format!("{tool}: {what}"));
     let id = s.store.save(None, p).unwrap();
-    let (totals, codes, breakdown, check) = with_engine(Engine::Own, || {
+    let (totals, codes, breakdown, check) = {
         (
             tectora_core::quantities::roof_totals_of(geos, p),
             tectora_core::quantities::dacad_line_totals_of(geos, p),
             tectora_core::breakdown::from_geometry(p, geos),
             tectora_core::roofcheck::run(p, &Ok(geos.to_vec()), &[], &[]),
         )
-    });
+    };
 
     // -- calc -------------------------------------------------------------
     let calc = match call(s, "calc", json!({ "id": id })) {
@@ -318,9 +316,9 @@ fn mismatches(s: &mut Server, p: &Project, geos: &[RoofGeometry]) -> Vec<String>
 fn every_tool_that_reads_a_result_shows_the_figures_of_an_own_roof() {
     let mut bad = Vec::new();
     for (name, pose, p) in own_jobs::jobs() {
-        let geos = generate_project_with(&p, Engine::Own);
-        if !geos.iter().all(|g| g.calculated_by == Engine::Own) {
-            bad.push(format!("{name} ({pose}): not by the own core"));
+        let geos = generate_project(&p);
+        if geos.iter().any(|g| g.error.is_some()) {
+            bad.push(format!("{name} ({pose}): no roof"));
             continue;
         }
         let mut s = server();
@@ -340,11 +338,7 @@ fn every_tool_that_reads_a_result_shows_the_figures_of_an_own_roof() {
 fn every_tool_that_reads_a_result_shows_the_figures_of_every_known_job_by_the_own_core() {
     let mut bad = Vec::new();
     for (name, p) in fixture_jobs::known_jobs() {
-        let geos = generate_project_with(&p, Engine::Own);
-        if !geos.iter().all(|g| g.calculated_by == Engine::Own) {
-            bad.push(format!("{name}: not by the own core"));
-            continue;
-        }
+        let geos = generate_project(&p);
         let mut s = server();
         bad.extend(
             mismatches(&mut s, &p, &geos)
@@ -355,38 +349,12 @@ fn every_tool_that_reads_a_result_shows_the_figures_of_every_known_job_by_the_ow
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// The tools follow the engine of their thread (`calc::with_engine`):
-/// `calc` on the courtyard of `own_jobs`, which the two cores give
-/// differently, answers the own core's area without it and the port's
-/// with it.
-#[test]
-fn the_tools_follow_the_engine_of_their_thread() {
-    let (_, p) = own_jobs::drawn()
-        .into_iter()
-        .find(|j| j.0 == "courtyard")
-        .unwrap();
-    let area = |engine| {
-        let geos = generate_project_with(&p, engine);
-        r2(tectora_core::quantities::roof_totals_of(&geos, &p).roof_area)
-    };
-    let (own, port) = (area(Engine::Own), area(Engine::Port));
-    assert!((own - port).abs() > 1.0, "own {own}, port {port}");
-    let mut s = server();
-    let id = s.store.save(None, &p).unwrap();
-    let by_default = s.call_tool("calc", &json!({ "id": id })).unwrap();
-    assert_eq!(by_default["total"]["roof_area_m2"].as_f64(), Some(own));
-    let by_port = with_engine(Engine::Port, || s.call_tool("calc", &json!({ "id": id }))).unwrap();
-    assert_eq!(by_port["total"]["roof_area_m2"].as_f64(), Some(port));
-}
-
 /// A job of [`Server::HEAVY_PARTS`] buildings is calculated on a thread of
 /// its own (`Server::within`), and a library card's figures are too
-/// (`Store::summarize`): both calculate by the engine of the calling
-/// thread, so a write's quantities and the card's area are the port's
-/// under `calc::with_engine` and the own core's without it, and the own
-/// core's roofs count to the calling thread (`calc::own_runs`).
+/// (`Store::summarize`): a write's quantities and the card's area are the
+/// core's figure all the same.
 #[test]
-fn a_heavy_job_and_its_library_card_follow_the_engine_of_the_calling_thread() {
+fn a_heavy_job_and_its_library_card_show_the_cores_figures() {
     let (_, one) = own_jobs::drawn()
         .into_iter()
         .find(|j| j.0 == "courtyard")
@@ -400,12 +368,8 @@ fn a_heavy_job_and_its_library_card_follow_the_engine_of_the_calling_thread() {
         }
         p.parts.push(part);
     }
-    let area = |engine| {
-        let geos = generate_project_with(&p, engine);
-        r2(tectora_core::quantities::roof_totals_of(&geos, &p).roof_area)
-    };
-    let (own, port) = (area(Engine::Own), area(Engine::Port));
-    assert!((own - port).abs() > 1.0, "own {own}, port {port}");
+    let area = r2(tectora_core::quantities::roof_totals_of(&generate_project(&p), &p).roof_area);
+    assert!(area > 1000.0, "{area}");
 
     let mut s = server();
     s.commit_timeout = std::time::Duration::from_secs(600);
@@ -419,25 +383,11 @@ fn a_heavy_job_and_its_library_card_follow_the_engine_of_the_calling_thread() {
         .unwrap()["quantities"]["roof_area_m2"]
             .as_f64()
     };
-    assert_eq!(
-        with_engine(Engine::Port, || write(&mut s, height + 0.5)),
-        Some(port)
-    );
-    let before = tectora_core::calc::own_runs();
-    assert_eq!(
-        with_engine(Engine::Own, || write(&mut s, height + 1.0)),
-        Some(own)
-    );
-    assert!(tectora_core::calc::own_runs() > before);
+    assert_eq!(write(&mut s, height + 0.5), Some(area));
 
     let card = |store: &Store| r2(store.summarize(&id).unwrap().roof_area);
-    let fresh = |s: &Server| {
-        Store::new(s.store.dir.clone())
-            .unwrap()
-            .with_summary_budget(std::time::Duration::from_secs(600))
-    };
-    assert_eq!(with_engine(Engine::Port, || card(&fresh(&s))), port);
-    let before = tectora_core::calc::own_runs();
-    assert_eq!(with_engine(Engine::Own, || card(&fresh(&s))), own);
-    assert!(tectora_core::calc::own_runs() > before);
+    let fresh = Store::new(s.store.dir.clone())
+        .unwrap()
+        .with_summary_budget(std::time::Duration::from_secs(600));
+    assert_eq!(card(&fresh), area);
 }

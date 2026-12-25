@@ -59,25 +59,3 @@ fn a_draft_card_has_no_stored_area() {
     assert!(!s.result_differs);
     let _ = std::fs::remove_dir_all(&store.dir);
 }
-
-/// Tests not run by the own core, each with its reason.
-const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
-    "every_test_runs_by_both_cores_or_says_why",
-    "the check of this list",
-)];
-
-// The tests of this file once more by Tectora's own core
-// (`support::by_engine`); see `by_the_own_core!`.
-by_the_own_core!(
-    an_offer_card_has_the_stored_area_and_says_when_the_roof_changed,
-    a_draft_card_has_no_stored_area,
-);
-
-#[test]
-fn every_test_runs_by_both_cores_or_says_why() {
-    support::every_test_runs_by_both_cores_or_says_why(
-        include_str!("library_offer.rs"),
-        by_the_own_core::RUN,
-        NOT_BY_THE_OWN_CORE,
-    );
-}

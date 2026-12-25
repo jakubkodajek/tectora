@@ -30,22 +30,3 @@ fn the_o_row_is_the_sum_of_the_listed_codes_where_the_raw_total_rounds_otherwise
         ol + or
     );
 }
-
-/// The tests of this file not run by the own core, with why.
-const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
-    "every_test_runs_by_both_cores_or_says_why",
-    "the check of this list",
-)];
-
-// The tests of this file once more by Tectora's own core
-// (`support::by_engine`); see `by_the_own_core!`.
-by_the_own_core!(the_o_row_is_the_sum_of_the_listed_codes_where_the_raw_total_rounds_otherwise,);
-
-#[test]
-fn every_test_runs_by_both_cores_or_says_why() {
-    support::every_test_runs_by_both_cores_or_says_why(
-        include_str!("line_group_cases.rs"),
-        by_the_own_core::RUN,
-        NOT_BY_THE_OWN_CORE,
-    );
-}

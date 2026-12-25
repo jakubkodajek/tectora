@@ -83,10 +83,7 @@ fn a_box_of_gables_is_explained_in_english_with_and_without_summary() {
     for e in p["parts"][0]["edges"].as_array_mut().unwrap() {
         e["pitch_deg"] = json!(90);
     }
-    let kind = match tectora_core::calc::DEFAULT_ENGINE {
-        tectora_core::calc::Engine::Port => "open_faces",
-        tectora_core::calc::Engine::Own => "not_covered",
-    };
+    let kind = "not_covered";
     let path = job("gables", &p);
     for summary in [true, false] {
         let text = calc(&path, summary);

@@ -40,7 +40,7 @@ pub fn calc(project: &Project) -> Value {
     calc_of(project, &crate::calc::generate_project(project))
 }
 
-/// [`calc`] of roofs already calculated (`openings::generate_project`), so
+/// [`calc`] of roofs already calculated (`calc::generate_project`), so
 /// a caller that needs them for more calculates them once.
 pub fn calc_of(project: &Project, geos: &[crate::result::RoofGeometry]) -> Value {
     let parts: Vec<Value> = project
@@ -303,14 +303,9 @@ mod tests {
             height: 8.0,
         });
         let geos = crate::calc::generate_project(&p);
-        // The own core draws the ridge outside the chimney (MODEL-019) and
-        // has nothing to book.
-        assert_eq!(
-            geos[0].minus_lines.is_empty(),
-            crate::calc::current_engine() == crate::calc::Engine::Own,
-            "the port books a minus line: {:?}",
-            geos[0].minus_lines
-        );
+        // The core draws the ridge outside the chimney (MODEL-019) and has
+        // nothing to book.
+        assert_eq!(geos[0].minus_lines, vec![]);
         let v = calc(&p);
         // 12 m and the gables' overhangs, less the chimney's metre.
         let ridge = v["totals"]["ridge_length"].as_f64().unwrap();

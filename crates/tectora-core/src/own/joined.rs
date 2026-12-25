@@ -1526,7 +1526,7 @@ fn share_raised(
 
 // A dormer whose top stands above the highest point of its building's
 // roof (without dormers), as the check of any roof tells it
-// (`check::dormer_above_roof`), by the dormer: its top taken alone,
+// ([`WarningKind::DormerAboveRoof`]), by the dormer: its top taken alone,
 // above its host, whatever other dormers leave of it.
 fn dormers_above_roof(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) {
     let project = s.project;

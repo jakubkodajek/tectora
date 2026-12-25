@@ -1,12 +1,12 @@
 //! The work bound (INP-004) on Tectora's own roof core (`tectora-roof`
-//! through `tectora_core::own`, `Engine::Own`). Hostile jobs inside every
+//! through `tectora_core::own`). Hostile jobs inside every
 //! count limit kept the own core busy for minutes in a release build
 //! (measured 2026-12-18): 128 copies of a 10-wall building turned on each
 //! other 33 s, 12 copies of a 100-wall building 159 s, 200 dormers on
 //! each other 15 s, 500 dormers on one roof 11 s; the kernel had no bound.
 //! Counted, not timed: these tests measure steps.
 
-use tectora_core::calc::{Engine, generate_project_with};
+use tectora_core::calc::generate_project;
 use tectora_core::geom::Point2;
 use tectora_core::model::{Chimney, DEFAULT_MATERIAL, EdgeDef, Project, RoofPart};
 use tectora_core::result::OpeningKind;
@@ -177,12 +177,11 @@ fn dormers_and_chimneys(n: usize) -> Project {
 /// The roof's area and its dormer and chimney openings, by the own core
 /// within the bound, with the steps it took.
 fn counted(p: &Project) -> ((f64, usize, usize), u64) {
-    let (r, used) = bounded_by(LIMIT, || generate_project_with(p, Engine::Own));
+    let (r, used) = bounded_by(LIMIT, || generate_project(p));
     let geos = r.unwrap_or_else(|_| panic!("{}: too complex", p.name));
     assert!(
-        geos.iter()
-            .all(|g| g.calculated_by == Engine::Own && g.error.is_none()),
-        "{}: not by the own core",
+        geos.iter().all(|g| g.error.is_none()),
+        "{}: a building without a roof",
         p.name
     );
     let of = |kind: OpeningKind| {
@@ -281,13 +280,12 @@ fn hostile_jobs_stop_at_the_bound_on_the_own_core() {
             tectora_core::own::generate_project(&p).is_ok()
         });
         assert_eq!((r, used), (Err(TooComplex), 5_000_000), "{}", p.name);
-        // And the whole calculation by the own core stops there as on the
-        // port's path: no second calculation after it.
-        let (r, used) = bounded_by(5_000_000, || generate_project_with(&p, Engine::Own).len());
+        // And the whole calculation stops there: no second one after it.
+        let (r, used) = bounded_by(5_000_000, || generate_project(&p).len());
         assert_eq!((r, used), (Err(TooComplex), 5_000_000), "{}", p.name);
     }
     // In the app the same: `work::calculate` answers too complex.
-    let r = tectora_core::work::calculate(|| generate_project_with(&stacked(200, 10), Engine::Own));
+    let r = tectora_core::work::calculate(|| generate_project(&stacked(200, 10)));
     assert_eq!(r.err(), Some(tectora_core::work::Refusal::TooComplex));
 }
 
@@ -309,23 +307,14 @@ fn turned_hips(n: usize, turn: f64) -> Project {
     p
 }
 
-/// The checks after the calculation run inside the same bound by both
-/// cores. They counted nothing: 51 hip roofs, each turned 0.12 rad, passed
+/// The checks after the calculation run inside the same bound. They counted nothing: 51 hip roofs, each turned 0.12 rad, passed
 /// the own core within the bound and then stayed in the union of their
 /// thousands of faces for more than 8 minutes of a release build.
 #[test]
 fn a_job_whose_checks_are_too_much_work_stops_at_the_bound() {
     let p = &turned_hips(51, 0.12);
-    std::thread::scope(|scope| {
-        for engine in [Engine::Own, Engine::Port] {
-            scope.spawn(move || {
-                let bare = || tectora_core::edit::position::bare_roof(p).len();
-                let run = || tectora_core::calc::with_engine(engine, bare);
-                let (r, used) = bounded_by(LIMIT, run);
-                assert_eq!((r, used), (Err(TooComplex), LIMIT), "{engine:?}");
-            });
-        }
-    });
+    let run = || tectora_core::edit::position::bare_roof(p).len();
+    assert_eq!(bounded_by(LIMIT, run), (Err(TooComplex), LIMIT));
 }
 
 /// The checks count every face at least once, by its three corners or more
@@ -336,18 +325,16 @@ fn a_job_whose_checks_are_too_much_work_stops_at_the_bound() {
 #[test]
 fn the_checks_of_a_calculated_roof_are_counted() {
     let p = turned_hips(16, 0.12);
-    for engine in [Engine::Own, Engine::Port] {
-        let geos = generate_project_with(&p, engine);
-        assert!(geos.iter().all(|g| g.error.is_none()), "{engine:?}");
-        let faces: usize = geos.iter().map(|g| g.faces.len()).sum();
-        assert!(faces >= 16 * 4, "{engine:?}: {faces} faces");
-        let check = || tectora_core::check::check(&p.parts, &geos);
-        let (whole, used) = bounded_by(LIMIT, check);
-        assert_eq!(whole, Ok(check()), "{engine:?}: the count changes nothing");
-        assert!(used >= faces as u64 * 24, "{engine:?}: {used} steps");
-        assert!(used < LIMIT / 10, "{engine:?}: {used} steps");
-        assert_eq!(bounded_by(used - 1, check).0, Err(TooComplex), "{engine:?}");
-    }
+    let geos = generate_project(&p);
+    assert!(geos.iter().all(|g| g.error.is_none()));
+    let faces: usize = geos.iter().map(|g| g.faces.len()).sum();
+    assert!(faces >= 16 * 4, "{faces} faces");
+    let check = || tectora_core::check::check(&p.parts, &geos);
+    let (whole, used) = bounded_by(LIMIT, check);
+    assert_eq!(whole, Ok(check()), "the count changes nothing");
+    assert!(used >= faces as u64 * 24, "{used} steps");
+    assert!(used < LIMIT / 10, "{used} steps");
+    assert_eq!(bounded_by(used - 1, check).0, Err(TooComplex));
 }
 
 /// A roof opening 41 m wide and high beside the house: a spine with 124
@@ -376,8 +363,7 @@ fn comb(up: bool, shift: f64) -> Chimney {
 /// 80 combs across each other: two of them cross 61,504 times, which the
 /// clipper works through one by one, so counting their corners alone let
 /// the 3,160 pairs run for 45 s of a release build within a sixth of the
-/// bound. By the own core only: the port refuses an opening that is not
-/// convex before any check.
+/// bound.
 #[test]
 fn openings_that_cross_thousands_of_times_stop_at_the_bound() {
     let mut p = separate(1);
@@ -385,7 +371,7 @@ fn openings_that_cross_thousands_of_times_stop_at_the_bound() {
         .map(|i| comb(i % 2 == 0, f64::from(i) * 1e-4))
         .collect();
     p.check_limits().expect("inside every count limit");
-    let (r, used) = bounded_by(LIMIT, || generate_project_with(&p, Engine::Own).len());
+    let (r, used) = bounded_by(LIMIT, || generate_project(&p).len());
     assert_eq!((r, used), (Err(TooComplex), LIMIT));
 }
 
@@ -432,7 +418,7 @@ fn objects_on_one_spot(houses: usize, n: usize) -> Project {
 /// The building an overlap is told on is looked for once per object and
 /// counted by the walls it is looked for among. It was looked for once per
 /// overlapping pair and counted nothing: with 200 houses, 500 of each kind
-/// and 500 windows the port took 75 s of a release build within the bound.
+/// and 500 windows a calculation took 75 s of a release build within the bound.
 /// Every pair overlaps, so each object but the last is the first of one and
 /// asks all walls once: 199 houses of ten walls more are `99 x 1990` steps
 /// more, whatever else the check counts.
@@ -445,7 +431,7 @@ fn the_building_of_an_overlap_is_looked_for_once_per_object() {
             roof_openings: Vec::new(),
             ..p.clone()
         };
-        let geos = generate_project_with(&bare, Engine::Port);
+        let geos = generate_project(&bare);
         let check = || tectora_core::check::overlapping_objects(&p, &geos);
         let (found, used) = bounded_by(LIMIT, check);
         let found = found.expect("within the bound");
@@ -458,8 +444,8 @@ fn the_building_of_an_overlap_is_looked_for_once_per_object() {
     assert_eq!(steps(200) - steps(1), 99 * 1990);
 }
 
-/// The whole job, with its windows, by both cores: its 1,124,250 pairs are
-/// two thirds of the bound. The port finishes within it; the own core,
+/// The whole job, with its windows: its 1,124,250 pairs are two thirds of the
+/// bound. The check of them alone finishes within it; the whole calculation,
 /// which takes more steps before the checks, does not.
 #[test]
 fn objects_by_the_hundred_on_one_spot_are_held_to_the_bound() {
@@ -473,16 +459,24 @@ fn objects_by_the_hundred_on_one_spot_are_held_to_the_bound() {
         });
     }
     p.check_limits().expect("inside every count limit");
-    let run = |engine| bounded_by(LIMIT, || generate_project_with(&p, engine).len());
-    let (port, used) = run(Engine::Port);
+    let bare = Project {
+        chimneys: Vec::new(),
+        roof_openings: Vec::new(),
+        windows: Vec::new(),
+        ..p.clone()
+    };
+    let geos = generate_project(&bare);
+    let check = || tectora_core::check::overlapping_objects(&p, &geos).len();
+    let (found, used) = bounded_by(LIMIT, check);
     // Each of the pairs is one call on two rectangles (`check::clip`).
     let pairs = 1500 * 1499 / 2;
-    assert_eq!(port, Ok(200));
+    assert_eq!(found, Ok(1));
     assert!(
         (pairs * (64 + 8 * 10)..LIMIT).contains(&used),
         "{used} steps"
     );
-    assert_eq!(run(Engine::Own), (Err(TooComplex), LIMIT));
+    let run = || generate_project(&p).len();
+    assert_eq!(bounded_by(LIMIT, run), (Err(TooComplex), LIMIT));
 }
 
 #[test]
@@ -504,11 +498,11 @@ fn ordinary_jobs_stay_far_below_the_bound_on_the_own_core() {
         "gable", "hip", "half-hip", "pyramid", "shed", "l-shape", "t-shape", "u-shape",
     ] {
         let p = tectora_core::examples::find(name).expect(name).project();
-        let (r, used) = bounded_by(LIMIT, || generate_project_with(&p, Engine::Own));
+        let (r, used) = bounded_by(LIMIT, || generate_project(&p));
         let geos = r.unwrap_or_else(|_| panic!("{name}: too complex"));
         assert!(
-            geos.iter().all(|g| g.calculated_by == Engine::Own),
-            "{name}: not by the own core"
+            geos.iter().all(|g| g.error.is_none()),
+            "{name}: a building without a roof"
         );
         assert!(used < LIMIT / 250, "{name}: {used}");
     }
@@ -783,7 +777,7 @@ fn a_very_long_house_on_a_fine_grid_ends() {
     let edges = (walls.iter()).map(|&(x, y, pitch)| edge(long(x), long(y), pitch, 0.5));
     p.parts.push(RoofPart::new("T", edges.collect()));
     p.parts[0].edges[4].start.y += 3e-5;
-    let (geos, steps) = bounded_by(10_000_000, || generate_project_with(&p, Engine::Own));
+    let (geos, steps) = bounded_by(10_000_000, || generate_project(&p));
     let geos = geos.unwrap_or_else(|e| panic!("{e:?} after {steps} steps"));
     assert!(geos[0].error.is_some() || !geos[0].faces.is_empty());
 }
@@ -1040,7 +1034,7 @@ fn giant_windows_and_chimneys_over_all_dormers_stop_at_the_bound() {
         .collect();
     for (what, p) in [("windows", windows), ("both", both)] {
         assert_eq!(p.problems(), Vec::new(), "{what}");
-        let (r, used) = bounded_by(LIMIT, || generate_project_with(&p, Engine::Own));
+        let (r, used) = bounded_by(LIMIT, || generate_project(&p));
         assert_eq!(r, Err(TooComplex), "{what}: {used}");
     }
 }

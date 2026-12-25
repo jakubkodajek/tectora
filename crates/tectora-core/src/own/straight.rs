@@ -248,7 +248,7 @@ mod tests {
             let mut none = vec![RoofGeometry::default(); 2];
             found.say_doubts(&mut none);
             assert!(none.iter().all(|g| g.warnings.is_empty()));
-            let geos = crate::calc::generate_project_with(&job, crate::calc::Engine::Own);
+            let geos = crate::calc::generate_project(&job);
             for g in &geos {
                 let near = |w: &&RoofWarning| w.kind == WarningKind::WallsNearLine;
                 let w = g.warnings.iter().filter(near).find(|w| w.edges == [0]);

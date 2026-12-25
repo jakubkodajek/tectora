@@ -318,15 +318,3 @@ fn a_count_mismatch_says_which_count_it_is() {
     );
     cleanup(&s);
 }
-
-// The tests of this file once more with every calculation of their thread
-// by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
-by_the_own_core!(
-    get_check_shows_the_users_decision_and_the_findings_mark,
-    get_check_shows_a_confirmed_unsure_reading_and_its_mark,
-    get_check_lists_the_users_events_with_the_checkers,
-    a_count_mismatch_says_which_count_it_is,
-    ;
-    calculates_no_own_roof:
-    no_tool_answers_a_finding_confirms_a_value_or_allows_a_round,
-);

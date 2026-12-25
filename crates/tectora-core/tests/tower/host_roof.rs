@@ -352,35 +352,3 @@ fn a_tower_eave_a_little_under_the_roof_is_a_warning() {
         "{value}"
     );
 }
-
-/// The tests of this file not run by the own core, with why.
-const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
-    "every_test_runs_by_both_cores_or_says_why",
-    "the check of this list",
-)];
-
-// The tests of this file once more by Tectora's own core
-// (`support::by_engine`); see `by_the_own_core!`.
-crate::by_the_own_core!(
-    a_tower_in_a_building_without_a_roof_is_not_measured_from_the_ground,
-    a_turret_on_the_wall_line_of_a_failed_building_says_the_roof_failed,
-    a_tower_sunk_into_the_roof_is_a_warning_naming_it,
-    a_tower_eave_under_the_roof_around_it_is_a_warning,
-    r17_a_turret_under_the_overhang_of_a_failed_building_says_so,
-    p04_a_tower_whose_roof_starts_under_the_host_roof_is_flagged,
-    with_preset_tiers_r04_a_sunk_towers_warning_is_on_its_own_building_with_the_depth = super::with_preset_tiers::r04_a_sunk_towers_warning_is_on_its_own_building_with_the_depth,
-    a_ridge_under_the_shaft_above_the_towers_base_is_a_warning,
-    a_tower_eave_a_little_under_the_roof_is_a_warning,
-    ;
-    calculates_no_own_roof:
-    r18_a_shaft_over_a_corner_of_a_failed_building_says_so,
-);
-
-#[test]
-fn every_test_runs_by_both_cores_or_says_why() {
-    crate::support::every_test_runs_by_both_cores_or_says_why(
-        include_str!("host_roof.rs"),
-        by_the_own_core::RUN,
-        NOT_BY_THE_OWN_CORE,
-    );
-}

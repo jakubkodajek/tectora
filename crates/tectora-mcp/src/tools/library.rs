@@ -283,7 +283,7 @@ impl Server {
             } else {
                 tectora_core::edit::dormers::host_roof(&p)
             };
-            let geos = tectora_core::openings::generate_project(&p);
+            let geos = tectora_core::calc::generate_project(&p);
             (
                 host,
                 // Each object's distances from the eave and the sides

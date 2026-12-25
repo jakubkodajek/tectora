@@ -59,7 +59,7 @@ fn calculating<T>(f: impl FnOnce() -> T) -> Result<T, CommandError> {
     crate::work::calculate(f).map_err(CommandError::refusal)
 }
 
-/// The roofs of every part (`openings::generate_project`) with the guards
+/// The roofs of every part (`calc::generate_project`) with the guards
 /// of [`calc`], for a caller that formats them itself (the CLI).
 pub fn generate(project: &Project) -> Result<Vec<crate::result::RoofGeometry>, CommandError> {
     check_input(project)?;
@@ -1638,9 +1638,9 @@ mod tests {
 
     /// Roof calculations one call of `f` starts (review ARCH-006).
     fn runs(f: impl FnOnce()) -> u64 {
-        let before = crate::openings::core_runs();
+        let before = crate::calc::core_runs();
         f();
-        crate::openings::core_runs() - before
+        crate::calc::core_runs() - before
     }
 
     #[test]

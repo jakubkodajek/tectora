@@ -1,11 +1,9 @@
-//! Hostile jobs inside every limit that ran the port for seconds or asked
-//! it for gigabytes (INP-004, review of the port of 2026-12-18), by
-//! Tectora's own roof core: each ends in a roof or in an error named by
-//! rule (MODEL-015), well under the work bound, with no other engine called
-//! in. Its own test binary, so that a failed allocation, which aborts the
+//! Hostile jobs inside every limit that ran the port of DACAD's core for
+//! seconds or asked it for gigabytes (INP-004, review of 2026-12-18): each ends in a roof or in an error named by
+//! rule (MODEL-015), well under the work bound. Its own test binary, so that a failed allocation, which aborts the
 //! process, fails these tests only.
 
-use tectora_core::calc::{Engine, generate_project_with};
+use tectora_core::calc::generate_project;
 use tectora_core::geom::Point2;
 use tectora_core::model::{DEFAULT_MATERIAL, EdgeDef, Project, RoofPart};
 use tectora_core::own::OwnError;
@@ -15,13 +13,8 @@ use tectora_core::work::{LIMIT, bounded_by};
 /// The job's roofs by the own core and the steps they took.
 fn calculated(p: &Project) -> (Vec<RoofGeometry>, u64) {
     p.check_limits().expect("inside every limit");
-    let (r, used) = bounded_by(LIMIT, || generate_project_with(p, Engine::Own));
+    let (r, used) = bounded_by(LIMIT, || generate_project(p));
     let geos = r.unwrap_or_else(|_| panic!("{}: too complex", p.name));
-    assert!(
-        geos.iter().all(|g| g.calculated_by == Engine::Own),
-        "{}: another engine",
-        p.name
-    );
     (geos, used)
 }
 
@@ -133,7 +126,7 @@ fn a_comb_with_stepped_eaves_and_overhangs_past_every_wall_stops_at_the_bound() 
     p.parts = vec![part];
     p.check_limits().expect("inside every limit");
     let start = std::time::Instant::now();
-    let (r, used) = bounded_by(LIMIT / 10, || generate_project_with(&p, Engine::Own));
+    let (r, used) = bounded_by(LIMIT / 10, || generate_project(&p));
     let took = start.elapsed();
     assert!(r.is_err(), "it calculates within {used} steps");
     assert!(took < std::time::Duration::from_secs(20), "{took:?}");

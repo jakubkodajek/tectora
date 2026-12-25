@@ -1,14 +1,12 @@
-//! The choice of roof core in the calculation pipeline (ADR-0014 and
-//! `DEP-006`): `calc::generate_project_with(project, Engine)`. The own core
-//! is the engine that ships and gives the closed forms of plain roofs,
-//! and a building it refuses is named, not calculated by the port. The expected
-//! values are derived by hand in each test; nothing is taken from either
-//! core.
+//! Tectora's roof core in the calculation pipeline (`DEP-006`): it gives the
+//! closed forms of plain roofs through `calc::generate_project`, and a
+//! building it refuses is named and has no roof. The expected values are
+//! derived by hand in each test; nothing is taken from the core.
 
 mod support;
 
 use support::*;
-use tectora_core::calc::{DEFAULT_ENGINE, Engine, generate_project_with, wall_area_with};
+use tectora_core::calc::wall_area;
 use tectora_core::geom::Point2;
 use tectora_core::roof::{NotCoveredReason, RoofGeometry};
 use tectora_core::tower::Tower;
@@ -28,45 +26,6 @@ fn line(geos: &[RoofGeometry], code: &str) -> f64 {
         .sum()
 }
 
-/// Whether the serialized geometry names its core: only the own core's
-/// does, so every answer of the port stays as it was.
-fn names_its_core(g: &RoofGeometry) -> bool {
-    serde_json::to_value(g)
-        .unwrap()
-        .get("calculated_by")
-        .is_some()
-}
-
-/// The own core is the engine that ships (`DEP-006`), and
-/// `generate_project_with(p, Engine::Own)` is `generate_project(p)` on every
-/// built-in example: the same roofs, all of them saying the own core made
-/// them. The port, where it is asked for, does not name itself.
-#[test]
-fn the_own_core_is_the_default_and_the_port_does_not_name_itself() {
-    assert_eq!(DEFAULT_ENGINE, Engine::Own);
-    assert_eq!(Engine::default(), Engine::Port);
-    for ex in tectora_core::examples::EXAMPLES {
-        let p = ex.project();
-        let today = tectora_core::calc::generate_project(&p);
-        let own = generate_project_with(&p, Engine::Own);
-        assert_eq!(own, today, "{}", ex.id);
-        for g in &own {
-            assert_eq!(g.calculated_by, Engine::Own, "{}", ex.id);
-            assert!(names_its_core(g), "{}", ex.id);
-        }
-        for g in &generate_project_with(&p, Engine::Port) {
-            assert_eq!(g.calculated_by, Engine::Port, "{}", ex.id);
-            assert!(!names_its_core(g), "{}", ex.id);
-        }
-        assert_eq!(
-            tectora_core::calc::wall_area(&p),
-            wall_area_with(&p, Engine::Own),
-            "{}",
-            ex.id
-        );
-    }
-}
-
 /// The own core through the whole pipeline on plain roofs, every wall a
 /// 30° eave at 3 with overhang 0.5 unless said (one pitch and one eave
 /// height: the roof is the roof of the eave outline, MODEL-002, and its
@@ -78,8 +37,6 @@ fn the_own_core_is_the_default_and_the_port_does_not_name_itself() {
 /// - the L `(0,0) (10,0) (10,4) (4,4) (4,10) (0,10)`: outline
 ///   `11 · 5 + 5 · 6` = 85; eaves the outline's perimeter
 ///   `11 + 5 + 6 + 6 + 5 + 11` = 44.
-///
-/// Each roof says it was made by the own core, also in its JSON.
 #[test]
 fn the_own_engine_gives_the_closed_forms() {
     let c = cos(30.0);
@@ -118,11 +75,9 @@ fn the_own_engine_gives_the_closed_forms() {
         ("L", &l, 85.0, 44.0, None),
     ];
     for (name, p, plan, eaves, ridge) in cases {
-        let geos = generate_project_with(p, Engine::Own);
+        let geos = generate_project(p);
         assert_eq!(geos.len(), 1, "{name}");
         assert!(geos[0].error.is_none(), "{name}: {:?}", geos[0].error);
-        assert_eq!(geos[0].calculated_by, Engine::Own, "{name}");
-        assert!(names_its_core(&geos[0]), "{name}");
         assert!(
             (area(&geos) - plan / c).abs() <= TOL * plan,
             "{name}: area {} against {}",
@@ -142,13 +97,12 @@ fn the_own_engine_gives_the_closed_forms() {
 /// A job the own core refuses (the inputs of `own_cases.rs`'s
 /// `the_own_core_refuses_what_the_model_does_not_cover` and
 /// `a_gable_leaning_from_its_eave_line_beside_another_building_is_refused`)
-/// is not given to the port (`DEP-006`): the building with the leaning
-/// gable has the own error and no roof while the port gives both buildings
-/// one, a wall of no length that does not say which way it runs is input
-/// the pipeline takes out for either core, and no building is no roof. The
+/// has no roof (`DEP-006`): the building with the leaning gable has the
+/// core's error, a wall of no length that does not say which way it runs is
+/// input the pipeline takes out, and no building is no roof. The
 /// kept house is 6 by 6 at 30 degrees, `36 / cos 30`.
 #[test]
-fn a_job_the_own_core_refuses_is_named_and_not_given_to_the_port() {
+fn a_job_the_own_core_refuses_is_named_and_has_no_roof() {
     let hip = uniform(
         &[(0.0, 0.0), (10.0, 0.0), (10.0, 6.0), (0.0, 6.0)],
         30.0,
@@ -187,14 +141,10 @@ fn a_job_the_own_core_refuses_is_named_and_not_given_to_the_port() {
         ("empty", &empty),
     ] {
         assert!(own::generate_project(p).is_err(), "{name}: not refused");
-        let by_own = generate_project_with(p, Engine::Own);
-        let by_port = generate_project_with(p, Engine::Port);
+        let by_own = generate_project(p);
         assert_eq!(by_own.len(), p.parts.len(), "{name}");
-        assert!(by_port.iter().all(|g| g.error.is_none()), "{name}");
         if name == "leaning" {
-            assert!(wall_area_with(p, Engine::Port).is_some());
-            assert_eq!(wall_area_with(p, Engine::Own), None);
-            assert!(by_own.iter().all(|g| g.calculated_by == Engine::Own));
+            assert_eq!(wall_area(p), None);
             let e = by_own[0].error.as_ref().expect("the leaning building");
             assert_eq!(e.reason, Some(NotCoveredReason::Lean));
             assert_eq!((&e.parts, &e.edges), (&vec![0], &vec![1]));
@@ -202,7 +152,7 @@ fn a_job_the_own_core_refuses_is_named_and_not_given_to_the_port() {
             let kept = area(&by_own[1..]);
             assert!((kept - 36.0 / cos(30.0)).abs() <= TOL * 100.0, "{kept}");
         } else {
-            assert_eq!(by_own, by_port, "{name}");
+            assert!(by_own.iter().all(|g| g.error.is_none()), "{name}");
             assert!(area(&by_own) == 0.0, "{name}");
         }
     }
@@ -226,8 +176,7 @@ fn a_tower_shaft_is_cut_once_through_the_pipeline() {
         .push(Tower::pyramid(Point2::new(4.5, 1.5), 1.0, 8.0, 2.0));
     assert!(p.towers[0].problems().is_empty());
     let s = 2f64.sqrt();
-    let geos = generate_project_with(&p, Engine::Own);
-    assert_eq!(geos[0].calculated_by, Engine::Own);
+    let geos = generate_project(&p);
     assert!(
         (area(&geos) - 59.0 * s).abs() <= 1e-6,
         "area {}",
@@ -261,16 +210,16 @@ fn the_wall_area_of_an_own_roof_is_measured_under_it() {
             (G, 3.0, 0.5),
         ],
     );
-    let got = wall_area_with(&p, Engine::Own).expect("a wall area");
+    let got = wall_area(&p).expect("a wall area");
     assert!((got - 130.0).abs() <= 1e-6, "wall area {got}");
 }
 
-/// Bad and odd input never panics by either engine and always gives one
+/// Bad and odd input never panics and always gives one
 /// geometry per building: an outline of two walls, coordinates at the
 /// largest size the model takes, a building given twice, a clockwise
 /// part, a part with no walls beside a good one.
 #[test]
-fn no_input_panics_by_either_engine() {
+fn no_input_panics() {
     let house = || {
         uniform(
             &[(0.0, 0.0), (10.0, 0.0), (10.0, 6.0), (0.0, 6.0)],
@@ -302,11 +251,9 @@ fn no_input_panics_by_either_engine() {
         ("clockwise", &clockwise),
         ("with an empty part", &with_empty),
     ] {
-        for engine in [Engine::Port, Engine::Own] {
-            let geos = generate_project_with(p, engine);
-            assert_eq!(geos.len(), p.parts.len(), "{name} {engine:?}");
-            let _ = wall_area_with(p, engine);
-        }
+        let geos = generate_project(p);
+        assert_eq!(geos.len(), p.parts.len(), "{name}");
+        let _ = wall_area(p);
     }
 }
 
@@ -315,8 +262,7 @@ fn no_input_panics_by_either_engine() {
 /// walls the notice names come back in the user's numbering. The L of
 /// `own_cases.rs`'s `a_wall_taken_without_its_overhang_is_named` listed
 /// the other way round from `(0,0)` has the high wall from `(4,4)` to
-/// `(10,4)` as edge 3 (derived there by hand); by the port the notice is
-/// never given.
+/// `(10,4)` as edge 3 (derived there by hand).
 #[test]
 fn the_overhang_left_out_is_named_in_the_users_numbering() {
     use tectora_core::check::WarningKind;
@@ -330,16 +276,13 @@ fn the_overhang_left_out_is_named_in_the_users_numbering() {
     ];
     let mut p = uniform(&pts, 30.0, 3.0, 0.5);
     p.parts[0].edges[3].eave_height = 6.5;
-    let named = |engine| -> Vec<Vec<usize>> {
-        generate_project_with(&p, engine)[0]
-            .warnings
-            .iter()
-            .filter(|w| w.kind == WarningKind::OverhangLeftOut)
-            .map(|w| w.edges.clone())
-            .collect()
-    };
-    assert_eq!(named(Engine::Own), vec![vec![3]]);
-    assert!(named(Engine::Port).is_empty());
+    let named: Vec<Vec<usize>> = generate_project(&p)[0]
+        .warnings
+        .iter()
+        .filter(|w| w.kind == WarningKind::OverhangLeftOut)
+        .map(|w| w.edges.clone())
+        .collect();
+    assert_eq!(named, vec![vec![3]]);
 }
 
 /// The plausibility checks (`GEO-010`) on roofs of the own core with
@@ -351,7 +294,7 @@ fn the_overhang_left_out_is_named_in_the_users_numbering() {
 /// area 1.7 % off its outline), the same hip with a chimney and a roof
 /// window, and the gable house of `own_cases.rs`'s
 /// `a_dormer_leaves_its_footprint_on_its_host` with its dormer: no
-/// warning on any of them, by either engine.
+/// warning on any of them.
 #[test]
 fn an_own_roof_with_objects_carries_no_warning() {
     use tectora_core::model::{Chimney, RoofWindow};
@@ -405,15 +348,11 @@ fn an_own_roof_with_objects_carries_no_warning() {
         ("objects", &objects),
         ("dormer", &dormer),
     ] {
-        for engine in [Engine::Port, Engine::Own] {
-            let geos = generate_project_with(p, engine);
-            assert_eq!(geos[0].calculated_by, engine, "{name}");
-            let kinds: Vec<_> = geos
-                .iter()
-                .flat_map(|g| &g.warnings)
-                .map(|w| (w.kind, w.value))
-                .collect();
-            assert!(kinds.is_empty(), "{name} {engine:?}: {kinds:?}");
-        }
+        let kinds: Vec<_> = generate_project(p)
+            .iter()
+            .flat_map(|g| &g.warnings)
+            .map(|w| (w.kind, w.value))
+            .collect();
+        assert!(kinds.is_empty(), "{name}: {kinds:?}");
     }
 }

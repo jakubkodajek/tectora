@@ -125,7 +125,7 @@ pub fn carry(
     if !has_objects(before) {
         return Vec::new();
     }
-    let places = Places::new(before, crate::calc::current_engine());
+    let places = Places::new(before);
     let mut out: Vec<ItemRef> = Vec::new();
     for &(from, to) in dormers {
         let (Some(old), Some(new)) = (before.dormers.get(from), after.dormers.get(to)) else {

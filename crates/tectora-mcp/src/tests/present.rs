@@ -240,20 +240,3 @@ fn a_dormer_above_the_roof_is_told_by_its_dormer_under_the_own_core() {
     let text = port["message"].as_str().unwrap();
     assert!(text.contains("too large"), "{text}");
 }
-
-// The tests of this file once more with every calculation of their thread
-// by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
-by_the_own_core!(
-    ;
-    calculates_no_own_roof:
-    a_total_a_hair_below_zero_is_zero_not_minus_zero,
-    a_wall_left_without_its_overhang_is_told_as_a_notice,
-    a_wall_missing_under_another_roof_is_told_as_area_that_is_missing,
-    walls_near_one_line_are_told_with_their_gap,
-    eaves_near_one_height_are_told_with_their_difference,
-    a_dormer_beside_its_building_is_told_as_a_width,
-    a_dormer_end_above_the_roof_is_told_by_its_dormer,
-    a_dormer_without_roof_is_told_by_its_dormer,
-    objects_on_each_other_are_told_with_what_is_deducted,
-    a_dormer_above_the_roof_is_told_by_its_dormer_under_the_own_core,
-);

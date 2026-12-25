@@ -617,7 +617,7 @@ pub(crate) fn export_ready(project: &Project) -> Result<(), String> {
 /// left a building out, so an AI learns at once that its change broke a
 /// roof instead of reading "Saved" (review ERR-003). Empty when all is well.
 pub(crate) fn roof_trouble(project: &Project) -> Option<Value> {
-    roof_trouble_of(&tectora_core::openings::generate_project(project), project)
+    roof_trouble_of(&tectora_core::calc::generate_project(project), project)
 }
 
 /// [`roof_trouble`] of roofs already calculated.

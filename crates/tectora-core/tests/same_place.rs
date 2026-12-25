@@ -6,7 +6,7 @@
 //! where one metre up the slope is cos 40 in plan, so every plan here is a
 //! rectangle written down by hand.
 
-use tectora_core::calc::{Engine, current_engine, generate_project_with};
+use tectora_core::calc::generate_project;
 use tectora_core::check::{OVERCUT_TOL, WarningKind};
 use tectora_core::commands::{self, RestoredObjects};
 use tectora_core::edit::carry::carry;
@@ -112,26 +112,21 @@ fn on_each_other(before: Option<&Project>, after: &Project) -> bool {
     refusal(before, after).is_some_and(|e| e.starts_with("objects_overlap:"))
 }
 
-/// The two objects both engines name in the warning of the roof of `p`, which
+/// The two objects named in the warning of the roof of `p`, which
 /// they give all the same; `None` without a warning.
 fn calculation_warns(p: &Project) -> Option<Vec<ItemRef>> {
-    let of = |engine| {
-        let geos = generate_project_with(p, engine);
-        assert_eq!(geos.len(), p.parts.len());
-        assert!(
-            geos.iter()
-                .all(|g| g.error.is_none() && !g.faces.is_empty())
-        );
-        let mut said = (geos.iter().flat_map(|g| &g.warnings))
-            .filter(|w| w.kind == WarningKind::ObjectsOverlap);
-        let w = said.next()?;
-        assert!(said.next().is_none());
-        assert_eq!(w.objects.len(), 2, "{w:?}");
-        Some(w.objects.clone())
-    };
-    let port = of(Engine::Port);
-    assert_eq!(port, of(Engine::Own));
-    port
+    let geos = generate_project(p);
+    assert_eq!(geos.len(), p.parts.len());
+    assert!(
+        geos.iter()
+            .all(|g| g.error.is_none() && !g.faces.is_empty())
+    );
+    let mut said =
+        (geos.iter().flat_map(|g| &g.warnings)).filter(|w| w.kind == WarningKind::ObjectsOverlap);
+    let w = said.next()?;
+    assert!(said.next().is_none());
+    assert_eq!(w.objects.len(), 2, "{w:?}");
+    Some(w.objects.clone())
 }
 
 #[test]
@@ -412,9 +407,9 @@ fn a_saved_job_with_an_overlap_is_calculated_with_a_warning_naming_both() {
             .get("warnings")
             .is_none_or(|w| w == &serde_json::json!([]))
     );
-    // Two roofs of 12 x 8 m less a square metre each, on the slope: the
-    // standard calculation deducts both in full.
-    let area: f64 = (generate_project_with(&opened, Engine::Port).iter())
+    // Two roofs of 12 x 8 m less a square metre for the chimney and one for
+    // the window, on the slope: both are deducted in full (MODEL-019).
+    let area: f64 = (generate_project(&opened).iter())
         .flat_map(|g| &g.faces)
         .map(|f| f.area)
         .sum();
@@ -436,7 +431,7 @@ fn the_warning_counts_the_pairs_and_names_the_first() {
     for x in [4.0, 4.2, 4.4] {
         put(&mut p, ItemKind::Chimney, x, 1.0);
     }
-    let geos = generate_project_with(&p, Engine::Port);
+    let geos = generate_project(&p);
     let w = &geos[0].warnings[0];
     assert_eq!((w.kind, w.value), (WarningKind::ObjectsOverlap, 3.0));
     let kind = ItemKind::Chimney;
@@ -690,7 +685,7 @@ fn strewn(seed: u64) -> Project {
 fn strewn_jobs() -> impl Iterator<Item = (u64, Project, Vec<RoofGeometry>)> {
     (1..=800).filter_map(|seed| {
         let p = strewn(seed);
-        let geos = generate_project_with(&p, current_engine());
+        let geos = generate_project(&p);
         let fine = p.problems().is_empty() && geos.iter().all(|g| g.error.is_none());
         fine.then_some((seed, p, geos))
     })
@@ -731,7 +726,7 @@ fn a_job_with_dormers_in_each_other_is_warned_when_it_would_be_refused() {
             d.edges.iter_mut().for_each(|e| e.start.x += dx);
             d.end.x += dx;
         }
-        let geos = generate_project_with(&p, current_engine());
+        let geos = generate_project(&p);
         if !p.problems().is_empty() || geos.iter().any(|g| g.error.is_some()) {
             continue;
         }
@@ -798,7 +793,7 @@ fn no_window_is_deducted_twice_without_a_warning() {
         for e in to_its_walls.dormers.iter_mut().flat_map(|d| &mut d.edges) {
             e.overhang = 0.0;
         }
-        let places = generate_project_with(&to_its_walls, current_engine());
+        let places = generate_project(&to_its_walls);
         for w in &p.windows {
             let plan = window_outline(&geos, w);
             // A strip of 5 mm round it is the rounding of a drawing.
@@ -825,7 +820,7 @@ fn windows_take(geos: &[RoofGeometry]) -> (f64, f64) {
         .fold((0.0, 0.0), |(a, b), o| (a + o.area, b + o.plan_area))
 }
 
-/// MODEL-019: the own core deducts a window where the editor draws it and the
+/// MODEL-019: the core deducts a window where the editor draws it and the
 /// overlap rule judges it: of every window that may stand where it does and
 /// lies on a dormer, or within one face of the house, the plan taken off the
 /// roof is the plan drawn, and the roof taken off its `width x height`. The
@@ -833,8 +828,7 @@ fn windows_take(geos: &[RoofGeometry]) -> (f64, f64) {
 /// One that reaches over a line or an edge of the house's own roof is taken off
 /// the face it lies on only, as far as it lies on it (`GEO-005`). What a face
 /// is short of stays on it and is told. No window, accepted or stored, takes
-/// more than its size. By the own
-/// core whichever the other tests run by, so not in the list for the port.
+/// more than its size.
 #[test]
 fn an_accepted_window_is_deducted_as_it_is_drawn() {
     const CLOSE: f64 = 1e-6;
@@ -853,11 +847,11 @@ fn an_accepted_window_is_deducted_as_it_is_drawn() {
         }
         let mut bare = job.clone();
         bare.windows.clear();
-        let bare_geos = generate_project_with(&bare, Engine::Own);
+        let bare_geos = generate_project(&bare);
         for w in windows {
             let mut p = bare.clone();
             p.windows.push(w.clone());
-            let geos = generate_project_with(&p, Engine::Own);
+            let geos = generate_project(&p);
             // Accepted or stored, it takes no more than its size, once, and no
             // more off a face than the face has (GEO-005).
             let (area, plan) = windows_take(&geos);
@@ -943,16 +937,15 @@ fn a_turned_dormer_keeps_a_window_that_stays_on_its_roof() {
             let turn = PlanMap::Rotate { centre, deg };
             transform_items(&mut q, &[item(ItemKind::Dormer, 0)], turn, 0).unwrap();
             carry(&p, &mut q, &[(0, 0)], &[]);
-            let geos = generate_project_with(&q, current_engine());
+            let geos = generate_project(&q);
             let drawn = window_outline(&geos, &q.windows[0]);
             let off = 0.09 - on_dormer_faces(&geos, &drawn);
             let why = refusal(Some(&p), &q);
-            if !geos[0].faces.iter().any(|f| f.edge == usize::MAX) {
-                // The port leaves some turned dormers out.
-                assert_eq!(current_engine(), Engine::Port, "{y} {deg}");
-                continue;
-            }
-            // To the port's float32 corners.
+            assert!(
+                geos[0].faces.iter().any(|f| f.edge == usize::MAX),
+                "{y} {deg}: the dormer is left out"
+            );
+            // To the rounding of the clipping.
             assert_eq!(why.is_some(), off > 1e-5, "{y} {deg}: {off} {why:?}");
             if why.is_some() {
                 refused.push((y, deg));
@@ -1185,15 +1178,13 @@ fn every_dormer_is_asked_for_the_warning() {
         p.chimneys = (0..6)
             .map(|k| if k < harmless { under(k) } else { over(k) })
             .collect();
-        for engine in [Engine::Port, Engine::Own] {
-            let geos = generate_project_with(&p, engine);
-            let said: Vec<_> = (geos[0].warnings.iter())
-                .filter(|w| w.kind == WarningKind::ObjectsOverlap)
-                .map(|w| (w.value as usize, w.objects[0].index, w.objects[1].index))
-                .collect();
-            let want = [(6 - harmless, harmless, harmless)];
-            assert_eq!(said, want[..usize::from(harmless < 6)], "{engine:?}");
-        }
+        let geos = generate_project(&p);
+        let said: Vec<_> = (geos[0].warnings.iter())
+            .filter(|w| w.kind == WarningKind::ObjectsOverlap)
+            .map(|w| (w.value as usize, w.objects[0].index, w.objects[1].index))
+            .collect();
+        let want = [(6 - harmless, harmless, harmless)];
+        assert_eq!(said, want[..usize::from(harmless < 6)]);
         assert_eq!(on_each_other(None, &p), harmless < 6);
     }
 }
@@ -1293,12 +1284,11 @@ fn a_dormer_takes_the_objects_on_its_own_roof_along() {
         transform_items(&mut q, &[item(ItemKind::Dormer, 0)], map, 0).unwrap();
         assert_eq!(carry(&p, &mut q, &[(0, 0)], &[]), ON_THE_DORMER, "{map:?}");
         let under_the_house = matches!(map, PlanMap::Move { dy: 0.5, .. });
-        let off = under_the_house && current_engine() == Engine::Own;
         let why = "objects_overlap: chimney 1 would lie on dormer 0 (0.114 m²); \
                    delete or move one of them first";
         assert_eq!(
             refusal(Some(&p), &q).as_deref(),
-            off.then_some(why),
+            under_the_house.then_some(why),
             "{map:?}"
         );
         assert_eq!(q.chimneys[0], p.chimneys[0]);
@@ -1357,9 +1347,7 @@ fn many_small_turns_of_a_dormer_leave_its_objects_in_their_place() {
         p
     };
     let was = on_it(&start);
-    // Not 100 times 0.1 degrees: after 86 the port calculates no roof for the
-    // dormer (`DormerNotCalculated`), and then nothing lies on it.
-    for (times, deg) in [(1, 10.0), (50, 0.2), (80, 0.1)] {
+    for (times, deg) in [(1, 10.0), (50, 0.2), (100, 0.1)] {
         for (a, b) in was.iter().zip(on_it(&turned(times, deg))) {
             let off = (a[0] - b[0]).hypot(a[1] - b[1]);
             assert!(off < 1e-3, "{times} x {deg}: {a:?} {b:?}");
@@ -1642,206 +1630,27 @@ fn row_of_dormers(n: usize) -> Project {
 fn many_dormers_with_their_own_chimneys_get_their_roof() {
     use tectora_core::check::overlapping_objects;
     use tectora_core::work::{LIMIT, bounded_by};
-    for engine in [Engine::Port, Engine::Own] {
-        let cost = |n| {
-            let p = row_of_dormers(n);
-            let (geos, _) = bounded_by(LIMIT, || generate_project_with(&p, engine));
-            let geos = geos.unwrap_or_else(|e| panic!("{engine:?} {n}: {e:?}"));
-            assert!(geos[0].error.is_none() && !geos[0].faces.is_empty());
-            let warnings = &geos[0].warnings;
-            assert!(
-                !warnings
-                    .iter()
-                    .any(|w| w.kind == WarningKind::ObjectsOverlap)
-            );
-            let (told, steps) = bounded_by(LIMIT, || overlapping_objects(&p, &geos));
-            assert_eq!(told, Ok(Vec::new()));
-            steps
-        };
-        let (few, many) = (cost(100), cost(300));
-        println!("{engine:?}: {few} for 100, {many} for 300");
-        // The clipping grows with the objects. What grows with their pairs
-        // are comparisons of two boxes, one step each.
-        let (each_few, each_many) = (few / 100, many / 300);
-        let by_pair = each_many.saturating_sub(each_few) / 200;
-        assert!(by_pair < 10, "{engine:?}: {few} for 100, {many} for 300");
-        assert!(many < LIMIT / 100, "{engine:?}: {many}");
-    }
-}
-
-/// Every test of this file once more by the port, but for the one that says it
-/// is of the own core.
-#[test]
-fn every_one_by_the_port() {
-    support::every_one_by_the_port(&[
-        (
-            "every_two_kinds_are_refused_in_either_order",
-            every_two_kinds_are_refused_in_either_order,
-        ),
-        (
-            "objects_that_touch_or_overlap_by_4_mm_pass_and_by_6_mm_do_not",
-            objects_that_touch_or_overlap_by_4_mm_pass_and_by_6_mm_do_not,
-        ),
-        (
-            "a_strip_round_a_corner_is_as_wide_as_it_is_not_as_long",
-            a_strip_round_a_corner_is_as_wide_as_it_is_not_as_long,
-        ),
-        (
-            "an_overlap_the_job_has_may_shrink_and_not_grow",
-            an_overlap_the_job_has_may_shrink_and_not_grow,
-        ),
-        (
-            "a_building_moves_with_its_overlap_and_is_not_copied_with_it",
-            a_building_moves_with_its_overlap_and_is_not_copied_with_it,
-        ),
-        (
-            "a_flatter_wall_that_pushes_one_window_into_another_is_refused",
-            a_flatter_wall_that_pushes_one_window_into_another_is_refused,
-        ),
-        (
-            "undo_back_to_an_overlap_is_not_refused",
-            undo_back_to_an_overlap_is_not_refused,
-        ),
-        (
-            "undo_of_a_building_edit_with_a_stored_overlap_is_not_refused",
-            undo_of_a_building_edit_with_a_stored_overlap_is_not_refused,
-        ),
-        (
-            "a_saved_job_with_an_overlap_is_calculated_with_a_warning_naming_both",
-            a_saved_job_with_an_overlap_is_calculated_with_a_warning_naming_both,
-        ),
-        (
-            "the_warning_counts_the_pairs_and_names_the_first",
-            the_warning_counts_the_pairs_and_names_the_first,
-        ),
-        (
-            "the_editor_is_told_both_objects",
-            the_editor_is_told_both_objects,
-        ),
-        (
-            "a_tower_set_into_another_is_refused_before_it_is_stored",
-            a_tower_set_into_another_is_refused_before_it_is_stored,
-        ),
-        (
-            "an_object_of_the_host_roof_may_not_reach_into_a_dormer",
-            an_object_of_the_host_roof_may_not_reach_into_a_dormer,
-        ),
-        (
-            "an_object_on_the_dormers_own_roof_is_no_overlap",
-            an_object_on_the_dormers_own_roof_is_no_overlap,
-        ),
-        (
-            "a_job_with_a_tower_in_a_dormer_is_warned",
-            a_job_with_a_tower_in_a_dormer_is_warned,
-        ),
-        (
-            "a_dormer_below_the_roof_takes_no_place",
-            a_dormer_below_the_roof_takes_no_place,
-        ),
-        (
-            "a_job_is_warned_exactly_when_it_would_be_refused",
-            a_job_is_warned_exactly_when_it_would_be_refused,
-        ),
-        (
-            "a_job_with_dormers_in_each_other_is_warned_when_it_would_be_refused",
-            a_job_with_dormers_in_each_other_is_warned_when_it_would_be_refused,
-        ),
-        (
-            "no_window_is_deducted_twice_without_a_warning",
-            no_window_is_deducted_twice_without_a_warning,
-        ),
-        (
-            "a_turned_dormer_keeps_a_window_that_stays_on_its_roof",
-            a_turned_dormer_keeps_a_window_that_stays_on_its_roof,
-        ),
-        (
-            "two_dormers_in_one_place_are_left_as_they_were",
-            two_dormers_in_one_place_are_left_as_they_were,
-        ),
-        (
-            "objects_without_a_plan_claim_no_place",
-            objects_without_a_plan_claim_no_place,
-        ),
-        (
-            "hundreds_of_objects_are_judged_in_few_steps",
-            hundreds_of_objects_are_judged_in_few_steps,
-        ),
-        (
-            "a_stored_overlap_keeps_the_roof_edits_are_measured_on",
-            a_stored_overlap_keeps_the_roof_edits_are_measured_on,
-        ),
-        (
-            "a_new_dormer_is_judged_alone_in_a_job_with_another_overlap",
-            a_new_dormer_is_judged_alone_in_a_job_with_another_overlap,
-        ),
-        (
-            "towers_are_judged_as_they_are_drawn",
-            towers_are_judged_as_they_are_drawn,
-        ),
-        (
-            "how_deep_two_objects_overlap_does_not_depend_on_the_direction",
-            how_deep_two_objects_overlap_does_not_depend_on_the_direction,
-        ),
-        (
-            "a_building_turns_with_its_allowed_overlap_by_any_angle",
-            a_building_turns_with_its_allowed_overlap_by_any_angle,
-        ),
-        (
-            "every_dormer_is_asked_for_the_warning",
-            every_dormer_is_asked_for_the_warning,
-        ),
-        (
-            "undo_puts_nothing_on_what_came_since",
-            undo_puts_nothing_on_what_came_since,
-        ),
-        (
-            "a_dormer_takes_the_objects_on_its_own_roof_along",
-            a_dormer_takes_the_objects_on_its_own_roof_along,
-        ),
-        (
-            "what_a_turned_dormer_carries_is_turned_by_the_same_angle",
-            what_a_turned_dormer_carries_is_turned_by_the_same_angle,
-        ),
-        (
-            "many_small_turns_of_a_dormer_leave_its_objects_in_their_place",
-            many_small_turns_of_a_dormer_leave_its_objects_in_their_place,
-        ),
-        (
-            "a_copied_dormer_has_its_own_objects",
-            a_copied_dormer_has_its_own_objects,
-        ),
-        (
-            "a_carried_chimney_keeps_its_height_above_the_dormer",
-            a_carried_chimney_keeps_its_height_above_the_dormer,
-        ),
-        (
-            "a_dormer_carries_nothing_twice_nor_without_a_move",
-            a_dormer_carries_nothing_twice_nor_without_a_move,
-        ),
-        (
-            "a_dormer_placed_by_its_distances_takes_its_objects_along",
-            a_dormer_placed_by_its_distances_takes_its_objects_along,
-        ),
-        (
-            "the_carry_command_answers_with_the_job_and_the_items",
-            the_carry_command_answers_with_the_job_and_the_items,
-        ),
-        (
-            "a_dormer_edit_is_judged_with_what_it_carries",
-            a_dormer_edit_is_judged_with_what_it_carries,
-        ),
-        (
-            "small_edits_do_not_push_two_objects_into_each_other",
-            small_edits_do_not_push_two_objects_into_each_other,
-        ),
-        ("a_stored_pair_goes_no_deeper", a_stored_pair_goes_no_deeper),
-        (
-            "a_building_edited_many_times_keeps_its_pairs",
-            a_building_edited_many_times_keeps_its_pairs,
-        ),
-        (
-            "many_dormers_with_their_own_chimneys_get_their_roof",
-            many_dormers_with_their_own_chimneys_get_their_roof,
-        ),
-    ]);
+    let cost = |n| {
+        let p = row_of_dormers(n);
+        let (geos, _) = bounded_by(LIMIT, || generate_project(&p));
+        let geos = geos.unwrap_or_else(|e| panic!("{n}: {e:?}"));
+        assert!(geos[0].error.is_none() && !geos[0].faces.is_empty());
+        let warnings = &geos[0].warnings;
+        assert!(
+            !warnings
+                .iter()
+                .any(|w| w.kind == WarningKind::ObjectsOverlap)
+        );
+        let (told, steps) = bounded_by(LIMIT, || overlapping_objects(&p, &geos));
+        assert_eq!(told, Ok(Vec::new()));
+        steps
+    };
+    let (few, many) = (cost(100), cost(300));
+    println!("{few} for 100, {many} for 300");
+    // The clipping grows with the objects. What grows with their pairs
+    // are comparisons of two boxes, one step each.
+    let (each_few, each_many) = (few / 100, many / 300);
+    let by_pair = each_many.saturating_sub(each_few) / 200;
+    assert!(by_pair < 10, "{few} for 100, {many} for 300");
+    assert!(many < LIMIT / 100, "{many}");
 }

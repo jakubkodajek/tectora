@@ -377,12 +377,10 @@ impl Store {
         // A roof that panicked has no figures at all (ERRU-005); one over
         // the work bound stops there instead of keeping a core busy for as
         // long as the app runs (ARCH-102).
-        let figures_of = crate::calc::on_the_engine_of_this_thread(move || {
-            match crate::work::calculate(|| card_figures(&project)) {
-                Ok(f) => (f, false),
-                Err(r) => refused_card(&project, &r),
-            }
-        });
+        let figures_of = move || match crate::work::calculate(|| card_figures(&project)) {
+            Ok(f) => (f, false),
+            Err(r) => refused_card(&project, &r),
+        };
         let started = std::thread::Builder::new()
             .name(format!("summary {id}"))
             .spawn(move || {

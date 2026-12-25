@@ -3,9 +3,9 @@
 //! walls it was calculated for and refuses it for walls with a corner moved
 //! 5 cm, so a straightening that moved more than rounding would not pass.
 
+use tectora_core::calc::generate_project;
 use tectora_core::check::{Fit, sound};
 use tectora_core::geom::Point2;
-use tectora_core::openings::generate_project;
 use tectora_core::{Project, RoofPart};
 
 mod support;
@@ -55,23 +55,4 @@ fn sound_refuses_a_roof_for_walls_with_a_corner_moved_5_cm() {
             "corner {corner} moved 5 cm"
         );
     }
-}
-
-/// Tests not run by the own core, each with its reason.
-const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
-    "every_test_runs_by_both_cores_or_says_why",
-    "the check of this list",
-)];
-
-// The tests of this file once more by Tectora's own core
-// (`support::by_engine`); see `by_the_own_core!`.
-by_the_own_core!(sound_refuses_a_roof_for_walls_with_a_corner_moved_5_cm,);
-
-#[test]
-fn every_test_runs_by_both_cores_or_says_why() {
-    support::every_test_runs_by_both_cores_or_says_why(
-        include_str!("straighten_cases.rs"),
-        by_the_own_core::RUN,
-        NOT_BY_THE_OWN_CORE,
-    );
 }

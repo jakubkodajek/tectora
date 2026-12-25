@@ -5,7 +5,6 @@
 
 use tectora_roof::RoofError;
 
-use crate::calc::Engine;
 use crate::check::{RoofWarning, WarningKind};
 use crate::geom::Point2;
 use crate::model::{Dormer, Project};
@@ -36,9 +35,6 @@ pub(crate) fn generate_or_say_why(project: &Project) -> Vec<RoofGeometry> {
         Ok(geos) if geos.len() == project.parts.len() => geos,
         _ => Job::of(&whole).without_refused(),
     };
-    for g in &mut geos {
-        g.calculated_by = Engine::Own;
-    }
     say(&mut geos, notices);
     geos
 }

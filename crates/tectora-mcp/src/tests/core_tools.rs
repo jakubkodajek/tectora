@@ -9,7 +9,7 @@ use tectora_core::{Chimney, Project, RoofPart, RoofWindow};
 
 use crate::present::{coded, replaced_note};
 use crate::protocol::client_actor;
-use crate::tests::{SETTINGS_FILE, by_the_own_core_now};
+use crate::tests::SETTINGS_FILE;
 use crate::tools::tools;
 use crate::{GUIDE, Server, calc_error, warning};
 
@@ -725,23 +725,6 @@ fn line_details_filter_count_and_name_buildings_without_a_roof() {
         .call_tool("line_details", &json!({ "id": id }))
         .unwrap_err();
     assert!(e.contains("not calculated"), "{e}");
-    if by_the_own_core_now() {
-        return;
-    }
-    let mut bad = p.clone();
-    bad.parts.truncate(1);
-    bad.chimneys[0].corners = vec![
-        Point2::new(5.0, 1.0),
-        Point2::new(7.0, 1.0),
-        Point2::new(6.0, 1.5),
-        Point2::new(7.0, 2.0),
-        Point2::new(5.0, 2.0),
-    ];
-    let id = s.store.save(None, &bad).unwrap();
-    let e = s
-        .call_tool("line_details", &json!({ "id": id }))
-        .unwrap_err();
-    assert!(e.contains("not calculated"), "{e}");
 }
 
 #[test]
@@ -761,27 +744,6 @@ fn calc_reports_roofs_that_look_wrong() {
     let id = s.store.save(None, &apart).unwrap();
     let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
     assert!(r["parts"][0].get("warnings").is_none(), "{r}");
-    if by_the_own_core_now() {
-        return;
-    }
-
-    // The port's hips outside the outline, which no own roof has.
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/fixtures/check/C1_hips_outside.json");
-    let p: Project = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-    let id = s.store.save(None, &p).unwrap();
-    let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
-    let w = r["parts"][0]["warnings"].as_array().unwrap();
-    assert_eq!(w[0]["kind"], "outside_outline");
-    assert!(w[0]["message"].as_str().unwrap().contains("3.69 m"));
-
-    let mut ok = p.clone();
-    for e in &mut ok.parts[0].edges {
-        e.overhang = 0.0;
-    }
-    let id = s.store.save(None, &ok).unwrap();
-    let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
-    assert!(r["parts"][0].get("warnings").is_none(), "{r}");
 }
 
 /// Audit 2026-11-21 HUNT-106: a write answers with the roof's warnings
@@ -789,26 +751,17 @@ fn calc_reports_roofs_that_look_wrong() {
 #[test]
 fn a_write_answers_with_the_roof_warnings_and_a_doubled_outline_is_refused() {
     let mut s = server();
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/fixtures/check/C1_hips_outside.json");
-    let p: Project = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-    // Two chimneys on top of each other are warned about on any core's
-    // roof, the hips outside the outline only on the port's.
-    let mut jobs = vec![(overlapping_chimneys(&mut s), "objects_overlap")];
-    if !by_the_own_core_now() {
-        jobs.push((s.store.save(None, &p).unwrap(), "outside_outline"));
-    }
-    for (id, kind) in jobs {
-        let r = s
-            .call_tool(
-                "update_job",
-                &json!({ "id": id, "number": "2026-7", "summary": "Job number from the order" }),
-            )
-            .unwrap();
-        let w = r["warnings"].as_array().expect("warnings in the answer");
-        assert_eq!(w[0]["kind"], kind, "{r}");
-        assert_eq!(w[0]["part"], 0);
-    }
+    // Two chimneys on top of each other are warned about.
+    let id = overlapping_chimneys(&mut s);
+    let r = s
+        .call_tool(
+            "update_job",
+            &json!({ "id": id, "number": "2026-7", "summary": "Job number from the order" }),
+        )
+        .unwrap();
+    let w = r["warnings"].as_array().expect("warnings in the answer");
+    assert_eq!(w[0]["kind"], "objects_overlap", "{r}");
+    assert_eq!(w[0]["part"], 0);
 
     let r = s
         .call_tool(
@@ -978,8 +931,7 @@ fn list_projects_names_and_finds_the_jobs_waiting_for_review() {
 #[test]
 fn list_projects_gives_no_area_for_a_roof_the_core_refused() {
     // ERRU-005: a refused roof was listed as 0 m², like an empty roof. Four
-    // gables have no roof by any core; the port refuses a concave chimney
-    // too.
+    // gables have no roof.
     let mut s = server();
     let walls = |pitch: f64| -> Vec<Value> {
         [(0.0, 0.0), (12.0, 0.0), (12.0, 8.0), (0.0, 8.0)]
@@ -987,28 +939,10 @@ fn list_projects_gives_no_area_for_a_roof_the_core_refused() {
             .map(|&(x, y)| json!({ "start": { "x": x, "y": y }, "pitch_deg": pitch, "eave_height": 3.0, "overhang": 0.5 }))
             .collect()
     };
-    let corners: Vec<Value> = [
-        (4.0, 3.0),
-        (6.0, 3.0),
-        (6.0, 4.0),
-        (5.0, 4.0),
-        (5.0, 5.0),
-        (4.0, 5.0),
-    ]
-    .iter()
-    .map(|&(x, y)| json!({ "x": x, "y": y }))
-    .collect();
-    let mut jobs = vec![json!({
+    let jobs = [json!({
         "schema_version": 2, "name": "refused",
         "parts": [{ "name": "A", "edges": walls(90.0) }],
     })];
-    if !by_the_own_core_now() {
-        jobs.push(json!({
-            "schema_version": 2, "name": "refused too",
-            "parts": [{ "name": "A", "edges": walls(35.0) }],
-            "chimneys": [{ "corners": corners, "height": 9.0 }],
-        }));
-    }
     let ids: Vec<String> = (jobs.iter())
         .map(|p| {
             let p = Project::from_json(&p.to_string()).unwrap();
@@ -1150,37 +1084,9 @@ fn edge_input_outside_dacad_limits_is_refused() {
 
 #[test]
 fn calc_reports_a_roof_the_calculation_refused() {
-    // MATH-003: a roof the core cannot close ends in its open-faces
-    // error. (A 1° hip used to be the example; DACAD refuses pitches
-    // under 2°, so now it never reaches the core.) Here one wall's eave
-    // lies far above the ridge of the others.
+    // MATH-003: a building without a roof is answered with its error.
     let mut s = server();
-    if by_the_own_core_now() {
-        return calc_says_why_the_own_core_gives_no_roof(&mut s);
-    }
-    let r = s
-        .call_tool(
-            "create_project",
-            &json!({
-                "name": "flat hip", "summary": "Footprint",
-                "parts": [{ "points": [[0, 0], [12, 0], [12, 8], [0, 8]],
-                    "defaults": { "pitch_deg": 40, "eave_height": 3, "overhang": 0.5 },
-                    "edges": [{}, {}, {}, { "eave_height": 20 }] }]
-            }),
-        )
-        .unwrap();
-    let id = r["id"].as_str().unwrap().to_string();
-    let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
-    let e = &r["parts"][0]["error"];
-    assert_eq!(e["kind"], "open_faces", "{r}");
-    let msg = e["message"].as_str().unwrap();
-    assert!(msg.contains("cannot be calculated"), "{msg}");
-    // No German text of the calculation reaches the AI.
-    let text = r.to_string();
-    for german in ["Fläche", "Nicht", "DACAD", "E0000"] {
-        assert!(!text.contains(german), "{german} in {text}");
-    }
-    let _ = std::fs::remove_dir_all(&s.store.dir);
+    calc_says_why_the_own_core_gives_no_roof(&mut s)
 }
 
 /// `DEP-006` over MCP: the error of a building the own core refuses is of
@@ -1289,55 +1195,28 @@ fn t_house(s: &mut Server, front: f64, garage: bool) -> String {
 }
 
 #[test]
-fn calc_names_merged_planes_and_wing_joined_with_edges() {
-    tectora_core::calc::with_engine(tectora_core::calc::Engine::Port, || {
-        // TEST-007: the notices of a roof that is not the standard result.
-        let mut s = server();
-        for (front, kind, edges, says) in [
-            (2.9, "merged_planes", json!([0, 2]), "0.2 cm apart"),
-            (2.0, "wing_joined", json!([0, 1, 7]), "edges [0, 1, 7]"),
-        ] {
-            for garage in [false, true] {
-                let id = t_house(&mut s, front, garage);
-                let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
-                let part = &r["parts"][0];
-                assert!(part.get("error").is_none(), "{front} {garage}: {r}");
-                let w = &part["warnings"];
-                assert_eq!(w.as_array().map(Vec::len), Some(1), "{front}: {w}");
-                assert_eq!(w[0]["kind"], kind, "{front}: {w}");
-                assert_eq!(w[0]["edges"], edges, "{front}: {w}");
-                let msg = w[0]["message"].as_str().unwrap();
-                assert!(msg.contains(says), "{msg}");
-                assert!(msg.contains("0-based"), "{msg}");
-                if garage {
-                    assert!(r["parts"][1].get("error").is_none(), "{r}");
-                    assert!(r["parts"][1].get("warnings").is_none(), "{r}");
-                }
-                assert!(!r.to_string().contains("DACAD"), "{r}");
-            }
-        }
-        // A hip roof with one corner moved: Tectora's own engine, said.
-        let r = s
-            .call_tool(
-                "create_project",
-                &json!({
-                    "name": "quad", "summary": "Footprint",
-                    "parts": [{ "points": [[0, 0.2], [12, 0], [12, 8], [0, 8]],
-                        "defaults": { "pitch_deg": 35, "eave_height": 3, "overhang": 0.5 } }]
-                }),
-            )
-            .unwrap();
-        let id = r["id"].as_str().unwrap().to_string();
+fn calc_names_merged_planes_with_edges() {
+    // TEST-007: the notice of planes that lie almost in one.
+    let mut s = server();
+    for garage in [false, true] {
+        let id = t_house(&mut s, 2.9, garage);
         let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
-        let w = &r["parts"][0]["warnings"];
-        assert_eq!(w[0]["kind"], "not_calculated_by_core", "{r}");
-        assert!(
-            w[0]["message"].as_str().unwrap().contains("self-check"),
-            "{w}"
-        );
-        assert!(r["total"]["roof_area_m2"].as_f64().unwrap() > 100.0, "{r}");
-        let _ = std::fs::remove_dir_all(&s.store.dir);
-    });
+        let part = &r["parts"][0];
+        assert!(part.get("error").is_none(), "{garage}: {r}");
+        let w = &part["warnings"];
+        assert_eq!(w.as_array().map(Vec::len), Some(1), "{w}");
+        assert_eq!(w[0]["kind"], "merged_planes", "{w}");
+        assert_eq!(w[0]["edges"], json!([0, 2]), "{w}");
+        let msg = w[0]["message"].as_str().unwrap();
+        assert!(msg.contains("0.2 cm apart"), "{msg}");
+        assert!(msg.contains("0-based"), "{msg}");
+        if garage {
+            assert!(r["parts"][1].get("error").is_none(), "{r}");
+            assert!(r["parts"][1].get("warnings").is_none(), "{r}");
+        }
+        assert!(!r.to_string().contains("DACAD"), "{r}");
+    }
+    let _ = std::fs::remove_dir_all(&s.store.dir);
 }
 
 /// Audit ERR-005: an error or a 0 m² roof that a tower's shaft causes
@@ -1441,44 +1320,8 @@ fn calc_error_keeps_every_sentence() {
     assert_eq!(v["reason"], "lean");
     assert_eq!(v["edges"], json!([0, 2]));
     assert_eq!(v["failing_parts"], json!([1]));
-    // The own core calculates the wing below; its refusals through `calc`
-    // are in `calc_says_why_the_own_core_gives_no_roof`.
-    if by_the_own_core_now() {
-        return;
-    }
-
-    // A shallow wing 3 cm under the house's plane beside a garage:
-    // the error of building 0 names its walls and says it fails alone.
-    let mut s = server();
-    let g = json!({ "gable": true, "overhang": 0 });
-    let front = 12.0 - 25f64.to_radians().tan() * 0.3 - 0.03;
-    let r = s
-        .call_tool(
-            "create_project",
-            &json!({
-                "name": "shallow", "summary": "Footprint",
-                "parts": [{
-                    "points": [[5, 0], [10, 0], [10, 0.6], [15, 0.6], [15, 5.6], [0, 5.6], [0, 0.6], [5, 0.6]],
-                    "defaults": { "pitch_deg": 25, "eave_height": 12, "overhang": 0.5 },
-                    "edges": [{ "eave_height": front, "overhang": 0.2 }, g, {}, g, {}, g, {}, g]
-                }, {
-                    "points": [[40, 0], [46, 0], [46, 5], [40, 5]],
-                    "defaults": { "pitch_deg": 30, "eave_height": 3, "overhang": 0.5 }
-                }]
-            }),
-        )
-        .unwrap();
-    let id = r["id"].as_str().unwrap().to_string();
-    let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
-    let err = &r["parts"][0]["error"];
-    assert_eq!(err["edges"], json!([0, 2]), "{r}");
-    assert_eq!(err["failing_parts"], json!([0]), "{r}");
-    let msg = err["message"].as_str().unwrap();
-    assert!(msg.contains("edges 0 and 2"), "{msg}");
-    assert!(msg.contains("fail on their own"), "{msg}");
-    // The garage keeps its roof.
-    assert!(r["parts"][1].get("error").is_none(), "{r}");
-    let _ = std::fs::remove_dir_all(&s.store.dir);
+    // Its refusals through `calc` are in
+    // `calc_says_why_the_own_core_gives_no_roof`.
 }
 
 #[test]
@@ -1581,17 +1424,11 @@ fn a_chimney_that_is_not_convex_is_named_only_where_it_stops_the_roof() {
     )
     .unwrap();
     let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
-    if by_the_own_core_now() {
-        assert!(r["parts"][0].get("error").is_none(), "{r}");
-        assert!(r.get("non_convex_openings").is_none(), "{r}");
-        let area = r["total"]["roof_area_m2"].as_f64().unwrap();
-        let want = 93.0 / 40f64.to_radians().cos();
-        assert!((area - want).abs() < 0.0051, "{area} {want}");
-        return;
-    }
-    assert_eq!(r["parts"][0]["error"]["kind"], "non_convex_opening", "{r}");
-    let named = json!([{ "kind": "chimney", "index": 0 }]);
-    assert_eq!(r["non_convex_openings"], named, "{r}");
+    assert!(r["parts"][0].get("error").is_none(), "{r}");
+    assert!(r.get("non_convex_openings").is_none(), "{r}");
+    let area = r["total"]["roof_area_m2"].as_f64().unwrap();
+    let want = 93.0 / 40f64.to_radians().cos();
+    assert!((area - want).abs() < 0.0051, "{area} {want}");
 }
 
 /// MODEL-019: an outline that crosses itself is refused in a write, and in
@@ -2281,56 +2118,3 @@ fn the_checker_agent_is_a_thin_launcher_and_its_rules_stay_in_the_guide() {
         "the marker is not in the source"
     );
 }
-
-// The tests of this file once more with every calculation of their thread
-// by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
-by_the_own_core!(
-    a_write_answers_with_the_roof_warnings_and_a_doubled_outline_is_refused,
-    calc_reports_a_roof_the_calculation_refused,
-    calc_reports_roofs_that_look_wrong,
-    set_openings_names_a_window_off_the_roof_while_another_building_fails,
-    line_details_filter_count_and_name_buildings_without_a_roof,
-    a_client_named_user_is_still_reviewed,
-    create_update_and_revert,
-    a_tool_change_does_not_overwrite_a_user_edit_the_app_saved_meanwhile,
-    calc_breakdown_explains_every_face_and_line,
-    line_details_give_each_lines_heights_and_faces,
-    every_field_in_defaults_reaches_every_edge,
-    live_status_is_a_code_and_a_name_the_app_translates,
-    list_projects_names_and_finds_the_jobs_waiting_for_review,
-    edge_input_outside_dacad_limits_is_refused,
-    set_openings_refuses_a_window_larger_than_its_face,
-    a_chimney_that_is_not_convex_is_named_only_where_it_stops_the_roof,
-    an_outline_that_crosses_itself_is_refused_and_listed_as_a_problem,
-    calc_warns_about_a_face_that_lost_more_than_it_has,
-    set_openings_refuses_a_chimney_or_opening_without_area,
-    calc_warns_about_a_window_on_no_roof_face,
-    calc_names_the_parts_a_roof_is_joined_with,
-    the_log_has_codes_but_no_job_names,
-    a_file_outside_the_job_folders_waits_for_the_user,
-    set_outline_repairs_a_part_without_edges,
-    every_backticked_word_of_the_checker_agent_is_a_tool_an_argument_or_an_answer_field,
-    ;
-    calculates_no_own_roof:
-    list_projects_gives_no_area_for_a_roof_the_core_refused,
-    calc_error_keeps_every_sentence,
-    nothing_an_ai_client_reads_names_the_reference_program,
-    every_tool_the_guide_and_the_skill_name_exists,
-    every_registered_tool_is_named_in_the_ai_integration_doc,
-    every_warning_kind_is_explained_in_the_guide,
-    every_end_user_skill_has_a_name_and_a_short_description,
-    a_bad_line_or_a_batch_gets_an_answer_and_the_session_goes_on,
-    lists_tools,
-    settings_read_and_update,
-    an_ai_settings_change_is_recorded_for_the_user_to_revert,
-    calc_and_the_card_count_hand_drawn_faces_as_a_roof,
-    a_failure_a_towers_shaft_causes_names_the_tower,
-    calc_description_splits_warnings_and_notices_as_the_core_does,
-    a_damaged_out_of_limits_revert_keeps_its_code_and_a_replaced_file_is_named,
-    bad_input_is_a_tool_error_not_a_crash,
-    absurd_values_are_rejected,
-    a_calculation_that_overruns_does_not_block_the_write,
-    the_checker_agent_names_no_reference_program,
-    the_checker_agent_names_only_existing_tools_and_no_write_tool_but_the_check_tools,
-    the_checker_agent_is_a_thin_launcher_and_its_rules_stay_in_the_guide,
-);

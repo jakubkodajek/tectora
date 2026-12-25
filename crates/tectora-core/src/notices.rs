@@ -351,7 +351,7 @@ mod tests {
     #[test]
     fn a_break_on_a_plain_gable_is_no_notice() {
         let mut p = gable_job();
-        let geos = crate::openings::generate_project(&p);
+        let geos = crate::calc::generate_project(&p);
         let ridge = ridges(&geos)[0].expect("ridge");
         let g = (p.parts[0].edges.iter())
             .position(|e| gable(e) && e.half_hip.is_none() && !marker(e))

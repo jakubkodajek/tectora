@@ -370,7 +370,7 @@ pub fn placements(project: &Project) -> Placements {
 }
 
 /// [`placements`] with the project's own calculated roofs where the caller
-/// has them (`openings::generate_project`), for the deductions.
+/// has them (`calc::generate_project`), for the deductions.
 pub fn placements_with(project: &Project, geos: Option<&[RoofGeometry]>) -> Placements {
     let any = !project.dormers.is_empty()
         || !project.chimneys.is_empty()

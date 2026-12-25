@@ -314,7 +314,7 @@ fn nearest(part: &RoofPart, inner: &[bool], low: f64, high: f64) -> Option<[usiz
 
 #[cfg(test)]
 mod tests {
-    use crate::calc::{Engine, generate_project_with};
+    use crate::calc::generate_project;
     use crate::check::{RoofWarning, WarningKind};
     use crate::geom::Point2;
     use crate::model::{PitchBreak, Project, RoofPart};
@@ -377,7 +377,7 @@ mod tests {
         for pose in 0..8 {
             for (below, area) in [(0.0049, 136.53), (0.0051, 155.48)] {
                 let p = job(&bay(3.0 - below), pose);
-                let geos = generate_project_with(&p, Engine::Own);
+                let geos = generate_project(&p);
                 let got: f64 = geos[0].faces.iter().map(|f| f.area).sum();
                 assert!((got - area).abs() < 0.02, "pose {pose} {below}: {got}");
                 let said = told(&geos[0]);
@@ -400,7 +400,7 @@ mod tests {
                 assert!(is_inner, "pose {pose}: {a} {b} meet at {corner:?}");
             }
             for below in [0.0, 0.01, 0.02, 0.5] {
-                let geos = generate_project_with(&job(&bay(3.0 - below), pose), Engine::Own);
+                let geos = generate_project(&job(&bay(3.0 - below), pose));
                 assert!(told(&geos[0]).is_empty(), "pose {pose} {below}");
             }
         }
@@ -415,7 +415,7 @@ mod tests {
         let mut wing = bay(2.996);
         wing[7].2 = 90.0;
         wing[1].2 = 90.0;
-        let geos = generate_project_with(&job(&wing, 0), Engine::Own);
+        let geos = generate_project(&job(&wing, 0));
         assert_eq!(told(&geos[0]).len(), 1, "{:?}", geos[0].warnings);
         assert_eq!(told(&geos[0])[0].edges, [0, 2]);
         let house = [
@@ -424,7 +424,7 @@ mod tests {
             (12.0, 8.0, 40.0, 3.0),
             (0.0, 8.0, 40.0, 3.0),
         ];
-        let geos = generate_project_with(&job(&house, 0), Engine::Own);
+        let geos = generate_project(&job(&house, 0));
         assert!(geos[0].error.is_none() && told(&geos[0]).is_empty());
     }
 
@@ -455,12 +455,12 @@ mod tests {
         };
         for pose in 0..8 {
             for (up, area) in [(0.0049, 147.01), (0.0051, 147.024)] {
-                let geos = generate_project_with(&job(&house(up), pose), Engine::Own);
+                let geos = generate_project(&job(&house(up), pose));
                 let got: f64 = geos[0].faces.iter().map(|f| f.area).sum();
                 assert!((got - area).abs() < 0.05, "pose {pose} {up}: {got}");
                 for walls in [house(up), ell(up)] {
                     let p = job(&walls, pose);
-                    let geos = generate_project_with(&p, Engine::Own);
+                    let geos = generate_project(&p);
                     let said = told(&geos[0]);
                     let [w] = said[..] else {
                         panic!("pose {pose} {up}: {:?}", geos[0].warnings);
@@ -483,7 +483,7 @@ mod tests {
                 }
             }
             for up in [0.0, 0.01, 0.02] {
-                let geos = generate_project_with(&job(&house(up), pose), Engine::Own);
+                let geos = generate_project(&job(&house(up), pose));
                 assert!(told(&geos[0]).is_empty(), "pose {pose} {up}");
             }
         }
@@ -506,7 +506,7 @@ mod tests {
                 (0.0, 8.0, 90.0, 3.0),
             ]);
             let p = job(&walls, pose);
-            let geos = generate_project_with(&p, Engine::Own);
+            let geos = generate_project(&p);
             let mut out: Vec<[f64; 2]> = (told(&geos[0]).iter())
                 .map(|w| {
                     let mut z = [0, 1].map(|k| p.parts[0].edges[w.edges[k]].eave_height);
@@ -540,7 +540,7 @@ mod tests {
         for (i, e) in p.parts[0].edges.iter_mut().enumerate() {
             e.overhang = walls[if pose >= 4 { n - 1 - i } else { i }].4;
         }
-        let geos = generate_project_with(&p, Engine::Own);
+        let geos = generate_project(&p);
         assert!(geos[0].error.is_none(), "{:?}", geos[0].error);
         let said = (told(&geos[0]).iter())
             .map(|w| {
@@ -738,7 +738,7 @@ mod tests {
             for (up, area) in [(0.0049, 314.3421), (0.0051, 328.9626)] {
                 for up in [up, -up] {
                     let p = both(1.2, up, pose);
-                    let geos = generate_project_with(&p, Engine::Own);
+                    let geos = generate_project(&p);
                     let faces = geos.iter().flat_map(|g| &g.faces);
                     let got: f64 = faces.map(|f| f.area).sum();
                     assert!((got - area).abs() < 1e-3, "pose {pose} {up}: {got}");
@@ -762,13 +762,13 @@ mod tests {
             // Half a centimetre is level whatever its digits say (MATH-004 of math
             // review own-core-90): 8.005 - 8 is more than 0.005 as binary numbers.
             for low in [3.0, 8.0] {
-                let geos = generate_project_with(&both_at(low, 1.2, 0.005, pose), Engine::Own);
+                let geos = generate_project(&both_at(low, 1.2, 0.005, pose));
                 let faces = geos.iter().flat_map(|g| &g.faces);
                 let got: f64 = faces.map(|f| f.area).sum();
                 assert!((got - 314.3421).abs() < 1e-3, "pose {pose} {low}: {got}");
             }
             for (gap, up) in [(1.2, 0.0), (1.2, 0.01), (2.1, 0.004), (2.1, 0.006)] {
-                let geos = generate_project_with(&both(gap, up, pose), Engine::Own);
+                let geos = generate_project(&both(gap, up, pose));
                 assert!(geos.iter().all(|g| told(g).is_empty()), "{pose} {gap} {up}");
             }
         }
@@ -830,7 +830,7 @@ mod tests {
                 (0.005, 150.973633),
             ] {
                 let p = house(3.506 + off, 0.5, pose);
-                let geos = generate_project_with(&p, Engine::Own);
+                let geos = generate_project(&p);
                 let got: f64 = geos[0].faces.iter().map(|f| f.area).sum();
                 // A micrometre of height moves the roof by some 1e-5 m2.
                 let near = if off != 0.0 && f64::abs(off) < 2e-6 {
@@ -854,7 +854,7 @@ mod tests {
             }
             for (off, over) in [(-0.007, 0.5), (0.007, 0.5), (0.0, 0.0)] {
                 let p = house(3.506 + off, over, pose);
-                let geos = generate_project_with(&p, Engine::Own);
+                let geos = generate_project(&p);
                 assert!(!geos[0].faces.is_empty(), "pose {pose} {off} {over}");
                 assert!(told(&geos[0]).is_empty(), "pose {pose} {off} {over}");
             }
@@ -937,7 +937,7 @@ mod tests {
                             "{what}"
                         );
                     }
-                    let geos = generate_project_with(&p, Engine::Own);
+                    let geos = generate_project(&p);
                     assert_eq!(told(&geos[0]).len(), found.len(), "{what}");
                 }
             }

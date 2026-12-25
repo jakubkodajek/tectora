@@ -10,8 +10,6 @@ use crate::model::{RoofPart, RoofWindow};
 use crate::result::{RoofFace, RoofGeometry};
 
 const TOL: f64 = 1e-9;
-/// Two planes whose numbers differ by less are the same.
-const SAME: f64 = 1e-6;
 
 /// Plan outline of a face.
 pub(crate) fn plan(face: &RoofFace) -> Vec<Point2> {
@@ -165,10 +163,6 @@ impl Plane {
 
     pub(crate) fn sec(&self) -> f64 {
         (1.0 + self.a * self.a + self.b * self.b).sqrt()
-    }
-
-    pub(crate) fn same(&self, o: &Plane) -> bool {
-        (self.a - o.a).abs() < SAME && (self.b - o.b).abs() < SAME && (self.c - o.c).abs() < SAME
     }
 }
 

@@ -8,7 +8,6 @@ use tectora_core::geom::Point2;
 use tectora_core::store::{Store, now_ms};
 
 use crate::Server;
-use crate::tests::by_the_own_core_now;
 use crate::tools::tools;
 
 fn setup() -> (Server, String) {
@@ -967,33 +966,24 @@ fn a_part_index_that_is_not_a_whole_number_is_refused_not_applied_to_part_0() {
 #[test]
 fn a_roof_that_cannot_be_calculated_is_not_stored_as_an_offer() {
     // DR-001: update_job status=offer and store_result saved 0 m². Four
-    // gables have no roof by any core; the port refuses a concave chimney
-    // too.
+    // gables have no roof.
     let (mut s, id) = setup();
-    let chimney = json!({ "id": id, "summary": "chimney",
-        "chimneys": [{ "corners": [[3, 3], [4, 3], [3.5, 3.4], [4, 4], [3, 4]] }] });
     let gables = json!({ "id": id, "summary": "gables",
         "changes": [{ "all": true, "gable": true }] });
-    let mut refused = vec![("update_edges", gables)];
-    if !by_the_own_core_now() {
-        refused.insert(0, ("set_openings", chimney));
+    call(&mut s, "update_edges", gables);
+    let before = s.store.load(&id).unwrap();
+    for (tool, extra) in [
+        ("update_job", json!({ "status": "offer" })),
+        ("store_result", json!({})),
+    ] {
+        let mut args = json!({ "id": id, "summary": "x" });
+        args.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        let err = s.call_tool(tool, &args).unwrap_err();
+        assert!(err.contains("cannot be calculated"), "{tool}: {err}");
     }
-    for (edit, args) in refused {
-        call(&mut s, edit, args);
-        let before = s.store.load(&id).unwrap();
-        for (tool, extra) in [
-            ("update_job", json!({ "status": "offer" })),
-            ("store_result", json!({})),
-        ] {
-            let mut args = json!({ "id": id, "summary": "x" });
-            args.as_object_mut()
-                .unwrap()
-                .extend(extra.as_object().unwrap().clone());
-            let err = s.call_tool(tool, &args).unwrap_err();
-            assert!(err.contains("cannot be calculated"), "{edit} {tool}: {err}");
-        }
-        assert_eq!(s.store.load(&id).unwrap(), before, "{edit}");
-    }
+    assert_eq!(s.store.load(&id).unwrap(), before);
 }
 
 #[test]
@@ -1147,9 +1137,9 @@ fn one_tool_call_calculates_the_roof_once() {
     // Review ARCH-006: a write calculated it 6 times, get_project up to 9.
     let (mut s, id) = setup();
     let runs = |s: &mut Server, name: &str, args: Value| {
-        let before = tectora_core::openings::core_runs();
+        let before = tectora_core::calc::core_runs();
         call(s, name, args);
-        tectora_core::openings::core_runs() - before
+        tectora_core::calc::core_runs() - before
     };
     assert_eq!(runs(&mut s, "get_project", json!({ "id": id })), 1);
     assert_eq!(runs(&mut s, "calc", json!({ "id": id })), 1);
@@ -1203,7 +1193,7 @@ fn a_building_height_sets_every_wall_in_one_save_and_changes_the_join() {
             "part": { "name": "Wing", "points": [[6, 4], [14, 4], [14, 10], [6, 10]], "defaults": { "pitch_deg": 35 } } }),
     );
     let before = s.store.load(&id).unwrap();
-    let roofs = tectora_core::engine::generate(&before).unwrap();
+    let roofs = tectora_core::calc::generate_project(&before);
     let log = s.store.activity(&id).len();
     call(
         &mut s,
@@ -1214,7 +1204,7 @@ fn a_building_height_sets_every_wall_in_one_save_and_changes_the_join() {
     assert!(p.parts[1].edges.iter().all(|e| e.eave_height == 1.8));
     assert_eq!(p.parts[0], before.parts[0]);
     assert_eq!(s.store.activity(&id).len(), log + 1, "one change");
-    let after = tectora_core::engine::generate(&p).unwrap();
+    let after = tectora_core::calc::generate_project(&p);
     let area = |g: &tectora_core::roof::RoofGeometry| g.faces.iter().map(|f| f.area).sum::<f64>();
     assert!(
         (area(&roofs[0]) - area(&after[0])).abs() > 0.01,
@@ -2657,79 +2647,3 @@ fn a_pitch_sent_with_gable_true_keeps_the_half_hip() {
         Some((4.5, 50.0))
     );
 }
-
-// The tests of this file once more with every calculation of their thread
-// by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
-by_the_own_core!(
-    a_roof_that_cannot_be_calculated_is_not_stored_as_an_offer,
-    moving_a_window_onto_a_face_too_small_for_it_is_refused_on_a_flat_roof,
-    creating_tools_refuse_what_the_editor_refuses,
-    huge_counts_are_refused_before_anything_is_built,
-    a_direction_change_is_the_same_from_the_editor_and_over_mcp,
-    a_direction_change_moves_with_its_corner_and_can_be_turned,
-    a_pitch_for_all_walls_keeps_the_gables_and_a_chimney_aligns_to_its_wall,
-    a_pitch_over_90_is_refused_as_in_the_wall_bar,
-    all_walls_to_eaves_take_the_given_pitch,
-    a_gable_can_be_clad,
-    update_opening_resizes_a_rotated_chimney_an_opening_and_a_window,
-    transform_items_moves_copies_and_follows_the_roof,
-    every_tool_has_a_schema_and_a_handler,
-    walls_transform_and_shapes,
-    delete_items_deletes_exactly_the_listed_items_in_any_order,
-    moving_a_window_cannot_save_a_window_larger_than_its_face,
-    no_tool_puts_a_window_chimney_or_opening_off_the_roof,
-    a_window_a_job_already_has_off_the_roof_can_be_moved_onto_it,
-    a_mirror_with_more_than_one_copy_is_refused,
-    a_bad_item_does_not_block_edits_of_other_items_and_messages_count_from_zero,
-    export_plan_says_why_png_is_not_available,
-    set_manual_refuses_a_negative_length_and_a_near_vertical_face,
-    set_manual_refuses_a_face_whose_outline_crosses_itself_and_calc_warns_about_a_stored_one,
-    calc_warns_about_a_crossing_face_in_a_job_without_a_building,
-    set_manual_refuses_a_face_that_touches_or_folds_over_itself,
-    a_hand_drawn_face_becomes_a_building_in_one_save,
-    a_part_index_that_is_not_a_whole_number_is_refused_not_applied_to_part_0,
-    a_misspelled_argument_is_refused_instead_of_saving_nothing,
-    a_window_is_placed_by_its_distances_from_the_eave_and_the_side,
-    a_building_height_carries_the_roof_and_keeps_a_lower_eave,
-    moves_new_outlines_and_helpers_keep_the_building_height,
-    one_tool_call_calculates_the_roof_once,
-    a_write_that_leaves_a_building_without_roof_says_so_and_calc_names_it,
-    a_building_height_sets_every_wall_in_one_save_and_changes_the_join,
-    a_dormer_is_placed_by_its_wall_height_or_depth_as_in_the_dialog,
-    a_dormer_takes_front_and_side_overhangs_and_a_back_width,
-    dormers_manual_lines_and_options,
-    helpers_preview_and_apply,
-    library_files_bundle_and_stored_result,
-    attach_file_takes_only_regular_documents_and_images,
-    an_empty_or_blank_summary_is_refused_by_every_write_tool,
-    deleted_jobs_and_files_go_to_the_trash_and_come_back,
-    a_damaged_or_newer_job_is_named_as_such_not_missing,
-    set_tower_adds_a_turret_from_a_preset_and_calc_counts_it,
-    set_tower_sizes_a_preset_to_the_width_given_with_it,
-    set_tower_refuses_a_bad_tower_and_saves_nothing,
-    set_tower_takes_a_tier_material_as_walls_do,
-    calc_lists_both_pitches_of_a_rectangular_towers_tier,
-    set_tower_takes_an_overhang,
-    deleting_or_replacing_a_part_takes_its_towers_along,
-    an_unusually_long_hand_drawn_line_is_an_input_notice,
-    a_hand_drawn_line_without_length_is_refused_unless_the_job_has_it,
-    a_replacing_standard_roof_without_at_takes_the_old_place,
-    deleting_a_part_removes_the_objects_on_its_roof_and_says_so,
-    the_tier_limit_of_a_job_has_its_own_code,
-    clear_roof_removes_the_towers,
-    line_details_add_up_to_calc_with_a_tower,
-    edit_walls_rounds_a_corner_and_bends_a_wall_into_an_apse,
-    set_tower_takes_a_tier_pitch_for_its_rise,
-    copies_over_the_tower_tier_limit_are_refused_with_its_code,
-    edit_walls_straightens_and_reshapes_an_arc,
-    edit_walls_changes_a_corner_radius_and_restores_the_corner,
-    the_editor_and_edit_walls_agree_on_an_arc_that_crosses_the_outline,
-    set_tower_takes_every_field_and_towers_are_items,
-    a_long_job_exports_and_its_bundle_imported_twice_is_a_named_copy,
-    calc_gives_the_o_and_w_rows_as_the_sum_of_their_codes,
-    a_pitch_that_makes_a_half_hip_gable_an_eave_drops_the_half_hip,
-    a_pitch_sent_with_gable_true_keeps_the_half_hip,
-    ;
-    calculates_no_own_roof:
-    every_write_tool_requires_a_summary,
-);

@@ -322,9 +322,9 @@ mod tests {
     #[test]
     fn a_lower_building_changes_how_both_roofs_are_joined() {
         let mut p = two_buildings();
-        let before = crate::engine::generate(&p).unwrap();
+        let before = crate::calc::generate_project(&p);
         assert!(set_part_height(&mut p, 1, 1.5).unwrap());
-        let after = crate::engine::generate(&p).unwrap();
+        let after = crate::calc::generate_project(&p);
         let area = |g: &crate::result::RoofGeometry| g.faces.iter().map(|f| f.area).sum::<f64>();
         for k in 0..2 {
             assert!(
@@ -377,7 +377,7 @@ mod tests {
             Some(base),
             "the building keeps its height"
         );
-        let before = crate::engine::generate(&p).unwrap();
+        let before = crate::calc::generate_project(&p);
         // The building 1 m higher: every wall rises by 1 m, the low eave
         // stays 0.4 m below the building.
         assert!(set_part_height(&mut p, 1, base + 1.0).unwrap());
@@ -388,7 +388,7 @@ mod tests {
                 .iter()
                 .all(|e| e.eave_height == round_to(base + 1.0, 3))
         );
-        let after = crate::engine::generate(&p).unwrap();
+        let after = crate::calc::generate_project(&p);
         assert_ne!(
             before[1].faces.len() + before[0].faces.len(),
             0,
@@ -405,7 +405,7 @@ mod tests {
         let area = |g: &[crate::result::RoofGeometry]| {
             g.iter().flat_map(|g| &g.faces).map(|f| f.area).sum::<f64>()
         };
-        assert_eq!(area(&crate::engine::generate(&q).unwrap()), area(&after));
+        assert_eq!(area(&crate::calc::generate_project(&q)), area(&after));
         // The same height again changes nothing.
         assert!(!set_part_height(&mut p, 1, base + 1.0).unwrap());
     }

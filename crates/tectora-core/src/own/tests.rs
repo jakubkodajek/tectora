@@ -1,6 +1,6 @@
 use tectora_roof::Roof;
 
-use crate::calc::{Engine, generate_project_with};
+use crate::calc::generate_project;
 use crate::check::{RoofWarning, WarningKind};
 use crate::geom::{Point2, signed_area};
 use crate::model::DEFAULT_MATERIAL;
@@ -527,9 +527,7 @@ fn an_outline_that_touches_itself_at_one_corner_is_two_rooms_in_every_pose() {
 fn the_figures_of_two_rooms_that_meet_at_a_corner_are_those_by_hand() {
     let p = job_of(&[bow(Point2::new(5., 5.))]);
     assert!(p.validate().is_ok(), "{:?}", p.validate());
-    let q = crate::calc::with_engine(crate::calc::Engine::Own, || {
-        crate::quantities::roof_totals(&p)
-    });
+    let q = { crate::quantities::roof_totals(&p) };
     assert!((q.roof_area - 71.0 / 35f64.to_radians().cos()).abs() < 1e-6);
     assert!((q.eave_length - 44.0).abs() < 1e-6, "{}", q.eave_length);
 }
@@ -632,7 +630,7 @@ fn rooms_whose_eaves_are_level_as_drawn_meet_in_one_valley() {
                 assert!((area - (71.5 + through) / cos).abs() < 1e-3, "{name}");
                 // What the two rooms' overhangs share is no fault of the roof,
                 // as it is none of two buildings'.
-                let said = generate_project_with(&p, Engine::Own);
+                let said = generate_project(&p);
                 assert!(
                     said[0].warnings.is_empty(),
                     "{name}: {:?}",
@@ -680,7 +678,7 @@ fn eaves_of_two_rooms_are_level_with_the_lowest_at_the_corner() {
                     () => low,
                 };
             }
-            let geos = generate_project_with(&p, Engine::Own);
+            let geos = generate_project(&p);
             let area: f64 = geos[0].faces.iter().map(|f| f.area).sum();
             let by_hand = if level { 71.0 } else { 71.5 } / 35f64.to_radians().cos();
             let near = if level { 1e-6 } else { 0.01 };
@@ -719,7 +717,7 @@ fn eaves_of_buildings_in_a_row_are_level_with_the_lowest_of_them() {
                 part.edges[i].pitch_deg = if long > 11.0 { 40.0 } else { 90.0 };
             }
         }
-        let geos = generate_project_with(&p, Engine::Own);
+        let geos = generate_project(&p);
         geos.iter()
             .flat_map(|g| &g.faces)
             .map(|f| f.area)
@@ -769,7 +767,7 @@ fn a_steeper_rooms_overhang_from_a_level_eave_meets_the_other_roof_once() {
                         edges[i].pitch_deg = pitch;
                     }
                 }
-                let geos = generate_project_with(&p, Engine::Own);
+                let geos = generate_project(&p);
                 let name = format!("{pitch} degrees, {o} m, pose {pose}, {up}");
                 assert!(geos[0].error.is_none(), "{name}: {:?}", geos[0].error);
                 let plan = |f: &crate::result::RoofFace| f.area * f.pitch_deg.to_radians().cos();
@@ -816,7 +814,7 @@ fn faces_of_two_rooms_through_each_other_are_told_where_their_eaves_are_level() 
         }
         p
     };
-    let geos = generate_project_with(&rooms(0.02), Engine::Own);
+    let geos = generate_project(&rooms(0.02));
     let told = |up: f64| {
         let said = crate::check::check(&rooms(up).parts, &geos);
         let over = |w: &&RoofWarning| w.kind == WarningKind::OverlappingFaces;

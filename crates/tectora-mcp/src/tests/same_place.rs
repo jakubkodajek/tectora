@@ -321,14 +321,3 @@ fn a_dormer_takes_the_objects_on_its_own_roof_along() {
         .unwrap();
     assert!(r.get("carried").is_none());
 }
-
-// The tests of this file once more with every calculation of their thread
-// by Tectora's own core (`calc::with_engine`); see `by_the_own_core!`.
-by_the_own_core!(
-    placing_an_object_on_another_is_refused_and_saves_nothing,
-    a_tower_in_a_tower_is_refused_in_a_job_with_nothing_else,
-    a_saved_overlap_is_named_by_calc_and_can_be_moved_apart,
-    a_revert_onto_what_the_user_placed_is_refused,
-    a_window_partly_on_a_dormer_is_refused,
-    a_dormer_takes_the_objects_on_its_own_roof_along,
-);

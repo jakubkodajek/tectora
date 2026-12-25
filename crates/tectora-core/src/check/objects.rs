@@ -226,7 +226,7 @@ pub(crate) fn windows_over_faces(
 ) -> Vec<(usize, RoofWarning)> {
     let mut out = Vec::new();
     for (part, geo) in geos.iter().enumerate() {
-        if geo.calculated_by != crate::calc::Engine::Own || geo.error.is_some() {
+        if geo.error.is_some() {
             continue;
         }
         // What each face has left with its windows taken whole.
@@ -278,24 +278,4 @@ pub(crate) fn windows_over_faces(
         ));
     }
     out
-}
-
-/// [`WarningKind::DormerAboveRoof`] where a dormer face (no wall of the
-/// building) reaches above every face of the building's own roof.
-pub(crate) fn dormer_above_roof(geo: &RoofGeometry) -> Option<RoofWarning> {
-    if geo.error.is_some() {
-        return None;
-    }
-    let top = |dormer: bool| {
-        geo.faces
-            .iter()
-            .filter(|f| (f.edge == usize::MAX) == dormer)
-            .flat_map(|f| f.polygon.iter())
-            .map(|p| p[2])
-            .filter(|z| z.is_finite())
-            .fold(f64::NEG_INFINITY, f64::max)
-    };
-    let above = top(true) - top(false);
-    (above.is_finite() && above > DORMER_ABOVE_TOL)
-        .then(|| RoofWarning::new(WarningKind::DormerAboveRoof, above))
 }

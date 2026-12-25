@@ -390,36 +390,3 @@ fn one_materials_lines_equal_the_totals_with_a_shaft_over_the_ridge() {
         "{totals:?}"
     );
 }
-
-/// The tests of this file not run by the own core, with why.
-const NOT_BY_THE_OWN_CORE: &[(&str, &str)] = &[(
-    "every_test_runs_by_both_cores_or_says_why",
-    "the check of this list",
-)];
-
-// The tests of this file once more by Tectora's own core
-// (`support::by_engine`); see `by_the_own_core!`.
-crate::by_the_own_core!(
-    the_turrets_lines_are_added_under_their_codes,
-    with_preset_tiers_r12_the_totals_fields_follow_the_towers_lines = super::with_preset_tiers::r12_the_totals_fields_follow_the_towers_lines,
-    with_material_tiers_p02_tier_materials_reach_the_totals_and_the_lines_per_material = super::with_material_tiers::p02_tier_materials_reach_the_totals_and_the_lines_per_material,
-    one_materials_lines_equal_the_totals_with_a_shaft_over_the_ridge,
-    ;
-    calculates_no_own_roof:
-    a_flat_top_over_a_vertical_tier_has_its_eave,
-    a_tier_of_no_size_adds_no_line,
-    with_preset_tiers_r02_an_upper_tiers_pitch_uses_the_tier_below_and_the_tangent = super::with_preset_tiers::r02_an_upper_tiers_pitch_uses_the_tier_below_and_the_tangent,
-    with_preset_tiers_r14_tiers_of_one_pitch_have_no_break_line = super::with_preset_tiers::r14_tiers_of_one_pitch_have_no_break_line,
-    with_material_tiers_a_pitch_break_counts_for_both_materials_at_any_height = super::with_material_tiers::a_pitch_break_counts_for_both_materials_at_any_height,
-    with_material_tiers_p18_the_hips_of_a_curved_helm_are_as_long_as_the_lines_drawn = super::with_material_tiers::p18_the_hips_of_a_curved_helm_are_as_long_as_the_lines_drawn,
-    tiers_a_few_degrees_apart_have_a_break_line,
-);
-
-#[test]
-fn every_test_runs_by_both_cores_or_says_why() {
-    crate::support::every_test_runs_by_both_cores_or_says_why(
-        include_str!("lines.rs"),
-        by_the_own_core::RUN,
-        NOT_BY_THE_OWN_CORE,
-    );
-}
