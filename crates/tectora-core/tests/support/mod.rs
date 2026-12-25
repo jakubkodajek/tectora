@@ -201,9 +201,13 @@ pub fn by_the_own_core_without_an_own_roof(test: impl FnOnce()) {
     );
 }
 
-/// The tests of `properties.rs` that are declared ignored for the port: DACAD's
-/// core does not hold them (each says why where it is declared).
+/// All the tests of `properties.rs` that are declared ignored, 25: the port
+/// does not hold them (each says why where it is declared). They ran by the
+/// own core only before it became the default, and do so now.
 const IGNORED_BY_THE_PORT: &[&str] = &[
+    "face_areas_are_not_negative",
+    "faces_mixed_overhang_faces_are_flat_at_their_pitch",
+    "gable_rectangle_closed_form",
     "level_eaves_mirror_swaps_verge_sides",
     "uniform_hip_on_convex_outline",
     "uniform_hip_on_orthogonal_outline",
@@ -214,10 +218,12 @@ const IGNORED_BY_THE_PORT: &[&str] = &[
     "regular_scaling",
     "regular_with_openings_start_vertex_does_not_matter",
     "regular_with_openings_translation_does_not_matter",
+    "regular_with_openings_rotation_does_not_matter",
     "regular_with_openings_mirror_swaps_verge_sides",
     "regular_with_openings_scaling",
     "level_eaves_start_vertex_does_not_matter",
     "level_eaves_translation_does_not_matter",
+    "level_eaves_rotation_does_not_matter",
     "level_eaves_scaling",
     "mixed_eaves_start_vertex_does_not_matter",
     "mixed_eaves_translation_does_not_matter",
