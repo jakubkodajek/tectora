@@ -12,12 +12,15 @@ use tectora_core::commands::{self, RestoredObjects};
 use tectora_core::edit::carry::carry;
 use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
 use tectora_core::edit::onroof::misplaced;
+use tectora_core::edit::overlap::new_overlap;
 use tectora_core::edit::transform::{
     ItemKind, ItemRef, PlanMap, delete_part, item_centre, transform_items, transform_part,
 };
 use tectora_core::edit::{check_object_write, plain_edge};
+use tectora_core::examples::{StandardRoof, standard_roof};
 use tectora_core::geom::Point2;
 use tectora_core::model::{Chimney, Project, RoofPart, RoofWindow};
+use tectora_core::roof::RoofGeometry;
 use tectora_core::tower::Tower;
 
 mod support;
@@ -564,6 +567,144 @@ fn a_job_with_a_tower_in_a_dormer_is_warned() {
     let two = calculation_warns(&p).expect("warned");
     assert_eq!(two[0].kind, ItemKind::Tower);
     assert_eq!(two[1].kind, ItemKind::Dormer);
+}
+
+/// The dormer of [`with_dormer`] without overhang and with its front at `y`.
+/// The house rises by `tan 40 = 0.8391` a metre: at `y = 3` it is 5.517 m high
+/// and the dormer, whose ridge is at 5 m, lies wholly below it; at `y = 2` it
+/// is 4.678 m high and the dormer comes out of it only within 0.322 m of its
+/// middle.
+fn sunk_dormer(y: f64) -> Project {
+    let mut p = with_dormer(0.0);
+    let d = &mut p.dormers[0];
+    for e in &mut d.edges {
+        e.start.y += y - 1.0;
+    }
+    d.end.y += y - 1.0;
+    p
+}
+
+/// A dormer takes the place where it stands out of the roof, not one behind
+/// its front wall: a chimney over a part that lies below the roof is on
+/// nothing, at an edit and in a stored job.
+#[test]
+fn a_dormer_below_the_roof_takes_no_place() {
+    for y in [3.0, 2.0] {
+        let before = sunk_dormer(y);
+        let mut after = before.clone();
+        after.chimneys.push(block(4.1, y, 0.4, 0.2));
+        assert_eq!(refusal(Some(&before), &after), None, "{y}");
+        assert_eq!(calculation_warns(&after), None, "{y}");
+    }
+}
+
+/// Numbers that look random and are the same on every run, from 0 to 1.
+struct Dice(u64);
+
+impl Dice {
+    fn unit(&mut self) -> f64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^= z >> 31;
+        (z >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    /// To the centimetre.
+    fn range(&mut self, a: f64, b: f64) -> f64 {
+        ((a + (b - a) * self.unit()) * 100.0).round() / 100.0
+    }
+
+    fn pick<T: Copy>(&mut self, of: &[T]) -> T {
+        of[(self.unit() * of.len() as f64) as usize]
+    }
+
+    fn chance(&mut self, p: f64) -> bool {
+        self.unit() < p
+    }
+}
+
+/// A house, some with a wing, with up to two dormers of every kind, buried
+/// ones too, and windows, chimneys and openings strewn over it.
+fn strewn(seed: u64) -> Project {
+    let mut r = Dice(seed.wrapping_mul(7919));
+    let mut p = Project::new("Strewn");
+    let kind = r.pick(&[
+        StandardRoof::Gable,
+        StandardRoof::Hip,
+        StandardRoof::HalfHip,
+        StandardRoof::Shed,
+        StandardRoof::Pyramid,
+    ]);
+    let overhang = r.pick(&[0.0, 0.5]);
+    let pitch = r.range(20.0, 50.0).round();
+    let house = standard_roof(kind, 12.0, 8.0, pitch, 3.0, overhang);
+    p.parts.push(house);
+    if r.chance(0.3) {
+        let mut wing = standard_roof(StandardRoof::Gable, 6.0, 4.0, 35.0, 3.0, overhang);
+        for e in &mut wing.edges {
+            e.start = Point2::new(8.0 - e.start.y, e.start.x + 6.0);
+        }
+        p.parts.push(wing);
+    }
+    for k in 0..(r.unit() * 2.5) as usize {
+        let kind = r.pick(&[DormerKind::Gable, DormerKind::Shed, DormerKind::Hip]);
+        let at = Point2::new(r.range(1.0, 4.0) + 5.0 * k as f64, r.range(0.5, 2.0));
+        let mut d = default_params(kind, at, 0.0, r.range(4.0, 5.0));
+        d.width = r.range(1.5, 2.5);
+        d.overhang = r.pick(&[0.0, 0.3]);
+        d.side_overhang = d.overhang;
+        p.dormers.push(build_dormer(&d));
+    }
+    for _ in 0..1 + (r.unit() * 3.0) as usize {
+        p.windows.push(RoofWindow {
+            width: r.range(0.3, 1.2),
+            height: r.range(0.3, 1.5),
+            x: r.range(0.0, 11.0),
+            y: r.range(0.0, 4.0),
+        });
+    }
+    for i in 0..(r.unit() * 4.0) as usize {
+        let at = (r.range(0.0, 11.0), r.range(0.0, 5.0));
+        let c = block(at.0, at.1, r.range(0.3, 1.5), r.range(0.3, 1.5));
+        if i % 2 == 0 {
+            p.chimneys.push(c);
+        } else {
+            p.roof_openings.push(c);
+        }
+    }
+    p
+}
+
+/// The [`strewn`] jobs that calculate, with their roofs.
+fn strewn_jobs() -> impl Iterator<Item = (u64, Project, Vec<RoofGeometry>)> {
+    (1..=800).filter_map(|seed| {
+        let p = strewn(seed);
+        let geos = generate_project_with(&p, current_engine());
+        let fine = p.problems().is_empty() && geos.iter().all(|g| g.error.is_none());
+        fine.then_some((seed, p, geos))
+    })
+}
+
+fn warned(geos: &[RoofGeometry]) -> bool {
+    (geos.iter().flat_map(|g| &g.warnings)).any(|w| w.kind == WarningKind::ObjectsOverlap)
+}
+
+/// Warning and refusal are one rule: a stored job is warned exactly where
+/// it would be refused as a new one.
+#[test]
+fn a_job_is_warned_exactly_when_it_would_be_refused() {
+    let (mut both, mut neither, mut apart) = (0, 0, Vec::new());
+    for (seed, p, geos) in strewn_jobs() {
+        match (new_overlap(None, &p), warned(&geos)) {
+            (Some(_), true) => both += 1,
+            (None, false) => neither += 1,
+            (refused, _) => apart.push((seed, refused)),
+        }
+    }
+    assert!(both > 100 && neither > 100, "{both} {neither}");
+    assert!(apart.is_empty(), "{} jobs: {apart:?}", apart.len());
 }
 
 /// OPEN-009: two dormers are not judged.
@@ -1334,6 +1475,14 @@ fn every_one_by_the_port() {
         (
             "a_job_with_a_tower_in_a_dormer_is_warned",
             a_job_with_a_tower_in_a_dormer_is_warned,
+        ),
+        (
+            "a_dormer_below_the_roof_takes_no_place",
+            a_dormer_below_the_roof_takes_no_place,
+        ),
+        (
+            "a_job_is_warned_exactly_when_it_would_be_refused",
+            a_job_is_warned_exactly_when_it_would_be_refused,
         ),
         (
             "two_dormers_in_one_place_are_left_as_they_were",

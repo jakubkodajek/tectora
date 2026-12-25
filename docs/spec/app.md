@@ -107,7 +107,10 @@ window's plan is the one it has on the face it sits on, a tower's the shaft as
 it is drawn.
 
 A dormer claims the place it takes from the host roof: its walls and the plan
-of its own roof, without the overhang beyond its walls. A chimney, window or
+of its own roof, without the overhang beyond its walls. Where the dormer lies
+below the host roof it builds no roof and takes no place: one that is wholly
+buried (`dormer_without_roof`) takes none, one whose front is buried only what
+stands out behind it. A chimney, window or
 opening of the host roof may not reach into it; one that lies wholly on the
 dormer's own roof (its overhang included, a strip up to 5 mm aside), or a
 window whose middle lies there, belongs to the dormer and is no overlap. It

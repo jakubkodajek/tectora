@@ -454,8 +454,8 @@ fn holds_middle(roof: &MultiPolygon<f64>, window: &MultiPolygon<f64>) -> bool {
 }
 
 /// The dormer of `p` whose roof has the face or outline `s`: the nearest one
-/// whose front wall it lies behind.
-pub(super) fn dormer_of(p: &Project, s: &[Point2]) -> Option<usize> {
+/// whose front wall it lies behind, but none of `without_roof`.
+pub(super) fn dormer_of(p: &Project, s: &[Point2], without_roof: &[usize]) -> Option<usize> {
     crate::work::tick(p.dormers.len());
     let n = s.len().max(1) as f64;
     let mid = s
@@ -475,6 +475,7 @@ pub(super) fn dormer_of(p: &Project, s: &[Point2]) -> Option<usize> {
         (len > 0.0 && off.is_finite()).then_some((off > DORMER_ASIDE, back.abs() + off))
     };
     (p.dormers.iter().enumerate())
+        .filter(|(k, _)| !without_roof.contains(k))
         .filter_map(|(k, d)| Some((k, away(d)?)))
         .min_by(|a, b| a.1.0.cmp(&b.1.0).then(a.1.1.total_cmp(&b.1.1)))
         .map(|(k, _)| k)

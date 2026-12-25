@@ -3,15 +3,12 @@
 //! pair (`INP-005`, `crate::edit::overlap`); a job saved with one is
 //! calculated as it is, each object deducted, and gets this warning.
 
-use std::cell::OnceCell;
-
 use super::objects::nearest_part;
-use super::same_place::{Places, behind_front, dormer_of, wide};
+use super::same_place::{Places, behind_front, dormer_of, on_roof, wide};
 use super::*;
 use crate::edit::transform::{ItemKind, ItemRef};
 
-/// How far behind its front wall a dormer counts without its roof being
-/// asked, m.
+/// How far behind its front wall a dormer counts beside another dormer, m.
 const DORMER_STRIP: f64 = 0.25;
 
 /// How far beside its walls a dormer is asked for an object, m: farther out
@@ -46,11 +43,11 @@ fn boxes_meet(a: &[f64; 4], b: &[f64; 4]) -> bool {
 }
 
 impl PlanShape {
-    /// `None` for an outline without a plan of its own.
+    /// `None` for an outline without area.
     fn new(of: ItemRef, s: &[Point2]) -> Option<PlanShape> {
         let ok = s.len() >= 3
             && s.iter().all(|p| p.x.is_finite() && p.y.is_finite())
-            && signed_area(s).abs() >= MIN_PIECE;
+            && signed_area(s) != 0.0;
         ok.then(|| PlanShape {
             of,
             at: s[0],
@@ -107,29 +104,20 @@ pub fn overlapping_objects(
     let objects = objects_of(project, geos);
     let fronts = fronts_of(project, geos);
     let mut told = Told(vec![(0, Vec::new()); project.parts.len().min(geos.len())]);
-    let dormers = OnDormers::new(project, geos);
-    let all = || objects.iter().chain(&fronts);
-    for (i, a) in all().enumerate() {
-        crate::work::tick(objects.len() + fronts.len() - i);
-        // The building this object's pairs are told on, once it has one.
-        let mut near = None;
-        // Whether it lies on a dormer's own roof, once asked.
-        let own = OnceCell::new();
-        for b in all().skip(i + 1) {
-            let behind = b.of.kind == ItemKind::Dormer && a.of.kind != ItemKind::Dormer;
-            // A dormer and a shaft: by the dormer's whole plan below.
-            if !a.near(b) || (behind && a.of.kind == ItemKind::Tower) {
-                continue;
-            }
-            if !a.meets(b) || (behind && *own.get_or_init(|| dormers.carry(a))) {
-                continue;
-            }
-            if let Some(k) = *near.get_or_insert_with(|| nearest_part(project, geos, a.at)) {
-                told.add(k, a.of, b.of);
+    // Two dormers are told by their front walls, all else and a dormer below.
+    for shapes in [&objects, &fronts] {
+        for (i, a) in shapes.iter().enumerate() {
+            crate::work::tick(shapes.len() - i);
+            // The building this object's pairs are told on, once it has one.
+            let mut near = None;
+            for b in shapes[i + 1..].iter().filter(|b| a.near(b) && a.meets(b)) {
+                if let Some(k) = *near.get_or_insert_with(|| nearest_part(project, geos, a.at)) {
+                    told.add(k, a.of, b.of);
+                }
             }
         }
     }
-    dormers.behind_the_fronts(&objects, &fronts, &mut told);
+    on_dormers(project, geos, &objects, &mut told);
     told.0
         .into_iter()
         .enumerate()
@@ -166,18 +154,27 @@ fn objects_of(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<PlanShape>
     out
 }
 
-/// The dormers as they are stored, by their front walls (how far one runs
-/// back is the calculation's result): a strip [`DORMER_STRIP`] deep behind
-/// the first wall with a length. A dormer left out of the result
-/// (`DormerNotCalculated`) is not deducted, so it overlaps nothing.
-fn fronts_of(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<PlanShape> {
-    let left_out: Vec<usize> = (geos.iter().flat_map(|g| &g.warnings))
-        .filter(|w| w.kind == WarningKind::DormerNotCalculated)
+/// The dormers without a place: left out of the result, or by the own core
+/// without a roof of their own (they lie below the roof). Neither is deducted,
+/// so neither overlaps anything.
+fn without_roof(geos: &[RoofGeometry]) -> Vec<usize> {
+    let none = [
+        WarningKind::DormerNotCalculated,
+        WarningKind::DormerWithoutRoof,
+    ];
+    (geos.iter().flat_map(|g| &g.warnings))
+        .filter(|w| none.contains(&w.kind))
         .filter_map(|w| w.dormer)
-        .collect();
+        .collect()
+}
+
+/// The dormers as they are stored, by their front walls, to be told from each
+/// other: a strip [`DORMER_STRIP`] deep behind the first wall with a length.
+fn fronts_of(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<PlanShape> {
+    let no_roof = without_roof(geos);
     let mut out = Vec::new();
     for (index, d) in project.dormers.iter().enumerate() {
-        if left_out.contains(&index) {
+        if no_roof.contains(&index) {
             continue;
         }
         let strip = d.edges.iter().enumerate().find_map(|(i, e)| {
@@ -197,111 +194,68 @@ fn fronts_of(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<PlanShape> 
     out
 }
 
-/// The plans of the dormers' faces with their boxes, by where they begin
-/// along x.
-struct Faces {
-    all: Vec<([f64; 4], MultiPolygon<f64>)>,
-    /// How long the longest box is along x, m.
-    longest: f64,
-}
-
-impl Faces {
-    fn new(geos: &[RoofGeometry]) -> Faces {
-        let mut all: Vec<_> = (super::same_place::dormer_plans(geos).iter())
-            .map(|s| (box_of(s), clip::one(to_geo(s))))
-            .collect();
-        all.sort_by(|a, b| a.0[0].total_cmp(&b.0[0]));
-        let longest = all.iter().map(|(b, _)| b[2] - b[0]).fold(0.0, f64::max);
-        Faces { all, longest }
+/// Tells the pairs of an object and a dormer, on the building the dormer is
+/// cut into. A shaft that a dormer's roof meets anywhere in plan is a pair
+/// (audit r22 UX-2102; a warning for a stored job, owner decision
+/// 2026-11-30), once per shaft and building. A chimney, window or opening is
+/// one exactly where the edit rule says so ([`Places::shared`]). That is a
+/// calculation for each dormer asked, counted like every other (`INP-004`),
+/// so only those whose roof the object meets and does not lie on are asked.
+fn on_dormers(
+    project: &crate::Project,
+    geos: &[RoofGeometry],
+    objects: &[PlanShape],
+    told: &mut Told,
+) {
+    if project.dormers.is_empty() || objects.is_empty() {
+        return;
     }
-
-    /// Those whose boxes meet box `b`.
-    fn near(&self, b: &[f64; 4]) -> Vec<MultiPolygon<f64>> {
-        let first = (self.all).partition_point(|(f, _)| f[0] < b[0] - self.longest);
-        (self.all[first..].iter())
-            .take_while(|(f, _)| f[0] < b[2])
-            .inspect(|_| crate::work::tick(1))
-            .filter(|(f, _)| boxes_meet(f, b))
-            .map(|(_, plan)| plan.clone())
-            .collect()
-    }
-}
-
-/// The dormers as they stand on the calculated roof.
-struct OnDormers<'a> {
-    project: &'a crate::Project,
-    geos: &'a [RoofGeometry],
-    /// The plans of their faces, once asked.
-    roofs: OnceCell<Faces>,
-}
-
-impl<'a> OnDormers<'a> {
-    fn new(project: &'a crate::Project, geos: &'a [RoofGeometry]) -> Self {
-        let roofs = OnceCell::new();
-        OnDormers {
-            project,
-            geos,
-            roofs,
+    let places = Places::new(project, crate::calc::current_engine());
+    let no_roof = without_roof(geos);
+    // The dormers' faces, each with the building it is cut into.
+    let faces: Vec<(usize, PlanShape)> = (geos.iter().enumerate())
+        .flat_map(|(g, geo)| {
+            let plans = super::same_place::dormer_plans(std::slice::from_ref(geo));
+            plans.into_iter().map(move |s| (g, s))
+        })
+        .filter_map(|(g, s)| {
+            let index = dormer_of(project, &s, &no_roof)?;
+            let kind = ItemKind::Dormer;
+            Some((g, PlanShape::new(ItemRef { kind, index }, &s)?))
+        })
+        .collect();
+    for a in objects {
+        crate::work::tick(faces.len());
+        let near: Vec<&(usize, PlanShape)> = faces.iter().filter(|(_, f)| a.near(f)).collect();
+        if a.of.kind == ItemKind::Tower {
+            let mut met: Vec<_> = near.iter().filter(|(_, f)| a.meets(f)).collect();
+            met.dedup_by_key(|(g, _)| *g);
+            for (g, d) in met {
+                told.add(*g, a.of, d.of);
+            }
+            continue;
         }
-    }
-
-    /// Whether `a` lies on a dormer's own roof and so is not on top of the
-    /// dormer (audit-core-r1 MATH-004). Only the faces whose boxes meet its
-    /// box are joined: with all of them many dormers cost more than the
-    /// whole roof.
-    fn carry(&self, a: &PlanShape) -> bool {
-        let faces = self.roofs.get_or_init(|| Faces::new(self.geos));
-        let roof = clip::union_all(faces.near(&a.bbox));
-        super::same_place::on_roof(a.of.kind, &a.plan, &roof, crate::own::DRAWN_EPS)
-    }
-
-    /// The pairs the front walls do not show, on the building the dormers are
-    /// cut into. A dormer runs back from its front wall into the roof: a
-    /// shaft its roof meets anywhere in plan is a pair (audit r22 UX-2102; a
-    /// warning for a stored job, owner decision 2026-11-30), once per shaft;
-    /// so is another object there where the edit rule says so
-    /// ([`Places::shared`]). That is a calculation for each dormer asked,
-    /// counted like every other (`INP-004`), so only those an object stands
-    /// within the walls of are asked.
-    fn behind_the_fronts(&self, objects: &[PlanShape], fronts: &[PlanShape], told: &mut Told) {
-        if self.project.dormers.is_empty() || objects.is_empty() {
-            return;
-        }
-        let places = Places::new(self.project, crate::calc::current_engine());
-        for (g, geo) in self.geos.iter().enumerate().take(told.0.len()) {
-            let roofs: Vec<PlanShape> = super::same_place::dormer_plans(std::slice::from_ref(geo))
-                .iter()
-                .filter_map(|s| {
-                    let index = dormer_of(self.project, s)?;
-                    let kind = ItemKind::Dormer;
-                    PlanShape::new(ItemRef { kind, index }, s)
-                })
-                .collect();
-            for a in objects {
-                crate::work::tick(roofs.len());
-                let mut met = roofs.iter().filter(|d| a.near(d) && a.meets(d));
-                if a.of.kind == ItemKind::Tower {
-                    if let Some(d) = met.next() {
-                        told.add(g, a.of, d.of);
-                    }
-                    continue;
-                }
-                let mut asked: Vec<ItemRef> = Vec::new();
-                for d in met {
-                    // A dormer has several faces, and one told by its front
-                    // wall already is not told twice.
-                    let front = fronts.iter().find(|f| f.of == d.of);
-                    if asked.contains(&d.of) || front.is_none_or(|f| a.meets(f)) {
-                        continue;
-                    }
-                    asked.push(d.of);
-                    let within = (self.project.dormers.get(d.of.index))
-                        .is_some_and(|d| behind_front(d, &a.plan, ASKED_ASIDE));
-                    if within && !self.carry(a) && places.shared(a.of, d.of).is_some() {
-                        told.add(g, a.of, d.of);
-                    }
-                }
+        let mut asked: Vec<ItemRef> = Vec::new();
+        for (g, d) in &near {
+            if asked.contains(&d.of) {
+                continue;
+            }
+            asked.push(d.of);
+            let of_it = near.iter().filter(|(_, f)| f.of == d.of);
+            let roof = clip::union_all(of_it.map(|(_, f)| f.plan.clone()).collect());
+            if may_claim(project, a, d.of.index, &roof) && places.shared(a.of, d.of).is_some() {
+                told.add(*g, a.of, d.of);
             }
         }
     }
+}
+
+/// Whether it is worth asking if `a` claims the place of dormer `k`, whose
+/// calculated roof is `roof`: it reaches into it, within its walls, and does
+/// not lie on it whole.
+fn may_claim(project: &crate::Project, a: &PlanShape, k: usize, roof: &MultiPolygon<f64>) -> bool {
+    let within = (project.dormers.get(k)).is_some_and(|d| behind_front(d, &a.plan, ASKED_ASIDE));
+    within
+        && wide(&clip::intersection(&a.plan, roof)).is_some()
+        && !on_roof(a.of.kind, &a.plan, roof, crate::own::DRAWN_EPS)
 }
