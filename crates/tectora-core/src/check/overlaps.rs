@@ -200,7 +200,9 @@ fn fronts_of(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<PlanShape> 
 /// 2026-11-30), once per shaft and building. A chimney, window or opening is
 /// one exactly where the edit rule says so ([`Places::shared`]). That is a
 /// calculation for each dormer asked, counted like every other (`INP-004`),
-/// so only those whose roof the object meets and does not lie on are asked.
+/// so only those whose roof the object meets and does not lie on are asked:
+/// by the calculated roof, or where that does not tell ([`run_into`]) every
+/// one of them whose walls the object lies between.
 fn on_dormers(
     project: &crate::Project,
     geos: &[RoofGeometry],
@@ -224,6 +226,7 @@ fn on_dormers(
             Some((g, PlanShape::new(ItemRef { kind, index }, &s)?))
         })
         .collect();
+    let run_into = run_into(project, &faces);
     for a in objects {
         crate::work::tick(faces.len());
         let near: Vec<&(usize, PlanShape)> = faces.iter().filter(|(_, f)| a.near(f)).collect();
@@ -236,6 +239,24 @@ fn on_dormers(
             continue;
         }
         let mut asked: Vec<ItemRef> = Vec::new();
+        for &k in &run_into {
+            crate::work::tick(1);
+            let of = ItemRef {
+                kind: ItemKind::Dormer,
+                index: k,
+            };
+            asked.push(of);
+            if !behind_front(&project.dormers[k], &a.plan, ASKED_ASIDE)
+                || places.shared(a.of, of).is_none()
+            {
+                continue;
+            }
+            let own = near.iter().find(|(_, f)| f.of == of).or(near.first());
+            let at = own.map(|(g, _)| *g);
+            if let Some(g) = at.or_else(|| nearest_part(project, geos, a.at)) {
+                told.add(g, a.of, of);
+            }
+        }
         for (g, d) in &near {
             if asked.contains(&d.of) {
                 continue;
@@ -248,6 +269,52 @@ fn on_dormers(
             }
         }
     }
+}
+
+/// The dormers that may run into another one: a face or the walls of the two
+/// meet, by their boxes. There the calculated roof does not say what each
+/// takes by itself, as the rule asks: a part of one or the whole of it lies in
+/// the other, and a face may be told as the other's.
+fn run_into(project: &crate::Project, faces: &[(usize, PlanShape)]) -> Vec<usize> {
+    let walls = |d: &crate::model::Dormer| {
+        let mut corners: Vec<Point2> = d.edges.iter().map(|e| e.start).collect();
+        corners.push(d.end);
+        let b = box_of(&corners);
+        let by = ASKED_ASIDE;
+        // A front wall alone has no width of its own.
+        [b[0] - by, b[1] - by, b[2] + by, b[3] + by]
+    };
+    // The box of each dormer's walls and of the faces told as its own.
+    let mut reach: Vec<(usize, [f64; 4])> = (project.dormers.iter().enumerate())
+        .map(|(k, d)| (k, walls(d)))
+        .collect();
+    for (_, f) in faces {
+        if let Some((_, b)) = reach.get_mut(f.of.index) {
+            let o = &f.bbox;
+            *b = [
+                b[0].min(o[0]),
+                b[1].min(o[1]),
+                b[2].max(o[2]),
+                b[3].max(o[3]),
+            ];
+        }
+    }
+    reach.sort_by(|a, b| a.1[0].total_cmp(&b.1[0]));
+    let mut out = Vec::new();
+    for (i, (k, a)) in reach.iter().enumerate() {
+        for (other, b) in &reach[i + 1..] {
+            crate::work::tick(1);
+            if b[0] >= a[2] {
+                break;
+            }
+            if boxes_meet(a, b) {
+                out.extend([*k, *other]);
+            }
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 
 /// Whether it is worth asking if `a` claims the place of dormer `k`, whose

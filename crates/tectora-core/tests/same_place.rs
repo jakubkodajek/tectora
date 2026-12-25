@@ -716,6 +716,38 @@ fn a_job_is_warned_exactly_when_it_would_be_refused() {
     assert!(apart.is_empty(), "{} jobs: {apart:?}", apart.len());
 }
 
+/// The rule holds as well where dormers run into each other. Each is asked by
+/// itself, whatever the other takes of it or hides of it, by the refusal and
+/// by the warning. Only a pair of dormers is warned of and not refused
+/// (`OPEN-009`: their front walls lie on each other).
+#[test]
+fn a_job_with_dormers_in_each_other_is_warned_when_it_would_be_refused() {
+    let (mut both, mut apart) = (0, Vec::new());
+    for seed in 1301..=2100 {
+        let mut dice = Dice(seed);
+        let mut p = strewn(seed);
+        for d in &mut p.dormers {
+            let dx = dice.range(-2.5, 2.5);
+            d.edges.iter_mut().for_each(|e| e.start.x += dx);
+            d.end.x += dx;
+        }
+        let geos = generate_project_with(&p, current_engine());
+        if !p.problems().is_empty() || geos.iter().any(|g| g.error.is_some()) {
+            continue;
+        }
+        let refused = new_overlap(None, &p).is_some();
+        let of_dormers = (geos.iter().flat_map(|g| &g.warnings))
+            .filter(|w| w.kind == WarningKind::ObjectsOverlap)
+            .all(|w| w.objects.iter().all(|o| o.kind == ItemKind::Dormer));
+        both += usize::from(refused && warned(&geos));
+        if refused && !warned(&geos) || !refused && !of_dormers {
+            apart.push(seed);
+        }
+    }
+    assert!(both > 100, "{both}");
+    assert!(apart.is_empty(), "{} jobs: {apart:?}", apart.len());
+}
+
 /// The area `plan` shares with the convex `cutter`, both in plan, m²: `plan`
 /// cut along each side of `cutter` in turn.
 fn shared_area(plan: &[Point2], cutter: &[Point2]) -> f64 {
@@ -1682,6 +1714,10 @@ fn every_one_by_the_port() {
         (
             "a_job_is_warned_exactly_when_it_would_be_refused",
             a_job_is_warned_exactly_when_it_would_be_refused,
+        ),
+        (
+            "a_job_with_dormers_in_each_other_is_warned_when_it_would_be_refused",
+            a_job_with_dormers_in_each_other_is_warned_when_it_would_be_refused,
         ),
         (
             "no_window_is_deducted_twice_without_a_warning",

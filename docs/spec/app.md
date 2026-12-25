@@ -145,8 +145,10 @@ own rule (`MODEL-019`: a window whole, chimneys and openings that overlap
 once), with the warning `objects_overlap` on the building nearest to the
 pair (`check::overlapping_objects`; a flat roof has no such warning). It counts
 the pairs and names the first two objects as the refusal does. Warning and
-refusal use one definition (`check::same_place`); beyond it the warning keeps
-two dormers whose front walls lie on each other (`OPEN-009`), a dormer whose
+refusal use one definition (`check::same_place`), which asks every dormer by
+itself, also one that runs into another dormer or is hidden in it; beyond it the warning keeps
+two dormers whose front walls lie on each other (`OPEN-009`; no edit is refused
+for two dormers), a dormer whose
 roof with its overhang meets a shaft (owner decision 2026-11-30), and windows
 off the roof on one spot, which no edit is refused for.
 
