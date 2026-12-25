@@ -858,17 +858,26 @@ from another corner changes no area, no line total and no face count by more
 than 1e-6 of its value (1e-6 below one unit). This is `GEO-008` for one
 building under the own core.
 
-Move, turn, mirror and start corner are exact invariances; scaling holds
-when no drawn difference crosses a tolerance. The tolerances of
-`MODEL-013` are lengths and do not scale with the drawing: scaling plan and
-heights by `k` scales the area by `k²` only when no difference the model
-decides by is carried across `DRAWN_EPS` by `k`: no `d` with
-`(d <= DRAWN_EPS) != (k d <= DRAWN_EPS)` between two heights (eave, pitch
-break and half-hip heights), two overhangs or an overhang and none, the
-lines of two parallel walls, or their eave lines (each moved out by its
-overhang). The scaling properties of
-`crates/tectora-core/tests/properties.rs`, run by the own core, reject
-such drawings for the drawn `k` instead of measuring them.
+Move, turn, mirror and start corner are exact invariances; scaling holds when no
+drawn difference crosses a tolerance. The tolerances of `MODEL-013` are lengths
+and do not scale with the drawing: scaling plan and heights by `k` scales the
+area by `k²` only when no difference the model decides by is carried across
+`DRAWN_EPS` by `k`: no `d` with `(d <= DRAWN_EPS) != (k d <= DRAWN_EPS)` between
+two heights (eave, pitch break and half-hip heights), two overhangs or an
+overhang and none, the lines of two parallel walls, their eave lines (each moved
+out by its overhang) or the one's eave line and the other's wall facing it, the
+planes of two walls beside each other over an end of either, nor the width of
+what the eave line of a neighbour round an outside corner wider than a right
+angle, whose eave is not level with the wall's, cuts off a wall's strip
+(`MODEL-024`, the widest circle in it: a roof that is built with 3.7 mm bare is
+refused at 6.8 mm), nor a stretch of a wall's line over which one plane is the
+lowest (`MODEL-017`: only a longer one carries the wall's plane, (b) of its
+scope, and only from a longer one does a plane go on in front of a gable or of a
+wall above the roof); no plane comes to stand `DRAWN_EPS` above a wall's own
+over its line, where the roof is refused without it (`MODEL-017`), and no
+overhang passes `BESIDE_EPS`, up to which it is none (`MODEL-002`). The scaling
+properties of `crates/tectora-core/tests/properties.rs`, run by the own core,
+reject such drawings for the drawn `k` instead of measuring them.
 
 A building turned by a general angle and then drawn to a grid (the
 coordinates rounded to `g`, 1 mm or 1 cm) is not the same building: each
@@ -932,6 +941,9 @@ first may change with a millimetre. The port keeps both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_cheek_line_through_a_corner_of_the_kept_plan_is_kept_wherever_the_job_lies`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_whose_front_middle_lies_on_the_eave_outline_has_its_host_in_every_pose`
 - Oracle: `crates/tectora-core/tests/properties.rs::moving_a_dormer_job_changes_no_total`
+- Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::a_piece_beyond_a_lower_eave_line_is_missed_from_five_millimetres_on`
+- Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::a_plane_goes_on_over_a_raised_wall_from_five_millimetres_on`
+- Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::a_wall_carries_its_plane_from_five_millimetres_on`
 - Oracle: `crates/tectora-core/tests/analytic.rs::far_from_origin_precision`
 - Oracle: `crates/tectora-core/tests/deviation_cases.rs::a_roof_moved_from_the_origin_keeps_its_area`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_that_comes_in_on_its_line_between_edges_in_line_does_so_in_every_pose`
@@ -947,6 +959,7 @@ first may change with a millimetre. The port keeps both.
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::the_wall_area_of_a_turned_house_is_that_of_the_house`
 - Oracle: `crates/tectora-core/tests/departure_cases.rs::a_departed_roof_does_not_depend_on_where_the_building_stands`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_hip_that_ends_a_hair_off_the_wall_line_leaves_no_line_in_the_plane_above`
+- Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::a_roof_steps_with_the_scale_where_a_drawn_difference_passes_five_millimetres`
 - Oracle: `crates/tectora-roof/tests/poses.rs::a_comparison_on_its_tolerance_is_decided_alike_in_every_pose`
 
 ### MODEL-013 One table of tolerances
@@ -1558,6 +1571,14 @@ to the wall's eave line:
 - a plane that rises towards the wall ends on it (`ShedTop`), because beyond
   the wall it would end in a free top edge; in front of its stretch the wall
   has no overhang and is named (`MODEL-024`).
+
+A stretch no longer than `DRAWN_EPS` is not drawn, here as in front of a gable,
+and nothing goes on from it (written down 2026-12-25). So the roof steps where a
+neighbour's plane comes to stand at the wall over that length beside a plane that
+rises to it, for its Corner piece goes on with it: a neighbour of 52.97 degrees
+with an overhang of 0.453 m, 3.30 mm of it at a wall with an overhang of 0.377 m,
+has `0.4568 · 0.3769 / cos 52.97° = 0.2858` m² more once the job is drawn 1.52
+times as large.
 
 The pieces lie in the wall's overhang: rule 1 asks what lies under them with
 its eave. The neighbour round an outside corner of the wall has its Corner
@@ -3524,7 +3545,10 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::walls_in_line_at_two_heights_part_at_a_step_on_two_sides_of_a_house`
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::walls_in_line_a_few_centimetres_apart_on_their_line_part_at_a_step`
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_plane_beside_a_walls_own_goes_on_before_it_where_the_run_passes_its_end`
+- Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::a_plane_goes_on_over_a_raised_wall_from_five_millimetres_on`
+- Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::a_wall_carries_its_plane_from_five_millimetres_on`
 - Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::overhangs_that_pass_each_other_by_a_centimetre_close_a_recess`
+- Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::a_roof_steps_with_the_scale_where_a_drawn_difference_passes_five_millimetres`
 - Oracle: `crates/tectora-core/tests/check_cases.rs::a_gable_drawn_beside_an_eave_line_is_built_as_drawn`
 
 ### MODEL-018 Several buildings are one roof
