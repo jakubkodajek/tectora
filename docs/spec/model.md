@@ -4063,7 +4063,8 @@ lies on the face is taken off the face's area. Where the corner lies on a
 line of the roof, the face is the one of those meeting there that holds
 most of the window, so the corner a building is drawn from changes nothing
 (`MODEL-012`). A window without a size, or of which nothing lies on a
-face, is no window. The face is taken as it is without the dormers, chimneys
+face, is no window. No face loses more to its windows than it has beside its
+other cuts; what a face is short of stays on the roof and is told (`GEO-005`). The face is taken as it is without the dormers, chimneys
 and openings: a window that lies in a chimney or an opening, partly or as a
 whole, or runs under a dormer is deducted as if that object were not there,
 so what the two share is taken off twice, and the roof is smaller than what

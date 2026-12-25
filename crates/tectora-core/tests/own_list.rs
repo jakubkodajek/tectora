@@ -10,6 +10,7 @@ use tectora_core::examples::{StandardRoof, standard_roof};
 use tectora_core::export::{ListOptions, dacad_list};
 use tectora_core::geom::Point2;
 use tectora_core::model::{Chimney, Dormer, RoofWindow};
+use tectora_core::roof::RoofGeometry;
 use tectora_core::tower::Tower;
 
 mod support;
@@ -274,7 +275,7 @@ fn a_window_over_a_dormers_ridge_is_taken_off_both_slopes() {
     let p = dormer_house(DormerKind::Gable, window(4.8, 1.3, 0.3, 0.4));
     let geo = &generate_project_with(&p, Engine::Own)[0];
     let first = geo.window_cuts[0].face;
-    assert!((geo.window_cuts[0].taken - 0.08).abs() < 1e-9);
+    assert!((geo.window_cuts[0].taken - 0.12).abs() < 1e-9);
     let taken: Vec<(usize, f64)> = (geo.faces.iter().enumerate())
         .filter(|(_, f)| f.edge == usize::MAX)
         .map(|(k, f)| (k, f.deducted))
@@ -338,6 +339,78 @@ fn dormer_job(
         .map(|&(x, y, w, h)| window(x, y, w, h))
         .collect();
     p
+}
+
+/// The values of the warning that a window is larger than its face.
+fn too_large(geos: &[RoofGeometry]) -> Vec<f64> {
+    (geos.iter().flat_map(|g| &g.warnings))
+        .filter(|w| w.kind == WarningKind::CutExceedsFace)
+        .map(|w| w.value)
+        .collect()
+}
+
+/// GEO-005: a window takes no more off a face than the face has; what it
+/// would take beyond that is told by `cut_exceeds_face`. The windows lie
+/// wholly on a shed dormer, but on a house so steep that they are larger than
+/// the plan they cover on the flat dormer. At 55 degrees a dormer of 10 with
+/// its eave at 6 m ends where `6 + (y - 1)·tan 10 = 3 + y·tan 55`, at `y =
+/// 2.2556`: its roof is `1.2·1.2556/cos 10 = 1.5300` m² and the window 1.6. At
+/// 50 degrees one of 5 with its eave at 5.5 m ends at 2.1847, `2.4·1.1847/cos 5
+/// = 2.8542` m² under two windows of 1.68.
+#[test]
+fn a_window_takes_no_more_than_its_face_has() {
+    let shed = DormerKind::Shed;
+    for (house, dormer, windows, roof) in [
+        (
+            55.0,
+            (shed, 1.2, 10.0, 6.0, 0.0),
+            vec![(4.1, 1.1, 1.0, 1.6)],
+            1.53003,
+        ),
+        (
+            50.0,
+            (shed, 2.4, 5.0, 5.5, 0.0),
+            vec![(4.1, 1.1, 1.05, 1.6), (5.25, 1.1, 1.05, 1.6)],
+            2.85419,
+        ),
+    ] {
+        let mut p = dormer_job(house, dormer, &windows);
+        assert_eq!(check_object_write(None, &p), Ok(()), "{house}");
+        let geos = generate_project_with(&p, Engine::Own);
+        let face = (geos[0].faces.iter())
+            .find(|f| f.edge == usize::MAX)
+            .unwrap();
+        assert!(face.area.abs() < 1e-9, "{house}: {face:?}");
+        assert!((face.deducted - roof).abs() < 1e-4, "{house}: {face:?}");
+        let size: f64 = windows.iter().map(|w| w.2 * w.3).sum();
+        let told = too_large(&geos);
+        assert_eq!(told.len(), 1, "{house}: {told:?}");
+        assert!((told[0] - (size - roof)).abs() < 1e-4, "{house}: {told:?}");
+        // The roof is without what the dormer has, not without the windows.
+        let with = roof_area(&p);
+        p.windows.clear();
+        assert!((roof_area(&p) - with - roof).abs() < 1e-4, "{house}");
+    }
+}
+
+/// GEO-005: a window over a dormer's ridge is taken off both slopes and is no
+/// larger than they are: of 1.4 x 1.0 m about the ridge at `x = 5` each has
+/// 0.7 m² less, and more than that left.
+#[test]
+fn a_window_that_two_slopes_hold_is_not_too_large() {
+    let dormer = (DormerKind::Gable, 2.0, 30.0, 4.5, 0.0);
+    let p = dormer_job(40.0, dormer, &[(4.3, 1.05, 1.4, 1.0)]);
+    assert_eq!(check_object_write(None, &p), Ok(()));
+    let geos = generate_project_with(&p, Engine::Own);
+    let slopes: Vec<_> = (geos[0].faces.iter())
+        .filter(|f| f.edge == usize::MAX)
+        .collect();
+    assert_eq!(slopes.len(), 2);
+    for f in slopes {
+        assert!((f.deducted - 0.7).abs() < 1e-9 && f.area > 0.6, "{f:?}");
+    }
+    assert!((geos[0].window_cuts[0].taken - 1.4).abs() < 1e-9);
+    assert_eq!(too_large(&geos), Vec::<f64>::new());
 }
 
 /// MODEL-019: the overhang of a dormer is its roof. A window of 0.4 x 0.5 m

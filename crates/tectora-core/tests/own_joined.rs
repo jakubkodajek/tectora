@@ -169,7 +169,8 @@ fn a_window_inside_a_chimney_is_deducted_whole() {
 /// what they share counts twice) has one warning, the one that names the
 /// window (GEO-005): the south face of a hip roof of 4 x 2 m at 35 degrees,
 /// `3 / cos 35 = 3.66` m², under a chimney of 1.58 m² in plan and a window of
-/// 1.6 x 1.18 m half in it.
+/// 1.6 x 1.18 m half in it. The chimney leaves `1.425 / cos 35` = 1.7396 m²;
+/// the window, of 1.888, takes no more than that, and is 0.1484 too large.
 #[test]
 fn a_face_overcut_by_a_window_in_a_chimney_has_one_warning() {
     use tectora_core::check::WarningKind;
@@ -192,10 +193,15 @@ fn a_face_overcut_by_a_window_in_a_chimney_has_one_warning() {
     });
     let geos = tectora_core::calc::generate_project_with(&p, tectora_core::calc::Engine::Own);
     let south = geos[0].faces.iter().find(|f| f.edge == 0).unwrap();
-    assert!(south.area < 0.0, "{}", south.area);
+    assert!(south.area.abs() < 1e-9, "{}", south.area);
+    let left = 1.425 / 35f64.to_radians().cos();
+    assert!((geos[0].window_cuts[0].taken - left).abs() < 1e-9);
     let over: Vec<_> = (geos[0].warnings.iter())
         .filter(|w| w.kind == WarningKind::CutExceedsFace)
-        .map(|w| (w.edges.clone(), w.item))
+        .map(|w| {
+            assert!((w.value - (1.888 - left)).abs() < 1e-9, "{w:?}");
+            (w.edges.clone(), w.item)
+        })
         .collect();
     assert_eq!(over, [(vec![0], Some(0))]);
 }

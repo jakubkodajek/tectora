@@ -131,6 +131,7 @@ fn part(project: &Project, part: &RoofPart) -> RoofGeometry {
                 width: w.width,
                 height: w.height,
                 taken: area,
+                short: Vec::new(),
             });
         }
     }

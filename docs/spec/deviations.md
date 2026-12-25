@@ -199,8 +199,9 @@ Decided: the dimensions have to change; no departure for it.
 A window or chimney can take more than its face holds ("known bug #8",
 `properties.rs::face_areas_are_not_negative`, ignored), and a joined job
 can show a negative building total as complete (audit 2026-12-13 MATH-102).
-The face carries `CutExceedsFace` (`GEO-005`); what the result should be is
-not decided.
+The face carries `CutExceedsFace` (`GEO-005`). Decided for a window by the own
+core: it takes no more than its face has (orchestrator decision 2026-12-25). What
+the result should be elsewhere is not decided.
 
 - Status: open
 - Source: `crates/tectora-core/tests/properties.rs`; audit 2026-12-13

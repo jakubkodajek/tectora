@@ -7,7 +7,7 @@
 //! rectangle written down by hand.
 
 use tectora_core::calc::{Engine, current_engine, generate_project_with};
-use tectora_core::check::WarningKind;
+use tectora_core::check::{OVERCUT_TOL, WarningKind};
 use tectora_core::commands::{self, RestoredObjects};
 use tectora_core::edit::carry::carry;
 use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
@@ -831,12 +831,14 @@ fn windows_take(geos: &[RoofGeometry]) -> (f64, f64) {
 /// roof is the plan drawn, and the roof taken off its `width x height`. The
 /// windows are those of the generated jobs and three more about each dormer.
 /// One that reaches over a line or an edge of the house's own roof is taken off
-/// the face it lies on only, as far as it lies on it (`GEO-005`). By the own
+/// the face it lies on only, as far as it lies on it (`GEO-005`). What a face
+/// is short of stays on it and is told. No window, accepted or stored, takes
+/// more than its size. By the own
 /// core whichever the other tests run by, so not in the list for the port.
 #[test]
 fn an_accepted_window_is_deducted_as_it_is_drawn() {
     const CLOSE: f64 = 1e-6;
-    let (mut on_dormers, mut on_houses, mut over_a_line) = (0, 0, 0);
+    let (mut on_dormers, mut on_houses, mut over_a_line, mut too_large) = (0, 0, 0, 0);
     for (seed, job, _) in strewn_jobs() {
         let mut dice = Dice(seed);
         let mut windows = job.windows.clone();
@@ -851,13 +853,28 @@ fn an_accepted_window_is_deducted_as_it_is_drawn() {
         }
         let mut bare = job.clone();
         bare.windows.clear();
+        let bare_geos = generate_project_with(&bare, Engine::Own);
         for w in windows {
             let mut p = bare.clone();
             p.windows.push(w.clone());
+            let geos = generate_project_with(&p, Engine::Own);
+            // Accepted or stored, it takes no more than its size, once, and no
+            // more off a face than the face has (GEO-005).
+            let (area, plan) = windows_take(&geos);
+            let size = w.width * w.height;
+            assert!(area < size + CLOSE, "{seed} {w:?}: {area} of {size}");
+            let lost: f64 = (geos.iter().flat_map(|g| &g.faces))
+                .zip(bare_geos.iter().flat_map(|g| &g.faces))
+                .map(|(f, bare)| {
+                    let least = bare.area.min(0.0) - CLOSE;
+                    assert!(f.area >= least, "{seed} {w:?}: {f:?}");
+                    bare.area - f.area
+                })
+                .sum();
+            assert!((lost - area).abs() < CLOSE, "{seed} {w:?}: {lost} {area}");
             if new_overlap(Some(&bare), &p).is_some() {
                 continue;
             }
-            let geos = generate_project_with(&p, Engine::Own);
             let drawn = window_outline(&geos, &w);
             let whole = signed_area(&drawn).abs();
             if whole == 0.0 {
@@ -878,7 +895,6 @@ fn an_accepted_window_is_deducted_as_it_is_drawn() {
                     window_outline(&[alone], &w) == drawn
                         && shared_area(&plan, &drawn) > whole - CLOSE
                 });
-            let (area, plan) = windows_take(&geos);
             assert!(plan < whole + CLOSE, "{seed} {w:?}: {plan} {whole}");
             if on_dormer_faces(&geos, &drawn) > whole - CLOSE {
                 on_dormers += 1;
@@ -888,12 +904,23 @@ fn an_accepted_window_is_deducted_as_it_is_drawn() {
                 over_a_line += 1;
                 continue;
             }
-            assert!((plan - whole).abs() < CLOSE, "{seed} {w:?}: {plan} {whole}");
-            let size = w.width * w.height;
-            assert!((area - size).abs() < CLOSE, "{seed} {w:?}: {area} {size}");
+            let cuts = geos.iter().flat_map(|g| &g.window_cuts);
+            let short: f64 = cuts.flat_map(|c| &c.short).map(|(_, a)| a).sum();
+            too_large += usize::from(short > CLOSE);
+            let fits = size - short;
+            assert!((area - fits).abs() < CLOSE, "{seed} {w:?}: {area} {fits}");
+            let drawn = whole * fits / size;
+            assert!((plan - drawn).abs() < CLOSE, "{seed} {w:?}: {plan} {drawn}");
+            // The warning is there exactly where a face was short.
+            let told: f64 = (geos.iter().flat_map(|g| &g.warnings))
+                .filter(|w| w.kind == WarningKind::CutExceedsFace)
+                .map(|w| w.value)
+                .sum();
+            let want = if short > OVERCUT_TOL { short } else { 0.0 };
+            assert!((told - want).abs() < CLOSE, "{seed} {w:?}: {told} {want}");
         }
     }
-    let counts = (on_dormers, on_houses, over_a_line);
+    let counts = (on_dormers, on_houses, over_a_line, too_large);
     assert!(on_dormers > 500 && on_houses > 500, "{counts:?}");
 }
 

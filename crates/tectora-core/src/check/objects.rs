@@ -232,13 +232,19 @@ pub(crate) fn windows_over_faces(
         // What each face has left with its windows taken whole.
         let mut left: Vec<f64> = geo.faces.iter().map(|f| f.area).collect();
         for cut in &geo.window_cuts {
-            if let Some(a) = left.get_mut(cut.face) {
-                *a -= cut.width * cut.height - cut.taken;
+            // What a face was short of counts there, the rest of what is not
+            // taken off lies on no face and counts where the window is booked.
+            let short: f64 = cut.short.iter().map(|(_, a)| a).sum();
+            let off = cut.width * cut.height - cut.taken - short;
+            for (face, a) in cut.short.iter().copied().chain([(cut.face, off)]) {
+                if let Some(left) = left.get_mut(face) {
+                    *left -= a;
+                }
             }
         }
         let over = |k: usize| left.get(k).is_some_and(|a| *a < -OVERCUT_TOL);
         let Some(largest) = (geo.window_cuts.iter())
-            .filter(|c| over(c.face))
+            .filter(|c| over(c.face) || c.short.iter().any(|(k, _)| over(*k)))
             .max_by(|a, b| (a.width * a.height).total_cmp(&(b.width * b.height)))
         else {
             continue;

@@ -330,6 +330,7 @@ pub(crate) fn apply_window(geos: &mut [RoofGeometry], w: &RoofWindow) {
             width: w.width,
             height: w.height,
             taken: d,
+            short: Vec::new(),
         });
     }
 }

@@ -133,21 +133,27 @@ and `DEV-006`.
 A face whose deductions exceed it carries `CutExceedsFace`. Whether a
 deduction may exceed its face at all, and whether a negative building total
 may be shown as a complete result, is not decided (`OPEN-007`). By
-Tectora's own core a window deducts only what of it lies on its face
-(`MODEL-019`), so a face goes below zero only where a window lies in
-a chimney or an opening, or under a dormer, that leaves less of the face
-than the two share. It
-carries the same warning where
-the windows of a face, each at its whole `width x height`, are larger than
-what the face has beside its other cuts, by the area by which they are:
-such a window is a typing error, and the price-sheet list books it whole
-(`GEO-009`). The warning then names the largest of those windows.
+Tectora's own core a window deducts only what of it lies on its face, or on
+the faces of a dormer (`MODEL-019`), and no more than the face has beside its
+other cuts, on a house as on a dormer: no window takes a face below zero. What
+is beyond that is not taken off. The face carries the same warning where its
+windows, each at its whole `width x height` (one on a dormer less what other
+faces than the one it is booked on lose to it), are larger than what the face has beside its other cuts, by the area by which they
+are, and the warning names the largest of those windows; the price-sheet list
+books it whole (`GEO-009`). Such a window is a typing error, or lies on a dormer
+much flatter than its house, where its size is more than the dormer's roof under
+it: on a house of 55 degrees a shed dormer of 10 degrees, 1.2 m wide from (4, 1), its
+eave at 6 m, has 1.530 m² and a window of 1.0 x 1.6 m on it takes those, not 1.6;
+the warning says 0.070.
 
 - Status: enforced
 - Kind: invariant
 - Source: first principles
 - Oracle: `crates/tectora-core/tests/properties.rs::a_negative_face_area_always_carries_cut_exceeds_face`
 - Oracle: `crates/tectora-core/tests/check_cases.rs::a_window_larger_than_its_face_is_reported`
+- Oracle: `crates/tectora-core/tests/own_list.rs::a_window_takes_no_more_than_its_face_has`
+- Oracle: `crates/tectora-core/tests/own_list.rs::a_window_that_two_slopes_hold_is_not_too_large`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_face_overcut_by_a_window_in_a_chimney_has_one_warning`
 - Oracle: `crates/tectora-core/tests/check_cases.rs::windows_larger_than_their_face_by_the_own_core_name_the_largest`
 - Oracle: `crates/tectora-core/tests/check_cases.rs::a_window_over_two_faces_of_one_plane_is_measured_by_its_own_face`
 
@@ -223,7 +229,10 @@ deducts only what lies on the face (`MODEL-019`), so there the sum of the
 list's faces may be less than the roof area by the part of the windows off
 their faces (seed 2 of the generated roofs: a window of 0.9204 m² that
 deducts 0.3023 m², the list 141.787 m² against 142.405 m²). The export is
-not changed for it.
+not changed for it. Nor for a window that is larger than what its face has
+(`GEO-005`): the roof is larger than the list and than the port's by what the
+face is short of, 0.070 m² for the shed dormer there. In both cases a chimney's row
+on that face is that much short (below).
 
 A window that lies in a chimney or an opening, partly or as a whole, or runs
 under a dormer is deducted there once more by both engines (`MODEL-019`), so
@@ -240,16 +249,18 @@ and (4.5, 1), or a chimney and an opening there, leave `78.5/cos 35` = 95.831 m�
 by the port `78/cos 35` = 95.220 m²; the same chimney entered twice leaves
 `79/cos 35` = 96.441 m², by the port 95.220 m².
 
-A window on a dormer's own roof is booked on the dormer's face, the port books
+A window on a dormer's own roof, its overhang included, is booked on the dormer's
+face, the port books
 it on the face of the house under it. The totals are the same, the rows of the
 list are not: on a 12 x 8 m gable house at 35 degrees (overhang 0.5 m) with a
 gable dormer from (4, 1) to (6.4, 1), a window of 0.5 x 0.5 m at (4.1, 1.8) is
 `Fenster2.01/1` and the row `Z2.01/1`, by the port `Fenster1.01/1` and
 `Z1.01/2`; the roof is 142.276 m² by both.
 
-Open: a window that lies on two slopes of a dormer is booked whole on one of
-them, and the other's share, deducted there, is listed as a cut of that slope,
-so the list is less than the roof by that share: with a window of 0.3 x 0.4 m
+Open: a window taken off two faces, as over a dormer's ridge or hip (or off two
+roofs, `MODEL-019`), is booked whole on one of them, and the other's share, deducted
+there, is listed as a cut of that face, so the list is less than the roof by that
+share: with a window of 0.3 x 0.4 m
 over the ridge of the dormer in `MODEL-019`, 0.04 m². The port's list has the
 window once, on the house.
 

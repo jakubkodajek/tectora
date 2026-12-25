@@ -1616,7 +1616,8 @@ fn on_a_dormer(
 // face under it (MODEL-019, INP-005). One of the house takes off its face what
 // of it lies on that face as it is without the dormers, chimneys and
 // openings, whatever of them takes the roof there too (GEO-009); one on a
-// dormer takes its share off every face it is seen over.
+// dormer takes its share off every face it is seen over. No face loses more
+// than it has (GEO-005).
 fn windows(s: &Scene<'_>, j: &Joins<'_>, outlines: &Outlines, out: &mut [RoofGeometry]) {
     let (parts, dormer_hosts) = (&s.project.parts, &s.dormers.hosts);
     let home = |part: usize| {
@@ -1650,18 +1651,25 @@ fn windows(s: &Scene<'_>, j: &Joins<'_>, outlines: &Outlines, out: &mut [RoofGeo
         };
         let geo = &mut out[host];
         // The pieces may lie in several faces of one plane.
-        let (mut first, mut area, mut counted) = (None, 0.0, 0.0);
+        let (mut first, mut area, mut short) = (None, 0.0, Vec::new());
+        let mut counted = 0.0;
         for (piece, share) in pieces {
             let piece = &roof.pieces[piece];
             let Some(face) = outlines.face_of(piece).filter(|_| home(piece.part) == host) else {
                 continue;
             };
             let booked = *first.get_or_insert(face);
-            geo.faces[face].area -= share;
-            geo.faces[face].deducted += share;
-            area += share;
-            if face == booked {
-                counted += share;
+            let taken = share.min(geo.faces[face].area.max(0.0));
+            geo.faces[face].area -= taken;
+            geo.faces[face].deducted += taken;
+            area += taken;
+            // On a dormer a window belongs to all its faces, on the house to
+            // the one it is booked on (GEO-005).
+            if dormers || face == booked {
+                counted += taken;
+            }
+            if share > taken {
+                short.push((face, share - taken));
             }
         }
         let Some(first) = first else {
@@ -1684,6 +1692,7 @@ fn windows(s: &Scene<'_>, j: &Joins<'_>, outlines: &Outlines, out: &mut [RoofGeo
             width: w.width,
             height: w.height,
             taken: counted,
+            short,
         });
     }
 }
