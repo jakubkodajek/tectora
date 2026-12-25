@@ -508,3 +508,26 @@ walls on top of each other (a strip 0.25 m deep) carry the warning
 
 - Status: open
 - Source: owner decision 2026-12-24 (`INP-005`), which leaves the pair of dormers aside
+
+### OPEN-010 The bound by a wall's own plane is looked at 65 points along the wall
+
+A roof with a face more than `DRAWN_EPS` above a wall's own plane at the wall,
+where its eave line is a side of the eave outline, is refused (`MODEL-017`, the
+check `above_its_wall_line` in `crates/tectora-roof/src/roof/check.rs`). It looks at 65 points
+of each wall. Beside an outside corner sharper than a right angle the eave line starts some
+way along the wall, and the breach is often between two of the points. The
+points lie at shares of the wall, so whether one meets it changes with the scale
+(`MODEL-012`), and a roof that is built is refused drawn larger:
+
+| walls (`x`, `y`, pitch, eave, overhang) | built as drawn, m² | the breach at its largest | by the rule refused from the scale | is refused from |
+| --- | --- | --- | --- | --- |
+| (1.0751, 2.8007, 59.219, 2.6365, 0), (-2.9631, -0.4693, 35.624, 3.7661, 0.7323), (-2.5981, -1.5, 10.843, 4.0532, 0.8684), (-1.0751, -2.8007, 50.172, 2.7850, 0.3790), (-0.5209, -2.9544, 64.640, 2, 0) | 25.6941 | 14.8 mm above the third wall's plane, 39.5 mm along it | 0.34 | 2.3313 |
+| (-2.2641, 1.9682, 67.144, 3.2648, 0.5354), (-2.9231, 0.6748, 15.512, 4.3358, 1.0224), (-2.2641, -1.9682, 38.712, 2.7079, 0.0767), (2.5981, -1.5, 10, 4.8525, 0) | 20.9791 | 23.7 mm above the second wall's plane, 0.3600 m along it | 0.21 | 1.4530 |
+
+Both are inputs of `mixed_eaves::scaling` (seeds 3 and 5, 20,000 cases). To decide:
+whether to look along the whole stretch, which refuses both as drawn (and
+others that are built today, not counted), or to give the wall its plane there,
+which no construction does yet; the breach is 20 and 24 mm long.
+
+- Status: open
+- Source: `crates/tectora-roof/src/roof/check.rs` (`above_its_wall_line`); property run of 2026-12-25, `target/work/prop20000`

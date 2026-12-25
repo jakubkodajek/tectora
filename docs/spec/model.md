@@ -159,10 +159,27 @@ in one line, a slot from 2e-7 m to 5 mm wide was built as a recess or a
 courtyard, eaves 35.9 or 36.8 where the closed roof has 32). Gate against the roofs before: none of 54,000
 plates and 30,000 mixed roofs changed.
 An overhang of no more than `BESIDE_EPS`, the last decimal of a typed length, is
-none (decided 2026-12-25, orchestrator to confirm: the two sides of a line are
+none (decided 2026-12-25 by the orchestrator; it is `BESIDE_EPS` of `MODEL-013`
+and no constant of its own: the two sides of a line are
 looked at that far beside it, so a wall with an overhang of 0.0002 to 0.1 mm left
 the roof undecided (`MODEL-017`), 26.9966 m² for the 26.2300 it has by hand
 without it and the 26.2306 with 0.101 mm).
+Open: some roofs step there. It is the jump between the definition and the
+sweeps that `MODEL-017` names, which lay at an overhang of nothing until
+then: with an overhang of more than 0.1 mm at a raised wall the roof is undecided
+and the sweep builds it, without one the definition does. Of 3,000 random
+squares of 4 m 56 step by more than 0.05 m² between 0.100 and 0.102 mm at one
+wall, one from 17.2804 m² (by hand, the west plane alone, `16 / cos 22.19°`) to
+19.7675, for the `17.2804 + 4.32 o` the definition has with a small overhang
+`o`; none does between 0 and 0.1 or between 0.102 and 5.2 mm (math review
+own-core-104, GAP-MATH-002). Another, by the property of `MODEL-012`: 17.61644
+and 20.38394 m² (walls from `(0, 0)`, `(4, 0)`, `(4, 4)`, `(0, 4)` at 48.430211,
+10, 10 and 10 degrees, eaves at 2, 2, 5.368761 and 5.050252, overhangs 0, 0, the
+one asked and 0.80034).
+Open: within `DRAWN_EPS` of each other two facing overhangs close a recess, and
+the strip of the higher one's is left out and named: sides at 2.0 and 4.287
+whose overhangs just meet have 23.759761 m² with `overhang_left_out`, 5.1 mm past
+each other 24.510817 and 5.1 mm short 24.502545 (GAP-MATH-003).
 Every roof plane starts on its wall's eave line. With one pitch and
 one eave height the roof is therefore the roof of the eave outline whatever
 the overhangs are, and its area is the outline's area over the cosine.
@@ -865,19 +882,35 @@ area by `k²` only when no difference the model decides by is carried across
 `DRAWN_EPS` by `k`: no `d` with `(d <= DRAWN_EPS) != (k d <= DRAWN_EPS)` between
 two heights (eave, pitch break and half-hip heights), two overhangs or an
 overhang and none, the lines of two parallel walls, their eave lines (each moved
-out by its overhang) or the one's eave line and the other's wall facing it, the
-planes of two walls beside each other over an end of either, nor the width of
-what the eave line of a neighbour round an outside corner wider than a right
-angle, whose eave is not level with the wall's, cuts off a wall's strip
-(`MODEL-024`, the widest circle in it: a roof that is built with 3.7 mm bare is
-refused at 6.8 mm), nor a stretch of a wall's line over which one plane is the
-lowest (`MODEL-017`: only a longer one carries the wall's plane, (b) of its
-scope, and only from a longer one does a plane go on in front of a gable or of a
-wall above the roof); no plane comes to stand `DRAWN_EPS` above a wall's own
-over its line, where the roof is refused without it (`MODEL-017`), and no
-overhang passes `BESIDE_EPS`, up to which it is none (`MODEL-002`). The scaling
-properties of `crates/tectora-core/tests/properties.rs`, run by the own core,
-reject such drawings for the drawn `k` instead of measuring them.
+out by its overhang) or the one's eave line and the other's wall facing it. The
+scaling properties of `crates/tectora-core/tests/properties.rs`, run by the own
+core, reject such drawings for the drawn `k` instead of measuring them.
+
+Open: a roof steps with the scale in more ways, each by hand in
+`scaled_and_moved.rs` (but the last row). The properties do not reject a drawing for
+them, since one or two in a hundred of the drawings past such a limit step at most;
+of those rejected for an overhang and the wall it faces 5 step and 6 scale (160,000
+drawn roofs with mixed eaves; math review own-core-104, MATH-001). So
+`mixed_eaves::scaling` finds about three steps in 20,000 cases (25 in 160,000);
+the 256 cases of a pull request pass, and so do 20,000 with the fixed seed.
+
+| what passes a limit | rule | steps by hand at the scale | drawings past it that scale / step |
+| --- | --- | --- | --- |
+| what the eave line of a neighbour round an outside corner wider than a right angle cuts off a wall's strip | `MODEL-024` | 0.7311 | 890 / 4 |
+| the stretch over which a plane stands at a wall's line | `MODEL-017` | 1.515, 0.840, 1.531, 1.0557, 1.0037 | 772 / 9 |
+| the planes of two walls beside each other over an end of either | `MODEL-008`, `MODEL-017` | 1.435 | 623 / 6 |
+| the plane of another wall above a wall's own over its line | `MODEL-017` | 1.668 | 125 / 1 |
+| a piece of two roofs over each other where an overhang goes on past an inside corner over two lower planes | `MODEL-017` | 2.1611, 1.1497 | 308 / 5 |
+| an overhang, over 0.1 mm | `MODEL-002` | none | 32 / 0 |
+
+(The planes over an end: decided 2026-12-25 by the orchestrator, `DRAWN_EPS` as for
+two eaves.) Behind these stand others of the same kind, a width the finished roof
+has and no drawn one: a roof within 0.2 mm of the one laid over it (twice
+`BESIDE_EPS`), an overhang of 0.40308 m in a recess 0.4 m deep, which passes the front
+beside it by 3.08 mm, a wall that has lost its overhang and whose plane is
+3.91 mm below its neighbour's eave at the wall. And one is no tolerance: the bound by a wall's own
+plane is looked at 65 points along the wall, and a breach between two of them is
+not seen (`OPEN-010`).
 
 A building turned by a general angle and then drawn to a grid (the
 coordinates rounded to `g`, 1 mm or 1 cm) is not the same building: each
@@ -960,6 +993,7 @@ first may change with a millimetre. The port keeps both.
 - Oracle: `crates/tectora-core/tests/departure_cases.rs::a_departed_roof_does_not_depend_on_where_the_building_stands`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_hip_that_ends_a_hair_off_the_wall_line_leaves_no_line_in_the_plane_above`
 - Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::a_roof_steps_with_the_scale_where_a_drawn_difference_passes_five_millimetres`
+- Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::a_roof_steps_with_the_scale_where_a_drawn_width_passes_five_millimetres`
 - Oracle: `crates/tectora-roof/tests/poses.rs::a_comparison_on_its_tolerance_is_decided_alike_in_every_pose`
 
 ### MODEL-013 One table of tolerances
@@ -1573,12 +1607,17 @@ to the wall's eave line:
   has no overhang and is named (`MODEL-024`).
 
 A stretch no longer than `DRAWN_EPS` is not drawn, here as in front of a gable,
-and nothing goes on from it (written down 2026-12-25). So the roof steps where a
+and nothing goes on from it (written down 2026-12-25 from what the core does and
+confirmed by the orchestrator as the rule for now). So the roof steps where a
 neighbour's plane comes to stand at the wall over that length beside a plane that
 rises to it, for its Corner piece goes on with it: a neighbour of 52.97 degrees
 with an overhang of 0.453 m, 3.30 mm of it at a wall with an overhang of 0.377 m,
 has `0.4568 · 0.3769 / cos 52.97° = 0.2858` m² more once the job is drawn 1.52
 times as large.
+Open: so short a stretch decides more than itself. 5.95 mm of a plane at a wall
+decide 1.6162 m² (the second house of
+`a_plane_goes_on_over_a_raised_wall_from_five_millimetres_on`, 5 mm at the scale
+0.840; math review own-core-104, GAP-MATH-001).
 
 The pieces lie in the wall's overhang: rule 1 asks what lies under them with
 its eave. The neighbour round an outside corner of the wall has its Corner
@@ -5416,10 +5455,12 @@ what stands out on both sides of it. Put into the plane of a house wall beyond
 them its eave would come under theirs, and its plane would run on under both
 verges, roof the plan is given twice for a step that the drawing need not even
 have (its plane and the house wall's meet nowhere where a third lies between
-them). It is built as drawn (decided 2026-12-25, orchestrator to confirm: a
+them). It is built as drawn (decided 2026-12-25 by the orchestrator: a
 house 18.6 m long with recesses 1.6 and 1.8 m deep at 30 degrees, their planes 11.5 cm
 apart, has 201.688438 m² by hand; drawn 0.65 times as large, the planes
-7.5 cm apart, it had 2.5 % more by the figure).
+7.5 cm apart, it had 2.5 % more by the figure). Nor is it told of as one
+(`plane_over_wall`): its face lies over no wall beyond (math review
+own-core-104, MATH-002).
 
 It was the port's departure for the same walls (`coplanar.rs`),
 with one test of which walls it is about (`check::planes::pairs`), one threshold

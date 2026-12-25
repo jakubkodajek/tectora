@@ -57,6 +57,62 @@ fn total(geos: &[RoofGeometry], code: &str) -> f64 {
         .sum()
 }
 
+/// How far inside the line of wall `i` of `walls` a point lies.
+fn inside(walls: &[Wall5], i: usize, (x, y): (f64, f64)) -> f64 {
+    let (a, b) = (walls[i], walls[(i + 1) % walls.len()]);
+    let len = (b.0 - a.0).hypot(b.1 - a.1);
+    ((b.0 - a.0) * (y - a.1) - (b.1 - a.1) * (x - a.0)) / len
+}
+
+/// The height of the plane of wall `i` over a point.
+fn plane(walls: &[Wall5], i: usize, at: (f64, f64)) -> f64 {
+    let (_, _, pitch, eave, overhang) = walls[i];
+    eave + (inside(walls, i, at) + overhang) * pitch.to_radians().tan()
+}
+
+/// What of the convex plan `of` lies where the linear `f` is not negative.
+fn cut(of: &[(f64, f64)], f: impl Fn((f64, f64)) -> f64) -> Vec<(f64, f64)> {
+    let mut out = Vec::new();
+    for (i, &p) in of.iter().enumerate() {
+        let q = of[(i + 1) % of.len()];
+        let (a, b) = (f(p), f(q));
+        if a >= 0.0 {
+            out.push(p);
+        }
+        if a * b < 0.0 {
+            let t = a / (a - b);
+            out.push((p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t));
+        }
+    }
+    out
+}
+
+/// The roof over the convex `plan` whose every point is on the lowest of the
+/// planes of the walls `of`, by the areas of its faces.
+fn lowest(walls: &[Wall5], of: &[usize], plan: &[(f64, f64)]) -> f64 {
+    let area = |p: &[(f64, f64)]| {
+        let cross = |i: usize| {
+            let (a, b) = (p[i], p[(i + 1) % p.len()]);
+            a.0 * b.1 - a.1 * b.0
+        };
+        (0..p.len()).map(cross).sum::<f64>() / 2.0
+    };
+    let face = |&i: &usize| {
+        let over =
+            |face: Vec<_>, &j: &usize| cut(&face, |at| plane(walls, j, at) - plane(walls, i, at));
+        area(&of.iter().fold(plan.to_vec(), over)) / walls[i].2.to_radians().cos()
+    };
+    of.iter().map(face).sum()
+}
+
+/// The convex plan the eave lines of `walls` bound.
+fn eave_outline(walls: &[Wall5]) -> Vec<(f64, f64)> {
+    let far = vec![(-1e3, -1e3), (1e3, -1e3), (1e3, 1e3), (-1e3, 1e3)];
+    (0..walls.len()).fold(far, |plan, i| {
+        cut(&plan, |at| inside(walls, i, at) + walls[i].4)
+    })
+}
+
 /// A house with two recesses in its south side, 1.6 and 1.8 deep, whose backs
 /// (30 degrees, eaves at one height) have planes `0.2 tan 30 = 0.1155` apart;
 /// the first stands between two gables. The back of a recess is no front of a
@@ -195,7 +251,13 @@ fn a_piece_beyond_a_lower_eave_line_is_missed_from_five_millimetres_on() {
     let drawn = |k: f64| area(&at(k)) / (k * k);
     let small = 0.5445761991068546;
     assert!(at(small)[0].error.is_none() && at(five * 0.999)[0].error.is_none());
-    assert!((drawn(small) - drawn(five * 0.999)).abs() < 1e-6);
+    // The raised wall has no roof of its own: the four others' planes over all of
+    // the eave outline.
+    let by_hand = lowest(&walls, &[0, 1, 2, 3], &eave_outline(&walls));
+    assert!((by_hand - 228.58354).abs() < 1e-5, "{by_hand}");
+    for k in [small, five * 0.999] {
+        assert!((drawn(k) - by_hand).abs() < 1e-5, "{k}: {}", drawn(k));
+    }
     for k in [five * 1.001, 1.0, 3.0] {
         let why = at(k)[0].error.clone().expect("refused").message;
         assert!(why.contains("a piece of an overhang without roof"), "{why}");
@@ -363,6 +425,13 @@ fn assert_switches_at(walls: &[Wall5], switch: f64, close: f64) {
     assert!(same(of(1.6), above), "{:?} and {above:?}", of(1.6));
 }
 
+/// Asserts that the area of `walls` drawn `k` times as large is `by_hand` as
+/// drawn.
+fn assert_area(walls: &[Wall5], k: f64, by_hand: f64) {
+    let got = per_k2(walls, k).expect("a roof");
+    assert!((got - by_hand).abs() < 1e-5, "{k}: {got} by hand {by_hand}");
+}
+
 /// Three differences by which the figures step at `DRAWN_EPS`, a length that
 /// does not scale (MODEL-012), each worked out by hand from the drawing.
 #[test]
@@ -387,6 +456,16 @@ fn a_roof_steps_with_the_scale_where_a_drawn_difference_passes_five_millimetres(
     ];
     let short = notch[3].0 - notch[1].0 - notch[1].4;
     assert_switches_at(&notch, 0.005 / short, 1e-3);
+    // Every plane of a face is at 10 degrees. Up to that scale the recess is
+    // roofed over: the rectangle, and in front of it the south strip up to the
+    // east wall's eave line. From there on the recess has its own roof, and that
+    // of its west side lies over its east one's from the eave line to the hip of 45 degrees.
+    let (e, o) = (notch[1].0 + notch[1].4, notch[0].4);
+    let once = notch[5].0 * 4.0 + e * o;
+    let twice = 0.7 * 0.7 / 2.0;
+    let cos = 10f64.to_radians().cos();
+    assert_area(&notch, 1.0, once / cos);
+    assert_area(&notch, 1.1, (once + twice) / cos);
 
     // MODEL-017: the plane of the first wall is 3.48 mm above the top of the
     // second over that one's far end. From the scale 1.435 on they are apart.
@@ -417,13 +496,24 @@ fn a_roof_steps_with_the_scale_where_a_drawn_difference_passes_five_millimetres(
     let far = recess[0].3 + (recess[2].1 + recess[0].4) * tan(&recess[0]);
     let apart = (far - top(&recess[1])).abs();
     assert_switches_at(&recess, 0.005 / apart, 1e-3);
+    // Up to there it is refused. From there on the second wall stands above the
+    // roof without its overhang: the planes of the first, sixth, seventh and
+    // eighth wall over the house behind the gable's verge and over the west part
+    // before it, that of the fourth over the east part.
+    let (verge, west, deep) = (1.1 - recess[2].4, recess[1].0, recess[0].4);
+    let rect = |x0, x1, y0, y1| [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
+    let all = [0, 5, 6, 7];
+    let by_hand = lowest(&recess, &all, &rect(0.0, recess[5].0, verge, 4.0))
+        + lowest(&recess, &all, &rect(0.0, west, -deep, verge))
+        + lowest(&recess, &[3], &rect(recess[4].0, recess[5].0, 0.0, verge));
+    assert!(per_k2(&recess, 1.0).is_none());
+    assert_area(&recess, 1.5, by_hand);
 
     // MODEL-017, the bound by a wall's own plane: the plane of the third wall is
     // 5.80 mm above the top of the second over their far corner and falls along
-    // it with 0.952. It is looked at 5 mm off the corner, so it is 5 mm above
-    // from the scale (1 + 0.952) 5 / 5.80 = 1.68 on (1.67, as it is looked at
-    // 0.1 mm inside the wall's line), and the roof that lacks the second wall's
-    // plane there is refused.
+    // it with 0.952. It is looked at 5 mm off the corner and 0.1 mm inside the
+    // line, 1 µm to spare: there it is 5 mm above from the scale 1.668 on, and the
+    // roof that lacks the second wall's plane is refused.
     let kite: [Wall5; 4] = [
         (
             1.075103848635901,
@@ -454,8 +544,15 @@ fn a_roof_steps_with_the_scale_where_a_drawn_difference_passes_five_millimetres(
     let turn = ((b.0 - a.0) * (c.1 - b.1) - (b.1 - a.1) * (c.0 - b.0)) / (len * next);
     let falls = turn * tan(&b);
     let above = top(&b) + len * falls - top(&a);
-    assert!(per_k2(&kite, 1.0).is_some() && per_k2(&kite, 2.0).is_none());
-    assert_switches_at(&kite, 0.005 * (1.0 + falls) / above, 0.02);
+    // How much less the other plane rises than the wall's own, square to it.
+    let ahead = ((b.0 - a.0) * (c.0 - b.0) + (b.1 - a.1) * (c.1 - b.1)) / (len * next);
+    let less = tan(&a) - ahead * tan(&b);
+    let from = (0.005 * (1.0 + falls) + 1e-6 + 1.00001e-4 * less) / above;
+    assert!((from - 1.667974).abs() < 1e-6, "{from}");
+    assert!(per_k2(&kite, 2.0).is_none());
+    assert_switches_at(&kite, from, 1e-6);
+    // Before, the two other eave walls' planes over all of the eave outline.
+    assert_area(&kite, 1.0, lowest(&kite, &[0, 2], &eave_outline(&kite)));
 }
 
 /// A recess between eaves at 2.0 and 4.287 whose overhangs pass each other by
@@ -575,5 +672,149 @@ fn a_dormer_valley_ends_on_the_hip_wherever_the_job_lies() {
             (got - by_hand).abs() < 1e-7,
             "moved by ({dx}, {dy}): valley {got:.9}, by hand {by_hand:.9}"
         );
+    }
+}
+
+/// The four smallest roofs the scaling property failed on with the seeds 1, 2, 4
+/// and 6 that step where a drawn width passes `DRAWN_EPS` (MODEL-012, Open), by
+/// hand from the drawing. That they step there is all this pins: which of the
+/// two roofs is meant no rule decides.
+#[test]
+fn a_roof_steps_with_the_scale_where_a_drawn_width_passes_five_millimetres() {
+    /// Where between the points `a` and `b` two planes are at one height, as a
+    /// share of the way.
+    fn level(w: &[Wall5], (i, j): (usize, usize), a: (f64, f64), b: (f64, f64)) -> f64 {
+        let d = |at| plane(w, i, at) - plane(w, j, at);
+        d(a) / (d(a) - d(b))
+    }
+
+    // The plane of the fourth wall stands at the line of the gable `y = 4`
+    // over 4.74 mm: from where it is level with the third's (they meet at an
+    // inside corner) to where it is with the sixth's (MODEL-017, a plane goes on in front of
+    // a gable).
+    let w: [Wall5; 8] = [
+        (0.0, 0.0, 10.0, 4.238354007214393, 0.0),
+        (9.268145749608271, 0.0, 10.0, 2.0, 0.0),
+        (
+            9.268145749608271,
+            1.7,
+            20.66266782828758,
+            5.787814838884935,
+            0.5897519747776248,
+        ),
+        (
+            16.369800361864808,
+            1.7,
+            60.0,
+            4.811485794965377,
+            0.8240549796865468,
+        ),
+        (16.369800361864808, 0.0, 90.0, 2.0, 0.0),
+        (
+            19.685928792391294,
+            0.0,
+            45.0,
+            3.479039266251835,
+            0.4642045748846752,
+        ),
+        (19.685928792391294, 4.0, 90.0, 2.0, 1.1474491047233206),
+        (
+            0.0,
+            4.0,
+            15.500961788693944,
+            2.5745596721842783,
+            0.9752499849390439,
+        ),
+    ];
+    let (a, b) = ((16.0, 4.0), (17.0, 4.0));
+    let wide = level(&w, (3, 5), a, b) - level(&w, (3, 2), a, b);
+    assert_switches_at(&w, 0.005 / wide, 1e-6);
+
+    // The plane of the fifth wall takes over from the fourth's on the line
+    // of the sixth, 4.98 mm before the line of the back of the recess
+    // goes on to there.
+    let w: [Wall5; 8] = [
+        (0.0, 0.0, 10.0, 3.7916946810330843, 0.7272163385649704),
+        (4.500984801331529, 0.0, 10.0, 5.610933198474914, 0.0),
+        (4.500984801331529, 1.1, 10.0, 5.253240022175117, 0.0),
+        (
+            5.7554443671322115,
+            1.1,
+            10.79476497136051,
+            3.285853332487518,
+            0.34389376691343443,
+        ),
+        (
+            5.7554443671322115,
+            0.0,
+            50.45145913289916,
+            2.3385422170650383,
+            0.18921122609539406,
+        ),
+        (
+            8.599845738946685,
+            0.0,
+            56.929271469126775,
+            5.001952510043492,
+            1.1330468415746935,
+        ),
+        (8.599845738946685, 4.0, 10.0, 4.492912953688207, 0.0),
+        (0.0, 4.0, 10.0, 5.402572057192107, 0.0),
+    ];
+    let x = w[5].0;
+    let wide = w[2].1 - level(&w, (3, 4), (x, 0.0), (x, 1.0));
+    assert_switches_at(&w, 0.005 / wide.abs(), 1e-6);
+
+    // The overhang of the second wall goes on past the inside corner over
+    // the line in which two lower planes meet: over a right triangle there one
+    // of two roofs over each other is missing. Its legs are the overhang and how
+    // far that line runs along the wall under it, and the widest circle in it
+    // counts from `DRAWN_EPS` and half a micrometre on (MODEL-017).
+    let seeds: [([Wall5; 8], (usize, usize)); 2] = [
+        (
+            [
+                (0.0, 0.0, 57.678378395971315, 2.0, 1.1313245761856687),
+                (
+                    2.3938179747253066,
+                    0.0,
+                    10.0,
+                    5.072123062604684,
+                    0.03088212690492461,
+                ),
+                (2.3938179747253066, 0.6, 66.14823616277394, 2.0, 0.0),
+                (5.017536160182202, 0.6, 10.0, 4.587020134131321, 0.0),
+                (5.017536160182202, 0.0, 10.0, 5.612723495436092, 0.0),
+                (9.72163289087281, 0.0, 10.0, 2.0, 0.0),
+                (9.72163289087281, 4.0, 10.0, 5.491254081432448, 0.0),
+                (0.0, 4.0, 90.0, 2.0, 0.8126746238762705),
+            ],
+            (2, 3),
+        ),
+        (
+            [
+                (0.0, 0.0, 10.0, 5.022542200974337, 0.0),
+                (
+                    1.7020712473096076,
+                    0.0,
+                    30.0,
+                    5.02953793340392,
+                    0.005112910063547685,
+                ),
+                (1.7020712473096076, 0.4, 10.0, 3.8643980487329985, 0.0),
+                (2.8767246632595143, 0.4, 10.0, 2.0, 0.0),
+                (2.8767246632595143, 0.0, 10.0, 3.3489233318647997, 0.0),
+                (4.0, 0.0, 30.0, 2.5561343669937893, 0.0),
+                (4.0, 4.0, 10.0, 5.006103185539362, 0.019176698143833402),
+                (0.0, 4.0, 10.0, 5.168199598211083, 0.6613598061093425),
+            ],
+            (0, 5),
+        ),
+    ];
+    for (w, (i, j)) in seeds {
+        let ((x, y), o) = ((w[2].0, w[2].1), w[1].4);
+        let at = |x| 10.0 * level(&w, (i, j), (x, y), (x, y + 10.0));
+        let along = (at(x + o) - at(x)).abs();
+        let wide = o + along - o.hypot(along);
+        assert_switches_at(&w, 0.0050005 / wide, 1e-4);
     }
 }

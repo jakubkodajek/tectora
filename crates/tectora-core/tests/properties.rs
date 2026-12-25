@@ -678,13 +678,12 @@ face_tests!(faces_mixed_overhang, uniform: false);
 /// heights (eave, pitch break and half-hip heights), of two overhangs and
 /// of an overhang from none, of the lines of two parallel walls, and of
 /// the eave lines of two parallel walls (each wall's line moved out by its
-/// overhang) and of one's eave line and the other's wall facing it, of the
-/// planes of two walls beside each other over their ends
-/// ([`heights_at_corners`]); the width of what a neighbour's eave line cuts off
-/// a declared overhang ([`bare_beyond_an_eave_line`]) and how long each plane
-/// stands at a wall's line ([`stretches_on_wall_lines`]). Nor may another plane
-/// come to stand above a wall's own ([`above_own_plane`]) or an overhang come to
-/// be one.
+/// overhang), and of one's eave line and the line of the other facing it.
+///
+/// Not all by which a roof can step is here. The others (MODEL-012, Open) are
+/// passed by sixty to two hundred times as many drawings that scale as by
+/// ones that step, so they are not rejected: with 20,000 cases the property
+/// of the mixed eaves finds some three steps.
 fn crosses_a_tolerance(p: &Project, k: f64) -> bool {
     use tectora_roof::predicates::DRAWN_EPS;
     let crosses = |d: f64| {
@@ -711,28 +710,6 @@ fn crosses_a_tolerance(p: &Project, k: f64) -> bool {
         .chain(std::iter::once(0.0))
         .collect();
     if any_pair(&heights) || any_pair(&overhangs) {
-        return true;
-    }
-    // An overhang of no more than the last decimal typed is none (MODEL-002).
-    let none = |o: f64| o <= 1e-4 + 1e-9;
-    if overhangs.iter().any(|&o| none(o) != none(k * o)) {
-        return true;
-    }
-    if (p.parts.iter()).any(|q| bare_beyond_an_eave_line(&q.edges).any(crosses)) {
-        return true;
-    }
-    if (p.parts.iter()).any(|q| stretches_on_wall_lines(&q.edges).into_iter().any(crosses)) {
-        return true;
-    }
-    if (p.parts.iter()).any(|q| heights_at_corners(&q.edges).into_iter().any(crosses)) {
-        return true;
-    }
-    let above = |k: f64| -> Vec<bool> {
-        (p.parts.iter())
-            .flat_map(|q| above_own_plane(&q.edges, k))
-            .collect()
-    };
-    if above(1.0) != above(k) {
         return true;
     }
     // Each wall as its unit direction, the offset of its line along its
@@ -764,133 +741,6 @@ fn crosses_a_tolerance(p: &Project, k: f64) -> bool {
                     || dot < 0.0 && (crosses(c - oc + d) || crosses(c + d - od)))
         })
     })
-}
-
-/// How wide the piece is that the eave line of a neighbour round an outside
-/// corner wider than a right angle cuts off the strip in front of a wall,
-/// where the eaves are not level (MODEL-024: there the piece is missed where
-/// it is wider than `DRAWN_EPS`, the widest circle in it): for each such
-/// strip. Turned by `a` round the corner, the eave line leaves of the strip a
-/// right triangle with the legs `h = o - n / cos a` and `h cot a`, `o` and `n`
-/// the overhangs of wall and neighbour; the circle in it is as wide as its
-/// legs less its longest side.
-fn bare_beyond_an_eave_line(edges: &[EdgeDef]) -> impl Iterator<Item = f64> + '_ {
-    let n = edges.len();
-    let along = move |i: usize| {
-        let (a, b) = (edges[i].start, edges[(i + 1) % n].start);
-        let len = (b.x - a.x).hypot(b.y - a.y);
-        ((b.x - a.x) / len, (b.y - a.y) / len)
-    };
-    (0..n).flat_map(move |i| {
-        let j = (i + 1) % n;
-        let (u, v) = (along(i), along(j));
-        let (sin, cos) = (u.0 * v.1 - u.1 * v.0, u.0 * v.0 + u.1 * v.1);
-        let (a, b) = (&edges[i], &edges[j]);
-        let level = !a.is_gable()
-            && !b.is_gable()
-            && (a.eave_height - b.eave_height).abs() <= tectora_roof::predicates::DRAWN_EPS;
-        [(a.overhang, b.overhang), (b.overhang, a.overhang)]
-            .into_iter()
-            .filter(move |_| sin > 1e-9 && cos > 1e-9 && !level)
-            .map(move |(o, n)| (o - n / cos) * (sin + cos - 1.0) / sin)
-            .filter(|w| *w > 0.0)
-    })
-}
-
-/// The plane of each wall as the height it has `s` along the line of wall
-/// `i`, and the length of that line: `at(j, i, s)`, `len[i]`.
-fn on_wall_lines(edges: &[EdgeDef]) -> (impl Fn(usize, usize, f64) -> f64 + '_, Vec<f64>) {
-    let n = edges.len();
-    let lines: Vec<_> = (0..n)
-        .map(|i| {
-            let (a, b) = (edges[i].start, edges[(i + 1) % n].start);
-            let len = (b.x - a.x).hypot(b.y - a.y);
-            (a, ((b.x - a.x) / len, (b.y - a.y) / len), len)
-        })
-        .collect();
-    let lens = lines.iter().map(|l| l.2).collect();
-    let at = move |j: usize, i: usize, s: f64| {
-        let ((a, u, _), (b, v, _)) = (lines[i], lines[j]);
-        let (x, y) = (a.x + u.0 * s - b.x, a.y + u.1 * s - b.y);
-        let inside = v.0 * y - v.1 * x + edges[j].overhang;
-        edges[j].eave_height + inside * edges[j].pitch_deg.to_radians().tan()
-    };
-    (at, lens)
-}
-
-/// Where along the line of wall `i` the lowest of the planes `of` changes, its
-/// two ends among them, in order.
-fn changes(at: &impl Fn(usize, usize, f64) -> f64, of: &[usize], i: usize, len: f64) -> Vec<f64> {
-    let mut ends = vec![0.0, len];
-    for (k, &p) in of.iter().enumerate() {
-        for &q in &of[k + 1..] {
-            let (d0, d1) = (at(p, i, 0.0) - at(q, i, 0.0), at(p, i, len) - at(q, i, len));
-            let s = len * d0 / (d0 - d1);
-            if d0 * d1 < 0.0 && of.iter().all(|&j| at(p, i, s) <= at(j, i, s) + 1e-9) {
-                ends.push(s);
-            }
-        }
-    }
-    ends.sort_by(f64::total_cmp);
-    ends
-}
-
-/// How long each plane stands at the line of each wall: the stretches of the
-/// lowest of the walls' planes along it. MODEL-017 asks of them whether they
-/// are longer than `DRAWN_EPS`: only then does a wall carry the plane there
-/// (its own: else its overhang is that of a wall above the roof, or the roof
-/// is undecided, (b), and built by the sweep) and does a plane go on over the
-/// overhang of a gable or of a wall above the roof. The planes of all walls,
-/// and, as those of far walls end before they come there where the plan has
-/// inside corners, of the wall and of two on either side of it.
-fn stretches_on_wall_lines(edges: &[EdgeDef]) -> Vec<f64> {
-    let n = edges.len();
-    let (at, len) = on_wall_lines(edges);
-    let mut out = Vec::new();
-    for (i, &len) in len.iter().enumerate() {
-        let mut near: Vec<usize> = (0..5).map(|k| (i + n + n + k - 2) % n).collect();
-        near.sort_unstable();
-        near.dedup();
-        for of in [(0..n).collect(), near] {
-            let of: Vec<usize> = of.into_iter().filter(|&j| !edges[j].is_gable()).collect();
-            let ends = changes(&at, &of, i, len);
-            out.extend(ends.windows(2).map(|w| w[1] - w[0]));
-        }
-    }
-    out
-}
-
-/// Whether, for each eave wall, the lowest of the other walls' planes is more
-/// than `DRAWN_EPS` above its own anywhere on its line, the drawing `k` times
-/// as large: a roof that lacks its plane there is refused (MODEL-017, "a finished
-/// roof is bounded by its walls' own planes"). It is asked as there: at 65 points
-/// from `DRAWN_EPS` off one end to as much off the other.
-fn above_own_plane(edges: &[EdgeDef], k: f64) -> Vec<bool> {
-    let eps = tectora_roof::predicates::DRAWN_EPS / k;
-    let n = edges.len();
-    let (at, len) = on_wall_lines(edges);
-    (0..n)
-        .filter(|&i| !edges[i].is_gable())
-        .map(|i| {
-            let others: Vec<usize> = (0..n).filter(|&j| j != i && !edges[j].is_gable()).collect();
-            (0..=64)
-                .map(|s| eps + (len[i] - 2.0 * eps) * f64::from(s) / 64.0)
-                .any(|s| others.iter().all(|&j| at(j, i, s) > at(i, i, s) + eps))
-        })
-        .collect()
-}
-
-/// How far apart, in height, the plane of each wall and that of the next one are
-/// over the two ends of either: within `DRAWN_EPS` they are at one height there
-/// (MODEL-017, MODEL-008).
-fn heights_at_corners(edges: &[EdgeDef]) -> Vec<f64> {
-    let n = edges.len();
-    let (at, _) = on_wall_lines(edges);
-    (0..n)
-        .map(|j| ((j + n - 1) % n, j))
-        .filter(|&(i, j)| !edges[i].is_gable() && !edges[j].is_gable())
-        .flat_map(|(i, j)| [i, j, (j + 1) % n].map(|c| at(i, c, 0.0) - at(j, c, 0.0)))
-        .collect()
 }
 
 /// Invariance tests, instantiated for a generator.
@@ -972,7 +822,7 @@ macro_rules! invariance_tests {
             /// are not compared: the shortest line drawn does not scale. Scaling
             /// holds only when no drawn difference crosses a tolerance
             /// (MODEL-012): a drawing that has one which `k` carries across
-            /// `DRAWN_EPS` is rejected, not measured ([`crosses_a_tolerance`]).
+            /// `DRAWN_EPS` is rejected, not measured.
             #[test]
             fn scaling(p in $gen, k in 0.5..3.0f64) {
                 // Objects do not scale with the tolerances they are drawn to.
