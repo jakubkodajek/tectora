@@ -396,7 +396,9 @@ fn one_building_without_a_roof_leaves_the_others_theirs_and_says_so() {
 // ------------------------------------------------------- r1 MATH-004
 
 /// r1 MATH-004: a roof window on the roof of a dormer lies within the
-/// dormer in plan, and nothing is on top of anything.
+/// dormer in plan, and nothing is on top of anything. It reaches back to
+/// `y = 1.05 + 0.6·cos 40 = 1.510`, where the dormer's roof begins
+/// `1.510·tan 40 - 1 = 0.267` m from its side.
 #[test]
 fn a_window_on_a_dormer_roof_does_not_overlap_the_dormer() {
     let mut p = job(vec![block(
@@ -417,7 +419,7 @@ fn a_window_on_a_dormer_roof_does_not_overlap_the_dormer() {
     d.pitch_deg = 45.0;
     p.dormers = vec![build_dormer(&d)];
     p.windows = vec![RoofWindow {
-        x: 4.2,
+        x: 4.3,
         y: 1.05,
         width: 0.6,
         height: 0.6,
