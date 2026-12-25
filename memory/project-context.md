@@ -31,8 +31,9 @@
   codes (T, F, G, K, O, WV, WS, …) label roof lines in results.
 - **pitch break (Knick), half-hip (Krüppelwalm), overhang, eave height,
   priority:** per-wall roof parameters.
-- **dcore:** the port of DACAD's roof core; **Modellverschnitt (modell):**
-  DACAD's stage that joins several roofs; **RD2 / SOL / INT / W3D:** DACAD's
-  intermediate files the port reads and writes.
+- **the port:** the former roof core, a byte-exact port of DACAD's (`dcore`,
+  `modell`, `coresol`), removed by ADR-0015; its figures live on in
+  `tests/fixtures/port_frozen`. **The core** (or "own core") is
+  `crates/tectora-roof` with `tectora_core::own`.
 - **stored result:** the figures an offer was made with, kept in the job.
 - **MCP parity:** everything the editor can do, an MCP tool can do.

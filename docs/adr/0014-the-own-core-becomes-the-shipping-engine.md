@@ -1,6 +1,6 @@
 # ADR-0014: The own core becomes the shipping engine, the port its fallback and second opinion
 
-- **Status:** Proposed (drafted by the planner 2026-12-17; only Jakub accepts)
+- **Status:** Proposed (drafted by the planner 2026-12-17; only Jakub accepts); the port as fallback and second opinion is given up by ADR-0015 (proposed)
 - **Date:** 2026-12-17
 - **Deciders:** Jakub Kodajek
 

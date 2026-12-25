@@ -41,14 +41,14 @@ stdin/stdout and opens no window (`app/src-tauri/src/main.rs`).
 | path | role | depends on |
 | --- | --- | --- |
 | `crates/tectora-core` | everything about roofs and jobs; pure and deterministic. Integration tests by subject in `tests/` (shared helpers in `tests/support/`, the tower tests in `tests/tower/`) | `serde`, `geo`, `schemars`, `zip`, `dirs` |
-| `crates/tectora-roof` | Tectora's own roof core (ADR-0013): the wavefront sweep of `docs/spec/model.md`, its predicates and self-check. The engine that ships, called only through `tectora_core::own` | none |
+| `crates/tectora-roof` | Tectora's own roof core (ADR-0013): the wavefront sweep of `docs/spec/model.md`, its predicates and self-check. Called only through `tectora_core::own` | none |
 | `crates/tectora-mcp` | MCP server: JSON-RPC over stdio (`protocol.rs`), the server state, shared writes and the dispatch (`server.rs`), argument parsing (`args.rs`), answer shaping (`present.rs`), each tool's schema and handler by domain (`tools/`: library, walls, objects, results, review, helpers, files, reports, drawings, settings; `tools/mod.rs` keeps the `tools/list` order and annotations), the calculation and PDF worker (`worker.rs`), tests by subject (`src/tests/`), `guide.md` for AI clients | core |
 | `crates/tectora-drawing` | reads technical drawings (PDF) for the MCP drawing tools: page info, rendered crops, vector lines, measurements; no roof code | `hayro` |
 | `crates/tectora-cli` | the `tectora` binary (clap) | core, mcp |
 | `crates/tectora-relay` | HTTP client for the bug-report relay (one POST, redirects followed, one deadline); no roof code | `reqwest`, `base64` |
 | `app/src-tauri` | Tauri commands over the core, folder watcher, single instance, file associations | core, mcp, `notify`, Tauri plugins |
 | `app/src` | Svelte 5 + TypeScript UI, three.js 3D, translations, theme tokens | Tauri API only |
-| `tests/fixtures` | DACAD's own outputs the core is checked against | |
+| `tests/fixtures` | figures the core is checked against: DACAD's own outputs, and frozen figures of the former core (`port_frozen/`) | |
 | `integrations/skills/tectora-roof` | skill end users give their AI client for drawing-to-roof | MCP tools |
 
 No roof math lives in TypeScript. `app/src/lib/api.ts` is the only place the
@@ -68,20 +68,14 @@ remain.
 | --- | --- |
 | `model/` | `Project` and its parts, walls (`EdgeDef`), dormers, chimneys, windows, openings, job info, `guarded` (catch panics), JSON schema (`mod.rs`); `limits` (`check_input`, `check_limits`, counts and ranges), `problems` (`Project::problems` and the wall-loop geometry), `migrate` (older file formats) |
 | `walls` | chains DACAD-style wall lists into closed roof parts and open dormer polylines |
-| `calc/` | the calculation pipeline: `calc::generate_project` (the engine, cleaning, towers' shafts, blame), `departure` (the port's departures where it stops and its checked fallback), `wall_area` (the wall area) |
+| `calc/` | the calculation pipeline: `calc::generate_project` (cleaning, straightening, the roof core, towers' shafts, blame, warnings), `alone` (one part by itself), `wall_area` (the wall area) |
 | `result` | the result every path gives: `RoofGeometry`, `RoofFace`, `RoofLine`, `LineKind`, `CalcError`, `RoofQuantities` (also under the former path `roof::*`) |
-| `own/` | the main path: Tectora's own roof core over the kernel `tectora-roof`: straightened walls (`straight`), wings in the house's plane (`one_plane`), roofs, join, dormers and objects (`joined`, `dormer`, `outlines`, `lines`), what is refused (`gap`, `left_out`) |
-| `engine/` | the port's path, for tests and tools: project → DACAD RD2 (`rd2_write`) → `dcore` → core SOL (one roof) or core SOL + INT + W3D → `modell` (several roofs) → `RoofGeometry` per part (`sol_result`) |
-| `dcore/` | 1:1 port of DACAD's roof core, validated against an emulator of the original (`dcore/PORTING.md`) |
-| `modell/` | port of DACAD's Modellverschnitt, which joins several roofs; float32 quirks kept on purpose |
-| `coresol/` | DACAD's intermediate files: RD2 reader, core SOL, INT and W3D writers |
-| `sweep/` (`skeleton`, `raised`, `join`, `gable_wall`, `producer`, `assemble`) | the port's fallback, a weighted straight-skeleton sweep engine: used when the port fails for a reason of ours, and, for a building standing clear of the others, as the last departure after a DACAD error (decision 2026-11-14, `.claude/rules/core.md`) |
-| `openings`, `dormer`, `flat` | windows, chimneys, openings, dormers and flat roofs applied as DACAD does; `openings::generate_project` (a re-export of `calc::generate_project`) is the entry point for every caller |
+| `own/` | the way from a job to the kernel `tectora-roof` and back: straightened walls (`straight`), wings in the house's plane (`one_plane`), roofs, join, dormers and objects (`joined`, `dormer`, `outlines`, `lines`), what is refused (`gap`, `left_out`) |
+| `planar`, `flat` | plane geometry of outlines, windows and objects shared by the core and the exports; flat roofs |
 | `tower/` | towers and turrets (ADR 0009): a closed-form roof of tiers over a convex shaft, added to the totals, lines and list; the shaft is cut out of the roofs as a chimney (`calc::with_tower_shafts`). `mod.rs` (types, limits), `validate` (`Tower::problems`), `outline` (shape, rounded corners, arcs), `calc` (tiers, eave band), `job` (results, quantities, line totals, drawing detail), `shaft` (where the shaft meets the roofs) |
-| `check/` | plausibility warnings for roofs that are DACAD-identical but geometrically odd; `check::sound`, the self-check every departure from the port's result must pass. `mod.rs` (`WarningKind`, `RoofWarning`, `check`, `check_cut`, `job_warnings`, tolerances, shared geometry helpers), `outline` (eave outline, `measure`), `joins` (between buildings), `objects` (windows, chimneys, openings, towers, dormers), `manual` (hand-drawn faces), `planes` (parallel and merged planes), `sound` (`Fit`, `sound`) |
+| `check/` | plausibility warnings for roofs that are calculated but look odd, and for what the user should know of one; `check::sound`, the same measures as a yes or no, which the tests ask of every roof. `mod.rs` (`WarningKind`, `RoofWarning`, `check`, `check_cut`, `job_warnings`, tolerances, shared geometry helpers), `outline` (eave outline, `measure`), `joins` (between buildings), `objects` (windows, chimneys, openings, towers, dormers), `manual` (hand-drawn faces), `planes` (parallel and merged planes), `sound` (`Fit`, `sound`) |
 | `roofcheck/` | the roof check shared by the app (`commands::roof_check`) and MCP `check_roof`: `calc` (calculation errors, warnings, model problems), `evidence` (readings recorded with `edit::evidence::set_evidence` against the calculated values), `drawing` (wall and roof lines against a roof plan's vector lines through the `DrawnLines` trait, which the MCP drawing worker answers), `process` (attachments, job data); `mod.rs` (`RoofCheck`, `CheckItem`, status, item cap, non-finite guard) |
 | `export/` | the offer exports: `list` (the price-sheet text list), `summary` (its rows as numbers), `sheet` (the plan sheet layout), `labels` (label placement), `svg`, `pdf`; `mod.rs` holds the checked entry points (`checked*`, `preview`) |
-| `coplanar`, `wing_split` | the two departures tried where the port stops: parallel planes joined into one face, a low wing calculated as a lean-to against the house wall |
 | `quantities`, `report` | quantities by DACAD line code and by material; `report::calc` builds what the UI, CLI and MCP show |
 | `edit/` | editor operations shared by the UI and MCP: dormer kinds, transforms, round roof, calculation helpers (`edit::helper` is the one entry the dialog and MCP `roof_helper` call), returning `Patches` |
 | `commands` | the bodies of the app's Tauri commands (calc, helpers, shape operations), shared with the browser preview's bridge and tested in the core crate |
@@ -107,12 +101,10 @@ flowchart TD
     C --> R[report::calc<br/>geometry, quantities, line codes, problems]
 ```
 
-Entry point: `openings::generate_project`, a re-export of `calc::generate_project`
-(`crates/tectora-core/src/calc/mod.rs`). `calc::DEFAULT_ENGINE` is the own core
-(`Engine::Own`, `DEP-006`); no setting, build feature or environment variable
-changes it in a build that ships.
+Entry point: `calc::generate_project` (`crates/tectora-core/src/calc/mod.rs`),
+for the app, the CLI and the MCP server alike.
 
-**The own core.** `tectora_core::own` puts a wing drawn a few centimetres off the
+**The roof core.** `tectora_core::own` puts a wing drawn a few centimetres off the
 house's plane into it (`MODEL-027`, notice `merged_planes`), hands every
 building's walls to the kernel `crates/tectora-roof`, joins the roofs, sets the
 dormers on them, cuts out chimneys, openings and tower shafts and deducts the
@@ -124,19 +116,9 @@ out with the warning `dormer_not_calculated`, a building without a roof carries
 an error of kind `not_covered` with its `reason`, and the rest of the job keeps
 its roofs (`own::left_out`, `DEP-006`).
 
-**The port.** `Engine::Port` is the port of DACAD's core (`engine/`, `dcore/`,
-`modell/`, `coresol/`) with Tectora's departures above it. Only tests and tools
-ask for it, as the second opinion (`calc::with_engine`,
-`calc::generate_project_with`). Where that core stops, `calc::departure` tries in
-this order, and uses a result only if it passes `check::sound`: high gables
-lowered (`gables_lowered`), the dormers that stop it left out
-(`dormer_not_calculated`, within a budget of tries, else `retries_skipped`),
-parallel planes as one face (`coplanar`, `merged_planes`), a low wing as a lean-to
-(`wing_split`, `wing_joined`) and the sweep engine (`sweep/`,
-`not_calculated_by_core`). If none passes, DACAD's error stays. The rules are
-`DEP-001` to `DEP-005`. How the port is proven: `docs/core-verification.md`
-(fixtures, closed forms, invariants, properties) and `dcore/PORTING.md`
-(emulator).
+**What proves it.** DACAD's captured figures, frozen figures of the core Tectora
+used before (a port of DACAD's, removed by ADR-0015), figures by hand, closed
+forms, invariants and properties: `docs/core-verification.md`.
 
 ## Job library and live AI review
 
@@ -330,5 +312,5 @@ sequenceDiagram
 
 ## Key decisions
 
-`docs/adr/` (ADR-0002 stack, ADR-0003 DACAD core as engine) and
+`docs/adr/` (ADR-0002 stack, ADR-0013 the roof core) and
 `memory/decisions.md`.

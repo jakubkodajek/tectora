@@ -13,8 +13,7 @@ Guidance for automated and human reviewers of Tectora changes. Read by the
 1. **Roof results.** Any result that breaks a `CORE`, `GEO` or `DEP` rule;
    any change in a roof, area, line length or line code that no rule,
    DACAD fixture or measured case backs; any edit of a fixture's expected
-   output; any "tidying" of `dcore/`, `modell/` or `coresol/` arithmetic or
-   ordering.
+   output; any change of the price-sheet list without a rule (`GEO-009`).
 2. **Untrusted input.** Job files, bundles, settings and MCP calls reaching
    the core without id, size and coordinate-range checks; `unwrap`, slice
    indexing or unbounded loops on that data; ZIP path traversal; panics
@@ -35,9 +34,9 @@ Guidance for automated and human reviewers of Tectora changes. Read by the
 ## What not to flag
 
 - Formatting (rustfmt owns it) and import order.
-- Anything in `docs/spec/deviations.md`. A roof the core port calculates
-  that is odd but byte-identical to DACAD's is not a core bug; a missing or
-  false warning for it is a finding (`GEO-010`). A figure that looks wrong
+- Anything in `docs/spec/deviations.md`. A roof that differs from
+  DACAD's for a reason the spec names is not a bug; a missing or false
+  warning for an odd roof is a finding (`GEO-010`). A figure that looks wrong
   for the user but breaks no rule in force (`proposed` rules do not count)
   is a spec gap.
 - Style preferences no linter enforces, and issues with no concrete failing
