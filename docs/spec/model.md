@@ -4256,8 +4256,7 @@ within `DRAWN_EPS` of them, either way round, the nearest where there are
 several. A record without length (its two ends within `MARKER_EPS`) names no
 wall, whatever wall is near (review own-core-65 CODE-001). Where no wall
 lies so near, the record says nothing and the dormer
-is looked for as one that names no wall, as the port does (it matches
-within 1 mm, `engine::find_hosts`): a dormer in the middle of the roof is
+is looked for as one that names no wall (DACAD matches within 1 mm): a dormer in the middle of the roof is
 not left out for a stale record (Fable decision 2026-12-22, own-core-64
 decision 5: the own core matched within 1e-6 m and left such a dormer
 out, on which the port gives the roof with the dormer). That plane is taken on a face's border too: of the
@@ -4778,7 +4777,7 @@ it is refused by name (`MODEL-015`).
 
 - Status: partial (a clad gable another building or a dormer stands against is refused by name)
 - Kind: closed-form
-- Source: plane geometry; the port books the same face (`engine/sol_result.rs`, a vertical face with the material flag)
+- Source: plane geometry; DACAD books the same face (a vertical face with the material flag)
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_clad_gable_counts_its_upright_face`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::each_wall_of_a_clad_gable_counts_its_own_stretch`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_clad_gable_reaches_to_the_eave_lines_of_higher_eaves_beside_it`

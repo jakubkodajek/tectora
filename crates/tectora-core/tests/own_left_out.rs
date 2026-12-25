@@ -448,7 +448,7 @@ fn of_three_buildings_with_one_left_out_the_other_two_stay_joined_with_each_othe
 }
 
 /// Every run that leaving a building out adds counts its steps against the
-/// one bound of the calculation (`DEP-005`, `INP-004`): one step fewer than
+/// one bound of the calculation (`INP-004`): one step fewer than
 /// all of them take together stops the job, and the result is no roof of a
 /// run that would still have fitted. Each part of the work alone needs less
 /// than the whole.

@@ -228,7 +228,7 @@ pub(crate) struct Pair {
 /// the back wall with the smallest rise, of equal ones the first round the
 /// building). Only a front wall between two
 /// gables, in front of a longer house wall ([`wing_planes`]): beside an
-/// eave a hip or a valley ends the front plane, and the standard result
+/// eave a hip or a valley ends the front plane, and the roof
 /// there is sound (a hipped house with a jog, a hipped wing).
 pub(crate) fn pairs(part: &RoofPart) -> Vec<Pair> {
     let mut out: Vec<Pair> = Vec::new();

@@ -66,8 +66,8 @@ impl Straightened<'_> {
 ///
 /// This is the one place where the own core straightens. Each of its three
 /// entries calls it once, first of all, and hands only its result on: the
-/// calculation ([`crate::calc::generate_project_with`]), the wall area
-/// ([`crate::calc::wall_area_with`]) and the core without the pipeline round
+/// calculation ([`crate::calc::generate_project`]), the wall area
+/// ([`crate::calc::wall_area`]) and the core without the pipeline round
 /// it ([`super::generate_project`]). A dormer that names a wall by its two
 /// corners names it where it has gone.
 ///

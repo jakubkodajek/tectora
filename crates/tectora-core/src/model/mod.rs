@@ -318,7 +318,8 @@ pub fn without_proto(map: &mut serde_json::Map<String, serde_json::Value>) {
 }
 
 /// Runs `f` and turns a panic into an error, so one bad design cannot take
-/// down the app or the MCP server. ///
+/// down the app or the MCP server.
+///
 /// The stop of a bounded calculation ([`crate::work`]) is passed on to the
 /// [`crate::work::bounded`] that set the limit, so an inner guard never
 /// turns it into an empty roof; outside one it is [`crate::work::TOO_COMPLEX`].
@@ -641,7 +642,7 @@ impl EdgeDef {
     /// A gable has none unless it is clipped (Krüppelwalm): then its plane
     /// starts at the half-hip height. A gable without a half-hip that
     /// carries pitch breaks takes its lowest sloped break as that plane, as
-    /// the standard calculation does (its roof record writes the break as
+    /// DACAD does (its roof record writes the break as
     /// the record after the gable's, record for record a half-hip; audit
     /// r25 MATH-2401, owner decision 4). Breaks at or below the previous
     /// plane's start are ignored; a vertical break ends the planes (the

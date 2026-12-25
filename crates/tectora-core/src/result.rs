@@ -129,7 +129,6 @@ pub struct RoofGeometry {
     pub minus_lines: Vec<(String, f64)>,
     /// Where each `minus_lines` entry lies (the hole edge on the line),
     /// where known, in step with `minus_lines` ([`RoofGeometry::align_minus`]).
-    /// `coplanar::join` drops only the deductions of the lines it removes.
     #[serde(skip)]
     pub minus_at: Vec<Option<([f64; 3], [f64; 3])>>,
     /// Plan outlines of the dormers cut into this roof.
