@@ -397,13 +397,16 @@ pub(super) fn above_its_wall_line(groups: &[Group], roof: &Roof, passed_too: boo
                 if ends_on_a_gable(groups, roof, g, [foot(t), p]) {
                     continue;
                 }
+                crate::work::tick(if passed { 0 } else { eaves.len() });
                 if !passed && !on_a_side(foot(t), eaves) {
                     continue;
                 }
                 // Along the edge of a face which side the line falls on is rounding.
+                crate::work::tick(edges.len());
                 if on_a_side(p, edges) {
                     continue;
                 }
+                crate::work::tick(m);
                 if (0..m).any(|o| {
                     label(&groups[o]) == of
                         && (strip(o, p) || ends_on_an_upright(groups, roof, (g, o), t))
