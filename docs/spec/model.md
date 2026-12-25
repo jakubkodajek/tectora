@@ -925,6 +925,8 @@ first may change with a millimetre. The port keeps both.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_cheek_line_through_a_corner_of_the_kept_plan_is_kept_wherever_the_job_lies`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_dormer_whose_front_middle_lies_on_the_eave_outline_has_its_host_in_every_pose`
 - Oracle: `crates/tectora-core/tests/properties.rs::moving_a_dormer_job_changes_no_total`
+- Oracle: `crates/tectora-core/tests/analytic.rs::far_from_origin_precision`
+- Oracle: `crates/tectora-core/tests/deviation_cases.rs::a_roof_moved_from_the_origin_keeps_its_area`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_that_comes_in_on_its_line_between_edges_in_line_does_so_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::notch_sides_of_two_pitches_that_come_in_at_one_point_give_one_roof_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::notch_sides_whose_overhangs_pass_each_other_give_one_result_in_every_pose`
@@ -1093,9 +1095,10 @@ running under the verge (`MODEL-017`).
 
 ### MODEL-016 Every difference from DACAD is listed with its reason
 
-The own core is compared with DACAD's stored results on every fixture case
-and with the port on random plain roofs. A case is the same (line totals by
-code and the area, to 6 mm against DACAD's files and 2 cm against the port),
+The core is compared with DACAD's stored results on every fixture case
+and with what the port of DACAD's core gave on 600 random plain roofs, frozen
+in `tests/fixtures/port_frozen` before its removal (ADR-0015). A case is the same (line totals by
+code and the area, to 6 mm against DACAD's files and 2 cm against the port's),
 refused by name (`MODEL-015`), or stands in a closed list with the figures
 that differ and one of three reasons: DACAD's figure is wrong, the model
 decided otherwise, or not classified yet. A class of roof moves to the own
@@ -1118,7 +1121,6 @@ roofs the same, 2 listed as the port's point and level merge (`DEV-005`).
 - Kind: dacad-fixture
 - Source: `tests/fixtures/dacad_cases` (DACAD's own results); coordinator note 2026-12-14 (classify every difference)
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::own_core_differs_from_dacad_only_where_listed`
-- Oracle: `crates/tectora-core/tests/own_cases.rs::own_core_agrees_with_the_port_on_random_plain_roofs`
 - Oracle: `crates/tectora-core/tests/port_frozen.rs::own_core_agrees_with_the_frozen_figures_on_random_plain_roofs`
 
 ### MODEL-017 A lower roof runs under the overhang of a higher eave
@@ -4112,7 +4114,7 @@ An object without plan area is no input for the roof.
 By the own core a chimney or an opening may have inward corners: it is cut
 out as drawn. The port refuses such an object and says so. One whose
 outline crosses itself, or has a corner on another of its sides, encloses
-no one area: it is no input for the roof (for the port `DEP-007`), the job
+no one area: it is no input for the roof (`DEP-007`), the job
 names it (problem `outline_crosses`, chimney or opening and its index), and
 the roof, pitched or flat, is calculated without it.
 
@@ -5042,7 +5044,7 @@ mirrored and turned it was still booked).
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_plane_two_walls_in_line_share_names_each_face_by_its_own_wall`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::the_gables_of_a_joined_roof_stand_and_its_joins_are_named`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_dormer_leaves_its_footprint_on_its_host`
-- Oracle: `crates/tectora-core/tests/engine_choice.rs::an_own_roof_with_objects_carries_no_warning`
+- Oracle: `crates/tectora-core/tests/own_pipeline.rs::an_own_roof_with_objects_carries_no_warning`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_roof_line_is_whole_in_the_result_in_every_pose`
 - Oracle: `crates/tectora-core/tests/properties.rs::no_line_of_a_roof_is_given_in_pieces`
 - Oracle: `crates/tectora-core/src/own/tests.rs::pieces_of_a_line_a_micrometre_apart_are_one_line`
@@ -5275,7 +5277,7 @@ turn of 0.2 mrad is 2 mm over the front. With one corner 5 mm
 off its grid of centimetres 22 and 28 % of the turns have the notice (one
 wing, two).
 
-The port has the same rule for its input (`DEP-003`, `straighten.rs`, corners
+The port had the same rule for its input (`straighten.rs`, corners
 moved by at most 1 cm).
 
 Two walls in one line are not two walls that cross: a corner within
@@ -5364,7 +5366,7 @@ wing when it is so by more than that, `g` being the step the straightening
 found the building drawn to (`MODEL-026`; none for walls drawn exactly), and
 never by less than `DRAWN_EPS`.
 
-It is the port's departure for the same walls (`DEP-003`, `coplanar.rs`),
+It was the port's departure for the same walls (`coplanar.rs`),
 with one test of which walls it is about (`check::planes::pairs`), one threshold
 and one notice.
 

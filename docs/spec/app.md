@@ -51,17 +51,16 @@ same answer on every machine; over the bound the calculation ends with
 `too_complex`. Tectora's own roof core (`tectora-roof`) counts its steps
 the same way: every loop of its sweep, faces and join whose length depends
 on the input counts them, `own` charges them to the same bound, and a job
-over it under `Engine::Own` ends with `too_complex` as on the port's path,
-without a second calculation. The count never changes a roof that
+over it ends with `too_complex`, without a second calculation. The count never changes a roof that
 finishes. A roof with as many objects as the limits allow, each standing
 apart (500 dormers, or 250 dormers and 250 chimneys, on one roof), finishes
-under the bound by the own core. Its indexes by place hold a bounded
+under the bound. Its indexes by place hold a bounded
 number of entries whatever the boxes, so a job inside the limits whose
 faces span many squares (200 buildings of 120 m) is held in bounded
 memory too. A polygon that a cut adds and the calculation holds on to counts
 128 steps, so a job is stopped before its pieces fill the memory (about
 2 million of them, some 400 MB, at the bound). The checks of the calculated
-roof run inside the same bound by both cores: a call of the polygon clipper
+roof run inside the same bound: a call of the polygon clipper
 cannot be stopped, so its steps are counted by the corners it is given and by
 how often their sides cross before it starts, and the faces of a roof are joined two by two, not one by one.
 Only the checks of hand-drawn faces have a budget of their own

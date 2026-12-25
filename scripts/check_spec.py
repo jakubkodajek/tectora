@@ -30,7 +30,7 @@ RULE_ID = re.compile(r"\b(CORE|GEO|DEP|INP|DATA|PAR|PROD|DEV|OPEN|MODEL)-(\d{3})
 # `docs/spec` or a rule id on the same line or the two around it.
 SUPERSEDED = (
     (re.compile(r"differs from (a |the |its )?DACAD", re.I), "a difference from DACAD is not by itself a defect"),
-    (re.compile(r"DACAD is the ground truth", re.I), "DACAD is the reference for the port only"),
+    (re.compile(r"DACAD is the ground truth", re.I), "docs/spec says what is correct; DACAD is evidence"),
     (re.compile(r"identical to (its |the )?DACAD\S* (fixture )?is \*?not\*? a (defect|bug)", re.I), "what is accepted is listed in docs/spec/deviations.md"),
 )
 # Statuses that promise a test.
