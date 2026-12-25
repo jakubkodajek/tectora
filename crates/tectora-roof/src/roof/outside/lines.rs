@@ -2,20 +2,20 @@
 
 use super::*;
 
-/// The lines with every stretch of a seam (`Hip`, `Valley`, `Ridge`,
-/// `Break`) that lies on a seam of the same kind before it left out: two
-/// faces name the seam between them once, whichever of them comes first.
+/// The lines with every stretch that is named before it left out: two faces name
+/// the seam between them once each, whichever comes first, and the side of a
+/// piece that is a carried band too is named as both (`MODEL-010`).
 pub(super) fn once_each(lines: Vec<Line>) -> Vec<Line> {
     let mut out: Vec<Line> = Vec::with_capacity(lines.len());
     for l in lines {
-        if !seam(l.kind) {
-            out.push(l);
-            continue;
-        }
-        let kind = l.kind;
+        // A seam is of its two planes, an edge of its own.
+        let (kind, of) = (l.kind, l.walls[0]);
         let mut rest = vec![l];
         crate::work::tick(out.len());
-        for o in out.iter().filter(|o| o.kind == kind) {
+        for o in out
+            .iter()
+            .filter(|o| o.kind == kind && (seam(kind) || o.walls[0] == of))
+        {
             rest = rest
                 .into_iter()
                 .flat_map(|r| match lying_on(&r, o) {

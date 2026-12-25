@@ -818,3 +818,73 @@ fn a_roof_steps_with_the_scale_where_a_drawn_width_passes_five_millimetres() {
         assert_switches_at(&w, 0.0050005 / wide, 1e-4);
     }
 }
+
+/// `walls` with the plan mirrored, the walls the other way round again.
+fn mirrored(walls: &[Wall5]) -> Vec<Wall5> {
+    let n = walls.len();
+    (0..n)
+        .rev()
+        .map(|i| (-walls[(i + 1) % n].0, walls[(i + 1) % n].1, walls[i]))
+        .map(|(x, y, (_, _, pitch, eave, overhang))| (x, y, pitch, eave, overhang))
+        .collect()
+}
+
+/// The west plane of a house ends on the line of the wall between its two
+/// south walls, free over the lower south plane inside the walls and over the
+/// overhang of the front wall outside them. It is one eave line (MODEL-010), in
+/// both hands (MODEL-012): until 2026-12-25 its 0.4 m along that wall were given
+/// twice as drawn, 28.833151 m of eaves for the house.
+///
+/// By hand, the eaves in turn: the west and the east wall; the first south wall
+/// from the west eave line to the wall between; the west plane's free edge there,
+/// from the hip with that south plane to the front wall's eave line; the front
+/// wall's from the hip with the west plane, and its plane's level end over the
+/// last south wall's roof up to the valley with the plane of the wall before it; that
+/// wall's own; the last south wall's between its hips with the planes beside it.
+#[test]
+fn an_edge_over_a_lower_roof_is_one_eave_line_in_both_hands() {
+    const X: [f64; 3] = [1.879677162048974, 3.7593543240979486, 18.796771620489743];
+    let walls: [Wall5; 8] = [
+        (0.0, 0.0, 39.8964346356365, 2.0, 0.0),
+        (X[0], 0.0, 30.0, 5.716875918772687, 0.0),
+        (
+            X[0],
+            0.4,
+            66.8360332802656,
+            4.715404381427459,
+            0.6926068578500061,
+        ),
+        (X[1], 0.4, 45.7117831051174, 2.0, 0.0),
+        (X[1], 0.0, 49.57140164134487, 5.923162439067139, 0.0),
+        (X[2], 0.0, 10.0, 5.5653169079462055, 0.0),
+        (X[2], 4.0, 90.0, 2.0, 0.0),
+        (0.0, 4.0, 45.0, 2.0, 0.6481573673695732),
+    ];
+    let tan = |i: usize| walls[i].2.to_radians().tan();
+    let (e, o) = (|i: usize| walls[i].3, |i: usize| walls[i].4);
+    let south = X[0] + o(7);
+    // The front wall's eave line, and how far the west plane is up there.
+    let front = 0.4 - o(2);
+    let hip = (e(2) - e(7)) / tan(7) - o(7);
+    let free = south * tan(7) / tan(0) - front;
+    // Its plane's height over the last south wall, reached by the third's.
+    let level = e(2) - front * tan(2);
+    let beside = [
+        X[1] - hip,
+        (level - e(3)) / tan(3),
+        0.4,
+        (X[2] - (e(4) - e(5)) / tan(5)) - (X[1] + (e(4) - e(3)) / tan(3)),
+    ];
+    let by_hand = 4.0 + 4.0 + south + free + beside.iter().sum::<f64>();
+    assert!((free - 3.316245).abs() < 1e-6, "{free}");
+    assert!((by_hand - 28.433151).abs() < 1e-6, "{by_hand}");
+    for walls in [walls.to_vec(), mirrored(&walls)] {
+        let geos = generate_project(&scaled(&walls, 1.0));
+        assert!(geos[0].error.is_none(), "{:?}", geos[0].error);
+        let got = total(&geos, "T");
+        assert!((got - by_hand).abs() < 1e-6, "{got} by hand {by_hand}");
+        let edge = |l: f64| (l - free).abs() < 1e-6;
+        let once = (geos.iter().flat_map(|g| &g.lines)).filter(|l| edge(l.length()));
+        assert_eq!(once.count(), 1);
+    }
+}

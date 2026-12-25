@@ -285,7 +285,10 @@ fn roof_with_strips(
         &carried_plans,
         &roof.faces,
     );
-    roof.lines = once_each(continued(join_lines(std::mem::take(&mut roof.lines))));
+    // Before pieces of a line are joined, so that one named twice is whole, and
+    // after, as the two faces of a seam cut it at other places.
+    let once = once_each(std::mem::take(&mut roof.lines));
+    roof.lines = once_each(continued(join_lines(once)));
     without_seams(&mut roof);
     check(roof, cover)
 }
