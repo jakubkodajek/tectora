@@ -588,11 +588,7 @@ Z1.02 35,00° 19,53m\u{2db} Dĺžka krokvy=4,88m
         let head = format!("L{}08.11.2026 16:26\n\n", " ".repeat(43));
         // DACAD adds up the walls in single precision; the walls are 60 m
         // round and 3 m high, 180.000 m².
-        let list = if crate::calc::current_engine().is_port() {
-            TERRAN_L_LIST.to_string()
-        } else {
-            TERRAN_L_LIST.replacen("Stena : 1 180,001m", "Stena : 1 180,000m", 1)
-        };
+        let list = TERRAN_L_LIST.replacen("Stena : 1 180,001m", "Stena : 1 180,000m", 1);
         assert_eq!(text, format!("{head}{list}"));
     }
 
