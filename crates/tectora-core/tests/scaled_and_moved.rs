@@ -131,6 +131,50 @@ fn the_back_of_a_recess_between_gables_is_no_wing_at_any_scale() {
     }
 }
 
+/// What the figures of `walls` are per `k²`: the area, or `None` where refused.
+fn per_k2(walls: &[Wall5], k: f64) -> Option<f64> {
+    let geos = generate_project(&scaled(walls, k));
+    let refused = geos.iter().any(|g| g.error.is_some());
+    (!refused).then(|| area(&geos) / (k * k))
+}
+
+/// A recess between eaves at 2.0 and 4.287 whose overhangs pass each other by
+/// 9.56 mm. The higher one's strip is roof down to its eave line, over the lower
+/// one's plane, where they pass each other by more than `DRAWN_EPS` (MODEL-017, a
+/// recess closed over a lower roof; MODEL-002). Until 2026-12-25 it took twice
+/// that, as each of the two was looked at so much shorter, and the strip was left
+/// out: 23.759760 m². By hand: every plane is at 10 degrees and the whole
+/// outline of the house without the recess is roofed, and twice where the strips
+/// pass each other, less the corner outside the hip of 45 degrees between the
+/// lower one's plane and the front's.
+#[test]
+fn overhangs_that_pass_each_other_by_a_centimetre_close_a_recess() {
+    const EAST: f64 = 6.033593978857123;
+    let walls: [Wall5; 8] = [
+        (0.0, 0.0, 10.0, 2.0, 0.0),
+        (1.200088970802993, 0.0, 10.0, 2.0, 0.6368374241252319),
+        (1.200088970802993, 0.8, 10.0, 3.727029286028158, 0.0),
+        (
+            2.756399856104947,
+            0.8,
+            10.0,
+            4.287050999756967,
+            0.9290296805299113,
+        ),
+        (2.756399856104947, 0.0, 10.0, 2.0, 0.0),
+        (EAST, 0.0, 10.0, 2.0, 0.0),
+        (EAST, 4.0, 10.0, 2.0, 0.0),
+        (0.0, 4.0, 10.0, 2.0, 0.0),
+    ];
+    let past = walls[1].4 + walls[3].4 - (walls[3].0 - walls[1].0);
+    let by_hand = (EAST * 4.0 + past * 0.8 - past * past / 2.0) / 10f64.to_radians().cos();
+    assert!((by_hand - 24.514404).abs() < 1e-5, "{by_hand}");
+    for k in [0.6, 1.0, 1.04, 1.05, 1.567807472848452, 3.0] {
+        let got = per_k2(&walls, k).expect("built");
+        assert!((got - by_hand).abs() < 1e-5, "{k}: {got} by hand {by_hand}");
+    }
+}
+
 /// A gable dormer turned on the west side of a hip house, whose north valley
 /// ends where its line comes to the house's hip: past it the dormer's end
 /// stands over the south side. A break of the reading 7 µm past the hip put

@@ -199,13 +199,14 @@ pub(super) fn closes_or_touches(groups: &[Group]) -> bool {
 
 /// Whether `met` holds for a wall whose overhang, its Front or a Corner zone
 /// `reach` longer than drawn, comes to a wall other than its own or to the
-/// strip of a wall facing it, and that wall.
+/// strip of a wall facing it, as drawn (each of the two is asked so: were both
+/// longer, `reach` would count twice), and that wall.
 fn any_met(groups: &[Group], reach: f64, mut met: impl FnMut(usize, usize) -> bool) -> bool {
     let m = groups.len();
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();
     let e = DRAWN_EPS;
     // A Front shrunk at its ends and its wall line, grown beyond its eave.
-    let near = |i: usize| -> Option<Poly> {
+    let near = |i: usize, reach: f64| -> Option<Poly> {
         let (g, f) = (&groups[i], &frames[i]);
         (g.overhang > POINT_EPS.max(e - reach) && f.len > 2.0 * e)
             .then(|| f.rect(e, f.len - e, -g.overhang - reach, -e))
@@ -224,7 +225,7 @@ fn any_met(groups: &[Group], reach: f64, mut met: impl FnMut(usize, usize) -> bo
     };
     for i in 0..m {
         crate::work::tick(m);
-        let Some(x) = near(i) else { continue };
+        let Some(x) = near(i, reach) else { continue };
         for (j, g) in groups.iter().enumerate() {
             if j != i && crosses(&x, g.a, g.b) && met(i, j) {
                 return true;
@@ -234,7 +235,7 @@ fn any_met(groups: &[Group], reach: f64, mut met: impl FnMut(usize, usize) -> bo
             if j == i || frames[i].n.dot(frames[j].n) > -0.5 {
                 continue;
             }
-            let Some(y) = near(j) else { continue };
+            let Some(y) = near(j, 0.0) else { continue };
             if !common(&x, &y).is_empty() && met(i, j) {
                 return true;
             }

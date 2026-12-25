@@ -238,6 +238,7 @@ DACAD's core instead keeps each wall upright to its own wall top
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_courtyard_the_overhangs_close_is_roofed_round`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_courtyard_whose_roof_does_not_come_out_is_refused_by_name`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_courtyard_the_overhangs_close_is_roofed_round_by_the_own_core`
+- Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::overhangs_that_pass_each_other_by_a_centimetre_close_a_recess`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::an_outline_whose_walls_touch_is_refused_as_input`
 
 ### MODEL-003 The roof is what the eave outline sweeps as it rises
@@ -1745,7 +1746,11 @@ half-hip, also inside ones, every
 profile segment rises and its overhang lies on its profile, no wall yields
 or is drawn without length, there is more than one eave height among the
 eave walls (eaves apart by more than `DRAWN_EPS`), no overhang reaches a wall or a facing eave line or the
-strip of a wall facing it (`MODEL-002`'s closure and every touch), and every
+strip of a wall facing it (`MODEL-002`'s closure and every touch, within
+`DRAWN_EPS`, asked of the one overhang against the other as drawn; until
+2026-12-25 both were looked at that much longer or shorter, 1 cm in all, and a
+recess whose overhangs pass each other by 9.6 mm had 23.759760 m² for the
+24.514404 by hand), and every
 inside corner and joint in line is of the first kind above (eaves apart by
 more than `DRAWN_EPS`, or planes at one height over the corner), whatever the
 two pitches are (decided 2026-12-23 and 24, math review own-core-85:
@@ -3513,6 +3518,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::walls_in_line_at_two_heights_part_at_a_step_on_two_sides_of_a_house`
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::walls_in_line_a_few_centimetres_apart_on_their_line_part_at_a_step`
 - Oracle: `crates/tectora-roof/tests/pitches_apart.rs::a_plane_beside_a_walls_own_goes_on_before_it_where_the_run_passes_its_end`
+- Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::overhangs_that_pass_each_other_by_a_centimetre_close_a_recess`
 - Oracle: `crates/tectora-core/tests/check_cases.rs::a_gable_drawn_beside_an_eave_line_is_built_as_drawn`
 
 ### MODEL-018 Several buildings are one roof
