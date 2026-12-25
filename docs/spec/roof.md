@@ -270,6 +270,15 @@ rule for what the core's own check (`MODEL-014`) lets through.
 - Kind: invariant
 - Source: owner decision 2026-11-02
 - Oracle: `crates/tectora-core/tests/invariants.rs::roofs_leaving_their_outline_are_flagged`
+- Oracle: `crates/tectora-core/tests/check_doctored.rs::a_corner_outside_the_eave_outline_is_named_with_its_distance`
+- Oracle: `crates/tectora-core/tests/check_doctored.rs::a_face_given_twice_is_named_with_the_plan_it_doubles`
+- Oracle: `crates/tectora-core/tests/check_doctored.rs::an_area_that_is_not_the_faces_is_named_with_its_share`
+- Oracle: `crates/tectora-core/tests/check_doctored.rs::a_line_lying_on_another_line_is_named_with_its_length`
+- Oracle: `crates/tectora-core/tests/check_doctored.rs::a_line_two_buildings_both_report_is_named_on_both`
+- Oracle: `crates/tectora-core/tests/check_doctored.rs::plan_without_a_roof_is_named_with_its_area`
+- Oracle: `crates/tectora-core/tests/check_doctored.rs::roof_under_the_neighbours_roof_is_named_with_its_area`
+- Oracle: `crates/tectora-core/tests/check_doctored.rs::a_line_total_below_zero_is_named_with_its_code`
+- Oracle: `crates/tectora-core/tests/check_doctored.rs::a_sound_roof_is_not_warned_about`
 - Oracle: `crates/tectora-core/tests/check_cases.rs::the_faulty_roofs_are_sound_by_the_own_core`
 - Oracle: `crates/tectora-core/tests/check_cases.rs::built_in_examples_are_sound`
 
