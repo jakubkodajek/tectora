@@ -962,6 +962,58 @@ fn an_edge_over_a_lower_roof_is_one_eave_line_in_both_hands() {
     }
 }
 
+/// The front wall at the back of a recess has one eave line, from the plane of the
+/// west wall to that of the wall east of it, in both hands (MODEL-010, MODEL-012).
+/// The sweep of its height cut its strip along that line into two pieces, one of
+/// them 3.3 m long and 31 µm wide, and up to 78 mm from its point the line was
+/// taken for both its sides: until 2026-12-25 that much was missing as drawn.
+///
+/// By hand: where each of the two planes is as high as the front wall's eave.
+#[test]
+fn an_eave_line_along_a_sliver_is_whole_in_both_hands() {
+    const X: [f64; 3] = [1.414572644956822, 3.501506789287585, 6.723975178669157];
+    const N: f64 = 13.818386184053278;
+    let walls: [Wall5; 8] = [
+        (0.0, 0.0, 10.0, 2.63813847616483, 0.0),
+        (X[0], 0.0, 10.0, 2.0, 0.0),
+        (
+            X[0],
+            3.5,
+            61.777709535430624,
+            3.6202151351498784,
+            0.04192601094607333,
+        ),
+        (
+            X[1],
+            3.5,
+            53.55584545118325,
+            2.8058531902629604,
+            0.7161446441935927,
+        ),
+        (X[1], 0.0, 10.0, 3.030265540649277, 0.0),
+        (
+            X[2],
+            0.0,
+            14.24789558344,
+            2.6221222754877704,
+            0.5936334744286816,
+        ),
+        (X[2], N, 10.0, 3.359797535881006, 0.0),
+        (0.0, N, 45.0, 2.6993350328554437, 0.8715368887095634),
+    ];
+    // How far in from its wall line the plane of the wall `i` is that high.
+    let up = |i: usize| (walls[2].3 - walls[i].3) / walls[i].2.to_radians().tan() - walls[i].4;
+    let by_hand = X[1] + up(3) - up(7);
+    assert!((by_hand - 3.337388).abs() < 1e-6, "{by_hand}");
+    for walls in [walls.to_vec(), mirrored(&walls)] {
+        let geos = generate_project(&scaled(&walls, 1.0));
+        assert!(geos[0].error.is_none(), "{:?}", geos[0].error);
+        let line = |l: &f64| (l - by_hand).abs() < 1e-6;
+        let lengths = (geos.iter().flat_map(|g| &g.lines)).map(|l| l.length());
+        assert_eq!(lengths.filter(line).count(), 1);
+    }
+}
+
 /// In front of a gable a face that narrows to nothing leaves its two neighbours
 /// beside each other. Here they are a step apart, 7.44 and 3.82 m high, and go on
 /// with the step square to the gable (MODEL-017, in front of a gable), in both

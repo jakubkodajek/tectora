@@ -795,6 +795,7 @@ total the same; the captured roofs are the same.
 - Status: enforced
 - Kind: decision
 - Source: owner requirement 2026-11-08 (results by DACAD line code); coordinator note 2026-12-14
+- Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::an_eave_line_along_a_sliver_is_whole_in_both_hands`
 - Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::an_edge_over_a_lower_roof_is_one_eave_line_in_both_hands`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::gable_rectangle`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::shed`
@@ -973,6 +974,7 @@ first may change with a millimetre. The port keeps both.
 - Status: enforced
 - Kind: metamorphic
 - Source: first principles (a roof is a rigid body); Segura et al., "A Survey on Metamorphic Testing"; orchestrator decision 2026-12-19 (scaling holds when no drawn difference crosses a tolerance)
+- Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::an_eave_line_along_a_sliver_is_whole_in_both_hands`
 - Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::an_edge_over_a_lower_roof_is_one_eave_line_in_both_hands`
 - Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::a_face_that_ends_in_front_of_a_gable_leaves_a_step_in_both_hands`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_plane_between_two_stretches_of_one_wall_ends_on_it_in_every_pose`

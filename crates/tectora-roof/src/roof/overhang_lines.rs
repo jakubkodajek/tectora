@@ -315,6 +315,9 @@ pub(super) fn along(parts: &[Part], l: &Line, layer: usize) -> Vec<(f64, f64)> {
                 Where::OnSide => {
                     let m = p.plan.len();
                     let (mut l, mut r) = (false, false);
+                    // Of a sliver the point lies on the side it is nearest to, not
+                    // on the other one 0.4 µm beyond it as well (MODEL-012).
+                    let mut nearest = f64::INFINITY;
                     for i in 0..m {
                         let (a, b) = (p.plan[i], p.plan[(i + 1) % m]);
                         let e = b - a;
@@ -322,8 +325,14 @@ pub(super) fn along(parts: &[Part], l: &Line, layer: usize) -> Vec<(f64, f64)> {
                             && d.cross(e).abs()
                                 <= PARALLEL_EPS.sqrt() * (dlen * e.len()).max(POINT_EPS)
                         {
-                            l |= d.dot(e) > 0.0;
-                            r |= d.dot(e) < 0.0;
+                            let off = e.cross(mid - a).abs() / e.len();
+                            if off < nearest {
+                                (l, r, nearest) = (false, false, off);
+                            }
+                            if off == nearest {
+                                l |= d.dot(e) > 0.0;
+                                r |= d.dot(e) < 0.0;
+                            }
                         }
                     }
                     (l, r)
