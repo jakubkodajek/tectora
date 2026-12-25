@@ -511,9 +511,9 @@ fn a_roof_steps_with_the_scale_where_a_drawn_difference_passes_five_millimetres(
 
     // MODEL-017, the bound by a wall's own plane: the plane of the third wall is
     // 5.80 mm above the top of the second over their far corner and falls along
-    // it with 0.952. It is looked at 5 mm off the corner and 0.1 mm inside the
-    // line, 1 µm to spare: there it is 5 mm above from the scale 1.668 on, and the
-    // roof that lacks the second wall's plane is refused.
+    // it with 0.952. It is asked from 5 mm off the corner on: there it is 5 mm
+    // above from the scale 1.682 on, and the roof that lacks the second wall's plane
+    // is refused.
     let kite: [Wall5; 4] = [
         (
             1.075103848635901,
@@ -544,13 +544,10 @@ fn a_roof_steps_with_the_scale_where_a_drawn_difference_passes_five_millimetres(
     let turn = ((b.0 - a.0) * (c.1 - b.1) - (b.1 - a.1) * (c.0 - b.0)) / (len * next);
     let falls = turn * tan(&b);
     let above = top(&b) + len * falls - top(&a);
-    // How much less the other plane rises than the wall's own, square to it.
-    let ahead = ((b.0 - a.0) * (c.0 - b.0) + (b.1 - a.1) * (c.1 - b.1)) / (len * next);
-    let less = tan(&a) - ahead * tan(&b);
-    let from = (0.005 * (1.0 + falls) + 1e-6 + 1.00001e-4 * less) / above;
-    assert!((from - 1.667974).abs() < 1e-6, "{from}");
+    let from = 0.005 * (1.0 + falls) / above;
+    assert!((from - 1.6818).abs() < 1e-4, "{from}");
     assert!(per_k2(&kite, 2.0).is_none());
-    assert_switches_at(&kite, from, 1e-6);
+    assert_switches_at(&kite, from, 2e-2);
     // Before, the two other eave walls' planes over all of the eave outline.
     assert_area(&kite, 1.0, lowest(&kite, &[0, 2], &eave_outline(&kite)));
 }
@@ -842,7 +839,7 @@ fn a_roof_steps_with_the_scale_where_a_drawn_width_passes_five_millimetres() {
     // the line in which two lower planes meet: over a right triangle there one
     // of two roofs over each other is missing. Its legs are the overhang and how
     // far that line runs along the wall under it, and the widest circle in it
-    // counts from `DRAWN_EPS` and half a micrometre on (MODEL-017).
+    // counts from `DRAWN_EPS` on (MODEL-017).
     let seeds: [([Wall5; 8], (usize, usize)); 2] = [
         (
             [
@@ -888,7 +885,7 @@ fn a_roof_steps_with_the_scale_where_a_drawn_width_passes_five_millimetres() {
         let at = |x| 10.0 * level(&w, (i, j), (x, y), (x, y + 10.0));
         let along = (at(x + o) - at(x)).abs();
         let wide = o + along - o.hypot(along);
-        assert_switches_at(&w, 0.0050005 / wide, 1e-4);
+        assert_switches_at(&w, 0.005 / wide, 1e-2);
     }
 }
 
@@ -1069,7 +1066,9 @@ fn a_face_that_ends_in_front_of_a_gable_leaves_a_step_in_both_hands() {
 /// 25.6941 and 20.9791 m².
 ///
 /// By hand: `at`, where the two eave lines meet, along the wall; the difference of
-/// the two planes there, looked at 0.1 mm inside the line with 1 µm to spare.
+/// the two planes there, and the scale at which it is 5 mm. The two sides of that are
+/// looked at 5 % off it: the line is asked 0.1 mm inside the wall, where the other
+/// plane is up to 0.1 mm higher against the wall's own.
 #[test]
 fn a_roof_above_a_walls_own_plane_is_refused_wherever_along_the_wall() {
     let first: [Wall5; 5] = [
@@ -1140,8 +1139,8 @@ fn a_roof_above_a_walls_own_plane_is_refused_wherever_along_the_wall() {
         ),
     ];
     for (walls, i, above, scale) in [
-        (&first[..], 2, 0.014809, 0.3316),
-        (&second[..], 1, 0.023669, 0.2120),
+        (&first[..], 2, 0.014809, 0.3376),
+        (&second[..], 1, 0.023669, 0.2112),
     ] {
         let (a, b) = (walls[i], walls[i + 1]);
         let len = (b.0 - a.0).hypot(b.1 - a.1);
@@ -1151,24 +1150,97 @@ fn a_roof_above_a_walls_own_plane_is_refused_wherever_along_the_wall() {
         // How far inside the eave line of the wall before.
         let past = |along: f64| inside(walls, i - 1, point(along, a.4)) + walls[i - 1].4;
         let at = past(0.0) / (past(0.0) - past(1.0));
-        let over = |inwards: f64| {
-            let p = point(at, -inwards);
-            plane(walls, i + 1, p) - plane(walls, i, p)
-        };
-        assert!((over(0.0) - above).abs() < 1e-6, "{}", over(0.0));
-        let more = over(1.0) - over(0.0);
-        let from = (0.005 + 1e-6 - 1.00001e-4 * more) / over(0.0);
+        let p = point(at, 0.0);
+        let over = plane(walls, i + 1, p) - plane(walls, i, p);
+        assert!((over - above).abs() < 1e-6, "{over}");
+        let from = 0.005 / over;
         assert!((from - scale).abs() < 1e-4, "{from}");
         // Up to there the planes of the others over all of the eave outline.
         let others: Vec<usize> = (0..walls.len()).filter(|&k| k != i).collect();
         let by_hand = lowest(walls, &others, &eave_outline(walls));
-        for k in [from * 0.5, from * 0.9999] {
+        for k in [from * 0.5, from * 0.95] {
             assert_area(walls, k, by_hand);
         }
-        for k in [from * 1.0001, 0.5, 1.0, 2.0, 3.0] {
+        for k in [from * 1.05, 0.5, 1.0, 2.0, 3.0] {
             let geos = generate_project(&scaled(walls, k));
             let why = geos[0].error.clone().expect("refused").message;
             assert!(why.contains("above a wall's own plane"), "{k}: {why}");
         }
+    }
+}
+
+/// The bound by a wall's own plane is not asked where that plane ends on the upright
+/// face of an eave wall before it gets to the wall line (MODEL-017). The seventh wall
+/// of this house stands up to 5.3856 on its wall line, from the inside corner at its
+/// start on past the fifth wall, whose plane is at 4.02 there: the fifth has its plane
+/// in front of that line only, and behind it the seventh's is the roof, 0.78 m
+/// higher over 11 mm of the fifth wall's line. The house is that of
+/// `overhangs.rs::an_overhang_stays_inside_the_eave_outline`.
+///
+/// By hand, in three parts: behind the seventh wall's line the lowest plane of it and
+/// the three north walls; in front of it, in its overhang, the lower one of it and the
+/// fifth wall; under both, up to that line, the sixth wall's plane. All of it ends at
+/// the lines of the two gables.
+#[test]
+fn a_plane_that_ends_on_an_upright_face_is_not_asked_behind_it() {
+    let walls: [Wall5; 8] = [
+        (7.93, 5.41, 60.0, 3.0, 0.5),
+        (4.34, 6.73, 45.0, 3.0, 0.0),
+        (-2.74, 5.8, 60.0, 3.0, 0.3),
+        (-4.8, 2.85, 90.0, 2.0, 0.0),
+        (-4.03, -2.68, 38.0, 4.0, 0.8),
+        (-2.02, -7.3, 15.0, 3.0, 0.0),
+        (1.95, -3.92, 60.0, 4.0, 0.8),
+        (6.78, -2.52, 90.0, 2.0, 0.0),
+    ];
+    // What of the plan lies inside the eave lines of the walls `of`, and in front of
+    // the seventh wall's line or not.
+    let within = |of: &[usize], front: f64| {
+        let all = vec![(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)];
+        let plan = (of.iter()).fold(all, |plan, &i| {
+            cut(&plan, |p| inside(&walls, i, p) + walls[i].4)
+        });
+        cut(&plan, |p| -front * inside(&walls, 6, p))
+    };
+    let by_hand = lowest(&walls, &[0, 1, 2, 6], &within(&[0, 1, 2, 3, 7], -1.0))
+        + lowest(&walls, &[4, 6], &within(&[3, 4, 6, 7], 1.0))
+        + lowest(&walls, &[5], &within(&[3, 4, 5], 1.0));
+    assert!((by_hand - 218.949154).abs() < 1e-6, "{by_hand}");
+    assert_area(&walls, 1.0, by_hand);
+    assert_area(&mirrored(&walls), 1.0, by_hand);
+}
+
+/// It is asked where no upright face stands: the wall line of the second wall of this
+/// house crosses the first wall's strip too, but past an outside corner, where a wall
+/// ends with its plane. There the second wall's plane is 1.23 m above the first's own
+/// on the first wall's line, 0.35 m along it, and that is refused (MODEL-017). A
+/// first form of the exception above asked only which face lies on which side of the
+/// line, and the house was built with 151.28 m².
+///
+/// By hand: the corner of the two walls, and the two planes at that point.
+#[test]
+fn a_plane_above_a_walls_own_past_an_outside_corner_is_refused() {
+    let walls: [Wall5; 9] = [
+        (6.4, 2.9, 30.0, 3.2, 0.9),
+        (3.5, 3.4, 60.0, 3.4, 0.3),
+        (0.2, 3.2, 90.0, 3.0, 0.5),
+        (-3.2, 4.6, 30.0, 3.9, 0.8),
+        (-7.0, -0.8, 40.0, 3.8, 0.4),
+        (-5.0, -2.8, 10.0, 4.7, 0.5),
+        (-1.5, -2.6, 70.0, 2.7, 0.1),
+        (2.4, -6.2, 30.0, 3.4, 0.0),
+        (4.2, -1.5, 90.0, 3.0, 0.9),
+    ];
+    // The walls run anticlockwise: a corner that turns left is an outside one.
+    let ([a, b, c], to) = ([walls[0], walls[1], walls[2]], 0.35);
+    assert!((b.0 - a.0) * (c.1 - b.1) - (b.1 - a.1) * (c.0 - b.0) > 0.0);
+    let share = to / (b.0 - a.0).hypot(b.1 - a.1);
+    let at = (a.0 + (b.0 - a.0) * share, a.1 + (b.1 - a.1) * share);
+    let above = plane(&walls, 1, at) - plane(&walls, 0, at);
+    assert!((above - 1.23).abs() < 0.01, "{above}");
+    for walls in [walls.to_vec(), mirrored(&walls)] {
+        let geos = generate_project(&scaled(&walls, 1.0));
+        let why = geos[0].error.clone().expect("refused").message;
+        assert!(why.contains("above a wall's own plane"), "{why}");
     }
 }

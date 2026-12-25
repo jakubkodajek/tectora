@@ -518,7 +518,9 @@ fn crossing(groups: &[Group], (g, o): (usize, usize), t: f64) -> Option<(V2, V2)
 /// Whether the plane of the wall `g` ends, on its way in from `t` along its eave line
 /// to its wall line, on the upright face of the wall `o`: below its eave that wall
 /// stands on its wall line, from an inside corner on past its end (`MODEL-017`), and
-/// its own plane is what lies behind that line.
+/// its own plane is what lies behind that line. So the way crosses that line past an
+/// end that is an inside corner, and the plane of `g` is below the top of the upright
+/// face there; its own face lies in front of the line, that of `o` behind it.
 fn ends_on_an_upright(
     groups: &[Group],
     roof: &Roof,
@@ -528,11 +530,33 @@ fn ends_on_an_upright(
     let Some((at, _)) = crossing(groups, walls, t) else {
         return false;
     };
+    let (w, x) = (&groups[g], &groups[o]);
+    let next = |d: usize| {
+        let mut j = (o + d) % groups.len();
+        while j != o && groups[j].point {
+            j = (j + d) % groups.len();
+        }
+        &groups[j]
+    };
+    let along = x.u.dot(at - x.a);
+    let turn = if along < 0.0 {
+        next(groups.len() - 1).u.cross(x.u)
+    } else if along > (x.b - x.a).len() {
+        x.u.cross(next(1).u)
+    } else {
+        return false;
+    };
+    let deep = w.u.left().dot(at - w.a) + w.overhang;
+    let own = w.profile.delayed(deep).map(|(_, z, _)| z);
+    let below = own.zip(upright_top(x)).is_some_and(|(z, top)| z < top);
+    if turn >= -PARALLEL_EPS || !below {
+        return false;
+    }
     let label = |k: usize| {
         let lead = groups[k].lead;
         roof.lead.get(lead).copied().unwrap_or(lead)
     };
-    let beside = groups[o].u.left() * BESIDE_EPS_X4;
+    let beside = x.u.left() * BESIDE_EPS_X4;
     let face_of = |wall: usize, p: V2| {
         crate::work::tick(roof.faces.len());
         (roof.faces.iter()).any(|f| f.wall == wall && over_plan(&f.polygon, p))
@@ -540,9 +564,17 @@ fn ends_on_an_upright(
     face_of(label(g), at - beside) && face_of(label(o), at + beside)
 }
 
+/// How high the upright face on the wall line of `x` goes: to its plane there, less
+/// `DRAWN_EPS`, by which two planes are one as drawn (`MODEL-013`).
+fn upright_top(x: &Group) -> Option<f64> {
+    let (_, z, _) = x.profile.delayed(x.overhang)?;
+    Some(z - DRAWN_EPS)
+}
+
 /// Where along the wall `g` the answer of [`ends_on_an_upright`] can change: where
-/// the wall line of `o` crosses the eave line or the wall line of `g`, and where an
-/// edge of a face of either ends beside it.
+/// the wall line of `o` crosses the eave line or the wall line of `g`, where that
+/// crossing passes an end of `o` or the plane of `g` the top of the upright face, and
+/// where an edge of a face of either ends beside it.
 fn upright_cuts(groups: &[Group], roof: &Roof, (g, o): (usize, usize)) -> Vec<f64> {
     let (w, x) = (&groups[g], &groups[o]);
     let (n, into) = (w.u.left(), x.u.left());
@@ -550,8 +582,11 @@ fn upright_cuts(groups: &[Group], roof: &Roof, (g, o): (usize, usize)) -> Vec<f6
     if per.abs() <= PARALLEL_EPS {
         return Vec::new();
     }
-    let ends = [0.0, w.overhang].map(|out| into.dot(x.a - w.a + n * out) / per);
+    let meets = |out: f64| into.dot(x.a - w.a + n * out) / per;
+    let ends = [0.0, w.overhang].map(meets);
     let mut cuts = ends.to_vec();
+    cuts.extend([x.a, x.b].map(|end| w.u.dot(end - w.a)));
+    cuts.extend(upright_top(x).map(|top| meets(w.overhang - w.profile.offset(top))));
     let Some((at, moves)) = ((ends[0] + ends[1]) * 0.5)
         .is_finite()
         .then(|| (ends[0] + ends[1]) * 0.5)

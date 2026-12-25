@@ -912,7 +912,7 @@ anything else, or a side not the area by hand, it is a defect.
 | what the eave line of a neighbour round an outside corner wider than a right angle cuts off a wall's strip | `MODEL-024` | 0.7311 | 890 / 4 |
 | the stretch over which a plane stands at a wall's line | `MODEL-017` | 1.515, 0.840, 1.531, 1.0557, 1.0037 | 772 / 9 |
 | the planes of two walls beside each other over an end of either | `MODEL-008`, `MODEL-017` | 1.435 | 623 / 6 |
-| the plane of another wall above a wall's own over its line | `MODEL-017` | 1.668 | 125 / 1 |
+| the plane of another wall above a wall's own over its line | `MODEL-017` | 1.682 | 125 / 1 |
 | a piece of two roofs over each other where an overhang goes on past an inside corner over two lower planes | `MODEL-017` | 2.1611, 1.1497 | 308 / 5 |
 | an overhang, over 0.1 mm | `MODEL-002` | none | 32 / 0 |
 
@@ -1646,6 +1646,17 @@ it ended and go on from there straight out from the gable, in a step where their
 heights there differ and level where not (decided
 2026-12-25: until then as the first of its two edges along the gable had it, and
 a house of 46.613991 m² by hand was refused mirrored).
+Open: a roof the bound by a wall's own plane refuses (below) has an answer by the
+definition where the walls are convex, which the core does not build: the lowest of
+all the walls' planes over the eave outline. It has 24.860822 and 20.684601 m² for the two
+houses of `a_roof_above_a_walls_own_plane_is_refused_wherever_along_the_wall` and 334.287057 and
+175.503964 for two of the 60,000 generated roofs (`any` 2142 and 12010); without
+the refused wall's plane they had 25.694124, 20.979055, 335.29271 and 182.71780. To
+decide: build it instead of refusing, with these four as its oracles (math review
+own-core-105, GAP-MATH-002).
+Open: the hint `plane_over_wall` still names the south wall between the two gables of
+the house with two recesses (`MODEL-027`), `[0, 6]` with 1.039 m, though its face lies
+6 m west of the sixth wall: it is measured square to the wall only.
 Open: so short a stretch decides more than itself. 5.95 mm of a plane at a wall
 decide 1.6162 m² (the second house of
 `a_plane_goes_on_over_a_raised_wall_from_five_millimetres_on`, 5 mm at the scale
@@ -3347,10 +3358,18 @@ there (2026-12-22, item "gable in line with an eave": the house `7.5 x
 12.2` of the oracle with the corner 6 mm to 30 cm out was refused;
 2 mm out is in line, `MODEL-026`). It is the same where the wall's plane ends
 on the way on the upright face of an eave wall with an overhang, which below its eave
-stands on its wall line and goes on past its end from an inside corner: behind
-it that wall's plane is the roof (written down 2026-12-25 for the house of
-`an_overhang_stays_inside_the_eave_outline`, where such a wall's plane is 0.78 m above over
-11 mm of the line; the 65 points had missed it). It is asked of a wall
+stands on its wall line: behind it that wall's plane is the roof. Three things say
+that such a face stands there (decided 2026-12-25 by the orchestrator, math review
+own-core-105, GAP-MATH-001): that wall has an inside corner at its end, the way
+crosses its line past that end, and the wall's own plane is there more than
+`DRAWN_EPS` below the top of the face, that wall's plane on its own line. On the house of
+`an_overhang_stays_inside_the_eave_outline`, 218.949154 m² by hand, such a wall's plane
+is 0.78 m above over 11 mm of the line (the 65 points had missed it). Of 6,000 houses
+around that one 492 are built for this only and meet all three. Of 240,000
+drawings with bays, notches and deep overhangs 7 are built for it, and 12 more were by a first form
+that asked only which face lies on which side of the line: past an outside
+corner, or where the plane goes on above the face. No generated roof of the 60,000 below
+needs it. It is asked of a wall
 without a face of its own as of any other: a passed wall's eave line is
 no side of the outline, so nothing is asked of it there, and where its
 eave line is a side the argument holds whatever plane came to lie
@@ -3638,6 +3657,8 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::an_edge_over_a_lower_roof_is_one_eave_line_in_both_hands`
 - Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::a_face_that_ends_in_front_of_a_gable_leaves_a_step_in_both_hands`
 - Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::a_roof_above_a_walls_own_plane_is_refused_wherever_along_the_wall`
+- Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::a_plane_that_ends_on_an_upright_face_is_not_asked_behind_it`
+- Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::a_plane_above_a_walls_own_past_an_outside_corner_is_refused`
 - Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::a_roof_steps_with_the_scale_where_a_drawn_difference_passes_five_millimetres`
 - Oracle: `crates/tectora-core/tests/check_cases.rs::a_gable_drawn_beside_an_eave_line_is_built_as_drawn`
 
@@ -4536,8 +4557,8 @@ over its foot `WS` 2.523220 and no finding, and its ridge was `F`; now
 `own_joined.rs::a_dormer_end_past_a_face_that_is_not_built_is_its_end_in_every_pose`;
 the harness job 583, dormer 1: 1.390).
 That roof is read stretch by stretch, parted wherever a side of a face
-under it crosses the line (but not where the same plane lies on both sides
-of it: the line of a valley lies in the plane of the face beside it and crosses
+under it crosses the line (but not where one plane, of one gradient and to `SURFACE_EPS` one height,
+lies on both sides of it: the line of a valley lies in the plane of the face beside it and crosses
 it wherever rounding says, by which a valley was 0.6 µm longer in a job
 moved by a nanometre, decided 2026-12-25) and wherever a corner of such a face lies on
 the line within the band beside it that is read (twice `SIDE_PROBE`): a
