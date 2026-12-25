@@ -493,6 +493,18 @@ and 0.23 mm of hip as drawn and 2.94 mm of valley mirrored (Valley 0.460514 and
 81.103724 m² and the plan roofed twice 1.915212 in both. Several tolerances meet there
 (which face lies across, level along the stretch or crossing it), not one.
 
+**A hip in two pieces mirrored** (open, 2026-12-25, older than the branch that found
+it). A house with the walls from `(0, 0)`, `(2.371270, 0)`, `(2.371270, 2.4)`,
+`(4.326176, 2.4)`, `(4.326176, 0)`, `(6.202866, 0)`, `(6.202866, 9.356175)`,
+`(0, 9.356175)` at 36.155, 39.324, 53.094, 38.706, 35.661, 60.377, 37.150 and 58.479
+degrees, eaves at 2.0961, 3.1564, 5.6480, 3.5974, 2.8777, 5.1061, 4.8039 and 5.2599,
+overhangs 1.1769, 0.0903, 0.7867, 0.3909, 0.4909, 0.1125, 0.4414 and 0.3146, has the
+hip of the recess's back and the west plane 3.297440 m long as drawn. Mirrored it is a
+piece of 3.296924 m and one of 0.000473 m, with 0.043 mm between them, and the total of the
+hips leaves the short one out: 31.60256 m drawn, 31.60204 m mirrored, 0.5 mm less. The area is
+102.434748 m² in both. It is the one of 60,000 generated roofs whose hips, valleys,
+ridges or eaves differ so. Not traced to its cause.
+
 - Status: open
 - Source: `crates/tectora-roof/src/roof/mod.rs` (`roof`), `crates/tectora-roof/src/roof/outside/carry.rs` (`undecided_here`); Fable decision 2026-12-22; Fable review 67, 2026-12-22
 

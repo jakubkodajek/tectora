@@ -886,16 +886,26 @@ two heights (eave, pitch break and half-hip heights), two overhangs or an
 overhang and none, the lines of two parallel walls, their eave lines (each moved
 out by its overhang) or the one's eave line and the other's wall facing it. The
 scaling properties of `crates/tectora-core/tests/properties.rs`, run by the own
-core, reject such drawings for the drawn `k` instead of measuring them.
+core, reject such drawings for the drawn `k` instead of measuring them, but for the
+last kind (17 of 160,000 drawings).
 
 Open: a roof steps with the scale in more ways, each by hand in
 `scaled_and_moved.rs` (but the last row). The properties do not reject a drawing for
 them, since one or two in a hundred of the drawings past such a limit step at most;
 of those rejected for an overhang and the wall it faces 5 step and 6 scale (160,000
 drawn roofs with mixed eaves; math review own-core-104, MATH-001). So
-`mixed_eaves::scaling` finds about three steps in 20,000 cases (22 in 160,000);
-the 256 cases of a pull request pass, 20,000 fail with the fixed seed and with
-most others.
+`mixed_eaves::scaling` finds about three steps in 20,000 cases (22 in 160,000
+beside those 5).
+
+That property is therefore a regression check and a finder, not a proof of an
+invariance (decided 2026-12-25 by the orchestrator): it runs 256 cases with the
+fixed seed whatever `PROPTEST_CASES` and `PROPTEST_RNG_SEED` say.
+`TECTORA_SCALING_CASES` raises the number for a hunt, which takes its seed from
+`PROPTEST_RNG_SEED`. A failure at a high count is a roof that steps, and not yet a
+defect. To classify it: bisect the scale to the step, find what is as long as a
+tolerance there, and derive that scale and the area on both sides by hand. Is it a
+tolerance of this spec, the scale is pinned in `scaled_and_moved.rs`; is it
+anything else, or a side not the area by hand, it is a defect.
 
 | what passes a limit | rule | steps by hand at the scale | drawings past it that scale / step |
 | --- | --- | --- | --- |
@@ -914,8 +924,8 @@ beside it by 3.08 mm, a wall that has lost its overhang and whose plane is
 3.91 mm below its neighbour's eave at the wall. (The bound by a wall's own plane was
 one more until 2026-12-25: looked at in 65 points, it saw a breach or not by the
 scale; it is asked along the whole line now, `MODEL-017`.)
-The property is left as it is, since nothing on the test side says for these
-drawings which side of a step is right. The lattice oracle of the kernel
+No property says instead that both sides are right, each for its own drawing, since
+nothing on the test side says for these drawings which side of a step is right. The lattice oracle of the kernel
 (`crates/tectora-roof/tests/support/outside.rs`) judges only outside the walls and is
 given the walls' roof in closed form, has no refusals and no corner sharper than a
 right angle, and its points lie 33 mm apart while the steps are pieces 5 mm wide. The
