@@ -559,7 +559,7 @@ fn an_object_on_the_dormers_own_roof_is_no_overlap() {
         window_first.dormers.clear();
         let asked = commands::check_dormer_edit(Some(&window_first), &after, 0);
         let code = asked.err().map(|e| e.code);
-        assert_eq!(code.as_deref(), refused.then_some("objects_overlap"), "{x}");
+        assert_eq!(code, refused.then_some("objects_overlap"), "{x}");
     }
     let inside = chimney_by_dormer(0.0, block(4.7, 1.1, 0.4, 0.4));
     assert_eq!(inside, (false, false));
