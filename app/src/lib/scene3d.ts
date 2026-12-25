@@ -63,6 +63,23 @@ export function clipConvex(subject: Point2[], clip: Point2[]): Point2[] {
   return out;
 }
 
+/** What an area under it is taken for the noise of a clipped outline, m². */
+const HOLE_EPS = 1e-4;
+
+/**
+ * An opening of `area` m² in plan, given in `convex` pieces, on a face: its
+ * pieces there and whether it lies on the face whole; null where it is beside
+ * the face. The pieces are measured together: a round outline has many smaller
+ * than any one measure.
+ */
+export function holeInFace(face: Point2[], convex: Point2[][], area: number): { pieces: Point2[][]; whole: boolean } | null {
+  const pieces = convex
+    .map((c) => clipConvex(face, c))
+    .filter((c) => c.length >= 3 && planArea(c) > 0);
+  const on = pieces.reduce((sum, c) => sum + planArea(c), 0);
+  return on < HOLE_EPS ? null : { pieces, whole: Math.abs(on - area) < HOLE_EPS };
+}
+
 /** A dormer wall line: a front segment, or the line of a cheek through a
  *  front corner. The cheek's direction marker points away from the roof
  *  (the dormer roof lies on the other side), so the line runs both ways. */

@@ -18,7 +18,7 @@
   import { hscroll } from "./hscroll";
   import { hostParts, isDormerFace, slopeAt } from "./dormers";
   import { isConvex, outlineCrosses, windowOutline } from "./openings";
-  import { chimneyTop, clipConvex, coveredByDormer, crossingIndex, dormerFaces, dormerWallLines, manualFacePoly, planBox, onWallLine, outgrows, planArea, planeOf, wallTriangles, wallUnderRoof, gableShownByWall, inwardNormal, type Extent, type Poly3 } from "./scene3d";
+  import { chimneyTop, coveredByDormer, crossingIndex, dormerFaces, dormerWallLines, manualFacePoly, planBox, onWallLine, outgrows, planArea, planeOf, wallTriangles, wallUnderRoof, gableShownByWall, holeInFace, inwardNormal, type Extent, type Poly3 } from "./scene3d";
   import { presets } from "./settings.svelte";
 
   let {
@@ -382,13 +382,12 @@
           if (plane) {
             for (const h of holes) {
               const face = f.polygon.map((p) => ({ x: p[0], y: p[1] }));
-              const inter = h.convex.map((c) => clipConvex(face, c)).filter((c) => planArea(c) >= 1e-4);
-              const a = inter.reduce((sum, c) => sum + planArea(c), 0);
-              if (a < 1e-4) continue;
+              const on = holeInFace(face, h.convex, h.area);
+              if (!on) continue;
               const lift = (ps: Point2[]): Poly3 => ps.map((p) => [p.x, p.y, plane(p)]);
               const target: PlanTarget = { type: "item", item: { kind: "hole", index: h.index } };
               const key = itemKey(target.item);
-              if (Math.abs(a - h.area) < 1e-4) {
+              if (on.whole) {
                 const lifted = lift(h.corners);
                 cut.push(lifted);
                 // The opening's lining, 15 cm down from the roof surface.
@@ -400,7 +399,7 @@
                 // not as a view of the underside of the far roof face.
                 content.add(selectable(polyMesh(lifted.map((p) => [p[0], p[1], p[2] - 0.15]), [], holeMat, target), key, selObjMat));
               } else {
-                for (const c of inter) content.add(selectable(polyMesh(lift(c), [], holeMat, target), key, selObjMat));
+                for (const c of on.pieces) content.add(selectable(polyMesh(lift(c), [], holeMat, target), key, selObjMat));
               }
             }
           }
