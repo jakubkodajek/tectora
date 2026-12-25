@@ -1175,9 +1175,9 @@ fn a_wing_a_few_centimetres_under_the_house_plane_is_never_a_lean_to() {
     }
 }
 
-/// A back bump with its eave at 2.0 m under a house at 5.0 m. Tectora's
-/// sweep ignores the bump's eave height (two faces, 144.9 m², no eave at
-/// 2.0 m) and must never be the result; the roof is the lean-to.
+/// A back bump with its eave at 2.0 m under a house at 5.0 m. A roof
+/// that ignores the bump's eave height (two faces, 144.9 m², no eave at
+/// 2.0 m) must never be the result; the roof is the lean-to.
 #[test]
 fn a_low_bump_is_a_lean_to_never_the_roof_that_ignores_its_eave() {
     let mut pr = project(vec![
@@ -1881,10 +1881,9 @@ fn dormers_have_their_closed_form_area() {
 }
 
 /// MODEL-019: a chimney or an opening whose outline crosses itself encloses
-/// no one area, so the job names it and the roof is the roof without it, by
-/// both cores. A 12 x 8 m hip roof at 35 degrees without overhang is
-/// 96/cos 35 m2, a flat one 96 m2. The port, which would stop on such an
-/// outline or take nothing off unsaid, is not handed it (DEP-007). The outlines: a bow tie of two unequal lobes, and a square
+/// no one area, so the job names it and the roof is the roof without
+/// it (DEP-007). A 12 x 8 m hip roof at 35 degrees without overhang is
+/// 96/cos 35 m2, a flat one 96 m2. The outlines: a bow tie of two unequal lobes, and a square
 /// with a corner pulled out through the opposite side. The other object of
 /// the job, 1 x 1 m on the front plane, still takes its 1/cos 35 m2.
 #[test]
@@ -1901,7 +1900,6 @@ fn a_chimney_whose_outline_crosses_itself_is_named_and_cut_out_of_nothing() {
         0.0,
     );
     let bare = 96.0 / cos(35.0);
-    // The port calculates in single precision.
     let tol = 1e-6;
     let codes = |p: &Project| -> Vec<(ProblemItem, usize, &'static str)> {
         (p.problems().iter())

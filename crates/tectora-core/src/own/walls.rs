@@ -286,7 +286,7 @@ fn planes_one_as_drawn(roof: &Roof) -> bool {
 /// The wall a face of `lead`'s plane rises from (MODEL-025): walls in line
 /// with one overhang and one profile are one plane to the kernel, which
 /// reports its faces under the first of them; each face is the first's of
-/// those that lie under its lowest edge (as the port reports a face), `lead`
+/// those that lie under its lowest edge, `lead`
 /// where none does.
 pub(super) fn wall_under(roof: &Roof, walls: &[Wall], lead: usize, polygon: &[[f64; 3]]) -> usize {
     use tectora_roof::predicates::SURFACE_EPS;

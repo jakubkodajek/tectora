@@ -651,7 +651,7 @@ enum Differs {
     DacadDefect,
     /// Both describe the same roof; the model decided otherwise than DACAD.
     Decision,
-    /// Not classified yet: the class of roof stays with the port. No case
+    /// Not classified yet: the difference waits for a decision. No case
     /// is open today; the kind stays for the next one.
     #[allow(dead_code)]
     Open,

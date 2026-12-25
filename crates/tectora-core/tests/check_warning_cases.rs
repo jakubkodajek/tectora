@@ -159,8 +159,8 @@ fn a_building_far_from_the_origin_is_warned() {
             .find(|w| w.kind == WarningKind::FarFromOrigin)
             .unwrap_or_else(|| panic!("{d} m out: {:?}", kinds(&roof, 0)));
         near("distance", w.value, d + 10.0, 1e-6);
-        // No precision lost out there (MODEL-012); the notice stays as
-        // long as the port calculates jobs.
+        // No precision lost out there (MODEL-012); whether the
+        // notice is still needed is open (DEV-004).
         near("area", roof.area, 11.0 * 9.0 / cos(40.0), 1e-3);
     }
     // Within 2.5 km the area is the closed form and nothing is said.

@@ -862,7 +862,7 @@ fn a_changed_check_file_is_announced_as_check_changed() {
 /// goes through `generate_without_towers`, which runs the kernel metered by
 /// `work::charge`. A direct call of the kernel elsewhere, or an entry point
 /// around the meter, would keep a core busy for minutes on a hostile job
-/// (stacked buildings, hundreds of dormers) under `Engine::Own`.
+/// (stacked buildings, hundreds of dormers).
 #[test]
 fn every_own_core_calculation_is_charged_to_the_work_bound() {
     fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {

@@ -1257,7 +1257,7 @@ fn stands_as_before(p: &Project, q: &Project, k: usize, pairs: &[(ItemRef, ItemR
 /// at `y = 2` 0.678 m from its side, and the chimney from 0.4 to 0.8 m there
 /// stands half on the house's roof. The own core refuses that: of the
 /// chimney's 0.16 m² a triangle of `0.278 x 0.331 / 2 = 0.046` is off the
-/// dormer. The port leaves that dormer out, so there is nothing to stand on.
+/// dormer.
 #[test]
 fn a_dormer_takes_the_objects_on_its_own_roof_along() {
     let p = furnished();

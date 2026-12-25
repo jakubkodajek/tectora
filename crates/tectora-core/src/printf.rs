@@ -1,9 +1,8 @@
 //! Numbers as `printf("%f")` and `sscanf("%f")` of the C runtime print and
 //! read them, in single precision: the price-sheet list takes its lengths
-//! and areas so (`export::list::sol_value`), and the port its files.
+//! and areas so (`export::list::sol_value`).
 
-/// What the wall stage reads back from a value the core printed with
-/// `%10.5f`.
+/// What is read back from a value printed with `%10.5f`.
 pub fn requantize(v: f32) -> f32 {
     let mut s = String::new();
     put_f(&mut s, v as f64, 0, 5);
