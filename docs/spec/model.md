@@ -5365,6 +5365,17 @@ wing when it is so by more than that, `g` being the step the straightening
 found the building drawn to (`MODEL-026`; none for walls drawn exactly), and
 never by less than `DRAWN_EPS`.
 
+The back of a recess, a wall with an inside corner at both its ends, is no
+front of a wing either, though it stands between two gables: they are the gables of
+what stands out on both sides of it. Put into the plane of a house wall beyond
+them its eave would come under theirs, and its plane would run on under both
+verges, roof the plan is given twice for a step that the drawing need not even
+have (its plane and the house wall's meet nowhere where a third lies between
+them). It is built as drawn (decided 2026-12-25, orchestrator to confirm: a
+house 18.6 m long with recesses 1.6 and 1.8 m deep at 30 degrees, their planes 11.5 cm
+apart, has 201.688438 m² by hand; drawn 0.65 times as large, the planes
+7.5 cm apart, it had 2.5 % more by the figure).
+
 It was the port's departure for the same walls (`coplanar.rs`),
 with one test of which walls it is about (`check::planes::pairs`), one threshold
 and one notice.
@@ -5387,6 +5398,7 @@ should be one plane is open (`OPEN-008`, planes a few cm apart).
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_front_too_askew_for_the_house_plane_is_told`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_wing_in_the_house_plane_barely_turned_is_in_it`
 - Oracle: `crates/tectora-core/src/own/one_plane.rs::a_dormer_follows_the_front_of_a_wing_along_the_house`
+- Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::the_back_of_a_recess_between_gables_is_no_wing_at_any_scale`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::only_a_wall_longer_than_rounding_makes_it_is_a_house_wall`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_wing_in_the_house_plane_names_the_same_house_wall_in_every_pose`
 - Oracle: `crates/tectora-core/tests/departure_cases.rs::a_low_wing_and_a_wing_in_the_house_plane_keep_the_error_or_are_sound`

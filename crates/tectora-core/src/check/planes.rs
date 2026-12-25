@@ -229,11 +229,12 @@ pub(crate) struct Pair {
 /// building). Only a front wall between two
 /// gables, in front of a longer house wall ([`wing_planes`]): beside an
 /// eave a hip or a valley ends the front plane, and the roof
-/// there is sound (a hipped house with a jog, a hipped wing).
+/// there is sound (a hipped house with a jog, a hipped wing). Nor the back
+/// of a recess ([`recess_back`]).
 pub(crate) fn pairs(part: &RoofPart) -> Vec<Pair> {
     let mut out: Vec<Pair> = Vec::new();
     for p in wing_planes(part) {
-        if p.rise.abs() >= MERGE_TOL {
+        if p.rise.abs() >= MERGE_TOL || recess_back(part, p.outer) {
             continue;
         }
         let pair = Pair {
@@ -253,6 +254,20 @@ pub(crate) fn pairs(part: &RoofPart) -> Vec<Pair> {
         return Vec::new();
     }
     out
+}
+
+/// Whether wall `k` of `part` (counter-clockwise) is the back of a recess: an
+/// inside corner at both its ends. It is no front of a wing (`MODEL-027`): the
+/// gables beside it are those of what stands out on both sides, and with its
+/// eave put lower its plane would run on under their verges.
+fn recess_back(part: &RoofPart, k: usize) -> bool {
+    let n = part.edges.len();
+    let at = |i: usize| part.edges[i % n].start;
+    let inside = |i: usize| {
+        let (a, b, c) = (at(i + n - 1), at(i), at(i + 1));
+        (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) < 0.0
+    };
+    inside(k) && inside(k + 1)
 }
 
 /// Plan area of `part` that the front of a wing (between two gables) and a
