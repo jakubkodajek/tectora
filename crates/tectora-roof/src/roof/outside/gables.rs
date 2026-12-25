@@ -198,12 +198,30 @@ fn bent(
         }) {
             crossed = true;
             on.remove(x);
-            at.remove(x.min(at.len() - 1));
+            let gone = at.remove(x.min(at.len() - 1));
+            // Its two neighbours meet where it ended: level there, or a step,
+            // whichever of its two lines comes first (`MODEL-012`).
+            if let Some(b) = on.get(x).filter(|_| x > 0) {
+                let s = 0.5 * (at[x - 1].s + gone.s);
+                let step = match (height(&on[x - 1], f.at(s, -t)), height(b, f.at(s, -t))) {
+                    (Some(a), Some(b)) => (a - b).abs() > SEAM_EPS,
+                    _ => return Err(RoofError::NotCovered(Refusal::GableUndecided)),
+                };
+                at[x - 1] = Parting { s, rate: 0.0, step };
+            }
         }
     }
     // Every round ends a surface or passes a pitch break, so the bound is not
     // reached by a roof that has an answer: it is a bound of the calculation.
     Err(RoofError::NotCovered(Refusal::TooMany))
+}
+
+/// The height of the surface `x` over `p`, `None` where its profile does not reach.
+fn height(x: &Surface<'_>, p: V2) -> Option<f64> {
+    let d = x.f.d(p);
+    (x.bands.iter())
+        .find(|b| d >= b.lo - POINT_EPS_X16 && d <= b.hi + POINT_EPS_X16)
+        .map(|b| b.plane.at(p))
 }
 
 /// How the line between two surfaces goes on.

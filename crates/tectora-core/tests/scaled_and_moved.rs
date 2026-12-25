@@ -888,3 +888,48 @@ fn an_edge_over_a_lower_roof_is_one_eave_line_in_both_hands() {
         assert_eq!(once.count(), 1);
     }
 }
+
+/// In front of a gable a face that narrows to nothing leaves its two neighbours
+/// beside each other. Here they are a step apart, 7.44 and 3.82 m high, and go on
+/// with the step square to the gable (MODEL-017, in front of a gable), in both
+/// hands (MODEL-012). Until 2026-12-25 the line beyond was that of the two before
+/// it that comes first along the gable, in the mirrored house the hip of the face
+/// that had ended: the west plane went on over the step and the house was refused.
+///
+/// By hand, the west plane and that of the recess's back at 45 degrees over all
+/// of the west part but the face of the wall between them, which ends on the
+/// ridge with the one and in the valley with the other; the south plane over the
+/// east part, and round its corner as far as the overhang there, but for the
+/// east plane's triangle in the gable's corner.
+#[test]
+fn a_face_that_ends_in_front_of_a_gable_leaves_a_step_in_both_hands() {
+    const X: [f64; 3] = [1.414572644956822, 3.501506789287585, 6.723975178669157];
+    let walls: [Wall5; 8] = [
+        (0.0, 0.0, 10.0, 4.745122566177512, 0.0),
+        (X[0], 0.0, 19.790093018864475, 4.424829760883561, 0.0),
+        (X[0], 1.0, 45.0, 4.0204172643319716, 0.35134710935572666),
+        (X[1], 1.0, 30.0, 5.925860455364101, 1.045916364267982),
+        (X[1], 0.0, 19.87156841664151, 2.0, 0.9699477972103006),
+        (X[2], 0.0, 22.471002194530378, 3.216251595796126, 0.0),
+        (X[2], 4.0, 90.0, 2.0, 1.160229800076964),
+        (0.0, 4.0, 45.0, 3.941961289902749, 0.0),
+    ];
+    let tan = |i: usize| walls[i].2.to_radians().tan();
+    let cos = |i: usize| walls[i].2.to_radians().cos();
+    let (e, o) = (|i: usize| walls[i].3, |i: usize| walls[i].4);
+    let north = 4.0 + o(6);
+    // The face of the wall between, as far as the ridge.
+    let wide = X[0] - (e(1) + X[0] * tan(1) - e(7)) / (1.0 + tan(1));
+    let back = 1.0 - o(2);
+    let valley = back + e(1) - e(2);
+    let between = wide * (valley + wide * tan(1) / 2.0);
+    let west = X[0] * back + X[1] * (north - back) - between;
+    // The east plane's triangle, and all of the east part.
+    let up = north + o(4) - (e(5) - e(4)) / tan(4);
+    let triangle = up * up * tan(4) / tan(5) / 2.0;
+    let east = (X[2] - X[1]) * (north + o(4)) + o(3) * (1.0 + o(4)) - triangle;
+    let by_hand = west * 2f64.sqrt() + between / cos(1) + east / cos(4) + triangle / cos(5);
+    assert!((by_hand - 46.613991).abs() < 1e-6, "{by_hand}");
+    assert_area(&walls, 1.0, by_hand);
+    assert_area(&mirrored(&walls), 1.0, by_hand);
+}
