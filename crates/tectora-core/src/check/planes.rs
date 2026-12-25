@@ -100,7 +100,8 @@ pub const SAME_PLANE: f64 = 0.02;
 
 /// [`WarningKind::PlaneOverWall`] for one calculated part: an outer
 /// plane with gables on both sides, higher than a parallel inner one, whose
-/// face reaches past the inner wall's eave line. One warning per outer wall, naming the inner
+/// face reaches past the inner wall's eave line; not the back of a recess
+/// ([`recess_back`]). One warning per outer wall, naming the inner
 /// wall it passes furthest.
 pub fn plane_over_wall(part: &RoofPart, geo: &RoofGeometry) -> Vec<RoofWarning> {
     if geo.error.is_some() || part.edges.len() < 4 {
@@ -109,7 +110,7 @@ pub fn plane_over_wall(part: &RoofPart, geo: &RoofGeometry) -> Vec<RoofWarning> 
     let n = part.edges.len();
     let mut best: Vec<(usize, usize, f64, f64)> = Vec::new();
     for p in wing_planes(part) {
-        if p.rise < SAME_PLANE {
+        if p.rise < SAME_PLANE || recess_back(part, p.outer) {
             continue;
         }
         let e = &part.edges[p.inner];

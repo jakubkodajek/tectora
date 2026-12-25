@@ -125,9 +125,13 @@ fn the_back_of_a_recess_between_gables_is_no_wing_at_any_scale() {
         assert!(geos[0].error.is_none(), "{k}: {:?}", geos[0].error);
         let got = area(&geos) / (k * k);
         assert!((got - by_hand).abs() < 1e-5, "{k}: {got} by hand {by_hand}");
-        let merged =
-            |g: &RoofGeometry| (g.warnings.iter()).any(|w| w.kind == WarningKind::MergedPlanes);
-        assert!(!geos.iter().any(merged), "{k}: a recess taken for a wing");
+        // The back of the recess, wall 2, is neither made one plane with a
+        // house wall nor told of as a wing over it: its face lies over none.
+        for w in &geos[0].warnings {
+            assert_ne!(w.kind, WarningKind::MergedPlanes, "{k}: {w:?}");
+            let over = w.kind == WarningKind::PlaneOverWall;
+            assert!(!over || w.edges[0] != 2, "{k}: {w:?}");
+        }
     }
 }
 
