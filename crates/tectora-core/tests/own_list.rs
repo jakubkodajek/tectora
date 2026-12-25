@@ -3,6 +3,8 @@
 
 use tectora_core::Project;
 use tectora_core::calc::{Engine, generate_project_with, with_engine};
+use tectora_core::check::WarningKind;
+use tectora_core::edit::check_object_write;
 use tectora_core::examples::{StandardRoof, standard_roof};
 use tectora_core::export::{ListOptions, dacad_list};
 use tectora_core::geom::Point2;
@@ -107,7 +109,8 @@ fn windows_within_a_chimney_or_an_opening_are_listed_as_by_the_port() {
 /// A window that runs under a dormer is deducted as if the dormer were not
 /// there (MODEL-019): on a 12 x 8 m gable house at 35 degrees with a dormer
 /// from x = 4, a window of 0.8 x 0.8 m from x = 3.7 takes its 0.64 m² off the
-/// roof, though 0.5 m of its width lie under the dormer.
+/// roof, though 0.5 m of its width lie under the dormer. No edit puts it there
+/// (INP-005), and a stored job that has it says so.
 #[test]
 fn a_window_partly_under_a_dormer_is_listed_as_by_the_port() {
     let mut p = Project::new("w");
@@ -127,5 +130,14 @@ fn a_window_partly_under_a_dormer_is_listed_as_by_the_port() {
     p.windows.push(window(3.7, 1.5, 0.8, 0.8));
     let taken = bare - roof_area(&p);
     assert!((taken - 0.64).abs() <= 1e-6, "{taken}");
+    for engine in [Engine::Own, Engine::Port] {
+        let warned = with_engine(engine, || generate_project_with(&p, engine))
+            .iter()
+            .flat_map(|g| &g.warnings)
+            .any(|w| w.kind == WarningKind::ObjectsOverlap);
+        assert!(warned, "{engine:?}");
+    }
+    let e = check_object_write(None, &p).unwrap_err();
+    assert!(e.starts_with("objects_overlap"), "{e}");
     listed_as_by_the_port("under a dormer", &p);
 }

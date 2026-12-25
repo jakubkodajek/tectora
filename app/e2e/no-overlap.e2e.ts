@@ -194,6 +194,21 @@ const onDormer = (p: any, chimney = 0, win = 0, dormer = 0) => {
   return [p.chimneys[chimney].corners[0].x - s.x, p.chimneys[chimney].corners[0].y - s.y, p.windows[win].x - s.x, p.windows[win].y - s.y].map(mm);
 };
 
+test("a window with its middle on a dormer and a corner on the house is red, and the click places nothing", async ({ app, page }) => {
+  const id = await withDormer("Overlap dormer edge");
+  await openEditor(app, "Overlap dormer edge");
+  const at = await planMap(page);
+  await tool(page, "tool.window").click();
+  // The dormer ends at x = 4.5; the new window, 0.78 m wide, reaches 4.78.
+  const on = at(4.0, 1.3);
+  await page.mouse.move(on.x, on.y, { steps: 3 });
+  await expect(refused(page)).toHaveText(cs("opening.taken", { over: cs("tower.over.dormer"), m: 1 }));
+  await shot(page, "place-window-on-dormer-edge");
+  await page.mouse.click(on.x, on.y);
+  await expect(app.toasts().filter({ hasText: cs("opening.overlap.title") })).toHaveCount(1);
+  expect((await loadProject(id)).windows).toHaveLength(1);
+});
+
 test("a dormer dragged, nudged, placed or copied takes the chimney and the window on its own roof along", async ({ app, page }) => {
   const id = await withDormer("Dormer carries");
   let p = await loadProject(id);

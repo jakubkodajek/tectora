@@ -18,8 +18,9 @@ use tectora_core::edit::transform::{
 };
 use tectora_core::edit::{check_object_write, plain_edge};
 use tectora_core::examples::{StandardRoof, standard_roof};
-use tectora_core::geom::Point2;
+use tectora_core::geom::{Point2, signed_area};
 use tectora_core::model::{Chimney, Project, RoofPart, RoofWindow};
+use tectora_core::planar::window_outline;
 use tectora_core::roof::RoofGeometry;
 use tectora_core::tower::Tower;
 
@@ -540,18 +541,26 @@ fn an_object_of_the_host_roof_may_not_reach_into_a_dormer() {
     assert_eq!(e.code, "objects_overlap");
 }
 
-/// A chimney wholly on the dormer's own roof is the dormer's, and a window
-/// with its middle there; with its middle beside the dormer it is not.
+/// An object wholly on the dormer's own roof is the dormer's, a window as a
+/// chimney. A window partly on it and partly on the house is on both, also
+/// with its middle on the dormer: at `y = 1.5` the dormer's roof begins
+/// `1.5·tan 40 - 1 = 0.259` m from its side, so a window from 0.2 m there has a
+/// corner on the house, 5.9 x 7.0 cm.
 #[test]
 fn an_object_on_the_dormers_own_roof_is_no_overlap() {
     let before = with_dormer(0.0);
     let mut after = before.clone();
-    after.windows.push(window(4.2, 1.05, 0.6, 0.45));
-    assert_eq!(refusal(Some(&before), &after), None);
-    assert_eq!(calculation_warns(&after), None);
-    after.windows[0].x = 3.6;
-    assert!(on_each_other(Some(&before), &after));
-    assert!(calculation_warns(&after).is_some());
+    for (x, refused) in [(4.3, false), (4.2, true), (3.9, true), (3.6, true)] {
+        after.windows = vec![window(x, 1.05, 0.6, 0.45)];
+        assert_eq!(on_each_other(Some(&before), &after), refused, "{x}");
+        assert_eq!(calculation_warns(&after).is_some(), refused, "{x}");
+        // And the dormer put under the window, as its dialog and a drag ask.
+        let mut window_first = after.clone();
+        window_first.dormers.clear();
+        let asked = commands::check_dormer_edit(Some(&window_first), &after, 0);
+        let code = asked.err().map(|e| e.code);
+        assert_eq!(code.as_deref(), refused.then_some("objects_overlap"), "{x}");
+    }
     let inside = chimney_by_dormer(0.0, block(4.7, 1.1, 0.4, 0.4));
     assert_eq!(inside, (false, false));
 }
@@ -705,6 +714,76 @@ fn a_job_is_warned_exactly_when_it_would_be_refused() {
     }
     assert!(both > 100 && neither > 100, "{both} {neither}");
     assert!(apart.is_empty(), "{} jobs: {apart:?}", apart.len());
+}
+
+/// The area `plan` shares with the convex `cutter`, both in plan, m²: `plan`
+/// cut along each side of `cutter` in turn.
+fn shared_area(plan: &[Point2], cutter: &[Point2]) -> f64 {
+    let ccw = signed_area(cutter).signum();
+    let mut left = plan.to_vec();
+    for (k, a) in cutter.iter().enumerate() {
+        let b = cutter[(k + 1) % cutter.len()];
+        let side = |q: &Point2| ccw * ((b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x));
+        let mut kept = Vec::new();
+        for (i, q) in left.iter().enumerate() {
+            let r = left[(i + 1) % left.len()];
+            let (sq, sr) = (side(q), side(&r));
+            if sq >= 0.0 {
+                kept.push(*q);
+            }
+            if (sq >= 0.0) != (sr >= 0.0) {
+                let t = sq / (sq - sr);
+                kept.push(Point2::new(q.x + t * (r.x - q.x), q.y + t * (r.y - q.y)));
+            }
+        }
+        left = kept;
+    }
+    signed_area(&left).abs()
+}
+
+/// The plan of `window` that lies on the dormers' faces of `geos`, m².
+fn on_dormer_faces(geos: &[RoofGeometry], window: &[Point2]) -> f64 {
+    (geos.iter().flat_map(|g| &g.faces))
+        .filter(|f| f.edge == usize::MAX)
+        .map(|f| {
+            let plan: Vec<Point2> = (f.polygon.iter())
+                .map(|q| Point2::new(q[0], q[1]))
+                .collect();
+            shared_area(&plan, window)
+        })
+        .sum()
+}
+
+/// MODEL-019: what a window shares with a dormer, a chimney or an opening is
+/// deducted twice. Only a job with the warning has such a window; in all
+/// others each is clear of them or lies wholly on a dormer.
+#[test]
+fn no_window_is_deducted_twice_without_a_warning() {
+    let (mut twice, mut silent) = (0, Vec::new());
+    for (seed, p, geos) in strewn_jobs() {
+        // The place of a dormer ends at its walls.
+        let mut to_its_walls = p.clone();
+        for e in to_its_walls.dormers.iter_mut().flat_map(|d| &mut d.edges) {
+            e.overhang = 0.0;
+        }
+        let places = generate_project_with(&to_its_walls, current_engine());
+        for w in &p.windows {
+            let plan = window_outline(&geos, w);
+            // A strip of 5 mm round it is the rounding of a drawing.
+            let strip = 0.005 * 2.0 * (w.width + w.height);
+            let whole = signed_area(&plan).abs();
+            let on_a_dormer = on_dormer_faces(&geos, &plan) > whole - strip;
+            let objects = p.chimneys.iter().chain(&p.roof_openings);
+            let doubled = objects.map(|c| shared_area(&c.corners, &plan)).sum::<f64>() > strip
+                || !on_a_dormer && on_dormer_faces(&places, &plan) > strip;
+            twice += usize::from(doubled);
+            if doubled && !warned(&geos) {
+                silent.push(seed);
+            }
+        }
+    }
+    assert!(twice > 100, "{twice}");
+    assert!(silent.is_empty(), "{} windows: {silent:?}", silent.len());
 }
 
 /// OPEN-009: two dormers are not judged.
@@ -959,12 +1038,14 @@ fn undo_puts_nothing_on_what_came_since() {
 }
 
 /// [`with_dormer`] with a chimney, a window and an opening on the dormer's
-/// own roof and a chimney of the house's roof beside it, in one list.
+/// own roof and a chimney of the house's roof beside it, in one list. The
+/// window's plan runs with the house's eave whichever way the dormer is
+/// turned, so it lies where it stays on the dormer all the same.
 fn furnished() -> Project {
     let mut p = with_dormer(0.0);
     p.chimneys.push(block(9.0, 1.0, 0.5, 0.5));
     p.chimneys.push(block(4.4, 1.1, 0.4, 0.4));
-    p.windows.push(window(5.1, 1.6, 0.3, 0.3));
+    p.windows.push(window(5.1, 1.3, 0.3, 0.3));
     p.roof_openings.push(block(4.75, 1.6, 0.3, 0.3));
     assert_eq!(calculation_warns(&p), None);
     p
@@ -1483,6 +1564,10 @@ fn every_one_by_the_port() {
         (
             "a_job_is_warned_exactly_when_it_would_be_refused",
             a_job_is_warned_exactly_when_it_would_be_refused,
+        ),
+        (
+            "no_window_is_deducted_twice_without_a_warning",
+            no_window_is_deducted_twice_without_a_warning,
         ),
         (
             "two_dormers_in_one_place_are_left_as_they_were",

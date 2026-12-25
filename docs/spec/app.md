@@ -103,8 +103,8 @@ Chimneys, roof windows, roof openings and towers (their shafts) do not overlap
 in plan, whichever two they are, two of one kind too: a circle of 5 mm
 (`DRAWN_EPS`) fits into no two of their plans at once. Objects that touch, or
 overlap by a strip up to that wide, are fine, in every direction. A roof
-window's plan is the one it has on the face it sits on, a tower's the shaft as
-it is drawn.
+window's plan is the one it is drawn with: on the face of the building it sits
+on, also under a dormer. A tower's is the shaft as it is drawn.
 
 A dormer claims the place it takes from the host roof: its walls and the plan
 of its own roof, without the overhang beyond its walls. Where the dormer lies
@@ -112,10 +112,11 @@ below the host roof it builds no roof and takes no place: one that is wholly
 buried (`dormer_without_roof`) takes none, one whose front is buried only what
 stands out behind it. A chimney, window or
 opening of the host roof may not reach into it; one that lies wholly on the
-dormer's own roof (its overhang included, a strip up to 5 mm aside), or a
-window whose middle lies there, belongs to the dormer and is no overlap. It
-goes with the dormer: an edit that moves, turns or copies the dormer (dragged,
-nudged, placed by its distances, given another start or direction, in the
+dormer's own roof (its overhang included, a strip up to 5 mm aside) belongs to
+the dormer and is no overlap. One partly on the dormer and partly on the house
+is in one place with the dormer, a window too, wherever its middle lies. What
+belongs to the dormer goes with it: an edit that moves, turns or copies the
+dormer (dragged, nudged, placed by its distances, given another start or direction, in the
 editor and over MCP) leaves it where it was on the dormer, the top of a chimney
 as high above the dormer's eave (`edit::carry`). It is taken by the way the
 dormer's stored corners went, not rounded to millimetres again, so many small
@@ -152,6 +153,10 @@ Plans that are no input for the calculation (an outline that crosses itself,
 no area, a window on no face of the roof) claim no place at an edit; their own
 rules name them. In a job too complex to calculate the check is skipped at the
 edit as the other object rules are (`INP-004`).
+
+Open: a window on a dormer is drawn, and judged here, along the eave of the
+building's face under it, while the own core deducts it along the eave of the
+dormer's face (`MODEL-019`): on a gable dormer the two plans stand crosswise.
 
 - Status: enforced
 - Kind: decision

@@ -193,6 +193,33 @@ fn a_revert_onto_what_the_user_placed_is_refused() {
     }
 }
 
+/// A window with its middle on a dormer and its corner on the house is on both
+/// and refused; one wholly on the dormer is taken.
+#[test]
+fn a_window_partly_on_a_dormer_is_refused() {
+    let mut s = server();
+    let id = job(&mut s);
+    s.call_tool(
+        "add_dormer",
+        &json!({ "id": id, "kind": "gable", "start": [7, 1], "width": 2.0, "pitch_deg": 45,
+            "eave_height": 4, "overhang": 0, "summary": "dormer" }),
+    )
+    .unwrap();
+    let mut add = |x: f64| {
+        s.call_tool(
+            "add_object",
+            &json!({ "id": id, "kind": "window", "x": x, "y": 1.05, "width": 0.6, "height": 0.5,
+                "summary": "window" }),
+        )
+    };
+    let e = add(6.9).unwrap_err();
+    assert!(
+        e.starts_with("objects_overlap: roof window 0 would lie on dormer 0"),
+        "{e}"
+    );
+    add(7.4).unwrap();
+}
+
 /// Moving, turning, copying, placing and a new start of a dormer take the
 /// chimney and the window on its own roof along; the reply lists them.
 #[test]

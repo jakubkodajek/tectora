@@ -11,7 +11,7 @@ use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use geo::{Area, BoundingRect, Contains, MultiPolygon, Translate};
+use geo::{Area, BoundingRect, MultiPolygon, Translate};
 use serde::Serialize;
 
 use super::{clip, plan, to_geo};
@@ -216,7 +216,7 @@ impl<'a> Places<'a> {
         if item.kind == ItemKind::Tower {
             return Some(both);
         }
-        (!on_roof(item.kind, &own, &d.roof, eps)).then_some(both)
+        (!on_roof(&own, &d.roof, eps)).then_some(both)
     }
 
     /// The plan of `item` (no dormer); `None` for one the calculation does
@@ -293,12 +293,7 @@ impl<'a> Places<'a> {
                 crate::work::tick(1);
                 self.plan(*it).is_some_and(|own| {
                     behind_front(d, &own, DORMER_ASIDE)
-                        && on_roof(
-                            it.kind,
-                            &own,
-                            roof.get_or_init(|| self.dormer_roof(k)),
-                            DRAWN_EPS,
-                        )
+                        && on_roof(&own, roof.get_or_init(|| self.dormer_roof(k)), DRAWN_EPS)
                 })
             })
             .collect()
@@ -354,16 +349,9 @@ fn dormer_union(geos: &[RoofGeometry]) -> MultiPolygon<f64> {
 }
 
 /// Whether an object with the plan `own` belongs to the dormers whose roofs
-/// are `roof`: a window when its middle lies there, for it hangs from one
-/// face; anything else has to lie there whole, up to a strip `eps` m wide.
-pub(super) fn on_roof(
-    kind: ItemKind,
-    own: &MultiPolygon<f64>,
-    roof: &MultiPolygon<f64>,
-    eps: f64,
-) -> bool {
-    kind == ItemKind::Window && holds_middle(roof, own)
-        || wider(&clip::difference(own, roof), eps).is_none()
+/// are `roof`: it lies there whole, up to a strip `eps` m wide.
+pub(super) fn on_roof(own: &MultiPolygon<f64>, roof: &MultiPolygon<f64>, eps: f64) -> bool {
+    wider(&clip::difference(own, roof), eps).is_none()
 }
 
 /// `m` where a circle `DRAWN_EPS` across fits into it, else `None`.
@@ -443,14 +431,6 @@ pub(super) fn behind_front(d: &Dormer, m: &MultiPolygon<f64>, aside: f64) -> boo
     let corners = (m.0.iter()).flat_map(|p| p.exterior().0.iter());
     let item = span(&mut corners.map(|c| along(c.x, c.y)));
     item.0 < wall.1 + aside && wall.0 - aside < item.1
-}
-
-/// Whether the middle of the four corners of `window` lies on `roof`.
-fn holds_middle(roof: &MultiPolygon<f64>, window: &MultiPolygon<f64>) -> bool {
-    let corners = || (window.0.iter()).flat_map(|p| p.exterior().0.iter().skip(1));
-    let n = corners().count().max(1) as f64;
-    let mid = corners().fold((0.0, 0.0), |m, c| (m.0 + c.x / n, m.1 + c.y / n));
-    roof.contains(&geo::Point::new(mid.0, mid.1))
 }
 
 /// The dormer of `p` whose roof has the face or outline `s`: the nearest one

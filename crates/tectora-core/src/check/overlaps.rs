@@ -257,5 +257,5 @@ fn may_claim(project: &crate::Project, a: &PlanShape, k: usize, roof: &MultiPoly
     let within = (project.dormers.get(k)).is_some_and(|d| behind_front(d, &a.plan, ASKED_ASIDE));
     within
         && wide(&clip::intersection(&a.plan, roof)).is_some()
-        && !on_roof(a.of.kind, &a.plan, roof, crate::own::DRAWN_EPS)
+        && !on_roof(&a.plan, roof, crate::own::DRAWN_EPS)
 }

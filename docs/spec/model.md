@@ -4068,13 +4068,15 @@ and openings: a window that lies in a chimney or an opening, partly or as a
 whole, or runs under a dormer is deducted as if that object were not there,
 so what the two share is taken off twice, and the roof is smaller than what
 is built by that much. No roofer places a window there, and an edit that puts
-it there is refused (`INP-005`). A stored job that holds such
-an overlap carries the warning `objects_overlap` and keeps the roof area and
-the price-sheet list it has by the port (`GEO-009`; on a 10 x 6 m hip roof at
+it there is refused, also where the window's middle lies on the dormer
+(`INP-005`: only a window wholly on a dormer's own roof is the dormer's, and
+it is deducted there alone). A stored job that holds such an overlap carries
+the warning `objects_overlap` and keeps the roof area and the price-sheet list it has by the port (`GEO-009`; on a 10 x 6 m hip roof at
 45 degrees, `60·√2` m², a chimney of 1 m² in plan and a window of `0.3·√2` m²
 half in it leave `58.7·√2` m², and one of 0.09 m² wholly in it leaves
-`59·√2 - 0.09` m²). DACAD takes the whole
-`width x height` off also where the window reaches over a ridge, hip or
+`59·√2 - 0.09` m²; a window of 0.8 x 0.8 m that begins 0.3 m beside a dormer
+takes its 0.64 m² off, though 0.5 x 0.8 m of it lie under the dormer). DACAD
+takes the whole `width x height` off also where the window reaches over a ridge, hip or
 valley; on its own cases every window lies on its face and the two agree.
 The price-sheet list export keeps booking the whole `width x height`, so
 its faces may then add up to less than the roof area (`GEO-009`, owner
