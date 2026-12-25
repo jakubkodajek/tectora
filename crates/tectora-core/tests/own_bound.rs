@@ -998,3 +998,49 @@ fn many_sided_dormers_on_each_other_stop_at_the_bound() {
     assert_eq!(r, Ok(true), "one dormer of 120 walls");
     assert!(used < LIMIT / 4, "{used} steps");
 }
+
+/// 500 windows and 500 chimneys, each 1590 x 30 m, over 500 dormers on one
+/// house: outside the bound this took 12.8 GB. Within it the chimneys alone stop
+/// it, and the windows alone: what a window takes off every face it is seen
+/// over is counted as the join is.
+#[test]
+fn giant_windows_and_chimneys_over_all_dormers_stop_at_the_bound() {
+    let n = 500;
+    let mut windows = Project::new("giants");
+    windows.parts.push(tectora_core::examples::standard_roof(
+        tectora_core::examples::StandardRoof::Gable,
+        1600.0,
+        40.0,
+        40.0,
+        3.0,
+        0.0,
+    ));
+    windows.dormers = (0..n)
+        .map(|k| gable_dormer(3.0 * f64::from(k) + 1.0, 1.0))
+        .collect();
+    windows.windows = (0..n)
+        .map(|k| tectora_core::model::RoofWindow {
+            x: 1.5 + 0.001 * f64::from(k),
+            y: 1.1,
+            width: 1590.0,
+            height: 30.0,
+        })
+        .collect();
+    let mut both = windows.clone();
+    both.chimneys = (windows.windows.iter())
+        .map(|w| Chimney {
+            corners: vec![
+                Point2::new(w.x, 1.1),
+                Point2::new(w.x + 1590.0, 1.1),
+                Point2::new(w.x + 1590.0, 31.1),
+                Point2::new(w.x, 31.1),
+            ],
+            height: 60.0,
+        })
+        .collect();
+    for (what, p) in [("windows", windows), ("both", both)] {
+        assert_eq!(p.problems(), Vec::new(), "{what}");
+        let (r, used) = bounded_by(LIMIT, || generate_project_with(&p, Engine::Own));
+        assert_eq!(r, Err(TooComplex), "{what}: {used}");
+    }
+}

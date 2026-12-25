@@ -92,6 +92,7 @@ Only the checks of hand-drawn faces have a budget of their own
 - Oracle: `crates/tectora-roof/src/geom/poly.rs::a_strip_thinner_than_a_point_is_not_doubled_by_the_cuts_along_it`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::many_sided_dormers_on_each_other_stop_at_the_bound`
 - Oracle: `crates/tectora-core/tests/own_hostile.rs::a_building_whose_planes_run_out_of_sight_is_refused_by_name`
+- Oracle: `crates/tectora-core/tests/own_bound.rs::giant_windows_and_chimneys_over_all_dormers_stop_at_the_bound`
 - Oracle: `crates/tectora-core/tests/own_hostile.rs::combs_of_hundreds_of_walls_calculate_well_under_the_bound`
 - Oracle: `crates/tectora-roof/src/join/tests.rs::lines_side_by_side_count_the_pairs_they_compare`
 - Oracle: `crates/tectora-roof/src/join/tests.rs::lines_out_of_reach_in_x_are_not_compared`
