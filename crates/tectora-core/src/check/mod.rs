@@ -18,8 +18,6 @@ use crate::model::RoofPart;
 use crate::result::{RoofFace, RoofGeometry};
 
 mod clip;
-#[cfg(test)]
-mod core_directions;
 mod joins;
 mod manual;
 mod objects;
@@ -123,10 +121,10 @@ pub enum WarningKind {
     /// m.
     DoubledLine,
     /// The building stands further than [`FAR_ORIGIN`] from the plan's
-    /// origin. The standard calculation works in single precision on the
-    /// plan's own coordinates, so the area loses digits with the distance
-    /// (1.3 % at 2.5 km on a measured roof, a multiple of the roof beyond
-    /// 60 km; audit MATHC-002). The result is kept. `value`: the distance
+    /// origin. The former core worked in single precision on the plan's own
+    /// coordinates and lost area with the distance (1.3 % at 2.5 km on a
+    /// measured roof; audit MATHC-002); this one does not (MODEL-012), and
+    /// whether the notice stays is open (DEV-004). The result is kept. `value`: the distance
     /// of the furthest corner along x or y, m.
     FarFromOrigin,
     /// The building has roofed walls and its calculated roof has no area
@@ -166,16 +164,14 @@ pub enum WarningKind {
     /// another building's walls and below that building's roof, so they
     /// are hidden in its attic yet counted (an overhang on a shared wall
     /// where the join does not end the roof at the wall; two buildings of
-    /// the same eave height in a row). The standard calculation gives that
-    /// result and it is kept; setting the overhang of the shared wall to 0
+    /// the same eave height in a row). The result is kept; setting the overhang of the shared wall to 0
     /// removes it. `value`: the hidden roof area, m².
     HiddenUnderNeighbour,
     /// Joined buildings: part of the plan within this building's eave
     /// outline (walls pushed out by their overhangs) has no roof face of
     /// any building over it, so the roof area is too small (two
     /// pyramid roofs in a row lose a fifth of their area in the join).
-    /// The standard calculation gives that result and it is kept.
-    /// `value`: the plan area without roof, m².
+    /// The result is kept. `value`: the plan area without roof, m².
     UncoveredPlan,
     /// A face added by hand has an outline that crosses itself (a bow
     /// tie: its corners were given out of order), so its area counts the
@@ -245,13 +241,6 @@ pub enum WarningKind {
     /// Tectora's own warning; the figures are kept. `edges`: the walls.
     /// `value`: 0.
     BreakBelowHalfHip,
-    /// A gable wall lies in line with a neighbouring eave wall: at their shared corner the gable's
-    /// roof edge stands above the eave, the planes never meet and the
-    /// calculation stops (a cut error, E00002 in DACAD's core; bug report
-    /// #3 of 2026-12-12). Tectora's own warning, only beside the
-    /// building's error. `edges`: the gable wall, then the eave wall.
-    /// `value`: 0.
-    GableInLine,
     /// Tectora's own core (MODEL-017, MODEL-024): part or all of the
     /// overhang of these walls has no roof, because the roof closes below
     /// their eave or because the planes beside their own do not reach over
@@ -336,8 +325,8 @@ const HIDDEN_BELOW: f64 = 0.05;
 pub const NO_AREA: f64 = 0.005;
 
 impl WarningKind {
-    /// A hint about the input or a note on what Tectora did beyond the
-    /// standard calculation, not a sign that the roof's geometry is wrong:
+    /// A hint about the input or a note on what the calculation
+    /// did with it, not a sign that the roof's geometry is wrong:
     /// the roof is sound as calculated.
     pub fn is_notice(self) -> bool {
         matches!(
@@ -852,7 +841,6 @@ pub fn check_cut(
                 w.extend(break_on_gable(part));
                 w.extend(break_below_half_hip(part));
                 w.extend(no_eave_wall(part));
-                w.extend(gable_in_line_beside(part, geo.error.as_ref()));
             }
             w
         })
@@ -861,8 +849,8 @@ pub fn check_cut(
     // results have such lines too: M3_0012, equal to DACAD's result, has
     // an abutment of 0.34 m lying 1 to 2 cm beside the other building's
     // ridge, and gets this warning on both parts (audit-core-r1
-    // MATH-006). Within one roof the standard calculation's known faulty
-    // roofs (faces folded through each other) have such lines and are
+    // MATH-006). Within one roof faces folded through each other
+    // have such lines and are
     // reported as `OverlappingFaces`.
     if joined {
         for (i, len) in doubled_lines(geos).into_iter().enumerate() {
@@ -933,105 +921,6 @@ pub fn no_eave_wall(part: &RoofPart) -> Option<RoofWarning> {
         .filter(|e| e.direction_rad.is_none())
         .count();
     (walls >= 3 && !has_roof_plane(part)).then(|| RoofWarning::new(WarningKind::NoEaveWall, 0.0))
-}
-
-/// Whether wall `j`, the wall after wall `i` of `part`, runs on in line
-/// with it as the core takes two neighbouring walls for one line when it
-/// merges them: the direction of wall `i` is parallel
-/// ([`same_way`], normalised components within VALUE_EPS, about 0.6°
-/// to 0.8° depending on the walls' bearing) to both the direction of wall
-/// `j` and the line from wall `i`'s start to wall `j`'s end. Unlike the
-/// core, a wall folding back (opposite direction) is not in line: there
-/// the planes do not meet at a straight corner. The core reads the
-/// coordinates as floats; the directions here are differences taken in
-/// doubles, which differ from the core's by far less than the tolerance.
-pub fn runs_on(part: &RoofPart, i: usize, j: usize) -> bool {
-    let edges = &part.edges;
-    let n = edges.len();
-    if i >= n || j >= n {
-        return false;
-    }
-    let v = |a: Point2, b: Point2| [(b.x - a.x) as f32, (b.y - a.y) as f32];
-    let (si, sj, ej) = (edges[i].start, edges[j].start, edges[(j + 1) % n].start);
-    let (d1, d2, d3) = (v(si, sj), v(si, ej), v(sj, ej));
-    if !d1.iter().chain(&d3).all(|c| c.is_finite()) {
-        return false;
-    }
-    same_way(d1, d3) == 1 && same_way(d1, d2) != 0
-}
-
-/// Two plan directions as DACAD's core compares them, in single precision
-/// (in the plane): 1 the same way, -1 opposite, 0
-/// neither; a direction shorter than the tolerance has none.
-fn same_way(a: [f32; 2], b: [f32; 2]) -> i32 {
-    /// DACAD's VALUE_EPS.
-    const VALUE: f32 = 0.01;
-    let unit = |v: [f32; 2]| {
-        let (x, y) = (f64::from(v[0]), f64::from(v[1]));
-        let l = f64::from((x * x + y * y).sqrt() as f32);
-        if l < f64::from(VALUE) {
-            return [0.0; 2];
-        }
-        [(x / l) as f32, (y / l) as f32]
-    };
-    let (a, b) = (unit(a), unit(b));
-    let near =
-        |s: f32| (0..2).all(|k| (f64::from(s * a[k]) - f64::from(b[k])).abs() < f64::from(VALUE));
-    if near(1.0) {
-        1
-    } else if near(-1.0) {
-        -1
-    } else {
-        0
-    }
-}
-
-/// [`WarningKind::GableInLine`] for the first gable wall of `part` that
-/// lies in line ([`runs_on`]) with a neighbouring eave wall (a half-hip on
-/// the gable does not help either). Direction-change markers are no
-/// walls: a pair with one is skipped. Says nothing of whether the roof
-/// calculates: [`gable_in_line_beside`] decides whether it is the cause of
-/// an error.
-pub fn gable_in_line(part: &RoofPart) -> Option<RoofWarning> {
-    let edges = &part.edges;
-    let n = edges.len();
-    if n < 3 {
-        return None;
-    }
-    (0..n).find_map(|i| {
-        let j = (i + 1) % n;
-        if edges[i].direction_rad.is_some() || edges[j].direction_rad.is_some() {
-            return None;
-        }
-        let pair = match (edges[i].is_gable(), edges[j].is_gable()) {
-            (true, false) => Some(vec![i, j]),
-            (false, true) => Some(vec![j, i]),
-            _ => None,
-        };
-        pair.filter(|_| runs_on(part, i, j))
-            .map(|edges| RoofWarning {
-                edges,
-                ..RoofWarning::new(WarningKind::GableInLine, 0.0)
-            })
-    })
-}
-
-/// [`gable_in_line`] of a building whose calculation ended with `error`,
-/// when the walls can be its cause: the planes of a gable in line with an
-/// eave never meet, which the core reports as a cut error, or, with a
-/// half-hip just above the eave, as faces that do not close (review
-/// 2026-12-12 MATH-004). Beside any other error (a non-convex chimney, no
-/// solution, ...) and without an error the walls are not named (MATH-005).
-/// The calculation adds the warning by this rule alone; MCP's error text
-/// follows the warning.
-pub fn gable_in_line_beside(
-    part: &RoofPart,
-    error: Option<&crate::result::CalcError>,
-) -> Option<RoofWarning> {
-    use crate::result::CalcErrorKind as K;
-    error
-        .filter(|e| matches!(e.kind, K::Cut | K::OpenFaces))
-        .and_then(|_| gable_in_line(part))
 }
 
 /// `[min x, min y, max x, max y]` of plan points.
@@ -1137,32 +1026,6 @@ pub fn over_cut(geo: &RoofGeometry) -> Option<RoofWarning> {
 mod tests {
     use super::*;
     use crate::model::{DEFAULT_MATERIAL, EdgeDef, Project};
-
-    /// [`same_way`] is the comparison DACAD's core makes when it merges
-    /// walls in line: the same answer over all bearings a tenth of a
-    /// degree apart around the tolerance, both ways, at three lengths, and
-    /// for a wall shorter than the tolerance.
-    #[test]
-    fn two_directions_compare_as_in_the_core() {
-        use super::core_directions::{Tol, par};
-        let mut seen = [0; 3];
-        for base in 0..720 {
-            for turn in (-12..=12).chain(1788..=1812) {
-                for len in [0.0099, 0.7, 12.34] {
-                    let v = |deg: f64, l: f64| {
-                        let (s, c) = deg.to_radians().sin_cos();
-                        [(l * c) as f32, (l * s) as f32]
-                    };
-                    let a = v(f64::from(base) * 0.5, len);
-                    let b = v(f64::from(base) * 0.5 + f64::from(turn) * 0.1, 3.0);
-                    let core = par([a[0], a[1], 0.0], [b[0], b[1], 0.0], &Tol::default());
-                    assert_eq!(same_way(a, b), core, "{a:?} {b:?}");
-                    seen[(core + 1) as usize] += 1;
-                }
-            }
-        }
-        assert!(seen.iter().all(|&n| n > 1000), "{seen:?}");
-    }
 
     fn edge(x: f64, y: f64, pitch_deg: f64, eave_height: f64) -> EdgeDef {
         EdgeDef {

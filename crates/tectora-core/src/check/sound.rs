@@ -1,10 +1,10 @@
-//! The acceptance rule for a roof that is not the standard result
+//! The self-check of a calculated roof, asked by the tests
 //! ([`sound`] with its [`Fit`]).
 
 use super::*;
 
-/// How closely a roof that is not the standard result must follow its own
-/// geometry before it is shown ([`sound`]).
+/// How closely a roof must follow its own geometry to be sound
+/// ([`sound`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Fit {
     /// A face's slope against the pitch it reports, degrees.
@@ -218,8 +218,7 @@ pub(super) fn faces_over_roof(part: &RoofPart, found: &FacePlans<'_>) -> f64 {
 
 /// Whether the roof `geo` of the building `part` (counter-clockwise,
 /// without dormers, chimneys, openings and windows) is a sound roof of
-/// these walls. Every result that is not the standard calculation's must
-/// pass before it is shown: a wrong roof is worse than an error.
+/// these walls. A wrong roof is worse than an error.
 ///
 /// * there are faces, every one names a wall, is planar, lies at the pitch
 ///   it reports, and that pitch is one of its wall's;
@@ -515,7 +514,6 @@ pub fn sound(part: &RoofPart, geo: &RoofGeometry, fit: Fit) -> Result<(), String
                     WarningKind::BreakOnGable
                         | WarningKind::BreakBelowHalfHip
                         | WarningKind::NoEaveWall
-                        | WarningKind::GableInLine
                         | WarningKind::ManualFaceTooFewCorners
                 )
         })

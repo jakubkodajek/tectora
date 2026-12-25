@@ -18,10 +18,6 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
     case "tower_eave_below_roof":
       // The core's warnings for a tower roof sunk into the roof (UX-002) or its eave under it (r3 MATH-005), by the tower's name.
       return t(`res.warn.${w.kind}`, { name: (w.towers ?? []).map((i) => result?.towers?.[i]?.label || t("tower.n", { n: i + 1 })).join(", "), v: num(w.value) });
-    case "gable_in_line": {
-      const [a, b] = w.edges ?? [0, 0];
-      return t("res.warn.gable_in_line", { a: a + 1, b: b + 1 });
-    }
     case "merged_materials": {
       const [a, b] = w.edges ?? [0, 0];
       return t("res.warn.merged_materials", { a: a + 1, b: b + 1 });
@@ -93,7 +89,7 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
       return t("res.warn.dormer_without_roof", { n: (w.dormer ?? 0) + 1, v: num(w.value) });
     case "dormer_above_roof":
       // The own core names the dormer and builds it as it is (MODEL-020, review own-core-43 CODE-001);
-      // the standard calculation's text stays for a roof without a dormer named.
+      // the other text is for a roof without a dormer named.
       return w.dormer != null
         ? t("res.warn.dormer_above_roof_dormer", { n: w.dormer + 1, v: num(w.value) })
         : t("res.warn.dormer_above_roof", { v: num(w.value) });
@@ -127,8 +123,8 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
 }
 
 /**
- * The core's notices: a hint about the input or what Tectora did beyond the
- * standard calculation, not a sign that the roof is wrong (core
+ * The core's notices: a hint about the input or what the calculation did
+ * with it, not a sign that the roof is wrong (core
  * `WarningKind::is_notice`).
  */
 const NOTICES = new Set<RoofWarning["kind"]>(["plane_over_wall", "merged_planes", "far_from_origin", "manual_face_over_roof", "overhang_left_out", "walls_near_line"]);

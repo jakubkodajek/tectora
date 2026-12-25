@@ -137,7 +137,7 @@ describe("warningText", () => {
       expect(text, locale).not.toContain("{");
       expect(text, locale).not.toMatch(/dacad|res\.warn/i);
     }
-    // Without a dormer named (the standard calculation) the text stays.
+    // Without a dormer named the text stays.
     i18n.locale = "en";
     expect(warningText({ kind: "dormer_above_roof", value: 1.5 })).toContain("too large");
     i18n.locale = "cs";
@@ -313,7 +313,6 @@ describe("warningText for every kind", () => {
     no_eave_wall: { kind: "no_eave_wall", value: 0 },
     manual_face_too_few_corners: { kind: "manual_face_too_few_corners", value: 2, face: 1 },
     break_below_half_hip: { kind: "break_below_half_hip", value: 0, edges: [1, 3] },
-    gable_in_line: { kind: "gable_in_line", value: 0, edges: [3, 4] },
     overhang_left_out: { kind: "overhang_left_out", value: 0.5, edges: [2, 5] },
     layer_left_out: { kind: "layer_left_out", value: 0.5, edges: [2, 5] },
     walls_near_line: { kind: "walls_near_line", value: 0.0103, edges: [2, 6] },
@@ -321,8 +320,8 @@ describe("warningText for every kind", () => {
     dormer_without_roof: { kind: "dormer_without_roof", value: 2, dormer: 1 },
     dormer_end_above_roof: { kind: "dormer_end_above_roof", value: 3, dormer: 0 },
   };
-  it("gives a filled-in sentence for all 38 kinds in all four languages (TEST-003)", () => {
-    expect(Object.keys(every)).toHaveLength(38);
+  it("gives a filled-in sentence for all 37 kinds in all four languages (TEST-003)", () => {
+    expect(Object.keys(every)).toHaveLength(37);
     for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
       i18n.locale = locale;
       for (const w of Object.values(every)) {
@@ -381,7 +380,6 @@ describe("warningText for every kind", () => {
     expect(warningText(every.overlapping_faces)).toContain("1.25");
     expect(warningText(every.area_mismatch)).toContain("3.4");
     expect(warningText(every.merged_materials)).toMatch(/1\b[\s\S]*2\b/);
-    expect(warningText(every.gable_in_line)).toMatch(/4\b[\s\S]*5\b/);
     i18n.locale = "cs";
   });
 });

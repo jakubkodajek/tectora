@@ -915,7 +915,7 @@ fn leaving_the_draft_with_a_kept_result_checks_the_roof_like_the_app() {
 fn export_plan_never_writes_through_a_link_in_the_exports_folder() {
     let mut s = server();
     let id = hip_job(&mut s);
-    // The runs of this test by the two cores go on side by side.
+    // Another run of this test may go on side by side.
     let outside = std::env::temp_dir().join(format!(
         "tectora-exp-out-{}-{:?}",
         now_ms(),
@@ -1879,10 +1879,9 @@ fn a_building_of_gables_only_is_told_it_has_no_eave_wall() {
 }
 
 /// Bug report #3 (2026-12-12): a gable wall in line with an eave wall
-/// stops the calculation; `calc` names both walls (0-based) instead of the
-/// general advice about pitches and short walls.
+/// is calculated (DACAD's core stops there).
 #[test]
-fn a_gable_in_line_with_an_eave_is_named() {
+fn a_gable_in_line_with_an_eave_is_calculated() {
     let mut s = server();
     let r = s
         .call_tool(
@@ -1914,8 +1913,7 @@ fn in_line_calculates(text: &str) {
     let v: Value = serde_json::from_str(text).unwrap();
     assert!(v["parts"][0].get("error").is_none(), "{text}");
     assert_eq!(v["total"]["roof_area_m2"], 146.47, "{text}");
-    assert!(!text.contains("gable_in_line"), "{text}");
-    assert!(!text.contains("lies in line"), "{text}");
+    assert!(v["parts"][0].get("warnings").is_none(), "{text}");
 }
 
 /// The reported building over MCP with the walls `edges` (create_project
@@ -1944,11 +1942,9 @@ fn in_line_calc(s: &mut Server, edges: Value, after: Option<Value>) -> String {
         .to_string()
 }
 
-/// Review 2026-12-12 MATH-004: with a half-hip 1 cm above the eave the
-/// error is `open_faces`; the walls in line are its cause, the core warns,
-/// and the error text names them too instead of the general advice.
+/// Review 2026-12-12 MATH-004: so is it with a half-hip 1 cm above the eave.
 #[test]
-fn open_faces_beside_a_gable_in_line_name_both_walls() {
+fn a_gable_in_line_with_a_half_hip_at_its_eave_is_calculated() {
     let mut s = server();
     let text = in_line_calc(
         &mut s,
@@ -1960,9 +1956,9 @@ fn open_faces_beside_a_gable_in_line_name_both_walls() {
 
 /// Review 2026-12-12 MATH-005 / ARCH-003: the 11 m wall as the gable and
 /// the stub as the eave calculate; a non-convex chimney is cut out
-/// (MODEL-019), and no text blames the walls.
+/// (MODEL-019), without an error or a warning.
 #[test]
-fn a_chimney_error_does_not_blame_walls_in_line() {
+fn a_concave_chimney_beside_a_gable_in_line_is_cut_out() {
     let mut s = server();
     let text = in_line_calc(
         &mut s,
@@ -1973,8 +1969,7 @@ fn a_chimney_error_does_not_blame_walls_in_line() {
         })),
     );
     assert!(!text.contains("\"error\""), "{text}");
-    assert!(!text.contains("gable_in_line"), "{text}");
-    assert!(!text.contains("lies in line"), "{text}");
+    assert!(!text.contains("\"warnings\""), "{text}");
 }
 
 /// Audit r25 ARCH-2403: on a gable that already carries stored breaks (a

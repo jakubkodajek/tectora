@@ -216,7 +216,7 @@ fn objects_on_each_other_are_told_with_what_is_deducted() {
 
 /// MODEL-020 (review own-core-43 CODE-001): under the own core a dormer
 /// whose top stands above its building's roof is told by its dormer, as
-/// built; without a dormer named (the standard calculation) the text says
+/// built; without a dormer named the text says
 /// the area and lines are too large.
 #[test]
 fn a_dormer_above_the_roof_is_told_by_its_dormer_under_the_own_core() {

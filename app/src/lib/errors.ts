@@ -234,33 +234,9 @@ export function deletePartQuestion(name: string, r: PartRemoval, project?: Pick<
   return t("editor.confirmDeletePartObjects", { name, what: what.join(", ") });
 }
 
-/** The walls the core blames for a stopped roof (0-based): its `gable_in_line` warning. */
-export interface BlamedWalls {
-  part: number;
-  gable: number;
-  eave: number;
-}
-
-/**
- * The gable and eave in line that stop the roof, as the core decided it
- * (`check::gable_in_line_beside`): the first building whose calculation
- * ended with an error and carries a `gable_in_line` warning. Nothing is
- * worked out here; the walls are the warning's (review 2026-12-12 MATH-003).
- */
-export function blamedWalls(result: CalcResult | null | undefined): BlamedWalls | null {
-  for (const [part, p] of (result?.parts ?? []).entries()) {
-    if (!p.geometry.error) continue;
-    const w = p.geometry.warnings?.find((w) => w.kind === "gable_in_line");
-    const [gable, eave] = w?.edges ?? [];
-    if (gable !== undefined && eave !== undefined) return { part, gable, eave };
-  }
-  return null;
-}
-
 export function describeCalcError(
   e: CalcError,
   project?: Project,
-  walls?: BlamedWalls | null,
 ): { title: string; hint: string; code: string; show: { part: number; edge: number } | null } {
   // A tower's shaft reaches the core as a chimney: when the core names the
   // towers to blame, say so instead of sending the user to a chimney (ERR-005).
@@ -277,17 +253,13 @@ export function describeCalcError(
       ? `${t(`calc.err.${kind}`)} (${t("calc.err.towersBlamed", { names: towerNames(blamed, project) })})`
       : t(`calc.err.${kind}`);
   // The kind's own hint always; the parallel walls the core names for this
-  // error come on top of it, never instead of it. A gable in line with an
-  // eave the core blames replaces the general hint: it names the two walls
-  // (MATH-003), as MCP's error does.
+  // error come on top of it, never instead of it.
   const [a, b] = e.kind === "not_covered" ? [] : (e.edges ?? []);
-  const own = walls
-    ? t("res.warn.gable_in_line", { a: walls.gable + 1, b: walls.eave + 1 })
-    : shafts.length
-      ? t("calc.hint.tower_shaft")
-      : blamed.length
-        ? `${t(`calc.hint.${kind}`)} ${t("calc.hint.towersBlamed")}`
-        : t(`calc.hint.${kind}`);
+  const own = shafts.length
+    ? t("calc.hint.tower_shaft")
+    : blamed.length
+      ? `${t(`calc.hint.${kind}`)} ${t("calc.hint.towersBlamed")}`
+      : t(`calc.hint.${kind}`);
   const parts = e.parts ?? [];
   // The own core's walls at fault are those of the building the error is
   // on, the first of `parts`; with several buildings named they would be
@@ -298,13 +270,11 @@ export function describeCalcError(
     : fault.length && parts.length < 2
       ? `${own} ${t("calc.hint.walls", { walls: fault.map((i) => i + 1).join(", ") })}`
       : own;
-  // "Show": the gable wall the core blames, else the first wall at fault,
-  // else wall 1, of the first building that fails on its own.
-  const show = walls && (!project || project.parts[walls.part]?.edges[walls.gable])
-    ? { part: walls.part, edge: walls.gable }
-    : (parts.length || fault.length) && project?.parts[parts[0] ?? 0]
-      ? { part: parts[0] ?? 0, edge: fault[0] ?? 0 }
-      : null;
+  // "Show": the first wall at fault, else wall 1, of the first building that
+  // fails on its own.
+  const show = (parts.length || fault.length) && project?.parts[parts[0] ?? 0]
+    ? { part: parts[0] ?? 0, edge: fault[0] ?? 0 }
+    : null;
   if (!project || project.parts.length < 2 || parts.length === 0) return { title, hint, code, show };
   const names = parts.map((i) => {
     const name = project.parts[i]?.name;

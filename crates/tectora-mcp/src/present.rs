@@ -174,11 +174,11 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
             w.dormer.unwrap_or(0)
         ),
         WarningKind::HiddenUnderNeighbour => format!(
-            "{:.2} m2 of this building's roof lies inside another building's walls, under that building's roof: hidden in its attic, yet counted in the area (usually the overhang of a wall standing on the other building's wall, where the join does not end the roof at that wall). The result is the standard calculation's and is kept. Tell the user; setting that wall's overhang to 0 removes the hidden piece",
+            "{:.2} m2 of this building's roof lies inside another building's walls, under that building's roof: hidden in its attic, yet counted in the area (usually the overhang of a wall standing on the other building's wall, where the join does not end the roof at that wall). The result is kept as calculated. Tell the user; setting that wall's overhang to 0 removes the hidden piece",
             w.value
         ),
         WarningKind::UncoveredPlan => format!(
-            "{:.2} m2 of plan within this building's walls and overhangs has no roof face of any building over it, so the roof area is too small (the join of the roofs lost faces, e.g. two pyramid roofs in a row). The result is the standard calculation's and is kept. Tell the user to check the roof at the join",
+            "{:.2} m2 of plan within this building's walls and overhangs has no roof face of any building over it, so the roof area is too small (the join of the roofs lost faces, e.g. two pyramid roofs in a row). The result is kept as calculated. Tell the user to check the roof at the join",
             w.value
         ),
         WarningKind::DoubledLine => format!(
@@ -241,7 +241,7 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
             w.value
         ),
         WarningKind::LineLengthNegative => format!(
-            "the {} lines of this building come to {:.3} m net: a chimney, opening or tower shaft a few millimetres longer than the roof line its edge lies on takes off its whole edge, so the total is below zero (the standard calculation's rule, the figures are kept). Tell the user to check that object's size",
+            "the {} lines of this building come to {:.3} m net: a chimney, opening or tower shaft a few millimetres longer than the roof line its edge lies on takes off its whole edge, so the total is below zero (the figures are kept). Tell the user to check that object's size",
             w.code.as_deref().unwrap_or("?"),
             w.value
         ),
@@ -258,14 +258,6 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
             "gable edges {:?} (0-based) have a pitch break at or below their half-hip: the break is not used (the figures are kept); a new one like it is refused. Tell the user; move the break above the half-hip or remove it (update_edges breaks)",
             w.edges
         ),
-        WarningKind::GableInLine => {
-            let (gable, eave) = (w.edges.first(), w.edges.get(1));
-            format!(
-                "gable edge {} (0-based) lies in line with eave edge {}: at their shared corner the gable's roof edge stands above the eave, so the roof planes never meet and no roof is calculated. Tell the user; make both walls eaves or both gables (update_edges gable), or move the corner between them so the walls are no longer in line",
-                gable.map_or(0, |e| *e),
-                eave.map_or(0, |e| *e)
-            )
-        }
         WarningKind::LayerLeftOut => {
             let at = match w.dormer {
                 Some(d) => format!("dormer {d} (0-based), at one of its walls"),
@@ -402,7 +394,7 @@ pub(crate) const LINE_CODES: [&str; 15] = [
 /// Why the calculation gave no roof for a part, in English and without
 /// the calculation's own (German) text: the AI passes it on to the user.
 pub fn calc_error(e: &tectora_core::roof::CalcError) -> Value {
-    calc_error_in(e, None, &[])
+    calc_error_in(e, None)
 }
 
 /// Why Tectora's own core gives a building no roof (`DEP-006`), in words an
@@ -440,35 +432,20 @@ fn not_covered(reason: tectora_core::roof::NotCoveredReason) -> &'static str {
     }
 }
 
-/// [`calc_error`] of the building `part` with the calculation's
-/// `warnings` for it: a building none of whose walls carries a roof plane
-/// (all gables, no half-hip) is told so instead of the advice about
-/// pitches and lengths, which cannot help (audit r24 HUNT-2305); so is a
-/// building the core warns of a gable in line with an eave
-/// ([`tectora_core::check::gable_in_line_beside`] decides when the walls
-/// are the cause), naming both walls (bug report #3 of 2026-12-12; review
-/// MATH-004 / ARCH-003: the core's warning is the one condition).
+/// [`calc_error`] of the building `part`: one none of whose walls carries a
+/// roof plane (all gables, no half-hip) is told so instead of the advice
+/// about pitches and lengths, which cannot help (audit r24 HUNT-2305).
 pub fn calc_error_in(
     e: &tectora_core::roof::CalcError,
     part: Option<&tectora_core::RoofPart>,
-    warnings: &[tectora_core::check::RoofWarning],
 ) -> Value {
-    use tectora_core::check::WarningKind;
     use tectora_core::roof::CalcErrorKind;
-    let in_line = || {
-        (warnings.iter())
-            .find(|w| w.kind == WarningKind::GableInLine)
-            .cloned()
-    };
     let mut v = json!({ "kind": e.kind });
     // Why the own core gives no roof (`DEP-006`).
     if let Some(reason) = e.reason {
         v["reason"] = json!(reason);
     }
-    if let Some(w) = part
-        .and_then(tectora_core::check::no_eave_wall)
-        .or_else(in_line)
-    {
+    if let Some(w) = part.and_then(tectora_core::check::no_eave_wall) {
         v["message"] = warning(&w)["message"].clone();
         if !e.parts.is_empty() {
             v["failing_parts"] = json!(e.parts);
@@ -607,7 +584,7 @@ pub(crate) fn roof_trouble_of(geos: &[RoofGeometry], project: &Project) -> Optio
         .enumerate()
         .filter_map(|(i, g)| {
             g.error.as_ref().map(|e| {
-                json!({ "part": i, "name": project.parts.get(i).map(|p| p.name.as_str()), "error": calc_error_in(e, project.parts.get(i), &g.warnings) })
+                json!({ "part": i, "name": project.parts.get(i).map(|p| p.name.as_str()), "error": calc_error_in(e, project.parts.get(i)) })
             })
         })
         .collect();

@@ -766,12 +766,6 @@ building stands against it), `no_roof_plane` (every wall is a gable), `open`
 `internal` (the result failed its own check: have the user report the job).
 `edges` are the walls at fault where they are known, `failing_parts` the
 buildings without a roof for that reason; the others are calculated.
-`gable_in_line` (`edges`: the gable, then the eave) beside a building's
-`error` of kind `cut` or `open_faces`: a gable wall lies in line with an
-eave wall (within about 0.6°, as the calculation itself takes walls to be
-in line), so at their corner the planes never meet; the `error` names both
-walls. Make both walls eaves or both gables, or move the corner so they
-meet at a clear angle (a few millimetres are not enough).
 `manual_face_too_few_corners` (`face`, `value` its corners): a stored
 hand-drawn face with fewer than three corners has no area and is left out;
 set it again with `set_manual` or remove it.

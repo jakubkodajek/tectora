@@ -888,15 +888,13 @@ fn a_dormer_running_into_a_towers_shaft_is_an_overlap() {
 }
 
 /// Audit r22 MATH-2104 (owner decision 5, 2026-11-30: a warning, the
-/// figures stay the standard calculation's): a chimney 2 m deep and
-/// 2 + 2e wide centred on the 2 m ridge of a hip roof 10 × 8 m, 40°. At
-/// e = 6 mm its hole edges lie on the ridge and take off more than the
-/// ridge: its net length is -0.006 m (the totals say -0.01), kept and
-/// warned. At e = 15 mm the hole
-/// cuts the ridge itself: nothing negative, no warning. The own core takes
-/// off the 2 m of ridge there are (MODEL-019), so its total is 0.
+/// figures are kept): a chimney 2 m deep and 2 + 2e wide centred on the 2 m
+/// ridge of a hip roof 10 × 8 m, 40°. In DACAD its hole edges take off
+/// 6 mm more than the ridge at e = 6 mm. Here the 2 m of ridge there are
+/// come off (MODEL-019), so the total is 0 and nothing is warned of. The
+/// warning itself: `check_doctored.rs::a_line_total_below_zero_is_named_with_its_code`.
 #[test]
-fn a_chimney_a_few_millimetres_longer_than_the_ridge_is_warned_about() {
+fn a_chimney_a_few_millimetres_longer_than_the_ridge_takes_off_the_ridge_there_is() {
     let chimney = |e: f64| {
         let mut p = Project::new("Chimney on the ridge");
         p.parts.push(RoofPart::new(
@@ -1115,10 +1113,8 @@ fn a_stored_break_below_the_half_hip_is_said() {
 }
 
 /// The second building of bug report #3 (2026-12-12): its west wall is a
-/// 1.2 m gable in line with an 11 m eave. The planes never meet, the
-/// calculation stops with a cut error, and `gable_in_line` names the
-/// gable, then the eave. The same walls both eaves, or both gables,
-/// calculate and say nothing.
+/// 1.2 m gable in line with an 11 m eave. DACAD's core stops there with a
+/// cut error.
 fn gable_beside_eave(gable_pitch: f64) -> Project {
     let mut p = Project::new("in line");
     p.parts.push(RoofPart {
@@ -1169,7 +1165,7 @@ fn plan_with_a_corner_off(d: f64) -> f64 {
 }
 
 #[test]
-fn a_gable_in_line_with_an_eave_names_both_walls() {
+fn a_gable_in_line_with_an_eave_has_its_roof() {
     let p = gable_beside_eave(90.0);
     // The eave plane ends at y = 15 on the upright step to the gable's
     // stretch, 1.7 m of it to the eave outline's corner: below it a wall
@@ -1188,18 +1184,6 @@ fn a_gable_in_line_with_an_eave_names_both_walls() {
     }
 }
 
-#[test]
-fn gable_in_line_needs_walls_in_line() {
-    let p = gable_beside_eave(90.0);
-    assert!(tectora_core::check::gable_in_line(&p.parts[0]).is_some());
-    // The corner moved 0.5 m east: the walls meet at an angle.
-    let mut bent = p.clone();
-    bent.parts[0].edges[4].start.x = 10.5;
-    assert!(tectora_core::check::gable_in_line(&bent.parts[0]).is_none());
-    // A wall turning back on itself is not in line.
-    assert!(tectora_core::check::gable_in_line(&plain_gable().parts[0]).is_none());
-}
-
 /// The reported building, its shared corner of the gable stub and the
 /// eave moved `dx` m across the line (review 2026-12-12 MATH-001: 2 mm is
 /// 0.1° between the walls).
@@ -1209,9 +1193,7 @@ fn gable_beside_eave_off(dx: f64) -> Project {
     p
 }
 
-/// A building east of the reported one that touches it: with a neighbour
-/// Tectora's own engine does not step in, so the cut error stays over the
-/// whole band the core counts as in line.
+/// A building east of the reported one that touches it.
 fn with_neighbour(mut p: Project) -> Project {
     p.parts.push(RoofPart {
         height: None,
@@ -1227,26 +1209,16 @@ fn with_neighbour(mut p: Project) -> Project {
     p
 }
 
-fn gable_in_line_of(p: &Project, part: usize) -> Option<Vec<usize>> {
-    let geos = generate_project(p);
-    (geos[part].warnings.iter())
-        .find(|w| w.kind == WarningKind::GableInLine)
-        .map(|w| w.edges.clone())
-}
-
 #[test]
 fn walls_a_tenth_of_a_degree_apart_are_in_line() {
-    // MATH-001: the core still merges the planes' walls as one line and
-    // stops; the warning has to name them as it does for 0°.
     let p = gable_beside_eave_off(0.002);
     // Rounding, no step (`DRAWN_EPS`): the roof of the walls in line.
     has_its_roof(&p, 8.5 * 13.2, 40.0)
 }
 
 #[test]
-fn walls_half_a_degree_apart_are_in_line() {
-    // MATH-001: 1 cm across a 1.2 m stub is 0.48°, inside the core's
-    // tolerance (normalised directions within 0.01).
+fn walls_half_a_degree_apart_beside_a_neighbour_are_built_as_drawn() {
+    // 1 cm across a 1.2 m stub is 0.48°.
     let p = with_neighbour(gable_beside_eave_off(0.01));
     // A step as drawn (more than `DRAWN_EPS`), and the neighbour's roof
     // from the building's east eave line x = 18 to its own gable's at
@@ -1259,13 +1231,6 @@ fn walls_half_a_degree_apart_are_in_line() {
     let twice = 0.5 * 9.0 - 2.0 * 0.375 + 0.125;
     let plan = plan_with_a_corner_off(0.01) + 7.5 * 9.0 + twice;
     has_its_roof(&p, plan, 40.0)
-}
-
-#[test]
-fn walls_one_and_a_half_degrees_apart_are_not_in_line() {
-    // 3 cm across the 1.2 m stub (1.4°): outside the core's tolerance.
-    let p = gable_beside_eave_off(0.03);
-    assert!(tectora_core::check::gable_in_line(&p.parts[0]).is_none());
 }
 
 /// MODEL-017, MODEL-026: by the own core a step between the gable stub and
@@ -1309,7 +1274,7 @@ fn a_rotated_outline_rounded_to_millimetres_is_in_line() {
 }
 
 #[test]
-fn a_direction_marker_does_not_hide_a_gable_in_line() {
+fn a_gable_in_line_on_a_stepped_overhang_house_has_its_roof() {
     // MATH-002: the stepped-overhang building (two direction markers on
     // its south eave) with its north wall split into a 1.2 m gable stub
     // and the eave in line with it.
@@ -1339,7 +1304,7 @@ fn a_direction_marker_does_not_hide_a_gable_in_line() {
 }
 
 #[test]
-fn the_pair_across_the_end_of_the_wall_list_is_named() {
+fn a_gable_in_line_across_the_end_of_the_wall_list_has_its_roof() {
     // MATH-006 (no wrap-around): the gable is the last wall, the eave in
     // line with it wall 0.
     let mut p = gable_beside_eave(90.0);
@@ -1368,48 +1333,14 @@ fn eave_then_gable() -> Project {
 }
 
 #[test]
-fn an_eave_before_the_gable_still_names_the_gable_first() {
-    // MATH-006 (eave named first, the second arm removed).
+fn an_eave_in_line_before_the_gable_has_its_roof() {
     let p = eave_then_gable();
-    let w = tectora_core::check::gable_in_line(&p.parts[0]).expect("in line");
-    assert_eq!(w.edges, [4, 3]);
-}
-
-#[test]
-fn a_calculated_roof_with_a_gable_in_line_is_not_warned() {
-    // MATH-006 (no error gate): alone, the eave-first building is
-    // calculated by Tectora's own engine; the walls are in line, but they
-    // stop nothing, so nothing names them.
-    let p = eave_then_gable();
-    assert!(tectora_core::check::gable_in_line(&p.parts[0]).is_some());
-    let geos = generate_project(&p);
-    assert!(geos[0].error.is_none(), "{:?}", geos[0].error);
-    assert_eq!(gable_in_line_of(&p, 0), None);
     has_its_roof(&p, 8.5 * 13.2, 40.0);
 }
 
 #[test]
-fn a_wall_folding_back_is_not_in_line() {
-    // MATH-006 (a 180° fold counted as in line): the gable runs back
-    // along the eave before it.
-    let part = RoofPart {
-        height: None,
-        drawn_to: 0.0,
-        name: "F".into(),
-        edges: vec![
-            edge(0.0, 0.0, 40.0, 3.0, 0.5),
-            edge(10.0, 0.0, 90.0, 3.0, 0.5),
-            edge(5.0, 0.0, 40.0, 3.0, 0.5),
-            edge(5.0, 5.0, 40.0, 3.0, 0.5),
-        ],
-    };
-    assert!(tectora_core::check::gable_in_line(&part).is_none());
-}
-
-#[test]
-fn faces_that_do_not_close_beside_a_gable_in_line_name_the_walls() {
-    // MATH-004: a half-hip 1 cm above the eave turns the error into
-    // open faces; the walls in line are still its cause.
+fn a_half_hip_just_above_the_eave_of_a_gable_in_line_has_its_roof() {
+    // MATH-004: 1 cm above the eave DACAD's faces stay open.
     let mut p = gable_beside_eave(90.0);
     p.parts[0].edges[3].half_hip = serde_json::from_value(serde_json::json!({
         "height": 3.01, "pitch_deg": 40.0

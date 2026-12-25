@@ -70,7 +70,6 @@ fn warning_kinds() -> Vec<String> {
         | W::NoEaveWall
         | W::ManualFaceTooFewCorners
         | W::BreakBelowHalfHip
-        | W::GableInLine
         | W::OverhangLeftOut
         | W::LayerLeftOut
         | W::DormerBesideBuilding
@@ -110,7 +109,6 @@ fn warning_kinds() -> Vec<String> {
         W::NoEaveWall,
         W::ManualFaceTooFewCorners,
         W::BreakBelowHalfHip,
-        W::GableInLine,
         W::OverhangLeftOut,
         W::LayerLeftOut,
         W::DormerBesideBuilding,

@@ -261,6 +261,21 @@ describe("calculation errors", () => {
       expect(describeProblem({ item: "opening", index: 0, code: "outline_crosses" }, p), l).toContain(what);
     }
   });
+
+  it("shows wall 1 of the failing building and says that the others wait for it", () => {
+    i18n.locale = "en";
+    expect(describeCalcError({ kind: "cut", message: "x" }).hint).toBe(DICTS.en["calc.hint.cut"]);
+    expect(describeCalcError({ kind: "cut", message: "x" }).show).toBeNull();
+    const p = emptyProject("x");
+    p.parts = [
+      { name: "Main", edges: [] },
+      { name: "Garage", edges: [] },
+    ] as never;
+    expect(describeCalcError({ kind: "cut", message: "x", parts: [1] }, p).show).toEqual({ part: 1, edge: 0 });
+    expect(describeCalcError({ kind: "cut", message: "x", parts: [1] }, p).hint).toContain(DICTS.en["calc.hint.othersWait"]);
+    // A building index the project does not have is not shown.
+    expect(describeCalcError({ kind: "cut", message: "x", parts: [5] }, p).show).toBeNull();
+  });
 });
 
 describe("refusals of the core (ERR-003)", () => {
