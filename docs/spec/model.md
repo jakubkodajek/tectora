@@ -994,6 +994,7 @@ each for one step it takes outside the kernel:
 | `KEEP_EPS` | 1e-9 m | a point lies on the border of the plan a dormer's roof is kept in, and a corner of that plan on a line cut by it (`MODEL-020`); the point a dormer's host is looked for lies on a face's border, and two faces are as high there (`MODEL-020`) |
 | `HOST_PROBE` | 1e-3 m | how far behind the middle of its front a dormer's host is looked for (`MODEL-020`) |
 | `SIDE_PROBE` | 1e-4 m | a hair before and behind that point, where the face under the front is told from the face behind it; either side of a dormer's end line, where its own face and the roof under the line are looked for (`MODEL-020`) |
+| `SHORT_SHARE` | 0.025 | a stretch of a dormer's end line is read no farther beside it than this share of its length, where that is nearer than `SIDE_PROBE` (`MODEL-020`) |
 | `SNAP_EPS` | 1e-6 m | a corner of what the plan clipping cuts is put back on the corner it comes from; a piece no wider is no piece; a dormer's line lies on its host plane and comes off the roof under it (`MODEL-020`) |
 | `GABLE_EPS` | 1e-9 ° | a pitch is a gable |
 | `CLAD_EPS` | 1e-6 m | a roof edge lies over a gable's eave line (`MODEL-022`) |
@@ -4418,6 +4419,13 @@ over another dormer's cheek face at 4.419380 m was told 1.332643 m as
 drawn and 1.493799 m mirrored, read on the house's plane under that
 face;
 `own_joined.rs::a_dormer_end_above_another_dormers_face_is_measured_on_it_in_every_pose`).
+A hip, a valley or a ridge that crosses the end crosses the line `SIDE_PROBE`
+beside it elsewhere, up to millimetres further on where the angle is small. So a short
+stretch, wherever a cut of the join put its end, is read nearer to the line, no
+farther beside it than `SHORT_SHARE` of its length (decided 2026-12-25: 7 µm of a
+dormer's end past the house's hip were read on the side before the hip as the job
+was drawn a metre further east, a valley of 0.204707820 m for the 0.204698813 by
+hand).
 `DormerAboveRoof` means what it means for any roof (`check`): the
 dormer's top, the highest point of its roof taken alone above its host
 (whatever other dormers leave of it, so that it does not depend on the
@@ -4558,6 +4566,7 @@ name (`MODEL-023`).
 - Oracle: `crates/tectora-core/tests/own_left_out.rs::a_host_wall_is_the_named_one_within_five_millimetres_at_both_ends`
 - Oracle: `crates/tectora-core/tests/own_left_out.rs::a_host_wall_record_without_length_names_no_wall`
 - Oracle: `crates/tectora-core/tests/own_left_out.rs::a_dormer_beside_its_house_whose_named_host_wall_is_no_wall_is_left_out`
+- Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::a_dormer_valley_ends_on_the_hip_wherever_the_job_lies`
 - Oracle: `crates/tectora-roof/tests/dormers.rs::a_gable_dormer_meets_the_roof_in_two_valleys`
 - Oracle: `crates/tectora-roof/tests/dormers.rs::a_shed_dormer_meets_the_roof_in_a_break`
 - Oracle: `crates/tectora-roof/tests/dormers.rs::a_dormer_on_the_eave_takes_the_eave_under_its_front`

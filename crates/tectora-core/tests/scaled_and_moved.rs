@@ -2,11 +2,13 @@
 //! failed on with 20,000 cases (seed 20261103 and others), each as drawn, with
 //! figures by hand.
 
+use std::f64::consts::PI;
+
 use tectora_core::Project;
 use tectora_core::calc::generate_project;
 use tectora_core::check::WarningKind;
 use tectora_core::geom::Point2;
-use tectora_core::model::{DEFAULT_MATERIAL, EdgeDef, RoofPart};
+use tectora_core::model::{DEFAULT_MATERIAL, Dormer, EdgeDef, RoofPart};
 use tectora_core::roof::RoofGeometry;
 
 /// A wall from its first corner: `x`, `y`, pitch, eave height, overhang.
@@ -45,6 +47,14 @@ fn scaled(walls: &[Wall5], k: f64) -> Project {
 
 fn area(geos: &[RoofGeometry]) -> f64 {
     geos.iter().flat_map(|g| &g.faces).map(|f| f.area).sum()
+}
+
+/// Total length of the lines `code`.
+fn total(geos: &[RoofGeometry], code: &str) -> f64 {
+    (geos.iter().flat_map(|g| &g.lines))
+        .filter(|l| l.dacad_code() == code)
+        .map(|l| l.length())
+        .sum()
 }
 
 /// A house with two recesses in its south side, 1.6 and 1.8 deep, whose backs
@@ -118,5 +128,65 @@ fn the_back_of_a_recess_between_gables_is_no_wing_at_any_scale() {
         let merged =
             |g: &RoofGeometry| (g.warnings.iter()).any(|w| w.kind == WarningKind::MergedPlanes);
         assert!(!geos.iter().any(merged), "{k}: a recess taken for a wing");
+    }
+}
+
+/// A gable dormer turned on the west side of a hip house, whose north valley
+/// ends where its line comes to the house's hip: past it the dormer's end
+/// stands over the south side. A break of the reading 7 µm past the hip put
+/// that stretch on the west side as well (0.204707820 m where the job was drawn
+/// a metre further east, 0.204698813 where it was found).
+///
+/// By hand: the west side is `z = 3 + x tan p`, the hip `y = x`. The dormer's
+/// north side rises at 55.38 degrees from its cheek's line, through `f` along
+/// the cheek's direction. Its valley starts at the eave's height, on the cheek's line,
+/// and ends at `(c, c)` where both planes are at one height.
+#[test]
+fn a_dormer_valley_ends_on_the_hip_wherever_the_job_lies() {
+    const P: f64 = 37.520450679775124;
+    const Q: f64 = 55.384953742733984;
+    const Z: f64 = 5.985018335693939;
+    const CHEEK: f64 = 0.3136444166304653;
+    const EAST: f64 = 13.777801835854648;
+    const NORTH: f64 = 8.65069678685581;
+    let (f, g) = ((3.147, 3.844), (3.408, 3.039));
+    let job = |dx: f64, dy: f64| {
+        let corners = [(0.0, 0.0), (EAST, 0.0), (EAST, NORTH), (0.0, NORTH)];
+        let mut p = scaled(&corners.map(|(x, y)| (x + dx, y + dy, P, 3.0, 0.0)), 1.0);
+        let wall = |(x, y): (f64, f64), pitch, dir| edge((x + dx, y + dy, pitch, Z, 0.0), dir);
+        p.dormers.push(Dormer {
+            edges: vec![
+                wall(f, Q, Some(CHEEK + PI)),
+                wall(f, 90.0, None),
+                wall(g, Q, Some(CHEEK)),
+            ],
+            end: Point2::new(g.0 + dx, g.1 + dy),
+            host_wall: None,
+        });
+        generate_project(&p)
+    };
+    let (sp, sq) = (P.to_radians().tan(), Q.to_radians().tan());
+    // Up its north side, square to the cheek's line.
+    let (ux, uy) = (CHEEK.sin(), -CHEEK.cos());
+    // Z + sq ((c - fx) ux + (c - fy) uy) = 3 + sp c
+    let c = (3.0 - Z + sq * (f.0 * ux + f.1 * uy)) / (sq * (ux + uy) - sp);
+    let x0 = (Z - 3.0) / sp;
+    let y0 = f.1 - (x0 - f.0) * ux / uy;
+    let by_hand = (c - x0).hypot(c - y0).hypot(sp * (c - x0));
+    assert!((by_hand - 0.204698813).abs() < 1e-9, "{by_hand}");
+    for (dx, dy) in [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (1e-9, 0.0),
+        (0.0, 1.0),
+        (-7.3, 41.9),
+    ] {
+        let geos = job(dx, dy);
+        assert!(geos.iter().all(|g| g.error.is_none()));
+        let got = total(&geos, "K");
+        assert!(
+            (got - by_hand).abs() < 1e-7,
+            "moved by ({dx}, {dy}): valley {got:.9}, by hand {by_hand:.9}"
+        );
     }
 }

@@ -28,6 +28,14 @@ pub const ALONG_EPS: f64 = 1e-9;
 /// either side of its end lines for its own face and the roof under them,
 /// m (MODEL-020, MODEL-013).
 pub const SIDE_PROBE: f64 = 1e-4;
+
+/// A stretch of a dormer's end line is read no farther beside it than this
+/// share of its length, so that a line of the roof that crosses the end at an
+/// end of the stretch is not passed: one at more than 3 degrees to it is not
+/// (its place along the end is off by the distance over the tangent, less than
+/// half the stretch).
+const SHORT_SHARE: f64 = 0.025;
+
 /// How far a corner of what geo cuts may lie from the corner it is put
 /// back on, m; a piece of a face no wider than this is no piece.
 pub const SNAP_EPS: f64 = 1e-6;
@@ -769,6 +777,35 @@ fn over_by(e: &EndLine<'_, '_>, pl: &[f64; 3], u0: f64, u1: f64, ext: (f64, f64)
     g(lo).max(g(hi)).max(g0).max(g1)
 }
 
+// The plane of the highest face of `faces` (with which of them come near
+// the line) under the stretch from `u0` to `u1`, read `far` times
+// `SIDE_PROBE` beside its middle ([`read`]).
+fn highest_on(
+    e: &EndLine<'_, '_>,
+    (faces, near): (&[Under<'_>], &[bool]),
+    u0: f64,
+    u1: f64,
+    far: f64,
+) -> Option<[f64; 3]> {
+    use crate::predicates::{DRAWN_EPS, SURFACE_EPS};
+    let m = e.at((u0 + u1) / 2.0);
+    let pt = V2::new(m[0] + e.away.x * far, m[1] + e.away.y * far);
+    let z = |pl: &[f64; 3]| pl[0] * m[0] + pl[1] * m[1] + pl[2];
+    faces
+        .iter()
+        .zip(near)
+        .filter(|(_, n)| **n)
+        .map(|(f, _)| f)
+        .filter(|(k, polygon, pl)| {
+            *k != e.part && inside_plan(polygon, pt) && {
+                let ext = extent(e, (faces, near), *k, pl, far, (u0 + u1) / 2.0);
+                over_by(e, pl, u0, u1, ext) <= DRAWN_EPS + SURFACE_EPS
+            }
+        })
+        .map(|(_, _, pl)| *pl)
+        .max_by(|x, y| z(x).total_cmp(&z(y)))
+}
+
 // The height above the roof along each stretch between breaks, linear
 // in the plane of the highest face under it. A face is under the
 // stretch where it lies below it or no more than `DRAWN_EPS` above it
@@ -804,25 +841,9 @@ fn read(
     let m = at((u0 + u1) / 2.0);
     let pt = V2::new(m[0] + away.x * far, m[1] + away.y * far);
     let z = |pl: &[f64; 3]| pl[0] * m[0] + pl[1] * m[1] + pl[2];
-    let below_in =
-        |pl: &[f64; 3], ext: (f64, f64)| over_by(e, pl, u0, u1, ext) <= DRAWN_EPS + SURFACE_EPS;
-    let below = |pl: &[f64; 3]| below_in(pl, (0.0, 1.0));
+    let below = |pl: &[f64; 3]| over_by(e, pl, u0, u1, (0.0, 1.0)) <= DRAWN_EPS + SURFACE_EPS;
     let highest = |x: &[f64; 3], y: &[f64; 3]| z(x).total_cmp(&z(y));
-    let on = |faces: &[Under<'_>], near: &[bool]| {
-        faces
-            .iter()
-            .zip(near)
-            .filter(|(_, n)| **n)
-            .map(|(f, _)| f)
-            .filter(|(k, polygon, pl)| {
-                *k != part
-                    && inside_plan(polygon, pt)
-                    && below_in(pl, extent(e, (faces, near), *k, pl, far, (u0 + u1) / 2.0))
-            })
-            .map(|(_, _, pl)| *pl)
-            .max_by(highest)
-    };
-    if let Some(pl) = on(under, near_under) {
+    if let Some(pl) = highest_on(e, (under, near_under), u0, u1, far) {
         return Some(Some(pl));
     }
     // Nothing built there: inside another dormer's solid, where its
@@ -876,16 +897,29 @@ fn read(
         .flat_map(|(k, _, roof, plane)| alone(*k, roof, plane))
         .map(|(_, fp)| fp)
         .filter(below)
-        .chain(on(bare, near_bare))
+        .chain(highest_on(e, (bare, near_bare), u0, u1, far))
         .max_by(highest);
     Some(pl)
 }
 
 // The roof under the end: beside it, or across a slot narrower than
 // `DRAWN_EPS` taken out beside it, the roof beyond (a slot is no
-// roof); nothing where nothing is there.
+// roof); nothing where nothing is there. A hip, valley or ridge under the
+// end lies elsewhere along it beside the line than on it, so a short
+// stretch next to one is read nearer to the line than `SIDE_PROBE` first,
+// by its own length: which stretches there are depends on how the join cut
+// the faces and so on the pose (MODEL-012).
 fn plane_under(e: &EndLine<'_, '_>, nf: &NearFaces<'_>, u0: f64, u1: f64) -> Option<[f64; 3]> {
     use crate::predicates::DRAWN_EPS;
+    let long = (u1 - u0) * e.len;
+    let nearer = long * SHORT_SHARE / SIDE_PROBE;
+    if nearer < 1.0 && long > MARKER_EPS {
+        crate::work::tick(1 + nf.count);
+        let there = highest_on(e, (e.under, nf.under), u0, u1, nearer);
+        if there.is_some() {
+            return there;
+        }
+    }
     let steps = (DRAWN_EPS / SIDE_PROBE / 5.0).ceil().max(1.0) as usize;
     (0..=steps)
         .map(|k| 1.0 + 5.0 * k as f64)
