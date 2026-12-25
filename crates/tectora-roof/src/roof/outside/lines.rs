@@ -7,18 +7,20 @@ use super::*;
 /// piece that is a carried band too is named as both (`MODEL-010`).
 pub(super) fn once_each(lines: Vec<Line>) -> Vec<Line> {
     let mut out: Vec<Line> = Vec::with_capacity(lines.len());
+    // Where in `out` the lines of one kind are, those of an edge by its plane: a
+    // seam is of two.
+    let mut named = std::collections::HashMap::<_, Vec<usize>>::new();
     for l in lines {
-        // A seam is of its two planes, an edge of its own.
-        let (kind, of) = (l.kind, l.walls[0]);
+        let of = l.walls[0].filter(|_| !seam(l.kind));
+        let there = named
+            .entry((std::mem::discriminant(&l.kind), of))
+            .or_default();
+        crate::work::tick(1 + there.len());
         let mut rest = vec![l];
-        crate::work::tick(out.len());
-        for o in out
-            .iter()
-            .filter(|o| o.kind == kind && (seam(kind) || o.walls[0] == of))
-        {
+        for &o in there.iter() {
             rest = rest
                 .into_iter()
-                .flat_map(|r| match lying_on(&r, o) {
+                .flat_map(|r| match lying_on(&r, &out[o]) {
                     Some(c) => without_stretch(&r, c),
                     None => vec![r],
                 })
@@ -27,6 +29,7 @@ pub(super) fn once_each(lines: Vec<Line>) -> Vec<Line> {
                 break;
             }
         }
+        there.extend(out.len()..out.len() + rest.len());
         out.extend(rest);
     }
     out
