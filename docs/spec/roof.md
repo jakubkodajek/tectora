@@ -247,6 +247,12 @@ gable dormer from (4, 1) to (6.4, 1), a window of 0.5 x 0.5 m at (4.1, 1.8) is
 `Fenster2.01/1` and the row `Z2.01/1`, by the port `Fenster1.01/1` and
 `Z1.01/2`; the roof is 142.276 m² by both.
 
+Open: a window that lies on two slopes of a dormer is booked whole on one of
+them, and the other's share, deducted there, is listed as a cut of that slope,
+so the list is less than the roof by that share: with a window of 0.3 x 0.4 m
+over the ridge of the dormer in `MODEL-019`, 0.04 m². The port's list has the
+window once, on the house.
+
 Open: on a face with a window that reaches over a ridge, hip or valley and a
 chimney, an opening or a dormer anywhere on the face, the list gives that
 object's row what is left of the face's deduction after the whole windows: too
@@ -265,6 +271,7 @@ off the roof beyond the face it lies on (`GEO-005`, decided 2026-12-14).
 - Oracle: `crates/tectora-core/tests/own_list.rs::a_window_partly_in_a_chimney_is_listed_as_by_the_port`
 - Oracle: `crates/tectora-core/tests/own_list.rs::windows_within_a_chimney_or_an_opening_are_listed_as_by_the_port`
 - Oracle: `crates/tectora-core/tests/own_list.rs::a_window_partly_under_a_dormer_is_listed_as_by_the_port`
+- Oracle: `crates/tectora-core/tests/own_list.rs::a_window_on_a_dormer_is_deducted_where_it_is_drawn`
 - Oracle: `crates/tectora-core/tests/own_list.rs::chimneys_and_openings_that_overlap_are_cut_out_once`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::breakdown_adds_up_for_every_case`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::displayed_steps_recompute`

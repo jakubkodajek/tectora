@@ -233,6 +233,22 @@ fn a_roof_window_takes_what_lies_on_its_face() {
     assert!(j.window(20.0, 20.0, 1.0, 1.2).is_none());
 }
 
+/// The place of that window at the ridge is one rectangle, laid on the south
+/// plane, whose eave its lower edge lies along: what is past the ridge lies on
+/// the north plane, `1.2 - 0.5 * sqrt(2)`. The whole is `1.2 / sqrt(2)` in plan.
+#[test]
+fn a_window_lies_on_every_face_under_its_place() {
+    let j = with(BlockKind::Chimney, &[]);
+    let place = j.window_plan(4.0, 2.5, 1.0, 1.2).unwrap();
+    let south = j.window(4.0, 2.5, 1.0, 1.2).unwrap().face;
+    let under = j.under_window(&place).unwrap();
+    assert_eq!(under.len(), 2);
+    assert_eq!(j.pieces[under[0].0].face, south, "the corner's face first");
+    close("south", under[0].1, 0.5 * R2);
+    close("north", under[1].1, 1.2 - 0.5 * R2);
+    close("plan", place.in_plan(1.2), 0.6 * R2);
+}
+
 /// The hip roof of 10 by 6 at 45 degrees, drawn from corner `start`.
 fn hip_from(start: usize) -> Joined {
     let corners = [(0.0, 0.0), (10.0, 0.0), (10.0, 6.0), (0.0, 6.0)];

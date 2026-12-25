@@ -4075,7 +4075,21 @@ the warning `objects_overlap` and keeps the roof area and the price-sheet list i
 45 degrees, `60·√2` m², a chimney of 1 m² in plan and a window of `0.3·√2` m²
 half in it leave `58.7·√2` m², and one of 0.09 m² wholly in it leaves
 `59·√2 - 0.09` m²; a window of 0.8 x 0.8 m that begins 0.3 m beside a dormer
-takes its 0.64 m² off, though 0.5 x 0.8 m of it lie under the dormer). DACAD
+takes its 0.64 m² off, though 0.5 x 0.8 m of it lie under the dormer).
+
+A window has one place in plan, whatever lies there: the rectangle laid as
+above on the face of the building under its corner, which the editor draws, the
+plan sheet prints and `INP-005` judges. On a dormer it is that same rectangle,
+not one turned to the eave of the dormer's face (that one's only where the
+building has no roof under the corner). A window with its corner on a dormer's
+roof is taken off every face that lies under it, each losing its share of the
+`width x height` by its share of the rectangle: on a 12 x 8 m gable house at 40
+degrees with a gable dormer of 45 degrees from (4, 1) to (6, 1), a window of
+0.3 x 0.4 m at (4.3, 1.05) takes its 0.12 m² off the dormer's west slope, and
+one at (4.8, 1.3) takes 0.08 m² off the west slope and 0.04 m² off the east. What
+is taken off is the window's own size, not the piece of a steeper or flatter
+dormer face over the rectangle (0.130 m² there), so the roof is the port's
+and the window the size the list books it at (`GEO-009`). DACAD
 takes the whole `width x height` off also where the window reaches over a ridge, hip or
 valley; on its own cases every window lies on its face and the two agree.
 The price-sheet list export keeps booking the whole `width x height`, so
@@ -4128,6 +4142,11 @@ to C38).
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_roof_window_takes_what_lies_on_its_face`
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_window_with_its_corner_on_a_hip_does_not_depend_on_the_start_corner`
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_window_without_a_size_is_no_window`
+- Oracle: `crates/tectora-roof/tests/objects.rs::a_window_lies_on_every_face_under_its_place`
+- Oracle: `crates/tectora-core/tests/own_list.rs::a_window_on_a_dormer_is_deducted_where_it_is_drawn`
+- Oracle: `crates/tectora-core/tests/own_list.rs::a_window_over_a_dormers_ridge_is_taken_off_both_slopes`
+- Oracle: `crates/tectora-core/tests/own_list.rs::a_window_beside_a_dormer_is_deducted_from_the_house`
+- Oracle: `crates/tectora-core/tests/same_place.rs::an_accepted_window_is_deducted_as_it_is_drawn`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_window_inside_a_chimney_is_deducted_whole`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_window_partly_in_a_chimney_or_an_opening_is_deducted_whole`
 - Oracle: `crates/tectora-roof/tests/objects.rs::every_block_tells_what_it_took`

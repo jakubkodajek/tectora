@@ -33,7 +33,7 @@ pub use geom::sets;
 pub use join::dormer_ends;
 pub use join::{
     Block, BlockKind, Building, Dormer, FaceCut, Joined, JoinedLine, Joiner, NearLevel, PIECE_EPS,
-    Piece, Strip, Taken, WindowCut, join, join_all, join_with,
+    Piece, Strip, Taken, WindowCut, WindowPlan, join, join_all, join_with,
 };
 pub use predicates::V2;
 pub use profile::{Knot, Profile};

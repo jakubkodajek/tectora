@@ -21,7 +21,7 @@ use tectora_core::examples::{StandardRoof, standard_roof};
 use tectora_core::geom::{Point2, signed_area};
 use tectora_core::model::{Chimney, Project, RoofPart, RoofWindow};
 use tectora_core::planar::window_outline;
-use tectora_core::roof::RoofGeometry;
+use tectora_core::roof::{OpeningKind, RoofGeometry};
 use tectora_core::tower::Tower;
 
 mod support;
@@ -786,6 +786,123 @@ fn no_window_is_deducted_twice_without_a_warning() {
     assert!(silent.is_empty(), "{} windows: {silent:?}", silent.len());
 }
 
+/// What the windows of `geos` take, m² of roof and of plan.
+fn windows_take(geos: &[RoofGeometry]) -> (f64, f64) {
+    (geos.iter().flat_map(|g| &g.openings))
+        .filter(|o| o.kind == OpeningKind::Window)
+        .fold((0.0, 0.0), |(a, b), o| (a + o.area, b + o.plan_area))
+}
+
+/// MODEL-019: the own core deducts a window where the editor draws it and the
+/// overlap rule judges it: of every window that may stand where it does and
+/// lies on a dormer, or within one face of the house, the plan taken off the
+/// roof is the plan drawn, and the roof taken off its `width x height`. The
+/// windows are those of the generated jobs and three more about each dormer.
+/// One that reaches over a line or an edge of the house's own roof is taken off
+/// the face it lies on only, as far as it lies on it (`GEO-005`). By the own
+/// core whichever the other tests run by, so not in the list for the port.
+#[test]
+fn an_accepted_window_is_deducted_as_it_is_drawn() {
+    const CLOSE: f64 = 1e-6;
+    let (mut on_dormers, mut on_houses, mut over_a_line) = (0, 0, 0);
+    for (seed, job, _) in strewn_jobs() {
+        let mut dice = Dice(seed);
+        let mut windows = job.windows.clone();
+        for d in &job.dormers {
+            let front = d.edges[1].start;
+            windows.extend((0..3).map(|_| RoofWindow {
+                x: front.x + dice.range(0.0, 1.5),
+                y: front.y + dice.range(0.0, 1.0),
+                width: dice.range(0.1, 0.5),
+                height: dice.range(0.1, 0.5),
+            }));
+        }
+        let mut bare = job.clone();
+        bare.windows.clear();
+        for w in windows {
+            let mut p = bare.clone();
+            p.windows.push(w.clone());
+            if new_overlap(Some(&bare), &p).is_some() {
+                continue;
+            }
+            let geos = generate_project_with(&p, Engine::Own);
+            let drawn = window_outline(&geos, &w);
+            let whole = signed_area(&drawn).abs();
+            if whole == 0.0 {
+                continue;
+            }
+            // Laid on the face it lies in: with its corner on a ridge it is
+            // drawn over the ridge, away from the face it is laid on.
+            let in_one_face = (geos.iter().flat_map(|g| &g.faces))
+                .filter(|f| f.edge != usize::MAX)
+                .any(|f| {
+                    let plan: Vec<Point2> = (f.polygon.iter())
+                        .map(|q| Point2::new(q[0], q[1]))
+                        .collect();
+                    let alone = RoofGeometry {
+                        faces: vec![f.clone()],
+                        ..RoofGeometry::default()
+                    };
+                    window_outline(&[alone], &w) == drawn
+                        && shared_area(&plan, &drawn) > whole - CLOSE
+                });
+            let (area, plan) = windows_take(&geos);
+            assert!(plan < whole + CLOSE, "{seed} {w:?}: {plan} {whole}");
+            if on_dormer_faces(&geos, &drawn) > whole - CLOSE {
+                on_dormers += 1;
+            } else if in_one_face {
+                on_houses += 1;
+            } else {
+                over_a_line += 1;
+                continue;
+            }
+            assert!((plan - whole).abs() < CLOSE, "{seed} {w:?}: {plan} {whole}");
+            let size = w.width * w.height;
+            assert!((area - size).abs() < CLOSE, "{seed} {w:?}: {area} {size}");
+        }
+    }
+    let counts = (on_dormers, on_houses, over_a_line);
+    assert!(on_dormers > 500 && on_houses > 500, "{counts:?}");
+}
+
+/// A turned dormer takes its window along, and the window's plan stays along
+/// the house's eave (MODEL-019), so its corners reach elsewhere on the dormer:
+/// the turn is refused exactly where one leaves the dormer's own roof. The
+/// window of 0.3 x 0.3 m in plan from (5.1, 1.3) may be turned with it by any
+/// of these angles; one from (5.1, 1.6), near the dormer's side, only the way
+/// that brings that side no nearer.
+#[test]
+fn a_turned_dormer_keeps_a_window_that_stays_on_its_roof() {
+    let mut refused = Vec::new();
+    for y in [1.3, 1.6] {
+        let mut p = with_dormer(0.0);
+        p.windows.push(window(5.1, y, 0.3, 0.3));
+        assert_eq!(refusal(None, &p), None, "{y}");
+        let centre = item_centre(&p, item(ItemKind::Dormer, 0)).unwrap();
+        for deg in (-9..=9).map(|k| 5.0 * f64::from(k)) {
+            let mut q = p.clone();
+            let turn = PlanMap::Rotate { centre, deg };
+            transform_items(&mut q, &[item(ItemKind::Dormer, 0)], turn, 0).unwrap();
+            carry(&p, &mut q, &[(0, 0)], &[]);
+            let geos = generate_project_with(&q, current_engine());
+            let drawn = window_outline(&geos, &q.windows[0]);
+            let off = 0.09 - on_dormer_faces(&geos, &drawn);
+            let why = refusal(Some(&p), &q);
+            if !geos[0].faces.iter().any(|f| f.edge == usize::MAX) {
+                // The port leaves some turned dormers out.
+                assert_eq!(current_engine(), Engine::Port, "{y} {deg}");
+                continue;
+            }
+            // To the port's float32 corners.
+            assert_eq!(why.is_some(), off > 1e-5, "{y} {deg}: {off} {why:?}");
+            if why.is_some() {
+                refused.push((y, deg));
+            }
+        }
+    }
+    assert!(!refused.is_empty() && refused.iter().all(|&(y, deg)| y == 1.6 && deg > 0.0));
+}
+
 /// OPEN-009: two dormers are not judged.
 #[test]
 fn two_dormers_in_one_place_are_left_as_they_were() {
@@ -1493,7 +1610,8 @@ fn many_dormers_with_their_own_chimneys_get_their_roof() {
     }
 }
 
-/// Every test of this file once more by the port.
+/// Every test of this file once more by the port, but for the one that says it
+/// is of the own core.
 #[test]
 fn every_one_by_the_port() {
     support::every_one_by_the_port(&[
@@ -1568,6 +1686,10 @@ fn every_one_by_the_port() {
         (
             "no_window_is_deducted_twice_without_a_warning",
             no_window_is_deducted_twice_without_a_warning,
+        ),
+        (
+            "a_turned_dormer_keeps_a_window_that_stays_on_its_roof",
+            a_turned_dormer_keeps_a_window_that_stays_on_its_roof,
         ),
         (
             "two_dormers_in_one_place_are_left_as_they_were",

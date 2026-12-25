@@ -5,6 +5,7 @@ use tectora_core::Project;
 use tectora_core::calc::{Engine, generate_project_with, with_engine};
 use tectora_core::check::WarningKind;
 use tectora_core::edit::check_object_write;
+use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
 use tectora_core::examples::{StandardRoof, standard_roof};
 use tectora_core::export::{ListOptions, dacad_list};
 use tectora_core::geom::Point2;
@@ -180,4 +181,137 @@ fn a_window_partly_under_a_dormer_is_listed_as_by_the_port() {
     let e = check_object_write(None, &p).unwrap_err();
     assert!(e.starts_with("objects_overlap"), "{e}");
     listed_as_by_the_port("under a dormer", &p);
+}
+
+/// The 12 x 8 m gable house at 40 degrees, eaves at 3 m, with a dormer of
+/// `kind` 2 m wide from (4, 1), its eave at 4 m, without overhangs. The slopes
+/// of a gable or hip dormer are 45 degrees, a shed dormer's is 15.
+fn dormer_house(kind: DormerKind, w: RoofWindow) -> Project {
+    let mut p = Project::new("w");
+    let house = standard_roof(StandardRoof::Gable, 12.0, 8.0, 40.0, 3.0, 0.0);
+    p.parts.push(house);
+    let mut d = default_params(kind, Point2::new(4.0, 1.0), 0.0, 4.0);
+    d.width = 2.0;
+    d.pitch_deg = 45.0;
+    d.front_pitch_deg = if kind == DormerKind::Shed { 15.0 } else { 45.0 };
+    d.overhang = 0.0;
+    d.side_overhang = 0.0;
+    p.dormers.push(build_dormer(&d));
+    p.windows.push(w);
+    p
+}
+
+/// The list with the window under a neutral name and its row of the face it is
+/// booked on, which are told apart from the rest.
+fn window_apart(list: &str) -> (Vec<String>, Vec<String>) {
+    let booked = |l: &&str| l.starts_with('Z') && l.split(' ').next().unwrap().contains('/');
+    let rest = (list.lines().filter(|l| !booked(l)))
+        .map(|l| match l.split_once("Fenster") {
+            Some((_, l)) => format!("Fenster {}", l.split_once(' ').unwrap().1),
+            None => l.to_string(),
+        })
+        .collect();
+    // The area of the row.
+    let taken = (list.lines().filter(booked))
+        .map(|l| l.split(' ').nth(2).unwrap().to_string())
+        .collect();
+    (rest, taken)
+}
+
+/// MODEL-019: a window has one place, the rectangle laid along the eave of the
+/// house's face under it, and takes its width x height off the faces of the
+/// dormer that lie there, whichever way those rise. On the house at 40 degrees
+/// a window of 0.3 x 0.4 m from (4.3, 1.05) covers x to 4.6 and y to
+/// `1.05 + 0.4·cos 40` = 1.356. The gable dormer's west slope lies there from
+/// `x = 4 + (1.356·tan 40 - 1)` = 4.138 to its ridge at 5: all 0.12 m² are off
+/// it, 0.0919 m² of plan. The shed dormer rises from 4 m by tan 15 and ends
+/// where the house is as high, at `y = 1 + (1 - tan 40)/(tan 40 - tan 15)` =
+/// 1.282; a window 0.25 m high ends at 1.242. The hip dormer's west slope lies
+/// between its hip `x = y + 3` and the house, at `y = 1.9` to 2.053 from
+/// `x = 4.723` to 4.9; the window goes from 4.74 to 4.89.
+///
+/// The list books the window on the dormer's face where the port has the
+/// house's; for the rest the two lists are the same.
+#[test]
+fn a_window_on_a_dormer_is_deducted_where_it_is_drawn() {
+    let cos = 40f64.to_radians().cos();
+    for (kind, w) in [
+        (DormerKind::Gable, window(4.3, 1.05, 0.3, 0.4)),
+        (DormerKind::Shed, window(4.3, 1.05, 0.3, 0.25)),
+        (DormerKind::Hip, window(4.74, 1.9, 0.15, 0.2)),
+    ] {
+        let area = w.width * w.height;
+        let p = dormer_house(kind, w);
+        assert_eq!(check_object_write(None, &p), Ok(()), "{kind:?}");
+        let geo = &generate_project_with(&p, Engine::Own)[0];
+        let cut = &geo.window_cuts[0];
+        let face = &geo.faces[cut.face];
+        assert_eq!(face.edge, usize::MAX, "{kind:?}: a dormer's face");
+        assert!((face.deducted - area).abs() < 1e-9, "{kind:?}: {face:?}");
+        assert!((cut.taken - area).abs() < 1e-9, "{kind:?}: {cut:?}");
+        let hole = geo.openings.last().unwrap();
+        assert!((hole.area - area).abs() < 1e-9, "{kind:?}: {hole:?}");
+        assert!((hole.plan_area - area * cos).abs() < 1e-9, "{hole:?}");
+        for decimals in 1..=2 {
+            let options = ListOptions {
+                decimals,
+                ..ListOptions::new("w", "10.11.2026 09:47")
+            };
+            let by = |engine| with_engine(engine, || dacad_list(&p, &options));
+            let (own, port) = (by(Engine::Own), by(Engine::Port));
+            assert!(own.contains("Fenster2.01/1"), "{kind:?}: {own}");
+            assert!(port.contains("Fenster1.01/1"), "{kind:?}: {port}");
+            assert_eq!(window_apart(&own), window_apart(&port), "{kind:?}");
+        }
+    }
+}
+
+/// A window over the dormer's ridge at `x = 5` takes from either slope what
+/// lies on it: of 0.3 x 0.4 m from x = 4.8 two thirds are off the west slope,
+/// one third is off the east slope.
+#[test]
+fn a_window_over_a_dormers_ridge_is_taken_off_both_slopes() {
+    let p = dormer_house(DormerKind::Gable, window(4.8, 1.3, 0.3, 0.4));
+    let geo = &generate_project_with(&p, Engine::Own)[0];
+    let first = geo.window_cuts[0].face;
+    assert!((geo.window_cuts[0].taken - 0.08).abs() < 1e-9);
+    let taken: Vec<(usize, f64)> = (geo.faces.iter().enumerate())
+        .filter(|(_, f)| f.edge == usize::MAX)
+        .map(|(k, f)| (k, f.deducted))
+        .collect();
+    assert_eq!(taken.len(), 2);
+    for (k, off) in taken {
+        let want = if k == first { 0.08 } else { 0.04 };
+        assert!((off - want).abs() < 1e-9, "face {k}: {off}, want {want}");
+    }
+    assert!((geo.openings.last().unwrap().area - 0.12).abs() < 1e-9);
+    // The list books it whole on the first and has the other's share as a cut
+    // of that slope (GEO-009, Open).
+    let list = dacad_list(&p, &ListOptions::new("w", "10.11.2026 09:47"));
+    let of_dormer: Vec<&str> = (list.lines())
+        .filter(|l| l.starts_with("Z2.") && l.contains('-'))
+        .collect();
+    assert_eq!(of_dormer.len(), 2, "{of_dormer:?}");
+    assert!(of_dormer[0].contains("-0,120"), "{of_dormer:?}");
+    assert!(of_dormer[1].contains("-0,040"), "{of_dormer:?}");
+}
+
+/// A window of the house beside the dormer is the house's, as without it.
+#[test]
+fn a_window_beside_a_dormer_is_deducted_from_the_house() {
+    let p = dormer_house(DormerKind::Gable, window(7.0, 1.05, 0.3, 0.4));
+    let geo = &generate_project_with(&p, Engine::Own)[0];
+    let cut = &geo.window_cuts[0];
+    assert_eq!(geo.faces[cut.face].edge, 0);
+    assert!((cut.taken - 0.12).abs() < 1e-9, "{cut:?}");
+    for f in geo.faces.iter().filter(|f| f.edge == usize::MAX) {
+        assert_eq!(f.deducted, 0.0);
+    }
+    // To the centimetre: the port's roof of 125.3705 m² is a float32.
+    let options = ListOptions {
+        decimals: 2,
+        ..ListOptions::new("w", "10.11.2026 09:47")
+    };
+    let by = |engine| with_engine(engine, || dacad_list(&p, &options));
+    assert_eq!(by(Engine::Own), by(Engine::Port));
 }

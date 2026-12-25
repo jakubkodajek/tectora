@@ -155,9 +155,10 @@ no area, a window on no face of the roof) claim no place at an edit; their own
 rules name them. In a job too complex to calculate the check is skipped at the
 edit as the other object rules are (`INP-004`).
 
-Open: a window on a dormer is drawn, and judged here, along the eave of the
-building's face under it, while the own core deducts it along the eave of the
-dormer's face (`MODEL-019`): on a gable dormer the two plans stand crosswise.
+A window on a dormer is judged where it is drawn and deducted (`MODEL-019`): along
+the eave of the building's face under it. A dormer turned with its window does
+not turn that direction, so a window near the dormer's side may reach out of its
+roof after the turn; the turn is then refused, and only then.
 
 - Status: enforced
 - Kind: decision

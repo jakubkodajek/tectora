@@ -1554,9 +1554,11 @@ fn dormers_above_roof(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) {
     }
 }
 
-// A roof window takes off its face what of it lies on that face as it is
-// without the dormers, chimneys and openings, whatever of them takes the
-// roof there too (MODEL-019, GEO-009).
+// A roof window has one place in plan, laid along the eave of the house's
+// face under it (MODEL-019, INP-005). With its corner on a dormer it takes
+// its share off every face that lies there; otherwise off its face of the
+// house what of it lies on that face as it is without the dormers, chimneys
+// and openings, whatever of them takes the roof there too (GEO-009).
 fn windows(s: &Scene<'_>, j: &Joins<'_>, outlines: &Outlines, out: &mut [RoofGeometry]) {
     let (parts, dormer_hosts) = (&s.project.parts, &s.dormers.hosts);
     let home = |part: usize| {
@@ -1564,31 +1566,41 @@ fn windows(s: &Scene<'_>, j: &Joins<'_>, outlines: &Outlines, out: &mut [RoofGeo
             .map_or(part, |d| dormer_hosts[d].part)
     };
     for w in &s.project.windows {
-        let Some(seen) = j.with_dormers.window(w.x, w.y, w.width, w.height) else {
+        let laid = |roof: &Joined| roof.window_plan(w.x, w.y, w.width, w.height);
+        let Some(plan) = laid(j.bare).or_else(|| laid(j.with_dormers)) else {
             continue;
         };
-        // A dormer's own face is in the roof with the dormers only.
-        let host = (seen.part, seen.face);
-        let (roof, cut) = (j.bare)
-            .window_on_face(host, (w.x, w.y), w.width, w.height)
-            .map_or((j.with_dormers, seen), |cut| (j.bare, cut));
+        let part_of = |roof: &Joined, pieces: &[(usize, f64)]| {
+            pieces.first().map(|&(i, _)| roof.pieces[i].part)
+        };
+        let on_dormer = (j.with_dormers.under_window(&plan))
+            .filter(|p| part_of(j.with_dormers, p).is_some_and(|k| k >= parts.len()));
+        let on_house = || Some(j.bare.window(w.x, w.y, w.width, w.height)?.pieces);
+        let (roof, pieces) = match on_dormer {
+            Some(pieces) => (j.with_dormers, pieces),
+            None => (j.bare, on_house().unwrap_or_default()),
+        };
+        let Some(host) = part_of(roof, &pieces).map(home) else {
+            continue;
+        };
         // The pieces may lie in several faces of one plane.
-        let taken: Vec<(usize, f64)> = (cut.pieces.iter())
+        let taken: Vec<(usize, f64)> = (pieces.iter())
+            .filter(|&&(piece, _)| home(roof.pieces[piece].part) == host)
             .filter_map(|&(piece, area)| Some((outlines.face_of(&roof.pieces[piece])?, area)))
             .collect();
         let Some(&(first, _)) = taken.first() else {
             continue;
         };
-        let geo = &mut out[home(cut.part)];
+        let geo = &mut out[host];
         for &(face, area) in &taken {
             geo.faces[face].area -= area;
             geo.faces[face].deducted += area;
         }
-        let cos = geo.faces[first].pitch_deg.to_radians().cos().max(0.0);
+        let area = taken.iter().map(|(_, area)| area).sum();
         geo.openings.push(Opening {
             kind: OpeningKind::Window,
-            area: cut.area,
-            plan_area: cut.area * cos,
+            area,
+            plan_area: plan.in_plan(area),
         });
         geo.window_cuts.push(WindowCut {
             face: first,

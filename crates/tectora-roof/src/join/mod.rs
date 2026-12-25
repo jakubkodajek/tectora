@@ -18,6 +18,8 @@ mod prepare;
 mod strips;
 mod window;
 
+pub use window::WindowPlan;
+
 use crate::geom::boxes::apart;
 use crate::geom::poly::{Plane, Poly, area};
 use crate::predicates::POINT_EPS_X16;
