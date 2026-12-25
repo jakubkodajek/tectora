@@ -42,17 +42,47 @@ fn p3a(windows: Vec<RoofWindow>) -> Project {
     p
 }
 
+/// The list the port gave for the job `what`, frozen before its removal in
+/// `tests/fixtures/port_frozen/lists.json` (GEO-009). A record of another
+/// program: never written from the own core.
+fn ports_list(what: &str, decimals: usize, p: &Project) -> String {
+    let options = options(decimals);
+    let port = with_engine(Engine::Port, || dacad_list(p, &options));
+    let key = format!("{what}, {decimals} decimals");
+    if let Some(dir) = std::env::var_os("TECTORA_WRITE_PORT_LISTS") {
+        let name = format!("{key}.json").replace(['/', ' '], "_");
+        let record = serde_json::json!({ "job": key, "list": port });
+        std::fs::write(std::path::Path::new(&dir).join(name), record.to_string()).unwrap();
+        return port;
+    }
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/port_frozen/lists.json"
+    );
+    let file: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let record = (file["lists"].as_array().unwrap().iter()).find(|r| r["job"] == key.as_str());
+    let list = record.unwrap_or_else(|| panic!("{key}: no frozen list"))["list"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(port, list, "{key}: the port against its frozen list");
+    list
+}
+
+fn options(decimals: usize) -> ListOptions {
+    ListOptions {
+        decimals,
+        ..ListOptions::new("w", "10.11.2026 09:47")
+    }
+}
+
 /// The list of `p` is byte for byte the port's, at one to three decimals.
 fn listed_as_by_the_port(what: &str, p: &Project) {
     for decimals in 1..=3 {
-        let options = ListOptions {
-            decimals,
-            ..ListOptions::new("w", "10.11.2026 09:47")
-        };
-        let by = |engine| with_engine(engine, || dacad_list(p, &options));
-        let own = by(Engine::Own);
+        let own = dacad_list(p, &options(decimals));
         assert!(own.contains("Fenster1.01/1"), "{what}: {own}");
-        assert_eq!(own, by(Engine::Port), "{what}");
+        assert_eq!(own, ports_list(what, decimals, p), "{what}");
     }
 }
 
@@ -254,12 +284,8 @@ fn a_window_on_a_dormer_is_deducted_where_it_is_drawn() {
         assert!((hole.area - area).abs() < 1e-9, "{kind:?}: {hole:?}");
         assert!((hole.plan_area - area * cos).abs() < 1e-9, "{hole:?}");
         for decimals in 1..=2 {
-            let options = ListOptions {
-                decimals,
-                ..ListOptions::new("w", "10.11.2026 09:47")
-            };
-            let by = |engine| with_engine(engine, || dacad_list(&p, &options));
-            let (own, port) = (by(Engine::Own), by(Engine::Port));
+            let own = dacad_list(&p, &options(decimals));
+            let port = ports_list(&format!("{kind:?} dormer"), decimals, &p);
             assert!(own.contains("Fenster2.01/1"), "{kind:?}: {own}");
             assert!(port.contains("Fenster1.01/1"), "{kind:?}: {port}");
             assert_eq!(window_apart(&own), window_apart(&port), "{kind:?}");
@@ -309,12 +335,8 @@ fn a_window_beside_a_dormer_is_deducted_from_the_house() {
         assert_eq!(f.deducted, 0.0);
     }
     // To the centimetre: the port's roof of 125.3705 m² is a float32.
-    let options = ListOptions {
-        decimals: 2,
-        ..ListOptions::new("w", "10.11.2026 09:47")
-    };
-    let by = |engine| with_engine(engine, || dacad_list(&p, &options));
-    assert_eq!(by(Engine::Own), by(Engine::Port));
+    let own = dacad_list(&p, &options(2));
+    assert_eq!(own, ports_list("beside a dormer", 2, &p));
 }
 
 /// A 12 x 8 m gable house of `house` degrees, eaves at 3 m, and on it a dormer
