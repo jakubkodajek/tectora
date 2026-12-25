@@ -892,7 +892,8 @@ them, since one or two in a hundred of the drawings past such a limit step at mo
 of those rejected for an overhang and the wall it faces 5 step and 6 scale (160,000
 drawn roofs with mixed eaves; math review own-core-104, MATH-001). So
 `mixed_eaves::scaling` finds about three steps in 20,000 cases (25 in 160,000);
-the 256 cases of a pull request pass, and so do 20,000 with the fixed seed.
+the 256 cases of a pull request pass, 20,000 fail with the fixed seed and with
+most others.
 
 | what passes a limit | rule | steps by hand at the scale | drawings past it that scale / step |
 | --- | --- | --- | --- |

@@ -531,3 +531,30 @@ which no construction does yet; the breach is 20 and 24 mm long.
 
 - Status: open
 - Source: `crates/tectora-roof/src/roof/check.rs` (`above_its_wall_line`); property run of 2026-12-25, `target/work/prop20000`
+
+### OPEN-011 Three roofs that differ in another pose
+
+Found by the property tests with 20,000 cases and the seeds 2 and 3
+(2026-12-25); all three are the same at f1afc3ec. They are against `MODEL-012`, by
+which a pose changes nothing. None is traced to its cause.
+
+- An eave line counted twice (seed 3). A house with the walls from `(0, 0)`,
+  `(1.8797, 0)`, `(1.8797, 0.4)`, `(3.7594, 0.4)`, `(3.7594, 0)`, `(18.7968, 0)`,
+  `(18.7968, 4)`, `(0, 4)` at 39.896, 30, 66.836, 45.712, 49.571, 10, 90 and 45
+  degrees, eaves at 2, 5.7169, 4.7154, 2, 5.9232, 5.5653, 2 and 2, overhangs 0, 0,
+  0.6926, 0, 0, 0, 0 and 0.6482, has 28.833151 m of eaves as drawn and 28.433151
+  mirrored. The free edge at the second wall runs from `y = -0.2926` to 3.0236,
+  4.5278 high, and its part from 0 to 0.4 is given once more as drawn. Mirrored is
+  right. The area is 98.794505 m² in both.
+- Refused only mirrored (seed 2): walls from `(0, 0)`, `(1.4146, 0)`, `(1.4146, 1)`,
+  `(3.5015, 1)`, `(3.5015, 0)`, `(6.7240, 0)`, `(6.7240, 4)`, `(0, 4)` at 10, 19.790, 45,
+  30, 19.872, 22.471, 90 and 45 degrees, eaves at 4.7451, 4.4248, 4.0204, 5.9259, 2,
+  3.2163, 2 and 3.9420, overhangs 0, 0, 0.3513, 1.0459, 0.9699, 0, 1.1602 and 0,
+  give 46.613991 m² as drawn and "one of two roofs over each other is missing"
+  mirrored.
+- A dormer whose valley and verge part 0.6 µm elsewhere once the job is moved by
+  1 nm (seed 2): 1.653186972 and 1.653187576 m of valley, the sum of the two lines the same.
+  It is over the bound of the property and nothing in a price.
+
+- Status: open
+- Source: `crates/tectora-core/tests/properties.rs` (`mirror_swaps_verge_sides`, `moving_a_dormer_job_changes_no_total`)
