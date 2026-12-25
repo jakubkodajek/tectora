@@ -692,7 +692,7 @@ fn meet([p, q, r]: [[f64; 3]; 3]) -> [f64; 3] {
 /// house's hip and goes on as the free end of its side. Its line lies in the plane
 /// of a face beside it, which "crosses" it wherever rounding says, once 0.51 µm
 /// off the hip; the valley ended there and was 0.6 µm longer in the job moved by
-/// a nanometre (OPEN-011, third; MODEL-012, MODEL-020).
+/// a nanometre (MODEL-012, MODEL-020).
 ///
 /// By hand, the valleys run from the hip of the house (its east and south planes)
 /// along the dormer's south side and its front plane to its north side, on the
