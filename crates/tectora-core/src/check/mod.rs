@@ -1,17 +1,14 @@
 //! Plausibility checks of a calculated roof.
 //!
-//! The engine reproduces DACAD's calculation exactly, including the rare
-//! roofs where DACAD's own result is geometrically wrong (see
-//! `docs/core-verification.md`, findings 2 and 3): hips running outside the
+//! A roof can be geometrically wrong (see `docs/core-verification.md`,
+//! findings 2 and 3, for roofs DACAD gives): hips running outside the
 //! building, faces lying over each other, or a face area that does not
-//! match the face. The result is kept as DACAD gives it; these checks only
-//! measure the geometry against the walls so the app can tell the user to
-//! look at the roof before using its quantities.
+//! match the face. These checks change nothing; they measure the geometry
+//! against the walls so the app can tell the user to look at the roof
+//! before using its quantities.
 //!
 //! Every check here is independent of how the roof was calculated: it uses
-//! the walls, their overhangs and the faces' own corners. One more kind,
-//! [`WarningKind::MergedWalls`], comes from the calculation itself
-//! (`engine`): walls whose pitch the calculation does not use.
+//! the walls, their overhangs and the faces' own corners.
 
 use geo::{Area, Coord, LineString, MultiPolygon, Polygon};
 use serde::Serialize;
@@ -69,14 +66,6 @@ pub enum WarningKind {
     /// The roof area reported for the faces differs from the area of the
     /// faces' own outlines. `value`: relative difference.
     AreaMismatch,
-    /// Two walls in line were calculated as one wall, so the roof
-    /// definition of the second one is not used (the calculation joins
-    /// walls in line with the same eave height and overhang, whatever
-    /// their pitches; and where their roof faces lie in one plane it drops
-    /// the second wall's pitch breaks). `edges`: the wall whose definition
-    /// is used, then the wall whose pitch or pitch breaks are ignored.
-    /// `value`: 0.
-    MergedWalls,
     /// Several roofs are joined and no face of this part's roof is left:
     /// another part covers it (a building drawn inside or on top of
     /// another). The plan shows the walls with no roof. `value`: 0.
@@ -97,7 +86,7 @@ pub enum WarningKind {
     DormerOffRoof,
     /// A dormer stops the roof calculation on its own (placed over a valley
     /// into another wing, past a roof edge, ...): the roof is calculated
-    /// without it (`calc::departure::dormers_left_out`), so its area, lines and
+    /// without it (`own::left_out`), so its area, lines and
     /// material are not in the result. `dormer`: its index. `value`: 0.
     DormerNotCalculated,
     /// A roof window sits on no roof face: nothing is deducted for it, so
@@ -111,10 +100,6 @@ pub enum WarningKind {
     /// in the result. `item`: its index in `project.roof_openings`.
     /// `value`: 0.
     OpeningOffRoof,
-    /// The roof was not calculated by the standard calculation (DACAD's
-    /// core) but by Tectora's own fallback, so its figures may differ from
-    /// the standard result. `value`: 0.
-    NotCalculatedByCore,
     /// The roof plane of a wall is parallel to the plane of another wall
     /// of the building further in (same direction and pitch, not in line)
     /// and lies above it, so it runs on past that wall's eave as one
@@ -125,28 +110,11 @@ pub enum WarningKind {
     /// plane lies, m.
     PlaneOverWall,
     /// Two parallel roof planes lie in one plane (within
-    /// [`MERGE_TOL`]): DACAD stops with an error there,
-    /// Tectora calculates them as one face (Jakub's decision 2026-11-14,
-    /// `coplanar.rs`). Not DACAD's result. `edges`: the front wall, then
+    /// [`MERGE_TOL`]), so they are calculated as one face (Jakub's decision
+    /// 2026-11-14, MODEL-027). DACAD stops with an error there. `edges`: the front wall, then
     /// the wall whose plane it continues. `value`: how far apart the two
     /// planes were, m.
     MergedPlanes,
-    /// The building's roof did not close in one calculation (a wing whose
-    /// eaves are so low that its roof stays under the house's), so the
-    /// wing was calculated as a building of its own against the house and
-    /// the two roofs joined (Jakub's decision 2026-11-14,
-    /// `wing_split.rs`). DACAD stops with an error here. `edges`: the
-    /// walls of the wing. `value`: 0.
-    WingJoined,
-    /// Gable walls stood higher than every eave of the building and DACAD's
-    /// core left the roof open there (a lean-to whose eave wall was lowered
-    /// after drawing); the roof is calculated with those gables at the
-    /// highest eave, which changes no figure of a single closed roof (clad
-    /// gables are never lowered)
-    /// (`calc::departure::gables_lowered`, Jakub's decision 2026-11-14). `edges`:
-    /// the gable walls. `value`: the eave height they were calculated at,
-    /// m.
-    GablesLowered,
     /// Several roofs are joined and a roof line lies on another roof line
     /// of the job: the same piece is counted twice, and one of the two usually carries a code the
     /// roof does not have (where two hip roofs with different eave heights
@@ -255,13 +223,6 @@ pub enum WarningKind {
     /// 5 of 2026-11-30). Tectora's own check; the figures are kept.
     /// `code`: the line code. `value`: the net length, m (below 0).
     LineLengthNegative,
-    /// The standard calculation stopped on this building, and the tries
-    /// Tectora makes then (lowered gables, dormers left out one by one)
-    /// were cut short because the job is too large for them
-    /// (`openings::retry`, audit r23 MATH-2201): the building keeps the
-    /// core's error, which may not name the real cause (often one
-    /// dormer). Tectora's own warning. `value`: 0.
-    RetriesSkipped,
     /// Gable walls without a half-hip carry pitch breaks (a job from before
     /// owner decision 1 of audit r24, UX-2301): the calculation takes the
     /// first break as a half-hip at its height, so the gable is hipped
@@ -383,8 +344,6 @@ impl WarningKind {
             self,
             WarningKind::PlaneOverWall
                 | WarningKind::MergedPlanes
-                | WarningKind::WingJoined
-                | WarningKind::GablesLowered
                 | WarningKind::FarFromOrigin
                 | WarningKind::ManualFaceOverRoof
                 | WarningKind::OverhangLeftOut
@@ -978,7 +937,7 @@ pub fn no_eave_wall(part: &RoofPart) -> Option<RoofWarning> {
 
 /// Whether wall `j`, the wall after wall `i` of `part`, runs on in line
 /// with it as the core takes two neighbouring walls for one line when it
-/// merges them (`dcore::s1::merge`): the direction of wall `i` is parallel
+/// merges them: the direction of wall `i` is parallel
 /// ([`same_way`], normalised components within VALUE_EPS, about 0.6°
 /// to 0.8° depending on the walls' bearing) to both the direction of wall
 /// `j` and the line from wall `i`'s start to wall `j`'s end. Unlike the
@@ -1002,7 +961,7 @@ pub fn runs_on(part: &RoofPart, i: usize, j: usize) -> bool {
 }
 
 /// Two plan directions as DACAD's core compares them, in single precision
-/// (`dcore::num::par` in the plane): 1 the same way, -1 opposite, 0
+/// (in the plane): 1 the same way, -1 opposite, 0
 /// neither; a direction shorter than the tolerance has none.
 fn same_way(a: [f32; 2], b: [f32; 2]) -> i32 {
     /// DACAD's VALUE_EPS.

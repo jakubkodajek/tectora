@@ -175,8 +175,7 @@ fn generate_metered(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
 }
 
 /// The roof of `project` without its dormers `off`, which stand beside
-/// their building with no roof under them, as the port leaves out a dormer
-/// on no roof face (MODEL-020): the building nearest to the start of each
+/// their building with no roof under them (MODEL-020): the building nearest to the start of each
 /// one's first wall says so with `DormerOffRoof`, and every finding keeps
 /// the job's dormer numbers.
 fn without_dormers_off_roof(

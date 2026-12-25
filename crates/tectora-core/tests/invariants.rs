@@ -75,16 +75,10 @@ fn describe(p: &Project) -> String {
     s
 }
 
-/// Whether DACAD's core gave this roof (no notice of a roof calculated
-/// where the core stops).
+/// Whether this roof carries no notice of planes calculated as one.
 fn standard_result(roof: &Roof) -> bool {
     use tectora_core::check::WarningKind as K;
-    !roof.geos.iter().flat_map(|g| &g.warnings).any(|w| {
-        matches!(
-            w.kind,
-            K::NotCalculatedByCore | K::MergedPlanes | K::WingJoined
-        )
-    })
+    !(roof.geos.iter().flat_map(|g| &g.warnings)).any(|w| w.kind == K::MergedPlanes)
 }
 
 /// Runs a [`Report`] check on one roof and turns its failures into a

@@ -143,7 +143,7 @@ pub(super) fn generate_joined(
         .collect();
     let mut out = vec![RoofGeometry::default(); parts.len()];
     // The buildings joined without objects: the outlines of their faces
-    // (which the objects do not cut, as with the port) and which of them
+    // (which the objects do not cut) and which of them
     // are joined.
     let bare = join_of(&mut joiner, &zero, &dormers[..0], &[])?;
     let mut footprints: Vec<Vec<Point2>> = Vec::new();
@@ -1006,8 +1006,8 @@ fn book_blocks(
 
 // One face per plane of a building or a dormer: the pieces of each of
 // its faces as one outline (more than one only where the join parts a
-// face), from the roof before the objects that stand on it, so that,
-// as with the port, the objects do not cut a face's outline and its
+// face), from the roof before the objects that stand on it, so that
+// the objects do not cut a face's outline and its
 // `area` and `deducted` together are its outline's area (GEO-004).
 /// Returns where each face of a building lies ([`Outlines`]).
 fn face_outlines(
@@ -1772,8 +1772,7 @@ fn clad(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) -> Result<(), Ow
 }
 
 // The buildings joined with each other: one whose roof the join cut
-// where the other stands (its roof alone loses plan there), as the
-// port names the roofs the Modellverschnitt cut against each other.
+// where the other stands (its roof alone loses plan there).
 // Asked only of two buildings not yet named joined both ways whose
 // boxes reach each other: what a roof lost lies in its box, so it
 // shares nothing with an outline whose box lies apart from it

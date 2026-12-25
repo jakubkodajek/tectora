@@ -285,12 +285,11 @@ pub const INNER: [&str; 4] = ["F", "G", "K", "c"];
 pub enum Fit {
     /// Closed-form roofs: everything to a millimetre.
     Exact,
-    /// Random roofs: DACAD's core merges points within 2 cm (POINT_EPS),
-    /// takes events within 1 cm of height as one sweep level, and takes a
-    /// face's area from its own edge list rather than from the merged
-    /// corners. Lines may then end up to 2.5 cm from a face corner and a
-    /// face's area may differ from its polygon by a sliver along its
-    /// outline. The polygons themselves stay exact (checked elsewhere).
+    /// Random roofs, within what DACAD's core allowed itself: it merged
+    /// points within 2 cm and took events within 1 cm of height as one, so
+    /// a line may end up to 2.5 cm from a face corner and a face's area may
+    /// differ from its polygon by a sliver along its outline. The polygons
+    /// themselves are exact (checked elsewhere).
     Dacad,
     /// As `Dacad`, for roofs with eaves at different heights: a higher
     /// roof's overhang lies over a lower roof (a wing whose eave is lower
@@ -326,12 +325,10 @@ pub fn check_structure_fit(c: &mut Case<'_>, roof: &Roof, plan: f64, fit: Fit) {
         Fit::Dacad | Fit::DacadSteps => (0.025, 0.02),
     };
     // A sound roof gets no plausibility warning (tectora_core::check).
-    // `PlaneOverWall` is a hint about the input on a roof that is the
-    // standard result, and never counts. The notices of a roof Tectora
-    // calculated where the standard calculation stops (planes joined, a
-    // wing against the house) count for the closed-form and level fits,
-    // whose roofs are all standard results; only the two fits of roofs
-    // with eaves at different heights let them pass.
+    // `PlaneOverWall` is a hint about the input on a roof
+    // calculated as entered, and never counts. The notice of planes joined
+    // into one face counts for the closed-form and level fits; only the fit
+    // of roofs with eaves at different heights lets notices pass.
     let stepped = fit == Fit::DacadSteps;
     for g in &roof.geos {
         let warnings: Vec<_> = g

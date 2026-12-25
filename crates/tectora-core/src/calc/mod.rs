@@ -161,13 +161,12 @@ pub(crate) fn generate_project_by(
                     };
                     for w in g.warnings.iter_mut() {
                         w.edges.iter_mut().for_each(flip);
-                        // Lowered walls in the order the user numbers them
+                        // Walls in the order the user numbers them
                         // (review 2026-11-30 MATH-002 of PR #62); other
                         // kinds keep theirs (merged walls: kept, then lost).
                         if matches!(
                             w.kind,
-                            WarningKind::GablesLowered
-                                | WarningKind::BreakOnGable
+                            WarningKind::BreakOnGable
                                 | WarningKind::BreakBelowHalfHip
                                 | WarningKind::OverhangLeftOut
                                 | WarningKind::LayerLeftOut

@@ -1,6 +1,5 @@
 //! How DACAD's core compares two directions, in single precision and with
-//! its tolerances: what [`super::same_way`] is held to. A copy of the
-//! port's `dcore::num` that needs no port.
+//! its tolerances: what [`super::same_way`] is held to.
 
 pub(super) type V3 = [f32; 3];
 

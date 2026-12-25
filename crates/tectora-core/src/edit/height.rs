@@ -11,7 +11,7 @@
 //! The building's height is therefore Tectora's own value
 //! ([`RoofPart::height`], the top of the walls): it changes no roof figure,
 //! and a wall's eave may be lower than it (DACAD measures the eave height
-//! at the overhang line, `roof::generate_mode`, so an eave with an overhang
+//! at the overhang line, so an eave with an overhang
 //! sits below the wall top) or higher. Jakub (2026-11-14): "the building
 //! height does not mean the eave height; the user can set an eave lower
 //! than the building".

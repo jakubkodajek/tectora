@@ -155,7 +155,6 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
             "roof opening {} (0-based) lies on no roof face, so it cuts nothing and is not in the result; move it onto the roof or delete it",
             w.item.unwrap_or(0)
         ),
-        WarningKind::NotCalculatedByCore => "the standard calculation stops on this roof (or could not run), so Tectora calculated it with its own engine; the roof of a building that stands clear of the others passed Tectora's self-check (planar faces at their pitches, every wall's eave height, the plan covered, every line on a face), buildings that touch each other are joined without that check. The figures are not the standard result; tell the user to look at the roof".to_string(),
         WarningKind::PlaneOverWall => {
             let (outer, inner) = (w.edges.first().map_or(0, |e| *e), w.edges.get(1).map_or(0, |e| *e));
             format!(
@@ -170,17 +169,9 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
                 w.value * 100.0
             )
         }
-        WarningKind::WingJoined => format!(
-            "the roof of this building did not close in one calculation (a wing with eaves too low to reach the house's roof), so the wing with edges {:?} (0-based) was calculated as a building of its own against the house and the two roofs joined; the standard calculation stops with an error on this building. Tell the user",
-            w.edges
-        ),
         WarningKind::DormerNotCalculated => format!(
             "dormer {} (0-based) stops the roof calculation on its own (e.g. it reaches over a valley into another wing or past a roof edge), so the roof was calculated without it: its area, lines and material are missing. Tell the user; move or shrink the dormer",
             w.dormer.unwrap_or(0)
-        ),
-        WarningKind::GablesLowered => format!(
-            "the gable walls with edges {:?} (0-based) stood higher than every eave of this building, where the standard calculation leaves the roof open; they were calculated at its highest eave, {:.2} m (for a single building this changes no figure; joined to another building the verge can differ by a few cm). Pass it on; setting those gables' eave_height to {:.2} removes the notice",
-            w.edges, w.value, w.value
         ),
         WarningKind::HiddenUnderNeighbour => format!(
             "{:.2} m2 of this building's roof lies inside another building's walls, under that building's roof: hidden in its attic, yet counted in the area (usually the overhang of a wall standing on the other building's wall, where the join does not end the roof at that wall). The result is the standard calculation's and is kept. Tell the user; setting that wall's overhang to 0 removes the hidden piece",
@@ -249,7 +240,6 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
             towers_named(&w.towers),
             w.value
         ),
-        WarningKind::RetriesSkipped => "the standard calculation stopped on this building, and the job is too large for Tectora to try it again without single dormers (or with high gables lowered), so the building keeps the error, which may not name the real cause; often one dormer stops the roof: check this building's dormers (move or delete one and calculate again), or tell the user".to_string(),
         WarningKind::LineLengthNegative => format!(
             "the {} lines of this building come to {:.3} m net: a chimney, opening or tower shaft a few millimetres longer than the roof line its edge lies on takes off its whole edge, so the total is below zero (the standard calculation's rule, the figures are kept). Tell the user to check that object's size",
             w.code.as_deref().unwrap_or("?"),
@@ -351,16 +341,6 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
             w.face.unwrap_or(0),
             w.value
         ),
-        WarningKind::MergedWalls => {
-            let (kept, ignored) = (w.edges.first(), w.edges.get(1));
-            format!(
-                "edges {} and {} (0-based) are in line with the same eave height and overhang, so they are calculated as one wall with the pitch and pitch breaks of edge {}; edge {}'s own pitch or pitch breaks are ignored. To keep them, give the walls different eave heights or overhangs, or use one pitch for both",
-                kept.map_or(0, |e| *e),
-                ignored.map_or(0, |e| *e),
-                kept.map_or(0, |e| *e),
-                ignored.map_or(0, |e| *e),
-            )
-        }
     };
     let mut v = json!({ "kind": w.kind, "value": w.value, "message": message });
     if !w.edges.is_empty() {

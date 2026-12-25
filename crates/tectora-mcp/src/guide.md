@@ -721,8 +721,7 @@ large or too small; fix the object or building named. Never delete an
 material): give it the pitch and eave height of the roof around it; a
 building in the other roof's planes is not reported. `far_from_origin`: the building stands 2.5 km or more from
 the plan's origin, where the area loses precision; move the plan to the
-origin. `merged_walls`: two walls in line are calculated as one, so the
-second wall's pitch (`edges`) is not used. Sheet metal over only part of a
+origin. Sheet metal over only part of a
 wall: split the wall with a corner and set the material on that part, the
 plane is then split per wall, and `merged_materials` means that split could
 not be made (`edges`: the wall whose material the joined plane took, then
@@ -738,10 +737,7 @@ says why (`not_covered` and `dormer_not_calculated`, below).
 `value` m) is a notice: the wing's plane lies less than 10 cm above or below
 the house's plane, so its eave was moved by `value` and the two are one face.
 Pass it on like the notices `plane_over_wall` and `far_from_origin`, it needs
-no fix. `wing_joined`, `gables_lowered`,
-`not_calculated_by_core` and `retries_skipped` belong to the former
-calculation, which is kept for comparison only: `calc` does not give them
-any more.
+no fix.
 `dormer_not_calculated` (`dormer`: its index) is a warning: that dormer
 alone stopped the roof calculation (it reaches over a valley into another
 wing, past a roof edge, ...), so the roof and the other dormers were

@@ -158,8 +158,8 @@ fn evidence(readings: Vec<Value>) -> Value {
 // ------------------------------------------------------------------ AC 1
 
 /// The 10 × 8 m hip whose front eave is two walls in line, the second
-/// with its own pitch (`check_cases.rs` `split_front`): the calculation
-/// joins them and warns `merged_walls` on walls 0 and 1.
+/// with its own pitch (`check_cases.rs` `split_front`): each keeps its
+/// plane (MODEL-008).
 fn merged_front() -> Project {
     let mut p = Project::new("split front");
     p.parts.push(RoofPart {
@@ -178,9 +178,7 @@ fn merged_front() -> Project {
 }
 
 /// A calculated roof with one warning that names two walls, its code and
-/// the walls. The port joins walls in line (DEV-007); the own core keeps
-/// each wall's plane (MODEL-008) and has no such warning, so by it a house
-/// whose two gables carry a pitch break stands for it.
+/// the walls: a house whose two gables carry a pitch break.
 fn warned_about_two_walls() -> (Project, &'static str, Value) {
     let mut p = gable_10x8();
     let gables: Vec<usize> = (0..4)
@@ -196,7 +194,7 @@ fn warned_about_two_walls() -> (Project, &'static str, Value) {
 }
 
 #[test]
-fn ac1_merged_walls_are_a_calc_warning_naming_both_walls() {
+fn ac1_a_warning_of_two_walls_is_a_calc_warning_naming_both() {
     let (p, code, walls) = warned_about_two_walls();
     assert_eq!(walls.as_array().unwrap().len(), 2);
     let v = check(&p);

@@ -831,13 +831,6 @@ mod tests {
         if let Some(e) = &geos[0].error {
             return Err(format!("{:?}", e.kind));
         }
-        if geos[0]
-            .warnings
-            .iter()
-            .any(|w| w.kind == crate::check::WarningKind::NotCalculatedByCore)
-        {
-            return Err("not calculated by the core".into());
-        }
         let roof: f64 = geos[0].faces.iter().map(|f| f.area).sum();
         let plan = crate::geom::signed_area(&part.outline()).abs() / 30f64.to_radians().cos();
         Ok((roof, plan))

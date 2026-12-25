@@ -512,8 +512,7 @@ pub fn sound(part: &RoofPart, geo: &RoofGeometry, fit: Fit) -> Result<(), String
             !w.kind.is_notice()
                 && !matches!(
                     w.kind,
-                    WarningKind::MergedWalls
-                        | WarningKind::BreakOnGable
+                    WarningKind::BreakOnGable
                         | WarningKind::BreakBelowHalfHip
                         | WarningKind::NoEaveWall
                         | WarningKind::GableInLine

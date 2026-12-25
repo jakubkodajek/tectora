@@ -568,11 +568,8 @@ export interface RoofWarning {
     | "outside_outline"
     | "overlapping_faces"
     | "area_mismatch"
-    | "merged_walls"
     | "plane_over_wall"
     | "merged_planes"
-    | "wing_joined"
-    | "gables_lowered"
     | "covered"
     | "cut_exceeds_face"
     | "dormer_off_roof"
@@ -580,7 +577,6 @@ export interface RoofWarning {
     | "window_off_roof"
     | "chimney_off_roof"
     | "opening_off_roof"
-    | "not_calculated_by_core"
     | "doubled_line"
     | "far_from_origin"
     | "no_roof_area"
@@ -596,7 +592,6 @@ export interface RoofWarning {
     | "tower_base_below_roof"
     | "tower_eave_below_roof"
     | "line_length_negative"
-    | "retries_skipped"
     | "break_on_gable"
     | "no_eave_wall"
     | "manual_face_too_few_corners"
@@ -610,7 +605,7 @@ export interface RoofWarning {
     | "dormer_end_above_roof";
   /** m outside, m² overlapping, the relative area difference, m² below zero, or by which a window is larger than its face (cut_exceeds_face), m higher (plane_over_wall), m apart (merged_planes, walls_near_line), m counted twice (doubled_line), m from the origin (far_from_origin), pairs (objects_overlap), m above the roof (dormer_above_roof), m² hidden (hidden_under_neighbour), m² without roof (uncovered_plan), m² of plan shared (manual_faces_overlap) or over the roof (manual_face_over_roof), the net length in m (line_length_negative), the largest overhang left out in m (overhang_left_out), the largest overhang of the walls in m (layer_left_out), m along the front (dormer_beside_building), the dormer's width in m (dormer_without_roof), m above the roof under it (dormer_end_above_roof), the number of corners (manual_face_too_few_corners), else 0. */
   value: number;
-  /** merged_materials: the edge whose material the plane has, then the edge whose material is not used; merged_walls: the edge whose pitch is used, then the edge whose pitch and breaks are ignored; plane_over_wall, merged_planes: the outer wall, then the inner wall; wing_joined: the wing's walls; gables_lowered: the gable walls calculated at the highest eave; cut_exceeds_face: the walls of the faces; break_on_gable: the gable walls with pitch breaks and no half-hip; break_below_half_hip: the gable walls with a pitch break at or below the half-hip; gable_in_line: the gable wall, then the eave wall in line with it; walls_near_line: the two walls, one where the other is on another building; overhang_left_out: the walls calculated without their overhang (none for a dormer's wall); layer_left_out: the walls whose plane is missing over or under another roof (none for a dormer's wall). */
+  /** merged_materials: the edge whose material the plane has, then the edge whose material is not used; plane_over_wall, merged_planes: the outer wall, then the inner wall; cut_exceeds_face: the walls of the faces; break_on_gable: the gable walls with pitch breaks and no half-hip; break_below_half_hip: the gable walls with a pitch break at or below the half-hip; gable_in_line: the gable wall, then the eave wall in line with it; walls_near_line: the two walls, one where the other is on another building; overhang_left_out: the walls calculated without their overhang (none for a dormer's wall); layer_left_out: the walls whose plane is missing over or under another roof (none for a dormer's wall). */
   edges?: number[];
   /** dormer_off_roof, dormer_not_calculated, dormer_beside_building, dormer_without_roof, dormer_end_above_roof, dormer_above_roof under Tectora's own core, overhang_left_out and layer_left_out of a dormer's wall: the dormer's index. */
   dormer?: number;

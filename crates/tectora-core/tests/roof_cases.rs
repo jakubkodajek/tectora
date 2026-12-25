@@ -1162,7 +1162,6 @@ fn a_wing_a_few_centimetres_under_the_house_plane_is_never_a_lean_to() {
         edge(5.0, 0.6, 90.0, 12.0, 0.0),
     ]);
     let roof = calc(&pr);
-    assert!(!kinds(&roof, 0).contains(&WarningKind::WingJoined));
     // One plane with the house's (MODEL-027): the house's 15 x 6 m and
     // the wing's 5 m from its eave line y = -0.2 to the house's at 0.1.
     assert_eq!(kinds(&roof, 0), vec![WarningKind::MergedPlanes]);

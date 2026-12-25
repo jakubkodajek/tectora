@@ -42,7 +42,6 @@ fn warning_kinds() -> Vec<String> {
         W::OutsideOutline
         | W::OverlappingFaces
         | W::AreaMismatch
-        | W::MergedWalls
         | W::Covered
         | W::CutExceedsFace
         | W::DormerOffRoof
@@ -50,11 +49,8 @@ fn warning_kinds() -> Vec<String> {
         | W::WindowOffRoof
         | W::ChimneyOffRoof
         | W::OpeningOffRoof
-        | W::NotCalculatedByCore
         | W::PlaneOverWall
         | W::MergedPlanes
-        | W::WingJoined
-        | W::GablesLowered
         | W::DoubledLine
         | W::FarFromOrigin
         | W::NoRoofArea
@@ -70,7 +66,6 @@ fn warning_kinds() -> Vec<String> {
         | W::TowerBaseBelowRoof
         | W::TowerEaveBelowRoof
         | W::LineLengthNegative
-        | W::RetriesSkipped
         | W::BreakOnGable
         | W::NoEaveWall
         | W::ManualFaceTooFewCorners
@@ -87,7 +82,6 @@ fn warning_kinds() -> Vec<String> {
         W::OutsideOutline,
         W::OverlappingFaces,
         W::AreaMismatch,
-        W::MergedWalls,
         W::Covered,
         W::CutExceedsFace,
         W::DormerOffRoof,
@@ -95,11 +89,8 @@ fn warning_kinds() -> Vec<String> {
         W::WindowOffRoof,
         W::ChimneyOffRoof,
         W::OpeningOffRoof,
-        W::NotCalculatedByCore,
         W::PlaneOverWall,
         W::MergedPlanes,
-        W::WingJoined,
-        W::GablesLowered,
         W::DoubledLine,
         W::FarFromOrigin,
         W::NoRoofArea,
@@ -115,7 +106,6 @@ fn warning_kinds() -> Vec<String> {
         W::TowerBaseBelowRoof,
         W::TowerEaveBelowRoof,
         W::LineLengthNegative,
-        W::RetriesSkipped,
         W::BreakOnGable,
         W::NoEaveWall,
         W::ManualFaceTooFewCorners,

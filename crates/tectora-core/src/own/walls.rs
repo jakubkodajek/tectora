@@ -16,8 +16,7 @@ use super::{GABLE_EPS, Gap, MARKER_EPS, OwnError};
 /// A wall that says its direction and is no longer than this is drawn as
 /// a point: points are typed to the centimetre, so the mark and the corner
 /// it belongs to can lie 7 mm apart (MODEL-021). The model's check of
-/// walls on each other and the sweep fallback keep their 5 mm
-/// (`model::MARKER_SNAP`) until a rule decides the shipping path.
+/// walls on each other keeps its 5 mm (`model::MARKER_SNAP`).
 const MARKER_LEN: f64 = 1e-2;
 
 fn slope(pitch_deg: f64) -> Result<f64, OwnError> {
@@ -130,7 +129,7 @@ pub(super) fn kernel_walls(part: &RoofPart) -> Result<(Vec<Wall>, bool), OwnErro
         return Err(OwnError::Roof(RoofError::Input("fewer than three walls")));
     }
     let outline = outline(part);
-    // A wall without length is a marker of the port's input and means
+    // A wall without length is a marker of DACAD's input and means
     // nothing in the model.
     if (0..n).any(|i| {
         let (a, b) = (outline[i], outline[(i + 1) % n]);

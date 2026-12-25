@@ -199,7 +199,7 @@ pub struct Problem {
 /// stopped the roof of every building in the job; so such a part is
 /// reported as invalid and left out on its own, like any other invalid
 /// input. The limit is the core's own: a wall record shorter than 0.01 m
-/// is a point (`coresol::rd2::Wall::zero`), and walls of 1 to 10 mm ended
+/// is a point, and walls of 1 to 10 mm ended
 /// with the same cut error (review ERR-001, 2026-11-14).
 pub const MIN_WALL_LENGTH: f64 = 0.01;
 

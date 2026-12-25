@@ -375,9 +375,8 @@ fn refused_dormers_are_named_on_their_own_buildings() {
     near(area(&geos[0]), area(&geos[2]), "the two houses");
 }
 
-/// Whatever the own core refuses, no roof and no wall area comes from the
-/// port: neither its core nor its sweep fallback starts, every geometry says
-/// the own core, and a job with a building without a roof has no wall area.
+/// A building the core refuses has no roof, and a job with a building
+/// without a roof has no wall area (DEP-006).
 #[test]
 fn a_job_with_a_building_without_a_roof_has_no_wall_area() {
     let mut dormers = job(vec![ridge_house(0.0)]);

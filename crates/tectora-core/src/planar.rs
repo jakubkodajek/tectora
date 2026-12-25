@@ -1,6 +1,6 @@
-//! Plan geometry of a calculated roof that belongs to no roof core: faces
+//! Plan geometry of a calculated roof that is not the roof core's: faces
 //! as plan polygons and planes, points in and near outlines, the face a
-//! roof window lies on. The port, the own core's adapter and everything
+//! roof window lies on. The core's adapter (`own/`) and everything
 //! that reads a result use the same functions.
 
 use geo::{Coord, LineString, Polygon};

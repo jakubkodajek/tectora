@@ -2,7 +2,7 @@
 //! per wall.
 //!
 //! The core roofs neighbouring walls in line with the same eave height,
-//! overhang and cladding as one plane (`dcore::s1::merge`): it does not
+//! overhang and cladding as one plane: it does not
 //! compare the material, so the plane's faces all name one of the walls and
 //! carry its material, and the other wall's sheet metal (or tiles) is lost
 //! from the area per material. Tectora departs from DACAD here (Jakub,

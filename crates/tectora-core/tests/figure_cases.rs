@@ -68,7 +68,7 @@ fn a_chimney_without_a_top_height_is_still_a_chimney() {
 
 /// The T house whose wing front lies in the house's plane (front eave
 /// 2.9 m), which Tectora calculates as one face (`MergedPlanes`), or below
-/// it (2.0 m: a lean-to wing, `WingJoined`).
+/// it (2.0 m: a lean-to wing).
 fn t_house(front: f64) -> Project {
     let pts = [
         (5.0, 0.0),

@@ -163,13 +163,12 @@ fn warned(roof: &Roof, part: usize, kind: WarningKind) -> f64 {
 
 /// Two pyramid roofs 8 x 8 m in a row, same pitch and eave: the join loses
 /// a fifth of the roof (179.3 m² where 17 x 9 m of plan at 40° is
-/// 199.7 m²). The result is the standard calculation's; the plan left
-/// without roof is said. By the own core (MODEL-018) the two meet in a
-/// gutter and nothing is missing: 17 x 9 m at 40 degrees, and at each end of
-/// the gutter the corner of each roof's overhang, a triangle of 0.5 x 0.5 m,
+/// 199.7 m²) in DACAD. Here the two meet in a gutter (MODEL-018) and
+/// nothing is missing: 17 x 9 m at 40 degrees, and at each end of the gutter
+/// the corner of each roof's overhang, a triangle of 0.5 x 0.5 m,
 /// runs on under the other's to its wall, 4 x 0.125 m2 roofed twice.
 #[test]
-fn pyramid_roofs_in_a_row_say_the_plan_left_without_roof() {
+fn pyramid_roofs_in_a_row_leave_no_plan_without_roof() {
     let roof = calc(&job(vec![
         hip("left", 0.0, 0.0, 8.0, 8.0, 40.0, 6.0),
         hip("right", 8.0, 0.0, 8.0, 8.0, 40.0, 6.0),
@@ -181,29 +180,21 @@ fn pyramid_roofs_in_a_row_say_the_plan_left_without_roof() {
 }
 
 /// A hipped annex with the house's eave height in front of it: each roof's
-/// overhang on the shared wall lies inside the other building, under its
-/// roof, and is counted. Said on both, about 0.5 m x 4 m at 40° each. By the
-/// own core (MODEL-018) nothing inside a building's walls stays and crossing
-/// overhangs end on each other, so nothing is hidden: the house's 13 x 9 m
+/// overhang on the shared wall would lie inside the other building, under
+/// its roof (DACAD counts about 0.5 m x 4 m at 40° of each). Nothing inside a
+/// building's walls stays and crossing overhangs end on each other
+/// (MODEL-018), so nothing is hidden or said: the house's 13 x 9 m
 /// and the annex's 5 x 4 m in front of the house's eave, all at 40 degrees.
 #[test]
-fn an_annex_of_the_same_eave_says_the_roof_hidden_in_the_house() {
+fn an_annex_of_the_same_eave_hides_no_roof_in_the_house() {
     let roof = calc(&job(vec![
         hip("house", 0.0, 0.0, 12.0, 8.0, 40.0, 4.0),
         hip("annex", 4.0, -4.0, 4.0, 4.0, 40.0, 4.0),
     ]));
     assert!(roof.geos.iter().all(|g| g.error.is_none()));
-    let strip = 0.5 * 4.0 / cos(40.0);
     assert_eq!(all_kinds(&roof), vec![]);
     let want = (13.0 * 9.0 + 5.0 * 4.0) / cos(40.0);
     near("area", roof.area, want, 1e-6);
-    for part in 0..0 {
-        let v = warned(&roof, part, WarningKind::HiddenUnderNeighbour);
-        assert!(
-            v > 0.8 * strip && v < 1.3 * strip,
-            "part {part}: hidden {v}, strip {strip}"
-        );
-    }
     // The lower garage of MATH2-009 has none: its join ends its roof at
     // the house wall.
     let garage = calc(&job(vec![

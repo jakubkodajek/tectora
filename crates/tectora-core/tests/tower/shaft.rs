@@ -136,10 +136,7 @@ fn every_shaft_is_cut_by_its_true_plan_area() {
             "{name}: cut {cut} m², expected {hole} m²"
         );
         let warnings = serde_json::to_string(&v["parts"][0]["geometry"]["warnings"]).unwrap();
-        assert!(
-            !warnings.contains("not_calculated_by_core"),
-            "{name}: {warnings}"
-        );
+        assert!(["[]", "null"].contains(&&*warnings), "{name}: {warnings}");
     }
 }
 
@@ -308,7 +305,7 @@ fn a_tiny_shaft_is_cut_as_a_small_regular_polygon() {
         let hole = plan / PITCH.to_radians().cos();
         assert!((cut - hole).abs() < 0.002, "{name}: cut {cut}, hole {hole}");
         let warnings = serde_json::to_string(&v["parts"][0]["geometry"]["warnings"]).unwrap();
-        assert!(!warnings.contains("not_calculated_by_core"), "{name}");
+        assert!(["[]", "null"].contains(&&*warnings), "{name}: {warnings}");
         // The abutment is about the shaft's perimeter (an ellipse on the
         // 40° face), not three times it.
         let abut = code(&v, "WV") + code(&v, "WH") + code(&v, "WS");
@@ -583,7 +580,7 @@ mod with_preset_tiers {
             let warn = serde_json::to_string(&v["parts"][0]["geometry"]["warnings"]).unwrap();
             if !err.is_null()
                 || (cut - hole).abs() > 0.005 * hole + 1e-3
-                || warn.contains("not_calculated_by_core")
+                || !["[]", "null"].contains(&&*warn)
             {
                 bad.push(format!(
                     "{name}: cut {cut:.4} vs {hole:.4}, error {err}, warnings {warn}"

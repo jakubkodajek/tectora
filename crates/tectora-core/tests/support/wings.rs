@@ -3,7 +3,6 @@
 
 use super::*;
 use tectora_core::Project;
-use tectora_core::check::WarningKind;
 
 pub fn has_height(mut p: Project) -> Project {
     p.parts[0].height = Some(5.0);
@@ -114,13 +113,4 @@ pub fn jakub_t(front: f64) -> Project {
 pub fn departed_hip() -> Project {
     let corners = [(0.0, 0.2), (12.0, 0.0), (12.0, 8.0), (0.0, 8.0)];
     uniform(&corners, 35.0, 3.0, 0.5)
-}
-
-pub fn departed(roof: &Roof) -> bool {
-    roof.geos[0].warnings.iter().any(|w| {
-        matches!(
-            w.kind,
-            WarningKind::MergedPlanes | WarningKind::WingJoined | WarningKind::NotCalculatedByCore
-        )
-    })
 }

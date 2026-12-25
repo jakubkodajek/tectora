@@ -9,7 +9,7 @@
   import { materialName, materialToken } from "./materials";
   import { areaListShown, areaRows, shownName, SHOWN_NAME_CHARS, towerRows, towersOnRoof, failedParts, isFacesOnly, joinedWith, lineRowsShown, missingResult, objectCounts, resultWarnings, roofState } from "./results";
   import type { Described } from "./errors";
-  import { aboveRidgeIssues, inputWarnings } from "./plausible";
+  import { inputWarnings } from "./plausible";
   import { legend, lineName, SUB_CODES } from "./linecodes";
   import { partLabel } from "./partname";
   import { api } from "./api";
@@ -157,7 +157,7 @@
 
   /** Plausibility warnings of every part, with the part's name when there are several. */
   const warnings = $derived(
-    resultWarnings(result, new Set(project ? aboveRidgeIssues(project, result).filter((r) => r.brk >= 0).map((r) => r.part) : [])).concat(
+    resultWarnings(result).concat(
       // Typed values that are allowed but unlikely (a lost decimal comma,
       // UX-009) and half-hips or breaks above the ridge (UX-003).
       inputWarnings(project, result),

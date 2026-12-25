@@ -1,6 +1,5 @@
-//! The result of a roof calculation, shared by every way Tectora
-//! calculates a roof (DACAD's core, the departures, the sweep): the
-//! roof's faces and lines ([`RoofGeometry`]), the line kinds, why a
+//! The result of a roof calculation, shared by the calculation
+//! and everything that reads it: the roof's faces and lines ([`RoofGeometry`]), the line kinds, why a
 //! calculation gives no roof ([`CalcError`]) and the quantities.
 
 use serde::Serialize;
@@ -145,7 +144,7 @@ pub struct RoofGeometry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<CalcError>,
     /// What looks wrong with the calculated roof ([`crate::check`]): the
-    /// roof is still DACAD's result, but its quantities need a look.
+    /// roof is kept, but its quantities need a look.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<crate::check::RoofWarning>,
     /// The other parts (indices into `project.parts`) this roof is joined

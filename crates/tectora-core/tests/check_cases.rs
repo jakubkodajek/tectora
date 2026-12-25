@@ -1,10 +1,8 @@
-//! The plausibility checks (`tectora_core::check`) on roofs DACAD itself
-//! calculates wrongly and on sound roofs.
+//! The plausibility checks (`tectora_core::check`) on jobs whose
+//! roof DACAD calculates wrongly and on sound roofs.
 //!
-//! The faulty roofs in `tests/fixtures/check` were found by the property
-//! tests and the census (`tests/invariants.rs`) and run in the DACAD core
-//! emulator: DACAD's own result is byte-identical to the engine's, so the
-//! engine keeps it and only warns (docs/core-verification.md, findings 1-3).
+//! The jobs in `tests/fixtures/check` are roofs DACAD gets wrong
+//! (docs/core-verification.md, "What DACAD's own results showed").
 
 mod support;
 use tectora_core::calc::generate_project;

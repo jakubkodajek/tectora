@@ -62,7 +62,7 @@ describe("grouping and order", () => {
     item("calc_notice", "calc", "ok", { detail: "half_hip_above_ridge" }),
     item("outline_on_drawing", "drawing", "cannot_check", { reason: "drawing_not_read_here" }),
     reading("warning", { target: { reading: 2 } }),
-    item("calc_warning", "calc", "warning", { detail: "merged_walls", target: { part: 0, walls: [3, 4] }, actual: 0 }),
+    item("calc_warning", "calc", "warning", { detail: "merged_materials", target: { part: 0, walls: [3, 4] }, actual: 0 }),
     item("notes_empty", "process", "warning"),
     reading("warning", { target: { reading: 3 } }),
   ];
@@ -72,7 +72,7 @@ describe("grouping and order", () => {
   });
 
   it("leaves out a group with no items", () => {
-    const only = [item("calc_warning", "calc", "warning", { detail: "merged_walls", target: { part: 0, walls: [0, 1] } })];
+    const only = [item("calc_warning", "calc", "warning", { detail: "merged_materials", target: { part: 0, walls: [0, 1] } })];
     expect(checkGroups(answer(only)).map((g: any) => g.group)).toEqual(["calc"]);
   });
 
@@ -143,8 +143,8 @@ describe("texts and numbers", () => {
   });
 
   it("reuses the Results tab's warning text for a calculation warning", () => {
-    const s = itemText(item("calc_warning", "calc", "warning", { detail: "merged_walls", target: { part: 0, walls: [3, 4] }, actual: 0 }));
-    expect(s).toBe(t("res.warn.merged_walls", { a: 4, b: 5 }));
+    const s = itemText(item("calc_warning", "calc", "warning", { detail: "merged_materials", target: { part: 0, walls: [3, 4] }, actual: 0 }));
+    expect(s).toBe(t("res.warn.merged_materials", { a: 4, b: 5 }));
   });
 
   it("says why an item cannot be checked", () => {
@@ -344,11 +344,8 @@ describe("a calculation warning's row says what the Results tab says (ERR-002)",
     outside_outline: { kind: "outside_outline", value: 0.31 },
     overlapping_faces: { kind: "overlapping_faces", value: 1.25 },
     area_mismatch: { kind: "area_mismatch", value: 0.034 },
-    merged_walls: { kind: "merged_walls", value: 0, edges: [1, 2] },
     plane_over_wall: { kind: "plane_over_wall", value: 2.1, edges: [0, 2] },
     merged_planes: { kind: "merged_planes", value: 0.02, edges: [0, 2] },
-    wing_joined: { kind: "wing_joined", value: 0, edges: [0, 1] },
-    gables_lowered: { kind: "gables_lowered", value: 2.52, edges: [0, 1, 3] },
     dormer_not_calculated: { kind: "dormer_not_calculated", value: 0, dormer: 1 },
     covered: { kind: "covered", value: 0 },
     cut_exceeds_face: { kind: "cut_exceeds_face", value: 3.5, edges: [0] },
@@ -356,7 +353,6 @@ describe("a calculation warning's row says what the Results tab says (ERR-002)",
     window_off_roof: { kind: "window_off_roof", value: 0, item: 1 },
     chimney_off_roof: { kind: "chimney_off_roof", value: 0, item: 3 },
     opening_off_roof: { kind: "opening_off_roof", value: 0, item: 0 },
-    not_calculated_by_core: { kind: "not_calculated_by_core", value: 0 },
     doubled_line: { kind: "doubled_line", value: 0.82 },
     far_from_origin: { kind: "far_from_origin", value: 30010 },
     no_roof_area: { kind: "no_roof_area", value: 0, towers: [0, 2] },
@@ -372,7 +368,6 @@ describe("a calculation warning's row says what the Results tab says (ERR-002)",
     tower_base_below_roof: { kind: "tower_base_below_roof", value: 1.2, towers: [0, 2] },
     tower_eave_below_roof: { kind: "tower_eave_below_roof", value: 1.2, towers: [1] },
     line_length_negative: { kind: "line_length_negative", value: -0.006, code: "F" },
-    retries_skipped: { kind: "retries_skipped", value: 0 },
     break_on_gable: { kind: "break_on_gable", value: 0, edges: [1, 3] },
     no_eave_wall: { kind: "no_eave_wall", value: 0 },
     manual_face_too_few_corners: { kind: "manual_face_too_few_corners", value: 2, face: 1 },
@@ -385,7 +380,7 @@ describe("a calculation warning's row says what the Results tab says (ERR-002)",
     dormer_without_roof: { kind: "dormer_without_roof", value: 2, dormer: 1 },
     dormer_end_above_roof: { kind: "dormer_end_above_roof", value: 3, dormer: 0 },
   };
-  const notices = new Set(["plane_over_wall", "merged_planes", "wing_joined", "gables_lowered", "far_from_origin", "manual_face_over_roof", "overhang_left_out", "walls_near_line"]);
+  const notices = new Set(["plane_over_wall", "merged_planes", "far_from_origin", "manual_face_over_roof", "overhang_left_out", "walls_near_line"]);
   /** The item the core makes of `w` (`roofcheck/calc.rs` `warning_item`). */
   const asItem = (w: RoofWarning): Item => {
     const object =

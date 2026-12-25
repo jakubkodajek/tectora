@@ -25,8 +25,7 @@ pub struct ParallelPlanes {
 pub(super) const PARALLEL_COS: f64 = 4e-7;
 /// Pitches closer than this count as equal, degrees.
 pub(crate) const SAME_PITCH: f64 = 1e-3;
-/// Wall lines closer than this are in line (the calculation joins those
-/// walls instead, see [`WarningKind::MergedWalls`]), m.
+/// Wall lines closer than this are in line, m.
 pub(super) const IN_LINE: f64 = 0.01;
 
 /// Every pair of walls of `part` (counter-clockwise, as the calculation
@@ -300,7 +299,7 @@ pub(super) fn askew_front_overlap(part: &RoofPart, found: &FacePlans<'_>) -> f64
 /// walls in line, with equal eave height, overhang and cladding, of
 /// different materials, where the roof has faces of one of them only (the
 /// calculation joined them; DACAD's collinear merge compares eave height,
-/// overhang and the clad flag, not the material, `dcore::s1::merge`).
+/// overhang and the clad flag, not the material).
 /// Such a plane is normally split per wall (`material_split.rs`); this is
 /// the fallback where that split could not be made exactly.
 pub fn merged_materials(part: &RoofPart, geo: &RoofGeometry) -> Vec<RoofWarning> {
@@ -341,7 +340,7 @@ pub fn merged_materials(part: &RoofPart, geo: &RoofGeometry) -> Vec<RoofWarning>
 /// Whether walls `j` and `k` of `part` (neighbours) are roofed as one
 /// plane by the core's merge of walls in line: both eaves, on one line,
 /// with the same eave height, overhang and cladding (pitch and material
-/// are not compared, dcore s1).
+/// are not compared).
 pub(crate) fn one_plane(part: &RoofPart, j: usize, k: usize) -> bool {
     let (Some(a), Some(b)) = (part.edges.get(j), part.edges.get(k)) else {
         return false;

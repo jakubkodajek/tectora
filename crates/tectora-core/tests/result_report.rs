@@ -128,13 +128,6 @@ fn a_dormer_off_the_roof_is_left_out_and_reported() {
         .collect();
     assert_eq!(off.len(), 1, "{:?}", geos[0].warnings);
     assert_eq!(off[0].dormer, Some(1));
-    assert!(
-        geos[0]
-            .warnings
-            .iter()
-            .all(|w| w.kind != WarningKind::NotCalculatedByCore),
-        "the roof stays on the core path"
-    );
     // The dormer on the roof is still cut in.
     assert!(geos[0].faces.iter().any(|f| f.edge == usize::MAX));
 

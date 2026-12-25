@@ -53,18 +53,17 @@ describe("warningText", () => {
   const kinds: RoofWarning[] = [
     { kind: "cut_exceeds_face", value: 27.34, edges: [0] },
     { kind: "dormer_off_roof", value: 0, dormer: 1 },
-    { kind: "not_calculated_by_core", value: 0 },
     { kind: "window_off_roof", value: 0, item: 0 },
     { kind: "chimney_off_roof", value: 0, item: 2 },
     { kind: "opening_off_roof", value: 0, item: 1 },
   ];
   it("names the window, chimney or opening left out, numbered from 1", () => {
     i18n.locale = "en";
-    expect(warningText(kinds[3])).toContain("Roof window 1 ");
-    expect(warningText(kinds[4])).toContain("Chimney 3 ");
-    expect(warningText(kinds[5])).toContain("Opening 2 ");
+    expect(warningText(kinds[2])).toContain("Roof window 1 ");
+    expect(warningText(kinds[3])).toContain("Chimney 3 ");
+    expect(warningText(kinds[4])).toContain("Opening 2 ");
     i18n.locale = "cs";
-    expect(warningText(kinds[3])).toContain("Střešní okno 1 ");
+    expect(warningText(kinds[2])).toContain("Střešní okno 1 ");
   });
   it("names a window larger than its face, whose roof area is right (GEO-005)", () => {
     const own: RoofWarning = { kind: "cut_exceeds_face", value: 27.34, edges: [0], item: 1 };
@@ -83,45 +82,26 @@ describe("warningText", () => {
     expect(warningText(own)).toContain("Dachfenster 2 ");
     i18n.locale = "cs";
   });
-  it("says what Tectora did where the standard calculation stops: cm, m and walls from 1 (TEST-007)", () => {
+  it("says how far planes lie apart: cm, m and walls from 1 (TEST-007)", () => {
     const merged: RoofWarning = { kind: "merged_planes", value: 0.0225, edges: [0, 2] };
     const over: RoofWarning = { kind: "plane_over_wall", value: 2.0977, edges: [0, 2] };
-    const wing: RoofWarning = { kind: "wing_joined", value: 0, edges: [0, 1, 7] };
     i18n.locale = "cs";
     expect(warningText(merged)).toContain("stěn 1 a 3");
     expect(warningText(merged)).toContain("2,25 cm");
     expect(warningText(over)).toContain("stěny 1");
     expect(warningText(over)).toContain("stěny 3");
     expect(warningText(over)).toContain("2,10 m");
-    expect(warningText(wing)).toContain("1, 2, 8");
     i18n.locale = "en";
     expect(warningText(merged)).toContain("walls 1 and 3");
     expect(warningText(merged)).toContain("2.25 cm");
-    expect(warningText(wing)).toContain("walls 1, 2, 8");
     for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
       i18n.locale = locale;
-      for (const w of [merged, over, wing, { kind: "not_calculated_by_core", value: 0 } as RoofWarning]) {
+      for (const w of [merged, over]) {
         const text = warningText(w);
         expect(text, `${locale} ${w.kind}`).not.toContain("{");
         expect(text, `${locale} ${w.kind}`).not.toMatch(/dacad|res\.warn/i);
         expect(text.length, `${locale} ${w.kind}`).toBeGreaterThan(30);
       }
-    }
-  });
-
-  it("names the lowered gables from 1 and the eave they were calculated at (Vacková garage, 2026-11-29)", () => {
-    const g: RoofWarning = { kind: "gables_lowered", value: 2.52, edges: [0, 1, 3] };
-    i18n.locale = "cs";
-    expect(warningText(g)).toContain("1, 2, 4");
-    expect(warningText(g)).toContain("2,52 m");
-    i18n.locale = "en";
-    expect(warningText(g)).toContain("walls 1, 2, 4");
-    expect(warningText(g)).toContain("2.52 m");
-    for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
-      i18n.locale = locale;
-      const text = warningText(g);
-      expect(text, locale).not.toContain("{");
-      expect(text, locale).not.toMatch(/dacad|res\.warn/i);
     }
   });
 
@@ -305,11 +285,8 @@ describe("warningText for every kind", () => {
     outside_outline: { kind: "outside_outline", value: 0.31 },
     overlapping_faces: { kind: "overlapping_faces", value: 1.25 },
     area_mismatch: { kind: "area_mismatch", value: 0.034 },
-    merged_walls: { kind: "merged_walls", value: 0, edges: [1, 2] },
     plane_over_wall: { kind: "plane_over_wall", value: 2.1, edges: [0, 2] },
     merged_planes: { kind: "merged_planes", value: 0.02, edges: [0, 2] },
-    wing_joined: { kind: "wing_joined", value: 0, edges: [0, 1] },
-    gables_lowered: { kind: "gables_lowered", value: 2.52, edges: [0, 1, 3] },
     dormer_not_calculated: { kind: "dormer_not_calculated", value: 0, dormer: 1 },
     covered: { kind: "covered", value: 0 },
     cut_exceeds_face: { kind: "cut_exceeds_face", value: 3.5, edges: [0] },
@@ -317,7 +294,6 @@ describe("warningText for every kind", () => {
     window_off_roof: { kind: "window_off_roof", value: 0, item: 0 },
     chimney_off_roof: { kind: "chimney_off_roof", value: 0, item: 0 },
     opening_off_roof: { kind: "opening_off_roof", value: 0, item: 0 },
-    not_calculated_by_core: { kind: "not_calculated_by_core", value: 0 },
     doubled_line: { kind: "doubled_line", value: 0.82 },
     far_from_origin: { kind: "far_from_origin", value: 30010 },
     no_roof_area: { kind: "no_roof_area", value: 0 },
@@ -333,7 +309,6 @@ describe("warningText for every kind", () => {
     tower_base_below_roof: { kind: "tower_base_below_roof", value: 1.2, towers: [0] },
     tower_eave_below_roof: { kind: "tower_eave_below_roof", value: 1.2, towers: [0] },
     line_length_negative: { kind: "line_length_negative", value: -0.006, code: "F" },
-    retries_skipped: { kind: "retries_skipped", value: 0 },
     break_on_gable: { kind: "break_on_gable", value: 0, edges: [1, 3] },
     no_eave_wall: { kind: "no_eave_wall", value: 0 },
     manual_face_too_few_corners: { kind: "manual_face_too_few_corners", value: 2, face: 1 },
@@ -346,8 +321,8 @@ describe("warningText for every kind", () => {
     dormer_without_roof: { kind: "dormer_without_roof", value: 2, dormer: 1 },
     dormer_end_above_roof: { kind: "dormer_end_above_roof", value: 3, dormer: 0 },
   };
-  it("gives a filled-in sentence for all 43 kinds in all four languages (TEST-003)", () => {
-    expect(Object.keys(every)).toHaveLength(43);
+  it("gives a filled-in sentence for all 38 kinds in all four languages (TEST-003)", () => {
+    expect(Object.keys(every)).toHaveLength(38);
     for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
       i18n.locale = locale;
       for (const w of Object.values(every)) {
@@ -405,7 +380,6 @@ describe("warningText for every kind", () => {
     expect(warningText(every.outside_outline)).toContain("0.31");
     expect(warningText(every.overlapping_faces)).toContain("1.25");
     expect(warningText(every.area_mismatch)).toContain("3.4");
-    expect(warningText(every.merged_walls)).toMatch(/2\b[\s\S]*3\b/);
     expect(warningText(every.merged_materials)).toMatch(/1\b[\s\S]*2\b/);
     expect(warningText(every.gable_in_line)).toMatch(/4\b[\s\S]*5\b/);
     i18n.locale = "cs";
@@ -517,7 +491,7 @@ describe("an object placed on no roof face (audit 2026-11-23 UX-1401)", () => {
     expect(hasRoofWarning(warned([], [{ kind: "overlapping_faces", value: 1 }]))).toBe(true);
     // The area is known to be too small (MODEL-024).
     expect(hasRoofWarning(warned([{ kind: "layer_left_out", value: 1, edges: [7] }]))).toBe(true);
-    for (const kind of ["plane_over_wall", "merged_planes", "wing_joined", "gables_lowered", "far_from_origin", "overhang_left_out", "walls_near_line"] as const) {
+    for (const kind of ["plane_over_wall", "merged_planes", "far_from_origin", "overhang_left_out", "walls_near_line"] as const) {
       expect(hasRoofWarning(warned([{ kind, value: 1 }])), kind).toBe(false);
     }
     expect(hasRoofWarning(warned([]))).toBe(false);

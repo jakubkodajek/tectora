@@ -715,8 +715,8 @@ fn line_details_filter_count_and_name_buildings_without_a_roof() {
         .call_tool("line_details", &json!({ "id": id, "part": 1 }))
         .unwrap_err();
     assert!(e.contains("not calculated"), "{e}");
-    // No roof at all: the call fails and says why. No core gives the four
-    // gables one; the port stops on a non-convex chimney too.
+    // No roof at all: the call fails and says why. The core gives the four
+    // gables none.
     let mut none = gables.clone();
     none.parts.remove(0);
     none.chimneys.clear();

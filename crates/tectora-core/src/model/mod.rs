@@ -318,9 +318,7 @@ pub fn without_proto(map: &mut serde_json::Map<String, serde_json::Value>) {
 }
 
 /// Runs `f` and turns a panic into an error, so one bad design cannot take
-/// down the app or the MCP server. The geometry kernel is a port of DACAD's
-/// core and still has `expect`s on cases DACAD itself aborts on.
-///
+/// down the app or the MCP server. ///
 /// The stop of a bounded calculation ([`crate::work`]) is passed on to the
 /// [`crate::work::bounded`] that set the limit, so an inner guard never
 /// turns it into an empty roof; outside one it is [`crate::work::TOO_COMPLEX`].
