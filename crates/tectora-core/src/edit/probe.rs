@@ -21,10 +21,11 @@ fn inside(poly: &[[f64; 3]], p: Point2) -> bool {
     c
 }
 
-/// Whether plan point `p` lies on the face `poly`. Two faces of a roof that meet on a line are computed apart in double precision,
-/// so their sides there can stand a last bit from each other and a point
-/// on the line (a dormer's ridge) in neither: by it a point within
-/// [`SEAM`] of a face's outline lies on the face too.
+/// Whether plan point `p` lies on the face `poly`, its outline included: a
+/// point within [`SEAM`] of a side is on it. Two faces of a roof that meet
+/// on a line are computed apart in double precision, so their sides there
+/// can stand a last bit from each other, and a point on the line (a
+/// dormer's ridge) would else lie in neither.
 fn over(poly: &[[f64; 3]], p: Point2) -> bool {
     if poly.len() < 3 {
         return false;
@@ -364,6 +365,38 @@ mod tests {
         assert_eq!(roof_height_at(&geos, Point2::new(-1.0, -1.0)), None);
         assert_eq!(roof_height_at(&geos, Point2::new(13.0, 4.0)), None);
         assert_eq!(roof_height_at(&[], Point2::new(6.0, 4.0)), None);
+    }
+
+    /// A flat roof lies level at its highest eave over the walls pushed out
+    /// by their overhangs, 11 x 9 m here: its outline is on it, on every
+    /// side alike, and nothing a millimetre outside is.
+    #[test]
+    fn every_side_of_a_flat_roof_is_on_the_roof() {
+        let mut p = hip_house();
+        p.flat_roof = true;
+        let corners = [(0.0, 0.0), (10.0, 0.0), (10.0, 8.0), (0.0, 8.0)];
+        for (e, (x, y)) in p.parts[0].edges.iter_mut().zip(corners) {
+            e.start = Point2::new(x, y);
+            e.overhang = 0.5;
+            e.eave_height = 3.0;
+        }
+        p.parts[0].edges[1].eave_height = 3.25;
+        let geos = generate_project(&p);
+        let at = |x: f64, y: f64| roof_height_at(&geos, Point2::new(x, y));
+        let (x0, x1, y0, y1) = (-0.5, 10.5, -0.5, 8.5);
+        for x in [x0, 0.0, 5.0, 10.0, x1] {
+            for y in [y0, 0.0, 4.0, 8.0, y1] {
+                assert_eq!(at(x, y), Some(3.25), "({x}, {y})");
+            }
+        }
+        for (x, y) in [
+            (5.0, y0 - 0.001),
+            (x1 + 0.001, 4.0),
+            (5.0, y1 + 0.001),
+            (x0 - 0.001, 4.0),
+        ] {
+            assert_eq!(at(x, y), None, "({x}, {y})");
+        }
     }
 
     #[test]
