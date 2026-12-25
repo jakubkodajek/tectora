@@ -1,7 +1,7 @@
 //! The objects of a job that lie on top of each other, said beside the
 //! calculated roof ([`WarningKind::ObjectsOverlap`]). No edit makes such a
 //! pair (`INP-005`, `crate::edit::overlap`); a job saved with one is
-//! calculated as it is, each object deducted, and gets this warning.
+//! calculated as it is and gets this warning.
 
 use super::objects::nearest_part;
 use super::same_place::{Places, behind_front, dormer_of, on_roof, wide};

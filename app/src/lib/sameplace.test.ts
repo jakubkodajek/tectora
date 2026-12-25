@@ -65,6 +65,15 @@ describe("a refusal for two objects in one place", () => {
     }
   });
 
+  it("says that a window is deducted whole and chimneys on each other once, in every language", () => {
+    const once = { cs: "jen jednou", sk: "len raz", en: "cut out once", de: "nur einmal" };
+    for (const { id: l } of LOCALES) {
+      i18n.locale = l;
+      const named = [{ kind: "chimney", index: 0 }, { kind: "chimney", index: 1 }] as { kind: "chimney"; index: number }[];
+      for (const objects of [undefined, named]) expect(warningText({ kind: "objects_overlap", value: 1, objects })).toContain(once[l]);
+    }
+  });
+
   it("says off the roof and in a shaft as briefly", () => {
     expect(offRoofShort({ kind: "chimney", index: 0, off_area: 0.2 })).toBe("Mimo střechu");
     expect(offRoofShort({ kind: "chimney", index: 0, off_area: 0.2, tower: 1 })).toBe("Tady už je věž 2");

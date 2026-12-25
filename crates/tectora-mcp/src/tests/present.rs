@@ -202,6 +202,18 @@ fn a_dormer_without_roof_is_told_by_its_dormer() {
     );
 }
 
+/// MODEL-019: of objects in one place a roof window is taken off whole, a
+/// chimney and an opening once, and the warning says so.
+#[test]
+fn objects_on_each_other_are_told_with_what_is_deducted() {
+    use tectora_core::check::{RoofWarning, WarningKind};
+    let v = crate::present::warning(&RoofWarning::new(WarningKind::ObjectsOverlap, 1.0));
+    let text = v["message"].as_str().unwrap();
+    for said in ["a roof window is still deducted whole", "are cut out once"] {
+        assert!(text.contains(said), "{text}");
+    }
+}
+
 /// MODEL-020 (review own-core-43 CODE-001): under the own core a dormer
 /// whose top stands above its building's roof is told by its dormer, as
 /// built; without a dormer named (the standard calculation) the text says

@@ -141,7 +141,8 @@ the rounding of their corners to millimetres (2 mm).
 
 The calculation refuses nothing for it: a stored job with an overlap is
 calculated by either engine as any other, each object deducted by the engine's
-own rule, with the warning `objects_overlap` on the building nearest to the
+own rule (`MODEL-019`: a window whole, chimneys and openings that overlap
+once), with the warning `objects_overlap` on the building nearest to the
 pair (`check::overlapping_objects`; a flat roof has no such warning). It counts
 the pairs and names the first two objects as the refusal does. Warning and
 refusal use one definition (`check::same_place`); beyond it the warning keeps

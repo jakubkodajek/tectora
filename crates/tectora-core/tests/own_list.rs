@@ -9,6 +9,7 @@ use tectora_core::examples::{StandardRoof, standard_roof};
 use tectora_core::export::{ListOptions, dacad_list};
 use tectora_core::geom::Point2;
 use tectora_core::model::{Chimney, Dormer, RoofWindow};
+use tectora_core::tower::Tower;
 
 mod support;
 use support::edge;
@@ -104,6 +105,45 @@ fn windows_within_a_chimney_or_an_opening_are_listed_as_by_the_port() {
         assert!((got - area).abs() <= 1e-6, "{what}: {got}, want {area}");
         listed_as_by_the_port(what, &p);
     }
+}
+
+/// Chimneys and openings that overlap are cut out once (MODEL-019), as they
+/// are built: two of 1 m² half in each other take 1.5 m² of the plan of 80 m²,
+/// the same one twice takes 1 m². The port cuts each out, 2 m². So the
+/// price-sheet list of such a stored job is not the port's (GEO-009).
+#[test]
+fn chimneys_and_openings_that_overlap_are_cut_out_once() {
+    let cos = 35f64.to_radians().cos();
+    let mut chimneys = p3a(vec![]);
+    chimneys.chimneys = vec![square(4.0, 1.0, 1.0), square(4.5, 1.0, 1.0)];
+    let mut both_kinds = p3a(vec![]);
+    both_kinds.chimneys = vec![square(4.0, 1.0, 1.0)];
+    both_kinds.roof_openings = vec![square(4.5, 1.0, 1.0)];
+    let mut twice = p3a(vec![]);
+    twice.chimneys = vec![square(4.0, 1.0, 1.0); 2];
+    for (what, p, cut) in [
+        ("two chimneys", chimneys, 1.5),
+        ("a chimney and an opening", both_kinds, 1.5),
+        ("one chimney twice", twice, 1.0),
+    ] {
+        let by_the_port: f64 = (generate_project_with(&p, Engine::Port).iter())
+            .flat_map(|g| &g.faces)
+            .map(|f| f.area)
+            .sum();
+        assert!((by_the_port - 78.0 / cos).abs() < 1e-3, "{what}");
+        let got = roof_area(&p);
+        assert!((got - (80.0 - cut) / cos).abs() < 1e-6, "{what}: {got}");
+        let options = ListOptions::new("w", "10.11.2026 09:47");
+        let list = |engine| with_engine(engine, || dacad_list(&p, &options));
+        assert_ne!(list(Engine::Own), list(Engine::Port), "{what}");
+    }
+    // A tower's shaft is cut out as a chimney is.
+    let mut shaft = p3a(vec![]);
+    shaft.chimneys = vec![square(4.0, 1.0, 1.0)];
+    let at = Point2::new(5.0, 1.5);
+    shaft.towers = vec![Tower::pyramid(at, 1.0, 12.0, 2.0)];
+    let got = roof_area(&shaft);
+    assert!((got - 78.5 / cos).abs() < 1e-6, "a shaft: {got}");
 }
 
 /// A window that runs under a dormer is deducted as if the dormer were not

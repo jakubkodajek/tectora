@@ -232,6 +232,14 @@ job is byte for byte the port's (DACAD's run P3a: 0.78 m² for the chimney,
 0.92 m² for the window, the roof 95.96 m² in the list and in the results;
 what is built is 96.05 m²).
 
+Chimneys that overlap, or a chimney and an opening, are cut out once by the own
+core, as they are built (`MODEL-019`); the port takes each off by itself. So the
+list of such a stored job, which carries the warning `objects_overlap`, is not
+the port's: on a 10 x 8 m hip roof at 35 degrees two chimneys of 1 m² at (4, 1)
+and (4.5, 1), or a chimney and an opening there, leave `78.5/cos 35` = 95.831 m²,
+by the port `78/cos 35` = 95.220 m²; the same chimney entered twice leaves
+`79/cos 35` = 96.441 m², by the port 95.220 m².
+
 A window on a dormer's own roof is booked on the dormer's face, the port books
 it on the face of the house under it. The totals are the same, the rows of the
 list are not: on a 12 x 8 m gable house at 35 degrees (overhang 0.5 m) with a
@@ -257,6 +265,7 @@ off the roof beyond the face it lies on (`GEO-005`, decided 2026-12-14).
 - Oracle: `crates/tectora-core/tests/own_list.rs::a_window_partly_in_a_chimney_is_listed_as_by_the_port`
 - Oracle: `crates/tectora-core/tests/own_list.rs::windows_within_a_chimney_or_an_opening_are_listed_as_by_the_port`
 - Oracle: `crates/tectora-core/tests/own_list.rs::a_window_partly_under_a_dormer_is_listed_as_by_the_port`
+- Oracle: `crates/tectora-core/tests/own_list.rs::chimneys_and_openings_that_overlap_are_cut_out_once`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::breakdown_adds_up_for_every_case`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::displayed_steps_recompute`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::every_case_adds_up_by_the_port`

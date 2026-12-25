@@ -286,7 +286,7 @@ pub(crate) fn generate_project_by(
         found.retain(|g| g.kind != w.kind || g.edges != w.edges);
         found.push(w);
     }
-    // Objects lying on top of each other: said, each still deducted.
+    // Objects lying on top of each other: said, the result unchanged.
     for (part, mut w) in crate::check::overlapping_objects(&clean, &geos) {
         for it in &mut w.objects {
             it.index = ids.of(*it);
