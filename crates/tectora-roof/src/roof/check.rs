@@ -44,8 +44,11 @@ fn over_plan(q: &[[f64; 3]], p: V2) -> bool {
     inside
 }
 
+/// The plan gradient of a face's plane and a point of the face.
+type Slope = (V2, [f64; 3]);
+
 /// The plane of a face: how it rises and the mean of its corners.
-fn slant(q: &[[f64; 3]]) -> Option<(V2, [f64; 3])> {
+fn slant(q: &[[f64; 3]]) -> Option<Slope> {
     let n = q.len();
     let g = gradient(q)?;
     let c = q.iter().fold([0.0; 3], |s, v| {
@@ -59,7 +62,7 @@ fn slant(q: &[[f64; 3]]) -> Option<(V2, [f64; 3])> {
 }
 
 /// The height of a face's plane ([`slant`]) at `p`.
-fn height((g, c): &(V2, [f64; 3]), p: V2) -> f64 {
+fn height((g, c): &Slope, p: V2) -> f64 {
     c[2] + g.x * (p.x - c[0]) + g.y * (p.y - c[1])
 }
 
@@ -330,11 +333,11 @@ pub(super) fn above_its_wall_line(groups: &[Group], roof: &Roof, passed_too: boo
             }
             edges
         };
-        let high = |s: &(V2, [f64; 3]), t: f64| !fine(height(s, just_in(t)));
+        let high = |s: &Slope, t: f64| !fine(height(s, just_in(t)));
         // The stretches along the line under a face that is above its bound at an
         // end of one. Not within `DRAWN_EPS` of the wall's ends: where a plane ends
         // that close to the corner it ends there as drawn.
-        let mut above: Vec<(&(V2, [f64; 3]), usize, f64, f64)> = Vec::new();
+        let mut above: Vec<(&Slope, usize, f64, f64)> = Vec::new();
         for (f, _, s) in &near_faces {
             let Some(s) = s.as_ref().filter(|s| high(s, first) || high(s, last)) else {
                 continue;
