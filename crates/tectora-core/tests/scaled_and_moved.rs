@@ -175,6 +175,29 @@ fn overhangs_that_pass_each_other_by_a_centimetre_close_a_recess() {
     }
 }
 
+/// An overhang of a tenth of a millimetre or less is none (MODEL-002): from
+/// 0.1 µm on it had left the roof undecided and given it to the sweep, which
+/// took the east plane out over the raised west wall: 26.996607 m². By hand
+/// (MODEL-017, an overhang whose own plane is no roof): the north and east planes,
+/// both at 30 degrees, meet in the hip from the corner of their eave lines; the
+/// east one rises to the west wall and ends on it, the north one goes on over
+/// its overhang.
+#[test]
+fn an_overhang_of_a_tenth_of_a_millimetre_is_none() {
+    let (north, west) = (0.8737338427804938, 0.8052187310833935);
+    let by_hand = (4.0 * (4.0 + north) + west * 4.0) / 30f64.to_radians().cos();
+    for o in [0.0, 2e-7, 6.821876496565757e-5, 1e-4] {
+        let walls: [Wall5; 4] = [
+            (0.0, 0.0, 90.0, 2.0, 0.0),
+            (4.0, 0.0, 30.0, 2.0, o),
+            (4.0, 4.0, 30.0, 2.0, north),
+            (0.0, 4.0, 10.0, 4.392577902634316, west),
+        ];
+        let got = per_k2(&walls, 1.0).expect("built");
+        assert!((got - by_hand).abs() < 1e-5, "{o}: {got} by hand {by_hand}");
+    }
+}
+
 /// A gable dormer turned on the west side of a hip house, whose north valley
 /// ends where its line comes to the house's hip: past it the dormer's end
 /// stands over the south side. A break of the reading 7 µm past the hip put

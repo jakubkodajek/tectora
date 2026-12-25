@@ -299,8 +299,22 @@ pub(super) fn crosses_itself(walls: &[Wall]) -> bool {
     false
 }
 
+/// The `walls` without the overhangs no longer than `BESIDE_EPS`: the last
+/// decimal of a typed length is no overhang (MODEL-002). The two sides of a line
+/// are looked at that far beside it, so a piece in front of such a wall would be
+/// too narrow to be joined to any other and the roof told undecided for it.
+fn without_hairs(walls: &[Wall]) -> Vec<Wall> {
+    let mut walls = walls.to_vec();
+    for w in walls.iter_mut().filter(|w| w.overhang > 0.0) {
+        if w.overhang <= BESIDE_EPS {
+            w.overhang = 0.0;
+        }
+    }
+    walls
+}
+
 pub(super) fn groups(walls: &[Wall]) -> Result<(Vec<Group>, Vec<usize>), RoofError> {
-    let mut walls = one_gable(walls);
+    let mut walls = one_gable(&without_hairs(walls));
     level_in_line(&mut walls);
     level_ties(&mut walls);
     grouped(&walls)

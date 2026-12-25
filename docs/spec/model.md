@@ -158,6 +158,11 @@ leave narrower than `DRAWN_EPS` is closed, in every pose (decided
 in one line, a slot from 2e-7 m to 5 mm wide was built as a recess or a
 courtyard, eaves 35.9 or 36.8 where the closed roof has 32). Gate against the roofs before: none of 54,000
 plates and 30,000 mixed roofs changed.
+An overhang of no more than `BESIDE_EPS`, the last decimal of a typed length, is
+none (decided 2026-12-25, orchestrator to confirm: the two sides of a line are
+looked at that far beside it, so a wall with an overhang of 0.0002 to 0.1 mm left
+the roof undecided (`MODEL-017`), 26.9966 m² for the 26.2300 it has by hand
+without it and the 26.2306 with 0.101 mm).
 Every roof plane starts on its wall's eave line. With one pitch and
 one eave height the roof is therefore the roof of the eave outline whatever
 the overhangs are, and its area is the outline's area over the cosine.
@@ -238,6 +243,7 @@ DACAD's core instead keeps each wall upright to its own wall top
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_courtyard_the_overhangs_close_is_roofed_round`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_courtyard_whose_roof_does_not_come_out_is_refused_by_name`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_courtyard_the_overhangs_close_is_roofed_round_by_the_own_core`
+- Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::an_overhang_of_a_tenth_of_a_millimetre_is_none`
 - Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::overhangs_that_pass_each_other_by_a_centimetre_close_a_recess`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::an_outline_whose_walls_touch_is_refused_as_input`
 
