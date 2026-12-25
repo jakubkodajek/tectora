@@ -4,6 +4,7 @@
 use std::cell::OnceCell;
 
 use super::*;
+use crate::predicates::BESIDE_EPS_X4;
 
 /// The plan gradient of a face's plane: how much it rises per metre in x
 /// and in y. `None` for a face upright in plan.
@@ -116,6 +117,59 @@ fn on_a_side(q: V2, sides: &[Side]) -> bool {
         .any(|(a, b, m)| near_box(m, q) && segment_within(q, *a, *b, SURFACE_EPS))
 }
 
+/// Where a roof is above a wall's own plane over its wall line: the wall, and
+/// from where to where along it, metres.
+#[derive(Clone, Copy)]
+pub(super) struct Breach {
+    wall: usize,
+    from: f64,
+    to: f64,
+}
+
+/// Whether some of `now` is longer than `BESIDE_EPS_X4` outside all of `known`.
+pub(super) fn breaches_more(now: &[Breach], known: &[Breach]) -> bool {
+    now.iter().any(|b| {
+        crate::work::tick(known.len());
+        let mut there: Vec<&Breach> = known.iter().filter(|k| k.wall == b.wall).collect();
+        there.sort_by(|x, y| x.from.total_cmp(&y.from));
+        let mut at = b.from;
+        for k in there {
+            if k.from - at > BESIDE_EPS_X4 {
+                break;
+            }
+            at = at.max(k.to);
+        }
+        // One shorter than that where the other roof has none counts too.
+        b.to - at > BESIDE_EPS_X4 || at == b.from && b.to > at
+    })
+}
+
+/// Where along the line through `p` in the direction `u` the side `a b` meets it:
+/// at its ends where it lies on the line, or where it runs across.
+fn meets_side(p: V2, u: V2, a: V2, b: V2) -> [Option<f64>; 2] {
+    let (h, k) = (u.cross(a - p), u.cross(b - p));
+    let (s, t) = (u.dot(a - p), u.dot(b - p));
+    if h.abs() <= SURFACE_EPS && k.abs() <= SURFACE_EPS {
+        [Some(s), Some(t)]
+    } else if (h > 0.0) != (k > 0.0) {
+        [Some(s + (t - s) * h / (h - k)), None]
+    } else {
+        [None, None]
+    }
+}
+
+/// The stretches of `from` to `to` between the places `cuts`, but for those no
+/// longer than `BESIDE_EPS_X4`: a line is asked that far beside a wall, and what is
+/// shorter there may be none on the wall line.
+fn between(from: f64, to: f64, cuts: Vec<f64>) -> Vec<(f64, f64)> {
+    let mut at: Vec<f64> = cuts.into_iter().filter(|c| *c > from && *c < to).collect();
+    at.extend([from, to]);
+    at.sort_by(f64::total_cmp);
+    (at.windows(2).map(|w| (w[0], w[1])))
+        .filter(|(a, b)| b - a > BESIDE_EPS_X4)
+        .collect()
+}
+
 /// The post-condition of a finished roof (MODEL-017): just inside an eave
 /// wall's own wall line, wherever its eave line is a side of the eave
 /// outline, no face is above that wall's own plane by more than
@@ -127,12 +181,9 @@ fn on_a_side(q: V2, sides: &[Side]) -> bool {
 /// wall closed in front or taken without its overhang: for those another
 /// plane is meant to be there. A wall without a face of its own is asked
 /// like any other: a passed wall's eave line is no side of the outline.
-/// Returns where it fails: each wall and sample along it.
-pub(super) fn above_its_wall_line(
-    groups: &[Group],
-    roof: &Roof,
-    passed_too: bool,
-) -> Vec<(usize, usize)> {
+/// Every face is asked as far as it lies along the line, its highest point there
+/// at an end of that stretch. Returns where it fails.
+pub(super) fn above_its_wall_line(groups: &[Group], roof: &Roof, passed_too: bool) -> Vec<Breach> {
     let m = groups.len();
     // The face label of a group: walls in one plane carry one label, that
     // of the first of them, whichever wall is drawn first.
@@ -150,7 +201,7 @@ pub(super) fn above_its_wall_line(
             })
         })
         .collect();
-    // The box of the samples of a wall from `p` to `q`, a micrometre
+    // The box of the line beside a wall from `p` to `q`, a micrometre
     // wider for their rounding; everywhere where a number is not finite.
     let run = |p: V2, q: V2| {
         let e = 1e-6;
@@ -195,6 +246,7 @@ pub(super) fn above_its_wall_line(
             && p.u.left().dot(q.a - p.a).abs() <= both + POINT_EPS
     };
     let boxes: Vec<[f64; 4]> = roof.faces.iter().map(sample_box).collect();
+    let corners = roof.faces.iter().map(|f| f.polygon.len()).sum();
     let mut fails = Vec::new();
     for (g, w) in groups.iter().enumerate() {
         let len = (w.b - w.a).len();
@@ -221,6 +273,7 @@ pub(super) fn above_its_wall_line(
             .filter(|k| k.slope > 0.0)
             .map(|k| 1.0 / k.slope)
             .collect();
+        crate::work::tick(corners);
         let taken = roof.faces.iter().any(|f| {
             f.wall != label(w)
                 && gradient(&f.polygon).is_some_and(|d| {
@@ -235,14 +288,15 @@ pub(super) fn above_its_wall_line(
         }
         // A wall that the overhang of a higher eave passes is asked all
         // along its line (MODEL-017).
-        crate::work::tick(m);
+        crate::work::tick(m + roof.faces.len());
         let passed = passed_too && !passers(groups, g).is_empty();
-        let k = 64;
-        let at = |j: usize| w.a + w.u * (DRAWN_EPS + (len - 2.0 * DRAWN_EPS) * j as f64 / k as f64);
-        // Only the sides and faces whose boxes the samples' box meets
-        // can be asked of the samples: off them a sample is off the box.
-        let back = run(at(0) - n * w.overhang, at(k) - n * w.overhang);
-        let beside = run(at(0) + n * BESIDE_EPS, at(k) + n * BESIDE_EPS);
+        let (first, last) = (DRAWN_EPS, len - DRAWN_EPS);
+        let on = |t: f64| w.a + w.u * t;
+        // Only the sides and faces whose boxes the line's box meets can be asked.
+        let foot = |t: f64| on(t) - n * w.overhang;
+        let just_in = |t: f64| on(t) + n * BESIDE_EPS;
+        let back = run(foot(first), foot(last));
+        let beside = run(just_in(first), just_in(last));
         let near_faces: Vec<_> = (0..roof.faces.len())
             .filter(|&i| meets(&boxes[i], &beside))
             .map(|i| (&roof.faces[i], &boxes[i], slant(&roof.faces[i].polygon)))
@@ -258,7 +312,7 @@ pub(super) fn above_its_wall_line(
                 .copied()
                 .collect()
         };
-        // The sides of those faces the samples can lie on.
+        // The sides of those faces the line can lie on.
         let edges: OnceCell<Vec<Side>> = OnceCell::new();
         let find_edges = || {
             let mut edges = Vec::new();
@@ -276,53 +330,248 @@ pub(super) fn above_its_wall_line(
             }
             edges
         };
-        for j in 0..=k {
-            crate::work::tick(roof.faces.len());
-            // Not within `DRAWN_EPS` of its ends: where a plane ends that
-            // close to the corner it ends there as drawn.
-            let t = DRAWN_EPS + (len - 2.0 * DRAWN_EPS) * j as f64 / k as f64;
-            let on = w.a + w.u * t;
-            let p = on + n * BESIDE_EPS;
-            // Only a face over the point and too high there fails: without
-            // one nothing more is asked of the point.
-            let high = near_faces.iter().any(|(f, m, s)| {
-                near_box(m, p)
-                    && s.as_ref().is_some_and(|s| !fine(height(s, p)))
-                    && over_plan(&f.polygon, p)
-            });
-            if !high {
-                continue;
-            }
-            if ends_on_a_gable(groups, roof, g, [on - n * w.overhang, p]) {
-                continue;
-            }
-            if !passed && !on_a_side(on - n * w.overhang, near_sides.get_or_init(find_sides)) {
-                continue;
-            }
-            // A point on the edge of a face in plan is no sample: which side
-            // it falls on is rounding.
-            if on_a_side(p, edges.get_or_init(find_edges)) {
-                continue;
-            }
-            let mut over = near_faces
-                .iter()
-                .filter(|(f, m, _)| near_box(m, p) && over_plan(&f.polygon, p))
-                .filter_map(|(f, _, s)| s.as_ref().map(|s| (height(s, p), f.wall)));
-            // Where two faces lie over the point, one is an overhang over a
-            // lower roof: that is roof twice, and this bound is not asked.
-            let (Some((z, of)), None) = (over.next(), over.next()) else {
+        let high = |s: &(V2, [f64; 3]), t: f64| !fine(height(s, just_in(t)));
+        // The stretches along the line under a face that is above its bound at an
+        // end of one. Not within `DRAWN_EPS` of the wall's ends: where a plane ends
+        // that close to the corner it ends there as drawn.
+        let mut above: Vec<(&(V2, [f64; 3]), usize, f64, f64)> = Vec::new();
+        for (f, _, s) in &near_faces {
+            let Some(s) = s.as_ref().filter(|s| high(s, first) || high(s, last)) else {
                 continue;
             };
-            if fine(z) {
-                continue;
+            let q = &f.polygon;
+            crate::work::tick(q.len());
+            let cuts = (0..q.len())
+                .flat_map(|i| {
+                    let (a, b) = (q[i], q[(i + 1) % q.len()]);
+                    let (a, b) = (V2::new(a[0], a[1]), V2::new(b[0], b[1]));
+                    meets_side(just_in(0.0), w.u, a, b)
+                })
+                .flatten()
+                .collect();
+            above.extend(
+                between(first, last, cuts)
+                    .into_iter()
+                    .filter(|&(from, to)| high(s, from) || high(s, to))
+                    .filter(|&(from, to)| over_plan(q, just_in((from + to) * 0.5)))
+                    .map(|(from, to)| (s, f.wall, from, to)),
+            );
+        }
+        for (s, of, from, to) in above {
+            // What is asked of the point changes along the stretch where the eave
+            // line begins or ends to be a side of the outline, where a gable's eave
+            // line or the wall's own face on the way to it ends, at the ends of the
+            // strips and at the edge of any other face.
+            let edges = edges.get_or_init(find_edges);
+            let eaves = near_sides.get_or_init(find_sides);
+            crate::work::tick(edges.len() + eaves.len() + m);
+            let mut cuts: Vec<f64> = (eaves.iter())
+                .flat_map(|(a, b, _)| meets_side(foot(0.0), w.u, *a, *b))
+                .chain((edges.iter()).flat_map(|(a, b, _)| meets_side(just_in(0.0), w.u, *a, *b)))
+                .flatten()
+                .collect();
+            cuts.extend(gable_cuts(groups, roof, g));
+            for o in (0..m).filter(|&o| label(&groups[o]) == of) {
+                cuts.extend(strip_cuts(groups, o, just_in(0.0), w.u));
+                cuts.extend(upright_cuts(groups, roof, (g, o)));
             }
-            if (0..m).any(|o| label(&groups[o]) == of && strip(o, p)) {
-                continue;
+            for (from, to) in between(from, to, cuts) {
+                let (h0, h1) = (high(s, from), high(s, to));
+                if !(h0 || h1) {
+                    continue;
+                }
+                let t = (from + to) * 0.5;
+                let p = just_in(t);
+                // Where two faces lie over the point, one is an overhang over a
+                // lower roof: that is roof twice, and this bound is not asked.
+                crate::work::tick(near_faces.len());
+                let over = near_faces
+                    .iter()
+                    .filter(|(f, m, _)| near_box(m, p) && over_plan(&f.polygon, p));
+                if over.count() != 1 {
+                    continue;
+                }
+                if ends_on_a_gable(groups, roof, g, [foot(t), p]) {
+                    continue;
+                }
+                if !passed && !on_a_side(foot(t), eaves) {
+                    continue;
+                }
+                // Along the edge of a face which side the line falls on is rounding.
+                if on_a_side(p, edges) {
+                    continue;
+                }
+                if (0..m).any(|o| {
+                    label(&groups[o]) == of
+                        && (strip(o, p) || ends_on_an_upright(groups, roof, (g, o), t))
+                }) {
+                    continue;
+                }
+                // The part of it that is above the bound.
+                let (z0, z1) = (height(s, just_in(from)), height(s, just_in(to)));
+                let limit = from + (to - from) * ((own + DRAWN_EPS + SURFACE_EPS - z0) / (z1 - z0));
+                fails.push(Breach {
+                    wall: g,
+                    from: if h0 { from } else { limit },
+                    to: if h1 { to } else { limit },
+                });
             }
-            fails.push((g, j));
         }
     }
     fails
+}
+
+/// Where along the line through `p` in the direction `u` the strip of the wall `o`
+/// begins or ends, as [`above_its_wall_line`] has it.
+fn strip_cuts(groups: &[Group], o: usize, p: V2, u: V2) -> Vec<f64> {
+    let (m, w) = (groups.len(), &groups[o]);
+    let (before, after) = (&groups[(o + m - 1) % m], &groups[(o + 1) % m]);
+    let len = (w.b - w.a).len();
+    let at = |way: V2, ends: [f64; 2]| {
+        let (from, per) = (way.dot(p - w.a), way.dot(u));
+        ends.into_iter()
+            .filter(move |_| per.abs() > PARALLEL_EPS)
+            .map(move |e| (e - from) / per)
+    };
+    at(
+        w.u,
+        [
+            -before.overhang - POINT_EPS,
+            len + after.overhang + POINT_EPS,
+        ],
+    )
+    .chain(at(
+        w.u.left() * -1.0,
+        [-2.0 * BESIDE_EPS, w.overhang + POINT_EPS],
+    ))
+    .collect()
+}
+
+/// Where along the wall `g` the answer of [`ends_on_a_gable`] can change: where the
+/// eave line of a gable beside it crosses its eave line or the line it is asked on,
+/// and where the edge of its own face crosses the middle of the way between.
+fn gable_cuts(groups: &[Group], roof: &Roof, g: usize) -> Vec<f64> {
+    let (m, w) = (groups.len(), &groups[g]);
+    let own = roof.lead.get(w.lead).copied().unwrap_or(w.lead);
+    let n = w.u.left();
+    let mut out = Vec::new();
+    for gable in [&groups[(g + m - 1) % m], &groups[(g + 1) % m]] {
+        if gable.point || !gable.profile.knots().is_empty() {
+            continue;
+        }
+        let past = |p: V2| gable.u.left().dot(p - gable.a) + gable.overhang;
+        let (eave, on) = (w.a - n * w.overhang, w.a + n * BESIDE_EPS);
+        let per = gable.u.left().dot(w.u);
+        let (from, to) = (past(eave), past(on));
+        if per.abs() > PARALLEL_EPS {
+            out.extend([-from / per, -to / per]);
+        }
+        let apart = from - to;
+        if apart.abs() <= POINT_EPS {
+            continue;
+        }
+        // The point asked, `t` along the wall: a line too.
+        let asked = |t: f64| {
+            let from = from + per * t;
+            eave + w.u * t + (on - eave) * (from / apart / 2.0)
+        };
+        let (p, q) = (asked(0.0), asked(1.0));
+        let step = (q - p).len();
+        let Some(u) = (q - p).unit() else { continue };
+        for f in roof.faces.iter().filter(|f| f.wall == own) {
+            let k = f.polygon.len();
+            crate::work::tick(k);
+            for i in 0..k {
+                let (a, b) = (f.polygon[i], f.polygon[(i + 1) % k]);
+                let (a, b) = (V2::new(a[0], a[1]), V2::new(b[0], b[1]));
+                out.extend(
+                    meets_side(p, u, a, b)
+                        .into_iter()
+                        .flatten()
+                        .map(|s| s / step),
+                );
+            }
+        }
+    }
+    out
+}
+
+/// The wall line of the wall `o` across the strip of the wall `g`, where the two are
+/// not parallel: where the way from `t` along the eave line of `g` straight in to
+/// its wall line crosses it, and how that point moves per metre of `t`.
+fn crossing(groups: &[Group], (g, o): (usize, usize), t: f64) -> Option<(V2, V2)> {
+    let (w, x) = (&groups[g], &groups[o]);
+    let (n, into) = (w.u.left(), x.u.left());
+    if x.point || !x.eave_wall || x.overhang <= POINT_EPS || n.dot(into) <= PARALLEL_EPS {
+        return None;
+    }
+    let on = w.a + w.u * t;
+    let deep = into.dot(x.a - on) / into.dot(n);
+    let moves = w.u - n * (into.dot(w.u) / into.dot(n));
+    let there = deep < -POINT_EPS && deep > -w.overhang + POINT_EPS;
+    there.then_some((on + n * deep, moves))
+}
+
+/// Whether the plane of the wall `g` ends, on its way in from `t` along its eave line
+/// to its wall line, on the upright face of the wall `o`: below its eave that wall
+/// stands on its wall line, from an inside corner on past its end (`MODEL-017`), and
+/// its own plane is what lies behind that line.
+fn ends_on_an_upright(
+    groups: &[Group],
+    roof: &Roof,
+    walls @ (g, o): (usize, usize),
+    t: f64,
+) -> bool {
+    let Some((at, _)) = crossing(groups, walls, t) else {
+        return false;
+    };
+    let label = |k: usize| {
+        let lead = groups[k].lead;
+        roof.lead.get(lead).copied().unwrap_or(lead)
+    };
+    let beside = groups[o].u.left() * BESIDE_EPS_X4;
+    let face_of = |wall: usize, p: V2| {
+        crate::work::tick(roof.faces.len());
+        (roof.faces.iter()).any(|f| f.wall == wall && over_plan(&f.polygon, p))
+    };
+    face_of(label(g), at - beside) && face_of(label(o), at + beside)
+}
+
+/// Where along the wall `g` the answer of [`ends_on_an_upright`] can change: where
+/// the wall line of `o` crosses the eave line or the wall line of `g`, and where an
+/// edge of a face of either ends beside it.
+fn upright_cuts(groups: &[Group], roof: &Roof, (g, o): (usize, usize)) -> Vec<f64> {
+    let (w, x) = (&groups[g], &groups[o]);
+    let (n, into) = (w.u.left(), x.u.left());
+    let per = into.dot(w.u);
+    if per.abs() <= PARALLEL_EPS {
+        return Vec::new();
+    }
+    let ends = [0.0, w.overhang].map(|out| into.dot(x.a - w.a + n * out) / per);
+    let mut cuts = ends.to_vec();
+    let Some((at, moves)) = ((ends[0] + ends[1]) * 0.5)
+        .is_finite()
+        .then(|| (ends[0] + ends[1]) * 0.5)
+        .and_then(|t| crossing(groups, (g, o), t).map(|(at, v)| (at - v * t, v)))
+    else {
+        return cuts;
+    };
+    let (step, Some(u)) = (moves.len(), moves.unit()) else {
+        return cuts;
+    };
+    for beside in [into * BESIDE_EPS_X4, into * -BESIDE_EPS_X4] {
+        for f in &roof.faces {
+            let k = f.polygon.len();
+            crate::work::tick(k);
+            for i in 0..k {
+                let (a, b) = (f.polygon[i], f.polygon[(i + 1) % k]);
+                let (a, b) = (V2::new(a[0], a[1]), V2::new(b[0], b[1]));
+                let met = meets_side(at + beside, u, a, b);
+                cuts.extend(met.into_iter().flatten().map(|s| s / step));
+            }
+        }
+    }
+    cuts
 }
 
 /// Whether the plane of the wall `g` ends on the upright face of a gable

@@ -1006,3 +1006,117 @@ fn a_face_that_ends_in_front_of_a_gable_leaves_a_step_in_both_hands() {
     assert_area(&walls, 1.0, by_hand);
     assert_area(&mirrored(&walls), 1.0, by_hand);
 }
+
+/// No roof is higher than a wall's own plane over its wall line, but by
+/// `DRAWN_EPS`, wherever along the wall it is (MODEL-017). Beside a corner of 150
+/// and of 139 degrees the neighbour's eave line comes far across the wall's
+/// strip, and the wall's own eave line starts 39.5 and 360 mm along it. There the
+/// plane of the wall on its other side is 14.8 and 23.7 mm above the wall's own,
+/// which has no face, and comes down to it within 30 mm. Until 2026-12-25 the
+/// bound was looked at in 65 points, 31 and 43 mm apart, and both were built,
+/// 25.6941 and 20.9791 m².
+///
+/// By hand: `at`, where the two eave lines meet, along the wall; the difference of
+/// the two planes there, looked at 0.1 mm inside the line with 1 µm to spare.
+#[test]
+fn a_roof_above_a_walls_own_plane_is_refused_wherever_along_the_wall() {
+    let first: [Wall5; 5] = [
+        (
+            1.075103848635901,
+            2.8007412794916053,
+            59.219065936283826,
+            2.636494851276086,
+            0.0,
+        ),
+        (
+            -2.9630650217854133,
+            -0.4693033951206922,
+            35.62450175424726,
+            3.766079268037401,
+            0.7322744958535707,
+        ),
+        (
+            -2.598076211353316,
+            -1.5000000000000004,
+            10.843271561682384,
+            4.053192032125356,
+            0.868381470634686,
+        ),
+        (
+            -1.0751038486359021,
+            -2.800741279491605,
+            50.17172902117657,
+            2.7850280039116937,
+            0.3789976842521403,
+        ),
+        (
+            -0.520944533000791,
+            -2.954423259036624,
+            64.6400313129899,
+            2.0,
+            0.0,
+        ),
+    ];
+    let second: [Wall5; 4] = [
+        (
+            -2.264128740668316,
+            1.9681770869715218,
+            67.14440801580247,
+            3.2647574984805074,
+            0.5354277557972799,
+        ),
+        (
+            -2.923110194355705,
+            0.6748531630315956,
+            15.511896846872059,
+            4.335766901046769,
+            1.0224138655602983,
+        ),
+        (
+            -2.2641287406683164,
+            -1.9681770869715212,
+            38.71239056383808,
+            2.707877785926814,
+            0.07666043206073368,
+        ),
+        (
+            2.598076211353315,
+            -1.5000000000000013,
+            10.0,
+            4.852540816426748,
+            0.0,
+        ),
+    ];
+    for (walls, i, above, scale) in [
+        (&first[..], 2, 0.014809, 0.3316),
+        (&second[..], 1, 0.023669, 0.2120),
+    ] {
+        let (a, b) = (walls[i], walls[i + 1]);
+        let len = (b.0 - a.0).hypot(b.1 - a.1);
+        let (x, y) = ((b.0 - a.0) / len, (b.1 - a.1) / len);
+        // A point `along` the wall, `out` of its line.
+        let point = |along: f64, out: f64| (a.0 + x * along + y * out, a.1 + y * along - x * out);
+        // How far inside the eave line of the wall before.
+        let past = |along: f64| inside(walls, i - 1, point(along, a.4)) + walls[i - 1].4;
+        let at = past(0.0) / (past(0.0) - past(1.0));
+        let over = |inwards: f64| {
+            let p = point(at, -inwards);
+            plane(walls, i + 1, p) - plane(walls, i, p)
+        };
+        assert!((over(0.0) - above).abs() < 1e-6, "{}", over(0.0));
+        let more = over(1.0) - over(0.0);
+        let from = (0.005 + 1e-6 - 1.00001e-4 * more) / over(0.0);
+        assert!((from - scale).abs() < 1e-4, "{from}");
+        // Up to there the planes of the others over all of the eave outline.
+        let others: Vec<usize> = (0..walls.len()).filter(|&k| k != i).collect();
+        let by_hand = lowest(walls, &others, &eave_outline(walls));
+        for k in [from * 0.5, from * 0.9999] {
+            assert_area(walls, k, by_hand);
+        }
+        for k in [from * 1.0001, 0.5, 1.0, 2.0, 3.0] {
+            let geos = generate_project(&scaled(walls, k));
+            let why = geos[0].error.clone().expect("refused").message;
+            assert!(why.contains("above a wall's own plane"), "{k}: {why}");
+        }
+    }
+}

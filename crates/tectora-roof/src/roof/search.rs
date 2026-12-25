@@ -268,12 +268,9 @@ fn roof_from_groups(mut groups: Vec<Group>, lead: &[usize]) -> Result<Roof, Roof
             let known = above_its_wall_line(&only(&[]), &none, true);
             let comes_out = |g: &[Group]| {
                 comes_out_as(g, false).and_then(|r| {
-                    match above_its_wall_line(g, &r, true)
-                        .iter()
-                        .all(|w| known.contains(w))
-                    {
-                        true => Ok(r),
-                        false => Err(RoofError::NotCovered(Refusal::Above)),
+                    match breaches_more(&above_its_wall_line(g, &r, true), &known) {
+                        false => Ok(r),
+                        true => Err(RoofError::NotCovered(Refusal::Above)),
                     }
                 })
             };
