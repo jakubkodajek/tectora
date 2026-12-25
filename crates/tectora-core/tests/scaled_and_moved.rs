@@ -675,6 +675,79 @@ fn a_dormer_valley_ends_on_the_hip_wherever_the_job_lies() {
     }
 }
 
+/// The point where three planes `z = a x + b y + c` meet.
+fn meet([p, q, r]: [[f64; 3]; 3]) -> [f64; 3] {
+    let ((a, b, c), (d, e, f)) = (
+        (p[0] - q[0], p[1] - q[1], q[2] - p[2]),
+        (p[0] - r[0], p[1] - r[1], r[2] - p[2]),
+    );
+    let (x, y) = (
+        (c * e - b * f) / (a * e - b * d),
+        (a * f - c * d) / (a * e - b * d),
+    );
+    [x, y, p[0] * x + p[1] * y + p[2]]
+}
+
+/// A dormer turned on the east side of a hip house, whose south valley ends on the
+/// house's hip and goes on as the free end of its side. Its line lies in the plane
+/// of a face beside it, which "crosses" it wherever rounding says, once 0.51 µm
+/// off the hip; the valley ended there and was 0.6 µm longer in the job moved by
+/// a nanometre (OPEN-011, third; MODEL-012, MODEL-020).
+///
+/// By hand, the valleys run from the hip of the house (its east and south planes)
+/// along the dormer's south side and its front plane to its north side, on the
+/// east one.
+#[test]
+fn a_dormer_valley_is_cut_where_the_roof_under_it_changes_and_nowhere_else() {
+    const P: f64 = 48.273984055783956;
+    const Q: f64 = 59.2022257512409;
+    const Z: f64 = 6.697015841429671;
+    const CHEEKS: [f64; 2] = [2.570468858903939, 5.712061512493732];
+    const EAST: f64 = 8.932778247848116;
+    const NORTH: f64 = 8.870540948462775;
+    let (f, g) = ((5.63, 5.019), (4.825, 3.767));
+    let tan = |deg: f64| deg.to_radians().tan();
+    // The plane that rises at `pitch` to the left of `way` through `at`, `Z` up there.
+    let rises = |at: (f64, f64), way: f64, pitch: f64| {
+        let (a, b) = (-way.sin() * tan(pitch), way.cos() * tan(pitch));
+        [a, b, Z - a * at.0 - b * at.1]
+    };
+    let (sides, front) = (
+        [rises(f, CHEEKS[0], Q), rises(g, CHEEKS[1], Q)],
+        rises(f, (g.1 - f.1).atan2(g.0 - f.0), 15.0),
+    );
+    let (east, south) = ([-tan(P), 0.0, 3.0 + EAST * tan(P)], [0.0, tan(P), 3.0]);
+    let ends = [
+        meet([sides[1], east, south]),
+        meet([sides[1], front, east]),
+        meet([sides[0], front, east]),
+    ];
+    let long = |a: [f64; 3], b: [f64; 3]| (a[0] - b[0]).hypot(a[1] - b[1]).hypot(a[2] - b[2]);
+    let by_hand = long(ends[0], ends[1]) + long(ends[1], ends[2]);
+    assert!((by_hand - 1.653186972).abs() < 1e-9, "{by_hand}");
+    for dx in [0.0, 1.0, 1e-9, 3e-9, 1e-6] {
+        let corners = [(0.0, 0.0), (EAST, 0.0), (EAST, NORTH), (0.0, NORTH)];
+        let mut p = scaled(&corners.map(|(x, y)| (x + dx, y, P, 3.0, 0.0)), 1.0);
+        let wall = |(x, y): (f64, f64), pitch, dir| edge((x + dx, y, pitch, Z, 0.0), dir);
+        p.dormers.push(Dormer {
+            edges: vec![
+                wall(f, Q, Some(CHEEKS[0])),
+                wall(f, 15.0, None),
+                wall(g, Q, Some(CHEEKS[1])),
+            ],
+            end: Point2::new(g.0 + dx, g.1),
+            host_wall: None,
+        });
+        let geos = generate_project(&p);
+        assert!(geos.iter().all(|g| g.error.is_none()));
+        let got = total(&geos, "K");
+        assert!(
+            (got - by_hand).abs() < 1e-7,
+            "moved by {dx}: valley {got:.9}, by hand {by_hand:.9}"
+        );
+    }
+}
+
 /// The four smallest roofs the scaling property failed on with the seeds 1, 2, 4
 /// and 6 that step where a drawn width passes `DRAWN_EPS` (MODEL-012, Open), by
 /// hand from the drawing. That they step there is all this pins: which of the

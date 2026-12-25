@@ -544,11 +544,19 @@ fn breaks_of(e: &EndLine<'_, '_>, reach_of: &[[f64; 4]]) -> (Vec<f64>, Vec<bool>
 /// plane under it and whether it lies above it.
 fn stretches(e: &EndLine<'_, '_>, nf: &NearFaces<'_>, breaks: &[f64]) -> Vec<Stretch> {
     let at = |u: f64| e.at(u);
+    // Between two breaks over one plane nothing changes: a line that lies in the
+    // plane of a face beside it "passes through" that one wherever rounding says.
+    let mut over: Vec<(f64, f64, Option<[f64; 3]>)> = Vec::new();
+    for w in breaks.windows(2) {
+        let pl = plane_under(e, nf, w[0], w[1]);
+        match over.last_mut() {
+            Some(last) if last.2 == pl => last.1 = w[1],
+            _ => over.push((w[0], w[1], pl)),
+        }
+    }
     // Stretches: (from, to, plane under, raised).
     let mut cut: Vec<(f64, f64, Option<[f64; 3]>, bool)> = Vec::new();
-    for w in breaks.windows(2) {
-        let (u0, u1) = (w[0], w[1]);
-        let pl = plane_under(e, nf, u0, u1);
+    for (u0, u1, pl) in over {
         let h = |u: f64| pl.map_or(f64::NEG_INFINITY, |pl| at(u)[2] - roof_at(e, pl, u)[2]);
         let (h0, h1) = (h(u0), h(u1));
         if h0.is_finite() && h1.is_finite() && (h0 > SNAP_EPS) != (h1 > SNAP_EPS) {
