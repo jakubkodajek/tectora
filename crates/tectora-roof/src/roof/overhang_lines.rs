@@ -316,7 +316,10 @@ pub(super) fn along(parts: &[Part], l: &Line, layer: usize) -> Vec<(f64, f64)> {
                     let m = p.plan.len();
                     let (mut l, mut r) = (false, false);
                     // Of a sliver the point lies on the side it is nearest to, not
-                    // on the other one 0.4 µm beyond it as well (MODEL-012).
+                    // on the other one 0.4 µm beyond it as well (MODEL-012). No
+                    // tolerance here: within any, a sliver thinner than it has the
+                    // point on both sides again. A tie is two sides on one line; run
+                    // they the same way, either says the same.
                     let mut nearest = f64::INFINITY;
                     for i in 0..m {
                         let (a, b) = (p.plan[i], p.plan[(i + 1) % m]);

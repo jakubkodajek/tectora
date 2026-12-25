@@ -540,6 +540,23 @@ fn breaks_of(e: &EndLine<'_, '_>, reach_of: &[[f64; 4]]) -> (Vec<f64>, Vec<bool>
     (breaks, near)
 }
 
+/// Whether the planes `a` and `b`, or none, are one under `e` from `u0` to `u1`: one
+/// gradient, and one height at both ends (MODEL-011, MODEL-013). Two that only meet
+/// in the line, as on a hip under it, are not.
+fn one_plane_along(
+    e: &EndLine<'_, '_>,
+    (a, b): (Option<[f64; 3]>, Option<[f64; 3]>),
+    u0: f64,
+    u1: f64,
+) -> bool {
+    use crate::predicates::{PARALLEL_EPS, SURFACE_EPS};
+    let (Some(a), Some(b)) = (a, b) else {
+        return a.is_none() && b.is_none();
+    };
+    let as_high = |u: f64| (roof_at(e, a, u)[2] - roof_at(e, b, u)[2]).abs() <= SURFACE_EPS;
+    (a[0] - b[0]).hypot(a[1] - b[1]) <= PARALLEL_EPS && as_high(u0) && as_high(u1)
+}
+
 /// The stretches of the end line `e` between its `breaks`, each with the
 /// plane under it and whether it lies above it.
 fn stretches(e: &EndLine<'_, '_>, nf: &NearFaces<'_>, breaks: &[f64]) -> Vec<Stretch> {
@@ -550,7 +567,7 @@ fn stretches(e: &EndLine<'_, '_>, nf: &NearFaces<'_>, breaks: &[f64]) -> Vec<Str
     for w in breaks.windows(2) {
         let pl = plane_under(e, nf, w[0], w[1]);
         match over.last_mut() {
-            Some(last) if last.2 == pl => last.1 = w[1],
+            Some(last) if one_plane_along(e, (last.2, pl), last.0, w[1]) => last.1 = w[1],
             _ => over.push((w[0], w[1], pl)),
         }
     }
