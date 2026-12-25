@@ -254,5 +254,6 @@ by_the_own_core!(
     a_dormer_beside_its_building_is_told_as_a_width,
     a_dormer_end_above_the_roof_is_told_by_its_dormer,
     a_dormer_without_roof_is_told_by_its_dormer,
+    objects_on_each_other_are_told_with_what_is_deducted,
     a_dormer_above_the_roof_is_told_by_its_dormer_under_the_own_core,
 );
