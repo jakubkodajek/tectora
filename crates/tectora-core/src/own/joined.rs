@@ -1,15 +1,18 @@
 //! Every building of a project with its dormers, chimneys and windows,
 //! joined into one roof.
 
+use std::collections::BTreeMap;
+
 // A difference counts as within a tolerance where it is no more than
 // the tolerance and `SURFACE_EPS` (MODEL-018): typed to the
 // tolerance, every pose answers alike.
 use tectora_roof::predicates::{DRAWN_EPS, SURFACE_EPS};
 use tectora_roof::{
-    Block, BlockKind, Building, FaceCut, Joined, Joiner, LineKind as K, NearLevel, Piece, Roof,
-    RoofError, V2, Wall, plan_box,
+    Block, BlockKind, Building, FaceCut, FromAbove, Joined, Joiner, LineKind as K, NearLevel,
+    Piece, Roof, RoofError, V2, Wall, WindowPlan, plan_box,
 };
 
+use crate::check::same_place::on_plans;
 use crate::check::{self, RoofWarning, WarningKind};
 use crate::geom::Point2;
 use crate::model::{Project, RoofPart};
@@ -37,7 +40,7 @@ use tectora_roof::dormer_ends::{
 };
 
 /// The roof and its plan every face of a building has, by part and face.
-type Shares = std::collections::BTreeMap<(usize, usize), (f64, f64)>;
+type Shares = BTreeMap<(usize, usize), (f64, f64)>;
 
 // A face of a dormer that is narrower than drawn between its end on
 // the host and its other sides is not built (MODEL-018), and no line
@@ -1035,8 +1038,7 @@ fn face_outlines(
     // it is in `outlines`.
     let mut placed: Vec<(Place, (usize, usize), usize, RoofFace)> = Vec::new();
     for (source, dormer_faces) in [(bare, false), (with_dormers, true)] {
-        let mut by_face: std::collections::BTreeMap<(usize, usize), Vec<&tectora_roof::Piece>> =
-            std::collections::BTreeMap::new();
+        let mut by_face: BTreeMap<(usize, usize), Vec<&tectora_roof::Piece>> = BTreeMap::new();
         for p in &source.pieces {
             if (p.part >= parts.len()) == dormer_faces {
                 by_face.entry((p.part, p.face)).or_default().push(p);
@@ -1554,62 +1556,134 @@ fn dormers_above_roof(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) {
     }
 }
 
+/// What of the window `plan` of `size` m² lies on which pieces of the roof
+/// seen `above`, where it is a dormer's: it lies wholly on its roof, by the
+/// rule that makes it the dormer's for an edit (INP-005), or its corner does
+/// and no face of the building holds it whole, `house` being what the face
+/// under its corner holds of it. The face it is booked on comes first. `None`
+/// where it is the building's (`buildings` of them).
+fn on_a_dormer(
+    above: &FromAbove<'_>,
+    roof: &Joined,
+    plan: &WindowPlan,
+    (size, house): (f64, f64),
+    buildings: usize,
+) -> Option<Vec<(usize, f64)>> {
+    let mut under = above.under_window(plan);
+    let face = |i: usize| (roof.pieces[i].part, roof.pieces[i].face);
+    // What each dormer holds of the window, by its faces.
+    let mut of_dormer: BTreeMap<usize, BTreeMap<usize, f64>> = BTreeMap::new();
+    for &(i, a) in &under {
+        let (part, k) = face(i);
+        if part >= buildings {
+            *of_dormer.entry(part).or_default().entry(k).or_default() += a;
+        }
+    }
+    let points = |c: Vec<V2>| -> Vec<Point2> { c.iter().map(|q| Point2::new(q.x, q.y)).collect() };
+    let drawn = points(plan.corners());
+    // Where no circle `DRAWN_EPS` across fits beside the holder, no more than
+    // a strip that wide round the window is off it.
+    let round: f64 = (0..4).map(|i| drawn[i].distance(drawn[(i + 1) % 4])).sum();
+    let all_but_a_strip = |held: f64| plan.in_plan(size - held) <= DRAWN_EPS * round;
+    let wholly_on = |d: usize| {
+        crate::work::tick(roof.pieces.len());
+        let its = (roof.pieces.iter().filter(|p| p.part == d))
+            .map(|p| p.polygon.iter().map(|q| Point2::new(q[0], q[1])).collect());
+        on_plans(&drawn, its.collect())
+    };
+    let wholly = (of_dormer.iter())
+        .filter(|(_, faces)| all_but_a_strip(faces.values().sum()))
+        .map(|(&d, _)| d)
+        .find(|&d| wholly_on(d));
+    let corner = above.at_corner(plan, &under);
+    let part = wholly.or_else(|| {
+        let at = corner
+            .map(|(k, _)| k)
+            .filter(|k| of_dormer.contains_key(k))?;
+        (!all_but_a_strip(house)).then_some(at)
+    })?;
+    let most = || {
+        let faces = of_dormer.get(&part)?;
+        let (k, _) = faces.iter().max_by(|a, b| a.1.total_cmp(b.1))?;
+        Some((part, *k))
+    };
+    let booked = corner.filter(|(k, _)| *k == part).or_else(most);
+    under.sort_by_key(|(i, _)| Some(face(*i)) != booked);
+    Some(under)
+}
+
 // A roof window has one place in plan, laid along the eave of the house's
-// face under it (MODEL-019, INP-005). With its corner on a dormer it takes
-// its share off every face that lies there; otherwise off its face of the
-// house what of it lies on that face as it is without the dormers, chimneys
-// and openings, whatever of them takes the roof there too (GEO-009).
+// face under it (MODEL-019, INP-005). One of the house takes off its face what
+// of it lies on that face as it is without the dormers, chimneys and
+// openings, whatever of them takes the roof there too (GEO-009); one on a
+// dormer takes its share off every face it is seen over.
 fn windows(s: &Scene<'_>, j: &Joins<'_>, outlines: &Outlines, out: &mut [RoofGeometry]) {
     let (parts, dormer_hosts) = (&s.project.parts, &s.dormers.hosts);
     let home = |part: usize| {
         part.checked_sub(parts.len())
             .map_or(part, |d| dormer_hosts[d].part)
     };
+    let any = !s.project.windows.is_empty() && !s.project.dormers.is_empty();
+    let above = any.then(|| j.with_dormers.from_above());
     for w in &s.project.windows {
         let laid = |roof: &Joined| roof.window_plan(w.x, w.y, w.width, w.height);
-        let Some(plan) = laid(j.bare).or_else(|| laid(j.with_dormers)) else {
-            continue;
+        let (plan, on_house) = match laid(j.bare) {
+            Some((plan, cut)) => (plan, Some(cut)),
+            None => match above.as_ref().and_then(|_| laid(j.with_dormers)) {
+                Some((plan, _)) => (plan, None),
+                None => continue,
+            },
         };
-        let part_of = |roof: &Joined, pieces: &[(usize, f64)]| {
-            pieces.first().map(|&(i, _)| roof.pieces[i].part)
+        let held = on_house.as_ref().map_or(0.0, |cut| cut.area);
+        let on_dormer = above.as_ref().and_then(|a| {
+            let areas = (w.width * w.height, held);
+            on_a_dormer(a, j.with_dormers, &plan, areas, parts.len())
+        });
+        let dormers = on_dormer.is_some();
+        let (roof, pieces) = match (on_dormer, on_house) {
+            (Some(pieces), _) => (j.with_dormers, pieces),
+            (None, Some(cut)) => (j.bare, cut.pieces),
+            (None, None) => continue,
         };
-        let on_dormer = (j.with_dormers.under_window(&plan))
-            .filter(|p| part_of(j.with_dormers, p).is_some_and(|k| k >= parts.len()));
-        let on_house = || Some(j.bare.window(w.x, w.y, w.width, w.height)?.pieces);
-        let (roof, pieces) = match on_dormer {
-            Some(pieces) => (j.with_dormers, pieces),
-            None => (j.bare, on_house().unwrap_or_default()),
-        };
-        let Some(host) = part_of(roof, &pieces).map(home) else {
-            continue;
-        };
-        // The pieces may lie in several faces of one plane.
-        let taken: Vec<(usize, f64)> = (pieces.iter())
-            .filter(|&&(piece, _)| home(roof.pieces[piece].part) == host)
-            .filter_map(|&(piece, area)| Some((outlines.face_of(&roof.pieces[piece])?, area)))
-            .collect();
-        let Some(&(first, _)) = taken.first() else {
+        let Some(host) = pieces.first().map(|&(i, _)| home(roof.pieces[i].part)) else {
             continue;
         };
         let geo = &mut out[host];
-        for &(face, area) in &taken {
-            geo.faces[face].area -= area;
-            geo.faces[face].deducted += area;
+        // The pieces may lie in several faces of one plane.
+        let (mut first, mut area, mut counted) = (None, 0.0, 0.0);
+        for (piece, share) in pieces {
+            let piece = &roof.pieces[piece];
+            let Some(face) = outlines.face_of(piece).filter(|_| home(piece.part) == host) else {
+                continue;
+            };
+            let booked = *first.get_or_insert(face);
+            geo.faces[face].area -= share;
+            geo.faces[face].deducted += share;
+            area += share;
+            if face == booked {
+                counted += share;
+            }
         }
-        let area = taken.iter().map(|(_, area)| area).sum();
+        let Some(first) = first else {
+            continue;
+        };
+        // A dormer's face has a slope of its own, the window is laid on the
+        // house's.
+        let plan_area = if dormers {
+            plan.in_plan(area)
+        } else {
+            area * geo.faces[first].pitch_deg.to_radians().cos().max(0.0)
+        };
         geo.openings.push(Opening {
             kind: OpeningKind::Window,
             area,
-            plan_area: plan.in_plan(area),
+            plan_area,
         });
         geo.window_cuts.push(WindowCut {
             face: first,
             width: w.width,
             height: w.height,
-            taken: (taken.iter())
-                .filter(|(face, _)| *face == first)
-                .map(|(_, area)| area)
-                .sum(),
+            taken: counted,
         });
     }
 }

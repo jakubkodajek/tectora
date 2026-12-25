@@ -239,13 +239,16 @@ fn a_roof_window_takes_what_lies_on_its_face() {
 #[test]
 fn a_window_lies_on_every_face_under_its_place() {
     let j = with(BlockKind::Chimney, &[]);
-    let place = j.window_plan(4.0, 2.5, 1.0, 1.2).unwrap();
-    let south = j.window(4.0, 2.5, 1.0, 1.2).unwrap().face;
-    let under = j.under_window(&place).unwrap();
-    assert_eq!(under.len(), 2);
-    assert_eq!(j.pieces[under[0].0].face, south, "the corner's face first");
-    close("south", under[0].1, 0.5 * R2);
-    close("north", under[1].1, 1.2 - 0.5 * R2);
+    let (place, south) = j.window_plan(4.0, 2.5, 1.0, 1.2).unwrap();
+    let above = j.from_above();
+    let under = above.under_window(&place);
+    let corner = above.at_corner(&place, &under);
+    assert_eq!(corner, Some((south.part, south.face)), "the corner's face");
+    let (on_south, on_north): (Vec<_>, Vec<_>) =
+        (under.iter()).partition(|(i, _)| j.pieces[*i].face == south.face);
+    let sum = |of: &[&(usize, f64)]| of.iter().map(|(_, a)| a).sum::<f64>();
+    close("south", sum(&on_south), 0.5 * R2);
+    close("north", sum(&on_north), 1.2 - 0.5 * R2);
     close("plan", place.in_plan(1.2), 0.6 * R2);
 }
 

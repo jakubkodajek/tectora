@@ -4081,9 +4081,19 @@ A window has one place in plan, whatever lies there: the rectangle laid as
 above on the face of the building under its corner, which the editor draws, the
 plan sheet prints and `INP-005` judges. On a dormer it is that same rectangle,
 not one turned to the eave of the dormer's face (that one's only where the
-building has no roof under the corner). A window with its corner on a dormer's
-roof is taken off every face that lies under it, each losing its share of the
-`width x height` by its share of the rectangle: on a 12 x 8 m gable house at 40
+building has no roof under the corner). A window is the dormer's where it lies
+wholly on the dormer's roof, the overhang included, by the rule and the function
+that make it so for an edit (`INP-005`); on the overhang before the front wall it
+is the dormer's too, and the house below loses nothing to it. Any other is the
+house's and is deducted from the face under its corner as above, whatever dormer
+it reaches over. Only where that face does not hold it whole and the
+roof seen at its corner is a dormer's is it, too, taken off all that lies under
+it. There every point is one roof's, the one seen from above, and each face loses
+its share of the `width x height` by its share of the rectangle, so nothing is
+taken off twice and never more than the window: between two shed dormers with
+overhangs on a house of 20 degrees one of 0.78 x 1.0 m that begins under the one,
+ends under the other and reaches over the house's ridge takes 0.2, 0.28 and 0.3
+m² off the two and the house, 0.78 in all. On a 12 x 8 m gable house at 40
 degrees with a gable dormer of 45 degrees from (4, 1) to (6, 1), a window of
 0.3 x 0.4 m at (4.3, 1.05) takes its 0.12 m² off the dormer's west slope, and
 one at (4.8, 1.3) takes 0.08 m² off the west slope and 0.04 m² off the east. What
@@ -4147,6 +4157,8 @@ to C38).
 - Oracle: `crates/tectora-core/tests/own_list.rs::a_window_over_a_dormers_ridge_is_taken_off_both_slopes`
 - Oracle: `crates/tectora-core/tests/own_list.rs::a_window_beside_a_dormer_is_deducted_from_the_house`
 - Oracle: `crates/tectora-core/tests/same_place.rs::an_accepted_window_is_deducted_as_it_is_drawn`
+- Oracle: `crates/tectora-core/tests/own_list.rs::a_window_on_a_dormers_overhang_is_the_dormers`
+- Oracle: `crates/tectora-core/tests/own_list.rs::a_window_between_two_dormers_is_deducted_once`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_window_inside_a_chimney_is_deducted_whole`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_window_partly_in_a_chimney_or_an_opening_is_deducted_whole`
 - Oracle: `crates/tectora-roof/tests/objects.rs::every_block_tells_what_it_took`

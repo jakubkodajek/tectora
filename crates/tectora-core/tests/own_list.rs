@@ -315,3 +315,112 @@ fn a_window_beside_a_dormer_is_deducted_from_the_house() {
     let by = |engine| with_engine(engine, || dacad_list(&p, &options));
     assert_eq!(by(Engine::Own), by(Engine::Port));
 }
+
+/// A 12 x 8 m gable house of `house` degrees, eaves at 3 m, and on it a dormer
+/// from (4, 1) `width` wide, its slopes at `pitch`, its eave at `eave`, all
+/// its overhangs `over`; and the windows `(x, y, width, height)`.
+fn dormer_job(
+    house: f64,
+    (kind, width, pitch, eave, over): (DormerKind, f64, f64, f64, f64),
+    windows: &[(f64, f64, f64, f64)],
+) -> Project {
+    let mut p = Project::new("w");
+    let walls = standard_roof(StandardRoof::Gable, 12.0, 8.0, house, 3.0, 0.0);
+    p.parts.push(walls);
+    let mut d = default_params(kind, Point2::new(4.0, 1.0), 0.0, eave);
+    d.width = width;
+    d.pitch_deg = pitch;
+    d.front_pitch_deg = pitch;
+    d.overhang = over;
+    d.side_overhang = over;
+    p.dormers.push(build_dormer(&d));
+    p.windows = (windows.iter())
+        .map(|&(x, y, w, h)| window(x, y, w, h))
+        .collect();
+    p
+}
+
+/// MODEL-019: the overhang of a dormer is its roof. A window of 0.4 x 0.5 m
+/// from (4.3, 0.55), on the overhang of 0.5 m before the front wall at `y = 1`
+/// (its plan ends at `0.55 + 0.5·cos 40 = 0.933`), is taken off the dormer's
+/// west slope, and the house below it loses nothing to it.
+#[test]
+fn a_window_on_a_dormers_overhang_is_the_dormers() {
+    let dormer = (DormerKind::Gable, 2.0, 45.0, 4.0, 0.5);
+    let p = dormer_job(40.0, dormer, &[(4.3, 0.55, 0.4, 0.5)]);
+    assert_eq!(check_object_write(None, &p), Ok(()));
+    let geo = &generate_project_with(&p, Engine::Own)[0];
+    let cut = &geo.window_cuts[0];
+    let face = &geo.faces[cut.face];
+    assert_eq!(face.edge, usize::MAX);
+    assert!((face.deducted - 0.2).abs() < 1e-9, "{face:?}");
+    assert!((cut.taken - 0.2).abs() < 1e-9, "{cut:?}");
+}
+
+/// MODEL-019: every point under a window is one roof's, the one seen from
+/// above. Two shed dormers of 10 degrees, 2 m wide, eave 4.6 m, overhangs 0.3 m, stand
+/// from (2, 1) and (4.9, 1) on a house of 20 degrees. The window of 0.78 x 1.0
+/// m from (4.1, 3.9) reaches over the house's ridge at `y = 4` and under both
+/// overhangs, which end at `x = 4.3` and begin at 4.6: 0.2 m² are off the
+/// first, 0.28 off the second and 0.3 off the house between them, 0.78 in
+/// all. The one of 0.78 x 0.6 m from (3.9, 1.3) lies partly on the first dormer,
+/// so no edit puts it there; a stored one is the house's, on whose south slope
+/// it lies whole, `0.78·0.6` = 0.468 m² there and one row of the list.
+#[test]
+fn a_window_between_two_dormers_is_deducted_once() {
+    let job = |w| {
+        let dormer = (DormerKind::Shed, 2.0, 10.0, 4.6, 0.3);
+        let mut p = dormer_job(20.0, dormer, &[w]);
+        let mut second = p.dormers[0].clone();
+        for (d, dx) in [(&mut p.dormers[0], -2.0), (&mut second, 0.9)] {
+            d.edges.iter_mut().for_each(|e| e.start.x += dx);
+            d.end.x += dx;
+        }
+        p.dormers.push(second);
+        p
+    };
+    let p = job((4.1, 3.9, 0.78, 1.0));
+    assert_eq!(check_object_write(None, &p), Ok(()));
+    let geo = &generate_project_with(&p, Engine::Own)[0];
+    let mut bare = p.clone();
+    bare.windows.clear();
+    assert!((roof_area(&bare) - roof_area(&p) - 0.78).abs() < 1e-9);
+    let bare = &generate_project_with(&bare, Engine::Own)[0];
+    let mut off: Vec<(bool, f64)> = (geo.faces.iter().zip(&bare.faces))
+        .map(|(f, b)| (f.edge == usize::MAX, b.area - f.area))
+        .filter(|(_, a)| *a > 1e-9)
+        .collect();
+    off.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    let south = 0.3 * 0.1 / 20f64.to_radians().cos();
+    let want = [
+        (false, south),
+        (false, 0.3 - south),
+        (true, 0.2),
+        (true, 0.28),
+    ];
+    assert_eq!(off.len(), want.len(), "{off:?}");
+    for (got, want) in off.iter().zip(want) {
+        assert!(got.0 == want.0 && (got.1 - want.1).abs() < 1e-9, "{off:?}");
+    }
+
+    let p = job((3.9, 1.3, 0.78, 0.6));
+    assert!(check_object_write(None, &p).is_err());
+    let geo = &generate_project_with(&p, Engine::Own)[0];
+    let cut = &geo.window_cuts[0];
+    assert_eq!(geo.faces[cut.face].edge, 0);
+    assert!((cut.taken - 0.468).abs() < 1e-9, "{cut:?}");
+    // The deductions of the list, with and without the window.
+    let options = ListOptions::new("w", "10.11.2026 09:47");
+    let cuts = |p: &Project| -> Vec<String> {
+        (dacad_list(p, &options).lines())
+            .filter(|l| l.starts_with('Z') && l.contains('-'))
+            .map(|l| l.split(" Dĺžka").next().unwrap().to_string())
+            .collect()
+    };
+    let mut bare = p.clone();
+    bare.windows.clear();
+    let (with, without) = (cuts(&p), cuts(&bare));
+    let rows: Vec<&String> = with.iter().filter(|l| !without.contains(l)).collect();
+    assert_eq!(rows, ["Z1.01/2 20,00° -0,468m\u{2db}"], "{with:?}");
+    assert_eq!(with.len(), without.len() + 1);
+}

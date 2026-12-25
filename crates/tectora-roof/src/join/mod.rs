@@ -18,7 +18,7 @@ mod prepare;
 mod strips;
 mod window;
 
-pub use window::WindowPlan;
+pub use window::{FromAbove, WindowPlan};
 
 use crate::geom::boxes::apart;
 use crate::geom::poly::{Plane, Poly, area};

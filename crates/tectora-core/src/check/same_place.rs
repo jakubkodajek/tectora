@@ -344,8 +344,18 @@ pub(super) fn dormer_plans(geos: &[RoofGeometry]) -> Vec<Vec<Point2>> {
 }
 
 fn dormer_union(geos: &[RoofGeometry]) -> MultiPolygon<f64> {
-    let parts = dormer_plans(geos);
-    clip::union_all(parts.iter().map(|s| clip::one(to_geo(s))).collect())
+    union_of(&dormer_plans(geos))
+}
+
+fn union_of(plans: &[Vec<Point2>]) -> MultiPolygon<f64> {
+    clip::union_all(plans.iter().map(|s| clip::one(to_geo(s))).collect())
+}
+
+/// [`on_roof`] of the outline `own` and the roof whose faces have `plans`, up
+/// to the strip an edit lets pass: whether the calculation takes a window for
+/// the dormer's, by the one rule that makes it so for an edit.
+pub(crate) fn on_plans(own: &[Point2], plans: Vec<Vec<Point2>>) -> bool {
+    on_roof(&clip::one(to_geo(own)), &union_of(&plans), DRAWN_EPS)
 }
 
 /// Whether an object with the plan `own` belongs to the dormers whose roofs

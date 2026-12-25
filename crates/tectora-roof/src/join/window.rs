@@ -1,7 +1,9 @@
-//! The window cut: the face of the joined roof a roof window lies in.
+//! The window cut: the face of the joined roof a roof window lies in, and
+//! what of the roof is seen in it from above.
 
-use crate::geom::poly::{Plane, Poly, Tag, Where, area, common, locate};
-use crate::predicates::V2;
+use crate::geom::boxes::{apart, span};
+use crate::geom::poly::{Plane, Poly, Tag, Where, all_without, area, clip, common, locate};
+use crate::predicates::{SURFACE_EPS, V2};
 
 use super::{Joined, Piece, WindowCut};
 
@@ -64,6 +66,11 @@ impl WindowPlan {
             .collect()
     }
 
+    /// Its four corners, from its lower corner at the start of the eave.
+    pub fn corners(&self) -> Vec<V2> {
+        self.rect.iter().map(|(q, _)| *q).collect()
+    }
+
     /// The plan area of `share` square metres of the window.
     pub fn in_plan(&self, share: f64) -> f64 {
         share / self.rise
@@ -79,10 +86,6 @@ fn untagged(p: &Piece) -> Poly {
     plan(p).into_iter().map(|q| (q, Tag::Inner)).collect()
 }
 
-/// What of a window is no more than this, m², is the rounding of a
-/// difference and lies on no face.
-const WINDOW_EPS: f64 = 1e-9;
-
 impl Joined {
     /// A roof window `width` along the eave and `height` up the slope,
     /// both in the roof plane, from its lower corner `(x, y)` at the start
@@ -91,47 +94,135 @@ impl Joined {
     /// one that holds most of the window. `None` where the window has no
     /// size or nothing of it lies on a sloped face.
     pub fn window(&self, x: f64, y: f64, width: f64, height: f64) -> Option<WindowCut> {
+        Some(self.window_plan(x, y, width, height)?.1)
+    }
+
+    /// The place of a roof window in plan, laid on the face that
+    /// [`Joined::window`] finds for it, with what of it lies on that face.
+    pub fn window_plan(
+        &self,
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+    ) -> Option<(WindowPlan, WindowCut)> {
         let w = Window::new(x, y, width, height)?;
         // Every face the corner lies in or on, once; the one that holds
         // most of the window.
-        let mut best: Option<WindowCut> = None;
+        let mut best: Option<(WindowPlan, WindowCut)> = None;
         let mut tried: Vec<(usize, usize)> = Vec::new();
         for p in &self.pieces {
             if tried.contains(&(p.part, p.face)) || locate(&plan(p), w.corner) == Where::Outside {
                 continue;
             }
             tried.push((p.part, p.face));
-            let Some(cut) = self.window_on(p, &w) else {
+            let Some((plan, cut)) = self.window_on(p, &w) else {
                 continue;
             };
-            if cut.area > best.as_ref().map_or(0.0, |b| b.area) {
-                best = Some(cut);
+            if cut.area > best.as_ref().map_or(0.0, |(_, b)| b.area) {
+                best = Some((plan, cut));
             }
         }
         best
     }
 
-    /// The place of a roof window ([`Joined::window`]) in plan: laid on the
-    /// face [`Joined::window`] finds for it.
-    pub fn window_plan(&self, x: f64, y: f64, width: f64, height: f64) -> Option<WindowPlan> {
-        let cut = self.window(x, y, width, height)?;
-        let host = (self.pieces.iter()).find(|p| (p.part, p.face) == (cut.part, cut.face))?;
-        WindowPlan::on(host, &Window::new(x, y, width, height)?)
+    /// The roof as it is seen from above. Where the roofs of two parts lie
+    /// over each other, as a dormer's overhang over the building's roof, every
+    /// point is the higher one's, of two at one height the later part's.
+    pub fn from_above(&self) -> FromAbove<'_> {
+        let planes: Vec<Option<Plane>> = (self.pieces.iter())
+            .map(|p| Plane::of(&p.polygon))
+            .collect();
+        let plans: Vec<Poly> = self.pieces.iter().map(untagged).collect();
+        let boxes: Vec<[f64; 4]> = plans.iter().map(span).collect();
+        let mut by_x: Vec<usize> = (0..plans.len()).collect();
+        by_x.sort_by(|&a, &b| boxes[a][0].total_cmp(&boxes[b][0]));
+        let mut seen: Vec<Vec<Poly>> = plans.iter().map(|p| vec![p.clone()]).collect();
+        for (n, &i) in by_x.iter().enumerate() {
+            for &k in &by_x[n + 1..] {
+                crate::work::tick(1);
+                if boxes[k][0] > boxes[i][2] {
+                    break;
+                }
+                let (Some(a), Some(b)) = (planes[i], planes[k]) else {
+                    continue;
+                };
+                if self.pieces[i].part == self.pieces[k].part || apart(&boxes[i], &boxes[k], 0.0) {
+                    continue;
+                }
+                let both = common(&plans[i], &plans[k]);
+                if both.is_empty() {
+                    continue;
+                }
+                // The later part is above where it is at least as high.
+                let ((low, below), (high, above)) = if self.pieces[i].part < self.pieces[k].part {
+                    ((i, a), (k, b))
+                } else {
+                    ((k, b), (i, a))
+                };
+                let (n, c) = (below.g - above.g, above.c - below.c + SURFACE_EPS);
+                all_without(&mut seen[low], &clip(&both, n, c, Tag::Inner));
+                all_without(&mut seen[high], &clip(&both, -n, -c, Tag::Inner));
+            }
+        }
+        FromAbove { roof: self, seen }
     }
 
-    /// The pieces of the roof that lie in the window `w`, whatever their
-    /// face, each with its share of the window's `width` x `height`. Those of
-    /// the face the window's corner lies in or on come first, of more such
-    /// faces the one that holds most of the window. `None` where the corner
-    /// lies on no face that holds anything of it. What lies under the roof of
-    /// that first face's part, as a building's under a dormer's overhang, is
-    /// held by that part alone.
-    pub fn under_window(&self, w: &WindowPlan) -> Option<Vec<(usize, f64)>> {
-        let face = |i: usize| (self.pieces[i].part, self.pieces[i].face);
-        let mut under = w.shares(self.pieces.iter().enumerate());
+    /// What of `w` lies on the face of `host`.
+    fn window_on(&self, host: &Piece, w: &Window) -> Option<(WindowPlan, WindowCut)> {
+        let of_face = (self.pieces.iter().enumerate())
+            .filter(|(_, p)| p.part == host.part && p.face == host.face);
+        // Laid by the first piece of the face, whichever holds the corner: the
+        // planes of two pieces differ in their last digits.
+        let place = WindowPlan::on(of_face.clone().next()?.1, w)?;
+        let pieces = place.shares(of_face);
+        let cut = WindowCut {
+            part: host.part,
+            face: host.face,
+            area: pieces.iter().map(|(_, a)| a).sum(),
+            pieces,
+        };
+        Some((place, cut))
+    }
+}
+
+/// A roof as it is seen from above ([`Joined::from_above`]).
+pub struct FromAbove<'a> {
+    roof: &'a Joined,
+    /// Of every piece of the roof what is seen of it, as convex outlines.
+    seen: Vec<Vec<Poly>>,
+}
+
+impl FromAbove<'_> {
+    /// The pieces of the roof seen in the window `w`, each with its share of
+    /// the window's `width` x `height`: never more than that in all.
+    pub fn under_window(&self, w: &WindowPlan) -> Vec<(usize, f64)> {
+        let reach = span(&w.rect);
+        (self.seen.iter().enumerate())
+            .map(|(i, seen)| {
+                crate::work::tick(1);
+                let near = |p: &&Poly| !apart(&span(p), &reach, 0.0);
+                let held: f64 = (seen.iter().filter(near))
+                    .map(|p| area(&common(p, &w.rect)))
+                    .sum();
+                (i, held * w.rise)
+            })
+            .filter(|(_, a)| *a > 0.0)
+            .collect()
+    }
+
+    /// The part and face seen at the lower corner of the window `w`, `under`
+    /// which lie these pieces; on a line of the roof the one that holds most
+    /// of the window.
+    pub fn at_corner(&self, w: &WindowPlan, under: &[(usize, f64)]) -> Option<(usize, usize)> {
+        let face = |i: usize| (self.roof.pieces[i].part, self.roof.pieces[i].face);
         let mut best: Option<((usize, usize), f64)> = None;
-        for &(i, _) in &under {
-            if locate(&plan(&self.pieces[i]), w.corner) == Where::Outside {
+        for &(i, _) in under {
+            let holds = self.seen[i].iter().any(|p| {
+                let corners: Vec<V2> = p.iter().map(|(q, _)| *q).collect();
+                locate(&corners, w.corner) != Where::Outside
+            });
+            if !holds {
                 continue;
             }
             let held: f64 = (under.iter().filter(|(k, _)| face(*k) == face(i)))
@@ -141,34 +232,6 @@ impl Joined {
                 best = Some((face(i), held));
             }
         }
-        let (first, _) = best?;
-        let over: Vec<Poly> = (under.iter())
-            .filter(|(i, _)| self.pieces[*i].part == first.0)
-            .map(|(i, _)| untagged(&self.pieces[*i]))
-            .collect();
-        for (i, held) in &mut under {
-            if self.pieces[*i].part == first.0 {
-                continue;
-            }
-            let seen = common(&untagged(&self.pieces[*i]), &w.rect);
-            let hidden: f64 = over.iter().map(|o| area(&common(&seen, o))).sum();
-            *held -= hidden * w.rise;
-        }
-        under.retain(|(_, a)| *a > WINDOW_EPS);
-        under.sort_by_key(|(i, _)| face(*i) != first);
-        Some(under)
-    }
-
-    /// What of `w` lies on the face of `host`.
-    fn window_on(&self, host: &Piece, w: &Window) -> Option<WindowCut> {
-        let of_face = (self.pieces.iter().enumerate())
-            .filter(|(_, p)| p.part == host.part && p.face == host.face);
-        let pieces = WindowPlan::on(host, w)?.shares(of_face);
-        Some(WindowCut {
-            part: host.part,
-            face: host.face,
-            area: pieces.iter().map(|(_, a)| a).sum(),
-            pieces,
-        })
+        best.map(|(f, _)| f)
     }
 }
