@@ -5,7 +5,7 @@ import { KNOWN_ERRORS } from "./bugreport";
 import { numberLocale, t } from "./i18n.svelte";
 import { num } from "./format";
 import { isDefaultPartName } from "./partname";
-import type { CalcError, CalcResult, CoreItem, Problem, Project } from "./types";
+import type { CalcError, CoreItem, Problem, Project } from "./types";
 import type { PartRemoval } from "./api";
 
 /** An error as the Tauri commands return it (see app/src-tauri/src/error.rs). */
