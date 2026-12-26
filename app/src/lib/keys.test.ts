@@ -65,6 +65,14 @@ describe("undo keys in a field (UX-001)", () => {
     expect(editorTakesUndo(field("TEXTAREA"), key("z", { ctrlKey: true }))).toBe(false);
   });
 
+  it("undoes the roof from a checkbox, a radio button and a dropdown (UI-01)", () => {
+    const ctrlZ = key("z", { ctrlKey: true });
+    for (const type of ["checkbox", "radio"]) expect(editorTakesUndo({ ...field("INPUT"), type }, ctrlZ), type).toBe(true);
+    expect(editorTakesUndo(field("SELECT"), ctrlZ)).toBe(true);
+    expect(editorTakesUndo({ ...field("INPUT"), type: "text" }, ctrlZ)).toBe(false);
+    expect(editorTakesUndo({ ...field("INPUT"), type: "checkbox" }, key(" "))).toBe(false);
+  });
+
   it("takes only undo and redo keys, and every key outside a field", () => {
     expect(editorTakesUndo(field("INPUT", ["data-field"]), key("a", { ctrlKey: true }))).toBe(false);
     expect(editorTakesUndo(field("DIV"), key("z", { ctrlKey: true }))).toBe(true);

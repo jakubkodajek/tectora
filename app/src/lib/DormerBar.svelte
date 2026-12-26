@@ -19,7 +19,7 @@
   import { dormerRefusal, toAppError } from "./errors";
   import { notify, notifyError } from "./notify.svelte";
   import type { BarEdit } from "./jobedits";
-  import { PITCH } from "./limits";
+  import { OBJECT_SIZE_MAX, PITCH } from "./limits";
 
   let {
     project,
@@ -49,6 +49,8 @@
   const dormer = $derived(index !== null ? project.dormers[index] : null);
   /** The dormer the fields edit now: a field reused for the next one forgets the one before (UI-403). */
   const itemKey = $derived(`dormer:${index}`);
+  /** What the stored dormer is now: an accepted edit clears the marks of refused fields (UI-08). */
+  const stamp = $derived(JSON.stringify(dormer ?? null));
   const params = $derived(dormer ? parseDormer(dormer) : null);
   /** Host roof height at the middle of the front of a dormer, for "on the roof" eaves. */
   function hostOf(p: DormerParams | null): number | null {
@@ -165,34 +167,34 @@
         </label>
         <label>
           <span>{t("dormer.width")}</span>
-          <div class="unit"><input type="text" use:numeric={{ key: itemKey, value: params.width, step: 0.05, min: 0.1, onchange: (v) => set({ width: v }) }} /><em>m</em></div>
+          <div class="unit"><input type="text" use:numeric={{ key: itemKey, accepted: stamp, value: params.width, step: 0.05, min: 0.1, max: OBJECT_SIZE_MAX, onchange: (v) => set({ width: v }) }} /><em>m</em></div>
         </label>
         {#if kind === "round"}
           <label>
             <span>{t("round.segments")}</span>
-            <input type="text" use:numeric={{ key: itemKey, value: params.segments, step: 1, integer: true, min: 0, max: MAX_ROUND_SEGMENTS, onchange: (v) => set({ segments: Math.round(v) }) }} />
+            <input type="text" use:numeric={{ key: itemKey, accepted: stamp, value: params.segments, step: 1, integer: true, min: 0, max: MAX_ROUND_SEGMENTS, onchange: (v) => set({ segments: Math.round(v) }) }} />
           </label>
         {/if}
         {#if kind !== "shed" && kind !== "round"}
           <label>
             <span>{kind === "trapezoid" ? t("dormer.cheekPitch") : t("edge.pitch")}</span>
-            <div class="unit"><input type="text" use:numeric={{ key: itemKey, value: params.pitch_deg, step: 1, min: PITCH.min, max: PITCH.max, onchange: (v) => set({ pitch_deg: v }) }} /><em>°</em></div>
+            <div class="unit"><input type="text" use:numeric={{ key: itemKey, accepted: stamp, value: params.pitch_deg, step: 1, min: PITCH.min, max: PITCH.max, onchange: (v) => set({ pitch_deg: v }) }} /><em>°</em></div>
           </label>
         {/if}
         {#if kind === "shed" || kind === "trapezoid"}
           <label>
             <span>{t("dormer.frontPitch")}</span>
-            <div class="unit"><input type="text" use:numeric={{ key: itemKey, value: params.front_pitch_deg, step: 1, min: PITCH.min, max: PITCH.max, onchange: (v) => set({ front_pitch_deg: v }) }} /><em>°</em></div>
+            <div class="unit"><input type="text" use:numeric={{ key: itemKey, accepted: stamp, value: params.front_pitch_deg, step: 1, min: PITCH.min, max: PITCH.max, onchange: (v) => set({ front_pitch_deg: v }) }} /><em>°</em></div>
           </label>
         {/if}
         {#if kind === "half_hip"}
           <label>
             <span>{t("dormer.halfHipHeight")}</span>
-            <div class="unit"><input type="text" use:numeric={{ key: itemKey, value: params.half_hip_height, step: 0.05, min: 0.05, onchange: (v) => set({ half_hip_height: v }) }} /><em>m</em></div>
+            <div class="unit"><input type="text" use:numeric={{ key: itemKey, accepted: stamp, value: params.half_hip_height, step: 0.05, min: 0.05, onchange: (v) => set({ half_hip_height: v }) }} /><em>m</em></div>
           </label>
           <label>
             <span>{t("edge.halfHipPitch")}</span>
-            <div class="unit"><input type="text" use:numeric={{ key: itemKey, value: params.half_hip_pitch_deg, step: 1, min: PITCH.min, max: PITCH.max, onchange: (v) => set({ half_hip_pitch_deg: v }) }} /><em>°</em></div>
+            <div class="unit"><input type="text" use:numeric={{ key: itemKey, accepted: stamp, value: params.half_hip_pitch_deg, step: 1, min: PITCH.min, max: PITCH.max, onchange: (v) => set({ half_hip_pitch_deg: v }) }} /><em>°</em></div>
           </label>
         {/if}
       {/if}
@@ -221,7 +223,7 @@
       {#if onplace}
         <section class="obj-grp" role="group" aria-labelledby="dormer-roof-cap" title={t("place.how")}>
           <span class="obj-cap" id="dormer-roof-cap">{t("place.title")}</span>
-          {#if placement}<PlaceFields {placement} {onplace} item={itemKey} accepted={JSON.stringify(dormer ?? null)} grouped={false} />{:else}<p class="obj-note" role="status">{t("place.offRoof")}</p>{/if}
+          {#if placement}<PlaceFields {placement} {onplace} item={itemKey} accepted={stamp} grouped={false} />{:else}<p class="obj-note" role="status">{t("place.offRoof")}</p>{/if}
         </section>
       {/if}
       <section class="obj-grp" role="group" aria-labelledby="dormer-eave-cap">
@@ -229,15 +231,15 @@
         <div class="fields">
           <label title={host !== null ? t("dormer.hostHint", { h: formatNumber(host, numberLocale(), 2) }) : undefined}>
             <span>{t("edge.eaveHeight")}</span>
-            <div class="unit"><input type="text" disabled={kind === "pointed"} use:numeric={{ key: itemKey, value: params.eave_height, step: 0.05, onchange: (v) => set({ eave_height: v }) }} /><em>m</em></div>
+            <div class="unit"><input type="text" disabled={kind === "pointed"} use:numeric={{ key: itemKey, accepted: stamp, value: params.eave_height, step: 0.05, onchange: (v) => set({ eave_height: v }) }} /><em>m</em></div>
           </label>
           <label>
             <span>{t("dormer.frontOverhang")}</span>
-            <div class="unit"><input type="text" use:numeric={{ key: itemKey, value: params.overhang, step: 0.05, min: 0, onchange: (v) => set({ overhang: v }) }} /><em>m</em></div>
+            <div class="unit"><input type="text" use:numeric={{ key: itemKey, accepted: stamp, value: params.overhang, step: 0.05, min: 0, onchange: (v) => set({ overhang: v }) }} /><em>m</em></div>
           </label>
           <label>
             <span>{t("dormer.sideOverhang")}</span>
-            <div class="unit"><input type="text" use:numeric={{ key: itemKey, value: params.side_overhang, step: 0.05, min: 0, onchange: (v) => set({ side_overhang: v }) }} /><em>m</em></div>
+            <div class="unit"><input type="text" use:numeric={{ key: itemKey, accepted: stamp, value: params.side_overhang, step: 0.05, min: 0, onchange: (v) => set({ side_overhang: v }) }} /><em>m</em></div>
           </label>
           <label title={t("edge.materialHint")}>
             <span>{t("edge.material")}</span>
@@ -255,15 +257,15 @@
           <!-- X and Y are where the dormer's front starts (its first corner), not a box corner. -->
           <label>
             <span>X</span>
-            <div class="unit"><input type="text" use:numeric={{ key: itemKey, value: params.start.x, step: 0.05, onchange: (v) => set({ start: { ...params.start, x: v } }) }} /><em>m</em></div>
+            <div class="unit"><input type="text" use:numeric={{ key: itemKey, accepted: stamp, value: params.start.x, step: 0.05, onchange: (v) => set({ start: { ...params.start, x: v } }) }} /><em>m</em></div>
           </label>
           <label>
             <span>Y</span>
-            <div class="unit"><input type="text" use:numeric={{ key: itemKey, value: params.start.y, step: 0.05, onchange: (v) => set({ start: { ...params.start, y: v } }) }} /><em>m</em></div>
+            <div class="unit"><input type="text" use:numeric={{ key: itemKey, accepted: stamp, value: params.start.y, step: 0.05, onchange: (v) => set({ start: { ...params.start, y: v } }) }} /><em>m</em></div>
           </label>
           <label>
             <span>{t("edge.direction")}</span>
-            <div class="unit"><input type="text" use:numeric={{ key: itemKey, value: angleDeg, step: 1, onchange: (v) => set({ angle: (v * Math.PI) / 180 }) }} /><em>°</em></div>
+            <div class="unit"><input type="text" use:numeric={{ key: itemKey, accepted: stamp, value: angleDeg, step: 1, onchange: (v) => set({ angle: (v * Math.PI) / 180 }) }} /><em>°</em></div>
           </label>
         </div>
       </section>

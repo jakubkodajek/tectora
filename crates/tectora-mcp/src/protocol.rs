@@ -46,6 +46,7 @@ const CODES: &[&str] = &[
     "not_a_folder",
     "not_absolute",
     "not_writable",
+    "folder_not_allowed",
     "not_attachable",
     "unsupported_type",
     "too_large",
@@ -61,6 +62,7 @@ const CODES: &[&str] = &[
     // the calculation and the editor's refusals
     "too_complex",
     "not_calculated",
+    "cut_exceeds_face",
     "no_building",
     "out_of_range",
     "object_off_roof",

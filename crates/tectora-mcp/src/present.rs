@@ -530,7 +530,7 @@ pub fn calc_error_in(
 pub(crate) fn export_ready(project: &Project) -> Result<(), String> {
     // No building and no hand-drawn face: no figures, as `store_result`
     // and the CLI say (HUNT-305 item 4).
-    if project.parts.is_empty() && project.manual_faces.is_empty() && project.towers.is_empty() {
+    if tectora_core::export::ready::is_empty(project) {
         return Err("not exported: the job has no building, so there are no figures to export; nothing was written".into());
     }
     let Some(t) = roof_trouble(project) else {
@@ -583,39 +583,27 @@ pub(crate) fn roof_trouble(project: &Project) -> Option<Value> {
 
 /// [`roof_trouble`] of roofs already calculated.
 pub(crate) fn roof_trouble_of(geos: &[RoofGeometry], project: &Project) -> Option<Value> {
-    let errors: Vec<Value> = geos
-        .iter()
-        .enumerate()
-        .filter_map(|(i, g)| {
-            g.error.as_ref().map(|e| {
-                json!({ "part": i, "name": project.parts.get(i).map(|p| p.name.as_str()), "error": calc_error_in(e, project.parts.get(i)) })
-            })
+    // One rule for the app's export, the offer and this answer (`DATA-006`).
+    let b = tectora_core::export::ready::blocks(geos, project)?;
+    let errors: Vec<Value> = (b.without_roof.iter())
+        .filter_map(|&i| {
+            let e = geos.get(i)?.error.as_ref()?;
+            let part = project.parts.get(i);
+            Some(json!({ "part": i, "name": part.map(|p| p.name.as_str()), "error": calc_error_in(e, part) }))
         })
         .collect();
-    let problems: Vec<Value> = project
-        .problems()
-        .iter()
+    let problems: Vec<Value> = (b.problems.iter())
         .map(|p| serde_json::to_value(p).unwrap_or(Value::Null))
         .collect();
     // A face that lost more than it has: a negative area reaches the totals
     // (HUNTC-003).
-    let cut: Vec<Value> = geos
-        .iter()
-        .enumerate()
-        .flat_map(|(i, g)| {
-            g.warnings
-                .iter()
-                .filter(|w| w.kind == tectora_core::check::WarningKind::CutExceedsFace)
-                .map(move |w| {
-                    let mut v = warning(w);
-                    v["part"] = json!(i);
-                    v
-                })
+    let cut: Vec<Value> = (b.cuts.iter())
+        .map(|(i, w)| {
+            let mut v = warning(w);
+            v["part"] = json!(i);
+            v
         })
         .collect();
-    if errors.is_empty() && problems.is_empty() && cut.is_empty() {
-        return None;
-    }
     let mut out = json!({
         "message": "Saved, but some roofs are not calculated or have a negative face; fix them (or revert this change) before you continue",
         "roof_errors": errors,
@@ -682,12 +670,136 @@ pub(crate) fn replaced_note(out: &mut Value, repaired: bool) {
     }
 }
 
+/// What `calc` says about the roof beside its figures, on the answer of a
+/// write (PAR-001): `roof_trouble`, `warnings` (each with `part`; one that
+/// belongs to no building without it) and `input_notices`. `geos` are the
+/// job's roofs, `None` when they take too long to calculate here: then only
+/// the notices that need no roof are given.
+pub(crate) fn roof_notes_into(out: &mut Value, geos: Option<&[RoofGeometry]>, project: &Project) {
+    let notices = match geos {
+        Some(geos) => {
+            if let Some(t) = roof_trouble_of(geos, project) {
+                out["roof_trouble"] = t;
+            }
+            // An AI hears about a roof that looks wrong at the write that
+            // made it (HUNT-106).
+            let mut warnings: Vec<Value> = geos
+                .iter()
+                .enumerate()
+                .flat_map(|(i, g)| {
+                    g.warnings.iter().map(move |w| {
+                        let mut v = warning(w);
+                        v["part"] = json!(i);
+                        v
+                    })
+                })
+                .collect();
+            let job = tectora_core::check::job_warnings(project, geos);
+            warnings.extend(job.iter().map(warning));
+            if !warnings.is_empty() {
+                out["warnings"] = Value::Array(warnings);
+            }
+            tectora_core::notices::input_notices(project, geos)
+        }
+        None => tectora_core::notices::unusual_input(project),
+    };
+    if !notices.is_empty() {
+        out["input_notices"] = json!(notices);
+    }
+}
+
+/// The status of a job as its file names it.
+pub(crate) fn status_name(project: &Project) -> String {
+    serde_json::to_value(project.job.status)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_default()
+}
+
+/// Puts `stored_result` on the answer when the figures the offer was made
+/// with differ from the roof now, and says so in a sentence.
+pub(crate) fn stored_differs_into(
+    out: &mut Value,
+    geos: &[RoofGeometry],
+    project: &Project,
+) -> Option<String> {
+    let st =
+        tectora_core::snapshot::status_of(geos, project).filter(|st| !st.differences.is_empty())?;
+    let status = status_name(project);
+    let area = st.differences.iter().find(|d| d.key == "roof_area");
+    let figures = area.map_or(String::new(), |d| {
+        format!(
+            " (roof area stored {} m², now {} m²)",
+            round(d.stored, 2),
+            round(d.current, 2)
+        )
+    });
+    out["stored_result"] = json!({ "status": status, "differences": st.differences });
+    Some(format!(
+        "The job is `{status}` and its stored offer figures differ from the roof now{figures}: tell the user, and call store_result only if they want the offer figures replaced."
+    ))
+}
+
+/// What a revert did to the job beside its roof: `job_state` with the status
+/// and the stored roof area before and after, where one of them changed, and
+/// a sentence that says so.
+fn job_state_into(out: &mut Value, before: &Project, after: &Project) -> Option<String> {
+    let (was, now) = (status_name(before), status_name(after));
+    if was == now && before.result_snapshot == after.result_snapshot {
+        return None;
+    }
+    let area = |p: &Project| p.result_snapshot.as_ref().map(|r| round(r.roof_area, 2));
+    out["job_state"] = json!({
+        "status": { "before": was, "after": now },
+        "stored_area_m2": { "before": area(before), "after": area(after) },
+    });
+    let mut said = Vec::new();
+    if was != now {
+        said.push(format!("the job is `{now}` now, it was `{was}`"));
+    }
+    match (&before.result_snapshot, &after.result_snapshot) {
+        (Some(_), None) => said.push("its stored offer figures are gone".to_string()),
+        (None, Some(_)) => said.push("it has stored offer figures again".to_string()),
+        (a, b) if a != b => said.push("its stored offer figures are other ones".to_string()),
+        _ => {}
+    }
+    Some(format!(
+        "The revert changed more than the design: {}. Tell the user.",
+        said.join(", ")
+    ))
+}
+
 impl Server {
+    /// The answer of a revert from `before` to `after`: the figures, what
+    /// `calc` says about the roof ([`roof_notes_into`]), and in `note` what
+    /// became of the job's status and stored result, as a write says it.
+    pub(crate) fn revert_answer(
+        &self,
+        id: &str,
+        before: &Project,
+        after: &Project,
+        repaired: bool,
+    ) -> Value {
+        let mut out = json!({ "id": id, "reverted": true });
+        let geos = self.roof_of(after);
+        roof_notes_into(&mut out, geos.as_deref(), after);
+        self.quantities_into(&mut out, after, geos.as_deref());
+        replaced_note(&mut out, repaired);
+        let mut said: Vec<String> = Vec::new();
+        said.extend(out["note"].as_str().map(str::to_string));
+        said.extend(job_state_into(&mut out, before, after));
+        said.extend(geos.and_then(|g| stored_differs_into(&mut out, &g, after)));
+        if !said.is_empty() {
+            out["note"] = json!(said.join(" "));
+        }
+        out
+    }
+
     /// The job's quantities for an answer, or null with a note when the
-    /// roof takes too long to calculate here ([`Server::roof_of`]).
-    pub(crate) fn quantities_into(&self, out: &mut Value, project: &Project) {
-        match self.roof_of(project) {
-            Some(geos) => out["quantities"] = quantities_of(&geos, project),
+    /// roof takes too long to calculate here (`geos` of [`Server::roof_of`]).
+    fn quantities_into(&self, out: &mut Value, project: &Project, geos: Option<&[RoofGeometry]>) {
+        match geos {
+            Some(geos) => out["quantities"] = quantities_of(geos, project),
             None => {
                 out["quantities"] = Value::Null;
                 out["calculation_note"] = json!(

@@ -136,6 +136,7 @@ const KNOWN = new Set([
   "too_many",
   "too_complex",
   "not_calculated",
+  "cut_exceeds_face",
   "no_building",
   "figures_too_large",
   "settings_unreadable",
@@ -147,7 +148,7 @@ const KNOWN = new Set([
 ]);
 
 /** Codes of the settings commands, with their messages under `settings.err.<code>`. */
-const SETTINGS_CODES = new Set(["not_absolute", "not_a_folder", "not_writable", "invalid_value", "io", "settings_unreadable"]);
+const SETTINGS_CODES = new Set(["not_absolute", "not_a_folder", "not_writable", "folder_not_allowed", "invalid_value", "io", "settings_unreadable"]);
 
 /** The core's detail says a file is not UTF-8 text (store/fsio.rs `read_text`), not that it is damaged. */
 export function notUtf8(detail: string | null | undefined): boolean {

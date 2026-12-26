@@ -193,18 +193,19 @@ fn a_revert_that_would_turn_the_house_over_is_refused() {
     assert_eq!(s.store.load(&id).unwrap(), mine);
 }
 
-/// A steep pitch is told by `calc`, not refused.
+/// A steep pitch is told by the write and by `calc`, not refused.
 #[test]
 fn a_steep_pitch_is_told() {
     let mut s = server();
     let id = house(&mut s);
     for (pitch, kind) in [(70.0, "steep_pitch"), (85.0, "unusual_pitch")] {
-        s.call_tool(
+        let w = s.call_tool(
             "update_edges",
             &json!({ "id": id, "changes": [{ "index": 0, "pitch_deg": pitch }], "summary": "x" }),
         )
         .unwrap();
         let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
+        assert_eq!(w["input_notices"], r["input_notices"], "the write says it");
         assert_eq!(
             r["input_notices"],
             json!([{ "kind": kind, "part": 0, "edge": 0, "value": pitch }])

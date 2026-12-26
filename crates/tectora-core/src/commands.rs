@@ -100,7 +100,13 @@ pub fn calc_breakdown(project: &Project) -> Result<Value, CommandError> {
 /// The current result, to store as the job's result.
 pub fn take_snapshot(project: &Project) -> Result<snapshot::ResultSnapshot, CommandError> {
     check_input(project)?;
-    calculating(|| snapshot::take_checked(project))?.map_err(|e| match e {
+    calculating(|| snapshot::take_checked(project))?.map_err(no_figures)
+}
+
+/// Why a job's figures cannot be stored or exported (`DATA-006`), with its
+/// code.
+fn no_figures(e: snapshot::Refused) -> CommandError {
+    match e {
         snapshot::Refused::OutOfRange(d) => CommandError::out_of_range(d),
         snapshot::Refused::Internal(d) => CommandError::internal(d),
         snapshot::Refused::NotCalculated(detail) => CommandError {
@@ -112,11 +118,15 @@ pub fn take_snapshot(project: &Project) -> Result<snapshot::ResultSnapshot, Comm
             detail: snapshot::Refused::NoBuilding.to_string(),
         },
         snapshot::Refused::TooComplex => CommandError::refusal(crate::work::Refusal::TooComplex),
+        snapshot::Refused::CutExceedsFace(detail) => CommandError {
+            code: "cut_exceeds_face",
+            detail,
+        },
         e @ snapshot::Refused::TooLarge(_) => CommandError {
             code: "figures_too_large",
             detail: e.to_string(),
         },
-    })
+    }
 }
 
 /// The roof windows that do not fit their roof face (`edit::check_windows`),
@@ -457,6 +467,17 @@ pub enum GeometryRequest {
     /// `{ "refused": null }`, or the reason's code (`face_corners`,
     /// `pitch_range`, `face_crosses`), which the editor localizes.
     CheckFace { face: crate::model::ManualFace },
+    /// Which walls of a footprint being drawn cross or run back over an
+    /// earlier one (`model::draft_faults`): `{walls: [{wall, code}]}`.
+    CheckDraft { points: Vec<crate::geom::Point2> },
+    /// Where the ends of a hand-drawn line clicked at `points` lie
+    /// (`edit::probe::line_end_at`, as MCP `set_manual` takes an end given
+    /// as `[x, y]`): `{ends: [[x, y, z]]}`. A job too complex to calculate
+    /// has no roof to lie on: height 0.
+    LineEnds {
+        project: Box<Project>,
+        points: Vec<crate::geom::Point2>,
+    },
     /// The corners of a regular polygon (`edit::transform::regular_polygon`).
     RegularPolygon {
         centre: crate::geom::Point2,
@@ -651,6 +672,32 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
             let rise =
                 crate::edit::towers::rise_for_pitch(bottom, top, *pitch_deg).map_err(refused)?;
             Ok(serde_json::json!({ "rise": rise }))
+        }
+        GeometryRequest::CheckDraft { points } => {
+            if !points_ok(points) {
+                return Err(bad());
+            }
+            let walls: Vec<Value> = crate::model::draft_faults(points)
+                .into_iter()
+                .map(|(wall, code)| serde_json::json!({ "wall": wall, "code": code }))
+                .collect();
+            Ok(serde_json::json!({ "walls": walls }))
+        }
+        GeometryRequest::LineEnds { project, points } => {
+            if !points_ok(points) {
+                return Err(bad());
+            }
+            check_input(project)?;
+            let geos = match crate::work::calculate(|| crate::calc::generate_project(project)) {
+                Ok(geos) => geos,
+                Err(crate::work::Refusal::TooComplex) => Vec::new(),
+                Err(r) => return Err(CommandError::refusal(r)),
+            };
+            let ends: Vec<[f64; 3]> = points
+                .iter()
+                .map(|&p| crate::edit::probe::line_end_at(&geos, p))
+                .collect();
+            Ok(serde_json::json!({ "ends": ends }))
         }
         GeometryRequest::TowersRemovedBy { project, part } => towers_removed_by(project, *part),
         GeometryRequest::PutInPlaceOf { part, old } => {
@@ -1125,7 +1172,7 @@ pub fn check_wall_rules(before: &Project, after: &Project) -> Result<Value, Comm
 
 /// The checks of a save from the editor (HUNTC-003): the limits, the wall
 /// rules ([`check_walls`], [`check_wall_rules`]), nothing that cannot be a
-/// roof (`edit::buildable`, `INP-007`), and no roof
+/// roof (`edit::buildable`, `INP-007`), the job data (`store::jobrules`), and no roof
 /// window the write makes unusable or larger than its face
 /// (`edit::check_windows_write`), and no window, chimney or roof opening the
 /// write puts off the roof (`edit::onroof`); `before` is the job as it was.
@@ -1148,6 +1195,8 @@ fn check_write_with(
         detail,
     })?;
     check_input(after)?;
+    crate::store::jobrules::check_job_write(walls_before, after, &own.jobs)
+        .map_err(|(code, detail)| CommandError { code, detail })?;
     // What the restored objects shared they shared with each other, on their
     // own buildings (each alone: those of several states would stand in each
     // other) or on the job's. Restored objects without buildings are no whole
@@ -1206,6 +1255,8 @@ pub struct RestoredObjects {
     /// for the wall rules (`edit::wallrules`, audit r25), and an overlap
     /// they were stored with is measured on them (`INP-005`).
     pub parts: Vec<crate::model::RoofPart>,
+    /// The name, status and stored result of those states (`DATA-006`).
+    pub jobs: Vec<crate::store::jobrules::JobState>,
 }
 
 impl RestoredObjects {
@@ -1277,7 +1328,9 @@ pub fn check_standard_roof(
 }
 
 /// The Export dialog's list, sheet and summary (`export::preview`) with the
-/// guards of [`calc`]; `line_names` label the sheet's line codes.
+/// guards of [`calc`]; `line_names` label the sheet's line codes. A job
+/// whose figures are not whole is refused (`export::ready`, `DATA-006`), as
+/// MCP `export_list` refuses it.
 pub fn export_preview(
     project: &Project,
     title: String,
@@ -1286,7 +1339,7 @@ pub fn export_preview(
 ) -> Result<Value, CommandError> {
     check_input(project)?;
     let opts = crate::export::ListOptions::new(title, stamp);
-    let p = crate::export::preview(project, &opts, line_names).map_err(CommandError::refusal)?;
+    let p = crate::export::preview(project, &opts, line_names).map_err(no_figures)?;
     Ok(serde_json::to_value(p).unwrap_or(Value::Null))
 }
 

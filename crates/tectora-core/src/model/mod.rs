@@ -507,8 +507,7 @@ pub const MAX_COORD: f64 = 1e6;
 /// nicht zugelassen").
 pub const MIN_PITCH_DEG: f64 = 2.0;
 /// The most the core calculates: over 90 a wall leans outward (`MODEL-023`).
-/// What a person may type is [`MAX_PITCH_DEG`].
-pub const MAX_PLANE_PITCH_DEG: f64 = 178.0;
+pub const MAX_PITCH_DEG: f64 = 178.0;
 
 /// Heights closer than this count as the same height for the pitch-break
 /// checks: half of DACAD's 1 cm input step.
@@ -587,7 +586,7 @@ impl EdgeDef {
         // sind nicht zugelassen", "Minimale Traufenhöhe ist 0"; pitch-break
         // errors "Knickhöhe liegt tiefer als Traufe!" and "Knickhöhe bereits
         // vorhanden!" (DACAD.exe strings 211, 212).
-        let pitch_ok = |p: f64| (MIN_PITCH_DEG..=MAX_PLANE_PITCH_DEG).contains(&p);
+        let pitch_ok = |p: f64| (MIN_PITCH_DEG..=MAX_PITCH_DEG).contains(&p);
         // A half-hip is a roof plane like any other: DACAD's pitch limit
         // holds for it too, and a pitch of 0 divides by zero in the core
         // (x87 division by zero in the plane setup). It starts above the

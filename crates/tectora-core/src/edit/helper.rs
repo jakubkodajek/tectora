@@ -127,13 +127,22 @@ pub struct HelperOut {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub arc: Option<Arc>,
     /// Why the values were not taken although they were worked out (an eave
-    /// below the eave of a neighbouring gable).
+    /// below the eave of a neighbouring gable, a triangle whose three
+    /// measures disagree).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refused: Option<String>,
 }
 
 /// The message for an eave below a neighbouring gable's.
 pub const EAVE_BELOW_GABLE: &str = "the eave would end up below the eave of a neighbouring gable";
+
+/// The code of a triangle whose rafter length is not the one its width and
+/// ridge height give.
+pub const RAFTER_DISAGREES: &str = "rafter_disagrees";
+
+/// By how much three measures of one triangle may disagree, m: they are typed
+/// to the centimetre.
+pub const TRIANGLE_AGREES: f64 = 0.01 + 1e-9;
 
 /// What the dialog needs to know about the wall before anything is typed.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -223,7 +232,7 @@ fn wall_list(project: &Project, part: usize, edge: usize) -> Result<&[EdgeDef], 
 /// Works the request out for wall `edge` of part `part`, without changing
 /// anything. Values that give no solution are an `Err` with the reason; a
 /// parallel result the roof definition refuses (an eave below a neighbouring
-/// gable) comes back with `refused` set instead, so the dialog can still show
+/// gable) and a triangle whose three measures disagree come back with `refused` set instead, so the dialog can still show
 /// the state it reached.
 pub fn preview(
     project: &Project,
@@ -245,7 +254,19 @@ pub fn preview(
             let t = hc::triangle(e, *width, *rafter, *ridge, *width_includes_overhang)
                 .ok_or("give two of width, rafter and ridge that make a triangle")?;
             out.triangle = Some(t);
-            single(hc::triangle_patch(e, t.pitch_deg))
+            // All three given: they must agree, or a mistyped one would be
+            // dropped without a word (UI-04).
+            let agrees = |r: f64| (r - t.rafter).abs() <= TRIANGLE_AGREES;
+            match rafter {
+                Some(r) if width.is_some() && ridge.is_some() && !agrees(*r) => {
+                    out.refused = Some(format!(
+                        "{RAFTER_DISAGREES}: the width and the ridge height give a rafter of {:.2} m, not {r:.2} m; correct one of the three or leave it out",
+                        t.rafter
+                    ));
+                    Patches::new()
+                }
+                _ => single(hc::triangle_patch(e, t.pitch_deg)),
+            }
         }
         HelperRequest::Parallel {
             target,
@@ -537,6 +558,33 @@ mod tests {
             width_includes_overhang: false,
         };
         assert!(preview(&p, 0, 0, &none).is_err());
+    }
+
+    #[test]
+    fn three_measures_of_a_triangle_must_agree() {
+        // 4 m plus the overhang and the ridge at 9 m: the rafter follows.
+        let p = gable();
+        let ask = |rafter: Option<f64>| HelperRequest::Triangle {
+            width: Some(4.0),
+            rafter,
+            ridge: Some(9.0),
+            width_includes_overhang: true,
+        };
+        let rise = 9.0 - p.parts[0].edges[0].eave_height;
+        let rafter = 4f64.hypot(rise);
+        let two = preview(&p, 0, 0, &ask(None)).unwrap();
+        // Typed to the centimetre it agrees and changes nothing.
+        let typed = (rafter * 100.0).round() / 100.0;
+        assert_eq!(preview(&p, 0, 0, &ask(Some(typed))).unwrap(), two);
+        // Another one is refused by name, and the one that fits is given.
+        let out = preview(&p, 0, 0, &ask(Some(5.0))).unwrap();
+        assert!(out.patches.is_empty());
+        assert!((out.triangle.unwrap().rafter - rafter).abs() < 1e-9);
+        let why = out.refused.unwrap();
+        assert!(why.starts_with(RAFTER_DISAGREES), "{why}");
+        assert!(why.contains(&format!("{rafter:.2} m, not 5.00 m")), "{why}");
+        assert_eq!(run(&p, 0, 0, &ask(Some(5.0))).unwrap_err(), why);
+        assert!(run(&p, 0, 0, &ask(Some(f64::NAN))).is_err());
     }
 
     #[test]

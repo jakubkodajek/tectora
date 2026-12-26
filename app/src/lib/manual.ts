@@ -1,7 +1,8 @@
 // Lines and faces added by hand to the calculated roof (DACAD:
 // Nachbearbeitung › Dachlinieneingabe and Neue Dachfläche). Measured in
-// DACAD 2026-10-29: a line's ends are the roof points it snaps to, with
-// their height, else at height 0; the default type is a dimension line; a
+// DACAD 2026-10-29: a line's ends are the roof points it snaps to, else at
+// height 0; Tectora also puts an end between them on the roof (GEO-012, the
+// core's `edit::probe::line_end_at`); the default type is a dimension line; a
 // line of a roof type counts in that type's totals; a new face asks for its
 // pitch (30° by default). DACAD drops these when the roof is recalculated;
 // Tectora keeps them in the project. Totals are added by the engine

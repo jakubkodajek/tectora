@@ -6,7 +6,7 @@
   import { t } from "./i18n.svelte";
   import { radiogroup } from "./tabs";
   import type { CalcResult, EdgeDef, PitchBreak, Project, Selection } from "./types";
-  import { HALF_HIP_PITCH, aboveRidge, breakDefault, breakDefaultPitch, halfHipDefault, isUnusual, maybePercent, ridgeOf, steepPitch } from "./plausible";
+  import { HALF_HIP_PITCH, aboveRidge, breakDefault, breakDefaultPitch, breakFits, halfHipDefault, isUnusual, maybePercent, ridgeOf, steepPitch } from "./plausible";
   import { num } from "./format";
   import { GABLE_PITCH, buildingHeight as heightOf, isGable, isMarker } from "./types";
   import { materialIds, materialName } from "./materials";
@@ -277,6 +277,9 @@
   /** The lowest height a break may have: the eave, on a gable with a half-hip the half-hip (owner decision 2 of audit r25). */
   const breakFloor = $derived(edge ? Math.max(edge.eave_height, gable && edge.half_hip ? edge.half_hip.height : -Infinity) : 0);
 
+  /** Whether another break fits between the highest one and the ridge. */
+  const breakRoom = $derived(breakFits((edge?.breaks ?? []).reduce((h, b) => Math.max(h, b.height), breakFloor), ridge));
+
   function addBreak() {
     if (!edge) return;
     const atRidge = ridge;
@@ -479,7 +482,7 @@
                   </div>
                 {/each}
                 {#if !gable || edge.half_hip}
-                  <button class="btn sm" onclick={addBreak} title={t("edge.addBreakHint")}><Icon name="plus" /> {t("edge.addBreak")}</button>
+                  <button class="btn sm" onclick={addBreak} disabled={!breakRoom} title={t(breakRoom ? "edge.addBreakHint" : "edge.addBreakFull")}><Icon name="plus" /> {t("edge.addBreak")}</button>
                 {/if}
               {/if}
             </div>
@@ -489,7 +492,7 @@
      </div>
       <div class="del" data-testid="def-delete-corner">
         <button class="btn sm ghost danger" disabled={!marker && realWalls <= 3} onclick={ondelete}
-          title={marker ? t("edge.deleteMarker") : t("edge.deleteVertexHint")}><Icon name="trash" size={15} />{marker ? t("edge.deleteMarker") : t("edge.deleteVertex")}</button>
+          title={marker ? t("edge.deleteMarker") : t(realWalls <= 3 ? "edge.deleteVertexLast" : "edge.deleteVertexHint")}><Icon name="trash" size={15} />{marker ? t("edge.deleteMarker") : t("edge.deleteVertex")}</button>
       </div>
      <div class="scroll rest" data-testid="def-more-rest" use:hscroll>
       <div class="prow">

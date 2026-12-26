@@ -138,7 +138,7 @@
 <svelte:window {onkeydown} onbeforeinputcapture={onbeforeinput} />
 
 <div class="backdrop" class:top style="z-index: {50 + Math.min(depth, 49)}" role="presentation" onpointerdown={(e) => e.target === e.currentTarget && !secondPress(e) && onclose()}>
-  <div class="modal" role="dialog" aria-modal="true" aria-label={title} tabindex="-1" bind:this={dialog} style="width:min({width}px, calc(100vw - 32px))">
+  <div class="modal" role="dialog" aria-modal="true" aria-label={title} data-ok={footer ? "" : undefined} tabindex="-1" bind:this={dialog} style="width:min({width}px, calc(100vw - 32px))">
     <header>
       <h2>{title}</h2>
       <button class="icon-btn" onclick={onclose} aria-label={t("common.close")}><Icon name="x" /></button>

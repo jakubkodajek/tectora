@@ -60,20 +60,28 @@ export interface FieldLike {
   tagName: string;
   /** `numeric` marks its fields with `data-field`; `data-typing` while text is not stored yet. */
   hasAttribute(name: string): boolean;
+  /** An input's type ("checkbox", "text"). */
+  type?: string;
 }
+
+/** Inputs without text of their own: the browser has nothing to undo in them. */
+const TEXTLESS = new Set(["checkbox", "radio", "button", "submit", "reset", "file", "range", "color"]);
 
 /**
  * Whether the editor's own undo / redo takes a key pressed in a field: in a
  * number field that holds no typed text (its value is stored, e.g. right
  * after Enter), Ctrl+Z undoes the stored change instead of only putting the
  * field's old text back while the roof keeps the new value (review UX-001).
- * While there is typing, the browser's own text undo stays.
+ * While there is typing, the browser's own text undo stays. A checkbox, a
+ * radio button and a dropdown hold no text either (Tab after a number goes
+ * to one; UI-01, PROD-006).
  */
 export function editorTakesUndo(target: FieldLike | null, e: KeyLike): boolean {
   if (!undoKey(e)) return false;
   if (!target) return true;
   const tag = target.tagName;
-  if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") return true;
+  if (tag !== "INPUT" && tag !== "TEXTAREA") return true;
+  if (tag === "INPUT" && target.type !== undefined && TEXTLESS.has(target.type)) return true;
   return tag === "INPUT" && target.hasAttribute("data-field") && !target.hasAttribute("data-typing");
 }
 

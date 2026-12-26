@@ -225,6 +225,31 @@ impl ReadingKind {
         }
     }
 
+    /// The smallest and largest value a drawing can give, and whether the
+    /// smallest itself is one: a pitch lies in 0 to 90 degrees, an area or a
+    /// length is above zero, an overhang not below it. A height may be below
+    /// the plan's zero.
+    pub fn bounds(self) -> (f64, f64, bool) {
+        let max = super::MAX_ABS_VALUE;
+        match self {
+            Self::Pitch => (0.0, 90.0, true),
+            Self::Overhang => (0.0, max, true),
+            Self::RidgeHeight | Self::EaveHeight => (-max, max, true),
+            Self::RoofArea
+            | Self::PlanArea
+            | Self::AreaByPitch
+            | Self::WallLength
+            | Self::ExtentX
+            | Self::ExtentY => (0.0, max, false),
+        }
+    }
+
+    /// Whether `v` lies within [`ReadingKind::bounds`].
+    pub fn takes(self, v: f64) -> bool {
+        let (lo, hi, from) = self.bounds();
+        v <= hi && (v > lo || (from && v == lo))
+    }
+
     /// Whether the reading needs `part`.
     pub fn needs_part(self) -> bool {
         matches!(
@@ -302,10 +327,10 @@ impl EvidenceSheet {
 
 impl Reading {
     /// Whether the reading's numbers are in the ranges `set_evidence`
-    /// takes (value, pitch, place on the sheet). One out of them (from a
+    /// takes (value by its kind, pitch, place on the sheet). One out of them (from a
     /// file) is kept and flagged by the check, not compared.
     pub fn in_range(&self) -> bool {
-        in_range(self.value)
+        self.kind.takes(self.value)
             && self
                 .pitch_deg
                 .is_none_or(|p| p.is_finite() && (0.0..=90.0).contains(&p))

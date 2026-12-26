@@ -206,14 +206,22 @@ back by Undo or a revert as it was; what a revert mixes from two states is
 judged as an edit. A stored job with such a value opens, calculates and stays
 editable.
 
-Two problems of the model are not refused yet: `zero_length_wall` and
-`walls_overlap` are named by the calculation, as before; only the tools that
-make one building or place one object refuse them too
-(`edit::buildable::check_new_problems`). Two buildings on one
-place are warned about, not refused. A pitch up to 178
-degrees is a plane that leans out (`MODEL-023`) and is not refused either.
+Three things are taken and only told, because captured roofs and existing
+tests hold them (the refusal is dropped, not the test):
 
-What is odd and may be meant is told and never refused. The notices
+- a steep pitch. The ranges of the fields and tools stay as they are (up to
+  178 degrees in the model, a plane that leans out, `MODEL-023`): walls of 89
+  to 89.9 degrees are stored, and a captured dormer front has 100. A lower
+  bound needs the owner's decision. The defaults in the settings keep their
+  range too.
+- two buildings on one place. A copy lands beside or on its original before it
+  is moved away.
+- `zero_length_wall` and `walls_overlap`. Such a building is saved without a
+  roof and named by the write's answer and the calculation; only the tools
+  that make one building or place one object refuse them
+  (`edit::buildable::check_new_problems`).
+
+What is told: the notices
 (`notices`): `unusual_pitch`, a roof plane steeper than 75 degrees, its
 half-hip and pitch breaks too, but not a wall upright at 90 degrees nor a
 curve of four pitch breaks or more; `steep_pitch`, an eave without a pitch
@@ -295,6 +303,62 @@ An id that still has leftovers is never reused.
 - Source: lesson 2026-11-14
 - Oracle: `crates/tectora-core/src/store/tests/ids.rs`
 
+### DATA-006 A job becomes an offer or a price list only with a whole roof
+
+One core check (`export::ready`) stands before the app's Export dialog
+(`export_preview`), MCP `export_list`, the stored result and every step to `offer`,
+`ordered` or `done` in the app and over MCP. It refuses a job without a
+building, hand-drawn face or tower (`no_building`), one with a building
+without a roof or with input left out of the calculation (`not_calculated`),
+and one with a face that lost more than it has (`cut_exceeds_face`: the price
+list would come out below zero). It says only whether there is an export,
+never what is in it: the text of the list does not change (`GEO-009`). A
+warning does not refuse, back to `draft` is always free, and a job of any
+state may be handed over as a bundle (MCP `export_job` then says that it is
+unfinished) and its plan sheet drawn.
+
+A write may not blank the job's name (`invalid_input`), take a job without
+any building past the draft with no stored result (`no_building`), or store a
+result with an area below zero (`not_calculated`): `store::jobrules`, for the
+app's save and MCP, also after a merge with another program's save. A job
+stored so opens and stays editable (`INP-003`), and
+Undo back to it is never refused. A job with a building may still be saved
+past the draft without a stored result; no command of the app or MCP does it.
+
+A revert over MCP that changes the status or the stored result says so
+(`job_state`), and says as any write when the stored figures differ from the
+roof.
+
+- Status: enforced
+- Kind: decision
+- Source: Fable decision 2026-12-26 (JOB-01, 04, 05, 06, 09), on the owner
+  decision 2026-12-24 that the core refuses what makes no real-world sense
+- Oracle: `crates/tectora-core/tests/job_figures.rs`
+- Oracle: `crates/tectora-mcp/src/tests/job_answers.rs::a_job_goes_past_the_draft_only_with_a_whole_roof`
+- Oracle: `crates/tectora-mcp/src/tests/job_answers.rs::a_status_merged_onto_a_broken_roof_is_refused`
+- Oracle: `crates/tectora-mcp/src/tests/job_answers.rs::a_revert_says_what_became_of_the_offer`
+- Oracle: `crates/tectora-mcp/src/tests/job_answers.rs::an_unfinished_job_is_handed_over_with_a_word`
+
+### DATA-007 A folder setting never opens a whole drive or Tectora's own folders
+
+AI clients may read what lies in the jobs folder and the drawings inbox, so
+the inbox cannot be the root of a drive, and neither folder can lie in the
+library's `.files`, `.trash` or `.activity` (`folder_not_allowed`, before the
+user is asked). A language that no build knows, written into the settings
+file by hand, is dropped alone: the other settings stay and can be changed. A
+folder there that is not absolute stays an error of the whole file
+(`settings_unreadable`): each process would resolve it against its own working
+directory. Rejecting
+several changes an AI client made to one setting, in any order, puts back the
+value from before the first.
+
+- Status: enforced
+- Kind: decision
+- Source: Fable decision 2026-12-26 (JOB-11, JOB-15)
+- Oracle: `crates/tectora-core/src/settings.rs::a_whole_drive_and_the_librarys_own_folders_are_refused`
+- Oracle: `crates/tectora-core/src/settings.rs::a_bad_language_in_the_file_does_not_block_the_other_settings`
+- Oracle: `crates/tectora-core/src/settings.rs::rejecting_two_ai_changes_in_either_order_puts_the_first_value_back`
+
 ## PAR: MCP parity
 
 ### PAR-001 Everything the editor can do, an MCP tool can do
@@ -325,6 +389,33 @@ MCP. Exceptions are listed, with their reason, in `docs/ui-mcp-parity.json`.
 - Source: `AGENTS.md` (browser preview)
 - Oracle: `crates/tectora-core/tests/app_commands.rs::the_bridge_answers_every_tauri_command_with_the_same_arguments`
 - Oracle: `crates/tectora-core/tests/app_commands.rs::the_ui_calls_only_commands_the_app_has`
+
+### PAR-004 A write over MCP says what `calc` would say about the roof
+
+The answer of every write that changes the design (and of a revert and an
+import) carries the warnings of its buildings, those that belong to no
+building, and `input_notices`, as `calc` gives them. An AI client that trusts
+the answer hears of an overhang of 20 m at once.
+
+- Status: enforced
+- Kind: invariant
+- Source: Fable decision 2026-12-26 (JOB-03, WALL-09)
+- Oracle: `crates/tectora-mcp/src/tests/job_answers.rs::a_write_answers_with_the_notices_and_warnings_of_calc`
+
+### PAR-005 The reading tools refuse what cannot be on a drawing
+
+`set_evidence` takes a value only in the range of its kind (a pitch 0 to 90
+degrees, an area or a length above zero, an overhang not below zero; a height
+may be below the plan's zero) and refuses it with `out_of_range`; a value out
+of it in a job file is kept and not compared (`INP-003`). `measure_drawing`
+refuses a dimension that is not above zero and two ends on one point,
+`trace_outline` an outline that crosses itself (`walls_cross`).
+
+- Status: enforced
+- Kind: decision
+- Source: Fable decision 2026-12-26 (JOB-10, JOB-14)
+- Oracle: `crates/tectora-core/tests/job_figures.rs::a_reading_no_drawing_can_have_is_refused`
+- Oracle: `crates/tectora-mcp/src/tests/drawings.rs::nonsense_measures_and_outlines_are_refused`
 
 ## PROD: product rules
 
@@ -381,3 +472,23 @@ No API, path or shortcut that works on only one of macOS and Windows;
 - Status: process
 - Kind: decision
 - Source: `AGENTS.md`
+
+### PROD-006 What the editor shows is what it stores
+
+- Undo and redo change the roof also with the focus on a checkbox, a radio
+  button or a list; a number field without typed text always shows the
+  stored value, never text the browser's own undo brought back.
+- A dialog whose required number is empty cannot be confirmed, and leaving
+  the field does not bring the earlier value back. Values that contradict
+  each other are refused with the contradiction named.
+- The plan does not move under the pointer while something is dragged: the
+  place judged and stored is the one under the pointer at the release.
+- An outline that crosses itself or runs back over a wall is red while it is
+  drawn. A field is marked refused only until it shows a value accepted
+  since, and its tooltip says why it was refused.
+
+- Status: enforced
+- Kind: decision
+- Source: nonsense hunt 2026-12-26 (UI-01 to UI-10)
+- Oracle: `app/e2e/editor-honest.e2e.ts`
+- Oracle: `app/src/lib/numeric.field.test.ts`

@@ -201,6 +201,23 @@ pub fn snap_to_roof(geos: &[RoofGeometry], p: Point2, tol: f64) -> [f64; 3] {
     best.unwrap_or([p.x, p.y, 0.0])
 }
 
+/// How near a click must be to a roof point to take it, m (the editor's and
+/// MCP `set_manual`'s hand-drawn lines). [no source: picked to match a few
+/// pixels at the usual plan zoom]
+pub const ROOF_SNAP: f64 = 0.25;
+
+/// Where a hand-drawn line's end given by a plan point lies (`GEO-012`): on
+/// the roof point within [`ROOF_SNAP`], else on the calculated roof under it
+/// ([`roof_height_at`]), and at height 0 beside every roof. The plan is seen
+/// from above, so where roofs lie over each other it is the highest.
+pub fn line_end_at(geos: &[RoofGeometry], p: Point2) -> [f64; 3] {
+    let q = snap_to_roof(geos, p, ROOF_SNAP);
+    if q != [p.x, p.y, 0.0] {
+        return q;
+    }
+    [p.x, p.y, roof_height_at(geos, p).unwrap_or(0.0)]
+}
+
 /// End points of the roof lines other than eaves (ridge, hip and valley
 /// corners), highest first: the points the "point in space" helper offers.
 pub fn roof_corner_points(geos: &[RoofGeometry]) -> Vec<[f64; 3]> {

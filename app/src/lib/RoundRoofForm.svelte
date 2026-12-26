@@ -8,6 +8,7 @@
   import { latest } from "./latest";
   import { notifyError } from "./notify.svelte";
   import { numeric } from "./numeric.svelte";
+  import { EAVE_HEIGHT, OVERHANG } from "./limits";
   import { MAX_ROUND_SEGMENTS } from "./roundroof";
   import type { Arc, ArcMode, HelperRequest, RoundArcAnswer } from "./types";
   import { onDestroy } from "svelte";
@@ -48,7 +49,18 @@
     value = !d ? 0 : m === "radius" ? +d.radius.toFixed(3) : m === "ridge" ? +d.ridge.toFixed(3) : m === "length" ? +d.length.toFixed(3) : 0;
   }
 
+  /** Why a field's typed text is no value, by field: nothing is applied then (UI-05, UI-10). */
+  let refused = $state<{ eave?: string | null; overhang?: string | null; value?: string | null }>({});
+  const why = $derived(refused.eave ?? refused.overhang ?? refused.value ?? null);
+  const validity = (field: "eave" | "overhang" | "value") => (reason: string | null) => (refused[field] = reason);
+
   $effect(() => {
+    if (why) {
+      ask.stop();
+      arc = null;
+      request = null;
+      return;
+    }
     ask.ask({ span, overhang, eave_height: eave, segments: Math.round(segments), mode, value });
     // What OK applies: the core works the same values out for both walls.
     request = { tool: "round_roof", eave_height: eave, overhang, segments: Math.round(segments), mode, value };
@@ -86,8 +98,8 @@
   <div class="row">
     <div class="fields">
       <p class="tip">{t("round.span", { s: num(span) })}</p>
-      <label><span>{t("edge.eaveHeight")}</span><div class="unit"><input type="text" use:numeric={{ value: eave, step: 0.05, live: true, onchange: (v) => (eave = v) }} /><em>m</em></div></label>
-      <label><span>{t("edge.overhang")}</span><div class="unit"><input type="text" use:numeric={{ value: overhang, step: 0.05, min: 0, live: true, onchange: (v) => (overhang = v) }} /><em>m</em></div></label>
+      <label><span>{t("edge.eaveHeight")}</span><div class="unit"><input type="text" use:numeric={{ value: eave, step: 0.05, ...EAVE_HEIGHT, onvalidity: validity("eave"), live: true, onchange: (v) => (eave = v) }} /><em>m</em></div></label>
+      <label><span>{t("edge.overhang")}</span><div class="unit"><input type="text" use:numeric={{ value: overhang, step: 0.05, ...OVERHANG, onvalidity: validity("overhang"), live: true, onchange: (v) => (overhang = v) }} /><em>m</em></div></label>
       <label>
         <span>{t("round.mode")}</span>
         <select value={mode} onchange={(e) => setMode((e.target as HTMLSelectElement).value as ArcMode)}>
@@ -100,7 +112,7 @@
       {#if mode !== "default"}
         <label>
           <span>{t(`round.${mode}`)}</span>
-          <div class="unit"><input type="text" use:numeric={{ value: value, step: 0.05, live: true, onchange: (v) => (value = v) }} /><em>m</em></div>
+          <div class="unit"><input type="text" use:numeric={{ value: value, step: 0.05, min: 0.01, onvalidity: validity("value"), live: true, onchange: (v) => (value = v) }} /><em>m</em></div>
         </label>
       {/if}
       <label>
@@ -122,7 +134,7 @@
           <dt>{t("round.length")}</dt><dd>{num(arc.length)} m</dd>
         </dl>
       {:else}
-        <p class="err">{t("round.invalid", { r: num(r0) })}</p>
+        <p class="err">{why ?? t("round.invalid", { r: num(r0) })}</p>
       {/if}
     </div>
   </div>

@@ -224,9 +224,6 @@ pub const MAX_HEIGHT: f64 = 1000.0;
 pub const MAX_WALL_OVERHANG: f64 = 20.0;
 /// Narrowest building, piece of a building or gap in one, m (`INP-007`).
 pub const MIN_THICKNESS: f64 = 0.05;
-/// Steepest pitch of a roof plane a person may mean, degrees (`INP-007`).
-/// Not refused on walls yet: captured roofs and tests hold steeper ones.
-pub const MAX_PITCH_DEG: f64 = 85.0;
 /// Above this a pitch is unusual, degrees: the notice `unusual_pitch`.
 pub const UNUSUAL_PITCH_DEG: f64 = 75.0;
 /// From this the pitch of an eave without a pitch break is steep, degrees:
