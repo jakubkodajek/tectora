@@ -150,27 +150,32 @@ test.describe("round-4 audit (2026-12-14): new job", () => {
 });
 
 test.describe("round-4 audit (2026-12-14): the wall bar", () => {
-  test("UX-301: a half-hip pitch refused below the eave is no longer marked once the height that fixes it is stored", async ({ app, page }) => {
+  test("UX-301: a half-hip height refused under a pitch break is no longer marked once the break that fixes it is stored", async ({ app, page }) => {
     const id = await createExample("gable", "R4 polovalba");
     const p = await loadProject(id);
-    // Below the eave (3 m): a job saved before the rule; the save would refuse it now.
-    for (const i of [1, 3]) p.parts[0].edges[i].half_hip = { height: 2.5, pitch_deg: 50 };
+    // Gable wall 1: half-hip at 3.8 m, a pitch break above it at 4.2 m (sound).
+    p.parts[0].edges[1].half_hip = { height: 3.8, pitch_deg: 50 };
+    p.parts[0].edges[1].breaks = [{ height: 4.2, pitch_deg: 30 }];
     writeOldJob(id, p);
     await openEditor(app, "R4 polovalba");
     await firstArea(page);
     await selectWall(page, 1);
     const def = bar(page, "def.title");
-    const pitch = def.getByLabel(cs("edge.halfHipPitch"));
-    await pitch.fill("45");
-    await pitch.press("Enter");
-    await expect(pitch).toHaveAttribute("aria-invalid", "true");
+    // Raising the half-hip to 4.3 m puts the break below it: refused (break_below_half_hip).
     const height = def.getByLabel(cs("edge.halfHipHeight"));
-    await height.fill("3,5");
+    await height.fill("4,3");
     await height.press("Enter");
-    await waitForProject(id, (j) => j.parts[0].edges[1].half_hip?.height === 3.5);
-    await expect(pitch).not.toHaveAttribute("aria-invalid", "true");
+    await expect(height).toHaveAttribute("aria-invalid", "true");
+    expect((await loadProject(id)).parts[0].edges[1].half_hip?.height).toBe(3.8);
+    // Moving the break up is stored, and the stale mark on the half-hip goes.
+    const brk = def.getByLabel(cs("edge.breakHeight", { n: 1 }));
+    await brk.fill("4,6");
+    await brk.press("Enter");
+    await waitForProject(id, (j) => j.parts[0].edges[1].breaks[0]?.height === 4.6);
+    await expect(height).not.toHaveAttribute("aria-invalid", "true");
     await expect(page.getByTestId("num-why")).toHaveCount(0);
   });
+
 });
 
 test.describe("round-4 audit (2026-12-14): the wall bar's ranges", () => {
