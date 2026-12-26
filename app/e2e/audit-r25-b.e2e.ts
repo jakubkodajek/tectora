@@ -107,8 +107,9 @@ test.describe("half-hip fields", () => {
     const b = p.parts[0].edges[1].breaks[0];
     expect(b.height).toBeGreaterThan(hh.height);
     expect(b.pitch_deg).toBeLessThan(hh.pitch_deg);
-    // The roof is still the standard calculation.
-    await expect(app.page.getByText(cs("res.warn.not_calculated_by_core").slice(0, 30))).toHaveCount(0);
+    // The roof is still calculated, and nothing about it is warned of.
+    await expect(app.page.getByTestId("res-not-calculated")).toHaveCount(0);
+    await expect(app.page.getByText(cs("res.warn.title"), { exact: true })).toHaveCount(0);
   });
 
   test("UX-2404: a half-hip height below the eave is refused on the field and the roof keeps its area", async ({ app, page }) => {

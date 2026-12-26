@@ -68,7 +68,7 @@ fn a_chimney_without_a_top_height_is_still_a_chimney() {
 
 /// The T house whose wing front lies in the house's plane (front eave
 /// 2.9 m), which Tectora calculates as one face (`MergedPlanes`), or below
-/// it (2.0 m: a lean-to wing, `WingJoined`).
+/// it (2.0 m: a lean-to wing).
 fn t_house(front: f64) -> Project {
     let pts = [
         (5.0, 0.0),
@@ -104,10 +104,7 @@ fn t_house(front: f64) -> Project {
 /// the calculation sheet showed `gross - 0 = area`.
 #[test]
 fn a_dormer_on_a_departed_roof_is_recorded_as_a_deduction() {
-    for (front, notice) in [
-        (2.9, WarningKind::MergedPlanes),
-        (2.0, WarningKind::WingJoined),
-    ] {
+    for (front, notices) in [(2.9, vec![WarningKind::MergedPlanes]), (2.0, vec![])] {
         let mut p = t_house(front);
         let mut d = default_params(DormerKind::Gable, Point2::new(11.5, 3.5), 0.0, 6.4);
         d.width = 2.0;
@@ -115,7 +112,7 @@ fn a_dormer_on_a_departed_roof_is_recorded_as_a_deduction() {
         let roof = calc(&p);
         let g = &roof.geos[0];
         assert!(g.error.is_none(), "front {front}");
-        assert_eq!(kinds(&roof, 0), vec![notice], "front {front}");
+        assert_eq!(kinds(&roof, 0), notices, "front {front}");
         let dormer: f64 = g
             .openings
             .iter()
@@ -123,6 +120,14 @@ fn a_dormer_on_a_departed_roof_is_recorded_as_a_deduction() {
             .map(|o| o.area)
             .sum();
         assert!(dormer > 1.0, "front {front}: dormer deduction {dormer}");
+        // By hand: the house's plane is at 5.0 m on its eave line
+        // (y = 2.0) and rises at 40°. The dormer, 2 m wide with its
+        // front at y = 3.5, meets it at `side` along its eaves (6.4 m)
+        // and at `top` along its ridge (7.4 m).
+        let meets = |z: f64| 2.0 + (z - 5.0) / tan(40.0);
+        let (side, top) = (meets(6.4), meets(7.4));
+        let plan = 2.0 * (side - 3.5) + (top - side);
+        near("the dormer by hand", dormer, plan / cos(40.0), 1e-6);
         let deducted: f64 = g
             .faces
             .iter()
@@ -202,18 +207,11 @@ fn a_roof_with_more_than_200_levels_is_calculated_by_the_standard_calculation() 
         p
     };
     // 45 breaks a wall (180 levels) is within the old guard.
-    assert!(tectora_core::engine::generate(&with_breaks(45)).is_ok());
-    let p = with_breaks(55);
-    let geos =
-        tectora_core::engine::generate(&p).unwrap_or_else(|e| panic!("55 breaks a wall: {e}"));
-    assert_eq!(geos[0].faces.len(), 4 * 56);
-    let roof = calc(&p);
-    assert!(roof.geos[0].error.is_none());
-    assert!(
-        !kinds(&roof, 0).contains(&WarningKind::NotCalculatedByCore),
-        "{:?}",
-        kinds(&roof, 0)
-    );
+    for n in [45, 55] {
+        let geos = generate_project(&with_breaks(n));
+        assert!(geos[0].error.is_none(), "{n}: {:?}", geos[0].error);
+        assert_eq!(geos[0].faces.len(), 4 * (n + 1), "{n} breaks a wall");
+    }
 }
 
 // ------------------------------------------------------------- MATH-007

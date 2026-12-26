@@ -240,7 +240,7 @@ mod with_preset_tiers {
     /// M243, M241: of two buildings the warning of a sunk tower lands on the
     /// one whose roof it stands in, with the depth it is sunk by.
     #[test]
-    fn r04_a_sunk_towers_warning_is_on_its_own_building_with_the_depth() {
+    pub(super) fn r04_a_sunk_towers_warning_is_on_its_own_building_with_the_depth() {
         for other_first in [false, true] {
             let mut p = host();
             let far = support::uniform(

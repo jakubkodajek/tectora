@@ -84,7 +84,8 @@ in the user's language, e.g. "Pitch of the street side set to 42° per drawing".
 
 `set_openings` stores roof windows (`x`, `y` = plan point of the lower
 corner at the start of the eave; `width` along the eave, `height` up the
-slope) and chimneys (convex plan `corners`). A window deducts
+slope) and chimneys (plan `corners` in order; an inward corner is cut out as
+drawn). A window deducts
 width × height and adds no lines; a chimney deducts its plan area / cos(pitch)
 and adds WV (downhill), WH (uphill) and WS (sloped sides) abutment lines.
 A window larger than what is left of its roof face is refused: check the
@@ -100,6 +101,19 @@ no roof either (the message says "inside the shaft of tower N"). A sliver
 under 2 cm beyond an eave or verge, or between the facets of a curved
 roof, does not count. A job that already has such an
 object stays editable around it, and moving it onto the roof works.
+No two objects share one place on the roof: a write that puts a chimney,
+window, opening or tower on another one, or into a dormer (its walls and its
+own roof), is refused with `objects_overlap: <object> N would lie on <object>
+M (… m²)`, whichever was there first; so is a revert that would put an object
+back where another one was placed since. Delete or move one of the two first.
+Objects may touch; up to 5 mm is rounding. A window or chimney wholly
+on the dormer's own roof is no overlap, and it goes with the dormer: moved, turned,
+copied, placed by its distances or given a new `start`, the dormer takes the
+chimneys, windows and openings on its own roof along (`carried` in the
+reply), chimney tops with its eave. A job saved with one before this rule opens,
+stays editable and is calculated: a roof window is deducted whole, chimneys
+and openings that overlap are cut out once. The warning `objects_overlap` of
+`calc` names the first two in `objects`. Tell the user.
 Creating tools refuse a pitch under 2 degrees, a negative eave height or
 overhang and an empty job name; a write that changes nothing answers
 `saved: false`.
@@ -209,8 +223,8 @@ The tools cover every operation of the Tectora editor:
   lists where): `calc` and `get_project` add `input_notices` (unusually
   large values, also a hand-drawn line's length, a half-hip or pitch break
   at or above the ridge),
-  `calc` adds `manual_faces` areas, `objects` on and off the roof and
-  `non_convex_openings`; `get_history` entries carry their `changes`,
+  `calc` adds `manual_faces` areas, `objects` on and off the roof or left out and
+  `non_convex_openings` (only where the calculation stopped on them); `get_history` entries carry their `changes`,
   `refreshed` figures and `reason`; `get_review.pending.changes` lists
   every field changed since the state the user approved;
   `list_projects` gives the library card's offer area, "differs" mark,
@@ -314,7 +328,8 @@ The tools cover every operation of the Tectora editor:
   `calc` on it for its figures. On such a job a write answers within its
   bound: `quantities: null` with a `calculation_note`; `set_manual` saves
   its lines without snapping to the roof (`snap_note`), a
-  `transform_items` move does not follow the roof (`follow_roof_note`),
+  `transform_items` move does not follow the roof and leaves what lies on a
+  dormer where it was (`follow_roof_note`),
   and `add_dormer`, `update_dormer`, `place_item`, `roof_helper` points and a
   `view_drawing` overlay answer "takes too long to calculate here" and
   save nothing. Tell the user; the job needs simplifying. `parts_without_roof` counts the buildings
@@ -492,11 +507,12 @@ The tools cover every operation of the Tectora editor:
   chimney, window, opening or dormer of the job is refused with
   `tower_over_object: tower T would stand over <object> N (… m²)`. A job
   that already has such an overlap still calculates, with the warning
-  `objects_overlap`, and stays editable: moving, turning or copying the
-  building, its height, a dormer's material or a narrower dormer pass;
-  only a write that makes the overlap bigger is refused. A chimney, opening or round shaft a few millimetres
-  longer than the ridge or hip it stands on can bring that line's total
-  below zero (the standard calculation's rule, kept): the warning
+  `objects_overlap` (`calc`), and stays editable (moving or turning the
+  building, its height, a dormer's material or a narrower dormer pass);
+  only a write that makes the overlap bigger is refused. A
+  chimney, opening or round shaft a few millimetres longer than the ridge or
+  hip it stands on can bring that line's total
+  below zero: the warning
   `line_length_negative` names the line `code`; check the object's size.
   `calc` also lists every
   tier's pitch, area and material (a material number from 1, as on walls),
@@ -683,13 +699,15 @@ highest point.
 
 <!-- guide: topic=warnings roles=builder,checker title="Warnings and errors of the calculation" -->
 **Warnings and errors.** `calc` adds `warnings` to a part whose result needs
-a look; the result is still the standard calculation's, so never "fix" it by
+a look; the result stands, so never "fix" it by
 bending the input, tell the user. `outside_outline`, `overlapping_faces`
 and `area_mismatch`: the roof looks geometrically wrong; check pitches and
 overhangs. `doubled_line` (joined roofs: a line lies on another one, `value` m
 counted twice), `no_roof_area` (a chimney or opening took the whole roof, or
 eaves at 100 m), `objects_overlap` (`value` pairs of windows, chimneys,
-openings or dormers on top of each other, each still deducted),
+openings, towers or dormers on top of each other, `objects` the first two of
+them; a roof window is still deducted whole, chimneys, openings and shafts
+that overlap are cut out once),
 `dormer_above_roof` (a dormer `value` m higher than the roof it sits on),
 `hidden_under_neighbour` (joined buildings: `value` m² of this roof lies
 inside another building's walls under its roof, hidden yet counted; the
@@ -703,8 +721,7 @@ large or too small; fix the object or building named. Never delete an
 material): give it the pitch and eave height of the roof around it; a
 building in the other roof's planes is not reported. `far_from_origin`: the building stands 2.5 km or more from
 the plan's origin, where the area loses precision; move the plan to the
-origin. `merged_walls`: two walls in line are calculated as one, so the
-second wall's pitch (`edges`) is not used. Sheet metal over only part of a
+origin. Sheet metal over only part of a
 wall: split the wall with a corner and set the material on that part, the
 plane is then split per wall, and `merged_materials` means that split could
 not be made (`edges`: the wall whose material the joined plane took, then
@@ -712,31 +729,15 @@ the wall whose material is not in the area per material). `plane_over_wall`: a w
 is parallel to an inner wall's (`edges`: outer, inner) and runs on over its
 eave because the walls beside it are gables: a wing drawn that way has no
 ridge of its own. For a cross-gabled wing make its side walls eaves and its
-front a gable or a hip; ask the user before changing it. A `calc_error` with
-`edges` names two such walls whose planes lie in one plane, or the outer one
-a little below, so they never meet. Where the standard calculation stops
-with an error, Tectora calculates the building another way and shows the
-result only if it passes a self-check (planar faces at their pitches, every
-wall's eave height, the plan covered, every line on a face); otherwise the
-error stands. Three codes say which way was taken; the figures are then
-not the standard result: `merged_planes` (`edges`: two parallel planes
-within 10 cm of one plane, calculated as one face; also where the standard
-calculation would leave a step of those few centimetres), `wing_joined`
-(`edges`: a wing whose eaves are too low to reach the house's roof,
-calculated as a lean-to against the house wall) and
-`not_calculated_by_core` (Tectora's own engine). A fourth, `gables_lowered`
-(`edges`: gable walls, `value`: eave m), says gable walls stood above
-every eave of the building so the roof did not close (a lean-to whose eave
-wall was lowered after drawing); they were calculated at its highest eave,
-which changes no figure of a single building; joined to another building
-the verge may differ by a few centimetres. Clad gables are left as drawn.
-Setting those gables' `eave_height` to `value` removes
-it. Windows, chimneys,
-openings and dormers are applied to such a roof as to any other, and other
-buildings of the job keep their roofs. `merged_planes`, `wing_joined` and
-`gables_lowered` are notices (like `plane_over_wall` and `far_from_origin`): pass them on,
-they need no fix. `not_calculated_by_core` is a warning: the app marks
-the results for it, so have the user check that roof.
+front a gable or a hip; ask the user before changing it.
+Every pitched roof is calculated by Tectora's own roof core, and nothing
+else calculates what it refuses: that building or dormer has no roof and
+says why (`not_covered` and `dormer_not_calculated`, below).
+`merged_planes` (`edges`: the wing's front wall and the house wall behind it,
+`value` m) is a notice: the wing's plane lies less than 10 cm above or below
+the house's plane, so its eave was moved by `value` and the two are one face.
+Pass it on like the notices `plane_over_wall` and `far_from_origin`, it needs
+no fix.
 `dormer_not_calculated` (`dormer`: its index) is a warning: that dormer
 alone stopped the roof calculation (it reaches over a valley into another
 wing, past a roof edge, ...), so the roof and the other dormers were
@@ -749,31 +750,81 @@ many dormers the job has.
 half-hip, so the first break is calculated as a half-hip and the gable is
 hipped above it; the figures are kept. Tell the user and remove the breaks
 (`update_edges` `breaks: null`) or set the half-hip that was meant.
-Where the standard calculation stops and Tectora's own engine calculates
-(`not_calculated_by_core`), the break is that gable's half-hip too.
 `break_below_half_hip` (`edges`): those gables have a pitch break at or
 below their half-hip; the break is not used, and a new one like it is
 refused. Tell the user; move the break above the half-hip or remove it.
 `no_eave_wall` beside a building's `error`: every wall is a gable without a
 half-hip, so no roof plane rises and the roof cannot close; the `error`
 says the same. Make the walls the roof rises from eaves (`gable: false`).
-`gable_in_line` (`edges`: the gable, then the eave) beside a building's
-`error` of kind `cut` or `open_faces`: a gable wall lies in line with an
-eave wall (within about 0.6°, as the calculation itself takes walls to be
-in line), so at their corner the planes never meet; the `error` names both
-walls. Make both walls eaves or both gables, or move the corner so they
-meet at a clear angle (a few millimetres are not enough).
+An `error` of kind `not_covered` is a roof Tectora's own roof core refuses
+instead of guessing. Its `reason` says why: `overhang` (the overhang of a
+higher eave over a lower roof has no single solution), `lean` (a wall or a
+pitch break over 90° leans too far out, or over another building or an
+object), `courtyard` (the overhangs close it), `clad_gable` (another
+building stands against it), `no_roof_plane` (every wall is a gable), `open`
+(the faces do not close), `input` (the outline is not valid), `too_complex`,
+`internal` (the result failed its own check: have the user report the job).
+`edges` are the walls at fault where they are known, `failing_parts` the
+buildings without a roof for that reason; the others are calculated.
 `manual_face_too_few_corners` (`face`, `value` its corners): a stored
 hand-drawn face with fewer than three corners has no area and is left out;
 set it again with `set_manual` or remove it.
-`retries_skipped` beside a building's `error`: the job is too large for
-those tries (they are counted against a budget), so the building keeps
-the error, which may not name the real cause; check that building's
-dormers, move or delete the one that stops it, and calculate again.
+`overhang_left_out` (`edges`, or `dormer` for a dormer's wall; `value`
+the largest of those walls' overhangs, m) is a notice of Tectora's own roof
+core: part or all of the overhang of each of those walls has no roof, because
+the walls beside it or the roof behind it leave it out. That part is not in
+the area; the figures of the rest are right. Pass it on. Setting the
+overhang to 0 removes it.
+`layer_left_out` (`edges`, or `dormer` for a dormer's wall; `value` as for
+`overhang_left_out`) is a warning of Tectora's own roof core: two roofs lie
+one above the other over the overhangs at those walls, and only one of them is
+calculated along part of the walls, so the area is too small there by the other one. How much
+is not known (`value` is the overhang, not what is missing). Tell the user
+before the area goes into an offer. It goes when the overhangs or the eave
+heights leave no roof over the other.
+`walls_near_line` (`edges`: two walls of one direction, or one beside a
+wall of another building; `value` m apart) is a notice of Tectora's own
+roof core about the drawing: the plan was turned and then rounded (to
+centimetres, say), so it does not say whether the two walls are meant on
+one line or with a small step between them. The likelier of the two is
+calculated: one line up to 1.1 steps of the grid (1.1 cm), a step beyond.
+Pass it on. It goes when the plan is drawn along the axes or with exact
+corners. With `code` `eave_height` it is about two walls of one building
+whose eaves are less than 1 cm apart in height (`value`, m): up to 5 mm they
+are calculated as level, beyond it the lower roof goes under the overhang of
+the higher, which can be many m² more. It goes when both walls have one
+`eave_height`, or eaves 1 cm or more apart. The same code is given where the
+roof of one wall reaches the eave line of the other within 5 mm of that
+eave's height (`value`), as a bay's front does at the house wall behind it:
+there a millimetre decides which of the two roofs goes on. Only on the height
+itself, to a thousandth of a millimetre, nothing is said, so type such heights
+with all their digits. It goes when an eave height, pitch or overhang of the two moves them
+apart, or makes them meet exactly.
+`dormer_beside_building` (`dormer`; `value` m along its front) is a
+warning of Tectora's own roof core: that much of the dormer's front lies
+beside its building, where no roof of the building is under it, so that
+part of the dormer has no roof and adds nothing. It is a width, not a
+height. Moving the dormer onto the roof, or narrowing it, removes it.
+`dormer_without_roof` (`dormer`; `value` its width along its front, m) is
+a warning of Tectora's own roof core: no roof of that dormer is built,
+because none of it lies above the roof plane it stands on (it stands
+wholly below that plane, e.g. its eave too low behind a ridge), so it
+adds no area or lines. Raising its eave height, or moving it, removes it.
+`dormer_end_above_roof` (`dormer`; `value` m) is a warning of Tectora's
+own roof core: where the dormer's roof comes down to the roof it stands
+on, its end stands that high above the roof under it (the roof as built,
+other dormers included; the greatest height of the upright face that
+closes it, told only where it is longer than 5 mm) and is closed with an
+upright face; area and lines are as built. Pass it on. `dormer_above_roof`
+names its dormer too: its top is above the highest point of its building's
+roof; the area and lines are as built.
 `covered`: the part has no roof
 of its own because another part covers it; move or delete one of them.
 `cut_exceeds_face`: a face lost more than it has (a window larger than its
-face, or joined buildings), so the area is too small.
+face, or joined buildings), so the area is too small. With `item`, that
+roof window (0-based) is larger than its face less what other objects take
+of it; what lies beyond the face is not taken off the area, but the
+price-sheet list would book the window whole: correct its size.
 `manual_face_crosses`: the hand-drawn face `face` (0-based) has an outline
 that crosses itself, so its area is the difference of its two lobes; ask
 the user and set it again with its corners in order (in a job without a
@@ -799,7 +850,9 @@ the end (a closed polygon) is dropped. A wall shorter than 1 cm is a
 `walls_cross` (a wall crossing another one) and `walls_overlap` (walls lying
 on each other: an outline that goes round more than once, such as a point
 list that repeats itself, or a wall drawn back over another one; send each
-corner once). Two wings that
+corner once). A chimney or opening whose outline crosses itself (its
+corners out of order) is an `outline_crosses` problem: the roof is
+calculated without it, so set it again with its corners in order. Two wings that
 touch only at one corner are fine. Every write answers
 with `roof_trouble` (`roof_errors`, `problems`) when after it a building has
 no roof or input is left out: fix it or revert before going on. A write

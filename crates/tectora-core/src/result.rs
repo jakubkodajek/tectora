@@ -1,6 +1,5 @@
-//! The result of a roof calculation, shared by every way Tectora
-//! calculates a roof (DACAD's core, the departures, the sweep): the
-//! roof's faces and lines ([`RoofGeometry`]), the line kinds, why a
+//! The result of a roof calculation, shared by the calculation
+//! and everything that reads it: the roof's faces and lines ([`RoofGeometry`]), the line kinds, why a
 //! calculation gives no roof ([`CalcError`]) and the quantities.
 
 use serde::Serialize;
@@ -61,8 +60,10 @@ impl RoofLine {
         }
     }
 
+    /// Its length, on half a centimetre where it is but for the noise of the
+    /// calculation, so that whoever adds lines up rounds alike (`GEO-009`).
     pub fn length(&self) -> f64 {
-        dist3(self.a, self.b)
+        crate::quantities::settled(dist3(self.a, self.b))
     }
 
     /// DACAD's line code, with verges split into OL (left), OR (right) and
@@ -128,7 +129,6 @@ pub struct RoofGeometry {
     pub minus_lines: Vec<(String, f64)>,
     /// Where each `minus_lines` entry lies (the hole edge on the line),
     /// where known, in step with `minus_lines` ([`RoofGeometry::align_minus`]).
-    /// `coplanar::join` drops only the deductions of the lines it removes.
     #[serde(skip)]
     pub minus_at: Vec<Option<([f64; 3], [f64; 3])>>,
     /// Plan outlines of the dormers cut into this roof.
@@ -143,7 +143,7 @@ pub struct RoofGeometry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<CalcError>,
     /// What looks wrong with the calculated roof ([`crate::check`]): the
-    /// roof is still DACAD's result, but its quantities need a look.
+    /// roof is kept, but its quantities need a look.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<crate::check::RoofWarning>,
     /// The other parts (indices into `project.parts`) this roof is joined
@@ -219,6 +219,38 @@ pub struct CalcError {
     /// (audit ERR-005). Empty when no shaft is to blame.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub towers: Vec<usize>,
+    /// Why Tectora's own core gives no roof ([`CalcErrorKind::NotCovered`],
+    /// `DEP-006`): the class the app and AI clients explain. `None` for
+    /// every other kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<NotCoveredReason>,
+}
+
+/// Why Tectora's own roof core gives a building no roof (`DEP-006`): one
+/// case per class of refusal the user can act on, `snake_case` in JSON.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NotCoveredReason {
+    /// The overhang of a higher eave over a lower roof has no single
+    /// solution (`MODEL-017`).
+    Overhang,
+    /// A wall leans outward past its eave line, or above another building
+    /// or an object (`MODEL-023`).
+    Lean,
+    /// The overhangs close a courtyard (`MODEL-002`).
+    Courtyard,
+    /// Another building stands against a clad gable (`MODEL-022`).
+    CladGable,
+    /// No wall carries a roof plane.
+    NoRoofPlane,
+    /// The planes never close the roof.
+    Open,
+    /// The walls are no outline the model takes.
+    Input,
+    /// The sweep ran out of its event budget.
+    TooComplex,
+    /// The calculation contradicts itself or fails its own check.
+    Internal,
 }
 
 /// The groups of DACAD calculation errors the app explains to the user.
@@ -237,6 +269,9 @@ pub enum CalcErrorKind {
     Geometry,
     /// DACAD's calculation would not finish.
     NoEnd,
+    /// Tectora's own core gives no roof ([`CalcError::reason`] says why,
+    /// `DEP-006`).
+    NotCovered,
 }
 
 impl std::fmt::Display for CalcError {
@@ -276,6 +311,13 @@ pub struct WindowCut {
     pub face: usize,
     pub width: f64,
     pub height: f64,
+    /// What of it was taken off that face, m²: the whole of it, or by the
+    /// own core what lies on the face, or on all the faces a window on a
+    /// dormer is seen over (MODEL-019).
+    pub taken: f64,
+    /// The faces that had less left than lies on them of the window, and by
+    /// how much, m²: that is not taken off (own core only, GEO-005).
+    pub short: Vec<(usize, f64)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Default)]
@@ -336,6 +378,25 @@ impl RoofQuantities {
         for &(m, a) in &q.area_by_material {
             add_material_area(&mut self.area_by_material, m, a);
         }
+    }
+
+    /// The same quantities with every length as it is rounded for display,
+    /// which is how the totals by line code round it (`GEO-009`).
+    pub(crate) fn settled(mut self) -> Self {
+        for length in [
+            &mut self.ridge_length,
+            &mut self.hip_length,
+            &mut self.valley_length,
+            &mut self.eave_length,
+            &mut self.verge_length,
+            &mut self.pult_length,
+            &mut self.knick_length,
+            &mut self.gorge_length,
+            &mut self.abutment_length,
+        ] {
+            *length = crate::quantities::settled(*length);
+        }
+        self
     }
 }
 

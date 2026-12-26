@@ -67,12 +67,13 @@ pub struct LineDetail {
 }
 
 /// Every line of roofs already calculated
-/// (`openings::generate_project(project)`), part by part in line order.
+/// (`calc::generate_project(project)`), part by part in line order.
 /// O(lines · faces · vertices).
 pub fn line_details_of(project: &Project, geos: &[RoofGeometry]) -> Vec<LineDetail> {
     let mut out = Vec::new();
+    let cut = cut_outlines(project);
     for (pi, geo) in geos.iter().enumerate() {
-        let counted = counted_lengths(project, geo);
+        let counted = counted_lengths(project, &cut, geo);
         for (li, l) in geo.lines.iter().enumerate() {
             let (dx, dy, dz) = (l.b[0] - l.a[0], l.b[1] - l.a[1], l.b[2] - l.a[2]);
             let plan = dx.hypot(dy);
@@ -203,23 +204,36 @@ pub fn tower_line_details(project: &Project) -> Vec<TowerLineDetail> {
     out
 }
 
-/// The length each line of `geo` counts with in the results. The core
+/// The outlines of the chimneys and openings of `project` that are cut out
+/// of its roofs, for [`counted_lengths`]: once for a job, since telling an
+/// outline that crosses itself (left out, MODEL-019) takes a time that grows
+/// with the square of its corners.
+pub(crate) fn cut_outlines(project: &Project) -> Vec<&[Point2]> {
+    (project.chimneys.iter())
+        .chain(&project.roof_openings)
+        .filter(|c| !c.crosses())
+        .map(|c| &c.corners[..])
+        .collect()
+}
+
+/// The length each line of `geo` counts with in the results, with the
+/// [`cut_outlines`] of its job. The core
 /// takes the parts of lines on or under chimneys, openings and dormers off
 /// per code (`minus_lines`), not per line: each code's total is shared out
 /// over that code's lines by how much of each lies on or under those
 /// objects in plan, so the lines of a code add up to the results exactly.
 /// What lies on no line of its code (a dormer on the wall line, its eave
 /// on the overhang) comes off the lines of that code nearest an object.
-pub(crate) fn counted_lengths(project: &Project, geo: &RoofGeometry) -> Vec<f64> {
+pub(crate) fn counted_lengths(
+    project: &Project,
+    cut: &[&[Point2]],
+    geo: &RoofGeometry,
+) -> Vec<f64> {
     let mut out: Vec<f64> = geo.lines.iter().map(|l| l.length()).collect();
     if geo.minus_lines.is_empty() {
         return out;
     }
-    let objects: Vec<Vec<Point2>> = project
-        .chimneys
-        .iter()
-        .chain(&project.roof_openings)
-        .map(|c| c.corners.clone())
+    let objects: Vec<Vec<Point2>> = (cut.iter().map(|c| c.to_vec()))
         .chain(geo.footprints.iter().cloned())
         // A tower's shaft, cut out of the roof like a chimney
         // (`calc::with_tower_shafts`, audit MATH-013).
@@ -358,7 +372,7 @@ fn covered(polys: &[Vec<Point2>], a: [f64; 3], b: [f64; 3]) -> f64 {
             let m = (s[0] + s[1]) / 2.0;
             let at = Point2::new(pa.x + m * d.x, pa.y + m * d.y);
             polys.iter().any(|poly| {
-                crate::openings::inside(poly, at) || crate::sweep::join::near_boundary(poly, at, ON)
+                crate::planar::inside(poly, at) || crate::planar::near_boundary(poly, at, ON)
             })
         })
         .map(|s| s[1] - s[0])
@@ -525,31 +539,36 @@ mod tests {
         let mut p = base.clone();
         p.chimneys.push(square(5.0, -0.5, 6.0, 0.5));
         let d = assert_counted_add_up("chimney on the eave", &p);
-        let front = d
-            .iter()
-            .find(|l| l.code == "T" && l.a[1] < 0.0 && l.b[1] < 0.0)
-            .unwrap();
-        assert_relative_eq!(front.length, 13.0, epsilon = 1e-3);
-        assert_relative_eq!(front.counted_length, 12.0, epsilon = 1e-3);
-        for l in d
-            .iter()
-            .filter(|l| l.code == "T" && !std::ptr::eq(*l, front))
-        {
+        let is_front = |l: &LineDetail| l.code == "T" && l.a[1] < 0.0 && l.b[1] < 0.0;
+        // The two pieces beside the chimney (MODEL-019).
+        let front: Vec<f64> = d.iter().filter(|l| is_front(l)).map(|l| l.length).collect();
+        let want = [5.5, 6.5];
+        assert_eq!(front.len(), want.len(), "{front:?}");
+        for (got, want) in front.iter().zip(want) {
+            assert_relative_eq!(*got, want, epsilon = 1e-3);
+        }
+        let counted: f64 = (d.iter().filter(|l| is_front(l)))
+            .map(|l| l.counted_length)
+            .sum();
+        assert_relative_eq!(counted, 12.0, epsilon = 1e-3);
+        for l in d.iter().filter(|l| l.code == "T" && !is_front(l)) {
             assert_relative_eq!(l.counted_length, l.length, epsilon = 1e-9);
         }
 
         let mut p = base.clone();
         p.chimneys.push(square(5.5, 3.5, 6.5, 4.5));
         let d = assert_counted_add_up("chimney on the ridge", &p);
-        let ridge = d.iter().find(|l| l.code == "F").unwrap();
-        assert_relative_eq!(ridge.length, 4.0, epsilon = 1e-3);
-        assert_relative_eq!(ridge.counted_length, 3.0, epsilon = 1e-3);
+        let ridge = d.iter().filter(|l| l.code == "F");
+        let (length, counted) =
+            ridge.fold((0.0, 0.0), |(a, b), l| (a + l.length, b + l.counted_length));
+        assert_relative_eq!(length, 3.0, epsilon = 1e-3);
+        assert_relative_eq!(counted, 3.0, epsilon = 1e-3);
 
         let mut p = base.clone();
         p.roof_openings.push(square(-1.0, -1.0, 13.0, 9.0));
         let d = assert_counted_add_up("hole over the roof", &p);
-        assert!(!d.is_empty());
-        assert!(d.iter().all(|l| l.counted_length.abs() < 1e-6), "{d:?}");
+        // No line where there is no roof.
+        assert!(d.is_empty(), "{d:?}");
     }
 
     /// Every example with a chimney, a hole or a dormer of each kind on it: the lines
@@ -645,20 +664,17 @@ mod tests {
             .filter(|(c, _)| c == "T")
             .map(|(_, l)| l)
             .sum();
-        assert!(minus_t > 1.9, "the dormer takes eave off: {minus_t}");
         let d = assert_counted_add_up("dormer on the overhang line, turned", &p);
-        let eaves: Vec<&LineDetail> = d.iter().filter(|l| l.code == "T").collect();
-        let cut: f64 = eaves.iter().map(|l| l.length - l.counted_length).sum();
-        assert!(
-            (cut - minus_t).abs() < 1e-6,
-            "the eaves lose {cut}, the dormer takes {minus_t}"
-        );
-        // Off the eaves at the dormer's side, not the far one.
-        let far: Vec<&&LineDetail> = eaves.iter().filter(|l| l.a[1].min(l.b[1]) > 7.0).collect();
-        assert!(!far.is_empty());
-        for l in far {
-            assert_eq!(l.counted_length, l.length, "{l:?}");
-        }
+        // The own core draws the eave beside the dormer only, so there
+        // is nothing to take off: of the two eaves of 13 m the dormer's
+        // front of 2 m is gone. (Its own two level eaves are higher.)
+        assert_eq!(minus_t, 0.0);
+        let house: f64 = (d.iter())
+            .filter(|l| l.code == "T" && l.a[2].max(l.b[2]) < 3.5)
+            .map(|l| l.counted_length)
+            .sum();
+        // The dormer's corners are stored rounded, so not all on the line.
+        assert_relative_eq!(house, 2.0 * 13.0 - 2.0, epsilon = 1e-3);
     }
 
     /// The faces a line names are the right ones: a dormer's own faces name

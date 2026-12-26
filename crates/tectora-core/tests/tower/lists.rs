@@ -270,7 +270,7 @@ mod with_preset_tiers {
     /// M47: a flat-topped tower's top is in the breakdown's materials, so the
     /// materials add up to the roof area of the job.
     #[test]
-    fn r07_a_flat_top_is_in_the_breakdowns_materials() {
+    pub(super) fn r07_a_flat_top_is_in_the_breakdowns_materials() {
         let mut p = host();
         let mut t = Tower::pyramid(Point2::new(15.0, 6.0), 4.0, 16.0, 1.0);
         t.tiers = vec![tier(1.0, 2.0, 0.0)];
@@ -302,7 +302,7 @@ mod with_preset_tiers {
     /// M50, M51: the price list has every line code of a tower and its tiers'
     /// own materials.
     #[test]
-    fn r15_the_list_has_the_towers_lines_and_materials() {
+    pub(super) fn r15_the_list_has_the_towers_lines_and_materials() {
         use tectora_core::export::{ListOptions, list_summary};
         let opts = ListOptions::new("t", "28.11.2026 10:00");
         let alone = list_summary(&host(), &opts);
@@ -365,7 +365,7 @@ mod with_material_tiers {
     /// Audit r3 UX-008: every tower tier of the breakdown carries the name of
     /// its row in the export's list (`Z<roof>.<nn>`), and so does a flat top.
     #[test]
-    fn the_breakdown_names_each_tower_tier_by_its_list_row() {
+    pub(super) fn the_breakdown_names_each_tower_tier_by_its_list_row() {
         let mut p = rect(12.0, 8.0, [(35.0, 3.0, 0.0); 4]);
         let b = {
             let mut q = rect(6.0, 6.0, [(35.0, 3.0, 0.0); 4]).parts.remove(0);

@@ -38,7 +38,7 @@ fn main() {
                 Err(_) => continue,
             }
         };
-        let geos = tectora_core::openings::generate_project(&project);
+        let geos = tectora_core::calc::generate_project(&project);
         for (i, (part, geo)) in project.parts.iter().zip(&geos).enumerate() {
             if geo.error.is_some() || geo.faces.is_empty() {
                 continue;

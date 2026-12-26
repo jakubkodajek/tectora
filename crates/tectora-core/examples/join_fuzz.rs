@@ -86,7 +86,7 @@ fn main() {
     let mut r = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let mut bad = 0;
     let mut joined = 0;
-    let (mut errs, mut dacad, mut fallback) = (0, 0, 0);
+    let (mut errs, mut refused) = (0, 0);
     for case in 0..cases {
         let step: f64 = r.pick(&[0.0, 0.01, 0.05, 0.1]);
         let w = snap(r.range(6.0, 14.0), step.max(0.01));
@@ -134,18 +134,8 @@ fn main() {
                     .iter()
                     .find_map(|p| p["geometry"]["error"].as_object())
                 {
-                    dacad += 1;
-                    Some(format!(
-                        "DACAD-ERR {}",
-                        serde_json::Value::Object(e.clone())
-                    ))
-                } else if parts.iter().any(|p| {
-                    p["geometry"]["warnings"]
-                        .as_array()
-                        .is_some_and(|w| w.iter().any(|w| w["kind"] == "not_calculated_by_core"))
-                }) {
-                    fallback += 1;
-                    Some("FALLBACK".into())
+                    refused += 1;
+                    Some(format!("REFUSED {}", serde_json::Value::Object(e.clone())))
                 } else if parts.iter().any(|p| {
                     p["geometry"]["faces"]
                         .as_array()
@@ -195,7 +185,5 @@ fn main() {
         }
     }
     println!("joined {joined}");
-    println!(
-        "{bad}/{cases} not calculated: {errs} errors, {dacad} core errors, {fallback} fallback"
-    );
+    println!("{bad}/{cases} not calculated: {errs} errors, {refused} refused");
 }

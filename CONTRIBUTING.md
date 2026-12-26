@@ -35,9 +35,10 @@ Decisions that are hard to reverse get an ADR in [docs/adr/](docs/adr/).
 
 ## Roof engine reference
 
-The roof engine reproduces the results of DACAD, an established roof design
-program, and is checked against outputs that DACAD itself writes
-(`tests/fixtures`, [docs/core-verification.md](docs/core-verification.md)).
+The roof engine is Tectora's own, defined by the rules in
+[docs/spec/model.md](docs/spec/model.md). It is checked against geometry
+derived by hand and against outputs of DACAD, an established roof design
+program (`tests/fixtures`, [docs/core-verification.md](docs/core-verification.md)).
 Tectora is an independent product and is not affiliated with DACAD or
 COIN GmbH. No DACAD files, binaries or documentation are committed to this
 repository; tests that need them read their paths from environment

@@ -130,6 +130,7 @@ fn map_part(part: &RoofPart, m: Power, name: String) -> RoofPart {
     RoofPart {
         // Moving, turning or mirroring keeps the building's height.
         height: part.height,
+        drawn_to: part.drawn_to,
         name,
         edges: map_chain(&part.edges, first, m).0,
     }
@@ -185,12 +186,12 @@ fn map_tower(t: &crate::tower::Tower, m: Power) -> crate::tower::Tower {
 }
 
 /// The direction a window's width runs in where no face holds it: as
-/// [`crate::openings::window_outline`] draws it, on a level roof.
+/// [`crate::planar::window_outline`] draws it, on a level roof.
 pub const LEVEL_ALONG: Point2 = Point2 { x: 1.0, y: 0.0 };
 
 /// The plan direction (unit) each roof window's width runs in, level along
 /// the eave of the sloped face it sits on in the roof without objects, as
-/// [`crate::openings::window_outline`] draws it; `None` for a window on no
+/// [`crate::planar::window_outline`] draws it; `None` for a window on no
 /// sloped face (a flat roof, off every roof), which is drawn level
 /// ([`LEVEL_ALONG`]). A mirror needs it: the window's anchor is its lower
 /// corner at the start of the eave. Calculates the roof: an entry point
@@ -209,9 +210,9 @@ pub fn window_alongs_on(project: &Project, bare: &[RoofGeometry]) -> Vec<Option<
         .windows
         .iter()
         .map(|w| {
-            crate::openings::window_face(bare, w)
+            crate::planar::window_face(bare, w)
                 .and_then(|(g, k)| bare.get(g)?.faces.get(k))
-                .map(|f| crate::openings::slope(f).0)
+                .map(|f| crate::planar::slope(f).0)
                 .filter(|up| up.x.hypot(up.y) > 0.5 && up.x.is_finite() && up.y.is_finite())
                 // `+ 0.0`: no "-0" in an answer (toolbar check C6).
                 .map(|up| Point2::new(up.y + 0.0, -up.x + 0.0))
@@ -513,8 +514,8 @@ impl<'a> Owners<'a> {
         // counted as (review fix80 MATH-002).
         let at = match it.kind {
             ItemKind::Window => self.project.windows.get(it.index).map(|w| {
-                if crate::openings::window_face(self.bare, w).is_some() {
-                    centre(crate::openings::window_outline(self.bare, w))
+                if crate::planar::window_face(self.bare, w).is_some() {
+                    centre(crate::planar::window_outline(self.bare, w))
                 } else {
                     Point2::new(w.x, w.y)
                 }
@@ -1179,6 +1180,7 @@ mod tests {
     fn part() -> RoofPart {
         RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: "A".into(),
             edges: vec![
                 wall(0.0, 0.0, 30.0),
@@ -1599,6 +1601,7 @@ mod tests {
         let mut p = Project::new("G");
         p.parts.push(RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: "G".into(),
             edges: vec![
                 wall(0.0, 0.0, 30.0),
@@ -1619,7 +1622,7 @@ mod tests {
     /// The window's plan outline as the editor draws it on the calculated roof.
     fn drawn(p: &Project) -> Vec<Point2> {
         let bare = crate::edit::position::bare_roof(p);
-        crate::openings::window_outline(&bare, &p.windows[0])
+        crate::planar::window_outline(&bare, &p.windows[0])
     }
 
     /// Whether `a` and `b` hold the same points (in any order), to 2 mm.
@@ -1841,6 +1844,7 @@ mod tests {
         let w = |x: f64, y: f64, p: f64| plain_edge(Point2::new(x, y), p, 3.0, overhang);
         RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: "G".into(),
             edges: vec![
                 w(0.0, 0.0, pitches[0]),
@@ -1874,7 +1878,7 @@ mod tests {
 
     fn drawn_at(p: &Project, i: usize) -> Vec<Point2> {
         let bare = crate::edit::position::bare_roof(p);
-        crate::openings::window_outline(&bare, &p.windows[i])
+        crate::planar::window_outline(&bare, &p.windows[i])
     }
 
     /// Mirrors part 0 of `p` with `m` and checks each window's drawn
@@ -2057,6 +2061,7 @@ mod tests {
         let w = |x: f64, y: f64| plain_edge(Point2::new(x, y), 35.0, 3.0, 0.5);
         let part = RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: "L".into(),
             edges: vec![
                 w(0.0, 0.0),
@@ -2123,6 +2128,7 @@ mod tests {
         let w = |x: f64, y: f64| plain_edge(Point2::new(x, y), 35.0, 3.0, overhang);
         RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: "H".into(),
             edges: vec![w(x0, y0), w(x1, y0), w(x1, y1), w(x0, y1)],
         }

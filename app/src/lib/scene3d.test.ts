@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ShapeUtils, Vector2 } from "three";
-import { dormerFaces, dormerWallLines, crossings, gableContour, manualFacePoly, outgrows, planArea, wallTriangles, wallTopAt, wallUnderRoof, gableShownByWall, inwardNormal, type Poly3 } from "./scene3d";
+import { dormerFaces, dormerWallLines, crossings, gableContour, holeInFace, manualFacePoly, outgrows, planArea, wallTriangles, wallTopAt, wallUnderRoof, gableShownByWall, inwardNormal, type Poly3 } from "./scene3d";
 import { hostHeightAt } from "./dormers";
 import type { CalcResult } from "./types";
 
@@ -280,5 +280,37 @@ describe("dormerFaces (dormers one behind the other, UI-002)", () => {
 
   it("gives -1 to a face on no dormer wall line", () => {
     expect(dormerFaces(lines, [[[8, 8, 3], [9, 8, 3], [9, 9, 4]]])).toEqual([-1]);
+  });
+});
+
+describe("an opening in a face", () => {
+  const face = [{ x: 0, y: 0 }, { x: 12, y: 0 }, { x: 12, y: 4 }, { x: 0, y: 4 }];
+  const inTriangles = (ps: { x: number; y: number }[]) =>
+    ShapeUtils.triangulateShape(ps.map((p) => new Vector2(p.x, p.y)), []).map((t) => t.map((i) => ps[i]));
+  /** 0.6 m across round (x, 3) in 48 corners, open to the right down to one inward corner. */
+  const round = (x: number) => {
+    const out = [];
+    for (let i = 0; i < 48; i++) {
+      const a = 0.3 + ((2 * Math.PI - 0.6) * i) / 47;
+      out.push({ x: x + 0.3 * Math.cos(a), y: 3 + 0.3 * Math.sin(a) });
+    }
+    return [...out, { x: x + 0.15, y: 3 }];
+  };
+
+  it("is a hole where it lies in the face whole, however small the triangles of its outline are", () => {
+    const corners = round(6);
+    const parts = inTriangles(corners);
+    // Some of the triangles are under a square centimetre: 18 cm² together.
+    expect(parts.filter((t) => planArea(t) < 1e-4).length).toBeGreaterThan(0);
+    expect(holeInFace(face, parts, planArea(corners))?.whole).toBe(true);
+  });
+
+  it("is a patch where it crosses the face's side, and nothing beside it", () => {
+    const corners = round(12);
+    const cut = holeInFace(face, inTriangles(corners), planArea(corners))!;
+    expect(cut.whole).toBe(false);
+    expect(cut.pieces.every((c) => c.every((p) => p.x <= 12 + 1e-9))).toBe(true);
+    const beside = round(14);
+    expect(holeInFace(face, inTriangles(beside), planArea(beside))).toBeNull();
   });
 });

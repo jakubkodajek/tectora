@@ -463,7 +463,7 @@ Z1.02 35,00° 19,53m\u{2db} Dĺžka krokvy=4,88m
         assert_eq!(window_lines, 4);
         // In plan the window is 0.78 m wide along the eave and
         // 1.18 m × cos 35° deep.
-        let o = crate::openings::window_outline(&crate::calc::generate_project(&p), &p.windows[0]);
+        let o = crate::planar::window_outline(&crate::calc::generate_project(&p), &p.windows[0]);
         // The core's faces are float32.
         let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
         assert!(near(o[1].x - o[0].x, 0.78) && near(o[1].y, o[0].y), "{o:?}");
@@ -586,7 +586,10 @@ Z1.02 35,00° 19,53m\u{2db} Dĺžka krokvy=4,88m
     fn the_list_is_terrans_dacad_list() {
         let text = dacad_list(&terran_l_roof(), &ListOptions::new("L", "08.11.2026 16:26"));
         let head = format!("L{}08.11.2026 16:26\n\n", " ".repeat(43));
-        assert_eq!(text, format!("{head}{TERRAN_L_LIST}"));
+        // DACAD adds up the walls in single precision; the walls are 60 m
+        // round and 3 m high, 180.000 m².
+        let list = TERRAN_L_LIST.replacen("Stena : 1 180,001m", "Stena : 1 180,000m", 1);
+        assert_eq!(text, format!("{head}{list}"));
     }
 
     /// What TERRAN's price sheet (`__VYPOCTY_<date> CZ.xls`, sheet DATA)
@@ -981,8 +984,12 @@ Z1.02 35,00° 19,53m\u{2db} Dĺžka krokvy=4,88m
 
         let s = list_summary(&p, &ListOptions::new("", "21.11.2026 12:00"));
         let mat = |m: u8| s.materials.iter().find(|x| x.material == m).map(|x| x.area);
-        assert!((mat(1).unwrap() - by(1)).abs() < 1e-9, "{:?}", s.materials);
-        assert!((mat(2).unwrap() - by(2)).abs() < 1e-9, "{:?}", s.materials);
+        // One face each, as the list takes an area (`sol_value`; the port's
+        // areas are rounded so already).
+        for m in [1, 2] {
+            let want = list::sol_value(by(m));
+            assert!((mat(m).unwrap() - want).abs() < 1e-9, "{:?}", s.materials);
+        }
 
         // The price sheet reads the tiles' row: it holds the tiles only.
         let text = dacad_list(&p, &ListOptions::new("", "21.11.2026 12:00"));
@@ -1369,6 +1376,8 @@ Z1.02 35,00° 19,53m\u{2db} Dĺžka krokvy=4,88m
             ("K", "Úžlabí"),
             ("OL", "Štítová hrana vlevo"),
             ("OR", "Štítová hrana vpravo"),
+            // The dormer's end above the ridge, by the own core (MODEL-020).
+            ("OS", "Štítová hrana šikmá"),
             ("WV", "Napojení čelní"),
             ("WS", "Napojení boční"),
             ("WH", "Napojení zadní\u{7}"),
@@ -1531,7 +1540,7 @@ Z1.02 35,00° 19,53m\u{2db} Dĺžka krokvy=4,88m
         let mut d = default_params(DormerKind::Gable, Point2::new(6.0, 0.5), 0.0, 4.0);
         d.width = 1.6;
         p.dormers.push(build_dormer(&d));
-        let geos = crate::openings::generate_project(&p);
+        let geos = crate::calc::generate_project(&p);
         assert!(geos[0].error.is_none(), "{:?}", geos[0].error);
         assert_eq!(cutout_deductions(&p, &geos), vec![None]);
     }

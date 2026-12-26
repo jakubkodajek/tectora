@@ -17,14 +17,17 @@ use crate::model::{EdgeDef, GABLE_PITCH_DEG, HalfHip, PitchBreak, Project};
 
 pub mod arcs;
 pub mod calc;
+pub mod carry;
 pub mod corners;
 pub mod dormers;
 pub mod evidence;
 pub mod facts;
 pub mod height;
 pub mod helper;
+mod motion;
 pub mod onroof;
 pub mod openings;
+pub mod overlap;
 pub mod position;
 pub mod probe;
 pub mod round;
@@ -306,7 +309,7 @@ pub fn check_windows(project: &Project) -> Result<(), OversizeWindow> {
     bare.windows.clear();
     let mut geos = crate::calc::generate_project(&bare);
     for (index, w) in project.windows.iter().enumerate() {
-        let Some((g, k)) = crate::openings::window_face(&geos, w) else {
+        let Some((g, k)) = crate::planar::window_face(&geos, w) else {
             continue;
         };
         let area = w.width * w.height;
@@ -380,10 +383,21 @@ pub fn check_windows_write(before: Option<&Project>, after: &Project) -> Result<
 }
 
 /// Every object rule of a write: [`check_windows_write`], then
-/// [`onroof::check_objects_write`] (nothing put off the roof).
+/// [`onroof::check_objects_write`] (nothing put off the roof or on
+/// another object).
 pub fn check_object_write(before: Option<&Project>, after: &Project) -> Result<(), String> {
+    check_object_from(before, before.as_slice(), after)
+}
+
+/// [`check_object_write`] with the overlaps judged against `states`: the job
+/// before the write and the states Undo or Redo went back to.
+pub fn check_object_from(
+    before: Option<&Project>,
+    states: &[&Project],
+    after: &Project,
+) -> Result<(), String> {
     check_windows_write(before, after)?;
-    onroof::check_objects_write(before, after)
+    onroof::check_objects_from(before, states, after)
 }
 
 /// The values of a new roof wall as every creating command takes them
@@ -874,6 +888,7 @@ pub fn face_to_part(
     }
     let mut part = crate::model::RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: name.to_string(),
         edges: face
             .points

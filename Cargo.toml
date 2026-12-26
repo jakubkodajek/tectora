@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/tectora-core",
+    "crates/tectora-roof",
     "crates/tectora-mcp",
     "crates/tectora-cli",
     "crates/tectora-drawing",
@@ -14,3 +15,9 @@ version = "0.14.0"
 edition = "2024"
 license = "LicenseRef-Proprietary"
 authors = ["Jakub Kodajek"]
+
+# The kernel's own checks and the sweeps over turned houses build tens of
+# thousands of roofs: optimised a little it takes a third of the time.
+# Assertions and overflow checks stay on.
+[profile.dev.package.tectora-roof]
+opt-level = 1

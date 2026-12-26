@@ -915,7 +915,12 @@ fn leaving_the_draft_with_a_kept_result_checks_the_roof_like_the_app() {
 fn export_plan_never_writes_through_a_link_in_the_exports_folder() {
     let mut s = server();
     let id = hip_job(&mut s);
-    let outside = std::env::temp_dir().join(format!("tectora-exp-out-{}", now_ms()));
+    // Another run of this test may go on side by side.
+    let outside = std::env::temp_dir().join(format!(
+        "tectora-exp-out-{}-{:?}",
+        now_ms(),
+        std::thread::current().id()
+    ));
     std::fs::create_dir_all(&outside).unwrap();
     let exports = s.store.dir.join("exports");
     std::fs::create_dir_all(&exports).unwrap();
@@ -1706,8 +1711,10 @@ fn a_negative_wall_index_is_no_missing_argument() {
 
 /// Audit r22 HUNT-2101: a dormer left out of the roof
 /// (`dormer_not_calculated`) counts as off the roof in `calc`'s `objects`,
-/// as the Results panel counts it. The L house of `real_job_cases.rs` with
-/// one dormer over the valley (left out) and one that is calculated.
+/// as the Results panel counts it. A gable house with one dormer on its
+/// ridge whose front looks along it (left out: `MODEL-020`,
+/// `own_joined.rs::a_dormer_on_a_ridge_whose_front_faces_down_neither_plane_is_refused_in_every_pose`)
+/// and one that is calculated.
 #[test]
 fn a_dormer_left_out_counts_as_off_the_roof() {
     use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
@@ -1716,23 +1723,30 @@ fn a_dormer_left_out_counts_as_off_the_roof() {
     let mut s = server();
     let id = gable_job(&mut s);
     let mut p = s.store.load(&id).unwrap();
-    let gable = |x: f64, y: f64| plain_edge(Point2::new(x, y), 90.0, 3.2, 0.5);
-    let eave = |x: f64, y: f64| plain_edge(Point2::new(x, y), 40.0, 3.2, 0.5);
-    p.parts[0].edges = vec![
-        eave(0.0, 0.0),
-        gable(16.0, 0.0),
-        eave(16.0, 9.0),
-        eave(9.0, 9.0),
-        gable(9.0, 17.0),
-        eave(0.0, 17.0),
-    ];
     let pi = std::f64::consts::PI;
-    for x in [9.5, 12.0] {
-        let mut d = default_params(DormerKind::Shed, Point2::new(x, 9.0), pi, 4.0);
-        d.width = 3.0;
-        d.front_pitch_deg = 15.0;
-        p.dormers.push(build_dormer(&d));
-    }
+    let wall = |x: f64, y: f64, pitch: f64| plain_edge(Point2::new(x, y), pitch, 3.0, 0.0);
+    p.parts[0].edges = vec![
+        wall(0.0, 0.0, 25.0),
+        wall(10.0, 0.0, 90.0),
+        wall(10.0, 8.0, 25.0),
+        wall(0.0, 8.0, 90.0),
+    ];
+    let side = |y: f64, pitch: f64, dir: Option<f64>| {
+        let mut e = plain_edge(Point2::new(5.644, y), pitch, 4.097, 0.0);
+        e.direction_rad = dir;
+        e
+    };
+    p.dormers.push(tectora_core::Dormer {
+        edges: vec![
+            side(2.5, 45.0, Some(0.0)),
+            side(2.5, 90.0, None),
+            side(5.5, 45.0, Some(pi)),
+        ],
+        end: Point2::new(5.644, 5.5),
+        host_wall: None,
+    });
+    let good = default_params(DormerKind::Gable, Point2::new(1.0, 1.0), 0.0, 4.5);
+    p.dormers.push(build_dormer(&good));
     s.store.save(Some(id.clone()), &p).unwrap();
     let c = s.call_tool("calc", &json!({ "id": id })).unwrap();
     let kinds: Vec<&str> = c["parts"][0]["warnings"]
@@ -1865,10 +1879,9 @@ fn a_building_of_gables_only_is_told_it_has_no_eave_wall() {
 }
 
 /// Bug report #3 (2026-12-12): a gable wall in line with an eave wall
-/// stops the calculation; `calc` names both walls (0-based) instead of the
-/// general advice about pitches and short walls.
+/// is calculated (DACAD's core stops there).
 #[test]
-fn a_gable_in_line_with_an_eave_is_named() {
+fn a_gable_in_line_with_an_eave_is_calculated() {
     let mut s = server();
     let r = s
         .call_tool(
@@ -1888,11 +1901,19 @@ fn a_gable_in_line_with_an_eave_is_named() {
         .call_tool("calc", &json!({ "id": id }))
         .unwrap()
         .to_string();
-    assert!(text.contains("gable_in_line"), "{text}");
-    assert!(
-        text.contains("gable edge 3 (0-based) lies in line with eave edge 4"),
-        "{text}"
-    );
+    in_line_calculates(&text)
+}
+
+/// The reported building by the own core (`MODEL-008`: walls in line keep
+/// each its plane and part at a step): it has a roof and nothing blames the
+/// walls. By hand every plane falls at 40 degrees and the roof covers the
+/// eave outline, 7.5 by 12.2 and 0.5 round it: `8.5 · 13.2 / cos 40` =
+/// 146.47, wherever the planes part.
+fn in_line_calculates(text: &str) {
+    let v: Value = serde_json::from_str(text).unwrap();
+    assert!(v["parts"][0].get("error").is_none(), "{text}");
+    assert_eq!(v["total"]["roof_area_m2"], 146.47, "{text}");
+    assert!(v["parts"][0].get("warnings").is_none(), "{text}");
 }
 
 /// The reported building over MCP with the walls `edges` (create_project
@@ -1921,30 +1942,23 @@ fn in_line_calc(s: &mut Server, edges: Value, after: Option<Value>) -> String {
         .to_string()
 }
 
-/// Review 2026-12-12 MATH-004: with a half-hip 1 cm above the eave the
-/// error is `open_faces`; the walls in line are its cause, the core warns,
-/// and the error text names them too instead of the general advice.
+/// Review 2026-12-12 MATH-004: so is it with a half-hip 1 cm above the eave.
 #[test]
-fn open_faces_beside_a_gable_in_line_name_both_walls() {
+fn a_gable_in_line_with_a_half_hip_at_its_eave_is_calculated() {
     let mut s = server();
     let text = in_line_calc(
         &mut s,
         json!([{}, {}, {}, { "gable": true, "half_hip": { "height": 3.01, "pitch_deg": 40 } }, {}]),
         None,
     );
-    assert!(text.contains("open_faces"), "{text}");
-    assert!(
-        text.contains("gable edge 3 (0-based) lies in line with eave edge 4"),
-        "{text}"
-    );
-    assert!(!text.contains("its faces do not close"), "{text}");
+    in_line_calculates(&text)
 }
 
 /// Review 2026-12-12 MATH-005 / ARCH-003: the 11 m wall as the gable and
-/// the stub as the eave calculate; a non-convex chimney stops the roof,
-/// and neither the warning nor the error text blames the walls.
+/// the stub as the eave calculate; a non-convex chimney is cut out
+/// (MODEL-019), without an error or a warning.
 #[test]
-fn a_chimney_error_does_not_blame_walls_in_line() {
+fn a_concave_chimney_beside_a_gable_in_line_is_cut_out() {
     let mut s = server();
     let text = in_line_calc(
         &mut s,
@@ -1954,9 +1968,8 @@ fn a_chimney_error_does_not_blame_walls_in_line() {
             "chimneys": [{ "corners": [[12, 8], [14, 8], [14, 10], [13, 8.5], [12, 10]] }]
         })),
     );
-    assert!(text.contains("non_convex_opening"), "{text}");
-    assert!(!text.contains("gable_in_line"), "{text}");
-    assert!(!text.contains("lies in line"), "{text}");
+    assert!(!text.contains("\"error\""), "{text}");
+    assert!(!text.contains("\"warnings\""), "{text}");
 }
 
 /// Audit r25 ARCH-2403: on a gable that already carries stored breaks (a

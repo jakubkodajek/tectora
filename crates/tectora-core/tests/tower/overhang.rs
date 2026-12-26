@@ -236,7 +236,7 @@ mod with_preset_tiers {
     /// M204: an overhang under a first tier that leans outward is refused
     /// (its line carried on would rise, not fall).
     #[test]
-    fn r13_an_overhang_under_a_tier_leaning_out_is_refused() {
+    pub(super) fn r13_an_overhang_under_a_tier_leaning_out_is_refused() {
         let mut t = Tower::pyramid(Point2::new(0.0, 0.0), 4.0, 10.0, 3.0);
         t.tiers = vec![tier(1.0, 5.0, 0.0), tier(3.0, 0.0, 0.0)];
         assert!(codes(&t).is_empty());
@@ -266,7 +266,7 @@ mod with_material_tiers {
     /// tier's tangent at the shaft: the band is a frustum of the tangent's
     /// slope from radius 2 to 2 + overhang.
     #[test]
-    fn a_curved_first_tier_carries_its_tangent_on_to_the_eave() {
+    pub(super) fn a_curved_first_tier_carries_its_tangent_on_to_the_eave() {
         for (rise, bulge, o) in [(1.5, 0.3, 0.3), (1.5, -0.3, 0.5), (3.0, 0.2, 0.4)] {
             let bare = dome(rise, bulge, 0.0).calculate().unwrap();
             let t = dome(rise, bulge, o);
@@ -296,7 +296,7 @@ mod with_material_tiers {
     /// `tower_overhang` and the pitch named; the same tower without the
     /// overhang, and one starting at 75° or less, calculate.
     #[test]
-    fn an_overhang_under_a_steep_first_tier_is_refused_with_its_pitch() {
+    pub(super) fn an_overhang_under_a_steep_first_tier_is_refused_with_its_pitch() {
         // Dome of rise 1.9 and bulge 0.5: 83.4° at the shaft (the audit's
         // case: its eave 2.6 m below the base, the area doubled).
         let g = tangent_slope(2.0, 10.0, 0.0, 11.9, 0.5);

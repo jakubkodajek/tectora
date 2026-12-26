@@ -374,16 +374,17 @@ impl Store {
         }
         let (tx, rx) = std::sync::mpsc::channel();
         let (cache, job, at) = (Arc::clone(&self.cache), id.to_string(), stamp);
+        // A roof that panicked has no figures at all (ERRU-005); one over
+        // the work bound stops there instead of keeping a core busy for as
+        // long as the app runs (ARCH-102).
+        let figures_of = move || match crate::work::calculate(|| card_figures(&project)) {
+            Ok(f) => (f, false),
+            Err(r) => refused_card(&project, &r),
+        };
         let started = std::thread::Builder::new()
             .name(format!("summary {id}"))
             .spawn(move || {
-                // A roof that panicked has no figures at all (ERRU-005); one
-                // over the work bound stops there instead of keeping a core
-                // busy for as long as the app runs (ARCH-102).
-                let figures = match crate::work::calculate(|| card_figures(&project)) {
-                    Ok(f) => (f, false),
-                    Err(r) => refused_card(&project, &r),
-                };
+                let figures = figures_of();
                 // Under the lock, so `summarize` either sees the answer or
                 // has left its pending card for this thread to fill in.
                 let mut c = lock_cache(&cache);

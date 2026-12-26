@@ -719,6 +719,7 @@ mod tests {
         let w = |x: f64, y: f64, pitch: f64| plain_edge(Point2::new(x, y), pitch, 3.0, 0.0);
         let part = RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: "A".into(),
             edges: vec![
                 w(0.0, 0.0, 38.0),
@@ -966,6 +967,7 @@ mod tests {
         let w = |x: f64, y: f64, pitch: f64| plain_edge(Point2::new(x, y), pitch, 3.0, 0.0);
         house.parts.push(RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: "A".into(),
             edges: vec![
                 w(0.0, 0.0, 38.0),

@@ -74,80 +74,43 @@ fn turned_cm(p: &Project, deg: f64) -> Project {
 
 // ---------------------------------------------------- structure checks
 
-fn offset_each(pts: &[Point2], d: &[f64]) -> Vec<Point2> {
-    let n = pts.len();
-    let line = |i: usize| {
-        let (a, b) = (pts[i % n], pts[(i + 1) % n]);
-        let len = a.distance(b);
-        let (nx, ny) = ((b.y - a.y) / len, -(b.x - a.x) / len);
-        let o = d[i % n];
-        (
-            Point2::new(a.x + nx * o, a.y + ny * o),
-            (b.x - a.x, b.y - a.y),
-        )
-    };
-    (0..n)
-        .map(|i| {
-            let (p0, d0) = line(i + n - 1);
-            let (p1, d1) = line(i);
-            let den = d0.0 * d1.1 - d0.1 * d1.0;
-            let t = ((p1.x - p0.x) * d1.1 - (p1.y - p0.y) * d1.0) / den;
-            Point2::new(p0.x + d0.0 * t, p0.y + d0.1 * t)
-        })
-        .collect()
-}
-
 fn eave_plan(p: &Project) -> f64 {
     let part = &p.parts[0];
     let d: Vec<f64> = part.edges.iter().map(|e| e.overhang).collect();
     signed_area(&offset_each(&part.outline(), &d))
 }
 
-/// The structure of a roof Tectora calculated where the core stops: a wing
-/// joined to the house carries the join's rounding (`Fit::DacadJoined`).
-fn assert_sound(name: &str, p: &Project, roof: &Roof) {
-    assert_sound_plan(name, p, roof, eave_plan(p));
-}
-
-/// As `assert_sound`, against the plan the faces must have: the eave plan
-/// plus the house's overhang strip over each low wing (wing widths incl.
+/// The structure of a roof against the plan the faces must have: the eave
+/// plan plus the house's overhang strip over each low wing (wing widths incl.
 /// overhang times the house overhang), because a wing's roof runs on under
 /// the house's eave to the house wall (`overcover.md`: 162 for two wings,
 /// 240 for three).
-fn assert_sound_plan(name: &str, _p: &Project, roof: &Roof, plan: f64) {
+fn assert_sound_plan(name: &str, roof: &Roof, plan: f64) {
     let mut roof = Roof {
         geos: roof.geos.clone(),
         lines: roof.lines.clone(),
         area: roof.area,
     };
     for g in &mut roof.geos {
-        g.warnings.retain(|w| {
-            !matches!(
-                w.kind,
-                WarningKind::MergedPlanes
-                    | WarningKind::WingJoined
-                    | WarningKind::NotCalculatedByCore
-            )
-        });
+        g.warnings.retain(|w| w.kind != WarningKind::MergedPlanes);
     }
     let mut rep = Report::default();
     let mut c = rep.case();
     no_error(&mut c, &roof);
-    check_structure_fit(&mut c, &roof, plan, Fit::DacadJoined);
+    check_structure_fit(&mut c, &roof, plan, Fit::Exact);
     c.done(name.to_string());
     rep.finish(name);
 }
 
-/// Calculates `p` and checks the joined-wings result: no error, exactly one
-/// `WingJoined` naming `edges`, the area, WV, no P and K, faces on walls
-/// of the drawn part, structure against the closed-form plan (`wings` low
-/// wings, each 6 m wide with overhangs, under the house's 0.5 m overhang).
+/// Calculates `p` and checks the joined-wings result: no error, no
+/// warning, the area, WV, no P and K, faces on walls of the drawn part,
+/// structure against the closed-form plan (`wings` low wings, each 6 m wide
+/// with overhangs, under the house's 0.5 m overhang).
 /// `ws` is the wall abutment of the wing sides, `g` the hips.
 #[allow(clippy::too_many_arguments)]
 fn check_wings(
     name: &str,
     p: &Project,
-    edges: &[usize],
     area: f64,
     wv: f64,
     wings: usize,
@@ -163,10 +126,10 @@ fn check_wings(
     let w = &roof.geos[0].warnings;
     assert_eq!(
         w.iter().map(|w| w.kind).collect::<Vec<_>>(),
-        vec![WarningKind::WingJoined],
+        vec![],
         "{name}: {w:?}"
     );
-    assert_eq!(w[0].edges, edges, "{name}: walls of the wings");
+
     near(&format!("{name} area"), roof.area, area, 0.01);
     near(&format!("{name} WV"), roof.line("WV"), wv, 0.01);
     near(&format!("{name} P"), roof.line("P"), 0.0, 1e-6);
@@ -182,7 +145,7 @@ fn check_wings(
         assert!(f.edge < n, "{name}: face on wall {} of {n}", f.edge);
     }
     let plan = eave_plan(p) + wings as f64 * 6.0 * 0.5;
-    assert_sound_plan(name, p, &roof, plan);
+    assert_sound_plan(name, &roof, plan);
     roof
 }
 
@@ -197,7 +160,6 @@ fn two_low_wings_in_front_are_lean_tos_joined_to_the_house() {
         check_wings(
             &format!("two wings gable, front {front}"),
             &p,
-            &[0, 1, 3, 4, 5, 11],
             want,
             12.0,
             2,
@@ -215,7 +177,6 @@ fn two_hipped_low_wings_in_front_are_joined_to_the_house() {
     check_wings(
         "two wings hip",
         &p,
-        &[0, 1, 3, 4, 5, 11],
         want,
         // Each wing is 5 m wide and 3 m deep: the two hips meet on the house
         // wall, the front face is a triangle touching it in a point, so no
@@ -236,7 +197,6 @@ fn a_wing_in_front_and_one_at_the_back_are_joined_to_the_house() {
         check_wings(
             &format!("front and back gable {front}"),
             &p,
-            &[0, 1, 5, 6, 7, 11],
             want,
             12.0,
             2,
@@ -248,7 +208,6 @@ fn a_wing_in_front_and_one_at_the_back_are_joined_to_the_house() {
     check_wings(
         "front and back hip",
         &p,
-        &[0, 1, 5, 6, 7, 11],
         want,
         0.0,
         2,
@@ -262,16 +221,7 @@ fn a_wing_in_front_and_one_at_the_back_are_joined_to_the_house() {
 fn three_low_wings_are_joined_to_the_house() {
     let want = (31.0 * 6.0 + 3.0 * 18.0) / cos(40.0);
     let p = three_wings();
-    check_wings(
-        "three wings",
-        &p,
-        &[0, 1, 3, 4, 5, 7, 8, 9, 15],
-        want,
-        18.0,
-        3,
-        None,
-        None,
-    );
+    check_wings("three wings", &p, want, 18.0, 3, None, None);
 }
 
 // ----------------------------------------------------------- criterion 5
@@ -295,7 +245,7 @@ fn turned_buildings_with_two_low_wings_get_the_same_roof() {
                 "{n}: {:?}",
                 roof.geos[0].error
             );
-            assert_eq!(kinds(&roof, 0), vec![WarningKind::WingJoined], "{n}");
+            assert_eq!(kinds(&roof, 0), vec![], "{n}");
             near(&format!("{n} area"), roof.area, straight.area, 0.15);
             for code in ["T", "F", "WV"] {
                 near(
@@ -317,15 +267,20 @@ fn turned_buildings_with_two_low_wings_get_the_same_roof() {
 // ------------------------------------------------------- criteria 6, 7, 9
 
 /// Criterion 6 (pin, passes today): one L-shaped low wing between two inner
-/// corners.
+/// corners. All planes are at 40 degrees, so the area is the plan over
+/// cos 40: the house 16 x 6 = 96 m2, the wing's front arm 11 x 5 = 55 m2
+/// (x 4.5 to 15.5, y -5.5 to -0.5) and its arm to the house wall
+/// 6 x 3 = 18 m2 (x 4.5 to 10.5, y -0.5 to 2.5), 169 m2.
 #[test]
 fn one_l_shaped_low_wing_is_joined_to_the_house() {
     let p = l_wing();
     let roof = calc(&p);
     assert!(roof.geos[0].error.is_none(), "{:?}", roof.geos[0].error);
-    assert_eq!(kinds(&roof, 0), vec![WarningKind::WingJoined]);
+    assert_eq!(kinds(&roof, 0), vec![]);
     near("area", roof.area, 220.615, 0.01);
-    assert_sound("L wing", &p, &roof);
+    near("area", roof.area, 169.0 / cos(40.0), 0.01);
+    // The arm to the house wall runs 0.5 m under the house's overhang.
+    assert_sound_plan("L wing", &roof, eave_plan(&p) + 6.0 * 0.5);
 }
 
 /// Criterion 7 (pin): one low wing still gives the single wing's roof with
@@ -335,15 +290,16 @@ fn one_low_wing_keeps_its_single_wing_result() {
     let p = wings_front(15.0, &[5.0], &[2.0], Side::Gable);
     let roof = calc(&p);
     assert!(roof.geos[0].error.is_none(), "{:?}", roof.geos[0].error);
-    assert_eq!(kinds(&roof, 0), vec![WarningKind::WingJoined]);
-    assert_eq!(roof.geos[0].warnings[0].edges, vec![0, 1, 7]);
+    assert_eq!(kinds(&roof, 0), vec![]);
+
     near(
         "area",
         roof.area,
         (16.0 * 6.0 + 6.0 * 3.0) / cos(40.0),
         0.01,
     );
-    assert_sound("one wing", &p, &roof);
+    // The wing runs 0.5 m under the house's overhang.
+    assert_sound_plan("one wing", &roof, eave_plan(&p) + 6.0 * 0.5);
 }
 
 /// Criterion 9 (pin): a low wing next to a wing in the house's plane (wall 0
@@ -357,7 +313,14 @@ fn a_low_wing_and_a_wing_in_the_house_plane_keep_the_error_or_are_sound() {
     let roof = calc(&p);
     match &roof.geos[0].error {
         Some(_) => {}
-        None => assert_sound("merge and lean-to", &p, &roof),
+        None => {
+            // The plane wing's 6 x 2.5 m go on from the house's eave line,
+            // the low wing's 6 x 3 m run 0.5 m under its overhang.
+            near("area", roof.area, (126.0 + 15.0 + 18.0) / cos(40.0), 1e-6);
+            assert_eq!(kinds(&roof, 0), vec![WarningKind::MergedPlanes]);
+            assert_eq!(roof.geos[0].faces.len(), 3);
+            assert_sound_plan("merge and lean-to", &roof, eave_plan(&p) + 6.0 * 0.5);
+        }
     }
 }
 
@@ -394,56 +357,12 @@ fn jakub_t_turned_and_rounded_to_centimetres_gets_the_unturned_roof() {
             "{n}: {:?}",
             roof.geos[0].error
         );
-        assert_eq!(kinds(&roof, 0), vec![WarningKind::WingJoined], "{n}");
+        assert_eq!(kinds(&roof, 0), vec![], "{n}");
         assert_eq!(roof.geos[0].faces.len(), 3, "{n}");
         near(&format!("{n} area"), roof.area, lean.area, 0.2);
         near(&format!("{n} WV"), roof.line("WV"), 6.0, 0.1);
         near(&format!("{n} K"), roof.line("K"), 0.0, 1e-6);
         near(&format!("{n} P"), roof.line("P"), 0.0, 1e-6);
-    }
-}
-
-/// Criterion 11 (pin): where the core calculates a centimetre-rounded
-/// turned T (front 5.0: one roof; front 3.05: stepped planes), the result is
-/// the core's own, with no departure notice and nothing straightened.
-#[test]
-fn a_cm_turned_t_the_core_calculates_is_not_straightened() {
-    for front in [5.0, 3.05] {
-        for deg in CM_ANGLES {
-            let p = turned_cm(&jakub_t(front), deg);
-            let n = format!("front {front} turned {deg}");
-            let want = tectora_core::engine::generate(&p)
-                .unwrap_or_else(|e| panic!("{n}: the core stops: {e:?}"));
-            let roof = calc(&p);
-            assert!(
-                roof.geos[0].error.is_none(),
-                "{n}: {:?}",
-                roof.geos[0].error
-            );
-            assert_eq!(roof.geos.len(), want.len(), "{n}");
-            for (got, want) in roof.geos.iter().zip(&want) {
-                let sum = |g: &tectora_core::roof::RoofGeometry| -> f64 {
-                    g.faces.iter().map(|f| f.area).sum()
-                };
-                assert_eq!(got.faces.len(), want.faces.len(), "{n}");
-                near(&format!("{n} area"), sum(got), sum(want), 1e-9);
-                // generate_project adds its own checks' warnings; what must
-                // be absent is every departure notice.
-                assert!(
-                    got.warnings.iter().all(|w| !matches!(
-                        w.kind,
-                        WarningKind::MergedPlanes
-                            | WarningKind::WingJoined
-                            | WarningKind::NotCalculatedByCore
-                    )),
-                    "{n}: {:?}",
-                    got.warnings
-                );
-                for (a, b) in got.faces.iter().zip(&want.faces) {
-                    assert_eq!(a.polygon, b.polygon, "{n}: polygon moved");
-                }
-            }
-        }
     }
 }
 
@@ -457,6 +376,15 @@ fn moved(p: &Project, dx: f64, dy: f64) -> Project {
     let mut out = p.clone();
     for e in out.parts.iter_mut().flat_map(|part| part.edges.iter_mut()) {
         e.start = Point2::new(mm(e.start.x + dx), mm(e.start.y + dy));
+    }
+    out
+}
+
+/// `p` moved by (`dx`, `dy`) metres as they are.
+fn shifted(p: &Project, dx: f64, dy: f64) -> Project {
+    let mut out = p.clone();
+    for e in out.parts.iter_mut().flat_map(|part| part.edges.iter_mut()) {
+        e.start = Point2::new(e.start.x + dx, e.start.y + dy);
     }
     out
 }
@@ -582,54 +510,13 @@ fn a_cm_rounded_t_turned_4_9_degrees_calculates() {
     near("K", roof.line("K"), 0.0, 1e-6);
 }
 
-/// MATH-003 (S3): Jakub's lean-to T with the right house piece 2 cm out of
-/// line with the left one. Unturned, the core stops on the step (it is a
-/// real step). Turned and rounded to centimetres, the straightening must not
-/// make the step vanish: at 2.5, 3.2 and 5.6 degrees it currently does and
-/// the building gets a roof as if it had not been drawn.
-#[test]
-fn a_two_centimetre_step_between_parallel_wall_lines_survives_a_turn() {
-    let stepped = |deg: f64| {
-        let mut p = jakub_t(2.0);
-        p.parts[0].edges[2].start.y += 0.02;
-        p.parts[0].edges[3].start.y += 0.02;
-        if deg == 0.0 { p } else { turned_cm(&p, deg) }
-    };
-    let straight = calc(&stepped(0.0));
-    assert!(
-        straight.geos[0].error.is_some(),
-        "the unturned step is a DACAD error today: {:?}",
-        kinds(&straight, 0)
-    );
-    let mut bad = Vec::new();
-    for deg in [2.5, 3.2, 5.6] {
-        let roof = calc(&stepped(deg));
-        if roof.geos[0].error.is_none() {
-            bad.push(format!(
-                "turned {deg}: roof {:?}, area {:.3}, as if the step were not drawn",
-                kinds(&roof, 0),
-                roof.area
-            ));
-        }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
 /// TEST-001 (S1): a wing whose roof reaches above the house's roof at the
-/// house wall is no lean-to (the wing-top test of `Search::accept`). The low
-/// wing (eave 2.0) is joined, the high one (3.5) is not; two high wings
-/// give no join at all.
+/// house wall is no lean-to. The low wing (eave 2.0) ends level on the house
+/// wall over its 6 m (eave overhangs included), the high one (3.5) goes on
+/// into the house's roof and has no such line.
 #[test]
 fn a_wing_reaching_above_the_house_wall_is_not_joined_as_a_lean_to() {
-    let joined = |roof: &Roof| -> Vec<Vec<usize>> {
-        roof.geos[0]
-            .warnings
-            .iter()
-            .filter(|w| w.kind == WarningKind::WingJoined)
-            .map(|w| w.edges.clone())
-            .collect()
-    };
-    for (fronts, edges) in [([2.0, 3.5], vec![0, 1, 11]), ([3.5, 2.0], vec![3, 4, 5])] {
+    for fronts in [[2.0, 3.5], [3.5, 2.0]] {
         let p = wings_front(20.0, &[2.5, 12.5], &fronts, Side::Gable);
         let roof = calc(&p);
         let n = format!("fronts {fronts:?}");
@@ -638,24 +525,23 @@ fn a_wing_reaching_above_the_house_wall_is_not_joined_as_a_lean_to() {
             "{n}: {:?}",
             roof.geos[0].error
         );
-        assert_eq!(joined(&roof), vec![edges], "{n}: only the low wing");
+        assert_eq!(kinds(&roof, 0), vec![WarningKind::PlaneOverWall], "{n}");
+        near(&format!("{n} WV"), roof.line("WV"), 6.0, 0.01);
         near(&format!("{n} T"), roof.line("T"), 48.0, 0.01);
     }
     let roof = calc(&wings_front(20.0, &[2.5, 12.5], &[3.5, 3.5], Side::Gable));
-    assert_eq!(joined(&roof), Vec::<Vec<usize>>::new(), "two high wings");
+    near("two high wings WV", roof.line("WV"), 0.0, 1e-6);
 }
 
-/// Pins `MAX_WINGS`: five low wings keep the core's error, with no panic and
-/// no hang (the bound itself is `wing_split::tests::the_peel_is_bounded`).
+/// The own core has no bound of wings to peel off: the same five wings are
+/// five lean-tos. House 51 x 6 m, each wing 6 x 3 m in plan (overhangs
+/// included, up to the house wall), all at 40 degrees; each wing ends level
+/// on the house wall over its 6 m.
 #[test]
-fn five_low_wings_keep_the_core_error() {
+fn five_low_wings_are_lean_tos_by_the_own_core() {
     let p = wings_front(50.0, &[2.5, 12.5, 22.5, 32.5, 42.5], &[2.0; 5], Side::Gable);
-    let roof = calc(&p);
-    assert!(
-        roof.geos[0].error.is_some(),
-        "five wings are over the peel's bound: {:?}",
-        kinds(&roof, 0)
-    );
+    let want = (51.0 * 6.0 + 5.0 * 6.0 * 3.0) / cos(40.0);
+    check_wings("five wings", &p, want, 30.0, 5, None, None);
 }
 
 /// The corners of a wing building as literal `(x, y, pitch, eave)` rows
@@ -714,14 +600,14 @@ fn three_wings_turned_15_degrees_and_rounded_calculate_like_the_unturned_one() {
         "{:?}",
         straight.geos[0].error
     );
-    assert_eq!(kinds(&straight, 0), vec![WarningKind::WingJoined]);
+    assert_eq!(kinds(&straight, 0), vec![]);
     let roof = calc(&turned15);
     assert!(
         roof.geos[0].error.is_none(),
         "turned 15: {:?}",
         roof.geos[0].error
     );
-    assert_eq!(kinds(&roof, 0), vec![WarningKind::WingJoined]);
+    assert_eq!(kinds(&roof, 0), vec![]);
     near("area", roof.area, straight.area, 0.5);
     near("T", roof.line("T"), straight.line("T"), 0.1);
 }
@@ -770,7 +656,7 @@ fn a_turned_comb_building_gives_a_result_or_an_error_and_never_panics() {
         (-0.03, 1.05, 90.0, 5.0),
     ];
     let p = literal(rows);
-    let geos = tectora_core::openings::generate_project(&p);
+    let geos = tectora_core::calc::generate_project(&p);
     assert_eq!(geos.len(), 1);
 }
 
@@ -779,23 +665,25 @@ fn a_turned_comb_building_gives_a_result_or_an_error_and_never_panics() {
 // (findings-bugs-r2.md). Each test names its finding.
 
 /// MATH-001 (S2): Jakub's T turned by every tenth of a degree of a quarter
-/// turn and rounded to centimetres gets the unturned roof. The pieces of a
-/// wall line were taken for two lines at 135 (joined plane) and 56
-/// (lean-to) of 3600 turns; what is left are the turns where the rounding
-/// drives the pieces of one line as far apart as it leaves a 2 cm step
-/// (`straighten.rs`). The budgets are the counts measured, not a target.
+/// turn and rounded to centimetres gets the unturned roof, at every one
+/// (MODEL-026). The pieces of a wall line were taken for two lines at 135
+/// (joined plane) and 56 (lean-to) of 3600 turns.
 #[test]
 fn a_cm_rounded_t_gets_the_unturned_roof_at_nearly_every_turn() {
-    for (front, notice, faces, budget) in [
-        (2.9, WarningKind::MergedPlanes, 2, 3),
-        (2.0, WarningKind::WingJoined, 3, 3),
-    ] {
+    // That the drawing may be meant otherwise is said of the drawing
+    // (MODEL-026) and changes nothing of the roof.
+    let of_the_roof = |roof: &Roof| -> Vec<WarningKind> {
+        let mut kinds = kinds(roof, 0);
+        kinds.retain(|k| *k != WarningKind::WallsNearLine);
+        kinds
+    };
+    for (front, notices, faces) in [(2.9, vec![WarningKind::MergedPlanes], 2), (2.0, vec![], 3)] {
         let mut off = Vec::new();
         for k in 0..900 {
             let deg = k as f64 * 0.1;
             let roof = calc(&turned_cm(&jakub_t(front), deg));
             let same = roof.geos[0].error.is_none()
-                && kinds(&roof, 0) == vec![notice]
+                && of_the_roof(&roof) == notices
                 && roof.geos[0].faces.len() == faces
                 && roof.line("K").abs() < 1e-6;
             if !same {
@@ -803,8 +691,8 @@ fn a_cm_rounded_t_gets_the_unturned_roof_at_nearly_every_turn() {
             }
         }
         assert!(
-            off.len() <= budget,
-            "front {front}: not the unturned roof at {} of 900 turns (budget {budget}): {off:?}",
+            off.is_empty(),
+            "front {front}: not the unturned roof at {} of 900 turns: {off:?}",
             off.len()
         );
     }
@@ -826,7 +714,7 @@ fn a_cm_rounded_t_gets_the_unturned_roof_at_nearly_every_turn() {
     }
     let roof = calc(&turned_cm(&jakub_t(2.0), 1.9));
     assert!(roof.geos[0].error.is_none(), "{:?}", roof.geos[0].error);
-    assert_eq!(kinds(&roof, 0), vec![WarningKind::WingJoined]);
+    assert_eq!(kinds(&roof, 0), vec![]);
 }
 
 /// MATH-002 (S2): whether a stepped roof is merged, and whether the wing's
@@ -945,94 +833,23 @@ fn a_departed_roof_does_not_depend_on_where_the_building_stands() {
     for (name, p) in cases {
         let want = calc(&p);
         assert!(
-            want.geos[0].error.is_none() && departed(&want),
-            "{name}: not a departed roof at the origin: {:?} {:?}",
+            want.geos[0].error.is_none(),
+            "{name}: no roof at the origin: {:?} {:?}",
             want.geos[0].error,
             kinds(&want, 0)
         );
-        for (dx, dy) in [(-1422.91, 2113.9), (503.2, -437.08), (37.0, 12.5)] {
-            let far = calc(&moved(&p, dx, dy));
+        let on_grid = [(-1422.91, 2113.9), (503.2, -437.08), (37.0, 12.5)];
+        // Off the grid the drawing is rounded to (MODEL-012).
+        let off_grid = [(0.0003, 0.0), (3.33333, 7.77777), (-812.4567, 95.0005)];
+        let places = (on_grid.iter().map(|&(dx, dy)| (dx, dy, moved(&p, dx, dy)))).chain(
+            off_grid
+                .iter()
+                .map(|&(dx, dy)| (dx, dy, shifted(&p, dx, dy))),
+        );
+        for (dx, dy, there) in places {
+            let far = calc(&there);
             let n = format!("{name} at ({dx}, {dy})");
             assert_same_roof_moved(&n, &far, &want, dx, dy);
         }
     }
-}
-
-/// BUG-R2-2 (S2): a 44-wall building with wings on all sides, turned and
-/// rounded to centimetres (hunt seed 47, building 281), took 45 to 60 s:
-/// 22 of the wing search's core runs ended at the core's own iteration
-/// limit, half a second each. All ways of one building share one budget of
-/// core runs, and of runs that end at that limit. Counted, not timed.
-#[test]
-fn the_ways_tried_for_one_building_share_one_budget_of_core_runs() {
-    let comb = has_height(literal(&[
-        (0.0, 0.0, 40.0, 5.0),
-        (1.5, -0.84, 15.650285199662658, 4.394324198693518),
-        (-0.2, -3.86, 15.650285199662658, 4.394324198693518),
-        (2.36, -5.31, 15.650285199662658, 4.394324198693518),
-        (4.06, -2.29, 40.0, 5.0),
-        (6.08, -3.42, 90.0, 5.0),
-        (4.93, -5.46, 22.4679022737027, 1.4624954502122707),
-        (8.51, -7.47, 90.0, 5.0),
-        (9.65, -5.44, 40.0, 5.0),
-        (11.47, -6.47, 90.0, 5.0),
-        (9.79, -9.46, 16.03772502023963, 0.616776835849669),
-        (12.47, -10.97, 90.0, 5.0),
-        (14.16, -7.98, 40.0, 5.0),
-        (16.26, -9.17, 41.65503842413344, 3.5450663172972647),
-        (14.72, -11.91, 41.65503842413344, 3.5450663172972647),
-        (17.84, -13.67, 41.65503842413344, 3.5450663172972647),
-        (19.39, -10.93, 40.0, 5.0),
-        (21.52, -12.13, 90.0, 5.0),
-        (20.52, -13.91, 57.37358818089856, 2.3020997221822395),
-        (23.57, -15.63, 90.0, 5.0),
-        (24.58, -13.85, 40.0, 5.0),
-        (25.7, -14.49, 90.0, 5.0),
-        (26.13, -13.72, 90.0, 5.0),
-        (27.77, -14.64, 39.58014157518594, 1.188915497676895),
-        (28.37, -13.57, 90.0, 5.0),
-        (26.73, -12.65, 90.0, 5.0),
-        (27.37, -11.53, 48.49378150751611, 4.964554119740982),
-        (30.73, -13.43, 48.49378150751611, 4.964554119740982),
-        (31.71, -11.69, 48.49378150751611, 4.964554119740982),
-        (28.34, -9.79, 90.0, 5.0),
-        (28.79, -9.0, 37.34544105408092, 2.4744416575381427),
-        (30.25, -9.82, 37.34544105408092, 2.4744416575381427),
-        (31.22, -8.09, 37.34544105408092, 2.4744416575381427),
-        (29.77, -7.27, 90.0, 5.0),
-        (33.02, -1.49, 40.0, 5.0),
-        (31.83, -0.82, 13.28371709256814, 0.5006464958228725),
-        (33.5, 2.13, 13.28371709256814, 0.5006464958228725),
-        (27.63, 5.44, 13.28371709256814, 0.5006464958228725),
-        (25.96, 2.49, 40.0, 5.0),
-        (21.94, 4.75, 57.058586948512605, 2.4807819674015885),
-        (23.56, 7.62, 57.058586948512605, 2.4807819674015885),
-        (20.04, 9.61, 57.058586948512605, 2.4807819674015885),
-        (18.42, 6.74, 40.0, 5.0),
-        (7.32, 12.99, 90.0, 5.0),
-    ]));
-    let kind = match tectora_core::engine::generate(&comb) {
-        Err(tectora_core::engine::Failure::Dacad(e)) => e.kind,
-        other => panic!("the core stops on the comb: {:?}", other.map(|g| g.len())),
-    };
-    let (runs, at_limit) = tectora_core::openings::departure_runs(&comb, kind);
-    assert!(runs <= 64, "{runs} core runs");
-    assert!(
-        at_limit <= 2,
-        "{at_limit} core runs ended at the core's limit"
-    );
-    assert!(runs > 0);
-    // Whatever the result, it is a result: an error or a sound roof.
-    let roof = calc(&comb);
-    assert_eq!(roof.geos.len(), 1);
-    assert!(roof.geos[0].error.is_some() || !roof.geos[0].faces.is_empty());
-    // A building the search closes is not cut short by the budget.
-    let (runs, at_limit) = tectora_core::openings::departure_runs(
-        &three_wings(),
-        tectora_core::roof::CalcErrorKind::Cut,
-    );
-    assert!(
-        runs <= 8 && at_limit == 0,
-        "{runs} runs, {at_limit} at the limit"
-    );
 }

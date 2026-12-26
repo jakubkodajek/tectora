@@ -1,21 +1,19 @@
 //! The calculation pipeline: every caller's entry point
 //! ([`generate_project`]) cleans the project, calculates its roofs by
-//! DACAD's core or, where it stops, Tectora's departures
-//! ([`departure`]), applies the objects (`crate::openings`) and names the
-//! objects a failure is blamed on. The wall area is in [`wall_area`](mod@wall_area).
+//! Tectora's own core (`crate::own`), which cuts the objects into them too,
+//! and names the objects a failure is blamed on. The wall area is in [`wall_area`](mod@wall_area).
 
-pub mod departure;
+mod alone;
 pub mod wall_area;
 
-pub use departure::{departure_runs, retry};
-pub use wall_area::{measured_wall_area, wall_area};
+pub use wall_area::wall_area;
 
 use crate::check::WarningKind;
 use crate::geom::{Point2, signed_area};
 use crate::model::{Chimney, Project, RoofWindow};
-use crate::openings::{dacad_convex, on_or_inside};
+use crate::planar::{on_or_inside, turns_one_way};
 use crate::result::RoofGeometry;
-use departure::generate_roofs;
+pub(crate) use alone::without_objects;
 
 thread_local! {
     /// Roof calculations started on this thread, for [`core_runs`].
@@ -43,7 +41,12 @@ pub fn generate_project(project: &Project) -> Vec<RoofGeometry> {
     if project.flat_roof {
         return crate::flat::generate_project(&with_tower_shafts(project));
     }
-    generate_project_by(project, |p| generate_valid(&with_tower_shafts(p)))
+    // The roof is that of the straightened walls, and the checks around it
+    // judge it against the walls it was calculated for (MODEL-026).
+    let straight = crate::own::straighten(project);
+    let mut geos = generate_project_by(&straight.job, |p| generate_valid(&with_tower_shafts(p)));
+    straight.say_doubts(&mut geos);
+    geos
 }
 
 /// [`generate_project`] of a pitched job with `calc` as the calculation of
@@ -79,6 +82,7 @@ pub(crate) fn generate_project_by(
     for (i, geo) in geos.iter_mut().enumerate() {
         if let (Some(e), Some(part)) = (geo.error.as_mut(), clean.parts.get(i))
             && (e.parts.is_empty() || e.parts.contains(&i))
+            && e.kind != crate::result::CalcErrorKind::NotCovered
         {
             e.edges = crate::check::coplanar_error_walls(part, e.kind);
         }
@@ -99,8 +103,21 @@ pub(crate) fn generate_project_by(
         w.item = w.item.map(|i| kept.get(i).copied().unwrap_or(i));
         geos[part].warnings.push(w);
     }
-    // Objects lying on top of each other: said, each still deducted.
-    for (part, w) in crate::check::overlapping_objects(&clean, &geos) {
+    // Windows larger than their face, which are cut to it
+    // (GEO-005): said, the result unchanged.
+    for (part, mut w) in crate::check::windows_over_faces(&clean, &geos) {
+        w.item = w.item.map(|i| ids.windows.get(i).copied().unwrap_or(i));
+        // A face below zero (MODEL-019, a window in a chimney) has the
+        // same warning already, without the window's name.
+        let found = &mut geos[part].warnings;
+        found.retain(|g| g.kind != w.kind || g.edges != w.edges);
+        found.push(w);
+    }
+    // Objects lying on top of each other: said, the result unchanged.
+    for (part, mut w) in crate::check::overlapping_objects(&clean, &geos) {
+        for it in &mut w.objects {
+            it.index = ids.of(*it);
+        }
         geos[part].warnings.push(w);
     }
     // A tower whose roof starts under the building's (audit r2 UX-002).
@@ -144,14 +161,15 @@ pub(crate) fn generate_project_by(
                     };
                     for w in g.warnings.iter_mut() {
                         w.edges.iter_mut().for_each(flip);
-                        // Lowered walls in the order the user numbers them
+                        // Walls in the order the user numbers them
                         // (review 2026-11-30 MATH-002 of PR #62); other
                         // kinds keep theirs (merged walls: kept, then lost).
                         if matches!(
                             w.kind,
-                            WarningKind::GablesLowered
-                                | WarningKind::BreakOnGable
+                            WarningKind::BreakOnGable
                                 | WarningKind::BreakBelowHalfHip
+                                | WarningKind::OverhangLeftOut
+                                | WarningKind::LayerLeftOut
                         ) {
                             w.edges.sort_unstable();
                         }
@@ -193,7 +211,7 @@ pub fn with_tower_shafts(project: &Project) -> std::borrow::Cow<'_, Project> {
 /// chimney) causes what `geos` (in the order of `project.parts`) report,
 /// so the user is not sent to look for a chimney (audit ERR-005): on a
 /// [`CalcErrorKind::NonConvexOpening`](crate::result::CalcErrorKind) the
-/// shafts the core does not take as convex ([`dacad_convex`]), and on a
+/// shafts the core does not take as convex ([`turns_one_way`]), and on a
 /// [`WarningKind::NoRoofArea`] the shafts that cover every wall corner of
 /// the building. The roofs themselves are not changed.
 pub(crate) fn blame_tower_shafts(project: &Project, geos: &mut [RoofGeometry]) {
@@ -210,7 +228,7 @@ pub(crate) fn blame_tower_shafts(project: &Project, geos: &mut [RoofGeometry]) {
         .collect();
     let not_convex: Vec<usize> = shafts
         .iter()
-        .filter(|(_, fp)| !dacad_convex(fp))
+        .filter(|(_, fp)| !turns_one_way(fp))
         .map(|(k, _)| *k)
         .collect();
     for (i, geo) in geos.iter_mut().enumerate() {
@@ -361,6 +379,21 @@ struct KeptIds {
     windows: Vec<usize>,
 }
 
+impl KeptIds {
+    /// The index in the project of the object `it` of the cleaned one.
+    fn of(&self, it: crate::edit::transform::ItemRef) -> usize {
+        use crate::edit::transform::ItemKind;
+        let kept = match it.kind {
+            ItemKind::Dormer => &self.dormers,
+            ItemKind::Chimney => &self.chimneys,
+            ItemKind::RoofOpening => &self.openings,
+            ItemKind::Window => &self.windows,
+            ItemKind::Tower | ItemKind::ManualLine | ItemKind::ManualFace => return it.index,
+        };
+        kept.get(it.index).copied().unwrap_or(it.index)
+    }
+}
+
 /// The project without what cannot be calculated: invalid parts, dormers,
 /// chimneys, openings and windows with bad numbers; parts counter-clockwise.
 fn cleaned(project: &Project) -> (Project, Slots, KeptIds) {
@@ -400,6 +433,7 @@ fn cleaned(project: &Project) -> (Project, Slots, KeptIds) {
         c.has_area()
             && c.corners.len() >= 3
             && c.corners.iter().all(|v| v.x.is_finite() && v.y.is_finite())
+            && !c.crosses()
     };
     let ok_window = |w: &RoofWindow| {
         [w.x, w.y, w.width, w.height].iter().all(|v| v.is_finite())
@@ -424,11 +458,16 @@ fn cleaned(project: &Project) -> (Project, Slots, KeptIds) {
     (clean, slots, ids)
 }
 
+/// The roofs of a cleaned project (`cleaned`) with its towers' shafts: what
+/// the core refuses is named and has no roof (`DEP-006`).
 pub(crate) fn generate_valid(project: &Project) -> Vec<RoofGeometry> {
-    let mut geos = generate_roofs(project);
+    let mut geos = crate::own::generate_or_say_why(project);
     // Walls in line the core roofed as one plane keep their own materials
     // (Jakub, 2026-11-21; `material_split.rs`): only the material per face
     // changes, never the roof.
     crate::material_split::split(project, &mut geos);
     geos
 }
+
+#[cfg(test)]
+mod tests;

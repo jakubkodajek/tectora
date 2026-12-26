@@ -21,6 +21,34 @@ fn inside(poly: &[[f64; 3]], p: Point2) -> bool {
     c
 }
 
+/// Whether plan point `p` lies on the face `poly`, its outline included: a
+/// point within [`SEAM`] of a side is on it. Two faces of a roof that meet
+/// on a line are computed apart in double precision, so their sides there
+/// can stand a last bit from each other, and a point on the line (a
+/// dormer's ridge) would else lie in neither.
+fn over(poly: &[[f64; 3]], p: Point2) -> bool {
+    if poly.len() < 3 {
+        return false;
+    }
+    inside(poly, p)
+        || (0..poly.len()).any(|i| {
+            let ([ax, ay, _], [bx, by, _]) = (poly[i], poly[(i + 1) % poly.len()]);
+            let (dx, dy) = (bx - ax, by - ay);
+            let len2 = dx * dx + dy * dy;
+            let t = if len2 > 0.0 {
+                (((p.x - ax) * dx + (p.y - ay) * dy) / len2).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            (ax + t * dx - p.x).hypot(ay + t * dy - p.y) <= SEAM
+        })
+}
+
+/// How near a point may be to a face's outline in plan to lie on it, m:
+/// far below anything drawn, far above double precision at the limits of
+/// the plan.
+const SEAM: f64 = 1e-9;
+
 /// Height at `p` of the plane of a roof face, from the face's Newell normal
 /// over all its corners; `None` for a vertical or degenerate face.
 ///
@@ -60,8 +88,7 @@ const PLANE_MIN_NZ: f64 = 1e-3;
 /// it), or `None` off the roof.
 pub fn roof_height_at(geos: &[RoofGeometry], p: Point2) -> Option<f64> {
     geos.iter()
-        .flat_map(|g| &g.faces)
-        .filter(|f| f.polygon.len() >= 3 && inside(&f.polygon, p))
+        .flat_map(|g| g.faces.iter().filter(|f| over(&f.polygon, p)))
         .filter_map(|f| plane_z(&f.polygon, p))
         .reduce(f64::max)
 }
@@ -100,8 +127,8 @@ pub fn tower_at(shafts: &[(usize, Vec<Point2>)], p: Point2) -> Option<usize> {
 /// [`roof_height_at`] without the dormers' own faces.
 pub fn host_height_at(geos: &[RoofGeometry], p: Point2) -> Option<f64> {
     geos.iter()
-        .flat_map(|g| &g.faces)
-        .filter(|f| f.edge != usize::MAX && f.polygon.len() >= 3 && inside(&f.polygon, p))
+        .flat_map(|g| g.faces.iter().filter(|f| over(&f.polygon, p)))
+        .filter(|f| f.edge != usize::MAX)
         .filter_map(|f| plane_z(&f.polygon, p))
         .reduce(f64::max)
 }
@@ -114,7 +141,7 @@ pub fn building_top_at(geos: &[RoofGeometry], p: Point2) -> Option<f64> {
         .filter(|g| {
             g.faces
                 .iter()
-                .any(|f| f.edge != usize::MAX && f.polygon.len() >= 3 && inside(&f.polygon, p))
+                .any(|f| f.edge != usize::MAX && over(&f.polygon, p))
         })
         .flat_map(|g| g.faces.iter().filter(|f| f.edge != usize::MAX))
         .flat_map(|f| f.polygon.iter().map(|q| q[2]))
@@ -126,8 +153,8 @@ pub fn building_top_at(geos: &[RoofGeometry], p: Point2) -> Option<f64> {
 /// [`host_height_at`]): its height there and its gradient (dz/dx, dz/dy).
 pub fn host_plane_at(geos: &[RoofGeometry], p: Point2) -> Option<(f64, [f64; 2])> {
     geos.iter()
-        .flat_map(|g| &g.faces)
-        .filter(|f| f.edge != usize::MAX && f.polygon.len() >= 3 && inside(&f.polygon, p))
+        .flat_map(|g| g.faces.iter().filter(|f| over(&f.polygon, p)))
+        .filter(|f| f.edge != usize::MAX)
         .filter_map(|f| {
             let z = plane_z(&f.polygon, p)?;
             let zx = plane_z(&f.polygon, Point2::new(p.x + 1.0, p.y))? - z;
@@ -251,6 +278,7 @@ mod tests {
         let w = |x: f64, y: f64| plain_edge(Point2::new(x, y), 35.0, 3.0, 0.0);
         p.parts.push(RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: "A".into(),
             edges: vec![w(0.0, 0.0), w(12.0, 0.0), w(12.0, 8.0), w(0.0, 8.0)],
         });
@@ -337,6 +365,38 @@ mod tests {
         assert_eq!(roof_height_at(&geos, Point2::new(-1.0, -1.0)), None);
         assert_eq!(roof_height_at(&geos, Point2::new(13.0, 4.0)), None);
         assert_eq!(roof_height_at(&[], Point2::new(6.0, 4.0)), None);
+    }
+
+    /// A flat roof lies level at its highest eave over the walls pushed out
+    /// by their overhangs, 11 x 9 m here: its outline is on it, on every
+    /// side alike, and nothing a millimetre outside is.
+    #[test]
+    fn every_side_of_a_flat_roof_is_on_the_roof() {
+        let mut p = hip_house();
+        p.flat_roof = true;
+        let corners = [(0.0, 0.0), (10.0, 0.0), (10.0, 8.0), (0.0, 8.0)];
+        for (e, (x, y)) in p.parts[0].edges.iter_mut().zip(corners) {
+            e.start = Point2::new(x, y);
+            e.overhang = 0.5;
+            e.eave_height = 3.0;
+        }
+        p.parts[0].edges[1].eave_height = 3.25;
+        let geos = generate_project(&p);
+        let at = |x: f64, y: f64| roof_height_at(&geos, Point2::new(x, y));
+        let (x0, x1, y0, y1) = (-0.5, 10.5, -0.5, 8.5);
+        for x in [x0, 0.0, 5.0, 10.0, x1] {
+            for y in [y0, 0.0, 4.0, 8.0, y1] {
+                assert_eq!(at(x, y), Some(3.25), "({x}, {y})");
+            }
+        }
+        for (x, y) in [
+            (5.0, y0 - 0.001),
+            (x1 + 0.001, 4.0),
+            (5.0, y1 + 0.001),
+            (x0 - 0.001, 4.0),
+        ] {
+            assert_eq!(at(x, y), None, "({x}, {y})");
+        }
     }
 
     #[test]

@@ -1,35 +1,36 @@
 //! Plausibility checks of a calculated roof.
 //!
-//! The engine reproduces DACAD's calculation exactly, including the rare
-//! roofs where DACAD's own result is geometrically wrong (see
-//! `docs/core-verification.md`, findings 2 and 3): hips running outside the
+//! A roof can be geometrically wrong (see `docs/core-verification.md`,
+//! findings 2 and 3, for roofs DACAD gives): hips running outside the
 //! building, faces lying over each other, or a face area that does not
-//! match the face. The result is kept as DACAD gives it; these checks only
-//! measure the geometry against the walls so the app can tell the user to
-//! look at the roof before using its quantities.
+//! match the face. These checks change nothing; they measure the geometry
+//! against the walls so the app can tell the user to look at the roof
+//! before using its quantities.
 //!
 //! Every check here is independent of how the roof was calculated: it uses
-//! the walls, their overhangs and the faces' own corners. One more kind,
-//! [`WarningKind::MergedWalls`], comes from the calculation itself
-//! (`engine`): walls whose pitch the calculation does not use.
+//! the walls, their overhangs and the faces' own corners.
 
-use geo::{Area, BooleanOps, Coord, LineString, MultiPolygon, Polygon};
+use geo::{Area, Coord, LineString, MultiPolygon, Polygon};
 use serde::Serialize;
 
 use crate::geom::{Point2, signed_area};
 use crate::model::RoofPart;
 use crate::result::{RoofFace, RoofGeometry};
 
+mod clip;
 mod joins;
 mod manual;
 mod objects;
 mod outline;
-mod planes;
+mod overlaps;
+pub(crate) mod planes;
+pub(crate) mod same_place;
 mod sound;
 use joins::*;
 use manual::*;
 pub use objects::*;
 pub use outline::*;
+pub use overlaps::overlapping_objects;
 pub use planes::*;
 pub use sound::*;
 
@@ -63,14 +64,6 @@ pub enum WarningKind {
     /// The roof area reported for the faces differs from the area of the
     /// faces' own outlines. `value`: relative difference.
     AreaMismatch,
-    /// Two walls in line were calculated as one wall, so the roof
-    /// definition of the second one is not used (the calculation joins
-    /// walls in line with the same eave height and overhang, whatever
-    /// their pitches; and where their roof faces lie in one plane it drops
-    /// the second wall's pitch breaks). `edges`: the wall whose definition
-    /// is used, then the wall whose pitch or pitch breaks are ignored.
-    /// `value`: 0.
-    MergedWalls,
     /// Several roofs are joined and no face of this part's roof is left:
     /// another part covers it (a building drawn inside or on top of
     /// another). The plan shows the walls with no roof. `value`: 0.
@@ -80,7 +73,10 @@ pub enum WarningKind {
     /// face it sits on does it (its `width × height` is deducted as DACAD
     /// deducts it), and so does the cut of joined roofs where it exceeds
     /// a face. `edges`: the walls of those faces (dormer faces name
-    /// none). `value`: the area missing below zero, summed, m².
+    /// none). `value`: the area missing below zero, summed, m². The own core
+    /// deducts of a window what lies on its face, so none is negative there:
+    /// the warning then has `item`, the largest window of those faces, and
+    /// `value` is what would be missing with the windows taken whole.
     CutExceedsFace,
     /// A dormer sits on no roof face (placed beside the roof or moved off
     /// it): it is left out of the calculation, so its area, lines and
@@ -88,7 +84,7 @@ pub enum WarningKind {
     DormerOffRoof,
     /// A dormer stops the roof calculation on its own (placed over a valley
     /// into another wing, past a roof edge, ...): the roof is calculated
-    /// without it (`calc::departure::dormers_left_out`), so its area, lines and
+    /// without it (`own::left_out`), so its area, lines and
     /// material are not in the result. `dormer`: its index. `value`: 0.
     DormerNotCalculated,
     /// A roof window sits on no roof face: nothing is deducted for it, so
@@ -102,10 +98,6 @@ pub enum WarningKind {
     /// in the result. `item`: its index in `project.roof_openings`.
     /// `value`: 0.
     OpeningOffRoof,
-    /// The roof was not calculated by the standard calculation (DACAD's
-    /// core) but by Tectora's own fallback, so its figures may differ from
-    /// the standard result. `value`: 0.
-    NotCalculatedByCore,
     /// The roof plane of a wall is parallel to the plane of another wall
     /// of the building further in (same direction and pitch, not in line)
     /// and lies above it, so it runs on past that wall's eave as one
@@ -116,28 +108,11 @@ pub enum WarningKind {
     /// plane lies, m.
     PlaneOverWall,
     /// Two parallel roof planes lie in one plane (within
-    /// [`crate::coplanar::MERGE_TOL`]): DACAD stops with an error there,
-    /// Tectora calculates them as one face (Jakub's decision 2026-11-14,
-    /// `coplanar.rs`). Not DACAD's result. `edges`: the front wall, then
+    /// [`MERGE_TOL`]), so they are calculated as one face (Jakub's decision
+    /// 2026-11-14, MODEL-027). DACAD stops with an error there. `edges`: the front wall, then
     /// the wall whose plane it continues. `value`: how far apart the two
     /// planes were, m.
     MergedPlanes,
-    /// The building's roof did not close in one calculation (a wing whose
-    /// eaves are so low that its roof stays under the house's), so the
-    /// wing was calculated as a building of its own against the house and
-    /// the two roofs joined (Jakub's decision 2026-11-14,
-    /// `wing_split.rs`). DACAD stops with an error here. `edges`: the
-    /// walls of the wing. `value`: 0.
-    WingJoined,
-    /// Gable walls stood higher than every eave of the building and DACAD's
-    /// core left the roof open there (a lean-to whose eave wall was lowered
-    /// after drawing); the roof is calculated with those gables at the
-    /// highest eave, which changes no figure of a single closed roof (clad
-    /// gables are never lowered)
-    /// (`calc::departure::gables_lowered`, Jakub's decision 2026-11-14). `edges`:
-    /// the gable walls. `value`: the eave height they were calculated at,
-    /// m.
-    GablesLowered,
     /// Several roofs are joined and a roof line lies on another roof line
     /// of the job: the same piece is counted twice, and one of the two usually carries a code the
     /// roof does not have (where two hip roofs with different eave heights
@@ -146,10 +121,10 @@ pub enum WarningKind {
     /// m.
     DoubledLine,
     /// The building stands further than [`FAR_ORIGIN`] from the plan's
-    /// origin. The standard calculation works in single precision on the
-    /// plan's own coordinates, so the area loses digits with the distance
-    /// (1.3 % at 2.5 km on a measured roof, a multiple of the roof beyond
-    /// 60 km; audit MATHC-002). The result is kept. `value`: the distance
+    /// origin. The former core worked in single precision on the plan's own
+    /// coordinates and lost area with the distance (1.3 % at 2.5 km on a
+    /// measured roof; audit MATHC-002); this one does not (MODEL-012), and
+    /// whether the notice stays is open (DEV-004). The result is kept. `value`: the distance
     /// of the furthest corner along x or y, m.
     FarFromOrigin,
     /// The building has roofed walls and its calculated roof has no area
@@ -157,15 +132,20 @@ pub enum WarningKind {
     /// (audit HUNTC-004), or the calculation closed every face empty
     /// (eaves at 100 m, its top level; audit MATHC-003). `value`: 0.
     NoRoofArea,
-    /// Windows, chimneys, openings or dormers lie on top of each other in
-    /// plan: each is deducted and its lines counted as if it were alone
+    /// Windows, chimneys, openings, towers or dormers lie on top of each
+    /// other in plan (`INP-005`: a job from before edits were refused for it,
+    /// or two dormers, `OPEN-009`): each is deducted and its lines counted as
+    /// if it were alone
     /// (audit MATH-003). Reported on the building nearest to them.
-    /// `value`: the number of overlapping pairs.
+    /// `value`: the number of overlapping pairs; `objects`: the first pair.
     ObjectsOverlap,
     /// A dormer's roof rises above the highest point of the roof it sits
     /// on: its pitch or eave height lets it miss the roof face before the
     /// ridge, and it is cut with that face's plane continued past the
-    /// ridge (audit MATH-004). `value`: how far above, m.
+    /// ridge (audit MATH-004). Tectora's own core tells it by the dormer
+    /// (`dormer`), with the same meaning: the dormer's top above the
+    /// highest point of its building's roof without dormers (MODEL-020).
+    /// `value`: how far above, m.
     DormerAboveRoof,
     /// The building's walls lie wholly within the walls of another
     /// building of the job (a copy left on its original, a building drawn
@@ -184,16 +164,14 @@ pub enum WarningKind {
     /// another building's walls and below that building's roof, so they
     /// are hidden in its attic yet counted (an overhang on a shared wall
     /// where the join does not end the roof at the wall; two buildings of
-    /// the same eave height in a row). The standard calculation gives that
-    /// result and it is kept; setting the overhang of the shared wall to 0
+    /// the same eave height in a row). The result is kept; setting the overhang of the shared wall to 0
     /// removes it. `value`: the hidden roof area, m².
     HiddenUnderNeighbour,
     /// Joined buildings: part of the plan within this building's eave
     /// outline (walls pushed out by their overhangs) has no roof face of
     /// any building over it, so the roof area is too small (two
     /// pyramid roofs in a row lose a fifth of their area in the join).
-    /// The standard calculation gives that result and it is kept.
-    /// `value`: the plan area without roof, m².
+    /// The result is kept. `value`: the plan area without roof, m².
     UncoveredPlan,
     /// A face added by hand has an outline that crosses itself (a bow
     /// tie: its corners were given out of order), so its area counts the
@@ -241,13 +219,6 @@ pub enum WarningKind {
     /// 5 of 2026-11-30). Tectora's own check; the figures are kept.
     /// `code`: the line code. `value`: the net length, m (below 0).
     LineLengthNegative,
-    /// The standard calculation stopped on this building, and the tries
-    /// Tectora makes then (lowered gables, dormers left out one by one)
-    /// were cut short because the job is too large for them
-    /// (`openings::retry`, audit r23 MATH-2201): the building keeps the
-    /// core's error, which may not name the real cause (often one
-    /// dormer). Tectora's own warning. `value`: 0.
-    RetriesSkipped,
     /// Gable walls without a half-hip carry pitch breaks (a job from before
     /// owner decision 1 of audit r24, UX-2301): the calculation takes the
     /// first break as a half-hip at its height, so the gable is hipped
@@ -270,13 +241,55 @@ pub enum WarningKind {
     /// Tectora's own warning; the figures are kept. `edges`: the walls.
     /// `value`: 0.
     BreakBelowHalfHip,
-    /// A gable wall lies in line with a neighbouring eave wall: at their shared corner the gable's
-    /// roof edge stands above the eave, the planes never meet and the
-    /// calculation stops (a cut error, E00002 in DACAD's core; bug report
-    /// #3 of 2026-12-12). Tectora's own warning, only beside the
-    /// building's error. `edges`: the gable wall, then the eave wall.
-    /// `value`: 0.
-    GableInLine,
+    /// Tectora's own core (MODEL-017, MODEL-024): part or all of the
+    /// overhang of these walls has no roof, because the roof closes below
+    /// their eave or because the planes beside their own do not reach over
+    /// it. The part without roof is not in the area. A notice: the figures
+    /// are kept. `edges`: those walls (none for a dormer's wall: `dormer`
+    /// names the dormer instead). `value`: the largest overhang of them, m.
+    OverhangLeftOut,
+    /// Tectora's own core (MODEL-024): two roofs lie one above the other over
+    /// the overhangs at these walls, and the plane that hangs from their wall
+    /// lines is missing there. No overhang is bare, but the area lacks that
+    /// plane and is too small: a warning, not a notice. `edges` and `dormer`
+    /// as for [`WarningKind::OverhangLeftOut`]. `value`: the largest overhang
+    /// of those walls, m, not how much is missing.
+    LayerLeftOut,
+    /// Tectora's own core (MODEL-026): the plan is drawn to a grid after it
+    /// was turned, and two walls of one direction lie so near one line that
+    /// rounding hides whether a small step is meant between them. The roof
+    /// is calculated with the likelier of the two. A notice about the
+    /// drawing: the roof is sound as calculated. `edges`: the two walls, or
+    /// one where the other is a wall of another building, which has the
+    /// same notice. `value`: how far apart the walls are drawn, m.
+    ///
+    /// Also for two walls of one building whose eaves are less than a
+    /// centimetre apart in height (MODEL-017), with `code` [`EAVE_HEIGHT`]:
+    /// up to half of that they are calculated as level, beyond it the lower
+    /// roof goes under the overhang of the higher, and nothing says which is
+    /// meant. `value`: the difference of the two eave heights, m. So too where
+    /// the roof of one wall reaches the eave line of the other within
+    /// `DRAWN_EPS` of that eave's height (MODEL-008); `value` is the
+    /// difference there.
+    WallsNearLine,
+    /// Tectora's own core (MODEL-020): part of a dormer's front lies
+    /// beside its building, where no line of the dormer's roof passes over
+    /// the building's eave outline, so that part of the dormer has no roof
+    /// and adds nothing. `dormer`: the dormer. `value`: how wide that part
+    /// is along the dormer's front, m.
+    DormerBesideBuilding,
+    /// Tectora's own core (MODEL-020): no roof of the dormer is built,
+    /// because none of it lies above the roof plane it stands on (it stands
+    /// wholly below that plane) or beside its building's roof, so it adds
+    /// nothing. `dormer`: the dormer. `value`: its width along its front, m.
+    DormerWithoutRoof,
+    /// Tectora's own core (MODEL-020): where the dormer's roof comes down
+    /// to the roof it stands on, its end stands above the roof under it
+    /// and is closed with an upright face; area and lines are as built.
+    /// `dormer`: the dormer. `value`: the greatest height of that end above
+    /// the roof under it as built (other dormers included), over the
+    /// stretches longer than `DRAWN_EPS`, m. A warning, not a notice.
+    DormerEndAboveRoof,
 }
 
 /// Plan area two hand-drawn faces may share (or a hand-drawn face and the
@@ -286,6 +299,10 @@ pub const MANUAL_OVERLAP_TOL: f64 = 0.01;
 /// Share of the smaller face that must be covered before an overlap is
 /// reported (1 %).
 pub const MANUAL_OVERLAP_SHARE: f64 = 0.01;
+
+/// `code` of a [`WarningKind::WallsNearLine`] about eave heights that are
+/// near each other, not walls in plan.
+pub const EAVE_HEIGHT: &str = "eave_height";
 
 /// Distance from the plan's origin (along x or y) from which
 /// [`WarningKind::FarFromOrigin`] is reported, m.
@@ -308,18 +325,18 @@ const HIDDEN_BELOW: f64 = 0.05;
 pub const NO_AREA: f64 = 0.005;
 
 impl WarningKind {
-    /// A hint about the input or a note on what Tectora did beyond the
-    /// standard calculation, not a sign that the roof's geometry is wrong:
+    /// A hint about the input or a note on what the calculation
+    /// did with it, not a sign that the roof's geometry is wrong:
     /// the roof is sound as calculated.
     pub fn is_notice(self) -> bool {
         matches!(
             self,
             WarningKind::PlaneOverWall
                 | WarningKind::MergedPlanes
-                | WarningKind::WingJoined
-                | WarningKind::GablesLowered
                 | WarningKind::FarFromOrigin
                 | WarningKind::ManualFaceOverRoof
+                | WarningKind::OverhangLeftOut
+                | WarningKind::WallsNearLine
         )
     }
 }
@@ -354,7 +371,13 @@ pub struct RoofWarning {
     /// ([`WarningKind::NoRoofArea`], audit ERR-005).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub towers: Vec<usize>,
-    /// The line code the finding is about ([`WarningKind::LineLengthNegative`]).
+    /// The first two objects that claim one place
+    /// ([`WarningKind::ObjectsOverlap`], `INP-005`), as an edit's refusal
+    /// names them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub objects: Vec<crate::edit::transform::ItemRef>,
+    /// The line code the finding is about ([`WarningKind::LineLengthNegative`]),
+    /// or [`EAVE_HEIGHT`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
 }
@@ -371,6 +394,7 @@ impl RoofWarning {
             face: None,
             other_face: None,
             towers: Vec::new(),
+            objects: Vec::new(),
             code: None,
         }
     }
@@ -515,6 +539,98 @@ fn plan(face: &RoofFace) -> Vec<Point2> {
         .collect()
 }
 
+/// The box of plan points, everywhere where one is not finite.
+pub(crate) fn plan_box(pts: impl Iterator<Item = (f64, f64)>) -> [f64; 4] {
+    let mut b = [
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    ];
+    for (x, y) in pts {
+        if !x.is_finite() || !y.is_finite() {
+            return [
+                f64::NEG_INFINITY,
+                f64::NEG_INFINITY,
+                f64::INFINITY,
+                f64::INFINITY,
+            ];
+        }
+        b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+    }
+    b
+}
+
+/// Whether two plan boxes lie a millimetre or more apart: what lies in
+/// them has no plan in common (the plan operations round by far less), so
+/// its intersection need not be asked.
+pub(crate) fn boxes_apart(a: &[f64; 4], b: &[f64; 4]) -> bool {
+    const APART: f64 = 1e-3;
+    a[0] > b[2] + APART || b[0] > a[2] + APART || a[1] > b[3] + APART || b[1] > a[3] + APART
+}
+
+/// The roof faces of a calculated roof with their plans and, of every two
+/// with a plane, the pieces of plan they have in common.
+struct FacePlans<'a> {
+    faces: Vec<&'a RoofFace>,
+    plans: Vec<MultiPolygon<f64>>,
+    planes: Vec<Option<[f64; 3]>>,
+    /// `(i, j, piece)` with `i < j`, in that order, each piece no smaller
+    /// than `MIN_PIECE`, with its area.
+    shared: Vec<(usize, usize, Polygon<f64>, f64)>,
+}
+
+impl<'a> FacePlans<'a> {
+    fn of(geo: &'a RoofGeometry) -> Self {
+        let faces: Vec<&RoofFace> = roof_faces(geo).collect();
+        let plans: Vec<MultiPolygon<f64>> = faces
+            .iter()
+            .map(|f| MultiPolygon::new(vec![to_geo(&plan(f))]))
+            .collect();
+        let planes: Vec<Option<[f64; 3]>> = faces.iter().map(|f| plane_of(&f.polygon)).collect();
+        let boxes: Vec<[f64; 4]> = faces
+            .iter()
+            .map(|f| plan_box(f.polygon.iter().map(|p| (p[0], p[1]))))
+            .collect();
+        let mut shared = Vec::new();
+        for i in 0..faces.len() {
+            crate::work::tick(faces.len() - i);
+            for j in i + 1..faces.len() {
+                if planes[i].is_none() || planes[j].is_none() || boxes_apart(&boxes[i], &boxes[j]) {
+                    continue;
+                }
+                for piece in clip::intersection(&plans[i], &plans[j]) {
+                    let a = piece.unsigned_area();
+                    if a < MIN_PIECE {
+                        continue;
+                    }
+                    shared.push((i, j, piece, a));
+                }
+            }
+        }
+        FacePlans {
+            faces,
+            plans,
+            planes,
+            shared,
+        }
+    }
+
+    /// Leaves out what faces of the two rooms of `part` have in common, where
+    /// its outline is two rooms that meet at a corner: they are joined as two
+    /// buildings are, whose overhangs from eaves at two heights run through
+    /// each other (MODEL-002, MODEL-018). Of level eaves there is one roof over
+    /// a point, and two are told.
+    fn room_by_room(&mut self, part: Option<&RoofPart>) {
+        let Some(eaves) = part.and_then(crate::own::rooms::room_eaves) else {
+            return;
+        };
+        let of = |i: usize| eaves.get(self.faces[i].edge);
+        let apart = |i, j| of(i).zip(of(j)).is_some_and(|(a, b)| a.apart(b));
+        self.shared.retain(|(i, j, ..)| !apart(*i, *j));
+    }
+}
+
 pub(crate) fn to_geo(pts: &[Point2]) -> Polygon<f64> {
     let mut ring: Vec<Coord<f64>> = pts.iter().map(|p| Coord { x: p.x, y: p.y }).collect();
     if signed_area(pts) < 0.0 {
@@ -544,8 +660,8 @@ pub(crate) fn area3(poly: &[[f64; 3]]) -> f64 {
     0.5 * (s[0] * s[0] + s[1] * s[1] + s[2] * s[2]).sqrt()
 }
 
-/// Distance from `q` to the segment `a`–`b`.
-fn seg_dist(q: Point2, a: Point2, b: Point2) -> f64 {
+/// The point of the segment `a b` nearest to `q`.
+fn seg_foot(q: Point2, a: Point2, b: Point2) -> Point2 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let l2 = dx * dx + dy * dy;
     let t = if l2 > 0.0 {
@@ -553,7 +669,7 @@ fn seg_dist(q: Point2, a: Point2, b: Point2) -> f64 {
     } else {
         0.0
     };
-    q.distance(Point2::new(a.x + dx * t, a.y + dy * t))
+    Point2::new(a.x + dx * t, a.y + dy * t)
 }
 
 fn inside(poly: &[Point2], q: Point2) -> bool {
@@ -568,15 +684,113 @@ fn inside(poly: &[Point2], q: Point2) -> bool {
     c
 }
 
-/// Distance of `q` outside `poly` (0 inside).
-fn outside_by(poly: &[Point2], q: Point2) -> f64 {
-    if inside(poly, q) {
-        return 0.0;
+/// A plan piece with its box.
+type Boxed<'a> = (&'a [Point2], [f64; 4]);
+
+/// The pieces of the eave outlines of a job with their boxes, in runs of
+/// neighbours (the pieces of one building follow each other) with the box
+/// of the run, so a corner asks the buildings around it, not all of them.
+#[derive(Clone)]
+struct Outline<'a> {
+    runs: Vec<(Vec<Boxed<'a>>, [f64; 4])>,
+}
+
+/// A piece is left out by its box only where the box says so by more than
+/// this, m: far above the rounding of a distance.
+const CLEAR: f64 = 1e-6;
+
+impl<'a> Outline<'a> {
+    /// Pieces in one run: about those of a small house.
+    const RUN: usize = 8;
+
+    fn of(pieces: &'a [Vec<Point2>]) -> Self {
+        crate::work::tick(pieces.iter().map(Vec::len).sum());
+        let runs = pieces.chunks(Self::RUN).map(|run| {
+            let run: Vec<Boxed<'_>> = run.iter().map(|p| (p.as_slice(), bbox(p))).collect();
+            let all = run.iter().map(|p| p.1).reduce(join_bbox);
+            (run, all.unwrap_or_default())
+        });
+        Outline {
+            runs: runs.collect(),
+        }
     }
-    let n = poly.len();
-    (0..n)
-        .map(|i| seg_dist(q, poly[i], poly[(i + 1) % n]))
-        .fold(f64::INFINITY, f64::min)
+
+    /// Whether no piece has an inside.
+    fn is_empty(&self) -> bool {
+        (self.runs.iter()).all(|(run, _)| run.iter().all(|(poly, _)| poly.len() < 3))
+    }
+
+    /// The runs that can hold or be nearest to a corner in the box `of`:
+    /// no corner there is further from the pieces than from the far end of
+    /// the run whose far end is nearest.
+    fn around(&self, of: [f64; 4]) -> Outline<'a> {
+        crate::work::tick(2 * self.runs.len());
+        let far = |b: &[f64; 4]| {
+            let x = (b[2] - of[0]).max(of[2] - b[0]);
+            let y = (b[3] - of[1]).max(of[3] - b[1]);
+            x.hypot(y)
+        };
+        let gap = |b: &[f64; 4]| {
+            let x = (b[0] - of[2]).max(of[0] - b[2]).max(0.0);
+            let y = (b[1] - of[3]).max(of[1] - b[3]).max(0.0);
+            x.hypot(y)
+        };
+        let reach = self.runs.iter().map(|r| far(&r.1));
+        let reach = reach.fold(f64::INFINITY, f64::min) + CLEAR;
+        let runs = self.runs.iter().filter(|r| gap(&r.1) <= reach);
+        Outline {
+            runs: runs.cloned().collect(),
+        }
+    }
+
+    /// Distance of `q` outside all of the pieces (0 inside one).
+    fn outside_by(&self, q: Point2) -> f64 {
+        // How far `q` lies outside the box.
+        let off = |b: &[f64; 4]| {
+            let dx = (b[0] - q.x).max(q.x - b[2]).max(0.0);
+            let dy = (b[1] - q.y).max(q.y - b[3]).max(0.0);
+            dx.hypot(dy)
+        };
+        crate::work::tick(self.runs.len());
+        for (run, _) in self.runs.iter().filter(|r| off(&r.1) <= CLEAR) {
+            crate::work::tick(run.len());
+            for (poly, _) in run.iter().filter(|p| off(&p.1) <= CLEAR) {
+                crate::work::tick(poly.len());
+                if inside(poly, q) {
+                    return 0.0;
+                }
+            }
+        }
+        // The distance itself is asked only of a side whose square is not
+        // clearly larger than the least so far: the square's rounding is far
+        // below a billionth of it (and below 1e-300).
+        let (mut least, mut least2) = (f64::INFINITY, f64::INFINITY);
+        crate::work::tick(self.runs.len());
+        for (run, b) in &self.runs {
+            if off(b) > least + CLEAR {
+                continue;
+            }
+            crate::work::tick(run.len());
+            for (poly, b) in run {
+                if off(b) > least + CLEAR {
+                    continue;
+                }
+                let n = poly.len();
+                crate::work::tick(n);
+                for i in 0..n {
+                    let foot = seg_foot(q, poly[i], poly[(i + 1) % n]);
+                    let (dx, dy) = (q.x - foot.x, q.y - foot.y);
+                    let d2 = dx * dx + dy * dy;
+                    if d2 > least2 * (1.0 + 1e-9) + 1e-300 {
+                        continue;
+                    }
+                    least = least.min(q.distance(foot));
+                    least2 = least2.min(d2);
+                }
+            }
+        }
+        least
+    }
 }
 
 /// The warnings for each part's calculated roof (same order as `parts`);
@@ -600,6 +814,7 @@ pub fn check_cut(
     cuts: &[Vec<Point2>],
 ) -> Vec<Vec<RoofWarning>> {
     let outline: Vec<Vec<Point2>> = parts.iter().flat_map(eave_outline).collect();
+    let outline = Outline::of(&outline);
     let joined = parts.len() > 1;
     let mut out: Vec<Vec<RoofWarning>> = geos
         .iter()
@@ -611,7 +826,7 @@ pub fn check_cut(
             if joined && roofed && geo.error.is_none() && geo.faces.is_empty() {
                 return vec![RoofWarning::new(WarningKind::Covered, 0.0)];
             }
-            let mut w = warnings(&outline, geo, parts.get(i).filter(|_| !joined));
+            let mut w = warnings(&outline, geo, parts.get(i), joined);
             if let Some(part) = parts.get(i) {
                 w.extend(plane_over_wall(part, geo));
                 if geo.error.is_none() && !geo.faces.is_empty() {
@@ -621,13 +836,11 @@ pub fn check_cut(
                     }
                 }
             }
-            w.extend(dormer_above_roof(geo));
             if let Some(part) = parts.get(i) {
                 w.extend(merged_materials(part, geo));
                 w.extend(break_on_gable(part));
                 w.extend(break_below_half_hip(part));
                 w.extend(no_eave_wall(part));
-                w.extend(gable_in_line_beside(part, geo.error.as_ref()));
             }
             w
         })
@@ -636,8 +849,8 @@ pub fn check_cut(
     // results have such lines too: M3_0012, equal to DACAD's result, has
     // an abutment of 0.34 m lying 1 to 2 cm beside the other building's
     // ridge, and gets this warning on both parts (audit-core-r1
-    // MATH-006). Within one roof the standard calculation's known faulty
-    // roofs (faces folded through each other) have such lines and are
+    // MATH-006). Within one roof faces folded through each other
+    // have such lines and are
     // reported as `OverlappingFaces`.
     if joined {
         for (i, len) in doubled_lines(geos).into_iter().enumerate() {
@@ -710,81 +923,6 @@ pub fn no_eave_wall(part: &RoofPart) -> Option<RoofWarning> {
     (walls >= 3 && !has_roof_plane(part)).then(|| RoofWarning::new(WarningKind::NoEaveWall, 0.0))
 }
 
-/// Whether wall `j`, the wall after wall `i` of `part`, runs on in line
-/// with it as the core takes two neighbouring walls for one line when it
-/// merges them (`dcore::s1::merge`): the direction of wall `i` is parallel
-/// (`dcore::num::par`, normalised components within VALUE_EPS, about 0.6°
-/// to 0.8° depending on the walls' bearing) to both the direction of wall
-/// `j` and the line from wall `i`'s start to wall `j`'s end. Unlike the
-/// core, a wall folding back (opposite direction) is not in line: there
-/// the planes do not meet at a straight corner. The core reads the
-/// coordinates as floats; the directions here are differences taken in
-/// doubles, which differ from the core's by far less than the tolerance.
-pub fn runs_on(part: &RoofPart, i: usize, j: usize) -> bool {
-    use crate::dcore::num::{Tol, V3, par};
-    let edges = &part.edges;
-    let n = edges.len();
-    if i >= n || j >= n {
-        return false;
-    }
-    let v = |a: Point2, b: Point2| -> V3 { [(b.x - a.x) as f32, (b.y - a.y) as f32, 0.0] };
-    let (si, sj, ej) = (edges[i].start, edges[j].start, edges[(j + 1) % n].start);
-    let (d1, d2, d3) = (v(si, sj), v(si, ej), v(sj, ej));
-    if !d1.iter().chain(&d3).all(|c| c.is_finite()) {
-        return false;
-    }
-    let tol = Tol::default();
-    par(d1, d3, &tol) == 1 && par(d1, d2, &tol) != 0
-}
-
-/// [`WarningKind::GableInLine`] for the first gable wall of `part` that
-/// lies in line ([`runs_on`]) with a neighbouring eave wall (a half-hip on
-/// the gable does not help either). Direction-change markers are no
-/// walls: a pair with one is skipped. Says nothing of whether the roof
-/// calculates: [`gable_in_line_beside`] decides whether it is the cause of
-/// an error.
-pub fn gable_in_line(part: &RoofPart) -> Option<RoofWarning> {
-    let edges = &part.edges;
-    let n = edges.len();
-    if n < 3 {
-        return None;
-    }
-    (0..n).find_map(|i| {
-        let j = (i + 1) % n;
-        if edges[i].direction_rad.is_some() || edges[j].direction_rad.is_some() {
-            return None;
-        }
-        let pair = match (edges[i].is_gable(), edges[j].is_gable()) {
-            (true, false) => Some(vec![i, j]),
-            (false, true) => Some(vec![j, i]),
-            _ => None,
-        };
-        pair.filter(|_| runs_on(part, i, j))
-            .map(|edges| RoofWarning {
-                edges,
-                ..RoofWarning::new(WarningKind::GableInLine, 0.0)
-            })
-    })
-}
-
-/// [`gable_in_line`] of a building whose calculation ended with `error`,
-/// when the walls can be its cause: the planes of a gable in line with an
-/// eave never meet, which the core reports as a cut error, or, with a
-/// half-hip just above the eave, as faces that do not close (review
-/// 2026-12-12 MATH-004). Beside any other error (a non-convex chimney, no
-/// solution, ...) and without an error the walls are not named (MATH-005).
-/// The calculation adds the warning by this rule alone; MCP's error text
-/// follows the warning.
-pub fn gable_in_line_beside(
-    part: &RoofPart,
-    error: Option<&crate::result::CalcError>,
-) -> Option<RoofWarning> {
-    use crate::result::CalcErrorKind as K;
-    error
-        .filter(|e| matches!(e.kind, K::Cut | K::OpenFaces))
-        .and_then(|_| gable_in_line(part))
-}
-
 /// `[min x, min y, max x, max y]` of plan points.
 fn bbox(pts: &[Point2]) -> [f64; 4] {
     pts.iter().fold(
@@ -830,25 +968,29 @@ fn no_area(geo: &RoofGeometry) -> bool {
     area.is_finite() && area < NO_AREA
 }
 
-/// The warnings of one roof measured against `outline`. `alone`: the
-/// building, when its roof is not joined with another one's.
+/// The warnings of the roof of the building `part` measured against
+/// `outline`. `joined`: whether it is joined with another one's.
 fn warnings(
-    outline: &[Vec<Point2>],
+    outline: &Outline<'_>,
     geo: &RoofGeometry,
-    alone: Option<&RoofPart>,
+    part: Option<&RoofPart>,
+    joined: bool,
 ) -> Vec<RoofWarning> {
     if geo.error.is_some() || geo.faces.is_empty() {
         return Vec::new();
     }
-    let joined = alone.is_none();
-    let m = measure(outline, geo);
+    let mut faces = FacePlans::of(geo);
+    faces.room_by_room(part);
+    let m = measure_with(outline, geo, &faces);
     let mut out = Vec::new();
     if m.outside > OUTSIDE_TOL {
         out.push(RoofWarning::new(WarningKind::OutsideOutline, m.outside));
     }
     // Faces of one building standing over its roof count like faces
     // passing through each other.
-    let overlap = m.overlap + alone.map_or(0.0, |part| faces_over_roof(part, geo));
+    let alone = part.filter(|_| !joined);
+    let mut overlap = m.overlap + alone.map_or(0.0, |part| faces_over_roof(part, &faces));
+    overlap += part.map_or(0.0, |part| askew_front_overlap(part, &faces));
     if overlap > OVERLAP_TOL {
         out.push(RoofWarning::new(WarningKind::OverlappingFaces, overlap));
     }
@@ -915,7 +1057,7 @@ mod tests {
         );
         let mut p = Project::new("house");
         p.parts.push(part.clone());
-        let geo = crate::engine::generate(&p).expect("calculates").remove(0);
+        let geo = crate::calc::generate_project(&p).remove(0);
         (part, geo)
     }
 
@@ -1111,5 +1253,59 @@ mod tests {
         inner.sort_unstable();
         assert_eq!(inner, [2, 6], "{wings:?}");
         assert!(wings.iter().all(|p| p.rise.abs() < 0.01), "{wings:?}");
+    }
+
+    /// The distance outside several pieces, asked only of the sides that
+    /// can be the nearest, is the least of the distances of all sides:
+    /// points on, near and far from the sides of overlapping rectangles.
+    #[test]
+    fn the_distance_outside_is_the_least_of_all_sides() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut unit = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let mut outside = 0;
+        for case in 0..5_000 {
+            let (sin, cos) = (unit() * 6.3).sin_cos();
+            let turned = |x: f64, y: f64| Point2::new(x * cos - y * sin, x * sin + y * cos);
+            let pieces: Vec<Vec<Point2>> = (0..3 + 9 * (case % 2))
+                .map(|_| {
+                    let far = if case % 2 == 0 { 5.0 } else { 30.0 };
+                    let (x, y) = ((unit() * far).floor(), (unit() * far).floor());
+                    let (w, h) = (1.0 + (unit() * 4.0).floor(), 1.0 + (unit() * 4.0).floor());
+                    [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+                        .map(|(x, y)| turned(x, y))
+                        .to_vec()
+                })
+                .collect();
+            let hair = [0.0, 1e-13, 1e-9, 0.3][(unit() * 4.0) as usize % 4];
+            let q = turned((unit() * 9.0).floor() + hair, (unit() * 9.0).floor() - hair);
+            let all = pieces
+                .iter()
+                .map(|p| {
+                    if inside(p, q) {
+                        return 0.0;
+                    }
+                    (0..p.len())
+                        .map(|i| q.distance(seg_foot(q, p[i], p[(i + 1) % p.len()])))
+                        .fold(f64::INFINITY, f64::min)
+                })
+                .fold(f64::INFINITY, f64::min);
+            assert_eq!(
+                Outline::of(&pieces).outside_by(q).to_bits(),
+                all.to_bits(),
+                "case {case}"
+            );
+            // Asked around a box that holds the corner: the same.
+            let (dx, dy) = (unit() * 2.0, unit() * 2.0);
+            let around = [q.x - dx, q.y - dy, q.x + dy, q.y + dx];
+            let near = Outline::of(&pieces).around(around).outside_by(q);
+            assert_eq!(near.to_bits(), all.to_bits(), "case {case}, around");
+            outside += usize::from(all > 0.0);
+        }
+        assert!(outside > 1_000, "{outside}");
     }
 }

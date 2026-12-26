@@ -17,41 +17,19 @@ pub(crate) fn round(v: f64, digits: i32) -> f64 {
     (v * f).round() / f + 0.0
 }
 
-/// The objects on and off the roof by kind, as the Results panel counts
-/// them (from the core's `*_off_roof` warnings and `dormer_not_calculated`): `{total, on_roof,
-/// off_roof: [indices]}` per kind.
+/// The objects on and off the roof by kind, as the Results panel counts them
+/// ([`tectora_core::quantities::object_counts`]): `{total, on_roof, off_roof:
+/// [indices], left_out: [indices]}`. A dormer the calculation left out is
+/// listed as off the roof too (audit r22 HUNT-2101).
 pub(crate) fn object_counts(
     p: &tectora_core::Project,
     geos: &[tectora_core::roof::RoofGeometry],
 ) -> Value {
-    use std::collections::BTreeSet;
-    use tectora_core::check::WarningKind as K;
-    let mut off: [BTreeSet<usize>; 4] = Default::default();
-    for w in geos.iter().flat_map(|g| &g.warnings) {
-        let (slot, i) = match w.kind {
-            // A dormer left out of the result is off it too, as the
-            // Results panel counts it (audit r22 HUNT-2101).
-            K::DormerOffRoof | K::DormerNotCalculated => (0, w.dormer),
-            K::ChimneyOffRoof => (1, w.item),
-            K::WindowOffRoof => (2, w.item),
-            K::OpeningOffRoof => (3, w.item),
-            _ => continue,
-        };
-        if let Some(i) = i {
-            off[slot].insert(i);
-        }
-    }
-    let counts = [
-        p.dormers.len(),
-        p.chimneys.len(),
-        p.windows.len(),
-        p.roof_openings.len(),
-    ];
-    let row = |k: usize| {
-        let o: Vec<usize> = off[k].iter().copied().filter(|&i| i < counts[k]).collect();
-        json!({ "total": counts[k], "on_roof": counts[k] - o.len(), "off_roof": o })
-    };
-    json!({ "dormers": row(0), "chimneys": row(1), "windows": row(2), "roof_openings": row(3) })
+    let mut counts = tectora_core::quantities::object_counts(p, geos);
+    let d = &mut counts.dormers;
+    d.off_roof.extend(&d.left_out);
+    d.off_roof.sort_unstable();
+    json!(counts)
 }
 
 /// Every object's placement (`edit::position`) merged with its facts
@@ -136,7 +114,7 @@ pub(crate) fn describe_part(part: &RoofPart) -> Value {
 /// A plausibility warning of a calculated roof (`tectora_core::check`),
 /// with what it means for whoever reads the result.
 pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
-    use tectora_core::check::WarningKind;
+    use tectora_core::check::{EAVE_HEIGHT, WarningKind};
     let message = match w.kind {
         WarningKind::OutsideOutline => format!(
             "part of the roof lies up to {:.2} m outside the eave outline; check pitches and overhangs",
@@ -151,10 +129,16 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
             w.value * 100.0
         ),
         WarningKind::Covered => "no face of this part's roof is left after joining it with the other parts: another part covers it (a building drawn inside or on top of another); move or delete one of them".to_string(),
-        WarningKind::CutExceedsFace => format!(
-            "more is deducted from a roof face than the face has ({:.2} m2 below zero), so the roof area is too small: usually a roof window larger than its face (cm typed as m, width and height swapped) or joined buildings; check the windows and the joins",
-            w.value
-        ),
+        WarningKind::CutExceedsFace => match w.item {
+            Some(i) => format!(
+                "roof window {i} (0-based), alone or with the other windows on its roof face, is {:.2} m2 larger than the face less what other objects take of it; what lies beyond the face is not taken off the roof area, but the price-sheet list books windows whole; check the window's size (cm typed as m, width and height swapped)",
+                w.value
+            ),
+            None => format!(
+                "more is deducted from a roof face than the face has ({:.2} m2 below zero), so the roof area is too small: usually a roof window larger than its face (cm typed as m, width and height swapped) or joined buildings; check the windows and the joins",
+                w.value
+            ),
+        },
         WarningKind::DormerOffRoof => format!(
             "dormer {} (0-based) sits on no roof face, so it is left out of the result (no area, lines or material); move it onto the roof or delete it",
             w.dormer.unwrap_or(0)
@@ -171,7 +155,6 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
             "roof opening {} (0-based) lies on no roof face, so it cuts nothing and is not in the result; move it onto the roof or delete it",
             w.item.unwrap_or(0)
         ),
-        WarningKind::NotCalculatedByCore => "the standard calculation stops on this roof (or could not run), so Tectora calculated it with its own engine; the roof of a building that stands clear of the others passed Tectora's self-check (planar faces at their pitches, every wall's eave height, the plan covered, every line on a face), buildings that touch each other are joined without that check. The figures are not the standard result; tell the user to look at the roof".to_string(),
         WarningKind::PlaneOverWall => {
             let (outer, inner) = (w.edges.first().map_or(0, |e| *e), w.edges.get(1).map_or(0, |e| *e));
             format!(
@@ -182,28 +165,20 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
         WarningKind::MergedPlanes => {
             let (outer, inner) = (w.edges.first().map_or(0, |e| *e), w.edges.get(1).map_or(0, |e| *e));
             format!(
-                "the roof planes of edges {outer} and {inner} (0-based) lie in one plane ({:.1} cm apart), so Tectora calculated them as one face, with edge {outer}'s eave in that plane; the standard calculation stops with an error on such a roof or leaves a step of those few centimetres. Tell the user; no change needed unless the planes were meant to differ",
+                "the roof planes of edges {outer} and {inner} (0-based) lie in one plane ({:.1} cm apart), so Tectora calculated them as one face, with edge {outer}'s eave in that plane. Tell the user; no change needed unless the planes were meant to differ",
                 w.value * 100.0
             )
         }
-        WarningKind::WingJoined => format!(
-            "the roof of this building did not close in one calculation (a wing with eaves too low to reach the house's roof), so the wing with edges {:?} (0-based) was calculated as a building of its own against the house and the two roofs joined; the standard calculation stops with an error on this building. Tell the user",
-            w.edges
-        ),
         WarningKind::DormerNotCalculated => format!(
             "dormer {} (0-based) stops the roof calculation on its own (e.g. it reaches over a valley into another wing or past a roof edge), so the roof was calculated without it: its area, lines and material are missing. Tell the user; move or shrink the dormer",
             w.dormer.unwrap_or(0)
         ),
-        WarningKind::GablesLowered => format!(
-            "the gable walls with edges {:?} (0-based) stood higher than every eave of this building, where the standard calculation leaves the roof open; they were calculated at its highest eave, {:.2} m (for a single building this changes no figure; joined to another building the verge can differ by a few cm). Pass it on; setting those gables' eave_height to {:.2} removes the notice",
-            w.edges, w.value, w.value
-        ),
         WarningKind::HiddenUnderNeighbour => format!(
-            "{:.2} m2 of this building's roof lies inside another building's walls, under that building's roof: hidden in its attic, yet counted in the area (usually the overhang of a wall standing on the other building's wall, where the join does not end the roof at that wall). The result is the standard calculation's and is kept. Tell the user; setting that wall's overhang to 0 removes the hidden piece",
+            "{:.2} m2 of this building's roof lies inside another building's walls, under that building's roof: hidden in its attic, yet counted in the area (usually the overhang of a wall standing on the other building's wall, where the join does not end the roof at that wall). The result is kept as calculated. Tell the user; setting that wall's overhang to 0 removes the hidden piece",
             w.value
         ),
         WarningKind::UncoveredPlan => format!(
-            "{:.2} m2 of plan within this building's walls and overhangs has no roof face of any building over it, so the roof area is too small (the join of the roofs lost faces, e.g. two pyramid roofs in a row). The result is the standard calculation's and is kept. Tell the user to check the roof at the join",
+            "{:.2} m2 of plan within this building's walls and overhangs has no roof face of any building over it, so the roof area is too small (the join of the roofs lost faces, e.g. two pyramid roofs in a row). The result is kept as calculated. Tell the user to check the roof at the join",
             w.value
         ),
         WarningKind::DoubledLine => format!(
@@ -220,13 +195,20 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
         ),
         WarningKind::NoRoofArea => "the roof of this building has no area (0.00 m2): a chimney or roof opening larger than the roof took all of it (cm typed as m), or every eave is at about 100 m, where the calculation closes the faces empty; check the chimneys, openings and eave heights".to_string(),
         WarningKind::ObjectsOverlap => format!(
-            "{:.0} pair(s) of objects on this roof lie on top of each other in plan (windows, chimneys, roof openings, dormers, tower shafts, also a dormer running into a shaft); each is still deducted and its lines counted in full. Usually one object was added twice: delete the duplicate; a dormer in a shaft: move it clear of the tower",
+            "{}{:.0} pair(s) of objects on this roof lie on top of each other in plan (windows, chimneys, roof openings, dormers, tower shafts, also a dormer running into a shaft); a roof window is still deducted whole, so what it shares is taken off twice; chimneys, openings and shafts that overlap are cut out once. Usually one object was added twice: delete the duplicate; a dormer in a shaft: move it clear of the tower",
+            two_named(&w.objects),
             w.value
         ),
-        WarningKind::DormerAboveRoof => format!(
-            "a dormer rises {:.2} m above the highest point of the roof it sits on: its roof misses the roof face before the ridge, so the area and line lengths are too large; lower the dormer's pitch or eave height",
-            w.value
-        ),
+        WarningKind::DormerAboveRoof => match w.dormer {
+            Some(d) => format!(
+                "dormer {d} (0-based): its roof rises {:.2} m above the highest point of its building's roof; area and lines are as built (Tectora's own core). Tell the user",
+                w.value
+            ),
+            None => format!(
+                "a dormer rises {:.2} m above the highest point of the roof it sits on: its roof misses the roof face before the ridge, so the area and line lengths are too large; lower the dormer's pitch or eave height",
+                w.value
+            ),
+        },
         WarningKind::InsideAnother => "this building's walls lie wholly within another building's walls and its roof, outside the other roof's planes, still adds area and lines; check whether it is a copy left on its original or a building added twice. A building that marks part of a roof face (for example another material) is meant: keep it and give it the pitch and eave height of the roof around it".to_string(),
         WarningKind::MergedMaterials => {
             let (kept, lost) = (w.edges.first(), w.edges.get(1));
@@ -258,9 +240,8 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
             towers_named(&w.towers),
             w.value
         ),
-        WarningKind::RetriesSkipped => "the standard calculation stopped on this building, and the job is too large for Tectora to try it again without single dormers (or with high gables lowered), so the building keeps the error, which may not name the real cause; often one dormer stops the roof: check this building's dormers (move or delete one and calculate again), or tell the user".to_string(),
         WarningKind::LineLengthNegative => format!(
-            "the {} lines of this building come to {:.3} m net: a chimney, opening or tower shaft a few millimetres longer than the roof line its edge lies on takes off its whole edge, so the total is below zero (the standard calculation's rule, the figures are kept). Tell the user to check that object's size",
+            "the {} lines of this building come to {:.3} m net: a chimney, opening or tower shaft a few millimetres longer than the roof line its edge lies on takes off its whole edge, so the total is below zero (the figures are kept). Tell the user to check that object's size",
             w.code.as_deref().unwrap_or("?"),
             w.value
         ),
@@ -277,30 +258,81 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
             "gable edges {:?} (0-based) have a pitch break at or below their half-hip: the break is not used (the figures are kept); a new one like it is refused. Tell the user; move the break above the half-hip or remove it (update_edges breaks)",
             w.edges
         ),
-        WarningKind::GableInLine => {
-            let (gable, eave) = (w.edges.first(), w.edges.get(1));
+        WarningKind::LayerLeftOut => {
+            let at = match w.dormer {
+                Some(d) => format!("dormer {d} (0-based), at one of its walls"),
+                None => format!("the walls with edges {:?} (0-based)", w.edges),
+            };
             format!(
-                "gable edge {} (0-based) lies in line with eave edge {}: at their shared corner the gable's roof edge stands above the eave, so the roof planes never meet and no roof is calculated. Tell the user; make both walls eaves or both gables (update_edges gable), or move the corner between them so the walls are no longer in line",
-                gable.map_or(0, |e| *e),
-                eave.map_or(0, |e| *e)
+                "{at}: two roofs lie one above the other over the overhangs there (these walls' overhang is up to {:.2} m), and only one of them is calculated along part of the walls. The other is missing, so the area is too small; how much is not known. Tell the user before the area goes into an offer; overhangs or eave heights chosen so that the two roofs do not lie over each other remove it",
+                w.value
             )
         }
+        WarningKind::OverhangLeftOut => match w.dormer {
+            Some(d) => format!(
+                "dormer {d} (0-based): part or all of the overhang ({:.2} m) of one of the dormer's walls has no roof; that part is not in the area. A notice, the figures of the rest are right. Pass it on; setting that dormer wall's overhang to 0 removes it",
+                w.value
+            ),
+            None => format!(
+                "part or all of the overhang (up to {:.2} m) of the walls with edges {:?} (0-based) has no roof; that part is not in the area. A notice, the figures of the rest are right. Pass it on; setting their overhang to 0 removes it",
+                w.value, w.edges
+            ),
+        },
+        WarningKind::WallsNearLine if w.code.as_deref() == Some(EAVE_HEIGHT) => {
+            // Never told as no gap at all.
+            let mm = match w.value * 1000.0 {
+                mm if mm < 0.1 => "less than 0.1".to_string(),
+                mm => format!("{mm:.1}"),
+            };
+            let which = match w.edges[..] {
+                [a] => format!(
+                    "the eave of edge {a} (0-based) and an eave of the building beside it are {mm} mm apart in height"
+                ),
+                _ => format!(
+                    "the roofs of edges {:?} (0-based) meet at heights {mm} mm apart (their eaves; for eaves drawn at other heights the roof of one edge, where it reaches the eave line of the other, against that eave, and there every millimetre can decide which roof goes on)",
+                    w.edges
+                ),
+            };
+            format!(
+                "{which}: up to 5 mm eaves are calculated as level, and the two roofs meet; farther apart the lower roof goes under the overhang of the higher or, where the two walls are in one line, the flatter roof may go on along both. The difference can be many m2, and nothing says which is meant. A notice, the roof is sound as calculated. Ask the user, and set both to one eave_height if they are meant level, or a centimetre or more apart if not; for eaves drawn at other heights check eave_height, pitch_deg and overhang of both edges"
+            )
+        }
+        WarningKind::WallsNearLine => {
+            let drawn = "the plan is rounded to a grid after it was turned, so it does not say whether they are meant on one line or with a small step between them; the roof is calculated with the likelier of the two";
+            let ask = "A notice, the roof is sound as calculated. Ask the user which is meant only if it matters: a step is drawn clearly by moving that wall at least three grid steps off the line, one line by drawing both walls along the axes or with exact corners";
+            match w.edges[..] {
+                [a, b] => format!(
+                    "edges {a} and {b} (0-based) run {:.1} cm apart in one direction: {drawn}. {ask}",
+                    w.value * 100.0
+                ),
+                _ => format!(
+                    "edge {} (0-based) runs {:.1} cm beside a wall of another building in the same direction: {drawn}. {ask}",
+                    w.edges.first().map_or(0, |e| *e),
+                    w.value * 100.0
+                ),
+            }
+        }
+        WarningKind::DormerBesideBuilding => format!(
+            "dormer {} (0-based): {:.2} m of its front lies beside the building, where no roof of the building is under it, so that part of the dormer has no roof and adds no area or lines. Tell the user; moving the dormer onto the roof or narrowing it removes it",
+            w.dormer.map_or(0, |d| d),
+            w.value
+        ),
+        WarningKind::DormerWithoutRoof => format!(
+            "dormer {} (0-based, {:.2} m wide): no roof of it is built, because none of it lies above the roof plane it stands on (it stands wholly below that plane, e.g. its eave too low behind a ridge), so it adds no area or lines. Tell the user; raising its eave height or moving it removes it",
+            w.dormer.map_or(0, |d| d),
+            w.value
+        ),
+        WarningKind::DormerEndAboveRoof => format!(
+            "dormer {} (0-based): its end, where its roof comes down to the roof it stands on, stands {:.2} m above the roof under it and is closed with an upright face; area and lines are as built. Tell the user",
+            w.dormer.map_or(0, |d| d),
+            w.value
+        ),
         WarningKind::NoEaveWall => "no wall of this building carries a roof plane: every wall is a gable without a half-hip, so the roof cannot close. Make the walls the roof rises from eaves (update_edges gable: false), e.g. the long sides of a gable roof".to_string(),
         WarningKind::ManualFaceTooFewCorners => format!(
             "hand-drawn face {} (0-based) has {:.0} corner(s), fewer than three, so it has no area and is left out of the result. Tell the user; set it again with set_manual (three corners or more) or remove it",
             w.face.unwrap_or(0),
             w.value
         ),
-        WarningKind::MergedWalls => {
-            let (kept, ignored) = (w.edges.first(), w.edges.get(1));
-            format!(
-                "edges {} and {} (0-based) are in line with the same eave height and overhang, so they are calculated as one wall with the pitch and pitch breaks of edge {}; edge {}'s own pitch or pitch breaks are ignored. To keep them, give the walls different eave heights or overhangs, or use one pitch for both",
-                kept.map_or(0, |e| *e),
-                ignored.map_or(0, |e| *e),
-                kept.map_or(0, |e| *e),
-                ignored.map_or(0, |e| *e),
-            )
-        }
     };
     let mut v = json!({ "kind": w.kind, "value": w.value, "message": message });
     if !w.edges.is_empty() {
@@ -321,10 +353,29 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
     if !w.towers.is_empty() {
         v["towers"] = json!(w.towers);
     }
+    if !w.objects.is_empty() {
+        v["objects"] = json!(w.objects);
+    }
     if let Some(c) = &w.code {
         v["code"] = json!(c);
     }
     v
+}
+
+/// "roof window 0 lies on chimney 1 (0-based): " before the sentence that
+/// counts the pairs; nothing without a pair.
+fn two_named(objects: &[tectora_core::edit::transform::ItemRef]) -> String {
+    use tectora_core::edit::onroof::kind_name;
+    match objects {
+        [a, b] => format!(
+            "{} {} lies on {} {} (0-based): ",
+            kind_name(a.kind),
+            a.index,
+            kind_name(b.kind),
+            b.index
+        ),
+        _ => String::new(),
+    }
 }
 
 /// "tower 2 (0-based)" or "towers 0, 3 (0-based)".
@@ -343,34 +394,59 @@ pub(crate) const LINE_CODES: [&str; 15] = [
 /// Why the calculation gave no roof for a part, in English and without
 /// the calculation's own (German) text: the AI passes it on to the user.
 pub fn calc_error(e: &tectora_core::roof::CalcError) -> Value {
-    calc_error_in(e, None, &[])
+    calc_error_in(e, None)
 }
 
-/// [`calc_error`] of the building `part` with the calculation's
-/// `warnings` for it: a building none of whose walls carries a roof plane
-/// (all gables, no half-hip) is told so instead of the advice about
-/// pitches and lengths, which cannot help (audit r24 HUNT-2305); so is a
-/// building the core warns of a gable in line with an eave
-/// ([`tectora_core::check::gable_in_line_beside`] decides when the walls
-/// are the cause), naming both walls (bug report #3 of 2026-12-12; review
-/// MATH-004 / ARCH-003: the core's warning is the one condition).
+/// Why Tectora's own core gives a building no roof (`DEP-006`), in words an
+/// AI client can act on.
+fn not_covered(reason: tectora_core::roof::NotCoveredReason) -> &'static str {
+    use tectora_core::roof::NotCoveredReason as R;
+    match reason {
+        R::Overhang => {
+            "the roof cannot be calculated: the overhang of a higher eave over a lower roof has no single solution here; reduce the overhang at the higher eave or level the eave heights of the neighbouring walls"
+        }
+        R::Lean => {
+            "the roof cannot be calculated: a wall or its pitch break over 90° leans past its eave line, or over another building, a dormer, a chimney, an opening or a roof window; reduce the pitch or move the object"
+        }
+        R::Courtyard => {
+            "the roof cannot be calculated: the overhangs close the building's courtyard; reduce the overhangs of the walls around it or widen it"
+        }
+        R::CladGable => {
+            "the roof cannot be calculated: another building stands against a clad gable; set `clad` of that gable to false or move the buildings apart"
+        }
+        R::NoRoofPlane => {
+            "the roof cannot be calculated: no wall carries a roof plane; make the walls the roof rises from eaves"
+        }
+        R::Open => {
+            "the roof cannot be calculated: its faces do not close; adjust the pitch or length of the wall changed last"
+        }
+        R::Input => {
+            "the roof cannot be calculated: the building's outline is not valid; walls must not cross or touch, and each needs a length and a pitch"
+        }
+        R::TooComplex => {
+            "the roof cannot be calculated: the building is too complex; simplify its outline or split it into several buildings"
+        }
+        R::Internal => {
+            "the roof cannot be calculated: the result failed the calculation's own check; undo the last change or adjust the pitches, and tell the user to report the job as a bug"
+        }
+    }
+}
+
+/// [`calc_error`] of the building `part`: one none of whose walls carries a
+/// roof plane (all gables, no half-hip) is told so instead of the advice
+/// about pitches and lengths, which cannot help (audit r24 HUNT-2305).
 pub fn calc_error_in(
     e: &tectora_core::roof::CalcError,
     part: Option<&tectora_core::RoofPart>,
-    warnings: &[tectora_core::check::RoofWarning],
 ) -> Value {
-    use tectora_core::check::WarningKind;
     use tectora_core::roof::CalcErrorKind;
-    let in_line = || {
-        (warnings.iter())
-            .find(|w| w.kind == WarningKind::GableInLine)
-            .cloned()
-    };
-    if let Some(w) = part
-        .and_then(tectora_core::check::no_eave_wall)
-        .or_else(in_line)
-    {
-        let mut v = json!({ "kind": e.kind, "message": warning(&w)["message"] });
+    let mut v = json!({ "kind": e.kind });
+    // Why the own core gives no roof (`DEP-006`).
+    if let Some(reason) = e.reason {
+        v["reason"] = json!(reason);
+    }
+    if let Some(w) = part.and_then(tectora_core::check::no_eave_wall) {
+        v["message"] = warning(&w)["message"].clone();
         if !e.parts.is_empty() {
             v["failing_parts"] = json!(e.parts);
         }
@@ -395,11 +471,14 @@ pub fn calc_error_in(
         CalcErrorKind::NoEnd => {
             "the roof calculation does not finish for this roof; undo the last change or adjust the pitches"
         }
+        CalcErrorKind::NotCovered => {
+            "the roof cannot be calculated; undo the last change or adjust the pitches, eave heights and overhangs"
+        }
     };
+    let message = e.reason.map_or(message, not_covered);
     // The sentences add up: each says something the others do not
     // (review ERR-005: the second used to overwrite the first).
     let mut text = message.to_string();
-    let mut v = json!({ "kind": e.kind });
     // A tower's shaft is cut out like a chimney: name the tower, not a
     // chimney the job may not have (audit 2026-11-28 ERR-005).
     if !e.towers.is_empty() {
@@ -411,7 +490,17 @@ pub fn calc_error_in(
             );
         }
     }
-    if let [outer, inner] = e.edges[..] {
+    // The walls at fault.
+    if e.reason.is_some() {
+        if !e.edges.is_empty() {
+            v["edges"] = json!(e.edges);
+            let edges: Vec<String> = e.edges.iter().map(|i| i.to_string()).collect();
+            text.push_str(&format!(
+                ". At fault: edges {} (0-based) of this building",
+                edges.join(", ")
+            ));
+        }
+    } else if let [outer, inner] = e.edges[..] {
         v["edges"] = json!(e.edges);
         text.push_str(&format!(
             ". The roof planes of edges {outer} and {inner} (0-based) are parallel (same direction and pitch) and edge {outer}'s lies in or a little below edge {inner}'s, so they never meet: raise edge {outer}'s eave, make the side walls beside edge {outer} gables (one shared plane), or, for a wing with its own ridge, make its side walls eaves and its front wall a gable or a hip"
@@ -421,9 +510,11 @@ pub fn calc_error_in(
     // others are calculated without them (review ARCH-002).
     if !e.parts.is_empty() {
         v["failing_parts"] = json!(e.parts);
-        text.push_str(
-            ". The building(s) in failing_parts (indices) fail on their own; the other buildings are calculated without them",
-        );
+        text.push_str(if e.reason.is_some() {
+            ". The building(s) in failing_parts (indices) have no roof for this reason; the other buildings are calculated without them"
+        } else {
+            ". The building(s) in failing_parts (indices) fail on their own; the other buildings are calculated without them"
+        });
     }
     v["message"] = text.into();
     v
@@ -483,7 +574,7 @@ pub(crate) fn export_ready(project: &Project) -> Result<(), String> {
 /// left a building out, so an AI learns at once that its change broke a
 /// roof instead of reading "Saved" (review ERR-003). Empty when all is well.
 pub(crate) fn roof_trouble(project: &Project) -> Option<Value> {
-    roof_trouble_of(&tectora_core::openings::generate_project(project), project)
+    roof_trouble_of(&tectora_core::calc::generate_project(project), project)
 }
 
 /// [`roof_trouble`] of roofs already calculated.
@@ -493,7 +584,7 @@ pub(crate) fn roof_trouble_of(geos: &[RoofGeometry], project: &Project) -> Optio
         .enumerate()
         .filter_map(|(i, g)| {
             g.error.as_ref().map(|e| {
-                json!({ "part": i, "name": project.parts.get(i).map(|p| p.name.as_str()), "error": calc_error_in(e, project.parts.get(i), &g.warnings) })
+                json!({ "part": i, "name": project.parts.get(i).map(|p| p.name.as_str()), "error": calc_error_in(e, project.parts.get(i)) })
             })
         })
         .collect();
@@ -540,7 +631,7 @@ pub(crate) fn roof_trouble_of(geos: &[RoofGeometry], project: &Project) -> Optio
 /// `revert_out_of_limits_damaged` (the same, while the job file itself
 /// cannot be read, audit 2026-11-23 ARCH-1503), `revert_outside` (a
 /// revert of the whole review while another program saved the job
-/// unlogged, ADR 0007).
+/// unlogged, ADR 0007). `objects_overlap` begins with its code already.
 pub(crate) fn coded(e: StoreError) -> String {
     match e {
         StoreError::RevertStale { .. }

@@ -42,6 +42,7 @@
     showDims = true,
     dormerSel = $bindable(null),
     placing = false,
+    refused = null,
     onplace,
     openSel = $bindable(null),
     manualSel = $bindable(null),
@@ -89,6 +90,8 @@
     dormerSel?: number | null;
     /** What the next click places: a dormer's front corner, a chimney, a window or a roof opening. */
     placing?: false | "dormer" | "chimney" | "window" | "hole" | "line" | "face" | "tower";
+    /** Where the pointer is nothing can stand: the object dragged there, or the outline of the one to place, and why (the core's answer). */
+    refused?: { item: ItemRef | null; outline: Point2[]; text: string } | null;
     onplace?: (x: number, y: number) => void;
     /** The selected chimney, roof window or roof opening, or null. */
     openSel?: OpeningSel;
@@ -692,6 +695,9 @@
     if (longHeld) clearTimeout(longHeld.timer);
     longHeld = null;
   }
+
+  /** The object is dragged to a place the core refuses. */
+  const isRefused = (kind: ItemRef["kind"], index: number) => refused?.item?.kind === kind && refused.item.index === index;
 
   /** A press on a dormer, chimney, window, opening or hand-drawn shape. */
   function pressItem(e: PointerEvent, item: ItemRef) {
@@ -1323,7 +1329,7 @@
     {#each project.dormers as d, di}
       {@const fs = d.edges.find((x) => x.direction_rad == null)?.start ?? d.edges[0]?.start}
       {#if fs}
-        <g class="dormer" class:sel={dormerSel === di} class:changed={highlightItems.has(`dormer:${di}`)}>
+        <g class="dormer" class:sel={dormerSel === di} class:refused={isRefused("dormer", di)} class:changed={highlightItems.has(`dormer:${di}`)}>
           {#each dormerFaces[di] ?? [] as poly}
             <path class="dormer-area" d={"M" + poly.map((p) => `${sx(p.x)},${sy(p.y)}`).join("L") + "Z"}
               role="button" tabindex="-1" aria-label={t("plan.dormer", { n: di + 1 })}
@@ -1344,7 +1350,7 @@
       {/if}
     {/each}
     {#each project.chimneys as c, ci}
-      <path class="opening chimney" class:sel={openSel?.kind === "chimney" && openSel.index === ci} class:changed={highlightItems.has(`chimney:${ci}`)}
+      <path class="opening chimney" class:sel={openSel?.kind === "chimney" && openSel.index === ci} class:refused={isRefused("chimney", ci)} class:changed={highlightItems.has(`chimney:${ci}`)}
         d={"M" + c.corners.map((p) => `${sx(p.x)},${sy(p.y)}`).join("L") + "Z"}
         role="button" tabindex="-1" aria-label={t("opening.chimneyN", { n: ci + 1 })}
         onpointerdown={(ev) => press(ev, { on: "item", item: { kind: "chimney", index: ci } })} />
@@ -1353,7 +1359,7 @@
       {@const tr = result?.towers?.[ti]?.result ?? null}
       {@const name = tw.label || t("tower.n", { n: ti + 1 })}
       <!-- A tower from its calculated rings: the base, each tier's top, the hips (G); a tower with problems as a dashed outline. -->
-      <g class="tower" class:sel={towerSel === ti} class:changed={highlightItems.has(`tower:${ti}`)} data-testid="plan-tower">
+      <g class="tower" class:sel={towerSel === ti} class:refused={isRefused("tower", ti)} class:changed={highlightItems.has(`tower:${ti}`)} data-testid="plan-tower">
         {#if tr && tr.tiers[0]?.rings[0]?.length}
           <path class="tower-base" d={ringPath(tr.tiers[0].rings[0])}
             role="button" tabindex="-1" aria-label={name}
@@ -1387,13 +1393,13 @@
       </g>
     {/each}
     {#each project.roof_openings ?? [] as c, hi}
-      <path class="opening hole" class:sel={openSel?.kind === "hole" && openSel.index === hi} class:changed={highlightItems.has(`roof_opening:${hi}`)}
+      <path class="opening hole" class:sel={openSel?.kind === "hole" && openSel.index === hi} class:refused={isRefused("hole", hi)} class:changed={highlightItems.has(`roof_opening:${hi}`)}
         d={"M" + c.corners.map((p) => `${sx(p.x)},${sy(p.y)}`).join("L") + "Z"}
         role="button" tabindex="-1" aria-label={t("opening.holeN", { n: hi + 1 })}
         onpointerdown={(ev) => press(ev, { on: "item", item: { kind: "hole", index: hi } })} />
     {/each}
     {#each project.windows ?? [] as w, wi}
-      <path class="opening window" class:sel={openSel?.kind === "window" && openSel.index === wi} class:changed={highlightItems.has(`window:${wi}`)}
+      <path class="opening window" class:sel={openSel?.kind === "window" && openSel.index === wi} class:refused={isRefused("window", wi)} class:changed={highlightItems.has(`window:${wi}`)}
         d={"M" + windowOutline(result, w).map((p) => `${sx(p.x)},${sy(p.y)}`).join("L") + "Z"}
         role="button" tabindex="-1" aria-label={t("opening.windowN", { n: wi + 1 })}
         onpointerdown={(ev) => press(ev, { on: "item", item: { kind: "window", index: wi } })} />
@@ -1452,7 +1458,15 @@
       </g>
     {/if}
     {#if placing && cursorWorld}
-      <path class="crosshair" d="M{sx(cursorWorld.x) - 9},{sy(cursorWorld.y)}h18M{sx(cursorWorld.x)},{sy(cursorWorld.y) - 9}v18" />
+      <path class="crosshair" class:refused={!!refused} d="M{sx(cursorWorld.x) - 9},{sy(cursorWorld.y)}h18M{sx(cursorWorld.x)},{sy(cursorWorld.y) - 9}v18" />
+    {/if}
+    {#if refused && cursorWorld}
+      <!-- Why it cannot stand here, on the side of the pointer that has the room. -->
+      {@const right = sx(cursorWorld.x) < width / 2}
+      <g class="refused-place" data-testid="plan-refused">
+        {#if refused.outline.length > 2}<path d={"M" + refused.outline.map((p) => `${sx(p.x)},${sy(p.y)}`).join("L") + "Z"} />{/if}
+        <text role="status" x={sx(cursorWorld.x) + (right ? 14 : -14)} y={Math.max(16, sy(cursorWorld.y) - 14)} text-anchor={right ? "start" : "end"}>{refused.text}</text>
+      </g>
     {/if}
     {#if drawing}
       {#if drawing.length}
@@ -1892,6 +1906,35 @@
     stroke: var(--text-2);
     stroke-width: 1;
     pointer-events: none;
+  }
+  /* Where the core lets nothing stand: the object under the pointer and why. */
+  .crosshair.refused {
+    stroke: var(--danger);
+  }
+  .opening.refused,
+  .tower.refused .tower-base,
+  .refused-place path {
+    fill: color-mix(in srgb, var(--danger) 28%, transparent);
+    stroke: var(--danger);
+    stroke-width: 2.5;
+  }
+  .dormer.refused .dormer-area {
+    fill: color-mix(in srgb, var(--danger) 28%, transparent);
+  }
+  .dormer.refused .front {
+    stroke: var(--danger);
+  }
+  .refused-place {
+    pointer-events: none;
+  }
+  .refused-place text {
+    font-size: 12px;
+    font-weight: 600;
+    fill: var(--danger);
+    paint-order: stroke;
+    stroke: var(--surface);
+    stroke-width: 4px;
+    stroke-linejoin: round;
   }
   .edge-dim {
     dominant-baseline: central;

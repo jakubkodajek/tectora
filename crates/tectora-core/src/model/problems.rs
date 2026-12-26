@@ -75,6 +75,8 @@ impl Project {
         for (ci, c) in self.chimneys.iter().enumerate() {
             if corners(c) {
                 out.push(Problem::of(ProblemItem::Chimney, ci, "bad_corners"));
+            } else if c.crosses() {
+                out.push(Problem::of(ProblemItem::Chimney, ci, "outline_crosses"));
             } else if !c.has_area() {
                 out.push(Problem::of(ProblemItem::Chimney, ci, "bad_size"));
             }
@@ -82,6 +84,8 @@ impl Project {
         for (ci, c) in self.roof_openings.iter().enumerate() {
             if corners(c) {
                 out.push(Problem::of(ProblemItem::Opening, ci, "bad_corners"));
+            } else if c.crosses() {
+                out.push(Problem::of(ProblemItem::Opening, ci, "outline_crosses"));
             } else if !c.has_area() {
                 out.push(Problem::of(ProblemItem::Opening, ci, "bad_size"));
             }
@@ -143,6 +147,9 @@ impl Project {
                 "end_nan" => "end point is not a number or out of range",
                 "bad_corners" => "needs 3 or more finite corners",
                 "bad_size" => "needs a finite position and a positive size",
+                "outline_crosses" => {
+                    "the outline crosses itself, so it encloses no one area and is left out of the roof; give the corners in order round it"
+                }
                 other => other,
             });
         match p.edge {
@@ -178,8 +185,8 @@ pub struct Problem {
     /// `direction_nan`,
     /// `stacked_nan`, `break_below_eave`, `break_duplicate`,
     /// `half_hip_below_eave`, `end_nan`,
-    /// `bad_corners`, `bad_size`, `zero_length_wall`, `walls_cross` or
-    /// `walls_overlap`.
+    /// `bad_corners`, `bad_size`, `outline_crosses`, `zero_length_wall`,
+    /// `walls_cross` or `walls_overlap`.
     pub code: &'static str,
 }
 
@@ -192,7 +199,7 @@ pub struct Problem {
 /// stopped the roof of every building in the job; so such a part is
 /// reported as invalid and left out on its own, like any other invalid
 /// input. The limit is the core's own: a wall record shorter than 0.01 m
-/// is a point (`coresol::rd2::Wall::zero`), and walls of 1 to 10 mm ended
+/// is a point, and walls of 1 to 10 mm ended
 /// with the same cut error (review ERR-001, 2026-11-14).
 pub const MIN_WALL_LENGTH: f64 = 0.01;
 
@@ -357,15 +364,71 @@ pub fn folded_loop(points: &[Point2]) -> bool {
     false
 }
 
+/// Corners of an outline this near one after the other are one corner, m:
+/// the first one repeated at the end a rounding away is no side of its own.
+const SAME_CORNER: f64 = 1e-6;
+
+/// Whether the closed outline `corners` of a chimney or a roof opening
+/// crosses itself: two sides that are no neighbours have a point in common,
+/// where they cross or where a corner of one lies on the other (MODEL-019).
+/// Decided exactly on the coordinates, by the sign of the turn (`geo`'s
+/// robust predicate), unlike [`crossing_edges`], which lets a corner within
+/// 1 mm of a side pass. False for what is another problem: fewer than 4
+/// corners, a coordinate that is no number or out of range, or all corners
+/// on one line. The work grows with the square of the corners, so an
+/// outline of more than [`MAX_PART_WALLS`] is not looked at:
+/// [`Project::check_limits`] refuses its job.
+pub fn outline_crosses(corners: &[Point2]) -> bool {
+    use geo::kernels::{Kernel, Orientation};
+    use geo::{Coord, GeoNum, Intersects, Line};
+    if corners.len() > MAX_PART_WALLS || !corners.iter().all(|&p| finite_point(p)) {
+        return false;
+    }
+    let mut pts: Vec<Point2> = Vec::with_capacity(corners.len());
+    for &p in corners {
+        if pts.last().is_none_or(|q| q.distance(p) > SAME_CORNER) {
+            pts.push(p);
+        }
+    }
+    while pts.len() > 1 && pts[0].distance(pts[pts.len() - 1]) <= SAME_CORNER {
+        pts.pop();
+    }
+    let n = pts.len();
+    if n < 4 {
+        return false;
+    }
+    let at = |i: usize| Coord {
+        x: pts[i % n].x,
+        y: pts[i % n].y,
+    };
+    let in_line = (2..n)
+        .all(|i| <f64 as GeoNum>::Ker::orient2d(at(0), at(1), at(i)) == Orientation::Collinear);
+    if in_line {
+        return false;
+    }
+    let sides: Vec<Line<f64>> = (0..n).map(|i| Line::new(at(i), at(i + 1))).collect();
+    // The first and the last side are neighbours too.
+    (0..n).any(|i| {
+        (i + 2..n)
+            .filter(|&j| i > 0 || j + 1 < n)
+            .any(|j| sides[i].intersects(&sides[j]))
+    })
+}
+
+/// How far the ends of two walls lie on either side of each other's line at
+/// the least for the walls to cross, m: a corner drawn nearer to a wall lies
+/// on it (`MODEL-002`).
+pub(crate) const CROSSING_EPS: f64 = 1e-3;
+
 pub(super) fn loop_crossings(pts: &[Point2]) -> Vec<usize> {
     let n = pts.len();
     let seg = |i: usize| (pts[i], pts[(i + 1) % n]);
-    // Side of `c` relative to the line a-b, with a tolerance of 1 mm in
-    // distance so that corners lying on a wall do not count as crossing.
+    // Side of `c` relative to the line a-b; a corner lying on a wall within
+    // `CROSSING_EPS` does not count as crossing.
     let side = |a: Point2, b: Point2, c: Point2| {
         let len = a.distance(b);
         let cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-        if len <= 0.0 || cross.abs() <= 1e-3 * len {
+        if len <= 0.0 || cross.abs() <= CROSSING_EPS * len {
             0
         } else if cross > 0.0 {
             1

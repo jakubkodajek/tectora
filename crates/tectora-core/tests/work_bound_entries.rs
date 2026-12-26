@@ -12,6 +12,8 @@ use std::time::Duration;
 use tectora_core::geom::Point2;
 use tectora_core::model::{DEFAULT_MATERIAL, EdgeDef, Project, RoofPart};
 
+mod support;
+
 fn low_bound() {
     static SET: Once = Once::new();
     // SAFETY: set once, before any test of this binary calculates; no test
@@ -62,7 +64,12 @@ fn stacked(n: usize) -> Project {
 }
 
 fn temp_dir(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("tectora-bound-{name}-{}", std::process::id()));
+    // A folder of its own per run: the runs of a test share the binary.
+    let dir = std::env::temp_dir().join(format!(
+        "tectora-bound-{name}-{}-{}",
+        support::run_name(),
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir

@@ -186,14 +186,13 @@ test.describe("one bad building", () => {
   });
 
   test("a building the core gives no roof leaves the others their figures in Results (ERRU-003)", async ({ app, page }) => {
-    // The two buildings of the core test a_building_the_core_fails_on_alone_leaves_the_others_their_roofs.
+    // Building B is of four gables: no wall carries a roof plane, no core gives a roof.
     const id = await createExample("hip", "Dvě");
     await withItems(id, (p) => {
       const wall = (x: number, y: number, pitch: number, eave: number, overhang: number) => ({ ...structuredClone(p.parts[0].edges[0]), start: { x, y }, pitch_deg: pitch, eave_height: eave, overhang, breaks: [], half_hip: null });
-      const hh = { ...wall(6, 12.8, 90, 3, 0.5), half_hip: { height: 5, pitch_deg: 50 } };
       p.parts = [
         { ...p.parts[0], name: "A", edges: [wall(0, 0, 30, 3, 0.6), wall(6.2, 0, 90, 3, 0.6), wall(6.2, 5.9, 30, 3, 0.6), wall(0, 5.9, 90, 3, 0.6)] },
-        { ...p.parts[0], name: "B", edges: [wall(2.2, 5.9, 45, 3, 0), wall(6, 5.9, 30, 2.5, 0), hh, wall(2.2, 12.8, 90, 3.5, 0.5)] },
+        { ...p.parts[0], name: "B", edges: [wall(2.2, 5.9, 90, 3, 0), wall(6, 5.9, 90, 3, 0), wall(6, 12.8, 90, 3, 0), wall(2.2, 12.8, 90, 3, 0)] },
       ];
     });
     const r = await bridge<any>("calc", { project: await loadProject(id) });

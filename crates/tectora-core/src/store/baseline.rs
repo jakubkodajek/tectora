@@ -979,6 +979,13 @@ impl Store {
             }
         })?;
         let pos = since_index(log, b.since_ts_ms);
+        // The settled version (of an AI's new job the one it created); a log
+        // that no longer holds it: the baseline is it.
+        let settled = log
+            .get(pos)
+            .and_then(|e| e.before.as_ref().or(e.after.as_ref()));
+        let settled = settled.unwrap_or(&b.project);
+        super::revert::refuse_overlap(id, now.as_ref(), Some(settled), &b.project)?;
         // The AI's creation stays: counted and named from the step after
         // it, when the log still holds it (ARCH-2005).
         let from = if b.created

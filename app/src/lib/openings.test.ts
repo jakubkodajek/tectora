@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { openingBox } from "./openings";
+import { isConvex, openingBox, outlineCrosses } from "./openings";
+import type { CalcResult } from "./types";
 
 // The editor makes chimneys through the core (`chimney_from_rect`); the same
 // rounding here builds the input. The core's own tests of `reshape_opening`
@@ -58,5 +59,32 @@ describe("openingBox: only a rounded rectangle is read as typed (r24 TEST-2308 V
     const b = openingBox([{ x: 0, y: 0 }, { x: 0.8, y: 0 }, { x: 0.81, y: 1 }, { x: 0, y: 1 }])!;
     expect(b.width).toBe(0.81);
     expect(b.depth).toBe(1);
+  });
+});
+
+describe("an outline that crosses itself (MODEL-019)", () => {
+  const result = {
+    problems: [
+      { item: "chimney", index: 1, code: "outline_crosses" },
+      { item: "opening", index: 0, code: "outline_crosses" },
+      { item: "part", index: 0, edge: 1, code: "walls_cross" },
+    ],
+  } as unknown as CalcResult;
+
+  it("is told by the core's problem, by kind and index", () => {
+    expect(outlineCrosses(result, "chimney", 1)).toBe(true);
+    expect(outlineCrosses(result, "hole", 0)).toBe(true);
+    expect(outlineCrosses(result, "chimney", 0)).toBe(false);
+    expect(outlineCrosses(result, "hole", 1)).toBe(false);
+    expect(outlineCrosses(result, "window", 0)).toBe(false);
+    expect(outlineCrosses(null, "chimney", 1)).toBe(false);
+  });
+
+  it("is not told of one with an inward corner, which the 3D view clips in triangles", () => {
+    // An L-shaped chimney: the core cuts it out as drawn and names no problem.
+    const l = [[1, 1], [3, 1], [3, 2], [2, 2], [2, 3], [1, 3]].map(([x, y]) => ({ x, y }));
+    expect(isConvex(l)).toBe(false);
+    expect(isConvex(l.slice(0, 3))).toBe(true);
+    expect(outlineCrosses(result, "chimney", 0)).toBe(false);
   });
 });

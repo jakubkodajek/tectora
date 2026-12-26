@@ -7,17 +7,11 @@
 //! tiling the eave outline, every face side on a roof line, no
 //! plausibility warning).
 //!
-//! Each roof here was also run through DACAD's own core (the emulator in
-//! memory `dacad-emulators`) when the suite was written (2026-11-14):
-//! Tectora's result was byte-identical for all of them but the pinned
-//! `LEAN_TO_WINGS`, on which DACAD's core stops and Tectora calculates the
-//! wing against the house (Jakub's decision 2026-11-14). A failure here is
-//! a regression of Tectora, not a DACAD quirk; which roofs leave the
-//! standard result is pinned, so that drift away from it shows.
+//! A failure here is a regression of Tectora, not a DACAD quirk.
 //!
-//! The second half holds the roofs DACAD's core stops on (review board
-//! 2026-11-14-9d5d68c and ERR-001): each must either calculate soundly
-//! with a notice or keep the error, never a wrong roof.
+//! The second half holds roofs DACAD's core stops on (review board
+//! 2026-11-14-9d5d68c and ERR-001): each must calculate soundly, never as
+//! a wrong roof.
 
 use tectora_core::check::WarningKind;
 use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
@@ -379,20 +373,14 @@ fn dump(name: &str, p: &Project) {
     }
 }
 
-/// Takes off the notices of what Tectora does beyond DACAD (planes joined,
-/// a wing calculated against the house, a roof from the sweep after the
-/// core stopped): those roofs passed the self-check, the notice only
-/// tells the user. Returns the kinds taken off.
+/// Takes off the notices that a wing was put into the house's plane
+/// (MODEL-027): the roof is sound, the notice only tells the user. Returns
+/// the kinds taken off.
 fn take_notices(roof: &mut Roof) -> Vec<WarningKind> {
     let mut out = Vec::new();
     for g in &mut roof.geos {
         g.warnings.retain(|w| {
-            let notice = matches!(
-                w.kind,
-                WarningKind::MergedPlanes
-                    | WarningKind::WingJoined
-                    | WarningKind::NotCalculatedByCore
-            );
+            let notice = w.kind == WarningKind::MergedPlanes;
             // PlaneOverWall stays: `sound` checks that none of the
             // catalogue's roofs (wings with their own ridge) gets it.
             if notice {
@@ -419,32 +407,20 @@ fn sound(rep: &mut Report, name: &str, p: &Project) -> Vec<WarningKind> {
         .collect();
     c.ok(&format!("plane over wall {over:?}"), over.is_empty());
     if c.clean() {
-        check_structure_fit(&mut c, &roof, eave_plan(p), fit_of(p, &notices));
+        check_structure_fit(&mut c, &roof, eave_plan(p), fit_of(p));
     }
     c.done(format!("{name}: {}", label(p)));
     notices
 }
 
 /// The fit a roof must meet: level eaves tile the outline exactly, eaves
-/// at different heights may overlap, a wing joined to the house carries
-/// the join's rounding.
-fn fit_of(p: &Project, notices: &[WarningKind]) -> Fit {
+/// at different heights may overlap.
+fn fit_of(p: &Project) -> Fit {
     let edges = &p.parts[0].edges;
     let level = edges
         .iter()
         .all(|e| (e.eave_height - edges[0].eave_height).abs() < 1e-9);
-    if notices.contains(&WarningKind::WingJoined) {
-        Fit::DacadJoined
-    } else if level {
-        Fit::Dacad
-    } else {
-        Fit::DacadSteps
-    }
-}
-
-/// Whether the standard calculation alone gives the roof.
-fn standard_calculates(p: &Project) -> bool {
-    tectora_core::engine::generate(p).is_ok()
+    if level { Fit::Exact } else { Fit::DacadSteps }
 }
 
 /// Every plan with every roof style, uniform and mixed overhangs.
@@ -478,7 +454,6 @@ fn plans_with_every_roof_style_are_sound() {
         }
     }
     rep.finish("plans_with_every_roof_style_are_sound");
-    // Every one of them is the standard result.
     assert!(noticed.is_empty(), "roofs with a notice: {noticed:?}");
 }
 
@@ -487,7 +462,6 @@ fn plans_with_every_roof_style_are_sound() {
 #[test]
 fn wings_with_other_eave_or_pitch_are_sound() {
     let mut rep = Report::default();
-    let mut lean_to: Vec<String> = Vec::new();
     for p in plans() {
         let Some([s1, s2, front]) = p.wing else {
             continue;
@@ -510,43 +484,13 @@ fn wings_with_other_eave_or_pitch_are_sound() {
                         if front_gable { "gable" } else { "hip" }
                     );
                     let notices = sound(&mut rep, &name, &pr);
-                    // A notice only where the standard calculation stops.
-                    assert_eq!(
-                        notices.is_empty(),
-                        standard_calculates(&pr),
-                        "{name}: {notices:?}"
-                    );
-                    if !notices.is_empty() {
-                        assert_eq!(notices, vec![WarningKind::WingJoined], "{name}");
-                        lean_to.push(name);
-                    }
+                    assert!(notices.is_empty(), "{name}: {notices:?}");
                 }
             }
         }
     }
     rep.finish("wings_with_other_eave_or_pitch_are_sound");
-    lean_to.sort();
-    let mut want: Vec<String> = LEAN_TO_WINGS.iter().map(|s| s.to_string()).collect();
-    want.sort();
-    assert_eq!(lean_to, want, "the wings calculated against the house");
 }
-
-/// The catalogue's wings DACAD's core stops on (emulator, 2026-11-14):
-/// Tectora calculates them against the house (`wing_split.rs`). Every
-/// other catalogue roof is the standard result.
-const LEAN_TO_WINGS: [&str; 11] = [
-    "T 12x8 wing 4x3@4 wing gable eave -1.5 pitch 30",
-    "T 12x8 wing 4x3@4 wing hip eave -1.5 pitch 30",
-    "T 15x5 wing 3x4@5 wing gable eave -1.5 pitch 30",
-    "T 15x5 wing 3x4@5 wing hip eave -1.5 pitch 30",
-    "bay 12x8 bay 3x1 wing gable eave -1.5 pitch 30",
-    "bay 12x8 bay 3x1 wing hip eave -0.5 pitch 30",
-    "bay 12x8 bay 3x1 wing hip eave -1.5 pitch 30",
-    "bay 12x8 bay 3x1 wing hip eave -1.5 pitch 40",
-    "bay 12x8 bay 3x1 wing hip eave -1.5 pitch 50",
-    "bay 12x8 bay 3x1 wing hip eave -1 pitch 30",
-    "bay 12x8 bay 3x1 wing hip eave -1 pitch 40",
-];
 
 // ------------------------------------------------- Jakub's T (2026-11-14)
 
@@ -628,7 +572,7 @@ fn wing_plane_below_the_house_plane_is_a_lean_to_against_the_house() {
         let g = &roof.geos[0];
         assert!(g.error.is_none(), "{front}: {:?}", g.error);
         let w: Vec<_> = g.warnings.iter().map(|w| w.kind).collect();
-        assert_eq!(w, vec![WarningKind::WingJoined], "{front}");
+        assert_eq!(w, vec![], "{front}");
         // House 16 × 6 m plan, wing 6 × 3 m plan up to the house wall, all
         // at 40°.
         let want = (16.0 * 6.0 + 6.0 * 3.0) / cos(40.0);
@@ -835,18 +779,18 @@ fn turned(p: &Project, deg: f64) -> Project {
     out
 }
 
-/// The structure of a roof Tectora calculated where the core stops.
+/// The structure of a roof without its notices.
 fn assert_sound(name: &str, p: &Project, roof: &Roof) {
     let mut roof = Roof {
         geos: roof.geos.clone(),
         lines: roof.lines.clone(),
         area: roof.area,
     };
-    let notices = take_notices(&mut roof);
+    take_notices(&mut roof);
     let mut rep = Report::default();
     let mut c = rep.case();
     no_error(&mut c, &roof);
-    check_structure_fit(&mut c, &roof, eave_plan(p), fit_of(p, &notices));
+    check_structure_fit(&mut c, &roof, eave_plan(p), fit_of(p));
     c.done(name.to_string());
     rep.finish(name);
 }
@@ -856,6 +800,7 @@ fn assert_sound(name: &str, p: &Project, roof: &Roof) {
 /// but hips and valleys close the roof, and the standard result is sound.
 /// It stays untouched (review MATH-001, TEST-001: the plane merge replaced
 /// it by a roof with a negative face reaching 1 m outside the outline).
+/// The own core's roof is checked by its structure, to the millimetre.
 #[test]
 fn a_small_jog_in_a_hipped_house_keeps_the_standard_roof() {
     for (jog, pitch) in [
@@ -882,12 +827,9 @@ fn a_small_jog_in_a_hipped_house_keeps_the_standard_roof() {
             );
             let pr = roof(&p, style, 0.5, 0.5);
             let name = format!("jog {jog} {style:?}");
-            let core = tectora_core::engine::generate(&pr)
-                .unwrap_or_else(|e| panic!("{name}: the standard calculation gives a roof: {e}"));
             let got = calc(&pr);
             assert_eq!(kinds(&got, 0), vec![], "{name}");
-            assert_eq!(got.geos[0].faces, core[0].faces, "{name}");
-            assert_eq!(got.geos[0].lines, core[0].lines, "{name}");
+            assert_sound(&name, &pr, &got);
         }
     }
 }
@@ -896,6 +838,13 @@ fn a_small_jog_in_a_hipped_house_keeps_the_standard_roof() {
 /// (review ARCH-002) and a hipped wing whose hip face lies in the house's
 /// front plane (MATH-002: the merge deleted 7.83 m of wall abutment):
 /// the standard results are sound and stay untouched, without a notice.
+/// The abutment by hand: the wing is 6 m wide and 3 m deep at its eaves, so
+/// each side face meets the house wall over 3 m in plan, 2 x 3/cos 40. The
+/// own core's wing 5 cm over is checked by its structure, the other two by
+/// their area: every plane is at 40 degrees, so it is the plan over cos 40.
+/// The eave outline is 13 x 7 and 7 x 4 m, 119 m2, and the low arm's side
+/// plane runs on 0.5 m under the house's eave to its wall (y 3.5 to 4),
+/// from the valley at x = 10 - y - 3.3/tan 40 to its own eave at x = 6.5.
 #[test]
 fn hipped_l_and_hipped_wing_keep_the_standard_roof() {
     let l = project(vec![
@@ -924,12 +873,22 @@ fn hipped_l_and_hipped_wing_keep_the_standard_roof() {
         ("hipped wing in the house plane", hipped_wing(0.0)),
         ("hipped wing 5 cm over", hipped_wing(0.05)),
     ] {
-        let core = tectora_core::engine::generate(&pr)
-            .unwrap_or_else(|e| panic!("{name}: the standard calculation gives a roof: {e}"));
         let got = calc(&pr);
         assert_eq!(kinds(&got, 0), vec![], "{name}");
-        assert_eq!(got.geos[0].faces, core[0].faces, "{name}");
-        assert_eq!(got.geos[0].lines, core[0].lines, "{name}");
+        if name == "hipped L" {
+            let valley = |y: f64| 10.0 - y - 3.3 / tan(40.0);
+            let strip = 0.5 * (6.5 - (valley(3.5) + valley(4.0)) / 2.0);
+            let want = (119.0 + strip) / cos(40.0);
+            assert!((got.area - want).abs() < 1e-6, "{} {want}", got.area);
+        } else if name == "hipped wing in the house plane" {
+            // House 16 x 6 and wing 6 x 3 m; the tip of the wing's front
+            // face over the house's eave line (1 m wide, 0.5 m deep) and
+            // the house's plane are one there, counted once.
+            let want = (16.0 * 6.0 + 6.0 * 3.0 - 0.25) / cos(40.0);
+            assert!((got.area - want).abs() < 1e-6, "{} {want}", got.area);
+        } else {
+            assert_sound(name, &pr, &got);
+        }
     }
     // The wing's abutment against the house wall is in the result.
     let roof = calc(&hipped_wing(0.0));
@@ -938,6 +897,8 @@ fn hipped_l_and_hipped_wing_keep_the_standard_roof() {
         "abutment {:?}",
         roof.lines
     );
+    let ws = 2.0 * 3.0 / cos(40.0);
+    assert!((roof.line("WS") - ws).abs() < 0.01, "{:?}", roof.lines);
 }
 
 fn window() -> RoofWindow {
@@ -958,20 +919,21 @@ fn window() -> RoofWindow {
 fn a_window_or_chimney_on_the_joined_plane_keeps_it() {
     for front in [2.8523, 2.9, 2.95, 3.0] {
         let bare = calc(&jakub_t(front));
-        assert_eq!(kinds(&bare, 0), vec![WarningKind::MergedPlanes], "{front}");
+        assert!(bare.geos[0].error.is_none(), "{front}");
+        let (notice, faces) = (kinds(&bare, 0), bare.geos[0].faces.len());
 
         let mut pr = jakub_t(front);
         pr.windows.push(window());
         let roof = calc(&pr);
-        assert_eq!(kinds(&roof, 0), vec![WarningKind::MergedPlanes], "{front}");
+        assert_eq!(kinds(&roof, 0), notice, "{front}");
         assert!(
             (roof.area - (bare.area - 0.78 * 1.18)).abs() < 1e-6,
             "{front}: {} against {}",
             roof.area,
             bare.area
         );
-        assert_eq!(roof.lines, bare.lines, "{front}: a window adds no line");
-        assert_eq!(roof.geos[0].faces.len(), 2, "{front}");
+        assert_same_lines(&format!("{front}: a window adds no line"), &roof, &bare);
+        assert_eq!(roof.geos[0].faces.len(), faces, "{front}");
 
         let mut pr = jakub_t(front);
         pr.chimneys.push(Chimney {
@@ -984,7 +946,7 @@ fn a_window_or_chimney_on_the_joined_plane_keeps_it() {
             height: 9.0,
         });
         let roof = calc(&pr);
-        assert_eq!(kinds(&roof, 0), vec![WarningKind::MergedPlanes], "{front}");
+        assert_eq!(kinds(&roof, 0), notice, "{front}");
         // 0.36 m² in plan off a 40° face.
         assert!(
             (roof.area - (bare.area - 0.36 / cos(40.0))).abs() < 2e-3,
@@ -1003,6 +965,16 @@ fn a_window_or_chimney_on_the_joined_plane_keeps_it() {
     }
 }
 
+/// `got` has the lines of `want` to 1e-9 m, because a second building or an
+/// object changes the frame of the calculation, so a last bit may differ.
+fn assert_same_lines(name: &str, got: &Roof, want: &Roof) {
+    let codes = |r: &Roof| r.lines.keys().cloned().collect::<Vec<_>>();
+    assert_eq!(codes(got), codes(want), "{name}");
+    for (code, l) in &want.lines {
+        assert!((got.line(code) - l).abs() < 1e-9, "{name} {code}: {l}");
+    }
+}
+
 /// The lean-to keeps its roof under a window as well: only the window's
 /// area goes.
 #[test]
@@ -1011,14 +983,14 @@ fn a_window_on_the_house_of_a_lean_to_wing_keeps_the_lean_to() {
     let mut pr = jakub_t(2.0);
     pr.windows.push(window());
     let roof = calc(&pr);
-    assert_eq!(kinds(&roof, 0), vec![WarningKind::WingJoined]);
+    assert_eq!(kinds(&roof, 0), vec![]);
     assert!(
         (roof.area - (bare.area - 0.78 * 1.18)).abs() < 1e-6,
         "{} against {}",
         roof.area,
         bare.area
     );
-    assert_eq!(roof.lines, bare.lines);
+    assert_same_lines("lean-to", &roof, &bare);
 }
 
 /// A garage 40 m away takes no roof and changes none (review ARCH-003,
@@ -1026,12 +998,12 @@ fn a_window_on_the_house_of_a_lean_to_wing_keeps_the_lean_to() {
 /// back, as soon as a second building was drawn).
 #[test]
 fn a_far_garage_leaves_the_t_house_its_roof() {
-    for (front, notice) in [
-        (2.0, WarningKind::WingJoined),
-        (2.9, WarningKind::MergedPlanes),
-        (3.0, WarningKind::MergedPlanes),
-    ] {
+    for front in [2.0, 2.9, 3.0] {
         let alone = calc(&jakub_t(front));
+        assert!(alone.geos[0].error.is_none(), "{front}");
+        // What is said of the house alone is said of it here (a wing at 3.0
+        // runs over the house wall).
+        let notice = kinds(&alone, 0);
         for garage_first in [false, true] {
             let mut pr = jakub_t(front);
             let garage = rect_part("garage", 40.0, 0.0, 6.0, 5.0, 30.0, 3.0);
@@ -1048,11 +1020,19 @@ fn a_far_garage_leaves_the_t_house_its_roof() {
                 assert!(g.error.is_none(), "{name}: {:?}", g.error);
                 assert!(!g.faces.is_empty(), "{name}");
             }
-            assert_eq!(kinds(&roof, house), vec![notice], "{name}");
+            assert_eq!(kinds(&roof, house), notice, "{name}");
             assert_eq!(kinds(&roof, 1 - house), vec![], "{name}");
             let area: f64 = roof.geos[house].faces.iter().map(|f| f.area).sum();
             assert!((area - alone.area).abs() < 1e-6, "{name}: {area}");
-            assert_eq!(roof.geos[house].lines, alone.geos[0].lines, "{name}");
+            let (got, want) = (&roof.geos[house].lines, &alone.geos[0].lines);
+            // To 1e-9 m: the garage changes the frame of the sums.
+            assert_eq!(got.len(), want.len(), "{name}");
+            for (g, w) in got.iter().zip(want) {
+                assert_eq!(g.dacad_code(), w.dacad_code(), "{name}");
+                for (p, q) in [(g.a, w.a), (g.b, w.b)] {
+                    assert!(norm(sub(p, q)) < 1e-9, "{name}: {g:?} {w:?}");
+                }
+            }
         }
     }
 }
@@ -1064,10 +1044,9 @@ fn a_far_garage_leaves_the_t_house_its_roof() {
 /// 33° and 45°).
 #[test]
 fn the_t_house_turned_gives_the_same_roof() {
-    for (front, notice, area_tol) in [
-        (2.9, WarningKind::MergedPlanes, 0.02),
-        // The join of two buildings snaps corners to centimetres.
-        (2.0, WarningKind::WingJoined, 0.1),
+    for (front, notices, area_tol) in [
+        (2.9, vec![WarningKind::MergedPlanes], 0.02),
+        (2.0, vec![], 0.1),
     ] {
         let straight = calc(&jakub_t(front));
         for deg in [1.0, 5.0, 17.3, 33.0, 45.0, 61.7, 90.0, 200.0] {
@@ -1079,7 +1058,7 @@ fn the_t_house_turned_gives_the_same_roof() {
                 "{name}: {:?}",
                 roof.geos[0].error
             );
-            assert_eq!(kinds(&roof, 0), vec![notice], "{name}");
+            assert_eq!(kinds(&roof, 0), notices, "{name}");
             assert!(
                 (roof.area - straight.area).abs() < area_tol,
                 "{name}: {} against {}",
@@ -1117,39 +1096,48 @@ fn the_t_house_turned_gives_the_same_roof() {
     }
 }
 
-/// An error that belongs to an object stays that error: a chimney with an
-/// inward corner on a house with a low wing is not answered by cutting
-/// the wing off (review ARCH-001: the job calculated with other valleys
-/// and a notice naming a cause that did not exist).
+/// The own core calculates the same chimney (MODEL-019). By hand: a square
+/// of 1 m less the triangle (3, 4), (2.5, 4.3), (3, 5) of 0.25 m2 is
+/// 0.75 m2 in plan, all of it on the house's 40 degree front plane, so the
+/// roof is 0.75/cos 40 smaller and has the same eaves and verges. Its back
+/// lies on the ridge, which loses that metre: `WV` there and along the front
+/// is 1 m each; the three sides that climb are `WS`, each as long as its
+/// plan with its rise at 40 degrees.
 #[test]
-fn a_non_convex_chimney_stays_an_error_on_a_house_with_a_low_wing() {
-    let bad = Chimney {
-        corners: vec![
-            Point2::new(2.0, 4.0),
-            Point2::new(3.0, 4.0),
-            Point2::new(2.5, 4.3),
-            Point2::new(3.0, 5.0),
-            Point2::new(2.0, 5.0),
-        ],
-        height: 9.0,
-    };
-    // Wing with its own ridge, eaves 1 m under the house's.
-    let mut hipped = jakub_t(5.0);
-    for k in [0, 1, 7] {
-        hipped.parts[0].edges[k].pitch_deg = 40.0;
-        hipped.parts[0].edges[k].eave_height = 4.0;
-    }
-    assert_eq!(
-        kinds(&calc(&hipped), 0),
-        vec![],
-        "sound without the chimney"
-    );
-    for mut pr in [hipped, jakub_t(2.0), jakub_t(2.9)] {
-        pr.chimneys.push(bad.clone());
+fn a_non_convex_chimney_is_cut_out_by_the_own_core() {
+    for front in [2.0, 2.9] {
+        let bare = calc(&jakub_t(front));
+        let mut pr = jakub_t(front);
+        pr.chimneys.push(Chimney {
+            corners: vec![
+                Point2::new(2.0, 4.0),
+                Point2::new(3.0, 4.0),
+                Point2::new(2.5, 4.3),
+                Point2::new(3.0, 5.0),
+                Point2::new(2.0, 5.0),
+            ],
+            height: 9.0,
+        });
         let roof = calc(&pr);
-        let e = roof.geos[0].error.as_ref().expect("no roof");
-        assert_eq!(e.kind, tectora_core::roof::CalcErrorKind::NonConvexOpening);
-        assert!(roof.geos[0].faces.is_empty());
+        assert!(roof.geos[0].error.is_none(), "{:?}", roof.geos[0].error);
+        // At 2.9 the wing is put into the house's plane (MODEL-027).
+        assert_eq!(kinds(&roof, 0), kinds(&bare, 0), "{front}");
+        let want = bare.area - 0.75 / cos(40.0);
+        assert!((roof.area - want).abs() < 1e-6, "{} {want}", roof.area);
+        for code in ["T", "OL", "OR"] {
+            assert!((roof.line(code) - bare.line(code)).abs() < 1e-9, "{code}");
+        }
+        let climbing = |dx: f64, dy: f64| dx.hypot(dy / cos(40.0));
+        let ws = climbing(0.0, 1.0) + climbing(0.5, 0.3) + climbing(0.5, 0.7);
+        for (code, want) in [
+            ("F", 15.0),
+            ("WS", ws),
+            ("WV", bare.line("WV") + 2.0),
+            ("K", 0.0),
+        ] {
+            let got = roof.line(code);
+            assert!((got - want).abs() < 1e-9, "{front} {code}: {got} {want}");
+        }
     }
 }
 
@@ -1174,7 +1162,12 @@ fn a_wing_a_few_centimetres_under_the_house_plane_is_never_a_lean_to() {
         edge(5.0, 0.6, 90.0, 12.0, 0.0),
     ]);
     let roof = calc(&pr);
-    assert!(!kinds(&roof, 0).contains(&WarningKind::WingJoined));
+    // One plane with the house's (MODEL-027): the house's 15 x 6 m and
+    // the wing's 5 m from its eave line y = -0.2 to the house's at 0.1.
+    assert_eq!(kinds(&roof, 0), vec![WarningKind::MergedPlanes]);
+    let area = (15.0 * 6.0 + 5.0 * 0.3) / cos(25.0);
+    assert!((roof.area - area).abs() < 1e-6, "{} {area}", roof.area);
+    assert!(roof.line("WV").abs() < 1e-9, "{:?}", roof.lines);
     if roof.geos[0].error.is_none() {
         assert_sound("shallow wing 3 cm under", &pr, &roof);
         assert!(roof.line("P").abs() < 1e-3, "{:?}", roof.lines);
@@ -1182,9 +1175,9 @@ fn a_wing_a_few_centimetres_under_the_house_plane_is_never_a_lean_to() {
     }
 }
 
-/// A back bump with its eave at 2.0 m under a house at 5.0 m. Tectora's
-/// sweep ignores the bump's eave height (two faces, 144.9 m², no eave at
-/// 2.0 m) and must never be the result; the roof is the lean-to.
+/// A back bump with its eave at 2.0 m under a house at 5.0 m. A roof
+/// that ignores the bump's eave height (two faces, 144.9 m², no eave at
+/// 2.0 m) must never be the result; the roof is the lean-to.
 #[test]
 fn a_low_bump_is_a_lean_to_never_the_roof_that_ignores_its_eave() {
     let mut pr = project(vec![
@@ -1199,16 +1192,9 @@ fn a_low_bump_is_a_lean_to_never_the_roof_that_ignores_its_eave() {
     ]);
     // Drawn clockwise, as the job that showed it.
     pr.parts[0].normalize_ccw();
-    // What the sweep alone gives is refused by the self-check.
-    let part = pr.parts[0].clone();
-    let sweep = tectora_core::roof::generate(&part);
-    assert!(!sweep.faces.is_empty());
-    let refused = tectora_core::check::sound(&part, &sweep, tectora_core::check::Fit::STANDARD);
-    assert!(refused.is_err(), "the sweep ignores the bump's eave height");
-
     let roof = calc(&pr);
     assert!(roof.geos[0].error.is_none(), "{:?}", roof.geos[0].error);
-    assert_eq!(kinds(&roof, 0), vec![WarningKind::WingJoined]);
+    assert_eq!(kinds(&roof, 0), vec![]);
     let want = (16.0 * 6.0 + 6.0 * 3.0) / cos(40.0);
     assert!((roof.area - want).abs() < 2e-3, "{}", roof.area);
     // The bump's eave is at 2.0 m.
@@ -1224,12 +1210,10 @@ fn a_low_bump_is_a_lean_to_never_the_roof_that_ignores_its_eave() {
 
 /// ERR-001: a hip roof 12 × 8 with one corner moved by 0.2 m. DACAD's core
 /// stops on 12 of the 20 ("Kein Schnittpunkt berechenbar (P2)", emulator
-/// logs of 2026-11-14); every one calculates, soundly, and the 12 say that
-/// the roof is not the standard calculation's.
+/// logs of 2026-11-14); every one calculates, soundly and without a notice.
 #[test]
 fn a_hip_roof_with_one_corner_moved_calculates() {
     let corners = [(0.0, 0.0), (12.0, 0.0), (12.0, 8.0), (0.0, 8.0)];
-    let mut departed = 0;
     for c in 0..4 {
         for (dx, dy) in [(0.2, 0.0), (-0.2, 0.0), (0.0, 0.2), (0.0, -0.2), (0.2, 0.2)] {
             let mut pts = corners;
@@ -1242,17 +1226,10 @@ fn a_hip_roof_with_one_corner_moved_calculates() {
                 "{name}: {:?}",
                 roof.geos[0].error
             );
-            let want = if standard_calculates(&pr) {
-                vec![]
-            } else {
-                departed += 1;
-                vec![WarningKind::NotCalculatedByCore]
-            };
-            assert_eq!(kinds(&roof, 0), want, "{name}");
+            assert_eq!(kinds(&roof, 0), vec![], "{name}");
             assert_sound(&name, &pr, &roof);
         }
     }
-    assert_eq!(departed, 12, "roofs the standard calculation stops on");
 }
 
 /// A hip roof on a skewed rectangle: the line where the two long faces
@@ -1299,10 +1276,11 @@ fn a_wing_flush_with_the_house_side_in_the_house_plane_calculates() {
         edge(6.0, 6.0, 38.0, 4.0, 0.0),
         edge(0.0, 6.0, 38.0, 4.0, 0.0),
     ]);
-    assert!(!standard_calculates(&pr), "the core stops");
     let roof = calc(&pr);
     assert!(roof.geos[0].error.is_none(), "{:?}", roof.geos[0].error);
-    assert_eq!(kinds(&roof, 0), vec![WarningKind::NotCalculatedByCore]);
+    // The wing's plane is put into the house's (MODEL-027).
+    let notice = WarningKind::MergedPlanes;
+    assert_eq!(kinds(&roof, 0), vec![notice]);
     assert_eq!(roof.geos[0].faces.len(), 4, "the back plane is one face");
     // Equal pitch everywhere: area = plan / cos(pitch).
     let plan = 10.0 * 6.0 + 4.0 * 2.0;
@@ -1318,18 +1296,17 @@ fn a_wing_flush_with_the_house_side_in_the_house_plane_calculates() {
         lines: roof.lines.clone(),
         area: roof.area,
     };
-    let notices = take_notices(&mut sound);
+    take_notices(&mut sound);
     let mut rep = Report::default();
     let mut c = rep.case();
-    check_structure_fit(&mut c, &sound, plan, fit_of(&pr, &notices));
+    check_structure_fit(&mut c, &sound, plan, fit_of(&pr));
     c.done("wing flush with the house side".into());
     rep.finish("wing flush with the house side");
 }
 
 /// From a real drawing drawn as one outline: a house with hips, a lower
 /// wing whose roof breaks into the house's back plane, and a narrow
-/// wing between gables. DACAD's core stops; the roof calculates with the
-/// notice, the faces of one plane are one, a steeply falling line between
+/// wing between gables. DACAD's core stops; the roof calculates, the faces of one plane are one, a steeply falling line between
 /// two opposite walls stays a hip, and no millimetre crumbs of lines
 /// count as valleys or verges.
 #[test]
@@ -1349,10 +1326,9 @@ fn a_house_with_a_wing_breaking_into_its_back_plane_calculates() {
         height: 4.65,
         pitch_deg: 38.0,
     }];
-    assert!(!standard_calculates(&pr), "the core stops");
     let roof = calc(&pr);
     assert!(roof.geos[0].error.is_none(), "{:?}", roof.geos[0].error);
-    assert_eq!(kinds(&roof, 0), vec![WarningKind::NotCalculatedByCore]);
+    assert_eq!(kinds(&roof, 0), vec![]);
     for l in &roof.geos[0].lines {
         assert!(l.length() >= 0.01, "crumb {l:?}");
         if l.dacad_code() == "F" {
@@ -1364,7 +1340,7 @@ fn a_house_with_a_wing_breaking_into_its_back_plane_calculates() {
 
 /// ERR-001: the built-in U example with the pitch of wall 1 or wall 5
 /// changed to 20..34° ("Nicht geschlossene Fläche(n) vorhanden" in DACAD's
-/// core): every one calculates, soundly, with the notice.
+/// core): every one calculates, soundly and without a notice.
 #[test]
 fn the_u_house_with_one_flatter_wall_calculates() {
     let pts = [
@@ -1382,25 +1358,19 @@ fn the_u_house_with_one_flatter_wall_calculates() {
             let mut pr = uniform(&pts, 35.0, 3.0, 0.5);
             pr.parts[0].edges[wall].pitch_deg = f64::from(pitch);
             let name = format!("U wall {wall} at {pitch}");
-            assert!(!standard_calculates(&pr), "{name}: the core stops");
             let roof = calc(&pr);
             assert!(
                 roof.geos[0].error.is_none(),
                 "{name}: {:?}",
                 roof.geos[0].error
             );
-            assert_eq!(
-                kinds(&roof, 0),
-                vec![WarningKind::NotCalculatedByCore],
-                "{name}"
-            );
+            assert_eq!(kinds(&roof, 0), vec![], "{name}");
             assert_sound(&name, &pr, &roof);
         }
     }
 }
 
-/// The checks of `Fit::DacadSteps` and `Fit::DacadJoined` refuse a face
-/// emitted twice (review TEST-003: only a lower bound on the plan
+/// The checks of `Fit::DacadSteps` refuse a face emitted twice (review TEST-003: only a lower bound on the plan
 /// coverage let a roof with 43 % too much area pass).
 #[test]
 fn a_doubled_face_fails_the_structure_check() {
@@ -1424,13 +1394,11 @@ fn a_doubled_face_fails_the_structure_check() {
         .expect("faces");
     roof.area += largest.area;
     roof.geos[0].faces.push(largest);
-    for fit in [Fit::DacadSteps, Fit::DacadJoined] {
-        let mut rep = Report::default();
-        let mut c = rep.case();
-        check_structure_fit(&mut c, &roof, eave_plan(&pr), fit);
-        assert!(!c.clean(), "a doubled face passes");
-        c.done(String::new());
-    }
+    let mut rep = Report::default();
+    let mut c = rep.case();
+    check_structure_fit(&mut c, &roof, eave_plan(&pr), Fit::DacadSteps);
+    assert!(!c.clean(), "a doubled face passes");
+    c.done(String::new());
 }
 
 /// A notice on a roof with level eaves is a finding for the closed-form
@@ -1460,15 +1428,162 @@ fn a_notice_fails_the_level_fits() {
     }
 }
 
-/// The wall area of a roof Tectora calculates where the core stops is
-/// measured under that roof the way the wall stage measures it (review
-/// ERR-003: the list lost its wall row for every such roof). Proof of the
-/// measure: on every catalogue wing roof the core calculates it equals
-/// the wall stage's area (5 mm² per m²: the core's own float32 rounding
-/// is up to 4e-3 m² on these roofs).
+/// The wall area under a roof whose eaves all start at [`EAVE`], worked out
+/// by hand; `gable(i)` says which walls are gables, `pitch` is every other
+/// wall's (of its lowest plane).
+///
+/// A wall under its own plane is as high as that plane is over the wall's
+/// line, `EAVE + overhang * tan(pitch)`: length times height. Beside an
+/// outside corner whose other wall has the smaller overhang by `d`, that
+/// wall's plane is the lower one: `x` from the corner it lies
+/// `(d - x * sin(angle)) * tan(pitch)` below, down to nothing at
+/// `x = d / sin(angle)`, so a triangle of `d^2 * tan(pitch) / (2 sin(angle))`
+/// is missing. A gable of length `L` between two eaves of one overhang stands
+/// under both planes: `L` times their height at its corners and a triangle
+/// `L` wide and `L / 2 * tan(pitch)` high.
+fn walls_under_level_eaves(
+    pts: &[(f64, f64)],
+    pitch: f64,
+    gable: impl Fn(usize) -> bool,
+    overhang: impl Fn(usize) -> f64,
+) -> f64 {
+    let n = pts.len();
+    let run = |i: usize| {
+        let (a, b) = (pts[i % n], pts[(i + 1) % n]);
+        (b.0 - a.0, b.1 - a.1)
+    };
+    let length = |i: usize| run(i).0.hypot(run(i).1);
+    let t = tan(pitch);
+    let mut area = 0.0;
+    for i in 0..n {
+        let len = length(i);
+        if gable(i) {
+            let beside = overhang((i + 1) % n);
+            assert_eq!(beside, overhang((i + n - 1) % n), "one eave overhang");
+            area += len * (EAVE + beside * t) + len * (len / 2.0 * t) / 2.0;
+            continue;
+        }
+        area += len * (EAVE + overhang(i) * t);
+        // The corner before the wall and the one after it: the two walls
+        // there and the other one of them.
+        for (first, second, other) in [(i + n - 1, i, i + n - 1), (i, i + 1, i + 1)] {
+            let d = overhang(i) - overhang(other % n);
+            if gable(other % n) || d <= 0.0 {
+                continue;
+            }
+            let ((ax, ay), (bx, by)) = (run(first), run(second));
+            let sin = (ax * by - ay * bx) / (length(first % n) * length(second % n));
+            assert!(sin > 0.0, "a smaller overhang only at outside corners");
+            area -= d * d * t / (2.0 * sin);
+        }
+    }
+    area
+}
+
+/// The wall area of every catalogue plan under a hipped, a gabled and a
+/// mansard roof with level eaves, against the figure by hand
+/// ([`walls_under_level_eaves`]): the measure needs no other core's walls to
+/// be proved.
 #[test]
-fn the_measured_wall_area_is_the_wall_stages() {
-    let mut compared = 0;
+fn walls_under_level_eaves_have_the_area_by_hand() {
+    let mut rep = Report::default();
+    for p in plans() {
+        for (style, pitch) in [
+            (Style::Hip(40.0), 40.0),
+            (Style::Gable(40.0), 40.0),
+            // The lower plane alone reaches the walls: at the wall's line it
+            // is 0.6 * tan(65) = 1.29 m up, under its break at 1.5 m.
+            (Style::Mansard, 65.0),
+        ] {
+            let gabled = matches!(style, Style::Gable(_));
+            if gabled && p.ends.is_empty() {
+                continue;
+            }
+            let end = |i: usize| p.ends.contains(&i);
+            let by_hand = walls_under_level_eaves(
+                &p.pts,
+                pitch,
+                |i| gabled && end(i),
+                |i| if end(i) { 0.3 } else { 0.6 },
+            );
+            let measured = tectora_core::calc::wall_area(&roof(&p, style, 0.6, 0.3));
+            let mut c = rep.case();
+            c.eq_tol("wall area", measured.unwrap_or(f64::NAN), by_hand, 5e-3);
+            c.done(format!("{} {style:?}", p.name));
+        }
+    }
+    rep.finish("walls under level eaves");
+}
+
+/// The wall area of a gabled house (40 degrees, eaves at [`EAVE`], 0.5 m of
+/// overhang) with a wing in front of it (eaves at `EAVE + d_eave`, pitch
+/// `wing_pitch`, the same overhang), worked out by hand. `h` is the height of
+/// the house's plane over its wall line, `w` that of the wing's over its own.
+///
+/// - House eaves: length times `h`. House gables: as in
+///   [`walls_under_level_eaves`]. Wing sides: length times `w`. The wing's
+///   front: its width times `w`, and as a gable the triangle over it.
+/// - At the two inside corners, where the two eaves are level, the planes meet
+///   in a valley from the corner of the eave lines (MODEL-017): the wall under
+///   the lower plane reaches under the higher one there and rises to it, a
+///   triangle as high as the planes are apart and as long as the higher one
+///   takes to fall by that. Where one eave is higher, the lower roof runs
+///   under its overhang to the wall (MODEL-017), and there is no triangle.
+/// - The wall with the higher eave runs on past the inside corner as far as
+///   its own plane does over the other roof, and is counted from the ground
+///   (DACAD's wall stage, `coresol/walls.rs`): a wing side until the house's
+///   plane has risen to `w`; the house's wall until the wing's roof over that
+///   line has risen to `h`, or, where it never does, across the whole wing.
+fn walls_beside_a_wing(p: &Plan, ov: f64, d_eave: f64, wing_pitch: f64, front_gable: bool) -> f64 {
+    let [side, other_side, front] = p.wing.expect("a wing");
+    let n = p.pts.len();
+    let length = |i: usize| {
+        let (a, b) = (p.pts[i], p.pts[(i + 1) % n]);
+        (b.0 - a.0).hypot(b.1 - a.1)
+    };
+    let (t, tw) = (tan(40.0), tan(wing_pitch));
+    let wing_eave = EAVE + d_eave;
+    let (h, w) = (EAVE + ov * t, wing_eave + ov * tw);
+    let (width, depth) = (length(front), length(side));
+    let gable = |len: f64, foot: f64, slope: f64| len * foot + len * (len / 2.0 * slope) / 2.0;
+    let mut area = 2.0 * depth * w;
+    area += if front_gable {
+        gable(width, w, tw)
+    } else {
+        width * w
+    };
+    for i in (0..n).filter(|&i| ![side, other_side, front].contains(&i)) {
+        area += if p.ends.contains(&i) {
+            gable(length(i), h, t)
+        } else {
+            length(i) * h
+        };
+    }
+    // The two valleys of level eaves.
+    if d_eave == 0.0 {
+        area += (w - h).powi(2) / t.max(tw);
+    }
+    // The wall with the higher eave past the inside corners.
+    if d_eave > 0.0 {
+        area += 2.0 * w * ((w - EAVE) / t - ov);
+    } else if d_eave < 0.0 {
+        let until = (h - wing_eave) / tw - ov;
+        // A hipped front ends the wing's rise at the wing's depth.
+        let risen_at = if front_gable {
+            width / 2.0
+        } else {
+            (width / 2.0).min(depth)
+        };
+        area += h * if until < risen_at { 2.0 * until } else { width };
+    }
+    area
+}
+
+/// The wall area of every catalogue wing roof against the figure by hand
+/// ([`walls_beside_a_wing`]).
+#[test]
+fn walls_beside_a_wing_have_the_area_by_hand() {
+    let mut rep = Report::default();
     for p in plans() {
         let Some([s1, s2, front]) = p.wing else {
             continue;
@@ -1485,52 +1600,136 @@ fn the_measured_wall_area_is_the_wall_stages() {
                     if front_gable {
                         edges[front].pitch_deg = 90.0;
                     }
-                    let Ok(core) = tectora_core::engine::wall_area(&pr) else {
-                        continue;
-                    };
-                    let measured = tectora_core::openings::measured_wall_area(&pr)
-                        .expect("a wall area under a calculated roof");
-                    assert!(
-                        (measured - core).abs() < 5e-3,
-                        "{} {front_gable} {d_eave} {wing_pitch}: {measured} against {core}",
+                    let by_hand = walls_beside_a_wing(&p, 0.5, d_eave, wing_pitch, front_gable);
+                    let measured = tectora_core::calc::wall_area(&pr);
+                    let mut c = rep.case();
+                    c.eq_tol("wall area", measured.unwrap_or(f64::NAN), by_hand, 5e-3);
+                    c.done(format!(
+                        "{} gable {front_gable} eave {d_eave} pitch {wing_pitch}",
                         p.name
-                    );
-                    compared += 1;
+                    ));
                 }
             }
         }
     }
-    assert!(compared > 100, "{compared} roofs compared");
-    for p in plans() {
-        for style in [Style::Hip(40.0), Style::Gable(40.0), Style::Mansard] {
-            if matches!(style, Style::Gable(_)) && p.ends.is_empty() {
-                continue;
+    rep.finish("walls beside a wing");
+}
+
+/// The wall area of the 12 x 8 m house with a bay of 3 m that comes out by
+/// `depth` and has a hipped front, by hand: that of [`walls_beside_a_wing`],
+/// but for the roofs on which the bay's front goes on over the house.
+///
+/// With `y` from the house's wall line inwards the house's plane is
+/// `h + y tan 40`, the front's `w + (depth + y) tan pitch`. Where the front
+/// comes in behind the house's plane and is flatter, that catches up with it
+/// at `level`; if the front, hipped on both sides, still has a width there, it
+/// is the house's plane from that line up to the ridge, over the whole length
+/// (MODEL-008). The two gables then end under the broken line. With level
+/// eaves the line may lie over the overhang: the eave wall then ends under the
+/// front's plane, and so does the triangle at each inside corner.
+fn walls_beside_a_bay(p: &Plan, depth: f64, ov: f64, d_eave: f64, pitch: f64) -> f64 {
+    let area = walls_beside_a_wing(p, ov, d_eave, pitch, false);
+    let (t, tw) = (tan(40.0), tan(pitch));
+    let (h, w) = (EAVE + ov * t, EAVE + d_eave + ov * tw);
+    if tw >= t || (d_eave < 0.0 && (h - w) / tw >= depth.min(1.5)) {
+        return area;
+    }
+    let level = (w + depth * tw - h) / (t - tw);
+    let front = |y: f64| w + (depth + y) * tw;
+    let ridge = (h + 8.0 * t - front(0.0)) / (t + tw);
+    if level + depth >= 1.5 || level >= ridge {
+        return area;
+    }
+    let plane = |y: f64| if y < level { h + y * t } else { front(y) };
+    let under = |ends: &[f64], foot: f64| -> f64 {
+        (ends.windows(2))
+            .map(|e| (e[1] - e[0]) * ((plane(e[0]) + plane(e[1])) / 2.0 - foot))
+            .sum()
+    };
+    let from = level.max(0.0);
+    let behind = (8.0 - ridge) * (plane(ridge) + h) / 2.0;
+    let gables = 2.0 * (under(&[0.0, from, ridge], 0.0) + behind);
+    let mut change = gables - 2.0 * (8.0 * h + 16.0 * t);
+    if level < 0.0 {
+        let triangle = under(&[((w - h) / t).min(level), level, 0.0], w);
+        change += 9.0 * (plane(0.0) - h) + 2.0 * triangle - (h - w).powi(2) / t;
+    }
+    area + change
+}
+
+/// A bay of 3 m with a hipped front before the 12 x 8 m house, over its pitch,
+/// eave, depth and the overhang: the walls are those by hand
+/// ([`walls_beside_a_bay`]). For the bay of 1 m at 30 degrees with its eaves at
+/// 2.5 and 0.5 m of overhang the plane of the house is 3.41955 m high over its
+/// walls, that of the bay 2.78868 m, and 177.577 m2 of wall are
+/// 12 * 3.41955 (the eave wall behind) + 9 * 3.41955 (the one in front beside
+/// the bay) + 3 * 3.41955 (the same behind the bay, whose roof never rises to
+/// it) + 2 * (8 * 3.41955 + 16 tan 40) (the gables) + 5 * 2.78868 (the bay).
+///
+/// Six of the bays are `steep`: at 45 degrees the front is `depth` higher over
+/// the house's eave line than its own eave and rises faster than the house, so
+/// it is under the house's plane there and over it at the wall. They were
+/// refused by name until 2026-12-24 (`MODEL-017`, `tests/bays.rs` of the
+/// kernel). For 0.5 m of depth, 0.3 m of overhang and the bay's eaves at 2.5 the
+/// house's plane is `h = 3 + 0.3 tan 40 = 3.251730` over its walls, the bay's
+/// `w = 2.5 + 0.3 = 2.8` over its own. The house's wall runs on behind the bay
+/// from both sides until the bay's roof has risen to `h`: `(h - 2.5) - 0.3 =
+/// 0.451730`. So `(24 - 3) h + 2 (8 h + 16 tan 40) + (2 * 0.5 + 3) w + 2 *
+/// 0.451730 h = 161.303001`.
+#[test]
+fn walls_beside_a_bay_with_a_hipped_front_have_the_area_by_hand() {
+    let mut rep = Report::default();
+    let mut steep = 0;
+    for depth in [0.5, 1.0, 1.5, 2.0] {
+        let house = [
+            (0.0, 0.0),
+            (4.5, 0.0),
+            (4.5, -depth),
+            (7.5, -depth),
+            (7.5, 0.0),
+            (12.0, 0.0),
+            (12.0, 8.0),
+            (0.0, 8.0),
+        ];
+        let p = plan("bay", &house, &[5, 7], Some([1, 3, 2]));
+        for ov in [0.0, 0.3, 0.5, 0.8] {
+            for d_eave in [-1.0, -0.8, -0.5, -0.2, 0.0] {
+                for pitch in [20.0, 25.0, 30.0, 35.0, 40.0, 45.0] {
+                    let mut pr = roof(&p, Style::Gable(40.0), ov, ov);
+                    for k in [1, 2, 3] {
+                        pr.parts[0].edges[k].eave_height = EAVE + d_eave;
+                        pr.parts[0].edges[k].pitch_deg = pitch;
+                    }
+                    let by_hand = walls_beside_a_bay(&p, depth, ov, d_eave, pitch);
+                    let measured = tectora_core::calc::wall_area(&pr);
+                    // A front that dives under the house's overhang and is
+                    // over the house's plane at its wall (`steep` above).
+                    let dives = pitch == 45.0 && ov > 0.0 && depth == -d_eave;
+                    steep += usize::from(dives);
+                    let mut c = rep.case();
+                    c.eq_tol("wall area", measured.unwrap_or(f64::NAN), by_hand, 5e-3);
+                    c.done(format!(
+                        "depth {depth} overhang {ov} eave {d_eave} pitch {pitch}"
+                    ));
+                }
             }
-            let pr = roof(&p, style, 0.6, 0.3);
-            let core = tectora_core::engine::wall_area(&pr).expect("the core calculates");
-            let measured = tectora_core::openings::measured_wall_area(&pr).expect("a wall area");
-            assert!(
-                (measured - core).abs() < 5e-3,
-                "{} {style:?}: {measured} against {core}",
-                p.name
-            );
         }
     }
+    // Of depths 0.5 and 1 m, each with three overhangs.
+    assert_eq!(steep, 6);
+    rep.finish("walls beside a bay");
 }
 
 /// Every roof Tectora gives has a wall area (review ERR-003).
 #[test]
 fn a_roof_calculated_where_the_core_stops_has_a_wall_area() {
     // Jakub's T at 3.05 m, which the core calculates: the reference.
-    let standard = tectora_core::openings::wall_area(&jakub_t(3.05)).expect("wall area");
+    let standard = tectora_core::calc::wall_area(&jakub_t(3.05)).expect("wall area");
     // House walls 2 × 15 m and its two gable ends, wing front and sides.
-    for (front, notice) in [
-        (2.9, WarningKind::MergedPlanes),
-        (2.0, WarningKind::WingJoined),
-    ] {
+    for (front, notices) in [(2.9, vec![WarningKind::MergedPlanes]), (2.0, vec![])] {
         let pr = jakub_t(front);
-        assert_eq!(kinds(&calc(&pr), 0), vec![notice]);
-        let area = tectora_core::openings::wall_area(&pr)
+        assert_eq!(kinds(&calc(&pr), 0), notices);
+        let area = tectora_core::calc::wall_area(&pr)
             .unwrap_or_else(|| panic!("front {front}: no wall area"));
         // Lower front eave, lower walls: within the wing's 10 m of wall
         // times the eave's drop, and never more than the reference.
@@ -1544,7 +1743,7 @@ fn a_roof_calculated_where_the_core_stops_has_a_wall_area() {
     let mut pr = jakub_t(2.0);
     pr.parts
         .push(rect_part("garage", 40.0, 0.0, 6.0, 5.0, 30.0, 3.0));
-    assert!(tectora_core::openings::wall_area(&pr).is_some());
+    assert!(tectora_core::calc::wall_area(&pr).is_some());
     // The moved hip corner (sweep).
     let quad = uniform(
         &[(0.0, 0.2), (12.0, 0.0), (12.0, 8.0), (0.0, 8.0)],
@@ -1552,7 +1751,7 @@ fn a_roof_calculated_where_the_core_stops_has_a_wall_area() {
         3.0,
         0.5,
     );
-    let area = tectora_core::openings::wall_area(&quad).expect("wall area");
+    let area = tectora_core::calc::wall_area(&quad).expect("wall area");
     // Eave walls only: perimeter × (eave + overhang rise).
     let perimeter = 12.0f64.hypot(0.2) + 8.0 + 12.0 + 7.8;
     assert!(
@@ -1592,6 +1791,7 @@ fn dormers_have_their_closed_form_area() {
     };
     house.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges: vec![
             w(0.0, 0.0, 38.0),
@@ -1677,5 +1877,79 @@ fn dormers_have_their_closed_form_area() {
             "{kind:?} {front}°: total {} vs {want_total}",
             roof.area
         );
+    }
+}
+
+/// MODEL-019: a chimney or an opening whose outline crosses itself encloses
+/// no one area, so the job names it and the roof is the roof without
+/// it (DEP-007). A 12 x 8 m hip roof at 35 degrees without overhang is
+/// 96/cos 35 m2, a flat one 96 m2. The outlines: a bow tie of two unequal lobes, and a square
+/// with a corner pulled out through the opposite side. The other object of
+/// the job, 1 x 1 m on the front plane, still takes its 1/cos 35 m2.
+#[test]
+fn a_chimney_whose_outline_crosses_itself_is_named_and_cut_out_of_nothing() {
+    use tectora_core::model::ProblemItem;
+    let of = |corners: &[(f64, f64)]| Chimney {
+        corners: corners.iter().map(|&(x, y)| Point2::new(x, y)).collect(),
+        height: 9.0,
+    };
+    let hip = support::uniform(
+        &[(0.0, 0.0), (12.0, 0.0), (12.0, 8.0), (0.0, 8.0)],
+        35.0,
+        3.0,
+        0.0,
+    );
+    let bare = 96.0 / cos(35.0);
+    let tol = 1e-6;
+    let codes = |p: &Project| -> Vec<(ProblemItem, usize, &'static str)> {
+        (p.problems().iter())
+            .map(|q| (q.item, q.index, q.code))
+            .collect()
+    };
+    for crossing in [
+        of(&[(5.0, 1.0), (7.0, 1.0), (5.5, 2.5), (6.0, 2.5)]),
+        of(&[(5.0, 1.0), (7.0, 1.0), (7.0, 3.0), (6.0, 0.5), (5.0, 3.0)]),
+    ] {
+        let mut as_chimney = hip.clone();
+        as_chimney.chimneys.push(crossing.clone());
+        let mut as_opening = hip.clone();
+        as_opening.roof_openings.push(crossing.clone());
+        for (p, item) in [
+            (as_chimney, ProblemItem::Chimney),
+            (as_opening, ProblemItem::Opening),
+        ] {
+            assert_eq!(codes(&p), [(item, 0, "outline_crosses")]);
+            let roof = calc(&p);
+            assert!(roof.geos[0].error.is_none(), "{:?}", roof.geos[0].error);
+            assert!((roof.area - bare).abs() < tol, "{} {bare}", roof.area);
+            for code in ["WV", "WH", "WS", "P", "OL", "OR", "OS"] {
+                assert_eq!(roof.line(code), 0.0, "{code}");
+            }
+        }
+        // A flat roof is the outline, 12 x 8 m, with its four eaves only.
+        for hole in [false, true] {
+            let mut flat = hip.clone();
+            flat.flat_roof = true;
+            if hole {
+                flat.roof_openings.push(crossing.clone());
+            } else {
+                flat.chimneys.push(crossing.clone());
+            }
+            let roof = calc(&flat);
+            assert!((roof.area - 96.0).abs() < 1e-9, "flat: {}", roof.area);
+            assert_eq!(roof.geos[0].lines.len(), 4, "{:?}", roof.geos[0].lines);
+            assert!(roof.geos[0].openings.is_empty());
+        }
+        // Beside a sound object of the same kind.
+        let mut both = hip.clone();
+        both.chimneys = vec![
+            of(&[(3.0, 1.0), (4.0, 1.0), (4.0, 2.0), (3.0, 2.0)]),
+            crossing,
+        ];
+        both.chimneys.swap(0, 1);
+        assert_eq!(codes(&both), [(ProblemItem::Chimney, 0, "outline_crosses")]);
+        let roof = calc(&both);
+        let want = 95.0 / cos(35.0);
+        assert!((roof.area - want).abs() < tol, "{} {want}", roof.area);
     }
 }

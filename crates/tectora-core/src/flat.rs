@@ -87,7 +87,10 @@ fn part(project: &Project, part: &RoofPart) -> RoofGeometry {
         .chimneys
         .iter()
         .map(|c| (c, OpeningKind::Chimney))
-        .chain(project.roof_openings.iter().map(|c| (c, OpeningKind::Hole)));
+        .chain(project.roof_openings.iter().map(|c| (c, OpeningKind::Hole)))
+        // One without an area, or whose outline crosses itself, is no input
+        // for the roof (MODEL-019), as on a pitched one.
+        .filter(|(c, _)| c.has_area() && !c.crosses());
     for (c, kind) in holes {
         if c.corners.len() < 3 || !c.corners.iter().all(|&q| inside(&poly, q)) {
             continue;
@@ -127,6 +130,8 @@ fn part(project: &Project, part: &RoofPart) -> RoofGeometry {
                 face: 0,
                 width: w.width,
                 height: w.height,
+                taken: area,
+                short: Vec::new(),
             });
         }
     }
@@ -174,6 +179,7 @@ mod tests {
         p.flat_roof = true;
         p.parts.push(RoofPart {
             height: None,
+            drawn_to: 0.0,
             name: "L".into(),
             edges: vec![
                 wall(0.0, 0.0, 3.0, 0.5),

@@ -63,7 +63,8 @@ app, restart the AI app, and try again.
 6. Build in the six steps of the guide: read and check, then one save each for
    the footprint (`create_project` with `job`, then `attach_file` the
    drawings), the roof definition (`update_edges`), dormers (`add_dormer`),
-   chimneys and windows (`set_openings`); the check step saves twice:
+   chimneys and windows (`set_openings`; corners in order round the outline,
+   which may not cross itself); the check step saves twice:
    `set_evidence`, then the check report in the job notes (`update_job`
    `notes`).
    A wing whose eave is lower or higher than the main roof's gets it with
@@ -112,7 +113,10 @@ app, restart the AI app, and try again.
    dormer is refused with `tower_over_object`: keep them clear of towers. Add a single chimney,
    window or opening with `add_object` (the editor's default sizes); one
    off the roof or inside a tower's shaft is refused with `object_off_roof`,
-   and `roof_at` answers null there.
+   and `roof_at` answers null there. No two objects share one place: one put
+   on another (or into a dormer) is refused with `objects_overlap` naming
+   both; delete or move one of them first. What lies wholly on a dormer's
+   own roof is the dormer's and goes with the dormer when you move, turn or copy it (`carried`).
    Before you finish, read `input_notices` from `calc`: an unusually large
    value is usually a lost decimal comma.
    Each `summary` is one sentence (at most 500 characters, plain text) in
@@ -161,8 +165,9 @@ app, restart the AI app, and try again.
    heights, slope and the pitches of the faces it bounds. Tell the user about every part's
    `warnings` and `error` from `calc` as the guide's "Warnings and errors"
    says: fix what is yours to fix, never bend the input to make a warning
-   go away, and say so when the roof is not the standard calculation's
-   result (`merged_planes`, `wing_joined`, `not_calculated_by_core`).
+   go away, and say so when a building or dormer has no roof (`not_covered`,
+   `dormer_not_calculated`) or a wing was put into the house's plane
+   (`merged_planes`).
    `import_job` of a bundle already in the library adds a copy "… (2)"
    with `copy_of` and a `note`: tell the user. Quote `line_groups_m` (O,
    W) from `calc` for verges and abutments in total.

@@ -6,9 +6,10 @@ plausible. If two documents disagree, this folder wins; fix the other one.
 
 | file | rules | covers |
 | --- | --- | --- |
-| [`roof.md`](roof.md) | `CORE`, `GEO`, `DEP` | the DACAD core port, geometry above it, Tectora's departures |
+| [`roof.md`](roof.md) | `CORE`, `GEO`, `DEP` | what a calculated roof must satisfy, Tectora's departures from DACAD (and the retired rules of the port of DACAD's core) |
 | [`app.md`](app.md) | `INP`, `DATA`, `PAR`, `PROD` | untrusted input, job files, MCP parity, product rules |
-| [`deviations.md`](deviations.md) | `DEV`, `OPEN` | accepted DACAD behaviour and known open items: never file these as findings |
+| [`deviations.md`](deviations.md) | `DEV`, `OPEN` | how DACAD's core departs from the model, and known open items: never file these as findings |
+| [`model.md`](model.md) | `MODEL` | the mathematical model of Tectora's roof core (ADR-0013) and its differences from DACAD |
 
 ## Which truth applies where
 
@@ -17,8 +18,8 @@ Read top down; the first line that applies decides.
 | # | where | what is correct | who may change it |
 | --- | --- | --- | --- |
 | 1 | anywhere | an owner decision written in this folder (the newest dated one) | Jakub |
-| 2 | inside `dcore/`, `modell/`, `coresol/` | DACAD's output, byte for byte, quirks included (`CORE` rules). This says what the **port** is, not what a correct roof is | nobody; a changed DACAD fixture is Jakub's decision in the PR |
-| 3 | everything above the port (`calc/`, `check/`, `engine/`, `openings`, quantities, results, editor, MCP, UI) | the `GEO`, `DEP`, `INP`, `DATA`, `PAR`, `PROD` rules. DACAD's behaviour is evidence here, not authority: DACAD has bugs too | the rule's source |
+| 2 | the roof core (`crates/tectora-roof`, `crates/tectora-core/src/own`) | the `MODEL` rules, with the `GEO` rules as the properties every result has. DACAD's results are the second opinion (`MODEL-016`); a changed DACAD fixture is Jakub's decision in the PR (`CORE-003`) | the rule's source |
+| 3 | everything above the core (`calc/`, `check/`, quantities, results, editor, MCP, UI) | the `GEO`, `DEP`, `INP`, `DATA`, `PAR`, `PROD` rules. DACAD's behaviour is evidence here, not authority: DACAD has bugs too | the rule's source |
 | 4 | no rule applies | undefined. This is a **spec gap**, not a bug | Fable proposes the rule and decides (owner decision 2026-12-14); a rule that changes a roof result, a DACAD fixture or the file format is Jakub's. It is written here with its date before any code changes |
 
 ## The own core (owner decision 2026-12-14)
@@ -35,24 +36,12 @@ decision on:
   eave heights, pitch breaks, half-hips and joins, and the line codes), with
   the `GEO` rules as the properties every result must have. The `MODEL`
   rules are written by the work that builds the core, before its code.
-- The port stays in the repository as the second opinion: the own core is
-  compared with it on every fixture and generated roof, and every
-  difference is either inside a `DEV` entry (expected, decided) or a
-  defect of the own core. The port is not patched meanwhile, and rule 2
-  above keeps holding for it.
-- Until the own core is switched on for a class of roofs, the port's result
-  is what ships for that class (`DEP-001`).
-
-The port is byte-exact **for a given input**. Which input Tectora feeds it
-(the pose of the job, the walls as straightened, the buildings it is run
-on) is decided above the port, by `DEP` rules. That is how a rule about a
-whole job can hold without touching float32 parity.
-
-Where DACAD's result is wrong for the user, the correction is a departure:
-it lives in a layer above the port, is listed in `DEP-003` with the decision
-behind it, and is marked with a notice or warning. Until such a rule is in
-force the core's result stands (`DEP-001`). The port itself is never changed
-towards "better geometry".
+- The port of DACAD's core was the second opinion while the own core was
+  built, and was removed when it shipped (ADR-0015, proposed). What it gave
+  on a set of jobs stays as records in `tests/fixtures/port_frozen`, beside
+  DACAD's own results; a difference from either is listed (`MODEL-016`) or a
+  defect of the core.
+- The own core makes every pitched roof (`DEP-006`), and there is no other.
 
 ## Rule format
 

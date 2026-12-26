@@ -14,7 +14,7 @@
 //! - The face's frame: `up` is the plan direction the face rises in,
 //!   `along` the level direction along its eave (to the right when looking
 //!   up the slope from the eave, as a roof window's width runs:
-//!   [`crate::openings::window_outline`]).
+//!   [`crate::planar::window_outline`]).
 //! - From the eave: from the lowest edge of the face (the eave line at the
 //!   overhang, or a pitch break below a mansard face) up to the lowest point
 //!   of the object, measured along the slope; the plan distance is given too.
@@ -30,7 +30,7 @@ use serde::Serialize;
 use super::transform::{ItemKind, ItemRef, follow_roof};
 use crate::geom::Point2;
 use crate::model::Project;
-use crate::openings::{slope, window_outline};
+use crate::planar::{slope, window_outline};
 use crate::result::RoofGeometry;
 
 /// An object's place on its roof face (see the module). Lengths in m.
@@ -370,7 +370,7 @@ pub fn placements(project: &Project) -> Placements {
 }
 
 /// [`placements`] with the project's own calculated roofs where the caller
-/// has them (`openings::generate_project`), for the deductions.
+/// has them (`calc::generate_project`), for the deductions.
 pub fn placements_with(project: &Project, geos: Option<&[RoofGeometry]>) -> Placements {
     let any = !project.dormers.is_empty()
         || !project.chimneys.is_empty()
@@ -454,8 +454,9 @@ pub const MAX_DISTANCE: f64 = 500.0;
 /// the side distances then change). It must stay on the same face with
 /// each value given reached, else nothing changes and an error says why.
 /// The object keeps its height above the roof (a dormer's eave
-/// and a chimney's top follow the roof, [`follow_roof`]). Returns whether
-/// it moved.
+/// and a chimney's top follow the roof, [`follow_roof`]); a dormer takes
+/// what lies on its own roof along ([`super::carry`]). Returns whether it
+/// moved.
 pub fn place(
     project: &mut Project,
     it: ItemRef,
@@ -463,6 +464,17 @@ pub fn place(
     from_left: Option<f64>,
     from_right: Option<f64>,
 ) -> Result<bool, String> {
+    place_and_carry(project, it, from_eave, from_left, from_right).map(|(moved, _)| moved)
+}
+
+/// [`place`], with the objects a dormer took along.
+pub fn place_and_carry(
+    project: &mut Project,
+    it: ItemRef,
+    from_eave: Option<f64>,
+    from_left: Option<f64>,
+    from_right: Option<f64>,
+) -> Result<(bool, Vec<ItemRef>), String> {
     // Everything that needs no roof first (HUNT-2001).
     check_place(project, it, from_eave, from_left, from_right)?;
     let bare = bare_roof(project);
@@ -487,7 +499,7 @@ pub fn place(
     // field would show another number than the one typed, and a side step
     // measured there but applied along this face put objects off the roof
     // (review MATH-002). Then nothing changes and the call says why.
-    let leave = |project: &mut Project, what: &str| -> Result<bool, String> {
+    let leave = |project: &mut Project, what: &str| {
         *project = before.clone();
         Err(format!(
             "the object would leave its roof face ({what}); give a smaller distance"
@@ -533,7 +545,11 @@ pub fn place(
     {
         return leave(project, "past the other side");
     }
-    Ok(moved)
+    let mut carried = Vec::new();
+    if it.kind == ItemKind::Dormer {
+        carried = super::carry::carry(&before, project, &[(it.index, it.index)], &[]);
+    }
+    Ok((moved, carried))
 }
 
 /// Moves an object by `d` in plan without rounding (the distances are

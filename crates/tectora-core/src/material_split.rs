@@ -2,7 +2,7 @@
 //! per wall.
 //!
 //! The core roofs neighbouring walls in line with the same eave height,
-//! overhang and cladding as one plane (`dcore::s1::merge`): it does not
+//! overhang and cladding as one plane: it does not
 //! compare the material, so the plane's faces all name one of the walls and
 //! carry its material, and the other wall's sheet metal (or tiles) is lost
 //! from the area per material. Tectora departs from DACAD here (Jakub,
@@ -17,7 +17,7 @@
 //! placed on one side or the other:
 //!
 //! * a roof window wholly on the piece its corner lies on (as
-//!   [`crate::openings::window_face`] finds a window's face);
+//!   [`crate::planar::window_face`] finds a window's face);
 //! * chimneys, holes and dormers by the share of their plan outline over
 //!   each piece, scaled to the deduction the face carries. Where that
 //!   share does not account for the deduction (a cut by another building
@@ -32,9 +32,9 @@ use geo::{Area, BooleanOps, MultiPolygon};
 
 use crate::geom::Point2;
 use crate::model::{Project, RoofPart};
-use crate::openings::{plan, window_face};
+use crate::planar::{Plane, from_geo, to_geo};
+use crate::planar::{plan, window_face};
 use crate::result::{RoofFace, RoofGeometry, RoofLine, counted_material};
-use crate::sweep::join::{Plane, from_geo, to_geo};
 
 /// Smallest piece of a face kept, m² in plan.
 const MIN_PIECE: f64 = 1e-6;
@@ -368,7 +368,7 @@ fn split_line(
         .filter(|&&t| t > ta.min(tb) + ON_CUT && t < ta.max(tb) - ON_CUT)
         .map(|&t| (t - ta) / (tb - ta))
         .filter(|&s| {
-            let p = crate::openings::lerp3(line.a, line.b, s);
+            let p = crate::planar::lerp3(line.a, line.b, s);
             faces.iter().any(|f| crate::quantities::bounds(f, p))
         })
         .collect();
@@ -379,7 +379,7 @@ fn split_line(
     let mut out = Vec::with_capacity(at.len() + 1);
     let mut from = line.a;
     for s in at {
-        let to = crate::openings::lerp3(line.a, line.b, s);
+        let to = crate::planar::lerp3(line.a, line.b, s);
         out.push(RoofLine {
             a: from,
             b: to,

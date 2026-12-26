@@ -8,6 +8,7 @@ dirs = "6"
 flate2 = "1"
 geo = "0.31"
 schemars = "1"
+tectora-roof = { path = "../tectora-roof" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 thiserror = "2.0.21"
@@ -17,7 +18,6 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 [dev-dependencies]
 approx = "0.5.1"
-flate2 = "1.1"
 proptest = "1"
 # The preview bridge sends bug reports like the app does (examples/ui_bridge.rs).
 tectora-relay = { path = "../tectora-relay" }

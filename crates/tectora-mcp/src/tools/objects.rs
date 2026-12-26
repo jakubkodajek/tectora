@@ -255,7 +255,7 @@ pub(crate) fn set_openings_tool() -> Value {
             },
             "chimneys": {
                 "type": "array",
-                "description": "Chimneys as convex plan polygons (`corners`), or as a rectangle: corner `x`, `y`, `width`, `depth` (all four required) and `rotation_deg`.",
+                "description": "Chimneys as plan polygons (`corners`, in order round the outline, which may turn inward but not cross itself), or as a rectangle: corner `x`, `y`, `width`, `depth` (all four required) and `rotation_deg`.",
                 "items": {
                     "type": "object",
                     "properties": {
@@ -268,7 +268,7 @@ pub(crate) fn set_openings_tool() -> Value {
             },
             "roof_openings": {
                 "type": "array",
-                "description": "Holes in the roof as convex plan polygons.",
+                "description": "Holes in the roof as plan polygons, the corners in order round the outline, which may turn inward but not cross itself.",
                 "items": {
                     "type": "object",
                     "properties": {
@@ -303,7 +303,7 @@ pub(crate) fn transform_items_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "transform_items",
-        "description": "Move, rotate or copy single objects on the roof (not their part): dormers, chimneys, roof windows, roof openings, hand-drawn lines and faces, towers, as the user drags them in the plan or picks Duplicate / Rotate in their context menu. `rotate` turns each item about its own centre unless `centre` is given (a window keeps its anchor and only moves). With `copies` > 0 the items stay and that many copies of each are added, each one the transform applied once more; the reply lists the new indices. On a move, `follow_roof` (default true) keeps chimney tops, dormer eaves and line ends at the same height above the roof.",
+        "description": "Move, rotate or copy single objects on the roof (not their part): dormers, chimneys, roof windows, roof openings, hand-drawn lines and faces, towers, as the user drags them in the plan or picks Duplicate / Rotate in their context menu. `rotate` turns each item about its own centre unless `centre` is given (a window keeps its anchor and only moves). With `copies` > 0 the items stay and that many copies of each are added, each one the transform applied once more; the reply lists the new indices. On a move, `follow_roof` (default true) keeps chimney tops, dormer eaves and line ends at the same height above the roof. A moved, turned or copied dormer takes the chimneys, windows and openings on its own roof along (`carried` in the reply), so they need not be listed.",
         "inputSchema": schema(json!({
             "id": id,
             "items": { "type": "array", "minItems": 1, "items": { "type": "object", "properties": {
@@ -325,7 +325,7 @@ pub(crate) fn place_item_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "place_item",
-        "description": "Put a dormer, chimney, roof window or roof opening at given distances on the roof face it stands on, as the editor's dimension fields (\"From eave\", \"From left\" / \"From right\"): `from_eave` is measured along the slope from the lowest edge of the face (the eave at the overhang, or a pitch break) to the object's lowest point; `from_left` or `from_right` level along the eave from the face's edge (verge, hip, valley) to the object, at the height of its lowest point, left and right as seen looking up the slope. An omitted `from_eave` keeps the distance from the eave; omitted side values keep the place along the eave (on a hip or valley face, whose sides slant, the side distances then change). The object must stay on the same face with each given value reached, else nothing is saved and the error says why (distances are 0 or more). The object keeps its height above the roof. get_project lists each object's current `placement`.",
+        "description": "Put a dormer, chimney, roof window or roof opening at given distances on the roof face it stands on, as the editor's dimension fields (\"From eave\", \"From left\" / \"From right\"): `from_eave` is measured along the slope from the lowest edge of the face (the eave at the overhang, or a pitch break) to the object's lowest point; `from_left` or `from_right` level along the eave from the face's edge (verge, hip, valley) to the object, at the height of its lowest point, left and right as seen looking up the slope. An omitted `from_eave` keeps the distance from the eave; omitted side values keep the place along the eave (on a hip or valley face, whose sides slant, the side distances then change). The object must stay on the same face with each given value reached, else nothing is saved and the error says why (distances are 0 or more). The object keeps its height above the roof; a dormer takes the chimneys, windows and openings on its own roof along (`carried` in the reply). get_project lists each object's current `placement`.",
         "inputSchema": schema(json!({
             "id": id,
             "kind": { "type": "string", "enum": ["dormer", "chimney", "window", "roof_opening"] },
@@ -446,7 +446,7 @@ pub(crate) fn update_dormer_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "update_dormer",
-        "description": "Change a dormer: any of the add_dormer parameters; the rest is kept. Changing `kind` converts it.",
+        "description": "Change a dormer: any of the add_dormer parameters; the rest is kept. Changing `kind` converts it. A new `start` or direction takes the chimneys, windows and openings on the dormer's own roof along (`carried` in the reply).",
         "inputSchema": schema({
             let mut p = dormer_props();
             p["id"] = id.clone();
@@ -561,7 +561,7 @@ impl Server {
         // A chimney or opening without plan area (width 0 for an
         // unknown size) would take the whole roof face away.
         let flat = |list: &[Chimney], what: &str| {
-            list.iter().position(|c| c.corners.len() >= 3 && !c.has_area()).map(|i| {
+            list.iter().position(|c| c.corners.len() >= 3 && !c.has_area() && !c.crosses()).map(|i| {
                 format!(
                     "{what} index {i} has no plan area: give it its real width and depth (at least 1 cm each), or leave it out and tell the user its size is unknown"
                 )
@@ -697,7 +697,8 @@ impl Server {
             .bounded(&p, move || {
                 let mut q = q;
                 tectora_core::work::calculate(|| {
-                    let moved = tectora_core::edit::position::place(&mut q, it, fe, fl, fr);
+                    let moved =
+                        tectora_core::edit::position::place_and_carry(&mut q, it, fe, fl, fr);
                     let pl = tectora_core::edit::position::placement(&q, it);
                     (moved, pl)
                 })
@@ -709,13 +710,18 @@ impl Server {
                 tectora_core::work::Refusal::Failed(d) => d,
             })?;
         let (moved, pl) = moved;
-        if !moved? {
+        let (moved, carried) = moved?;
+        if !moved {
             return Err("the object already is at these distances".into());
         }
         p = q;
         refuse_new_problems(&before, &p)?;
         let r = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
-        Ok(json!({ "saved": r, "placement": pl }))
+        let mut out = json!({ "saved": r, "placement": pl });
+        if !carried.is_empty() {
+            out["carried"] = json!(carried);
+        }
+        Ok(out)
     }
 
     pub(crate) fn face_to_part(&self, args: &Value) -> ToolResult {
@@ -775,6 +781,10 @@ impl Server {
         if copies > MAX_COPIES {
             return Err(format!("at most {MAX_COPIES} copies"));
         }
+        // Turned about its own centre, each item is followed by its copies;
+        // else each round holds all items.
+        let mut one_by_one = false;
+        let mut unfollowed = false;
         let moved = match arg_str(args, "op")? {
             "move" => {
                 let (dx, dy) = (
@@ -789,11 +799,11 @@ impl Server {
                 // A move or turn reads no roof.
                 let out =
                     transform_items_on(&mut p, &items, PlanMap::Move { dx, dy }, copies, &[])?;
-                if opt::<bool>(args, "follow_roof")?.unwrap_or(true) {
-                    // Too complex to calculate here: moved as given, said (HUNT-1802).
-                    let Some(geos) = self.roof_of(&before) else {
-                        return self.items_reply(&id, &before, &p, args, out, true);
-                    };
+                let follow = opt::<bool>(args, "follow_roof")?.unwrap_or(true);
+                let roof = follow.then(|| self.roof_of(&before)).flatten();
+                // Too complex to calculate here: moved as given, said (HUNT-1802).
+                unfollowed = follow && roof.is_none();
+                if let Some(geos) = roof {
                     let n = items.len();
                     let pairs: Vec<_> = out
                         .iter()
@@ -822,6 +832,7 @@ impl Server {
                         &[],
                     )?,
                     None => {
+                        one_by_one = true;
                         let mut out = Vec::new();
                         for &it in &items {
                             let c = item_centre(&p, it).ok_or_else(|| {
@@ -880,10 +891,27 @@ impl Server {
             }
             other => return Err(format!("unknown op `{other}`")),
         };
-        self.items_reply(&id, &before, &p, args, moved, false)
+        // Turned chimneys may each give none (align): no dormer is among them.
+        let rounds = copies.max(1) as usize;
+        let source = |j: usize| {
+            items[if one_by_one {
+                j / rounds
+            } else {
+                j % items.len()
+            }]
+        };
+        let dormers = (moved.iter().enumerate())
+            .filter(|(_, it)| it.kind == ItemKind::Dormer)
+            .map(|(j, it)| (source(j).index, it.index))
+            .collect();
+        let carried = self.carry(&before, &mut p, dormers, &items);
+        unfollowed |= carried.is_none();
+        let carried = carried.unwrap_or_default();
+        self.items_reply(&id, &before, &p, args, (moved, carried), unfollowed)
     }
 
-    /// The commit of [`Server::transform_items`] with the items it made;
+    /// The commit of [`Server::transform_items`] with the items it made and
+    /// those their dormers took along;
     /// `unfollowed`: a move that could not follow the roof (too complex to
     /// calculate here, HUNT-1802) says so.
     pub(crate) fn items_reply(
@@ -892,7 +920,7 @@ impl Server {
         before: &Project,
         p: &Project,
         args: &Value,
-        moved: Vec<ItemRef>,
+        (moved, carried): (Vec<ItemRef>, Vec<ItemRef>),
         unfollowed: bool,
     ) -> ToolResult {
         // Copies of towers over their limits, as set_tower refuses them.
@@ -901,10 +929,13 @@ impl Server {
         let mut reply = self.commit(Some(id), Some(before), p, arg_str(args, "summary")?)?;
         if let Some(o) = reply.as_object_mut() {
             o.insert("items".into(), json!(moved));
+            if !carried.is_empty() {
+                o.insert("carried".into(), json!(carried));
+            }
             if unfollowed {
                 o.insert(
                     "follow_roof_note".into(),
-                    json!("the roof of this job takes too long to calculate here, so the items were moved as given, without following the roof (chimney tops and dormer eaves keep their heights); tell the user"),
+                    json!("the roof of this job takes too long to calculate here, so the items were moved as given, without following the roof (chimney tops and dormer eaves keep their heights, and what lies on a dormer's own roof stayed where it was); tell the user"),
                 );
             }
         }
@@ -1296,9 +1327,17 @@ impl Server {
         } else {
             p.dormers.push(d);
         }
+        // Moved or turned with the same width, it takes what is on it along.
+        let moved = if add { vec![] } else { vec![(index, index)] };
+        let carried = self
+            .carry(&before, &mut p, moved, &[])
+            .ok_or(crate::server::ROOF_TOO_LONG)?;
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
         // The host is the roof without the dormers: the same as before the save.
         out["dormer"] = describe_dormer(index, &p.dormers[index], &host_roof);
+        if !carried.is_empty() {
+            out["carried"] = json!(carried);
+        }
         Ok(out)
     }
 

@@ -25,10 +25,10 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use proptest::prelude::*;
+use support::generate_project;
 use tectora_core::check::WarningKind;
 use tectora_core::geom::{Point2, signed_area};
 use tectora_core::model::ProblemItem;
-use tectora_core::openings::generate_project;
 use tectora_core::{EdgeDef, HalfHip, PitchBreak, Project};
 
 mod support;
@@ -75,16 +75,10 @@ fn describe(p: &Project) -> String {
     s
 }
 
-/// Whether DACAD's core gave this roof (no notice of a roof calculated
-/// where the core stops).
+/// Whether this roof carries no notice of planes calculated as one.
 fn standard_result(roof: &Roof) -> bool {
     use tectora_core::check::WarningKind as K;
-    !roof.geos.iter().flat_map(|g| &g.warnings).any(|w| {
-        matches!(
-            w.kind,
-            K::NotCalculatedByCore | K::MergedPlanes | K::WingJoined
-        )
-    })
+    !(roof.geos.iter().flat_map(|g| &g.warnings)).any(|w| w.kind == K::MergedPlanes)
 }
 
 /// Runs a [`Report`] check on one roof and turns its failures into a
@@ -715,6 +709,7 @@ proptest! {
             extra.edges = edges.clone();
             p.parts.push(extra);
         }
+        // The core refuses nearly every one of these outlines.
         let geos = catch_unwind(AssertUnwindSafe(|| generate_project(&p)))
             .map_err(|_| TestCaseError::fail(format!("panic on\n{}", describe(&p))))?;
         // A part with a problem (half-hip pitch outside 2-178 deg, half-hip
@@ -805,115 +800,6 @@ proptest! {
             tectora_core::snapshot::drop_impossible(&mut p);
             if let Some(s) = &p.result_snapshot {
                 prop_assert!(s.taken_ms <= tectora_core::snapshot::MAX_TAKEN_MS, "kept {}", s.taken_ms);
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------- census
-
-/// Exact (reference) area of a convex roof from the lower envelope.
-fn reference_area(p: &Project, eaves: &[Point2]) -> f64 {
-    let edges = &p.parts[0].edges;
-    (0..edges.len())
-        .map(|i| signed_area(&envelope_region(edges, eaves, i)).abs() / cos(edges[i].pitch_deg))
-        .sum()
-}
-
-/// Survey, not a pass/fail test: over many random convex roofs (no
-/// filtering), how far the reported area and the face polygons are from the
-/// exact lower envelope of the planes, per overhang mode. Prints histograms
-/// and the worst cases; with `TECTORA_CENSUS_DIR` set it writes them there
-/// as project JSON for a DACAD run (`engine_check --rd2` writes their RD2). `CENSUS_CASES` sets the number of
-/// roofs per mode (default 3000).
-///
-/// `cargo test --release --test invariants census -- --ignored --nocapture`
-#[test]
-#[ignore = "survey; run by hand"]
-fn census_of_area_artefacts() {
-    use proptest::strategy::ValueTree;
-    use proptest::test_runner::TestRunner;
-    let cases: usize = std::env::var("CENSUS_CASES")
-        .ok()
-        .and_then(|c| c.parse().ok())
-        .unwrap_or(3000);
-    let dir = std::env::var("TECTORA_CENSUS_DIR").ok();
-    let buckets = [1e-5, 1e-4, 1e-3, 3e-3, 1e-2, 3e-2, f64::MAX];
-    let label = |i: usize| {
-        if i == 0 {
-            format!("<= {:e}", buckets[0])
-        } else if buckets[i] == f64::MAX {
-            format!(" > {:e}", buckets[i - 1])
-        } else {
-            format!("<= {:e}", buckets[i])
-        }
-    };
-    for mode in [Overhangs::Zero, Overhangs::Uniform, Overhangs::Mixed] {
-        let mut runner = TestRunner::deterministic();
-        let strategy = convex_roof(15.0, mode);
-        let mut reported = vec![0usize; buckets.len()];
-        let mut polygons = vec![0usize; buckets.len()];
-        let (mut errors, mut conditioned, mut conditioned_bad) = (0, 0, 0);
-        let mut worst: Vec<(f64, f64, Project)> = Vec::new();
-        let mut done = 0;
-        while done < cases {
-            let Ok(tree) = strategy.new_tree(&mut runner) else {
-                continue;
-            };
-            done += 1;
-            let (p, eaves) = tree.current();
-            let roof = calc(&p);
-            if roof.geos.iter().any(|g| g.error.is_some()) {
-                errors += 1;
-                continue;
-            }
-            let want = reference_area(&p, &eaves);
-            let poly: f64 = roof
-                .faces()
-                .map(|f| plan_of(&f.polygon) / cos(f.pitch_deg))
-                .sum();
-            let rel = (roof.area - want).abs() / want;
-            let rel_poly = (poly - want).abs() / want;
-            reported[buckets.iter().position(|&b| rel <= b).unwrap()] += 1;
-            polygons[buckets.iter().position(|&b| rel_poly <= b).unwrap()] += 1;
-            if well_conditioned(&p.parts[0].edges, &eaves) {
-                conditioned += 1;
-                if rel > 1e-4 {
-                    conditioned_bad += 1;
-                }
-            }
-            worst.push((rel, rel_poly, p));
-        }
-        worst.sort_by(|a, b| b.0.total_cmp(&a.0));
-        eprintln!("\n== overhangs {mode:?}: {cases} convex roofs, {errors} with a DACAD error");
-        eprintln!("relative error   reported area   face polygons");
-        for i in 0..buckets.len() {
-            eprintln!(
-                "{:>14}   {:>13}   {:>13}",
-                label(i),
-                reported[i],
-                polygons[i]
-            );
-        }
-        eprintln!(
-            "well-conditioned: {conditioned}, of which {conditioned_bad} with area error > 1e-4"
-        );
-        for (k, (rel, rel_poly, p)) in worst.iter().take(5).enumerate() {
-            eprintln!(
-                "#{k}: reported {:.4} %, polygons {:.4} %\n{}",
-                rel * 100.0,
-                rel_poly * 100.0,
-                describe(p)
-            );
-        }
-        if let Some(d) = &dir {
-            std::fs::create_dir_all(d).unwrap();
-            for (k, (_, _, p)) in worst.iter().take(20).enumerate() {
-                std::fs::write(
-                    format!("{d}/census_{mode:?}_{k:02}.json"),
-                    p.to_json().unwrap(),
-                )
-                .unwrap();
             }
         }
     }

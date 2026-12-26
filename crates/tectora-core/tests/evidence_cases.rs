@@ -8,6 +8,9 @@
 //! kept as an unknown top-level key (`Project::extra`) and none of the
 //! rules below apply to it.
 
+#[path = "support/mod.rs"]
+mod support;
+
 use serde_json::{Value, json};
 use tectora_core::Project;
 use tectora_core::bundle;

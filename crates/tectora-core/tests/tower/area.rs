@@ -103,7 +103,7 @@ mod with_preset_tiers {
 
     /// M214: a job of many towers is drawn coarser, with the same figures.
     #[test]
-    fn r09_the_figures_do_not_depend_on_how_finely_the_job_is_drawn() {
+    pub(super) fn r09_the_figures_do_not_depend_on_how_finely_the_job_is_drawn() {
         let mut t = Tower::pyramid(Point2::new(15.0, 6.0), 2.0, 15.0, 1.0);
         t.shape = TowerShape::Circle;
         t.tiers = vec![tier(1.0, 3.0, 0.3), tier(2.0, 0.0, -0.2)];
@@ -148,7 +148,7 @@ mod with_material_tiers {
     use crate::support::tower::material_tier::tier;
 
     #[test]
-    fn p01_a_flat_topped_tower_has_its_top_in_every_total() {
+    pub(super) fn p01_a_flat_topped_tower_has_its_top_in_every_total() {
         // Square 4 -> 2 over 1 m beside the roofs: 12*sqrt2 + cap 4.
         let mut p = host();
         let mut t = Tower::pyramid(Point2::new(60.0, 6.0), 4.0, 5.0, 1.0);
@@ -162,7 +162,7 @@ mod with_material_tiers {
             "calc totals {}",
             roof(&with) - roof(&alone)
         );
-        let geos = tectora_core::openings::generate_project(&p);
+        let geos = tectora_core::calc::generate_project(&p);
         let q = tectora_core::quantities::roof_totals_of(&geos, &p);
         assert!(
             (q.roof_area - roof(&with)).abs() < 1e-6,
@@ -200,7 +200,7 @@ mod with_material_tiers {
     }
 
     #[test]
-    fn p17_a_ledge_is_an_annulus_and_a_cornice_leans_over_ninety_degrees() {
+    pub(super) fn p17_a_ledge_is_an_annulus_and_a_cornice_leans_over_ninety_degrees() {
         // Circle r 2 -> r 1 on a flat ledge (rise 0): pi (4 - 1); then a cone.
         let mut t = Tower::pyramid(Point2::new(0.0, 0.0), 4.0, 10.0, 1.0);
         t.shape = TowerShape::Circle;
@@ -225,7 +225,7 @@ mod with_material_tiers {
     }
 
     #[test]
-    fn p19_a_bell_follows_pappus() {
+    pub(super) fn p19_a_bell_follows_pappus() {
         // A concave quarter circle of radius 1 centred at (h, z) = (2, 0)...
         // profile from (1, 0) up to (2, 1) would widen; take the mirrored bell:
         // from (2, 0) to (1, 1), centre (2, 1), radius 1 (concave, toward the

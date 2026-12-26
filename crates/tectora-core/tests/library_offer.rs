@@ -3,11 +3,17 @@
 //! it, so the library never shows a figure the customer was not offered as
 //! if it were the offer's (review UX-008).
 
+mod support;
+
 use tectora_core::store::Store;
 use tectora_core::{examples, snapshot};
 
 fn temp_store(name: &str) -> Store {
-    let dir = std::env::temp_dir().join(format!("tectora-offer-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "tectora-offer-{name}-{}-{}",
+        std::process::id(),
+        support::run_name()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     // Figures are checked: waited for as long as a loaded runner needs,
     // not the app's half second (audit 2026-11-22 TEST-603).

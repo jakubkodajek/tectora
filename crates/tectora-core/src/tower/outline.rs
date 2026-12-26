@@ -91,6 +91,15 @@ impl Tower {
         pts.iter().map(|&p| self.place(p, k)).collect()
     }
 
+    /// The shaft's plan as it is drawn, which [`Tower::footprint`] gives the
+    /// core with fewer corners: empty for a tower without one.
+    pub(crate) fn drawn_plan(&self) -> Vec<Point2> {
+        let drawn = self.outline(FINE_ARC_STEP);
+        drawn.map_or_else(Vec::new, |o| {
+            o.points.iter().map(|&p| self.place(p, 1.0)).collect()
+        })
+    }
+
     /// [`Tower::footprint`] in the tower's own axes, before it is scaled
     /// to the shaft's area.
     fn shaft_outline(&self) -> Vec<Point2> {

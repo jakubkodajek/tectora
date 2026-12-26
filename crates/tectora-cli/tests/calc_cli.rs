@@ -110,15 +110,11 @@ fn a_refused_roof_gives_its_code_and_an_english_message() {
         assert!(!text.contains(german), "{german}: {r}");
     }
     let e = &r["parts"][0]["error"];
-    assert_eq!(e["kind"], "open_faces", "{r}");
-    assert!(
-        e["message"]
-            .as_str()
-            .unwrap()
-            .contains("faces do not close"),
-        "{r}"
-    );
-    assert_eq!(r["calc_error"]["kind"], "open_faces", "{r}");
+    assert_eq!(e["kind"], REFUSED, "{r}");
+    let message = e["message"].as_str().unwrap();
+    assert!(e["reason"].is_string(), "{r}");
+    assert!(message.len() > 20, "{r}");
+    assert_eq!(r["calc_error"]["kind"], REFUSED, "{r}");
     assert!(r.get("dacad_error").is_none(), "{r}");
 }
 
@@ -221,8 +217,11 @@ fn area_by_material_lists_every_material_by_number_in_english() {
     }
 }
 
-/// Every wall leaning outward: valid input, but the core closes no faces
-/// (`open_faces`), as in `a_refused_roof_gives_its_code_and_an_english_message`.
+/// The error kind of a building without a roof (DEP-006).
+const REFUSED: &str = "not_covered";
+
+/// Every wall leaning outward: valid input, but no core closes its roof
+/// ([`REFUSED`]), as in `a_refused_roof_gives_its_code_and_an_english_message`.
 fn refused(x0: f64) -> Value {
     let mut p = rect(x0, 12.0);
     for e in p["parts"][0]["edges"].as_array_mut().unwrap() {
@@ -244,7 +243,7 @@ fn a_building_the_core_gives_no_roof_makes_the_result_partial() {
     let (code, r) = calc_status(&job("core-one-bad", &p));
     assert_eq!(code, Some(2), "{r}");
     assert_eq!(r["partial"], true, "{r}");
-    assert_eq!(r["parts"][1]["error"]["kind"], "open_faces", "{r}");
+    assert_eq!(r["parts"][1]["error"]["kind"], REFUSED, "{r}");
     assert_eq!(
         r["quantities"]["roof_area"], alone["quantities"]["roof_area"],
         "{r}"
@@ -253,7 +252,7 @@ fn a_building_the_core_gives_no_roof_makes_the_result_partial() {
     let (code, r) = calc_status(&job("core-all-bad", &refused(0.0)));
     assert_eq!(code, Some(1), "{r}");
     assert_eq!(r["ok"], false, "{r}");
-    assert_eq!(r["calc_error"]["kind"], "open_faces", "{r}");
+    assert_eq!(r["calc_error"]["kind"], REFUSED, "{r}");
     assert!(r["error"].as_str().unwrap().contains("no building"), "{r}");
 }
 

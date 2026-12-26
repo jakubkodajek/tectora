@@ -10,7 +10,7 @@ use super::{CheckItem, CheckTarget, ObjectRef, Status};
 
 const GROUP: &str = "calc";
 
-/// The stable name of a serde enum value (`merged_walls`).
+/// The stable name of a serde enum value (`merged_planes`).
 fn code_of<T: serde::Serialize>(v: &T) -> String {
     serde_json::to_value(v)
         .ok()

@@ -2,8 +2,8 @@
 //! the 3 % cap a roof passes only when the extra cover is higher overhangs
 //! over lower roofs (two low wings: the house's front over their roofs).
 
+use tectora_core::calc::generate_project;
 use tectora_core::check::{Fit, sound};
-use tectora_core::openings::generate_project;
 use tectora_core::{Project, RoofPart};
 
 mod support;

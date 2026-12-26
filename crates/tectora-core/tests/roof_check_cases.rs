@@ -158,12 +158,13 @@ fn evidence(readings: Vec<Value>) -> Value {
 // ------------------------------------------------------------------ AC 1
 
 /// The 10 × 8 m hip whose front eave is two walls in line, the second
-/// with its own pitch (`check_cases.rs` `split_front`): the calculation
-/// joins them and warns `merged_walls` on walls 0 and 1.
+/// with its own pitch (`check_cases.rs` `split_front`): each keeps its
+/// plane (MODEL-008).
 fn merged_front() -> Project {
     let mut p = Project::new("split front");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges: vec![
             edge(0.0, 0.0, 40.0, 3.0, 0.5),
@@ -176,18 +177,39 @@ fn merged_front() -> Project {
     p
 }
 
+/// A calculated roof with one warning that names two walls, its code and
+/// the walls: a house whose two gables carry a pitch break.
+fn warned_about_two_walls() -> (Project, &'static str, Value) {
+    let mut p = gable_10x8();
+    let gables: Vec<usize> = (0..4)
+        .filter(|&i| p.parts[0].edges[i].pitch_deg > 89.0)
+        .collect();
+    for &i in &gables {
+        p.parts[0].edges[i].breaks = vec![tectora_core::model::PitchBreak {
+            height: 4.5,
+            pitch_deg: 60.0,
+        }];
+    }
+    (p, "break_on_gable", json!(gables))
+}
+
 #[test]
-fn ac1_merged_walls_are_a_calc_warning_naming_both_walls() {
-    let v = check(&merged_front());
+fn ac1_a_warning_of_two_walls_is_a_calc_warning_naming_both() {
+    let (p, code, walls) = warned_about_two_walls();
+    assert_eq!(walls.as_array().unwrap().len(), 2);
+    let v = check(&p);
     consistent(&v);
     let w = with_code(&v, "calc_warning");
-    let merged: Vec<&Value> = w.iter().filter(|i| i["detail"] == "merged_walls").collect();
+    let merged: Vec<&Value> = w.iter().filter(|i| i["detail"] == code).collect();
     assert_eq!(merged.len(), 1, "{v:#}");
     assert_eq!(merged[0]["group"], "calc");
     assert_eq!(merged[0]["status"], "warning");
     assert_eq!(merged[0]["target"]["part"], 0);
-    assert_eq!(merged[0]["target"]["walls"], json!([0, 1]));
+    assert_eq!(merged[0]["target"]["walls"], walls);
     assert_eq!(v["status"], "warning");
+    // The walls in line give no warning: nothing of theirs is lost.
+    let v = check(&merged_front());
+    assert!(with_code(&v, "calc_warning").is_empty(), "{v:#}");
 }
 
 #[test]
@@ -781,6 +803,7 @@ fn two_buildings() -> Project {
     let mut p = Project::new("two buildings");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges: vec![
             edge(0.0, 0.0, 40.0, 3.0, 0.5),
@@ -791,6 +814,7 @@ fn two_buildings() -> Project {
     });
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "B".into(),
         edges: vec![
             edge(20.0, 0.0, 45.0, 2.5, 0.0),
@@ -945,6 +969,7 @@ fn ac2_small_values_keep_their_floor() {
     );
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "B".into(),
         edges: vec![
             edge(10.0, 0.0, 40.0, 3.0, 0.0),
@@ -1566,27 +1591,29 @@ fn err002_calc_items_carry_the_whole_warning() {
     let mut faces = Project::new("faces");
     faces.manual_faces = vec![square(0.0), square(2.0)];
     warnings_embedded(&faces);
-    // A chimney a few millimetres longer than the ridge: the line `code`.
-    let mut ridge = rect(10.0, 8.0, [(40.0, 3.0, 0.0); 4]);
-    let pt = Point2::new;
-    ridge.chimneys.push(tectora_core::Chimney {
-        corners: vec![
-            pt(3.994, 3.0),
-            pt(6.006, 3.0),
-            pt(6.006, 5.0),
-            pt(3.994, 5.0),
-        ],
-        height: 0.0,
-    });
-    warnings_embedded(&ridge);
-    let v = check(&ridge);
-    let neg: Vec<Value> = with_code(&v, "calc_warning")
+    warnings_embedded(&warned_about_two_walls().0);
+    // The own core keeps a roof line outside a chimney (MODEL-019), so
+    // no line code goes below zero; it names a dormer and a height
+    // where a dormer rises above its building's roof (MODEL-020).
+    let mut p = gable_10x8();
+    let at = Point2::new(5.0, 1.0);
+    let mut d = tectora_core::edit::dormers::default_params(
+        tectora_core::edit::dormers::DormerKind::Shed,
+        at,
+        0.0,
+        5.0,
+    );
+    d.front_pitch_deg = 40.0;
+    p.dormers = vec![tectora_core::edit::dormers::build_dormer(&d)];
+    warnings_embedded(&p);
+    let v = check(&p);
+    let above: Vec<Value> = with_code(&v, "calc_warning")
         .into_iter()
-        .filter(|i| i["detail"] == "line_length_negative")
+        .filter(|i| i["detail"] == "dormer_above_roof")
         .collect();
-    assert_eq!(neg.len(), 1, "{v:#}");
-    assert_eq!(neg[0]["warning"]["code"], "F", "{}", neg[0]);
-    warnings_embedded(&merged_front());
+    assert_eq!(above.len(), 1, "{v:#}");
+    assert_eq!(above[0]["warning"]["dormer"], 0, "{}", above[0]);
+    assert!(f(&above[0]["warning"]["value"]) > 1.0, "{}", above[0]);
 }
 
 #[test]

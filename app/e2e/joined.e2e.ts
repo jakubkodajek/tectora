@@ -62,14 +62,18 @@ const labelBoxes = (page: Page) =>
 const frame3d = async (page: Page) => ((await page.locator(".host[data-frame]").getAttribute("data-frame")) ?? "").split(",").map(Number);
 
 test.describe("several buildings", () => {
-  test("a building drawn next to the first gets its roof at once and is named as joined", async ({ app, page }) => {
+  // Two starts: beside the gable wall (the drawn corner snaps to x = 12.5, so
+  // the second roof's 0.5 m overhang ends on that wall and only the overhangs
+  // overlap: nothing of either roof is taken away, MODEL-025), and on the gable
+  // wall itself.
+  for (const [where, x, joined] of [["its overhang over the first's", 12.3, false], ["on the first's wall", 12, true]] as const) test(`a building drawn next to the first (${where}) gets its roof at once and is ${joined ? "" : "not "}named as joined`, async ({ app, page }) => {
     const id = await createExample("gable", "Sedlo");
     await openEditor(app, "Sedlo");
     const roofLines = page.locator(".roofline");
     const before = await roofLines.count();
     await tool(page, "tool.draw").click();
     const draw = page.getByRole("toolbar", { name: cs("draw.title") });
-    await clickPlan(page, 12.3, 1);
+    await clickPlan(page, x, 1);
     const len = draw.getByLabel(cs("draw.length"));
     await len.fill("3");
     await len.press("ArrowRight");
@@ -84,9 +88,20 @@ test.describe("several buildings", () => {
     const results = page.locator(".results");
     // The template's untouched "Main" is shown as the localized "Budova 1" (UX-010).
     expect((await loadProject(id)).parts[0].name).toBe("Main");
-    await expect(results).toContainText(cs("res.joinedTo", { names: cs("editor.partN", { n: 1 }) }));
-    // The second roof's stretches under the main roof's overhang are dashed.
-    await expect(page.locator(".roofline.covered").first()).toBeAttached();
+    const joinedTo = cs("res.joinedTo", { names: cs("editor.partN", { n: 1 }) });
+    if (joined) {
+      await expect(results).toContainText(joinedTo);
+      // The second roof's stretches under the main roof's overhang are dashed.
+      await expect(page.locator(".roofline.covered").first()).toBeAttached();
+    } else {
+      // Each roof whole: eaves 13 x 9 and 4 x 7 m at 40 degrees.
+      const areas = results.locator("table").first();
+      await expect(areas).toContainText(`${cs("editor.partN", { n: 1 })} 152,73`);
+      await expect(areas).toContainText(`${cs("editor.partN", { n: 2 })} 36,55`);
+      await expect(results).not.toContainText(joinedTo);
+      const r = await bridge<any>("calc", { project: await loadProject(id) });
+      expect(r.parts.map((q: any) => q.geometry.joined_with ?? [])).toEqual([[], []]);
+    }
     // The results are the core's for the saved job.
     await areaMatchesCore(page, id);
   });

@@ -21,8 +21,9 @@ pub(super) fn roof_height_near(
         if f.polygon.len() < 3 || f.pitch_deg >= 89.9 {
             continue;
         }
+        crate::work::tick(f.polygon.len());
         let plan: Vec<Point2> = f.polygon.iter().map(|v| Point2::new(v[0], v[1])).collect();
-        if !point_in(&plan, probe) {
+        if !point_in(&plan, probe) && !on_outline(&plan, probe) {
             continue;
         }
         // The face's plane from Newell's normal.
@@ -44,6 +45,29 @@ pub(super) fn roof_height_near(
         }
     }
     best
+}
+
+/// How near a face's outline in plan a point is on it: float noise at
+/// building size. Two faces that meet on a ridge share it only to such
+/// noise (the own core's planes), so a point on the ridge may lie inside
+/// neither by [`point_in`] alone.
+const ON_OUTLINE: f64 = 1e-9;
+
+/// Whether `p` lies on a side of `poly` to [`ON_OUTLINE`].
+fn on_outline(poly: &[Point2], p: Point2) -> bool {
+    let n = poly.len();
+    (0..n).any(|i| {
+        let (a, b) = (poly[i], poly[(i + 1) % n]);
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let len2 = dx * dx + dy * dy;
+        let t = if len2 > 0.0 {
+            (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let (qx, qy) = (a.x + t * dx - p.x, a.y + t * dy - p.y);
+        qx * qx + qy * qy <= ON_OUTLINE * ON_OUTLINE
+    })
 }
 
 pub(super) fn point_in(poly: &[Point2], p: Point2) -> bool {

@@ -48,12 +48,94 @@ pub fn plan_quantities(project: &Project) -> PlanQuantities {
     q
 }
 
+/// The objects of one kind, by their index in the job: on the roof, off it
+/// or left out of the calculation, each in one of the three.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct KindCount {
+    pub total: usize,
+    pub on_roof: usize,
+    /// On no roof face (the core's `*_off_roof` warnings).
+    pub off_roof: Vec<usize>,
+    /// Not calculated: a problem of its own ([`Project::problems`],
+    /// `MODEL-019`), or a dormer that stops the calculation
+    /// (`dormer_not_calculated`).
+    pub left_out: Vec<usize>,
+}
+
+/// The objects of a job on and off its roof, by kind.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct ObjectCounts {
+    pub dormers: KindCount,
+    pub chimneys: KindCount,
+    pub windows: KindCount,
+    pub roof_openings: KindCount,
+}
+
+/// How many objects of `project` lie on its calculated roofs `geos`: the one
+/// count of the Results panel and of MCP's `calc`.
+pub fn object_counts(project: &Project, geos: &[crate::result::RoofGeometry]) -> ObjectCounts {
+    use crate::check::WarningKind as K;
+    use crate::model::ProblemItem as P;
+    use std::collections::BTreeSet;
+    let warned = || geos.iter().flat_map(|g| &g.warnings);
+    let problems = project.problems();
+    let count = |total: usize, item: P, off: BTreeSet<usize>, out: BTreeSet<usize>| {
+        let mut left_out = out;
+        left_out.extend(problems.iter().filter(|p| p.item == item).map(|p| p.index));
+        let off_roof: Vec<usize> = off.into_iter().filter(|&i| i < total).collect();
+        let left_out: Vec<usize> = (left_out.into_iter())
+            .filter(|i| *i < total && !off_roof.contains(i))
+            .collect();
+        KindCount {
+            total,
+            on_roof: total - off_roof.len() - left_out.len(),
+            off_roof,
+            left_out,
+        }
+    };
+    let items = |kind: K| (warned().filter(move |w| w.kind == kind)).filter_map(|w| w.item);
+    let dormers = |kind: K| (warned().filter(move |w| w.kind == kind)).filter_map(|w| w.dormer);
+    ObjectCounts {
+        dormers: count(
+            project.dormers.len(),
+            P::Dormer,
+            dormers(K::DormerOffRoof).collect(),
+            dormers(K::DormerNotCalculated).collect(),
+        ),
+        chimneys: count(
+            project.chimneys.len(),
+            P::Chimney,
+            items(K::ChimneyOffRoof).collect(),
+            BTreeSet::new(),
+        ),
+        windows: count(
+            project.windows.len(),
+            P::Window,
+            items(K::WindowOffRoof).collect(),
+            BTreeSet::new(),
+        ),
+        roof_openings: count(
+            project.roof_openings.len(),
+            P::Opening,
+            items(K::OpeningOffRoof).collect(),
+            BTreeSet::new(),
+        ),
+    }
+}
+
 /// The quantities of one part's roof as the totals count them: line
 /// lengths net of the negative lines DACAD books where a chimney or
-/// opening edge lies on a roof line ([`RoofGeometry::minus_lines`]).
+/// opening edge lies on a roof line ([`RoofGeometry::minus_lines`]), and
+/// settled as every total is (`GEO-009`).
 ///
 /// [`RoofGeometry::minus_lines`]: crate::result::RoofGeometry::minus_lines
 pub fn part_quantities(geo: &crate::result::RoofGeometry) -> crate::result::RoofQuantities {
+    net_quantities(geo).settled()
+}
+
+/// [`part_quantities`] as calculated, to add up: a total is settled once, at
+/// the end.
+fn net_quantities(geo: &crate::result::RoofGeometry) -> crate::result::RoofQuantities {
     let mut q = geo.quantities();
     subtract_minus_lines(&mut q, &geo.minus_lines);
     q
@@ -65,19 +147,29 @@ pub fn roof_totals(project: &Project) -> crate::result::RoofQuantities {
 }
 
 /// [`roof_totals`] of roofs already calculated
-/// (`openings::generate_project(project)`), so a caller that needs the
+/// (`calc::generate_project(project)`), so a caller that needs the
 /// roofs too calculates them once.
 pub fn roof_totals_of(
     geos: &[crate::result::RoofGeometry],
     project: &Project,
 ) -> crate::result::RoofQuantities {
+    totals_with(geos, project, &crate::tower::quantities(project))
+}
+
+/// [`roof_totals_of`] with the quantities `towers` of the job's towers
+/// already calculated.
+pub(crate) fn totals_with(
+    geos: &[crate::result::RoofGeometry],
+    project: &Project,
+    towers: &crate::result::RoofQuantities,
+) -> crate::result::RoofQuantities {
     let mut total = crate::result::RoofQuantities::default();
     for geo in geos {
-        total.add(&part_quantities(geo));
+        total.add(&net_quantities(geo));
     }
     total.add(&manual_quantities(project));
-    total.add(&crate::tower::quantities(project));
-    total
+    total.add(towers);
+    total.settled()
 }
 
 /// Roof area per pitch, m², pitches rounded to 0.01° and sorted. Offers
@@ -227,6 +319,28 @@ pub fn subtract_minus_lines(q: &mut crate::result::RoofQuantities, minus: &[(Str
     }
 }
 
+/// The noise of a calculation in a length, as a part of it: two ways to one
+/// figure end up to this far from each other, and none is measured as well.
+const FIGURE_NOISE: f64 = 1e-9;
+
+/// How far past half a centimetre a length on it is put, as a part of it: two
+/// roundings of floating point, so that dividing it into metres and
+/// multiplying it back into centimetres does not bring it under the half.
+const PAST_HALF: f64 = 4.0 * f64::EPSILON;
+
+/// A length as it is rounded for display (`GEO-009`). One that lies on half a
+/// centimetre but for [`FIGURE_NOISE`] is put on it, on the far side from zero,
+/// so that it is rounded away from zero whichever way it was calculated and
+/// however many decimals it is shown with first. Any other stays as it is.
+pub(crate) fn settled(length: f64) -> f64 {
+    let cm = length.abs() * 100.0;
+    let half = cm.floor() + 0.5;
+    if (cm - half).abs() > cm * FIGURE_NOISE {
+        return length;
+    }
+    (half * (1.0 + PAST_HALF) / 100.0).copysign(length)
+}
+
 /// Line lengths keyed by DACAD's line codes (see `LineKind::dacad_code`),
 /// rounded to centimetres.
 pub fn dacad_line_totals(project: &Project) -> std::collections::BTreeMap<String, f64> {
@@ -256,7 +370,7 @@ pub fn dacad_line_totals_of(
     for v in totals.values_mut() {
         // `+ 0.0` turns a total rounded to -0.0 into 0.0 (audit r23
         // MATH-2202: printed as "-0.0" though nothing is negative).
-        *v = (*v * 100.0).round() / 100.0 + 0.0;
+        *v = (settled(*v) * 100.0).round() / 100.0 + 0.0;
     }
     totals
 }
@@ -320,9 +434,10 @@ pub fn lines_by_material_in(
     geos: &[crate::result::RoofGeometry],
     project: &Project,
 ) -> Vec<(u8, std::collections::BTreeMap<String, f64>)> {
+    let cut = crate::lineinfo::cut_outlines(project);
     let counted: Vec<Vec<f64>> = geos
         .iter()
-        .map(|g| crate::lineinfo::counted_lengths(project, g))
+        .map(|g| crate::lineinfo::counted_lengths(project, &cut, g))
         .collect();
     lines_by_material_with(
         geos,
@@ -388,7 +503,7 @@ fn lines_by_material_with(
     by.into_iter()
         .map(|(m, mut lines)| {
             for v in lines.values_mut() {
-                *v = (*v * 100.0).round() / 100.0;
+                *v = (settled(*v) * 100.0).round() / 100.0;
             }
             (m, lines)
         })
@@ -575,7 +690,7 @@ pub fn norm_totals_of(geos: &[crate::result::RoofGeometry], norm: Norm) -> NormT
         }
     }
     for v in lines.values_mut() {
-        *v = (*v * 100.0).round() / 100.0;
+        *v = (settled(*v) * 100.0).round() / 100.0;
     }
     NormTotals {
         norm,
