@@ -10,7 +10,7 @@ Guidance for automated and human reviewers of Tectora changes. Read by the
 
 ## What to flag, in priority order
 
-1. **Roof results.** Any result that breaks a `CORE`, `GEO` or `DEP` rule;
+1. **Roof results.** Any result that breaks a `MODEL`, `CORE`, `GEO` or `DEP` rule;
    any change in a roof, area, line length or line code that no rule,
    DACAD fixture or measured case backs; any edit of a fixture's expected
    output; any change of the price-sheet list without a rule (`GEO-009`).
@@ -46,7 +46,7 @@ Guidance for automated and human reviewers of Tectora changes. Read by the
 
 | | means |
 | --- | --- |
-| S1 | roof result breaks a `CORE`, `GEO` or `DEP` rule, data loss, crash or hang, a job cannot open, a security hole an untrusted file or MCP input can reach. Blocks merge. |
+| S1 | roof result breaks a `MODEL`, `CORE`, `GEO` or `DEP` rule, data loss, crash or hang, a job cannot open, a security hole an untrusted file or MCP input can reach. Blocks merge. |
 | S2 | a feature broken with no workaround, MCP cannot do what the UI does, a user can easily do the wrong thing without noticing. Fix before merge. |
 | S3 | broken with a workaround, wrong or missing translation, layout broken at a supported size, confusing flow. Can follow up. |
 | S4 | cosmetic, naming, small inconsistency. Report at most three. |

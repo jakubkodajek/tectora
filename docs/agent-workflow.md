@@ -2,7 +2,7 @@
 
 How the AI agents in this repository divide work, hand it off and check each
 other. Adopted from `jakubkodajek/dev_template` and fitted to Tectora: roof
-logic is proven against DACAD, MCP parity is a rule, and the reviewers of
+logic is proven against `docs/spec/`, MCP parity is a rule, and the reviewers of
 `tectora-review` do the review step.
 
 ## Principles
@@ -13,8 +13,10 @@ logic is proven against DACAD, MCP parity is a rule, and the reviewers of
    practices, https://code.claude.com/docs/en/best-practices).
 2. **Test first, by a different agent.** `tectora-test-engineer` writes
    failing tests; `tectora-implementer` may not edit them.
-3. **DACAD is the oracle.** Roof logic is right when it equals DACAD's
-   output on a fixture, not when it looks right (`AGENTS.md`, ADR-0003).
+3. **The spec is the oracle.** Roof logic is right when it follows the
+   `MODEL` rules, on figures derived by hand, and every difference from
+   DACAD's captured output is listed with its reason (`MODEL-016`), not when
+   it looks right (`AGENTS.md`, ADR-0013, ADR-0015).
 4. **Find, verify, rank.** Reviewers report in parallel; independent
    verifiers try to refute every serious finding before anyone fixes it (the
    structure of Anthropic's `code-review` plugin,
@@ -34,7 +36,7 @@ logic is proven against DACAD, MCP parity is a rule, and the reviewers of
 
 | agent | writes to | model | purpose |
 | --- | --- | --- | --- |
-| `tectora-planner` | `target/work/`, `docs/adr/` | fable | layers touched, DACAD evidence, acceptance criteria, test plan, risks, size |
+| `tectora-planner` | `target/work/`, `docs/adr/` | fable | layers touched, spec rules and evidence, acceptance criteria, test plan, risks, size |
 | `tectora-test-engineer` | tests and fixtures | opus | failing tests first; regression tests for confirmed bugs |
 | `tectora-implementer` | `crates/`, `app/` | opus | make the tests pass across core, MCP, Tauri, ui_bridge, UI, i18n |
 | `tectora-code-reviewer` | `target/review/`, `target/work/` | opus | one diff against `REVIEW.md`, all layers, one pass |
@@ -81,7 +83,8 @@ large one (format change, new roof rule, new flow) runs every step.
 
 Other entry points: `tectora-review` (audit without building),
 `tectora-bug-hunt` (break one area), `tectora-test` (test a change end to
-end), `tectora-dacad-parity` (roof logic against DACAD), `tectora-handoff`
+end), `tectora-dacad-parity` (a roof feature from DACAD's
+behaviour, compared with its captures), `tectora-handoff`
 (end a session).
 
 ## Guardrails
