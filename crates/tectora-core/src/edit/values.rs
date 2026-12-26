@@ -73,7 +73,7 @@ pub fn bad_value(states: &[&Project], after: &Project) -> Option<BadValue> {
     let refs = states;
     let states: Vec<State> = states.iter().map(|p| State::new(p)).collect();
     let after = State::new(after);
-    (new_problem(&refs, after.p))
+    (new_problem(refs, after.p))
         .or_else(|| bad_dormer(&states, &after))
         .or_else(|| bad_box(&states, &after, ItemKind::Chimney))
         .or_else(|| bad_box(&states, &after, ItemKind::RoofOpening))

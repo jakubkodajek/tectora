@@ -502,7 +502,7 @@ pub(crate) fn faults(p: &DormerParams, host: Option<HostSlope>, turn: Option<f64
     use crate::model::{MAX_DORMER_OVERHANG, MAX_DORMER_TURN_DEG, MIN_DORMER_WIDTH, MIN_PITCH_DEG};
     let mut out = Vec::new();
     let mut add = |code, by: f64, why| out.push(Fault { code, by, why });
-    let ok = |v: f64| v.is_finite() && v >= MIN_PITCH_DEG && v < 90.0;
+    let ok = |v: f64| (MIN_PITCH_DEG..90.0).contains(&v);
     let used: &[(&str, f64)] = match p.kind {
         DormerKind::Shed => &[("front_pitch_deg", p.front_pitch_deg)],
         DormerKind::Trapezoid => &[
