@@ -299,6 +299,22 @@ MCP. Exceptions are listed, with their reason, in `docs/ui-mcp-parity.json`.
 - Oracle: `crates/tectora-core/tests/edit_parity.rs::every_operation_has_cases`
 - Oracle: `crates/tectora-core/tests/edit_parity.rs::edit_cases_match_the_core`
 
+### PAR-002 Every MCP write carries a non-empty summary
+
+- Status: enforced
+- Kind: invariant
+- Source: owner decision 2026-11-08
+- Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::every_write_tool_requires_a_summary`
+- Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::an_empty_or_blank_summary_is_refused_by_every_write_tool`
+
+### PAR-003 The browser preview answers every Tauri command
+
+- Status: enforced
+- Kind: invariant
+- Source: `AGENTS.md` (browser preview)
+- Oracle: `crates/tectora-core/tests/app_commands.rs::the_bridge_answers_every_tauri_command_with_the_same_arguments`
+- Oracle: `crates/tectora-core/tests/app_commands.rs::the_ui_calls_only_commands_the_app_has`
+
 ### PAR-004 A write over MCP says what `calc` would say about the roof
 
 The answer of every write that changes the design (and of a revert and an
@@ -325,22 +341,6 @@ refuses a dimension that is not above zero and two ends on one point,
 - Source: Fable decision 2026-12-26 (JOB-10, JOB-14)
 - Oracle: `crates/tectora-core/tests/job_figures.rs::a_reading_no_drawing_can_have_is_refused`
 - Oracle: `crates/tectora-mcp/src/tests/drawings.rs::nonsense_measures_and_outlines_are_refused`
-
-### PAR-002 Every MCP write carries a non-empty summary
-
-- Status: enforced
-- Kind: invariant
-- Source: owner decision 2026-11-08
-- Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::every_write_tool_requires_a_summary`
-- Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::an_empty_or_blank_summary_is_refused_by_every_write_tool`
-
-### PAR-003 The browser preview answers every Tauri command
-
-- Status: enforced
-- Kind: invariant
-- Source: `AGENTS.md` (browser preview)
-- Oracle: `crates/tectora-core/tests/app_commands.rs::the_bridge_answers_every_tauri_command_with_the_same_arguments`
-- Oracle: `crates/tectora-core/tests/app_commands.rs::the_ui_calls_only_commands_the_app_has`
 
 ## PROD: product rules
 
