@@ -506,6 +506,7 @@ pub const MAX_COORD: f64 = 1e6;
 /// "Voreinstellungen": "Dachneigungen unter 2 Grad oder über 178 Grad sind
 /// nicht zugelassen").
 pub const MIN_PITCH_DEG: f64 = 2.0;
+/// The most the core calculates: over 90 a wall leans outward (`MODEL-023`).
 pub const MAX_PITCH_DEG: f64 = 178.0;
 
 /// Heights closer than this count as the same height for the pitch-break

@@ -9,11 +9,11 @@
   import { onDestroy } from "svelte";
   import { api } from "./api";
   import { num } from "./format";
-  import { t } from "./i18n.svelte";
+  import { numberLocale, t } from "./i18n.svelte";
   import { latest } from "./latest";
   import { notifyError } from "./notify.svelte";
   import { tabIds, tablist } from "./tabs";
-  import { numeric } from "./numeric.svelte";
+  import { formatNumber, numeric } from "./numeric.svelte";
   import { emptyProject } from "./types";
   import type { BuildUpEave, CalcTarget, EdgeDef, HelperContext, HelperPreview, HelperRequest, ParallelField, Project, RoofPart } from "./types";
 
@@ -179,6 +179,7 @@
       (tool === "hip" && hipLen !== null && raf1 !== null && raf2 !== null),
   );
 
+  const num3 = (v: number | null) => formatNumber(v, numberLocale());
   const fmt = (k: string, v: unknown) =>
     k === "start"
       ? `X ${num((v as { x: number }).x)} · Y ${num((v as { y: number }).y)}`
@@ -307,7 +308,9 @@
     </div>
   {/if}
 
-  {#if (patches && patches.size) || (touched && !pending)}
+  {#if tool === "triangle" && res?.refused && res.triangle}
+    <p class="err" role="alert" data-testid="calc-refused">{t("calc.rafterDisagrees", { fits: num3(res.triangle.rafter), given: num3(triRafter) })}</p>
+  {:else if (patches && patches.size) || (touched && !pending)}
   <div class="result">
     {#if patches && patches.size}
       {#each [...patches] as [k, patch]}

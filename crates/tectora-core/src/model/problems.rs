@@ -415,16 +415,48 @@ pub fn outline_crosses(corners: &[Point2]) -> bool {
     })
 }
 
+/// The walls of a footprint being drawn that cross an earlier one
+/// (`walls_cross`) or run back over it (`walls_overlap`), by the index of
+/// their first corner. `points` are the corners so far, the pointer's last;
+/// the last wall is the one that closing now would add, from the last corner
+/// to the first. While the drawing is still on one line that wall lies on the
+/// others, which is no fault of it yet. The same tests as [`crossing_walls`]
+/// and [`overlapping_walls`], but the later wall of a pair is named: the one
+/// being drawn.
+pub fn draft_faults(points: &[Point2]) -> Vec<(usize, &'static str)> {
+    let n = points.len();
+    if n < 3 || !points.iter().all(|&p| finite_point(p)) {
+        return Vec::new();
+    }
+    let wall = |i: usize| (points[i], points[(i + 1) % n]);
+    let long = |(a, b): (Point2, Point2)| a.distance(b) >= MIN_WALL_LENGTH;
+    let mut out = Vec::new();
+    for j in 1..n {
+        let closing = j == n - 1;
+        if !long(wall(j)) {
+            continue;
+        }
+        let earlier = |test: fn((Point2, Point2), (Point2, Point2)) -> bool| {
+            (0..j).any(|i| long(wall(i)) && test(wall(i), wall(j)))
+        };
+        if earlier(walls_cross) {
+            out.push((j, "walls_cross"));
+        } else if (!closing || n > 3) && earlier(walls_overlap) {
+            out.push((j, "walls_overlap"));
+        }
+    }
+    out
+}
+
 /// How far the ends of two walls lie on either side of each other's line at
 /// the least for the walls to cross, m: a corner drawn nearer to a wall lies
 /// on it (`MODEL-002`).
 pub(crate) const CROSSING_EPS: f64 = 1e-3;
 
-pub(super) fn loop_crossings(pts: &[Point2]) -> Vec<usize> {
-    let n = pts.len();
-    let seg = |i: usize| (pts[i], pts[(i + 1) % n]);
-    // Side of `c` relative to the line a-b; a corner lying on a wall within
-    // `CROSSING_EPS` does not count as crossing.
+/// Whether walls `a`-`b` and `c`-`d` cross properly: the ends of each lie on
+/// either side of the other. An end lying on the other wall within
+/// [`CROSSING_EPS`], a shared corner too, is no crossing.
+fn walls_cross((a, b): (Point2, Point2), (c, d): (Point2, Point2)) -> bool {
     let side = |a: Point2, b: Point2, c: Point2| {
         let len = a.distance(b);
         let cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
@@ -436,23 +468,38 @@ pub(super) fn loop_crossings(pts: &[Point2]) -> Vec<usize> {
             -1
         }
     };
-    let mut out = Vec::new();
-    for i in 0..n {
-        let (a, b) = seg(i);
-        let crosses = (i + 2..n).any(|j| {
-            if (j + 1) % n == i {
-                return false; // neighbours share a corner
-            }
-            let (c, d) = seg(j);
-            let (s1, s2) = (side(a, b, c), side(a, b, d));
-            let (s3, s4) = (side(c, d, a), side(c, d, b));
-            s1 * s2 < 0 && s3 * s4 < 0
-        });
-        if crosses {
-            out.push(i);
-        }
+    let (s1, s2) = (side(a, b, c), side(a, b, d));
+    let (s3, s4) = (side(c, d, a), side(c, d, b));
+    s1 * s2 < 0 && s3 * s4 < 0
+}
+
+/// Whether walls `a`-`b` and `c`-`d` lie on each other along more than 1 mm.
+fn walls_overlap((a, b): (Point2, Point2), (c, d): (Point2, Point2)) -> bool {
+    const TOL: f64 = 1e-3;
+    let len = a.distance(b);
+    let (ux, uy) = ((b.x - a.x) / len, (b.y - a.y) / len);
+    // Distance of a point from the line a-b and its position along it.
+    let off = |p: Point2| ((p.x - a.x) * uy - (p.y - a.y) * ux).abs();
+    let along = |p: Point2| (p.x - a.x) * ux + (p.y - a.y) * uy;
+    if off(c) > TOL || off(d) > TOL {
+        return false;
     }
-    out
+    let (lo, hi) = {
+        let (s, t) = (along(c), along(d));
+        (s.min(t), s.max(t))
+    };
+    lo.max(0.0) + TOL < hi.min(len)
+}
+
+pub(super) fn loop_crossings(pts: &[Point2]) -> Vec<usize> {
+    let n = pts.len();
+    let seg = |i: usize| (pts[i], pts[(i + 1) % n]);
+    (0..n)
+        .filter(|&i| {
+            // Neighbours share a corner.
+            (i + 2..n).any(|j| (j + 1) % n != i && walls_cross(seg(i), seg(j)))
+        })
+        .collect()
 }
 
 /// A direction marker shorter than this is a point to the core
@@ -497,24 +544,11 @@ pub fn overlapping_walls(part: &RoofPart) -> Vec<usize> {
     if walls.len() < 3 {
         return Vec::new();
     }
-    const TOL: f64 = 1e-3;
     let mut out = Vec::new();
     for (k, &(j, c, d)) in walls.iter().enumerate().skip(1) {
-        let on_top = walls[..k].iter().any(|&(_, a, b)| {
-            let len = a.distance(b);
-            let (ux, uy) = ((b.x - a.x) / len, (b.y - a.y) / len);
-            // Distance of a point from the line a-b and its position along it.
-            let off = |p: Point2| ((p.x - a.x) * uy - (p.y - a.y) * ux).abs();
-            let along = |p: Point2| (p.x - a.x) * ux + (p.y - a.y) * uy;
-            if off(c) > TOL || off(d) > TOL {
-                return false;
-            }
-            let (lo, hi) = {
-                let (s, t) = (along(c), along(d));
-                (s.min(t), s.max(t))
-            };
-            lo.max(0.0) + TOL < hi.min(len)
-        });
+        let on_top = walls[..k]
+            .iter()
+            .any(|&(_, a, b)| walls_overlap((a, b), (c, d)));
         if on_top {
             out.push(j);
         }

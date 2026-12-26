@@ -14,6 +14,7 @@
   import { notifyError } from "./notify.svelte";
   import type { BarEdit } from "./jobedits";
   import { formatNumber, numeric } from "./numeric.svelte";
+  import { OBJECT_SIDE, OBJECT_SIZE_MAX } from "./limits";
   import PlaceFields, { type PlaceKey } from "./PlaceFields.svelte";
   import PlaceSketch from "./PlaceSketch.svelte";
   import { pageStep, stepIndex } from "./itemstep";
@@ -127,10 +128,11 @@
       });
   };
 
-  /** The chimney's top typed: stored on the chimney it was typed for. */
-  function setTop(v: number) {
+  /** The chimney's top typed: stored on the chimney it was typed for; resolves to the reason when refused. */
+  async function setTop(v: number): Promise<string | undefined> {
     if (!sel || !chimney) return;
-    onchimney({ ...$state.snapshot(chimney), height: v }, { kind: sel.kind, index: sel.index } as NonNullable<OpeningSel>);
+    const r = await onchimney({ ...$state.snapshot(chimney), height: v }, { kind: sel.kind, index: sel.index } as NonNullable<OpeningSel>);
+    return typeof r === "string" ? r : r === false ? t("num.refused") : undefined;
   }
 
   function step(d: number) {
@@ -173,10 +175,10 @@
   const del = $derived(t(sel?.kind === "chimney" ? "opening.deleteChimney" : sel?.kind === "window" ? "opening.deleteWindow" : "opening.deleteHole"));
 </script>
 
-{#snippet field(label: string, value: number, unit: string, set: (v: number) => unknown, opts: { min?: number; title?: string; testid?: string } = {})}
+{#snippet field(label: string, value: number, unit: string, set: (v: number) => unknown, opts: { min?: number; max?: number; title?: string; testid?: string } = {})}
   <label title={opts.title}>
     <span>{label}</span>
-    <div class="unit"><input type="text" data-testid={opts.testid} use:numeric={{ key: itemKey, value, step: 0.05, min: opts.min, onchange: set }} /><em>{unit}</em></div>
+    <div class="unit"><input type="text" data-testid={opts.testid} use:numeric={{ key: itemKey, value, step: 0.05, min: opts.min, max: opts.max ?? (opts.min !== undefined ? OBJECT_SIZE_MAX : undefined), accepted: acceptedStamp, onchange: set }} /><em>{unit}</em></div>
   </label>
 {/snippet}
 
@@ -213,15 +215,15 @@
     <div class="fields">
       {#if chimney}
         {#if box}
-          {@render field(t("opening.width"), box.width, "m", (v) => setBox({ width: v }), { min: 0.05 })}
-          {@render field(t("opening.depth"), box.depth, "m", (v) => setBox({ depth: v }), { min: 0.05 })}
+          {@render field(t("opening.width"), box.width, "m", (v) => setBox({ width: v }), { min: OBJECT_SIDE.min })}
+          {@render field(t("opening.depth"), box.depth, "m", (v) => setBox({ depth: v }), { min: OBJECT_SIDE.min })}
         {/if}
         {#if sel?.kind === "chimney"}
           {@render field(t("opening.top"), chimney.height, "m", setTop, { title: t("opening.topHint") })}
         {/if}
       {:else if win}
-        {@render field(t("opening.width"), win.width, "m", (v) => sel && onwindow({ width: v }, sel.index), { min: 0.05 })}
-        {@render field(t("opening.height"), win.height, "m", (v) => sel && onwindow({ height: v }, sel.index), { min: 0.05, title: t("opening.windowHint") })}
+        {@render field(t("opening.width"), win.width, "m", (v) => sel && onwindow({ width: v }, sel.index), { min: OBJECT_SIDE.min })}
+        {@render field(t("opening.height"), win.height, "m", (v) => sel && onwindow({ height: v }, sel.index), { min: OBJECT_SIDE.min, title: t("opening.windowHint") })}
       {/if}
     </div>
     {#if chimney}
@@ -246,6 +248,8 @@
         {@render factsOfPlace()}
         <p class="obj-hint">{t("place.how")}</p>
       {/if}
+    {:else if project.flat_roof}
+      <p class="obj-note info" role="status" data-testid="object-flat-roof">{t("place.flatRoof")}</p>
     {:else}
       <p class="obj-note" role="status" data-testid="object-off-roof">{t("place.offRoof")}</p>
     {/if}

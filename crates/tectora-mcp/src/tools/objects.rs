@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use tectora_core::edit::dormers;
 use tectora_core::edit::dormers::{DormerKind, DormerParams, SectionTarget};
 use tectora_core::edit::openings::{OpeningBox, opening_box, reshape_opening};
-use tectora_core::edit::probe::{host_height_at, roof_height_at, snap_to_roof};
+use tectora_core::edit::probe::{check_rect, host_height_at, line_end_at};
 use tectora_core::edit::round::MAX_ROUND_SEGMENTS;
 use tectora_core::edit::transform::{
     ItemKind, ItemRef, MAX_COPIES, PlanMap, follow_roof, item_centre, transform_items_on,
@@ -18,11 +18,16 @@ use tectora_core::{Chimney, Project, RoofWindow};
 use crate::Server;
 use crate::args::{arg, arg_f64, arg_str, opt, parse_points, point, req};
 use crate::present::round;
-use crate::server::{ROOF_TOO_LONG, ToolResult, refuse_new_problems};
+use crate::server::{ROOF_TOO_LONG, ToolResult};
 use crate::tools::{id_prop, schema, summary_prop};
 
-/// Snap radius to the calculated roof's points, m (as the editor).
-pub(crate) const ROOF_SNAP: f64 = 0.25;
+/// The top of a chimney given without one (`edit::facts::default_top`), in
+/// centimetres; off the roof 1 m above the user's default eave.
+fn default_top(geos: &[tectora_core::roof::RoofGeometry], corners: &[Point2]) -> f64 {
+    let top = tectora_core::edit::facts::default_top(geos, corners)
+        .unwrap_or_else(|| Settings::load().roof_defaults.eave_height + 1.0);
+    round(top, 2)
+}
 
 /// A dormer as the parameters of the dormer dialog, with its side section
 /// on `host` (the roof without dormers, [`dormers::host_roof`]).
@@ -84,18 +89,9 @@ pub(crate) fn describe_section(
     // How far the dormer's top rises above the roof it stands on (the
     // dormer dialog's "m above the roof" note and the calc warning
     // `dormer_above_roof`, here per dormer).
-    let (sin, cos) = p.angle.sin_cos();
-    let inside = Point2::new(
-        p.start.x + cos * p.width / 2.0 - sin * 0.01,
-        p.start.y + sin * p.width / 2.0 + cos * 0.01,
-    );
-    let above = s
-        .top_height
-        .zip(tectora_core::edit::probe::building_top_at(host, inside))
-        .and_then(|(t, b)| {
-            let a = t - b;
-            (a.is_finite() && a > tectora_core::check::DORMER_ABOVE_TOL).then(|| round(a, 3))
-        });
+    let above = dormers::above_building(host, p)
+        .filter(|a| *a > tectora_core::check::DORMER_ABOVE_TOL)
+        .map(|a| round(a, 3));
     json!({
         "above_roof": above,
         "roof_height": round(h.height, 3),
@@ -115,19 +111,19 @@ pub(crate) fn dormer_props() -> Value {
     json!({
         "kind": { "type": "string", "enum": ["gable", "pointed", "hip", "half_hip", "shed", "trapezoid", "round"], "description": "Dormer type: gable (Satteldach), pointed (Spitzgaube), hip (Walm), half_hip (Krüppelwalm), shed (Schleppgaube), trapezoid, round (Rundgaube)." },
         "start": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "Plan point [x, y] of the front's left corner seen from outside, on the roof." },
-        "width": { "type": "number", "description": "Front width, m (default 2)." },
-        "angle_deg": { "type": "number", "description": "Direction of the front wall, degrees; the dormer roof rises to its left. Default: along the nearest eave wall." },
-        "eave_height": { "type": "number", "description": "Dormer eave height above ground, m. Default: roof height at `start` + 1 m; a `pointed` dormer's eave lies on the roof (front wall height 0, as the editor places it). Instead give one of wall_height, depth or ridge_length." },
+        "width": { "type": "number", "description": "Front width, m, at least 0.1 (default 2)." },
+        "angle_deg": { "type": "number", "description": "Direction of the front wall, degrees; the dormer roof rises to its left. Default: along the nearest eave wall. A front turned more than 45 degrees off the fall line of the roof under it is refused (`dormer_direction`)." },
+        "eave_height": { "type": "number", "description": "Dormer eave height above ground, m. Default: the roof's height under the middle of the front + 1 m; a `pointed` dormer's eave lies on the roof (front wall height 0, as the editor places it). Instead give one of wall_height, depth or ridge_length." },
         "wall_height": { "type": "number", "description": "Front wall height above the roof at the middle of the front, m (as the dormer dialog); sets eave_height." },
         "depth": { "type": "number", "description": "Horizontal distance from the front to where the dormer's ridge (shed: its roof) runs into the roof, m; sets eave_height." },
         "ridge_length": { "type": "number", "description": "Ridge length from its front end to the roof, m (not for shed); sets eave_height." },
         "pitch_deg": { "type": "number", "description": "Pitch of the cheek planes (gable, pointed, hip, half_hip, trapezoid), default 45." },
         "front_pitch_deg": { "type": "number", "description": "Pitch of the front plane (shed, trapezoid), default 15." },
-        "overhang": { "type": "number", "description": "Overhang of the front and the cheeks together, m (default 0); front_overhang and side_overhang set them apart." },
+        "overhang": { "type": "number", "description": "Overhang of the front and the cheeks together, m, 0 to 3 (default 0); front_overhang and side_overhang set them apart." },
         "front_overhang": { "type": "number", "description": "Overhang of the front only, m (the dialog's front overhang)." },
         "side_overhang": { "type": "number", "description": "Overhang of the cheeks only, m; the dormer roof is width + 2 × side_overhang wide." },
         "back_width": { "type": "number", "description": "trapezoid: width of the shed roof where it meets the roof, m, between 0 and width + 2 × side_overhang; sets pitch_deg (the cheek pitch), so do not give both." },
-        "half_hip_height": { "type": "number", "description": "half_hip: height of the clipped part above the dormer eave, default 0.6." },
+        "half_hip_height": { "type": "number", "description": "half_hip: height of the clipped part above the dormer eave, m, below the dormer's ridge; default 0.6, less on a narrow or flat dormer." },
         "half_hip_pitch_deg": { "type": "number", "description": "half_hip: its pitch, default 60." },
         "segments": { "type": "integer", "description": "round: polygon segments per side; 0 = automatic. Too many for the width (the flattest segment under 2°) is refused with `dormer_segments`." },
         "material": { "type": "integer", "minimum": 1, "description": "Roof material number, default 1." }
@@ -208,7 +204,7 @@ pub(crate) fn manual_line(
         let c: Vec<f64> = req(v, key)?;
         match c.as_slice() {
             [x, y, z] => Ok([*x, *y, *z]),
-            [x, y] => Ok(snap_to_roof(geos, Point2::new(*x, *y), ROOF_SNAP)),
+            [x, y] => Ok(line_end_at(geos, Point2::new(*x, *y))),
             _ => Err(format!("`{key}` must be [x, y] or [x, y, z]")),
         }
     };
@@ -461,7 +457,7 @@ pub(crate) fn set_manual_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "set_manual",
-        "description": "Replace the lines and/or faces drawn by hand on the calculated roof (omit a list to keep it). A line end given as [x, y] snaps to the nearest roof point within 0.25 m, else lies at height 0; [x, y, z] is taken as it is. A line of a counted code adds to that code's totals; M (dimension) and X do not. A face is a plan polygon with its pitch (default 30°) and adds its sloped area; give its corners in order around the face: an outline that crosses itself (a bow tie), touches itself at a corner or folds back along an edge is refused. A line whose ends lie on one point is refused (the editor cannot draw one), unless the job already holds it as it is. A line counting over 200 m (typed `length`, else drawn) gets the input notice `unusual_line_length` in calc and get_project. calc also tells a line that lies on another counted one (`doubled_line` with `line`) and lines and faces that cannot be true as given (`line_not_level`, `line_below_ground`, `line_typed_length`, `unusual_face_size`, `unusual_face_pitch`).",
+        "description": "Replace the lines and/or faces drawn by hand on the calculated roof (omit a list to keep it). A line end given as [x, y] snaps to the nearest roof point within 0.25 m, else lies on the calculated roof under it (the height `roof_at` gives), and at height 0 only beside every roof; [x, y, z] is taken as it is. A line of a counted code adds to that code's totals; M (dimension) and X do not. A face is a plan polygon with its pitch (default 30°) and adds its sloped area; give its corners in order around the face: an outline that crosses itself (a bow tie), touches itself at a corner or folds back along an edge is refused. A line whose ends lie on one point is refused (the editor cannot draw one), unless the job already holds it as it is. A line counting over 200 m (typed `length`, else drawn) gets the input notice `unusual_line_length` in calc and get_project. calc also tells a line that lies on another counted one (`doubled_line` with `line`) and lines and faces that cannot be true as given (`line_not_level`, `line_below_ground`, `line_typed_length`, `unusual_face_size`, `unusual_face_pitch`).",
         "inputSchema": schema(json!({
             "id": id,
             "lines": { "type": "array", "items": { "type": "object", "properties": {
@@ -528,12 +524,16 @@ impl Server {
                                 )
                             })
                         };
+                        let (width, depth) = (field("width")?, field("depth")?);
+                        let rotation = arg_f64(c, "rotation_deg")?.unwrap_or(0.0);
+                        check_rect(width, depth, rotation)
+                            .map_err(|m| format!("chimney index {i}: {m}"))?;
                         return Ok(tectora_core::edit::probe::chimney_from_rect(
                             field("x")?,
                             field("y")?,
-                            field("width")?,
-                            field("depth")?,
-                            arg_f64(c, "rotation_deg")?.unwrap_or(0.0),
+                            width,
+                            depth,
+                            rotation,
                             height,
                         ));
                     }
@@ -547,9 +547,7 @@ impl Server {
                     let Some(c) = p.chimneys.get_mut(i) else {
                         continue;
                     };
-                    let base = tectora_core::edit::probe::chimney_default_base(&geos, &c.corners)
-                        .unwrap_or(Settings::load().roof_defaults.eave_height);
-                    c.height = round(base + 1.0, 2);
+                    c.height = default_top(&geos, &c.corners);
                     defaulted.push(json!({ "index": i, "height": c.height }));
                 }
             }
@@ -573,7 +571,7 @@ impl Server {
         let flat = |list: &[Chimney], what: &str| {
             list.iter().position(|c| c.corners.len() >= 3 && !c.has_area() && !c.crosses()).map(|i| {
                 format!(
-                    "{what} index {i} has no plan area: give it its real width and depth (at least 1 cm each), or leave it out and tell the user its size is unknown"
+                    "{what} index {i} has no plan area: give it its real width and depth (at least 5 cm each), or leave it out and tell the user its size is unknown"
                 )
             })
         };
@@ -581,7 +579,7 @@ impl Server {
             return Err(e);
         }
         // A window of size 0 would block later edits (HUNTC-005).
-        refuse_new_problems(&before, &p)?;
+        tectora_core::edit::buildable::check_new_problems(&before, &p)?;
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
         if !defaulted.is_empty() {
             out["chimney_heights_defaulted"] = json!(defaulted);
@@ -621,16 +619,14 @@ impl Server {
             "chimney" => {
                 let w = arg_f64(args, "width")?.unwrap_or(0.6);
                 let d = arg_f64(args, "depth")?.unwrap_or(0.6);
+                check_rect(w, d, rotation)?;
                 let mut c = tectora_core::edit::probe::chimney_from_rect(x, y, w, d, rotation, 0.0);
                 c.height = match arg_f64(args, "height")? {
                     Some(h) => h,
                     None => {
                         // 1 m above the roof at the chimney's middle.
                         let geos = self.roof_of(&p).ok_or(ROOF_TOO_LONG)?;
-                        let base =
-                            tectora_core::edit::probe::chimney_default_base(&geos, &c.corners)
-                                .unwrap_or(Settings::load().roof_defaults.eave_height);
-                        round(base + 1.0, 2)
+                        default_top(&geos, &c.corners)
                     }
                 };
                 p.chimneys.push(c);
@@ -642,6 +638,7 @@ impl Server {
                 }
                 let w = arg_f64(args, "width")?.unwrap_or(1.0);
                 let d = arg_f64(args, "depth")?.unwrap_or(1.0);
+                check_rect(w, d, rotation)?;
                 p.roof_openings
                     .push(tectora_core::edit::probe::chimney_from_rect(
                         x, y, w, d, rotation, 0.0,
@@ -675,10 +672,10 @@ impl Server {
             .is_some_and(|c| !c.has_area());
         if flat {
             return Err(
-                "the object has no plan area: give it a width and depth of at least 1 cm".into(),
+                "the object has no plan area: give it a width and depth of at least 5 cm".into(),
             );
         }
-        refuse_new_problems(&before, &p)?;
+        tectora_core::edit::buildable::check_new_problems(&before, &p)?;
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
         out["added"] = json!({ "kind": kind, "index": index });
         Ok(out)
@@ -725,7 +722,7 @@ impl Server {
             return Err("the object already is at these distances".into());
         }
         p = q;
-        refuse_new_problems(&before, &p)?;
+        tectora_core::edit::buildable::check_new_problems(&before, &p)?;
         let r = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
         let mut out = json!({ "saved": r, "placement": pl });
         if !carried.is_empty() {
@@ -759,7 +756,7 @@ impl Server {
             arg_f64(args, "eave_height")?.unwrap_or(preset.eave_height),
             arg_f64(args, "overhang")?.unwrap_or(preset.overhang),
         )?;
-        refuse_new_problems(&before, &p)?;
+        tectora_core::edit::buildable::check_new_problems(&before, &p)?;
         self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)
     }
 
@@ -972,12 +969,21 @@ impl Server {
                     .windows
                     .get_mut(index)
                     .ok_or_else(|| format!("window {index} does not exist"))?;
+                let was = w.clone();
                 w.x = num("x")?.unwrap_or(w.x);
                 w.y = num("y")?.unwrap_or(w.y);
                 w.width = num("width")?.unwrap_or(w.width);
                 w.height = num("height")?.unwrap_or(w.height);
-                if !(w.width >= 0.01 && w.height >= 0.01 && w.width <= 100.0 && w.height <= 100.0) {
-                    return Err("width and height must be between 0.01 and 100 m".into());
+                // One an older job holds smaller stays editable otherwise.
+                let (min, max) = (
+                    tectora_core::edit::MIN_WINDOW_SIDE,
+                    tectora_core::edit::MAX_WINDOW_SIDE,
+                );
+                let ok = |now: f64, was: f64| (min..=max).contains(&now) || now == was;
+                if !(ok(w.width, was.width) && ok(w.height, was.height)) {
+                    return Err(format!(
+                        "width and height must be between {min} and {max} m"
+                    ));
                 }
                 let out = json!({ "x": w.x, "y": w.y, "width": w.width, "height": w.height });
                 self.check_windows_bounded(&p)?;
@@ -1314,6 +1320,11 @@ impl Server {
                 );
             }
         }
+        // A narrow or flat dormer's half-hip starts below its ridge, not at
+        // a default its caller never gave; one given is checked as given.
+        let was = p.dormers.get(index).map(dormers::parse_dormer);
+        let made_half_hip = params.kind == DormerKind::HalfHip
+            && was.as_ref().is_none_or(|w| w.kind != DormerKind::HalfHip);
         // The arguments are checked: now the roof, within the bound of a
         // write (HUNT-1802). The roof without the dormers: a dormer already
         // standing at this start is no roof to place on (MATH-004 r1).
@@ -1331,22 +1342,22 @@ impl Server {
             t => t,
         };
         if params.eave_height.is_nan() {
-            // The roof height just inside the front, as the editor places it.
-            let (start, angle) = (params.start, params.angle);
-            let inside = Point2::new(start.x - angle.sin() * 0.01, start.y + angle.cos() * 0.01);
-            let host = roof_height_at(&host_roof, inside).unwrap_or(3.0);
-            params.eave_height = round(host + 1.0, 2);
+            params.eave_height = dormers::default_eave(&host_roof, &params);
+        }
+        if made_half_hip && args.get("half_hip_height").is_none_or(Value::is_null) {
+            dormers::fit_half_hip(&mut params);
         }
         if target.is_some() || back_width.is_some() {
             let host = dormers::host_slope_in(&host_roof, &params)
                 .ok_or("the dormer's front is not on the roof, so wall_height, depth, ridge_length and back_width cannot be used; give eave_height and pitch_deg")?;
             params = dormers::solve(&params, host, target, back_width)?;
         }
-        // The pitch and eave rules of the editor's dormer bar (MATH-001,
-        // MATH-003): a dormer flatter than 2° or below the roof is left out
-        // or takes the building's roof with it.
-        let host = dormers::host_slope_in(&host_roof, &params);
-        dormers::check_params(&params, host).map_err(|(code, why)| format!("{code}: {why}"))?;
+        // The rules of the editor's dormer bar (MATH-001, MATH-003,
+        // INP-007): a dormer flatter than 2° or below the roof is left out
+        // or takes the building's roof with it. One that broke a rule already
+        // may be edited as long as it does not break it further.
+        dormers::check_edit(&host_roof, was.as_ref(), &params)
+            .map_err(|(code, why)| format!("{code}: {why}"))?;
         let mut d = dormers::build_dormer(&params);
         if let Some(old) = p.dormers.get(index) {
             d.host_wall = old.host_wall;

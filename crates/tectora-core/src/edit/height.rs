@@ -103,8 +103,8 @@ fn walls(project: &Project, part: usize) -> Result<&RoofPart, String> {
 /// or its overhang's eave under the ground), with the tower's index and
 /// code, so the app's command and MCP answer alike (audit r3 ARCH-002), and
 /// when a dormer's eave, a chimney's top or a line would go under the
-/// ground: moved back up it would else stand elsewhere (`INP-007`). A line
-/// drawn in plan alone (both ends at 0 m) has no height and stays there.
+/// ground: moved back up it would else stand elsewhere (`INP-007`). The end of
+/// a line at height 0 lies on no roof (`GEO-012`) and stays there.
 fn move_objects(project: &mut Project, part: usize, d: f64) -> Result<bool, String> {
     if d == 0.0 {
         return Ok(false);
@@ -151,14 +151,16 @@ fn move_objects(project: &mut Project, part: usize, d: f64) -> Result<bool, Stri
         }
     }
     for (k, l) in project.manual_lines.iter_mut().enumerate() {
-        let in_plan = l.a[2] == 0.0 && l.b[2] == 0.0;
         let mid = Point2::new((l.a[0] + l.b[0]) / 2.0, (l.a[1] + l.b[1]) / 2.0);
-        if !in_plan && on(mid) {
-            for q in [&mut l.a, &mut l.b] {
+        if !on(mid) {
+            continue;
+        }
+        for q in [&mut l.a, &mut l.b] {
+            if q[2] != 0.0 {
                 q[2] = round_to(q[2] + d, 3);
+                above("line", k, q[2])?;
+                changed = true;
             }
-            above("line", k, l.a[2].min(l.b[2]))?;
-            changed = true;
         }
     }
     Ok(changed)

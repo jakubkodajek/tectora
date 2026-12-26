@@ -1,7 +1,9 @@
 // Turns errors from the Rust commands (and anything else that throws) into
 // a translated message for the user plus the original text for "Details".
 
+import { badValueFromDetail, badValueReason, badValueText } from "./badvalues";
 import { KNOWN_ERRORS } from "./bugreport";
+import { parseWallRefusal, wallRuleText } from "./wallrules";
 import { numberLocale, t } from "./i18n.svelte";
 import { num } from "./format";
 import { isDefaultPartName } from "./partname";
@@ -135,6 +137,7 @@ const KNOWN = new Set([
   "too_many",
   "too_complex",
   "not_calculated",
+  "cut_exceeds_face",
   "no_building",
   "figures_too_large",
   "settings_unreadable",
@@ -146,7 +149,7 @@ const KNOWN = new Set([
 ]);
 
 /** Codes of the settings commands, with their messages under `settings.err.<code>`. */
-const SETTINGS_CODES = new Set(["not_absolute", "not_a_folder", "not_writable", "invalid_value", "io", "settings_unreadable"]);
+const SETTINGS_CODES = new Set(["not_absolute", "not_a_folder", "not_writable", "folder_not_allowed", "invalid_value", "io", "settings_unreadable"]);
 
 /** The core's detail says a file is not UTF-8 text (store/fsio.rs `read_text`), not that it is damaged. */
 export function notUtf8(detail: string | null | undefined): boolean {
@@ -181,6 +184,12 @@ export function describeError(e: unknown, action?: Action): Described {
   if (named && (named.over || named.by_tower || named.kind === "dormer")) {
     return { code: err.code, title, message: offRoofReason(named), detail: err.detail };
   }
+  // An object with a value no roof has (`edit::values`), also on a revert.
+  const bad = badValueFromDetail(err.detail);
+  if (bad) return { code: err.code, title, message: badValueReason(bad), detail: err.detail };
+  // An outline or value that cannot be a roof (core `edit::buildable`): which building and why.
+  const build = err.code === "not_buildable" ? parseWallRefusal(err.detail ?? "") : null;
+  if (build) return { code: err.code, title, message: `${wallRuleText(build, null)}.`, detail: err.detail };
   // A tower or a flat roof's dormer no roof has (core `edit::special`): which and why.
   const special = err.code === "not_buildable" ? specialReason(err.detail ?? "") : null;
   if (special) return { code: err.code, title, message: special, detail: err.detail };
@@ -531,17 +540,19 @@ export function describeRefusal(e: unknown, action: RefusedAction, project?: Pic
 
 /**
  * A dormer the core refused to store (`check_dormer`: `dormer_below_roof`,
- * `dormer_pitch`, `dormer_segments`, `dormer_in_tower`), as the dormer field's reason in the user's language;
+ * `dormer_pitch`, `dormer_direction`, `dormer_in_tower`, …), as the dormer field's reason in the user's language;
  * null for any other error (MATH-001, MATH-003).
  */
 export function dormerRefusal(e: unknown): string | null {
   const code = toAppError(e).code;
-  if (code === "dormer_below_roof") return t("dormer.err.eave_below_roof");
-  if (code === "dormer_pitch") return t("dormer.err.bad_pitch");
-  if (code === "dormer_segments") return t("dormer.err.segments");
+  const bad = badValueText(code);
+  if (bad) return bad;
   // Into a tower's shaft (r22 UX-2102, refused by Jakub's decision 2026-11-30).
   if (code === "dormer_in_tower") return t("err.dormer_in_tower");
   const detail = toAppError(e).detail;
+  // Another object the edit gives a value no roof has (`INP-007`): named.
+  const other = badValueFromDetail(detail);
+  if (other) return badValueReason(other);
   // On a chimney, window or opening of the roof (`INP-005`): which one.
   const two = code === "objects_overlap" ? offRoofFromDetail(detail) : null;
   if (two?.over && [two.kind, two.over.kind].includes("dormer")) return takenBy(two.kind === "dormer" ? two.over : two);

@@ -7,6 +7,7 @@ use tectora_core::{Project, bundle};
 
 use crate::Server;
 use crate::args::arg_str;
+use crate::present::{roof_notes_into, status_name};
 use crate::server::ToolResult;
 use crate::tools::{id_prop, schema, summary_prop};
 
@@ -68,7 +69,7 @@ pub(crate) fn export_job_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "export_job",
-        "description": "Write a job to a .tectorajob file (project, attached files, history and a plan preview in one ZIP) in the `exports` folder of the job library. The file is named after the job (or `name`); an existing file is never replaced. Returns the path to give the user. When the job's stored result is Tectora's recalculation of an offer's, a `note` names the recalculated figures the bundle carries and the offer's own that stay in this library (restore_offer_result first to send those); tell the user.",
+        "description": "Write a job to a .tectorajob file (project, attached files, history and a plan preview in one ZIP) in the `exports` folder of the job library. The file is named after the job (or `name`); an existing file is never replaced. Returns the path to give the user, the job's `status` and `roof_state` (as calc's), and a `note` when the job is unfinished (no building, a roof not calculated). When the job's stored result is Tectora's recalculation of an offer's, a `note` names the recalculated figures the bundle carries and the offer's own that stay in this library (restore_offer_result first to send those); tell the user.",
         "inputSchema": schema(json!({
             "id": id,
             "name": { "type": "string", "description": "File name without folder, e.g. \"Novak-strecha\", at most 100 bytes (about 50 to 100 characters with accents: č, ž, ü take two bytes); default: the job's id (cut at a `-` to 100 characters)." },
@@ -80,7 +81,7 @@ pub(crate) fn export_job_tool() -> Value {
 pub(crate) fn import_job_tool() -> Value {
     json!({
         "name": "import_job",
-        "description": "Add a job from a .tectorajob file, or a .tectora project file from outside the library, as a new design. Returns its `id` and `name`. A bundle whose job (same name and number) is already in the library overwrites nothing: it is added as \"… (2)\" with `copy_of` (that job's id) and a `note`; tell the user.",
+        "description": "Add a job from a .tectorajob file, or a .tectora project file from outside the library, as a new design. Returns its `id` and `name`. A bundle whose job (same name and number) is already in the library overwrites nothing: it is added as \"… (2)\" with `copy_of` (that job's id) and a `note`; tell the user. `roof_trouble`, `warnings` and `input_notices` say what calc would about its roof.",
         "inputSchema": schema(json!({ "path": { "type": "string", "description": "Absolute path of the file. A file outside the jobs folder and the drawings inbox is refused until the user allows it in the app." }, "summary": summary_prop() }), &["path", "summary"]),
     })
 }
@@ -165,12 +166,33 @@ impl Server {
             format!("Exported to {}: {summary}", path.display()),
             Some(&id),
         );
-        let mut out = json!({ "id": id, "path": path.display().to_string(), "manifest": m });
+        let mut out = json!({
+            "id": id, "path": path.display().to_string(), "manifest": m,
+            "status": status_name(&project),
+        });
+        // An unfinished job may be handed over, but not without a word.
+        let mut notes = Vec::new();
+        let geos = self.roof_of(&project);
+        out["roof_state"] = match &geos {
+            Some(geos) => {
+                let failed = tectora_core::quantities::parts_without_roof(geos, &project);
+                if let Err(why) = tectora_core::export::ready::check(geos, &project) {
+                    notes.push(format!(
+                        "The job was handed over unfinished: {why}. Tell the user."
+                    ));
+                }
+                json!(tectora_core::quantities::RoofCoverage::of(&project, failed))
+            }
+            None => Value::Null,
+        };
         // The bundle carries no offer figures (owner decision
         // 2026-11-23): the AI must hear what stays behind, as the
         // app's user does (audit 2026-11-23 ERR-1104).
         if let Some(r) = recalculated {
-            out["note"] = json!(export_recalculated_note(&project, &r));
+            notes.push(export_recalculated_note(&project, &r));
+        }
+        if !notes.is_empty() {
+            out["note"] = json!(notes.join(" "));
         }
         Ok(out)
     }
@@ -191,6 +213,15 @@ impl Server {
             id,
         );
         let mut out = json!({ "id": id, "name": imported.name });
+        // What calc would say about the roof that came in.
+        if let Some(p) = self
+            .store
+            .load(id)
+            .ok()
+            .filter(|p| p.check_limits().is_ok())
+        {
+            roof_notes_into(&mut out, self.roof_of(&p).as_deref(), &p);
+        }
         // The same job imported again: a copy beside it, nothing
         // overwritten (owner decision 3 of audit r24, UX-2306).
         if let Some(of) = &imported.copy_of {

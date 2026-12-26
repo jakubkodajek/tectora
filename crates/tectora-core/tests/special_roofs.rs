@@ -551,6 +551,7 @@ fn a_hand_drawn_line_that_cannot_be_true_is_a_notice() {
     assert_eq!(told(at(3.0, 4.0, "F")), [(K::LineNotLevel, 1.0)]);
     assert_eq!(told(at(3.0, 4.0, "G")), []);
     assert_eq!(told(at(3.0, 3.1, "F")), []);
+    assert_eq!(told(at(3.0, 3.5, "F")), []);
     assert_eq!(told(at(-50.0, -50.0, "T")), [(K::LineBelowGround, -50.0)]);
     let typed = |length| ManualLine {
         length: Some(length),
@@ -639,4 +640,61 @@ fn an_object_partly_off_the_roof_is_told_with_the_plan_beside_it() {
         q.chimneys.push(block(4.0, -0.5, 1.0, 1.0, 9.0));
         assert_eq!(kinds(&q), []);
     }
+}
+
+/// GEO-012: a line drawn by plan points lies on the roof. A ridge clicked
+/// 20 cm beside the ridge is no slope, one clicked from eave to ridge is, and
+/// a line along the ridge is told once, as doubled.
+#[test]
+fn a_line_laid_on_the_roof_is_told_as_it_lies() {
+    use tectora_core::edit::probe::line_end_at;
+    let p = house();
+    let geos = tectora_core::calc::generate_project(&p);
+    let told = |a: (f64, f64), b: (f64, f64)| {
+        let at = |q: (f64, f64)| line_end_at(&geos, Point2::new(q.0, q.1));
+        let mut q = p.clone();
+        q.manual_lines = vec![line(at(a), at(b), "F")];
+        warned(&q)
+            .into_iter()
+            .map(|(_, w)| w.kind)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(told((4.0, 4.0), (5.0, 3.8)), []);
+    assert_eq!(told((4.0, 0.5), (4.0, 3.9)), [K::LineNotLevel]);
+    assert_eq!(told((4.0, 4.0), (7.5, 4.0)), [K::DoubledLine]);
+    // An end beside every roof lies at height 0.
+    assert_eq!(told((9.0, 4.0), (12.0, 4.0)), [K::LineNotLevel]);
+}
+
+/// GEO-012 and SPEC-11: an end beside every roof lies at height 0 and stays
+/// there, whatever the height of the building.
+#[test]
+fn the_end_of_a_line_beside_the_roof_does_not_move_with_the_building() {
+    let mut p = house();
+    p.manual_lines = vec![line([8.0, 4.0, 5.0], [11.0, 4.0, 0.0], "K")];
+    assert!(set_part_height(&mut p, 0, 2.0).unwrap());
+    assert_eq!(p.manual_lines[0].a[2], 4.0);
+    assert_eq!(p.manual_lines[0].b[2], 0.0);
+}
+
+/// SEQ-05 beside JOB-02: one fact about a window is told once.
+#[test]
+fn a_window_over_a_covered_house_is_told_once() {
+    let mut p = Project::new("Covered");
+    p.parts.push(building(0.0, 0.0, 16.0, 12.0, 10.0, 0.5));
+    p.parts.push(building(5.0, 2.0, 4.0, 3.0, 3.0, 0.0));
+    p.windows.push(RoofWindow {
+        x: 6.0,
+        y: 3.0,
+        width: 0.78,
+        height: 1.18,
+    });
+    let geos = tectora_core::calc::generate_project(&p);
+    let told: Vec<&str> = (tectora_core::notices::input_notices(&p, &geos).iter())
+        .filter(|n| n.object.is_some())
+        .map(|n| n.kind)
+        .collect();
+    assert_eq!(told, ["object_on_taller_building"]);
+    let about = |w: &RoofWarning| w.item.is_some() || !w.objects.is_empty();
+    assert!(!geos.iter().flat_map(|g| &g.warnings).any(about));
 }

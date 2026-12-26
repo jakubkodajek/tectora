@@ -45,7 +45,8 @@ export interface NumericOptions {
   /**
    * Called with a parsed, in-range value that differs from `value`.
    * Return `false` to reject it: the field shows the stored value again.
-   * Return a string to reject it with that reason (shown as the tooltip).
+   * Return a string to reject it with that reason (shown as the tooltip);
+   * of several lines the first is the note beside the field.
    * A Promise of either (a value the core checks) does the same once it
    * settles, unless the user typed again meanwhile (review ERR-003).
    */
@@ -258,10 +259,11 @@ function refusedOutOfSight(why: string, place: string) {
   // An edit whose item the user's own step removed ends quietly
   // (jobedits.ts `removed`, UX-402, HUNT-2501): nothing to raise.
   if (why === t("editor.actionRemoved")) return;
-  if (toasts.some((x) => x.title === why || x.message === why)) return;
+  const lines = why.split("\n");
+  if (toasts.some((x) => lines.includes(x.title) || (x.message !== undefined && lines.includes(x.message)))) return;
   const key = place ? `num-refused:${place}` : undefined;
   if (key) dismissKey(key);
-  notify({ kind: "warning", title: t("num.notStored"), message: place ? `${place}: ${why}` : why, key });
+  notify({ kind: "warning", title: t("num.notStored"), message: place ? `${place}: ${lines[lines.length - 1]}` : lines[lines.length - 1], key });
 }
 
 /** The event [`commitField`] sends a `use:numeric` field. */
@@ -276,6 +278,17 @@ const COMMIT_ASKED = "numeric-commit";
  */
 export function commitField(input: HTMLInputElement) {
   input.dispatchEvent(new CustomEvent(COMMIT_ASKED));
+}
+
+/** Fields of a dialog with an OK button that stand empty, or hold only a sign. */
+let blanks = $state(0);
+
+/**
+ * Whether a number the open dialog needs is missing: its OK is off then, so
+ * an emptied field never means the value it had before (UI-05, PROD-006).
+ */
+export function dialogFieldEmpty(): boolean {
+  return blanks > 0;
 }
 
 export function numeric(input: HTMLInputElement, initial: NumericOptions) {
@@ -300,6 +313,16 @@ export function numeric(input: HTMLInputElement, initial: NumericOptions) {
   let stays = false;
   /** What the field showed when a later refusal marked it (`release`). */
   let stayShown = "";
+
+  /** The field is one of `blanks`. */
+  let blank = false;
+  function setBlank(b: boolean) {
+    if (b === blank) return;
+    blank = b;
+    untrack(() => (blanks += b ? 1 : -1));
+  }
+  /** A field its dialog's OK needs a number in (`data-ok`, Modal.svelte); one with `onclear` may be empty. */
+  const required = () => !opts.onclear && typeof input.closest === "function" && input.closest("[data-ok]") !== null;
 
   input.type = "text";
   input.inputMode = "decimal";
@@ -429,7 +452,7 @@ export function numeric(input: HTMLInputElement, initial: NumericOptions) {
     setInvalid(why, stay);
     refusedAt = performance.now();
     refusedPlace = fieldPlace(input);
-    if (notes()) note.show(why);
+    if (notes()) note.show(why.split("\n")[0]);
     opts.onrefuse?.(why);
     if (!stay) clearTimer = setTimeout(() => !dirty && setInvalid(null), MARK_MS);
   }
@@ -473,6 +496,14 @@ export function numeric(input: HTMLInputElement, initial: NumericOptions) {
   /** Stores the typed text if it changed; restores the stored value if it is not a number we take. */
   function commit() {
     if (!dirty) return;
+    // An emptied field of a dialog stays empty and the dialog waits for a
+    // number; the value it had does not come back (UI-05).
+    if (input.value.trim() === "" && required()) {
+      setInvalid(t("num.nan"));
+      setBlank(true);
+      return;
+    }
+    setBlank(false);
     setDirty(false);
     if (opts.onclear && input.value.trim() === "") {
       liveSent = null;
@@ -516,6 +547,7 @@ export function numeric(input: HTMLInputElement, initial: NumericOptions) {
     const { min, max } = fieldBounds(opts.min, opts.max);
     const v = stepValue(base, dir, opts.step ?? 1, min, max);
     opts.ontyping?.();
+    setBlank(false);
     setDirty(false);
     setInvalid(null);
     // A burst of steps keeps the value it started from.
@@ -529,7 +561,15 @@ export function numeric(input: HTMLInputElement, initial: NumericOptions) {
     } else input.value = fmt(opts.value);
   }
 
-  function onInput() {
+  function onInput(e?: Event) {
+    const undone = (e as InputEvent | undefined)?.inputType?.startsWith("history") ?? false;
+    if (undone && !dirty) {
+      // The browser's undo reaches for text of before the value was stored,
+      // and joins it with the tidied text (" 7 " over 3 came back as "73",
+      // which leaving the field stored; UI-01): the stored value stands.
+      input.value = fmt(opts.value);
+      return;
+    }
     opts.ontyping?.();
     if (!dirty) {
       // The value to put back if this typing ends refused or with Escape.
@@ -538,10 +578,20 @@ export function numeric(input: HTMLInputElement, initial: NumericOptions) {
     }
     setDirty(true);
     const text = input.value.trim();
+    if (undone && !opts.live && text === fmt(opts.value)) {
+      // All typing undone: the field shows what is stored, and the next
+      // Ctrl+Z is the editor's (keys.ts `editorTakesUndo`).
+      setDirty(false);
+      setInvalid(null);
+      setBlank(false);
+      return;
+    }
     // A lone "-" or "," is a number being typed, not an error yet.
     const partial = /^[-+\u2212]?[.,]?$/.test(text);
     const v = accept(parseNumber(text));
-    setInvalid(v === null && !partial ? reason(text) : null);
+    const missing = v === null && partial && required();
+    setBlank(missing);
+    setInvalid(v === null && (!partial || (missing && text === "")) ? reason(text) : null);
     if (opts.live && v !== null) {
       // Live fields store as they go but keep the text as typed ("2," stays).
       if ((liveSent ?? opts.value) !== v) {
@@ -569,6 +619,7 @@ export function numeric(input: HTMLInputElement, initial: NumericOptions) {
       commit();
       input.select();
     } else if (e.key === "Escape" && dirty) {
+      setBlank(false);
       setDirty(false);
       setInvalid(null);
       // A live field stored as the user typed: Escape puts back the value
@@ -664,6 +715,7 @@ export function numeric(input: HTMLInputElement, initial: NumericOptions) {
   }
 
   function syncDisabled() {
+    if (input.disabled) setBlank(false);
     spin?.querySelectorAll("button").forEach((b) => (b.disabled = input.disabled));
   }
 
@@ -672,9 +724,9 @@ export function numeric(input: HTMLInputElement, initial: NumericOptions) {
     if (dirty) {
       const emptied = !opts.onclear && input.value.trim() === "";
       commit();
-      if (emptied) refuse(t("num.nan"));
+      if (emptied && !blank) refuse(t("num.nan"));
     } else if (invalid) {
-      if (notes()) note.show(input.title);
+      if (notes()) note.show(input.title.split("\n")[0]);
       opts.onrefuse?.(input.title);
     }
   }
@@ -706,7 +758,14 @@ export function numeric(input: HTMLInputElement, initial: NumericOptions) {
     update(next: NumericOptions) {
       const switched = next.key !== opts.key;
       const acceptedElsewhere = !switched && next.accepted !== undefined && next.accepted !== opts.accepted;
+      const given = blank && (switched || fmt(next.value) !== fmt(opts.value));
       opts = next;
+      if (given) {
+        // The dialog itself put another value into the emptied field.
+        setBlank(false);
+        setDirty(false);
+        setInvalid(null);
+      }
       if (switched) {
         // A refusal just marked on the item left behind is no longer in
         // sight: said as a notice (UI-406).
@@ -728,6 +787,7 @@ export function numeric(input: HTMLInputElement, initial: NumericOptions) {
     },
     destroy() {
       gone = true;
+      setBlank(false);
       // A refusal just marked goes with the field: said as a notice when
       // the field showed it itself (UI-401).
       if (invalid && !dirty && notes() && performance.now() - refusedAt < MARK_MS) refusedOutOfSight(input.title, refusedPlace);

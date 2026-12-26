@@ -16,6 +16,7 @@ use crate::geom::Point2;
 use crate::model::{EdgeDef, GABLE_PITCH_DEG, HalfHip, PitchBreak, Project};
 
 pub mod arcs;
+pub mod buildable;
 pub mod calc;
 pub mod carry;
 pub mod corners;
@@ -34,6 +35,7 @@ pub mod round;
 pub mod special;
 pub mod towers;
 pub mod transform;
+pub mod values;
 pub mod wallrules;
 
 /// New values for some fields of one wall; `None` keeps the field.
@@ -328,10 +330,10 @@ pub fn check_windows(project: &Project) -> Result<(), OversizeWindow> {
 }
 
 /// Smallest and largest side of a roof window, m (`width` and `height`).
-pub const MIN_WINDOW_SIDE: f64 = 0.01;
+pub const MIN_WINDOW_SIDE: f64 = crate::model::MIN_OBJECT_SIDE;
 pub const MAX_WINDOW_SIDE: f64 = 100.0;
 
-/// Refuses a roof window that has no usable size: not finite, under 1 cm or
+/// Refuses a roof window that has no usable size: not finite, under 5 cm or
 /// over 100 m on a side (HUNTC-003: 179 m passed `check_values`).
 pub fn check_window_sizes(project: &Project) -> Result<(), String> {
     let side = MIN_WINDOW_SIDE..=MAX_WINDOW_SIDE;
@@ -385,20 +387,22 @@ pub fn check_windows_write(before: Option<&Project>, after: &Project) -> Result<
 
 /// Every object rule of a write: [`check_windows_write`], then
 /// [`onroof::check_objects_write`] (nothing put off the roof or on
-/// another object).
+/// another object) and [`values::check_values_from`] (no dormer, chimney or
+/// opening of a size, height or direction no roof has).
 pub fn check_object_write(before: Option<&Project>, after: &Project) -> Result<(), String> {
     check_object_from(before, before.as_slice(), after)
 }
 
-/// [`check_object_write`] with the overlaps judged against `states`: the job
-/// before the write and the states Undo or Redo went back to.
+/// [`check_object_write`] with the overlaps and values judged against
+/// `states`: the job before the write and the states Undo or Redo went back to.
 pub fn check_object_from(
     before: Option<&Project>,
     states: &[&Project],
     after: &Project,
 ) -> Result<(), String> {
     check_windows_write(before, after)?;
-    onroof::check_objects_from(before, states, after)
+    onroof::check_objects_from(before, states, after)?;
+    values::check_values_from(states, after)
 }
 
 /// Why a write is refused.
@@ -433,9 +437,10 @@ pub struct Written<'a> {
 /// app's save (`commands::check_write`), the job a write is merged onto
 /// (`save_onto_current`) and a revert (`store::revert`). It refuses the
 /// first thing the write introduces that breaks a wall rule
-/// ([`wallrules`]), cannot be a roof ([`special`]) or puts an object where
-/// none can be ([`check_object_write`]: [`onroof`], [`overlap`]). A job too
-/// complex to calculate skips the object rules (`INP-004`).
+/// ([`wallrules`]), cannot be a roof ([`buildable`], [`special`]), or puts an object where
+/// none can be or gives it a value none has ([`check_object_write`]:
+/// [`onroof`], [`overlap`], [`values`]). A job too complex to calculate skips
+/// the object rules (`INP-004`).
 ///
 /// A new rule that needs no roof goes into [`check_written_from`], one that
 /// needs it into [`check_object_from`] and [`check_reverted_objects`]: no
@@ -475,16 +480,25 @@ pub fn check_written_from(
         return Err(refused("wall_rule", r.text(after)));
     }
     let states: Vec<&Project> = w.before.into_iter().chain(w.earlier).collect();
+    if let Some(r) = buildable::first_unbuildable(&states, w.restored, after) {
+        return Err(refused("not_buildable", r.text()));
+    }
     if let Some(r) = special::first_new(&states, w.restored, after) {
         return Err(refused("not_buildable", r.text()));
     }
-    objects().map_err(|e| refused("out_of_range", e))
+    let judged = objects().map_err(|e| refused("out_of_range", e))?;
+    let known: Vec<&Project> = states.into_iter().chain(w.restored).collect();
+    match values::broken_object(&known, after) {
+        Some(b) => Err(refused("not_buildable", b.message())),
+        None => Ok(judged),
+    }
 }
 
 /// The object rules of a revert from `now` to `after`, a version made of the
 /// stored `earlier` one and later edits: no two objects in one place
-/// (`INP-005`). What the revert leaves off the roof is told by the
-/// calculation, as after an edit of the walls.
+/// (`INP-005`), none with a value none has (`INP-007`). What the revert
+/// leaves off the roof is told by the calculation, as after an edit of the
+/// walls.
 pub fn check_reverted_objects(
     now: &Project,
     earlier: Option<&Project>,
@@ -493,23 +507,24 @@ pub fn check_reverted_objects(
     let states: Vec<&Project> = std::iter::once(now).chain(earlier).collect();
     match overlap::new_overlap_from(&states, after) {
         Some(two) => Err(overlap::message(&two)),
-        None => Ok(()),
+        None => values::check_values_from(&states, after),
     }
 }
 
 /// The values of a new roof wall as every creating command takes them
 /// (the app's New job and standard roof dialog, MCP `create_standard_roof`
 /// and `add_shape_part`): a pitch from [`crate::model::MIN_PITCH_DEG`] to
-/// below 90, an eave height and an overhang that are numbers of 0 or more
-/// within the file limits (ARCH-007, UI-010).
+/// below 90, an eave height and an overhang from 0 to
+/// [`crate::model::MAX_HEIGHT`] and [`crate::model::MAX_WALL_OVERHANG`]
+/// (ARCH-007, UI-010, `INP-007`).
 pub fn check_new_wall(pitch_deg: f64, eave_height: f64, overhang: f64) -> Result<(), String> {
     check_eave_pitch(pitch_deg, crate::model::MIN_PITCH_DEG)?;
-    for (name, v) in [("eave_height", eave_height), ("overhang", overhang)] {
-        if !v.is_finite() || !(0.0..=crate::model::MAX_ABS_VALUE).contains(&v) {
-            return Err(format!(
-                "{name} {v} must be a number from 0 to {} m",
-                crate::model::MAX_ABS_VALUE
-            ));
+    for (name, v, max) in [
+        ("eave_height", eave_height, crate::model::MAX_HEIGHT),
+        ("overhang", overhang, crate::model::MAX_WALL_OVERHANG),
+    ] {
+        if !v.is_finite() || !(0.0..=max).contains(&v) {
+            return Err(format!("{name} {v} must be a number from 0 to {max} m"));
         }
     }
     Ok(())

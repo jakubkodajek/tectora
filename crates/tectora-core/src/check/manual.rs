@@ -205,6 +205,9 @@ pub const FAR: &str = "distance";
 /// An eave or ridge drawn by hand is level up to this rise per metre: a ridge
 /// between walls that are not parallel runs a little askew.
 const LEVEL_SLOPE: f64 = 0.1;
+/// And up to this rise, m: an end clicked beside a ridge lies on the slope
+/// under it (`GEO-012`), as far off as a click may be.
+const LEVEL_RISE: f64 = 0.5;
 /// A height is below the ground from this on, m.
 const BELOW_GROUND: f64 = 0.005;
 /// A typed length this many times the drawn one is told.
@@ -271,7 +274,10 @@ fn odd_items(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<(Point2, Ro
         };
         let run = (l.b[0] - l.a[0]).hypot(l.b[1] - l.a[1]);
         let rise = (l.b[2] - l.a[2]).abs();
-        if matches!(l.code.as_str(), "T" | "F") && rise > DOUBLED_TOL && rise > LEVEL_SLOPE * run {
+        // One that lies on the roof's own eave or ridge is as level as that.
+        let on_roof = doubled[i] > 0.9 * l.length();
+        let askew = rise > LEVEL_RISE && rise > LEVEL_SLOPE * run;
+        if matches!(l.code.as_str(), "T" | "F") && askew && !on_roof {
             say(WarningKind::LineNotLevel, rise);
         }
         let low = l.a[2].min(l.b[2]);

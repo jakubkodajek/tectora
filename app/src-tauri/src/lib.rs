@@ -800,6 +800,14 @@ fn object_off_roof(before: Project, project: Project) -> CmdResult<Value> {
     guard(|| Ok(commands::object_off_roof(&before, &project)?))
 }
 
+/// The first dormer, chimney or opening the edit from `before` to `project`
+/// gives a value no roof has (`tectora_core::commands::object_bad_value`), or
+/// null; the editor refuses such an edit, as every save and MCP write does.
+#[tauri::command(async)]
+fn object_bad_value(before: Project, project: Project) -> CmdResult<Value> {
+    guard(|| Ok(commands::object_bad_value(&before, &project)?))
+}
+
 /// The edit from `before` to `project` that moved, turned or copied dormer
 /// `from` (`to` its number after) with what lies on its own roof taken along
 /// (`tectora_core::commands::carry_dormer`, as the MCP tools do it).
@@ -1760,6 +1768,7 @@ pub fn run() {
             calc_breakdown,
             check_windows,
             object_off_roof,
+            object_bad_value,
             carry_dormer,
             check_wall_rules,
             dormer_host,

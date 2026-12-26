@@ -6,7 +6,7 @@
   import { t } from "./i18n.svelte";
   import { radiogroup } from "./tabs";
   import type { CalcResult, EdgeDef, PitchBreak, Project, Selection } from "./types";
-  import { HALF_HIP_PITCH, aboveRidge, breakDefault, breakDefaultPitch, halfHipDefault, isUnusual, ridgeOf } from "./plausible";
+  import { HALF_HIP_PITCH, aboveRidge, breakDefault, breakDefaultPitch, breakFits, halfHipDefault, isUnusual, maybePercent, ridgeOf, steepPitch } from "./plausible";
   import { num } from "./format";
   import { GABLE_PITCH, buildingHeight as heightOf, isGable, isMarker } from "./types";
   import { materialIds, materialName } from "./materials";
@@ -110,6 +110,8 @@
   const unusualOverhang = $derived(!!edge && isUnusual("overhang", edge.overhang));
   const unusualEave = $derived(!!edge && isUnusual("height", edge.eave_height));
   const unusualHeight = $derived(isUnusual("height", buildingHeight));
+  const unusualPitch = $derived(!!edge && !gable && (steepPitch(edge.pitch_deg) || maybePercent(edge)));
+  const unusualHalfHip = $derived(steepPitch(edge?.half_hip?.pitch_deg));
   const unusualLength = $derived(isUnusual("length", length));
 
   /** Stores a wall value inside `b`, else refuses it with the range (UX-001). */
@@ -275,6 +277,9 @@
   /** The lowest height a break may have: the eave, on a gable with a half-hip the half-hip (owner decision 2 of audit r25). */
   const breakFloor = $derived(edge ? Math.max(edge.eave_height, gable && edge.half_hip ? edge.half_hip.height : -Infinity) : 0);
 
+  /** Whether another break fits between the highest one and the ridge. */
+  const breakRoom = $derived(breakFits((edge?.breaks ?? []).reduce((h, b) => Math.max(h, b.height), breakFloor), ridge));
+
   function addBreak() {
     if (!edge) return;
     const atRidge = ridge;
@@ -345,8 +350,8 @@
           <button class:on={!gable} role="radio" aria-checked={!gable} disabled={flat} onclick={() => setType(false)}>{t("edge.eave")}</button>
           <button class:on={gable} role="radio" aria-checked={gable} disabled={flat} onclick={() => setType(true)}>{t("edge.gable")}</button>
         </div>
-        <label class:off={gable || flat} title={flat ? t("edge.flatOff") : leaning ? t("edge.leaningHint") : undefined}>
-          <span>{t("edge.pitch")}{#if leaning && !flat}<b class="mark" data-testid="pitch-leaning"><i></i>{t("edge.leaning")}</b>{/if}</span>
+        <label class:off={gable || flat} title={flat ? t("edge.flatOff") : leaning ? t("edge.leaningHint") : unusualPitch ? t("edge.unusualPitchHint", { v: num(edge.pitch_deg) }) : undefined}>
+          <span>{t("edge.pitch")}{#if leaning && !flat}<b class="mark" data-testid="pitch-leaning"><i></i>{t("edge.leaning")}</b>{:else if unusualPitch && !flat}<b class="mark" data-testid="unusual-pitch"><i></i>{t("edge.unusual")}</b>{/if}</span>
           <div class="unit"><input type="text" disabled={gable || flat} aria-describedby={flat ? "def-flat-note" : undefined}
             use:numeric={{ key: wallKey, value: gable ? null : edge.pitch_deg, step: 1, min: 2, max: 90, onchange: setPitch }} /><em>°</em></div>
         </label>
@@ -445,8 +450,8 @@
                     <span title={t("edge.halfHipHeightHint")}>{t("edge.halfHipHeight")}{#if halfHipHigh}<b class="mark" data-testid="halfhip-above-ridge"><i></i>{t("edge.aboveRidge")}</b>{/if}</span>
                     <div class="unit"><input type="text" use:numeric={{ key: wallKey, value: edge.half_hip.height, step: 0.05, min: edge.eave_height, max: WALL_HEIGHT.max, accepted: levelsStored, onchange: (v) => setHalfHip({ height: v }) }} /><em>m</em></div>
                   </label>
-                  <label>
-                    <span>{t("edge.halfHipPitch")}</span>
+                  <label title={unusualHalfHip ? t("edge.unusualPitchHint", { v: num(edge.half_hip.pitch_deg) }) : undefined}>
+                    <span>{t("edge.halfHipPitch")}{#if unusualHalfHip}<b class="mark" data-testid="unusual-half-hip"><i></i>{t("edge.unusual")}</b>{/if}</span>
                     <div class="unit"><input type="text" use:numeric={{ key: wallKey, value: edge.half_hip.pitch_deg, step: 1, min: 2, max: 89.9, accepted: levelsStored, onchange: (v) => setHalfHip({ pitch_deg: v }) }} /><em>°</em></div>
                   </label>
                 {/if}
@@ -477,7 +482,7 @@
                   </div>
                 {/each}
                 {#if !gable || edge.half_hip}
-                  <button class="btn sm" onclick={addBreak} title={t("edge.addBreakHint")}><Icon name="plus" /> {t("edge.addBreak")}</button>
+                  <button class="btn sm" onclick={addBreak} disabled={!breakRoom} title={t(breakRoom ? "edge.addBreakHint" : "edge.addBreakFull")}><Icon name="plus" /> {t("edge.addBreak")}</button>
                 {/if}
               {/if}
             </div>
@@ -487,7 +492,7 @@
      </div>
       <div class="del" data-testid="def-delete-corner">
         <button class="btn sm ghost danger" disabled={!marker && realWalls <= 3} onclick={ondelete}
-          title={marker ? t("edge.deleteMarker") : t("edge.deleteVertexHint")}><Icon name="trash" size={15} />{marker ? t("edge.deleteMarker") : t("edge.deleteVertex")}</button>
+          title={marker ? t("edge.deleteMarker") : t(realWalls <= 3 ? "edge.deleteVertexLast" : "edge.deleteVertexHint")}><Icon name="trash" size={15} />{marker ? t("edge.deleteMarker") : t("edge.deleteVertex")}</button>
       </div>
      <div class="scroll rest" data-testid="def-more-rest" use:hscroll>
       <div class="prow">

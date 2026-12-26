@@ -201,6 +201,23 @@ pub fn snap_to_roof(geos: &[RoofGeometry], p: Point2, tol: f64) -> [f64; 3] {
     best.unwrap_or([p.x, p.y, 0.0])
 }
 
+/// How near a click must be to a roof point to take it, m (the editor's and
+/// MCP `set_manual`'s hand-drawn lines). [no source: picked to match a few
+/// pixels at the usual plan zoom]
+pub const ROOF_SNAP: f64 = 0.25;
+
+/// Where a hand-drawn line's end given by a plan point lies (`GEO-012`): on
+/// the roof point within [`ROOF_SNAP`], else on the calculated roof under it
+/// ([`roof_height_at`]), and at height 0 beside every roof. The plan is seen
+/// from above, so where roofs lie over each other it is the highest.
+pub fn line_end_at(geos: &[RoofGeometry], p: Point2) -> [f64; 3] {
+    let q = snap_to_roof(geos, p, ROOF_SNAP);
+    if q != [p.x, p.y, 0.0] {
+        return q;
+    }
+    [p.x, p.y, roof_height_at(geos, p).unwrap_or(0.0)]
+}
+
 /// End points of the roof lines other than eaves (ridge, hip and valley
 /// corners), highest first: the points the "point in space" helper offers.
 pub fn roof_corner_points(geos: &[RoofGeometry]) -> Vec<[f64; 3]> {
@@ -240,6 +257,26 @@ pub fn chimney_default_base(geos: &[RoofGeometry], corners: &[Point2]) -> Option
         corners.iter().map(|p| p.y).sum::<f64>() / n,
     );
     roof_height_at(geos, c)
+}
+
+/// Refuses the size and turn of a rectangle a chimney or opening is to be
+/// made of where [`chimney_from_rect`] would make another one: a negative
+/// side turns it over onto the other side of its corner (OBJ-10), a turn of
+/// billions of degrees loses its digits. A side of 0 has no plan area, which
+/// the callers say.
+pub fn check_rect(width: f64, depth: f64, rotation_deg: f64) -> Result<(), String> {
+    for (name, v) in [("width", width), ("depth", depth)] {
+        if !v.is_finite() || v < 0.0 {
+            return Err(format!(
+                "{name} {v} must be a positive number of metres, at least {} m",
+                crate::model::MIN_OBJECT_SIDE
+            ));
+        }
+    }
+    if !(rotation_deg.is_finite() && rotation_deg.abs() < crate::model::MAX_COORD) {
+        return Err("rotation_deg must be a finite number in range".into());
+    }
+    Ok(())
 }
 
 /// A rectangular chimney from a corner, size and rotation in degrees.

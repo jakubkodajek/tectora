@@ -3,6 +3,7 @@ import type { OutboxEntry, ReportRequest, ReportResult } from "./bugreport";
 import { logAction } from "./reportlog";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { AppError, OffRoofInfo } from "./errors";
+import type { BadValueInfo } from "./badvalues";
 import type { HostSlope } from "./dormers";
 import type { OpeningBox } from "./openings";
 import type {
@@ -39,6 +40,7 @@ import type {
   Recalculation,
   RefreshedEntry,
   Dormer,
+  JobStatus,
   ResultSnapshot,
   RoofCheck,
   CheckSessionStatus,
@@ -75,7 +77,7 @@ export interface ListSummary {
 /** `repaired`: the file could not be read (another program damaged it) and was written over (audit 2026-11-23 ERR-1502). */
 /** The windows, chimneys and openings of a state Undo or Redo put back: the save does not judge them against the roof again (ERR-001). */
 /** What Undo / Redo put back since the last save: never judged again by the save (r23 ARCH-2201: dormers and towers too). */
-export type RestoredObjects = { windows: RoofWindow[]; chimneys: Chimney[]; roof_openings: Chimney[]; dormers: Dormer[]; towers: Tower[]; parts: RoofPart[] };
+export type RestoredObjects = { windows: RoofWindow[]; chimneys: Chimney[]; roof_openings: Chimney[]; dormers: Dormer[]; towers: Tower[]; parts: RoofPart[]; jobs: { name: string; status: JobStatus; result_snapshot: ResultSnapshot | null }[] };
 export type CheckedSave = { status: "saved"; id: string; repaired?: boolean } | { status: "conflict"; current: Project };
 /** What Revert all did (`Store::revert_to_counted`): the job as it is now and how many recorded changes it undid. */
 export interface RevertedChanges {
@@ -213,6 +215,8 @@ export const api = {
   /** The first window, chimney or roof opening the edit from `before` to `project` puts off the roof, or dormer it puts into a tower's shaft (`tower`), or the first object it puts in the place of another one (`over`), or null (core `object_off_roof`). */
   objectOffRoof: (before: Project, project: Project) =>
     invoke<OffRoofInfo | null>("object_off_roof", { before, project }),
+  /** The first dormer, chimney or opening the edit from `before` to `project` gives a value no roof has (a size, a height, a front that looks up the slope), or null (core `object_bad_value`). */
+  objectBadValue: (before: Project, project: Project) => invoke<BadValueInfo | null>("object_bad_value", { before, project }),
   /**
    * Completes the edit from `before` to `project` that moved, turned or copied dormer `from` (`to` its number after): the
    * chimneys, windows and openings on its own roof go with it (core `edit::carry`, as in the MCP tools). `carried` lists them
@@ -221,22 +225,23 @@ export const api = {
   carryDormer: (before: Project, project: Project, from: number, to: number) =>
     invoke<{ project: Project; carried: { kind: "chimney" | "window" | "roof_opening"; index: number }[] }>("carry_dormer", { before, project, from, to }),
   /**
-   * The first wall rule the edit from `before` to `project` newly breaks (a pitch break on a plain gable, below the eave or the
+   * The first wall rule or rule of what can be a roof the edit from `before` to `project` newly breaks (a pitch break on a plain gable, below the eave or the
    * half-hip, two at one height, a half-hip below the eave), or null (core `check_wall_rules`, audit r25 HUNT-2402). Text:
-   * `wall.rule.<code>`; every save and MCP write refuses the same edit (error code `wall_rule`).
+   * `wall.rule.<code>`; an outline or value that cannot be a roof (core `edit::buildable`, INP-007): `build.rule.<code>` or
+   * `prob.<code>`. Every save and MCP write refuses the same edit (error codes `wall_rule`, `not_buildable`).
    */
   checkWallRules: (before: Project, project: Project) =>
     invoke<{
-      owner: "part" | "dormer";
+      owner: "part" | "dormer" | "tower";
       index: number;
-      edge: number;
-      code: "break_on_gable" | "break_below_eave" | "break_duplicate" | "half_hip_below_eave" | "break_below_half_hip";
+      edge?: number | null;
+      code: string;
     } | null>("check_wall_rules", { before, project }),
   /** The roof under dormer `index` at the middle of its front (height, rise per metre into the roof), or null off it. */
   dormerHost: (project: Project, index: number) => invoke<HostSlope | null>("dormer_host", { project, index }),
   /**
-   * Whether dormer `index` can be stored as it is; refused with `dormer_pitch`, `dormer_segments`,
-   * `dormer_below_roof` or `dormer_in_tower` (core `check_dormer`). With `before` (the job as it is) an
+   * Whether dormer `index` can be stored as it is; refused with a code of `badvalues.ts`
+   * or `dormer_in_tower` (core `check_dormer`). With `before` (the job as it is) an
    * overlap with a tower's shaft the job already had, not made bigger, is no refusal (audit r23 HUNT-2202).
    */
   checkDormer: (project: Project, index: number, before: Project | null = null) => invoke<null>("check_dormer", { project, index, before }),
@@ -278,6 +283,12 @@ export const api = {
   /** Why the core refuses a new hand-drawn face (`face_corners`, `pitch_range`, `face_crosses`: corners out of order), or null (HUNT-1801). */
   checkFace: (face: ManualFace) =>
     invoke<{ refused: "face_corners" | "pitch_range" | "face_crosses" | null }>("item_geometry", { request: { op: "check_face", face } }).then((r) => r.refused),
+  /** A hand-drawn line's ends as they are stored: on the calculated roof over them, at 0 beside every roof (GEO-012; the MCP tool set_manual does the same). */
+  lineEnds: (project: Project, points: Point2[]) =>
+    invoke<{ ends: [number, number, number][] }>("item_geometry", { request: { op: "line_ends", project, points } }).then((r) => r.ends),
+  /** The walls of a footprint being drawn that cross an earlier one or run back over it, by their first corner; the last is the wall closing now would add. */
+  checkDraft: (points: Point2[]) =>
+    invoke<{ walls: { wall: number; code: "walls_cross" | "walls_overlap" }[] }>("item_geometry", { request: { op: "check_draft", points } }).then((r) => r.walls),
   /** Part `part` moved, rotated, mirrored or copied with what lies on it (the MCP tool transform_part); the project afterwards and the moved or new parts; `objects_by_plan` when the job is too complex to calculate and the objects went by the plan (a mirror is refused `too_complex` then). */
   transformPart: (project: Project, part: number, map: PlanMapSpec, copies: number) =>
     invoke<{ project: Project; parts: number[]; objects_by_plan?: boolean }>("transform_part", { project, part, map, copies }),

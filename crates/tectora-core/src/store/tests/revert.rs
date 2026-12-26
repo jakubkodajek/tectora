@@ -1,6 +1,7 @@
 //! Reverts and their summaries.
 
 use super::*;
+use crate::geom::Point2;
 
 /// Design A item 4 (ERR-801): "revert the latest change" names the
 /// entry the button was drawn on; when an AI saved meanwhile nothing is
@@ -1097,4 +1098,116 @@ fn a_revert_brings_back_a_stored_overlap() {
         }
         let _ = fs::remove_dir_all(&store.dir);
     }
+}
+
+/// SEQ-01: the change taken out and the user's later edit are fine alone; what
+/// the revert would mix of them is refused as the edit would be, by every
+/// way back, and nothing is written.
+#[test]
+fn a_revert_mixes_no_roof_an_edit_could_not_make() {
+    use crate::edit::transform::offset_wall;
+    type Change = fn(&mut Project);
+    let cases: [(&str, Change, Change); 5] = [
+        (
+            "wall_past_opposite",
+            |p| assert!(offset_wall(&mut p.parts[0], 2, 8.0)),
+            |p| assert!(offset_wall(&mut p.parts[0], 0, -10.0)),
+        ),
+        (
+            "walls_cross",
+            |p| assert!(offset_wall(&mut p.parts[0], 2, 8.0)),
+            |p| p.parts[0].edges[1].start.y = 12.0,
+        ),
+        (
+            "outline_too_thin",
+            |p| assert!(offset_wall(&mut p.parts[0], 2, 8.0)),
+            |p| assert!(offset_wall(&mut p.parts[0], 0, -8.0)),
+        ),
+        (
+            "edge 0: break_below_eave",
+            |p| {
+                p.parts[0]
+                    .edges
+                    .iter_mut()
+                    .for_each(|e| e.eave_height = 1.0)
+            },
+            |p| {
+                p.parts[0].edges[0].breaks = vec![crate::model::PitchBreak {
+                    height: 2.0,
+                    pitch_deg: 20.0,
+                }];
+            },
+        ),
+        (
+            "edge 1: break_on_gable",
+            |p| p.parts[0].edges[1].pitch_deg = 35.0,
+            |p| {
+                p.parts[0].edges[1].breaks = vec![crate::model::PitchBreak {
+                    height: 5.0,
+                    pitch_deg: 20.0,
+                }];
+            },
+        ),
+    ];
+    for (want, by_ai, by_user) in cases {
+        let store = temp_store("revert-mixed");
+        let mut start = Project::new("Job");
+        let e = |x, y, pitch| crate::edit::plain_edge(Point2::new(x, y), pitch, 3.0, 0.5);
+        start.parts.push(crate::model::RoofPart::new(
+            "A",
+            vec![
+                e(0.0, 0.0, 40.0),
+                e(12.0, 0.0, 90.0),
+                e(12.0, 8.0, 40.0),
+                e(0.0, 8.0, 90.0),
+            ],
+        ));
+        let id = store.save_as(None, &start, USER_ACTOR, "create").unwrap();
+        let mut ai = start.clone();
+        by_ai(&mut ai);
+        store
+            .save_as(Some(id.clone()), &ai, "claude", "Edit")
+            .unwrap();
+        let step = store.activity(&id).last().unwrap().ts_ms;
+        let mut mine = ai.clone();
+        by_user(&mut mine);
+        assert_eq!(crate::edit::check_written(Some(&start), &ai), Ok(()));
+        assert_eq!(crate::edit::check_written(Some(&ai), &mine), Ok(()));
+        store.save_checked(&id, &mine, &ai).unwrap();
+        for e in [
+            store.revert_last(&id, "claude", None).unwrap_err(),
+            store.revert_to(&id, step, USER_ACTOR, None).unwrap_err(),
+            store
+                .revert_review(&id, step, USER_ACTOR, None)
+                .unwrap_err(),
+        ] {
+            assert_eq!((e.code(), e.id()), ("not_buildable", Some(id.as_str())));
+            let d = e.detail().unwrap();
+            assert!(d.starts_with(want), "{want}: {d}");
+        }
+        assert_eq!(store.load(&id).unwrap(), mine, "{want}");
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}
+
+/// A stored version comes back as it was, also with what no edit may make.
+#[test]
+fn a_revert_brings_back_a_stored_outline_no_edit_may_make() {
+    let store = temp_store("revert-stored-outline");
+    let mut p = chimney_job(false);
+    p.chimneys.clear();
+    p.parts[0].edges[0].overhang = 25.0;
+    p.parts[0].edges[1].start.x = 0.02;
+    p.parts[0].edges[2].start.x = 0.02;
+    let id = store.save_as(None, &p, USER_ACTOR, "create").unwrap();
+    let mut now = p.clone();
+    now.parts[0].edges[0].overhang = 0.5;
+    now.parts[0].edges[1].start.x = 12.0;
+    now.parts[0].edges[2].start.x = 12.0;
+    store
+        .save_as(Some(id.clone()), &now, "claude", "Repaired")
+        .unwrap();
+    assert!(crate::edit::check_written(Some(&now), &p).is_err());
+    assert_eq!(store.revert_last(&id, USER_ACTOR, None).unwrap(), p);
+    let _ = fs::remove_dir_all(&store.dir);
 }

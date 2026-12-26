@@ -48,6 +48,7 @@ pub fn generate_project(project: &Project) -> Vec<RoofGeometry> {
     let straight = crate::own::straighten(project);
     let mut geos = generate_project_by(&straight.job, |p| generate_valid(&with_tower_shafts(p)));
     straight.say_doubts(&mut geos);
+    say_left_out(project, &straight.job, &mut geos);
     geos
 }
 
@@ -61,6 +62,42 @@ fn say_flat(project: &Project, geos: &mut [RoofGeometry]) {
     for (part, mut w) in crate::check::flat_roof(&clean, geos) {
         ids.restore(&mut w);
         geos[part].warnings.push(w);
+    }
+}
+
+/// Names the buildings of `project` that are sound as drawn and no outline
+/// once their walls are straightened (`job`: a spike or a slit of a hair's
+/// width falls together): their roof is left out, and no problem of the
+/// drawing says so (`GEO-010`).
+fn say_left_out(project: &Project, job: &Project, geos: &mut [RoofGeometry]) {
+    use crate::result::{CalcError, CalcErrorKind, NotCoveredReason};
+    let sound = |part: &crate::model::RoofPart| {
+        let mut alone = Project::new("");
+        alone.parts.push(part.clone());
+        alone.validate().is_ok()
+    };
+    let out: Vec<usize> = (0..geos.len())
+        .filter(|&i| geos[i].error.is_none() && geos[i].faces.is_empty())
+        .filter(|&i| match (project.parts.get(i), job.parts.get(i)) {
+            (Some(drawn), Some(straight)) => sound(drawn) && !sound(straight),
+            _ => false,
+        })
+        .collect();
+    for &i in &out {
+        geos[i].error = Some(CalcError {
+            kind: CalcErrorKind::NotCovered,
+            code: None,
+            message_id: None,
+            message: "the building is too thin: two of its walls fall together".into(),
+            parts: if geos.len() > 1 {
+                out.clone()
+            } else {
+                Vec::new()
+            },
+            edges: Vec::new(),
+            towers: Vec::new(),
+            reason: Some(NotCoveredReason::Input),
+        });
     }
 }
 

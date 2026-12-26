@@ -45,10 +45,12 @@
   import { snapToRoof, type ManualSel } from "./manual";
   import { keptSelection } from "./selection";
   import { fitlabels } from "./fitlabels";
+  import { badValueReason, badValueShort, badValueTitle, type BadValueInfo } from "./badvalues";
   import { describeCalcError, describeError, describeProblem, describeRefusal, dialogRefusal, offRoofReason, offRoofShort, toAppError, towerNames, towerRefusal, transformRefusal, type AppError, type Described, type OffRoofInfo } from "./errors";
   import { dismiss, info, notify, notifyError, notifyRefusal, notifyWarning, toasts } from "./notify.svelte";
   import { openingList, windowOutline, type OpeningSel } from "./openings";
   import { roundTo } from "./rounding";
+  import { aboveRoof } from "./objectfacts";
   import { buildDormer, defaultParams, nearestWallAngle, parseDormer, roofHeightAt, type DormerParams } from "./dormers";
   import Roof3D from "./Roof3D.svelte";
   import StandardRoofForm from "./StandardRoofForm.svelte";
@@ -58,12 +60,13 @@
   import { insideOutline, towersOnPart, transformPart, translation, type ObjectsWith, type TransformMode, type TransformOp } from "./transform";
   import { adoptLists } from "./adopt";
   import { following, latest, sequence } from "./latest";
+  import { dialogFieldEmpty } from "./numeric.svelte";
   import { api, onCheckChanged, onProjectsChanged, type PartRemoval, type RestoredObjects } from "./api";
   import { handOverDeleted } from "./deleted";
   import { changedEdges, changedItems, describeChanges, describeFigure, ghostOf } from "./changes";
   import { wallNotes } from "./wallnotes";
   import { merge3, sameJob } from "./merge";
-  import { wallRefusalOf, wallRuleText, type WallRefusal } from "./wallrules";
+  import { wallRefusalOf, wallRuleReason, wallRuleText, type WallRefusal } from "./wallrules";
   import { keepMissedNotice, takeMissedNotice } from "./missed";
   import { JobEdits, TRIES, heldName, notMade, type Hold, type ListName, type Outcome } from "./jobedits";
   import { deleteQuestion, named, sameNamed } from "./deletion";
@@ -344,7 +347,7 @@
    */
   let restoredObjects: RestoredObjects | null = null;
   function rememberRestored(p: Project) {
-    const seen = restoredObjects ?? { windows: [], chimneys: [], roof_openings: [], dormers: [], towers: [], parts: [] };
+    const seen = restoredObjects ?? { windows: [], chimneys: [], roof_openings: [], dormers: [], towers: [], parts: [], jobs: [] };
     const add = <T,>(list: T[], more: T[] | undefined) => {
       const have = new Set(list.map((v) => JSON.stringify(v)));
       return [...list, ...(more ?? []).filter((v) => !have.has(JSON.stringify(v)))];
@@ -358,6 +361,8 @@
       towers: add(seen.towers, p.towers),
       // The buildings too: Undo back to a stored wall-rule state must save (audit r25).
       parts: add(seen.parts, p.parts),
+      // Name, status and stored result: Undo back to a stored state must save.
+      jobs: add(seen.jobs, [{ name: p.name, status: p.job.status, result_snapshot: p.result_snapshot ?? null }]),
     };
   }
   /** The jobs folder the job was opened from (see `save`). */
@@ -528,14 +533,19 @@
   const revertSteps = $derived(pendingList.filter((a) => !a.created).length);
   /** The core gave no roof for a part: its figures
       are zero, so no export and no offer or order from it (ERR-003). */
+  /** The warning strip above the plan as it was when a drag was pressed. */
+  let heldWarnings = $state.raw<{ error: typeof roofError; problems: NonNullable<CalcResult["problems"]> } | null>(null);
   const roofError = $derived(result?.parts.find((p) => p.geometry.error)?.geometry.error ?? null);
   // No result at all: the calculation failed as a whole (too many breaks,
   // a value out of range, an internal error) or has not come back yet (DR-002).
   // Input the calculation left out (a building with a wall shorter than
   // 1 cm, a dormer with a bad value): the figures miss it, so no export or
   // offer from them either (review UX-002).
+  // A face that lost more than it has comes out below zero in the price list
+  // (DATA-006, the core's `export::ready` refuses it too).
+  const cutExceeds = $derived(!!result?.parts.some((p) => p.geometry.warnings?.some((w) => w.kind === "cut_exceeds_face")));
   const blockedReason = $derived(
-    !result || roofError ? t("tool.exportBlocked") : result.problems?.length ? t("tool.exportBlockedProblems") : null,
+    !result || roofError ? t("tool.exportBlocked") : result.problems?.length ? t("tool.exportBlockedProblems") : cutExceeds ? t("tool.exportBlockedCut") : null,
   );
   $effect(() => {
     if (blockedReason) exporting = false;
@@ -1094,6 +1104,10 @@
     } catch (e) {
       return wallRefusalOf(e);
     }
+  }
+  /** Says that a corner, a length or a drawn building was not taken, and why (core rules of `checkWalls`). */
+  function notifyWall(wall: WallRefusal, job: Project | null) {
+    notify({ kind: "warning", code: wall.code, title: t("editor.notMade"), message: `${wallRuleText(wall, job)}.` });
   }
   /** Owner decision 5 of audit r25: the outside version was kept, the user's unsaved edit was not made. */
   function mergeNotMade(why: string) {
@@ -2248,18 +2262,30 @@
     setTimeout(() => plan?.fit(), 0);
   }
 
-  /** Throws `{ offRoof }` when `next` puts an object off the roof, a dormer into a shaft or a tower over an object that `before` did not (core edit::onroof). */
+  /** Throws `{ wallRule }` when `next` newly holds what cannot be a roof (`checkWalls`), and `{ offRoof }` when it puts an object off the roof, a dormer into a shaft or a tower over an object that `before` did not (core edit::onroof). */
   async function refuseOffRoof(before: Project, next: Project) {
-    if (objectPlan(next) === objectPlan(before)) return;
-    const off = await offRoof(before, next);
-    if (off) throw { offRoof: off };
+    const wall = await checkWalls(before, next);
+    if (wall) throw { wallRule: wall };
+    if (objectPlan(next) !== objectPlan(before)) {
+      const off = await offRoof(before, next);
+      if (off) throw { offRoof: off };
+    }
+    const bad = await badValue(before, next);
+    if (bad) throw { badValue: bad };
   }
 
   /** Why a move, turn or copy of a building was refused, in the user's language; null for another failure. */
   function transformWhy(e: unknown): { text: string; detail: string | null } | null {
     const off = (e as { offRoof?: OffRoof } | null)?.offRoof;
     if (off) return { text: offRoofText(off), detail: null };
-    return transformRefusal(e);
+    const wall = (e as { wallRule?: WallRefusal } | null)?.wallRule;
+    if (wall) return { text: `${wallRuleText(wall, project)}.`, detail: null };
+    const bad = (e as { badValue?: BadValueInfo } | null)?.badValue;
+    if (bad) return { text: badValueReason(bad), detail: null };
+    const why = transformRefusal(e);
+    // The building would leave the range of coordinates the core takes: the move is refused, no roof failed (UI-10).
+    if (!why && toAppError(e).code === "out_of_range") return { text: t("xf.tooFar"), detail: null };
+    return why;
   }
 
   /** A refused move, turn or copy as a toast titled as one (the drag and Duplicate have no dialog); false for another failure. */
@@ -2267,6 +2293,16 @@
     const off = (e as { offRoof?: OffRoof } | null)?.offRoof;
     if (off) {
       notifyOffRoof(off);
+      return true;
+    }
+    const bad = (e as { badValue?: BadValueInfo } | null)?.badValue;
+    if (bad) {
+      notifyBadValue(bad);
+      return true;
+    }
+    const wall = (e as { wallRule?: WallRefusal } | null)?.wallRule;
+    if (wall) {
+      notifyWall(wall, project);
       return true;
     }
     if (notifyRefusal(e, "transform")) return true;
@@ -2625,6 +2661,8 @@
             // A distance that takes a window, chimney or opening off the roof (core edit::onroof).
             const off = await offRoof(plain(job), next);
             if (off) throw { offRoof: off };
+            const bad = await badValue(plain(job), next);
+            if (bad) throw { badValue: bad };
             return next;
           },
           (next) => {
@@ -2649,7 +2687,13 @@
         }
         notifyOffRoof(off);
         recalc();
-        return offRoofShort(off);
+        return offRoofNote(off);
+      }
+      const bad = (e as { badValue?: BadValueInfo } | null)?.badValue;
+      if (bad) {
+        if (!inDialog) notifyBadValue(bad);
+        recalc();
+        return badValueReason(bad);
       }
       if (inDialog) {
         const d = describeRefusal(e, "place");
@@ -2682,7 +2726,13 @@
     try {
       const o = await jobEdits.run(
         hold,
-        (job, part) => api.setWallLength($state.snapshot(job.parts[part]) as RoofPart, edge, len),
+        async (job, part) => {
+          const before = plain(job);
+          const next = await api.setWallLength(before.parts[part], edge, len);
+          const wall = await checkWalls(before, { ...before, parts: before.parts.map((p, i) => (i === part ? next : p)) });
+          if (wall) throw { wallRule: wall };
+          return next;
+        },
         (next, part) => {
           if (!project?.parts[part]) return;
           project.parts[part].edges = next.edges;
@@ -2691,6 +2741,11 @@
       );
       return notMade(o) ?? true;
     } catch (e) {
+      const wall = (e as { wallRule?: WallRefusal } | null)?.wallRule;
+      if (wall) {
+        notifyWall(wall, project);
+        return wallRuleText(wall, project);
+      }
       notifyError(e, "calc");
       return false;
     }
@@ -2722,7 +2777,11 @@
       const sel = selection;
       const part = project.parts[sel.part];
       const es = part?.edges;
-      if (!es?.[sel.edge] || (!isMarker(es[sel.edge]) && es.filter((e) => !isMarker(e)).length <= 3)) return;
+      if (!es?.[sel.edge] || (!isMarker(es[sel.edge]) && es.filter((e) => !isMarker(e)).length <= 3)) {
+        // Said, not silent: three corners must stay (UI-10).
+        if (es?.[sel.edge]) info(t("edge.deleteVertexLast"));
+        return;
+      }
       const msg = isMarker(es[sel.edge]) ? t("edge.confirmDeleteMarker") : t("edge.confirmDeleteVertex", { n: sel.edge + 1, name: partLabel(part.name, sel.part) });
       // The building asked about is held (jobedits.ts): an AI save or the
       // user's own edit landing while the question is open moves it or, when
@@ -2748,13 +2807,19 @@
     if (p.x === x && p.y === y) return;
     // No answer of the core lands between the move and its merge (UI-502).
     const resume = jobEdits.pause();
+    const from = snapshot();
     moveCorner(es, v, x, y);
     recalc();
-    return pendingEdits.track(endVertexDragNow(part, v).finally(resume));
+    return pendingEdits.track(endVertexDragNow(from, part, v).finally(resume));
   }
 
-  /** End of a corner move: a corner dropped onto its neighbour merges into it, then the step is recorded. */
-  async function endVertexDragNow(part: number, v: number) {
+  /**
+   * End of a corner move: a corner dropped onto its neighbour merges into it,
+   * then the step is recorded. Where the building could not stand (core
+   * `check_wall_rules`: its walls cross, it is too thin) the corner goes back
+   * to the job `from`, with the reason.
+   */
+  async function endVertexDragNow(from: string, part: number, v: number) {
     const was = project?.parts[part];
     if (!project || !was) return;
     const drawn = JSON.stringify($state.snapshot(was));
@@ -2767,6 +2832,18 @@
       }
     } catch (e) {
       notifyError(e, "calc");
+    }
+    const dropped = snapshot();
+    const wall = await checkWalls(JSON.parse(from) as Project, JSON.parse(dropped) as Project);
+    // Only the job as it was dropped goes back: an AI save in between stays.
+    if (wall && project && snapshot() === dropped) {
+      drag.write(() => {
+        project = JSON.parse(from) as Project;
+        selection = { part, edge: v };
+        recalc();
+      });
+      notifyWall(wall, project);
+      return;
     }
     drag.write(commit);
   }
@@ -3186,12 +3263,26 @@
       return;
     }
     const a = manualDraft[0];
-    if (Math.hypot(p[0] - a[0], p[1] - a[1], p[2] - a[2]) < 1e-6) return;
-    project.manual_lines ??= [];
-    // DACAD's default type is a dimension line.
-    project.manual_lines.push({ a, b: p, code: "M" });
+    if (Math.hypot(p[0] - a[0], p[1] - a[1]) < 1e-6) return;
     manualDraft = [];
     placing = false;
+    pendingEdits.track(addLineNow(a, p));
+  }
+  /** Stores the line from `a` to `b`; the core puts its ends on the roof under them, so it counts its true length (UI-02, GEO-012). */
+  async function addLineNow(a: ManualLine["a"], b: ManualLine["b"]) {
+    let ends: ManualLine["a"][];
+    try {
+      ends = await api.lineEnds($state.snapshot(project) as Project, [a, b].map(([x, y]) => ({ x, y })));
+    } catch (e) {
+      notifyError(e, "calc");
+      return;
+    }
+    await drag.settled();
+    // Revert or the put-back went out meanwhile and would throw the line away (as finishDraw, ERR-1101).
+    if (!project || reviewing.active) return;
+    project.manual_lines ??= [];
+    // DACAD's default type is a dimension line.
+    project.manual_lines.push({ a: ends[0], b: ends[1], code: "M" });
     selectManual({ kind: "line", index: project.manual_lines.length - 1 });
     commit();
   }
@@ -3330,6 +3421,8 @@
   function offRoofText(off: OffRoof): string {
     return offRoofReason(off);
   }
+  /** The same for a bar's field: a short note beside it (the notice has the rest); "off the roof" alone is no reason, so its tooltip has the whole one (UI-08). */
+  const offRoofNote = (off: OffRoof) => (off.over || off.by_tower || off.tower !== undefined ? offRoofShort(off) : `${offRoofShort(off)}\n${offRoofText(off)}`);
   /**
    * The window, chimney or opening that the edit from `before` to `next`
    * puts (partly) off the roof, or null (Jakub 2026-11-28: objects stay on
@@ -3344,6 +3437,18 @@
       return null;
     }
   }
+  /** The values the core judges by themselves (`edit::values`): an edit that leaves them as they were needs no check. */
+  const objectValues = (p: Project) => JSON.stringify([p.dormers, p.chimneys, p.roof_openings ?? []]);
+  /** The dormer, chimney or opening the edit from `before` to `next` gives a value no roof has, or null; a check that fails lets the edit through, as `offRoof`. */
+  async function badValue(before: Project, next: Project): Promise<BadValueInfo | null> {
+    if (objectValues(next) === objectValues(before)) return null;
+    try {
+      return await api.objectBadValue(before, next);
+    } catch {
+      return null;
+    }
+  }
+  const notifyBadValue = (b: BadValueInfo) => notify({ kind: "error", code: b.code, title: badValueTitle(b), message: badValueReason(b) });
   /** Where the windows, chimneys and openings of `p` lie (and its dormers beside towers): an edit that leaves it as it was needs no off-roof check. */
   // Dormers too where the job has towers: a dormer must not run into a shaft (r22 UX-2102).
   // Towers' shafts too where the job has objects: a tower must not stand over one (r23 UX-2201).
@@ -3369,7 +3474,7 @@
    * dormer's own roof goes with it (`carryAlong`). Resolves to whether it was
    * stored. Undo and Redo wait for it (`calm`), as for an edit at the core.
    */
-  function onRoofEdit(change: (job: Project) => boolean | void | DormerMove, after?: () => void, quiet?: (off: OffRoof) => boolean): Promise<boolean> {
+  function onRoofEdit(change: (job: Project) => boolean | void | DormerMove, after?: () => void, quiet?: (off: OffRoof | BadValueInfo) => boolean): Promise<boolean> {
     const attempt = async (tries = 0): Promise<boolean> => {
       if (!project) return false;
       const was = snapshot();
@@ -3388,6 +3493,16 @@
         // An edit or an AI save landed while the core answered: make this
         // edit again on the job as it is now, so a typed value is neither
         // lost nor refused as off the roof (ERR-002 of review 2026-11-30).
+        if (!project) return false;
+        if (snapshot() !== was) return tries < 3 ? attempt(tries + 1) : false;
+      }
+      // Nor with a value no roof has (`INP-007`): copied over the ridge, 500 m high.
+      if (objectValues(next) !== objectValues(before)) {
+        const bad = await badValue(before, next);
+        if (bad) {
+          if (!quiet?.(bad)) notifyBadValue(bad);
+          return false;
+        }
         if (!project) return false;
         if (snapshot() !== was) return tries < 3 ? attempt(tries + 1) : false;
       }
@@ -3422,6 +3537,9 @@
     const c = chimney.corners;
     const mid = { x: c.reduce((a, p) => a + p.x, 0) / c.length, y: c.reduce((a, p) => a + p.y, 0) / c.length };
     chimney.height = roundTo((roofHeightAt(result, mid) ?? presets.eave_height) + 1, 2);
+    // On a very steep roof the upper side still stands out of it (core `edit::facts::default_top`).
+    const up = aboveRoof(result, c, chimney.height)?.up ?? 1;
+    if (up < 0.1) chimney.height = roundTo(chimney.height - up + 0.1, 2);
     return chimney;
   }
   /** 0.78 x 1.18 m, a common skylight size [no source: common size]. */
@@ -3509,8 +3627,9 @@
     // In the object dialog the field says why, and a toast would lie over
     // the dialog's own buttons (r22 UI-2102, r23 UI-2201): no toast there.
     let why: string | null = null;
-    const inDialog = (off: OffRoof) => {
-      why = objDlg ? offRoofText(off) : offRoofShort(off);
+    const inDialog = (off: OffRoof | BadValueInfo) => {
+      if ("code" in off) why = badValueReason(off);
+      else why = objDlg ? offRoofText(off) : offRoofNote(off);
       return objDlg;
     };
     return onRoofEdit(
@@ -3563,7 +3682,7 @@
         // In the object dialog the field says why, no toast over its OK (r23 UI-2201).
         if (objDlg) return offRoofText(off);
         notifyOffRoof(off);
-        return offRoofShort(off);
+        return offRoofNote(off);
       }
       const big = (e as { tooLarge?: { index: number; area: number; face_area: number } } | null)?.tooLarge;
       if (!big) {
@@ -3713,6 +3832,10 @@
         recalc();
       },
       changed: (state) => {
+        // A warning strip that came or went above the plan would move the plan
+        // under the pointer, and the drop with it: it waits for the release (UI-03).
+        if (state === "armed") heldWarnings = { error: roofError, problems: result?.problems ?? [] };
+        if (state === "idle") heldWarnings = null;
         if (state === "armed") dragStart = { result, from: null };
         dragState = state;
         if (state === "idle") forgetPlace();
@@ -3808,12 +3931,19 @@
    */
   let refusedPlace = $state<{ item: ItemRef | null; outline: Point2[]; text: string } | null>(null);
   /** Asks the core about the object under the pointer while it moves (`object_off_roof`, as the drop does). */
-  type Probe = { before: Project; next: Project; item: ItemRef | null; outline: Point2[] };
+  type Probe = { before: Project; next: Project; item: ItemRef | null; outline: Point2[]; corner?: boolean };
   const askPlace = following(
     async (probe: () => Probe | Promise<Probe>) => {
-      const { before, next, item, outline } = await probe();
+      const { before, next, item, outline, corner } = await probe();
+      if (corner) {
+        const wall = await checkWalls(before, next);
+        // The rule only: what to do about it is in the notice of the drop, the plan has little room.
+        return wall && { item, outline, text: wallRuleReason(wall).split(";")[0] };
+      }
       const off = objectPlan(before) === objectPlan(next) ? null : await offRoof(before, next);
-      return off && { item, outline, text: offRoofShort(off) };
+      if (off) return { item, outline, text: offRoofShort(off) };
+      const bad = await badValue(before, next);
+      return bad && { item, outline, text: badValueShort(bad) };
     },
     (r) => (refusedPlace = r),
   );
@@ -3856,6 +3986,12 @@
       const p = es?.[target.vertex]?.start;
       if (!es || !p || (p.x === to.x && p.y === to.y)) return false;
       moveCorner(es, target.vertex, to.x, to.y);
+      const next = snapshot();
+      askPlace.ask(async () => {
+        const job = JSON.parse(next) as Project;
+        const outline = job.parts[target.part]?.edges.map((e) => e.start) ?? [];
+        return { before: JSON.parse(d.base) as Project, next: job, item: null, outline, corner: true };
+      });
       recalc();
       return true;
     }
@@ -3868,6 +4004,9 @@
       const start = dragStart;
       askPlace.ask(async () => {
         const probe = { before: JSON.parse(d.base) as Project, next: JSON.parse(next) as Project, item: it, outline: [] };
+        // At its height above the roof, as the drop puts it.
+        const from = start.from;
+        if (from) followRoof(probe.next, it, from, { x: from.x + to.x, y: from.y + to.y }, start.result);
         // What lies on a dormer goes with it: the core says what, the next steps draw it.
         if (it.kind === "dormer") start.along = await carryAlong(probe.before, probe.next, it.index);
         return probe;
@@ -3909,7 +4048,7 @@
     const target = d.target;
     const to = d.last;
     if (!project || !to) return;
-    if (target.type === "vertex") return endVertexDragNow(target.part, target.vertex);
+    if (target.type === "vertex") return endVertexDragNow(d.base, target.part, target.vertex);
     if (target.type === "part") return finishPartDrag(d.base, target.part, to.x, to.y);
     if (target.type !== "item") return;
     const base: Project = JSON.parse(d.base);
@@ -3918,14 +4057,38 @@
     moveItem(base, it, to.x, to.y);
     const from = dragStart.from;
     if (from) followRoof(base, it, from, { x: from.x + to.x, y: from.y + to.y }, dragStart.result);
-    // A dormer or a hand-drawn line or face lands at once, as before.
-    if (objectPlan(base) === objectPlan(JSON.parse(d.base) as Project)) {
+    // A dormer or a hand-drawn line or face lands at once: the next drag may
+    // begin right after it. A dormer no roof has goes back when the core said so.
+    const was = JSON.parse(d.base) as Project;
+    if (objectPlan(base) === objectPlan(was)) {
       project = base;
       selectItem(it);
       commit();
+      if (it.kind === "dormer") void pendingEdits.track(takeBackDormer(was, base, it.index));
       return;
     }
     return finishItemDrag(d.base, base, it);
+  }
+
+  /** A dormer landed: back where it was dragged from when the core refuses it there (`INP-007`), out of the history if nothing came after it. */
+  async function takeBackDormer(was: Project, landed: Project, index: number) {
+    const step = at;
+    const bad = await badValue(was, landed);
+    if (!bad) return;
+    await drag.settled();
+    if (!project) return;
+    if (at === step && step > 0 && snapshot() === history[step]) {
+      if (!restore(step - 1)) return;
+      history = history.slice(0, step);
+      historyLen = history.length;
+    } else {
+      const there = JSON.stringify(landed.dormers[index]);
+      const i = project.dormers.findIndex((d) => JSON.stringify($state.snapshot(d)) === there);
+      if (i < 0) return;
+      project.dormers[i] = was.dormers[index];
+      commit();
+    }
+    notifyBadValue(bad);
   }
 
   /** An object dropped: stored when it stays on the roof, otherwise back where the drag began, with the reason (core edit::onroof). */
@@ -3933,15 +4096,17 @@
     const drawn = snapshot();
     if (it.kind === "dormer") await carryAlong(JSON.parse(from) as Project, moved, it.index);
     const off = await offRoof(JSON.parse(from) as Project, moved);
+    const bad = off ? null : await badValue(JSON.parse(from) as Project, moved);
     // Only onto the job as it was dropped: an AI save in between wins.
     if (!project || snapshot() !== drawn) return;
     drag.write(() => {
-      project = off ? (JSON.parse(from) as Project) : moved;
+      project = off || bad ? (JSON.parse(from) as Project) : moved;
       selectItem(it);
-      if (off) recalc();
+      if (off || bad) recalc();
       else commit();
     });
     if (off) notifyOffRoof(off);
+    else if (bad) notifyBadValue(bad);
   }
 
   /** A part drag ended: the core's move replaces the drawn one, then it is saved; on a refusal the part goes back. */
@@ -4602,6 +4767,18 @@
       notifyError(e, "calc");
       return;
     }
+    // A building that cannot stand is not made: the drawing stays open, so a
+    // corner can be taken back (core `check_wall_rules`).
+    if (pts.length >= 3) {
+      const before = plain(project);
+      const drawnPart: RoofPart = { name: "", edges: pts.map((p) => ({ start: { ...p }, pitch_deg: presets.pitch_deg, eave_height: presets.eave_height, overhang: presets.overhang })) };
+      const next = { ...before, parts: [...before.parts, drawnPart] };
+      const wall = await checkWalls(before, next);
+      if (wall) {
+        if (drawing && JSON.stringify($state.snapshot(drawing)) === drawn) notifyWall(wall, next);
+        return;
+      }
+    }
     await drag.settled();
     // Drawing went on or was left while the core answered: this finish is stale.
     if (!project || !drawing || JSON.stringify($state.snapshot(drawing)) !== drawn) return;
@@ -4948,8 +5125,8 @@
             <button class="btn sm accept" aria-disabled={reviewBusy} aria-busy={reviewBusy} title={t("review.accept")} onclick={() => !reviewBusy && pressBanner(accept)}><Icon name="check" size={14} />{t("review.accept")}</button>
           </div>
         {/if}
-        {#if roofError}
-          {@const d = describeCalcError(roofError, project)}
+        {#if heldWarnings ? heldWarnings.error : roofError}
+          {@const d = describeCalcError((heldWarnings ? heldWarnings.error : roofError)!, project)}
           <div class="warn-bar" role="alert">
             <i class="dot"></i>
             <div class="warn-text">
@@ -4964,14 +5141,15 @@
             {#if at > 0}<button class="btn sm" onclick={undo}><Icon name="undo" size={14} />{t("editor.undo")}</button>{/if}
           </div>
         {/if}
-        {#if result?.problems?.length}
-          {@const first = result.problems[0]}
+        {#if (heldWarnings?.problems ?? result?.problems)?.length}
+          {@const problems = heldWarnings?.problems ?? result!.problems!}
+          {@const first = problems[0]}
           <div class="warn-bar" role="alert">
             <i class="dot"></i>
             <div class="warn-text">
-              <strong>{t("prob.title", { n: result.problems.length })}</strong>
+              <strong>{t("prob.title", { n: problems.length })}</strong>
               <!-- Clamped to two lines in small windows (CSS, UI-205); the whole text stays in the title. -->
-              <span title={describeProblem(first, project)}>{describeProblem(first, project)}{#if result.problems.length > 1} · {t("review.more", { n: result.problems.length - 1 })}{/if}</span>
+              <span title={describeProblem(first, project)}>{describeProblem(first, project)}{#if problems.length > 1} · {t("review.more", { n: problems.length - 1 })}{/if}</span>
             </div>
             <code>{first.code}</code>
             {#if first.item === "part" && first.edge !== undefined}
@@ -5192,7 +5370,7 @@
       {@const del = t(openSel?.kind === "chimney" ? "opening.deleteChimney" : openSel?.kind === "window" ? "opening.deleteWindow" : "opening.deleteHole")}
       <button class="btn ghost danger dlg-del" data-testid="object-dialog-delete" onclick={() => { objDlg = false; deleteOpening(); }}><Icon name="trash" size={15} />{del}</button>
       <button class="btn" onclick={() => closeObjDlg(false)}>{t("common.cancel")}</button>
-      <button class="btn primary" data-testid="object-dialog-ok" onpointerdown={() => (objDlgShownAtPress = objDlgRefused())} onclick={() => closeObjDlg(true)}>{t("common.ok")}</button>
+      <button class="btn primary" data-testid="object-dialog-ok" disabled={dialogFieldEmpty()} onpointerdown={() => (objDlgShownAtPress = objDlgRefused())} onclick={() => closeObjDlg(true)}>{t("common.ok")}</button>
     {/snippet}
   </Modal>
 {/if}
@@ -5208,7 +5386,7 @@
         <button class="btn ghost danger dlg-del" data-testid="dormer-dialog-delete" onclick={deleteDormerFromDialog}><Icon name="trash" size={15} />{t("dormer.delete")}</button>
       {/if}
       <button class="btn" onclick={() => (dormerDlg = null)}>{t("common.cancel")}</button>
-      <button class="btn primary" disabled={!!dormerBlocked} aria-disabled={acting.dormer} aria-busy={acting.dormer} title={dormerBlocked ?? undefined} onclick={() => !acting.dormer && applyDormerDialog()}>{t("common.ok")}</button>
+      <button class="btn primary" disabled={!!dormerBlocked || dialogFieldEmpty()} aria-disabled={acting.dormer} aria-busy={acting.dormer} title={dormerBlocked ?? undefined} onclick={() => !acting.dormer && applyDormerDialog()}>{t("common.ok")}</button>
     {/snippet}
   </Modal>
 {/if}
@@ -5223,7 +5401,7 @@
         <button class="btn ghost danger dlg-del" data-testid="tower-dialog-delete" onclick={deleteTowerFromDialog}><Icon name="trash" size={15} />{t("tower.delete")}</button>
       {/if}
       <button class="btn" onclick={() => closeTowerDialogSafe()}>{t("common.cancel")}</button>
-      <button class="btn primary" data-testid="tower-ok" disabled={!!why} aria-disabled={acting.tower} aria-busy={acting.tower} title={why ?? undefined} onclick={() => !acting.tower && applyTowerDialog()}>{t("common.ok")}</button>
+      <button class="btn primary" data-testid="tower-ok" disabled={!!why || dialogFieldEmpty()} aria-disabled={acting.tower} aria-busy={acting.tower} title={why ?? undefined} onclick={() => !acting.tower && applyTowerDialog()}>{t("common.ok")}</button>
     {/snippet}
   </Modal>
 {/if}
@@ -5233,7 +5411,7 @@
     <ArcForm mode={arcDlg.mode} reshape={!!arcDlg.run && arcDlg.mode === "bend"} bind:value={arcDlg.value} bind:segments={arcDlg.segments} max={arcDlg.max} bind:refused={arcDlg.refused} bind:detail={arcDlg.detail} bind:typing={arcDlg.typing} />
     {#snippet footer()}
       <button class="btn" onclick={() => (arcDlg = null)}>{t("common.cancel")}</button>
-      <button class="btn primary" data-testid="arc-ok" aria-disabled={acting.arc} aria-busy={acting.arc} onclick={() => !acting.arc && applyArcDialog()}>{t("common.ok")}</button>
+      <button class="btn primary" data-testid="arc-ok" disabled={dialogFieldEmpty()} aria-disabled={acting.arc} aria-busy={acting.arc} onclick={() => !acting.arc && applyArcDialog()}>{t("common.ok")}</button>
     {/snippet}
   </Modal>
 {/if}
@@ -5243,7 +5421,7 @@
     <RoofCalcForm {project} partIndex={calc.part} edge={calc.edge} bind:request={calc.request} />
     {#snippet footer()}
       <button class="btn" onclick={() => (calc = null)}>{t("common.cancel")}</button>
-      <button class="btn primary" disabled={!calc?.request} aria-disabled={acting.calc} aria-busy={acting.calc} onclick={() => !acting.calc && applyCalc()}>{t("common.ok")}</button>
+      <button class="btn primary" disabled={!calc?.request || dialogFieldEmpty()} aria-disabled={acting.calc} aria-busy={acting.calc} onclick={() => !acting.calc && applyCalc()}>{t("common.ok")}</button>
     {/snippet}
   </Modal>
 {/if}
@@ -5253,7 +5431,7 @@
     <RoundRoofForm span={round.span} bind:eave={round.eave} bind:overhang={round.overhang} bind:arc={round.arc} bind:request={round.request} />
     {#snippet footer()}
       <button class="btn" onclick={() => (round = null)}>{t("common.cancel")}</button>
-      <button class="btn primary" disabled={!round?.arc} aria-disabled={acting.round} aria-busy={acting.round} onclick={() => !acting.round && applyRound()}>{t("common.ok")}</button>
+      <button class="btn primary" disabled={!round?.arc || dialogFieldEmpty()} aria-disabled={acting.round} aria-busy={acting.round} onclick={() => !acting.round && applyRound()}>{t("common.ok")}</button>
     {/snippet}
   </Modal>
 {/if}
@@ -5265,7 +5443,7 @@
       <!-- The core's refusal of this very move stays beside OK until the move is changed (audit r24 ERR-2301). -->
       {#if xform?.refused && xform.refused.op === JSON.stringify(xform.op)}<p class="dlg-why" role="alert" data-testid="xform-refused"><span>{xform.refused.text}{#if xform.refused.detail}<code>{xform.refused.detail}</code>{/if}</span></p>{/if}
       <button class="btn" onclick={() => (xform = null)}>{t("common.cancel")}</button>
-      <button class="btn primary" disabled={!xform?.op} aria-disabled={acting.transform} aria-busy={acting.transform} onclick={() => !acting.transform && applyTransform()}>{t("common.ok")}</button>
+      <button class="btn primary" disabled={!xform?.op || dialogFieldEmpty()} aria-disabled={acting.transform} aria-busy={acting.transform} onclick={() => !acting.transform && applyTransform()}>{t("common.ok")}</button>
     {/snippet}
   </Modal>
 {/if}
@@ -5282,7 +5460,7 @@
         </div>
       {/if}
       <button class="btn" onclick={() => (std = null)}>{t("common.cancel")}</button>
-      <button class="btn primary" disabled={!std?.part} onclick={applyStandard}>{t("common.ok")}</button>
+      <button class="btn primary" disabled={!std?.part || dialogFieldEmpty()} onclick={applyStandard}>{t("common.ok")}</button>
     {/snippet}
   </Modal>
 {/if}

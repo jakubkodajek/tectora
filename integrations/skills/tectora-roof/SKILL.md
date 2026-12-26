@@ -117,10 +117,20 @@ app, restart the AI app, and try again.
    off the roof or inside a tower's shaft is refused with `object_off_roof`,
    and `roof_at` answers null there. No two objects share one place: one put
    on another (or into a dormer) is refused with `objects_overlap` naming
-   both; delete or move one of them first. What lies wholly on a dormer's
+   both; delete or move one of them first. A dormer looks down the slope
+   (`dormer_direction`: at most 45° aside; turning, moving over the ridge and
+   copying are judged too), stands on the roof (`dormer_below_roof`), at most 2 m above its
+   building's highest point (`dormer_too_high`), and has
+   overhangs up to 3 m; a chimney's `height` is its top above ground, at
+   most 20 m above the roof (`chimney_height`; set it above the roof); no side is under
+   5 cm. What lies wholly on a dormer's
    own roof is the dormer's and goes with the dormer when you move, turn or copy it (`carried`).
-   Before you finish, read `input_notices` from `calc`: an unusually large
-   value is usually a lost decimal comma.
+   Read `input_notices` in every write's answer (and in `calc` before you
+   finish): an unusually large value is usually a lost decimal comma,
+   `steep_pitch` percent typed as degrees, `unusual_size` metres typed as
+   centimetres, and a wall edit can leave a dormer or chimney under the roof
+   or a dormer looking across the slope. An outline that crosses itself or is thinner than 5 cm and
+   heights over 1000 m are refused (codes in the guide).
    Each `summary` is one sentence (at most 500 characters, plain text) in
    the user's language naming the sheet, e.g. "Sklon uliční strany 42° podle řezu A-A".
    A refused call saved nothing; answers with `stored_result`,

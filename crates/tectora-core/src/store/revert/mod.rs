@@ -145,7 +145,7 @@ pub(super) fn refuse_broken(
         Err(e) => (id.to_string(), e),
     };
     Err(match e.code {
-        "out_of_range" => StoreError::ObjectsOverlap {
+        "out_of_range" if e.detail.starts_with("objects_overlap") => StoreError::ObjectsOverlap {
             id,
             detail: e.detail,
         },
@@ -427,7 +427,7 @@ impl Store {
     /// between two entries; such edits are kept (ERR-001). Refuses, with
     /// nothing written, when one of them touches a value a reverted change
     /// set, or when an object would come back on one placed there since
-    /// ([`refuse_broken`]). The caller holds the job's lock and read `log` under it, so the
+    /// or the result breaks another rule of a write ([`refuse_broken`]). The caller holds the job's lock and read `log` under it, so the
     /// file read here is the one written over (no second try with a log
     /// that may be stale, ERR-1002). Returns the job, whether the revert
     /// wrote it (nothing is written when it ends as it was) and whether

@@ -10,7 +10,7 @@ use tectora_core::{JobStatus, Project, snapshot};
 use crate::Server;
 use crate::args::{arg, arg_f64, arg_str, parse_part, parse_status, text_arg};
 use crate::present::{describe_part, placements_with_facts, quantities_of, round};
-use crate::server::{ROOF_TOO_LONG, ToolResult, refuse_new_problems};
+use crate::server::{ROOF_TOO_LONG, ToolResult};
 use crate::tools::objects::describe_dormer;
 use crate::tools::walls::part_schema;
 use crate::tools::{id_prop, schema, summary_prop};
@@ -403,7 +403,7 @@ impl Server {
             .push(standard_roof(kind, length, width, pitch, eave, overhang));
         // The New job dialog's job data with the roof, in one change.
         apply_new_job_args(&mut p, args)?;
-        refuse_new_problems(&empty, &p)?;
+        tectora_core::edit::buildable::check_new_problems(&empty, &p)?;
         self.commit(None, None, &p, arg_str(args, "summary")?)
     }
 
@@ -448,24 +448,38 @@ impl Server {
         if let Some(s) = text("status")? {
             let s = s.as_str();
             let status = parse_status(s)?;
-            // Leaving the draft stores the result as the offer's
-            // figures: refused for a roof that cannot be calculated,
-            // with the app's check (JobPanel `takeSnapshot`), also
-            // when the job keeps a result stored for an earlier
-            // offer, which is not of this roof (HUNT-504, ERR-303).
-            // The kept result stays the offer's.
-            if p.job.status == JobStatus::Draft && status != JobStatus::Draft {
-                // Within the bound of a heavy job too (HUNT-1903).
-                let q = p.clone();
-                let fresh = self
-                    .bounded(&p, move || tectora_core::snapshot::take_checked(&q))
-                    .ok_or(ROOF_TOO_LONG)?
-                    .map_err(|e| e.to_string())?;
+            let mut next = p.clone();
+            next.job.status = status;
+            if let Some(fresh) = self.status_step(&p, &next)? {
                 p.result_snapshot.get_or_insert(fresh);
             }
             p.set_status(status);
         }
         self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)
+    }
+
+    /// The figures of `next` when it steps from another status to an offer, an
+    /// order or a job done, which is only of a roof that is whole (DATA-006),
+    /// also when an offer is ordered after its roof was cleared or broken;
+    /// `None` when it does not. Leaving the draft stores them as the offer's:
+    /// refused for a roof that cannot be calculated, with the app's check
+    /// (JobPanel `takeSnapshot`), also when the job keeps a result stored for
+    /// an earlier offer, which is not of this roof (HUNT-504, ERR-303). The
+    /// kept result stays the offer's.
+    pub(crate) fn status_step(
+        &self,
+        before: &Project,
+        next: &Project,
+    ) -> Result<Option<tectora_core::snapshot::ResultSnapshot>, String> {
+        if next.job.status == before.job.status || next.job.status == JobStatus::Draft {
+            return Ok(None);
+        }
+        // Within the bound of a heavy job too (HUNT-1903).
+        let q = next.clone();
+        self.bounded(next, move || tectora_core::snapshot::take_checked(&q))
+            .ok_or(ROOF_TOO_LONG)?
+            .map(Some)
+            .map_err(|e| e.to_string())
     }
 
     pub(crate) fn show_project(&self, args: &Value) -> ToolResult {
