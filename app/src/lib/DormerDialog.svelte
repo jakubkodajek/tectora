@@ -10,14 +10,14 @@
   import { numberLocale, t } from "./i18n.svelte";
   import { radiogroup } from "./tabs";
   import { materialIds, materialName } from "./materials";
-  import { DORMER_KINDS, buildDormer, defaultParams, dormerSection, parseDormer, eaveFor, solveDormer, type DormerKind, type DormerParams, type HostSlope, type SectionProblem, type SectionTarget } from "./dormers";
+  import { DORMER_KINDS, buildDormer, defaultParams, dormerSection, parseDormer, eaveFor, fitHalfHip, halfHipMax, solveDormer, type DormerKind, type DormerParams, type HostSlope, type SectionProblem, type SectionTarget } from "./dormers";
   import { MAX_ROUND_SEGMENTS } from "./roundroof";
   import { formatNumber, numeric } from "./numeric.svelte";
   import type { Placement, Project } from "./types";
   import PlaceFields from "./PlaceFields.svelte";
   import { notifyError, notifyRefusal } from "./notify.svelte";
   import { describeError, dormerRefusal, type Described } from "./errors";
-  import { PITCH } from "./limits";
+  import { DORMER_OVERHANG, DORMER_WIDTH, PITCH } from "./limits";
 
   let {
     project,
@@ -167,6 +167,7 @@
     if (patch.kind && fronted(patch.kind) && !fronted(params.kind)) {
       next.front_pitch_deg = defaultParams(patch.kind, next.start, next.angle, next.eave_height).front_pitch_deg;
     }
+    if (patch.kind === "half_hip") next.half_hip_height = fitHalfHip(next).half_hip_height;
     // A pointed dormer's eave lies on the roof (DACAD: Spitzgaube).
     if (next.kind === "pointed" && host) {
       const e = eaveFor(next, host, { wall_height: 0 });
@@ -354,13 +355,13 @@
         <path class="dim" d="M220 110H244" />
       </svg>
       <label class="f" style="left:50%;top:84%" title={t("dormer.width")}>
-        <input aria-label={t("dormer.width")} type="text" use:numeric={{ value: params.width, step: 0.05, min: 0.1, onchange: (v) => checked({ width: v }, () => setShape({ width: v })) }} /><em>m</em>
+        <input aria-label={t("dormer.width")} type="text" use:numeric={{ value: params.width, step: 0.05, min: DORMER_WIDTH.min, onchange: (v) => checked({ width: v }, () => setShape({ width: v })) }} /><em>m</em>
       </label>
       <label class="f" style="left:10%;top:50%" title={t("dormer.depth")}>
         <input aria-label={t("dormer.depth")} type="text" disabled={!sec || params.kind === "pointed"} use:numeric={{ value: mm(sec?.depth), step: 0.05, min: 0.01, onchange: (v) => setBy({ depth: v }) }} /><em>m</em>
       </label>
       <label class="f" style="left:88%;top:50%" title={t("dormer.sideOverhang")}>
-        <input aria-label={t("dormer.sideOverhang")} type="text" use:numeric={{ value: params.side_overhang, step: 0.05, min: 0, onchange: (v) => setShape({ side_overhang: v }) }} /><em>m</em>
+        <input aria-label={t("dormer.sideOverhang")} type="text" use:numeric={{ value: params.side_overhang, step: 0.05, min: DORMER_OVERHANG.min, max: DORMER_OVERHANG.max, onchange: (v) => setShape({ side_overhang: v }) }} /><em>m</em>
       </label>
       {#if params.kind === "trapezoid"}
         <label class="f" style="left:50%;top:7%" title={t("dormer.backWidth")}>
@@ -387,7 +388,7 @@
       {/if}
       {#if params.kind === "half_hip"}
         <label class="f" style="left:36%;top:64%" title={t("dormer.halfHipHeight")}>
-          <input aria-label={t("dormer.halfHipHeight")} type="text" use:numeric={{ value: params.half_hip_height, step: 0.05, min: 0.05, onchange: (v) => setShape({ half_hip_height: v }) }} /><em>m</em>
+          <input aria-label={t("dormer.halfHipHeight")} type="text" use:numeric={{ value: params.half_hip_height, step: 0.05, min: 0.05, max: halfHipMax(params), onchange: (v) => setShape({ half_hip_height: v }) }} /><em>m</em>
         </label>
         <label class="f" style="left:64%;top:64%" title={t("edge.halfHipPitch")}>
           <input aria-label={t("edge.halfHipPitch")} type="text" use:numeric={{ value: params.half_hip_pitch_deg, step: 1, min: PITCH.min, max: PITCH.max, onchange: (v) => checked({ half_hip_pitch_deg: v }, () => setShape({ half_hip_pitch_deg: v })) }} /><em>°</em>
@@ -416,7 +417,7 @@
         <path class="dim arc" d="M48 205A30 30 0 0 0 46 186" />
       </svg>
       <label class="f" style="left:13%;top:36%" title={t("dormer.frontOverhang")}>
-        <input aria-label={t("dormer.frontOverhang")} type="text" use:numeric={{ value: params.overhang, step: 0.05, min: 0, onchange: (v) => setShape({ overhang: v }) }} /><em>m</em>
+        <input aria-label={t("dormer.frontOverhang")} type="text" use:numeric={{ value: params.overhang, step: 0.05, min: DORMER_OVERHANG.min, max: DORMER_OVERHANG.max, onchange: (v) => setShape({ overhang: v }) }} /><em>m</em>
       </label>
       <label class="f" style="left:22%;top:63%" title={t("dormer.wallHeight")}>
         <input aria-label={t("dormer.wallHeight")} type="text" disabled={!host || params.kind === "pointed"} use:numeric={{ value: mm(sec?.wall_height), step: 0.05, min: 0, onchange: (v) => setBy({ wall_height: v }) }} /><em>m</em>

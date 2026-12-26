@@ -23,6 +23,13 @@ export const PRESET_PITCH: Bounds = { min: 2, max: 89 };
 /** Building height, eave height, pitch-break and half-hip heights of a wall, m. */
 export const WALL_HEIGHT: Bounds = { min: 0, max: 1000 };
 
+/** Shortest side of a chimney, roof window or opening, m (core `model::MIN_OBJECT_SIDE`). */
+export const OBJECT_SIDE = { min: 0.05 };
+/** Narrowest dormer front, m (core `model::MIN_DORMER_WIDTH`). */
+export const DORMER_WIDTH = { min: 0.1 };
+/** A dormer's front and side overhang, m (core `model::MAX_DORMER_OVERHANG`). */
+export const DORMER_OVERHANG: Bounds = { min: 0, max: 3 };
+
 /** Copies one transform adds, as the core takes them (`edit::transform::MAX_COPIES`). */
 export const COPIES: Bounds = { min: 0, max: 50 };
 /** A mirror adds at most one copy (a second mirror image is the part itself). */

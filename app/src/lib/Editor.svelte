@@ -45,10 +45,12 @@
   import { snapToRoof, type ManualSel } from "./manual";
   import { keptSelection } from "./selection";
   import { fitlabels } from "./fitlabels";
+  import { badValueReason, badValueTitle, type BadValueInfo } from "./badvalues";
   import { describeCalcError, describeError, describeProblem, describeRefusal, dialogRefusal, offRoofReason, offRoofShort, toAppError, towerNames, towerRefusal, transformRefusal, type AppError, type Described, type OffRoofInfo } from "./errors";
   import { dismiss, info, notify, notifyError, notifyRefusal, notifyWarning, toasts } from "./notify.svelte";
   import { openingList, windowOutline, type OpeningSel } from "./openings";
   import { roundTo } from "./rounding";
+  import { aboveRoof } from "./objectfacts";
   import { buildDormer, defaultParams, nearestWallAngle, parseDormer, roofHeightAt, type DormerParams } from "./dormers";
   import Roof3D from "./Roof3D.svelte";
   import StandardRoofForm from "./StandardRoofForm.svelte";
@@ -2250,15 +2252,20 @@
 
   /** Throws `{ offRoof }` when `next` puts an object off the roof, a dormer into a shaft or a tower over an object that `before` did not (core edit::onroof). */
   async function refuseOffRoof(before: Project, next: Project) {
-    if (objectPlan(next) === objectPlan(before)) return;
-    const off = await offRoof(before, next);
-    if (off) throw { offRoof: off };
+    if (objectPlan(next) !== objectPlan(before)) {
+      const off = await offRoof(before, next);
+      if (off) throw { offRoof: off };
+    }
+    const bad = await badValue(before, next);
+    if (bad) throw { badValue: bad };
   }
 
   /** Why a move, turn or copy of a building was refused, in the user's language; null for another failure. */
   function transformWhy(e: unknown): { text: string; detail: string | null } | null {
     const off = (e as { offRoof?: OffRoof } | null)?.offRoof;
     if (off) return { text: offRoofText(off), detail: null };
+    const bad = (e as { badValue?: BadValueInfo } | null)?.badValue;
+    if (bad) return { text: badValueReason(bad), detail: null };
     return transformRefusal(e);
   }
 
@@ -2267,6 +2274,11 @@
     const off = (e as { offRoof?: OffRoof } | null)?.offRoof;
     if (off) {
       notifyOffRoof(off);
+      return true;
+    }
+    const bad = (e as { badValue?: BadValueInfo } | null)?.badValue;
+    if (bad) {
+      notifyBadValue(bad);
       return true;
     }
     if (notifyRefusal(e, "transform")) return true;
@@ -2625,6 +2637,8 @@
             // A distance that takes a window, chimney or opening off the roof (core edit::onroof).
             const off = await offRoof(plain(job), next);
             if (off) throw { offRoof: off };
+            const bad = await badValue(plain(job), next);
+            if (bad) throw { badValue: bad };
             return next;
           },
           (next) => {
@@ -2650,6 +2664,12 @@
         notifyOffRoof(off);
         recalc();
         return offRoofShort(off);
+      }
+      const bad = (e as { badValue?: BadValueInfo } | null)?.badValue;
+      if (bad) {
+        if (!inDialog) notifyBadValue(bad);
+        recalc();
+        return badValueReason(bad);
       }
       if (inDialog) {
         const d = describeRefusal(e, "place");
@@ -3344,6 +3364,18 @@
       return null;
     }
   }
+  /** The values the core judges by themselves (`edit::values`): an edit that leaves them as they were needs no check. */
+  const objectValues = (p: Project) => JSON.stringify([p.dormers, p.chimneys, p.roof_openings ?? []]);
+  /** The dormer, chimney or opening the edit from `before` to `next` gives a value no roof has, or null; a check that fails lets the edit through, as `offRoof`. */
+  async function badValue(before: Project, next: Project): Promise<BadValueInfo | null> {
+    if (objectValues(next) === objectValues(before)) return null;
+    try {
+      return await api.objectBadValue(before, next);
+    } catch {
+      return null;
+    }
+  }
+  const notifyBadValue = (b: BadValueInfo) => notify({ kind: "error", code: b.code, title: badValueTitle(b), message: badValueReason(b) });
   /** Where the windows, chimneys and openings of `p` lie (and its dormers beside towers): an edit that leaves it as it was needs no off-roof check. */
   // Dormers too where the job has towers: a dormer must not run into a shaft (r22 UX-2102).
   // Towers' shafts too where the job has objects: a tower must not stand over one (r23 UX-2201).
@@ -3369,7 +3401,7 @@
    * dormer's own roof goes with it (`carryAlong`). Resolves to whether it was
    * stored. Undo and Redo wait for it (`calm`), as for an edit at the core.
    */
-  function onRoofEdit(change: (job: Project) => boolean | void | DormerMove, after?: () => void, quiet?: (off: OffRoof) => boolean): Promise<boolean> {
+  function onRoofEdit(change: (job: Project) => boolean | void | DormerMove, after?: () => void, quiet?: (off: OffRoof | BadValueInfo) => boolean): Promise<boolean> {
     const attempt = async (tries = 0): Promise<boolean> => {
       if (!project) return false;
       const was = snapshot();
@@ -3388,6 +3420,16 @@
         // An edit or an AI save landed while the core answered: make this
         // edit again on the job as it is now, so a typed value is neither
         // lost nor refused as off the roof (ERR-002 of review 2026-11-30).
+        if (!project) return false;
+        if (snapshot() !== was) return tries < 3 ? attempt(tries + 1) : false;
+      }
+      // Nor with a value no roof has (`INP-007`): copied over the ridge, 500 m high.
+      if (objectValues(next) !== objectValues(before)) {
+        const bad = await badValue(before, next);
+        if (bad) {
+          if (!quiet?.(bad)) notifyBadValue(bad);
+          return false;
+        }
         if (!project) return false;
         if (snapshot() !== was) return tries < 3 ? attempt(tries + 1) : false;
       }
@@ -3422,6 +3464,9 @@
     const c = chimney.corners;
     const mid = { x: c.reduce((a, p) => a + p.x, 0) / c.length, y: c.reduce((a, p) => a + p.y, 0) / c.length };
     chimney.height = roundTo((roofHeightAt(result, mid) ?? presets.eave_height) + 1, 2);
+    // On a very steep roof the upper side still stands out of it (core `edit::facts::default_top`).
+    const up = aboveRoof(result, c, chimney.height)?.up ?? 1;
+    if (up < 0.1) chimney.height = roundTo(chimney.height - up + 0.1, 2);
     return chimney;
   }
   /** 0.78 x 1.18 m, a common skylight size [no source: common size]. */
@@ -3509,8 +3554,9 @@
     // In the object dialog the field says why, and a toast would lie over
     // the dialog's own buttons (r22 UI-2102, r23 UI-2201): no toast there.
     let why: string | null = null;
-    const inDialog = (off: OffRoof) => {
-      why = objDlg ? offRoofText(off) : offRoofShort(off);
+    const inDialog = (off: OffRoof | BadValueInfo) => {
+      if ("code" in off) why = badValueReason(off);
+      else why = objDlg ? offRoofText(off) : offRoofShort(off);
       return objDlg;
     };
     return onRoofEdit(
@@ -3788,7 +3834,9 @@
     async (probe: () => Probe | Promise<Probe>) => {
       const { before, next, item, outline } = await probe();
       const off = objectPlan(before) === objectPlan(next) ? null : await offRoof(before, next);
-      return off && { item, outline, text: offRoofShort(off) };
+      if (off) return { item, outline, text: offRoofShort(off) };
+      const bad = await badValue(before, next);
+      return bad && { item, outline, text: badValueReason(bad) };
     },
     (r) => (refusedPlace = r),
   );
@@ -3843,6 +3891,9 @@
       const start = dragStart;
       askPlace.ask(async () => {
         const probe = { before: JSON.parse(d.base) as Project, next: JSON.parse(next) as Project, item: it, outline: [] };
+        // At its height above the roof, as the drop puts it.
+        const from = start.from;
+        if (from) followRoof(probe.next, it, from, { x: from.x + to.x, y: from.y + to.y }, start.result);
         // What lies on a dormer goes with it: the core says what, the next steps draw it.
         if (it.kind === "dormer") start.along = await carryAlong(probe.before, probe.next, it.index);
         return probe;
@@ -3893,8 +3944,9 @@
     moveItem(base, it, to.x, to.y);
     const from = dragStart.from;
     if (from) followRoof(base, it, from, { x: from.x + to.x, y: from.y + to.y }, dragStart.result);
-    // A dormer or a hand-drawn line or face lands at once, as before.
-    if (objectPlan(base) === objectPlan(JSON.parse(d.base) as Project)) {
+    // A hand-drawn line or face lands at once.
+    const was = JSON.parse(d.base) as Project;
+    if (objectPlan(base) === objectPlan(was) && objectValues(base) === objectValues(was)) {
       project = base;
       selectItem(it);
       commit();
@@ -3908,15 +3960,17 @@
     const drawn = snapshot();
     if (it.kind === "dormer") await carryAlong(JSON.parse(from) as Project, moved, it.index);
     const off = await offRoof(JSON.parse(from) as Project, moved);
+    const bad = off ? null : await badValue(JSON.parse(from) as Project, moved);
     // Only onto the job as it was dropped: an AI save in between wins.
     if (!project || snapshot() !== drawn) return;
     drag.write(() => {
-      project = off ? (JSON.parse(from) as Project) : moved;
+      project = off || bad ? (JSON.parse(from) as Project) : moved;
       selectItem(it);
-      if (off) recalc();
+      if (off || bad) recalc();
       else commit();
     });
     if (off) notifyOffRoof(off);
+    else if (bad) notifyBadValue(bad);
   }
 
   /** A part drag ended: the core's move replaces the drawn one, then it is saved; on a refusal the part goes back. */

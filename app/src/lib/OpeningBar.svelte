@@ -17,6 +17,7 @@
   import PlaceFields, { type PlaceKey } from "./PlaceFields.svelte";
   import PlaceSketch from "./PlaceSketch.svelte";
   import { pageStep, stepIndex } from "./itemstep";
+  import { OBJECT_SIDE } from "./limits";
   import { aboveRoof, planArea, planLength } from "./objectfacts";
   import { tick } from "svelte";
   import { prefs, savePrefs } from "./settings.svelte";
@@ -125,10 +126,11 @@
       });
   };
 
-  /** The chimney's top typed: stored on the chimney it was typed for. */
-  function setTop(v: number) {
+  /** The chimney's top typed: stored on the chimney it was typed for; resolves to the reason when refused. */
+  async function setTop(v: number): Promise<string | undefined> {
     if (!sel || !chimney) return;
-    onchimney({ ...$state.snapshot(chimney), height: v }, { kind: sel.kind, index: sel.index } as NonNullable<OpeningSel>);
+    const r = await onchimney({ ...$state.snapshot(chimney), height: v }, { kind: sel.kind, index: sel.index } as NonNullable<OpeningSel>);
+    return typeof r === "string" ? r : r === false ? t("num.refused") : undefined;
   }
 
   function step(d: number) {
@@ -211,15 +213,15 @@
     <div class="fields">
       {#if chimney}
         {#if box}
-          {@render field(t("opening.width"), box.width, "m", (v) => setBox({ width: v }), { min: 0.05 })}
-          {@render field(t("opening.depth"), box.depth, "m", (v) => setBox({ depth: v }), { min: 0.05 })}
+          {@render field(t("opening.width"), box.width, "m", (v) => setBox({ width: v }), { min: OBJECT_SIDE.min })}
+          {@render field(t("opening.depth"), box.depth, "m", (v) => setBox({ depth: v }), { min: OBJECT_SIDE.min })}
         {/if}
         {#if sel?.kind === "chimney"}
           {@render field(t("opening.top"), chimney.height, "m", setTop, { title: t("opening.topHint") })}
         {/if}
       {:else if win}
-        {@render field(t("opening.width"), win.width, "m", (v) => sel && onwindow({ width: v }, sel.index), { min: 0.05 })}
-        {@render field(t("opening.height"), win.height, "m", (v) => sel && onwindow({ height: v }, sel.index), { min: 0.05, title: t("opening.windowHint") })}
+        {@render field(t("opening.width"), win.width, "m", (v) => sel && onwindow({ width: v }, sel.index), { min: OBJECT_SIDE.min })}
+        {@render field(t("opening.height"), win.height, "m", (v) => sel && onwindow({ height: v }, sel.index), { min: OBJECT_SIDE.min, title: t("opening.windowHint") })}
       {/if}
     </div>
     {#if chimney}

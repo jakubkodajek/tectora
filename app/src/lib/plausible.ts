@@ -7,6 +7,7 @@
 // computes the same (`tectora_core::notices`, which the MCP server reports as
 // `input_notices`); `editparity.test.ts` checks both agree.
 
+import { objectNoticeText } from "./badvalues";
 import { num } from "./format";
 import { roundTo } from "./rounding";
 import { t } from "./i18n.svelte";
@@ -161,6 +162,11 @@ export function inputWarnings(project: Pick<Project, "parts" | "manual_lines"> |
         ? t("res.warn.half_hip_above_ridge", { n: r.edge + 1, v: num(r.ridge) })
         : t("res.warn.break_above_ridge", { n: r.edge + 1, k: r.brk + 1, v: num(r.ridge) });
     out.push({ part: name(r.part), text });
+  }
+  // What the core says of the objects on the roof (`INP-007`): each names its object.
+  for (const n of result?.object_notices ?? []) {
+    const text = objectNoticeText(n);
+    if (text) out.push({ part: null, text });
   }
   return out;
 }

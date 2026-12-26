@@ -6,7 +6,7 @@
   import { numberLocale, t } from "./i18n.svelte";
   import type { CalcResult, Dormer, Project } from "./types";
   import { materialIds, materialName } from "./materials";
-  import { DORMER_KINDS, buildDormer, defaultParams, parseDormer, roofHeightAt, type DormerKind, type DormerParams } from "./dormers";
+  import { DORMER_KINDS, buildDormer, defaultParams, fitHalfHip, halfHipMax, parseDormer, roofHeightAt, type DormerKind, type DormerParams } from "./dormers";
   import { MAX_ROUND_SEGMENTS } from "./roundroof";
   import { formatNumber, numeric } from "./numeric.svelte";
   import { hscroll } from "./hscroll";
@@ -19,7 +19,7 @@
   import { dormerRefusal, toAppError } from "./errors";
   import { notify, notifyError } from "./notify.svelte";
   import type { BarEdit } from "./jobedits";
-  import { PITCH } from "./limits";
+  import { DORMER_OVERHANG, DORMER_WIDTH, PITCH } from "./limits";
 
   let {
     project,
@@ -117,6 +117,7 @@
     if (patch.kind && fronted(patch.kind) && !fronted(cur.kind)) {
       next.front_pitch_deg = defaultParams(patch.kind, next.start, next.angle, next.eave_height).front_pitch_deg;
     }
+    if (patch.kind === "half_hip") next.half_hip_height = fitHalfHip(next).half_hip_height;
     const h = hostOf(cur);
     if (next.kind === "pointed" && h !== null && patch.kind) next.eave_height = +h.toFixed(3);
     return buildDormer(next);
@@ -165,7 +166,7 @@
         </label>
         <label>
           <span>{t("dormer.width")}</span>
-          <div class="unit"><input type="text" use:numeric={{ key: itemKey, value: params.width, step: 0.05, min: 0.1, onchange: (v) => set({ width: v }) }} /><em>m</em></div>
+          <div class="unit"><input type="text" use:numeric={{ key: itemKey, value: params.width, step: 0.05, min: DORMER_WIDTH.min, onchange: (v) => set({ width: v }) }} /><em>m</em></div>
         </label>
         {#if kind === "round"}
           <label>
@@ -188,7 +189,7 @@
         {#if kind === "half_hip"}
           <label>
             <span>{t("dormer.halfHipHeight")}</span>
-            <div class="unit"><input type="text" use:numeric={{ key: itemKey, value: params.half_hip_height, step: 0.05, min: 0.05, onchange: (v) => set({ half_hip_height: v }) }} /><em>m</em></div>
+            <div class="unit"><input type="text" use:numeric={{ key: itemKey, value: params.half_hip_height, step: 0.05, min: 0.05, max: halfHipMax(params), onchange: (v) => set({ half_hip_height: v }) }} /><em>m</em></div>
           </label>
           <label>
             <span>{t("edge.halfHipPitch")}</span>
@@ -233,11 +234,11 @@
           </label>
           <label>
             <span>{t("dormer.frontOverhang")}</span>
-            <div class="unit"><input type="text" use:numeric={{ key: itemKey, value: params.overhang, step: 0.05, min: 0, onchange: (v) => set({ overhang: v }) }} /><em>m</em></div>
+            <div class="unit"><input type="text" use:numeric={{ key: itemKey, value: params.overhang, step: 0.05, min: DORMER_OVERHANG.min, max: DORMER_OVERHANG.max, onchange: (v) => set({ overhang: v }) }} /><em>m</em></div>
           </label>
           <label>
             <span>{t("dormer.sideOverhang")}</span>
-            <div class="unit"><input type="text" use:numeric={{ key: itemKey, value: params.side_overhang, step: 0.05, min: 0, onchange: (v) => set({ side_overhang: v }) }} /><em>m</em></div>
+            <div class="unit"><input type="text" use:numeric={{ key: itemKey, value: params.side_overhang, step: 0.05, min: DORMER_OVERHANG.min, max: DORMER_OVERHANG.max, onchange: (v) => set({ side_overhang: v }) }} /><em>m</em></div>
           </label>
           <label title={t("edge.materialHint")}>
             <span>{t("edge.material")}</span>
