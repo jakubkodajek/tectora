@@ -215,6 +215,9 @@ impl Project {
 /// metres, far above any building and far below where f64 geometry breaks.
 pub const MAX_ABS_VALUE: f64 = 1.0e5;
 
+/// Above this a pitch is unusual, degrees: the notice `unusual_pitch`.
+pub const UNUSUAL_PITCH_DEG: f64 = 75.0;
+
 /// Most bytes the unknown top-level keys of a file may hold together
 /// ([`Project::extra`]).
 pub const MAX_EXTRA_BYTES: usize = 64 * 1024;
@@ -240,9 +243,6 @@ pub const MAX_WALL_BREAKS: usize = 64;
 /// Most pitch breaks of all walls together (ARCH-053: the core's time grows
 /// faster than linearly with the breaks of a wall, 36 000 took 15 s).
 pub const MAX_BREAKS: usize = 2000;
-
-/// Above this a roof pitch is unusual, degrees (a notice, `INP-007`).
-pub const UNUSUAL_PITCH_DEG: f64 = 75.0;
 
 /// Shortest side of a chimney, roof window or roof opening an edit may
 /// make, m (`INP-007`; the object bar's fields, `limits.ts OBJECT_SIDE`).

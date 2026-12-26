@@ -151,6 +151,16 @@ fn a_chimney_or_opening_no_roof_has_is_refused_and_saves_nothing() {
             ),
             (
                 "chimney_height",
+                "add_object",
+                json!({ "kind": "chimney", "x": 8, "y": 1, "height": 0 }),
+            ),
+            (
+                "chimney_height",
+                "transform_items",
+                json!({ "items": [{ "kind": "chimney", "index": 0 }], "op": "move", "dx": 0, "dy": 1.2, "copies": 1, "follow_roof": false }),
+            ),
+            (
+                "chimney_height",
                 "update_opening",
                 json!({ "kind": "chimney", "index": 0, "height": 500 }),
             ),

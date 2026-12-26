@@ -92,7 +92,11 @@ A window larger than what is left of its roof face is refused: check the
 units (cm read as m) and whether width and height are swapped. The same
 check runs on every write (moving a window, changing a wall or the flat
 roof): an edit that would make a window larger than its face is refused.
-A window side must be 0.01 to 100 m.
+A side of a window, chimney or opening must be 0.05 to 100 m
+(`object_too_small`; a stored shorter one stays editable), and a chimney's
+`height`, the top above ground, must stand above the roof under its whole plan
+and at most 20 m over it (`chimney_height`). A wall edit that leaves a chimney
+under the roof is saved and told in `input_notices` (`chimney_below_roof`).
 Windows, chimneys and roof openings lie wholly on the roof: a write that
 puts one even partly beyond the calculated roof's plan outline (overhang
 included) is refused with `object_off_roof`, naming the object and the m²
@@ -169,7 +173,16 @@ The tools cover every operation of the Tectora editor:
   Every dormer pitch it uses must be 2° to below 90° (`dormer_pitch`), and
   its eave must not lie below the roof under its front (front wall height
   0 or more, `dormer_below_roof`): such a dormer is refused, as in the
-  editor's dormer bar.
+  editor's dormer bar. So are a front narrower than 0.1 m (`dormer_width`),
+  an overhang over 3 m (`dormer_overhang`), a half-hip that does not start
+  between the dormer's eave and ridge (`dormer_half_hip`), and a front turned
+  more than 45° off the fall line of the roof under it (`dormer_direction`:
+  it looks down the slope; leave out `angle_deg` for the nearest eave wall),
+  also when `transform_items` moves, turns or copies the dormer there. A wall
+  edit is saved and the dormer it buries or leaves looking across the slope is
+  told in `input_notices` (`dormer_below_roof`, `dormer_direction`): raise,
+  turn or move the dormer then. Without `eave_height` the front wall is 1 m
+  high at its middle.
 - Windows, chimneys (also as a rectangle) and roof openings: `set_openings`.
 - Change one chimney, roof opening or window in place (position, width,
   depth, rotation, chimney top) as the object bar does: `update_opening`.
@@ -222,7 +235,13 @@ The tools cover every operation of the Tectora editor:
 - Everything the app shows is readable here (`docs/ui-mcp-parity.json`
   lists where): `calc` and `get_project` add `input_notices` (unusually
   large values, also a hand-drawn line's length, a half-hip or pitch break
-  at or above the ridge),
+  at or above the ridge, and of the objects on the roof, each with its
+  `object` {`kind`, `index`}: `unusual_object_size` (over 3 m a side for a
+  window or chimney, or over half its face; `value` the m² it takes),
+  `unusual_pitch` (a dormer over 75°), `chimney_below_roof`,
+  `dormer_below_roof`, `dormer_direction`, and `object_on_taller_building` (a
+  window or opening within the walls of the lower building `part` that is cut
+  out of the taller one's roof over it)),
   `calc` adds `manual_faces` areas, `objects` on and off the roof or left out and
   `non_convex_openings` (only where the calculation stopped on them); `get_history` entries carry their `changes`,
   `refreshed` figures and `reason`; `get_review.pending.changes` lists

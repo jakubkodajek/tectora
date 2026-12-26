@@ -23,7 +23,7 @@ const TEXTS = new Map([
   ["dormer_half_hip", "dormer.err.half_hip"],
   ["dormer_direction", "dormer.err.direction"],
   ["object_too_small", "opening.err.tooSmall"],
-  ["chimney_height", "opening.err.tooHigh"],
+  ["chimney_height", "opening.err.top"],
 ]);
 
 /** Why a value with this code is refused; null for another code. */

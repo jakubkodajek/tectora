@@ -22,8 +22,8 @@ checked first; everything after runs inside `model::guarded`.
 No pitch break on a plain gable, none at or below the eave or the half-hip,
 no half-hip below the eave. One core check (`edit::wallrules`) refuses a
 write that introduces a violation, from the app, the bars, apply-to-all, MCP
-and merged saves. A stored violation only warns, and Undo back to it is
-never refused.
+merged saves and reverts (`edit::check_written`). A stored violation only
+warns, and Undo or a revert back to it is never refused.
 
 - Status: partial ("at" the eave is accepted on main: audit 2026-12-13
   HUNT-001)
@@ -31,6 +31,7 @@ never refused.
 - Source: owner decision 2026-12-01
 - Oracle: `crates/tectora-core/src/edit/wallrules.rs::each_rule_a_write_introduces_is_refused`
 - Oracle: `crates/tectora-core/src/edit/wallrules.rs::a_stored_break_passes_an_unrelated_edit_a_move_and_a_copy`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_revert_that_breaks_a_wall_rule_is_refused`
 
 ### INP-003 Metadata never refuses the roof
 
@@ -172,6 +173,52 @@ roof after the turn; the turn is then refused, and only then.
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_brings_back_a_stored_overlap`
 - Oracle: `crates/tectora-mcp/src/tests/same_place.rs::a_saved_overlap_is_named_by_calc_and_can_be_moved_apart`
 - Oracle: `crates/tectora-core/tests/check_warning_cases.rs::objects_on_top_of_each_other_are_warned`
+
+### INP-007 No edit introduces a value that cannot be a roof
+
+Dormers and roof objects: a write that gives a dormer, chimney, roof window or
+opening a value no roof has is refused with its code and the object
+(`edit::values`, one check with the wall and overlap rules in
+`edit::check_written`): the editor's saves, every MCP write, the job a write is
+merged onto and a revert.
+
+| Code | Refused |
+| --- | --- |
+| `dormer_below_roof` | the eave lies below the roof under the middle of the front, also by a move or a copy |
+| `dormer_pitch`, `dormer_segments` | a plane under 2 or of 90 degrees and more, which the calculation leaves out |
+| `dormer_direction` | the front is turned more than 45 degrees off the fall line of the face under its middle, read there and 1 cm before and behind it: the face it suits best counts. Not on a level roof |
+| `dormer_width` | a front under 0.1 m |
+| `dormer_overhang` | a front or side overhang over 3 m |
+| `dormer_half_hip` | a half-hip that does not start above the dormer's eave and below its ridge |
+| `object_too_small` | a side under 0.05 m; a negative size is refused, not turned over |
+| `chimney_height` | a top not above the roof under the whole plan (a ridge it stands across included), or more than 20 m over it |
+
+A dormer whose front is of no standard kind, and every dormer on a flat roof,
+is judged by its own values only. Refused is what the write introduces: an object that stands as it stood
+is not judged, and one that breaks a rule already may be edited, moved and
+copied as long as it does not break it further, measured on its old roof and on
+the walls as they are now. Undo brings back what was there; a revert is refused
+only for what neither the job nor the version it goes back to had.
+
+A wall edit is never refused for what it does to the objects on the roof: the
+roofer turns the roof first and the dormers after. What it leaves, and what is
+odd but may be meant, the job is told as `input_notices`, in the Results and
+the roof check: `dormer_below_roof`, `dormer_direction`, `chimney_below_roof`,
+also when another building's roof goes over them; `object_on_taller_building`,
+a window or opening within the walls of a building that another one's eave is
+higher than the whole of; `unusual_object_size`, a window or chimney side over
+3 m or any object that takes more than half of its face; `unusual_pitch`, a
+dormer's plane over 75 degrees (a round one's cheeks aside). The figures do
+not change.
+
+- Status: enforced
+- Kind: decision
+- Source: owner decision 2026-12-26
+- Oracle: `crates/tectora-core/tests/object_values.rs`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_dormer_no_roof_has_is_refused_and_saves_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_chimney_or_opening_no_roof_has_is_refused_and_saves_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_merged_job_is_judged_too`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_revert_that_mixes_two_states_is_judged_too`
 
 ## DATA: job files and the library
 

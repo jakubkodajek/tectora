@@ -185,14 +185,26 @@ fn bad_box(states: &[State], after: &State, kind: ItemKind) -> Option<BadValue> 
     None
 }
 
-/// A chimney whose top stands more than [`MAX_CHIMNEY_ABOVE_ROOF`] above the
-/// roof under it. One whose top a wall edit left under the roof is told by
-/// `crate::notices::object_notices`.
+/// A chimney whose top does not stand out of the roof over its whole plan, or
+/// stands more than [`MAX_CHIMNEY_ABOVE_ROOF`] above it. One a wall edit left
+/// under the roof is told by `crate::notices::object_notices`.
 fn bad_top(states: &[State], after: &State) -> Option<BadValue> {
-    let too_high = |s: &State, c: &Chimney| {
+    // The two ways are two faults, so one too high does not excuse one buried.
+    let fault = |s: &State, c: &Chimney| {
         let above = above_plan(s.bare(), &c.corners, c.height)?;
+        if above <= 0.0 {
+            return Some(Fault {
+                code: "buried",
+                by: -above,
+                why: format!(
+                    "its top at {} m is not above the roof under it, which rises to {:.3} m there; height is the top above ground, m",
+                    c.height,
+                    c.height - above
+                ),
+            });
+        }
         (above > MAX_CHIMNEY_ABOVE_ROOF).then(|| Fault {
-            code: "chimney_height",
+            code: "too_high",
             by: above - MAX_CHIMNEY_ABOVE_ROOF,
             why: format!(
                 "its top at {} m stands {above:.2} m above the roof under it (at most {MAX_CHIMNEY_ABOVE_ROOF} m); height is the top above ground, m",
@@ -205,7 +217,7 @@ fn bad_top(states: &[State], after: &State) -> Option<BadValue> {
         if states.iter().any(|s| s.p.chimneys.contains(c)) {
             continue;
         }
-        let Some(f) = too_high(after, c) else {
+        let Some(f) = fault(after, c) else {
             continue;
         };
         let size = |c: &Chimney| opening_box(&c.corners).map(|b| (b.width, b.depth));
@@ -217,8 +229,8 @@ fn bad_top(states: &[State], after: &State) -> Option<BadValue> {
         for s in states {
             for (k, old) in s.p.chimneys.iter().enumerate() {
                 if k == index || one(old) {
-                    had.extend(too_high(s, old));
-                    had.extend(too_high(after, old));
+                    had.extend(fault(s, old));
+                    had.extend(fault(after, old));
                 }
             }
         }
@@ -228,7 +240,7 @@ fn bad_top(states: &[State], after: &State) -> Option<BadValue> {
                     kind: ItemKind::Chimney,
                     index,
                 },
-                code: f.code,
+                code: "chimney_height",
                 why: f.why,
             });
         }

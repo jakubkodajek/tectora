@@ -115,10 +115,16 @@ app, restart the AI app, and try again.
    off the roof or inside a tower's shaft is refused with `object_off_roof`,
    and `roof_at` answers null there. No two objects share one place: one put
    on another (or into a dormer) is refused with `objects_overlap` naming
-   both; delete or move one of them first. What lies wholly on a dormer's
+   both; delete or move one of them first. A dormer looks down the slope
+   (`dormer_direction`: at most 45° aside; turning, moving over the ridge and
+   copying are judged too), stands on the roof (`dormer_below_roof`) and has
+   overhangs up to 3 m; a chimney's `height` is its top above ground, above
+   the roof and at most 20 m over it (`chimney_height`); no side is under
+   5 cm. What lies wholly on a dormer's
    own roof is the dormer's and goes with the dormer when you move, turn or copy it (`carried`).
    Before you finish, read `input_notices` from `calc`: an unusually large
-   value is usually a lost decimal comma.
+   value is usually a lost decimal comma, and a wall edit can leave a dormer or
+   chimney under the roof or a dormer looking across the slope.
    Each `summary` is one sentence (at most 500 characters, plain text) in
    the user's language naming the sheet, e.g. "Sklon uliční strany 42° podle řezu A-A".
    A refused call saved nothing; answers with `stored_result`,
