@@ -13,7 +13,7 @@ use tectora_core::tower::{TierKind, Tower, TowerShape};
 fn the_price_sheet_list_has_the_turrets_faces_lines_and_shaft_hole() {
     use tectora_core::export::{ListOptions, list_summary};
     let mut p = host();
-    p.towers.push(turret());
+    p.towers.push(tiled(turret()));
     let s = list_summary(&p, &ListOptions::new("t", "28.11.2026 10:00"));
     let totals = calc(&p);
     // The list's faces less their deductions are the roof area of the
@@ -143,7 +143,7 @@ fn sheet_texts(p: &tectora_core::Project) -> Vec<String> {
 fn the_list_rows_of_a_tower_carry_the_dialogs_tier_numbers() {
     use tectora_core::export::{ListOptions, list_summary};
     let mut p = host();
-    p.towers.push(turret());
+    p.towers.push(tiled(turret()));
     let s = list_summary(&p, &ListOptions::new("t", "28.11.2026 10:00"));
     let r = turret().calculate().unwrap();
     let want: Vec<String> = r
@@ -180,6 +180,7 @@ fn a_rectangular_tower_lists_both_pitches_of_a_tier_under_its_number() {
     t.shape = TowerShape::Rectangle;
     t.depth = Some(2.0);
     t.tiers = vec![tier(1.5, 1.0, 0.0)];
+    let t = tiled(t);
     p.towers.push(t.clone());
     let r = t.calculate().unwrap();
     assert!(r.tiers[0].depth_sides.is_some() && r.cap.is_some());
@@ -299,8 +300,10 @@ mod with_preset_tiers {
         );
     }
 
-    /// M50, M51: the price list has every line code of a tower and its tiers'
-    /// own materials.
+    /// M50, M51: the price list has every line code of a tower in tiles, and
+    /// its tiers' own materials. A tower of other coverings on a tiled host
+    /// keeps its lines out of the tiles' totals (bug report 2026-12-22) and
+    /// its areas in its materials' rows.
     #[test]
     pub(super) fn r15_the_list_has_the_towers_lines_and_materials() {
         use tectora_core::export::{ListOptions, list_summary};
@@ -312,7 +315,9 @@ mod with_preset_tiers {
         t.tiers[1].material = 3;
         let r = t.calculate().unwrap();
         let mut p = host();
-        p.towers.push(t);
+        p.towers.push(tiled(t.clone()));
+        let s_tiles = list_summary(&p, &opts);
+        p.towers[0] = t;
         let s = list_summary(&p, &opts);
         let line = |s: &tectora_core::export::ListSummary, c: &str| -> f64 {
             s.lines
@@ -330,8 +335,14 @@ mod with_preset_tiers {
                 .sum();
             assert!(own > 0.0, "{code}");
             assert!(
-                (line(&s, code) - line(&alone, code) - own).abs() < 1e-3,
+                (line(&s_tiles, code) - line(&alone, code) - own).abs() < 1e-3,
                 "{code}: {} vs {} + {own}",
+                line(&s_tiles, code),
+                line(&alone, code)
+            );
+            assert!(
+                (line(&s, code) - line(&alone, code)).abs() < 1e-3,
+                "{code}: {} vs {}",
                 line(&s, code),
                 line(&alone, code)
             );
@@ -381,7 +392,8 @@ mod with_material_tiers {
             tier(1.0, 1.0, 0.0, 2),
             tier(1.0, 0.5, 0.0, 2),
         ];
-        p.towers.push(t);
+        // In tiles, so its rows are in the list of the tiled buildings.
+        p.towers.push(tiled(t));
         let bd = serde_json::to_value(tectora_core::breakdown::breakdown(&p)).unwrap();
         let tiers = bd["towers"][0]["tiers"].as_array().unwrap().clone();
         let rows: Vec<Value> = tiers.iter().map(|t| t["list_row"].clone()).collect();

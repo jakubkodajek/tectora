@@ -29,6 +29,17 @@ pub fn tier(rise: f64, top_width: f64, bulge: f64) -> TowerTier {
     }
 }
 
+/// `t` with every tier in tiles (material 1): the price-sheet list keeps
+/// the faces and lines of the tiles only on a roof with another covering
+/// (`export::list::tiles_only`), so a test of how a tower is listed covers
+/// it in the host's tiles.
+pub fn tiled(mut t: Tower) -> Tower {
+    for x in &mut t.tiers {
+        x.material = 1;
+    }
+    t
+}
+
 /// The turret of the drawings (profile measured from the elevation, 1:50):
 /// its roof starts at 17 m on a 4.36 m shaft with 0.8 m corner radius.
 pub fn turret() -> Tower {

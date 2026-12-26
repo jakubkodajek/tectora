@@ -190,8 +190,17 @@ mod with_material_tiers {
         );
         use tectora_core::export::{ListOptions, list_summary};
         let s = list_summary(&p, &ListOptions::new("t", "28.11.2026 10:00"));
+        // The tower is sheet metal on a tiled host: the list's face rows
+        // are the tiles' (bug report 2026-12-22), its metal row the tower.
         let net: f64 = s.faces.iter().map(|f| f.area - f.deducted).sum();
-        assert!((net - roof(&with)).abs() < 0.01, "list {net}");
+        assert!((net - roof(&alone)).abs() < 0.01, "list {net}");
+        let metal: f64 = s
+            .materials
+            .iter()
+            .filter(|m| m.material == 2)
+            .map(|m| m.area)
+            .sum();
+        assert!((metal - expect).abs() < 0.01, "list metal {metal}");
         // K: the flat top's edge 8 m; no pult.
         assert!(
             (f(&with["totals"]["knick_length"]) - f(&alone["totals"]["knick_length"]) - 8.0).abs()

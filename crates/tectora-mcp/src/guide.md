@@ -452,7 +452,9 @@ The tools cover every operation of the Tectora editor:
   Excel price sheet (the app's Export dialog has the same text with a copy
   button); hand it over verbatim, never translated or reformatted. It has
   the faces, the wall and material areas and the line totals, as the sheet
-  reads them.
+  reads them. The sheet prices tiles: on a roof with tiles and another
+  covering, the face rows and the line totals are the tiles' only, so they
+  differ from `calc`'s totals by the other coverings.
   The export is the user's: its text follows fixed rules the price sheet
   depends on, and no tool lets you change it. `export_list` only reads it
   (it takes the job `id` and nothing else; the header date is the time of
