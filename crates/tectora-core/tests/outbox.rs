@@ -872,6 +872,53 @@ fn two_drains_finishing_together_lose_no_sent_line() {
     );
 }
 
+/// A process that holds `sent.lock` longer than a moment (a slow disk, a
+/// virus scanner on Windows) is still alive: a drain waits for it instead of
+/// writing the log without the lock, which lost the other process's line
+/// (39 lines for 40 reports on a Windows runner, 2026-12-20).
+#[test]
+fn a_drain_waits_for_a_live_holder_of_the_sent_log_lock() {
+    let (d, store, ob) = setup("sentlock-live");
+    ob.enqueue(&store, &request(None, &stamp(0), bare()), false)
+        .unwrap();
+    let root = root_of(&d);
+    // The other process: it took the lock the way the outbox does (the file
+    // system's lock first, then its id) and read the log while it was empty.
+    let lock = root.join("sent.lock");
+    let mut held = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&lock)
+        .unwrap();
+    held.lock().unwrap();
+    std::io::Write::write_all(&mut held, b"4242").unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let root2 = root.clone();
+    std::thread::spawn(move || {
+        let r = Outbox::at(&root2).drain(T0, false, &mut |_, _| ok_receipt());
+        let _ = tx.send(r.sent);
+    });
+    // Held well past the old half-second wait; the drain must not finish
+    // while the lock is held.
+    let early = rx.recv_timeout(Duration::from_millis(1500)).ok();
+    let other = json!({
+        "id": "ab".repeat(16),
+        "file_name": "tectora-report-20261127-000000.zip",
+        "sent_ms": T0,
+    });
+    fs::write(root.join("sent.jsonl"), format!("{other}\n")).unwrap();
+    fs::remove_file(&lock).unwrap();
+    drop(held);
+    let sent = early.or_else(|| rx.recv_timeout(Duration::from_secs(30)).ok());
+    assert_eq!(sent, Some(1), "the drain finished");
+    assert_eq!(
+        early, None,
+        "the drain wrote the sent log under a held lock"
+    );
+    let log = fs::read_to_string(root.join("sent.jsonl")).unwrap();
+    assert_eq!(log.lines().count(), 2, "both lines are kept: {log}");
+}
+
 /// BUG-4 (fix round 2): two reports with the same file name, the first
 /// already sent and deleted, are both listed and read back as themselves.
 #[test]
