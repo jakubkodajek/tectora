@@ -2660,7 +2660,7 @@
         }
         notifyOffRoof(off);
         recalc();
-        return offRoofText(off);
+        return offRoofNote(off);
       }
       if (inDialog) {
         const d = describeRefusal(e, "place");
@@ -3359,6 +3359,8 @@
   function offRoofText(off: OffRoof): string {
     return offRoofReason(off);
   }
+  /** The same for a bar's field: a short note beside it (the notice has the rest), the whole reason in its tooltip (UI-08). */
+  const offRoofNote = (off: OffRoof) => `${offRoofShort(off)}\n${offRoofText(off)}`;
   /**
    * The window, chimney or opening that the edit from `before` to `next`
    * puts (partly) off the roof, or null (Jakub 2026-11-28: objects stay on
@@ -3539,7 +3541,7 @@
     // the dialog's own buttons (r22 UI-2102, r23 UI-2201): no toast there.
     let why: string | null = null;
     const inDialog = (off: OffRoof) => {
-      why = offRoofText(off);
+      why = objDlg ? offRoofText(off) : offRoofNote(off);
       return objDlg;
     };
     return onRoofEdit(
@@ -3592,7 +3594,7 @@
         // In the object dialog the field says why, no toast over its OK (r23 UI-2201).
         if (objDlg) return offRoofText(off);
         notifyOffRoof(off);
-        return offRoofText(off);
+        return offRoofNote(off);
       }
       const big = (e as { tooLarge?: { index: number; area: number; face_area: number } } | null)?.tooLarge;
       if (!big) {

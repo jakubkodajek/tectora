@@ -1526,7 +1526,7 @@
             {#if said}
               {@const e = pts[said.wall + 1]}
               {@const right = sx(e.x) < width / 2}
-              <text role="status" x={sx(e.x) + (right ? 14 : -14)} y={Math.max(16, sy(e.y) - 14)} text-anchor={right ? "start" : "end"}>{t(`prob.${said.code}`).split(";")[0]}</text>
+              <text role="status" x={sx(e.x) + (right ? 14 : -14)} y={Math.max(16, sy(e.y) - 14)} text-anchor={right ? "start" : "end"}>{t(said.code === "walls_cross" ? "draw.crosses" : "draw.overlaps")}</text>
             {/if}
           </g>
         {/if}

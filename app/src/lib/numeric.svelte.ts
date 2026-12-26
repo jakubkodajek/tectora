@@ -45,7 +45,8 @@ export interface NumericOptions {
   /**
    * Called with a parsed, in-range value that differs from `value`.
    * Return `false` to reject it: the field shows the stored value again.
-   * Return a string to reject it with that reason (shown as the tooltip).
+   * Return a string to reject it with that reason (shown as the tooltip);
+   * of several lines the first is the note beside the field.
    * A Promise of either (a value the core checks) does the same once it
    * settles, unless the user typed again meanwhile (review ERR-003).
    */
@@ -258,10 +259,11 @@ function refusedOutOfSight(why: string, place: string) {
   // An edit whose item the user's own step removed ends quietly
   // (jobedits.ts `removed`, UX-402, HUNT-2501): nothing to raise.
   if (why === t("editor.actionRemoved")) return;
-  if (toasts.some((x) => x.title === why || x.message === why)) return;
+  const lines = why.split("\n");
+  if (toasts.some((x) => lines.includes(x.title) || (x.message !== undefined && lines.includes(x.message)))) return;
   const key = place ? `num-refused:${place}` : undefined;
   if (key) dismissKey(key);
-  notify({ kind: "warning", title: t("num.notStored"), message: place ? `${place}: ${why}` : why, key });
+  notify({ kind: "warning", title: t("num.notStored"), message: place ? `${place}: ${lines[lines.length - 1]}` : lines[lines.length - 1], key });
 }
 
 /** The event [`commitField`] sends a `use:numeric` field. */
@@ -450,7 +452,7 @@ export function numeric(input: HTMLInputElement, initial: NumericOptions) {
     setInvalid(why, stay);
     refusedAt = performance.now();
     refusedPlace = fieldPlace(input);
-    if (notes()) note.show(why);
+    if (notes()) note.show(why.split("\n")[0]);
     opts.onrefuse?.(why);
     if (!stay) clearTimer = setTimeout(() => !dirty && setInvalid(null), MARK_MS);
   }
@@ -724,7 +726,7 @@ export function numeric(input: HTMLInputElement, initial: NumericOptions) {
       commit();
       if (emptied && !blank) refuse(t("num.nan"));
     } else if (invalid) {
-      if (notes()) note.show(input.title);
+      if (notes()) note.show(input.title.split("\n")[0]);
       opts.onrefuse?.(input.title);
     }
   }

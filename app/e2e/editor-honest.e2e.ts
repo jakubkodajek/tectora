@@ -225,7 +225,7 @@ test("a footprint that crosses itself or runs back is red while it is drawn (UI-
   // The next wall goes over the first one.
   const across = await planXY(page, 18, -10);
   await page.mouse.move(across.x, across.y);
-  await expect(bad).toContainText(cs("prob.walls_cross").split(";")[0]);
+  await expect(bad).toContainText(cs("draw.crosses"));
   await expect(bad.locator("line")).toHaveCount(1);
   const sound = await planXY(page, 14, 2);
   await page.mouse.move(sound.x, sound.y);
@@ -239,7 +239,7 @@ test("a footprint that crosses itself or runs back is red while it is drawn (UI-
   await expect(bad).toHaveCount(0);
   await len.fill("4");
   await len.press("ArrowLeft");
-  await expect(bad).toContainText(cs("prob.walls_overlap").split(";")[0]);
+  await expect(bad).toContainText(cs("draw.overlaps"));
 });
 
 test("the red mark goes once the field shows a stored value, and says why while it stands (UI-08)", async ({ app, page }) => {
