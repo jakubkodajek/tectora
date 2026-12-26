@@ -2281,7 +2281,7 @@
       return true;
     }
     if (notifyRefusal(e, "transform")) return true;
-    const why = transformWhy(e);
+    const why = transformRefusal(e);
     if (!why) return false;
     const err = toAppError(e);
     notify({ kind: "error", code: err.code, title: t("refuse.title.transform"), message: why.text, detail: err.detail });
@@ -3359,8 +3359,8 @@
   function offRoofText(off: OffRoof): string {
     return offRoofReason(off);
   }
-  /** The same for a bar's field: a short note beside it (the notice has the rest), the whole reason in its tooltip (UI-08). */
-  const offRoofNote = (off: OffRoof) => `${offRoofShort(off)}\n${offRoofText(off)}`;
+  /** The same for a bar's field: a short note beside it (the notice has the rest); "off the roof" alone is no reason, so its tooltip has the whole one (UI-08). */
+  const offRoofNote = (off: OffRoof) => (off.over || off.by_tower || off.tower !== undefined ? offRoofShort(off) : `${offRoofShort(off)}\n${offRoofText(off)}`);
   /**
    * The window, chimney or opening that the edit from `before` to `next`
    * puts (partly) off the roof, or null (Jakub 2026-11-28: objects stay on
