@@ -271,9 +271,11 @@ roof.
 AI clients may read what lies in the jobs folder and the drawings inbox, so
 the inbox cannot be the root of a drive, and neither folder can lie in the
 library's `.files`, `.trash` or `.activity` (`folder_not_allowed`, before the
-user is asked). A language or a relative folder that no setting takes, written
-into the settings file by hand, is dropped alone: the other settings stay and
-can be changed, and a dropped folder is told (`settings_error`). Rejecting
+user is asked). A language that no build knows, written into the settings
+file by hand, is dropped alone: the other settings stay and can be changed. A
+folder there that is not absolute stays an error of the whole file
+(`settings_unreadable`): each process would resolve it against its own working
+directory. Rejecting
 several changes an AI client made to one setting, in any order, puts back the
 value from before the first.
 
@@ -281,7 +283,7 @@ value from before the first.
 - Kind: decision
 - Source: Fable decision 2026-12-26 (JOB-11, JOB-15)
 - Oracle: `crates/tectora-core/src/settings.rs::a_whole_drive_and_the_librarys_own_folders_are_refused`
-- Oracle: `crates/tectora-core/src/settings.rs::a_bad_language_or_folder_in_the_file_does_not_block_the_other_settings`
+- Oracle: `crates/tectora-core/src/settings.rs::a_bad_language_in_the_file_does_not_block_the_other_settings`
 - Oracle: `crates/tectora-core/src/settings.rs::rejecting_two_ai_changes_in_either_order_puts_the_first_value_back`
 
 ## PAR: MCP parity
