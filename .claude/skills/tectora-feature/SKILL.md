@@ -30,7 +30,7 @@ as much of it as the change needs and say which size you chose:
 | --- | --- | --- |
 | small | one function or one layer, no new behaviour, no roof rule | implement it yourself with a failing test first, `make check`, then `tectora-code-reviewer` on the diff. Skip steps 1 to 6. |
 | medium | two or three layers, no format change, no new roof rule | steps 1 to 3, then `tectora-code-reviewer` plus the one or two area reviewers the diff touches, step 5, one fix round |
-| large | a format change, a new roof rule, a new flow, anything in `dcore/`, `modell/` or `coresol/` | every step below |
+| large | a format change, a new roof rule, a new flow, anything in `crates/tectora-roof` or `tectora-core/src/own/` | every step below |
 
 When unsure between two sizes, take the larger one for roof logic and the
 file format, the smaller one for everything else.
@@ -63,8 +63,9 @@ always start fresh.
 
 Launch `tectora-planner` with the slug, the task text and pointers
 (features.json id, DACAD case names the user mentioned). Read the plan.
-If its open questions change the design, or roof logic has no DACAD
-evidence yet, ask the user before going on.
+If its open questions change the design, or roof logic has no evidence
+yet (a derivation by hand from its rule, a DACAD case), ask the user before
+going on.
 
 ## 2. Tests first
 

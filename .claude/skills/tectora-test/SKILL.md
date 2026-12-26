@@ -25,7 +25,8 @@ What each layer proves:
 
 | layer | where | proves |
 | --- | --- | --- |
-| DACAD fixtures | `crates/tectora-core/tests/*_cases.rs`, `tests/fixtures/` | same output as DACAD, byte-exact for core files |
+| roof core | `crates/tectora-roof/tests/`, `crates/tectora-core/tests/own_*.rs` | the `MODEL` rules, on figures derived by hand |
+| DACAD fixtures, frozen figures | `crates/tectora-core/tests/dacad_cases.rs`, `port_frozen.rs`, `tests/fixtures/` | the areas and line totals DACAD and the former core gave, or a listed difference with its reason (`MODEL-016`) |
 | analytic, invariants | `tests/analytic.rs`, `tests/invariants.rs` | closed-form roofs within 1 mm; plan area / cos(pitch) etc. |
 | properties | `tests/properties.rs` (`PROPTEST_CASES`, nightly 20 000) | no panic or hang on random input |
 | schema | `tests/schema.rs` | `docs/tectora.schema.json` matches the model |
@@ -33,7 +34,7 @@ What each layer proves:
 | E2E | `app/e2e` (`make e2e`; cloud container: `PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers`) | UI flows against the real core and MCP; wait on a gate, never a sleep |
 
 DACAD's private sample files are not in the repo. Tests that need them read
-`DACAD_SAMPLES` and are ignored without it; say in the report whether they ran.
+`TECTORA_OWN_ROOFS` or `DACAD_ROUND` and are ignored without it; say in the report whether they ran.
 
 ## Step 2: the plan
 
@@ -75,7 +76,7 @@ separate "to check" list.
 
 | | means |
 | --- | --- |
-| S1 | roof result breaks a `CORE`, `GEO` or `DEP` rule of `docs/spec/`, data loss, crash or hang, a job cannot open |
+| S1 | roof result breaks a `MODEL`, `CORE`, `GEO` or `DEP` rule of `docs/spec/`, data loss, crash or hang, a job cannot open |
 | S2 | a feature broken with no workaround, MCP cannot do what the UI does |
 | S3 | broken with a workaround, wrong text or language, layout broken at a supported size |
 | S4 | cosmetic |

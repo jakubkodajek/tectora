@@ -337,7 +337,7 @@ every wall…", `app/e2e/results.e2e.ts`.
 
 Guards: core `a_wall_of_no_length_leaves_only_its_building_out_and_says_where`
 (walls up to 1 cm), `a_building_the_core_fails_on_alone_leaves_the_others_their_roofs`
-(`tests/result_report.rs`), `tests/modell_budget.rs` (a wing 5 mm off and
+(`tests/result_report.rs`), `tests/turned_wing.rs` (a wing 5 mm off and
 turned 0.2° once aborted the process out of memory), vitest
 `corners.test.ts` "drawn footprint without repeated corners" and "a corner
 added on a wall", `errors.test.ts` "names the building whose roof fails on
@@ -356,33 +356,34 @@ fuzz `cargo run --release -p tectora-core --example join_fuzz -- 2000 <seed>`.
   departure from DACAD's all-or-nothing run, Jakub 2026-11-14). Export and
   the stored result stay blocked while any building has no roof or any
   input is left out.
-- The join stage has an edge budget (`modell::split::MAX_POLY_EDGES`): past
-  it the fallback calculates with its warning instead of the process dying.
+- The join counts its work against the one bound of the calculation
+  (`INP-004`, `work::LIMIT`): past it the job ends with `too_complex`
+  instead of the process dying.
 - A join of two buildings (touching, overlapping, different eave heights,
-  overhangs up to 3 m) is calculated by the core or, where the port faults
-  as the original does, by the fallback with its warning; never an error
-  toast or a stale roof.
+  overhangs up to 3 m) is calculated by the core, or the building it
+  refuses is named with its `reason` (`DEP-006`); never an error toast or a
+  stale roof.
 
-## 11. A roof that is not the core's result (@math, @errors, @test)
+## 11. A roof changed or refused by a departure (@math, @errors, @test)
 
 Guards: core `tests/roof_cases.rs` (the T house turned, with a window, with
 a far garage; `a_small_jog_in_a_hipped_house_keeps_the_standard_roof`,
 `hipped_l_and_hipped_wing_keep_the_standard_roof`,
 `a_wing_a_few_centimetres_under_the_house_plane_is_never_a_lean_to`,
 `a_doubled_face_fails_the_structure_check`,
-`the_measured_wall_area_is_the_wall_stages`), `check/` unit tests for
-`sound`, `wing_split` unit tests (cut budget), MCP
-`calc_names_merged_planes_and_wing_joined_with_edges`; dormer tries
+`walls_beside_a_wing_have_the_area_by_hand`), `check/` unit tests for
+`sound`, `tests/departure_cases.rs`, MCP
+`calc_names_merged_planes_with_edges`; dormer tries
 (audit r24 MATH-2301) in `tests/real_job_cases.rs`:
 `a_house_keeps_its_roof_with_25_dormers_on_another_building`,
 `a_house_with_25_dormers_keeps_its_roof_without_its_one_bad_dormer`,
-`a_house_keeps_its_roof_when_its_own_try_carries_only_its_own_dormers`,
-`a_failing_house_joined_to_a_neighbour_puts_no_dormer_off_its_roof`.
+`a_house_keeps_its_roof_when_its_own_try_carries_only_its_own_dormers`;
+`own_left_out.rs` `a_dormer_of_a_left_out_building_is_left_out_with_it`.
 
-- A departure (`merged_planes`, `wing_joined`, `not_calculated_by_core`)
-  appears only where the core stops, or leaves a centimetre step, and only
-  after `check::sound` accepted it. A roof the core calculates (hipped jog,
-  hipped L, hipped wing) keeps its figures to the last digit.
+- A departure (`DEP-003`) appears only where its rule names it:
+  `merged_planes` at a wing's centimetre step (`MODEL-027`), a building or
+  dormer left out only where the core refuses it (`DEP-006`). A hipped jog,
+  a hipped L and a hipped wing are built as drawn, without either.
 - The same building turned by any angle and rounded to millimetres gives
   the same areas and lengths, and the same notice.
 - A window, chimney, opening or dormer, or a second building standing
@@ -392,13 +393,13 @@ a far garage; `a_small_jog_in_a_hipped_house_keeps_the_standard_roof`,
   error, never a lean-to with overlapping faces.
 - The number of dormers never decides whether a house keeps its roof:
   25 dormers (24 on another building) leave out the one bad dormer as 24
-  do; only the retry budget ends the tries, and then `retries_skipped`
-  says so. A building's own try carries only its own dormers, and a
-  dormer on a failed building is never `dormer_off_roof` on another one.
-- Many wings or hundreds of walls stay inside the budget (`MAX_CUTS`,
-  `MAX_WALLS`, `MAX_SWEEP_WALLS`): an error within seconds, never a hang.
+  do; only the one bound of the calculation (`INP-004`) ends the tries, and
+  then the job says `too_complex`. A building's own try carries only its
+  own dormers, and a dormer on a failed building is never `dormer_off_roof` on another one.
+- Many wings or hundreds of walls stay inside the bounds (`MAX_WALLS`,
+  `work::LIMIT`): an error within seconds, never a hang.
 - A departed roof has a wall area, and an error names walls only where
-  their parallel planes can be the cause.
+  they are known to be at fault (`DEP-006`).
 
 Round 24 (owner decision 1): input the core takes in a way the user did not
 mean keeps the core's figures and gets a warning of Tectora's own.
@@ -410,27 +411,26 @@ mean keeps the core's figures and gets a warning of Tectora's own.
 - A building of gables only keeps the core's error and says `no_eave_wall`;
   MCP `calc` gives that reason, not the pitch-or-length advice.
 - A gable wall in line with an eave wall (bug report #3, 2026-12-12: a
-  1.2 m gable stub beside an 11 m eave) stops the core with a cut error
-  (or `open_faces` with a half-hip just above the eave); the building says
-  `gable_in_line` with both walls, the editor's error bar names them and
-  "Show" selects the gable, and MCP `calc` names them instead of the
-  general advice. "In line" is the core's own rule (`dcore::num::par`,
-  up to about 0.8°), not a narrower one: try walls 0.1° and 0.5° apart, a
-  rotated outline rounded to millimetres, a direction marker elsewhere in
-  the building, the pair over the end of the wall list, and an error of
-  another object (a non-convex chimney) that must not blame the walls.
+  1.2 m gable stub beside an 11 m eave) has its roof, also with a half-hip
+  just above the eave: each wall keeps its plane (`MODEL-008`), and nothing
+  blames the walls. Try walls 0.1° and 0.5° apart, a rotated outline rounded
+  to millimetres, a direction marker elsewhere in the building, the pair
+  over the end of the wall list, and a non-convex chimney beside them.
 - A stored hand-drawn face of fewer than three corners warns
   `manual_face_too_few_corners`, on the building or at job level.
 
 Guards: `check_cases.rs` `a_stored_break_on_a_plain_gable_warns_and_counts_as_a_half_hip`,
 `a_building_of_gables_only_says_it_has_no_eave_wall`, `a_stored_face_of_two_corners_is_said`,
-`a_gable_in_line_with_an_eave_names_both_walls`, `gable_in_line_needs_walls_in_line`,
-`walls_a_tenth_of_a_degree_apart_are_in_line`, `walls_half_a_degree_apart_are_in_line`,
-`a_direction_marker_does_not_hide_a_gable_in_line`, `an_error_of_another_object_does_not_blame_the_walls`;
+`a_gable_in_line_with_an_eave_has_its_roof`, `walls_a_tenth_of_a_degree_apart_are_in_line`,
+`walls_half_a_degree_apart_beside_a_neighbour_are_built_as_drawn`,
+`a_rotated_outline_rounded_to_millimetres_is_in_line`,
+`a_gable_in_line_on_a_stepped_overhang_house_has_its_roof`,
+`a_gable_in_line_across_the_end_of_the_wall_list_has_its_roof`,
+`a_half_hip_just_above_the_eave_of_a_gable_in_line_has_its_roof`;
 MCP `tests::input` `breaks_go_with_a_switch_to_gable_and_are_refused_on_a_plain_gable`,
-`a_building_of_gables_only_is_told_it_has_no_eave_wall`, `a_gable_in_line_with_an_eave_is_named`,
-`open_faces_beside_a_gable_in_line_name_both_walls`, `a_chimney_error_does_not_blame_walls_in_line`;
-vitest `results.test.ts` (every kind), `errors.gableinline.test.ts` (the error bar).
+`a_building_of_gables_only_is_told_it_has_no_eave_wall`, `a_gable_in_line_with_an_eave_is_calculated`,
+`a_gable_in_line_with_a_half_hip_at_its_eave_is_calculated`, `a_concave_chimney_beside_a_gable_in_line_is_cut_out`;
+vitest `results.test.ts` (every kind).
 These notes never make a roof unsound, a clockwise building names its walls
 in order, and a break on a gable counts as a roof plane (r25 TEST-2406):
 `input_notice_cases.rs`.
@@ -448,9 +448,8 @@ broke that rule before (stored jobs stay editable, movable and copyable).
 - `gable: true` and `half_hip: null` clear breaks also on a gable that has
   them stored (one rule: `to_gable`, `half_hip_off`); an eave pitch of
   89.9995° is refused like 90°.
-- Tectora's own engine takes a plain gable's first break as its half-hip,
-  as the standard calculation does; a stored break below a half-hip warns
-  `break_below_half_hip`.
+- The core takes a plain gable's first break as its half-hip; a stored
+  break below a half-hip warns `break_below_half_hip`.
 
 Guards: `edit::wallrules::tests`; `commands::tests::a_save_that_puts_a_break_below_the_eave_is_refused`;
 `check_cases.rs` `a_break_on_a_plain_gable_is_its_half_hip_in_the_own_engine_too`,
@@ -722,13 +721,13 @@ test in `app/e2e/audit-r6-ed.e2e.ts` (the plan stays interactive, UI-501).
   (HUNT-402, HUNT-403); a `settings.json` with a byte order mark loads
   (HUNT-404).
 - A big job with one dormer the core cannot calculate (round 23, owner
-  decision 3): the retries run per building group, so unrelated buildings
-  never take that house's roof; over the budget the error stays and
-  `retries_skipped` says so. Guards: `real_job_cases.rs`
+  decision 3): the tries run per building group, so unrelated buildings
+  never take that house's roof; over the bound (`INP-004`) the job says
+  `too_complex`. Guards: `real_job_cases.rs`
   `unrelated_buildings_do_not_take_the_roof_of_a_house_with_a_bad_dormer`,
   `a_big_job_still_leaves_out_its_one_bad_dormer`,
-  `a_job_over_the_retry_budget_keeps_the_error_and_says_so`,
-  `a_job_of_1900_walls_makes_at_most_three_whole_job_runs`.
+  `a_job_of_1900_walls_leaves_out_its_one_bad_dormer`; `own_left_out.rs`
+  `leaving_a_building_out_counts_every_run_against_one_bound`.
 - A label of 30 000 characters in a tower, building, line or face from a
   library file: the editor opens at once (HUNT-2203, `audit-r23-b.e2e.ts`).
 
@@ -1013,8 +1012,9 @@ Towers (round 22, Jakub 2026-11-30): a tower's shaft is no roof.
   refused with the localized reason (`dormer_in_tower`). A stored job that
   already has such a dormer opens, calculates and lists `objects_overlap`.
 - A chimney 5 cm over the eave is off the roof, 1 cm is not.
-- A chimney a few millimetres longer than the ridge under it: the figures
-  stay as the core gives them and `line_length_negative` names the code.
+- A chimney a few millimetres longer than the ridge under it: it takes
+  off the ridge there is (`MODEL-019`), and no total falls below zero
+  unsaid (`line_length_negative`).
 - Plan labels (face tags, Postup face numbers) never land on a tower.
 - A tower whose roof does not calculate marks the library card as partly
   calculated, and the per-material lines subtract what lies under a shaft.
@@ -1025,7 +1025,7 @@ Guard tests: `edit::onroof::tests::a_dormer_running_into_a_towers_shaft_is_refus
 `a_chimney_five_centimetres_over_the_eave_is_off_the_roof`, MCP
 `tests::input::a_dormer_into_a_towers_shaft_is_refused`, `check_cases.rs`
 `a_dormer_running_into_a_towers_shaft_is_an_overlap` and
-`a_chimney_a_few_millimetres_longer_than_the_ridge_is_warned_about`,
+`a_chimney_a_few_millimetres_longer_than_the_ridge_takes_off_the_ridge_there_is`,
 `tower/host_roof.rs` `a_ridge_under_the_shaft_above_the_towers_base_is_a_warning` and
 `tower/lines.rs` `one_materials_lines_equal_the_totals_with_a_shaft_over_the_ridge`,
 `store::tests::summary::the_listing_marks_a_job_with_an_uncalculated_tower_as_partly_calculated`,
