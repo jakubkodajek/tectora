@@ -432,3 +432,183 @@ fn a_dormers_section_says_how_far_it_rises_above_the_roof() {
         assert!((a - value).abs() < 1e-3, "dormer {i}: {a} {value}");
     }
 }
+
+/// OBJ-03: a shed dormer as steep as its roof runs to the back eave: refused
+/// by add and update, and `section.above_roof` is the calculated height.
+#[test]
+fn a_shed_dormer_as_steep_as_its_roof_is_refused_and_measured_as_built() {
+    let mut s = server();
+    let id = house(&mut s);
+    let shed = |front: f64, wall: f64| json!({ "kind": "shed", "start": [4, 1], "width": 2, "front_pitch_deg": front, "wall_height": wall });
+    let (low, high) = (shed(15.0, 0.3), "dormer_too_high");
+    let first = call(&mut s, &id, "add_dormer", low).unwrap();
+    assert_eq!(first["dormer"]["section"]["above_roof"], Value::Null);
+    let to = |front: f64| json!({ "index": 0, "kind": "shed", "front_pitch_deg": front });
+    let mut calls: Vec<(&str, &str, Value)> = Vec::new();
+    for front in [41.0, 45.0, 60.0, 89.0] {
+        calls.push((high, "add_dormer", shed(front, 1.0)));
+        calls.push((high, "update_dormer", to(front)));
+    }
+    all_refused(&mut s, &id, &calls);
+    // Flatter it meets the roof plane beyond the ridge, about 1 m above it.
+    let flatter = json!({ "index": 0, "front_pitch_deg": 25, "wall_height": 1.6 });
+    let r = call(&mut s, &id, "update_dormer", flatter).unwrap();
+    let told = r["dormer"]["section"]["above_roof"].as_f64().unwrap();
+    assert!((0.5..2.0).contains(&told), "{told}");
+    // And a stored one of 60 degrees, as the calculation builds it.
+    for steep in [false, true] {
+        if steep {
+            let mut p = s.store.load(&id).unwrap();
+            p.dormers[0].edges[1].pitch_deg = 60.0;
+            s.store.save(Some(id.clone()), &p).unwrap();
+        }
+        let c = s.call_tool("calc", &json!({ "id": id })).unwrap();
+        let warned = (c["parts"][0]["warnings"].as_array().unwrap().iter())
+            .find(|w| w["kind"] == "dormer_above_roof")
+            .unwrap();
+        let p = s.call_tool("get_project", &json!({ "id": id })).unwrap();
+        let above = p["dormers"][0]["section"]["above_roof"].as_f64().unwrap();
+        assert!((warned["value"].as_f64().unwrap() - above).abs() < 1e-3);
+        assert!(if steep { above > 8.0 } else { above == told }, "{above}");
+    }
+}
+
+/// OBJ-07, SEQ-06, NEW-OBJ-01: what the job holds goes along.
+#[test]
+fn a_stored_fault_goes_with_its_building_and_its_slope() {
+    let mut s = server();
+    let id = house(&mut s);
+    let add = json!({ "kind": "chimney", "x": 3, "y": 2, "width": 0.6, "depth": 0.6, "height": 0 });
+    let chimney = json!([{ "kind": "chimney", "index": 0 }]);
+    call(&mut s, &id, "add_object", add).unwrap();
+    for args in [
+        json!({ "items": chimney, "op": "move", "dx": 0, "dy": -0.5 }),
+        json!({ "items": chimney, "op": "move", "dx": 0, "dy": -1, "copies": 1 }),
+    ] {
+        call(&mut s, &id, "transform_items", args).unwrap();
+    }
+    let place = json!({ "kind": "chimney", "index": 0, "from_eave": 0.5 });
+    call(&mut s, &id, "place_item", place).unwrap();
+    // Deeper than it lay it is not put.
+    all_refused(
+        &mut s,
+        &id,
+        &[(
+            "chimney_height",
+            "update_opening",
+            json!({ "kind": "chimney", "index": 0, "height": -5 }),
+        )],
+    );
+
+    let id = house(&mut s);
+    let dormer = json!({ "kind": "gable", "start": [0.5, 2], "width": 2 });
+    call(&mut s, &id, "add_dormer", dormer).unwrap();
+    let edges = json!({ "part": 0, "changes": [
+        { "index": 0, "gable": true }, { "index": 2, "gable": true },
+        { "index": 1, "pitch_deg": 40 }, { "index": 3, "pitch_deg": 40 }] });
+    call(&mut s, &id, "update_edges", edges).unwrap();
+    for deg in [5, 17, 21] {
+        for op in ["rotate", "mirror"] {
+            call(
+                &mut s,
+                &id,
+                "transform_part",
+                json!({ "part": 0, "op": op, "deg": deg }),
+            )
+            .unwrap();
+        }
+    }
+
+    let id = house(&mut s);
+    call(
+        &mut s,
+        &id,
+        "add_dormer",
+        json!({ "kind": "gable", "start": [8, 1], "width": 2 }),
+    )
+    .unwrap();
+    let tall =
+        json!({ "shape": "gable", "length": 14, "width": 10, "eave_height": 9, "at": [30, -1] });
+    call(&mut s, &id, "add_shape_part", tall).unwrap();
+    let r = call(
+        &mut s,
+        &id,
+        "transform_part",
+        json!({ "part": 0, "op": "move", "dx": 31, "dy": 0 }),
+    )
+    .unwrap();
+    assert!(
+        r["input_notices"].to_string().contains("dormer_below_roof"),
+        "{r}"
+    );
+}
+
+/// OBJ-02, OBJ-08, OBJ-09, NEW-OBJ-02: a steep dormer, an object that takes a
+/// flat roof and a chimney typed before there was a roof are told; a window
+/// too small may grow.
+#[test]
+fn what_no_roof_has_is_told_on_every_roof() {
+    let mut s = server();
+    let id = house(&mut s);
+    let kinds = |r: &Value| -> Vec<String> {
+        (r["input_notices"].as_array().into_iter().flatten())
+            .map(|n| n["kind"].as_str().unwrap_or_default().to_string())
+            .collect()
+    };
+    let steep = |deg: f64| json!({ "kind": "gable", "start": [4, 1], "width": 1, "wall_height": 0.2, "pitch_deg": deg });
+    let r = call(&mut s, &id, "add_dormer", steep(75.0)).unwrap();
+    assert_eq!(kinds(&r), Vec::<String>::new());
+    let r = call(
+        &mut s,
+        &id,
+        "update_dormer",
+        json!({ "index": 0, "pitch_deg": 75.1 }),
+    )
+    .unwrap();
+    assert_eq!(kinds(&r), ["unusual_pitch"]);
+
+    let mut p = s.store.load(&id).unwrap();
+    p.dormers.clear();
+    p.windows.push(tectora_core::model::RoofWindow {
+        x: 3.0,
+        y: 1.0,
+        width: 0.02,
+        height: 1.0,
+    });
+    s.store.save(Some(id.clone()), &p).unwrap();
+    let wider = |w: f64| json!({ "kind": "window", "index": 0, "width": w });
+    call(&mut s, &id, "update_opening", wider(0.03)).unwrap();
+    assert!(call(&mut s, &id, "update_opening", wider(0.01)).is_err());
+
+    let id = house(&mut s);
+    call(
+        &mut s,
+        &id,
+        "set_roof_options",
+        json!({ "flat_roof": true }),
+    )
+    .unwrap();
+    let big = json!({ "kind": "chimney", "x": -0.45, "y": -0.45, "width": 12.9, "depth": 8.9, "height": 4 });
+    let r = call(&mut s, &id, "add_object", big).unwrap();
+    assert_eq!(kinds(&r), ["unusual_object_size"]);
+
+    let id = house(&mut s);
+    let long = |edge: Value| {
+        let mut second = edge.clone();
+        let mut first = edge;
+        (first["index"], second["index"]) = (json!(0), json!(2));
+        json!({ "part": 0, "changes": [first, second] })
+    };
+    call(&mut s, &id, "update_edges", long(json!({ "gable": true }))).unwrap();
+    let high =
+        json!({ "kind": "chimney", "x": 3, "y": 1, "width": 0.6, "depth": 0.6, "height": 99999 });
+    call(&mut s, &id, "add_object", high).unwrap();
+    let r = call(
+        &mut s,
+        &id,
+        "update_edges",
+        long(json!({ "pitch_deg": 40 })),
+    )
+    .unwrap();
+    assert_eq!(kinds(&r), ["chimney_too_high"]);
+}

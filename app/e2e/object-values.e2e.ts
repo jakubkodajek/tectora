@@ -49,3 +49,37 @@ test("a dormer dragged over the ridge goes back and says why", async ({ app, pag
   await expect(app.toasts().filter({ hasText: cs("dormer.err.direction") }).first()).toBeVisible();
   expect((await loadProject(id)).dormers[0].edges[0].start).toMatchObject({ x: 4, y: 1 });
 });
+
+test("a chimney without a height goes down the slope", async ({ app, page }) => {
+  const id = await createExample("gable", "Komín bez výšky");
+  const p = await loadProject(id);
+  p.chimneys = [{ corners: [{ x: 8, y: 2 }, { x: 8.6, y: 2 }, { x: 8.6, y: 2.6 }, { x: 8, y: 2.6 }], height: 0 }];
+  await bridge("save_project", { id, project: p });
+  await openEditor(app, "Komín bez výšky");
+  const at = await planMap(page);
+  const [a, b] = [at(8.3, 2.3), at(8.3, 1.3)];
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(a.x, a.y + 10, { steps: 4 });
+  await page.mouse.move(b.x, b.y, { steps: 10 });
+  await expect(page.getByTestId("plan-refused")).toHaveCount(0);
+  await page.mouse.up();
+  await expect.poll(async () => (await loadProject(id)).chimneys[0].height).toBeLessThan(-0.5);
+  expect((await loadProject(id)).chimneys[0].corners[0].y).toBeLessThan(1.3);
+  await expect(app.toasts()).toHaveCount(0);
+  await shot(page, "chimney-without-height-moved");
+});
+
+test("a shed dormer steeper than its roof is refused", async ({ app, page }) => {
+  const id = await createExample("gable", "Strmý pultový vikýř");
+  const p = await loadProject(id);
+  p.dormers = [buildDormer({ ...defaultParams("shed", { x: 4, y: 1 }, 0, 5.3) })];
+  p.chimneys = [];
+  await bridge("save_project", { id, project: p });
+  await openEditor(app, "Strmý pultový vikýř");
+  await clickPlan(page, 5, 1.3);
+  await setField(page.getByLabel(cs("dormer.frontPitch")).first(), "80");
+  await expect(app.toasts().filter({ hasText: cs("dormer.err.too_high") }).first()).toBeVisible();
+  await shot(page, "shed-dormer-too-steep");
+  expect((await loadProject(id)).dormers[0].edges[1].pitch_deg).toBeLessThan(40);
+});

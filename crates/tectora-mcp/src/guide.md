@@ -101,7 +101,9 @@ A side of a window, chimney or opening must be 0.05 to 100 m
 (`object_too_small`; a stored shorter one stays editable), and a chimney's
 `height`, the top above ground, must be 0 or more and at most 20 m above the
 roof under it (`chimney_height`). A chimney whose top is under the roof is
-saved and told in `input_notices` (`chimney_below_roof`): raise it. A write
+saved and told in `input_notices` (`chimney_below_roof`): raise it. Moved
+along with the roof it keeps that depth. One stored more than 20 m above the
+roof is told as `chimney_too_high`. A write
 that would leave a dormer, chimney, opening or window the calculation cannot
 use is refused with the problem's code, such as `eave_negative` for a dormer
 whose cheek comes under the ground (a wide `side_overhang` on a steep cheek).
@@ -197,7 +199,10 @@ The tools cover every operation of the Tectora editor:
   and a top more than 2 m above the highest point of its building's roof
   (`dormer_too_high`; up to 2 m it is saved with the warning
   `dormer_above_roof`),
-  also when `transform_items` moves, turns or copies the dormer there. A wall
+  also when `transform_items` moves, turns or copies the dormer there. The top
+  is the calculated one: a shed dormer as steep as its roof never meets it and
+  rises to the far eave, so make it flatter. `transform_part` takes a building
+  with the dormers on it as they stand, also under a higher roof. A wall
   edit is saved and the dormer it buries or leaves looking across the slope is
   told in `input_notices` (`dormer_below_roof`, `dormer_direction`): raise,
   turn or move the dormer then. Without `eave_height` the front wall is 1 m
@@ -264,6 +269,7 @@ The tools cover every operation of the Tectora editor:
   `object` {`kind`, `index`}: `unusual_object_size` (over 3 m a side for a
   window or chimney, or over half its face; `value` the m² it takes),
   `unusual_pitch` (a dormer over 75°), `chimney_below_roof`,
+  `chimney_too_high` (more than 20 m above it),
   `dormer_below_roof`, `dormer_direction`, and `object_on_taller_building` (a
   window or opening within the walls of the lower building `part` that is cut
   out of the taller one's roof over it)),

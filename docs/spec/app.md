@@ -248,20 +248,29 @@ merged onto and a revert.
 | `dormer_below_roof` | the eave lies below the roof under the middle of the front: where a dormer is made or edited, and by a move or a copy. One that comes with a job written whole is stored and told |
 | `dormer_pitch`, `dormer_segments` | a plane under 2 or of 90 degrees and more, which the calculation leaves out |
 | `dormer_direction` | the front is turned more than 45 degrees off the fall line of the face under its middle, read there and 1 cm before and behind it: the face it suits best counts. Not on a level roof |
-| `dormer_too_high` | the top (the ridge, or where the front plane runs into the roof plane it stands on) is more than 2 m above the highest point of the roof of the building under its front |
+| `dormer_too_high` | the top the calculation gives the dormer taken alone (`MODEL-020`, the `dormer_above_roof` it warns of) is more than 2 m above the highest point of its building's roof. A shed roof as steep as the roof or steeper never meets it and rises to the far eave |
 | `dormer_width` | a front under 0.1 m |
 | `dormer_overhang` | a front or side overhang over 3 m |
 | `dormer_half_hip` | a half-hip that does not start above the dormer's eave and below its ridge |
 | `object_too_small` | a side under 0.05 m; a negative size is refused, not turned over |
 | `chimney_height` | a top under the ground, or more than 20 m above the roof under it. One under the roof (0: no height given) is stored and told |
 
-A dormer whose front is of no standard kind, and every dormer on a flat roof,
-is judged by its own values only. Refused is what the write introduces: an
-object that stands as it stood is not judged, and one that breaks a rule
-already may be edited, moved and copied as long as it does not break it
+A dormer whose front is of no standard kind is judged by its own values and
+its height, every dormer on a flat roof by its own values only. Refused is
+what the write introduces: an object that stands as it stood is not judged,
+and one that breaks a rule already may be edited, moved and copied as long as it does not break it
 further, measured on its old roof and on the walls as they are now. Undo
 brings back what was there; a revert is refused only for what neither the job
 nor the version it goes back to had.
+
+A building moved, turned, mirrored or copied with its dormers and chimneys (one
+motion of both, as `INP-005` takes it) changes nothing between them: where they
+face, how high they stand and how deep they lie is not judged anew, also when
+the building comes under a higher roof, which is told. Only an edit of the
+dormer or chimney itself is refused. A chimney that lies under the roof keeps
+its depth when it follows the slope, so its height may become less than 0. What
+the rounding of corners to millimetres does, times the slope of the roof in
+height, is no fault.
 
 `dormer_too_high` departs from `MODEL-020`, which builds a dormer that stands
 above the roof as drawn and warns (`dormer_above_roof`): up to 2 m that holds
@@ -272,11 +281,12 @@ A wall edit is never refused for what it does to the objects on the roof: the
 roofer turns the roof first and the dormers after. What it leaves, and what is
 odd but may be meant, the job is told as `input_notices`, in the Results and
 the roof check: `dormer_below_roof`, `dormer_direction`, `chimney_below_roof`,
-also when another building's roof goes over them; `object_on_taller_building`,
+also when another building's roof goes over them; `chimney_too_high`, a stored
+top more than 20 m above the roof; `object_on_taller_building`,
 a window or opening within the walls of a building that another one's eave is
 higher than the whole of; `unusual_object_size`, a window or chimney side over
-3 m or any object that takes more than half of its face; `unusual_pitch`, a
-dormer's plane over 75 degrees (a round one's cheeks aside). The figures do
+3 m or any object that takes more than half of its face, a flat roof's too;
+`unusual_pitch`, a dormer's plane over 75 degrees (a round one's cheeks aside). The figures do
 not change.
 
 Flat roofs, towers and hand-drawn items: a write is refused, with its code and
@@ -326,6 +336,23 @@ roof.
 - Oracle: `crates/tectora-mcp/src/tests/buildable.rs::a_change_merged_onto_another_writers_is_judged_again`
 - Oracle: `crates/tectora-core/tests/object_values.rs`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_dormer_no_roof_has_is_refused_and_saves_nothing`
+- Oracle: `crates/tectora-core/tests/object_values.rs::a_shed_dormer_as_steep_as_its_roof_is_too_high`
+- Oracle: `crates/tectora-core/tests/object_values.rs::the_height_of_a_dormer_is_the_calculated_one`
+- Oracle: `crates/tectora-core/tests/object_values.rs::a_stored_fault_moves_turns_and_mirrors_with_its_building`
+- Oracle: `crates/tectora-core/tests/object_values.rs::a_pointed_dormer_on_a_very_steep_roof_takes_every_pose`
+- Oracle: `crates/tectora-core/tests/object_values.rs::only_a_dormer_that_goes_with_its_building_is_taken_as_it_is`
+- Oracle: `crates/tectora-core/tests/object_values.rs::a_building_goes_under_a_higher_roof_with_its_dormer`
+- Oracle: `crates/tectora-core/tests/object_values.rs::a_chimney_without_a_height_follows_its_roof_down`
+- Oracle: `crates/tectora-core/tests/object_values.rs::a_chimney_far_too_high_is_told`
+- Oracle: `crates/tectora-core/tests/object_values.rs::an_unusually_large_object_on_a_flat_roof_is_told`
+- Oracle: `crates/tectora-core/tests/object_values.rs::a_window_too_small_may_get_larger`
+- Oracle: `crates/tectora-core/tests/object_values.rs::a_steep_dormer_is_told`
+- Oracle: `crates/tectora-core/tests/object_values.rs::a_dormer_of_no_standard_kind_is_too_high_too`
+- Oracle: `crates/tectora-core/tests/object_values_sweep.rs::a_rule_says_of_a_dormer_what_the_calculation_builds`
+- Oracle: `crates/tectora-core/tests/object_values_sweep.rs::a_job_with_any_object_moves_with_its_building`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_shed_dormer_as_steep_as_its_roof_is_refused_and_measured_as_built`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_stored_fault_goes_with_its_building_and_its_slope`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::what_no_roof_has_is_told_on_every_roof`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_chimney_or_opening_no_roof_has_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_dormer_with_a_new_input_problem_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_merged_job_is_judged_too`

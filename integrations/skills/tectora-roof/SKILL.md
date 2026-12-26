@@ -120,7 +120,7 @@ app, restart the AI app, and try again.
    both; delete or move one of them first. A dormer looks down the slope
    (`dormer_direction`: at most 45° aside; turning, moving over the ridge and
    copying are judged too), stands on the roof (`dormer_below_roof`), at most 2 m above its
-   building's highest point (`dormer_too_high`), and has
+   building's highest point (`dormer_too_high`; a shed dormer flatter than its roof), and has
    overhangs up to 3 m; a chimney's `height` is its top above ground, at
    most 20 m above the roof (`chimney_height`; set it above the roof); no side is under
    5 cm. What lies wholly on a dormer's
