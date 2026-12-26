@@ -1,5 +1,6 @@
 ---
 paths:
+  - "crates/tectora-roof/src/**"
   - "crates/tectora-core/src/**"
   - "crates/tectora-mcp/src/**"
   - "crates/tectora-cli/src/**"
@@ -7,37 +8,31 @@ paths:
 
 # Rules for the roof core and its callers
 
-- `docs/spec/roof.md` is the normative list (`CORE`, `GEO`, `DEP`); the
-  lines below are how to work with the code. A behaviour change edits its
-  rule and oracle first.
+- `docs/spec/model.md` (`MODEL`) and `docs/spec/roof.md` (`CORE`, `GEO`,
+  `DEP`) are the normative lists; the lines below are how to work with the
+  code. A behaviour change edits its rule and oracle first.
 
-- `dcore/`, `modell/` and `coresol/` are faithful ports of DACAD: keep float32
-  reads, DACAD's tolerances, evaluation order, list order and first-match
-  rules. Do not tidy, reorder or "simplify" them; line codes hinge on
-  knife-edge cases. Read `dcore/PORTING.md` before changing a stage.
-- A rule change in the roof logic needs DACAD evidence (fixture, DACAD.HLP,
-  a measured case) named in the commit or the PR.
-- A roof the port calculates stays as DACAD gives it, even when it is
+- The roof core is the kernel `crates/tectora-roof` and its adapter `own/`,
+  built from the `MODEL` rules. Its geometric decisions use the tolerances
+  of `crates/tectora-roof/src/predicates.rs` and no others (`MODEL-013`).
+- A rule change in the roof logic needs its source (a derivation by hand, a
+  DACAD fixture, DACAD.HLP, a measured case, a dated decision:
+  `docs/spec/README.md`) named in the commit or the PR.
+- DACAD's captured results and the frozen figures of the former core
+  (`tests/fixtures/port_frozen`) are evidence, not authority: a difference
+  is listed with its reason (`MODEL-016`) or is a defect.
+- A roof the core calculates stays as the rules give it, even when it is
   geometrically odd; add a plausibility warning in `check/` instead. A
   figure that is wrong for the user is a question for the spec (`GEO-008`,
-  proposed; `OPEN-007`): once decided it is a departure above the port,
-  never a change in the port.
-- Errors that DACAD also ends with are `engine::Failure::Dacad`; anything
-  else is `Failure::Ours` and falls back to the sweep engine. Do not blur
-  the two.
-- A departure from DACAD exists only in `calc::generate_valid`: after a
-  `Failure::Dacad` (or a centimetre step between two planes that are one) a
-  building standing clear of the others is tried as `coplanar::merged`,
-  `wing_split::split_roof`, then the sweep, without its objects. A result
-  is used only when `check::sound` accepts it and it carries its notice
-  (`MergedPlanes`, `WingJoined`, `NotCalculatedByCore`); otherwise DACAD's
-  error stays. Never loosen `sound` to let a case through: an error is
-  better than a wrong roof. A roof the core calculates is not replaced.
-  Before them, `calc::departure::gables_lowered` recalculates a job whose failing
-  buildings have gables above all their eaves with those gables at the
-  highest eave (notice `GablesLowered`), then `calc::departure::dormers_left_out`
-  drops dormers that each stop the core alone (warning
-  `DormerNotCalculated`).
+  proposed; `OPEN-007`), never a change in the code first.
+- What the core refuses is named and nothing else calculates it
+  (`DEP-006`): a building gets the error `not_covered` with its `reason`, a
+  dormer the warning `DormerNotCalculated` (`own::left_out`), and the others
+  keep their roofs.
+- The departures from DACAD are the closed list of `DEP-003`. A roof that
+  fails the core's own check is never returned (`MODEL-014`). Never loosen
+  that check or `check::sound` to let a case through: an error is better
+  than a wrong roof.
 - Everything reachable from a job file, bundle, Tauri command or MCP call
   runs inside `model::guarded` after the limits check: no `unwrap`, slice
   indexing or unbounded loop on untrusted data.

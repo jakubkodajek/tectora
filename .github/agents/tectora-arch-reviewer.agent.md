@@ -26,9 +26,10 @@ Map the crates and modules first (`cargo metadata --no-deps`, `Cargo.toml`
 files, `crates/*/src/lib.rs`) and put a short dependency map in `arch.md`.
 Then check:
 
-- **Boundaries.** All roof logic in `crates/tectora-core`; no roof math in
-  `app/src` or `crates/tectora-mcp`; the UI (`app/src-tauri/src/lib.rs`) and
-  the MCP server call the same `tectora_core::edit` operations.
+- **Boundaries.** All roof logic in `crates/tectora-roof` and
+  `crates/tectora-core`; no roof math in `app/src` or
+  `crates/tectora-mcp`; the UI (`app/src-tauri/src/lib.rs`) and the MCP
+  server call the same `tectora_core::edit` operations.
 - **MCP parity.** List every Tauri command and every editor operation, and
   every MCP tool (`crates/tectora-mcp/src`). Anything the UI can do that MCP
   cannot is S2. Every MCP write takes a `summary`. Every Tauri command is

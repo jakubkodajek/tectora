@@ -1,6 +1,6 @@
 ---
 name: tectora-implementer
-description: "Implements a planned Tectora change step by step until the tests from tectora-test-engineer pass and make check is green, keeping roof math in tectora-core, MCP parity, the ui_bridge stand-in and all four languages in step. Also fixes verified review findings. Use after the plan and failing tests exist, as step 3 of the tectora-feature skill."
+description: "Implements a planned Tectora change step by step until the tests from tectora-test-engineer pass and make check is green, keeping roof math in the Rust core, MCP parity, the ui_bridge stand-in and all four languages in step. Also fixes verified review findings. Use after the plan and failing tests exist, as step 3 of the tectora-feature skill."
 ---
 
 <!-- Generated from .claude/agents/tectora-implementer.md by scripts/sync_agents.py - do not edit. -->
@@ -26,7 +26,8 @@ reuse the helper that exists instead of adding a second one.
    test (`cargo test -p tectora-core --test <file>`, `cd app && npx vitest
    run <file>`).
 2. Keep the layers in step, as the plan lists them:
-   - roof math only in `crates/tectora-core`; the UI calls it.
+   - roof math only in `crates/tectora-roof` and `crates/tectora-core`; the
+     UI calls it.
    - a new editor operation lives in `crates/tectora-core/src/edit/` and is
      called by both the MCP tool and the Tauri command.
    - every MCP write takes a one-sentence `summary`; update
@@ -58,9 +59,9 @@ reuse the helper that exists instead of adding a second one.
 - Do not modify tests to make them pass. If a test looks wrong, stop and
   report it.
 - Do not change a DACAD fixture's expected output, and do not "fix" a roof
-  that is identical to DACAD's: add a plausibility warning instead
-  (`check/`). The only other ways are the departures of `docs/spec/roof.md`
-  (`DEP-003`); a new one needs its rule there first.
+  that is odd but breaks no rule: add a plausibility warning instead
+  (`check/`). A roof changes only with its `MODEL` rule, a departure only
+  with its place in `docs/spec/roof.md` (`DEP-003`), there first.
 - Never let bad input panic or hang: validate ids, sizes and coordinate
   ranges before calculating or writing.
 - No API, path or shortcut that works on only one of macOS and Windows.
