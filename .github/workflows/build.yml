@@ -208,14 +208,17 @@ jobs:
         include:
           - name: windows
             os: windows-latest
-            args: --bundles nsis
+            bundles: nsis
             artifacts: target/release/bundle/nsis/*.exe
           - name: macos
             os: macos-latest
             # One build for Apple silicon and Intel Macs.
-            args: --target universal-apple-darwin --bundles dmg
+            target: universal-apple-darwin
+            bundles: app,dmg
             rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
-            artifacts: target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            artifacts: |
+              target/universal-apple-darwin/release/bundle/dmg/*.dmg
+              target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz
     name: installer (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     steps:
@@ -241,11 +244,13 @@ jobs:
         working-directory: app
         run: npm ci
 
+      # Built, then bundled, in two steps as release.yml does, updater files
+      # and throwaway key included, so that they are tried here first.
       # The installer can send bug reports when the two repository secrets
       # are set (docs/bug-reports.md); without them (a fork) it builds with
       # sending off. They are compiled in, so only this step gets them, never
       # the test steps: tests must not reach the relay. Never echoed.
-      - name: Build the installer
+      - name: Build
         working-directory: app
         # bash on every runner: the Windows default is PowerShell, which
         # cannot run the secrets check below.
@@ -253,14 +258,94 @@ jobs:
         env:
           TECTORA_REPORT_URL: ${{ secrets.TECTORA_REPORT_URL }}
           TECTORA_REPORT_KEY: ${{ secrets.TECTORA_REPORT_KEY }}
+          TARGET: ${{ matrix.target }}
         run: |
           if [ -z "$TECTORA_REPORT_URL" ] || [ -z "$TECTORA_REPORT_KEY" ]; then
             echo "::warning::TECTORA_REPORT_URL or TECTORA_REPORT_KEY is not set: this installer cannot send bug reports."
           fi
-          npm run tauri build -- ${{ matrix.args }}
+          npm run tauri -- build --no-bundle ${TARGET:+--target "$TARGET"} --config src-tauri/tauri.release.conf.json -- --locked
+
+      - name: Bundle the installer
+        working-directory: app
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          BUNDLES: ${{ matrix.bundles }}
+        run: |
+          npm run tauri -- signer generate --ci --force --write-keys "$RUNNER_TEMP/throwaway.key" > /dev/null
+          TAURI_SIGNING_PRIVATE_KEY=$(cat "$RUNNER_TEMP/throwaway.key")
+          export TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD=
+          npm run tauri -- bundle ${TARGET:+--target "$TARGET"} --bundles "$BUNDLES" --config src-tauri/tauri.release.conf.json
 
       - uses: actions/upload-artifact@v4
         with:
           name: tectora-${{ matrix.name }}
           path: ${{ matrix.artifacts }}
           if-no-files-found: error
+
+  # Tries what release.yml's jobs "sign" and "publish" do between the build
+  # and the release, with a throwaway key: those jobs run only for a v* tag.
+  # Keep the steps in step with them.
+  signing:
+    needs: installers
+    name: signing rehearsal
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # downloads the installers of this run
+    env:
+      SOURCE_REPO: ${{ github.repository }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Fetch the code
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          git init -q source
+          git -C source -c http.extraheader="AUTHORIZATION: basic $auth" \
+            fetch -q --depth 1 "https://github.com/$SOURCE_REPO.git" "$GITHUB_SHA"
+          git -C source checkout -q --detach FETCH_HEAD
+
+      - name: Install the Tauri CLI
+        working-directory: source/app
+        run: npm ci --ignore-scripts --engine-strict
+
+      - name: Fetch the built files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$SOURCE_REPO" --name tectora-windows --dir upload/windows
+          gh run download "$GITHUB_RUN_ID" --repo "$SOURCE_REPO" --name tectora-macos --dir upload/macos
+
+      - name: Install minisign
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq minisign
+
+      # The files release.yml signs: the Windows installer and the macOS update.
+      - name: Sign the updates and check the signatures
+        run: |
+          tauri=source/app/node_modules/@tauri-apps/cli/tauri.js
+          node "$tauri" signer generate --ci --write-keys "$RUNNER_TEMP/throwaway.key" > /dev/null
+          TAURI_SIGNING_PRIVATE_KEY=$(cat "$RUNNER_TEMP/throwaway.key")
+          export TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD=
+          base64 -d "$RUNNER_TEMP/throwaway.key.pub" > app.pub
+          version=$(jq -r .version source/app/src-tauri/tauri.conf.json)
+          mapfile -t files < <(find upload -name '*-setup.exe' -o -name '*.app.tar.gz')
+          if [ ${#files[@]} != 2 ]; then
+            echo "::error::Expected a Windows installer and a macOS update, found: ${files[*]}"
+            exit 1
+          fi
+          tab=$'\t'
+          for file in "${files[@]}"; do
+            node "$tauri" signer sign --app-version "$version" "$file"
+            base64 -d "$file.sig" > "$file.minisig"
+            comment=$(minisign -V -p app.pub -x "$file.minisig" -m "$file" | sed -n 's/^Trusted comment: //p')
+            case "$tab$comment$tab" in
+              *"${tab}version:$version$tab"*) echo "$file: signed for $version." ;;
+              *) echo "::error::$file is not signed for version $version: $comment"; exit 1 ;;
+            esac
+          done
