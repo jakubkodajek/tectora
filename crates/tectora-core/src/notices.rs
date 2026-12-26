@@ -20,7 +20,7 @@ use crate::edit::position::{bare_roof, inside};
 use crate::edit::transform::{ItemKind, ItemRef};
 use crate::geom::Point2;
 use crate::model::{
-    Chimney, Dormer, EdgeDef, MAX_DORMER_TURN_DEG, Project, UNUSUAL_OBJECT_SHARE,
+    Chimney, Dormer, EdgeDef, MAX_DORMER_TURN_DEG, Project, STEEP_PITCH_DEG, UNUSUAL_OBJECT_SHARE,
     UNUSUAL_OBJECT_SIDE, UNUSUAL_PITCH_DEG,
 };
 use crate::result::RoofGeometry;
@@ -31,6 +31,9 @@ pub const UNUSUAL_OVERHANG: f64 = 3.0;
 pub const UNUSUAL_HEIGHT: f64 = 30.0;
 /// Above this a wall length is unusual, m.
 pub const UNUSUAL_LENGTH: f64 = 200.0;
+/// A wall with this many pitch breaks is a curve drawn in short planes (a
+/// round roof): its lowest one is steep and nothing was typed for it.
+const CURVE_BREAKS: usize = 4;
 /// Tolerance for "at the ridge", m (1 cm).
 pub const AT_RIDGE: f64 = 0.01;
 
@@ -38,6 +41,10 @@ pub const AT_RIDGE: f64 = 0.01;
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct InputNotice {
     /// `unusual_overhang`, `unusual_height` (an eave height),
+    /// `unusual_pitch` (the steepest plane of a wall, `value` in degrees),
+    /// `steep_pitch` (an eave without a break, percent typed as degrees),
+    /// `unusual_size` (a building's shorter side under 1 m or its longer one
+    /// over 200 m),
     /// `unusual_length`, `unusual_building_height`, `half_hip_above_ridge`,
     /// `break_above_ridge`, `unusual_line_length` (a hand-drawn line), or
     /// one of an object on the roof ([`object_notices`]):
@@ -54,10 +61,10 @@ pub struct InputNotice {
     /// The dormer, chimney, roof window or roof opening.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub object: Option<ItemRef>,
-    /// The wall; absent for a building height.
+    /// The wall; absent for a building height or size.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub edge: Option<usize>,
-    /// The pitch break's index (`break_above_ridge`).
+    /// The pitch break's index (`break_above_ridge`, `unusual_pitch`).
     #[serde(rename = "break", skip_serializing_if = "Option::is_none")]
     pub brk: Option<usize>,
     /// The value typed (`unusual_*`), the ridge height (`*_above_ridge`), the
@@ -81,8 +88,28 @@ fn unusual(v: f64, limit: f64) -> bool {
     v.is_finite() && v > limit
 }
 
+/// The steepest roof plane of `e` over [`UNUSUAL_PITCH_DEG`] (`INP-007`): its
+/// pitch and the pitch break it is, if one. An upright piece is a wall, a
+/// curve's planes are no typed pitches.
+fn steep(e: &EdgeDef) -> Option<(f64, Option<usize>)> {
+    if e.breaks.len() >= CURVE_BREAKS {
+        return None;
+    }
+    let first = if gable(e) {
+        e.half_hip.as_ref().map(|h| h.pitch_deg)
+    } else {
+        Some(e.pitch_deg)
+    };
+    // The breaks of a plain gable do nothing.
+    let breaks = if first.is_some() { &e.breaks[..] } else { &[] };
+    let breaks = (breaks.iter().enumerate()).map(|(i, b)| (b.pitch_deg, Some(i)));
+    (first.map(|p| (p, None)).into_iter().chain(breaks))
+        .filter(|(p, _)| unusual(*p, UNUSUAL_PITCH_DEG) && (p - 90.0).abs() > 0.001)
+        .reduce(|a, b| if b.0 > a.0 { b } else { a })
+}
+
 /// Every wall value that is unusually large, in wall order: overhang, eave
-/// height, wall length (as the editor's `unusualValues`).
+/// height, pitch, wall length (as the editor's `unusualValues`).
 pub fn unusual_values(project: &Project) -> Vec<InputNotice> {
     let mut out = Vec::new();
     for (pi, p) in project.parts.iter().enumerate() {
@@ -106,6 +133,17 @@ pub fn unusual_values(project: &Project) -> Vec<InputNotice> {
             if unusual(e.eave_height, UNUSUAL_HEIGHT) {
                 out.push(at("unusual_height", e.eave_height));
             }
+            if let Some((v, brk)) = steep(e) {
+                out.push(InputNotice {
+                    brk,
+                    ..at("unusual_pitch", v)
+                });
+            } else if e.breaks.is_empty()
+                && !gable(e)
+                && (STEEP_PITCH_DEG..=UNUSUAL_PITCH_DEG).contains(&e.pitch_deg)
+            {
+                out.push(at("steep_pitch", e.pitch_deg));
+            }
             let b = p.edges[(ei + 1) % n].start;
             let len = e.start.distance(b);
             if unusual(len, UNUSUAL_LENGTH) {
@@ -114,6 +152,64 @@ pub fn unusual_values(project: &Project) -> Vec<InputNotice> {
         }
     }
     out
+}
+
+/// Under this the shorter side of a building is unusual, m: metres typed as
+/// centimetres.
+pub const UNUSUAL_SIDE: f64 = 1.0;
+
+/// The two sides of a building: its extents along and across the wall whose
+/// direction makes the shorter one least; none without a wall.
+fn sides(outline: &[Point2]) -> Option<(f64, f64)> {
+    let n = outline.len();
+    let extent = |x: f64, y: f64| {
+        let (lo, hi) = (outline.iter().map(|p| p.x * x + p.y * y))
+            .fold((f64::MAX, f64::MIN), |r, v| (r.0.min(v), r.1.max(v)));
+        hi - lo
+    };
+    (0..n)
+        .filter_map(|i| {
+            let (a, b) = (outline[i], outline[(i + 1) % n]);
+            let len = a.distance(b);
+            (len > crate::model::MIN_WALL_LENGTH).then(|| {
+                let (x, y) = ((b.x - a.x) / len, (b.y - a.y) / len);
+                let (u, v) = (extent(x, y), extent(-y, x));
+                (u.min(v), u.max(v))
+            })
+        })
+        .reduce(|a, b| if b.0 < a.0 { b } else { a })
+}
+
+/// The buildings whose shorter side is under [`UNUSUAL_SIDE`], or whose longer
+/// one is over [`UNUSUAL_LENGTH`] though none of its walls is (that wall has
+/// its own notice): metres typed as centimetres or millimetres.
+pub fn unusual_sizes(project: &Project) -> Vec<InputNotice> {
+    let size = |outline: Vec<Point2>| {
+        let (short, long) = sides(&outline)?;
+        let n = outline.len();
+        let wall = (0..n).any(|i| {
+            let len = outline[i].distance(outline[(i + 1) % n]);
+            unusual(len, UNUSUAL_LENGTH)
+        });
+        if short < UNUSUAL_SIDE {
+            Some(short)
+        } else {
+            (unusual(long, UNUSUAL_LENGTH) && !wall).then_some(long)
+        }
+    };
+    (project.parts.iter().enumerate())
+        .filter_map(|(i, p)| {
+            Some(InputNotice {
+                kind: "unusual_size",
+                part: Some(i),
+                line: None,
+                object: None,
+                edge: None,
+                brk: None,
+                value: size(p.outline())?,
+            })
+        })
+        .collect()
 }
 
 /// Every hand-drawn line whose length is unusually large (over
@@ -136,10 +232,11 @@ pub fn unusual_lines(project: &Project) -> Vec<InputNotice> {
         .collect()
 }
 
-/// [`unusual_values`] and [`unusual_lines`]: the notices that need no
+/// [`unusual_values`], [`unusual_sizes`] and [`unusual_lines`]: the notices that need no
 /// calculated roof.
 pub fn unusual_input(project: &Project) -> Vec<InputNotice> {
     let mut out = unusual_values(project);
+    out.extend(unusual_sizes(project));
     out.extend(unusual_lines(project));
     out
 }
@@ -385,6 +482,7 @@ pub fn input_notices(project: &Project, geos: &[RoofGeometry]) -> Vec<InputNotic
             });
         }
     }
+    out.extend(unusual_sizes(project));
     out.extend(above_ridge_issues(project, &ridges(geos)));
     out.extend(unusual_lines(project));
     let objects = !(project.dormers.is_empty()
@@ -497,6 +595,110 @@ mod tests {
             serde_json::json!({ "kind": "unusual_line_length", "line": 1, "value": 100000.0 })
         );
         assert_eq!(unusual_input(&p).len(), 2);
+    }
+
+    /// `INP-007`: 35 typed as 85 is told, once for a wall, also in a
+    /// half-hip or a pitch break; a gable, an upright piece and a curve
+    /// drawn in planes are not.
+    #[test]
+    fn a_steep_pitch_is_a_notice() {
+        let steep = |f: &dyn Fn(&mut EdgeDef)| {
+            let mut p = gable_job();
+            f(&mut p.parts[0].edges[0]);
+            unusual_values(&p)
+                .iter()
+                .map(|n| (n.kind, n.edge, n.brk, n.value))
+                .collect::<Vec<_>>()
+        };
+        let brk = |height, pitch_deg| crate::model::PitchBreak { height, pitch_deg };
+        let said = |brk, v| vec![("unusual_pitch", Some(0), brk, v)];
+        assert_eq!(steep(&|e| e.pitch_deg = 50.0), []);
+        assert_eq!(steep(&|e| e.pitch_deg = 85.0), said(None, 85.0));
+        assert_eq!(steep(&|e| e.pitch_deg = 90.0), []);
+        let half_hip = |e: &mut EdgeDef| {
+            e.pitch_deg = 90.0;
+            e.half_hip = Some(crate::model::HalfHip {
+                height: 4.0,
+                pitch_deg: 80.0,
+            });
+        };
+        assert_eq!(steep(&half_hip), said(None, 80.0));
+        assert_eq!(
+            steep(&|e| e.breaks = vec![brk(4.0, 90.0), brk(5.0, 78.0)]),
+            said(Some(1), 78.0)
+        );
+        assert_eq!(
+            steep(&|e| {
+                e.pitch_deg = 84.0;
+                e.breaks = (1..5)
+                    .map(|i| brk(3.0 + i as f64, 84.0 - 15.0 * i as f64))
+                    .collect();
+            }),
+            []
+        );
+    }
+
+    /// 70 % typed as 70 degrees: told on an eave without a break; the steep
+    /// lower slope of a mansard is meant.
+    #[test]
+    fn a_pitch_that_may_be_percent_is_a_notice() {
+        let kinds = |pitch: f64, mansard: bool| {
+            let mut p = gable_job();
+            let e = &mut p.parts[0].edges[0];
+            e.pitch_deg = pitch;
+            if mansard {
+                e.breaks = vec![crate::model::PitchBreak {
+                    height: 5.0,
+                    pitch_deg: 30.0,
+                }];
+            }
+            let n = unusual_values(&p);
+            n.iter().map(|n| n.kind).collect::<Vec<_>>()
+        };
+        assert_eq!(kinds(59.5, false), [""; 0]);
+        assert_eq!(kinds(60.0, false), ["steep_pitch"]);
+        assert_eq!(kinds(75.0, false), ["steep_pitch"]);
+        assert_eq!(kinds(70.0, false), ["steep_pitch"]);
+        assert_eq!(kinds(75.5, false), ["unusual_pitch"], "one of the two");
+        assert_eq!(kinds(70.0, true), [""; 0]);
+    }
+
+    /// SEQ-13, SEQ-14: a house of 12 x 10 cm and one of hundreds of metres.
+    #[test]
+    fn a_building_far_too_small_or_large_is_a_notice() {
+        let sizes = |pts: &[(f64, f64)]| {
+            let mut p = Project::new("s");
+            let wall =
+                |&(x, y): &(f64, f64)| crate::edit::plain_edge(Point2::new(x, y), 35.0, 3.0, 0.5);
+            let edges = pts.iter().map(wall).collect();
+            p.parts.push(crate::model::RoofPart::new("A", edges));
+            let n = unusual_sizes(&p);
+            n.iter().map(|n| (n.part, n.value)).collect::<Vec<_>>()
+        };
+        let rect = |a: f64, b: f64| [(0.0, 0.0), (a, 0.0), (a, b), (0.0, b)];
+        assert_eq!(sizes(&rect(0.12, 0.1)), [(Some(0), 0.1)]);
+        assert_eq!(sizes(&rect(5.0, 0.8)), [(Some(0), 0.8)]);
+        assert_eq!(sizes(&rect(5.0, 1.0)), []);
+        // A wall of its own over 200 m has its notice already.
+        assert_eq!(sizes(&rect(300.0, 20.0)), []);
+        let long = [
+            (0.0, 0.0),
+            (150.0, 0.0),
+            (300.0, 0.0),
+            (300.0, 20.0),
+            (150.0, 20.0),
+            (0.0, 20.0),
+        ];
+        assert_eq!(sizes(&long), [(Some(0), 300.0)]);
+        // Turned by 45 degrees it is as small.
+        let d = 0.5f64.sqrt();
+        let turned = [
+            (0.0, 0.0),
+            (6.0, 6.0),
+            (6.0 - d / 2.0, 6.0 + d / 2.0),
+            (-d / 2.0, d / 2.0),
+        ];
+        assert!((sizes(&turned)[0].1 - 0.5 * 2f64.sqrt() * d).abs() < 1e-9);
     }
 
     #[test]

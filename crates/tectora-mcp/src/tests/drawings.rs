@@ -311,6 +311,40 @@ fn reads_measures_and_renders_a_drawing() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// JOB-14 (PAR-005): a scale of -100 or 0, a measure of nothing and an
+/// outline whose corners are out of order were answered as readings.
+#[test]
+fn nonsense_measures_and_outlines_are_refused() {
+    let mut s = super::session::server();
+    let pdf = s.store.dir.join("plan.pdf");
+    std::fs::write(&pdf, rect_pdf()).unwrap();
+    let path = pdf.display().to_string();
+    let measure = |to: [f64; 2], expected: Option<f64>| json!({ "path": path, "from": [20, 30], "to": to, "scale": 50, "expected_mm": expected });
+    let far = [120.0, 30.0];
+    for args in [
+        measure(far, Some(-5000.0)),
+        measure(far, Some(0.0)),
+        measure([20.0, 30.0], None),
+        measure([20.3, 30.2], Some(5000.0)),
+    ] {
+        let e = s.call_tool("measure_drawing", &args).unwrap_err();
+        assert!(e.contains("out_of_range"), "{args}: {e}");
+    }
+    s.call_tool("measure_drawing", &measure(far, Some(5000.0)))
+        .unwrap();
+
+    let [a, b, c, d] = [[20, 30], [120, 30], [120, 80], [20, 80]];
+    for scale in [Some(50), None] {
+        let trace = |p: [[i32; 2]; 4]| json!({ "path": path, "points": p, "scale": scale });
+        let e = s
+            .call_tool("trace_outline", &trace([a, c, b, d]))
+            .unwrap_err();
+        assert!(e.starts_with("walls_cross"), "{e}");
+        s.call_tool("trace_outline", &trace([a, b, c, d])).unwrap();
+    }
+    let _ = std::fs::remove_dir_all(&s.store.dir);
+}
+
 #[test]
 fn base64_matches_rfc4648_vectors() {
     assert_eq!(base64(b""), "");

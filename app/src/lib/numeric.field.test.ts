@@ -4,7 +4,7 @@
 // The tests run without a DOM, so the input is a small stand-in.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { numberLocale, t } from "./i18n.svelte";
-import { STEP_WAIT_MS, formatNumber, numeric, type NumericOptions } from "./numeric.svelte";
+import { STEP_WAIT_MS, dialogFieldEmpty, formatNumber, numeric, type NumericOptions } from "./numeric.svelte";
 import { toasts } from "./notify.svelte";
 
 /** A value as the field shows it in the UI language. */
@@ -485,5 +485,81 @@ describe("a refusal out of sight (UI-401, UI-406)", () => {
     await flush();
     expect(notices()).toHaveLength(0);
     a.destroy();
+  });
+});
+
+describe("the browser's undo never brings back a joined number (UI-01)", () => {
+  const field = (value: number) => {
+    const input = new FakeInput();
+    const sent: number[] = [];
+    numeric(input as unknown as HTMLInputElement, { value, spinner: false, onchange: (v) => void sent.push(v) });
+    return { input, sent };
+  };
+
+  it("an undo reaching a field with nothing typed leaves the stored value", () => {
+    const { input, sent } = field(7);
+    input.value = "73";
+    input.fire("input", { inputType: "historyUndo" });
+    expect(input.value).toBe("7");
+    expect(input.hasAttribute("data-typing")).toBe(false);
+    input.fire("blur");
+    expect(sent).toEqual([]);
+  });
+
+  it("undoing all typing leaves the field as stored, so the next undo is the editor's", () => {
+    const { input } = field(7);
+    input.value = "75";
+    input.fire("input", { inputType: "insertText" });
+    expect(input.hasAttribute("data-typing")).toBe(true);
+    input.value = "7";
+    input.fire("input", { inputType: "historyUndo" });
+    expect(input.hasAttribute("data-typing")).toBe(false);
+  });
+});
+
+describe("an emptied field of a dialog is no value (UI-05)", () => {
+  const field = (dialog: boolean, onclear?: () => void) => {
+    const input = Object.assign(new FakeInput(), { closest: (q: string) => (dialog && q === "[data-ok]" ? {} : null), querySelector: () => null });
+    const action = numeric(input as unknown as HTMLInputElement, { value: 30, spinner: false, live: true, onchange: () => {}, onclear, onvalidity: () => {} });
+    return { input, action };
+  };
+  const type = (input: FakeInput, text: string) => {
+    input.value = text;
+    input.fire("input", { inputType: "insertText" });
+  };
+
+  it("counts as missing, also after leaving it, until a number is typed", () => {
+    const { input, action } = field(true);
+    expect(dialogFieldEmpty()).toBe(false);
+    type(input, "");
+    expect(dialogFieldEmpty()).toBe(true);
+    input.fire("blur");
+    expect(input.value).toBe("");
+    expect(input.title).toBe(t("num.nan"));
+    expect(dialogFieldEmpty()).toBe(true);
+    type(input, "-");
+    expect(dialogFieldEmpty()).toBe(true);
+    type(input, "-5");
+    expect(dialogFieldEmpty()).toBe(false);
+    type(input, "");
+    action.destroy();
+    expect(dialogFieldEmpty()).toBe(false);
+  });
+
+  it("Escape and a value the dialog puts in end it", () => {
+    const { input, action } = field(true);
+    type(input, "");
+    input.press("Escape");
+    expect([input.value, dialogFieldEmpty()]).toEqual(["30", false]);
+    type(input, "");
+    input.fire("blur");
+    action.update({ value: 45, spinner: false, live: true, onchange: () => {}, onvalidity: () => {} });
+    expect([input.value, dialogFieldEmpty()]).toEqual(["45", false]);
+  });
+
+  it("not where empty is a value, nor outside a dialog", () => {
+    type(field(true, () => {}).input, "");
+    type(field(false).input, "");
+    expect(dialogFieldEmpty()).toBe(false);
   });
 });

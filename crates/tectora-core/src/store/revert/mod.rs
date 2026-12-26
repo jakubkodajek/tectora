@@ -118,7 +118,7 @@ fn revert_summary(log: &[ActivityEntry], out: &[usize], back: &[usize]) -> Optio
 /// Refuses a revert to `target` as the save of such an edit is refused
 /// (`edit::check_written`): a pitch break its later walls do not take
 /// (`INP-002`), an outline or a value that cannot be a roof (`INP-007`), two
-/// roof objects or buildings in one place (`INP-005`). What the job `now` or
+/// roof objects in one place (`INP-005`). What the job `now` or
 /// the version `earlier` the revert goes back to had is not refused. A job
 /// file that cannot be read (`now` `None`) judges nothing, a roof too complex
 /// to calculate no objects (`INP-004`).

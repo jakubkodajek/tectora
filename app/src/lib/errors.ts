@@ -3,6 +3,7 @@
 
 import { badValueFromDetail, badValueReason, badValueText } from "./badvalues";
 import { KNOWN_ERRORS } from "./bugreport";
+import { parseWallRefusal, wallRuleText } from "./wallrules";
 import { numberLocale, t } from "./i18n.svelte";
 import { num } from "./format";
 import { isDefaultPartName } from "./partname";
@@ -136,6 +137,7 @@ const KNOWN = new Set([
   "too_many",
   "too_complex",
   "not_calculated",
+  "cut_exceeds_face",
   "no_building",
   "figures_too_large",
   "settings_unreadable",
@@ -147,7 +149,7 @@ const KNOWN = new Set([
 ]);
 
 /** Codes of the settings commands, with their messages under `settings.err.<code>`. */
-const SETTINGS_CODES = new Set(["not_absolute", "not_a_folder", "not_writable", "invalid_value", "io", "settings_unreadable"]);
+const SETTINGS_CODES = new Set(["not_absolute", "not_a_folder", "not_writable", "folder_not_allowed", "invalid_value", "io", "settings_unreadable"]);
 
 /** The core's detail says a file is not UTF-8 text (store/fsio.rs `read_text`), not that it is damaged. */
 export function notUtf8(detail: string | null | undefined): boolean {
@@ -185,6 +187,9 @@ export function describeError(e: unknown, action?: Action): Described {
   // An object with a value no roof has (`edit::values`), also on a revert.
   const bad = badValueFromDetail(err.detail);
   if (bad) return { code: err.code, title, message: badValueReason(bad), detail: err.detail };
+  // An outline or value that cannot be a roof (core `edit::buildable`): which building and why.
+  const build = err.code === "not_buildable" ? parseWallRefusal(err.detail ?? "") : null;
+  if (build) return { code: err.code, title, message: `${wallRuleText(build, null)}.`, detail: err.detail };
   // A dormer in a tower's shaft is no window, chimney or opening (review 2026-11-30 ERR-001).
   const dormerShaft = offRoof && /^object_off_roof: dormer \d+ would run/.test(err.detail ?? "");
   return {
@@ -383,7 +388,7 @@ export function transformRefusal(e: unknown): DialogRefusal | null {
   const err = toAppError(e);
   // A mirror on a job too complex to calculate: the windows' faces are not known (core `transform_part`).
   if (err.code === "too_complex") return { text: t("xf.tooComplex"), detail: err.code };
-  const objects = err.code === "tower_over_object" || err.code === "objects_overlap" || (err.code === "out_of_range" && /^(object_off_roof|tower_over_object|objects_overlap)/.test(err.detail ?? ""));
+  const objects = err.code === "not_buildable" || err.code === "tower_over_object" || err.code === "objects_overlap" || (err.code === "out_of_range" && /^(object_off_roof|tower_over_object|objects_overlap)/.test(err.detail ?? ""));
   if (!objects) return null;
   return { text: describeError(err).message, detail: err.code };
 }

@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use tectora_core::edit::dormers;
 use tectora_core::edit::dormers::{DormerKind, DormerParams, SectionTarget};
 use tectora_core::edit::openings::{OpeningBox, opening_box, reshape_opening};
-use tectora_core::edit::probe::{check_rect, host_height_at, snap_to_roof};
+use tectora_core::edit::probe::{check_rect, host_height_at, line_end_at};
 use tectora_core::edit::round::MAX_ROUND_SEGMENTS;
 use tectora_core::edit::transform::{
     ItemKind, ItemRef, MAX_COPIES, PlanMap, follow_roof, item_centre, transform_items_on,
@@ -18,7 +18,7 @@ use tectora_core::{Chimney, Project, RoofWindow};
 use crate::Server;
 use crate::args::{arg, arg_f64, arg_str, opt, parse_points, point, req};
 use crate::present::round;
-use crate::server::{ROOF_TOO_LONG, ToolResult, refuse_new_problems};
+use crate::server::{ROOF_TOO_LONG, ToolResult};
 use crate::tools::{id_prop, schema, summary_prop};
 
 /// The top of a chimney given without one (`edit::facts::default_top`), in
@@ -28,9 +28,6 @@ fn default_top(geos: &[tectora_core::roof::RoofGeometry], corners: &[Point2]) ->
         .unwrap_or_else(|| Settings::load().roof_defaults.eave_height + 1.0);
     round(top, 2)
 }
-
-/// Snap radius to the calculated roof's points, m (as the editor).
-pub(crate) const ROOF_SNAP: f64 = 0.25;
 
 /// A dormer as the parameters of the dormer dialog, with its side section
 /// on `host` (the roof without dormers, [`dormers::host_roof`]).
@@ -216,7 +213,7 @@ pub(crate) fn manual_line(
         let c: Vec<f64> = req(v, key)?;
         match c.as_slice() {
             [x, y, z] => Ok([*x, *y, *z]),
-            [x, y] => Ok(snap_to_roof(geos, Point2::new(*x, *y), ROOF_SNAP)),
+            [x, y] => Ok(line_end_at(geos, Point2::new(*x, *y))),
             _ => Err(format!("`{key}` must be [x, y] or [x, y, z]")),
         }
     };
@@ -469,7 +466,7 @@ pub(crate) fn set_manual_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "set_manual",
-        "description": "Replace the lines and/or faces drawn by hand on the calculated roof (omit a list to keep it). A line end given as [x, y] snaps to the nearest roof point within 0.25 m, else lies at height 0; [x, y, z] is taken as it is. A line of a counted code adds to that code's totals; M (dimension) and X do not. A face is a plan polygon with its pitch (default 30°) and adds its sloped area; give its corners in order around the face: an outline that crosses itself (a bow tie), touches itself at a corner or folds back along an edge is refused. A line whose ends lie on one point is refused (the editor cannot draw one), unless the job already holds it as it is. A line counting over 200 m (typed `length`, else drawn) gets the input notice `unusual_line_length` in calc and get_project.",
+        "description": "Replace the lines and/or faces drawn by hand on the calculated roof (omit a list to keep it). A line end given as [x, y] snaps to the nearest roof point within 0.25 m, else lies on the calculated roof under it (the height `roof_at` gives), and at height 0 only beside every roof; [x, y, z] is taken as it is. A line of a counted code adds to that code's totals; M (dimension) and X do not. A face is a plan polygon with its pitch (default 30°) and adds its sloped area; give its corners in order around the face: an outline that crosses itself (a bow tie), touches itself at a corner or folds back along an edge is refused. A line whose ends lie on one point is refused (the editor cannot draw one), unless the job already holds it as it is. A line counting over 200 m (typed `length`, else drawn) gets the input notice `unusual_line_length` in calc and get_project.",
         "inputSchema": schema(json!({
             "id": id,
             "lines": { "type": "array", "items": { "type": "object", "properties": {
@@ -591,7 +588,7 @@ impl Server {
             return Err(e);
         }
         // A window of size 0 would block later edits (HUNTC-005).
-        refuse_new_problems(&before, &p)?;
+        tectora_core::edit::buildable::check_new_problems(&before, &p)?;
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
         if !defaulted.is_empty() {
             out["chimney_heights_defaulted"] = json!(defaulted);
@@ -687,7 +684,7 @@ impl Server {
                 "the object has no plan area: give it a width and depth of at least 5 cm".into(),
             );
         }
-        refuse_new_problems(&before, &p)?;
+        tectora_core::edit::buildable::check_new_problems(&before, &p)?;
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
         out["added"] = json!({ "kind": kind, "index": index });
         Ok(out)
@@ -734,7 +731,7 @@ impl Server {
             return Err("the object already is at these distances".into());
         }
         p = q;
-        refuse_new_problems(&before, &p)?;
+        tectora_core::edit::buildable::check_new_problems(&before, &p)?;
         let r = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
         let mut out = json!({ "saved": r, "placement": pl });
         if !carried.is_empty() {
@@ -768,7 +765,7 @@ impl Server {
             arg_f64(args, "eave_height")?.unwrap_or(preset.eave_height),
             arg_f64(args, "overhang")?.unwrap_or(preset.overhang),
         )?;
-        refuse_new_problems(&before, &p)?;
+        tectora_core::edit::buildable::check_new_problems(&before, &p)?;
         self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)
     }
 

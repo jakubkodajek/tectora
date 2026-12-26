@@ -48,6 +48,18 @@ describe("resizedView: the plan does not jump when the bar below it grows (UI-01
   });
 });
 
+describe("resizedView while something is held (UI-03)", () => {
+  it("never fits again: the drawing stays under the pointer", () => {
+    const box = { minX: 0, maxX: 12, minY: 0, maxY: 8 };
+    const v = { scale: 60, center: { x: 6, y: 4 } };
+    const from = { width: 900, height: 658 };
+    const to = { width: 900, height: 300 };
+    expect(resizedView(v, from, to, box)).toBe("fit");
+    const held = resizedView(v, from, to, box, 0, true);
+    expect(held).toEqual({ scale: 60, center: { x: 6, y: 4 + 358 / 120 } });
+  });
+});
+
 describe("resizedView: a strip above the plan (audit r24 UI-2306)", () => {
   const box = { minX: 0, minY: 0, maxX: 12, maxY: 8 };
   const sy = (v: { scale: number; center: { y: number } }, h: number, y: number) => -(y - v.center.y) * v.scale + h / 2;

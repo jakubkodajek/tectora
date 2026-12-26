@@ -29,6 +29,8 @@ export const OBJECT_SIDE = { min: 0.05 };
 export const DORMER_WIDTH = { min: 0.1 };
 /** A dormer's front and side overhang, m (core `model::MAX_DORMER_OVERHANG`). */
 export const DORMER_OVERHANG: Bounds = { min: 0, max: 3 };
+/** Largest side of a chimney, roof window, roof opening or dormer, m [no source: far beyond any real one, so a typo is said with a range a person can use]. */
+export const OBJECT_SIZE_MAX = 100;
 
 /** Copies one transform adds, as the core takes them (`edit::transform::MAX_COPIES`). */
 export const COPIES: Bounds = { min: 0, max: 50 };

@@ -57,6 +57,7 @@ fn warning_kinds() -> Vec<String> {
         | W::ObjectsOverlap
         | W::DormerAboveRoof
         | W::InsideAnother
+        | W::BuildingsCoincide
         | W::MergedMaterials
         | W::HiddenUnderNeighbour
         | W::UncoveredPlan
@@ -96,6 +97,7 @@ fn warning_kinds() -> Vec<String> {
         W::ObjectsOverlap,
         W::DormerAboveRoof,
         W::InsideAnother,
+        W::BuildingsCoincide,
         W::MergedMaterials,
         W::HiddenUnderNeighbour,
         W::UncoveredPlan,

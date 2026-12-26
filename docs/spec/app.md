@@ -176,6 +176,67 @@ roof after the turn; the turn is then refused, and only then.
 
 ### INP-007 No edit introduces a value that cannot be a roof
 
+A value or an outline no building has is refused where a write introduces it,
+with its code and the building, wall, dormer or tower it is on. One entry
+point judges every write rule, `edit::check_written`: a save from the editor,
+an MCP write, a write merged onto another writer's and a revert.
+
+Walls, outline and bounds (`edit::buildable`; the app answers
+`not_buildable` with the code in the detail):
+
+| Code | Refused |
+|---|---|
+| `walls_cross`, `too_few_edges`, `pitch_range`, `eave_negative`, `overhang_negative` and the values that are no numbers | the model's own problems (`Project::problems`) |
+| `outline_too_thin` | a building narrower than 5 cm, or two of its walls that run against each other nearer than 5 cm over more than 5 cm (a spike, a slit). A step between two walls in one direction is fine |
+| `wall_past_opposite` | a building whose walls are parallel to what they were and which is turned over: a wall moved beyond the opposite one |
+| `eave_range`, `height_range` | an eave, a building's height or a tower's base above 1000 m |
+| `overhang_range` | an overhang above 20 m |
+| `material_unknown` | a material that is neither one of the five nor named in the job |
+| `priority_range` | a wall priority other than 0 and 1 |
+
+A window, chimney, opening or dormer end that the calculation could only
+leave out (no size, no corners, an outline that crosses itself) is refused in
+the same place, with the code of the problem (`eave_negative`, `bad_size`,
+`outline_crosses`, …). A tower with a tier the core
+cannot calculate is refused by the tower tools and dialog only.
+
+Only what the write introduces counts. A wall, building or tower that is as it
+was is not judged; one that is changed may be no worse than it was, and a
+value the job has already may be copied with it. A list of operations and a
+merged save are judged by the job they end in. A state that was stored comes
+back by Undo or a revert as it was; what a revert mixes from two states is
+judged as an edit. A stored job with such a value opens, calculates and stays
+editable.
+
+Three things are taken and only told, because captured roofs and existing
+tests hold them (the refusal is dropped, not the test):
+
+- a steep pitch. The ranges of the fields and tools stay as they are (up to
+  178 degrees in the model, a plane that leans out, `MODEL-023`): walls of 89
+  to 89.9 degrees are stored, and a captured dormer front has 100. A lower
+  bound needs the owner's decision. The defaults in the settings keep their
+  range too.
+- two buildings on one place. A copy lands beside or on its original before it
+  is moved away.
+- `zero_length_wall` and `walls_overlap`. Such a building is saved without a
+  roof and named by the write's answer and the calculation; only the tools
+  that make one building or place one object refuse them
+  (`edit::buildable::check_new_problems`).
+
+What is told: the notices
+(`notices`): `unusual_pitch`, a roof plane steeper than 75 degrees, its
+half-hip and pitch breaks too, but not a wall upright at 90 degrees nor a
+curve of four pitch breaks or more; `steep_pitch`, an eave without a pitch
+break from 60 to 75 degrees, where percent may have been typed as degrees;
+`unusual_size`, a building whose shorter side is under 1 m, or whose longer
+one is over 200 m though none of its walls is. The warning
+`buildings_coincide` of the calculation is for two buildings that cover each
+other by 70 % or more.
+
+A building the calculation cannot take after it straightens the outline, so
+that nothing of it is left, has an error and is never silently missing from a
+complete roof.
+
 Dormers and roof objects: a write that gives a dormer, chimney, roof window or
 opening a value no roof has is refused with its code and the object
 (`edit::values`, one check with the wall and overlap rules in
@@ -193,14 +254,14 @@ merged onto and a revert.
 | `dormer_half_hip` | a half-hip that does not start above the dormer's eave and below its ridge |
 | `object_too_small` | a side under 0.05 m; a negative size is refused, not turned over |
 | `chimney_height` | a top under the ground, or more than 20 m above the roof under it. One under the roof (0: no height given) is stored and told |
-| a problem code | any input the calculation leaves out (`Project::problems`) that the job did not have, such as a cheek whose eave comes under the ground (`eave_negative`) |
 
 A dormer whose front is of no standard kind, and every dormer on a flat roof,
 is judged by its own values only. Refused is what the write introduces: an
 object that stands as it stood is not judged, and one that breaks a rule
 already may be edited, moved and copied as long as it does not break it
-further, measured on its old roof and on the walls as they are now. Undo brings back what was there; a revert is refused
-only for what neither the job nor the version it goes back to had.
+further, measured on its old roof and on the walls as they are now. Undo
+brings back what was there; a revert is refused only for what neither the job
+nor the version it goes back to had.
 
 `dormer_too_high` departs from `MODEL-020`, which builds a dormer that stands
 above the roof as drawn and warns (`dormer_above_roof`): up to 2 m that holds
@@ -220,7 +281,14 @@ not change.
 
 - Status: enforced
 - Kind: decision
-- Source: owner decision 2026-12-26
+- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world)
+- Oracle: `crates/tectora-core/tests/buildable.rs`
+- Oracle: `crates/tectora-core/src/notices.rs::a_pitch_that_may_be_percent_is_a_notice`
+- Oracle: `crates/tectora-core/src/notices.rs::a_building_far_too_small_or_large_is_a_notice`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_mixes_no_roof_an_edit_could_not_make`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_brings_back_a_stored_outline_no_edit_may_make`
+- Oracle: `crates/tectora-mcp/src/tests/buildable.rs::an_outline_no_building_has_is_refused_and_saves_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/buildable.rs::a_change_merged_onto_another_writers_is_judged_again`
 - Oracle: `crates/tectora-core/tests/object_values.rs`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_dormer_no_roof_has_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_chimney_or_opening_no_roof_has_is_refused_and_saves_nothing`
@@ -285,6 +353,62 @@ An id that still has leftovers is never reused.
 - Source: lesson 2026-11-14
 - Oracle: `crates/tectora-core/src/store/tests/ids.rs`
 
+### DATA-006 A job becomes an offer or a price list only with a whole roof
+
+One core check (`export::ready`) stands before the app's Export dialog
+(`export_preview`), MCP `export_list`, the stored result and every step to `offer`,
+`ordered` or `done` in the app and over MCP. It refuses a job without a
+building, hand-drawn face or tower (`no_building`), one with a building
+without a roof or with input left out of the calculation (`not_calculated`),
+and one with a face that lost more than it has (`cut_exceeds_face`: the price
+list would come out below zero). It says only whether there is an export,
+never what is in it: the text of the list does not change (`GEO-009`). A
+warning does not refuse, back to `draft` is always free, and a job of any
+state may be handed over as a bundle (MCP `export_job` then says that it is
+unfinished) and its plan sheet drawn.
+
+A write may not blank the job's name (`invalid_input`), take a job without
+any building past the draft with no stored result (`no_building`), or store a
+result with an area below zero (`not_calculated`): `store::jobrules`, for the
+app's save and MCP, also after a merge with another program's save. A job
+stored so opens and stays editable (`INP-003`), and
+Undo back to it is never refused. A job with a building may still be saved
+past the draft without a stored result; no command of the app or MCP does it.
+
+A revert over MCP that changes the status or the stored result says so
+(`job_state`), and says as any write when the stored figures differ from the
+roof.
+
+- Status: enforced
+- Kind: decision
+- Source: Fable decision 2026-12-26 (JOB-01, 04, 05, 06, 09), on the owner
+  decision 2026-12-24 that the core refuses what makes no real-world sense
+- Oracle: `crates/tectora-core/tests/job_figures.rs`
+- Oracle: `crates/tectora-mcp/src/tests/job_answers.rs::a_job_goes_past_the_draft_only_with_a_whole_roof`
+- Oracle: `crates/tectora-mcp/src/tests/job_answers.rs::a_status_merged_onto_a_broken_roof_is_refused`
+- Oracle: `crates/tectora-mcp/src/tests/job_answers.rs::a_revert_says_what_became_of_the_offer`
+- Oracle: `crates/tectora-mcp/src/tests/job_answers.rs::an_unfinished_job_is_handed_over_with_a_word`
+
+### DATA-007 A folder setting never opens a whole drive or Tectora's own folders
+
+AI clients may read what lies in the jobs folder and the drawings inbox, so
+the inbox cannot be the root of a drive, and neither folder can lie in the
+library's `.files`, `.trash` or `.activity` (`folder_not_allowed`, before the
+user is asked). A language that no build knows, written into the settings
+file by hand, is dropped alone: the other settings stay and can be changed. A
+folder there that is not absolute stays an error of the whole file
+(`settings_unreadable`): each process would resolve it against its own working
+directory. Rejecting
+several changes an AI client made to one setting, in any order, puts back the
+value from before the first.
+
+- Status: enforced
+- Kind: decision
+- Source: Fable decision 2026-12-26 (JOB-11, JOB-15)
+- Oracle: `crates/tectora-core/src/settings.rs::a_whole_drive_and_the_librarys_own_folders_are_refused`
+- Oracle: `crates/tectora-core/src/settings.rs::a_bad_language_in_the_file_does_not_block_the_other_settings`
+- Oracle: `crates/tectora-core/src/settings.rs::rejecting_two_ai_changes_in_either_order_puts_the_first_value_back`
+
 ## PAR: MCP parity
 
 ### PAR-001 Everything the editor can do, an MCP tool can do
@@ -315,6 +439,33 @@ MCP. Exceptions are listed, with their reason, in `docs/ui-mcp-parity.json`.
 - Source: `AGENTS.md` (browser preview)
 - Oracle: `crates/tectora-core/tests/app_commands.rs::the_bridge_answers_every_tauri_command_with_the_same_arguments`
 - Oracle: `crates/tectora-core/tests/app_commands.rs::the_ui_calls_only_commands_the_app_has`
+
+### PAR-004 A write over MCP says what `calc` would say about the roof
+
+The answer of every write that changes the design (and of a revert and an
+import) carries the warnings of its buildings, those that belong to no
+building, and `input_notices`, as `calc` gives them. An AI client that trusts
+the answer hears of an overhang of 20 m at once.
+
+- Status: enforced
+- Kind: invariant
+- Source: Fable decision 2026-12-26 (JOB-03, WALL-09)
+- Oracle: `crates/tectora-mcp/src/tests/job_answers.rs::a_write_answers_with_the_notices_and_warnings_of_calc`
+
+### PAR-005 The reading tools refuse what cannot be on a drawing
+
+`set_evidence` takes a value only in the range of its kind (a pitch 0 to 90
+degrees, an area or a length above zero, an overhang not below zero; a height
+may be below the plan's zero) and refuses it with `out_of_range`; a value out
+of it in a job file is kept and not compared (`INP-003`). `measure_drawing`
+refuses a dimension that is not above zero and two ends on one point,
+`trace_outline` an outline that crosses itself (`walls_cross`).
+
+- Status: enforced
+- Kind: decision
+- Source: Fable decision 2026-12-26 (JOB-10, JOB-14)
+- Oracle: `crates/tectora-core/tests/job_figures.rs::a_reading_no_drawing_can_have_is_refused`
+- Oracle: `crates/tectora-mcp/src/tests/drawings.rs::nonsense_measures_and_outlines_are_refused`
 
 ## PROD: product rules
 
@@ -371,3 +522,23 @@ No API, path or shortcut that works on only one of macOS and Windows;
 - Status: process
 - Kind: decision
 - Source: `AGENTS.md`
+
+### PROD-006 What the editor shows is what it stores
+
+- Undo and redo change the roof also with the focus on a checkbox, a radio
+  button or a list; a number field without typed text always shows the
+  stored value, never text the browser's own undo brought back.
+- A dialog whose required number is empty cannot be confirmed, and leaving
+  the field does not bring the earlier value back. Values that contradict
+  each other are refused with the contradiction named.
+- The plan does not move under the pointer while something is dragged: the
+  place judged and stored is the one under the pointer at the release.
+- An outline that crosses itself or runs back over a wall is red while it is
+  drawn. A field is marked refused only until it shows a value accepted
+  since, and its tooltip says why it was refused.
+
+- Status: enforced
+- Kind: decision
+- Source: nonsense hunt 2026-12-26 (UI-01 to UI-10)
+- Oracle: `app/e2e/editor-honest.e2e.ts`
+- Oracle: `app/src/lib/numeric.field.test.ts`

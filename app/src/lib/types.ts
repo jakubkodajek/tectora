@@ -583,6 +583,7 @@ export interface RoofWarning {
     | "objects_overlap"
     | "dormer_above_roof"
     | "inside_another"
+    | "buildings_coincide"
     | "merged_materials"
     | "hidden_under_neighbour"
     | "uncovered_plan"

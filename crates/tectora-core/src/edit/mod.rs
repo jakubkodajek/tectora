@@ -16,6 +16,7 @@ use crate::geom::Point2;
 use crate::model::{EdgeDef, GABLE_PITCH_DEG, HalfHip, PitchBreak, Project};
 
 pub mod arcs;
+pub mod buildable;
 pub mod calc;
 pub mod carry;
 pub mod corners;
@@ -435,9 +436,10 @@ pub struct Written<'a> {
 /// app's save (`commands::check_write`), the job a write is merged onto
 /// (`save_onto_current`) and a revert (`store::revert`). It refuses the
 /// first thing the write introduces that breaks a wall rule
-/// ([`wallrules`]), or puts an object where none can be or gives it a value
-/// none has ([`check_object_write`]: [`onroof`], [`overlap`], [`values`]). A
-/// job too complex to calculate skips the object rules (`INP-004`).
+/// ([`wallrules`]), cannot be a roof ([`buildable`]), or puts an object where
+/// none can be or gives it a value none has ([`check_object_write`]:
+/// [`onroof`], [`overlap`], [`values`]). A job too complex to calculate skips
+/// the object rules (`INP-004`).
 ///
 /// A new rule that needs no roof goes into [`check_written_from`], one that
 /// needs it into [`check_object_from`] and [`check_reverted_objects`]: no
@@ -477,11 +479,15 @@ pub fn check_written_from(
         return Err(refused("wall_rule", r.text(after)));
     }
     let states: Vec<&Project> = w.before.into_iter().chain(w.earlier).collect();
-    // Also where the roof is too complex to judge the objects on it.
-    if let Some(b) = values::new_problem(&states, after) {
-        return Err(refused("out_of_range", b.message()));
+    if let Some(r) = buildable::first_unbuildable(&states, w.restored, after) {
+        return Err(refused("not_buildable", r.text()));
     }
-    objects().map_err(|e| refused("out_of_range", e))
+    let judged = objects().map_err(|e| refused("out_of_range", e))?;
+    let known: Vec<&Project> = states.into_iter().chain(w.restored).collect();
+    match values::broken_object(&known, after) {
+        Some(b) => Err(refused("not_buildable", b.message())),
+        None => Ok(judged),
+    }
 }
 
 /// The object rules of a revert from `now` to `after`, a version made of the
@@ -504,16 +510,17 @@ pub fn check_reverted_objects(
 /// The values of a new roof wall as every creating command takes them
 /// (the app's New job and standard roof dialog, MCP `create_standard_roof`
 /// and `add_shape_part`): a pitch from [`crate::model::MIN_PITCH_DEG`] to
-/// below 90, an eave height and an overhang that are numbers of 0 or more
-/// within the file limits (ARCH-007, UI-010).
+/// below 90, an eave height and an overhang from 0 to
+/// [`crate::model::MAX_HEIGHT`] and [`crate::model::MAX_WALL_OVERHANG`]
+/// (ARCH-007, UI-010, `INP-007`).
 pub fn check_new_wall(pitch_deg: f64, eave_height: f64, overhang: f64) -> Result<(), String> {
     check_eave_pitch(pitch_deg, crate::model::MIN_PITCH_DEG)?;
-    for (name, v) in [("eave_height", eave_height), ("overhang", overhang)] {
-        if !v.is_finite() || !(0.0..=crate::model::MAX_ABS_VALUE).contains(&v) {
-            return Err(format!(
-                "{name} {v} must be a number from 0 to {} m",
-                crate::model::MAX_ABS_VALUE
-            ));
+    for (name, v, max) in [
+        ("eave_height", eave_height, crate::model::MAX_HEIGHT),
+        ("overhang", overhang, crate::model::MAX_WALL_OVERHANG),
+    ] {
+        if !v.is_finite() || !(0.0..=max).contains(&v) {
+            return Err(format!("{name} {v} must be a number from 0 to {max} m"));
         }
     }
     Ok(())

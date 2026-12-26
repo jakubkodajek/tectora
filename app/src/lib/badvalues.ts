@@ -29,9 +29,12 @@ const TEXTS = new Map([
 
 /** Why a value with this code is refused; null for another code. */
 export function badValueText(code: string | null | undefined): string | null {
-  const key = TEXTS.get(code ?? "") ?? `prob.${code}`;
-  const text = t(key);
-  return text === key ? null : text;
+  // An input the calculation leaves out (`prob.`) or no building has (`build.rule.`).
+  for (const key of [TEXTS.get(code ?? "") ?? `prob.${code}`, `build.rule.${code}`]) {
+    const text = t(key);
+    if (text !== key) return text;
+  }
+  return null;
 }
 
 const objectName = (kind: string, index: number) => t(`prob.item.${kind === "roof_opening" ? "opening" : kind}`, { n: index + 1 });

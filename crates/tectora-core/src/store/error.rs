@@ -94,7 +94,7 @@ pub enum StoreError {
     ObjectsOverlap { id: String, detail: String },
     /// The revert, mixed with what was made since, would break a wall rule
     /// (`INP-002`) or give what cannot be a roof (`INP-007`): walls that
-    /// cross, a building onto one placed there. `detail` is the refusal of an
+    /// cross, a wall past the opposite one. `detail` is the refusal of an
     /// edit that does the same (`edit::check_written`).
     #[error("{detail}; nothing was reverted")]
     NotBuildable { id: String, detail: String },

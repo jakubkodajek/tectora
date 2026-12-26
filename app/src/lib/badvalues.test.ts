@@ -49,8 +49,10 @@ describe("a value no roof has (INP-007)", () => {
     for (const code of ["out_of_range", "not_buildable"]) expect(describeError({ code, detail }, "save").message).toBe(want);
     expect(dormerRefusal({ code: "out_of_range", detail })).toBe(want);
     expect(dormerRefusal({ code: "dormer_direction", detail: "x" })).toBe(t("dormer.err.direction"));
-    // A wall rule a revert breaks has the revert's own text.
-    expect(describeError({ code: "not_buildable", detail: "edge 0: break_below_eave: x" }).message).toBe(t("err.not_buildable"));
+    // A wall rule a revert breaks names the wall (`parseWallRefusal`).
+    expect(describeError({ code: "not_buildable", detail: "edge 0: break_below_eave: x" }).message).toContain(t("wall.rule.break_below_eave"));
+    // The wall of a dormer that cannot be one is said the same way.
+    expect(describeError({ code: "not_buildable", detail: "eave_negative: dormer 0, edge 2: x" }).message).toContain(t("prob.eave_negative"));
   });
 });
 

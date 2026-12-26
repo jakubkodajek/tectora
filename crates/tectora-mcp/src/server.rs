@@ -10,9 +10,9 @@ use tectora_core::settings::Settings;
 use tectora_core::store::{CheckedSave, LiveStatus, Store, StoreError, now_ms};
 
 use crate::args::{arg_str, schema_mismatch, unknown_keys};
-use crate::present::{describe_part, quantities_of, roof_trouble_of, round};
+use crate::present::{describe_part, quantities_of, roof_notes_into, stored_differs_into};
 use crate::tools::tools;
-use crate::{warning, worker};
+use crate::worker;
 
 pub struct Server {
     pub(crate) store: Store,
@@ -75,22 +75,10 @@ pub(crate) type ToolResult = Result<Value, String>;
 /// calculate within the bound of a write (HUNT-1802).
 pub(crate) const ROOF_TOO_LONG: &str = "the roof of this job takes too long to calculate here, so this tool cannot use it; nothing was saved. Call calc on the job (it has its own limit), tell the user and simplify the job (remove copies of buildings that lie on top of each other)";
 
-/// Refuses an edit that adds an input problem (`Project::validate`) the
-/// job did not have before. A problem already there (a zero-length wall
-/// from `edit_walls`, which saves, leaving only that building out) does not
-/// block edits of other items (HUNTC-005); indices in the messages are from
-/// 0, as in every tool argument.
-pub(crate) fn refuse_new_problems(before: &Project, after: &Project) -> Result<(), String> {
-    let Err(now) = after.validate() else {
-        return Ok(());
-    };
-    let was = before.validate().err().unwrap_or_default();
-    let new: Vec<String> = now.into_iter().filter(|m| !was.contains(m)).collect();
-    if new.is_empty() {
-        Ok(())
-    } else {
-        Err(new.join("; "))
-    }
+/// `store::jobrules` as a tool's refusal, which begins with its code.
+fn check_job(before: Option<&Project>, after: &Project) -> Result<(), String> {
+    tectora_core::store::jobrules::check_job_write(before, after, &[])
+        .map_err(|(code, detail)| format!("{code}: {detail}"))
 }
 
 /// One folder, also when spelled differently (a relative path, a link).
@@ -571,6 +559,8 @@ impl Server {
         // (ARCH-104, ARCH-202); one the job already had stays editable
         // around it (TEST-206).
         tectora_core::edit::check_texts_change(before, project)?;
+        // No job without figures past the draft, as the app's save (DATA-006).
+        check_job(before, project)?;
         // The wall rules (audit r25 design a), nothing that cannot be a roof
         // (INP-007), and for the objects: no window of no size or larger than
         // its face (HUNTC-003), none put off the roof or on another one.
@@ -611,56 +601,16 @@ impl Server {
             "changes": changes,
             "parts": project.parts.iter().map(describe_part).collect::<Vec<_>>(),
         });
+        roof_notes_into(&mut out, geos.as_deref(), project);
         match geos {
             Some(geos) => {
                 out["quantities"] = quantities_of(&geos, project);
-                if let Some(t) = roof_trouble_of(&geos, project) {
-                    out["roof_trouble"] = t;
-                }
-                // The roof's warnings, as calc gives them, so an AI hears
-                // about a roof that looks wrong at the write that made it
-                // (HUNT-106).
-                let warnings: Vec<Value> = geos
-                    .iter()
-                    .enumerate()
-                    .flat_map(|(i, g)| {
-                        g.warnings.iter().map(move |w| {
-                            let mut v = warning(w);
-                            v["part"] = json!(i);
-                            v
-                        })
-                    })
-                    .collect();
-                if !warnings.is_empty() {
-                    out["warnings"] = Value::Array(warnings);
-                }
                 // A job past the draft keeps the figures its offer was made
                 // with: say at once when this write makes them differ
                 // (ERR-006), not only in a later calc.
-                if let Some(st) = tectora_core::snapshot::status_of(&geos, project)
-                    && !st.differences.is_empty()
-                {
-                    let status = serde_json::to_value(project.job.status)
-                        .ok()
-                        .and_then(|v| v.as_str().map(str::to_string))
-                        .unwrap_or_default();
-                    let area = st.differences.iter().find(|d| d.key == "roof_area");
-                    let figures = match area {
-                        Some(d) => format!(
-                            " (roof area stored {} m², now {} m²)",
-                            round(d.stored, 2),
-                            round(d.current, 2)
-                        ),
-                        None => String::new(),
-                    };
-                    out["note"] = json!(format!(
-                        "{} The job is `{status}` and its stored offer figures differ from the roof now{figures}: tell the user, and call store_result only if they want the offer figures replaced.",
-                        self.saved_note()
-                    ));
-                    out["stored_result"] = json!({
-                        "status": status,
-                        "differences": st.differences,
-                    });
+                if let Some(differs) = stored_differs_into(&mut out, &geos, project) {
+                    let saved = out["note"].as_str().unwrap_or_default();
+                    out["note"] = json!(format!("{saved} {differs}"));
                 }
             }
             None => {
@@ -815,6 +765,17 @@ impl Server {
                     })?;
                     next = serde_json::from_value(merged).map_err(|e| e.to_string())?;
                     next.check_limits()?;
+                    // The job rules: the status set here, the roof
+                    // cleared or broken by the other writer meanwhile.
+                    check_job(Some(&*current), &next)
+                        .and_then(|()| self.status_step(&current, &next).map(|_| ()))
+                        .map_err(|refusal| {
+                            format!(
+                                "design `{id}` was changed in the app while this change was made, \
+                             and with that change: {refusal}; nothing was saved. Load it again \
+                             (get_project) and repeat the change."
+                            )
+                        })?;
                     // The merged job meets every rule of a write (audits r24
                     // HUNT-2308, r25 HUNT-2401; INP-007), judged against
                     // that writer's version: a tower set here over a chimney

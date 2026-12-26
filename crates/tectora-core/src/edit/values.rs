@@ -10,6 +10,7 @@
 
 use serde::Serialize;
 
+use super::buildable;
 use super::dormers::{DormerKind, DormerParams, Fault, excused, faults, faults_on, parse_dormer};
 use super::facts::above_plan;
 use super::onroof::kind_name;
@@ -66,23 +67,32 @@ impl<'a> State<'a> {
     }
 }
 
-/// The first object the write to `after` gives a value no roof has.
+/// The first object the edit to `after` gives a value no roof has or an input
+/// the calculation leaves out: what the editor asks before it stores one
+/// (`commands::object_bad_value`); a write is judged on the same in
+/// `super::check_written`.
 /// `states`: the job before the write and the states Undo or Redo went back
 /// to (none for a new job, of which everything is judged).
 pub fn bad_value(states: &[&Project], after: &Project) -> Option<BadValue> {
-    let refs = states;
+    impossible_value(states, after)
+        .or_else(|| broken_dormer(states, after))
+        .or_else(|| broken_object(states, after))
+}
+
+fn impossible_value(states: &[&Project], after: &Project) -> Option<BadValue> {
     let states: Vec<State> = states.iter().map(|p| State::new(p)).collect();
     let after = State::new(after);
-    (new_problem(refs, after.p))
-        .or_else(|| bad_dormer(&states, &after))
+    (bad_dormer(&states, &after))
         .or_else(|| bad_box(&states, &after, ItemKind::Chimney))
         .or_else(|| bad_box(&states, &after, ItemKind::RoofOpening))
         .or_else(|| bad_top(&states, &after))
 }
 
-/// [`bad_value`] as a refusal.
+/// The values no roof has ([`BadValue`]) as a refusal, for
+/// `super::check_written`, which judges the inputs the calculation leaves out
+/// itself.
 pub fn check_values_from(states: &[&Project], after: &Project) -> Result<(), String> {
-    match bad_value(states, after) {
+    match impossible_value(states, after) {
         Some(b) => Err(b.message()),
         None => Ok(()),
     }
@@ -103,24 +113,27 @@ fn same_outline(a: &Chimney, b: &Chimney) -> bool {
     a.len() == b.len() && a.iter().zip(&b).all(|(x, y)| (x - y).abs() <= SAME_SIZE)
 }
 
-/// The first dormer, chimney, opening or window of `after` that the
-/// calculation leaves out as invalid input (`Project::problems`) and that
-/// none of `states` holds with this problem, at its place in the list or as
-/// the object it was copied or moved from. Needs no roof.
-pub fn new_problem(states: &[&Project], after: &Project) -> Option<BadValue> {
-    let found: Vec<Problem> = (after.problems().into_iter())
-        .filter(|p| kind_of(p.item).is_some())
+/// The first object (window, chimney, opening, a dormer's end) of `after`
+/// with an input problem ([`Project::problems`]) that none of `known` had
+/// ([`buildable::new_problems`]) and that it was not moved or copied with.
+/// The walls of a dormer are [`buildable::first_unbuildable`]'s; a tower the
+/// core does not calculate is taken and told after (`INP-007`), its own
+/// tools refuse it. Needs no roof.
+pub(super) fn broken_object(known: &[&Project], after: &Project) -> Option<BadValue> {
+    let found: Vec<(Problem, ItemKind)> = (buildable::new_problems(known, after).into_iter())
+        .filter(|p| p.edge.is_none())
+        .filter_map(|p| kind_of(p.item).map(|kind| (p, kind)))
         .collect();
     if found.is_empty() {
         return None;
     }
-    let had: Vec<(&Project, Vec<Problem>)> = states.iter().map(|s| (*s, s.problems())).collect();
-    // Whether object `i` of `s` is object `k` of `after`.
+    let had: Vec<(&Project, Vec<Problem>)> = known.iter().map(|k| (*k, k.problems())).collect();
+    // Whether object `i` of `s` is object `k` of `after`, elsewhere.
     let one = |s: &Project, i: usize, item: ProblemItem, k: usize| match item {
-        ProblemItem::Dormer => {
-            let (a, b) = (&s.dormers[i], &after.dormers[k]);
-            a == b || same_dormer(&parse_dormer(a), &parse_dormer(b))
-        }
+        ProblemItem::Dormer => same_dormer(
+            &parse_dormer(&s.dormers[i]),
+            &parse_dormer(&after.dormers[k]),
+        ),
         ProblemItem::Chimney => same_outline(&s.chimneys[i], &after.chimneys[k]),
         ProblemItem::Opening => same_outline(&s.roof_openings[i], &after.roof_openings[k]),
         ProblemItem::Window => {
@@ -129,32 +142,36 @@ pub fn new_problem(states: &[&Project], after: &Project) -> Option<BadValue> {
         }
         ProblemItem::Part | ProblemItem::Tower => false,
     };
-    let new = found.into_iter().find(|p| {
+    let (new, kind) = found.into_iter().find(|(p, _)| {
         !had.iter().any(|(s, was)| {
             crate::work::tick(was.len());
-            was.iter().any(|w| {
-                w.item == p.item
-                    && w.code == p.code
-                    && (w.index == p.index || one(s, w.index, p.item, p.index))
-            })
+            (was.iter())
+                .any(|w| (w.item, w.code) == (p.item, p.code) && one(s, w.index, p.item, p.index))
         })
     })?;
-    let text = after.describe(&new);
-    let mut why = text
-        .split_once(&format!("index {}", new.index))
-        .map_or(text.as_str(), |(_, rest)| rest)
-        .trim_start_matches([',', ':', ' '])
-        .to_string();
-    if new.code == "eave_negative" {
-        why += "; a smaller side_overhang, a flatter pitch or a higher eave raises it";
-    }
     Some(BadValue {
         item: ItemRef {
-            kind: kind_of(new.item)?,
+            kind,
             index: new.index,
         },
         code: new.code,
-        why,
+        why: after.describe(&new),
+    })
+}
+
+/// The wall of a dormer that cannot be one ([`buildable::first_unbuildable`]).
+fn broken_dormer(states: &[&Project], after: &Project) -> Option<BadValue> {
+    let r = buildable::first_unbuildable(states, None, after)
+        .filter(|r| r.owner == ProblemItem::Dormer)?;
+    let text = r.text();
+    let why = text.rsplit_once(": ").map_or(text.as_str(), |(_, w)| w);
+    Some(BadValue {
+        item: ItemRef {
+            kind: ItemKind::Dormer,
+            index: r.index,
+        },
+        code: r.code,
+        why: why.to_string(),
     })
 }
 

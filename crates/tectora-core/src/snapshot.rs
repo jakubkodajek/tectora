@@ -167,25 +167,8 @@ fn r2(v: f64) -> f64 {
 /// `Err(Refused::Internal)` instead of aborting the caller.
 pub fn take_checked(project: &Project) -> Result<ResultSnapshot, Refused> {
     project.check_limits().map_err(Refused::OutOfRange)?;
-    // No building, hand-drawn face or tower: no figures to offer (UX-102).
-    if project.parts.is_empty() && project.manual_faces.is_empty() && project.towers.is_empty() {
-        return Err(Refused::NoBuilding);
-    }
-    // Input the calculation leaves out (a building with a wall shorter than
-    // 1 cm, …) is missing from the figures (review UX-002).
-    if let Some(p) = project.problems().first() {
-        // Indices from 0, as `calc.problems` and every MCP tool (ERR-007).
-        let edge = p
-            .edge
-            .map(|e| format!(", edge index {e}"))
-            .unwrap_or_default();
-        return Err(Refused::NotCalculated(format!(
-            "{:?} index {}{edge} is left out of the calculation ({})",
-            p.item, p.index, p.code
-        )));
-    }
-    // A part the core gives no roof for counts 0 m²: storing that as the
-    // offer's figures would hide the problem (review ERR-003, DR-001).
+    // No figures to offer (UX-102), or not all of them (`DATA-006`).
+    crate::export::ready::check_input(project)?;
     // One calculation for the check and the figures, bounded in work like
     // every calculating entry point: a job too complex to calculate is
     // refused in seconds instead of keeping the caller (MCP `store_result`,
@@ -193,25 +176,15 @@ pub fn take_checked(project: &Project) -> Result<ResultSnapshot, Refused> {
     // minutes (audit 2026-11-24 HUNT-1903).
     crate::work::calculate(|| {
         let geos = crate::calc::generate_project(project);
-        match geos.iter().position(|g| g.error.is_some()) {
-            Some(i) => Err(Refused::NotCalculated(format!(
-                "part index {i} has no roof"
-            ))),
-            None => {
-                let taken = take_of(&geos, project);
-                // A result the store would refuse to keep is refused here,
-                // for what it is: the roof is too large, not a damaged
-                // file (audit 2026-11-22 HUNT-405, ARCH-403 item 1).
-                match taken.out_of_bounds() {
-                    Some(why) => Err(Refused::TooLarge(why)),
-                    None => Ok(taken),
-                }
-            }
+        crate::export::ready::check(&geos, project)?;
+        let taken = take_of(&geos, project);
+        // A result the store would refuse to keep is refused here, for what
+        // it is: the roof is too large, not a damaged file (audit 2026-11-22
+        // HUNT-405, ARCH-403 item 1).
+        match taken.out_of_bounds() {
+            Some(why) => Err(Refused::TooLarge(why)),
+            None => Ok(taken),
         }
-    })
-    .map_err(|r| match r {
-        crate::work::Refusal::TooComplex => Refused::TooComplex,
-        crate::work::Refusal::Failed(d) => Refused::Internal(d),
     })?
 }
 
@@ -226,12 +199,24 @@ pub enum Refused {
     NotCalculated(String),
     /// The job has no building and no hand-drawn face: nothing to store.
     NoBuilding,
+    /// A roof face lost more than it has, so its area is below zero (the
+    /// detail says where).
+    CutExceedsFace(String),
     /// The figures are larger than a stored result may hold (a roof of
     /// over 10⁹ m² or m): the detail says which bound.
     TooLarge(String),
     /// The calculation needs more work than [`crate::work::limit`]:
     /// [`crate::work::TOO_COMPLEX`].
     TooComplex,
+}
+
+impl From<crate::work::Refusal> for Refused {
+    fn from(r: crate::work::Refusal) -> Self {
+        match r {
+            crate::work::Refusal::TooComplex => Refused::TooComplex,
+            crate::work::Refusal::Failed(d) => Refused::Internal(d),
+        }
+    }
 }
 
 impl std::fmt::Display for Refused {
@@ -242,6 +227,12 @@ impl std::fmt::Display for Refused {
             Refused::NotCalculated(d) => write!(f, "the roof cannot be calculated: {d}"),
             Refused::NoBuilding => {
                 f.write_str("the job has no building, so there are no figures to store")
+            }
+            Refused::CutExceedsFace(d) => {
+                write!(
+                    f,
+                    "cut_exceeds_face: a roof face has less than no area: {d}"
+                )
             }
             Refused::TooLarge(d) => write!(f, "the figures are too large to keep: {d}"),
             Refused::TooComplex => f.write_str(crate::work::TOO_COMPLEX),

@@ -149,7 +149,7 @@ fn a_dormers_own_values_have_bounds() {
             "dormer_overhang",
             DormerKind::Shed,
             |p| p.side_overhang = 3.0,
-            |p| p.side_overhang = 60.0,
+            |p| p.side_overhang = 10.0,
         ),
         (
             "dormer_width",
@@ -644,7 +644,7 @@ fn a_revert_is_refused_only_for_what_neither_state_had() {
 #[test]
 fn undo_brings_back_a_dormer_that_breaks_a_rule() {
     let mut d = dormer();
-    d.overhang = 60.0;
+    d.overhang = 10.0;
     let old = with(&d);
     let now = house();
     refused(Some(&now), &old, "dormer_overhang");
@@ -724,5 +724,8 @@ fn no_object_gets_a_new_input_problem() {
         width: -1.0,
         height: 1.0,
     });
-    refused(Some(&none), &window, "bad_size");
+    // The save says it in the words of a window's size.
+    assert!(check_written(Some(&none), &window).is_err());
+    let asked = values::bad_value(&[&none], &window).unwrap();
+    assert_eq!((asked.code, asked.item.index), ("bad_size", 0));
 }

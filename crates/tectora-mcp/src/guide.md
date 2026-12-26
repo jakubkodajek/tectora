@@ -129,6 +129,14 @@ and openings that overlap are cut out once. The warning `objects_overlap` of
 Creating tools refuse a pitch under 2 degrees, a negative eave height or
 overhang and an empty job name; a write that changes nothing answers
 `saved: false`.
+No write introduces what cannot be a roof, and a revert or a write merged onto
+another change is judged the same: `walls_cross`, `outline_too_thin` (a
+building, spike or slit narrower than 5 cm), `wall_past_opposite` (a wall moved beyond the opposite one), `eave_range` and
+`height_range` (above 1000 m), `overhang_range` (above 20 m),
+`material_unknown`, `priority_range` (0 or 1). The text names the building and
+wall; nothing is saved. A list of operations is judged by its end. What a job
+already had stays editable. Usually a value is in cm or mm, or an operation
+hit the wrong wall.
 
 <!-- guide: topic=editor roles=builder title="Everything the editor can do" -->
 ## Everything the editor can do
@@ -204,7 +212,10 @@ The tools cover every operation of the Tectora editor:
   in one change. A face pitch is 0 to 89.9 degrees and a typed line length
   0 or more, and a line's ends lie apart (a line on one point, which the
   editor cannot draw, is refused; one the job already holds stays);
-  anything else is refused. A line counting over 200 m (typed, else
+  anything else is refused. A line's end given as `[x, y]` lies on the roof
+  under it, as a click in the editor does (a roof point within 0.25 m, else
+  the height `roof_at` gives), and at height 0 only beside every roof; the
+  line counts its true length on the slope. A line counting over 200 m (typed, else
   drawn) gets the `unusual_line_length` input notice (`line`): usually a
   lost decimal comma. Give a face's corners in order
   around it, each corner once: an outline that crosses itself (a bow tie),
@@ -245,8 +256,11 @@ The tools cover every operation of the Tectora editor:
   points (null off the roof and inside a tower's shaft).
 - Everything the app shows is readable here (`docs/ui-mcp-parity.json`
   lists where): `calc` and `get_project` add `input_notices` (unusually
-  large values, also a hand-drawn line's length, a half-hip or pitch break
-  at or above the ridge, and of the objects on the roof, each with its
+  large values, also a hand-drawn line's length, a plane steeper than 75°
+  `unusual_pitch`, an eave from 60° without a break `steep_pitch`: percent
+  typed as degrees, a building under 1 m or over 200 m `unusual_size`, a
+  half-hip or pitch break at or above the ridge, and of the objects on the
+  roof, each with its
   `object` {`kind`, `index`}: `unusual_object_size` (over 3 m a side for a
   window or chimney, or over half its face; `value` the m² it takes),
   `unusual_pitch` (a dormer over 75°), `chimney_below_roof`,
@@ -750,7 +764,9 @@ roof leaves the other roof's planes still adds area): the figures are too
 large or too small; fix the object or building named. Never delete an
 `inside_another` building that marks part of a roof face (another
 material): give it the pitch and eave height of the roof around it; a
-building in the other roof's planes is not reported. `far_from_origin`: the building stands 2.5 km or more from
+building in the other roof's planes is not reported. `buildings_coincide`:
+this building and another cover each other by `value` percent and both count;
+probably a copy left on its original, move or delete one. `far_from_origin`: the building stands 2.5 km or more from
 the plan's origin, where the area loses precision; move the plan to the
 origin. Sheet metal over only part of a
 wall: split the wall with a corner and set the material on that part, the
@@ -888,9 +904,17 @@ touch only at one corner are fine. Every write answers
 with `roof_trouble` (`roof_errors`, `problems`) when after it a building has
 no roof or input is left out: fix it or revert before going on. A write
 also answers with `warnings` (each with `part`, the same entries as calc's
-part `warnings`) when the roof looks wrong after it: tell the user. `calc`
-lists left-out input under `problems`, and `export_list` refuses such a
-job until it is fixed.
+part `warnings`; one that belongs to no building has no `part`) when the roof
+looks wrong after it, and with calc's `input_notices` (an unusually large
+value, a half-hip or pitch break above the ridge): tell the user. So do a
+revert and `import_job`. `calc`
+lists left-out input under `problems`, and `export_list`, `store_result` and
+`update_job` to `offer`, `ordered` or `done` refuse such a job until it is
+fixed, as they refuse one without a building and one with the warning
+`cut_exceeds_face`. A revert that changes the job's status or its stored offer
+figures answers with `job_state` (both before and after) and a `note`: tell
+the user. `export_job` hands over an unfinished job too; its `note`,
+`roof_state` and `status` say so.
 `joined_with` names the parts the calculation actually joined the part's
 roof with.
 
@@ -954,7 +978,8 @@ tool refuses it); in the app's check such a job answers
 only its `not_calculated` item (`detail` `too_many` or `out_of_range`).
 `set_evidence` refusals end with `evidence_limit`, `evidence_file`,
 `evidence_sheet`, `evidence_target`, `evidence_duplicate_id` or
-`out_of_range`. Reading ids are stable and never reused: a reading you
+`out_of_range`; a pitch must be 0 to 90, an area or a length above 0, an
+overhang not below 0. Reading ids are stable and never reused: a reading you
 add without `id` gets the job's next id (`evidence.next_reading_id`,
 which only goes up, also when you remove readings or the whole evidence);
 pass the ids back to keep them. Ids run from 1 to 2147483647 (the

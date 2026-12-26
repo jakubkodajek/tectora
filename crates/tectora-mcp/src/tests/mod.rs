@@ -1,6 +1,7 @@
 //! The MCP server's tests, one file per subject, and what they share.
 
 mod bounds;
+mod buildable;
 mod check;
 mod check_mode;
 mod check_panel;
@@ -10,6 +11,7 @@ mod editor_tools;
 mod export_lock;
 mod guide;
 mod input;
+mod job_answers;
 mod material_names;
 mod object_values;
 mod own_consumers;

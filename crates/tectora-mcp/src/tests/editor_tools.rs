@@ -777,6 +777,57 @@ fn set_manual_refuses_a_negative_length_and_a_near_vertical_face() {
     );
 }
 
+/// `GEO-012`: an end given as [x, y] lies on the roof under it, as a click in
+/// the editor does and as `roof_at` tells, so 3.5 m of ridge count 3.5 m.
+#[test]
+fn a_line_end_given_in_plan_lies_on_the_roof() {
+    let (mut s, id) = setup();
+    let before = s.store.load(&id).unwrap();
+    // The 10 x 8 m gable roof: its ridge runs along y = 4.
+    call(
+        &mut s,
+        "set_manual",
+        json!({ "id": id, "summary": "Ridge, rafter and a line beside.", "lines": [
+            { "a": [3, 4], "b": [6.5, 4], "code": "F" },
+            { "a": [3, 1], "b": [3, 3], "code": "G" },
+            { "a": [30, 1], "b": [32, 1], "code": "M" },
+        ] }),
+    );
+    let lines = s.store.load(&id).unwrap().manual_lines;
+    let length = |i: usize| -> f64 {
+        let (a, b) = (lines[i].a, lines[i].b);
+        (0..3).map(|k| (b[k] - a[k]).powi(2)).sum::<f64>().sqrt()
+    };
+    assert!((length(0) - 3.5).abs() < 1e-9, "{:?}", lines[0]);
+    let pitch = before.parts[0].edges[0].pitch_deg.to_radians();
+    assert!(
+        (length(1) - 2.0 / pitch.cos()).abs() < 1e-9,
+        "{:?}",
+        lines[1]
+    );
+    assert_eq!([lines[2].a[2], lines[2].b[2]], [0.0, 0.0]);
+    let at = call(&mut s, "roof_at", json!({ "id": id, "points": [[3, 1]] }));
+    let z = at["points"][0]["roof_height"].as_f64().unwrap();
+    assert!((lines[1].a[2] - z).abs() < 1e-3, "{at}");
+}
+
+/// UI-04: three measures of one triangle that disagree are refused by name,
+/// and nothing is saved.
+#[test]
+fn a_triangle_whose_three_measures_disagree_is_refused() {
+    let (mut s, id) = setup();
+    let before = s.store.load(&id).unwrap();
+    let err = s
+        .call_tool(
+            "roof_helper",
+            &json!({ "id": id, "edge": 0, "tool": "triangle", "width": 4, "rafter": 20, "ridge": 6,
+                "apply": true, "summary": "Pitch from the rafter." }),
+        )
+        .unwrap_err();
+    assert!(err.contains("rafter_disagrees"), "{err}");
+    assert_eq!(s.store.load(&id).unwrap(), before);
+}
+
 /// Audit 2026-11-24 HUNT-1801: a bow tie is refused, nothing is saved;
 /// a stored one is warned about by `calc` with its face index.
 #[test]

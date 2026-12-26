@@ -2,6 +2,7 @@
   // New job: job data plus how to start the roof (standard roof, example,
   // a roof from a past job or drawing the footprint), like DACAD's "Neu" +
   // "Standard-Dach".
+  import { dialogFieldEmpty } from "./numeric.svelte";
   import { untrack } from "svelte";
   import Modal from "./Modal.svelte";
   import PlanThumb from "./PlanThumb.svelte";
@@ -62,7 +63,7 @@
   }
   let part = $state<RoofPart | null>(null);
   let busy = $state(false);
-  const canCreate = $derived(!busy && !(start === "standard" && !part) && !(start === "past" && !sourceJob));
+  const canCreate = $derived(!busy && !dialogFieldEmpty() && !(start === "standard" && !part) && !(start === "past" && !sourceJob));
 
   /** Enter in a job data field creates the job, as the Create button (UX-017). */
   function enterCreates(e: KeyboardEvent) {

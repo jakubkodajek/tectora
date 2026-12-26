@@ -14,10 +14,10 @@
   import { notifyError } from "./notify.svelte";
   import type { BarEdit } from "./jobedits";
   import { formatNumber, numeric } from "./numeric.svelte";
+  import { OBJECT_SIDE, OBJECT_SIZE_MAX } from "./limits";
   import PlaceFields, { type PlaceKey } from "./PlaceFields.svelte";
   import PlaceSketch from "./PlaceSketch.svelte";
   import { pageStep, stepIndex } from "./itemstep";
-  import { OBJECT_SIDE } from "./limits";
   import { aboveRoof, planArea, planLength } from "./objectfacts";
   import { tick } from "svelte";
   import { prefs, savePrefs } from "./settings.svelte";
@@ -175,10 +175,10 @@
   const del = $derived(t(sel?.kind === "chimney" ? "opening.deleteChimney" : sel?.kind === "window" ? "opening.deleteWindow" : "opening.deleteHole"));
 </script>
 
-{#snippet field(label: string, value: number, unit: string, set: (v: number) => unknown, opts: { min?: number; title?: string; testid?: string } = {})}
+{#snippet field(label: string, value: number, unit: string, set: (v: number) => unknown, opts: { min?: number; max?: number; title?: string; testid?: string } = {})}
   <label title={opts.title}>
     <span>{label}</span>
-    <div class="unit"><input type="text" data-testid={opts.testid} use:numeric={{ key: itemKey, value, step: 0.05, min: opts.min, onchange: set }} /><em>{unit}</em></div>
+    <div class="unit"><input type="text" data-testid={opts.testid} use:numeric={{ key: itemKey, value, step: 0.05, min: opts.min, max: opts.max ?? (opts.min !== undefined ? OBJECT_SIZE_MAX : undefined), accepted: acceptedStamp, onchange: set }} /><em>{unit}</em></div>
   </label>
 {/snippet}
 
@@ -248,6 +248,8 @@
         {@render factsOfPlace()}
         <p class="obj-hint">{t("place.how")}</p>
       {/if}
+    {:else if project.flat_roof}
+      <p class="obj-note info" role="status" data-testid="object-flat-roof">{t("place.flatRoof")}</p>
     {:else}
       <p class="obj-note" role="status" data-testid="object-off-roof">{t("place.offRoof")}</p>
     {/if}
