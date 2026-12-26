@@ -478,7 +478,12 @@ pub fn check_written_from(
     if let Some(r) = buildable::first_unbuildable(&states, w.restored, after) {
         return Err(refused("not_buildable", r.text()));
     }
-    objects().map_err(|e| refused("out_of_range", e))
+    let judged = objects().map_err(|e| refused("out_of_range", e))?;
+    let known: Vec<&Project> = states.into_iter().chain(w.restored).collect();
+    match buildable::first_broken_object(&known, after) {
+        Some(e) => Err(refused("not_buildable", e)),
+        None => Ok(judged),
+    }
 }
 
 /// The object rules of a revert from `now` to `after`, a version made of the

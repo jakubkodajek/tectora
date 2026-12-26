@@ -10,7 +10,7 @@ use tectora_core::{JobStatus, Project, snapshot};
 use crate::Server;
 use crate::args::{arg, arg_f64, arg_str, parse_part, parse_status, text_arg};
 use crate::present::{describe_part, placements_with_facts, quantities_of, round};
-use crate::server::{ROOF_TOO_LONG, ToolResult, refuse_new_problems};
+use crate::server::{ROOF_TOO_LONG, ToolResult};
 use crate::tools::objects::describe_dormer;
 use crate::tools::walls::part_schema;
 use crate::tools::{id_prop, schema, summary_prop};
@@ -403,7 +403,7 @@ impl Server {
             .push(standard_roof(kind, length, width, pitch, eave, overhang));
         // The New job dialog's job data with the roof, in one change.
         apply_new_job_args(&mut p, args)?;
-        refuse_new_problems(&empty, &p)?;
+        tectora_core::edit::buildable::check_new_problems(&empty, &p)?;
         self.commit(None, None, &p, arg_str(args, "summary")?)
     }
 

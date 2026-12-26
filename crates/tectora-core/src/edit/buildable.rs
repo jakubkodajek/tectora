@@ -10,7 +10,8 @@
 use crate::check::coincide::too_thin;
 use crate::geom::{Point2, signed_area};
 use crate::model::{
-    DACAD_MATERIALS, Dormer, EdgeDef, MAX_HEIGHT, MAX_WALL_OVERHANG, ProblemItem, Project, RoofPart,
+    DACAD_MATERIALS, Dormer, EdgeDef, MAX_HEIGHT, MAX_WALL_OVERHANG, Problem, ProblemItem, Project,
+    RoofPart,
 };
 use crate::tower::Tower;
 
@@ -434,4 +435,62 @@ pub fn check_buildable(before: Option<&Project>, after: &Project) -> Result<(), 
         Some(r) => Err(r.text()),
         None => Ok(()),
     }
+}
+
+/// The input problems ([`Project::problems`]) of `after` that none of
+/// `known` had. A problem already there does not block edits of other items
+/// (HUNTC-005): it stays with its item, at its place in the list or, moved
+/// there by another one's deletion, the very same.
+fn new_problems(known: &[&Project], after: &Project) -> Vec<Problem> {
+    fn same<T: PartialEq>(a: &[T], i: usize, b: &[T], j: usize) -> bool {
+        a.get(i).is_some_and(|x| b.get(j) == Some(x))
+    }
+    let is = |k: &Project, p: &Problem, q: &Problem| {
+        if (p.item, p.code) != (q.item, q.code) {
+            return false;
+        }
+        let (i, j) = (p.index, q.index);
+        (i, p.edge) == (j, q.edge)
+            || match p.item {
+                ProblemItem::Part => same(&after.parts, i, &k.parts, j),
+                ProblemItem::Dormer => same(&after.dormers, i, &k.dormers, j),
+                ProblemItem::Chimney => same(&after.chimneys, i, &k.chimneys, j),
+                ProblemItem::Opening => same(&after.roof_openings, i, &k.roof_openings, j),
+                ProblemItem::Window => same(&after.windows, i, &k.windows, j),
+                ProblemItem::Tower => same(&after.towers, i, &k.towers, j),
+            }
+    };
+    let mut now = after.problems();
+    if !now.is_empty() {
+        let was: Vec<(&Project, Vec<Problem>)> = known.iter().map(|k| (*k, k.problems())).collect();
+        now.retain(|p| !was.iter().any(|(k, qs)| qs.iter().any(|q| is(k, p, q))));
+    }
+    now
+}
+
+/// Refuses a write that adds any input problem, as the tools that make or
+/// place one thing do, before the check of every write: also a wall of no
+/// length and walls on each other, which that one does not refuse
+/// (`INP-007`). Indices in the message are from 0.
+pub fn check_new_problems(before: &Project, after: &Project) -> Result<(), String> {
+    let new = new_problems(&[before], after);
+    if new.is_empty() {
+        return Ok(());
+    }
+    Err(new
+        .iter()
+        .map(|p| after.describe(p))
+        .collect::<Vec<_>>()
+        .join("; "))
+}
+
+/// The first object (window, chimney, opening, tower, a dormer's end) the
+/// write gives an input problem, for `edit::check_written`. Its walls are
+/// [`first_unbuildable`]'s.
+pub(super) fn first_broken_object(known: &[&Project], after: &Project) -> Option<String> {
+    let object = |p: &&Problem| {
+        p.item != ProblemItem::Part && (p.item != ProblemItem::Dormer || p.edge.is_none())
+    };
+    let new = new_problems(known, after);
+    new.iter().find(object).map(|p| after.describe(p))
 }

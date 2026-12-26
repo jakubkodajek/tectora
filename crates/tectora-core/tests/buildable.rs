@@ -439,3 +439,38 @@ fn no_captured_roof_breaks_a_rule() {
     assert_eq!(broken, Vec::<String>::new());
     assert!(n > 50, "{n}");
 }
+
+/// An object the calculation can only leave out is refused too, by the save
+/// as by every tool; one the job had stays, also when its number changes.
+#[test]
+fn an_object_that_is_no_input_is_refused_and_a_stored_one_stays() {
+    use tectora_core::edit::{EditError, check_written};
+    let chimney = |x: f64, crossed: bool| {
+        let mut c = [(x, 1.0), (x + 0.6, 1.0), (x + 0.6, 1.6), (x, 1.6)];
+        if crossed {
+            c.swap(1, 2);
+        }
+        tectora_core::model::Chimney {
+            corners: c.iter().map(|&(x, y)| Point2::new(x, y)).collect(),
+            height: 8.0,
+        }
+    };
+    let mut was = job(&[&HOUSE]);
+    was.chimneys = vec![chimney(2.0, false)];
+    let mut bad = was.clone();
+    bad.chimneys.push(chimney(5.0, true));
+    let e: EditError = check_written(Some(&was), &bad).unwrap_err();
+    assert_eq!(e.code, "not_buildable");
+    assert!(e.detail.contains("chimney index 1"), "{e}");
+    assert_eq!(
+        commands::check_write(Some(&was), &bad).unwrap_err().code,
+        "not_buildable"
+    );
+    // Stored, it is no hindrance: another one goes, another edit is made.
+    let mut less = bad.clone();
+    less.chimneys.remove(0);
+    assert_eq!(check_written(Some(&bad), &less), Ok(()));
+    let mut edit = bad.clone();
+    edit.parts[0].edges[0].overhang = 0.7;
+    assert_eq!(check_written(Some(&bad), &edit), Ok(()));
+}

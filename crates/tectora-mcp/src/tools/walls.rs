@@ -20,13 +20,13 @@ use crate::args::{
     edge_index, edge_indices, opt, parse_part, parse_points, part_arg, part_index, point, req,
 };
 use crate::present::round;
-use crate::server::{ROOF_TOO_LONG, ToolResult, refuse_new_problems};
+use crate::server::{ROOF_TOO_LONG, ToolResult};
 use crate::tools::{edge_change_props, edge_props, id_prop, part_prop, schema, summary_prop};
 
 pub(crate) fn update_edges_tool() -> Value {
     json!({
         "name": "update_edges",
-        "description": "Change roof definitions of edges (pitch, gable, eave height, overhang, half-hip, breaks, priority, material). Select edges with `indices`, `index` or `all`.",
+        "description": "Change roof definitions of edges (pitch, gable, eave height, overhang, half-hip, breaks, priority, material). Select the edges of each change with one of `indices`, `index` or `all: true` (two in one change are refused).",
         "inputSchema": schema(json!({
             "id": { "type": "string" },
             "part": { "type": "integer", "description": "Part index (default 0)." },
@@ -288,7 +288,7 @@ impl Server {
                 return Err("give one of `height` (building) or `eave_height` (every wall)".into());
             }
         }
-        refuse_new_problems(&before, &p)?;
+        tectora_core::edit::buildable::check_new_problems(&before, &p)?;
         self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)
     }
 
@@ -572,7 +572,7 @@ impl Server {
             None => p.parts.push(part),
         }
         // As every other creating tool: no new input problem (HUNTC-007).
-        refuse_new_problems(&before, &p)?;
+        tectora_core::edit::buildable::check_new_problems(&before, &p)?;
         self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)
     }
 }

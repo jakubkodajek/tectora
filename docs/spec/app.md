@@ -193,6 +193,10 @@ Walls, outline and bounds (`edit::buildable`; the app answers
 | `material_unknown` | a material that is neither one of the five nor named in the job |
 | `priority_range` | a wall priority other than 0 and 1 |
 
+A window, chimney, opening, tower or dormer end the calculation could only
+leave out (no size, no corners, an outline that crosses itself) is refused in
+the same place, with the text of the problem.
+
 Only what the write introduces counts. A wall, building or tower that is as it
 was is not judged; one that is changed may be no worse than it was, and a
 value the job has already may be copied with it. A list of operations and a
@@ -202,7 +206,9 @@ judged as an edit. A stored job with such a value opens, calculates and stays
 editable.
 
 Two problems of the model are not refused yet: `zero_length_wall` and
-`walls_overlap` are named by the calculation, as before. Two buildings on one
+`walls_overlap` are named by the calculation, as before; only the tools that
+make one building or place one object refuse them too
+(`edit::buildable::check_new_problems`). Two buildings on one
 place are warned about, not refused. A pitch up to 178
 degrees is a plane that leans out (`MODEL-023`) and is not refused either.
 
