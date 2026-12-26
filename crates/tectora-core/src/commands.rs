@@ -100,7 +100,13 @@ pub fn calc_breakdown(project: &Project) -> Result<Value, CommandError> {
 /// The current result, to store as the job's result.
 pub fn take_snapshot(project: &Project) -> Result<snapshot::ResultSnapshot, CommandError> {
     check_input(project)?;
-    calculating(|| snapshot::take_checked(project))?.map_err(|e| match e {
+    calculating(|| snapshot::take_checked(project))?.map_err(no_figures)
+}
+
+/// Why a job's figures cannot be stored or exported (`DATA-006`), with its
+/// code.
+fn no_figures(e: snapshot::Refused) -> CommandError {
+    match e {
         snapshot::Refused::OutOfRange(d) => CommandError::out_of_range(d),
         snapshot::Refused::Internal(d) => CommandError::internal(d),
         snapshot::Refused::NotCalculated(detail) => CommandError {
@@ -112,11 +118,15 @@ pub fn take_snapshot(project: &Project) -> Result<snapshot::ResultSnapshot, Comm
             detail: snapshot::Refused::NoBuilding.to_string(),
         },
         snapshot::Refused::TooComplex => CommandError::refusal(crate::work::Refusal::TooComplex),
+        snapshot::Refused::CutExceedsFace(detail) => CommandError {
+            code: "cut_exceeds_face",
+            detail,
+        },
         e @ snapshot::Refused::TooLarge(_) => CommandError {
             code: "figures_too_large",
             detail: e.to_string(),
         },
-    })
+    }
 }
 
 /// The roof windows that do not fit their roof face (`edit::check_windows`),
@@ -1113,7 +1123,8 @@ pub fn check_wall_rules(before: &Project, after: &Project) -> Result<Value, Comm
 }
 
 /// The checks of a save from the editor (HUNTC-003): the limits, the wall
-/// rules ([`check_walls`], [`check_wall_rules`]), and no roof
+/// rules ([`check_walls`], [`check_wall_rules`]), the job data
+/// (`store::jobrules`), and no roof
 /// window the write makes unusable or larger than its face
 /// (`edit::check_windows_write`), and no window, chimney or roof opening the
 /// write puts off the roof (`edit::onroof`); `before` is the job as it was.
@@ -1136,6 +1147,8 @@ fn check_write_with(
         detail,
     })?;
     check_input(after)?;
+    crate::store::jobrules::check_job_write(walls_before, after, &own.jobs)
+        .map_err(|(code, detail)| CommandError { code, detail })?;
     // A wall Undo or Redo put back is the job's own too.
     let walls: Vec<crate::model::EdgeDef> = (own.parts.iter().flat_map(|p| &p.edges))
         .chain(own.dormers.iter().flat_map(|d| &d.edges))
@@ -1181,6 +1194,8 @@ pub struct RestoredObjects {
     /// for the wall rules (`edit::wallrules`, audit r25), and an overlap
     /// they were stored with is measured on them (`INP-005`).
     pub parts: Vec<crate::model::RoofPart>,
+    /// The name, status and stored result of those states (`DATA-006`).
+    pub jobs: Vec<crate::store::jobrules::JobState>,
 }
 
 impl RestoredObjects {
@@ -1252,7 +1267,9 @@ pub fn check_standard_roof(
 }
 
 /// The Export dialog's list, sheet and summary (`export::preview`) with the
-/// guards of [`calc`]; `line_names` label the sheet's line codes.
+/// guards of [`calc`]; `line_names` label the sheet's line codes. A job
+/// whose figures are not whole is refused (`export::ready`, `DATA-006`), as
+/// MCP `export_list` refuses it.
 pub fn export_preview(
     project: &Project,
     title: String,
@@ -1261,8 +1278,22 @@ pub fn export_preview(
 ) -> Result<Value, CommandError> {
     check_input(project)?;
     let opts = crate::export::ListOptions::new(title, stamp);
-    let p = crate::export::preview(project, &opts, line_names).map_err(CommandError::refusal)?;
+    let p = crate::export::preview(project, &opts, line_names).map_err(no_figures)?;
     Ok(serde_json::to_value(p).unwrap_or(Value::Null))
+}
+
+/// The plan sheet as `pdf` or `svg` bytes for the app's file export, refused
+/// for the same jobs as [`export_preview`].
+pub fn export_plan_file(
+    project: &Project,
+    stamp: &str,
+    format: &str,
+    line_names: &std::collections::BTreeMap<String, String>,
+) -> Result<Vec<u8>, CommandError> {
+    check_input(project)?;
+    crate::export::ready::checked(project).map_err(no_figures)?;
+    crate::export::checked_sheet_file_named(project, stamp, format, line_names)
+        .map_err(CommandError::out_of_range)
 }
 
 /// [`Project::check_input`] as a command error, with its code.

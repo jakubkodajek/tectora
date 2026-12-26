@@ -858,9 +858,17 @@ touch only at one corner are fine. Every write answers
 with `roof_trouble` (`roof_errors`, `problems`) when after it a building has
 no roof or input is left out: fix it or revert before going on. A write
 also answers with `warnings` (each with `part`, the same entries as calc's
-part `warnings`) when the roof looks wrong after it: tell the user. `calc`
-lists left-out input under `problems`, and `export_list` refuses such a
-job until it is fixed.
+part `warnings`; one that belongs to no building has no `part`) when the roof
+looks wrong after it, and with calc's `input_notices` (an unusually large
+value, a half-hip or pitch break above the ridge): tell the user. So do a
+revert and `import_job`. `calc`
+lists left-out input under `problems`, and `export_list`, `store_result` and
+`update_job` to `offer`, `ordered` or `done` refuse such a job until it is
+fixed, as they refuse one without a building and one with the warning
+`cut_exceeds_face`. A revert that changes the job's status or its stored offer
+figures answers with `job_state` (both before and after) and a `note`: tell
+the user. `export_job` hands over an unfinished job too; its `note`,
+`roof_state` and `status` say so.
 `joined_with` names the parts the calculation actually joined the part's
 roof with.
 
@@ -924,7 +932,8 @@ tool refuses it); in the app's check such a job answers
 only its `not_calculated` item (`detail` `too_many` or `out_of_range`).
 `set_evidence` refusals end with `evidence_limit`, `evidence_file`,
 `evidence_sheet`, `evidence_target`, `evidence_duplicate_id` or
-`out_of_range`. Reading ids are stable and never reused: a reading you
+`out_of_range`; a pitch must be 0 to 90, an area or a length above 0, an
+overhang not below 0. Reading ids are stable and never reused: a reading you
 add without `id` gets the job's next id (`evidence.next_reading_id`,
 which only goes up, also when you remove readings or the whole evidence);
 pass the ids back to keep them. Ids run from 1 to 2147483647 (the

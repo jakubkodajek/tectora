@@ -230,6 +230,60 @@ An id that still has leftovers is never reused.
 - Source: lesson 2026-11-14
 - Oracle: `crates/tectora-core/src/store/tests/ids.rs`
 
+### DATA-006 A job becomes an offer or an export only with a whole roof
+
+One core check (`export::ready`) stands before the app's export (list, sheet,
+PDF, SVG), MCP `export_list`, the stored result and every step to `offer`,
+`ordered` or `done` in the app and over MCP. It refuses a job without a
+building, hand-drawn face or tower (`no_building`), one with a building
+without a roof or with input left out of the calculation (`not_calculated`),
+and one with a face that lost more than it has (`cut_exceeds_face`: the price
+list would come out below zero). It says only whether there is an export,
+never what is in it: the text of the list does not change (`GEO-009`). A
+warning does not refuse, back to `draft` is always free, and a job of any
+state may be handed over as a bundle; MCP `export_job` then says that it is
+unfinished.
+
+A write may not blank the job's name (`invalid_input`), take a job without
+any building past the draft with no stored result (`no_building`), or store a
+result with an area below zero (`not_calculated`): `store::jobrules`, for the
+app's save and MCP, also after a merge with another program's save. A job
+stored so opens and stays editable (`INP-003`), and
+Undo back to it is never refused. A job with a building may still be saved
+past the draft without a stored result; no command of the app or MCP does it.
+
+A revert over MCP that changes the status or the stored result says so
+(`job_state`), and says as any write when the stored figures differ from the
+roof.
+
+- Status: enforced
+- Kind: decision
+- Source: Fable decision 2026-12-26 (JOB-01, 04, 05, 06, 09), on the owner
+  decision 2026-12-24 that the core refuses what makes no real-world sense
+- Oracle: `crates/tectora-core/tests/job_figures.rs`
+- Oracle: `crates/tectora-mcp/src/tests/job_answers.rs::a_job_goes_past_the_draft_only_with_a_whole_roof`
+- Oracle: `crates/tectora-mcp/src/tests/job_answers.rs::a_status_merged_onto_a_broken_roof_is_refused`
+- Oracle: `crates/tectora-mcp/src/tests/job_answers.rs::a_revert_says_what_became_of_the_offer`
+- Oracle: `crates/tectora-mcp/src/tests/job_answers.rs::an_unfinished_job_is_handed_over_with_a_word`
+
+### DATA-007 A folder setting never opens a whole drive or Tectora's own folders
+
+AI clients may read what lies in the jobs folder and the drawings inbox, so
+the inbox cannot be the root of a drive, and neither folder can lie in the
+library's `.files`, `.trash` or `.activity` (`folder_not_allowed`, before the
+user is asked). A language or a relative folder that no setting takes, written
+into the settings file by hand, is dropped alone: the other settings stay and
+can be changed, and a dropped folder is told (`settings_error`). Rejecting
+several changes an AI client made to one setting, in any order, puts back the
+value from before the first.
+
+- Status: enforced
+- Kind: decision
+- Source: Fable decision 2026-12-26 (JOB-11, JOB-15)
+- Oracle: `crates/tectora-core/src/settings.rs::a_whole_drive_and_the_librarys_own_folders_are_refused`
+- Oracle: `crates/tectora-core/src/settings.rs::a_bad_language_or_folder_in_the_file_does_not_block_the_other_settings`
+- Oracle: `crates/tectora-core/src/settings.rs::rejecting_two_ai_changes_in_either_order_puts_the_first_value_back`
+
 ## PAR: MCP parity
 
 ### PAR-001 Everything the editor can do, an MCP tool can do
@@ -244,6 +298,33 @@ MCP. Exceptions are listed, with their reason, in `docs/ui-mcp-parity.json`.
 - Oracle: `crates/tectora-mcp/src/tests/parity.rs::every_tauri_command_and_ui_module_says_how_the_ai_reaches_it`
 - Oracle: `crates/tectora-core/tests/edit_parity.rs::every_operation_has_cases`
 - Oracle: `crates/tectora-core/tests/edit_parity.rs::edit_cases_match_the_core`
+
+### PAR-004 A write over MCP says what `calc` would say about the roof
+
+The answer of every write that changes the design (and of a revert and an
+import) carries the warnings of its buildings, those that belong to no
+building, and `input_notices`, as `calc` gives them. An AI client that trusts
+the answer hears of an overhang of 20 m at once.
+
+- Status: enforced
+- Kind: invariant
+- Source: Fable decision 2026-12-26 (JOB-03, WALL-09)
+- Oracle: `crates/tectora-mcp/src/tests/job_answers.rs::a_write_answers_with_the_notices_and_warnings_of_calc`
+
+### PAR-005 The reading tools refuse what cannot be on a drawing
+
+`set_evidence` takes a value only in the range of its kind (a pitch 0 to 90
+degrees, an area or a length above zero, an overhang not below zero; a height
+may be below the plan's zero) and refuses it with `out_of_range`; a value out
+of it in a job file is kept and not compared (`INP-003`). `measure_drawing`
+refuses a dimension that is not above zero and two ends on one point,
+`trace_outline` an outline that crosses itself (`walls_cross`).
+
+- Status: enforced
+- Kind: decision
+- Source: Fable decision 2026-12-26 (JOB-10, JOB-14)
+- Oracle: `crates/tectora-core/tests/job_figures.rs::a_reading_no_drawing_can_have_is_refused`
+- Oracle: `crates/tectora-mcp/src/tests/drawings.rs::nonsense_measures_and_outlines_are_refused`
 
 ### PAR-002 Every MCP write carries a non-empty summary
 

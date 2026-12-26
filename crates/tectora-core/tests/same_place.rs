@@ -335,6 +335,7 @@ fn all_of(p: &Project) -> RestoredObjects {
         dormers: p.dormers.clone(),
         towers: p.towers.clone(),
         parts: p.parts.clone(),
+        jobs: vec![tectora_core::store::jobrules::JobState::of(p)],
     }
 }
 

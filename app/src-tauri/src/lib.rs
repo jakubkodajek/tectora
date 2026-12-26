@@ -544,8 +544,7 @@ fn export_plan_file(
             .map(str::to_ascii_lowercase)
             .unwrap_or_default();
         let names = line_names.unwrap_or_default();
-        let bytes = tectora_core::export::checked_sheet_file_named(&project, &stamp, &ext, &names)
-            .map_err(|d| AppError::new("out_of_range").detail(d))?;
+        let bytes = commands::export_plan_file(&project, &stamp, &ext, &names)?;
         std::fs::write(&path, bytes)
             .map_err(|e| AppError::new("io").detail(format!("{}: {e}", path.display())))?;
         Ok(())

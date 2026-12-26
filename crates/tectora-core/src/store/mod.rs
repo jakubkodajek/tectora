@@ -35,6 +35,7 @@ mod error;
 mod files;
 mod fsio;
 mod ids;
+pub mod jobrules;
 mod live;
 mod recalc;
 mod revert;

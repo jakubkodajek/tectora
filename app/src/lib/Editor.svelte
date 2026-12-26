@@ -344,7 +344,7 @@
    */
   let restoredObjects: RestoredObjects | null = null;
   function rememberRestored(p: Project) {
-    const seen = restoredObjects ?? { windows: [], chimneys: [], roof_openings: [], dormers: [], towers: [], parts: [] };
+    const seen = restoredObjects ?? { windows: [], chimneys: [], roof_openings: [], dormers: [], towers: [], parts: [], jobs: [] };
     const add = <T,>(list: T[], more: T[] | undefined) => {
       const have = new Set(list.map((v) => JSON.stringify(v)));
       return [...list, ...(more ?? []).filter((v) => !have.has(JSON.stringify(v)))];
@@ -358,6 +358,8 @@
       towers: add(seen.towers, p.towers),
       // The buildings too: Undo back to a stored wall-rule state must save (audit r25).
       parts: add(seen.parts, p.parts),
+      // Name, status and stored result: Undo back to a stored state must save.
+      jobs: add(seen.jobs, [{ name: p.name, status: p.job.status, result_snapshot: p.result_snapshot ?? null }]),
     };
   }
   /** The jobs folder the job was opened from (see `save`). */
@@ -534,8 +536,11 @@
   // Input the calculation left out (a building with a wall shorter than
   // 1 cm, a dormer with a bad value): the figures miss it, so no export or
   // offer from them either (review UX-002).
+  // A face that lost more than it has comes out below zero in the price list
+  // (DATA-006, the core's `export::ready` refuses it too).
+  const cutExceeds = $derived(!!result?.parts.some((p) => p.geometry.warnings?.some((w) => w.kind === "cut_exceeds_face")));
   const blockedReason = $derived(
-    !result || roofError ? t("tool.exportBlocked") : result.problems?.length ? t("tool.exportBlockedProblems") : null,
+    !result || roofError ? t("tool.exportBlocked") : result.problems?.length ? t("tool.exportBlockedProblems") : cutExceeds ? t("tool.exportBlockedCut") : null,
   );
   $effect(() => {
     if (blockedReason) exporting = false;

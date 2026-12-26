@@ -117,8 +117,8 @@ app, restart the AI app, and try again.
    on another (or into a dormer) is refused with `objects_overlap` naming
    both; delete or move one of them first. What lies wholly on a dormer's
    own roof is the dormer's and goes with the dormer when you move, turn or copy it (`carried`).
-   Before you finish, read `input_notices` from `calc`: an unusually large
-   value is usually a lost decimal comma.
+   Read `input_notices` in every write's answer (and in `calc` before you
+   finish): an unusually large value is usually a lost decimal comma.
    Each `summary` is one sentence (at most 500 characters, plain text) in
    the user's language naming the sheet, e.g. "Sklon uliční strany 42° podle řezu A-A".
    A refused call saved nothing; answers with `stored_result`,

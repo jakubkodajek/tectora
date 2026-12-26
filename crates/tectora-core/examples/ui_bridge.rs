@@ -600,13 +600,13 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
                 .to_ascii_lowercase();
             let names =
                 arg::<Option<BTreeMap<String, String>>>(a, "lineNames")?.unwrap_or_default();
-            let bytes = tectora_core::export::checked_sheet_file_named(
+            let bytes = tectora_core::commands::export_plan_file(
                 &arg::<Project>(a, "project")?,
                 &arg::<String>(a, "stamp")?,
                 &ext,
                 &names,
             )
-            .map_err(|d| coded("out_of_range", d))?;
+            .map_err(|e| coded(e.code, e.detail))?;
             std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
             Ok(Value::Null)
         }
