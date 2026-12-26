@@ -552,12 +552,29 @@ fn mismatches(p: &Project, geos: &[RoofGeometry]) -> Vec<String> {
         .filter(|f| !f.pitch_counts())
         .map(|f| f.area())
         .sum();
+    // With tiles and another covering the list's face rows and line totals
+    // are the tiles' (owner decision 2026-12-22: the price sheet prices
+    // tiles); the tolerances are those of `calc_consistency.rs` there too.
+    let of = |m: u8| {
+        (t.area_by_material.iter())
+            .find(|x| x.0 == m)
+            .map_or(0.0, |x| x.1)
+    };
+    let mixed = of(1) > 0.0 && t.area_by_material.iter().any(|x| x.0 > 1 && x.1 > 0.0);
     let net: f64 = list.faces.iter().map(|f| f.area - f.deducted).sum();
-    if (net - (all.area - unpitched)).abs() > 2e-3 {
+    let net_want = if mixed { of(1) } else { all.area - unpitched };
+    if (net - net_want).abs() > 2e-3 {
         say(
             "list export",
-            format!("Σ faces net {net} vs roof area {}", all.area - unpitched),
+            format!("Σ faces net {net} vs roof area {net_want}"),
         );
+    }
+    let mut tile_lines = (by_line.iter())
+        .find(|(m, _)| *m == 1)
+        .map(|x| x.1.clone())
+        .unwrap_or_default();
+    for l in p.manual_lines.iter().filter(|l| l.counted()) {
+        *tile_lines.entry(l.code.clone()).or_default() += l.length();
     }
     for m in &list.materials {
         let want = t
@@ -573,8 +590,13 @@ fn mismatches(p: &Project, geos: &[RoofGeometry]) -> Vec<String> {
         }
     }
     for l in &list.lines {
-        let want = all.lines.get(&l.code).copied().unwrap_or(0.0);
-        if (l.length - want).abs() > 0.0055 {
+        let (want, tol) = if mixed {
+            // `lines_by_material` rounds each code to centimetres.
+            (tile_lines.get(&l.code).copied().unwrap_or(0.0), 0.011)
+        } else {
+            (all.lines.get(&l.code).copied().unwrap_or(0.0), 0.0055)
+        };
+        if (l.length - want).abs() > tol {
             say(
                 "list export",
                 format!("line {} {} vs result {want}", l.code, l.length),
