@@ -79,21 +79,9 @@ fn body(
     mirrored: bool,
 ) -> Option<Body> {
     let (p, after) = (before.project(), now_at.project());
-    let still = |points| Body {
-        points,
-        turned: None,
-    };
     match a.kind {
-        ItemKind::Chimney | ItemKind::RoofOpening => {
-            let of = |p: &Project, it: ItemRef| {
-                let list = if it.kind == ItemKind::Chimney {
-                    &p.chimneys
-                } else {
-                    &p.roof_openings
-                };
-                list.get(it.index).map(|c| c.corners.clone())
-            };
-            paired(of(p, a)?, of(after, b)?, mirrored).map(still)
+        ItemKind::Chimney | ItemKind::RoofOpening | ItemKind::Dormer => {
+            plan_body((p, a), (after, b), mirrored)
         }
         ItemKind::Window => {
             let (was, now) = (p.windows.get(a.index)?, after.windows.get(b.index)?);
@@ -141,6 +129,32 @@ fn body(
                 }),
             })
         }
+        ItemKind::ManualLine | ItemKind::ManualFace => None,
+    }
+}
+
+/// [`body`] of an object whose plan is its own corners, which needs no roof.
+fn plan_body(
+    (p, a): (&Project, ItemRef),
+    (after, b): (&Project, ItemRef),
+    mirrored: bool,
+) -> Option<Body> {
+    let still = |points| Body {
+        points,
+        turned: None,
+    };
+    match a.kind {
+        ItemKind::Chimney | ItemKind::RoofOpening => {
+            let of = |p: &Project, it: ItemRef| {
+                let list = if it.kind == ItemKind::Chimney {
+                    &p.chimneys
+                } else {
+                    &p.roof_openings
+                };
+                list.get(it.index).map(|c| c.corners.clone())
+            };
+            paired(of(p, a)?, of(after, b)?, mirrored).map(still)
+        }
         ItemKind::Dormer => {
             let (was, now) = (p.dormers.get(a.index)?, after.dormers.get(b.index)?);
             let walls = |d: &crate::model::Dormer| {
@@ -160,8 +174,73 @@ fn body(
                 |d: &crate::model::Dormer| d.edges.iter().map(|e| e.start).chain([d.end]).collect();
             paired(corners(was), corners(now), mirrored).map(still)
         }
-        ItemKind::ManualLine | ItemKind::ManualFace => None,
+        _ => None,
     }
+}
+
+/// Building `i` of `p` as a motion takes it along to be building `j` of
+/// `after`, corner by corner; its mirror image keeps its first corner first
+/// and runs the other way round.
+fn building_body(
+    (p, i): (&Project, usize),
+    (after, j): (&Project, usize),
+    mirrored: bool,
+) -> Option<Body> {
+    let (was, mut now) = (p.parts.get(i)?.outline(), after.parts.get(j)?.outline());
+    if mirrored && let Some(rest) = now.get_mut(1..) {
+        rest.reverse();
+    }
+    paired(was, now, false).map(|points| Body {
+        points,
+        turned: None,
+    })
+}
+
+/// Whether the chimney or dormer `a` of `before` was taken to where `b`
+/// stands in `after` by one motion with one of the buildings `on`, moved or
+/// copied: then nothing about it and its building is new.
+pub(super) fn moved_with_building(
+    (before, a, on): (&Project, ItemRef, &[usize]),
+    (after, b): (&Project, ItemRef),
+) -> bool {
+    let first = |o: &Body| o.points.first().copied();
+    // A building that stands where one stood is not the one moved there.
+    crate::work::tick(before.parts.len() * after.parts.len());
+    let moved: Vec<usize> = (0..after.parts.len())
+        .filter(|&j| {
+            let now = after.parts[j].outline();
+            before.parts.iter().all(|p| p.outline() != now)
+        })
+        .collect();
+    [false, true].into_iter().any(|mirrored| {
+        let Some(object) = plan_body((before, a), (after, b), mirrored) else {
+            return false;
+        };
+        let Some((from, to)) = first(&object) else {
+            return false;
+        };
+        crate::work::tick(on.len() * after.parts.len());
+        on.iter().any(|&i| {
+            moved.iter().any(|&j| {
+                let (Some(was), Some(now)) = (before.parts.get(i), after.parts.get(j)) else {
+                    return false;
+                };
+                if was.edges.len() != now.edges.len() {
+                    return false;
+                }
+                let Some(house) = building_body((before, i), (after, j), mirrored) else {
+                    return false;
+                };
+                // A motion keeps how far they are apart: most are none.
+                let near = first(&house)
+                    .is_some_and(|(p, q)| (from.distance(p) - to.distance(q)).abs() < 4.0 * GRID);
+                near && as_one(
+                    [plan_body((before, a), (after, b), mirrored), Some(house)],
+                    mirrored,
+                )
+            })
+        })
+    })
 }
 
 fn on_grid(p: Point2) -> bool {
@@ -257,26 +336,33 @@ pub(super) fn moved_as_one(
     (after, now): (&Places, [ItemRef; 2]),
 ) -> bool {
     [false, true].into_iter().any(|mirrored| {
-        let of = |i: usize| body((before, was[i]), (after, now[i]), mirrored);
-        let (Some(a), Some(b)) = (of(0), of(1)) else {
+        as_one(
+            [0, 1].map(|i| body((before, was[i]), (after, now[i]), mirrored)),
+            mirrored,
+        )
+    })
+}
+
+/// [`moved_as_one`] of two bodies.
+fn as_one(both: [Option<Body>; 2], mirrored: bool) -> bool {
+    let [Some(a), Some(b)] = both else {
+        return false;
+    };
+    let mut both = [a, b];
+    if mirrored {
+        // The mirror image at the x axis; a motion takes it on.
+        let points = both.iter_mut().flat_map(|o| &mut o.points);
+        points.for_each(|(p, _)| p.y = -p.y);
+    } else if both.iter().any(Body::stood) {
+        return false;
+    } else if !both.iter().any(Body::turns) {
+        let shift = |o: &Body| o.points.first().map(|(p, q)| (q.x - p.x, q.y - p.y));
+        let (Some(a), Some(b)) = (shift(&both[0]), shift(&both[1])) else {
             return false;
         };
-        let mut both = [a, b];
-        if mirrored {
-            // The mirror image at the x axis; a motion takes it on.
-            let points = both.iter_mut().flat_map(|o| &mut o.points);
-            points.for_each(|(p, _)| p.y = -p.y);
-        } else if both.iter().any(Body::stood) {
-            return false;
-        } else if !both.iter().any(Body::turns) {
-            let shift = |o: &Body| o.points.first().map(|(p, q)| (q.x - p.x, q.y - p.y));
-            let (Some(a), Some(b)) = (shift(&both[0]), shift(&both[1])) else {
-                return false;
-            };
-            return (a.0 - b.0).abs() < FLOAT && (a.1 - b.1).abs() < FLOAT;
-        }
-        one_motion(&both)
-    })
+        return (a.0 - b.0).abs() < FLOAT && (a.1 - b.1).abs() < FLOAT;
+    }
+    one_motion(&both)
 }
 
 #[cfg(test)]

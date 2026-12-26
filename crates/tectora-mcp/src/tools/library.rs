@@ -285,7 +285,10 @@ impl Server {
             };
             let geos = tectora_core::calc::generate_project(&p);
             (
-                host,
+                (
+                    host,
+                    tectora_core::edit::dormers::above_in(&geos, p.dormers.len()),
+                ),
                 // Each object's distances from the eave and the sides
                 // of its face, as place_item takes them, with the
                 // facts the object editor shows beside them.
@@ -305,22 +308,23 @@ impl Server {
                 tectora_core::notices::input_notices(&p, &geos),
             )
         });
-        let (host, placements, stored_result, quantities, notices, refusal) = match calculated {
-            Ok((h, pl, st, q, n)) => (h, pl, st, q, n, None),
-            Err(r) => (
-                Vec::new(),
-                Value::Null,
-                Value::Null,
-                Value::Null,
-                tectora_core::notices::unusual_input(&p),
-                Some(r),
-            ),
-        };
+        let ((host, above), placements, stored_result, quantities, notices, refusal) =
+            match calculated {
+                Ok((h, pl, st, q, n)) => (h, pl, st, q, n, None),
+                Err(r) => (
+                    Default::default(),
+                    Value::Null,
+                    Value::Null,
+                    Value::Null,
+                    tectora_core::notices::unusual_input(&p),
+                    Some(r),
+                ),
+            };
         let dormers: Vec<Value> = p
             .dormers
             .iter()
             .enumerate()
-            .map(|(i, d)| describe_dormer(i, d, &host))
+            .map(|(i, d)| describe_dormer(i, d, &host, above.get(i).copied().flatten()))
             .collect();
         let mut v = json!({
             "id": id,

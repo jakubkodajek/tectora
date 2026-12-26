@@ -35,6 +35,7 @@ pub(crate) fn describe_dormer(
     index: usize,
     d: &tectora_core::Dormer,
     host: &[tectora_core::roof::RoofGeometry],
+    above: Option<f64>,
 ) -> Value {
     let p = dormers::parse_dormer(d);
     let mut v = json!({
@@ -71,7 +72,7 @@ pub(crate) fn describe_dormer(
         v["material"] = json!(p.material);
     }
     if p.kind != DormerKind::General {
-        v["section"] = describe_section(&p, host);
+        v["section"] = describe_section(&p, host, above);
     }
     v
 }
@@ -80,20 +81,16 @@ pub(crate) fn describe_dormer(
 pub(crate) fn describe_section(
     p: &DormerParams,
     host: &[tectora_core::roof::RoofGeometry],
+    above: Option<f64>,
 ) -> Value {
     let Some(h) = dormers::host_slope_in(host, p) else {
         return Value::Null;
     };
     let s = dormers::section(p, h);
     let r = |v: Option<f64>| v.map(|v| round(v, 3));
-    // How far the dormer's top rises above the roof it stands on (the
-    // dormer dialog's "m above the roof" note and the calc warning
-    // `dormer_above_roof`, here per dormer).
-    let above = dormers::above_building(host, p)
-        .filter(|a| *a > tectora_core::check::DORMER_ABOVE_TOL)
-        .map(|a| round(a, 3));
     json!({
-        "above_roof": above,
+        // The calc warning `dormer_above_roof`, here per dormer.
+        "above_roof": r(above),
         "roof_height": round(h.height, 3),
         "roof_pitch_deg": round(s.host_pitch_deg, 2),
         "wall_height": round(s.wall_height, 3),
@@ -979,7 +976,10 @@ impl Server {
                     tectora_core::edit::MIN_WINDOW_SIDE,
                     tectora_core::edit::MAX_WINDOW_SIDE,
                 );
-                let ok = |now: f64, was: f64| (min..=max).contains(&now) || now == was;
+                let ok = |now: f64, was: f64| {
+                    let off = |v: f64| (min - v).max(v - max).max(0.0);
+                    now > 0.0 && off(now) <= off(was)
+                };
                 if !(ok(w.width, was.width) && ok(w.height, was.height)) {
                     return Err(format!(
                         "width and height must be between {min} and {max} m"
@@ -1360,11 +1360,22 @@ impl Server {
         // INP-007): a dormer flatter than 2° or below the roof is left out
         // or takes the building's roof with it. One that broke a rule already
         // may be edited as long as it does not break it further.
-        dormers::check_edit(&host_roof, was.as_ref(), &params)
-            .map_err(|(code, why)| format!("{code}: {why}"))?;
         let mut d = dormers::build_dormer(&params);
-        if let Some(old) = p.dormers.get(index) {
-            d.host_wall = old.host_wall;
+        let old = p.dormers.get(index).cloned();
+        d.host_wall = old.as_ref().and_then(|o| o.host_wall);
+        let above = {
+            let (walls, geos, d) = (p.clone(), host_roof.clone(), d.clone());
+            self.bounded(&p, move || {
+                tectora_core::work::calculate(|| {
+                    dormers::check_edit((&walls, &geos), old.as_ref(), (&d, &params))
+                })
+                .ok()
+            })
+            .flatten()
+            .ok_or(crate::server::ROOF_TOO_LONG)?
+            .map_err(|(code, why)| format!("{code}: {why}"))?
+        };
+        if index < p.dormers.len() {
             p.dormers[index] = d;
         } else {
             p.dormers.push(d);
@@ -1376,7 +1387,7 @@ impl Server {
             .ok_or(crate::server::ROOF_TOO_LONG)?;
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
         // The host is the roof without the dormers: the same as before the save.
-        out["dormer"] = describe_dormer(index, &p.dormers[index], &host_roof);
+        out["dormer"] = describe_dormer(index, &p.dormers[index], &host_roof, above);
         if !carried.is_empty() {
             out["carried"] = json!(carried);
         }

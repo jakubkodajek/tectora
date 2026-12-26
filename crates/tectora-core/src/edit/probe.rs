@@ -133,22 +133,6 @@ pub fn host_height_at(geos: &[RoofGeometry], p: Point2) -> Option<f64> {
         .reduce(f64::max)
 }
 
-/// The highest point of the building roof (no dormer faces) whose faces
-/// hold plan point `p`: what a dormer standing there is compared with
-/// ([`crate::check`]'s `dormer_above_roof`). `None` off the roof.
-pub fn building_top_at(geos: &[RoofGeometry], p: Point2) -> Option<f64> {
-    geos.iter()
-        .filter(|g| {
-            g.faces
-                .iter()
-                .any(|f| f.edge != usize::MAX && over(&f.polygon, p))
-        })
-        .flat_map(|g| g.faces.iter().filter(|f| f.edge != usize::MAX))
-        .flat_map(|f| f.polygon.iter().map(|q| q[2]))
-        .filter(|z| z.is_finite())
-        .reduce(f64::max)
-}
-
 /// The face a dormer or chimney stands on at a plan point (as
 /// [`host_height_at`]): its height there and its gradient (dz/dx, dz/dy).
 pub fn host_plane_at(geos: &[RoofGeometry], p: Point2) -> Option<(f64, [f64; 2])> {

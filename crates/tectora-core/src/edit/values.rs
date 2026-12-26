@@ -11,12 +11,18 @@
 use serde::Serialize;
 
 use super::buildable;
-use super::dormers::{DormerKind, DormerParams, Fault, excused, faults, faults_on, parse_dormer};
+use super::dormers::{
+    DormerKind, DormerParams, FAULT_ROUNDING, Fault, PLAN_ROUNDING, above_building, above_on,
+    excused, faults, faults_on, parse_dormer, too_high,
+};
 use super::facts::above_plan;
+use super::motion::moved_with_building;
 use super::onroof::kind_name;
 use super::openings::opening_box;
-use super::position::bare_roof;
-use super::transform::{ItemKind, ItemRef};
+use super::position::{bare_roof, inside};
+use super::probe::{host_height_at, host_plane_at};
+use super::transform::{ItemKind, ItemRef, item_centre};
+use crate::geom::Point2;
 use crate::model::{
     Chimney, Dormer, MAX_CHIMNEY_ABOVE_ROOF, MIN_OBJECT_SIDE, Problem, ProblemItem, Project,
 };
@@ -52,6 +58,7 @@ impl BadValue {
 struct State<'a> {
     p: &'a Project,
     bare: std::cell::OnceCell<Vec<RoofGeometry>>,
+    above: std::cell::OnceCell<Vec<Option<f64>>>,
 }
 
 impl<'a> State<'a> {
@@ -59,11 +66,44 @@ impl<'a> State<'a> {
         State {
             p,
             bare: std::cell::OnceCell::new(),
+            above: std::cell::OnceCell::new(),
         }
     }
 
     fn bare(&self) -> &[RoofGeometry] {
         self.bare.get_or_init(|| bare_roof(self.p))
+    }
+
+    /// How far the top of its dormer `k` stands above the building.
+    fn above(&self, k: usize) -> Option<f64> {
+        *self.above.get_or_init(|| above_building(self.p)).get(k)?
+    }
+
+    /// The buildings the object `it` stands on or within.
+    fn under(&self, it: ItemRef) -> Vec<usize> {
+        // A dormer's middle lies on its front; a hair behind it is its roof.
+        let Some(mid) = item_centre(self.p, it) else {
+            return Vec::new();
+        };
+        let at = match self.p.dormers.get(it.index) {
+            Some(d) if it.kind == ItemKind::Dormer => {
+                let (sin, cos) = parse_dormer(d).angle.sin_cos();
+                Point2::new(mid.x - sin * 0.01, mid.y + cos * 0.01)
+            }
+            _ => mid,
+        };
+        crate::work::tick(self.p.parts.iter().map(|p| p.edges.len()).sum());
+        (0..self.p.parts.len())
+            .filter(|&i| {
+                let of = |g: &RoofGeometry| host_height_at(std::slice::from_ref(g), at).is_some();
+                inside(&self.p.parts[i].outline(), at) || self.bare().get(i).is_some_and(of)
+            })
+            .collect()
+    }
+
+    /// Whether its object `it` is `now` of `after`, moved with its building.
+    fn took(&self, it: ItemRef, after: &State, now: ItemRef) -> bool {
+        moved_with_building((self.p, it, &self.under(it)), (after.p, now))
     }
 }
 
@@ -199,7 +239,33 @@ fn same_dormer(a: &DormerParams, b: &DormerParams) -> bool {
         && same(a.side_overhang, b.side_overhang)
 }
 
+/// Whether two dormers have the same heights, in any order of their walls (a
+/// mirror image runs the other way round).
+fn same_heights(a: &Dormer, b: &Dormer) -> bool {
+    let of = |d: &Dormer| {
+        let mut all: Vec<f64> = (d.edges.iter())
+            .flat_map(|e| {
+                let breaks = e.breaks.iter().flat_map(|b| [b.height, b.pitch_deg]);
+                let hip = e.half_hip.iter().flat_map(|h| [h.height, h.pitch_deg]);
+                breaks.chain(hip).chain([e.eave_height])
+            })
+            .collect();
+        all.sort_by(f64::total_cmp);
+        all
+    };
+    of(a) == of(b)
+}
+
+/// The rules about how a dormer and its roof stand to each other: a building
+/// moved, turned, mirrored or copied with the dormer on it changes nothing
+/// there, and one that comes under another building's roof is told.
+const ON_ITS_ROOF: [&str; 3] = ["dormer_below_roof", "dormer_direction", "dormer_too_high"];
+
 fn bad_dormer(states: &[State], after: &State) -> Option<BadValue> {
+    // How high the dormers of each state would stand on the walls as they are
+    // now, calculated once for all of them.
+    let on_after: Vec<std::cell::OnceCell<Vec<Option<f64>>>> =
+        states.iter().map(|_| std::cell::OnceCell::new()).collect();
     for (index, d) in after.p.dormers.iter().enumerate() {
         crate::work::tick(states.iter().map(|s| s.p.dormers.len()).sum());
         if states.iter().any(|s| s.p.dormers.contains(d)) {
@@ -207,7 +273,7 @@ fn bad_dormer(states: &[State], after: &State) -> Option<BadValue> {
         }
         let p = parse_dormer(d);
         // A flat roof has no dormers, and a front of several walls is not
-        // measured at the middle of one.
+        // measured at the middle of one: how high it stands is calculated.
         let own_only = after.p.flat_roof || p.kind == DormerKind::General;
         let of = |s: &State, p: &DormerParams| {
             if own_only {
@@ -217,36 +283,50 @@ fn bad_dormer(states: &[State], after: &State) -> Option<BadValue> {
                 faults_on(s.bare(), p)
             }
         };
-        let found = of(after, &p);
+        let mut found = of(after, &p);
+        found.extend(too_high(after.above(index)));
         if found.is_empty() {
             continue;
         }
+        let high = found.iter().any(|f| f.code == "dormer_too_high");
+        let on_roof = found.iter().any(|f| ON_ITS_ROOF.contains(&f.code));
+        let item = |index| ItemRef {
+            kind: ItemKind::Dormer,
+            index,
+        };
         // What the dormer it was broke, where it stood and where it would
         // stand on the walls as they are now: what a wall edit did to it is
         // not this edit's.
         let mut had: Vec<Fault> = Vec::new();
-        let mut stood = false;
-        for s in states {
+        let (mut stood, mut with_building) = (false, false);
+        for (s, on_after) in states.iter().zip(&on_after) {
             for (k, old) in s.p.dormers.iter().enumerate() {
                 let old: &Dormer = old;
                 let was = parse_dormer(old);
                 if k == index || same_dormer(&was, &p) {
                     stood = true;
+                    with_building |=
+                        on_roof && same_heights(old, d) && s.took(item(k), after, item(index));
                     had.extend(of(s, &was));
                     had.extend(of(after, &was));
+                    if high {
+                        had.extend(too_high(s.above(k)));
+                        let on = on_after.get_or_init(|| above_on(after.p, &s.p.dormers));
+                        had.extend(too_high(on.get(k).copied().flatten()));
+                    }
                 }
             }
         }
         // A new one under the roof is refused where it is made
         // (`super::dormers::check_edit`); in a job written whole it is told.
-        let judged = |f: &Fault| stood || f.code != "dormer_below_roof";
+        let judged = |f: &Fault| {
+            (stood || f.code != "dormer_below_roof")
+                && !(with_building && ON_ITS_ROOF.contains(&f.code))
+        };
         let new = |f: &Fault| judged(f) && !excused(f, &had);
         if let Some(f) = found.into_iter().find(new) {
             return Some(BadValue {
-                item: ItemRef {
-                    kind: ItemKind::Dormer,
-                    index,
-                },
+                item: item(index),
                 code: f.code,
                 why: f.why,
             });
@@ -277,8 +357,7 @@ fn bad_box(states: &[State], after: &State, kind: ItemKind) -> Option<BadValue> 
             continue;
         };
         crate::work::tick(states.iter().map(|s| boxes(s.p, kind).len()).sum());
-        let had = (states.iter().flat_map(|s| boxes(s.p, kind)))
-            .any(|o| short_side(o).is_some_and(|was| (was - side).abs() <= SAME_SIZE));
+        let had = (states.iter().flat_map(|s| boxes(s.p, kind))).any(|o| same_outline(o, c));
         let was_worse = (states.iter())
             .filter_map(|s| boxes(s.p, kind).get(index))
             .any(|o| short_side(o).is_some_and(|was| was <= side));
@@ -297,59 +376,99 @@ fn bad_box(states: &[State], after: &State, kind: ItemKind) -> Option<BadValue> 
 
 /// A chimney whose top is under the ground, or stands more than
 /// [`MAX_CHIMNEY_ABOVE_ROOF`] above the roof. One under the roof, also with
-/// the 0 of a height not given, is stored and told by `crate::notices::object_notices`.
+/// the 0 of a height not given, is stored and told by
+/// `crate::notices::object_notices`; following its roof down the slope that 0
+/// becomes less, so one that lay under the roof is judged by how deep.
 fn bad_top(states: &[State], after: &State) -> Option<BadValue> {
+    let middle = |c: &Chimney| {
+        let n = c.corners.len().max(1) as f64;
+        Point2::new(
+            c.corners.iter().map(|p| p.x).sum::<f64>() / n,
+            c.corners.iter().map(|p| p.y).sum::<f64>() / n,
+        )
+    };
+    // Above the roof under its middle, which `transform::follow_roof` keeps.
+    let above_middle = |s: &State, c: &Chimney| {
+        Some(c.height - host_height_at(s.bare(), middle(c))?).filter(|v| v.is_finite())
+    };
+    let give = |s: &State, c: &Chimney| {
+        let slope = host_plane_at(s.bare(), middle(c)).map_or(0.0, |(_, g)| g[0].hypot(g[1]));
+        FAULT_ROUNDING + PLAN_ROUNDING * slope
+    };
     // The two ways are two faults, so one too high does not excuse one
     // in the ground.
-    let fault = |s: &State, c: &Chimney| {
-        if c.height < 0.0 {
-            return Some(Fault {
-                code: "in_ground",
-                by: -c.height,
-                why: format!(
-                    "its top at {} m is under the ground; height is the top above ground, m",
-                    c.height
-                ),
-            });
-        }
+    let too_high = |s: &State, c: &Chimney| {
         let above = above_plan(s.bare(), &c.corners, c.height)?;
         (above > MAX_CHIMNEY_ABOVE_ROOF).then(|| Fault {
             code: "too_high",
-            by: above - MAX_CHIMNEY_ABOVE_ROOF,
+            by: above_middle(s, c).unwrap_or(above),
+            give: give(s, c),
             why: format!(
                 "its top at {} m stands {above:.2} m above the roof under it (at most {MAX_CHIMNEY_ABOVE_ROOF} m); height is the top above ground, m",
                 c.height
             ),
         })
     };
+    let in_ground = |s: &State, c: &Chimney| {
+        let why = format!(
+            "its top at {} m is under the ground; height is the top above ground, m",
+            c.height
+        );
+        let fault = |code, by| Fault {
+            code,
+            by,
+            give: give(s, c),
+            why: why.clone(),
+        };
+        // Under the roof, and by its height where there is none.
+        [
+            Some(fault("in_ground", -c.height)).filter(|f| f.by > 0.0),
+            above_middle(s, c)
+                .filter(|a| *a < 0.0)
+                .map(|a| fault("under_roof", -a)),
+        ]
+    };
     for (index, c) in after.p.chimneys.iter().enumerate() {
         crate::work::tick(states.iter().map(|s| s.p.chimneys.len()).sum());
         if states.iter().any(|s| s.p.chimneys.contains(c)) {
             continue;
         }
-        let Some(f) = fault(after, c) else {
+        let high = too_high(after, c);
+        let ground = (c.height < 0.0).then(|| in_ground(after, c));
+        if high.is_none() && ground.is_none() {
             continue;
-        };
-        let size = |c: &Chimney| opening_box(&c.corners).map(|b| (b.width, b.depth));
-        let one = |a: &Chimney| match (size(a), size(c)) {
-            (Some(a), Some(b)) => (a.0 - b.0).abs() <= SAME_SIZE && (a.1 - b.1).abs() <= SAME_SIZE,
-            _ => false,
+        }
+        let item = |index| ItemRef {
+            kind: ItemKind::Chimney,
+            index,
         };
         let mut had = Vec::new();
+        let mut with_building = false;
         for s in states {
             for (k, old) in s.p.chimneys.iter().enumerate() {
-                if k == index || one(old) {
-                    had.extend(fault(s, old));
-                    had.extend(fault(after, old));
+                if k == index || same_outline(old, c) {
+                    with_building |= old.height == c.height && s.took(item(k), after, item(index));
+                    for at in [s, after] {
+                        had.extend(too_high(at, old));
+                        had.extend(in_ground(at, old).into_iter().flatten());
+                    }
                 }
             }
         }
-        if !excused(&f, &had) {
+        if with_building {
+            continue;
+        }
+        let new = |f: &Fault| !excused(f, &had);
+        // One that lies no deeper than it did, by its height or under its
+        // roof, is not put into the ground by this write.
+        let found = high.filter(new).or_else(|| {
+            let ground = ground?;
+            let kept = ground.iter().flatten().any(|f| !new(f));
+            ground.into_iter().flatten().next().filter(|_| !kept)
+        });
+        if let Some(f) = found {
             return Some(BadValue {
-                item: ItemRef {
-                    kind: ItemKind::Chimney,
-                    index,
-                },
+                item: item(index),
                 code: "chimney_height",
                 why: f.why,
             });

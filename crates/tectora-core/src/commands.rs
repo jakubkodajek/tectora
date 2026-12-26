@@ -244,13 +244,11 @@ pub fn check_dormer_edit(
     };
     let params = crate::edit::dormers::parse_dormer(d);
     // One it was already is judged by what the edit does to it (`INP-007`).
-    let was = before
-        .and_then(|b| b.dormers.get(index))
-        .map(crate::edit::dormers::parse_dormer);
+    let was = before.and_then(|b| b.dormers.get(index));
     // A whole-job calculation, bounded as in `dormer_host` (ARCH-106).
     calculating(|| {
         let geos = crate::edit::dormers::host_roof(project);
-        crate::edit::dormers::check_edit(&geos, was.as_ref(), &params)
+        crate::edit::dormers::check_edit((project, &geos), was, (d, &params))
     })?
     .map_err(|(code, detail)| CommandError { code, detail })?;
     // A dormer running into a tower's shaft is refused (Jakub, 2026-11-30,

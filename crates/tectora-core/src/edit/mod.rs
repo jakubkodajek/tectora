@@ -336,13 +336,28 @@ pub const MAX_WINDOW_SIDE: f64 = 100.0;
 /// Refuses a roof window that has no usable size: not finite, under 5 cm or
 /// over 100 m on a side (HUNTC-003: 179 m passed `check_values`).
 pub fn check_window_sizes(project: &Project) -> Result<(), String> {
+    check_new_window_sizes(None, project)
+}
+
+/// [`check_window_sizes`] of a write: a window that broke the bounds already
+/// may be moved, copied and brought nearer to them, not further away.
+fn check_new_window_sizes(before: Option<&Project>, after: &Project) -> Result<(), String> {
+    // How far a side lies outside the bounds.
+    let off = |v: f64| (MIN_WINDOW_SIDE - v).max(v - MAX_WINDOW_SIDE).max(0.0);
+    let kept = |now: f64, was: f64| now > 0.0 && off(now) <= off(was);
+    let known = |i: usize, w: &crate::model::RoofWindow| {
+        let list = before.map_or(&[][..], |b| &b.windows);
+        crate::work::tick(list.len());
+        (list.iter().enumerate()).any(|(k, o)| {
+            (o.width, o.height) == (w.width, w.height)
+                || (k == i && kept(w.width, o.width) && kept(w.height, o.height))
+        })
+    };
     let side = MIN_WINDOW_SIDE..=MAX_WINDOW_SIDE;
-    match project
-        .windows
-        .iter()
-        .position(|w| !(side.contains(&w.width) && side.contains(&w.height)))
+    match (after.windows.iter().enumerate())
+        .find(|(i, w)| !(side.contains(&w.width) && side.contains(&w.height)) && !known(*i, w))
     {
-        Some(i) => Err(format!(
+        Some((i, _)) => Err(format!(
             "roof window {i}: width and height must be between {MIN_WINDOW_SIDE} and {MAX_WINDOW_SIDE} m"
         )),
         None => Ok(()),
@@ -372,11 +387,7 @@ pub fn check_windows_write(before: Option<&Project>, after: &Project) -> Result<
         }
     }
     let was_bad = |check: &dyn Fn(&Project) -> bool| before.is_some_and(check);
-    if let Err(e) = check_window_sizes(after)
-        && !was_bad(&|b| check_window_sizes(b).is_err())
-    {
-        return Err(e);
-    }
+    check_new_window_sizes(before, after)?;
     if let Err(e) = check_windows(after)
         && !was_bad(&|b| check_windows(b).is_err())
     {

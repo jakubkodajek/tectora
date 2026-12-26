@@ -476,6 +476,10 @@ fn pitches_ok(p: &DormerParams) -> bool {
 /// m: a pointed dormer's eave (on the roof, rounded to mm) passes.
 const WALL_HEIGHT_EPS: f64 = 1e-3;
 
+/// How far the rounding of its corners to millimetres moves a dormer in
+/// plan, m: on a steep roof that is as many times more in height.
+pub(super) const PLAN_ROUNDING: f64 = 1e-3;
+
 /// How far past [`crate::model::MAX_DORMER_TURN_DEG`] a front's direction
 /// may read, degrees: its ends are rounded to millimetres.
 const TURN_EPS: f64 = 0.5;
@@ -491,6 +495,9 @@ const LEVEL_TAN: f64 = 1e-3;
 pub(crate) struct Fault {
     pub(crate) code: &'static str,
     pub(crate) by: f64,
+    /// By how much more it may read once its object was moved: corners and
+    /// heights are rounded to millimetres.
+    pub(crate) give: f64,
     pub(crate) why: String,
 }
 
@@ -501,7 +508,25 @@ pub(crate) struct Fault {
 pub(crate) fn faults(p: &DormerParams, host: Option<HostSlope>, turn: Option<f64>) -> Vec<Fault> {
     use crate::model::{MAX_DORMER_OVERHANG, MAX_DORMER_TURN_DEG, MIN_DORMER_WIDTH, MIN_PITCH_DEG};
     let mut out = Vec::new();
-    let mut add = |code, by: f64, why| out.push(Fault { code, by, why });
+    let give = match host {
+        Some(h) => FAULT_ROUNDING + PLAN_ROUNDING * h.tan.abs(),
+        None => FAULT_ROUNDING,
+    };
+    // The ends of a front, each moved by the rounding, turn it by this.
+    let turned = (2.0 * PLAN_ROUNDING / p.width.max(PLAN_ROUNDING)).to_degrees();
+    let mut add = |code, by: f64, why| {
+        let give = if code == "dormer_direction" {
+            turned
+        } else {
+            give
+        };
+        out.push(Fault {
+            code,
+            by,
+            give,
+            why,
+        });
+    };
     let ok = |v: f64| (MIN_PITCH_DEG..90.0).contains(&v);
     let used: &[(&str, f64)] = match p.kind {
         DormerKind::Shed => &[("front_pitch_deg", p.front_pitch_deg)],
@@ -544,8 +569,8 @@ pub(crate) fn faults(p: &DormerParams, host: Option<HostSlope>, turn: Option<f64
             ),
         );
     }
-    // A front of the least width may read half a millimetre less.
-    if p.width < MIN_DORMER_WIDTH - 1e-3 {
+    // A front of the least width that was turned reads up to 1.42 mm less.
+    if p.width < MIN_DORMER_WIDTH - 1.5 * PLAN_ROUNDING {
         add(
             "dormer_width",
             MIN_DORMER_WIDTH - p.width,
@@ -586,7 +611,8 @@ pub(crate) fn faults(p: &DormerParams, host: Option<HostSlope>, turn: Option<f64
     }
     if let Some(host) = host {
         let wall = section(p, host).wall_height;
-        if wall.is_finite() && wall < -WALL_HEIGHT_EPS {
+        let rounded = WALL_HEIGHT_EPS + PLAN_ROUNDING * host.tan.abs();
+        if wall.is_finite() && wall < -rounded {
             let lowest = round_to(p.eave_height - wall, 3);
             add(
                 "dormer_below_roof",
@@ -638,87 +664,108 @@ pub fn check_params(
 }
 
 /// The faults of `p` on the calculated roof `geos` without dormers, with
-/// `dormer_direction` and `dormer_too_high`. A dormer of no standard kind has a front of several
-/// walls: where it faces and how high it stands is not judged by one.
+/// `dormer_direction`; how high it stands is asked of the calculation
+/// ([`too_high`]). Where a dormer of no standard kind faces is not judged: its
+/// front has several walls.
 pub(crate) fn faults_on(geos: &[crate::result::RoofGeometry], p: &DormerParams) -> Vec<Fault> {
-    let mut out = faults(p, host_slope_in(geos, p), turn_in(geos, p));
-    if let Some((top, roof)) = top_in(geos, p) {
-        let above = top - roof;
-        if above > crate::model::MAX_DORMER_ABOVE_ROOF + WALL_HEIGHT_EPS {
-            out.push(Fault {
-                code: "dormer_too_high",
-                by: above - crate::model::MAX_DORMER_ABOVE_ROOF,
-                why: format!(
-                    "the dormer's top at {top:.3} m stands {above:.2} m above the highest point of its building's roof, {roof:.3} m (at most {} m): lower eave_height or its pitch",
-                    crate::model::MAX_DORMER_ABOVE_ROOF
-                ),
-            });
+    faults(p, host_slope_in(geos, p), turn_in(geos, p))
+}
+
+/// The fault `dormer_too_high` of a dormer that stands `above` its building's
+/// roof ([`above_building`]).
+pub(crate) fn too_high(above: Option<f64>) -> Option<Fault> {
+    use crate::model::MAX_DORMER_ABOVE_ROOF;
+    let above = above.filter(|a| *a > MAX_DORMER_ABOVE_ROOF + WALL_HEIGHT_EPS)?;
+    Some(Fault {
+        code: "dormer_too_high",
+        by: above - MAX_DORMER_ABOVE_ROOF,
+        give: FAULT_ROUNDING,
+        why: format!(
+            "the dormer's top stands {above:.2} m above the highest point of its building's roof (at most {MAX_DORMER_ABOVE_ROOF} m): lower eave_height or its pitch"
+        ),
+    })
+}
+
+/// How far the top of each dormer of `project` stands above the highest point
+/// of its building's roof, m: the height the calculation builds it to and
+/// warns of (`dormer_above_roof`, `MODEL-020`), each taken alone. `None` for
+/// one at most 5 cm above it and for one the calculation leaves out. It
+/// calculates the roof with the dormers.
+pub fn above_building(project: &crate::Project) -> Vec<Option<f64>> {
+    above_on(project, &project.dormers)
+}
+
+/// [`above_building`] of the one dormer `d` on the buildings of `walls`.
+fn above_one(walls: &crate::Project, d: &Dormer) -> Option<f64> {
+    above_on(walls, std::slice::from_ref(d)).pop().flatten()
+}
+
+/// [`above_building`] of `dormers` on the buildings of `walls`.
+pub(crate) fn above_on(walls: &crate::Project, dormers: &[Dormer]) -> Vec<Option<f64>> {
+    if dormers.is_empty() || walls.flat_roof {
+        return vec![None; dormers.len()];
+    }
+    let mut p = crate::calc::without_objects(walls);
+    p.towers.clear();
+    p.dormers = dormers.to_vec();
+    let geos = crate::model::guarded(|| crate::calc::generate_project(&p)).unwrap_or_default();
+    above_in(&geos, dormers.len())
+}
+
+/// [`above_building`] read from the calculated roof `geos` of a job with
+/// `count` dormers.
+pub fn above_in(geos: &[crate::result::RoofGeometry], count: usize) -> Vec<Option<f64>> {
+    let mut out = vec![None; count];
+    for w in geos.iter().flat_map(|g| &g.warnings) {
+        if w.kind == crate::check::WarningKind::DormerAboveRoof
+            && let Some(at) = w.dormer.and_then(|d| out.get_mut(d))
+        {
+            *at = Some(w.value);
         }
     }
     out
 }
 
-/// How far the top of dormer `p` stands above the highest point of its
-/// building's roof in `geos` (without dormers), m, below 0 under it: what the
-/// warning `dormer_above_roof` measures on the calculated dormer. `None` where
-/// that is not known (off the roof, no standard kind).
-pub fn above_building(geos: &[crate::result::RoofGeometry], p: &DormerParams) -> Option<f64> {
-    top_in(geos, p).map(|(top, roof)| top - roof)
-}
-
-/// The height of the top of dormer `p` and of the highest point of the
-/// building it stands on, m above ground. The top is its ridge, or where its
-/// sloped front plane runs into the roof plane it stands on, produced beyond
-/// the ridge as the calculation builds it (`MODEL-020`); where the two never
-/// meet, the top of its front wall. `None` off the roof and for a dormer of no
-/// standard kind.
-fn top_in(geos: &[crate::result::RoofGeometry], p: &DormerParams) -> Option<(f64, f64)> {
-    if p.kind == DormerKind::General {
-        return None;
-    }
-    let host = host_slope_in(geos, p)?;
-    let s = section(p, host);
-    let behind = s.top_height.map(|t| host.height + t);
-    let top = (s.ridge_height.filter(|_| trapezoid_top(p, host).is_none()))
-        .or(behind)
-        .unwrap_or(host.height + s.wall_height);
-    let (sin, cos) = p.angle.sin_cos();
-    let half = p.width / 2.0;
-    // The point `host_slope_in` reads the roof at.
-    let inside = Point2::new(
-        p.start.x + cos * half - sin * 0.01,
-        p.start.y + sin * half + cos * 0.01,
-    );
-    let roof = super::probe::building_top_at(geos, inside)?;
-    (top.is_finite() && roof.is_finite()).then_some((top, roof))
-}
-
 /// [`check_params`] of an edit that made dormer `was` (`None`: a new one)
-/// into `p` on the roof `geos` ([`host_roof`]), with the direction of its
-/// front (`dormer_direction`). A rule the dormer broke already refuses only
-/// an edit that breaks it further, so one a wall edit left under the roof
-/// keeps its material, its kind and its width editable (`INP-007`).
+/// into `d`, of the parameters `p`, on the buildings of `walls`, whose roof
+/// without dormers is `geos` ([`host_roof`]); with the direction of its front
+/// (`dormer_direction`) and its height (`dormer_too_high`). A rule the dormer
+/// broke already refuses only an edit that breaks it further, so one a wall
+/// edit left under the roof keeps its material, its kind and its width
+/// editable (`INP-007`). It calculates the roof with the dormer and gives how
+/// far its top stands above the building ([`above_building`]).
 pub fn check_edit(
-    geos: &[crate::result::RoofGeometry],
-    was: Option<&DormerParams>,
-    p: &DormerParams,
-) -> Result<(), (&'static str, String)> {
-    let had = was.map(|w| faults_on(geos, w)).unwrap_or_default();
-    match (faults_on(geos, p).into_iter()).find(|f| !excused(f, &had)) {
+    (walls, geos): (&crate::Project, &[crate::result::RoofGeometry]),
+    was: Option<&Dormer>,
+    (d, p): (&Dormer, &DormerParams),
+) -> Result<Option<f64>, (&'static str, String)> {
+    let mut found = faults_on(geos, p);
+    let above = above_one(walls, d);
+    found.extend(too_high(above));
+    if found.is_empty() {
+        return Ok(above);
+    }
+    let mut had = Vec::new();
+    if let Some(w) = was {
+        had = faults_on(geos, &parse_dormer(w));
+        if found.iter().any(|f| f.code == "dormer_too_high") {
+            had.extend(too_high(above_one(walls, w)));
+        }
+    }
+    match found.into_iter().find(|f| !excused(f, &had)) {
         Some(f) => Err((f.code, f.why)),
-        None => Ok(()),
+        None => Ok(above),
     }
 }
 
-/// By how much more a fault may read after its dormer or chimney was moved
-/// with its building: corners are rounded to millimetres (m, or degrees for
-/// a direction).
-const FAULT_ROUNDING: f64 = 2e-3;
+/// By how much more a fault may read after its dormer or chimney was moved: a
+/// height rounded to millimetres before and after, m ([`Fault::give`]).
+pub(super) const FAULT_ROUNDING: f64 = 2e-3;
 
 /// Whether one of `had` is the fault `f` and no better.
 pub(crate) fn excused(f: &Fault, had: &[Fault]) -> bool {
     had.iter()
-        .any(|h| h.code == f.code && f.by <= h.by + FAULT_ROUNDING)
+        .any(|h| h.code == f.code && f.by <= h.by + f.give)
 }
 
 /// How far the front of `p` is turned off the fall line of the roof under
