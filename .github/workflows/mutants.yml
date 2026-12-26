@@ -1,7 +1,7 @@
 name: Mutation tests
 
 # Measures how strong the oracles are: cargo-mutants changes the code above
-# the DACAD port (the checks, the calculation pipeline, the quantities) and
+# the roof core (the checks, the calculation pipeline, the quantities) and
 # reports every change no test notices. A surviving mutant is a rule of
 # docs/spec that is `enforced` on paper only. Reports, never fails the run.
 on:
@@ -24,7 +24,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Install cargo-mutants
         run: cargo install cargo-mutants --locked
-      - name: Mutate the code above the port
+      - name: Mutate the code above the roof core
         run: |
           cargo mutants -p tectora-core \
             --file 'crates/tectora-core/src/check/**' \
