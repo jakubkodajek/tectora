@@ -433,7 +433,12 @@ roof.
 AI clients may read what lies in the jobs folder and the drawings inbox, so
 the inbox cannot be the root of a drive, and neither folder can lie in the
 library's `.files`, `.trash` or `.activity` (`folder_not_allowed`, before the
-user is asked). A language that no build knows, written into the settings
+user is asked). The two folders are judged together, as they would be after
+the change, whichever of them it names. An inbox in the settings file that no
+change could set (written by hand, or before the rule) is not used: the
+default one is, the value stays in the file, `get_settings` names it
+(`effective.drawings_dir_refused`) and the app says so at its start
+(`inbox_not_allowed`). A language that no build knows, written into the settings
 file by hand, is dropped alone: the other settings stay and can be changed. A
 folder there that is not absolute stays an error of the whole file
 (`settings_unreadable`): each process would resolve it against its own working
@@ -445,6 +450,9 @@ value from before the first.
 - Kind: decision
 - Source: Fable decision 2026-12-26 (JOB-11, JOB-15)
 - Oracle: `crates/tectora-core/src/settings.rs::a_whole_drive_and_the_librarys_own_folders_are_refused`
+- Oracle: `crates/tectora-core/src/settings.rs::the_two_folders_are_judged_together_whichever_comes_first`
+- Oracle: `crates/tectora-core/src/settings.rs::a_stored_inbox_no_change_could_set_is_told_and_not_used`
+- Oracle: `crates/tectora-core/src/jobcommands.rs::an_inbox_that_is_not_used_is_told_at_the_start`
 - Oracle: `crates/tectora-core/src/settings.rs::a_bad_language_in_the_file_does_not_block_the_other_settings`
 - Oracle: `crates/tectora-core/src/settings.rs::rejecting_two_ai_changes_in_either_order_puts_the_first_value_back`
 
@@ -473,16 +481,23 @@ MCP. Exceptions are listed, with their reason, in `docs/ui-mcp-parity.json`.
 
 ### PAR-003 The browser preview answers every Tauri command
 
+With the same functions of the core: what a command does beyond one call lives
+in `tectora_core::jobcommands`, never in the app and the bridge apart. The
+preview only stands in for the operating system, the AI apps' own files and
+the network.
+
 - Status: enforced
 - Kind: invariant
 - Source: `AGENTS.md` (browser preview)
 - Oracle: `crates/tectora-core/tests/app_commands.rs::the_bridge_answers_every_tauri_command_with_the_same_arguments`
+- Oracle: `crates/tectora-core/tests/app_commands.rs::the_bridge_answers_with_the_core_functions_the_app_calls`
+- Oracle: `crates/tectora-core/src/jobcommands.rs::a_new_job_is_checked_as_a_stored_one`
 - Oracle: `crates/tectora-core/tests/app_commands.rs::the_ui_calls_only_commands_the_app_has`
 
 ### PAR-004 A write over MCP says what `calc` would say about the roof
 
-The answer of every write that changes the design (and of a revert and an
-import) carries the warnings of its buildings, those that belong to no
+The answer of every tool that puts a design into the library (a write, a
+revert, an import, a copy, a job back from the trash) carries the warnings of its buildings, those that belong to no
 building, and `input_notices`, as `calc` gives them. An AI client that trusts
 the answer hears of an overhang of 20 m at once.
 
@@ -490,6 +505,7 @@ the answer hears of an overhang of 20 m at once.
 - Kind: invariant
 - Source: Fable decision 2026-12-26 (JOB-03, WALL-09)
 - Oracle: `crates/tectora-mcp/src/tests/job_answers.rs::a_write_answers_with_the_notices_and_warnings_of_calc`
+- Oracle: `crates/tectora-mcp/src/tests/write_answers.rs::every_tool_that_writes_a_design_answers_with_what_calc_says`
 
 ### PAR-005 The reading tools refuse what cannot be on a drawing
 
@@ -498,13 +514,17 @@ degrees, an area or a length above zero, an overhang not below zero; a height
 may be below the plan's zero) and refuses it with `out_of_range`; a value out
 of it in a job file is kept and not compared (`INP-003`). `measure_drawing`
 refuses a dimension that is not above zero and two ends on one point,
-`trace_outline` an outline that crosses itself (`walls_cross`).
+`trace_outline` an outline no building can have: one that crosses itself
+(`walls_cross`), runs back over itself (`walls_overlap`) or has a place under
+5 cm wide, as with all corners on one line (`outline_too_thin`), also where
+`offset_m` makes it so; without a scale it is judged as a plan 1:100.
 
 - Status: enforced
 - Kind: decision
 - Source: Fable decision 2026-12-26 (JOB-10, JOB-14)
 - Oracle: `crates/tectora-core/tests/job_figures.rs::a_reading_no_drawing_can_have_is_refused`
 - Oracle: `crates/tectora-mcp/src/tests/drawings.rs::nonsense_measures_and_outlines_are_refused`
+- Oracle: `crates/tectora-mcp/src/tests/drawings.rs::an_outline_no_building_can_have_is_refused`
 
 ## PROD: product rules
 

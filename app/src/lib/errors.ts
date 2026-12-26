@@ -141,6 +141,7 @@ const KNOWN = new Set([
   "no_building",
   "figures_too_large",
   "settings_unreadable",
+  "inbox_not_allowed",
   "result_dropped",
   "labels_cut",
   "tower_over_object",
