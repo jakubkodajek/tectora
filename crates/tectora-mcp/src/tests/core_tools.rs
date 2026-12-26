@@ -2494,6 +2494,7 @@ fn building(
 ) -> RoofPart {
     RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: name.into(),
         edges: pts
             .iter()
@@ -2553,7 +2554,7 @@ fn calc_figures_equal_the_cores() {
     let mut s = s;
     let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
     let p = s.store.load(&id).unwrap();
-    let geos = tectora_core::openings::generate_project(&p);
+    let geos = tectora_core::calc::generate_project(&p);
     let core = tectora_core::quantities::roof_totals_of(&geos, &p);
     let r2 = |v: f64| (v * 100.0).round() / 100.0 + 0.0;
     let total = &r["total"];
