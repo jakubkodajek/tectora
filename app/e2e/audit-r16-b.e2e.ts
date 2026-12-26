@@ -21,7 +21,7 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 import { bar, clickPlan, openEditor, selectWall, setField, tool } from "./editor";
 import { LIBRARY_DIR } from "./env";
-import { bridge, createExample, expect, loadProject, noToast, test, waitForProject } from "./fixtures";
+import { bridge, createExample, expect, loadProject, noToast, test, waitForProject, writeOldJob } from "./fixtures";
 import { cs } from "./i18n";
 
 // TECTORA_SHOTS=<folder>/ saves a screenshot after each test (fix evidence).
@@ -170,7 +170,7 @@ test.describe("round 16, part B", () => {
     app.errors.length = 0;
   });
 
-  test("a window below a building is said while another building has no roof, and counted off the roof (HUNT-1502, UX-1503)", async ({ app, page }) => {
+  test("a stored window below a building is said while another building has no roof, and counted off the roof (HUNT-1502, UX-1503)", async ({ app, page }) => {
     const id = await createExample("gable", "R16 dvě budovy");
     const p = await loadProject(id);
     const b = structuredClone(p.parts[0]);
@@ -181,13 +181,12 @@ test.describe("round 16, part B", () => {
       e.pitch_deg = 90;
     });
     p.parts.push(b);
-    await bridge("save_project", { id, project: p });
+    // Since INP-006 no edit places it (the other building no longer switches
+    // the rule off): a job saved before that rule still holds it.
+    p.windows = [{ x: 6, y: -5, width: 0.78, height: 1.18 }];
+    writeOldJob(id, p);
     await app.open({ locale: "en" });
     await app.openJob("R16 dvě budovy");
-    await page.getByRole("toolbar").first().getByRole("button", { name: "Roof window", exact: true }).click();
-    await clickPlan(page, 6, -5);
-    await waitForProject(id, (p) => p.windows?.length === 1);
-    await expect(app.toasts().filter({ hasText: "Roof window 1" })).toHaveCount(1);
     await expect(page.getByTestId("results-warned")).toHaveCount(1);
     await page.locator("aside .tabs").getByRole("tab", { name: /^Results/ }).click();
     const objects = page.getByTestId("res-objects");
