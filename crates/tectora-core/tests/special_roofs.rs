@@ -244,34 +244,19 @@ fn objects_beside_a_flat_roof_and_its_dormers_do_not_count_as_on_it() {
     assert_eq!(warned(&p).iter().find_map(chimney), Some(Some(1)));
 }
 
-/// OBJ-13: refused where the write adds it, not where the job becomes flat,
-/// is edited, or has its building copied.
+/// OBJ-13: a dormer in a job with a flat roof is stored by a write of the whole
+/// job (`object_values.rs::a_dormer_looks_down_the_slope`) and is never counted
+/// as on the roof; the tool that adds one refuses (MCP `special_roofs.rs`).
 #[test]
-fn no_write_puts_a_dormer_on_a_flat_roof() {
+fn a_dormer_stored_on_a_flat_roof_is_left_out() {
     let was = flat(house());
     let mut with = was.clone();
     dormer(&mut with, 4.0);
-    assert!(refused(&was, &with).starts_with("flat_roof_dormer: dormer 0: "));
-    let pitched = Project {
-        flat_roof: false,
-        ..with.clone()
-    };
-    assert_eq!(check_written(Some(&pitched), &with), Ok(()));
-    let mut moved = with.clone();
-    moved.dormers.clear();
-    dormer(&mut moved, 5.0);
-    assert_eq!(check_written(Some(&with), &moved), Ok(()));
-    let mut two = with.clone();
-    dormer(&mut two, 1.0);
-    assert!(refused(&with, &two).starts_with("flat_roof_dormer: dormer 1: "));
-    two.parts.push(building(30.0, 0.0, 10.0, 8.0, 3.0, 0.5));
-    assert_eq!(check_written(Some(&with), &two), Ok(()));
-    // Undo of its deletion.
-    let own = RestoredObjects {
-        dormers: with.dormers.clone(),
-        ..Default::default()
-    };
-    commands::check_write_restoring(Some(&was), &with, &own).unwrap();
+    assert_eq!(check_written(Some(&was), &with), Ok(()));
+    let geos = tectora_core::calc::generate_project(&with);
+    let n = object_counts(&with, &geos).dormers;
+    assert_eq!((n.on_roof, n.left_out), (0, vec![0]));
+    near(roof_totals(&with).roof_area, 99.0);
 }
 
 // Towers.
@@ -318,17 +303,22 @@ fn no_write_makes_a_tower_far_wider_than_its_shaft() {
     commands::check_write_restoring(Some(&was), &stored, &own).unwrap();
 }
 
-/// SPEC-16.
+/// SPEC-16: said by the tool that makes a tower; the dialog moves tiers in any
+/// order (`app/e2e/towers.e2e.ts`).
 #[test]
-fn no_write_sets_a_tier_on_a_point() {
-    let was = house();
-    let mut p = was.clone();
-    let on_point = vec![tier(2.0, 0.0), tier(2.0, 3.0), tier(1.0, 0.0)];
-    p.towers.push(tower(5.0, 4.0, 7.0, on_point));
-    let e = refused(&was, &p);
-    assert!(e.starts_with("tower_tier_on_point: tower 0: "), "{e}");
-    let e = set_tower(&mut was.clone(), None, p.towers.remove(0)).unwrap_err();
+fn a_tier_on_a_point_is_named_for_the_tool() {
+    use tectora_core::edit::special::tier_on_point;
+    let on_point = tower(
+        5.0,
+        4.0,
+        7.0,
+        vec![tier(2.0, 0.0), tier(2.0, 3.0), tier(1.0, 0.0)],
+    );
+    let e = tier_on_point(None, &on_point).unwrap();
     assert!(e.ends_with("(tower_tier_on_point)"), "{e}");
+    assert_eq!(tier_on_point(Some(&on_point), &on_point), None);
+    let sound = tower(5.0, 4.0, 7.0, vec![tier(2.0, 1.0), tier(1.0, 0.0)]);
+    assert_eq!(tier_on_point(None, &sound), None);
 }
 
 /// No preset comes near the two rules, at any width a tower may have.

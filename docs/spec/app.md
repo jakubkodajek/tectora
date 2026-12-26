@@ -280,14 +280,13 @@ dormer's plane over 75 degrees (a round one's cheeks aside). The figures do
 not change.
 
 Flat roofs, towers and hand-drawn items: a write is refused, with its code and
-the item it is on, when it introduces one of these (`edit::special`, judged by
-`edit::check_written`):
+the item it is on, when it introduces one of these (`edit::special`):
 
 | Code | Refused |
 |---|---|
-| `tower_tier_size` | a tier that reaches more than 20 m out from the shaft, its curve included |
-| `tower_tier_on_point` | a tier on one that ends in a point (top width 0) |
-| `flat_roof_dormer` | a dormer added to a job with a flat roof, which has none. A job made flat with its dormers keeps them, left out of the figures, and a dormer the job had comes back by Undo or a revert |
+| `tower_tier_size` | a tier that reaches more than 20 m out from the shaft, its curve included. On every write (`edit::check_written`) |
+| `tower_tier_on_point` | a tier on one that ends in a point (top width 0), by the AI tool `set_tower` only: the tower dialog keeps tiers in any order while they are edited |
+| `flat_roof_dormer` | a dormer added to a job with a flat roof, which has none, by the AI tool `add_dormer` only. A job written whole keeps such a dormer, left out of the figures and the counts |
 | `below_ground` | a building height that would put a dormer, chimney, tower or hand-drawn line of the building below the ground (`edit::height`). Nothing is clamped. The end of a line at height 0 lies on no roof (`GEO-012`) and stays there |
 
 A hip helper with a hip of 0 or less gives no pitch.
@@ -334,7 +333,7 @@ roof.
 - Oracle: `crates/tectora-core/tests/special_roofs.rs`
 - Oracle: `crates/tectora-core/src/store/tests/revert_special.rs::a_revert_sets_no_wide_roof_on_a_narrow_tower`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::what_no_flat_roof_or_tower_has_is_refused_and_saves_nothing`
-- Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::a_change_merged_onto_a_roof_made_flat_is_judged_again`
+- Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::a_tower_merged_onto_another_writers_is_judged_again`
 
 ## DATA: job files and the library
 

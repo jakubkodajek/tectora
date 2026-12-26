@@ -132,25 +132,26 @@ fn a_building_is_not_lowered_past_what_stands_on_it() {
     );
 }
 
-/// The other writer makes the roof flat while a dormer is being added: the
-/// dormer is judged on the job as it is by then.
+/// One writer widens the tower's roof with its shaft, the other narrows the
+/// shaft: the job merged of both is judged again (SPEC-04).
 #[test]
-fn a_change_merged_onto_a_roof_made_flat_is_judged_again() {
+fn a_tower_merged_onto_another_writers_is_judged_again() {
     let mut s = server();
     let id = house(&mut s);
+    let wide = json!({ "center": [100, 100], "width": 60, "base_height": 7, "tiers": [{ "rise": 2, "top_width": 0 }] });
+    ok(&mut s, &id, "set_tower", wide);
     let base = s.store.load(&id).unwrap();
-    ok(&mut s, &id, "add_dormer", dormer());
-    let mine = s.store.load(&id).unwrap();
-    let mut flat = base.clone();
-    flat.flat_roof = true;
+    let (mut theirs, mut mine) = (base.clone(), base.clone());
+    theirs.towers[0].width = 2.0;
+    mine.towers[0].tiers[0].top_width = 60.0;
     s.store
-        .save_as(Some(id.clone()), &flat, "app", "Flat roof")
+        .save_as(Some(id.clone()), &theirs, "app", "Narrow shaft")
         .unwrap();
     let e = s
-        .commit(Some(&id), Some(&base), &mine, "Dormer")
+        .commit(Some(&id), Some(&base), &mine, "Wide roof")
         .unwrap_err();
-    assert!(e.contains("flat_roof_dormer: dormer 0"), "{e}");
-    assert_eq!(s.store.load(&id).unwrap(), flat);
+    assert!(e.contains("tower_tier_size: tower 0"), "{e}");
+    assert_eq!(s.store.load(&id).unwrap(), theirs);
 }
 
 #[test]

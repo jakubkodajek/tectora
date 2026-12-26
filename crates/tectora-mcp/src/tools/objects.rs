@@ -1134,6 +1134,10 @@ impl Server {
                 .collect::<Result<_, String>>()?;
         }
         let i = set_tower(&mut p, index, t)?;
+        let had = index.and_then(|i| before.towers.get(i));
+        if let Some(e) = tectora_core::edit::special::tier_on_point(had, &p.towers[i]) {
+            return Err(e);
+        }
         let r = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
         let calc = p.towers[i].calculate();
         Ok(json!({

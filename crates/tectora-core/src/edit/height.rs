@@ -141,8 +141,15 @@ fn move_objects(project: &mut Project, part: usize, d: f64) -> Result<bool, Stri
     for (k, t) in project.towers.iter_mut().enumerate() {
         if on(t.center) {
             let had: Vec<&str> = t.problems().into_iter().map(|p| p.0).collect();
-            t.base_height = round_to(t.base_height + d, 3);
-            if let Some((code, msg)) = t.problems().into_iter().find(|p| !had.contains(&p.0)) {
+            let base = round_to(t.base_height + d, 3);
+            // With the base on the ground first: an eave under it says more
+            // than the base does.
+            t.base_height = base.max(0.0);
+            let new =
+                |t: &crate::tower::Tower| (t.problems().into_iter()).find(|p| !had.contains(&p.0));
+            let eave = new(t);
+            t.base_height = base;
+            if let Some((code, msg)) = eave.or_else(|| new(t)) {
                 return Err(format!(
                     "the building's height would leave tower index {k} wrong: {msg} ({code})"
                 ));

@@ -1,14 +1,16 @@
 //! The edit rule of `INP-007` for flat roofs and towers: no write introduces
-//! a tower whose roof no tower has, or a dormer on a flat roof. One check for
-//! every write path, beside `wallrules` and `overlap`, asked by
-//! `edit::check_written`; `edit::towers::set_tower` asks [`tower_faults`] for
-//! the tower dialog and the tool.
+//! a tower whose roof reaches far beyond its shaft. One check for every write
+//! path, beside `wallrules` and `buildable`, asked by `edit::check_written`;
+//! `edit::towers::set_tower` asks [`tower_faults`] for the tower dialog and
+//! the tool. A dormer on a flat roof and a tier on a point are refused by the
+//! AI tools that make them ([`dormer_on_flat_roof`], [`tier_on_point`]); a job
+//! written with one is stored, and the dormer counts as left out.
 //!
 //! Only what the write introduces is refused: a tower that stands as it
 //! stood is not looked at, one the write changes may be as odd as a tower the
 //! job had. Pure: no roof is calculated.
 
-use crate::model::{Dormer, ProblemItem, Project};
+use crate::model::{ProblemItem, Project};
 use crate::tower::{MAX_REACH, Tower};
 
 /// By how much rounding to millimetres may change a tower's reach, m.
@@ -88,10 +90,6 @@ fn broken(tower: &Tower) -> Vec<(&'static str, f64)> {
     if reach > MAX_REACH + 1e-9 {
         out.push(("tower_tier_size", reach));
     }
-    let points = tower.tiers_on_a_point();
-    if points > 0 {
-        out.push(("tower_tier_on_point", points as f64));
-    }
     out
 }
 
@@ -117,8 +115,8 @@ pub fn tower_faults(had: &[&Tower], tower: &Tower) -> Option<(&'static str, &'st
 
 /// The first rule of this module `after` breaks and none of `states` did:
 /// the job before the write and, for a revert, the version it goes back to.
-/// `restored` holds the towers and dormers Undo or Redo put back: they are
-/// the job's own too.
+/// `restored` holds the towers Undo or Redo put back: they are the job's own
+/// too.
 pub fn first_new(
     states: &[&Project],
     restored: Option<&Project>,
@@ -126,40 +124,20 @@ pub fn first_new(
 ) -> Option<SpecialRefusal> {
     let own = || states.iter().copied().chain(restored);
     let towers: Vec<&Tower> = own().flat_map(|s| &s.towers).collect();
-    let tower = after.towers.iter().enumerate().find_map(|(index, t)| {
+    after.towers.iter().enumerate().find_map(|(index, t)| {
         tower_faults(&towers, t).map(|(code, _)| SpecialRefusal {
             owner: ProblemItem::Tower,
             index,
             code,
         })
-    });
-    tower.or_else(|| dormer_on_flat(states, restored, after))
+    })
 }
 
-/// The first dormer of `after` that a write puts on a roof that was flat and
-/// is. A dormer the job had may be moved and edited there, a job with dormers
-/// may be made flat, and a building may be copied with its own.
-fn dormer_on_flat(
-    states: &[&Project],
-    restored: Option<&Project>,
-    after: &Project,
-) -> Option<SpecialRefusal> {
-    if !after.flat_roof || states.is_empty() || !states.iter().all(|s| s.flat_roof) {
-        return None;
-    }
-    let most = |n: fn(&Project) -> usize| states.iter().map(|s| n(s)).max().unwrap_or(0);
-    if after.dormers.len() <= most(|s| s.dormers.len())
-        || after.parts.len() > most(|s| s.parts.len())
-    {
-        return None;
-    }
-    let had: Vec<&Dormer> = (states.iter().copied().chain(restored))
-        .flat_map(|s| &s.dormers)
-        .collect();
-    let index = after.dormers.iter().position(|d| !had.contains(&d))?;
-    Some(SpecialRefusal {
-        owner: ProblemItem::Dormer,
-        index,
-        code: "flat_roof_dormer",
-    })
+/// The refusal of a tower the AI tool makes with more tiers on a point than
+/// it `had`, for `set_tower` over MCP alone: the tower dialog keeps tiers put
+/// in any order while they are edited (`app/e2e/towers.e2e.ts`).
+pub fn tier_on_point(had: Option<&Tower>, tower: &Tower) -> Option<String> {
+    let code = "tower_tier_on_point";
+    (tower.tiers_on_a_point() > had.map_or(0, Tower::tiers_on_a_point))
+        .then(|| format!("{} ({code})", text_of(code)))
 }
