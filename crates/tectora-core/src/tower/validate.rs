@@ -140,6 +140,34 @@ impl Tower {
         out
     }
 
+    /// How far the widest place of the tiers reaches out from the shaft, m
+    /// (the overhang aside, which has its own bound); 0 for a tower whose
+    /// tiers have no profile. A write may not introduce more than
+    /// [`MAX_REACH`] (`INP-007`, `edit::special`).
+    pub fn reach(&self) -> f64 {
+        if !(self.width > 0.0) {
+            return 0.0;
+        }
+        let half = self.width / 2.0;
+        let widest = (self
+            .bare_profiles(DRAW_ARC_SUBSTEPS)
+            .iter()
+            .flatten()
+            .flatten())
+        .map(|p| p.0)
+        .fold(half, f64::max);
+        // The plan grows about the axis: the longer side by more.
+        (widest / half - 1.0) * self.width.max(self.depth_or_width()) / 2.0
+    }
+
+    /// How many tiers stand on the point of the one under them (`INP-007`,
+    /// `edit::special`).
+    pub fn tiers_on_a_point(&self) -> usize {
+        (self.tiers.windows(2))
+            .filter(|t| t[0].top_width <= EPS)
+            .count()
+    }
+
     /// The slope (tangent of the pitch) of the first tier at the shaft on
     /// the sides at half the width; `None` when it does not slope down
     /// outward from the shaft.

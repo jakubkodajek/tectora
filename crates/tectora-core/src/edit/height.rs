@@ -99,34 +99,49 @@ fn walls(project: &Project, part: usize) -> Result<&RoofPart, String> {
 
 /// Moves the dormers, chimneys, towers and hand-drawn lines on part `part`
 /// (centre inside its outline) up by `d`. Returns whether any moved;
-/// refused when a tower that moved has a problem it did not have (its
-/// overhang's eave under the ground), with the tower's index and code, so
-/// the app's command and MCP answer alike (audit r3 ARCH-002).
+/// refused when a tower that moved has a problem it did not have (its base
+/// or its overhang's eave under the ground), with the tower's index and
+/// code, so the app's command and MCP answer alike (audit r3 ARCH-002), and
+/// when a dormer's eave, a chimney's top or a line would go under the
+/// ground: moved back up it would else stand elsewhere (`INP-007`). A line
+/// drawn in plan alone (both ends at 0 m) has no height and stays there.
 fn move_objects(project: &mut Project, part: usize, d: f64) -> Result<bool, String> {
     if d == 0.0 {
         return Ok(false);
     }
     let outline = project.parts[part].clone();
     let on = |q: Point2| inside_outline(&outline, q);
+    // Only what the move puts there: a stored one may be raised.
+    let above = |what: &str, k: usize, z: f64| {
+        if d < 0.0 && z < 0.0 {
+            return Err(format!(
+                "below_ground: the building's height would put {what} index {k} at {z:.3} m, below the ground; move or delete it first"
+            ));
+        }
+        Ok(())
+    };
     let mut changed = false;
-    for dm in &mut project.dormers {
+    for (k, dm) in project.dormers.iter_mut().enumerate() {
         if on(centre(dm.edges.iter().map(|e| e.start).chain([dm.end]))) {
             dm.edges.iter_mut().for_each(|e| shift(e, d));
+            let eaves = dm.edges.iter().map(|e| e.eave_height);
+            above("dormer", k, eaves.fold(f64::INFINITY, f64::min))?;
             changed = true;
         }
     }
-    for c in &mut project.chimneys {
+    for (k, c) in project.chimneys.iter_mut().enumerate() {
         if on(centre(c.corners.iter().copied())) {
             c.height = round_to(c.height + d, 3);
+            above("chimney", k, c.height)?;
             changed = true;
         }
     }
     // A tower's base rises with the building as a chimney's top does
-    // (audit r2 ARCH-001); never below the ground.
+    // (audit r2 ARCH-001).
     for (k, t) in project.towers.iter_mut().enumerate() {
         if on(t.center) {
             let had: Vec<&str> = t.problems().into_iter().map(|p| p.0).collect();
-            t.base_height = round_to((t.base_height + d).max(0.0), 3);
+            t.base_height = round_to(t.base_height + d, 3);
             if let Some((code, msg)) = t.problems().into_iter().find(|p| !had.contains(&p.0)) {
                 return Err(format!(
                     "the building's height would leave tower index {k} wrong: {msg} ({code})"
@@ -135,14 +150,14 @@ fn move_objects(project: &mut Project, part: usize, d: f64) -> Result<bool, Stri
             changed = true;
         }
     }
-    for l in &mut project.manual_lines {
-        if on(Point2::new(
-            (l.a[0] + l.b[0]) / 2.0,
-            (l.a[1] + l.b[1]) / 2.0,
-        )) {
+    for (k, l) in project.manual_lines.iter_mut().enumerate() {
+        let in_plan = l.a[2] == 0.0 && l.b[2] == 0.0;
+        let mid = Point2::new((l.a[0] + l.b[0]) / 2.0, (l.a[1] + l.b[1]) / 2.0);
+        if !in_plan && on(mid) {
             for q in [&mut l.a, &mut l.b] {
                 q[2] = round_to(q[2] + d, 3);
             }
+            above("line", k, l.a[2].min(l.b[2]))?;
             changed = true;
         }
     }
