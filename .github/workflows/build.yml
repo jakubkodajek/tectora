@@ -98,6 +98,9 @@ jobs:
       # binaries side by side instead of one after another; it does not run
       # doc tests, so the second line does.
       - name: Test the Rust workspace
+        # bash (-e) on every runner: Windows' default PowerShell would carry
+        # on after a failing first line and report only the last one.
+        shell: bash
         run: |
           cargo nextest run --workspace --profile ci
           cargo test --workspace --doc
@@ -141,6 +144,9 @@ jobs:
       # binaries side by side instead of one after another; it does not run
       # doc tests, so the second line does.
       - name: Test the Rust workspace
+        # bash (-e) on every runner: Windows' default PowerShell would carry
+        # on after a failing first line and report only the last one.
+        shell: bash
         run: |
           cargo nextest run --workspace --profile ci
           cargo test --workspace --doc
@@ -186,6 +192,9 @@ jobs:
       # binaries side by side instead of one after another; it does not run
       # doc tests, so the second line does.
       - name: Test the Rust workspace
+        # bash (-e) on every runner: Windows' default PowerShell would carry
+        # on after a failing first line and report only the last one.
+        shell: bash
         run: |
           cargo nextest run --workspace --profile ci
           cargo test --workspace --doc
