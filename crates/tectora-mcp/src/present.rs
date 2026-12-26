@@ -847,6 +847,16 @@ fn job_state_into(out: &mut Value, before: &Project, after: &Project) -> Option<
 }
 
 impl Server {
+    /// [`roof_notes_into`] of job `id` as a tool put it into the library (a
+    /// copy, a restore, an import): what calc would say about the roof that
+    /// came with it.
+    pub(crate) fn stored_notes_into(&self, out: &mut Value, id: &str) {
+        let job = self.store.load(id).ok();
+        if let Some(p) = job.filter(|p| p.check_limits().is_ok()) {
+            roof_notes_into(out, self.roof_of(&p).as_deref(), &p);
+        }
+    }
+
     /// The answer of a revert from `before` to `after`: the figures, what
     /// `calc` says about the roof ([`roof_notes_into`]), and in `note` what
     /// became of the job's status and stored result, as a write says it.
