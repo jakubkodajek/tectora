@@ -3,6 +3,7 @@ import type { OutboxEntry, ReportRequest, ReportResult } from "./bugreport";
 import { logAction } from "./reportlog";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { AppError, OffRoofInfo } from "./errors";
+import type { BadValueInfo } from "./badvalues";
 import type { HostSlope } from "./dormers";
 import type { OpeningBox } from "./openings";
 import type {
@@ -213,6 +214,8 @@ export const api = {
   /** The first window, chimney or roof opening the edit from `before` to `project` puts off the roof, or dormer it puts into a tower's shaft (`tower`), or the first object it puts in the place of another one (`over`), or null (core `object_off_roof`). */
   objectOffRoof: (before: Project, project: Project) =>
     invoke<OffRoofInfo | null>("object_off_roof", { before, project }),
+  /** The first dormer, chimney or opening the edit from `before` to `project` gives a value no roof has (a size, a height, a front that looks up the slope), or null (core `object_bad_value`). */
+  objectBadValue: (before: Project, project: Project) => invoke<BadValueInfo | null>("object_bad_value", { before, project }),
   /**
    * Completes the edit from `before` to `project` that moved, turned or copied dormer `from` (`to` its number after): the
    * chimneys, windows and openings on its own roof go with it (core `edit::carry`, as in the MCP tools). `carried` lists them
@@ -235,8 +238,8 @@ export const api = {
   /** The roof under dormer `index` at the middle of its front (height, rise per metre into the roof), or null off it. */
   dormerHost: (project: Project, index: number) => invoke<HostSlope | null>("dormer_host", { project, index }),
   /**
-   * Whether dormer `index` can be stored as it is; refused with `dormer_pitch`, `dormer_segments`,
-   * `dormer_below_roof` or `dormer_in_tower` (core `check_dormer`). With `before` (the job as it is) an
+   * Whether dormer `index` can be stored as it is; refused with a code of `badvalues.ts`
+   * or `dormer_in_tower` (core `check_dormer`). With `before` (the job as it is) an
    * overlap with a tower's shaft the job already had, not made bigger, is no refusal (audit r23 HUNT-2202).
    */
   checkDormer: (project: Project, index: number, before: Project | null = null) => invoke<null>("check_dormer", { project, index, before }),

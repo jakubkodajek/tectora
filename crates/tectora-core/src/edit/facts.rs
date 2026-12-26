@@ -32,6 +32,9 @@ pub struct AboveRoof {
 /// The facts of one object (see the module). Lengths in m, areas in m².
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ObjectFacts {
+    /// Index of the building of [`ObjectFacts::face`].
+    #[serde(skip)]
+    pub part: usize,
     /// Index of the host face among its part's faces of the roof without
     /// objects (as `calc_breakdown` lists a part's faces when the part has
     /// no objects).
@@ -118,6 +121,68 @@ fn above_roof(bare: &[RoofGeometry], corners: &[Point2], top: f64) -> Option<Abo
     })
 }
 
+/// How far a chimney's top at `top` stands above the highest point of the
+/// roof under its whole plan, m, a ridge it stands across included (below 0
+/// it is buried); `None` where no roof is under it.
+pub(crate) fn above_plan(bare: &[RoofGeometry], corners: &[Point2], top: f64) -> Option<f64> {
+    let n = corners.len();
+    if n < 3 || !top.is_finite() {
+        return None;
+    }
+    let c = Point2::new(
+        corners.iter().map(|p| p.x).sum::<f64>() / n as f64,
+        corners.iter().map(|p| p.y).sum::<f64>() / n as f64,
+    );
+    // Over its plan the roof is highest at a corner of the plan, at a corner
+    // of a face inside it or where a line of the roof crosses its side.
+    let mut at: Vec<Point2> = corners
+        .iter()
+        .map(|p| Point2::new(p.x + (c.x - p.x) * 1e-3, p.y + (c.y - p.y) * 1e-3))
+        .chain([c])
+        .collect();
+    for f in bare.iter().flat_map(|g| &g.faces) {
+        let m = f.polygon.len();
+        crate::work::tick(m * n);
+        for i in 0..m {
+            let ([ax, ay, _], [bx, by, _]) = (f.polygon[i], f.polygon[(i + 1) % m]);
+            let a = Point2::new(ax, ay);
+            if super::position::inside(corners, a) {
+                at.push(a);
+            }
+            for k in 0..n {
+                let (p, q) = (corners[k], corners[(k + 1) % n]);
+                let (d, e) = ((bx - ax, by - ay), (q.x - p.x, q.y - p.y));
+                let den = d.0 * e.1 - d.1 * e.0;
+                if den.abs() < 1e-12 {
+                    continue;
+                }
+                let (rx, ry) = (p.x - ax, p.y - ay);
+                let (s, t) = ((rx * e.1 - ry * e.0) / den, (rx * d.1 - ry * d.0) / den);
+                if (0.0..=1.0).contains(&s) && (0.0..=1.0).contains(&t) {
+                    at.push(Point2::new(ax + s * d.0, ay + s * d.1));
+                }
+            }
+        }
+    }
+    let faces: usize = bare.iter().map(|g| g.faces.len()).sum();
+    crate::work::tick(faces * at.len());
+    let high = (at.into_iter())
+        .filter_map(|q| host_height_at(bare, q))
+        .filter(|z| z.is_finite())
+        .reduce(f64::max)?;
+    finite(top - high)
+}
+
+/// The top a chimney gets when none is given: 1 m above the roof at its
+/// middle (the editor's and the MCP tools' default), and where the roof
+/// under a large or steep-standing one rises more than that, 10 cm above its
+/// highest point.
+pub fn default_top(geos: &[RoofGeometry], corners: &[Point2]) -> Option<f64> {
+    let top = super::probe::chimney_default_base(geos, corners)? + 1.0;
+    let above = above_plan(geos, corners, top).unwrap_or(1.0);
+    Some(if above < 0.1 { top - above + 0.1 } else { top })
+}
+
 fn facts_of(project: &Project, bare: &[RoofGeometry], it: ItemRef) -> Option<ObjectFacts> {
     let (pl, face) = locate(project, bare, it)?;
     let faces = &bare.get(pl.part)?.faces;
@@ -137,6 +202,7 @@ fn facts_of(project: &Project, bare: &[RoofGeometry], it: ItemRef) -> Option<Obj
     let cos = pl.pitch_deg.to_radians().cos();
     let on_slope = |plan: f64| finite(if cos > 1e-9 { plan / cos } else { plan });
     let mut f = ObjectFacts {
+        part: pl.part,
         face,
         measured_from,
         plan_area: None,

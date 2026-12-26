@@ -658,6 +658,15 @@ export interface KindCount {
   left_out: number[];
 }
 
+/** A notice of a dormer, chimney, window or opening (core `notices::object_notices`). */
+export interface ObjectNotice {
+  kind: string;
+  object: { kind: string; index: number };
+  /** The building under the object (`object_on_taller_building`). */
+  part?: number;
+  value: number;
+}
+
 export interface CalcResult {
   parts: {
     name: string;
@@ -688,6 +697,8 @@ export interface CalcResult {
   objects?: Record<"dormers" | "chimneys" | "windows" | "roof_openings", KindCount>;
   /** Each object's distances on its roof face (core `edit::position`), by index; null off the roof. */
   placements?: Placements;
+  /** What of the objects on the roof is unusual or lies under it (core `notices::object_notices`). */
+  object_notices?: ObjectNotice[];
   /** Every roof line's heights, slope and faces, part by part in line order. */
   line_details?: LineDetail[];
   stored_result?: SnapshotStatus | null;

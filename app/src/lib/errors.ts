@@ -1,6 +1,7 @@
 // Turns errors from the Rust commands (and anything else that throws) into
 // a translated message for the user plus the original text for "Details".
 
+import { badValueFromDetail, badValueReason, badValueText } from "./badvalues";
 import { KNOWN_ERRORS } from "./bugreport";
 import { numberLocale, t } from "./i18n.svelte";
 import { num } from "./format";
@@ -79,6 +80,7 @@ const KNOWN = new Set([
   "invalid_id",
   "dormer_in_tower",
   "wall_rule",
+  "not_buildable",
   "not_found",
   "unreadable",
   "newer_format",
@@ -179,6 +181,9 @@ export function describeError(e: unknown, action?: Action): Described {
   if (named && (named.over || named.by_tower || named.kind === "dormer")) {
     return { code: err.code, title, message: offRoofReason(named), detail: err.detail };
   }
+  // An object with a value no roof has (`edit::values`), also on a revert.
+  const bad = badValueFromDetail(err.detail);
+  if (bad) return { code: err.code, title, message: badValueReason(bad), detail: err.detail };
   // A dormer in a tower's shaft is no window, chimney or opening (review 2026-11-30 ERR-001).
   const dormerShaft = offRoof && /^object_off_roof: dormer \d+ would run/.test(err.detail ?? "");
   return {
@@ -502,17 +507,19 @@ export function describeRefusal(e: unknown, action: RefusedAction, project?: Pic
 
 /**
  * A dormer the core refused to store (`check_dormer`: `dormer_below_roof`,
- * `dormer_pitch`, `dormer_segments`, `dormer_in_tower`), as the dormer field's reason in the user's language;
+ * `dormer_pitch`, `dormer_direction`, `dormer_in_tower`, …), as the dormer field's reason in the user's language;
  * null for any other error (MATH-001, MATH-003).
  */
 export function dormerRefusal(e: unknown): string | null {
   const code = toAppError(e).code;
-  if (code === "dormer_below_roof") return t("dormer.err.eave_below_roof");
-  if (code === "dormer_pitch") return t("dormer.err.bad_pitch");
-  if (code === "dormer_segments") return t("dormer.err.segments");
+  const bad = badValueText(code);
+  if (bad) return bad;
   // Into a tower's shaft (r22 UX-2102, refused by Jakub's decision 2026-11-30).
   if (code === "dormer_in_tower") return t("err.dormer_in_tower");
   const detail = toAppError(e).detail;
+  // Another object the edit gives a value no roof has (`INP-007`): named.
+  const other = badValueFromDetail(detail);
+  if (other) return badValueReason(other);
   // On a chimney, window or opening of the roof (`INP-005`): which one.
   const two = code === "objects_overlap" ? offRoofFromDetail(detail) : null;
   if (two?.over && [two.kind, two.over.kind].includes("dormer")) return takenBy(two.kind === "dormer" ? two.over : two);

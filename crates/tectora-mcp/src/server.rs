@@ -363,15 +363,10 @@ impl Server {
         // (ARCH-104, ARCH-202); one the job already had stays editable
         // around it (TEST-206).
         tectora_core::edit::check_texts_change(before, project)?;
-        // The wall rules (audit r25 design a): no pitch break on a plain
-        // gable, below the eave or the half-hip, none twice at one height,
-        // no half-hip below the eave, unless the wall had it already.
-        tectora_core::edit::wallrules::check_walls_write(before, project)?;
-        // Every write: no window of no size or larger than its face
-        // (HUNTC-003), not only `set_openings`, and no window, chimney or
-        // roof opening put off the roof, no dormer into a tower's shaft
-        // (edit::onroof).
-        let skipped_check = self.check_objects(before, project)?;
+        // The wall rules (audit r25 design a), nothing that cannot be a roof
+        // (INP-007), and for the objects: no window of no size or larger than
+        // its face (HUNTC-003), none put off the roof or on another one.
+        let skipped_check = self.check_written(before, project)?;
         if let (Some(id), Some(b)) = (id, before)
             && b == project
         {
@@ -505,6 +500,24 @@ impl Server {
         Ok(out)
     }
 
+    /// [`tectora_core::edit::check_written`] of a write from `before` to
+    /// `project`, the object rules within this server's bound
+    /// ([`Server::check_objects`]). `Ok(true)` when those were skipped.
+    pub(crate) fn check_written(
+        &self,
+        before: Option<&Project>,
+        project: &Project,
+    ) -> Result<bool, String> {
+        let w = tectora_core::edit::Written {
+            before,
+            ..Default::default()
+        };
+        let judged = || self.check_objects(before, project).map(|skipped| !skipped);
+        tectora_core::edit::check_written_from(w, project, judged)
+            .map(|judged| !judged)
+            .map_err(|e| e.detail)
+    }
+
     /// The object rules of a write from `before` to `project`
     /// (`edit::check_object_write`): no window of no size or larger than
     /// its face (HUNTC-003), no window, chimney or roof opening put off the
@@ -520,7 +533,7 @@ impl Server {
         if project.windows.is_empty()
             && project.chimneys.is_empty()
             && project.roof_openings.is_empty()
-            && (project.dormers.is_empty() || project.towers.is_empty())
+            && project.dormers.is_empty()
             && project.towers.len() < 2
         {
             return Ok(false);
@@ -593,23 +606,11 @@ impl Server {
                     })?;
                     next = serde_json::from_value(merged).map_err(|e| e.to_string())?;
                     next.check_limits()?;
-                    // The merged job meets the wall rules (audit r25
-                    // HUNT-2401: breaks set here and `gable: true` set by
-                    // the other writer on the same wall), judged against
-                    // that writer's version.
-                    tectora_core::edit::wallrules::check_walls_write(Some(&*current), &next)
-                        .map_err(|refusal| {
-                            format!(
-                                "design `{id}` was changed in the app while this change was made, \
-                             and with that change: {refusal}; nothing was saved. Load it again \
-                             (get_project) and repeat the change."
-                            )
-                        })?;
-                    // The merged job meets the object rules too (audit r24
-                    // HUNT-2308): a tower set here over a chimney the other
-                    // writer placed meanwhile is refused, judged against
-                    // that writer's version.
-                    self.check_objects(Some(&*current), &next)
+                    // The merged job meets every rule of a write (audits r24
+                    // HUNT-2308, r25 HUNT-2401; INP-007), judged against
+                    // that writer's version: a tower set here over a chimney
+                    // placed there, two walls each moved towards the other.
+                    self.check_written(Some(&*current), &next)
                         .map_err(|refusal| {
                             format!(
                                 "design `{id}` was changed in the app while this change was made, \

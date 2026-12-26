@@ -92,6 +92,12 @@ pub enum StoreError {
     /// refusal of an edit that does the same (`edit::overlap::message`).
     #[error("{detail}; nothing was reverted")]
     ObjectsOverlap { id: String, detail: String },
+    /// The revert, mixed with what was made since, would break a wall rule
+    /// (`INP-002`) or give what cannot be a roof (`INP-007`): walls that
+    /// cross, a building onto one placed there. `detail` is the refusal of an
+    /// edit that does the same (`edit::check_written`).
+    #[error("{detail}; nothing was reverted")]
+    NotBuildable { id: String, detail: String },
     /// Revert all of a review while another program (an older Tectora on
     /// the same folder) saved the job without a log entry since the AI's
     /// changes began: what is the user's and what the AI's can no longer be
@@ -167,6 +173,7 @@ impl StoreError {
             StoreError::RevertOutOfLimits { .. } => "revert_out_of_limits",
             StoreError::RevertOutOfLimitsDamaged { .. } => "revert_out_of_limits_damaged",
             StoreError::ObjectsOverlap { .. } => "objects_overlap",
+            StoreError::NotBuildable { .. } => "not_buildable",
             StoreError::RevertOutside { .. } => "revert_outside",
             StoreError::CheckOpen { .. } => "check_open",
             StoreError::FixRoundsUsed(_) => "fix_rounds_used",
@@ -192,6 +199,7 @@ impl StoreError {
             | StoreError::RevertOutOfLimits { id, .. }
             | StoreError::RevertOutOfLimitsDamaged { id, .. }
             | StoreError::ObjectsOverlap { id, .. }
+            | StoreError::NotBuildable { id, .. }
             | StoreError::RevertOutside { id, .. }
             | StoreError::CheckOpen { id, .. }
             | StoreError::CheckFileLimit { id, .. } => Some(id),
@@ -210,6 +218,7 @@ impl StoreError {
             | StoreError::RevertOutOfLimits { detail, .. }
             | StoreError::RevertOutOfLimitsDamaged { detail, .. }
             | StoreError::ObjectsOverlap { detail, .. }
+            | StoreError::NotBuildable { detail, .. }
             | StoreError::RevertOutside { detail, .. }
             | StoreError::CheckFileLimit { detail, .. } => Some(detail),
             _ => None,

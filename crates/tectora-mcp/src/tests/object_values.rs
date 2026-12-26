@@ -1,0 +1,352 @@
+//! `INP-007` over MCP: no tool gives a dormer or roof object a value no roof
+//! has, and a refusal saves nothing; the job a write is merged onto and a
+//! revert are judged too.
+
+use serde_json::{Value, json};
+use tectora_core::geom::Point2;
+use tectora_core::model::Chimney;
+use tectora_core::store::USER_ACTOR;
+
+use super::session::server;
+use crate::Server;
+
+/// The 12 x 8 m gable house, 40 degrees, eave 3 m, overhang 0.5 m: 152.73 m2.
+fn house(s: &mut Server) -> String {
+    let r = s
+        .call_tool(
+            "create_standard_roof",
+            &json!({ "name": "House", "type": "gable", "length": 12, "width": 8, "pitch_deg": 40, "eave_height": 3, "overhang": 0.5, "summary": "start" }),
+        )
+        .unwrap();
+    r["id"].as_str().unwrap().to_string()
+}
+
+fn call(s: &mut Server, id: &str, tool: &str, mut args: Value) -> Result<Value, String> {
+    args["id"] = json!(id);
+    args["summary"] = json!("x");
+    s.call_tool(tool, &args)
+}
+
+/// Each call is refused with its code and the job in the library stays as it
+/// was, with its history.
+fn all_refused(s: &mut Server, id: &str, calls: &[(&str, &str, Value)]) {
+    let before = s.store.load(id).unwrap();
+    let log = s.store.activity(id).len();
+    for (want, tool, args) in calls {
+        let e = call(s, id, tool, args.clone()).unwrap_err();
+        assert!(e.contains(want), "{tool} {args}: {e}");
+        assert_eq!(s.store.load(id).unwrap(), before, "{tool} {args} saved");
+    }
+    assert_eq!(s.store.activity(id).len(), log);
+}
+
+#[test]
+fn a_dormer_no_roof_has_is_refused_and_saves_nothing() {
+    let mut s = server();
+    let id = house(&mut s);
+    call(
+        &mut s,
+        &id,
+        "add_dormer",
+        json!({ "kind": "gable", "start": [4, 1], "width": 2 }),
+    )
+    .unwrap();
+    let add = |more: Value| {
+        let mut a = json!({ "kind": "gable", "start": [8, 1], "width": 2 });
+        (a.as_object_mut().unwrap()).extend(more.as_object().unwrap().clone());
+        a
+    };
+    let item = json!([{ "kind": "dormer", "index": 0 }]);
+    all_refused(
+        &mut s,
+        &id,
+        &[
+            (
+                "dormer_overhang",
+                "add_dormer",
+                add(json!({ "front_overhang": 60 })),
+            ),
+            (
+                "dormer_overhang",
+                "add_dormer",
+                add(json!({ "kind": "shed", "side_overhang": 5 })),
+            ),
+            (
+                "dormer_overhang",
+                "update_dormer",
+                json!({ "index": 0, "front_overhang": 60 }),
+            ),
+            ("dormer_width", "add_dormer", add(json!({ "width": 0.01 }))),
+            (
+                "dormer_half_hip",
+                "add_dormer",
+                add(json!({ "kind": "half_hip", "half_hip_height": 5 })),
+            ),
+            (
+                "dormer_half_hip",
+                "add_dormer",
+                add(json!({ "kind": "half_hip", "half_hip_height": 0 })),
+            ),
+            (
+                "dormer_direction",
+                "add_dormer",
+                add(json!({ "angle_deg": 90, "eave_height": 6 })),
+            ),
+            (
+                "dormer_direction",
+                "add_dormer",
+                add(json!({ "start": [10, 1], "angle_deg": 180, "eave_height": 6 })),
+            ),
+            // SEQ-10.
+            (
+                "dormer_direction",
+                "transform_items",
+                json!({ "items": item, "op": "move", "dx": 0, "dy": 6 }),
+            ),
+            (
+                "dormer_direction",
+                "transform_items",
+                json!({ "items": item, "op": "move", "dx": 0, "dy": 1.6, "copies": 3 }),
+            ),
+            (
+                "dormer_direction",
+                "transform_items",
+                json!({ "items": item, "op": "rotate", "deg": 180 }),
+            ),
+            // OBJ-04.
+            (
+                "dormer_below_roof",
+                "transform_items",
+                json!({ "items": item, "op": "move", "dx": 0, "dy": 2, "follow_roof": false }),
+            ),
+            (
+                "dormer_below_roof",
+                "transform_items",
+                json!({ "items": item, "op": "move", "dx": 0, "dy": 1.5, "copies": 3, "follow_roof": false }),
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_chimney_or_opening_no_roof_has_is_refused_and_saves_nothing() {
+    let mut s = server();
+    let id = house(&mut s);
+    call(
+        &mut s,
+        &id,
+        "add_object",
+        json!({ "kind": "chimney", "x": 3, "y": 1 }),
+    )
+    .unwrap();
+    let add = |kind: &str, w: f64, d: f64| json!({ "kind": kind, "x": 8, "y": 1, "width": w, "depth": d });
+    all_refused(
+        &mut s,
+        &id,
+        &[
+            (
+                "chimney_height",
+                "add_object",
+                json!({ "kind": "chimney", "x": 8, "y": 1, "height": 60 }),
+            ),
+            (
+                "chimney_height",
+                "update_opening",
+                json!({ "kind": "chimney", "index": 0, "height": 500 }),
+            ),
+            ("0.05", "add_object", add("chimney", 0.001, 1.0)),
+            ("0.05", "add_object", add("roof_opening", 2.0, 0.004)),
+            ("0.05", "add_object", add("chimney", -0.6, -0.6)),
+            (
+                "0.05",
+                "update_opening",
+                json!({ "kind": "chimney", "index": 0, "width": 0.02 }),
+            ),
+            (
+                "0.05",
+                "set_openings",
+                json!({ "chimneys": [{ "x": 8, "y": 1, "width": -0.6, "depth": 0.6, "height": 7 }] }),
+            ),
+            (
+                "object_too_small",
+                "set_openings",
+                json!({ "roof_openings": [{ "corners": [[8, 1], [8.004, 1], [8.004, 3], [8, 3]] }] }),
+            ),
+            (
+                "0.05",
+                "add_object",
+                json!({ "kind": "window", "x": 8, "y": 1, "width": 0.01, "height": 0.01 }),
+            ),
+        ],
+    );
+}
+
+/// OBJ-14: a wide dormer whose first corner lies off the roof gets its
+/// height from the middle of its front, and a narrow half-hipped one a
+/// half-hip below its ridge.
+#[test]
+fn a_dormer_gets_defaults_that_fit_it() {
+    let mut s = server();
+    let id = house(&mut s);
+    call(
+        &mut s,
+        &id,
+        "add_dormer",
+        json!({ "kind": "shed", "start": [-1, 1], "width": 10 }),
+    )
+    .unwrap();
+    let roof = 3.0 + 1.5 * 40f64.to_radians().tan();
+    let d = &s.store.load(&id).unwrap().dormers[0];
+    assert!(
+        (d.edges[0].eave_height - (roof + 1.0)).abs() < 0.006,
+        "{d:?}"
+    );
+    call(
+        &mut s,
+        &id,
+        "add_dormer",
+        json!({ "kind": "half_hip", "start": [9.5, 1], "width": 0.8 }),
+    )
+    .unwrap();
+}
+
+/// OBJ-04, OBJ-05: raising the eaves under a dormer is taken and told, and
+/// its material can still be changed.
+#[test]
+fn a_dormer_a_wall_edit_buried_is_listed_and_stays_editable() {
+    let mut s = server();
+    let id = house(&mut s);
+    call(
+        &mut s,
+        &id,
+        "add_dormer",
+        json!({ "kind": "gable", "start": [4, 1], "width": 2 }),
+    )
+    .unwrap();
+    call(
+        &mut s,
+        &id,
+        "update_edges",
+        json!({ "part": 0, "changes": [{ "index": 0, "eave_height": 5 }, { "index": 2, "eave_height": 5 }] }),
+    )
+    .unwrap();
+    let c = s.call_tool("calc", &json!({ "id": id })).unwrap();
+    let n = (c["input_notices"].as_array().unwrap().iter())
+        .find(|n| n["kind"] == "dormer_below_roof")
+        .unwrap_or_else(|| panic!("{}", c["input_notices"]));
+    assert_eq!(n["object"], json!({ "kind": "dormer", "index": 0 }));
+    call(
+        &mut s,
+        &id,
+        "update_dormer",
+        json!({ "index": 0, "material": 2 }),
+    )
+    .unwrap();
+}
+
+/// A chimney whose top suits the tall house is moved to the low one by the
+/// user while the AI makes it higher: 25 m is 5 m over the tall roof and
+/// 20 m too much over the low one.
+fn two_houses() -> tectora_core::Project {
+    let mut p = tectora_core::examples::find("gable").unwrap().project();
+    let mut tall = p.parts[0].clone();
+    for e in &mut tall.edges {
+        e.start.x += 30.0;
+        e.eave_height = 18.0;
+    }
+    p.parts.push(tall);
+    p.chimneys.push(at(33.0, 22.0));
+    p
+}
+
+fn at(x: f64, height: f64) -> Chimney {
+    Chimney {
+        corners: [(x, 1.0), (x + 0.6, 1.0), (x + 0.6, 1.6), (x, 1.6)]
+            .map(|(x, y)| Point2::new(x, y))
+            .to_vec(),
+        height,
+    }
+}
+
+#[test]
+fn a_merged_job_is_judged_too() {
+    let s = server();
+    let p = two_houses();
+    let id = s.store.save_as(None, &p, USER_ACTOR, "Created").unwrap();
+    let (_, before) = s.load(&json!({ "id": id })).unwrap();
+    let mut higher = before.clone();
+    higher.chimneys[0].height = 25.0;
+    let mut low = before.clone();
+    low.chimneys[0] = at(3.0, 22.0);
+    s.store
+        .save_as(Some(id.clone()), &low, USER_ACTOR, "Moved")
+        .unwrap();
+    let e = s
+        .commit(Some(&id), Some(&before), &higher, "AI raises it")
+        .unwrap_err();
+    assert!(
+        e.contains("was changed in the app while this change was made")
+            && e.contains("chimney_height: chimney 0")
+            && e.contains("nothing was saved"),
+        "{e}"
+    );
+    assert_eq!(s.store.load(&id).unwrap().chimneys, low.chimneys);
+}
+
+#[test]
+fn a_revert_that_mixes_two_states_is_judged_too() {
+    let mut s = server();
+    let mut p = two_houses();
+    p.chimneys[0].height = 26.0;
+    let id = s.store.save_as(None, &p, USER_ACTOR, "Created").unwrap();
+    // The AI lowers the chimney, the user moves it to the low house.
+    call(
+        &mut s,
+        &id,
+        "update_opening",
+        json!({ "kind": "chimney", "index": 0, "height": 22 }),
+    )
+    .unwrap();
+    let mut low = s.store.load(&id).unwrap();
+    assert_eq!(low.chimneys[0].height, 22.0);
+    low.chimneys[0].corners = at(3.0, 0.0).corners;
+    s.store.save(Some(id.clone()), &low).unwrap();
+    let e = call(&mut s, &id, "revert_last_change", json!({})).unwrap_err();
+    assert!(
+        e.starts_with("chimney_height: chimney 0") && e.contains("nothing was reverted"),
+        "{e}"
+    );
+    assert_eq!(s.store.load(&id).unwrap().chimneys, low.chimneys);
+    // Back on the tall house the revert is taken.
+    low.chimneys[0].corners = at(33.0, 0.0).corners;
+    s.store.save(Some(id.clone()), &low).unwrap();
+    call(&mut s, &id, "revert_last_change", json!({})).unwrap();
+    assert_eq!(s.store.load(&id).unwrap().chimneys[0].height, 26.0);
+}
+
+/// SEQ-01 through the store: a pitch break comes back under an eave the user
+/// raised since.
+#[test]
+fn a_revert_that_breaks_a_wall_rule_is_refused() {
+    let mut s = server();
+    let id = house(&mut s);
+    call(&mut s, &id, "update_edges", json!({ "part": 0, "changes": [{ "index": 0, "breaks": [{ "height": 4, "pitch_deg": 20 }] }] }))
+        .unwrap();
+    call(
+        &mut s,
+        &id,
+        "update_edges",
+        json!({ "part": 0, "changes": [{ "index": 0, "breaks": [] }] }),
+    )
+    .unwrap();
+    let mut p = s.store.load(&id).unwrap();
+    p.parts[0].edges[0].eave_height = 5.0;
+    s.store.save(Some(id.clone()), &p).unwrap();
+    let e = call(&mut s, &id, "revert_last_change", json!({})).unwrap_err();
+    assert!(e.contains("break_below_eave"), "{e}");
+    assert!(
+        s.store.load(&id).unwrap().parts[0].edges[0]
+            .breaks
+            .is_empty()
+    );
+}

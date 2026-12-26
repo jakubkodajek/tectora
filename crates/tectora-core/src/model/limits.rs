@@ -241,6 +241,30 @@ pub const MAX_WALL_BREAKS: usize = 64;
 /// faster than linearly with the breaks of a wall, 36 000 took 15 s).
 pub const MAX_BREAKS: usize = 2000;
 
+/// Above this a roof pitch is unusual, degrees (a notice, `INP-007`).
+pub const UNUSUAL_PITCH_DEG: f64 = 75.0;
+
+/// Shortest side of a chimney, roof window or roof opening an edit may
+/// make, m (`INP-007`; the object bar's fields, `limits.ts OBJECT_SIDE`).
+pub const MIN_OBJECT_SIDE: f64 = 0.05;
+/// Narrowest front of a dormer an edit may make, m (`INP-007`).
+pub const MIN_DORMER_WIDTH: f64 = 0.1;
+/// Largest front or side overhang of a dormer an edit may set, m
+/// (`INP-007`): 50 typed for 0,50.
+pub const MAX_DORMER_OVERHANG: f64 = 3.0;
+/// How far a dormer's front may be turned off the fall line of the roof
+/// under it, degrees (`INP-007`).
+pub const MAX_DORMER_TURN_DEG: f64 = 45.0;
+/// How far a chimney's top may stand above the roof under it, m
+/// (`INP-007`).
+pub const MAX_CHIMNEY_ABOVE_ROOF: f64 = 20.0;
+/// Above this a side of a roof window or chimney is unusual, m (a notice,
+/// `INP-007`).
+pub const UNUSUAL_OBJECT_SIDE: f64 = 3.0;
+/// A roof window, chimney or opening that takes more than this share of the
+/// face it lies on is unusual (a notice, `INP-007`).
+pub const UNUSUAL_OBJECT_SHARE: f64 = 0.5;
+
 /// Why a design is refused before it is calculated (see
 /// [`Project::check_input`]).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

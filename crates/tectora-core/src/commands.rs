@@ -140,6 +140,18 @@ pub fn object_off_roof(before: &Project, after: &Project) -> Result<Value, Comma
     Ok(serde_json::to_value(off).unwrap_or(Value::Null))
 }
 
+/// The first dormer, chimney or opening the edit from `before` to `after`
+/// gives a value no roof has (`edit::values::bad_value`, `INP-007`), as
+/// `{kind, index, code, why}`, `null` when none, with the same guards as
+/// [`calc`]. The editor asks before it stores a moved, turned, copied or
+/// typed object, and while one is dragged, as with [`object_off_roof`].
+pub fn object_bad_value(before: &Project, after: &Project) -> Result<Value, CommandError> {
+    check_input(before)?;
+    check_input(after)?;
+    let bad = calculating(|| crate::edit::values::bad_value(&[before], after))?;
+    Ok(serde_json::to_value(bad).unwrap_or(Value::Null))
+}
+
 /// The roof under dormer `index` (`edit::dormers::host_slope`): height and
 /// slope at the middle of its front, `null` off the roof, with the same
 /// guards as [`calc`]. The editor's dormer dialog derives its section from it.
@@ -192,9 +204,10 @@ pub fn roof_check_listed(
 }
 
 /// Whether dormer `index` of `project` can be saved as it is
-/// (`edit::dormers::check_params` on the roof under its front): `Ok` or the
-/// code `dormer_pitch` / `dormer_segments` / `dormer_below_roof` /
-/// `dormer_in_tower`, or what the save of the edit would refuse
+/// (`edit::dormers::check_edit` on the roof under its front): `Ok` or the
+/// code `dormer_pitch` / `dormer_segments` / `dormer_width` /
+/// `dormer_overhang` / `dormer_half_hip` / `dormer_below_roof` /
+/// `dormer_direction` / `dormer_in_tower`, or what the save of the edit would refuse
 /// (`objects_overlap`, `object_off_roof`, …), with the English reason. The
 /// editor's dormer bar and dialog ask it before they store a value, as MCP
 /// `add_dormer` / `update_dormer` do (MATH-001, MATH-003).
@@ -220,10 +233,16 @@ pub fn check_dormer_edit(
         )));
     };
     let params = crate::edit::dormers::parse_dormer(d);
+    // One it was already is judged by what the edit does to it (`INP-007`).
+    let was = before
+        .and_then(|b| b.dormers.get(index))
+        .map(crate::edit::dormers::parse_dormer);
     // A whole-job calculation, bounded as in `dormer_host` (ARCH-106).
-    let host = calculating(|| crate::edit::dormers::host_slope(project, index))?;
-    crate::edit::dormers::check_params(&params, host)
-        .map_err(|(code, detail)| CommandError { code, detail })?;
+    calculating(|| {
+        let geos = crate::edit::dormers::host_roof(project);
+        crate::edit::dormers::check_edit(&geos, was.as_ref(), &params)
+    })?
+    .map_err(|(code, detail)| CommandError { code, detail })?;
     // A dormer running into a tower's shaft is refused (Jakub, 2026-11-30,
     // audit r22 UX-2102), as the save and MCP writes refuse it.
     if let Some((tower, area)) =
@@ -247,7 +266,18 @@ pub fn check_dormer_edit(
     });
     check_write(before.or(without.as_ref()), project).map_err(|e| {
         // The object rules name themselves in the reason.
-        let named = ["objects_overlap", "object_off_roof", "tower_over_object"];
+        let named = [
+            "objects_overlap",
+            "object_off_roof",
+            "tower_over_object",
+            "dormer_below_roof",
+            "dormer_direction",
+            "dormer_overhang",
+            "dormer_width",
+            "dormer_half_hip",
+            "dormer_pitch",
+            "dormer_segments",
+        ];
         let code = named.into_iter().find(|c| e.detail.starts_with(c));
         CommandError {
             code: code.unwrap_or(e.code),
@@ -1136,12 +1166,6 @@ fn check_write_with(
         detail,
     })?;
     check_input(after)?;
-    // A wall Undo or Redo put back is the job's own too.
-    let walls: Vec<crate::model::EdgeDef> = (own.parts.iter().flat_map(|p| &p.edges))
-        .chain(own.dormers.iter().flat_map(|d| &d.edges))
-        .cloned()
-        .collect();
-    check_walls(walls_before, after, &walls)?;
     // What the restored objects shared they shared with each other, on their
     // own buildings (each alone: those of several states would stand in each
     // other) or on the job's. Restored objects without buildings are no whole
@@ -1154,13 +1178,32 @@ fn check_write_with(
         })
         .collect();
     let states: Vec<&Project> = (whole.or(before).into_iter()).chain(&restored).collect();
-    // The rules calculate the roof: inside the work bound, and a job too
+    let put_back = own.state(own.parts.clone());
+    let w = crate::edit::Written {
+        before: walls_before,
+        restored: Some(&put_back),
+        ..Default::default()
+    };
+    // The object rules calculate the roof: inside the work bound, and a job too
     // complex to calculate skips them, as MCP `commit` does (ERR-003).
-    match crate::work::calculate(|| crate::edit::check_object_from(before, &states, after)) {
-        Ok(r) => r.map_err(CommandError::out_of_range),
-        Err(crate::work::Refusal::TooComplex) => Ok(()),
-        Err(crate::work::Refusal::Failed(d)) => Err(CommandError::internal(d)),
+    let mut failed = None;
+    let r = crate::edit::check_written_from(w, after, || {
+        match crate::work::calculate(|| crate::edit::check_object_from(before, &states, after)) {
+            Ok(r) => r.map(|()| true),
+            Err(crate::work::Refusal::TooComplex) => Ok(false),
+            Err(crate::work::Refusal::Failed(d)) => {
+                failed = Some(d);
+                Ok(false)
+            }
+        }
+    });
+    if let Some(d) = failed {
+        return Err(CommandError::internal(d));
     }
+    r.map(|_| ()).map_err(|e| CommandError {
+        code: e.code,
+        detail: e.detail,
+    })
 }
 
 /// Windows, chimneys, roof openings, dormers and towers of a state the

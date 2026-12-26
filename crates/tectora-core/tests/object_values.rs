@@ -1,0 +1,581 @@
+//! `INP-007` for dormers and roof objects: no write gives one a value no
+//! roof has, whichever way it is written; a wall edit that leaves one buried
+//! or facing across the slope is taken and told.
+//!
+//! The house is 12 x 8 m with a gable roof of 40 degrees over the long
+//! walls, overhang 0.5 m, the eave line at 3 m: at `y` from the south wall
+//! the roof stands 3 + (y + 0.5) tan 40, its ridge at 6.776 m, so heights are
+//! by hand.
+
+use tectora_core::calc::generate_project;
+use tectora_core::commands::{self, RestoredObjects};
+use tectora_core::edit::dormers::{
+    DormerKind, DormerParams, build_dormer, default_params, fit_half_hip, parse_dormer,
+};
+use tectora_core::edit::transform::{
+    ItemKind, ItemRef, PlanMap, delete_part, follow_roof, item_centre, transform_items,
+    transform_part,
+};
+use tectora_core::edit::{check_reverted_objects, check_written, plain_edge, values};
+use tectora_core::geom::Point2;
+use tectora_core::model::{Chimney, Project, RoofPart, RoofWindow};
+use tectora_core::notices::{InputNotice, input_notices};
+
+#[path = "support/fixture_jobs.rs"]
+mod fixture_jobs;
+#[path = "support/own_jobs.rs"]
+mod own_jobs;
+
+fn building(x: f64, y: f64, w: f64, d: f64, pitch: f64, eave: f64) -> RoofPart {
+    let e = |x, y, pitch| plain_edge(Point2::new(x, y), pitch, eave, 0.5);
+    RoofPart::new(
+        "House",
+        vec![
+            e(x, y, pitch),
+            e(x + w, y, 90.0),
+            e(x + w, y + d, pitch),
+            e(x, y + d, 90.0),
+        ],
+    )
+}
+
+fn house() -> Project {
+    let mut p = Project::new("House");
+    p.parts.push(building(0.0, 0.0, 12.0, 8.0, 40.0, 3.0));
+    p
+}
+
+/// Height of the south slope of [`house`] at `y`.
+fn roof_at(y: f64) -> f64 {
+    3.0 + (y + 0.5) * 40f64.to_radians().tan()
+}
+
+/// A gable dormer 2 m wide with its front from (4, 1) and a wall of 1 m.
+fn dormer() -> DormerParams {
+    default_params(
+        DormerKind::Gable,
+        Point2::new(4.0, 1.0),
+        0.0,
+        roof_at(1.0) + 1.0,
+    )
+}
+
+fn with(d: &DormerParams) -> Project {
+    let mut p = house();
+    p.dormers.push(build_dormer(d));
+    p
+}
+
+fn chimney(x: f64, y: f64, w: f64, d: f64, height: f64) -> Chimney {
+    Chimney {
+        corners: vec![
+            Point2::new(x, y),
+            Point2::new(x + w, y),
+            Point2::new(x + w, y + d),
+            Point2::new(x, y + d),
+        ],
+        height,
+    }
+}
+
+/// The code a write is refused with, over the app's save and over the check
+/// all writes share, which say the same.
+fn code(before: Option<&Project>, after: &Project) -> Option<String> {
+    let shared = check_written(before, after).err().map(|e| e.detail);
+    let save = commands::check_write(before, after).err().map(|e| e.detail);
+    assert_eq!(shared, save);
+    shared.map(|d| d.split(':').next().unwrap_or_default().to_string())
+}
+
+#[track_caller]
+fn refused(before: Option<&Project>, after: &Project, want: &str) {
+    assert_eq!(code(before, after).as_deref(), Some(want));
+}
+
+#[track_caller]
+fn taken(before: Option<&Project>, after: &Project) {
+    assert_eq!(code(before, after), None);
+}
+
+fn notices(p: &Project) -> Vec<InputNotice> {
+    input_notices(p, &generate_project(p))
+}
+
+fn notice(p: &Project, kind: &str) -> Option<InputNotice> {
+    let mut all = notices(p).into_iter().filter(|n| n.kind == kind);
+    let first = all.next();
+    assert!(all.next().is_none(), "two {kind}");
+    first
+}
+
+const DORMER: ItemRef = ItemRef {
+    kind: ItemKind::Dormer,
+    index: 0,
+};
+
+/// The dormer moved, or copied along; `follow`: at its height above the roof.
+fn moved(p: &Project, dx: f64, dy: f64, copies: u32, follow: bool) -> Project {
+    let mut q = p.clone();
+    let from = item_centre(p, DORMER).unwrap();
+    let new = transform_items(&mut q, &[DORMER], PlanMap::Move { dx, dy }, copies).unwrap();
+    if follow {
+        let bare = tectora_core::edit::position::bare_roof(p);
+        let of = if copies == 0 { vec![DORMER] } else { new };
+        let pairs: Vec<_> = (of.into_iter())
+            .map(|it| (it, from, item_centre(&q, it).unwrap()))
+            .collect();
+        follow_roof(&mut q, &pairs, |at| {
+            tectora_core::edit::probe::host_height_at(&bare, at)
+        });
+    }
+    q
+}
+
+// ---------------------------------------------------- a dormer's own values
+
+/// OBJ-01, OBJ-09, OBJ-11: each value at its bound is taken, just past it
+/// refused, also for a new job, of which everything is judged.
+#[test]
+fn a_dormers_own_values_have_bounds() {
+    type Set = fn(&mut DormerParams);
+    let cases: [(&str, DormerKind, Set, Set); 6] = [
+        (
+            "dormer_overhang",
+            DormerKind::Gable,
+            |p| p.overhang = 3.0,
+            |p| p.overhang = 3.01,
+        ),
+        (
+            "dormer_overhang",
+            DormerKind::Shed,
+            |p| p.side_overhang = 3.0,
+            |p| p.side_overhang = 60.0,
+        ),
+        (
+            "dormer_width",
+            DormerKind::Gable,
+            |p| p.width = 0.1,
+            |p| p.width = 0.09,
+        ),
+        // The ridge of a 2 m dormer at 45 degrees stands 1 m over its eave.
+        (
+            "dormer_half_hip",
+            DormerKind::HalfHip,
+            |p| p.half_hip_height = 0.99,
+            |p| p.half_hip_height = 1.0,
+        ),
+        (
+            "dormer_half_hip",
+            DormerKind::HalfHip,
+            |p| p.half_hip_height = 0.05,
+            |p| p.half_hip_height = 0.0,
+        ),
+        (
+            "dormer_half_hip",
+            DormerKind::HalfHip,
+            |p| p.half_hip_height = 0.6,
+            |p| p.half_hip_height = 50.0,
+        ),
+    ];
+    let none = house();
+    for (want, kind, good, bad) in cases {
+        let mut p = dormer();
+        p.kind = kind;
+        p.front_pitch_deg = 15.0;
+        good(&mut p);
+        taken(Some(&none), &with(&p));
+        taken(None, &with(&p));
+        bad(&mut p);
+        refused(Some(&none), &with(&p), want);
+        refused(None, &with(&p), want);
+    }
+}
+
+/// A dormer made half-hipped starts with a half-hip below its ridge, also a
+/// narrow one whose ridge stands under the usual 0.6 m.
+#[test]
+fn a_new_half_hip_starts_below_the_ridge_of_a_narrow_dormer() {
+    let mut p = dormer();
+    p.kind = DormerKind::HalfHip;
+    let usual = p.half_hip_height;
+    fit_half_hip(&mut p);
+    assert_eq!(
+        p.half_hip_height, usual,
+        "the usual one stays where it fits"
+    );
+    p.width = 0.8;
+    p.half_hip_height = 0.6;
+    fit_half_hip(&mut p);
+    // 0.4 m of rise.
+    assert!((p.half_hip_height - 0.24).abs() < 1e-9);
+    taken(Some(&house()), &with(&p));
+}
+
+// ----------------------------------------------------- where a dormer looks
+
+/// OBJ-06: up to 45 degrees off the fall line is a corner dormer; past it
+/// the front looks across or up the slope.
+#[test]
+fn a_dormer_looks_down_the_slope() {
+    let at = |deg: f64| {
+        let mut p = dormer();
+        p.angle = f64::to_radians(deg);
+        p.eave_height = 6.0;
+        // Turned about the middle of its front, which stays on the slope.
+        let (sin, cos) = p.angle.sin_cos();
+        p.start = Point2::new(6.0 - cos, 1.8 - sin);
+        with(&p)
+    };
+    let none = house();
+    for deg in [0.0, 20.0, 45.0, -45.0] {
+        taken(Some(&none), &at(deg));
+    }
+    for deg in [47.0, 90.0, 180.0, 270.0, -90.0] {
+        refused(Some(&none), &at(deg), "dormer_direction");
+    }
+    // A level roof has no slope to look down.
+    let mut flat = at(180.0);
+    flat.flat_roof = true;
+    let mut before = none.clone();
+    before.flat_roof = true;
+    taken(Some(&before), &flat);
+}
+
+/// SEQ-10: moved or copied over the ridge a dormer faces uphill.
+#[test]
+fn a_dormer_moved_or_copied_over_the_ridge_is_refused() {
+    let p = with(&dormer());
+    refused(Some(&p), &moved(&p, 0.0, 6.0, 0, true), "dormer_direction");
+    let three = moved(&p, 0.0, 1.6, 3, true);
+    assert_eq!(three.dormers.len(), 4);
+    refused(Some(&p), &three, "dormer_direction");
+    // Turned where it stands, its front inside the slope.
+    let half = PlanMap::Rotate {
+        centre: Point2::new(5.0, 1.5),
+        deg: 180.0,
+    };
+    let mut turned = p.clone();
+    transform_items(&mut turned, &[DORMER], half, 0).unwrap();
+    refused(Some(&p), &turned, "dormer_direction");
+    // Along the slope it is a row of dormers.
+    taken(Some(&p), &moved(&p, 3.0, 0.0, 1, true));
+}
+
+/// SEQ-06: eaves made gables leave the dormer looking along the ridge. The
+/// roofer turns the roof first, then the dormers: taken, and told.
+#[test]
+fn a_wall_edit_that_turns_the_slope_from_under_a_dormer_is_told() {
+    let mut d = dormer();
+    d.start = Point2::new(0.5, 2.0);
+    d.eave_height = roof_at(2.0) + 1.0;
+    let before = with(&d);
+    let mut after = before.clone();
+    for (i, e) in after.parts[0].edges.iter_mut().enumerate() {
+        e.pitch_deg = if i % 2 == 0 { 90.0 } else { 40.0 };
+    }
+    assert!(notice(&before, "dormer_direction").is_none());
+    taken(Some(&before), &after);
+    let n = notice(&after, "dormer_direction").expect("told");
+    assert_eq!(n.object, Some(DORMER));
+    assert!((n.value - 90.0).abs() < 1e-6, "{}", n.value);
+    // It stays editable as it stands, and may be put right.
+    let mut painted = after.clone();
+    painted.dormers[0].edges[0].material = 2;
+    taken(Some(&after), &painted);
+    commands::check_dormer_edit(Some(&after), &painted, 0).unwrap();
+}
+
+// -------------------------------------------------------- a buried dormer
+
+/// OBJ-04: the state `add_dormer` refuses is refused for a move and for
+/// copies too.
+#[test]
+fn a_move_or_a_copy_does_not_bury_a_dormer() {
+    let p = with(&dormer());
+    refused(
+        Some(&p),
+        &moved(&p, 0.0, 2.0, 0, false),
+        "dormer_below_roof",
+    );
+    refused(
+        Some(&p),
+        &moved(&p, 0.0, 1.5, 3, false),
+        "dormer_below_roof",
+    );
+    // 0.5 m further its wall is still 0.58 m high.
+    taken(Some(&p), &moved(&p, 0.0, 0.5, 0, false));
+}
+
+/// OBJ-04, OBJ-05: a wall edit that buries it is taken and told, and the
+/// buried dormer stays editable as long as it does not go deeper.
+#[test]
+fn a_dormer_a_wall_edit_buried_is_told_and_stays_editable() {
+    let before = with(&dormer());
+    let mut after = before.clone();
+    for i in [0, 2] {
+        after.parts[0].edges[i].eave_height = 5.0;
+    }
+    taken(Some(&before), &after);
+    let n = notice(&after, "dormer_below_roof").expect("told");
+    // The roof rose by 2 m, the front wall was 1 m.
+    assert!((n.value - 1.0).abs() < 2e-3, "{}", n.value);
+    let edit = |f: fn(&mut DormerParams)| {
+        let mut q = after.clone();
+        let mut d = parse_dormer(&q.dormers[0]);
+        f(&mut d);
+        q.dormers[0] = build_dormer(&d);
+        q
+    };
+    for f in [
+        (|d| d.width = 2.4) as fn(&mut DormerParams),
+        |d| d.eave_height += 0.3,
+        |d| d.eave_height += 1.0,
+    ] {
+        let q = edit(f);
+        taken(Some(&after), &q);
+        commands::check_dormer_edit(Some(&after), &q, 0).unwrap();
+    }
+    let deeper = edit(|d| d.eave_height -= 0.3);
+    refused(Some(&after), &deeper, "dormer_below_roof");
+    let e = commands::check_dormer_edit(Some(&after), &deeper, 0).unwrap_err();
+    assert_eq!(e.code, "dormer_below_roof");
+    // The building with its dormer is copied as it is.
+    let map = PlanMap::Move { dx: 30.0, dy: 0.0 };
+    let mut two = after.clone();
+    transform_part(&mut two, 0, map, 1);
+    assert_eq!(two.dormers.len(), 2);
+    taken(Some(&after), &two);
+}
+
+// ------------------------------------------------------ chimneys, openings
+
+/// OBJ-07: a top up to 20 m over the roof under it, no higher; other edits
+/// of a stored one pass.
+#[test]
+fn a_chimney_top_has_a_highest_place() {
+    let none = house();
+    let put = |h: f64| {
+        let mut p = house();
+        p.chimneys.push(chimney(3.0, 1.0, 0.6, 0.6, h));
+        p
+    };
+    // The roof is highest at the upper side of the plan, y = 1.6.
+    let top = roof_at(1.6);
+    taken(Some(&none), &put(top + 19.99));
+    refused(Some(&none), &put(top + 20.01), "chimney_height");
+    let stored = put(1000.0);
+    let mut moved = stored.clone();
+    moved.chimneys[0] = chimney(5.0, 1.0, 0.6, 0.6, 1000.0);
+    taken(Some(&stored), &moved);
+    let mut lower = stored.clone();
+    lower.chimneys[0].height = 900.0;
+    taken(Some(&stored), &lower);
+    let mut higher = stored.clone();
+    higher.chimneys[0].height = 1001.0;
+    refused(Some(&stored), &higher, "chimney_height");
+}
+
+/// OBJ-07: raising the roof buries a chimney: taken, and told with how far.
+#[test]
+fn a_chimney_under_the_roof_is_told() {
+    let mut p = house();
+    p.chimneys.push(chimney(3.0, 1.0, 0.6, 0.6, 5.0));
+    assert!(notice(&p, "chimney_below_roof").is_none());
+    let mut raised = p.clone();
+    for i in [0, 2] {
+        raised.parts[0].edges[i].eave_height = 4.0;
+    }
+    taken(Some(&p), &raised);
+    let n = notice(&raised, "chimney_below_roof").expect("told");
+    assert!((n.value - (roof_at(1.6) + 1.0 - 5.0)).abs() < 1e-3);
+    // Across the ridge the ridge counts, not the lower corners.
+    let mut ridge = house();
+    ridge
+        .chimneys
+        .push(chimney(3.0, 3.7, 0.6, 0.6, roof_at(4.0) - 0.1));
+    let n = notice(&ridge, "chimney_below_roof").expect("told");
+    assert!((n.value - 0.1).abs() < 1e-3, "{}", n.value);
+}
+
+/// OBJ-09: a side under 5 cm is no chimney and no opening; a stored one may
+/// be moved.
+#[test]
+fn an_object_has_a_least_side() {
+    let none = house();
+    for (side, ok) in [(0.05, true), (0.04, false), (0.001, false)] {
+        for kind in 0..2 {
+            let mut p = house();
+            let c = chimney(3.0, 1.0, side, 1.0, 6.0);
+            if kind == 0 {
+                p.chimneys.push(c);
+            } else {
+                p.roof_openings.push(c);
+            }
+            if ok {
+                taken(Some(&none), &p);
+            } else {
+                refused(Some(&none), &p, "object_too_small");
+                let mut moved = p.clone();
+                let c = chimney(5.0, 1.0, side, 1.0, 6.0);
+                if kind == 0 {
+                    moved.chimneys[0] = c;
+                } else {
+                    moved.roof_openings[0] = c;
+                }
+                taken(Some(&p), &moved);
+            }
+        }
+    }
+}
+
+/// OBJ-08: an object with a side over 3 m, or over half its face, is told
+/// and never refused.
+#[test]
+fn an_unusually_large_object_is_told() {
+    let size = |p: &Project| notice(p, "unusual_object_size").map(|n| n.value);
+    let cos = 40f64.to_radians().cos();
+    let mut p = house();
+    p.chimneys.push(chimney(3.0, 1.0, 3.0, 0.3, 7.0));
+    assert_eq!(size(&p), None, "3 m is the bound");
+    p.chimneys[0] = chimney(3.0, 1.0, 6.0, 0.3, 7.0);
+    let took = size(&p).expect("6 m typed for 0.6");
+    assert!((took - 6.0 * 0.3 / cos).abs() < 1e-3, "{took}");
+    let window = |w, h| {
+        let mut p = house();
+        p.windows.push(RoofWindow {
+            x: 1.0,
+            y: 0.5,
+            width: w,
+            height: h,
+        });
+        p
+    };
+    assert_eq!(size(&window(0.78, 1.18)), None);
+    let large = window(6.0, 1.0);
+    taken(Some(&house()), &large);
+    assert!((size(&large).expect("told") - 6.0).abs() < 1e-6);
+    // The south slope is 13 x 4.5 m in plan: half of it is 29.25 m2. A large
+    // opening alone is an atrium.
+    let opening = |w: f64| {
+        let mut p = house();
+        p.roof_openings.push(chimney(0.0, 0.0, w, 3.0, 0.0));
+        p
+    };
+    assert_eq!(size(&opening(9.7)), None);
+    assert!(size(&opening(9.8)).is_some());
+}
+
+// --------------------------------------------- another building's roof
+
+/// SEQ-05: a taller building put over the house: its chimney is buried and
+/// its window is cut out of the new roof. Both are named.
+#[test]
+fn a_taller_building_over_a_house_names_the_objects_under_it() {
+    let mut p = house();
+    p.windows.push(RoofWindow {
+        x: 3.0,
+        y: 1.0,
+        width: 0.78,
+        height: 1.18,
+    });
+    p.roof_openings.push(chimney(8.0, 1.0, 0.6, 0.6, 0.0));
+    p.chimneys.push(chimney(6.0, 2.0, 0.6, 0.6, 6.35));
+    assert_eq!(notices(&p), vec![]);
+    let mut tall = p.clone();
+    tall.parts.push(building(1.0, -1.0, 14.0, 10.0, 40.0, 9.0));
+    taken(Some(&p), &tall);
+    let all = notices(&tall);
+    let of = |kind: &str| all.iter().filter(|n| n.kind == kind).collect::<Vec<_>>();
+    assert_eq!(of("chimney_below_roof").len(), 1, "{all:?}");
+    let on = of("object_on_taller_building");
+    assert_eq!(on.len(), 2, "{all:?}");
+    for n in on {
+        assert_eq!(n.part, Some(0));
+        assert!((n.value - (9.0 - roof_at(4.0))).abs() < 1e-3, "{n:?}");
+    }
+    // A wing whose ridge meets the house's roof says nothing.
+    let mut wing = p.clone();
+    wing.parts.push(building(2.0, -4.0, 5.0, 8.0, 40.0, 3.0));
+    assert!(
+        notices(&wing)
+            .iter()
+            .all(|n| n.kind != "object_on_taller_building")
+    );
+}
+
+// ------------------------------------------------------------- the reverts
+
+/// A revert that mixes two states is judged as an edit; one that brings a
+/// stored state back is not, whatever it holds.
+#[test]
+fn a_revert_is_refused_only_for_what_neither_state_had() {
+    // Before: half-hip 0.8 of 1 m of ridge. The AI lowered it, the user then
+    // made the dormer 1 m wide, 0.5 m of ridge.
+    let half = |width: f64, height: f64| {
+        let mut p = dormer();
+        p.kind = DormerKind::HalfHip;
+        (p.width, p.half_hip_height) = (width, height);
+        with(&p)
+    };
+    let (earlier, now, mixed) = (half(2.0, 0.8), half(1.0, 0.3), half(1.0, 0.8));
+    let e = check_reverted_objects(&now, Some(&earlier), &mixed).unwrap_err();
+    assert!(e.starts_with("dormer_half_hip: dormer 0"), "{e}");
+    // A state with a fault comes back as it was, and with a later edit beside
+    // it.
+    assert_eq!(check_reverted_objects(&now, Some(&mixed), &mixed), Ok(()));
+    let mut other = mixed.clone();
+    other.chimneys.push(chimney(8.0, 1.0, 0.6, 0.6, 6.0));
+    assert_eq!(check_reverted_objects(&now, Some(&mixed), &other), Ok(()));
+}
+
+/// Undo in the editor puts back a state the job had: the save takes it.
+#[test]
+fn undo_brings_back_a_dormer_that_breaks_a_rule() {
+    let mut d = dormer();
+    d.overhang = 60.0;
+    let old = with(&d);
+    let now = house();
+    refused(Some(&now), &old, "dormer_overhang");
+    let restored = RestoredObjects {
+        dormers: old.dormers.clone(),
+        parts: old.parts.clone(),
+        ..Default::default()
+    };
+    commands::check_write_restoring(Some(&now), &old, &restored).unwrap();
+}
+
+/// Objects of a deleted building are not new on the one left.
+#[test]
+fn deleting_a_building_introduces_nothing() {
+    let mut p = with(&dormer());
+    p.parts.push(building(30.0, 0.0, 12.0, 8.0, 40.0, 3.0));
+    p.chimneys.push(chimney(3.0, 5.0, 0.6, 0.6, 8.0));
+    let mut after = p.clone();
+    delete_part(&mut after, 1).unwrap();
+    taken(Some(&p), &after);
+}
+
+/// The bounds refuse no dormer, chimney or opening of a job the repository
+/// knows (the DACAD cases, the job files, the harness): each judged as new.
+#[test]
+fn no_known_job_breaks_a_bound() {
+    let jobs = (fixture_jobs::known_jobs().into_iter())
+        .chain(own_jobs::jobs().into_iter().map(|(n, _, p)| (n, p)));
+    let (mut dormers, mut chimneys, mut left_out) = (0, 0, 0);
+    for (name, p) in jobs {
+        if p.dormers.is_empty() && p.chimneys.is_empty() && p.roof_openings.is_empty() {
+            continue;
+        }
+        dormers += p.dormers.len();
+        chimneys += p.chimneys.len();
+        if let Err(e) = values::check_values_from(&[], &p) {
+            // A shape the calculation leaves out, refused before this rule
+            // too (MATH-003): a front of 100 degrees.
+            assert!(e.starts_with("dormer_pitch"), "{name}: {e}");
+            left_out += 1;
+        }
+    }
+    // At the time of writing 19 dormers, one of them left out, and 16 chimneys.
+    assert!(dormers >= 19 && chimneys >= 16, "{dormers} {chimneys}");
+    assert_eq!(left_out, 1);
+}

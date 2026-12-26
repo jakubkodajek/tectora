@@ -85,7 +85,7 @@ fn dot(a: Point2, b: Point2) -> f64 {
     a.x * b.x + a.y * b.y
 }
 
-fn inside(poly: &[Point2], p: Point2) -> bool {
+pub(crate) fn inside(poly: &[Point2], p: Point2) -> bool {
     let mut c = false;
     let n = poly.len();
     let mut j = n.wrapping_sub(1);
@@ -379,7 +379,16 @@ pub fn placements_with(project: &Project, geos: Option<&[RoofGeometry]>) -> Plac
     if !any {
         return Placements::default();
     }
-    let mut out = placements_bare(project, &bare_roof(project));
+    placements_of(project, &bare_roof(project), geos)
+}
+
+/// [`placements_with`] on a given bare roof ([`bare_roof`] of the project).
+pub(crate) fn placements_of(
+    project: &Project,
+    bare: &[RoofGeometry],
+    geos: Option<&[RoofGeometry]>,
+) -> Placements {
+    let mut out = placements_bare(project, bare);
     with_deductions(project, &mut out, geos);
     out
 }

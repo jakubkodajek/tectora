@@ -1,0 +1,237 @@
+//! The edit rule of `INP-007` for dormers and roof objects: no write gives
+//! one a value that no roof has, a chimney 1 km high, a dormer that looks up
+//! the slope or an opening of a millimetre.
+//!
+//! One check for every write (`super::check_object_from`): the app's saves
+//! and MCP. Only what the write adds is refused. An object that stands as it
+//! stood is not judged, whatever a wall edit did to the roof under it, and
+//! one that broke a rule already may be edited as long as it does not break
+//! it further, so a job that holds such an object can be put right.
+
+use serde::Serialize;
+
+use super::dormers::{DormerKind, DormerParams, Fault, excused, faults, faults_on, parse_dormer};
+use super::facts::above_plan;
+use super::onroof::kind_name;
+use super::openings::opening_box;
+use super::position::bare_roof;
+use super::transform::{ItemKind, ItemRef};
+use crate::model::{Chimney, Dormer, MAX_CHIMNEY_ABOVE_ROOF, MIN_OBJECT_SIDE, Project};
+use crate::result::RoofGeometry;
+
+/// By how much two sizes may differ and still be one that was turned: its
+/// corners are rounded to millimetres, m.
+const SAME_SIZE: f64 = 2e-3;
+
+/// An object a write gives a value no roof has.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct BadValue {
+    #[serde(flatten)]
+    pub item: ItemRef,
+    /// `dormer_pitch`, `dormer_segments`, `dormer_width`, `dormer_overhang`,
+    /// `dormer_half_hip`, `dormer_below_roof`, `dormer_direction`,
+    /// `object_too_small` or `chimney_height`.
+    pub code: &'static str,
+    /// The English reason.
+    pub why: String,
+}
+
+impl BadValue {
+    /// The refusal as the MCP tools and the save say it.
+    pub fn message(&self) -> String {
+        let what = kind_name(self.item.kind);
+        format!("{}: {what} {}: {}", self.code, self.item.index, self.why)
+    }
+}
+
+/// A state of the job with its roof, calculated when it is first asked for.
+struct State<'a> {
+    p: &'a Project,
+    bare: std::cell::OnceCell<Vec<RoofGeometry>>,
+}
+
+impl<'a> State<'a> {
+    fn new(p: &'a Project) -> Self {
+        State {
+            p,
+            bare: std::cell::OnceCell::new(),
+        }
+    }
+
+    fn bare(&self) -> &[RoofGeometry] {
+        self.bare.get_or_init(|| bare_roof(self.p))
+    }
+}
+
+/// The first object the write to `after` gives a value no roof has.
+/// `states`: the job before the write and the states Undo or Redo went back
+/// to (none for a new job, of which everything is judged).
+pub fn bad_value(states: &[&Project], after: &Project) -> Option<BadValue> {
+    let states: Vec<State> = states.iter().map(|p| State::new(p)).collect();
+    let after = State::new(after);
+    (bad_dormer(&states, &after))
+        .or_else(|| bad_box(&states, &after, ItemKind::Chimney))
+        .or_else(|| bad_box(&states, &after, ItemKind::RoofOpening))
+        .or_else(|| bad_top(&states, &after))
+}
+
+/// [`bad_value`] as a refusal.
+pub fn check_values_from(states: &[&Project], after: &Project) -> Result<(), String> {
+    match bad_value(states, after) {
+        Some(b) => Err(b.message()),
+        None => Ok(()),
+    }
+}
+
+/// Whether two dormers are one that was moved, turned, mirrored or lifted
+/// with its building: a copy of a stored dormer keeps what it broke.
+fn same_dormer(a: &DormerParams, b: &DormerParams) -> bool {
+    let same = |x: f64, y: f64| (x - y).abs() <= SAME_SIZE;
+    a.kind == b.kind
+        && same(a.width, b.width)
+        && same(a.pitch_deg, b.pitch_deg)
+        && same(a.front_pitch_deg, b.front_pitch_deg)
+        && same(a.overhang, b.overhang)
+        && same(a.side_overhang, b.side_overhang)
+}
+
+fn bad_dormer(states: &[State], after: &State) -> Option<BadValue> {
+    for (index, d) in after.p.dormers.iter().enumerate() {
+        crate::work::tick(states.iter().map(|s| s.p.dormers.len()).sum());
+        if states.iter().any(|s| s.p.dormers.contains(d)) {
+            continue;
+        }
+        let p = parse_dormer(d);
+        // A flat roof has no dormers, and a front of several walls is not
+        // measured at the middle of one.
+        let own_only = after.p.flat_roof || p.kind == DormerKind::General;
+        let of = |s: &State, p: &DormerParams| {
+            if own_only {
+                faults(p, None, None)
+            } else {
+                crate::work::tick(s.bare().iter().map(|g| g.faces.len()).sum());
+                faults_on(s.bare(), p)
+            }
+        };
+        let found = of(after, &p);
+        if found.is_empty() {
+            continue;
+        }
+        // What the dormer it was broke, where it stood and where it would
+        // stand on the walls as they are now: what a wall edit did to it is
+        // not this edit's.
+        let mut had: Vec<Fault> = Vec::new();
+        for s in states {
+            for (k, old) in s.p.dormers.iter().enumerate() {
+                let old: &Dormer = old;
+                let was = parse_dormer(old);
+                if k == index || same_dormer(&was, &p) {
+                    had.extend(of(s, &was));
+                    had.extend(of(after, &was));
+                }
+            }
+        }
+        if let Some(f) = found.into_iter().find(|f| !excused(f, &had)) {
+            return Some(BadValue {
+                item: ItemRef {
+                    kind: ItemKind::Dormer,
+                    index,
+                },
+                code: f.code,
+                why: f.why,
+            });
+        }
+    }
+    None
+}
+
+fn boxes(p: &Project, kind: ItemKind) -> &[Chimney] {
+    match kind {
+        ItemKind::Chimney => &p.chimneys,
+        _ => &p.roof_openings,
+    }
+}
+
+/// The shorter side of the box of `c`; `None` for one without area, which
+/// `Project::problems` names.
+fn short_side(c: &Chimney) -> Option<f64> {
+    let b = opening_box(&c.corners)?;
+    Some(b.width.min(b.depth))
+}
+
+/// A chimney or opening with a side under [`MIN_OBJECT_SIDE`] (a window:
+/// `super::check_window_sizes`).
+fn bad_box(states: &[State], after: &State, kind: ItemKind) -> Option<BadValue> {
+    for (index, c) in boxes(after.p, kind).iter().enumerate() {
+        let Some(side) = short_side(c).filter(|s| *s < MIN_OBJECT_SIDE - SAME_SIZE) else {
+            continue;
+        };
+        crate::work::tick(states.iter().map(|s| boxes(s.p, kind).len()).sum());
+        let had = (states.iter().flat_map(|s| boxes(s.p, kind)))
+            .any(|o| short_side(o).is_some_and(|was| (was - side).abs() <= SAME_SIZE));
+        let was_worse = (states.iter())
+            .filter_map(|s| boxes(s.p, kind).get(index))
+            .any(|o| short_side(o).is_some_and(|was| was <= side));
+        if !had && !was_worse {
+            return Some(BadValue {
+                item: ItemRef { kind, index },
+                code: "object_too_small",
+                why: format!(
+                    "its shortest side is {side} m; width and depth must be at least {MIN_OBJECT_SIDE} m"
+                ),
+            });
+        }
+    }
+    None
+}
+
+/// A chimney whose top stands more than [`MAX_CHIMNEY_ABOVE_ROOF`] above the
+/// roof under it. One whose top a wall edit left under the roof is told by
+/// `crate::notices::object_notices`.
+fn bad_top(states: &[State], after: &State) -> Option<BadValue> {
+    let too_high = |s: &State, c: &Chimney| {
+        let above = above_plan(s.bare(), &c.corners, c.height)?;
+        (above > MAX_CHIMNEY_ABOVE_ROOF).then(|| Fault {
+            code: "chimney_height",
+            by: above - MAX_CHIMNEY_ABOVE_ROOF,
+            why: format!(
+                "its top at {} m stands {above:.2} m above the roof under it (at most {MAX_CHIMNEY_ABOVE_ROOF} m); height is the top above ground, m",
+                c.height
+            ),
+        })
+    };
+    for (index, c) in after.p.chimneys.iter().enumerate() {
+        crate::work::tick(states.iter().map(|s| s.p.chimneys.len()).sum());
+        if states.iter().any(|s| s.p.chimneys.contains(c)) {
+            continue;
+        }
+        let Some(f) = too_high(after, c) else {
+            continue;
+        };
+        let size = |c: &Chimney| opening_box(&c.corners).map(|b| (b.width, b.depth));
+        let one = |a: &Chimney| match (size(a), size(c)) {
+            (Some(a), Some(b)) => (a.0 - b.0).abs() <= SAME_SIZE && (a.1 - b.1).abs() <= SAME_SIZE,
+            _ => false,
+        };
+        let mut had = Vec::new();
+        for s in states {
+            for (k, old) in s.p.chimneys.iter().enumerate() {
+                if k == index || one(old) {
+                    had.extend(too_high(s, old));
+                    had.extend(too_high(after, old));
+                }
+            }
+        }
+        if !excused(&f, &had) {
+            return Some(BadValue {
+                item: ItemRef {
+                    kind: ItemKind::Chimney,
+                    index,
+                },
+                code: f.code,
+                why: f.why,
+            });
+        }
+    }
+    None
+}

@@ -242,6 +242,26 @@ pub fn chimney_default_base(geos: &[RoofGeometry], corners: &[Point2]) -> Option
     roof_height_at(geos, c)
 }
 
+/// Refuses the size and turn of a rectangle a chimney or opening is to be
+/// made of where [`chimney_from_rect`] would make another one: a negative
+/// side turns it over onto the other side of its corner (OBJ-10), a turn of
+/// billions of degrees loses its digits. A side of 0 has no plan area, which
+/// the callers say.
+pub fn check_rect(width: f64, depth: f64, rotation_deg: f64) -> Result<(), String> {
+    for (name, v) in [("width", width), ("depth", depth)] {
+        if !v.is_finite() || v < 0.0 {
+            return Err(format!(
+                "{name} {v} must be a positive number of metres, at least {} m",
+                crate::model::MIN_OBJECT_SIDE
+            ));
+        }
+    }
+    if !(rotation_deg.is_finite() && rotation_deg.abs() < crate::model::MAX_COORD) {
+        return Err("rotation_deg must be a finite number in range".into());
+    }
+    Ok(())
+}
+
 /// A rectangular chimney from a corner, size and rotation in degrees.
 pub fn chimney_from_rect(
     x: f64,

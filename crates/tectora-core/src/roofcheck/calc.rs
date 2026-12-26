@@ -94,9 +94,22 @@ pub(super) fn items(
             target: Some(CheckTarget {
                 part: n.part,
                 wall: n.edge,
-                object: n.line.map(|index| ObjectRef {
+                object: (n.line.map(|index| ObjectRef {
                     kind: "manual_line",
                     index,
+                }))
+                .or_else(|| {
+                    use crate::edit::transform::ItemKind;
+                    n.object.map(|o| ObjectRef {
+                        kind: match o.kind {
+                            ItemKind::Dormer => "dormer",
+                            ItemKind::Chimney => "chimney",
+                            ItemKind::Window => "window",
+                            ItemKind::RoofOpening => "opening",
+                            _ => "object",
+                        },
+                        index: o.index,
+                    })
                 }),
                 ..Default::default()
             }),

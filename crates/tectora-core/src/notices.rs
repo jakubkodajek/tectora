@@ -13,7 +13,16 @@
 
 use serde::Serialize;
 
-use crate::model::{EdgeDef, Project};
+use crate::edit::dormers::{DormerKind, faults_on, parse_dormer};
+use crate::edit::facts::{above_plan, facts_on};
+use crate::edit::openings::opening_box;
+use crate::edit::position::{bare_roof, inside};
+use crate::edit::transform::{ItemKind, ItemRef};
+use crate::geom::Point2;
+use crate::model::{
+    Chimney, Dormer, EdgeDef, MAX_DORMER_TURN_DEG, Project, UNUSUAL_OBJECT_SHARE,
+    UNUSUAL_OBJECT_SIDE, UNUSUAL_PITCH_DEG,
+};
 use crate::result::RoofGeometry;
 
 /// Above this an overhang is unusual, m (overhangs stay well under 1,5 m).
@@ -30,21 +39,32 @@ pub const AT_RIDGE: f64 = 0.01;
 pub struct InputNotice {
     /// `unusual_overhang`, `unusual_height` (an eave height),
     /// `unusual_length`, `unusual_building_height`, `half_hip_above_ridge`,
-    /// `break_above_ridge` or `unusual_line_length` (a hand-drawn line).
+    /// `break_above_ridge`, `unusual_line_length` (a hand-drawn line), or
+    /// one of an object on the roof ([`object_notices`]):
+    /// `unusual_object_size`, `chimney_below_roof`, `dormer_below_roof`,
+    /// `dormer_direction`, `object_on_taller_building`, `unusual_pitch`.
     pub kind: &'static str,
-    /// The building; absent for a hand-drawn line.
+    /// The building; absent for a hand-drawn line and an object, but the one
+    /// under the object for `object_on_taller_building`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub part: Option<usize>,
     /// The hand-drawn line (`unusual_line_length`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<usize>,
+    /// The dormer, chimney, roof window or roof opening.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub object: Option<ItemRef>,
     /// The wall; absent for a building height.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub edge: Option<usize>,
     /// The pitch break's index (`break_above_ridge`).
     #[serde(rename = "break", skip_serializing_if = "Option::is_none")]
     pub brk: Option<usize>,
-    /// The value typed (`unusual_*`) or the ridge height (`*_above_ridge`).
+    /// The value typed (`unusual_*`), the ridge height (`*_above_ridge`), the
+    /// area of roof an object takes, m² (`unusual_object_size`), how far it
+    /// lies under the roof, m (`*_below_roof`), how far a dormer's front is
+    /// turned off the fall line, degrees (`dormer_direction`), or how far the
+    /// building under an object stays below the eave of the one it lies on, m.
     pub value: f64,
 }
 
@@ -75,6 +95,7 @@ pub fn unusual_values(project: &Project) -> Vec<InputNotice> {
                 kind,
                 part: Some(pi),
                 line: None,
+                object: None,
                 edge: Some(ei),
                 brk: None,
                 value,
@@ -107,6 +128,7 @@ pub fn unusual_lines(project: &Project) -> Vec<InputNotice> {
             kind: "unusual_line_length",
             part: None,
             line: Some(i),
+            object: None,
             edge: None,
             brk: None,
             value: l.length(),
@@ -162,6 +184,7 @@ pub fn above_ridge_issues(project: &Project, ridges: &[Option<f64>]) -> Vec<Inpu
                     kind: "half_hip_above_ridge",
                     part: Some(pi),
                     line: None,
+                    object: None,
                     edge: Some(ei),
                     brk: None,
                     value: ridge,
@@ -174,6 +197,7 @@ pub fn above_ridge_issues(project: &Project, ridges: &[Option<f64>]) -> Vec<Inpu
                             kind: "break_above_ridge",
                             part: Some(pi),
                             line: None,
+                            object: None,
                             edge: Some(ei),
                             brk: Some(bi),
                             value: ridge,
@@ -186,9 +210,166 @@ pub fn above_ridge_issues(project: &Project, ridges: &[Option<f64>]) -> Vec<Inpu
     out
 }
 
+/// The steepest roof plane a dormer was given, degrees: its gables stand
+/// upright, and a round dormer's cheeks start steep by its arc.
+fn dormer_pitch(d: &Dormer) -> Option<f64> {
+    if parse_dormer(d).kind == DormerKind::Round {
+        return None;
+    }
+    let sloped = d.edges.iter().filter(|e| !gable(e)).map(|e| e.pitch_deg);
+    let hips = (d.edges.iter()).filter_map(|e| e.half_hip.as_ref().map(|h| h.pitch_deg));
+    sloped.chain(hips).filter(|p| *p < 90.0).reduce(f64::max)
+}
+
+/// The lower building `at` stands in the walls of, when the roof of the taller
+/// building `host` goes over it: its index and by how much its highest point
+/// stays under the host's lowest eave, m. A wing whose ridge is above that
+/// eave meets the host's roof, and nothing says which one was meant.
+fn building_below(project: &Project, host: usize, at: Point2) -> Option<(usize, f64)> {
+    let eaves = (project.parts.get(host)?.edges.iter()).filter(|e| !gable(e));
+    let eave = eaves.map(|e| e.eave_height).reduce(f64::min)?;
+    for (i, p) in project.parts.iter().enumerate() {
+        crate::work::tick(p.edges.len());
+        let outline: Vec<Point2> = p.edges.iter().map(|e| e.start).collect();
+        if i == host || !inside(&outline, at) {
+            continue;
+        }
+        // Covered by the host it has no faces in the joined roof.
+        let alone = Project {
+            parts: vec![p.clone()],
+            ..Project::new("")
+        };
+        let top = ridges(&bare_roof(&alone)).first().copied().flatten()?;
+        if top < eave {
+            return Some((i, eave - top));
+        }
+    }
+    None
+}
+
+/// The notices of the dormers, chimneys, roof windows and openings
+/// (`INP-007`), on the roof of the walls alone (`edit::position::bare_roof`),
+/// in the order dormers, chimneys, windows, openings:
+/// - `unusual_object_size`: a window, chimney or opening that takes more
+///   than half of the face it lies on, or a window or chimney with a side
+///   over 3 m (6 m typed for 0.6), with the area it takes, m²;
+/// - `chimney_below_roof`: its top is not above the roof under its whole
+///   plan, with how far it is buried, m;
+/// - `dormer_below_roof`: the roof rises over its front wall (a wall edit
+///   raised it), with how far, m;
+/// - `dormer_direction`: its front looks across or up the slope, not down it
+///   (its wall was made a gable), with how far it is turned, degrees;
+/// - `object_on_taller_building`: a window or opening stands within the walls
+///   of a lower building `part` that another one's roof goes over, so it is
+///   cut out of the roof above, `value` m between the lower one's
+///   highest point and the taller one's eave;
+/// - `unusual_pitch`: a dormer's plane over 75°.
+pub fn object_notices(project: &Project, bare: &[RoofGeometry]) -> Vec<InputNotice> {
+    let mut out = Vec::new();
+    let mut add_on = |kind, part, item, index, value: f64| {
+        if value.is_finite() {
+            out.push(InputNotice {
+                kind,
+                part,
+                line: None,
+                object: Some(ItemRef { kind: item, index }),
+                edge: None,
+                brk: None,
+                value,
+            });
+        }
+    };
+    macro_rules! add {
+        ($kind:expr, $item:expr, $i:expr, $v:expr) => {
+            add_on($kind, None, $item, $i, $v)
+        };
+    }
+    for (i, d) in project.dormers.iter().enumerate() {
+        if let Some(p) = dormer_pitch(d).filter(|p| *p > UNUSUAL_PITCH_DEG) {
+            add!("unusual_pitch", ItemKind::Dormer, i, p);
+        }
+        let params = parse_dormer(d);
+        if project.flat_roof || params.kind == DormerKind::General {
+            continue;
+        }
+        crate::work::tick(bare.iter().map(|g| g.faces.len()).sum());
+        for f in faults_on(bare, &params) {
+            match f.code {
+                "dormer_below_roof" => add!("dormer_below_roof", ItemKind::Dormer, i, f.by),
+                "dormer_direction" => {
+                    let turn = f.by + MAX_DORMER_TURN_DEG;
+                    add!("dormer_direction", ItemKind::Dormer, i, turn);
+                }
+                _ => {}
+            }
+        }
+    }
+    // Only what is placed is asked for its face.
+    let asked = Project {
+        dormers: Vec::new(),
+        ..project.clone()
+    };
+    let facts = facts_on(&asked, bare);
+    // The area an object takes of its face, where that or a side is unusual.
+    let unusual = |fact: &crate::edit::facts::ObjectFacts, side: f64| {
+        let took = fact.slope_area?;
+        let face = bare.get(fact.part)?.faces.get(fact.face)?.area;
+        (side > UNUSUAL_OBJECT_SIDE || took > face * UNUSUAL_OBJECT_SHARE).then_some(took)
+    };
+    let side = |c: &Chimney| opening_box(&c.corners).map_or(0.0, |b| b.width.max(b.depth));
+    for (i, c) in project.chimneys.iter().enumerate() {
+        let fact = facts.chimneys.get(i).and_then(Option::as_ref);
+        if let Some(took) = fact.and_then(|f| unusual(f, side(c))) {
+            add!("unusual_object_size", ItemKind::Chimney, i, took);
+        }
+        if let Some(above) = above_plan(bare, &c.corners, c.height).filter(|a| *a <= 0.0) {
+            add!("chimney_below_roof", ItemKind::Chimney, i, -above);
+        }
+    }
+    let mut on_taller = |item, i, fact: Option<&crate::edit::facts::ObjectFacts>, at| {
+        if project.parts.len() > 1
+            && let Some((low, by)) = fact.and_then(|f| building_below(project, f.part, at))
+        {
+            add_on("object_on_taller_building", Some(low), item, i, by);
+        }
+    };
+    for (i, w) in project.windows.iter().enumerate() {
+        on_taller(
+            ItemKind::Window,
+            i,
+            facts.windows.get(i).and_then(Option::as_ref),
+            Point2::new(w.x, w.y),
+        );
+    }
+    for (i, c) in project.roof_openings.iter().enumerate() {
+        let n = c.corners.len().max(1) as f64;
+        let mid = Point2::new(
+            c.corners.iter().map(|p| p.x).sum::<f64>() / n,
+            c.corners.iter().map(|p| p.y).sum::<f64>() / n,
+        );
+        let fact = facts.roof_openings.get(i).and_then(Option::as_ref);
+        on_taller(ItemKind::RoofOpening, i, fact, mid);
+    }
+    for (i, w) in project.windows.iter().enumerate() {
+        let fact = facts.windows.get(i).and_then(Option::as_ref);
+        if let Some(took) = fact.and_then(|f| unusual(f, w.width.max(w.height))) {
+            add!("unusual_object_size", ItemKind::Window, i, took);
+        }
+    }
+    // A large opening alone is no slip: an atrium.
+    for i in 0..project.roof_openings.len() {
+        let fact = facts.roof_openings.get(i).and_then(Option::as_ref);
+        if let Some(took) = fact.and_then(|f| unusual(f, 0.0)) {
+            add!("unusual_object_size", ItemKind::RoofOpening, i, took);
+        }
+    }
+    out
+}
+
 /// All notices of a calculated project: the unusual wall values, an
 /// unusual building height (the wall bar's mark), the half-hips and
-/// breaks above the ridge and the unusually long hand-drawn lines.
+/// breaks above the ridge, the unusually long hand-drawn lines and those of
+/// the objects on the roof ([`object_notices`]).
 pub fn input_notices(project: &Project, geos: &[RoofGeometry]) -> Vec<InputNotice> {
     let mut out = unusual_values(project);
     for (pi, p) in project.parts.iter().enumerate() {
@@ -197,6 +378,7 @@ pub fn input_notices(project: &Project, geos: &[RoofGeometry]) -> Vec<InputNotic
                 kind: "unusual_building_height",
                 part: Some(pi),
                 line: None,
+                object: None,
                 edge: None,
                 brk: None,
                 value: h,
@@ -205,6 +387,15 @@ pub fn input_notices(project: &Project, geos: &[RoofGeometry]) -> Vec<InputNotic
     }
     out.extend(above_ridge_issues(project, &ridges(geos)));
     out.extend(unusual_lines(project));
+    let objects = !(project.dormers.is_empty()
+        && project.chimneys.is_empty()
+        && project.windows.is_empty()
+        && project.roof_openings.is_empty());
+    if objects && geos.iter().any(|g| !g.faces.is_empty()) {
+        // A calculation of its own: inside the caller's bound, or its own.
+        let found = crate::work::calculate(|| object_notices(project, &bare_roof(project)));
+        out.extend(found.unwrap_or_default());
+    }
     out
 }
 

@@ -33,6 +33,7 @@ pub mod probe;
 pub mod round;
 pub mod towers;
 pub mod transform;
+pub mod values;
 pub mod wallrules;
 
 /// New values for some fields of one wall; `None` keeps the field.
@@ -327,10 +328,10 @@ pub fn check_windows(project: &Project) -> Result<(), OversizeWindow> {
 }
 
 /// Smallest and largest side of a roof window, m (`width` and `height`).
-pub const MIN_WINDOW_SIDE: f64 = 0.01;
+pub const MIN_WINDOW_SIDE: f64 = crate::model::MIN_OBJECT_SIDE;
 pub const MAX_WINDOW_SIDE: f64 = 100.0;
 
-/// Refuses a roof window that has no usable size: not finite, under 1 cm or
+/// Refuses a roof window that has no usable size: not finite, under 5 cm or
 /// over 100 m on a side (HUNTC-003: 179 m passed `check_values`).
 pub fn check_window_sizes(project: &Project) -> Result<(), String> {
     let side = MIN_WINDOW_SIDE..=MAX_WINDOW_SIDE;
@@ -384,20 +385,115 @@ pub fn check_windows_write(before: Option<&Project>, after: &Project) -> Result<
 
 /// Every object rule of a write: [`check_windows_write`], then
 /// [`onroof::check_objects_write`] (nothing put off the roof or on
-/// another object).
+/// another object) and [`values::check_values_from`] (no dormer, chimney or
+/// opening of a size, height or direction no roof has).
 pub fn check_object_write(before: Option<&Project>, after: &Project) -> Result<(), String> {
     check_object_from(before, before.as_slice(), after)
 }
 
-/// [`check_object_write`] with the overlaps judged against `states`: the job
-/// before the write and the states Undo or Redo went back to.
+/// [`check_object_write`] with the overlaps and values judged against
+/// `states`: the job before the write and the states Undo or Redo went back to.
 pub fn check_object_from(
     before: Option<&Project>,
     states: &[&Project],
     after: &Project,
 ) -> Result<(), String> {
     check_windows_write(before, after)?;
-    onroof::check_objects_from(before, states, after)
+    onroof::check_objects_from(before, states, after)?;
+    values::check_values_from(states, after)
+}
+
+/// Why a write is refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditError {
+    /// `wall_rule` (`INP-002`), `not_buildable` (`INP-007`), `out_of_range`
+    /// for the object rules (`INP-005`; `detail` starts with their own code)
+    /// or `internal`.
+    pub code: &'static str,
+    /// The refusal as MCP and a save give it.
+    pub detail: String,
+}
+
+impl std::fmt::Display for EditError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.detail)
+    }
+}
+
+/// What a write is judged against: only what none of these had is new.
+#[derive(Clone, Copy, Default)]
+pub struct Written<'a> {
+    /// The job before the write; none for a new job, where all is new.
+    pub before: Option<&'a Project>,
+    /// The version a revert goes back to.
+    pub earlier: Option<&'a Project>,
+    /// The buildings, dormers and towers Undo or Redo put back.
+    pub restored: Option<&'a Project>,
+}
+
+/// The one check of a write, on every route: an MCP write (`commit`), the
+/// app's save (`commands::check_write`), the job a write is merged onto
+/// (`save_onto_current`) and a revert (`store::revert`). It refuses the
+/// first thing the write introduces that breaks a wall rule
+/// ([`wallrules`]), or puts an object where none can be or gives it a value
+/// none has ([`check_object_write`]: [`onroof`], [`overlap`], [`values`]). A
+/// job too complex to calculate skips the object rules (`INP-004`).
+///
+/// A new rule that needs no roof goes into [`check_written_from`], one that
+/// needs it into [`check_object_from`] and [`check_reverted_objects`]: no
+/// route has a list of its own.
+pub fn check_written(before: Option<&Project>, after: &Project) -> Result<(), EditError> {
+    let w = Written {
+        before,
+        ..Written::default()
+    };
+    check_written_from(w, after, || {
+        match crate::work::calculate(|| check_object_write(before, after)) {
+            Ok(r) => r.map(|()| true),
+            Err(crate::work::Refusal::TooComplex) => Ok(false),
+            Err(crate::work::Refusal::Failed(d)) => Err(d),
+        }
+    })
+    .map(|_| ())
+}
+
+/// [`check_written`] against all of `w`, with `objects` as the object rules
+/// inside the caller's own bound (MCP's is in time too): `Ok(false)` when the
+/// roof is too complex to judge them, which is the answer then.
+pub fn check_written_from(
+    w: Written,
+    after: &Project,
+    objects: impl FnOnce() -> Result<bool, String>,
+) -> Result<bool, EditError> {
+    let refused = |code, detail| EditError { code, detail };
+    // A wall that was put back is the job's own too.
+    let known: Vec<EdgeDef> = (w.earlier.iter().chain(&w.restored))
+        .flat_map(|p| {
+            (p.parts.iter().flat_map(|p| &p.edges)).chain(p.dormers.iter().flat_map(|d| &d.edges))
+        })
+        .cloned()
+        .collect();
+    if let Some(r) = wallrules::first_new_wall_break(w.before, after, &known) {
+        return Err(refused("wall_rule", r.text(after)));
+    }
+    objects().map_err(|e| refused("out_of_range", e))
+}
+
+/// The object rules of a revert from `now` to `after`, a version made of the
+/// stored `earlier` one and later edits: no two objects in one place
+/// (`INP-005`), none with a value none has (`INP-007`). What the revert
+/// leaves off the roof is told by the calculation, as after an edit of the
+/// walls.
+pub fn check_reverted_objects(
+    now: &Project,
+    earlier: Option<&Project>,
+    after: &Project,
+) -> Result<(), String> {
+    let states: Vec<&Project> = std::iter::once(now).chain(earlier).collect();
+    match overlap::new_overlap_from(&states, after) {
+        Some(two) => Err(overlap::message(&two)),
+        None => values::check_values_from(&states, after),
+    }
 }
 
 /// The values of a new roof wall as every creating command takes them
