@@ -2,6 +2,7 @@
 // a translated message for the user plus the original text for "Details".
 
 import { KNOWN_ERRORS } from "./bugreport";
+import { parseWallRefusal, wallRuleText } from "./wallrules";
 import { numberLocale, t } from "./i18n.svelte";
 import { num } from "./format";
 import { isDefaultPartName } from "./partname";
@@ -79,6 +80,7 @@ const KNOWN = new Set([
   "invalid_id",
   "dormer_in_tower",
   "wall_rule",
+  "not_buildable",
   "not_found",
   "unreadable",
   "newer_format",
@@ -179,6 +181,9 @@ export function describeError(e: unknown, action?: Action): Described {
   if (named && (named.over || named.by_tower || named.kind === "dormer")) {
     return { code: err.code, title, message: offRoofReason(named), detail: err.detail };
   }
+  // An outline or value that cannot be a roof (core `edit::buildable`): which building and why.
+  const build = err.code === "not_buildable" ? parseWallRefusal(err.detail ?? "") : null;
+  if (build) return { code: err.code, title, message: `${wallRuleText(build, null)}.`, detail: err.detail };
   // A dormer in a tower's shaft is no window, chimney or opening (review 2026-11-30 ERR-001).
   const dormerShaft = offRoof && /^object_off_roof: dormer \d+ would run/.test(err.detail ?? "");
   return {
@@ -377,7 +382,7 @@ export function transformRefusal(e: unknown): DialogRefusal | null {
   const err = toAppError(e);
   // A mirror on a job too complex to calculate: the windows' faces are not known (core `transform_part`).
   if (err.code === "too_complex") return { text: t("xf.tooComplex"), detail: err.code };
-  const objects = err.code === "tower_over_object" || err.code === "objects_overlap" || (err.code === "out_of_range" && /^(object_off_roof|tower_over_object|objects_overlap)/.test(err.detail ?? ""));
+  const objects = err.code === "not_buildable" || err.code === "tower_over_object" || err.code === "objects_overlap" || (err.code === "out_of_range" && /^(object_off_roof|tower_over_object|objects_overlap)/.test(err.detail ?? ""));
   if (!objects) return null;
   return { text: describeError(err).message, detail: err.code };
 }

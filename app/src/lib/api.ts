@@ -221,16 +221,17 @@ export const api = {
   carryDormer: (before: Project, project: Project, from: number, to: number) =>
     invoke<{ project: Project; carried: { kind: "chimney" | "window" | "roof_opening"; index: number }[] }>("carry_dormer", { before, project, from, to }),
   /**
-   * The first wall rule the edit from `before` to `project` newly breaks (a pitch break on a plain gable, below the eave or the
+   * The first wall rule or rule of what can be a roof the edit from `before` to `project` newly breaks (a pitch break on a plain gable, below the eave or the
    * half-hip, two at one height, a half-hip below the eave), or null (core `check_wall_rules`, audit r25 HUNT-2402). Text:
-   * `wall.rule.<code>`; every save and MCP write refuses the same edit (error code `wall_rule`).
+   * `wall.rule.<code>`; an outline or value that cannot be a roof (core `edit::buildable`, INP-007): `build.rule.<code>` or
+   * `prob.<code>`. Every save and MCP write refuses the same edit (error codes `wall_rule`, `not_buildable`).
    */
   checkWallRules: (before: Project, project: Project) =>
     invoke<{
-      owner: "part" | "dormer";
+      owner: "part" | "dormer" | "tower";
       index: number;
-      edge: number;
-      code: "break_on_gable" | "break_below_eave" | "break_duplicate" | "half_hip_below_eave" | "break_below_half_hip";
+      edge?: number | null;
+      code: string;
     } | null>("check_wall_rules", { before, project }),
   /** The roof under dormer `index` at the middle of its front (height, rise per metre into the roof), or null off it. */
   dormerHost: (project: Project, index: number) => invoke<HostSlope | null>("dormer_host", { project, index }),

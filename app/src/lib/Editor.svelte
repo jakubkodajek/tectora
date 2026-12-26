@@ -63,7 +63,7 @@
   import { changedEdges, changedItems, describeChanges, describeFigure, ghostOf } from "./changes";
   import { wallNotes } from "./wallnotes";
   import { merge3, sameJob } from "./merge";
-  import { wallRefusalOf, wallRuleText, type WallRefusal } from "./wallrules";
+  import { wallRefusalOf, wallRuleReason, wallRuleText, type WallRefusal } from "./wallrules";
   import { keepMissedNotice, takeMissedNotice } from "./missed";
   import { JobEdits, TRIES, heldName, notMade, type Hold, type ListName, type Outcome } from "./jobedits";
   import { deleteQuestion, named, sameNamed } from "./deletion";
@@ -415,13 +415,13 @@
   let failedSave = $state<{ code: string; toast: number; undo?: boolean } | null>(null);
   /**
    * A save the core refused for an edit's own sake (an object off the roof,
-   * a tower over an object, a wall rule): Undo of that edit frees the save,
+   * a tower over an object, a wall rule, what cannot be a roof): Undo of that edit frees the save,
    * so the status bar offers it beside Try again (audit r25 ERR-2403).
    */
   function undoFrees(e: unknown): boolean {
     const err = toAppError(e);
     const text = `${err.code} ${err.detail ?? ""}`;
-    return /\b(tower_over_object|object_off_roof|objects_overlap|wall_rule)\b/.test(text) || wallRefusalOf(err) !== null || /would stand over/.test(text);
+    return /\b(tower_over_object|object_off_roof|objects_overlap|wall_rule|not_buildable)\b/.test(text) || wallRefusalOf(err) !== null || /would stand over/.test(text);
   }
   /**
    * The file is readable again after a save failed because of it (a newer
@@ -1094,6 +1094,10 @@
     } catch (e) {
       return wallRefusalOf(e);
     }
+  }
+  /** Says that a corner, a length or a drawn building was not taken, and why (core rules of `checkWalls`). */
+  function notifyWall(wall: WallRefusal, job: Project | null) {
+    notify({ kind: "warning", code: wall.code, title: t("editor.notMade"), message: `${wallRuleText(wall, job)}.` });
   }
   /** Owner decision 5 of audit r25: the outside version was kept, the user's unsaved edit was not made. */
   function mergeNotMade(why: string) {
@@ -2248,8 +2252,10 @@
     setTimeout(() => plan?.fit(), 0);
   }
 
-  /** Throws `{ offRoof }` when `next` puts an object off the roof, a dormer into a shaft or a tower over an object that `before` did not (core edit::onroof). */
+  /** Throws `{ wallRule }` when `next` newly holds what cannot be a roof (`checkWalls`), and `{ offRoof }` when it puts an object off the roof, a dormer into a shaft or a tower over an object that `before` did not (core edit::onroof). */
   async function refuseOffRoof(before: Project, next: Project) {
+    const wall = await checkWalls(before, next);
+    if (wall) throw { wallRule: wall };
     if (objectPlan(next) === objectPlan(before)) return;
     const off = await offRoof(before, next);
     if (off) throw { offRoof: off };
@@ -2259,6 +2265,8 @@
   function transformWhy(e: unknown): { text: string; detail: string | null } | null {
     const off = (e as { offRoof?: OffRoof } | null)?.offRoof;
     if (off) return { text: offRoofText(off), detail: null };
+    const wall = (e as { wallRule?: WallRefusal } | null)?.wallRule;
+    if (wall) return { text: `${wallRuleText(wall, project)}.`, detail: null };
     return transformRefusal(e);
   }
 
@@ -2267,6 +2275,11 @@
     const off = (e as { offRoof?: OffRoof } | null)?.offRoof;
     if (off) {
       notifyOffRoof(off);
+      return true;
+    }
+    const wall = (e as { wallRule?: WallRefusal } | null)?.wallRule;
+    if (wall) {
+      notifyWall(wall, project);
       return true;
     }
     if (notifyRefusal(e, "transform")) return true;
@@ -2682,7 +2695,13 @@
     try {
       const o = await jobEdits.run(
         hold,
-        (job, part) => api.setWallLength($state.snapshot(job.parts[part]) as RoofPart, edge, len),
+        async (job, part) => {
+          const before = plain(job);
+          const next = await api.setWallLength(before.parts[part], edge, len);
+          const wall = await checkWalls(before, { ...before, parts: before.parts.map((p, i) => (i === part ? next : p)) });
+          if (wall) throw { wallRule: wall };
+          return next;
+        },
         (next, part) => {
           if (!project?.parts[part]) return;
           project.parts[part].edges = next.edges;
@@ -2691,6 +2710,11 @@
       );
       return notMade(o) ?? true;
     } catch (e) {
+      const wall = (e as { wallRule?: WallRefusal } | null)?.wallRule;
+      if (wall) {
+        notifyWall(wall, project);
+        return wallRuleText(wall, project);
+      }
       notifyError(e, "calc");
       return false;
     }
@@ -2748,13 +2772,19 @@
     if (p.x === x && p.y === y) return;
     // No answer of the core lands between the move and its merge (UI-502).
     const resume = jobEdits.pause();
+    const from = snapshot();
     moveCorner(es, v, x, y);
     recalc();
-    return pendingEdits.track(endVertexDragNow(part, v).finally(resume));
+    return pendingEdits.track(endVertexDragNow(from, part, v).finally(resume));
   }
 
-  /** End of a corner move: a corner dropped onto its neighbour merges into it, then the step is recorded. */
-  async function endVertexDragNow(part: number, v: number) {
+  /**
+   * End of a corner move: a corner dropped onto its neighbour merges into it,
+   * then the step is recorded. Where the building could not stand (core
+   * `check_wall_rules`: its walls cross, it is too thin) the corner goes back
+   * to the job `from`, with the reason.
+   */
+  async function endVertexDragNow(from: string, part: number, v: number) {
     const was = project?.parts[part];
     if (!project || !was) return;
     const drawn = JSON.stringify($state.snapshot(was));
@@ -2767,6 +2797,18 @@
       }
     } catch (e) {
       notifyError(e, "calc");
+    }
+    const dropped = snapshot();
+    const wall = await checkWalls(JSON.parse(from) as Project, JSON.parse(dropped) as Project);
+    // Only the job as it was dropped goes back: an AI save in between stays.
+    if (wall && project && snapshot() === dropped) {
+      drag.write(() => {
+        project = JSON.parse(from) as Project;
+        selection = { part, edge: v };
+        recalc();
+      });
+      notifyWall(wall, project);
+      return;
     }
     drag.write(commit);
   }
@@ -3783,10 +3825,14 @@
    */
   let refusedPlace = $state<{ item: ItemRef | null; outline: Point2[]; text: string } | null>(null);
   /** Asks the core about the object under the pointer while it moves (`object_off_roof`, as the drop does). */
-  type Probe = { before: Project; next: Project; item: ItemRef | null; outline: Point2[] };
+  type Probe = { before: Project; next: Project; item: ItemRef | null; outline: Point2[]; corner?: boolean };
   const askPlace = following(
     async (probe: () => Probe | Promise<Probe>) => {
-      const { before, next, item, outline } = await probe();
+      const { before, next, item, outline, corner } = await probe();
+      if (corner) {
+        const wall = await checkWalls(before, next);
+        return wall && { item, outline, text: wallRuleReason(wall) };
+      }
       const off = objectPlan(before) === objectPlan(next) ? null : await offRoof(before, next);
       return off && { item, outline, text: offRoofShort(off) };
     },
@@ -3831,6 +3877,12 @@
       const p = es?.[target.vertex]?.start;
       if (!es || !p || (p.x === to.x && p.y === to.y)) return false;
       moveCorner(es, target.vertex, to.x, to.y);
+      const next = snapshot();
+      askPlace.ask(async () => {
+        const job = JSON.parse(next) as Project;
+        const outline = job.parts[target.part]?.edges.map((e) => e.start) ?? [];
+        return { before: JSON.parse(d.base) as Project, next: job, item: null, outline, corner: true };
+      });
       recalc();
       return true;
     }
@@ -3884,7 +3936,7 @@
     const target = d.target;
     const to = d.last;
     if (!project || !to) return;
-    if (target.type === "vertex") return endVertexDragNow(target.part, target.vertex);
+    if (target.type === "vertex") return endVertexDragNow(d.base, target.part, target.vertex);
     if (target.type === "part") return finishPartDrag(d.base, target.part, to.x, to.y);
     if (target.type !== "item") return;
     const base: Project = JSON.parse(d.base);
@@ -4576,6 +4628,18 @@
     } catch (e) {
       notifyError(e, "calc");
       return;
+    }
+    // A building that cannot stand is not made: the drawing stays open, so a
+    // corner can be taken back (core `check_wall_rules`).
+    if (pts.length >= 3) {
+      const before = plain(project);
+      const drawnPart: RoofPart = { name: "", edges: pts.map((p) => ({ start: { ...p }, pitch_deg: presets.pitch_deg, eave_height: presets.eave_height, overhang: presets.overhang })) };
+      const next = { ...before, parts: [...before.parts, drawnPart] };
+      const wall = await checkWalls(before, next);
+      if (wall) {
+        if (drawing && JSON.stringify($state.snapshot(drawing)) === drawn) notifyWall(wall, next);
+        return;
+      }
     }
     await drag.settled();
     // Drawing went on or was left while the core answered: this finish is stale.
