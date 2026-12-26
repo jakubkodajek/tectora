@@ -247,6 +247,18 @@ fn check_reading(
             r.value
         ));
     }
+    if !r.kind.takes(r.value) {
+        let (lo, hi, from) = r.kind.bounds();
+        let range = if from {
+            format!("{lo} to {hi}")
+        } else {
+            format!("above {lo}")
+        };
+        return Err(format!(
+            "readings[{i}]: a {kind} of {} cannot be on a drawing (allowed: {range}) ({OUT_OF_RANGE})",
+            r.value
+        ));
+    }
     if let Some(p) = r.pitch_deg
         && !(p.is_finite() && (0.0..=90.0).contains(&p))
     {
