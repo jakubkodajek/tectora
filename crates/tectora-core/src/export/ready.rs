@@ -1,5 +1,5 @@
-//! Whether a job's figures may leave Tectora (`DATA-006`): one check for the
-//! app's export, MCP `export_list` and the step from draft to an offer
+//! Whether a job's figures may become a price list or an offer (`DATA-006`):
+//! one check for the app's Export dialog, MCP `export_list` and the step from draft to an offer
 //! ([`crate::snapshot::take_checked`]).
 
 use crate::Project;
@@ -92,12 +92,4 @@ pub fn check(geos: &[RoofGeometry], project: &Project) -> Result<(), Refused> {
         }
         None => Ok(()),
     }
-}
-
-/// [`check`] of a job from outside, its roofs calculated within the bound of
-/// every calculation ([`crate::work::calculate`]).
-pub fn checked(project: &Project) -> Result<(), Refused> {
-    project.check_limits().map_err(Refused::OutOfRange)?;
-    check_input(project)?;
-    crate::work::calculate(|| check(&crate::calc::generate_project(project), project))?
 }

@@ -1282,20 +1282,6 @@ pub fn export_preview(
     Ok(serde_json::to_value(p).unwrap_or(Value::Null))
 }
 
-/// The plan sheet as `pdf` or `svg` bytes for the app's file export, refused
-/// for the same jobs as [`export_preview`].
-pub fn export_plan_file(
-    project: &Project,
-    stamp: &str,
-    format: &str,
-    line_names: &std::collections::BTreeMap<String, String>,
-) -> Result<Vec<u8>, CommandError> {
-    check_input(project)?;
-    crate::export::ready::checked(project).map_err(no_figures)?;
-    crate::export::checked_sheet_file_named(project, stamp, format, line_names)
-        .map_err(CommandError::out_of_range)
-}
-
 /// [`Project::check_input`] as a command error, with its code.
 pub fn check_input(project: &Project) -> Result<(), CommandError> {
     project.check_input().map_err(CommandError::input)

@@ -230,10 +230,10 @@ An id that still has leftovers is never reused.
 - Source: lesson 2026-11-14
 - Oracle: `crates/tectora-core/src/store/tests/ids.rs`
 
-### DATA-006 A job becomes an offer or an export only with a whole roof
+### DATA-006 A job becomes an offer or a price list only with a whole roof
 
-One core check (`export::ready`) stands before the app's export (list, sheet,
-PDF, SVG), MCP `export_list`, the stored result and every step to `offer`,
+One core check (`export::ready`) stands before the app's Export dialog
+(`export_preview`), MCP `export_list`, the stored result and every step to `offer`,
 `ordered` or `done` in the app and over MCP. It refuses a job without a
 building, hand-drawn face or tower (`no_building`), one with a building
 without a roof or with input left out of the calculation (`not_calculated`),
@@ -241,8 +241,8 @@ and one with a face that lost more than it has (`cut_exceeds_face`: the price
 list would come out below zero). It says only whether there is an export,
 never what is in it: the text of the list does not change (`GEO-009`). A
 warning does not refuse, back to `draft` is always free, and a job of any
-state may be handed over as a bundle; MCP `export_job` then says that it is
-unfinished.
+state may be handed over as a bundle (MCP `export_job` then says that it is
+unfinished) and its plan sheet drawn.
 
 A write may not blank the job's name (`invalid_input`), take a job without
 any building past the draft with no stored result (`no_building`), or store a

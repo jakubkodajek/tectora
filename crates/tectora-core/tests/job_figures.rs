@@ -32,23 +32,20 @@ fn crossed() -> Project {
     p
 }
 
-/// The codes the app's export and its stored result answer with: the same.
+/// The codes the app's price list and its stored result answer with: the same.
 fn codes(p: &Project) -> Vec<&'static str> {
     let names = Default::default();
-    let mut out = vec![
+    let out = vec![
         commands::export_preview(p, "t".into(), "s".into(), &names).map(|_| ()),
         commands::take_snapshot(p).map(|_| ()),
     ];
-    for format in ["pdf", "svg"] {
-        out.push(commands::export_plan_file(p, "s", format, &names).map(|_| ()));
-    }
     out.into_iter()
         .map(|r| r.map_or_else(|e| e.code, |()| "ok"))
         .collect()
 }
 
 #[test]
-fn a_job_without_whole_figures_is_neither_exported_nor_offered() {
+fn a_job_without_whole_figures_gives_neither_a_price_list_nor_an_offer() {
     let mut big = house();
     window(&mut big, 30.0);
     for (p, want) in [
@@ -57,7 +54,11 @@ fn a_job_without_whole_figures_is_neither_exported_nor_offered() {
         (Project::new("Empty"), "no_building"),
         (crossed(), "not_calculated"),
     ] {
-        assert_eq!(codes(&p), [want; 4], "{}", p.name);
+        assert_eq!(codes(&p), [want; 2], "{}", p.name);
+        // Only the list and the offer are refused: the plan of an unfinished
+        // job may still be drawn.
+        let plan = export::checked_sheet_file_named(&p, "s", "svg", &Default::default());
+        assert!(plan.is_ok(), "{plan:?}");
     }
 }
 
