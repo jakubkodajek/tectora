@@ -79,6 +79,7 @@ const CODES: &[&str] = &[
     "dormer_overhang",
     "dormer_half_hip",
     "dormer_direction",
+    "dormer_too_high",
     "object_too_small",
     "chimney_height",
     "scale_mismatch",

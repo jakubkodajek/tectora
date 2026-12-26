@@ -186,6 +186,9 @@ The tools cover every operation of the Tectora editor:
   between the dormer's eave and ridge (`dormer_half_hip`), and a front turned
   more than 45° off the fall line of the roof under it (`dormer_direction`:
   it looks down the slope; leave out `angle_deg` for the nearest eave wall),
+  and a top more than 2 m above the highest point of its building's roof
+  (`dormer_too_high`; up to 2 m it is saved with the warning
+  `dormer_above_roof`),
   also when `transform_items` moves, turns or copies the dormer there. A wall
   edit is saved and the dormer it buries or leaves looking across the slope is
   told in `input_notices` (`dormer_below_roof`, `dormer_direction`): raise,

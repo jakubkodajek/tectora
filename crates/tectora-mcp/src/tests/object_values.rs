@@ -77,6 +77,17 @@ fn a_dormer_no_roof_has_is_refused_and_saves_nothing() {
                 json!({ "index": 0, "front_overhang": 60 }),
             ),
             ("dormer_width", "add_dormer", add(json!({ "width": 0.01 }))),
+            // OBJ-03: the ridge at 6.776 m, the dormer's 1 m over its eave.
+            (
+                "dormer_too_high",
+                "add_dormer",
+                add(json!({ "eave_height": 7.8 })),
+            ),
+            (
+                "dormer_too_high",
+                "update_dormer",
+                json!({ "index": 0, "eave_height": 60 }),
+            ),
             (
                 "dormer_half_hip",
                 "add_dormer",
@@ -321,6 +332,7 @@ fn a_dormer_with_a_new_input_problem_is_refused_and_saves_nothing() {
     let mut steep = found.clone();
     steep["side_overhang"] = json!(3);
     steep["pitch_deg"] = json!(80);
+    steep["width"] = json!(0.3); // its ridge stays low
     steep["front_pitch_deg"] = json!(15);
     all_refused(
         &mut s,

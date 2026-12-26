@@ -255,6 +255,10 @@ pub const MAX_DORMER_OVERHANG: f64 = 3.0;
 /// How far a dormer's front may be turned off the fall line of the roof
 /// under it, degrees (`INP-007`).
 pub const MAX_DORMER_TURN_DEG: f64 = 45.0;
+/// How far a dormer's top may stand above the highest point of its
+/// building's roof, m (`INP-007`): up to it the roof warns
+/// (`dormer_above_roof`, `MODEL-020`).
+pub const MAX_DORMER_ABOVE_ROOF: f64 = 2.0;
 /// How far a chimney's top may stand above the roof under it, m
 /// (`INP-007`).
 pub const MAX_CHIMNEY_ABOVE_ROOF: f64 = 20.0;

@@ -355,6 +355,93 @@ fn a_dormer_a_wall_edit_buried_is_told_and_stays_editable() {
     taken(Some(&after), &two);
 }
 
+// ------------------------------------------------- a dormer above the roof
+
+/// OBJ-03: the top up to 2 m above the ridge at 6.776 m; the dormer's own
+/// ridge is 1 m above its eave (2 m wide, 45 degrees).
+#[test]
+fn a_dormer_stands_at_most_two_metres_above_its_building() {
+    let ridge = roof_at(4.0);
+    let high = |by: f64| {
+        with(&DormerParams {
+            eave_height: ridge + by - 1.0,
+            ..dormer()
+        })
+    };
+    let low = with(&dormer());
+    for before in [None, Some(&house()), Some(&low)] {
+        taken(before, &high(1.99));
+        refused(before, &high(2.01), "dormer_too_high");
+    }
+    let e = commands::check_dormer_edit(Some(&low), &high(2.01), 0).unwrap_err();
+    assert_eq!(e.code, "dormer_too_high");
+    // A shed roof of 15 degrees from a front wall 4 m high meets the roof
+    // plane, produced over the ridge, 4 / (tan 40 - tan 15) behind the front.
+    let (host, tan) = (roof_at(1.0), |d: f64| d.to_radians().tan());
+    let shed = |wall: f64| {
+        let mut d = dormer();
+        d.kind = DormerKind::Shed;
+        d.front_pitch_deg = 15.0;
+        d.eave_height = host + wall;
+        with(&d)
+    };
+    let wall = (ridge + 2.0 - host) / tan(40.0) * (tan(40.0) - tan(15.0));
+    taken(Some(&low), &shed(wall - 0.01));
+    refused(Some(&low), &shed(wall + 0.01), "dormer_too_high");
+    // One that is too high already comes down and moves along, not up.
+    let stored = high(5.0);
+    taken(Some(&stored), &high(4.0));
+    taken(Some(&stored), &moved(&stored, 2.0, 0.0, 0, false));
+    refused(Some(&stored), &high(5.1), "dormer_too_high");
+}
+
+/// OBJ-03: judged on the building the dormer comes to stand on, here one with
+/// its ridge at 3 + 2.5 tan 40 = 5.098 m.
+#[test]
+fn a_dormer_moved_or_copied_to_a_lower_building_is_too_high() {
+    let mut p = with(&DormerParams {
+        eave_height: 7.5,
+        ..dormer()
+    });
+    p.parts.push(building(30.0, 0.0, 12.0, 4.0, 40.0, 3.0));
+    taken(None, &p);
+    for copies in [0, 1] {
+        refused(
+            Some(&p),
+            &moved(&p, 30.0, 0.0, copies, false),
+            "dormer_too_high",
+        );
+    }
+    taken(Some(&p), &moved(&p, 4.0, 0.0, 1, false));
+    // A lower roof under a dormer that stays is a wall edit: taken.
+    let mut lowered = p.clone();
+    for i in [0, 2] {
+        lowered.parts[0].edges[i].pitch_deg = 20.0;
+    }
+    taken(Some(&p), &lowered);
+}
+
+/// The two known dormers above the roof stay within the bound and are warned
+/// about.
+#[test]
+fn the_known_dormers_above_the_roof_are_taken_and_warned() {
+    let jobs = (fixture_jobs::known_jobs().into_iter())
+        .chain(own_jobs::jobs().into_iter().map(|(n, _, p)| (n, p)));
+    let (mut harness, mut captured) = (0, 0);
+    for (name, p) in jobs {
+        match name.as_str() {
+            "dormer above the roof" => harness += 1,
+            n if n.ends_with("C42_dormer_over_ridge") => captured += 1,
+            _ => continue,
+        }
+        assert_eq!(values::check_values_from(&[], &p), Ok(()), "{name}");
+        let warned = (generate_project(&p).iter().flat_map(|g| &g.warnings))
+            .any(|w| w.kind == tectora_core::check::WarningKind::DormerAboveRoof);
+        assert!(warned, "{name}");
+    }
+    assert!(harness > 0 && captured > 0, "{harness} {captured}");
+}
+
 // ------------------------------------------------------ chimneys, openings
 
 /// OBJ-07: a top not under the ground and up to 20 m over the roof under it;

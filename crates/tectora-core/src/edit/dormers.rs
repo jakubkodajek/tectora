@@ -638,10 +638,51 @@ pub fn check_params(
 }
 
 /// The faults of `p` on the calculated roof `geos` without dormers, with
-/// `dormer_direction`. A dormer of no standard kind has a front of several
+/// `dormer_direction` and `dormer_too_high`. A dormer of no standard kind has a front of several
 /// walls: where it faces and how high it stands is not judged by one.
 pub(crate) fn faults_on(geos: &[crate::result::RoofGeometry], p: &DormerParams) -> Vec<Fault> {
-    faults(p, host_slope_in(geos, p), turn_in(geos, p))
+    let mut out = faults(p, host_slope_in(geos, p), turn_in(geos, p));
+    if let Some((top, roof)) = top_in(geos, p) {
+        let above = top - roof;
+        if above > crate::model::MAX_DORMER_ABOVE_ROOF + WALL_HEIGHT_EPS {
+            out.push(Fault {
+                code: "dormer_too_high",
+                by: above - crate::model::MAX_DORMER_ABOVE_ROOF,
+                why: format!(
+                    "the dormer's top at {top:.3} m stands {above:.2} m above the highest point of its building's roof, {roof:.3} m (at most {} m): lower eave_height or its pitch",
+                    crate::model::MAX_DORMER_ABOVE_ROOF
+                ),
+            });
+        }
+    }
+    out
+}
+
+/// The height of the top of dormer `p` and of the highest point of the
+/// building it stands on, m above ground. The top is its ridge, or where its
+/// sloped front plane runs into the roof plane it stands on, produced beyond
+/// the ridge as the calculation builds it (`MODEL-020`); where the two never
+/// meet, the top of its front wall. `None` off the roof and for a dormer of no
+/// standard kind.
+fn top_in(geos: &[crate::result::RoofGeometry], p: &DormerParams) -> Option<(f64, f64)> {
+    if p.kind == DormerKind::General {
+        return None;
+    }
+    let host = host_slope_in(geos, p)?;
+    let s = section(p, host);
+    let behind = s.top_height.map(|t| host.height + t);
+    let top = (s.ridge_height.filter(|_| trapezoid_top(p, host).is_none()))
+        .or(behind)
+        .unwrap_or(host.height + s.wall_height);
+    let (sin, cos) = p.angle.sin_cos();
+    let half = p.width / 2.0;
+    // The point `host_slope_in` reads the roof at.
+    let inside = Point2::new(
+        p.start.x + cos * half - sin * 0.01,
+        p.start.y + sin * half + cos * 0.01,
+    );
+    let roof = super::probe::building_top_at(geos, inside)?;
+    (top.is_finite() && roof.is_finite()).then_some((top, roof))
 }
 
 /// [`check_params`] of an edit that made dormer `was` (`None`: a new one)

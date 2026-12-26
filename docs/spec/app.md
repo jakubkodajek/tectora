@@ -187,6 +187,7 @@ merged onto and a revert.
 | `dormer_below_roof` | the eave lies below the roof under the middle of the front: where a dormer is made or edited, and by a move or a copy. One that comes with a job written whole is stored and told |
 | `dormer_pitch`, `dormer_segments` | a plane under 2 or of 90 degrees and more, which the calculation leaves out |
 | `dormer_direction` | the front is turned more than 45 degrees off the fall line of the face under its middle, read there and 1 cm before and behind it: the face it suits best counts. Not on a level roof |
+| `dormer_too_high` | the top (the ridge, or where the front plane runs into the roof plane it stands on) is more than 2 m above the highest point of the roof of the building under its front |
 | `dormer_width` | a front under 0.1 m |
 | `dormer_overhang` | a front or side overhang over 3 m |
 | `dormer_half_hip` | a half-hip that does not start above the dormer's eave and below its ridge |
@@ -200,6 +201,11 @@ object that stands as it stood is not judged, and one that breaks a rule
 already may be edited, moved and copied as long as it does not break it
 further, measured on its old roof and on the walls as they are now. Undo brings back what was there; a revert is refused
 only for what neither the job nor the version it goes back to had.
+
+`dormer_too_high` departs from `MODEL-020`, which builds a dormer that stands
+above the roof as drawn and warns (`dormer_above_roof`): up to 2 m that holds
+for an edit too, above 2 m no edit introduces one. A stored one calculates and
+warns as before and may be edited towards better.
 
 A wall edit is never refused for what it does to the objects on the roof: the
 roofer turns the roof first and the dormers after. What it leaves, and what is

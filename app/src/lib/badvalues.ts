@@ -22,6 +22,7 @@ const TEXTS = new Map([
   ["dormer_overhang", "dormer.err.overhang"],
   ["dormer_half_hip", "dormer.err.half_hip"],
   ["dormer_direction", "dormer.err.direction"],
+  ["dormer_too_high", "dormer.err.too_high"],
   ["object_too_small", "opening.err.tooSmall"],
   ["chimney_height", "opening.err.top"],
 ]);

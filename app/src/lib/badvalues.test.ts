@@ -9,7 +9,7 @@ import type { CalcResult } from "./types";
 const locale = i18n.locale;
 afterEach(() => (i18n.locale = locale));
 
-const CODES = ["dormer_below_roof", "dormer_pitch", "dormer_segments", "dormer_width", "dormer_overhang", "dormer_half_hip", "dormer_direction", "object_too_small", "chimney_height"];
+const CODES = ["dormer_below_roof", "dormer_pitch", "dormer_segments", "dormer_width", "dormer_overhang", "dormer_half_hip", "dormer_direction", "dormer_too_high", "object_too_small", "chimney_height"];
 
 describe("a value no roof has (INP-007)", () => {
   it("is read back from the core's text and said in every language with its object", () => {

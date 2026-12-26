@@ -31,7 +31,7 @@ pub struct BadValue {
     #[serde(flatten)]
     pub item: ItemRef,
     /// `dormer_pitch`, `dormer_segments`, `dormer_width`, `dormer_overhang`,
-    /// `dormer_half_hip`, `dormer_below_roof`, `dormer_direction`,
+    /// `dormer_half_hip`, `dormer_below_roof`, `dormer_direction`, `dormer_too_high`,
     /// `object_too_small` or `chimney_height`, or the code of a
     /// [`crate::model::Problem`].
     pub code: &'static str,

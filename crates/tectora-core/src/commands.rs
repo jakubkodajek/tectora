@@ -207,7 +207,7 @@ pub fn roof_check_listed(
 /// (`edit::dormers::check_edit` on the roof under its front): `Ok` or the
 /// code `dormer_pitch` / `dormer_segments` / `dormer_width` /
 /// `dormer_overhang` / `dormer_half_hip` / `dormer_below_roof` /
-/// `dormer_direction` / `dormer_in_tower`, or what the save of the edit would refuse
+/// `dormer_direction` / `dormer_too_high` / `dormer_in_tower`, or what the save of the edit would refuse
 /// (`objects_overlap`, `object_off_roof`, …), with the English reason. The
 /// editor's dormer bar and dialog ask it before they store a value, as MCP
 /// `add_dormer` / `update_dormer` do (MATH-001, MATH-003).
@@ -272,6 +272,7 @@ pub fn check_dormer_edit(
             "tower_over_object",
             "dormer_below_roof",
             "dormer_direction",
+            "dormer_too_high",
             "dormer_overhang",
             "dormer_width",
             "dormer_half_hip",
