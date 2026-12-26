@@ -45,13 +45,19 @@ export const badValueShort = (b: BadValueInfo) => (badValueText(b.code) ?? badVa
 
 export const badValueTitle = (b: BadValueInfo) => t(b.kind === "dormer" ? "dormer.refusedTitle" : "opening.refusedTitle");
 
-const KINDS: Record<string, BadValueInfo["kind"]> = { dormer: "dormer", chimney: "chimney", "roof opening": "roof_opening", "roof window": "window" };
+const KINDS = new Map<string, BadValueInfo["kind"]>([
+  ["dormer", "dormer"],
+  ["chimney", "chimney"],
+  ["roof opening", "roof_opening"],
+  ["roof window", "window"],
+]);
 
 /** The refusal a save or a revert gives as text (`edit::values::BadValue::message`). */
 export function badValueFromDetail(detail: string | null | undefined): BadValueInfo | null {
   const m = (detail ?? "").match(/^([a-z_]+): (dormer|chimney|roof opening|roof window) (\d+): /);
-  if (!m || !badValueText(m[1])) return null;
-  return { code: m[1], kind: KINDS[m[2]], index: +m[3] };
+  const kind = m && KINDS.get(m[2]);
+  if (!m || !kind || !badValueText(m[1])) return null;
+  return { code: m[1], kind, index: +m[3] };
 }
 
 /** The notice kinds of the objects on the roof. */
