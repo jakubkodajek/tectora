@@ -71,23 +71,21 @@ const WRITES: &[&str] = &[
     "roof_helper",
 ];
 
-/// Input problems ([`Project::problems`]) a write may still introduce today:
-/// known findings of a hunt ledger whose fix has not landed, each with its
-/// id. A code leaves this list when the fix lands; the list is empty when
-/// every write refuses what it would break.
+/// Input problems ([`Project::problems`]) a write may still introduce: ones
+/// accepted with a warning by decision, and known findings of a hunt ledger
+/// whose fix has not landed yet (each with its id; it leaves the list with
+/// the fix).
 const PROBLEMS_A_WRITE_MAY_ADD: &[(&str, &str)] = &[
-    // Known findings of hunt 2026-12-26-nonsense (WALL-02 and the dormer
-    // package): writes that make an outline cross or overlap itself, or a
-    // dormer's eave negative, are accepted today. That hunt's fix refuses
-    // every write that introduces a problem; remove these lines when it lands.
+    // Accepted with a warning by decision of hunt 2026-12-26-nonsense
+    // (existing tests rely on it): these stay.
+    ("walls_overlap", "accepted with a warning (hunt 2026-12-26)"),
     (
-        "walls_cross",
-        "WALL-02, refused by the 2026-12-26 hunt's fix",
+        "zero_length_wall",
+        "accepted with a warning (hunt 2026-12-26)",
     ),
-    (
-        "walls_overlap",
-        "WALL-02, refused by the 2026-12-26 hunt's fix",
-    ),
+    // Known findings that hunt's branch refuses on every write route
+    // (`edit::check_written`): remove these lines when it lands on main.
+    ("walls_cross", "WALL-02, refused by edit::check_written"),
     ("eave_negative", "dormer package of the 2026-12-26 hunt"),
 ];
 
