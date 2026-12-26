@@ -3969,15 +3969,38 @@
     moveItem(base, it, to.x, to.y);
     const from = dragStart.from;
     if (from) followRoof(base, it, from, { x: from.x + to.x, y: from.y + to.y }, dragStart.result);
-    // A hand-drawn line or face lands at once.
+    // A dormer or a hand-drawn line or face lands at once: the next drag may
+    // begin right after it. A dormer no roof has goes back when the core said so.
     const was = JSON.parse(d.base) as Project;
-    if (objectPlan(base) === objectPlan(was) && objectValues(base) === objectValues(was)) {
+    if (objectPlan(base) === objectPlan(was)) {
       project = base;
       selectItem(it);
       commit();
+      if (it.kind === "dormer") void pendingEdits.track(takeBackDormer(was, base, it.index));
       return;
     }
     return finishItemDrag(d.base, base, it);
+  }
+
+  /** A dormer landed: back where it was dragged from when the core refuses it there (`INP-007`), out of the history if nothing came after it. */
+  async function takeBackDormer(was: Project, landed: Project, index: number) {
+    const step = at;
+    const bad = await badValue(was, landed);
+    if (!bad) return;
+    await drag.settled();
+    if (!project) return;
+    if (at === step && step > 0 && snapshot() === history[step]) {
+      if (!restore(step - 1)) return;
+      history = history.slice(0, step);
+      historyLen = history.length;
+    } else {
+      const there = JSON.stringify(landed.dormers[index]);
+      const i = project.dormers.findIndex((d) => JSON.stringify($state.snapshot(d)) === there);
+      if (i < 0) return;
+      project.dormers[i] = was.dormers[index];
+      commit();
+    }
+    notifyBadValue(bad);
   }
 
   /** An object dropped: stored when it stays on the roof, otherwise back where the drag began, with the reason (core edit::onroof). */

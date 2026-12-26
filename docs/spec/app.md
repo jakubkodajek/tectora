@@ -184,21 +184,21 @@ merged onto and a revert.
 
 | Code | Refused |
 | --- | --- |
-| `dormer_below_roof` | the eave lies below the roof under the middle of the front, also by a move or a copy |
+| `dormer_below_roof` | the eave lies below the roof under the middle of the front: where a dormer is made or edited, and by a move or a copy. One that comes with a job written whole is stored and told |
 | `dormer_pitch`, `dormer_segments` | a plane under 2 or of 90 degrees and more, which the calculation leaves out |
 | `dormer_direction` | the front is turned more than 45 degrees off the fall line of the face under its middle, read there and 1 cm before and behind it: the face it suits best counts. Not on a level roof |
 | `dormer_width` | a front under 0.1 m |
 | `dormer_overhang` | a front or side overhang over 3 m |
 | `dormer_half_hip` | a half-hip that does not start above the dormer's eave and below its ridge |
 | `object_too_small` | a side under 0.05 m; a negative size is refused, not turned over |
-| `chimney_height` | a top not above the ground, or more than 20 m above the roof under it. One under the roof is stored and told |
+| `chimney_height` | a top under the ground, or more than 20 m above the roof under it. One under the roof (0: no height given) is stored and told |
 | a problem code | any input the calculation leaves out (`Project::problems`) that the job did not have, such as a cheek whose eave comes under the ground (`eave_negative`) |
 
 A dormer whose front is of no standard kind, and every dormer on a flat roof,
-is judged by its own values only. Refused is what the write introduces: an object that stands as it stood
-is not judged, and one that breaks a rule already may be edited, moved and
-copied as long as it does not break it further, measured on its old roof and on
-the walls as they are now. Undo brings back what was there; a revert is refused
+is judged by its own values only. Refused is what the write introduces: an
+object that stands as it stood is not judged, and one that breaks a rule
+already may be edited, moved and copied as long as it does not break it
+further, measured on its old roof and on the walls as they are now. Undo brings back what was there; a revert is refused
 only for what neither the job nor the version it goes back to had.
 
 A wall edit is never refused for what it does to the objects on the roof: the
@@ -218,6 +218,7 @@ not change.
 - Oracle: `crates/tectora-core/tests/object_values.rs`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_dormer_no_roof_has_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_chimney_or_opening_no_roof_has_is_refused_and_saves_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_dormer_with_a_new_input_problem_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_merged_job_is_judged_too`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_revert_that_mixes_two_states_is_judged_too`
 

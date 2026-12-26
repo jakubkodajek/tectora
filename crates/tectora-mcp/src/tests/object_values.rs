@@ -152,7 +152,7 @@ fn a_chimney_or_opening_no_roof_has_is_refused_and_saves_nothing() {
             (
                 "chimney_height",
                 "add_object",
-                json!({ "kind": "chimney", "x": 8, "y": 1, "height": 0 }),
+                json!({ "kind": "chimney", "x": 8, "y": 1, "height": -1 }),
             ),
             (
                 "chimney_height",

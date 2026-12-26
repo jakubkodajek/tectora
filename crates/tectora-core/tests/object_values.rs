@@ -302,6 +302,14 @@ fn a_move_or_a_copy_does_not_bury_a_dormer() {
         &moved(&p, 0.0, 1.5, 3, false),
         "dormer_below_roof",
     );
+    // One that comes with a job written whole is taken, and told.
+    let low = with(&DormerParams {
+        eave_height: roof_at(1.0) - 0.2,
+        ..dormer()
+    });
+    taken(None, &low);
+    taken(Some(&house()), &low);
+    assert!(notice(&low, "dormer_below_roof").is_some());
     // 0.5 m further its wall is still 0.58 m high.
     taken(Some(&p), &moved(&p, 0.0, 0.5, 0, false));
 }
@@ -349,7 +357,7 @@ fn a_dormer_a_wall_edit_buried_is_told_and_stays_editable() {
 
 // ------------------------------------------------------ chimneys, openings
 
-/// OBJ-07: a top above the ground and up to 20 m over the roof under it;
+/// OBJ-07: a top not under the ground and up to 20 m over the roof under it;
 /// other edits of a stored one pass.
 #[test]
 fn a_chimney_top_has_a_highest_place() {
@@ -365,8 +373,10 @@ fn a_chimney_top_has_a_highest_place() {
     refused(Some(&none), &put(top + 20.01), "chimney_height");
     taken(Some(&none), &put(top + 0.01));
     // Under the roof it is stored and told (`a_chimney_under_the_roof_is_told`).
-    taken(Some(&none), &put(3.0));
-    for h in [0.0, -50.0] {
+    for h in [3.0, 0.0] {
+        taken(Some(&none), &put(h));
+    }
+    for h in [-0.01, -50.0] {
         refused(Some(&none), &put(h), "chimney_height");
     }
     // One in the ground already may be moved along and raised, not lowered,
@@ -585,21 +595,15 @@ fn no_known_job_breaks_a_bound() {
         chimneys += p.chimneys.len();
         if let Err(e) = values::check_values_from(&[], &p) {
             // A shape the calculation leaves out, refused before this rule
-            // too (MATH-003): a front of 100 degrees. And a job made by hand
-            // for the plan sheet, whose chimney has no height.
-            let known = match name.as_str() {
-                "dacad_cases/C71_dormer_front_100" => "dormer_pitch",
-                "edit/sheet_foot_many_codes.tectora" => "chimney_height",
-                _ => panic!("{name}: {e}"),
-            };
-            assert!(e.starts_with(known), "{name}: {e}");
+            // too (MATH-003): a front of 100 degrees.
+            assert_eq!(name, "dacad_cases/C71_dormer_front_100", "{e}");
+            assert!(e.starts_with("dormer_pitch"), "{name}: {e}");
             left_out += 1;
         }
     }
-    // At the time of writing 19 dormers, one of them left out, and 16 chimneys,
-    // one without a height.
+    // At the time of writing 19 dormers, one of them left out, and 16 chimneys.
     assert!(dormers >= 19 && chimneys >= 16, "{dormers} {chimneys}");
-    assert_eq!(left_out, 2);
+    assert_eq!(left_out, 1);
 }
 
 // ------------------------------------------- an input the roof leaves out

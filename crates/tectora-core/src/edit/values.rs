@@ -208,17 +208,23 @@ fn bad_dormer(states: &[State], after: &State) -> Option<BadValue> {
         // stand on the walls as they are now: what a wall edit did to it is
         // not this edit's.
         let mut had: Vec<Fault> = Vec::new();
+        let mut stood = false;
         for s in states {
             for (k, old) in s.p.dormers.iter().enumerate() {
                 let old: &Dormer = old;
                 let was = parse_dormer(old);
                 if k == index || same_dormer(&was, &p) {
+                    stood = true;
                     had.extend(of(s, &was));
                     had.extend(of(after, &was));
                 }
             }
         }
-        if let Some(f) = found.into_iter().find(|f| !excused(f, &had)) {
+        // A new one under the roof is refused where it is made
+        // (`super::dormers::check_edit`); in a job written whole it is told.
+        let judged = |f: &Fault| stood || f.code != "dormer_below_roof";
+        let new = |f: &Fault| judged(f) && !excused(f, &had);
+        if let Some(f) = found.into_iter().find(new) {
             return Some(BadValue {
                 item: ItemRef {
                     kind: ItemKind::Dormer,
@@ -272,19 +278,19 @@ fn bad_box(states: &[State], after: &State, kind: ItemKind) -> Option<BadValue> 
     None
 }
 
-/// A chimney whose top is not above the ground, or stands more than
-/// [`MAX_CHIMNEY_ABOVE_ROOF`] above the roof. One under the roof is stored and
-/// told by `crate::notices::object_notices`.
+/// A chimney whose top is under the ground, or stands more than
+/// [`MAX_CHIMNEY_ABOVE_ROOF`] above the roof. One under the roof, also with
+/// the 0 of a height not given, is stored and told by `crate::notices::object_notices`.
 fn bad_top(states: &[State], after: &State) -> Option<BadValue> {
     // The two ways are two faults, so one too high does not excuse one
     // in the ground.
     let fault = |s: &State, c: &Chimney| {
-        if c.height <= 0.0 {
+        if c.height < 0.0 {
             return Some(Fault {
                 code: "in_ground",
                 by: -c.height,
                 why: format!(
-                    "its top at {} m is not above the ground; height is the top above ground, m",
+                    "its top at {} m is under the ground; height is the top above ground, m",
                     c.height
                 ),
             });
