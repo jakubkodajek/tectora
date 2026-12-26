@@ -379,7 +379,7 @@ fn shared_share(l: ([f64; 3], [f64; 3]), run: f64, o: ([f64; 3], [f64; 3])) -> O
         return None;
     }
     let (from, to) = (c.min(d).max(0.0), c.max(d).min(run));
-    if !(to - from > DOUBLED_TOL) {
+    if to - from <= DOUBLED_TOL {
         return None;
     }
     let flat = |l: ([f64; 3], [f64; 3])| l.0[2] == 0.0 && l.1[2] == 0.0;
