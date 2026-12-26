@@ -1,0 +1,9 @@
+name: cargo-nextest
+description: Installs a pinned cargo-nextest release (checksum-verified prebuilt binary), the test runner CI uses for the Rust workspace.
+runs:
+  using: composite
+  steps:
+    # Pinned by commit, not by tag, so a moved tag cannot change what runs.
+    - uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
+      with:
+        tool: cargo-nextest@0.9.154

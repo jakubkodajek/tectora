@@ -19,6 +19,7 @@ permissions:
 jobs:
   properties:
     runs-on: ubuntu-24.04
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,6 +31,9 @@ jobs:
           PROPTEST_CASES: ${{ inputs.cases || '20000' }}
         run: cargo test --release -p tectora-core --test properties
       - name: Property tests, new seed
+        # Runs even when an earlier step failed, so one night's failure does
+        # not hide the others.
+        if: ${{ !cancelled() }}
         # Pull requests run the fixed seed; this explores a new one each
         # night. A failure here is a new counterexample to triage (derive
         # the roof by hand from docs/spec) and add as a fixed case.
@@ -38,10 +42,12 @@ jobs:
           PROPTEST_RNG_SEED: ${{ github.run_number }}
         run: cargo test --release -p tectora-core --test properties --test invariants
       - name: Geometric invariants and fuzzing
+        if: ${{ !cancelled() }}
         env:
           PROPTEST_CASES: ${{ inputs.cases || '20000' }}
         run: cargo test --release -p tectora-core --test invariants --test analytic
       - name: Known bugs (informational)
+        if: ${{ !cancelled() }}
         continue-on-error: true
         env:
           PROPTEST_CASES: "2000"

@@ -31,7 +31,9 @@ each other's library:
 | 0 (the first run) | `target/e2e` | 1440 | 7890 | `target/e2e-results`, `target/e2e-report` |
 | n | `target/e2e-<n>` | 1440 + n | 7890 + n | `target/e2e-results-<n>`, `target/e2e-report-<n>` |
 
-A single run (`make e2e`, CI) is slot 0, as before. Override any value with
+A single run (`make e2e`, CI) is slot 0, as before. CI splits the suite over
+four runners (`e2e.yml`, `npm run e2e -- --shard=<k>/4`), one slot 0 each;
+run one quarter locally the same way. Override any value with
 `TECTORA_E2E_DIR`, `TECTORA_E2E_PORT` (Vite) and `TECTORA_E2E_BRIDGE_PORT`,
 or pick a slot with `TECTORA_E2E_SLOT=<n>` (not claimed then). `serve.mjs`
 empties the run's folder only when it is a `target/e2e*` folder or one it

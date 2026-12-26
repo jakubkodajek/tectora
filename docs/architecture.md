@@ -301,14 +301,20 @@ sequenceDiagram
   (the Tauri commands over a real library in `target/ui-preview-library`)
   with Vite and `app/src/dev/tauri-mock.ts`. A new Tauri command must be
   added there too.
-- `.github/workflows/build.yml`: tests on Ubuntu, then macOS universal
-  `.dmg` and Windows NSIS `.exe`; `release.yml` publishes signed installers
-  and the in-app update from an annotated tag `v<version>`
-  (`docs/releasing.md`). `e2e.yml` runs the Playwright suite in `app/e2e`.
+- CI runs on pull requests and on merges to `main`, not on every branch
+  push (a branch with a PR used to run everything twice); a branch without a
+  PR is checked with "Run workflow" in the Actions tab.
+- `.github/workflows/build.yml`: the gate on Ubuntu and the Rust tests on
+  Windows (cargo-nextest, settings in `.config/nextest.toml`, plus the doc
+  tests); on demand also macOS tests and the macOS universal `.dmg` and
+  Windows NSIS `.exe`; `release.yml` publishes signed installers and the
+  in-app update from an annotated tag `v<version>` (`docs/releasing.md`).
+  `e2e.yml` runs the Playwright suite in `app/e2e`, split over four runners
+  (`--shard`), each running its share one test after another.
 - `.github/workflows/core-stress.yml`: nightly property and invariant tests
-  with 20 000 cases.
+  with 20 000 cases; every step runs even when an earlier one failed.
 - `.github/workflows/agent-config.yml`: agent files in sync, hooks behave,
-  JSON valid.
+  JSON valid, workflows lint clean (actionlint).
 
 ## Key decisions
 
