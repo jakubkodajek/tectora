@@ -233,15 +233,15 @@ pub fn set_part_eave_height(
         .iter()
         .map(|e| e.eave_height)
         .fold(f64::INFINITY, f64::min);
-    let keep = p.building_height();
+    let had = p.height;
     let d = round_to(eave_height - lowest, 3);
     let mut changed = false;
     // On a copy: a tower the change would spoil refuses it whole.
     let mut next = project.clone();
     let pm = &mut next.parts[part];
-    if pm.height.is_none() && keep.is_some() && d != 0.0 {
-        pm.height = keep;
-        changed = true;
+    if d != 0.0 {
+        pm.freeze_height();
+        changed = pm.height != had;
     }
     for e in &mut pm.edges {
         let before = e.clone();

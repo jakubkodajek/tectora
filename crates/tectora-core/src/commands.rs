@@ -936,13 +936,16 @@ pub fn offset_wall(
     }
     check_input(&next)?;
     // The save's own rule, before the editor takes the job over.
-    match crate::edit::buildable::first_unbuildable(&[project], None, &next) {
-        Some(r) => Err(CommandError {
-            code: "not_buildable",
-            detail: r.text(),
-        }),
-        None => Ok(next),
+    let not_buildable = |detail| CommandError {
+        code: "not_buildable",
+        detail,
+    };
+    if let Some(r) = crate::edit::buildable::first_unbuildable(&[project], None, &next) {
+        return Err(not_buildable(r.text()));
     }
+    let was = &project.parts[part..=part];
+    crate::edit::buildable::check_stages(was, part, &next.parts[part]).map_err(not_buildable)?;
+    Ok(next)
 }
 
 /// The tower dialog's OK: tower `index` replaced, or `tower` added

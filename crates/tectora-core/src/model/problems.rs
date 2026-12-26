@@ -224,26 +224,54 @@ pub fn zero_length_walls(part: &RoofPart) -> Vec<usize> {
         .collect()
 }
 
+/// A wall that says its direction and is no longer than this is drawn as
+/// a point: points are typed to the centimetre, so the mark and the corner
+/// it belongs to can lie 7 mm apart (MODEL-021). The model's check of
+/// walls on each other keeps its 5 mm (`model::MARKER_SNAP`).
+const MARKER_LEN: f64 = 1e-2;
+
+/// The corners of `part` the kernel takes, wall by wall.
+///
+/// A wall that says which way it runs and is drawn shorter than walls
+/// are drawn apart is a wall without length at its start: the wall
+/// after it starts there (MODEL-021). Each is judged by its length as
+/// drawn, and after several in a row the next wall starts where the
+/// first of them does, wherever the outline begins.
+pub(crate) fn taken_outline(part: &RoofPart) -> Vec<Point2> {
+    let n = part.edges.len();
+    let drawn: Vec<Point2> = part.edges.iter().map(|e| e.start).collect();
+    let mark = |i: usize| {
+        let (a, b) = (drawn[i], drawn[(i + 1) % n]);
+        part.edges[i].direction_rad.is_some() && (a.x - b.x).hypot(a.y - b.y) <= MARKER_LEN
+    };
+    (0..n)
+        .map(|i| {
+            let mut j = i;
+            for _ in 0..n {
+                let before = (j + n - 1) % n;
+                if !mark(before) {
+                    break;
+                }
+                j = before;
+            }
+            drawn[j]
+        })
+        .collect()
+}
+
 /// The first wall of each pair of walls of `part` that cross each other.
 /// A wall loop that crosses itself (a bow tie, a corner dragged over the
 /// opposite wall) is not a building: the core still returned a roof for it,
 /// with faces of one corner and areas of no meaning, and nothing warned
 /// (audit 2026-11-15 HUNTC-002, HUNTIO-009). Only a proper crossing counts:
 /// walls that touch at a corner or run along each other are left alone.
-/// Parts with a direction marker or imported wall records are not checked,
-/// because their walls are not the straight lines between the corners.
+/// Judged on the outline the calculation takes: a direction change is no
+/// wall of its own (`INP-007`).
 pub fn crossing_walls(part: &RoofPart) -> Vec<usize> {
-    let n = part.edges.len();
-    if n < 4
-        || part
-            .edges
-            .iter()
-            .any(|e| e.direction_rad.is_some() || e.source.is_some() || !finite_point(e.start))
-    {
+    if part.edges.len() < 4 || part.edges.iter().any(|e| !finite_point(e.start)) {
         return Vec::new();
     }
-    let pts: Vec<Point2> = part.edges.iter().map(|e| e.start).collect();
-    loop_crossings(&pts)
+    loop_crossings(&taken_outline(part))
 }
 
 /// The first edge of each pair of edges of the closed point loop `points`

@@ -85,6 +85,7 @@
   import { actorName, entryText, isFresh, live, liveText, pillText, receivedRecalculation, refreshedNotice } from "./live.svelte";
   import { prefs, presets, reviewedAt, savePrefs } from "./settings.svelte";
   import type { ActivityItem, Arc, CheckSessionStatus, HelperRequest, Recalculation, RefreshedEntry, ReviewStatus, CalcBreakdown, CalcResult, Change, Chimney, Dormer, EdgeDef, ManualFace, ManualLine, Tower, LineRef, PlanLabel, PlanMark, Point2, Project, RoofPart, RoofWindow, Selection } from "./types";
+  import { WALL_HEIGHT } from "./limits";
   import { buildingHeight, emptyProject, isAi, isGable, isMarker } from "./types";
   import { eavePitchFor, pruneEavePitches, gablePatch, rememberEavePitch, useEavePitchJob } from "./walltype";
   import { pressKeepingFocus } from "./press";
@@ -2428,10 +2429,13 @@
   /**
    * A wall's eave height is not the building height: before an eave edit a
    * building without a height of its own keeps the one it shows (core
-   * `RoofPart::freeze_height`, MCP update_edges does the same).
+   * `RoofPart::freeze_height`, MCP update_edges does the same), unless it is
+   * one no building can have: the edit puts that right (INP-007).
    */
   function freezeHeight(part: RoofPart, patch: Partial<EdgeDef>) {
-    if ("eave_height" in patch && part.height == null) part.height = buildingHeight(part);
+    if (!("eave_height" in patch) || part.height != null) return;
+    const h = buildingHeight(part);
+    if (h != null && h >= WALL_HEIGHT.min && h <= WALL_HEIGHT.max) part.height = h;
   }
 
   /** The wall values the core's wall rules judge (breaks, half-hip, eave height). */

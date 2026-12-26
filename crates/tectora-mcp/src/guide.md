@@ -131,9 +131,11 @@ overhang and an empty job name; a write that changes nothing answers
 `saved: false`.
 No write introduces what cannot be a roof, and a revert or a write merged onto
 another change is judged the same: `walls_cross`, `outline_too_thin` (a
-building, spike or slit narrower than 5 cm), `wall_past_opposite` (a wall moved beyond the opposite one), `eave_range` and
+building, spike or slit narrower than 5 cm), `wall_past_opposite` (a wall moved beyond the opposite one or
+the opposite corner), `eave_range` and
 `height_range` (above 1000 m), `overhang_range` (above 20 m),
-`material_unknown`, `priority_range` (0 or 1). The text names the building and
+`material_unknown` (also when `material_names` drops the name of a number in
+use), `priority_range` (0 or 1). The text names the building and
 wall; nothing is saved. A list of operations is judged by its end. What a job
 already had stays editable. Usually a value is in cm or mm, or an operation
 hit the wrong wall.

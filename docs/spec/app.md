@@ -187,11 +187,11 @@ Walls, outline and bounds (`edit::buildable`; the app answers
 | Code | Refused |
 |---|---|
 | `walls_cross`, `too_few_edges`, `pitch_range`, `eave_negative`, `overhang_negative` and the values that are no numbers | the model's own problems (`Project::problems`) |
-| `outline_too_thin` | a building narrower than 5 cm, or two of its walls that run against each other nearer than 5 cm over more than 5 cm (a spike, a slit). A step between two walls in one direction is fine |
-| `wall_past_opposite` | a building whose walls are parallel to what they were and which is turned over: a wall moved beyond the opposite one |
+| `outline_too_thin` | a building narrower than 5 cm, or two of its walls that run against each other nearer than 5 cm over more than 5 cm (a spike, a slit). A step between two walls in one direction is fine. Pieces of one straight wall count as one |
+| `wall_past_opposite` | a building turned over: a wall moved beyond the opposite one or the opposite corner (`edit::turned`). The end counts, whatever corners were put in, deleted or turned into direction changes in the same write: an outline that ran counter-clockwise, as every tool stores it, and now runs clockwise, or a triangle whose sides run back along their own lines. A building turned, mirrored or drawn anew is none, nor a triangle whose corner is dragged over the opposite wall. One stored clockwise is not judged: it may be the one that is put right |
 | `eave_range`, `height_range` | an eave, a building's height or a tower's base above 1000 m |
 | `overhang_range` | an overhang above 20 m |
-| `material_unknown` | a material that is neither one of the five nor named in the job |
+| `material_unknown` | a material that is neither one of the five nor named in the job; also a name taken off the job's list while a wall, dormer or tower has its number |
 | `priority_range` | a wall priority other than 0 and 1 |
 
 A window, chimney, opening or dormer end that the calculation could only
@@ -200,9 +200,15 @@ the same place, with the code of the problem (`eave_negative`, `bad_size`,
 `outline_crosses`, …). A tower with a tier the core
 cannot calculate is refused by the tower tools and dialog only.
 
+An outline is judged as the calculation takes it: a direction change is no
+wall, and imported wall records do not count (`model::taken_outline`).
+
 Only what the write introduces counts. A wall, building or tower that is as it
-was is not judged; one that is changed may be no worse than it was, and a
-value the job has already may be copied with it. A list of operations and a
+was is not judged; one that is changed may be no worse than it was. Each wall
+counts for itself: a wall with such a value gives no other one the right to
+it, but a wall split or a building copied keeps it. An eave that no building
+can have does not become the building's height (`RoofPart::freeze_height`), so
+it can be put right. A list of operations and a
 merged save are judged by the job they end in. A state that was stored comes
 back by Undo or a revert as it was; what a revert mixes from two states is
 judged as an edit. A stored job with such a value opens, calculates and stays
@@ -226,7 +232,9 @@ tests hold them (the refusal is dropped, not the test):
 What is told: the notices
 (`notices`): `unusual_pitch`, a roof plane steeper than 75 degrees, its
 half-hip and pitch breaks too, but not a wall upright at 90 degrees nor a
-curve of four pitch breaks or more; `steep_pitch`, an eave without a pitch
+curve of four pitch breaks or more (a half-hip of 90 degrees is told: it
+changes nothing). A direction change is told what it does not share with the
+wall after it; `steep_pitch`, an eave without a pitch
 break from 60 to 75 degrees, where percent may have been typed as degrees;
 `unusual_size`, a building whose shorter side is under 1 m, or whose longer
 one is over 200 m though none of its walls is. The warning
@@ -319,10 +327,15 @@ roof.
 - Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world)
 - Oracle: `crates/tectora-core/tests/buildable.rs`
 - Oracle: `crates/tectora-core/src/notices.rs::a_pitch_that_may_be_percent_is_a_notice`
+- Oracle: `crates/tectora-core/src/notices.rs::an_upright_half_hip_is_a_notice`
+- Oracle: `crates/tectora-core/src/notices.rs::an_unusual_direction_change_is_a_notice`
 - Oracle: `crates/tectora-core/src/notices.rs::a_building_far_too_small_or_large_is_a_notice`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_mixes_no_roof_an_edit_could_not_make`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_brings_back_a_stored_outline_no_edit_may_make`
 - Oracle: `crates/tectora-mcp/src/tests/buildable.rs::an_outline_no_building_has_is_refused_and_saves_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/buildable.rs::corners_and_direction_changes_in_the_same_list_hide_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/buildable.rs::a_stored_violation_is_put_right_and_lends_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/buildable.rs::an_upright_half_hip_is_told_and_a_copy_says_it_too`
 - Oracle: `crates/tectora-mcp/src/tests/buildable.rs::a_change_merged_onto_another_writers_is_judged_again`
 - Oracle: `crates/tectora-core/tests/object_values.rs`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_dormer_no_roof_has_is_refused_and_saves_nothing`
