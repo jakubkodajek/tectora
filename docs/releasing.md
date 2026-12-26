@@ -60,8 +60,8 @@ The latest installers for a first install always have the same address:
 for Windows and `.../Tectora_universal.dmg` for macOS (Apple silicon and
 Intel).
 
-Test installers of any branch, unsigned and without updates, come from the
-Build workflow: Actions > Build > Run workflow, then the run's Artifacts.
+Test installers of any branch, signed only with a throwaway key, so no
+installed app takes them as an update, come from the Build workflow: Actions > Build > Run workflow, then the run's Artifacts.
 
 ## What the app checks
 
@@ -148,6 +148,8 @@ bundler's signing settings
    outside the environment, take them from the repository's secrets, and the
    release fails when either is missing. The test installers of `build.yml`
    take the same two, and build with sending off when they are not set.
+   Copies of the two in the `release` environment are no longer read and
+   can be deleted.
 
 A changed key needs a manual reinstall on every computer, since the apps
 there only accept the old one.
