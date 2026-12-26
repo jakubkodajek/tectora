@@ -18,7 +18,7 @@ test("a corner dragged or typed across the building goes back with the reason", 
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   for (let i = 1; i <= 10; i++) await page.mouse.move(from.x + ((over.x - from.x) * i) / 10, from.y + ((over.y - from.y) * i) / 10);
-  await expect(page.getByTestId("plan-refused")).toContainText(cs("prob.walls_cross"));
+  await expect(page.getByTestId("plan-refused")).toContainText(cs("prob.walls_cross").split(";")[0]);
   await page.mouse.up();
   const toast = app.toasts().filter({ hasText: cs("editor.notMade") });
   await expect(toast).toContainText(cs("prob.walls_cross"));

@@ -3831,7 +3831,8 @@
       const { before, next, item, outline, corner } = await probe();
       if (corner) {
         const wall = await checkWalls(before, next);
-        return wall && { item, outline, text: wallRuleReason(wall) };
+        // The rule only: what to do about it is in the notice of the drop, the plan has little room.
+        return wall && { item, outline, text: wallRuleReason(wall).split(";")[0] };
       }
       const off = objectPlan(before) === objectPlan(next) ? null : await offRoof(before, next);
       return off && { item, outline, text: offRoofShort(off) };
