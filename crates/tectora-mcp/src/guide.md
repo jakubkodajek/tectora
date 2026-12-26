@@ -88,6 +88,11 @@ slope) and chimneys (plan `corners` in order; an inward corner is cut out as
 drawn). A window deducts
 width × height and adds no lines; a chimney deducts its plan area / cos(pitch)
 and adds WV (downhill), WH (uphill) and WS (sloped sides) abutment lines.
+Chimneys and roof openings must be convex (no inward corner, not
+self-crossing): one that is not, anywhere in the job, stops the whole job's
+calculation (`non_convex_opening` on every building, also on those far
+from it; `calc` names it in `non_convex_openings`). Split it into convex
+pieces. Corners within 1 mm of the one before are taken as one corner.
 A window larger than what is left of its roof face is refused: check the
 units (cm read as m) and whether width and height are swapped. The same
 check runs on every write (moving a window, changing a wall or the flat
@@ -1479,9 +1484,22 @@ your name, your `summary` and the values before and after; the app shows it
 to the user, who accepts it or reverts it (the previous values come back;
 `state` is `open`, `accepted` or `reverted`). Do not change the defaults to
 build one roof: give that roof's values in the roof itself. When
-`effective.settings_error` is set, the settings file is damaged and the
-defaults (another jobs folder) are in use: tell the user before you change a
-setting (the damaged file is kept as `settings.json.bad` on the next save).
+`effective.settings_error` is set, the settings file cannot be read: the
+values shown are the defaults, the library tools and `update_settings` are
+refused and this server stays in its jobs folder (below). Tell the user to
+check the settings in the app, which shows the jobs folder in use; any
+change in its Settings writes a new file (the damaged one is kept as
+`effective.settings_backup`, `settings.json.bad`). A jobs or drawings
+folder that is not an absolute path (`rel_lib`, `~/Tectora`) is such an
+error too.
+
+When the user changes the jobs folder, the server moves with the app. The
+first library call after the move says so: a call by `id` is refused with
+both folders named (an id from before may name another job there, or
+none), any other call carries `folder_changed` (`from`, `to`). Call
+`list_projects` and `get_project` again before you go on. While the
+settings file cannot be read the library tools are refused and the folder
+stays as it was.
 
 Files: `path` arguments (drawing tools, `attach_file`, `import_job`) take
 files in the jobs folder and the drawings inbox; a folder, device or named
