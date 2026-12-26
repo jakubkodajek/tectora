@@ -58,7 +58,7 @@ pub struct KindCount {
     pub off_roof: Vec<usize>,
     /// Not calculated: a problem of its own ([`Project::problems`],
     /// `MODEL-019`), or a dormer that stops the calculation
-    /// (`dormer_not_calculated`).
+    /// (`dormer_not_calculated`) or stands on a flat roof, which has none.
     pub left_out: Vec<usize>,
 }
 
@@ -100,7 +100,11 @@ pub fn object_counts(project: &Project, geos: &[crate::result::RoofGeometry]) ->
             project.dormers.len(),
             P::Dormer,
             dormers(K::DormerOffRoof).collect(),
-            dormers(K::DormerNotCalculated).collect(),
+            if project.flat_roof {
+                (0..project.dormers.len()).collect()
+            } else {
+                dormers(K::DormerNotCalculated).collect()
+            },
         ),
         chimneys: count(
             project.chimneys.len(),

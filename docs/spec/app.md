@@ -22,8 +22,8 @@ checked first; everything after runs inside `model::guarded`.
 No pitch break on a plain gable, none at or below the eave or the half-hip,
 no half-hip below the eave. One core check (`edit::wallrules`) refuses a
 write that introduces a violation, from the app, the bars, apply-to-all, MCP
-and merged saves. A stored violation only warns, and Undo back to it is
-never refused.
+merged saves and reverts (`edit::check_written`). A stored violation only
+warns, and Undo or a revert back to it is never refused.
 
 - Status: partial ("at" the eave is accepted on main: audit 2026-12-13
   HUNT-001)
@@ -143,7 +143,7 @@ The calculation refuses nothing for it: a stored job with an overlap is
 calculated by either engine as any other, each object deducted by the engine's
 own rule (`MODEL-019`: a window whole, chimneys and openings that overlap
 once), with the warning `objects_overlap` on the building nearest to the
-pair (`check::overlapping_objects`; a flat roof has no such warning). It counts
+pair (`check::overlapping_objects`; on a flat roof as well). It counts
 the pairs and names the first two objects as the refusal does. Warning and
 refusal use one definition (`check::same_place`), which asks every dormer by
 itself, also one that runs into another dormer or is hidden in it; beyond it the warning keeps
@@ -172,6 +172,50 @@ roof after the turn; the turn is then refused, and only then.
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_brings_back_a_stored_overlap`
 - Oracle: `crates/tectora-mcp/src/tests/same_place.rs::a_saved_overlap_is_named_by_calc_and_can_be_moved_apart`
 - Oracle: `crates/tectora-core/tests/check_warning_cases.rs::objects_on_top_of_each_other_are_warned`
+
+### INP-007 No edit introduces a value that cannot be a roof
+
+Flat roofs, towers and hand-drawn items: a write is refused, with its code and
+the item it is on, when it introduces one of these (`edit::special`, judged by
+`edit::check_written`):
+
+| Code | Refused |
+|---|---|
+| `tower_tier_size` | a tier that reaches more than 20 m out from the shaft, its curve included |
+| `tower_tier_on_point` | a tier on one that ends in a point (top width 0) |
+| `flat_roof_dormer` | a dormer added to a job with a flat roof, which has none. A job made flat with its dormers keeps them, left out of the figures, and a dormer the job had comes back by Undo or a revert |
+| `below_ground` | a building height that would put a dormer, chimney, tower or hand-drawn line of the building below the ground (`edit::height`). Nothing is clamped |
+
+A hip helper with a hip of 0 or less gives no pitch.
+
+A flat roof is checked as a pitched one is: buildings on one level that lie on
+each other (`overlapping_faces`) or run on inside a higher building
+(`hidden_under_neighbour`) count twice; a second material on its walls is not
+used (`merged_materials`, code `flat_roof`); objects beside it, on each other
+or larger than it are told and beside it do not count as on the roof; its
+dormers are left out of the counts.
+
+What stands in a stored job, or an edit of the walls leaves behind, is told by
+the calculation and never refused. Warnings: `object_partly_off_roof` (a
+window, chimney or opening with a part of its plan beside the roof),
+`window_past_face` (a window deducted only in part, because it runs past its
+face, while the price-sheet list takes it whole), `tower_roof_blocked` (a
+tower's roof through another tower's shaft or a higher building beside it),
+`doubled_line` with `line` (a hand-drawn line on a calculated line of its code
+or on another hand-drawn line). Notices: `unusual_face_size` (over 10 000 m²,
+or over 1000 m from every building), `unusual_face_pitch` (over 75 degrees),
+`line_not_level` (an eave or ridge whose ends differ by over 10 cm and 0.1 of
+its plan length), `line_below_ground`, `line_typed_length` (over ten times the
+drawn length), `unusual_tower_height` (a base or a roof over 30 m). No figure
+changes for any of them.
+
+- Status: enforced
+- Kind: decision
+- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world)
+- Oracle: `crates/tectora-core/tests/special_roofs.rs`
+- Oracle: `crates/tectora-core/src/store/tests/revert_special.rs::a_revert_sets_no_wide_roof_on_a_narrow_tower`
+- Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::what_no_flat_roof_or_tower_has_is_refused_and_saves_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::a_change_merged_onto_a_roof_made_flat_is_judged_again`
 
 ## DATA: job files and the library
 

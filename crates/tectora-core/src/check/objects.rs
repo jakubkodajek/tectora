@@ -71,6 +71,142 @@ pub fn towers_below_roof(
     out
 }
 
+/// Height a roof may rise over a tower's before the two meet, m: rounding of
+/// typed heights.
+const MEETS: f64 = 0.02;
+
+/// [`WarningKind::TowerRoofBlocked`]: the towers whose roof runs into the
+/// shaft of another one that goes on above it, or into a building beside it
+/// whose roof is higher there (`INP-007`), as `(building, warning)`. A tower
+/// whose base or eave is under a roof has its warning ([`towers_below_roof`]).
+pub(crate) fn tower_roofs_blocked(
+    project: &crate::Project,
+    geos: &[RoofGeometry],
+) -> Vec<(usize, RoofWarning)> {
+    let mut out: Vec<(usize, RoofWarning)> = Vec::new();
+    // Each tower that can be calculated with the level lines of its roof.
+    let towers: Vec<(usize, Vec<Level>, Vec<Point2>)> = (project.towers.iter().enumerate())
+        .filter_map(|(k, t)| {
+            let r = t.calculate()?;
+            Some((k, levels(t, &r), t.footprint()))
+        })
+        .collect();
+    let sunk: Vec<usize> = (towers_below_roof(project, geos).iter())
+        .flat_map(|(_, w)| w.towers.clone())
+        .collect();
+    let mut add = |k: usize, others: Vec<usize>, part: Option<usize>, by: f64| {
+        let part = part.or_else(|| nearest_part(project, geos, project.towers[k].center));
+        if let Some(part) = part {
+            let w = RoofWarning {
+                towers: std::iter::once(k).chain(others).collect(),
+                ..RoofWarning::new(WarningKind::TowerRoofBlocked, by)
+            };
+            out.push((part, w));
+        }
+    };
+    for (k, rings, _) in &towers {
+        for (j, _, shaft) in towers.iter().filter(|(j, ..)| j != k) {
+            let top = project.towers[*j].base_height;
+            let at = bbox(shaft);
+            crate::work::tick(rings.len());
+            let by = (rings.iter())
+                .filter(|(ring, z)| top > z + MEETS && boxes_meet(at, bbox(ring)))
+                .filter(|(ring, _)| {
+                    let both =
+                        clip::intersection(&clip::one(to_geo(ring)), &clip::one(to_geo(shaft)));
+                    both.unsigned_area() > MIN_PIECE
+                })
+                .map(|(_, z)| top - z)
+                .fold(0.0, f64::max);
+            if by > 0.0 {
+                add(*k, vec![*j], None, by);
+            }
+        }
+        if sunk.contains(k) {
+            continue;
+        }
+        for (i, (part, geo)) in project.parts.iter().zip(geos).enumerate() {
+            if geo.error.is_some() || geo.faces.is_empty() {
+                continue;
+            }
+            let walls = part.outline();
+            let own = std::slice::from_ref(geo);
+            let at = bbox(&walls);
+            let mut by: f64 = 0.0;
+            for (n, (ring, z)) in rings.iter().enumerate() {
+                if !boxes_meet(at, bbox(ring)) {
+                    continue;
+                }
+                let over = |p: Point2, z: f64| {
+                    let roof = crate::tower::roof_height_at(own, p).filter(|_| inside(&walls, p));
+                    roof.map_or(0.0, |r| r - z)
+                };
+                for q in along(ring) {
+                    by = by.max(over(q, *z));
+                }
+                // A building between two level lines of the roof, wholly
+                // under it in plan: its corners stand through it.
+                if let Some((next, z1)) = rings.get(n + 1) {
+                    let within = |p: &Point2| inside(ring, *p) != inside(next, *p);
+                    let c = centre_of(&walls);
+                    for q in walls.iter().filter(|p| within(p)) {
+                        // Just inside the wall, where the roof has a height.
+                        let q = Point2::new(q.x + (c.x - q.x) * 1e-3, q.y + (c.y - q.y) * 1e-3);
+                        by = by.max(over(q, z.max(*z1)));
+                    }
+                }
+            }
+            if by > MEETS {
+                add(*k, Vec::new(), Some(i), by);
+            }
+        }
+    }
+    out
+}
+
+/// A level line of a tower's roof in plan, and its height.
+type Level = (Vec<Point2>, f64);
+
+/// The level lines of the roof `r` of `t`, from its eave up.
+fn levels(t: &crate::tower::Tower, r: &crate::tower::TowerResult) -> Vec<Level> {
+    let mut out: Vec<Level> = Vec::new();
+    // The eave its overhang carries out, at its highest: what is over that
+    // is over all of it.
+    let eave = t.eave_samples();
+    if let Some(z) = eave.iter().map(|e| e.1).reduce(f64::max) {
+        out.push((eave.iter().map(|e| e.0).collect(), z));
+    }
+    for ring in r.tiers.iter().flat_map(|t| &t.rings) {
+        if ring.len() >= 3 {
+            let pts = ring.iter().map(|p| Point2::new(p[0], p[1])).collect();
+            out.push((pts, ring[0][2]));
+        }
+    }
+    out
+}
+
+/// Points on the closed line `ring`, a quarter of a metre apart or a
+/// sixty-fourth of a side.
+fn along(ring: &[Point2]) -> Vec<Point2> {
+    let n = ring.len();
+    let mut out = Vec::new();
+    for i in 0..n {
+        let (a, b) = (ring[i], ring[(i + 1) % n]);
+        let k = ((a.distance(b) / 0.25).ceil() as usize).clamp(1, 64);
+        out.extend((0..k).map(|m| {
+            let s = m as f64 / k as f64;
+            Point2::new(a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s)
+        }));
+    }
+    out
+}
+
+fn centre_of(pts: &[Point2]) -> Point2 {
+    let n = pts.len().max(1) as f64;
+    let sum = |of: fn(&Point2) -> f64| pts.iter().map(of).sum::<f64>() / n;
+    Point2::new(sum(|p| p.x), sum(|p| p.y))
+}
+
 /// The windows, chimneys and openings of `project` that lie on no face of
 /// the calculated roofs `geos` (same order as `project.parts`): the
 /// calculation leaves them out, so each is reported on the part nearest
@@ -80,7 +216,8 @@ pub fn towers_below_roof(
 /// nearest to it is reported, while the other buildings' objects still
 /// are (audit 2026-11-23 HUNT-1502).
 ///
-/// Also the hand-drawn faces whose outline crosses itself
+/// Also those that lie partly off the roof
+/// ([`WarningKind::ObjectPartlyOffRoof`]), and the hand-drawn faces whose outline crosses itself
 /// ([`WarningKind::ManualFaceCrosses`]), on the building nearest to the
 /// face's first corner, whether or not a roof was calculated.
 ///
@@ -95,7 +232,10 @@ pub fn off_roof(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<(usize, 
     let crossing: Vec<bool> = project.manual_faces.iter().map(|f| f.crosses()).collect();
     let mut faces = manual_faces_crossing(project, geos, &crossing);
     let mut out = off_roof_objects(project, geos);
+    let mut partly = objects_partly_off(project, geos, &out);
+    out.append(&mut partly);
     out.append(&mut faces);
+    out.append(&mut odd_items_by_part(project, geos));
     if !project.manual_faces.is_empty() {
         let plans = manual_plans(project, &crossing);
         let mut found = manual_faces_overlap(&plans);

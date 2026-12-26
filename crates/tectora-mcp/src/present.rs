@@ -114,7 +114,7 @@ pub(crate) fn describe_part(part: &RoofPart) -> Value {
 /// A plausibility warning of a calculated roof (`tectora_core::check`),
 /// with what it means for whoever reads the result.
 pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
-    use tectora_core::check::{EAVE_HEIGHT, WarningKind};
+    use tectora_core::check::{EAVE_HEIGHT, FAR, FLAT_ROOF, WarningKind};
     let message = match w.kind {
         WarningKind::OutsideOutline => format!(
             "part of the roof lies up to {:.2} m outside the eave outline; check pitches and overhangs",
@@ -181,6 +181,67 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
             "{:.2} m2 of plan within this building's walls and overhangs has no roof face of any building over it, so the roof area is too small (the join of the roofs lost faces, e.g. two pyramid roofs in a row). The result is kept as calculated. Tell the user to check the roof at the join",
             w.value
         ),
+        WarningKind::DoubledLine if w.line.is_some() => format!(
+            "hand-drawn line {} (0-based) lies on a calculated roof line of its code or on another hand-drawn line, so {:.2} m of it is counted twice; the figures are kept. Tell the user; if it only traces the other line, remove it with set_manual (give the `lines` to keep)",
+            w.line.unwrap_or(0),
+            w.value
+        ),
+        WarningKind::ObjectPartlyOffRoof => format!(
+            "{} (0-based) lies partly off the roof: {:.2} m2 of its plan has no roof under it, as after an edit of the walls. What it takes off the roof may not be what was meant; tell the user, and move it onto the roof, make it smaller or delete it",
+            one_named(&w.objects),
+            w.value
+        ),
+        WarningKind::WindowPastFace => format!(
+            "roof window {} (0-based) runs past the roof face it lies on (over a ridge, hip or valley): {:.2} m2 of it is not taken off the roof area here, but the price-sheet list books the whole window, so export_list gives a smaller area than calc. Tell the user; move the window down the slope or make it smaller",
+            w.item.unwrap_or(0),
+            w.value
+        ),
+        WarningKind::TowerRoofBlocked => {
+            let what = match w.towers.get(1) {
+                Some(j) => format!("the shaft of {}, which goes on above it", towers_named(&[*j])),
+                None => "this building beside it, whose roof is higher there".to_string(),
+            };
+            format!(
+                "the roof of {} runs into {what} ({:.2} m higher), and all of it is counted; make its tiers or overhang narrower, raise its base_height or move it (set_tower), or tell the user",
+                towers_named(&w.towers[..w.towers.len().min(1)]),
+                w.value
+            )
+        }
+        WarningKind::UnusualFaceSize if w.code.as_deref() == Some(FAR) => format!(
+            "note: hand-drawn face {} (0-based) lies {:.0} m from every building, yet its area counts; check its corners (cm or mm typed as m)",
+            w.face.unwrap_or(0),
+            w.value
+        ),
+        WarningKind::UnusualFaceSize => format!(
+            "note: hand-drawn face {} (0-based) has {:.0} m2, unusually large; check its corners (cm or mm typed as m)",
+            w.face.unwrap_or(0),
+            w.value
+        ),
+        WarningKind::UnusualFacePitch => format!(
+            "note: hand-drawn face {} (0-based) has a pitch of {:.1} degrees, unusually steep: its area is many times its plan. Check it (percent typed as degrees)",
+            w.face.unwrap_or(0),
+            w.value
+        ),
+        WarningKind::LineNotLevel => format!(
+            "note: hand-drawn line {} (0-based) is an eave (T) or a ridge (F), but one end lies {:.2} m above the other; these are level as a rule, so check its code and heights",
+            w.line.unwrap_or(0),
+            w.value
+        ),
+        WarningKind::LineBelowGround => format!(
+            "note: hand-drawn line {} (0-based) goes down to {:.2} m, below the ground; check its heights",
+            w.line.unwrap_or(0),
+            w.value
+        ),
+        WarningKind::LineTypedLength => format!(
+            "note: hand-drawn line {} (0-based) counts its typed length of {:.2} m, more than ten times the drawn one; check the decimal point",
+            w.line.unwrap_or(0),
+            w.value
+        ),
+        WarningKind::UnusualTowerHeight => format!(
+            "note: the roof of {} starts {:.1} m above the ground or is itself that tall, which is unusual; check base_height and the rises of its tiers",
+            towers_named(&w.towers),
+            w.value
+        ),
         WarningKind::DoubledLine => format!(
             "roof lines of the joined roofs lie on top of each other, so {:.2} m is counted twice and one of the two lines usually has a code the roof does not have (a hip reported once more as an oblique verge where two hip roofs with different eave heights touch); the result is kept as calculated. Tell the user to check the line lengths at the join",
             w.value
@@ -210,6 +271,10 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
             ),
         },
         WarningKind::InsideAnother => "this building's walls lie wholly within another building's walls and its roof, outside the other roof's planes, still adds area and lines; check whether it is a copy left on its original or a building added twice. A building that marks part of a roof face (for example another material) is meant: keep it and give it the pitch and eave height of the roof around it".to_string(),
+        WarningKind::MergedMaterials if w.code.as_deref() == Some(FLAT_ROOF) => format!(
+            "a flat roof has one covering, the material of edge 0: that of edge {} (0-based) is not used, so the area per material is not what was set. Tell the user; give all walls the covering meant (update_edges `all` with `material`)",
+            w.edges.get(1).map_or(0, |e| *e)
+        ),
         WarningKind::MergedMaterials => {
             let (kept, lost) = (w.edges.first(), w.edges.get(1));
             format!(
@@ -350,6 +415,9 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
     if let Some(f) = w.other_face {
         v["other_face"] = json!(f);
     }
+    if let Some(l) = w.line {
+        v["line"] = json!(l);
+    }
     if !w.towers.is_empty() {
         v["towers"] = json!(w.towers);
     }
@@ -360,6 +428,15 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
         v["code"] = json!(c);
     }
     v
+}
+
+/// "chimney 0": the object a warning names.
+fn one_named(objects: &[tectora_core::edit::transform::ItemRef]) -> String {
+    use tectora_core::edit::onroof::kind_name;
+    objects.first().map_or_else(
+        || "an object".to_string(),
+        |o| format!("{} {}", kind_name(o.kind), o.index),
+    )
 }
 
 /// "roof window 0 lies on chimney 1 (0-based): " before the sentence that

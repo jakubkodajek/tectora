@@ -123,6 +123,9 @@ roof against its walls and the app and MCP show a warning (`RoofGeometry::warnin
 | `doubled_line` | joined roofs only: length of roof line lying on another roof line of the job (the join reports a hip once more as an oblique verge where two hip roofs with different eaves touch; audit MATHC-001) | 5 cm |
 | `no_roof_area` | a building with roofed walls whose calculated roof has faces and no area (an object larger than the roof; every eave at the core's 100 m level) | 0.005 m² |
 | `dormer_above_roof` | highest dormer corner above the highest corner of the building's own faces (the dormer is cut with the host plane continued past the ridge) | 5 cm |
+| `object_partly_off_roof` | plan of a window, chimney or opening that no roof lies under, for an object that is on the roof with the rest | as the edit rule `object_off_roof` |
+| `window_past_face` | area of a window that lies beyond its roof face and is not deducted | 0.005 m² |
+| `tower_roof_blocked` | a tower's roof that runs into another tower's shaft, or into a building beside its own that is higher there | 5 cm |
 | `inside_another` | a building whose walls lie within another building's walls (99 % of its plan) while both roofs have faces and its sloped faces do not all lie in the other roof's planes (a box in the house's plane, DACAD cases C60, C63 to C65, splits a face and adds no area) | 2 cm |
 | `objects_overlap` | pairs of windows, chimneys, openings, towers and dormers whose plans overlap; a roof window is still deducted whole, chimneys, openings and shafts that overlap are cut out once (`MODEL-019`). An object on a dormer's own roof is not paired with the dormers. An edit that makes such a pair is refused (`INP-005`), so only older jobs carry it, or two dormers (front strip, `OPEN-009`) | a circle of 5 mm fits into both; 0.01 m² for two dormers and for a dormer and a tower |
 

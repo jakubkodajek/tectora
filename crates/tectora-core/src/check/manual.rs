@@ -194,3 +194,202 @@ pub(super) fn manual_faces_too_few(project: &crate::Project) -> Vec<(Option<usiz
         })
         .collect()
 }
+
+/// The largest area a hand-drawn face has without a notice, m².
+pub const UNUSUAL_FACE_AREA: f64 = 10_000.0;
+/// From this distance to every building a hand-drawn face is told, m.
+pub const FAR_FACE: f64 = 1_000.0;
+/// `code` of a [`WarningKind::UnusualFaceSize`] about a face far from every
+/// building, not a large one.
+pub const FAR: &str = "distance";
+/// An eave or ridge drawn by hand is level up to this rise per metre: a ridge
+/// between walls that are not parallel runs a little askew.
+const LEVEL_SLOPE: f64 = 0.1;
+/// A height is below the ground from this on, m.
+const BELOW_GROUND: f64 = 0.005;
+/// A typed length this many times the drawn one is told.
+const TYPED_TIMES: f64 = 10.0;
+/// Height a hand-drawn line may lie off another one and be the same, m.
+const SAME_HEIGHT: f64 = 0.1;
+/// Pairs of lines compared for [`WarningKind::DoubledLine`] at most, as
+/// [`MANUAL_CLIP_BUDGET`].
+const LINE_PAIRS: usize = 50_000_000;
+
+/// What is odd about the hand-drawn faces and lines and the towers of
+/// `project` by themselves (`INP-007`), each with the plan point it is at: a
+/// face of unusual size, place or pitch, a line that is not level, under the
+/// ground or typed far longer than drawn, one that is counted twice, and a
+/// tower of unusual height.
+fn odd_items(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<(Point2, RoofWarning)> {
+    let mut out = Vec::new();
+    let boxes: Vec<[f64; 4]> = project.parts.iter().map(|p| bbox(&p.outline())).collect();
+    for (i, f) in project.manual_faces.iter().enumerate() {
+        let finite = f.points.iter().all(|p| p.x.is_finite() && p.y.is_finite());
+        let Some(&at) = f.points.first().filter(|_| finite && f.points.len() >= 3) else {
+            continue;
+        };
+        let mut say = |kind, value, code: Option<&str>| {
+            let w = RoofWarning {
+                face: Some(i),
+                code: code.map(str::to_string),
+                ..RoofWarning::new(kind, value)
+            };
+            out.push((at, w));
+        };
+        let area = f.area();
+        if area > UNUSUAL_FACE_AREA {
+            say(WarningKind::UnusualFaceSize, area, None);
+        }
+        // Between the boxes: never more than the distance itself.
+        let own = bbox(&f.points);
+        let away = (boxes.iter())
+            .map(|b| {
+                let x = (b[0] - own[2]).max(own[0] - b[2]).max(0.0);
+                let y = (b[1] - own[3]).max(own[1] - b[3]).max(0.0);
+                x.hypot(y)
+            })
+            .fold(f64::INFINITY, f64::min);
+        if away.is_finite() && away > FAR_FACE {
+            say(WarningKind::UnusualFaceSize, away, Some(FAR));
+        }
+        if f.pitch_deg > crate::model::UNUSUAL_PITCH_DEG {
+            say(WarningKind::UnusualFacePitch, f.pitch_deg, None);
+        }
+    }
+    let doubled = doubled_by_hand(project, geos);
+    for (i, l) in project.manual_lines.iter().enumerate() {
+        if !(l.counted() && l.a.iter().chain(&l.b).all(|v| v.is_finite())) {
+            continue;
+        }
+        let at = Point2::new((l.a[0] + l.b[0]) / 2.0, (l.a[1] + l.b[1]) / 2.0);
+        let mut say = |kind, value| {
+            let w = RoofWarning {
+                line: Some(i),
+                ..RoofWarning::new(kind, value)
+            };
+            out.push((at, w));
+        };
+        let run = (l.b[0] - l.a[0]).hypot(l.b[1] - l.a[1]);
+        let rise = (l.b[2] - l.a[2]).abs();
+        if matches!(l.code.as_str(), "T" | "F") && rise > DOUBLED_TOL && rise > LEVEL_SLOPE * run {
+            say(WarningKind::LineNotLevel, rise);
+        }
+        let low = l.a[2].min(l.b[2]);
+        if low < -BELOW_GROUND {
+            say(WarningKind::LineBelowGround, low);
+        }
+        // Over `UNUSUAL_LENGTH` it has its notice already.
+        if let Some(typed) = l.length
+            && typed > TYPED_TIMES * run.hypot(rise)
+            && typed <= crate::notices::UNUSUAL_LENGTH
+        {
+            say(WarningKind::LineTypedLength, typed);
+        }
+        if doubled[i] > DOUBLED_TOL {
+            say(WarningKind::DoubledLine, doubled[i]);
+        }
+    }
+    for (k, t) in project.towers.iter().enumerate() {
+        // Of the base, as an eave, or of the roof from there up.
+        let high = t.base_height.max(t.top_height() - t.base_height);
+        if high > crate::notices::UNUSUAL_HEIGHT && t.problems().is_empty() {
+            let w = RoofWarning {
+                towers: vec![k],
+                ..RoofWarning::new(WarningKind::UnusualTowerHeight, high)
+            };
+            out.push((t.center, w));
+        }
+    }
+    out
+}
+
+/// [`odd_items`], each on the building nearest to it.
+pub(super) fn odd_items_by_part(
+    project: &crate::Project,
+    geos: &[RoofGeometry],
+) -> Vec<(usize, RoofWarning)> {
+    (odd_items(project, geos).into_iter())
+        .filter_map(|(at, w)| Some((nearest_part(project, geos, at)?, w)))
+        .collect()
+}
+
+/// [`odd_items`] of a job without a building.
+pub(super) fn odd_items_alone(project: &crate::Project) -> Vec<RoofWarning> {
+    let all = odd_items(project, &[]);
+    all.into_iter().map(|(_, w)| w).collect()
+}
+
+/// For each hand-drawn line, how much of its counted length lies on a
+/// calculated line of its code or on a hand-drawn line before it, m
+/// ([`WarningKind::DoubledLine`] with `line`).
+fn doubled_by_hand(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<f64> {
+    type Line = ([f64; 3], [f64; 3]);
+    let hand = &project.manual_lines;
+    let mut out = vec![0.0; hand.len()];
+    if hand.is_empty() {
+        return out;
+    }
+    let roof: Vec<(&str, Line)> = (geos.iter().filter(|g| g.error.is_none()))
+        .flat_map(|g| &g.lines)
+        .map(|l| (l.dacad_code(), (l.a, l.b)))
+        .collect();
+    let mut left = LINE_PAIRS;
+    for (i, l) in hand.iter().enumerate() {
+        let run = (l.b[0] - l.a[0]).hypot(l.b[1] - l.a[1]);
+        let counted = l.length();
+        if !(l.counted() && counted > 0.0 && run > DOUBLED_TOL) {
+            continue;
+        }
+        let Some(rest) = left.checked_sub(roof.len() + i) else {
+            break;
+        };
+        left = rest;
+        let on_roof = roof.iter().filter(|(code, _)| *code == l.code).map(|r| r.1);
+        let by_hand = (hand[..i].iter())
+            .filter(|o| o.counted() && o.length() > 0.0)
+            .map(|o| (o.a, o.b));
+        // The pieces of the line others lie on, as shares of it.
+        let mut on: Vec<(f64, f64)> = (on_roof.chain(by_hand))
+            .filter_map(|o| shared_share((l.a, l.b), run, o))
+            .collect();
+        on.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let (mut sum, mut end) = (0.0, 0.0f64);
+        for (from, to) in on {
+            sum += (to - from.max(end)).max(0.0);
+            end = end.max(to);
+        }
+        out[i] = sum * counted;
+    }
+    out
+}
+
+/// The piece of the line `l` of plan length `run` that lies on `o`, as the
+/// shares of `l` where it starts and ends. In plan where one of the two has
+/// no height (drawn at 0 m), else in space.
+fn shared_share(l: ([f64; 3], [f64; 3]), run: f64, o: ([f64; 3], [f64; 3])) -> Option<(f64, f64)> {
+    let (a, b) = l;
+    let u = [(b[0] - a[0]) / run, (b[1] - a[1]) / run];
+    // Along `l` and off it, m.
+    let at = |p: [f64; 3]| {
+        let (x, y) = (p[0] - a[0], p[1] - a[1]);
+        (x * u[0] + y * u[1], (y * u[0] - x * u[1]).abs())
+    };
+    let ((c, off_c), (d, off_d)) = (at(o.0), at(o.1));
+    if !(off_c <= NEAR && off_d <= NEAR) {
+        return None;
+    }
+    let (from, to) = (c.min(d).max(0.0), c.max(d).min(run));
+    if !(to - from > DOUBLED_TOL) {
+        return None;
+    }
+    let flat = |l: ([f64; 3], [f64; 3])| l.0[2] == 0.0 && l.1[2] == 0.0;
+    let apart = |s: f64| {
+        let own = a[2] + (b[2] - a[2]) * s / run;
+        let its = o.0[2] + (o.1[2] - o.0[2]) * (s - c) / (d - c);
+        (own - its).abs() > SAME_HEIGHT
+    };
+    if !flat(l) && !flat(o) && (apart(from) || apart(to)) {
+        return None;
+    }
+    Some((from / run, to / run))
+}

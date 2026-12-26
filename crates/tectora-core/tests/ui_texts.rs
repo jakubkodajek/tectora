@@ -75,7 +75,16 @@ fn warning_kinds() -> Vec<String> {
         | W::DormerBesideBuilding
         | W::DormerWithoutRoof
         | W::DormerEndAboveRoof
-        | W::WallsNearLine => k,
+        | W::WallsNearLine
+        | W::ObjectPartlyOffRoof
+        | W::WindowPastFace
+        | W::TowerRoofBlocked
+        | W::UnusualFaceSize
+        | W::UnusualFacePitch
+        | W::LineNotLevel
+        | W::LineBelowGround
+        | W::LineTypedLength
+        | W::UnusualTowerHeight => k,
     };
     [
         W::OutsideOutline,
@@ -115,6 +124,15 @@ fn warning_kinds() -> Vec<String> {
         W::DormerWithoutRoof,
         W::DormerEndAboveRoof,
         W::WallsNearLine,
+        W::ObjectPartlyOffRoof,
+        W::WindowPastFace,
+        W::TowerRoofBlocked,
+        W::UnusualFaceSize,
+        W::UnusualFacePitch,
+        W::LineNotLevel,
+        W::LineBelowGround,
+        W::LineTypedLength,
+        W::UnusualTowerHeight,
     ]
     .into_iter()
     .map(|k| name(all(k)))

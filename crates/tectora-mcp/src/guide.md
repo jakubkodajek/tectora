@@ -537,7 +537,9 @@ The tools cover every operation of the Tectora editor:
   on no building; a tower whose centre stands in another building too
   stays).
 - Limits: shaft `width` and `depth` 0.1-100 m, 3-64 `sides`, a tier rises
-  0-100 m and ends 0-200 m wide, `overhang` 0-10 m; at most 24 tiers a
+  0-100 m and ends 0-200 m wide, `overhang` 0-10 m; no tier reaches more
+  than 20 m out from the shaft (`tower_tier_size`) and none stands on one
+  that ends in a point (`tower_tier_on_point`); at most 24 tiers a
   tower, 50 towers and 120 tiers of all towers in a job.
 - Every refusal of `set_tower` and of an arc ends with its code in
   parentheses. Towers: a problem's code (`tower_size`, `tower_tier_size`,
@@ -731,7 +733,9 @@ origin. Sheet metal over only part of a
 wall: split the wall with a corner and set the material on that part, the
 plane is then split per wall, and `merged_materials` means that split could
 not be made (`edges`: the wall whose material the joined plane took, then
-the wall whose material is not in the area per material). `plane_over_wall`: a wall's plane
+the wall whose material is not in the area per material). With `code`
+`flat_roof`: a flat roof has one covering, that of edge 0; give all walls
+the one that is meant. `plane_over_wall`: a wall's plane
 is parallel to an inner wall's (`edges`: outer, inner) and runs on over its
 eave because the walls beside it are gables: a wing drawn that way has no
 ridge of its own. For a cross-gabled wing make its side walls eaves and its
@@ -772,6 +776,30 @@ building stands against it), `no_roof_plane` (every wall is a gable), `open`
 `internal` (the result failed its own check: have the user report the job).
 `edges` are the walls at fault where they are known, `failing_parts` the
 buildings without a roof for that reason; the others are calculated.
+`object_partly_off_roof` (`objects`: the one object; `value` m² of its plan
+without a roof under it): an edit of the walls left it partly beside the
+roof. Move it onto the roof, make it smaller or delete it.
+`window_past_face` (`item`: the window; `value` m²): it runs over a ridge,
+hip or valley, so only a part of it is taken off here while the price-sheet
+list books the whole window. Move it down the slope or make it smaller.
+`tower_roof_blocked` (`towers`: the tower, then the one it runs into, if
+any; `value` m that one or this building is higher there): the tower's roof
+runs through what stands beside it and is counted in full. Narrow its tiers
+or overhang, or raise its `base_height`.
+`doubled_line` with `line`: a line drawn by hand lies on a calculated line of
+its code or on another hand-drawn one. If it only traces that line, remove it.
+Notices about odd values, which may be meant: `unusual_face_size` (`face`;
+over 10 000 m², or with `code` `distance` over 1000 m from every building),
+`unusual_face_pitch` (`face`; over 75°), `line_not_level` (`line`: an eave or a
+ridge with ends `value` m apart in height), `line_below_ground` (`line`),
+`line_typed_length` (`line`; over ten times the drawn length) and
+`unusual_tower_height` (`towers`; base over 30 m, or a roof over 30 m tall).
+Check the value against the drawing (cm or mm typed as m).
+A flat roof is checked too: buildings that lie on each other
+(`overlapping_faces`), objects off the roof or on each other, and dormers,
+which it does not have. `add_dormer` on it is refused (`flat_roof_dormer`).
+`set_part_height` that would put a dormer, chimney or line below the ground
+is refused (`below_ground`).
 `manual_face_too_few_corners` (`face`, `value` its corners): a stored
 hand-drawn face with fewer than three corners has no area and is left out;
 set it again with `set_manual` or remove it.

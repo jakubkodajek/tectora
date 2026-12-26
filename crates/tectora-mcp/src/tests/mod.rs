@@ -17,6 +17,7 @@ mod present;
 mod relay;
 mod same_place;
 mod session;
+mod special_roofs;
 mod tool_coverage;
 mod towers_and_arcs;
 

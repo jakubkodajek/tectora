@@ -215,6 +215,9 @@ impl Project {
 /// metres, far above any building and far below where f64 geometry breaks.
 pub const MAX_ABS_VALUE: f64 = 1.0e5;
 
+/// Above this a pitch is unusual, degrees: the notice `unusual_pitch`.
+pub const UNUSUAL_PITCH_DEG: f64 = 75.0;
+
 /// Most bytes the unknown top-level keys of a file may hold together
 /// ([`Project::extra`]).
 pub const MAX_EXTRA_BYTES: usize = 64 * 1024;

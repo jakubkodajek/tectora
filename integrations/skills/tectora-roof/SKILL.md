@@ -96,11 +96,13 @@ app, restart the AI app, and try again.
    at the shaft: draw the eave as a flatter first tier there).
    After a tower, check `calc`: `shaft.base_below_roof` and the warning
    `tower_base_below_roof` (base under the roof), `shaft.eave_below_roof`
-   and `tower_eave_below_roof` (the overhang's eave under it), `line_length_negative`
+   and `tower_eave_below_roof` (the overhang's eave under it), `tower_roof_blocked`
+   (its roof runs into another shaft or the house beside it), `line_length_negative`
    (an object a few mm longer than the ridge it stands on; check its size), `shaft.roof_failed` (the
    building under it has no roof) and a roof error whose `towers` names its
    shaft. A refused tower or arc ends with its code (`tower_tiers_limit`:
-   at most 120 tiers in all towers; `arc_flat` / `arc_too_short`: fewer
+   at most 120 tiers in all towers; `tower_tier_size` also for a tier over
+   20 m out from the shaft; `arc_flat` / `arc_too_short`: fewer
    walls or a larger radius); read the guide's limits before retrying.
    Where a drawing dimensions a dormer, chimney or window from the eave and
    from a roof edge, place it with `place_item` (`from_eave` along the

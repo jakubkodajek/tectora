@@ -136,11 +136,28 @@ fn warning_item(part: Option<usize>, w: &RoofWarning) -> CheckItem {
             kind: "manual_face",
             index: f,
         })
-    } else {
-        w.towers.first().map(|&t| ObjectRef {
+    } else if let Some(l) = w.line {
+        Some(ObjectRef {
+            kind: "manual_line",
+            index: l,
+        })
+    } else if let Some(&t) = w.towers.first() {
+        Some(ObjectRef {
             kind: "tower",
             index: t,
         })
+    } else if w.kind == crate::check::WarningKind::ObjectPartlyOffRoof {
+        use crate::edit::transform::ItemKind;
+        w.objects.first().map(|o| ObjectRef {
+            kind: match o.kind {
+                ItemKind::Window => "window",
+                ItemKind::Chimney => "chimney",
+                _ => "opening",
+            },
+            index: o.index,
+        })
+    } else {
+        None
     };
     let (code, status) = if w.kind.is_notice() {
         ("calc_notice", Status::Ok)
