@@ -118,7 +118,9 @@ jobs:
           GH_REPO: ${{ steps.source.outputs.release-repo }}
           VERSION: ${{ steps.source.outputs.version }}
         run: |
-          if [ "$GH_REPO" != "$SOURCE_REPO" ]; then
+          # GitHub names are case-insensitive: the repository may be named
+          # jakubkodajek/tectora while the app's address says Tectora.
+          if [ "${GH_REPO,,}" != "${SOURCE_REPO,,}" ]; then
             echo "::error::The update address names $GH_REPO; releases are published to this repository, $SOURCE_REPO."
             exit 1
           fi
