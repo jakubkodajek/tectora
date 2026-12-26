@@ -40,7 +40,8 @@ fn a_job_goes_past_the_draft_only_with_a_whole_roof() {
     };
     let crossed = |p: &mut tectora_core::Project| p.parts[0].edges.swap(1, 2);
     let cleared = |p: &mut tectora_core::Project| p.parts.clear();
-    let breaks: [(fn(&mut tectora_core::Project), &str); 3] = [
+    type Break = fn(&mut tectora_core::Project);
+    let breaks: [(Break, &str); 3] = [
         (cut, "cut_exceeds_face"),
         (crossed, "cannot be calculated"),
         (cleared, "no building"),
