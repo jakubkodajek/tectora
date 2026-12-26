@@ -89,8 +89,9 @@ fn unusual(v: f64, limit: f64) -> bool {
 }
 
 /// The steepest roof plane of `e` over [`UNUSUAL_PITCH_DEG`] (`INP-007`): its
-/// pitch and the pitch break it is, if one. An upright piece is a wall, a
-/// curve's planes are no typed pitches.
+/// pitch and the pitch break it is, if one. An upright piece is a wall, but
+/// a half-hip of 90 degrees does nothing; a curve's planes are no typed
+/// pitches.
 fn steep(e: &EdgeDef) -> Option<(f64, Option<usize>)> {
     if e.breaks.len() >= CURVE_BREAKS {
         return None;
@@ -104,7 +105,10 @@ fn steep(e: &EdgeDef) -> Option<(f64, Option<usize>)> {
     let breaks = if first.is_some() { &e.breaks[..] } else { &[] };
     let breaks = (breaks.iter().enumerate()).map(|(i, b)| (b.pitch_deg, Some(i)));
     (first.map(|p| (p, None)).into_iter().chain(breaks))
-        .filter(|(p, _)| unusual(*p, UNUSUAL_PITCH_DEG) && (p - 90.0).abs() > 0.001)
+        .filter(|(p, brk)| {
+            let half_hip = brk.is_none() && gable(e);
+            unusual(*p, UNUSUAL_PITCH_DEG) && (half_hip || (p - 90.0).abs() > 0.001)
+        })
         .reduce(|a, b| if b.0 > a.0 { b } else { a })
 }
 
@@ -115,9 +119,10 @@ pub fn unusual_values(project: &Project) -> Vec<InputNotice> {
     for (pi, p) in project.parts.iter().enumerate() {
         let n = p.edges.len();
         for (ei, e) in p.edges.iter().enumerate() {
-            if marker(e) {
-                continue;
-            }
+            // A direction change has a plane of its own (MODEL-021): what it
+            // does not share with the wall after it is told.
+            let next = &p.edges[(ei + 1) % n];
+            let news = |same: bool| !marker(e) || !same;
             let at = |kind, value| InputNotice {
                 kind,
                 part: Some(pi),
@@ -127,11 +132,14 @@ pub fn unusual_values(project: &Project) -> Vec<InputNotice> {
                 brk: None,
                 value,
             };
-            if unusual(e.overhang, UNUSUAL_OVERHANG) {
+            if unusual(e.overhang, UNUSUAL_OVERHANG) && news(e.overhang == next.overhang) {
                 out.push(at("unusual_overhang", e.overhang));
             }
-            if unusual(e.eave_height, UNUSUAL_HEIGHT) {
+            if unusual(e.eave_height, UNUSUAL_HEIGHT) && news(e.eave_height == next.eave_height) {
                 out.push(at("unusual_height", e.eave_height));
+            }
+            if !news(e.pitch_deg == next.pitch_deg) {
+                continue;
             }
             if let Some((v, brk)) = steep(e) {
                 out.push(InputNotice {
@@ -144,8 +152,7 @@ pub fn unusual_values(project: &Project) -> Vec<InputNotice> {
             {
                 out.push(at("steep_pitch", e.pitch_deg));
             }
-            let b = p.edges[(ei + 1) % n].start;
-            let len = e.start.distance(b);
+            let len = e.start.distance(next.start);
             if unusual(len, UNUSUAL_LENGTH) {
                 out.push(at("unusual_length", len));
             }
@@ -636,6 +643,51 @@ mod tests {
             }),
             []
         );
+    }
+
+    /// WALL-10: a half-hip of 90 degrees leaves the gable as it is.
+    #[test]
+    fn an_upright_half_hip_is_a_notice() {
+        let mut p = gable_job();
+        p.parts[0].edges[0].pitch_deg = 90.0;
+        for pitch_deg in [90.0, 89.9995, 91.0] {
+            p.parts[0].edges[0].half_hip = Some(crate::model::HalfHip {
+                height: 4.0,
+                pitch_deg,
+            });
+            let n = unusual_values(&p);
+            let said: Vec<_> = n.iter().map(|n| (n.kind, n.edge, n.value)).collect();
+            assert_eq!(said, [("unusual_pitch", Some(0), pitch_deg)]);
+        }
+    }
+
+    /// A direction change has a plane of its own: a value it does not share
+    /// with the wall after it is told.
+    #[test]
+    fn an_unusual_direction_change_is_a_notice() {
+        let mut p = gable_job();
+        let es = &mut p.parts[0].edges;
+        es[0].pitch_deg = 85.0;
+        es[0].overhang = 5.0;
+        assert!(crate::edit::corners::insert_direction_change(es, 0, 35.0));
+        let said = |p: &Project| -> Vec<_> {
+            (unusual_values(p).iter())
+                .map(|n| (n.kind, n.edge, n.value))
+                .collect()
+        };
+        let wall = [
+            ("unusual_overhang", Some(1), 5.0),
+            ("unusual_pitch", Some(1), 85.0),
+        ];
+        assert_eq!(said(&p), wall, "the wall's own values, once");
+        p.parts[0].edges[0].pitch_deg = 80.0;
+        p.parts[0].edges[0].overhang = 4.0;
+        let mut both = vec![
+            ("unusual_overhang", Some(0), 4.0),
+            ("unusual_pitch", Some(0), 80.0),
+        ];
+        both.extend(wall);
+        assert_eq!(said(&p), both);
     }
 
     /// 70 % typed as 70 degrees: told on an eave without a break; the steep

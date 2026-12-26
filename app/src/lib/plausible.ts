@@ -60,7 +60,9 @@ function steep(e: EdgeDef): { value: number; brk?: number } | null {
   if (breaks.length >= CURVE_BREAKS) return null;
   const first = isGable(e) ? e.half_hip?.pitch_deg : e.pitch_deg;
   if (first === undefined) return null;
-  let found: { value: number; brk?: number } | null = steepPitch(first) ? { value: first } : null;
+  // A half-hip of 90° does nothing: it is told, an upright wall is not.
+  const steepFirst = isGable(e) ? isUnusual("pitch", first) : steepPitch(first);
+  let found: { value: number; brk?: number } | null = steepFirst ? { value: first } : null;
   breaks.forEach((b, brk) => {
     if (steepPitch(b.pitch_deg) && (!found || b.pitch_deg > found.value)) found = { value: b.pitch_deg, brk };
   });
@@ -79,14 +81,16 @@ export function unusualValues(project: Pick<Project, "parts">): UnusualValue[] {
   project.parts.forEach((p, pi) => {
     const n = p.edges.length;
     p.edges.forEach((e, ei) => {
-      if (isMarker(e)) return;
-      if (isUnusual("overhang", e.overhang)) out.push({ part: pi, edge: ei, field: "overhang", value: e.overhang });
-      if (isUnusual("height", e.eave_height)) out.push({ part: pi, edge: ei, field: "height", value: e.eave_height });
+      // A direction change has a plane of its own: what it does not share with the wall after it is told.
+      const next = p.edges[(ei + 1) % n];
+      const news = (same: boolean) => !isMarker(e) || !same;
+      if (isUnusual("overhang", e.overhang) && news(e.overhang === next.overhang)) out.push({ part: pi, edge: ei, field: "overhang", value: e.overhang });
+      if (isUnusual("height", e.eave_height) && news(e.eave_height === next.eave_height)) out.push({ part: pi, edge: ei, field: "height", value: e.eave_height });
+      if (!news(e.pitch_deg === next.pitch_deg)) return;
       const s = steep(e);
       if (s) out.push({ part: pi, edge: ei, field: "pitch", ...s });
       else if (maybePercent(e)) out.push({ part: pi, edge: ei, field: "steep", value: e.pitch_deg });
-      const b = p.edges[(ei + 1) % n].start;
-      const len = Math.hypot(b.x - e.start.x, b.y - e.start.y);
+      const len = Math.hypot(next.start.x - e.start.x, next.start.y - e.start.y);
       if (isUnusual("length", len)) out.push({ part: pi, edge: ei, field: "length", value: len });
     });
   });
