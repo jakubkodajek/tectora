@@ -118,7 +118,10 @@ app, restart the AI app, and try again.
    both; delete or move one of them first. What lies wholly on a dormer's
    own roof is the dormer's and goes with the dormer when you move, turn or copy it (`carried`).
    Before you finish, read `input_notices` from `calc`: an unusually large
-   value is usually a lost decimal comma.
+   value is usually a lost decimal comma, `steep_pitch` percent typed as
+   degrees, `unusual_size` metres typed as centimetres. An outline that
+   crosses itself or is thinner than 5 cm and
+   heights over 1000 m are refused (codes in the guide).
    Each `summary` is one sentence (at most 500 characters, plain text) in
    the user's language naming the sheet, e.g. "Sklon uliční strany 42° podle řezu A-A".
    A refused call saved nothing; answers with `stored_result`,

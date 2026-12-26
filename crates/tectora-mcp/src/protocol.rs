@@ -113,6 +113,7 @@ fn known_code(c: &str) -> bool {
         || tectora_core::edit::wallrules::WALL_RULES
             .iter()
             .any(|(r, _)| *r == c)
+        || tectora_core::edit::buildable::is_build_code(c)
 }
 
 /// A short reason for the log from a tool's error text: its leading

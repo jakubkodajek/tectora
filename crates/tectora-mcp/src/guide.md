@@ -117,6 +117,14 @@ and openings that overlap are cut out once. The warning `objects_overlap` of
 Creating tools refuse a pitch under 2 degrees, a negative eave height or
 overhang and an empty job name; a write that changes nothing answers
 `saved: false`.
+No write introduces what cannot be a roof, and a revert or a write merged onto
+another change is judged the same: `walls_cross`, `outline_too_thin` (a
+building, spike or slit narrower than 5 cm), `wall_past_opposite` (a wall moved beyond the opposite one), `eave_range` and
+`height_range` (above 1000 m), `overhang_range` (above 20 m),
+`material_unknown`, `priority_range` (0 or 1). The text names the building and
+wall; nothing is saved. A list of operations is judged by its end. What a job
+already had stays editable. Usually a value is in cm or mm, or an operation
+hit the wrong wall.
 
 <!-- guide: topic=editor roles=builder title="Everything the editor can do" -->
 ## Everything the editor can do
@@ -221,8 +229,10 @@ The tools cover every operation of the Tectora editor:
   points (null off the roof and inside a tower's shaft).
 - Everything the app shows is readable here (`docs/ui-mcp-parity.json`
   lists where): `calc` and `get_project` add `input_notices` (unusually
-  large values, also a hand-drawn line's length, a half-hip or pitch break
-  at or above the ridge),
+  large values, also a hand-drawn line's length, a plane steeper than 75°
+  `unusual_pitch`, an eave from 60° without a break `steep_pitch`: percent
+  typed as degrees, a building under 1 m or over 200 m `unusual_size`, a
+  half-hip or pitch break at or above the ridge),
   `calc` adds `manual_faces` areas, `objects` on and off the roof or left out and
   `non_convex_openings` (only where the calculation stopped on them); `get_history` entries carry their `changes`,
   `refreshed` figures and `reason`; `get_review.pending.changes` lists
@@ -720,7 +730,9 @@ roof leaves the other roof's planes still adds area): the figures are too
 large or too small; fix the object or building named. Never delete an
 `inside_another` building that marks part of a roof face (another
 material): give it the pitch and eave height of the roof around it; a
-building in the other roof's planes is not reported. `far_from_origin`: the building stands 2.5 km or more from
+building in the other roof's planes is not reported. `buildings_coincide`:
+this building and another cover each other by `value` percent and both count;
+probably a copy left on its original, move or delete one. `far_from_origin`: the building stands 2.5 km or more from
 the plan's origin, where the area loses precision; move the plan to the
 origin. Sheet metal over only part of a
 wall: split the wall with a corner and set the material on that part, the

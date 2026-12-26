@@ -210,6 +210,10 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
             ),
         },
         WarningKind::InsideAnother => "this building's walls lie wholly within another building's walls and its roof, outside the other roof's planes, still adds area and lines; check whether it is a copy left on its original or a building added twice. A building that marks part of a roof face (for example another material) is meant: keep it and give it the pitch and eave height of the roof around it".to_string(),
+        WarningKind::BuildingsCoincide => format!(
+            "this building and another one each cover {:.0} % or more of the other's plan, and both roofs count: probably a copy left on its original. Move it clear or delete one",
+            w.value.floor()
+        ),
         WarningKind::MergedMaterials => {
             let (kept, lost) = (w.edges.first(), w.edges.get(1));
             format!(
