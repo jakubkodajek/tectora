@@ -1,0 +1,59 @@
+name: Hunt
+
+# The deterministic half of the hunt-and-fix loop (tectora-hunt skill): every
+# night the edit fuzzer (crates/tectora-mcp/src/tests/edit_fuzz.rs) throws
+# thousands of random MCP edit sequences, with a new seed each night, at the
+# write rules, and the hunt ledgers are checked. Pull requests run the same
+# fuzzer with a fixed seed and a few sequences inside the normal tests.
+# A failure is a new counterexample: replay it (the log prints the sequence
+# and how), add it to a hunt ledger and fix it test-first. Calls no model and
+# needs no secret.
+on:
+  schedule:
+    - cron: "29 1 * * *"
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: Sequences
+        default: "3000"
+      steps:
+        description: Steps per sequence
+        default: "10"
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/rust
+      - uses: Swatinem/rust-cache@v2
+      - name: Edit fuzzer, new seed
+        env:
+          TECTORA_FUZZ_CASES: ${{ inputs.cases || '3000' }}
+          TECTORA_FUZZ_STEPS: ${{ inputs.steps || '10' }}
+          TECTORA_FUZZ_SEED: ${{ github.run_number }}
+        run: cargo test --release -p tectora-mcp edit_fuzz -- --nocapture 2>&1 | tee fuzz.log; exit "${PIPESTATUS[0]}"
+      - name: Ledgers
+        if: ${{ !cancelled() }}
+        run: python3 scripts/hunt_ledger.py && python3 scripts/hunt_ledger.py --summary --open
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Edit fuzzer, seed ${{ github.run_number }}"
+            echo '```'
+            grep -E '^edit fuzzer|^\{' fuzz.log 2>/dev/null | cut -c1-4000 || echo "no log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: fuzz-counterexamples
+          path: /tmp/tectora-fuzz-*.json
+          if-no-files-found: ignore

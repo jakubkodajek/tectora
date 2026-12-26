@@ -4,8 +4,10 @@ description: >-
   Independently tries to disprove findings from a Tectora review board (one
   finding, or a batch that shares a lens), with clean context and one
   assigned lens (reproduce, reachability, impact, project rules). Defaults to
-  "not confirmed" unless it can reproduce the defect itself. Used by the tectora-review skill to filter false positives
-  before findings reach the user; not for general reviewing.
+  "not confirmed" unless it can reproduce the defect itself; with the FIXED
+  lens, "not fixed" unless the repro, the old-code test run and two
+  variations say otherwise. Used by the tectora-review and tectora-hunt
+  skills; not for general reviewing.
 tools: Read, Grep, Glob, Bash
 model: opus
 ---
@@ -37,6 +39,17 @@ step of Anthropic's `code-review` plugin and the refutation panel of
     `docs/spec/deviations.md`, is not confirmed; nor is a difference from
     DACAD's result that is listed with its reason (`MODEL-016`). A `Rule: gap`
     item is not yours to confirm: pass it on as a question for the spec.
+  - **FIXED** (the `tectora-hunt` loop): is a finding that a fixer reports
+    fixed really fixed on the merged branch? Re-run its original repro on
+    this commit; read the new regression test(s) named in its `oracle` and
+    check that they fail on the code before the fix (`git worktree add
+    <run>/verify/<ID>-old <sha before>`, run only those tests there, then
+    `git worktree remove` it) and that the fix does more than satisfy the
+    test; then try two variations: the same edit through another write
+    route (MCP tool, editor command, merged save, revert) and a value just
+    inside and just outside the bound. `CONFIRMED` here means **fixed**;
+    any variation that still gets through is `NOT_CONFIRMED` with that
+    variation as the evidence.
 
 ## Standard
 
@@ -59,7 +72,7 @@ Return exactly this block, once per finding, in the order given:
 ```
 ID: <finding id>
 Lens: <lens>
-Verdict: CONFIRMED | NOT_CONFIRMED | WRONG_SEVERITY
+Verdict: CONFIRMED | NOT_CONFIRMED | WRONG_SEVERITY   (FIXED lens: CONFIRMED = fixed)
 Severity supported: S1 | S2 | S3 | S4 | -
 Decisive evidence: <file:line, command + output>
 Reasoning: <at most 6 lines>

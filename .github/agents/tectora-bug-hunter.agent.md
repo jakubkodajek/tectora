@@ -67,3 +67,11 @@ Write `target/work/<slug>/findings-bugs.md`, one block per reproduced bug in
 the `tectora-test` format (`BUG-n`, severity S1-S4, steps, expected,
 actual, the exact command and its output), and return a handoff with the
 counts by severity.
+
+When the prompt names a hunt run (`tectora-hunt`), also write
+`target/work/<run>/<area>.json`: one ledger entry per reproduced finding in
+the format of `.claude/skills/tectora-hunt/ledger.md` (status `open`,
+decision empty, oracle `[]`, severity A / B / C as defined there), so the
+orchestrator can append them to the ledger without retyping. Add, in the
+markdown file, one line per attack that was already refused correctly, so
+the coverage is visible.
