@@ -467,6 +467,17 @@ pub enum GeometryRequest {
     /// `{ "refused": null }`, or the reason's code (`face_corners`,
     /// `pitch_range`, `face_crosses`), which the editor localizes.
     CheckFace { face: crate::model::ManualFace },
+    /// Which walls of a footprint being drawn cross or run back over an
+    /// earlier one (`model::draft_faults`): `{walls: [{wall, code}]}`.
+    CheckDraft { points: Vec<crate::geom::Point2> },
+    /// Where the ends of a hand-drawn line clicked at `points` lie
+    /// (`edit::probe::line_end_at`, as MCP `set_manual` takes an end given
+    /// as `[x, y]`): `{ends: [[x, y, z]]}`. A job too complex to calculate
+    /// has no roof to lie on: height 0.
+    LineEnds {
+        project: Box<Project>,
+        points: Vec<crate::geom::Point2>,
+    },
     /// The corners of a regular polygon (`edit::transform::regular_polygon`).
     RegularPolygon {
         centre: crate::geom::Point2,
@@ -661,6 +672,32 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
             let rise =
                 crate::edit::towers::rise_for_pitch(bottom, top, *pitch_deg).map_err(refused)?;
             Ok(serde_json::json!({ "rise": rise }))
+        }
+        GeometryRequest::CheckDraft { points } => {
+            if !points_ok(points) {
+                return Err(bad());
+            }
+            let walls: Vec<Value> = crate::model::draft_faults(points)
+                .into_iter()
+                .map(|(wall, code)| serde_json::json!({ "wall": wall, "code": code }))
+                .collect();
+            Ok(serde_json::json!({ "walls": walls }))
+        }
+        GeometryRequest::LineEnds { project, points } => {
+            if !points_ok(points) {
+                return Err(bad());
+            }
+            check_input(project)?;
+            let geos = match crate::work::calculate(|| crate::calc::generate_project(project)) {
+                Ok(geos) => geos,
+                Err(crate::work::Refusal::TooComplex) => Vec::new(),
+                Err(r) => return Err(CommandError::refusal(r)),
+            };
+            let ends: Vec<[f64; 3]> = points
+                .iter()
+                .map(|&p| crate::edit::probe::line_end_at(&geos, p))
+                .collect();
+            Ok(serde_json::json!({ "ends": ends }))
         }
         GeometryRequest::TowersRemovedBy { project, part } => towers_removed_by(project, *part),
         GeometryRequest::PutInPlaceOf { part, old } => {

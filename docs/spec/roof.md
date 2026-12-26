@@ -313,6 +313,29 @@ DACAD's list; every known job had it by the port.
 - Oracle: `crates/tectora-core/tests/face_order.rs::pieces_of_one_plane_stand_along_their_wall`
 - Oracle: `crates/tectora-core/tests/face_order.rs::a_dormers_faces_stand_in_the_order_of_its_walls`
 
+### GEO-012 A hand-drawn line lies on the roof it is drawn on
+
+An end of a hand-drawn line given by a plan point, by a click in the editor
+or as `[x, y]` over MCP, lies on the roof point within 25 cm of it (an end of
+a calculated line, a corner of a face), else on the calculated roof under it,
+where roofs lie over each other on the highest, and at height 0 only beside
+every roof. So a line along 3.5 m of a ridge counts 3.5 m, and one from the
+eave to the ridge the length of the rafter: on a gable roof of 40 degrees over
+8 m, `4/cos 40` = 5.222 m. A job too complex to calculate has no roof to lie
+on: height 0.
+
+A departure from DACAD, which puts an end beside the roof points at height 0
+(measured 2026-10-29): 3.5 m of that ridge from its end counted 7.63 m, silently
+(`UI-02`). An end given with its height, `[x, y, z]`, and a line stored before
+the rule stay as they are.
+
+- Status: enforced
+- Kind: decision
+- Source: Fable decision 2026-12-26 on the nonsense hunt (UI-02); derived by hand
+- Oracle: `crates/tectora-core/tests/manual_line_ends.rs`
+- Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::a_line_end_given_in_plan_lies_on_the_roof`
+- Oracle: `app/e2e/editor-honest.e2e.ts`
+
 ## DEP: Tectora's departures from DACAD
 
 ### DEP-001 A roof the core calculates is not replaced

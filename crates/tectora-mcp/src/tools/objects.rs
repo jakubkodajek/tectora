@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use tectora_core::edit::dormers;
 use tectora_core::edit::dormers::{DormerKind, DormerParams, SectionTarget};
 use tectora_core::edit::openings::{OpeningBox, opening_box, reshape_opening};
-use tectora_core::edit::probe::{host_height_at, roof_height_at, snap_to_roof};
+use tectora_core::edit::probe::{host_height_at, line_end_at, roof_height_at};
 use tectora_core::edit::round::MAX_ROUND_SEGMENTS;
 use tectora_core::edit::transform::{
     ItemKind, ItemRef, MAX_COPIES, PlanMap, follow_roof, item_centre, transform_items_on,
@@ -20,9 +20,6 @@ use crate::args::{arg, arg_f64, arg_str, opt, parse_points, point, req};
 use crate::present::round;
 use crate::server::{ROOF_TOO_LONG, ToolResult, refuse_new_problems};
 use crate::tools::{id_prop, schema, summary_prop};
-
-/// Snap radius to the calculated roof's points, m (as the editor).
-pub(crate) const ROOF_SNAP: f64 = 0.25;
 
 /// A dormer as the parameters of the dormer dialog, with its side section
 /// on `host` (the roof without dormers, [`dormers::host_roof`]).
@@ -208,7 +205,7 @@ pub(crate) fn manual_line(
         let c: Vec<f64> = req(v, key)?;
         match c.as_slice() {
             [x, y, z] => Ok([*x, *y, *z]),
-            [x, y] => Ok(snap_to_roof(geos, Point2::new(*x, *y), ROOF_SNAP)),
+            [x, y] => Ok(line_end_at(geos, Point2::new(*x, *y))),
             _ => Err(format!("`{key}` must be [x, y] or [x, y, z]")),
         }
     };
@@ -461,7 +458,7 @@ pub(crate) fn set_manual_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "set_manual",
-        "description": "Replace the lines and/or faces drawn by hand on the calculated roof (omit a list to keep it). A line end given as [x, y] snaps to the nearest roof point within 0.25 m, else lies at height 0; [x, y, z] is taken as it is. A line of a counted code adds to that code's totals; M (dimension) and X do not. A face is a plan polygon with its pitch (default 30°) and adds its sloped area; give its corners in order around the face: an outline that crosses itself (a bow tie), touches itself at a corner or folds back along an edge is refused. A line whose ends lie on one point is refused (the editor cannot draw one), unless the job already holds it as it is. A line counting over 200 m (typed `length`, else drawn) gets the input notice `unusual_line_length` in calc and get_project.",
+        "description": "Replace the lines and/or faces drawn by hand on the calculated roof (omit a list to keep it). A line end given as [x, y] snaps to the nearest roof point within 0.25 m, else lies on the calculated roof under it (the height `roof_at` gives), and at height 0 only beside every roof; [x, y, z] is taken as it is. A line of a counted code adds to that code's totals; M (dimension) and X do not. A face is a plan polygon with its pitch (default 30°) and adds its sloped area; give its corners in order around the face: an outline that crosses itself (a bow tie), touches itself at a corner or folds back along an edge is refused. A line whose ends lie on one point is refused (the editor cannot draw one), unless the job already holds it as it is. A line counting over 200 m (typed `length`, else drawn) gets the input notice `unusual_line_length` in calc and get_project.",
         "inputSchema": schema(json!({
             "id": id,
             "lines": { "type": "array", "items": { "type": "object", "properties": {

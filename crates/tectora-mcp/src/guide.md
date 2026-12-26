@@ -185,7 +185,10 @@ The tools cover every operation of the Tectora editor:
   in one change. A face pitch is 0 to 89.9 degrees and a typed line length
   0 or more, and a line's ends lie apart (a line on one point, which the
   editor cannot draw, is refused; one the job already holds stays);
-  anything else is refused. A line counting over 200 m (typed, else
+  anything else is refused. A line's end given as `[x, y]` lies on the roof
+  under it, as a click in the editor does (a roof point within 0.25 m, else
+  the height `roof_at` gives), and at height 0 only beside every roof; the
+  line counts its true length on the slope. A line counting over 200 m (typed, else
   drawn) gets the `unusual_line_length` input notice (`line`): usually a
   lost decimal comma. Give a face's corners in order
   around it, each corner once: an outline that crosses itself (a bow tie),
