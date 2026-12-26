@@ -89,18 +89,9 @@ pub(crate) fn describe_section(
     // How far the dormer's top rises above the roof it stands on (the
     // dormer dialog's "m above the roof" note and the calc warning
     // `dormer_above_roof`, here per dormer).
-    let (sin, cos) = p.angle.sin_cos();
-    let inside = Point2::new(
-        p.start.x + cos * p.width / 2.0 - sin * 0.01,
-        p.start.y + sin * p.width / 2.0 + cos * 0.01,
-    );
-    let above = s
-        .top_height
-        .zip(tectora_core::edit::probe::building_top_at(host, inside))
-        .and_then(|(t, b)| {
-            let a = t - b;
-            (a.is_finite() && a > tectora_core::check::DORMER_ABOVE_TOL).then(|| round(a, 3))
-        });
+    let above = dormers::above_building(host, p)
+        .filter(|a| *a > tectora_core::check::DORMER_ABOVE_TOL)
+        .map(|a| round(a, 3));
     json!({
         "above_roof": above,
         "roof_height": round(h.height, 3),

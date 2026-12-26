@@ -401,3 +401,34 @@ fn a_revert_that_breaks_a_wall_rule_is_refused() {
             .is_empty()
     );
 }
+
+/// `section.above_roof` in `get_project` is the height `calc` warns of: a
+/// ridge of 7.276 + 1 m over the house's 3 + 4.5 tan 40 = 6.776 m, a shed roof
+/// that meets the roof plane beyond the ridge, and none for a low dormer.
+#[test]
+fn a_dormers_section_says_how_far_it_rises_above_the_roof() {
+    let mut s = server();
+    let id = house(&mut s);
+    for (kind, x, width, eave) in [
+        ("gable", 4.0, 2.0, 7.276),
+        ("gable", 8.0, 2.0, 5.276),
+        ("shed", 1.0, 1.5, 6.5),
+    ] {
+        let args = json!({ "kind": kind, "start": [x, 1], "width": width, "eave_height": eave });
+        call(&mut s, &id, "add_dormer", args).unwrap();
+    }
+    let p = s.call_tool("get_project", &json!({ "id": id })).unwrap();
+    let above = |i: usize| p["dormers"][i]["section"]["above_roof"].as_f64();
+    assert_eq!(above(0), Some(1.5));
+    assert_eq!(above(1), None);
+    let c = s.call_tool("calc", &json!({ "id": id })).unwrap();
+    let warned: Vec<(u64, f64)> = (c["parts"][0]["warnings"].as_array().unwrap().iter())
+        .filter(|w| w["kind"] == "dormer_above_roof")
+        .map(|w| (w["dormer"].as_u64().unwrap(), w["value"].as_f64().unwrap()))
+        .collect();
+    assert_eq!(warned.len(), 2, "{warned:?}");
+    for (i, value) in warned {
+        let a = above(i as usize).unwrap();
+        assert!((a - value).abs() < 1e-3, "dormer {i}: {a} {value}");
+    }
+}

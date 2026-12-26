@@ -658,6 +658,14 @@ pub(crate) fn faults_on(geos: &[crate::result::RoofGeometry], p: &DormerParams) 
     out
 }
 
+/// How far the top of dormer `p` stands above the highest point of its
+/// building's roof in `geos` (without dormers), m, below 0 under it: what the
+/// warning `dormer_above_roof` measures on the calculated dormer. `None` where
+/// that is not known (off the roof, no standard kind).
+pub fn above_building(geos: &[crate::result::RoofGeometry], p: &DormerParams) -> Option<f64> {
+    top_in(geos, p).map(|(top, roof)| top - roof)
+}
+
 /// The height of the top of dormer `p` and of the highest point of the
 /// building it stands on, m above ground. The top is its ridge, or where its
 /// sloped front plane runs into the roof plane it stands on, produced beyond
