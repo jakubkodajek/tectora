@@ -4,7 +4,7 @@
 // (`tectora_core::roofcheck`, the same answer as MCP `check_roof`).
 
 import { objectNoticeText } from "./badvalues";
-import { num } from "./format";
+import { num, roundTo } from "./format";
 import { DICTS, i18n, numberLocale, t } from "./i18n.svelte";
 import { lineName } from "./linecodes";
 import { describeProblem } from "./errors";
@@ -84,7 +84,7 @@ function kindName(detail: string | undefined): string {
 function what(item: CheckItem): string {
   const key = `chk.what.${item.detail ?? ""}`;
   if (!has(key)) return t("chk.group.evidence");
-  const p = fin(item.pitch_deg) ? new Intl.NumberFormat(numberLocale(), { maximumFractionDigits: 2 }).format(item.pitch_deg) : "";
+  const p = fin(item.pitch_deg) ? new Intl.NumberFormat(numberLocale(), { maximumFractionDigits: 2 }).format(roundTo(item.pitch_deg, 2)) : "";
   return t(key, { n: nth(item.target?.wall), p });
 }
 

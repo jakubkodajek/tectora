@@ -40,8 +40,8 @@ export function badValueReason(b: BadValueInfo): string {
   return `${objectName(b.kind, b.index)}: ${badValueText(b.code) ?? t("num.refused")}`;
 }
 
-/** The reason beside the pointer while the object is dragged: its first sentence, as the object is in hand. */
-export const badValueShort = (b: BadValueInfo) => (badValueText(b.code) ?? badValueTitle(b)).split(". ")[0].replace(/\.$/, "");
+/** The reason beside the pointer while the object is dragged: the start of its first sentence, as the plan has little room. */
+export const badValueShort = (b: BadValueInfo) => (badValueText(b.code) ?? badValueTitle(b)).split(/[.,;:(] | \(/)[0].replace(/\.$/, "");
 
 export const badValueTitle = (b: BadValueInfo) => t(b.kind === "dormer" ? "dormer.refusedTitle" : "opening.refusedTitle");
 

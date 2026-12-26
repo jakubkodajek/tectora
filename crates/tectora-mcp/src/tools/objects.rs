@@ -125,7 +125,7 @@ pub(crate) fn dormer_props() -> Value {
         "start": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "Plan point [x, y] of the front's left corner seen from outside, on the roof." },
         "width": { "type": "number", "description": "Front width, m, at least 0.1 (default 2)." },
         "angle_deg": { "type": "number", "description": "Direction of the front wall, degrees; the dormer roof rises to its left. Default: along the nearest eave wall. A front turned more than 45 degrees off the fall line of the roof under it is refused (`dormer_direction`)." },
-        "eave_height": { "type": "number", "description": "Dormer eave height above ground, m. Default: the roof's height under the middle of the front + 1 m. Instead give one of wall_height, depth or ridge_length." },
+        "eave_height": { "type": "number", "description": "Dormer eave height above ground, m. Default: the roof's height under the middle of the front + 1 m; a `pointed` dormer's eave lies on the roof (front wall height 0, as the editor places it). Instead give one of wall_height, depth or ridge_length." },
         "wall_height": { "type": "number", "description": "Front wall height above the roof at the middle of the front, m (as the dormer dialog); sets eave_height." },
         "depth": { "type": "number", "description": "Horizontal distance from the front to where the dormer's ridge (shed: its roof) runs into the roof, m; sets eave_height." },
         "ridge_length": { "type": "number", "description": "Ridge length from its front end to the roof, m (not for shed); sets eave_height." },
@@ -518,6 +518,16 @@ impl Server {
                             0.0
                         }
                     };
+                    // Corners and a rectangle together: one was dropped
+                    // without a word (HUNT-004, 2026-12-13 r1).
+                    let rect = ["x", "y", "width", "depth", "rotation_deg"]
+                        .into_iter()
+                        .find(|k| c.get(*k).is_some());
+                    if let (Some(_), Some(k)) = (c.get("corners"), rect) {
+                        return Err(format!(
+                            "chimney index {i}: give `corners` or the rectangle `x`, `y`, `width`, `depth`, not both (`{k}` given beside `corners`)"
+                        ));
+                    }
                     if c.get("corners").is_none() {
                         let field = |k: &str| {
                             arg_f64(c, k)?.ok_or_else(|| {
@@ -1323,8 +1333,21 @@ impl Server {
         let made_half_hip = params.kind == DormerKind::HalfHip
             && was.as_ref().is_none_or(|w| w.kind != DormerKind::HalfHip);
         // The arguments are checked: now the roof, within the bound of a
-        // write (HUNT-1802).
+        // write (HUNT-1802). The roof without the dormers: a dormer already
+        // standing at this start is no roof to place on (MATH-004 r1).
         let host_roof = self.host_roof_of(&p).ok_or(crate::server::ROOF_TOO_LONG)?;
+        // A kind whose eave has its own place (a pointed dormer's lies on
+        // the roof) is solved for it when nothing else sets the eave and
+        // the kind is given (MATH-004, 2026-12-13 r1).
+        let target = match target {
+            None if args.get("eave_height").is_none()
+                && args.get("kind").is_some()
+                && dormers::host_slope_in(&host_roof, &params).is_some() =>
+            {
+                dormers::default_target(params.kind)
+            }
+            t => t,
+        };
         if params.eave_height.is_nan() {
             params.eave_height = dormers::default_eave(&host_roof, &params);
         }
