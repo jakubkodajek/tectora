@@ -114,7 +114,7 @@ pub(crate) fn describe_part(part: &RoofPart) -> Value {
 /// A plausibility warning of a calculated roof (`tectora_core::check`),
 /// with what it means for whoever reads the result.
 pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
-    use tectora_core::check::{EAVE_HEIGHT, FAR, FLAT_ROOF, WarningKind};
+    use tectora_core::check::{EAVE_HEIGHT, FAR, FLAT_ROOF, ON_GROUND, WarningKind};
     let message = match w.kind {
         WarningKind::OutsideOutline => format!(
             "part of the roof lies up to {:.2} m outside the eave outline; check pitches and overhangs",
@@ -220,6 +220,11 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
         WarningKind::UnusualFacePitch => format!(
             "note: hand-drawn face {} (0-based) has a pitch of {:.1} degrees, unusually steep: its area is many times its plan. Check it (percent typed as degrees)",
             w.face.unwrap_or(0),
+            w.value
+        ),
+        WarningKind::LineNotLevel if w.code.as_deref() == Some(ON_GROUND) => format!(
+            "note: hand-drawn line {} (0-based) runs from the roof down to an end at height 0, so its length counts {:.2} m of height too; give that end on the roof ([x, y] within 0.25 m of it, or [x, y, z])",
+            w.line.unwrap_or(0),
             w.value
         ),
         WarningKind::LineNotLevel => format!(

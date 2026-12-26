@@ -811,6 +811,39 @@ fn a_line_end_given_in_plan_lies_on_the_roof() {
     assert!((lines[1].a[2] - z).abs() < 1e-3, "{at}");
 }
 
+/// GEO-012: a point 1 mm outside the eave lies on it, one farther than 25 cm
+/// at height 0, and a line from there up to the roof is told.
+#[test]
+fn a_line_end_a_hair_outside_the_eave_lies_on_it() {
+    let (mut s, id) = setup();
+    call(
+        &mut s,
+        "update_edges",
+        json!({ "id": id, "summary": "Overhang 30 cm.", "changes": [{ "all": true, "overhang": 0.3 }] }),
+    );
+    let mut ends = |a: Value| {
+        call(
+            &mut s,
+            "set_manual",
+            json!({ "id": id, "summary": "A rafter.", "lines": [{ "a": a, "b": [3, 4], "code": "WS" }] }),
+        );
+        let calc = call(&mut s, "calc", json!({ "id": id }));
+        let told = calc.to_string().contains("on_ground");
+        (s.store.load(&id).unwrap().manual_lines[0].a, told)
+    };
+    let (on, _) = ends(json!([3, -0.3]));
+    assert!(on[2] > 1.0, "{on:?}");
+    for y in [-0.301, -0.5] {
+        let (end, told) = ends(json!([3, y]));
+        assert!(
+            (0..3).all(|k| (end[k] - on[k]).abs() < 1e-6),
+            "{end:?} {on:?}"
+        );
+        assert!(!told);
+    }
+    assert_eq!(ends(json!([3, -0.6])), ([3.0, -0.6, 0.0], true));
+}
+
 /// UI-04: three measures of one triangle that disagree are refused by name,
 /// and nothing is saved.
 #[test]

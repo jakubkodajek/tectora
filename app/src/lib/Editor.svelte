@@ -545,7 +545,7 @@
   // (DATA-006, the core's `export::ready` refuses it too).
   const cutExceeds = $derived(!!result?.parts.some((p) => p.geometry.warnings?.some((w) => w.kind === "cut_exceeds_face")));
   const blockedReason = $derived(
-    !result || roofError ? t("tool.exportBlocked") : result.problems?.length ? t("tool.exportBlockedProblems") : cutExceeds ? t("tool.exportBlockedCut") : null,
+    project && !hasBuilding(project) ? t("tool.exportEmpty") : !result || roofError ? t("tool.exportBlocked") : result.problems?.length ? t("tool.exportBlockedProblems") : cutExceeds ? t("tool.exportBlockedCut") : null,
   );
   $effect(() => {
     if (blockedReason) exporting = false;
@@ -2954,12 +2954,12 @@
     commit();
   }
 
-  function place(x: number, y: number) {
+  function place(x: number, y: number, pointer: Point2) {
     if (placing === "dormer") placeDormer(x, y);
     else if (placing === "chimney") placeChimney(x, y);
     else if (placing === "window") placeWindow(x, y);
     else if (placing === "hole") placeHole(x, y);
-    else if (placing === "line") placeLinePoint(x, y);
+    else if (placing === "line") placeLinePoint(x, y, pointer);
     else if (placing === "face") placeFacePoint(x, y);
     else if (placing === "tower") placeTower(x, y);
   }
@@ -3254,25 +3254,43 @@
   // match a few pixels at the usual plan zoom].
   const ROOF_SNAP = 0.25;
 
+  /** A click of the roof line tool: the point on the grid and where the pointer was. */
+  type LineClick = { at: Point2; pointer: Point2 };
+  /** The first click of the line being drawn (`manualDraft` shows it). */
+  let lineFrom: LineClick | null = null;
+  /** The ends of a line for its clicks: on the roof corner, edge or face there, which win over the grid (GEO-012). */
+  const lineEnds = (clicks: LineClick[]) =>
+    api.lineEnds(
+      $state.snapshot(project) as Project,
+      clicks.map((c) => c.at),
+      clicks.map((c) => c.pointer),
+    );
+
   /** First click: the line's start; second: its end (DACAD: Dachlinieneingabe). */
-  function placeLinePoint(x: number, y: number) {
+  function placeLinePoint(x: number, y: number, pointer: Point2) {
     if (!project) return;
-    const p = snapToRoof(result, { x, y }, ROOF_SNAP);
-    if (!manualDraft.length) {
-      manualDraft = [p];
+    const click = { at: { x, y }, pointer };
+    if (!manualDraft.length || !lineFrom) {
+      lineFrom = click;
+      manualDraft = [[x, y, 0]];
+      // Shown where the core lays it, once it says.
+      const shown = manualDraft;
+      lineEnds([click])
+        .then(([end]) => manualDraft === shown && (manualDraft = [end]))
+        .catch((e) => notifyError(e, "calc"));
       return;
     }
-    const a = manualDraft[0];
-    if (Math.hypot(p[0] - a[0], p[1] - a[1]) < 1e-6) return;
+    const from = lineFrom;
+    if (Math.hypot(x - from.at.x, y - from.at.y) < 1e-6) return;
     manualDraft = [];
     placing = false;
-    pendingEdits.track(addLineNow(a, p));
+    pendingEdits.track(addLineNow(from, click));
   }
-  /** Stores the line from `a` to `b`; the core puts its ends on the roof under them, so it counts its true length (UI-02, GEO-012). */
-  async function addLineNow(a: ManualLine["a"], b: ManualLine["b"]) {
+  /** Stores the line between two clicks; its ends lie on the roof, so it counts its true length (UI-02, GEO-012). */
+  async function addLineNow(from: LineClick, to: LineClick) {
     let ends: ManualLine["a"][];
     try {
-      ends = await api.lineEnds($state.snapshot(project) as Project, [a, b].map(([x, y]) => ({ x, y })));
+      ends = await lineEnds([from, to]);
     } catch (e) {
       notifyError(e, "calc");
       return;
@@ -3280,9 +3298,18 @@
     await drag.settled();
     // Revert or the put-back went out meanwhile and would throw the line away (as finishDraw, ERR-1101).
     if (!project || reviewing.active) return;
+    const [a, b] = ends;
+    if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6) {
+      // Both clicks lie at one roof corner: the start stays, for another end.
+      if (placing || drawing) return;
+      placing = "line";
+      lineFrom = from;
+      manualDraft = [a];
+      return;
+    }
     project.manual_lines ??= [];
     // DACAD's default type is a dimension line.
-    project.manual_lines.push({ a: ends[0], b: ends[1], code: "M" });
+    project.manual_lines.push({ a, b, code: "M" });
     selectManual({ kind: "line", index: project.manual_lines.length - 1 });
     commit();
   }
@@ -4282,7 +4309,7 @@
     if (!project?.parts.length) return [];
     const go = (kind: "dormer" | "chimney" | "window" | "hole" | "tower") => () => {
       placing = kind;
-      place(at.x, at.y);
+      place(at.x, at.y, at);
     };
     return [
       { label: t("menu.placeChimney"), icon: "chimney", action: go("chimney") },
@@ -5077,7 +5104,7 @@
     </div>
     <!-- Export stands apart at the right end: it is the job's output, not an editing tool. -->
     <div class="group minor end">
-      <button class="tool" class:on={exporting} aria-pressed={exporting} disabled={!result || !!blockedReason} onclick={() => (exporting = true)} title={blockedReason ?? t("tool.exportHint")}><Icon name="download" /><span>{t("tool.export")}</span></button>
+      <button class="tool" class:on={exporting} aria-pressed={exporting} disabled={!!blockedReason} onclick={() => (exporting = true)} title={blockedReason ?? t("tool.exportHint")}><Icon name="download" /><span>{t("tool.export")}</span></button>
     </div>
   </div>
   {/if}

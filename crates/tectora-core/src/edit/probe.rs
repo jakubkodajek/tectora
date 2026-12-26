@@ -206,16 +206,80 @@ pub fn snap_to_roof(geos: &[RoofGeometry], p: Point2, tol: f64) -> [f64; 3] {
 /// pixels at the usual plan zoom]
 pub const ROOF_SNAP: f64 = 0.25;
 
+/// Two roof heights this near are one, m: the roof seen from above at a line
+/// two faces share.
+const SAME_ROOF: f64 = 0.01;
+
+/// Whether the roof point `q` is seen from above: no roof lies over it.
+fn seen(geos: &[RoofGeometry], q: [f64; 3]) -> bool {
+    roof_height_at(geos, Point2::new(q[0], q[1])).is_none_or(|z| z <= q[2] + SAME_ROOF)
+}
+
+/// The nearest of `points` to `p` in plan within [`ROOF_SNAP`] that is seen
+/// from above.
+fn nearest_seen(
+    geos: &[RoofGeometry],
+    points: impl Iterator<Item = [f64; 3]>,
+    p: Point2,
+) -> Option<[f64; 3]> {
+    let off = |q: &[f64; 3]| (q[0] - p.x).hypot(q[1] - p.y);
+    points
+        .filter(|q| off(q) <= ROOF_SNAP && seen(geos, *q))
+        .min_by(|a, b| off(a).total_cmp(&off(b)))
+}
+
+/// The roof corner (an end of a calculated line, a corner of a face) `p`
+/// lies at.
+fn corner_near(geos: &[RoofGeometry], p: Point2) -> Option<[f64; 3]> {
+    nearest_seen(geos, roof_point_list(geos).into_iter(), p)
+}
+
+/// The point nearest to `p` on a side of a roof face (an eave, a verge, a
+/// ridge, a hip, a valley), along its whole length.
+fn side_near(geos: &[RoofGeometry], p: Point2) -> Option<[f64; 3]> {
+    let sides = (geos.iter().flat_map(|g| &g.faces)).flat_map(|f| {
+        let n = f.polygon.len();
+        (0..n).map(move |i| (f.polygon[i], f.polygon[(i + 1) % n]))
+    });
+    let points = sides.map(|(a, b)| {
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let len2 = dx * dx + dy * dy;
+        if len2 <= 0.0 {
+            return if a[2] > b[2] { a } else { b };
+        }
+        let t = (((p.x - a[0]) * dx + (p.y - a[1]) * dy) / len2).clamp(0.0, 1.0);
+        [a[0] + t * dx, a[1] + t * dy, a[2] + t * (b[2] - a[2])]
+    });
+    nearest_seen(geos, points, p)
+}
+
 /// Where a hand-drawn line's end given by a plan point lies (`GEO-012`): on
-/// the roof point within [`ROOF_SNAP`], else on the calculated roof under it
-/// ([`roof_height_at`]), and at height 0 beside every roof. The plan is seen
+/// the roof corner within [`ROOF_SNAP`], else on the calculated roof under it
+/// ([`roof_height_at`]), else, beside the roofs, on the roof edge within
+/// [`ROOF_SNAP`], and at height 0 farther from every roof. The plan is seen
 /// from above, so where roofs lie over each other it is the highest.
 pub fn line_end_at(geos: &[RoofGeometry], p: Point2) -> [f64; 3] {
-    let q = snap_to_roof(geos, p, ROOF_SNAP);
-    if q != [p.x, p.y, 0.0] {
+    corner_near(geos, p)
+        .or_else(|| roof_height_at(geos, p).map(|z| [p.x, p.y, z]))
+        .or_else(|| side_near(geos, p))
+        .unwrap_or([p.x, p.y, 0.0])
+}
+
+/// [`line_end_at`] for a click at `clicked` that the plan's grid draws at
+/// `drawn`: a roof corner or a line of the roof within [`ROOF_SNAP`] of the
+/// click wins over the grid, and the grid pulls no end off the roof it was
+/// clicked on, nor onto one.
+pub fn clicked_line_end(geos: &[RoofGeometry], clicked: Point2, drawn: Point2) -> [f64; 3] {
+    if let Some(q) = corner_near(geos, clicked).or_else(|| side_near(geos, clicked)) {
         return q;
     }
-    [p.x, p.y, roof_height_at(geos, p).unwrap_or(0.0)]
+    let height = |p| roof_height_at(geos, p);
+    match (height(clicked), height(drawn)) {
+        (Some(_), Some(z)) => [drawn.x, drawn.y, z],
+        (Some(z), None) => [clicked.x, clicked.y, z],
+        (None, Some(_)) => [clicked.x, clicked.y, 0.0],
+        (None, None) => [drawn.x, drawn.y, 0.0],
+    }
 }
 
 /// End points of the roof lines other than eaves (ridge, hip and valley

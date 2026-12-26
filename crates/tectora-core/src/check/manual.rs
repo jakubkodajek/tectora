@@ -208,6 +208,10 @@ const LEVEL_SLOPE: f64 = 0.1;
 /// And up to this rise, m: an end clicked beside a ridge lies on the slope
 /// under it (`GEO-012`), as far off as a click may be.
 const LEVEL_RISE: f64 = 0.5;
+/// `code` of a [`WarningKind::LineNotLevel`] about a line, of any code, from
+/// the roof down to an end at height 0: its length counts the height of the
+/// building (`GEO-012`).
+pub const ON_GROUND: &str = "on_ground";
 /// A height is below the ground from this on, m.
 const BELOW_GROUND: f64 = 0.005;
 /// A typed length this many times the drawn one is told.
@@ -265,9 +269,10 @@ fn odd_items(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<(Point2, Ro
             continue;
         }
         let at = Point2::new((l.a[0] + l.b[0]) / 2.0, (l.a[1] + l.b[1]) / 2.0);
-        let mut say = |kind, value| {
+        let mut say = |kind, value, code: Option<&str>| {
             let w = RoofWarning {
                 line: Some(i),
+                code: code.map(str::to_string),
                 ..RoofWarning::new(kind, value)
             };
             out.push((at, w));
@@ -277,22 +282,24 @@ fn odd_items(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<(Point2, Ro
         // One that lies on the roof's own eave or ridge is as level as that.
         let on_roof = doubled[i] > 0.9 * l.length();
         let askew = rise > LEVEL_RISE && rise > LEVEL_SLOPE * run;
-        if matches!(l.code.as_str(), "T" | "F") && askew && !on_roof {
-            say(WarningKind::LineNotLevel, rise);
+        if rise > LEVEL_RISE && down_from_roof(l, geos) {
+            say(WarningKind::LineNotLevel, rise, Some(ON_GROUND));
+        } else if matches!(l.code.as_str(), "T" | "F") && askew && !on_roof {
+            say(WarningKind::LineNotLevel, rise, None);
         }
         let low = l.a[2].min(l.b[2]);
         if low < -BELOW_GROUND {
-            say(WarningKind::LineBelowGround, low);
+            say(WarningKind::LineBelowGround, low, None);
         }
         // Over `UNUSUAL_LENGTH` it has its notice already.
         if let Some(typed) = l.length
             && typed > TYPED_TIMES * run.hypot(rise)
             && typed <= crate::notices::UNUSUAL_LENGTH
         {
-            say(WarningKind::LineTypedLength, typed);
+            say(WarningKind::LineTypedLength, typed, None);
         }
         if doubled[i] > DOUBLED_TOL {
-            say(WarningKind::DoubledLine, doubled[i]);
+            say(WarningKind::DoubledLine, doubled[i], None);
         }
     }
     for (k, t) in project.towers.iter().enumerate() {
@@ -307,6 +314,24 @@ fn odd_items(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<(Point2, Ro
         }
     }
     out
+}
+
+/// Whether one end of `l` lies on the roof and the other at height 0 where the
+/// roof is not: an end drawn beside every roof, or over one before `GEO-012`.
+fn down_from_roof(l: &crate::model::ManualLine, geos: &[RoofGeometry]) -> bool {
+    let off_roof = |q: [f64; 3]| {
+        let on = crate::edit::probe::line_end_at(geos, Point2::new(q[0], q[1]));
+        (on[2] - q[2]).abs()
+    };
+    let down = |low: [f64; 3], high: [f64; 3]| {
+        // A line given a typed length counts that.
+        low[2] == 0.0 && l.length.is_none() && high[2] > SAME_HEIGHT && {
+            let point = Point2::new(low[0], low[1]);
+            let roof = crate::edit::probe::roof_height_at(geos, point);
+            off_roof(high) <= SAME_HEIGHT && roof.is_none_or(|z| z > SAME_HEIGHT)
+        }
+    };
+    down(l.a, l.b) || down(l.b, l.a)
 }
 
 /// [`odd_items`], each on the building nearest to it.
