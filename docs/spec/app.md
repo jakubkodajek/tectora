@@ -193,9 +193,10 @@ Walls, outline and bounds (`edit::buildable`; the app answers
 | `material_unknown` | a material that is neither one of the five nor named in the job |
 | `priority_range` | a wall priority other than 0 and 1 |
 
-A window, chimney, opening, tower or dormer end the calculation could only
+A window, chimney, opening or dormer end the calculation could only
 leave out (no size, no corners, an outline that crosses itself) is refused in
-the same place, with the text of the problem.
+the same place, with the text of the problem. A tower with a tier the core
+cannot calculate is refused by the tower tools and dialog only.
 
 Only what the write introduces counts. A wall, building or tower that is as it
 was is not judged; one that is changed may be no worse than it was, and a

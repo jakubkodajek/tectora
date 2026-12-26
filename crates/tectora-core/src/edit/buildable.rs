@@ -484,12 +484,15 @@ pub fn check_new_problems(before: &Project, after: &Project) -> Result<(), Strin
         .join("; "))
 }
 
-/// The first object (window, chimney, opening, tower, a dormer's end) the
-/// write gives an input problem, for `edit::check_written`. Its walls are
-/// [`first_unbuildable`]'s.
+/// The first object (window, chimney, opening, a dormer's end) the write
+/// gives an input problem, for `edit::check_written`. Its walls are
+/// [`first_unbuildable`]'s; a tower the core does not calculate is still
+/// taken and told after (`INP-007`), its own tools refuse it.
 pub(super) fn first_broken_object(known: &[&Project], after: &Project) -> Option<String> {
-    let object = |p: &&Problem| {
-        p.item != ProblemItem::Part && (p.item != ProblemItem::Dormer || p.edge.is_none())
+    let object = |p: &&Problem| match p.item {
+        ProblemItem::Part | ProblemItem::Tower => false,
+        ProblemItem::Dormer => p.edge.is_none(),
+        _ => true,
     };
     let new = new_problems(known, after);
     new.iter().find(object).map(|p| after.describe(p))
