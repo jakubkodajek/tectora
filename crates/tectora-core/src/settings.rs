@@ -160,6 +160,10 @@ pub enum SettingsError {
     NotAFolder,
     #[error("not_writable")]
     NotWritable,
+    /// A whole drive as the drawings inbox, or one of Tectora's own folders
+    /// inside the library as either folder ([`Settings::check_place`]).
+    #[error("folder_not_allowed")]
+    FolderNotAllowed,
     #[error("invalid_value:{0}")]
     InvalidValue(&'static str),
     #[error("io:{0}")]
@@ -177,6 +181,7 @@ impl SettingsError {
             Self::NotAbsolute => "the folder must be an absolute path".into(),
             Self::NotAFolder => "the path is not a folder".into(),
             Self::NotWritable => "the folder cannot be written to".into(),
+            Self::FolderNotAllowed => "folder_not_allowed: the drawings inbox cannot be a whole drive, and neither folder can lie in the library's own folders (.files, .trash, .activity)".into(),
             Self::InvalidValue("pitch_deg") => range("pitch_deg", RoofDefaults::PITCH, "°"),
             Self::InvalidValue("eave_height") => range("eave_height", RoofDefaults::EAVE, " m"),
             Self::InvalidValue("overhang") => range("overhang", RoofDefaults::OVERHANG, " m"),
@@ -196,6 +201,7 @@ impl SettingsError {
             Self::NotAbsolute => "not_absolute",
             Self::NotAFolder => "not_a_folder",
             Self::NotWritable => "not_writable",
+            Self::FolderNotAllowed => "folder_not_allowed",
             Self::InvalidValue(_) => "invalid_value",
             Self::Io(_) => "io",
         }
@@ -292,9 +298,27 @@ impl Settings {
         match serde_json::from_slice::<Self>(&bytes) {
             Ok(mut s) => {
                 s.roof_defaults = s.roof_defaults.repaired();
+                // One value no setting takes would refuse every later change
+                // of the others. A language falls back to the system's
+                // without a word; a folder is told, as with a damaged file
+                // (ERR-005): jobs would be missing from the library.
+                if s.locale.as_deref().is_some_and(|l| !LOCALES.contains(&l)) {
+                    s.locale = None;
+                }
+                let mut dropped = Vec::new();
+                for (key, dir) in [
+                    ("projects_dir", &mut s.projects_dir),
+                    ("drawings_dir", &mut s.drawings_dir),
+                ] {
+                    if let Some(d) = dir.take_if(|d| !d.is_absolute()) {
+                        dropped.push(format!("{key} {:?} is not an absolute path", d.display()));
+                    }
+                }
                 // The reports folder is gone (ADR 0008): an older file's key is dropped.
                 s.extra.remove("reports_dir");
-                (s, None)
+                let why = (!dropped.is_empty())
+                    .then(|| format!("{}: {}", path.display(), dropped.join("; ")));
+                (s, why)
             }
             Err(e) => (Self::default(), Some(format!("{}: {e}", path.display()))),
         }
@@ -595,16 +619,41 @@ impl Settings {
         let next: Settings =
             serde_json::from_value(doc).map_err(|_| SettingsError::InvalidValue("type"))?;
         next.validate()?;
-        for key in ["projects_dir", "drawings_dir"] {
-            if prepare && patch.contains_key(key) {
+        for key in FOLDER_KEYS {
+            if patch.contains_key(key) {
                 let dir = match key {
                     "projects_dir" => next.projects_dir(),
                     _ => next.drawings_dir(),
                 };
-                prepare_dir(&dir)?;
+                // Asked before the user is, and before a folder is made.
+                self.check_place(&next, key, &dir)?;
+                if prepare {
+                    prepare_dir(&dir)?;
+                }
             }
         }
         Ok(next)
+    }
+
+    /// Refuses `dir` as the folder `key` of `next`: a whole drive as the
+    /// drawings inbox, from which AI clients may read every file
+    /// ([`Settings::ai_may_read`]), and a folder inside the library's own
+    /// ones, whose files Tectora moves and deletes (the trash after 30 days).
+    fn check_place(&self, next: &Settings, key: &str, dir: &Path) -> Result<(), SettingsError> {
+        let at = resolved(dir);
+        let own = [self.projects_dir(), next.projects_dir()]
+            .iter()
+            .flat_map(|lib| {
+                use crate::store::{ACTIVITY_DIR, FILES_DIR, TRASH_DIR};
+                [ACTIVITY_DIR, FILES_DIR, TRASH_DIR].map(|sub| resolved(&lib.join(sub)))
+            })
+            .any(|sub| at.starts_with(sub));
+        // A network share of its own is no whole drive.
+        let drive = at.parent().is_none() && !is_network_path(&at);
+        if own || (key == "drawings_dir" && drive) {
+            return Err(SettingsError::FolderNotAllowed);
+        }
+        Ok(())
     }
 
     /// Settings plus the folders actually in use, for the UI and AI agents.
@@ -730,6 +779,8 @@ impl Settings {
     /// or another client, stays as it is now and is listed in `kept`),
     /// otherwise it is accepted, with older open changes of only the same
     /// keys. Either way it is closed. A change that is not open is left alone.
+    /// Where a later open change replaced a reverted value, reverting that
+    /// one too puts back what was there before both.
     pub fn answer_ai_change(&self, id: u64, revert: bool) -> Result<Settings, SettingsError> {
         let mut next = self.clone();
         let Some(at) = next
@@ -767,6 +818,18 @@ impl Settings {
                 patch.insert("roof_defaults".into(), Value::Object(roof));
             }
             next = next.patched_with(&Value::Object(patch), false)?;
+            // The rejected value is no longer what a later change found.
+            let change = next.ai_changes[at].clone();
+            for key in &kept {
+                let later = (next.ai_changes[at + 1..].iter_mut())
+                    .find(|c| c.state != AiChangeState::Reverted && c.after.contains_key(key));
+                if let Some(c) = later.filter(|c| c.state == AiChangeState::Open)
+                    && c.before.get(key) == change.after.get(key)
+                {
+                    let old = change.before.get(key).cloned().unwrap_or(Value::Null);
+                    c.before.insert(key.clone(), old);
+                }
+            }
             next.ai_changes[at].kept = kept;
         } else {
             // Older open changes of only these keys no longer apply: the
@@ -1138,6 +1201,89 @@ mod tests {
         let back = b.answer_ai_change(second.id, true).unwrap();
         assert_eq!(back.roof_defaults.pitch_deg, 25.0);
         assert_eq!(back.open_ai_change().map(|c| c.id), Some(first.id));
+    }
+
+    /// JOB-15: rejecting two changes of one value, the older first, left the
+    /// first one's value, which the user had just rejected.
+    #[test]
+    fn rejecting_two_ai_changes_in_either_order_puts_the_first_value_back() {
+        let theme = |v: &str| serde_json::json!({ "theme": v });
+        let (a, _) = Settings::default()
+            .patched_by_ai(&theme("dark"), "Claude", "A")
+            .unwrap();
+        let (b, _) = a.patched_by_ai(&theme("light"), "Claude", "B").unwrap();
+        let ids: Vec<u64> = b.ai_changes.iter().map(|c| c.id).collect();
+        for order in [[0, 1], [1, 0]] {
+            let mut s = b.clone();
+            for i in order {
+                s = s.answer_ai_change(ids[i], true).unwrap();
+            }
+            assert_eq!(s.theme, Theme::System, "{order:?}");
+            assert!(s.open_ai_change().is_none());
+        }
+        // The user's own value in between is what the later change found.
+        let mine = a.patched(&theme("system")).unwrap();
+        let (c, _) = mine.patched_by_ai(&theme("light"), "Claude", "B").unwrap();
+        let mut s = c.clone();
+        for id in c.ai_changes.iter().map(|c| c.id) {
+            s = s.answer_ai_change(id, true).unwrap();
+        }
+        assert_eq!(s.theme, Theme::System);
+    }
+
+    /// JOB-11: from an inbox at the root an AI client may read every file,
+    /// and what lies in the library's own folders is moved and deleted.
+    #[test]
+    fn a_whole_drive_and_the_librarys_own_folders_are_refused() {
+        let lib = tmp("place").join("jobs");
+        fs::create_dir_all(&lib).unwrap();
+        let s = Settings {
+            projects_dir: Some(lib.clone()),
+            ..Settings::default()
+        };
+        let root = lib.ancestors().last().unwrap().to_path_buf();
+        let up = root.join("x").join("..");
+        // `TECTORA_PROJECTS_DIR` stands above the setting.
+        let used = s.projects_dir();
+        for (key, dir) in [
+            ("drawings_dir", root),
+            ("drawings_dir", up),
+            ("drawings_dir", used.join(".trash")),
+            ("projects_dir", used.join(".files").join("q")),
+            ("drawings_dir", used.join("x").join("..").join(".activity")),
+        ] {
+            let patch = serde_json::json!({ key: dir });
+            let refused = Err(SettingsError::FolderNotAllowed);
+            assert_eq!(s.patched(&patch), refused, "{patch}");
+            let asked = s.patched_by_ai(&patch, "Claude", "x").map(|(s, _)| s);
+            assert_eq!(asked, refused, "{patch}: the user is not asked");
+            assert!(!dir.join(".tectora-write-test").exists());
+        }
+        assert!(!used.join(".files").exists(), "nothing is made");
+        let inbox = serde_json::json!({ "drawings_dir": lib.join("inbox") });
+        assert!(s.patched(&inbox).is_ok());
+    }
+
+    /// JOB-11: one value no setting takes made every other change fail.
+    #[test]
+    fn a_bad_language_or_folder_in_the_file_does_not_block_the_other_settings() {
+        let d = tmp("one-bad-key");
+        let path = d.join(SETTINGS_FILE);
+        let dark = serde_json::json!({ "theme": "dark" });
+        fs::write(&path, r#"{ "locale": "xx", "follow_ai": false }"#).unwrap();
+        let (s, why) = Settings::load_checked_from(&path);
+        assert_eq!((s.locale.as_ref(), s.follow_ai, why), (None, false, None));
+        Settings::update_at(&path, |s| s.patched(&dark)).unwrap();
+        fs::write(&path, r#"{ "projects_dir": "abc", "locale": "de" }"#).unwrap();
+        let (s, why) = Settings::load_checked_from(&path);
+        assert_eq!((s.projects_dir, s.locale.as_deref()), (None, Some("de")));
+        assert!(why.is_some_and(|w| w.contains("projects_dir")), "told");
+        let (_, next) = Settings::update_at(&path, |s| s.patched(&dark)).unwrap();
+        assert_eq!(
+            (next.theme, next.locale.as_deref()),
+            (Theme::Dark, Some("de"))
+        );
+        assert_eq!(Settings::load_checked_from(&path).1, None, "put right");
     }
 
     #[test]

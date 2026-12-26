@@ -36,7 +36,7 @@ pub(crate) fn update_settings_tool() -> Value {
         "description": "Change Tectora settings, same as the app's Settings screen. Pass only the keys to change; null resets a folder or the language to its default. A new projects_dir or drawings_dir is only a request: the app asks the user to allow it, and the folders stay as they are until then. Every other change applies at once and is shown to the user with your summary and the values before and after, to accept or revert (`settings.ai_changes`).",
         "inputSchema": schema(json!({
             "projects_dir": { "type": ["string", "null"], "description": "Absolute path of the design library folder." },
-            "drawings_dir": { "type": ["string", "null"], "description": "Absolute path of the drawings inbox; default <projects_dir>/drawings." },
+            "drawings_dir": { "type": ["string", "null"], "description": "Absolute path of the drawings inbox; default <projects_dir>/drawings. Not a whole drive." },
             "locale": { "type": ["string", "null"], "enum": ["cs", "sk", "en", "de", null] },
             "theme": { "type": "string", "enum": ["system", "light", "dark"] },
             "roof_defaults": {
