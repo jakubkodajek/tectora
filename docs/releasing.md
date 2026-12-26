@@ -38,16 +38,17 @@ finds them can download the installers.
 
    Make the tag with git, not on GitHub's Releases page: the workflow makes
    the release itself. A Claude session tags only after you say so.
-3. Approve the run: GitHub mails you that the Release workflow waits for
-   the `release` environment. In the run (Actions > Release), Review
+3. Approve the run: once the apps are built, GitHub mails you that the
+   Release workflow waits for the `release` environment. In the run (Actions > Release), Review
    deployments > `release` > Approve and deploy. Approve only a run of a
    tag you pushed or asked for: the approval is what lets a run use the
    release key.
 4. The Release workflow refuses a tag that does not name the version the
    commit declares, a commit that is not on main or whose checks have not
    passed, an empty public key, and a version that is not higher than every
-   release. It builds the Windows installer and the macOS app into a draft
-   release, then checks each update the way the installed apps will: signed
+   release. It builds the Windows installer and the macOS app, waits for your
+   approval, signs them in a job of their own that compiles nothing and puts
+   them into a draft release, then checks each update the way the installed apps will: signed
    by the key whose public half is in that commit's `tauri.conf.json`, for
    the version it declares. Only then does it write `latest.json` and
    publish the release. From then on each app offers it the next time the
@@ -83,14 +84,26 @@ The MCP server is the app itself (`<app> mcp`), which a connected AI app
 starts. After an update the AI app keeps the old version's server running
 until it is closed and opened again.
 
-A release build merges `app/src-tauri/tauri.release.conf.json` into the
-configuration, which makes the bundler sign the updater files. Every other
-build (`npx tauri build`, the test installers of `build.yml`) needs no key.
+## The release key
 
-The jobs that hold the release key run no action from another repository,
-only the runner's own tools and the app's locked dependencies, installed
-without their install scripts: whoever could change such an action could
-take the key and sign an update every installed app accepts.
+A release build merges `app/src-tauri/tauri.release.conf.json` into the
+configuration, which makes the bundler write the updater files. A local
+`npx tauri build` needs no key; the test installers of `build.yml` are
+built and bundled as in a release, with a key made for that run and thrown
+away, and its job "signing rehearsal" signs them as the job `sign` does.
+
+The release key is only in the job `sign` of `release.yml`, on a runner of
+its own that compiles nothing and runs no action: only the runner's own
+tools and the Tauri CLI locked in `app/package-lock.json`, installed without
+install scripts and started by its own path. Whoever could run code there
+could take the key and sign an update every installed app accepts. The
+build jobs run code from every dependency (each crate's build script and
+proc macro, the UI build's plugins), so a dependency that was taken over
+runs there: they have no signing secret and a token that can only read,
+bundle with a throwaway key, and hand their files to `sign` as artifacts of
+the run. They do hold the two bug report secrets, which are compiled into
+the app and can be read out of any installer anyway
+(`docs/bug-reports.md`).
 
 ## Code signing
 
@@ -126,11 +139,15 @@ bundler's signing settings
    ([GitHub docs: Deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)).
 3. **Secrets** of that environment: `TAURI_SIGNING_PRIVATE_KEY` (the content
    of `~/.tauri/tectora.key`) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
-   Also `TECTORA_REPORT_URL` and `TECTORA_REPORT_KEY`, the address and key of
-   the bug report relay (`docs/bug-reports.md`, step 6); they are compiled into
-   the app, and the release fails when either is missing. The test installers
-   of `build.yml` take the same two repository secrets, and build with
-   sending off when they are not set.
+   Only one step of `release.yml` holds them, "Sign the updates" in the job
+   `sign`. Keep them in the environment, not in the repository's own
+   secrets.
+4. **Repository secrets** `TECTORA_REPORT_URL` and `TECTORA_REPORT_KEY`, the
+   address and key of the bug report relay (`docs/bug-reports.md`, step 6).
+   They are compiled into the app, so the release's build jobs, which run
+   outside the environment, take them from the repository's secrets, and the
+   release fails when either is missing. The test installers of `build.yml`
+   take the same two, and build with sending off when they are not set.
 
 A changed key needs a manual reinstall on every computer, since the apps
 there only accept the old one.

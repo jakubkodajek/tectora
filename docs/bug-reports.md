@@ -151,11 +151,12 @@ repository secret, twice:
 | `TECTORA_REPORT_URL` | the Web app URL from step 5 |
 | `TECTORA_REPORT_KEY` | the key from step 3 |
 
-For releases add the same two secrets to the `release` environment (Settings >
-Environments > release > Environment secrets); `release.yml` stops with an
-error when they are missing. The test installers of `build.yml` use the
-repository secrets and are built with sending off when they are not set. Both
-values are compiled into the app and are never printed in a log.
+Releases use these repository secrets too: `release.yml` compiles the app in
+jobs outside the `release` environment, which holds only the release key
+(`docs/releasing.md`, "The release key"), and stops with an error when either
+is missing. The test installers of `build.yml` use them as well and are built
+with sending off when they are not set. Both values are compiled into the app
+and are never printed in a log.
 
 ## 7. Check it: the probe
 
