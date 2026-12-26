@@ -1,13 +1,17 @@
 name: Build
 
-# Checks every push to a branch and every pull request. Unsigned test
+# Checks every pull request and every merge to main. Unsigned test
 # installers for macOS and Windows are built on demand ("Run workflow" in the
 # Actions tab), not on every merge, as macOS minutes cost the most; download
 # them from the run's "Artifacts" section. Releases, built from v* tags, are
 # release.yml's (docs/releasing.md).
+# A push to a branch with a pull request used to run every job twice (once
+# for the push, once for the PR); the PR run is the one that counts, so only
+# main is checked on push. A branch without a PR is checked with "Run
+# workflow" in the Actions tab.
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -20,9 +24,17 @@ concurrency:
 permissions:
   contents: read
 
+# Line tables are enough for a backtrace with file and line, and compile and
+# link much faster than full debug info (the test profile inherits dev). The
+# tests themselves are unchanged.
+env:
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_TERM_COLOR: always
+
 jobs:
   check:
     runs-on: ubuntu-22.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,7 +52,13 @@ jobs:
         with:
           components: clippy
 
+      # Pull requests read main's cache but do not write their own, so they
+      # cannot push main's out of the 10 GB cache quota.
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - uses: ./.github/actions/nextest
 
       - name: Install UI dependencies
         working-directory: app
@@ -76,14 +94,23 @@ jobs:
       - name: Lint Rust
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      # The same tests as `cargo test --workspace`, but nextest runs the test
+      # binaries side by side instead of one after another; it does not run
+      # doc tests, so the second line does.
       - name: Test the Rust workspace
-        run: cargo test --workspace
+        # bash (-e) on every runner: Windows' default PowerShell would carry
+        # on after a failing first line and report only the last one.
+        shell: bash
+        run: |
+          cargo nextest run --workspace --profile ci
+          cargo test --workspace --doc
 
   # Job files, bundles and the settings file depend on how the OS opens,
   # renames and locks files, so the Rust tests also run on Windows, one of
   # the two platforms the app ships for.
   windows-tests:
     runs-on: windows-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -100,6 +127,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: windows-tests
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - uses: ./.github/actions/nextest
 
       - name: Install UI dependencies
         working-directory: app
@@ -110,8 +140,16 @@ jobs:
         working-directory: app
         run: npm run build
 
+      # The same tests as `cargo test --workspace`, but nextest runs the test
+      # binaries side by side instead of one after another; it does not run
+      # doc tests, so the second line does.
       - name: Test the Rust workspace
-        run: cargo test --workspace
+        # bash (-e) on every runner: Windows' default PowerShell would carry
+        # on after a failing first line and report only the last one.
+        shell: bash
+        run: |
+          cargo nextest run --workspace --profile ci
+          cargo test --workspace --doc
 
   # The same on macOS, the other platform the app ships for: the store's
   # path rules (`/var` is `/private/var`, case-insensitive APFS ids,
@@ -120,6 +158,7 @@ jobs:
   macos-tests:
     if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -136,6 +175,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: macos-tests
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - uses: ./.github/actions/nextest
 
       - name: Install UI dependencies
         working-directory: app
@@ -146,8 +188,16 @@ jobs:
         working-directory: app
         run: npm run build
 
+      # The same tests as `cargo test --workspace`, but nextest runs the test
+      # binaries side by side instead of one after another; it does not run
+      # doc tests, so the second line does.
       - name: Test the Rust workspace
-        run: cargo test --workspace
+        # bash (-e) on every runner: Windows' default PowerShell would carry
+        # on after a failing first line and report only the last one.
+        shell: bash
+        run: |
+          cargo nextest run --workspace --profile ci
+          cargo test --workspace --doc
 
   installers:
     needs: [check, windows-tests, macos-tests]
