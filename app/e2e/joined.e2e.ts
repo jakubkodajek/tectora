@@ -4,7 +4,7 @@
 // another is reported instead of silently showing no roof.
 import type { Page } from "@playwright/test";
 import { bar, clickPlan, openEditor, plan, planXY, selectWall, setField, shownArea, tool } from "./editor";
-import { bridge, createExample, expect, loadProject, test, waitForProject } from "./fixtures";
+import { bridge, createExample, expect, loadProject, test, waitForProject, writeOldJob } from "./fixtures";
 import { cs } from "./i18n";
 
 function rect(x0: number, y0: number, x1: number, y1: number, eave = 3, name = "P2") {
@@ -136,7 +136,8 @@ test.describe("several buildings", () => {
       ],
       end: { x: 42, y: 40 },
     });
-    await bridge("save_project", { id, project: p });
+    // A job saved before INP-006 (the save refuses a dormer beside the roof now).
+    writeOldJob(id, p);
     await openEditor(app, "Sedlo");
     await expect(page.locator(".results")).toContainText(cs("res.warn.dormer_off_roof", { n: 1 }));
     const after = await bridge<any>("calc", { project: await loadProject(id) });

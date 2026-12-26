@@ -1,5 +1,6 @@
-//! Roof windows, chimneys and roof openings stay on the roof (Jakub,
-//! 2026-11-28: "a window and similar things must not go outside the roof").
+//! Roof windows, chimneys, roof openings and dormers stay on the roof
+//! (`INP-006`; Jakub, 2026-11-28: "a window and similar things must not go
+//! outside the roof").
 //!
 //! [no source: Tectora's own editor rule; DACAD accepts such objects and
 //! the core reports one wholly off the roof with `WindowOffRoof`,
@@ -16,10 +17,13 @@
 //! between them; a piece of the object off the roof thinner than
 //! [`MIN_WIDTH`] (the core's 2 cm point tolerance) is such a gap, not an
 //! edge. A tower's shaft is not roof: an object within it is off the roof.
-//! A dormer is judged against the towers' shafts only (Jakub, 2026-11-30,
-//! audit r22 UX-2102): a new or moved dormer whose calculated roof runs
-//! into a shaft is refused; one the job already has keeps calculating with
-//! the `objects_overlap` warning. The other way round, a new or moved
+//! A dormer is judged by its calculated roof (`INP-006`): a new or moved
+//! dormer that stands beside its building's roof (`DormerOffRoof`,
+//! `DormerBesideBuilding`) further than the job had it, or whose roof runs
+//! into a tower's shaft (Jakub, 2026-11-30, audit r22 UX-2102), is refused;
+//! one the job already has keeps calculating with its warning. A building
+//! whose roof failed judges nothing within its reach, the other buildings
+//! judge their objects. The other way round, a new or moved
 //! tower whose shaft would stand over a chimney, window, opening or dormer
 //! is refused (`tower_over_object`, owner decision 1 of audit r23). For
 //! the shafts only an overlap the job did not have, or a bigger one, is
@@ -28,7 +32,7 @@
 //! Only what a write introduces is judged:
 //! an object that the job already had as it is stays, even when a later
 //! change of the walls leaves it off the roof (the warning says so), and a
-//! roof that is not calculated, or calculated with an error, judges nothing.
+//! job none of whose roofs is calculated judges nothing.
 
 use geo::{Area, BooleanOps, MultiPolygon};
 use serde::Serialize;
@@ -71,6 +75,10 @@ pub struct OffRoof {
     /// tower, refused `tower_over_object`), not the object into a shaft.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub by_tower: bool,
+    /// A dormer the write would put (partly) beside its building's roof:
+    /// how wide that part of its front is, m (INP-006).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub beside: Option<f64>,
 }
 
 /// The area of the pieces of `m` that are wider than [`MIN_WIDTH`]: a
@@ -181,6 +189,8 @@ impl Overlap {
 struct Side<'a> {
     p: &'a Project,
     bare: std::cell::OnceCell<Vec<crate::roof::RoofGeometry>>,
+    /// The roof with its dormers, calculated when first needed.
+    full: std::cell::OnceCell<Vec<crate::roof::RoofGeometry>>,
     /// Every tower's shaft (the objects are judged against these).
     shafts: Vec<(usize, MultiPolygon<f64>)>,
     /// The shafts of the towers without problems (the dormers'), as
@@ -205,6 +215,7 @@ impl<'a> Side<'a> {
         Side {
             p,
             bare: std::cell::OnceCell::new(),
+            full: std::cell::OnceCell::new(),
             shafts,
             sound,
             seen: std::cell::RefCell::new(std::collections::HashMap::new()),
@@ -213,6 +224,35 @@ impl<'a> Side<'a> {
 
     fn bare(&self) -> &[crate::roof::RoofGeometry] {
         self.bare.get_or_init(|| bare_roof(self.p))
+    }
+
+    /// How wide the front of dormer `index` stands beside its building's
+    /// roof, m: its whole width where it stands on no roof at all
+    /// (`DormerOffRoof`), the part beside the building where only that has
+    /// no roof (`DormerBesideBuilding`), else 0.
+    fn dormer_beside(&self, index: usize) -> f64 {
+        use crate::check::WarningKind;
+        let full = self.full.get_or_init(|| {
+            crate::model::guarded(|| crate::calc::generate_project(self.p)).unwrap_or_default()
+        });
+        let mut beside = 0.0f64;
+        for w in full.iter().flat_map(|g| &g.warnings) {
+            if w.dormer != Some(index) {
+                continue;
+            }
+            match w.kind {
+                WarningKind::DormerOffRoof => {
+                    let width = (self.p.dormers.get(index))
+                        .map_or(0.0, |d| super::dormers::parse_dormer(d).width);
+                    beside = beside.max(if width.is_finite() { width } else { 0.0 });
+                }
+                WarningKind::DormerBesideBuilding if w.value.is_finite() => {
+                    beside = beside.max(w.value);
+                }
+                _ => {}
+            }
+        }
+        beside
     }
 
     fn count(&self, kind: ItemKind) -> usize {
@@ -406,6 +446,7 @@ pub fn object_off_roof(before: Option<&Project>, after: &Project) -> Option<OffR
                     off_area: o.total,
                     tower: o.tower(),
                     by_tower: false,
+                    beside: None,
                 });
             }
         }
@@ -417,6 +458,30 @@ pub fn object_off_roof(before: Option<&Project>, after: &Project) -> Option<OffR
         && let Some(off) = objects_off(&a, b.as_ref(), &objects)
     {
         return Some(off);
+    }
+    // A dormer off its building's roof (INP-006), after what it carries:
+    // only one the write puts further off than the job had it.
+    for &item in judged.iter().filter(|it| it.kind == ItemKind::Dormer) {
+        let now = a.dormer_beside(item.index);
+        if now <= MIN_WIDTH {
+            continue;
+        }
+        let had = b.as_ref().map_or(0.0, |b| {
+            if b.count(ItemKind::Dormer) == a.count(ItemKind::Dormer) {
+                b.dormer_beside(item.index)
+            } else {
+                0.0
+            }
+        });
+        if now > had + MIN_WIDTH {
+            return Some(OffRoof {
+                item,
+                off_area: 0.0,
+                tower: None,
+                by_tower: false,
+                beside: Some(now),
+            });
+        }
     }
     // A new or moved tower over an object of the job (owner decision 1 of
     // audit r23): every object it would cover, new or not, unless the job
@@ -454,6 +519,7 @@ pub fn object_off_roof(before: Option<&Project>, after: &Project) -> Option<OffR
                         off_area: share,
                         tower: Some(t),
                         by_tower: true,
+                        beside: None,
                     });
                 }
             }
@@ -462,17 +528,62 @@ pub fn object_off_roof(before: Option<&Project>, after: &Project) -> Option<OffR
     None
 }
 
+/// Where the buildings of `p` whose roof failed in `bare` could have roof:
+/// within their walls and up to their largest overhang (and
+/// [`MIN_WIDTH`]) on either side of each wall. Empty when every roof was
+/// calculated.
+fn failing_reach(p: &Project, bare: &[crate::roof::RoofGeometry]) -> MultiPolygon<f64> {
+    use crate::geom::Point2;
+    let mut zone = MultiPolygon::<f64>::new(Vec::new());
+    for (part, _) in (p.parts.iter().zip(bare)).filter(|(_, g)| g.error.is_some()) {
+        let walls: Vec<Point2> = part.edges.iter().map(|e| e.start).collect();
+        if walls.len() >= 3 && walls.iter().all(|q| q.x.is_finite() && q.y.is_finite()) {
+            zone = zone.union(&MultiPolygon::new(vec![to_geo(&walls)]));
+        }
+        let reach = (part.edges.iter())
+            .map(|e| e.overhang)
+            .filter(|o| o.is_finite())
+            .fold(0.0, f64::max)
+            + MIN_WIDTH;
+        let n = walls.len();
+        for i in 0..n {
+            let (s, e) = (walls[i], walls[(i + 1) % n]);
+            let len = (e.x - s.x).hypot(e.y - s.y);
+            if len <= 0.0 || !len.is_finite() {
+                continue;
+            }
+            let (nx, ny) = (-(e.y - s.y) / len * reach, (e.x - s.x) / len * reach);
+            let band = [
+                Point2::new(s.x - nx, s.y - ny),
+                Point2::new(e.x - nx, e.y - ny),
+                Point2::new(e.x + nx, e.y + ny),
+                Point2::new(s.x + nx, s.y + ny),
+            ];
+            zone = zone.union(&MultiPolygon::new(vec![to_geo(&band)]));
+        }
+    }
+    zone
+}
+
 /// The first of `judged` (windows, chimneys, openings of `a`) off the
 /// calculated roof: against the roof with the shafts cut out when the write
 /// makes the object's overlap with a shaft new or bigger, else against the
 /// roof as it is (a stored overlap stays editable).
 fn objects_off(a: &Side, b: Option<&Side>, judged: &[ItemRef]) -> Option<OffRoof> {
     let bare = a.bare();
-    if bare.is_empty() || bare.iter().any(|g| g.error.is_some()) {
+    if bare.is_empty() {
         return None;
     }
+    // A building whose roof failed has no roof to judge against: what stands
+    // within its reach is not judged (its error says enough), the objects of
+    // the other buildings are (INP-006).
+    let unjudged = failing_reach(a.p, bare);
     let mut roof = MultiPolygon::<f64>::new(Vec::new());
-    for f in bare.iter().flat_map(|g| &g.faces) {
+    for f in bare
+        .iter()
+        .filter(|g| g.error.is_none())
+        .flat_map(|g| &g.faces)
+    {
         if f.polygon.len() < 3 {
             continue;
         }
@@ -500,7 +611,10 @@ fn objects_off(a: &Side, b: Option<&Side>, judged: &[ItemRef]) -> Option<OffRoof
             let o = a.overlap(item);
             grew(b, a, item, o.total)
         };
-        let off = obj.difference(if into_shaft { &cut } else { &roof });
+        let mut off = obj.difference(if into_shaft { &cut } else { &roof });
+        if !unjudged.0.is_empty() {
+            off = off.difference(&unjudged);
+        }
         let off_area = solid_area(&off);
         (off_area > SLACK).then(|| OffRoof {
             item,
@@ -513,6 +627,7 @@ fn objects_off(a: &Side, b: Option<&Side>, judged: &[ItemRef]) -> Option<OffRoof
                 })
                 .flatten(),
             by_tower: false,
+            beside: None,
         })
     })
 }
@@ -539,6 +654,12 @@ pub fn off_roof_message(off: &OffRoof) -> String {
             kind_name(off.item.kind),
             off.item.index,
             off.off_area
+        );
+    }
+    if let Some(width) = off.beside {
+        return format!(
+            "object_off_roof: dormer {} would stand {width:.2} m beside its building's roof; place it on the roof",
+            off.item.index
         );
     }
     if off.item.kind == ItemKind::Dormer {
