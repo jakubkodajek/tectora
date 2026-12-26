@@ -101,14 +101,23 @@ def test_names() -> str:
 
 
 def oracle_exists(name: str, corpus: str) -> bool:
-    # `module::test_name` or a path: the last segment is the function or title.
-    short = re.split(r"::|/", name.strip())[-1].strip()
-    if not short:
+    name = name.strip()
+    if not name:
         return False
-    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", short):
-        return re.search(rf"\bfn\s+{re.escape(short)}\s*\(", corpus) is not None
-    # A UI test title.
-    return re.search(rf"""\b(test|it)\s*\(\s*[`'"]{re.escape(short)}[`'"]""", corpus) is not None
+    # A UI test title, as written (titles may hold "/" or "::").
+    if re.search(rf"""\b(test|it)\s*\(\s*[`'"]{re.escape(name)}[`'"]""", corpus):
+        return True
+    # A Rust test: `name`, `module::name` or `path.rs::name`. The function
+    # must carry a test attribute, so a production function of the same name
+    # does not stand in for a deleted test.
+    short = name.split("::")[-1].strip()
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", short):
+        return False
+    attr = r"#\[(?:test|tokio::test|rstest|proptest|test_case[^\]]*)\]"
+    return re.search(rf"{attr}(?:\s*#\[[^\]]*\])*\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+{re.escape(short)}\s*\(", corpus) is not None or (
+        # proptest! blocks declare tests without an attribute.
+        re.search(rf"proptest!\s*\{{[\s\S]*?\bfn\s+{re.escape(short)}\s*\(", corpus) is not None
+    )
 
 
 def check(path: Path, base: str | None, corpus: str) -> list[str]:
@@ -174,9 +183,36 @@ def check(path: Path, base: str | None, corpus: str) -> list[str]:
                     errors.append(f"{rel} {o['id']}: removed from the ledger (entries are never removed)")
                     continue
                 a, b = o.get("status"), cur.get("status")
-                if a != b and b not in STATUS_NEXT.get(a, set()):
+                if a != b and b not in reachable(a):
                     errors.append(f"{rel} {o['id']}: status {a} -> {b} goes backwards")
     return errors
+
+
+def reachable(status: str) -> set[str]:
+    """Statuses one or more forward moves lead to from `status`."""
+    seen: set[str] = set()
+    todo = list(STATUS_NEXT.get(status, set()))
+    while todo:
+        s = todo.pop()
+        if s not in seen:
+            seen.add(s)
+            todo.extend(STATUS_NEXT.get(s, set()))
+    return seen
+
+
+def gone_ledgers(base: str, present: list[Path]) -> list[str]:
+    """Ledgers the base branch has that are no longer there."""
+    r = subprocess.run(
+        ["git", "ls-tree", "--name-only", base, "memory/hunts/"], cwd=ROOT, capture_output=True, text=True
+    )
+    if r.returncode != 0:
+        return []
+    have = {p.relative_to(ROOT).as_posix() for p in present if p.is_relative_to(ROOT)}
+    return [
+        f"{name}: ledger removed (ledgers and their entries are never removed)"
+        for name in r.stdout.split()
+        if name.endswith(".json") and name not in have
+    ]
 
 
 def ledgers() -> list[Path]:
@@ -212,6 +248,8 @@ def main() -> int:
         base = None
     corpus = test_names() if paths else ""
     errors = [err for p in paths for err in check(p, base, corpus)]
+    if base and not args.files:
+        errors += gone_ledgers(base, paths)
     for err in errors:
         print(f"hunt_ledger.py: {err}", file=sys.stderr)
     if errors:

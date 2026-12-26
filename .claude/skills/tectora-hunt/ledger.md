@@ -39,6 +39,8 @@ open -> decided -> fixed -> verified
   \         \        \-> reopened -> fixed
    \         \-> no_change | owner | other_thread
     \-> no_change | owner | other_thread
+reopened -> no_change | owner      (the fix cannot be made, or the owner decides)
+other_thread -> verified | no_change  (the other work fixed it, or did not)
 owner -> decided | no_change        (the owner answered)
 verified -> reopened                (a later round broke it again)
 ```
@@ -46,6 +48,8 @@ verified -> reopened                (a later round broke it again)
 - Only the orchestrator writes `decided`; only a fixer's report makes an
   entry `fixed`; only a verifier's verdict makes it `verified` or
   `reopened`.
-- An entry is never removed; a wrong one becomes `no_change` with the reason.
+- A pull request may move an entry several steps at once (`owner` on main,
+  `fixed` in the PR): the check accepts any status the moves lead to.
+- An entry, and a ledger file, is never removed; a wrong one becomes `no_change` with the reason.
 - A `fixed` or `verified` entry's oracle tests must exist in the repository.
   Renaming one means updating the ledger in the same commit.

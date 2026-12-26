@@ -25,7 +25,7 @@
 //! edit_fuzz -- --nocapture`, then turn it into a named regression test.
 //!
 //! `TECTORA_FUZZ_VERBOSE=1` prints every call and its answer.
-//! `TECTORA_FUZZ_CASES` (default 12), `TECTORA_FUZZ_STEPS` (default 8) and
+//! `TECTORA_FUZZ_CASES` (default 24), `TECTORA_FUZZ_STEPS` (default 8) and
 //! `TECTORA_FUZZ_SEED` (default fixed) set the run.
 
 use std::collections::BTreeMap;
@@ -71,18 +71,24 @@ const WRITES: &[&str] = &[
     "roof_helper",
 ];
 
-/// Input problems ([`Project::problems`]) a write may still introduce, with
-/// the rule that allows it. Each is shown to the user and refused by the
-/// calculation, not by the edit. A code leaves this list when a rule starts
-/// refusing it at the edit.
+/// Input problems ([`Project::problems`]) a write may still introduce today:
+/// known findings of a hunt ledger whose fix has not landed, each with its
+/// id. A code leaves this list when the fix lands; the list is empty when
+/// every write refuses what it would break.
 const PROBLEMS_A_WRITE_MAY_ADD: &[(&str, &str)] = &[
-    // docs/spec/app.md (INP-005): "Plans that are no input for the
-    // calculation (an outline that crosses itself, ...) ... their own rules
-    // name them"; the editor lets a drag cross an outline on its way.
+    // Known findings of hunt 2026-12-26-nonsense (WALL-02 and the dormer
+    // package): writes that make an outline cross or overlap itself, or a
+    // dormer's eave negative, are accepted today. That hunt's fix refuses
+    // every write that introduces a problem; remove these lines when it lands.
     (
         "walls_cross",
-        "INP-005: a crossing outline is named, not refused",
+        "WALL-02, refused by the 2026-12-26 hunt's fix",
     ),
+    (
+        "walls_overlap",
+        "WALL-02, refused by the 2026-12-26 hunt's fix",
+    ),
+    ("eave_negative", "dormer package of the 2026-12-26 hunt"),
 ];
 
 /// Tools that put something on the roof: chosen more often in the first
@@ -460,7 +466,7 @@ fn random_edit_sequences_keep_the_write_rules() {
         return;
     }
     let seed = env_u64("TECTORA_FUZZ_SEED", 0x7EC7_0FA2);
-    let cases = env_u64("TECTORA_FUZZ_CASES", 12);
+    let cases = env_u64("TECTORA_FUZZ_CASES", 24);
     let length = env_u64("TECTORA_FUZZ_STEPS", 8) as usize;
     let list = tools();
     let schemas: BTreeMap<&str, Value> = list

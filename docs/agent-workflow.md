@@ -97,7 +97,7 @@ hook in cloud sessions, `make check`, CI) and need nothing from anyone:
 
 | check | what it catches | where |
 | --- | --- | --- |
-| edit fuzzer | random MCP edit sequences, arguments generated from each tool's schema: a panic, a hang, a refused write that saved something, an accepted write the editor's write check refuses, a new input problem, a job over the limits | `crates/tectora-mcp/src/tests/edit_fuzz.rs`; 12 sequences in every test run, 3,000 with a new seed every night (`hunt.yml`) |
+| edit fuzzer | random MCP edit sequences, arguments generated from each tool's schema: a panic, a hang, a refused write that saved something, an accepted write the editor's write check refuses, a new input problem, a job over the limits | `crates/tectora-mcp/src/tests/edit_fuzz.rs`; 24 sequences in every test run, 3,000 with a new seed every night (`hunt.yml`) |
 | hunt ledgers | a fixed bug's regression test deleted or renamed, a status moved back, `verified` without a verifier | `scripts/hunt_ledger.py` in `make spec` and `spec.yml` |
 | property and invariant tests, new seed nightly | roof geometry counterexamples | `core-stress.yml` |
 | mutation tests, weekly | checks and refusals (`check/`, `calc/`, `edit/`) no test notices when changed | `mutants.yml` |
@@ -114,9 +114,9 @@ brings no new A or B finding. Its state is the ledger in `memory/hunts/`.
 large feature, so a new feature is attacked before it lands.
 
 A fuzzer counterexample or a nightly failure enters a ledger like any
-finding. What the fuzzer may still accept (a crossing outline is named, not
-refused) is listed in `PROBLEMS_A_WRITE_MAY_ADD` with its rule; a code
-leaves the list when a rule starts refusing it.
+finding. A known finding whose fix has not landed yet is listed in the
+fuzzer's `PROBLEMS_A_WRITE_MAY_ADD` with its ledger id; it leaves the list
+with the fix.
 
 Running the agentic half without a person (a scheduled cloud task or a
 GitHub Action) uses the owner's Claude subscription or an API key; it is set

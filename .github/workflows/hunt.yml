@@ -48,7 +48,7 @@ jobs:
           {
             echo "## Edit fuzzer, seed ${{ github.run_number }}"
             echo '```'
-            grep -E '^edit fuzzer|^\{' fuzz.log 2>/dev/null | cut -c1-4000 || echo "no log"
+            if [ -f fuzz.log ]; then grep -E '^edit fuzzer|^\{' fuzz.log | cut -c1-4000; else echo "no log"; fi
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4

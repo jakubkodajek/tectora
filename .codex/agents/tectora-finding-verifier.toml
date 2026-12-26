@@ -33,7 +33,8 @@ step of Anthropic's `code-review` plugin and the refutation panel of
     fixed really fixed on the merged branch? Re-run its original repro on
     this commit; read the new regression test(s) named in its `oracle` and
     check that they fail on the code before the fix (`git worktree add
-    <run>/verify/<ID>-old <sha before>`, run only those tests there, then
+    target/work/<run>/verify/<ID>-old <sha before>`; a scratch worktree is
+    not the source tree, run only those tests there, then
     `git worktree remove` it) and that the fix does more than satisfy the
     test; then try two variations: the same edit through another write
     route (MCP tool, editor command, merged save, revert) and a value just
