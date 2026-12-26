@@ -415,13 +415,13 @@
   let failedSave = $state<{ code: string; toast: number; undo?: boolean } | null>(null);
   /**
    * A save the core refused for an edit's own sake (an object off the roof,
-   * a tower over an object, a wall rule): Undo of that edit frees the save,
+   * a tower over an object, a wall rule, what cannot be a roof): Undo of that edit frees the save,
    * so the status bar offers it beside Try again (audit r25 ERR-2403).
    */
   function undoFrees(e: unknown): boolean {
     const err = toAppError(e);
     const text = `${err.code} ${err.detail ?? ""}`;
-    return /\b(tower_over_object|object_off_roof|objects_overlap|wall_rule)\b/.test(text) || wallRefusalOf(err) !== null || /would stand over/.test(text);
+    return /\b(tower_over_object|object_off_roof|objects_overlap|wall_rule|not_buildable)\b/.test(text) || wallRefusalOf(err) !== null || /would stand over/.test(text);
   }
   /**
    * The file is readable again after a save failed because of it (a newer

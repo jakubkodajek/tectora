@@ -378,8 +378,17 @@ describe("a calculation warning's row says what the Results tab says (ERR-002)",
     dormer_beside_building: { kind: "dormer_beside_building", value: 0.6, dormer: 1 },
     dormer_without_roof: { kind: "dormer_without_roof", value: 2, dormer: 1 },
     dormer_end_above_roof: { kind: "dormer_end_above_roof", value: 3, dormer: 0 },
+    object_partly_off_roof: { kind: "object_partly_off_roof", value: 0.4, objects: [{ kind: "chimney", index: 1 }] },
+    window_past_face: { kind: "window_past_face", value: 0.6, item: 1 },
+    tower_roof_blocked: { kind: "tower_roof_blocked", value: 2, towers: [1, 0] },
+    unusual_face_size: { kind: "unusual_face_size", value: 12000, face: 1 },
+    unusual_face_pitch: { kind: "unusual_face_pitch", value: 89.9, face: 1 },
+    line_not_level: { kind: "line_not_level", value: 30, line: 1 },
+    line_below_ground: { kind: "line_below_ground", value: -50, line: 1 },
+    line_typed_length: { kind: "line_typed_length", value: 150, line: 1 },
+    unusual_tower_height: { kind: "unusual_tower_height", value: 500, towers: [1] },
   };
-  const notices = new Set(["plane_over_wall", "merged_planes", "far_from_origin", "manual_face_over_roof", "overhang_left_out", "walls_near_line"]);
+  const notices = new Set(["plane_over_wall", "merged_planes", "far_from_origin", "manual_face_over_roof", "overhang_left_out", "walls_near_line", "unusual_face_size", "unusual_face_pitch", "line_not_level", "line_below_ground", "line_typed_length", "unusual_tower_height"]);
   /** The item the core makes of `w` (`roofcheck/calc.rs` `warning_item`). */
   const asItem = (w: RoofWarning): Item => {
     const object =
@@ -389,9 +398,13 @@ describe("a calculation warning's row says what the Results tab says (ERR-002)",
           ? { kind: w.kind.split("_")[0], index: w.item }
           : w.face !== undefined
             ? { kind: "manual_face", index: w.face }
-            : w.towers?.length
-              ? { kind: "tower", index: w.towers[0] }
-              : undefined;
+            : w.line !== undefined
+              ? { kind: "manual_line", index: w.line }
+              : w.towers?.length
+                ? { kind: "tower", index: w.towers[0] }
+                : w.kind === "object_partly_off_roof"
+                  ? w.objects?.[0]
+                  : undefined;
     const notice = notices.has(w.kind);
     return item(notice ? "calc_notice" : "calc_warning", "calc", notice ? "ok" : "warning", {
       detail: w.kind,

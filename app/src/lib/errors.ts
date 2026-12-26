@@ -80,6 +80,7 @@ const KNOWN = new Set([
   "invalid_id",
   "dormer_in_tower",
   "wall_rule",
+  "not_buildable",
   "not_found",
   "unreadable",
   "newer_format",
@@ -180,6 +181,9 @@ export function describeError(e: unknown, action?: Action): Described {
   if (named && (named.over || named.by_tower || named.kind === "dormer")) {
     return { code: err.code, title, message: offRoofReason(named), detail: err.detail };
   }
+  // A tower or a flat roof's dormer no roof has (core `edit::special`): which and why.
+  const special = err.code === "not_buildable" ? specialReason(err.detail ?? "") : null;
+  if (special) return { code: err.code, title, message: special, detail: err.detail };
   // A dormer in a tower's shaft is no window, chimney or opening (review 2026-11-30 ERR-001).
   const dormerShaft = offRoof && /^object_off_roof: dormer \d+ would run/.test(err.detail ?? "");
   return {
@@ -329,6 +333,8 @@ export function refusalReason(detail: string | undefined, project?: Pick<Project
     if (spoiled) return t("refuse.heightTower", { name: towerNames([+spoiled[1]], project), why });
     return why;
   }
+  const item = belowGroundReason(d);
+  if (item) return item;
   if (/below the ground/.test(d)) return t("refuse.belowGround");
   if (/leave its roof face/.test(d)) return t("place.refused");
   if (/stands on no roof face/.test(d)) return t("refuse.noFace");
@@ -378,7 +384,7 @@ export function transformRefusal(e: unknown): DialogRefusal | null {
   const err = toAppError(e);
   // A mirror on a job too complex to calculate: the windows' faces are not known (core `transform_part`).
   if (err.code === "too_complex") return { text: t("xf.tooComplex"), detail: err.code };
-  const objects = err.code === "tower_over_object" || err.code === "objects_overlap" || (err.code === "out_of_range" && /^(object_off_roof|tower_over_object|objects_overlap)/.test(err.detail ?? ""));
+  const objects = err.code === "not_buildable" || err.code === "tower_over_object" || err.code === "objects_overlap" || (err.code === "out_of_range" && /^(object_off_roof|tower_over_object|objects_overlap)/.test(err.detail ?? ""));
   if (!objects) return null;
   return { text: describeError(err).message, detail: err.code };
 }
@@ -418,7 +424,29 @@ function towerProblemText(code: string, d: string): string {
     const why = overhangWhy(d);
     if (why) return `${t("prob.tower_overhang")}: ${why}`;
   }
+  // Wider than its shaft allows (core `edit::special`), not a value out of the fields' range.
+  if (code === "tower_tier_size" && /out from the shaft/.test(d)) return t("prob.tower_tier_reach");
   return t(`prob.${code}`);
+}
+
+/**
+ * What a write was refused for because no flat roof or tower has it (core
+ * `edit::special`, `INP-007`), in the user's language; null for another text.
+ */
+function specialReason(detail: string): string | null {
+  const m = detail.match(/\b(tower_tier_size|tower_tier_on_point|flat_roof_dormer): (?:tower|dormer) (\d+):/);
+  if (!m) return null;
+  if (m[1] === "flat_roof_dormer") return t("refuse.flatDormer");
+  return `${t("tower.n", { n: +m[2] + 1 })}: ${towerProblemText(m[1], detail)}.`;
+}
+
+/** The object a lower building would put under the ground (core `edit::height`), by name; null for another text. */
+function belowGroundReason(detail: string): string | null {
+  const m = detail.match(/would put (dormer|chimney|line) index (\d+) at (-?[\d.]+) m/);
+  if (!m) return null;
+  const n = +m[2] + 1;
+  const what = m[1] === "dormer" ? t("dormer.n", { n }) : m[1] === "line" ? t("ck.obj.manualLine", { n }) : `${t("opening.chimney")} ${n}`;
+  return t("refuse.belowGroundItem", { what, z: num(+m[3]) });
 }
 
 /** Which condition of an overhang failed, in the user's language; null when the core did not say. */
@@ -435,7 +463,7 @@ function overhangWhy(d: string): string | null {
   return null;
 }
 
-const TOWER_CODES = new Set(["tower_limit", "tower_missing", "tower_not_calculated", "tower_nan", "tower_size", "tower_sides", "tower_corner_radius", "tower_base", "tower_no_tiers", "tower_tiers", "tower_tier_size", "tower_flat_bulge", "tower_bulge", "tower_overhang", "tower_tiers_limit", "tower_label", "tower_tier_pitch"]);
+const TOWER_CODES = new Set(["tower_limit", "tower_missing", "tower_not_calculated", "tower_nan", "tower_size", "tower_sides", "tower_corner_radius", "tower_base", "tower_no_tiers", "tower_tiers", "tower_tier_size", "tower_tier_on_point", "tower_flat_bulge", "tower_bulge", "tower_overhang", "tower_tiers_limit", "tower_label", "tower_tier_pitch"]);
 
 /** The text of each arc refusal code of the core (`edit::arcs::ARC_CODES`). */
 const ARC_KEYS = new Map<string, string>([

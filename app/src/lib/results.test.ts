@@ -319,9 +319,18 @@ describe("warningText for every kind", () => {
     dormer_beside_building: { kind: "dormer_beside_building", value: 0.6, dormer: 1 },
     dormer_without_roof: { kind: "dormer_without_roof", value: 2, dormer: 1 },
     dormer_end_above_roof: { kind: "dormer_end_above_roof", value: 3, dormer: 0 },
+    object_partly_off_roof: { kind: "object_partly_off_roof", value: 0.4, objects: [{ kind: "chimney", index: 1 }] },
+    window_past_face: { kind: "window_past_face", value: 0.6, item: 1 },
+    tower_roof_blocked: { kind: "tower_roof_blocked", value: 2, towers: [1, 0] },
+    unusual_face_size: { kind: "unusual_face_size", value: 12000, face: 1 },
+    unusual_face_pitch: { kind: "unusual_face_pitch", value: 89.9, face: 1 },
+    line_not_level: { kind: "line_not_level", value: 30, line: 1 },
+    line_below_ground: { kind: "line_below_ground", value: -50, line: 1 },
+    line_typed_length: { kind: "line_typed_length", value: 150, line: 1 },
+    unusual_tower_height: { kind: "unusual_tower_height", value: 500, towers: [1] },
   };
-  it("gives a filled-in sentence for all 37 kinds in all four languages (TEST-003)", () => {
-    expect(Object.keys(every)).toHaveLength(37);
+  it("gives a filled-in sentence for all 46 kinds in all four languages (TEST-003)", () => {
+    expect(Object.keys(every)).toHaveLength(46);
     for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
       i18n.locale = locale;
       for (const w of Object.values(every)) {
@@ -380,6 +389,12 @@ describe("warningText for every kind", () => {
     expect(warningText(every.overlapping_faces)).toContain("1.25");
     expect(warningText(every.area_mismatch)).toContain("3.4");
     expect(warningText(every.merged_materials)).toMatch(/1\b[\s\S]*2\b/);
+    expect(warningText(every.object_partly_off_roof)).toMatch(/2\b/);
+    // The texts that say more with a code, a line or a second tower (INP-007).
+    expect(warningText({ ...every.merged_materials, code: "flat_roof" })).not.toBe(warningText(every.merged_materials));
+    expect(warningText({ ...every.unusual_face_size, code: "distance" })).not.toBe(warningText(every.unusual_face_size));
+    expect(warningText({ ...every.doubled_line, line: 4 })).toMatch(/5\b/);
+    expect(warningText({ ...every.tower_roof_blocked, towers: [1] })).not.toBe(warningText(every.tower_roof_blocked));
     i18n.locale = "cs";
   });
 });

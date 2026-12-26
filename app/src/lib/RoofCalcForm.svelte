@@ -291,9 +291,9 @@
           <option value="eaves">{t("calc.hipByEaves")}</option>
         </select>
       </label>
-      <label><span>{t("calc.hipLength")}</span><div class="unit"><input type="text" use:numeric={{ value: hipLen, step: 0.05, live: true, onchange: (v) => (hipLen = v), onclear: () => (hipLen = null) }} /><em>m</em></div></label>
-      <label><span>{t(hipBy === "rafters" ? "calc.rafterThis" : "calc.eaveThis")}</span><div class="unit"><input type="text" use:numeric={{ value: raf1, step: 0.05, live: true, onchange: (v) => (raf1 = v), onclear: () => (raf1 = null) }} /><em>m</em></div></label>
-      <label><span>{t(hipBy === "rafters" ? "calc.rafterOther" : "calc.eaveOther")}</span><div class="unit"><input type="text" use:numeric={{ value: raf2, step: 0.05, live: true, onchange: (v) => (raf2 = v), onclear: () => (raf2 = null) }} /><em>m</em></div></label>
+      <label><span>{t("calc.hipLength")}</span><div class="unit"><input type="text" use:numeric={{ value: hipLen, min: 0.01, step: 0.05, live: true, onchange: (v) => (hipLen = v), onclear: () => (hipLen = null) }} /><em>m</em></div></label>
+      <label><span>{t(hipBy === "rafters" ? "calc.rafterThis" : "calc.eaveThis")}</span><div class="unit"><input type="text" use:numeric={{ value: raf1, min: 0.01, step: 0.05, live: true, onchange: (v) => (raf1 = v), onclear: () => (raf1 = null) }} /><em>m</em></div></label>
+      <label><span>{t(hipBy === "rafters" ? "calc.rafterOther" : "calc.eaveOther")}</span><div class="unit"><input type="text" use:numeric={{ value: raf2, min: 0.01, step: 0.05, live: true, onchange: (v) => (raf2 = v), onclear: () => (raf2 = null) }} /><em>m</em></div></label>
     </div>
   {:else if tool === "buildup"}
     <div class="grid">

@@ -16,10 +16,39 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
   switch (w.kind) {
     case "tower_base_below_roof":
     case "tower_eave_below_roof":
+    case "unusual_tower_height":
       // The core's warnings for a tower roof sunk into the roof (UX-002) or its eave under it (r3 MATH-005), by the tower's name.
       return t(`res.warn.${w.kind}`, { name: (w.towers ?? []).map((i) => result?.towers?.[i]?.label || t("tower.n", { n: i + 1 })).join(", "), v: num(w.value) });
+    case "tower_roof_blocked": {
+      // Into another tower's shaft, by both names, or into a building beside it (INP-007).
+      const name = (i: number | undefined) => result?.towers?.[i ?? 0]?.label || t("tower.n", { n: (i ?? 0) + 1 });
+      const [a, b] = w.towers ?? [];
+      return b === undefined
+        ? t("res.warn.tower_roof_blocked", { name: name(a), v: num(w.value) })
+        : t("res.warn.tower_roof_blocked_tower", { name: name(a), other: name(b), v: num(w.value) });
+    }
+    case "object_partly_off_roof": {
+      const o = w.objects?.[0];
+      const what = t(o?.kind === "window" ? "opening.window" : o?.kind === "chimney" ? "opening.chimney" : "opening.hole");
+      return t("res.warn.object_partly_off_roof", { what, n: (o?.index ?? 0) + 1, v: num(w.value) });
+    }
+    case "window_past_face":
+      return t("res.warn.window_past_face", { n: (w.item ?? 0) + 1, v: num(w.value) });
+    case "unusual_face_size":
+      // Its area, or with `distance` how far it lies from every building.
+      return t(w.code === "distance" ? "res.warn.unusual_face_far" : "res.warn.unusual_face_size", { n: (w.face ?? 0) + 1, v: num(w.value) });
+    case "unusual_face_pitch":
+      return t("res.warn.unusual_face_pitch", { n: (w.face ?? 0) + 1, v: num(w.value) });
+    case "line_not_level":
+    case "line_below_ground":
+    case "line_typed_length":
+      return t(`res.warn.${w.kind}`, { n: (w.line ?? 0) + 1, v: num(w.value) });
+    case "doubled_line":
+      // A line drawn by hand is named (INP-007); else the lines of joined roofs.
+      return w.line != null ? t("res.warn.doubled_line_manual", { n: w.line + 1, v: num(w.value) }) : t("res.warn.doubled_line", { v: num(w.value) });
     case "merged_materials": {
       const [a, b] = w.edges ?? [0, 0];
+      if (w.code === "flat_roof") return t("res.warn.merged_materials_flat", { a: a + 1, b: b + 1 });
       return t("res.warn.merged_materials", { a: a + 1, b: b + 1 });
     }
     case "plane_over_wall": {
@@ -127,7 +156,7 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
  * with it, not a sign that the roof is wrong (core
  * `WarningKind::is_notice`).
  */
-const NOTICES = new Set<RoofWarning["kind"]>(["plane_over_wall", "merged_planes", "far_from_origin", "manual_face_over_roof", "overhang_left_out", "walls_near_line"]);
+const NOTICES = new Set<RoofWarning["kind"]>(["plane_over_wall", "merged_planes", "far_from_origin", "manual_face_over_roof", "overhang_left_out", "walls_near_line", "unusual_face_size", "unusual_face_pitch", "line_not_level", "line_below_ground", "line_typed_length", "unusual_tower_height"]);
 
 /**
  * Whether the calculation holds a warning that is not a notice: the Results tab is marked (UX-1401). Also the

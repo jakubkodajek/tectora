@@ -531,3 +531,29 @@ describe("the Delete building question names what goes with the building (toolba
     expect(deletePartQuestion("Garáž", { ...none, roof_openings: [0] })).toBe("Smazat budovu „Garáž“ i s její střechou a s tím, co na ní leží (Střešní otvory: 1)?");
   });
 });
+
+describe("what no flat roof or tower has is refused in the user's words (INP-007)", () => {
+  const refusal = (detail: string) => describeError({ code: "not_buildable", detail });
+  it("names the tower or says that a flat roof has no dormers, in every language", () => {
+    for (const loc of ["cs", "sk", "en", "de"] as const) {
+      setLocale(loc);
+      const wide = refusal("tower_tier_size: tower 1: a tier reaches at most 20 m out from the shaft; check m against cm or mm");
+      expect(wide.message, loc).toBe(`${t("tower.n", { n: 2 })}: ${t("prob.tower_tier_reach")}.`);
+      expect(refusal("tower_tier_on_point: tower 0: a tier that ends in a point (top_width 0) is the last one").message, loc).toContain(t("prob.tower_tier_on_point"));
+      expect(refusal("flat_roof_dormer: dormer 0: a flat roof has no dormers").message, loc).toBe(t("refuse.flatDormer"));
+      expect(refusal("another reason").message, loc).toBe(t("err.not_buildable"));
+    }
+    setLocale("cs");
+  });
+  it("names what a lower building would put under the ground", () => {
+    for (const loc of ["cs", "sk", "en", "de"] as const) {
+      setLocale(loc);
+      const at = (what: string) => refusalReason(`below_ground: the building's height would put ${what} index 1 at -1.5 m, below the ground; move or delete it first`);
+      expect(at("dormer"), loc).toContain(t("dormer.n", { n: 2 }));
+      expect(at("line"), loc).toContain(t("ck.obj.manualLine", { n: 2 }));
+      expect(at("chimney"), loc).toContain(`${t("opening.chimney")} 2`);
+      expect(at("chimney"), loc).toMatch(/[-−]1[.,]5/);
+    }
+    setLocale("cs");
+  });
+});
