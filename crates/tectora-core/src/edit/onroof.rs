@@ -530,7 +530,7 @@ pub fn object_off_roof(before: Option<&Project>, after: &Project) -> Option<OffR
 
 /// Where the buildings of `p` whose roof failed in `bare` could have roof:
 /// within their walls and up to their largest overhang (and
-/// [`MIN_WIDTH`]) on either side of each wall. Empty when every roof was
+/// [`MIN_WIDTH`]) around each wall, its ends included. Empty when every roof was
 /// calculated.
 fn failing_reach(p: &Project, bare: &[crate::roof::RoofGeometry]) -> MultiPolygon<f64> {
     use crate::geom::Point2;
@@ -552,7 +552,14 @@ fn failing_reach(p: &Project, bare: &[crate::roof::RoofGeometry]) -> MultiPolygo
             if len <= 0.0 || !len.is_finite() {
                 continue;
             }
-            let (nx, ny) = (-(e.y - s.y) / len * reach, (e.x - s.x) / len * reach);
+            // Along the wall and past both its ends, so the overhang at an
+            // outside corner is in the reach too.
+            let (dx, dy) = ((e.x - s.x) / len * reach, (e.y - s.y) / len * reach);
+            let (nx, ny) = (-dy, dx);
+            let (s, e) = (
+                Point2::new(s.x - dx, s.y - dy),
+                Point2::new(e.x + dx, e.y + dy),
+            );
             let band = [
                 Point2::new(s.x - nx, s.y - ny),
                 Point2::new(e.x - nx, e.y - ny),

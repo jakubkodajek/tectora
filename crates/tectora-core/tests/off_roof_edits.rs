@@ -176,3 +176,19 @@ fn a_stored_dormer_off_the_roof_stays_editable() {
     r.dormers[0] = dormer(11.5, 1.5, 3.0);
     assert!(refusal(&base, &r).is_some());
 }
+
+/// The overhang at a failing building's outside corner is its reach too.
+#[test]
+fn an_object_in_a_failing_buildings_corner_overhang_is_not_judged() {
+    let base = house_and_failing_building();
+    for (x, y) in [(46.1, -0.4), (39.6, -0.45), (45.9, -0.4)] {
+        let mut p = base.clone();
+        p.windows.push(RoofWindow {
+            x,
+            y,
+            width: 0.3,
+            height: 0.3,
+        });
+        assert_eq!(refusal(&base, &p), None, "at ({x}, {y})");
+    }
+}
