@@ -26,9 +26,9 @@ step of Anthropic's `code-review` plugin and the refutation panel of
     severity right (board.md table)?
   - **RULES**: does it really break the `docs/spec/` rule it names (read the
     rule)? A finding that names no rule, or whose behaviour is listed in
-    `docs/spec/deviations.md`, is not confirmed; "make the core port more
-    exact" contradicts `CORE-001`. A `Rule: gap` item is not yours to
-    confirm: pass it on as a question for the spec.
+    `docs/spec/deviations.md`, is not confirmed; nor is a difference from
+    DACAD's result that is listed with its reason (`MODEL-016`). A `Rule: gap`
+    item is not yours to confirm: pass it on as a question for the spec.
 
 ## Standard
 

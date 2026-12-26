@@ -44,7 +44,7 @@ board, not their transcripts. The design follows Anthropic's own review tooling
 | --- | --- | --- |
 | `tectora-ux-reviewer` | whole-app user journeys, wording, flow | `ux.md` |
 | `tectora-ui-reviewer` | every button and control, states, keyboard, i18n, contrast, layout, E2E | `ui.md` |
-| `tectora-math-reviewer` | roof math, DACAD parity, quantities, breakdown, numerics | `math.md` |
+| `tectora-math-reviewer` | roof math, comparison with DACAD, quantities, breakdown, numerics | `math.md` |
 | `tectora-arch-reviewer` | module boundaries, MCP parity, schema, security | `arch.md` |
 | `tectora-test-reviewer` | behaviour no test would catch, weak tests | `test.md` |
 | `tectora-error-hunter` | swallowed errors, panics, silent UI failures | `errors.md` |
@@ -72,7 +72,7 @@ Scale to the ask and say which tier you chose:
 | one area ("check the calculations") | that reviewer | step 4 |
 | "whole app", "deep", before a release | all six area reviewers | step 4 |
 
-A diff that touches `dcore/`, `modell/`, `coresol/`, `calc/`, quantities or
+A diff that touches `crates/tectora-roof`, `own/`, `calc/`, quantities or
 the file format always gets `tectora-math-reviewer` or
 `tectora-arch-reviewer`, however small it is.
 
@@ -209,4 +209,4 @@ each starting with a failing test.
 - Agents are read-only on the source tree. Run `git status` after the run; if
   one edited a source file, revert it and say so.
 - A finding that contradicts a project rule in `AGENTS.md` (for example
-  "change the core to be geometrically exact") is rejected with the rule.
+  "make the roof match DACAD" without a spec rule) is rejected with the rule.

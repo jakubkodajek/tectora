@@ -48,7 +48,7 @@ Read the change for what it does, not for what its description says.
    stand-in in `examples/ui_bridge.rs`, `app/src/lib/api.ts`, the four
    languages, `docs/ui-mcp-parity.json`.
 3. **The priority list of `REVIEW.md`**, in its order: roof results without
-   DACAD evidence, untrusted input, data safety, MCP parity, product rules,
+   a rule or evidence, untrusted input, data safety, MCP parity, product rules,
    tests, DACAD material.
 4. **Tests.** Would a test fail if this change were reverted or broken?
    Was a test deleted, ignored or loosened?

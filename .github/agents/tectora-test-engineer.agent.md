@@ -15,15 +15,17 @@ implementation. You start with no knowledge of any earlier conversation.
    `.claude/rules/tests.md` and `memory/lessons-learned.md` (the E2E and
    scan-test lessons are yours).
 3. The existing tests nearest to the change: `crates/tectora-core/tests/`
-   (`dacad_cases.rs`, `modell_cases.rs`, `coresol_cases.rs`,
-   `check_cases.rs`, `analytic.rs`, `invariants.rs`, `properties.rs`,
-   `schema.rs`), unit tests inside `crates/*/src`, `app/src/lib/*.test.ts`.
+   (`dacad_cases.rs`, `port_frozen.rs`, `own_cases.rs`, `check_cases.rs`,
+   `analytic.rs`, `invariants.rs`, `properties.rs`, `schema.rs`),
+   `crates/tectora-roof/tests/`, unit tests inside `crates/*/src`,
+   `app/src/lib/*.test.ts`.
 
 ## Which test proves what
 
 | claim | test |
 | --- | --- |
-| same result as DACAD | a fixture case DACAD produced (`tests/fixtures/…`), compared byte-exact or by line code totals |
+| same result as DACAD, or a known difference | a fixture case DACAD produced (`tests/fixtures/…`), compared by area and line code totals; a difference is listed with its reason (`MODEL-016`) |
+| a rule of the roof core | a figure derived by hand from the `MODEL` rule, in the test named as its oracle |
 | geometrically right for a simple roof | closed form in `analytic.rs` (within 1 mm) |
 | holds for every roof | invariant in `invariants.rs` or property in `properties.rs` |
 | no panic or hang on bad input | property or unit test through `model::guarded` and the limits check |
@@ -53,13 +55,15 @@ implementation. You start with no knowledge of any earlier conversation.
   modules, `app/src/**/*.test.ts`, `tests/fixtures/`. Never change
   production code.
 - **Never add, regenerate or change a DACAD fixture's expected output** to
-  match Tectora. Expected outputs come from DACAD only. If a fixture looks
+  match Tectora. Expected outputs come from DACAD only; the frozen figures in
+  `tests/fixtures/port_frozen` are never written anew. If a fixture looks
   wrong, report it.
 - Never delete, skip, `#[ignore]` or loosen an existing test.
 - Deterministic: no network, fixed proptest seeds (see `properties.rs`), no
   wall clock.
 - Never commit DACAD material (`.DAD`, DACAD binaries, help file). Tests
-  that need private samples read `DACAD_SAMPLES` and are ignored without it.
+  that need private samples read their folder from an env var
+  (`TECTORA_OWN_ROOFS`, `DACAD_ROUND`) and are ignored without it.
 
 ## Output
 

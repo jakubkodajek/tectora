@@ -1,10 +1,11 @@
 ---
 name: tectora-dacad-parity
 description: >-
-  Adds or fixes a roof feature so Tectora gives exactly DACAD's result: find
-  DACAD's behaviour from its outputs, help and reverse engineering, capture it
-  as fixtures, port it into tectora-core, prove it byte-exact, then expose it
-  in the editor and the MCP. Use when the user says "add <DACAD feature>",
+  Adds or fixes a roof feature that DACAD has or gives otherwise: find DACAD's
+  behaviour from its outputs, help and reverse engineering as evidence, write
+  or cite the docs/spec rule, build it in Tectora's own roof core, compare it
+  with DACAD's captured results, then expose it in the editor and the MCP.
+  Use when the user says "add <DACAD feature>",
   "port Trapezzerlegung / Bahnenteilung / Sparren ...", "the roof differs from
   DACAD", "match DACAD", "is this what DACAD does", or picks an open item from
   memory/features.json.
@@ -12,26 +13,28 @@ description: >-
 
 # tectora-dacad-parity
 
-DACAD is the ground truth for the core port (`docs/spec/roof.md`, `CORE`);
-what Tectora does above the port is in the `GEO` and `DEP` rules there. A feature is done when Tectora gives DACAD's numbers
-for DACAD's inputs, the user can do it in the editor, an AI can do it over MCP,
-and none of it says "DACAD" on screen.
+`docs/spec/` says what is correct (`MODEL` for the roof core, `GEO` and `DEP`
+for every result); DACAD is evidence, not authority. A feature is done when
+its rule is written and Tectora follows it, every difference from DACAD's
+captured results is listed with its reason (`MODEL-016`), the user can do it in
+the editor, an AI can do it over MCP, and none of it says "DACAD" on screen.
 
 ## The rules
 
-- **From DACAD, not from geometry or old code.** Rules come from DACAD's own
-  outputs (`.DAD` results, captured core files `RD2/SO2/SOL/INT/W3D`), its help
-  file and reverse engineering of `DACAD DE.exe`. Never from the old Python
-  Tectora and never from "what would be correct". If DACAD is geometrically odd,
-  copy it and add a localized warning in the UI instead.
+- **From evidence, not from a guess or old code.** What DACAD does comes from
+  its own outputs (`.DAD` results, captured files), its help file and reverse
+  engineering of `DACAD DE.exe`; what is right comes from the spec rule and its
+  source (`docs/spec/README.md`, Source). Never from the old Python Tectora and
+  never from what merely looks right. Where DACAD is wrong, Tectora follows the
+  rule and the difference is listed; where a result is right but odd, add a
+  localized warning in the UI.
 - **Clean repository.** Never commit `.DAD` files, `DACAD*.exe`, DLLs, licence
   data, the help file or decompiled code. Fixtures in `tests/fixtures/` are
   DACAD's outputs for our own synthetic inputs, named by case (`C67_…`).
-  Paths to private material come from env vars (`DACAD_SAMPLES`, …).
-- **Write down what you learned.** A rule found by RE gets a comment at the
-  code that implements it, naming the DACAD function or message it mirrors
-  (for example `// DACAD FUN_00d9cd80: height sweep`). The next person must not
-  have to rediscover it.
+  Paths to private material come from env vars (`TECTORA_OWN_ROOFS`, `DACAD_ROUND`, …).
+- **Write down what you learned.** Behaviour found by RE is named in the
+  source of the rule it backs, or in `docs/spec/deviations.md` when Tectora
+  does otherwise. The next person must not have to rediscover it.
 
 ## Step 1: what DACAD does
 
@@ -41,22 +44,28 @@ and none of it says "DACAD" on screen.
    codes (T, F, G, K, O, P, S, W…), which areas, which errors.
 3. Make the smallest inputs that isolate each rule: one case per rule, plus the
    edge cases (zero length, 90° pitch, touching parts, negative overhang).
-4. Get DACAD's answer for each case (run DACAD, or the byte-exact emulator of
-   its core if one is set up in the session). Mark every rule as **measured**
-   (from a DACAD run) or **guess**. Guesses do not ship as parity.
+4. Get DACAD's answer for each case (run DACAD, or the emulator of its
+   core if one is set up in the session). Mark every rule as **measured**
+   (from a DACAD run) or **guess**. Guesses do not ship as DACAD's
+   behaviour.
 
-## Step 2: fixtures first
+## Step 2: the rule, then fixtures
+
+Cite the `docs/spec/` rule the feature follows, or write it with its source
+and oracle; a rule that changes a roof result is Jakub's decision. Derive the
+expected figures of the test cases by hand from the rule.
 
 Put DACAD's outputs for the new cases in `tests/fixtures/<area>/` and write the
-failing test in `crates/tectora-core/tests/` that compares Tectora with them:
-byte-exact for core files, within DACAD's own rounding (2 decimals) for
-quantities. Watch it fail for the right reason.
+failing test in `crates/tectora-core/tests/` that compares Tectora with them,
+areas and line totals within DACAD's own rounding (2 decimals). Where the rule
+decides otherwise than DACAD, list the difference with its reason. Watch
+it fail for the right reason.
 
-## Step 3: port into the core
+## Step 3: build it in the core
 
-- All logic in `crates/tectora-core`. The core port in `dcore/` mirrors DACAD's
-  C core: same tolerances (POLYG 0.02, VALUE 0.01, ANGLE 0.5°, POINT 0.02,
-  INTSCT 0.05), same float32 rounding, same sweep order. Do not "improve" them.
+- Roof geometry in the kernel `crates/tectora-roof`, with the tolerances of its
+  `predicates.rs` (`MODEL-013`); the way from a job to it and back in
+  `crates/tectora-core/src/own/`; everything else in `crates/tectora-core`.
 - New model fields: add them to `model/mod.rs` with serde defaults and follow
   the format-version bump list in `.claude/rules/core.md` (version, migration,
   schema hash, schema, edit parity cases, `check_limits`).
@@ -65,13 +74,15 @@ quantities. Watch it fail for the right reason.
 ## Step 4: prove it
 
 ```bash
+cargo test -p tectora-roof                      # the kernel
 cargo test -p tectora-core                      # fixtures, analytic, invariants
 cargo test --workspace
 PROPTEST_CASES=5000 cargo test --release -p tectora-core --test properties
 ```
 
 Every old fixture must still pass. If an old case changes, stop: either the new
-rule is wrong or the old fixture was. Find out which with a DACAD run.
+rule is wrong or the old figure was. Find out which by hand derivation
+(`MODEL-016`) or with a DACAD run.
 
 ## Step 5: expose it
 
@@ -88,10 +99,10 @@ rule is wrong or the old fixture was. Find out which with a DACAD run.
 - Note the item in `memory/features.json` (set `passes` once `make check`
   passed and every acceptance line holds) and the feature list in both
   READMEs if users see it.
-- PR description: the cases, measured vs guess, fixtures added, and any DACAD
-  oddity you copied on purpose.
+- PR description: the cases, measured vs guess, fixtures added, and every
+  difference from DACAD with its reason.
 
 ## Output
 
-Fixtures, tests, the core change, the UI control, the MCP tool, features.json
+The spec rule, fixtures, tests, the core change, the UI control, the MCP tool, features.json
 updated, and a summary: cases measured, cases passing, anything still a guess.

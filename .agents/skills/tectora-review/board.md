@@ -121,9 +121,10 @@ false positive costs the person more than a missed nit.
 
 - Style or formatting a linter catches (`cargo clippy`, `cargo fmt`,
   `npm run check`): run the linter and report its failure once instead.
-- Anything listed in `docs/spec/deviations.md`. A roof of the core port
-  that is odd but matches its DACAD fixture is one of them; a missing or
-  false warning for it can be a finding (`GEO-010`).
+- Anything listed in `docs/spec/deviations.md`. Nor is a
+  difference from DACAD's result that is listed with its reason
+  (`MODEL-016`); a missing or false warning for an odd roof can be a finding
+  (`GEO-010`).
 - A behaviour that breaks no `docs/spec/` rule: that is a spec gap.
 - Subjective preferences without a user or maintainer who is hurt.
 - Anything the code explicitly and knowingly allows (a comment naming the
@@ -133,7 +134,7 @@ false positive costs the person more than a missed nit.
 
 | | means |
 | --- | --- |
-| S1 | roof result breaks a `CORE`, `GEO` or `DEP` rule of `docs/spec/`, data loss, crash or hang, a job cannot open, a security hole an untrusted file or MCP input can reach |
+| S1 | roof result breaks a `MODEL`, `CORE`, `GEO` or `DEP` rule of `docs/spec/`, data loss, crash or hang, a job cannot open, a security hole an untrusted file or MCP input can reach |
 | S2 | a feature broken with no workaround, MCP cannot do what the UI does, a user can easily do the wrong thing without noticing |
 | S3 | broken with a workaround, wrong or missing translation, layout broken at a supported size, confusing flow |
 | S4 | cosmetic, naming, small inconsistency |

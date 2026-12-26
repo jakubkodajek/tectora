@@ -38,13 +38,12 @@ is not affiliated with DACAD or COIN GmbH.
   A change in behaviour starts with its rule; a behaviour no rule covers is a
   spec gap to decide, not a bug, because guesses about "right" roofs have
   repeatedly broken results the users had relied on.
-- **The DACAD core port stays byte-exact.** `dcore/`, `modell/` and
-  `coresol/` give DACAD's result, quirks included; line codes hinge on its
-  evaluation order. Tectora's own core (`crates/tectora-roof`, ADR-0013) is
-  built from `MODEL` rules in `docs/spec/`, with the port as its second
-  opinion until it is switched on. Above the port DACAD is evidence, not
-  authority: a decided departure (`DEP` rules) corrects a result in a layer
-  above, with a notice. Never derive roof logic from the old Python Tectora.
+- **One roof core, built from the spec.** `crates/tectora-roof`, with its
+  adapter `crates/tectora-core/src/own`, follows the `MODEL` rules of
+  `docs/spec/` (ADR-0013); the port of DACAD's core is gone (ADR-0015).
+  DACAD is evidence, not authority: a difference from its results is listed
+  with its reason (`MODEL-016`) or is a defect. A change of the roof starts
+  with its rule. Never derive roof logic from the old Python Tectora.
 - **No DACAD in the product**, because Tectora is its own product: the UI
   never shows DACAD, COIN or an original German DACAD string, and there is no
   `.DAD` import or export (the reader lives only in `examples/support/`). The
