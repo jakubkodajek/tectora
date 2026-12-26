@@ -2,6 +2,8 @@
   import { roundTo } from "./format";
   import { serializePlan } from "./bugreport";
   import { onDestroy, untrack } from "svelte";
+  import { api } from "./api";
+  import { following } from "./latest";
   import type { CalcResult, LineRef, PlanLabel, PlanMark, Point2, Project, Selection, Tower } from "./types";
   import { materialToken, tiledColour } from "./materials";
   import { isGable } from "./types";
@@ -253,7 +255,7 @@
         return;
       }
       const old = { scale, center };
-      const next = resizedView(old, from, to, contentBox(), topMoved);
+      const next = resizedView(old, from, to, contentBox(), topMoved, !!drag || !!objDrag);
       if (next === "fit") fit();
       else center = next.center;
       if (from.width === to.width) lastResize = { from, view: old, made: { scale, center } };
@@ -451,6 +453,32 @@
     const fine = snapPoint(px, py, false);
     return { x: bx.v !== null ? +bx.v.toFixed(3) : fine.x, y: by.v !== null ? +by.v.toFixed(3) : fine.y };
   }
+
+  /** The corners of the footprint being drawn and the pointer's; without the pointer where a press would close it or adds no wall. */
+  const draftPoints = $derived.by(() => {
+    if (!drawing?.length) return null;
+    const c = cursorWorld;
+    const [first, last] = [drawing[0], drawing[drawing.length - 1]];
+    if (!c || (c.x === last.x && c.y === last.y) || (drawing.length >= 3 && Math.hypot(sx(first.x) - sx(c.x), sy(first.y) - sy(c.y)) < 10)) return drawing;
+    return [...drawing, c];
+  });
+  /** The walls of `draftPoints` that cross or run back over another, from the core, said while drawing and not after closing (UI-07). */
+  let draftFaults = $state<{ n: number; walls: { wall: number; code: string }[] } | null>(null);
+  const askDraft = following(
+    async (pts: Point2[]) => ({ n: pts.length, walls: await api.checkDraft(pts) }),
+    (a) => (draftFaults = a),
+  );
+  $effect(() => {
+    const pts = draftPoints && draftPoints.length >= 3 ? $state.snapshot(draftPoints) : null;
+    untrack(() => {
+      if (pts) askDraft.ask(pts as Point2[]);
+      else {
+        askDraft.stop();
+        draftFaults = null;
+      }
+    });
+  });
+  onDestroy(() => askDraft.stop());
 
   // Drawing or placing finished: drop its guides.
   $effect(() => {
@@ -1485,6 +1513,23 @@
             <text class="dim draft-dim close" x={(sx(first.x) + sx(end.x)) / 2} y={(sy(first.y) + sy(end.y)) / 2} dy="14">{lenText(c)}</text>
           {/if}
         {/if}
+        {#if draftPoints && draftFaults && draftFaults.n === draftPoints.length && draftFaults.walls.length}
+          {@const pts = draftPoints}
+          <!-- The closing wall is only a proposal until the footprint is closed: red, without the words. -->
+          {@const said = draftFaults.walls.find((w) => w.wall < pts.length - 1)}
+          <g class="refused-place" data-testid="draft-refused">
+            {#each draftFaults.walls as w (w.wall)}
+              {@const a = pts[w.wall]}
+              {@const b = pts[(w.wall + 1) % pts.length]}
+              <line class:closing={w.wall === pts.length - 1} x1={sx(a.x)} y1={sy(a.y)} x2={sx(b.x)} y2={sy(b.y)} />
+            {/each}
+            {#if said}
+              {@const e = pts[said.wall + 1]}
+              {@const right = sx(e.x) < width / 2}
+              <text role="status" x={sx(e.x) + (right ? 14 : -14)} y={Math.max(16, sy(e.y) - 14)} text-anchor={right ? "start" : "end"}>{t(`prob.${said.code}`).split(";")[0]}</text>
+            {/if}
+          </g>
+        {/if}
         <!-- Every wall drawn so far keeps its length, as the closed footprint does (UX-014). -->
         {#each draftWalls(drawing) as w}
           {@const ax = sx(w.a.x)}
@@ -1926,6 +1971,14 @@
   }
   .refused-place {
     pointer-events: none;
+  }
+  .refused-place line {
+    stroke: var(--danger);
+    stroke-width: 3;
+  }
+  .refused-place line.closing {
+    stroke-width: 1.5;
+    stroke-dasharray: 6 5;
   }
   .refused-place text {
     font-size: 12px;

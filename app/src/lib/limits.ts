@@ -23,6 +23,9 @@ export const PRESET_PITCH: Bounds = { min: 2, max: 89 };
 /** Building height, eave height, pitch-break and half-hip heights of a wall, m. */
 export const WALL_HEIGHT: Bounds = { min: 0, max: 1000 };
 
+/** Largest side of a chimney, roof window, roof opening or dormer, m [no source: far beyond any real one, so a typo is said with a range a person can use]. */
+export const OBJECT_SIZE_MAX = 100;
+
 /** Copies one transform adds, as the core takes them (`edit::transform::MAX_COPIES`). */
 export const COPIES: Bounds = { min: 0, max: 50 };
 /** A mirror adds at most one copy (a second mirror image is the part itself). */

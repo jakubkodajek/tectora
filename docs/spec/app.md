@@ -399,3 +399,23 @@ No API, path or shortcut that works on only one of macOS and Windows;
 - Status: process
 - Kind: decision
 - Source: `AGENTS.md`
+
+### PROD-006 What the editor shows is what it stores
+
+- Undo and redo change the roof also with the focus on a checkbox, a radio
+  button or a list; a number field without typed text always shows the
+  stored value, never text the browser's own undo brought back.
+- A dialog whose required number is empty cannot be confirmed, and leaving
+  the field does not bring the earlier value back. Values that contradict
+  each other are refused with the contradiction named.
+- The plan does not move under the pointer while something is dragged: the
+  place judged and stored is the one under the pointer at the release.
+- An outline that crosses itself or runs back over a wall is red while it is
+  drawn. A field is marked refused only until it shows a value accepted
+  since, and its tooltip says why it was refused.
+
+- Status: enforced
+- Kind: decision
+- Source: nonsense hunt 2026-12-26 (UI-01 to UI-10)
+- Oracle: `app/e2e/editor-honest.e2e.ts`
+- Oracle: `app/src/lib/numeric.field.test.ts`

@@ -279,6 +279,12 @@ export const api = {
   /** Why the core refuses a new hand-drawn face (`face_corners`, `pitch_range`, `face_crosses`: corners out of order), or null (HUNT-1801). */
   checkFace: (face: ManualFace) =>
     invoke<{ refused: "face_corners" | "pitch_range" | "face_crosses" | null }>("item_geometry", { request: { op: "check_face", face } }).then((r) => r.refused),
+  /** A hand-drawn line's ends as they are stored: on the calculated roof over them, at 0 beside every roof (GEO-012; the MCP tool set_manual does the same). */
+  lineEnds: (project: Project, points: Point2[]) =>
+    invoke<{ ends: [number, number, number][] }>("item_geometry", { request: { op: "line_ends", project, points } }).then((r) => r.ends),
+  /** The walls of a footprint being drawn that cross an earlier one or run back over it, by their first corner; the last is the wall closing now would add. */
+  checkDraft: (points: Point2[]) =>
+    invoke<{ walls: { wall: number; code: "walls_cross" | "walls_overlap" }[] }>("item_geometry", { request: { op: "check_draft", points } }).then((r) => r.walls),
   /** Part `part` moved, rotated, mirrored or copied with what lies on it (the MCP tool transform_part); the project afterwards and the moved or new parts; `objects_by_plan` when the job is too complex to calculate and the objects went by the plan (a mirror is refused `too_complex` then). */
   transformPart: (project: Project, part: number, map: PlanMapSpec, copies: number) =>
     invoke<{ project: Project; parts: number[]; objects_by_plan?: boolean }>("transform_part", { project, part, map, copies }),

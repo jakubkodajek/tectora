@@ -58,6 +58,7 @@
   import { insideOutline, towersOnPart, transformPart, translation, type ObjectsWith, type TransformMode, type TransformOp } from "./transform";
   import { adoptLists } from "./adopt";
   import { following, latest, sequence } from "./latest";
+  import { dialogFieldEmpty } from "./numeric.svelte";
   import { api, onCheckChanged, onProjectsChanged, type PartRemoval, type RestoredObjects } from "./api";
   import { handOverDeleted } from "./deleted";
   import { changedEdges, changedItems, describeChanges, describeFigure, ghostOf } from "./changes";
@@ -530,6 +531,8 @@
   const revertSteps = $derived(pendingList.filter((a) => !a.created).length);
   /** The core gave no roof for a part: its figures
       are zero, so no export and no offer or order from it (ERR-003). */
+  /** The warning strip above the plan as it was when a drag was pressed. */
+  let heldWarnings = $state.raw<{ error: typeof roofError; problems: NonNullable<CalcResult["problems"]> } | null>(null);
   const roofError = $derived(result?.parts.find((p) => p.geometry.error)?.geometry.error ?? null);
   // No result at all: the calculation failed as a whole (too many breaks,
   // a value out of range, an internal error) or has not come back yet (DR-002).
@@ -2264,7 +2267,10 @@
   function transformWhy(e: unknown): { text: string; detail: string | null } | null {
     const off = (e as { offRoof?: OffRoof } | null)?.offRoof;
     if (off) return { text: offRoofText(off), detail: null };
-    return transformRefusal(e);
+    const why = transformRefusal(e);
+    // The building would leave the range of coordinates the core takes: the move is refused, no roof failed (UI-10).
+    if (!why && toAppError(e).code === "out_of_range") return { text: t("xf.tooFar"), detail: null };
+    return why;
   }
 
   /** A refused move, turn or copy as a toast titled as one (the drag and Duplicate have no dialog); false for another failure. */
@@ -2275,7 +2281,7 @@
       return true;
     }
     if (notifyRefusal(e, "transform")) return true;
-    const why = transformRefusal(e);
+    const why = transformWhy(e);
     if (!why) return false;
     const err = toAppError(e);
     notify({ kind: "error", code: err.code, title: t("refuse.title.transform"), message: why.text, detail: err.detail });
@@ -2654,7 +2660,7 @@
         }
         notifyOffRoof(off);
         recalc();
-        return offRoofShort(off);
+        return offRoofText(off);
       }
       if (inDialog) {
         const d = describeRefusal(e, "place");
@@ -2727,7 +2733,11 @@
       const sel = selection;
       const part = project.parts[sel.part];
       const es = part?.edges;
-      if (!es?.[sel.edge] || (!isMarker(es[sel.edge]) && es.filter((e) => !isMarker(e)).length <= 3)) return;
+      if (!es?.[sel.edge] || (!isMarker(es[sel.edge]) && es.filter((e) => !isMarker(e)).length <= 3)) {
+        // Said, not silent: three corners must stay (UI-10).
+        if (es?.[sel.edge]) info(t("edge.deleteVertexLast"));
+        return;
+      }
       const msg = isMarker(es[sel.edge]) ? t("edge.confirmDeleteMarker") : t("edge.confirmDeleteVertex", { n: sel.edge + 1, name: partLabel(part.name, sel.part) });
       // The building asked about is held (jobedits.ts): an AI save or the
       // user's own edit landing while the question is open moves it or, when
@@ -3191,12 +3201,26 @@
       return;
     }
     const a = manualDraft[0];
-    if (Math.hypot(p[0] - a[0], p[1] - a[1], p[2] - a[2]) < 1e-6) return;
-    project.manual_lines ??= [];
-    // DACAD's default type is a dimension line.
-    project.manual_lines.push({ a, b: p, code: "M" });
+    if (Math.hypot(p[0] - a[0], p[1] - a[1]) < 1e-6) return;
     manualDraft = [];
     placing = false;
+    pendingEdits.track(addLineNow(a, p));
+  }
+  /** Stores the line from `a` to `b`; the core puts its ends on the roof under them, so it counts its true length (UI-02, GEO-012). */
+  async function addLineNow(a: ManualLine["a"], b: ManualLine["b"]) {
+    let ends: ManualLine["a"][];
+    try {
+      ends = await api.lineEnds($state.snapshot(project) as Project, [a, b].map(([x, y]) => ({ x, y })));
+    } catch (e) {
+      notifyError(e, "calc");
+      return;
+    }
+    await drag.settled();
+    // Revert or the put-back went out meanwhile and would throw the line away (as finishDraw, ERR-1101).
+    if (!project || reviewing.active) return;
+    project.manual_lines ??= [];
+    // DACAD's default type is a dimension line.
+    project.manual_lines.push({ a: ends[0], b: ends[1], code: "M" });
     selectManual({ kind: "line", index: project.manual_lines.length - 1 });
     commit();
   }
@@ -3515,7 +3539,7 @@
     // the dialog's own buttons (r22 UI-2102, r23 UI-2201): no toast there.
     let why: string | null = null;
     const inDialog = (off: OffRoof) => {
-      why = objDlg ? offRoofText(off) : offRoofShort(off);
+      why = offRoofText(off);
       return objDlg;
     };
     return onRoofEdit(
@@ -3568,7 +3592,7 @@
         // In the object dialog the field says why, no toast over its OK (r23 UI-2201).
         if (objDlg) return offRoofText(off);
         notifyOffRoof(off);
-        return offRoofShort(off);
+        return offRoofText(off);
       }
       const big = (e as { tooLarge?: { index: number; area: number; face_area: number } } | null)?.tooLarge;
       if (!big) {
@@ -3718,6 +3742,10 @@
         recalc();
       },
       changed: (state) => {
+        // A warning strip that came or went above the plan would move the plan
+        // under the pointer, and the drop with it: it waits for the release (UI-03).
+        if (state === "armed") heldWarnings = { error: roofError, problems: result?.problems ?? [] };
+        if (state === "idle") heldWarnings = null;
         if (state === "armed") dragStart = { result, from: null };
         dragState = state;
         if (state === "idle") forgetPlace();
@@ -4953,8 +4981,8 @@
             <button class="btn sm accept" aria-disabled={reviewBusy} aria-busy={reviewBusy} title={t("review.accept")} onclick={() => !reviewBusy && pressBanner(accept)}><Icon name="check" size={14} />{t("review.accept")}</button>
           </div>
         {/if}
-        {#if roofError}
-          {@const d = describeCalcError(roofError, project)}
+        {#if heldWarnings ? heldWarnings.error : roofError}
+          {@const d = describeCalcError((heldWarnings ? heldWarnings.error : roofError)!, project)}
           <div class="warn-bar" role="alert">
             <i class="dot"></i>
             <div class="warn-text">
@@ -4969,14 +4997,15 @@
             {#if at > 0}<button class="btn sm" onclick={undo}><Icon name="undo" size={14} />{t("editor.undo")}</button>{/if}
           </div>
         {/if}
-        {#if result?.problems?.length}
-          {@const first = result.problems[0]}
+        {#if (heldWarnings?.problems ?? result?.problems)?.length}
+          {@const problems = heldWarnings?.problems ?? result!.problems!}
+          {@const first = problems[0]}
           <div class="warn-bar" role="alert">
             <i class="dot"></i>
             <div class="warn-text">
-              <strong>{t("prob.title", { n: result.problems.length })}</strong>
+              <strong>{t("prob.title", { n: problems.length })}</strong>
               <!-- Clamped to two lines in small windows (CSS, UI-205); the whole text stays in the title. -->
-              <span title={describeProblem(first, project)}>{describeProblem(first, project)}{#if result.problems.length > 1} · {t("review.more", { n: result.problems.length - 1 })}{/if}</span>
+              <span title={describeProblem(first, project)}>{describeProblem(first, project)}{#if problems.length > 1} · {t("review.more", { n: problems.length - 1 })}{/if}</span>
             </div>
             <code>{first.code}</code>
             {#if first.item === "part" && first.edge !== undefined}
@@ -5197,7 +5226,7 @@
       {@const del = t(openSel?.kind === "chimney" ? "opening.deleteChimney" : openSel?.kind === "window" ? "opening.deleteWindow" : "opening.deleteHole")}
       <button class="btn ghost danger dlg-del" data-testid="object-dialog-delete" onclick={() => { objDlg = false; deleteOpening(); }}><Icon name="trash" size={15} />{del}</button>
       <button class="btn" onclick={() => closeObjDlg(false)}>{t("common.cancel")}</button>
-      <button class="btn primary" data-testid="object-dialog-ok" onpointerdown={() => (objDlgShownAtPress = objDlgRefused())} onclick={() => closeObjDlg(true)}>{t("common.ok")}</button>
+      <button class="btn primary" data-testid="object-dialog-ok" disabled={dialogFieldEmpty()} onpointerdown={() => (objDlgShownAtPress = objDlgRefused())} onclick={() => closeObjDlg(true)}>{t("common.ok")}</button>
     {/snippet}
   </Modal>
 {/if}
@@ -5213,7 +5242,7 @@
         <button class="btn ghost danger dlg-del" data-testid="dormer-dialog-delete" onclick={deleteDormerFromDialog}><Icon name="trash" size={15} />{t("dormer.delete")}</button>
       {/if}
       <button class="btn" onclick={() => (dormerDlg = null)}>{t("common.cancel")}</button>
-      <button class="btn primary" disabled={!!dormerBlocked} aria-disabled={acting.dormer} aria-busy={acting.dormer} title={dormerBlocked ?? undefined} onclick={() => !acting.dormer && applyDormerDialog()}>{t("common.ok")}</button>
+      <button class="btn primary" disabled={!!dormerBlocked || dialogFieldEmpty()} aria-disabled={acting.dormer} aria-busy={acting.dormer} title={dormerBlocked ?? undefined} onclick={() => !acting.dormer && applyDormerDialog()}>{t("common.ok")}</button>
     {/snippet}
   </Modal>
 {/if}
@@ -5228,7 +5257,7 @@
         <button class="btn ghost danger dlg-del" data-testid="tower-dialog-delete" onclick={deleteTowerFromDialog}><Icon name="trash" size={15} />{t("tower.delete")}</button>
       {/if}
       <button class="btn" onclick={() => closeTowerDialogSafe()}>{t("common.cancel")}</button>
-      <button class="btn primary" data-testid="tower-ok" disabled={!!why} aria-disabled={acting.tower} aria-busy={acting.tower} title={why ?? undefined} onclick={() => !acting.tower && applyTowerDialog()}>{t("common.ok")}</button>
+      <button class="btn primary" data-testid="tower-ok" disabled={!!why || dialogFieldEmpty()} aria-disabled={acting.tower} aria-busy={acting.tower} title={why ?? undefined} onclick={() => !acting.tower && applyTowerDialog()}>{t("common.ok")}</button>
     {/snippet}
   </Modal>
 {/if}
@@ -5238,7 +5267,7 @@
     <ArcForm mode={arcDlg.mode} reshape={!!arcDlg.run && arcDlg.mode === "bend"} bind:value={arcDlg.value} bind:segments={arcDlg.segments} max={arcDlg.max} bind:refused={arcDlg.refused} bind:detail={arcDlg.detail} bind:typing={arcDlg.typing} />
     {#snippet footer()}
       <button class="btn" onclick={() => (arcDlg = null)}>{t("common.cancel")}</button>
-      <button class="btn primary" data-testid="arc-ok" aria-disabled={acting.arc} aria-busy={acting.arc} onclick={() => !acting.arc && applyArcDialog()}>{t("common.ok")}</button>
+      <button class="btn primary" data-testid="arc-ok" disabled={dialogFieldEmpty()} aria-disabled={acting.arc} aria-busy={acting.arc} onclick={() => !acting.arc && applyArcDialog()}>{t("common.ok")}</button>
     {/snippet}
   </Modal>
 {/if}
@@ -5248,7 +5277,7 @@
     <RoofCalcForm {project} partIndex={calc.part} edge={calc.edge} bind:request={calc.request} />
     {#snippet footer()}
       <button class="btn" onclick={() => (calc = null)}>{t("common.cancel")}</button>
-      <button class="btn primary" disabled={!calc?.request} aria-disabled={acting.calc} aria-busy={acting.calc} onclick={() => !acting.calc && applyCalc()}>{t("common.ok")}</button>
+      <button class="btn primary" disabled={!calc?.request || dialogFieldEmpty()} aria-disabled={acting.calc} aria-busy={acting.calc} onclick={() => !acting.calc && applyCalc()}>{t("common.ok")}</button>
     {/snippet}
   </Modal>
 {/if}
@@ -5258,7 +5287,7 @@
     <RoundRoofForm span={round.span} bind:eave={round.eave} bind:overhang={round.overhang} bind:arc={round.arc} bind:request={round.request} />
     {#snippet footer()}
       <button class="btn" onclick={() => (round = null)}>{t("common.cancel")}</button>
-      <button class="btn primary" disabled={!round?.arc} aria-disabled={acting.round} aria-busy={acting.round} onclick={() => !acting.round && applyRound()}>{t("common.ok")}</button>
+      <button class="btn primary" disabled={!round?.arc || dialogFieldEmpty()} aria-disabled={acting.round} aria-busy={acting.round} onclick={() => !acting.round && applyRound()}>{t("common.ok")}</button>
     {/snippet}
   </Modal>
 {/if}
@@ -5270,7 +5299,7 @@
       <!-- The core's refusal of this very move stays beside OK until the move is changed (audit r24 ERR-2301). -->
       {#if xform?.refused && xform.refused.op === JSON.stringify(xform.op)}<p class="dlg-why" role="alert" data-testid="xform-refused"><span>{xform.refused.text}{#if xform.refused.detail}<code>{xform.refused.detail}</code>{/if}</span></p>{/if}
       <button class="btn" onclick={() => (xform = null)}>{t("common.cancel")}</button>
-      <button class="btn primary" disabled={!xform?.op} aria-disabled={acting.transform} aria-busy={acting.transform} onclick={() => !acting.transform && applyTransform()}>{t("common.ok")}</button>
+      <button class="btn primary" disabled={!xform?.op || dialogFieldEmpty()} aria-disabled={acting.transform} aria-busy={acting.transform} onclick={() => !acting.transform && applyTransform()}>{t("common.ok")}</button>
     {/snippet}
   </Modal>
 {/if}
@@ -5287,7 +5316,7 @@
         </div>
       {/if}
       <button class="btn" onclick={() => (std = null)}>{t("common.cancel")}</button>
-      <button class="btn primary" disabled={!std?.part} onclick={applyStandard}>{t("common.ok")}</button>
+      <button class="btn primary" disabled={!std?.part || dialogFieldEmpty()} onclick={applyStandard}>{t("common.ok")}</button>
     {/snippet}
   </Modal>
 {/if}
