@@ -298,6 +298,8 @@ fn the_parser_reads_parameters() {
 fn no_app_command_calculates_a_roof_outside_the_work_bound() {
     let direct = [
         "generate_project(",
+        "generate_project_with(",
+        "wall_area_with(",
         "host_roof(",
         "snapshot::take(",
         "take_checked(",
@@ -307,6 +309,7 @@ fn no_app_command_calculates_a_roof_outside_the_work_bound() {
         // Placing by distances calculates the bare roof (HUNT-2001): only
         // through `commands::item_placement` / `commands::place_item`.
         "position::place(",
+        "position::place_and_carry(",
         "position::placement(",
         "position::placements(",
         "bare_roof(",
@@ -360,6 +363,7 @@ fn no_app_command_calculates_a_roof_outside_the_work_bound() {
         // `check_write_restoring`, need no bound of their own).
         for what in [
             "check_object_write(",
+            "check_object_from(",
             "check_objects_write(",
             "check_windows(",
             "check_windows_write(",
@@ -850,4 +854,107 @@ fn a_changed_check_file_is_announced_as_check_changed() {
         api.contains("\"check-changed\""),
         "api.ts does not listen for check-changed"
     );
+}
+
+/// INP-004 for Tectora's own roof core: `tectora-roof` counts its steps
+/// and is stopped only through the charge `own` hands it, so the kernel is
+/// called from `own/` alone, and every entry point there that calculates
+/// goes through `generate_without_towers`, which runs the kernel metered by
+/// `work::charge`. A direct call of the kernel elsewhere, or an entry point
+/// around the meter, would keep a core busy for minutes on a hostile job
+/// (stacked buildings, hundreds of dormers).
+#[test]
+fn every_own_core_calculation_is_charged_to_the_work_bound() {
+    fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                rs_files(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    for dir in [
+        "crates/tectora-core/src",
+        "crates/tectora-core/examples",
+        "crates/tectora-cli/src",
+        "crates/tectora-mcp/src",
+        "app/src-tauri/src",
+    ] {
+        rs_files(&Path::new(ROOT).join(dir), &mut files);
+    }
+    let own = Path::new(ROOT).join("crates/tectora-core/src/own");
+    let mut bad = Vec::new();
+    for f in &files {
+        if f.starts_with(&own) {
+            continue;
+        }
+        let src = std::fs::read_to_string(f).unwrap();
+        for (i, l) in src.lines().enumerate() {
+            if l.contains("tectora_roof") && !l.trim_start().starts_with("//") {
+                bad.push(format!("{}:{}: {}", f.display(), i + 1, l.trim()));
+            }
+        }
+    }
+    let mut sources: Vec<&PathBuf> = files
+        .iter()
+        .filter(|f| f.starts_with(&own) && !f.ends_with("tests.rs"))
+        .collect();
+    sources.sort();
+    let code: String = sources
+        .iter()
+        .flat_map(|f| {
+            std::fs::read_to_string(f)
+                .unwrap()
+                .lines()
+                .take_while(|l| l.trim() != "#[cfg(test)]")
+                .map(|l| format!("{l}\n"))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    // The body of each top-level function, by its name.
+    let mut bodies: BTreeMap<String, (bool, String)> = BTreeMap::new();
+    let mut current: Option<String> = None;
+    for l in code.lines() {
+        let head = ["pub fn ", "pub(crate) fn ", "fn "]
+            .iter()
+            .find_map(|p| l.strip_prefix(p).map(|rest| (p.starts_with("pub"), rest)));
+        if let Some((public, rest)) = head {
+            let name: String = rest
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            bodies.insert(name.clone(), (public, String::new()));
+            current = Some(name);
+        } else if l.starts_with('}') || l.starts_with("impl") || l.starts_with("#[") {
+            current = None;
+        } else if let Some(name) = &current {
+            bodies.get_mut(name).unwrap().1.push_str(l);
+        }
+    }
+    let meter = "tectora_roof::work::metered(crate::work::charge,";
+    match bodies.get("generate_without_towers") {
+        Some((_, body)) if body.contains(meter) => {}
+        _ => bad.push(format!(
+            "own: generate_without_towers does not call {meter}"
+        )),
+    }
+    // What does not calculate: the check of what the core covers.
+    const NO_ROOF: &[&str] = &["covers"];
+    let mut entries = 0;
+    for (name, (public, body)) in &bodies {
+        if !public || NO_ROOF.contains(&name.as_str()) {
+            continue;
+        }
+        entries += 1;
+        // By way of the one metered calculation, or metered itself (what
+        // puts the walls on common lines before it).
+        if !body.contains("generate_without_towers(") && !body.contains(meter) {
+            bad.push(format!("own: pub fn {name} calculates around the meter"));
+        }
+    }
+    assert!(entries >= 2, "the scan found no entry points in own/");
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

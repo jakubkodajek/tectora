@@ -1603,11 +1603,17 @@ impl Outbox {
         }
         let path = self.sent_path();
         // On Windows the rename over the log fails while another process
-        // reads it; a few short retries keep the line.
+        // or a virus scanner reads it; short retries for up to two seconds
+        // keep the line (a count of tries lasts far less there than its
+        // sleeps add up to elsewhere).
         let mut written = false;
-        for _ in 0..20 {
+        let until = std::time::Instant::now() + Duration::from_secs(2);
+        loop {
             if crate::store::write_atomic_bytes(&path, text.as_bytes()).is_ok() {
                 written = true;
+                break;
+            }
+            if std::time::Instant::now() >= until {
                 break;
             }
             std::thread::sleep(Duration::from_millis(10));
@@ -1658,9 +1664,13 @@ impl Outbox {
         }
     }
 
-    /// The lock around the sent log: its critical section takes
-    /// milliseconds, so a lock older than 10 s is taken over and a fresh one
-    /// is waited for only half a second.
+    /// The lock around the sent log. Its critical section takes
+    /// milliseconds, so a lock file nobody holds (left by a process that
+    /// ended) is waited for only half a second, and taken over once older
+    /// than 10 s. One a live process holds (its file-system lock is taken)
+    /// is never taken over and is waited for up to [`LIVE_LOCK_WAIT`]: a
+    /// slow disk or a virus scanner can keep it longer than half a second,
+    /// and writing the log beside it would drop that process's line.
     fn lock_sent(&self) -> Option<Claim> {
         self.lock_named("sent.lock")
     }
@@ -1671,14 +1681,30 @@ impl Outbox {
         let path = self.root.join(name);
         // A deadline, not a count of tries: a sleep of 5 ms lasts far longer
         // on a loaded macOS runner, and 100 tries took 2 s a report there.
-        let deadline = std::time::Instant::now() + Duration::from_millis(500);
+        let start = std::time::Instant::now();
+        let deadline = start + Duration::from_millis(500);
+        let live_deadline = start + LIVE_LOCK_WAIT;
         loop {
             match fs::OpenOptions::new()
                 .write(true)
                 .create_new(true)
                 .open(&path)
             {
-                Ok(_) => return Some(Claim { path, file: None }),
+                Ok(mut f) => {
+                    // As a report's claim: the file system's lock first, then
+                    // the id, and the file stays open while the lock is held,
+                    // so a waiter can tell a live holder from a lock left
+                    // behind.
+                    let locked = f.lock().is_ok();
+                    let _ = write!(f, "{}", std::process::id());
+                    if !locked && let Ok(mut own) = OWN_CLAIMS.lock() {
+                        own.insert(path.clone());
+                    }
+                    return Some(Claim {
+                        path,
+                        file: Some(f),
+                    });
+                }
                 // Windows answers PermissionDenied while the other process's
                 // lock is being deleted (delete pending): that is a busy lock
                 // too, not a reason to write without it.
@@ -1705,16 +1731,27 @@ impl Outbox {
                             continue;
                         }
                     }
-                    let stale = meta.is_ok_and(|m| {
-                        m.file_type().is_file() && m.modified().ok().is_some_and(lock_time_stale)
-                    });
+                    let is_file = meta.as_ref().is_ok_and(|m| m.file_type().is_file());
+                    let holder = if is_file {
+                        lock_holder(&path)
+                    } else {
+                        Holder::None
+                    };
+                    let stale = is_file
+                        && holder != Holder::Live
+                        && meta.is_ok_and(|m| m.modified().ok().is_some_and(lock_time_stale));
                     // A stale lock that cannot be deleted (a read-only
                     // file or folder) must not spin: fall through to the
                     // deadline like a busy lock.
                     if stale && fs::remove_file(&path).is_ok() {
                         continue;
                     }
-                    if std::time::Instant::now() >= deadline {
+                    let now = std::time::Instant::now();
+                    // A lock file that vanished or is being deleted between
+                    // the two looks was just released: tried again, not
+                    // given up on.
+                    let waits = matches!(holder, Holder::Live | Holder::Going);
+                    if now >= deadline && (now >= live_deadline || !waits) {
                         return None;
                     } else {
                         std::thread::sleep(Duration::from_millis(2));
@@ -1723,6 +1760,43 @@ impl Outbox {
                 Err(_) => return None,
             }
         }
+    }
+}
+
+/// How long a short outbox lock that a live process holds is waited for.
+/// Its critical section takes milliseconds; this only bounds a process that
+/// hangs inside it.
+const LIVE_LOCK_WAIT: Duration = Duration::from_secs(10);
+
+/// Who holds a short outbox lock file, as far as a waiter can tell.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Holder {
+    /// Another open file holds its file-system lock: a live process is
+    /// inside its critical section.
+    Live,
+    /// The file is gone or being deleted (Windows answers PermissionDenied
+    /// while the delete is pending): the holder is releasing it.
+    Going,
+    /// Nobody holds its file-system lock: left by a process that ended, or
+    /// on a file system without locks.
+    None,
+}
+
+fn lock_holder(path: &Path) -> Holder {
+    match fs::File::open(path) {
+        Ok(f) => match f.try_lock() {
+            Err(fs::TryLockError::WouldBlock) => Holder::Live,
+            _ => Holder::None,
+        },
+        Err(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied
+            ) =>
+        {
+            Holder::Going
+        }
+        Err(_) => Holder::None,
     }
 }
 

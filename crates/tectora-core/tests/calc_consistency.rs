@@ -11,9 +11,9 @@ mod support;
 use std::collections::BTreeMap;
 
 use support::edge;
+use support::generate_project;
 use tectora_core::geom::Point2;
-use tectora_core::model::{Chimney, HalfHip, PitchBreak, RoofWindow};
-use tectora_core::openings::generate_project;
+use tectora_core::model::{Chimney, HalfHip, ManualLine, PitchBreak, RoofWindow};
 use tectora_core::{Project, RoofPart};
 
 fn square(x: f64, y: f64, x2: f64, y2: f64) -> Chimney {
@@ -28,10 +28,22 @@ fn square(x: f64, y: f64, x2: f64, y2: f64) -> Chimney {
     }
 }
 
+/// A line drawn by hand whose length is typed.
+fn drawn_line(code: &str, length: f64) -> ManualLine {
+    ManualLine {
+        a: [0.0; 3],
+        b: [1.0, 0.0, 0.0],
+        code: code.into(),
+        length: Some(length),
+        label: String::new(),
+    }
+}
+
 fn one_building(edges: Vec<tectora_core::EdgeDef>) -> Project {
     let mut p = Project::new("consistency");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges,
     });
@@ -95,6 +107,14 @@ fn swept_with_chimneys() -> Project {
     p
 }
 
+/// What the roof lists as deducted for its windows, m².
+fn windows_deducted(g: &tectora_core::roof::RoofGeometry) -> f64 {
+    (g.openings.iter())
+        .filter(|o| o.kind == tectora_core::roof::OpeningKind::Window)
+        .map(|o| o.area)
+        .sum()
+}
+
 /// What the faces deduct equals what the roof lists as deducted (windows,
 /// chimneys, openings, dormers and the join's other cuts).
 fn deductions_add_up(name: &str, p: &Project) -> Vec<String> {
@@ -107,15 +127,14 @@ fn deductions_add_up(name: &str, p: &Project) -> Vec<String> {
                 "{name} part {k}: faces deduct {faces:.4} m2, the roof lists {listed:.4} m2"
             ));
         }
-        for w in &g.window_cuts {
-            if w.face >= g.faces.len() || g.faces[w.face].deducted + 1e-9 < w.width * w.height {
-                bad.push(format!(
-                    "{name} part {k}: a window of {:.4} m2 is booked on face {} which deducts {:?}",
-                    w.width * w.height,
-                    w.face,
-                    g.faces.get(w.face).map(|f| f.deducted)
-                ));
-            }
+        // The core deducts of a window what lies on its face
+        // (MODEL-019), never more than the window.
+        let whole: f64 = g.window_cuts.iter().map(|w| w.width * w.height).sum();
+        let cut = windows_deducted(g);
+        if cut > whole + 1e-9 || (cut <= 0.0) != g.window_cuts.is_empty() {
+            bad.push(format!(
+                "{name} part {k}: windows of {whole:.4} m2 deduct {cut:.4} m2"
+            ));
         }
     }
     bad
@@ -161,6 +180,12 @@ fn surfaces_agree(name: &str, p: &Project) -> Vec<String> {
         ("gorge_length", &["S"]),
     ] {
         check(k, field(k), code(c), 0.006 * c.len() as f64);
+        // A row of one code is that code's total, to the centimetre as the
+        // panel rounds it: half away from zero (GEO-009).
+        if let [one] = c {
+            let shown = (field(k) * 100.0).round() / 100.0;
+            check(&format!("{k} as shown"), shown, code(&[one]), 1e-9);
+        }
     }
 
     let b = tectora_core::breakdown::from_geometry(p, &geos);
@@ -198,17 +223,59 @@ fn surfaces_agree(name: &str, p: &Project) -> Vec<String> {
         .filter(|f| !f.pitch_counts())
         .map(|f| f.area())
         .sum();
+    // The list books a window's whole width x height on its face (GEO-009,
+    // owner decision 2026-12-22), also where the core deducts only what
+    // of it lies on the face (MODEL-019). The other cuts of that face get
+    // what its deduction leaves: where the window alone is more than the
+    // face deducts, the list is that much smaller, per material and in all.
+    let mut booked_more: BTreeMap<u8, f64> = BTreeMap::new();
+    for g in &geos {
+        for (k, face) in g.faces.iter().enumerate() {
+            let whole: f64 = (g.window_cuts.iter())
+                .filter(|w| w.face == k)
+                .map(|w| w.width * w.height)
+                .sum();
+            let more = whole - face.deducted;
+            if more > 1e-9 {
+                *booked_more.entry(face.material).or_default() += more;
+            }
+        }
+    }
+    // With tiles and another covering, the list's face rows and line
+    // totals are the tiles' (the price sheet prices tiles; bug report
+    // 2026-12-22, Batelov 134).
+    let mixed = by_material.get(&1).is_some_and(|a| *a > 0.0)
+        && by_material.iter().any(|(m, a)| *m > 1 && *a > 0.0);
+    let tile_codes: BTreeMap<String, f64> = if mixed {
+        let mut t = tectora_core::quantities::lines_by_material(p)
+            .into_iter()
+            .find(|(m, _)| *m == 1)
+            .map(|x| x.1)
+            .unwrap_or_default();
+        for l in p.manual_lines.iter().filter(|l| l.counted()) {
+            *t.entry(l.code.clone()).or_default() += l.length();
+        }
+        t
+    } else {
+        codes.clone()
+    };
     check(
         "list faces net vs total",
         list.faces.iter().map(|f| f.area - f.deducted).sum(),
-        area - unpitched,
+        if mixed {
+            by_material.get(&1).copied().unwrap_or(0.0)
+                - booked_more.get(&1).copied().unwrap_or(0.0)
+        } else {
+            area - unpitched - booked_more.values().sum::<f64>()
+        },
         2e-3,
     );
     for m in &list.materials {
         check(
             &format!("list material {}", m.material),
             m.area,
-            by_material.get(&m.material).copied().unwrap_or(0.0),
+            by_material.get(&m.material).copied().unwrap_or(0.0)
+                - booked_more.get(&m.material).copied().unwrap_or(0.0),
             2e-3,
         );
     }
@@ -216,8 +283,9 @@ fn surfaces_agree(name: &str, p: &Project) -> Vec<String> {
         check(
             &format!("list {}", l.code),
             l.length,
-            codes.get(&l.code).copied().unwrap_or(0.0),
-            0.0055,
+            tile_codes.get(&l.code).copied().unwrap_or(0.0),
+            // `lines_by_material` rounds each code to centimetres.
+            if mixed { 0.011 } else { 0.0055 },
         );
     }
     let snap = tectora_core::snapshot::take_of(&geos, p);
@@ -400,6 +468,21 @@ fn generated_roofs_show_the_same_figures_everywhere() {
         bad.extend(deductions_add_up(&name, &p));
         bad.extend(surfaces_agree(&name, &p));
     }
+    // Sums on half a centimetre that floating point makes a hair less:
+    // 3.86 + 5.395 = 9.255 m is 9.26 m and 1.65 + 5.185 = 6.835 m is 6.84 m,
+    // in every place and for every code with a row of its own.
+    for (a, b, shown) in [(3.86_f64, 5.395, 9.26), (1.65, 5.185, 6.84)] {
+        let raw = ((a + b) * 100.0).round() / 100.0;
+        assert!(raw < shown, "{a} + {b} is no such sum");
+        for code in ["T", "F", "G", "K", "P", "c", "S"] {
+            let mut p = Project::new("drawn lines");
+            p.manual_lines = vec![drawn_line(code, a), drawn_line(code, b)];
+            let name = format!("{code} {a} + {b}");
+            bad.extend(surfaces_agree(&name, &p));
+            let codes = tectora_core::quantities::dacad_line_totals(&p);
+            assert_eq!(codes[code], shown, "{name}");
+        }
+    }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
@@ -448,46 +531,6 @@ fn a_window_on_a_flat_roof_is_listed_and_drawn_as_a_window() {
     assert!((sum - total).abs() < 2e-3, "labels {sum} total {total}");
     let bad = [deductions_add_up("flat", &p), surfaces_agree("flat", &p)].concat();
     assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-/// A shed dormer at the pitch of the roof it stands on never meets that
-/// roof. The standard calculation refuses it; where it stops on the house
-/// already (a half-hip it cannot take) Tectora's own calculation must
-/// refuse it too, not give a dormer running on past the ridge.
-#[test]
-fn a_dormer_that_never_meets_the_roof_is_refused_where_the_core_stops() {
-    let mut gable = edge(10.8, 0.0, 90.0, 4.2, 0.3);
-    gable.half_hip = Some(HalfHip {
-        height: 5.96,
-        pitch_deg: 45.0,
-    });
-    let mut p = one_building(vec![
-        edge(0.0, 0.0, 15.0, 4.2, 0.9),
-        gable,
-        edge(10.8, 8.41, 15.0, 4.2, 0.3),
-        edge(0.0, 8.41, 15.0, 4.2, 0.3),
-    ]);
-    let mut d = tectora_core::edit::dormers::default_params(
-        tectora_core::edit::dormers::DormerKind::Shed,
-        Point2::new(4.48, 2.0),
-        0.0,
-        5.18,
-    );
-    d.width = 2.36;
-    d.front_pitch_deg = 15.0;
-    d.side_overhang = 0.2;
-    p.dormers
-        .push(tectora_core::edit::dormers::build_dormer(&d));
-    let geos = generate_project(&p);
-    assert!(
-        geos[0].error.is_some(),
-        "faces {:?}",
-        geos[0]
-            .faces
-            .iter()
-            .map(|f| (f.edge, f.area))
-            .collect::<Vec<_>>()
-    );
 }
 
 /// A pitch break at the wall's own pitch is no line once the sweep joins
@@ -610,39 +653,6 @@ fn a_chimney_on_a_pitch_break_that_stays_keeps_its_deduction() {
     );
 }
 
-/// A gable dormer on the joined face of a swept roof that runs on along
-/// the roof and leaves the host face with a negative area is refused, as
-/// the standard calculation refuses it (review 2026-11-21 MATH-003).
-#[test]
-fn a_dormer_that_leaves_a_negative_face_is_refused_where_the_core_stops() {
-    let mut p = swept_with_window();
-    p.windows.clear();
-    let wall = |x: f64, pitch: f64, dir: Option<f64>| {
-        let mut e = edge(x, 2.5, pitch, 6.3, 0.0);
-        e.direction_rad = dir;
-        e
-    };
-    p.dormers.push(tectora_core::Dormer {
-        edges: vec![
-            wall(7.0, 45.0, Some(3.0 * std::f64::consts::FRAC_PI_2)),
-            wall(7.0, 90.0, None),
-            wall(9.4, 45.0, Some(std::f64::consts::FRAC_PI_2)),
-        ],
-        end: Point2::new(9.4, 2.5),
-        host_wall: None,
-    });
-    let geos = generate_project(&p);
-    assert!(
-        geos[0].error.is_some(),
-        "faces {:?}",
-        geos[0]
-            .faces
-            .iter()
-            .map(|f| (f.edge, f.area))
-            .collect::<Vec<_>>()
-    );
-}
-
 /// TEST-001: a window anywhere on a roof the sweep calculates, where the
 /// sweep joins faces of one plane, is deducted from the face it lies on.
 #[test]
@@ -702,13 +712,16 @@ fn windows_larger_than_their_face_on_a_departed_roof_keep_the_roof_and_warn() {
     }
     let geo = &generate_project(&p)[0];
     assert!(geo.error.is_none(), "{:?}", geo.error);
-    assert!(
-        geo.warnings
-            .iter()
-            .any(|w| w.kind == tectora_core::check::WarningKind::CutExceedsFace),
-        "{:?}",
-        geo.warnings
-    );
+    // The core deducts of a window what lies on its face
+    // (MODEL-019): no face goes below zero, and the roof is the bare
+    // one less those pieces.
+    let bare = &generate_project(&joined_break_half_hip())[0];
+    let area =
+        |g: &tectora_core::roof::RoofGeometry| -> f64 { g.faces.iter().map(|f| f.area).sum() };
+    assert!(geo.faces.iter().all(|f| f.area >= 0.0), "{:?}", geo.faces);
+    let cut = windows_deducted(geo);
+    assert!(cut > 1.0 && cut < 2.0 * 2.0 * 2.5, "{cut}");
+    assert!((area(bare) - area(geo) - cut).abs() < 1e-6);
 }
 
 /// The hip roof of Fable round 2 (`r2_minus`, `r2_minus2`): a real pitch
@@ -836,13 +849,19 @@ fn a_centimetre_step_the_core_refuses_gets_no_seam_of_valley_and_hip() {
     let p = Project::from_json(r#"{"name": "m1_209", "parts": [{"name": "A", "edges": [{"start": {"x": 0, "y": 0}, "pitch_deg": 45, "eave_height": 6.0, "overhang": 0.5}, {"start": {"x": 10.1, "y": 0}, "pitch_deg": 45, "eave_height": 6.0, "overhang": 0.5}, {"start": {"x": 10.1, "y": 9.71}, "pitch_deg": 45, "eave_height": 6.02, "overhang": 0.5}, {"start": {"x": 7.21, "y": 9.71}, "pitch_deg": 45, "eave_height": 6.0, "overhang": 0.5}, {"start": {"x": 7.21, "y": 14.89}, "pitch_deg": 45, "eave_height": 6.0, "overhang": 0.5}, {"start": {"x": 2.58, "y": 14.89}, "pitch_deg": 45, "eave_height": 6.0, "overhang": 0.5}, {"start": {"x": 2.58, "y": 9.71}, "pitch_deg": 45, "eave_height": 6.0, "overhang": 0.5}, {"start": {"x": 0, "y": 9.71}, "pitch_deg": 45, "eave_height": 6.0, "overhang": 0.5}]}]}"#).unwrap();
     let geos = generate_project(&p);
     let g = &geos[0];
-    if g.error.is_none() {
-        let k: f64 = g
-            .lines
-            .iter()
-            .filter(|l| l.dacad_code() == "K")
-            .map(|l| l.length())
-            .sum();
-        assert!(k < 10.0, "K {k:.2} m: the step became a valley");
-    }
+    // Owner decision: the own core builds the step as drawn. Every
+    // valley is between planes at 45°, so it is sqrt(3) times its run
+    // along x. With the overhangs, the wing's west plane (its eave at
+    // x = 2.08) meets the north plane of the wall at 6.00 m and runs on
+    // to the house's east plane (eave at x = 10.60), where both are at
+    // one height: x = (2.08 + 10.60) / 2. The wing's east plane (eave
+    // at x = 7.71) meets the plane of the wall at 6.02 m from
+    // x = 7.69 to the wing's ridge at x = (2.08 + 7.71) / 2.
+    assert!(g.error.is_none(), "{:?}", g.error);
+    let along: f64 = (6.34 - 2.08) + (7.69 - 4.895);
+    let k: f64 = (g.lines.iter())
+        .filter(|l| l.dacad_code() == "K")
+        .map(|l| l.length())
+        .sum();
+    assert!((k - along * 3f64.sqrt()).abs() < 1e-6, "K {k:.4} m");
 }

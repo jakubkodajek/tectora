@@ -19,6 +19,7 @@ fn overlay_calc_errors_are_english_sentences() {
         parts: Vec::new(),
         edges: Vec::new(),
         towers: Vec::new(),
+        reason: None,
     };
     let line = crate::tools::drawings::calc_error_line("Main", &e);
     assert!(
@@ -135,9 +136,10 @@ fn text(r: &Value) -> Value {
 #[test]
 fn a_named_pipe_is_no_drawing_and_is_refused_at_once() {
     let dir = std::env::temp_dir().join(format!(
-        "tectora-mcp-fifo-{}-{}",
+        "tectora-mcp-fifo-{}-{}-{:?}",
         now_ms(),
-        std::process::id()
+        std::process::id(),
+        std::thread::current().id()
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let pipe = dir.join("pipe.pdf");
@@ -170,9 +172,10 @@ fn a_named_pipe_is_no_drawing_and_is_refused_at_once() {
 #[test]
 fn reads_measures_and_renders_a_drawing() {
     let dir = std::env::temp_dir().join(format!(
-        "tectora-mcp-drawing-{}-{}",
+        "tectora-mcp-drawing-{}-{}-{:?}",
         now_ms(),
-        std::process::id()
+        std::process::id(),
+        std::thread::current().id()
     ));
     let mut s = Server::new(Store::new(dir.clone()).unwrap());
     let pdf = dir.join("plan.pdf");

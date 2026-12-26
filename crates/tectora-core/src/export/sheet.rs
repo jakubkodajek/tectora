@@ -182,7 +182,7 @@ pub fn plan_sheet_named_of(
         pts.extend(c.corners.iter().map(|p| [p.x, p.y]));
     }
     for w in &project.windows {
-        let o = crate::openings::window_outline(geos, w);
+        let o = crate::planar::window_outline(geos, w);
         pts.extend(o.iter().map(|p| [p.x, p.y]));
     }
     for f in &project.manual_faces {
@@ -303,11 +303,11 @@ pub fn plan_sheet_named_of(
     // Roof windows: the outline the editor draws, and the area they take
     // off their face. A window on no face takes nothing off.
     for w in &project.windows {
-        let o = crate::openings::window_outline(geos, w);
+        let o = crate::planar::window_outline(geos, w);
         let pts: Vec<[f64; 2]> = o.iter().map(|p| map(p.x, p.y)).collect();
         outline(&mut shapes, &pts, BRAND, 0.8, false);
         cut_boxes.push(bbox(&pts));
-        if crate::openings::window_face(geos, w).is_some() {
+        if crate::planar::window_face(geos, w).is_some() {
             cut_labels.push((pts, BRAND, format!("-{}m²", num(w.width * w.height, d))));
         }
     }

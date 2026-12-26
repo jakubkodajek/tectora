@@ -115,7 +115,7 @@ mod with_preset_tiers {
     /// M221, M220: the pitch of an upper tier is measured from the tier below
     /// it, and a pitch that is not 45° gives run · tan(pitch).
     #[test]
-    fn r02_an_upper_tiers_pitch_uses_the_tier_below_and_the_tangent() {
+    pub(super) fn r02_an_upper_tiers_pitch_uses_the_tier_below_and_the_tangent() {
         let mut t = Tower::pyramid(Point2::new(0.0, 0.0), 6.0, 10.0, 1.0);
         t.tiers = vec![tier(1.0, 4.0, 0.0), tier(1.0, 1.0, 0.0)];
         assert_eq!(edit::tier_bottom_width(&t, 1), Some(4.0));
@@ -149,7 +149,7 @@ mod with_preset_tiers {
     /// (`totals.hip_length`, `hip_count`, `pult_length`, `eave_length`,
     /// `knick_length`) follows the tower's lines by code.
     #[test]
-    fn r12_the_totals_fields_follow_the_towers_lines() {
+    pub(super) fn r12_the_totals_fields_follow_the_towers_lines() {
         let alone = calc(&host());
         let mut t = Tower::pyramid(Point2::new(100.0, 100.0), 2.0, 9.0, 1.0);
         // A frustum, a wall (lantern), a steeper helm: eave, Pult, hips, a second eave.
@@ -213,7 +213,7 @@ mod with_preset_tiers {
     /// M1: two tiers of one pitch meet in no break line; two of different
     /// pitch do.
     #[test]
-    fn r14_tiers_of_one_pitch_have_no_break_line() {
+    pub(super) fn r14_tiers_of_one_pitch_have_no_break_line() {
         let mut t = Tower::pyramid(Point2::new(0.0, 0.0), 4.0, 10.0, 1.0);
         t.tiers = vec![tier(1.0, 3.0, 0.0), tier(3.0, 0.0, 0.0)];
         let r = t.calculate().unwrap();
@@ -245,7 +245,7 @@ mod with_material_tiers {
     /// materials counts for both, whatever the height it lies at (a rise set
     /// by a pitch is not a whole millimetre).
     #[test]
-    fn a_pitch_break_counts_for_both_materials_at_any_height() {
+    pub(super) fn a_pitch_break_counts_for_both_materials_at_any_height() {
         for (base, rise) in [(10.0, 1.0), (10.0, 1.2345), (10.0004, 1.0), (10.0, 1.1918)] {
             let mut p = tectora_core::Project::new("t");
             let mut t = Tower::pyramid(Point2::new(0.0, 0.0), 4.0, base, 1.0);
@@ -265,7 +265,7 @@ mod with_material_tiers {
     }
 
     #[test]
-    fn p02_tier_materials_reach_the_totals_and_the_lines_per_material() {
+    pub(super) fn p02_tier_materials_reach_the_totals_and_the_lines_per_material() {
         let mut p = host();
         let mut t = Tower::pyramid(Point2::new(60.0, 6.0), 4.0, 5.0, 1.0);
         // Roof tier in material 3, a second, steeper one in material 4, flat top (material 4).
@@ -308,7 +308,7 @@ mod with_material_tiers {
     }
 
     #[test]
-    fn p18_the_hips_of_a_curved_helm_are_as_long_as_the_lines_drawn() {
+    pub(super) fn p18_the_hips_of_a_curved_helm_are_as_long_as_the_lines_drawn() {
         let t = tectora_core::edit::towers::preset(
             tectora_core::edit::towers::TowerPreset::Helm,
             Point2::new(0.0, 0.0),

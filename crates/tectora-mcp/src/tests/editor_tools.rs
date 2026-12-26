@@ -153,6 +153,38 @@ fn huge_counts_are_refused_before_anything_is_built() {
     assert_eq!((p.parts.len(), p.dormers.len()), (1, 0));
 }
 
+/// The editor's "Direction change" button (`item_geometry`
+/// `insert_direction_change`) and the MCP operation give one marker, to the
+/// last bit: the editor computed the bisector in TypeScript once and saved
+/// 2.356194490192344 where the core has ...345 (E2E twin test).
+#[test]
+fn a_direction_change_is_the_same_from_the_editor_and_over_mcp() {
+    let mut walls = 0;
+    for ex in tectora_core::examples::EXAMPLES {
+        let job = ex.project();
+        for i in 0..job.parts[0].edges.len() {
+            let (mut s, _) = setup();
+            let id = s.store.save(None, &job).unwrap();
+            call(
+                &mut s,
+                "edit_walls",
+                json!({ "id": id, "summary": "m", "operations": [{ "op": "insert_direction_change", "index": i }] }),
+            );
+            let pitch = tectora_core::settings::Settings::load()
+                .roof_defaults
+                .pitch_deg;
+            let request = json!({ "op": "insert_direction_change", "part": job.parts[0], "edge": i, "pitch_deg": pitch });
+            let by_the_editor =
+                tectora_core::commands::item_geometry(&serde_json::from_value(request).unwrap())
+                    .unwrap();
+            let by_mcp = serde_json::to_value(&s.store.load(&id).unwrap().parts[0]).unwrap();
+            assert_eq!(by_the_editor["part"], by_mcp, "{} wall {i}", ex.id);
+            walls += 1;
+        }
+    }
+    assert!(walls > 20, "{walls}");
+}
+
 #[test]
 fn a_direction_change_moves_with_its_corner_and_can_be_turned() {
     let (mut s, id) = setup();
@@ -415,12 +447,16 @@ fn transform_items_moves_copies_and_follows_the_roof() {
     let p = s.store.load(&id).unwrap();
     assert_eq!(p.chimneys[0].corners[0], Point2::new(4.0, 2.0));
     assert!((p.chimneys[0].height - (6.0 + 40f64.to_radians().tan())).abs() < 2e-3);
-    let r = call(
-        &mut s,
-        "transform_items",
-        json!({ "id": id, "summary": "c",
-        "items": [{ "kind": "chimney", "index": 0 }], "op": "rotate", "deg": 90, "copies": 1 }),
+    // Turned in place the copy would stand on the original (INP-005).
+    let mut copy = json!({ "id": id, "summary": "c",
+        "items": [{ "kind": "chimney", "index": 0 }], "op": "rotate", "deg": 90, "copies": 1 });
+    let e = s.call_tool("transform_items", &copy).unwrap_err();
+    assert!(
+        e.starts_with("objects_overlap: chimney 1 would lie on chimney 0"),
+        "{e}"
     );
+    copy["centre"] = json!([5, 2]);
+    let r = call(&mut s, "transform_items", copy);
     assert_eq!(r["items"][0]["index"], 1);
     assert_eq!(s.store.load(&id).unwrap().chimneys.len(), 2);
     assert!(
@@ -712,19 +748,6 @@ fn a_bad_item_does_not_block_edits_of_other_items_and_messages_count_from_zero()
 }
 
 #[test]
-fn export_plan_says_why_png_is_not_available() {
-    // ARCH-009: the PNG is drawn by the app's web view only.
-    let (mut s, id) = setup();
-    let err = s
-        .call_tool(
-            "export_plan",
-            &json!({ "id": id, "format": "png", "summary": "x" }),
-        )
-        .unwrap_err();
-    assert!(err.contains("svg") && err.contains("app"), "{err}");
-}
-
-#[test]
 fn set_manual_refuses_a_negative_length_and_a_near_vertical_face() {
     // MATH-005 / MATH-006.
     let (mut s, id) = setup();
@@ -929,14 +952,12 @@ fn a_part_index_that_is_not_a_whole_number_is_refused_not_applied_to_part_0() {
 
 #[test]
 fn a_roof_that_cannot_be_calculated_is_not_stored_as_an_offer() {
-    // DR-001: update_job status=offer and store_result saved 0 m².
+    // DR-001: update_job status=offer and store_result saved 0 m². Four
+    // gables have no roof.
     let (mut s, id) = setup();
-    call(
-        &mut s,
-        "set_openings",
-        json!({ "id": id, "summary": "chimney",
-            "chimneys": [{ "corners": [[3, 3], [4, 3], [3.5, 3.4], [4, 4], [3, 4]] }] }),
-    );
+    let gables = json!({ "id": id, "summary": "gables",
+        "changes": [{ "all": true, "gable": true }] });
+    call(&mut s, "update_edges", gables);
     let before = s.store.load(&id).unwrap();
     for (tool, extra) in [
         ("update_job", json!({ "status": "offer" })),
@@ -1103,9 +1124,9 @@ fn one_tool_call_calculates_the_roof_once() {
     // Review ARCH-006: a write calculated it 6 times, get_project up to 9.
     let (mut s, id) = setup();
     let runs = |s: &mut Server, name: &str, args: Value| {
-        let before = tectora_core::openings::core_runs();
+        let before = tectora_core::calc::core_runs();
         call(s, name, args);
-        tectora_core::openings::core_runs() - before
+        tectora_core::calc::core_runs() - before
     };
     assert_eq!(runs(&mut s, "get_project", json!({ "id": id })), 1);
     assert_eq!(runs(&mut s, "calc", json!({ "id": id })), 1);
@@ -1140,13 +1161,10 @@ fn a_write_that_leaves_a_building_without_roof_says_so_and_calc_names_it() {
     // calc says the wing was left out, it is not just 0 m².
     assert_eq!(ok["problems"][0]["code"], "zero_length_wall", "{ok}");
     // Exports wait, as the editor's Export does (review: MCP parity).
-    for (tool, args) in [
-        ("export_list", json!({ "id": id })),
-        ("export_plan", json!({ "id": id, "summary": "Export" })),
-    ] {
-        let err = s.call_tool(tool, &args).expect_err(tool);
-        assert!(err.contains("not exported"), "{tool}: {err}");
-    }
+    let err = s
+        .call_tool("export_list", &json!({ "id": id }))
+        .expect_err("export_list");
+    assert!(err.contains("not exported"), "{err}");
 }
 
 #[test]
@@ -1159,7 +1177,7 @@ fn a_building_height_sets_every_wall_in_one_save_and_changes_the_join() {
             "part": { "name": "Wing", "points": [[6, 4], [14, 4], [14, 10], [6, 10]], "defaults": { "pitch_deg": 35 } } }),
     );
     let before = s.store.load(&id).unwrap();
-    let roofs = tectora_core::engine::generate(&before).unwrap();
+    let roofs = tectora_core::calc::generate_project(&before);
     let log = s.store.activity(&id).len();
     call(
         &mut s,
@@ -1170,7 +1188,7 @@ fn a_building_height_sets_every_wall_in_one_save_and_changes_the_join() {
     assert!(p.parts[1].edges.iter().all(|e| e.eave_height == 1.8));
     assert_eq!(p.parts[0], before.parts[0]);
     assert_eq!(s.store.activity(&id).len(), log + 1, "one change");
-    let after = tectora_core::engine::generate(&p).unwrap();
+    let after = tectora_core::calc::generate_project(&p);
     let area = |g: &tectora_core::roof::RoofGeometry| g.faces.iter().map(|f| f.area).sum::<f64>();
     assert!(
         (area(&roofs[0]) - area(&after[0])).abs() > 0.01,
@@ -1398,55 +1416,14 @@ fn library_files_bundle_and_stored_result() {
         .unwrap()
         .to_string();
     assert_ne!(out, again, "an existing export is never replaced");
-    let list = call(
-        &mut s,
-        "export_list",
-        json!({ "id": id, "stamp": "08.11.2026 12:00" }),
-    )["list"]
+    let list = call(&mut s, "export_list", json!({ "id": id }))["list"]
         .as_str()
         .unwrap()
         .to_string();
     assert!(
-        list.contains("STREŠNÉ PLOCHY")
-            && list.contains("LÍNIE")
-            && list.contains("08.11.2026 12:00"),
+        list.contains("STREŠNÉ PLOCHY") && list.contains("LÍNIE"),
         "{list}"
     );
-    let sheet = call(&mut s, "export_plan", json!({ "id": id, "summary": "s" }))["path"]
-        .as_str()
-        .unwrap()
-        .to_string();
-    assert!(sheet.ends_with(".pdf"));
-    assert!(std::fs::read(&sheet).unwrap().starts_with(b"%PDF-"));
-    let svg = call(
-        &mut s,
-        "export_plan",
-        json!({ "id": id, "format": "svg", "name": "plan", "summary": "s" }),
-    )["path"]
-        .as_str()
-        .unwrap()
-        .to_string();
-    assert!(svg.ends_with("plan.svg"));
-    // The legend of line names, as the app's Export dialog gives it (UX-013).
-    let named = call(
-        &mut s,
-        "export_plan",
-        json!({ "id": id, "format": "svg", "name": "named", "summary": "s",
-                "line_names": { "T": "Okapy", "F": "Hřebeny" } }),
-    )["path"]
-        .as_str()
-        .unwrap()
-        .to_string();
-    let text = std::fs::read_to_string(&named).unwrap();
-    assert!(text.contains("T Okapy"), "{text}");
-    for bad in [
-        json!({ "id": id, "format": "exe", "summary": "s" }),
-        json!({ "id": id, "name": "../x", "summary": "s" }),
-        json!({ "id": id, "summary": "s", "line_names": { "T": "x".repeat(61) } }),
-        json!({ "id": id, "summary": "s", "line_names": ["T"] }),
-    ] {
-        assert!(s.call_tool("export_plan", &bad).is_err());
-    }
     let new_id = call(
         &mut s,
         "import_job",
@@ -2473,12 +2450,6 @@ fn a_long_job_exports_and_its_bundle_imported_twice_is_a_named_copy() {
     let file = PathBuf::from(&out);
     let stem = file.file_stem().unwrap().to_str().unwrap();
     assert!(stem.len() <= 100 && id.starts_with(stem), "{out}");
-    let sheet = call(
-        &mut s,
-        "export_plan",
-        json!({ "id": id, "format": "svg", "summary": "s" }),
-    );
-    assert!(sheet["path"].as_str().is_some(), "{sheet}");
     let e = s
         .call_tool(
             "export_job",

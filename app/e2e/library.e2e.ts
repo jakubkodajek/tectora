@@ -368,20 +368,18 @@ test.describe("library: examples, new job tabs, import, broken files", () => {
 // one building without a roof with the other buildings' area as complete.
 test.describe("library: roofs the core did not calculate", () => {
   test("a refused roof shows a dash with a mark, a partly calculated job its area with a mark", async ({ app, page }) => {
-    // A hip house with an L-shaped (non-convex) chimney: the core gives no roof.
+    // A house of four gables: no wall carries a roof plane, no core gives a roof.
     const refused = await createExample("hip", "Nespočítaná");
     const p = await loadProject(refused);
-    p.chimneys = [{ corners: [[4, 3], [6, 3], [6, 4], [5, 4], [5, 5], [4, 5]].map(([x, y]) => ({ x, y })), height: 9 }];
+    p.parts[0].edges.forEach((e: any) => (e.pitch_deg = 90));
     await bridge("save_project", { id: refused, project: p });
-    // Two buildings, the second one the core ends with an error on alone
-    // (core test a_building_the_core_fails_on_alone_leaves_the_others_their_roofs).
+    // Two buildings, the second one of four gables.
     const partial = await createExample("hip", "Napůl");
     const q = await loadProject(partial);
     const wall = (x: number, y: number, pitch: number, eave: number, overhang: number) => ({ ...structuredClone(q.parts[0].edges[0]), start: { x, y }, pitch_deg: pitch, eave_height: eave, overhang, breaks: [], half_hip: null });
-    const hh = { ...wall(6, 12.8, 90, 3, 0.5), half_hip: { height: 5, pitch_deg: 50 } };
     q.parts = [
       { ...q.parts[0], name: "A", edges: [wall(0, 0, 30, 3, 0.6), wall(6.2, 0, 90, 3, 0.6), wall(6.2, 5.9, 30, 3, 0.6), wall(0, 5.9, 90, 3, 0.6)] },
-      { ...q.parts[0], name: "B", edges: [wall(2.2, 5.9, 45, 3, 0), wall(6, 5.9, 30, 2.5, 0), hh, wall(2.2, 12.8, 90, 3.5, 0.5)] },
+      { ...q.parts[0], name: "B", edges: [wall(2.2, 5.9, 90, 3, 0), wall(6, 5.9, 90, 3, 0), wall(6, 12.8, 90, 3, 0), wall(2.2, 12.8, 90, 3, 0)] },
     ];
     await bridge("save_project", { id: partial, project: q });
     const listed = await listProjects();

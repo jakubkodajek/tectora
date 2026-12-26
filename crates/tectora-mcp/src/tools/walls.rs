@@ -248,6 +248,7 @@ impl Server {
         let mut part = RoofPart {
             // A new outline keeps the building's height (review ARCH-001).
             height: old.height,
+            drawn_to: 0.0,
             name: old.name,
             edges,
         };
@@ -355,22 +356,12 @@ impl Server {
                 }
                 "insert_direction_change" => {
                     let i = edge_index(op, "index", n).map_err(at)?;
-                    let e = part.edges[i].clone();
-                    let ang = tectora_core::edit::corners::default_direction(&part.edges, i);
-                    // The wall's own definition, as the editor's "Direction
-                    // change" button makes it; a gable's marker gets the
-                    // pitch for new roofs from the settings.
-                    let mut marker = e.clone();
-                    marker.half_hip = None;
-                    marker.breaks.clear();
-                    marker.clad = false;
-                    if e.is_gable() {
-                        marker.pitch_deg = tectora_core::settings::Settings::load()
-                            .roof_defaults
-                            .pitch_deg;
-                    }
-                    marker.direction_rad = Some(ang);
-                    part.edges.insert(i, marker);
+                    // As the editor's "Direction change" button makes it; a
+                    // gable's marker gets the pitch for new roofs.
+                    let pitch = tectora_core::settings::Settings::load()
+                        .roof_defaults
+                        .pitch_deg;
+                    tectora_core::edit::corners::insert_direction_change(&mut part.edges, i, pitch);
                 }
                 "shift_wall" => {
                     let i = edge_index(op, "index", n).map_err(at)?;
@@ -522,6 +513,7 @@ impl Server {
             );
             RoofPart {
                 height: None,
+                drawn_to: 0.0,
                 name: String::new(),
                 edges: pts
                     .into_iter()

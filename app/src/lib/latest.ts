@@ -45,6 +45,43 @@ export function latest<A extends unknown[], R>(
 }
 
 /**
+ * Asks while something moves: one question out at a time, and of those asked
+ * meanwhile only the newest goes out next, so the answers keep coming while
+ * the pointer never rests (`latest` waits for a pause). `stop` drops what
+ * waits and the answer still on its way.
+ */
+export function following<A extends unknown[], R>(fn: (...args: A) => Promise<R>, onAnswer: (r: R) => void): Latest<A> {
+  let round = 0;
+  let out = false;
+  let next: A | null = null;
+  const run = async (args: A) => {
+    out = true;
+    const k = round;
+    try {
+      const r = await fn(...args);
+      if (k === round) onAnswer(r);
+    } catch {
+      // Not answered: the next move asks again, and the drop has the say.
+    } finally {
+      out = false;
+      const a = next;
+      next = null;
+      if (a) void run(a);
+    }
+  };
+  return {
+    ask: (...args: A) => {
+      if (out) next = args;
+      else void run(args);
+    },
+    stop: () => {
+      round++;
+      next = null;
+    },
+  };
+}
+
+/**
  * Orders the answers of reads that can overtake each other (two file events
  * in a row, a slow read of an older version): `next()` before each request,
  * and its answer is applied only while `current(k)` holds, so an older

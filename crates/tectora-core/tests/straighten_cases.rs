@@ -3,9 +3,9 @@
 //! walls it was calculated for and refuses it for walls with a corner moved
 //! 5 cm, so a straightening that moved more than rounding would not pass.
 
+use tectora_core::calc::generate_project;
 use tectora_core::check::{Fit, sound};
 use tectora_core::geom::Point2;
-use tectora_core::openings::generate_project;
 use tectora_core::{Project, RoofPart};
 
 mod support;

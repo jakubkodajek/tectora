@@ -4,15 +4,16 @@
 #![allow(dead_code)]
 
 pub mod buildings;
+pub mod plain_roofs;
 pub mod tower;
 pub mod wings;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+pub use tectora_core::calc::generate_project;
 use tectora_core::check::WarningKind;
 use tectora_core::geom::Point2;
-use tectora_core::openings::generate_project;
 use tectora_core::roof::RoofGeometry;
 use tectora_core::{EdgeDef, Project, RoofPart};
 
@@ -38,6 +39,7 @@ pub fn project(edges: Vec<EdgeDef>) -> Project {
     let mut p = Project::new("analytic");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges,
     });
@@ -102,6 +104,12 @@ impl Roof {
             .map(|v| v[2])
             .fold(f64::MIN, f64::max)
     }
+}
+
+/// A name of this run of a test, for its temporary folder: each test has its
+/// own thread.
+pub fn run_name() -> String {
+    format!("{:?}", std::thread::current().id())
 }
 
 pub fn calc(p: &Project) -> Roof {
@@ -277,12 +285,11 @@ pub const INNER: [&str; 4] = ["F", "G", "K", "c"];
 pub enum Fit {
     /// Closed-form roofs: everything to a millimetre.
     Exact,
-    /// Random roofs: DACAD's core merges points within 2 cm (POINT_EPS),
-    /// takes events within 1 cm of height as one sweep level, and takes a
-    /// face's area from its own edge list rather than from the merged
-    /// corners. Lines may then end up to 2.5 cm from a face corner and a
-    /// face's area may differ from its polygon by a sliver along its
-    /// outline. The polygons themselves stay exact (checked elsewhere).
+    /// Random roofs, within what DACAD's core allowed itself: it merged
+    /// points within 2 cm and took events within 1 cm of height as one, so
+    /// a line may end up to 2.5 cm from a face corner and a face's area may
+    /// differ from its polygon by a sliver along its outline. The polygons
+    /// themselves are exact (checked elsewhere).
     Dacad,
     /// As `Dacad`, for roofs with eaves at different heights: a higher
     /// roof's overhang lies over a lower roof (a wing whose eave is lower
@@ -290,12 +297,6 @@ pub enum Fit {
     /// cover the eave outline more than once there (up to `OVER_COVER`).
     /// They must still cover all of it. Notices do not count as warnings.
     DacadSteps,
-    /// As `DacadSteps`, for roofs joined from several buildings by the
-    /// Modellverschnitt: it snaps corners to float32 grid points of the
-    /// joined model, which leaves faces up to a few millimetres out of
-    /// their plane (pitch up to 0.1° off on a 3 m wing; the same join
-    /// of two buildings drawn by hand gives the same faces).
-    DacadJoined,
 }
 
 /// The most of the eave outline's plan area the faces of a roof with eaves
@@ -321,16 +322,14 @@ pub fn check_structure(c: &mut Case<'_>, roof: &Roof, plan: f64) {
 pub fn check_structure_fit(c: &mut Case<'_>, roof: &Roof, plan: f64, fit: Fit) {
     let (near, sliver) = match fit {
         Fit::Exact => (2e-3, 0.0),
-        Fit::Dacad | Fit::DacadSteps | Fit::DacadJoined => (0.025, 0.02),
+        Fit::Dacad | Fit::DacadSteps => (0.025, 0.02),
     };
     // A sound roof gets no plausibility warning (tectora_core::check).
-    // `PlaneOverWall` is a hint about the input on a roof that is the
-    // standard result, and never counts. The notices of a roof Tectora
-    // calculated where the standard calculation stops (planes joined, a
-    // wing against the house) count for the closed-form and level fits,
-    // whose roofs are all standard results; only the two fits of roofs
-    // with eaves at different heights let them pass.
-    let stepped = matches!(fit, Fit::DacadSteps | Fit::DacadJoined);
+    // `PlaneOverWall` is a hint about the input on a roof
+    // calculated as entered, and never counts. The notice of planes joined
+    // into one face counts for the closed-form and level fits; only the fit
+    // of roofs with eaves at different heights lets notices pass.
+    let stepped = fit == Fit::DacadSteps;
     for g in &roof.geos {
         let warnings: Vec<_> = g
             .warnings
@@ -379,11 +378,7 @@ pub fn check_structure_fit(c: &mut Case<'_>, roof: &Roof, plan: f64, fit: Fit) {
         plan_sum += av[2].abs();
         if a3 > 1e-6 {
             let pitch = (av[2].abs() / a3).clamp(-1.0, 1.0).acos().to_degrees();
-            let (pitch_tol, planar_tol) = if fit == Fit::DacadJoined {
-                (0.1, 3e-3)
-            } else {
-                (0.01, 1e-3)
-            };
+            let (pitch_tol, planar_tol) = (0.01, 1e-3);
             c.eq_tol("face pitch", pitch, f.pitch_deg, pitch_tol);
             let nrm = [av[0] / a3, av[1] / a3, av[2] / a3];
             let o = f.polygon[0];
@@ -431,7 +426,7 @@ pub fn check_structure_fit(c: &mut Case<'_>, roof: &Roof, plan: f64, fit: Fit) {
         Fit::Exact => 1e-4 * plan.max(1.0),
         // Up to 1 mm on average along every side; the largest seen, each
         // byte-identical to DACAD in its core emulator, is 0.6 mm.
-        Fit::Dacad | Fit::DacadSteps | Fit::DacadJoined => 1e-4 * plan.max(1.0) + 1e-3 * sides,
+        Fit::Dacad | Fit::DacadSteps => 1e-4 * plan.max(1.0) + 1e-3 * sides,
     };
     if stepped {
         c.ok(
@@ -463,7 +458,7 @@ pub fn check_structure_fit(c: &mut Case<'_>, roof: &Roof, plan: f64, fit: Fit) {
             .sum();
         let t = match fit {
             Fit::Exact => 2e-3 * (1.0 + want_sides / 100.0),
-            Fit::Dacad | Fit::DacadSteps | Fit::DacadJoined => 0.1 + 2e-3 * want_sides / 10.0,
+            Fit::Dacad | Fit::DacadSteps => 0.1 + 2e-3 * want_sides / 10.0,
         };
         c.eq_tol("face sides vs lines", sides, want_sides, t);
     }
@@ -479,6 +474,31 @@ pub fn no_error(c: &mut Case<'_>, roof: &Roof) {
 }
 
 // ---------------------------------------------------------------- helpers
+
+/// A counter-clockwise polygon with side `i` pushed out by `d[i]`, corners
+/// mitred.
+pub fn offset_each(pts: &[Point2], d: &[f64]) -> Vec<Point2> {
+    let n = pts.len();
+    let line = |i: usize| {
+        let (a, b) = (pts[i % n], pts[(i + 1) % n]);
+        let len = a.distance(b);
+        let (nx, ny) = ((b.y - a.y) / len, -(b.x - a.x) / len);
+        let o = d[i % n];
+        (
+            Point2::new(a.x + nx * o, a.y + ny * o),
+            (b.x - a.x, b.y - a.y),
+        )
+    };
+    (0..n)
+        .map(|i| {
+            let (p0, d0) = line(i + n - 1);
+            let (p1, d1) = line(i);
+            let den = d0.0 * d1.1 - d0.1 * d1.0;
+            let t = ((p1.x - p0.x) * d1.1 - (p1.y - p0.y) * d1.0) / den;
+            Point2::new(p0.x + d0.0 * t, p0.y + d0.1 * t)
+        })
+        .collect()
+}
 
 /// Pushes a counter-clockwise polygon out by `d` with mitred corners.
 pub fn offset(pts: &[(f64, f64)], d: f64) -> Vec<Point2> {

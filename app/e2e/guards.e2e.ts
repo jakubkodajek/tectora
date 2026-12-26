@@ -189,31 +189,39 @@ test.describe("a half-drawn footprint is not dropped without asking (UX-013)", (
 });
 
 test.describe("no export or offer from a roof the core refused (ERR-003)", () => {
-  const nonConvex = async (name: string) => {
+  /** A house of four gables: no wall carries a roof plane, so no roof core gives it a roof. */
+  const noEave = (p: any) => p.parts[0].edges.forEach((e: any) => (e.pitch_deg = 90));
+  const refusedJob = async (name: string) => {
     const id = await createExample("hip", name);
     const p = await loadProject(id);
-    p.chimneys = [{ corners: [{ x: 5, y: 3 }, { x: 7, y: 3 }, { x: 6, y: 3.3 }, { x: 7, y: 5 }, { x: 5, y: 5 }], height: 9 }];
+    noEave(p);
     await bridge("save_project", { id, project: p });
     return id;
+  };
+  /** Fixed by hand: the two long walls made eaves. */
+  const makeEaves = async (page: Page) => {
+    for (const wall of [0, 2]) {
+      await selectWall(page, wall);
+      await bar(page, "def.title").getByRole("radio", { name: cs("edge.eave") }).click();
+    }
   };
   const jobTab = (page: Page) => page.locator("aside .tabs").getByRole("tab", { name: cs("dock.job") });
 
   test("Export is disabled with the reason while the roof has a calculation error", async ({ app, page }) => {
-    await nonConvex("Chyba");
+    await refusedJob("Chyba");
     await openEditor(app, "Chyba");
-    await expect(page.locator(".warn-bar").filter({ hasText: cs("opening.nonConvexAll", { n: 1 }) })).toBeVisible();
+    await expect(page.locator(".warn-bar strong")).toBeVisible();
     const exp = tool(page, "tool.export");
     await expect(exp).toBeDisabled();
     await expect(exp).toHaveAttribute("title", cs("tool.exportBlocked"));
     // Fixed: export works again.
-    await page.locator(".warn-bar").getByRole("button", { name: cs("opening.show") }).click();
-    await page.keyboard.press("Delete");
+    await makeEaves(page);
     await expect(exp).toBeEnabled();
     await expect(exp).toHaveAttribute("title", cs("tool.exportHint"));
   });
 
   test("a roof the core refused shows no figures in Results and the status bar, only a dash (ERR-004)", async ({ app, page }) => {
-    await nonConvex("Bez čísel");
+    await refusedJob("Bez čísel");
     await openEditor(app, "Bez čísel");
     await page.locator("aside .tabs").getByRole("tab", { name: cs("dock.results") }).click();
     const results = page.locator(".results");
@@ -226,14 +234,13 @@ test.describe("no export or offer from a roof the core refused (ERR-003)", () =>
     for (const v of await lines.allTextContents()) expect(v).toBe("—");
     await expect(results).not.toContainText("0,00");
     // Fixed: the figures come back.
-    await page.locator(".warn-bar").getByRole("button", { name: cs("opening.show") }).click();
-    await page.keyboard.press("Delete");
+    await makeEaves(page);
     await expect(results.getByTestId("res-area")).toHaveText(/m²/);
     await expect(page.getByTestId("status-area").locator("b")).toHaveText(/m²/);
   });
 
   test("the job cannot be set to offer or ordered while the roof has a calculation error", async ({ app, page }) => {
-    const id = await nonConvex("Nabídka");
+    const id = await refusedJob("Nabídka");
     await openEditor(app, "Nabídka");
     await jobTab(page).click();
     const status = page.locator("aside .job select");
@@ -255,7 +262,7 @@ test.describe("no export or offer from a roof the core refused (ERR-003)", () =>
     p.result_snapshot = await bridge("take_snapshot", { project: p });
     await bridge("save_project", { id, project: p });
     p = await loadProject(id);
-    p.chimneys = [{ corners: [{ x: 5, y: 3 }, { x: 7, y: 3 }, { x: 6, y: 3.3 }, { x: 7, y: 5 }, { x: 5, y: 5 }], height: 9 }];
+    noEave(p);
     await bridge("save_project", { id, project: p });
     const area = p.result_snapshot.roof_area;
     expect(area).toBeGreaterThan(0);

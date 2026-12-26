@@ -42,7 +42,7 @@ board, not their transcripts. The design follows Anthropic's own review tooling
 | --- | --- | --- |
 | `tectora-ux-reviewer` | whole-app user journeys, wording, flow | `ux.md` |
 | `tectora-ui-reviewer` | every button and control, states, keyboard, i18n, contrast, layout, E2E | `ui.md` |
-| `tectora-math-reviewer` | roof math, DACAD parity, quantities, breakdown, numerics | `math.md` |
+| `tectora-math-reviewer` | roof math, comparison with DACAD, quantities, breakdown, numerics | `math.md` |
 | `tectora-arch-reviewer` | module boundaries, MCP parity, schema, security | `arch.md` |
 | `tectora-test-reviewer` | behaviour no test would catch, weak tests | `test.md` |
 | `tectora-error-hunter` | swallowed errors, panics, silent UI failures | `errors.md` |
@@ -70,7 +70,7 @@ Scale to the ask and say which tier you chose:
 | one area ("check the calculations") | that reviewer | step 4 |
 | "whole app", "deep", before a release | all six area reviewers | step 4 |
 
-A diff that touches `dcore/`, `modell/`, `coresol/`, `calc/`, quantities or
+A diff that touches `crates/tectora-roof`, `own/`, `calc/`, quantities or
 the file format always gets `tectora-math-reviewer` or
 `tectora-arch-reviewer`, however small it is.
 
@@ -84,6 +84,15 @@ mkdir -p "target/review/$RUN"/{shots,tests,verify}
 Note the branch and commit. For a diff, note the base too
 (`git merge-base origin/main HEAD`) and save the file list
 (`git diff --stat <base>...HEAD > target/review/$RUN/diff.txt`).
+
+Write the round's contract to `target/review/$RUN/contract.md` before any
+reviewer starts: the commit, the scope, the output of
+`python3 scripts/check_spec.py --list` (the rules in force and which are
+`partial`), and these three lines: a finding names the `docs/spec/` rule it
+breaks; a behaviour no rule covers is a spec gap, queued and not fixed;
+what `docs/spec/deviations.md` lists is not filed. Give every agent the
+path. Reviewers attack the `partial` rules first: that is where the tests
+are known to be thin.
 
 If this area was reviewed before (`ls target/review/`, the audit folders the
 person names, the "Blockers / open questions" of the last entries in
@@ -175,7 +184,17 @@ Write `target/review/<RUN>/summary.md`:
    could run here (native dialogs, installers, macOS / Windows).
 4. "To check": unverified or low-confidence items in one line each, and
    what was skipped as known (`known-open.md`), as a count with the file.
-5. Fix order: S1 first, each with the test that should prove the fix.
+5. Fix order: S1 first, each with the rule it breaks and the test that
+   should prove the fix.
+6. Spec gaps: every `GAP-…` item with its proposed rule, for a decision
+   (Fable; Jakub where a roof result, a DACAD fixture or the file format
+   changes). A gap is not fixed in this round; an accepted one becomes a
+   rule in `docs/spec/` with its oracle first.
+7. The round's three counts, appended as one line to
+   `memory/audit-rounds.md` (date, run, commit): rule violations confirmed,
+   spec gaps queued, findings rejected by the verifiers. Rounds converge
+   when the first number falls; a round with only gaps and rejections is
+   the sign to stop auditing and decide the gaps.
 
 Do not fix anything in this skill. Report to the person: counts by severity,
 the top findings, and the path to `summary.md`. Fixes go through the normal
@@ -188,4 +207,4 @@ each starting with a failing test.
 - Agents are read-only on the source tree. Run `git status` after the run; if
   one edited a source file, revert it and say so.
 - A finding that contradicts a project rule in `AGENTS.md` (for example
-  "change the core to be geometrically exact") is rejected with the rule.
+  "make the roof match DACAD" without a spec rule) is rejected with the rule.

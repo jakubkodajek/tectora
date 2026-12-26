@@ -1,6 +1,4 @@
-//! The result types under their former path: [`crate::result`] holds them
-//! and [`crate::sweep`] the sweep engine. Callers in other crates and the
-//! tests use `tectora_core::roof::*`.
+//! The result types under the path callers in other crates and the tests use
+//! (`tectora_core::roof::*`): [`crate::result`] holds them.
 
 pub use crate::result::*;
-pub use crate::sweep::generate;

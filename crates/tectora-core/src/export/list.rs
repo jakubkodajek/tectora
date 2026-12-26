@@ -105,12 +105,18 @@ pub(super) fn sol_value(v: f64) -> f64 {
     if !v.is_finite() || v.abs() > 1e9 {
         return v;
     }
-    f64::from(crate::coresol::num::requantize(v as f32))
+    f64::from(crate::printf::requantize(v as f32))
 }
 
 pub(super) struct ListLine {
     pub(super) code: String,
     pub(super) length: f64,
+    /// The materials of the faces the line bounds (`None`: a line drawn by
+    /// hand, which counts for every covering).
+    pub(super) covers: Option<Vec<u8>>,
+    /// The part of DACAD's corrections of the line's code (`minus`) that
+    /// lies on this line (`lineinfo::counted_lengths`).
+    pub(super) minus_share: f64,
 }
 
 pub(super) struct ListFace {
@@ -162,19 +168,15 @@ pub(super) fn cut_rows(project: &Project, face: &crate::result::RoofFace, total:
 /// of `face`, m² on the slope, by the plan they share.
 fn object_cuts(project: &Project, face: &crate::result::RoofFace) -> Vec<Cut> {
     use geo::{Area, BooleanOps, MultiPolygon};
-    let outline = MultiPolygon::new(vec![crate::sweep::join::to_geo(&crate::openings::plan(
-        face,
-    ))]);
-    let (up, tan) = crate::openings::slope(face);
+    let outline = MultiPolygon::new(vec![crate::planar::to_geo(&crate::planar::plan(face))]);
+    let (up, tan) = crate::planar::slope(face);
     let sec = (1.0 + tan * tan).sqrt();
     let mut rows = Vec::new();
     for (item, corners) in cutouts(project).into_iter().enumerate() {
         if corners.len() < 3 {
             continue;
         }
-        let cut = outline.intersection(&MultiPolygon::new(vec![crate::sweep::join::to_geo(
-            &corners,
-        )]));
+        let cut = outline.intersection(&MultiPolygon::new(vec![crate::planar::to_geo(&corners)]));
         let a = cut.unsigned_area();
         if a < 1e-9 {
             continue;
@@ -295,15 +297,14 @@ pub fn cutout_deductions(
                     None => {
                         // One row for the whole face: every object cutting
                         // it has no figure of its own.
-                        let outline = MultiPolygon::new(vec![crate::sweep::join::to_geo(
-                            &crate::openings::plan(f),
-                        )]);
+                        let outline =
+                            MultiPolygon::new(vec![crate::planar::to_geo(&crate::planar::plan(f))]);
                         for (i, c) in shapes.iter().enumerate().take(n) {
                             if c.len() >= 3
                                 && outline
-                                    .intersection(&MultiPolygon::new(vec![
-                                        crate::sweep::join::to_geo(c),
-                                    ]))
+                                    .intersection(&MultiPolygon::new(vec![crate::planar::to_geo(
+                                        c,
+                                    )]))
                                     .unsigned_area()
                                     > 1e-9
                             {
@@ -336,7 +337,72 @@ pub(super) struct Collected {
     /// Faces per part (index = part), then the dormer and hand-drawn faces.
     pub(super) faces: Vec<Vec<ListFace>>,
     pub(super) other_faces: Vec<ListFace>,
+    /// Faces of another covering than tiles on a roof that has tiles too:
+    /// out of the face rows and the line totals, in the material rows only
+    /// (see [`tiles_only`]).
+    pub(super) covering_faces: Vec<ListFace>,
+    /// Per part: all its faces are of another covering, so it has no
+    /// `Dach-Nummer` row.
+    pub(super) all_other: Vec<bool>,
     pub(super) minus: BTreeMap<String, f64>,
+}
+
+impl Collected {
+    /// Every face with its own material row in PLOCHY.
+    pub(super) fn all_faces(&self) -> impl Iterator<Item = &ListFace> {
+        self.faces
+            .iter()
+            .flatten()
+            .chain(&self.other_faces)
+            .chain(&self.covering_faces)
+    }
+}
+
+/// The price sheet prices tiles: it sums the face rows for the roof area
+/// and takes the eave, verge (its verge tiles), ridge and valley lengths
+/// from the line totals. On a roof with tiles and another covering (sheet
+/// metal on a lean-to, say) the face rows and the line totals hold the
+/// tiles only: the faces of the other coverings, and the lines that bound
+/// no tile face, are left out of them, and the material rows of PLOCHY
+/// still give every covering's area. A line between tiles and sheet metal
+/// bounds a tile face and stays. A roof of one covering keeps its list as
+/// it was (bug report 2026-12-22, Batelov 134: the lean-to's sheet metal
+/// was in the sheet's roof area, eave and verge tiles).
+fn tiles_only(c: &mut Collected) {
+    let tiles = |m: u8| crate::result::counted_material(m) == 1;
+    let has_tiles = c.all_faces().any(|f| tiles(f.material));
+    let has_other = c.all_faces().any(|f| !tiles(f.material));
+    if !has_tiles || !has_other {
+        return;
+    }
+    c.all_other = c
+        .faces
+        .iter()
+        .map(|fs| !fs.is_empty() && fs.iter().all(|f| !tiles(f.material)))
+        .collect();
+    let mut moved = Vec::new();
+    for fs in c
+        .faces
+        .iter_mut()
+        .chain(std::iter::once(&mut c.other_faces))
+    {
+        let (keep, other): (Vec<_>, Vec<_>) = std::mem::take(fs)
+            .into_iter()
+            .partition(|f| tiles(f.material));
+        *fs = keep;
+        moved.extend(other);
+    }
+    c.covering_faces.extend(moved);
+    // Each kept line counts less its own share of DACAD's corrections, so
+    // the shares of the lines left out do not come off the tiles' totals.
+    c.lines.retain(|l| match &l.covers {
+        Some(ms) => ms.is_empty() || ms.iter().any(|m| tiles(*m)),
+        None => true,
+    });
+    for l in &mut c.lines {
+        l.length -= l.minus_share;
+    }
+    c.minus.clear();
 }
 
 pub(super) fn collect(project: &Project, geos: &[RoofGeometry]) -> Collected {
@@ -346,11 +412,28 @@ pub(super) fn collect(project: &Project, geos: &[RoofGeometry]) -> Collected {
     let mut dormer_faces = Vec::new();
     let dormer_roof = geos.len() + 1;
     let mut wall_offset = 0usize;
+    let all_faces: Vec<&crate::result::RoofFace> = geos.iter().flat_map(|g| &g.faces).collect();
+    let cut = crate::lineinfo::cut_outlines(project);
     for (pi, geo) in geos.iter().enumerate() {
-        for l in &geo.lines {
+        let counted = crate::lineinfo::counted_lengths(project, &cut, geo);
+        for (li, l) in geo.lines.iter().enumerate() {
+            let mid = [
+                (l.a[0] + l.b[0]) / 2.0,
+                (l.a[1] + l.b[1]) / 2.0,
+                (l.a[2] + l.b[2]) / 2.0,
+            ];
+            let mut covers: Vec<u8> = all_faces
+                .iter()
+                .filter(|f| crate::quantities::bounds(f, mid))
+                .map(|f| f.material)
+                .collect();
+            covers.sort_unstable();
+            covers.dedup();
             lines.push(ListLine {
                 code: l.dacad_code().to_string(),
                 length: sol_value(l.length()),
+                covers: Some(covers),
+                minus_share: counted.get(li).map_or(0.0, |c| (l.length() - c).max(0.0)),
             });
         }
         for (code, len) in &geo.minus_lines {
@@ -406,6 +489,8 @@ pub(super) fn collect(project: &Project, geos: &[RoofGeometry]) -> Collected {
         lines.push(ListLine {
             code: l.code.clone(),
             length: sol_value(l.length()),
+            covers: None,
+            minus_share: 0.0,
         });
     }
     let manual = project
@@ -433,11 +518,19 @@ pub(super) fn collect(project: &Project, geos: &[RoofGeometry]) -> Collected {
     // r2 UX-006). A rectangle's sides along its depth, of their own pitch
     // (audit MATH-006), are a second row of the tier's number, as the list
     // gives every face of one wall the wall's number.
-    for (r, roof_no) in results
+    for (ti, (r, roof_no)) in results
         .iter()
         .zip(roofs)
-        .filter_map(|(r, n)| Some((r.as_ref()?, n?)))
+        .enumerate()
+        .filter_map(|(i, (r, n))| Some((i, (r.as_ref()?, n?))))
     {
+        let tier_material = |i: usize| {
+            project
+                .towers
+                .get(ti)
+                .and_then(|t| t.tiers.get(i))
+                .map_or(crate::tower::DEFAULT_TOWER_MATERIAL, |x| x.material)
+        };
         for t in r
             .tiers
             .iter()
@@ -472,18 +565,30 @@ pub(super) fn collect(project: &Project, geos: &[RoofGeometry]) -> Collected {
             });
         }
         for l in &r.lines {
+            // A pitch break at the bottom of a tier also bounds the tier
+            // below (`tower::lines_by_material`).
+            let mut covers = vec![tier_material(l.tier)];
+            if l.code == "c" && l.tier > 0 && l.at_bottom {
+                covers.push(tier_material(l.tier - 1));
+            }
             lines.push(ListLine {
                 code: l.code.to_string(),
                 length: l.length,
+                covers: Some(covers),
+                minus_share: 0.0,
             });
         }
     }
-    Collected {
+    let mut c = Collected {
         lines,
         faces,
         other_faces: dormer_faces,
+        covering_faces: Vec::new(),
+        all_other: Vec::new(),
         minus,
-    }
+    };
+    tiles_only(&mut c);
+    c
 }
 
 /// The roof number each tower's rows carry in the list (`Z<n>.<tier>`),
@@ -559,9 +664,11 @@ pub fn dacad_list_of(project: &Project, geos: &[RoofGeometry], opts: &ListOption
     // strings 1774-1775; DACAD run P3a, 2026-11-10). Tectora keeps no window
     // material, which is DACAD's default ("žiadny Materiál", string 1600).
     let faces = || c.faces.iter().flatten().chain(&c.other_faces);
-    if faces().any(|f| !f.windows.is_empty()) {
+    // A roof window is a product of its own: it is listed whatever the
+    // covering of its face (`tiles_only` takes only the face rows).
+    if c.all_faces().any(|f| !f.windows.is_empty()) {
         section(&mut out, "STREŠNÉ OKNÁ");
-        for f in faces() {
+        for f in c.all_faces() {
             let face = f.name.strip_prefix('Z').unwrap_or(&f.name);
             for (k, (w, h)) in f.windows.iter().enumerate() {
                 let _ = writeln!(
@@ -615,6 +722,11 @@ pub fn dacad_list_of(project: &Project, geos: &[RoofGeometry], opts: &ListOption
     }
     if project.parts.len() > 1 {
         for (i, fs) in c.faces.iter().enumerate() {
+            // A roof all of another covering than the tiles has no row of
+            // its own (`tiles_only`).
+            if c.all_other.get(i).copied().unwrap_or(false) {
+                continue;
+            }
             let s: f64 = fs.iter().map(ListFace::net).sum();
             let _ = writeln!(out, "   Dach-Nummer {}: normal: S={}", i + 1, area(s));
         }
@@ -636,7 +748,7 @@ pub fn dacad_list_of(project: &Project, geos: &[RoofGeometry], opts: &ListOption
     // in the roof area and out of the material rows, the list's rule
     // before audit MATH-007; whether DACAD's list does the same is open
     // (`docs/core-verification.md`, audit-core-r1 MATH-005).
-    for f in c.faces.iter().flatten().chain(&c.other_faces) {
+    for f in c.all_faces() {
         if f.material > 0 {
             *by_material.entry(f.material).or_default() += f.net();
         }

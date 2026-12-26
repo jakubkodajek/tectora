@@ -5,13 +5,15 @@
 //! with half-hips, pitch breaks, dormers, chimneys, windows, clad gables,
 //! joined and separate buildings, wall by wall.
 
+use tectora_core::calc::generate_project;
 use tectora_core::check::WarningKind;
 use tectora_core::edit::dormers::{DORMER_KINDS, build_dormer, default_params};
 use tectora_core::examples::{EXAMPLES, StandardRoof, standard_roof};
 use tectora_core::geom::Point2;
-use tectora_core::openings::generate_project;
 use tectora_core::quantities::roof_totals_of;
 use tectora_core::{Chimney, PitchBreak, Project, RoofWindow};
+
+mod support;
 
 const SHEET: u8 = 2;
 const TILES: u8 = 1;

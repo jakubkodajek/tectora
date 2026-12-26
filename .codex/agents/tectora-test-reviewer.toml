@@ -38,7 +38,8 @@ behavioural coverage, not line coverage.
    `PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers` if Playwright cannot find one).
 3. **Find the gaps.** Behaviour with no test, error paths never exercised,
    negative inputs (bad ids, NaN, huge values, damaged files), ignored tests
-   and why, tests behind `DACAD_SAMPLES` that never run in CI.
+   and why, tests behind `TECTORA_OWN_ROOFS` or `DACAD_ROUND`
+   that never run in CI.
 4. **Find weak tests.** Assertions that cannot fail (only `is_ok()`, snapshot
    rewritten on each run, tolerance so wide a wrong roof passes, E2E checks
    that a button exists but not what it did). Prove weakness where you can:

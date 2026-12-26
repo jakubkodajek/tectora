@@ -15,6 +15,7 @@
   import PlaceFields from "./PlaceFields.svelte";
   import { placementOf } from "./items";
   import { api } from "./api";
+  import { carryAlong } from "./carry";
   import { dormerRefusal, toAppError } from "./errors";
   import { notify, notifyError } from "./notify.svelte";
   import type { BarEdit } from "./jobedits";
@@ -33,8 +34,8 @@
     project: Project;
     result: CalcResult | null;
     index: number | null;
-    /** Stores `d` as dormer `at` (the one the value was typed for, even when the selection moved since). */
-    onchange: (d: Dormer, at: number) => void;
+    /** Stores `d` as dormer `at` (the one the value was typed for, even when the selection moved since), with the chimneys, windows and openings of `along`. */
+    onchange: (d: Dormer, at: number, along: Project | null) => void;
     ondelete: () => void;
     /** Opens the dormer window (plan and section). */
     onedit?: () => void;
@@ -88,11 +89,14 @@
         // roof, a pitch under 2°), as for MCP add_dormer (MATH-001, MATH-003).
         const probe = { ...$state.snapshot(job), dormers: job.dormers.map((x, i) => (i === at ? d : $state.snapshot(x))) } as Project;
         // The job as it is: an overlap with a tower's shaft it already had stays editable (r23 HUNT-2202).
-        await api.checkDormer(probe, at, $state.snapshot(job) as Project);
-        return d;
+        const before = $state.snapshot(job) as Project;
+        // At another place or turned, it takes what lies on its own roof along.
+        const along = await carryAlong(before, probe, at);
+        await api.checkDormer(probe, at, before);
+        return { d, along: along.length ? probe : null };
       },
-      (d, at) => {
-        if (d) onchange(d, at);
+      (r, at) => {
+        if (r) onchange(r.d, at, r.along);
       },
     ).catch((e) => {
       const why = dormerRefusal(e);

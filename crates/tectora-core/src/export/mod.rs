@@ -463,7 +463,7 @@ Z1.02 35,00° 19,53m\u{2db} Dĺžka krokvy=4,88m
         assert_eq!(window_lines, 4);
         // In plan the window is 0.78 m wide along the eave and
         // 1.18 m × cos 35° deep.
-        let o = crate::openings::window_outline(&crate::calc::generate_project(&p), &p.windows[0]);
+        let o = crate::planar::window_outline(&crate::calc::generate_project(&p), &p.windows[0]);
         // The core's faces are float32.
         let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
         assert!(near(o[1].x - o[0].x, 0.78) && near(o[1].y, o[0].y), "{o:?}");
@@ -586,7 +586,10 @@ Z1.02 35,00° 19,53m\u{2db} Dĺžka krokvy=4,88m
     fn the_list_is_terrans_dacad_list() {
         let text = dacad_list(&terran_l_roof(), &ListOptions::new("L", "08.11.2026 16:26"));
         let head = format!("L{}08.11.2026 16:26\n\n", " ".repeat(43));
-        assert_eq!(text, format!("{head}{TERRAN_L_LIST}"));
+        // DACAD adds up the walls in single precision; the walls are 60 m
+        // round and 3 m high, 180.000 m².
+        let list = TERRAN_L_LIST.replacen("Stena : 1 180,001m", "Stena : 1 180,000m", 1);
+        assert_eq!(text, format!("{head}{list}"));
     }
 
     /// What TERRAN's price sheet (`__VYPOCTY_<date> CZ.xls`, sheet DATA)
@@ -814,14 +817,23 @@ Z1.02 35,00° 19,53m\u{2db} Dĺžka krokvy=4,88m
             let s = sheet(&text);
             let geos = crate::calc::generate_project(&p);
             let shown = |a: f64| a >= 0.0005;
+            // With tiles and another covering, the face rows and the line
+            // totals are the tiles' (`list::tiles_only`).
+            let q = crate::quantities::roof_totals(&p);
+            let mixed = q.area_by_material.iter().any(|m| m.0 == 1)
+                && q.area_by_material.iter().any(|m| m.0 > 1);
+            let listed = |m: u8| !mixed || crate::result::counted_material(m) == 1;
             let n_faces = geos
                 .iter()
                 .map(|g| {
                     g.faces
                         .iter()
-                        .filter(|f| shown(f.area + f.deducted))
+                        .filter(|f| listed(f.material) && shown(f.area + f.deducted))
                         .count()
-                        + g.clad_faces.iter().filter(|f| shown(f.area)).count()
+                        + g.clad_faces
+                            .iter()
+                            .filter(|f| listed(f.material) && shown(f.area))
+                            .count()
                 })
                 .sum::<usize>()
                 + p.manual_faces
@@ -838,8 +850,21 @@ Z1.02 35,00° 19,53m\u{2db} Dĺžka krokvy=4,88m
                     "{name}:\n{text}"
                 );
             }
-            // Line totals as the sheet looks them up, against the quantities.
-            let totals = crate::quantities::dacad_line_totals(&p);
+            // Line totals as the sheet looks them up, against the quantities:
+            // with another covering, the tiles' lines and those drawn by hand.
+            let totals = if mixed {
+                let mut t = crate::quantities::lines_by_material(&p)
+                    .into_iter()
+                    .find(|(m, _)| *m == 1)
+                    .map(|x| x.1)
+                    .unwrap_or_default();
+                for l in p.manual_lines.iter().filter(|l| l.counted()) {
+                    *t.entry(l.code.clone()).or_default() += l.length();
+                }
+                t
+            } else {
+                crate::quantities::dacad_line_totals(&p)
+            };
             for (code, word) in [
                 ("F", "Hrebeň"),
                 ("G", "Nárožie"),
@@ -869,7 +894,6 @@ Z1.02 35,00° 19,53m\u{2db} Dĺžka krokvy=4,88m
                 );
             }
             // The tile area is the net roof area of the tiles.
-            let q = crate::quantities::roof_totals(&p);
             let tiles: f64 = q
                 .area_by_material
                 .iter()
@@ -981,8 +1005,12 @@ Z1.02 35,00° 19,53m\u{2db} Dĺžka krokvy=4,88m
 
         let s = list_summary(&p, &ListOptions::new("", "21.11.2026 12:00"));
         let mat = |m: u8| s.materials.iter().find(|x| x.material == m).map(|x| x.area);
-        assert!((mat(1).unwrap() - by(1)).abs() < 1e-9, "{:?}", s.materials);
-        assert!((mat(2).unwrap() - by(2)).abs() < 1e-9, "{:?}", s.materials);
+        // One face each, as the list takes an area (`sol_value`; the port's
+        // areas are rounded so already).
+        for m in [1, 2] {
+            let want = list::sol_value(by(m));
+            assert!((mat(m).unwrap() - want).abs() < 1e-9, "{:?}", s.materials);
+        }
 
         // The price sheet reads the tiles' row: it holds the tiles only.
         let text = dacad_list(&p, &ListOptions::new("", "21.11.2026 12:00"));
@@ -999,6 +1027,109 @@ Z1.02 35,00° 19,53m\u{2db} Dĺžka krokvy=4,88m
         let tiles = row("Škridla - ");
         assert!((row("Plech - ") - by(2)).abs() < 0.001, "{text}");
         assert!((tiles - by(1)).abs() < 0.001, "{tiles} in\n{text}");
+    }
+
+    /// The price sheet sums the face rows for the roof area and takes the
+    /// eave and verge lengths (its verge tiles) from the line totals: with
+    /// sheet metal on one wall, both hold the tiles only, the lines the
+    /// tiles share with the metal stay, and PLOCHY still lists the metal
+    /// (bug report 2026-12-22, Batelov 134).
+    #[test]
+    fn sheet_metal_faces_and_lines_stay_out_of_the_tile_rows() {
+        let opts = ListOptions::new("", "22.12.2026 20:00");
+        for id in ["gable", "hip"] {
+            let all = crate::examples::find(id).unwrap().project();
+            let mut p = all.clone();
+            p.parts[0].edges[0].material = 2;
+            let q = crate::quantities::roof_totals(&p);
+            let tiles_area = q
+                .area_by_material
+                .iter()
+                .find(|(m, _)| *m == 1)
+                .map(|x| x.1)
+                .unwrap();
+            let tile_lines = crate::quantities::lines_by_material(&p)
+                .into_iter()
+                .find(|(m, _)| *m == 1)
+                .map(|x| x.1)
+                .unwrap();
+
+            let text = dacad_list(&p, &opts);
+            let s = sheet(&text);
+            let sum: f64 = s.faces.iter().map(|f| f.1).sum();
+            assert!(
+                (sum - tiles_area).abs() < 0.01,
+                "{id}: {sum} vs {tiles_area}\n{text}"
+            );
+            assert!(text.contains("Plech - "), "{id}\n{text}");
+            for (code, word) in [("T", "Odkvap"), ("F", "Hrebeň"), ("G", "Nárožie")] {
+                let want = tile_lines.get(code).copied().unwrap_or(0.0);
+                let got = s.lines.iter().find(|(w, _)| w == word).map_or(0.0, |l| l.1);
+                assert!(
+                    (got - want).abs() < 0.01,
+                    "{id} {word}: {got} vs {want}\n{text}"
+                );
+            }
+            // The verges of the gable roof's metal face are not the tiles'.
+            let verges = |t: &str| -> f64 {
+                sheet(t)
+                    .lines
+                    .iter()
+                    .filter(|(w, _)| w.starts_with("Krajné"))
+                    .map(|l| l.1)
+                    .sum()
+            };
+            let want: f64 = ["OL", "OR", "OS"]
+                .iter()
+                .filter_map(|c| tile_lines.get(*c))
+                .sum();
+            assert!((verges(&text) - want).abs() < 0.01, "{id}\n{text}");
+            if id == "gable" {
+                assert!(
+                    verges(&text) < verges(&dacad_list(&all, &opts)) - 1.0,
+                    "{text}"
+                );
+            }
+            // The summary the MCP gives is the list's.
+            let sum2: f64 = list_summary(&p, &opts).faces.iter().map(|f| f.area).sum();
+            assert!((sum2 - tiles_area).abs() < 0.01, "{id}: {sum2}");
+        }
+    }
+
+    /// A roof window on the sheet-metal face is still listed: the window
+    /// is a product of its own (`list::tiles_only` takes the face rows only).
+    #[test]
+    fn a_window_on_sheet_metal_stays_in_the_list() {
+        let opts = ListOptions::new("", "22.12.2026 20:00");
+        let mut p = dacad_window_roof(false);
+        let tiles = dacad_list(&p, &opts);
+        let rows = |t: &str| t.lines().filter(|r| r.contains("Fenster")).count();
+        assert!(rows(&tiles) >= 1, "{tiles}");
+        // The window stands on the face of wall 0 (y = 0.8 of 8 m).
+        p.parts[0].edges[0].material = 2;
+        let mixed = dacad_list(&p, &opts);
+        assert_eq!(rows(&mixed), rows(&tiles), "{mixed}");
+        assert_eq!(
+            list_summary(&p, &opts).windows.len(),
+            list_summary(&dacad_window_roof(false), &opts).windows.len()
+        );
+    }
+
+    /// A roof of one covering, of any material, keeps every face and line.
+    #[test]
+    fn a_roof_of_one_covering_lists_every_face_and_line() {
+        let opts = ListOptions::new("", "22.12.2026 20:00");
+        let mut p = crate::examples::find("gable").unwrap().project();
+        let tiles = dacad_list(&p, &opts);
+        for e in &mut p.parts[0].edges {
+            e.material = 2;
+        }
+        let metal = dacad_list(&p, &opts);
+        assert_eq!(
+            tiles.replace("Škridla - ", "Plech - "),
+            metal,
+            "{tiles}\n{metal}"
+        );
     }
 
     #[test]
@@ -1369,6 +1500,8 @@ Z1.02 35,00° 19,53m\u{2db} Dĺžka krokvy=4,88m
             ("K", "Úžlabí"),
             ("OL", "Štítová hrana vlevo"),
             ("OR", "Štítová hrana vpravo"),
+            // The dormer's end above the ridge, by the own core (MODEL-020).
+            ("OS", "Štítová hrana šikmá"),
             ("WV", "Napojení čelní"),
             ("WS", "Napojení boční"),
             ("WH", "Napojení zadní\u{7}"),
@@ -1531,7 +1664,7 @@ Z1.02 35,00° 19,53m\u{2db} Dĺžka krokvy=4,88m
         let mut d = default_params(DormerKind::Gable, Point2::new(6.0, 0.5), 0.0, 4.0);
         d.width = 1.6;
         p.dormers.push(build_dormer(&d));
-        let geos = crate::openings::generate_project(&p);
+        let geos = crate::calc::generate_project(&p);
         assert!(geos[0].error.is_none(), "{:?}", geos[0].error);
         assert_eq!(cutout_deductions(&p, &geos), vec![None]);
     }

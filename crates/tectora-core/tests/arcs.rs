@@ -228,7 +228,7 @@ fn p14_a_rounded_reflex_corner_of_an_l_stays_a_valid_outline() {
         "{before} -> {after}"
     );
     assert!(p.problems().is_empty(), "{:?}", p.problems());
-    let geos = tectora_core::openings::generate_project(&p);
+    let geos = tectora_core::calc::generate_project(&p);
     assert!(geos[0].error.is_none(), "{:?}", geos[0].error);
 }
 
@@ -267,7 +267,7 @@ mod with_preset_tiers {
     /// M273: a rounded corner of so many walls that its corners turn by less
     /// than 2° is refused as too flat (the core would merge them).
     #[test]
-    fn r05_a_rounded_corner_of_too_many_walls_is_too_flat() {
+    pub(super) fn r05_a_rounded_corner_of_too_many_walls_is_too_flat() {
         let mut p = rect(20.0, 20.0, [(30.0, 3.0, 0.0); 4]);
         let part = &mut p.parts[0];
         let before = part.clone();
@@ -279,7 +279,7 @@ mod with_preset_tiers {
 
     /// M277: a wall that is a direction marker is no arc wall.
     #[test]
-    fn r06_a_marker_wall_is_no_arc() {
+    pub(super) fn r06_a_marker_wall_is_no_arc() {
         let mut p = rect(12.0, 10.0, [(30.0, 3.0, 0.0); 4]);
         let part = &mut p.parts[0];
         let segs = arcs::bend_wall(part, 0, 2.0, None).unwrap();
@@ -292,7 +292,7 @@ mod with_preset_tiers {
     /// differ, whose corners turn differently, or turn by more than 60° is not
     /// offered "Straighten" (which would delete the user's corners).
     #[test]
-    fn r19_walls_that_are_no_arc_are_not_taken_for_one() {
+    pub(super) fn r19_walls_that_are_no_arc_are_not_taken_for_one() {
         let part = |pts: &[(f64, f64)]| support::uniform(pts, 30.0, 3.0, 0.0).parts[0].clone();
         // A bay of three walls of unequal length, equal 30° turns.
         let step = |a: f64, l: f64, p: (f64, f64)| {
@@ -343,7 +343,7 @@ mod with_preset_tiers {
     /// a reason and the job stays as it was (not only "the editor and MCP
     /// agree"); a problem the building had before blocks no arc elsewhere.
     #[test]
-    fn r23_an_arc_that_crosses_the_outline_is_refused_with_its_reason() {
+    pub(super) fn r23_an_arc_that_crosses_the_outline_is_refused_with_its_reason() {
         use tectora_core::commands::{ArcEdit, arc_edit};
         let p = rect(
             10.0,

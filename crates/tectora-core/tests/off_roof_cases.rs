@@ -9,6 +9,7 @@ use support::*;
 use tectora_core::check::WarningKind;
 use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
 use tectora_core::geom::Point2;
+use tectora_core::roof::{RoofFace, RoofGeometry};
 use tectora_core::{Project, RoofPart};
 
 // ---------------------------------------------------- criteria 13 to 15
@@ -28,31 +29,64 @@ fn off_roof(roof: &Roof, part: usize) -> Vec<Option<usize>> {
         .collect()
 }
 
-fn departed_roofs() -> Vec<(&'static str, Project, WarningKind, Point2)> {
+/// Whether `part` carries the notice that a wing was put into the house's
+/// plane (MODEL-027) as it must: once where one was (`merged`), else never.
+fn noticed(roof: &Roof, part: usize, merged: bool) -> bool {
+    let said = kinds(roof, part).into_iter();
+    said.filter(|k| *k == WarningKind::MergedPlanes).count() == usize::from(merged)
+}
+
+/// The faces of two buildings are the same. The core puts a roof
+/// together from pieces, so its faces may come with their corners in
+/// another order and the last bits of a height apart.
+fn same_faces(got: &RoofGeometry, want: &RoofGeometry) {
+    assert_eq!(got.faces.len(), want.faces.len());
+    let same = |f: &RoofFace, g: &RoofFace| {
+        let holds = |a: &RoofFace, b: &RoofFace| {
+            a.polygon.iter().all(|p| {
+                b.polygon
+                    .iter()
+                    .any(|q| (0..3).all(|i| (p[i] - q[i]).abs() < 1e-6))
+            })
+        };
+        f.edge == g.edge
+            && f.material == g.material
+            && (f.pitch_deg - g.pitch_deg).abs() < 1e-9
+            && (f.area - g.area).abs() < 1e-6
+            && (f.deducted - g.deducted).abs() < 1e-9
+            && holds(f, g)
+            && holds(g, f)
+    };
+    let mut left: Vec<&RoofFace> = want.faces.iter().collect();
+    for f in &got.faces {
+        let k = (left.iter().position(|g| same(f, g)))
+            .unwrap_or_else(|| panic!("{f:?} is no face of {left:?}"));
+        left.swap_remove(k);
+    }
+}
+
+/// The line totals of two roofs are the same to a micrometre (see
+/// [`same_faces`]).
+fn same_lines(got: &Roof, want: &Roof) {
+    let codes = |r: &Roof| r.lines.keys().cloned().collect::<Vec<_>>();
+    assert_eq!(codes(got), codes(want));
+    for (code, len) in &want.lines {
+        near(code, got.line(code), *len, 1e-6);
+    }
+}
+
+/// Roofs DACAD's core stops on, each with whether its wing is put into the
+/// house's plane and a place for a dormer.
+fn departed_roofs() -> Vec<(&'static str, Project, bool, Point2)> {
     vec![
-        (
-            "merged T",
-            jakub_t(2.9),
-            WarningKind::MergedPlanes,
-            Point2::new(8.0, 4.0),
-        ),
-        (
-            "lean-to T",
-            jakub_t(2.0),
-            WarningKind::WingJoined,
-            Point2::new(8.0, 4.0),
-        ),
-        (
-            "departed hip",
-            departed_hip(),
-            WarningKind::NotCalculatedByCore,
-            Point2::new(5.0, 3.0),
-        ),
+        ("merged T", jakub_t(2.9), true, Point2::new(8.0, 4.0)),
+        ("lean-to T", jakub_t(2.0), false, Point2::new(8.0, 4.0)),
+        ("departed hip", departed_hip(), false, Point2::new(5.0, 3.0)),
     ]
 }
 
 fn dormer_off(index: usize) {
-    let (name, base, notice, _) = departed_roofs().swap_remove(index);
+    let (name, base, merged, _) = departed_roofs().swap_remove(index);
     let bare = calc(&base);
     assert!(
         bare.geos[0].error.is_none(),
@@ -70,11 +104,7 @@ fn dormer_off(index: usize) {
             roof.geos[0].error
         );
         assert_eq!(off_roof(&roof, 0), vec![Some(0)], "{n}");
-        assert!(
-            kinds(&roof, 0).contains(&notice),
-            "{n}: {:?}",
-            kinds(&roof, 0)
-        );
+        assert!(noticed(&roof, 0, merged), "{n}: {:?}", kinds(&roof, 0));
         near(&format!("{n} area"), roof.area, bare.area, 1e-9);
         assert_eq!(
             roof.lines.keys().collect::<Vec<_>>(),
@@ -100,7 +130,7 @@ fn a_dormer_off_a_lean_to_wing_roof_is_warned() {
     dormer_off(1);
 }
 
-/// ... and a roof from the sweep.
+/// ... and a hip roof with a corner moved.
 #[test]
 fn a_dormer_off_a_swept_roof_is_warned() {
     dormer_off(2);
@@ -155,14 +185,7 @@ fn each_building_carries_the_off_roof_warning_of_its_own_dormer() {
         }
         assert_eq!(off_roof(&roof, t), vec![Some(0)], "{n}: the T");
         assert_eq!(off_roof(&roof, r), vec![Some(1)], "{n}: the rectangle");
-        assert_eq!(
-            kinds(&roof, t)
-                .iter()
-                .filter(|k| **k == WarningKind::WingJoined)
-                .count(),
-            1,
-            "{n}"
-        );
+        assert!(noticed(&roof, t, false), "{n}");
     }
 }
 
@@ -350,14 +373,14 @@ fn an_object_off_the_roof_is_warned_while_another_building_fails() {
     assert_eq!(off_items(&roof, 1), vec![]);
     // The roof itself is the one without the objects.
     for (g, b) in roof.geos.iter().zip(&bare.geos) {
-        assert_eq!(g.faces, b.faces);
+        same_faces(g, b);
         assert_eq!(
             g.error.as_ref().map(|e| e.kind),
             b.error.as_ref().map(|e| e.kind)
         );
     }
     near("area", roof.area, bare.area, 1e-9);
-    assert_eq!(roof.lines, bare.lines);
+    same_lines(&roof, &bare);
 }
 
 /// HUNT-1603: B, a failing building, crosses A (a cross drawn as two
@@ -396,14 +419,14 @@ fn an_object_inside_a_failing_building_is_not_judged() {
     assert_eq!(off_items(&roof, 0), vec![]);
     assert_eq!(off_items(&roof, 1), vec![]);
     for (g, b) in roof.geos.iter().zip(&bare.geos) {
-        assert_eq!(g.faces, b.faces);
+        same_faces(g, b);
         assert_eq!(
             g.error.as_ref().map(|e| e.kind),
             b.error.as_ref().map(|e| e.kind)
         );
     }
     near("area", roof.area, bare.area, 1e-9);
-    assert_eq!(roof.lines, bare.lines);
+    same_lines(&roof, &bare);
     // Moved outside both buildings (and still nearest to Main): warned.
     let mut q = base.clone();
     q.windows.push(window(3.0, -3.0));

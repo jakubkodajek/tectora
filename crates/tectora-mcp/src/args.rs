@@ -274,6 +274,7 @@ pub(crate) fn parse_part(v: &Value, index: usize) -> Result<RoofPart, String> {
     }
     let mut part = RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: v
             .get("name")
             .and_then(Value::as_str)
@@ -369,10 +370,6 @@ pub(crate) fn unknown_keys(schema: &Value, value: &Value, path: &str, out: &mut 
     }
 }
 
-/// Argument paths whose enum the tool checks with its own explanation
-/// (`export_plan` says why `png` is not available over MCP).
-pub(crate) const ENUMS_EXPLAINED_BY_TOOL: &[&str] = &["format"];
-
 /// Checks `value` against the types, enums and item counts of `schema`
 /// (the tool's published `inputSchema`): a value of the wrong type or
 /// outside an enum used to be dropped or replaced by a default, and the
@@ -382,10 +379,6 @@ pub(crate) const ENUMS_EXPLAINED_BY_TOOL: &[&str] = &["format"];
 /// path.
 pub(crate) fn schema_mismatch(schema: &Value, value: &Value, path: &str) -> Option<String> {
     if value.is_null() {
-        return None;
-    }
-    // Enums a tool answers itself with a better reason.
-    if ENUMS_EXPLAINED_BY_TOOL.contains(&path) && value.is_string() {
         return None;
     }
     // The value as the client sent it, cut so an answer never echoes a

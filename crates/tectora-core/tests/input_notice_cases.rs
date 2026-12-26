@@ -7,10 +7,13 @@
 //! face's pitch against its wall, so a part without an eave wall, a
 //! half-hip or a break never has a sound roof to refuse.
 
+#[path = "support/mod.rs"]
+mod support;
+
+use tectora_core::calc::generate_project;
 use tectora_core::check::{Fit, WarningKind, sound};
 use tectora_core::geom::Point2;
 use tectora_core::model::{ManualFace, PitchBreak};
-use tectora_core::openings::generate_project;
 use tectora_core::{EdgeDef, Project, RoofPart};
 
 fn edge(x: f64, y: f64, pitch: f64, eave: f64, overhang: f64) -> EdgeDef {
@@ -26,6 +29,7 @@ fn plain_gable() -> Project {
     let mut p = Project::new("gable");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges: vec![
             edge(0.0, 0.0, 40.0, 3.0, 0.0),

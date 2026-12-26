@@ -136,10 +136,7 @@ fn every_shaft_is_cut_by_its_true_plan_area() {
             "{name}: cut {cut} m², expected {hole} m²"
         );
         let warnings = serde_json::to_string(&v["parts"][0]["geometry"]["warnings"]).unwrap();
-        assert!(
-            !warnings.contains("not_calculated_by_core"),
-            "{name}: {warnings}"
-        );
+        assert!(["[]", "null"].contains(&&*warnings), "{name}: {warnings}");
     }
 }
 
@@ -178,7 +175,7 @@ fn a_shaft_that_takes_the_whole_roof_is_named_in_the_warning() {
     let mut p = host();
     p.towers
         .push(Tower::pyramid(Point2::new(15.0, 6.0), 40.0, 17.0, 2.0));
-    let geos = tectora_core::openings::generate_project(&p);
+    let geos = tectora_core::calc::generate_project(&p);
     let w = geos[0]
         .warnings
         .iter()
@@ -195,7 +192,7 @@ fn a_shaft_that_takes_the_whole_roof_is_named_in_the_warning() {
     });
     c.towers
         .push(Tower::pyramid(Point2::new(60.0, 6.0), 3.0, 17.0, 2.0));
-    let geos = tectora_core::openings::generate_project(&c);
+    let geos = tectora_core::calc::generate_project(&c);
     for w in &geos[0].warnings {
         assert!(w.towers.is_empty(), "{w:?}");
     }
@@ -308,7 +305,7 @@ fn a_tiny_shaft_is_cut_as_a_small_regular_polygon() {
         let hole = plan / PITCH.to_radians().cos();
         assert!((cut - hole).abs() < 0.002, "{name}: cut {cut}, hole {hole}");
         let warnings = serde_json::to_string(&v["parts"][0]["geometry"]["warnings"]).unwrap();
-        assert!(!warnings.contains("not_calculated_by_core"), "{name}");
+        assert!(["[]", "null"].contains(&&*warnings), "{name}: {warnings}");
         // The abutment is about the shaft's perimeter (an ellipse on the
         // 40° face), not three times it.
         let abut = code(&v, "WV") + code(&v, "WH") + code(&v, "WS");
@@ -430,7 +427,7 @@ fn r20_every_valid_shafts_cut_is_a_polygon_the_core_takes() {
                 if (area(&fp) - plan).abs() > 1e-6 * plan.max(1.0) {
                     why.push(format!("area {} vs plan {plan}", area(&fp)));
                 }
-                if !tectora_core::openings::dacad_convex(&fp) {
+                if !tectora_core::planar::turns_one_way(&fp) {
                     why.push("not convex as the core reads it".into());
                 }
                 if shortest < 0.02 {
@@ -541,7 +538,7 @@ mod with_preset_tiers {
     /// The same shafts on a roof: the building keeps its roof and loses the
     /// shaft's plan area over the cosine (only shafts wholly on one face).
     #[test]
-    fn r21_small_and_odd_shafts_on_one_face_are_cut_by_their_plan_area() {
+    pub(super) fn r21_small_and_odd_shafts_on_one_face_are_cut_by_their_plan_area() {
         let base = parts(&calc(&host()));
         let cos = PITCH.to_radians().cos();
         let mut bad = Vec::new();
@@ -583,7 +580,7 @@ mod with_preset_tiers {
             let warn = serde_json::to_string(&v["parts"][0]["geometry"]["warnings"]).unwrap();
             if !err.is_null()
                 || (cut - hole).abs() > 0.005 * hole + 1e-3
-                || warn.contains("not_calculated_by_core")
+                || !["[]", "null"].contains(&&*warn)
             {
                 bad.push(format!(
                     "{name}: cut {cut:.4} vs {hole:.4}, error {err}, warnings {warn}"
@@ -595,7 +592,7 @@ mod with_preset_tiers {
 
     /// Towers on each other, and a tower on a chimney: the overlap is warned.
     #[test]
-    fn r22_shafts_on_each_other_or_on_a_chimney_carry_the_overlap_warning() {
+    pub(super) fn r22_shafts_on_each_other_or_on_a_chimney_carry_the_overlap_warning() {
         let kinds = |p: &tectora_core::Project| -> String {
             let v = calc(p);
             serde_json::to_string(&v["parts"][0]["geometry"]["warnings"]).unwrap()
@@ -634,4 +631,34 @@ mod with_preset_tiers {
         b.towers.push(broken);
         assert!(!kinds(&b).contains("objects_overlap"), "{}", kinds(&b));
     }
+}
+
+/// A tower standing on the ridge with its base under it is named with how
+/// far the ridge stands above its base: the ridge of a gable house 10 by 8 m
+/// at 40 degrees with overhangs of 0.5 m (eave 3 m at the overhang's edge) is
+/// 3 + 4.5 tan 40 m high. The two planes meet on the ridge to a float's
+/// noise, so the tower's axis lies on neither of them by the plan test alone.
+#[test]
+fn a_tower_on_the_ridge_is_named_with_the_ridge_above_its_base() {
+    use tectora_core::check::WarningKind;
+    let mut p = support::rect(
+        10.0,
+        8.0,
+        [
+            (40.0, 3.0, 0.5),
+            (90.0, 3.0, 0.5),
+            (40.0, 3.0, 0.5),
+            (90.0, 3.0, 0.5),
+        ],
+    );
+    p.towers
+        .push(Tower::pyramid(Point2::new(5.0, 4.0), 1.0, 4.0, 1.0));
+    let want = 3.0 + 4.5 * support::tan(40.0) - 4.0;
+    let geos = tectora_core::calc::generate_project(&p);
+    let w = geos[0]
+        .warnings
+        .iter()
+        .find(|w| w.kind == WarningKind::TowerBaseBelowRoof)
+        .unwrap_or_else(|| panic!("{:?}", geos[0].warnings));
+    assert!((w.value - want).abs() < 1e-9, "{} vs {want}", w.value);
 }

@@ -1,10 +1,10 @@
-//! The acceptance rule for a roof that is not the standard result
+//! The self-check of a calculated roof, asked by the tests
 //! ([`sound`] with its [`Fit`]).
 
 use super::*;
 
-/// How closely a roof that is not the standard result must follow its own
-/// geometry before it is shown ([`sound`]).
+/// How closely a roof must follow its own geometry to be sound
+/// ([`sound`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Fit {
     /// A face's slope against the pitch it reports, degrees.
@@ -129,46 +129,36 @@ pub(super) fn in_overhang_strip(part: &RoofPart, face: &RoofFace, p: Coord<f64>)
 }
 
 /// Plan area of the overlaps of two faces where one lies clear above the
-/// other (at least [`crate::coplanar::MERGE_TOL`]) at every corner of the
+/// other (at least [`MERGE_TOL`]) at every corner of the
 /// overlap and the overlap lies in the upper face's own overhang strip,
 /// between its wall's line and its eave line. Nothing else explains a plan
 /// area covered more than once.
 pub(super) fn explained_overlap(part: &RoofPart, geo: &RoofGeometry) -> f64 {
-    let faces: Vec<&RoofFace> = roof_faces(geo).collect();
-    let plans: Vec<MultiPolygon<f64>> = faces
-        .iter()
-        .map(|f| MultiPolygon::new(vec![to_geo(&plan(f))]))
-        .collect();
-    let planes: Vec<Option<[f64; 3]>> = faces.iter().map(|f| plane_of(&f.polygon)).collect();
+    let FacePlans {
+        faces,
+        planes,
+        shared,
+        ..
+    } = &FacePlans::of(geo);
     let in_strip = |face: &RoofFace, p: Coord<f64>| in_overhang_strip(part, face, p);
     let mut sum = 0.0;
-    for i in 0..faces.len() {
-        for j in i + 1..faces.len() {
-            let (Some(pi), Some(pj)) = (planes[i], planes[j]) else {
-                continue;
-            };
-            for piece in plans[i].intersection(&plans[j]) {
-                let a = piece.unsigned_area();
-                if a < MIN_PIECE {
-                    continue;
-                }
-                let ring = &piece.exterior().0;
-                let pts = &ring[..ring.len().saturating_sub(1)];
-                let diff = |p: &Coord<f64>| {
-                    (pi[0] - pj[0]) * p.x + (pi[1] - pj[1]) * p.y + (pi[2] - pj[2])
-                };
-                let clear = crate::coplanar::MERGE_TOL;
-                let (upper, ok) = if pts.iter().all(|p| diff(p) >= clear) {
-                    (faces[i], true)
-                } else if pts.iter().all(|p| diff(p) <= -clear) {
-                    (faces[j], true)
-                } else {
-                    (faces[i], false)
-                };
-                if ok && !pts.is_empty() && pts.iter().all(|&p| in_strip(upper, p)) {
-                    sum += a;
-                }
-            }
+    for (i, j, piece, a) in shared {
+        let (Some(pi), Some(pj)) = (planes[*i], planes[*j]) else {
+            continue;
+        };
+        let ring = &piece.exterior().0;
+        let pts = &ring[..ring.len().saturating_sub(1)];
+        let diff = |p: &Coord<f64>| (pi[0] - pj[0]) * p.x + (pi[1] - pj[1]) * p.y + (pi[2] - pj[2]);
+        let clear = MERGE_TOL;
+        let (upper, ok) = if pts.iter().all(|p| diff(p) >= clear) {
+            (faces[*i], true)
+        } else if pts.iter().all(|p| diff(p) <= -clear) {
+            (faces[*j], true)
+        } else {
+            (faces[*i], false)
+        };
+        if ok && !pts.is_empty() && pts.iter().all(|&p| in_strip(upper, p)) {
+            sum += a;
         }
     }
     sum
@@ -185,46 +175,38 @@ pub(super) const OVER_ROOF: f64 = 0.9;
 /// overhang reaches over a lower eave. The calculation leaves such faces
 /// above the ridge for a pitch break at the ridge height (audit
 /// MATH-001), and their area is in the roof total.
-pub(super) fn faces_over_roof(part: &RoofPart, geo: &RoofGeometry) -> f64 {
-    let faces: Vec<&RoofFace> = roof_faces(geo).collect();
-    let plans: Vec<MultiPolygon<f64>> = faces
-        .iter()
-        .map(|f| MultiPolygon::new(vec![to_geo(&plan(f))]))
-        .collect();
-    let planes: Vec<Option<[f64; 3]>> = faces.iter().map(|f| plane_of(&f.polygon)).collect();
+pub(super) fn faces_over_roof(part: &RoofPart, found: &FacePlans<'_>) -> f64 {
+    let FacePlans {
+        faces,
+        plans,
+        planes,
+        shared,
+    } = found;
     let mut over = vec![0.0; faces.len()];
-    for i in 0..faces.len() {
-        for j in i + 1..faces.len() {
-            let (Some(pi), Some(pj)) = (planes[i], planes[j]) else {
-                continue;
-            };
-            for piece in plans[i].intersection(&plans[j]) {
-                let a = piece.unsigned_area();
-                if a < MIN_PIECE {
-                    continue;
-                }
-                let ring = &piece.exterior().0;
-                let pts = &ring[..ring.len().saturating_sub(1)];
-                let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
-                for p in pts {
-                    let d = (pi[0] - pj[0]) * p.x + (pi[1] - pj[1]) * p.y + (pi[2] - pj[2]);
-                    lo = lo.min(d);
-                    hi = hi.max(d);
-                }
-                let upper = if lo >= -Z_TOL && hi > Z_TOL {
-                    i
-                } else if hi <= Z_TOL && lo < -Z_TOL {
-                    j
-                } else {
-                    continue;
-                };
-                if !pts
-                    .iter()
-                    .all(|&p| in_overhang_strip(part, faces[upper], p))
-                {
-                    over[upper] += a;
-                }
-            }
+    for (i, j, piece, a) in shared {
+        let (Some(pi), Some(pj)) = (planes[*i], planes[*j]) else {
+            continue;
+        };
+        let ring = &piece.exterior().0;
+        let pts = &ring[..ring.len().saturating_sub(1)];
+        let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+        for p in pts {
+            let d = (pi[0] - pj[0]) * p.x + (pi[1] - pj[1]) * p.y + (pi[2] - pj[2]);
+            lo = lo.min(d);
+            hi = hi.max(d);
+        }
+        let upper = if lo >= -Z_TOL && hi > Z_TOL {
+            *i
+        } else if hi <= Z_TOL && lo < -Z_TOL {
+            *j
+        } else {
+            continue;
+        };
+        if !pts
+            .iter()
+            .all(|&p| in_overhang_strip(part, faces[upper], p))
+        {
+            over[upper] += a;
         }
     }
     (0..faces.len())
@@ -236,8 +218,7 @@ pub(super) fn faces_over_roof(part: &RoofPart, geo: &RoofGeometry) -> f64 {
 
 /// Whether the roof `geo` of the building `part` (counter-clockwise,
 /// without dormers, chimneys, openings and windows) is a sound roof of
-/// these walls. Every result that is not the standard calculation's must
-/// pass before it is shown: a wrong roof is worse than an error.
+/// these walls. A wrong roof is worse than an error.
 ///
 /// * there are faces, every one names a wall, is planar, lies at the pitch
 ///   it reports, and that pitch is one of its wall's;
@@ -373,6 +354,7 @@ pub fn sound(part: &RoofPart, geo: &RoofGeometry, fit: Fit) -> Result<(), String
             ring.pop();
         }
         let r = ring.len();
+        crate::work::tick(r * r);
         for (i, v) in ring.iter().enumerate() {
             for j in 0..r {
                 let apart = j != i && (j + 1) % r != i;
@@ -387,6 +369,7 @@ pub fn sound(part: &RoofPart, geo: &RoofGeometry, fit: Fit) -> Result<(), String
             if len < 1e-4 {
                 continue;
             }
+            crate::work::tick(planes.len() + geo.lines.len());
             // A side along another wall's eave line is that eave: a face
             // ending there at another height ends in the air under (or
             // over) that eave instead of at a wall.
@@ -423,6 +406,7 @@ pub fn sound(part: &RoofPart, geo: &RoofGeometry, fit: Fit) -> Result<(), String
         }
     }
     for l in &geo.lines {
+        crate::work::tick(segs.len());
         let on_side = l.length() < NEAR
             || segs
                 .iter()
@@ -439,6 +423,7 @@ pub fn sound(part: &RoofPart, geo: &RoofGeometry, fit: Fit) -> Result<(), String
     // Two faces of one plane side by side are one face: a line between
     // them (a valley, a verge) is no roof line.
     for (i, &(ni, oi, si)) in face_planes.iter().enumerate() {
+        crate::work::tick(face_planes.len() - i);
         for (j, &(nj, oj, sj)) in face_planes.iter().enumerate().skip(i + 1) {
             let same = ni[0] * nj[0] + ni[1] * nj[1] + ni[2] * nj[2] > 1.0 - 1e-6 && {
                 let d = sub3(oj, oi);
@@ -449,6 +434,7 @@ pub fn sound(part: &RoofPart, geo: &RoofGeometry, fit: Fit) -> Result<(), String
             }
             let end = |k: usize| face_planes.get(k + 1).map_or(segs.len(), |f| f.2);
             let (mine, theirs) = (&segs[si..end(i)], &segs[sj..end(j)]);
+            crate::work::tick(mine.len() * theirs.len());
             let shared = mine.iter().any(|&(a, b)| {
                 norm3(sub3(b, a)) >= 2.0 * NEAR
                     && theirs
@@ -487,13 +473,12 @@ pub fn sound(part: &RoofPart, geo: &RoofGeometry, fit: Fit) -> Result<(), String
         }
     }
     // Plan coverage of the eave outline.
-    let mut outline = MultiPolygon::new(vec![]);
-    for piece in eave_outline(part) {
-        if piece.len() >= 3 && signed_area(&piece).abs() > 1e-12 {
-            outline = outline.union(&MultiPolygon::new(vec![to_geo(&piece)]));
-        }
-    }
-    let plan = outline.unsigned_area();
+    let pieces = eave_outline(part)
+        .into_iter()
+        .filter(|p| p.len() >= 3 && signed_area(p).abs() > 1e-12)
+        .map(|p| clip::one(to_geo(&p)))
+        .collect();
+    let plan = clip::union_all(pieces).unsigned_area();
     let tiling = 1e-4 * plan.max(1.0) + 1e-3 * sides;
     let mut eaves = part
         .edges
@@ -526,11 +511,9 @@ pub fn sound(part: &RoofPart, geo: &RoofGeometry, fit: Fit) -> Result<(), String
             !w.kind.is_notice()
                 && !matches!(
                     w.kind,
-                    WarningKind::MergedWalls
-                        | WarningKind::BreakOnGable
+                    WarningKind::BreakOnGable
                         | WarningKind::BreakBelowHalfHip
                         | WarningKind::NoEaveWall
-                        | WarningKind::GableInLine
                         | WarningKind::ManualFaceTooFewCorners
                 )
         })

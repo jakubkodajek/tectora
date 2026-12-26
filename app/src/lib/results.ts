@@ -3,6 +3,7 @@
 // from the core (`check/mod.rs`, the Modellverschnitt's own join); nothing here
 // guesses from the plan.
 
+import { twoNames } from "./errors";
 import { num } from "./format";
 import { t } from "./i18n.svelte";
 import { partLabel } from "./partname";
@@ -17,14 +18,6 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
     case "tower_eave_below_roof":
       // The core's warnings for a tower roof sunk into the roof (UX-002) or its eave under it (r3 MATH-005), by the tower's name.
       return t(`res.warn.${w.kind}`, { name: (w.towers ?? []).map((i) => result?.towers?.[i]?.label || t("tower.n", { n: i + 1 })).join(", "), v: num(w.value) });
-    case "merged_walls": {
-      const [a, b] = w.edges ?? [0, 0];
-      return t("res.warn.merged_walls", { a: a + 1, b: b + 1 });
-    }
-    case "gable_in_line": {
-      const [a, b] = w.edges ?? [0, 0];
-      return t("res.warn.gable_in_line", { a: a + 1, b: b + 1 });
-    }
     case "merged_materials": {
       const [a, b] = w.edges ?? [0, 0];
       return t("res.warn.merged_materials", { a: a + 1, b: b + 1 });
@@ -37,10 +30,6 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
       const [a, b] = w.edges ?? [0, 0];
       return t("res.warn.merged_planes", { a: a + 1, b: b + 1, v: num(w.value * 100) });
     }
-    case "wing_joined":
-      return t("res.warn.wing_joined", { walls: (w.edges ?? []).map((e) => e + 1).join(", ") });
-    case "gables_lowered":
-      return t("res.warn.gables_lowered", { walls: (w.edges ?? []).map((e) => e + 1).join(", "), v: num(w.value) });
     case "dormer_off_roof":
     case "dormer_not_calculated":
       return t(`res.warn.${w.kind}`, { n: (w.dormer ?? 0) + 1 });
@@ -48,6 +37,11 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
     case "chimney_off_roof":
     case "opening_off_roof":
       return t(`res.warn.${w.kind}`, { n: (w.item ?? 0) + 1 });
+    case "cut_exceeds_face":
+      // The own core names the window and takes off only what lies on the face (GEO-005).
+      return w.item != null
+        ? t("res.warn.cut_exceeds_face_window", { n: w.item + 1, v: num(w.value) })
+        : t("res.warn.cut_exceeds_face", { v: num(w.value) });
     case "manual_face_crosses":
       return t("res.warn.manual_face_crosses", { n: (w.face ?? 0) + 1 });
     case "manual_face_too_few_corners":
@@ -57,6 +51,50 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
       return (w.edges ?? []).length === 1
         ? t("res.warn.break_on_gable_one", { n: (w.edges ?? [0])[0] + 1 })
         : t("res.warn.break_on_gable", { walls: (w.edges ?? []).map((e) => e + 1).join(", ") });
+    case "walls_near_line": {
+      // The other wall of the pair may stand on another building, which names it itself.
+      const [a, b] = w.edges ?? [0];
+      const cm = w.value * 100;
+      const v = num(cm);
+      // Eaves near one height, not walls near one line (MODEL-017, MODEL-018).
+      if (w.code === "eave_height") {
+        const v = cm < 0.01 ? `<\u00a0${num(0.01)}` : num(cm); // a gap is never told as none
+        return b === undefined
+          ? t("res.warn.eaves_near_level_one", { n: a + 1, v })
+          : t("res.warn.eaves_near_level", { a: a + 1, b: b + 1, v });
+      }
+      return b === undefined
+        ? t("res.warn.walls_near_line_one", { n: a + 1, v })
+        : t("res.warn.walls_near_line", { a: a + 1, b: b + 1, v });
+    }
+    case "overhang_left_out": {
+      // The own core's notice (MODEL-024): a dormer's wall by its dormer, one wall in the singular.
+      const walls = w.edges ?? [];
+      if (w.dormer !== undefined && walls.length === 0) return t("res.warn.overhang_left_out_dormer", { n: w.dormer + 1, v: num(w.value) });
+      return walls.length === 1
+        ? t("res.warn.overhang_left_out_one", { n: walls[0] + 1, v: num(w.value) })
+        : t("res.warn.overhang_left_out", { walls: walls.map((e) => e + 1).join(", "), v: num(w.value) });
+    }
+    case "layer_left_out": {
+      // A roof missing over or under another one, not a bare overhang: the area is too small (MODEL-024).
+      const walls = w.edges ?? [];
+      if (w.dormer !== undefined && walls.length === 0) return t("res.warn.layer_left_out_dormer", { n: w.dormer + 1 });
+      return walls.length === 1
+        ? t("res.warn.layer_left_out_one", { n: walls[0] + 1 })
+        : t("res.warn.layer_left_out", { walls: walls.map((e) => e + 1).join(", ") });
+    }
+    case "dormer_beside_building":
+      return t("res.warn.dormer_beside_building", { n: (w.dormer ?? 0) + 1, v: num(w.value) });
+    case "dormer_without_roof":
+      return t("res.warn.dormer_without_roof", { n: (w.dormer ?? 0) + 1, v: num(w.value) });
+    case "dormer_above_roof":
+      // The own core names the dormer and builds it as it is (MODEL-020, review own-core-43 CODE-001);
+      // the other text is for a roof without a dormer named.
+      return w.dormer != null
+        ? t("res.warn.dormer_above_roof_dormer", { n: w.dormer + 1, v: num(w.value) })
+        : t("res.warn.dormer_above_roof", { v: num(w.value) });
+    case "dormer_end_above_roof":
+      return t("res.warn.dormer_end_above_roof", { n: (w.dormer ?? 0) + 1, v: num(w.value) });
     case "break_below_half_hip":
       return t(`res.warn.${w.kind}`, { walls: (w.edges ?? []).map((e) => e + 1).join(", ") });
     case "manual_faces_overlap":
@@ -71,7 +109,10 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
       // A line code's total below zero (r22 MATH-2104): the code with its name.
       return t("res.warn.line_length_negative", { code: w.code ? `${w.code} ${lineName(w.code)}` : "", v: num(w.value) });
     case "objects_overlap":
-      return t("res.warn.objects_overlap", { n: Math.round(w.value) });
+      // The first two by name, as the refusal of an edit names them (INP-005).
+      return w.objects?.length === 2
+        ? t("res.warn.objects_overlap_named", { ...twoNames(w.objects[0], w.objects[1]), k: Math.round(w.value) })
+        : t("res.warn.objects_overlap", { n: Math.round(w.value) });
     case "no_roof_area":
       // A tower's shaft took the roof: name it, not a chimney (ERR-005).
       if (w.towers?.length) return t("res.warn.no_roof_area_tower", { names: w.towers.map((i) => t("tower.n", { n: i + 1 })).join(", ") });
@@ -82,11 +123,11 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
 }
 
 /**
- * The core's notices: a hint about the input or what Tectora did beyond the
- * standard calculation, not a sign that the roof is wrong (core
+ * The core's notices: a hint about the input or what the calculation did
+ * with it, not a sign that the roof is wrong (core
  * `WarningKind::is_notice`).
  */
-const NOTICES = new Set<RoofWarning["kind"]>(["plane_over_wall", "merged_planes", "wing_joined", "gables_lowered", "far_from_origin", "manual_face_over_roof"]);
+const NOTICES = new Set<RoofWarning["kind"]>(["plane_over_wall", "merged_planes", "far_from_origin", "manual_face_over_roof", "overhang_left_out", "walls_near_line"]);
 
 /**
  * Whether the calculation holds a warning that is not a notice: the Results tab is marked (UX-1401). Also the
@@ -123,49 +164,37 @@ export interface ObjectCounts {
   chimneys: number;
   holes: number;
   dormers: number;
-  /** Per kind, how many the core reported on no roof face (`*_off_roof`). */
+  /** Per kind, how many the core reported on no roof face. */
   off: { windows: number; chimneys: number; holes: number; dormers: number };
-  /** Dormers on the roof the calculation could not include (`dormer_not_calculated`), counted apart from `off` (audit r25 UX-2405). */
+  /** Per kind, how many are left out for a problem of their own, e.g. an outline that crosses itself (MODEL-019). */
+  leftOut: { windows: number; chimneys: number; holes: number };
+  /** Dormers on the roof the calculation could not include, counted apart from `off` (audit r25 UX-2405). */
   uncalculated: number;
 }
 
 /**
  * What the Results panel lists as on the roof: every object of the job but
- * the ones the core's warnings say lie on no roof face, which are counted
- * apart (audit 2026-11-23 UX-1503). From the core's warnings only; nothing
- * is judged from the plan here.
+ * the ones the core counts as off the roof or left out (`result.objects`),
+ * which are counted apart (audit 2026-11-23 UX-1503). Nothing is judged
+ * here; only an index the job no longer has (an older result) is dropped.
  */
 export function objectCounts(project: Project, result: CalcResult | null): ObjectCounts {
-  const off = { window: new Set<number>(), chimney: new Set<number>(), opening: new Set<number>(), dormer: new Set<number>() };
-  const uncalc = new Set<number>();
-  for (const p of result?.parts ?? []) {
-    for (const w of p.geometry.warnings ?? []) {
-      if (w.kind === "dormer_off_roof" && w.dormer !== undefined) off.dormer.add(w.dormer);
-      else if (w.kind === "dormer_not_calculated" && w.dormer !== undefined) uncalc.add(w.dormer);
-      else if ((w.kind === "window_off_roof" || w.kind === "chimney_off_roof" || w.kind === "opening_off_roof") && w.item !== undefined) {
-        off[w.kind.replace("_off_roof", "") as "window" | "chimney" | "opening"].add(w.item);
-      }
-    }
-  }
-  // Only indices the job has (a warning of an older result is not counted).
-  const within = (s: Set<number>, n: number) => [...s].filter((i) => i >= 0 && i < n).length;
-  const windows = project.windows ?? [];
-  const n = { chimneys: project.chimneys?.length ?? 0, holes: project.roof_openings?.length ?? 0, dormers: project.dormers?.length ?? 0 };
-  const o = {
-    windows: within(off.window, windows.length),
-    chimneys: within(off.chimney, n.chimneys),
-    holes: within(off.opening, n.holes),
-    dormers: within(off.dormer, n.dormers),
+  const kind = (key: "dormers" | "chimneys" | "windows" | "roof_openings") => {
+    const total = project[key]?.length ?? 0;
+    const within = (list?: number[]) => (list ?? []).filter((i) => i >= 0 && i < total);
+    const off = within(result?.objects?.[key]?.off_roof);
+    const out = within(result?.objects?.[key]?.left_out);
+    return { gone: new Set([...off, ...out]), on: total - off.length - out.length, off: off.length, out: out.length };
   };
-  // A dormer both off the roof and left out counts once, as off the roof.
-  const uncalculated = within(new Set([...uncalc].filter((i) => !off.dormer.has(i))), n.dormers);
+  const [d, c, w, h] = [kind("dormers"), kind("chimneys"), kind("windows"), kind("roof_openings")];
   return {
-    windows: windows.filter((_, i) => !off.window.has(i)),
-    chimneys: n.chimneys - o.chimneys,
-    holes: n.holes - o.holes,
-    dormers: n.dormers - o.dormers - uncalculated,
-    off: o,
-    uncalculated,
+    windows: (project.windows ?? []).filter((_, i) => !w.gone.has(i)),
+    chimneys: c.on,
+    holes: h.on,
+    dormers: d.on,
+    off: { windows: w.off, chimneys: c.off, holes: h.off, dormers: d.off },
+    leftOut: { windows: w.out, chimneys: c.out, holes: h.out },
+    uncalculated: d.out,
   };
 }
 
@@ -275,14 +304,12 @@ export function areaListShown(rows: AreaRow[], facesOnly: boolean): boolean {
  * part when there are several, and those that belong to no building (a
  * crossing hand-drawn face in a job without one, ERR-1901), unnamed.
  */
-export function resultWarnings(result: CalcResult | null, breakAboveRidge: ReadonlySet<number> = new Set()): { part: string | null; text: string }[] {
+export function resultWarnings(result: CalcResult | null): { part: string | null; text: string }[] {
   if (!result) return [];
   const parts = result.parts.flatMap((p, i) =>
     (p.geometry.warnings ?? []).map((w) => ({
       part: result.parts.length > 1 ? partLabel(p.name, i) : null,
-      // A building with a pitch break above its ridge: its fallback says it
-      // went without that break, beside the "no effect" line (audit r24 UX-2305).
-      text: w.kind === "not_calculated_by_core" && breakAboveRidge.has(i) ? t("res.warn.not_calculated_by_core_break") : warningText(w, result),
+      text: warningText(w, result),
     })),
   );
   return parts.concat((result.warnings ?? []).map((w) => ({ part: null, text: warningText(w, result) })));

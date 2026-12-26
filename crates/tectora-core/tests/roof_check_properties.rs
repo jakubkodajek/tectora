@@ -6,6 +6,9 @@
 //! `properties.rs` (`PROPTEST_RNG_SEED` overrides it, `PROPTEST_CASES` the
 //! count).
 
+#[path = "support/mod.rs"]
+mod support;
+
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use proptest::prelude::*;
@@ -69,6 +72,7 @@ fn part() -> impl Strategy<Value = RoofPart> {
             let corners = [(x0, y0), (x0 + w, y0), (x0 + w, y0 + d), (x0, y0 + d)];
             RoofPart {
                 height: None,
+                drawn_to: 0.0,
                 name: "P".into(),
                 edges: corners
                     .iter()

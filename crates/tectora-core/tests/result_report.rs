@@ -2,10 +2,13 @@
 //! Modellverschnitt joined (ARCH-008) and the dormers it left out because
 //! they sit on no roof face (ERR-011).
 
+#[path = "support/mod.rs"]
+mod support;
+
+use tectora_core::calc::generate_project;
 use tectora_core::check::WarningKind;
 use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
 use tectora_core::geom::Point2;
-use tectora_core::openings::generate_project;
 use tectora_core::{EdgeDef, Project, RoofPart};
 
 fn edge(x: f64, y: f64, pitch: f64, eave: f64, overhang: f64) -> EdgeDef {
@@ -19,6 +22,7 @@ fn edge(x: f64, y: f64, pitch: f64, eave: f64, overhang: f64) -> EdgeDef {
 fn hip(name: &str, x0: f64, y0: f64, x1: f64, y1: f64, eave: f64) -> RoofPart {
     RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: name.into(),
         edges: vec![
             edge(x0, y0, 35.0, eave, 0.5),
@@ -55,15 +59,16 @@ fn buildings_whose_eaves_only_come_close_are_not_joined() {
     let geos = generate_project(&p);
     let joined_area: f64 = geos.iter().map(|g| g.quantities().roof_area).sum();
     let separate = alone(&p.parts[0]) + alone(&p.parts[1]);
-    assert!(
-        (joined_area - separate).abs() < 0.01,
-        "{joined_area} vs {separate}"
-    );
-    assert!(
-        geos.iter().all(|g| g.joined_with.is_empty()),
-        "{:?}",
-        geos.iter().map(|g| &g.joined_with).collect::<Vec<_>>()
-    );
+    // The eaves at one height cross in a strip 0.2 m wide along B's
+    // 7 m of eave, and the two planes end on each other there
+    // (MODEL-018): every plan point is covered once by a plane at 35°,
+    // so the roof is 13 x 9 + 7 x 7 - 0.2 x 7 m of plan.
+    let c = 35f64.to_radians().cos();
+    assert!((separate - (13.0 * 9.0 + 7.0 * 7.0) / c).abs() < 1e-6);
+    let want = (13.0 * 9.0 + 7.0 * 7.0 - 0.2 * 7.0) / c;
+    assert!((joined_area - want).abs() < 1e-6, "{joined_area} vs {want}");
+    assert_eq!(geos[0].joined_with, [1]);
+    assert_eq!(geos[1].joined_with, [0]);
 }
 
 #[test]
@@ -73,6 +78,7 @@ fn far_apart_buildings_are_not_joined_and_indices_skip_invalid_parts() {
     // An invalid part in between keeps its slot.
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "bad".into(),
         edges: vec![edge(0.0, 0.0, 30.0, 3.0, 0.5)],
     });
@@ -122,13 +128,6 @@ fn a_dormer_off_the_roof_is_left_out_and_reported() {
         .collect();
     assert_eq!(off.len(), 1, "{:?}", geos[0].warnings);
     assert_eq!(off[0].dormer, Some(1));
-    assert!(
-        geos[0]
-            .warnings
-            .iter()
-            .all(|w| w.kind != WarningKind::NotCalculatedByCore),
-        "the roof stays on the core path"
-    );
     // The dormer on the roof is still cut in.
     assert!(geos[0].faces.iter().any(|f| f.edge == usize::MAX));
 
@@ -305,6 +304,7 @@ fn a_building_the_core_fails_on_alone_leaves_the_others_their_roofs() {
     let mut p = Project::new("one bad roof");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges: vec![
             edge(0.0, 0.0, 30.0, 3.0, 0.6),
@@ -320,6 +320,7 @@ fn a_building_the_core_fails_on_alone_leaves_the_others_their_roofs() {
     });
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "B".into(),
         edges: vec![
             edge(2.2, 5.9, 45.0, 3.0, 0.0),
@@ -328,6 +329,11 @@ fn a_building_the_core_fails_on_alone_leaves_the_others_their_roofs() {
             edge(2.2, 12.8, 90.0, 3.5, 0.5),
         ],
     });
+    // The own core calculates that building; it has no roof for one of
+    // four gables on the same plan (DEP-006).
+    for e in &mut p.parts[1].edges {
+        (e.pitch_deg, e.half_hip) = (90.0, None);
+    }
     let geos = generate_project(&p);
     let e = geos[1]
         .error

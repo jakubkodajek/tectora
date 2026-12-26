@@ -2,7 +2,7 @@ import { Channel, invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { OutboxEntry, ReportRequest, ReportResult } from "./bugreport";
 import { logAction } from "./reportlog";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { AppError } from "./errors";
+import type { AppError, OffRoofInfo } from "./errors";
 import type { HostSlope } from "./dormers";
 import type { OpeningBox } from "./openings";
 import type {
@@ -210,9 +210,16 @@ export const api = {
   /** The first roof window larger than what is left of its face, or null. */
   checkWindows: (project: Project) =>
     invoke<{ index: number; area: number; face_area: number } | null>("check_windows", { project }),
-  /** The first window, chimney or roof opening the edit from `before` to `project` puts off the roof, or dormer it puts into a tower's shaft (`tower`), or null (core `object_off_roof`). */
+  /** The first window, chimney or roof opening the edit from `before` to `project` puts off the roof, or dormer it puts into a tower's shaft (`tower`), or the first object it puts in the place of another one (`over`), or null (core `object_off_roof`). */
   objectOffRoof: (before: Project, project: Project) =>
-    invoke<{ kind: "window" | "chimney" | "roof_opening" | "dormer"; index: number; off_area: number; tower?: number; by_tower?: boolean } | null>("object_off_roof", { before, project }),
+    invoke<OffRoofInfo | null>("object_off_roof", { before, project }),
+  /**
+   * Completes the edit from `before` to `project` that moved, turned or copied dormer `from` (`to` its number after): the
+   * chimneys, windows and openings on its own roof go with it (core `edit::carry`, as in the MCP tools). `carried` lists them
+   * by their numbers after.
+   */
+  carryDormer: (before: Project, project: Project, from: number, to: number) =>
+    invoke<{ project: Project; carried: { kind: "chimney" | "window" | "roof_opening"; index: number }[] }>("carry_dormer", { before, project, from, to }),
   /**
    * The first wall rule the edit from `before` to `project` newly breaks (a pitch break on a plain gable, below the eave or the
    * half-hip, two at one height, a half-hip below the eave), or null (core `check_wall_rules`, audit r25 HUNT-2402). Text:
@@ -319,6 +326,9 @@ export const api = {
   /** Wall `edge` set to `length` m with the outline's angles kept (core `edit::corners::set_wall_length`). */
   setWallLength: (part: RoofPart, edge: number, length: number) =>
     invoke<{ part: RoofPart }>("item_geometry", { request: { op: "set_wall_length", part, edge, length } }).then((r) => r.part),
+  /** A direction change at the start of wall `edge`; `pitchDeg` for a gable's (core `edit::corners::insert_direction_change`, the MCP operation). */
+  insertDirectionChange: (part: RoofPart, edge: number, pitchDeg: number) =>
+    invoke<{ part: RoofPart }>("item_geometry", { request: { op: "insert_direction_change", part, edge, pitch_deg: pitchDeg } }).then((r) => r.part),
   /** A drawn footprint without repeated corners (closer than 1 cm). */
   withoutRepeats: (points: Point2[]) =>
     invoke<{ points: Point2[] }>("item_geometry", { request: { op: "without_repeats", points } }).then((r) => r.points),

@@ -1,0 +1,465 @@
+# Roof rules
+
+Precedence and the rule format are in [`README.md`](README.md). Test paths are
+relative to the repository root.
+
+## CORE: the port of DACAD's core (removed) and what stays
+
+The port (`dcore/`, `modell/`, `coresol/` in `crates/tectora-core/src`) was
+removed (ADR-0015). Its rules keep their headings; what it gave on a set of
+jobs is kept as records in `tests/fixtures/port_frozen`.
+
+### CORE-001 The port's output equals DACAD's
+
+Held for the port. A roof is now what the `MODEL` rules say; DACAD's own
+results stay the second opinion on it (`MODEL-016`).
+
+- Status: retired (by `MODEL-016`)
+
+### CORE-002 The port keeps DACAD's arithmetic
+
+Held for the port. The tolerances of Tectora's core are `MODEL-013`.
+
+- Status: retired (by `MODEL-013`)
+
+### CORE-003 A DACAD fixture changes only by the owner's decision
+
+An expected output under `tests/fixtures` that comes from DACAD is never
+edited, deleted, ignored or loosened without Jakub's decision written in the
+PR.
+
+- Status: process
+- Kind: decision
+- Source: `AGENTS.md` working rule 4
+
+### CORE-004 DACAD's errors stay DACAD's errors
+
+Held for the port. What Tectora's core refuses is named by `DEP-006`.
+
+- Status: retired (by `DEP-006`)
+
+### CORE-005 No input panics, hangs or returns a non-finite number
+
+Any project that passes the limits (`INP-001`) gives a result or an error in
+bounded time (`INP-004`). Every number in a result is finite.
+
+- Status: enforced
+- Kind: invariant
+- Source: `AGENTS.md` rules; lessons 2026-11-02 and 2026-11-10
+- Oracle: `crates/tectora-core/tests/properties.rs::never_panics_and_stays_finite`
+- Oracle: `crates/tectora-core/tests/properties.rs::degenerate_input_never_panics`
+- Oracle: `crates/tectora-core/tests/invariants.rs::polygon_soup_never_panics`
+- Oracle: `crates/tectora-core/tests/invariants.rs::mutated_project_json_never_panics`
+- Oracle: `crates/tectora-core/tests/work_bound.rs::buildings_stacked_on_each_other_stop_at_the_bound_instead_of_running_for_minutes`
+
+## GEO: what a calculated roof must satisfy
+
+These hold for every result the user sees. Lengths compare to 1 mm, areas to 0.01 m², unless the
+rule says otherwise.
+
+### GEO-001 Standard roofs equal their closed forms
+
+Gable, hip, pyramid, two pitches, asymmetric gable, mansard, gambrel,
+half-hip, L, T, U and cross shapes, a chimney and a roof window in a slope
+match the hand-derived formulas for every line total, face area, ridge height
+and face count.
+
+- Status: enforced
+- Kind: closed-form
+- Source: closed forms; `docs/core-verification.md`
+- Oracle: `crates/tectora-core/tests/analytic.rs`
+- Oracle: `crates/tectora-core/tests/roof_cases.rs::dormers_have_their_closed_form_area`
+
+### GEO-002 A convex roof with one eave height is the lower envelope of its planes
+
+Without overhangs, or with one pitch and one overhang. Mixed overhangs follow
+`MODEL-002` and `MODEL-017`.
+
+- Status: enforced
+- Kind: invariant
+- Source: first principles; `docs/core-verification.md`
+- Oracle: `crates/tectora-core/tests/invariants.rs::convex_roof_is_lower_envelope`
+
+### GEO-003 One pitch: area is the plan area over the cosine
+
+On an outline of right angles with one eave height, one pitch of 20° to 65°
+and one overhang. DACAD's core does not keep it outside that domain
+(`DEV-011`); Tectora's does.
+
+- Status: enforced
+- Kind: closed-form
+- Source: closed form
+- Oracle: `crates/tectora-core/tests/invariants.rs::one_pitch_area_is_plan_over_cos`
+- Oracle: `crates/tectora-core/tests/deviation_cases.rs::hips_do_not_cross_on_a_long_narrow_roof_at_low_pitch`
+
+### GEO-004 Faces are planar, lie at their pitch and tile the eave outline
+
+Each face lies in its wall's plane, its area is its 3D polygon's area, the
+faces cover the eave outline once, every face side is on a roof line and
+every roof line on a face side.
+
+- Status: enforced
+- Kind: invariant
+- Source: first principles
+- Oracle: `crates/tectora-core/tests/properties.rs::faces_lie_in_their_edge_planes`
+- Oracle: `crates/tectora-core/tests/invariants.rs::mixed_roof_structure`
+- Oracle: `crates/tectora-core/tests/roof_cases.rs::a_doubled_face_fails_the_structure_check`
+
+### GEO-005 A negative face area always carries its warning
+
+A face whose deductions exceed it carries `CutExceedsFace`. Whether a
+deduction may exceed its face at all, and whether a negative building total
+may be shown as a complete result, is not decided (`OPEN-007`). A window deducts only what of it lies on its face, or on
+the faces of a dormer (`MODEL-019`), and no more than the face has beside its
+other cuts, on a house as on a dormer: no window takes a face below zero. What
+is beyond that is not taken off. The face carries the same warning where its
+windows, each at its whole `width x height` (one on a dormer less what other
+faces than the one it is booked on lose to it), are larger than what the face has beside its other cuts, by the area by which they
+are, and the warning names the largest of those windows; the price-sheet list
+books it whole (`GEO-009`). Such a window is a typing error, or lies on a dormer
+much flatter than its house, where its size is more than the dormer's roof under
+it: on a house of 55 degrees a shed dormer of 10 degrees, 1.2 m wide from (4, 1), its
+eave at 6 m, has 1.530 m² and a window of 1.0 x 1.6 m on it takes those, not 1.6;
+the warning says 0.070.
+
+- Status: enforced
+- Kind: invariant
+- Source: first principles
+- Oracle: `crates/tectora-core/tests/properties.rs::a_negative_face_area_always_carries_cut_exceeds_face`
+- Oracle: `crates/tectora-core/tests/check_cases.rs::a_window_larger_than_its_face_is_reported`
+- Oracle: `crates/tectora-core/tests/own_list.rs::a_window_takes_no_more_than_its_face_has`
+- Oracle: `crates/tectora-core/tests/own_list.rs::a_window_that_two_slopes_hold_is_not_too_large`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_face_overcut_by_a_window_in_a_chimney_has_one_warning`
+- Oracle: `crates/tectora-core/tests/check_cases.rs::windows_larger_than_their_face_by_the_own_core_name_the_largest`
+- Oracle: `crates/tectora-core/tests/check_cases.rs::a_window_over_two_faces_of_one_plane_is_measured_by_its_own_face`
+
+### GEO-006 Objects only remove area
+
+A chimney, roof window or opening never raises the roof area, and stays
+deducted.
+
+- Status: enforced
+- Kind: invariant
+- Source: first principles
+- Oracle: `crates/tectora-core/tests/properties.rs::openings_only_remove_area`
+- Oracle: `crates/tectora-core/tests/calc_consistency.rs::chimneys_stay_deducted_when_the_sweep_joins_faces_of_one_plane`
+
+### GEO-007 One building: the drawing direction does not matter
+
+The same outline drawn clockwise or counter-clockwise gives the same roof.
+Moving, turning or mirroring it, or starting at another corner, is
+`MODEL-012`.
+
+- Status: enforced
+- Kind: metamorphic
+- Source: first principles
+- Oracle: `crates/tectora-core/tests/properties.rs::orientation_does_not_matter`
+- Oracle: `crates/tectora-core/tests/roof_cases.rs::the_t_house_turned_gives_the_same_roof`
+
+### GEO-008 A whole job: the figures do not depend on where it lies
+
+Proposed. Moving a job, turning it by a quarter turn, mirroring it or
+listing its buildings in another order changes no area and no line total
+beyond a stated tolerance. DACAD's own core and join did not keep this
+(`DEV-010`; audit 2026-12-13 MATH-101 to MATH-103: a joined building's area
+of 131.62 to 134.71 m² over four quarter turns). For Tectora's core
+`MODEL-012` says it, with its tolerance and its domain; whether anything of
+this rule is left beside it is the owner's to decide.
+
+- Status: proposed
+- Kind: metamorphic
+- Source: owner statement 2026-12-13 (`memory/decisions.md`); needs the
+  owner's decision on the points above
+
+### GEO-009 Totals are sums and every surface shows the same figures
+
+A job total is the sum of its buildings, a building of its faces; rounding
+happens once, at the end. The app, the CLI, the MCP tools, the export and the
+calculation breakdown report the same numbers from the core; no roof figure
+is computed in TypeScript.
+
+A line length is rounded to the centimetre half away from zero, as the
+decimal number it is: one that is on half a centimetre but for the noise of
+the calculation (1e-9 of it) is on it. 3.495 m is 3.50 m in the totals by line code, in the sums the result panel
+prints (a job's and a building's) and in every step of the breakdown: ridges
+of 3.86 m and 5.395 m are 9.26 m everywhere (decided 2026-12-23; on `M3_0019` verges of 3.495 m and 12.695 m were
+shown as 3.49 and 12.69 beside steps that gave 3.50 and 12.70). A total is
+the sum of its lengths as calculated and is put on half a centimetre so only
+once, as a whole; the breakdown shows the same total and each length by itself
+(math review own-core-87, MATH-005: 1.505 m less 1.8 nm in two lines was 1.50
+in the results and 1.51 in the breakdown).
+
+One exception, decided: the price-sheet list export books a roof window at
+its whole size, width x height, on the face it lies on, also where the
+window lies partly off that face. The roof
+deducts only what lies on the face (`MODEL-019`), so the sum of the
+list's faces may be less than the roof area by the part of the windows off
+their faces (seed 2 of the generated roofs: a window of 0.9204 m² that
+deducts 0.3023 m², the list 141.787 m² against 142.405 m²). The export is
+not changed for it. Nor for a window that is larger than what its face has
+(`GEO-005`): the roof is larger than the list by what the
+face is short of, 0.070 m² for the shed dormer there. In both cases a chimney's row
+on that face is that much short (below).
+
+A window that lies in a chimney or an opening, partly or as a whole, or runs
+under a dormer is deducted there once more (`MODEL-019`), so
+the chimney's or the dormer's row is its own cut and the list of such a stored
+job is byte for byte the one the port gave (`port_frozen/lists.json`; DACAD's run P3a: 0.78 m² for the chimney,
+0.92 m² for the window, the roof 95.96 m² in the list and in the results;
+what is built is 96.05 m²).
+
+Chimneys that overlap, or a chimney and an opening, are cut out once, as they
+are built (`MODEL-019`); the port took each off by itself. So the
+list of such a job stored before the change, which carries the warning
+`objects_overlap`, is another one now: on a 10 x 8 m hip roof at 35 degrees two chimneys of 1 m² at (4, 1)
+and (4.5, 1), or a chimney and an opening there, leave `78.5/cos 35` = 95.831 m²,
+by the port it was `78/cos 35` = 95.220 m²; the same chimney entered twice leaves
+`79/cos 35` = 96.441 m², by the port 95.220 m².
+
+A window on a dormer's own roof, its overhang included, is booked on the dormer's
+face, the port booked
+it on the face of the house under it. The totals are the same, the rows of the
+list are not: on a 12 x 8 m gable house at 35 degrees (overhang 0.5 m) with a
+gable dormer from (4, 1) to (6.4, 1), a window of 0.5 x 0.5 m at (4.1, 1.8) is
+`Fenster2.01/1` and the row `Z2.01/1`, by the port `Fenster1.01/1` and
+`Z1.01/2`; the roof is 142.276 m² by both.
+
+Open: a window taken off two faces, as over a dormer's ridge or hip (or off two
+roofs, `MODEL-019`), is booked whole on one of them, and the other's share, deducted
+there, is listed as a cut of that face, so the list is less than the roof by that
+share: with a window of 0.3 x 0.4 m
+over the ridge of the dormer in `MODEL-019`, 0.04 m². The port's list had the
+window once, on the house.
+
+Open: on a face with a window that reaches over a ridge, hip or valley and a
+chimney, an opening or a dormer anywhere on the face, the list gives that
+object's row what is left of the face's deduction after the whole windows: too
+little by the part of the window off the face, and without a length. On a 10 x
+8 m hip roof at 35 degrees without overhang, with a window of 0.78 x 1.18 m at
+(5, 3.6) and a chimney over (4, 1) to (4.8, 1.8), the chimney's row is 0.242 m²
+and the roof 96.500 m², by the port 0.781 m² and 95.960 m². The port deducted a
+window whole also beyond its face; doing so here would take a mistyped window
+off the roof beyond the face it lies on (`GEO-005`, decided 2026-12-14).
+
+- Status: enforced
+- Kind: invariant
+- Source: `AGENTS.md` (MCP parity, no roof math in TypeScript); owner decision 2026-12-22 (Jakub: the list export stays unchanged and books a roof window's whole size)
+- Oracle: `crates/tectora-core/tests/calc_consistency.rs::example_roofs_show_the_same_figures_everywhere`
+- Oracle: `crates/tectora-core/tests/calc_consistency.rs::generated_roofs_show_the_same_figures_everywhere`
+- Oracle: `crates/tectora-core/tests/own_list.rs::a_window_partly_in_a_chimney_is_listed_as_by_the_port`
+- Oracle: `crates/tectora-core/tests/own_list.rs::windows_within_a_chimney_or_an_opening_are_listed_as_by_the_port`
+- Oracle: `crates/tectora-core/tests/own_list.rs::a_window_partly_under_a_dormer_is_listed_as_by_the_port`
+- Oracle: `crates/tectora-core/tests/own_list.rs::a_window_on_a_dormer_is_deducted_where_it_is_drawn`
+- Oracle: `crates/tectora-core/tests/own_list.rs::chimneys_and_openings_that_overlap_are_cut_out_once`
+- Oracle: `crates/tectora-core/tests/dacad_cases.rs::breakdown_adds_up_for_every_case`
+- Oracle: `crates/tectora-core/tests/dacad_cases.rs::displayed_steps_recompute`
+- Oracle: `crates/tectora-core/src/breakdown.rs::a_length_on_half_a_centimetre_is_rounded_away_from_zero_whatever_its_noise`
+- Oracle: `crates/tectora-core/src/breakdown.rs::a_sum_of_lines_is_rounded_once`
+
+### GEO-010 A suspicious roof is flagged, never silently shown as sound
+
+A roof whose faces leave the outline, overlap, or whose reported area
+disagrees with its polygons carries the matching warning
+(`OutsideOutline`, `OverlappingFaces`, `AreaMismatch`). A warning that tells
+the user something false is a defect as much as a missing one. This is the
+rule for what the core's own check (`MODEL-014`) lets through.
+
+- Status: partial (single buildings are enforced; `AreaMismatch` is off for
+  joined roofs and `hidden_under_neighbour` over-reports: audit 2026-12-13
+  MATH-001, MATH-104)
+- Kind: invariant
+- Source: owner decision 2026-11-02
+- Oracle: `crates/tectora-core/tests/invariants.rs::roofs_leaving_their_outline_are_flagged`
+- Oracle: `crates/tectora-core/tests/check_doctored.rs::a_corner_outside_the_eave_outline_is_named_with_its_distance`
+- Oracle: `crates/tectora-core/tests/check_doctored.rs::a_face_given_twice_is_named_with_the_plan_it_doubles`
+- Oracle: `crates/tectora-core/tests/check_doctored.rs::an_area_that_is_not_the_faces_is_named_with_its_share`
+- Oracle: `crates/tectora-core/tests/check_doctored.rs::a_line_lying_on_another_line_is_named_with_its_length`
+- Oracle: `crates/tectora-core/tests/check_doctored.rs::a_line_two_buildings_both_report_is_named_on_both`
+- Oracle: `crates/tectora-core/tests/check_doctored.rs::plan_without_a_roof_is_named_with_its_area`
+- Oracle: `crates/tectora-core/tests/check_doctored.rs::roof_under_the_neighbours_roof_is_named_with_its_area`
+- Oracle: `crates/tectora-core/tests/check_doctored.rs::a_line_total_below_zero_is_named_with_its_code`
+- Oracle: `crates/tectora-core/tests/check_doctored.rs::a_sound_roof_is_not_warned_about`
+- Oracle: `crates/tectora-core/tests/check_cases.rs::the_faulty_roofs_are_sound_by_the_own_core`
+- Oracle: `crates/tectora-core/tests/check_cases.rs::built_in_examples_are_sound`
+
+### GEO-011 A roof lists its faces wall by wall
+
+The price-sheet list (`GEO-009`) writes the faces in the order the roof
+gives them and names each after its building and its wall (`Z1.03`: building
+1, wall 3; the walls of the buildings before it are counted on). TERRAN
+pastes it into a sheet that reads the rows from the top, so the order is
+part of the result:
+
+1. a building's faces stand in the order of its walls counter-clockwise: a
+   building drawn that way from its first wall to its last, one drawn
+   clockwise from its last wall to its first (the calculation turns it
+   round; the names keep the walls' own numbers);
+2. the faces of one wall stand from the eave up: the plane at the eave,
+   then the one above each pitch break or half-hip;
+3. where the join leaves such a plane in several pieces, they stand along
+   the wall counter-clockwise too;
+4. after them the faces of the dormers on that building, dormer by dormer
+   in the order of the job, each in the order of its chain of walls: first
+   cheek, front, last cheek.
+
+Clad gables are listed in the order of the walls too. This is the order of
+DACAD's list; every known job had it by the port.
+
+- Status: enforced
+- Kind: invariant
+- Source: owner decision 2026-12-22 (Jakub: the list export stays unchanged); DACAD's list of TERRAN's L roof (`TERRAN_L_LIST` in `export/mod.rs`) and the order of the faces in DACAD's results on every known job
+- Oracle: `crates/tectora-core/tests/face_order.rs::every_known_job_lists_its_faces_wall_by_wall`
+- Oracle: `crates/tectora-core/tests/face_order.rs::the_order_follows_the_walls_counter_clockwise`
+- Oracle: `crates/tectora-core/tests/face_order.rs::pieces_of_one_plane_stand_along_their_wall`
+- Oracle: `crates/tectora-core/tests/face_order.rs::a_dormers_faces_stand_in_the_order_of_its_walls`
+
+## DEP: Tectora's departures from DACAD
+
+### DEP-001 A roof the core calculates is not replaced
+
+Held for the port, whose stops were the only place for a departure.
+Tectora's core has no second calculation (`DEP-006`).
+
+- Status: retired (by `DEP-006`)
+
+### DEP-002 A departure is shown only when it is sound and marked
+
+Held for the port's departures. A roof of Tectora's core that fails its own
+check is never returned (`MODEL-014`).
+
+- Status: retired (by `MODEL-014`)
+
+### DEP-003 The departures are a closed list
+
+Where Tectora treats a job otherwise than DACAD does, by a dated decision.
+The differences that follow from the model itself are in `MODEL-016`.
+
+| departure | when | marked by |
+| --- | --- | --- |
+| planes merged | a wing's plane a few centimetres off the house's (`MODEL-027`) | `MergedPlanes` |
+| building or dormer left out | Tectora's core refuses it; the others keep their roofs (`DEP-006`) | the building's error `not_covered`; `DormerNotCalculated` |
+| material split | walls in line roofed as one plane keep their own materials | none: areas and lines unchanged |
+| straightening | centimetre-rounded turns of a building (`MODEL-026`) | none: the unturned roof; `WallsNearLine` where the drawing leaves a doubt |
+| object left out | a chimney's or opening's outline crosses itself (`DEP-007`) | the problem `outline_crosses` |
+
+A new departure needs a rule here and Jakub's or Fable's dated decision. The
+departures above the port (gables lowered, a wing joined, the sweep engine)
+went with it: its core needed them, Tectora's does not.
+
+- Status: enforced
+- Kind: decision
+- Source: owner decisions 2026-11-14, 2026-11-21, 2026-11-29
+- Oracle: `crates/tectora-core/tests/departure_cases.rs`
+- Oracle: `crates/tectora-core/tests/material_split.rs::walls_in_line_with_two_materials_split_the_plane_per_wall`
+- Oracle: `crates/tectora-core/tests/result_report.rs::a_building_the_core_fails_on_alone_leaves_the_others_their_roofs`
+
+### DEP-004 A departed roof does not depend on where the building stands
+
+The fixed cases (stepped planes, low wings, the T house) give the same roof
+moved and turned. The rule for every building is `MODEL-012`.
+
+- Status: enforced
+- Kind: metamorphic
+- Source: first principles
+- Oracle: `crates/tectora-core/tests/departure_cases.rs::a_departed_roof_does_not_depend_on_where_the_building_stands`
+- Oracle: `crates/tectora-core/tests/departure_cases.rs::a_stepped_roof_is_merged_wherever_the_building_stands`
+- Oracle: `crates/tectora-core/tests/departure_cases.rs::turned_buildings_with_two_low_wings_get_the_same_roof`
+
+### DEP-005 The ways tried share one budget of core runs
+
+Held for the port's departures. Every run of Tectora's core counts against
+the one bound of the calculation (`INP-004`), the runs of `DEP-006` too.
+
+- Status: retired (by `INP-004`)
+
+### DEP-006 What the core refuses is named and nothing else calculates it
+
+Every pitched roof is made by Tectora's own core. What it refuses
+(`MODEL-015`) or stops on is never handed to another calculation: there is
+none.
+
+**A building.** A building the core refuses or stops on standing alone,
+without any object, has no roof. It carries an error of the kind
+`not_covered` with a `reason`, one of a closed list:
+
+| reason | what is refused |
+| --- | --- |
+| `overhang` | the overhang of a higher eave over a lower roof has no single solution (`MODEL-017`, the nine refusals by name) |
+| `lean` | a wall leans outward past its eave line, or above another building, a dormer, a chimney, an opening or a roof window (`MODEL-023`) |
+| `courtyard` | the overhangs close a courtyard (`MODEL-002`) |
+| `clad_gable` | another building stands against a clad gable (`MODEL-022`) |
+| `no_roof_plane` | no wall carries a roof plane: every wall is an upright gable |
+| `open` | the planes never close the roof |
+| `input` | the walls are no outline the model takes (they cross, touch elsewhere than at one shared corner (`MODEL-002`), or one has no length or no usable pitch) |
+| `too_complex` | the sweep ran out of its event budget |
+| `internal` | the calculation contradicts itself, leaves the finite range or fails its own check (`MODEL-014`) |
+
+The error's `edges` name the walls at fault where they are known: the
+leaning walls of a `lean`, the clad gable of a `clad_gable`. For the other
+reasons the kernel names none. Its `message` is a technical English text for
+the log, never shown.
+
+**The other buildings.** Every other building keeps its roof, calculated and
+joined as if the left-out one were not there. Every chimney, opening and
+window stays in the job; one that stands only over a left-out building is
+not judged. Buildings apart from each other (the boxes round what each
+covers in plan, walls, roof and dormers, are more than 1 cm apart) are
+calculated apart, so a refusal on one never reaches the other. Of buildings
+that touch and are refused only together, those at fault are left out where
+they are known (the building with the leaning wall or the clad gable), else
+all of that group. With two or more buildings the error's `parts` names
+every building left out for the same reason.
+
+**A dormer.** A dormer the core refuses is left out with the warning
+`dormer_not_calculated` on its building, under its number in the job, and
+the building keeps its roof with the other dormers. Refused is a dormer
+without which the roof comes out: the dormers are taken in the order of the
+job, first those of each building on it alone, and one that cannot be added
+to those before it is left out. Leaving out a dormer comes before leaving
+out a building: a building that has a roof without its dormers is never
+left out for one of them.
+
+A dormer belongs to the building whose wall it names (`MODEL-020`); where it
+names none, to the building whose wall outline has the point just behind the
+middle of its front (`HOST_PROBE`), and of several such buildings, or of all
+where none has it, to the one nearest to the start of its first wall. A
+dormer of a left-out building is left out with it, is never built on a kept
+one it stands over, and has no finding of its own: its building's error
+stands for it (math review own-core-65, GAP-2).
+
+**What waits.** Export, an offer and the stored result stay blocked while a
+building has an error, and no figure of the job is shown as if it were
+whole. The wall area is measured under the roofs, and there is
+none while a building has no roof.
+
+**The work.** The runs that find what to leave out have no budget of their
+own: all of them count their steps against the one bound of the calculation
+(`INP-004`, `work::LIMIT`), so a job over it ends with `too_complex` in
+whichever run reaches it, and no run starts anew with a bound of its own.
+
+- Status: enforced
+- Kind: decision
+- Source: owner instruction 2026-12-22 (the own core replaces the port); Fable decisions 2026-12-22 (`own-core-switch` F2, F7; a building left out alone); ADR-0014 (proposed); ADR-0015 (proposed)
+- Oracle: `crates/tectora-core/tests/own_pipeline.rs::a_job_the_own_core_refuses_is_named_and_has_no_roof`
+- Oracle: `crates/tectora-core/tests/port_frozen.rs::every_fixture_building_the_port_roofed_has_a_roof`
+- Oracle: `crates/tectora-core/tests/own_refusals.rs::a_refused_building_carries_the_own_cores_reason`
+- Oracle: `crates/tectora-core/tests/own_refusals.rs::a_refused_dormer_is_left_out_and_its_building_keeps_its_roof`
+- Oracle: `crates/tectora-core/tests/own_refusals.rs::a_leaning_building_is_left_out_and_the_one_it_leans_over_keeps_its_roof`
+- Oracle: `crates/tectora-core/tests/own_refusals.rs::a_job_with_a_building_without_a_roof_has_no_wall_area`
+- Oracle: `crates/tectora-core/tests/own_left_out.rs::a_box_of_four_gables_is_left_out_and_the_other_building_keeps_the_own_roof`
+- Oracle: `crates/tectora-core/tests/own_left_out.rs::a_left_out_building_that_touches_or_overlaps_a_kept_one_leaves_it_as_if_absent`
+- Oracle: `crates/tectora-core/tests/own_left_out.rs::a_dormer_of_a_left_out_building_is_left_out_with_it`
+- Oracle: `crates/tectora-core/tests/own_left_out.rs::of_three_buildings_with_one_left_out_the_other_two_stay_joined_with_each_other`
+- Oracle: `crates/tectora-core/tests/own_left_out.rs::leaving_a_building_out_counts_every_run_against_one_bound`
+
+### DEP-007 An object whose outline crosses itself is not calculated
+
+A chimney or roof opening whose outline crosses itself encloses no one area
+(`MODEL-019`). Tectora leaves such an object out, on a pitched and on a flat
+roof, and calculates the roof without it. It is marked by the job's problem
+`outline_crosses`, which names it.
+
+- Status: enforced
+- Kind: decision
+- Source: orchestrator decision 2026-12-22 (review own-core-76)
+- Oracle: `crates/tectora-core/tests/roof_cases.rs::a_chimney_whose_outline_crosses_itself_is_named_and_cut_out_of_nothing`

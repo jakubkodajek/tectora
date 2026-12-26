@@ -17,7 +17,7 @@ use std::path::Path;
 use tectora_core::EdgeDef;
 use tectora_core::check::WarningKind;
 use tectora_core::model::ProblemItem;
-use tectora_core::roof::CalcErrorKind;
+use tectora_core::roof::{CalcErrorKind, NotCoveredReason};
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 const LOCALES: [&str; 4] = ["cs", "sk", "en", "de"];
@@ -42,7 +42,6 @@ fn warning_kinds() -> Vec<String> {
         W::OutsideOutline
         | W::OverlappingFaces
         | W::AreaMismatch
-        | W::MergedWalls
         | W::Covered
         | W::CutExceedsFace
         | W::DormerOffRoof
@@ -50,11 +49,8 @@ fn warning_kinds() -> Vec<String> {
         | W::WindowOffRoof
         | W::ChimneyOffRoof
         | W::OpeningOffRoof
-        | W::NotCalculatedByCore
         | W::PlaneOverWall
         | W::MergedPlanes
-        | W::WingJoined
-        | W::GablesLowered
         | W::DoubledLine
         | W::FarFromOrigin
         | W::NoRoofArea
@@ -70,18 +66,21 @@ fn warning_kinds() -> Vec<String> {
         | W::TowerBaseBelowRoof
         | W::TowerEaveBelowRoof
         | W::LineLengthNegative
-        | W::RetriesSkipped
         | W::BreakOnGable
         | W::NoEaveWall
         | W::ManualFaceTooFewCorners
         | W::BreakBelowHalfHip
-        | W::GableInLine => k,
+        | W::OverhangLeftOut
+        | W::LayerLeftOut
+        | W::DormerBesideBuilding
+        | W::DormerWithoutRoof
+        | W::DormerEndAboveRoof
+        | W::WallsNearLine => k,
     };
     [
         W::OutsideOutline,
         W::OverlappingFaces,
         W::AreaMismatch,
-        W::MergedWalls,
         W::Covered,
         W::CutExceedsFace,
         W::DormerOffRoof,
@@ -89,11 +88,8 @@ fn warning_kinds() -> Vec<String> {
         W::WindowOffRoof,
         W::ChimneyOffRoof,
         W::OpeningOffRoof,
-        W::NotCalculatedByCore,
         W::PlaneOverWall,
         W::MergedPlanes,
-        W::WingJoined,
-        W::GablesLowered,
         W::DoubledLine,
         W::FarFromOrigin,
         W::NoRoofArea,
@@ -109,12 +105,16 @@ fn warning_kinds() -> Vec<String> {
         W::TowerBaseBelowRoof,
         W::TowerEaveBelowRoof,
         W::LineLengthNegative,
-        W::RetriesSkipped,
         W::BreakOnGable,
         W::NoEaveWall,
         W::ManualFaceTooFewCorners,
         W::BreakBelowHalfHip,
-        W::GableInLine,
+        W::OverhangLeftOut,
+        W::LayerLeftOut,
+        W::DormerBesideBuilding,
+        W::DormerWithoutRoof,
+        W::DormerEndAboveRoof,
+        W::WallsNearLine,
     ]
     .into_iter()
     .map(|k| name(all(k)))
@@ -124,7 +124,13 @@ fn warning_kinds() -> Vec<String> {
 fn calc_error_kinds() -> Vec<String> {
     use CalcErrorKind as K;
     let all = |k: K| match k {
-        K::OpenFaces | K::NoSolution | K::NonConvexOpening | K::Cut | K::Geometry | K::NoEnd => k,
+        K::OpenFaces
+        | K::NoSolution
+        | K::NonConvexOpening
+        | K::Cut
+        | K::Geometry
+        | K::NoEnd
+        | K::NotCovered => k,
     };
     [
         K::OpenFaces,
@@ -133,9 +139,40 @@ fn calc_error_kinds() -> Vec<String> {
         K::Cut,
         K::Geometry,
         K::NoEnd,
+        K::NotCovered,
     ]
     .into_iter()
     .map(|k| name(all(k)))
+    .collect()
+}
+
+/// Why the own core gives a building no roof (`DEP-006`).
+fn not_covered_reasons() -> Vec<String> {
+    use NotCoveredReason as R;
+    let all = |r: R| match r {
+        R::Overhang
+        | R::Lean
+        | R::Courtyard
+        | R::CladGable
+        | R::NoRoofPlane
+        | R::Open
+        | R::Input
+        | R::TooComplex
+        | R::Internal => r,
+    };
+    [
+        R::Overhang,
+        R::Lean,
+        R::Courtyard,
+        R::CladGable,
+        R::NoRoofPlane,
+        R::Open,
+        R::Input,
+        R::TooComplex,
+        R::Internal,
+    ]
+    .into_iter()
+    .map(|r| name(all(r)))
     .collect()
 }
 
@@ -313,6 +350,11 @@ fn every_warning_error_and_problem_code_has_a_text_in_every_language() {
         keys.push(format!("calc.err.{k}"));
         keys.push(format!("calc.hint.{k}"));
     }
+    for r in not_covered_reasons() {
+        keys.push(format!("calc.err.not_covered.{r}"));
+        keys.push(format!("calc.hint.not_covered.{r}"));
+    }
+    keys.push("calc.hint.walls".into());
     keys.extend(problem_items().iter().map(|k| format!("prob.item.{k}")));
     keys.extend(problem_codes().iter().map(|k| format!("prob.{k}")));
     keys.extend(error_codes().iter().map(|k| format!("err.{k}")));
@@ -352,6 +394,11 @@ fn the_ui_types_list_the_cores_codes() {
         ts_union(calc, "kind:"),
         set(calc_error_kinds()),
         "CalcError.kind in types.ts"
+    );
+    assert_eq!(
+        ts_union(calc, "reason?:"),
+        set(not_covered_reasons()),
+        "CalcError.reason in types.ts"
     );
     assert_eq!(
         ts_union(problem, "item:"),

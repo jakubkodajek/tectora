@@ -2,7 +2,7 @@
 name: tectora-adr
 description: >-
   Writes an Architecture Decision Record for a Tectora decision that is hard
-  to reverse: the file format, a new crate or dependency, the engine path,
+  to reverse: the file format, a new crate or dependency, the roof core,
   the UI stack, how AI clients connect. Use when such a decision is made or
   proposed, or when the user asks why something is built the way it is.
 ---

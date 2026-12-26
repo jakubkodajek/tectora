@@ -306,9 +306,10 @@ fn every_parity_check_path_is_in_the_tools_answer() {
 #[test]
 fn the_busy_job_has_the_facts_the_object_editor_shows() {
     let dir = std::env::temp_dir().join(format!(
-        "tectora-mcp-parity-facts-{}-{}",
+        "tectora-mcp-parity-facts-{}-{}-{:?}",
         now_ms(),
-        std::process::id()
+        std::process::id(),
+        std::thread::current().id()
     ));
     let mut s = Server::new(Store::new(dir).unwrap());
     let id = busy_job(&mut s);

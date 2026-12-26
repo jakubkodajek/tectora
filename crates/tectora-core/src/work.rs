@@ -1,17 +1,15 @@
 //! A bound on the work of one calculation of a whole job (audit HUNTIO-004).
 //!
-//! The joins of several buildings ([`crate::union`], DACAD's
-//! Modellverschnitt in [`crate::modell`]) compare every face and edge of
+//! The joins of several buildings (`own/joined.rs`) compare every face and edge of
 //! every building with every other one. For separate buildings that is
 //! quick; for buildings on top of each other (a job saved fifty times onto
 //! itself, one rotate with many copies, a hostile bundle) it grows with a
 //! high power of their number: 10 stacked copies take a second, 25 take
-//! 50 s, 200 never end. The per-building [`crate::budget`] does not see
-//! this, so the calculating entry points (app commands, the CLI, the MCP
+//! 50 s, 200 never end. The calculating entry points (app commands, the CLI, the MCP
 //! calculating and export tools) run in [`bounded`]: the hot loops count
 //! their steps with [`tick`], and when a job has used [`LIMIT`] steps the
 //! calculation stops with [`TooComplex`] instead of keeping a core busy for
-//! minutes. Like the per-building budget it is counted, not timed, so the
+//! minutes. It is counted, not timed, so the
 //! same job gives the same answer on every machine. A step is one edge
 //! compared with another; the reference cases need well under 1 % of the
 //! limit.
@@ -74,6 +72,12 @@ pub(crate) fn tick(n: usize) {
             left.set(Some(l - n));
         }
     });
+}
+
+/// [`tick`] for the steps the own roof core counts
+/// (`tectora_roof::work::metered`): it stops the core the same way.
+pub(crate) fn charge(n: u64) {
+    tick(usize::try_from(n).unwrap_or(usize::MAX));
 }
 
 /// Whether a bounded calculation is running on this thread.

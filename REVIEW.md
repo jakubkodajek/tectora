@@ -3,12 +3,17 @@
 Guidance for automated and human reviewers of Tectora changes. Read by the
 `tectora-review` agents, the `code-review` plugin in CI, and people.
 
+`docs/spec/` defines what is correct. A finding names the rule it breaks
+(`Rule: GEO-008`); a behaviour that breaks no rule is filed as a spec gap
+(`Rule: gap`, with the proposed rule), and a behaviour listed in
+`docs/spec/deviations.md` is not filed.
+
 ## What to flag, in priority order
 
-1. **Roof results.** Any change in a roof, area, line length or DACAD line
-   code that is not backed by a DACAD fixture or measured case; any edit of a
-   fixture's expected output; any "tidying" of `dcore/`, `modell/` or
-   `coresol/` arithmetic or ordering.
+1. **Roof results.** Any result that breaks a `MODEL`, `CORE`, `GEO` or `DEP` rule;
+   any change in a roof, area, line length or line code that no rule,
+   DACAD fixture or measured case backs; any edit of a fixture's expected
+   output; any change of the price-sheet list without a rule (`GEO-009`).
 2. **Untrusted input.** Job files, bundles, settings and MCP calls reaching
    the core without id, size and coordinate-range checks; `unwrap`, slice
    indexing or unbounded loops on that data; ZIP path traversal; panics
@@ -29,8 +34,11 @@ Guidance for automated and human reviewers of Tectora changes. Read by the
 ## What not to flag
 
 - Formatting (rustfmt owns it) and import order.
-- Geometric oddities in a roof that is byte-identical to DACAD's: that is the
-  rule, not a bug; a missing plausibility warning for it can be a finding.
+- Anything in `docs/spec/deviations.md`. A roof that differs from
+  DACAD's for a reason the spec names is not a bug; a missing or false
+  warning for an odd roof is a finding (`GEO-010`). A figure that looks wrong
+  for the user but breaks no rule in force (`proposed` rules do not count)
+  is a spec gap.
 - Style preferences no linter enforces, and issues with no concrete failing
   input.
 
@@ -38,11 +46,19 @@ Guidance for automated and human reviewers of Tectora changes. Read by the
 
 | | means |
 | --- | --- |
-| S1 | roof result wrong or differs from DACAD, data loss, crash or hang, a job cannot open, a security hole an untrusted file or MCP input can reach. Blocks merge. |
+| S1 | roof result breaks a `MODEL`, `CORE`, `GEO` or `DEP` rule, data loss, crash or hang, a job cannot open, a security hole an untrusted file or MCP input can reach. Blocks merge. |
 | S2 | a feature broken with no workaround, MCP cannot do what the UI does, a user can easily do the wrong thing without noticing. Fix before merge. |
 | S3 | broken with a workaround, wrong or missing translation, layout broken at a supported size, confusing flow. Can follow up. |
 | S4 | cosmetic, naming, small inconsistency. Report at most three. |
 
-Every finding needs `file:line`, a concrete failure (input, expected,
+Every finding needs its rule ID, `file:line`, a concrete failure (input, expected,
 actual), evidence (command output, failing test, screenshot) and a fix
 suggestion. The same scale is used in `tectora-test` and the review board.
+
+## Rounds
+
+The agent that wrote a change fixes every finding it is given, so a
+finding without a concrete failure starts a fix round for nothing. Report
+only what you can prove. When nothing at S1-S3 is left, say "No findings"
+and stop. Do not raise again a finding the author answered with evidence,
+and after the third round report only S1 and S2; a person decides the rest.

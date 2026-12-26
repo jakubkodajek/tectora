@@ -10,7 +10,7 @@ repository and in the prompt that launched you (it gives the run folder).
 
 ## Read first
 
-1. `AGENTS.md` (stack, layout, rules), `README.md`, `docs/ai-integration.md`.
+1. `AGENTS.md` (rules), `docs/architecture.md` (layout), `README.md`, `docs/ai-integration.md`.
 2. `.claude/skills/tectora-review/board.md`: the shared findings protocol.
    Follow it exactly. Your file is `target/review/<run>/arch.md`.
 2b. `.claude/skills/tectora-review/edge-cases.md`: bug classes the user
@@ -23,9 +23,10 @@ Map the crates and modules first (`cargo metadata --no-deps`, `Cargo.toml`
 files, `crates/*/src/lib.rs`) and put a short dependency map in `arch.md`.
 Then check:
 
-- **Boundaries.** All roof logic in `crates/tectora-core`; no roof math in
-  `app/src` or `crates/tectora-mcp`; the UI (`app/src-tauri/src/lib.rs`) and
-  the MCP server call the same `tectora_core::edit` operations.
+- **Boundaries.** All roof logic in `crates/tectora-roof` and
+  `crates/tectora-core`; no roof math in `app/src` or
+  `crates/tectora-mcp`; the UI (`app/src-tauri/src/lib.rs`) and the MCP
+  server call the same `tectora_core::edit` operations.
 - **MCP parity.** List every Tauri command and every editor operation, and
   every MCP tool (`crates/tectora-mcp/src`). Anything the UI can do that MCP
   cannot is S2. Every MCP write takes a `summary`. Every Tauri command is

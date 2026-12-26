@@ -35,7 +35,9 @@ fn break_at_the_ridge() -> RoofPart {
 
 /// MATH-001: the calculation gives the two break faces one corner and an
 /// area that depends on where the building stands (220.80 m² here, 165.46
-/// is the roof). The result stays; the area check must see those faces.
+/// is the roof). The result stays; the area check must see those faces. The
+/// own core gives the roof at both places: a break on the ridge is no break
+/// (MODEL-006, OPEN-005).
 #[test]
 fn a_pitch_break_at_the_ridge_height_is_warned_as_an_area_mismatch() {
     let roof = calc(&job(vec![break_at_the_ridge()]));
@@ -58,6 +60,11 @@ fn a_pitch_break_at_the_ridge_height_is_warned_as_an_area_mismatch() {
     if (roof.area - exact).abs() > 0.01 * exact {
         assert!(kinds(&roof, 0).contains(&WarningKind::AreaMismatch));
     }
+    near("area at y + 100", roof.area, exact, 1e-9);
+    assert_eq!(kinds(&roof, 0), vec![]);
+    let roof = calc(&job(vec![break_at_the_ridge()]));
+    near("area", roof.area, exact, 1e-9);
+    assert_eq!(kinds(&roof, 0), vec![]);
     // A break below the ridge is a sound mansard: no warning.
     let mut sound = break_at_the_ridge();
     for i in [0, 2] {
@@ -69,7 +76,8 @@ fn a_pitch_break_at_the_ridge_height_is_warned_as_an_area_mismatch() {
 
 /// MATH-001, hipped: every wall at 45° with the break at the ridge height.
 /// The calculation leaves four 20° faces standing over the ridge (17 m²
-/// more than the roof); they lie over the roof's own faces.
+/// more than the roof); they lie over the roof's own faces. The own core
+/// has no such faces.
 #[test]
 fn faces_left_over_the_ridge_by_a_break_at_its_height_are_warned() {
     let mut a = hip("A", 0.0, 0.0, 12.0, 8.0, 45.0, 3.0);
@@ -90,6 +98,9 @@ fn faces_left_over_the_ridge_by_a_break_at_its_height_are_warned() {
             roof.area
         );
     }
+    near("area", roof.area, exact, 1e-9);
+    assert_eq!(kinds(&roof, 0), vec![]);
+    assert_eq!(roof.geos[0].faces.len(), 4);
 }
 
 // ------------------------------------------------------------ MATHC-001
@@ -97,7 +108,8 @@ fn faces_left_over_the_ridge_by_a_break_at_its_height_are_warned() {
 /// MATHC-001: two hip roofs that touch, the second with a higher eave.
 /// The join reports the lower roof's north-east hip once as an oblique
 /// verge of 7.40 m and once more as a hip of 0.82 m lying on its first
-/// 0.82 m. The result stays; the doubled piece is said.
+/// 0.82 m. The result stays; the doubled piece is said. By the own core no
+/// line lies on another and neither roof has a verge.
 #[test]
 fn a_roof_line_lying_on_another_line_is_warned() {
     let low = hip("A", 0.0, 0.0, 10.0, 8.0, 40.0, 3.0);
@@ -106,6 +118,10 @@ fn a_roof_line_lying_on_another_line_is_warned() {
     assert!(roof.geos.iter().all(|g| g.error.is_none()));
     // Two hip roofs have no verge: where the result has one, it must warn.
     let verge = roof.line("OS") + roof.line("OL") + roof.line("OR");
+    near("verge", verge, 0.0, 1e-9);
+    for part in 0..2 {
+        assert_eq!(kinds(&roof, part), vec![], "{part}");
+    }
     if verge > 0.05 {
         let w = roof.geos[0]
             .warnings
@@ -143,6 +159,9 @@ fn a_building_far_from_the_origin_is_warned() {
             .find(|w| w.kind == WarningKind::FarFromOrigin)
             .unwrap_or_else(|| panic!("{d} m out: {:?}", kinds(&roof, 0)));
         near("distance", w.value, d + 10.0, 1e-6);
+        // No precision lost out there (MODEL-012); whether the
+        // notice is still needed is open (DEV-004).
+        near("area", roof.area, 11.0 * 9.0 / cos(40.0), 1e-3);
     }
     // Within 2.5 km the area is the closed form and nothing is said.
     for d in [0.0, 500.0, 2000.0] {
@@ -156,12 +175,15 @@ fn a_building_far_from_the_origin_is_warned() {
 
 /// MATHC-003: every eave at 100 m, the calculation's own top level: it
 /// closes every face empty and reports success with 0 m². The result
-/// stays; the building says that its roof has no area.
+/// stays; the building says that its roof has no area. The own core has no
+/// top level: 11 x 9 m at 40 degrees at every eave height (MODEL-012).
 #[test]
 fn a_roof_the_calculation_closes_empty_is_warned() {
     for eave in [100.0, 99.995, 100.006] {
         let roof = calc(&job(vec![hip("A", 0.0, 0.0, 10.0, 8.0, 40.0, eave)]));
         let g = &roof.geos[0];
+        near("area", roof.area, 11.0 * 9.0 / cos(40.0), 1e-9);
+        assert_eq!(kinds(&roof, 0), vec![], "{eave}");
         if g.error.is_none() && roof.area.abs() < 0.005 {
             assert!(
                 kinds(&roof, 0).contains(&WarningKind::NoRoofArea),
@@ -364,7 +386,9 @@ fn one_building_without_a_roof_leaves_the_others_theirs_and_says_so() {
 // ------------------------------------------------------- r1 MATH-004
 
 /// r1 MATH-004: a roof window on the roof of a dormer lies within the
-/// dormer in plan, and nothing is on top of anything.
+/// dormer in plan, and nothing is on top of anything. It reaches back to
+/// `y = 1.05 + 0.6·cos 40 = 1.510`, where the dormer's roof begins
+/// `1.510·tan 40 - 1 = 0.267` m from its side.
 #[test]
 fn a_window_on_a_dormer_roof_does_not_overlap_the_dormer() {
     let mut p = job(vec![block(
@@ -385,7 +409,7 @@ fn a_window_on_a_dormer_roof_does_not_overlap_the_dormer() {
     d.pitch_deg = 45.0;
     p.dormers = vec![build_dormer(&d)];
     p.windows = vec![RoofWindow {
-        x: 4.2,
+        x: 4.3,
         y: 1.05,
         width: 0.6,
         height: 0.6,

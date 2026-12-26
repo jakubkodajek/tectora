@@ -253,7 +253,7 @@ pub fn take(project: &Project) -> ResultSnapshot {
     take_of(&crate::calc::generate_project(project), project)
 }
 
-/// [`take`] of roofs already calculated (`openings::generate_project`).
+/// [`take`] of roofs already calculated (`calc::generate_project`).
 pub fn take_of(geos: &[crate::result::RoofGeometry], project: &Project) -> ResultSnapshot {
     let t = crate::quantities::roof_totals_of(geos, project);
     ResultSnapshot {
@@ -661,6 +661,13 @@ mod tests {
             ],
             height: 0.0,
         }];
+        // The own core cuts such a chimney out (MODEL-019).
+
+        // A box of four gables has a roof by no core (DEP-006).
+        let mut p = examples::find("hip").unwrap().project();
+        for e in &mut p.parts[0].edges {
+            e.pitch_deg = 90.0;
+        }
         assert!(matches!(take_checked(&p), Err(Refused::NotCalculated(_))));
     }
 

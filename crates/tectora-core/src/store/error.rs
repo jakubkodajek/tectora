@@ -87,6 +87,11 @@ pub enum StoreError {
         "{id}: the earlier version is outside the current limits and cannot be restored; the job file itself cannot be read ({detail})"
     )]
     RevertOutOfLimitsDamaged { id: String, detail: String },
+    /// The revert would put a roof object back in the place of another one
+    /// (`INP-005`), one placed there since: nothing is done. `detail` is the
+    /// refusal of an edit that does the same (`edit::overlap::message`).
+    #[error("{detail}; nothing was reverted")]
+    ObjectsOverlap { id: String, detail: String },
     /// Revert all of a review while another program (an older Tectora on
     /// the same folder) saved the job without a log entry since the AI's
     /// changes began: what is the user's and what the AI's can no longer be
@@ -161,6 +166,7 @@ impl StoreError {
             StoreError::TooMany { .. } => "too_many",
             StoreError::RevertOutOfLimits { .. } => "revert_out_of_limits",
             StoreError::RevertOutOfLimitsDamaged { .. } => "revert_out_of_limits_damaged",
+            StoreError::ObjectsOverlap { .. } => "objects_overlap",
             StoreError::RevertOutside { .. } => "revert_outside",
             StoreError::CheckOpen { .. } => "check_open",
             StoreError::FixRoundsUsed(_) => "fix_rounds_used",
@@ -185,6 +191,7 @@ impl StoreError {
             | StoreError::TooMany { id, .. }
             | StoreError::RevertOutOfLimits { id, .. }
             | StoreError::RevertOutOfLimitsDamaged { id, .. }
+            | StoreError::ObjectsOverlap { id, .. }
             | StoreError::RevertOutside { id, .. }
             | StoreError::CheckOpen { id, .. }
             | StoreError::CheckFileLimit { id, .. } => Some(id),
@@ -202,6 +209,7 @@ impl StoreError {
             | StoreError::TooMany { detail, .. }
             | StoreError::RevertOutOfLimits { detail, .. }
             | StoreError::RevertOutOfLimitsDamaged { detail, .. }
+            | StoreError::ObjectsOverlap { detail, .. }
             | StoreError::RevertOutside { detail, .. }
             | StoreError::CheckFileLimit { detail, .. } => Some(detail),
             _ => None,
@@ -253,7 +261,7 @@ pub struct ForeignItem {
     /// What it blocks: `activity` (a link or file in place of the job
     /// histories: no job can be saved), `files` (in place of the attached
     /// files: no new job, attachment, copy or restore), `trash` (no delete
-    /// or restore), `exports` (no roof sheet or list export by the AI),
+    /// or restore), `exports` (no job bundle export by the AI),
     /// `job_files` (in place of one job's files folder: no file can be
     /// attached to that job and it cannot be copied), `lock` (in place of one
     /// job's lock file: that job cannot be saved), `lock_fix` (in place of

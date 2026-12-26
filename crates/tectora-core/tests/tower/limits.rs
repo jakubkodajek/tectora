@@ -169,7 +169,7 @@ mod with_preset_tiers {
     /// M19-M23 (no test reaches them since round 1): each rule of
     /// `Tower::problems` has a case that names its code.
     #[test]
-    fn r01_every_tower_rule_names_its_code() {
+    pub(super) fn r01_every_tower_rule_names_its_code() {
         let ok = Tower::pyramid(Point2::new(0.0, 0.0), 4.0, 10.0, 3.0);
         assert!(codes(&ok).is_empty());
         let with = |f: &dyn Fn(&mut Tower)| {
@@ -217,7 +217,7 @@ mod with_preset_tiers {
     /// M107: a curve leaving its tier's heights (a dome dimpled over its top)
     /// is tower_bulge.
     #[test]
-    fn r16_a_curve_outside_its_tiers_heights_is_refused() {
+    pub(super) fn r16_a_curve_outside_its_tiers_heights_is_refused() {
         let mut t = Tower::pyramid(Point2::new(0.0, 0.0), 4.0, 10.0, 1.0);
         // Wide and low: a bulge of 0.9 rises above the tier's top before it ends.
         t.tiers = vec![tier(0.2, 0.0, 0.9)];
@@ -235,7 +235,7 @@ mod with_material_tiers {
     /// as a save does, so the editor says "at most 50 towers" and not that the
     /// roof could not be calculated.
     #[test]
-    fn the_tower_limits_of_a_calculation_end_with_their_codes() {
+    pub(super) fn the_tower_limits_of_a_calculation_end_with_their_codes() {
         let mut p = rect(30.0, 30.0, [(35.0, 3.0, 0.0); 4]);
         for k in 0..51 {
             p.towers.push(Tower::pyramid(
@@ -259,7 +259,7 @@ mod with_material_tiers {
     }
 
     #[test]
-    fn p16_extreme_but_valid_towers_calculate_to_finite_figures() {
+    pub(super) fn p16_extreme_but_valid_towers_calculate_to_finite_figures() {
         for (w, rise, top, bulge) in [
             (0.1, 100.0, 0.0, 0.0),
             (100.0, 0.0, 200.0, 0.0),

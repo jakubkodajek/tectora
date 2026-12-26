@@ -17,8 +17,8 @@
   import { radiogroup } from "./tabs";
   import { hscroll } from "./hscroll";
   import { hostParts, isDormerFace, slopeAt } from "./dormers";
-  import { isConvex, windowOutline } from "./openings";
-  import { chimneyTop, clipConvex, coveredByDormer, crossingIndex, dormerFaces, dormerWallLines, manualFacePoly, planBox, onWallLine, outgrows, planArea, planeOf, wallTriangles, wallUnderRoof, gableShownByWall, inwardNormal, type Extent, type Poly3 } from "./scene3d";
+  import { isConvex, outlineCrosses, windowOutline } from "./openings";
+  import { chimneyTop, coveredByDormer, crossingIndex, dormerFaces, dormerWallLines, manualFacePoly, planBox, onWallLine, outgrows, planArea, planeOf, wallTriangles, wallUnderRoof, gableShownByWall, holeInFace, inwardNormal, type Extent, type Poly3 } from "./scene3d";
   import { presets } from "./settings.svelte";
 
   let {
@@ -115,6 +115,12 @@
     const m = new THREE.Mesh(g, mat);
     if (target) m.userData.target = target;
     return m;
+  }
+
+  /** The triangles of a plan polygon. */
+  function triangles(ps: Point2[]): Point2[][] {
+    const contour = ps.map((p) => new THREE.Vector2(p.x, p.y));
+    return THREE.ShapeUtils.triangulateShape(contour, []).map((tri) => tri.map((i) => ps[i]));
   }
 
   /** A vertical or sloped quad strip p0 p1 p2 p3 (plan x, y, z). */
@@ -346,10 +352,12 @@
       content.add(selectable(polyMesh(poly, [], manualMat, target), itemKey(target.item), selObjMat));
     });
 
-    // A non-convex opening stops the whole roof calculation (warned in the editor).
+    // An opening whose outline crosses itself is left out of the calculation
+    // (told in the editor). One with inward corners is clipped in triangles.
     const holes = (project.roof_openings ?? [])
       .map((c, index) => ({ index, corners: c.corners, area: planArea(c.corners) }))
-      .filter((h) => h.corners.length >= 3 && h.area > 1e-6 && isConvex(h.corners));
+      .filter((h) => h.corners.length >= 3 && h.area > 1e-6 && !outlineCrosses(result, "hole", h.index))
+      .map((h) => ({ ...h, convex: isConvex(h.corners) ? [h.corners] : triangles(h.corners) }));
     const dormerLines = project.dormers.map(dormerWallLines);
 
     if (result) {
@@ -373,13 +381,14 @@
           const cut: Poly3[] = [];
           if (plane) {
             for (const h of holes) {
-              const inter = clipConvex(f.polygon.map((p) => ({ x: p[0], y: p[1] })), h.corners);
-              const a = planArea(inter);
-              if (a < 1e-4) continue;
-              const lifted: Poly3 = inter.map((p) => [p.x, p.y, plane(p)]);
+              const face = f.polygon.map((p) => ({ x: p[0], y: p[1] }));
+              const on = holeInFace(face, h.convex, h.area);
+              if (!on) continue;
+              const lift = (ps: Point2[]): Poly3 => ps.map((p) => [p.x, p.y, plane(p)]);
               const target: PlanTarget = { type: "item", item: { kind: "hole", index: h.index } };
               const key = itemKey(target.item);
-              if (Math.abs(a - h.area) < 1e-4) {
+              if (on.whole) {
+                const lifted = lift(h.corners);
                 cut.push(lifted);
                 // The opening's lining, 15 cm down from the roof surface.
                 lifted.forEach((p, k) => {
@@ -390,7 +399,7 @@
                 // not as a view of the underside of the far roof face.
                 content.add(selectable(polyMesh(lifted.map((p) => [p[0], p[1], p[2] - 0.15]), [], holeMat, target), key, selObjMat));
               } else {
-                content.add(selectable(polyMesh(lifted, [], holeMat, target), key, selObjMat));
+                for (const c of on.pieces) content.add(selectable(polyMesh(lift(c), [], holeMat, target), key, selObjMat));
               }
             }
           }
@@ -445,8 +454,9 @@
     }
 
     // Chimneys: a brick prism from inside the roof up to its top, with a cap.
+    // One whose outline crosses itself is left out of the roof (MODEL-019).
     project.chimneys.forEach((c, index) => {
-      if (c.corners.length < 3) return;
+      if (c.corners.length < 3 || outlineCrosses(result, "chimney", index)) return;
       const target: PlanTarget = { type: "item", item: { kind: "chimney", index } };
       const { bottom, top } = chimneyTop(c, (p) => hostHeightAt(result, p));
       const key = itemKey(target.item);

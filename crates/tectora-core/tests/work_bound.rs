@@ -7,6 +7,8 @@ use tectora_core::geom::Point2;
 use tectora_core::model::{DEFAULT_MATERIAL, EdgeDef, Project, RoofPart};
 use tectora_core::work::{LIMIT, TooComplex, bounded_by};
 
+mod support;
+
 fn edge(x: f64, y: f64) -> EdgeDef {
     EdgeDef {
         start: Point2::new(x, y),
@@ -59,11 +61,44 @@ fn buildings_stacked_on_each_other_stop_at_the_bound_instead_of_running_for_minu
     p.check_limits().expect("inside every count limit");
     // With a small bound the calculation stops there: the joins count
     // their work, wherever it goes.
-    let (r, used) = bounded_by(5_000_000, || {
-        tectora_core::openings::generate_project(&p).len()
-    });
+    let (r, used) = bounded_by(5_000_000, || tectora_core::calc::generate_project(&p).len());
     assert_eq!(r, Err(TooComplex));
     assert_eq!(used, 5_000_000);
+}
+
+/// A house 482 m long with `n` bays of 2 m before its front, 1 m deep, at
+/// the house's eave height and flatter than it: the front of every bay meets
+/// the house in a level valley (MODEL-013).
+fn bays(n: usize) -> Project {
+    let long = 4.0 * n as f64 + 2.0;
+    let mut edges = Vec::new();
+    for k in 0..n {
+        let x = 4.0 * k as f64 + 2.0;
+        edges.push(edge(x - 2.0, 1.0));
+        for (x, y) in [(x, 1.0), (x, 0.0), (x + 2.0, 0.0)] {
+            edges.push(EdgeDef {
+                pitch_deg: 15.0,
+                ..edge(x, y)
+            });
+        }
+    }
+    edges.push(edge(long - 2.0, 1.0));
+    edges.extend([(long, 1.0), (long, 9.0), (0.0, 9.0)].map(|(x, y)| edge(x, y)));
+    let mut p = Project::new("bays");
+    p.parts.push(RoofPart::new("house", edges));
+    p
+}
+
+/// INP-004: the planes under an overhang are looked for among the level
+/// valleys of its eave height, and a house with nearly as many of them as
+/// a part may have walls stops at the bound of Tectora's own core.
+#[test]
+fn a_house_of_level_valleys_stops_at_the_bound() {
+    let p = bays(120);
+    p.check_limits().expect("inside every count limit");
+    let (r, used) = bounded_by(2_000_000, || tectora_core::calc::generate_project(&p).len());
+    assert_eq!(r, Err(TooComplex));
+    assert_eq!(used, 2_000_000);
 }
 
 #[test]
@@ -72,7 +107,7 @@ fn ordinary_jobs_stay_far_below_the_bound() {
     // of the bound, so no real job meets it.
     for p in [stacked(3), separate(200)] {
         p.check_limits().unwrap();
-        let (r, used) = bounded_by(LIMIT, || tectora_core::openings::generate_project(&p).len());
+        let (r, used) = bounded_by(LIMIT, || tectora_core::calc::generate_project(&p).len());
         assert_eq!(r, Ok(p.parts.len()), "{}", p.name);
         assert!(used < LIMIT / 50, "{}: {used} steps", p.name);
     }
@@ -80,7 +115,7 @@ fn ordinary_jobs_stay_far_below_the_bound() {
         "gable", "hip", "half-hip", "pyramid", "shed", "l-shape", "t-shape", "u-shape",
     ] {
         let p = tectora_core::examples::find(name).expect(name).project();
-        let (r, used) = bounded_by(LIMIT, || tectora_core::openings::generate_project(&p).len());
+        let (r, used) = bounded_by(LIMIT, || tectora_core::calc::generate_project(&p).len());
         assert!(r.is_ok() && used < LIMIT / 250, "{name}: {used}");
     }
 }

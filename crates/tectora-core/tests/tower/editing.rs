@@ -109,7 +109,7 @@ mod with_preset_tiers {
 
     /// M230: a tower that stands on two buildings stays when one is deleted.
     #[test]
-    fn r10_a_tower_on_two_buildings_stays_when_one_goes() {
+    pub(super) fn r10_a_tower_on_two_buildings_stays_when_one_goes() {
         let mut p = host();
         let wing = support::uniform(
             &[(11.0, -8.0), (19.0, -8.0), (19.0, 2.0), (11.0, 2.0)],
@@ -139,7 +139,7 @@ mod with_material_tiers {
     use crate::support::tower::material_tier::tier;
 
     #[test]
-    fn p07_turning_a_tower_changes_no_figure() {
+    pub(super) fn p07_turning_a_tower_changes_no_figure() {
         let mut a = Tower::pyramid(Point2::new(60.0, 6.0), 4.0, 5.0, 3.0);
         a.depth = Some(2.5);
         a.corner_radius = 0.5;
@@ -152,7 +152,7 @@ mod with_material_tiers {
     }
 
     #[test]
-    fn p09_a_tower_survives_a_save_and_load_with_its_defaults_left_out() {
+    pub(super) fn p09_a_tower_survives_a_save_and_load_with_its_defaults_left_out() {
         let mut p = host();
         let mut t = Tower::pyramid(Point2::new(15.0, 3.0), 2.0, 14.0, 2.0);
         t.shape = TowerShape::Polygon;

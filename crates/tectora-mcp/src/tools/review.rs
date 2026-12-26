@@ -12,7 +12,7 @@ use crate::tools::{id_prop, schema, summary_prop};
 pub(crate) fn revert_last_change_tool() -> Value {
     json!({
         "name": "revert_last_change",
-        "description": "Undo the latest recorded change of a design. With `ts_ms` (from get_history) it is undone only if it is still that change: when another one was saved meanwhile nothing is undone (`revert_stale`). Refused with `busy` (nothing done, try again in a moment) while another program is saving the job.",
+        "description": "Undo the latest recorded change of a design. With `ts_ms` (from get_history) it is undone only if it is still that change: when another one was saved meanwhile nothing is undone (`revert_stale`). Refused with `busy` (nothing done, try again in a moment) while another program is saving the job. Refused with `objects_overlap` when it would put an object back where another one was placed since.",
         "inputSchema": schema(json!({ "id": { "type": "string" }, "ts_ms": { "type": "integer", "description": "The change you expect to undo." }, "summary": summary_prop() }), &["id", "summary"]),
     })
 }
@@ -39,7 +39,7 @@ pub(crate) fn revert_to_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "revert_to",
-        "description": "Undo every change of a design made at or after `ts_ms` (from get_history). Given the ts_ms of a revert, it takes that revert back: the changes it undid stand again (and an AI's changes wait for the user's review again). Refused with `busy` (nothing done, try again in a moment) while another program is saving the job.",
+        "description": "Undo every change of a design made at or after `ts_ms` (from get_history). Given the ts_ms of a revert, it takes that revert back: the changes it undid stand again (and an AI's changes wait for the user's review again). Refused with `busy` (nothing done, try again in a moment) while another program is saving the job. Refused with `objects_overlap` when it would put an object back where another one was placed since.",
         "inputSchema": schema(json!({ "id": id, "ts_ms": { "type": "integer" }, "summary": summary_prop() }), &["id", "ts_ms", "summary"]),
     })
 }

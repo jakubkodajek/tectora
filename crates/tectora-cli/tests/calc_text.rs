@@ -25,8 +25,8 @@ fn calc(path: &PathBuf, summary: bool) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 
-/// A 10 x 8 m hip roof with an L-shaped (not convex) chimney: the
-/// calculation refuses it.
+/// A 10 x 8 m hip roof with an L-shaped (not convex) chimney in its south
+/// plane.
 fn hip_with_l_chimney() -> Value {
     let pts = [(0.0, 0.0), (10.0, 0.0), (10.0, 8.0), (0.0, 8.0)];
     let l = [
@@ -52,14 +52,47 @@ fn hip_with_l_chimney() -> Value {
     })
 }
 
+/// The chimney is cut out of the roof like any other (MODEL-019), and the
+/// text stays English: eaves 11 x 9 m less the chimney's 0.64 m2 in plan, all
+/// at 40 degrees, `98.36 / cos 40 = 128.40` m2. What the calculation refuses
+/// is explained in
+/// [`a_box_of_gables_is_explained_in_english_with_and_without_summary`].
 #[test]
-fn a_refused_roof_is_explained_in_english_with_and_without_summary() {
+fn a_roof_with_an_l_chimney_is_told_in_english_with_and_without_summary() {
     let path = job("l-chimney", &hip_with_l_chimney());
     for summary in [true, false] {
         let text = calc(&path, summary);
         let v: Value = serde_json::from_str(&text).unwrap();
-        assert_eq!(v["calc_error"]["kind"], "non_convex_opening", "{text}");
+        assert_eq!(v["ok"], true, "{text}");
+        let area = v["quantities"]["roof_area"].as_f64().expect("a roof area");
+        assert!((area - 128.40).abs() < 0.005, "{area}: {text}");
         for banned in ["Nicht", "Schornstein", "DACAD", "\\u00d6", "Ö"] {
+            assert!(
+                !text.contains(banned),
+                "summary {summary}: `{banned}` in {text}"
+            );
+        }
+    }
+}
+
+/// A roof the own core does not give: a box of four gables.
+#[test]
+fn a_box_of_gables_is_explained_in_english_with_and_without_summary() {
+    let mut p = hip_with_l_chimney();
+    p["chimneys"] = json!([]);
+    for e in p["parts"][0]["edges"].as_array_mut().unwrap() {
+        e["pitch_deg"] = json!(90);
+    }
+    let kind = "not_covered";
+    let path = job("gables", &p);
+    for summary in [true, false] {
+        let text = calc(&path, summary);
+        let v: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(v["ok"], false, "{text}");
+        assert_eq!(v["calc_error"]["kind"], kind, "{text}");
+        // Its 0 m² are said to be no roof.
+        assert_eq!(v["roof_state"], "none", "{text}");
+        for banned in ["Fläche", "Lösung", "Nicht", "Kein", "DACAD", "\\u00d6"] {
             assert!(
                 !text.contains(banned),
                 "summary {summary}: `{banned}` in {text}"
@@ -67,14 +100,8 @@ fn a_refused_roof_is_explained_in_english_with_and_without_summary() {
         }
         if !summary {
             let e = &v["parts"][0]["geometry"]["error"];
-            assert_eq!(e["kind"], "non_convex_opening", "{text}");
-            assert!(
-                e["message"]
-                    .as_str()
-                    .unwrap()
-                    .starts_with("a chimney or roof opening is not convex"),
-                "{text}"
-            );
+            assert_eq!(e["kind"], kind, "{text}");
+            assert!(!e["message"].as_str().unwrap().is_empty(), "{text}");
         }
     }
 }

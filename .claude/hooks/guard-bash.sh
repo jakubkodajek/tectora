@@ -38,4 +38,37 @@ case "$cmd" in
     block "printing secrets" ;;
 esac
 
+# Expected values are rewritten only with the rule and the reason named
+# (docs/spec/README.md, "Changing the spec").
+reason='TECTORA_WRITE_REASON=["'"'"']?[A-Z]+-[0-9]{3} +[^ ]'
+case "$cmd" in
+  *cargo*TECTORA_WRITE_*=*|*TECTORA_WRITE_*=*cargo*)
+    if [[ $cmd =~ $reason ]]; then exit 0; fi
+    echo "Blocked by .claude/hooks/guard-bash.sh: rewriting expected values without a reason." >&2
+    echo "Name the docs/spec rule and why, e.g. TECTORA_WRITE_REASON='DATA-001 format 6 adds x' TECTORA_WRITE_SCHEMA=1 cargo test ...," >&2
+    echo "and put the same text in the commit as 'Expected-values: DATA-001 format 6 adds x'." >&2
+    exit 2 ;;
+esac
+
+# What only the owner does: merge, push a release tag, publish a release,
+# set the approval labels that CI's guard reads. Matched as regular
+# expressions, because these commands have many spellings.
+matches() { grep -Eq -- "$1" <<<"$cmd"; }
+if matches '(^|[;&|] *)git push( |$)'; then
+  matches 'git push.* (--tags|--follow-tags|tag)( |$)|refs/tags/|[ :+]v[0-9]+(\.[0-9]+)*( |$)' &&
+    block "pushing a tag publishes a release to every installed app; the owner pushes tags"
+fi
+if matches '(^|[;&|] *)git restore( |$)'; then
+  { matches 'git restore.*(--worktree|-W)( |$)' || ! matches 'git restore.*(--staged|-S)( |$)'; } &&
+    block "git restore discards uncommitted work (only --staged is allowed)"
+fi
+if matches '(^|[;&|] *)gh '; then
+  matches 'gh pr merge|gh api .*(pulls/[0-9]+/merge|/merges( |$)|auto_merge)' &&
+    block "only the owner merges"
+  matches 'gh release (create|upload|delete|edit)|gh api .*releases.*(-X|--method) *(POST|PATCH|PUT|DELETE)|gh api .*(-X|--method) *(POST|PATCH|PUT|DELETE).*releases' &&
+    block "only the owner publishes releases"
+  matches 'gh (pr|issue) (create|edit).* (--add-label|--remove-label|--label|-l)( |=)|gh api .*labels.* (-f|-F|--field|--raw-field|--input|-X|--method)( |=)|gh api .* (-f|-F|--field|--raw-field) *labels' &&
+    block "labels approve changes in CI; only the owner sets them"
+fi
+
 exit 0

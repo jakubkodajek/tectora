@@ -798,11 +798,10 @@ fn similarity() {
     r.finish("similarity");
 }
 
-/// Far from the origin the float32 core loses area precision, as DACAD's
-/// own core does (it computes in absolute float32 coordinates; dcore is
-/// byte-identical to it): an L-shaped hip roof of 82.86 m² comes out
-/// 82.82 m² at (−120, 260), 82.77 m² at (1000, 0) and 81.81 m² (−1.3 %)
-/// at (0, −2500). Lines stay within a few millimetres. This pins the size of the effect so a regression shows.
+/// The figures do not depend on where the building stands (MODEL-012).
+/// DACAD computes in absolute float32 coordinates and loses area far from
+/// the origin: an L-shaped hip roof of 82.86 m² comes out 82.82 m² at
+/// (−120, 260), 82.77 m² at (1000, 0) and 81.81 m² (−1.3 %) at (0, −2500).
 #[test]
 fn far_from_origin_precision() {
     let walls = [
@@ -815,20 +814,19 @@ fn far_from_origin_precision() {
     ];
     let base = calc(&uniform(&walls, 30.0, 3.0, 0.3));
     let mut r = Report::default();
-    // (offset, largest relative area error seen there)
-    for (dx, dy, max_rel) in [
-        (-120.0, 260.0, 1e-3),
-        (500.0, 500.0, 2e-3),
-        (1000.0, 0.0, 2e-3),
-        (0.0, -2500.0, 2e-2),
+    for (dx, dy) in [
+        (-120.0, 260.0),
+        (500.0, 500.0),
+        (1000.0, 0.0),
+        (0.0, -2500.0),
     ] {
         let moved: Vec<(f64, f64)> = walls.iter().map(|&(x, y)| (x + dx, y + dy)).collect();
         let roof = calc(&uniform(&moved, 30.0, 3.0, 0.3));
         let mut c = r.case();
         let rel = (roof.area - base.area).abs() / base.area;
-        c.ok(&format!("area off by {:.3} %", rel * 100.0), rel < max_rel);
+        c.ok(&format!("area off by {:.3} %", rel * 100.0), rel < 1e-6);
         for (code, len) in &base.lines {
-            c.eq_tol(code, roof.line(code), *len, 5e-3);
+            c.eq_tol(code, roof.line(code), *len, 1e-6 * len.max(1.0));
         }
         c.done(format!("L at ({dx},{dy})"));
     }

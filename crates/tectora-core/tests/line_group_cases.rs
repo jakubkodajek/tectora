@@ -4,6 +4,9 @@
 //! the rounded raw total differs from that sum (audit r25 TEST-2402, mutant
 //! Q1: `line_group_totals` returning the rounded raw total).
 
+#[path = "support/mod.rs"]
+mod support;
+
 use tectora_core::Project;
 
 /// The round-22 job `chim_mixed`: a gable 10 x 8 m at 30 / 50 degrees, a

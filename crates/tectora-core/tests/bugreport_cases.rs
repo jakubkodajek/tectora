@@ -3,6 +3,8 @@
 //! the module exists: this file does not compile until `bugreport` and
 //! `applog` are public modules of the core with the API sketched in the plan.
 
+mod support;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
@@ -1117,11 +1119,19 @@ fn the_calculation_section_carries_warnings_errors_and_job_warnings() {
     let outside = tectora_core::Project::from_json(&fs::read_to_string(path).unwrap()).unwrap();
     let id = store.save(None, &outside).unwrap();
     let z = make(&store, &request(Some(&id)), &out);
-    assert!(
-        codes(&z).contains(&"outside_outline".to_string()),
-        "{:?}",
-        codes(&z)
-    );
+    // The own core keeps those hips inside; it warns about a window
+    // beside the roof.
+    assert_eq!(codes(&z), Vec::<String>::new());
+    let mut stray = sound.clone();
+    stray.windows.push(tectora_core::RoofWindow {
+        x: -50.0,
+        y: -50.0,
+        width: 0.78,
+        height: 1.18,
+    });
+    let id = store.save(None, &stray).unwrap();
+    let z = make(&store, &request(Some(&id)), &out);
+    assert_eq!(codes(&z), ["window_off_roof"]);
     // A face of its own that crosses itself belongs to no building: job-level.
     let mut bow = tectora_core::examples::find("hip").unwrap().project();
     bow.manual_faces.push(tectora_core::model::ManualFace {
@@ -1139,7 +1149,7 @@ fn the_calculation_section_carries_warnings_errors_and_job_warnings() {
         "{:?}",
         codes(&z)
     );
-    // A roof the calculation stops at: not ok, with the error.
+    // A shallow wing whose plane lies 3 cm under the house's has its roof.
     let mut shallow = tectora_core::Project::new("shallow wing");
     let tan25 = 25f64.to_radians().tan();
     let e = |x: f64, y: f64, pitch: f64, eave: f64, over: f64| -> tectora_core::EdgeDef {
@@ -1161,8 +1171,18 @@ fn the_calculation_section_carries_warnings_errors_and_job_warnings() {
     let id = store.save(None, &shallow).unwrap();
     let z = make(&store, &request(Some(&id)), &out);
     let c = json_of(&z, "report.json")["calculation"].clone();
+    assert_eq!(c["ok"], true, "{c}");
+
+    // A box of four gables, which the core gives no roof (DEP-006).
+    let mut gables = sound;
+    for e in &mut gables.parts[0].edges {
+        e.pitch_deg = 90.0;
+    }
+    let id = store.save(None, &gables).unwrap();
+    let z = make(&store, &request(Some(&id)), &out);
+    let c = json_of(&z, "report.json")["calculation"].clone();
     assert_eq!(c["ok"], false, "{c}");
-    assert_eq!(c["error"]["code"], "cut", "{c}");
+    assert_eq!(c["error"]["code"], "not_covered", "{c}");
     let _ = fs::remove_dir_all(dir);
 }
 

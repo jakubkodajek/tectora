@@ -100,9 +100,14 @@ pub fn off_roof(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<(usize, 
         let plans = manual_plans(project, &crossing);
         let mut found = manual_faces_overlap(&plans);
         found.append(&mut manual_faces_over_roof(&plans, geos));
+        // The building of each face once: hundreds of faces on each other
+        // are a hundred thousand pairs.
+        let parts = &project.parts[..project.parts.len().min(geos.len())];
+        let mut near: Vec<Option<Option<usize>>> = vec![None; project.manual_faces.len()];
         out.extend(found.into_iter().filter_map(|w| {
-            let at = project.manual_faces.get(w.face?)?.points.first().copied()?;
-            Some((nearest_part(project, geos, at)?, w))
+            let i = w.face?;
+            let at = project.manual_faces.get(i)?.points.first().copied()?;
+            Some(((*near[i].get_or_insert_with(|| nearest_of(parts, at)))?, w))
         }));
         // Faces of fewer than three corners, left out of the result.
         out.extend(
@@ -113,17 +118,25 @@ pub fn off_roof(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<(usize, 
     out
 }
 
-/// The part (of those with a geometry) whose outline is nearest to `at`.
+/// The part (of those with a geometry) whose outline is nearest to `at`,
+/// the first of equally near ones. Counted by the walls it asks: a caller
+/// asks once for an object, not once for each pair it is in.
 pub(super) fn nearest_part(
     project: &crate::Project,
     geos: &[RoofGeometry],
     at: Point2,
 ) -> Option<usize> {
-    let parts = project.parts.len().min(geos.len());
-    (0..parts).min_by(|&a, &b| {
-        crate::engine::outline_distance(&project.parts[a], at)
-            .total_cmp(&crate::engine::outline_distance(&project.parts[b], at))
-    })
+    let parts = &project.parts[..project.parts.len().min(geos.len())];
+    crate::work::tick(parts.iter().map(|p| p.edges.len()).sum());
+    nearest_of(parts, at)
+}
+
+/// The first of `parts` whose outline is nearest to `at`.
+pub(super) fn nearest_of(parts: &[RoofPart], at: Point2) -> Option<usize> {
+    let away = |p| crate::planar::outline_distance(p, at);
+    (parts.iter().map(away).enumerate())
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(k, _)| k)
 }
 
 pub(super) fn off_roof_objects(
@@ -134,12 +147,12 @@ pub(super) fn off_roof_objects(
     if !geos.iter().any(|g| sound(g) && !g.faces.is_empty()) {
         return Vec::new();
     }
-    let plans: Vec<Vec<Point2>> = geos
+    let plans: Vec<(Vec<Point2>, [f64; 4])> = geos
         .iter()
         .filter(|g| sound(g))
         .flat_map(|g| &g.faces)
         .filter(|f| f.polygon.len() >= 3)
-        .map(plan)
+        .map(|f| (plan(f), plan_box(f.polygon.iter().map(|p| (p[0], p[1])))))
         .collect();
     let on_roof = |corners: &[Point2]| {
         let n = corners.len().max(1) as f64;
@@ -147,15 +160,15 @@ pub(super) fn off_roof_objects(
             corners.iter().map(|p| p.x).sum::<f64>() / n,
             corners.iter().map(|p| p.y).sum::<f64>() / n,
         );
-        plans.iter().any(|poly| {
+        let own = plan_box(corners.iter().map(|p| (p.x, p.y)));
+        crate::work::tick(plans.len());
+        plans.iter().any(|(poly, shape)| {
+            if boxes_apart(&own, shape) {
+                return false;
+            }
+            crate::work::tick(poly.len() * corners.len());
             corners.iter().chain([&c]).any(|&q| inside(poly, q))
                 || poly.iter().any(|&q| inside(corners, q))
-        })
-    };
-    let nearest = |q: Point2| {
-        (0..project.parts.len().min(geos.len())).min_by(|&a, &b| {
-            crate::engine::outline_distance(&project.parts[a], q)
-                .total_cmp(&crate::engine::outline_distance(&project.parts[b], q))
         })
     };
     // An object inside the walls of a building that failed belongs to that
@@ -173,7 +186,7 @@ pub(super) fn off_roof_objects(
         if in_failing(at) {
             return;
         }
-        if let Some(part) = nearest(at).filter(|&p| sound(&geos[p])) {
+        if let Some(part) = nearest_part(project, geos, at).filter(|&p| sound(&geos[p])) {
             out.push((
                 part,
                 RoofWarning {
@@ -184,7 +197,7 @@ pub(super) fn off_roof_objects(
         }
     };
     for (i, w) in project.windows.iter().enumerate() {
-        if crate::openings::window_face(geos, w).is_none() {
+        if crate::planar::window_face(geos, w).is_none() {
             report(WarningKind::WindowOffRoof, i, Point2::new(w.x, w.y));
         }
     }
@@ -201,199 +214,68 @@ pub(super) fn off_roof_objects(
     out
 }
 
-/// [`WarningKind::DormerAboveRoof`] where a dormer face (no wall of the
-/// building) reaches above every face of the building's own roof.
-pub(crate) fn dormer_above_roof(geo: &RoofGeometry) -> Option<RoofWarning> {
-    if geo.error.is_some() {
-        return None;
-    }
-    let top = |dormer: bool| {
-        geo.faces
-            .iter()
-            .filter(|f| (f.edge == usize::MAX) == dormer)
-            .flat_map(|f| f.polygon.iter())
-            .map(|p| p[2])
-            .filter(|z| z.is_finite())
-            .fold(f64::NEG_INFINITY, f64::max)
-    };
-    let above = top(true) - top(false);
-    (above.is_finite() && above > DORMER_ABOVE_TOL)
-        .then(|| RoofWarning::new(WarningKind::DormerAboveRoof, above))
-}
-
-/// [`WarningKind::ObjectsOverlap`]: the windows, chimneys, openings, tower shafts and
-/// dormers of `project` that lie on top of each other in plan (a dormer
-/// with its front wall), as
-/// `(part, warning)` on the building nearest to the first of each pair,
-/// one warning per building. Windows count with the outline they have on
-/// the calculated roofs `geos` (same order as `project.parts`); a window
-/// on no face has none, and a window on a dormer's roof is not paired
-/// with the dormers.
-pub fn overlapping_objects(
+/// [`WarningKind::CutExceedsFace`] for the roofs of the own core, as
+/// `(part, warning)`: the windows of a face, each at its whole
+/// `width × height` as the price-sheet list books it, are larger than what
+/// the face has left beside its other cuts (GEO-005). The face itself loses
+/// only what lies on it (MODEL-019), so its area says nothing of it. Names
+/// the largest window of those faces (index into `project.windows`).
+pub(crate) fn windows_over_faces(
     project: &crate::Project,
     geos: &[RoofGeometry],
 ) -> Vec<(usize, RoofWarning)> {
-    if geos.iter().all(|g| g.error.is_some() || g.faces.is_empty()) {
-        return Vec::new();
-    }
-    let mut shapes: Vec<Vec<Point2>> = Vec::new();
-    // A window on a dormer's roof lies within the dormer in plan and is
-    // not on top of it (audit-core-r1 MATH-004).
-    let mut on_dormer: Vec<bool> = Vec::new();
-    // The window is booked on the host face it was placed on, whose
-    // outline may still run under the dormer, so the dormer's own faces
-    // are asked: one of them holds the middle of the window.
-    let dormer_faces: Vec<Vec<Point2>> = geos
-        .iter()
-        .flat_map(|g| &g.faces)
-        .filter(|f| f.edge == usize::MAX && f.pitch_deg < 89.9 && f.polygon.len() >= 3)
-        .map(plan)
-        .collect();
-    for w in &project.windows {
-        let outline = crate::openings::window_outline(geos, w);
-        let n = outline.len().max(1) as f64;
-        let mid = Point2::new(
-            outline.iter().map(|p| p.x).sum::<f64>() / n,
-            outline.iter().map(|p| p.y).sum::<f64>() / n,
-        );
-        on_dormer.push(dormer_faces.iter().any(|f| inside(f, mid)));
-        shapes.push(outline);
-    }
-    for c in project.chimneys.iter().chain(&project.roof_openings) {
-        shapes.push(c.corners.clone());
-    }
-    // A tower's shaft is cut out like a chimney (audit MATH-005).
-    let first_tower = shapes.len();
-    for t in project.towers.iter().filter(|t| t.problems().is_empty()) {
-        shapes.push(t.footprint());
-    }
-    let towers = first_tower..shapes.len();
-    // A dormer is stored as its front wall (how far it runs back is the
-    // calculation's result): it counts as a strip `DORMER_STRIP` deep
-    // behind each of its walls with a length.
-    const DORMER_STRIP: f64 = 0.25;
-    let first_dormer = shapes.len();
-    // A dormer left out of the result (`DormerNotCalculated`) is not
-    // deducted, so it overlaps nothing.
-    let left_out: Vec<usize> = (geos.iter().flat_map(|g| &g.warnings))
-        .filter(|w| w.kind == WarningKind::DormerNotCalculated)
-        .filter_map(|w| w.dormer)
-        .collect();
-    for (k, d) in project.dormers.iter().enumerate() {
-        let mut strip = Vec::new();
-        if left_out.contains(&k) {
-            shapes.push(strip);
+    let mut out = Vec::new();
+    for (part, geo) in geos.iter().enumerate() {
+        if geo.error.is_some() {
             continue;
         }
-        for (i, e) in d.edges.iter().enumerate() {
-            let (a, b) = (e.start, d.edges.get(i + 1).map_or(d.end, |n| n.start));
-            let len = a.distance(b);
-            if len > 1e-6 && len.is_finite() && strip.is_empty() {
-                // To the left of the wall: the dormer's own side.
-                let (nx, ny) = (-(b.y - a.y) / len, (b.x - a.x) / len);
-                let back =
-                    |p: Point2| Point2::new(p.x + nx * DORMER_STRIP, p.y + ny * DORMER_STRIP);
-                strip = vec![a, b, back(b), back(a)];
+        // What each face has left with its windows taken whole.
+        let mut left: Vec<f64> = geo.faces.iter().map(|f| f.area).collect();
+        for cut in &geo.window_cuts {
+            // What a face was short of counts there, the rest of what is not
+            // taken off lies on no face and counts where the window is booked.
+            let short: f64 = cut.short.iter().map(|(_, a)| a).sum();
+            let off = cut.width * cut.height - cut.taken - short;
+            for (face, a) in cut.short.iter().copied().chain([(cut.face, off)]) {
+                if let Some(left) = left.get_mut(face) {
+                    *left -= a;
+                }
             }
         }
-        shapes.push(strip);
-    }
-    let ok = |s: &Vec<Point2>| {
-        s.len() >= 3
-            && s.iter().all(|p| p.x.is_finite() && p.y.is_finite())
-            && signed_area(s).abs() >= MIN_PIECE
-    };
-    let plans: Vec<Option<PlanShape>> = shapes
-        .iter()
-        .map(|s| {
-            ok(s).then(|| {
-                let mut bbox = [
-                    f64::INFINITY,
-                    f64::INFINITY,
-                    f64::NEG_INFINITY,
-                    f64::NEG_INFINITY,
-                ];
-                for p in s {
-                    bbox = [
-                        bbox[0].min(p.x),
-                        bbox[1].min(p.y),
-                        bbox[2].max(p.x),
-                        bbox[3].max(p.y),
-                    ];
-                }
-                (MultiPolygon::new(vec![to_geo(s)]), bbox)
-            })
-        })
-        .collect();
-    let mut pairs = vec![0usize; project.parts.len().min(geos.len())];
-    for i in 0..plans.len() {
-        let Some((pi, bi)) = &plans[i] else {
+        let over = |k: usize| left.get(k).is_some_and(|a| *a < -OVERCUT_TOL);
+        let Some(largest) = (geo.window_cuts.iter())
+            .filter(|c| over(c.face) || c.short.iter().any(|(k, _)| over(*k)))
+            .max_by(|a, b| (a.width * a.height).total_cmp(&(b.width * b.height)))
+        else {
             continue;
         };
-        for (j, pj) in plans.iter().enumerate().skip(i + 1) {
-            let Some((pj, bj)) = pj else {
-                continue;
-            };
-            if on_dormer.get(i).copied().unwrap_or(false) && j >= first_dormer {
-                continue;
-            }
-            // A dormer and a shaft: by the dormer's whole plan below.
-            if towers.contains(&i) && j >= first_dormer {
-                continue;
-            }
-            if bi[2] <= bj[0] || bj[2] <= bi[0] || bi[3] <= bj[1] || bj[3] <= bi[1] {
-                continue;
-            }
-            if pi.intersection(pj).unsigned_area() < MIN_PIECE {
-                continue;
-            }
-            let Some(&at) = shapes[i].first() else {
-                continue;
-            };
-            let near = (0..pairs.len()).min_by(|&a, &b| {
-                crate::engine::outline_distance(&project.parts[a], at)
-                    .total_cmp(&crate::engine::outline_distance(&project.parts[b], at))
-            });
-            if let Some(k) = near {
-                pairs[k] += 1;
-            }
-        }
-    }
-    // A dormer runs back from its front wall into the roof: a shaft its
-    // roof meets anywhere in plan is a pair (audit r22 UX-2102; a warning,
-    // not a refusal: owner decision 2026-11-30), once per shaft and
-    // building the dormers are cut into. How far a dormer reaches is the
-    // calculation's: its faces, and its plan outline where the producer
-    // keeps one.
-    for (g, geo) in geos.iter().enumerate().take(pairs.len()) {
-        let dormer_plans: Vec<Vec<Point2>> = (geo.faces.iter())
-            .filter(|f| f.edge == usize::MAX && f.pitch_deg < 89.9 && f.polygon.len() >= 3)
-            .map(plan)
-            .chain(geo.footprints.iter().cloned())
-            .filter(|s| ok(s))
+        let mut edges: Vec<usize> = (geo.faces.iter().enumerate())
+            .filter(|(k, f)| over(*k) && f.edge != usize::MAX)
+            .map(|(_, f)| f.edge)
             .collect();
-        if dormer_plans.is_empty() {
-            continue;
-        }
-        for i in towers.clone() {
-            let Some((shaft, _)) = &plans[i] else {
-                continue;
-            };
-            let meets = dormer_plans.iter().any(|d| {
-                MultiPolygon::new(vec![to_geo(d)])
-                    .intersection(shaft)
-                    .unsigned_area()
-                    >= MIN_PIECE
-            });
-            if meets {
-                pairs[g] += 1;
-            }
-        }
+        edges.sort_unstable();
+        edges.dedup();
+        // A cut does not say which window it is: the one of its size on that
+        // face, or the first of its size.
+        let same = |w: &crate::RoofWindow| w.width == largest.width && w.height == largest.height;
+        let on_face = |w: &crate::RoofWindow| {
+            crate::planar::window_face(geos, w) == Some((part, largest.face))
+        };
+        let item = (project.windows.iter())
+            .position(|w| same(w) && on_face(w))
+            .or_else(|| project.windows.iter().position(same));
+        let missing = (left.iter())
+            .filter(|a| **a < -OVERCUT_TOL)
+            .map(|a| -a)
+            .sum();
+        out.push((
+            part,
+            RoofWarning {
+                edges,
+                item,
+                ..RoofWarning::new(WarningKind::CutExceedsFace, missing)
+            },
+        ));
     }
-    pairs
-        .into_iter()
-        .enumerate()
-        .filter(|&(_, n)| n > 0)
-        .map(|(k, n)| (k, RoofWarning::new(WarningKind::ObjectsOverlap, n as f64)))
-        .collect()
+    out
 }

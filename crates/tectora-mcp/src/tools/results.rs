@@ -1,62 +1,19 @@
 //! The result tools: the calculation, its breakdown, the roof at a point,
-//! the line details and the export list and plan.
+//! the line details and the export list (read-only: no MCP tool writes or
+//! shapes an export, the user exports from the app).
 
 use serde_json::{Value, json};
-use tectora_core::bundle;
 
-use crate::args::{arg_str, opt};
+use crate::args::arg_str;
 use crate::present::{LINE_CODES, object_counts, quantities_of, round};
 use crate::server::{ROOF_TOO_LONG, ToolResult};
-use crate::tools::{id_prop, schema, summary_prop};
+use crate::tools::{id_prop, schema};
 use crate::{Server, warning};
-
-/// `line_names` of `export_plan`: code → name, at most 64 codes of up to 8
-/// characters and names of up to 60 characters.
-pub(crate) fn line_names_arg(
-    args: &Value,
-) -> Result<std::collections::BTreeMap<String, String>, String> {
-    let names: std::collections::BTreeMap<String, String> =
-        opt(args, "line_names")?.unwrap_or_default();
-    if names.len() > 64
-        || names
-            .iter()
-            .any(|(k, v)| k.chars().count() > 8 || v.chars().count() > 60)
-    {
-        return Err(
-            "`line_names`: at most 64 codes of up to 8 characters, names up to 60 characters"
-                .into(),
-        );
-    }
-    // One line of plain text each, as every label (HUNT-303).
-    for (k, v) in &names {
-        tectora_core::edit::check_label("`line_names`", k)?;
-        tectora_core::edit::check_label("`line_names`", v)?;
-    }
-    Ok(names)
-}
-
-/// `stamp` of `export_list` and `export_plan`: one line of plain text of
-/// at most 40 characters (a control character made the SVG sheet invalid
-/// XML, HUNT-303); default now (UTC).
-pub(crate) fn stamp_arg(args: &Value) -> Result<String, String> {
-    match args.get("stamp").and_then(Value::as_str) {
-        Some(s) if s.chars().count() > 40 => {
-            Err("`stamp` is too long (at most 40 characters)".into())
-        }
-        Some(s) => {
-            tectora_core::edit::check_label("`stamp`", s)?;
-            Ok(s.to_string())
-        }
-        None => Ok(tectora_core::export::utc_stamp(
-            tectora_core::store::now_ms(),
-        )),
-    }
-}
 
 pub(crate) fn calc_tool() -> Value {
     json!({
         "name": "calc",
-        "description": "Compute the roof: area, ridge height and line lengths by line code (T eave, F ridge, G hip, K valley, OL/OR/OS verge left/right/oblique, P shed top edge, c pitch break), per part and in total (`line_groups_m`: the O and W rows, each the sum of its codes as listed); a part's line lengths are net of deductions like the totals. Each part may carry `warnings` (`kind`, `value`, `message`, and `edges`, `dormer`, `item`, `face`, `other_face`, `towers` or `code` where they apply): `outside_outline`, `overlapping_faces`, `area_mismatch` (the roof looks geometrically wrong), `merged_walls` (two walls in line calculated as one, so one wall's pitch is not used), `merged_materials` (two walls in line of different materials joined into one plane that could not be split per wall, e.g. cut by another building: the area per material is off; normally such a plane is split square to the wall at the corner and each strip has its wall's material), `covered` (no roof of its own: another part covers it; move or delete one), `cut_exceeds_face` (a face lost more than it has, e.g. a window larger than its face), `dormer_off_roof` (a dormer on no roof face, left out of the result), `dormer_not_calculated` (a dormer that stops the roof calculation on its own, e.g. reaching over a valley; the roof is calculated without it), `window_off_roof`, `chimney_off_roof`, `opening_off_roof` (that object, `item` index, on no roof face, left out), `doubled_line` (joined roofs: a line lies on another one, `value` m counted twice), `no_roof_area` (roofed walls, 0 m² of roof: a chimney or opening took all of it, or eaves at 100 m), `objects_overlap` (`value` pairs of windows, chimneys, openings, dormers or tower shafts on top of each other, also a dormer whose roof runs into a tower's shaft, each still deducted), `dormer_above_roof` (a dormer `value` m above the roof it sits on: area and lines too large), `manual_face_crosses` (the hand-drawn face `face` index has an outline that crosses itself, corners out of order, so its area counts the difference of its two lobes; redraw it with the corners in order), `manual_faces_overlap` (hand-drawn faces `face` and `other_face` lie on each other over `value` m2 of plan, counted twice: ask whether one was drawn twice), `uncovered_plan` (joined buildings: `value` m2 of plan within this building's eave outline has no roof over it, the area is too small), `hidden_under_neighbour` (joined buildings: `value` m2 of this roof lies inside another building's walls under its roof, hidden yet counted; usually the overhang on a shared wall, which the user can set to 0), `inside_another` (a building wholly within another one's walls whose roof leaves the other roof's planes still adds area; keep a building that marks part of a face and give it the roof's pitch and eave height), `tower_base_below_roof` (the roof of the tower in `towers` starts `value` m below this building's roof around its shaft: part of it lies inside the roof yet is counted; raise its base_height), `tower_eave_below_roof` (the eave of the tower in `towers`, which its overhang carries down and out, lies `value` m below this building's roof around it: that part of it lies inside the roof yet is counted; reduce its overhang or raise its base_height), `line_length_negative` (the lines of `code` on this building come to `value` m net, below zero: a chimney, opening or tower shaft a few millimetres longer than the roof line its edge lies on takes off its whole edge; the figures are kept, tell the user to check that object's size), `not_calculated_by_core` (the standard calculation stops on this roof and Tectora's own engine calculated it, result self-checked: its figures may differ from the standard result, so check the roof), `retries_skipped` (beside an `error`: the job is too large for Tectora's tries without single dormers, so the error may not name the real cause; check that building's dormers), `break_on_gable` (gable walls `edges` with pitch breaks and no half-hip: the first break is calculated as a half-hip; remove the breaks or set the half-hip meant), `break_below_half_hip` (gable walls `edges` with a pitch break at or below their half-hip: the break is not used; move it above the half-hip or remove it), `no_eave_wall` (beside an `error`: every wall is a gable without a half-hip, so no roof plane rises; make the walls the roof rises from eaves), `gable_in_line` (beside a `cut` or `open_faces` `error`, which then names the walls too: gable wall `edges`[0] lies in line with eave wall `edges`[1] (within about 0.6°), so the planes never meet at their corner; make both eaves or both gables, or move the corner to a clear angle), `manual_face_too_few_corners` (hand-drawn face `face` has `value` corners, fewer than three: no area, left out; set it again or remove it); and these notices, which say the roof is sound as calculated: `far_from_origin` (the building is `value` m, 2.5 km or more, from the origin, where the area loses precision; move the plan to the origin), `manual_face_over_roof` (the hand-drawn face `face` lies over `value` m2 of the calculated roof and adds its area: right for a roof drawn over the main roof), `plane_over_wall` (a wing's plane runs on over the house's eave: no ridge of its own), and two of a roof that is not the standard result because the standard calculation stops on it: `merged_planes` (two parallel planes within 10 cm calculated as one face) and `wing_joined` (a low wing calculated as a lean-to against the house); and `gables_lowered` (`edges` gable walls that stood above every eave of the building, calculated at its highest eave `value` m; no figure changes). Tell the user about every warning and notice. A part the calculation gave no roof for carries `error` (`kind`, `message`). `joined_with` lists the parts (`part` index, `name`) the calculation actually joined this part's roof with. A `warnings` list beside `parts` holds the warnings that belong to no building (a hand-drawn face whose outline crosses itself, or two lying on each other, in a job without a building). `input_notices` (also in get_project) lists what the wall bar marks and the results list: `unusual_overhang` (over 3 m), `unusual_height` (an eave height over 30 m), `unusual_length` (a wall over 200 m), `unusual_building_height` (over 30 m), `unusual_line_length` (the hand-drawn line `line`, index as get_project lists it, counts over 200 m: its typed `length`, else its drawn length), each usually a lost decimal comma, and `half_hip_above_ridge` / `break_above_ridge` (`edge`, `break`, `value` = the ridge height: it changes nothing; a new half-hip starts halfway between eave and ridge at 50°, a new break 1.5 m above the last one but below the ridge at the pitch below less 20°). `manual_faces` gives each hand-drawn face's area. `objects` counts the dormers, chimneys, windows and openings on and off the roof (`off_roof` indices; a dormer left out of the roof calculation counts as off the roof). `non_convex_openings` lists chimneys and openings (`kind`, `index`) that are not convex, which the calculation cannot cut: make them convex.",
+        "description": "Compute the roof: area, ridge height and line lengths by line code (T eave, F ridge, G hip, K valley, OL/OR/OS verge left/right/oblique, P shed top edge, c pitch break), per part and in total (`line_groups_m`: the O and W rows, each the sum of its codes as listed); a part's line lengths are net of deductions like the totals. Each part may carry `warnings` (`kind`, `value`, `message`, and `edges`, `dormer`, `item`, `face`, `other_face`, `towers` or `code` where they apply): `outside_outline`, `overlapping_faces`, `area_mismatch` (the roof looks geometrically wrong), `merged_materials` (two walls in line of different materials joined into one plane that could not be split per wall, e.g. cut by another building: the area per material is off; normally such a plane is split square to the wall at the corner and each strip has its wall's material), `covered` (no roof of its own: another part covers it; move or delete one), `cut_exceeds_face` (a face lost more than it has, e.g. a window larger than its face; with `item`, that window is `value` m2 larger than its face less what other objects take of it, and what lies beyond the face was not taken off), `dormer_off_roof` (a dormer on no roof face, left out of the result), `dormer_not_calculated` (a dormer that stops the roof calculation on its own, e.g. reaching over a valley; the roof is calculated without it), `window_off_roof`, `chimney_off_roof`, `opening_off_roof` (that object, `item` index, on no roof face, left out), `doubled_line` (joined roofs: a line lies on another one, `value` m counted twice), `no_roof_area` (roofed walls, 0 m² of roof: a chimney or opening took all of it, or eaves at 100 m), `objects_overlap` (`value` pairs of windows, chimneys, openings, dormers or tower shafts on top of each other, `objects` the first pair (`kind`, `index`), also a dormer whose roof runs into a tower's shaft; a roof window is still deducted whole, chimneys, openings and shafts that overlap are cut out once), `dormer_above_roof` (a dormer `value` m above the roof it sits on: area and lines too large; under Tectora's own core with `dormer`, area and lines as built), `dormer_beside_building` (Tectora's own core: `value` m of the front of `dormer` lies beside its building and has no roof; move or narrow the dormer), `dormer_without_roof` (Tectora's own core: no roof of `dormer`, `value` m wide, is built because it stands wholly below the roof plane it stands on; raise its eave height or move it), `layer_left_out` (Tectora's own core: over the overhangs at the walls `edges`, or at a wall of `dormer`, two roofs lie one above the other and part of one is missing, so the area is too small; `value` is the overhang, not how much is missing: tell the user), `dormer_end_above_roof` (Tectora's own core: the end of `dormer`, where its roof comes down to the roof it stands on, stands `value` m above the roof under it and is closed with an upright face; area and lines are as built), `manual_face_crosses` (the hand-drawn face `face` index has an outline that crosses itself, corners out of order, so its area counts the difference of its two lobes; redraw it with the corners in order), `manual_faces_overlap` (hand-drawn faces `face` and `other_face` lie on each other over `value` m2 of plan, counted twice: ask whether one was drawn twice), `uncovered_plan` (joined buildings: `value` m2 of plan within this building's eave outline has no roof over it, the area is too small), `hidden_under_neighbour` (joined buildings: `value` m2 of this roof lies inside another building's walls under its roof, hidden yet counted; usually the overhang on a shared wall, which the user can set to 0), `inside_another` (a building wholly within another one's walls whose roof leaves the other roof's planes still adds area; keep a building that marks part of a face and give it the roof's pitch and eave height), `tower_base_below_roof` (the roof of the tower in `towers` starts `value` m below this building's roof around its shaft: part of it lies inside the roof yet is counted; raise its base_height), `tower_eave_below_roof` (the eave of the tower in `towers`, which its overhang carries down and out, lies `value` m below this building's roof around it: that part of it lies inside the roof yet is counted; reduce its overhang or raise its base_height), `line_length_negative` (the lines of `code` on this building come to `value` m net, below zero: a chimney, opening or tower shaft a few millimetres longer than the roof line its edge lies on takes off its whole edge; the figures are kept, tell the user to check that object's size), `break_on_gable` (gable walls `edges` with pitch breaks and no half-hip: the first break is calculated as a half-hip; remove the breaks or set the half-hip meant), `break_below_half_hip` (gable walls `edges` with a pitch break at or below their half-hip: the break is not used; move it above the half-hip or remove it), `no_eave_wall` (beside an `error`: every wall is a gable without a half-hip, so no roof plane rises; make the walls the roof rises from eaves), `manual_face_too_few_corners` (hand-drawn face `face` has `value` corners, fewer than three: no area, left out; set it again or remove it); and these notices, which say the roof is sound as calculated: `far_from_origin` (the building is `value` m, 2.5 km or more, from the origin, where the area loses precision; move the plan to the origin), `manual_face_over_roof` (the hand-drawn face `face` lies over `value` m2 of the calculated roof and adds its area: right for a roof drawn over the main roof), `plane_over_wall` (a wing's plane runs on over the house's eave: no ridge of its own), `overhang_left_out` (part or all of the overhang, up to `value` m, of the walls `edges`, or of a wall of `dormer`, has no roof; that part is not in the area), `walls_near_line` (a plan turned and then rounded does not say whether the walls `edges`, `value` m apart in one direction, are meant on one line or with a small step; the likelier is calculated; with `code` `eave_height`: the eaves of the two walls, or the roof of one and the eave of the other where it gets there, are `value` m apart in height, less than 1 cm, and nothing says whether they are meant level), `merged_planes` (a wing's plane within 10 cm of the house's, calculated with it as one face). Tell the user about every warning and notice. A part the calculation gave no roof for carries `error` (`kind`, `message`; with kind `not_covered` a `reason`, e.g. `overhang`, `lean`, `courtyard`, and the `edges` at fault where known). `joined_with` lists the parts (`part` index, `name`) the calculation actually joined this part's roof with. A `warnings` list beside `parts` holds the warnings that belong to no building (a hand-drawn face whose outline crosses itself, or two lying on each other, in a job without a building). `input_notices` (also in get_project) lists what the wall bar marks and the results list: `unusual_overhang` (over 3 m), `unusual_height` (an eave height over 30 m), `unusual_length` (a wall over 200 m), `unusual_building_height` (over 30 m), `unusual_line_length` (the hand-drawn line `line`, index as get_project lists it, counts over 200 m: its typed `length`, else its drawn length), each usually a lost decimal comma, and `half_hip_above_ridge` / `break_above_ridge` (`edge`, `break`, `value` = the ridge height: it changes nothing; a new half-hip starts halfway between eave and ridge at 50°, a new break 1.5 m above the last one but below the ridge at the pitch below less 20°). `manual_faces` gives each hand-drawn face's area. `objects` counts the dormers, chimneys, windows and openings on and off the roof (`off_roof` indices; `left_out` indices: not calculated because of a problem of their own, listed in `problems`, or a dormer left out of the roof calculation, which counts as off the roof too). `non_convex_openings`, only beside an `error` of kind `non_convex_opening`, lists the chimneys and openings (`kind`, `index`) with an inward corner the calculation stopped on: split them. `problems` lists input left out of the calculation (`item`, `index`, `code`), e.g. a chimney or opening with `outline_crosses`: its outline crosses itself, so it is cut out of nothing; set it again with its corners in order.",
         "inputSchema": schema(json!({ "id": { "type": "string" } }), &["id"]),
     })
 }
@@ -99,27 +56,8 @@ pub(crate) fn export_list_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "export_list",
-        "description": "The roof as the text list TERRAN's Excel price sheet reads (the text the user copies with the copy button in the app's Export dialog): faces with pitch, area and rafter length, wall area and area by material, and line lengths by line type. Read-only. Give it to the user verbatim; do not translate or reformat it, the price sheet parses it. `summary` holds the same figures as data, as the Export dialog's tables show them (faces with pitch, area, deducted area and rafter length, windows, wall area, materials, lines).",
-        "inputSchema": schema(json!({
-            "id": id,
-            "stamp": { "type": "string", "description": "Date in the header, e.g. \"08.11.2026 14:30\"; default: now (UTC)." },
-        }), &["id"]),
-    })
-}
-
-pub(crate) fn export_plan_tool() -> Value {
-    let id = id_prop();
-    json!({
-        "name": "export_plan",
-        "description": "Write the roof sheet (A4 landscape plan with line lengths, face areas, pitches and totals; the picture the user adds to the Excel price sheet) to the `exports` folder of the job library as PDF or SVG (a PNG can only be saved from the app's Export dialog; there is no PNG here). The file is named after the job (or `name`); an existing file is never replaced. Returns the path to give the user. The sheet shows the current calculation, not a stored offer result.",
-        "inputSchema": schema(json!({
-            "id": id,
-            "format": { "type": "string", "enum": ["pdf", "svg"], "description": "Default: pdf." },
-            "name": { "type": "string", "description": "File name without folder or extension, at most 100 bytes (about 50 to 100 characters with accents: č, ž, ü take two bytes); default: the job's id (cut at a `-` to 100 characters)." },
-            "stamp": { "type": "string", "description": "Date on the sheet; default: now (UTC)." },
-            "line_names": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Names of the line codes for the legend at the sheet's foot, in the user's language, e.g. {\"T\": \"Okapy\", \"WV\": \"Napojení čelní\"}; codes without a name are listed without one. Default: no legend." },
-            "summary": summary_prop(),
-        }), &["id", "summary"]),
+        "description": "The roof as the text list TERRAN's Excel price sheet reads (the text the user copies with the copy button in the app's Export dialog): faces with pitch, area and rafter length, wall area and area by material, and line lengths by line type. On a roof with tiles and another covering (sheet metal on one wall, a tower), the face rows and the line totals are the tiles' only, so they differ from `calc`'s totals by the other coverings. Read-only, and the only export over MCP: its text follows fixed rules (the price sheet parses it) and nothing an AI passes changes it; the header date is the time of the call. Give it to the user verbatim; do not translate or reformat it. Files (the roof sheet as PDF, SVG or PNG) are exported by the user in the app's Export dialog. `summary` holds the same figures as data, as the Export dialog's tables show them (faces with pitch, area, deducted area and rafter length, windows, wall area, materials, lines).",
+        "inputSchema": schema(json!({ "id": id }), &["id"]),
     })
 }
 
@@ -132,7 +70,7 @@ impl Server {
             format!("Calculating “{}”", p.name),
             Some(&id),
         );
-        let geos = tectora_core::openings::generate_project(&p);
+        let geos = tectora_core::calc::generate_project(&p);
         let parts: Vec<Value> = p
             .parts
             .iter()
@@ -145,7 +83,7 @@ impl Server {
                     v["warnings"] = geo.warnings.iter().map(warning).collect();
                 }
                 if let Some(e) = &geo.error {
-                    v["error"] = crate::present::calc_error_in(e, Some(part), &geo.warnings);
+                    v["error"] = crate::present::calc_error_in(e, Some(part));
                 }
                 if !geo.joined_with.is_empty() {
                     v["joined_with"] = geo
@@ -228,15 +166,23 @@ impl Server {
                 .collect();
         }
         out["objects"] = object_counts(&p, &geos);
-        // Chimneys and openings the calculation cannot cut (not
-        // convex), by index: the editor's banner names them.
+        // Chimneys and openings the calculation stopped on (not convex), by
+        // index. One whose outline crosses itself is left out, listed in
+        // `problems`.
+        let stopped = geos
+            .iter()
+            .filter_map(|g| g.error.as_ref())
+            .any(|e| e.kind == tectora_core::result::CalcErrorKind::NonConvexOpening);
         let bad: Vec<Value> = [("chimney", &p.chimneys), ("roof_opening", &p.roof_openings)]
             .into_iter()
             .flat_map(|(kind, list)| {
                 list.iter()
                     .enumerate()
                     .filter(|(_, c)| {
-                        c.corners.len() >= 3 && !tectora_core::openings::dacad_convex(&c.corners)
+                        stopped
+                            && c.corners.len() >= 3
+                            && !tectora_core::planar::turns_one_way(&c.corners)
+                            && !c.crosses()
                     })
                     .map(move |(i, _)| json!({ "kind": kind, "index": i }))
             })
@@ -385,7 +331,7 @@ impl Server {
             Some(&id),
         );
         let (geos, lines, tower_lines) = tectora_core::model::guarded(|| {
-            let geos = tectora_core::openings::generate_project(&p);
+            let geos = tectora_core::calc::generate_project(&p);
             let lines = tectora_core::lineinfo::line_details_of(&p, &geos);
             (geos, lines, tectora_core::lineinfo::tower_line_details(&p))
         })?;
@@ -405,7 +351,7 @@ impl Server {
                     .map(|q| p.describe(q))
                     .collect();
                 let why = match &g.error {
-                    Some(e) => crate::present::calc_error_in(e, p.parts.get(i), &g.warnings),
+                    Some(e) => crate::present::calc_error_in(e, p.parts.get(i)),
                     // Left out for its input, as `calc.problems` says.
                     None if !input.is_empty() => json!({
                         "kind": "input",
@@ -463,7 +409,9 @@ impl Server {
 
     pub(crate) fn export_list(&self, args: &Value) -> ToolResult {
         let (id, p) = self.load(args)?;
-        let stamp = stamp_arg(args)?;
+        // The date of the call, never one an AI passes: the list's text is
+        // fixed by the price sheet's rules (Jakub, 2026-12-18).
+        let stamp = tectora_core::export::utc_stamp(tectora_core::store::now_ms());
         let title = if p.name.is_empty() {
             id.clone()
         } else {
@@ -476,45 +424,5 @@ impl Server {
         // With the tables the Export dialog shows beside it.
         let (list, summary) = tectora_core::export::checked_list_with_summary(&p, &opts)?;
         Ok(json!({ "id": id, "list": list, "summary": summary }))
-    }
-
-    pub(crate) fn export_plan(&self, args: &Value) -> ToolResult {
-        let (id, p) = self.load(args)?;
-        let summary = arg_str(args, "summary")?;
-        p.check_limits()?;
-        crate::present::export_ready(&p)?;
-        if args.get("path").is_some() {
-            return Err("`path` is not accepted: sheets are written to the library's exports folder; pass `name` for the file name".into());
-        }
-        let format = args.get("format").and_then(Value::as_str).unwrap_or("pdf");
-        if format.eq_ignore_ascii_case("png") {
-            // The app rasterises the sheet in its web view; the core has no
-            // rasteriser (ARCH-009).
-            return Err("`png` is not available over MCP: the app draws the PNG in its own window. Use `svg` (the same sheet, opens in any browser or image program) or `pdf`, or tell the user to press PNG in the app's Export dialog".into());
-        }
-        if format != "pdf" && format != "svg" {
-            return Err(format!("`format` must be pdf or svg, not `{format}`"));
-        }
-        let stamp = stamp_arg(args)?;
-        let name = match args.get("name").and_then(Value::as_str) {
-            Some(n) => n.trim().trim_end_matches(&format!(".{format}")).to_string(),
-            // The id, cut to the folder's 100 bytes (audit r24 HUNT-2307).
-            None => bundle::default_export_name(&id),
-        };
-        // Checked before the sheet is drawn (a bad name, a linked folder).
-        bundle::export_path_with(&self.store, &name, format).map_err(crate::present::coded_file)?;
-        let line_names = line_names_arg(args)?;
-        let bytes =
-            tectora_core::export::checked_sheet_file_named(&p, &stamp, format, &line_names)?;
-        // Never through a link at the name (ARCH-603).
-        let path = bundle::write_export(&self.store, &name, format, &bytes)
-            .map_err(crate::present::coded_file)?;
-        self.live(
-            "exported_sheet",
-            Some(&path.display().to_string()),
-            format!("Exported sheet to {}: {summary}", path.display()),
-            Some(&id),
-        );
-        Ok(json!({ "id": id, "path": path.display().to_string() }))
     }
 }

@@ -143,9 +143,34 @@ impl Server {
     pub(crate) fn roof_of(&self, project: &Project) -> Option<Vec<RoofGeometry>> {
         let p = project.clone();
         self.bounded(project, move || {
-            tectora_core::work::calculate(|| tectora_core::openings::generate_project(&p)).ok()
+            tectora_core::work::calculate(|| tectora_core::calc::generate_project(&p)).ok()
         })
         .flatten()
+    }
+
+    /// What the dormers of the edit from `before` to `p` take along
+    /// (`tectora_core::edit::carry`), bounded as [`Server::roof_of`]: `None`
+    /// and `p` as it is when the job is too complex to calculate here.
+    pub(crate) fn carry(
+        &self,
+        before: &Project,
+        p: &mut Project,
+        dormers: Vec<(usize, usize)>,
+        listed: &[tectora_core::edit::transform::ItemRef],
+    ) -> Option<Vec<tectora_core::edit::transform::ItemRef>> {
+        if dormers.is_empty() || !tectora_core::edit::carry::has_objects(before) {
+            return Some(Vec::new());
+        }
+        let (was, mut next, listed) = (before.clone(), p.clone(), listed.to_vec());
+        let done = self.bounded(before, move || {
+            tectora_core::work::calculate(|| {
+                tectora_core::edit::carry::carry(&was, &mut next, &dormers, &listed)
+            })
+            .map(|carried| (next, carried))
+        });
+        let (next, carried) = done?.ok()?;
+        *p = next;
+        Some(carried)
     }
 
     /// [`Server::roof_of`] without any object (`position::bare_roof`): the
@@ -483,9 +508,10 @@ impl Server {
     /// The object rules of a write from `before` to `project`
     /// (`edit::check_object_write`): no window of no size or larger than
     /// its face (HUNTC-003), no window, chimney or roof opening put off the
-    /// roof, no dormer into a tower's shaft and no tower over an object
-    /// (edit::onroof). `Ok(true)` when the roof is too complex to calculate
-    /// here and the rules were skipped.
+    /// roof, no dormer into a tower's shaft, no tower over an object
+    /// (edit::onroof) and no object on another one (edit::overlap). `Ok(true)`
+    /// when the roof is too complex to calculate here and the rules were
+    /// skipped.
     pub(crate) fn check_objects(
         &self,
         before: Option<&Project>,
@@ -495,6 +521,7 @@ impl Server {
             && project.chimneys.is_empty()
             && project.roof_openings.is_empty()
             && (project.dormers.is_empty() || project.towers.is_empty())
+            && project.towers.len() < 2
         {
             return Ok(false);
         }
@@ -743,7 +770,6 @@ impl Server {
             "remove_file" => self.remove_file(args),
             "export_job" => self.export_job(args),
             "export_list" => self.export_list(args),
-            "export_plan" => self.export_plan(args),
             "import_job" => self.import_job(args),
             "store_result" => self.store_result(args),
             "set_evidence" => self.set_evidence(args),

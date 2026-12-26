@@ -1,13 +1,12 @@
-//! The plausibility checks (`tectora_core::check`) on roofs DACAD itself
-//! calculates wrongly and on sound roofs.
+//! The plausibility checks (`tectora_core::check`) on jobs whose
+//! roof DACAD calculates wrongly and on sound roofs.
 //!
-//! The faulty roofs in `tests/fixtures/check` were found by the property
-//! tests and the census (`tests/invariants.rs`) and run in the DACAD core
-//! emulator: DACAD's own result is byte-identical to the engine's, so the
-//! engine keeps it and only warns (docs/core-verification.md, findings 1-3).
+//! The jobs in `tests/fixtures/check` are roofs DACAD gets wrong
+//! (docs/core-verification.md, "What DACAD's own results showed").
 
+mod support;
+use tectora_core::calc::generate_project;
 use tectora_core::check::WarningKind;
-use tectora_core::openings::generate_project;
 use tectora_core::{EdgeDef, Project, RoofPart};
 
 fn fixture(name: &str) -> Project {
@@ -25,41 +24,30 @@ fn kinds(p: &Project) -> Vec<WarningKind> {
         .collect()
 }
 
+/// The own core gives those roofs without the fault: no warning, and every
+/// face, line and the plan to the millimetre. The plan is the eave outline,
+/// each wall out by its overhang.
 #[test]
-fn hips_outside_the_building() {
-    // 60.35 m2 of faces on a 35.2 m2 roof: hips run 3.7 m out of the walls.
-    let geos = generate_project(&fixture("C1_hips_outside"));
-    let w = &geos[0].warnings;
-    assert_eq!(
-        w.iter().map(|w| w.kind).collect::<Vec<_>>(),
-        [WarningKind::OutsideOutline, WarningKind::OverlappingFaces]
-    );
-    assert!((w[0].value - 3.687).abs() < 1e-3, "{w:?}");
-}
-
-#[test]
-fn reported_area_differs_from_the_faces() {
-    // DACAD books one face 8 % too big; the roof is 1.2 % over its faces.
-    let geos = generate_project(&fixture("C2_face_area_vs_polygon"));
-    let w = &geos[0].warnings;
-    assert_eq!(w.len(), 1, "{w:?}");
-    assert_eq!(w[0].kind, WarningKind::AreaMismatch);
-    assert!((w[0].value - 0.0121).abs() < 2e-4, "{w:?}");
-}
-
-#[test]
-fn faces_passing_through_each_other() {
-    assert_eq!(
-        kinds(&fixture("C3_faces_overlap")),
-        [WarningKind::OverlappingFaces]
-    );
-    // DACAD's mixed-overhang model folds two faces through each other; with
-    // the walls moved out to where the overhangs end the roof is sound.
-    assert_eq!(
-        kinds(&fixture("C4_mixed_overhang_model")),
-        [WarningKind::OverlappingFaces]
-    );
-    assert_eq!(kinds(&fixture("C4_mixed_overhang_model_walls_moved")), []);
+fn the_faulty_roofs_are_sound_by_the_own_core() {
+    for name in [
+        "C1_hips_outside",
+        "C2_face_area_vs_polygon",
+        "C3_faces_overlap",
+        "C4_mixed_overhang_model",
+        "C4_mixed_overhang_model_walls_moved",
+    ] {
+        let p = fixture(name);
+        let roof = support::calc(&p);
+        let overhangs: Vec<f64> = p.parts[0].edges.iter().map(|e| e.overhang).collect();
+        let outline = support::offset_each(&p.parts[0].outline(), &overhangs);
+        let mut rep = support::Report::default();
+        let mut c = rep.case();
+        support::no_error(&mut c, &roof);
+        let plan = tectora_core::geom::signed_area(&outline);
+        support::check_structure_fit(&mut c, &roof, plan, support::Fit::Exact);
+        c.done(name.into());
+        rep.finish(name);
+    }
 }
 
 #[test]
@@ -83,6 +71,7 @@ fn stepped_overhang_is_sound() {
     // in line with zero-length gable walls between them.
     let mut part = RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges: vec![
             edge(0.0, 0.0, 30.0, 3.3, 0.5),
@@ -124,6 +113,7 @@ fn joined_roofs_may_run_on_to_the_other_building() {
     // and under the house's overhang.
     let rect = |x0: f64, y0: f64, x1: f64, y1: f64, eave: f64| RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "R".into(),
         edges: vec![
             edge(x0, y0, 40.0, eave, 0.5),
@@ -149,6 +139,7 @@ fn a_building_inside_another_is_reported_as_covered() {
     // the join, which used to show the walls with no roof and no message.
     let rect = |x0: f64, y0: f64, x1: f64, y1: f64| RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "R".into(),
         edges: vec![
             edge(x0, y0, 40.0, 3.0, 0.5),
@@ -192,6 +183,7 @@ fn split_front(second_pitch: f64, second_eave: f64, break_on_second: bool) -> Pr
     let mut p = Project::new("split front");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges: vec![
             edge(0.0, 0.0, 40.0, 3.0, 0.5),
@@ -204,55 +196,21 @@ fn split_front(second_pitch: f64, second_eave: f64, break_on_second: bool) -> Pr
     p
 }
 
+/// By the own core each of the two walls keeps its own plane (MODEL-008):
+/// the front's right half is at 25 degrees up to the back plane at 40. By
+/// hand, `u` the depth from the eave line (the building is 9 m deep and each
+/// half 5.5 m wide there): 25 meets 40 where u tan 25 = (9 - u) tan 40, and
+/// the hip with the 40 degree side takes u tan 25 / tan 40 of the width.
+/// Everything else is at 40 degrees.
 #[test]
-fn walls_in_line_with_the_same_eave_are_one_wall() {
-    // The calculation joins walls in line with the same eave height and
-    // overhang before it looks at their pitches (byte-identical with the
-    // DACAD core emulator): the second wall's 25° and its pitch break are
-    // not used, the whole front is 40°. The roof stays as calculated and
-    // carries a warning naming both walls.
-    for p in [split_front(25.0, 3.0, false), split_front(40.0, 3.0, true)] {
-        let geos = generate_project(&p);
-        let g = &geos[0];
-        assert!(g.error.is_none());
-        assert!(g.faces.iter().all(|f| f.pitch_deg == 40.0), "{:?}", g.faces);
-        let w: Vec<_> = g
-            .warnings
-            .iter()
-            .filter(|w| w.kind == WarningKind::MergedWalls)
-            .collect();
-        assert_eq!(w.len(), 1, "{:?}", g.warnings);
-        assert_eq!(w[0].edges, [0, 1]);
-    }
-    // Same definitions: nothing is lost, no warning.
-    assert_eq!(kinds(&split_front(40.0, 3.0, false)), []);
-}
-
-#[test]
-fn merged_walls_name_the_edges_as_entered() {
-    // The same roof entered clockwise: the warning names the edges in the
-    // order the user entered them.
-    let mut p = split_front(25.0, 3.0, false);
-    let part = &mut p.parts[0];
-    let n = part.edges.len();
-    let starts: Vec<_> = part.edges.iter().map(|e| e.start).collect();
-    let mut cw = Vec::new();
-    for i in (0..n).rev() {
-        let mut e = part.edges[i].clone();
-        e.start = starts[(i + 1) % n];
-        cw.push(e);
-    }
-    part.edges = cw;
-    let geos = generate_project(&p);
-    let w = &geos[0].warnings;
-    assert_eq!(w.len(), 1, "{w:?}");
-    // Entered clockwise, edge 4 is the 40° wall (5,0)-(0,0), which is
-    // kept, and edge 3 the 25° wall (10,0)-(5,0), which loses its pitch.
-    assert_eq!(w[0].edges, [4, 3]);
-    let e = &p.parts[0].edges;
-    assert_eq!(e[3].pitch_deg, 25.0);
-    assert!(geos[0].faces.iter().all(|f| f.pitch_deg == 40.0));
-    assert!(geos[0].faces.iter().any(|f| f.edge == 4));
+fn walls_in_line_with_the_same_eave_keep_their_planes_by_the_own_core() {
+    let p = split_front(25.0, 3.0, false);
+    assert_eq!(kinds(&p), []);
+    let (t25, t40) = (support::tan(25.0), support::tan(40.0));
+    let u = 9.0 * t40 / (t25 + t40);
+    let flat = 5.5 * u - u * u / 2.0 * t25 / t40;
+    let want = flat / support::cos(25.0) + (11.0 * 9.0 - flat) / support::cos(40.0);
+    assert!((area(&p) - want).abs() < 1e-6, "{} {want}", area(&p));
 }
 
 /// A 12 × 8 m gable roof, 40°, eave 3 m, no overhang.
@@ -260,6 +218,7 @@ fn plain_gable() -> Project {
     let mut p = Project::new("gable");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges: vec![
             edge(0.0, 0.0, 40.0, 3.0, 0.0),
@@ -284,20 +243,120 @@ fn a_window_larger_than_its_face_is_reported() {
         height: 9.0,
     });
     let geos = generate_project(&p);
-    assert!(geos[0].faces.iter().any(|f| f.area < 0.0));
-    let w: Vec<_> = geos[0]
-        .warnings
-        .iter()
+    // The own core takes off what lies on the face (MODEL-019), so none
+    // goes negative; the same warning says by how much the window is
+    // larger than its face, 12 x 4/cos 40 m, and names the window.
+    assert!(geos[0].faces.iter().all(|f| f.area > 0.0));
+    let w = &geos[0].warnings;
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert_eq!(w[0].kind, WarningKind::CutExceedsFace);
+    assert_eq!((&w[0].edges[..], w[0].item), (&[0][..], Some(0)));
+    let over = 90.0 - 12.0 * 4.0 / support::cos(40.0);
+    assert!((w[0].value - over).abs() < 1e-6, "{} {over}", w[0].value);
+}
+
+/// GEO-005 by the own core: what counts is each window at its whole size
+/// against its face, here 12 x 4/cos 40 = 62.660 m2, 5.222 m up the slope.
+/// Windows of 9 x 8 and 2 x 2.5 m on it are 14.340 m2 too much together. One
+/// of 10 x 6 m reaches over the ridge and is still no larger than the face.
+/// A chimney of 1 x 1 m takes its 1/cos 40 = 1.305 m2 of the face first. The
+/// first window of the job lies off the roof and the second has no size, so
+/// the index named is the job's own.
+#[test]
+fn windows_larger_than_their_face_by_the_own_core_name_the_largest() {
+    let window = |x: f64, y: f64, width: f64, height: f64| tectora_core::model::RoofWindow {
+        x,
+        y,
+        width,
+        height,
+    };
+    let over = |p: &Project| -> Vec<(Vec<usize>, Option<usize>, f64)> {
+        (generate_project(p)[0].warnings.iter())
+            .filter(|w| w.kind == WarningKind::CutExceedsFace)
+            .map(|w| (w.edges.clone(), w.item, w.value))
+            .collect()
+    };
+    let face = 12.0 * 4.0 / support::cos(40.0);
+    let mut p = plain_gable();
+    p.windows = vec![
+        window(40.0, 40.0, 1.0, 1.0),
+        window(1.0, 1.0, 0.0, 1.0),
+        window(9.8, 0.0, 2.0, 2.5),
+        window(0.0, 0.0, 9.0, 8.0),
+    ];
+    // 72 m2 and 5 m2 for 62.66: both together, named by the larger one.
+    let w = over(&p);
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert_eq!((&w[0].0[..], w[0].1), (&[0][..], Some(3)));
+    assert!((w[0].2 - (77.0 - face)).abs() < 1e-6, "{w:?}");
+    // Reaching over the ridge is not larger than the face.
+    p.windows[3] = window(1.0, 2.0, 10.0, 6.0);
+    p.windows.remove(2);
+    assert_eq!(over(&p), []);
+    // The chimney's share is no longer there for the window: 60 + 1/cos 40
+    // is still less than the face, 62 + 1/cos 40 is more.
+    p.chimneys.push(tectora_core::Chimney {
+        corners: [(11.0, 0.2), (12.0, 0.2), (12.0, 1.2), (11.0, 1.2)]
+            .map(|(x, y)| tectora_core::geom::Point2::new(x, y))
+            .to_vec(),
+        height: 9.0,
+    });
+    p.windows[2] = window(0.5, 0.0, 10.0, 6.0);
+    assert_eq!(over(&p), []);
+    p.windows[2] = window(0.5, 0.0, 10.0, 6.2);
+    let w = over(&p);
+    assert_eq!(w.len(), 1, "{w:?}");
+    let want = 62.0 + 1.0 / support::cos(40.0) - face;
+    assert!((w[0].2 - want).abs() < 1e-6, "{w:?} {want}");
+    assert_eq!(w[0].1, Some(2));
+}
+
+/// GEO-005: a wing 4 m wide whose ridge runs over the house's ridge cuts the
+/// front plane in two faces, each 4 m of the eave. A window of 10 x 5 m
+/// reaching over both is larger than the face it is booked on by far, also
+/// where the other face takes its share.
+#[test]
+fn a_window_over_two_faces_of_one_plane_is_measured_by_its_own_face() {
+    let mut p = plain_gable();
+    p.parts.push(RoofPart {
+        height: None,
+        drawn_to: 0.0,
+        name: "wing".into(),
+        edges: vec![
+            edge(4.0, -4.0, 90.0, 3.0, 0.0),
+            edge(8.0, -4.0, 65.0, 3.0, 0.0),
+            edge(8.0, 4.0, 90.0, 3.0, 0.0),
+            edge(4.0, 4.0, 65.0, 3.0, 0.0),
+        ],
+    });
+    p.windows.push(tectora_core::model::RoofWindow {
+        x: 1.0,
+        y: 0.0,
+        width: 10.0,
+        height: 5.0,
+    });
+    let geos = generate_project(&p);
+    let g = &geos[0];
+    assert!(g.error.is_none(), "{:?}", g.error);
+    let front: Vec<usize> = (0..g.faces.len())
+        .filter(|&k| g.faces[k].edge == 0)
+        .collect();
+    assert_eq!(front.len(), 2, "{:?}", g.faces);
+    let face = &g.faces[g.window_cuts[0].face];
+    // The window alone cuts the face, so it has this much to give.
+    let gross = face.area + face.deducted;
+    // Up the slope y the wing's plane, 65 degrees from x = 4, is at the
+    // height of the house's plane at x = 4 + y tan 40/tan 65: a triangle
+    // comes to the 4 m wide strip of each side.
+    let (up, side) = (support::tan(40.0), support::tan(65.0));
+    let want = (4.0 * 4.0 + 4.0 * 4.0 * up / side / 2.0) / support::cos(40.0);
+    assert!((gross - want).abs() < 1e-6, "{gross} {want}");
+    let w: Vec<_> = (g.warnings.iter())
         .filter(|w| w.kind == WarningKind::CutExceedsFace)
         .collect();
-    assert_eq!(w.len(), 1, "{:?}", geos[0].warnings);
-    assert_eq!(w[0].edges, [0]);
-    let missing: f64 = geos[0].faces.iter().map(|f| (-f.area).max(0.0)).sum();
-    assert!(
-        (w[0].value - missing).abs() < 1e-9 && missing > 20.0,
-        "{}",
-        w[0].value
-    );
+    assert_eq!(w.len(), 1, "{:?}", g.warnings);
+    assert!((w[0].value - (50.0 - want)).abs() < 1e-6, "{w:?}");
+    assert_eq!((&w[0].edges[..], w[0].item), (&[0][..], Some(0)));
 }
 
 #[test]
@@ -318,12 +377,19 @@ fn joined_rows_whose_cut_exceeds_a_face_are_reported() {
     // overlapping its neighbours by 1 m. The join's cut grows along the
     // first row until a face's area is negative (as booked from the
     // Modellverschnitt; whether DACAD books the same needs a DACAD run).
+    // By the own core no face is negative and the roof is that of the
+    // common eave outline (MODEL-018), (7 x 9 + 10 + 1) x (7 + 8 + 1) m at
+    // 35 degrees. Only at the 16 places where two buildings meet on the
+    // outline (7 on each long side, 1 on each short one) the corner of each
+    // one's overhang lies under the other's, below it everywhere, and runs
+    // on to its wall: a triangle of 0.5 x 0.5 m, 32 of them roofed twice.
     let mut p = Project::new("rows");
     for row in 0..2 {
         for col in 0..8 {
             let (x0, y0) = (col as f64 * 9.0, row as f64 * 7.0);
             p.parts.push(RoofPart {
                 height: None,
+                drawn_to: 0.0,
                 name: format!("R{row}{col}"),
                 edges: vec![
                     edge(x0, y0, 35.0, 3.0, 0.5),
@@ -340,124 +406,21 @@ fn joined_rows_whose_cut_exceeds_a_face_are_reported() {
             .iter()
             .any(|f| f.area < -tectora_core::check::OVERCUT_TOL)
     };
-    assert!(
-        geos.iter().any(negative),
-        "the case still has a negative face"
-    );
-    for (i, g) in geos.iter().enumerate() {
-        let flagged = g
-            .warnings
-            .iter()
-            .any(|w| w.kind == WarningKind::CutExceedsFace);
-        assert_eq!(flagged, negative(g), "part {i}: {:?}", g.warnings);
-    }
-}
-
-// ------------------------------------------------ error walls (2026-11-14)
-
-/// A shallow wing between two gables whose plane lies 3 cm under the
-/// house's: the calculation stops, Tectora has no sound roof for it.
-fn shallow_wing_under_the_house_plane() -> Project {
-    let tan25 = 25f64.to_radians().tan();
-    let mut p = Project::new("shallow wing");
-    p.parts.push(RoofPart::new(
-        "A",
-        vec![
-            edge(5.0, 0.0, 25.0, 12.0 - tan25 * 0.3 - 0.03, 0.2),
-            edge(10.0, 0.0, 90.0, 12.0, 0.0),
-            edge(10.0, 0.6, 25.0, 12.0, 0.5),
-            edge(15.0, 0.6, 90.0, 12.0, 0.0),
-            edge(15.0, 5.6, 25.0, 12.0, 0.5),
-            edge(0.0, 5.6, 90.0, 12.0, 0.0),
-            edge(0.0, 0.6, 25.0, 12.0, 0.5),
-            edge(5.0, 0.6, 90.0, 12.0, 0.0),
-        ],
-    ));
-    p
-}
-
-/// The error of a building whose parallel planes never meet names the
-/// outer and the inner wall, as the walls were entered: also for an
-/// outline drawn clockwise (review TEST-006).
-#[test]
-fn a_failing_part_names_its_parallel_walls_also_drawn_clockwise() {
-    let p = shallow_wing_under_the_house_plane();
-    let geos = generate_project(&p);
-    let e = geos[0].error.as_ref().expect("the calculation stops");
-    assert_eq!(e.edges, [0, 2], "{e:?}");
-
-    // The same building drawn the other way round: wall k is wall 7 - k.
-    let mut cw = p.clone();
-    let part = &mut cw.parts[0];
-    let n = part.edges.len();
-    let starts: Vec<_> = part.edges.iter().map(|e| e.start).collect();
-    let defs = part.edges.clone();
-    for k in 0..n {
-        // Wall k of the clockwise outline runs from the end of wall
-        // n-1-k back to its start.
-        part.edges[k] = EdgeDef {
-            start: starts[(n - k) % n],
-            ..defs[n - 1 - k].clone()
-        };
-    }
-    let geos = generate_project(&cw);
-    let e = geos[0].error.as_ref().expect("the calculation stops");
-    assert_eq!(e.edges, [7, 5], "{e:?}");
-}
-
-/// The walls are named only where parallel planes can be the cause
-/// (review ARCH-006, ERR-006): not for a chimney that is not convex, and
-/// not where the outer plane lies far below the inner one, where "raise
-/// the eave a little" is no advice.
-#[test]
-fn error_walls_are_named_only_where_parallel_planes_can_be_the_cause() {
-    let mut p = shallow_wing_under_the_house_plane();
-    p.chimneys.push(tectora_core::Chimney {
-        corners: [(2.0, 2.0), (3.0, 2.0), (2.5, 2.3), (3.0, 3.0), (2.0, 3.0)]
-            .iter()
-            .map(|&(x, y)| tectora_core::geom::Point2::new(x, y))
-            .collect(),
-        height: 14.0,
-    });
-    let geos = generate_project(&p);
-    let e = geos[0].error.as_ref().expect("no roof");
-    assert_eq!(e.kind, tectora_core::roof::CalcErrorKind::NonConvexOpening);
-    assert!(e.edges.is_empty(), "{e:?}");
-
-    // Two low wings between gables, their planes 0.9 m under the house's
-    // (no single cut closes this roof, so the error stands).
-    let mut comb = Project::new("comb");
-    comb.parts.push(RoofPart::new(
-        "A",
-        vec![
-            edge(2.5, 2.5, 90.0, 5.0, 0.5),
-            edge(2.5, 0.0, 40.0, 2.0, 0.5),
-            edge(7.5, 0.0, 90.0, 5.0, 0.5),
-            edge(7.5, 2.5, 90.0, 5.0, 0.5),
-            edge(12.5, 2.5, 90.0, 5.0, 0.5),
-            edge(12.5, 0.0, 40.0, 2.0, 0.5),
-            edge(17.5, 0.0, 90.0, 5.0, 0.5),
-            edge(17.5, 2.5, 90.0, 5.0, 0.5),
-            edge(20.0, 2.5, 90.0, 5.0, 0.5),
-            edge(20.0, 7.5, 40.0, 5.0, 0.5),
-            edge(0.0, 7.5, 90.0, 5.0, 0.5),
-            edge(0.0, 2.5, 40.0, 5.0, 0.5),
-        ],
-    ));
-    let geos = generate_project(&comb);
-    let e = geos[0].error.as_ref().expect("no roof");
-    assert!(e.edges.is_empty(), "{e:?}");
+    assert!(geos.iter().all(|g| g.error.is_none() && !negative(g)));
+    assert_eq!(kinds(&p), []);
+    let want = (74.0 * 16.0 + 32.0 * 0.125) / support::cos(35.0);
+    assert!((area(&p) - want).abs() < 1e-6, "{} {want}", area(&p));
 }
 
 // Audit 2026-11-24 HUNT-1801 (owner decision 2): a hand-drawn face whose
 // corners were given out of order (a bow tie) is refused when it is new and
 // warned about when a file holds one; its area stays as counted.
 mod manual_face_crossing {
+    use tectora_core::calc::generate_project;
     use tectora_core::check::WarningKind;
     use tectora_core::edit::check_manual_face;
     use tectora_core::geom::Point2;
     use tectora_core::model::ManualFace;
-    use tectora_core::openings::generate_project;
 
     fn face(pts: &[(f64, f64)]) -> ManualFace {
         ManualFace {
@@ -471,7 +434,7 @@ mod manual_face_crossing {
     const IN_ORDER: [(f64, f64); 4] = [(1.0, 1.0), (6.0, 1.0), (6.0, 6.0), (1.0, 6.0)];
 
     #[test]
-    fn a_bow_tie_is_refused_and_the_same_corners_in_order_are_accepted() {
+    pub(super) fn a_bow_tie_is_refused_and_the_same_corners_in_order_are_accepted() {
         assert!(face(&BOW).crosses());
         assert_eq!(
             check_manual_face(&face(&BOW)).unwrap_err().0,
@@ -485,7 +448,7 @@ mod manual_face_crossing {
     }
 
     #[test]
-    fn a_face_touching_itself_at_a_corner_or_a_triangle_is_accepted() {
+    pub(super) fn a_face_touching_itself_at_a_corner_or_a_triangle_is_accepted() {
         // Two squares that share the corner (2, 2): no proper crossing.
         let eight = face(&[
             (0.0, 0.0),
@@ -512,7 +475,7 @@ mod manual_face_crossing {
     /// is warned about. A double click (a repeated corner in a row) and two
     /// squares meeting corner to corner stay accepted.
     #[test]
-    fn a_face_touching_or_folding_over_itself_is_refused_and_warned_about() {
+    pub(super) fn a_face_touching_or_folding_over_itself_is_refused_and_warned_about() {
         let touch_bowtie = [
             (0.0, 0.0),
             (2.0, 2.0),
@@ -618,7 +581,7 @@ mod manual_face_crossing {
     /// job without a building is warned about at job level in `calc`; with
     /// two buildings, on the one nearest to the face.
     #[test]
-    fn a_crossing_face_without_a_building_is_warned_about_at_job_level() {
+    pub(super) fn a_crossing_face_without_a_building_is_warned_about_at_job_level() {
         let mut p = tectora_core::examples::find("gable").unwrap().project();
         p.parts.clear();
         p.manual_faces.push(face(&IN_ORDER));
@@ -667,7 +630,7 @@ mod manual_face_crossing {
     }
 
     #[test]
-    fn a_face_of_fewer_than_three_different_corners_or_a_bad_pitch_is_refused() {
+    pub(super) fn a_face_of_fewer_than_three_different_corners_or_a_bad_pitch_is_refused() {
         let flat = face(&[(1.0, 1.0), (1.0, 1.0), (5.0, 1.0), (5.0, 1.002)]);
         assert_eq!(check_manual_face(&flat).unwrap_err().0, "face_corners");
         let mut steep = face(&IN_ORDER);
@@ -678,7 +641,7 @@ mod manual_face_crossing {
     }
 
     #[test]
-    fn a_stored_bow_tie_keeps_its_area_and_is_warned_about_on_the_nearest_building() {
+    pub(super) fn a_stored_bow_tie_keeps_its_area_and_is_warned_about_on_the_nearest_building() {
         let mut p = tectora_core::examples::find("gable").unwrap().project();
         p.manual_faces.push(face(&IN_ORDER));
         p.manual_faces
@@ -716,10 +679,10 @@ mod manual_face_crossing {
 /// hand-drawn faces lying on each other get a warning, a hand-drawn face
 /// over the calculated roof a note; the areas are never changed.
 mod manual_faces_overlap {
+    use tectora_core::calc::generate_project;
     use tectora_core::check::WarningKind;
     use tectora_core::geom::Point2;
     use tectora_core::model::ManualFace;
-    use tectora_core::openings::generate_project;
 
     fn square(x: f64, y: f64, side: f64) -> ManualFace {
         ManualFace {
@@ -753,7 +716,7 @@ mod manual_faces_overlap {
     }
 
     #[test]
-    fn the_same_face_twice_is_one_warning_with_its_plan_area() {
+    pub(super) fn the_same_face_twice_is_one_warning_with_its_plan_area() {
         let p = faces_only(vec![square(0.0, 0.0, 10.0), square(0.0, 0.0, 10.0)]);
         let w = job(&p);
         assert_eq!(w.len(), 1, "{w:?}");
@@ -783,7 +746,7 @@ mod manual_faces_overlap {
     }
 
     #[test]
-    fn a_face_inside_another_is_warned_with_the_shared_area() {
+    pub(super) fn a_face_inside_another_is_warned_with_the_shared_area() {
         let p = faces_only(vec![square(0.0, 0.0, 10.0), square(2.0, 2.0, 6.0)]);
         let w = job(&p);
         assert_eq!(w.len(), 1, "{w:?}");
@@ -792,7 +755,7 @@ mod manual_faces_overlap {
     }
 
     #[test]
-    fn faces_sharing_an_edge_or_a_corner_or_far_apart_are_not_warned() {
+    pub(super) fn faces_sharing_an_edge_or_a_corner_or_far_apart_are_not_warned() {
         for faces in [
             vec![square(0.0, 0.0, 10.0), square(10.0, 0.0, 10.0)],
             vec![square(0.0, 0.0, 10.0), square(10.0, 10.0, 4.0)],
@@ -806,7 +769,7 @@ mod manual_faces_overlap {
     }
 
     #[test]
-    fn with_a_building_the_overlap_is_on_the_nearest_building() {
+    pub(super) fn with_a_building_the_overlap_is_on_the_nearest_building() {
         // The gable example (12 x 8 m); two faces 40 m beside it.
         let mut p = tectora_core::examples::find("gable").unwrap().project();
         p.manual_faces = vec![square(40.0, 0.0, 5.0), square(41.0, 1.0, 3.0)];
@@ -828,7 +791,7 @@ mod manual_faces_overlap {
     }
 
     #[test]
-    fn a_face_over_the_calculated_roof_is_a_note_and_changes_no_area() {
+    pub(super) fn a_face_over_the_calculated_roof_is_a_note_and_changes_no_area() {
         let mut p = tectora_core::examples::find("gable").unwrap().project();
         p.dormers.clear();
         p.chimneys.clear();
@@ -872,7 +835,7 @@ mod manual_faces_overlap {
     }
 
     #[test]
-    fn a_crossing_face_is_left_to_its_own_warning() {
+    pub(super) fn a_crossing_face_is_left_to_its_own_warning() {
         let bow = ManualFace {
             points: [(0.0, 0.0), (10.0, 10.0), (10.0, 0.0), (0.0, 10.0)]
                 .iter()
@@ -925,14 +888,13 @@ fn a_dormer_running_into_a_towers_shaft_is_an_overlap() {
 }
 
 /// Audit r22 MATH-2104 (owner decision 5, 2026-11-30: a warning, the
-/// figures stay the standard calculation's): a chimney 2 m deep and
-/// 2 + 2e wide centred on the 2 m ridge of a hip roof 10 × 8 m, 40°. At
-/// e = 6 mm its hole edges lie on the ridge and take off more than the
-/// ridge: its net length is -0.006 m (the totals say -0.01), kept and
-/// warned. At e = 15 mm the hole
-/// cuts the ridge itself: nothing negative, no warning.
+/// figures are kept): a chimney 2 m deep and 2 + 2e wide centred on the 2 m
+/// ridge of a hip roof 10 × 8 m, 40°. In DACAD its hole edges take off
+/// 6 mm more than the ridge at e = 6 mm. Here the 2 m of ridge there are
+/// come off (MODEL-019), so the total is 0 and nothing is warned of. The
+/// warning itself: `check_doctored.rs::a_line_total_below_zero_is_named_with_its_code`.
 #[test]
-fn a_chimney_a_few_millimetres_longer_than_the_ridge_is_warned_about() {
+fn a_chimney_a_few_millimetres_longer_than_the_ridge_takes_off_the_ridge_there_is() {
     let chimney = |e: f64| {
         let mut p = Project::new("Chimney on the ridge");
         p.parts.push(RoofPart::new(
@@ -956,44 +918,13 @@ fn a_chimney_a_few_millimetres_longer_than_the_ridge_is_warned_about() {
         });
         p
     };
-    let p = chimney(0.006);
-    let geos = generate_project(&p);
-    let w: Vec<_> = (geos[0].warnings.iter())
-        .filter(|w| w.kind == WarningKind::LineLengthNegative)
-        .collect();
-    assert_eq!(w.len(), 1, "{:?}", geos[0].warnings);
-    assert_eq!(w[0].code.as_deref(), Some("F"));
-    assert!((w[0].value - -0.006).abs() < 0.001, "{}", w[0].value);
-    assert!(!w[0].kind.is_notice());
-    // The figure is the standard calculation's, unchanged.
-    let totals = tectora_core::quantities::dacad_line_totals(&p);
-    assert_eq!(totals.get("F").copied(), Some(-0.01), "{totals:?}");
-    assert!(
-        !kinds(&chimney(0.015)).contains(&WarningKind::LineLengthNegative),
-        "{:?}",
-        kinds(&chimney(0.015))
-    );
-    // A chimney that fits on the ridge is no case either.
-    assert!(!kinds(&chimney(-0.2)).contains(&WarningKind::LineLengthNegative));
-    // Audit r23 MATH-2202 (owner decision 8): 3 mm too long comes to a
-    // total that shows as 0,00 m: no warning, and the total is 0.0, not
-    // -0.0; the figures stay the standard calculation's.
-    let p = chimney(0.003);
-    assert!(
-        !kinds(&p).contains(&WarningKind::LineLengthNegative),
-        "{:?}",
-        kinds(&p)
-    );
-    let f = tectora_core::quantities::dacad_line_totals(&p)["F"];
-    assert_eq!(f, 0.0);
-    assert!(f.is_sign_positive(), "{f}");
-}
-
-/// Audit r23 MATH-2201: `retries_skipped` is a warning (the Results tab is
-/// marked), not a notice.
-#[test]
-fn retries_skipped_is_a_warning_not_a_notice() {
-    assert!(!tectora_core::check::WarningKind::RetriesSkipped.is_notice());
+    for e in [0.006, 0.015, 0.003, 0.0] {
+        let p = chimney(e);
+        assert_eq!(kinds(&p), [], "{e}");
+        let totals = tectora_core::quantities::dacad_line_totals(&p);
+        let f = totals.get("F").copied().unwrap_or(0.0);
+        assert!(f == 0.0 && f.is_sign_positive(), "{e}: {f}");
+    }
 }
 
 fn area(p: &Project) -> f64 {
@@ -1123,7 +1054,9 @@ fn gables_with(wall1: impl FnOnce(&mut EdgeDef)) -> Project {
 /// stops and Tectora's own engine calculates, a break stored on a plain
 /// gable is its half-hip too, so the roof is the half-hip spelling's
 /// (math's `g_only_hh`, 92.53 m²) and the warning `break_on_gable` stays
-/// true; before, the engine dropped the break and the roof was lost.
+/// true; before, the engine dropped the break and the roof was lost. The
+/// area by hand: the half-hip's plane is the only one, so the roof is the
+/// eave outline 11 x 8 m at 18 degrees.
 #[test]
 fn a_break_on_a_plain_gable_is_its_half_hip_in_the_own_engine_too() {
     use tectora_core::model::{HalfHip, PitchBreak};
@@ -1141,9 +1074,10 @@ fn a_break_on_a_plain_gable_is_its_half_hip_in_the_own_engine_too() {
     });
     let (a, b) = (area(&hh), area(&brk));
     assert!((a - 92.53).abs() < 0.01, "half-hip {a}");
+    let want = 11.0 * 8.0 / support::cos(18.0);
+    assert!((a - want).abs() < 1e-3, "half-hip {a} {want}");
     assert!((a - b).abs() < 1e-6, "half-hip {a}, break {b}");
     let k = kinds(&brk);
-    assert!(k.contains(&WarningKind::NotCalculatedByCore), "{k:?}");
     assert!(k.contains(&WarningKind::BreakOnGable), "{k:?}");
     assert!(generate_project(&brk)[0].error.is_none());
     // The model's planes agree with the record the calculation writes.
@@ -1179,14 +1113,13 @@ fn a_stored_break_below_the_half_hip_is_said() {
 }
 
 /// The second building of bug report #3 (2026-12-12): its west wall is a
-/// 1.2 m gable in line with an 11 m eave. The planes never meet, the
-/// calculation stops with a cut error, and `gable_in_line` names the
-/// gable, then the eave. The same walls both eaves, or both gables,
-/// calculate and say nothing.
+/// 1.2 m gable in line with an 11 m eave. DACAD's core stops there with a
+/// cut error.
 fn gable_beside_eave(gable_pitch: f64) -> Project {
     let mut p = Project::new("in line");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "B".into(),
         edges: vec![
             edge(10.0, 4.0, 40.0, 3.0, 0.5),
@@ -1199,33 +1132,56 @@ fn gable_beside_eave(gable_pitch: f64) -> Project {
     p
 }
 
-#[test]
-fn a_gable_in_line_with_an_eave_names_both_walls() {
-    let p = gable_beside_eave(90.0);
-    let geos = generate_project(&p);
-    assert!(geos[0].error.is_some(), "{:?}", geos[0].error);
-    let w = (geos[0].warnings.iter())
-        .find(|w| w.kind == WarningKind::GableInLine)
-        .expect("warned");
-    assert_eq!(w.edges, [3, 4]);
-    // Only beside the error: the eave version calculates and is not told.
-    let eave = gable_beside_eave(40.0);
-    assert!(generate_project(&eave)[0].error.is_none());
-    assert!(!kinds(&eave).contains(&WarningKind::GableInLine));
-    // A gable roof's gables meet no eave in line.
-    assert!(!kinds(&plain_gable()).contains(&WarningKind::GableInLine));
+/// By the own core a building with a gable in line with an eave has a roof
+/// and no warning (MODEL-008). Every plane has one pitch, so its area is the
+/// eave outline's, `plan` m2, over the pitch's cosine.
+fn has_its_roof(p: &Project, plan: f64, pitch: f64) {
+    has_its_roof_within(p, plan, pitch, 1e-6);
+}
+
+fn has_its_roof_within(p: &Project, plan: f64, pitch: f64, tolerance: f64) {
+    let geos = generate_project(p);
+    assert!(geos[0].error.is_none(), "{:?}", geos[0].error);
+    assert_eq!(kinds(p), []);
+    let want = plan / support::cos(pitch);
+    assert!((area(p) - want).abs() < tolerance, "{} {want}", area(p));
+}
+
+/// The plan of the eave outline (0.5 m overhang all round) of the reported
+/// building with the corner of its gable stub and its eave `d` m inside the
+/// line of the two (`gable_beside_eave_off`): the walls' plan, the overhang
+/// times their length, and at each corner the overhang squared times the
+/// tangent of half the turn. The corners turn by 90 degrees twice, by 90
+/// degrees and the skew of the stub, by 90 degrees and the skew of the
+/// eave, and back by the two skews at the corner itself.
+fn plan_with_a_corner_off(d: f64) -> f64 {
+    let (stub, eave) = ((d / 1.2).atan(), (d / 11.0).atan());
+    let half = |turn: f64| (turn / 2.0).tan();
+    let quarter = std::f64::consts::FRAC_PI_2;
+    let walls = 7.5 * 12.2 - d * 12.2 / 2.0;
+    let length = 7.5 + 12.2 + 7.5 + d.hypot(1.2) + d.hypot(11.0);
+    let corners = 2.0 + half(quarter + stub) + half(quarter + eave) - half(stub + eave);
+    walls + 0.5 * length + 0.25 * corners
 }
 
 #[test]
-fn gable_in_line_needs_walls_in_line() {
+fn a_gable_in_line_with_an_eave_has_its_roof() {
     let p = gable_beside_eave(90.0);
-    assert!(tectora_core::check::gable_in_line(&p.parts[0]).is_some());
-    // The corner moved 0.5 m east: the walls meet at an angle.
-    let mut bent = p.clone();
-    bent.parts[0].edges[4].start.x = 10.5;
-    assert!(tectora_core::check::gable_in_line(&bent.parts[0]).is_none());
-    // A wall turning back on itself is not in line.
-    assert!(tectora_core::check::gable_in_line(&plain_gable().parts[0]).is_none());
+    // The eave plane ends at y = 15 on the upright step to the gable's
+    // stretch, 1.7 m of it to the eave outline's corner: below it a wall
+    // valley, above it the end of the north plane.
+    has_its_roof(&p, 8.5 * 13.2, 40.0);
+    let roof = support::calc(&p);
+    let climb = 1.7 / support::cos(40.0);
+    for (code, want) in [
+        ("T", 2.0 * 8.5 + 13.2 + 11.5),
+        ("F", 13.2 - 8.5),
+        ("OR", climb),
+        ("WS", climb),
+        ("P", 1.7),
+    ] {
+        assert!((roof.line(code) - want).abs() < 1e-9, "{code} {want}");
+    }
 }
 
 /// The reported building, its shared corner of the gable stub and the
@@ -1237,12 +1193,11 @@ fn gable_beside_eave_off(dx: f64) -> Project {
     p
 }
 
-/// A building east of the reported one that touches it: with a neighbour
-/// Tectora's own engine does not step in, so the cut error stays over the
-/// whole band the core counts as in line.
+/// A building east of the reported one that touches it.
 fn with_neighbour(mut p: Project) -> Project {
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "N".into(),
         edges: vec![
             edge(17.5, 4.0, 40.0, 3.0, 0.5),
@@ -1254,38 +1209,40 @@ fn with_neighbour(mut p: Project) -> Project {
     p
 }
 
-fn gable_in_line_of(p: &Project, part: usize) -> Option<Vec<usize>> {
-    let geos = generate_project(p);
-    (geos[part].warnings.iter())
-        .find(|w| w.kind == WarningKind::GableInLine)
-        .map(|w| w.edges.clone())
-}
-
 #[test]
 fn walls_a_tenth_of_a_degree_apart_are_in_line() {
-    // MATH-001: the core still merges the planes' walls as one line and
-    // stops; the warning has to name them as it does for 0°.
     let p = gable_beside_eave_off(0.002);
-    let geos = generate_project(&p);
-    assert!(geos[0].error.is_some(), "{:?}", geos[0].warnings);
-    assert_eq!(gable_in_line_of(&p, 0), Some(vec![3, 4]));
+    // Rounding, no step (`DRAWN_EPS`): the roof of the walls in line.
+    has_its_roof(&p, 8.5 * 13.2, 40.0)
 }
 
 #[test]
-fn walls_half_a_degree_apart_are_in_line() {
-    // MATH-001: 1 cm across a 1.2 m stub is 0.48°, inside the core's
-    // tolerance (normalised directions within 0.01).
+fn walls_half_a_degree_apart_beside_a_neighbour_are_built_as_drawn() {
+    // 1 cm across a 1.2 m stub is 0.48°.
     let p = with_neighbour(gable_beside_eave_off(0.01));
-    let geos = generate_project(&p);
-    assert!(geos[0].error.is_some(), "{:?}", geos[0].warnings);
-    assert_eq!(gable_in_line_of(&p, 0), Some(vec![3, 4]));
+    // A step as drawn (more than `DRAWN_EPS`), and the neighbour's roof
+    // from the building's east eave line x = 18 to its own gable's at
+    // 25.5, 9 m deep. Twice (MODEL-018, an overhang over another roof):
+    // the neighbour's gable overhang, x 17 to 17.5, where its roof
+    // (`y - 3.5`, `12.5 - y` over the eave) is above the building's east
+    // plane (`18 - x`), 0.5 x 9 less a triangle strip of 0.375 at each
+    // end; and its front overhang over the corner of the building's,
+    // half of 0.5 x 0.5.
+    let twice = 0.5 * 9.0 - 2.0 * 0.375 + 0.125;
+    let plan = plan_with_a_corner_off(0.01) + 7.5 * 9.0 + twice;
+    has_its_roof(&p, plan, 40.0)
 }
 
+/// MODEL-017, MODEL-026: by the own core a step between the gable stub and
+/// the eave is built as it is drawn, from 6 mm on. The stub's upright face
+/// goes on along its line from the corner and the eave's plane ends on it,
+/// so nothing rises above a wall's own plane; every plane has one pitch and
+/// the roof covers the eave outline once.
 #[test]
-fn walls_one_and_a_half_degrees_apart_are_not_in_line() {
-    // 3 cm across the 1.2 m stub (1.4°): outside the core's tolerance.
-    let p = gable_beside_eave_off(0.03);
-    assert!(tectora_core::check::gable_in_line(&p.parts[0]).is_none());
+fn a_gable_drawn_beside_an_eave_line_is_built_as_drawn() {
+    for d in [0.006, 0.01, 0.03, 0.1, 0.3] {
+        has_its_roof(&gable_beside_eave_off(d), plan_with_a_corner_off(d), 40.0);
+    }
 }
 
 #[test]
@@ -1304,18 +1261,20 @@ fn a_rotated_outline_rounded_to_millimetres_is_in_line() {
     let mut p = Project::new("turned");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "B".into(),
         edges: (corners.iter())
             .map(|&(x, y, pitch)| edge(mm(x * c - y * s), mm(x * s + y * c), pitch, 3.0, 0.5))
             .collect(),
     });
-    let geos = generate_project(&p);
-    assert!(geos[0].error.is_some(), "{:?}", geos[0].warnings);
-    assert_eq!(gable_in_line_of(&p, 0), Some(vec![3, 4]));
+    // As the outline was meant (MODEL-026), within what rounding does to
+    // its eave outline, 42 m long and off by up to 0.71 mm (MODEL-012).
+    let within = 42.0 * 0.5e-3 * 2f64.sqrt() / support::cos(40.0);
+    has_its_roof_within(&p, 8.5 * 12.5, 40.0, within)
 }
 
 #[test]
-fn a_direction_marker_does_not_hide_a_gable_in_line() {
+fn a_gable_in_line_on_a_stepped_overhang_house_has_its_roof() {
     // MATH-002: the stepped-overhang building (two direction markers on
     // its south eave) with its north wall split into a 1.2 m gable stub
     // and the eave in line with it.
@@ -1336,23 +1295,22 @@ fn a_direction_marker_does_not_hide_a_gable_in_line() {
     let mut p = Project::new("step");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "A".into(),
         edges,
     });
-    let geos = generate_project(&p);
-    assert!(geos[0].error.is_some(), "{:?}", geos[0].warnings);
-    assert_eq!(gable_in_line_of(&p, 0), Some(vec![6, 7]));
+    // 13 x 9 m, the stepped overhang 6 m wide and 1 m further out.
+    has_its_roof(&p, 13.0 * 9.0 + 6.0 * 1.0, 30.0)
 }
 
 #[test]
-fn the_pair_across_the_end_of_the_wall_list_is_named() {
+fn a_gable_in_line_across_the_end_of_the_wall_list_has_its_roof() {
     // MATH-006 (no wrap-around): the gable is the last wall, the eave in
     // line with it wall 0.
     let mut p = gable_beside_eave(90.0);
     p.parts[0].edges.rotate_left(4);
-    let geos = generate_project(&p);
-    assert!(geos[0].error.is_some(), "{:?}", geos[0].warnings);
-    assert_eq!(gable_in_line_of(&p, 0), Some(vec![4, 0]));
+
+    has_its_roof(&p, 8.5 * 13.2, 40.0)
 }
 
 /// The reported building's mirror image along the wall list: the eave
@@ -1361,6 +1319,7 @@ fn eave_then_gable() -> Project {
     let mut p = Project::new("eave first");
     p.parts.push(RoofPart {
         height: None,
+        drawn_to: 0.0,
         name: "B".into(),
         edges: vec![
             edge(10.0, 4.0, 40.0, 3.0, 0.5),
@@ -1374,89 +1333,19 @@ fn eave_then_gable() -> Project {
 }
 
 #[test]
-fn an_eave_before_the_gable_still_names_the_gable_first() {
-    // MATH-006 (eave named first, the second arm removed).
+fn an_eave_in_line_before_the_gable_has_its_roof() {
     let p = eave_then_gable();
-    let w = tectora_core::check::gable_in_line(&p.parts[0]).expect("in line");
-    assert_eq!(w.edges, [4, 3]);
+    has_its_roof(&p, 8.5 * 13.2, 40.0);
 }
 
 #[test]
-fn a_calculated_roof_with_a_gable_in_line_is_not_warned() {
-    // MATH-006 (no error gate): alone, the eave-first building is
-    // calculated by Tectora's own engine; the walls are in line, but they
-    // stop nothing, so nothing names them.
-    let p = eave_then_gable();
-    assert!(tectora_core::check::gable_in_line(&p.parts[0]).is_some());
-    let geos = generate_project(&p);
-    assert!(geos[0].error.is_none(), "{:?}", geos[0].error);
-    assert_eq!(gable_in_line_of(&p, 0), None);
-}
-
-#[test]
-fn a_wall_folding_back_is_not_in_line() {
-    // MATH-006 (a 180° fold counted as in line): the gable runs back
-    // along the eave before it.
-    let part = RoofPart {
-        height: None,
-        name: "F".into(),
-        edges: vec![
-            edge(0.0, 0.0, 40.0, 3.0, 0.5),
-            edge(10.0, 0.0, 90.0, 3.0, 0.5),
-            edge(5.0, 0.0, 40.0, 3.0, 0.5),
-            edge(5.0, 5.0, 40.0, 3.0, 0.5),
-        ],
-    };
-    assert!(tectora_core::check::gable_in_line(&part).is_none());
-}
-
-#[test]
-fn an_error_of_another_object_does_not_blame_the_walls() {
-    // MATH-005 / ARCH-003: the 11 m wall as the gable and the stub as the
-    // eave calculate; a non-convex chimney stops the roof, and the walls
-    // in line are not its cause.
-    let mut p = gable_beside_eave(40.0);
-    p.parts[0].edges[4].pitch_deg = 90.0;
-    assert!(tectora_core::check::gable_in_line(&p.parts[0]).is_some());
-    assert!(generate_project(&p)[0].error.is_none());
-    let corners = [
-        (12.0, 8.0),
-        (14.0, 8.0),
-        (14.0, 10.0),
-        (13.0, 8.5),
-        (12.0, 10.0),
-    ];
-    p.chimneys.push(tectora_core::model::Chimney {
-        corners: (corners.iter())
-            .map(|&(x, y)| tectora_core::geom::Point2 { x, y })
-            .collect(),
-        height: 10.0,
-    });
-    let geos = generate_project(&p);
-    let e = geos[0].error.as_ref().expect("stopped by the chimney");
-    assert_eq!(
-        e.kind,
-        tectora_core::roof::CalcErrorKind::NonConvexOpening,
-        "{e:?}"
-    );
-    assert_eq!(gable_in_line_of(&p, 0), None);
-}
-
-#[test]
-fn faces_that_do_not_close_beside_a_gable_in_line_name_the_walls() {
-    // MATH-004: a half-hip 1 cm above the eave turns the error into
-    // open faces; the walls in line are still its cause.
+fn a_half_hip_just_above_the_eave_of_a_gable_in_line_has_its_roof() {
+    // MATH-004: 1 cm above the eave DACAD's faces stay open.
     let mut p = gable_beside_eave(90.0);
     p.parts[0].edges[3].half_hip = serde_json::from_value(serde_json::json!({
         "height": 3.01, "pitch_deg": 40.0
     }))
     .unwrap();
-    let geos = generate_project(&p);
-    let e = geos[0].error.as_ref().expect("error");
-    assert_eq!(
-        e.kind,
-        tectora_core::roof::CalcErrorKind::OpenFaces,
-        "{e:?}"
-    );
-    assert_eq!(gable_in_line_of(&p, 0), Some(vec![3, 4]));
+
+    has_its_roof(&p, 8.5 * 13.2, 40.0)
 }

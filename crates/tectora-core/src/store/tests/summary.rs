@@ -322,28 +322,38 @@ fn cached_summary_follows_saves_files_and_deletes() {
     let _ = fs::remove_dir_all(&store.dir);
 }
 
-/// `n` overlapping rectangles with 8 pitch breaks on every wall: within
-/// every limit, but slow to join (ARCH-001's reproducer).
-fn slow_project(n: usize) -> Project {
-    let breaks: Vec<serde_json::Value> = (0..8)
-            .map(|k| serde_json::json!({"height": 3.2 + k as f64 * 0.15, "pitch_deg": 40.0 - k as f64 * 3.0}))
-            .collect();
-    let edge = |x: f64, y: f64| serde_json::json!({"start": {"x": x, "y": y}, "pitch_deg": 40.0, "eave_height": 3.0, "overhang": 0.5, "breaks": breaks});
-    let parts: Vec<serde_json::Value> = (0..n)
-            .map(|i| {
-                let (x, y) = (i as f64 * 0.5, i as f64 * 0.3);
-                serde_json::json!({"name": format!("B{i}"), "edges": [edge(x, y), edge(x + 10.0, y), edge(x + 10.0, y + 8.0), edge(x, y + 8.0)]})
-            })
-            .collect();
-    let p = serde_json::json!({"schema_version": 2, "name": "slow", "parts": parts});
+/// Four round buildings of 120 walls on one another, each turned 0.01 rad:
+/// within every limit, but over the work bound by both roof cores, so slow
+/// by its counted steps (seconds of a release build) and never done within
+/// the budget of a listing because the machine is fast (ARCH-001).
+fn slow_project() -> Project {
+    let wall = |k: usize, i: usize| {
+        let a = std::f64::consts::TAU * i as f64 / 120.0 + k as f64 * 0.01;
+        card_edge(5.0 * a.cos(), 5.0 * a.sin(), 35.0, 3.0, 0.5)
+    };
+    let parts: Vec<serde_json::Value> = (0..4)
+        .map(|k| {
+            let edges: Vec<_> = (0..120).map(|i| wall(k, i)).collect();
+            serde_json::json!({ "name": format!("B{k}"), "edges": edges })
+        })
+        .collect();
+    let p = serde_json::json!({ "schema_version": 2, "name": "slow", "parts": parts });
     Project::from_json(&p.to_string()).unwrap()
+}
+
+/// The slow job is slow by counted steps: the core stops at the bound.
+#[test]
+fn a_slow_job_is_over_the_work_bound() {
+    let p = slow_project();
+    let r = crate::work::calculate(|| crate::calc::generate_project(&p).len());
+    assert_eq!(r, Err(crate::work::Refusal::TooComplex));
 }
 
 #[test]
 fn a_slow_job_is_listed_at_once_without_its_figures() {
     // ARCH-001: one job within the limits blocked listing for minutes.
     let store = temp_store("slow-scan").with_summary_budget(std::time::Duration::from_millis(100));
-    let slow = slow_project(4);
+    let slow = slow_project();
     assert!(slow.check_limits().is_ok());
     let slow_id = store.save(None, &slow).unwrap();
     let fast_id = store
@@ -443,70 +453,35 @@ fn the_card_of_a_job_out_of_the_limits_with_a_face_has_no_roof() {
     let _ = fs::remove_dir_all(&store.dir);
 }
 
+/// ERRU-005: a refused roof was listed as 0.00 m², like an empty one, and
+/// the other buildings' area as if complete. With a building the core gives
+/// no roof, a box of four gables (DEP-006), alone and beside one it does.
 #[test]
-fn the_listing_marks_a_roof_the_core_refused_as_not_calculated() {
-    // ERRU-005: a refused roof was listed as 0.00 m², like an empty one.
-    let store = temp_store("card-refused");
-    let walls: Vec<_> = [(0.0, 0.0), (12.0, 0.0), (12.0, 8.0), (0.0, 8.0)]
-        .iter()
-        .map(|&(x, y)| card_edge(x, y, 35.0, 3.0, 0.5))
-        .collect();
-    let corners: Vec<_> = [
-        (4.0, 3.0),
-        (6.0, 3.0),
-        (6.0, 4.0),
-        (5.0, 4.0),
-        (5.0, 5.0),
-        (4.0, 5.0),
-    ]
-    .iter()
-    .map(|&(x, y)| serde_json::json!({ "x": x, "y": y }))
-    .collect();
-    let p = serde_json::json!({
-        "schema_version": 2, "name": "refused",
-        "parts": [{ "name": "A", "edges": walls }],
-        "chimneys": [{ "corners": corners, "height": 9.0 }],
-    });
-    let id = store
-        .save(None, &Project::from_json(&p.to_string()).unwrap())
-        .unwrap();
-    let s = store.summarize(&id).unwrap();
+fn the_listing_marks_a_roof_the_core_does_not_give() {
+    let block = |x: f64, eaves: f64| {
+        serde_json::json!({ "name": "B", "edges": [
+            card_edge(x, 0.0, eaves, 3.0, 0.5), card_edge(x + 10.0, 0.0, 90.0, 3.0, 0.5),
+            card_edge(x + 10.0, 8.0, eaves, 3.0, 0.5), card_edge(x, 8.0, 90.0, 3.0, 0.5),
+        ] })
+    };
+    let store = temp_store("card-no-core");
+    let card = |parts: Vec<serde_json::Value>| {
+        let p = serde_json::json!({
+            "schema_version": 2, "name": "gables", "parts": parts,
+        });
+        let p = Project::from_json(&p.to_string()).unwrap();
+        let id = store.save(None, &p).unwrap();
+        store.summarize(&id).unwrap()
+    };
+    let s = card(vec![block(0.0, 90.0)]);
     assert!(!s.figures_pending, "{s:?}");
     assert_eq!((s.parts, s.parts_failed), (1, 1), "{s:?}");
-    let ok = store
-        .save(None, &examples::find("hip").unwrap().project())
-        .unwrap();
-    assert_eq!(store.summarize(&ok).unwrap().parts_failed, 0);
-    let _ = fs::remove_dir_all(&store.dir);
-}
-
-#[test]
-fn the_listing_marks_a_job_with_one_building_without_roof_as_partly_calculated() {
-    // ERRU-005: the other buildings' area was listed as if complete. The
-    // two buildings of `a_building_the_core_fails_on_alone_leaves_the_others_their_roofs`.
-    let store = temp_store("card-partial");
-    let mut hh = card_edge(6.0, 12.8, 90.0, 3.0, 0.5);
-    hh["half_hip"] = serde_json::json!({ "height": 5.0, "pitch_deg": 50.0 });
-    let p = serde_json::json!({
-        "schema_version": 2, "name": "partial",
-        "parts": [
-            { "name": "A", "edges": [
-                card_edge(0.0, 0.0, 30.0, 3.0, 0.6), card_edge(6.2, 0.0, 90.0, 3.0, 0.6),
-                card_edge(6.2, 5.9, 30.0, 3.0, 0.6), card_edge(0.0, 5.9, 90.0, 3.0, 0.6),
-            ] },
-            { "name": "B", "edges": [
-                card_edge(2.2, 5.9, 45.0, 3.0, 0.0), card_edge(6.0, 5.9, 30.0, 2.5, 0.0),
-                hh, card_edge(2.2, 12.8, 90.0, 3.5, 0.5),
-            ] },
-        ],
-    });
-    let id = store
-        .save(None, &Project::from_json(&p.to_string()).unwrap())
-        .unwrap();
-    let s = store.summarize(&id).unwrap();
+    let s = card(vec![block(0.0, 40.0), block(30.0, 90.0)]);
     assert!(!s.figures_pending, "{s:?}");
     assert_eq!((s.parts, s.parts_failed), (2, 1), "{s:?}");
-    assert!(s.roof_area > 0.0, "{s:?}");
+    // The gable roof by hand: 11 x 9 m of plan at 40 degrees.
+    let want = 11.0 * 9.0 / 40f64.to_radians().cos();
+    assert!((s.roof_area - want).abs() < 0.01, "{s:?}");
     let _ = fs::remove_dir_all(&store.dir);
 }
 
