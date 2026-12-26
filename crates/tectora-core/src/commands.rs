@@ -857,7 +857,14 @@ pub fn offset_wall(
         ));
     }
     check_input(&next)?;
-    Ok(next)
+    // The save's own rule, before the editor takes the job over.
+    match crate::edit::buildable::first_unbuildable(&[project], None, &next) {
+        Some(r) => Err(CommandError {
+            code: "not_buildable",
+            detail: r.text(),
+        }),
+        None => Ok(next),
+    }
 }
 
 /// The tower dialog's OK: tower `index` replaced, or `tower` added
@@ -1103,17 +1110,22 @@ pub fn check_walls(
 /// The wall rule `after` newly breaks against `before`, for the editor to
 /// name the wall before it changes anything (Tauri `check_wall_rules`: the
 /// wall bar's "apply height and overhang to all", audit r25 HUNT-2402), as
-/// `{owner: "part" | "dormer", index, edge, code}`; `null` when the change
-/// keeps every rule. Checked within the limits; no calculation.
+/// `{owner: "part" | "dormer", index, edge, code}`; else the rule of
+/// `INP-007` it newly breaks (`edit::buildable`, owner `tower` too, `edge`
+/// and `other` where there is one); `null` when the change keeps every rule. Checked within the limits; no calculation.
 pub fn check_wall_rules(before: &Project, after: &Project) -> Result<Value, CommandError> {
     check_input(before)?;
     check_input(after)?;
-    let r = crate::edit::wallrules::first_new_wall_break(Some(before), after, &[]);
+    if let Some(r) = crate::edit::wallrules::first_new_wall_break(Some(before), after, &[]) {
+        return Ok(serde_json::to_value(r).unwrap_or(Value::Null));
+    }
+    let r = crate::edit::buildable::first_unbuildable(&[before], None, after);
     Ok(serde_json::to_value(r).unwrap_or(Value::Null))
 }
 
 /// The checks of a save from the editor (HUNTC-003): the limits, the wall
-/// rules ([`check_walls`], [`check_wall_rules`]), and no roof
+/// rules ([`check_walls`], [`check_wall_rules`]), nothing that cannot be a
+/// roof (`edit::buildable`, `INP-007`), and no roof
 /// window the write makes unusable or larger than its face
 /// (`edit::check_windows_write`), and no window, chimney or roof opening the
 /// write puts off the roof (`edit::onroof`); `before` is the job as it was.
@@ -1136,12 +1148,6 @@ fn check_write_with(
         detail,
     })?;
     check_input(after)?;
-    // A wall Undo or Redo put back is the job's own too.
-    let walls: Vec<crate::model::EdgeDef> = (own.parts.iter().flat_map(|p| &p.edges))
-        .chain(own.dormers.iter().flat_map(|d| &d.edges))
-        .cloned()
-        .collect();
-    check_walls(walls_before, after, &walls)?;
     // What the restored objects shared they shared with each other, on their
     // own buildings (each alone: those of several states would stand in each
     // other) or on the job's. Restored objects without buildings are no whole
@@ -1154,13 +1160,32 @@ fn check_write_with(
         })
         .collect();
     let states: Vec<&Project> = (whole.or(before).into_iter()).chain(&restored).collect();
-    // The rules calculate the roof: inside the work bound, and a job too
+    let put_back = own.state(own.parts.clone());
+    let w = crate::edit::Written {
+        before: walls_before,
+        restored: Some(&put_back),
+        ..Default::default()
+    };
+    // The object rules calculate the roof: inside the work bound, and a job too
     // complex to calculate skips them, as MCP `commit` does (ERR-003).
-    match crate::work::calculate(|| crate::edit::check_object_from(before, &states, after)) {
-        Ok(r) => r.map_err(CommandError::out_of_range),
-        Err(crate::work::Refusal::TooComplex) => Ok(()),
-        Err(crate::work::Refusal::Failed(d)) => Err(CommandError::internal(d)),
+    let mut failed = None;
+    let r = crate::edit::check_written_from(w, after, || {
+        match crate::work::calculate(|| crate::edit::check_object_from(before, &states, after)) {
+            Ok(r) => r.map(|()| true),
+            Err(crate::work::Refusal::TooComplex) => Ok(false),
+            Err(crate::work::Refusal::Failed(d)) => {
+                failed = Some(d);
+                Ok(false)
+            }
+        }
+    });
+    if let Some(d) = failed {
+        return Err(CommandError::internal(d));
     }
+    r.map(|_| ()).map_err(|e| CommandError {
+        code: e.code,
+        detail: e.detail,
+    })
 }
 
 /// Windows, chimneys, roof openings, dormers and towers of a state the

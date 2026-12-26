@@ -55,8 +55,8 @@ impl RoofDefaults {
     /// the walls then refuse made every new job fail with an error about
     /// `defaults` (audit 2026-11-15 HUNTIO-007).
     pub const PITCH: (f64, f64) = (crate::model::MIN_PITCH_DEG, 89.0);
-    pub const EAVE: (f64, f64) = (0.0, 1000.0);
-    pub const OVERHANG: (f64, f64) = (0.0, 20.0);
+    pub const EAVE: (f64, f64) = (0.0, crate::model::MAX_HEIGHT);
+    pub const OVERHANG: (f64, f64) = (0.0, crate::model::MAX_WALL_OVERHANG);
 
     fn validate(&self) -> Result<(), SettingsError> {
         let ok = |v: f64, (lo, hi): (f64, f64)| v.is_finite() && (lo..=hi).contains(&v);

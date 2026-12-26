@@ -783,7 +783,7 @@ fn notice_cases(c: &mut Cases) {
     for (name, es) in outlines() {
         let base: Vec<EdgeDef> = from(&es);
         let n = base.len();
-        for variant in 0..5 {
+        for variant in 0..10 {
             let mut edges = base.clone();
             match variant {
                 1 => edges[0].overhang = 5.0,
@@ -793,6 +793,24 @@ fn notice_cases(c: &mut Cases) {
                         Point2::new(edges[1 % n].start.x + 250.0, edges[1 % n].start.y)
                 }
                 4 => edges[0].overhang = 3.0,
+                // A steep plane, and one of a pitch break.
+                5 => edges[0].pitch_deg = 85.0,
+                6 => {
+                    edges[0].pitch_deg = 60.0;
+                    edges[0].breaks = vec![tectora_core::model::PitchBreak {
+                        height: 5.0,
+                        pitch_deg: 78.5,
+                    }];
+                }
+                // An eave as steep as a percent typed as degrees; a building
+                // of centimetres and one of hundreds of metres.
+                7 => edges[0].pitch_deg = 70.0,
+                8 | 9 => {
+                    let k = if variant == 8 { 0.02 } else { 15.0 };
+                    for e in &mut edges {
+                        e.start = Point2::new(e.start.x * k, e.start.y * k);
+                    }
+                }
                 _ => {}
             }
             let mut project = Project::new(name);
@@ -807,6 +825,11 @@ fn notice_cases(c: &mut Cases) {
                 "unusual_values",
                 json!({ "project": pj }),
                 to(notices::unusual_values(&project)),
+            );
+            c.add(
+                "unusual_sizes",
+                json!({ "project": pj }),
+                to(notices::unusual_sizes(&project)),
             );
             for ridge in [None, Some(4.5), Some(5.1), Some(7.0)] {
                 c.add(
@@ -1127,6 +1150,7 @@ fn every_operation_has_cases() {
         "eave_pitch",
         "unusual_values",
         "unusual_lines",
+        "unusual_sizes",
         "above_ridge_issues",
         "half_hip_default",
         "break_default",

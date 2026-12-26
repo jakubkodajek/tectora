@@ -22,8 +22,8 @@ checked first; everything after runs inside `model::guarded`.
 No pitch break on a plain gable, none at or below the eave or the half-hip,
 no half-hip below the eave. One core check (`edit::wallrules`) refuses a
 write that introduces a violation, from the app, the bars, apply-to-all, MCP
-and merged saves. A stored violation only warns, and Undo back to it is
-never refused.
+merged saves and reverts (`edit::check_written`). A stored violation only
+warns, and Undo or a revert back to it is never refused.
 
 - Status: partial ("at" the eave is accepted on main: audit 2026-12-13
   HUNT-001)
@@ -172,6 +172,64 @@ roof after the turn; the turn is then refused, and only then.
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_brings_back_a_stored_overlap`
 - Oracle: `crates/tectora-mcp/src/tests/same_place.rs::a_saved_overlap_is_named_by_calc_and_can_be_moved_apart`
 - Oracle: `crates/tectora-core/tests/check_warning_cases.rs::objects_on_top_of_each_other_are_warned`
+
+### INP-007 No edit introduces a value that cannot be a roof
+
+A value or an outline no building has is refused where a write introduces it,
+with its code and the building, wall, dormer or tower it is on. One entry
+point judges every write rule, `edit::check_written`: a save from the editor,
+an MCP write, a write merged onto another writer's and a revert.
+
+Walls, outline and bounds (`edit::buildable`; the app answers
+`not_buildable` with the code in the detail):
+
+| Code | Refused |
+|---|---|
+| `walls_cross`, `too_few_edges`, `pitch_range`, `eave_negative`, `overhang_negative` and the values that are no numbers | the model's own problems (`Project::problems`) |
+| `outline_too_thin` | a building narrower than 5 cm, or two of its walls that run against each other nearer than 5 cm over more than 5 cm (a spike, a slit). A step between two walls in one direction is fine |
+| `wall_past_opposite` | a building whose walls are parallel to what they were and which is turned over: a wall moved beyond the opposite one |
+| `eave_range`, `height_range` | an eave, a building's height or a tower's base above 1000 m |
+| `overhang_range` | an overhang above 20 m |
+| `material_unknown` | a material that is neither one of the five nor named in the job |
+| `priority_range` | a wall priority other than 0 and 1 |
+
+Only what the write introduces counts. A wall, building or tower that is as it
+was is not judged; one that is changed may be no worse than it was, and a
+value the job has already may be copied with it. A list of operations and a
+merged save are judged by the job they end in. A state that was stored comes
+back by Undo or a revert as it was; what a revert mixes from two states is
+judged as an edit. A stored job with such a value opens, calculates and stays
+editable.
+
+Two problems of the model are not refused yet: `zero_length_wall` and
+`walls_overlap` are named by the calculation, as before. Two buildings on one
+place are warned about, not refused. A pitch up to 178
+degrees is a plane that leans out (`MODEL-023`) and is not refused either.
+
+What is odd and may be meant is told and never refused. The notices
+(`notices`): `unusual_pitch`, a roof plane steeper than 75 degrees, its
+half-hip and pitch breaks too, but not a wall upright at 90 degrees nor a
+curve of four pitch breaks or more; `steep_pitch`, an eave without a pitch
+break from 60 to 75 degrees, where percent may have been typed as degrees;
+`unusual_size`, a building whose shorter side is under 1 m, or whose longer
+one is over 200 m though none of its walls is. The warning
+`buildings_coincide` of the calculation is for two buildings that cover each
+other by 70 % or more.
+
+A building the calculation cannot take after it straightens the outline, so
+that nothing of it is left, has an error and is never silently missing from a
+complete roof.
+
+- Status: enforced
+- Kind: decision
+- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world)
+- Oracle: `crates/tectora-core/tests/buildable.rs`
+- Oracle: `crates/tectora-core/src/notices.rs::a_pitch_that_may_be_percent_is_a_notice`
+- Oracle: `crates/tectora-core/src/notices.rs::a_building_far_too_small_or_large_is_a_notice`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_mixes_no_roof_an_edit_could_not_make`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_brings_back_a_stored_outline_no_edit_may_make`
+- Oracle: `crates/tectora-mcp/src/tests/buildable.rs::an_outline_no_building_has_is_refused_and_saves_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/buildable.rs::a_change_merged_onto_another_writers_is_judged_again`
 
 ## DATA: job files and the library
 

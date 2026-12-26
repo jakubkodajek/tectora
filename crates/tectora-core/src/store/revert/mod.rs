@@ -115,12 +115,14 @@ fn revert_summary(log: &[ActivityEntry], out: &[usize], back: &[usize]) -> Optio
     })
 }
 
-/// Refuses a revert to `target` that puts a roof object in the place of
-/// another one (`INP-005`), as the save of such an edit is refused. The two
-/// may lie there when they did in the job `now` or in the version `earlier`
-/// the revert goes back to. A job file that cannot be read (`now` `None`) or a
-/// roof too complex to calculate (`INP-004`) judges nothing.
-pub(super) fn refuse_overlap(
+/// Refuses a revert to `target` as the save of such an edit is refused
+/// (`edit::check_written`): a pitch break its later walls do not take
+/// (`INP-002`), an outline or a value that cannot be a roof (`INP-007`), two
+/// roof objects or buildings in one place (`INP-005`). What the job `now` or
+/// the version `earlier` the revert goes back to had is not refused. A job
+/// file that cannot be read (`now` `None`) judges nothing, a roof too complex
+/// to calculate no objects (`INP-004`).
+pub(super) fn refuse_broken(
     id: &str,
     now: Option<&Project>,
     earlier: Option<&Project>,
@@ -129,15 +131,29 @@ pub(super) fn refuse_overlap(
     let Some(now) = now else {
         return Ok(());
     };
-    let states: Vec<&Project> = std::iter::once(now).chain(earlier).collect();
-    let two = crate::work::calculate(|| crate::edit::overlap::new_overlap_from(&states, target));
-    match two {
-        Ok(Some(two)) => Err(StoreError::ObjectsOverlap {
-            id: id.to_string(),
-            detail: crate::edit::overlap::message(&two),
-        }),
-        _ => Ok(()),
-    }
+    let w = crate::edit::Written {
+        before: Some(now),
+        earlier,
+        restored: None,
+    };
+    let refused = crate::edit::check_written_from(w, target, || {
+        let check = || crate::edit::check_reverted_objects(now, earlier, target);
+        crate::work::calculate(check).map_or(Ok(false), |r| r.map(|()| true))
+    });
+    let (id, e) = match refused {
+        Ok(_) => return Ok(()),
+        Err(e) => (id.to_string(), e),
+    };
+    Err(match e.code {
+        "out_of_range" => StoreError::ObjectsOverlap {
+            id,
+            detail: e.detail,
+        },
+        _ => StoreError::NotBuildable {
+            id,
+            detail: e.detail,
+        },
+    })
 }
 
 /// Characters of a revert's or put-back's own sentence that an AI's long
@@ -411,7 +427,7 @@ impl Store {
     /// between two entries; such edits are kept (ERR-001). Refuses, with
     /// nothing written, when one of them touches a value a reverted change
     /// set, or when an object would come back on one placed there since
-    /// ([`refuse_overlap`]). The caller holds the job's lock and read `log` under it, so the
+    /// ([`refuse_broken`]). The caller holds the job's lock and read `log` under it, so the
     /// file read here is the one written over (no second try with a log
     /// that may be stale, ERR-1002). Returns the job, whether the revert
     /// wrote it (nothing is written when it ends as it was) and whether
@@ -454,7 +470,7 @@ impl Store {
                 StoreError::RevertOutOfLimits { id, detail }
             }
         })?;
-        refuse_overlap(id, before.as_ref(), log[pos].before.as_ref(), &target)?;
+        refuse_broken(id, before.as_ref(), log[pos].before.as_ref(), &target)?;
         // What this revert does to the job's version ([`versions`]): one
         // that moves it is logged even when the file already is as before
         // (the user typed the old value back, an AI set and reset it), so

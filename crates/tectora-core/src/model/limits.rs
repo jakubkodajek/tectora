@@ -215,6 +215,24 @@ impl Project {
 /// metres, far above any building and far below where f64 geometry breaks.
 pub const MAX_ABS_VALUE: f64 = 1.0e5;
 
+/// Greatest height of an eave, a building or the foot of a tower's roof, m:
+/// a write that sets a greater one is refused (`INP-007`), as the settings
+/// and the editor's fields do. A stored one opens and calculates.
+pub const MAX_HEIGHT: f64 = 1000.0;
+/// Greatest overhang of a wall, m (`INP-007`), in the settings and the
+/// fields too. A tower's own is `tower::MAX_OVERHANG`.
+pub const MAX_WALL_OVERHANG: f64 = 20.0;
+/// Narrowest building, piece of a building or gap in one, m (`INP-007`).
+pub const MIN_THICKNESS: f64 = 0.05;
+/// Steepest pitch of a roof plane a person may mean, degrees (`INP-007`).
+/// Not refused on walls yet: captured roofs and tests hold steeper ones.
+pub const MAX_PITCH_DEG: f64 = 85.0;
+/// Above this a pitch is unusual, degrees: the notice `unusual_pitch`.
+pub const UNUSUAL_PITCH_DEG: f64 = 75.0;
+/// From this the pitch of an eave without a pitch break is steep, degrees:
+/// the notice `steep_pitch` (70 % typed as 70 degrees). A mansard has a break.
+pub const STEEP_PITCH_DEG: f64 = 60.0;
+
 /// Most bytes the unknown top-level keys of a file may hold together
 /// ([`Project::extra`]).
 pub const MAX_EXTRA_BYTES: usize = 64 * 1024;

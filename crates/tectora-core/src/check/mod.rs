@@ -18,6 +18,7 @@ use crate::model::RoofPart;
 use crate::result::{RoofFace, RoofGeometry};
 
 mod clip;
+pub(crate) mod coincide;
 mod joins;
 mod manual;
 mod objects;
@@ -49,6 +50,10 @@ pub const AREA_TOL: f64 = 0.01;
 /// Net area below which a face has lost more to its deductions than it
 /// has, m² (a little below zero, for rounding of the joined roofs' cuts).
 pub const OVERCUT_TOL: f64 = 0.01;
+
+/// From this share of each one's plan two buildings on each other are told;
+/// a wing across a house covers less of it.
+pub const MOSTLY_COVERED: f64 = 0.7;
 
 /// What is wrong with a calculated roof.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -152,6 +157,10 @@ pub enum WarningKind {
     /// twice) and its roof still has faces: they add to the job's area and
     /// lines (audit MATH-008). `value`: 0.
     InsideAnother,
+    /// Two buildings each cover [`MOSTLY_COVERED`] or more of the other's
+    /// plan (a copy moved or turned a little, `INP-007`): both roofs count.
+    /// `value`: the smaller share, percent.
+    BuildingsCoincide,
     /// Two walls in line with the same eave height and overhang but
     /// different roof materials (a wall split by a corner to put sheet
     /// metal on part of it): the calculation joins them into one roof
@@ -861,6 +870,13 @@ pub fn check_cut(
     }
     for i in inside_another(parts, geos) {
         out[i].push(RoofWarning::new(WarningKind::InsideAnother, 0.0));
+    }
+    for (i, share) in coincide::near_copies(parts) {
+        let shown = |g: &RoofGeometry| g.error.is_none() && !g.faces.is_empty();
+        // A copy without a roof, or wholly inside, has its warning.
+        if geos.iter().all(shown) && !out[i].iter().any(|w| w.kind == WarningKind::InsideAnother) {
+            out[i].push(RoofWarning::new(WarningKind::BuildingsCoincide, share));
+        }
     }
     if joined {
         for (i, area) in uncovered_plan(parts, geos, cuts).into_iter().enumerate() {
