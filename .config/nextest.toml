@@ -10,3 +10,27 @@ retries = 0
 slow-timeout = { period = "120s" }
 # Failures are printed again at the end, where they are easy to find.
 failure-output = "immediate-final"
+
+# Tests that assert how long something took (a wall-clock bound) run alone:
+# nextest runs tests of every binary at once, and on a loaded Windows runner
+# a lock wait bounded at 8 s took 9.7 s with the other binaries' tests beside
+# it (Build on main, 81a220b). Alone they see the load `cargo test` gave them.
+[[profile.ci.overrides]]
+filter = """
+test(/(^|::)a_stale_or_fresh_sent_lock_left_behind_loses_no_sent_line$/)
+| test(/(^|::)a_bundle_a_pipe_or_a_device_is_refused_with_a_reason$/)
+| test(/(^|::)a_job_too_large_to_calculate_is_refused_or_stopped_and_the_session_goes_on$/)
+| test(/(^|::)nested_forms_are_stopped_by_the_time_limit_and_the_session_goes_on$/)
+| test(/(^|::)placing_an_object_on_a_job_too_complex_to_calculate_does_not_calculate_for_minutes$/)
+| test(/(^|::)a_history_version_out_of_the_limits_is_dropped_before_it_is_diffed$/)
+| test(/(^|::)a_pipe_or_device_named_like_a_job_is_broken_not_a_hang$/)
+| test(/(^|::)a_slow_job_is_listed_at_once_without_its_figures$/)
+| test(/(^|::)figures_left_to_the_background_show_up_in_a_later_listing$/)
+| test(/(^|::)a_library_job_with_a_huge_label_opens_with_it_cut_and_says_so$/)
+| test(/(^|::)arch001_a_job_over_the_limits_answers_its_reason_first_and_stops$/)
+| test(/(^|::)ac4_a_roof_far_off_the_sheet_is_roof_off_sheet_not_a_long_loop$/)
+| test(/(^|::)the_card_of_a_job_too_complex_to_calculate_says_so_and_frees_its_core$/)
+| test(/(^|::)the_card_of_a_too_complex_job_with_a_face_has_no_area$/)
+| test(/(^|::)deleting_and_transforming_a_building_answer_within_the_bound_on_a_heavy_job$/)
+"""
+threads-required = "num-test-threads"
