@@ -413,8 +413,9 @@ pub(super) fn collect(project: &Project, geos: &[RoofGeometry]) -> Collected {
     let dormer_roof = geos.len() + 1;
     let mut wall_offset = 0usize;
     let all_faces: Vec<&crate::result::RoofFace> = geos.iter().flat_map(|g| &g.faces).collect();
+    let cut = crate::lineinfo::cut_outlines(project);
     for (pi, geo) in geos.iter().enumerate() {
-        let counted = crate::lineinfo::counted_lengths(project, geo);
+        let counted = crate::lineinfo::counted_lengths(project, &cut, geo);
         for (li, l) in geo.lines.iter().enumerate() {
             let mid = [
                 (l.a[0] + l.b[0]) / 2.0,
