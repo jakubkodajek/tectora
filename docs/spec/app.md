@@ -191,7 +191,8 @@ merged onto and a revert.
 | `dormer_overhang` | a front or side overhang over 3 m |
 | `dormer_half_hip` | a half-hip that does not start above the dormer's eave and below its ridge |
 | `object_too_small` | a side under 0.05 m; a negative size is refused, not turned over |
-| `chimney_height` | a top not above the roof under the whole plan (a ridge it stands across included), or more than 20 m over it |
+| `chimney_height` | a top not above the ground, or more than 20 m above the roof under it. One under the roof is stored and told |
+| a problem code | any input the calculation leaves out (`Project::problems`) that the job did not have, such as a cheek whose eave comes under the ground (`eave_negative`) |
 
 A dormer whose front is of no standard kind, and every dormer on a flat roof,
 is judged by its own values only. Refused is what the write introduces: an object that stands as it stood

@@ -349,7 +349,7 @@ fn a_dormer_a_wall_edit_buried_is_told_and_stays_editable() {
 
 // ------------------------------------------------------ chimneys, openings
 
-/// OBJ-07: a top above the roof under its whole plan and up to 20 m over it;
+/// OBJ-07: a top above the ground and up to 20 m over the roof under it;
 /// other edits of a stored one pass.
 #[test]
 fn a_chimney_top_has_a_highest_place() {
@@ -364,17 +364,19 @@ fn a_chimney_top_has_a_highest_place() {
     taken(Some(&none), &put(top + 19.99));
     refused(Some(&none), &put(top + 20.01), "chimney_height");
     taken(Some(&none), &put(top + 0.01));
-    for h in [top - 0.01, 3.0, 0.0, -50.0] {
+    // Under the roof it is stored and told (`a_chimney_under_the_roof_is_told`).
+    taken(Some(&none), &put(3.0));
+    for h in [0.0, -50.0] {
         refused(Some(&none), &put(h), "chimney_height");
     }
-    // One buried already may be moved along and raised, not lowered, and is
-    // no reason for one too high.
-    let buried = put(top - 1.0);
+    // One in the ground already may be moved along and raised, not lowered,
+    // and is no reason for one too high.
+    let buried = put(-1.0);
     let mut along = buried.clone();
-    along.chimneys[0] = chimney(5.0, 1.0, 0.6, 0.6, top - 1.0);
+    along.chimneys[0] = chimney(5.0, 1.0, 0.6, 0.6, -1.0);
     taken(Some(&buried), &along);
-    taken(Some(&buried), &put(top - 0.5));
-    refused(Some(&buried), &put(top - 1.5), "chimney_height");
+    taken(Some(&buried), &put(-0.5));
+    refused(Some(&buried), &put(-1.5), "chimney_height");
     refused(Some(&buried), &put(top + 20.5), "chimney_height");
     let stored = put(1000.0);
     let mut moved = stored.clone();
@@ -598,4 +600,38 @@ fn no_known_job_breaks_a_bound() {
     // one without a height.
     assert!(dormers >= 19 && chimneys >= 16, "{dormers} {chimneys}");
     assert_eq!(left_out, 2);
+}
+
+// ------------------------------------------- an input the roof leaves out
+
+/// No write brings a dormer or object the calculation leaves out as invalid
+/// (`Project::problems`) into the job; one the job has stays editable.
+#[test]
+fn no_object_gets_a_new_input_problem() {
+    let none = house();
+    let low = with(&dormer());
+    let mut sunk = low.clone();
+    for e in &mut sunk.dormers[0].edges[1..] {
+        e.eave_height = -1.0;
+    }
+    assert!(sunk.problems().iter().any(|p| p.code == "eave_negative"));
+    refused(Some(&low), &sunk, "eave_negative");
+    refused(None, &sunk, "eave_negative");
+    // Undo back to it, and an edit beside it.
+    let mut beside = sunk.clone();
+    beside.chimneys.push(chimney(9.0, 1.0, 0.6, 0.6, 6.0));
+    taken(Some(&sunk), &beside);
+
+    let mut flat = house();
+    flat.roof_openings.push(chimney(3.0, 1.0, 0.0, 1.0, 0.0));
+    refused(Some(&none), &flat, "bad_size");
+    taken(Some(&flat), &flat);
+    let mut window = house();
+    window.windows.push(RoofWindow {
+        x: 3.0,
+        y: 1.0,
+        width: -1.0,
+        height: 1.0,
+    });
+    refused(Some(&none), &window, "bad_size");
 }

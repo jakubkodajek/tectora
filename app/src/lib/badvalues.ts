@@ -9,7 +9,7 @@ import type { ObjectNotice } from "./types";
 
 /** What the core refuses (Tauri `object_bad_value`), also read back from a refusal's text. */
 export interface BadValueInfo {
-  kind: "dormer" | "chimney" | "roof_opening";
+  kind: "dormer" | "chimney" | "roof_opening" | "window";
   index: number;
   code: string;
 }
@@ -28,8 +28,9 @@ const TEXTS = new Map([
 
 /** Why a value with this code is refused; null for another code. */
 export function badValueText(code: string | null | undefined): string | null {
-  const key = TEXTS.get(code ?? "");
-  return key ? t(key) : null;
+  const key = TEXTS.get(code ?? "") ?? `prob.${code}`;
+  const text = t(key);
+  return text === key ? null : text;
 }
 
 const objectName = (kind: string, index: number) => t(`prob.item.${kind === "roof_opening" ? "opening" : kind}`, { n: index + 1 });
@@ -39,13 +40,18 @@ export function badValueReason(b: BadValueInfo): string {
   return `${objectName(b.kind, b.index)}: ${badValueText(b.code) ?? t("num.refused")}`;
 }
 
+/** The reason beside the pointer while the object is dragged: its first sentence, as the object is in hand. */
+export const badValueShort = (b: BadValueInfo) => (badValueText(b.code) ?? badValueTitle(b)).split(". ")[0].replace(/\.$/, "");
+
 export const badValueTitle = (b: BadValueInfo) => t(b.kind === "dormer" ? "dormer.refusedTitle" : "opening.refusedTitle");
+
+const KINDS: Record<string, BadValueInfo["kind"]> = { dormer: "dormer", chimney: "chimney", "roof opening": "roof_opening", "roof window": "window" };
 
 /** The refusal a save or a revert gives as text (`edit::values::BadValue::message`). */
 export function badValueFromDetail(detail: string | null | undefined): BadValueInfo | null {
-  const m = (detail ?? "").match(/^([a-z_]+): (dormer|chimney|roof opening) (\d+): /);
-  if (!m || !TEXTS.has(m[1])) return null;
-  return { code: m[1], kind: m[2] === "roof opening" ? "roof_opening" : (m[2] as BadValueInfo["kind"]), index: +m[3] };
+  const m = (detail ?? "").match(/^([a-z_]+): (dormer|chimney|roof opening|roof window) (\d+): /);
+  if (!m || !badValueText(m[1])) return null;
+  return { code: m[1], kind: KINDS[m[2]], index: +m[3] };
 }
 
 /** The notice kinds of the objects on the roof. */

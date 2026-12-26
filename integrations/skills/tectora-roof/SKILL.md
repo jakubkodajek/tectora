@@ -118,8 +118,8 @@ app, restart the AI app, and try again.
    both; delete or move one of them first. A dormer looks down the slope
    (`dormer_direction`: at most 45° aside; turning, moving over the ridge and
    copying are judged too), stands on the roof (`dormer_below_roof`) and has
-   overhangs up to 3 m; a chimney's `height` is its top above ground, above
-   the roof and at most 20 m over it (`chimney_height`); no side is under
+   overhangs up to 3 m; a chimney's `height` is its top above ground, at
+   most 20 m above the roof (`chimney_height`; set it above the roof); no side is under
    5 cm. What lies wholly on a dormer's
    own roof is the dormer's and goes with the dormer when you move, turn or copy it (`carried`).
    Before you finish, read `input_notices` from `calc`: an unusually large

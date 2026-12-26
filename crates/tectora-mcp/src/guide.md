@@ -94,9 +94,12 @@ check runs on every write (moving a window, changing a wall or the flat
 roof): an edit that would make a window larger than its face is refused.
 A side of a window, chimney or opening must be 0.05 to 100 m
 (`object_too_small`; a stored shorter one stays editable), and a chimney's
-`height`, the top above ground, must stand above the roof under its whole plan
-and at most 20 m over it (`chimney_height`). A wall edit that leaves a chimney
-under the roof is saved and told in `input_notices` (`chimney_below_roof`).
+`height`, the top above ground, must be above 0 and at most 20 m above the
+roof under it (`chimney_height`). A chimney whose top is under the roof is
+saved and told in `input_notices` (`chimney_below_roof`): raise it. A write
+that would leave a dormer, chimney, opening or window the calculation cannot
+use is refused with the problem's code, such as `eave_negative` for a dormer
+whose cheek comes under the ground (a wide `side_overhang` on a steep cheek).
 Windows, chimneys and roof openings lie wholly on the roof: a write that
 puts one even partly beyond the calculated roof's plan outline (overhang
 included) is refused with `object_off_roof`, naming the object and the m²

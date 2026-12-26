@@ -45,7 +45,7 @@
   import { snapToRoof, type ManualSel } from "./manual";
   import { keptSelection } from "./selection";
   import { fitlabels } from "./fitlabels";
-  import { badValueReason, badValueTitle, type BadValueInfo } from "./badvalues";
+  import { badValueReason, badValueShort, badValueTitle, type BadValueInfo } from "./badvalues";
   import { describeCalcError, describeError, describeProblem, describeRefusal, dialogRefusal, offRoofReason, offRoofShort, toAppError, towerNames, towerRefusal, transformRefusal, type AppError, type Described, type OffRoofInfo } from "./errors";
   import { dismiss, info, notify, notifyError, notifyRefusal, notifyWarning, toasts } from "./notify.svelte";
   import { openingList, windowOutline, type OpeningSel } from "./openings";
@@ -3836,7 +3836,7 @@
       const off = objectPlan(before) === objectPlan(next) ? null : await offRoof(before, next);
       if (off) return { item, outline, text: offRoofShort(off) };
       const bad = await badValue(before, next);
-      return bad && { item, outline, text: badValueReason(bad) };
+      return bad && { item, outline, text: badValueShort(bad) };
     },
     (r) => (refusedPlace = r),
   );

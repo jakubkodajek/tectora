@@ -476,6 +476,11 @@ pub fn check_written_from(
     if let Some(r) = wallrules::first_new_wall_break(w.before, after, &known) {
         return Err(refused("wall_rule", r.text(after)));
     }
+    let states: Vec<&Project> = w.before.into_iter().chain(w.earlier).collect();
+    // Also where the roof is too complex to judge the objects on it.
+    if let Some(b) = values::new_problem(&states, after) {
+        return Err(refused("out_of_range", b.message()));
+    }
     objects().map_err(|e| refused("out_of_range", e))
 }
 

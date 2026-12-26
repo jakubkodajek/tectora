@@ -156,8 +156,8 @@ fn a_chimney_or_opening_no_roof_has_is_refused_and_saves_nothing() {
             ),
             (
                 "chimney_height",
-                "transform_items",
-                json!({ "items": [{ "kind": "chimney", "index": 0 }], "op": "move", "dx": 0, "dy": 1.2, "copies": 1, "follow_roof": false }),
+                "update_opening",
+                json!({ "kind": "chimney", "index": 0, "height": -50 }),
             ),
             (
                 "chimney_height",
@@ -301,6 +301,35 @@ fn a_merged_job_is_judged_too() {
         "{e}"
     );
     assert_eq!(s.store.load(&id).unwrap().chimneys, low.chimneys);
+}
+
+/// An input the calculation leaves out (`Project::problems`) is not new to
+/// the job by any write: the first call was found by a fuzzer, saved with a
+/// cheek whose eave lay under the ground, 20.1 m of side overhang down.
+#[test]
+fn a_dormer_with_a_new_input_problem_is_refused_and_saves_nothing() {
+    let mut s = server();
+    let r = s
+        .call_tool(
+            "create_from_example",
+            &json!({ "example_id": "l-shape", "summary": "x" }),
+        )
+        .unwrap();
+    let id = r["id"].as_str().unwrap().to_string();
+    let found = json!({"angle_deg":-15.0,"front_overhang":0.886,"front_pitch_deg":83.574,"half_hip_height":9.413,"kind":"trapezoid","material":4,"overhang":1.28,"side_overhang":20.1,"start":[6.071,2.514],"wall_height":0.052});
+    // Within the bound of the overhang a steep cheek does the same.
+    let mut steep = found.clone();
+    steep["side_overhang"] = json!(3);
+    steep["pitch_deg"] = json!(80);
+    steep["front_pitch_deg"] = json!(15);
+    all_refused(
+        &mut s,
+        &id,
+        &[
+            ("dormer_overhang", "add_dormer", found),
+            ("eave_negative: dormer", "add_dormer", steep),
+        ],
+    );
 }
 
 #[test]

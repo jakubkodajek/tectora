@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { badValueFromDetail, badValueReason, badValueText, badValueTitle, objectNoticeText } from "./badvalues";
+import { badValueFromDetail, badValueReason, badValueShort, badValueText, badValueTitle, objectNoticeText } from "./badvalues";
 import { buildDormer, defaultParams, fitHalfHip, halfHipMax } from "./dormers";
 import { describeError, dormerRefusal } from "./errors";
 import { i18n, t } from "./i18n.svelte";
@@ -24,6 +24,16 @@ describe("a value no roof has (INP-007)", () => {
         expect(badValueTitle(b!)).not.toMatch(/\./);
       }
     }
+  });
+
+  it("names an input the calculation leaves out", () => {
+    const b = badValueFromDetail("eave_negative: dormer 0: edge index 1: eave height must be zero or positive")!;
+    expect(badValueReason(b)).toBe(`${t("prob.item.dormer", { n: 1 })}: ${t("prob.eave_negative")}`);
+    expect(badValueFromDetail("bad_size: roof window 2: x")).toEqual({ code: "bad_size", kind: "window", index: 2 });
+  });
+
+  it("is one short sentence beside the pointer", () => {
+    for (const code of CODES) expect(badValueShort({ kind: "dormer", index: 0, code })).not.toMatch(/\.( |$)/);
   });
 
   it("does not take other refusals for one", () => {

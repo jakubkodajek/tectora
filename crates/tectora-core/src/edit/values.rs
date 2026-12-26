@@ -16,7 +16,9 @@ use super::onroof::kind_name;
 use super::openings::opening_box;
 use super::position::bare_roof;
 use super::transform::{ItemKind, ItemRef};
-use crate::model::{Chimney, Dormer, MAX_CHIMNEY_ABOVE_ROOF, MIN_OBJECT_SIDE, Project};
+use crate::model::{
+    Chimney, Dormer, MAX_CHIMNEY_ABOVE_ROOF, MIN_OBJECT_SIDE, Problem, ProblemItem, Project,
+};
 use crate::result::RoofGeometry;
 
 /// By how much two sizes may differ and still be one that was turned: its
@@ -30,7 +32,8 @@ pub struct BadValue {
     pub item: ItemRef,
     /// `dormer_pitch`, `dormer_segments`, `dormer_width`, `dormer_overhang`,
     /// `dormer_half_hip`, `dormer_below_roof`, `dormer_direction`,
-    /// `object_too_small` or `chimney_height`.
+    /// `object_too_small` or `chimney_height`, or the code of a
+    /// [`crate::model::Problem`].
     pub code: &'static str,
     /// The English reason.
     pub why: String,
@@ -67,9 +70,11 @@ impl<'a> State<'a> {
 /// `states`: the job before the write and the states Undo or Redo went back
 /// to (none for a new job, of which everything is judged).
 pub fn bad_value(states: &[&Project], after: &Project) -> Option<BadValue> {
+    let refs = states;
     let states: Vec<State> = states.iter().map(|p| State::new(p)).collect();
     let after = State::new(after);
-    (bad_dormer(&states, &after))
+    (new_problem(&refs, after.p))
+        .or_else(|| bad_dormer(&states, &after))
         .or_else(|| bad_box(&states, &after, ItemKind::Chimney))
         .or_else(|| bad_box(&states, &after, ItemKind::RoofOpening))
         .or_else(|| bad_top(&states, &after))
@@ -80,6 +85,88 @@ pub fn check_values_from(states: &[&Project], after: &Project) -> Result<(), Str
     match bad_value(states, after) {
         Some(b) => Err(b.message()),
         None => Ok(()),
+    }
+}
+
+/// Whether two outlines are one that was moved, turned or mirrored: the same
+/// sides, in any order.
+fn same_outline(a: &Chimney, b: &Chimney) -> bool {
+    let sides = |c: &Chimney| {
+        let n = c.corners.len();
+        let mut s: Vec<f64> = (0..n)
+            .map(|i| c.corners[i].distance(c.corners[(i + 1) % n]))
+            .collect();
+        s.sort_by(f64::total_cmp);
+        s
+    };
+    let (a, b) = (sides(a), sides(b));
+    a.len() == b.len() && a.iter().zip(&b).all(|(x, y)| (x - y).abs() <= SAME_SIZE)
+}
+
+/// The first dormer, chimney, opening or window of `after` that the
+/// calculation leaves out as invalid input (`Project::problems`) and that
+/// none of `states` holds with this problem, at its place in the list or as
+/// the object it was copied or moved from. Needs no roof.
+pub fn new_problem(states: &[&Project], after: &Project) -> Option<BadValue> {
+    let found: Vec<Problem> = (after.problems().into_iter())
+        .filter(|p| kind_of(p.item).is_some())
+        .collect();
+    if found.is_empty() {
+        return None;
+    }
+    let had: Vec<(&Project, Vec<Problem>)> = states.iter().map(|s| (*s, s.problems())).collect();
+    // Whether object `i` of `s` is object `k` of `after`.
+    let one = |s: &Project, i: usize, item: ProblemItem, k: usize| match item {
+        ProblemItem::Dormer => {
+            let (a, b) = (&s.dormers[i], &after.dormers[k]);
+            a == b || same_dormer(&parse_dormer(a), &parse_dormer(b))
+        }
+        ProblemItem::Chimney => same_outline(&s.chimneys[i], &after.chimneys[k]),
+        ProblemItem::Opening => same_outline(&s.roof_openings[i], &after.roof_openings[k]),
+        ProblemItem::Window => {
+            let (a, b) = (&s.windows[i], &after.windows[k]);
+            a.width == b.width && a.height == b.height
+        }
+        ProblemItem::Part | ProblemItem::Tower => false,
+    };
+    let new = found.into_iter().find(|p| {
+        !had.iter().any(|(s, was)| {
+            crate::work::tick(was.len());
+            was.iter().any(|w| {
+                w.item == p.item
+                    && w.code == p.code
+                    && (w.index == p.index || one(s, w.index, p.item, p.index))
+            })
+        })
+    })?;
+    let text = after.describe(&new);
+    let mut why = text
+        .split_once(&format!("index {}", new.index))
+        .map_or(text.as_str(), |(_, rest)| rest)
+        .trim_start_matches([',', ':', ' '])
+        .to_string();
+    if new.code == "eave_negative" {
+        why += "; a smaller side_overhang, a flatter pitch or a higher eave raises it";
+    }
+    Some(BadValue {
+        item: ItemRef {
+            kind: kind_of(new.item)?,
+            index: new.index,
+        },
+        code: new.code,
+        why,
+    })
+}
+
+/// The object a problem is about; `None` for a building or a tower, which
+/// have rules of their own.
+fn kind_of(item: ProblemItem) -> Option<ItemKind> {
+    match item {
+        ProblemItem::Dormer => Some(ItemKind::Dormer),
+        ProblemItem::Chimney => Some(ItemKind::Chimney),
+        ProblemItem::Opening => Some(ItemKind::RoofOpening),
+        ProblemItem::Window => Some(ItemKind::Window),
+        ProblemItem::Part | ProblemItem::Tower => None,
     }
 }
 
@@ -185,24 +272,24 @@ fn bad_box(states: &[State], after: &State, kind: ItemKind) -> Option<BadValue> 
     None
 }
 
-/// A chimney whose top does not stand out of the roof over its whole plan, or
-/// stands more than [`MAX_CHIMNEY_ABOVE_ROOF`] above it. One a wall edit left
-/// under the roof is told by `crate::notices::object_notices`.
+/// A chimney whose top is not above the ground, or stands more than
+/// [`MAX_CHIMNEY_ABOVE_ROOF`] above the roof. One under the roof is stored and
+/// told by `crate::notices::object_notices`.
 fn bad_top(states: &[State], after: &State) -> Option<BadValue> {
-    // The two ways are two faults, so one too high does not excuse one buried.
+    // The two ways are two faults, so one too high does not excuse one
+    // in the ground.
     let fault = |s: &State, c: &Chimney| {
-        let above = above_plan(s.bare(), &c.corners, c.height)?;
-        if above <= 0.0 {
+        if c.height <= 0.0 {
             return Some(Fault {
-                code: "buried",
-                by: -above,
+                code: "in_ground",
+                by: -c.height,
                 why: format!(
-                    "its top at {} m is not above the roof under it, which rises to {:.3} m there; height is the top above ground, m",
-                    c.height,
-                    c.height - above
+                    "its top at {} m is not above the ground; height is the top above ground, m",
+                    c.height
                 ),
             });
         }
+        let above = above_plan(s.bare(), &c.corners, c.height)?;
         (above > MAX_CHIMNEY_ABOVE_ROOF).then(|| Fault {
             code: "too_high",
             by: above - MAX_CHIMNEY_ABOVE_ROOF,
