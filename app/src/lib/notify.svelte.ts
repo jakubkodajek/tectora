@@ -28,7 +28,7 @@ export interface Toast {
   key?: string;
   /**
    * Stays until closed or taken away by the code that raised it, with no
-   * timer: a notice about something still to happen (another program's
+   * timer and however many toasts follow: a notice about something still to happen (another program's
    * file the next save replaces, audit 2026-11-23 UX-1504).
    */
   sticky?: boolean;
@@ -44,6 +44,7 @@ export const toasts = $state<Toast[]>([]);
 
 const timers = new Map<number, ReturnType<typeof setTimeout>>();
 let next = 1;
+/** Toasts shown at once; only sticky ones may make it more. */
 const MAX = 4;
 const LIFETIME = { info: 4000, warning: 9000, error: 12000 };
 
@@ -93,7 +94,12 @@ export function notify(t: Omit<Toast, "id" | "count">): number {
   const id = next++;
   logNotice({ kind: t.kind, code: t.code, title: t.title, detail: t.detail ?? t.message });
   toasts.push({ ...t, id, count: 1 });
-  while (toasts.length > MAX) dismiss(toasts[0].id);
+  while (toasts.length > MAX) {
+    // Sticky notices are never pushed out; with nothing else to drop, the new toast is one more.
+    const oldest = toasts.find((x) => !x.sticky && x.id !== id);
+    if (!oldest) break;
+    dismiss(oldest.id);
+  }
   schedule(id, t.kind);
   return id;
 }

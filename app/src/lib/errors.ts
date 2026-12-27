@@ -157,6 +157,19 @@ export function notUtf8(detail: string | null | undefined): boolean {
   return /not UTF-8 text/.test(detail ?? "");
 }
 
+/**
+ * Why the core refuses a job's name (`edit::check_job_name`), or null when
+ * `detail` is about something else: the refusal shares its code with
+ * dimensions over 100 km (review ERR-001).
+ */
+function jobNameReason(detail: string | undefined): string | null {
+  if (!detail?.startsWith("the job name ")) return null;
+  const max = detail.match(/^the job name is too long \(at most (\d+) characters\)/)?.[1];
+  if (max) return t("err.job_name_long", { max });
+  if (detail.startsWith("the job name must not contain ")) return t("err.job_name_chars");
+  return detail === "the job name must not be empty" ? t("err.invalid_input") : null;
+}
+
 /** A translated description of an error from `action`. */
 export function describeError(e: unknown, action?: Action): Described {
   const err = toAppError(e);
@@ -185,6 +198,8 @@ export function describeError(e: unknown, action?: Action): Described {
   if (named && (named.over || named.by_tower || named.kind === "dormer")) {
     return { code: err.code, title, message: offRoofReason(named), detail: err.detail };
   }
+  const jobName = code === "out_of_range" ? jobNameReason(err.detail) : null;
+  if (jobName) return { code: err.code, title, message: jobName, detail: err.detail };
   // An object with a value no roof has (`edit::values`), also on a revert.
   const bad = badValueFromDetail(err.detail);
   if (bad) return { code: err.code, title, message: badValueReason(bad), detail: err.detail };
