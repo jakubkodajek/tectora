@@ -1,6 +1,7 @@
 //! Every geometric decision of the kernel and the tolerance it is made
-//! with (`docs/spec/model.md`, MODEL-013). No other module compares
-//! floating-point numbers against a tolerance of its own.
+//! with (`docs/spec/model.md`, MODEL-013). The dormer ends keep
+//! theirs in `join/dormer_ends.rs`, the join its `PIECE_EPS` in
+//! `join/mod.rs`.
 
 use std::ops::{Add, Mul, Neg, Sub};
 
