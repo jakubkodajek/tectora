@@ -130,40 +130,47 @@ pub(super) fn on_a_roof(
         // roof there is higher than the line, measured on the line (so
         // that its pitch does not count). The plane ends at its bottom on that
         // wall.
-        let wall = !gutter
-            && rises.unit().is_some()
-            && near.iter().any(|(pb, _)| {
-                if locate(&pb.walls, mid) == Where::Inside {
-                    return false;
-                }
-                let on_wall = |i: usize| {
-                    let (a, b) = (pb.walls[i], pb.walls[(i + 1) % pb.walls.len()]);
-                    [at(u), at(v)]
-                        .iter()
-                        .all(|q| segment_within(*q, a, b, DRAWN_EPS + POINT_EPS))
-                };
-                crate::work::tick(pb.walls.len());
-                let Some(i) = (0..pb.walls.len()).find(|&i| on_wall(i)) else {
-                    return false;
-                };
-                let short = segment_distance(mid, pb.walls[i], pb.walls[(i + 1) % pb.walls.len()]);
-                let below = below - (mid - below) * (short / BESIDE_EPS);
-                locate(&pb.walls, below) == Where::Inside
-                    && pb
-                        .faces
-                        .iter()
-                        .filter(|(plan, _)| {
-                            plan.len() >= 3 && locate(plan, below) != Where::Outside
-                        })
-                        .min_by(|(_, f), (_, g)| f.at(below).total_cmp(&g.at(below)))
-                        .is_some_and(|(_, plane)| plane.at(mid) - z > DRAWN_EPS + SURFACE_EPS)
-            });
+        // Of two buildings no wall shows where the roof that goes on over it is
+        // there no more than `DRAWN_EPS` above or below the line and rises
+        // away from it: a gutter.
+        let on_a_wall = |pb: &Part| -> Option<LineKind> {
+            rises.unit()?;
+            if locate(&pb.walls, mid) == Where::Inside {
+                return None;
+            }
+            let wall = |i: usize| (pb.walls[i], pb.walls[(i + 1) % pb.walls.len()]);
+            crate::work::tick(pb.walls.len());
+            let (wa, wb) = (0..pb.walls.len()).map(wall).find(|&(a, b)| {
+                [at(u), at(v)]
+                    .iter()
+                    .all(|q| segment_within(*q, a, b, DRAWN_EPS + POINT_EPS))
+            })?;
+            let short = segment_distance(mid, wa, wb);
+            let below = below - (mid - below) * (short / BESIDE_EPS);
+            if locate(&pb.walls, below) != Where::Inside {
+                return None;
+            }
+            let (gi, (_, plane)) = (pb.faces.iter().enumerate())
+                .filter(|(_, (plan, _))| plan.len() >= 3 && locate(plan, below) != Where::Outside)
+                .min_by(|(_, (_, f)), (_, (_, g))| f.at(below).total_cmp(&g.at(below)))?;
+            let (drawn, top) = (DRAWN_EPS + SURFACE_EPS, plane.at(mid));
+            let no_wall = pa.above.is_none()
+                && pb.above.is_none()
+                && (top - z).abs() <= drawn
+                && top > pb.eave[gi] + drawn
+                && plane.g.dot(rises) < 0.0
+                && plane.g.dot(d).abs() < FLAT_GRADE * d.len();
+            if top - z > drawn {
+                Some(LineKind::WallRear)
+            } else {
+                no_wall.then_some(LineKind::Gutter)
+            }
+        };
         let kind = if gutter {
             Some(LineKind::Gutter)
-        } else if wall {
-            Some(LineKind::WallRear)
         } else {
-            None
+            let found: Vec<LineKind> = near.iter().filter_map(|(pb, _)| on_a_wall(pb)).collect();
+            (found.iter().copied().find(|k| *k == LineKind::WallRear)).or(found.first().copied())
         };
         match out.last_mut() {
             Some(last) if last.2 == kind => last.1 = v,

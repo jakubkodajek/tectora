@@ -4005,7 +4005,9 @@ other's wall at the height of the other's face) shows no wall there: the
 line is where two planes meet, a gutter over the walls and the overhangs
 alike, as it is a millimetre either way (review own-core-43 MATH-001,
 decided). Of two buildings that is so while the roof that goes on over its
-wall is there no more than `DRAWN_EPS` above or below the face. So on a wall two buildings have in common, where the
+wall is there no more than `DRAWN_EPS` above or below the face. So too an eave on
+that wall: a hipped house with its eave at 3.0 m on the wall of a garage whose
+roof at 40 degrees from 2.5 m comes over it at 3.0035 m ends in 4.5 m of gutter. So on a wall two buildings have in common, where the
 roof falls to the line from both sides (each face comes down to the wall
 at the height the other roof starts from it, both rise away, no wall
 shows), the line is a gutter (`S`): nothing stands above either face to

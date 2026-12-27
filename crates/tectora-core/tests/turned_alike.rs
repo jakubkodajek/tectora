@@ -412,6 +412,19 @@ fn a_gutter_on_a_wall_is_a_gutter_in_every_pose() {
         assert!((f.area - 208.92).abs() < 0.02, "{gap}: {}", f.area);
     }
     alike("gutter on a wall", &pair(0.6), 0.03);
+    // The house's own eave on the garage's wall, whose roof comes over it
+    // 3.5 mm higher, level with it or 6.5 mm lower.
+    for (eave, gutter) in [(2.5, true), (2.4965, true), (2.49, false)] {
+        let house = building(&RECT, 40.0, 0.6);
+        let mut garage = building(&rect(12.6, 0.0, 5.0, 4.5), 40.0, 0.6);
+        garage.edges.iter_mut().for_each(|e| e.eave_height = eave);
+        let p = job(vec![house, garage]);
+        let lines = figures(&p).unwrap().lines;
+        let want = if gutter { 4.5 } else { 0.0 };
+        let got = lines.get("S").copied().unwrap_or(0.0);
+        assert!((got - want).abs() < 1e-6, "{eave}: {lines:?}");
+        alike(&format!("garage from {eave} m"), &p, 0.03);
+    }
 }
 
 /// MODEL-018: two buildings that share a corner have one roof however the last
