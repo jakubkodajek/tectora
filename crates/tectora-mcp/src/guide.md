@@ -791,7 +791,7 @@ bending the input, tell the user. `outside_outline`, `overlapping_faces`
 and `area_mismatch`: the roof looks geometrically wrong; check pitches and
 overhangs. `doubled_line` (joined roofs: a line lies on another one, `value` m
 counted twice), `no_roof_area` (a chimney or opening took the whole roof, or
-eaves at 100 m), `objects_overlap` (`value` pairs of windows, chimneys,
+the outline is only centimetres in size), `objects_overlap` (`value` pairs of windows, chimneys,
 openings, towers or dormers on top of each other, `objects` the first two of
 them; a roof window is still deducted whole, chimneys, openings and shafts
 that overlap are cut out once),

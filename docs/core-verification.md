@@ -123,7 +123,7 @@ roof against its walls and the app and MCP show a warning (`RoofGeometry::warnin
 | `area_mismatch` | relative difference of the reported face areas (plus deductions) to the faces' own 3D polygons; single roofs only, not joined roofs | 1 % |
 | `covered` | several roofs are joined and a part with roofed walls is left with no face (another part covers it, e.g. a building drawn inside another); the result is unchanged | — |
 | `doubled_line` | joined roofs only: length of roof line lying on another roof line of the job (the join reports a hip once more as an oblique verge where two hip roofs with different eaves touch; audit MATHC-001) | 5 cm |
-| `no_roof_area` | a building with roofed walls whose calculated roof has faces and no area (an object larger than the roof) | 0.005 m² |
+| `no_roof_area` | a building with roofed walls whose calculated roof has faces and no area (an object larger than the roof; an outline of a few centimetres) | 0.005 m² |
 | `dormer_above_roof` | highest dormer corner above the highest corner of the building's own faces (the dormer is cut with the host plane continued past the ridge) | 5 cm |
 | `object_partly_off_roof` | plan of a window, chimney or opening that no roof lies under, for an object that is on the roof with the rest | as the edit rule `object_off_roof` |
 | `window_past_face` | area of a window that lies beyond its roof face and is not deducted | 0.005 m² |
