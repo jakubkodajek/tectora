@@ -240,8 +240,8 @@ it, and its own building's walls come before another's. A tower that reaches too
 one, and no other. The value goes along with its wall, to the pieces of a wall that is split
 and to a copy of its building or tower; a building, wall or tier made anew has
 no excuse in it. A revert is judged by the names of its result: a number they
-do not cover is refused, unless the job it starts from held it without a name
-on the same wall or tier. An eave that no building
+do not cover is refused, unless the job it starts from or the recorded version
+it goes back to held it without a name on the same wall or tier. An eave that no building
 can have does not become the building's height (`RoofPart::freeze_height`), so
 it can be put right. A list of operations and a
 merged save are judged by the job they end in. A state that was stored comes

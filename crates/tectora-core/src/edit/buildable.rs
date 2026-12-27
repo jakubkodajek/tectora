@@ -213,15 +213,11 @@ fn broken_tower(tower: &Tower) -> Vec<Broken> {
     high.into_iter().collect()
 }
 
-/// The first tower with a tier of a number that has no name, which the job
-/// `before` did not hold on that tower already: moved or copied with all its
-/// tiers, or at its place in the list with as many tiers of the number. The
-/// job's names may have been cut under a tower that stands as it stood.
-fn unnamed_tier(
-    before: Option<&Project>,
-    restored: Option<&Project>,
-    after: &Project,
-) -> Option<usize> {
+/// The first tower with a tier of a number that has no name, which none of
+/// `states` held without one on that tower already: moved or copied with all
+/// its tiers, or at its place in the list with as many tiers of the number.
+/// The job's names may have been cut under a tower that stands as it stood.
+fn unnamed_tier(states: &[&Project], restored: Option<&Project>, after: &Project) -> Option<usize> {
     let odd = |job: &Project, t: &Tower| -> Vec<u8> {
         let mut out: Vec<u8> = (t.tiers.iter().map(|t| t.material))
             .filter(|m| !material_known(job, *m))
@@ -234,13 +230,12 @@ fn unnamed_tier(
         if now.is_empty() || restored.is_some_and(|r| r.towers.contains(t)) {
             return false;
         }
-        let Some(job) = before else {
-            return true;
-        };
-        let one = (job.towers.iter()).any(|b| b.tiers == t.tiers && odd(job, b) == now);
         let count = |of: &[u8], m: u8| of.iter().filter(|o| **o == m).count();
-        let was = job.towers.get(i).map(|b| odd(job, b)).unwrap_or_default();
-        !(one || now.iter().all(|&m| count(&now, m) <= count(&was, m)))
+        !states.iter().any(|job| {
+            let one = (job.towers.iter()).any(|b| b.tiers == t.tiers && odd(job, b) == now);
+            let was = job.towers.get(i).map(|b| odd(job, b)).unwrap_or_default();
+            one || now.iter().all(|&m| count(&now, m) <= count(&was, m))
+        })
     })
 }
 
@@ -347,7 +342,9 @@ fn same_value(a: &Broken, b: &Broken) -> bool {
 }
 
 /// The first wall value that breaks a rule and that `after` introduces, of
-/// the rule `only` where one is given.
+/// the rule `only` where one is given: with it a building stands as it stood
+/// only where the values that break the rule broke it in that state too (a
+/// number has its name from the job, not from its wall).
 /// Each wall counts for itself: a value is the job's own where a wall that
 /// was changed had the very same or a worse one, one for one: a wall of its
 /// own building before one of another. It goes along
@@ -373,7 +370,11 @@ fn first_wall<T: PartialEq>(
         out.retain(|b| only.is_none_or(|c| c == b.code));
         out
     };
-    let stays = |t: &T| own.iter().any(|s| of(s).contains(t));
+    let as_bad = |s: &Project, t: &T| {
+        let was = broken(s, t);
+        (broken(after, t).iter()).all(|b| was.iter().any(|o| o.edge == b.edge && same_value(o, b)))
+    };
+    let stays = |t: &T| (own.iter()).any(|s| of(s).contains(t) && (only.is_none() || as_bad(s, t)));
     // Every tool adds at the end of the list.
     let had = own.iter().map(|s| of(s).len()).max().unwrap_or(0);
     let mut news: Vec<(usize, Broken)> = Vec::new();
@@ -402,7 +403,8 @@ fn first_wall<T: PartialEq>(
     for (k, s) in own.iter().enumerate() {
         let mut left = old.clone();
         let mut count = 0;
-        let gone_of = (of(s).iter().enumerate()).filter(|(_, t)| !of(after).contains(t));
+        let gone_of =
+            (of(s).iter().enumerate()).filter(|(_, t)| !(of(after).contains(t) && stays(t)));
         for (i, t) in gone_of {
             count += walls(t).len();
             changed.push(((k, i), t));
@@ -672,13 +674,12 @@ pub fn first_unbuildable(
             )
         })
     };
-    // A number has its name from the job, not from its wall: the version a
-    // revert goes back to is no reason for one without. Only the job the
-    // write starts from is.
+    // A revert may take a number's name away under a wall that stands: only a
+    // state that held the number there without a name is a reason for it.
+    let mixed = states.len() > 1;
     let before = states.first().copied();
-    let left: Vec<&Project> = before.into_iter().chain(restored).collect();
     let tier = || {
-        unnamed_tier(before, restored, after).map(|index| BuildRefusal {
+        unnamed_tier(states, restored, after).map(|index| BuildRefusal {
             owner: ProblemItem::Tower,
             index,
             edge: None,
@@ -698,7 +699,11 @@ pub fn first_unbuildable(
         broken_now,
     )
     .or_else(|| wall(&own, None))
-    .or_else(|| wall(&left, Some("material_unknown")).filter(|_| states.len() > 1))
+    .or_else(|| {
+        mixed
+            .then(|| wall(&own, Some("material_unknown")))
+            .flatten()
+    })
     .or_else(|| {
         first_of(
             ProblemItem::Tower,
@@ -709,7 +714,11 @@ pub fn first_unbuildable(
         )
     })
     .or_else(|| tier().filter(|_| !undone))
-    .or_else(|| before.filter(|_| !undone).and_then(|b| unnamed(b, after)))
+    .or_else(|| {
+        before
+            .filter(|_| !undone && !mixed)
+            .and_then(|b| unnamed(b, after))
+    })
     .or_else(|| touching(&own, after))
     .or_else(|| turned_over(states, restored, after))
 }
