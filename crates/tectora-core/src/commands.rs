@@ -514,6 +514,7 @@ pub enum GeometryRequest {
     /// as `[x, y]`): `{ends: [[x, y, z]]}`. A job too complex to calculate
     /// has no roof to lie on: height 0. `clicked`: where the pointer was for
     /// each point the plan's grid moved (`edit::probe::clicked_line_end`).
+    /// Two points are the ends of one line (`edit::probe::line_ends_at`).
     LineEnds {
         project: Box<Project>,
         points: Vec<crate::geom::Point2>,
@@ -753,6 +754,15 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
                 Err(crate::work::Refusal::TooComplex) => Vec::new(),
                 Err(r) => return Err(CommandError::refusal(r)),
             };
+            // The two ends of one line (`edit::probe::line_ends_at`).
+            if let &[a, b] = &points[..]
+                && (!geos.is_empty() || project.parts.is_empty())
+            {
+                let lines = crate::edit::probe::calculated_lines(project, &geos);
+                let clicked = clicked.first().zip(clicked.get(1)).map(|(&a, &b)| [a, b]);
+                let ends = crate::edit::probe::line_ends_at(&geos, &lines, [a, b], clicked);
+                return Ok(serde_json::json!({ "ends": ends }));
+            }
             let ends: Vec<[f64; 3]> = points
                 .iter()
                 .enumerate()

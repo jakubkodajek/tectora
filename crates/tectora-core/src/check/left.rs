@@ -7,6 +7,10 @@ use geo::{Distance, Euclidean};
 
 use super::*;
 
+fn coord(p: Point2) -> geo::Coord<f64> {
+    geo::Coord { x: p.x, y: p.y }
+}
+
 /// How far off the eaves a shaft still stands at its building, m.
 const AT: f64 = 1.0;
 /// From this far off every building a tower stands free, as it may
@@ -96,24 +100,41 @@ fn manual_alone(project: &crate::Project) -> Option<(Point2, RoofWarning)> {
     if project.parts.is_empty() {
         return None;
     }
-    let eaves: Vec<[f64; 4]> = (project.parts.iter())
-        .map(|p| {
-            let (b, by) = (bbox(&p.outline()), overhang(p));
-            [b[0] - by, b[1] - by, b[2] + by, b[3] + by]
-        })
+    // Each building by its walls, its overhang and its box.
+    let walls: Vec<(Polygon<f64>, f64, [f64; 4])> = (project.parts.iter())
+        .map(|p| (p.outline(), overhang(p)))
+        .filter(|(o, _)| !o.is_empty() && o.iter().all(|c| c.x.is_finite() && c.y.is_finite()))
+        .map(|(o, by)| (to_geo(&o), by, bbox(&o)))
         .collect();
     let alone = |points: &[Point2], face: bool| {
         if !points.iter().all(|p| p.x.is_finite() && p.y.is_finite()) {
             return false;
         }
         let own = bbox(points);
-        let size = (own[2] - own[0]).hypot(own[3] - own[1]);
-        crate::work::tick(eaves.len());
-        let away = eaves
-            .iter()
-            .map(|b| boxes_away(b, &own))
-            .fold(f64::INFINITY, f64::min);
-        away > size && !(face && away.is_finite() && away > FAR_FACE)
+        crate::work::tick(points.len() * points.len());
+        // As large as its corners lie apart, whichever way it is turned.
+        let size = (points.iter())
+            .flat_map(|a| points.iter().map(|b| a.distance(*b)))
+            .fold(0.0, f64::max);
+        let boxes = walls.iter().map(|(_, _, b)| boxes_away(b, &own));
+        let far = boxes.fold(f64::INFINITY, f64::min);
+        if face && far.is_finite() && far > FAR_FACE {
+            return false;
+        }
+        let item = (!face).then(|| geo::Line::new(coord(points[0]), coord(points[1])));
+        let plan = to_geo(points);
+        walls.iter().all(|(w, by, b)| {
+            // The box is never farther than the walls in it.
+            if boxes_away(b, &own) - by > size {
+                return true;
+            }
+            crate::work::tick(points.len() * w.exterior().0.len());
+            let away = match &item {
+                Some(l) => Euclidean.distance(l, w),
+                None => Euclidean.distance(&plan, w),
+            };
+            away - by > size
+        })
     };
     let (mut at, mut first, mut count) = (None, (None, None), 0usize);
     for (i, f) in project.manual_faces.iter().enumerate() {
@@ -144,7 +165,7 @@ fn manual_alone(project: &crate::Project) -> Option<(Point2, RoofWarning)> {
 /// millimetres.
 const ON_ROOF: f64 = 0.05 + 1e-3;
 
-/// A hand-drawn line an edit of the walls took the roof away from
+/// A hand-drawn line an edit of the walls or a dormer took the roof away from
 /// (`line_off_roof`, `GEO-012`).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct LineOffRoof {
@@ -158,7 +179,7 @@ pub struct LineOffRoof {
 /// stand now, and have an end that lay on the roof of `before` and lies over
 /// or under the one of `after`: their length is still that of the old roof.
 /// An end that is beside every roof now is not told, nor is a line drawn off
-/// the roof from the start. Nothing where no wall changed. `was` and `is` are
+/// the roof from the start. Nothing where no wall and no dormer changed. `was` and `is` are
 /// the calculated roofs of the two.
 pub fn lines_off_roof(
     before: &crate::Project,
@@ -167,7 +188,10 @@ pub fn lines_off_roof(
     is: &[RoofGeometry],
 ) -> Vec<LineOffRoof> {
     use crate::edit::probe::height_off_roof;
-    if before.parts == after.parts && before.flat_roof == after.flat_roof {
+    if before.parts == after.parts
+        && before.flat_roof == after.flat_roof
+        && before.dormers == after.dormers
+    {
         return Vec::new();
     }
     let faces: usize = was.iter().chain(is).map(|g| g.faces.len()).sum();

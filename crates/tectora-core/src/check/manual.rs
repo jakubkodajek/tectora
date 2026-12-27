@@ -384,17 +384,7 @@ fn doubled_by_hand(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<f64> 
     if hand.is_empty() {
         return out;
     }
-    let mut roof: Vec<(&str, Line)> = (geos.iter().filter(|g| g.error.is_none()))
-        .flat_map(|g| &g.lines)
-        .map(|l| (l.dacad_code(), (l.a, l.b)))
-        .collect();
-    // The towers' lines count with the roof's.
-    let towers = crate::tower::results(project);
-    for l in towers.iter().flatten().flat_map(|r| &r.lines) {
-        let n = l.points.len();
-        let sides = if l.closed { n } else { n.saturating_sub(1) };
-        roof.extend((0..sides).map(|i| (l.code, (l.points[i], l.points[(i + 1) % n]))));
-    }
+    let roof = crate::edit::probe::calculated_lines(project, geos);
     let mut left = LINE_PAIRS;
     for (i, l) in hand.iter().enumerate() {
         let run = (l.b[0] - l.a[0]).hypot(l.b[1] - l.a[1]);
@@ -406,14 +396,31 @@ fn doubled_by_hand(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<f64> 
             break;
         };
         left = rest;
-        let on_roof = roof.iter().filter(|(code, _)| *code == l.code).map(|r| r.1);
+        let on_roof = || roof.iter().filter(|(code, _)| *code == l.code).map(|r| r.1);
+        // One whose heights are only those of the roof under it is drawn in
+        // plan: it doubles a line over or under that roof too.
+        let in_plan = |l: Line| {
+            let flat = |q: [f64; 3]| [q[0], q[1], 0.0];
+            (flat(l.0), flat(l.1))
+        };
+        let beside = on_roof().any(|o| {
+            shared_share((l.a, l.b), run, o).is_none()
+                && shared_share(in_plan((l.a, l.b)), run, in_plan(o)).is_some()
+        });
+        let laid = beside && laid_on_roof(l, geos);
+        let on_roof = on_roof().map(|o| if laid { in_plan(o) } else { o });
+        let own = if laid {
+            in_plan((l.a, l.b))
+        } else {
+            (l.a, l.b)
+        };
+        let on_roof = on_roof.filter_map(|o| shared_share(own, run, o));
         let by_hand = (hand[..i].iter())
             .filter(|o| o.counted() && o.length() > 0.0)
             .map(|o| (o.a, o.b));
         // The pieces of the line others lie on, as shares of it.
-        let mut on: Vec<(f64, f64)> = (on_roof.chain(by_hand))
-            .filter_map(|o| shared_share((l.a, l.b), run, o))
-            .collect();
+        let by_hand = by_hand.filter_map(|o| shared_share((l.a, l.b), run, o));
+        let mut on: Vec<(f64, f64)> = on_roof.chain(by_hand).collect();
         on.sort_by(|a, b| a.0.total_cmp(&b.0));
         let (mut sum, mut end) = (0.0, 0.0f64);
         for (from, to) in on {
@@ -423,6 +430,16 @@ fn doubled_by_hand(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<f64> 
         out[i] = sum * counted;
     }
     out
+}
+
+/// Whether both ends of `l` lie at the heights a line given by its plan
+/// points gets on a roof (`GEO-012`), not at heights of their own. One with an
+/// end beside every roof, at height 0, is told as [`ON_GROUND`].
+fn laid_on_roof(l: &crate::model::ManualLine, geos: &[RoofGeometry]) -> bool {
+    [l.a, l.b].iter().all(|q| {
+        let at = crate::edit::probe::line_end_at(geos, Point2::new(q[0], q[1]));
+        q[2] != 0.0 && (at[2] - q[2]).abs() <= SAME_HEIGHT
+    })
 }
 
 /// The piece of the line `l` of plan length `run` that lies on `o`, as the

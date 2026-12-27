@@ -1181,7 +1181,8 @@
     if (!project?.manual_lines?.length) return;
     const before = JSON.parse(prev) as Project;
     const now = plain(project);
-    if (before.flat_roof === now.flat_roof && JSON.stringify(before.parts) === JSON.stringify(now.parts)) return;
+    const same = (k: "parts" | "dormers") => JSON.stringify(before[k] ?? []) === JSON.stringify(now[k] ?? []);
+    if (before.flat_roof === now.flat_roof && same("parts") && same("dormers")) return;
     try {
       for (const l of await api.linesOffRoof(before, now)) notify({ kind: "warning", code: "line_off_roof", title: t("res.warn.title"), message: t("editor.lineOffRoof", { n: l.line + 1, v: num(l.value) }) });
     } catch {

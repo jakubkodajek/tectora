@@ -326,6 +326,15 @@ or as `[x, y]` over MCP, lies
    length and however the house is turned: the end moves onto the edge,
 4. and at height 0 only farther from every roof.
 
+A line whose two ends both lie along one calculated line, a roof's or a
+tower's, lies on that line, whatever roof is above or under it: the abutment of a low wing
+under the overhang of the house, the eave of a tower over the roof. So a level
+line counts its plan length and a sloped one its true length. Along means both
+ends within 5 cm of it in plan, or within 25 cm for clicks, and at most 25 cm
+past its end; of several lines the nearest in plan counts, and of two in one
+place the higher, as the plan is seen from above. One end alone on such a line,
+or a line across it, follows the four steps.
+
 So a line along 3.5 m of a ridge counts 3.5 m, and one from the eave to the
 ridge the length of the rafter: on a gable roof of 40 degrees over 8 m,
 `4/cos 40` = 5.222 m. A job too complex to calculate has no roof to lie on:

@@ -184,3 +184,21 @@ test("deleting the only building says which hand-drawn faces stay", async ({ app
   expect((await app.dialogs()).map((d) => d.message).join("\n")).toContain(cs("editor.stays", { what: cs("editor.staysFaces", { n: 1 }) }));
   expect((await loadProject(id)).manual_faces).toHaveLength(1);
 });
+
+test("a line drawn on a dormer is named when the dormer is deleted", async ({ app, page }) => {
+  const id = await createExample("gable", "Čára na vikýři");
+  const p = await loadProject(id);
+  p.dormers = [];
+  await bridge("save_project", { id, project: p });
+  p.dormers = [buildDormer({ ...defaultParams("gable", { x: 4, y: 1 }, 0, 5.3) })];
+  // Along the dormer's ridge, 1 m above its eave.
+  p.manual_lines = [{ a: [5, 1.1, 6.3], b: [5, 1.6, 6.3], code: "F" }];
+  await bridge("save_project", { id, project: p });
+  await openEditor(app, "Čára na vikýři");
+  await clickPlan(page, 4.4, 1.4);
+  await app.answerConfirm(true);
+  await bar(page, "dormer.title").getByRole("button", { name: cs("dormer.delete"), exact: true }).click();
+  await expect.poll(async () => (await loadProject(id)).dormers.length).toBe(0);
+  await expect(app.toasts().filter({ hasText: "Střešní čára 1: jeden konec leží" }).first()).toBeVisible();
+  expect((await loadProject(id)).manual_lines).toHaveLength(1);
+});

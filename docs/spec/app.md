@@ -333,7 +333,9 @@ takes it whole), `tower_roof_blocked` (a
 tower's roof through another tower's shaft or a higher building beside it),
 `doubled_line` with `line` (a hand-drawn line on a calculated line of its code,
 a tower's too, or on another hand-drawn line; up to 5 cm beside it, a step of
-the plan's grid). Notices: `unusual_face_size` (over 10 000 m²,
+the plan's grid. A line at the heights `GEO-012` gives a line drawn in plan, or at height 0, is
+compared in plan with the calculated ones; one at heights of its own is another line when it lies over 10 cm
+above or under). Notices: `unusual_face_size` (over 10 000 m²,
 or over 1000 m from every building), `unusual_face_pitch` (over 75 degrees),
 `line_not_level` (an eave or ridge whose ends differ by over 50 cm and 0.1 of
 its plan length, and that lies on no eave or ridge of the roof; with `code` `on_ground` a line of
@@ -361,7 +363,7 @@ without a building, it stands free, `MODEL-019`). A wall made shorter leaves its
 anew (MCP `set_outline`) deletes those that stood on the old one and stand on no
 building, and names them (`removed_with_outline`). A hand-drawn line that lay on
 the roof and does not after an edit of the walls (a pitch, an eave, the outline, a roof made flat)
-is told by that edit, `line_off_roof` (`GEO-012`): in the editor and in the
+or of a dormer (deleted, or its roof moved) is told by that edit, `line_off_roof` (`GEO-012`): in the editor and in the
 answer of the MCP write (`lines_off_roof`). It is no warning of the job: a line
 may be drawn off the roof on purpose, and the job does not say which it was. When the last building of a
 job is deleted and hand-drawn lines, faces or towers stay, the question of the
@@ -373,10 +375,13 @@ pitch outside 0 to 89.9 degrees (`face_pitch`) are problems of the job
 (`Project::problems`): no write adds one, a stored one opens, stays editable, is
 left out of the figures and makes the job partial.
 
-An outline given anew keeps the definitions of each wall whose two corners were
-the corners of one, whichever corner it starts at and whichever way round it
-goes; a wall with one corner moved is the old one at its other corner. Without
-such a wall they go by number (`edit::outline`).
+An outline given anew keeps the roof of each wall, whichever corner it starts at
+and whichever way round it goes (`edit::outline`). A new wall is the old one between the same two
+corners, else the one it lies along (the longest shared piece first), else the
+one with one of its corners, else the nearest one that runs the same way, which
+is the wall of the same side moved. An old wall is one new wall: of a wall cut in two the
+longer piece keeps the roof and the other one is new. Where no wall is an old
+one (a house turned) they go by number.
 
 A dormer is deleted with the chimneys, windows and openings that belong to it
 (`INP-005`: wholly on its own roof), in the editor, whose question names them,

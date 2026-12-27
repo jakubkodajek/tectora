@@ -167,7 +167,8 @@ The tools cover every operation of the Tectora editor:
   `delete_items` (a part goes with the towers standing on it and the
   dormers, chimneys, roof windows and roof openings on its roof; hand-drawn
   lines and faces stay, and when the last building goes the answer's
-  `stays_without_building` counts what is left; `removed_with_parts` lists what went
+  `stays_without_building` counts what is left (lines of code M or X count
+  nothing in the figures); `removed_with_parts` lists what went
   with it, by the indices before the delete; where the roof could not be
   calculated the objects are judged by the plan as for a move and
   `removed_with_parts_note` says so; every item is checked before anything
@@ -222,7 +223,9 @@ The tools cover every operation of the Tectora editor:
   editor cannot draw, is refused; one the job already holds stays);
   anything else is refused. A line's end given as `[x, y]` lies on the roof
   under it, as a click in the editor does (a roof point within 0.25 m, else
-  the height `roof_at` gives), and at height 0 only beside every roof; the
+  the height `roof_at` gives), and at height 0 only beside every roof; with
+  both ends so along one calculated line (within 5 cm; a tower's too, or one
+  under a higher roof) it lies on that line; the
   line counts its true length on the slope. A line counting over 200 m (typed, else
   drawn) gets the `unusual_line_length` input notice (`line`): usually a
   lost decimal comma. Give a face's corners in order
@@ -860,7 +863,8 @@ after a building was deleted or moved, `tower_without_building` (`towers`)
 after a wall moved away from a tower. Move or delete them, or tell the user.
 Deleting a dormer deletes the windows, chimneys and openings that lie wholly on
 its own roof; `delete_items` names them in `removed_with_dormers`.
-A hand-drawn line keeps its ends when the pitch, an eave or the outline changes:
+A hand-drawn line keeps its ends when the pitch, an eave or the outline changes
+or the dormer it lies on is deleted or moved:
 the answer of a write that took the roof away from one lists it in
 `lines_off_roof` (`line`, `value` m off). Its length counts as drawn; set it
 again with `set_manual`. Only that answer says so, `calc` does not.
