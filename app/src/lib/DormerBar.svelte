@@ -1,12 +1,13 @@
 <script lang="ts">
   // DACAD's dormer definition (Gaube definieren): type, width, position,
   // eave height and pitches of the selected dormer, docked like the wall bar.
+  import { tick } from "svelte";
   import Icon from "./Icon.svelte";
   import { freshBar } from "./dblclick";
   import { numberLocale, t } from "./i18n.svelte";
   import type { CalcResult, Dormer, Project } from "./types";
   import { materialIds, materialName } from "./materials";
-  import { DORMER_KINDS, buildDormer, defaultParams, fitHalfHip, halfHipMax, parseDormer, roofHeightAt, type DormerKind, type DormerParams } from "./dormers";
+  import { DORMER_KINDS, buildDormer, defaultParams, fitHalfHip, halfHipMax, hostHeightAt, parseDormer, type DormerKind, type DormerParams } from "./dormers";
   import { MAX_ROUND_SEGMENTS } from "./roundroof";
   import { formatNumber, numeric } from "./numeric.svelte";
   import { hscroll } from "./hscroll";
@@ -52,7 +53,7 @@
   /** What the stored dormer is now: an accepted edit clears the marks of refused fields (UI-08). */
   const stamp = $derived(JSON.stringify(dormer ?? null));
   const params = $derived(dormer ? parseDormer(dormer) : null);
-  /** Host roof height at the middle of the front of a dormer, for "on the roof" eaves. */
+  /** Host roof height at the middle of the front of a dormer, its own roof left out: the hint of the eave field, and whether a gable's eave lies on the roof. */
   function hostOf(p: DormerParams | null): number | null {
     if (!p) return null;
     const m = {
@@ -61,7 +62,7 @@
     };
     // Just inside the front, where the host face is.
     const n = { x: -Math.sin(p.angle) * 0.01, y: Math.cos(p.angle) * 0.01 };
-    return roofHeightAt(result, { x: m.x + n.x, y: m.y + n.y });
+    return hostHeightAt(result, { x: m.x + n.x, y: m.y + n.y });
   }
   const host = $derived(hostOf(params));
   const kind = $derived<DormerKind | null>(
@@ -89,7 +90,9 @@
         // Made a kind with a front pitch, it gets the one the core says its roof carries, as in MCP update_dormer.
         const made = patch.kind && fronted(patch.kind) && !fronted(cur.kind) ? defaultParams(patch.kind, cur.start, cur.angle, cur.eave_height) : null;
         const front = made ? { front_pitch_deg: await api.dormerFrontPitch($state.snapshot(job) as Project, { ...cur, ...patch, front_pitch_deg: made.front_pitch_deg }, null) } : {};
-        const d = patched(cur, { ...front, ...patch });
+        // One made pointed gets its eave from the core, as in MCP update_dormer (R2-UI-08).
+        const eave = patch.kind ? await api.dormerKindEave($state.snapshot(job) as Project, { ...cur, ...front, ...patch }) : null;
+        const d = patched(cur, { ...front, ...patch, ...(eave === null ? {} : { eave_height: eave }) });
         if (!d) return null;
         // The core says whether the dormer can stand there (an eave below the
         // roof, a pitch under 2°), as for MCP add_dormer (MATH-001, MATH-003).
@@ -114,6 +117,12 @@
       return why;
     });
   };
+  /** Changes the type; a refused one leaves the dormer as it is, and the list shows that again (PROD-006). */
+  async function setKind(list: HTMLSelectElement) {
+    await set({ kind: list.value as DormerKind });
+    await tick();
+    if (kind) list.value = kind;
+  }
   /** A front pitch carries over only between kinds that have one. */
   const fronted = (k: DormerKind) => k === "shed" || k === "trapezoid";
   /** Dormer `cur` with `patch`: the kind's own defaults follow a kind change. */
@@ -121,8 +130,6 @@
     const next = { ...cur, ...patch };
     if (next.kind === "general") return null;
     if (patch.kind === "half_hip") next.half_hip_height = fitHalfHip(next).half_hip_height;
-    const h = hostOf(cur);
-    if (next.kind === "pointed" && h !== null && patch.kind) next.eave_height = +h.toFixed(3);
     return buildDormer(next);
   }
 
@@ -161,7 +168,7 @@
       {:else}
         <label>
           <span>{t("dormer.kind")}</span>
-          <select value={kind} onchange={(e) => set({ kind: (e.target as HTMLSelectElement).value as DormerKind })}>
+          <select value={kind} onchange={(e) => setKind(e.currentTarget)}>
             {#each DORMER_KINDS as k}
               <option value={k}>{t(`dormer.${k}`)}</option>
             {/each}
