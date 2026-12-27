@@ -974,10 +974,14 @@
   /**
    * The timer's save: not while a drag runs, which would write the half
    * dragged job (without the roof follow of the drop) for the AI and the
-   * change detection to read; the drop saves anyway (TEST-505).
+   * change detection to read; the drop saves anyway (TEST-505). Nor while
+   * the core judges where a dormer was dropped: a refused place would fail
+   * the save beside the drop's own refusal. It looks again soon, so the job
+   * is saved as soon as the drop is judged.
    */
   function autosave() {
     if (inputClosed()) saveTimer = setTimeout(autosave, 500);
+    else if (landings.length) saveTimer = setTimeout(autosave, 50);
     else void save();
   }
 
@@ -4262,6 +4266,8 @@
       if (off || bad) await takeBackDormer(mine, good);
       if (off) notifyOffRoof(off);
       else if (bad) notifyBadValue(bad);
+    }).finally(() => {
+      // Whatever became of it: the autosave waits for the list to empty.
       landings = landings.filter((l) => l !== mine);
     });
   }
