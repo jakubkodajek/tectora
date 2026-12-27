@@ -501,16 +501,18 @@ pub enum GeometryRequest {
     /// Which walls of a footprint being drawn cross or run back over an
     /// earlier one (`model::draft_faults`): `{walls: [{wall, code}]}`.
     CheckDraft { points: Vec<crate::geom::Point2> },
-    /// Where the ends of a hand-drawn line clicked at `points` lie
+    /// Where the ends of a hand-drawn line or the corners of a hand-drawn
+    /// face clicked at `points` lie
     /// (`edit::probe::line_end_at`, as MCP `set_manual` takes an end given
     /// as `[x, y]`): `{ends: [[x, y, z]]}`. A job too complex to calculate
     /// has no roof to lie on: height 0. `clicked`: where the pointer was for
-    /// each point the plan's grid moved (`edit::probe::clicked_line_end`).
+    /// each point the plan's grid moved (`edit::probe::clicked_line_end`),
+    /// null for a point placed without the grid.
     LineEnds {
         project: Box<Project>,
         points: Vec<crate::geom::Point2>,
         #[serde(default)]
-        clicked: Vec<crate::geom::Point2>,
+        clicked: Vec<Option<crate::geom::Point2>>,
     },
     /// The corners of a regular polygon (`edit::transform::regular_polygon`).
     RegularPolygon {
@@ -723,7 +725,8 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
             clicked,
         } => {
             let paired = clicked.is_empty() || clicked.len() == points.len();
-            if !points_ok(points) || !points_ok(clicked) || !paired {
+            let pressed: Vec<_> = clicked.iter().flatten().copied().collect();
+            if !points_ok(points) || !points_ok(&pressed) || !paired {
                 return Err(bad());
             }
             check_input(project)?;
@@ -735,8 +738,8 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
             let ends: Vec<[f64; 3]> = points
                 .iter()
                 .enumerate()
-                .map(|(i, &p)| match clicked.get(i) {
-                    Some(&c) => crate::edit::probe::clicked_line_end(&geos, c, p),
+                .map(|(i, &p)| match clicked.get(i).copied().flatten() {
+                    Some(c) => crate::edit::probe::clicked_line_end(&geos, c, p),
                     None => crate::edit::probe::line_end_at(&geos, p),
                 })
                 .collect();

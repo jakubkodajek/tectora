@@ -7,9 +7,9 @@ use serde_json::{Value, json};
 use tectora_core::calc::generate_project;
 use tectora_core::commands::{calc, item_geometry};
 use tectora_core::edit::plain_edge;
-use tectora_core::edit::probe::line_end_at;
+use tectora_core::edit::probe::{face_on_roof, line_end_at};
 use tectora_core::geom::Point2;
-use tectora_core::model::{ManualLine, Project, RoofPart};
+use tectora_core::model::{ManualFace, ManualLine, Project, RoofPart};
 
 fn tan40() -> f64 {
     40f64.to_radians().tan()
@@ -439,4 +439,107 @@ fn three_measures_of_a_turned_house_agree_or_are_refused() {
             assert_eq!(v["refused"].is_null(), fits, "{off} {with_overhang}: {v}");
         }
     }
+}
+
+fn face(points: Vec<Point2>) -> ManualFace {
+    ManualFace {
+        points,
+        pitch_deg: 40.0,
+        label: String::new(),
+    }
+}
+
+/// The corners of a face on the front slope of the turned house, from the
+/// eave to the ridge, each `off` m beside its line, and its true area.
+fn slope_face(h: &Turned, off: f64) -> (Vec<Point2>, f64) {
+    let (eave, ridge) = (-OH, W / 2.0);
+    let own = [
+        (2.1, eave - off),
+        (7.4, eave - off),
+        (7.4, ridge + off),
+        (2.1, ridge - off),
+    ];
+    let area = 5.3 * (ridge - eave) / 40f64.to_radians().cos();
+    (own.map(|(x, y)| h.at(x, y)).to_vec(), area)
+}
+
+#[test]
+fn a_face_drawn_along_an_eave_and_a_ridge_reaches_both_however_the_house_is_turned() {
+    for h in Turned::all() {
+        let name = format!("{} deg, mirrored {}", h.deg, h.mirrored);
+        for off in [0.0, 0.001, 0.02, 0.2] {
+            let (corners, area) = slope_face(&h, off);
+            // Clicked in the plan, whose grid draws the corners elsewhere.
+            let drawn: Vec<Point2> = corners.iter().copied().map(on_grid).collect();
+            let ends = h.clicked(&corners, &drawn);
+            for (e, z) in ends
+                .iter()
+                .zip([3.0, 3.0, Turned::z(W / 2.0), Turned::z(W / 2.0)])
+            {
+                assert!((e[2] - z).abs() < 1e-6, "{name}, {off}: {e:?}");
+            }
+            let clicked = face(ends.iter().map(|e| Point2::new(e[0], e[1])).collect());
+            assert!(
+                (clicked.area() - area).abs() < 1e-6,
+                "{name}, {off}: {}",
+                clicked.area()
+            );
+            // Given by its corners, as over MCP: the same face.
+            let given = face_on_roof(&generate_project(&h.project), face(corners), &[]);
+            for (a, b) in given.points.iter().zip(&clicked.points) {
+                assert!(a.distance(*b) < 1e-9, "{name}, {off}: {a:?} {b:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_face_moves_only_where_a_roof_line_is_near_and_it_stays_a_face() {
+    let h = Turned::new(37.0, true);
+    let geos = generate_project(&h.project);
+    // Farther than 25 cm from every line, over the roof and beside it.
+    let far = face(
+        [(2.0, 0.5), (5.0, 0.5), (5.0, 2.0), (3.0, -2.0)]
+            .map(|(x, y)| h.at(x, y))
+            .to_vec(),
+    );
+    assert_eq!(face_on_roof(&geos, far.clone(), &[]), far);
+    // A strip of 20 cm along the ridge would fold onto it: as given.
+    let r = W / 2.0;
+    let strip = face(
+        [(2.0, r), (5.0, r), (5.0, r - 0.2), (2.0, r - 0.2)]
+            .map(|(x, y)| h.at(x, y))
+            .to_vec(),
+    );
+    assert_eq!(face_on_roof(&geos, strip.clone(), &[]), strip);
+    // A corner the job holds stays where it is; a new one beside it moves.
+    let (corners, _) = slope_face(&h, 0.2);
+    let mut stored = face(corners.clone());
+    stored.pitch_deg = 30.0;
+    assert_eq!(
+        face_on_roof(&geos, face(corners.clone()), &[stored]).points,
+        corners
+    );
+    // No roof to lie on.
+    assert_eq!(
+        face_on_roof(&[], face(corners.clone()), &[]).points,
+        corners
+    );
+}
+
+/// With Alt the plan has no grid and pulls nothing onto a line of the roof the
+/// point lies beside.
+#[test]
+fn a_click_without_the_grid_stays_beside_a_ridge() {
+    let h = Turned::new(37.0, false);
+    let (beside, on) = (h.at(4.0, W / 2.0 - 0.1), h.at(6.0, W / 2.0 + 0.1));
+    let request = json!({ "op": "line_ends", "project": h.project, "points": [beside, on], "clicked": [null, on] });
+    let v = item_geometry(&serde_json::from_value(request).unwrap()).unwrap();
+    let ends: Vec<[f64; 3]> = serde_json::from_value(v["ends"].clone()).unwrap();
+    same(
+        h.own(ends[0]),
+        [4.0, W / 2.0 - 0.1, Turned::z(W / 2.0 - 0.1)],
+        "alt",
+    );
+    same(h.own(ends[1]), [6.0, W / 2.0, Turned::z(W / 2.0)], "grid");
 }

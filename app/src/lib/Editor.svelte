@@ -42,7 +42,7 @@
   import { carriesAny, carryAlong, takeCarried } from "./carry";
   import { MCP_KIND, followRoof, itemCentre, itemExists, itemOf, moveItem, rotateItem, deleteItem, placementOf, transformItem, type ItemRef, type PlanTarget } from "./items";
   import { spotOffRings } from "./planlabels";
-  import { snapToRoof, type ManualSel } from "./manual";
+  import { type ManualSel } from "./manual";
   import { keptSelection } from "./selection";
   import { fitlabels } from "./fitlabels";
   import { badValueReason, badValueShort, badValueTitle, type BadValueInfo } from "./badvalues";
@@ -2958,13 +2958,13 @@
     commit();
   }
 
-  function place(x: number, y: number, pointer: Point2) {
+  function place(x: number, y: number, pointer: Point2 | null) {
     if (placing === "dormer") placeDormer(x, y);
     else if (placing === "chimney") placeChimney(x, y);
     else if (placing === "window") placeWindow(x, y);
     else if (placing === "hole") placeHole(x, y);
     else if (placing === "line") placeLinePoint(x, y, pointer);
-    else if (placing === "face") placeFacePoint(x, y);
+    else if (placing === "face") placeFacePoint(x, y, pointer);
     else if (placing === "tower") placeTower(x, y);
   }
 
@@ -3254,12 +3254,12 @@
     }
   }
 
-  // Snap radius to the calculated roof's points, m [no source: picked to
-  // match a few pixels at the usual plan zoom].
+  // How near the first corner a click closes a face, m: the core's snap
+  // radius to the roof (`edit::probe::ROOF_SNAP`).
   const ROOF_SNAP = 0.25;
 
-  /** A click of the roof line tool: the point on the grid and where the pointer was. */
-  type LineClick = { at: Point2; pointer: Point2 };
+  /** A click of the roof line and face tools: the point on the grid and where the pointer was (null without the grid). */
+  type LineClick = { at: Point2; pointer: Point2 | null };
   /** The first click of the line being drawn (`manualDraft` shows it). */
   let lineFrom: LineClick | null = null;
   /** The ends of a line for its clicks: on the roof corner, edge or face there, which win over the grid (GEO-012). */
@@ -3270,18 +3270,25 @@
       clicks.map((c) => c.pointer),
     );
 
+  /** Adds a corner to the draft where it was clicked; the core then says where it lies, unless it was taken back meanwhile. */
+  async function addDraftPoint(click: LineClick) {
+    manualDraft = [...manualDraft, [click.at.x, click.at.y, 0]];
+    const shown = manualDraft[manualDraft.length - 1];
+    try {
+      const [end] = await lineEnds([click]);
+      manualDraft = manualDraft.map((q) => (q === shown ? end : q));
+    } catch (e) {
+      notifyError(e, "calc");
+    }
+  }
+
   /** First click: the line's start; second: its end (DACAD: Dachlinieneingabe). */
-  function placeLinePoint(x: number, y: number, pointer: Point2) {
+  function placeLinePoint(x: number, y: number, pointer: Point2 | null) {
     if (!project) return;
     const click = { at: { x, y }, pointer };
     if (!manualDraft.length || !lineFrom) {
       lineFrom = click;
-      manualDraft = [[x, y, 0]];
-      // Shown where the core lays it, once it says.
-      const shown = manualDraft;
-      lineEnds([click])
-        .then(([end]) => manualDraft === shown && (manualDraft = [end]))
-        .catch((e) => notifyError(e, "calc"));
+      void addDraftPoint(click);
       return;
     }
     const from = lineFrom;
@@ -3319,16 +3326,19 @@
   }
 
   /** Clicks add corners; clicking the first one again closes the face (DACAD: Neue Dachfläche). */
-  function placeFacePoint(x: number, y: number) {
+  function placeFacePoint(x: number, y: number, pointer: Point2 | null) {
     if (!project) return;
-    const p = snapToRoof(result, { x, y }, ROOF_SNAP);
     const first = manualDraft[0];
-    if (first && manualDraft.length >= 3 && Math.hypot(p[0] - first[0], p[1] - first[1]) < ROOF_SNAP) {
+    const onFirst = (p: Point2 | null) => p !== null && Math.hypot(p.x - first[0], p.y - first[1]) < ROOF_SNAP;
+    if (first && manualDraft.length >= 3 && (onFirst({ x, y }) || onFirst(pointer))) {
       closeFace();
       return;
     }
-    manualDraft = [...manualDraft, p];
+    const laid = addDraftPoint({ at: { x, y }, pointer });
+    cornersLaid = Promise.all([cornersLaid, laid]).then(() => {});
   }
+  /** Settles once every corner of the face drawn lies where the core put it. */
+  let cornersLaid: Promise<void> = Promise.resolve();
 
   /**
    * Closes the face being drawn (a click on its first corner, Enter or the
@@ -3339,6 +3349,9 @@
   const closeFace = () => pendingEdits.track(closeFaceNow());
   async function closeFaceNow() {
     if (!project || placing !== "face" || manualDraft.length < 3) return;
+    const corners = manualDraft.length;
+    await cornersLaid;
+    if (!project || placing !== "face" || manualDraft.length !== corners) return;
     const drawn = JSON.stringify($state.snapshot(manualDraft));
     // DACAD asks for the pitch with 30° filled in.
     const face: ManualFace = { points: manualDraft.map((q) => ({ x: q[0], y: q[1] })), pitch_deg: 30 };
@@ -4313,7 +4326,7 @@
     if (!project?.parts.length) return [];
     const go = (kind: "dormer" | "chimney" | "window" | "hole" | "tower") => () => {
       placing = kind;
-      place(at.x, at.y, at);
+      place(at.x, at.y, null);
     };
     return [
       { label: t("menu.placeChimney"), icon: "chimney", action: go("chimney") },

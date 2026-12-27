@@ -844,6 +844,47 @@ fn a_line_end_a_hair_outside_the_eave_lies_on_it() {
     assert_eq!(ends(json!([3, -0.6])), ([3.0, -0.6, 0.0], true));
 }
 
+/// GEO-012: a face's corners beside an eave and a ridge lie on them, as clicks
+/// in the editor do; given again, or stored before the rule, they stay.
+#[test]
+fn a_face_given_beside_an_eave_and_a_ridge_reaches_them() {
+    let (mut s, id) = setup();
+    call(
+        &mut s,
+        "update_edges",
+        json!({ "id": id, "summary": "Overhang 30 cm.", "changes": [{ "all": true, "overhang": 0.3 }] }),
+    );
+    let set = |s: &mut Server, points: Value| -> (Vec<[f64; 2]>, Value) {
+        let out = call(
+            s,
+            "set_manual",
+            json!({ "id": id, "summary": "A face.", "faces": [{ "points": points, "pitch_deg": 40 }] }),
+        );
+        let points = &s.store.load(&id).unwrap().manual_faces[0].points;
+        (points.iter().map(|p| [p.x, p.y]).collect(), out)
+    };
+    let near = |got: &[[f64; 2]], want: &[[f64; 2]]| {
+        got.len() == want.len()
+            && (got.iter().flatten().zip(want.iter().flatten())).all(|(a, b)| (a - b).abs() < 1e-6)
+    };
+    let lies = [[3.0, -0.3], [6.0, -0.3], [6.0, 4.0], [3.0, 4.0]];
+    let (got, out) = set(&mut s, json!([[3, -0.5], [6, -0.301], [6, 3.9], [3, 4.2]]));
+    assert!(near(&got, &lies), "{got:?}");
+    assert_eq!(out["faces_on_roof"], json!([0]), "{out}");
+    let (again, out) = set(&mut s, json!(got));
+    assert_eq!(again, got);
+    assert!(out.get("faces_on_roof").is_none(), "{out}");
+    // Farther than 25 cm from every line of the roof: as given.
+    let away = [[3.0, -0.6], [6.0, 1.0], [6.0, 3.0], [3.0, 3.0]];
+    assert_eq!(set(&mut s, json!(away)).0, away);
+    // A face an older version stored beside the eave, sent back as it is.
+    let old = [[3.0, -0.5], [6.0, -0.5], [6.0, 2.0], [3.0, 2.0]];
+    let mut p = s.store.load(&id).unwrap();
+    p.manual_faces[0].points = old.map(|[x, y]| Point2::new(x, y)).to_vec();
+    s.store.save(Some(id.clone()), &p).unwrap();
+    assert_eq!(set(&mut s, json!(old)).0, old);
+}
+
 /// UI-04: three measures of one triangle that disagree are refused by name,
 /// and nothing is saved.
 #[test]

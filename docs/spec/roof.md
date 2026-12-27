@@ -337,6 +337,13 @@ corner, else on the line of the roof (ridge, hip, valley, eave, verge) within
 but it pulls no click off the roof and none onto it. With Alt there is no grid
 and the four steps above apply.
 
+A corner of a hand-drawn face lies by the same rule on the roof corner or roof
+line within 25 cm of it, so a face drawn along an eave and a ridge reaches
+both; a face keeps only the plan of its corners. Over MCP too, where the answer
+lists the faces it changed (`faces_on_roof`), with two exceptions: a corner the
+job already holds stays, and a face that would no longer be one (a strip
+narrower than the radius) is kept as given.
+
 A counted line with one end on the roof and the other at height 0, drawn so or
 stored before this rule, is told: `line_not_level` with `code` `on_ground`
 (`INP-007`). One with a typed length counts that and is not told.
@@ -352,6 +359,7 @@ the rule stay as they are.
 - Oracle: `crates/tectora-core/tests/manual_line_ends.rs`
 - Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::a_line_end_given_in_plan_lies_on_the_roof`
 - Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::a_line_end_a_hair_outside_the_eave_lies_on_it`
+- Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::a_face_given_beside_an_eave_and_a_ridge_reaches_them`
 - Oracle: `app/e2e/editor-honest.e2e.ts`
 
 ## DEP: Tectora's departures from DACAD

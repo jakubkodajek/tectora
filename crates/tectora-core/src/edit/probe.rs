@@ -3,7 +3,7 @@
 //! `manual.ts`, `roofcalc.ts`).
 
 use crate::geom::Point2;
-use crate::model::Chimney;
+use crate::model::{Chimney, ManualFace};
 use crate::result::{LineKind, RoofGeometry};
 
 use super::round_to;
@@ -265,7 +265,7 @@ pub fn line_end_at(geos: &[RoofGeometry], p: Point2) -> [f64; 3] {
         .unwrap_or([p.x, p.y, 0.0])
 }
 
-/// [`line_end_at`] for a click at `clicked` that the plan's grid draws at
+/// [`line_end_at`] for a click (a line's end, a face's corner) at `clicked` that the plan's grid draws at
 /// `drawn`: a roof corner or a line of the roof within [`ROOF_SNAP`] of the
 /// click wins over the grid, and the grid pulls no end off the roof it was
 /// clicked on, nor onto one.
@@ -279,6 +279,30 @@ pub fn clicked_line_end(geos: &[RoofGeometry], clicked: Point2, drawn: Point2) -
         (Some(z), None) => [clicked.x, clicked.y, z],
         (None, Some(_)) => [clicked.x, clicked.y, 0.0],
         (None, None) => [drawn.x, drawn.y, 0.0],
+    }
+}
+
+/// A hand-drawn face given by its corners as it lies on the roof (`GEO-012`):
+/// each corner within [`ROOF_SNAP`] of a roof corner or a line of the roof
+/// moves onto it, as a click there does ([`clicked_line_end`]). A corner of
+/// one of the `stored` faces stays as it is stored, and a face that would no
+/// longer be one (a strip narrower than the radius, folded onto its line) is
+/// kept as given.
+pub fn face_on_roof(geos: &[RoofGeometry], face: ManualFace, stored: &[ManualFace]) -> ManualFace {
+    let kept = |p: &Point2| stored.iter().any(|f| f.points.contains(p));
+    let laid = |&p: &Point2| {
+        if kept(&p) {
+            return p;
+        }
+        let [x, y, _] = clicked_line_end(geos, p, p);
+        Point2::new(x, y)
+    };
+    let mut on = face.clone();
+    on.points = face.points.iter().map(laid).collect();
+    if super::check_manual_face(&on).is_ok() {
+        on
+    } else {
+        face
     }
 }
 

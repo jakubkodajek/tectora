@@ -427,6 +427,33 @@ test.describe("off the grid", () => {
     expect(rafter.a[2]).toBeCloseTo(3, 4);
   });
 
+  test("a face drawn along an eave and a ridge of a turned house reaches both (GEO-012)", async ({ app, page }) => {
+    const id = await house("Otočená plocha", true);
+    await openEditor(app, "Otočená plocha");
+    await expect(page.locator(".results .hero strong")).not.toHaveText("—");
+    await manualTool(page, "face");
+    const corners = [at(2.1, -OH), at(7.4, -OH), at(7.4, W / 2), at(2.1, W / 2)];
+    for (const c of corners) await clickPlan(page, ...c);
+    await page.keyboard.press("Enter");
+    const [face] = (await waitForProject(id, (p) => p.manual_faces?.length === 1)).manual_faces;
+    // The house's own y of each corner: on the eave twice, on the ridge twice.
+    const y = face.points.map((q: any) => (q.y + 4.56) * Math.cos(rad(37)) - (q.x - 1.23) * Math.sin(rad(37)));
+    [-OH, -OH, W / 2, W / 2].forEach((want, i) => expect(y[i], `corner ${i + 1}`).toBeCloseTo(want, 6));
+    // With Alt a corner stays 10 cm beside the ridge.
+    await manualTool(page, "face");
+    for (const c of [at(3, 1), at(6, 1), at(6, W / 2 - 0.1)]) {
+      const q = await planXY(page, ...c);
+      await page.keyboard.down("Alt");
+      await page.mouse.click(q.x, q.y);
+      await page.keyboard.up("Alt");
+    }
+    // A click on the first corner closes it.
+    await clickPlan(page, ...at(3, 1));
+    const beside = (await waitForProject(id, (p) => p.manual_faces?.length === 2)).manual_faces[1].points[2];
+    expect((beside.y + 4.56) * Math.cos(rad(37)) - (beside.x - 1.23) * Math.sin(rad(37))).toBeCloseTo(W / 2 - 0.1, 1);
+    expect(Math.abs((beside.y + 4.56) * Math.cos(rad(37)) - (beside.x - 1.23) * Math.sin(rad(37)) - W / 2)).toBeGreaterThan(0.05);
+  });
+
   test("the plan stands still while a turned house's corner is dragged over a wall (UI-03)", async ({ app, page }) => {
     await house("Otočené tažení", true);
     await openEditor(app, "Otočené tažení");

@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use tectora_core::edit::dormers;
 use tectora_core::edit::dormers::{DormerKind, DormerParams, SectionTarget};
 use tectora_core::edit::openings::{OpeningBox, opening_box, reshape_opening};
-use tectora_core::edit::probe::{check_rect, host_height_at, line_end_at};
+use tectora_core::edit::probe::{check_rect, face_on_roof, host_height_at, line_end_at};
 use tectora_core::edit::round::MAX_ROUND_SEGMENTS;
 use tectora_core::edit::transform::{
     ItemKind, ItemRef, MAX_COPIES, PlanMap, follow_roof, item_centre, transform_items_on,
@@ -457,7 +457,7 @@ pub(crate) fn set_manual_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "set_manual",
-        "description": "Replace the lines and/or faces drawn by hand on the calculated roof (omit a list to keep it). A line end given as [x, y] snaps to the nearest roof point within 0.25 m, else lies on the calculated roof under it (the height `roof_at` gives), else on the roof edge (eave, verge) within 0.25 m, and at height 0 only farther from every roof; [x, y, z] is taken as it is. A line of a counted code adds to that code's totals; M (dimension) and X do not. A face is a plan polygon with its pitch (default 30°) and adds its sloped area; give its corners in order around the face: an outline that crosses itself (a bow tie), touches itself at a corner or folds back along an edge is refused. A line whose ends lie on one point is refused (the editor cannot draw one), unless the job already holds it as it is. A line counting over 200 m (typed `length`, else drawn) gets the input notice `unusual_line_length` in calc and get_project. calc also tells a line that lies on another counted one (`doubled_line` with `line`) and lines and faces that cannot be true as given (`line_not_level`, `line_below_ground`, `line_typed_length`, `unusual_face_size`, `unusual_face_pitch`).",
+        "description": "Replace the lines and/or faces drawn by hand on the calculated roof (omit a list to keep it). A line end given as [x, y] snaps to the nearest roof point within 0.25 m, else lies on the calculated roof under it (the height `roof_at` gives), else on the roof edge (eave, verge) within 0.25 m, and at height 0 only farther from every roof; [x, y, z] is taken as it is. A line of a counted code adds to that code's totals; M (dimension) and X do not. A face is a plan polygon with its pitch (default 30°) and adds its sloped area; a corner within 0.25 m of a roof corner or a line of the calculated roof (eave, verge, ridge, hip, valley) is moved onto it, unless the job holds that corner already (`faces_on_roof` lists the faces moved); give its corners in order around the face: an outline that crosses itself (a bow tie), touches itself at a corner or folds back along an edge is refused. A line whose ends lie on one point is refused (the editor cannot draw one), unless the job already holds it as it is. A line counting over 200 m (typed `length`, else drawn) gets the input notice `unusual_line_length` in calc and get_project. calc also tells a line that lies on another counted one (`doubled_line` with `line`) and lines and faces that cannot be true as given (`line_not_level`, `line_below_ground`, `line_typed_length`, `unusual_face_size`, `unusual_face_pitch`).",
         "inputSchema": schema(json!({
             "id": id,
             "lines": { "type": "array", "items": { "type": "object", "properties": {
@@ -1412,29 +1412,38 @@ impl Server {
                 })
                 .collect::<Result<_, String>>()?;
         }
-        // The faces are checked before the lines snap to the roof, so a
-        // refused face answers at once (HUNT-1802).
+        // Faces and lines are checked before they are laid on the roof, so a
+        // refused one answers at once (HUNT-1802).
+        let lines = opt::<Vec<Value>>(args, "lines")?;
+        let parse = |geos: &[tectora_core::roof::RoofGeometry]| {
+            (lines.iter().flatten().enumerate())
+                .map(|(i, v)| manual_line(v, geos).map_err(|m| format!("line {i}: {m}")))
+                .collect::<Result<Vec<_>, _>>()
+        };
+        parse(&[])?;
+        let new_face = |f: &ManualFace| !before.manual_faces.iter().any(|o| o.points == f.points);
+        let laid =
+            lines.as_ref().is_some_and(|l| !l.is_empty()) || p.manual_faces.iter().any(new_face);
+        // The roof as it is without what is drawn by hand; too complex to
+        // calculate here: saved as given, said (HUNT-1802).
         let mut unsnapped = false;
-        if let Some(lines) = opt::<Vec<Value>>(args, "lines")? {
-            let parse = |geos: &[tectora_core::roof::RoofGeometry]| {
-                lines
-                    .iter()
-                    .enumerate()
-                    .map(|(i, v)| manual_line(v, geos).map_err(|m| format!("line {i}: {m}")))
-                    .collect::<Result<Vec<_>, _>>()
-            };
-            // Every line checked without the roof first (HUNT-1802).
-            parse(&[])?;
-            // Snap to the roof as it is without the hand-drawn lines; too
-            // complex to calculate here: saved as given, said (HUNT-1802).
-            let geos = if lines.is_empty() {
+        let geos = if laid {
+            self.roof_of(&p).unwrap_or_else(|| {
+                unsnapped = true;
                 Vec::new()
-            } else {
-                self.roof_of(&p).unwrap_or_else(|| {
-                    unsnapped = true;
-                    Vec::new()
-                })
-            };
+            })
+        } else {
+            Vec::new()
+        };
+        let mut on_roof = Vec::new();
+        for (i, face) in p.manual_faces.iter_mut().enumerate() {
+            let on = face_on_roof(&geos, face.clone(), &before.manual_faces);
+            if on != *face {
+                *face = on;
+                on_roof.push(i);
+            }
+        }
+        if lines.is_some() {
             p.manual_lines = parse(&geos)?;
             // A line without length, which the editor cannot draw, is
             // refused (toolbar check C7); one the job already holds as it
@@ -1448,9 +1457,12 @@ impl Server {
             }
         }
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        if !on_roof.is_empty() {
+            out["faces_on_roof"] = json!(on_roof);
+        }
         if unsnapped {
             out["snap_note"] = json!(
-                "the roof of this job takes too long to calculate here, so the lines were saved as given, without snapping to the roof (an end given as [x, y] lies at height 0); tell the user"
+                "the roof of this job takes too long to calculate here, so the lines and faces were saved as given, without snapping to the roof (an end given as [x, y] lies at height 0); tell the user"
             );
         }
         Ok(out)
