@@ -10,7 +10,7 @@ import { bar, clickPlan, dormerDialog, openEditor, planMap, selectWall, setField
 import { LIBRARY_DIR } from "./env";
 import { bridge, createExample, expect, loadProject, test } from "./fixtures";
 import { cs } from "./i18n";
-import { buildDormer, defaultParams, parseDormer } from "../src/lib/dormers";
+import { buildDormer, defaultParams, parseDormer, wallRise } from "../src/lib/dormers";
 import type { Project } from "../src/lib/types";
 
 async function shot(page: Page, name: string) {
@@ -218,3 +218,99 @@ for (const pitch of [10, 18]) {
     await expect(app.toasts()).toHaveCount(0);
   });
 }
+
+/** The gable house with a dormer the window lies just above: a shorter roof would push one over the other. */
+const reaching = (p: Project) => {
+  p.dormers = [buildDormer(defaultParams("gable", { x: 4, y: 1 }, 0, 5.26))];
+  p.windows = [{ x: 4.6, y: 3.6, width: 0.6, height: 0.8 }];
+};
+const outline = async (id: string) => (await loadProject(id)).parts[0].edges.map((e) => [e.start.x, e.start.y]);
+
+for (const how of ["typed length", "typed start", "dragged corner"] as const) {
+  test(`a ${how} that makes a dormer reach a window goes back with the reason, and the next edit is saved`, async ({ app, page }) => {
+    const id = await job("Obrys pod oknem", reaching);
+    const was = await outline(id);
+    await openEditor(app, "Obrys pod oknem");
+    const area = page.locator(".results .hero strong");
+    await expect(area).not.toHaveText("–");
+    const shown = await area.textContent();
+    await selectWall(page, how === "typed length" ? 3 : 0);
+    const b = bar(page, "def.title");
+    const more = b.getByRole("button", { name: cs("bar.more") }).first();
+    if ((await b.getByLabel(cs("edge.length")).count()) === 0) await more.click();
+    if (how === "dragged corner") {
+      const at = await planMap(page);
+      const [from, to] = [at(0, 0), at(0, 0.9)];
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x, (from.y + to.y) / 2, { steps: 4 });
+      await page.mouse.move(to.x, to.y, { steps: 4 });
+      await page.mouse.up();
+    } else {
+      const field = b.getByLabel(cs(how === "typed length" ? "edge.length" : "edge.startY")).first();
+      const stored = await field.inputValue();
+      await setField(field, how === "typed length" ? "7,3" : "0,6");
+      await expect(field).toHaveValue(stored);
+      await expect(field).toHaveAttribute("aria-invalid", "true");
+    }
+    await expect(app.toasts().filter({ hasText: cs("opening.overlap.title") }).first()).toBeVisible();
+    await shot(page, `outline-refused-${how.replace(" ", "-")}`);
+    await expect(area).toHaveText(shown!);
+    expect(await outline(id)).toEqual(was);
+    // A sound edit made next is stored, without the refused one.
+    await selectWall(page, 2);
+    await setField(bar(page, "def.title").getByLabel(cs("edge.pitch")).first(), "41");
+    await expect.poll(async () => (await loadProject(id)).parts[0].edges[2].pitch_deg).toBe(41);
+    expect(await outline(id)).toEqual(was);
+  });
+}
+
+test("a new kind or pitch keeps the dormer's front wall, the same in the bar and in the window", async ({ app, page }) => {
+  // The roof of 10 degrees: the eave of a gable dormer with overhangs goes from 4.35 to 4.615 as a shed one.
+  const id = await job("Stejné čelo", (p) => {
+    for (const e of p.parts[0].edges) if (e.pitch_deg < 90) e.pitch_deg = 10;
+    const d = (x: number, kind: "gable" | "shed") => buildDormer({ ...defaultParams(kind, { x, y: 1.5 }, 0, 4.35), front_pitch_deg: 5, overhang: 0.4, side_overhang: 0.3, width: 2 });
+    p.dormers = [d(1, "gable"), d(5, "gable")];
+  });
+  const eave = async (i: number) => (await loadProject(id)).dormers[i].edges[1].eave_height;
+  const kindOf = async (i: number) => parseDormer((await loadProject(id)).dormers[i]).kind;
+  await openEditor(app, "Stejné čelo");
+  const list = bar(page, "dormer.title").getByLabel(cs("dormer.kind")).first();
+  const dlg = page.getByRole("dialog");
+  const inWindow = async (i: number, kind: string) => {
+    await clickPlan(page, 2 + 4 * i, 1.7);
+    await bar(page, "dormer.title").getByRole("button", { name: cs("dormer.edit") }).click();
+    await dlg.getByRole("radio", { name: cs(`dormer.${kind}`), exact: true }).click();
+    await dlg.getByRole("button", { name: cs("common.ok"), exact: true }).click();
+    await expect(dlg).toBeHidden();
+  };
+  // The wall top stays at 4.65: the gable eave and the cheek's rise of 0.3 m over its overhang at 45 degrees.
+  const round = 4.65 - wallRise({ ...defaultParams("round", { x: 1, y: 1.5 }, 0, 4.35), overhang: 0.4, side_overhang: 0.3, width: 2 });
+  for (const [kind, want] of [["shed", 4.615], ["gable", 4.35], ["hip", 4.35], ["round", round]] as const) {
+    await clickPlan(page, 2, 1.7);
+    await list.selectOption(kind);
+    await expect.poll(() => kindOf(0)).toBe(kind);
+    await inWindow(1, kind);
+    await expect.poll(() => kindOf(1)).toBe(kind);
+    expect(await eave(0), kind).toBeCloseTo(want, 2);
+    expect(await eave(1), kind).toBeCloseTo(await eave(0), 2);
+  }
+  // Made a hip one it has the pitch of the round one's first segment, so the same eave holds the wall.
+  const first = (await loadProject(id)).dormers[0].edges[0].pitch_deg;
+  await clickPlan(page, 2, 1.7);
+  await list.selectOption("hip");
+  await expect.poll(() => kindOf(0)).toBe("hip");
+  expect((await loadProject(id)).dormers[0].edges[0].pitch_deg).toBeCloseTo(first, 3);
+  expect(await eave(0)).toBeCloseTo(4.65 - 0.3 * Math.tan((first * Math.PI) / 180), 2);
+  // Pointed stays pointed in the list, and takes a flatter pitch.
+  await clickPlan(page, 2, 1.7);
+  await list.selectOption("pointed");
+  await expect.poll(() => eave(0)).toBeLessThan(3.2);
+  await expect(list).toHaveValue("pointed");
+  await setField(bar(page, "dormer.title").getByLabel(cs("edge.pitch")).first(), "35");
+  await expect.poll(async () => (await loadProject(id)).dormers[0].edges[0].pitch_deg).toBe(35);
+  await expect(list).toHaveValue("pointed");
+  await list.selectOption("shed");
+  await expect.poll(() => kindOf(0)).toBe("shed");
+  await expect(app.toasts()).toHaveCount(0);
+});

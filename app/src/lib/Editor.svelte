@@ -2766,8 +2766,8 @@
         async (job, part) => {
           const before = plain(job);
           const next = await api.setWallLength(before.parts[part], edge, len);
-          const wall = await checkWalls(before, { ...before, parts: before.parts.map((p, i) => (i === part ? next : p)) });
-          if (wall) throw { wallRule: wall };
+          const refused = await refusedOutline(before, { ...before, parts: before.parts.map((p, i) => (i === part ? next : p)) });
+          if (refused) throw refused;
           return next;
         },
         (next, part) => {
@@ -2778,14 +2778,30 @@
       );
       return notMade(o) ?? true;
     } catch (e) {
-      const wall = (e as { wallRule?: WallRefusal } | null)?.wallRule;
-      if (wall) {
-        notifyWall(wall, project);
-        return wallRuleText(wall, project);
-      }
+      const why = outlineNotMade(e);
+      if (why !== null) return why;
       notifyError(e, "calc");
       return false;
     }
+  }
+  /** What refuses the walls an edit made of `before`: a rule of the walls (`checkWalls`) or an object they push off the roof or onto another (`offRoof`); null when they can be stored (R3-OBJ-01). */
+  async function refusedOutline(before: Project, next: Project): Promise<OutlineRefusal | null> {
+    const wall = await checkWalls(before, next);
+    if (wall) return { wallRule: wall };
+    const off = mayOverlap(next) ? await offRoof(before, next) : null;
+    return off && { offRoof: off };
+  }
+  type OutlineRefusal = { wallRule: WallRefusal } | { offRoof: OffRoof };
+  /** Says why a wall edit was not made and gives the reason for its field; null when `e` is another failure. */
+  function outlineNotMade(e: unknown): string | null {
+    const { wallRule, offRoof: off } = (e ?? {}) as { wallRule?: WallRefusal; offRoof?: OffRoof };
+    if (off) {
+      notifyOffRoof(off);
+      return offRoofNote(off);
+    }
+    if (!wallRule) return null;
+    notifyWall(wallRule, project);
+    return wallRuleText(wallRule, project);
   }
 
   function deleteVertex() {
@@ -2797,9 +2813,13 @@
   function deleteVertexAt(part: number, edge: number) {
     const es = project?.parts[part]?.edges;
     if (!es?.[edge] || (!isMarker(es[edge]) && es.filter((e) => !isMarker(e)).length <= 3)) return;
+    // No answer of the core lands between the edit and its check.
+    const resume = jobEdits.pause();
+    const from = snapshot();
     es.splice(edge, 1);
     selection = null;
-    commit();
+    recalc();
+    void pendingEdits.track(settleOutline(from, { part, edge }).finally(resume));
   }
 
   /**
@@ -2852,9 +2872,7 @@
 
   /**
    * End of a corner move: a corner dropped onto its neighbour merges into it,
-   * then the step is recorded. Where the building could not stand (core
-   * `check_wall_rules`: its walls cross, it is too thin) the corner goes back
-   * to the job `from`, with the reason.
+   * then the step is recorded, or taken back (`settleOutline`).
    */
   async function endVertexDragNow(from: string, part: number, v: number) {
     const was = project?.parts[part];
@@ -2870,19 +2888,29 @@
     } catch (e) {
       notifyError(e, "calc");
     }
-    const dropped = snapshot();
-    const wall = await checkWalls(JSON.parse(from) as Project, JSON.parse(dropped) as Project);
-    // Only the job as it was dropped goes back: an AI save in between stays.
-    if (wall && project && snapshot() === dropped) {
+    return settleOutline(from, { part, edge: v });
+  }
+
+  /**
+   * Records the walls as they were just changed. Where the building could not
+   * stand (core `check_wall_rules`: its walls cross, it is too thin) or an
+   * object would lie off the roof or on another one, the job goes back to
+   * `from` with the reason, which it resolves to.
+   */
+  async function settleOutline(from: string, at: Selection): Promise<true | string> {
+    const made = snapshot();
+    const refused = await refusedOutline(JSON.parse(from) as Project, JSON.parse(made) as Project);
+    // Only the job as the edit left it goes back: an AI save in between stays.
+    if (refused && project && snapshot() === made) {
       drag.write(() => {
         project = JSON.parse(from) as Project;
-        selection = { part, edge: v };
+        selection = at;
         recalc();
       });
-      notifyWall(wall, project);
-      return;
+      return outlineNotMade(refused) ?? t("num.refused");
     }
     drag.write(commit);
+    return true;
   }
 
   function insertVertex(part: number, edge: number, x: number, y: number) {
@@ -2907,7 +2935,13 @@
     try {
       const o = await jobEdits.run(
         hold,
-        (job, part) => api.insertDirectionChange($state.snapshot(job.parts[part]) as RoofPart, edge, presets.pitch_deg),
+        async (job, part) => {
+          const before = plain(job);
+          const next = await api.insertDirectionChange(before.parts[part], edge, presets.pitch_deg);
+          const refused = await refusedOutline(before, { ...before, parts: before.parts.map((p, i) => (i === part ? next : p)) });
+          if (refused) throw refused;
+          return next;
+        },
         (next, part) => {
           if (!project?.parts[part]) return;
           project.parts[part].edges = next.edges;
@@ -2916,7 +2950,7 @@
       );
       notMade(o);
     } catch (e) {
-      notifyError(e, "calc");
+      if (outlineNotMade(e) === null) notifyError(e, "calc");
     }
   }
 
@@ -4167,7 +4201,7 @@
     const target = d.target;
     const to = d.last;
     if (!project || !to) return;
-    if (target.type === "vertex") return endVertexDragNow(d.base, target.part, target.vertex);
+    if (target.type === "vertex") return endVertexDragNow(d.base, target.part, target.vertex).then(() => {});
     if (target.type === "part") return finishPartDrag(d.base, target.part, to.x, to.y);
     if (target.type !== "item") return;
     const base: Project = JSON.parse(d.base);
@@ -5489,7 +5523,7 @@
             onapplyall={applyAll}
             onheight={setPartHeight}
             onlength={setLength}
-            onpoint={(x, y) => { if (selection) void setCorner(selection.part, selection.edge, x, y); }}
+            onpoint={(x, y) => (selection ? setCorner(selection.part, selection.edge, x, y) : undefined)}
             ondelete={deleteVertex}
             onmarker={insertMarker}
             onround={opposite !== null ? openRound : undefined}
