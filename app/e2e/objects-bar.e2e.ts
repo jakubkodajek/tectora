@@ -1,7 +1,7 @@
 // The object bar's fields (review 2026-11-28): UI-001 the size fields show
 // every digit, UI-004 a refused distance is not marked after later accepted
 // edits, TEST-006 the placement warning toast is taken back by Undo.
-import type { Locator, Page } from "@playwright/test";
+import type { Locator } from "@playwright/test";
 import { bar, clickPlan, openEditor, setField, tool } from "./editor";
 import { bridge, createExample, expect, loadProject, test, waitForProject, writeOldJob } from "./fixtures";
 import { cs } from "./i18n";
@@ -69,10 +69,11 @@ test.describe("object bar fields", () => {
   });
 });
 
-// TEST-006: a placement the rule does not judge (another building has no roof)
-// still gets the warning toast, and Undo takes it back; job already holds an
-// object off the roof, written as an old job.
-test.describe("placement warning toast", () => {
+// TEST-006, since INP-006: another building with no roof no longer switches
+// the on-roof rule off, so a placement off the roof is refused there too
+// (it used to be placed with a warning toast that Undo took back); the job
+// already holds an object off the roof, written as an old job.
+test.describe("placement off the roof beside a building with no roof", () => {
   async function twoBuildings(name: string) {
     const id = await createExample("gable", name);
     const p = await loadProject(id);
@@ -88,24 +89,22 @@ test.describe("placement warning toast", () => {
     writeOldJob(id, p);
     return id;
   }
-  const warned = (page: Page, key: string) => page.locator(".stack .toast").filter({ hasText: cs(key, { n: 2 }) });
 
-  for (const [toolKey, list, warnKey] of [
-    ["tool.chimney", "chimneys", "res.warn.chimney_off_roof"],
-    ["tool.hole", "roof_openings", "res.warn.opening_off_roof"],
+  for (const [toolKey, list] of [
+    ["tool.chimney", "chimneys"],
+    ["tool.hole", "roof_openings"],
   ] as const) {
-    test(`${list}: the warning of a placement is taken back by Undo`, async ({ app, page }) => {
+    test(`${list}: a click off the roof is refused and places nothing`, async ({ app, page }) => {
       const id = await twoBuildings(`Varování ${list}`);
       await openEditor(app, `Varování ${list}`);
       await tool(page, toolKey).click();
       await clickPlan(page, 6, -5);
+      await expect(app.toasts().filter({ hasText: cs("opening.offRoof.title") })).toBeVisible();
+      expect((await loadProject(id))[list] ?? []).toHaveLength(list === "chimneys" ? 1 : 0);
+      // On the roof it is placed.
+      await tool(page, toolKey).click();
+      await clickPlan(page, 3, 1);
       await waitForProject(id, (p) => (p[list] ?? []).length === (list === "chimneys" ? 2 : 1));
-      // The chimney in the old file is no. 1; the new chimney is no. 2, the opening no. 1.
-      const key = list === "chimneys" ? warned(page, warnKey) : page.locator(".stack .toast").filter({ hasText: cs(warnKey, { n: 1 }) });
-      await expect(key).toHaveCount(1);
-      await page.locator("body").press("ControlOrMeta+z");
-      await expect(key).toHaveCount(0, { timeout: 2500 });
-      await waitForProject(id, (p) => (p[list] ?? []).length === (list === "chimneys" ? 1 : 0));
     });
   }
 });

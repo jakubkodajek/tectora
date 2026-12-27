@@ -106,6 +106,12 @@ no roof either (the message says "inside the shaft of tower N"). A sliver
 under 2 cm beyond an eave or verge, or between the facets of a curved
 roof, does not count. A job that already has such an
 object stays editable around it, and moving it onto the roof works.
+A building whose roof failed (its `error`) has no roof to judge against:
+what lies within its walls or overhang is not refused, the objects of the
+other buildings are. A dormer stands on its building's roof: a write that
+puts a dormer (partly) beside it, or further beside it than the job had it,
+is refused with `object_off_roof: dormer N would stand W m beside its
+building's roof`; move it onto the roof or narrow it.
 No two objects share one place on the roof: a write that puts a chimney,
 window, opening or tower on another one, or into a dormer (its walls and its
 own roof), is refused with `objects_overlap: <object> N would lie on <object>
@@ -810,7 +816,9 @@ apart, or makes them meet exactly.
 warning of Tectora's own roof core: that much of the dormer's front lies
 beside its building, where no roof of the building is under it, so that
 part of the dormer has no roof and adds nothing. It is a width, not a
-height. Moving the dormer onto the roof, or narrowing it, removes it.
+height. Moving the dormer onto the roof, or narrowing it, removes it. A
+write that would make it (or a wider one) is refused (`object_off_roof`),
+so only a job saved before that rule carries it.
 `dormer_without_roof` (`dormer`; `value` its width along its front, m) is
 a warning of Tectora's own roof core: no roof of that dormer is built,
 because none of it lies above the roof plane it stands on (it stands
