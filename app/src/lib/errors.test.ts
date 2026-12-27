@@ -573,3 +573,45 @@ describe("what no flat roof or tower has is refused in the user's words (INP-007
     setLocale("cs");
   });
 });
+
+describe("a job name the core refuses (review ERR-001)", () => {
+  const details = {
+    chars: "the job name must not contain control or invisible characters (U+200B); use one line of plain text",
+    long: "the job name is too long (at most 500 characters)",
+    empty: "the job name must not be empty",
+  };
+
+  it("is named as the cause, not a dimension over 100 km, in every language", () => {
+    const was = i18n.locale;
+    try {
+      for (const loc of ["cs", "sk", "en", "de"] as Locale[]) {
+        setLocale(loc);
+        for (const action of ["duplicate", "create"] as const) {
+          const chars = describeError({ code: "out_of_range", detail: details.chars }, action);
+          expect(chars.message).toBe(DICTS[loc]["err.job_name_chars"]);
+          expect(chars.message).toBeTruthy();
+          expect(chars.detail).toBe(details.chars);
+          expect(chars.code).toBe("out_of_range");
+          const long = describeError({ code: "out_of_range", detail: details.long }, action);
+          expect(long.message).toBe(t("err.job_name_long", { max: "500" }));
+          expect(long.message).toContain("500");
+          expect(describeError({ code: "out_of_range", detail: details.empty }, action).message).toBe(t("err.invalid_input"));
+        }
+        // Any other value out of range keeps its text.
+        expect(describeError({ code: "out_of_range", detail: "value 1e9 at `parts[0]` is out of range" }, "duplicate").message).toBe(t("err.out_of_range"));
+      }
+    } finally {
+      i18n.locale = was;
+    }
+  });
+
+  it("is told by the words the core uses (edit/mod.rs check_job_name)", async () => {
+    // The module name is built at run time: the UI has no Node type definitions.
+    const fs: { readFileSync(p: URL, enc: "utf8"): string } = await import(/* @vite-ignore */ ["node", "fs"].join(":"));
+    const core = fs.readFileSync(new URL("../../../crates/tectora-core/src/edit/mod.rs", import.meta.url), "utf8");
+    const rule = core.match(/pub fn check_job_name\([\s\S]*?\n\}/)?.[0] ?? "";
+    expect(rule).toContain("the job name must not contain control or invisible characters (U+");
+    expect(rule).toContain("the job name is too long (at most {MAX_JOB_TEXT_CHARS} characters)");
+    expect(rule).toContain(details.empty);
+  });
+});
