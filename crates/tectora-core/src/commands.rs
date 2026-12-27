@@ -137,6 +137,16 @@ pub fn check_windows(project: &Project) -> Result<Value, CommandError> {
     Ok(serde_json::to_value(bad).unwrap_or(Value::Null))
 }
 
+/// [`check_windows`] of the edit from `before` to `after`
+/// (`edit::check_new_oversize_windows`): a window the job held too large
+/// stands in the way of no other one.
+pub fn check_window_edit(before: &Project, after: &Project) -> Result<Value, CommandError> {
+    check_input(before)?;
+    check_input(after)?;
+    let bad = calculating(|| crate::edit::check_new_oversize_windows(Some(before), after).err())?;
+    Ok(serde_json::to_value(bad).unwrap_or(Value::Null))
+}
+
 /// The first window, chimney or roof opening that the edit from `before`
 /// to `after` puts off the roof, or the first object it puts in the place of
 /// another one (with `over`, the other; `INP-005`): `edit::onroof::misplaced`,

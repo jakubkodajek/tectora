@@ -688,3 +688,49 @@ fn a_stored_fault_is_judged_by_itself() {
     .unwrap();
     assert_eq!(s.store.load(&id).unwrap().chimneys[0].height, -2.0);
 }
+
+/// `PAR-004`: a write that leaves a chimney far too high, or takes a building
+/// under a higher roof, answers with the notices and warnings of `calc`.
+#[test]
+fn a_write_that_leaves_an_odd_object_answers_as_calc_does() {
+    let mut s = server();
+    let id = house(&mut s);
+    call(
+        &mut s,
+        &id,
+        "add_dormer",
+        json!({ "kind": "gable", "start": [8, 1], "width": 2 }),
+    )
+    .unwrap();
+    call(
+        &mut s,
+        &id,
+        "add_object",
+        json!({ "kind": "chimney", "x": 3, "y": 1, "width": 0.6, "depth": 0.6 }),
+    )
+    .unwrap();
+    let tall =
+        json!({ "shape": "gable", "length": 14, "width": 10, "eave_height": 9, "at": [30, -1] });
+    call(&mut s, &id, "add_shape_part", tall).unwrap();
+    let mut p = s.store.load(&id).unwrap();
+    p.chimneys[0].height = 60.0;
+    s.store.save(Some(id.clone()), &p).unwrap();
+    for (kind, tool, args) in [
+        ("chimney_too_high", "update_job", json!({ "notes": "n" })),
+        (
+            "chimney_too_high",
+            "transform_items",
+            json!({ "op": "move", "items": [{ "kind": "chimney", "index": 0 }], "dx": 0.5, "dy": 0 }),
+        ),
+        (
+            "dormer_below_roof",
+            "transform_part",
+            json!({ "part": 0, "op": "move", "dx": 31, "dy": 0 }),
+        ),
+    ] {
+        let r = call(&mut s, &id, tool, args).unwrap();
+        let c = s.call_tool("calc", &json!({ "id": id })).unwrap();
+        assert!(r["input_notices"].to_string().contains(kind), "{tool}: {r}");
+        assert_eq!(r["input_notices"], c["input_notices"], "{tool}");
+    }
+}

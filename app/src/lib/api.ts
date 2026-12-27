@@ -209,9 +209,9 @@ export const api = {
   /** Hand-drawn face `index` turned into a building (the MCP tool face_to_part). */
   faceToPart: (project: Project, index: number, name: string, pitchDeg: number, eaveHeight: number, overhang: number) =>
     invoke<Project>("face_to_part", { project, index, name, pitchDeg, eaveHeight, overhang }),
-  /** The first roof window larger than what is left of its face, or null. */
-  checkWindows: (project: Project) =>
-    invoke<{ index: number; area: number; face_area: number } | null>("check_windows", { project }),
+  /** The first roof window the edit from `before` to `project` makes larger than what is left of its face, or null. */
+  checkWindows: (before: Project, project: Project) =>
+    invoke<{ index: number; area: number; face_area: number } | null>("check_windows", { before, project }),
   /** The first window, chimney or roof opening the edit from `before` to `project` puts off the roof, or dormer it puts into a tower's shaft (`tower`), or the first object it puts in the place of another one (`over`), or null (core `object_off_roof`). */
   objectOffRoof: (before: Project, project: Project) =>
     invoke<OffRoofInfo | null>("object_off_roof", { before, project }),

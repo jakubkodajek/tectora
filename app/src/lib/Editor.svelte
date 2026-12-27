@@ -3690,7 +3690,7 @@
             const next = { ...was, windows: job.windows!.map((x, i) => (i === index ? w : $state.snapshot(x))) } as Project;
             // A job too complex to calculate skips the rule, as the save and
             // MCP set_openings do (ARCH-002 of review 2026-11-30).
-            const big = await api.checkWindows(next).catch((e) => {
+            const big = await api.checkWindows(was, next).catch((e) => {
               if (toAppError(e).code === "too_complex") return null;
               throw e;
             });
