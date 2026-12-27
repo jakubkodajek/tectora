@@ -593,10 +593,8 @@ fn touching(own: &[&Project], after: &Project) -> Option<BuildRefusal> {
         left.get(excused).copied()
     };
     // Two states of one building are one excuse: one state has to do.
-    let (index, edge) = match own.iter().map(refused).collect::<Option<Vec<_>>>() {
-        Some(all) => all.into_iter().next().unwrap_or(news[0]),
-        None => return None,
-    };
+    let left: Vec<(usize, usize)> = own.iter().map(refused).collect::<Option<_>>()?;
+    let (index, edge) = left.first().copied().unwrap_or(news[0]);
     Some(BuildRefusal {
         owner: ProblemItem::Part,
         index,
