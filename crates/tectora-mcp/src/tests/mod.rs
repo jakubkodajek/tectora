@@ -6,6 +6,7 @@ mod check_mode;
 mod check_panel;
 mod core_tools;
 mod drawings;
+mod edit_fuzz;
 mod editor_tools;
 mod export_lock;
 mod guide;

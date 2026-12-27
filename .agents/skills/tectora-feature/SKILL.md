@@ -82,8 +82,12 @@ fixture changed by the implementer, nothing outside the plan.
 In one message, launch:
 
 - `tectora-code-reviewer` (always; the whole diff, all layers),
-- `tectora-bug-hunter` (large changes, and any change that reads a file, a
-  bundle or MCP input),
+- `tectora-bug-hunter` for every medium and large change (one per area the
+  diff touches, at most two; areas in `tectora-hunt`), briefed as finders of
+  a `tectora-hunt` run `<date>-<slug>` so their findings land in the ledger
+  `memory/hunts/<date>-<slug>.json`. A new feature is where the next bug
+  comes from: attack the feature and what it touches (its write routes,
+  undo and revert, joined buildings, the other objects on the roof),
 - the `tectora-review` reviewers whose area the diff touches, with the diff
   as scope and a run folder `target/review/<slug>-r<round>/` following
   `.claude/skills/tectora-review/board.md`:
@@ -101,6 +105,11 @@ over the board **and** `target/work/<slug>/findings-bugs.md`.
 
 ## 6. Fix loop (at most 3 rounds)
 
+Run it as the small hunt of `tectora-hunt` ("Small hunts"): every confirmed
+finding gets a ledger entry, fixes are judged by a fresh verifier with the
+`FIXED` lens, and the ledger is committed with the feature, so
+`scripts/hunt_ledger.py` keeps the regression tests in place afterwards.
+
 While verified S1 or S2 findings remain:
 1. `tectora-test-engineer` writes a regression test per finding.
 2. `tectora-implementer` fixes only the verified findings (message the
@@ -115,7 +124,8 @@ After round 3, stop and give the user the remaining findings.
 ## 7. Finish
 
 - Run `make check` yourself (and `make sweeps` for UI changes) and show the
-  result lines.
+  result lines; `make check` includes the ledger check and the edit fuzzer
+  (`edit_fuzz`), which throws random edit sequences at every MCP write tool.
 - For UI changes, a screenshot from the browser preview
   (`tectora-ui-preview`).
 - Launch `tectora-docs-keeper` with the slug and all reports.

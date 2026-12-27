@@ -39,9 +39,10 @@ dev: ## Run the desktop app
 preview: ## UI in a browser on the real core, http://localhost:1430
 	cd app && npm run preview
 
-spec: ## docs/spec: rule ids, fields, the tests each rule names; expected values changed with a reason
+spec: ## docs/spec: rule ids, fields, the tests each rule names; expected values changed with a reason; hunt ledgers
 	@python3 scripts/check_spec.py
 	@python3 scripts/check_expected.py
+	@python3 scripts/hunt_ledger.py --base origin/main
 
 guard: ## Report DACAD material, weaker tests and guardrail changes on this branch (CI refuses them without a person's label)
 	@python3 scripts/guard_pr.py --base origin/main
