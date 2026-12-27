@@ -212,3 +212,160 @@ fn a_steep_pitch_is_told() {
         );
     }
 }
+
+/// WALL-07, NEW-WALL-01, WALL-02, WALL-05, WALL-06: the reproductions of the
+/// second check, each one list of operations.
+#[test]
+fn corners_and_direction_changes_in_the_same_list_hide_nothing() {
+    let mut s = server();
+    let id = house(&mut s);
+    let shift = |d: f64| json!({ "op": "shift_wall", "index": 0, "distance": d });
+    let marker = |i: usize| json!({ "op": "insert_direction_change", "index": i });
+    let point = |after: usize, x: f64, y: f64| json!({ "op": "insert_point", "after": after, "x": x, "y": y });
+    let delete = |i: usize| json!({ "op": "delete_point", "index": i });
+    let past = "wall_past_opposite";
+    for (ops, code) in [
+        (json!([point(2, 5.0, 8.0), shift(-9.0)]), past),
+        (json!([marker(2), shift(-9.0)]), past),
+        (json!([delete(3), shift(-9.0)]), past),
+        (json!([delete(2), shift(-20.0)]), past),
+        (
+            json!([{ "op": "move_point", "index": 2, "x": 9, "y": 9 }, delete(3), shift(-9.5)]),
+            past,
+        ),
+        (
+            json!([
+                marker(2),
+                point(0, 5.0, 0.0),
+                point(1, 5.02, -40.0),
+                point(2, 5.04, 0.0)
+            ]),
+            "outline_too_thin",
+        ),
+        (json!([marker(2), shift(-7.97)]), "outline_too_thin"),
+        (
+            json!([marker(0), { "op": "move_point", "index": 3, "x": 5, "y": -5 }]),
+            "walls_cross",
+        ),
+    ] {
+        refused(&mut s, &id, "edit_walls", &walls(&id, ops), code);
+    }
+    // The crossing point of a bow tie given as a corner, twice.
+    let bow = json!([[0, 0], [10, 0], [5, 4], [0, 8], [10, 8], [5, 4]]);
+    let outline = json!({ "id": id, "part": 0, "points": bow, "summary": "x" });
+    refused(&mut s, &id, "set_outline", &outline, "walls_cross");
+    // A corner less, or a wall shifted on the way, is no fault.
+    for ops in [
+        json!([point(2, 5.0, 8.0), shift(-3.0)]),
+        json!([delete(3), shift(1.0)]),
+        json!([shift(-20.0), shift(-21.0), { "op": "move_point", "index": 2, "x": 5, "y": 9 }]),
+    ] {
+        s.call_tool("edit_walls", &walls(&id, ops)).unwrap();
+    }
+    let r = s
+        .call_tool(
+            "create_project",
+            &json!({ "name": "T", "parts": [{ "points": [[0, 0], [10, 0], [5, 8]] }], "summary": "x" }),
+        )
+        .unwrap();
+    let id = r["id"].as_str().unwrap().to_string();
+    for ops in [
+        json!([shift(-20.0)]),
+        json!([shift(-16.0)]),
+        json!([shift(-9.0)]),
+    ] {
+        refused(&mut s, &id, "edit_walls", &walls(&id, ops), past);
+    }
+}
+
+/// WALL-10, NEW-WALL-05: a half-hip without effect is told, by the write, by
+/// `calc` and by a copy.
+#[test]
+fn an_upright_half_hip_is_told_and_a_copy_says_it_too() {
+    let mut s = server();
+    let r = s.call_tool(
+        "create_standard_roof",
+        &json!({ "name": "G", "type": "gable", "length": 10, "width": 8, "pitch_deg": 35, "eave_height": 3, "overhang": 0.5, "summary": "x" }),
+    )
+    .unwrap();
+    let id = r["id"].as_str().unwrap().to_string();
+    let w = s
+        .call_tool(
+            "update_edges",
+            &json!({ "id": id, "summary": "x",
+                "changes": [{ "index": 1, "half_hip": { "height": 4, "pitch_deg": 90 } }] }),
+        )
+        .unwrap();
+    let told = json!([{ "kind": "unusual_pitch", "part": 0, "edge": 1, "value": 90.0 }]);
+    assert_eq!(w["input_notices"], told);
+    let c = s.call_tool("calc", &json!({ "id": id })).unwrap();
+    assert_eq!(c["input_notices"], told);
+    let copy = s
+        .call_tool(
+            "duplicate_project",
+            &json!({ "id": id, "name": "Copy", "summary": "x" }),
+        )
+        .unwrap();
+    assert_eq!(copy["input_notices"], told);
+    let c = s.call_tool("calc", &json!({ "id": copy["id"] })).unwrap();
+    assert_eq!(copy.get("warnings"), c.get("warnings"));
+}
+
+/// NEW-WALL-02, NEW-WALL-03, NEW-WALL-04 over the tools.
+#[test]
+fn a_stored_violation_is_put_right_and_lends_nothing() {
+    let mut s = server();
+    let id = house(&mut s);
+    let store = |s: &Server, f: &dyn Fn(&mut tectora_core::Project)| {
+        let mut p = s.store.load(&id).unwrap();
+        p.parts[0].height = None;
+        p.parts[0].edges.iter_mut().for_each(|e| {
+            e.eave_height = 3.0;
+            e.overhang = 0.5;
+        });
+        f(&mut p);
+        s.store.save_as(Some(id.clone()), &p, "app", "x").unwrap();
+    };
+    let edges = |change: Value| json!({ "id": id, "changes": [change], "summary": "x" });
+    let low = |p: &mut tectora_core::Project| p.parts[0].edges[0].eave_height = -5.0;
+    for (tool, args) in [
+        (
+            "update_edges",
+            edges(json!({ "index": 0, "eave_height": 3 })),
+        ),
+        (
+            "update_edges",
+            edges(json!({ "all": true, "eave_height": 3 })),
+        ),
+        (
+            "set_part_height",
+            json!({ "id": id, "part": 0, "eave_height": 3, "summary": "x" }),
+        ),
+    ] {
+        store(&s, &low);
+        s.call_tool(tool, &args).unwrap();
+        let p = s.store.load(&id).unwrap();
+        assert!(p.parts[0].edges.iter().all(|e| e.eave_height == 3.0));
+    }
+    store(&s, &|p| p.parts[0].edges[0].overhang = 500.0);
+    let args = edges(json!({ "index": 3, "overhang": 400 }));
+    refused(&mut s, &id, "update_edges", &args, "overhang_range");
+    s.call_tool("update_edges", &edges(json!({ "index": 0, "overhang": 1 })))
+        .unwrap();
+
+    let names = |n: Value| json!({ "id": id, "material_names": n, "summary": "x" });
+    s.call_tool(
+        "set_roof_options",
+        &names(json!(["", "", "", "", "", "Zinc"])),
+    )
+    .unwrap();
+    s.call_tool("update_edges", &edges(json!({ "index": 0, "material": 6 })))
+        .unwrap();
+    refused(
+        &mut s,
+        &id,
+        "set_roof_options",
+        &names(json!([])),
+        "material_unknown",
+    );
+}

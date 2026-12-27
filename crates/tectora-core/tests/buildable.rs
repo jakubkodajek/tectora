@@ -474,3 +474,507 @@ fn an_object_that_is_no_input_is_refused_and_a_stored_one_stays() {
     edit.parts[0].edges[0].overhang = 0.7;
     assert_eq!(check_written(Some(&bad), &edit), Ok(()));
 }
+
+/// The house or `p` with a direction change at the start of wall `i`.
+fn marked(mut p: Project, i: usize) -> Project {
+    assert!(tectora_core::edit::corners::insert_direction_change(
+        &mut p.parts[0].edges,
+        i,
+        35.0
+    ));
+    p
+}
+
+/// `p` with a corner put in before corner `i`.
+fn corner(mut p: Project, i: usize, x: f64, y: f64) -> Project {
+    let mut e = p.parts[0].edges[i - 1].clone();
+    e.start = Point2::new(x, y);
+    p.parts[0].edges.insert(i, e);
+    p
+}
+
+fn shifted(mut p: Project, wall: usize, d: f64) -> Project {
+    assert!(offset_wall(&mut p.parts[0], wall, d));
+    p
+}
+
+/// WALL-07: the end is judged whatever became of the corners in the same
+/// write.
+#[test]
+fn a_wall_pushed_through_is_refused_whatever_the_number_of_corners() {
+    let past = Some("wall_past_opposite");
+    let was = job(&[&HOUSE]);
+    for d in [-9.0, -16.0, -20.0] {
+        let over = shifted(corner(was.clone(), 3, 5.0, 8.0), 0, d);
+        assert_eq!(code(Some(&was), &over), past, "{d}");
+        let over = shifted(corner(corner(was.clone(), 3, 5.0, 8.0), 5, 0.0, 4.0), 0, d);
+        // The side with a corner on it runs back over itself.
+        assert!(code(Some(&was), &over).is_some(), "{d}");
+        for i in 0..4 {
+            let m = marked(was.clone(), i);
+            // One the direction change is not a neighbour of.
+            let wall = (i + 2) % 5;
+            assert_eq!(
+                code(Some(&was), &shifted(m.clone(), wall, d - 2.0)),
+                past,
+                "{i}"
+            );
+            assert_eq!(
+                code(Some(&m), &shifted(m.clone(), wall, d - 2.0)),
+                past,
+                "{i}"
+            );
+        }
+        // A corner taken away, and one a direction change goes with.
+        let five = corner(was.clone(), 3, 5.0, 8.0);
+        assert_eq!(code(Some(&five), &shifted(was.clone(), 0, d)), past);
+        // Moved as well, and the building before it deleted.
+        let mut p = shifted(five.clone(), 0, d);
+        transform_part(&mut p, 0, PlanMap::Move { dx: 3.0, dy: 1.0 }, 0);
+        assert_eq!(code(Some(&was), &p), past, "moved");
+        let two = job(&[&moved(&HOUSE, 30.0, 0.0), &HOUSE]);
+        assert_eq!(code(Some(&two), &shifted(five, 0, d)), past, "deleted");
+    }
+    // The same changes that leave it a building.
+    for d in [-7.0, 4.0] {
+        assert_eq!(
+            code(Some(&was), &shifted(corner(was.clone(), 3, 5.0, 8.0), 0, d)),
+            None
+        );
+        assert_eq!(
+            code(Some(&was), &shifted(marked(was.clone(), 2), 0, d)),
+            None
+        );
+    }
+}
+
+/// NEW-WALL-01: past the opposite corner, and a job stored clockwise.
+#[test]
+fn a_wall_pushed_through_the_opposite_corner_is_refused() {
+    let past = Some("wall_past_opposite");
+    let was = job(&[&[(0.0, 0.0), (10.0, 0.0), (5.0, 8.0)]]);
+    for d in [-8.5, -9.0, -20.0] {
+        assert_eq!(code(Some(&was), &shifted(was.clone(), 0, d)), past, "{d}");
+        let m = marked(was.clone(), 2);
+        assert_eq!(code(Some(&was), &shifted(m, 0, d)), past, "{d}");
+        let more = corner(shifted(was.clone(), 0, d), 1, 5.0, -d);
+        assert_eq!(code(Some(&was), &more), past, "{d}, a corner on the wall");
+        assert!(commands::offset_wall(&was, 0, 0, d).is_err());
+    }
+    // By just its height it is the triangle turned about its top: the shift
+    // knows better.
+    let e = commands::offset_wall(&was, 0, 0, -16.0).unwrap_err();
+    assert!(e.detail.starts_with("wall_past_opposite: part 0"));
+    for d in [-7.0, 5.0] {
+        assert_eq!(code(Some(&was), &shifted(was.clone(), 0, d)), None);
+    }
+    // Turned about any point, a corner too, or mirrored it is a building.
+    for centre in [(5.0, 8.0), (5.0, 0.0), (0.0, 0.0), (3.0, 3.0)] {
+        let centre = Point2::new(centre.0, centre.1);
+        for o in [&was, &job(&[&HOUSE])] {
+            for map in [
+                PlanMap::Rotate { centre, deg: 180.0 },
+                PlanMap::Mirror { centre, deg: 0.0 },
+                PlanMap::Mirror { centre, deg: 90.0 },
+            ] {
+                let mut p = o.clone();
+                transform_part(&mut p, 0, map, 0);
+                assert_eq!(code(Some(o), &p), None, "{centre:?}");
+            }
+        }
+    }
+    // Its top corner dragged over the wall below is a drawn triangle.
+    let mut drag = was.clone();
+    drag.parts[0].edges[2].start = Point2::new(5.0, -8.0);
+    assert_eq!(code(Some(&was), &drag), None);
+    // Stored clockwise it may be one turned over that is put right.
+    let mut round: Vec<(f64, f64)> = HOUSE.to_vec();
+    round.reverse();
+    let cw = job(&[&round]);
+    for d in [-3.0, -11.0] {
+        assert_eq!(code(Some(&cw), &shifted(cw.clone(), 0, d)), None);
+    }
+    let mut p = cw.clone();
+    p.parts[0].normalize_ccw();
+    assert_eq!(code(Some(&cw), &p), None, "drawn the other way round");
+}
+
+/// The other buildings of a job are no measure for one: added, deleted and
+/// moved walls beside each other.
+#[test]
+fn a_building_beside_another_is_not_taken_for_it_turned_over() {
+    let east = moved(&HOUSE, 10.0, 0.0);
+    let was = job(&[&HOUSE]);
+    assert_eq!(code(Some(&was), &job(&[&HOUSE, &east])), None);
+    assert_eq!(code(Some(&was), &job(&[&east])), None, "moved");
+    let both = job(&[&HOUSE, &east]);
+    assert_eq!(code(Some(&both), &job(&[&east])), None);
+    let narrower = shifted(job(&[&east]), 1, -2.0);
+    assert_eq!(code(Some(&both), &narrower), None, "deleted and edited");
+    // One wall out, then the other in: it never turned over.
+    let out = shifted(shifted(was.clone(), 1, 10.0), 3, -10.0);
+    assert_eq!(code(Some(&was), &out), None);
+}
+
+/// WALL-02, WALL-05, WALL-06: a direction change does not hide what the
+/// calculation takes.
+#[test]
+fn an_outline_with_a_direction_change_is_judged_too() {
+    let was = marked(job(&[&HOUSE]), 2);
+    assert_eq!(code(None, &was), None);
+    let thin = Some("outline_too_thin");
+    for i in 0..=7 {
+        let spike = job(&[&north(&[(5.04, 8.0), (5.02, 48.0), (5.0, 8.0)])]);
+        let n = spike.parts[0].edges.len();
+        let p = marked(spike, i % n);
+        assert_eq!(code(Some(&was), &p), thin, "{i}");
+        assert_eq!(code(None, &p), thin, "{i}");
+    }
+    assert_eq!(code(Some(&was), &shifted(was.clone(), 0, -7.97)), thin);
+    assert_eq!(code(Some(&was), &shifted(was.clone(), 0, -7.9)), None);
+    let bow_tie = job(&[&[(0.0, 0.0), (10.0, 0.0), (0.0, 8.0), (10.0, 8.0)]]);
+    for i in 0..4 {
+        let p = marked(bow_tie.clone(), i);
+        assert_eq!(code(Some(&was), &p), Some("walls_cross"), "{i}");
+    }
+    // A direction change drawn a few millimetres long is a point too.
+    let mut p = was.clone();
+    p.parts[0].edges[3].start.x += 0.004;
+    assert_eq!(code(None, &p), None);
+    // The step it is made for.
+    let step = [
+        (0.0, 0.0),
+        (5.0, 0.0),
+        (5.0, 0.02),
+        (10.0, 0.02),
+        (10.0, 8.0),
+        (0.0, 8.0),
+    ];
+    assert_eq!(code(None, &marked(job(&[&step]), 1)), None);
+}
+
+/// Walls cut into short pieces are the walls they lie along.
+#[test]
+fn a_spike_of_short_walls_is_refused() {
+    let up = (0..=60).map(|k| (5.03, 8.0 + 0.04 * f64::from(k)));
+    let down = (0..=60).map(|k| (5.0, 10.4 - 0.04 * f64::from(k)));
+    let o = north(&up.chain(down).collect::<Vec<_>>());
+    assert_eq!(code(None, &job(&[&o])), Some("outline_too_thin"));
+}
+
+/// Imported wall records do not switch a rule off: the calculation does not
+/// read them.
+#[test]
+fn an_outline_with_imported_wall_records_is_judged_too() {
+    let record = |mut p: Project| {
+        let start = p.parts[0].edges[0].start;
+        p.parts[0].edges[0].source = Some(tectora_core::model::WallSource {
+            id: 1,
+            roof: 1,
+            start,
+            length: 10.0,
+            angle_deg: 0.0,
+        });
+        p
+    };
+    let bow_tie = [(0.0, 0.0), (10.0, 0.0), (0.0, 8.0), (10.0, 8.0)];
+    assert_eq!(code(None, &record(job(&[&bow_tie]))), Some("walls_cross"));
+    let slab = [(0.0, 0.0), (10.0, 0.0), (10.0, 0.03), (0.0, 0.03)];
+    assert_eq!(code(None, &record(job(&[&slab]))), Some("outline_too_thin"));
+}
+
+/// NEW-WALL-03: a stored violation is its own wall's; no other wall gets one
+/// for it.
+#[test]
+fn a_stored_violation_licenses_no_other_wall() {
+    type Set = fn(&mut tectora_core::EdgeDef, f64);
+    let cases: [(Set, f64, f64, &str); 7] = [
+        (|e, v| e.eave_height = v, 1500.0, 1400.0, "eave_range"),
+        (|e, v| e.overhang = v, 500.0, 400.0, "overhang_range"),
+        (|e, v| e.pitch_deg = v, 0.0, 0.0, "pitch_range"),
+        (|e, v| e.overhang = v, -2.0, -1.0, "overhang_negative"),
+        (|e, v| e.eave_height = v, -5.0, -4.0, "eave_negative"),
+        (|e, v| e.material = v as u8, 99.0, 99.0, "material_unknown"),
+        (|e, v| e.priority = v as u8, 7.0, 7.0, "priority_range"),
+    ];
+    for (set, stored, other, want) in cases {
+        let mut was = job(&[&HOUSE]);
+        set(&mut was.parts[0].edges[0], stored);
+        for v in [stored, other] {
+            let mut p = was.clone();
+            set(&mut p.parts[0].edges[3], v);
+            let r = first_unbuildable(&[&was], None, &p).expect(want);
+            assert_eq!((r.code, r.edge), (want, Some(3)));
+            // With a corner put in as well, and in another building.
+            assert_eq!(
+                code(Some(&was), &corner(p, 2, 10.0, 4.0)).is_some(),
+                v != stored
+            );
+            let mut p = was.clone();
+            let mut two = part(&moved(&HOUSE, 30.0, 0.0));
+            set(&mut two.edges[0], v);
+            set(&mut two.edges[1], other);
+            p.parts.push(part(&moved(&HOUSE, 60.0, 0.0)));
+            let before = p.clone();
+            p.parts[1] = two;
+            assert_eq!(code(Some(&before), &p), Some(want));
+        }
+        // It stays with its wall: another edited, a corner before it, the
+        // building turned, copied and put right.
+        let mut p = was.clone();
+        p.parts[0].edges[2].pitch_deg = 40.0;
+        assert_eq!(code(Some(&was), &p), None, "{want}");
+        assert_eq!(code(Some(&was), &corner(p, 1, 5.0, 0.0)), None, "{want}");
+        let mut p = was.clone();
+        let centre = Point2::new(3.0, 2.0);
+        transform_part(&mut p, 0, PlanMap::Rotate { centre, deg: 33.0 }, 2);
+        assert_eq!(code(Some(&was), &p), None, "{want}");
+        assert_eq!(code(Some(&was), &job(&[&HOUSE])), None, "{want}");
+        // One corner in, the next one out.
+        let mut p = corner(was.clone(), 2, 10.0, 4.0);
+        p.parts[0].edges.remove(4);
+        assert_eq!(code(Some(&was), &p), None, "{want}");
+    }
+}
+
+/// NEW-WALL-04: the name that gives a number a meaning stays while a wall, a
+/// dormer or a tower has it.
+#[test]
+fn a_material_name_in_use_is_not_taken_away() {
+    let mut was = job(&[&HOUSE]);
+    was.material_names = vec![String::new(); 5];
+    was.material_names.push("Zinc".into());
+    let cut = |was: &Project| {
+        let mut p = was.clone();
+        p.material_names.clear();
+        code(Some(was), &p)
+    };
+    assert_eq!(cut(&was), None, "no wall has it");
+    let mut wall = was.clone();
+    wall.parts[0].edges[2].material = 6;
+    assert_eq!(cut(&wall), Some("material_unknown"));
+    let mut renamed = wall.clone();
+    renamed.material_names[5] = "Copper".into();
+    assert_eq!(code(Some(&wall), &renamed), None);
+    let mut both = wall.clone();
+    both.material_names.clear();
+    both.parts[0].edges[2].material = 2;
+    assert_eq!(
+        code(Some(&wall), &both),
+        None,
+        "another one in the same write"
+    );
+    let mut tower = was.clone();
+    tower.towers = serde_json::from_value(serde_json::json!([{
+        "center": { "x": 30.0, "y": 0.0 }, "width": 2.0, "base_height": 3.0,
+        "tiers": [{ "rise": 2.0, "top_width": 0.0, "material": 6 }] }]))
+    .unwrap();
+    assert_eq!(cut(&tower), Some("material_unknown"));
+    // One stored without its name is told, not a hindrance.
+    let mut stored = wall.clone();
+    stored.material_names.clear();
+    let mut p = stored.clone();
+    p.material_names = vec!["Bramac".into()];
+    assert_eq!(code(Some(&stored), &p), None);
+}
+
+/// NEW-WALL-02: an eave no building has does not become its height.
+#[test]
+fn a_stored_eave_out_of_range_can_be_put_right() {
+    for bad in [-5.0, 1500.0] {
+        for every in [false, true] {
+            let mut was = job(&[&HOUSE]);
+            for e in &mut was.parts[0].edges {
+                if every || e.start == Point2::new(0.0, 0.0) {
+                    e.eave_height = bad;
+                }
+            }
+            let mut p = was.clone();
+            p.parts[0].freeze_height();
+            p.parts[0]
+                .edges
+                .iter_mut()
+                .for_each(|e| e.eave_height = 3.0);
+            p.check_limits().unwrap();
+            assert_eq!(code(Some(&was), &p), None, "{bad}");
+            let mut p = was.clone();
+            assert!(tectora_core::edit::height::set_part_eave_height(&mut p, 0, 3.0).unwrap());
+            p.check_limits().unwrap();
+            assert_eq!(code(Some(&was), &p), None, "{bad}");
+        }
+    }
+    let mut p = job(&[&HOUSE]);
+    p.parts[0].freeze_height();
+    assert_eq!(p.parts[0].height, Some(3.0));
+}
+
+/// An outline that crosses itself at one of its corners is no building; one
+/// that touches itself there and turns back is (`MODEL-002`). In every pose,
+/// drawn either way round and from every corner.
+#[test]
+fn an_outline_that_crosses_itself_at_a_corner_is_refused_and_one_that_touches_is_not() {
+    let crossing: [&[(f64, f64)]; 5] = [
+        // Bow ties with the crossing as a corner of both walls and of one.
+        &[(0., 0.), (10., 0.), (5., 4.), (0., 8.), (10., 8.), (5., 4.)],
+        &[(0., 0.), (10., 0.), (5., 4.), (0., 8.), (10., 8.)],
+        // A lobe much smaller than the building.
+        &[
+            (0., 0.),
+            (10., 0.),
+            (10., 8.),
+            (5., 8.),
+            (4.5, 9.),
+            (5.5, 9.),
+            (5., 8.),
+            (0., 8.),
+        ],
+        // A U whose outer wall is shifted onto a corner in its notch.
+        &[
+            (0., 0.),
+            (6., 0.),
+            (6., 9.),
+            (8., 9.),
+            (8., 4.),
+            (6., 4.),
+            (4., 4.),
+            (4., 9.),
+            (0., 9.),
+        ],
+        // The corners a hair apart.
+        &[
+            (0., 0.),
+            (10., 0.),
+            (5., 4.),
+            (0., 8.),
+            (10., 8.),
+            (5.0008, 4.0004),
+        ],
+    ];
+    let touching: [&[(f64, f64)]; 5] = [
+        // Two rooms that meet at a corner, exactly and 0.9 mm over.
+        &[
+            (0., 0.),
+            (5., 0.),
+            (5., 5.),
+            (10., 5.),
+            (10., 10.),
+            (5., 10.),
+            (5., 5.),
+            (0., 5.),
+        ],
+        &[
+            (0., 0.),
+            (5., 0.),
+            (5., 5.),
+            (10., 5.),
+            (10., 10.),
+            (5., 10.),
+            (5.0009, 4.9991),
+            (0., 5.),
+        ],
+        // Two triangles, point to point, one outline round both.
+        &[(0., 0.), (5., 4.), (10., 0.), (10., 8.), (5., 4.), (0., 8.)],
+        // A courtyard whose corner lies on the corner of the building.
+        &[
+            (0., 0.),
+            (10., 0.),
+            (10., 10.),
+            (0., 10.),
+            (0., 0.),
+            (2., 6.),
+            (6., 6.),
+            (6., 2.),
+        ],
+        // A corner on the middle of a wall.
+        &[
+            (0., 0.),
+            (12., 0.),
+            (12., 8.),
+            (8., 8.),
+            (6., 0.),
+            (4., 8.),
+            (0., 8.),
+        ],
+    ];
+    let poses = |o: &[(f64, f64)], check: &dyn Fn(&Project, &str)| {
+        for deg in [0.0f64, 37.0, 90.0, 180.0, 211.0] {
+            for flip in [1.0, -1.0] {
+                for back in [false, true] {
+                    for first in 0..o.len() {
+                        let (s, c) = deg.to_radians().sin_cos();
+                        let turn = |&(x, y): &(f64, f64)| {
+                            let x = x * flip;
+                            (x * c - y * s + 20.0, x * s + y * c - 7.0)
+                        };
+                        let mut o: Vec<(f64, f64)> = o.iter().map(turn).collect();
+                        if back {
+                            o.reverse();
+                        }
+                        o.rotate_left(first);
+                        check(&job(&[&o]), &format!("{deg} {flip} {back} {first}"));
+                    }
+                }
+            }
+        }
+    };
+    let was = job(&[&HOUSE]);
+    for (k, o) in crossing.iter().enumerate() {
+        poses(o, &|p, pose| {
+            assert_eq!(code(None, p), Some("walls_cross"), "{k}: {pose}");
+            assert_eq!(code(Some(&was), p), Some("walls_cross"), "{k}: {pose}");
+        });
+    }
+    for (k, o) in touching.iter().enumerate() {
+        poses(o, &|p, pose| {
+            assert!(p.validate().is_ok(), "{k}: {pose}: {:?}", p.validate());
+            let found = first_unbuildable(&[], None, p).map(|r| r.code);
+            assert_eq!(found, None, "{k}: {pose}");
+        });
+    }
+    // The two rooms are calculated: 71 m2 of plan (MODEL-002).
+    let rooms = area(&job(&[touching[0]]));
+    assert!((rooms - 71.0 / 35f64.to_radians().cos()).abs() < 1e-6);
+    // The shift that gets there, by the editor's own command and the save.
+    let u = [
+        (0., 0.),
+        (12., 0.),
+        (12., 9.),
+        (8., 9.),
+        (8., 4.),
+        (6., 4.),
+        (4., 4.),
+        (4., 9.),
+        (0., 9.),
+    ];
+    let u = job(&[&u]);
+    assert_eq!(code(None, &u), None);
+    let e = commands::offset_wall(&u, 0, 1, -6.0).unwrap_err();
+    assert!(e.detail.starts_with("walls_cross"), "{}", e.detail);
+    assert_eq!(
+        code(Some(&u), &shifted(u.clone(), 1, -6.0)),
+        Some("walls_cross")
+    );
+}
+
+/// The outline being drawn is marked where it passes through one of its own
+/// corners, not where it turns back there.
+#[test]
+fn a_footprint_drawn_through_its_own_corner_is_marked() {
+    let faults = |pts: &[(f64, f64)]| {
+        let pts: Vec<Point2> = pts.iter().map(|&(x, y)| Point2::new(x, y)).collect();
+        tectora_core::model::draft_faults(&pts)
+    };
+    let bow = [(0., 0.), (10., 0.), (5., 4.), (0., 8.), (10., 8.), (5., 4.)];
+    assert_eq!(faults(&bow), [(5, "walls_cross")]);
+    let rooms = [
+        (0., 0.),
+        (5., 0.),
+        (5., 5.),
+        (10., 5.),
+        (10., 10.),
+        (5., 10.),
+        (5., 5.),
+        (0., 5.),
+    ];
+    assert_eq!(faults(&rooms), []);
+}

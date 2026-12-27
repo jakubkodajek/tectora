@@ -101,6 +101,17 @@ impl From<tectora_core::commands::CommandError> for AppError {
     }
 }
 
+/// The library commands' refusals (`tectora_core::jobcommands`).
+impl From<tectora_core::jobcommands::JobError> for AppError {
+    fn from(e: tectora_core::jobcommands::JobError) -> Self {
+        AppError {
+            code: e.code,
+            id: e.id,
+            detail: Some(e.detail),
+        }
+    }
+}
+
 impl From<tauri::Error> for AppError {
     fn from(e: tauri::Error) -> Self {
         AppError::new("internal").detail(e.to_string())

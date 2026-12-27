@@ -95,7 +95,8 @@
     placing?: false | "dormer" | "chimney" | "window" | "hole" | "line" | "face" | "tower";
     /** Where the pointer is nothing can stand: the object dragged there, or the outline of the one to place, and why (the core's answer). */
     refused?: { item: ItemRef | null; outline: Point2[]; text: string } | null;
-    onplace?: (x: number, y: number) => void;
+    /** A press that places something: the point on the grid, and where the pointer was when the grid may have moved it (not with Alt). */
+    onplace?: (x: number, y: number, pointer: Point2) => void;
     /** The selected chimney, roof window or roof opening, or null. */
     openSel?: OpeningSel;
     /** The selected hand-drawn line or face, or null. */
@@ -811,7 +812,7 @@
     if (placing && e.button === 0) {
       const p = localPoint(e);
       const w = magnetPoint(p.x, p.y, e.altKey);
-      onplace?.(w.x, w.y);
+      onplace?.(w.x, w.y, e.altKey ? w : { x: wx(p.x), y: wy(p.y) });
       return;
     }
     if (drawing && e.button === 0) {

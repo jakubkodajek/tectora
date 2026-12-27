@@ -18,6 +18,7 @@ pub mod examples;
 pub mod export;
 pub mod flat;
 pub mod geom;
+pub mod jobcommands;
 pub mod library;
 pub mod lineinfo;
 mod material_split;

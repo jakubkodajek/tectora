@@ -161,3 +161,282 @@ fn a_footprint_being_drawn_names_the_walls_that_cross_or_run_back() {
         []
     );
 }
+
+/// A gable house off every grid: `L` x `W` m, 40 degrees, eaves at 3 m and
+/// overhangs of `OH` all round, turned by `deg`, moved and mirrored or not.
+struct Turned {
+    project: Project,
+    deg: f64,
+    mirrored: bool,
+}
+
+const L: f64 = 11.37;
+const W: f64 = 7.83;
+const OH: f64 = 0.3;
+
+impl Turned {
+    fn all() -> Vec<Turned> {
+        let mut out = Vec::new();
+        for deg in [0.0, 37.0, 90.0, 211.3] {
+            for mirrored in [false, true] {
+                out.push(Turned::new(deg, mirrored));
+            }
+        }
+        out
+    }
+
+    fn new(deg: f64, mirrored: bool) -> Turned {
+        let mut house = Turned {
+            project: Project::new("Turned"),
+            deg,
+            mirrored,
+        };
+        let mut corners = [(0.0, 0.0), (L, 0.0), (L, W), (0.0, W)];
+        if mirrored {
+            corners.reverse();
+        }
+        let edges = (corners.iter().zip([40.0, 90.0, 40.0, 90.0]))
+            .map(|(&(x, y), pitch)| plain_edge(house.at(x, y), pitch, 3.0, OH))
+            .collect();
+        house.project.parts.push(RoofPart::new("House", edges));
+        house
+    }
+
+    /// Where the house's own (x, y) lies in the plan.
+    fn at(&self, x: f64, y: f64) -> Point2 {
+        let (sin, cos) = self.deg.to_radians().sin_cos();
+        let x = if self.mirrored { -x } else { x };
+        Point2::new(1.23 + x * cos - y * sin, -4.56 + x * sin + y * cos)
+    }
+
+    /// The end the core gives the house's own point, as (x, y) there and z.
+    fn end(&self, x: f64, y: f64) -> [f64; 3] {
+        self.own(line_end_at(&generate_project(&self.project), self.at(x, y)))
+    }
+
+    fn own(&self, q: [f64; 3]) -> [f64; 3] {
+        let (sin, cos) = self.deg.to_radians().sin_cos();
+        let (dx, dy) = (q[0] - 1.23, q[1] + 4.56);
+        let x = dx * cos + dy * sin;
+        let x = if self.mirrored { -x } else { x };
+        [x, dy * cos - dx * sin, q[2]]
+    }
+
+    /// The ends the editor gets for clicks (`clicked`) the grid drew at `drawn`.
+    fn clicked(&self, clicked: &[Point2], drawn: &[Point2]) -> Vec<[f64; 3]> {
+        let request = json!({ "op": "line_ends", "project": self.project, "points": drawn, "clicked": clicked });
+        let v = item_geometry(&serde_json::from_value(request).unwrap()).unwrap();
+        serde_json::from_value(v["ends"].clone()).unwrap()
+    }
+
+    /// Height of the roof over the house's own `y`.
+    fn z(y: f64) -> f64 {
+        3.0 + ((y + OH).min(W + OH - y)) * tan40()
+    }
+}
+
+fn length(a: [f64; 3], b: [f64; 3]) -> f64 {
+    (0..3).map(|k| (b[k] - a[k]).powi(2)).sum::<f64>().sqrt()
+}
+
+fn same(got: [f64; 3], want: [f64; 3], what: &str) {
+    assert!(length(got, want) < 1e-6, "{what}: {got:?} is not {want:?}");
+}
+
+#[test]
+fn an_end_within_25_cm_of_an_eave_or_a_verge_lies_on_it_however_the_house_is_turned() {
+    for h in Turned::all() {
+        let name = format!("{} deg, mirrored {}", h.deg, h.mirrored);
+        for out in [0.0, 0.001, 0.24] {
+            // Both eaves, then both verges, each away from every roof point.
+            same(h.end(3.1, -OH - out), [3.1, -OH, 3.0], &name);
+            same(h.end(3.1, W + OH + out), [3.1, W + OH, 3.0], &name);
+            same(h.end(-OH - out, 1.7), [-OH, 1.7, Turned::z(1.7)], &name);
+            same(
+                h.end(L + OH + out, 6.1),
+                [L + OH, 6.1, Turned::z(6.1)],
+                &name,
+            );
+        }
+        same(h.end(3.1, -OH - 0.26), [3.1, -OH - 0.26, 0.0], &name);
+        same(h.end(L + OH + 0.26, 6.1), [L + OH + 0.26, 6.1, 0.0], &name);
+        // Over the roof it stays where it is given.
+        same(
+            h.end(3.1, 0.05 - OH),
+            [3.1, 0.05 - OH, 3.0 + 0.05 * tan40()],
+            &name,
+        );
+        same(h.end(5.0, 3.0), [5.0, 3.0, Turned::z(3.0)], &name);
+    }
+}
+
+/// The grid of the plan, 0.5 m, as the editor draws a click on it.
+fn on_grid(p: Point2) -> Point2 {
+    Point2::new((p.x * 2.0).round() / 2.0, (p.y * 2.0).round() / 2.0)
+}
+
+#[test]
+fn a_click_on_a_roof_edge_or_ridge_stays_on_it_beside_the_grid() {
+    for h in Turned::all() {
+        let name = format!("{} deg, mirrored {}", h.deg, h.mirrored);
+        let ends = |a: (f64, f64), b: (f64, f64)| {
+            let at = [h.at(a.0, a.1), h.at(b.0, b.1)];
+            let e = h.clicked(&at, &at.map(on_grid));
+            (e[0], e[1])
+        };
+        // 3.5 m of the ridge from its end, and a piece in its middle.
+        for (from, to) in [(L + OH, L + OH - 3.5), (2.7, 6.2)] {
+            let (a, b) = ends((from, W / 2.0), (to, W / 2.0));
+            assert!((length(a, b) - 3.5).abs() < 1e-6, "{name}: {a:?} {b:?}");
+        }
+        // The rafter from the eave to the ridge, a finger's width beside both.
+        let (a, b) = ends((3.1, -OH - 0.02), (3.1, W / 2.0 + 0.02));
+        let want = (W / 2.0 + OH) / 40f64.to_radians().cos();
+        assert!((length(a, b) - want).abs() < 1e-6, "{name}: {a:?} {b:?}");
+        // On the slope, away from every line, the grid holds; beside the
+        // house too, at height 0.
+        let (p, q) = (h.at(5.0, 1.5), h.at(3.0, -2.0));
+        let e = h.clicked(&[p, q], &[on_grid(p), on_grid(q)]);
+        assert_eq!([e[0][0], e[0][1]], [on_grid(p).x, on_grid(p).y], "{name}");
+        assert!((e[0][2] - Turned::z(h.own(e[0])[1])).abs() < 1e-6, "{name}");
+        assert_eq!(e[1], [on_grid(q).x, on_grid(q).y, 0.0], "{name}");
+        // A coarse grid (zoomed out) that would pull a click off the roof, or
+        // onto it, does not: the click says which.
+        let (inside, outside) = (h.at(3.0, 0.2), h.at(3.0, -1.0));
+        let e = h.clicked(&[inside, outside], &[outside, inside]);
+        same(h.own(e[0]), [3.0, 0.2, Turned::z(0.2)], &name);
+        same(h.own(e[1]), [3.0, -1.0, 0.0], &name);
+    }
+}
+
+#[test]
+fn a_click_needs_its_point_and_coordinates_in_range() {
+    let ask = |clicked: Value| {
+        let request = json!({ "op": "line_ends", "project": house(), "points": [{ "x": 1.0, "y": 1.0 }], "clicked": clicked });
+        item_geometry(&serde_json::from_value(request).unwrap())
+    };
+    assert!(ask(json!([{ "x": 1.0, "y": 1.0 }])).is_ok());
+    assert!(ask(json!([])).is_ok());
+    assert!(ask(json!([{ "x": 1e300, "y": 0.0 }])).is_err());
+    assert!(ask(json!([{ "x": 1.0, "y": 1.0 }, { "x": 1.0, "y": 1.0 }])).is_err());
+}
+
+#[test]
+fn where_roofs_lie_over_each_other_the_end_lies_on_the_highest() {
+    // A low lean-to whose corner lies under the big roof.
+    let mut p = house();
+    let e = |x, y, pitch| plain_edge(Point2::new(x, y), pitch, 0.5, 0.0);
+    p.parts.push(RoofPart::new(
+        "Low",
+        vec![
+            e(3.1, 1.1, 10.0),
+            e(5.1, 1.1, 90.0),
+            e(5.1, 2.1, 10.0),
+            e(3.1, 2.1, 90.0),
+        ],
+    ));
+    let geos = generate_project(&p);
+    let q = line_end_at(&geos, Point2::new(3.0, 1.0));
+    assert!((q[2] - 3.0 - tan40()).abs() < 1e-6, "{q:?}");
+}
+
+/// A line with one end on the roof and the other at height 0 counts the
+/// height of the house with it; it is told whatever its code.
+#[test]
+fn a_line_from_the_roof_down_to_height_0_is_told() {
+    let told = |code: &str, a: [f64; 3], b: [f64; 3]| -> Vec<(String, Option<String>)> {
+        let mut p = Turned::new(0.0, false).project;
+        for e in &mut p.parts[0].edges {
+            e.start = Point2::new(e.start.x - 1.23, e.start.y + 4.56);
+        }
+        p.manual_lines.push(ManualLine {
+            a,
+            b,
+            code: code.into(),
+            length: None,
+            label: String::new(),
+        });
+        let geos = generate_project(&p);
+        (geos.iter().flat_map(|g| &g.warnings))
+            .map(|w| {
+                let v = serde_json::to_value(w).unwrap();
+                (
+                    v["kind"].as_str().unwrap().to_string(),
+                    v["code"].as_str().map(str::to_string),
+                )
+            })
+            .collect()
+    };
+    let one = vec![("line_not_level".to_string(), Some("on_ground".to_string()))];
+    let ridge = Turned::z(W / 2.0);
+    let top = [3.0, W / 2.0, ridge];
+    for code in ["WS", "G", "OL", "T", "F"] {
+        assert_eq!(told(code, [3.0, -0.5, 0.0], top), one, "{code}");
+        assert_eq!(told(code, top, [3.0, -0.5, 0.0]), one, "{code}");
+        // Stored before GEO-012, over the roof but at height 0.
+        assert_eq!(told(code, [3.0, 0.5, 0.0], top), one, "{code}");
+    }
+    // Not counted, on the roof with both ends, or beside it with both.
+    assert_eq!(told("M", [3.0, -0.5, 0.0], top), []);
+    assert_eq!(told("WS", [3.0, -OH, 3.0], top), []);
+    assert_eq!(told("WS", [3.0, -2.0, 0.0], [6.0, -2.0, 0.0]), []);
+}
+
+/// The check of an outline while it is drawn, at any angle and with corners
+/// rounded to the millimetre as the plan stores them.
+#[test]
+fn a_footprint_drawn_at_an_angle_names_the_same_walls() {
+    for h in Turned::all() {
+        let name = format!("{} deg, mirrored {}", h.deg, h.mirrored);
+        let ask = |pts: &[(f64, f64)]| -> Vec<(u64, String)> {
+            let mm = |v: f64| (v * 1000.0).round() / 1000.0;
+            let points: Vec<Value> = (pts.iter().map(|&(x, y)| h.at(x, y)))
+                .map(|p| json!({ "x": mm(p.x), "y": mm(p.y) }))
+                .collect();
+            let request = json!({ "op": "check_draft", "points": points });
+            let v = item_geometry(&serde_json::from_value(request).unwrap()).unwrap();
+            (v["walls"].as_array().unwrap().iter())
+                .map(|w| {
+                    (
+                        w["wall"].as_u64().unwrap(),
+                        w["code"].as_str().unwrap().into(),
+                    )
+                })
+                .collect()
+        };
+        assert_eq!(ask(&[(0.0, 0.0), (L, 0.0), (L, W), (0.0, W)]), [], "{name}");
+        assert_eq!(
+            ask(&[(0.0, 0.0), (L, 0.0), (L, W), (5.3, -3.1)])[0],
+            (2, "walls_cross".into()),
+            "{name}"
+        );
+        assert_eq!(
+            ask(&[(0.0, 0.0), (L, 0.0), (L - 4.13, 0.0)]),
+            [(1, "walls_overlap".into())],
+            "{name}"
+        );
+    }
+}
+
+/// Three measures of the triangle of a wall on a house off the grid: they
+/// agree as typed to the centimetre, and 5 cm off they do not.
+#[test]
+fn three_measures_of_a_turned_house_agree_or_are_refused() {
+    use tectora_core::commands::roof_helper_preview;
+    let h = Turned::new(37.0, true);
+    let (width, ridge) = (W / 2.0, Turned::z(W / 2.0));
+    for (off, fits) in [(0.0, true), (0.05, false)] {
+        for with_overhang in [false, true] {
+            let width = if with_overhang { width + OH } else { width };
+            let rafter = (W / 2.0 + OH) / 40f64.to_radians().cos();
+            let cm = |v: f64| (v * 1000.0).round() / 1000.0;
+            let request = json!({ "tool": "triangle", "width": cm(width), "rafter": cm(rafter) + off,
+                "ridge": cm(ridge), "width_includes_overhang": with_overhang });
+            let v =
+                roof_helper_preview(&h.project, 0, 0, &serde_json::from_value(request).unwrap())
+                    .unwrap();
+            let v = serde_json::to_value(v).unwrap();
+            assert_eq!(v["refused"].is_null(), fits, "{off} {with_overhang}: {v}");
+        }
+    }
+}

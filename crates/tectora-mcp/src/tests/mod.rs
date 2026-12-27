@@ -23,6 +23,7 @@ mod session;
 mod special_roofs;
 mod tool_coverage;
 mod towers_and_arcs;
+mod write_answers;
 
 /// Tests that read or write the settings file (through
 /// `TECTORA_CONFIG_DIR`) run one at a time, so one never sees the

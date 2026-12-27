@@ -406,10 +406,12 @@ impl RoofPart {
 
     /// Gives a part without a height of its own the height it shows now
     /// (its lowest eave), so that changing a wall's eave height afterwards
-    /// does not change the building height. Called before an eave edit.
+    /// does not change the building height. Called before an eave edit. An
+    /// eave no building can have is no height to keep: that edit puts it
+    /// right (`INP-007`).
     pub fn freeze_height(&mut self) {
         if self.height.is_none() {
-            self.height = self.building_height();
+            self.height = (self.building_height()).filter(|h| (0.0..=MAX_HEIGHT).contains(h));
         }
     }
 

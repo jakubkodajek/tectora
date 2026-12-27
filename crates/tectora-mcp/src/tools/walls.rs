@@ -166,6 +166,9 @@ pub(crate) fn part_schema() -> Value {
     })
 }
 
+/// The most states of a building a list of operations is judged against.
+const MAX_STAGES: usize = 32;
+
 impl Server {
     pub(crate) fn update_edges(&self, args: &Value) -> ToolResult {
         let (id, before) = self.load(args)?;
@@ -299,9 +302,19 @@ impl Server {
         let ops = arg(args, "operations")?
             .as_array()
             .ok_or("`operations` must be a list")?;
+        // The building before each run of shifted walls: none of them may
+        // go through it (`INP-007`).
+        let mut stages: Vec<RoofPart> = Vec::new();
+        let mut shifting = false;
         for (k, op) in ops.iter().enumerate() {
             let at = |m: String| format!("operation {k}: {m}");
             let part = &mut p.parts[pi];
+            let shifts = op.get("op").and_then(Value::as_str) == Some("shift_wall");
+            if shifts && !shifting && stages.len() < MAX_STAGES {
+                let sound = tectora_core::edit::buildable::check_stages(&stages, pi, part);
+                stages.extend(sound.is_ok().then(|| part.clone()));
+            }
+            shifting = shifts;
             let n = part.edges.len();
             let xy = || -> Result<Point2, String> {
                 Ok(Point2::new(
@@ -405,6 +418,7 @@ impl Server {
                 other => return Err(at(format!("unknown op `{other}`"))),
             }
         }
+        tectora_core::edit::buildable::check_stages(&stages, pi, &p.parts[pi])?;
         // An arc that makes the outline invalid is refused, as in the
         // editor (audit ARCH-005).
         let arcs = ops.iter().any(|o| {

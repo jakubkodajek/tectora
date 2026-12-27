@@ -502,10 +502,13 @@ pub enum GeometryRequest {
     /// Where the ends of a hand-drawn line clicked at `points` lie
     /// (`edit::probe::line_end_at`, as MCP `set_manual` takes an end given
     /// as `[x, y]`): `{ends: [[x, y, z]]}`. A job too complex to calculate
-    /// has no roof to lie on: height 0.
+    /// has no roof to lie on: height 0. `clicked`: where the pointer was for
+    /// each point the plan's grid moved (`edit::probe::clicked_line_end`).
     LineEnds {
         project: Box<Project>,
         points: Vec<crate::geom::Point2>,
+        #[serde(default)]
+        clicked: Vec<crate::geom::Point2>,
     },
     /// The corners of a regular polygon (`edit::transform::regular_polygon`).
     RegularPolygon {
@@ -712,8 +715,13 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
                 .collect();
             Ok(serde_json::json!({ "walls": walls }))
         }
-        GeometryRequest::LineEnds { project, points } => {
-            if !points_ok(points) {
+        GeometryRequest::LineEnds {
+            project,
+            points,
+            clicked,
+        } => {
+            let paired = clicked.is_empty() || clicked.len() == points.len();
+            if !points_ok(points) || !points_ok(clicked) || !paired {
                 return Err(bad());
             }
             check_input(project)?;
@@ -724,7 +732,11 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
             };
             let ends: Vec<[f64; 3]> = points
                 .iter()
-                .map(|&p| crate::edit::probe::line_end_at(&geos, p))
+                .enumerate()
+                .map(|(i, &p)| match clicked.get(i) {
+                    Some(&c) => crate::edit::probe::clicked_line_end(&geos, c, p),
+                    None => crate::edit::probe::line_end_at(&geos, p),
+                })
                 .collect();
             Ok(serde_json::json!({ "ends": ends }))
         }
@@ -934,13 +946,16 @@ pub fn offset_wall(
     }
     check_input(&next)?;
     // The save's own rule, before the editor takes the job over.
-    match crate::edit::buildable::first_unbuildable(&[project], None, &next) {
-        Some(r) => Err(CommandError {
-            code: "not_buildable",
-            detail: r.text(),
-        }),
-        None => Ok(next),
+    let not_buildable = |detail| CommandError {
+        code: "not_buildable",
+        detail,
+    };
+    if let Some(r) = crate::edit::buildable::first_unbuildable(&[project], None, &next) {
+        return Err(not_buildable(r.text()));
     }
+    let was = &project.parts[part..=part];
+    crate::edit::buildable::check_stages(was, part, &next.parts[part]).map_err(not_buildable)?;
+    Ok(next)
 }
 
 /// The tower dialog's OK: tower `index` replaced, or `tower` added

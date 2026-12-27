@@ -133,9 +133,11 @@ overhang and an empty job name; a write that changes nothing answers
 `saved: false`.
 No write introduces what cannot be a roof, and a revert or a write merged onto
 another change is judged the same: `walls_cross`, `outline_too_thin` (a
-building, spike or slit narrower than 5 cm), `wall_past_opposite` (a wall moved beyond the opposite one), `eave_range` and
+building, spike or slit narrower than 5 cm), `wall_past_opposite` (a wall moved beyond the opposite one or
+the opposite corner), `eave_range` and
 `height_range` (above 1000 m), `overhang_range` (above 20 m),
-`material_unknown`, `priority_range` (0 or 1). The text names the building and
+`material_unknown` (also when `material_names` drops the name of a number in
+use), `priority_range` (0 or 1). The text names the building and
 wall; nothing is saved. A list of operations is judged by its end. What a job
 already had stays editable. Usually a value is in cm or mm, or an operation
 hit the wrong wall.
@@ -838,7 +840,8 @@ its code or on another hand-drawn one. If it only traces that line, remove it.
 Notices about odd values, which may be meant: `unusual_face_size` (`face`;
 over 10 000 m², or with `code` `distance` over 1000 m from every building),
 `unusual_face_pitch` (`face`; over 75°), `line_not_level` (`line`: an eave or a
-ridge with ends `value` m apart in height), `line_below_ground` (`line`),
+ridge with ends `value` m apart in height, or with `code` `on_ground` a line
+of any counted code from the roof down to an end at height 0), `line_below_ground` (`line`),
 `line_typed_length` (`line`; over ten times the drawn length) and
 `unusual_tower_height` (`towers`; base over 30 m, or a roof over 30 m tall).
 Check the value against the drawing (cm or mm typed as m).
@@ -941,7 +944,7 @@ also answers with `warnings` (each with `part`, the same entries as calc's
 part `warnings`; one that belongs to no building has no `part`) when the roof
 looks wrong after it, and with calc's `input_notices` (an unusually large
 value, a half-hip or pitch break above the ridge): tell the user. So do a
-revert and `import_job`. `calc`
+revert, `import_job`, `duplicate_project` and `restore_project`. `calc`
 lists left-out input under `problems`, and `export_list`, `store_result` and
 `update_job` to `offer`, `ordered` or `done` refuse such a job until it is
 fixed, as they refuse one without a building and one with the warning
@@ -1575,7 +1578,11 @@ check the settings in the app, which shows the jobs folder in use; any
 change in its Settings writes a new file (the damaged one is kept as
 `effective.settings_backup`, `settings.json.bad`). A jobs or drawings
 folder that is not an absolute path (`rel_lib`, `~/Tectora`) is such an
-error too.
+error too. The drawings inbox cannot be a whole drive, and neither folder
+can lie in the library's own ones (`.files`, `.trash`, `.activity`); both are
+judged as they would be after the change (`folder_not_allowed`). When
+`effective.drawings_dir_refused` names a folder, the settings hold such an
+inbox and it is not used: tell the user to choose another one.
 
 When the user changes the jobs folder, the server moves with the app. The
 first library call after the move says so: a call by `id` is refused with

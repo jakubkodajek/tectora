@@ -4,7 +4,7 @@
 // overhang 0.5 m: its ridge runs along y = 4 from x = -0.5 to 12.5.
 import type { Locator, Page } from "@playwright/test";
 import { bar, clickPlan, manualTool, openEditor, plan, planXY, selectWall, setField, tool } from "./editor";
-import { createExample, expect, loadProject, test, waitForProject } from "./fixtures";
+import { bridge, createExample, expect, loadProject, test, waitForProject } from "./fixtures";
 import { cs } from "./i18n";
 
 const dialog = (page: Page) => page.getByRole("dialog");
@@ -363,4 +363,161 @@ test.describe("small messages (UI-10)", () => {
     await expect(add).toHaveAttribute("title", cs("edge.addBreakFull"));
     expect((await wall0(id)).breaks.length).toBeGreaterThan(1);
   });
+});
+
+// The same rules on houses whose walls and roof edges lie on no grid line:
+// the example above has every eave and ridge on the plan's 0.5 m grid.
+test.describe("off the grid", () => {
+  const [L, W, OH] = [11.37, 7.83, 0.3];
+  const rad = (deg: number) => (deg * Math.PI) / 180;
+  const RIDGE = 3 + (W / 2 + OH) * Math.tan(rad(40));
+  /** The plan point of the house's own (x, y): turned by 37 degrees and moved. */
+  const at = (x: number, y: number): [number, number] => [
+    1.23 + x * Math.cos(rad(37)) - y * Math.sin(rad(37)),
+    -4.56 + x * Math.sin(rad(37)) + y * Math.cos(rad(37)),
+  ];
+
+  /** The gable example with an overhang of 0.3 m; `turned`: also 11.37 x 7.83 m, turned and moved. */
+  async function house(name: string, turned: boolean) {
+    const id = await createExample("gable", name);
+    const p = await loadProject(id);
+    const corners = [[0, 0], [L, 0], [L, W], [0, W]] as const;
+    p.parts[0].edges.forEach((e: any, i: number) => {
+      e.overhang = OH;
+      if (!turned) return;
+      const [x, y] = at(...corners[i]);
+      e.start = { x, y };
+    });
+    await bridge("save_project", { id, project: p });
+    return id;
+  }
+
+  async function draw(page: Page, id: string, from: readonly [number, number], to: readonly [number, number]) {
+    const n = (await loadProject(id)).manual_lines?.length ?? 0;
+    await manualTool(page, "line");
+    await clickPlan(page, ...from);
+    await clickPlan(page, ...to);
+    const { a, b } = (await waitForProject(id, (p) => p.manual_lines?.length === n + 1)).manual_lines[n];
+    return { a, b, length: Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) };
+  }
+
+  test("an end clicked on an eave between two grid lines stays on it (UI-02)", async ({ app, page }) => {
+    const id = await house("Přesah 30", false);
+    await openEditor(app, "Přesah 30");
+    await expect(page.locator(".results .hero strong")).not.toHaveText("—");
+    const l = await draw(page, id, [3, -OH], [3, 4]);
+    expect(l.a[1]).toBeCloseTo(-OH, 6);
+    expect(l.a[2]).toBeCloseTo(3, 6);
+    expect(l.length).toBeCloseTo(4.3 / Math.cos(rad(40)), 3);
+    // Beside the roof by more than 25 cm: the ground, and the results say what that does.
+    await draw(page, id, [5, -1], [5, 4]);
+    await bar(page, "manual.line").locator("select").first().selectOption("WS");
+    await expect(page.locator(".results")).toContainText(cs("res.warn.line_on_ground", { n: 2, v: "6,61" }));
+  });
+
+  test("lines on a turned house count their true length (UI-02)", async ({ app, page }) => {
+    const id = await house("Otočený", true);
+    await openEditor(app, "Otočený");
+    await expect(page.locator(".results .hero strong")).not.toHaveText("—");
+    const ridge = await draw(page, id, at(L + OH, W / 2), at(L + OH - 3.5, W / 2));
+    expect(ridge.length).toBeCloseTo(3.5, 1);
+    expect([ridge.a[2], ridge.b[2]].map((z) => +z.toFixed(4))).toEqual([+RIDGE.toFixed(4), +RIDGE.toFixed(4)]);
+    const rafter = await draw(page, id, at(3.1, -OH), at(3.1, W / 2));
+    expect(rafter.length).toBeCloseTo((W / 2 + OH) / Math.cos(rad(40)), 1);
+    expect(rafter.a[2]).toBeCloseTo(3, 4);
+  });
+
+  test("the plan stands still while a turned house's corner is dragged over a wall (UI-03)", async ({ app, page }) => {
+    await house("Otočené tažení", true);
+    await openEditor(app, "Otočené tažení");
+    await selectWall(page, 0);
+    const from = await planXY(page, ...at(0, 0));
+    const to = await planXY(page, ...at(6, W + 0.6));
+    const top = (await plan(page).boundingBox())!.y;
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 10 });
+    await expect(page.locator(".results")).toContainText(cs("res.notCalculated"));
+    const held = await page.locator(".statusbar .coords").textContent();
+    await page.mouse.move(to.x + 1, to.y);
+    await page.mouse.move(to.x, to.y);
+    expect((await plan(page).boundingBox())!.y).toBe(top);
+    expect(await page.locator(".statusbar .coords").textContent()).toBe(held);
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+  });
+
+  test("a footprint drawn at an angle is red where it crosses or runs back (UI-07)", async ({ app, page }) => {
+    await house("Šikmý obrys", true);
+    await openEditor(app, "Šikmý obrys");
+    await tool(page, "tool.draw").click();
+    for (let i = 0; i < 4; i++) await page.keyboard.press("-");
+    const bad = page.getByTestId("draft-refused");
+    // Alt: no grid, the corners lie where they are pressed.
+    const alt = async (p: [number, number], press: boolean) => {
+      const q = await planXY(page, ...p);
+      await page.keyboard.down("Alt");
+      await page.mouse.move(q.x, q.y);
+      if (press) await page.mouse.click(q.x, q.y);
+      await page.keyboard.up("Alt");
+    };
+    for (const p of [at(0, -14), at(9.3, -14), at(9.3, -8.1)]) await alt(p, true);
+    await expect(bad).toHaveCount(0);
+    await alt(at(4.1, -16.2), false);
+    await expect(bad).toContainText(cs("draw.crosses"));
+    await alt(at(0, -8.1), false);
+    await expect(bad).toHaveCount(0);
+  });
+
+  test("a window of a turned house is refused with its reason, and the mark goes (UI-08, UI-09)", async ({ app, page }) => {
+    const id = await house("Otočené okno", true);
+    await openEditor(app, "Otočené okno");
+    await tool(page, "tool.window").click();
+    await clickPlan(page, ...at(4, 1.6));
+    await waitForProject(id, (p) => p.windows?.length === 1);
+    const win = bar(page, "opening.window");
+    const height = field(win, cs("opening.height"));
+    await setField(height, "9");
+    await expect(height).toHaveAttribute("aria-invalid", "true");
+    expect((await height.getAttribute("title"))!.length).toBeGreaterThan(cs("opening.offRoof.title").length + 5);
+    await setField(field(win, cs("opening.width")), "1");
+    await waitForProject(id, (p) => p.windows[0].width === 1);
+    await expect(height).not.toHaveAttribute("aria-invalid", "true");
+    await tool(page, "tool.flat").click();
+    await expect(win.getByTestId("object-flat-roof")).toHaveText(cs("place.flatRoof"));
+  });
+
+  test("breaks end below a ridge between the grid's heights (UI-10)", async ({ app, page }) => {
+    const id = await house("Otočené zlomy", true);
+    await openEditor(app, "Otočené zlomy");
+    const def = await openWall(page);
+    const add = def.getByRole("button", { name: cs("edge.addBreak"), exact: true });
+    for (let i = 1; i <= 12; i++) {
+      await expect(page.getByTestId("calc-pending")).toHaveCount(0);
+      if (await add.isDisabled()) break;
+      await add.click();
+      await waitForProject(id, (p) => p.parts[0].edges[0].breaks?.length === i);
+      await expect(def.locator("label").filter({ hasText: cs("edge.breakHeight", { n: i }) })).toHaveCount(1);
+      await page.waitForTimeout(300);
+    }
+    await expect(add).toBeDisabled();
+    await expect(def.getByTestId("break-above-ridge")).toHaveCount(0);
+  });
+});
+
+test("an empty job offers no export and says why (NEW-UI-01)", async ({ app, page }) => {
+  const id = await createExample("gable", "Prázdná");
+  const p = await loadProject(id);
+  p.parts = [];
+  await bridge("save_project", { id, project: p });
+  await openEditor(app, "Prázdná");
+  const button = tool(page, "tool.export");
+  await expect(button).toBeDisabled();
+  await expect(button).toHaveAttribute("title", cs("tool.exportEmpty"));
+  // A standard roof put in: there is something to export.
+  await page.keyboard.press("Escape");
+  await tool(page, "tool.standard").click();
+  await expect(ok(page)).toBeEnabled();
+  await ok(page).click();
+  await expect(button).toBeEnabled();
 });

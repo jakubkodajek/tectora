@@ -40,6 +40,9 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
     case "unusual_face_pitch":
       return t("res.warn.unusual_face_pitch", { n: (w.face ?? 0) + 1, v: num(w.value) });
     case "line_not_level":
+      // From the roof down to an end at height 0, whatever its code (GEO-012).
+      if (w.code === "on_ground") return t("res.warn.line_on_ground", { n: (w.line ?? 0) + 1, v: num(w.value) });
+      return t("res.warn.line_not_level", { n: (w.line ?? 0) + 1, v: num(w.value) });
     case "line_below_ground":
     case "line_typed_length":
       return t(`res.warn.${w.kind}`, { n: (w.line ?? 0) + 1, v: num(w.value) });
