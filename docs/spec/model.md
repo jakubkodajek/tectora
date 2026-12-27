@@ -877,6 +877,19 @@ from another corner changes no area, no line total and no face count by more
 than 1e-6 of its value (1e-6 below one unit). This is `GEO-008` for one
 building under the own core.
 
+It holds in the whole range of coordinates a job may have (`MAX_COORD`, 1000 km).
+An area is a sum of products of two coordinates, so its last digit is 5e-7 m² at
+50 km and 2e-4 m² at 1000 km: at 50 km the upright face of a gable, which has no
+area in plan, had one of 2.4e-7 m², more than the 1e-7 the self-check allows it
+(`MODEL-014`), and a sound roof was refused as `internal`; at 60 km dormers were
+left out. So buildings that lie together (each
+group that touches, where the job is spread over 5 km or more) are calculated with
+the origin at the middle between them, to whole metres, and the roof is put back
+(`own::far`), from the distance on at which the notice `FarFromOrigin` is told
+(`FAR_ORIGIN`, 2500 m along x or y). Nearer nothing is moved: the last digits
+of every figure stay as they were. The notice is about the input, a coordinate
+probably mistyped, not about the figures.
+
 Move, turn, mirror and start corner are exact invariances; scaling holds when no
 drawn difference crosses a tolerance. The tolerances of `MODEL-013` are lengths
 and do not scale with the drawing: scaling plan and heights by `k` scales the
@@ -1001,6 +1014,7 @@ first may change with a millimetre. The port keeps both.
 - Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::a_plane_goes_on_over_a_raised_wall_from_five_millimetres_on`
 - Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::a_wall_carries_its_plane_from_five_millimetres_on`
 - Oracle: `crates/tectora-core/tests/analytic.rs::far_from_origin_precision`
+- Oracle: `crates/tectora-core/tests/far_away.rs`
 - Oracle: `crates/tectora-core/tests/deviation_cases.rs::a_roof_moved_from_the_origin_keeps_its_area`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_that_comes_in_on_its_line_between_edges_in_line_does_so_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::notch_sides_of_two_pitches_that_come_in_at_one_point_give_one_roof_in_every_pose`

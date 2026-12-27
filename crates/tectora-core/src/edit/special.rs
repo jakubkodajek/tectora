@@ -5,10 +5,12 @@
 //! the tower dialog and the tool.
 //!
 //! Only what the write introduces is refused: a tower that stands as it
-//! stood is not looked at, one the write changes may be as odd as a tower the
-//! job had. A tier on the point of the one under it is stored and told
+//! stood is not looked at, one the write changes may be as odd as it was, or
+//! as another the write changes or deletes, one for one; a tower's copy is
+//! as odd as the tower. A tier on the point of the one under it is stored and told
 //! (`check::WarningKind::TowerTierOnPoint`). Pure: no roof is calculated.
 
+use super::buildable::{all, unchanged};
 use super::dormers::parse_dormer;
 use super::values::same_dormer;
 use crate::model::{Dormer, ProblemItem, Project};
@@ -119,16 +121,45 @@ pub fn first_new(
     restored: Option<&Project>,
     after: &Project,
 ) -> Option<SpecialRefusal> {
-    let own = || states.iter().copied().chain(restored);
-    let towers: Vec<&Tower> = own().flat_map(|s| &s.towers).collect();
-    let tower = after.towers.iter().enumerate().find_map(|(index, t)| {
-        tower_faults(&towers, t).map(|(code, _)| SpecialRefusal {
+    let own: Vec<&Project> = states.iter().copied().chain(restored).collect();
+    let tower = tower_too_wide(&all(&own, |s| &s.towers), &after.towers);
+    tower.or_else(|| dormer_on_flat(states, restored, after))
+}
+
+/// The first of `after` that breaks a rule and none of `had` excuses: each
+/// one that was changed or deleted excuses one, no worse than it was, and
+/// each its copies.
+fn tower_too_wide(had: &[&Tower], after: &[Tower]) -> Option<SpecialRefusal> {
+    let (same, left) = unchanged(had, after);
+    let mut free: Vec<&Tower> = (had.iter().zip(left))
+        .filter(|(h, left)| *left && !broken(h).is_empty())
+        .map(|(h, _)| *h)
+        .collect();
+    let copy = |h: &Tower, t: &Tower| {
+        h.tiers == t.tiers && (h.shape, h.width, h.depth) == (t.shape, t.width, t.depth)
+    };
+    let mut odd: Vec<(usize, &Tower)> = (after.iter().enumerate())
+        .filter(|(i, t)| !same[*i] && !broken(t).is_empty())
+        .collect();
+    // One that was moved is excused by itself, and then by no other.
+    odd.retain(|(_, t)| {
+        if let Some(i) = free.iter().position(|h| copy(h, t)) {
+            free.remove(i);
+        }
+        !had.iter().any(|h| copy(h, t))
+    });
+    // The widest first, each excused by the widest left.
+    odd.sort_by(|a, b| b.1.reach().total_cmp(&a.1.reach()));
+    free.sort_by(|a, b| b.reach().total_cmp(&a.reach()));
+    let mut free = free.into_iter();
+    odd.into_iter().find_map(|(index, t)| {
+        let excuse = free.next();
+        tower_faults(excuse.as_slice(), t).map(|(code, _)| SpecialRefusal {
             owner: ProblemItem::Tower,
             index,
             code,
         })
-    });
-    tower.or_else(|| dormer_on_flat(states, restored, after))
+    })
 }
 
 /// The first dormer of `after` that a write puts on a roof that was flat and

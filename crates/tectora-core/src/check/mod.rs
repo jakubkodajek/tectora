@@ -140,8 +140,8 @@ pub enum WarningKind {
     /// The building stands further than [`FAR_ORIGIN`] from the plan's
     /// origin. The former core worked in single precision on the plan's own
     /// coordinates and lost area with the distance (1.3 % at 2.5 km on a
-    /// measured roof; audit MATHC-002); this one does not (MODEL-012), and
-    /// whether the notice stays is open (DEV-004). The result is kept. `value`: the distance
+    /// measured roof; audit MATHC-002); this one does not (MODEL-012): the
+    /// notice is about a coordinate probably mistyped (DEV-004). The result is kept. `value`: the distance
     /// of the furthest corner along x or y, m.
     FarFromOrigin,
     /// The building has roofed walls and its calculated roof has no area

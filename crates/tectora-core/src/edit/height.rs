@@ -27,7 +27,7 @@
 //! height, the building height unchanged.
 
 use super::round_to;
-use super::transform::inside_outline;
+use super::transform::{inside_outline, tower_on};
 use crate::geom::Point2;
 use crate::model::{EdgeDef, Project, RoofPart};
 
@@ -98,7 +98,8 @@ fn walls(project: &Project, part: usize) -> Result<&RoofPart, String> {
 }
 
 /// Moves the dormers, chimneys, towers and hand-drawn lines on part `part`
-/// (centre inside its outline) up by `d`. Returns whether any moved;
+/// (centre inside its outline; a tower by `tower_on`) up by `d`. Returns
+/// whether any moved;
 /// refused when a tower that moved has a problem it did not have (its base
 /// or its overhang's eave under the ground), with the tower's index and
 /// code, so the app's command and MCP answer alike (audit r3 ARCH-002), and
@@ -145,7 +146,7 @@ fn move_objects(project: &mut Project, part: usize, d: f64) -> Result<bool, Stri
     // A tower's base rises with the building as a chimney's top does
     // (audit r2 ARCH-001).
     for (k, t) in project.towers.iter_mut().enumerate() {
-        if on(t.center) {
+        if tower_on(&outline, t.center) {
             let had: Vec<&str> = t.problems().into_iter().map(|p| p.0).collect();
             let base = round_to(t.base_height + d, 3);
             // With the base on the ground first: an eave under it says more

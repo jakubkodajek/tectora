@@ -187,8 +187,9 @@ Walls, outline and bounds (`edit::buildable`; the app answers
 | Code | Refused |
 |---|---|
 | `walls_cross`, `too_few_edges`, `pitch_range`, `eave_negative`, `overhang_negative` and the values that are no numbers | the model's own problems (`Project::problems`) |
-| `outline_too_thin` | a building narrower than 5 cm, or two of its walls that run against each other nearer than 5 cm over more than 5 cm (a spike, a slit). A step between two walls in one direction is fine. Pieces of one straight wall count as one |
-| `wall_past_opposite` | a building turned over: a wall moved beyond the opposite one or the opposite corner (`edit::turned`), named by the wall that was moved. The end counts, whatever corners were put in, deleted or turned into direction changes in the same write: an outline that ran counter-clockwise, as every tool stores it, and now runs clockwise, or a triangle whose sides run back along their own lines. A building turned, mirrored or drawn anew is none, nor a triangle whose corner is dragged over the opposite wall. One stored clockwise is not judged: it may be the one that is put right |
+| `outline_too_thin` | a building narrower than 5 cm, or two of its walls that run against each other nearer than 5 cm over more than 5 cm (a spike, a slit). A step between two walls in one direction is fine. Pieces of one straight wall count as one. 5 cm itself is enough, and a length of 5 cm too short, in every pose and anywhere in the range of coordinates: widths and lengths are compared with a slack of 1e-6 m for the arithmetic (`WIDTH_NOISE`) |
+| `walls_touch` | a building whose walls touch so that the calculation has no roof for it: a corner on another wall, a courtyard at a corner or wall of the outline. The calculation's own test on the walls it takes (`MODEL-002`, within 1e-7 m, after they are put on common lines, `MODEL-026`), so what is saved has a roof there. Not walls on each other nor a wall of no length, which are told. One stored with it, or crossing itself, may stay so when it is edited |
+| `wall_past_opposite` | a building turned over: a wall moved beyond the opposite one or the opposite corner (`edit::turned`), named by the wall that was moved. The end counts, whatever corners were put in, deleted or turned into direction changes in the same write: an outline that ran counter-clockwise, as every tool stores it, and now runs clockwise, or a triangle whose sides run back along their own lines. A building turned, mirrored or drawn anew is none, nor a triangle whose corner is dragged over the opposite wall. One stored clockwise is not judged: it may be the one that is put right; nor is one whose outline crossed itself, which runs round neither way |
 | `eave_range`, `height_range` | an eave, a building's height or a tower's base above 1000 m |
 | `overhang_range` | an overhang above 20 m |
 | `material_unknown` | a material that is neither one of the five nor named in the job; also a name taken off the job's list while a wall, dormer or tower has its number |
@@ -203,15 +204,33 @@ cannot calculate is refused by the tower tools and dialog only.
 An outline crosses itself also where it does so exactly at one of its corners:
 a corner on another corner, or on another wall, from which it goes on to the
 other side. One that only touches there and turns back is no crossing: two
-rooms that meet at a corner are a roof (`MODEL-002`).
+rooms that meet at a corner are a roof (`MODEL-002`), any other touch is
+`walls_touch`.
 
 An outline is judged as the calculation takes it: a direction change is no
 wall, and imported wall records do not count (`model::taken_outline`).
 
+A building of the job that is moved, turned, mirrored or copied is as wide as
+it was: its corners are rounded to millimetres there, which may take up to 2 mm
+off its width, and it is not refused for that. An outline given with corners
+rounded to millimetres is judged by these corners.
+
+A wall is shifted parallel to itself (`edit::transform::shift_wall`, the editor
+and MCP `edit_walls`), its neighbours stretched to meet it. A rounded corner at
+its end goes along whole, along the wall behind it: the outline is that of the
+sharp corners shifted and rounded then. The shift is refused, in every pose
+alike, where there is no corner that could move: `shift_in_line`, the wall
+beside it runs in line with it (within 0.01 as the sine of the angle, more for a
+wall so short that corners rounded to millimetres turn it farther; one wall
+drawn in two pieces); `shift_arc`, it runs on, without a corner, into an arc that is
+no rounded corner (a semicircular end); `shift_no_length`, the wall or the one
+beside it has no length.
+
 Only what the write introduces counts. A wall, building or tower that is as it
 was is not judged; one that is changed may be no worse than it was. Each wall
 counts for itself: a wall with such a value gives no other one the right to
-it. The value goes along with its wall, to the pieces of a wall that is split
+it, and its own building's walls come before another's. A tower that reaches too far excuses itself and its copies, one for
+one, and no other. The value goes along with its wall, to the pieces of a wall that is split
 and to a copy of its building or tower; a building, wall or tier made anew has
 no excuse in it. A revert is judged by the names of its result: a number they
 do not cover is refused, unless the job it starts from held it without a name
@@ -313,8 +332,10 @@ above the roof as drawn and warns (`dormer_above_roof`): up to 2 m that holds
 for an edit too, above 2 m no edit introduces one. A stored one calculates and
 warns as before and may be edited towards better.
 
-A wall edit is never refused for what it does to the objects on the roof: the
-roofer turns the roof first and the dormers after. What it leaves, and what is
+A wall edit is not refused for what it does to the objects on the roof: the
+roofer turns the roof first and the dormers after. One exception is `INP-005`:
+an edit that would put two objects in one place, such as a flatter roof on which
+a dormer runs into a chimney, is refused (`objects_overlap`). What it leaves, and what is
 odd but may be meant, the job is told as `input_notices`, in the Results and
 the roof check: `dormer_below_roof`, `dormer_direction`, `chimney_below_roof`,
 also when another building's roof goes over them; `chimney_too_high`, a stored
@@ -396,12 +417,34 @@ pitch outside 0 to 89.9 degrees (`face_pitch`) are problems of the job
 left out of the figures and makes the job partial.
 
 An outline given anew keeps the roof of each wall, whichever corner it starts at
-and whichever way round it goes (`edit::outline`). A new wall is the old one between the same two
-corners, else the one it lies along (the longest shared piece first), else the
-one with one of its corners, else the nearest one that runs the same way, which
-is the wall of the same side moved. An old wall is one new wall: of a wall cut in two the
-longer piece keeps the roof and the other one is new. Where no wall is an old
-one (a house turned) they go by number.
+and whichever way round it goes (`edit::outline`), by the first of these that
+holds:
+
+1. It has the old corners: nothing changes, direction changes included.
+2. It has as many corners and is the old outline moved, turned by any angle,
+   scaled (evenly, or along the axes of the plan or of its longest wall),
+   mirrored, or corrected so that every wall runs as it did within 5 degrees
+   once the common turn is taken off: the walls keep their roofs and direction
+   changes in their order in the list, from the first corner that makes it true.
+   Where several do (a rectangle), the outline was given in the order it had and
+   not turned; else the corners lie nearest to the old ones after one move and
+   turn (up to 10 cm), of equal ones that without a turn, then that in the order
+   of the list; else, for one of another size, it stands as it stood if a wall
+   lies along an old one or its middle is near the old one (a quarter of its
+   diagonal). A rectangle turned by exactly 180 degrees is so
+   read as moved: its figures are the same.
+3. Otherwise a new wall is the old one between the same two corners, else the one
+   it lies along (the longest shared piece first), else the one with one of its
+   corners, else the nearest one that runs the same way. An old wall is one new
+   wall: of a wall cut in two the longer piece keeps the roof and the other one
+   is new. Direction changes are dropped.
+4. A wall that is no old one gets the eave most walls of the building have,
+   never a gable, and is named in the answer (`new_walls`).
+
+A tower stands on a building when its centre lies within the walls or on them, a
+corner included, up to 5 cm beside them and however the building is turned
+(`edit::transform::tower_on`). It moves, turns, is copied and is deleted with the
+building when it stands on no other, and rises with it.
 
 A dormer is deleted with the chimneys, windows and openings that belong to it
 (`INP-005`: wholly on its own roof), in the editor, whose question names them,
@@ -412,6 +455,9 @@ too complex to calculate the dormer goes alone.
 - Kind: decision
 - Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world)
 - Oracle: `crates/tectora-core/tests/buildable.rs`
+- Oracle: `crates/tectora-core/tests/shapes_in_every_pose.rs`
+- Oracle: `crates/tectora-mcp/src/tests/buildable.rs::a_wall_is_shifted_parallel_to_itself_or_not_at_all`
+- Oracle: `crates/tectora-mcp/src/tests/buildable.rs::a_building_is_turned_and_moved_wherever_it_may_stand`
 - Oracle: `crates/tectora-core/src/notices.rs::a_pitch_that_may_be_percent_is_a_notice`
 - Oracle: `crates/tectora-core/src/notices.rs::an_upright_half_hip_is_a_notice`
 - Oracle: `crates/tectora-core/src/notices.rs::an_unusual_direction_change_is_a_notice`
@@ -473,6 +519,13 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::what_a_shortened_house_leaves_behind_is_told`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_keeps_the_walls_by_their_corners`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::deleting_a_dormer_deletes_what_lies_on_it`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs`
+- Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_moves_a_house_with_its_roofs`
+- Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_with_the_same_corners_changes_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_gives_a_new_wall_an_eave_and_names_it`
+- Oracle: `crates/tectora-core/tests/tower_on_building.rs`
+- Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::a_corner_turret_goes_with_its_house`
+- Oracle: `crates/tectora-core/tests/same_place.rs::a_flatter_wall_that_pushes_one_window_into_another_is_refused`
 
 ## DATA: job files and the library
 

@@ -362,6 +362,8 @@ export function refusalReason(detail: string | undefined, project?: Pick<Project
   if (/the helper gives values a wall does not take/.test(d)) return t("refuse.helperRange");
   const arc = arcReason(d);
   if (arc) return arc;
+  const shift = d.match(/\((shift_[a-z_]+)\)\s*$/)?.[1];
+  if (shift && SHIFT_KEYS.has(shift)) return t(SHIFT_KEYS.get(shift)!);
   const range = d.match(/out of range \((-?[\d.]+) to (-?[\d.]+) m/);
   if (range) {
     const f = (x: string) => new Intl.NumberFormat(numberLocale(), { useGrouping: false, maximumFractionDigits: 3 }).format(+x);
@@ -502,6 +504,13 @@ const ARC_KEYS = new Map<string, string>([
   ["arc_touches", "arc.err.touches"],
   ["arc_invalid", "arc.err.invalid"],
   ["arc_none", "arc.err.none"],
+]);
+
+/** The text of each code a shifted wall is refused with (core `edit::transform::SHIFT_CODES`). */
+const SHIFT_KEYS = new Map<string, string>([
+  ["shift_in_line", "xf.err.inLine"],
+  ["shift_arc", "xf.err.arc"],
+  ["shift_no_length", "xf.err.noLength"],
 ]);
 
 /**

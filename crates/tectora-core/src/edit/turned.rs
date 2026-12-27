@@ -38,6 +38,12 @@ impl Shape {
     }
 }
 
+/// Whether `b` is `a` moved, turned or mirrored, but for what rounding its
+/// corners to millimetres does to the walls' lengths.
+pub(super) fn congruent(a: &RoofPart, b: &RoofPart) -> bool {
+    (Shape::of(a).zip(Shape::of(b))).is_some_and(|(a, b)| a.congruent(&b))
+}
+
 /// How wall `b` runs to wall `a`: 1 the same way, -1 against it, 0 neither.
 fn way(a: &Side, b: &Side) -> i8 {
     let unit = |w: &Side| {
@@ -93,7 +99,12 @@ fn moved(was: &Shape, now: &Shape) -> Option<usize> {
 /// corner dragged over the opposite wall is a triangle like any other. Pushed
 /// through by just its height it is the triangle turned about that corner:
 /// `shifted` says that its walls were shifted, not the building turned.
+/// An outline that crosses itself runs round neither way, whatever the sign
+/// of its area: putting it right is no wall pushed through.
 pub(super) fn through(was: &RoofPart, now: &RoofPart, shifted: bool) -> Option<Option<usize>> {
+    if !crate::model::crossing_walls(was).is_empty() {
+        return None;
+    }
     let (was, now) = (Shape::of(was)?, Shape::of(now)?);
     crate::work::tick(was.walls.len() * (was.walls.len() + now.walls.len()));
     // The lines of the old walls the new ones run back along, or as before;

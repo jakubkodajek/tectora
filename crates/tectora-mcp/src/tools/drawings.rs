@@ -742,6 +742,7 @@ fn check_traced(points: &[[f64; 2]]) -> Result<(), String> {
     job.parts.push(part);
     match buildable::first_unbuildable(&[], None, &job) {
         Some(r) if r.code == "walls_cross" => Err("walls_cross: the outline crosses itself; give the corners in order around it, or use a smaller snap_mm".into()),
+        Some(r) if r.code == "walls_touch" => Err("walls_touch: a corner of the outline lies on another of its walls; give the corners in order around the building itself, or use a smaller snap_mm".into()),
         Some(r) => Err(format!("{}: the outline, or a piece or gap of it, is narrower than 5 cm between two walls; give the corners of the building itself, or use a smaller snap_mm", r.code)),
         None => Ok(()),
     }

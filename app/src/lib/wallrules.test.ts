@@ -57,7 +57,7 @@ describe("what cannot be a roof is refused with its reason (INP-007)", () => {
   });
 
   it("names the building in every language, with no raw code", () => {
-    const codes = ["outline_too_thin", "wall_past_opposite", "eave_range", "overhang_range", "height_range", "material_unknown", "priority_range", "walls_cross", "too_few_edges", "pitch_range"];
+    const codes = ["outline_too_thin", "walls_touch", "wall_past_opposite", "eave_range", "overhang_range", "height_range", "material_unknown", "priority_range", "walls_cross", "too_few_edges", "pitch_range"];
     for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
       i18n.locale = locale;
       for (const code of codes) {

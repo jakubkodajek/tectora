@@ -8,7 +8,7 @@ use std::f64::consts::{PI, TAU};
 
 use serde::{Deserialize, Serialize};
 
-use super::round_to;
+use super::{arcs, round_to};
 use crate::geom::Point2;
 use crate::model::{
     Chimney, Dormer, EdgeDef, ManualFace, ManualLine, Project, RoofPart, RoofWindow,
@@ -134,6 +134,13 @@ fn map_part(part: &RoofPart, m: Power, name: String) -> RoofPart {
         name,
         edges: map_chain(&part.edges, first, m).0,
     }
+}
+
+/// The mirror image of `part`, its roof and direction changes with it.
+pub(super) fn mirrored(part: &RoofPart) -> RoofPart {
+    let centre = Point2::new(0.0, 0.0);
+    let m = Power(PlanMap::Mirror { centre, deg: 90.0 }, 1);
+    map_part(part, m, part.name.clone())
 }
 
 /// A dormer's walls as a chain; its host wall moves with it. A map that
@@ -487,21 +494,26 @@ pub fn removed_with_dormers(project: &Project, dormers: &[usize]) -> Result<Remo
     Ok(out)
 }
 
-/// The towers standing on the buildings `parts`: their centre within the
-/// walls of one of them and of no other building.
+/// The towers standing on the buildings `parts` ([`tower_on`]) and on no
+/// other building.
 fn towers_on(project: &Project, parts: &[usize]) -> Vec<usize> {
     (project.towers.iter().enumerate())
-        .filter(|(_, t)| only_within(project, parts, t.center))
+        .filter(|(_, t)| only(project, parts, |q| tower_on(q, t.center)))
         .map(|(k, _)| k)
         .collect()
 }
 
 /// Whether `p` lies within the walls of one of the buildings `parts` and
-/// of no other building: the plan rule of the towers and of the hand-drawn
-/// lines and faces a building takes along.
+/// of no other building: the plan rule of the hand-drawn lines and faces a
+/// building takes along.
 fn only_within(project: &Project, parts: &[usize], p: Point2) -> bool {
+    only(project, parts, |q| inside_outline(q, p))
+}
+
+/// Whether something is `on` one of the buildings `parts` and on no other.
+fn only(project: &Project, parts: &[usize], on: impl Fn(&RoofPart) -> bool) -> bool {
     let hosts: Vec<usize> = (0..project.parts.len())
-        .filter(|&j| inside_outline(&project.parts[j], p))
+        .filter(|&j| on(&project.parts[j]))
         .collect();
     hosts.iter().any(|j| parts.contains(j)) && hosts.iter().all(|j| parts.contains(j))
 }
@@ -636,7 +648,7 @@ pub fn replace_part(
     Ok(drop_towers_left(project, &old))
 }
 
-/// Removes the towers whose centre lies in `old`'s walls and in no
+/// Removes the towers that stood on `old` and stand on no
 /// building of `project`; returns their indices.
 fn drop_towers_left(project: &mut Project, old: &RoofPart) -> Vec<usize> {
     let gone: Vec<usize> = project
@@ -644,8 +656,7 @@ fn drop_towers_left(project: &mut Project, old: &RoofPart) -> Vec<usize> {
         .iter()
         .enumerate()
         .filter(|(_, t)| {
-            inside_outline(old, t.center)
-                && !project.parts.iter().any(|q| inside_outline(q, t.center))
+            tower_on(old, t.center) && !project.parts.iter().any(|q| tower_on(q, t.center))
         })
         .map(|(k, _)| k)
         .collect();
@@ -653,6 +664,27 @@ fn drop_towers_left(project: &mut Project, old: &RoofPart) -> Vec<usize> {
         project.towers.remove(k);
     }
     gone
+}
+
+/// How far beside a wall a tower's centre may lie and still be on it, m: a
+/// step of the plan's grid.
+const ON_WALL: f64 = 0.05;
+
+/// Whether a tower with its centre at `p` stands on the building `part`: the
+/// centre within its walls or on them, a corner included, however the
+/// building is turned (`INP-007`). The one rule for the towers that move,
+/// turn, rise and go with a building.
+pub fn tower_on(part: &RoofPart, p: Point2) -> bool {
+    let o = part.outline();
+    let near = |(a, b): (Point2, Point2)| {
+        let (x, y) = (b.x - a.x, b.y - a.y);
+        let long = x * x + y * y;
+        let t = ((p.x - a.x) * x + (p.y - a.y) * y) / if long > 0.0 { long } else { 1.0 };
+        let t = t.clamp(0.0, 1.0);
+        // A hair more, so that 5 cm typed are 5 cm in every pose.
+        (p.x - a.x - t * x).hypot(p.y - a.y - t * y) <= ON_WALL + 1e-3
+    };
+    inside_polygon(&o, p) || (0..o.len()).any(|i| near((o[i], o[(i + 1) % o.len()])))
 }
 
 /// Even-odd point-in-polygon test on the part's wall outline.
@@ -1166,47 +1198,112 @@ pub fn follow_roof(
     }
 }
 
+/// The codes that end the refusal of a shifted wall ([`shift_wall`]); the app
+/// translates by them.
+pub const SHIFT_IN_LINE: &str = "shift_in_line";
+pub const SHIFT_ARC: &str = "shift_arc";
+pub const SHIFT_NO_LENGTH: &str = "shift_no_length";
+/// Every code a shifted wall's refusal ends with.
+pub const SHIFT_CODES: [&str; 3] = [SHIFT_IN_LINE, SHIFT_ARC, SHIFT_NO_LENGTH];
+
+/// The sine under which a wall runs in line with the one beside it, as
+/// `corners::set_wall_length` takes two walls as parallel (about 0.6°).
+const IN_LINE: f64 = 0.01;
+/// By how much corners rounded to millimetres turn a wall, times its length,
+/// m: with that a short wall is in line that would not be by `IN_LINE`.
+const CORNERS_OFF: f64 = 1.5e-3;
+
+/// Whether a corner between walls of the directions `u` and `v` (units) and
+/// the lengths `l` and `m` cannot be found: they run along one line, but for
+/// what the rounding of their corners turns them.
+fn in_line((u, l): (Point2, f64), (v, m): (Point2, f64)) -> bool {
+    (u.x * v.y - u.y * v.x).abs() <= IN_LINE.max(CORNERS_OFF / l + CORNERS_OFF / m)
+}
+
 /// Moves wall `ei` of a part parallel to itself by `d` metres outward (the
 /// roof side is to the left of the wall in a counter-clockwise outline, so
 /// outward is to the right), its neighbours stretched to meet it (DACAD:
-/// Parallele Linie / Wände ändern). Returns false if a neighbour runs
-/// parallel to the wall, where no corner can be found.
-pub fn offset_wall(part: &mut RoofPart, ei: usize, d: f64) -> bool {
-    let n = part.edges.len() as isize;
-    if n < 3 || ei as isize >= n {
-        return false;
+/// Parallele Linie / Wände ändern). A rounded corner at an end of the wall
+/// goes along whole, along the wall behind it: the outline is the one of the
+/// sharp corners shifted and rounded then (`INP-007`). Refused, with one of
+/// [`SHIFT_CODES`], where no corner can be found: a neighbour runs in line
+/// with the wall or has no length, or the wall runs on into an arc that is no
+/// rounded corner. The part is then as it was.
+pub fn shift_wall(part: &mut RoofPart, ei: usize, d: f64) -> Result<(), String> {
+    let n = part.edges.len();
+    if n < 3 || ei >= n {
+        return Err(format!("wall {ei} does not exist ({SHIFT_NO_LENGTH})"));
     }
-    let at = |i: isize| part.edges[i.rem_euclid(n) as usize].start;
-    let ei = ei as isize;
+    let at = |i: usize| part.edges[i % n].start;
+    // The direction from `p` to `q` and how far it is.
+    let run = |p: Point2, q: Point2| {
+        let len = p.distance(q);
+        (len >= 1e-9).then(|| (Point2::new((q.x - p.x) / len, (q.y - p.y) / len), len))
+    };
+    let no_length = |i: usize| {
+        format!(
+            "wall {i} has no length, so the shifted wall has no corner there ({SHIFT_NO_LENGTH})"
+        )
+    };
     let (a, b) = (at(ei), at(ei + 1));
-    let len = (b.x - a.x).hypot(b.y - a.y);
-    if len < 1e-9 {
-        return false;
-    }
+    let wall = run(a, b).ok_or_else(|| no_length(ei))?;
+    let u = wall.0;
     let area: f64 = (0..n)
         .map(|i| at(i).x * at(i + 1).y - at(i + 1).x * at(i).y)
         .sum();
     let sgn = if area >= 0.0 { 1.0 } else { -1.0 };
-    let u = Point2::new((b.x - a.x) / len, (b.y - a.y) / len);
-    let nrm = Point2::new(sgn * u.y, -sgn * u.x);
-    let a2 = Point2::new(a.x + nrm.x * d, a.y + nrm.y * d);
-    let b2 = Point2::new(b.x + nrm.x * d, b.y + nrm.y * d);
-    let meet = |p: Point2, q: Point2, s: Point2| -> Option<Point2> {
-        let v = Point2::new(q.x - p.x, q.y - p.y);
-        let den = v.x * u.y - v.y * u.x;
-        if den.abs() < 1e-9 {
-            return None;
+    let out = Point2::new(sgn * u.y, -sgn * u.x);
+    // How far the corner on a wall of the direction `v` goes along it.
+    let along = |v: Point2| {
+        let t = d / (out.x * v.x + out.y * v.y);
+        Point2::new(v.x * t, v.y * t)
+    };
+    let mut moved: Vec<(usize, Point2)> = Vec::new();
+    for (corner, beside) in [(ei, (ei + n - 1) % n), ((ei + 1) % n, (ei + 1) % n)] {
+        let next = run(at(beside), at(beside + 1)).ok_or_else(|| no_length(beside))?;
+        if let Some(arc) = arcs::runs_into(part, ei, corner) {
+            let far = if corner == ei {
+                arc.start
+            } else {
+                arc.start + arc.walls
+            };
+            let behind = if corner == ei { arc.start + n - 1 } else { far } % n;
+            let straight = arcs::corner_as_stored(part, &arc)
+                .and_then(|_| run(at(behind), at(behind + 1)))
+                .filter(|v| behind != ei && !in_line(wall, *v));
+            let Some((v, _)) = straight else {
+                return Err(format!(
+                    "the wall runs on into an arc (wall {beside}) that is no rounded corner; make the arc straight first (straighten_arc), shift the wall and bend it again ({SHIFT_ARC})"
+                ));
+            };
+            let by = along(v);
+            moved.extend((0..=arc.walls).map(|k| {
+                let i = (arc.start + k) % n;
+                (i, arcs::p3(Point2::new(at(i).x + by.x, at(i).y + by.y)))
+            }));
+        } else if in_line(wall, next) {
+            return Err(format!(
+                "wall {beside} beside it runs in line with the wall, so the two have no corner that could move with it; delete the corner between them to shift both as one wall (delete_point), or put a second corner beside it for the step and move the corners (insert_point, move_point) ({SHIFT_IN_LINE})"
+            ));
+        } else {
+            // Where the line of the wall beside it meets the shifted wall's.
+            let c = at(corner);
+            let p = at(if corner == ei { beside } else { beside + 1 });
+            let v = Point2::new(c.x - p.x, c.y - p.y);
+            let s = Point2::new(c.x + out.x * d, c.y + out.y * d);
+            let t = ((s.x - p.x) * u.y - (s.y - p.y) * u.x) / (v.x * u.y - v.y * u.x);
+            moved.push((corner, pt(Point2::new(p.x + v.x * t, p.y + v.y * t))));
         }
-        let t = ((s.x - p.x) * u.y - (s.y - p.y) * u.x) / den;
-        Some(Point2::new(p.x + v.x * t, p.y + v.y * t))
-    };
-    let (Some(na), Some(nb)) = (meet(at(ei - 1), a, a2), meet(at(ei + 2), b, b2)) else {
-        return false;
-    };
-    let n = n as usize;
-    part.edges[ei as usize].start = pt(na);
-    part.edges[(ei as usize + 1) % n].start = pt(nb);
-    true
+    }
+    for (i, to) in moved {
+        part.edges[i].start = to;
+    }
+    Ok(())
+}
+
+/// [`shift_wall`], and whether it was done.
+pub fn offset_wall(part: &mut RoofPart, ei: usize, d: f64) -> bool {
+    shift_wall(part, ei, d).is_ok()
 }
 
 /// The corners of a regular polygon (DACAD: Vieleck-Eingabe),
