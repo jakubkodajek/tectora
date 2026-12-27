@@ -60,6 +60,7 @@
   import { adoptLists } from "./adopt";
   import { following, latest, sequence } from "./latest";
   import { dialogFieldEmpty } from "./numeric.svelte";
+  import { refusedBeforeAll, type RefusedWall } from "./toall";
   import { api, onCheckChanged, onProjectsChanged, type PartRemoval, type RestoredObjects, type Stays } from "./api";
   import { handOverDeleted } from "./deleted";
   import { changedEdges, changedItems, describeChanges, describeFigure, ghostOf } from "./changes";
@@ -2486,8 +2487,8 @@
   }
   /** The newest checked wall edit (the bar's last typed value), for "Height to all" to wait for. */
   let lastWallEdit: Promise<unknown> | null = null;
-  /** The last eave height the wall rules refused: which building and wall, and when (audit r26 HUNT-2502). */
-  let eaveRefused: { part: number; start: { x: number; y: number }; at: number } | null = null;
+  /** The last wall edit the core refused, for a "to all" pressed just before the refusal (audit r26 HUNT-2502). */
+  let wallRefused: RefusedWall | null = null;
   function patchEdge(patch: WallPatch) {
     if (!project || !selection) return;
     const part = project.parts[selection.part];
@@ -2527,9 +2528,9 @@
             Object.assign(part.edges[i], values);
             // A check that fails lets it through: the save checks again.
             const wall = await checkWalls(before, next);
-            if (wall) throw { wallRule: wall, eave: "eave_height" in values };
+            if (wall) throw { wallRule: wall, keys: Object.keys(values) };
             const off = mayOverlap(next) ? await offRoof(before, next) : null;
-            if (off) throw { offRoof: off };
+            if (off) throw { offRoof: off, keys: Object.keys(values) };
             return part;
           },
           (part, pi) => {
@@ -2540,14 +2541,13 @@
         ),
       );
     } catch (e) {
-      const why = e as { wallRule?: WallRefusal; offRoof?: OffRoof; eave?: boolean; gone?: boolean; removed?: boolean; nothing?: boolean } | null;
+      const why = e as { wallRule?: WallRefusal; offRoof?: OffRoof; keys?: string[]; gone?: boolean; removed?: boolean; nothing?: boolean } | null;
+      if (why?.keys) wallRefused = { part: hold.index, start: at.start, keys: why.keys, at: performance.now() };
       if (why?.offRoof) {
-        eaveRefused = { part: hold.index, start: at.start, at: performance.now() };
         notifyOffRoof(why.offRoof);
         return offRoofNote(why.offRoof);
       }
       if (why?.wallRule) {
-        if (why.eave) eaveRefused = { part: hold.index, start: at.start, at: performance.now() };
         const text = wallRuleText(why.wallRule, project);
         notify({ kind: "warning", code: "wall_rule", title: t("editor.notMade"), message: `${text}.` });
         return text;
@@ -2589,13 +2589,12 @@
    * wall's break or half-hip would lie below the new eave.
    */
   async function applyHeightAll(hold: Hold, at: WallAt, patch: Partial<EdgeDef>, pressAt: number): Promise<void> {
-    // The eave typed into this wall just before the press is asked first; a
-    // refusal of it that came after the press means the height the user
+    // The value typed into this wall just before the press is asked first; a
+    // refusal of it that came after the press means the value the user
     // meant is not the wall's: nothing is applied, the refusal is on screen
-    // (audit r26 HUNT-2502).
+    // (audit r26 HUNT-2502, review UI-001).
     await lastWallEdit;
-    const refused = eaveRefused;
-    if (refused && refused.at >= pressAt && refused.part === hold.index && refused.start.x === at.start.x && refused.start.y === at.start.y) return;
+    if (refusedBeforeAll(wallRefused, { part: hold.index, start: at.start, patch, pressAt })) return;
     try {
       await jobEdits.run(
         hold,
