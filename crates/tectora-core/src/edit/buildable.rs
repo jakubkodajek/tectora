@@ -191,23 +191,46 @@ fn broken_part(part: &RoofPart) -> Vec<Broken> {
     out
 }
 
-fn broken_tower(tower: &Tower, odd_tier: bool) -> Vec<Broken> {
-    let mut out = Vec::new();
-    let mut add = |code, by| {
-        out.push(Broken {
-            code,
-            edge: None,
-            by,
-            value: by,
-        })
+fn broken_tower(tower: &Tower) -> Vec<Broken> {
+    let by = tower.base_height;
+    let high = (by > MAX_HEIGHT).then_some(Broken {
+        code: "height_range",
+        edge: None,
+        by,
+        value: by,
+    });
+    high.into_iter().collect()
+}
+
+/// The first tower with a tier of a number that has no name, which the job
+/// `before` did not hold on that tower already: moved or copied with all its
+/// tiers, or at its place in the list with as many tiers of the number. The
+/// job's names may have been cut under a tower that stands as it stood.
+fn unnamed_tier(
+    before: Option<&Project>,
+    restored: Option<&Project>,
+    after: &Project,
+) -> Option<usize> {
+    let odd = |job: &Project, t: &Tower| -> Vec<u8> {
+        let mut out: Vec<u8> = (t.tiers.iter().map(|t| t.material))
+            .filter(|m| !material_known(job, *m))
+            .collect();
+        out.sort_unstable();
+        out
     };
-    if tower.base_height > MAX_HEIGHT {
-        add("height_range", tower.base_height);
-    }
-    if odd_tier {
-        add("material_unknown", f64::INFINITY);
-    }
-    out
+    after.towers.iter().enumerate().position(|(i, t)| {
+        let now = odd(after, t);
+        if now.is_empty() || restored.is_some_and(|r| r.towers.contains(t)) {
+            return false;
+        }
+        let Some(job) = before else {
+            return true;
+        };
+        let one = (job.towers.iter()).any(|b| b.tiers == t.tiers && odd(job, b) == now);
+        let count = |of: &[u8], m: u8| of.iter().filter(|o| **o == m).count();
+        let was = job.towers.get(i).map(|b| odd(job, b)).unwrap_or_default();
+        !(one || now.iter().all(|&m| count(&now, m) <= count(&was, m)))
+    })
 }
 
 /// Which of `after` stand as one of `had` stood, one for one, and which of
@@ -274,117 +297,175 @@ fn first_of<T: PartialEq>(
     })
 }
 
-/// The first wall value that breaks a rule and that `after` introduces.
+/// Whether `new` is `old` copied: moved, turned or mirrored, its height
+/// changed or a corner of it dragged since. Wall by wall round the building,
+/// from any corner and either way, every bad value is that of its wall in
+/// `old`; a building typed anew with a value of the job is none.
+fn copied(new: &[EdgeDef], bad: &[Broken], old: &[EdgeDef], was: &[Broken]) -> bool {
+    let n = new.len();
+    if n != old.len() {
+        return false;
+    }
+    crate::work::tick(2 * n * n);
+    let length = |walls: &[EdgeDef], i: usize| walls[i].start.distance(walls[(i + 1) % n].start);
+    let alike = |i: usize, k: usize| {
+        let (a, b) = (&new[i], &old[k]);
+        (a.pitch_deg, a.overhang, a.material) == (b.pitch_deg, b.overhang, b.material)
+            && (length(new, i) - length(old, k)).abs() <= ROUNDING
+    };
+    // A dragged corner changes two walls.
+    let least = n.saturating_sub(2).max(n.div_ceil(2));
+    (0..n).any(|first| {
+        [false, true].into_iter().any(|back| {
+            let of = |i: usize| {
+                if back {
+                    (first + n - i) % n
+                } else {
+                    (first + i) % n
+                }
+            };
+            let own =
+                |b: &Broken| (was.iter()).any(|o| same_value(o, b) && o.edge == b.edge.map(of));
+            bad.iter().all(own) && (0..n).filter(|&i| alike(i, of(i))).count() >= least
+        })
+    })
+}
+
+fn same_value(a: &Broken, b: &Broken) -> bool {
+    a.code == b.code && (a.value == b.value || (a.value.is_nan() && b.value.is_nan()))
+}
+
+/// The first wall value that breaks a rule and that `after` introduces, of
+/// the rule `only` where one is given.
 /// Each wall counts for itself: a value is the job's own where a wall that
-/// was changed had the very same or a worse one, one for one, and where walls
-/// were added (a wall split, a building copied) as many may have one that a
-/// wall of the job has.
+/// was changed had the very same or a worse one, one for one. It goes along
+/// with its wall: to the pieces of one that was split, which follow each
+/// other round the building, and with a building that was copied
+/// ([`copied`]). A new building or wall has no value of the job for a reason.
 fn first_wall<T: PartialEq>(
     owner: ProblemItem,
     own: &[&Project],
     after: &Project,
+    only: Option<&str>,
     of: impl Fn(&Project) -> &[T],
     walls: impl Fn(&T) -> &[EdgeDef],
 ) -> Option<BuildRefusal> {
+    let refusal = |index, b: &Broken| BuildRefusal {
+        owner,
+        index,
+        edge: b.edge,
+        code: b.code,
+    };
+    let broken = |job: &Project, t: &T| -> Vec<Broken> {
+        let mut out = broken_walls(job, walls(t));
+        out.retain(|b| only.is_none_or(|c| c == b.code));
+        out
+    };
     let stays = |t: &T| own.iter().any(|s| of(s).contains(t));
-    let changed = || (of(after).iter().enumerate()).filter(|(_, t)| !stays(t));
-    let mut news: Vec<(usize, Broken)> = changed()
-        .flat_map(|(i, t)| {
-            broken_walls(after, walls(t))
-                .into_iter()
-                .map(move |b| (i, b))
-        })
-        .collect();
+    // Every tool adds at the end of the list.
+    let had = own.iter().map(|s| of(s).len()).max().unwrap_or(0);
+    let mut news: Vec<(usize, Broken)> = Vec::new();
+    let mut count = 0;
+    for (i, t) in (of(after).iter().enumerate()).filter(|(_, t)| !stays(t)) {
+        let bad = broken(after, t);
+        if i < had {
+            count += walls(t).len();
+            news.extend(bad.into_iter().map(|b| (i, b)));
+        } else if let Some(b) = bad.first() {
+            let source = |s: &Project, o: &T| copied(walls(t), &bad, walls(o), &broken(s, o));
+            if !own.iter().any(|s| of(s).iter().any(|o| source(s, o))) {
+                return Some(refusal(i, b));
+            }
+        }
+    }
     if news.is_empty() {
         return None;
     }
-    let same = |a: &Broken, b: &Broken| {
-        a.code == b.code && (a.value == b.value || (a.value.is_nan() && b.value.is_nan()))
-    };
     // What the changed ones had: what two states share is one.
     let mut old: Vec<Broken> = Vec::new();
-    let mut anywhere: Vec<Broken> = Vec::new();
     let mut gone = 0;
     for s in own {
         let mut left = old.clone();
         let mut count = 0;
-        for t in of(s) {
-            let broken = broken_walls(s, walls(t));
-            if !of(after).contains(t) {
-                count += walls(t).len();
-                for b in &broken {
-                    match left.iter().position(|o| same(o, b)) {
-                        Some(i) => drop(left.remove(i)),
-                        None => old.push(b.clone()),
-                    }
+        for t in of(s).iter().filter(|t| !of(after).contains(t)) {
+            count += walls(t).len();
+            for b in broken(s, t) {
+                match left.iter().position(|o| same_value(o, &b)) {
+                    Some(i) => drop(left.remove(i)),
+                    None => old.push(b),
                 }
             }
-            anywhere.extend(broken);
         }
         gone = gone.max(count);
     }
-    news.retain(|(_, b)| match old.iter().position(|o| same(o, b)) {
+    // The walls whose value is the job's own.
+    let mut kept: Vec<(usize, Broken)> = Vec::new();
+    news.retain(|(k, b)| match old.iter().position(|o| same_value(o, b)) {
         Some(i) => {
             old.remove(i);
+            kept.push((*k, b.clone()));
             false
         }
         None => true,
     });
     news.sort_by(|a, b| b.1.by.total_cmp(&a.1.by));
     old.sort_by(|a, b| b.by.total_cmp(&a.by));
-    let added = (changed().map(|(_, t)| walls(t).len()).sum::<usize>()).saturating_sub(gone);
-    let mut copied: Vec<&'static str> = Vec::new();
-    for (index, b) in news {
+    news.retain(|(_, b)| {
         let worse = (old.iter())
             .position(|o| o.code == b.code && b.by.is_finite() && b.by <= o.by + ROUNDING);
-        if let Some(i) = worse {
-            old.remove(i);
-            continue;
-        }
-        let copies = copied.iter().filter(|c| **c == b.code).count();
-        if copies < added && anywhere.iter().any(|o| same(o, &b)) {
-            copied.push(b.code);
-            continue;
-        }
-        return Some(BuildRefusal {
-            owner,
-            index,
-            edge: b.edge,
-            code: b.code,
-        });
+        worse.map(|i| old.remove(i)).is_none()
+    });
+    // The pieces of a split wall: next to one that has the value, or next to
+    // such a piece.
+    let mut added = count.saturating_sub(gone);
+    while added > 0 {
+        let beside = |(k, b): &(usize, Broken)| {
+            let n = walls(&of(after)[*k]).len();
+            kept.iter().any(|(j, o)| {
+                j == k
+                    && same_value(o, b)
+                    && (b.edge.zip(o.edge))
+                        .is_some_and(|(x, y)| (x + 1) % n == y || (y + 1) % n == x)
+            })
+        };
+        let Some(i) = news.iter().position(beside) else {
+            break;
+        };
+        // One wall split takes all its bad values along.
+        let (k, edge) = (news[i].0, news[i].1.edge);
+        let (piece, rest): (Vec<_>, Vec<_>) =
+            (news.into_iter()).partition(|n| n.0 == k && n.1.edge == edge && beside(n));
+        news = rest;
+        kept.extend(piece);
+        added -= 1;
     }
-    None
+    news.first().map(|(k, b)| refusal(*k, b))
 }
 
-/// The first wall or tower whose material `after` no longer names, though
-/// nothing of it changed: the job's list of names was cut.
-fn unnamed(states: &[&Project], after: &Project) -> Option<BuildRefusal> {
-    if states
-        .iter()
-        .all(|s| s.material_names == after.material_names)
-    {
+/// The first wall whose material `after` no longer names, though its building
+/// or dormer stands as in `before`: the job's list of names was cut.
+fn unnamed(before: &Project, after: &Project) -> Option<BuildRefusal> {
+    if before.material_names == after.material_names {
         return None;
     }
-    let lost = |m: u8| !material_known(after, m) && states.iter().all(|s| material_known(s, m));
+    let lost = |walls: &[EdgeDef]| {
+        (walls.iter())
+            .position(|e| !material_known(after, e.material) && material_known(before, e.material))
+    };
     let refusal = |owner, index, edge| BuildRefusal {
         owner,
         index,
-        edge,
+        edge: Some(edge),
         code: "material_unknown",
     };
-    let wall = |walls: &[EdgeDef]| walls.iter().position(|e| lost(e.material));
     let part = (after.parts.iter().enumerate())
-        .find_map(|(i, p)| Some(refusal(ProblemItem::Part, i, Some(wall(&p.edges)?))));
-    let dormer = || {
+        .filter(|(_, p)| before.parts.contains(p))
+        .find_map(|(i, p)| Some(refusal(ProblemItem::Part, i, lost(&p.edges)?)));
+    part.or_else(|| {
         (after.dormers.iter().enumerate())
-            .find_map(|(i, d)| Some(refusal(ProblemItem::Dormer, i, Some(wall(&d.edges)?))))
-    };
-    let tower = || {
-        (after.towers.iter())
-            .position(|t| t.tiers.iter().any(|t| lost(t.material)))
-            .map(|i| refusal(ProblemItem::Tower, i, None))
-    };
-    part.or_else(dormer).or_else(tower)
+            .filter(|(_, d)| before.dormers.contains(d))
+            .find_map(|(i, d)| Some(refusal(ProblemItem::Dormer, i, lost(&d.edges)?)))
+    })
 }
 
 /// The first building of `after` that lies turned over against each of
@@ -461,19 +542,41 @@ pub fn first_unbuildable(
     let own: Vec<&Project> = states.iter().copied().chain(restored).collect();
     let parts = all(&own, |s| &s.parts);
     let towers = all::<Tower>(&own, |s| &s.towers);
-    // A tier of a number no list has, but one the job had already.
-    let had = |m: u8| {
-        own.iter().any(|s| {
-            !material_known(s, m)
-                && (s.towers.iter().flat_map(|t| &t.tiers)).any(|t| t.material == m)
-        })
-    };
     // Undo gives back what it was, the names too.
     let undone = restored
         .is_some_and(|r| !(r.parts.is_empty() && r.dormers.is_empty() && r.towers.is_empty()));
-    let odd = |t: &Tower| t.tiers.iter().any(|t| !material_known(after, t.material));
-    let odd_new = |t: &Tower| {
-        (t.tiers.iter()).any(|t| !material_known(after, t.material) && !had(t.material))
+    let wall = |own: &[&Project], only| {
+        first_wall(
+            ProblemItem::Part,
+            own,
+            after,
+            only,
+            |s| &s.parts,
+            |p| &p.edges,
+        )
+        .or_else(|| {
+            first_wall::<Dormer>(
+                ProblemItem::Dormer,
+                own,
+                after,
+                only,
+                |s| &s.dormers,
+                |d| &d.edges,
+            )
+        })
+    };
+    // A number has its name from the job, not from its wall: the version a
+    // revert goes back to is no reason for one without. Only the job the
+    // write starts from is.
+    let before = states.first().copied();
+    let left: Vec<&Project> = before.into_iter().chain(restored).collect();
+    let tier = || {
+        unnamed_tier(before, restored, after).map(|index| BuildRefusal {
+            owner: ProblemItem::Tower,
+            index,
+            edge: None,
+            code: "material_unknown",
+        })
     };
     first_of(
         ProblemItem::Part,
@@ -482,26 +585,19 @@ pub fn first_unbuildable(
         broken_part,
         broken_part,
     )
-    .or_else(|| first_wall(ProblemItem::Part, &own, after, |s| &s.parts, |p| &p.edges))
-    .or_else(|| {
-        first_wall::<Dormer>(
-            ProblemItem::Dormer,
-            &own,
-            after,
-            |s| &s.dormers,
-            |d| &d.edges,
-        )
-    })
+    .or_else(|| wall(&own, None))
+    .or_else(|| wall(&left, Some("material_unknown")).filter(|_| states.len() > 1))
     .or_else(|| {
         first_of(
             ProblemItem::Tower,
             &towers,
             &after.towers,
-            |t| broken_tower(t, odd(t)),
-            |t| broken_tower(t, odd_new(t)),
+            broken_tower,
+            broken_tower,
         )
     })
-    .or_else(|| unnamed(states, after).filter(|_| !states.is_empty() && !undone))
+    .or_else(|| tier().filter(|_| !undone))
+    .or_else(|| before.filter(|_| !undone).and_then(|b| unnamed(b, after)))
     .or_else(|| turned_over(states, restored, after))
 }
 

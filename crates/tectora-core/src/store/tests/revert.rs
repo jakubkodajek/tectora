@@ -1211,3 +1211,72 @@ fn a_revert_brings_back_a_stored_outline_no_edit_may_make() {
     assert_eq!(store.revert_last(&id, USER_ACTOR, None).unwrap(), p);
     let _ = fs::remove_dir_all(&store.dir);
 }
+
+/// NEW-WALL-04: names given to materials and taken away again. A revert that
+/// ends with a number the job's names do not cover is refused on every way
+/// back, unless the job it starts from had it on that wall or tier already.
+#[test]
+fn a_revert_leaves_no_material_without_its_name() {
+    let names = || {
+        vec!["", "", "", "", "", "Zinc"]
+            .into_iter()
+            .map(String::from)
+            .collect::<Vec<_>>()
+    };
+    let set_wall: fn(&mut Project, u8) = |p, m| p.parts[0].edges[0].material = m;
+    let set_tier: fn(&mut Project, u8) = |p, m| p.towers[0].tiers[0].material = m;
+    for (set, want) in [
+        (set_wall, "material_unknown: part 0, edge 0"),
+        (set_tier, "material_unknown: tower 0"),
+    ] {
+        let mut start = examples::find("gable").unwrap().project();
+        start.towers = vec![crate::edit::towers::preset(
+            crate::edit::towers::TowerPreset::Pyramid,
+            Point2::new(100.0, 100.0),
+            4.0,
+            7.0,
+        )];
+        // The AI names 6, the user gives it to a wall; and the AI takes 6 off
+        // the wall, the user cuts the names.
+        let mut named = start.clone();
+        named.material_names = names();
+        let mut used = named.clone();
+        set(&mut used, 6);
+        let mut cut = named.clone();
+        cut.material_names.clear();
+        for (first, ai, mine) in [(&start, &named, &used), (&used, &named, &cut)] {
+            let store = temp_store("revert-names");
+            let id = store.save_as(None, first, USER_ACTOR, "create").unwrap();
+            store
+                .save_as(Some(id.clone()), ai, "claude", "Edit")
+                .unwrap();
+            let step = store.activity(&id).last().unwrap().ts_ms;
+            store.save_checked(&id, mine, ai).unwrap();
+            for e in [
+                store.revert_last(&id, "claude", None).unwrap_err(),
+                store.revert_to(&id, step, USER_ACTOR, None).unwrap_err(),
+                store
+                    .revert_review(&id, step, USER_ACTOR, None)
+                    .unwrap_err(),
+            ] {
+                assert_eq!(e.code(), "not_buildable");
+                let d = e.detail().unwrap();
+                assert!(d.starts_with(want), "{want}: {d}");
+            }
+            assert_eq!(&store.load(&id).unwrap(), mine);
+            let _ = fs::remove_dir_all(&store.dir);
+        }
+        // Stored without a name: another step goes back all the same.
+        let mut stored = start.clone();
+        set(&mut stored, 99);
+        let mut ai = stored.clone();
+        ai.parts[0].edges[2].overhang = 0.8;
+        let store = temp_store("revert-stored-material");
+        let id = store.save_as(None, &stored, USER_ACTOR, "create").unwrap();
+        store
+            .save_as(Some(id.clone()), &ai, "claude", "Edit")
+            .unwrap();
+        assert_eq!(store.revert_last(&id, USER_ACTOR, None).unwrap(), stored);
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}

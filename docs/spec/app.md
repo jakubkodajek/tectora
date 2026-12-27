@@ -188,7 +188,7 @@ Walls, outline and bounds (`edit::buildable`; the app answers
 |---|---|
 | `walls_cross`, `too_few_edges`, `pitch_range`, `eave_negative`, `overhang_negative` and the values that are no numbers | the model's own problems (`Project::problems`) |
 | `outline_too_thin` | a building narrower than 5 cm, or two of its walls that run against each other nearer than 5 cm over more than 5 cm (a spike, a slit). A step between two walls in one direction is fine. Pieces of one straight wall count as one |
-| `wall_past_opposite` | a building turned over: a wall moved beyond the opposite one or the opposite corner (`edit::turned`). The end counts, whatever corners were put in, deleted or turned into direction changes in the same write: an outline that ran counter-clockwise, as every tool stores it, and now runs clockwise, or a triangle whose sides run back along their own lines. A building turned, mirrored or drawn anew is none, nor a triangle whose corner is dragged over the opposite wall. One stored clockwise is not judged: it may be the one that is put right |
+| `wall_past_opposite` | a building turned over: a wall moved beyond the opposite one or the opposite corner (`edit::turned`), named by the wall that was moved. The end counts, whatever corners were put in, deleted or turned into direction changes in the same write: an outline that ran counter-clockwise, as every tool stores it, and now runs clockwise, or a triangle whose sides run back along their own lines. A building turned, mirrored or drawn anew is none, nor a triangle whose corner is dragged over the opposite wall. One stored clockwise is not judged: it may be the one that is put right |
 | `eave_range`, `height_range` | an eave, a building's height or a tower's base above 1000 m |
 | `overhang_range` | an overhang above 20 m |
 | `material_unknown` | a material that is neither one of the five nor named in the job; also a name taken off the job's list while a wall, dormer or tower has its number |
@@ -211,7 +211,11 @@ wall, and imported wall records do not count (`model::taken_outline`).
 Only what the write introduces counts. A wall, building or tower that is as it
 was is not judged; one that is changed may be no worse than it was. Each wall
 counts for itself: a wall with such a value gives no other one the right to
-it, but a wall split or a building copied keeps it. An eave that no building
+it. The value goes along with its wall, to the pieces of a wall that is split
+and to a copy of its building or tower; a building, wall or tier made anew has
+no excuse in it. A revert is judged by the names of its result: a number they
+do not cover is refused, unless the job it starts from held it without a name
+on the same wall or tier. An eave that no building
 can have does not become the building's height (`RoofPart::freeze_height`), so
 it can be put right. A list of operations and a
 merged save are judged by the job they end in. A state that was stored comes
@@ -391,6 +395,9 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_brings_back_a_stored_outline_no_edit_may_make`
 - Oracle: `crates/tectora-mcp/src/tests/buildable.rs::an_outline_no_building_has_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/buildable.rs::corners_and_direction_changes_in_the_same_list_hide_nothing`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_leaves_no_material_without_its_name`
+- Oracle: `crates/tectora-mcp/src/tests/buildable.rs::a_new_building_takes_no_stored_value_for_an_excuse`
+- Oracle: `crates/tectora-mcp/src/tests/buildable.rs::a_wall_past_the_opposite_one_is_named_itself`
 - Oracle: `crates/tectora-mcp/src/tests/buildable.rs::a_stored_violation_is_put_right_and_lends_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/buildable.rs::an_upright_half_hip_is_told_and_a_copy_says_it_too`
 - Oracle: `crates/tectora-mcp/src/tests/buildable.rs::a_change_merged_onto_another_writers_is_judged_again`

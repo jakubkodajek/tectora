@@ -1,7 +1,7 @@
 // What cannot be a roof is refused in the editor before it is stored
 // (INP-007): a corner that makes the walls cross, a wall of no width and a
 // drawn footprint that crosses itself. The gable example is 12 x 8 m.
-import { bar, clickPlan, openEditor, planXY, selectWall, setField } from "./editor";
+import { bar, clickPlan, openEditor, planXY, selectWall, setField, tool } from "./editor";
 import { createExample, expect, listProjects, loadProject, test, waitForProject } from "./fixtures";
 import { cs } from "./i18n";
 
@@ -63,4 +63,21 @@ test("a very steep pitch is marked beside its field", async ({ app, page }) => {
   await expect(def.getByTestId("unusual-pitch")).toBeVisible();
   await setField(def.getByLabel(cs("edge.pitch")).first(), "40");
   await expect(def.getByTestId("unusual-pitch")).toHaveCount(0);
+});
+
+test("a wall shifted past the opposite one is named itself", async ({ app, page }) => {
+  const id = await createExample("gable", "Posun");
+  const before = (await loadProject(id)).parts;
+  await openEditor(app, "Posun");
+  for (const [wall, dist] of [[0, -9], [1, -13], [3, -13]]) {
+    await selectWall(page, wall);
+    await tool(page, "tool.transform").click();
+    const dlg = page.getByRole("dialog", { name: cs("xf.title") });
+    await dlg.getByRole("radio", { name: cs("xf.wall") }).click();
+    await setField(dlg.getByLabel(cs("xf.dist")), dist);
+    await dlg.getByRole("button", { name: cs("common.ok") }).click();
+    await expect(page.getByText(`${wall + 1}: ${cs("build.rule.wall_past_opposite")}`).first()).toBeVisible();
+    if (await dlg.isVisible()) await dlg.getByRole("button", { name: cs("common.cancel") }).click();
+  }
+  expect((await loadProject(id)).parts).toEqual(before);
 });

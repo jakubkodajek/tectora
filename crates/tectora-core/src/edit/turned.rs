@@ -60,8 +60,30 @@ fn on_line(a: &Side, b: &Side) -> bool {
     off(b.a).min(off(b.b)) <= SAME
 }
 
+/// The wall of `now` that was moved: the one farthest from the line it had
+/// where the walls are as many, else one parallel to an old wall and on the
+/// line of none. Its neighbours are only longer or shorter.
+fn moved(was: &Shape, now: &Shape) -> Option<usize> {
+    if (was.walls.iter().map(|w| w.edge)).eq(now.walls.iter().map(|w| w.edge)) {
+        let far = |(w, n): (&Side, &Side)| {
+            (way(w, n) != 0 && !on_line(w, n)).then(|| (n.edge, w.a.distance(n.a)))
+        };
+        return (was.walls.iter().zip(&now.walls))
+            .filter_map(far)
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(edge, _)| edge);
+    }
+    let along = |n: &&Side| was.walls.iter().any(|w| way(w, n) != 0);
+    let old = |n: &Side| was.walls.iter().any(|w| way(w, n) != 0 && on_line(w, n));
+    (now.walls.iter())
+        .filter(along)
+        .filter(|n| !old(n))
+        .map(|n| n.edge)
+        .min()
+}
+
 /// Whether the building `was` lies turned over as `now`, with the wall of
-/// `now` that tells it, where one does.
+/// `now` that was moved, or else one that tells it.
 ///
 /// Every tool stores its corners counter-clockwise, so an outline that comes
 /// out clockwise had a wall pushed past the opposite one. One stored
@@ -108,7 +130,9 @@ pub(super) fn through(was: &RoofPart, now: &RoofPart, shifted: bool) -> Option<O
             && now.walls.iter().any(corner)
             && (shifted || !was.congruent(&now))
     };
-    let edge = back.into_iter().min().or(against.map(|w| w.edge).min());
+    let edge = moved(&was, &now)
+        .or(back.into_iter().min())
+        .or(against.map(|w| w.edge).min());
     turned.then_some(edge)
 }
 
