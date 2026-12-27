@@ -47,4 +47,23 @@ describe("notify", () => {
       vi.useRealTimers();
     }
   });
+
+  it("drops the oldest toast that is not sticky when the list is full (review ERR-008)", () => {
+    notify({ kind: "info", title: "Old note" });
+    notify({ kind: "warning", title: "The next save replaces another program's file", sticky: true });
+    notify({ kind: "error", title: "Could not save" });
+    for (let i = 0; i < 2; i++) notify({ kind: "info", title: `Copied ${i}` });
+    expect(toasts.map((x) => x.title)).toEqual(["The next save replaces another program's file", "Could not save", "Copied 0", "Copied 1"]);
+    notify({ kind: "info", title: "Copied 2" });
+    expect(toasts.map((x) => x.title)).toEqual(["The next save replaces another program's file", "Copied 0", "Copied 1", "Copied 2"]);
+  });
+
+  it("still shows a new message when only sticky notices are up (review ERR-008)", () => {
+    const lasting = ["a", "b", "c", "d"].map((title) => notify({ kind: "warning", title, sticky: true }));
+    const failed = notify({ kind: "error", title: "Could not save" });
+    expect(toasts.map((x) => x.id)).toEqual([...lasting, failed]);
+    // The next message takes its place, so the list does not grow.
+    const later = notify({ kind: "info", title: "Copied" });
+    expect(toasts.map((x) => x.id)).toEqual([...lasting, later]);
+  });
 });
