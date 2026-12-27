@@ -34,6 +34,7 @@ import type {
   JobInfo,
   Library,
   LiveStatus,
+  ManualLine,
   Placement,
   Project,
   ProjectSummary,
