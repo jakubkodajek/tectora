@@ -299,7 +299,47 @@ impl Drawing {
                 i = self.next[i];
             }
         }
+        self.keep_shared(lines, &mut out);
         out
+    }
+
+    /// Corners drawn at one point stay at one: where two buildings share a
+    /// corner and it goes along the lines of one of them only, the other's
+    /// would come off it by a part of a millimetre, a gap or an overlap that
+    /// nobody drew. All go where the one with the most lines to it goes, of
+    /// several such to the middle between them.
+    fn keep_shared(&self, lines: &[Option<Line>], out: &mut [V2]) {
+        let n = self.points.len();
+        work::tick(n);
+        let at = |i: usize| self.points[i];
+        let mut order: Vec<usize> = (0..n).collect();
+        let by_place = |&i: &usize, &j: &usize| {
+            (at(i).x.total_cmp(&at(j).x)).then(at(i).y.total_cmp(&at(j).y))
+        };
+        order.sort_by(by_place);
+        let mut lined = vec![0u8; n];
+        for a in (0..n).filter(|&a| lines[a].is_some()) {
+            lined[a] += 1;
+            lined[self.next[a]] += 1;
+        }
+        for shared in order.chunk_by(|&i, &j| at(i) == at(j)) {
+            if shared.iter().all(|&i| self.ring[i] == self.ring[shared[0]]) {
+                continue;
+            }
+            let most = shared.iter().map(|&i| lined[i]).max();
+            let best: Vec<V2> = (shared.iter())
+                .filter(|&&i| Some(lined[i]) == most)
+                .map(|&i| out[i])
+                .collect();
+            let sum = best.iter().fold(V2::new(0.0, 0.0), |s, p| s + *p);
+            let to = match best.iter().all(|p| *p == best[0]) {
+                true => best[0],
+                false => sum * (1.0 / best.len() as f64),
+            };
+            for &i in shared {
+                out[i] = to;
+            }
+        }
     }
 
     /// The corners on their `lines`. Where a wall would not run its way any
