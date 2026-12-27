@@ -842,8 +842,9 @@ half-hip, so the first break is calculated as a half-hip and the gable is
 hipped above it; the figures are kept. Tell the user and remove the breaks
 (`update_edges` `breaks: null`) or set the half-hip that was meant.
 `break_below_half_hip` (`edges`): those gables have a pitch break at or
-below their half-hip; the break is not used, and a new one like it is
-refused. Tell the user; move the break above the half-hip or remove it.
+below their half-hip; the calculation takes it too, so the roof is not the
+half-hip's; and a new one like it is refused. Tell the user; move the break
+above the half-hip or remove it.
 `no_eave_wall` beside a building's `error`: every wall is a gable without a
 half-hip, so no roof plane rises and the roof cannot close; the `error`
 says the same. Make the walls the roof rises from eaves (`gable: false`).

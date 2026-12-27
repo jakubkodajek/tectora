@@ -259,9 +259,10 @@ pub enum WarningKind {
     ManualFaceTooFewCorners,
     /// Gable walls with a half-hip carry a pitch break at or below the
     /// half-hip (a job from before owner decision 2 of audit r25, M-HHB;
-    /// new ones are refused, `edit::wallrules`): the break is not used.
-    /// Tectora's own warning; the figures are kept. `edges`: the walls.
-    /// `value`: 0.
+    /// new ones are refused, `edit::wallrules`): the calculation takes it
+    /// too, so the roof starts at the break, or at the half-hip's height
+    /// with the break's pitch. Tectora's own warning; the figures are
+    /// kept. `edges`: the walls. `value`: 0.
     BreakBelowHalfHip,
     /// Tectora's own core (MODEL-017, MODEL-024): part or all of the
     /// overhang of these walls has no roof, because the roof closes below

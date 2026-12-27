@@ -16,8 +16,8 @@
 //! - `break_below_eave`, `break_duplicate`, `half_hip_below_eave`: the
 //!   core's input limits of [`EdgeDef::problems`].
 //! - `break_below_half_hip`: a pitch break at or below the gable's
-//!   half-hip (owner decision 2 of audit r25, M-HHB): what the standard
-//!   calculation makes of it is unverified, so a new one is refused and a
+//!   half-hip (owner decision 2 of audit r25, M-HHB): the calculation
+//!   would start the roof at the break, so a new one is refused and a
 //!   stored one gets the warning `break_below_half_hip`.
 
 use crate::model::{EdgeDef, GABLE_PITCH_DEG, Project};

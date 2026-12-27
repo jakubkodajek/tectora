@@ -361,7 +361,7 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
             w.edges
         ),
         WarningKind::BreakBelowHalfHip => format!(
-            "gable edges {:?} (0-based) have a pitch break at or below their half-hip: the break is not used (the figures are kept); a new one like it is refused. Tell the user; move the break above the half-hip or remove it (update_edges breaks)",
+            "gable edges {:?} (0-based) have a pitch break at or below their half-hip: the calculation takes the break too, so the gable's roof starts at the break or has its pitch, not the half-hip's (the figures are kept); a new one like it is refused. Tell the user; move the break above the half-hip or remove it (update_edges breaks)",
             w.edges
         ),
         WarningKind::LayerLeftOut => {
