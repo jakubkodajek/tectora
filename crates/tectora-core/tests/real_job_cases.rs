@@ -475,8 +475,6 @@ fn a_closing_building_keeps_its_high_gables_when_another_is_lowered() {
     assert_near(
         area(&g[1]),
         area(&generate_project(&alone)[0]),
-        // The core works in f32: the same roof in another job differs in
-        // the fourth decimal.
         0.01,
         "A's area",
     );

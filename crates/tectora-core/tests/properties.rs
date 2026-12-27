@@ -164,7 +164,7 @@ fn finite(geos: &[RoofGeometry]) -> Result<(), String> {
 
 /// Totals of one roof entered in two ways may differ by DACAD's own
 /// resolution: near-simultaneous sweep events within its centimetre
-/// tolerances are taken in input order (see core-stress/findings.md).
+/// tolerances are taken in input order.
 const LINE_TOL: f64 = 0.011;
 const AREA_TOL: f64 = 0.02;
 
@@ -1937,7 +1937,7 @@ proptest! {
 /// from every corner, turned, moved and mirrored.
 #[test]
 fn jobs_the_pose_properties_failed_on_stay_right_by_the_own_core() {
-    // `mixed_eaves_mirror_swaps_verge_sides`, 5000 cases: an internal error
+    // `mixed_eaves::mirror_swaps_verge_sides`, 5000 cases: an internal error
     // as drawn, 63.993511 m2 mirrored.
     let sliver = project(
         [

@@ -179,8 +179,7 @@ pub struct Case<'a> {
     errors: String,
 }
 
-/// Lengths: 1 mm plus float32 noise. The engine works in float32 like
-/// DACAD's core (about 1e-7 relative per operation).
+/// Lengths: 1 mm plus float32 noise.
 pub fn tol(want: f64) -> f64 {
     1e-3 + 2e-5 * want.abs()
 }

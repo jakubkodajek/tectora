@@ -353,8 +353,8 @@ fn label(p: &Project) -> String {
 }
 
 /// With `TECTORA_DUMP_CASES=DIR` every roof is also written there as a
-/// project file, to run it through DACAD's core (`engine_check --rd2`,
-/// then the emulator) when the catalogue changes.
+/// project file, to run it through DACAD's core (the emulator)
+/// when the catalogue changes.
 fn dump(name: &str, p: &Project) {
     if let Some(dir) = std::env::var_os("TECTORA_DUMP_CASES") {
         let file: String = name
@@ -514,7 +514,7 @@ fn jakub_t(front_eave: f64) -> Project {
 /// With the wing's sides gables, the wing is one plane parallel to the
 /// house's front plane; lowered to 2.90 m it lies in that plane. DACAD
 /// stops with "Einzelne Fläche vorhanden" (emulator, 2026-11-14); Tectora
-/// joins the two planes into one face (Jakub's decision, `coplanar.rs`):
+/// joins the two planes into one face (Jakub's decision):
 /// the house's front face runs on over the wing, no valley, no step, the
 /// wing's sides verges from its eave to the house's eave line.
 #[test]
@@ -563,7 +563,7 @@ fn wing_plane_in_the_house_plane_is_one_face() {
 
 /// Lower still, the wing's plane lies under the house's and DACAD has no
 /// roof ("Kein Durchstoßpunkt"). Tectora calculates the wing as a lean-to
-/// against the house (`wing_split.rs`): the house roof whole, the wing's
+/// against the house: the house roof whole, the wing's
 /// top edge a wall abutment at the house wall.
 #[test]
 fn wing_plane_below_the_house_plane_is_a_lean_to_against_the_house() {
@@ -1531,7 +1531,7 @@ fn walls_under_level_eaves_have_the_area_by_hand() {
 ///   under its overhang to the wall (MODEL-017), and there is no triangle.
 /// - The wall with the higher eave runs on past the inside corner as far as
 ///   its own plane does over the other roof, and is counted from the ground
-///   (DACAD's wall stage, `coresol/walls.rs`): a wing side until the house's
+///   (DACAD's wall stage): a wing side until the house's
 ///   plane has risen to `w`; the house's wall until the wing's roof over that
 ///   line has risen to `h`, or, where it never does, across the whole wing.
 fn walls_beside_a_wing(p: &Plan, ov: f64, d_eave: f64, wing_pitch: f64, front_gable: bool) -> f64 {

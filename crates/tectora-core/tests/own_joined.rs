@@ -507,8 +507,7 @@ fn total_area(p: &tectora_core::Project) -> f64 {
 
 /// MODEL-020: a shed dormer at the pitch of the roof it stands on never
 /// meets that roof, and its roof ends with an upright face at the host's
-/// eave outline instead of running on past the ridge (the house of
-/// `calc_consistency.rs::a_dormer_that_never_meets_the_roof_is_refused_where_the_core_stops`).
+/// eave outline instead of running on past the ridge.
 /// The house is 10.8 x 8.41 m, every plane at 15 degrees from 4.2 m,
 /// overhangs 0.9 south and 0.3 elsewhere; the east gable's half-hip at
 /// 5.96 m lies above the ridge (4.2 + 4.805 tan 15 = 5.49 m) and changes
@@ -726,8 +725,7 @@ fn posed(
 
 /// MODEL-020: a gable dormer whose valleys with the roof run parallel to
 /// its ridge never closes; it ends with an upright face at the host's eave
-/// outline (the house of
-/// `calc_consistency.rs::a_dormer_that_leaves_a_negative_face_is_refused_where_the_core_stops`).
+/// outline.
 /// The house is 10.18 x 10.8 m, its south, east and north planes at 15
 /// degrees from 6 m with a 0.5 m overhang (the west gable's half-hip is far
 /// from the dormer). The dormer's front is a gable from (7, 2.5) to
