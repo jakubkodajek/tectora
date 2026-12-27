@@ -572,28 +572,28 @@ fn plan_points_along(
     };
     let by_distance =
         |p: Point2| move |a: &Point2, b: &Point2| p.distance(*a).total_cmp(&p.distance(*b));
-    let (_, l) = (drawn.iter())
+    let mut along: Vec<_> = (drawn.iter())
         .map(|l| ([0, 1].map(|i| off(*l, at[i])), l))
         .filter(|(o, _)| o[0] <= beside[0] && o[1] <= beside[1])
-        .min_by(|(a, _), (b, _)| a[0].max(a[1]).total_cmp(&b[0].max(b[1])))?;
-    crate::work::tick(drawn.len());
-    let pieces: Vec<[Point2; 2]> = (drawn.iter().copied())
-        .filter(|o| o.iter().all(|q| off(*l, *q) <= SAME_ROOF))
         .collect();
-    let ends = [0, 1].map(|i| {
-        let p = at[i];
-        let corner = (pieces.iter().flatten().copied())
-            .filter(|q| p.distance(*q) <= ROOF_SNAP)
-            .min_by(by_distance(p));
-        let on = || pieces.iter().map(|o| nearest(*o, p)).min_by(by_distance(p));
-        corner
-            .or_else(on)
-            .filter(|q| p.distance(*q) <= ROOF_SNAP * std::f64::consts::SQRT_2)
-    });
-    let [Some(a), Some(b)] = ends else {
-        return None;
-    };
-    Some([a, b].map(|q| Point2::new(round_to(q.x, 9), round_to(q.y, 9))))
+    along.sort_by(|(a, _), (b, _)| a[0].max(a[1]).total_cmp(&b[0].max(b[1])));
+    // The nearest that lies there, not one that only points this way.
+    along.into_iter().find_map(|(_, l)| {
+        crate::work::tick(drawn.len());
+        let pieces = || {
+            drawn
+                .iter()
+                .filter(|o| o.iter().all(|q| off(*l, *q) <= SAME_ROOF))
+        };
+        let [a, b] = at.map(|p| {
+            let corner = (pieces().flatten().copied())
+                .filter(|q| p.distance(*q) <= ROOF_SNAP)
+                .min_by(by_distance(p));
+            let on = || pieces().map(|o| nearest(*o, p)).min_by(by_distance(p));
+            (corner.or_else(on)).filter(|q| p.distance(*q) <= ROOF_SNAP * std::f64::consts::SQRT_2)
+        });
+        Some([a?, b?].map(|q| Point2::new(round_to(q.x, 9), round_to(q.y, 9))))
+    })
 }
 
 /// The ends of a hand-drawn line where they lie on a calculated one.

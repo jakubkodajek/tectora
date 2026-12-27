@@ -564,3 +564,28 @@ fn a_click_at_the_corner_of_a_towers_foot_takes_it() {
     assert!((clicked[0][0] - 4.0).abs() < 1e-6, "{clicked:?}");
     assert!((clicked[1][0] - 5.5).abs() < 1e-6, "{clicked:?}");
 }
+
+/// A line that lies elsewhere and only points this way does not hide the foot.
+#[test]
+fn a_line_elsewhere_does_not_hide_the_foot() {
+    let mut p = with_tower(35.0, 4.0, 8.0, 0.3);
+    // The eave of a second house 20 m away, 10 cm nearer to the clicks.
+    let mut far = house(35.0).parts.remove(0);
+    for e in &mut far.edges {
+        e.start.x += 30.0;
+        e.start.y += 3.4;
+    }
+    p.parts.push(far);
+    let xy = |x: f64, y: f64| json!({ "x": x, "y": y });
+    let v = ask(json!({
+        "op": "line_ends", "project": p, "code": "M",
+        "points": [xy(4.0, 3.0), xy(5.5, 3.0)], "clicked": [xy(4.4, 2.9), xy(5.5, 2.9)],
+    }));
+    let ends: Vec<[f64; 3]> = serde_json::from_value(v["ends"].clone()).unwrap();
+    for (e, x) in ends.iter().zip([4.4, 5.5]) {
+        assert!(
+            (e[0] - x).abs() < 1e-6 && (e[1] - 3.0).abs() < 1e-6,
+            "{ends:?}"
+        );
+    }
+}
