@@ -615,7 +615,8 @@ impl Server {
             && !project.manual_lines.is_empty()
             && (b.parts != project.parts
                 || b.flat_roof != project.flat_roof
-                || b.dormers != project.dormers)
+                || b.dormers != project.dormers
+                || b.towers != project.towers)
             && let Some(was) = self.roof_of(b)
         {
             let off = tectora_core::check::lines_off_roof(b, &was, project, is);

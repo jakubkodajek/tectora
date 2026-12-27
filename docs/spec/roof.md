@@ -385,7 +385,9 @@ stored before this rule, is told: `line_not_level` with `code` `on_ground`
 A line keeps its ends when the pitch, the eave or the outline of the roof is
 changed afterwards, and so its length. The edit that leaves an end that lay on
 the roof more than 5 cm above or under it, still over the roof, tells the line:
-`line_off_roof` (`INP-007`). No figure changes; drawn again, the line lies on
+`line_off_roof` (`INP-007`). The roofs of dormers and towers count as the roof,
+and an end that lay on the roof of a tower is told also where no roof is under
+it any more (`beside_roof`). No figure changes; drawn again, the line lies on
 the new roof. A line with a typed length counts that and is not told.
 
 A departure from DACAD, which puts an end beside the roof points at height 0

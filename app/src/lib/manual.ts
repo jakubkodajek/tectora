@@ -7,6 +7,8 @@
 // pitch (30° by default). DACAD drops these when the roof is recalculated;
 // Tectora keeps them in the project. Totals are added by the engine
 // (tectora-core quantities::manual_quantities).
+import { num } from "./format";
+import { t } from "./i18n.svelte";
 import type { ManualFace, ManualLine } from "./types";
 
 /** DACAD's line types for hand-drawn lines, in its list order. */
@@ -35,6 +37,21 @@ const codeKind: Record<string, string> = {
 };
 
 export type ManualSel = { kind: "line" | "face"; index: number } | null;
+
+/** How many lines [`linesOffRoofText`] names. */
+const NAMED = 6;
+
+/** One message about the lines an edit left off the roof (`line_off_roof`): how many there are and the first of them; null for none. */
+export function linesOffRoofText(lines: { line: number; value: number; beside_roof?: boolean }[]): string | null {
+  const [first] = lines;
+  if (!first) return null;
+  if (lines.length > 1) {
+    const names = lines.slice(0, NAMED).map((l) => l.line + 1).join(", ");
+    return t("editor.linesOffRoof", { n: lines.length, names: lines.length > NAMED ? `${names}, …` : names });
+  }
+  if (first.beside_roof) return t("editor.lineBesideRoof", { n: first.line + 1 });
+  return t("editor.lineOffRoof", { n: first.line + 1, v: num(first.value) });
+}
 
 export function lineLength(l: ManualLine): number {
   if (l.length != null) return l.length;

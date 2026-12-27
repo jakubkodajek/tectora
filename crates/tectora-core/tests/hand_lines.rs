@@ -258,6 +258,64 @@ fn a_line_given_its_type_moves_to_the_line_of_its_kind() {
     );
 }
 
+/// The lines the edit from `was` to `p` took the roof away from.
+fn off_roof(was: &Project, p: &Project) -> Vec<Value> {
+    let v = ask(json!({ "op": "lines_off_roof", "before": was, "project": p }));
+    v["lines"].as_array().unwrap().clone()
+}
+
+/// R2-UI-03: a tower deleted, moved or raised leaves the line of its eave.
+#[test]
+fn a_line_a_tower_leaves_behind_is_told() {
+    let was = {
+        let mut p = with_tower(35.0, 4.0, 7.0, 0.3);
+        let [ends, _] = laid(&p, "T", [3.7, 2.7], [6.3, 2.7]);
+        p.manual_lines = vec![
+            line("T", ends[0], ends[1]),
+            // On the house, which stays.
+            line("F", [0.0, 4.0, 6.151], [3.0, 4.0, 6.151]),
+        ];
+        p
+    };
+    assert_eq!(off_roof(&was, &was), Vec::<Value>::new());
+    let mut gone = was.clone();
+    gone.towers.clear();
+    let told = off_roof(&was, &gone);
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(told[0]["line"], 0);
+    let eave = was.manual_lines[0].a[2];
+    near(
+        told[0]["value"].as_f64().unwrap(),
+        eave - (3.0 + 3.2 * tan(35.0)),
+    );
+    let mut moved = was.clone();
+    moved.towers[0].center.x += 2.0;
+    assert_eq!(off_roof(&was, &moved).len(), 1);
+    let mut raised = was.clone();
+    raised.towers[0].base_height += 0.5;
+    let told = off_roof(&was, &raised);
+    near(told[0]["value"].as_f64().unwrap(), 0.5);
+    // Its colour changed: it stands where it stood.
+    let mut same = was.clone();
+    same.towers[0].tiers[0].material = 1;
+    assert_eq!(off_roof(&was, &same), Vec::<Value>::new());
+}
+
+/// A line on the roof of a tower beside the house lies on no roof at all once
+/// the tower is gone, and is told so.
+#[test]
+fn a_line_left_beside_every_roof_by_a_tower_is_told() {
+    let mut was = with_tower(35.0, -4.0, 7.0, 0.3);
+    let [ends, _] = laid(&was, "T", [3.7, -5.3], [6.3, -5.3]);
+    was.manual_lines = vec![line("T", ends[0], ends[1])];
+    near(doubled(&was), 2.6);
+    let mut gone = was.clone();
+    gone.towers.clear();
+    let told = off_roof(&was, &gone);
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(told[0]["beside_roof"], true);
+}
+
 /// R2-UI-11: beside the foot of a tower a click is laid on it on a flat roof
 /// as on a pitched one.
 #[test]

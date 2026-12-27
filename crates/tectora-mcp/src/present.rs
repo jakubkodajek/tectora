@@ -996,6 +996,18 @@ pub(crate) fn patches_json(patches: &Patches) -> Value {
 /// The `lines_off_roof` of a write's answer (`GEO-012`, `INP-007`).
 pub(crate) fn lines_off_roof(off: &[tectora_core::check::LineOffRoof]) -> Value {
     let one = |l: &tectora_core::check::LineOffRoof| {
+        if l.beside_roof {
+            return json!({
+                "kind": "line_off_roof",
+                "line": l.line,
+                "value": l.value,
+                "beside_roof": true,
+                "message": format!(
+                    "note: hand-drawn line {} (0-based) lay on the roof of a tower that is gone from there, and no roof is under an end of it now; its length still counts. Remove it with delete_items or draw it anew (set_manual)",
+                    l.line
+                ),
+            });
+        }
         json!({
             "kind": "line_off_roof",
             "line": l.line,

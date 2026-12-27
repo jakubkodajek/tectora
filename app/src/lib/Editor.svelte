@@ -42,7 +42,7 @@
   import { carriesAny, carryAlong, takeCarried } from "./carry";
   import { MCP_KIND, followRoof, itemCentre, itemExists, itemOf, moveItem, rotateItem, deleteItem, placementOf, transformItem, type ItemRef, type PlanTarget } from "./items";
   import { spotOffRings } from "./planlabels";
-  import { type ManualSel } from "./manual";
+  import { linesOffRoofText, type ManualSel } from "./manual";
   import { keptSelection } from "./selection";
   import { fitlabels } from "./fitlabels";
   import { badValueReason, badValueShort, badValueTitle, type BadValueInfo } from "./badvalues";
@@ -1183,10 +1183,11 @@
     if (!project?.manual_lines?.length) return;
     const before = JSON.parse(prev) as Project;
     const now = plain(project);
-    const same = (k: "parts" | "dormers") => JSON.stringify(before[k] ?? []) === JSON.stringify(now[k] ?? []);
-    if (before.flat_roof === now.flat_roof && same("parts") && same("dormers")) return;
+    const same = (k: "parts" | "dormers" | "towers") => JSON.stringify(before[k] ?? []) === JSON.stringify(now[k] ?? []);
+    if (before.flat_roof === now.flat_roof && same("parts") && same("dormers") && same("towers")) return;
     try {
-      for (const l of await api.linesOffRoof(before, now)) notify({ kind: "warning", code: "line_off_roof", title: t("res.warn.title"), message: t("editor.lineOffRoof", { n: l.line + 1, v: num(l.value) }) });
+      const message = linesOffRoofText(await api.linesOffRoof(before, now));
+      if (message) notify({ kind: "warning", code: "line_off_roof", title: t("res.warn.title"), message });
     } catch {
       // A job that cannot be calculated: the calculation of the edit says so.
     }

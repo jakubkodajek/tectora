@@ -165,36 +165,44 @@ fn manual_alone(project: &crate::Project) -> Option<(Point2, RoofWarning)> {
 /// millimetres.
 const ON_ROOF: f64 = 0.05 + 1e-3;
 
-/// A hand-drawn line an edit of the walls or a dormer took the roof away from
+/// A hand-drawn line an edit of the walls, a dormer or a tower took the roof away from
 /// (`line_off_roof`, `GEO-012`).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct LineOffRoof {
     /// Its index in `project.manual_lines`.
     pub line: usize,
-    /// How far over or under the roof its farther end lies now, m.
+    /// How far over or under the roof its farther end lies now, m; with
+    /// `beside_roof` its height over the ground.
     pub value: f64,
+    /// The end lay on a tower's roof and lies beside every roof now.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub beside_roof: bool,
 }
 
 /// The lines of `after` that count by their ends, stood in `before` as they
 /// stand now, and have an end that lay on the roof of `before` and lies over
 /// or under the one of `after`: their length is still that of the old roof.
-/// An end that is beside every roof now is not told, nor is a line drawn off
-/// the roof from the start. Nothing where no wall and no dormer changed. `was` and `is` are
-/// the calculated roofs of the two.
+/// The roofs of the towers count too. An end that is beside every roof now is
+/// told only where it lay on a tower's; a line drawn off the roof from the
+/// start is not. Nothing where no wall, dormer or tower changed. `was` and
+/// `is` are the calculated roofs of the buildings of the two.
 pub fn lines_off_roof(
     before: &crate::Project,
     was: &[RoofGeometry],
     after: &crate::Project,
     is: &[RoofGeometry],
 ) -> Vec<LineOffRoof> {
-    use crate::edit::probe::height_off_roof;
+    use crate::edit::probe::{height_off_faces, height_off_roof, tower_roofs};
     if before.parts == after.parts
         && before.flat_roof == after.flat_roof
         && before.dormers == after.dormers
+        && before.towers == after.towers
     {
         return Vec::new();
     }
-    let faces: usize = was.iter().chain(is).map(|g| g.faces.len()).sum();
+    let (towers_were, towers_are) = (tower_roofs(before), tower_roofs(after));
+    let all = was.iter().chain(is).chain(&towers_were).chain(&towers_are);
+    let faces: usize = all.map(|g| g.faces.len()).sum();
     let mut out = Vec::new();
     for (line, l) in after.manual_lines.iter().enumerate() {
         let stood = |o: &crate::model::ManualLine| (o.a, o.b) == (l.a, l.b);
@@ -202,13 +210,28 @@ pub fn lines_off_roof(
             continue;
         }
         crate::work::tick(2 * faces + before.manual_lines.len());
-        let value = [l.a, l.b]
-            .into_iter()
-            .filter(|q| height_off_roof(was, *q).is_some_and(|off| off <= ON_ROOF))
-            .filter_map(|q| height_off_roof(is, q))
-            .fold(0.0, f64::max);
-        if value > ON_ROOF {
-            out.push(LineOffRoof { line, value });
+        let on = |off: Option<f64>| off.is_some_and(|off| off <= ON_ROOF);
+        let off = |q: [f64; 3]| -> Option<(bool, f64)> {
+            let on_house = on(height_off_roof(was, q));
+            if !on_house && !on(height_off_faces(&towers_were, q)) {
+                return None;
+            }
+            let now = [height_off_roof(is, q), height_off_faces(&towers_are, q)];
+            match now.into_iter().flatten().reduce(f64::min) {
+                Some(off) => (off > ON_ROOF).then_some((false, off)),
+                None => (!on_house).then_some((true, q[2])),
+            }
+        };
+        let ends = [off(l.a), off(l.b)].into_iter().flatten();
+        // An end over a roof says how far off it is.
+        if let Some((beside_roof, value)) =
+            ends.reduce(|a, b| if (!b.0, b.1) > (!a.0, a.1) { b } else { a })
+        {
+            out.push(LineOffRoof {
+                line,
+                value,
+                beside_roof,
+            });
         }
     }
     out

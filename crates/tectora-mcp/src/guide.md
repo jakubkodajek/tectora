@@ -875,9 +875,10 @@ after a wall moved away from a tower. Move or delete them, or tell the user.
 Deleting a dormer deletes the windows, chimneys and openings that lie wholly on
 its own roof; `delete_items` names them in `removed_with_dormers`.
 A hand-drawn line keeps its ends when the pitch, an eave or the outline changes
-or the dormer it lies on is deleted or moved:
+or the dormer or tower it lies on is deleted or moved:
 the answer of a write that took the roof away from one lists it in
-`lines_off_roof` (`line`, `value` m off). Its length counts as drawn; set it
+`lines_off_roof` (`line`, `value` m off; `beside_roof` with its height where no
+roof is under it any more). Its length counts as drawn; set it
 again with `set_manual`. Only that answer says so, `calc` does not.
 A hand-drawn line with a negative typed length (`line_length`) or a face with a
 pitch outside 0-89.9 degrees (`face_pitch`) in an older job is left out and

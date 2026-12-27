@@ -456,6 +456,51 @@ fn a_line_given_in_plan_along_a_tower_or_an_abutment_is_told() {
     );
 }
 
+/// R2-UI-01, -02 and -03 over MCP: on the foot of a tower without overhang an
+/// abutment is laid on the foot; the ridge drawn over is told after another
+/// pitch too, in the write and in `calc`; the tower that goes names its line.
+#[test]
+fn a_line_is_told_after_the_roof_or_the_tower_under_it_went() {
+    let mut s = server();
+    let id = house(&mut s);
+    let tower = json!({ "preset": "pyramid", "center": [5, 4], "width": 2, "base_height": 8 });
+    ok(&mut s, &id, "set_tower", tower);
+    let lines = json!([
+        { "a": [4, 3], "b": [6, 3], "code": "WV" },
+        { "a": [4, 3], "b": [6, 3], "code": "T" },
+        { "a": [0, 4], "b": [3, 4], "code": "F" },
+    ]);
+    ok(&mut s, &id, "set_manual", json!({ "lines": lines }));
+    let stored = s.store.load(&id).unwrap().manual_lines;
+    assert!(stored[0].a[2] < 6.0, "{stored:?}");
+    assert_eq!(stored[1].a[2], 8.0);
+    assert_eq!(told(&mut s, &id, "doubled_line").len(), 3);
+    let steeper = json!({ "part": 0, "changes": [{ "indices": [0, 2], "pitch_deg": 38 }] });
+    let r = ok(&mut s, &id, "update_edges", steeper);
+    assert!(r.to_string().contains("doubled_line"), "{r}");
+    assert_eq!(told(&mut s, &id, "doubled_line").len(), 3);
+    let part = json!({ "items": [{ "kind": "tower", "index": 0 }] });
+    let r = ok(&mut s, &id, "delete_items", part);
+    let off = r["lines_off_roof"].as_array().unwrap();
+    assert_eq!(off.len(), 1, "{r}");
+    assert_eq!(off[0]["line"], 1);
+}
+
+/// R2-UI-09: a strip along the eave that runs past the corner of the house is
+/// stored as it is given.
+#[test]
+fn a_strip_past_the_end_of_the_eave_keeps_its_area() {
+    let mut s = server();
+    let id = house(&mut s);
+    let points = [[2.0, -0.74], [30.0, -0.74], [30.0, -0.5], [2.0, -0.5]];
+    let face = json!({ "points": points, "pitch_deg": 0 });
+    let r = ok(&mut s, &id, "set_manual", json!({ "faces": [face] }));
+    assert!(r["faces_on_roof"].is_null(), "{r}");
+    let stored = s.store.load(&id).unwrap().manual_faces[0].clone();
+    assert_eq!(stored.points.len(), 4);
+    assert!((stored.area() - 28.0 * 0.24).abs() < 1e-9);
+}
+
 /// NEW2-SPECIAL-02: the answer of the delete names the line the dormer's roof
 /// carried.
 #[test]

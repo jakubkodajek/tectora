@@ -367,8 +367,9 @@ without a building, it stands free, `MODEL-019`). A wall made shorter leaves its
 anew (MCP `set_outline`) deletes those that stood on the old one and stand on no
 building, and names them (`removed_with_outline`). A hand-drawn line that lay on
 the roof and does not after an edit of the walls (a pitch, an eave, the outline, a roof made flat)
-or of a dormer (deleted, or its roof moved) is told by that edit, `line_off_roof` (`GEO-012`): in the editor and in the
-answer of the MCP write (`lines_off_roof`). It is no warning of the job: a line
+or of a dormer or a tower (deleted, or its roof moved) is told by that edit, `line_off_roof` (`GEO-012`): in the
+editor, one message with how many lines there are and the first of them, and in the
+answer of the MCP write, every one of them (`lines_off_roof`). It is no warning of the job: a line
 may be drawn off the roof on purpose, and the job does not say which it was. When the last building of a
 job is deleted and hand-drawn lines, faces or towers stay, the question of the
 editor and the answer of `delete_items` (`stays_without_building`) say how many

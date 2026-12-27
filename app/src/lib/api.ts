@@ -341,7 +341,7 @@ export const api = {
     invoke<{ eave_height: number | null }>("item_geometry", { request: { op: "dormer_kind_eave", project, params } }).then((r) => r.eave_height),
   /** The hand-drawn lines the edit from `before` to `project` took the roof away from (core `check::lines_off_roof`): each line's index and how far its farther end lies off the roof now, m (`beside_roof`: it lay on a tower's roof and no roof is under it now). */
   linesOffRoof: (before: Project, project: Project) =>
-    invoke<{ lines: { line: number; value: number }[] }>("item_geometry", { request: { op: "lines_off_roof", before, project } }).then((r) => r.lines),
+    invoke<{ lines: { line: number; value: number; beside_roof?: boolean }[] }>("item_geometry", { request: { op: "lines_off_roof", before, project } }).then((r) => r.lines),
   /** `part` moved so that the lowest x and y of its corners land on those of `old` (core `edit::transform::put_in_place_of`): where "Replace the selected building" puts the new roof, as MCP add_shape_part with replace_part. */
   putInPlaceOf: (part: RoofPart, old: RoofPart) =>
     invoke<{ part: RoofPart }>("item_geometry", { request: { op: "put_in_place_of", part, old } }).then((r) => r.part),
