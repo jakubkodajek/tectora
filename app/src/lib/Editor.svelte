@@ -4150,31 +4150,68 @@
       project = base;
       selectItem(it);
       commit();
-      if (it.kind === "dormer") void pendingEdits.track(takeBackDormer(was, base, it.index));
+      if (it.kind === "dormer") void pendingEdits.track(dormerLanded(was, base, it.index));
       return;
     }
     return finishItemDrag(d.base, base, it);
   }
 
-  /** A dormer landed: back where it was dragged from when the core refuses it there (`INP-007`), out of the history if nothing came after it. */
-  async function takeBackDormer(was: Project, landed: Project, index: number) {
-    const step = at;
-    const bad = await badValue(was, landed);
-    if (!bad) return;
+  /** A dormer's drop the core judges now (a next drag may begin before the answer): its undo step, and where the dormer stands once it is judged. */
+  type Landing = { hold: Hold; step: number; good: Promise<Dormer> };
+  let landings: Landing[] = [];
+
+  /**
+   * A dormer landed, moved in `dropped` from its place in `was`: back where it
+   * stood when the core refuses it there (`INP-007`), whatever was done since.
+   * A drop made while the one before is still judged goes back to the last
+   * place the core allowed, not to one it was refused in.
+   */
+  function dormerLanded(was: Project, dropped: Project, index: number): Promise<void> {
+    const landed = JSON.parse(JSON.stringify(dropped)) as Project;
+    const before = landings.filter((l) => !l.hold.gone && l.hold.index === index).at(-1)?.good ?? Promise.resolve(was.dormers[index]);
+    const hold = jobEdits.hold("dormers", index);
+    const judged = before.then(async (good) => {
+      const with_ = { ...landed, dormers: landed.dormers.map((d, i) => (i === index ? good : d)) };
+      return { good, bad: await badValue(with_, landed) };
+    });
+    const mine: Landing = { hold, step: at, good: judged.then((r) => (r.bad ? r.good : landed.dormers[index])) };
+    landings.push(mine);
+    return judged.then(async ({ good, bad }) => {
+      if (bad) await takeBackDormer(mine, landed.dormers[index], good);
+      if (bad) notifyBadValue(bad);
+      landings = landings.filter((l) => l !== mine);
+    });
+  }
+
+  /** The dormer of `mine` back from the refused place `bad` to `good`, in the job and in every step from its own on, so that no Undo or Redo brings it there. */
+  async function takeBackDormer(mine: Landing, bad: Dormer, good: Dormer) {
     await drag.settled();
-    if (!project) return;
-    if (at === step && step > 0 && snapshot() === history[step]) {
-      if (!restore(step - 1)) return;
-      history = history.slice(0, step);
-      historyLen = history.length;
-    } else {
-      const there = JSON.stringify(landed.dormers[index]);
-      const i = project.dormers.findIndex((d) => JSON.stringify($state.snapshot(d)) === there);
-      if (i < 0) return;
-      project.dormers[i] = was.dormers[index];
-      commit();
+    if (!project || dropForeign(reviewing, "undo step", () => {}, refusedDuringAction)) return;
+    const { hold, step } = mine;
+    const prev = plain(project);
+    const there = JSON.stringify(bad);
+    const back = JSON.stringify(good);
+    if (!hold.gone && JSON.stringify(prev.dormers[hold.index]) === there) project.dormers[hold.index] = JSON.parse(back) as Dormer;
+    for (let i = history.length - 1; i >= step && i > 0; i--) history[i] = history[i].replace(there, () => back);
+    // A step that changed nothing else is none.
+    for (let i = history.length - 1; i >= step && i > 0; i--) {
+      if (history[i] !== history[i - 1]) continue;
+      history.splice(i, 1);
+      undoVia.splice(i, 1);
+      redoVia.splice(i - 1, 1);
+      if (at >= i) at--;
+      for (const l of landings) if (l.step >= i) l.step--;
     }
-    notifyBadValue(bad);
+    historyLen = history.length;
+    // Nor does an Undo made meanwhile let the save take it.
+    if (restoredObjects) {
+      restoredObjects.dormers = restoredObjects.dormers.filter((d) => JSON.stringify(d) !== there);
+      restoredObjects.jobs = restoredObjects.jobs.filter((j) => !JSON.stringify(j).includes(there));
+    }
+    if (snapshot() === JSON.stringify(prev)) return;
+    jobEdits.own(() => prev, project);
+    recalc();
+    scheduleSave();
   }
 
   /** An object dropped: stored when it stays on the roof, otherwise back where the drag began, with the reason (core edit::onroof). */
