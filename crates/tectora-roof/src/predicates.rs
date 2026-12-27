@@ -46,6 +46,12 @@ pub const DRAWN_EPS: f64 = 5e-3;
 /// 3.005 - 3 a hair less.
 pub const LEVEL_SLACK: f64 = 1e-9;
 
+/// Two directions in plan, of any length, are square to each other as drawn,
+/// for the name of a verge (`MODEL-010`).
+pub(crate) fn square_as_drawn(u: V2, v: V2) -> bool {
+    u.dot(v).abs() <= SQUARE_TURN * u.len() * v.len()
+}
+
 /// Two heights are level as drawn: no more than `DRAWN_EPS` apart, whatever
 /// their last digits (`MODEL-008`, `MODEL-018`).
 pub fn level(a: f64, b: f64) -> bool {
@@ -172,6 +178,11 @@ pub(crate) const FLAT_GRADE: f64 = 1e-2;
 /// is a ridge where it runs along both walls in plan: the sine of its angle
 /// to each is less than this (`MODEL-010`), 2.87 degrees.
 pub(crate) const RIDGE_TURN: f64 = 5e-2;
+/// A verge is square to its plane's eave as drawn, and so a left or a right
+/// one, where the cosine of the angle between them is no more than this
+/// (`MODEL-010`): 5 mm per metre. Rounding the corners of a turned house to
+/// millimetres turns two walls of a metre by 2.8 mm per metre.
+pub(crate) const SQUARE_TURN: f64 = 5e-3;
 /// How far below `RIDGE_TURN` that sine has to be, for the rounding that
 /// differs from pose to pose: a line at the limit is a hip in each.
 pub(crate) const RIDGE_TURN_SLACK: f64 = 1e-6;

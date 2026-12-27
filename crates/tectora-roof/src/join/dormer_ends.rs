@@ -56,7 +56,7 @@ pub fn edge_kind(g: V2, a: [f64; 3], b: [f64; 3]) -> K {
         K::Eave
     } else if level {
         K::ShedTop
-    } else if up.is_some_and(|up| u.cross(up).abs() > crate::predicates::PARALLEL_EPS) {
+    } else if up.is_some_and(|up| !crate::predicates::square_as_drawn(u, up.left())) {
         K::VergeOblique
     } else if up.is_some_and(|up| into.dot(up.left()) < 0.0) {
         K::VergeLeft

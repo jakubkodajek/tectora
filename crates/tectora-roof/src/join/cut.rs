@@ -7,7 +7,9 @@ use crate::geom::lines::stretch;
 use crate::geom::poly::{Poly, Tag, area, clean, clip, common, triangles, without};
 use crate::geom::poly::{against, all_without, clip_meeting};
 use crate::predicates::POINT_EPS_X16;
-use crate::predicates::{DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2, flat, signed_area};
+use crate::predicates::{
+    DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2, flat, signed_area, square_as_drawn,
+};
 use crate::roof::{Line, LineKind, RoofError};
 
 use super::hidden::{Filed, Hiders, Kept, Surface, on_a_roof, seen, sheets};
@@ -429,7 +431,7 @@ fn mark_lines(
                         LineKind::Eave
                     } else if level {
                         LineKind::ShedTop
-                    } else if up.is_some_and(|up| u.cross(up).abs() > PARALLEL_EPS) {
+                    } else if up.is_some_and(|up| !square_as_drawn(u, up.left())) {
                         LineKind::VergeOblique
                     } else if up.is_some_and(|up| into.dot(up.left()) < 0.0) {
                         LineKind::VergeLeft
