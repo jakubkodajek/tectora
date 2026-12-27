@@ -146,8 +146,8 @@ pub enum WarningKind {
     FarFromOrigin,
     /// The building has roofed walls and its calculated roof has no area
     /// (0.00 m²): a chimney or opening larger than the roof took all of it
-    /// (audit HUNTC-004), or the calculation closed every face empty
-    /// (eaves at 100 m, its top level; audit MATHC-003). `value`: 0.
+    /// (audit HUNTC-004), or its outline is only centimetres in size.
+    /// `value`: 0.
     NoRoofArea,
     /// Windows, chimneys, openings, towers or dormers lie on top of each
     /// other in plan (`INP-005`: a job from before edits were refused for it,
@@ -259,9 +259,10 @@ pub enum WarningKind {
     ManualFaceTooFewCorners,
     /// Gable walls with a half-hip carry a pitch break at or below the
     /// half-hip (a job from before owner decision 2 of audit r25, M-HHB;
-    /// new ones are refused, `edit::wallrules`): the break is not used.
-    /// Tectora's own warning; the figures are kept. `edges`: the walls.
-    /// `value`: 0.
+    /// new ones are refused, `edit::wallrules`): the calculation takes it
+    /// too, so the roof starts at the break, or at the half-hip's height
+    /// with the break's pitch. Tectora's own warning; the figures are
+    /// kept. `edges`: the walls. `value`: 0.
     BreakBelowHalfHip,
     /// Tectora's own core (MODEL-017, MODEL-024): part or all of the
     /// overhang of these walls has no roof, because the roof closes below
@@ -396,8 +397,7 @@ pub const EAVE_HEIGHT: &str = "eave_height";
 /// [`WarningKind::FarFromOrigin`] is reported, m.
 pub const FAR_ORIGIN: f64 = 2500.0;
 /// Length of roof line lying on another line from which
-/// [`WarningKind::DoubledLine`] is reported, m (the calculation merges
-/// points within 2 cm).
+/// [`WarningKind::DoubledLine`] is reported, m.
 pub const DOUBLED_TOL: f64 = 0.05;
 /// How far a dormer may rise above the roof it sits on, m.
 pub const DORMER_ABOVE_TOL: f64 = 0.05;
@@ -907,13 +907,12 @@ impl<'a> Outline<'a> {
 }
 
 /// The warnings for each part's calculated roof (same order as `parts`);
-/// empty for a sound roof and for a roof DACAD gave no result for.
+/// empty for a sound roof and for a building without a roof.
 ///
-/// Where a project has several roofs they are joined (DACAD's
-/// Modellverschnitt): a lower roof runs on to the higher building, so a
-/// roof may cover every building's eave outline, and its faces are the
-/// pieces the join leaves, whose areas DACAD books by its own rules; the
-/// area check is then left out.
+/// Where a project has several roofs they are joined: a lower roof runs on
+/// to the higher building, so a roof may cover every building's eave
+/// outline, and its faces are the pieces the join leaves; the area check
+/// is then left out.
 pub fn check(parts: &[RoofPart], geos: &[RoofGeometry]) -> Vec<Vec<RoofWarning>> {
     check_cut(parts, geos, &[])
 }

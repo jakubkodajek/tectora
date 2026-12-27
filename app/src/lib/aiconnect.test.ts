@@ -6,9 +6,10 @@
 // Fix when the entry is connected but the checker is missing or outdated.
 // The repo has no component harness for vitest: the texts are checked here,
 // the wiring by a source scan, the behaviour by app/e2e/mcp.e2e.ts.
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DICTS, i18n, t } from "./i18n.svelte";
-import { afterConnect, checkerKept, checkerMark, connectButton } from "./aiconnect";
+import { afterConnect, checkerKept, checkerMark, connectButton, copySettings } from "./aiconnect";
+import { dismiss, toasts } from "./notify.svelte";
 import type { AiAssistant, AiCheckerState } from "./types";
 
 const sources = import.meta.glob(["./AiConnect.svelte", "./aiconnect.ts", "./types.ts"], {
@@ -196,5 +197,44 @@ describe("Connect AI's row for every entry and checker state", () => {
     const after = row("connected", "missing");
     expect(connectButton(after)).toEqual({ label: "conn.fix", primary: true });
     expect(checkerMark(after)).toBe("bad");
+  });
+});
+
+describe("Copy of the AI client settings (review ERR-009)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    for (const x of [...toasts]) dismiss(x.id);
+  });
+
+  it("says in every language that the clipboard refused, with the original reason", async () => {
+    vi.stubGlobal("navigator", { clipboard: { writeText: () => Promise.reject(new Error("Write permission denied.")) } });
+    for (const loc of ["cs", "sk", "en", "de"] as const) {
+      i18n.locale = loc;
+      expect(await copySettings("claude mcp add tectora")).toBe(false);
+      const shown = toasts.at(-1);
+      expect(shown?.kind).toBe("error");
+      expect(shown?.title).toBe(DICTS[loc]["conn.copyFailed"]);
+      expect(shown?.title).toBeTruthy();
+      expect(shown?.detail).toContain("Write permission denied.");
+    }
+  });
+
+  it("says it also where there is no clipboard at all", async () => {
+    vi.stubGlobal("navigator", {});
+    expect(await copySettings("x")).toBe(false);
+    expect(toasts).toHaveLength(1);
+  });
+
+  it("copies the text without a notice", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    expect(await copySettings("claude mcp add tectora")).toBe(true);
+    expect(writeText).toHaveBeenCalledWith("claude mcp add tectora");
+    expect(toasts).toHaveLength(0);
+  });
+
+  it("is what the dialog's button calls", () => {
+    expect(src("./AiConnect.svelte")).toMatch(/await copySettings\(snippet\)/);
+    expect(src("./AiConnect.svelte")).not.toContain("navigator.clipboard");
   });
 });

@@ -11,7 +11,7 @@
   import { t } from "./i18n.svelte";
   import { tabIds, tablist } from "./tabs";
   import { prefs, savePrefs, updateSettings } from "./settings.svelte";
-  import { afterConnect, checkerKept, checkerMark, connectButton } from "./aiconnect";
+  import { afterConnect, checkerKept, checkerMark, connectButton, copySettings } from "./aiconnect";
   import type { AiAssistant, AiAssistantId } from "./types";
 
   let { onclose }: { onclose: () => void } = $props();
@@ -65,13 +65,9 @@
   const snippet = $derived(other === "claudeCode" ? `claude mcp add tectora -- "${cmd.command}" ${cmd.args.join(" ")}` : other === "json" ? json : "");
 
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(snippet);
-      copied = true;
-      setTimeout(() => (copied = false), 1500);
-    } catch {
-      // Clipboard blocked; the text stays selectable.
-    }
+    if (!(await copySettings(snippet))) return;
+    copied = true;
+    setTimeout(() => (copied = false), 1500);
   }
 </script>
 

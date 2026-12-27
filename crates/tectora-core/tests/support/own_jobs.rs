@@ -270,7 +270,7 @@ pub fn drawn() -> Vec<(&'static str, Project)> {
         ),
     ));
     // A gable house 12 × 10 at 45° from 3 with a gable dormer on its south
-    // plane (engine_choice.rs, an_own_roof_with_objects_carries_no_warning).
+    // plane.
     let mut d = job(
         "dormer",
         vec![block(

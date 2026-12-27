@@ -331,8 +331,8 @@ pub fn run_listed(
     };
     if over {
         // Evidence over its counts (a file edited outside Tectora): one
-        // item per group that reads it, nothing walked (arch.md "To
-        // check", release-0.13.0 review); `set_evidence` replaces it.
+        // item per group that reads it, nothing walked;
+        // `set_evidence` replaces it.
         items.push(CheckItem::cannot(
             "drawing_not_checked",
             "drawing",

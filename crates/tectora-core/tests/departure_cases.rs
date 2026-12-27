@@ -6,8 +6,7 @@
 //!
 //! Expected figures are closed forms, not copied outputs. Wing roofs are
 //! Tectora's own departure (Jakub's decision 2026-11-14): the roof is
-//! DACAD's join of the buildings a roofer would draw. The straightening of
-//! centimetre-rounded turns is `src/straighten.rs` (unit tests there).
+//! DACAD's join of the buildings a roofer would draw.
 
 mod support;
 use support::wings::*;
@@ -614,7 +613,7 @@ fn three_wings_turned_15_degrees_and_rounded_calculate_like_the_unturned_one() {
 
 /// BUG-1 (S2): a turned comb building (36 walls, wings on the front side,
 /// cm-rounded) must give a result or an error, never a panic (index out of
-/// bounds in `drop_short_junction_hips`, reached through the sweep).
+/// bounds).
 #[test]
 fn a_turned_comb_building_gives_a_result_or_an_error_and_never_panics() {
     let rows: &[(f64, f64, f64, f64)] = &[

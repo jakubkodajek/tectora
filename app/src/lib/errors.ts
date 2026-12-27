@@ -157,6 +157,19 @@ export function notUtf8(detail: string | null | undefined): boolean {
   return /not UTF-8 text/.test(detail ?? "");
 }
 
+/**
+ * Why the core refuses a job's name (`edit::check_job_name`), or null when
+ * `detail` is about something else: the refusal shares its code with
+ * dimensions over 100 km (review ERR-001).
+ */
+function jobNameReason(detail: string | undefined): string | null {
+  if (!detail?.startsWith("the job name ")) return null;
+  const max = detail.match(/^the job name is too long \(at most (\d+) characters\)/)?.[1];
+  if (max) return t("err.job_name_long", { max });
+  if (detail.startsWith("the job name must not contain ")) return t("err.job_name_chars");
+  return detail === "the job name must not be empty" ? t("err.invalid_input") : null;
+}
+
 /** A translated description of an error from `action`. */
 export function describeError(e: unknown, action?: Action): Described {
   const err = toAppError(e);
@@ -185,6 +198,8 @@ export function describeError(e: unknown, action?: Action): Described {
   if (named && (named.over || named.by_tower || named.kind === "dormer")) {
     return { code: err.code, title, message: offRoofReason(named), detail: err.detail };
   }
+  const jobName = code === "out_of_range" ? jobNameReason(err.detail) : null;
+  if (jobName) return { code: err.code, title, message: jobName, detail: err.detail };
   // An object with a value no roof has (`edit::values`), also on a revert.
   const bad = badValueFromDetail(err.detail);
   if (bad) return { code: err.code, title, message: badValueReason(bad), detail: err.detail };
@@ -216,12 +231,6 @@ export function describeBroken(b: { id: string; code: string; detail?: string | 
   return describeError({ code: b.code, id: b.id, detail: b.detail ?? undefined }).message;
 }
 
-/**
- * The roof calculation's error in the user's language. With several
- * buildings, the title names the ones whose roof fails on its own and the
- * hint says the others wait for them (one error stops every roof). Where
- * the core names two walls with parallel planes, the hint adds them.
- */
 /** Towers by their names, else their numbers ("Věž 1, Lucerna"). */
 export function towerNames(towers: number[], project?: Pick<Project, "towers"> | null): string {
   return towers.map((i) => project?.towers?.[i]?.label || t("tower.n", { n: i + 1 })).join(", ");
@@ -260,6 +269,12 @@ export function deleteDormerQuestion(index: number, r: PartRemoval): string {
   return removesObjects(r) ? t("dormer.confirmDeleteObjects", { n: index + 1, what: removalText(r) }) : t("dormer.confirmDelete", { n: index + 1 });
 }
 
+/**
+ * The roof calculation's error in the user's language. With several
+ * buildings, the title names the ones without a roof and the hint says the
+ * others are calculated and the export waits. Where the core names two
+ * walls with parallel planes, the hint adds them.
+ */
 export function describeCalcError(
   e: CalcError,
   project?: Project,

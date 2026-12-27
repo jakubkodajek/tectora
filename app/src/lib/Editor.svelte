@@ -14,6 +14,7 @@
   import { checkItemRef, checkMarks as checkMarksOf, type RowSelect } from "./checkpanel";
   import { createCheckFlow, rereadAtExpiry, vouched } from "./checkflow";
   import { deleteKeyHint, drawKeyHint, editorTakesUndo, isDrawKey, isMacPlatform, shortcut, undoKey, zoomKey, draftKey } from "./keys";
+  import { lastGood, type Landing } from "./landings";
   import Icon from "./Icon.svelte";
   import JobPanel from "./JobPanel.svelte";
   import LanguagePicker from "./LanguagePicker.svelte";
@@ -60,6 +61,7 @@
   import { adoptLists } from "./adopt";
   import { following, latest, sequence } from "./latest";
   import { dialogFieldEmpty } from "./numeric.svelte";
+  import { refusedBeforeAll, type RefusedWall } from "./toall";
   import { api, onCheckChanged, onProjectsChanged, type PartRemoval, type RestoredObjects, type Stays } from "./api";
   import { handOverDeleted } from "./deleted";
   import { changedEdges, changedItems, describeChanges, describeFigure, ghostOf } from "./changes";
@@ -237,8 +239,7 @@
   /** A field of the tower dialog holds text it refuses: OK stops with this reason (audit ERR-003). */
   let towerTyping = $state<string | null>(null);
   let towerDialog = $state<ReturnType<typeof TowerDialog> | undefined>();
-  /** The curved-wall dialog: wall `index` bent by `value` m, or corner `index` rounded with radius `value` m. */
-  /** `run`: a bend of a wall of an arc changes that arc (`reshape_arc`, UX-007). */
+  /** The curved-wall dialog: wall `index` bent by `value` m, or corner `index` rounded with radius `value` m. `run`: a bend of a wall of an arc changes that arc (`reshape_arc`, UX-007). */
   let arcDlg = $state<{ part: number; index: number; mode: "bend" | "round" | "radius"; value: number; segments: number | null; max: number | null; refused: string | null; detail: string | null; typing: string | null; run?: (import("./types").ArcRun & { n: number }) | null } | null>(null);
   // Hand-drawn roof lines and faces (DACAD: Dachlinieneingabe, Neue Dachfläche).
   let manualSel = $state<ManualSel>(null);
@@ -448,9 +449,9 @@
   /** Outside saves merged in a row before a save gives up (`save_conflict`). */
   const SAVE_TRIES = 5;
   let calcSeq = 0;
-  /** Field handlers that ask the core before they change the job: leaving waits for them (ERR-004). */
   /** Edits with the core (`pendingEdits`): the status bar says "saving" meanwhile, the file does not have them yet (UX-502). */
   let editsWaiting = $state(0);
+  /** Field handlers that ask the core before they change the job: leaving waits for them (ERR-004). */
   const pendingEdits = new PendingEdits((n) => (editsWaiting = n));
 
   const snapshot = () => JSON.stringify(project);
@@ -534,10 +535,10 @@
   const pending = $derived(pendingList.length ? pendingList[0] : null);
   /** The steps Revert all takes out: the AI's creation of the job stays (HUNT-1601, ERR-1705). */
   const revertSteps = $derived(pendingList.filter((a) => !a.created).length);
-  /** The core gave no roof for a part: its figures
-      are zero, so no export and no offer or order from it (ERR-003). */
   /** The warning strip above the plan as it was when a drag was pressed. */
   let heldWarnings = $state.raw<{ error: typeof roofError; problems: NonNullable<CalcResult["problems"]> } | null>(null);
+  /** The core gave no roof for a part: its figures
+      are zero, so no export and no offer or order from it (ERR-003). */
   const roofError = $derived(result?.parts.find((p) => p.geometry.error)?.geometry.error ?? null);
   // No result at all: the calculation failed as a whole (too many breaks,
   // a value out of range, an internal error) or has not come back yet (DR-002).
@@ -618,6 +619,12 @@
    * (ERR-204). Set only after a moment, so a quick calculation does not flicker.
    */
   let calcPending = $state(false);
+  /**
+   * A calculation is out, from the edit until the newest one answered or
+   * failed, without the wait of `calcPending`: Results and Workings ask for
+   * their breakdown when it ends, once per edit instead of twice (PERF-002).
+   */
+  let calculating = $state(false);
   let pendingTimer: ReturnType<typeof setTimeout> | undefined;
   /** How long a calculation runs before it is marked as pending, ms [no source: editor choice]. */
   const PENDING_MS = 250;
@@ -662,6 +669,7 @@
   async function recalc() {
     if (!project) return;
     const seq = ++calcSeq;
+    calculating = true;
     clearTimeout(pendingTimer);
     pendingTimer = setTimeout(() => seq === calcSeq && (calcPending = true), PENDING_MS);
     try {
@@ -675,6 +683,7 @@
       if (seq === calcSeq) {
         clearTimeout(pendingTimer);
         calcPending = false;
+        calculating = false;
       }
     }
   }
@@ -690,12 +699,6 @@
   /** `taken_ms` of the stored result on disk that `recalculation` was asked for (`undefined`: not asked yet). */
   let recalcFor: number | null | undefined;
 
-  /**
-   * Reads the history, the review and the recalculation. `hold`: asked once
-   * they are read; when it says so nothing is shown and the answer is
-   * `false` (a reload that a drag overtook: the AI's review banner must not
-   * appear in the middle of the drag, jobedits.ts rule 7).
-   */
   /** The last read of the history went through: `activity` is the log as it is (for `seenTs`, design B). */
   let activityOk = false;
   /** The last read of the review status succeeded (a failed one keeps the banner as it was, ERR-1903). */
@@ -790,6 +793,12 @@
     hover: (key: string | null) => (checkFocus = key),
   };
 
+  /**
+   * Reads the history, the review and the recalculation. `hold`: asked once
+   * they are read; when it says so nothing is shown and the answer is
+   * `false` (a reload that a drag overtook: the AI's review banner must not
+   * appear in the middle of the drag, jobedits.ts rule 7).
+   */
   function refreshActivity(hold?: () => boolean, opts: ActivityOptions = {}): Promise<boolean> {
     void readCheck();
     const k = activityReads.next();
@@ -973,10 +982,14 @@
   /**
    * The timer's save: not while a drag runs, which would write the half
    * dragged job (without the roof follow of the drop) for the AI and the
-   * change detection to read; the drop saves anyway (TEST-505).
+   * change detection to read; the drop saves anyway (TEST-505). Nor while
+   * the core judges where a dormer was dropped: a refused place would fail
+   * the save beside the drop's own refusal. It looks again soon, so the job
+   * is saved as soon as the drop is judged.
    */
   function autosave() {
     if (inputClosed()) saveTimer = setTimeout(autosave, 500);
+    else if (landings.length) saveTimer = setTimeout(autosave, 50);
     else void save();
   }
 
@@ -1900,28 +1913,6 @@
    */
   const prepareMs = (): number => (import.meta.env.DEV && Number((globalThis as { __e2e?: { prepareMs?: unknown } }).__e2e?.prepareMs)) || PREPARE_MS;
 
-  /**
-   * Revert, Revert all and the put-back of the offer's figures: a short
-   * transaction like a drag (dragsession.ts `CoreAction`), in two phases
-   * (round 12 fix design 1).
-   * 1. Prepare, input still open, at most PREPARE_MS: the value being
-   *    typed at the press is stored, the edits still with the core are
-   *    waited for (a status change, Store, a finished footprint:
-   *    HUNT-1101) and the job saved, again until, checked at one moment,
-   *    the editor is quiet (`quiet`: nothing with the core, the file has
-   *    every edit, no text typed and not stored, no question, menu or
-   *    dialog open; round 13 design A). Past the deadline the press says
-   *    `busy_edits` under its own title and changes nothing; a save still
-   *    under way lands as the user's own edit. A failed save stops it (it
-   *    said why). Leaving waits for the whole press (`reviewPress`).
-   * 2. In the same tick the call goes out: until the answer is in, keys,
-   *    fields, bar buttons, plan presses, window keys and toast actions are
-   *    refused (`anyWriterOpen`), the core's answers to earlier edits wait,
-   *    and the status bar says so. The core waits for the job's lock a few
-   *    seconds at most and answers `busy`, having changed nothing: the
-   *    button stays and a note says why, naming the job (it may have been
-   *    left meanwhile, ERR-1105).
-   */
   /** The running press of Revert or the put-back, prepare phase and call; leaving waits for it (ERR-1203). */
   let reviewPress: Promise<void> | null = null;
   /** Questions (async confirm under Tauri) open now whose answer ends in an edit (HUNT-1204). */
@@ -1945,6 +1936,28 @@
 
   /** What a press is, for its notices: Revert of several steps has its own (plural) title (UI-1301). */
 
+  /**
+   * Revert, Revert all and the put-back of the offer's figures: a short
+   * transaction like a drag (dragsession.ts `CoreAction`), in two phases
+   * (round 12 fix design 1).
+   * 1. Prepare, input still open, at most PREPARE_MS: the value being
+   *    typed at the press is stored, the edits still with the core are
+   *    waited for (a status change, Store, a finished footprint:
+   *    HUNT-1101) and the job saved, again until, checked at one moment,
+   *    the editor is quiet (`quiet`: nothing with the core, the file has
+   *    every edit, no text typed and not stored, no question, menu or
+   *    dialog open; round 13 design A). Past the deadline the press says
+   *    `busy_edits` under its own title and changes nothing; a save still
+   *    under way lands as the user's own edit. A failed save stops it (it
+   *    said why). Leaving waits for the whole press (`reviewPress`).
+   * 2. In the same tick the call goes out: until the answer is in, keys,
+   *    fields, bar buttons, plan presses, window keys and toast actions are
+   *    refused (`anyWriterOpen`), the core's answers to earlier edits wait,
+   *    and the status bar says so. The core waits for the job's lock a few
+   *    seconds at most and answers `busy`, having changed nothing: the
+   *    button stays and a note says why, naming the job (it may have been
+   *    left meanwhile, ERR-1105).
+   */
   function reviewTransaction(what: ReviewPress, call: () => Promise<Project>, after: (p: Project) => void | Promise<void>, place?: () => void): Promise<void> {
     if (reviewing.active || reviewPress) return Promise.resolve();
     const press: Promise<void> = prepareReview(what, call, after, place).finally(() => {
@@ -2487,8 +2500,8 @@
   }
   /** The newest checked wall edit (the bar's last typed value), for "Height to all" to wait for. */
   let lastWallEdit: Promise<unknown> | null = null;
-  /** The last eave height the wall rules refused: which building and wall, and when (audit r26 HUNT-2502). */
-  let eaveRefused: { part: number; start: { x: number; y: number }; at: number } | null = null;
+  /** The last wall edit the core refused, for a "to all" pressed just before the refusal (audit r26 HUNT-2502). */
+  let wallRefused: RefusedWall | null = null;
   function patchEdge(patch: WallPatch) {
     if (!project || !selection) return;
     const part = project.parts[selection.part];
@@ -2528,9 +2541,9 @@
             Object.assign(part.edges[i], values);
             // A check that fails lets it through: the save checks again.
             const wall = await checkWalls(before, next);
-            if (wall) throw { wallRule: wall, eave: "eave_height" in values };
+            if (wall) throw { wallRule: wall, keys: Object.keys(values) };
             const off = mayOverlap(next) ? await offRoof(before, next) : null;
-            if (off) throw { offRoof: off };
+            if (off) throw { offRoof: off, keys: Object.keys(values) };
             return part;
           },
           (part, pi) => {
@@ -2541,14 +2554,13 @@
         ),
       );
     } catch (e) {
-      const why = e as { wallRule?: WallRefusal; offRoof?: OffRoof; eave?: boolean; gone?: boolean; removed?: boolean; nothing?: boolean } | null;
+      const why = e as { wallRule?: WallRefusal; offRoof?: OffRoof; keys?: string[]; gone?: boolean; removed?: boolean; nothing?: boolean } | null;
+      if (why?.keys) wallRefused = { part: hold.index, start: at.start, keys: why.keys, at: performance.now() };
       if (why?.offRoof) {
-        eaveRefused = { part: hold.index, start: at.start, at: performance.now() };
         notifyOffRoof(why.offRoof);
         return offRoofNote(why.offRoof);
       }
       if (why?.wallRule) {
-        if (why.eave) eaveRefused = { part: hold.index, start: at.start, at: performance.now() };
         const text = wallRuleText(why.wallRule, project);
         notify({ kind: "warning", code: "wall_rule", title: t("editor.notMade"), message: `${text}.` });
         return text;
@@ -2590,13 +2602,12 @@
    * wall's break or half-hip would lie below the new eave.
    */
   async function applyHeightAll(hold: Hold, at: WallAt, patch: Partial<EdgeDef>, pressAt: number): Promise<void> {
-    // The eave typed into this wall just before the press is asked first; a
-    // refusal of it that came after the press means the height the user
+    // The value typed into this wall just before the press is asked first; a
+    // refusal of it that came after the press means the value the user
     // meant is not the wall's: nothing is applied, the refusal is on screen
-    // (audit r26 HUNT-2502).
+    // (audit r26 HUNT-2502, review UI-001).
     await lastWallEdit;
-    const refused = eaveRefused;
-    if (refused && refused.at >= pressAt && refused.part === hold.index && refused.start.x === at.start.x && refused.start.y === at.start.y) return;
+    if (refusedBeforeAll(wallRefused, { part: hold.index, start: at.start, patch, pressAt })) return;
     try {
       await jobEdits.run(
         hold,
@@ -2748,7 +2759,6 @@
     }
   }
 
-  /** Changes an edge length by moving its end vertex along the edge. */
   /**
    * A typed wall length: the core moves the end corner and the corners after
    * it along the wall, so the angles stay and a rectangle stays a rectangle
@@ -4236,42 +4246,44 @@
     return finishItemDrag(d.base, base, it);
   }
 
-  /** A dormer's drop the core judges now (a next drag may begin before the answer): its undo step, and where the dormer stands once it is judged. */
-  type Landing = { hold: Hold; step: number; good: Promise<Dormer> };
+  /** The dormers' drops the core judges now (a next drag may begin before the answer). */
   let landings: Landing[] = [];
 
   /**
    * A dormer landed, moved in `dropped` from its place in `was`: back where it
    * stood when the core refuses it there (`INP-006`, `INP-007`), whatever was done since.
    * A drop made while the one before is still judged goes back to the last
-   * place the core allowed, not to one it was refused in.
+   * place the core allowed, not to one it was refused in (`lastGood`).
    */
   function dormerLanded(was: Project, dropped: Project, index: number): Promise<void> {
     const landed = JSON.parse(JSON.stringify(dropped)) as Project;
-    const before = landings.filter((l) => !l.hold.gone && l.hold.index === index).at(-1)?.good ?? Promise.resolve(was.dormers[index]);
+    const place = landed.dormers[index];
+    const before = lastGood(landings, index, was.dormers[index]);
     const hold = jobEdits.hold("dormers", index);
     const judged = before.then(async (good) => {
       const with_ = { ...landed, dormers: landed.dormers.map((d, i) => (i === index ? good : d)) };
       const off = await offRoof(with_, landed);
       return { good, off, bad: off ? null : await badValue(with_, landed) };
     });
-    const mine: Landing = { hold, step: at, good: judged.then((r) => (r.off || r.bad ? r.good : landed.dormers[index])) };
+    const mine: Landing = { hold, place, step: at, good: judged.then((r) => (r.off || r.bad ? r.good : place)) };
     landings.push(mine);
     return judged.then(async ({ good, off, bad }) => {
-      if (off || bad) await takeBackDormer(mine, landed.dormers[index], good);
+      if (off || bad) await takeBackDormer(mine, good);
       if (off) notifyOffRoof(off);
       else if (bad) notifyBadValue(bad);
+    }).finally(() => {
+      // Whatever became of it: the autosave waits for the list to empty.
       landings = landings.filter((l) => l !== mine);
     });
   }
 
-  /** The dormer of `mine` back from the refused place `bad` to `good`, in the job and in every step from its own on, so that no Undo or Redo brings it there. */
-  async function takeBackDormer(mine: Landing, bad: Dormer, good: Dormer) {
+  /** The dormer of `mine` back from its refused place to `good`, in the job and in every step from its own on, so that no Undo or Redo brings it there. */
+  async function takeBackDormer(mine: Landing, good: Dormer) {
     await drag.settled();
     if (!project || dropForeign(reviewing, "undo step", () => {}, refusedDuringAction)) return;
-    const { hold, step } = mine;
+    const { hold, place, step } = mine;
     const prev = plain(project);
-    const there = JSON.stringify(bad);
+    const there = JSON.stringify(place);
     const back = JSON.stringify(good);
     if (!hold.gone && JSON.stringify(prev.dormers[hold.index]) === there) project.dormers[hold.index] = JSON.parse(back) as Dormer;
     for (let i = history.length - 1; i >= step && i > 0; i--) history[i] = history[i].replace(there, () => back);
@@ -4971,8 +4983,8 @@
    * Stops drawing the footprint. `ask` (a key or a second press of the
    * Building button, easy to hit by accident) asks first once two or more
    * corners would be lost; the bar's Cancel button stops at once.
+   * Resolves to whether no footprint is being drawn any more.
    */
-  /** Resolves to whether no footprint is being drawn any more. */
   async function cancelDraw(ask: boolean): Promise<boolean> {
     const pts = drawing;
     if (!pts) return true;
@@ -5563,9 +5575,9 @@
         <div class="dock" role="tabpanel" id={dockIds.panel} aria-labelledby={dockIds.tab(dock)} bind:this={dockEl}>
           <button class="icon-btn dock-close" onclick={() => (dockOpen = false)} aria-label={t("common.close")} title={t("common.close")}><Icon name="x" size={16} /></button>
           {#if dock === "results"}
-            <Results {result} {project} {id} bind:check={roofCheck} onselect={showWall} recalculated={recalculatedResult} received={receivedResult} onrestore={restoreOffer} restoring={reviewBusy} onstore={storeResult} storing={acting.store} blocked={blockedReason} failure={calcFailure} pending={calcPending} />
+            <Results {result} {project} {id} bind:check={roofCheck} onselect={showWall} recalculated={recalculatedResult} received={receivedResult} onrestore={restoreOffer} restoring={reviewBusy} onstore={storeResult} storing={acting.store} blocked={blockedReason} failure={calcFailure} pending={calcPending} {calculating} />
           {:else if dock === "breakdown"}
-            <Breakdown {project} {result} bind:data={breakdown} bind:pending={breakdownPending} onmark={(mk) => (planMark = mk)} />
+            <Breakdown {project} {result} {calculating} bind:data={breakdown} bind:pending={breakdownPending} onmark={(mk) => (planMark = mk)} />
           {:else if dock === "ai"}
             <AiPanel {id} {project} {activity} recalculation={recalculatedResult} bind:shown={shownEntry} onrevert={(ts) => revert(false, ts)} onrestore={restoreOffer} busy={reviewBusy} {onconnect} onfocus={(c) => (focusChange = c)} check={checkState} {checkError} {checkBusy} {checkPick} oncheck={checkHandlers} />
           {:else}

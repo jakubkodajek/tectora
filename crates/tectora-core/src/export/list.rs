@@ -153,7 +153,7 @@ pub(super) fn cut_rows(project: &Project, face: &crate::result::RoofFace, total:
     }
     let rows = object_cuts(project, face);
     let sum: f64 = rows.iter().map(|r| r.area).sum();
-    // The core's areas are float32 printed with five decimals.
+    // The rows must add up to the deduction, rounding apart.
     if rows.is_empty() || (sum - total).abs() > 5e-4 {
         return vec![Cut {
             item: None,
@@ -640,7 +640,7 @@ pub fn dacad_list(project: &Project, opts: &ListOptions) -> String {
 }
 
 /// [`dacad_list`] of roofs already calculated
-/// (`openings::generate_project(project)`).
+/// (`calc::generate_project(project)`).
 pub fn dacad_list_of(project: &Project, geos: &[RoofGeometry], opts: &ListOptions) -> String {
     let d = opts.decimals.min(6);
     let len = |v: f64| format!("{}m", num(v, d));

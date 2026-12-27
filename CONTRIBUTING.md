@@ -17,9 +17,9 @@ the user, as in `git log`.
 The full rules are in [AGENTS.md](AGENTS.md), which human and AI
 contributors both follow. In short:
 
-- All roof logic lives in `crates/tectora-core`. The UI and the MCP server
-  call the same `tectora_core::edit` operations; there is no roof math in
-  TypeScript.
+- All roof logic lives in `crates/tectora-roof` and `crates/tectora-core`.
+  The UI and the MCP server call the same
+  `tectora_core::edit` operations; there is no roof math in TypeScript.
 - Every editor operation has an MCP tool, and every value the UI shows is
   readable over MCP. New UI is listed in `docs/ui-mcp-parity.json`.
 - Every user-visible text exists in Czech, Slovak, English and German.

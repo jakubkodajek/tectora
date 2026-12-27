@@ -55,7 +55,6 @@ import type {
   UpdateProgress,
 } from "./types";
 
-/** What a checked save did (`Store::save_checked`). */
 /** What deleting a building removes with it, by index before the delete (core `edit::transform::Removal`). */
 export interface PartRemoval {
   towers: number[];
@@ -82,10 +81,10 @@ export interface ListSummary {
   lines: { code: string; length: number }[];
 }
 
-/** `repaired`: the file could not be read (another program damaged it) and was written over (audit 2026-11-23 ERR-1502). */
 /** The windows, chimneys and openings of a state Undo or Redo put back: the save does not judge them against the roof again (ERR-001). */
 /** What Undo / Redo put back since the last save: never judged again by the save (r23 ARCH-2201: dormers and towers too; hand-drawn lines and faces, INP-007). */
 export type RestoredObjects = { windows: RoofWindow[]; chimneys: Chimney[]; roof_openings: Chimney[]; dormers: Dormer[]; towers: Tower[]; manual_lines: ManualLine[]; manual_faces: ManualFace[]; parts: RoofPart[]; jobs: { name: string; status: JobStatus; result_snapshot: ResultSnapshot | null }[] };
+/** What a checked save did (`Store::save_checked`). `repaired`: the file could not be read (another program damaged it) and was written over (audit 2026-11-23 ERR-1502). */
 export type CheckedSave = { status: "saved"; id: string; repaired?: boolean } | { status: "conflict"; current: Project };
 /** What Revert all did (`Store::revert_to_counted`): the job as it is now and how many recorded changes it undid. */
 export interface RevertedChanges {
@@ -181,15 +180,12 @@ export const api = {
   resultRecalculation: (id: string) => invoke<Recalculation | null>("result_recalculation", { id }),
   /** Puts the offer's own stored result back in place of the recalculation logged at `entryTsMs`, and nothing else. */
   restoreOfferResult: (id: string, entryTsMs: number) => invoke<Project>("restore_offer_result", { id, entryTsMs }),
-  /** Undoes the latest change; with `expectTs` only if it is still that entry (`revert_stale` otherwise). */
-  /** Answers as Revert all (`Store::revert_last_reported`), with `repaired` (ERR-1502). */
+  /** Undoes the latest change; with `expectTs` only if it is still that entry (`revert_stale` otherwise). Answers as Revert all (`Store::revert_last_reported`), with `repaired` (ERR-1502). */
   revertLastChange: (id: string, expectTs?: number) => invoke<RevertedChanges>("revert_last_change", { id, expectTs: expectTs ?? null }),
   /** Revert all: undoes the change at `tsMs` and every later one; `undone_ai` counts the AI entries undone, also ones that came in after the press (ERR-1002, HUNT-1401). `seenTs`: the newest entry the editor has applied (its Undo over an AI's save); the core answers `revert_stale` when a newer one is there (ERR-1704). */
   revertAll: (id: string, tsMs: number, seenTs?: number) => invoke<RevertedChanges>("revert_changes", { id, tsMs, seenTs: seenTs ?? null }),
   /** Revert all of the review the banner showed (`since_ts_ms`): writes the job as the user last settled it (ADR 0007); `revert_stale` when that review is not open any more (ERR-1905). */
   revertReview: (id: string, sinceTsMs: number) => invoke<RevertedChanges>("revert_changes", { id, tsMs: sinceTsMs, seenTs: null, review: true }),
-  revertChanges: (id: string, tsMs: number) =>
-    invoke<RevertedChanges>("revert_changes", { id, tsMs, seenTs: null }).then((r) => r.project),
   /** Takes back the review revert logged at `revertTs` (Undo / Redo of a Revert), itself logged (UX-1601). `seenTs`: the newest entry the editor has applied; `revert_stale` when the log ends at another one (ARCH-1703, design B). */
   takeBackRevert: (id: string, revertTs: number, seenTs: number) => invoke<RevertedChanges>("take_back_revert", { id, revertTs, seenTs }),
   reviewStatus: (id: string) => invoke<ReviewStatus | null>("review_status", { id }),
@@ -198,7 +194,6 @@ export const api = {
   mcpCommand: () => invoke<{ command: string; args: string[] }>("mcp_command"),
   aiAssistants: () => invoke<AiAssistant[]>("ai_assistants"),
   connectAiAssistant: (id: AiAssistantId) => invoke<AiConnected>("connect_ai_assistant", { id }),
-  createStandard: (name: string, p: StandardParams) => invoke<string>("create_standard", { name, ...p }),
   standardPart: (p: StandardParams) => invoke<RoofPart>("standard_part", { ...p }),
   listExamples: () => invoke<ExampleInfo[]>("list_examples"),
   createFromExample: (exampleId: string, name?: string) =>

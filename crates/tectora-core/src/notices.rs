@@ -611,9 +611,6 @@ pub fn half_hip_default(eave_height: f64, ridge: Option<f64>) -> f64 {
     }
 }
 
-/// Pitch of a new half-hip, degrees (the wall bar's default).
-pub const HALF_HIP_DEFAULT_PITCH: f64 = 50.0;
-
 /// The height a new pitch break starts at: 1,5 m above `top` (the highest
 /// break so far, else the eave), but below the ridge when that would lie at
 /// or above it.

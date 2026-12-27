@@ -222,13 +222,7 @@ impl Assistant {
 
     /// The configuration files the app reads for this user, which connecting
     /// writes (and makes when they are not there yet): none where the app is
-    /// not installed.
-    pub fn config_files(self) -> Vec<PathBuf> {
-        self.config_files_with(&env_folder)
-    }
-
-    /// `config_files`, with `var` giving the folder an environment variable
-    /// names.
+    /// not installed. `var` gives the folder an environment variable names.
     pub(crate) fn config_files_with(self, var: &dyn Fn(&str) -> Option<PathBuf>) -> Vec<PathBuf> {
         let home = var(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
         let installed = |folder: PathBuf| folder.is_dir().then_some(folder);

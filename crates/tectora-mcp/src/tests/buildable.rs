@@ -539,3 +539,89 @@ fn every_corner_of_the_l_example_can_be_deleted() {
         assert_eq!(calc.to_string().contains("not_covered"), index == 0);
     }
 }
+
+/// HUNT-005 of the review 2026-12-27: a wall stored with a fault takes every
+/// other change, as in the editor (`INP-002`, `INP-007`); a new fault and a
+/// worse value are refused.
+#[test]
+fn a_wall_with_a_stored_fault_takes_another_change() {
+    use tectora_core::model::{EdgeDef, HalfHip, PitchBreak};
+    fn brk(height: f64) -> PitchBreak {
+        PitchBreak {
+            height,
+            pitch_deg: 20.0,
+        }
+    }
+    type Fault = fn(&mut EdgeDef);
+    let faults: [(&str, Fault); 6] = [
+        ("break_below_eave", |e| e.breaks = vec![brk(2.0)]),
+        ("break_duplicate", |e| e.breaks = vec![brk(4.0), brk(4.0)]),
+        ("half_hip_below_eave", |e| {
+            e.pitch_deg = 90.0;
+            e.half_hip = Some(HalfHip {
+                height: 2.0,
+                pitch_deg: 50.0,
+            });
+        }),
+        ("pitch_range", |e| e.pitch_deg = 0.0),
+        ("eave_negative", |e| e.eave_height = -0.5),
+        ("overhang_negative", |e| e.overhang = -0.5),
+    ];
+    let mut s = server();
+    let id = house(&mut s);
+    let sound = s.store.load(&id).unwrap();
+    let args = |change: Value| json!({ "id": id, "changes": [change], "summary": "x" });
+    for (code, fault) in faults {
+        let mut stored = sound.clone();
+        fault(&mut stored.parts[0].edges[0]);
+        let has =
+            |p: &tectora_core::Project| (p.parts[0].edges[0].problems()).any(|(c, _)| c == code);
+        assert!(has(&stored), "{code}");
+        let save = |s: &Server| {
+            s.store
+                .save_as(Some(id.clone()), &stored, "app", "x")
+                .unwrap()
+        };
+        save(&s);
+        s.call_tool("update_edges", &args(json!({ "index": 0, "material": 2 })))
+            .unwrap_or_else(|e| panic!("{code}: {e}"));
+        let mut want = stored.clone();
+        want.parts[0].edges[0].material = 2;
+        assert_eq!(s.store.load(&id).unwrap().parts, want.parts, "{code}");
+        save(&s);
+        s.call_tool(
+            "update_edges",
+            &args(json!({ "all": true, "overhang": 0.6 })),
+        )
+        .unwrap_or_else(|e| panic!("{code}: {e}"));
+        let now = s.store.load(&id).unwrap();
+        assert!(now.parts[0].edges.iter().all(|e| e.overhang == 0.6));
+        assert_eq!(has(&now), code != "overhang_negative", "{code}");
+        // Another fault beside the stored one is new.
+        save(&s);
+        let (more, new) = match code {
+            "break_duplicate" => (json!([4, 4]), "break_below_eave"),
+            _ => (json!([5, 5]), "break_duplicate"),
+        };
+        let breaks: Vec<Value> = (more.as_array().unwrap().iter())
+            .map(|h| json!({ "height": h, "pitch_deg": 25 }))
+            .collect();
+        let mut change = json!({ "index": 0, "breaks": breaks });
+        if new == "break_below_eave" {
+            change["eave_height"] = json!(4.5);
+        }
+        let e = s.call_tool("update_edges", &args(change)).unwrap_err();
+        assert!(e.contains(new), "{code}: {e}");
+        assert_eq!(s.store.load(&id).unwrap(), stored, "{code}");
+    }
+    // The same fault made worse is refused by the check of every write.
+    let mut stored = sound;
+    stored.parts[0].edges[0].overhang = 30.0;
+    s.store
+        .save_as(Some(id.clone()), &stored, "app", "x")
+        .unwrap();
+    s.call_tool("update_edges", &args(json!({ "index": 0, "overhang": 25 })))
+        .unwrap();
+    let worse = args(json!({ "index": 0, "overhang": 40 }));
+    refused(&mut s, &id, "update_edges", &worse, "overhang_range");
+}

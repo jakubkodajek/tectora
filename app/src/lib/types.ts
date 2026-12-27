@@ -500,15 +500,15 @@ export interface RoofQuantities {
   area_by_material?: [number, number][];
 }
 
-/** The error DACAD's roof calculation ends with (no roof then). */
+/** Why a building has no calculated roof. */
 export interface CalcError {
   kind: "open_faces" | "no_solution" | "non_convex_opening" | "cut" | "geometry" | "no_end" | "not_covered";
   /** not_covered: why Tectora's own core gives the building no roof. */
   reason?: "overhang" | "lean" | "courtyard" | "clad_gable" | "no_roof_plane" | "open" | "input" | "too_complex" | "internal";
-  /** DACAD's error code, e.g. E00002. */
+  /** Error code; the core sets none today. */
   code?: string;
   message_id?: number;
-  /** DACAD's message, in German as DACAD shows it. */
+  /** The core's English text; the UI words the error from `kind` and `reason`. */
   message: string;
   /** With several buildings: the ones whose roof fails on its own too (from 0). */
   parts?: number[];
@@ -990,7 +990,6 @@ export interface UpdateProgress {
   total: number | null;
 }
 
-/** How the roof's quantities were calculated (core `breakdown`). */
 /** Decimals the detailed steps show (core `breakdown::DECIMALS`). */
 export interface BreakdownDecimals {
   coord: number;
@@ -1006,6 +1005,7 @@ export interface BreakdownDecimals {
   sum_max: number;
 }
 
+/** How the roof's quantities were calculated (core `breakdown`). */
 export interface CalcBreakdown {
   decimals: BreakdownDecimals;
   parts: {

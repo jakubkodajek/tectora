@@ -977,7 +977,7 @@ fn thin_spots(r: &Roof) -> Vec<String> {
 
 /// MODEL-012, MODEL-014: the pieces of one plane joined into one face
 /// leave no slot where a sliver between them was dropped. The house of the
-/// pose property `mixed_eaves_mirror_swaps_verge_sides` (`tectora-core`)
+/// pose property `mixed_eaves::mirror_swaps_verge_sides` (`tectora-core`)
 /// that a chimney then refused as drawn: a face of the plane of wall 7 had
 /// a slot 0.15 mm long and 0.01 mm wide (the two long sides of a sliver
 /// of 1e-9 m2 that was dropped after its neighbours were cut along it).
@@ -1044,7 +1044,7 @@ fn joined_faces_keep_no_slot_of_a_dropped_sliver_in_any_pose() {
 
 /// MODEL-012, MODEL-017: a plane that has only a triangle 0.12 mm by
 /// 0.36 mm in the eave outline has a face there in every pose. The house of
-/// the pose property `mixed_eaves_mirror_swaps_verge_sides`
+/// the pose property `mixed_eaves::mirror_swaps_verge_sides`
 /// (`tectora-core`): the right corner of that triangle was a straight one
 /// where the last bit of a dot product said so, the wall had no plane then,
 /// and the roof was an internal error as drawn and a roof mirrored.

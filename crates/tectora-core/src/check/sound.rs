@@ -19,19 +19,15 @@ impl Fit {
         pitch: 0.05,
         planar: 1e-3,
     };
-    /// A roof joined from two buildings: the join snaps corners to whole
-    /// centimetres of the joined model, which leaves faces up to a
-    /// centimetre out of their plane on a building turned out of the axes
-    /// (the same join of two buildings drawn by hand gives the same
-    /// faces).
+    /// A looser fit, for the tests of low wings: a centimetre out of plane
+    /// passes.
     pub const JOINED: Fit = Fit {
         pitch: 0.1,
         planar: 0.012,
     };
 }
 
-/// A line end this close to a face side lies on it, m (the core merges
-/// points within 2 cm).
+/// A line end this close to a face side lies on it, m.
 pub(super) const NEAR: f64 = 0.025;
 /// Area a face may differ from its polygon per metre of its outline, m
 /// (merged corners leave slivers).

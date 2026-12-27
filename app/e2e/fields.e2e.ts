@@ -61,7 +61,7 @@ test.describe("number fields", () => {
     await expect(pitch).toHaveAttribute("aria-invalid", "true");
     // Visible while the field is marked, named by the field for screen readers.
     await expect(why).toBeVisible();
-    await expect(why).toContainText(cs("num.range", { min: "2", max: "90" }));
+    await expect(why).toContainText(cs("edge.pitchRange", { min: "2" }));
     const describedBy = await pitch.getAttribute("aria-describedby");
     expect(describedBy).toContain(await why.getAttribute("id"));
     // The note goes with the mark.
@@ -208,7 +208,7 @@ test.describe("number fields", () => {
     await expect(pitch).toHaveValue(String(start));
     // The refusal says why, then the restored value is plain again.
     // A pitch over 90° is refused at the field (UX-010; the range was 2 to 178).
-    await expect(pitch).toHaveAttribute("title", cs("num.range", { min: "2", max: "90" }));
+    await expect(pitch).toHaveAttribute("title", cs("edge.pitchRange", { min: "2" }));
     await expect(pitch).not.toHaveAttribute("aria-invalid", "true", { timeout: 5000 });
     await page.waitForTimeout(700);
     expect((await loadProject(id)).parts[0].edges[0].pitch_deg).toBe(start);
@@ -449,7 +449,7 @@ test.describe("number fields: bounds and the footprint bar", () => {
     await page.keyboard.press("Enter");
     await expect(pitch).toHaveValue(shown);
     await expect(pitch).toHaveAttribute("aria-invalid", "true");
-    await expect(pitch).toHaveAttribute("title", cs("num.range", { min: "2", max: "90" }));
+    await expect(pitch).toHaveAttribute("title", cs("edge.pitchRange", { min: "2" }));
     await page.waitForTimeout(700);
     expect(JSON.stringify((await loadProject(id)).parts)).toBe(before);
     await expect(def.getByTestId("pitch-leaning")).toHaveCount(0);

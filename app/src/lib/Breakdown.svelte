@@ -19,12 +19,15 @@
   let {
     project,
     result,
+    calculating = false,
     data = $bindable(null),
     pending = $bindable(false),
     onmark,
   }: {
     project: Project;
     result: CalcResult | null;
+    /** A calculation is out: the breakdown is asked for once it ends (PERF-002). */
+    calculating?: boolean;
     data?: CalcBreakdown | null;
     /** A newer calculation is out: `data` is the roof before the last edit (audit r24 ERR-2302). */
     pending?: boolean;
@@ -40,11 +43,14 @@
   // Recalculate whenever the roof result changes (every edit recalculates it).
   $effect(() => {
     void result;
-    const snapshot = $state.snapshot(project) as Project;
     const mine = ++seq;
     // Marked at once: the figures shown are the roof before this edit until
     // the answer comes, and gone when it fails (audit r24 ERR-2302).
     pending = true;
+    // Asked when the calculation of this edit ends (PERF-002). A job that
+    // changed with no calculation out asks now, or the mark would never go.
+    if (calculating) return;
+    const snapshot = $state.snapshot(project) as Project;
     api
       .calcBreakdown(snapshot)
       .then((b) => {
@@ -105,7 +111,7 @@
   /** Every code by its own name: WV, WS and WH are no longer all "wall abutment" (UX-013). */
   const lineLabel = lineName;
 
-  // A tower's shaft reaches the core as a chimney (`openings::with_tower_shafts`),
+  // A tower's shaft reaches the core as a chimney (`calc::with_tower_shafts`),
   // and its deduction comes back as one: named after the shaft when the job
   // has no chimney of its own, else as either (audit UX-007).
   const chimneyLabel = $derived(

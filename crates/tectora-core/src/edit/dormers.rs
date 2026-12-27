@@ -1,7 +1,6 @@
 //! DACAD's dormer types (Gaubenarten) as parameter sets over the engine's
 //! dormer: an open wall chain of a zero-length cheek, the front wall and a
 //! second zero-length cheek, as DACAD stores it (cases C29-C31, C39, C76).
-//! Port of the editor's `dormers.ts`.
 
 use std::f64::consts::{FRAC_PI_2, TAU};
 

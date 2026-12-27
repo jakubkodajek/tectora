@@ -11,12 +11,13 @@
   import { GABLE_PITCH, buildingHeight as heightOf, isGable, isMarker } from "./types";
   import { materialIds, materialName } from "./materials";
   import { numeric } from "./numeric.svelte";
-  import { OVERHANG, WALL_HEIGHT, within } from "./limits";
+  import { OVERHANG, PITCH, WALL_HEIGHT, within } from "./limits";
   import { hscroll } from "./hscroll";
   import { partLabel } from "./partname";
   import { prefs, presets, savePrefs } from "./settings.svelte";
   import { tick } from "svelte";
   import { stepMemory, stepStart, stepTarget, stepWall, wallStepKey, type StepMemory } from "./wallstep";
+  import { pressClock } from "./toall";
   import { eavePitchFor, gablePatch, halfHipOffPatch, rememberEavePitch } from "./walltype";
 
   let {
@@ -297,8 +298,8 @@
     });
   }
 
-  /** When "Height and overhang to all" was pressed: a refusal of the eave typed just before that came after it stops it (audit r26 HUNT-2502). */
-  let heightAllDown: number | null = null;
+  /** When a "to all" button was pressed: a refusal of the value typed just before that came after it stops it (audit r26 HUNT-2502, review UI-001). */
+  const toAllPress = pressClock();
 
   function setType(toGable: boolean) {
     if (!edge || toGable === gable) return;
@@ -353,7 +354,7 @@
         <label class:off={gable || flat} title={flat ? t("edge.flatOff") : leaning ? t("edge.leaningHint") : unusualPitch ? t("edge.unusualPitchHint", { v: num(edge.pitch_deg) }) : undefined}>
           <span>{t("edge.pitch")}{#if leaning && !flat}<b class="mark" data-testid="pitch-leaning"><i></i>{t("edge.leaning")}</b>{:else if unusualPitch && !flat}<b class="mark" data-testid="unusual-pitch"><i></i>{t("edge.unusual")}</b>{/if}</span>
           <div class="unit"><input type="text" disabled={gable || flat} aria-describedby={flat ? "def-flat-note" : undefined}
-            use:numeric={{ key: wallKey, value: gable ? null : edge.pitch_deg, step: 1, min: 2, max: 90, onchange: setPitch }} /><em>°</em></div>
+            use:numeric={{ key: wallKey, value: gable ? null : edge.pitch_deg, step: 1, min: PITCH.min, max: GABLE_PITCH, outside: t("edge.pitchRange", { min: PITCH.min }), onchange: setPitch }} /><em>°</em></div>
         </label>
         {#if flat}<p class="flat-note field-note" id="def-flat-note" data-testid="flat-note"><i></i>{t("edge.flatOff")}</p>{/if}
       {/if}
@@ -546,10 +547,11 @@
             <span class="obj-cap" id="def-grp-all">{t("edge.grpAll")}</span>
             <div class="fields">
               {#if !gable && !marker}
-                <button class="btn sm" disabled={flat} onclick={() => onapplyall({ pitch_deg: edge.pitch_deg })} title={flat ? t("edge.flatOff") : t("edge.pitchAllHint")}>{t("edge.pitchAll")}</button>
+                <button class="btn sm" disabled={flat} onpointerdown={toAllPress.down}
+                  onclick={(e) => onapplyall({ pitch_deg: edge.pitch_deg }, toAllPress.take(e))} title={flat ? t("edge.flatOff") : t("edge.pitchAllHint")}>{t("edge.pitchAll")}</button>
               {/if}
-              <button class="btn sm" onpointerdown={() => (heightAllDown = performance.now())}
-                onclick={(e) => { const at = e.detail > 0 && heightAllDown !== null ? heightAllDown : performance.now(); heightAllDown = null; onapplyall({ eave_height: edge.eave_height, overhang: edge.overhang }, at); }} title={t("edge.heightAllHint")}>{t("edge.heightAll")}</button>
+              <button class="btn sm" onpointerdown={toAllPress.down}
+                onclick={(e) => onapplyall({ eave_height: edge.eave_height, overhang: edge.overhang }, toAllPress.take(e))} title={t("edge.heightAllHint")}>{t("edge.heightAll")}</button>
               {#if covered}
                 <button class="btn sm" onclick={() => onapplyall({ material: edge.material ?? 1 })} title={t("edge.materialAllHint")}>{t("edge.materialAll")}</button>
               {/if}

@@ -37,5 +37,3 @@ export function applyTheme(theme: Theme) {
 
 media?.addEventListener("change", resolve);
 applyTheme(ui.theme);
-
-export const isDark = () => ui.dark;

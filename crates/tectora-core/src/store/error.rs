@@ -12,7 +12,7 @@ pub struct FixRounds {
     pub can_allow: bool,
 }
 
-/// Why a library operation failed. Each variant has a stable [`code`]
+/// Why a library operation failed. Each variant has a stable `code`
 /// (`StoreError::code`) so the app can show a translated message; the
 /// `Display` text is English for the CLI, the MCP server and logs.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -137,7 +137,7 @@ pub enum IoKind {
     PermissionDenied,
     DiskFull,
     /// A link, or a folder with files, in the library's own folders
-    /// ([`ForeignEntry`]).
+    /// (`ForeignEntry`).
     Foreign,
     Other,
 }
