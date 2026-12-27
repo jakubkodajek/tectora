@@ -983,8 +983,8 @@ fn objects_of(project: &Project) -> usize {
 }
 
 /// Wall `edge` of part `part` moved parallel by `dist` m outward, its
-/// neighbours stretched to meet it (`edit::transform::offset_wall`); `refused`
-/// where a neighbour runs parallel.
+/// neighbours stretched to meet it (`edit::transform::shift_wall`); `refused`
+/// with its reason and code where there is no corner to move.
 pub fn offset_wall(
     project: &Project,
     part: usize,
@@ -998,18 +998,12 @@ pub fn offset_wall(
         ));
     }
     let mut next = project.clone();
-    let done = crate::model::guarded(|| {
-        next.parts
-            .get_mut(part)
-            .is_some_and(|p| crate::edit::transform::offset_wall(p, edge, dist))
+    crate::model::guarded(|| match next.parts.get_mut(part) {
+        Some(p) => crate::edit::transform::shift_wall(p, edge, dist),
+        None => Err(format!("building {part} does not exist")),
     })
-    .map_err(CommandError::internal)?;
-    if !done {
-        return Err(refused(
-            "no corner can be found: the wall does not exist or a neighbour runs parallel to it"
-                .into(),
-        ));
-    }
+    .map_err(CommandError::internal)?
+    .map_err(refused)?;
     check_input(&next)?;
     // The save's own rule, before the editor takes the job over.
     let not_buildable = |detail| CommandError {
