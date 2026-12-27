@@ -472,3 +472,162 @@ fn a_courtyard_that_touches_its_slit_has_no_roof_in_any_pose() {
         }
     }
 }
+
+/// MODEL-018: a hipped wing a few millimetres off a house's wall meets it in one
+/// gutter halfway between the walls, whatever the gap and also where the wing
+/// is flush with the house's gable, whose verge only touches it (review
+/// nonsense-102c, MATH-001).
+#[test]
+fn walls_millimetres_apart_have_one_gutter_between_them_in_every_pose() {
+    let hipped = |gap: f64| {
+        let house = building(&rect(0.0, 0.0, 14.0, 8.0), 25.0, 0.8);
+        let wing = building(&rect(14.0 + gap, 1.0, 6.0, 3.0), 25.0, 0.8);
+        job(vec![house, wing])
+    };
+    let flush = |gap: f64| {
+        let mut house = building(&rect(0.0, 0.0, 14.0, 8.0), 25.0, 0.8);
+        gables(&mut house, &[1, 3]);
+        let wing = building(&rect(0.0, 8.0 + gap, 6.0, 3.0), 25.0, 0.8);
+        job(vec![house, wing])
+    };
+    for gap in [0.0055, 0.008, 0.011, 0.013, 0.02] {
+        for (p, wall, along) in [(hipped(gap), 3.0, 4.6), (flush(gap), 6.0, 7.6)] {
+            let f = figures(&p).unwrap();
+            // The two outlines with their overhangs, the plan they share once.
+            let plan = 15.6 * 9.6 + 7.6 * 4.6 - (1.6 - gap) * along;
+            let want = plan / 25f64.to_radians().cos();
+            assert!((f.area - want).abs() < 0.01, "{gap}: {} {want}", f.area);
+            let gutter = f.lines.get("S").copied().unwrap_or(0.0);
+            assert!((gutter - wall - gap).abs() < 0.005, "{gap}: {:?}", f.lines);
+            for code in ["WH", "WS"] {
+                assert!(!f.lines.contains_key(code), "{gap}: {:?}", f.lines);
+            }
+        }
+    }
+    for gap in [0.008, 0.011] {
+        alike(&format!("wing {gap} m beside"), &hipped(gap), 0.03);
+        alike(&format!("flush wing {gap} m behind"), &flush(gap), 0.03);
+    }
+}
+
+/// MODEL-018: two gable houses in one line, the second a little askew, have the
+/// roof and the lines they have in line: where their planes are nowhere more
+/// than 5 mm apart they are one surface and counted once, crossing or not
+/// (review nonsense-102c, MATH-002).
+#[test]
+fn a_front_drawn_a_little_askew_is_counted_once_in_every_pose() {
+    // Both from the front wall's line on, or from the back wall's.
+    struct Pair {
+        pitch: f64,
+        overhang: f64,
+        gap: f64,
+        first: (f64, f64),
+        second: (f64, f64),
+        back: f64,
+        /// The plan as in line: both outlines, less what they share once and
+        /// what of the lower roof lies inside the other's walls.
+        plan: f64,
+    }
+    let pairs = [
+        Pair {
+            pitch: 40.0,
+            overhang: 0.8,
+            gap: 0.6,
+            first: (12.0, 8.0),
+            second: (6.0, 5.0),
+            back: 0.0,
+            // One plane over 1.0 x 3.3 m; the back plane 0.2 m into the walls.
+            plan: 13.6 * 9.6 + 7.6 * 6.6 - 1.0 * 3.3 - 0.2 * 3.3,
+        },
+        // The wing's walls on the house's, and drawn a metre into it.
+        Pair {
+            pitch: 40.0,
+            overhang: 0.8,
+            gap: 0.0,
+            first: (12.0, 8.0),
+            second: (6.0, 5.0),
+            back: 0.0,
+            plan: 13.6 * 9.6 + 7.6 * 6.6 - 1.6 * 3.3 - 0.8 * 3.3,
+        },
+        Pair {
+            pitch: 40.0,
+            overhang: 0.8,
+            gap: -1.0,
+            first: (12.0, 8.0),
+            second: (6.0, 5.0),
+            back: 0.0,
+            plan: 13.6 * 9.6 + 7.6 * 6.6 - 2.6 * 3.3 - 1.8 * 3.3,
+        },
+        Pair {
+            pitch: 40.0,
+            overhang: 0.8,
+            gap: 1.0,
+            first: (12.0, 8.0),
+            second: (10.0, 8.0),
+            back: 0.0,
+            // One roof over 0.6 x 9.6 m.
+            plan: 13.6 * 9.6 + 11.6 * 9.6 - 0.6 * 9.6,
+        },
+        Pair {
+            pitch: 40.0,
+            overhang: 1.0,
+            gap: 0.2,
+            first: (12.0, 8.0),
+            second: (10.0, 8.0),
+            back: 0.0,
+            plan: 14.0 * 10.0 + 12.0 * 10.0 - 1.8 * 10.0,
+        },
+        Pair {
+            pitch: 30.0,
+            overhang: 1.0,
+            gap: 0.3,
+            first: (14.0, 7.0),
+            second: (5.8, 6.2),
+            back: 0.8,
+            // One plane over 1.7 x 4.1 m; the front plane 0.7 m into the walls.
+            plan: 16.0 * 9.0 + 7.8 * 8.2 - 1.7 * 4.1 - 0.7 * 3.9,
+        },
+    ];
+    for q in &pairs {
+        let pair = |deg: f64| {
+            let (s, c) = deg.to_radians().sin_cos();
+            let (x, y) = (q.first.0 + q.gap, q.back);
+            let mut first = building(&rect(0.0, 0.0, q.first.0, q.first.1), q.pitch, q.overhang);
+            let turned = rect(0.0, 0.0, q.second.0, q.second.1)
+                .map(|(u, v)| (x + u * c - v * s, y + u * s + v * c));
+            let mut second = building(&turned, q.pitch, q.overhang);
+            gables(&mut first, &[1, 3]);
+            gables(&mut second, &[1, 3]);
+            job(vec![first, second])
+        };
+        let straight = figures(&pair(0.0)).unwrap();
+        let want = q.plan / q.pitch.to_radians().cos();
+        let name = format!("{} m, {} m apart", q.overhang, q.gap);
+        assert!(
+            (straight.area - want).abs() < 1e-6,
+            "{name}: {} {want}",
+            straight.area
+        );
+        for deg in [0.03, -0.03, 0.1, -0.1] {
+            let f = figures(&pair(deg)).unwrap();
+            assert!(
+                (f.area - want).abs() < 0.12,
+                "{name}, {deg}: {} {want}",
+                f.area
+            );
+            assert!(
+                f.lines.keys().eq(straight.lines.keys()),
+                "{name}, {deg}: {:?}",
+                f.lines
+            );
+            for (code, l) in &straight.lines {
+                assert!(
+                    (f.lines[code] - l).abs() < 0.05,
+                    "{name}, {deg}: {code} {} {l}",
+                    f.lines[code]
+                );
+            }
+        }
+        alike(&format!("{name}, askew"), &pair(0.1), 0.03);
+    }
+}

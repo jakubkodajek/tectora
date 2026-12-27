@@ -15,7 +15,8 @@ use crate::roof::{Line, LineKind, RoofError};
 use super::hidden::{Filed, Hiders, Kept, Surface, on_a_roof, seen, sheets};
 use super::pairs::{lying_on_each_other, once, one_as_built, side_by_side, without_stretches};
 use super::prepare::{
-    Part, above_host, corner_to_corner, one_plane_measured_square, overhangs_meet, within,
+    Part, above_host, corner_to_corner, one_askew_surface, one_plane_measured_square,
+    overhangs_meet, within,
 };
 use super::strips::{
     Carry, against_a_block, carried_stretch, level_as_a_whole, onto_the_face_beyond, own_on,
@@ -468,6 +469,7 @@ fn surface_of(parts: &[Part], pieces: &[Piece]) -> Vec<Surface> {
                 plan,
                 plane,
                 part: p.part,
+                face: p.face,
             }
         })
         .collect()
@@ -876,7 +878,7 @@ fn cutters_of(
         }
         all
     };
-    if one_plane_measured_square(plane, gplane, gplan[0]) {
+    if one_plane_measured_square(plane, gplane, gplan[0]) || one_askew_surface(pa, fi, pb, gi) {
         // One surface: it is counted with the building
         // whose face lies within the other's, else with
         // the first of the two.

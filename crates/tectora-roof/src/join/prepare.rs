@@ -6,10 +6,10 @@ use std::collections::BTreeMap;
 
 use crate::geom::boxes::{apart, boxed, span};
 use crate::geom::poly::all_without;
-use crate::geom::poly::{Plane, Poly, Tag, area, clean, clip, common, triangles};
+use crate::geom::poly::{Plane, Poly, Tag, Where, area, clean, clip, common, locate, triangles};
 use crate::predicates::POINT_EPS_SQ;
 use crate::predicates::{
-    AREA_EPS, DRAWN_EPS, LEVEL_SLACK, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2, level,
+    AREA_EPS, DRAWN_EPS, LEVEL_SLACK, PARALLEL_EPS, POINT_EPS, RIDGE_TURN, SURFACE_EPS, V2, level,
     on_the_lowest, segment_distance,
 };
 use crate::roof::RoofError;
@@ -22,6 +22,8 @@ use super::strips::without_narrow_strips;
 pub(super) struct Part {
     /// The wall outline, counter-clockwise.
     pub(super) walls: Vec<V2>,
+    /// The centre of its area, where that lies inside it.
+    middle: Option<V2>,
     /// The eave outline.
     pub(super) eaves: Vec<V2>,
     /// For every face: its plan outline and its plane.
@@ -52,8 +54,9 @@ pub(super) struct Part {
     /// For every face the lowest eave its own is level with as drawn, of the
     /// eaves of buildings side by side ([`on_one_level`]).
     level: Vec<f64>,
-    /// For every face its wall.
+    /// For every face its wall, and the ends of that wall.
     of: Vec<usize>,
+    ends: Vec<[V2; 2]>,
     /// A dormer's host plane: there is only what lies above it.
     pub(super) above: Option<Plane>,
 }
@@ -186,6 +189,11 @@ pub(super) fn prepare(k: usize, b: &Building<'_>, above: Option<Plane>) -> Resul
         return Err(RoofError::Input("fewer than three walls"));
     }
     let wall_tris = triangles(&walls, |i| Tag::Wall(k, i))?;
+    let all: f64 = wall_tris.iter().map(area).sum();
+    let middle = (wall_tris.iter().filter(|t| t.len() == 3)).fold(V2::new(0.0, 0.0), |m, t| {
+        m + (t[0].0 + t[1].0 + t[2].0) * (area(t) / (3.0 * all))
+    });
+    let middle = Some(middle).filter(|m| locate(&walls, *m) == Where::Inside);
     let mut faces = Vec::with_capacity(b.roof.faces.len());
     let (mut whole, mut eave) = (Vec::new(), Vec::new());
     for f in &b.roof.faces {
@@ -234,9 +242,14 @@ pub(super) fn prepare(k: usize, b: &Building<'_>, above: Option<Plane>) -> Resul
         });
     let n = faces.len();
     let unasked = || vec![OnceCell::new(); n];
+    let end = |i: usize| b.walls.get(i % b.walls.len()).map_or(walls[0], |w| w.a);
+    let ends = (b.roof.faces.iter())
+        .map(|f| [end(f.wall), end(f.wall + 1)])
+        .collect();
     let mut part = Part {
         above,
         walls,
+        middle,
         eaves,
         faces,
         boxes,
@@ -256,6 +269,7 @@ pub(super) fn prepare(k: usize, b: &Building<'_>, above: Option<Plane>) -> Resul
         level: eave.clone(),
         eave,
         of: b.roof.faces.iter().map(|f| f.wall).collect(),
+        ends,
         k,
     };
     // A dormer whose roof above its host, taken alone, is nowhere wider
@@ -292,8 +306,13 @@ fn has_roof_as_drawn(part: &Part) -> Result<bool, RoofError> {
 /// The overhangs of face `fi` of `pa` and face `gi` of `pb` cross each
 /// other: over the plan they have in common each is the higher one
 /// somewhere, by more than `DRAWN_EPS` measured square to the steeper one.
-/// Nearer they lie on each other as drawn: two that only touch along a line
-/// cross by a millimetre once their corners are rounded.
+/// Where only one is, they touch along a line, which they still do when the
+/// corners are rounded and the other is a hair higher there. Where neither
+/// is they are one surface as drawn, and each ends on the other. So do the
+/// planes of one front drawn askew ([`askew`]) where they cross at all.
+/// Of two whose walls face each other the measure is taken in plan: over the
+/// gap between the walls each rises above the other by the gap times its
+/// slope, and they cross where that gap is more than `DRAWN_EPS`.
 fn crosses(pa: &Part, fi: usize, pb: &Part, gi: usize) -> bool {
     let (plane, gplane) = (&pa.faces[fi].1, &pb.faces[gi].1);
     let (mut lo, mut hi) = (f64::MAX, f64::MIN);
@@ -306,9 +325,73 @@ fn crosses(pa: &Part, fi: usize, pb: &Part, gi: usize) -> bool {
             }
         }
     }
+    if lo > hi {
+        return false;
+    }
     let steep = plane.g.dot(plane.g).max(gplane.g.dot(gplane.g));
-    let drawn = DRAWN_EPS * (1.0 + steep).sqrt();
-    lo < -drawn && hi > drawn
+    // An end of either wall lies out before the other wall.
+    let before = |p: &Part, i: usize, q: &Part, k: usize| {
+        let out = |e: &V2| (*e - p.ends[i][0]).dot(p.faces[i].1.g) < 0.0;
+        q.ends[k].iter().any(out)
+    };
+    let facing = along(plane, gplane, -1.0) && (before(pa, fi, pb, gi) || before(pb, gi, pa, fi));
+    let drawn = if facing {
+        DRAWN_EPS * (gplane.g - plane.g).len() / 2.0
+    } else {
+        DRAWN_EPS * (1.0 + steep).sqrt()
+    };
+    let (over, under) = (hi > drawn, lo < -drawn);
+    over == under || (askew(plane, gplane) && lo < -SURFACE_EPS && hi > SURFACE_EPS)
+}
+
+/// Two planes of one pitch whose eaves run the same way but for a small
+/// angle, as a ridge runs along a wall (`RIDGE_TURN`): the fronts of two
+/// buildings meant in one line, one of them a little askew.
+fn askew(a: &Plane, b: &Plane) -> bool {
+    let (l, m) = (a.g.len(), b.g.len());
+    (l - m).abs() <= SURFACE_EPS && along(a, b, 1.0)
+}
+
+/// The slopes of `a` and `b` run the same way (`way` 1) or against each
+/// other (-1) but for a small angle, as a ridge runs along a wall
+/// (`RIDGE_TURN`).
+fn along(a: &Plane, b: &Plane, way: f64) -> bool {
+    way * a.g.dot(b.g) > 0.0 && a.g.cross(b.g).abs() <= RIDGE_TURN * a.g.len() * b.g.len()
+}
+
+/// Face `fi` of the building `pa` and face `gi` of the building `pb` are one
+/// surface as drawn though not parallel: one front drawn a little askew
+/// ([`askew`]), nowhere more than `DRAWN_EPS` apart, measured square, over the
+/// plan they have in common. Only of two buildings beside each other: neither
+/// stands with the centre of its walls inside the other's.
+pub(super) fn one_askew_surface(pa: &Part, fi: usize, pb: &Part, gi: usize) -> bool {
+    let (plane, gplane) = (&pa.faces[fi].1, &pb.faces[gi].1);
+    if pa.above.is_some() || pb.above.is_some() || !askew(plane, gplane) {
+        return false;
+    }
+    let on = |p: &Part, q: &Part| {
+        p.middle
+            .is_some_and(|m| locate(&q.walls, m) != Where::Outside)
+    };
+    if on(pa, pb) || on(pb, pa) {
+        return false;
+    }
+    let drawn = DRAWN_EPS * (1.0 + plane.g.dot(plane.g)).sqrt();
+    let mut shared = 0.0;
+    for t in &pa.whole[fi] {
+        for c in &pb.whole[gi] {
+            crate::work::tick(t.len() * c.len());
+            let both = common(t, c);
+            if both
+                .iter()
+                .any(|(q, _)| (gplane.at(*q) - plane.at(*q)).abs() > drawn)
+            {
+                return false;
+            }
+            shared += area(&both);
+        }
+    }
+    shared > POINT_EPS_SQ
 }
 
 /// The eave walls of the buildings `pa` and `pb` whose overhangs cross and
