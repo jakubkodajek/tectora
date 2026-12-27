@@ -94,8 +94,7 @@ pub fn parallel_planes(part: &RoofPart) -> Vec<ParallelPlanes> {
 /// end at a hip or a ridge between the two walls stay in front of it.
 pub const OVER_WALL_TOL: f64 = 0.10;
 /// Rise of an outer plane below which it is the same plane as the inner
-/// one (DACAD merges heights within 1 cm and stops with an error on
-/// planes this close, see [`coplanar_error_walls`]), m.
+/// one, m.
 pub const SAME_PLANE: f64 = 0.02;
 
 /// [`WarningKind::PlaneOverWall`] for one calculated part: an outer
@@ -250,7 +249,7 @@ pub(crate) fn pairs(part: &RoofPart) -> Vec<Pair> {
         }
     }
     // A wall both in front of one plane and behind another would move
-    // twice; leave such buildings to DACAD's error.
+    // twice; such buildings are left as drawn.
     if out.iter().any(|p| out.iter().any(|q| q.inner == p.outer)) {
         return Vec::new();
     }

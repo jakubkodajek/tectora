@@ -153,7 +153,7 @@ pub(super) fn cut_rows(project: &Project, face: &crate::result::RoofFace, total:
     }
     let rows = object_cuts(project, face);
     let sum: f64 = rows.iter().map(|r| r.area).sum();
-    // The core's areas are float32 printed with five decimals.
+    // The rows must add up to the deduction, rounding apart.
     if rows.is_empty() || (sum - total).abs() > 5e-4 {
         return vec![Cut {
             item: None,

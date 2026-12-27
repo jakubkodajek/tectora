@@ -467,7 +467,6 @@ Z1.02 35,00° 19,53m\u{2db} Dĺžka krokvy=4,88m
         // In plan the window is 0.78 m wide along the eave and
         // 1.18 m × cos 35° deep.
         let o = crate::planar::window_outline(&crate::calc::generate_project(&p), &p.windows[0]);
-        // The core's faces are float32.
         let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
         assert!(near(o[1].x - o[0].x, 0.78) && near(o[1].y, o[0].y), "{o:?}");
         assert!(

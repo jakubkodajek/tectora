@@ -15,8 +15,8 @@
 //! curved roof (apse, rounded corner, many-sided cone) do not share their
 //! apex exactly (up to 0.8 mm), so the union of the faces has slivers
 //! between them; a piece of the object off the roof thinner than
-//! [`MIN_WIDTH`] (the core's 2 cm point tolerance) is such a gap, not an
-//! edge. A tower's shaft is not roof: an object within it is off the roof.
+//! [`MIN_WIDTH`] (2 cm, `INP-006`) is such a gap, not an edge. A tower's
+//! shaft is not roof: an object within it is off the roof.
 //! A dormer is judged by its calculated roof (`INP-006`): a new or moved
 //! dormer that stands beside its building's roof (`DormerOffRoof`,
 //! `DormerBesideBuilding`) further than the job had it, or whose roof runs
@@ -57,7 +57,7 @@ pub const SLACK: f64 = 1e-4;
 pub const GROWTH_SLACK: f64 = 0.01;
 
 /// Width below which a piece of an object off the roof is a gap between
-/// faces, m (the core's point tolerance, 2 cm). An object past the eave or
+/// faces, m (`INP-006`). An object past the eave or
 /// verge by less than this is on the roof.
 pub const MIN_WIDTH: f64 = 0.02;
 

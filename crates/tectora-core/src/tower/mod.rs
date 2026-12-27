@@ -190,8 +190,7 @@ pub const FINE_ARC_SUBSTEPS: usize = 128;
 pub const DRAW_ARC_STEP: f64 = PI / 16.0;
 pub const DRAW_ARC_SUBSTEPS: usize = 12;
 
-/// The shortest edge of the shaft's cut in the roof, m (well above the
-/// core's 2 cm point merge).
+/// The shortest edge of the shaft's cut in the roof, m.
 pub const MIN_SHAFT_EDGE: f64 = 0.1;
 /// The most corners of the shaft's cut in the roof.
 pub const MAX_SHAFT_CORNERS: usize = 32;

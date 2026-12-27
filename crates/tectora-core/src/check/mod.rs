@@ -397,8 +397,7 @@ pub const EAVE_HEIGHT: &str = "eave_height";
 /// [`WarningKind::FarFromOrigin`] is reported, m.
 pub const FAR_ORIGIN: f64 = 2500.0;
 /// Length of roof line lying on another line from which
-/// [`WarningKind::DoubledLine`] is reported, m (the calculation merges
-/// points within 2 cm).
+/// [`WarningKind::DoubledLine`] is reported, m.
 pub const DOUBLED_TOL: f64 = 0.05;
 /// How far a dormer may rise above the roof it sits on, m.
 pub const DORMER_ABOVE_TOL: f64 = 0.05;
