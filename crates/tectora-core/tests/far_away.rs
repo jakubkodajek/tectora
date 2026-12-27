@@ -69,8 +69,12 @@ fn posed(deg: f64, dx: f64, dy: f64) -> impl Fn(f64, f64) -> Point2 {
     move |x, y| Point2::new(x * c - y * s + dx, x * s + y * c + dy)
 }
 
-/// The figures and findings of a roof, but for the notice of the distance.
-fn figures(geos: &[RoofGeometry]) -> Vec<(f64, Vec<(String, f64)>, usize, Vec<WarningKind>)> {
+/// The area, the length of each kind of line, the number of faces and the
+/// findings of a roof.
+type Figures = (f64, Vec<(String, f64)>, usize, Vec<WarningKind>);
+
+/// The figures of each building, but for the notice of the distance.
+fn figures(geos: &[RoofGeometry]) -> Vec<Figures> {
     (geos.iter())
         .map(|g| {
             assert!(g.error.is_none(), "{:?}", g.error);
