@@ -352,7 +352,10 @@ So at a tower without overhang, whose foot and eave are one line in plan, an
 abutment lies on the foot and an eave on the eave. In the editor the type is
 chosen after the line is drawn: a line that lies on a calculated line then moves
 onto the one in the same place that fits its new type better
-(`edit::probe::ends_for_code`). A line at other heights stays.
+(`edit::probe::ends_for_code`). A line at other heights stays. Where the line of
+its kind bends between the two ends, as the foot of a tower over a ridge does,
+the ends lie on that one by the four steps, not on a straight line of another
+kind above it.
 
 So a line along 3.5 m of a ridge counts 3.5 m, and one from the eave to the
 ridge the length of the rafter: on a gable roof of 40 degrees over 8 m,

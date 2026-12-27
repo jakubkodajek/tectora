@@ -501,7 +501,11 @@ pub fn line_ends_at(
         [0, 1].map(|i| clicked[i].unwrap_or(points[i])),
         beside,
     );
-    let along = best_along(&along, code).map(|a| a.ends);
+    // A line of the drawn kind that bends there (the foot of a tower over a
+    // ridge) is no one line: its ends lie on the roof, as the four steps say.
+    let along = best_along(&along, code)
+        .filter(|a| fits(code, a.code) > 0 || !on_kind(lines, ends, code))
+        .map(|a| a.ends);
     // Where the ends lie on that line already the corner rules above hold.
     let off = |a: &[[f64; 3]; 2], q: [f64; 3]| {
         let (dx, dy) = (a[1][0] - a[0][0], a[1][1] - a[0][1]);
@@ -537,12 +541,32 @@ fn best_along<'a>(along: &'a [Along], code: &str) -> Option<&'a Along> {
         })
 }
 
+/// Whether each of `ends` lies on one of `lines` that fits `code` and runs, in
+/// plan, through both of them.
+fn on_kind(lines: &[CalculatedLine], ends: [[f64; 3]; 2], code: &str) -> bool {
+    crate::work::tick(2 * lines.len());
+    ends.iter().all(|q| {
+        lines.iter().any(|&(kind, (a, b))| {
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let long = dx.hypot(dy);
+            let off = |q: &[f64; 3]| ((q[1] - a[1]) * dx - (q[0] - a[0]) * dy).abs() / long;
+            let s = ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / long;
+            fits(code, kind) > 0
+                && long > SAME_ROOF
+                && ends.iter().all(|e| off(e) <= SAME_ROOF)
+                && (-SAME_ROOF..=long + SAME_ROOF).contains(&s)
+                && (a[2] + s / long * (b[2] - a[2]) - q[2]).abs() <= SAME_ROOF
+        })
+    })
+}
+
 /// The ends of `line` once it is given the code `code` (the editor asks for
 /// the type after the line is drawn): one that lies on a calculated line moves
 /// onto the one of `lines` in the same place in plan that fits the code
 /// better. `None` where it stays: no better one there, or a line at heights
 /// of its own.
 pub fn ends_for_code(
+    geos: &[RoofGeometry],
     lines: &[CalculatedLine],
     line: &ManualLine,
     code: &str,
@@ -555,8 +579,11 @@ pub fn ends_for_code(
     let now = (along.iter().filter(on))
         .map(|a| fits(code, a.code))
         .max()?;
-    let best = best_along(&along, code).filter(|a| fits(code, a.code) > now)?;
-    Some(best.ends.map(on_nanometre))
+    if let Some(best) = best_along(&along, code).filter(|a| fits(code, a.code) > now) {
+        return Some(best.ends.map(on_nanometre));
+    }
+    let laid = points.map(|p| line_end_at(geos, p));
+    (now == 0 && on_kind(lines, laid, code)).then_some(laid)
 }
 
 /// Both ends on each calculated line that `points` run along, each at most its

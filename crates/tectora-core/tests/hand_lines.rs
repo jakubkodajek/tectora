@@ -210,6 +210,28 @@ fn a_line_lies_on_the_line_of_its_kind() {
     }
 }
 
+/// The side of a tower over a ridge has a foot that goes up and down again: an
+/// abutment along it has its ends on that foot, not on the eave above, drawn so
+/// or made an abutment afterwards, and is told.
+#[test]
+fn a_side_abutment_over_a_ridge_lies_on_the_foot() {
+    let foot = 3.0 + 3.5 * tan(35.0);
+    for overhang in [0.0, 0.1, 0.3] {
+        let mut p = with_tower(35.0, 4.0, 8.0, overhang);
+        for ends in laid(&p, "WS", [4.0, 3.0], [4.0, 5.0]) {
+            near(ends[0][2], foot);
+            near(ends[1][2], foot);
+            p.manual_lines = vec![line("WS", ends[0], ends[1])];
+            near(doubled(&p), 2.0);
+        }
+    }
+    let p = with_tower(35.0, 4.0, 8.0, 0.0);
+    let drawn = line("M", [4.0, 3.0, 8.0], [4.0, 5.0, 8.0]);
+    let v = ask(json!({ "op": "ends_for_code", "project": p, "line": drawn, "code": "WS" }));
+    near(v["ends"][0][2].as_f64().unwrap(), foot);
+    near(v["ends"][1][2].as_f64().unwrap(), foot);
+}
+
 /// Of kinds that fit alike the higher line counts, as before; an abutment of
 /// another side is nearer in kind than an eave.
 #[test]

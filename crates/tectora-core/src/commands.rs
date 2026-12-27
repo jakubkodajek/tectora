@@ -863,7 +863,7 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
             let ends = crate::work::calculate(|| {
                 let geos = crate::calc::generate_project(project);
                 let lines = crate::edit::probe::calculated_lines(project, &geos);
-                crate::edit::probe::ends_for_code(&lines, line, code)
+                crate::edit::probe::ends_for_code(&geos, &lines, line, code)
             });
             match ends {
                 Ok(ends) => Ok(serde_json::json!({ "ends": ends })),
