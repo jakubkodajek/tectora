@@ -164,7 +164,9 @@ The tools cover every operation of the Tectora editor:
   `transform_part` (move, rotate, mirror, with copies; a mirror adds 0 or 1
   copy; the dormers, chimneys, roof windows and openings that go with the
   part are exactly those `delete_items` would remove with it, those whose
-  face belongs to it, and no object goes with two parts; a mirror puts each
+  face belongs to it, and no object goes with two parts; hand-drawn lines and
+  faces go along when they lie on its roof, eaves and verges included, and on
+  no other part's; a mirror turns `OL` lines into `OR` and back and puts each
   window on the mirror image of its outline; on a job too complex to
   calculate a mirror is refused; where the roof could not be calculated
   (too complex or failed) a move or turn takes the objects by the plan, a

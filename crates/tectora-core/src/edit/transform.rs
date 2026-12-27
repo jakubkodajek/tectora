@@ -258,12 +258,20 @@ fn map_window(w: &RoofWindow, m: Power, along: Option<Point2>) -> RoofWindow {
     RoofWindow { x, y, ..w.clone() }
 }
 
+/// A mirror turns the sides over: a left verge becomes a right one, as the
+/// building's own do.
 fn map_line(l: &ManualLine, m: Power) -> ManualLine {
+    let code = match l.code.as_str() {
+        "OL" if m.flips() => "OR",
+        "OR" if m.flips() => "OL",
+        code => code,
+    };
     let a = m.apply(Point2::new(l.a[0], l.a[1]));
     let b = m.apply(Point2::new(l.b[0], l.b[1]));
     ManualLine {
         a: [a.x, a.y, l.a[2]],
         b: [b.x, b.y, l.b[2]],
+        code: code.to_string(),
         ..l.clone()
     }
 }
@@ -504,10 +512,90 @@ fn towers_on(project: &Project, parts: &[usize]) -> Vec<usize> {
 }
 
 /// Whether `p` lies within the walls of one of the buildings `parts` and
-/// of no other building: the plan rule of the hand-drawn lines and faces a
-/// building takes along.
+/// of no other building: the plan rule of the objects while a building is
+/// dragged and the core has not said which stand on it.
 fn only_within(project: &Project, parts: &[usize], p: Point2) -> bool {
     only(project, parts, |q| inside_outline(q, p))
+}
+
+/// Which building the hand-drawn lines and faces belong to (`INP-007`): the one
+/// rule for those that move, turn, are mirrored, copied and rise with it.
+pub struct DrawnOn {
+    parts: Vec<Eaves>,
+}
+
+/// A building's walls and eaves in plan.
+struct Eaves {
+    walls: Vec<Point2>,
+    /// The walls and the strips under the overhangs.
+    pieces: Vec<Vec<Point2>>,
+    /// The outer sides of the strips: the eaves and verges.
+    outer: Vec<[Point2; 2]>,
+}
+
+impl DrawnOn {
+    pub fn new(parts: &[RoofPart]) -> Self {
+        let eaves = |part: &RoofPart| {
+            let pieces = crate::check::eave_outline(part);
+            // A strip is its wall and, back again, the line of the eave.
+            let outer = pieces.iter().skip(1).map(|s| [s[3], s[2]]).collect();
+            Eaves {
+                walls: part.outline(),
+                pieces,
+                outer,
+            }
+        };
+        Self {
+            parts: parts.iter().map(eaves).collect(),
+        }
+    }
+
+    /// Whether the line or face with the corners `points` belongs to building
+    /// `part`: the first of these that holds for any building says which, and
+    /// none where it holds for more than one.
+    ///
+    /// 1. All its corners lie on the eaves and verges of the building: an eave
+    ///    line, a verge line, a ridge from verge to verge, a face over the roof.
+    /// 2. Its middle lies within the walls, more than [`ON_WALL`] from them.
+    /// 3. Its middle lies within the eaves or up to [`ON_WALL`] beside them.
+    pub fn belongs(&self, points: &[Point2], part: usize) -> bool {
+        if points.is_empty() {
+            return false;
+        }
+        let mid = centre(points.iter().copied());
+        let near = |s: &[Point2; 2], p: Point2| off_side(s[0], s[1], p) <= ON_WALL + 1e-3;
+        let beside =
+            |o: &[Point2], p: Point2| (0..o.len()).any(|i| near(&[o[i], o[(i + 1) % o.len()]], p));
+        let rules: [&dyn Fn(&Eaves) -> bool; 3] = [
+            &|e| (points.iter()).all(|p| e.outer.iter().any(|s| near(s, *p))),
+            &|e| inside_polygon(&e.walls, mid) && !beside(&e.walls, mid),
+            &|e| (e.pieces.iter()).any(|o| inside_polygon(o, mid) || beside(o, mid)),
+        ];
+        for on in rules {
+            let mut hosts = (0..self.parts.len()).filter(|&i| on(&self.parts[i]));
+            if let Some(first) = hosts.next() {
+                return first == part && hosts.next().is_none();
+            }
+        }
+        false
+    }
+
+    pub fn line(&self, l: &ManualLine, part: usize) -> bool {
+        self.belongs(&[l.a, l.b].map(|q| Point2::new(q[0], q[1])), part)
+    }
+
+    pub fn face(&self, f: &ManualFace, part: usize) -> bool {
+        self.belongs(&f.points, part)
+    }
+}
+
+/// How far `p` lies from the side from `a` to `b`, m.
+fn off_side(a: Point2, b: Point2, p: Point2) -> f64 {
+    let (x, y) = (b.x - a.x, b.y - a.y);
+    let long = x * x + y * y;
+    let t = ((p.x - a.x) * x + (p.y - a.y) * y) / if long > 0.0 { long } else { 1.0 };
+    let t = t.clamp(0.0, 1.0);
+    (p.x - a.x - t * x).hypot(p.y - a.y - t * y)
 }
 
 /// Whether something is `on` one of the buildings `parts` and on no other.
@@ -666,8 +754,8 @@ fn drop_towers_left(project: &mut Project, old: &RoofPart) -> Vec<usize> {
     gone
 }
 
-/// How far beside a wall a tower's centre may lie and still be on it, m: a
-/// step of the plan's grid.
+/// How far beside a wall a tower's centre may lie and still be on it, and a
+/// hand-drawn line beside an eave, m: a step of the plan's grid.
 const ON_WALL: f64 = 0.05;
 
 /// Whether a tower with its centre at `p` stands on the building `part`: the
@@ -676,15 +764,9 @@ const ON_WALL: f64 = 0.05;
 /// turn, rise and go with a building.
 pub fn tower_on(part: &RoofPart, p: Point2) -> bool {
     let o = part.outline();
-    let near = |(a, b): (Point2, Point2)| {
-        let (x, y) = (b.x - a.x, b.y - a.y);
-        let long = x * x + y * y;
-        let t = ((p.x - a.x) * x + (p.y - a.y) * y) / if long > 0.0 { long } else { 1.0 };
-        let t = t.clamp(0.0, 1.0);
-        // A hair more, so that 5 cm typed are 5 cm in every pose.
-        (p.x - a.x - t * x).hypot(p.y - a.y - t * y) <= ON_WALL + 1e-3
-    };
-    inside_polygon(&o, p) || (0..o.len()).any(|i| near((o[i], o[(i + 1) % o.len()])))
+    // A hair more, so that 5 cm typed are 5 cm in every pose.
+    let near = |i: usize| off_side(o[i], o[(i + 1) % o.len()], p) <= ON_WALL + 1e-3;
+    inside_polygon(&o, p) || (0..o.len()).any(near)
 }
 
 /// Even-odd point-in-polygon test on the part's wall outline.
@@ -732,7 +814,7 @@ pub const MAX_POLYGON_SIDES: usize = 64;
 /// chimneys, roof windows and roof openings on its roof and the towers on
 /// it, by the rule Delete building removes them by ([`removed_by_delete`]:
 /// one rule for every edit of a building, no object taken by two), and the
-/// hand-drawn lines and faces within its walls and no other building's.
+/// hand-drawn lines and faces on its roof and no other building's ([`DrawnOn`]).
 /// With `copies` > 0 (at most [`MAX_COPIES`]) the part stays and that many
 /// copies are added, the k-th mapped k times (DACAD's copy functions).
 /// Returns the indices of the new or moved parts. With such objects in the
@@ -866,25 +948,14 @@ pub fn transform_part_along(
                 .collect(),
         ),
     };
-    let lines = pick(
-        project
-            .manual_lines
-            .iter()
-            .map(|l| {
-                only(Point2::new(
-                    (l.a[0] + l.b[0]) / 2.0,
-                    (l.a[1] + l.b[1]) / 2.0,
-                ))
-            })
-            .collect(),
-    );
-    let faces = pick(
-        project
-            .manual_faces
-            .iter()
-            .map(|f| only(centre(f.points.clone())))
-            .collect(),
-    );
+    let (hand, by_hand) = (&project.manual_lines, &project.manual_faces);
+    let drawn = if hand.is_empty() && by_hand.is_empty() {
+        DrawnOn::new(&[])
+    } else {
+        DrawnOn::new(&project.parts)
+    };
+    let lines = pick(hand.iter().map(|l| drawn.line(l, pi)).collect());
+    let faces = pick(by_hand.iter().map(|f| drawn.face(f, pi)).collect());
     let towers = towers_on(project, &[pi]);
 
     if copies == 0 {

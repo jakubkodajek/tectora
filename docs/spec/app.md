@@ -376,8 +376,9 @@ tower's roof through another tower's shaft or a higher building beside it),
 a tower's too, or on another hand-drawn line; up to 5 cm beside it, a step of
 the plan's grid. It is compared in plan with the calculated ones, whatever its heights: a pitch, an eave or a
 building height changed afterwards leaves it inside the roof or in the air, and it still counts twice. It is a
-line of its own only where at its heights, within 10 cm, it lies on another calculated roof, a tower's too, or
-1 m or more above the calculated line; one from the roof down to height 0 has its notice (`on_ground`) already. Two hand-drawn lines are the same within 10 cm of height). Notices: `unusual_face_size` (over 10 000 m²,
+line of its own only where at its heights, within 10 cm, it lies on another calculated roof, a tower's too, than the
+one that has the calculated line there, or
+1 m or more above that line; one from the roof down to height 0 has its notice (`on_ground`) already. Two hand-drawn lines are the same within 10 cm of height). Notices: `unusual_face_size` (over 10 000 m²,
 or over 1000 m from every building), `unusual_face_pitch` (over 75 degrees),
 `line_not_level` (an eave or ridge whose ends differ by over 50 cm and 0.1 of
 its plan length, and that lies on no eave or ridge of the roof; with `code` `on_ground` a line of
@@ -447,6 +448,21 @@ A tower stands on a building when its centre lies within the walls or on them, a
 corner included, up to 5 cm beside them and however the building is turned
 (`edit::transform::tower_on`). It moves, turns, is copied and is deleted with the
 building when it stands on no other, and rises with it.
+
+A hand-drawn line or face belongs to the building on whose roof it lies in plan
+(`edit::transform::DrawnOn`). The first of these that holds for any building says
+which; where it holds for two, the line belongs to neither:
+
+1. all its ends (corners) lie on the eaves and verges of the building, up to 5 cm
+   beside them: a line along an eave, a ridge from verge to verge;
+2. its middle lies within the walls, more than 5 cm from them;
+3. its middle lies within the eaves (the walls with their overhangs) or up to
+   5 cm beside them.
+
+It moves, turns, is mirrored and copied with its building, and a line rises with
+it. A mirror turns a left verge line (`OL`) into a right one (`OR`) and back, as
+it does the building's own. A deleted building leaves its hand-drawn lines and
+faces (see above).
 
 A dormer is deleted with the chimneys, windows and openings that belong to it
 (`INP-005`: wholly on its own roof), in the editor, whose question names them,
@@ -527,6 +543,7 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_with_the_same_corners_changes_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_gives_a_new_wall_an_eave_and_names_it`
 - Oracle: `crates/tectora-core/tests/tower_on_building.rs`
+- Oracle: `crates/tectora-core/tests/lines_go_along.rs`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::a_corner_turret_goes_with_its_house`
 - Oracle: `crates/tectora-core/tests/same_place.rs::a_flatter_wall_that_pushes_one_window_into_another_is_refused`
 

@@ -19,15 +19,15 @@
 //! [no source: an editor convenience.] Raising or lowering the building
 //! carries its roof along: every wall's eave height, pitch breaks and
 //! half-hip move by the building's shift, so each wall keeps its own eave
-//! below or above the wall top. The dormers, chimneys, towers (their base
-//! height) and hand-drawn lines on the building (as the transform
-//! operations pick them: their centre inside the outline) move by the
-//! same shift.
+//! below or above the wall top. The dormers and chimneys (their centre inside
+//! the outline), towers (their base height) and hand-drawn lines on the
+//! building (as the transform operations pick these two) move by the same
+//! shift.
 //! [`set_part_eave_height`] is the other way round: every wall at one eave
 //! height, the building height unchanged.
 
 use super::round_to;
-use super::transform::{inside_outline, tower_on};
+use super::transform::{DrawnOn, inside_outline, tower_on};
 use crate::geom::Point2;
 use crate::model::{EdgeDef, Project, RoofPart};
 
@@ -98,7 +98,7 @@ fn walls(project: &Project, part: usize) -> Result<&RoofPart, String> {
 }
 
 /// Moves the dormers, chimneys, towers and hand-drawn lines on part `part`
-/// (centre inside its outline; a tower by `tower_on`) up by `d`. Returns
+/// (centre inside its outline; a tower by `tower_on`, a line by [`DrawnOn`]) up by `d`. Returns
 /// whether any moved;
 /// refused when a tower that moved has a problem it did not have (its base
 /// or its overhang's eave under the ground), with the tower's index and
@@ -164,9 +164,12 @@ fn move_objects(project: &mut Project, part: usize, d: f64) -> Result<bool, Stri
             changed = true;
         }
     }
+    if project.manual_lines.is_empty() {
+        return Ok(changed);
+    }
+    let drawn = DrawnOn::new(&project.parts);
     for (k, l) in project.manual_lines.iter_mut().enumerate() {
-        let mid = Point2::new((l.a[0] + l.b[0]) / 2.0, (l.a[1] + l.b[1]) / 2.0);
-        if !on(mid) {
+        if !drawn.line(l, part) {
             continue;
         }
         for q in [&mut l.a, &mut l.b] {

@@ -668,3 +668,25 @@ fn a_corner_turret_goes_with_its_house() {
         assert_eq!(r["removed_with_parts"]["towers"], json!([0]), "{r}");
     }
 }
+
+/// R3-UI-01: a house copied with the lines on its eaves has the figures of two
+/// such houses; the lines are laid on the eaves by `set_manual` itself.
+#[test]
+fn a_copied_house_takes_the_lines_on_its_eaves() {
+    let mut s = server();
+    let id = house(&mut s);
+    let lines = json!([
+        { "code": "WV", "a": [2, -0.5], "b": [8, -0.5] },
+        { "code": "WV", "a": [2, 8.5], "b": [8, 8.5] }
+    ]);
+    ok(&mut s, &id, "set_manual", json!({ "lines": lines }));
+    let counted = |s: &mut Server| {
+        let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
+        r["total"]["lines_by_dacad_code_m"]["WV"].as_f64().unwrap()
+    };
+    assert_eq!(counted(&mut s), 12.0);
+    let copy = json!({ "part": 0, "op": "move", "dx": 30, "copies": 1 });
+    let r = ok(&mut s, &id, "transform_part", copy);
+    assert!(r["lines_off_roof"].is_null(), "{r}");
+    assert_eq!(counted(&mut s), 24.0);
+}

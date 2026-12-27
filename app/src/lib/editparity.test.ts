@@ -102,6 +102,10 @@ function run(op: string, a: any): any {
       return tf.insideOutline(a.part, a.p);
     case "tower_on":
       return tf.towerOn(a.part, a.p);
+    case "drawn_on": {
+      const on = tf.drawnOn(a.parts);
+      return a.parts.map((_: unknown, i: number) => on(a.points, i));
+    }
     case "default_params":
       return dm.defaultParams(a.kind, a.start, a.angle, a.eave);
     case "build_dormer":

@@ -471,6 +471,103 @@ fn busy_project() -> Project {
     project
 }
 
+/// The lines and faces drawn by hand on a building's eaves, verges and ridge
+/// and beside them go along with it (`INP-007`); a mirror turns the verges over.
+fn drawn_cases(c: &mut Cases) {
+    let bare = |mut es: Vec<EdgeDef>, overhangs: [f64; 3]| {
+        es.iter_mut()
+            .enumerate()
+            .for_each(|(i, e)| e.overhang = overhangs[i % 3]);
+        es
+    };
+    for (name, raw) in outlines() {
+        for overhangs in [[0.5, 0.0, 0.3], [0.0; 3]] {
+            let part = RoofPart {
+                height: None,
+                drawn_to: 0.0,
+                name: name.into(),
+                edges: bare(from(&raw), overhangs),
+            };
+            // A second building wall to wall on the right.
+            let xs = part.edges.iter().map(|e| e.start.x);
+            let right = xs.clone().fold(f64::MIN, f64::max) - xs.fold(f64::MAX, f64::min);
+            let mut second = part.clone();
+            second.edges.iter_mut().for_each(|e| e.start.x += right);
+            let mut clockwise = part.clone();
+            clockwise.normalize_ccw();
+            clockwise = transform_mirrored(&clockwise);
+            for parts in [vec![part.clone()], vec![part, second], vec![clockwise]] {
+                let drawn = transform::DrawnOn::new(&parts);
+                let mut lines: Vec<Vec<Point2>> = Vec::new();
+                for s in tectora_core::check::eave_outline(&parts[0]).iter().skip(1) {
+                    let mid =
+                        |a: Point2, b: Point2| Point2::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+                    lines.push(vec![s[3], s[2]]);
+                    lines.push(vec![s[0], s[1]]);
+                    lines.push(vec![mid(s[3], s[2]), Point2::new(5.0, 4.0)]);
+                    lines.push(vec![mid(s[3], s[2])]);
+                    lines.push(s.clone());
+                }
+                lines.push(vec![Point2::new(-3.0, 0.0), Point2::new(-3.0, 4.0)]);
+                lines.push(vec![]);
+                for points in lines {
+                    let on: Vec<bool> = (0..parts.len())
+                        .map(|i| drawn.belongs(&points, i))
+                        .collect();
+                    c.add(
+                        "drawn_on",
+                        json!({ "parts": parts, "points": points }),
+                        to(on),
+                    );
+                }
+            }
+        }
+    }
+    let mut project = examples::find("gable").expect("example").project();
+    let geos = tectora_core::calc::generate_project(&project);
+    project.manual_lines = (tectora_core::edit::probe::calculated_lines(&project, &geos).iter())
+        .map(|(code, (a, b))| ManualLine {
+            a: a.map(|v| (v * 1000.0).round() / 1000.0),
+            b: b.map(|v| (v * 1000.0).round() / 1000.0),
+            code: (*code).into(),
+            length: None,
+            label: String::new(),
+        })
+        .collect();
+    for (m, copies) in [
+        (json!({ "kind": "move", "dx": 0.8, "dy": 0.8 }), 0),
+        (
+            json!({ "kind": "rotate", "centre": p(5.0, 4.0), "deg": 45.0 }),
+            0,
+        ),
+        (
+            json!({ "kind": "mirror", "centre": p(5.0, 4.0), "deg": 90.0 }),
+            0,
+        ),
+        (
+            json!({ "kind": "mirror", "centre": p(15.0, 4.0), "deg": 90.0 }),
+            2,
+        ),
+    ] {
+        let mut out = project.clone();
+        let idx = transform::transform_part(&mut out, 0, from(&m), copies);
+        c.add(
+            "transform_part",
+            json!({ "project": project, "pi": 0, "map": m, "copies": copies }),
+            json!({ "project": out, "parts": idx }),
+        );
+    }
+}
+
+/// `part` mirrored without its walls reversed: they run clockwise.
+fn transform_mirrored(part: &RoofPart) -> RoofPart {
+    let mut part = part.clone();
+    part.edges
+        .iter_mut()
+        .for_each(|e| e.start.x = 10.0 - e.start.x);
+    part
+}
+
 fn transform_cases(c: &mut Cases) {
     let maps = [
         json!({ "kind": "move", "dx": 1.2345, "dy": -0.0005 }),
@@ -1051,6 +1148,7 @@ fn cases() -> Vec<Value> {
     notice_cases(&mut c);
     round_cases(&mut c);
     transform_cases(&mut c);
+    drawn_cases(&mut c);
     dormer_cases(&mut c);
     window_cases(&mut c);
     put_in_place_cases(&mut c);
@@ -1160,6 +1258,7 @@ fn every_operation_has_cases() {
         "part_centre",
         "inside_outline",
         "tower_on",
+        "drawn_on",
         "build_dormer",
         "parse_dormer",
         "default_params",

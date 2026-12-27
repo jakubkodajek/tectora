@@ -103,3 +103,46 @@ test("a strip drawn along the eave and on past the house keeps its corners (R2-U
     expect(at[i][1]).toBeCloseTo(y, 1);
   });
 });
+
+test("the grid moves no end of a line along the foot of a tower (R3-UI-03)", async ({ app, page }) => {
+  const id = await withTower("Pata mřížka");
+  await openEditor(app, "Pata mřížka");
+  await firstArea(page);
+  await manualTool(page, "line");
+  // The corners of the foot, x = 5 and 7, are what the grid draws to.
+  await clickPlan(page, 5.3, 1);
+  await clickPlan(page, 6.65, 1);
+  const p = await waitForProject(id, (q) => q.manual_lines?.length === 1);
+  const [a, b] = [p.manual_lines[0].a, p.manual_lines[0].b];
+  expect(a[0]).toBeCloseTo(5.3, 1);
+  expect(b[0]).toBeCloseTo(6.65, 1);
+  expect(a[1]).toBeCloseTo(1, 6);
+});
+
+test("a house dragged takes the lines on its eave and verge along (R3-UI-01)", async ({ app, page }) => {
+  const id = await createExample("gable", "S okapem");
+  const project = await loadProject(id);
+  const lines = [
+    { a: [-0.5, -0.5, 3], b: [12.5, -0.5, 3], code: "T" },
+    { a: [-0.5, -0.5, 3], b: [-0.5, 4, 3 + 4.5 * Math.tan((40 * Math.PI) / 180)], code: "OL" },
+  ];
+  await bridge("save_project", { id, project: { ...project, manual_lines: lines } });
+  await openEditor(app, "S okapem");
+  await firstArea(page);
+  const from = await planXY(page, 6, 2);
+  const to = await planXY(page, 9, 4);
+  await page.mouse.click(from.x, from.y);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 5 });
+  await page.mouse.move(to.x, to.y, { steps: 5 });
+  await page.mouse.up();
+  const x0 = project.parts[0].edges[0].start.x;
+  const p = await waitForProject(id, (q) => q.parts[0].edges[0].start.x > x0 + 1);
+  const start = p.parts[0].edges[0].start;
+  for (const l of p.manual_lines) {
+    expect(l.a[0]).toBeCloseTo(start.x - 0.5, 2);
+    expect(l.a[1]).toBeCloseTo(start.y - 0.5, 2);
+  }
+  await expect(told(page)).toHaveCount(0);
+});
