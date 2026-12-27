@@ -122,7 +122,10 @@ pub(crate) fn touching(project: &Project) -> Vec<(usize, usize)> {
             let sides: Vec<(V2, V2)> = (0..pts.len())
                 .map(|i| (pts[i], pts[(i + 1) % pts.len()]))
                 .collect();
-            Some((k, tectora_roof::meets_itself(&sides)?))
+            let wall = tectora_roof::work::metered(crate::work::charge, || {
+                tectora_roof::meets_itself(&sides)
+            })?;
+            Some((k, wall))
         })
         .collect()
 }
