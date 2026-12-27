@@ -250,6 +250,10 @@ fn corners_and_direction_changes_in_the_same_list_hide_nothing() {
     ] {
         refused(&mut s, &id, "edit_walls", &walls(&id, ops), code);
     }
+    // The crossing point of a bow tie given as a corner, twice.
+    let bow = json!([[0, 0], [10, 0], [5, 4], [0, 8], [10, 8], [5, 4]]);
+    let outline = json!({ "id": id, "part": 0, "points": bow, "summary": "x" });
+    refused(&mut s, &id, "set_outline", &outline, "walls_cross");
     // A corner less, or a wall shifted on the way, is no fault.
     for ops in [
         json!([point(2, 5.0, 8.0), shift(-3.0)]),

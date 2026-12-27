@@ -200,6 +200,11 @@ the same place, with the code of the problem (`eave_negative`, `bad_size`,
 `outline_crosses`, …). A tower with a tier the core
 cannot calculate is refused by the tower tools and dialog only.
 
+An outline crosses itself also where it does so exactly at one of its corners:
+a corner on another corner, or on another wall, from which it goes on to the
+other side. One that only touches there and turns back is no crossing: two
+rooms that meet at a corner are a roof (`MODEL-002`).
+
 An outline is judged as the calculation takes it: a direction change is no
 wall, and imported wall records do not count (`model::taken_outline`).
 
