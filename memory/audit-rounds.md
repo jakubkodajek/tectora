@@ -6,3 +6,4 @@ skill. Format:
 
 A falling first number means the rounds converge. A round with only gaps and
 rejections means: stop auditing, decide the gaps (`docs/spec/README.md`).
+- 2026-12-27 2026-12-27-89beed0c 89beed0c: 9 rule violations confirmed, 16 spec gaps queued, 4 findings rejected
