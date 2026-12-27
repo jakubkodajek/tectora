@@ -101,7 +101,9 @@ A side of a window, chimney or opening must be 0.05 to 100 m
 (`object_too_small`; a stored shorter one stays editable), and a chimney's
 `height`, the top above ground, must be 0 or more and at most 20 m above the
 roof under it (`chimney_height`). A chimney whose top is under the roof is
-saved and told in `input_notices` (`chimney_below_roof`): raise it. A write
+saved and told in `input_notices` (`chimney_below_roof`): raise it. Moved
+along with the roof it keeps that depth. One stored more than 20 m above the
+roof is told as `chimney_too_high`. A write
 that would leave a dormer, chimney, opening or window the calculation cannot
 use is refused with the problem's code, such as `eave_negative` for a dormer
 whose cheek comes under the ground (a wide `side_overhang` on a steep cheek).
@@ -165,7 +167,8 @@ The tools cover every operation of the Tectora editor:
   `delete_items` (a part goes with the towers standing on it and the
   dormers, chimneys, roof windows and roof openings on its roof; hand-drawn
   lines and faces stay, and when the last building goes the answer's
-  `stays_without_building` counts what is left; `removed_with_parts` lists what went
+  `stays_without_building` counts what is left (lines of code M or X count
+  nothing in the figures); `removed_with_parts` lists what went
   with it, by the indices before the delete; where the roof could not be
   calculated the objects are judged by the plan as for a move and
   `removed_with_parts_note` says so; every item is checked before anything
@@ -200,7 +203,12 @@ The tools cover every operation of the Tectora editor:
   and a top more than 2 m above the highest point of its building's roof
   (`dormer_too_high`; up to 2 m it is saved with the warning
   `dormer_above_roof`),
-  also when `transform_items` moves, turns or copies the dormer there. A wall
+  also when `transform_items` moves, turns or copies the dormer there. The top
+  is the calculated one: a shed dormer as steep as its roof never meets it and
+  rises to the far eave, so make it flatter. Without `front_pitch_deg` it gets
+  15° or, where the roof is too shallow for that, half the roof's pitch or
+  less (the answer's `dormer` says which). `transform_part` takes a building
+  with the dormers on it as they stand, also under a higher roof. A wall
   edit is saved and the dormer it buries or leaves looking across the slope is
   told in `input_notices` (`dormer_below_roof`, `dormer_direction`): raise,
   turn or move the dormer then. Without `eave_height` the front wall is 1 m
@@ -218,7 +226,9 @@ The tools cover every operation of the Tectora editor:
   anything else is refused. A line's end given as `[x, y]` lies on the roof
   under it, as a click in the editor does (a roof point within 0.25 m, else
   the height `roof_at` gives, else on the eave or verge within 0.25 m), and at
-  height 0 only farther from every roof; the
+  height 0 only farther from every roof; with both ends so along one
+  calculated line (within 5 cm; a tower's too, or one under a higher roof) it
+  lies on that line; the
   line counts its true length on the slope. A line counting over 200 m (typed, else
   drawn) gets the `unusual_line_length` input notice (`line`): usually a
   lost decimal comma. A face's corner within 0.25 m of a
@@ -272,6 +282,7 @@ The tools cover every operation of the Tectora editor:
   `object` {`kind`, `index`}: `unusual_object_size` (over 3 m a side for a
   window or chimney, or over half its face; `value` the m² it takes),
   `unusual_pitch` (a dormer over 75°), `chimney_below_roof`,
+  `chimney_too_high` (more than 20 m above it),
   `dormer_below_roof`, `dormer_direction`, and `object_on_taller_building` (a
   window or opening within the walls of the lower building `part` that is cut
   out of the taller one's roof over it)),
@@ -859,7 +870,8 @@ after a building was deleted or moved, `tower_without_building` (`towers`)
 after a wall moved away from a tower. Move or delete them, or tell the user.
 Deleting a dormer deletes the windows, chimneys and openings that lie wholly on
 its own roof; `delete_items` names them in `removed_with_dormers`.
-A hand-drawn line keeps its ends when the pitch, an eave or the outline changes:
+A hand-drawn line keeps its ends when the pitch, an eave or the outline changes
+or the dormer it lies on is deleted or moved:
 the answer of a write that took the roof away from one lists it in
 `lines_off_roof` (`line`, `value` m off). Its length counts as drawn; set it
 again with `set_manual`. Only that answer says so, `calc` does not.

@@ -137,6 +137,16 @@ pub fn check_windows(project: &Project) -> Result<Value, CommandError> {
     Ok(serde_json::to_value(bad).unwrap_or(Value::Null))
 }
 
+/// [`check_windows`] of the edit from `before` to `after`
+/// (`edit::check_new_oversize_windows`): a window the job held too large
+/// stands in the way of no other one.
+pub fn check_window_edit(before: &Project, after: &Project) -> Result<Value, CommandError> {
+    check_input(before)?;
+    check_input(after)?;
+    let bad = calculating(|| crate::edit::check_new_oversize_windows(Some(before), after).err())?;
+    Ok(serde_json::to_value(bad).unwrap_or(Value::Null))
+}
+
 /// The first window, chimney or roof opening that the edit from `before`
 /// to `after` puts off the roof, or the first object it puts in the place of
 /// another one (with `over`, the other; `INP-005`): `edit::onroof::misplaced`,
@@ -244,13 +254,11 @@ pub fn check_dormer_edit(
     };
     let params = crate::edit::dormers::parse_dormer(d);
     // One it was already is judged by what the edit does to it (`INP-007`).
-    let was = before
-        .and_then(|b| b.dormers.get(index))
-        .map(crate::edit::dormers::parse_dormer);
+    let was = before.and_then(|b| b.dormers.get(index));
     // A whole-job calculation, bounded as in `dormer_host` (ARCH-106).
     calculating(|| {
         let geos = crate::edit::dormers::host_roof(project);
-        crate::edit::dormers::check_edit(&geos, was.as_ref(), &params)
+        crate::edit::dormers::check_edit((project, &geos), was, (d, &params))
     })?
     .map_err(|(code, detail)| CommandError { code, detail })?;
     // A dormer running into a tower's shaft is refused (Jakub, 2026-11-30,
@@ -507,7 +515,8 @@ pub enum GeometryRequest {
     /// as `[x, y]`): `{ends: [[x, y, z]]}`. A job too complex to calculate
     /// has no roof to lie on: height 0. `clicked`: where the pointer was for
     /// each point the plan's grid moved (`edit::probe::clicked_line_end`),
-    /// null for a point placed without the grid.
+    /// null for a point placed without the grid. Two points are the ends of
+    /// one line (`edit::probe::line_ends_at`).
     LineEnds {
         project: Box<Project>,
         points: Vec<crate::geom::Point2>,
@@ -574,6 +583,14 @@ pub enum GeometryRequest {
     RemovedWithDormer {
         project: Box<Project>,
         dormer: usize,
+    },
+    /// The front pitch the shed or trapezoid dormer `params` gets on `project`
+    /// when none is typed ([`dormer_front_pitch`]): `{front_pitch_deg}`.
+    DormerFrontPitch {
+        project: Box<Project>,
+        params: crate::edit::dormers::DormerParams,
+        #[serde(default)]
+        wall_height: Option<f64>,
     },
     /// The hand-drawn lines the edit from `before` to `project` took the roof
     /// away from ([`crate::check::lines_off_roof`]): `{lines}`; none where one
@@ -748,6 +765,15 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
                 Err(crate::work::Refusal::TooComplex) => Vec::new(),
                 Err(r) => return Err(CommandError::refusal(r)),
             };
+            // The two ends of one line (`edit::probe::line_ends_at`).
+            if let &[a, b] = &points[..]
+                && (!geos.is_empty() || project.parts.is_empty())
+            {
+                let lines = crate::edit::probe::calculated_lines(project, &geos);
+                let clicked = [0, 1].map(|i| clicked.get(i).copied().flatten());
+                let ends = crate::edit::probe::line_ends_at(&geos, &lines, [a, b], clicked);
+                return Ok(serde_json::json!({ "ends": ends }));
+            }
             let ends: Vec<[f64; 3]> = points
                 .iter()
                 .enumerate()
@@ -776,6 +802,11 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
         GeometryRequest::RemovedWithDormer { project, dormer } => {
             removed_with_dormer(project, *dormer)
         }
+        GeometryRequest::DormerFrontPitch {
+            project,
+            params,
+            wall_height,
+        } => dormer_front_pitch(project, params, *wall_height),
         GeometryRequest::PutInPlaceOf { part, old } => {
             if !points_ok(&part.outline()) || !points_ok(&old.outline()) {
                 return Err(bad());
@@ -1089,6 +1120,41 @@ pub fn towers_removed_by(project: &Project, part: usize) -> Result<Value, Comman
         "objects_by_plan": by_plan,
         "stays": crate::edit::transform::stays_without_building(project, &next),
     }))
+}
+
+/// The front pitch a shed or trapezoid dormer like `params` gets on the roof of
+/// `project` when none is typed (`edit::dormers::default_front_pitch`, as MCP
+/// `add_dormer` and `update_dormer` give it), its eave kept or, with
+/// `wall_height`, solved for that front wall: `{front_pitch_deg}`. The usual
+/// one where the job is too complex to calculate.
+fn dormer_front_pitch(
+    project: &Project,
+    params: &crate::edit::dormers::DormerParams,
+    wall_height: Option<f64>,
+) -> Result<Value, CommandError> {
+    use crate::edit::dormers::{
+        SectionTarget, build_dormer, default_front_pitch, default_params, host_roof, host_slope_in,
+        solve,
+    };
+    let mut with = project.clone();
+    with.dormers = vec![build_dormer(params)];
+    check_input(&with)?;
+    let pitch = crate::work::calculate(|| {
+        let geos = host_roof(project);
+        let host = host_slope_in(&geos, params);
+        default_front_pitch((project, &geos), params, |d| match (host, wall_height) {
+            (Some(h), Some(w)) => solve(d, h, Some(SectionTarget::WallHeight(w)), None).ok(),
+            _ => Some(d.clone()),
+        })
+    });
+    let pitch = match pitch {
+        Ok(deg) => deg,
+        Err(crate::work::Refusal::TooComplex) => {
+            default_params(params.kind, params.start, params.angle, 0.0).front_pitch_deg
+        }
+        Err(crate::work::Refusal::Failed(d)) => return Err(CommandError::internal(d)),
+    };
+    Ok(serde_json::json!({ "front_pitch_deg": pitch }))
 }
 
 /// What goes with dormer `dormer` when it is deleted, the job left as it is

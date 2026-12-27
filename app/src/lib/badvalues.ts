@@ -67,7 +67,7 @@ export function badValueFromDetail(detail: string | null | undefined): BadValueI
 }
 
 /** The notice kinds of the objects on the roof. */
-const NOTICES = new Set(["unusual_object_size", "chimney_below_roof", "dormer_below_roof", "dormer_direction", "object_on_taller_building", "unusual_pitch"]);
+const NOTICES = new Set(["unusual_object_size", "chimney_below_roof", "chimney_too_high", "dormer_below_roof", "dormer_direction", "object_on_taller_building", "unusual_pitch"]);
 
 /** What a notice of an object says; null for a kind this version does not know. */
 export function objectNoticeText(n: ObjectNotice): string | null {

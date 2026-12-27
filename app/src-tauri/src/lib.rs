@@ -743,12 +743,12 @@ fn calc_breakdown(project: Project) -> CmdResult<Value> {
     guard(|| Ok(commands::calc_breakdown(&project)?))
 }
 
-/// The first roof window larger than what is left of its face
-/// (`tectora_core::edit::check_windows`), or null; the editor refuses such
+/// The first roof window the edit from `before` to `project` makes larger than
+/// what is left of its face (`tectora_core::commands::check_window_edit`), or null; the editor refuses such
 /// a window, as MCP `set_openings` does.
 #[tauri::command(async)]
-fn check_windows(project: Project) -> CmdResult<Value> {
-    guard(|| Ok(commands::check_windows(&project)?))
+fn check_windows(before: Project, project: Project) -> CmdResult<Value> {
+    guard(|| Ok(commands::check_window_edit(&before, &project)?))
 }
 
 /// The first object the edit from `before` to `project` puts off the roof or

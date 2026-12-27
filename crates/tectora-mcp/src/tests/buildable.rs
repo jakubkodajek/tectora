@@ -369,3 +369,65 @@ fn a_stored_violation_is_put_right_and_lends_nothing() {
         "material_unknown",
     );
 }
+
+/// NEW-WALL-03: what the job stores is no excuse for a new building. Each
+/// value typed over MCP is refused as in a sound job.
+#[test]
+fn a_new_building_takes_no_stored_value_for_an_excuse() {
+    let mut s = server();
+    let id = house(&mut s);
+    let sound = s.store.load(&id).unwrap();
+    for (field, v, code) in [
+        ("overhang", 500, "overhang_range"),
+        ("eave_height", 5000, "eave_range"),
+        ("material", 99, "material_unknown"),
+    ] {
+        let mut p = sound.clone();
+        let e = &mut p.parts[0].edges[0];
+        match field {
+            "overhang" => e.overhang = 500.0,
+            "eave_height" => e.eave_height = 5000.0,
+            _ => e.material = 99,
+        }
+        s.store.save_as(Some(id.clone()), &p, "app", "x").unwrap();
+        let mut defaults = json!({ "pitch_deg": 35, "eave_height": 3, "overhang": 0.5 });
+        defaults[field] = json!(v);
+        let args = json!({ "id": id, "summary": "x",
+            "part": { "points": [[30, 0], [40, 0], [40, 8], [30, 8]], "defaults": defaults } });
+        refused(&mut s, &id, "add_part", &args, code);
+        // The stored building copied keeps it.
+        let copy = json!({ "id": id, "part": 0, "op": "move", "dx": 40, "dy": 0, "copies": 1, "summary": "x" });
+        s.call_tool("transform_part", &copy).unwrap();
+    }
+}
+
+/// NEW-WALL-04: a revert takes the names away under a wall that has one.
+#[test]
+fn a_revert_that_leaves_a_number_without_its_name_is_refused() {
+    let mut s = server();
+    let id = house(&mut s);
+    let names = json!({ "id": id, "material_names": ["", "", "", "", "", "Zinc"], "summary": "x" });
+    s.call_tool("set_roof_options", &names).unwrap();
+    let before = s.store.load(&id).unwrap();
+    let mut mine = before.clone();
+    mine.parts[0].edges[0].material = 6;
+    s.store.save_checked(&id, &mine, &before).unwrap();
+    let e = s
+        .call_tool("revert_last_change", &json!({ "id": id, "summary": "x" }))
+        .unwrap_err();
+    assert!(e.contains("material_unknown: part 0, edge 0"), "{e}");
+    assert_eq!(s.store.load(&id).unwrap(), mine);
+}
+
+/// NEW2-WALL-01: the refusal names the wall that was to be shifted.
+#[test]
+fn a_wall_past_the_opposite_one_is_named_itself() {
+    let mut s = server();
+    let id = house(&mut s);
+    for (i, d) in [(0, -9), (1, -11), (2, -9), (3, -11), (0, -30)] {
+        let ops = json!([{ "op": "shift_wall", "index": i, "distance": d }]);
+        let e = s.call_tool("edit_walls", &walls(&id, ops)).unwrap_err();
+        let want = format!("wall_past_opposite: part 0, edge {i}:");
+        assert!(e.starts_with(&want), "{e}");
+    }
+}

@@ -181,22 +181,6 @@ pub fn host_height_at(geos: &[RoofGeometry], p: Point2) -> Option<f64> {
         .reduce(f64::max)
 }
 
-/// The highest point of the building roof (no dormer faces) whose faces
-/// hold plan point `p`: what a dormer standing there is compared with
-/// ([`crate::check`]'s `dormer_above_roof`). `None` off the roof.
-pub fn building_top_at(geos: &[RoofGeometry], p: Point2) -> Option<f64> {
-    geos.iter()
-        .filter(|g| {
-            g.faces
-                .iter()
-                .any(|f| f.edge != usize::MAX && over(&f.polygon, p))
-        })
-        .flat_map(|g| g.faces.iter().filter(|f| f.edge != usize::MAX))
-        .flat_map(|f| f.polygon.iter().map(|q| q[2]))
-        .filter(|z| z.is_finite())
-        .reduce(f64::max)
-}
-
 /// The face a dormer or chimney stands on at a plan point (as
 /// [`host_height_at`]): its height there and its gradient (dz/dx, dz/dy).
 pub fn host_plane_at(geos: &[RoofGeometry], p: Point2) -> Option<(f64, [f64; 2])> {
@@ -282,6 +266,13 @@ fn corner_near(geos: &[RoofGeometry], p: Point2) -> Option<[f64; 3]> {
     nearest_seen(geos, roof_point_list(geos).into_iter(), p)
 }
 
+/// The plan of a point laid on a line, to a nanometre: one that lay on it
+/// keeps its number (4, not 3.999999999999999).
+fn on_nanometre(q: [f64; 3]) -> [f64; 3] {
+    let plan = |v| super::round_to(v, 9);
+    [plan(q[0]), plan(q[1]), q[2]]
+}
+
 /// The point nearest to `p` on a side of a roof face (an eave, a verge, a
 /// ridge, a hip, a valley), along its whole length.
 fn side_near(geos: &[RoofGeometry], p: Point2) -> Option<[f64; 3]> {
@@ -298,9 +289,7 @@ fn side_near(geos: &[RoofGeometry], p: Point2) -> Option<[f64; 3]> {
         let t = (((p.x - a[0]) * dx + (p.y - a[1]) * dy) / len2).clamp(0.0, 1.0);
         [a[0] + t * dx, a[1] + t * dy, a[2] + t * (b[2] - a[2])]
     });
-    // To a nanometre: a point on the line keeps its number (4, not 3.999999999999999).
-    let plan = |v| super::round_to(v, 9);
-    nearest_seen(geos, points, p).map(|q| [plan(q[0]), plan(q[1]), q[2]])
+    nearest_seen(geos, points, p).map(on_nanometre)
 }
 
 /// Where a hand-drawn line's end given by a plan point lies (`GEO-012`): on
@@ -354,6 +343,133 @@ pub fn face_on_roof(geos: &[RoofGeometry], face: ManualFace, stored: &[ManualFac
     } else {
         face
     }
+}
+
+/// How near an exact end must be to a calculated line to lie along it, m: a
+/// step of the plan's grid, with the rounding of both to millimetres.
+pub const ON_LINE: f64 = 0.05 + 1e-3;
+
+/// A calculated line: its code and its ends.
+pub type CalculatedLine = (&'static str, ([f64; 3], [f64; 3]));
+
+/// Every line of the calculated roofs and of the towers of `project`.
+pub fn calculated_lines(
+    project: &crate::model::Project,
+    geos: &[RoofGeometry],
+) -> Vec<CalculatedLine> {
+    let mut out: Vec<CalculatedLine> = (geos.iter().filter(|g| g.error.is_none()))
+        .flat_map(|g| &g.lines)
+        .map(|l| (l.dacad_code(), (l.a, l.b)))
+        .collect();
+    let towers = crate::tower::results(project);
+    for l in towers.iter().flatten().flat_map(|r| &r.lines) {
+        let n = l.points.len();
+        let sides = if l.closed { n } else { n.saturating_sub(1) };
+        out.extend((0..sides).map(|i| (l.code, (l.points[i], l.points[(i + 1) % n]))));
+    }
+    out
+}
+
+/// The two ends of a hand-drawn line given by the plan points `points`
+/// (`GEO-012`), `clicked` where the pointer was (`None` for an end given
+/// exactly, over MCP or without the grid): along one of `lines`
+/// ([`calculated_lines`]) both ends lie on it, also where it runs under a
+/// higher roof or over the roof (a tower's); else each lies where
+/// [`line_end_at`] or [`clicked_line_end`] lays it.
+pub fn line_ends_at(
+    geos: &[RoofGeometry],
+    lines: &[CalculatedLine],
+    points: [Point2; 2],
+    clicked: [Option<Point2>; 2],
+) -> [[f64; 3]; 2] {
+    let ends = [0, 1].map(|i| match clicked[i] {
+        Some(c) => clicked_line_end(geos, c, points[i]),
+        None => line_end_at(geos, points[i]),
+    });
+    let beside = clicked.map(|c| if c.is_some() { ROOF_SNAP } else { ON_LINE });
+    let along = ends_along(
+        lines,
+        [0, 1].map(|i| clicked[i].unwrap_or(points[i])),
+        beside,
+    );
+    // Where both say the same height the corner rules above hold.
+    along
+        .filter(|a| (0..2).any(|i| (a[i][2] - ends[i][2]).abs() > SAME_ROOF))
+        .map_or(ends, |a| a.map(on_nanometre))
+}
+
+/// Both ends on the calculated line that `points` run along, each at most its
+/// `beside` off it and [`ROOF_SNAP`] past its ends: the nearest in plan, of two there
+/// the higher. A line in several pieces is one.
+fn ends_along(
+    lines: &[CalculatedLine],
+    points: [Point2; 2],
+    beside: [f64; 2],
+) -> Option<[[f64; 3]; 2]> {
+    let widest = beside[0].max(beside[1]);
+    let run = points[0].distance(points[1]);
+    if run.is_nan() || run <= 2.0 * widest {
+        return None;
+    }
+    // Where on the line through `l`, given by its plan length and ends, `p`
+    // lies: the point there, how far off it is, and how far past its ends.
+    let on = |(a, b): ([f64; 3], [f64; 3]), p: Point2| {
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let long = dx.hypot(dy);
+        let (ux, uy) = (dx / long, dy / long);
+        let (x, y) = (p.x - a[0], p.y - a[1]);
+        let s = x * ux + y * uy;
+        let at = |s: f64| {
+            let t = s / long;
+            [a[0] + t * dx, a[1] + t * dy, a[2] + t * (b[2] - a[2])]
+        };
+        let within = s.clamp(0.0, long);
+        (
+            at(s),
+            at(within),
+            (y * ux - x * uy).abs(),
+            (s - within).abs(),
+        )
+    };
+    let drawn: Vec<_> = (lines.iter().map(|l| l.1))
+        .filter(|(a, b)| (b[0] - a[0]).hypot(b[1] - a[1]) > widest)
+        .collect();
+    crate::work::tick(2 * drawn.len());
+    let mut best: Option<(f64, [[f64; 3]; 2])> = None;
+    for &l in &drawn {
+        let mut off = 0.0f64;
+        let ends = [0, 1].map(|i| {
+            let p = points[i];
+            let (through, end, beside_it, past) = on(l, p);
+            off = off.max(beside_it);
+            if beside_it > beside[i] {
+                return None;
+            }
+            if past <= ROOF_SNAP {
+                return Some(end);
+            }
+            // On another piece of the same line.
+            drawn.iter().find_map(|&o| {
+                let (_, end, beside_it, past) = on(o, p);
+                let (goes_on, _, _, _) = on(l, Point2::new(end[0], end[1]));
+                let same = (goes_on[2] - end[2]).abs() <= SAME_ROOF
+                    && (goes_on[0] - end[0]).hypot(goes_on[1] - end[1]) <= SAME_ROOF
+                    && (through[2] - end[2]).abs() <= ROOF_SNAP;
+                (beside_it <= beside[i] && past <= ROOF_SNAP && same).then_some(end)
+            })
+        });
+        let [Some(a), Some(b)] = ends else { continue };
+        if (a[0] - b[0]).hypot(a[1] - b[1]) < run / 2.0 {
+            continue;
+        }
+        let nearer = best.is_none_or(|(was, e)| {
+            off < was - SAME_ROOF || (off <= was + SAME_ROOF && a[2] + b[2] > e[0][2] + e[1][2])
+        });
+        if nearer {
+            best = Some((off, [a, b]));
+        }
+    }
+    best.map(|b| b.1)
 }
 
 /// End points of the roof lines other than eaves (ridge, hip and valley

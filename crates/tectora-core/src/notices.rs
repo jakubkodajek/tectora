@@ -14,14 +14,14 @@
 use serde::Serialize;
 
 use crate::edit::dormers::{DormerKind, faults_on, parse_dormer};
-use crate::edit::facts::{above_plan, facts_on};
+use crate::edit::facts::{above_plan, facts_on, plan_area};
 use crate::edit::openings::opening_box;
 use crate::edit::position::{bare_roof, inside};
 use crate::edit::transform::{ItemKind, ItemRef};
 use crate::geom::Point2;
 use crate::model::{
-    Chimney, Dormer, EdgeDef, MAX_DORMER_TURN_DEG, Project, STEEP_PITCH_DEG, UNUSUAL_OBJECT_SHARE,
-    UNUSUAL_OBJECT_SIDE, UNUSUAL_PITCH_DEG,
+    Chimney, Dormer, EdgeDef, MAX_CHIMNEY_ABOVE_ROOF, MAX_DORMER_TURN_DEG, Project,
+    STEEP_PITCH_DEG, UNUSUAL_OBJECT_SHARE, UNUSUAL_OBJECT_SIDE, UNUSUAL_PITCH_DEG,
 };
 use crate::result::RoofGeometry;
 
@@ -359,6 +359,9 @@ fn building_below(project: &Project, host: usize, at: Point2) -> Option<(usize, 
 ///   over 3 m (6 m typed for 0.6), with the area it takes, m²;
 /// - `chimney_below_roof`: its top is not above the roof under its whole
 ///   plan, with how far it is buried, m;
+/// - `chimney_too_high`: its top stands more than 20 m above the roof under
+///   it (typed while the roof was not calculated, or read from a file), with
+///   how far, m;
 /// - `dormer_below_roof`: the roof rises over its front wall (a wall edit
 ///   raised it), with how far, m;
 /// - `dormer_direction`: its front looks across or up the slope, not down it
@@ -420,14 +423,45 @@ pub fn object_notices(project: &Project, bare: &[RoofGeometry]) -> Vec<InputNoti
         let face = bare.get(fact.part)?.faces.get(fact.face)?.area;
         (side > UNUSUAL_OBJECT_SIDE || took > face * UNUSUAL_OBJECT_SHARE).then_some(took)
     };
+    // On a flat roof nothing has a place on a slope; its face is level.
+    let unusual_flat = |corners: &[Point2], side: f64| {
+        let n = corners.len().max(1) as f64;
+        let mid = Point2::new(
+            corners.iter().map(|p| p.x).sum::<f64>() / n,
+            corners.iter().map(|p| p.y).sum::<f64>() / n,
+        );
+        let took = plan_area(corners);
+        let holds = |f: &&crate::result::RoofFace| {
+            crate::work::tick(f.polygon.len());
+            let plan: Vec<Point2> = (f.polygon.iter())
+                .map(|q| Point2::new(q[0], q[1]))
+                .collect();
+            inside(&plan, mid)
+        };
+        let face = bare.iter().flat_map(|g| &g.faces).find(holds)?.area;
+        (side > UNUSUAL_OBJECT_SIDE || took > face * UNUSUAL_OBJECT_SHARE).then_some(took)
+    };
+    let unusual_box = |fact: Option<&crate::edit::facts::ObjectFacts>, c: &Chimney, side: f64| {
+        if project.flat_roof {
+            unusual_flat(&c.corners, side)
+        } else {
+            unusual(fact?, side)
+        }
+    };
     let side = |c: &Chimney| opening_box(&c.corners).map_or(0.0, |b| b.width.max(b.depth));
     for (i, c) in project.chimneys.iter().enumerate() {
         let fact = facts.chimneys.get(i).and_then(Option::as_ref);
-        if let Some(took) = fact.and_then(|f| unusual(f, side(c))) {
+        if let Some(took) = unusual_box(fact, c, side(c)) {
             add!("unusual_object_size", ItemKind::Chimney, i, took);
         }
-        if let Some(above) = above_plan(bare, &c.corners, c.height).filter(|a| *a <= 0.0) {
-            add!("chimney_below_roof", ItemKind::Chimney, i, -above);
+        match above_plan(bare, &c.corners, c.height) {
+            Some(above) if above <= 0.0 => {
+                add!("chimney_below_roof", ItemKind::Chimney, i, -above);
+            }
+            Some(above) if above > MAX_CHIMNEY_ABOVE_ROOF => {
+                add!("chimney_too_high", ItemKind::Chimney, i, above);
+            }
+            _ => {}
         }
     }
     let mut on_taller = |item, i, fact: Option<&crate::edit::facts::ObjectFacts>, at| {
@@ -456,14 +490,20 @@ pub fn object_notices(project: &Project, bare: &[RoofGeometry]) -> Vec<InputNoti
     }
     for (i, w) in project.windows.iter().enumerate() {
         let fact = facts.windows.get(i).and_then(Option::as_ref);
-        if let Some(took) = fact.and_then(|f| unusual(f, w.width.max(w.height))) {
+        let side = w.width.max(w.height);
+        let took = if project.flat_roof {
+            unusual_flat(&crate::planar::window_outline(bare, w), side)
+        } else {
+            fact.and_then(|f| unusual(f, side))
+        };
+        if let Some(took) = took {
             add!("unusual_object_size", ItemKind::Window, i, took);
         }
     }
     // A large opening alone is no slip: an atrium.
-    for i in 0..project.roof_openings.len() {
+    for (i, c) in project.roof_openings.iter().enumerate() {
         let fact = facts.roof_openings.get(i).and_then(Option::as_ref);
-        if let Some(took) = fact.and_then(|f| unusual(f, 0.0)) {
+        if let Some(took) = unusual_box(fact, c, 0.0) {
             add!("unusual_object_size", ItemKind::RoofOpening, i, took);
         }
     }

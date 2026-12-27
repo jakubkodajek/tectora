@@ -978,3 +978,138 @@ fn a_footprint_drawn_through_its_own_corner_is_marked() {
     ];
     assert_eq!(faults(&rooms), []);
 }
+
+/// NEW-WALL-03: a stored value goes along with its wall, to its pieces and
+/// to a copy of its building, and to nothing typed anew.
+#[test]
+fn a_new_building_or_wall_has_no_excuse_in_a_stored_value() {
+    type Set = fn(&mut tectora_core::EdgeDef);
+    let cases: [(Set, &str); 5] = [
+        (|e| e.overhang = 500.0, "overhang_range"),
+        (|e| e.eave_height = 5000.0, "eave_range"),
+        (|e| e.material = 99, "material_unknown"),
+        (|e| e.pitch_deg = 0.0, "pitch_range"),
+        (|e| e.priority = 7, "priority_range"),
+    ];
+    for (set, want) in cases {
+        let want = Some(want);
+        let mut was = job(&[&HOUSE]);
+        set(&mut was.parts[0].edges[0]);
+        let with = |new: RoofPart| {
+            let mut p = was.clone();
+            p.parts.push(new);
+            code(Some(&was), &p)
+        };
+        let at = moved(&HOUSE, 30.0, 0.0);
+        let mut all = part(&at);
+        all.edges.iter_mut().for_each(set);
+        assert_eq!(with(all.clone()), want, "on every wall");
+        let mut larger = part(&[(30.0, 0.0), (45.0, 0.0), (45.0, 9.0), (30.0, 9.0)]);
+        set(&mut larger.edges[2]);
+        assert_eq!(with(larger), want, "on one wall of another building");
+        let mut other = part(&at);
+        set(&mut other.edges[1]);
+        assert_eq!(with(other), want, "as large, on another wall");
+        // In the same write that mends the stored one.
+        let mut p = job(&[&HOUSE]);
+        p.parts.push(all);
+        assert_eq!(code(Some(&was), &p), want);
+        // A new wall in the building, not next to the one that has it.
+        let mut p = corner(was.clone(), 3, 5.0, 8.0);
+        assert_eq!(code(Some(&was), &p), None);
+        set(&mut p.parts[0].edges[3]);
+        assert_eq!(code(Some(&was), &p), want, "a new wall");
+
+        // The wall split in three, a corner of it dragged, the house turned.
+        let mut p = corner(corner(was.clone(), 1, 3.0, 0.0), 2, 7.0, 0.0);
+        assert_eq!(code(Some(&was), &p), None, "split");
+        p.parts[0].edges[1].start.y = -2.0;
+        let centre = Point2::new(3.0, 2.0);
+        transform_part(&mut p, 0, PlanMap::Rotate { centre, deg: 33.0 }, 0);
+        assert_eq!(code(Some(&was), &p), None, "split and dragged");
+        // Copied, turned, mirrored, and a corner of the copy dragged.
+        for map in [
+            PlanMap::Move { dx: 40.0, dy: 3.0 },
+            PlanMap::Rotate { centre, deg: 33.0 },
+            PlanMap::Mirror { centre, deg: 20.0 },
+        ] {
+            let mut p = was.clone();
+            transform_part(&mut p, 0, map, 2);
+            assert_eq!(code(Some(&was), &p), None, "copied");
+            p.parts[1].edges[2].start.x += 0.5;
+            assert_eq!(code(Some(&was), &p), None, "copied and dragged");
+            set(&mut p.parts[1].edges[2]);
+            assert_eq!(code(Some(&was), &p), want, "one wall more");
+        }
+    }
+}
+
+/// The same for a tier: typed anew it needs a name, a tower copied does not.
+#[test]
+fn a_new_tower_has_no_excuse_in_a_stored_material() {
+    let tower = |x: f64, material: u8, rise: f64| {
+        serde_json::from_value(serde_json::json!({
+            "center": { "x": x, "y": 30.0 }, "width": 2.0, "base_height": 3.0,
+            "tiers": [{ "rise": rise, "top_width": 0.0, "material": material }] }))
+        .unwrap()
+    };
+    let mut was = job(&[&HOUSE]);
+    was.towers = vec![tower(0.0, 99, 2.0)];
+    let with = |t| {
+        let mut p = was.clone();
+        p.towers.push(t);
+        code(Some(&was), &p)
+    };
+    assert_eq!(with(tower(20.0, 99, 2.0)), None, "copied");
+    assert_eq!(with(tower(20.0, 99, 5.0)), Some("material_unknown"));
+    let mut p = was.clone();
+    p.towers[0].width = 3.0;
+    p.towers[0].tiers[0].rise = 4.0;
+    assert_eq!(code(Some(&was), &p), None, "its own");
+}
+
+/// NEW2-WALL-01: the wall named is the one that was moved, whatever the pose.
+#[test]
+fn a_wall_pushed_through_is_named_itself() {
+    let l = [
+        (0., 0.),
+        (10., 0.),
+        (10., 4.),
+        (4., 4.),
+        (4., 10.),
+        (0., 10.),
+    ];
+    let triangle = [(0., 0.), (10., 0.), (5., 8.)];
+    let edge = |before: &Project, after: &Project| {
+        let r = first_unbuildable(&[before], None, after).expect("refused");
+        assert_eq!(r.code, "wall_past_opposite");
+        r.edge
+    };
+    for deg in [0.0, 37.0, 90.0, 211.0] {
+        for (o, shifts) in [
+            (
+                &HOUSE[..],
+                &[(0, -9.0), (1, -11.0), (2, -9.0), (3, -11.0), (0, -30.0)][..],
+            ),
+            (&l, &[(0, -11.0), (5, -11.0)]),
+            (&triangle, &[(0, -9.0), (1, -20.0), (2, -20.0)]),
+        ] {
+            let mut was = job(&[o]);
+            let centre = Point2::new(1.0, 2.0);
+            transform_part(&mut was, 0, PlanMap::Rotate { centre, deg }, 0);
+            for &(wall, d) in shifts {
+                let e = commands::offset_wall(&was, 0, wall, d).unwrap_err();
+                let want = format!("wall_past_opposite: part 0, edge {wall}:");
+                assert!(e.detail.starts_with(&want), "{deg}: {}", e.detail);
+                let over = shifted(was.clone(), wall, d);
+                assert_eq!(edge(&was, &over), Some(wall), "{deg}");
+            }
+        }
+    }
+    // With a corner put in on the way: the wall by its number at the end.
+    let was = job(&[&HOUSE]);
+    let over = shifted(corner(was.clone(), 1, 5.0, 0.0), 3, -9.0);
+    assert_eq!(edge(&was, &over), Some(3));
+    let over = shifted(marked(was.clone(), 0), 3, -9.0);
+    assert_eq!(edge(&was, &over), Some(3));
+}

@@ -80,7 +80,7 @@ app, restart the AI app, and try again.
    in `objects_note`); put back those that belong elsewhere. A dormer
    takes what lies on its own roof (`removed_with_dormers`). What a deleted
    or shortened building leaves is told: `manual_without_building`,
-   `tower_without_building`, `lines_off_roof` in the answer (drawn lines the roof moved
+   `tower_without_building`, `lines_off_roof` in the answer (drawn lines the roof or a dormer moved
    away from: set them again), and `stays_without_building` in the answer when no
    building is left. `add_shape_part` with `replace_part` and no `at` puts a
    standard roof in the replaced part's place.
@@ -126,7 +126,7 @@ app, restart the AI app, and try again.
    both; delete or move one of them first. A dormer looks down the slope
    (`dormer_direction`: at most 45° aside; turning, moving over the ridge and
    copying are judged too), stands on the roof (`dormer_below_roof`), at most 2 m above its
-   building's highest point (`dormer_too_high`), and has
+   building's highest point (`dormer_too_high`; a shed dormer flatter than its roof, as it is when you leave out `front_pitch_deg`), and has
    overhangs up to 3 m; a chimney's `height` is its top above ground, at
    most 20 m above the roof (`chimney_height`; set it above the roof); no side is under
    5 cm. What lies wholly on a dormer's

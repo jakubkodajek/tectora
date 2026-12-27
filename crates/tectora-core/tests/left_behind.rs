@@ -586,3 +586,176 @@ fn kinds_alone(p: &Project) -> Vec<K> {
     let geos = tectora_core::calc::generate_project(p);
     job_warnings(p, &geos).iter().map(|w| w.kind).collect()
 }
+
+/// `p` turned about the origin by `deg`.
+fn turned(p: Point2, deg: f64) -> Point2 {
+    let (sin, cos) = deg.to_radians().sin_cos();
+    Point2::new(p.x * cos - p.y * sin, p.x * sin + p.y * cos)
+}
+
+/// SEQ-03: how far an item lies from the eaves is measured from the eaves, so
+/// the way the house stands on the plan changes nothing.
+#[test]
+fn a_turned_house_leaves_what_the_upright_one_leaves() {
+    // An L of two legs 6 m wide: its notch is no building.
+    let corner = |(x, y)| plain_edge(Point2::new(x, y), 35.0, 3.0, 0.5);
+    let l = [
+        (0.0, 0.0),
+        (20.0, 0.0),
+        (20.0, 6.0),
+        (6.0, 6.0),
+        (6.0, 20.0),
+        (0.0, 20.0),
+    ];
+    let l = RoofPart::new("L", l.into_iter().map(corner).collect());
+    let short = building(0.0, 0.0, 5.0, 8.0, 3.0, 0.5);
+    let cases = [
+        // The porch of a house shortened, and one still at it.
+        (short.clone(), face(12.5, 2.0, 3.5, 2.0, 20.0), true),
+        (short.clone(), face(9.4, 2.0, 3.5, 2.0, 20.0), false),
+        (short, face(9.7, 2.0, 3.5, 2.0, 20.0), true),
+        (l.clone(), face(15.0, 15.0, 2.0, 2.0, 20.0), true),
+        (l, face(8.0, 8.0, 2.0, 2.0, 20.0), false),
+    ];
+    for (i, (part, f, alone)) in cases.into_iter().enumerate() {
+        for deg in (0..360).step_by(15) {
+            let mut p = Project::new("Turned");
+            let (mut part, mut f) = (part.clone(), f.clone());
+            for e in &mut part.edges {
+                e.start = turned(e.start, f64::from(deg));
+            }
+            for q in &mut f.points {
+                *q = turned(*q, f64::from(deg));
+            }
+            // A line along a side of it, which is as long as the side alone.
+            let (a, b) = (f.points[0], f.points[2]);
+            let side = line([a.x, a.y, 2.0], [b.x, b.y, 2.0], "T");
+            p.parts.push(part);
+            p.manual_faces.push(f);
+            p.manual_lines.push(side);
+            let told = kinds(&p).contains(&K::ManualWithoutBuilding);
+            assert_eq!(told, alone, "case {i} at {deg}");
+        }
+    }
+}
+
+/// NEW2-SPECIAL-02: the roof of a dormer goes with it, and the line drawn on
+/// it stays in the air; so when an edit of the dormer moves its roof.
+#[test]
+fn a_line_on_a_dormer_that_goes_is_told() {
+    let mut was = house();
+    dormer(&mut was, 4.0);
+    let geos = tectora_core::calc::generate_project(&was);
+    let ridge = (geos.iter().flat_map(|g| &g.lines))
+        .find(|l| l.dacad_code() == "F" && (l.a[0] - l.b[0]).abs() < 1e-6)
+        .unwrap();
+    was.manual_lines.push(line(ridge.a, ridge.b, "F"));
+    assert_eq!(off_roof(&was, &was), None);
+    let mut gone = was.clone();
+    gone.dormers.clear();
+    assert!(off_roof(&was, &gone).unwrap() > 0.5);
+    let mut raised = was.clone();
+    for e in &mut raised.dormers[0].edges {
+        e.eave_height += 0.2;
+    }
+    near(off_roof(&was, &raised).unwrap(), 0.2);
+    // A face has no height of its own: over the house the job itself tells it.
+    let mut faced = gone.clone();
+    faced.manual_faces.push(face(4.5, 1.5, 0.5, 0.5, 45.0));
+    assert!(kinds(&faced).contains(&K::ManualFaceOverRoof));
+    // One on the house, beside the dormer, lies where it lay.
+    let mut beside = with_a_valley();
+    dormer(&mut beside, 7.0);
+    let mut gone = beside.clone();
+    gone.dormers.clear();
+    assert_eq!(off_roof(&beside, &gone), None);
+}
+
+/// NEW2-SPECIAL-03: whichever corner the new outline starts at and whichever
+/// way round it goes, each wall takes the roof of the wall it was.
+#[test]
+fn an_enlarged_outline_keeps_its_roofs_from_every_first_corner() {
+    // Four walls of four roofs, so that a mix-up shows.
+    let mut old = building(0.0, 0.0, 12.0, 8.0, 3.0, 0.5);
+    for (i, e) in old.edges.iter_mut().enumerate() {
+        e.overhang = 0.1 * (i + 1) as f64;
+    }
+    let of = |new: &RoofPart, a: (f64, f64), b: (f64, f64)| {
+        let o = new.outline();
+        let at = |p: Point2, q: (f64, f64)| p.distance(Point2::new(q.0, q.1)) < 1e-6;
+        let i = (0..o.len()).find(|&i| at(o[i], a) && at(o[(i + 1) % o.len()], b));
+        (new.edges[i.unwrap()].overhang * 10.0).round() as u32
+    };
+    // The outline counter-clockwise, and the old wall (from 1) of each wall;
+    // 9 is a new one.
+    type Case = (&'static [(f64, f64)], &'static [u32]);
+    let cases: [Case; 7] = [
+        // Larger over one corner, over none, smaller, and moved.
+        (
+            &[(0.0, 0.0), (14.0, 0.0), (14.0, 10.0), (0.0, 10.0)],
+            &[1, 2, 3, 4],
+        ),
+        (
+            &[(-1.0, -1.0), (13.0, -1.0), (13.0, 9.0), (-1.0, 9.0)],
+            &[1, 2, 3, 4],
+        ),
+        (
+            &[(-1.0, 0.0), (13.0, 0.0), (13.0, 8.0), (-1.0, 8.0)],
+            &[1, 2, 3, 4],
+        ),
+        (
+            &[(2.0, 2.0), (9.0, 2.0), (9.0, 7.0), (2.0, 7.0)],
+            &[1, 2, 3, 4],
+        ),
+        (
+            &[(30.0, 5.0), (42.0, 5.0), (42.0, 13.0), (30.0, 13.0)],
+            &[1, 2, 3, 4],
+        ),
+        // A wing added at the back, and a wall cut in two unequal pieces.
+        (
+            &[
+                (0.0, 0.0),
+                (12.0, 0.0),
+                (12.0, 12.0),
+                (7.0, 12.0),
+                (7.0, 8.0),
+                (0.0, 8.0),
+            ],
+            &[1, 2, 9, 9, 3, 4],
+        ),
+        (
+            &[
+                (0.0, 0.0),
+                (12.0, 0.0),
+                (12.0, 3.0),
+                (12.0, 8.0),
+                (0.0, 8.0),
+            ],
+            &[1, 9, 2, 3, 4],
+        ),
+    ];
+    for (points, want) in cases {
+        let n = points.len();
+        for first in 0..n {
+            for back in [false, true] {
+                let mut given: Vec<_> = (0..n).map(|i| points[(first + i) % n]).collect();
+                if back {
+                    given.reverse();
+                }
+                let fresh = plain_edge(Point2::new(0.0, 0.0), 12.0, 3.0, 0.9);
+                let mut new = RoofPart::new("House", Vec::new());
+                for (i, &(x, y)) in given.iter().enumerate() {
+                    let mut e = old.edges.get(i).unwrap_or(&fresh).clone();
+                    e.start = Point2::new(x, y);
+                    new.edges.push(e);
+                }
+                new.normalize_ccw();
+                keep_walls(&old, &mut new, &fresh);
+                let got: Vec<u32> = (0..n)
+                    .map(|i| of(&new, points[i], points[(i + 1) % n]))
+                    .collect();
+                assert_eq!(got, want, "{given:?}");
+            }
+        }
+    }
+}

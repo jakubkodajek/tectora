@@ -47,6 +47,15 @@ describe("what cannot be a roof is refused with its reason (INP-007)", () => {
     expect(parseWallRefusal("toString: part 0: x")).toBeNull();
   });
 
+  it("names the wall that was moved past the opposite one", () => {
+    const r = parseWallRefusal("wall_past_opposite: part 1, edge 3: the wall would go past the opposite one");
+    for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
+      i18n.locale = locale;
+      expect(wallRuleText(r!, p), locale).toMatch(/ 4: /);
+    }
+    i18n.locale = "cs";
+  });
+
   it("names the building in every language, with no raw code", () => {
     const codes = ["outline_too_thin", "wall_past_opposite", "eave_range", "overhang_range", "height_range", "material_unknown", "priority_range", "walls_cross", "too_few_edges", "pitch_range"];
     for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {

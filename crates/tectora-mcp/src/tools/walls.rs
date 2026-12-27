@@ -46,7 +46,7 @@ pub(crate) fn set_outline_tool() -> Value {
     let part_schema = part_schema();
     json!({
         "name": "set_outline",
-        "description": "Replace the footprint points of a part. A wall between the same two corners as before keeps its definitions, from whichever corner and whichever way round `points` starts; so does one with only one corner moved. If no wall stays, they are kept by index. New edges copy the previous last edge or `defaults`. Towers of the part left standing on no building are deleted with the old outline (`removed_with_outline`).",
+        "description": "Replace the footprint points of a part. Each wall keeps its definitions, from whichever corner and whichever way round `points` starts: the one between the same two corners, along the same line, from one of its corners, or the nearest that runs the same way (moved). If no wall runs as an old one did (the house turned), they are kept by index. New edges copy the previous last edge or `defaults`. Towers of the part left standing on no building are deleted with the old outline (`removed_with_outline`).",
         "inputSchema": schema(json!({
             "id": { "type": "string" },
             "part": { "type": "integer" },

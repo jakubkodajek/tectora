@@ -326,6 +326,16 @@ or as `[x, y]` over MCP, lies
    length and however the house is turned: the end moves onto the edge,
 4. and at height 0 only farther from every roof.
 
+The two ends together come before the four steps: a line whose two ends both
+lie along one calculated line, a roof's or a tower's, lies on that line,
+whatever roof is above or under it: the abutment of a low wing under the
+overhang of the house, the eave of a tower over the roof. So a level line
+counts its plan length and a sloped one its true length. Along means each end
+within 5 cm of it in plan, or within 25 cm for an end clicked on the plan's
+grid, and at most 25 cm past its end; of several lines the nearest in plan
+counts, and of two in one place the higher, as the plan is seen from above. One
+end alone on such a line, or a line across it, follows the four steps.
+
 So a line along 3.5 m of a ridge counts 3.5 m, and one from the eave to the
 ridge the length of the rafter: on a gable roof of 40 degrees over 8 m,
 `4/cos 40` = 5.222 m. A job too complex to calculate has no roof to lie on:
@@ -334,12 +344,15 @@ height 0.
 The plan's grid does not take an end off the roof: a click lies on the roof
 corner, else on the line of the roof (ridge, hip, valley, eave, verge) within
 25 cm of the pointer, before the grid. Farther from every line the grid holds,
-but it pulls no click off the roof and none onto it. With Alt there is no grid
-and the four steps above apply.
+but it pulls no click off the roof and none onto it. With Alt there is no grid:
+the end lies as one given by `[x, y]`, by the four steps and, with the other
+end, along a line within 5 cm.
 
-A corner of a hand-drawn face lies by the same rule on the roof corner or roof
-line within 25 cm of it, so a face drawn along an eave and a ridge reaches
-both; a face keeps only the plan of its corners. Over MCP too, where the answer
+A corner of a hand-drawn face lies where a click lies: on the roof corner or
+roof line within 25 cm of it, so a face drawn along an eave and a ridge reaches
+both. Each corner is laid by itself, as the plan is seen from above, and the
+face keeps only the plan of its corners, so the two ends of a line above do not
+bear on it. A corner clicked with Alt follows the four steps. Over MCP too, where the answer
 lists the faces it changed (`faces_on_roof`), with two exceptions: a corner the
 job already holds stays, and a face that would no longer be one (a strip
 narrower than the radius) is kept as given.

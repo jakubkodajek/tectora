@@ -1183,7 +1183,8 @@
     if (!project?.manual_lines?.length) return;
     const before = JSON.parse(prev) as Project;
     const now = plain(project);
-    if (before.flat_roof === now.flat_roof && JSON.stringify(before.parts) === JSON.stringify(now.parts)) return;
+    const same = (k: "parts" | "dormers") => JSON.stringify(before[k] ?? []) === JSON.stringify(now[k] ?? []);
+    if (before.flat_roof === now.flat_roof && same("parts") && same("dormers")) return;
     try {
       for (const l of await api.linesOffRoof(before, now)) notify({ kind: "warning", code: "line_off_roof", title: t("res.warn.title"), message: t("editor.lineOffRoof", { n: l.line + 1, v: num(l.value) }) });
     } catch {
@@ -3719,7 +3720,7 @@
             const next = { ...was, windows: job.windows!.map((x, i) => (i === index ? w : $state.snapshot(x))) } as Project;
             // A job too complex to calculate skips the rule, as the save and
             // MCP set_openings do (ARCH-002 of review 2026-11-30).
-            const big = await api.checkWindows(next).catch((e) => {
+            const big = await api.checkWindows(was, next).catch((e) => {
               if (toAppError(e).code === "too_complex") return null;
               throw e;
             });

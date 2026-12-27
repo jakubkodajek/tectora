@@ -72,6 +72,15 @@ describe("the notices of the objects", () => {
       }
     }
   });
+  it("name a chimney far too high, in every language", () => {
+    for (const l of ["cs", "sk", "en", "de"] as const) {
+      i18n.locale = l;
+      const text = objectNoticeText({ kind: "chimney_too_high", object: { kind: "chimney", index: 0 }, value: 25 })!;
+      expect(text.startsWith(t("prob.item.chimney", { n: 1 }))).toBe(true);
+      expect(text).toContain("25");
+      expect(text).not.toMatch(/[{}]/);
+    }
+  });
   it("of a kind this version does not know are left out", () => {
     expect(objectNoticeText({ kind: "toString", object: { kind: "dormer", index: 0 }, value: 1 })).toBeNull();
   });
