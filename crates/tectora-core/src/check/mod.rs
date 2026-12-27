@@ -36,7 +36,7 @@ use joins::*;
 use left::left_behind;
 pub(crate) use left::left_behind_by_part;
 use manual::*;
-pub use manual::{FAR, FAR_FACE, UNUSUAL_FACE_AREA};
+pub use manual::{FAR, FAR_FACE, ON_GROUND, UNUSUAL_FACE_AREA};
 pub use objects::*;
 pub use outline::*;
 pub use overlaps::overlapping_objects;
@@ -339,8 +339,10 @@ pub enum WarningKind {
     /// index. `value`: its pitch, degrees.
     UnusualFacePitch,
     /// A hand-drawn eave or ridge rises by more than a tenth of its length in
-    /// plan (`INP-007`). A notice. `line`: its index in
-    /// `project.manual_lines`. `value`: the rise, m.
+    /// plan (`INP-007`), or, with `code` [`ON_GROUND`], a counted line of any
+    /// code runs from the roof down to an end at height 0 (`GEO-012`). A
+    /// notice. `line`: its index in `project.manual_lines`. `value`: the
+    /// rise, m.
     LineNotLevel,
     /// A hand-drawn line has an end below the ground (`INP-007`). A notice.
     /// `line`: its index. `value`: the height of that end, m.

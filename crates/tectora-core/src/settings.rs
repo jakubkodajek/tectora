@@ -161,7 +161,7 @@ pub enum SettingsError {
     #[error("not_writable")]
     NotWritable,
     /// A whole drive as the drawings inbox, or one of Tectora's own folders
-    /// inside the library as either folder ([`Settings::check_place`]).
+    /// inside the library as either folder ([`Settings::check_places`]).
     #[error("folder_not_allowed")]
     FolderNotAllowed,
     #[error("invalid_value:{0}")]
@@ -506,10 +506,22 @@ impl Settings {
             .unwrap_or_else(builtin_projects_dir)
     }
 
+    /// The drawings inbox in use: the setting, unless it is one no change
+    /// may set ([`Settings::refused_inbox`]), then `drawings` in the library.
     pub fn drawings_dir(&self) -> PathBuf {
-        self.drawings_dir
-            .clone()
-            .unwrap_or_else(|| self.projects_dir().join(DEFAULT_DRAWINGS_SUBDIR))
+        match &self.drawings_dir {
+            Some(dir) if self.refused_inbox().is_none() => dir.clone(),
+            _ => self.projects_dir().join(DEFAULT_DRAWINGS_SUBDIR),
+        }
+    }
+
+    /// The inbox the settings name but Tectora does not use: a whole drive,
+    /// or a folder inside the library's own ones (`DATA-007`). A file
+    /// written by hand or before the rule may hold one; the value stays
+    /// there, and the app and `get_settings` say so.
+    pub fn refused_inbox(&self) -> Option<&Path> {
+        let dir = self.drawings_dir.as_deref()?;
+        (whole_drive(dir) || in_own_folders(dir, &self.projects_dir())).then_some(dir)
     }
 }
 
@@ -651,6 +663,22 @@ fn resolved(path: &Path) -> PathBuf {
     out
 }
 
+/// Whether `dir` is a whole drive; a network share of its own is none.
+fn whole_drive(dir: &Path) -> bool {
+    let at = resolved(dir);
+    at.parent().is_none() && !is_network_path(&at)
+}
+
+/// Whether `dir` lies in one of the folders Tectora keeps for itself in the
+/// library `lib`.
+fn in_own_folders(dir: &Path, lib: &Path) -> bool {
+    use crate::store::{ACTIVITY_DIR, FILES_DIR, TRASH_DIR};
+    let at = resolved(dir);
+    [ACTIVITY_DIR, FILES_DIR, TRASH_DIR]
+        .iter()
+        .any(|sub| at.starts_with(resolved(&lib.join(sub))))
+}
+
 /// True for a Windows network or device path (`\\host\share`,
 /// `\\?\UNC\…`, `\\.\…`, `\\?\…` other than a drive): opening it
 /// reaches another computer or a device, so it is only compared as text.
@@ -715,46 +743,42 @@ impl Settings {
         let next: Settings =
             serde_json::from_value(doc).map_err(|_| SettingsError::InvalidValue("type"))?;
         next.validate()?;
-        for key in FOLDER_KEYS {
-            if patch.contains_key(key) {
-                let dir = match key {
+        let moved: Vec<&str> = (FOLDER_KEYS.into_iter())
+            .filter(|k| patch.contains_key(*k))
+            .collect();
+        if !moved.is_empty() {
+            // Asked before the user is, and before a folder is made.
+            self.check_places(&next)?;
+        }
+        if prepare {
+            for key in moved {
+                prepare_dir(&match key {
                     "projects_dir" => next.projects_dir(),
                     _ => next.drawings_dir(),
-                };
-                // Asked before the user is, and before a folder is made.
-                self.check_place(&next, key, &dir)?;
-                if prepare {
-                    prepare_dir(&dir)?;
-                }
+                })?;
             }
         }
         Ok(next)
     }
 
-    /// Refuses `dir` as the folder `key` of `next`: a whole drive as the
-    /// drawings inbox, from which AI clients may read every file
-    /// ([`Settings::ai_may_read`]), and a folder inside the library's own
-    /// ones, whose files Tectora moves and deletes (the trash after 30 days).
-    fn check_place(&self, next: &Settings, key: &str, dir: &Path) -> Result<(), SettingsError> {
-        let at = resolved(dir);
-        let own = [self.projects_dir(), next.projects_dir()]
-            .iter()
-            .flat_map(|lib| {
-                use crate::store::{ACTIVITY_DIR, FILES_DIR, TRASH_DIR};
-                [ACTIVITY_DIR, FILES_DIR, TRASH_DIR].map(|sub| resolved(&lib.join(sub)))
-            })
-            .any(|sub| at.starts_with(sub));
-        // A network share of its own is no whole drive.
-        let drive = at.parent().is_none() && !is_network_path(&at);
-        if own || (key == "drawings_dir" && drive) {
+    /// Refuses the two folders `next` would have, judged together whichever
+    /// of them the change names: a whole drive as the drawings inbox, from
+    /// which AI clients may read every file ([`Settings::ai_may_read`]), and
+    /// either folder inside the own ones of the library (this one or the
+    /// next), whose files Tectora moves and deletes (the trash after 30 days).
+    fn check_places(&self, next: &Settings) -> Result<(), SettingsError> {
+        let (lib, now) = (next.projects_dir(), self.projects_dir());
+        // The default inbox too: a link may stand in its place.
+        let inbox = (next.drawings_dir.clone()).unwrap_or_else(|| next.drawings_dir());
+        let bad = whole_drive(&inbox)
+            || [&lib, &now].iter().any(|l| in_own_folders(&inbox, l))
+            || in_own_folders(&lib, &now);
+        if bad {
             return Err(SettingsError::FolderNotAllowed);
         }
         Ok(())
     }
 
-    /// Settings plus the folders actually in use, for the UI and AI agents.
-    /// `effective.settings_error` says why the settings file could not be
-    /// read, when it could not (the defaults are in use then).
     /// Applies `patch` from an AI client: every key but the folders at once,
     /// the folders (`projects_dir`, `drawings_dir`) only as a
     /// [`FolderRequest`] the user answers in the app. Returns the settings
@@ -777,7 +801,8 @@ impl Settings {
         // waits for the user's yes.
         let moved = self.patched_with(&Value::Object(folders.clone()), false)?;
         let asks = moved.projects_dir() != self.projects_dir()
-            || moved.drawings_dir() != self.drawings_dir();
+            || moved.drawings_dir() != self.drawings_dir()
+            || moved.refused_inbox() != self.refused_inbox();
         if asks {
             next.folder_request = Some(FolderRequest {
                 changes: folders,
@@ -1025,6 +1050,11 @@ impl Settings {
         next
     }
 
+    /// Settings plus the folders actually in use, for the UI and AI agents.
+    /// `effective.settings_error` says why the settings file could not be
+    /// read, when it could not (the defaults are in use then), and
+    /// `effective.drawings_dir_refused` names an inbox that is not used
+    /// ([`Settings::refused_inbox`]).
     pub fn describe(&self) -> Value {
         let error = Self::load_checked().1;
         let mut v = serde_json::json!({
@@ -1032,6 +1062,7 @@ impl Settings {
             "effective": {
                 "projects_dir": self.projects_dir(),
                 "drawings_dir": self.drawings_dir(),
+                "drawings_dir_refused": self.refused_inbox(),
                 "projects_dir_from_env": env_projects_dir().is_some(),
                 "default_projects_dir": builtin_projects_dir(),
                 "settings_file": settings_path(),
@@ -1423,6 +1454,71 @@ mod tests {
         assert!(!used.join(".files").exists(), "nothing is made");
         let inbox = serde_json::json!({ "drawings_dir": lib.join("inbox") });
         assert!(s.patched(&inbox).is_ok());
+    }
+
+    /// JOB-11: the order went round the check: an inbox chosen first in the
+    /// trash of a folder that becomes the library after.
+    #[test]
+    fn the_two_folders_are_judged_together_whichever_comes_first() {
+        let base = tmp("pair");
+        let (lib, next) = (base.join("jobs"), base.join("other"));
+        for d in [&lib, &next] {
+            fs::create_dir_all(d.join(".trash")).unwrap();
+        }
+        // `TECTORA_PROJECTS_DIR` stands above the setting: nothing to move.
+        if env_projects_dir().is_some() {
+            return;
+        }
+        let s = Settings {
+            projects_dir: Some(lib),
+            drawings_dir: Some(next.join(".trash")),
+            ..Settings::default()
+        };
+        assert_eq!(s.refused_inbox(), None);
+        let move_lib = serde_json::json!({ "projects_dir": next });
+        let refused = Err(SettingsError::FolderNotAllowed);
+        assert_eq!(s.patched(&move_lib), refused);
+        let asked = s.patched_by_ai(&move_lib, "Claude", "x").map(|(s, _)| s);
+        assert_eq!(asked, refused);
+        let both = serde_json::json!({ "projects_dir": next, "drawings_dir": null });
+        assert!(s.patched(&both).is_ok());
+    }
+
+    /// A file that holds such a pair already: the inbox is not used, the
+    /// value stays in the file and is told, and nothing else is blocked.
+    #[test]
+    fn a_stored_inbox_no_change_could_set_is_told_and_not_used() {
+        let base = tmp("stored-pair");
+        let lib = base.join("jobs");
+        fs::create_dir_all(lib.join(".trash")).unwrap();
+        let path = base.join(SETTINGS_FILE);
+        let root = lib.ancestors().last().unwrap().to_path_buf();
+        for inbox in [root, builtin_or_env(&lib).join(".trash")] {
+            let doc = serde_json::json!({ "projects_dir": lib, "drawings_dir": inbox });
+            fs::write(&path, doc.to_string()).unwrap();
+            let (s, why) = Settings::load_checked_from(&path);
+            assert_eq!(why, None);
+            assert_eq!(s.refused_inbox(), Some(inbox.as_path()));
+            assert_eq!(s.drawings_dir(), s.projects_dir().join("drawings"));
+            assert_eq!(
+                s.describe()["effective"]["drawings_dir_refused"],
+                serde_json::json!(inbox)
+            );
+            assert!(!s.ai_may_read(&base.join("x.pdf"), &lib), "{inbox:?}");
+            let dark = serde_json::json!({ "theme": "dark" });
+            let (_, next) = Settings::update_at(&path, |s| s.patched(&dark)).unwrap();
+            assert_eq!(next.drawings_dir.as_deref(), Some(inbox.as_path()));
+            let inside = s.projects_dir().join("inbox");
+            assert!(
+                s.patched(&serde_json::json!({ "drawings_dir": inside }))
+                    .is_ok()
+            );
+        }
+    }
+
+    /// The library in use where the setting is `lib`.
+    fn builtin_or_env(lib: &Path) -> PathBuf {
+        env_projects_dir().unwrap_or_else(|| lib.to_path_buf())
     }
 
     /// JOB-11: a language no build knows made every other change fail. A

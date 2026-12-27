@@ -807,3 +807,174 @@ fn a_stored_eave_out_of_range_can_be_put_right() {
     p.parts[0].freeze_height();
     assert_eq!(p.parts[0].height, Some(3.0));
 }
+
+/// An outline that crosses itself at one of its corners is no building; one
+/// that touches itself there and turns back is (`MODEL-002`). In every pose,
+/// drawn either way round and from every corner.
+#[test]
+fn an_outline_that_crosses_itself_at_a_corner_is_refused_and_one_that_touches_is_not() {
+    let crossing: [&[(f64, f64)]; 5] = [
+        // Bow ties with the crossing as a corner of both walls and of one.
+        &[(0., 0.), (10., 0.), (5., 4.), (0., 8.), (10., 8.), (5., 4.)],
+        &[(0., 0.), (10., 0.), (5., 4.), (0., 8.), (10., 8.)],
+        // A lobe much smaller than the building.
+        &[
+            (0., 0.),
+            (10., 0.),
+            (10., 8.),
+            (5., 8.),
+            (4.5, 9.),
+            (5.5, 9.),
+            (5., 8.),
+            (0., 8.),
+        ],
+        // A U whose outer wall is shifted onto a corner in its notch.
+        &[
+            (0., 0.),
+            (6., 0.),
+            (6., 9.),
+            (8., 9.),
+            (8., 4.),
+            (6., 4.),
+            (4., 4.),
+            (4., 9.),
+            (0., 9.),
+        ],
+        // The corners a hair apart.
+        &[
+            (0., 0.),
+            (10., 0.),
+            (5., 4.),
+            (0., 8.),
+            (10., 8.),
+            (5.0008, 4.0004),
+        ],
+    ];
+    let touching: [&[(f64, f64)]; 5] = [
+        // Two rooms that meet at a corner, exactly and 0.9 mm over.
+        &[
+            (0., 0.),
+            (5., 0.),
+            (5., 5.),
+            (10., 5.),
+            (10., 10.),
+            (5., 10.),
+            (5., 5.),
+            (0., 5.),
+        ],
+        &[
+            (0., 0.),
+            (5., 0.),
+            (5., 5.),
+            (10., 5.),
+            (10., 10.),
+            (5., 10.),
+            (5.0009, 4.9991),
+            (0., 5.),
+        ],
+        // Two triangles, point to point, one outline round both.
+        &[(0., 0.), (5., 4.), (10., 0.), (10., 8.), (5., 4.), (0., 8.)],
+        // A courtyard whose corner lies on the corner of the building.
+        &[
+            (0., 0.),
+            (10., 0.),
+            (10., 10.),
+            (0., 10.),
+            (0., 0.),
+            (2., 6.),
+            (6., 6.),
+            (6., 2.),
+        ],
+        // A corner on the middle of a wall.
+        &[
+            (0., 0.),
+            (12., 0.),
+            (12., 8.),
+            (8., 8.),
+            (6., 0.),
+            (4., 8.),
+            (0., 8.),
+        ],
+    ];
+    let poses = |o: &[(f64, f64)], check: &dyn Fn(&Project, &str)| {
+        for deg in [0.0f64, 37.0, 90.0, 180.0, 211.0] {
+            for flip in [1.0, -1.0] {
+                for back in [false, true] {
+                    for first in 0..o.len() {
+                        let (s, c) = deg.to_radians().sin_cos();
+                        let turn = |&(x, y): &(f64, f64)| {
+                            let x = x * flip;
+                            (x * c - y * s + 20.0, x * s + y * c - 7.0)
+                        };
+                        let mut o: Vec<(f64, f64)> = o.iter().map(turn).collect();
+                        if back {
+                            o.reverse();
+                        }
+                        o.rotate_left(first);
+                        check(&job(&[&o]), &format!("{deg} {flip} {back} {first}"));
+                    }
+                }
+            }
+        }
+    };
+    let was = job(&[&HOUSE]);
+    for (k, o) in crossing.iter().enumerate() {
+        poses(o, &|p, pose| {
+            assert_eq!(code(None, p), Some("walls_cross"), "{k}: {pose}");
+            assert_eq!(code(Some(&was), p), Some("walls_cross"), "{k}: {pose}");
+        });
+    }
+    for (k, o) in touching.iter().enumerate() {
+        poses(o, &|p, pose| {
+            assert!(p.validate().is_ok(), "{k}: {pose}: {:?}", p.validate());
+            let found = first_unbuildable(&[], None, p).map(|r| r.code);
+            assert_eq!(found, None, "{k}: {pose}");
+        });
+    }
+    // The two rooms are calculated: 71 m2 of plan (MODEL-002).
+    let rooms = area(&job(&[touching[0]]));
+    assert!((rooms - 71.0 / 35f64.to_radians().cos()).abs() < 1e-6);
+    // The shift that gets there, by the editor's own command and the save.
+    let u = [
+        (0., 0.),
+        (12., 0.),
+        (12., 9.),
+        (8., 9.),
+        (8., 4.),
+        (6., 4.),
+        (4., 4.),
+        (4., 9.),
+        (0., 9.),
+    ];
+    let u = job(&[&u]);
+    assert_eq!(code(None, &u), None);
+    let e = commands::offset_wall(&u, 0, 1, -6.0).unwrap_err();
+    assert!(e.detail.starts_with("walls_cross"), "{}", e.detail);
+    assert_eq!(
+        code(Some(&u), &shifted(u.clone(), 1, -6.0)),
+        Some("walls_cross")
+    );
+}
+
+/// The outline being drawn is marked where it passes through one of its own
+/// corners, not where it turns back there.
+#[test]
+fn a_footprint_drawn_through_its_own_corner_is_marked() {
+    let faults = |pts: &[(f64, f64)]| {
+        let pts: Vec<Point2> = pts.iter().map(|&(x, y)| Point2::new(x, y)).collect();
+        tectora_core::model::draft_faults(&pts)
+    };
+    let bow = [(0., 0.), (10., 0.), (5., 4.), (0., 8.), (10., 8.), (5., 4.)];
+    assert_eq!(faults(&bow), [(5, "walls_cross")]);
+    let rooms = [
+        (0., 0.),
+        (5., 0.),
+        (5., 5.),
+        (10., 5.),
+        (10., 10.),
+        (5., 10.),
+        (5., 5.),
+        (0., 5.),
+    ];
+    assert_eq!(faults(&rooms), []);
+}

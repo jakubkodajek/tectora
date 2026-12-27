@@ -316,13 +316,30 @@ DACAD's list; every known job had it by the port.
 ### GEO-012 A hand-drawn line lies on the roof it is drawn on
 
 An end of a hand-drawn line given by a plan point, by a click in the editor
-or as `[x, y]` over MCP, lies on the roof point within 25 cm of it (an end of
-a calculated line, a corner of a face), else on the calculated roof under it,
-where roofs lie over each other on the highest, and at height 0 only beside
-every roof. So a line along 3.5 m of a ridge counts 3.5 m, and one from the
-eave to the ridge the length of the rafter: on a gable roof of 40 degrees over
-8 m, `4/cos 40` = 5.222 m. A job too complex to calculate has no roof to lie
-on: height 0.
+or as `[x, y]` over MCP, lies
+
+1. on the roof corner within 25 cm of it (an end of a calculated line, a
+   corner of a face),
+2. else on the calculated roof under it, where roofs lie over each other on the
+   highest,
+3. else on the roof edge (eave, verge) within 25 cm of it, along its whole
+   length and however the house is turned: the end moves onto the edge,
+4. and at height 0 only farther from every roof.
+
+So a line along 3.5 m of a ridge counts 3.5 m, and one from the eave to the
+ridge the length of the rafter: on a gable roof of 40 degrees over 8 m,
+`4/cos 40` = 5.222 m. A job too complex to calculate has no roof to lie on:
+height 0.
+
+The plan's grid does not take an end off the roof: a click lies on the roof
+corner, else on the line of the roof (ridge, hip, valley, eave, verge) within
+25 cm of the pointer, before the grid. Farther from every line the grid holds,
+but it pulls no click off the roof and none onto it. With Alt there is no grid
+and the four steps above apply.
+
+A counted line with one end on the roof and the other at height 0, drawn so or
+stored before this rule, is told: `line_not_level` with `code` `on_ground`
+(`INP-007`). One with a typed length counts that and is not told.
 
 A departure from DACAD, which puts an end beside the roof points at height 0
 (measured 2026-10-29): 3.5 m of that ridge from its end counted 7.63 m, silently
@@ -334,6 +351,7 @@ the rule stay as they are.
 - Source: Fable decision 2026-12-26 on the nonsense hunt (UI-02); derived by hand
 - Oracle: `crates/tectora-core/tests/manual_line_ends.rs`
 - Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::a_line_end_given_in_plan_lies_on_the_roof`
+- Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::a_line_end_a_hair_outside_the_eave_lies_on_it`
 - Oracle: `app/e2e/editor-honest.e2e.ts`
 
 ## DEP: Tectora's departures from DACAD

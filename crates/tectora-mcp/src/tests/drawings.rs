@@ -345,6 +345,66 @@ fn nonsense_measures_and_outlines_are_refused() {
     let _ = std::fs::remove_dir_all(&s.store.dir);
 }
 
+/// Outlines no building can have, with and without a scale: corners on one
+/// line, a wall that runs back over another, a strip of nearly no width; and
+/// one the offset makes so. Two rooms that meet at a corner are one outline.
+#[test]
+fn an_outline_no_building_can_have_is_refused() {
+    let mut s = super::session::server();
+    let pdf = s.store.dir.join("plan.pdf");
+    std::fs::write(&pdf, rect_pdf()).unwrap();
+    let path = pdf.display().to_string();
+    let trace = |p: Value, scale: Option<i32>, offset: Option<f64>| {
+        let mut a = json!({ "path": path, "points": p, "snap_mm": 0 });
+        if let Some(k) = scale {
+            a["scale"] = json!(k);
+        }
+        if let Some(o) = offset {
+            a["offset_m"] = json!(o);
+        }
+        a
+    };
+    for scale in [Some(100), None] {
+        for (points, code) in [
+            (json!([[20, 30], [60, 30], [120, 30]]), "outline_too_thin"),
+            (
+                json!([[20, 30], [120, 30], [120, 30.05], [20, 30.05]]),
+                "outline_too_thin",
+            ),
+            (
+                json!([[20, 30], [120, 30], [70, 30], [120, 80]]),
+                "walls_overlap",
+            ),
+        ] {
+            let e = s
+                .call_tool("trace_outline", &trace(points.clone(), scale, None))
+                .unwrap_err();
+            assert!(e.starts_with(code), "{points} {scale:?}: {e}");
+        }
+        let rooms = json!([
+            [20, 30],
+            [60, 30],
+            [60, 70],
+            [100, 70],
+            [100, 110],
+            [60, 110],
+            [60, 70],
+            [20, 70]
+        ]);
+        s.call_tool("trace_outline", &trace(rooms, scale, None))
+            .unwrap();
+    }
+    // 1 m of house between the walls, each moved in by 0.49 m.
+    let narrow = json!([[20, 30], [120, 30], [120, 40], [20, 40]]);
+    s.call_tool("trace_outline", &trace(narrow.clone(), Some(100), None))
+        .unwrap();
+    let e = s
+        .call_tool("trace_outline", &trace(narrow, Some(100), Some(-0.49)))
+        .unwrap_err();
+    assert!(e.starts_with("outline_too_thin"), "{e}");
+    let _ = std::fs::remove_dir_all(&s.store.dir);
+}
+
 #[test]
 fn base64_matches_rfc4648_vectors() {
     assert_eq!(base64(b""), "");

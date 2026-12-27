@@ -1059,3 +1059,83 @@ fn ui_sources_rs(dir: &Path, out: &mut Vec<PathBuf>) {
         }
     }
 }
+
+/// The calls into the core a command's code makes: `commands::x(`,
+/// `jobcommands::x(`, `Settings::x(`, `store.x(` and so on.
+fn core_calls(text: &str) -> BTreeSet<String> {
+    let code: String = code_only(text)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    let code = code.replace("state.store()", "store");
+    let mut out = BTreeSet::new();
+    for from in [
+        "commands::",
+        "Settings::",
+        "bundle::",
+        "examples::",
+        "edit::",
+        "export::",
+        "store.",
+    ] {
+        for (i, _) in code.match_indices(from) {
+            let rest = &code[i + from.len()..];
+            let name: String = rest
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_' || *c == ':')
+                .collect();
+            if rest[name.len()..].starts_with('(') {
+                out.insert(name.rsplit("::").next().unwrap_or_default().to_string());
+            }
+        }
+    }
+    out
+}
+
+/// PAR-003: the bridge saved a new job without the write check
+/// the app makes, in an arm of its own. A command calls the same functions
+/// of the core in both, so the end-to-end tests run what the app runs; a
+/// body of more than one call belongs into `jobcommands`.
+#[test]
+fn the_bridge_answers_with_the_core_functions_the_app_calls() {
+    // What the preview only stands in for: the operating system, the AI
+    // apps' own files, the network.
+    const STANDS_IN: &[&str] = &[
+        "update_check",
+        "mcp_command",
+        "ai_assistants",
+        "connect_ai_assistant",
+        "create_bug_report",
+        "send_bug_reports",
+        "save_queued_bug_report",
+        "discard_bug_report",
+        "bug_report_outbox",
+    ];
+    let lib = read("app/src-tauri/src/lib.rs");
+    let bridge = read("crates/tectora-core/examples/ui_bridge.rs");
+    let arms = bridge_arms(&bridge);
+    let mut wrong = Vec::new();
+    let mut same = 0;
+    for c in tauri_commands(&lib) {
+        let stub = PREVIEW_STUBS.contains(&c.as_str()) && c != "startup_warnings";
+        if stub || STANDS_IN.contains(&c.as_str()) {
+            continue;
+        }
+        // A second arm answers some arguments its own way.
+        let named = format!("\"{c}\"");
+        let answered = (bridge.lines())
+            .filter(|l| l.contains("=>") && l.split("=>").next().unwrap_or("").contains(&named))
+            .count();
+        if answered != 1 {
+            wrong.push(format!("{c}: answered in {answered} arms"));
+        }
+        let (app, preview) = (core_calls(&fn_text(&lib, &c)), core_calls(&arms[&c]));
+        if app == preview {
+            same += 1;
+        } else {
+            wrong.push(format!("{c}: app {app:?}, bridge {preview:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(same > 50, "the scan found only {same} commands");
+}
