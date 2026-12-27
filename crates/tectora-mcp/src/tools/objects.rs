@@ -115,7 +115,7 @@ pub(crate) fn dormer_props() -> Value {
         "depth": { "type": "number", "description": "Horizontal distance from the front to where the dormer's ridge (shed: its roof) runs into the roof, m; sets eave_height." },
         "ridge_length": { "type": "number", "description": "Ridge length from its front end to the roof, m (not for shed); sets eave_height." },
         "pitch_deg": { "type": "number", "description": "Pitch of the cheek planes (gable, pointed, hip, half_hip, trapezoid), default 45." },
-        "front_pitch_deg": { "type": "number", "description": "Pitch of the front plane (shed, trapezoid), default 15." },
+        "front_pitch_deg": { "type": "number", "description": "Pitch of the front plane (shed, trapezoid). Default 15; where a shed dormer would then not be flatter than the roof, or a dormer too high (`dormer_too_high`), half the roof's pitch or less." },
         "overhang": { "type": "number", "description": "Overhang of the front and the cheeks together, m, 0 to 3 (default 0); front_overhang and side_overhang set them apart." },
         "front_overhang": { "type": "number", "description": "Overhang of the front only, m (the dialog's front overhang)." },
         "side_overhang": { "type": "number", "description": "Overhang of the cheeks only, m; the dormer roof is width + 2 × side_overhang wide." },
@@ -1333,18 +1333,12 @@ impl Server {
         };
         let was_kind = params.kind;
         apply_dormer_fields(&mut params, args)?;
-        // Made a shed or trapezoid dormer, its front plane starts at the usual
-        // pitch, as in the editor, not at the 45 degrees it had no use for: as
-        // steep as the roof it would never meet it.
-        let front = |k| matches!(k, DormerKind::Shed | DormerKind::Trapezoid);
-        if front(params.kind)
-            && !front(was_kind)
-            && args.get("front_pitch_deg").is_none_or(Value::is_null)
-        {
-            params.front_pitch_deg =
-                dormers::default_params(params.kind, params.start, params.angle, 0.0)
-                    .front_pitch_deg;
-        }
+        // A shed or trapezoid dormer added, or made one, without a front pitch
+        // gets one its roof can carry, as in the editor, not the 45 degrees it
+        // had no use for.
+        let front_of_its_own = dormers::has_front_pitch(params.kind)
+            && (add || !dormers::has_front_pitch(was_kind))
+            && args.get("front_pitch_deg").is_none_or(Value::is_null);
         let targets: Vec<SectionTarget> = [
             (
                 "wall_height",
@@ -1407,6 +1401,22 @@ impl Server {
         }
         if made_half_hip && args.get("half_hip_height").is_none_or(Value::is_null) {
             dormers::fit_half_hip(&mut params);
+        }
+        if front_of_its_own {
+            let (walls, geos, like) = (p.clone(), host_roof.clone(), params.clone());
+            params.front_pitch_deg = self
+                .bounded(&p, move || {
+                    tectora_core::work::calculate(|| {
+                        let host = dormers::host_slope_in(&geos, &like);
+                        dormers::default_front_pitch((&walls, &geos), &like, |d| match host {
+                            Some(h) => dormers::solve(d, h, target, back_width).ok(),
+                            None => Some(d.clone()),
+                        })
+                    })
+                    .ok()
+                })
+                .flatten()
+                .ok_or(crate::server::ROOF_TOO_LONG)?;
         }
         if target.is_some() || back_width.is_some() {
             let host = dormers::host_slope_in(&host_roof, &params)

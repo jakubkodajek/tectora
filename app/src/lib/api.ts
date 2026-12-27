@@ -4,7 +4,7 @@ import { logAction } from "./reportlog";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { AppError, OffRoofInfo } from "./errors";
 import type { BadValueInfo } from "./badvalues";
-import type { HostSlope } from "./dormers";
+import type { DormerParams, HostSlope } from "./dormers";
 import type { OpeningBox } from "./openings";
 import type {
   AiAssistant,
@@ -326,6 +326,9 @@ export const api = {
   /** What goes with dormer `dormer` when it is deleted (core `edit::transform::removed_with_dormers`): the chimneys, windows and openings wholly on its own roof, by their indices, the job unchanged. */
   removedWithDormer: (project: Project, dormer: number) =>
     invoke<{ removed: PartRemoval }>("item_geometry", { request: { op: "removed_with_dormer", project, dormer } }).then((r) => r.removed),
+  /** The front pitch a shed or trapezoid dormer `params` gets when none is typed (core `edit::dormers::default_front_pitch`, as MCP add_dormer gives it): one its roof carries, its eave kept or solved for `wallHeight`. */
+  dormerFrontPitch: (project: Project, params: DormerParams, wallHeight: number | null) =>
+    invoke<{ front_pitch_deg: number }>("item_geometry", { request: { op: "dormer_front_pitch", project, params, wall_height: wallHeight } }).then((r) => r.front_pitch_deg),
   /** The hand-drawn lines the edit from `before` to `project` took the roof away from (core `check::lines_off_roof`): each line's index and how far its farther end lies off the roof now, m. */
   linesOffRoof: (before: Project, project: Project) =>
     invoke<{ lines: { line: number; value: number }[] }>("item_geometry", { request: { op: "lines_off_roof", before, project } }).then((r) => r.lines),

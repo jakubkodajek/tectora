@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { bar, clickPlan, dormerDialog, openEditor, planMap, selectWall, setField } from "./editor";
+import { bar, clickPlan, dormerDialog, openEditor, planMap, selectWall, setField, tool } from "./editor";
 import { LIBRARY_DIR } from "./env";
 import { bridge, createExample, expect, loadProject, test } from "./fixtures";
 import { cs } from "./i18n";
@@ -85,6 +85,32 @@ test("a shed dormer steeper than its roof is refused", async ({ app, page }) => 
   await expect(app.toasts().filter({ hasText: cs("dormer.err.too_high") }).first()).toBeVisible();
   await shot(page, "shed-dormer-too-steep");
   expect((await loadProject(id)).dormers[0].edges[1].pitch_deg).toBeLessThan(40);
+});
+
+test("a dormer made a shed one on a shallow roof gets a pitch the roof carries, in the dialog and in the bar", async ({ app, page }) => {
+  const id = await createExample("gable", "Mírná střecha");
+  const p = await loadProject(id);
+  for (const e of p.parts[0].edges) if (e.pitch_deg < 90) e.pitch_deg = 15;
+  p.dormers = [];
+  p.chimneys = [];
+  await bridge("save_project", { id, project: p });
+  await openEditor(app, "Mírná střecha");
+  await tool(page, "tool.dormer").click();
+  await clickPlan(page, 4, 1);
+  const dlg = dormerDialog(page);
+  await dlg.getByRole("radio", { name: cs("dormer.shed") }).click();
+  await expect(dlg.getByLabel(cs("dormer.frontPitch"))).toHaveValue("7,5");
+  await shot(page, "shed-dormer-shallow-roof");
+  await dlg.getByRole("button", { name: cs("common.ok"), exact: true }).click();
+  await expect.poll(async () => (await loadProject(id)).dormers[0]?.edges[1].pitch_deg).toBe(7.5);
+  // In the bar: to a gable dormer and back; a typed pitch stays as typed.
+  const kind = bar(page, "dormer.title").getByLabel(cs("dormer.kind")).first();
+  await kind.selectOption("gable");
+  await expect.poll(async () => (await loadProject(id)).dormers[0].edges[1].pitch_deg).toBe(90);
+  await kind.selectOption("shed");
+  await expect.poll(async () => (await loadProject(id)).dormers[0].edges[1].pitch_deg).toBe(7.5);
+  await setField(page.getByLabel(cs("dormer.frontPitch")).first(), "6");
+  await expect.poll(async () => (await loadProject(id)).dormers[0].edges[1].pitch_deg).toBe(6);
 });
 
 test("a stored window larger than its face does not lock the one beside it", async ({ app, page }) => {

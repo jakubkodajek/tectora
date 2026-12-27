@@ -735,6 +735,48 @@ fn a_write_that_leaves_an_odd_object_answers_as_calc_does() {
     }
 }
 
+/// OBJ-14: a shed dormer given no front pitch is one its roof can carry,
+/// also when a dormer is made one; a pitch given is taken as given.
+#[test]
+fn a_shed_dormer_without_a_pitch_suits_a_shallow_roof() {
+    let mut s = server();
+    let mut said = Vec::new();
+    for pitch in [5, 10, 12, 15, 18, 20, 40, 60] {
+        let args = json!({ "name": "House", "type": "gable", "length": 12, "width": 8, "pitch_deg": pitch, "eave_height": 3, "overhang": 0.5, "summary": "x" });
+        let r = s.call_tool("create_standard_roof", &args).unwrap();
+        let id = r["id"].as_str().unwrap().to_string();
+        let shed = json!({ "kind": "shed", "start": [4, 1], "width": 2 });
+        let r = call(&mut s, &id, "add_dormer", shed.clone()).unwrap();
+        let front = r["dormer"]["front_pitch_deg"].as_f64().unwrap();
+        assert!(front < f64::from(pitch), "{pitch} {front}");
+        said.push(front);
+        // The gable dormer beside it, made a shed one, gets the same.
+        let gable = json!({ "kind": "gable", "start": [8, 1], "width": 2 });
+        call(&mut s, &id, "add_dormer", gable).unwrap();
+        let to = json!({ "index": 1, "kind": "shed" });
+        let r = call(&mut s, &id, "update_dormer", to).unwrap();
+        assert_eq!(r["dormer"]["front_pitch_deg"], front, "{pitch}");
+        // One it has or is given stays.
+        let r = call(
+            &mut s,
+            &id,
+            "update_dormer",
+            json!({ "index": 1, "front_pitch_deg": 4.5 }),
+        );
+        assert_eq!(r.unwrap()["dormer"]["front_pitch_deg"], 4.5);
+        let to = json!({ "index": 1, "kind": "shed", "width": 1.8 });
+        let r = call(&mut s, &id, "update_dormer", to).unwrap();
+        assert_eq!(r["dormer"]["front_pitch_deg"], 4.5);
+        if pitch == 15 {
+            let mut given = shed;
+            given["front_pitch_deg"] = json!(15);
+            given["start"] = json!([1, 1]);
+            all_refused(&mut s, &id, &[("dormer_too_high", "add_dormer", given)]);
+        }
+    }
+    assert_eq!(said[5..], [15.0; 3]);
+}
+
 /// SEQ-06, NEW2-OBJ-03: a chimney the narrower eaves left partly off the roof
 /// and a window at the edge of a flat roof go with their building.
 #[test]

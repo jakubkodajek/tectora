@@ -581,6 +581,14 @@ pub enum GeometryRequest {
         project: Box<Project>,
         dormer: usize,
     },
+    /// The front pitch the shed or trapezoid dormer `params` gets on `project`
+    /// when none is typed ([`dormer_front_pitch`]): `{front_pitch_deg}`.
+    DormerFrontPitch {
+        project: Box<Project>,
+        params: crate::edit::dormers::DormerParams,
+        #[serde(default)]
+        wall_height: Option<f64>,
+    },
     /// The hand-drawn lines the edit from `before` to `project` took the roof
     /// away from ([`crate::check::lines_off_roof`]): `{lines}`; none where one
     /// of the two is too complex to calculate.
@@ -781,6 +789,11 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
         GeometryRequest::RemovedWithDormer { project, dormer } => {
             removed_with_dormer(project, *dormer)
         }
+        GeometryRequest::DormerFrontPitch {
+            project,
+            params,
+            wall_height,
+        } => dormer_front_pitch(project, params, *wall_height),
         GeometryRequest::PutInPlaceOf { part, old } => {
             if !points_ok(&part.outline()) || !points_ok(&old.outline()) {
                 return Err(bad());
@@ -1094,6 +1107,41 @@ pub fn towers_removed_by(project: &Project, part: usize) -> Result<Value, Comman
         "objects_by_plan": by_plan,
         "stays": crate::edit::transform::stays_without_building(project, &next),
     }))
+}
+
+/// The front pitch a shed or trapezoid dormer like `params` gets on the roof of
+/// `project` when none is typed (`edit::dormers::default_front_pitch`, as MCP
+/// `add_dormer` and `update_dormer` give it), its eave kept or, with
+/// `wall_height`, solved for that front wall: `{front_pitch_deg}`. The usual
+/// one where the job is too complex to calculate.
+fn dormer_front_pitch(
+    project: &Project,
+    params: &crate::edit::dormers::DormerParams,
+    wall_height: Option<f64>,
+) -> Result<Value, CommandError> {
+    use crate::edit::dormers::{
+        SectionTarget, build_dormer, default_front_pitch, default_params, host_roof, host_slope_in,
+        solve,
+    };
+    let mut with = project.clone();
+    with.dormers = vec![build_dormer(params)];
+    check_input(&with)?;
+    let pitch = crate::work::calculate(|| {
+        let geos = host_roof(project);
+        let host = host_slope_in(&geos, params);
+        default_front_pitch((project, &geos), params, |d| match (host, wall_height) {
+            (Some(h), Some(w)) => solve(d, h, Some(SectionTarget::WallHeight(w)), None).ok(),
+            _ => Some(d.clone()),
+        })
+    });
+    let pitch = match pitch {
+        Ok(deg) => deg,
+        Err(crate::work::Refusal::TooComplex) => {
+            default_params(params.kind, params.start, params.angle, 0.0).front_pitch_deg
+        }
+        Err(crate::work::Refusal::Failed(d)) => return Err(CommandError::internal(d)),
+    };
+    Ok(serde_json::json!({ "front_pitch_deg": pitch }))
 }
 
 /// What goes with dormer `dormer` when it is deleted, the job left as it is

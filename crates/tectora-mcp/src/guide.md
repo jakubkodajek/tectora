@@ -204,7 +204,9 @@ The tools cover every operation of the Tectora editor:
   `dormer_above_roof`),
   also when `transform_items` moves, turns or copies the dormer there. The top
   is the calculated one: a shed dormer as steep as its roof never meets it and
-  rises to the far eave, so make it flatter. `transform_part` takes a building
+  rises to the far eave, so make it flatter. Without `front_pitch_deg` it gets
+  15° or, where the roof is too shallow for that, half the roof's pitch or
+  less (the answer's `dormer` says which). `transform_part` takes a building
   with the dormers on it as they stand, also under a higher roof. A wall
   edit is saved and the dormer it buries or leaves looking across the slope is
   told in `input_notices` (`dormer_below_roof`, `dormer_direction`): raise,
