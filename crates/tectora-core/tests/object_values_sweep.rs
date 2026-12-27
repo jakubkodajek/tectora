@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 use tectora_core::calc::generate_project;
 use tectora_core::check::WarningKind;
 use tectora_core::edit::dormers::{
-    DORMER_KINDS, DormerKind, DormerParams, above_building, build_dormer, default_params,
-    fit_half_hip, nearest_wall_angle,
+    DORMER_KINDS, DormerKind, DormerParams, above_building, build_dormer, check_edit, default_eave,
+    default_front_pitch, default_params, fit_half_hip, nearest_wall_angle,
 };
 use tectora_core::edit::position::bare_roof;
 use tectora_core::edit::probe::host_height_at;
@@ -247,4 +247,49 @@ fn a_job_with_any_object_moves_with_its_building() {
         }
     }
     assert!(n > 1500, "{n}");
+}
+
+/// OBJ-14: a shed dormer given no pitch and no eave is accepted on every roof of
+/// 5 to 60 degrees, wherever its front stands from the eave to the ridge; its
+/// pitch is 15 degrees wherever that does and is flatter than the roof.
+#[test]
+fn a_shed_dormer_has_a_front_pitch_its_roof_carries() {
+    let mut usual = 0;
+    let mut n = 0;
+    for host in 5..=60 {
+        let pitch = f64::from(host);
+        for (depth, hosts) in [
+            (6.0, [pitch, 90.0, pitch, 90.0]),
+            (8.0, [pitch, 90.0, pitch, 90.0]),
+            (14.0, [pitch, 90.0, pitch, 90.0]),
+            (8.0, [pitch; 4]),
+            (8.0, [pitch, 90.0, 90.0, 90.0]),
+        ] {
+            let mut p = Project::new("House");
+            p.parts = vec![building(0.0, 0.0, 16.0, depth, hosts, 3.0)];
+            let bare = bare_roof(&p);
+            for share in [0.0, 0.25, 0.6, 1.0] {
+                let start = Point2::new(7.0, mm(share * depth / 2.0));
+                let mut d = default_params(DormerKind::Shed, start, 0.0, 0.0);
+                d.eave_height = default_eave(&bare, &d);
+                let at = format!("{host} {depth} {hosts:?} {start:?}");
+                let good = |deg: f64| {
+                    let mut d = d.clone();
+                    d.front_pitch_deg = deg;
+                    check_edit((&p, &bare), None, (&build_dormer(&d), &d))
+                };
+                let deg = default_front_pitch((&p, &bare), &d, |d| Some(d.clone()));
+                assert!((2.0..=15.0).contains(&deg), "{at} {deg}");
+                // On the ridge itself the roof falls away behind the front.
+                assert!(deg < pitch || share == 1.0, "{at} {deg}");
+                assert!(good(deg).is_ok(), "{at} {deg}: {:?}", good(deg));
+                if host >= 16 && good(15.0).is_ok() {
+                    assert_eq!(deg, 15.0, "{at}");
+                    usual += 1;
+                }
+                n += 1;
+            }
+        }
+    }
+    assert!(n == 1120 && usual > 500, "{n} {usual}");
 }

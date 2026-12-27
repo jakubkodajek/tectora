@@ -265,7 +265,7 @@ merged onto and a revert.
 | `dormer_below_roof` | the eave lies below the roof under the middle of the front: where a dormer is made or edited, and by a move or a copy. One that comes with a job written whole is stored and told |
 | `dormer_pitch`, `dormer_segments` | a plane under 2 or of 90 degrees and more, which the calculation leaves out |
 | `dormer_direction` | the front is turned more than 45 degrees off the fall line of the face under its middle, read there and 1 cm before and behind it: the face it suits best counts. Not on a level roof |
-| `dormer_too_high` | the top the calculation gives the dormer taken alone (`MODEL-020`, the `dormer_above_roof` it warns of) is more than 2 m above the highest point of its building's roof. A shed roof as steep as the roof or steeper never meets it and rises to the far eave |
+| `dormer_too_high` | the top the calculation gives the dormer taken alone (`MODEL-020`, the `dormer_above_roof` it warns of) is more than 2 m above the highest point of its building's roof. A shed roof as steep as the roof or steeper never meets it and rises to the far eave. A shed dormer added, or made one, without a front pitch gets one it is not refused for: 15 degrees where it is then flatter than the roof under its front and not too high; else half that roof's pitch (at most 7.5), halved again down to 2 degrees until it is (`edit::dormers::default_front_pitch`, the editor and MCP alike; a trapezoid dormer only where 15 makes it too high). A pitch that is typed is never changed |
 | `dormer_width` | a front under 0.1 m |
 | `dormer_overhang` | a front or side overhang over 3 m |
 | `dormer_half_hip` | a half-hip that does not start above the dormer's eave and below its ridge |
@@ -283,8 +283,11 @@ nor the version it goes back to had.
 A building moved, turned, mirrored or copied with its dormers and chimneys (one
 motion of both, as `INP-005` takes it) changes nothing between them: where they
 face, how high they stand and how deep they lie is not judged anew, also when
-the building comes under a higher roof, which is told. Only an edit of the
-dormer or chimney itself is refused. A chimney that lies under the roof keeps
+the building comes under a higher roof, which is told. So does a chimney,
+opening or window a wall edit left partly off the roof: as far off as it was, it
+is no new `object_off_roof`. A window stores no direction, and on a flat roof
+its sides stay along the axes, so that one at the edge may stand over it once
+the building is turned. Only an edit of the object itself is refused. A chimney that lies under the roof keeps
 its depth when it follows the slope, so its height may become less than 0. What
 the rounding of corners to millimetres does, times the slope of the roof in
 height, is no fault.
@@ -422,6 +425,11 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/object_values.rs::a_dormer_of_no_standard_kind_is_too_high_too`
 - Oracle: `crates/tectora-core/tests/object_values.rs::a_window_larger_than_its_face_excuses_no_other`
 - Oracle: `crates/tectora-core/tests/object_values.rs::a_building_goes_down_with_a_chimney_without_a_height`
+- Oracle: `crates/tectora-core/tests/object_values.rs::an_object_partly_off_the_roof_goes_with_its_building`
+- Oracle: `crates/tectora-core/tests/object_values.rs::an_object_of_another_building_does_not_go_with_the_one_moved`
+- Oracle: `crates/tectora-core/tests/object_values.rs::a_flat_roof_turns_with_a_window_at_its_edge`
+- Oracle: `crates/tectora-core/tests/object_values.rs::a_dormer_partly_beside_the_roof_goes_with_its_building`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::an_object_at_the_roofs_edge_goes_with_its_building`
 - Oracle: `crates/tectora-core/tests/object_values_sweep.rs::a_rule_says_of_a_dormer_what_the_calculation_builds`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_stored_fault_is_judged_by_itself`
 - Oracle: `crates/tectora-core/tests/object_values_sweep.rs::a_job_with_any_object_moves_with_its_building`
@@ -429,6 +437,8 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_stored_fault_goes_with_its_building_and_its_slope`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::what_no_roof_has_is_told_on_every_roof`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_dormer_made_a_shed_one_gets_a_usual_front_pitch`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_shed_dormer_without_a_pitch_suits_a_shallow_roof`
+- Oracle: `crates/tectora-core/tests/object_values_sweep.rs::a_shed_dormer_has_a_front_pitch_its_roof_carries`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_chimney_or_opening_no_roof_has_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_dormer_with_a_new_input_problem_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_merged_job_is_judged_too`

@@ -85,7 +85,11 @@
       "dormers",
       index,
       async (job, at) => {
-        const d = patched(parseDormer($state.snapshot(job.dormers[at]) as Dormer), patch);
+        const cur = parseDormer($state.snapshot(job.dormers[at]) as Dormer);
+        // Made a kind with a front pitch, it gets the one the core says its roof carries, as in MCP update_dormer.
+        const made = patch.kind && fronted(patch.kind) && !fronted(cur.kind) ? defaultParams(patch.kind, cur.start, cur.angle, cur.eave_height) : null;
+        const front = made ? { front_pitch_deg: await api.dormerFrontPitch($state.snapshot(job) as Project, { ...cur, ...patch, front_pitch_deg: made.front_pitch_deg }, null) } : {};
+        const d = patched(cur, { ...front, ...patch });
         if (!d) return null;
         // The core says whether the dormer can stand there (an eave below the
         // roof, a pitch under 2°), as for MCP add_dormer (MATH-001, MATH-003).
@@ -110,15 +114,12 @@
       return why;
     });
   };
+  /** A front pitch carries over only between kinds that have one. */
+  const fronted = (k: DormerKind) => k === "shed" || k === "trapezoid";
   /** Dormer `cur` with `patch`: the kind's own defaults follow a kind change. */
   function patched(cur: DormerParams, patch: Partial<DormerParams>): Dormer | null {
     const next = { ...cur, ...patch };
     if (next.kind === "general") return null;
-    // A front pitch carries over only between kinds that have one.
-    const fronted = (k: DormerKind) => k === "shed" || k === "trapezoid";
-    if (patch.kind && fronted(patch.kind) && !fronted(cur.kind)) {
-      next.front_pitch_deg = defaultParams(patch.kind, next.start, next.angle, next.eave_height).front_pitch_deg;
-    }
     if (patch.kind === "half_hip") next.half_hip_height = fitHalfHip(next).half_hip_height;
     const h = hostOf(cur);
     if (next.kind === "pointed" && h !== null && patch.kind) next.eave_height = +h.toFixed(3);

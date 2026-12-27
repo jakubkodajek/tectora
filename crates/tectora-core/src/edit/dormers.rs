@@ -64,6 +64,15 @@ pub struct DormerParams {
     pub material: u8,
 }
 
+/// The front pitch a shed or trapezoid dormer starts with where its roof can
+/// carry it ([`default_front_pitch`]), degrees.
+const USUAL_FRONT_PITCH: f64 = 15.0;
+
+/// Whether a dormer of `kind` has a front pitch of its own.
+pub fn has_front_pitch(kind: DormerKind) -> bool {
+    matches!(kind, DormerKind::Shed | DormerKind::Trapezoid)
+}
+
 /// The values the editor fills in when a dormer is placed.
 pub fn default_params(
     kind: DormerKind,
@@ -78,8 +87,8 @@ pub fn default_params(
         angle,
         eave_height,
         pitch_deg: 45.0,
-        front_pitch_deg: if matches!(kind, DormerKind::Shed | DormerKind::Trapezoid) {
-            15.0
+        front_pitch_deg: if has_front_pitch(kind) {
+            USUAL_FRONT_PITCH
         } else {
             45.0
         },
@@ -806,6 +815,51 @@ pub(crate) fn turn_in(geos: &[crate::result::RoofGeometry], p: &DormerParams) ->
 /// a height its caller never gave (OBJ-14). Off the roof 1 m above 3 m.
 pub fn default_eave(geos: &[crate::result::RoofGeometry], p: &DormerParams) -> f64 {
     round_to(host_slope_in(geos, p).map_or(3.0, |h| h.height) + 1.0, 2)
+}
+
+/// The front pitch a shed or trapezoid dormer `p` gets when none is given
+/// (`INP-007`, OBJ-14), for the editor and MCP alike: the usual 15 degrees
+/// where the dormer, taken alone, is then flatter than the roof under its
+/// front and not too high ([`too_high`]); else half the pitch of that roof (at
+/// most 7.5), halved again down to 2 degrees until it is. Where no pitch does
+/// it, half the roof's: the dormer is refused for what else is wrong with it.
+/// `settle` gives the dormer what follows from its pitch (an eave solved for a
+/// wall height), `None` where nothing does. `walls` and `geos` as in
+/// [`check_edit`]; it calculates the roof once for each pitch tried.
+pub fn default_front_pitch(
+    (walls, geos): (&crate::Project, &[crate::result::RoofGeometry]),
+    p: &DormerParams,
+    settle: impl Fn(&DormerParams) -> Option<DormerParams>,
+) -> f64 {
+    let Some(host) = host_slope_in(geos, p).filter(|_| has_front_pitch(p.kind)) else {
+        return USUAL_FRONT_PITCH;
+    };
+    let lowest = crate::model::MIN_PITCH_DEG;
+    let flatter = |deg: f64| host.tan - tan_deg(deg) > MIN_SHED_TAN;
+    // A trapezoid's cheeks close it, and on a level roof nothing is flatter.
+    let must_meet = p.kind == DormerKind::Shed && flatter(lowest);
+    let suits = |deg: f64| {
+        let tried = DormerParams {
+            front_pitch_deg: deg,
+            ..p.clone()
+        };
+        (!must_meet || flatter(deg))
+            && settle(&tried)
+                .is_some_and(|d| too_high(above_one(walls, &build_dormer(&d))).is_none())
+    };
+    if suits(USUAL_FRONT_PITCH) {
+        return USUAL_FRONT_PITCH;
+    }
+    let steep = host.tan.atan().to_degrees().min(USUAL_FRONT_PITCH);
+    let half = round_to(steep / 2.0, 1).max(lowest);
+    let mut deg = half;
+    while !suits(deg) {
+        if deg <= lowest {
+            return half;
+        }
+        deg = round_to(deg / 2.0, 1).max(lowest);
+    }
+    deg
 }
 
 /// Sets the half-hip a dormer just made `HalfHip` starts with below its
