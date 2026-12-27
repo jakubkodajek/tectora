@@ -297,7 +297,7 @@ the item it is on, when it introduces one of these (`edit::special`):
 | `tower_tier_size` | a tier that reaches more than 20 m out from the shaft, its curve included. On every write (`edit::check_written`) |
 | `tower_tier_on_point` | a tier on one that ends in a point (top width 0), by the AI tool `set_tower` only: the tower dialog keeps tiers in any order while they are edited |
 | `flat_roof_dormer` | a dormer added to a job with a flat roof, which has none, by the AI tool `add_dormer` only. A job written whole keeps such a dormer, left out of the figures and the counts |
-| `below_ground` | a building height that would put a dormer, chimney, tower or hand-drawn line of the building below the ground (`edit::height`). Nothing is clamped. The end of a line at height 0 lies on no roof (`GEO-012`) and stays there |
+| `below_ground` | a building height that would put a dormer, chimney, tower or hand-drawn line of the building below the ground (`edit::height`). Nothing is clamped. A chimney at height 0 (none given) or below goes down with its roof. The end of a line at height 0 lies on no roof (`GEO-012`) and stays there |
 
 A hip helper with a hip of 0 or less gives no pitch.
 
@@ -348,7 +348,10 @@ roof.
 - Oracle: `crates/tectora-core/tests/object_values.rs::a_window_too_small_may_get_larger`
 - Oracle: `crates/tectora-core/tests/object_values.rs::a_steep_dormer_is_told`
 - Oracle: `crates/tectora-core/tests/object_values.rs::a_dormer_of_no_standard_kind_is_too_high_too`
+- Oracle: `crates/tectora-core/tests/object_values.rs::a_window_larger_than_its_face_excuses_no_other`
+- Oracle: `crates/tectora-core/tests/object_values.rs::a_building_goes_down_with_a_chimney_without_a_height`
 - Oracle: `crates/tectora-core/tests/object_values_sweep.rs::a_rule_says_of_a_dormer_what_the_calculation_builds`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_stored_fault_is_judged_by_itself`
 - Oracle: `crates/tectora-core/tests/object_values_sweep.rs::a_job_with_any_object_moves_with_its_building`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_shed_dormer_as_steep_as_its_roof_is_refused_and_measured_as_built`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_stored_fault_goes_with_its_building_and_its_slope`

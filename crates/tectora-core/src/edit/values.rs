@@ -389,7 +389,16 @@ fn bad_top(states: &[State], after: &State) -> Option<BadValue> {
     };
     // Above the roof under its middle, which `transform::follow_roof` keeps.
     let above_middle = |s: &State, c: &Chimney| {
-        Some(c.height - host_height_at(s.bare(), middle(c))?).filter(|v| v.is_finite())
+        // Where no roof is calculated, above the lowest eave of its building.
+        let eave = || {
+            let on = s.p.parts.iter().find(|p| {
+                crate::work::tick(p.edges.len());
+                inside(&p.outline(), middle(c))
+            })?;
+            on.edges.iter().map(|e| e.eave_height).reduce(f64::min)
+        };
+        let roof = host_height_at(s.bare(), middle(c)).or_else(eave)?;
+        Some(c.height - roof).filter(|v| v.is_finite())
     };
     let give = |s: &State, c: &Chimney| {
         let slope = host_plane_at(s.bare(), middle(c)).map_or(0.0, |(_, g)| g[0].hypot(g[1]));

@@ -102,7 +102,7 @@ fn walls(project: &Project, part: usize) -> Result<&RoofPart, String> {
 /// refused when a tower that moved has a problem it did not have (its base
 /// or its overhang's eave under the ground), with the tower's index and
 /// code, so the app's command and MCP answer alike (audit r3 ARCH-002), and
-/// when a dormer's eave, a chimney's top or a line would go under the
+/// when a dormer's eave, the top a chimney was given or a line would go under the
 /// ground: moved back up it would else stand elsewhere (`INP-007`). The end of
 /// a line at height 0 lies on no roof (`GEO-012`) and stays there.
 fn move_objects(project: &mut Project, part: usize, d: f64) -> Result<bool, String> {
@@ -131,8 +131,13 @@ fn move_objects(project: &mut Project, part: usize, d: f64) -> Result<bool, Stri
     }
     for (k, c) in project.chimneys.iter_mut().enumerate() {
         if on(centre(c.corners.iter().copied())) {
+            // One at 0 never got a height (`chimney_below_roof`): it goes with
+            // its roof, as deep under it as it was.
+            let given = c.height > 0.0;
             c.height = round_to(c.height + d, 3);
-            above("chimney", k, c.height)?;
+            if given {
+                above("chimney", k, c.height)?;
+            }
             changed = true;
         }
     }

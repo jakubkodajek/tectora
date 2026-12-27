@@ -646,3 +646,45 @@ fn a_dormer_made_a_shed_one_gets_a_usual_front_pitch() {
     .unwrap();
     assert_eq!(r["dormer"]["front_pitch_deg"], 20.0);
 }
+
+/// HUNTC-003, OBJ-07: a stored window larger than its face stands in the way of
+/// no other and excuses none; a chimney without a height goes down with its
+/// building.
+#[test]
+fn a_stored_fault_is_judged_by_itself() {
+    let mut s = server();
+    let id = house(&mut s);
+    // 77.4 m2 on a slope of 76.37, a little over the ridge.
+    let mut p = s.store.load(&id).unwrap();
+    p.windows.push(tectora_core::model::RoofWindow {
+        x: -0.45,
+        y: -0.45,
+        width: 12.9,
+        height: 6.0,
+    });
+    s.store.save(Some(id.clone()), &p).unwrap();
+    let window = |x: f64, y: f64, w: f64, h: f64| json!({ "kind": "window", "x": x, "y": y, "width": w, "height": h });
+    all_refused(
+        &mut s,
+        &id,
+        &[(
+            "larger than what is left",
+            "add_object",
+            window(12.45, 8.45, 12.9, 6.0),
+        )],
+    );
+    let smaller = json!({ "kind": "window", "index": 0, "height": 5.98 });
+    call(&mut s, &id, "update_opening", smaller).unwrap();
+
+    let id = house(&mut s);
+    let low = json!({ "kind": "chimney", "x": 3, "y": 1, "width": 0.6, "depth": 0.6, "height": 0 });
+    call(&mut s, &id, "add_object", low).unwrap();
+    call(
+        &mut s,
+        &id,
+        "set_part_height",
+        json!({ "part": 0, "height": 1 }),
+    )
+    .unwrap();
+    assert_eq!(s.store.load(&id).unwrap().chimneys[0].height, -2.0);
+}

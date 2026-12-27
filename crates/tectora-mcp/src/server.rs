@@ -297,15 +297,21 @@ impl Server {
         }
     }
 
-    /// [`tectora_core::edit::check_windows`] on `project`: no roof window
-    /// larger than what is left of its face. It calculates the roof, so it
+    /// [`tectora_core::edit::check_new_oversize_windows`]: the edit from
+    /// `before` to `project` makes no roof window larger than what is left of
+    /// its face. It calculates the roof, so it
     /// runs like [`Server::roof_of`]: inside the work bound, and a job too
     /// complex to calculate here skips the rule (ERR-003).
-    pub(crate) fn check_windows_bounded(&self, project: &Project) -> Result<(), String> {
-        let p = project.clone();
+    pub(crate) fn check_windows_bounded(
+        &self,
+        before: &Project,
+        project: &Project,
+    ) -> Result<(), String> {
+        let (b, p) = (before.clone(), project.clone());
         let check = move || {
             tectora_core::work::calculate(|| {
-                tectora_core::edit::check_windows(&p).map_err(|e| e.to_string())
+                tectora_core::edit::check_new_oversize_windows(Some(&b), &p)
+                    .map_err(|e| e.to_string())
             })
         };
         match self.bounded(project, check) {

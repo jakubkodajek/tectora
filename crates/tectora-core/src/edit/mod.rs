@@ -305,28 +305,73 @@ impl std::fmt::Display for OversizeWindow {
 /// (cm for m, width and height swapped). A window on no roof face deducts
 /// nothing and is not refused.
 pub fn check_windows(project: &Project) -> Result<(), OversizeWindow> {
+    match oversize_windows(project, true).into_iter().next() {
+        Some(w) => Err(w),
+        None => Ok(()),
+    }
+}
+
+/// Every window larger than what is left of its face. With `taken` one such
+/// window takes its area off the face like any other, else the ones after it
+/// are judged as if it were not there.
+fn oversize_windows(project: &Project, taken: bool) -> Vec<OversizeWindow> {
     if project.windows.is_empty() {
-        return Ok(());
+        return Vec::new();
     }
     let mut bare = project.clone();
     bare.windows.clear();
     let mut geos = crate::calc::generate_project(&bare);
+    let mut out = Vec::new();
     for (index, w) in project.windows.iter().enumerate() {
         let Some((g, k)) = crate::planar::window_face(&geos, w) else {
             continue;
         };
         let area = w.width * w.height;
         let face = &mut geos[g].faces[k];
-        if area > face.area + crate::check::OVERCUT_TOL {
-            return Err(OversizeWindow {
+        let over = area > face.area + crate::check::OVERCUT_TOL;
+        if over {
+            out.push(OversizeWindow {
                 index,
                 area,
                 face_area: face.area.max(0.0),
             });
         }
-        face.area -= area;
+        if taken || !over {
+            face.area -= area;
+        }
     }
-    Ok(())
+    out
+}
+
+/// [`check_windows`] of a write: the first window it makes larger than its
+/// face. One the job `before` held so may be moved and made smaller, and copied
+/// with its building; it is no reason for another, of the same size or not.
+pub fn check_new_oversize_windows(
+    before: Option<&Project>,
+    after: &Project,
+) -> Result<(), OversizeWindow> {
+    let mut found = oversize_windows(after, false);
+    if let Some(before) = before.filter(|_| !found.is_empty()) {
+        let all = oversize_windows(before, true);
+        let mut had = all.clone();
+        let with_building = after.parts.len() > before.parts.len();
+        let size = |p: &Project, i: usize| (p.windows[i].width, p.windows[i].height);
+        crate::work::tick(2 * had.len() * found.len());
+        // Each stored one stands for one: the window at its place in the list,
+        // else (a deletion shifts the list) one of its size.
+        found.retain(|o| {
+            let its = (had.iter()).position(|h| h.index == o.index && o.area <= h.area);
+            its.map(|k| had.remove(k)).is_none()
+        });
+        found.retain(|o| {
+            let same = |h: &OversizeWindow| size(before, h.index) == size(after, o.index);
+            if with_building && all.iter().any(same) {
+                return false;
+            }
+            had.iter().position(same).map(|k| had.remove(k)).is_none()
+        });
+    }
+    found.into_iter().next().map_or(Ok(()), Err)
 }
 
 /// Smallest and largest side of a roof window, m (`width` and `height`).
@@ -386,13 +431,8 @@ pub fn check_windows_write(before: Option<&Project>, after: &Project) -> Result<
             return Ok(());
         }
     }
-    let was_bad = |check: &dyn Fn(&Project) -> bool| before.is_some_and(check);
     check_new_window_sizes(before, after)?;
-    if let Err(e) = check_windows(after)
-        && !was_bad(&|b| check_windows(b).is_err())
-    {
-        return Err(e.to_string());
-    }
+    check_new_oversize_windows(before, after).map_err(|e| e.to_string())?;
     Ok(())
 }
 

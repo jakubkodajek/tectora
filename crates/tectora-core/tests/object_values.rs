@@ -1209,3 +1209,103 @@ fn a_dormer_of_no_standard_kind_is_too_high_too() {
     taken(Some(&high), &bent(11.0));
     moves_with_its_building(&high, "bent");
 }
+
+/// HUNTC-003: a stored window larger than its face (76.37 m2) stays, moves and
+/// shrinks, and is no reason for another such window; one that fits beside it
+/// is taken.
+#[test]
+fn a_window_larger_than_its_face_excuses_no_other() {
+    let window = |x: f64, y: f64, width: f64, height: f64| RoofWindow {
+        x,
+        y,
+        width,
+        height,
+    };
+    let put = |all: &[RoofWindow]| {
+        let mut p = house();
+        p.windows = all.to_vec();
+        p
+    };
+    let said = |before: &Project, after: &Project| {
+        tectora_core::edit::check_windows_write(Some(before), after)
+    };
+    let big = window(0.0, 0.0, 40.0, 20.0);
+    let good = window(8.0, 1.0, 0.78, 1.18);
+    let old = put(std::slice::from_ref(&big));
+    assert!(said(&house(), &old).is_err());
+    let smaller = window(0.0, 0.0, 39.0, 20.0);
+    let moved = window(1.0, 0.0, 40.0, 20.0);
+    for ok in [
+        vec![smaller.clone()],
+        vec![moved],
+        vec![big.clone(), good.clone()],
+        vec![good.clone(), big.clone()],
+    ] {
+        assert_eq!(said(&old, &put(&ok)), Ok(()), "{ok:?}");
+    }
+    // On the other slope, on the same one, and one made larger.
+    for bad in [
+        vec![big.clone(), window(8.0, 6.0, 50.0, 30.0)],
+        vec![big.clone(), window(2.0, 1.0, 30.0, 20.0)],
+        vec![big.clone(), window(2.0, 1.0, 40.0, 20.0)],
+        vec![window(0.0, 0.0, 41.0, 20.0)],
+    ] {
+        let e = said(&old, &put(&bad)).unwrap_err();
+        let at = format!("roof window {} ", bad.len() - 1);
+        assert!(e.starts_with(&at), "{e}");
+    }
+    // Its building is copied with it, and the window before it deleted.
+    let mut two = old.clone();
+    transform_part(&mut two, 0, PlanMap::Move { dx: 60.0, dy: 0.0 }, 1);
+    assert_eq!(two.windows.len(), 2);
+    assert_eq!(said(&old, &two), Ok(()));
+    let second = put(&[good.clone(), big.clone()]);
+    assert_eq!(said(&second, &old), Ok(()));
+    // The one that lies on the full face too stays when the large one shrinks,
+    // and a wall edit under them is no edit of theirs.
+    let two = put(&[big.clone(), good.clone()]);
+    let mut half = two.clone();
+    half.windows[0] = window(0.0, 0.0, 10.0, 7.6);
+    assert_eq!(said(&two, &half), Ok(()));
+    let mut lower = two.clone();
+    for e in &mut lower.parts[0].edges {
+        e.overhang = 0.1;
+    }
+    assert_eq!(said(&two, &lower), Ok(()));
+}
+
+/// OBJ-07: a building goes down with a chimney that never got a height, also
+/// where no roof is calculated; up again it is where it was.
+#[test]
+fn a_building_goes_down_with_a_chimney_without_a_height() {
+    use tectora_core::edit::height::{set_part_eave_height, set_part_height};
+    let mut gables = house();
+    for e in &mut gables.parts[0].edges {
+        e.pitch_deg = 90.0;
+    }
+    for roof in [house(), gables] {
+        for height in [0.0, -1.0] {
+            let mut p = roof.clone();
+            p.chimneys.push(chimney(3.0, 1.0, 0.6, 0.6, height));
+            for set in [set_part_height, set_part_eave_height] {
+                let mut low = p.clone();
+                assert!(set(&mut low, 0, 1.0).unwrap());
+                assert_eq!(low.chimneys[0].height, height - 2.0);
+                taken(Some(&p), &low);
+                let mut back = low.clone();
+                set(&mut back, 0, 3.0).unwrap();
+                assert_eq!(back.chimneys, p.chimneys);
+                taken(Some(&low), &back);
+                // Put deeper by itself it is refused.
+                let mut deeper = low.clone();
+                deeper.chimneys[0].height -= 0.5;
+                refused(Some(&low), &deeper, "chimney_height");
+            }
+        }
+        // One with a height is not put under the ground.
+        let mut p = roof.clone();
+        p.chimneys.push(chimney(3.0, 1.0, 0.6, 0.6, 2.0));
+        let e = set_part_height(&mut p, 0, 0.5).unwrap_err();
+        assert!(e.starts_with("below_ground"), "{e}");
+    }
+}

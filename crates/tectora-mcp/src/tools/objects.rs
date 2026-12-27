@@ -482,7 +482,7 @@ impl Server {
                 .map_err(|e| format!("windows: {e}"))?;
             // A window larger than its face makes the face area
             // negative: refused, as in the editor.
-            self.check_windows_bounded(&p)?;
+            self.check_windows_bounded(&before, &p)?;
         }
         // Chimneys given without a height get the editor's (and
         // `add_object`'s) default, 1 m above the roof at their middle, and
@@ -652,7 +652,7 @@ impl Server {
                     width: arg_f64(args, "width")?.unwrap_or(0.78),
                     height: arg_f64(args, "height")?.unwrap_or(1.18),
                 });
-                self.check_windows_bounded(&p)?;
+                self.check_windows_bounded(&before, &p)?;
                 p.windows.len() - 1
             }
             other => {
@@ -986,7 +986,7 @@ impl Server {
                     ));
                 }
                 let out = json!({ "x": w.x, "y": w.y, "width": w.width, "height": w.height });
-                self.check_windows_bounded(&p)?;
+                self.check_windows_bounded(&before, &p)?;
                 out
             }
             "chimney" | "roof_opening" => {
