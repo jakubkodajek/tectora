@@ -7,7 +7,7 @@ use tectora_core::{Project, bundle};
 
 use crate::Server;
 use crate::args::arg_str;
-use crate::present::{roof_notes_into, status_name};
+use crate::present::status_name;
 use crate::server::ToolResult;
 use crate::tools::{id_prop, schema, summary_prop};
 
@@ -213,15 +213,7 @@ impl Server {
             id,
         );
         let mut out = json!({ "id": id, "name": imported.name });
-        // What calc would say about the roof that came in.
-        if let Some(p) = self
-            .store
-            .load(id)
-            .ok()
-            .filter(|p| p.check_limits().is_ok())
-        {
-            roof_notes_into(&mut out, self.roof_of(&p).as_deref(), &p);
-        }
+        self.stored_notes_into(&mut out, id);
         // The same job imported again: a copy beside it, nothing
         // overwritten (owner decision 3 of audit r24, UX-2306).
         if let Some(of) = &imported.copy_of {

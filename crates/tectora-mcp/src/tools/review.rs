@@ -5,7 +5,7 @@ use tectora_core::snapshot;
 
 use crate::Server;
 use crate::args::{arg_str, opt, req};
-use crate::present::coded;
+use crate::present::{coded, roof_notes_into};
 use crate::server::ToolResult;
 use crate::tools::{id_prop, schema, summary_prop};
 
@@ -229,10 +229,12 @@ impl Server {
             .restore_offer_result(&id, ts, &self.client, Some(summary))
             .map_err(|e| format!("{}: {e}", e.code()))?;
         self.live_follow("changed", Some(&p.name), summary.to_string(), &id);
-        Ok(json!({
+        let mut out = json!({
             "id": id,
             "restored": true,
             "stored_result": p.result_snapshot,
-        }))
+        });
+        roof_notes_into(&mut out, self.roof_of(&p).as_deref(), &p);
+        Ok(out)
     }
 }

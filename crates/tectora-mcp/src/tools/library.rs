@@ -9,7 +9,7 @@ use tectora_core::{JobStatus, Project, snapshot};
 
 use crate::Server;
 use crate::args::{arg, arg_f64, arg_str, parse_part, parse_status, text_arg};
-use crate::present::{describe_part, placements_with_facts, quantities_of, roof_notes_into, round};
+use crate::present::{describe_part, placements_with_facts, quantities_of, round};
 use crate::server::{ROOF_TOO_LONG, ToolResult};
 use crate::tools::objects::describe_dormer;
 use crate::tools::walls::part_schema;
@@ -151,7 +151,7 @@ pub(crate) fn duplicate_project_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "duplicate_project",
-        "description": "Copy a design under a new name as a new draft (no stored offer result). Pass `job` to start a new job for another customer from a past roof; attached files are copied unless `with_files` is false.",
+        "description": "Copy a design under a new name as a new draft (no stored offer result). Pass `job` to start a new job for another customer from a past roof; attached files are copied unless `with_files` is false. `roof_trouble`, `warnings` and `input_notices` say what calc would about the copy.",
         "inputSchema": schema(json!({
             "id": id,
             "name": { "type": "string" },
@@ -188,7 +188,7 @@ pub(crate) fn list_deleted_tool() -> Value {
 pub(crate) fn restore_project_tool() -> Value {
     json!({
         "name": "restore_project",
-        "description": "Bring a deleted job (with its history and files) or a removed attached file back from the trash. A job whose id is taken by now comes back under a new id; returns the id.",
+        "description": "Bring a deleted job (with its history and files) or a removed attached file back from the trash. A job whose id is taken by now comes back under a new id; returns the id, with `roof_trouble`, `warnings` and `input_notices` as calc would give them.",
         "inputSchema": schema(json!({ "entry": { "type": "string", "description": "`entry` from list_deleted or from the delete_project / remove_file reply." }, "summary": summary_prop() }), &["entry", "summary"]),
     })
 }
@@ -546,12 +546,8 @@ impl Server {
             format!("Copied “{}”", p.name),
             &new_id,
         );
-        // The copy has the original's notices and warnings: said as by every
-        // write.
         let mut out = json!({ "id": new_id });
-        if p.check_limits().is_ok() {
-            roof_notes_into(&mut out, self.roof_of(&p).as_deref(), &p);
-        }
+        self.stored_notes_into(&mut out, &new_id);
         Ok(out)
     }
 
@@ -590,7 +586,9 @@ impl Server {
             format!("Restored “{name}”: {summary}"),
             &id,
         );
-        Ok(json!({ "id": id, "restored": true }))
+        let mut out = json!({ "id": id, "restored": true });
+        self.stored_notes_into(&mut out, &id);
+        Ok(out)
     }
 
     pub(crate) fn store_result(&self, args: &Value) -> ToolResult {
