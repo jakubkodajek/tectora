@@ -43,7 +43,8 @@ Not from the merged corners; mostly under 0.3 % apart.
 ### DEV-004 float32 precision far from the origin
 
 An L roof loses 0.05 % of area at (−120, 260) and 1.3 % at (0, −2500).
-Tectora's core works in double precision and loses nothing there. From
+Tectora's core works in double precision, near the building itself from 2 500 m on
+(`MODEL-012`), and loses nothing there. From
 2 500 m along x or y a building still carries the notice `FarFromOrigin`
 (`check::FAR_ORIGIN`); whether it is still needed is not decided.
 

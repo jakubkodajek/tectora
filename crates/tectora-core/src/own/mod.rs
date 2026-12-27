@@ -9,6 +9,7 @@
 //! [`left_out`]).
 
 mod dormer;
+mod far;
 mod gap;
 mod joined;
 mod left_out;
@@ -118,9 +119,17 @@ fn say(geos: &mut [RoofGeometry], notices: Vec<(usize, RoofWarning)>) {
 /// The roof of a project without towers (their shafts, if any, among its
 /// chimneys). Every step of the kernel is counted in the work bound of
 /// the running calculation (`INP-004`, [`crate::work::charge`]): a job
-/// over it stops there.
+/// over it stops there. A job far from the origin is calculated near it
+/// (`MODEL-012`, [`far`]).
 fn generate_without_towers(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
-    tectora_roof::work::metered(crate::work::charge, || generate_metered(project))
+    let run =
+        |p: &Project| tectora_roof::work::metered(crate::work::charge, || generate_metered(p));
+    let Some(to) = far::offset(project) else {
+        return run(project);
+    };
+    let mut geos = run(&far::moved_near(project, to))?;
+    far::put_back(&mut geos, to);
+    Ok(geos)
 }
 
 /// [`generate_without_towers`] inside the work bound.
