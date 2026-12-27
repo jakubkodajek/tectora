@@ -146,8 +146,8 @@ pub enum WarningKind {
     FarFromOrigin,
     /// The building has roofed walls and its calculated roof has no area
     /// (0.00 m²): a chimney or opening larger than the roof took all of it
-    /// (audit HUNTC-004), or the calculation closed every face empty
-    /// (eaves at 100 m, its top level; audit MATHC-003). `value`: 0.
+    /// (audit HUNTC-004), or its outline is only centimetres in size.
+    /// `value`: 0.
     NoRoofArea,
     /// Windows, chimneys, openings, towers or dormers lie on top of each
     /// other in plan (`INP-005`: a job from before edits were refused for it,

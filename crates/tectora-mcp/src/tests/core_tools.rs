@@ -1219,6 +1219,19 @@ fn calc_names_merged_planes_with_edges() {
     let _ = std::fs::remove_dir_all(&s.store.dir);
 }
 
+/// Review 2026-12-27 MATH-002: a building of a few centimetres has no roof
+/// area. The warning says so and names no eave height as the cause, for a
+/// roof is calculated at every one.
+#[test]
+fn a_roof_without_area_is_not_blamed_on_the_eave_height() {
+    let w =
+        tectora_core::check::RoofWarning::new(tectora_core::check::WarningKind::NoRoofArea, 0.0);
+    let v = warning(&w);
+    let msg = v["message"].as_str().unwrap();
+    assert!(msg.contains("size of the outline"), "{msg}");
+    assert!(!msg.contains("100 m"), "{msg}");
+}
+
 /// Audit ERR-005: an error or a 0 m² roof that a tower's shaft causes
 /// names the tower, not a chimney the job does not have.
 #[test]

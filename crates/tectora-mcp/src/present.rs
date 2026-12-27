@@ -291,7 +291,7 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
             "the roof of this building has no area (0.00 m2): the shaft of {} covers the whole building and took all of its roof; make the tower smaller (cm typed as m?) or move it",
             towers_named(&w.towers)
         ),
-        WarningKind::NoRoofArea => "the roof of this building has no area (0.00 m2): a chimney or roof opening larger than the roof took all of it (cm typed as m), or every eave is at about 100 m, where the calculation closes the faces empty; check the chimneys, openings and eave heights".to_string(),
+        WarningKind::NoRoofArea => "the roof of this building has no area (0.00 m2): a chimney or roof opening larger than the roof took all of it (cm typed as m), or the outline itself is only centimetres in size; check the chimneys and openings, the size of the outline and the eave heights".to_string(),
         WarningKind::ObjectsOverlap => format!(
             "{}{:.0} pair(s) of objects on this roof lie on top of each other in plan (windows, chimneys, roof openings, dormers, tower shafts, also a dormer running into a shaft); a roof window is still deducted whole, so what it shares is taken off twice; chimneys, openings and shafts that overlap are cut out once. Usually one object was added twice: delete the duplicate; a dormer in a shaft: move it clear of the tower",
             two_named(&w.objects),
