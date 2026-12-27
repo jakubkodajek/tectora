@@ -80,6 +80,8 @@
     void parWithOv;
     parEdits = [];
   });
+  /** Every value typed: the others follow from it, an emptied field too. */
+  const parStamp = $derived(String(parEdits.length));
   const parSet = (f: ParallelField, v: number) => {
     parEdits = [...parEdits, [f, v]];
   };
@@ -237,12 +239,12 @@
     {@const ovA = parWithOv && st ? st.a.overhang : 0}
     {@const ovB = parWithOv && st ? st.b.overhang : 0}
     <div class="grid">
-      <label><span>{t("calc.widthA")}</span><div class="unit"><input type="text" use:numeric={{ value: st ? +(st.w_a + ovA).toFixed(3) : null, step: 0.05, onchange: (v) => parSet("width_a", v) }} /><em>m</em></div></label>
-      <label><span>{t("calc.widthB")}</span><div class="unit"><input type="text" use:numeric={{ value: st ? +(st.w_b + ovB).toFixed(3) : null, step: 0.05, onchange: (v) => parSet("width_b", v) }} /><em>m</em></div></label>
-      <label><span>{t("calc.ridge")}</span><div class="unit"><input type="text" use:numeric={{ value: st ? +st.h.toFixed(3) : null, step: 0.05, onchange: (v) => parSet("ridge", v) }} /><em>m</em></div></label>
-      <label><span>{t("calc.rafterA")}</span><div class="unit"><input type="text" use:numeric={{ value: st && res?.rafters ? +res.rafters[0].toFixed(3) : null, step: 0.05, onchange: (v) => parSet("rafter_a", v) }} /><em>m</em></div></label>
-      <label><span>{t("calc.rafterB")}</span><div class="unit"><input type="text" use:numeric={{ value: st && res?.rafters ? +res.rafters[1].toFixed(3) : null, step: 0.05, onchange: (v) => parSet("rafter_b", v) }} /><em>m</em></div></label>
-      <label><span>{t("calc.top")}</span><div class="unit"><input type="text" use:numeric={{ value: st ? +st.top.toFixed(3) : null, step: 0.05, min: 0, onchange: (v) => parSet("top", v) }} /><em>m</em></div></label>
+      <label><span>{t("calc.widthA")}</span><div class="unit"><input type="text" use:numeric={{ accepted: parStamp, value: st ? +(st.w_a + ovA).toFixed(3) : null, step: 0.05, onchange: (v) => parSet("width_a", v) }} /><em>m</em></div></label>
+      <label><span>{t("calc.widthB")}</span><div class="unit"><input type="text" use:numeric={{ accepted: parStamp, value: st ? +(st.w_b + ovB).toFixed(3) : null, step: 0.05, onchange: (v) => parSet("width_b", v) }} /><em>m</em></div></label>
+      <label><span>{t("calc.ridge")}</span><div class="unit"><input type="text" use:numeric={{ accepted: parStamp, value: st ? +st.h.toFixed(3) : null, step: 0.05, onchange: (v) => parSet("ridge", v) }} /><em>m</em></div></label>
+      <label><span>{t("calc.rafterA")}</span><div class="unit"><input type="text" use:numeric={{ accepted: parStamp, value: st && res?.rafters ? +res.rafters[0].toFixed(3) : null, step: 0.05, onchange: (v) => parSet("rafter_a", v) }} /><em>m</em></div></label>
+      <label><span>{t("calc.rafterB")}</span><div class="unit"><input type="text" use:numeric={{ accepted: parStamp, value: st && res?.rafters ? +res.rafters[1].toFixed(3) : null, step: 0.05, onchange: (v) => parSet("rafter_b", v) }} /><em>m</em></div></label>
+      <label><span>{t("calc.top")}</span><div class="unit"><input type="text" use:numeric={{ accepted: parStamp, value: st ? +st.top.toFixed(3) : null, step: 0.05, min: 0, onchange: (v) => parSet("top", v) }} /><em>m</em></div></label>
       <label class="check wide"><input type="checkbox" bind:checked={parWithOv} />{t("calc.withOverhang")}</label>
     </div>
     <p class="tip">{t("round.span", { s: num(span) })}</p>
@@ -258,9 +260,9 @@
           {/each}
         </select>
       </label>
-      <label><span>X</span><div class="unit"><input type="text" use:numeric={{ value: point ? +point.x.toFixed(3) : null, step: 0.05, onchange: (v) => (px = v) }} /><em>m</em></div></label>
-      <label><span>Y</span><div class="unit"><input type="text" use:numeric={{ value: point ? +point.y.toFixed(3) : null, step: 0.05, onchange: (v) => (py = v) }} /><em>m</em></div></label>
-      <label><span>Z</span><div class="unit"><input type="text" use:numeric={{ value: point ? +point.z.toFixed(3) : null, step: 0.05, onchange: (v) => (pz = v) }} /><em>m</em></div></label>
+      <label><span>X</span><div class="unit"><input type="text" use:numeric={{ key: pick, value: point ? +point.x.toFixed(3) : null, step: 0.05, onchange: (v) => (px = v) }} /><em>m</em></div></label>
+      <label><span>Y</span><div class="unit"><input type="text" use:numeric={{ key: pick, value: point ? +point.y.toFixed(3) : null, step: 0.05, onchange: (v) => (py = v) }} /><em>m</em></div></label>
+      <label><span>Z</span><div class="unit"><input type="text" use:numeric={{ key: pick, value: point ? +point.z.toFixed(3) : null, step: 0.05, onchange: (v) => (pz = v) }} /><em>m</em></div></label>
     </div>
   {:else if tool === "merge"}
     {#if mates.length}

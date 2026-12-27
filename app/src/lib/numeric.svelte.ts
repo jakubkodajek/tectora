@@ -93,7 +93,9 @@ export interface NumericOptions {
    * A token that changes whenever the item the field belongs to had an
    * accepted edit: a later refusal of this field is lifted then, though its
    * own stored value did not change (a refused distance must not stay red
-   * after other values of the object were stored, UI-004).
+   * after other values of the object were stored, UI-004). A dialog whose
+   * fields follow from each other counts its values with it: the field the
+   * user emptied is filled again once another one gives its value.
    */
   accepted?: string;
   /**
@@ -758,7 +760,7 @@ export function numeric(input: HTMLInputElement, initial: NumericOptions) {
     update(next: NumericOptions) {
       const switched = next.key !== opts.key;
       const acceptedElsewhere = !switched && next.accepted !== undefined && next.accepted !== opts.accepted;
-      const given = blank && (switched || fmt(next.value) !== fmt(opts.value));
+      const given = blank && (switched || acceptedElsewhere || fmt(next.value) !== fmt(opts.value));
       opts = next;
       if (given) {
         // The dialog itself put another value into the emptied field.
