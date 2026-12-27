@@ -113,7 +113,8 @@ cargo run -p tectora-cli -- mcp --dir path/to/library
 
 | Path | Contents |
 | --- | --- |
-| `crates/tectora-core` | Roof model, roof engine, calculation, quantities, exports, job library, editor operations |
+| `crates/tectora-core` | Roof model, calculation, quantities, exports, job library, editor operations |
+| `crates/tectora-roof` | The roof core: builds the roof faces and lines from the walls |
 | `crates/tectora-mcp` | MCP server for AI clients |
 | `crates/tectora-drawing` | Reader for PDF drawings behind the MCP drawing tools |
 | `crates/tectora-relay` | Client for sending bug reports |
@@ -124,8 +125,9 @@ cargo run -p tectora-cli -- mcp --dir path/to/library
 | `integrations/` | Skills for AI clients and the bug-report relay script |
 | `docs/` | Architecture, file format schema, decisions (`adr/`), release process |
 
-All roof logic lives in `tectora-core`. The app, the CLI and the MCP server
-call the same operations, so they always report the same numbers.
+All roof logic lives in `tectora-roof` and `tectora-core`. The app, the CLI
+and the MCP server call the same operations, so they always report the same
+numbers.
 
 ### Further reading
 

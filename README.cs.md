@@ -116,7 +116,8 @@ cargo run -p tectora-cli -- mcp --dir cesta/ke/knihovne
 
 | Cesta | Obsah |
 | --- | --- |
-| `crates/tectora-core` | Model střechy, výpočetní jádro, výpočet, množství, exporty, knihovna zakázek, editační operace |
+| `crates/tectora-core` | Model střechy, výpočet, množství, exporty, knihovna zakázek, editační operace |
+| `crates/tectora-roof` | Jádro střechy: ze stěn sestaví střešní plochy a čáry |
 | `crates/tectora-mcp` | MCP server pro AI klienty |
 | `crates/tectora-drawing` | Čtení PDF výkresů pro výkresové nástroje MCP |
 | `crates/tectora-relay` | Klient pro odesílání hlášení chyb |
@@ -127,8 +128,8 @@ cargo run -p tectora-cli -- mcp --dir cesta/ke/knihovne
 | `integrations/` | Skilly pro AI klienty a skript relé pro hlášení chyb |
 | `docs/` | Architektura, schéma souboru, rozhodnutí (`adr/`), postup vydání |
 
-Veškerá logika střech je v `tectora-core`. Aplikace, CLI i MCP server volají
-stejné operace, a proto vždy ukazují stejná čísla.
+Veškerá logika střech je v `tectora-roof` a `tectora-core`. Aplikace, CLI i
+MCP server volají stejné operace, a proto vždy ukazují stejná čísla.
 
 ### Další dokumentace (anglicky)
 
