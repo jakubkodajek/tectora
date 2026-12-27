@@ -190,6 +190,10 @@ struct Side<'a> {
     /// before audit r23.
     sound: Vec<usize>,
     seen: std::cell::RefCell<std::collections::HashMap<ItemRef, Overlap>>,
+    /// The buildings each object stands on and the way each window's eave
+    /// runs, for [`went_along`]: read once for a write.
+    stands: std::cell::RefCell<std::collections::HashMap<ItemRef, Option<Vec<usize>>>>,
+    alongs: std::cell::OnceCell<Vec<Option<crate::geom::Point2>>>,
 }
 
 impl<'a> Side<'a> {
@@ -211,6 +215,8 @@ impl<'a> Side<'a> {
             shafts,
             sound,
             seen: std::cell::RefCell::new(std::collections::HashMap::new()),
+            stands: std::cell::RefCell::new(std::collections::HashMap::new()),
+            alongs: std::cell::OnceCell::new(),
         }
     }
 
@@ -238,6 +244,35 @@ impl<'a> Side<'a> {
         }
         let pts = outline(self.p, self.bare(), item)?;
         (pts.len() >= 3).then(|| MultiPolygon::new(vec![to_geo(&pts)]))
+    }
+
+    /// The buildings `item` stands on, all where it stands on none; `None`
+    /// where it has no plan.
+    fn stands_on(&self, item: ItemRef) -> Option<Vec<usize>> {
+        if let Some(on) = self.stands.borrow().get(&item) {
+            return on.clone();
+        }
+        let on = outline(self.p, self.bare(), item).map(|pts| {
+            let n = pts.len() as f64;
+            let mid = crate::geom::Point2::new(
+                pts.iter().map(|p| p.x).sum::<f64>() / n,
+                pts.iter().map(|p| p.y).sum::<f64>() / n,
+            );
+            let on = buildings_at(self.p, self.bare(), mid);
+            if on.is_empty() {
+                (0..self.p.parts.len()).collect()
+            } else {
+                on
+            }
+        });
+        self.stands.borrow_mut().insert(item, on.clone());
+        on
+    }
+
+    /// The way the eave of window `index` runs.
+    fn along(&self, index: usize) -> Option<crate::geom::Point2> {
+        let all = (self.alongs).get_or_init(|| window_alongs_on(self.p, self.bare()));
+        all.get(index).copied().flatten()
     }
 
     /// How much of `item` lies within the shafts (none without towers).
@@ -525,26 +560,17 @@ fn objects_off(a: &Side, b: Option<&Side>, judged: &[ItemRef]) -> Option<OffRoof
 /// Whether `item` of `a` is one of `b` moved as one with the building it
 /// stands on ([`moved_with_building`]); one that stands on none goes with any.
 fn went_along(b: &Side, a: &Side, item: ItemRef) -> bool {
-    (0..b.count(item.kind)).any(|index| {
+    // Mostly it is the one of its own number.
+    let n = b.count(item.kind);
+    let own = (item.index < n).then_some(item.index);
+    let others = (0..n).filter(|k| Some(*k) != own);
+    own.into_iter().chain(others).any(|index| {
         let was = ItemRef { index, ..item };
-        let Some(pts) = outline(b.p, b.bare(), was) else {
+        let Some(on) = b.stands_on(was) else {
             return false;
         };
-        let n = pts.len() as f64;
-        let mid = crate::geom::Point2::new(
-            pts.iter().map(|p| p.x).sum::<f64>() / n,
-            pts.iter().map(|p| p.y).sum::<f64>() / n,
-        );
-        let mut on = buildings_at(b.p, b.bare(), mid);
-        if on.is_empty() {
-            on = (0..b.p.parts.len()).collect();
-        }
         if item.kind == ItemKind::Window {
-            let along = window_alongs_on(b.p, b.bare())
-                .get(index)
-                .copied()
-                .flatten();
-            window_with_building((b.p, index, &on), (a.p, item.index), along)
+            window_with_building((b.p, index, &on), (a.p, item.index), b.along(index))
         } else {
             moved_with_building((b.p, was, &on), (a.p, item))
         }

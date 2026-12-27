@@ -35,12 +35,16 @@ pub(crate) fn object_counts(
 /// Every object's placement (`edit::position`) merged with its facts
 /// (`edit::facts`: host face, measured from eave or pitch break, plan and
 /// slope area, a chimney's height above the roof, a window's outline, a
-/// chimney's or opening's box), both on one roof without objects. `null`
-/// for an object on no face.
-pub(crate) fn placements_with_facts(p: &tectora_core::Project, bare: &[RoofGeometry]) -> Value {
+/// chimney's or opening's box), on one roof without objects (`bare`) and the
+/// calculated one (`geos`). `null` for an object on no face.
+pub(crate) fn placements_with_facts(
+    p: &tectora_core::Project,
+    bare: &[RoofGeometry],
+    geos: &[RoofGeometry],
+) -> Value {
     use tectora_core::edit::{facts, position};
     let pl = position::placements_on(p, bare);
-    let fa = facts::facts_on(p, bare);
+    let fa = facts::facts_on(p, bare, geos);
     let merge = |a: &[Option<position::Placement>], b: &[Option<facts::ObjectFacts>]| -> Value {
         a.iter()
             .enumerate()

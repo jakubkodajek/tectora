@@ -264,13 +264,21 @@ merged onto and a revert.
 | --- | --- |
 | `dormer_below_roof` | the eave lies below the roof under the middle of the front: where a dormer is made or edited, and by a move or a copy. One that comes with a job written whole is stored and told |
 | `dormer_pitch`, `dormer_segments` | a plane under 2 or of 90 degrees and more, which the calculation leaves out |
-| `dormer_direction` | the front is turned more than 45 degrees off the fall line of the face under its middle, read there and 1 cm before and behind it: the face it suits best counts. Not on a level roof |
-| `dormer_too_high` | the top the calculation gives the dormer taken alone (`MODEL-020`, the `dormer_above_roof` it warns of) is more than 2 m above the highest point of its building's roof. A shed roof as steep as the roof or steeper never meets it and rises to the far eave. A shed dormer added, or made one, without a front pitch gets one it is not refused for: 15 degrees where it is then flatter than the roof under its front and not too high; else half that roof's pitch (at most 7.5), halved again down to 2 degrees until it is (`edit::dormers::default_front_pitch`, the editor and MCP alike; a trapezoid dormer only where 15 makes it too high). A pitch that is typed is never changed |
+| `dormer_direction` | the front is turned more than 45 degrees off the fall line of the face under its middle, read there and 1 cm before and behind it: the face it suits best counts. What the rounding of its two ends to millimetres turns a front is no fault; no more than that is let through. Not on a level roof |
+| `dormer_too_high` | the top the calculation gives the dormer taken alone (`MODEL-020`, the `dormer_above_roof` it warns of) is more than 2 m above the highest point of its building's roof. A shed roof as steep as the roof or steeper never meets it and rises to the far eave. A shed dormer added, or made one, without a front pitch gets one it is not refused for: 15 degrees where it is then flatter than the roof under its front and not too high; else half that roof's pitch (at most 7.5), halved again down to 2 degrees until it is (`edit::dormers::default_front_pitch`, the editor and MCP alike; a trapezoid dormer only where 15 makes it too high). A pitch that is typed is never changed. Where the building lies does not matter: a dormer the calculation leaves out far from the origin is judged by the height it is calculated with near it, and one left out there too by its own values |
 | `dormer_width` | a front under 0.1 m |
 | `dormer_overhang` | a front or side overhang over 3 m |
 | `dormer_half_hip` | a half-hip that does not start above the dormer's eave and below its ridge |
 | `object_too_small` | a side under 0.05 m; a negative size is refused, not turned over |
-| `chimney_height` | a top under the ground, or more than 20 m above the roof under it. One under the roof (0: no height given) is stored and told |
+| `chimney_height` | a top under the ground, or more than 20 m above the roof under it (one measure, below). One under the roof (0: no height given) is stored and told |
+
+How far a chimney stands above the roof is measured in one place
+(`edit::facts::above_roof`) for the refusal, the notices, the default top, the
+object bar and `get_project`: from the highest point of the roof as built under
+the whole plan of the chimney, so from the ridge it stands across and from the
+roof of the dormer it stands on (`upper`; `lower` from the lowest point). A
+refusal shows its value with as many decimals as it takes to read past the
+bound.
 
 A dormer whose front is of no standard kind is judged by its own values and
 its height, every dormer on a flat roof by its own values only. Refused is
@@ -423,6 +431,7 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/object_values.rs::a_window_too_small_may_get_larger`
 - Oracle: `crates/tectora-core/tests/object_values.rs::a_steep_dormer_is_told`
 - Oracle: `crates/tectora-core/tests/object_values.rs::a_dormer_of_no_standard_kind_is_too_high_too`
+- Oracle: `crates/tectora-core/tests/object_measures.rs`
 - Oracle: `crates/tectora-core/tests/object_values.rs::a_window_larger_than_its_face_excuses_no_other`
 - Oracle: `crates/tectora-core/tests/object_values.rs::a_building_goes_down_with_a_chimney_without_a_height`
 - Oracle: `crates/tectora-core/tests/object_values.rs::an_object_partly_off_the_roof_goes_with_its_building`

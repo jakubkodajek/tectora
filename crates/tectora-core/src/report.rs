@@ -108,9 +108,17 @@ pub fn calc_of(project: &Project, geos: &[crate::result::RoofGeometry]) -> Value
     if !job.is_empty() {
         out["warnings"] = serde_json::to_value(job).unwrap_or(Value::Null);
     }
+    // How far each chimney's top stands above the roof, as `get_project` gives
+    // it (`placements.chimneys[].above_roof`), for the object bar.
+    if !project.chimneys.is_empty() {
+        let above =
+            |c: &crate::model::Chimney| crate::edit::facts::above_roof(geos, &c.corners, c.height);
+        let tops: Vec<_> = project.chimneys.iter().map(above).collect();
+        out["chimney_tops"] = serde_json::to_value(tops).unwrap_or(Value::Null);
+    }
     // What of the objects on the roof is unusual or lies under it (INP-007),
     // for the Results panel; the wall values' notices the editor marks live.
-    let objects = crate::notices::object_notices(project, &bare);
+    let objects = crate::notices::object_notices(project, &bare, geos);
     if !objects.is_empty() {
         out["object_notices"] = serde_json::to_value(objects).unwrap_or(Value::Null);
     }

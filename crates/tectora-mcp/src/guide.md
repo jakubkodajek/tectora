@@ -260,8 +260,9 @@ The tools cover every operation of the Tectora editor:
   `deducted_m2` (what the calculated roof really loses to it, summed over
   every face it cuts: on a ridge between two pitches it differs from
   `slope_area`; quote this one), for a chimney `above_roof`
-  {`upper`, `lower`} (its top above the roof on the upper and lower side;
-  `top_below_roof` when the top is under the roof), for chimneys and
+  {`upper`, `lower`} (its top above the highest and the lowest point of the
+  roof under its plan, the ridge it stands across and a dormer's roof
+  included; `top_below_roof` when the top is under the highest), for chimneys and
   openings `box` (as `update_opening` takes it), for windows `outline` in
   plan. A dormer's `section.above_roof` says how far it rises above the
   roof it stands on. `place_item` moves one object to such distances:

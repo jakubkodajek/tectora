@@ -70,6 +70,14 @@ pub struct Placement {
 pub fn bare_roof(project: &Project) -> Vec<RoofGeometry> {
     let mut rest = project.clone();
     rest.dormers.clear();
+    roof_with_dormers(&rest)
+}
+
+/// The roof as built, with the dormers and without the chimneys, openings and
+/// windows: what a chimney's height is measured from (`INP-007`). None where
+/// the core cannot calculate it.
+pub(crate) fn roof_with_dormers(project: &Project) -> Vec<RoofGeometry> {
+    let mut rest = project.clone();
     rest.chimneys.clear();
     rest.roof_openings.clear();
     rest.windows.clear();

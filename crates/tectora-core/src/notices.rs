@@ -14,7 +14,7 @@
 use serde::Serialize;
 
 use crate::edit::dormers::{DormerKind, faults_on, parse_dormer};
-use crate::edit::facts::{above_plan, facts_on, plan_area};
+use crate::edit::facts::{above_roof, facts_on, plan_area};
 use crate::edit::openings::opening_box;
 use crate::edit::position::{bare_roof, inside};
 use crate::edit::transform::{ItemKind, ItemRef};
@@ -352,8 +352,10 @@ fn building_below(project: &Project, host: usize, at: Point2) -> Option<(usize, 
 }
 
 /// The notices of the dormers, chimneys, roof windows and openings
-/// (`INP-007`), on the roof of the walls alone (`edit::position::bare_roof`),
-/// in the order dormers, chimneys, windows, openings:
+/// (`INP-007`), on the roof of the walls alone (`bare`,
+/// `edit::position::bare_roof`) and, for a chimney's height, on the calculated
+/// one with its dormers (`built`), in the order dormers, chimneys, windows,
+/// openings:
 /// - `unusual_object_size`: a window, chimney or opening that takes more
 ///   than half of the face it lies on, or a window or chimney with a side
 ///   over 3 m (6 m typed for 0.6), with the area it takes, m²;
@@ -371,7 +373,11 @@ fn building_below(project: &Project, host: usize, at: Point2) -> Option<(usize, 
 ///   cut out of the roof above, `value` m between the lower one's
 ///   highest point and the taller one's eave;
 /// - `unusual_pitch`: a dormer's plane over 75°.
-pub fn object_notices(project: &Project, bare: &[RoofGeometry]) -> Vec<InputNotice> {
+pub fn object_notices(
+    project: &Project,
+    bare: &[RoofGeometry],
+    built: &[RoofGeometry],
+) -> Vec<InputNotice> {
     let mut out = Vec::new();
     let mut add_on = |kind, part, item, index, value: f64| {
         if value.is_finite() {
@@ -416,7 +422,7 @@ pub fn object_notices(project: &Project, bare: &[RoofGeometry]) -> Vec<InputNoti
         dormers: Vec::new(),
         ..project.clone()
     };
-    let facts = facts_on(&asked, bare);
+    let facts = facts_on(&asked, bare, built);
     // The area an object takes of its face, where that or a side is unusual.
     let unusual = |fact: &crate::edit::facts::ObjectFacts, side: f64| {
         let took = fact.slope_area?;
@@ -454,7 +460,7 @@ pub fn object_notices(project: &Project, bare: &[RoofGeometry]) -> Vec<InputNoti
         if let Some(took) = unusual_box(fact, c, side(c)) {
             add!("unusual_object_size", ItemKind::Chimney, i, took);
         }
-        match above_plan(bare, &c.corners, c.height) {
+        match above_roof(built, &c.corners, c.height).map(|a| a.upper) {
             Some(above) if above <= 0.0 => {
                 add!("chimney_below_roof", ItemKind::Chimney, i, -above);
             }
@@ -538,7 +544,7 @@ pub fn input_notices(project: &Project, geos: &[RoofGeometry]) -> Vec<InputNotic
         && project.roof_openings.is_empty());
     if objects && geos.iter().any(|g| !g.faces.is_empty()) {
         // A calculation of its own: inside the caller's bound, or its own.
-        let found = crate::work::calculate(|| object_notices(project, &bare_roof(project)));
+        let found = crate::work::calculate(|| object_notices(project, &bare_roof(project), geos));
         out.extend(found.unwrap_or_default());
     }
     out
