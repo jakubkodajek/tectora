@@ -1,7 +1,7 @@
 // Audit round 26 (final release pass): a dialog the AI opens over Settings or
 // Report a bug is painted on top (UI-2502), and a wall-bar edit is made on
 // the wall as it is at its turn, after the core's wall-rule check of the
-// edit before it (ERR-2501, HUNT-2501, HUNT-2502). The check is held with
+// edit before it (ERR-2501, HUNT-2501, HUNT-2502; review UI-001). The check is held with
 // `page.route` and released (a gate); no sleeps.
 import fs from "node:fs";
 import path from "node:path";
@@ -11,6 +11,7 @@ import { hold } from "./review";
 import { bar, firstArea, openEditor, selectWall } from "./editor";
 import { bridge, createExample, expect, loadProject, test, waitForProject } from "./fixtures";
 import { cs } from "./i18n";
+import { buildDormer, defaultParams } from "../src/lib/dormers";
 
 // TECTORA_SHOTS=<folder>/ saves a screenshot after each test (fix evidence).
 test.afterEach(async ({ page }, info) => {
@@ -190,3 +191,49 @@ test("HUNT-2502: an eave typed above a break, then Height and overhang to all wi
   await expect(app.toasts().filter({ hasText: cs("edge.heightAllRefused") })).toHaveCount(0);
   await expect(refused).toHaveCount(1);
 });
+
+// ---- "Pitch to all eaves" right after a refused pitch (review 2026-12-27 UI-001).
+
+for (const answer of ["during", "after"] as const) {
+  test(`UI-001: a pitch the core refuses ${answer} the click on Pitch to all eaves leaves every other wall's pitch, one notice`, async ({ app, page }) => {
+    const id = await createExample("gable", "R26 sklon na vše");
+    const p = await loadProject(id);
+    // A flatter roof makes the dormer longer: it would reach the window.
+    p.chimneys = [];
+    p.roof_openings = [];
+    p.windows = [{ x: 5, y: 3.15, width: 0.5, height: 0.4 }];
+    p.dormers = [buildDormer({ ...defaultParams("gable", { x: 4, y: 1 }, 0, 4.4), width: 2 })];
+    p.parts[0].edges[2].pitch_deg = 33;
+    await bridge("save_project", { id, project: p });
+    const before = await loadProject(id);
+    await openEditor(app, "R26 sklon na vše");
+    await firstArea(page);
+    await selectWall(page, 0);
+    const def = bar(page, "def.title");
+    const pitch = def.getByLabel(cs("edge.pitch")).first();
+    const refused = app.toasts().filter({ hasText: cs("opening.overlap.title") });
+    const checks = await hold(page, "object_off_roof");
+    await pitch.fill("26");
+    const b = (await def.getByRole("button", { name: cs("edge.pitchAll"), exact: true }).boundingBox())!;
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    // The press commits the field, so its pitch goes to the check.
+    await page.mouse.down();
+    await expect.poll(() => checks.held()).toBeGreaterThan(0);
+    if (answer === "during") {
+      checks.release();
+      await expect(refused).toHaveCount(1);
+      await page.mouse.up();
+    } else {
+      await page.mouse.up();
+      checks.release();
+      await expect(refused).toHaveCount(1);
+    }
+    // An edit made after it is saved after it: "to all" has had its turn by then.
+    const overhang = def.getByLabel(cs("edge.overhang")).first();
+    await overhang.fill("0,77");
+    await page.keyboard.press("Enter");
+    const after = await waitForProject(id, (j) => j.parts[0].edges[0].overhang === 0.77);
+    expect(after.parts[0].edges.map((e: any) => e.pitch_deg)).toEqual(before.parts[0].edges.map((e: any) => e.pitch_deg));
+    await expect(refused).toHaveCount(1);
+  });
+}

@@ -17,6 +17,7 @@
   import { prefs, presets, savePrefs } from "./settings.svelte";
   import { tick } from "svelte";
   import { stepMemory, stepStart, stepTarget, stepWall, wallStepKey, type StepMemory } from "./wallstep";
+  import { pressClock } from "./toall";
   import { eavePitchFor, gablePatch, halfHipOffPatch, rememberEavePitch } from "./walltype";
 
   let {
@@ -297,8 +298,8 @@
     });
   }
 
-  /** When "Height and overhang to all" was pressed: a refusal of the eave typed just before that came after it stops it (audit r26 HUNT-2502). */
-  let heightAllDown: number | null = null;
+  /** When a "to all" button was pressed: a refusal of the value typed just before that came after it stops it (audit r26 HUNT-2502, review UI-001). */
+  const toAllPress = pressClock();
 
   function setType(toGable: boolean) {
     if (!edge || toGable === gable) return;
@@ -546,10 +547,11 @@
             <span class="obj-cap" id="def-grp-all">{t("edge.grpAll")}</span>
             <div class="fields">
               {#if !gable && !marker}
-                <button class="btn sm" disabled={flat} onclick={() => onapplyall({ pitch_deg: edge.pitch_deg })} title={flat ? t("edge.flatOff") : t("edge.pitchAllHint")}>{t("edge.pitchAll")}</button>
+                <button class="btn sm" disabled={flat} onpointerdown={toAllPress.down}
+                  onclick={(e) => onapplyall({ pitch_deg: edge.pitch_deg }, toAllPress.take(e))} title={flat ? t("edge.flatOff") : t("edge.pitchAllHint")}>{t("edge.pitchAll")}</button>
               {/if}
-              <button class="btn sm" onpointerdown={() => (heightAllDown = performance.now())}
-                onclick={(e) => { const at = e.detail > 0 && heightAllDown !== null ? heightAllDown : performance.now(); heightAllDown = null; onapplyall({ eave_height: edge.eave_height, overhang: edge.overhang }, at); }} title={t("edge.heightAllHint")}>{t("edge.heightAll")}</button>
+              <button class="btn sm" onpointerdown={toAllPress.down}
+                onclick={(e) => onapplyall({ eave_height: edge.eave_height, overhang: edge.overhang }, toAllPress.take(e))} title={t("edge.heightAllHint")}>{t("edge.heightAll")}</button>
               {#if covered}
                 <button class="btn sm" onclick={() => onapplyall({ material: edge.material ?? 1 })} title={t("edge.materialAllHint")}>{t("edge.materialAll")}</button>
               {/if}
