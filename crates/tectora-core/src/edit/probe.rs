@@ -115,15 +115,24 @@ pub fn height_off_roof(geos: &[RoofGeometry], q: [f64; 3]) -> Option<f64> {
 /// [`height_off_roof`], for a point a rounding beside the outermost side of a
 /// face too.
 pub fn height_off_faces(geos: &[RoofGeometry], q: [f64; 3]) -> Option<f64> {
+    (heights_near(geos, q).into_iter())
+        .map(|z| (z - q[2]).abs())
+        .reduce(f64::min)
+}
+
+/// For each calculated face at the plan point of `q`, a rounding beside its
+/// sides included, the heights of it there that are nearest to `q`: its plane's
+/// and that of its sides.
+pub(crate) fn heights_near(geos: &[RoofGeometry], q: [f64; 3]) -> Vec<f64> {
     /// In plan, m: the rounding of a corner to millimetres.
     const BESIDE: f64 = 5e-3;
     let p = Point2::new(q[0], q[1]);
-    let mut least = f64::INFINITY;
+    let mut out = Vec::new();
     for f in geos.iter().flat_map(|g| &g.faces) {
         if over(&f.polygon, p)
             && let Some(z) = plane_z(&f.polygon, p)
         {
-            least = least.min((z - q[2]).abs());
+            out.push(z);
         }
         // The heights a side of the face runs through at that point.
         let n = f.polygon.len();
@@ -151,10 +160,10 @@ pub fn height_off_faces(geos: &[RoofGeometry], q: [f64; 3]) -> Option<f64> {
             *seen = (seen.0.min(low), seen.1.max(high));
         }
         if let Some((low, high)) = span {
-            least = least.min((low - q[2]).max(q[2] - high).max(0.0));
+            out.push(q[2].max(low).min(high));
         }
     }
-    least.is_finite().then_some(least)
+    out
 }
 
 /// The shafts of the project's towers in plan, with the tower's index:
@@ -501,16 +510,22 @@ pub fn line_ends_at(
     clicked: [Option<Point2>; 2],
     code: &str,
 ) -> [[f64; 3]; 2] {
+    let beside = clicked.map(|c| if c.is_some() { ROOF_SNAP } else { ON_LINE });
+    let at = [0, 1].map(|i| clicked[i].unwrap_or(points[i]));
+    // Along a line the grid moves no end: the foot and the eave of a tower are
+    // no side of a face, on which a click lies before the grid.
+    let on_line = plan_points_along(lines, at, beside);
     let ends = [0, 1].map(|i| match clicked[i] {
-        Some(c) => clicked_line_end(geos, c, points[i]),
+        Some(c) => clicked_line_end(geos, c, on_line.map_or(points[i], |q| q[i])),
         None => line_end_at(geos, points[i]),
     });
-    let beside = clicked.map(|c| if c.is_some() { ROOF_SNAP } else { ON_LINE });
-    let along = ends_along(
-        lines,
-        [0, 1].map(|i| clicked[i].unwrap_or(points[i])),
-        beside,
-    );
+    let mut along = ends_along(lines, at, beside);
+    // Nor does it go to a line farther off than the one it runs along, which
+    // may bend.
+    if let Some(on) = on_line.filter(|_| clicked.iter().all(Option::is_some)) {
+        let off = at[0].distance(on[0]).max(at[1].distance(on[1]));
+        along.retain(|a| a.off <= off + SAME_ROOF);
+    }
     // A line of the drawn kind that bends there (the foot of a tower over a
     // ridge) is no one line: its ends lie on the roof, as the four steps say.
     let along = best_along(&along, code)
@@ -526,6 +541,59 @@ pub fn line_ends_at(
             (0..2).any(|i| (a[i][2] - ends[i][2]).abs() > SAME_ROOF || off(a, ends[i]) > SAME_ROOF)
         })
         .map_or(ends, |a| a.map(on_nanometre))
+}
+
+/// Where in plan the two points `at` lie on the line that both run along, each
+/// at most its `beside` off it, whatever its heights (the foot of a tower over a
+/// ridge bends): on an end of one of its pieces within [`ROOF_SNAP`], else at
+/// the point nearest to it. `None` where they run along no line.
+fn plan_points_along(
+    lines: &[CalculatedLine],
+    at: [Point2; 2],
+    beside: [f64; 2],
+) -> Option<[Point2; 2]> {
+    if at[0].distance(at[1]) <= 2.0 * beside[0].max(beside[1]) {
+        return None;
+    }
+    let plan = |q: [f64; 3]| Point2::new(q[0], q[1]);
+    let drawn: Vec<[Point2; 2]> = (lines.iter())
+        .map(|(_, (a, b))| [plan(*a), plan(*b)])
+        .filter(|[a, b]| a.distance(*b) > SAME_ROOF)
+        .collect();
+    crate::work::tick(drawn.len());
+    let off = |[a, b]: [Point2; 2], p: Point2| {
+        ((p.y - a.y) * (b.x - a.x) - (p.x - a.x) * (b.y - a.y)).abs() / a.distance(b)
+    };
+    let nearest = |[a, b]: [Point2; 2], p: Point2| {
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy);
+        let t = t.clamp(0.0, 1.0);
+        Point2::new(a.x + t * dx, a.y + t * dy)
+    };
+    let by_distance =
+        |p: Point2| move |a: &Point2, b: &Point2| p.distance(*a).total_cmp(&p.distance(*b));
+    let (_, l) = (drawn.iter())
+        .map(|l| ([0, 1].map(|i| off(*l, at[i])), l))
+        .filter(|(o, _)| o[0] <= beside[0] && o[1] <= beside[1])
+        .min_by(|(a, _), (b, _)| a[0].max(a[1]).total_cmp(&b[0].max(b[1])))?;
+    crate::work::tick(drawn.len());
+    let pieces: Vec<[Point2; 2]> = (drawn.iter().copied())
+        .filter(|o| o.iter().all(|q| off(*l, *q) <= SAME_ROOF))
+        .collect();
+    let ends = [0, 1].map(|i| {
+        let p = at[i];
+        let corner = (pieces.iter().flatten().copied())
+            .filter(|q| p.distance(*q) <= ROOF_SNAP)
+            .min_by(by_distance(p));
+        let on = || pieces.iter().map(|o| nearest(*o, p)).min_by(by_distance(p));
+        corner
+            .or_else(on)
+            .filter(|q| p.distance(*q) <= ROOF_SNAP * std::f64::consts::SQRT_2)
+    });
+    let [Some(a), Some(b)] = ends else {
+        return None;
+    };
+    Some([a, b].map(|q| Point2::new(round_to(q.x, 9), round_to(q.y, 9))))
 }
 
 /// The ends of a hand-drawn line where they lie on a calculated one.

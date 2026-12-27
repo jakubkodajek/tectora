@@ -365,7 +365,10 @@ height 0.
 The plan's grid does not take an end off the roof: a click lies on the roof
 corner, else on the line of the roof (ridge, hip, valley, eave, verge) within
 25 cm of the pointer, before the grid. Farther from every line the grid holds,
-but it pulls no click off the roof and none onto it. With Alt there is no grid:
+but it pulls no click off the roof and none onto it. Two clicks along one
+calculated line in plan, the foot or the eave of a tower too and also where it
+bends, lie on it: on an end of it within 25 cm, else at the point nearest to the
+click, whatever the grid drew. With Alt there is no grid:
 the end lies as one given by `[x, y]`, by the four steps and, with the other
 end, along a line within 5 cm.
 

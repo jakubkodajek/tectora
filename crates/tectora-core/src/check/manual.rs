@@ -222,6 +222,13 @@ const TYPED_TIMES: f64 = 10.0;
 const SAME_LINE: f64 = 0.05 + 1e-3;
 /// Height a hand-drawn line may lie off another one and be the same, m.
 const SAME_HEIGHT: f64 = 0.1;
+
+/// Whether two heights are one, for every check of this module: what is no
+/// more on a line for one of them is off it for the others.
+fn same_height(a: f64, b: f64) -> bool {
+    (a - b).abs() <= SAME_HEIGHT
+}
+
 /// From this far above a calculated line a hand-drawn one is another line, m.
 const OWN_HEIGHT: f64 = 1.0;
 /// From this far beyond its shaft a tower's roof is told, m.
@@ -443,7 +450,7 @@ fn doubled_by_hand(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<f64> 
 fn laid_on_roof(l: &crate::model::ManualLine, geos: &[RoofGeometry]) -> bool {
     [l.a, l.b].iter().all(|q| {
         let at = crate::edit::probe::line_end_at(geos, Point2::new(q[0], q[1]));
-        q[2] != 0.0 && (at[2] - q[2]).abs() <= SAME_HEIGHT
+        q[2] != 0.0 && same_height(at[2], q[2])
     })
 }
 
@@ -459,21 +466,24 @@ fn left_by_roof(
     roofs: [&[RoofGeometry]; 2],
 ) -> bool {
     let at = |t: f64| [0, 1, 2].map(|k| l.0[k] + t * (l.1[k] - l.0[k]));
-    let on_a_roof = |q: [f64; 3]| {
-        let off = roofs.map(|r| crate::edit::probe::height_off_faces(r, q));
-        off.iter().flatten().any(|v| *v <= SAME_HEIGHT)
-    };
-    let points = [part.0, (part.0 + part.1) / 2.0, part.1].map(at);
-    if points.iter().all(|q| on_a_roof(*q)) {
-        return false;
-    }
     let (dx, dy) = (o.1[0] - o.0[0], o.1[1] - o.0[1]);
-    let above = |q: &[f64; 3]| {
+    // The point of `o` at a point of the line, which may lie a step of the grid
+    // beside it, where a sloped roof has another height.
+    let foot = |q: [f64; 3]| {
         let t = ((q[0] - o.0[0]) * dx + (q[1] - o.0[1]) * dy) / (dx * dx + dy * dy);
-        q[2] - (o.0[2] + t * (o.1[2] - o.0[2]))
+        [0, 1, 2].map(|k| o.0[k] + t * (o.1[k] - o.0[k]))
     };
+    // The roof that `o` is a line of is no other one, however near.
+    let on_another = |&(q, on): &([f64; 3], [f64; 3])| {
+        roofs.iter().any(|r| {
+            (crate::edit::probe::heights_near(r, [on[0], on[1], q[2]]).into_iter())
+                .any(|z| same_height(z, q[2]) && !same_height(z, on[2]))
+        })
+    };
+    let points = [part.0, (part.0 + part.1) / 2.0, part.1].map(|t| (at(t), foot(at(t))));
     // To the millimetre.
-    points.iter().map(above).fold(f64::MIN, f64::max) < OWN_HEIGHT - 1e-3
+    !points.iter().all(on_another)
+        && (points.iter().map(|(q, on)| q[2] - on[2])).fold(f64::MIN, f64::max) < OWN_HEIGHT - 1e-3
 }
 
 /// The piece of the line `l` of plan length `run` that lies on `o`, as the
@@ -502,7 +512,7 @@ fn shared_share(l: ([f64; 3], [f64; 3]), run: f64, o: ([f64; 3], [f64; 3])) -> O
     let apart = |s: f64| {
         let own = a[2] + (b[2] - a[2]) * s / run;
         let its = o.0[2] + (o.1[2] - o.0[2]) * (s - c) / (d - c);
-        (own - its).abs() > SAME_HEIGHT
+        !same_height(own, its)
     };
     if !flat(l) && !flat(o) && (apart(from) || apart(to)) {
         return None;

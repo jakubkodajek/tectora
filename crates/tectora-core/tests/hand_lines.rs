@@ -451,3 +451,116 @@ fn a_dormer_made_pointed_has_its_eave_on_the_house() {
         assert!(v["eave_height"].is_null(), "{v}");
     }
 }
+
+/// R3-UI-02: every line of the examples drawn over by hand, also a grid step
+/// beside it, after the eaves went up or down by a little more or less than the
+/// 10 cm two heights are one within, and by exactly that.
+#[test]
+fn a_doubled_line_is_told_at_every_height() {
+    let plan = |q: [f64; 3]| Point2::new(q[0], q[1]);
+    let spelled = [
+        0.05,
+        0.09,
+        0.1,
+        0.30000000000000004 - 0.2,
+        0.1 - 1e-12,
+        0.1 + 1e-12,
+    ];
+    let by: Vec<f64> = (spelled.iter().chain(&[0.11, 0.12, 0.14, 0.2]))
+        .flat_map(|d| [*d, -*d])
+        .collect();
+    let mut looked = 0;
+    for example in tectora_core::examples::EXAMPLES.iter() {
+        let was = example.project();
+        let mut p = was.clone();
+        let lines = calculated_lines(&was, &generate_project(&was));
+        for (code, (a, b)) in &lines {
+            let run = plan(*a).distance(plan(*b));
+            if run < 0.8 {
+                continue;
+            }
+            let (x, y) = ((b[1] - a[1]) / run * 0.04, (a[0] - b[0]) / run * 0.04);
+            for side in [0.0, 1.0, -1.0] {
+                let to = |q: [f64; 3]| [q[0] + side * x, q[1] + side * y, q[2]];
+                p.manual_lines = vec![line(code, to(*a), to(*b))];
+                // One beside a sloped line lies there on the roof.
+                if doubled(&p) < run - 0.1 {
+                    continue;
+                }
+                for d in &by {
+                    let mut q = p.clone();
+                    let edges = q.parts.iter_mut().flat_map(|r| &mut r.edges);
+                    for e in edges {
+                        e.eave_height += d;
+                        e.breaks.iter_mut().for_each(|k| k.height += d);
+                        e.half_hip.iter_mut().for_each(|k| k.height += d);
+                    }
+                    let same = |(c, (g, h)): &(&str, ([f64; 3], [f64; 3]))| {
+                        c == code
+                            && plan(*g).distance(plan(*a)) < 0.01
+                            && plan(*h).distance(plan(*b)) < 0.01
+                    };
+                    if !calculated_lines(&q, &generate_project(&q)).iter().any(same) {
+                        continue;
+                    }
+                    looked += 1;
+                    let told = doubled(&q);
+                    let name = &example.id;
+                    assert!(
+                        told > run - 0.1,
+                        "{name:?} {code} {a:?} {b:?} {side} {d}: {told}"
+                    );
+                }
+            }
+        }
+    }
+    assert!(looked > 2000, "{looked}");
+}
+
+/// R3-UI-03: along the foot of a tower the grid moves no end, on a pitched and
+/// a flat roof, beside a ridge and over it, upright and turned.
+#[test]
+fn a_click_along_a_towers_foot_stays_where_it_is() {
+    for (y, flat, overhang) in [
+        (4.0, false, 0.3),
+        (4.0, true, 0.3),
+        (4.0, false, 0.0),
+        (2.0, false, 0.3),
+        (2.0, false, 0.0),
+    ] {
+        let mut p = with_tower(35.0, y, 8.0, overhang);
+        p.flat_roof = flat;
+        // Along the front and along a side, which crosses the ridge at y = 4.
+        let front = |s: f64, off: f64| [5.0 + s, y - 1.0 - off];
+        let side = |s: f64, off: f64| [4.0 - off, y + s];
+        let sides: [&dyn Fn(f64, f64) -> [f64; 2]; 2] = [&front, &side];
+        for (k, at) in sides.into_iter().enumerate() {
+            for (from, to) in [(0.6, -0.5), (0.55, -0.6), (-0.6, 0.5)] {
+                for off in [0.0, 0.02, 0.1] {
+                    let xy = |q: [f64; 2]| json!({ "x": q[0], "y": q[1] });
+                    // The magnet of the grid draws both at the corners.
+                    let drawn = [at(f64::signum(from), 0.0), at(f64::signum(to), 0.0)];
+                    let clicked = [at(from, off), at(to, off)];
+                    let v = ask(json!({
+                        "op": "line_ends", "project": p, "code": "M",
+                        "points": drawn.map(xy), "clicked": clicked.map(xy),
+                    }));
+                    let ends: Vec<[f64; 3]> = serde_json::from_value(v["ends"].clone()).unwrap();
+                    let what = format!("{y} {flat} {overhang} {k} {from} {to} {off}: {ends:?}");
+                    for (e, want) in ends.iter().zip([at(from, 0.0), at(to, 0.0)]) {
+                        assert!((e[0] - want[0]).hypot(e[1] - want[1]) < 1e-6, "{what}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A click within 25 cm of a corner of the foot takes the corner, as at a roof.
+#[test]
+fn a_click_at_the_corner_of_a_towers_foot_takes_it() {
+    let p = with_tower(35.0, 4.0, 8.0, 0.3);
+    let [_, clicked] = laid(&p, "WV", [4.1, 3.0], [5.5, 3.0]);
+    assert!((clicked[0][0] - 4.0).abs() < 1e-6, "{clicked:?}");
+    assert!((clicked[1][0] - 5.5).abs() < 1e-6, "{clicked:?}");
+}
