@@ -420,6 +420,25 @@ pub(super) fn chains_on(
                 let dd = f.d(at + dir) - f.d(at);
                 (dd < -PARALLEL_EPS * dir.len().max(1.0)).then(|| at + dir * ((-v - f.d(at)) / dd))
             };
+            // A side on the line of the wall round the gable's end goes on along
+            // that wall, not over the Front: the plane is the roof to the end
+            // of the Front, which that line meets square only round a right
+            // angle.
+            let m = groups.len();
+            let to_the_end = |from: V2, at: V2| {
+                let (s, k) = match f.s(at) {
+                    s if s.abs() <= POINT_EPS_X16 => (0.0, (i + m - 1) % m),
+                    s if (s - f.len).abs() <= POINT_EPS_X16 => (f.len, (i + 1) % m),
+                    _ => return None,
+                };
+                let own = planed(&groups[k]) && on(&frames[k], from) && on(&frames[k], at);
+                own.then(|| f.at(s, -v))
+            };
+            let reach = |from: V2, at: V2| {
+                let line = reach(from, at)?;
+                let end = to_the_end(from, at).filter(|e| (*e - line).len() > POINT_EPS_X16);
+                Some(end.unwrap_or(line))
+            };
             let lines = match (reach(prev, p), reach(next, q)) {
                 (Some(p2), Some(q2)) => Some(((p, p2), (q, q2))),
                 _ if hi - lo <= DRAWN_EPS || groups[i].eave_wall => None,
