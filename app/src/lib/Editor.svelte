@@ -546,10 +546,12 @@
   // (DATA-006, the core's `export::ready` refuses it too).
   const cutExceeds = $derived(!!result?.parts.some((p) => p.geometry.warnings?.some((w) => w.kind === "cut_exceeds_face")));
   const blockedReason = $derived(
-    project && !hasBuilding(project) ? t("tool.exportEmpty") : !result || roofError ? t("tool.exportBlocked") : result.problems?.length ? t("tool.exportBlockedProblems") : cutExceeds ? t("tool.exportBlockedCut") : null,
+    !result || roofError ? t("tool.exportBlocked") : result.problems?.length ? t("tool.exportBlockedProblems") : cutExceeds ? t("tool.exportBlockedCut") : null,
   );
+  // An empty job has nothing to export; its status and stored result name their own reason (`res.empty`, UX-102).
+  const exportBlocked = $derived(project && !hasBuilding(project) ? t("tool.exportEmpty") : blockedReason);
   $effect(() => {
-    if (blockedReason) exporting = false;
+    if (exportBlocked) exporting = false;
   });
   // The banner's change line and the plan's marks: the approved state
   // against the job now (UX-2001); each step's own change is in the AI tab.
@@ -5121,7 +5123,7 @@
     </div>
     <!-- Export stands apart at the right end: it is the job's output, not an editing tool. -->
     <div class="group minor end">
-      <button class="tool" class:on={exporting} aria-pressed={exporting} disabled={!!blockedReason} onclick={() => (exporting = true)} title={blockedReason ?? t("tool.exportHint")}><Icon name="download" /><span>{t("tool.export")}</span></button>
+      <button class="tool" class:on={exporting} aria-pressed={exporting} disabled={!!exportBlocked} onclick={() => (exporting = true)} title={exportBlocked ?? t("tool.exportHint")}><Icon name="download" /><span>{t("tool.export")}</span></button>
     </div>
   </div>
   {/if}
