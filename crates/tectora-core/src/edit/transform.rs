@@ -136,6 +136,13 @@ fn map_part(part: &RoofPart, m: Power, name: String) -> RoofPart {
     }
 }
 
+/// The mirror image of `part`, its roof and direction changes with it.
+pub(super) fn mirrored(part: &RoofPart) -> RoofPart {
+    let centre = Point2::new(0.0, 0.0);
+    let m = Power(PlanMap::Mirror { centre, deg: 90.0 }, 1);
+    map_part(part, m, part.name.clone())
+}
+
 /// A dormer's walls as a chain; its host wall moves with it. A map that
 /// flips reverses the building's walls, so the host wall's ends swap too:
 /// the calculation finds the host by the wall's start and end.
