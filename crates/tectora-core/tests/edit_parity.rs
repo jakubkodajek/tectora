@@ -546,6 +546,22 @@ fn transform_cases(c: &mut Cases) {
                 to(transform::inside_outline(&part, Point2::new(q.0, q.1))),
             );
         }
+        // A tower on a corner and on a wall, a grid step off, and beside it.
+        let (a, b) = (part.edges[0].start, part.edges[1].start);
+        for q in [
+            (a.x, a.y),
+            (b.x, b.y),
+            ((a.x + b.x) / 2.0, (a.y + b.y) / 2.0),
+            (a.x - 0.03, a.y - 0.03),
+            (a.x - 0.2, a.y - 0.2),
+            (5.0, 5.0),
+        ] {
+            c.add(
+                "tower_on",
+                json!({ "part": jp, "p": p(q.0, q.1) }),
+                to(transform::tower_on(&part, Point2::new(q.0, q.1))),
+            );
+        }
         for ei in 0..part.edges.len() {
             for d in [0.5, -0.25, 1.0005] {
                 let mut out = part.clone();
@@ -1143,6 +1159,7 @@ fn every_operation_has_cases() {
         "regular_polygon",
         "part_centre",
         "inside_outline",
+        "tower_on",
         "build_dormer",
         "parse_dormer",
         "default_params",

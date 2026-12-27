@@ -150,7 +150,11 @@ The tools cover every operation of the Tectora editor:
 
 - Walls: `edit_walls` (move, insert or delete a corner, set a wall length,
   insert a direction change, shift a wall in parallel, rename the part;
-  a moved corner takes its direction changes along), `set_outline`,
+  a moved corner takes its direction changes along), `set_outline` (each wall
+  keeps its roof when the footprint is moved, turned, scaled or corrected; the
+  same corners change nothing; with corners added or left out direction
+  changes are dropped, and walls that are new get the building's usual eave
+  and are listed in `new_walls`: set their roof with `update_edges`),
   `update_edges` (also `clad` for a clad gable and `direction_deg` to turn
   or flip a direction change; with `all` a pitch leaves gables alone).
 - Parts: `add_part`, `add_shape_part` (standard roofs and regular polygons;
@@ -589,7 +593,7 @@ The tools cover every operation of the Tectora editor:
   it in `towers` (indices), not as a chimney. A rectangular tower's tier
   lists the other pair of sides as `depth_sides` (pitch, area).
 - A tower moves, rotates and is copied with the building its centre stands
-  in (`transform_part`), rises with it (`set_part_height`; a height that
+  in or on, its walls and corners included (`transform_part`), rises with it (`set_part_height`; a height that
   would put its overhang's eave under the ground is refused with
   `(tower_overhang)`, nothing saved), and is deleted with it
   (`delete_items` of the part, or a part replaced so that the tower stands

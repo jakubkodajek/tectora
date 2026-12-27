@@ -258,7 +258,7 @@ pub fn zero_length_walls(part: &RoofPart) -> Vec<usize> {
 /// a point: points are typed to the centimetre, so the mark and the corner
 /// it belongs to can lie 7 mm apart (MODEL-021). The model's check of
 /// walls on each other keeps its 5 mm (`model::MARKER_SNAP`).
-const MARKER_LEN: f64 = 1e-2;
+pub(crate) const MARKER_LEN: f64 = 1e-2;
 
 /// The corners of `part` the kernel takes, wall by wall.
 ///

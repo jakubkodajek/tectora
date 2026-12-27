@@ -3,8 +3,8 @@
 //! the same code the app's dialogs use.
 
 use serde_json::{Value, json};
-use tectora_core::RoofPart;
 use tectora_core::edit::corners::corner_group;
+use tectora_core::edit::outline::{default_wall, keep_walls};
 use tectora_core::edit::plain_edge;
 use tectora_core::edit::transform::{
     MAX_COPIES, MAX_POLYGON_SIDES, PlanMap, part_centre, regular_polygon, shift_wall,
@@ -12,6 +12,7 @@ use tectora_core::edit::transform::{
 };
 use tectora_core::examples::{StandardRoof, standard_roof};
 use tectora_core::geom::Point2;
+use tectora_core::model::{EdgeDef, RoofPart};
 use tectora_core::settings::Settings;
 
 use crate::Server;
@@ -46,7 +47,7 @@ pub(crate) fn set_outline_tool() -> Value {
     let part_schema = part_schema();
     json!({
         "name": "set_outline",
-        "description": "Replace the footprint points of a part. Each wall keeps its definitions, from whichever corner and whichever way round `points` starts: the one between the same two corners, along the same line, from one of its corners, or the nearest that runs the same way (moved). If no wall runs as an old one did (the house turned), they are kept by index. New edges copy the previous last edge or `defaults`. Towers of the part left standing on no building are deleted with the old outline (`removed_with_outline`).",
+        "description": "Replace the footprint points of a part. Each wall keeps its roof definition and direction changes, from whichever corner and whichever way round `points` starts, when the outline is the old one moved, turned, scaled, mirrored or corrected a little; the same corners change nothing. A rectangle turned by exactly 180° cannot be told from one that was moved: turn a building with `transform_part`. Any other outline (corners added or left out, walls in new directions) keeps the definition of each wall it still has: the one between the same two corners, along the same line, from one of its corners, or the nearest that runs the same way; its direction changes are dropped (`edit_walls` `insert_direction_change` sets them again). A wall that is no old one is listed in the answer's `new_walls` (edge indices) and gets the building's most common eave, never a gable, or `defaults`: set its roof with `update_edges`. Towers of the part left standing on no building are deleted with the old outline (`removed_with_outline`).",
         "inputSchema": schema(json!({
             "id": { "type": "string" },
             "part": { "type": "integer" },
@@ -225,46 +226,51 @@ impl Server {
         let points = parse_points(arg(args, "points")?)?;
         // A part stored without walls (ERR-010) takes the new-roof
         // defaults, as `add_part` does.
-        let mut template = match old.edges.last() {
-            Some(e) => e.clone(),
-            None => default_edge(&json!({}))?,
+        // A wall that is no old one gets the building's usual eave.
+        let mut template = match (default_wall(&old), old.edges.first()) {
+            (Some(eave), _) => eave,
+            (None, Some(gable)) => EdgeDef {
+                eave_height: gable.eave_height,
+                overhang: gable.overhang,
+                ..default_edge(&json!({}))?
+            },
+            (None, None) => default_edge(&json!({}))?,
         };
-        template.half_hip = None;
-        template.direction_rad = None;
         if let Some(d) = args.get("defaults") {
             apply_edge_fields(&mut template, d)?;
         }
         let edges = points
             .iter()
-            .enumerate()
-            .map(|(i, pt)| {
-                let mut e = old
-                    .edges
-                    .get(i)
-                    .cloned()
-                    .unwrap_or_else(|| template.clone());
-                e.start = *pt;
-                e.direction_rad = None;
-                e
+            .map(|&start| EdgeDef {
+                start,
+                ..template.clone()
             })
             .collect();
         let mut part = RoofPart {
             // A new outline keeps the building's height (review ARCH-001).
             height: old.height,
             drawn_to: 0.0,
-            name: old.name,
+            name: old.name.clone(),
             edges,
         };
         part.normalize_ccw();
-        // Each wall between two old corners keeps its definitions, whatever
-        // corner the outline starts from (INP-007).
-        tectora_core::edit::outline::keep_walls(&before.parts[pi], &mut part, &template);
+        // Each wall that is an old one keeps its definitions, whatever corner
+        // the outline starts from (INP-007).
+        let mut new_walls = keep_walls(&old, &mut part, &template);
+        if old.edges.is_empty() {
+            new_walls.clear();
+        }
         // Towers left standing on no building go with the old
         // outline (audit r2 UX-003).
         let gone = tectora_core::edit::transform::replace_part(&mut p, pi, part)?;
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
-        if let Some(o) = out.as_object_mut().filter(|_| !gone.is_empty()) {
-            o.insert("removed_with_outline".into(), json!({ "towers": gone }));
+        if let Some(o) = out.as_object_mut() {
+            if !gone.is_empty() {
+                o.insert("removed_with_outline".into(), json!({ "towers": gone }));
+            }
+            if !new_walls.is_empty() {
+                o.insert("new_walls".into(), json!(new_walls));
+            }
         }
         Ok(out)
     }

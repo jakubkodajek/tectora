@@ -6,7 +6,7 @@
 //! 0 and 2, gables over 1 and 3, 0.5 m of overhang.
 
 use tectora_core::check::{RoofWarning, WarningKind as K, job_warnings, lines_off_roof};
-use tectora_core::commands;
+use tectora_core::commands::{self, RestoredObjects};
 use tectora_core::edit::check_written;
 use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
 use tectora_core::edit::outline::keep_walls;
@@ -758,4 +758,45 @@ fn an_enlarged_outline_keeps_its_roofs_from_every_first_corner() {
             }
         }
     }
+}
+
+/// CODE-001: Undo of a deleted hand-drawn item is saved, also of a stored one
+/// with a length or a pitch no write gives, and so is every save after it.
+#[test]
+fn undo_brings_back_a_stored_hand_drawn_item() {
+    let mut p = house();
+    p.manual_lines.push(ManualLine {
+        length: Some(-5.0),
+        ..line([0.0, 20.0, 3.0], [4.0, 20.0, 3.0], "F")
+    });
+    p.manual_faces.push(face(20.0, 0.0, 3.0, 3.0, 95.0));
+    let bare = house();
+    commands::check_write(Some(&p), &bare).expect("deleting them");
+    // As the editor sends it: JSON, the building of that state with it.
+    let sent = |p: &Project| -> RestoredObjects {
+        serde_json::from_value(serde_json::json!({
+            "manual_lines": p.manual_lines, "manual_faces": p.manual_faces, "parts": p.parts,
+        }))
+        .unwrap()
+    };
+    commands::check_write_restoring(Some(&bare), &p, &sent(&p)).expect("Undo");
+    let mut later = p.clone();
+    later.name = "Other".into();
+    commands::check_write_restoring(Some(&bare), &later, &sent(&p)).expect("the save after it");
+    commands::check_write(Some(&p), &later).expect("and the next");
+    // It excuses the item put back, no other one.
+    for (of, code) in [(0, "line_length"), (1, "face_pitch")] {
+        let mut more = p.clone();
+        match of {
+            0 => more.manual_lines.push(ManualLine {
+                length: Some(-6.0),
+                ..line([0.0, 30.0, 3.0], [4.0, 30.0, 3.0], "F")
+            }),
+            _ => more.manual_faces.push(face(40.0, 0.0, 3.0, 3.0, 120.0)),
+        }
+        let e = commands::check_write_restoring(Some(&bare), &more, &sent(&p)).unwrap_err();
+        assert!(e.detail.starts_with(code), "{e:?}");
+    }
+    let e = commands::check_write_restoring(Some(&bare), &p, &RestoredObjects::default());
+    assert_eq!(e.unwrap_err().code, "not_buildable");
 }

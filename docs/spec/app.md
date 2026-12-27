@@ -316,8 +316,10 @@ above the roof as drawn and warns (`dormer_above_roof`): up to 2 m that holds
 for an edit too, above 2 m no edit introduces one. A stored one calculates and
 warns as before and may be edited towards better.
 
-A wall edit is never refused for what it does to the objects on the roof: the
-roofer turns the roof first and the dormers after. What it leaves, and what is
+A wall edit is not refused for what it does to the objects on the roof: the
+roofer turns the roof first and the dormers after. One exception is `INP-005`:
+an edit that would put two objects in one place, such as a flatter roof on which
+a dormer runs into a chimney, is refused (`objects_overlap`). What it leaves, and what is
 odd but may be meant, the job is told as `input_notices`, in the Results and
 the roof check: `dormer_below_roof`, `dormer_direction`, `chimney_below_roof`,
 also when another building's roof goes over them; `chimney_too_high`, a stored
@@ -398,12 +400,34 @@ pitch outside 0 to 89.9 degrees (`face_pitch`) are problems of the job
 left out of the figures and makes the job partial.
 
 An outline given anew keeps the roof of each wall, whichever corner it starts at
-and whichever way round it goes (`edit::outline`). A new wall is the old one between the same two
-corners, else the one it lies along (the longest shared piece first), else the
-one with one of its corners, else the nearest one that runs the same way, which
-is the wall of the same side moved. An old wall is one new wall: of a wall cut in two the
-longer piece keeps the roof and the other one is new. Where no wall is an old
-one (a house turned) they go by number.
+and whichever way round it goes (`edit::outline`), by the first of these that
+holds:
+
+1. It has the old corners: nothing changes, direction changes included.
+2. It has as many corners and is the old outline moved, turned by any angle,
+   scaled (evenly, or along the axes of the plan or of its longest wall),
+   mirrored, or corrected so that every wall runs as it did within 5 degrees
+   once the common turn is taken off: the walls keep their roofs and direction
+   changes in their order in the list, from the first corner that makes it true.
+   Where several do (a rectangle), the outline was given in the order it had and
+   not turned; else the corners lie nearest to the old ones after one move and
+   turn (up to 10 cm), of equal ones that without a turn, then that in the order
+   of the list; else, for one of another size, it stands as it stood if a wall
+   lies along an old one or its middle is near the old one (a quarter of its
+   diagonal). A rectangle turned by exactly 180 degrees is so
+   read as moved: its figures are the same.
+3. Otherwise a new wall is the old one between the same two corners, else the one
+   it lies along (the longest shared piece first), else the one with one of its
+   corners, else the nearest one that runs the same way. An old wall is one new
+   wall: of a wall cut in two the longer piece keeps the roof and the other one
+   is new. Direction changes are dropped.
+4. A wall that is no old one gets the eave most walls of the building have,
+   never a gable, and is named in the answer (`new_walls`).
+
+A tower stands on a building when its centre lies within the walls or on them, a
+corner included, up to 5 cm beside them and however the building is turned
+(`edit::transform::tower_on`). It moves, turns, is copied and is deleted with the
+building when it stands on no other, and rises with it.
 
 A dormer is deleted with the chimneys, windows and openings that belong to it
 (`INP-005`: wholly on its own roof), in the editor, whose question names them,
@@ -475,6 +499,13 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::what_a_shortened_house_leaves_behind_is_told`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_keeps_the_walls_by_their_corners`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::deleting_a_dormer_deletes_what_lies_on_it`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs`
+- Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_moves_a_house_with_its_roofs`
+- Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_with_the_same_corners_changes_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_gives_a_new_wall_an_eave_and_names_it`
+- Oracle: `crates/tectora-core/tests/tower_on_building.rs`
+- Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::a_corner_turret_goes_with_its_house`
+- Oracle: `crates/tectora-core/tests/same_place.rs::a_flatter_wall_that_pushes_one_window_into_another_is_refused`
 
 ## DATA: job files and the library
 

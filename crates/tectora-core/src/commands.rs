@@ -1397,9 +1397,9 @@ fn check_write_with(
     })
 }
 
-/// Windows, chimneys, roof openings, dormers and towers of a state the
-/// editor put back with Undo or Redo: the job's own earlier state, not a
-/// new placement, so a save does not judge them against the roof or the
+/// Windows, chimneys, roof openings, dormers, towers and hand-drawn lines and
+/// faces of a state the editor put back with Undo or Redo: the job's own
+/// earlier state, not a new placement, so a save does not judge them against the roof or the
 /// towers' shafts again (review 2026-11-28 ERR-001; a job saved before the
 /// on-roof rule may hold such an object; audit r23 ARCH-2201: Undo is
 /// never refused, also for a dormer under a tower).
@@ -1411,6 +1411,10 @@ pub struct RestoredObjects {
     pub roof_openings: Vec<crate::model::Chimney>,
     pub dormers: Vec<crate::model::Dormer>,
     pub towers: Vec<crate::tower::Tower>,
+    /// Hand-drawn lines and faces: a stored one may have a length or a pitch
+    /// no write gives one (`INP-007`).
+    pub manual_lines: Vec<crate::model::ManualLine>,
+    pub manual_faces: Vec<crate::model::ManualFace>,
     /// The buildings of those states: their walls count as the job's own
     /// for the wall rules (`edit::wallrules`, audit r25), and an overlap
     /// they were stored with is measured on them (`INP-005`).
@@ -1429,6 +1433,8 @@ impl RestoredObjects {
             roof_openings: self.roof_openings.clone(),
             dormers: self.dormers.clone(),
             towers: self.towers.clone(),
+            manual_lines: self.manual_lines.clone(),
+            manual_faces: self.manual_faces.clone(),
             ..Project::new("")
         }
     }
