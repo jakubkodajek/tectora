@@ -303,7 +303,8 @@ impl Drawing {
         out
     }
 
-    /// Corners drawn at one point stay at one: where two buildings share a
+    /// Corners drawn at one point stay at one, of one building too (an
+    /// outline that touches itself does so in every pose): where two share a
     /// corner and it goes along the lines of one of them only, the other's
     /// would come off it by a part of a millimetre, a gap or an overlap that
     /// nobody drew. All go where the one with the most lines to it goes, of
@@ -323,9 +324,6 @@ impl Drawing {
             lined[self.next[a]] += 1;
         }
         for shared in order.chunk_by(|&i, &j| at(i) == at(j)) {
-            if shared.iter().all(|&i| self.ring[i] == self.ring[shared[0]]) {
-                continue;
-            }
             let most = shared.iter().map(|&i| lined[i]).max();
             let best: Vec<V2> = (shared.iter())
                 .filter(|&&i| Some(lined[i]) == most)

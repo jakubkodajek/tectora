@@ -4,7 +4,7 @@
 use std::borrow::Cow;
 
 use tectora_roof::V2;
-use tectora_roof::predicates::DRAWN_EPS;
+use tectora_roof::predicates::{DRAWN_EPS, segment_distance};
 
 use crate::check::{EAVE_HEIGHT, RoofWarning, WarningKind};
 use crate::geom::Point2;
@@ -85,7 +85,10 @@ fn on_common_lines(project: &Project) -> Straightened<'_> {
         .collect();
     let mut out = Cow::Borrowed(project);
     let mut doubts = Vec::new();
-    for group in together(&drawn) {
+    let reach: Vec<f64> = (project.parts.iter())
+        .map(|p| p.edges.iter().fold(0.0, |r, e| f64::max(r, e.overhang)))
+        .collect();
+    for group in under_one_another(together(&drawn), &drawn, &reach) {
         let rings: Vec<Vec<V2>> = group.iter().map(|&k| drawn[k].clone()).collect();
         let found = tectora_roof::straighten(&rings);
         doubts.extend(found.doubts.iter().map(|d| Doubt {
@@ -162,6 +165,56 @@ fn together(rings: &[Vec<V2>]) -> Vec<Vec<usize>> {
         groups.push(here);
     }
     groups.into_iter().map(|(members, _)| members).collect()
+}
+
+/// `groups` with those made one whose roofs can meet: a building of one is as
+/// near to one of the other, in every pose, as their overhangs (`reach`) come at
+/// a corner. Fronts on one line there carry one plane (MODEL-018), which
+/// they would not a millimetre apart.
+fn under_one_another(
+    mut groups: Vec<Vec<usize>>,
+    rings: &[Vec<V2>],
+    reach: &[f64],
+) -> Vec<Vec<usize>> {
+    let boxes: Vec<PlanBox> = (rings.iter().zip(reach))
+        .map(|(ring, r)| {
+            let by = std::f64::consts::SQRT_2 * r + TOGETHER / 2.0;
+            ring.iter().fold(EMPTY, |b, p| grown(b, p.x, p.y, by))
+        })
+        .collect();
+    let near = |i: usize, k: usize| {
+        if !meet(boxes[i], boxes[k]) {
+            return false;
+        }
+        let by = std::f64::consts::SQRT_2 * (reach[i] + reach[k]) + TOGETHER;
+        let (a, b) = (&rings[i], &rings[k]);
+        crate::work::tick(2 * a.len() * b.len());
+        let corner_near = |a: &[V2], b: &[V2]| {
+            (a.iter()).any(|p| {
+                (0..b.len()).any(|j| segment_distance(*p, b[j], b[(j + 1) % b.len()]) <= by)
+            })
+        };
+        corner_near(a, b) || corner_near(b, a)
+    };
+    // Each building's group, and every pair asked once.
+    let mut of = vec![0; rings.len()];
+    for (g, members) in groups.iter().enumerate() {
+        members.iter().for_each(|&k| of[k] = g);
+    }
+    for i in 0..rings.len() {
+        crate::work::tick(rings.len());
+        for k in i + 1..rings.len() {
+            let (to, from) = (of[i].min(of[k]), of[i].max(of[k]));
+            if to != from && near(i, k) {
+                let more = std::mem::take(&mut groups[from]);
+                more.iter().for_each(|&m| of[m] = to);
+                groups[to].extend(more);
+            }
+        }
+    }
+    groups.retain(|g| !g.is_empty());
+    groups.iter_mut().for_each(|g| g.sort_unstable());
+    groups
 }
 
 #[cfg(test)]

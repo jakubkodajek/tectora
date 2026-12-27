@@ -350,3 +350,284 @@ fn two_buildings_that_share_a_corner_share_it_in_every_pose() {
     alike("one corner", &job(vec![house.clone(), wing.clone()]), 0.02);
     alike("the other way round", &job(vec![wing, house]), 0.02);
 }
+
+fn rect(x: f64, y: f64, w: f64, d: f64) -> [(f64, f64); 4] {
+    [(x, y), (x + w, y), (x + w, y + d), (x, y + d)]
+}
+
+/// MODEL-018, MODEL-026: a garage beside a house, their fronts in one line, all
+/// eaves level. The garage's hipped side touches the house's front plane along
+/// its hip only, so its eave runs on under the house's verge, and the
+/// corner the two fronts share is one plane. Rounded corners made the
+/// two overhangs cross by a millimetre, and 2.3 m2 and 4.8 m of eave went.
+#[test]
+fn a_garage_beside_a_house_keeps_its_eave_in_every_pose() {
+    for (gap, overhang) in [(1.2, 0.8), (1.5, 1.0), (1.0, 0.6)] {
+        let mut house = building(&RECT, 40.0, overhang);
+        gables(&mut house, &[1, 3]);
+        let garage = building(&rect(12.0 + gap, 0.0, 5.8, 4.0), 40.0, overhang);
+        let p = job(vec![house, garage]);
+        let o = 2.0 * overhang;
+        // The overhangs lie over each other by `o - gap`; what of it is one
+        // plane is half its square.
+        let twice = (o - gap).powi(2) / 2.0;
+        let plan = (12.0 + o) * (8.0 + o) + (5.8 + o) * (4.0 + o) - twice;
+        let want = plan / 40f64.to_radians().cos();
+        let got = figures(&p).unwrap().area;
+        assert!((got - want).abs() < 1e-6, "{gap}: {got} {want}");
+        alike(&format!("garage {gap} m beside"), &p, 0.03);
+    }
+}
+
+/// MODEL-018: an eave that comes to the wall of a building standing above it is
+/// a rear abutment, also where it ends up to 5 mm short of that wall.
+#[test]
+fn an_eave_on_the_wall_of_a_higher_building_is_an_abutment_in_every_pose() {
+    let pair = |gap: f64| {
+        let house = building(&RECT, 35.0, 0.5);
+        let mut tower = building(&rect(12.0 + gap, 2.0, 4.0, 3.0), 35.0, 0.5);
+        tower.edges.iter_mut().for_each(|e| e.eave_height = 3.5);
+        job(vec![house, tower])
+    };
+    for (gap, on) in [(0.5, 3.0), (0.504, 3.0), (0.506, 0.0)] {
+        let lines = figures(&pair(gap)).unwrap().lines;
+        let length = lines.get("WH").copied().unwrap_or(0.0);
+        assert!((length - on).abs() < 1e-6, "{gap}: {lines:?}");
+    }
+    alike("eave on a wall", &pair(0.5), 0.03);
+}
+
+/// MODEL-018: where the roof that starts from a wall meets the one that ends on
+/// it no wall shows: a gutter, also a millimetre either way.
+#[test]
+fn a_gutter_on_a_wall_is_a_gutter_in_every_pose() {
+    let pair = |gap: f64| {
+        let house = building(&RECT, 40.0, 0.8);
+        let wing = building(&rect(12.0 + gap, 1.0, 8.0, 3.2), 40.0, 0.2);
+        job(vec![house, wing])
+    };
+    for gap in [0.596, 0.599, 0.6, 0.601, 0.604] {
+        let f = figures(&pair(gap)).unwrap();
+        assert!((f.lines["S"] - 3.2).abs() < 0.011, "{gap}: {:?}", f.lines);
+        assert!((f.area - 208.92).abs() < 0.02, "{gap}: {}", f.area);
+    }
+    alike("gutter on a wall", &pair(0.6), 0.03);
+    // The house's own eave on the garage's wall, whose roof comes over it
+    // 3.5 mm higher, level with it or 6.5 mm lower.
+    for (eave, gutter) in [(2.5, true), (2.4965, true), (2.49, false)] {
+        let house = building(&RECT, 40.0, 0.6);
+        let mut garage = building(&rect(12.6, 0.0, 5.0, 4.5), 40.0, 0.6);
+        garage.edges.iter_mut().for_each(|e| e.eave_height = eave);
+        let p = job(vec![house, garage]);
+        let lines = figures(&p).unwrap().lines;
+        let want = if gutter { 4.5 } else { 0.0 };
+        let got = lines.get("S").copied().unwrap_or(0.0);
+        assert!((got - want).abs() < 1e-6, "{eave}: {lines:?}");
+        alike(&format!("garage from {eave} m"), &p, 0.03);
+    }
+}
+
+/// MODEL-018: two buildings that share a corner have one roof however the last
+/// millimetres of the corner are drawn.
+#[test]
+fn a_shared_corner_drawn_a_millimetre_off_has_the_same_roof() {
+    let area = |dx: f64, dy: f64| {
+        let mut house = building(&RECT, 35.0, 0.5);
+        gables(&mut house, &[1, 3]);
+        let wing = building(&rect(12.0 + dx, 8.0 + dy, 6.0, 5.0), 35.0, 0.5);
+        figures(&job(vec![house, wing])).unwrap().area
+    };
+    let drawn = area(0.0, 0.0);
+    for by in [0.0003, 0.001, 0.004] {
+        for (dx, dy) in [(by, 0.0), (0.0, by), (by, by), (-by, 0.0), (0.0, -by)] {
+            let got = area(dx, dy);
+            assert!((got - drawn).abs() < 0.02, "{dx} {dy}: {got} {drawn}");
+        }
+    }
+}
+
+/// MODEL-002, MODEL-026: a courtyard whose corner lies on the corner of its slit
+/// touches itself in more than one point: no roof, in every pose.
+#[test]
+fn a_courtyard_that_touches_its_slit_has_no_roof_in_any_pose() {
+    let points = [
+        (0.0, 0.0),
+        (20.0, 0.0),
+        (20.0, 20.0),
+        (0.0, 20.0),
+        (0.0, 10.1),
+        (6.0, 10.1),
+        (6.0, 10.0),
+        (14.5, 6.0),
+        (6.0, 6.0),
+        (6.0, 10.0),
+        (0.0, 10.0),
+    ];
+    let p = job(vec![building(&points, 50.0, 0.5)]);
+    for step in 0..72 {
+        let deg = 5.0 * f64::from(step) + if step % 9 == 0 { 0.0 } else { 0.37 };
+        for (mirrored, rounded) in [(false, false), (false, true), (true, true)] {
+            let got = figures(&posed(&p, deg, mirrored, rounded)).map(|f| f.area);
+            assert!(got.is_err(), "{deg}, {mirrored}, {rounded}: {got:?}");
+        }
+    }
+}
+
+/// MODEL-018: a hipped wing a few millimetres off a house's wall meets it in one
+/// gutter halfway between the walls, whatever the gap and also where the wing
+/// is flush with the house's gable, whose verge only touches it (review
+/// nonsense-102c, MATH-001).
+#[test]
+fn walls_millimetres_apart_have_one_gutter_between_them_in_every_pose() {
+    let hipped = |gap: f64| {
+        let house = building(&rect(0.0, 0.0, 14.0, 8.0), 25.0, 0.8);
+        let wing = building(&rect(14.0 + gap, 1.0, 6.0, 3.0), 25.0, 0.8);
+        job(vec![house, wing])
+    };
+    let flush = |gap: f64| {
+        let mut house = building(&rect(0.0, 0.0, 14.0, 8.0), 25.0, 0.8);
+        gables(&mut house, &[1, 3]);
+        let wing = building(&rect(0.0, 8.0 + gap, 6.0, 3.0), 25.0, 0.8);
+        job(vec![house, wing])
+    };
+    for gap in [0.0055, 0.008, 0.011, 0.013, 0.02] {
+        for (p, wall, along) in [(hipped(gap), 3.0, 4.6), (flush(gap), 6.0, 7.6)] {
+            let f = figures(&p).unwrap();
+            // The two outlines with their overhangs, the plan they share once.
+            let plan = 15.6 * 9.6 + 7.6 * 4.6 - (1.6 - gap) * along;
+            let want = plan / 25f64.to_radians().cos();
+            assert!((f.area - want).abs() < 0.01, "{gap}: {} {want}", f.area);
+            let gutter = f.lines.get("S").copied().unwrap_or(0.0);
+            assert!((gutter - wall - gap).abs() < 0.005, "{gap}: {:?}", f.lines);
+            for code in ["WH", "WS"] {
+                assert!(!f.lines.contains_key(code), "{gap}: {:?}", f.lines);
+            }
+        }
+    }
+    for gap in [0.008, 0.011] {
+        alike(&format!("wing {gap} m beside"), &hipped(gap), 0.03);
+        alike(&format!("flush wing {gap} m behind"), &flush(gap), 0.03);
+    }
+}
+
+/// MODEL-018: two gable houses in one line, the second a little askew, have the
+/// roof and the lines they have in line: where their planes are nowhere more
+/// than 5 mm apart they are one surface and counted once, crossing or not
+/// (review nonsense-102c, MATH-002).
+#[test]
+fn a_front_drawn_a_little_askew_is_counted_once_in_every_pose() {
+    // Both from the front wall's line on, or from the back wall's.
+    struct Pair {
+        pitch: f64,
+        overhang: f64,
+        gap: f64,
+        first: (f64, f64),
+        second: (f64, f64),
+        back: f64,
+        /// The plan as in line: both outlines, less what they share once and
+        /// what of the lower roof lies inside the other's walls.
+        plan: f64,
+    }
+    let pairs = [
+        Pair {
+            pitch: 40.0,
+            overhang: 0.8,
+            gap: 0.6,
+            first: (12.0, 8.0),
+            second: (6.0, 5.0),
+            back: 0.0,
+            // One plane over 1.0 x 3.3 m; the back plane 0.2 m into the walls.
+            plan: 13.6 * 9.6 + 7.6 * 6.6 - 1.0 * 3.3 - 0.2 * 3.3,
+        },
+        // The wing's walls on the house's, and drawn a metre into it.
+        Pair {
+            pitch: 40.0,
+            overhang: 0.8,
+            gap: 0.0,
+            first: (12.0, 8.0),
+            second: (6.0, 5.0),
+            back: 0.0,
+            plan: 13.6 * 9.6 + 7.6 * 6.6 - 1.6 * 3.3 - 0.8 * 3.3,
+        },
+        Pair {
+            pitch: 40.0,
+            overhang: 0.8,
+            gap: -1.0,
+            first: (12.0, 8.0),
+            second: (6.0, 5.0),
+            back: 0.0,
+            plan: 13.6 * 9.6 + 7.6 * 6.6 - 2.6 * 3.3 - 1.8 * 3.3,
+        },
+        Pair {
+            pitch: 40.0,
+            overhang: 0.8,
+            gap: 1.0,
+            first: (12.0, 8.0),
+            second: (10.0, 8.0),
+            back: 0.0,
+            // One roof over 0.6 x 9.6 m.
+            plan: 13.6 * 9.6 + 11.6 * 9.6 - 0.6 * 9.6,
+        },
+        Pair {
+            pitch: 40.0,
+            overhang: 1.0,
+            gap: 0.2,
+            first: (12.0, 8.0),
+            second: (10.0, 8.0),
+            back: 0.0,
+            plan: 14.0 * 10.0 + 12.0 * 10.0 - 1.8 * 10.0,
+        },
+        Pair {
+            pitch: 30.0,
+            overhang: 1.0,
+            gap: 0.3,
+            first: (14.0, 7.0),
+            second: (5.8, 6.2),
+            back: 0.8,
+            // One plane over 1.7 x 4.1 m; the front plane 0.7 m into the walls.
+            plan: 16.0 * 9.0 + 7.8 * 8.2 - 1.7 * 4.1 - 0.7 * 3.9,
+        },
+    ];
+    for q in &pairs {
+        let pair = |deg: f64| {
+            let (s, c) = deg.to_radians().sin_cos();
+            let (x, y) = (q.first.0 + q.gap, q.back);
+            let mut first = building(&rect(0.0, 0.0, q.first.0, q.first.1), q.pitch, q.overhang);
+            let turned = rect(0.0, 0.0, q.second.0, q.second.1)
+                .map(|(u, v)| (x + u * c - v * s, y + u * s + v * c));
+            let mut second = building(&turned, q.pitch, q.overhang);
+            gables(&mut first, &[1, 3]);
+            gables(&mut second, &[1, 3]);
+            job(vec![first, second])
+        };
+        let straight = figures(&pair(0.0)).unwrap();
+        let want = q.plan / q.pitch.to_radians().cos();
+        let name = format!("{} m, {} m apart", q.overhang, q.gap);
+        assert!(
+            (straight.area - want).abs() < 1e-6,
+            "{name}: {} {want}",
+            straight.area
+        );
+        for deg in [0.03, -0.03, 0.1, -0.1] {
+            let f = figures(&pair(deg)).unwrap();
+            assert!(
+                (f.area - want).abs() < 0.12,
+                "{name}, {deg}: {} {want}",
+                f.area
+            );
+            assert!(
+                f.lines.keys().eq(straight.lines.keys()),
+                "{name}, {deg}: {:?}",
+                f.lines
+            );
+            for (code, l) in &straight.lines {
+                assert!(
+                    (f.lines[code] - l).abs() < 0.05,
+                    "{name}, {deg}: {code} {} {l}",
+                    f.lines[code]
+                );
+            }
+        }
+        alike(&format!("{name}, askew"), &pair(0.1), 0.03);
+    }
+}

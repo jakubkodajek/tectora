@@ -15,7 +15,8 @@ use crate::roof::{Line, LineKind, RoofError};
 use super::hidden::{Filed, Hiders, Kept, Surface, on_a_roof, seen, sheets};
 use super::pairs::{lying_on_each_other, once, one_as_built, side_by_side, without_stretches};
 use super::prepare::{
-    Part, above_host, corner_to_corner, one_plane_measured_square, overhangs_meet, within,
+    Part, above_host, corner_to_corner, one_askew_surface, one_plane_measured_square,
+    overhangs_meet, within,
 };
 use super::strips::{
     Carry, against_a_block, carried_stretch, level_as_a_whole, onto_the_face_beyond, own_on,
@@ -468,6 +469,7 @@ fn surface_of(parts: &[Part], pieces: &[Piece]) -> Vec<Surface> {
                 plan,
                 plane,
                 part: p.part,
+                face: p.face,
             }
         })
         .collect()
@@ -876,7 +878,7 @@ fn cutters_of(
         }
         all
     };
-    if one_plane_measured_square(plane, gplane, gplan[0]) {
+    if one_plane_measured_square(plane, gplane, gplan[0]) || one_askew_surface(pa, fi, pb, gi) {
         // One surface: it is counted with the building
         // whose face lies within the other's, else with
         // the first of the two.
@@ -917,6 +919,25 @@ fn cutters_of(
             let (p, q) = (pb.walls[i], pb.walls[(i + 1) % w]);
             (n.dot(p) - c).abs() <= POINT_EPS && (n.dot(q) - c).abs() <= POINT_EPS
         });
+        // Nor does a wall of another building show where its roof, going on
+        // over the wall, is there no more than `DRAWN_EPS` above this one: the
+        // two planes meet in that wall. (Where the other roof has its
+        // eave on the wall, that eave is the line.)
+        let drawn = DRAWN_EPS + SURFACE_EPS;
+        let buildings = pa.above.is_none() && pb.above.is_none();
+        let meets = |q: V2| {
+            let z = gplane.at(q);
+            (z - plane.at(q)).abs() <= drawn && z > pb.eave[gi] + drawn
+        };
+        let no_wall = |mut s: Poly| -> Poly {
+            for i in 0..if buildings { s.len() } else { 0 } {
+                let (p, q) = (s[i], s[(i + 1) % s.len()]);
+                if matches!(p.1, Tag::Wall(..)) && meets(p.0) && meets(q.0) {
+                    s[i].1 = Tag::Plane(b, gi);
+                }
+            }
+            s
+        };
         over(pb)
             .iter()
             .map(|s| {
@@ -927,6 +948,7 @@ fn cutters_of(
                 }
             })
             .filter(|s| !s.is_empty())
+            .map(no_wall)
             .collect()
     }
 }
