@@ -88,11 +88,9 @@ slope) and chimneys (plan `corners` in order; an inward corner is cut out as
 drawn). A window deducts
 width × height and adds no lines; a chimney deducts its plan area / cos(pitch)
 and adds WV (downhill), WH (uphill) and WS (sloped sides) abutment lines.
-Chimneys and roof openings must be convex (no inward corner, not
-self-crossing): one that is not, anywhere in the job, stops the whole job's
-calculation (`non_convex_opening` on every building, also on those far
-from it; `calc` names it in `non_convex_openings`). Split it into convex
-pieces. Corners within 1 mm of the one before are taken as one corner.
+Chimneys and roof openings may have inward corners; their outline must not
+cross itself. Draw one object as one outline, not as pieces. Corners within
+1 mm of the one before are taken as one corner.
 A window larger than what is left of its roof face is refused: check the
 units (cm read as m) and whether width and height are swapped. The same
 check runs on every write (moving a window, changing a wall or the flat
@@ -307,8 +305,8 @@ The tools cover every operation of the Tectora editor:
   `dormer_below_roof`, `dormer_direction`, and `object_on_taller_building` (a
   window or opening within the walls of the lower building `part` that is cut
   out of the taller one's roof over it)),
-  `calc` adds `manual_faces` areas, `objects` on and off the roof or left out and
-  `non_convex_openings` (only where the calculation stopped on them); `get_history` entries carry their `changes`,
+  `calc` adds `manual_faces` areas and `objects` on and off the roof or left
+  out; `get_history` entries carry their `changes`,
   `refreshed` figures and `reason`; `get_review.pending.changes` lists
   every field changed since the state the user approved;
   `list_projects` gives the library card's offer area, "differs" mark,
