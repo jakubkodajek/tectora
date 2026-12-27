@@ -223,6 +223,46 @@ test("a dormer dropped past the verge and dragged on to a good place before the 
   app.errors.splice(0, app.errors.length, ...app.errors.filter((e) => !/save: .*object_off_roof/.test(e)));
 });
 
+test("a dormer dropped, undone and dragged off the roof before the first answer comes goes back to where it stood", async ({ app, page }) => {
+  const id = await job("Pomalý návrat", (p) => {
+    p.dormers = [buildDormer(defaultParams("gable", { x: 4, y: 1 }, 0, 5.3))];
+  });
+  await openEditor(app, "Pomalý návrat");
+  // Every answer waits until both drops are made.
+  let free = () => {};
+  const held = new Promise<void>((f) => (free = f));
+  let asked = 0;
+  await page.route("**/object_off_roof", async (r) => {
+    asked++;
+    await held;
+    await r.continue();
+  });
+  const drag = async (a: { x: number; y: number }, b: { x: number; y: number }) => {
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(a.x + 6, a.y, { steps: 2 });
+    await page.mouse.move(b.x, b.y, { steps: 3 });
+    await page.mouse.up();
+  };
+  let at = await planMap(page);
+  await drag(at(5, 1.6), at(7.5, 1.6));
+  const b = bar(page, "dormer.title");
+  if ((await coord(b, "X").count()) === 0) await page.getByTestId("dormer-more").click();
+  await expect(coord(b, "X")).not.toHaveValue("4");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(coord(b, "X")).toHaveValue("4");
+  at = await planMap(page);
+  await drag(at(5, 1.6), at(12.5, 1.6));
+  await expect(coord(b, "X")).toHaveValue(/^1\d/);
+  expect(asked).toBeGreaterThan(0);
+  free();
+  await expect(app.toasts().filter({ hasText: cs("dormer.refusedTitle") }).first()).toBeVisible();
+  await expect(coord(b, "X")).toHaveValue("4");
+  await app.saved();
+  expect((await loadProject(id)).dormers[0].edges[1].start.x).toBe(4);
+  app.errors.splice(0, app.errors.length, ...app.errors.filter((e) => !/save: .*object_off_roof/.test(e)));
+});
+
 for (const pitch of [10, 18]) {
   test(`a trapezoid dormer made a shed one on a ${pitch} degree roof gets a pitch the roof carries, in the window and in the bar`, async ({ app, page }) => {
     const id = await job("Lichoběžník na pultový", (p) => {
