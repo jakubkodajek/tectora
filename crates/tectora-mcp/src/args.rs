@@ -68,6 +68,7 @@ pub(crate) fn apply_edge_fields_with(
     eave_fallback: Option<f64>,
 ) -> Result<(), String> {
     let was_gable = edge.is_gable();
+    let had: Vec<&str> = edge.problems().map(|(code, _)| code).collect();
     if let Some(p) = arg_f64(v, "pitch_deg")? {
         // The editor's wall bar refuses the same values (UX-010).
         tectora_core::edit::check_eave_pitch(p, MIN_PITCH_DEG)?;
@@ -183,8 +184,10 @@ pub(crate) fn apply_edge_fields_with(
         }
         None => {}
     }
-    // The same input limits the editor and the engine use (DACAD's).
-    if let Some((code, msg)) = edge.problems().next() {
+    // The same input limits the editor and the engine use (DACAD's). A fault
+    // the wall was stored with stays as in the editor (`INP-002`, `INP-007`):
+    // `edit::check_written` refuses a worse one.
+    if let Some((code, msg)) = edge.problems().find(|(code, _)| !had.contains(code)) {
         return Err(format!("{code}: {msg}"));
     }
     Ok(())
