@@ -907,13 +907,12 @@ impl<'a> Outline<'a> {
 }
 
 /// The warnings for each part's calculated roof (same order as `parts`);
-/// empty for a sound roof and for a roof DACAD gave no result for.
+/// empty for a sound roof and for a building without a roof.
 ///
-/// Where a project has several roofs they are joined (DACAD's
-/// Modellverschnitt): a lower roof runs on to the higher building, so a
-/// roof may cover every building's eave outline, and its faces are the
-/// pieces the join leaves, whose areas DACAD books by its own rules; the
-/// area check is then left out.
+/// Where a project has several roofs they are joined: a lower roof runs on
+/// to the higher building, so a roof may cover every building's eave
+/// outline, and its faces are the pieces the join leaves; the area check
+/// is then left out.
 pub fn check(parts: &[RoofPart], geos: &[RoofGeometry]) -> Vec<Vec<RoofWarning>> {
     check_cut(parts, geos, &[])
 }
