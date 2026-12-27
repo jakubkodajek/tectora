@@ -2917,10 +2917,18 @@
   }
 
   /** Places a gable dormer with its front's left corner at the click (DACAD: Gaube plazieren). */
-  function placeDormer(x: number, y: number) {
+  const placeDormer = (x: number, y: number) => pendingEdits.track(placeDormerNow(x, y));
+  async function placeDormerNow(x: number, y: number) {
     if (!project) return;
     placing = false;
-    const angle = nearestWallAngle(project.parts, { x, y });
+    let angle = nearestWallAngle(project.parts, { x, y });
+    try {
+      // Down the face it stands on, from the core as MCP add_dormer; a refusal leaves the nearest wall's.
+      angle = await api.dormerAngle(plain(project), defaultParams("gable", { x, y }, angle, presets.eave_height));
+    } catch (e) {
+      console.warn("[tectora] dormer_angle:", e);
+    }
+    if (!project) return;
     const host = roofHeightAt(result, { x: x - Math.sin(angle) * 0.01, y: y + Math.cos(angle) * 0.01 });
     const eave = +((host ?? presets.eave_height) + 1).toFixed(2);
     // As DACAD's dormer dialog: the dormer is placed when its window says OK.
@@ -2962,7 +2970,18 @@
     }
     const d = buildDormer($state.snapshot(dormerDlg.params) as DormerParams);
     const i = dormerDlg.index === null ? null : dialogHolds.dormer!.index;
-    // Moved or turned, it takes what lies on its own roof along.
+    // Moved or turned, it takes its host wall and what lies on its own roof along.
+    if (i !== null && project.dormers[i]?.host_wall) {
+      const was = snapshot();
+      try {
+        d.host_wall = await api.hostWallAfter(plain(project).dormers[i], d);
+      } catch (e) {
+        notifyError(e, "calc");
+        return;
+      }
+      if (!project || !dormerDlg) return;
+      if (snapshot() !== was) return applyDormerDialogNow();
+    }
     if (i !== null && i < project.dormers.length && carriesAny(project)) {
       const was = snapshot();
       const next = JSON.parse(was) as Project;
@@ -2977,7 +2996,6 @@
       project.dormers.push(d);
       dormerSel = project.dormers.length - 1;
     } else {
-      d.host_wall = project.dormers[i].host_wall;
       project.dormers[i] = d;
       dormerSel = i;
     }

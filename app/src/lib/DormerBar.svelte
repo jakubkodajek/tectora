@@ -91,6 +91,7 @@
         const front = made ? { front_pitch_deg: await api.dormerFrontPitch($state.snapshot(job) as Project, { ...cur, ...patch, front_pitch_deg: made.front_pitch_deg }, null) } : {};
         const d = patched(cur, { ...front, ...patch });
         if (!d) return null;
+        d.host_wall = await api.hostWallAfter($state.snapshot(job.dormers[at]) as Dormer, d);
         // The core says whether the dormer can stand there (an eave below the
         // roof, a pitch under 2°), as for MCP add_dormer (MATH-001, MATH-003).
         const probe = { ...$state.snapshot(job), dormers: job.dormers.map((x, i) => (i === at ? d : $state.snapshot(x))) } as Project;

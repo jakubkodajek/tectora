@@ -329,6 +329,12 @@ export const api = {
   /** The front pitch a shed or trapezoid dormer `params` gets when none is typed (core `edit::dormers::default_front_pitch`, as MCP add_dormer gives it): one its roof carries, its eave kept or solved for `wallHeight`. */
   dormerFrontPitch: (project: Project, params: DormerParams, wallHeight: number | null) =>
     invoke<{ front_pitch_deg: number }>("item_geometry", { request: { op: "dormer_front_pitch", project, params, wall_height: wallHeight } }).then((r) => r.front_pitch_deg),
+  /** The direction the new dormer `params` gets when none is typed (core `edit::dormers::default_angle`, as MCP add_dormer gives it), radians: down the face under its start. */
+  dormerAngle: (project: Project, params: DormerParams) =>
+    invoke<{ angle: number }>("item_geometry", { request: { op: "dormer_angle", project, params } }).then((r) => r.angle),
+  /** The host wall of dormer `now`, which an edit made of `was` (core `edit::dormers::host_wall_after`, as MCP update_dormer keeps it): moved along with its front. */
+  hostWallAfter: async (was: Dormer, now: Dormer): Promise<Dormer["host_wall"]> =>
+    was.host_wall ? (await invoke<{ host_wall: Dormer["host_wall"] }>("item_geometry", { request: { op: "host_wall_after", was, now } })).host_wall : undefined,
   /** The top a chimney with `corners` gets when none is typed (core `edit::facts::default_top`, as MCP add_object gives it); null off the roof. */
   chimneyTop: (project: Project, corners: Point2[]) =>
     invoke<{ height: number | null }>("item_geometry", { request: { op: "chimney_top", project, corners } }).then((r) => r.height),

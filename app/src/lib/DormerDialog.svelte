@@ -225,9 +225,9 @@
     const before = $state.snapshot(project) as Project;
     const at = index ?? before.dormers.length;
     const d = buildDormer(next);
-    if (index !== null) d.host_wall = before.dormers[at]?.host_wall;
     const probe = { ...before, dormers: [...before.dormers.slice(0, at), d, ...before.dormers.slice(at + 1)] };
     try {
+      if (index !== null && before.dormers[at]) d.host_wall = await api.hostWallAfter(before.dormers[at], d);
       if (index !== null) await carryAlong(before, probe, at);
       await api.checkDormer(probe, at, index === null ? null : before);
     } catch (e) {
