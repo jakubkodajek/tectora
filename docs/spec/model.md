@@ -3792,8 +3792,8 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   eaves turned against each other by no more than a ridge is against its wall
   (`RIDGE_TURN`), where over all the plan they have in common they are nowhere more
   than `DRAWN_EPS` apart and the houses stand beside each other (the centre of the
-  walls of neither inside the walls of the other: a building on top of another is as
-  it was): the fronts of two houses in one line, one of them drawn a little askew (math review nonsense-102c, MATH-002: gable houses of 12 x 8 and
+  walls of neither inside the walls of the other; a building on top of another keeps
+  the old count: open, below): the fronts of two houses in one line, one of them drawn a little askew (math review nonsense-102c, MATH-002: gable houses of 12 x 8 and
   6 x 5 m, 0.6 m apart, 40 degrees, 0.8 m of overhang, have `176.76 / cos 40°` =
   230.744 m² in one line and 230.71 with the second askew by 0.1 degrees; the
   overhangs' common plane was counted twice, 235.04). Planes of one pitch askew by
@@ -4210,6 +4210,41 @@ the other both are counted as far as the wall. Gable houses of 12 x 8 and 10 x 8
 0.2 m apart, 40 degrees, 1 m of overhang, have 324.08 m² at half a degree, and
 316.43 with what lies within `DRAWN_EPS` counted once; 1 m apart with 0.8 m of overhang
 they have 315.80 at 1 degree for 312.28.
+Such fronts do not all have the area they had before the one-surface rule: in a band
+just past the tolerance they have more (math review nonsense-102c, MATH2-002). Gable houses of
+12 x 8 and 6 x 5 m, 0.6 m apart, 40 degrees, 0.8 m of overhang, have 230.74 m² parallel,
+230.56 at 0.5 degrees, 231.89 at 0.6, 231.86 at 0.7 (230.57 to 231.90 when turned) and
+230.75 at 0.8, where the core had 230.76 to 230.78 over all of it before. The review puts
+it on the house's front against the second house's back face, where one side is deep and
+the other at the tolerance.
+At the angle where the planes come `DRAWN_EPS` apart the roof steps by all of the
+common part, and a turn rounded to millimetres decides on which side it is: 315.55 to
+323.33 m² at 0.4 degrees for the houses 0.2 m apart (GAP-MATH2-002 there).
+
+Open: two eaves exactly on one line in plan whose heights are 0.5 to 4 mm apart lose their
+gutter in half of the turns (math review nonsense-102c, MATH2-001). A hipped building of
+8 x 7 m and a gable house of 7.5 x 3 m, 40 degrees, 0.3 m of overhang, walls 0.6 m apart,
+eaves at 3.0 and 3.003 m, have `S` 7.6 m and `T` 33.4 m as drawn, and `T` 41.0 m without `S` in
+36 of 72 turns rounded to millimetres; 16 of 72 at 4 mm, none at one height, at 4.9 mm or
+with the eave lines 2 mm beside each other. The area is the same. Once turned, the two
+overhangs share no strip of plan to be measured in. Proposed: decide such a pair by the distance
+of the eave lines in plan.
+
+Open: a building that stands with its centre inside the walls of the other one and has its
+front a little askew to it is counted twice as before the one-surface rule, and its lines
+have other names than before (math review nonsense-102c, GAP-MATH2-001). At 0.1 degree
+an annex of 3 x 3 m has 153.71 m² for 152.73, one of 5 x 5 m 176.71 for 173.45; with
+the centre 0.2 m outside the walls it is right, 175.02. Between 3.3 and 6.5 m that were `WS` are
+`K`: the annex of 5 x 5 m has `K` 10.44 and `WS` 3.92 m, before `K` 3.92 and `WS` 7.18, and
+parallel `WS` 3.92 alone. No rule says which is meant.
+
+A building whose centre of area lies outside its own walls (an L or a U with
+thin wings) is never taken as standing on another one: the test above has no centre to ask
+(`join/prepare.rs`, `middle`). It counts as beside the other wherever it stands, unless the
+other's centre lies inside its walls.
+
+Open: pitches a hair apart are not one pitch (math review nonsense-102c, GAP-MATH2-003): the
+fronts of two houses in one line at 40 and 40.02 degrees have 231.42 m² for 230.76.
 
 Open: at which angle a garage's strip under a house's verge ends. A hipped
 garage of 3 x 5 m and 20 degrees 0.8 m beside a gable house of 14 x 9 m and 35
