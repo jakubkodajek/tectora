@@ -3455,14 +3455,14 @@
     // DACAD asks for the pitch with 30° filled in.
     let face: ManualFace = { points: manualDraft.map((q) => ({ x: q[0], y: q[1] })), pitch_deg: 30 };
     const clicks = faceClicks.slice(0, corners);
-    let refused: Awaited<ReturnType<typeof api.checkFace>>;
+    let refused: Awaited<ReturnType<typeof api.checkFace>>["refused"];
     try {
       // All corners together: a strip narrower than the snap would fold onto its line (GEO-012).
-      if (clicks.length === corners) {
-        const at = await api.faceCorners(plain(project), clicks.map((c) => c.at), clicks.map((c) => c.pointer));
-        face = { ...face, points: at };
-      }
-      refused = await api.checkFace(face);
+      const placed = clicks.length === corners;
+      if (placed) face = { ...face, points: clicks.map((c) => c.at) };
+      const answer = await api.checkFace(face, placed ? { project: plain(project), clicked: clicks.map((c) => c.pointer) } : undefined);
+      if (answer.points) face = { ...face, points: answer.points };
+      refused = answer.refused;
     } catch (e) {
       notifyError(e, "calc");
       return;

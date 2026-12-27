@@ -427,6 +427,30 @@ fn a_strip_past_a_house_corner_keeps_its_corners() {
     assert_eq!(face_on_roof(&geos, strip.clone(), &[]), strip);
 }
 
+/// The editor closes a face with one question: `check_face` with the job lays
+/// the corners as `face_corners` does and judges the face so laid.
+#[test]
+fn a_face_is_laid_and_judged_in_one_answer() {
+    let p = house(35.0);
+    let bow = json!([{"x": 2, "y": 1}, {"x": 6, "y": 3}, {"x": 6, "y": 1}, {"x": 2, "y": 3}]);
+    let off_line = json!([{"x": 2, "y": -0.4}, {"x": 6, "y": -0.4}, {"x": 6, "y": 3}]);
+    for (points, refused) in [(off_line, json!(null)), (bow, json!("face_crosses"))] {
+        let corners = ask(json!({
+            "op": "face_corners", "project": p, "points": points, "clicked": points,
+        }));
+        let judged = ask(json!({
+            "op": "check_face", "face": { "points": points, "pitch_deg": 30 },
+            "project": p, "clicked": points,
+        }));
+        assert_eq!(judged["points"], corners["points"]);
+        assert_eq!(judged["refused"], refused);
+        if refused.is_null() {
+            // The two corners 10 cm from the eave lie on it.
+            assert_eq!(judged["points"][0]["y"], -0.5, "{judged}");
+        }
+    }
+}
+
 /// R2-UI-08: a dormer made pointed has its eave on the roof it stands on, not
 /// on its own.
 #[test]

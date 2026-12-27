@@ -504,8 +504,16 @@ pub enum GeometryRequest {
     FaceArea { face: crate::model::ManualFace },
     /// Whether a new hand-drawn face may be added (`edit::check_manual_face`):
     /// `{ "refused": null }`, or the reason's code (`face_corners`,
-    /// `pitch_range`, `face_crosses`), which the editor localizes.
-    CheckFace { face: crate::model::ManualFace },
+    /// `pitch_range`, `face_crosses`), which the editor localizes. With the
+    /// `project` the face is drawn in, its corners are laid first, `clicked`
+    /// as for `face_corners`, and returned as `points`.
+    CheckFace {
+        face: crate::model::ManualFace,
+        #[serde(default)]
+        project: Option<Box<Project>>,
+        #[serde(default)]
+        clicked: Vec<Option<crate::geom::Point2>>,
+    },
     /// Which walls of a footprint being drawn cross or run back over an
     /// earlier one (`model::draft_faults`): `{walls: [{wall, code}]}`.
     CheckDraft { points: Vec<crate::geom::Point2> },
@@ -682,6 +690,25 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
     let bad = || {
         CommandError::out_of_range("a coordinate or the number of corners is out of range".into())
     };
+    // The corners of a face drawn in `project` at `points`, laid on its roof.
+    let laid_corners = |project: &Project,
+                        points: &[crate::geom::Point2],
+                        clicked: &[Option<crate::geom::Point2>]| {
+        let paired = clicked.is_empty() || clicked.len() == points.len();
+        let pressed: Vec<_> = clicked.iter().flatten().copied().collect();
+        if !points_ok(points) || !points_ok(&pressed) || !paired {
+            return Err(bad());
+        }
+        check_input(project)?;
+        let laid = crate::work::calculate(|| {
+            let geos = crate::calc::generate_project(project);
+            crate::edit::probe::face_corners_at(&geos, points, clicked)
+        });
+        match laid {
+            Err(crate::work::Refusal::TooComplex) => Ok(points.to_vec()),
+            laid => laid.map_err(CommandError::refusal),
+        }
+    };
     match req {
         GeometryRequest::ReshapeOpening { corners, to } => {
             if !points_ok(corners) {
@@ -851,23 +878,8 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
             points,
             clicked,
         } => {
-            let paired = clicked.is_empty() || clicked.len() == points.len();
-            let pressed: Vec<_> = clicked.iter().flatten().copied().collect();
-            if !points_ok(points) || !points_ok(&pressed) || !paired {
-                return Err(bad());
-            }
-            check_input(project)?;
-            let laid = crate::work::calculate(|| {
-                let geos = crate::calc::generate_project(project);
-                crate::edit::probe::face_corners_at(&geos, points, clicked)
-            });
-            match laid {
-                Ok(points) => Ok(serde_json::json!({ "points": points })),
-                Err(crate::work::Refusal::TooComplex) => {
-                    Ok(serde_json::json!({ "points": points }))
-                }
-                Err(r) => Err(CommandError::refusal(r)),
-            }
+            let points = laid_corners(project, points, clicked)?;
+            Ok(serde_json::json!({ "points": points }))
         }
         GeometryRequest::DormerKindEave { project, params } => {
             let mut with = project.clone();
@@ -1051,14 +1063,25 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
             }
             Ok(serde_json::json!({ "area": face.area() }))
         }
-        GeometryRequest::CheckFace { face } => {
+        GeometryRequest::CheckFace {
+            face,
+            project,
+            clicked,
+        } => {
             if !points_ok(&face.points) || !face.pitch_deg.is_finite() {
                 return Err(bad());
             }
-            let refused = crate::edit::check_manual_face(face)
-                .err()
-                .map(|(code, _)| code);
-            Ok(serde_json::json!({ "refused": refused }))
+            let refused = |face: &crate::model::ManualFace| {
+                crate::edit::check_manual_face(face)
+                    .err()
+                    .map(|(code, _)| code)
+            };
+            let Some(project) = project else {
+                return Ok(serde_json::json!({ "refused": refused(face) }));
+            };
+            let mut laid = face.clone();
+            laid.points = laid_corners(project, &face.points, clicked)?;
+            Ok(serde_json::json!({ "refused": refused(&laid), "points": laid.points }))
         }
     }
 }

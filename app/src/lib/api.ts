@@ -288,9 +288,9 @@ export const api = {
     invoke<Chimney>("item_geometry", { request: { op: "chimney_from_rect", x: r.x, y: r.y, width: r.width, depth: r.depth, rotation_deg: r.rotation, height: r.height } }),
   /** The sloped area of a hand-drawn face, m². */
   faceArea: (face: ManualFace) => invoke<{ area: number }>("item_geometry", { request: { op: "face_area", face } }).then((r) => r.area),
-  /** Why the core refuses a new hand-drawn face (`face_corners`, `pitch_range`, `face_crosses`: corners out of order), or null (HUNT-1801). */
-  checkFace: (face: ManualFace) =>
-    invoke<{ refused: "face_corners" | "pitch_range" | "face_crosses" | null }>("item_geometry", { request: { op: "check_face", face } }).then((r) => r.refused),
+  /** Why the core refuses a new hand-drawn face (`face_corners`, `pitch_range`, `face_crosses`: corners out of order), or null (HUNT-1801). With `drawnIn` its corners are laid on the roof of that job first (core `edit::probe::face_corners_at`; as drawn where that would fold a narrow strip), `clicked` as for `lineEnds`, and come back as `points`. */
+  checkFace: (face: ManualFace, drawnIn?: { project: Project; clicked: (Point2 | null)[] }) =>
+    invoke<{ refused: "face_corners" | "pitch_range" | "face_crosses" | null; points?: Point2[] }>("item_geometry", { request: { op: "check_face", face, ...drawnIn } }),
   /** A hand-drawn line's ends or a face's corners as they are stored: on the calculated roof over them, at 0 beside every roof (GEO-012; as the MCP tool set_manual). `points`: as the grid draws them, `clicked`: where the pointer was, null without the grid (Alt). */
   lineEnds: (project: Project, points: Point2[], clicked: (Point2 | null)[]) =>
     invoke<{ ends: [number, number, number][] }>("item_geometry", { request: { op: "line_ends", project, points, clicked } }).then((r) => r.ends),
@@ -339,9 +339,6 @@ export const api = {
   /** The top a chimney with `corners` gets when none is typed (core `edit::facts::default_top`, as MCP add_object gives it); null off the roof. */
   chimneyTop: (project: Project, corners: Point2[]) =>
     invoke<{ height: number | null }>("item_geometry", { request: { op: "chimney_top", project, corners } }).then((r) => r.height),
-  /** The corners of a hand-drawn face once it is closed, `clicked` as for `lineEnds` (core `edit::probe::face_corners_at`): on the roof, as drawn where that would fold a narrow strip. */
-  faceCorners: (project: Project, points: Point2[], clicked: (Point2 | null)[]) =>
-    invoke<{ points: Point2[] }>("item_geometry", { request: { op: "face_corners", project, points, clicked } }).then((r) => r.points),
   /** Where a hand-drawn line of `project` lies once it is given the type `code` (core `edit::probe::ends_for_code`): on the calculated line of that kind in the same place, null where it stays. */
   endsForCode: (project: Project, line: ManualLine, code: string) =>
     invoke<{ ends: [ManualLine["a"], ManualLine["b"]] | null }>("item_geometry", { request: { op: "ends_for_code", project, line, code } }).then((r) => r.ends),
