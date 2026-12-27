@@ -9,6 +9,7 @@
   import { toAppError, towerRefusal, type DialogRefusal } from "./errors";
   import { m, m2, roundTo } from "./format";
   import { numberLocale, t } from "./i18n.svelte";
+  import { tierWidthMax, within } from "./limits";
   import Icon from "./Icon.svelte";
   import { materialIds, materialName } from "./materials";
   import { notifyError } from "./notify.svelte";
@@ -97,8 +98,14 @@
       invalid.set(id, { label, why });
     }
   };
+  /** The widest a tier may end; a tier the tower was opened with may stay wider (core `edit::special`). */
+  const widest = $derived(tierWidthMax(tower));
+  const openedWide = ((o: Tower) => o.tiers.some((x) => x.top_width > tierWidthMax(o)))(JSON.parse(opened) as Tower);
+  /** A tier made too wide by a narrower shaft or a preset: its own field did not refuse it (R2-UI-12). */
+  const tooWide = $derived(openedWide ? -1 : tower.tiers.findIndex((x) => x.top_width > widest));
   $effect(() => {
-    const first = [...invalid.values()][0];
+    const why = tooWide < 0 ? true : within(tower.tiers[tooWide].top_width, { min: 0, max: widest });
+    const first = [...invalid.values()][0] ?? (why === true ? null : { label: `${t("tower.tierN", { n: tooWide + 1 })}, ${t("tower.topWidth")}`, why });
     typing = first ? t("num.fixValue", { why: `${first.label}: ${first.why}` }) : null;
   });
 
@@ -480,10 +487,10 @@
       {#each tower.tiers.map((x, i) => ({ x, i })).reverse() as { x, i } (i)}
         {@const r = stale ? undefined : preview?.result.tiers[i]}
         {@const lean = !!r && r.kind === "roof" && (r.pitch_deg > 90 || (r.depth_sides?.pitch_deg ?? 0) > 90)}
-        <div class="tr" class:bad={badTier === i} role="row" data-testid="tower-tier" data-tier={i}>
+        <div class="tr" class:bad={badTier === i || tooWide === i} role="row" data-testid="tower-tier" data-tier={i}>
           <span class="no" role="cell">{i + 1}</span>
           <span role="cell"><span class="unit"><input type="text" aria-label="{t('tower.tierN', { n: i + 1 })}: {t('tower.rise')}" use:numeric={{ value: x.rise, step: 0.1, min: 0, max: 100, live: true, onchange: (v) => setTier(i, { rise: v }), onvalidity: validity(`t${i}.rise`, `${t("tower.tierN", { n: i + 1 })}, ${t("tower.rise")}`) }} /><em>m</em></span></span>
-          <span role="cell"><span class="unit"><input type="text" aria-label="{t('tower.tierN', { n: i + 1 })}: {t('tower.topWidth')}" use:numeric={{ value: x.top_width, step: 0.1, min: 0, max: 200, live: true, onchange: (v) => setTier(i, { top_width: v }), onvalidity: validity(`t${i}.top`, `${t("tower.tierN", { n: i + 1 })}, ${t("tower.topWidth")}`) }} /><em>m</em></span></span>
+          <span role="cell"><span class="unit"><input type="text" aria-label="{t('tower.tierN', { n: i + 1 })}: {t('tower.topWidth')}" use:numeric={{ value: x.top_width, step: 0.1, min: 0, max: Math.max(widest, openedWide ? x.top_width : 0), live: true, onchange: (v) => setTier(i, { top_width: v }), onvalidity: validity(`t${i}.top`, `${t("tower.tierN", { n: i + 1 })}, ${t("tower.topWidth")}`) }} /><em>m</em></span></span>
           <span role="cell"><span class="unit"><input type="text" aria-label="{t('tower.tierN', { n: i + 1 })}: {t('tower.bulge')}" use:numeric={{ value: x.bulge ?? 0, step: 0.05, min: -100, max: 100, live: true, onchange: (v) => setTier(i, { bulge: v }), onvalidity: validity(`t${i}.bulge`, `${t("tower.tierN", { n: i + 1 })}, ${t("tower.bulge")}`) }} /><em>m</em></span></span>
           <span role="cell">
             <select aria-label="{t('tower.tierN', { n: i + 1 })}: {t('edge.material')}" value={x.material ?? 2} onchange={(e) => setTier(i, { material: +(e.target as HTMLSelectElement).value })}>

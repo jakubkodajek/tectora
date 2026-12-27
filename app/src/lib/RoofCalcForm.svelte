@@ -11,6 +11,7 @@
   import { num } from "./format";
   import { numberLocale, t } from "./i18n.svelte";
   import { latest } from "./latest";
+  import { OVERHANG, WALL_HEIGHT, within } from "./limits";
   import { notifyError } from "./notify.svelte";
   import { tabIds, tablist } from "./tabs";
   import { formatNumber, numeric } from "./numeric.svelte";
@@ -166,8 +167,20 @@
   const patches = $derived(res && typed && !res.refused ? res.patches : null);
   const unchanged = $derived(!!res && typed && res.unchanged);
   const parRefused = $derived(!!res?.refused);
+  /** A result the wall's own fields would not take: its field and their range (R2-UI-12). */
+  const outside = $derived.by((): string | null => {
+    for (const [k, patch] of patches ?? []) {
+      for (const [field, bounds] of [["eave_height", WALL_HEIGHT], ["overhang", OVERHANG]] as const) {
+        const v = patch[field];
+        const ok = typeof v === "number" ? within(v, bounds) : true;
+        // A wall stored outside the range may be brought nearer to it.
+        if (ok !== true && within(es[k][field], bounds) === true) return `${label(field)}: ${ok}`;
+      }
+    }
+    return null;
+  });
   $effect(() => {
-    request = settled?.res && typed && !settled.res.refused && settled.res.patches.size ? settled.req : null;
+    request = settled?.res && typed && !settled.res.refused && settled.res.patches.size && !outside ? settled.req : null;
   });
   /** The values on screen have no answer yet. */
   const pending = $derived(!!req && !settled);
@@ -300,7 +313,7 @@
     </div>
   {:else if tool === "buildup"}
     <div class="grid">
-      <label><span>{t("calc.thickness")}</span><div class="unit"><input type="text" use:numeric={{ value: thick, step: 0.01, live: true, onchange: (v) => (thick = v), onclear: () => (thick = null) }} /><em>m</em></div></label>
+      <label class:outside={!!outside}><span>{t("calc.thickness")}</span><div class="unit"><input type="text" use:numeric={{ value: thick, step: 0.01, live: true, onchange: (v) => (thick = v), onclear: () => (thick = null) }} /><em>m</em></div></label>
       <label class="wide">
         <span>{t("calc.eaveForm")}</span>
         <select bind:value={eaveForm}>
@@ -323,6 +336,7 @@
           {/each}
         </div>
       {/each}
+      {#if outside}<p class="err" role="alert" data-testid="calc-outside">{outside}</p>{/if}
     {:else if unchanged}
       <p class="tip">{t("calc.noChange")}</p>
     {:else}
@@ -388,6 +402,9 @@
   .unit input {
     width: 100%;
     padding-right: 24px;
+  }
+  .outside .unit input {
+    border-color: var(--danger);
   }
   .unit em {
     position: absolute;
