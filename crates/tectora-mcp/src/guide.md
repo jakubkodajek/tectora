@@ -834,7 +834,8 @@ its code or on another hand-drawn one. If it only traces that line, remove it.
 Notices about odd values, which may be meant: `unusual_face_size` (`face`;
 over 10 000 m², or with `code` `distance` over 1000 m from every building),
 `unusual_face_pitch` (`face`; over 75°), `line_not_level` (`line`: an eave or a
-ridge with ends `value` m apart in height), `line_below_ground` (`line`),
+ridge with ends `value` m apart in height, or with `code` `on_ground` a line
+of any counted code from the roof down to an end at height 0), `line_below_ground` (`line`),
 `line_typed_length` (`line`; over ten times the drawn length) and
 `unusual_tower_height` (`towers`; base over 30 m, or a roof over 30 m tall).
 Check the value against the drawing (cm or mm typed as m).

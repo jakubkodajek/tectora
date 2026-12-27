@@ -283,9 +283,9 @@ export const api = {
   /** Why the core refuses a new hand-drawn face (`face_corners`, `pitch_range`, `face_crosses`: corners out of order), or null (HUNT-1801). */
   checkFace: (face: ManualFace) =>
     invoke<{ refused: "face_corners" | "pitch_range" | "face_crosses" | null }>("item_geometry", { request: { op: "check_face", face } }).then((r) => r.refused),
-  /** A hand-drawn line's ends as they are stored: on the calculated roof over them, at 0 beside every roof (GEO-012; the MCP tool set_manual does the same). */
-  lineEnds: (project: Project, points: Point2[]) =>
-    invoke<{ ends: [number, number, number][] }>("item_geometry", { request: { op: "line_ends", project, points } }).then((r) => r.ends),
+  /** A hand-drawn line's ends as they are stored: on the calculated roof over them, at 0 beside every roof (GEO-012; as the MCP tool set_manual). `points`: as the grid draws them, `clicked`: where the pointer was. */
+  lineEnds: (project: Project, points: Point2[], clicked: Point2[]) =>
+    invoke<{ ends: [number, number, number][] }>("item_geometry", { request: { op: "line_ends", project, points, clicked } }).then((r) => r.ends),
   /** The walls of a footprint being drawn that cross an earlier one or run back over it, by their first corner; the last is the wall closing now would add. */
   checkDraft: (points: Point2[]) =>
     invoke<{ walls: { wall: number; code: "walls_cross" | "walls_overlap" }[] }>("item_geometry", { request: { op: "check_draft", points } }).then((r) => r.walls),

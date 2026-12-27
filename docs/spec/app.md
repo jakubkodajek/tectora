@@ -321,7 +321,8 @@ tower's roof through another tower's shaft or a higher building beside it),
 or on another hand-drawn line). Notices: `unusual_face_size` (over 10 000 m²,
 or over 1000 m from every building), `unusual_face_pitch` (over 75 degrees),
 `line_not_level` (an eave or ridge whose ends differ by over 50 cm and 0.1 of
-its plan length, and that lies on no eave or ridge of the roof), `line_below_ground`, `line_typed_length` (over ten times the
+its plan length, and that lies on no eave or ridge of the roof; with `code` `on_ground` a line of
+any counted code from the roof down to height 0, `GEO-012`), `line_below_ground`, `line_typed_length` (over ten times the
 drawn length), `unusual_tower_height` (a base or a roof over 30 m). No figure
 changes for any of them. One fact is told once: a window over a covered house
 is `object_on_taller_building` alone, unless it also runs past its face or the
