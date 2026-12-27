@@ -1,8 +1,7 @@
 //! The write rules of a wall's roof definition, one place for every write
 //! path (audit r25 design a): the wall bar's save and "apply to all"
-//! (`commands::check_write`, `commands::check_walls`), every MCP write
-//! (`commit`) and the job an MCP write merged onto the app's save
-//! (`save_onto_current` after `merge3`).
+//! (`commands::check_write`), every MCP write (`commit`) and the job an MCP
+//! write merged onto the app's save (`save_onto_current` after `merge3`).
 //!
 //! Tectora's own rules, judged before a write; none changes what the
 //! calculation gets for a stored job. A rule a wall already broke in the

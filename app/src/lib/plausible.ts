@@ -187,7 +187,7 @@ export function breakDefault(top: number, ridge: number | null): number {
 /** Whether a pitch break above `top` still fits under the ridge (`breakDefault` puts it at or over the ridge when not, UI-10). */
 export const breakFits = (top: number, ridge: number | null) => ridge === null || ridge > top + 0.1;
 
-/** Pitch of a new half-hip, degrees (core `notices::HALF_HIP_DEFAULT_PITCH`). */
+/** Pitch of a new half-hip, degrees. */
 export const HALF_HIP_PITCH = 50;
 
 /** Pitch of a new pitch break: the pitch below it less 20°, within 5..85° (core `notices::break_default_pitch`). */

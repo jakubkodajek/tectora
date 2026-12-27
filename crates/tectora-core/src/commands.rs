@@ -1482,26 +1482,6 @@ pub fn arc_edit(project: &Project, part: usize, edit: ArcEdit) -> Result<Project
     Ok(next)
 }
 
-/// The wall rules of a write (`edit::wallrules`, audit r25 design a): no
-/// wall breaks a rule it did not break in `before` (a pitch break on a
-/// plain gable, below the eave or the half-hip, two at one height, a
-/// half-hip below the eave). `known`: walls that count as the job's own
-/// (the states Undo and Redo put back). Pure, no calculation. The refusal
-/// is `wall_rule` with the English text; [`wall_refusal`] gives the wall.
-pub fn check_walls(
-    before: Option<&Project>,
-    after: &Project,
-    known: &[crate::model::EdgeDef],
-) -> Result<(), CommandError> {
-    match crate::edit::wallrules::first_new_wall_break(before, after, known) {
-        Some(r) => Err(CommandError {
-            code: "wall_rule",
-            detail: r.text(after),
-        }),
-        None => Ok(()),
-    }
-}
-
 /// The wall rule `after` newly breaks against `before`, for the editor to
 /// name the wall before it changes anything (Tauri `check_wall_rules`: the
 /// wall bar's "apply height and overhang to all", audit r25 HUNT-2402), as
@@ -1519,7 +1499,7 @@ pub fn check_wall_rules(before: &Project, after: &Project) -> Result<Value, Comm
 }
 
 /// The checks of a save from the editor (HUNTC-003): the limits, the wall
-/// rules ([`check_walls`], [`check_wall_rules`]), nothing that cannot be a
+/// rules ([`check_wall_rules`]), nothing that cannot be a
 /// roof (`edit::buildable`, `edit::special`, `INP-007`), the job data (`store::jobrules`), and no roof
 /// window the write makes unusable or larger than its face
 /// (`edit::check_windows_write`), and no window, chimney or roof opening the

@@ -151,12 +151,8 @@ pub fn checked_named(
     })?)
 }
 
-/// The plan sheet as a file: `pdf` or `svg` bytes, checked like [`checked`].
-pub fn checked_sheet_file(project: &Project, stamp: &str, format: &str) -> Result<Vec<u8>, String> {
-    checked_sheet_file_named(project, stamp, format, &BTreeMap::new())
-}
-
-/// [`checked_sheet_file`] with the sheet's legend of line names.
+/// The plan sheet as a file: `pdf` or `svg` bytes, checked like [`checked`],
+/// with the sheet's legend of line names.
 pub fn checked_sheet_file_named(
     project: &Project,
     stamp: &str,
