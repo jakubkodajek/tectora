@@ -28,8 +28,8 @@ async function withSecondPart(id: string, part: object) {
 /**
  * The core's roof lines of each part of the saved job, as comparable text:
  * kind and end points to 1 cm, in any order and direction. Several parts go
- * through the multi-roof join, which works in single precision and lists
- * lines in its own order, so the same roof differs by float noise.
+ * through the join, which lists lines in its own order, so the same roof
+ * differs by float noise.
  */
 async function coreLines(id: string): Promise<string[]> {
   const r = await bridge<any>("calc", { project: await loadProject(id) });

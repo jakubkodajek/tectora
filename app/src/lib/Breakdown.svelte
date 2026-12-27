@@ -105,7 +105,7 @@
   /** Every code by its own name: WV, WS and WH are no longer all "wall abutment" (UX-013). */
   const lineLabel = lineName;
 
-  // A tower's shaft reaches the core as a chimney (`openings::with_tower_shafts`),
+  // A tower's shaft reaches the core as a chimney (`calc::with_tower_shafts`),
   // and its deduction comes back as one: named after the shaft when the job
   // has no chimney of its own, else as either (audit UX-007).
   const chimneyLabel = $derived(

@@ -216,12 +216,6 @@ export function describeBroken(b: { id: string; code: string; detail?: string | 
   return describeError({ code: b.code, id: b.id, detail: b.detail ?? undefined }).message;
 }
 
-/**
- * The roof calculation's error in the user's language. With several
- * buildings, the title names the ones whose roof fails on its own and the
- * hint says the others wait for them (one error stops every roof). Where
- * the core names two walls with parallel planes, the hint adds them.
- */
 /** Towers by their names, else their numbers ("Věž 1, Lucerna"). */
 export function towerNames(towers: number[], project?: Pick<Project, "towers"> | null): string {
   return towers.map((i) => project?.towers?.[i]?.label || t("tower.n", { n: i + 1 })).join(", ");
@@ -260,6 +254,12 @@ export function deleteDormerQuestion(index: number, r: PartRemoval): string {
   return removesObjects(r) ? t("dormer.confirmDeleteObjects", { n: index + 1, what: removalText(r) }) : t("dormer.confirmDelete", { n: index + 1 });
 }
 
+/**
+ * The roof calculation's error in the user's language. With several
+ * buildings, the title names the ones without a roof and the hint says the
+ * others are calculated and the export waits. Where the core names two
+ * walls with parallel planes, the hint adds them.
+ */
 export function describeCalcError(
   e: CalcError,
   project?: Project,

@@ -8,7 +8,6 @@
   --text-3: #8a91a3;
   /* Brand: brick red #A8362C, orange #DB8839, grey #5C5B5A (app icon). */
   --accent: #a8362c;
-  --accent-2: #8f2c24;
   --accent-soft: #f8e9e6;
   /* Filled buttons (white text); same as accent in light, darker in dark. */
   --accent-fill: #a8362c;
@@ -92,7 +91,6 @@
     --text-2: #a3abbd;
     --text-3: #6f788c;
     --accent: #e46e62;
-    --accent-2: #d0574b;
     --accent-fill: #b8463b;
     --accent-fill-2: #a63d33;
     --accent-soft: #3a1f1c;
@@ -141,7 +139,6 @@
   --text-2: #a3abbd;
   --text-3: #6f788c;
   --accent: #e46e62;
-  --accent-2: #d0574b;
   --accent-fill: #b8463b;
   --accent-fill-2: #a63d33;
   --accent-soft: #3a1f1c;

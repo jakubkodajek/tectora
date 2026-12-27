@@ -61,8 +61,8 @@ export function buildDormer(p: DormerParams): Dormer {
   const sloped = p.kind !== "shed";
   const frontSloped = p.kind === "hip" || p.kind === "shed" || p.kind === "trapezoid";
   const base = { eave_height: p.eave_height, ...(p.material !== 1 ? { material: p.material } : {}) };
-  // A Rundgaube is a gable dormer whose cheeks follow the Runddach arc (DACAD.HLP);
-  // DACAD's default arc is assumed, its dormer dialog is not verified yet.
+  // A Rundgaube is a gable dormer whose cheeks follow the Runddach arc (DACAD.HLP).
+  // The arc is DACAD's default (roundroof.ts).
   const arc =
     p.kind === "round"
       ? arcFor({ span: p.width, overhang: p.side_overhang, eave_height: p.eave_height, segments: Math.min(MAX_ROUND_SEGMENTS, p.segments), mode: "default", value: 0 })

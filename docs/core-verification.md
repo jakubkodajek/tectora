@@ -91,9 +91,11 @@ follows was found in DACAD's calculation. Each is held in
    in line with one eave height and overhang become one face with the first
    wall's pitch and breaks. Tectora keeps each wall's plane (`MODEL-008`).
 
-Coordinates, heights and overhangs beyond ±1 000 km are refused on input
-(`model::MAX_COORD`, `huge_coordinates_are_rejected`), and
-`RoofFace::polygon` may come in either orientation.
+A job with a number beyond ±100 000 (100 km in metres) is refused on input
+(`model::MAX_ABS_VALUE`); the core itself refuses coordinates, heights and
+overhangs beyond ±1 000 km (`model::MAX_COORD`,
+`huge_coordinates_are_rejected`), and `RoofFace::polygon` may come in either
+orientation.
 
 ### Open: faces of material 0 in the list
 
@@ -121,7 +123,7 @@ roof against its walls and the app and MCP show a warning (`RoofGeometry::warnin
 | `area_mismatch` | relative difference of the reported face areas (plus deductions) to the faces' own 3D polygons; single roofs only, not joined roofs | 1 % |
 | `covered` | several roofs are joined and a part with roofed walls is left with no face (another part covers it, e.g. a building drawn inside another); the result is unchanged | — |
 | `doubled_line` | joined roofs only: length of roof line lying on another roof line of the job (the join reports a hip once more as an oblique verge where two hip roofs with different eaves touch; audit MATHC-001) | 5 cm |
-| `no_roof_area` | a building with roofed walls whose calculated roof has faces and no area (an object larger than the roof; every eave at the core's 100 m level) | 0.005 m² |
+| `no_roof_area` | a building with roofed walls whose calculated roof has faces and no area (an object larger than the roof) | 0.005 m² |
 | `dormer_above_roof` | highest dormer corner above the highest corner of the building's own faces (the dormer is cut with the host plane continued past the ridge) | 5 cm |
 | `object_partly_off_roof` | plan of a window, chimney or opening that no roof lies under, for an object that is on the roof with the rest | as the edit rule `object_off_roof` |
 | `window_past_face` | area of a window that lies beyond its roof face and is not deducted | 0.005 m² |
@@ -146,7 +148,7 @@ Two more kinds are notices, not faults. `plane_over_wall` (`value` = m
 higher, `edges` = outer wall, inner wall) is a hint about the input: a wall's
 plane runs on over a parallel inner wall's eave because the walls beside it
 are gables. `merged_planes` (`value` = m apart, `edges` = outer wall, inner
-wall) says that two parallel planes up to 5 cm apart are calculated as one
+wall) says that two parallel planes less than 10 cm apart are calculated as one
 face (`MODEL-027`). The full list of kinds is `check::WarningKind`.
 
 `check::sound` asks the same measures as a yes or no; tests ask

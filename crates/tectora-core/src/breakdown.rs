@@ -28,8 +28,7 @@ const AREA_TOL: f64 = 0.0005;
 /// number shown to within one unit of its last decimal (half a unit more
 /// per rounded term of a sum), and the last number of a face or line
 /// rounds to the hundredths of the results. Coordinates and pitches are
-/// the core's single-precision values (183.6199951172 for 183.62), shown
-/// with enough decimals that products of coordinates up to a few
+/// shown with enough decimals that products of coordinates up to a few
 /// kilometres keep that promise. The test `displayed_steps_recompute`
 /// checks this for every case and for roofs placed far from the origin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -189,8 +188,7 @@ pub struct FaceStep {
     /// The engine's gross area (`area + deducted`), set where the formula's
     /// `gross` would not lead to `area` in the steps as shown: it differs by
     /// more than 0.0005 m² (joined roofs), or by enough to change the last
-    /// digit or the hundredths (the core's single precision). The steps
-    /// then continue from this value.
+    /// digit or the hundredths. The steps then continue from this value.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub engine_gross: Option<f64>,
     /// Decimals for the gross area, deduction and area in the detailed

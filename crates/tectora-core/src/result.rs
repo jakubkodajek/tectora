@@ -182,38 +182,35 @@ pub struct CladFace {
     pub area: f64,
 }
 
-/// An error DACAD's roof calculation ends with, as DACAD reports it.
+/// Why a building has no calculated roof.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CalcError {
     /// What went wrong, for a translated explanation in the app.
     pub kind: CalcErrorKind,
-    /// The error code DACAD shows (`E00002` for every cut error and for a
-    /// roof without solution), if it shows one.
+    /// Error code; the core sets none today.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
-    /// The id of the message in DACAD's string table, if it has one.
+    /// Message number; the core sets none today.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message_id: Option<u32>,
-    /// DACAD's message (German, as DACAD shows it).
+    /// The core's English text; the app words the error from `kind` and
+    /// `reason`.
     pub message: String,
     /// With two or more buildings: the buildings (part indices, from 0)
-    /// whose roof ends with an error on its own as well. DACAD's core
-    /// calculates all roofs of a job in one run, so one roof's error stops
-    /// them all; this tells the user which building to fix. Empty when
-    /// every building calculates alone (the error comes from the join) or
-    /// the job has one building.
+    /// that have no roof for the same reason, this one among them; the
+    /// others keep their roofs (`DEP-006`). Empty when the job has one
+    /// building.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<usize>,
-    /// Tectora's hint where to look, not part of DACAD's message: the
-    /// outer and the inner wall (edge indices of the part) whose roof
-    /// planes are parallel and lie in one plane, or the outer one below
-    /// the inner one, so they never meet
-    /// ([`crate::check::coplanar_error_walls`]). Empty when the part has
-    /// no such walls.
+    /// Where to look (edge indices of the part). For
+    /// [`CalcErrorKind::NotCovered`] the walls at fault; for the other
+    /// kinds the outer and the inner wall whose roof planes are parallel
+    /// and lie in one plane, or the outer one below the inner one, so they
+    /// never meet ([`crate::check::coplanar_error_walls`]). Empty when no
+    /// walls are known.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub edges: Vec<usize>,
-    /// Tectora's hint, not part of DACAD's message: the towers (indices
-    /// into `project.towers`) whose shaft, cut out of the roof like a
+    /// The towers (indices into `project.towers`) whose shaft, cut out of the roof like a
     /// chimney, causes the error (a shaft that is not convex where the
     /// core reads it), so the user is not sent to look for a chimney
     /// (audit ERR-005). Empty when no shaft is to blame.
@@ -253,21 +250,23 @@ pub enum NotCoveredReason {
     Internal,
 }
 
-/// The groups of DACAD calculation errors the app explains to the user.
+/// The groups of calculation errors the app explains to the user. The core
+/// creates only [`CalcErrorKind::NotCovered`]; the others come from the
+/// former core (ADR-0015).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CalcErrorKind {
-    /// "Nicht geschlossene Fläche(n) vorhanden": roof faces do not close.
+    /// Roof faces do not close.
     OpenFaces,
-    /// "Keine Lösung gefunden": no roof fits the walls and pitches.
+    /// No roof fits the walls and pitches.
     NoSolution,
     /// A chimney or roof opening is not convex.
     NonConvexOpening,
     /// Any other cut error of the roof planes (no intersection point/line).
     Cut,
-    /// An error of the geometry (interval, area) DACAD stops with.
+    /// An error of the geometry (interval, area).
     Geometry,
-    /// DACAD's calculation would not finish.
+    /// The calculation would not finish.
     NoEnd,
     /// Tectora's own core gives no roof ([`CalcError::reason`] says why,
     /// `DEP-006`).

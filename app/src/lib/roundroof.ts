@@ -2,10 +2,10 @@
 // two parallel walls with the same eave height it sets pitches and Knicke so
 // that an inscribed polygon approximates a circular arc ending at the overhang
 // tips (DACAD.HLP topic "Runddach", RNDROOF dialog bitmap). The numbers follow
-// DACAD runs RD1-RD4 (/mnt/project-files/dacad-round/): the default arc spans
+// DACAD runs RD1-RD4: the default arc spans
 // 45° on each side, a side gets ceil(arc / 11.25°) segments (15° steps when
-// such a segment's chord would be under 0.4 m, Rundgaube runs RGa-RGs in
-// dacad-round/rundgaube/), and segment k has the pitch (k + ½)·arc / n.
+// such a segment's chord would be under 0.4 m, Rundgaube runs RGa-RGs), and
+// segment k has the pitch (k + ½)·arc / n.
 //
 // What is left of this file is the arc of the round dormer (`dormers.ts`
 // still builds its own dormers; ARCH-004). The round-roof dialog gets its arc
