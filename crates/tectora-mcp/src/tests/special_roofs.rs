@@ -434,3 +434,42 @@ fn a_line_the_pitch_moved_away_from_is_told() {
     let r = ok(&mut s, &id, "update_edges", to(35));
     assert!(r["lines_off_roof"].is_null(), "{r}");
 }
+
+/// SPEC-06 and NEW2-SPECIAL-01 as an AI draws them, with `[x, y]` ends.
+#[test]
+fn a_line_given_in_plan_along_a_tower_or_an_abutment_is_told() {
+    let mut s = server();
+    let id = house(&mut s);
+    ok(
+        &mut s,
+        &id,
+        "set_tower",
+        json!({ "preset": "pyramid", "center": [5, 4], "width": 2, "base_height": 7, "overhang": 0.3 }),
+    );
+    let line = json!({ "a": [3.7, 2.7], "b": [6.3, 2.7], "code": "T" });
+    let r = ok(&mut s, &id, "set_manual", json!({ "lines": [line] }));
+    assert!(r.to_string().contains("doubled_line"), "{r}");
+    let w = told(&mut s, &id, "doubled_line");
+    assert!(
+        (w[0]["value"].as_f64().unwrap() - 2.6).abs() < 0.01,
+        "{w:?}"
+    );
+}
+
+/// NEW2-SPECIAL-02: the answer of the delete names the line the dormer's roof
+/// carried.
+#[test]
+fn deleting_a_dormer_names_the_lines_drawn_on_it() {
+    let mut s = server();
+    let id = house(&mut s);
+    ok(&mut s, &id, "add_dormer", dormer());
+    let d = s.store.load(&id).unwrap().dormers[0].clone();
+    let (a, b) = (d.edges[0].start, d.end);
+    let x = (a.x + b.x) / 2.0;
+    let line = json!({ "a": [x, a.y + 0.1], "b": [x, a.y + 0.6], "code": "F" });
+    ok(&mut s, &id, "set_manual", json!({ "lines": [line] }));
+    let part = json!({ "items": [{ "kind": "dormer", "index": 0 }] });
+    let r = ok(&mut s, &id, "delete_items", part);
+    assert_eq!(r["lines_off_roof"][0]["line"], 0, "{r}");
+    assert_eq!(s.store.load(&id).unwrap().manual_lines.len(), 1);
+}

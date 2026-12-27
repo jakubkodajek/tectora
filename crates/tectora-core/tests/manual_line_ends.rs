@@ -440,3 +440,122 @@ fn three_measures_of_a_turned_house_agree_or_are_refused() {
         }
     }
 }
+
+/// The ends the core gives a line from `a` to `b`: given as two plan points,
+/// and clicked there with the plan's grid beside.
+fn laid(p: &Project, a: (f64, f64), b: (f64, f64)) -> [Vec<[f64; 3]>; 2] {
+    let at = [a, b].map(|q| Point2::new(q.0, q.1));
+    let ask = |points: [Point2; 2], clicked: &[Point2]| -> Vec<[f64; 3]> {
+        let request =
+            json!({ "op": "line_ends", "project": p, "points": points, "clicked": clicked });
+        let v = item_geometry(&serde_json::from_value(request).unwrap()).unwrap();
+        serde_json::from_value(v["ends"].clone()).unwrap()
+    };
+    [ask(at, &[]), ask(at.map(on_grid), &at)]
+}
+
+/// The gable house of 10 x 8 m, eave 6 m, with a wing of eave 3 m under its
+/// verge.
+fn with_a_low_wing() -> Project {
+    let mut p = Project::new("Wing");
+    let e = |x, y, pitch, eave| plain_edge(Point2::new(x, y), pitch, eave, 0.5);
+    let part = |x: f64, y: f64, w: f64, d: f64, pitch, eave| {
+        let walls = [
+            (x, y, pitch),
+            (x + w, y, 90.0),
+            (x + w, y + d, pitch),
+            (x, y + d, 90.0),
+        ];
+        RoofPart::new("P", walls.map(|(x, y, q)| e(x, y, q, eave)).to_vec())
+    };
+    p.parts.push(part(0.0, 0.0, 10.0, 8.0, 35.0, 6.0));
+    p.parts.push(part(10.0, 2.0, 5.0, 4.0, 30.0, 3.0));
+    p
+}
+
+/// NEW2-SPECIAL-01: a line along a calculated line lies on it, under a higher
+/// roof too, and counts its length.
+#[test]
+fn a_line_along_a_line_under_a_higher_roof_lies_on_that_line() {
+    let p = with_a_low_wing();
+    let geos = generate_project(&p);
+    let lines: Vec<_> = (geos.iter().flat_map(|g| &g.lines))
+        .filter(|l| (l.a[0] - 10.0).abs() < 1e-6 && (l.b[0] - 10.0).abs() < 1e-6)
+        .collect();
+    assert!(!lines.is_empty());
+    for l in lines {
+        let long = length(l.a, l.b);
+        // From end to end, and a piece in its middle.
+        for (s, e) in [(0.0, 1.0), (0.2, 0.7)] {
+            let at = |t: f64| (10.0, l.a[1] + t * (l.b[1] - l.a[1]));
+            for ends in laid(&p, at(s), at(e)) {
+                let got = length(ends[0], ends[1]);
+                assert!((got - (e - s) * long).abs() < 1e-6, "{l:?}: {ends:?}");
+                assert!(ends[0][2] < 6.0, "on the higher roof: {ends:?}");
+            }
+        }
+    }
+    // Across it, on the higher roof, a line lies on that roof as before.
+    for ends in laid(&p, (8.0, 3.0), (10.0, 3.0)) {
+        assert!(
+            (ends[0][2] - ends[1][2]).abs() < 1e-6 && ends[1][2] > 6.0,
+            "{ends:?}"
+        );
+    }
+}
+
+/// SPEC-06: a line drawn along the eave of a tower lies on it, one along its
+/// hip has the hip's true length, and both are told as doubled; so is one that
+/// was laid on the roof under the tower before.
+#[test]
+fn a_line_along_a_tower_is_told_however_it_was_drawn() {
+    use tectora_core::check::WarningKind;
+    let mut p = house();
+    let mut t = tectora_core::tower::Tower::pyramid(Point2::new(5.0, 4.0), 2.0, 8.0, 2.0);
+    t.overhang = 0.3;
+    p.towers.push(t);
+    let doubled = |p: &Project, ends: &[[f64; 3]], code: &str| -> Option<f64> {
+        let mut p = p.clone();
+        p.manual_lines = vec![ManualLine {
+            a: ends[0],
+            b: ends[1],
+            code: code.into(),
+            length: None,
+            label: String::new(),
+        }];
+        (generate_project(&p).iter().flat_map(|g| &g.warnings))
+            .find(|w| w.kind == WarningKind::DoubledLine)
+            .map(|w| w.value)
+    };
+    let roof = tectora_core::tower::results(&p);
+    let lines: Vec<_> = roof.iter().flatten().flat_map(|r| &r.lines).collect();
+    let (mut eaves, mut hips) = (0, 0);
+    for l in lines {
+        for w in l.points.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            if (a[0] - b[0]).hypot(a[1] - b[1]) < 0.5 {
+                continue;
+            }
+            for flat in [false, true] {
+                p.flat_roof = flat;
+                for ends in laid(&p, (a[0], a[1]), (b[0], b[1])) {
+                    let got = length(ends[0], ends[1]);
+                    assert!((got - length(a, b)).abs() < 1e-6, "{}: {ends:?}", l.code);
+                    near(doubled(&p, &ends, l.code).unwrap(), got);
+                }
+                // As stored before: on the roof under the tower, or at 0.
+                let geos = generate_project(&p);
+                let under = [a, b].map(|q| line_end_at(&geos, Point2::new(q[0], q[1])));
+                assert!(doubled(&p, &under, l.code).is_some(), "{under:?}");
+                let plan = [a, b].map(|q| [q[0], q[1], 0.0]);
+                assert!(doubled(&p, &plan, l.code).is_some(), "{plan:?}");
+                // At a height of its own it is another line.
+                let above = [a, b].map(|q| [q[0], q[1], q[2] + 1.0]);
+                assert_eq!(doubled(&p, &above, l.code), None);
+            }
+            eaves += usize::from(l.code == "T");
+            hips += usize::from(l.code == "G");
+        }
+    }
+    assert!(eaves > 0 && hips > 0, "{eaves} {hips}");
+}

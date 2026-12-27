@@ -613,7 +613,9 @@ impl Server {
         // Hand-drawn lines this write took the roof away from (GEO-012).
         if let (Some(b), Some(is)) = (before.as_ref(), geos.as_deref())
             && !project.manual_lines.is_empty()
-            && (b.parts != project.parts || b.flat_roof != project.flat_roof)
+            && (b.parts != project.parts
+                || b.flat_roof != project.flat_roof
+                || b.dormers != project.dormers)
             && let Some(was) = self.roof_of(b)
         {
             let off = tectora_core::check::lines_off_roof(b, &was, project, is);
