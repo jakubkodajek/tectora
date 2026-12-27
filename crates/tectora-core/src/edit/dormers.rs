@@ -1757,3 +1757,52 @@ mod default_direction {
         assert_eq!(shallow, 0.0);
     }
 }
+
+#[cfg(test)]
+mod closed_form {
+    use super::*;
+
+    /// MATH-003: how high a dormer the calculation leaves out stands, from its
+    /// own values, is what the calculation gives one it builds: every kind,
+    /// a shed roof that meets the house's and one that runs to the far eave.
+    #[test]
+    fn a_dormers_top_by_its_values_is_the_calculated_one() {
+        let walls = [
+            (0.0, 0.0, 40.0),
+            (10.0, 0.0, 90.0),
+            (10.0, 8.0, 40.0),
+            (0.0, 8.0, 90.0),
+        ]
+        .map(|(x, y, pitch)| plain_edge(Point2::new(x, y), pitch, 3.0, 0.5));
+        let mut p = crate::Project::new("House");
+        p.parts.push(RoofPart::new("House", walls.to_vec()));
+        let geos = host_roof(&p);
+        let mut compared = 0;
+        for kind in [
+            DormerKind::Gable,
+            DormerKind::Hip,
+            DormerKind::HalfHip,
+            DormerKind::Shed,
+            DormerKind::Trapezoid,
+            DormerKind::Round,
+        ] {
+            for eave in [6.0, 7.5, 9.0, 11.0] {
+                for width in [1.0, 2.0, 3.0] {
+                    for front in [5.0, 15.0, 30.0] {
+                        let mut d = default_params(kind, Point2::new(3.0, 1.0), 0.0, eave);
+                        (d.width, d.front_pitch_deg) = (width, front);
+                        fit_half_hip(&mut d);
+                        let Some(built) = heights_of(&p, &build_dormer(&d)).0 else {
+                            continue;
+                        };
+                        let own = top_above(&geos, &d).unwrap();
+                        compared += 1;
+                        let at = format!("{kind:?} {eave} {width} {front}");
+                        assert!((own - built).abs() < 0.02, "{at}: {own} for {built}");
+                    }
+                }
+            }
+        }
+        assert!(compared > 100, "{compared}");
+    }
+}

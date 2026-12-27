@@ -217,13 +217,14 @@ fn a_dormer_is_too_high_wherever_its_building_lies() {
             }
         }
     }
-    // The calculation left some out: they were judged all the same.
-    assert!(left_out > 10, "{left_out}");
+    // The calculation builds each where it stands (`own::far`); one it left out
+    // would be judged by `edit::dormers::top_above`.
+    assert_eq!(left_out, 0);
 }
 
-/// MATH-003: one left out where it stands may be lowered, not raised.
+/// MATH-003: a stored one far out may be lowered, not raised.
 #[test]
-fn a_dormer_the_calculation_leaves_out_is_put_right_by_its_height() {
+fn a_dormer_far_out_is_put_right_by_its_height() {
     let at = |eave: f64| {
         let d = default_params(DormerKind::Gable, Point2::new(4.0, 1.0), 0.0, eave);
         posed(&d, 33.0, (40_000.0, 40_000.0)).1
