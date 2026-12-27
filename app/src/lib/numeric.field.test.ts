@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { numberLocale, t } from "./i18n.svelte";
 import { STEP_WAIT_MS, dialogFieldEmpty, formatNumber, numeric, type NumericOptions } from "./numeric.svelte";
 import { toasts } from "./notify.svelte";
+import barSource from "./RoofDefBar.svelte?raw";
 
 /** A value as the field shows it in the UI language. */
 const f = (v: number) => formatNumber(v, numberLocale());
@@ -206,6 +207,27 @@ describe("a refused edit stays visible (UX-401)", () => {
     await vi.advanceTimersByTimeAsync(3000);
     expect(input.getAttribute("aria-invalid")).toBeNull();
     a.destroy();
+  });
+
+  it("a field with its own words for its range says them below and above it (UX-005)", () => {
+    vi.useFakeTimers();
+    const c = core();
+    const input = new FakeInput();
+    const a = numeric(input as unknown as HTMLInputElement, { ...c.opts("part:0", 30), min: 2, max: 90, outside: "From 2 to below 90" });
+    for (const typed of ["95", "1"]) {
+      input.type_(typed);
+      expect(input.title).toBe("From 2 to below 90");
+    }
+    // Other refusals keep their own reason.
+    input.type_("abc");
+    expect(input.title).toBe(t("num.nan"));
+    expect(c.sent).toEqual([]);
+    a.destroy();
+  });
+
+  it("the wall's pitch field does not call 90° allowed, which it refuses as a gable (UX-005)", () => {
+    const bar = barSource;
+    expect(bar).toMatch(/outside: t\("edge\.pitchRange", \{ min: PITCH\.min \}\), onchange: setPitch/);
   });
 });
 

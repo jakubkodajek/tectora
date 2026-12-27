@@ -11,7 +11,7 @@
   import { GABLE_PITCH, buildingHeight as heightOf, isGable, isMarker } from "./types";
   import { materialIds, materialName } from "./materials";
   import { numeric } from "./numeric.svelte";
-  import { OVERHANG, WALL_HEIGHT, within } from "./limits";
+  import { OVERHANG, PITCH, WALL_HEIGHT, within } from "./limits";
   import { hscroll } from "./hscroll";
   import { partLabel } from "./partname";
   import { prefs, presets, savePrefs } from "./settings.svelte";
@@ -353,7 +353,7 @@
         <label class:off={gable || flat} title={flat ? t("edge.flatOff") : leaning ? t("edge.leaningHint") : unusualPitch ? t("edge.unusualPitchHint", { v: num(edge.pitch_deg) }) : undefined}>
           <span>{t("edge.pitch")}{#if leaning && !flat}<b class="mark" data-testid="pitch-leaning"><i></i>{t("edge.leaning")}</b>{:else if unusualPitch && !flat}<b class="mark" data-testid="unusual-pitch"><i></i>{t("edge.unusual")}</b>{/if}</span>
           <div class="unit"><input type="text" disabled={gable || flat} aria-describedby={flat ? "def-flat-note" : undefined}
-            use:numeric={{ key: wallKey, value: gable ? null : edge.pitch_deg, step: 1, min: 2, max: 90, onchange: setPitch }} /><em>°</em></div>
+            use:numeric={{ key: wallKey, value: gable ? null : edge.pitch_deg, step: 1, min: PITCH.min, max: GABLE_PITCH, outside: t("edge.pitchRange", { min: PITCH.min }), onchange: setPitch }} /><em>°</em></div>
         </label>
         {#if flat}<p class="flat-note field-note" id="def-flat-note" data-testid="flat-note"><i></i>{t("edge.flatOff")}</p>{/if}
       {/if}

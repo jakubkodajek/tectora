@@ -56,6 +56,8 @@ export interface NumericOptions {
   /** Inclusive bounds; values outside are rejected, steps are clamped. */
   min?: number;
   max?: number;
+  /** What a value outside the bounds is told instead of "Allowed range min to max", where a bound itself is refused (a wall's 90° is a gable, UX-005). */
+  outside?: string;
   /** Whole numbers only (a count): a fraction is refused, not rounded behind the field's back (audit r3 UI-007). */
   integer?: boolean;
   /** Fixed number of decimals shown (default: up to 3, trailing zeros cut). */
@@ -368,7 +370,7 @@ export function numeric(input: HTMLInputElement, initial: NumericOptions) {
     if (v === null) return t("num.nan");
     const f = (x: number) => formatNumber(x, numberLocale());
     const { min, max } = fieldBounds(opts.min, opts.max);
-    if (v < min || v > max) return t("num.range", { min: f(min), max: f(max) });
+    if (v < min || v > max) return opts.outside ?? t("num.range", { min: f(min), max: f(max) });
     if (opts.integer && !Number.isInteger(v)) return t("num.whole");
     return null;
   }
