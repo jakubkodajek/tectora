@@ -223,8 +223,15 @@ alike, where there is no corner that could move: `shift_in_line`, the wall
 beside it runs in line with it (within 0.01 as the sine of the angle, more for a
 wall so short that corners rounded to millimetres turn it farther; one wall
 drawn in two pieces); `shift_arc`, it runs on, without a corner, into an arc that is
-no rounded corner (a semicircular end); `shift_no_length`, the wall or the one
-beside it has no length.
+no rounded corner (a semicircular end). Two walls of one length are a rounded corner
+too (a radius of 0.2 to 0.28 m has no more) where they meet the walls beside them at half
+the angle they meet each other at, within what rounding their corners to millimetres turns
+them; `straighten_arc` takes such a corner back. The third refusal is
+`shift_no_length`, the wall or the one beside it has no length.
+
+A wall is bent by at most half its length, a semicircle, and by what rounding its two
+corners to millimetres takes from that half (0.71 mm): a wall drawn 1 m long that a turn
+left 0.9998 m long is bent by 0.5 m.
 
 Only what the write introduces counts. A wall, building or tower that is as it
 was is not judged; one that is changed may be no worse than it was. Each wall

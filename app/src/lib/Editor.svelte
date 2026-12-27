@@ -3218,11 +3218,12 @@
     if (run) {
       // A wall of an arc: the arc is changed, from its present bulge; its walls by the
       // usual steps for the new bulge unless the roofer types a count.
-      const max = Math.floor((run.chord / 2) * 1000) / 1000;
+      // To the nearest millimetre, as the core takes it (HALF_WALL_SLACK).
+      const max = Math.round((run.chord / 2) * 1000) / 1000;
       arcDlg = { part, index, mode, value: +run.bulge.toFixed(3), segments: null, max, refused: null, detail: null, typing: null, run: { ...run, n: project.parts[part].edges.length } };
       return;
     }
-    const half = Math.floor((wallLength(part, index) / 2) * 1000) / 1000;
+    const half = Math.round((wallLength(part, index) / 2) * 1000) / 1000;
     arcDlg = { part, index, mode, value: mode === "bend" ? +Math.min(1, half).toFixed(3) : 1, segments: null, max: mode === "bend" ? half : null, refused: null, detail: null, typing: null };
   }
 

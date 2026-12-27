@@ -7,7 +7,9 @@
 
 use tectora_core::calc::generate_project;
 use tectora_core::commands;
-use tectora_core::edit::arcs::{bend_wall, round_corner};
+use tectora_core::edit::arcs::{
+    arc_run, bend_wall, change_corner_radius, round_corner, straighten,
+};
 use tectora_core::edit::buildable::first_unbuildable;
 use tectora_core::edit::plain_edge;
 use tectora_core::edit::transform::{PlanMap, transform_part};
@@ -466,4 +468,93 @@ fn a_deleted_corner_is_taken_though_the_closing_wall_touches_another() {
     healed.parts[0].edges[2].start = Point2::new(8.0, 8.0);
     assert_eq!(code(Some(&cut), &healed), None);
     assert_eq!(code(Some(&cut), &was), None);
+}
+
+/// R3-WALL-02: a corner so small that it is rounded into two walls goes along
+/// with a shifted wall like any other: the house is the sharp one shifted and
+/// rounded then, in every turn, and the corner is made sharp again. A pointed
+/// end of two equal walls is still no arc.
+#[test]
+fn a_corner_rounded_into_two_walls_goes_along_with_a_shifted_wall() {
+    let turned = |p: &Project, deg: f64| {
+        let mut p = p.clone();
+        let centre = Point2::new(2.0, 3.0);
+        transform_part(&mut p, 0, PlanMap::Rotate { centre, deg }, 0);
+        p
+    };
+    for r in [0.2, 0.25, 0.28] {
+        for deg in 0..90 {
+            let mut p = job(&[&HOUSE]);
+            assert_eq!(round_corner(&mut p.parts[0], 1, r, None), Ok(2));
+            let p = turned(&p, f64::from(deg));
+            for d in [0.5, -0.3] {
+                let got = commands::offset_wall(&p, 0, 0, d).unwrap();
+                let mut want = job(&[&[(0.0, -d), (10.0, -d), (10.0, 8.0), (0.0, 8.0)]]);
+                round_corner(&mut want.parts[0], 1, r, None).unwrap();
+                let (got, want) = (area(&got), area(&want));
+                assert!(
+                    (got - want).abs() < 0.03,
+                    "r {r}, {deg}: {d}: {got} for {want}"
+                );
+            }
+            let part = &p.parts[0];
+            assert_eq!(arc_run(part, 1), arc_run(part, 2), "r {r}, {deg}");
+            assert_eq!(arc_run(part, 0), None);
+            let mut sharp = part.clone();
+            assert_eq!(straighten(&mut sharp, 2), Ok(1), "r {r}, {deg}");
+            let house = turned(&job(&[&HOUSE]), f64::from(deg));
+            for (a, b) in sharp.outline().iter().zip(house.parts[0].outline()) {
+                assert!(a.distance(b) < 0.01, "r {r}, {deg}: {a:?} for {b:?}");
+            }
+            let mut larger = part.clone();
+            change_corner_radius(&mut larger, 1, 1.0, None).unwrap();
+        }
+    }
+    let pointed = part(&[
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (12.0, 4.0),
+        (10.0, 8.0),
+        (0.0, 8.0),
+    ]);
+    assert!((0..5).all(|k| arc_run(&pointed, k).is_none()));
+    let octagon = |k: f64| {
+        (
+            4.0 * (k * 45f64).to_radians().cos(),
+            4.0 * (k * 45f64).to_radians().sin(),
+        )
+    };
+    let octagon = part(&[0., 1., 2., 3., 4., 5., 6., 7.].map(octagon));
+    assert!((0..8).all(|k| arc_run(&octagon, k).is_none()));
+}
+
+/// R3-WALL-05: half the wall is the most it is bent by, also where rounding
+/// the corners of a turned house left the wall a part of a millimetre short;
+/// the refusal never names the bend it refuses.
+#[test]
+fn a_wall_is_bent_by_half_its_length_in_every_pose() {
+    let w = 0.5f64.sqrt();
+    let bay = [
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0 + w, -w),
+        (5.0 + w, -w),
+        (5.0 + 2.0 * w, 0.0),
+        (12.0, 0.0),
+        (12.0, 8.0),
+        (0.0, 8.0),
+    ];
+    for deg in 0..360 {
+        for wall in [1, 2, 3] {
+            let mut p = part(&stored(&bay, f64::from(deg), (3.0, -5.0)));
+            let half = |b: f64| bend_wall(&mut p.clone(), wall, b, None);
+            assert!(half(0.5).is_ok(), "{deg}, wall {wall}: {:?}", half(0.5));
+            for b in [0.502, 0.6] {
+                let e = half(b).unwrap_err();
+                assert!(e.ends_with("(arc_bulge)"), "{e}");
+                assert!(!e.contains(&format!("({b:.3} m)")), "{e}");
+            }
+            bend_wall(&mut p, wall, 0.5, None).unwrap();
+        }
+    }
 }
