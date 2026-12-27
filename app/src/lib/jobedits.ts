@@ -52,7 +52,6 @@ import type { Project } from "./types";
 
 /** The lists of a job whose items an edit can be for. */
 export type ListName = "parts" | "dormers" | "chimneys" | "windows" | "roof_openings" | "manual_faces" | "manual_lines" | "towers";
-export const LISTS: readonly ListName[] = ["parts", "dormers", "chimneys", "windows", "roof_openings", "manual_faces", "manual_lines", "towers"];
 
 const key = (v: unknown) => JSON.stringify(v ?? null);
 

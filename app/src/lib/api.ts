@@ -186,8 +186,6 @@ export const api = {
   revertAll: (id: string, tsMs: number, seenTs?: number) => invoke<RevertedChanges>("revert_changes", { id, tsMs, seenTs: seenTs ?? null }),
   /** Revert all of the review the banner showed (`since_ts_ms`): writes the job as the user last settled it (ADR 0007); `revert_stale` when that review is not open any more (ERR-1905). */
   revertReview: (id: string, sinceTsMs: number) => invoke<RevertedChanges>("revert_changes", { id, tsMs: sinceTsMs, seenTs: null, review: true }),
-  revertChanges: (id: string, tsMs: number) =>
-    invoke<RevertedChanges>("revert_changes", { id, tsMs, seenTs: null }).then((r) => r.project),
   /** Takes back the review revert logged at `revertTs` (Undo / Redo of a Revert), itself logged (UX-1601). `seenTs`: the newest entry the editor has applied; `revert_stale` when the log ends at another one (ARCH-1703, design B). */
   takeBackRevert: (id: string, revertTs: number, seenTs: number) => invoke<RevertedChanges>("take_back_revert", { id, revertTs, seenTs }),
   reviewStatus: (id: string) => invoke<ReviewStatus | null>("review_status", { id }),
@@ -196,7 +194,6 @@ export const api = {
   mcpCommand: () => invoke<{ command: string; args: string[] }>("mcp_command"),
   aiAssistants: () => invoke<AiAssistant[]>("ai_assistants"),
   connectAiAssistant: (id: AiAssistantId) => invoke<AiConnected>("connect_ai_assistant", { id }),
-  createStandard: (name: string, p: StandardParams) => invoke<string>("create_standard", { name, ...p }),
   standardPart: (p: StandardParams) => invoke<RoofPart>("standard_part", { ...p }),
   listExamples: () => invoke<ExampleInfo[]>("list_examples"),
   createFromExample: (exampleId: string, name?: string) =>

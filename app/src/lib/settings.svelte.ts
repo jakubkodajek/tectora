@@ -27,10 +27,6 @@ function write(key: string, value: unknown) {
 
 export const presets = $state<Presets>(read("tectora.presets", { pitch_deg: 40, eave_height: 3, overhang: 0.5 }));
 
-export function savePresets() {
-  write("tectora.presets", $state.snapshot(presets));
-}
-
 export const prefs = $state(
   read("tectora.prefs", {
     followAi: true,
