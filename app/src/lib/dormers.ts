@@ -362,7 +362,7 @@ function cheekOf(p: DormerParams): EdgeDef | null {
 
 /** Height of the dormer's wall top above its eave (the eave is at the overhang's
  *  edge): a shed dormer's front wall, the other kinds' cheek walls. */
-function wallRise(p: DormerParams): number {
+export function wallRise(p: DormerParams): number {
   const c = cheekOf(p);
   return c ? profile(c, p.side_overhang)[0] : p.overhang * tanDeg(p.front_pitch_deg);
 }
@@ -372,6 +372,20 @@ function ridgeRise(p: DormerParams): [number, number] | null {
   if (!c) return null;
   const [rise, len] = profile(c, p.width / 2 + p.side_overhang);
   return [rise, len - profile(c, p.side_overhang)[1]];
+}
+
+/** The highest half-hip of dormer `p`, m above its eave: just below its ridge (core `dormer_half_hip`); undefined without a ridge. */
+export function halfHipMax(p: DormerParams): number | undefined {
+  const rise = ridgeRise({ ...p, kind: "half_hip" })?.[0];
+  if (rise === undefined || !Number.isFinite(rise)) return undefined;
+  return Math.max(0.001, Math.floor(rise * 1000 - 1e-6) / 1000 - 0.001);
+}
+
+/** The half-hip a dormer just made half-hipped starts with: 0.6 m, or below the ridge of a narrow or flat one (core `edit::dormers::fit_half_hip`). */
+export function fitHalfHip(p: DormerParams): DormerParams {
+  const rise = p.kind === "half_hip" ? ridgeRise(p)?.[0] : undefined;
+  if (rise === undefined || !Number.isFinite(rise) || p.half_hip_height < rise) return p;
+  return { ...p, half_hip_height: roundTo(rise * 0.6, 3) };
 }
 
 /** Rust's f64::max: NaN gives the other value. */

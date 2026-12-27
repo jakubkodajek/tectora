@@ -33,6 +33,7 @@ use crate::result::{LineKind, RoofGeometry};
 mod labels;
 mod list;
 mod pdf;
+pub mod ready;
 mod sheet;
 mod summary;
 mod svg;
@@ -76,24 +77,26 @@ pub struct Preview {
 }
 
 /// [`Preview`] of a project whose input was checked; bounded and guarded
-/// like every calculation ([`crate::work::calculate`]).
+/// like every calculation ([`crate::work::calculate`]). A job whose figures
+/// are not whole is refused ([`ready::check`], `DATA-006`).
 pub fn preview(
     project: &Project,
     opts: &ListOptions,
     names: &BTreeMap<String, String>,
-) -> Result<Preview, crate::work::Refusal> {
+) -> Result<Preview, crate::snapshot::Refused> {
     crate::work::calculate(|| {
         let geos = crate::calc::generate_project(project);
+        ready::check(&geos, project)?;
         let info = SheetInfo {
             stamp: opts.stamp.clone(),
             decimals: opts.decimals,
         };
-        Preview {
+        Ok(Preview {
             list: dacad_list_of(project, &geos, opts),
             svg: sheet_svg(&plan_sheet_named_of(project, &geos, &info, names)),
             summary: list_summary_of(project, &geos, opts),
-        }
-    })
+        })
+    })?
 }
 
 /// `dd.mm.yyyy hh:mm` of a Unix time in milliseconds, in UTC (for callers

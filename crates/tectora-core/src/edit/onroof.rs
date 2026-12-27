@@ -31,14 +31,17 @@
 //! editable (moves, turns and copies of its building, heights, materials).
 //! Only what a write introduces is judged:
 //! an object that the job already had as it is stays, even when a later
-//! change of the walls leaves it off the roof (the warning says so), and a
-//! job none of whose roofs is calculated judges nothing.
+//! change of the walls leaves it off the roof (the warning says so) or it is
+//! moved, turned or copied as one with its building, and a job none of whose
+//! roofs is calculated judges nothing.
 
 use geo::{Area, BooleanOps, MultiPolygon};
 use serde::Serialize;
 
+use super::motion::{moved_with_building, window_with_building};
 use super::position::{bare_roof, outline};
-use super::transform::{ItemKind, ItemRef};
+use super::transform::{ItemKind, ItemRef, window_alongs_on};
+use super::values::buildings_at;
 use crate::check::same_place::{Places, SamePlace};
 use crate::check::to_geo;
 use crate::model::Project;
@@ -197,6 +200,10 @@ struct Side<'a> {
     /// before audit r23.
     sound: Vec<usize>,
     seen: std::cell::RefCell<std::collections::HashMap<ItemRef, Overlap>>,
+    /// The buildings each object stands on and the way each window's eave
+    /// runs, for [`went_along`]: read once for a write.
+    stands: std::cell::RefCell<std::collections::HashMap<ItemRef, Option<Vec<usize>>>>,
+    alongs: std::cell::OnceCell<Vec<Option<crate::geom::Point2>>>,
 }
 
 impl<'a> Side<'a> {
@@ -219,6 +226,8 @@ impl<'a> Side<'a> {
             shafts,
             sound,
             seen: std::cell::RefCell::new(std::collections::HashMap::new()),
+            stands: std::cell::RefCell::new(std::collections::HashMap::new()),
+            alongs: std::cell::OnceCell::new(),
         }
     }
 
@@ -275,6 +284,35 @@ impl<'a> Side<'a> {
         }
         let pts = outline(self.p, self.bare(), item)?;
         (pts.len() >= 3).then(|| MultiPolygon::new(vec![to_geo(&pts)]))
+    }
+
+    /// The buildings `item` stands on, all where it stands on none; `None`
+    /// where it has no plan.
+    fn stands_on(&self, item: ItemRef) -> Option<Vec<usize>> {
+        if let Some(on) = self.stands.borrow().get(&item) {
+            return on.clone();
+        }
+        let on = outline(self.p, self.bare(), item).map(|pts| {
+            let n = pts.len() as f64;
+            let mid = crate::geom::Point2::new(
+                pts.iter().map(|p| p.x).sum::<f64>() / n,
+                pts.iter().map(|p| p.y).sum::<f64>() / n,
+            );
+            let on = buildings_at(self.p, self.bare(), mid);
+            if on.is_empty() {
+                (0..self.p.parts.len()).collect()
+            } else {
+                on
+            }
+        });
+        self.stands.borrow_mut().insert(item, on.clone());
+        on
+    }
+
+    /// The way the eave of window `index` runs.
+    fn along(&self, index: usize) -> Option<crate::geom::Point2> {
+        let all = (self.alongs).get_or_init(|| window_alongs_on(self.p, self.bare()));
+        all.get(index).copied().flatten()
     }
 
     /// How much of `item` lies within the shafts (none without towers).
@@ -473,7 +511,9 @@ pub fn object_off_roof(before: Option<&Project>, after: &Project) -> Option<OffR
                 0.0
             }
         });
-        if now > had + MIN_WIDTH {
+        // Taken along by its building it stands as far beside it as it did.
+        let taken = || b.as_ref().is_some_and(|b| went_along(b, &a, item));
+        if now > had + MIN_WIDTH && !taken() {
             return Some(OffRoof {
                 item,
                 off_area: 0.0,
@@ -623,7 +663,9 @@ fn objects_off(a: &Side, b: Option<&Side>, judged: &[ItemRef]) -> Option<OffRoof
             off = off.difference(&unjudged);
         }
         let off_area = solid_area(&off);
-        (off_area > SLACK).then(|| OffRoof {
+        // Taken along by its building it lies as far off as it did.
+        let taken = || !into_shaft && b.is_some_and(|b| went_along(b, a, item));
+        (off_area > SLACK && !taken()).then(|| OffRoof {
             item,
             off_area,
             tower: into_shaft
@@ -636,6 +678,26 @@ fn objects_off(a: &Side, b: Option<&Side>, judged: &[ItemRef]) -> Option<OffRoof
             by_tower: false,
             beside: None,
         })
+    })
+}
+
+/// Whether `item` of `a` is one of `b` moved as one with the building it
+/// stands on ([`moved_with_building`]); one that stands on none goes with any.
+fn went_along(b: &Side, a: &Side, item: ItemRef) -> bool {
+    // Mostly it is the one of its own number.
+    let n = b.count(item.kind);
+    let own = (item.index < n).then_some(item.index);
+    let others = (0..n).filter(|k| Some(*k) != own);
+    own.into_iter().chain(others).any(|index| {
+        let was = ItemRef { index, ..item };
+        let Some(on) = b.stands_on(was) else {
+            return false;
+        };
+        if item.kind == ItemKind::Window {
+            window_with_building((b.p, index, &on), (a.p, item.index), b.along(index))
+        } else {
+            moved_with_building((b.p, was, &on), (a.p, item))
+        }
     })
 }
 

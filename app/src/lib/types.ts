@@ -526,7 +526,7 @@ export interface CoreItem {
 
 /** An input the roof engine cannot work with (that part is not calculated). */
 export interface Problem {
-  item: "part" | "dormer" | "chimney" | "opening" | "window" | "tower";
+  item: "part" | "dormer" | "chimney" | "opening" | "window" | "tower" | "manual_line" | "manual_face";
   index: number;
   edge?: number;
   code:
@@ -548,6 +548,8 @@ export interface Problem {
     | "end_nan"
     | "bad_corners"
     | "bad_size"
+    | "line_length"
+    | "face_pitch"
     | "outline_crosses"
     | "tower_nan"
     | "tower_size"
@@ -583,6 +585,7 @@ export interface RoofWarning {
     | "objects_overlap"
     | "dormer_above_roof"
     | "inside_another"
+    | "buildings_coincide"
     | "merged_materials"
     | "hidden_under_neighbour"
     | "uncovered_plan"
@@ -601,24 +604,40 @@ export interface RoofWarning {
     | "walls_near_line"
     | "dormer_beside_building"
     | "dormer_without_roof"
-    | "dormer_end_above_roof";
-  /** m outside, m² overlapping, the relative area difference, m² below zero, or by which a window is larger than its face (cut_exceeds_face), m higher (plane_over_wall), m apart (merged_planes, walls_near_line), m counted twice (doubled_line), m from the origin (far_from_origin), pairs (objects_overlap), m above the roof (dormer_above_roof), m² hidden (hidden_under_neighbour), m² without roof (uncovered_plan), m² of plan shared (manual_faces_overlap) or over the roof (manual_face_over_roof), the net length in m (line_length_negative), the largest overhang left out in m (overhang_left_out), the largest overhang of the walls in m (layer_left_out), m along the front (dormer_beside_building), the dormer's width in m (dormer_without_roof), m above the roof under it (dormer_end_above_roof), the number of corners (manual_face_too_few_corners), else 0. */
+    | "dormer_end_above_roof"
+    | "object_partly_off_roof"
+    | "window_past_face"
+    | "tower_roof_blocked"
+    | "unusual_face_size"
+    | "unusual_face_pitch"
+    | "line_not_level"
+    | "line_below_ground"
+    | "line_typed_length"
+    | "unusual_tower_height"
+    | "tower_tier_on_point"
+    | "unusual_tower_size"
+    | "flat_roof_dormer"
+    | "manual_without_building"
+    | "tower_without_building";
+  /** m outside, m² overlapping, the relative area difference, m² below zero, or by which a window is larger than its face (cut_exceeds_face), m higher (plane_over_wall), m apart (merged_planes, walls_near_line), m counted twice (doubled_line), m from the origin (far_from_origin), pairs (objects_overlap), m above the roof (dormer_above_roof), m² hidden (hidden_under_neighbour), m² without roof (uncovered_plan), m² of plan shared (manual_faces_overlap) or over the roof (manual_face_over_roof), the net length in m (line_length_negative), the largest overhang left out in m (overhang_left_out), the largest overhang of the walls in m (layer_left_out), m along the front (dormer_beside_building), the dormer's width in m (dormer_without_roof), m above the roof under it (dormer_end_above_roof), the number of corners (manual_face_too_few_corners), m² of plan without a roof under it (object_partly_off_roof), m² of a window not taken off (window_past_face), m what stands in the way is higher (tower_roof_blocked), m² or with `code` `distance` m (unusual_face_size), degrees (unusual_face_pitch), m of rise, height or length (line_not_level, line_below_ground, line_typed_length, unusual_tower_height), else 0. */
   value: number;
   /** merged_materials: the edge whose material the plane has, then the edge whose material is not used; plane_over_wall, merged_planes: the outer wall, then the inner wall; cut_exceeds_face: the walls of the faces; break_on_gable: the gable walls with pitch breaks and no half-hip; break_below_half_hip: the gable walls with a pitch break at or below the half-hip; walls_near_line: the two walls, one where the other is on another building; overhang_left_out: the walls calculated without their overhang (none for a dormer's wall); layer_left_out: the walls whose plane is missing over or under another roof (none for a dormer's wall). */
   edges?: number[];
-  /** dormer_off_roof, dormer_not_calculated, dormer_beside_building, dormer_without_roof, dormer_end_above_roof, dormer_above_roof under Tectora's own core, overhang_left_out and layer_left_out of a dormer's wall: the dormer's index. */
+  /** dormer_off_roof, dormer_not_calculated, dormer_beside_building, dormer_without_roof, dormer_end_above_roof, flat_roof_dormer, dormer_above_roof under Tectora's own core, overhang_left_out and layer_left_out of a dormer's wall: the dormer's index. */
   dormer?: number;
-  /** window_off_roof, chimney_off_roof, opening_off_roof: the object's index in its list. */
+  /** window_off_roof, chimney_off_roof, opening_off_roof, window_past_face: the object's index in its list. */
   item?: number;
-  /** manual_face_crosses, manual_faces_overlap, manual_face_over_roof: the hand-drawn face's index in `manual_faces`. */
+  /** manual_face_crosses, manual_faces_overlap, manual_face_over_roof, unusual_face_size, unusual_face_pitch, manual_without_building (the first one): the hand-drawn face's index in `manual_faces`. */
   face?: number;
   /** manual_faces_overlap: the second hand-drawn face of the pair. */
   other_face?: number;
-  /** line_length_negative: the line code whose total is below zero; walls_near_line: `eave_height` where the eaves of the two walls, or the roof of one and the eave of the other where it gets there, are near one height (`value` m apart), else absent. */
+  /** line_not_level, line_below_ground, line_typed_length, doubled_line about a hand-drawn line, manual_without_building (the first one): its index in `manual_lines`. */
+  line?: number;
+  /** line_length_negative: the line code whose total is below zero; walls_near_line: `eave_height` where the eaves of the two walls, or the roof of one and the eave of the other where it gets there, are near one height (`value` m apart), else absent; merged_materials: `flat_roof` on a flat roof; unusual_face_size: `distance` where the face lies far from every building. */
   code?: string;
-  /** no_roof_area: the towers (from 0) whose shaft took all of the roof; tower_base_below_roof: the tower whose roof starts below this roof; tower_eave_below_roof: the tower whose overhang's eave lies below this roof. */
+  /** no_roof_area: the towers (from 0) whose shaft took all of the roof; tower_base_below_roof: the tower whose roof starts below this roof; tower_eave_below_roof: the tower whose overhang's eave lies below this roof; tower_roof_blocked: the tower, then the one it runs into, if any; unusual_tower_height, unusual_tower_size, tower_tier_on_point, tower_without_building: the tower. */
   towers?: number[];
-  /** objects_overlap: the first two objects in one place (from 0). */
+  /** objects_overlap: the first two objects in one place (from 0); object_partly_off_roof: the object. */
   objects?: CoreItem[];
 }
 
@@ -658,6 +677,15 @@ export interface KindCount {
   left_out: number[];
 }
 
+/** A notice of a dormer, chimney, window or opening (core `notices::object_notices`). */
+export interface ObjectNotice {
+  kind: string;
+  object: { kind: string; index: number };
+  /** The building under the object (`object_on_taller_building`). */
+  part?: number;
+  value: number;
+}
+
 export interface CalcResult {
   parts: {
     name: string;
@@ -688,6 +716,10 @@ export interface CalcResult {
   objects?: Record<"dormers" | "chimneys" | "windows" | "roof_openings", KindCount>;
   /** Each object's distances on its roof face (core `edit::position`), by index; null off the roof. */
   placements?: Placements;
+  /** How far each chimney's top stands above the highest and the lowest point of the roof under its plan, m (core `edit::facts::above_roof`), by index; null off the roof. */
+  chimney_tops?: ({ upper: number; lower: number } | null)[];
+  /** What of the objects on the roof is unusual or lies under it (core `notices::object_notices`). */
+  object_notices?: ObjectNotice[];
   /** Every roof line's heights, slope and faces, part by part in line order. */
   line_details?: LineDetail[];
   stored_result?: SnapshotStatus | null;

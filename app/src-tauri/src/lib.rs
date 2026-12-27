@@ -23,9 +23,10 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tauri::{Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
-use tectora_core::examples::{StandardRoof, standard_roof};
+use tectora_core::examples::StandardRoof;
+use tectora_core::jobcommands::{self, StandardInput};
 use tectora_core::settings::{self, Settings};
-use tectora_core::store::{self, BrokenFile, LiveStatus, Store, USER_ACTOR, card_outlines};
+use tectora_core::store::{self, BrokenFile, LiveStatus, Store, USER_ACTOR};
 use tectora_core::{
     Project, assistants, bugreport, bundle, checksession, commands, examples, snapshot,
 };
@@ -70,15 +71,6 @@ impl AppState {
 
 type CmdResult<T> = Result<T, AppError>;
 
-#[derive(Serialize)]
-struct ExampleInfo {
-    id: &'static str,
-    name: &'static str,
-    description: &'static str,
-    outlines: Vec<Vec<[f64; 2]>>,
-    lines: Vec<[[f64; 2]; 2]>,
-}
-
 #[tauri::command]
 fn projects_dir(state: State<AppState>) -> String {
     state.store().dir.display().to_string()
@@ -110,15 +102,14 @@ fn list_projects(state: State<AppState>) -> CmdResult<Library> {
 }
 
 /// Problems found at startup that the user should know about: a damaged
-/// settings file (the defaults, so another jobs folder, are in use, ERR-005)
-/// and a folder watcher that could not start.
+/// settings file (the defaults, so another jobs folder, are in use, ERR-005),
+/// a drawings inbox that is not used (DATA-007) and a folder watcher that
+/// could not start.
 #[tauri::command]
 fn startup_warnings(state: State<AppState>) -> Vec<AppError> {
-    let settings = Settings::load_checked()
-        .1
-        .map(|d| AppError::new("settings_unreadable").detail(d));
-    settings
+    jobcommands::settings_warnings()
         .into_iter()
+        .map(AppError::from)
         .chain(
             state
                 .watcher_error
@@ -199,12 +190,13 @@ fn revert_changes(
     review: Option<bool>,
 ) -> CmdResult<store::RevertedChanges> {
     guard(|| {
-        let store = state.store();
-        Ok(if review == Some(true) {
-            store.revert_review(&id, ts_ms, USER_ACTOR, None)?
-        } else {
-            store.revert_to_counted_seen(&id, ts_ms, seen_ts, USER_ACTOR, None)?
-        })
+        Ok(jobcommands::revert_changes(
+            &state.store(),
+            &id,
+            ts_ms,
+            seen_ts,
+            review,
+        )?)
     })
 }
 
@@ -337,9 +329,12 @@ fn save_project(
     restored: Option<commands::RestoredObjects>,
 ) -> CmdResult<String> {
     guard(|| {
-        let before = id.as_deref().and_then(|i| state.store().load(i).ok());
-        commands::check_write_restoring(before.as_ref(), &project, &restored.unwrap_or_default())?;
-        Ok(state.store().save(id, &project)?)
+        Ok(jobcommands::save_project(
+            &state.store(),
+            id,
+            &project,
+            restored,
+        )?)
     })
 }
 
@@ -356,8 +351,13 @@ fn save_project_checked(
     restored: Option<commands::RestoredObjects>,
 ) -> CmdResult<tectora_core::store::CheckedSave> {
     guard(|| {
-        commands::check_write_restoring(Some(&base), &project, &restored.unwrap_or_default())?;
-        Ok(state.store().save_checked(&id, &project, &base)?)
+        Ok(jobcommands::save_project_checked(
+            &state.store(),
+            &id,
+            &project,
+            &base,
+            restored,
+        )?)
     })
 }
 
@@ -423,14 +423,13 @@ fn duplicate_project(
     with_files: Option<bool>,
 ) -> CmdResult<String> {
     guard(|| {
-        tectora_core::edit::check_job_name(&name)
-            .map_err(|d| AppError::new("out_of_range").detail(d))?;
-        let mut project = state.store().load(&id)?;
-        tectora_core::library::prepare_copy(&mut project, &name, job);
-        // A refused copy leaves no new job (ARCH-602).
-        Ok(state
-            .store()
-            .copy_job(&id, &project, with_files.unwrap_or(true), None)?)
+        Ok(jobcommands::duplicate_project(
+            &state.store(),
+            &id,
+            &name,
+            job,
+            with_files,
+        )?)
     })
 }
 
@@ -503,10 +502,13 @@ fn show_folder(dir: &std::path::Path) -> Result<(), String> {
 /// Async: the preview in the bundle runs the roof kernel.
 #[tauri::command(async)]
 fn export_job(state: State<AppState>, id: String, path: String) -> CmdResult<()> {
-    // A name typed without the ending gets it: never the job file itself
-    // or a file of another type (HUNTIO-002).
-    let dest = bundle::with_extension(&PathBuf::from(path));
-    guard(|| Ok(bundle::export(&state.store(), &id, &dest).map(|_| ())?))
+    guard(|| {
+        Ok(jobcommands::export_job(
+            &state.store(),
+            &id,
+            &PathBuf::from(path),
+        )?)
+    })
 }
 
 /// The text list for the price sheet and the plan sheet (SVG) of the open
@@ -537,37 +539,20 @@ fn export_plan_file(
     line_names: Option<std::collections::BTreeMap<String, String>>,
 ) -> CmdResult<()> {
     guard(|| {
-        let path = PathBuf::from(path);
-        let ext = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(str::to_ascii_lowercase)
-            .unwrap_or_default();
         let names = line_names.unwrap_or_default();
-        let bytes = tectora_core::export::checked_sheet_file_named(&project, &stamp, &ext, &names)
-            .map_err(|d| AppError::new("out_of_range").detail(d))?;
-        std::fs::write(&path, bytes)
-            .map_err(|e| AppError::new("io").detail(format!("{}: {e}", path.display())))?;
-        Ok(())
+        Ok(jobcommands::export_plan_file(
+            &project,
+            &stamp,
+            &PathBuf::from(path),
+            &names,
+        )?)
     })
 }
 
 /// Writes the PNG the export dialog rendered to `path` (from the save dialog).
 #[tauri::command(async)]
 fn save_png(path: String, bytes: Vec<u8>) -> CmdResult<()> {
-    guard(|| {
-        let path = PathBuf::from(path);
-        let png = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| e.eq_ignore_ascii_case("png"));
-        if !png || !bytes.starts_with(b"\x89PNG") || bytes.len() > 64 << 20 {
-            return Err(AppError::new("invalid_input").detail("not a PNG image"));
-        }
-        std::fs::write(&path, bytes)
-            .map_err(|e| AppError::new("io").detail(format!("{}: {e}", path.display())))?;
-        Ok(())
-    })
+    guard(|| Ok(jobcommands::save_png(&PathBuf::from(path), &bytes)?))
 }
 
 #[tauri::command(async)]
@@ -678,24 +663,15 @@ fn create_standard(
     overhang: f64,
 ) -> CmdResult<String> {
     guard(|| {
-        commands::check_standard_roof(
-            Some(&name),
-            length,
-            width,
-            pitch_deg,
-            eave_height,
-            overhang,
-        )?;
-        let mut project = Project::new(name);
-        project.parts.push(standard_roof(
+        let input = StandardInput {
             kind,
             length,
             width,
             pitch_deg,
             eave_height,
             overhang,
-        ));
-        Ok(state.store().save(None, &project)?)
+        };
+        Ok(jobcommands::create_standard(&state.store(), &name, &input)?)
     })
 }
 
@@ -710,30 +686,21 @@ fn standard_part(
     overhang: f64,
 ) -> CmdResult<tectora_core::RoofPart> {
     guard(|| {
-        commands::check_standard_roof(None, length, width, pitch_deg, eave_height, overhang)?;
-        Ok(standard_roof(
+        let input = StandardInput {
             kind,
             length,
             width,
             pitch_deg,
             eave_height,
             overhang,
-        ))
+        };
+        Ok(jobcommands::standard_part(&input)?)
     })
 }
 
 #[tauri::command(async)]
-fn list_examples() -> Vec<ExampleInfo> {
-    examples::EXAMPLES
-        .iter()
-        .map(|e| ExampleInfo {
-            id: e.id,
-            name: e.name,
-            description: e.description,
-            outlines: card_outlines(&e.project()),
-            lines: store::roof_lines(&e.project()),
-        })
-        .collect()
+fn list_examples() -> Vec<jobcommands::ExampleInfo> {
+    jobcommands::list_examples()
 }
 
 #[tauri::command(async)]
@@ -743,25 +710,17 @@ fn create_from_example(
     name: Option<String>,
 ) -> CmdResult<String> {
     guard(|| {
-        let example = examples::find(&example_id)
-            .ok_or_else(|| AppError::new("unknown_example").detail(example_id.clone()))?;
-        let mut project = example.project();
-        if let Some(name) = name.filter(|n| !n.trim().is_empty()) {
-            project.name = name;
-        }
-        Ok(state.store().save(None, &project)?)
+        Ok(jobcommands::create_from_example(
+            &state.store(),
+            &example_id,
+            name,
+        )?)
     })
 }
 
 #[tauri::command(async)]
 fn new_project(state: State<AppState>, name: String) -> CmdResult<String> {
-    guard(|| {
-        tectora_core::edit::check_job_name(&name)
-            .map_err(|d| AppError::new("out_of_range").detail(d))?;
-        let mut project = examples::find("gable").expect("built-in example").project();
-        project.name = name;
-        Ok(state.store().save(None, &project)?)
-    })
+    guard(|| Ok(jobcommands::new_project(&state.store(), name)?))
 }
 
 /// Roof geometry and quantities for every part, plus totals, what kept
@@ -784,12 +743,12 @@ fn calc_breakdown(project: Project) -> CmdResult<Value> {
     guard(|| Ok(commands::calc_breakdown(&project)?))
 }
 
-/// The first roof window larger than what is left of its face
-/// (`tectora_core::edit::check_windows`), or null; the editor refuses such
+/// The first roof window the edit from `before` to `project` makes larger than
+/// what is left of its face (`tectora_core::commands::check_window_edit`), or null; the editor refuses such
 /// a window, as MCP `set_openings` does.
 #[tauri::command(async)]
-fn check_windows(project: Project) -> CmdResult<Value> {
-    guard(|| Ok(commands::check_windows(&project)?))
+fn check_windows(before: Project, project: Project) -> CmdResult<Value> {
+    guard(|| Ok(commands::check_window_edit(&before, &project)?))
 }
 
 /// The first object the edit from `before` to `project` puts off the roof or
@@ -798,6 +757,14 @@ fn check_windows(project: Project) -> CmdResult<Value> {
 #[tauri::command(async)]
 fn object_off_roof(before: Project, project: Project) -> CmdResult<Value> {
     guard(|| Ok(commands::object_off_roof(&before, &project)?))
+}
+
+/// The first dormer, chimney or opening the edit from `before` to `project`
+/// gives a value no roof has (`tectora_core::commands::object_bad_value`), or
+/// null; the editor refuses such an edit, as every save and MCP write does.
+#[tauri::command(async)]
+fn object_bad_value(before: Project, project: Project) -> CmdResult<Value> {
+    guard(|| Ok(commands::object_bad_value(&before, &project)?))
 }
 
 /// The edit from `before` to `project` that moved, turned or copied dormer
@@ -993,16 +960,23 @@ fn offset_wall(project: Project, part: usize, edge: usize, dist: f64) -> CmdResu
 /// tool's operation).
 #[tauri::command]
 fn face_to_part(
-    mut project: Project,
+    project: Project,
     index: usize,
     name: String,
     pitch_deg: f64,
     eave_height: f64,
     overhang: f64,
 ) -> CmdResult<Project> {
-    tectora_core::edit::face_to_part(&mut project, index, &name, pitch_deg, eave_height, overhang)
-        .map_err(|d| AppError::new("refused").detail(d))?;
-    Ok(project)
+    guard(|| {
+        Ok(jobcommands::face_to_part(
+            project,
+            index,
+            &name,
+            pitch_deg,
+            eave_height,
+            overhang,
+        )?)
+    })
 }
 
 /// Where a dormer, chimney, roof window or opening sits on its roof face
@@ -1047,15 +1021,8 @@ fn place_item(
 /// by the change (`tectora_core::edit::height::set_part_height`, the MCP
 /// tool's operation).
 #[tauri::command]
-fn set_part_height(mut project: Project, part: usize, height: f64) -> CmdResult<Project> {
-    guard(|| {
-        project
-            .check_input()
-            .map_err(|e| AppError::new(e.code).detail(e.message))?;
-        tectora_core::edit::height::set_part_height(&mut project, part, height)
-            .map_err(|d| AppError::new("refused").detail(d))?;
-        Ok(project)
-    })
+fn set_part_height(project: Project, part: usize, height: f64) -> CmdResult<Project> {
+    guard(|| Ok(jobcommands::set_part_height(project, part, height)?))
 }
 
 /// Settings plus the folders in use (see `Settings::describe`).
@@ -1760,6 +1727,7 @@ pub fn run() {
             calc_breakdown,
             check_windows,
             object_off_roof,
+            object_bad_value,
             carry_dormer,
             check_wall_rules,
             dormer_host,

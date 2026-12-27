@@ -3,7 +3,8 @@ import type { OutboxEntry, ReportRequest, ReportResult } from "./bugreport";
 import { logAction } from "./reportlog";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { AppError, OffRoofInfo } from "./errors";
-import type { HostSlope } from "./dormers";
+import type { BadValueInfo } from "./badvalues";
+import type { DormerParams, HostSlope } from "./dormers";
 import type { OpeningBox } from "./openings";
 import type {
   AiAssistant,
@@ -20,6 +21,7 @@ import type {
   RoofWindow,
   EdgeDef,
   ManualFace,
+  ManualLine,
   Point2,
   CalcBreakdown,
   CalcResult,
@@ -39,6 +41,7 @@ import type {
   Recalculation,
   RefreshedEntry,
   Dormer,
+  JobStatus,
   ResultSnapshot,
   RoofCheck,
   CheckSessionStatus,
@@ -53,7 +56,6 @@ import type {
 } from "./types";
 
 /** What a checked save did (`Store::save_checked`). */
-/** The price-sheet list as numbers (`tectora_core::export::ListSummary`). */
 /** What deleting a building removes with it, by index before the delete (core `edit::transform::Removal`). */
 export interface PartRemoval {
   towers: number[];
@@ -63,6 +65,14 @@ export interface PartRemoval {
   roof_openings: number[];
 }
 
+/** What the delete of the last building leaves in the job, how many of each (core `edit::transform::Stays`). */
+export interface Stays {
+  manual_lines: number;
+  manual_faces: number;
+  towers: number;
+}
+
+/** The price-sheet list as numbers (`tectora_core::export::ListSummary`). */
 export interface ListSummary {
   decimals: number;
   windows: { face: string; width: number; height: number }[];
@@ -74,8 +84,8 @@ export interface ListSummary {
 
 /** `repaired`: the file could not be read (another program damaged it) and was written over (audit 2026-11-23 ERR-1502). */
 /** The windows, chimneys and openings of a state Undo or Redo put back: the save does not judge them against the roof again (ERR-001). */
-/** What Undo / Redo put back since the last save: never judged again by the save (r23 ARCH-2201: dormers and towers too). */
-export type RestoredObjects = { windows: RoofWindow[]; chimneys: Chimney[]; roof_openings: Chimney[]; dormers: Dormer[]; towers: Tower[]; parts: RoofPart[] };
+/** What Undo / Redo put back since the last save: never judged again by the save (r23 ARCH-2201: dormers and towers too; hand-drawn lines and faces, INP-007). */
+export type RestoredObjects = { windows: RoofWindow[]; chimneys: Chimney[]; roof_openings: Chimney[]; dormers: Dormer[]; towers: Tower[]; manual_lines: ManualLine[]; manual_faces: ManualFace[]; parts: RoofPart[]; jobs: { name: string; status: JobStatus; result_snapshot: ResultSnapshot | null }[] };
 export type CheckedSave = { status: "saved"; id: string; repaired?: boolean } | { status: "conflict"; current: Project };
 /** What Revert all did (`Store::revert_to_counted`): the job as it is now and how many recorded changes it undid. */
 export interface RevertedChanges {
@@ -207,12 +217,14 @@ export const api = {
   /** Hand-drawn face `index` turned into a building (the MCP tool face_to_part). */
   faceToPart: (project: Project, index: number, name: string, pitchDeg: number, eaveHeight: number, overhang: number) =>
     invoke<Project>("face_to_part", { project, index, name, pitchDeg, eaveHeight, overhang }),
-  /** The first roof window larger than what is left of its face, or null. */
-  checkWindows: (project: Project) =>
-    invoke<{ index: number; area: number; face_area: number } | null>("check_windows", { project }),
+  /** The first roof window the edit from `before` to `project` makes larger than what is left of its face, or null. */
+  checkWindows: (before: Project, project: Project) =>
+    invoke<{ index: number; area: number; face_area: number } | null>("check_windows", { before, project }),
   /** The first window, chimney or roof opening the edit from `before` to `project` puts off the roof, or dormer it puts into a tower's shaft (`tower`), or the first object it puts in the place of another one (`over`), or null (core `object_off_roof`). */
   objectOffRoof: (before: Project, project: Project) =>
     invoke<OffRoofInfo | null>("object_off_roof", { before, project }),
+  /** The first dormer, chimney or opening the edit from `before` to `project` gives a value no roof has (a size, a height, a front that looks up the slope), or null (core `object_bad_value`). */
+  objectBadValue: (before: Project, project: Project) => invoke<BadValueInfo | null>("object_bad_value", { before, project }),
   /**
    * Completes the edit from `before` to `project` that moved, turned or copied dormer `from` (`to` its number after): the
    * chimneys, windows and openings on its own roof go with it (core `edit::carry`, as in the MCP tools). `carried` lists them
@@ -221,22 +233,23 @@ export const api = {
   carryDormer: (before: Project, project: Project, from: number, to: number) =>
     invoke<{ project: Project; carried: { kind: "chimney" | "window" | "roof_opening"; index: number }[] }>("carry_dormer", { before, project, from, to }),
   /**
-   * The first wall rule the edit from `before` to `project` newly breaks (a pitch break on a plain gable, below the eave or the
+   * The first wall rule or rule of what can be a roof the edit from `before` to `project` newly breaks (a pitch break on a plain gable, below the eave or the
    * half-hip, two at one height, a half-hip below the eave), or null (core `check_wall_rules`, audit r25 HUNT-2402). Text:
-   * `wall.rule.<code>`; every save and MCP write refuses the same edit (error code `wall_rule`).
+   * `wall.rule.<code>`; an outline or value that cannot be a roof (core `edit::buildable`, INP-007): `build.rule.<code>` or
+   * `prob.<code>`. Every save and MCP write refuses the same edit (error codes `wall_rule`, `not_buildable`).
    */
   checkWallRules: (before: Project, project: Project) =>
     invoke<{
-      owner: "part" | "dormer";
+      owner: "part" | "dormer" | "tower";
       index: number;
-      edge: number;
-      code: "break_on_gable" | "break_below_eave" | "break_duplicate" | "half_hip_below_eave" | "break_below_half_hip";
+      edge?: number | null;
+      code: string;
     } | null>("check_wall_rules", { before, project }),
   /** The roof under dormer `index` at the middle of its front (height, rise per metre into the roof), or null off it. */
   dormerHost: (project: Project, index: number) => invoke<HostSlope | null>("dormer_host", { project, index }),
   /**
-   * Whether dormer `index` can be stored as it is; refused with `dormer_pitch`, `dormer_segments`,
-   * `dormer_below_roof` or `dormer_in_tower` (core `check_dormer`). With `before` (the job as it is) an
+   * Whether dormer `index` can be stored as it is; refused with a code of `badvalues.ts`
+   * or `dormer_in_tower` (core `check_dormer`). With `before` (the job as it is) an
    * overlap with a tower's shaft the job already had, not made bigger, is no refusal (audit r23 HUNT-2202).
    */
   checkDormer: (project: Project, index: number, before: Project | null = null) => invoke<null>("check_dormer", { project, index, before }),
@@ -275,9 +288,15 @@ export const api = {
     invoke<Chimney>("item_geometry", { request: { op: "chimney_from_rect", x: r.x, y: r.y, width: r.width, depth: r.depth, rotation_deg: r.rotation, height: r.height } }),
   /** The sloped area of a hand-drawn face, m². */
   faceArea: (face: ManualFace) => invoke<{ area: number }>("item_geometry", { request: { op: "face_area", face } }).then((r) => r.area),
-  /** Why the core refuses a new hand-drawn face (`face_corners`, `pitch_range`, `face_crosses`: corners out of order), or null (HUNT-1801). */
-  checkFace: (face: ManualFace) =>
-    invoke<{ refused: "face_corners" | "pitch_range" | "face_crosses" | null }>("item_geometry", { request: { op: "check_face", face } }).then((r) => r.refused),
+  /** Why the core refuses a new hand-drawn face (`face_corners`, `pitch_range`, `face_crosses`: corners out of order), or null (HUNT-1801). With `drawnIn` its corners are laid on the roof of that job first (core `edit::probe::face_corners_at`; as drawn where that would fold a narrow strip), `clicked` as for `lineEnds`, and come back as `points`. */
+  checkFace: (face: ManualFace, drawnIn?: { project: Project; clicked: (Point2 | null)[] }) =>
+    invoke<{ refused: "face_corners" | "pitch_range" | "face_crosses" | null; points?: Point2[] }>("item_geometry", { request: { op: "check_face", face, ...drawnIn } }),
+  /** A hand-drawn line's ends or a face's corners as they are stored: on the calculated roof over them, at 0 beside every roof (GEO-012; as the MCP tool set_manual). `points`: as the grid draws them, `clicked`: where the pointer was, null without the grid (Alt). */
+  lineEnds: (project: Project, points: Point2[], clicked: (Point2 | null)[]) =>
+    invoke<{ ends: [number, number, number][] }>("item_geometry", { request: { op: "line_ends", project, points, clicked } }).then((r) => r.ends),
+  /** The walls of a footprint being drawn that cross an earlier one or run back over it, by their first corner; the last is the wall closing now would add. */
+  checkDraft: (points: Point2[]) =>
+    invoke<{ walls: { wall: number; code: "walls_cross" | "walls_overlap" }[] }>("item_geometry", { request: { op: "check_draft", points } }).then((r) => r.walls),
   /** Part `part` moved, rotated, mirrored or copied with what lies on it (the MCP tool transform_part); the project afterwards and the moved or new parts; `objects_by_plan` when the job is too complex to calculate and the objects went by the plan (a mirror is refused `too_complex` then). */
   transformPart: (project: Project, part: number, map: PlanMapSpec, copies: number) =>
     invoke<{ project: Project; parts: number[]; objects_by_plan?: boolean }>("transform_part", { project, part, map, copies }),
@@ -298,11 +317,37 @@ export const api = {
   deletePart: (project: Project, part: number) => invoke<{ project: Project; towers_removed: number[]; removed: PartRemoval; objects_by_plan: boolean }>("delete_part", { project, part }),
   /** Everything "Delete building" would remove with part `part` (core `edit::transform::removed_by_delete`), the job unchanged: what its question names, and whether the plan judged an object (`objects_by_plan`: the roof could not be calculated, too complex or failed). */
   removedByDelete: (project: Project, part: number) =>
-    invoke<{ towers_removed: number[]; removed: PartRemoval; objects_by_plan?: boolean }>("item_geometry", { request: { op: "towers_removed_by", project, part } }).then((r) => ({
+    invoke<{ towers_removed: number[]; removed: PartRemoval; objects_by_plan?: boolean; stays?: Stays | null }>("item_geometry", { request: { op: "towers_removed_by", project, part } }).then((r) => ({
       removed: r.removed,
       // The roof could not be calculated: the plan judged the objects.
       objects_by_plan: r.objects_by_plan === true,
+      // The last building goes: the hand-drawn lines and faces and the towers left without one.
+      stays: r.stays ?? null,
     })),
+  /** What goes with dormer `dormer` when it is deleted (core `edit::transform::removed_with_dormers`): the chimneys, windows and openings wholly on its own roof, by their indices, the job unchanged. */
+  removedWithDormer: (project: Project, dormer: number) =>
+    invoke<{ removed: PartRemoval }>("item_geometry", { request: { op: "removed_with_dormer", project, dormer } }).then((r) => r.removed),
+  /** The front pitch a shed or trapezoid dormer `params` gets when none is typed (core `edit::dormers::front_pitch_of_kind`, as MCP add_dormer and update_dormer give it): `had`, the one it had as the other of the two kinds, where that can stay, else one its roof carries; its eave kept or solved for `wallHeight`. */
+  dormerFrontPitch: (project: Project, params: DormerParams, had: number | null, wallHeight: number | null) =>
+    invoke<{ front_pitch_deg: number }>("item_geometry", { request: { op: "dormer_front_pitch", project, params, had, wall_height: wallHeight } }).then((r) => r.front_pitch_deg),
+  /** The direction the new dormer `params` gets when none is typed (core `edit::dormers::default_angle`, as MCP add_dormer gives it), radians: down the face under its start. */
+  dormerAngle: (project: Project, params: DormerParams) =>
+    invoke<{ angle: number }>("item_geometry", { request: { op: "dormer_angle", project, params } }).then((r) => r.angle),
+  /** The host wall of dormer `now`, which an edit made of `was` (core `edit::dormers::host_wall_after`, as MCP update_dormer keeps it): moved along with its front. */
+  hostWallAfter: async (was: Dormer, now: Dormer): Promise<Dormer["host_wall"]> =>
+    was.host_wall ? (await invoke<{ host_wall: Dormer["host_wall"] }>("item_geometry", { request: { op: "host_wall_after", was, now } })).host_wall : undefined,
+  /** The top a chimney with `corners` gets when none is typed (core `edit::facts::default_top`, as MCP add_object gives it); null off the roof. */
+  chimneyTop: (project: Project, corners: Point2[]) =>
+    invoke<{ height: number | null }>("item_geometry", { request: { op: "chimney_top", project, corners } }).then((r) => r.height),
+  /** Where a hand-drawn line of `project` lies once it is given the type `code` (core `edit::probe::ends_for_code`): on the calculated line of that kind in the same place, null where it stays. */
+  endsForCode: (project: Project, line: ManualLine, code: string) =>
+    invoke<{ ends: [ManualLine["a"], ManualLine["b"]] | null }>("item_geometry", { request: { op: "ends_for_code", project, line, code } }).then((r) => r.ends),
+  /** The dormer `was` given the shape of `params` (kind, pitches, overhangs), its eave still its own (core `edit::dormers::reshaped`, as MCP update_dormer): the front wall keeps its height, the eave follows; a kind with a front pitch gets one its roof carries unless `frontGiven`. */
+  dormerShape: (project: Project, was: DormerParams, params: DormerParams, frontGiven: boolean) =>
+    invoke<{ eave_height: number; front_pitch_deg: number }>("item_geometry", { request: { op: "dormer_shape", project, was, params, front_given: frontGiven } }),
+  /** The hand-drawn lines the edit from `before` to `project` took the roof away from (core `check::lines_off_roof`): each line's index and how far its farther end lies off the roof now, m (`beside_roof`: it lay on a tower's roof and no roof is under it now). */
+  linesOffRoof: (before: Project, project: Project) =>
+    invoke<{ lines: { line: number; value: number; beside_roof?: boolean }[] }>("item_geometry", { request: { op: "lines_off_roof", before, project } }).then((r) => r.lines),
   /** `part` moved so that the lowest x and y of its corners land on those of `old` (core `edit::transform::put_in_place_of`): where "Replace the selected building" puts the new roof, as MCP add_shape_part with replace_part. */
   putInPlaceOf: (part: RoofPart, old: RoofPart) =>
     invoke<{ part: RoofPart }>("item_geometry", { request: { op: "put_in_place_of", part, old } }).then((r) => r.part),

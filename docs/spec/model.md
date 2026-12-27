@@ -126,7 +126,20 @@ the mouth of a recess, what is left of it is a courtyard: the eaves run
 round it, the roof is the roof between the outline and the courtyard's
 eaves, and its planes fall into the courtyard as they fall outward (the
 sweep starts from both loops, and the two fronts become one where a corner
-of one reaches the other). A courtyard on a roof with a wall that stands
+of one reaches the other, once: the two touch in that point still at that height
+and part above it, which is no event). So it is with a slanted wall too: a 20 m
+square with a triangular courtyard, legs `a` and `b`, drawn with a slit the
+overhangs `o` close, has
+`((20 + 2 o)² − a b / 2 · ((r − o) / r)²) / cos p` with
+`r = a b / (a + b + √(a² + b²))`, 514.190 m² for 8, 8, 0.5 and 35 degrees. Until
+2026-12-27 the two fronts were made one and parted again at one height until the
+work budget was gone, and the house was refused as too complex (R3-WALL-04).
+The two fronts are the courtyard's and the roof's, the courtyard's not the
+larger; in the outline itself the piece that parts from a closed mouth touches
+the outline there and stays apart from it, also where the overhangs of a pointed
+mouth go past each other: a 12 x 8 m house with a bay of 45 degrees pushed in by
+1 m, whose overhangs of 0.5 m meet in one point, has
+`(13 · 9 − (1 − √½)²) / cos 35°` = 142.726 m². A courtyard on a roof with a wall that stands
 back (`MODEL-017`) is still refused by name, and so is one whose roof the
 sweep does not bring to an end or that fails its check (a refusal by
 another name keeps that name; a part of the
@@ -231,6 +244,8 @@ DACAD's core instead keeps each wall upright to its own wall top
 - Kind: closed-form
 - Source: plane geometry; roofing practice (the roof is set out on the eave line); Fable decision 2026-12-14; orchestrator decision 2026-12-19 (an overhang within `DRAWN_EPS` of a facing eave line or wall meets it)
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::mixed_overhangs_are_the_roof_of_the_eave_outline`
+- Oracle: `crates/tectora-core/tests/turned_alike.rs::a_recess_whose_overhangs_close_its_mouth_is_roofed_round`
+- Oracle: `crates/tectora-core/tests/turned_alike.rs::a_courtyard_with_a_slanted_wall_is_roofed_round`
 - Oracle: `crates/tectora-core/src/own/tests.rs::an_outline_that_touches_itself_at_one_corner_is_two_rooms_in_every_pose`
 - Oracle: `crates/tectora-core/src/own/tests.rs::the_figures_of_two_rooms_that_meet_at_a_corner_are_those_by_hand`
 - Oracle: `crates/tectora-core/src/own/tests.rs::an_outline_that_touches_itself_within_drawn_eps_is_two_rooms`
@@ -732,7 +747,7 @@ to a micrometre), and the result is labelled by the walls as drawn.
 | hip | two planes meet at a corner pointing outward | `G` |
 | valley | two planes meet at a corner pointing inward | `K` |
 | verge, left / right | a plane ends on an upright face, on its left / right seen from outside its eave | `OL` / `OR` |
-| verge, oblique | a verge not square to its plane's eave in plan | `OS` |
+| verge, oblique | a verge not square to its plane's eave in plan, by more than `SQUARE_TURN` | `OS` |
 | wall valley | a plane runs along an upright face that rises above it; also level, where its top ends at the foot of a cheek (`MODEL-017`) | `WS` |
 | break | a plane changes its pitch, or ends on a parallel plane that goes on (`MODEL-008`) | `c` |
 | shed top | a plane's horizontal top against an upright face, but at the foot of a cheek (above) | `P` |
@@ -750,6 +765,13 @@ the centimetre, so two eaves meant parallel can be a centimetre out of it,
 and the ridge between them then rises by millimetres; it is covered as a
 ridge. Only the name follows this; the line's ends, its length and the faces
 are the planes' own.
+
+A verge is square to its eave for its name within `SQUARE_TURN` (`MODEL-013`),
+5 mm per metre: a house turned and rounded to millimetres has its walls up to
+2.8 mm per metre out of square, and a rectangle is not straightened
+(`MODEL-026`). Until 2026-12-27 it was 0.03 mm per metre, and a plain gable or
+shed house had verges `OL` and `OR` as drawn and `OS` in most turns
+(R3-WALL-03). Only the name follows this.
 
 A plane's edge at the foot of a cheek, the upright step whose top is the eave
 of the higher plane, is a wall valley also where it is level (decided
@@ -792,9 +814,20 @@ class; 112 of 30,000 mixed roofs lost shed top (0.25 to 6.25 m each)
 lying on one of their ridges, with the same area and every other line
 total the same; the captured roofs are the same.
 
+Open: a small house typed to centimetres can still have other verge names in
+another turn. Rounding to a grid `g` leaves the cosine between two walls of `L1` and
+`L2` known only to `√2 · g · (1/L1 + 1/L2)`: 2.8e-3 for two walls of a metre to
+millimetres, 2.4e-2 for 1.5 x 1 m to centimetres. Measured to centimetres: none
+of 72 turns from 3 x 2.5 m up, 20 at 2 x 1.5 m, 28 at 1.5 x 1 m, 44 at 1 x 0.6 m (math
+review nonsense-102b, GAP-MATH-002). Proposed there, not built: a verge `v` is square to
+its eave `u` where `|u · v| <= max(SQUARE_TURN |u| |v|, √2 g (|u| + |v|))`, `g` the grid
+`MODEL-026` reads the drawing with. Its price: a wall of 2 m typed 2 cm askew on
+purpose would be a square one.
+
 - Status: enforced
 - Kind: decision
 - Source: owner requirement 2026-11-08 (results by DACAD line code); coordinator note 2026-12-14
+- Oracle: `crates/tectora-core/tests/turned_alike.rs::a_verge_is_oblique_from_five_millimetres_a_metre_on`
 - Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::an_eave_line_along_a_sliver_is_whole_in_both_hands`
 - Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::an_edge_over_a_lower_roof_is_one_eave_line_in_both_hands`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::gable_rectangle`
@@ -876,6 +909,19 @@ Moving the building, turning it by any angle, mirroring it or drawing it
 from another corner changes no area, no line total and no face count by more
 than 1e-6 of its value (1e-6 below one unit). This is `GEO-008` for one
 building under the own core.
+
+It holds in the whole range of coordinates a job may have (`MAX_COORD`, 1000 km).
+An area is a sum of products of two coordinates, so its last digit is 5e-7 m² at
+50 km and 2e-4 m² at 1000 km: at 50 km the upright face of a gable, which has no
+area in plan, had one of 2.4e-7 m², more than the 1e-7 the self-check allows it
+(`MODEL-014`), and a sound roof was refused as `internal`; at 60 km dormers were
+left out. So buildings that lie together (each
+group that touches, where the job is spread over 5 km or more) are calculated with
+the origin at the middle between them, to whole metres, and the roof is put back
+(`own::far`), from the distance on at which the notice `FarFromOrigin` is told
+(`FAR_ORIGIN`, 2500 m along x or y). Nearer nothing is moved: the last digits
+of every figure stay as they were. The notice is about the input, a coordinate
+probably mistyped, not about the figures.
 
 Move, turn, mirror and start corner are exact invariances; scaling holds when no
 drawn difference crosses a tolerance. The tolerances of `MODEL-013` are lengths
@@ -984,6 +1030,7 @@ first may change with a millimetre. The port keeps both.
 - Status: enforced
 - Kind: metamorphic
 - Source: first principles (a roof is a rigid body); Segura et al., "A Survey on Metamorphic Testing"; orchestrator decision 2026-12-19 (scaling holds when no drawn difference crosses a tolerance)
+- Oracle: `crates/tectora-core/tests/turned_alike.rs::a_turned_house_has_the_lines_it_has_as_drawn`
 - Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::an_eave_line_along_a_sliver_is_whole_in_both_hands`
 - Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::an_edge_over_a_lower_roof_is_one_eave_line_in_both_hands`
 - Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::a_face_that_ends_in_front_of_a_gable_leaves_a_step_in_both_hands`
@@ -1001,6 +1048,7 @@ first may change with a millimetre. The port keeps both.
 - Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::a_plane_goes_on_over_a_raised_wall_from_five_millimetres_on`
 - Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::a_wall_carries_its_plane_from_five_millimetres_on`
 - Oracle: `crates/tectora-core/tests/analytic.rs::far_from_origin_precision`
+- Oracle: `crates/tectora-core/tests/far_away.rs`
 - Oracle: `crates/tectora-core/tests/deviation_cases.rs::a_roof_moved_from_the_origin_keeps_its_area`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_that_comes_in_on_its_line_between_edges_in_line_does_so_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::notch_sides_of_two_pitches_that_come_in_at_one_point_give_one_roof_in_every_pose`
@@ -1037,7 +1085,8 @@ Every geometric decision of the own core's kernel is made in
 | `ALIGNED_EPS` | 1e-7 | two edges of pieces of one plane lie on one line, when their ends do |
 | `AREA_EPS` | 1e-6 | two areas are one, as a part of the larger or of 1 m²: the checks of what the faces cover (`MODEL-014`) |
 | `FIGURE_EPS` | 1e-4 m | two roofs have the same lines of a kind, by their length together (`MODEL-017`, a recess closed over a lower roof) |
-| `RIDGE_TURN`, `RIDGE_TURN_SLACK` | 5e-2, 1e-6 | the sine of the angle in plan between a wall and a convex line of its plane: below it to both its walls, which do not meet at a corner, the line is a ridge (`MODEL-010`); the slack is for the rounding that differs from pose to pose |
+| `SQUARE_TURN` | 5e-3 | the cosine of the angle in plan between a verge and its plane's eave: up to it the verge is a left or a right one, above it oblique (`MODEL-010`); rounding to millimetres turns two walls of a metre by 2.8e-3 |
+| `RIDGE_TURN`, `RIDGE_TURN_SLACK` | 5e-2, 1e-6 | the sine of the angle in plan between a wall and a convex line of its plane: below it to both its walls, which do not meet at a corner, the line is a ridge (`MODEL-010`); the sine of the angle between the eaves of two buildings up to which their faces of one pitch can be one surface (`MODEL-018`); the slack is for the rounding that differs from pose to pose |
 | `FLAT_RISE`, `FLAT_GRADE` | 5e-3 m, 1e-2 | a line is horizontal for its name (`MODEL-010`): half the centimetre walls are drawn to, and below the grade of any line between two roof planes that are not nearly opposite |
 | `SEAM_EPS` | 1e-4 m + `LEVEL_SLACK` | two faces on the two sides of an upright line are one plane (`MODEL-021`); heights and pitches come with four decimals, and two that differ by the last one are on this in every pose (decided 2026-12-24, math review own-core-94, MATH-002: on mixed roof 3/21/323 with its first wall at 3.5061 the 9 m seam of its two planes was no line as drawn, 3.615257 m of `WallValley`, and one once turned, 12.615257) |
 | `DRAWN_EPS` | 5e-3 m | an overhang reaches a facing eave line or the facing wall (`MODEL-002`); two parallel faces are one plane as drawn where a line between them is at stake, and the eave line of a wall without length passes the corner of the two eave lines beside it (`MODEL-021`); an eave is lower than another only by more than this (`MODEL-017`); an eave or an overhang typed to the centimetre is up to half of one off |
@@ -1066,7 +1115,7 @@ each for one step it takes outside the kernel:
 
 | name | value | decides |
 | --- | --- | --- |
-| `TOGETHER` | 2e-2 m | buildings whose boxes in plan are this near are put on common lines together: two corners rounded to centimetres that were one are up to 1.42 cm apart (`MODEL-026`) |
+| `TOGETHER` | 2e-2 m | buildings whose boxes in plan are this near, or that stand this near once √2 times the two largest overhangs of the two buildings are taken off the distance, are put on common lines together: two corners rounded to centimetres that were one are up to 1.42 cm apart (`MODEL-026`) |
 | `MARKER_EPS` | 1e-7 m | a wall of a dormer, or a record of the wall it was placed on, has no length; a dormer's line crosses a side of the eave outline ahead of its front, and two such crossings are one (`MODEL-020`) |
 | `KEEP_EPS` | 1e-9 m | a point lies on the border of the plan a dormer's roof is kept in, and a corner of that plan on a line cut by it (`MODEL-020`); the point a dormer's host is looked for lies on a face's border, and two faces are as high there (`MODEL-020`) |
 | `HOST_PROBE` | 1e-3 m | how far behind the middle of its front a dormer's host is looked for (`MODEL-020`) |
@@ -1493,7 +1542,12 @@ a gable across the gable's wall line where the walls' roof carries its
 plane just inside, and a Corner piece to the pieces beside it. Where the
 continued lines of two faces cross inside the Front, or one leaves it
 through an end, the roof is not decided here ("the roof in front of a
-gable is not decided", G4). The outer side of a piece on the gable's eave
+gable is not decided", G4). A face that ends on the wall line of the eave wall
+round the gable's end goes on to the Front's own end, square to the gable, not
+along that wall line: where the corner is no right angle the line would cut a
+triangle off the overhang that no other plane roofs (until 2026-12-27, R3-WALL-04:
+beside the last wall of an arc 5.08 by 0.5 m of a 12 x 8 m house with a half-hip,
+150.84 m² for 152.50 by hand). The outer side of a piece on the gable's eave
 line is a verge (left, right or oblique by `MODEL-010`), and the walls'
 roof's verge on the gable's wall line is no line where the plane goes on
 from it. A gable without overhang has no Front: the verge of the walls'
@@ -3452,6 +3506,7 @@ below the roof under it and a roof put together that fails that check.
 - Status: enforced
 - Kind: closed-form
 - Source: Fable decision 2026-12-14 (Jakub: the own core is to replace the port in full; tested on every roof at hand); geometry of two planes and a wall, derived in the tests named below; DACAD cases C45, C57, C58, C74, C75 give the same lines and area
+- Oracle: `crates/tectora-core/tests/turned_alike.rs::a_slanted_wall_beside_a_gable_roofs_its_whole_overhang`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_cut_off_below_the_overhangs_that_never_comes_in_does_not_refuse_the_roof`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_lower_roof_runs_under_the_overhang_of_a_higher_eave`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::the_valley_of_a_higher_eave_starts_under_its_overhang`
@@ -3676,7 +3731,28 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   at one height, within `DRAWN_EPS`, cross each other (over the plan they share each is the
   higher one somewhere) does each end on the other: they meet in a valley
   from the corner of their eaves, the way they do on one building, and in a
-  gutter where they meet level. Overhangs from eaves at two heights cut
+  gutter where they meet level. Higher is by more than `DRAWN_EPS`, measured
+  square to the steeper of the two: nearer they lie on each other as drawn, and
+  two that only touch along a line do not cross because corners rounded to
+  millimetres put one a hair through the other (math review nonsense-102b,
+  MATH-001: a gable house of 12 x 8 m and a hipped garage of 5.8 x 4 m, 1.2 m apart,
+  fronts in one line, 40 degrees, 0.8 m of overhang, have
+  `(13.6 · 9.6 + 7.4 · 5.6 − 0.08) / cos 40°` = 224.427 m²; in 12 of 72 turns
+  2.3 m² and 4.8 m of eave were gone. So a wing on the house's corner has the
+  same roof 0.3 or 4 mm beside it, GAP-MATH-001 there). Two overhangs
+  whose walls face each other are measured in plan instead: over the gap between the walls each
+  rises above the other by the gap times its slope, and they cross where that is
+  more than `DRAWN_EPS` of plan (half the difference of the two slopes, times
+  `DRAWN_EPS`), so where their walls are more than `DRAWN_EPS` apart; nearer the
+  gutter lies on the walls, and further apart there is one, halfway between them
+  (math review nonsense-102c, MATH-001: hipped roofs of 25 degrees with 0.8 m of
+  overhang on walls 8 mm apart have one gutter of 3.008 m; measured square it was
+  booked beside each wall, 6.02 m). Inside that tolerance, where neither of the
+  two is higher by more than it anywhere, they are one surface as drawn: each ends
+  on the other, it is counted once, and the line where they meet is one line. So of the
+  two overhangs: both higher somewhere, they cross; neither, they are one
+  surface; only one, it runs over the other. The last is a step still, at that
+  tolerance instead of at nothing. Overhangs from eaves at two heights cut
   nothing: each runs on under the other as far as that building's wall,
   and its eave is counted there (DACAD's sample 3D_TIE: a turret's roof
   under the verge overhang of the house beside it). Of two dormers see
@@ -3711,7 +3787,18 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   faces no more than `DRAWN_EPS` apart, measured square to them, are one
   surface as drawn (`MODEL-021`: an eave height typed to the centimetre),
   and a line of one building that lies that close to such a surface with
-  the surface on both sides of it is no line. Lines of two buildings are
+  the surface on both sides of it is no line. So are two faces of two
+  buildings (not of a dormer) that are not parallel but of one pitch, their
+  eaves turned against each other by no more than a ridge is against its wall
+  (`RIDGE_TURN`), where over all the plan they have in common they are nowhere more
+  than `DRAWN_EPS` apart and the houses stand beside each other (the centre of the
+  walls of neither inside the walls of the other; a building on top of another keeps
+  the old count: open, below): the fronts of two houses in one line, one of them drawn a little askew (math review nonsense-102c, MATH-002: gable houses of 12 x 8 and
+  6 x 5 m, 0.6 m apart, 40 degrees, 0.8 m of overhang, have `176.76 / cos 40°` =
+  230.744 m² in one line and 230.71 with the second askew by 0.1 degrees; the
+  overhangs' common plane was counted twice, 235.04). Planes of one pitch askew by
+  no more than that and farther apart than `DRAWN_EPS` somewhere end on each other
+  where they cross at all (open, below). Lines of two buildings are
   one line only where they lie on each other, or where two of them that
   are no edges of a roof run side by side within `DRAWN_EPS` of each
   other (one roof meets the other within that of the other building's
@@ -3836,7 +3923,8 @@ another building's wall the line is a wall abutment: `WS` on a slope, level
 at the top of the plane `WV`, level at its bottom `WH`. So is an eave that
 lies on the wall of another building where that building stands above it
 (just outside the eave is inside its walls, under a roof that is more
-than `DRAWN_EPS` above the eave on the eave's own line): a rear abutment, no eave. DACAD books an
+than `DRAWN_EPS` above the eave on the eave's own line): a rear abutment, no eave.
+An eave that ends no more than `DRAWN_EPS` short of the wall lies on it. DACAD books an
 eave there. So too a dormer's eave on the wall of another dormer that
 stands above it (a dormer 0.2 m higher wall to wall, or the upright
 cheek of a shed dormer, review own-core-44 GAP-MATH-002), and a
@@ -3938,7 +4026,10 @@ that wall meets it (two dormers whose walls touch: each face ends on the
 other's wall at the height of the other's face) shows no wall there: the
 line is where two planes meet, a gutter over the walls and the overhangs
 alike, as it is a millimetre either way (review own-core-43 MATH-001,
-decided). So on a wall two buildings have in common, where the
+decided). Of two buildings that is so while the roof that goes on over its
+wall is there no more than `DRAWN_EPS` above or below the face. So too an eave on
+that wall: a hipped house with its eave at 3.0 m on the wall of a garage whose
+roof at 40 degrees from 2.5 m comes over it at 3.0035 m ends in 4.5 m of gutter. So on a wall two buildings have in common, where the
 roof falls to the line from both sides (each face comes down to the wall
 at the height the other roof starts from it, both rise away, no wall
 shows), the line is a gutter (`S`): nothing stands above either face to
@@ -4100,9 +4191,84 @@ under a second building that lies in the plane of the first once that
 building reaches the ridge (C63 to C65), and keeps it when the building is
 shorter (C60, C66); the roof ends at that eave in both.
 
+Open: a verge that lies on the wall of another building standing above it, or on
+that building's verge, has no rule. Drawn on it, both are booked as they
+are alone; a millimetre into the other building the wall makes it `WS`, and the
+other's overhang hides it. A gable house of 12 x 8 m at 35 degrees and a hipped
+building of 7.6 x 6.2 m at 48 degrees with its eave at 3.5 m, 0.8 m apart with 0.8 m of
+overhang, have 1.44 m of `OR` as drawn and of `WS` in 40 of 72 turns rounded to
+millimetres; two gable houses at 50 degrees, 1.2 m apart with 0.6 m each, the second from
+the first one's back wall on, have 25.98 m of `OL` as drawn and 24.11 in 36. The area is
+the same. Proposed: a verge on a wall that stands above it by more than
+`DRAWN_EPS` is `WS`, as an eave there is `WH`; of two verges within
+`DRAWN_EPS` of each other in plan the lower one is hidden.
+
+Open: two fronts in one line, one askew, whose planes come more than
+`DRAWN_EPS` apart over the plan they share (from about half a degree on). They are two
+surfaces: where they cross each ends on the other, and where one lies above
+the other both are counted as far as the wall. Gable houses of 12 x 8 and 10 x 8 m,
+0.2 m apart, 40 degrees, 1 m of overhang, have 324.08 m² at half a degree, and
+316.43 with what lies within `DRAWN_EPS` counted once; 1 m apart with 0.8 m of overhang
+they have 315.80 at 1 degree for 312.28.
+Such fronts do not all have the area they had before the one-surface rule: in a band
+just past the tolerance they have more (math review nonsense-102c, MATH2-002). Gable houses of
+12 x 8 and 6 x 5 m, 0.6 m apart, 40 degrees, 0.8 m of overhang, have 230.74 m² parallel,
+230.56 at 0.5 degrees, 231.89 at 0.6, 231.86 at 0.7 (230.57 to 231.90 when turned) and
+230.75 at 0.8, where the core had 230.76 to 230.78 over all of it before. The review puts
+it on the house's front against the second house's back face, where one side is deep and
+the other at the tolerance.
+At the angle where the planes come `DRAWN_EPS` apart the roof steps by all of the
+common part, and a turn rounded to millimetres decides on which side it is: 315.55 to
+323.33 m² at 0.4 degrees for the houses 0.2 m apart (GAP-MATH2-002 there).
+
+Open: two eaves exactly on one line in plan whose heights are 0.5 to 4 mm apart lose their
+gutter in half of the turns (math review nonsense-102c, MATH2-001). A hipped building of
+8 x 7 m and a gable house of 7.5 x 3 m, 40 degrees, 0.3 m of overhang, walls 0.6 m apart,
+eaves at 3.0 and 3.003 m, have `S` 7.6 m and `T` 33.4 m as drawn, and `T` 41.0 m without `S` in
+36 of 72 turns rounded to millimetres; 16 of 72 at 4 mm, none at one height, at 4.9 mm or
+with the eave lines 2 mm beside each other. The area is the same. Once turned, the two
+overhangs share no strip of plan to be measured in. Proposed: decide such a pair by the distance
+of the eave lines in plan.
+
+Open: a building that stands with its centre inside the walls of the other one and has its
+front a little askew to it is counted twice as before the one-surface rule, and its lines
+have other names than before (math review nonsense-102c, GAP-MATH2-001). At 0.1 degree
+an annex of 3 x 3 m has 153.71 m² for 152.73, one of 5 x 5 m 176.71 for 173.45; with
+the centre 0.2 m outside the walls it is right, 175.02. Between 3.3 and 6.5 m that were `WS` are
+`K`: the annex of 5 x 5 m has `K` 10.44 and `WS` 3.92 m, before `K` 3.92 and `WS` 7.18, and
+parallel `WS` 3.92 alone. No rule says which is meant.
+
+A building whose centre of area lies outside its own walls (an L or a U with
+thin wings) is never taken as standing on another one: the test above has no centre to ask
+(`join/prepare.rs`, `middle`). It counts as beside the other wherever it stands, unless the
+other's centre lies inside its walls.
+
+Open: pitches a hair apart are not one pitch (math review nonsense-102c, GAP-MATH2-003): the
+fronts of two houses in one line at 40 and 40.02 degrees have 231.42 m² for 230.76.
+
+Open: at which angle a garage's strip under a house's verge ends. A hipped
+garage of 3 x 5 m and 20 degrees 0.8 m beside a gable house of 14 x 9 m and 35
+degrees, overhang 0.8 m, turned about its front corner, keeps its eave under the
+verge up to 1.0 degree (234.18 to 233.86 m²) and ends on the house's overhang at
+2 degrees (229.43 m²), where the two cross by more than `DRAWN_EPS` on both
+sides (math review nonsense-102c, GAP-MATH-002). No rule says which roof is meant between.
+
+Open: which roof two level buildings have at one shared corner. The eave
+of the wing runs on under the house's verge overhang to the house's wall:
+185.284 m² for the house and wing of `turned_alike.rs`. Read as one surface
+everywhere they have 184.973: the overhangs' common square counted once
+(0.25 m² of plan), and a sliver of 0.0052 m² where the house's plane lies above
+the wing's inside its walls (GAP-MATH-001 there). The first is built.
+
 - Status: enforced
 - Kind: closed-form
 - Source: plane geometry (the union of solids); Fable decision 2026-12-14; DACAD's results on its own cases as the second opinion; orchestrator decision 2026-12-18 under the owner's delegation (a face within another of one plane is counted with its own building)
+- Oracle: `crates/tectora-core/tests/turned_alike.rs::a_garage_beside_a_house_keeps_its_eave_in_every_pose`
+- Oracle: `crates/tectora-core/tests/turned_alike.rs::an_eave_on_the_wall_of_a_higher_building_is_an_abutment_in_every_pose`
+- Oracle: `crates/tectora-core/tests/turned_alike.rs::a_gutter_on_a_wall_is_a_gutter_in_every_pose`
+- Oracle: `crates/tectora-core/tests/turned_alike.rs::a_shared_corner_drawn_a_millimetre_off_has_the_same_roof`
+- Oracle: `crates/tectora-core/tests/turned_alike.rs::walls_millimetres_apart_have_one_gutter_between_them_in_every_pose`
+- Oracle: `crates/tectora-core/tests/turned_alike.rs::a_front_drawn_a_little_askew_is_counted_once_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_ends_upright_face_and_a_wall_across_a_slot_carry_no_abutment_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::an_end_and_an_eave_within_drawn_in_plan_and_height_are_one_gutter_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/join.rs::two_hip_roofs_cross_in_four_valleys`
@@ -5439,13 +5605,30 @@ wing, two).
 The port had the same rule for its input (`straighten.rs`, corners
 moved by at most 1 cm).
 
+Buildings are put on common lines together where their roofs can meet: where
+they stand no farther apart than their overhangs reach at a corner, `√2` times the
+two together, and `TOGETHER`. The fronts of a house and of the garage beside it are
+one plane where the overhangs lie over each other, and rounded apart they
+would be counted twice there (nonsense-102b, MATH-001). What stands farther
+apart is drawn apart.
+
+Corners drawn at one point stay at one, of two buildings and of one (an
+outline that touches itself does so in every pose, and is refused in every
+pose, MATH-002 there): all go where the one
+with the most straightened walls to it goes, of several such to the middle
+between them. Until 2026-12-27 a turned pair of buildings that share a corner
+could come apart there by a part of a millimetre, and had another roof than as
+drawn (R3-WALL-04).
+
 Two walls in one line are not two walls that cross: a corner within
 `POINT_EPS` of another wall's line lies on neither side of it.
 
 - Status: enforced
 - Kind: decision
 - Source: owner decision 2026-11-15 (a drawing rounded to centimetres is straightened, corners moved by at most 1 cm); closed form of the rounding (`r = g·√2/2`); orchestrator order 2026-12-22 (turned houses, general rule instead of tolerances per roof)
+- Oracle: `crates/tectora-core/tests/turned_alike.rs::a_courtyard_that_touches_its_slit_has_no_roof_in_any_pose`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_turned_and_rounded_outline_goes_back_onto_its_lines`
+- Oracle: `crates/tectora-core/tests/turned_alike.rs::two_buildings_that_share_a_corner_share_it_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::an_outline_drawn_exactly_is_left_alone`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_general_outline_is_left_alone`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_corner_two_millimetres_out_goes_in_line_and_a_centimetre_step_stays`

@@ -35,3 +35,37 @@ describe("the core's wall-rule refusals in the app (audit r25 HUNT-2402, ERR-240
     i18n.locale = "cs";
   });
 });
+
+describe("what cannot be a roof is refused with its reason (INP-007)", () => {
+  const p = { parts: [{ name: "Dům", edges: [] }, { name: "Garáž", edges: [] }] } as never;
+
+  it("reads the core's refusal texts and objects", () => {
+    expect(parseWallRefusal("walls_cross: part 0, edge 2: …")).toEqual({ owner: "part", index: 0, edge: 2, code: "walls_cross" });
+    expect(parseWallRefusal("the job changed: outline_too_thin: part 1: …")).toEqual({ owner: "part", index: 1, edge: null, code: "outline_too_thin" });
+    expect(wallRefusalOf({ owner: "tower", index: 1, code: "height_range" })).toEqual({ owner: "tower", index: 1, edge: null, code: "height_range" });
+    expect(wallRefusalOf({ code: "not_buildable", detail: "outline_too_thin: part 0: …; nothing was reverted" })?.code).toBe("outline_too_thin");
+    expect(parseWallRefusal("toString: part 0: x")).toBeNull();
+  });
+
+  it("names the wall that was moved past the opposite one", () => {
+    const r = parseWallRefusal("wall_past_opposite: part 1, edge 3: the wall would go past the opposite one");
+    for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
+      i18n.locale = locale;
+      expect(wallRuleText(r!, p), locale).toMatch(/ 4: /);
+    }
+    i18n.locale = "cs";
+  });
+
+  it("names the building in every language, with no raw code", () => {
+    const codes = ["outline_too_thin", "walls_touch", "wall_past_opposite", "eave_range", "overhang_range", "height_range", "material_unknown", "priority_range", "walls_cross", "too_few_edges", "pitch_range"];
+    for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
+      i18n.locale = locale;
+      for (const code of codes) {
+        const text = wallRuleText({ owner: "part", index: 1, edge: null, code }, p);
+        expect(text, locale).toContain("Garáž");
+        expect(text, `${locale} ${code}`).not.toMatch(/rule\.|prob\.|_/);
+      }
+    }
+    i18n.locale = "cs";
+  });
+});

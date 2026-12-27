@@ -46,6 +46,7 @@ const CODES: &[&str] = &[
     "not_a_folder",
     "not_absolute",
     "not_writable",
+    "folder_not_allowed",
     "not_attachable",
     "unsupported_type",
     "too_large",
@@ -61,6 +62,7 @@ const CODES: &[&str] = &[
     // the calculation and the editor's refusals
     "too_complex",
     "not_calculated",
+    "cut_exceeds_face",
     "no_building",
     "out_of_range",
     "object_off_roof",
@@ -75,6 +77,13 @@ const CODES: &[&str] = &[
     "dormer_below_roof",
     "dormer_pitch",
     "dormer_segments",
+    "dormer_width",
+    "dormer_overhang",
+    "dormer_half_hip",
+    "dormer_direction",
+    "dormer_too_high",
+    "object_too_small",
+    "chimney_height",
     "scale_mismatch",
     "count_mismatch",
     "reading_mismatch",
@@ -113,6 +122,8 @@ fn known_code(c: &str) -> bool {
         || tectora_core::edit::wallrules::WALL_RULES
             .iter()
             .any(|(r, _)| *r == c)
+        || tectora_core::edit::buildable::is_build_code(c)
+        || tectora_core::edit::special::is_special_code(c)
 }
 
 /// A short reason for the log from a tool's error text: its leading

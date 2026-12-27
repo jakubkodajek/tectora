@@ -97,7 +97,16 @@ A window larger than what is left of its roof face is refused: check the
 units (cm read as m) and whether width and height are swapped. The same
 check runs on every write (moving a window, changing a wall or the flat
 roof): an edit that would make a window larger than its face is refused.
-A window side must be 0.01 to 100 m.
+A side of a window, chimney or opening must be 0.05 to 100 m
+(`object_too_small`; a stored shorter one stays editable), and a chimney's
+`height`, the top above ground, must be 0 or more and at most 20 m above the
+roof under it (`chimney_height`). A chimney whose top is under the roof is
+saved and told in `input_notices` (`chimney_below_roof`): raise it. Moved
+along with the roof it keeps that depth. One stored more than 20 m above the
+roof is told as `chimney_too_high`. A write
+that would leave a dormer, chimney, opening or window the calculation cannot
+use is refused with the problem's code, such as `eave_negative` for a dormer
+whose cheek comes under the ground (a wide `side_overhang` on a steep cheek).
 Windows, chimneys and roof openings lie wholly on the roof: a write that
 puts one even partly beyond the calculated roof's plan outline (overhang
 included) is refused with `object_off_roof`, naming the object and the m²
@@ -128,6 +137,18 @@ and openings that overlap are cut out once. The warning `objects_overlap` of
 Creating tools refuse a pitch under 2 degrees, a negative eave height or
 overhang and an empty job name; a write that changes nothing answers
 `saved: false`.
+No write introduces what cannot be a roof, and a revert or a write merged onto
+another change is judged the same: `walls_cross`, `walls_touch` (a corner on another wall, or a
+courtyard at the outline: move it off by 1 cm or more, or join the shapes; only deleting corners is
+let through, and `calc` then says that the building has no roof), `outline_too_thin` (a
+building, spike or slit narrower than 5 cm), `wall_past_opposite` (a wall moved beyond the opposite one or
+the opposite corner), `eave_range` and
+`height_range` (above 1000 m), `overhang_range` (above 20 m),
+`material_unknown` (also when `material_names` drops the name of a number in
+use), `priority_range` (0 or 1). The text names the building and
+wall; nothing is saved. A list of operations is judged by its end. What a job
+already had stays editable. Usually a value is in cm or mm, or an operation
+hit the wrong wall.
 
 <!-- guide: topic=editor roles=builder title="Everything the editor can do" -->
 ## Everything the editor can do
@@ -136,7 +157,11 @@ The tools cover every operation of the Tectora editor:
 
 - Walls: `edit_walls` (move, insert or delete a corner, set a wall length,
   insert a direction change, shift a wall in parallel, rename the part;
-  a moved corner takes its direction changes along), `set_outline`,
+  a moved corner takes its direction changes along), `set_outline` (each wall
+  keeps its roof when the footprint is moved, turned, scaled or corrected; the
+  same corners change nothing; with corners added or left out direction
+  changes are dropped, and walls that are new get the building's usual eave
+  and are listed in `new_walls`: set their roof with `update_edges`),
   `update_edges` (also `clad` for a clad gable and `direction_deg` to turn
   or flip a direction change; with `all` a pitch leaves gables alone).
 - Parts: `add_part`, `add_shape_part` (standard roofs and regular polygons;
@@ -145,7 +170,9 @@ The tools cover every operation of the Tectora editor:
   `transform_part` (move, rotate, mirror, with copies; a mirror adds 0 or 1
   copy; the dormers, chimneys, roof windows and openings that go with the
   part are exactly those `delete_items` would remove with it, those whose
-  face belongs to it, and no object goes with two parts; a mirror puts each
+  face belongs to it, and no object goes with two parts; hand-drawn lines and
+  faces go along when they lie on its roof, eaves and verges included, and on
+  no other part's; a mirror turns `OL` lines into `OR` and back and puts each
   window on the mirror image of its outline; on a job too complex to
   calculate a mirror is refused; where the roof could not be calculated
   (too complex or failed) a move or turn takes the objects by the plan, a
@@ -153,7 +180,9 @@ The tools cover every operation of the Tectora editor:
   part's eaves and no other part's, and says so in `objects_note`),
   `delete_items` (a part goes with the towers standing on it and the
   dormers, chimneys, roof windows and roof openings on its roof; hand-drawn
-  lines and faces stay; the answer's `removed_with_parts` lists what went
+  lines and faces stay, and when the last building goes the answer's
+  `stays_without_building` counts what is left (lines of code M or X count
+  nothing in the figures); `removed_with_parts` lists what went
   with it, by the indices before the delete; where the roof could not be
   calculated the objects are judged by the plan as for a move and
   `removed_with_parts_note` says so; every item is checked before anything
@@ -180,7 +209,28 @@ The tools cover every operation of the Tectora editor:
   Every dormer pitch it uses must be 2° to below 90° (`dormer_pitch`), and
   its eave must not lie below the roof under its front (front wall height
   0 or more, `dormer_below_roof`): such a dormer is refused, as in the
-  editor's dormer bar.
+  editor's dormer bar. So are a front narrower than 0.1 m (`dormer_width`),
+  an overhang over 3 m (`dormer_overhang`), a half-hip that does not start
+  between the dormer's eave and ridge (`dormer_half_hip`), and a front turned
+  more than 45° off the fall line of the roof under it (`dormer_direction`:
+  it looks down the slope; leave out `angle_deg` in `add_dormer` and it looks
+  straight down the face under `start`),
+  and a top more than 2 m above the highest point of its building's roof
+  (`dormer_too_high`; up to 2 m it is saved with the warning
+  `dormer_above_roof`),
+  also when `transform_items` moves, turns or copies the dormer there. The top
+  is the calculated one: a shed dormer as steep as its roof never meets it and
+  rises to the far eave, so make it flatter. Without `front_pitch_deg` it gets
+  15° or, where the roof is too shallow for that, half the roof's pitch or
+  less (the answer's `dormer` says which). `transform_part` takes a building
+  with the dormers on it as they stand, also under a higher roof. A wall
+  edit is saved and the dormer it buries or leaves looking across the slope is
+  told in `input_notices` (`dormer_below_roof`, `dormer_direction`): raise,
+  turn or move the dormer then. Without `eave_height` the front wall is 1 m
+  high at its middle, less where the dormer would be too high with it. A new
+  `kind`, `pitch_deg` or `front_pitch_deg` in `update_dormer` keeps the front
+  wall as high as it is, and `eave_height` follows (the answer's `dormer` has
+  it), unless you give one.
 - Windows, chimneys (also as a rectangle) and roof openings: `set_openings`.
 - Change one chimney, roof opening or window in place (position, width,
   depth, rotation, chimney top) as the object bar does: `update_opening`.
@@ -191,9 +241,21 @@ The tools cover every operation of the Tectora editor:
   in one change. A face pitch is 0 to 89.9 degrees and a typed line length
   0 or more, and a line's ends lie apart (a line on one point, which the
   editor cannot draw, is refused; one the job already holds stays);
-  anything else is refused. A line counting over 200 m (typed, else
+  anything else is refused. A line's end given as `[x, y]` lies on the roof
+  under it, as a click in the editor does (a roof point within 0.25 m, else
+  the height `roof_at` gives, else on the eave or verge within 0.25 m), and at
+  height 0 only farther from every roof; with both ends so along one
+  calculated line (within 5 cm; a tower's too, or one under a higher roof) it
+  lies on that line, where several lie over each other on the one of its
+  `code` (an abutment on the foot of a tower, an eave on its eave); the
+  line counts its true length on the slope. A line counting over 200 m (typed, else
   drawn) gets the `unusual_line_length` input notice (`line`): usually a
-  lost decimal comma. Give a face's corners in order
+  lost decimal comma. A face's corner within 0.25 m of a
+  roof corner or a line of the calculated roof (eave, verge, ridge, hip,
+  valley) is moved onto it, and `faces_on_roof` in the answer lists the faces
+  this changed; a corner the job already holds stays, and so does a face that
+  would fold (a strip narrower than that: two corners on one point, or an area
+  under three quarters or over twice the given one). Give a face's corners in order
   around it, each corner once: an outline that crosses itself (a bow tie),
   touches itself at a corner or folds back along an edge is refused, and a
   stored one gets the `manual_face_crosses` warning (its `face` index).
@@ -218,8 +280,9 @@ The tools cover every operation of the Tectora editor:
   `deducted_m2` (what the calculated roof really loses to it, summed over
   every face it cuts: on a ridge between two pitches it differs from
   `slope_area`; quote this one), for a chimney `above_roof`
-  {`upper`, `lower`} (its top above the roof on the upper and lower side;
-  `top_below_roof` when the top is under the roof), for chimneys and
+  {`upper`, `lower`} (its top above the highest and the lowest point of the
+  roof under its plan, the ridge it stands across and a dormer's roof
+  included; `top_below_roof` when the top is under the highest), for chimneys and
   openings `box` (as `update_opening` takes it), for windows `outline` in
   plan. A dormer's `section.above_roof` says how far it rises above the
   roof it stands on. `place_item` moves one object to such distances:
@@ -232,8 +295,18 @@ The tools cover every operation of the Tectora editor:
   points (null off the roof and inside a tower's shaft).
 - Everything the app shows is readable here (`docs/ui-mcp-parity.json`
   lists where): `calc` and `get_project` add `input_notices` (unusually
-  large values, also a hand-drawn line's length, a half-hip or pitch break
-  at or above the ridge),
+  large values, also a hand-drawn line's length, a plane steeper than 75°
+  `unusual_pitch`, an eave from 60° without a break `steep_pitch`: percent
+  typed as degrees, a building under 1 m or over 200 m `unusual_size`, a
+  half-hip or pitch break at or above the ridge, and of the objects on the
+  roof, each with its
+  `object` {`kind`, `index`}: `unusual_object_size` (over 3 m a side for a
+  window or chimney, or over half its face; `value` the m² it takes),
+  `unusual_pitch` (a dormer over 75°), `chimney_below_roof`,
+  `chimney_too_high` (more than 20 m above it),
+  `dormer_below_roof`, `dormer_direction`, and `object_on_taller_building` (a
+  window or opening within the walls of the lower building `part` that is cut
+  out of the taller one's roof over it)),
   `calc` adds `manual_faces` areas, `objects` on and off the roof or left out and
   `non_convex_openings` (only where the calculation stopped on them); `get_history` entries carry their `changes`,
   `refreshed` figures and `reason`; `get_review.pending.changes` lists
@@ -536,14 +609,15 @@ The tools cover every operation of the Tectora editor:
   it in `towers` (indices), not as a chimney. A rectangular tower's tier
   lists the other pair of sides as `depth_sides` (pitch, area).
 - A tower moves, rotates and is copied with the building its centre stands
-  in (`transform_part`), rises with it (`set_part_height`; a height that
+  in or on, its walls and corners included (`transform_part`), rises with it (`set_part_height`; a height that
   would put its overhang's eave under the ground is refused with
   `(tower_overhang)`, nothing saved), and is deleted with it
   (`delete_items` of the part, or a part replaced so that the tower stands
   on no building; a tower whose centre stands in another building too
   stays).
 - Limits: shaft `width` and `depth` 0.1-100 m, 3-64 `sides`, a tier rises
-  0-100 m and ends 0-200 m wide, `overhang` 0-10 m; at most 24 tiers a
+  0-100 m and ends 0-200 m wide, `overhang` 0-10 m; no tier reaches more
+  than 20 m out from the shaft (`tower_tier_size`); at most 24 tiers a
   tower, 50 towers and 120 tiers of all towers in a job.
 - Every refusal of `set_tower` and of an arc ends with its code in
   parentheses. Towers: a problem's code (`tower_size`, `tower_tier_size`,
@@ -584,8 +658,9 @@ The tools cover every operation of the Tectora editor:
   0.01 m up to what the walls at the corner allow.
 - The project stores no arcs, only walls. `straighten_arc {index}` finds
   the arc wall `index` belongs to by its shape (at least 3 consecutive
-  walls of one length whose corners turn alike by 2° to 60°; an arc of 2
-  walls is not recognised) and takes it back. A rounded corner (an arc
+  walls of one length whose corners turn alike by 2° to 60°; 2 walls only
+  where they round a corner off, as `round_corner` makes a small one) and
+  takes it back. A rounded corner (an arc
   meeting both walls beside it tangentially, those walls running on to
   meet) becomes the sharp corner again, each wall keeping its roof
   definition. Any other arc becomes one straight wall from its start to its
@@ -731,13 +806,17 @@ roof leaves the other roof's planes still adds area): the figures are too
 large or too small; fix the object or building named. Never delete an
 `inside_another` building that marks part of a roof face (another
 material): give it the pitch and eave height of the roof around it; a
-building in the other roof's planes is not reported. `far_from_origin`: the building stands 2.5 km or more from
-the plan's origin, where the area loses precision; move the plan to the
-origin. Sheet metal over only part of a
+building in the other roof's planes is not reported. `buildings_coincide`:
+this building and another cover each other by `value` percent and both count;
+probably a copy left on its original, move or delete one. `far_from_origin`: the building stands 2.5 km or more from
+the plan's origin, usually a slip in a coordinate; the figures are right all
+the same. Sheet metal over only part of a
 wall: split the wall with a corner and set the material on that part, the
 plane is then split per wall, and `merged_materials` means that split could
 not be made (`edges`: the wall whose material the joined plane took, then
-the wall whose material is not in the area per material). `plane_over_wall`: a wall's plane
+the wall whose material is not in the area per material). With `code`
+`flat_roof`: a flat roof has one covering, that of edge 0; give all walls
+the one that is meant. `plane_over_wall`: a wall's plane
 is parallel to an inner wall's (`edges`: outer, inner) and runs on over its
 eave because the walls beside it are gables: a wing drawn that way has no
 ridge of its own. For a cross-gabled wing make its side walls eaves and its
@@ -778,6 +857,54 @@ building stands against it), `no_roof_plane` (every wall is a gable), `open`
 `internal` (the result failed its own check: have the user report the job).
 `edges` are the walls at fault where they are known, `failing_parts` the
 buildings without a roof for that reason; the others are calculated.
+`object_partly_off_roof` (`objects`: the one object; `value` m² of its plan
+without a roof under it): an edit of the walls left it partly beside the
+roof. Move it onto the roof, make it smaller or delete it.
+`window_past_face` (`item`: the window; `value` m²): it runs over a ridge,
+hip or valley, so only a part of it is taken off here while the price-sheet
+list books the whole window. Move it down the slope or make it smaller.
+`tower_roof_blocked` (`towers`: the tower, then the one it runs into, if
+any; `value` m that one or this building is higher there): the tower's roof
+runs through what stands beside it and is counted in full. Narrow its tiers
+or overhang, or raise its `base_height`.
+`doubled_line` with `line`: a line drawn by hand lies on a calculated line of
+its code or on another hand-drawn one, also after the pitch or the eaves changed
+under it (not a line on another roof, nor one 1 m or more above the calculated
+line). If it only traces that line, remove it.
+Notices about odd values, which may be meant: `unusual_face_size` (`face`;
+over 10 000 m², or with `code` `distance` over 1000 m from every building),
+`unusual_face_pitch` (`face`; over 75°), `line_not_level` (`line`: an eave or a
+ridge with ends `value` m apart in height, or with `code` `on_ground` a line
+of any counted code from the roof down to an end at height 0), `line_below_ground` (`line`),
+`line_typed_length` (`line`; over ten times the drawn length),
+`unusual_tower_height` (`towers`; base over 30 m, or a roof over 30 m tall),
+`tower_tier_on_point` (`towers`; a tier `value` m wide on the point of the one
+under it, where nothing carries it; a knob up to 0.5 m wide is not told) and
+`unusual_tower_size` (`towers`; its roof reaches over 3 m beyond the shaft, or
+is over three times as wide).
+Check the value against the drawing (cm or mm typed as m).
+A flat roof is checked too: buildings that lie on each other
+(`overlapping_faces`), objects off the roof or on each other, and dormers,
+which it does not have. A write that adds one is refused (`flat_roof_dormer`);
+one that was there when the roof was made flat stays in the job, out of the
+figures, with a warning of that name (`dormer`).
+What an edit leaves behind counts until it is deleted: `manual_without_building`
+(`value` hand-drawn items at no building, `face` and `line` the first of each)
+after a building was deleted or moved, `tower_without_building` (`towers`)
+after a wall moved away from a tower. Move or delete them, or tell the user.
+Deleting a dormer deletes the windows, chimneys and openings that lie wholly on
+its own roof; `delete_items` names them in `removed_with_dormers`.
+A hand-drawn line keeps its ends when the pitch, an eave or the outline changes
+or the dormer or tower it lies on is deleted or moved:
+the answer of a write that took the roof away from one lists it in
+`lines_off_roof` (`line`, `value` m off; `beside_roof` with its height where no
+roof is under it any more). Its length counts as drawn; set it
+again with `set_manual`. Only that answer says so, `calc` does not.
+A hand-drawn line with a negative typed length (`line_length`) or a face with a
+pitch outside 0-89.9 degrees (`face_pitch`) in an older job is left out and
+listed in `problems`; set it again with `set_manual`.
+`set_part_height` that would put a dormer, chimney or line below the ground
+is refused (`below_ground`).
 `manual_face_too_few_corners` (`face`, `value` its corners): a stored
 hand-drawn face with fewer than three corners has no area and is left out;
 set it again with `set_manual` or remove it.
@@ -871,9 +998,17 @@ touch only at one corner are fine. Every write answers
 with `roof_trouble` (`roof_errors`, `problems`) when after it a building has
 no roof or input is left out: fix it or revert before going on. A write
 also answers with `warnings` (each with `part`, the same entries as calc's
-part `warnings`) when the roof looks wrong after it: tell the user. `calc`
-lists left-out input under `problems`, and `export_list` refuses such a
-job until it is fixed.
+part `warnings`; one that belongs to no building has no `part`) when the roof
+looks wrong after it, and with calc's `input_notices` (an unusually large
+value, a half-hip or pitch break above the ridge): tell the user. So do a
+revert, `import_job`, `duplicate_project` and `restore_project`. `calc`
+lists left-out input under `problems`, and `export_list`, `store_result` and
+`update_job` to `offer`, `ordered` or `done` refuse such a job until it is
+fixed, as they refuse one without a building and one with the warning
+`cut_exceeds_face`. A revert that changes the job's status or its stored offer
+figures answers with `job_state` (both before and after) and a `note`: tell
+the user. `export_job` hands over an unfinished job too; its `note`,
+`roof_state` and `status` say so.
 `joined_with` names the parts the calculation actually joined the part's
 roof with.
 
@@ -937,7 +1072,8 @@ tool refuses it); in the app's check such a job answers
 only its `not_calculated` item (`detail` `too_many` or `out_of_range`).
 `set_evidence` refusals end with `evidence_limit`, `evidence_file`,
 `evidence_sheet`, `evidence_target`, `evidence_duplicate_id` or
-`out_of_range`. Reading ids are stable and never reused: a reading you
+`out_of_range`; a pitch must be 0 to 90, an area or a length above 0, an
+overhang not below 0. Reading ids are stable and never reused: a reading you
 add without `id` gets the job's next id (`evidence.next_reading_id`,
 which only goes up, also when you remove readings or the whole evidence);
 pass the ids back to keep them. Ids run from 1 to 2147483647 (the
@@ -1117,8 +1253,9 @@ terraces cut into a tiled slope (a low 3–8° roof from the eave inward, with
 a step up to the tiled roof behind) are wide shed dormers with material 2:
 `kind: shed`, `front_pitch_deg` the deck's pitch, and `depth` the drawn
 depth (the eave height then follows from the roof under the front). A dormer's front must run exactly along its eave: leave
-`angle_deg` out on a wall parallel to the axes, otherwise give the eave's
-direction from `trace_outline` (`edge_directions_deg`); a front a fraction
+`angle_deg` out and it takes the direction of the wall whose face is under
+`start`, or give the eave's direction from `trace_outline`
+(`edge_directions_deg`); a front a fraction
 of a degree off the eave makes the calculation fail. A roof that runs under
 another roof's overhang up to its wall loses the part under the overhang
 (the roof core hides it); other calculators may count it, so mention it
@@ -1499,7 +1636,11 @@ check the settings in the app, which shows the jobs folder in use; any
 change in its Settings writes a new file (the damaged one is kept as
 `effective.settings_backup`, `settings.json.bad`). A jobs or drawings
 folder that is not an absolute path (`rel_lib`, `~/Tectora`) is such an
-error too.
+error too. The drawings inbox cannot be a whole drive, and neither folder
+can lie in the library's own ones (`.files`, `.trash`, `.activity`); both are
+judged as they would be after the change (`folder_not_allowed`). When
+`effective.drawings_dir_refused` names a folder, the settings hold such an
+inbox and it is not used: tell the user to choose another one.
 
 When the user changes the jobs folder, the server moves with the app. The
 first library call after the move says so: a call by `id` is refused with

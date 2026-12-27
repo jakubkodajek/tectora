@@ -16,6 +16,7 @@ use crate::geom::Point2;
 use crate::model::{EdgeDef, GABLE_PITCH_DEG, HalfHip, PitchBreak, Project};
 
 pub mod arcs;
+pub mod buildable;
 pub mod calc;
 pub mod carry;
 pub mod corners;
@@ -27,12 +28,16 @@ pub mod helper;
 mod motion;
 pub mod onroof;
 pub mod openings;
+pub mod outline;
 pub mod overlap;
 pub mod position;
 pub mod probe;
 pub mod round;
+pub mod special;
 pub mod towers;
 pub mod transform;
+mod turned;
+pub mod values;
 pub mod wallrules;
 
 /// New values for some fields of one wall; `None` keeps the field.
@@ -302,44 +307,104 @@ impl std::fmt::Display for OversizeWindow {
 /// (cm for m, width and height swapped). A window on no roof face deducts
 /// nothing and is not refused.
 pub fn check_windows(project: &Project) -> Result<(), OversizeWindow> {
+    match oversize_windows(project, true).into_iter().next() {
+        Some(w) => Err(w),
+        None => Ok(()),
+    }
+}
+
+/// Every window larger than what is left of its face. With `taken` one such
+/// window takes its area off the face like any other, else the ones after it
+/// are judged as if it were not there.
+fn oversize_windows(project: &Project, taken: bool) -> Vec<OversizeWindow> {
     if project.windows.is_empty() {
-        return Ok(());
+        return Vec::new();
     }
     let mut bare = project.clone();
     bare.windows.clear();
     let mut geos = crate::calc::generate_project(&bare);
+    let mut out = Vec::new();
     for (index, w) in project.windows.iter().enumerate() {
         let Some((g, k)) = crate::planar::window_face(&geos, w) else {
             continue;
         };
         let area = w.width * w.height;
         let face = &mut geos[g].faces[k];
-        if area > face.area + crate::check::OVERCUT_TOL {
-            return Err(OversizeWindow {
+        let over = area > face.area + crate::check::OVERCUT_TOL;
+        if over {
+            out.push(OversizeWindow {
                 index,
                 area,
                 face_area: face.area.max(0.0),
             });
         }
-        face.area -= area;
+        if taken || !over {
+            face.area -= area;
+        }
     }
-    Ok(())
+    out
+}
+
+/// [`check_windows`] of a write: the first window it makes larger than its
+/// face. One the job `before` held so may be moved and made smaller, and copied
+/// with its building; it is no reason for another, of the same size or not.
+pub fn check_new_oversize_windows(
+    before: Option<&Project>,
+    after: &Project,
+) -> Result<(), OversizeWindow> {
+    let mut found = oversize_windows(after, false);
+    if let Some(before) = before.filter(|_| !found.is_empty()) {
+        let all = oversize_windows(before, true);
+        let mut had = all.clone();
+        let with_building = after.parts.len() > before.parts.len();
+        let size = |p: &Project, i: usize| (p.windows[i].width, p.windows[i].height);
+        crate::work::tick(2 * had.len() * found.len());
+        // Each stored one stands for one: the window at its place in the list,
+        // else (a deletion shifts the list) one of its size.
+        found.retain(|o| {
+            let its = (had.iter()).position(|h| h.index == o.index && o.area <= h.area);
+            its.map(|k| had.remove(k)).is_none()
+        });
+        found.retain(|o| {
+            let same = |h: &OversizeWindow| size(before, h.index) == size(after, o.index);
+            if with_building && all.iter().any(same) {
+                return false;
+            }
+            had.iter().position(same).map(|k| had.remove(k)).is_none()
+        });
+    }
+    found.into_iter().next().map_or(Ok(()), Err)
 }
 
 /// Smallest and largest side of a roof window, m (`width` and `height`).
-pub const MIN_WINDOW_SIDE: f64 = 0.01;
+pub const MIN_WINDOW_SIDE: f64 = crate::model::MIN_OBJECT_SIDE;
 pub const MAX_WINDOW_SIDE: f64 = 100.0;
 
-/// Refuses a roof window that has no usable size: not finite, under 1 cm or
+/// Refuses a roof window that has no usable size: not finite, under 5 cm or
 /// over 100 m on a side (HUNTC-003: 179 m passed `check_values`).
 pub fn check_window_sizes(project: &Project) -> Result<(), String> {
+    check_new_window_sizes(None, project)
+}
+
+/// [`check_window_sizes`] of a write: a window that broke the bounds already
+/// may be moved, copied and brought nearer to them, not further away.
+fn check_new_window_sizes(before: Option<&Project>, after: &Project) -> Result<(), String> {
+    // How far a side lies outside the bounds.
+    let off = |v: f64| (MIN_WINDOW_SIDE - v).max(v - MAX_WINDOW_SIDE).max(0.0);
+    let kept = |now: f64, was: f64| now > 0.0 && off(now) <= off(was);
+    let known = |i: usize, w: &crate::model::RoofWindow| {
+        let list = before.map_or(&[][..], |b| &b.windows);
+        crate::work::tick(list.len());
+        (list.iter().enumerate()).any(|(k, o)| {
+            (o.width, o.height) == (w.width, w.height)
+                || (k == i && kept(w.width, o.width) && kept(w.height, o.height))
+        })
+    };
     let side = MIN_WINDOW_SIDE..=MAX_WINDOW_SIDE;
-    match project
-        .windows
-        .iter()
-        .position(|w| !(side.contains(&w.width) && side.contains(&w.height)))
+    match (after.windows.iter().enumerate())
+        .find(|(i, w)| !(side.contains(&w.width) && side.contains(&w.height)) && !known(*i, w))
     {
-        Some(i) => Err(format!(
+        Some((i, _)) => Err(format!(
             "roof window {i}: width and height must be between {MIN_WINDOW_SIDE} and {MAX_WINDOW_SIDE} m"
         )),
         None => Ok(()),
@@ -368,51 +433,151 @@ pub fn check_windows_write(before: Option<&Project>, after: &Project) -> Result<
             return Ok(());
         }
     }
-    let was_bad = |check: &dyn Fn(&Project) -> bool| before.is_some_and(check);
-    if let Err(e) = check_window_sizes(after)
-        && !was_bad(&|b| check_window_sizes(b).is_err())
-    {
-        return Err(e);
-    }
-    if let Err(e) = check_windows(after)
-        && !was_bad(&|b| check_windows(b).is_err())
-    {
-        return Err(e.to_string());
-    }
+    check_new_window_sizes(before, after)?;
+    check_new_oversize_windows(before, after).map_err(|e| e.to_string())?;
     Ok(())
 }
 
 /// Every object rule of a write: [`check_windows_write`], then
 /// [`onroof::check_objects_write`] (nothing put off the roof or on
-/// another object).
+/// another object) and [`values::check_values_from`] (no dormer, chimney or
+/// opening of a size, height or direction no roof has).
 pub fn check_object_write(before: Option<&Project>, after: &Project) -> Result<(), String> {
     check_object_from(before, before.as_slice(), after)
 }
 
-/// [`check_object_write`] with the overlaps judged against `states`: the job
-/// before the write and the states Undo or Redo went back to.
+/// [`check_object_write`] with the overlaps and values judged against
+/// `states`: the job before the write and the states Undo or Redo went back to.
 pub fn check_object_from(
     before: Option<&Project>,
     states: &[&Project],
     after: &Project,
 ) -> Result<(), String> {
     check_windows_write(before, after)?;
-    onroof::check_objects_from(before, states, after)
+    onroof::check_objects_from(before, states, after)?;
+    values::check_values_from(states, after)
+}
+
+/// Why a write is refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditError {
+    /// `wall_rule` (`INP-002`), `not_buildable` (`INP-007`), `out_of_range`
+    /// for the object rules (`INP-005`; `detail` starts with their own code)
+    /// or `internal`.
+    pub code: &'static str,
+    /// The refusal as MCP and a save give it.
+    pub detail: String,
+}
+
+impl std::fmt::Display for EditError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.detail)
+    }
+}
+
+/// What a write is judged against: only what none of these had is new.
+#[derive(Clone, Copy, Default)]
+pub struct Written<'a> {
+    /// The job before the write; none for a new job, where all is new.
+    pub before: Option<&'a Project>,
+    /// The version a revert goes back to.
+    pub earlier: Option<&'a Project>,
+    /// The buildings, dormers and towers Undo or Redo put back.
+    pub restored: Option<&'a Project>,
+}
+
+/// The one check of a write, on every route: an MCP write (`commit`), the
+/// app's save (`commands::check_write`), the job a write is merged onto
+/// (`save_onto_current`) and a revert (`store::revert`). It refuses the
+/// first thing the write introduces that breaks a wall rule
+/// ([`wallrules`]), cannot be a roof ([`buildable`], [`special`]), or puts an object where
+/// none can be or gives it a value none has ([`check_object_write`]:
+/// [`onroof`], [`overlap`], [`values`]). A job too complex to calculate skips
+/// the object rules (`INP-004`).
+///
+/// A new rule that needs no roof goes into [`check_written_from`], one that
+/// needs it into [`check_object_from`] and [`check_reverted_objects`]: no
+/// route has a list of its own.
+pub fn check_written(before: Option<&Project>, after: &Project) -> Result<(), EditError> {
+    let w = Written {
+        before,
+        ..Written::default()
+    };
+    check_written_from(w, after, || {
+        match crate::work::calculate(|| check_object_write(before, after)) {
+            Ok(r) => r.map(|()| true),
+            Err(crate::work::Refusal::TooComplex) => Ok(false),
+            Err(crate::work::Refusal::Failed(d)) => Err(d),
+        }
+    })
+    .map(|_| ())
+}
+
+/// [`check_written`] against all of `w`, with `objects` as the object rules
+/// inside the caller's own bound (MCP's is in time too): `Ok(false)` when the
+/// roof is too complex to judge them, which is the answer then.
+pub fn check_written_from(
+    w: Written,
+    after: &Project,
+    objects: impl FnOnce() -> Result<bool, String>,
+) -> Result<bool, EditError> {
+    let refused = |code, detail| EditError { code, detail };
+    // A wall that was put back is the job's own too.
+    let known: Vec<EdgeDef> = (w.earlier.iter().chain(&w.restored))
+        .flat_map(|p| {
+            (p.parts.iter().flat_map(|p| &p.edges)).chain(p.dormers.iter().flat_map(|d| &d.edges))
+        })
+        .cloned()
+        .collect();
+    if let Some(r) = wallrules::first_new_wall_break(w.before, after, &known) {
+        return Err(refused("wall_rule", r.text(after)));
+    }
+    let states: Vec<&Project> = w.before.into_iter().chain(w.earlier).collect();
+    if let Some(r) = buildable::first_unbuildable(&states, w.restored, after) {
+        return Err(refused("not_buildable", r.text()));
+    }
+    if let Some(r) = special::first_new(&states, w.restored, after) {
+        return Err(refused("not_buildable", r.text()));
+    }
+    let judged = objects().map_err(|e| refused("out_of_range", e))?;
+    let known: Vec<&Project> = states.into_iter().chain(w.restored).collect();
+    match values::broken_object(&known, after) {
+        Some(b) => Err(refused("not_buildable", b.message())),
+        None => Ok(judged),
+    }
+}
+
+/// The object rules of a revert from `now` to `after`, a version made of the
+/// stored `earlier` one and later edits: no two objects in one place
+/// (`INP-005`), none with a value none has (`INP-007`). What the revert
+/// leaves off the roof is told by the calculation, as after an edit of the
+/// walls.
+pub fn check_reverted_objects(
+    now: &Project,
+    earlier: Option<&Project>,
+    after: &Project,
+) -> Result<(), String> {
+    let states: Vec<&Project> = std::iter::once(now).chain(earlier).collect();
+    match overlap::new_overlap_from(&states, after) {
+        Some(two) => Err(overlap::message(&two)),
+        None => values::check_values_from(&states, after),
+    }
 }
 
 /// The values of a new roof wall as every creating command takes them
 /// (the app's New job and standard roof dialog, MCP `create_standard_roof`
 /// and `add_shape_part`): a pitch from [`crate::model::MIN_PITCH_DEG`] to
-/// below 90, an eave height and an overhang that are numbers of 0 or more
-/// within the file limits (ARCH-007, UI-010).
+/// below 90, an eave height and an overhang from 0 to
+/// [`crate::model::MAX_HEIGHT`] and [`crate::model::MAX_WALL_OVERHANG`]
+/// (ARCH-007, UI-010, `INP-007`).
 pub fn check_new_wall(pitch_deg: f64, eave_height: f64, overhang: f64) -> Result<(), String> {
     check_eave_pitch(pitch_deg, crate::model::MIN_PITCH_DEG)?;
-    for (name, v) in [("eave_height", eave_height), ("overhang", overhang)] {
-        if !v.is_finite() || !(0.0..=crate::model::MAX_ABS_VALUE).contains(&v) {
-            return Err(format!(
-                "{name} {v} must be a number from 0 to {} m",
-                crate::model::MAX_ABS_VALUE
-            ));
+    for (name, v, max) in [
+        ("eave_height", eave_height, crate::model::MAX_HEIGHT),
+        ("overhang", overhang, crate::model::MAX_WALL_OVERHANG),
+    ] {
+        if !v.is_finite() || !(0.0..=max).contains(&v) {
+            return Err(format!("{name} {v} must be a number from 0 to {max} m"));
         }
     }
     Ok(())

@@ -39,14 +39,95 @@ pub fn core_runs() -> u64 {
 pub fn generate_project(project: &Project) -> Vec<RoofGeometry> {
     CORE_RUNS.with(|n| n.set(n.get() + 1));
     if project.flat_roof {
-        return crate::flat::generate_project(&with_tower_shafts(project));
+        let mut geos = crate::flat::generate_project(&with_tower_shafts(project));
+        say_flat(project, &mut geos);
+        say_left_behind(project, &mut geos);
+        return geos;
     }
     // The roof is that of the straightened walls, and the checks around it
     // judge it against the walls it was calculated for (MODEL-026).
     let straight = crate::own::straighten(project);
     let mut geos = generate_project_by(&straight.job, |p| generate_valid(&with_tower_shafts(p)));
     straight.say_doubts(&mut geos);
+    say_left_out(project, &straight.job, &mut geos);
     geos
+}
+
+/// The buildings of a pitched `project` whose walls touch so that the
+/// calculation has no roof for them, each with its wall that does
+/// (`INP-007`): judged on the walls the calculation takes, by its own test.
+/// Walls on each other and walls without length are told by their own names
+/// (`Project::problems`).
+pub(crate) fn touching(project: &Project) -> Vec<(usize, usize)> {
+    if project.flat_roof {
+        return Vec::new();
+    }
+    let straight = crate::own::straighten(project).job;
+    let (clean, slots, ids) = cleaned(&straight);
+    (crate::own::touching(&clean).into_iter())
+        .filter_map(|(k, wall)| {
+            let part = *ids.parts.get(k)?;
+            let turned = slots.get(part).copied().flatten().and_then(|(_, n)| n);
+            Some((part, turned.map_or(wall, |n| n - 1 - wall)))
+        })
+        .collect()
+}
+
+/// Adds what stands without its building or its roof (`check::left_behind`)
+/// to the building nearest to it.
+fn say_left_behind(project: &Project, geos: &mut [RoofGeometry]) {
+    for (part, w) in crate::check::left_behind_by_part(project, geos) {
+        geos[part].warnings.push(w);
+    }
+}
+
+/// Adds the warnings of a flat roof (`check::flat_roof`) to `geos`: an object
+/// with a problem of its own is left out as on a pitched roof, the figures
+/// unchanged.
+fn say_flat(project: &Project, geos: &mut [RoofGeometry]) {
+    let (mut clean, _, ids) = cleaned(project);
+    // The flat roof is that of every building as it is drawn.
+    clean.parts = project.parts.clone();
+    for (part, mut w) in crate::check::flat_roof(&clean, geos) {
+        ids.restore(&mut w);
+        geos[part].warnings.push(w);
+    }
+}
+
+/// Names the buildings of `project` that are sound as drawn and no outline
+/// once their walls are straightened (`job`: a spike or a slit of a hair's
+/// width falls together): their roof is left out, and no problem of the
+/// drawing says so (`GEO-010`).
+fn say_left_out(project: &Project, job: &Project, geos: &mut [RoofGeometry]) {
+    use crate::result::{CalcError, CalcErrorKind, NotCoveredReason};
+    let sound = |part: &crate::model::RoofPart| {
+        let mut alone = Project::new("");
+        alone.parts.push(part.clone());
+        alone.validate().is_ok()
+    };
+    let out: Vec<usize> = (0..geos.len())
+        .filter(|&i| geos[i].error.is_none() && geos[i].faces.is_empty())
+        .filter(|&i| match (project.parts.get(i), job.parts.get(i)) {
+            (Some(drawn), Some(straight)) => sound(drawn) && !sound(straight),
+            _ => false,
+        })
+        .collect();
+    for &i in &out {
+        geos[i].error = Some(CalcError {
+            kind: CalcErrorKind::NotCovered,
+            code: None,
+            message_id: None,
+            message: "the building is too thin: two of its walls fall together".into(),
+            parts: if geos.len() > 1 {
+                out.clone()
+            } else {
+                Vec::new()
+            },
+            edges: Vec::new(),
+            towers: Vec::new(),
+            reason: Some(NotCoveredReason::Input),
+        });
+    }
 }
 
 /// [`generate_project`] of a pitched job with `calc` as the calculation of
@@ -95,18 +176,13 @@ pub(crate) fn generate_project_by(
     // Windows, chimneys and openings the calculation left out: said, the
     // result unchanged.
     for (part, mut w) in crate::check::off_roof(&clean, &geos) {
-        let kept = match w.kind {
-            WarningKind::WindowOffRoof => &ids.windows,
-            WarningKind::ChimneyOffRoof => &ids.chimneys,
-            _ => &ids.openings,
-        };
-        w.item = w.item.map(|i| kept.get(i).copied().unwrap_or(i));
+        ids.restore(&mut w);
         geos[part].warnings.push(w);
     }
     // Windows larger than their face, which are cut to it
     // (GEO-005): said, the result unchanged.
     for (part, mut w) in crate::check::windows_over_faces(&clean, &geos) {
-        w.item = w.item.map(|i| ids.windows.get(i).copied().unwrap_or(i));
+        ids.restore(&mut w);
         // A face below zero (MODEL-019, a window in a chimney) has the
         // same warning already, without the window's name.
         let found = &mut geos[part].warnings;
@@ -115,13 +191,22 @@ pub(crate) fn generate_project_by(
     }
     // Objects lying on top of each other: said, the result unchanged.
     for (part, mut w) in crate::check::overlapping_objects(&clean, &geos) {
-        for it in &mut w.objects {
-            it.index = ids.of(*it);
-        }
+        ids.restore(&mut w);
         geos[part].warnings.push(w);
     }
-    // A tower whose roof starts under the building's (audit r2 UX-002).
-    for (part, w) in crate::check::towers_below_roof(&clean, &geos) {
+    // Windows that run past their face (JOB-02), less those told above.
+    let told: Vec<(usize, crate::check::RoofWarning)> = (geos.iter().enumerate())
+        .flat_map(|(i, g)| g.warnings.iter().map(move |w| (i, w.clone())))
+        .collect();
+    for (part, mut w) in crate::check::windows_past_faces(&clean, &geos, &told) {
+        ids.restore(&mut w);
+        geos[part].warnings.push(w);
+    }
+    // A tower whose roof starts under the building's (audit r2 UX-002), or
+    // runs into another tower or a building beside it (`INP-007`).
+    let mut towers = crate::check::towers_below_roof(&clean, &geos);
+    towers.extend(crate::check::tower_roofs_blocked(&clean, &geos));
+    for (part, w) in towers {
         if let Some(g) = geos.get_mut(part) {
             g.warnings.push(w);
         }
@@ -132,7 +217,7 @@ pub(crate) fn generate_project_by(
         let w = crate::check::negative_lines(g);
         g.warnings.extend(w);
     }
-    slots
+    let mut geos: Vec<RoofGeometry> = slots
         .into_iter()
         .map(|slot| match slot {
             None => RoofGeometry::default(),
@@ -182,7 +267,9 @@ pub(crate) fn generate_project_by(
                 g
             }
         })
-        .collect()
+        .collect();
+    say_left_behind(project, &mut geos);
+    geos
 }
 
 /// `project` with the shaft of every tower without problems added after
@@ -380,6 +467,20 @@ struct KeptIds {
 }
 
 impl KeptIds {
+    /// Turns the window, chimney or opening and the objects `w` names in the
+    /// cleaned project into those of the project.
+    fn restore(&self, w: &mut crate::check::RoofWarning) {
+        let kept = match w.kind {
+            WarningKind::ChimneyOffRoof => &self.chimneys,
+            WarningKind::OpeningOffRoof => &self.openings,
+            _ => &self.windows,
+        };
+        w.item = w.item.map(|i| kept.get(i).copied().unwrap_or(i));
+        for it in &mut w.objects {
+            it.index = self.of(*it);
+        }
+    }
+
     /// The index in the project of the object `it` of the cleaned one.
     fn of(&self, it: crate::edit::transform::ItemRef) -> usize {
         use crate::edit::transform::ItemKind;

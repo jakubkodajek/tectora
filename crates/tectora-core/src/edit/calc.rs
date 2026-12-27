@@ -821,6 +821,10 @@ pub fn hip_pitches(
     if (first + 1) % n != second {
         return None;
     }
+    // The lengths are squared below: a negative one would pass as its size.
+    if !(hip > 0.0) {
+        return None;
+    }
     let (e1, e2) = (&edges[first], &edges[second]);
     if e1.is_gable() || e2.is_gable() || (e1.eave_height - e2.eave_height).abs() > 1e-3 {
         return None;
@@ -881,6 +885,9 @@ pub fn hip_pitches_from_eaves(
         (j, i, e2, e1)
     };
     if (first + 1) % n != second {
+        return None;
+    }
+    if !(hip > 0.0) {
         return None;
     }
     let (_, u1, n1) = wall_frame(edges, first);

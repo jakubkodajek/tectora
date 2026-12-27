@@ -5,14 +5,14 @@ use tectora_core::snapshot;
 
 use crate::Server;
 use crate::args::{arg_str, opt, req};
-use crate::present::{coded, replaced_note};
+use crate::present::{coded, roof_notes_into};
 use crate::server::ToolResult;
 use crate::tools::{id_prop, schema, summary_prop};
 
 pub(crate) fn revert_last_change_tool() -> Value {
     json!({
         "name": "revert_last_change",
-        "description": "Undo the latest recorded change of a design. With `ts_ms` (from get_history) it is undone only if it is still that change: when another one was saved meanwhile nothing is undone (`revert_stale`). Refused with `busy` (nothing done, try again in a moment) while another program is saving the job. Refused with `objects_overlap` when it would put an object back where another one was placed since.",
+        "description": "Undo the latest recorded change of a design. With `ts_ms` (from get_history) it is undone only if it is still that change: when another one was saved meanwhile nothing is undone (`revert_stale`). Refused with `busy` (nothing done, try again in a moment) while another program is saving the job. Refused with `objects_overlap` when it would put an object back where another one was placed since. The answer has `job_state` and says so in its text when the revert changed the job's status or its stored offer figures, and `warnings` and `input_notices` as calc gives them.",
         "inputSchema": schema(json!({ "id": { "type": "string" }, "ts_ms": { "type": "integer", "description": "The change you expect to undo." }, "summary": summary_prop() }), &["id", "summary"]),
     })
 }
@@ -39,7 +39,7 @@ pub(crate) fn revert_to_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "revert_to",
-        "description": "Undo every change of a design made at or after `ts_ms` (from get_history). Given the ts_ms of a revert, it takes that revert back: the changes it undid stand again (and an AI's changes wait for the user's review again). Refused with `busy` (nothing done, try again in a moment) while another program is saving the job. Refused with `objects_overlap` when it would put an object back where another one was placed since.",
+        "description": "Undo every change of a design made at or after `ts_ms` (from get_history). Given the ts_ms of a revert, it takes that revert back: the changes it undid stand again (and an AI's changes wait for the user's review again). Refused with `busy` (nothing done, try again in a moment) while another program is saving the job. Refused with `objects_overlap` when it would put an object back where another one was placed since. The answer has `job_state` and says so in its text when the revert changed the job's status or its stored offer figures, and `warnings` and `input_notices` as calc gives them.",
         "inputSchema": schema(json!({ "id": id, "ts_ms": { "type": "integer" }, "summary": summary_prop() }), &["id", "ts_ms", "summary"]),
     })
 }
@@ -55,7 +55,7 @@ pub(crate) fn restore_offer_result_tool() -> Value {
 
 impl Server {
     pub(crate) fn revert_last_change(&self, args: &Value) -> ToolResult {
-        let (id, _) = self.load(args)?;
+        let (id, before) = self.load(args)?;
         let summary = arg_str(args, "summary")?;
         let expect: Option<u64> = match args.get("ts_ms") {
             None | Some(Value::Null) => None,
@@ -75,10 +75,7 @@ impl Server {
             format!("Reverted the latest change: {summary}"),
             &id,
         );
-        let mut out = json!({ "id": id, "reverted": true });
-        self.quantities_into(&mut out, p);
-        replaced_note(&mut out, r.repaired);
-        Ok(out)
+        Ok(self.revert_answer(&id, &before, p, r.repaired))
     }
 
     pub(crate) fn get_history(&self, args: &Value) -> ToolResult {
@@ -188,7 +185,7 @@ impl Server {
     }
 
     pub(crate) fn revert_to(&self, args: &Value) -> ToolResult {
-        let (id, _) = self.load(args)?;
+        let (id, before) = self.load(args)?;
         let ts: u64 = req(args, "ts_ms")?;
         let summary = arg_str(args, "summary")?;
         let r = self
@@ -213,10 +210,7 @@ impl Server {
                 &id,
             );
         }
-        let mut out = json!({ "id": id, "reverted": true });
-        self.quantities_into(&mut out, p);
-        replaced_note(&mut out, r.repaired);
-        Ok(out)
+        Ok(self.revert_answer(&id, &before, p, r.repaired))
     }
 
     pub(crate) fn restore_offer_result(&self, args: &Value) -> ToolResult {
@@ -235,10 +229,12 @@ impl Server {
             .restore_offer_result(&id, ts, &self.client, Some(summary))
             .map_err(|e| format!("{}: {e}", e.code()))?;
         self.live_follow("changed", Some(&p.name), summary.to_string(), &id);
-        Ok(json!({
+        let mut out = json!({
             "id": id,
             "restored": true,
             "stored_result": p.result_snapshot,
-        }))
+        });
+        roof_notes_into(&mut out, self.roof_of(&p).as_deref(), &p);
+        Ok(out)
     }
 }

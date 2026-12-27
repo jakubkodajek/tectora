@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aboveRidge, aboveRidgeIssues, breakDefault, halfHipDefault, inputWarnings, isUnusual, ridgeOf, unusualValues } from "./plausible";
+import { aboveRidge, aboveRidgeIssues, breakDefault, halfHipDefault, inputWarnings, isUnusual, ridgeOf, unusualSizes, unusualValues } from "./plausible";
 import { i18n, t } from "./i18n.svelte";
 import { num } from "./format";
 import type { CalcResult, EdgeDef, Project } from "./types";
@@ -38,6 +38,53 @@ describe("unusual values (UX-009)", () => {
       expect(w).toHaveLength(1);
       expect(w[0].text).toContain("2");
       expect(w[0].text).toContain("5");
+    }
+    i18n.locale = "cs";
+  });
+});
+
+describe("steep pitches and odd building sizes (INP-007)", () => {
+  it("tells a steep plane, a pitch that may be percent, and neither a mansard nor a gable", () => {
+    const said = (e: Partial<EdgeDef>) => unusualValues(rect((i) => (i === 0 ? e : {}))).map((u) => [u.field, u.value, u.brk]);
+    expect(said({ pitch_deg: 85 })).toEqual([["pitch", 85, undefined]]);
+    expect(said({ pitch_deg: 70 })).toEqual([["steep", 70, undefined]]);
+    expect(said({ pitch_deg: 59.5 })).toEqual([]);
+    expect(said({ pitch_deg: 90 })).toEqual([]);
+    expect(said({ pitch_deg: 70, breaks: [{ height: 5, pitch_deg: 30 }] })).toEqual([]);
+    expect(said({ pitch_deg: 60, breaks: [{ height: 5, pitch_deg: 78 }] })).toEqual([["pitch", 78, 0]]);
+    expect(said({ pitch_deg: 90, half_hip: { height: 5, pitch_deg: 80 } })).toEqual([["pitch", 80, undefined]]);
+  });
+
+  it("tells a half-hip of 90 degrees, which changes nothing", () => {
+    const gable = rect((i) => (i === 0 ? { pitch_deg: 90, half_hip: { height: 5, pitch_deg: 90 } } : {}));
+    expect(unusualValues(gable).map((u) => [u.field, u.value])).toEqual([["pitch", 90]]);
+  });
+
+  it("tells a direction change what it does not share with the wall after it", () => {
+    const p = rect((i) => (i === 0 ? { pitch_deg: 85, overhang: 5 } : {}));
+    const es = p.parts[0].edges;
+    es.unshift({ ...es[0], direction_rad: 1 });
+    const said = () => unusualValues(p).map((u) => [u.edge, u.field, u.value]);
+    const wall = [[1, "overhang", 5], [1, "pitch", 85]];
+    expect(said()).toEqual(wall);
+    es[0].pitch_deg = 80;
+    es[0].overhang = 4;
+    expect(said()).toEqual([[0, "overhang", 4], [0, "pitch", 80], ...wall]);
+  });
+
+  it("says each in the Results in every language, the size without a wall", () => {
+    const tiny = rect();
+    for (const e of tiny.parts[0].edges) e.start = { x: e.start.x / 100, y: e.start.y / 100 };
+    expect(unusualSizes(tiny)).toEqual([{ part: 0, value: 0.06 }]);
+    expect(unusualSizes(rect())).toEqual([]);
+    for (const l of ["cs", "sk", "en", "de"] as const) {
+      i18n.locale = l;
+      expect(inputWarnings(tiny, null)).toEqual([{ part: null, text: t("res.warn.unusual_size", { v: num(0.06) }) }]);
+      for (const [pitch, kind] of [[70, "steep_pitch"], [85, "unusual_pitch"]] as const) {
+        const w = inputWarnings(rect((i) => (i === 1 ? { pitch_deg: pitch } : {})), null);
+        expect(w, l).toEqual([{ part: null, text: t(`res.warn.${kind}`, { n: 2, v: num(pitch) }) }]);
+        expect(w[0].text, l).not.toMatch(/\{|res\.warn/);
+      }
     }
     i18n.locale = "cs";
   });

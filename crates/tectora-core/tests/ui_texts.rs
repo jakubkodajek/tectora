@@ -57,6 +57,7 @@ fn warning_kinds() -> Vec<String> {
         | W::ObjectsOverlap
         | W::DormerAboveRoof
         | W::InsideAnother
+        | W::BuildingsCoincide
         | W::MergedMaterials
         | W::HiddenUnderNeighbour
         | W::UncoveredPlan
@@ -75,7 +76,21 @@ fn warning_kinds() -> Vec<String> {
         | W::DormerBesideBuilding
         | W::DormerWithoutRoof
         | W::DormerEndAboveRoof
-        | W::WallsNearLine => k,
+        | W::WallsNearLine
+        | W::ObjectPartlyOffRoof
+        | W::WindowPastFace
+        | W::TowerRoofBlocked
+        | W::UnusualFaceSize
+        | W::UnusualFacePitch
+        | W::LineNotLevel
+        | W::LineBelowGround
+        | W::LineTypedLength
+        | W::UnusualTowerHeight
+        | W::TowerTierOnPoint
+        | W::UnusualTowerSize
+        | W::FlatRoofDormer
+        | W::ManualWithoutBuilding
+        | W::TowerWithoutBuilding => k,
     };
     [
         W::OutsideOutline,
@@ -96,6 +111,7 @@ fn warning_kinds() -> Vec<String> {
         W::ObjectsOverlap,
         W::DormerAboveRoof,
         W::InsideAnother,
+        W::BuildingsCoincide,
         W::MergedMaterials,
         W::HiddenUnderNeighbour,
         W::UncoveredPlan,
@@ -115,6 +131,20 @@ fn warning_kinds() -> Vec<String> {
         W::DormerWithoutRoof,
         W::DormerEndAboveRoof,
         W::WallsNearLine,
+        W::ObjectPartlyOffRoof,
+        W::WindowPastFace,
+        W::TowerRoofBlocked,
+        W::UnusualFaceSize,
+        W::UnusualFacePitch,
+        W::LineNotLevel,
+        W::LineBelowGround,
+        W::LineTypedLength,
+        W::UnusualTowerHeight,
+        W::TowerTierOnPoint,
+        W::UnusualTowerSize,
+        W::FlatRoofDormer,
+        W::ManualWithoutBuilding,
+        W::TowerWithoutBuilding,
     ]
     .into_iter()
     .map(|k| name(all(k)))
@@ -179,7 +209,14 @@ fn not_covered_reasons() -> Vec<String> {
 fn problem_items() -> Vec<String> {
     use ProblemItem as I;
     let all = |k: I| match k {
-        I::Part | I::Dormer | I::Chimney | I::Opening | I::Window | I::Tower => k,
+        I::Part
+        | I::Dormer
+        | I::Chimney
+        | I::Opening
+        | I::Window
+        | I::Tower
+        | I::ManualLine
+        | I::ManualFace => k,
     };
     [
         I::Part,
@@ -188,6 +225,8 @@ fn problem_items() -> Vec<String> {
         I::Opening,
         I::Window,
         I::Tower,
+        I::ManualLine,
+        I::ManualFace,
     ]
     .into_iter()
     .map(|k| name(all(k)))
@@ -514,5 +553,20 @@ fn the_check_session_refusals_are_store_codes_with_texts() {
         );
         let gaps = missing(&dicts, &[format!("err.{code}")]);
         assert!(gaps.is_empty(), "no text: {gaps:?}");
+    }
+}
+
+/// Every code a shifted wall is refused with (`edit::transform::SHIFT_CODES`)
+/// has its text in `SHIFT_KEYS` of errors.ts, in every language.
+#[test]
+fn the_ui_knows_every_refusal_of_a_shifted_wall() {
+    let errors = read("app/src/lib/errors.ts");
+    let at = errors.find("const SHIFT_KEYS").expect("SHIFT_KEYS");
+    let end = at + errors[at..].find("]);").expect("end of SHIFT_KEYS");
+    let dicts = dictionaries();
+    for code in tectora_core::edit::transform::SHIFT_CODES {
+        let line = errors[at..end].lines().find(|l| l.contains(code));
+        let key = line.and_then(|l| l.split('"').nth(3)).expect(code);
+        assert_eq!(missing(&dicts, &[key.to_string()]).len(), 0, "{code}");
     }
 }

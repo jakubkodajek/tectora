@@ -8,7 +8,7 @@ use std::f64::consts::{PI, TAU};
 
 use serde::{Deserialize, Serialize};
 
-use super::round_to;
+use super::{arcs, round_to};
 use crate::geom::Point2;
 use crate::model::{
     Chimney, Dormer, EdgeDef, ManualFace, ManualLine, Project, RoofPart, RoofWindow,
@@ -136,6 +136,13 @@ fn map_part(part: &RoofPart, m: Power, name: String) -> RoofPart {
     }
 }
 
+/// The mirror image of `part`, its roof and direction changes with it.
+pub(super) fn mirrored(part: &RoofPart) -> RoofPart {
+    let centre = Point2::new(0.0, 0.0);
+    let m = Power(PlanMap::Mirror { centre, deg: 90.0 }, 1);
+    map_part(part, m, part.name.clone())
+}
+
 /// A dormer's walls as a chain; its host wall moves with it. A map that
 /// flips reverses the building's walls, so the host wall's ends swap too:
 /// the calculation finds the host by the wall's start and end.
@@ -191,7 +198,9 @@ pub const LEVEL_ALONG: Point2 = Point2 { x: 1.0, y: 0.0 };
 
 /// The plan direction (unit) each roof window's width runs in, level along
 /// the eave of the sloped face it sits on in the roof without objects, as
-/// [`crate::planar::window_outline`] draws it; `None` for a window on no
+/// [`crate::planar::window_outline`] draws it; of one whose foot hangs over
+/// the edge of the roof the nearest face ([`face_beside`]), so that a mirrored
+/// one hangs over the mirrored edge as far (R3-OBJ-05). `None` for a window on no
 /// sloped face (a flat roof, off every roof), which is drawn level
 /// ([`LEVEL_ALONG`]). A mirror needs it: the window's anchor is its lower
 /// corner at the start of the eave. Calculates the roof: an entry point
@@ -212,12 +221,65 @@ pub fn window_alongs_on(project: &Project, bare: &[RoofGeometry]) -> Vec<Option<
         .map(|w| {
             crate::planar::window_face(bare, w)
                 .and_then(|(g, k)| bare.get(g)?.faces.get(k))
+                .or_else(|| face_beside(bare, w))
                 .map(|f| crate::planar::slope(f).0)
                 .filter(|up| up.x.hypot(up.y) > 0.5 && up.x.is_finite() && up.y.is_finite())
                 // `+ 0.0`: no "-0" in an answer (toolbar check C6).
                 .map(|up| Point2::new(up.y + 0.0, -up.x + 0.0))
         })
         .collect()
+}
+
+/// The face of the roof seen in plan nearest to the corner of the window `w`,
+/// which lies on none, within the window's own reach; past a corner of the roof
+/// the face whose slope runs down towards it. `None` farther off, and where two
+/// faces have the same claim.
+fn face_beside<'a>(
+    bare: &'a [RoofGeometry],
+    w: &RoofWindow,
+) -> Option<&'a crate::result::RoofFace> {
+    const SAME: f64 = 1e-6;
+    let at = Point2::new(w.x, w.y);
+    let mut best: Option<(f64, f64, &crate::result::RoofFace)> = None;
+    let mut tie = false;
+    for f in bare.iter().flat_map(|g| &g.faces) {
+        let n = f.polygon.len();
+        crate::work::tick(n);
+        let plan = |i: usize| Point2::new(f.polygon[i % n][0], f.polygon[i % n][1]);
+        let near = (0..n)
+            .map(|i| {
+                let (a, b) = (plan(i), plan(i + 1));
+                let (dx, dy) = (b.x - a.x, b.y - a.y);
+                let len = dx * dx + dy * dy;
+                let t = if len > 0.0 {
+                    (((at.x - a.x) * dx + (at.y - a.y) * dy) / len).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                Point2::new(a.x + t * dx, a.y + t * dy)
+            })
+            .min_by(|a, b| at.distance(*a).total_cmp(&at.distance(*b)));
+        let Some(near) = near else { continue };
+        let far = at.distance(near);
+        let up = crate::planar::slope(f).0;
+        let down = -((at.x - near.x) * up.x + (at.y - near.y) * up.y);
+        if !(far <= w.width.hypot(w.height) && down.is_finite()) {
+            continue;
+        }
+        let (closer, same) = best.map_or((true, false), |(d, s, _)| {
+            let level = (far - d).abs() <= SAME;
+            (
+                far < d - SAME || (level && down > s + SAME),
+                level && (down - s).abs() <= SAME,
+            )
+        });
+        if closer {
+            (best, tie) = (Some((far, down, f)), false);
+        } else {
+            tie |= same;
+        }
+    }
+    best.filter(|_| !tie).map(|(.., f)| f)
 }
 
 /// A roof window is placed by its lower corner at the start of the eave
@@ -251,12 +313,20 @@ fn map_window(w: &RoofWindow, m: Power, along: Option<Point2>) -> RoofWindow {
     RoofWindow { x, y, ..w.clone() }
 }
 
+/// A mirror turns the sides over: a left verge becomes a right one, as the
+/// building's own do.
 fn map_line(l: &ManualLine, m: Power) -> ManualLine {
+    let code = match l.code.as_str() {
+        "OL" if m.flips() => "OR",
+        "OR" if m.flips() => "OL",
+        code => code,
+    };
     let a = m.apply(Point2::new(l.a[0], l.a[1]));
     let b = m.apply(Point2::new(l.b[0], l.b[1]));
     ManualLine {
         a: [a.x, a.y, l.a[2]],
         b: [b.x, b.y, l.b[2]],
+        code: code.to_string(),
         ..l.clone()
     }
 }
@@ -300,6 +370,28 @@ pub struct Removal {
     pub chimneys: Vec<usize>,
     pub windows: Vec<usize>,
     pub roof_openings: Vec<usize>,
+}
+
+/// What stays in a job whose last building a delete removed, how many of
+/// each: hand-drawn lines and faces, and the towers that stood on no building
+/// (`INP-007`). A job may consist of them alone, so nothing else tells it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Stays {
+    pub manual_lines: usize,
+    pub manual_faces: usize,
+    pub towers: usize,
+}
+
+/// [`Stays`] of the job `after` a delete from `before`; `None` where a
+/// building is left, there was none, or nothing stays.
+pub fn stays_without_building(before: &Project, after: &Project) -> Option<Stays> {
+    let stays = Stays {
+        manual_lines: after.manual_lines.len(),
+        manual_faces: after.manual_faces.len(),
+        towers: after.towers.len(),
+    };
+    let any = stays.manual_lines + stays.manual_faces + stays.towers > 0;
+    (!before.parts.is_empty() && after.parts.is_empty() && any).then_some(stays)
 }
 
 /// Removes building `part` with the towers standing on it and the objects
@@ -429,21 +521,142 @@ pub fn removal_judged(
     Ok((r, owners.by_plan()))
 }
 
-/// The towers standing on the buildings `parts`: their centre within the
-/// walls of one of them and of no other building.
+/// What deleting dormers `dormers` removes with them, the project unchanged:
+/// the chimneys, roof windows and openings that lie wholly on the own roof of
+/// one of them and so belong to it (`INP-005`, `INP-007`), one rule for the
+/// editor's question, its edit and MCP `delete_items`. Nothing on a flat
+/// roof, whose dormers have no roof. Calculates the roof: an entry point runs
+/// it inside the work bound ([`crate::work::calculate`]); on a job too
+/// complex to calculate only the dormers go.
+pub fn removed_with_dormers(project: &Project, dormers: &[usize]) -> Result<Removal, String> {
+    if let Some(d) = dormers.iter().find(|&&d| d >= project.dormers.len()) {
+        return Err(format!("dormer {d} does not exist"));
+    }
+    let mut out = Removal::default();
+    let objects = project.chimneys.len() + project.windows.len() + project.roof_openings.len();
+    if project.flat_roof || objects == 0 {
+        return Ok(out);
+    }
+    let places = crate::check::same_place::Places::new(project);
+    let mut own: Vec<ItemRef> = (dormers.iter())
+        .flat_map(|&k| places.on_dormer(k))
+        .collect();
+    own.sort_unstable_by_key(|it| it.index);
+    own.dedup();
+    for it in own {
+        let list = match it.kind {
+            ItemKind::Chimney => &mut out.chimneys,
+            ItemKind::Window => &mut out.windows,
+            ItemKind::RoofOpening => &mut out.roof_openings,
+            _ => continue,
+        };
+        if !list.contains(&it.index) {
+            list.push(it.index);
+        }
+    }
+    Ok(out)
+}
+
+/// The towers standing on the buildings `parts` ([`tower_on`]) and on no
+/// other building.
 fn towers_on(project: &Project, parts: &[usize]) -> Vec<usize> {
     (project.towers.iter().enumerate())
-        .filter(|(_, t)| only_within(project, parts, t.center))
+        .filter(|(_, t)| only(project, parts, |q| tower_on(q, t.center)))
         .map(|(k, _)| k)
         .collect()
 }
 
 /// Whether `p` lies within the walls of one of the buildings `parts` and
-/// of no other building: the plan rule of the towers and of the hand-drawn
-/// lines and faces a building takes along.
+/// of no other building: the plan rule of the objects while a building is
+/// dragged and the core has not said which stand on it.
 fn only_within(project: &Project, parts: &[usize], p: Point2) -> bool {
+    only(project, parts, |q| inside_outline(q, p))
+}
+
+/// Which building the hand-drawn lines and faces belong to (`INP-007`): the one
+/// rule for those that move, turn, are mirrored, copied and rise with it.
+pub struct DrawnOn {
+    parts: Vec<Eaves>,
+}
+
+/// A building's walls and eaves in plan.
+struct Eaves {
+    walls: Vec<Point2>,
+    /// The walls and the strips under the overhangs.
+    pieces: Vec<Vec<Point2>>,
+    /// The outer sides of the strips: the eaves and verges.
+    outer: Vec<[Point2; 2]>,
+}
+
+impl DrawnOn {
+    pub fn new(parts: &[RoofPart]) -> Self {
+        let eaves = |part: &RoofPart| {
+            let pieces = crate::check::eave_outline(part);
+            // A strip is its wall and, back again, the line of the eave.
+            let outer = pieces.iter().skip(1).map(|s| [s[3], s[2]]).collect();
+            Eaves {
+                walls: part.outline(),
+                pieces,
+                outer,
+            }
+        };
+        Self {
+            parts: parts.iter().map(eaves).collect(),
+        }
+    }
+
+    /// Whether the line or face with the corners `points` belongs to building
+    /// `part`: the first of these that holds for any building says which, and
+    /// none where it holds for more than one.
+    ///
+    /// 1. All its corners lie on the eaves and verges of the building: an eave
+    ///    line, a verge line, a ridge from verge to verge, a face over the roof.
+    /// 2. Its middle lies within the walls, more than [`ON_WALL`] from them.
+    /// 3. Its middle lies within the eaves or up to [`ON_WALL`] beside them.
+    pub fn belongs(&self, points: &[Point2], part: usize) -> bool {
+        if points.is_empty() {
+            return false;
+        }
+        let mid = centre(points.iter().copied());
+        let near = |s: &[Point2; 2], p: Point2| off_side(s[0], s[1], p) <= ON_WALL + 1e-3;
+        let beside =
+            |o: &[Point2], p: Point2| (0..o.len()).any(|i| near(&[o[i], o[(i + 1) % o.len()]], p));
+        let rules: [&dyn Fn(&Eaves) -> bool; 3] = [
+            &|e| (points.iter()).all(|p| e.outer.iter().any(|s| near(s, *p))),
+            &|e| inside_polygon(&e.walls, mid) && !beside(&e.walls, mid),
+            &|e| (e.pieces.iter()).any(|o| inside_polygon(o, mid) || beside(o, mid)),
+        ];
+        for on in rules {
+            let mut hosts = (0..self.parts.len()).filter(|&i| on(&self.parts[i]));
+            if let Some(first) = hosts.next() {
+                return first == part && hosts.next().is_none();
+            }
+        }
+        false
+    }
+
+    pub fn line(&self, l: &ManualLine, part: usize) -> bool {
+        self.belongs(&[l.a, l.b].map(|q| Point2::new(q[0], q[1])), part)
+    }
+
+    pub fn face(&self, f: &ManualFace, part: usize) -> bool {
+        self.belongs(&f.points, part)
+    }
+}
+
+/// How far `p` lies from the side from `a` to `b`, m.
+fn off_side(a: Point2, b: Point2, p: Point2) -> f64 {
+    let (x, y) = (b.x - a.x, b.y - a.y);
+    let long = x * x + y * y;
+    let t = ((p.x - a.x) * x + (p.y - a.y) * y) / if long > 0.0 { long } else { 1.0 };
+    let t = t.clamp(0.0, 1.0);
+    (p.x - a.x - t * x).hypot(p.y - a.y - t * y)
+}
+
+/// Whether something is `on` one of the buildings `parts` and on no other.
+fn only(project: &Project, parts: &[usize], on: impl Fn(&RoofPart) -> bool) -> bool {
     let hosts: Vec<usize> = (0..project.parts.len())
-        .filter(|&j| inside_outline(&project.parts[j], p))
+        .filter(|&j| on(&project.parts[j]))
         .collect();
     hosts.iter().any(|j| parts.contains(j)) && hosts.iter().all(|j| parts.contains(j))
 }
@@ -517,7 +730,19 @@ impl<'a> Owners<'a> {
                 if crate::planar::window_face(self.bare, w).is_some() {
                     centre(crate::planar::window_outline(self.bare, w))
                 } else {
-                    Point2::new(w.x, w.y)
+                    let corner = Point2::new(w.x, w.y);
+                    // Its foot hangs over the eave: its middle, as the face
+                    // beside it lays it (R3-OBJ-05).
+                    match face_beside(self.bare, w).map(crate::planar::slope) {
+                        Some((up, tan)) if !in_plan(corner) && up.x.hypot(up.y) > 0.5 => {
+                            let (across, run) = (w.width / 2.0, w.height / 2.0 / tan.hypot(1.0));
+                            Point2::new(
+                                corner.x + across * up.y + run * up.x,
+                                corner.y - across * up.x + run * up.y,
+                            )
+                        }
+                        _ => corner,
+                    }
                 }
             }),
             _ => super::position::outline(self.project, self.bare, it)
@@ -563,7 +788,8 @@ pub fn put_in_place_of(new: &mut RoofPart, old: &RoofPart) {
 /// Replaces building `part` by `new`; the towers that stood on the old
 /// building and stand on no building now are removed with it (audit r2
 /// UX-003). The editor's "Replace the selected building" and MCP's
-/// standard roof with `replace_part` and `set_outline` go through it.
+/// standard roof with `replace_part` and `set_outline` go through it (the
+/// walls of the latter: [`super::outline::keep_walls`]).
 /// Returns the indices the removed towers had.
 pub fn replace_part(
     project: &mut Project,
@@ -577,7 +803,7 @@ pub fn replace_part(
     Ok(drop_towers_left(project, &old))
 }
 
-/// Removes the towers whose centre lies in `old`'s walls and in no
+/// Removes the towers that stood on `old` and stand on no
 /// building of `project`; returns their indices.
 fn drop_towers_left(project: &mut Project, old: &RoofPart) -> Vec<usize> {
     let gone: Vec<usize> = project
@@ -585,8 +811,7 @@ fn drop_towers_left(project: &mut Project, old: &RoofPart) -> Vec<usize> {
         .iter()
         .enumerate()
         .filter(|(_, t)| {
-            inside_outline(old, t.center)
-                && !project.parts.iter().any(|q| inside_outline(q, t.center))
+            tower_on(old, t.center) && !project.parts.iter().any(|q| tower_on(q, t.center))
         })
         .map(|(k, _)| k)
         .collect();
@@ -594,6 +819,21 @@ fn drop_towers_left(project: &mut Project, old: &RoofPart) -> Vec<usize> {
         project.towers.remove(k);
     }
     gone
+}
+
+/// How far beside a wall a tower's centre may lie and still be on it, and a
+/// hand-drawn line beside an eave, m: a step of the plan's grid.
+const ON_WALL: f64 = 0.05;
+
+/// Whether a tower with its centre at `p` stands on the building `part`: the
+/// centre within its walls or on them, a corner included, however the
+/// building is turned (`INP-007`). The one rule for the towers that move,
+/// turn, rise and go with a building.
+pub fn tower_on(part: &RoofPart, p: Point2) -> bool {
+    let o = part.outline();
+    // A hair more, so that 5 cm typed are 5 cm in every pose.
+    let near = |i: usize| off_side(o[i], o[(i + 1) % o.len()], p) <= ON_WALL + 1e-3;
+    inside_polygon(&o, p) || (0..o.len()).any(near)
 }
 
 /// Even-odd point-in-polygon test on the part's wall outline.
@@ -641,7 +881,7 @@ pub const MAX_POLYGON_SIDES: usize = 64;
 /// chimneys, roof windows and roof openings on its roof and the towers on
 /// it, by the rule Delete building removes them by ([`removed_by_delete`]:
 /// one rule for every edit of a building, no object taken by two), and the
-/// hand-drawn lines and faces within its walls and no other building's.
+/// hand-drawn lines and faces on its roof and no other building's ([`DrawnOn`]).
 /// With `copies` > 0 (at most [`MAX_COPIES`]) the part stays and that many
 /// copies are added, the k-th mapped k times (DACAD's copy functions).
 /// Returns the indices of the new or moved parts. With such objects in the
@@ -775,25 +1015,14 @@ pub fn transform_part_along(
                 .collect(),
         ),
     };
-    let lines = pick(
-        project
-            .manual_lines
-            .iter()
-            .map(|l| {
-                only(Point2::new(
-                    (l.a[0] + l.b[0]) / 2.0,
-                    (l.a[1] + l.b[1]) / 2.0,
-                ))
-            })
-            .collect(),
-    );
-    let faces = pick(
-        project
-            .manual_faces
-            .iter()
-            .map(|f| only(centre(f.points.clone())))
-            .collect(),
-    );
+    let (hand, by_hand) = (&project.manual_lines, &project.manual_faces);
+    let drawn = if hand.is_empty() && by_hand.is_empty() {
+        DrawnOn::new(&[])
+    } else {
+        DrawnOn::new(&project.parts)
+    };
+    let lines = pick(hand.iter().map(|l| drawn.line(l, pi)).collect());
+    let faces = pick(by_hand.iter().map(|f| drawn.face(f, pi)).collect());
     let towers = towers_on(project, &[pi]);
 
     if copies == 0 {
@@ -1107,47 +1336,112 @@ pub fn follow_roof(
     }
 }
 
+/// The codes that end the refusal of a shifted wall ([`shift_wall`]); the app
+/// translates by them.
+pub const SHIFT_IN_LINE: &str = "shift_in_line";
+pub const SHIFT_ARC: &str = "shift_arc";
+pub const SHIFT_NO_LENGTH: &str = "shift_no_length";
+/// Every code a shifted wall's refusal ends with.
+pub const SHIFT_CODES: [&str; 3] = [SHIFT_IN_LINE, SHIFT_ARC, SHIFT_NO_LENGTH];
+
+/// The sine under which a wall runs in line with the one beside it, as
+/// `corners::set_wall_length` takes two walls as parallel (about 0.6°).
+const IN_LINE: f64 = 0.01;
+/// By how much corners rounded to millimetres turn a wall, times its length,
+/// m: with that a short wall is in line that would not be by `IN_LINE`.
+const CORNERS_OFF: f64 = 1.5e-3;
+
+/// Whether a corner between walls of the directions `u` and `v` (units) and
+/// the lengths `l` and `m` cannot be found: they run along one line, but for
+/// what the rounding of their corners turns them.
+fn in_line((u, l): (Point2, f64), (v, m): (Point2, f64)) -> bool {
+    (u.x * v.y - u.y * v.x).abs() <= IN_LINE.max(CORNERS_OFF / l + CORNERS_OFF / m)
+}
+
 /// Moves wall `ei` of a part parallel to itself by `d` metres outward (the
 /// roof side is to the left of the wall in a counter-clockwise outline, so
 /// outward is to the right), its neighbours stretched to meet it (DACAD:
-/// Parallele Linie / Wände ändern). Returns false if a neighbour runs
-/// parallel to the wall, where no corner can be found.
-pub fn offset_wall(part: &mut RoofPart, ei: usize, d: f64) -> bool {
-    let n = part.edges.len() as isize;
-    if n < 3 || ei as isize >= n {
-        return false;
+/// Parallele Linie / Wände ändern). A rounded corner at an end of the wall
+/// goes along whole, along the wall behind it: the outline is the one of the
+/// sharp corners shifted and rounded then (`INP-007`). Refused, with one of
+/// [`SHIFT_CODES`], where no corner can be found: a neighbour runs in line
+/// with the wall or has no length, or the wall runs on into an arc that is no
+/// rounded corner. The part is then as it was.
+pub fn shift_wall(part: &mut RoofPart, ei: usize, d: f64) -> Result<(), String> {
+    let n = part.edges.len();
+    if n < 3 || ei >= n {
+        return Err(format!("wall {ei} does not exist ({SHIFT_NO_LENGTH})"));
     }
-    let at = |i: isize| part.edges[i.rem_euclid(n) as usize].start;
-    let ei = ei as isize;
+    let at = |i: usize| part.edges[i % n].start;
+    // The direction from `p` to `q` and how far it is.
+    let run = |p: Point2, q: Point2| {
+        let len = p.distance(q);
+        (len >= 1e-9).then(|| (Point2::new((q.x - p.x) / len, (q.y - p.y) / len), len))
+    };
+    let no_length = |i: usize| {
+        format!(
+            "wall {i} has no length, so the shifted wall has no corner there ({SHIFT_NO_LENGTH})"
+        )
+    };
     let (a, b) = (at(ei), at(ei + 1));
-    let len = (b.x - a.x).hypot(b.y - a.y);
-    if len < 1e-9 {
-        return false;
-    }
+    let wall = run(a, b).ok_or_else(|| no_length(ei))?;
+    let u = wall.0;
     let area: f64 = (0..n)
         .map(|i| at(i).x * at(i + 1).y - at(i + 1).x * at(i).y)
         .sum();
     let sgn = if area >= 0.0 { 1.0 } else { -1.0 };
-    let u = Point2::new((b.x - a.x) / len, (b.y - a.y) / len);
-    let nrm = Point2::new(sgn * u.y, -sgn * u.x);
-    let a2 = Point2::new(a.x + nrm.x * d, a.y + nrm.y * d);
-    let b2 = Point2::new(b.x + nrm.x * d, b.y + nrm.y * d);
-    let meet = |p: Point2, q: Point2, s: Point2| -> Option<Point2> {
-        let v = Point2::new(q.x - p.x, q.y - p.y);
-        let den = v.x * u.y - v.y * u.x;
-        if den.abs() < 1e-9 {
-            return None;
+    let out = Point2::new(sgn * u.y, -sgn * u.x);
+    // How far the corner on a wall of the direction `v` goes along it.
+    let along = |v: Point2| {
+        let t = d / (out.x * v.x + out.y * v.y);
+        Point2::new(v.x * t, v.y * t)
+    };
+    let mut moved: Vec<(usize, Point2)> = Vec::new();
+    for (corner, beside) in [(ei, (ei + n - 1) % n), ((ei + 1) % n, (ei + 1) % n)] {
+        let next = run(at(beside), at(beside + 1)).ok_or_else(|| no_length(beside))?;
+        if let Some(arc) = arcs::runs_into(part, ei, corner) {
+            let far = if corner == ei {
+                arc.start
+            } else {
+                arc.start + arc.walls
+            };
+            let behind = if corner == ei { arc.start + n - 1 } else { far } % n;
+            let straight = arcs::corner_as_stored(part, &arc)
+                .and_then(|_| run(at(behind), at(behind + 1)))
+                .filter(|v| behind != ei && !in_line(wall, *v));
+            let Some((v, _)) = straight else {
+                return Err(format!(
+                    "the wall runs on into an arc (wall {beside}) that is no rounded corner; make the arc straight first (straighten_arc), shift the wall and bend it again ({SHIFT_ARC})"
+                ));
+            };
+            let by = along(v);
+            moved.extend((0..=arc.walls).map(|k| {
+                let i = (arc.start + k) % n;
+                (i, arcs::p3(Point2::new(at(i).x + by.x, at(i).y + by.y)))
+            }));
+        } else if in_line(wall, next) {
+            return Err(format!(
+                "wall {beside} beside it runs in line with the wall, so the two have no corner that could move with it; delete the corner between them to shift both as one wall (delete_point), or put a second corner beside it for the step and move the corners (insert_point, move_point) ({SHIFT_IN_LINE})"
+            ));
+        } else {
+            // Where the line of the wall beside it meets the shifted wall's.
+            let c = at(corner);
+            let p = at(if corner == ei { beside } else { beside + 1 });
+            let v = Point2::new(c.x - p.x, c.y - p.y);
+            let s = Point2::new(c.x + out.x * d, c.y + out.y * d);
+            let t = ((s.x - p.x) * u.y - (s.y - p.y) * u.x) / (v.x * u.y - v.y * u.x);
+            moved.push((corner, pt(Point2::new(p.x + v.x * t, p.y + v.y * t))));
         }
-        let t = ((s.x - p.x) * u.y - (s.y - p.y) * u.x) / den;
-        Some(Point2::new(p.x + v.x * t, p.y + v.y * t))
-    };
-    let (Some(na), Some(nb)) = (meet(at(ei - 1), a, a2), meet(at(ei + 2), b, b2)) else {
-        return false;
-    };
-    let n = n as usize;
-    part.edges[ei as usize].start = pt(na);
-    part.edges[(ei as usize + 1) % n].start = pt(nb);
-    true
+    }
+    for (i, to) in moved {
+        part.edges[i].start = to;
+    }
+    Ok(())
+}
+
+/// [`shift_wall`], and whether it was done.
+pub fn offset_wall(part: &mut RoofPart, ei: usize, d: f64) -> bool {
+    shift_wall(part, ei, d).is_ok()
 }
 
 /// The corners of a regular polygon (DACAD: Vieleck-Eingabe),

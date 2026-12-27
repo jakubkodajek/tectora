@@ -9,6 +9,7 @@
 //! [`left_out`]).
 
 mod dormer;
+mod far;
 mod gap;
 mod joined;
 mod left_out;
@@ -21,7 +22,7 @@ pub(crate) mod rooms;
 mod straight;
 mod walls;
 
-use tectora_roof::RoofError;
+use tectora_roof::{RoofError, V2};
 
 use crate::check::{RoofWarning, WarningKind};
 use crate::model::{Dormer, EdgeDef, Project};
@@ -106,6 +107,29 @@ pub fn generate_project(project: &Project) -> Result<Vec<RoofGeometry>, OwnError
     Ok(geos)
 }
 
+/// The buildings of `project`, a straightened and cleaned job, whose walls
+/// touch where the core has no roof for it (`MODEL-002`), each with the first
+/// wall that does: a corner on another wall, or two corners on each other
+/// that are not the one corner two rooms share.
+pub(crate) fn touching(project: &Project) -> Vec<(usize, usize)> {
+    let (meant, _) = wings_in_the_house_plane(project);
+    (meant.parts.iter().enumerate())
+        .filter(|(_, part)| rooms::room_eaves(part).is_none())
+        .filter_map(|(k, part)| {
+            let pts: Vec<V2> = (crate::model::taken_outline(part).iter())
+                .map(|c| V2::new(c.x, c.y))
+                .collect();
+            let sides: Vec<(V2, V2)> = (0..pts.len())
+                .map(|i| (pts[i], pts[(i + 1) % pts.len()]))
+                .collect();
+            let wall = tectora_roof::work::metered(crate::work::charge, || {
+                tectora_roof::meets_itself(&sides)
+            })?;
+            Some((k, wall))
+        })
+        .collect()
+}
+
 /// Gives every building that has its roof the notices about its walls.
 fn say(geos: &mut [RoofGeometry], notices: Vec<(usize, RoofWarning)>) {
     for (k, notice) in notices {
@@ -118,14 +142,22 @@ fn say(geos: &mut [RoofGeometry], notices: Vec<(usize, RoofWarning)>) {
 /// The roof of a project without towers (their shafts, if any, among its
 /// chimneys). Every step of the kernel is counted in the work bound of
 /// the running calculation (`INP-004`, [`crate::work::charge`]): a job
-/// over it stops there.
+/// over it stops there. A job far from the origin is calculated near it
+/// (`MODEL-012`, [`far`]).
 fn generate_without_towers(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
-    tectora_roof::work::metered(crate::work::charge, || generate_metered(project))
+    let run =
+        |p: &Project| tectora_roof::work::metered(crate::work::charge, || generate_metered(p));
+    let Some(to) = far::offset(project) else {
+        return run(project);
+    };
+    let mut geos = run(&far::moved_near(project, to))?;
+    far::put_back(&mut geos, to);
+    Ok(geos)
 }
 
 /// [`generate_without_towers`] inside the work bound.
 fn generate_metered(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
-    if project.validate().is_err() {
+    if !project.roofs_sound() {
         return Err(OwnError::NotCovered(Gap::NotValid));
     }
     if let Some(rooms) = rooms::parted(project) {

@@ -100,7 +100,7 @@ pub(crate) fn tools() -> Vec<Value> {
             "name": "trace_outline",
             "description": "Snap a polygon to the drawing: give its corners roughly (sheet mm, read off the view_drawing grid), in order around the outline; each is snapped to the nearest drawn corner or line crossing. Returns the exact corners, the edge lengths, and with `scale` the polygon in metres ready for create_project (x right, y up, first corner at the origin, counter-clockwise), the real edge lengths and each edge's direction in degrees (the `angle_deg` for a dormer on that eave). Use it for the wall line or the eave line of a roof plan; check the edges against the dimensions. Corners that barely turn are reported: leave them out, the roof calculation fails on nearly straight neighbouring eaves. `edges_drawn` gives the share of each edge that lies on a drawn line; edges well under 1 mean a corner snapped to the wrong line. `origin_sheet_mm` is the sheet point of the model's (0, 0): pass it with the scale to view_drawing's `overlay` to draw the calculated roof over the plan.",
             "inputSchema": schema(with(source_props(), json!({
-                "points": { "type": "array", "items": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 }, "minItems": 3, "maxItems": 500, "description": "Corners [x, y] in sheet mm, in order." },
+                "points": { "type": "array", "items": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 }, "minItems": 3, "maxItems": 500, "description": "Corners [x, y] in sheet mm, in order around the outline; one that crosses itself (walls_cross), runs back over itself (walls_overlap) or is narrower than 5 cm somewhere, as with all corners on one line (outline_too_thin), is refused." },
                 "snap_mm": { "type": "number", "description": "Snap radius, mm (default 1.5)." },
                 "scale": { "type": "number", "description": "Scale denominator, e.g. 50 for 1:50." },
                 "offset_m": { "type": "number", "description": "Move every edge outward by this many metres (negative: inward), e.g. -0.6 to get the wall line from an eave line with a 0.6 m overhang. Needs `scale`." },
@@ -126,7 +126,7 @@ pub(crate) fn tools() -> Vec<Value> {
                 "to": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "[x, y] sheet mm." },
                 "snap_mm": { "type": "number", "description": "Snap radius, mm (default 1.5; 0 = no snapping)." },
                 "scale": { "type": "number", "description": "Scale denominator of the drawing, e.g. 50 for 1:50." },
-                "expected_mm": { "type": "number", "description": "The dimension as written on the drawing, mm (real size)." },
+                "expected_mm": { "type": "number", "description": "The dimension as written on the drawing, mm (real size), above 0." },
             })), &["from", "to"]),
         }),
     ]
@@ -511,24 +511,26 @@ impl Server {
             .clamp(0.0, 20.0);
         let scale = scale_arg(args)?;
         let expected = arg_f64(args, "expected_mm")?;
+        if expected.is_some_and(|e| !(e.is_finite() && e > 0.0)) {
+            return Err(
+                "`expected_mm` must be the dimension as written, above 0 (out_of_range)".into(),
+            );
+        }
         let content = d.content(page).map_err(|e| e.to_string())?;
         let m = content.measure(from, to, snap);
+        if m.sheet_mm <= 0.0 {
+            return Err("`from` and `to` are the same point of the drawing, so there is nothing to measure; give the two ends more exactly or use a smaller snap_mm (out_of_range)".into());
+        }
         let mut out = json!(m);
         out["page"] = json!(page);
         if let Some(s) = scale {
             out["real_m"] = json!(round(m.sheet_mm * s / 1000.0, 3));
         }
         if let Some(e) = expected {
-            if m.sheet_mm > 0.0 {
-                out["implied_scale"] = json!(round(e / m.sheet_mm, 2));
-            }
+            out["implied_scale"] = json!(round(e / m.sheet_mm, 2));
             if let Some(s) = scale {
                 let drawn = m.sheet_mm * s;
-                let dev = if e != 0.0 {
-                    (drawn - e) / e
-                } else {
-                    f64::INFINITY
-                };
+                let dev = (drawn - e) / e;
                 out["deviation_pct"] = json!(round(dev * 100.0, 2));
                 out["matches"] = json!(dev.abs() <= DIMENSION_TOLERANCE);
             }
@@ -615,6 +617,19 @@ impl Server {
         }
         let content = d.content(page).map_err(|e| e.to_string())?;
         let t = content.trace(&pts, snap);
+        if t.edges_sheet_mm.iter().any(|e| *e < 1e-6) {
+            return Err(
+                "two neighbouring corners snapped to the same point; give the corners more exactly or use a smaller snap_mm".into(),
+            );
+        }
+        // A building drawn from it is refused or left out, so it is no
+        // answer; without a scale judged as a plan 1:100.
+        let to_m = scale.unwrap_or(100.0) / 1000.0;
+        check_traced(
+            &(t.points.iter())
+                .map(|p| [p[0] * to_m, -p[1] * to_m])
+                .collect::<Vec<_>>(),
+        )?;
         let mut out = json!(t);
         out["page"] = json!(page);
         if let Some(s) = scale {
@@ -626,17 +641,14 @@ impl Server {
                 .iter()
                 .map(|p| [p[0] * s / 1000.0, -p[1] * s / 1000.0])
                 .collect();
-            if t.edges_sheet_mm.iter().any(|e| *e < 1e-6) {
-                return Err(
-                    "two neighbouring corners snapped to the same point; give the corners more exactly or use a smaller snap_mm".into(),
-                );
-            }
             if signed_area(&m) < 0.0 {
                 m.reverse();
                 m.rotate_right(1);
             }
             if let Some(o) = offset {
                 m = offset_polygon(&m, o).ok_or("the outline is too small for this offset")?;
+                check_traced(&m)
+                    .map_err(|e| format!("{e}; the outline is too small for this offset"))?;
             }
             let (x0, y0) = (m[0][0], m[0][1]);
             let m: Vec<[f64; 2]> = m
@@ -706,6 +718,33 @@ impl Server {
             out["warning"] = json!(warnings.join("; "));
         }
         Ok(out)
+    }
+}
+
+/// Refuses a traced outline (corners in m) no building can have, with the
+/// tests of a building's own walls: one that crosses itself (two rooms that
+/// touch at a corner are one), runs back over itself, or has a place under
+/// 5 cm wide, as with all corners on one line.
+fn check_traced(points: &[[f64; 2]]) -> Result<(), String> {
+    use tectora_core::{edit::buildable, geom::Point2, model};
+    let wall = crate::args::default_edge(&json!({}))?;
+    let edges = (points.iter())
+        .map(|p| model::EdgeDef {
+            start: Point2::new(p[0], p[1]),
+            ..wall.clone()
+        })
+        .collect();
+    let part = model::RoofPart::new("", edges);
+    if model::crossing_walls(&part).is_empty() && !model::overlapping_walls(&part).is_empty() {
+        return Err("walls_overlap: the outline runs back over itself; give the corners in order around it, or use a smaller snap_mm".into());
+    }
+    let mut job = tectora_core::Project::new("");
+    job.parts.push(part);
+    match buildable::first_unbuildable(&[], None, &job) {
+        Some(r) if r.code == "walls_cross" => Err("walls_cross: the outline crosses itself; give the corners in order around it, or use a smaller snap_mm".into()),
+        Some(r) if r.code == "walls_touch" => Err("walls_touch: a corner of the outline lies on another of its walls; give the corners in order around the building itself, or use a smaller snap_mm".into()),
+        Some(r) => Err(format!("{}: the outline, or a piece or gap of it, is narrower than 5 cm between two walls; give the corners of the building itself, or use a smaller snap_mm", r.code)),
+        None => Ok(()),
     }
 }
 

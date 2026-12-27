@@ -93,6 +93,10 @@ impl State {
                     {
                         continue;
                     }
+                    // Two fronts just made one touch in that point still.
+                    if dt <= HEIGHT_EPS && self.glued_at(l[i].p, z) {
+                        continue;
+                    }
                     let q = l[i].p + v[i] * dt;
                     let (a, b) = (l[k].p + v[k] * dt, l[k1].p + v[k1] * dt);
                     if on_segment(q, a, b) {

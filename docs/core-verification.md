@@ -123,7 +123,14 @@ roof against its walls and the app and MCP show a warning (`RoofGeometry::warnin
 | `doubled_line` | joined roofs only: length of roof line lying on another roof line of the job (the join reports a hip once more as an oblique verge where two hip roofs with different eaves touch; audit MATHC-001) | 5 cm |
 | `no_roof_area` | a building with roofed walls whose calculated roof has faces and no area (an object larger than the roof; every eave at the core's 100 m level) | 0.005 m² |
 | `dormer_above_roof` | highest dormer corner above the highest corner of the building's own faces (the dormer is cut with the host plane continued past the ridge) | 5 cm |
+| `object_partly_off_roof` | plan of a window, chimney or opening that no roof lies under, for an object that is on the roof with the rest | as the edit rule `object_off_roof` |
+| `window_past_face` | area of a window that lies beyond its roof face and is not deducted | 0.005 m² |
+| `tower_roof_blocked` | a tower's roof that runs into another tower's shaft, or into a building beside its own that is higher there | 5 cm |
+| `manual_without_building` | hand-drawn faces and lines that count and lie farther from the eaves of every building than they are large; `value` = how many (`INP-007`) | its own diagonal |
+| `tower_without_building` | a tower's shaft that stands off the eaves of every building by more than its own overhang; `value` = m to the nearest one | 1 m |
+| `flat_roof_dormer` | a dormer stored in a job with a flat roof, left out of the figures | — |
 | `inside_another` | a building whose walls lie within another building's walls (99 % of its plan) while both roofs have faces and its sloped faces do not all lie in the other roof's planes (a box in the house's plane, DACAD cases C60, C63 to C65, splits a face and adds no area) | 2 cm |
+| `buildings_coincide` | two buildings that each cover most of the other's plan, and both roofs count (a copy moved a little); on the later one, `value` = the smaller share in percent. No edit is refused for it (`INP-007`) | 70 % |
 | `objects_overlap` | pairs of windows, chimneys, openings, towers and dormers whose plans overlap; a roof window is still deducted whole, chimneys, openings and shafts that overlap are cut out once (`MODEL-019`). An object on a dormer's own roof is not paired with the dormers. An edit that makes such a pair is refused (`INP-005`), so only older jobs carry it, or two dormers (front strip, `OPEN-009`) | a circle of 5 mm fits into both; 0.01 m² for two dormers and for a dormer and a tower |
 
 `overlapping_faces` also counts a face of a single building that stands
@@ -132,7 +139,8 @@ over the roof's other faces outside its own overhang strip, and
 (both: a pitch break at the ridge height, audit MATH-001).
 
 `far_from_origin` (`value` = m) is a notice about the input: a building
-2.5 km or more from the plan's origin.
+2.5 km or more from the plan's origin, usually a slip in a typed coordinate;
+the figures are not affected.
 
 Two more kinds are notices, not faults. `plane_over_wall` (`value` = m
 higher, `edges` = outer wall, inner wall) is a hint about the input: a wall's

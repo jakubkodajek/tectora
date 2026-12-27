@@ -18,19 +18,31 @@ use crate::model::RoofPart;
 use crate::result::{RoofFace, RoofGeometry};
 
 mod clip;
+pub(crate) mod coincide;
+mod flat;
 mod joins;
+mod left;
 mod manual;
 mod objects;
 mod outline;
 mod overlaps;
+mod past;
 pub(crate) mod planes;
 pub(crate) mod same_place;
 mod sound;
+pub use flat::FLAT_ROOF;
+pub(crate) use flat::flat_roof;
 use joins::*;
+use left::left_behind;
+pub(crate) use left::left_behind_by_part;
+pub use left::{LineOffRoof, lines_off_roof};
 use manual::*;
+pub use manual::{FAR, FAR_FACE, ON_GROUND, UNUSUAL_FACE_AREA};
 pub use objects::*;
 pub use outline::*;
 pub use overlaps::overlapping_objects;
+use past::objects_partly_off;
+pub(crate) use past::windows_past_faces;
 pub use planes::*;
 pub use sound::*;
 
@@ -49,6 +61,10 @@ pub const AREA_TOL: f64 = 0.01;
 /// Net area below which a face has lost more to its deductions than it
 /// has, m² (a little below zero, for rounding of the joined roofs' cuts).
 pub const OVERCUT_TOL: f64 = 0.01;
+
+/// From this share of each one's plan two buildings on each other are told;
+/// a wing across a house covers less of it.
+pub const MOSTLY_COVERED: f64 = 0.7;
 
 /// What is wrong with a calculated roof.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -118,13 +134,14 @@ pub enum WarningKind {
     /// roof does not have (where two hip roofs with different eave heights
     /// touch, the join reports a hip once more as an oblique verge; audit
     /// MATHC-001). The result is kept. `value`: the length counted twice,
-    /// m.
+    /// m. With `line`: the hand-drawn line of that index lies on a calculated
+    /// line of its code or on a hand-drawn one before it (`INP-007`).
     DoubledLine,
     /// The building stands further than [`FAR_ORIGIN`] from the plan's
     /// origin. The former core worked in single precision on the plan's own
     /// coordinates and lost area with the distance (1.3 % at 2.5 km on a
-    /// measured roof; audit MATHC-002); this one does not (MODEL-012), and
-    /// whether the notice stays is open (DEV-004). The result is kept. `value`: the distance
+    /// measured roof; audit MATHC-002); this one does not (MODEL-012): the
+    /// notice is about a coordinate probably mistyped (DEV-004). The result is kept. `value`: the distance
     /// of the furthest corner along x or y, m.
     FarFromOrigin,
     /// The building has roofed walls and its calculated roof has no area
@@ -152,13 +169,18 @@ pub enum WarningKind {
     /// twice) and its roof still has faces: they add to the job's area and
     /// lines (audit MATH-008). `value`: 0.
     InsideAnother,
+    /// Two buildings each cover [`MOSTLY_COVERED`] or more of the other's
+    /// plan (a copy moved or turned a little, `INP-007`): both roofs count.
+    /// `value`: the smaller share, percent.
+    BuildingsCoincide,
     /// Two walls in line with the same eave height and overhang but
     /// different roof materials (a wall split by a corner to put sheet
     /// metal on part of it): the calculation joins them into one roof
     /// plane, which takes the first wall's material, so the second wall's
     /// material is not in the area per material. `edges`: the wall whose
     /// material the plane has, then the wall whose material is not used.
-    /// `value`: 0.
+    /// `value`: 0. With `code` [`FLAT_ROOF`]: a flat roof has the material of
+    /// its first wall alone (`INP-007`).
     MergedMaterials,
     /// Joined buildings: roof faces of this building lie in plan inside
     /// another building's walls and below that building's roof, so they
@@ -290,6 +312,72 @@ pub enum WarningKind {
     /// the roof under it as built (other dormers included), over the
     /// stretches longer than `DRAWN_EPS`, m. A warning, not a notice.
     DormerEndAboveRoof,
+    /// A window, chimney or opening lies partly off the calculated roof
+    /// (`INP-007`): an edit is refused that would put it there, but it was
+    /// stored before that rule, or a change of the walls left it there.
+    /// `objects`: the object. `value`: the plan area of it with no roof
+    /// under it, m².
+    ObjectPartlyOffRoof,
+    /// A roof window runs past the roof face it is deducted from, over a
+    /// ridge, a hip or a valley (`INP-007`): the face loses only what lies on
+    /// it (`MODEL-019`), while the price-sheet list books the whole window
+    /// (`GEO-005`), so the two differ. `item`: its index in
+    /// `project.windows`. `value`: the area not taken off the roof, m².
+    WindowPastFace,
+    /// A tower's roof runs into the shaft of another tower that goes on above
+    /// it, or into a building beside it whose roof is higher there
+    /// (`INP-007`): both are counted in full. `towers`: the tower, then the
+    /// other one if it is a tower. `value`: how far what stands in the way
+    /// rises above the tower's roof there, m.
+    TowerRoofBlocked,
+    /// A hand-drawn face is larger than [`UNUSUAL_FACE_AREA`] or, with `code`
+    /// [`FAR`], further than [`FAR_FACE`] from every building (`INP-007`):
+    /// usually centimetres typed as metres. A notice. `face`: its index.
+    /// `value`: its area, m², or the distance, m.
+    UnusualFaceSize,
+    /// A hand-drawn face is steeper than `model::UNUSUAL_PITCH_DEG`
+    /// (`INP-007`): its area is many times its plan. A notice. `face`: its
+    /// index. `value`: its pitch, degrees.
+    UnusualFacePitch,
+    /// A hand-drawn eave or ridge rises by more than a tenth of its length in
+    /// plan (`INP-007`), or, with `code` [`ON_GROUND`], a counted line of any
+    /// code runs from the roof down to an end at height 0 (`GEO-012`). A
+    /// notice. `line`: its index in `project.manual_lines`. `value`: the
+    /// rise, m.
+    LineNotLevel,
+    /// A hand-drawn line has an end below the ground (`INP-007`). A notice.
+    /// `line`: its index. `value`: the height of that end, m.
+    LineBelowGround,
+    /// A hand-drawn line counts with a typed length of more than ten times
+    /// its drawn one (`INP-007`). A notice. `line`: its index. `value`: the
+    /// typed length, m.
+    LineTypedLength,
+    /// A tower's roof starts higher than `notices::UNUSUAL_HEIGHT` above the
+    /// ground or is taller than that itself (`INP-007`). A notice. `towers`:
+    /// the tower. `value`: that height, m.
+    UnusualTowerHeight,
+    /// A tier wider than `tower::KNOB` stands on the point of the one under
+    /// it (`INP-007`): it calculates, but nothing carries it. A knob or a
+    /// spike there is a finial. A notice. `towers`: the tower. `value`: how
+    /// wide it is, m.
+    TowerTierOnPoint,
+    /// A tower's roof reaches more than 3 m beyond its shaft, or is more than
+    /// three times as wide (`INP-007`): usually a slip of the decimal point. A
+    /// notice. `towers`: the tower. `value`: how far beyond the shaft, m.
+    UnusualTowerSize,
+    /// The job has a flat roof and this dormer (`INP-007`): it is kept, and
+    /// left out of the figures and the counts. `dormer`: its index. `value`: 0.
+    FlatRoofDormer,
+    /// Hand-drawn faces or lines that count and lie at no building
+    /// (`INP-007`): each is farther from every one of the job than it is large
+    /// itself. A job without a building says nothing. One warning for all of them. `face`, `line`: the
+    /// first of each. `value`: how many they are.
+    ManualWithoutBuilding,
+    /// A tower whose shaft stands on no building of the job and at none
+    /// (`INP-007`), but near one: its figures count all the same. Over 20 m
+    /// away it stands free. `towers`: the tower. `value`: how far the nearest
+    /// building is, m.
+    TowerWithoutBuilding,
 }
 
 /// Plan area two hand-drawn faces may share (or a hand-drawn face and the
@@ -337,6 +425,14 @@ impl WarningKind {
                 | WarningKind::ManualFaceOverRoof
                 | WarningKind::OverhangLeftOut
                 | WarningKind::WallsNearLine
+                | WarningKind::UnusualFaceSize
+                | WarningKind::UnusualFacePitch
+                | WarningKind::LineNotLevel
+                | WarningKind::LineBelowGround
+                | WarningKind::LineTypedLength
+                | WarningKind::UnusualTowerHeight
+                | WarningKind::TowerTierOnPoint
+                | WarningKind::UnusualTowerSize
         )
     }
 }
@@ -366,6 +462,10 @@ pub struct RoofWarning {
     /// ([`WarningKind::ManualFacesOverlap`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub other_face: Option<usize>,
+    /// The hand-drawn line (index into `project.manual_lines`) the finding
+    /// is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<usize>,
     /// The towers (indices into `project.towers`) whose shaft the finding
     /// is about: a shaft that took all of the roof
     /// ([`WarningKind::NoRoofArea`], audit ERR-005).
@@ -373,11 +473,13 @@ pub struct RoofWarning {
     pub towers: Vec<usize>,
     /// The first two objects that claim one place
     /// ([`WarningKind::ObjectsOverlap`], `INP-005`), as an edit's refusal
-    /// names them.
+    /// names them, or the one partly off the roof
+    /// ([`WarningKind::ObjectPartlyOffRoof`]).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub objects: Vec<crate::edit::transform::ItemRef>,
     /// The line code the finding is about ([`WarningKind::LineLengthNegative`]),
-    /// or [`EAVE_HEIGHT`].
+    /// or what else a kind is about ([`EAVE_HEIGHT`], [`FLAT_ROOF`],
+    /// [`FAR`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
 }
@@ -393,6 +495,7 @@ impl RoofWarning {
             item: None,
             face: None,
             other_face: None,
+            line: None,
             towers: Vec::new(),
             objects: Vec::new(),
             code: None,
@@ -435,9 +538,10 @@ pub fn negative_lines(geo: &RoofGeometry) -> Vec<RoofWarning> {
 /// (audit 2026-11-24 ERR-1901). `calc` lists them beside the parts.
 ///
 /// Also the hand-drawn faces lying on each other
-/// ([`WarningKind::ManualFacesOverlap`]) in such a job (HUNT-2002).
+/// ([`WarningKind::ManualFacesOverlap`]) in such a job (HUNT-2002), and what
+/// is odd about its hand-drawn items and towers by themselves (`INP-007`).
 pub fn job_warnings(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<RoofWarning> {
-    if project.parts.len().min(geos.len()) > 0 || project.manual_faces.is_empty() {
+    if project.parts.len().min(geos.len()) > 0 {
         return Vec::new();
     }
     let crossing: Vec<bool> = project.manual_faces.iter().map(|f| f.crosses()).collect();
@@ -452,6 +556,8 @@ pub fn job_warnings(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<Roof
         .collect();
     out.append(&mut manual_faces_overlap(&manual_plans(project, &crossing)));
     out.extend(manual_faces_too_few(project).into_iter().map(|(_, w)| w));
+    out.extend(odd_items_alone(project));
+    out.extend(left_behind(project).into_iter().map(|(_, w)| w));
     out
 }
 
@@ -567,6 +673,13 @@ pub(crate) fn plan_box(pts: impl Iterator<Item = (f64, f64)>) -> [f64; 4] {
 pub(crate) fn boxes_apart(a: &[f64; 4], b: &[f64; 4]) -> bool {
     const APART: f64 = 1e-3;
     a[0] > b[2] + APART || b[0] > a[2] + APART || a[1] > b[3] + APART || b[1] > a[3] + APART
+}
+
+/// How far apart two boxes are, m: never more than what is in them.
+fn boxes_away(a: &[f64; 4], b: &[f64; 4]) -> f64 {
+    let x = (a[0] - b[2]).max(b[0] - a[2]).max(0.0);
+    let y = (a[1] - b[3]).max(b[1] - a[3]).max(0.0);
+    x.hypot(y)
 }
 
 /// The roof faces of a calculated roof with their plans and, of every two
@@ -861,6 +974,13 @@ pub fn check_cut(
     }
     for i in inside_another(parts, geos) {
         out[i].push(RoofWarning::new(WarningKind::InsideAnother, 0.0));
+    }
+    for (i, share) in coincide::near_copies(parts) {
+        let shown = |g: &RoofGeometry| g.error.is_none() && !g.faces.is_empty();
+        // A copy without a roof, or wholly inside, has its warning.
+        if geos.iter().all(shown) && !out[i].iter().any(|w| w.kind == WarningKind::InsideAnother) {
+            out[i].push(RoofWarning::new(WarningKind::BuildingsCoincide, share));
+        }
     }
     if joined {
         for (i, area) in uncovered_plan(parts, geos, cuts).into_iter().enumerate() {

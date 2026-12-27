@@ -777,6 +777,131 @@ fn set_manual_refuses_a_negative_length_and_a_near_vertical_face() {
     );
 }
 
+/// `GEO-012`: an end given as [x, y] lies on the roof under it, as a click in
+/// the editor does and as `roof_at` tells, so 3.5 m of ridge count 3.5 m.
+#[test]
+fn a_line_end_given_in_plan_lies_on_the_roof() {
+    let (mut s, id) = setup();
+    let before = s.store.load(&id).unwrap();
+    // The 10 x 8 m gable roof: its ridge runs along y = 4.
+    call(
+        &mut s,
+        "set_manual",
+        json!({ "id": id, "summary": "Ridge, rafter and a line beside.", "lines": [
+            { "a": [3, 4], "b": [6.5, 4], "code": "F" },
+            { "a": [3, 1], "b": [3, 3], "code": "G" },
+            { "a": [30, 1], "b": [32, 1], "code": "M" },
+        ] }),
+    );
+    let lines = s.store.load(&id).unwrap().manual_lines;
+    let length = |i: usize| -> f64 {
+        let (a, b) = (lines[i].a, lines[i].b);
+        (0..3).map(|k| (b[k] - a[k]).powi(2)).sum::<f64>().sqrt()
+    };
+    assert!((length(0) - 3.5).abs() < 1e-9, "{:?}", lines[0]);
+    let pitch = before.parts[0].edges[0].pitch_deg.to_radians();
+    assert!(
+        (length(1) - 2.0 / pitch.cos()).abs() < 1e-9,
+        "{:?}",
+        lines[1]
+    );
+    assert_eq!([lines[2].a[2], lines[2].b[2]], [0.0, 0.0]);
+    let at = call(&mut s, "roof_at", json!({ "id": id, "points": [[3, 1]] }));
+    let z = at["points"][0]["roof_height"].as_f64().unwrap();
+    assert!((lines[1].a[2] - z).abs() < 1e-3, "{at}");
+}
+
+/// GEO-012: a point 1 mm outside the eave lies on it, one farther than 25 cm
+/// at height 0, and a line from there up to the roof is told.
+#[test]
+fn a_line_end_a_hair_outside_the_eave_lies_on_it() {
+    let (mut s, id) = setup();
+    call(
+        &mut s,
+        "update_edges",
+        json!({ "id": id, "summary": "Overhang 30 cm.", "changes": [{ "all": true, "overhang": 0.3 }] }),
+    );
+    let mut ends = |a: Value| {
+        call(
+            &mut s,
+            "set_manual",
+            json!({ "id": id, "summary": "A rafter.", "lines": [{ "a": a, "b": [3, 4], "code": "WS" }] }),
+        );
+        let calc = call(&mut s, "calc", json!({ "id": id }));
+        let told = calc.to_string().contains("on_ground");
+        (s.store.load(&id).unwrap().manual_lines[0].a, told)
+    };
+    let (on, _) = ends(json!([3, -0.3]));
+    assert!(on[2] > 1.0, "{on:?}");
+    for y in [-0.301, -0.5] {
+        let (end, told) = ends(json!([3, y]));
+        assert!(
+            (0..3).all(|k| (end[k] - on[k]).abs() < 1e-6),
+            "{end:?} {on:?}"
+        );
+        assert!(!told);
+    }
+    assert_eq!(ends(json!([3, -0.6])), ([3.0, -0.6, 0.0], true));
+}
+
+/// GEO-012: a face's corners beside an eave and a ridge lie on them, as clicks
+/// in the editor do; given again, or stored before the rule, they stay.
+#[test]
+fn a_face_given_beside_an_eave_and_a_ridge_reaches_them() {
+    let (mut s, id) = setup();
+    call(
+        &mut s,
+        "update_edges",
+        json!({ "id": id, "summary": "Overhang 30 cm.", "changes": [{ "all": true, "overhang": 0.3 }] }),
+    );
+    let set = |s: &mut Server, points: Value| -> (Vec<[f64; 2]>, Value) {
+        let out = call(
+            s,
+            "set_manual",
+            json!({ "id": id, "summary": "A face.", "faces": [{ "points": points, "pitch_deg": 40 }] }),
+        );
+        let points = &s.store.load(&id).unwrap().manual_faces[0].points;
+        (points.iter().map(|p| [p.x, p.y]).collect(), out)
+    };
+    let near = |got: &[[f64; 2]], want: &[[f64; 2]]| {
+        got.len() == want.len()
+            && (got.iter().flatten().zip(want.iter().flatten())).all(|(a, b)| (a - b).abs() < 1e-6)
+    };
+    let lies = [[3.0, -0.3], [6.0, -0.3], [6.0, 4.0], [3.0, 4.0]];
+    let (got, out) = set(&mut s, json!([[3, -0.5], [6, -0.301], [6, 3.9], [3, 4.2]]));
+    assert!(near(&got, &lies), "{got:?}");
+    assert_eq!(out["faces_on_roof"], json!([0]), "{out}");
+    let (again, out) = set(&mut s, json!(got));
+    assert_eq!(again, got);
+    assert!(out.get("faces_on_roof").is_none(), "{out}");
+    // Farther than 25 cm from every line of the roof: as given.
+    let away = [[3.0, -0.6], [6.0, 1.0], [6.0, 3.0], [3.0, 3.0]];
+    assert_eq!(set(&mut s, json!(away)).0, away);
+    // A face an older version stored beside the eave, sent back as it is.
+    let old = [[3.0, -0.5], [6.0, -0.5], [6.0, 2.0], [3.0, 2.0]];
+    let mut p = s.store.load(&id).unwrap();
+    p.manual_faces[0].points = old.map(|[x, y]| Point2::new(x, y)).to_vec();
+    s.store.save(Some(id.clone()), &p).unwrap();
+    assert_eq!(set(&mut s, json!(old)).0, old);
+}
+
+/// UI-04: three measures of one triangle that disagree are refused by name,
+/// and nothing is saved.
+#[test]
+fn a_triangle_whose_three_measures_disagree_is_refused() {
+    let (mut s, id) = setup();
+    let before = s.store.load(&id).unwrap();
+    let err = s
+        .call_tool(
+            "roof_helper",
+            &json!({ "id": id, "edge": 0, "tool": "triangle", "width": 4, "rafter": 20, "ridge": 6,
+                "apply": true, "summary": "Pitch from the rafter." }),
+        )
+        .unwrap_err();
+    assert!(err.contains("rafter_disagrees"), "{err}");
+    assert_eq!(s.store.load(&id).unwrap(), before);
+}
+
 /// Audit 2026-11-24 HUNT-1801: a bow tie is refused, nothing is saved;
 /// a stored one is warned about by `calc` with its face index.
 #[test]

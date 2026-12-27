@@ -144,7 +144,12 @@ impl ManualLine {
 
     /// Whether the line counts in the line totals of its code.
     pub fn counted(&self) -> bool {
-        COUNTED_LINE_CODES.contains(&self.code.as_str())
+        COUNTED_LINE_CODES.contains(&self.code.as_str()) && self.length_counts()
+    }
+
+    /// Whether the typed length, if there is one, is a length.
+    pub fn length_counts(&self) -> bool {
+        self.length.is_none_or(|l| l.is_finite() && l >= 0.0)
     }
 }
 
@@ -160,9 +165,8 @@ pub struct ManualFace {
 }
 
 impl ManualFace {
-    /// Sloped area, m². 0 for fewer than 3 corners or a pitch outside
-    /// 0°..90°, and for a (near) vertical pitch, whose cosine (below 1e-6,
-    /// about 89.99994°) would blow a small plan area up to millions of m².
+    /// Sloped area, m². 0 for fewer than 3 corners or a pitch that does not
+    /// count ([`ManualFace::pitch_counts`]).
     pub fn area(&self) -> f64 {
         let n = self.points.len();
         if n < 3 || !self.pitch_counts() {
@@ -189,9 +193,12 @@ impl ManualFace {
         !crossing_edges(&self.points).is_empty() || folded_loop(&self.points)
     }
 
-    /// Whether the pitch gives the face an area (see [`ManualFace::area`]).
+    /// Whether the pitch is one a write takes
+    /// ([`crate::edit::MAX_MANUAL_FACE_PITCH_DEG`]): nearer to the vertical
+    /// the cosine would blow a small plan area up to millions of m². Another
+    /// one is a problem of the face, which has no area (`INP-007`).
     pub fn pitch_counts(&self) -> bool {
-        self.pitch_deg >= 0.0 && self.pitch_deg < 90.0 && self.pitch_deg.to_radians().cos() > 1e-6
+        (0.0..=crate::edit::MAX_MANUAL_FACE_PITCH_DEG).contains(&self.pitch_deg)
     }
 }
 
@@ -406,10 +413,12 @@ impl RoofPart {
 
     /// Gives a part without a height of its own the height it shows now
     /// (its lowest eave), so that changing a wall's eave height afterwards
-    /// does not change the building height. Called before an eave edit.
+    /// does not change the building height. Called before an eave edit. An
+    /// eave no building can have is no height to keep: that edit puts it
+    /// right (`INP-007`).
     pub fn freeze_height(&mut self) {
         if self.height.is_none() {
-            self.height = self.building_height();
+            self.height = (self.building_height()).filter(|h| (0.0..=MAX_HEIGHT).contains(h));
         }
     }
 
@@ -506,6 +515,7 @@ pub const MAX_COORD: f64 = 1e6;
 /// "Voreinstellungen": "Dachneigungen unter 2 Grad oder über 178 Grad sind
 /// nicht zugelassen").
 pub const MIN_PITCH_DEG: f64 = 2.0;
+/// The most the core calculates: over 90 a wall leans outward (`MODEL-023`).
 pub const MAX_PITCH_DEG: f64 = 178.0;
 
 /// Heights closer than this count as the same height for the pitch-break

@@ -35,12 +35,16 @@ pub(crate) fn object_counts(
 /// Every object's placement (`edit::position`) merged with its facts
 /// (`edit::facts`: host face, measured from eave or pitch break, plan and
 /// slope area, a chimney's height above the roof, a window's outline, a
-/// chimney's or opening's box), both on one roof without objects. `null`
-/// for an object on no face.
-pub(crate) fn placements_with_facts(p: &tectora_core::Project, bare: &[RoofGeometry]) -> Value {
+/// chimney's or opening's box), on one roof without objects (`bare`) and the
+/// calculated one (`geos`). `null` for an object on no face.
+pub(crate) fn placements_with_facts(
+    p: &tectora_core::Project,
+    bare: &[RoofGeometry],
+    geos: &[RoofGeometry],
+) -> Value {
     use tectora_core::edit::{facts, position};
     let pl = position::placements_on(p, bare);
-    let fa = facts::facts_on(p, bare);
+    let fa = facts::facts_on(p, bare, geos);
     let merge = |a: &[Option<position::Placement>], b: &[Option<facts::ObjectFacts>]| -> Value {
         a.iter()
             .enumerate()
@@ -114,7 +118,7 @@ pub(crate) fn describe_part(part: &RoofPart) -> Value {
 /// A plausibility warning of a calculated roof (`tectora_core::check`),
 /// with what it means for whoever reads the result.
 pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
-    use tectora_core::check::{EAVE_HEIGHT, WarningKind};
+    use tectora_core::check::{EAVE_HEIGHT, FAR, FLAT_ROOF, ON_GROUND, WarningKind};
     let message = match w.kind {
         WarningKind::OutsideOutline => format!(
             "part of the roof lies up to {:.2} m outside the eave outline; check pitches and overhangs",
@@ -181,12 +185,106 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
             "{:.2} m2 of plan within this building's walls and overhangs has no roof face of any building over it, so the roof area is too small (the join of the roofs lost faces, e.g. two pyramid roofs in a row). The result is kept as calculated. Tell the user to check the roof at the join",
             w.value
         ),
+        WarningKind::DoubledLine if w.line.is_some() => format!(
+            "hand-drawn line {} (0-based) lies on a calculated roof line of its code or on another hand-drawn line, so {:.2} m of it is counted twice; the figures are kept. Tell the user; if it only traces the other line, remove it with set_manual (give the `lines` to keep)",
+            w.line.unwrap_or(0),
+            w.value
+        ),
+        WarningKind::ObjectPartlyOffRoof => format!(
+            "{} (0-based) lies partly off the roof: {:.2} m2 of its plan has no roof under it, as after an edit of the walls. What it takes off the roof may not be what was meant; tell the user, and move it onto the roof, make it smaller or delete it",
+            one_named(&w.objects),
+            w.value
+        ),
+        WarningKind::WindowPastFace => format!(
+            "roof window {} (0-based) runs past the roof face it lies on (over a ridge, hip or valley): {:.2} m2 of it is not taken off the roof area here, but the price-sheet list books the whole window, so export_list gives a smaller area than calc. Tell the user; move the window down the slope or make it smaller",
+            w.item.unwrap_or(0),
+            w.value
+        ),
+        WarningKind::TowerRoofBlocked => {
+            let what = match w.towers.get(1) {
+                Some(j) => format!("the shaft of {}, which goes on above it", towers_named(&[*j])),
+                None => "this building beside it, whose roof is higher there".to_string(),
+            };
+            format!(
+                "the roof of {} runs into {what} ({:.2} m higher), and all of it is counted; make its tiers or overhang narrower, raise its base_height or move it (set_tower), or tell the user",
+                towers_named(&w.towers[..w.towers.len().min(1)]),
+                w.value
+            )
+        }
+        WarningKind::UnusualFaceSize if w.code.as_deref() == Some(FAR) => format!(
+            "note: hand-drawn face {} (0-based) lies {:.0} m from every building, yet its area counts; check its corners (cm or mm typed as m)",
+            w.face.unwrap_or(0),
+            w.value
+        ),
+        WarningKind::UnusualFaceSize => format!(
+            "note: hand-drawn face {} (0-based) has {:.0} m2, unusually large; check its corners (cm or mm typed as m)",
+            w.face.unwrap_or(0),
+            w.value
+        ),
+        WarningKind::UnusualFacePitch => format!(
+            "note: hand-drawn face {} (0-based) has a pitch of {:.1} degrees, unusually steep: its area is many times its plan. Check it (percent typed as degrees)",
+            w.face.unwrap_or(0),
+            w.value
+        ),
+        WarningKind::LineNotLevel if w.code.as_deref() == Some(ON_GROUND) => format!(
+            "note: hand-drawn line {} (0-based) runs from the roof down to an end at height 0, so its length counts {:.2} m of height too; give that end on the roof ([x, y] within 0.25 m of it, or [x, y, z])",
+            w.line.unwrap_or(0),
+            w.value
+        ),
+        WarningKind::LineNotLevel => format!(
+            "note: hand-drawn line {} (0-based) is an eave (T) or a ridge (F), but one end lies {:.2} m above the other; these are level as a rule, so check its code and heights",
+            w.line.unwrap_or(0),
+            w.value
+        ),
+        WarningKind::LineBelowGround => format!(
+            "note: hand-drawn line {} (0-based) goes down to {:.2} m, below the ground; check its heights",
+            w.line.unwrap_or(0),
+            w.value
+        ),
+        WarningKind::LineTypedLength => format!(
+            "note: hand-drawn line {} (0-based) counts its typed length of {:.2} m, more than ten times the drawn one; check the decimal point",
+            w.line.unwrap_or(0),
+            w.value
+        ),
+        WarningKind::UnusualTowerHeight => format!(
+            "note: the roof of {} starts {:.1} m above the ground or is itself that tall, which is unusual; check base_height and the rises of its tiers",
+            towers_named(&w.towers),
+            w.value
+        ),
+        WarningKind::TowerTierOnPoint => format!(
+            "note: a tier up to {:.2} m wide stands on the point of the one under it on {} (`top_width` 0 there), where nothing carries it; the figures count it. Give the lower tier a width, or delete what is above it",
+            w.value,
+            towers_named(&w.towers)
+        ),
+        WarningKind::UnusualTowerSize => format!(
+            "note: the roof of {} reaches {:.2} m beyond its shaft or is over three times as wide, which is unusual; check the `top_width`, `bulge` and `overhang` of its tiers (m against cm)",
+            towers_named(&w.towers),
+            w.value
+        ),
+        WarningKind::FlatRoofDormer => format!(
+            "dormer {} (0-based) stands on a flat roof, which has no dormers: it stays in the job and is left out of the figures. Make the roof pitched (set_roof_options) or delete it",
+            w.dormer.unwrap_or(0)
+        ),
+        WarningKind::ManualWithoutBuilding => format!(
+            "{:.0} hand-drawn item(s) that count lie at no building (first: {}): each is farther from every one than it is large. Usually what was left when a building was deleted or moved; delete them if so (set_manual, delete_items)",
+            w.value,
+            [w.face.map(|i| format!("face {i}")), w.line.map(|i| format!("line {i}"))]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        WarningKind::TowerWithoutBuilding => format!(
+            "{} stands on no building and at none (the nearest is {:.2} m away), and its roof counts in full. Move it to its building (set_tower) or delete it; a tower that stands free is right as it is",
+            towers_named(&w.towers),
+            w.value
+        ),
         WarningKind::DoubledLine => format!(
             "roof lines of the joined roofs lie on top of each other, so {:.2} m is counted twice and one of the two lines usually has a code the roof does not have (a hip reported once more as an oblique verge where two hip roofs with different eave heights touch); the result is kept as calculated. Tell the user to check the line lengths at the join",
             w.value
         ),
         WarningKind::FarFromOrigin => format!(
-            "the building stands {:.1} km from the plan's origin; the calculation works in single precision on plan coordinates, so that far out the roof area can be wrong (about 1 % at 2.5 km, far more beyond 60 km). Move the whole plan close to the origin (transform_part) and calculate again",
+            "the building stands {:.1} km from the origin of the drawing, which is usually a slip in a typed coordinate; the figures are not affected. Check the corners with the user, and move the building if it is one (transform_part)",
             w.value / 1000.0
         ),
         WarningKind::NoRoofArea if !w.towers.is_empty() => format!(
@@ -210,6 +308,14 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
             ),
         },
         WarningKind::InsideAnother => "this building's walls lie wholly within another building's walls and its roof, outside the other roof's planes, still adds area and lines; check whether it is a copy left on its original or a building added twice. A building that marks part of a roof face (for example another material) is meant: keep it and give it the pitch and eave height of the roof around it".to_string(),
+        WarningKind::MergedMaterials if w.code.as_deref() == Some(FLAT_ROOF) => format!(
+            "a flat roof has one covering, the material of edge 0: that of edge {} (0-based) is not used, so the area per material is not what was set. Tell the user; give all walls the covering meant (update_edges `all` with `material`)",
+            w.edges.get(1).map_or(0, |e| *e)
+        ),
+        WarningKind::BuildingsCoincide => format!(
+            "this building and another one each cover {:.0} % or more of the other's plan, and both roofs count: probably a copy left on its original. Move it clear or delete one",
+            w.value.floor()
+        ),
         WarningKind::MergedMaterials => {
             let (kept, lost) = (w.edges.first(), w.edges.get(1));
             format!(
@@ -350,6 +456,9 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
     if let Some(f) = w.other_face {
         v["other_face"] = json!(f);
     }
+    if let Some(l) = w.line {
+        v["line"] = json!(l);
+    }
     if !w.towers.is_empty() {
         v["towers"] = json!(w.towers);
     }
@@ -360,6 +469,15 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
         v["code"] = json!(c);
     }
     v
+}
+
+/// "chimney 0": the object a warning names.
+fn one_named(objects: &[tectora_core::edit::transform::ItemRef]) -> String {
+    use tectora_core::edit::onroof::kind_name;
+    objects.first().map_or_else(
+        || "an object".to_string(),
+        |o| format!("{} {}", kind_name(o.kind), o.index),
+    )
 }
 
 /// "roof window 0 lies on chimney 1 (0-based): " before the sentence that
@@ -526,7 +644,7 @@ pub fn calc_error_in(
 pub(crate) fn export_ready(project: &Project) -> Result<(), String> {
     // No building and no hand-drawn face: no figures, as `store_result`
     // and the CLI say (HUNT-305 item 4).
-    if project.parts.is_empty() && project.manual_faces.is_empty() && project.towers.is_empty() {
+    if tectora_core::export::ready::is_empty(project) {
         return Err("not exported: the job has no building, so there are no figures to export; nothing was written".into());
     }
     let Some(t) = roof_trouble(project) else {
@@ -579,39 +697,27 @@ pub(crate) fn roof_trouble(project: &Project) -> Option<Value> {
 
 /// [`roof_trouble`] of roofs already calculated.
 pub(crate) fn roof_trouble_of(geos: &[RoofGeometry], project: &Project) -> Option<Value> {
-    let errors: Vec<Value> = geos
-        .iter()
-        .enumerate()
-        .filter_map(|(i, g)| {
-            g.error.as_ref().map(|e| {
-                json!({ "part": i, "name": project.parts.get(i).map(|p| p.name.as_str()), "error": calc_error_in(e, project.parts.get(i)) })
-            })
+    // One rule for the app's export, the offer and this answer (`DATA-006`).
+    let b = tectora_core::export::ready::blocks(geos, project)?;
+    let errors: Vec<Value> = (b.without_roof.iter())
+        .filter_map(|&i| {
+            let e = geos.get(i)?.error.as_ref()?;
+            let part = project.parts.get(i);
+            Some(json!({ "part": i, "name": part.map(|p| p.name.as_str()), "error": calc_error_in(e, part) }))
         })
         .collect();
-    let problems: Vec<Value> = project
-        .problems()
-        .iter()
+    let problems: Vec<Value> = (b.problems.iter())
         .map(|p| serde_json::to_value(p).unwrap_or(Value::Null))
         .collect();
     // A face that lost more than it has: a negative area reaches the totals
     // (HUNTC-003).
-    let cut: Vec<Value> = geos
-        .iter()
-        .enumerate()
-        .flat_map(|(i, g)| {
-            g.warnings
-                .iter()
-                .filter(|w| w.kind == tectora_core::check::WarningKind::CutExceedsFace)
-                .map(move |w| {
-                    let mut v = warning(w);
-                    v["part"] = json!(i);
-                    v
-                })
+    let cut: Vec<Value> = (b.cuts.iter())
+        .map(|(i, w)| {
+            let mut v = warning(w);
+            v["part"] = json!(i);
+            v
         })
         .collect();
-    if errors.is_empty() && problems.is_empty() && cut.is_empty() {
-        return None;
-    }
     let mut out = json!({
         "message": "Saved, but some roofs are not calculated or have a negative face; fix them (or revert this change) before you continue",
         "roof_errors": errors,
@@ -678,12 +784,146 @@ pub(crate) fn replaced_note(out: &mut Value, repaired: bool) {
     }
 }
 
+/// What `calc` says about the roof beside its figures, on the answer of a
+/// write (PAR-001): `roof_trouble`, `warnings` (each with `part`; one that
+/// belongs to no building without it) and `input_notices`. `geos` are the
+/// job's roofs, `None` when they take too long to calculate here: then only
+/// the notices that need no roof are given.
+pub(crate) fn roof_notes_into(out: &mut Value, geos: Option<&[RoofGeometry]>, project: &Project) {
+    let notices = match geos {
+        Some(geos) => {
+            if let Some(t) = roof_trouble_of(geos, project) {
+                out["roof_trouble"] = t;
+            }
+            // An AI hears about a roof that looks wrong at the write that
+            // made it (HUNT-106).
+            let mut warnings: Vec<Value> = geos
+                .iter()
+                .enumerate()
+                .flat_map(|(i, g)| {
+                    g.warnings.iter().map(move |w| {
+                        let mut v = warning(w);
+                        v["part"] = json!(i);
+                        v
+                    })
+                })
+                .collect();
+            let job = tectora_core::check::job_warnings(project, geos);
+            warnings.extend(job.iter().map(warning));
+            if !warnings.is_empty() {
+                out["warnings"] = Value::Array(warnings);
+            }
+            tectora_core::notices::input_notices(project, geos)
+        }
+        None => tectora_core::notices::unusual_input(project),
+    };
+    if !notices.is_empty() {
+        out["input_notices"] = json!(notices);
+    }
+}
+
+/// The status of a job as its file names it.
+pub(crate) fn status_name(project: &Project) -> String {
+    serde_json::to_value(project.job.status)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_default()
+}
+
+/// Puts `stored_result` on the answer when the figures the offer was made
+/// with differ from the roof now, and says so in a sentence.
+pub(crate) fn stored_differs_into(
+    out: &mut Value,
+    geos: &[RoofGeometry],
+    project: &Project,
+) -> Option<String> {
+    let st =
+        tectora_core::snapshot::status_of(geos, project).filter(|st| !st.differences.is_empty())?;
+    let status = status_name(project);
+    let area = st.differences.iter().find(|d| d.key == "roof_area");
+    let figures = area.map_or(String::new(), |d| {
+        format!(
+            " (roof area stored {} m², now {} m²)",
+            round(d.stored, 2),
+            round(d.current, 2)
+        )
+    });
+    out["stored_result"] = json!({ "status": status, "differences": st.differences });
+    Some(format!(
+        "The job is `{status}` and its stored offer figures differ from the roof now{figures}: tell the user, and call store_result only if they want the offer figures replaced."
+    ))
+}
+
+/// What a revert did to the job beside its roof: `job_state` with the status
+/// and the stored roof area before and after, where one of them changed, and
+/// a sentence that says so.
+fn job_state_into(out: &mut Value, before: &Project, after: &Project) -> Option<String> {
+    let (was, now) = (status_name(before), status_name(after));
+    if was == now && before.result_snapshot == after.result_snapshot {
+        return None;
+    }
+    let area = |p: &Project| p.result_snapshot.as_ref().map(|r| round(r.roof_area, 2));
+    out["job_state"] = json!({
+        "status": { "before": was, "after": now },
+        "stored_area_m2": { "before": area(before), "after": area(after) },
+    });
+    let mut said = Vec::new();
+    if was != now {
+        said.push(format!("the job is `{now}` now, it was `{was}`"));
+    }
+    match (&before.result_snapshot, &after.result_snapshot) {
+        (Some(_), None) => said.push("its stored offer figures are gone".to_string()),
+        (None, Some(_)) => said.push("it has stored offer figures again".to_string()),
+        (a, b) if a != b => said.push("its stored offer figures are other ones".to_string()),
+        _ => {}
+    }
+    Some(format!(
+        "The revert changed more than the design: {}. Tell the user.",
+        said.join(", ")
+    ))
+}
+
 impl Server {
+    /// [`roof_notes_into`] of job `id` as a tool put it into the library (a
+    /// copy, a restore, an import): what calc would say about the roof that
+    /// came with it.
+    pub(crate) fn stored_notes_into(&self, out: &mut Value, id: &str) {
+        let job = self.store.load(id).ok();
+        if let Some(p) = job.filter(|p| p.check_limits().is_ok()) {
+            roof_notes_into(out, self.roof_of(&p).as_deref(), &p);
+        }
+    }
+
+    /// The answer of a revert from `before` to `after`: the figures, what
+    /// `calc` says about the roof ([`roof_notes_into`]), and in `note` what
+    /// became of the job's status and stored result, as a write says it.
+    pub(crate) fn revert_answer(
+        &self,
+        id: &str,
+        before: &Project,
+        after: &Project,
+        repaired: bool,
+    ) -> Value {
+        let mut out = json!({ "id": id, "reverted": true });
+        let geos = self.roof_of(after);
+        roof_notes_into(&mut out, geos.as_deref(), after);
+        self.quantities_into(&mut out, after, geos.as_deref());
+        replaced_note(&mut out, repaired);
+        let mut said: Vec<String> = Vec::new();
+        said.extend(out["note"].as_str().map(str::to_string));
+        said.extend(job_state_into(&mut out, before, after));
+        said.extend(geos.and_then(|g| stored_differs_into(&mut out, &g, after)));
+        if !said.is_empty() {
+            out["note"] = json!(said.join(" "));
+        }
+        out
+    }
+
     /// The job's quantities for an answer, or null with a note when the
-    /// roof takes too long to calculate here ([`Server::roof_of`]).
-    pub(crate) fn quantities_into(&self, out: &mut Value, project: &Project) {
-        match self.roof_of(project) {
-            Some(geos) => out["quantities"] = quantities_of(&geos, project),
+    /// roof takes too long to calculate here (`geos` of [`Server::roof_of`]).
+    fn quantities_into(&self, out: &mut Value, project: &Project, geos: Option<&[RoofGeometry]>) {
+        match geos {
+            Some(geos) => out["quantities"] = quantities_of(geos, project),
             None => {
                 out["quantities"] = Value::Null;
                 out["calculation_note"] = json!(
@@ -755,4 +995,32 @@ pub(crate) fn patches_json(patches: &Patches) -> Value {
             .map(|(k, p)| json!({ "edge": k, "set": p }))
             .collect::<Vec<_>>()
     )
+}
+
+/// The `lines_off_roof` of a write's answer (`GEO-012`, `INP-007`).
+pub(crate) fn lines_off_roof(off: &[tectora_core::check::LineOffRoof]) -> Value {
+    let one = |l: &tectora_core::check::LineOffRoof| {
+        if l.beside_roof {
+            return json!({
+                "kind": "line_off_roof",
+                "line": l.line,
+                "value": l.value,
+                "beside_roof": true,
+                "message": format!(
+                    "note: hand-drawn line {} (0-based) lay on the roof of a tower that is gone from there, and no roof is under an end of it now; its length still counts. Remove it with delete_items or draw it anew (set_manual)",
+                    l.line
+                ),
+            });
+        }
+        json!({
+            "kind": "line_off_roof",
+            "line": l.line,
+            "value": l.value,
+            "message": format!(
+                "note: hand-drawn line {} (0-based) lay on the roof, and after this change an end of it lies {:.2} m above or under the roof; its length still counts as drawn. Set its ends again as [x, y] (set_manual) to lay it on the roof",
+                l.line, l.value
+            ),
+        })
+    };
+    off.iter().map(one).collect()
 }

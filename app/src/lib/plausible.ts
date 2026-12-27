@@ -7,6 +7,7 @@
 // computes the same (`tectora_core::notices`, which the MCP server reports as
 // `input_notices`); `editparity.test.ts` checks both agree.
 
+import { objectNoticeText } from "./badvalues";
 import { num } from "./format";
 import { roundTo } from "./rounding";
 import { t } from "./i18n.svelte";
@@ -22,9 +23,16 @@ export const UNUSUAL = {
   height: 30,
   /** A wall over 200 m is a lost comma in a length. */
   length: 200,
+  /** Degrees (core `model::UNUSUAL_PITCH_DEG`): 35 typed as 85; the lower slope of a mansard stays under it. */
+  pitch: 75,
 } as const;
 
-export type UnusualField = "overhang" | "height" | "length";
+/** Degrees from which an eave without a break may be percent typed as degrees (core `model::STEEP_PITCH_DEG`). */
+const STEEP_PITCH = 60;
+/** Metres under which a building's shorter side is unusual (core `notices::UNUSUAL_SIDE`). */
+const UNUSUAL_SIDE = 1;
+
+export type UnusualField = "overhang" | "height" | "length" | "pitch";
 
 /** Whether a typed value of `field` is unusually large (it is still stored). */
 export function isUnusual(field: UnusualField, v: number | null | undefined): boolean {
@@ -34,9 +42,38 @@ export function isUnusual(field: UnusualField, v: number | null | undefined): bo
 export interface UnusualValue {
   part: number;
   edge: number;
-  field: UnusualField;
+  field: UnusualField | "steep";
   value: number;
+  /** The pitch break the pitch is of. */
+  brk?: number;
 }
+
+/** A wall with this many pitch breaks is a curve drawn in short planes (a round roof), not typed pitches (core `CURVE_BREAKS`). */
+const CURVE_BREAKS = 4;
+
+/** Whether a pitch is of an unusually steep roof plane; 90° is an upright wall. */
+export const steepPitch = (deg: number | null | undefined) => isUnusual("pitch", deg) && Math.abs(deg! - 90) > 0.001;
+
+/** The steepest unusual plane of a wall: its pitch and the pitch break it is (core `notices::steep`). */
+function steep(e: EdgeDef): { value: number; brk?: number } | null {
+  const breaks = e.breaks ?? [];
+  if (breaks.length >= CURVE_BREAKS) return null;
+  const first = isGable(e) ? e.half_hip?.pitch_deg : e.pitch_deg;
+  if (first === undefined) return null;
+  // A half-hip of 90° does nothing: it is told, an upright wall is not.
+  const steepFirst = isGable(e) ? isUnusual("pitch", first) : steepPitch(first);
+  let found: { value: number; brk?: number } | null = steepFirst ? { value: first } : null;
+  breaks.forEach((b, brk) => {
+    if (steepPitch(b.pitch_deg) && (!found || b.pitch_deg > found.value)) found = { value: b.pitch_deg, brk };
+  });
+  return found;
+}
+
+/** Whether an eave without a break is so steep that its percent may have been typed as degrees (core `steep_pitch`). */
+export const maybePercent = (e: EdgeDef) => !isGable(e) && !(e.breaks ?? []).length && e.pitch_deg >= STEEP_PITCH && e.pitch_deg <= UNUSUAL.pitch;
+
+/** The core's notice kind of an unusual value. */
+export const unusualKind = (u: Pick<UnusualValue, "field">) => (u.field === "steep" ? "steep_pitch" : `unusual_${u.field}`);
 
 /** Every wall value of the job that is unusually large, in wall order. */
 export function unusualValues(project: Pick<Project, "parts">): UnusualValue[] {
@@ -44,15 +81,53 @@ export function unusualValues(project: Pick<Project, "parts">): UnusualValue[] {
   project.parts.forEach((p, pi) => {
     const n = p.edges.length;
     p.edges.forEach((e, ei) => {
-      if (isMarker(e)) return;
-      if (isUnusual("overhang", e.overhang)) out.push({ part: pi, edge: ei, field: "overhang", value: e.overhang });
-      if (isUnusual("height", e.eave_height)) out.push({ part: pi, edge: ei, field: "height", value: e.eave_height });
-      const b = p.edges[(ei + 1) % n].start;
-      const len = Math.hypot(b.x - e.start.x, b.y - e.start.y);
+      // A direction change has a plane of its own: what it does not share with the wall after it is told.
+      const next = p.edges[(ei + 1) % n];
+      const news = (same: boolean) => !isMarker(e) || !same;
+      if (isUnusual("overhang", e.overhang) && news(e.overhang === next.overhang)) out.push({ part: pi, edge: ei, field: "overhang", value: e.overhang });
+      if (isUnusual("height", e.eave_height) && news(e.eave_height === next.eave_height)) out.push({ part: pi, edge: ei, field: "height", value: e.eave_height });
+      if (!news(e.pitch_deg === next.pitch_deg)) return;
+      const s = steep(e);
+      if (s) out.push({ part: pi, edge: ei, field: "pitch", ...s });
+      else if (maybePercent(e)) out.push({ part: pi, edge: ei, field: "steep", value: e.pitch_deg });
+      const len = Math.hypot(next.start.x - e.start.x, next.start.y - e.start.y);
       if (isUnusual("length", len)) out.push({ part: pi, edge: ei, field: "length", value: len });
     });
   });
   return out;
+}
+
+/**
+ * The buildings whose shorter side is under 1 m, or whose longer one is over
+ * the wall limit though none of its walls is (core `notices::unusual_sizes`,
+ * MCP `input_notices` kind `unusual_size`): metres typed as centimetres.
+ */
+export function unusualSizes(project: Pick<Project, "parts">): { part: number; value: number }[] {
+  return project.parts.flatMap((p, part) => {
+    const pts = p.edges.map((e) => e.start);
+    const extent = (x: number, y: number) => {
+      let [lo, hi] = [Infinity, -Infinity];
+      for (const q of pts) {
+        const v = q.x * x + q.y * y;
+        lo = Math.min(lo, v);
+        hi = Math.max(hi, v);
+      }
+      return hi - lo;
+    };
+    let [short, long, wall] = [Infinity, 0, false];
+    pts.forEach((a, i) => {
+      const b = pts[(i + 1) % pts.length];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (isUnusual("length", len)) wall = true;
+      // A wall under 1 cm has no direction of its own (core `MIN_WALL_LENGTH`).
+      if (!(len > 0.01)) return;
+      const [x, y] = [(b.x - a.x) / len, (b.y - a.y) / len];
+      const [u, v] = [extent(x, y), extent(-y, x)];
+      if (Math.min(u, v) < short) [short, long] = [Math.min(u, v), Math.max(u, v)];
+    });
+    if (short < UNUSUAL_SIDE) return [{ part, value: short }];
+    return isUnusual("length", long) && !wall ? [{ part, value: long }] : [];
+  });
 }
 
 /** The length a hand-drawn line counts with: the one typed in, else its ends' 3D distance (core `ManualLine::length`). */
@@ -109,6 +184,9 @@ export function breakDefault(top: number, ridge: number | null): number {
   return roundTo(h, 2);
 }
 
+/** Whether a pitch break above `top` still fits under the ridge (`breakDefault` puts it at or over the ridge when not, UI-10). */
+export const breakFits = (top: number, ridge: number | null) => ridge === null || ridge > top + 0.1;
+
 /** Pitch of a new half-hip, degrees (core `notices::HALF_HIP_DEFAULT_PITCH`). */
 export const HALF_HIP_PITCH = 50;
 
@@ -152,7 +230,8 @@ export function inputWarnings(project: Pick<Project, "parts" | "manual_lines"> |
   if (!project) return [];
   const many = project.parts.length > 1;
   const name = (pi: number) => (many ? partLabel(project.parts[pi]?.name ?? "", pi) : null);
-  const out = unusualValues(project).map((u) => ({ part: name(u.part), text: t(`res.warn.unusual_${u.field}`, { n: u.edge + 1, v: num(u.value) }) }));
+  const out = unusualValues(project).map((u) => ({ part: name(u.part), text: t(`res.warn.${unusualKind(u)}`, { n: u.edge + 1, v: num(u.value) }) }));
+  for (const u of unusualSizes(project)) out.push({ part: name(u.part), text: t("res.warn.unusual_size", { v: num(u.value) }) });
   // A hand-drawn line belongs to no building (core C5, toolbar check U9).
   for (const u of unusualLines(project)) out.push({ part: null, text: t("res.warn.unusual_line_length", { n: u.line + 1, v: num(u.value) }) });
   for (const r of aboveRidgeIssues(project, result)) {
@@ -161,6 +240,11 @@ export function inputWarnings(project: Pick<Project, "parts" | "manual_lines"> |
         ? t("res.warn.half_hip_above_ridge", { n: r.edge + 1, v: num(r.ridge) })
         : t("res.warn.break_above_ridge", { n: r.edge + 1, k: r.brk + 1, v: num(r.ridge) });
     out.push({ part: name(r.part), text });
+  }
+  // What the core says of the objects on the roof (`INP-007`): each names its object.
+  for (const n of result?.object_notices ?? []) {
+    const text = objectNoticeText(n);
+    if (text) out.push({ part: null, text });
   }
   return out;
 }

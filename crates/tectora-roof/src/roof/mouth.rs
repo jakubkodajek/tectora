@@ -346,7 +346,7 @@ fn named(mut l: Line, p: &Part, parts: &[Part]) -> Option<Line> {
             l.walls = [Some(p.wall), Some(o.wall)];
         } else {
             // Seen from outside its eave, the plane rising ahead.
-            let square = p.plane.g.dot(inward).abs() <= PARALLEL_EPS.sqrt() * p.plane.g.len();
+            let square = square_as_drawn(p.plane.g, inward);
             l.kind = match (square, p.plane.g.dot(u) > 0.0) {
                 (false, _) => LineKind::VergeOblique,
                 (true, true) => LineKind::VergeRight,

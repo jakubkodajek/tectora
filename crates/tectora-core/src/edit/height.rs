@@ -19,15 +19,15 @@
 //! [no source: an editor convenience.] Raising or lowering the building
 //! carries its roof along: every wall's eave height, pitch breaks and
 //! half-hip move by the building's shift, so each wall keeps its own eave
-//! below or above the wall top. The dormers, chimneys, towers (their base
-//! height) and hand-drawn lines on the building (as the transform
-//! operations pick them: their centre inside the outline) move by the
-//! same shift.
+//! below or above the wall top. The dormers and chimneys (their centre inside
+//! the outline), towers (their base height) and hand-drawn lines on the
+//! building (as the transform operations pick these two) move by the same
+//! shift.
 //! [`set_part_eave_height`] is the other way round: every wall at one eave
 //! height, the building height unchanged.
 
 use super::round_to;
-use super::transform::inside_outline;
+use super::transform::{DrawnOn, inside_outline, tower_on};
 use crate::geom::Point2;
 use crate::model::{EdgeDef, Project, RoofPart};
 
@@ -98,36 +98,65 @@ fn walls(project: &Project, part: usize) -> Result<&RoofPart, String> {
 }
 
 /// Moves the dormers, chimneys, towers and hand-drawn lines on part `part`
-/// (centre inside its outline) up by `d`. Returns whether any moved;
-/// refused when a tower that moved has a problem it did not have (its
-/// overhang's eave under the ground), with the tower's index and code, so
-/// the app's command and MCP answer alike (audit r3 ARCH-002).
+/// (centre inside its outline; a tower by `tower_on`, a line by [`DrawnOn`]) up by `d`. Returns
+/// whether any moved;
+/// refused when a tower that moved has a problem it did not have (its base
+/// or its overhang's eave under the ground), with the tower's index and
+/// code, so the app's command and MCP answer alike (audit r3 ARCH-002), and
+/// when a dormer's eave, the top a chimney was given or a line would go under the
+/// ground: moved back up it would else stand elsewhere (`INP-007`). The end of
+/// a line at height 0 lies on no roof (`GEO-012`): it moves with the line, so
+/// that its length stays, and refuses nothing.
 fn move_objects(project: &mut Project, part: usize, d: f64) -> Result<bool, String> {
     if d == 0.0 {
         return Ok(false);
     }
     let outline = project.parts[part].clone();
     let on = |q: Point2| inside_outline(&outline, q);
+    // Only what the move puts there: a stored one may be raised.
+    let above = |what: &str, k: usize, z: f64| {
+        if d < 0.0 && z < 0.0 {
+            return Err(format!(
+                "below_ground: the building's height would put {what} index {k} at {z:.3} m, below the ground; move or delete it first"
+            ));
+        }
+        Ok(())
+    };
     let mut changed = false;
-    for dm in &mut project.dormers {
+    for (k, dm) in project.dormers.iter_mut().enumerate() {
         if on(centre(dm.edges.iter().map(|e| e.start).chain([dm.end]))) {
             dm.edges.iter_mut().for_each(|e| shift(e, d));
+            let eaves = dm.edges.iter().map(|e| e.eave_height);
+            above("dormer", k, eaves.fold(f64::INFINITY, f64::min))?;
             changed = true;
         }
     }
-    for c in &mut project.chimneys {
+    for (k, c) in project.chimneys.iter_mut().enumerate() {
         if on(centre(c.corners.iter().copied())) {
+            // One at 0 never got a height (`chimney_below_roof`): it goes with
+            // its roof, as deep under it as it was.
+            let given = c.height > 0.0;
             c.height = round_to(c.height + d, 3);
+            if given {
+                above("chimney", k, c.height)?;
+            }
             changed = true;
         }
     }
     // A tower's base rises with the building as a chimney's top does
-    // (audit r2 ARCH-001); never below the ground.
+    // (audit r2 ARCH-001).
     for (k, t) in project.towers.iter_mut().enumerate() {
-        if on(t.center) {
+        if tower_on(&outline, t.center) {
             let had: Vec<&str> = t.problems().into_iter().map(|p| p.0).collect();
-            t.base_height = round_to((t.base_height + d).max(0.0), 3);
-            if let Some((code, msg)) = t.problems().into_iter().find(|p| !had.contains(&p.0)) {
+            let base = round_to(t.base_height + d, 3);
+            // With the base on the ground first: an eave under it says more
+            // than the base does.
+            t.base_height = base.max(0.0);
+            let new =
+                |t: &crate::tower::Tower| (t.problems().into_iter()).find(|p| !had.contains(&p.0));
+            let eave = new(t);
+            t.base_height = base;
+            if let Some((code, msg)) = eave.or_else(|| new(t)) {
                 return Err(format!(
                     "the building's height would leave tower index {k} wrong: {msg} ({code})"
                 ));
@@ -135,13 +164,19 @@ fn move_objects(project: &mut Project, part: usize, d: f64) -> Result<bool, Stri
             changed = true;
         }
     }
-    for l in &mut project.manual_lines {
-        if on(Point2::new(
-            (l.a[0] + l.b[0]) / 2.0,
-            (l.a[1] + l.b[1]) / 2.0,
-        )) {
-            for q in [&mut l.a, &mut l.b] {
-                q[2] = round_to(q[2] + d, 3);
+    if project.manual_lines.is_empty() {
+        return Ok(changed);
+    }
+    let drawn = DrawnOn::new(&project.parts);
+    for (k, l) in project.manual_lines.iter_mut().enumerate() {
+        if !drawn.line(l, part) {
+            continue;
+        }
+        for q in [&mut l.a, &mut l.b] {
+            let was = q[2];
+            q[2] = round_to(was + d, 3);
+            if was != 0.0 {
+                above("line", k, q[2])?;
             }
             changed = true;
         }
@@ -209,15 +244,15 @@ pub fn set_part_eave_height(
         .iter()
         .map(|e| e.eave_height)
         .fold(f64::INFINITY, f64::min);
-    let keep = p.building_height();
+    let had = p.height;
     let d = round_to(eave_height - lowest, 3);
     let mut changed = false;
     // On a copy: a tower the change would spoil refuses it whole.
     let mut next = project.clone();
     let pm = &mut next.parts[part];
-    if pm.height.is_none() && keep.is_some() && d != 0.0 {
-        pm.height = keep;
-        changed = true;
+    if d != 0.0 {
+        pm.freeze_height();
+        changed = pm.height != had;
     }
     for e in &mut pm.edges {
         let before = e.clone();

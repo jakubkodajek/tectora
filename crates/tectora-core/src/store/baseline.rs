@@ -985,7 +985,7 @@ impl Store {
             .get(pos)
             .and_then(|e| e.before.as_ref().or(e.after.as_ref()));
         let settled = settled.unwrap_or(&b.project);
-        super::revert::refuse_overlap(id, now.as_ref(), Some(settled), &b.project)?;
+        super::revert::refuse_broken(id, now.as_ref(), Some(settled), &b.project)?;
         // The AI's creation stays: counted and named from the step after
         // it, when the log still holds it (ARCH-2005).
         let from = if b.created

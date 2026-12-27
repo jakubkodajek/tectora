@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::round_to;
 use crate::geom::Point2;
+use crate::model::MIN_OBJECT_SIDE;
 
 /// Sides shorter than this, m, give no direction.
 const MIN_SIDE: f64 = 1e-6;
@@ -109,14 +110,23 @@ pub fn reshape_opening(corners: &[Point2], to: &OpeningBox) -> Result<Vec<Point2
     if !(ok(to.x) && ok(to.y) && ok(to.rotation_deg)) {
         return Err("x, y and rotation must be finite numbers in range".into());
     }
-    if !(to.width.is_finite() && to.depth.is_finite() && to.width >= 0.01 && to.depth >= 0.01) {
-        return Err("width and depth must be at least 0.01 m".into());
+    let was = opening_box(corners).expect("frame exists");
+    let same = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    // A smaller one an older job holds can still be moved, turned and made
+    // larger (`INP-007`).
+    let least = |to: f64, was: f64| to >= MIN_OBJECT_SIDE || (to >= 0.01 && to >= was - 1e-9);
+    if !(to.width.is_finite()
+        && to.depth.is_finite()
+        && least(to.width, was.width)
+        && least(to.depth, was.depth))
+    {
+        return Err(format!(
+            "width and depth must be at least {MIN_OBJECT_SIDE} m (a shorter side an object has already may stay, if it is at least 0.01 m)"
+        ));
     }
     if to.width > 100.0 || to.depth > 100.0 {
         return Err("width and depth must be at most 100 m".into());
     }
-    let was = opening_box(corners).expect("frame exists");
-    let same = |a: f64, b: f64| (a - b).abs() < 1e-9;
     let (u, v) = if same(to.rotation_deg, was.rotation_deg) {
         (f.u, f.v)
     } else {

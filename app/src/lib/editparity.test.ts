@@ -100,6 +100,12 @@ function run(op: string, a: any): any {
       return planMap(a.map).apply(a.p);
     case "inside_outline":
       return tf.insideOutline(a.part, a.p);
+    case "tower_on":
+      return tf.towerOn(a.part, a.p);
+    case "drawn_on": {
+      const on = tf.drawnOn(a.parts);
+      return a.parts.map((_: unknown, i: number) => on(a.points, i));
+    }
     case "default_params":
       return dm.defaultParams(a.kind, a.start, a.angle, a.eave);
     case "build_dormer":
@@ -121,7 +127,9 @@ function run(op: string, a: any): any {
     case "eave_pitch":
       return wt.eavePitch(a.edges, a.edge, a.own, a.preset);
     case "unusual_values":
-      return pl.unusualValues(a.project).map((u) => ({ kind: `unusual_${u.field}`, part: u.part, edge: u.edge, value: u.value }));
+      return pl.unusualValues(a.project).map((u) => ({ kind: pl.unusualKind(u), part: u.part, edge: u.edge, ...(u.brk === undefined ? {} : { break: u.brk }), value: u.value }));
+    case "unusual_sizes":
+      return pl.unusualSizes(a.project).map((u) => ({ kind: "unusual_size", part: u.part, value: u.value }));
     case "unusual_lines":
       return pl.unusualLines(a.project).map((u) => ({ kind: "unusual_line_length", line: u.line, value: u.value }));
     case "above_ridge_issues": {

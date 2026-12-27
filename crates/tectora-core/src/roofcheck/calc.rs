@@ -49,6 +49,8 @@ pub(super) fn items(
                         ProblemItem::Chimney => "chimney",
                         ProblemItem::Opening => "opening",
                         ProblemItem::Window => "window",
+                        ProblemItem::ManualLine => "manual_line",
+                        ProblemItem::ManualFace => "manual_face",
                         _ => "tower",
                     },
                     index: p.index,
@@ -94,9 +96,22 @@ pub(super) fn items(
             target: Some(CheckTarget {
                 part: n.part,
                 wall: n.edge,
-                object: n.line.map(|index| ObjectRef {
+                object: (n.line.map(|index| ObjectRef {
                     kind: "manual_line",
                     index,
+                }))
+                .or_else(|| {
+                    use crate::edit::transform::ItemKind;
+                    n.object.map(|o| ObjectRef {
+                        kind: match o.kind {
+                            ItemKind::Dormer => "dormer",
+                            ItemKind::Chimney => "chimney",
+                            ItemKind::Window => "window",
+                            ItemKind::RoofOpening => "opening",
+                            _ => "object",
+                        },
+                        index: o.index,
+                    })
                 }),
                 ..Default::default()
             }),
@@ -136,11 +151,28 @@ fn warning_item(part: Option<usize>, w: &RoofWarning) -> CheckItem {
             kind: "manual_face",
             index: f,
         })
-    } else {
-        w.towers.first().map(|&t| ObjectRef {
+    } else if let Some(l) = w.line {
+        Some(ObjectRef {
+            kind: "manual_line",
+            index: l,
+        })
+    } else if let Some(&t) = w.towers.first() {
+        Some(ObjectRef {
             kind: "tower",
             index: t,
         })
+    } else if w.kind == crate::check::WarningKind::ObjectPartlyOffRoof {
+        use crate::edit::transform::ItemKind;
+        w.objects.first().map(|o| ObjectRef {
+            kind: match o.kind {
+                ItemKind::Window => "window",
+                ItemKind::Chimney => "chimney",
+                _ => "opening",
+            },
+            index: o.index,
+        })
+    } else {
+        None
     };
     let (code, status) = if w.kind.is_notice() {
         ("calc_notice", Status::Ok)

@@ -5,13 +5,14 @@ use crate::geom::boxes::{apart, boxed};
 use crate::geom::grid::Grid;
 use crate::geom::poly::{Convex, Plane, Poly, Scratch, Where, locate};
 use crate::predicates::{
-    BESIDE_EPS, DRAWN_EPS, FLAT_GRADE, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2,
+    BESIDE_EPS, DRAWN_EPS, FLAT_GRADE, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2, segment_distance,
+    segment_within,
 };
 use crate::predicates::{POINT_EPS_X4, POINT_EPS_X8, POINT_EPS_X16};
 use crate::roof::{Line, LineKind};
 
 use super::pairs::{is_abutment, is_edge};
-use super::prepare::{Part, one_plane_measured_square, overhangs_meet};
+use super::prepare::{Part, one_askew_surface, one_plane_measured_square, overhangs_meet};
 use super::strips::CORNER_SIN;
 
 /// The stretch `s` to `t` of the line `l` of building `a`, in pieces, each
@@ -52,7 +53,7 @@ pub(super) fn on_a_roof(
         .filter(|(b, pb)| {
             *b != a
                 && (pb.above.is_some() == pa.above.is_some() || pb.above.is_none())
-                && !apart(&m, &pb.around, POINT_EPS)
+                && !apart(&m, &pb.around, DRAWN_EPS + POINT_EPS)
         })
         .map(|(_, pb)| (pb, pb.above.is_some() == pa.above.is_some()))
         .collect();
@@ -124,30 +125,52 @@ pub(super) fn on_a_roof(
                     })
         });
         // Or the line lies on a wall of another building that stands
-        // above it: just outside the eave is inside those walls, and the
+        // above it, on it or short of it by no more than is drawn: just
+        // outside the eave is inside those walls, and the
         // roof there is higher than the line, measured on the line (so
         // that its pitch does not count). The plane ends at its bottom on that
         // wall.
-        let wall = !gutter
-            && rises.unit().is_some()
-            && near.iter().any(|(pb, _)| {
-                locate(&pb.walls, mid) == Where::OnSide
-                    && locate(&pb.walls, below) == Where::Inside
-                    && pb
-                        .faces
-                        .iter()
-                        .filter(|(plan, _)| {
-                            plan.len() >= 3 && locate(plan, below) != Where::Outside
-                        })
-                        .min_by(|(_, f), (_, g)| f.at(below).total_cmp(&g.at(below)))
-                        .is_some_and(|(_, plane)| plane.at(mid) - z > DRAWN_EPS + SURFACE_EPS)
-            });
+        // Of two buildings no wall shows where the roof that goes on over it is
+        // there no more than `DRAWN_EPS` above or below the line and rises
+        // away from it: a gutter.
+        let on_a_wall = |pb: &Part| -> Option<LineKind> {
+            rises.unit()?;
+            if locate(&pb.walls, mid) == Where::Inside {
+                return None;
+            }
+            let wall = |i: usize| (pb.walls[i], pb.walls[(i + 1) % pb.walls.len()]);
+            crate::work::tick(pb.walls.len());
+            let (wa, wb) = (0..pb.walls.len()).map(wall).find(|&(a, b)| {
+                [at(u), at(v)]
+                    .iter()
+                    .all(|q| segment_within(*q, a, b, DRAWN_EPS + POINT_EPS))
+            })?;
+            let short = segment_distance(mid, wa, wb);
+            let below = below - (mid - below) * (short / BESIDE_EPS);
+            if locate(&pb.walls, below) != Where::Inside {
+                return None;
+            }
+            let (gi, (_, plane)) = (pb.faces.iter().enumerate())
+                .filter(|(_, (plan, _))| plan.len() >= 3 && locate(plan, below) != Where::Outside)
+                .min_by(|(_, (_, f)), (_, (_, g))| f.at(below).total_cmp(&g.at(below)))?;
+            let (drawn, top) = (DRAWN_EPS + SURFACE_EPS, plane.at(mid));
+            let no_wall = pa.above.is_none()
+                && pb.above.is_none()
+                && (top - z).abs() <= drawn
+                && top > pb.eave[gi] + drawn
+                && plane.g.dot(rises) < 0.0
+                && plane.g.dot(d).abs() < FLAT_GRADE * d.len();
+            if top - z > drawn {
+                Some(LineKind::WallRear)
+            } else {
+                no_wall.then_some(LineKind::Gutter)
+            }
+        };
         let kind = if gutter {
             Some(LineKind::Gutter)
-        } else if wall {
-            Some(LineKind::WallRear)
         } else {
-            None
+            let found: Vec<LineKind> = near.iter().filter_map(|(pb, _)| on_a_wall(pb)).collect();
+            (found.iter().copied().find(|k| *k == LineKind::WallRear)).or(found.first().copied())
         };
         match out.last_mut() {
             Some(last) if last.2 == kind => last.1 = v,
@@ -205,8 +228,9 @@ pub(super) struct Surface {
     /// The same as a polygon, its sides cuts that are no line.
     pub(super) poly: Poly,
     pub(super) plane: Plane,
-    /// Its building.
+    /// Its building, and its face there.
     pub(super) part: usize,
+    pub(super) face: usize,
     /// The box of its plan outline.
     pub(super) span: [f64; 4],
     /// How far from its plane a point lies in it as drawn: `DRAWN_EPS`
@@ -281,6 +305,9 @@ struct Near<'a> {
     /// The pieces in the line's plane, as drawn, with their boxes.
     pieces: Vec<(&'a Surface, [f64; 4])>,
     planes: Vec<Plane>,
+    /// The pieces of other buildings that are one surface with a face of the
+    /// line's own though a little askew: a long line leaves their plane.
+    askew: Vec<&'a Surface>,
 }
 
 /// What [`seen`] finds along a line, kept from line to line to save the
@@ -423,6 +450,7 @@ fn crossings<'a>(by: &Hiders<'a>, q: &Probe<'_>, kept: &mut Kept<'a>) {
         dlen,
         skip,
         me,
+        mine,
         ..
     } = *q;
     let Kept {
@@ -433,6 +461,7 @@ fn crossings<'a>(by: &Hiders<'a>, q: &Probe<'_>, kept: &mut Kept<'a>) {
                 holes: my_holes,
                 pieces: near,
                 planes,
+                askew,
             },
         filed: my_pieces,
         mine_near,
@@ -528,6 +557,20 @@ fn crossings<'a>(by: &Hiders<'a>, q: &Probe<'_>, kept: &mut Kept<'a>) {
             .map(|&(_, i)| (&surface[i], surface[i].span)),
     );
     for (piece, _) in &*near {
+        cross(cuts, &piece.plan);
+    }
+    askew.clear();
+    if let Some(pa) = parts.get(me) {
+        crate::work::tick(my_pieces.len() * mine.len());
+        askew.extend(my_pieces.iter().filter_map(|&i| {
+            let piece = surface.get(i)?;
+            let pb = parts.get(piece.part)?;
+            let one =
+                |fi: &usize| *fi < pa.faces.len() && one_askew_surface(pa, *fi, pb, piece.face);
+            (piece.part != me && reaches(&piece.span) && mine.iter().any(one)).then_some(piece)
+        }));
+    }
+    for piece in &*askew {
         cross(cuts, &piece.plan);
     }
     // Where another building's face in the line's plane comes within
@@ -693,6 +736,7 @@ fn hidden_at(
         dlen,
         side,
         me,
+        mine,
         ..
     } = *q;
     let Near {
@@ -700,6 +744,7 @@ fn hidden_at(
         holes: my_holes,
         pieces: near,
         planes,
+        askew,
     } = nr;
     let (p, z) = (p0 + d * m, l.a[2] + (l.b[2] - l.a[2]) * m);
     // On an overhang of its own building: outside its walls.
@@ -790,6 +835,32 @@ fn hidden_at(
             })
         })
     };
+    // Or a face of the line's own lies on one side, on the other another
+    // building's that is one surface with it though a little askew.
+    let flat_askew = || {
+        side.filter(|_| !askew.is_empty()).is_some_and(|n| {
+            [(0, -BESIDE_EPS), (1, BESIDE_EPS)]
+                .iter()
+                .any(|&(own, off)| {
+                    let across = p + n * off;
+                    crate::work::tick(askew.len() * near.len());
+                    near.iter().enumerate().any(|(i, (a, _))| {
+                        if a.part != me || !mine.contains(&a.face) || !beside(i, own, n) {
+                            return false;
+                        }
+                        askew.iter().any(|b| {
+                            locate(&b.plan, across) != Where::Outside
+                                && one_askew_surface(&parts[me], a.face, &parts[b.part], b.face)
+                                && near.iter().enumerate().all(|(k, (c, _))| {
+                                    one_plane_measured_square(&a.plane, &c.plane, p)
+                                        || one_plane_measured_square(&b.plane, &c.plane, p)
+                                        || !(beside(k, 0, n) || beside(k, 1, n))
+                                })
+                        })
+                    })
+                })
+        })
+    };
     // No line without a roof beside it, and of a dormer only what
     // lies above the roof it stands on.
     let bare = || side.is_some() && !roofed.iter().any(|&(lo, hi)| lo <= m && m <= hi);
@@ -809,6 +880,7 @@ fn hidden_at(
             .filter_map(|&b| Some((b, parts.get(b)?)))
             .any(|(b, pb)| building_hides(by, q, Spot { p, z, free }, b, pb, ats))
         || flat()
+        || flat_askew()
         || bare()
 }
 
@@ -855,19 +927,17 @@ fn building_hides(
     // built is booked (the eave of a dormer under a copy of
     // it moved along its run, its face 0.026 mm above, went
     // in every pose).
-    let mut over = pb
-        .faces
-        .iter()
-        .zip(ats.iter())
-        .filter(|((plan, _), at)| plan.len() >= 3 && **at != Where::Outside)
+    let mut over = (pb.faces.iter().zip(ats.iter()).enumerate())
+        .filter(|(_, ((plan, _), at))| plan.len() >= 3 && **at != Where::Outside)
         .peekable();
     if over.peek().is_some()
-        && over.all(|((_, plane), _)| {
+        && over.all(|(gi, ((_, plane), _))| {
             mine.iter().map(|&fi| (me, fi)).chain(face).any(|(k, fi)| {
-                parts
-                    .get(k)
-                    .and_then(|pk| pk.faces.get(fi))
-                    .is_some_and(|f| one_plane_measured_square(&f.1, plane, p))
+                let of = parts.get(k).filter(|pk| fi < pk.faces.len());
+                of.is_some_and(|pk| {
+                    one_plane_measured_square(&pk.faces[fi].1, plane, p)
+                        || one_askew_surface(pk, fi, pb, gi)
+                })
             })
         })
     {

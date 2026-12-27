@@ -334,7 +334,10 @@ fn all_of(p: &Project) -> RestoredObjects {
         roof_openings: p.roof_openings.clone(),
         dormers: p.dormers.clone(),
         towers: p.towers.clone(),
+        manual_lines: p.manual_lines.clone(),
+        manual_faces: p.manual_faces.clone(),
         parts: p.parts.clone(),
+        jobs: vec![tectora_core::store::jobrules::JobState::of(p)],
     }
 }
 

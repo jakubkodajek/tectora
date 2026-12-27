@@ -7,17 +7,18 @@
   import { onDestroy } from "svelte";
   import { api } from "./api";
   import { carryAlong } from "./carry";
+  import { fronted, reshaped } from "./dormershape";
   import { numberLocale, t } from "./i18n.svelte";
   import { radiogroup } from "./tabs";
   import { materialIds, materialName } from "./materials";
-  import { DORMER_KINDS, buildDormer, defaultParams, dormerSection, parseDormer, eaveFor, solveDormer, type DormerKind, type DormerParams, type HostSlope, type SectionProblem, type SectionTarget } from "./dormers";
+  import { DORMER_KINDS, buildDormer, defaultParams, dormerSection, parseDormer, eaveFor, fitHalfHip, halfHipMax, solveDormer, type DormerKind, type DormerParams, type HostSlope, type SectionProblem, type SectionTarget } from "./dormers";
   import { MAX_ROUND_SEGMENTS } from "./roundroof";
   import { formatNumber, numeric } from "./numeric.svelte";
   import type { Placement, Project } from "./types";
   import PlaceFields from "./PlaceFields.svelte";
   import { notifyError, notifyRefusal } from "./notify.svelte";
   import { describeError, dormerRefusal, type Described } from "./errors";
-  import { PITCH } from "./limits";
+  import { DORMER_OVERHANG, DORMER_WIDTH, OBJECT_SIZE_MAX, PITCH } from "./limits";
 
   let {
     project,
@@ -156,17 +157,20 @@
   let problem = $state<SectionProblem | null>(null);
 
   const angleDeg = $derived(+(((params.angle * 180) / Math.PI + 360) % 360).toFixed(2));
-  const fronted = (k: DormerKind) => k === "shed" || k === "trapezoid";
   /** A shed dormer, or a trapezoid whose shed roof meets the roof before its cheeks close. */
   const shedTop = $derived(params.kind === "shed" || (params.kind === "trapezoid" && (sec?.back_width ?? 0) > 0));
   const hasRidge = $derived(!shedTop);
 
   function set(patch: Partial<DormerParams>) {
     edited = true;
+    // A pitch typed is never changed by an answer still out.
+    if (patch.front_pitch_deg !== undefined) frontAsked++;
+    if (patch.eave_height !== undefined) forgetShape();
     const next = { ...params, ...patch };
     if (patch.kind && fronted(patch.kind) && !fronted(params.kind)) {
       next.front_pitch_deg = defaultParams(patch.kind, next.start, next.angle, next.eave_height).front_pitch_deg;
     }
+    if (patch.kind === "half_hip") next.half_hip_height = fitHalfHip(next).half_hip_height;
     // A pointed dormer's eave lies on the roof (DACAD: Spitzgaube).
     if (next.kind === "pointed" && host) {
       const e = eaveFor(next, host, { wall_height: 0 });
@@ -194,6 +198,9 @@
     notice = aboveRoof !== null ? t("dormer.aboveRoof", { v: fmt(aboveRoof, 2) }) : null;
   });
 
+  /** The dormer as it stands: a field refused earlier is right again once another field's value was taken (UI-08). */
+  const stamp = $derived(JSON.stringify(params));
+
   /**
    * Asks the core whether the dormer with `patch` can be stored (an eave
    * below the roof, a pitch under 2°: MATH-001, MATH-003) and only then
@@ -214,14 +221,17 @@
     return p;
   }
   async function checkedNow(patch: Partial<DormerParams>, apply: () => void): Promise<true | string | false> {
-    const next = { ...$state.snapshot(params), ...patch } as DormerParams;
+    const now = $state.snapshot(params) as DormerParams;
+    let next: DormerParams = { ...now, ...patch };
     // The whole job, as the save judges it: a new dormer comes last.
     const before = $state.snapshot(project) as Project;
     const at = index ?? before.dormers.length;
-    const d = buildDormer(next);
-    if (index !== null) d.host_wall = before.dormers[at]?.host_wall;
-    const probe = { ...before, dormers: [...before.dormers.slice(0, at), d, ...before.dormers.slice(at + 1)] };
     try {
+      // Judged with the eave it will have (R3-OBJ-03).
+      if (patch.pitch_deg !== undefined || patch.front_pitch_deg !== undefined) next = await reshaped(before, shapeWas ?? now, next, shapeFront || patch.front_pitch_deg !== undefined);
+      const d = buildDormer(next);
+      const probe = { ...before, dormers: [...before.dormers.slice(0, at), d, ...before.dormers.slice(at + 1)] };
+      if (index !== null && before.dormers[at]) d.host_wall = await api.hostWallAfter(before.dormers[at], d);
       if (index !== null) await carryAlong(before, probe, at);
       await api.checkDormer(probe, at, index === null ? null : before);
     } catch (e) {
@@ -256,13 +266,48 @@
     if (refusal !== null) refusal = null;
   }
 
-  /** Keeps the front wall height when the shape changes, as the dialog does. */
+  /** The dormer before the shape edits the core has not answered yet, and whether one of them was its front pitch. */
+  let shapeWas: DormerParams | null = null;
+  let shapeFront = false;
+  let shapeAsked = 0;
+  function forgetShape() {
+    shapeAsked++;
+    shapeWas = null;
+    shapeFront = false;
+  }
+  /** Changes the shape; the front wall keeps its height, and the core says which eave and front pitch follow, as in the bar and MCP update_dormer. */
   function setShape(patch: Partial<DormerParams>) {
-    const wall = sec?.wall_height;
+    shapeWas ??= $state.snapshot(params) as DormerParams;
+    if (patch.front_pitch_deg !== undefined) shapeFront = true;
+    else if (patch.kind) shapeFront = false;
     set(patch);
-    if (host && wall !== undefined && params.kind !== "pointed") {
-      const e = eaveFor(params, host, { wall_height: Math.max(0, wall) });
-      if (typeof e === "number") params = { ...params, eave_height: e };
+    void track(followShape(shapeWas));
+  }
+  async function followShape(was: DormerParams) {
+    const n = ++shapeAsked;
+    try {
+      const { eave_height, front_pitch_deg } = await reshaped($state.snapshot(project) as Project, was, $state.snapshot(params) as DormerParams, shapeFront);
+      if (closed || n !== shapeAsked) return;
+      params = { ...params, eave_height, front_pitch_deg };
+      forgetShape();
+    } catch (e) {
+      if (closed || n !== shapeAsked) return;
+      forgetShape();
+      notifyError(e, "calc");
+    }
+  }
+
+  let frontAsked = 0;
+  /** The usual front pitch of a kind just chosen gives way to the one the core says the roof carries (MCP add_dormer), the front wall kept. */
+  async function suitFront() {
+    const n = ++frontAsked;
+    const { kind, front_pitch_deg } = params;
+    try {
+      const deg = await api.dormerFrontPitch($state.snapshot(project) as Project, $state.snapshot(params) as DormerParams, null, sec ? Math.max(0, sec.wall_height) : null);
+      if (closed || n !== frontAsked || params.kind !== kind || deg === front_pitch_deg) return;
+      setShape({ front_pitch_deg: deg });
+    } catch (e) {
+      if (!closed && n === frontAsked) notifyError(e, "calc");
     }
   }
 
@@ -272,6 +317,7 @@
     if (typeof e === "number") {
       edited = true;
       problem = null;
+      forgetShape();
       params = { ...params, eave_height: e };
     } else {
       problem = e;
@@ -292,10 +338,12 @@
 
   function reset() {
     const d = defaultParams(params.kind, params.start, params.angle, params.eave_height);
+    forgetShape();
     params = { ...d, material: params.material };
     problem = null;
     if (host && params.kind !== "pointed") setBy({ wall_height: 1 });
     else if (host) set({});
+    if (fronted(params.kind)) void track(suitFront());
   }
 
   const mm = (v: number | null | undefined) => (v === null || v === undefined ? 0 : Math.round(v * 1000) / 1000);
@@ -354,43 +402,43 @@
         <path class="dim" d="M220 110H244" />
       </svg>
       <label class="f" style="left:50%;top:84%" title={t("dormer.width")}>
-        <input aria-label={t("dormer.width")} type="text" use:numeric={{ value: params.width, step: 0.05, min: 0.1, onchange: (v) => checked({ width: v }, () => setShape({ width: v })) }} /><em>m</em>
+        <input aria-label={t("dormer.width")} type="text" use:numeric={{ accepted: stamp, value: params.width, step: 0.05, min: DORMER_WIDTH.min, max: OBJECT_SIZE_MAX, onchange: (v) => checked({ width: v }, () => setShape({ width: v })) }} /><em>m</em>
       </label>
       <label class="f" style="left:10%;top:50%" title={t("dormer.depth")}>
-        <input aria-label={t("dormer.depth")} type="text" disabled={!sec || params.kind === "pointed"} use:numeric={{ value: mm(sec?.depth), step: 0.05, min: 0.01, onchange: (v) => setBy({ depth: v }) }} /><em>m</em>
+        <input aria-label={t("dormer.depth")} type="text" disabled={!sec || params.kind === "pointed"} use:numeric={{ accepted: stamp, value: mm(sec?.depth), step: 0.05, min: 0.01, onchange: (v) => setBy({ depth: v }) }} /><em>m</em>
       </label>
       <label class="f" style="left:88%;top:50%" title={t("dormer.sideOverhang")}>
-        <input aria-label={t("dormer.sideOverhang")} type="text" use:numeric={{ value: params.side_overhang, step: 0.05, min: 0, onchange: (v) => setShape({ side_overhang: v }) }} /><em>m</em>
+        <input aria-label={t("dormer.sideOverhang")} type="text" use:numeric={{ accepted: stamp, value: params.side_overhang, step: 0.05, min: DORMER_OVERHANG.min, max: DORMER_OVERHANG.max, onchange: (v) => setShape({ side_overhang: v }) }} /><em>m</em>
       </label>
       {#if params.kind === "trapezoid"}
         <label class="f" style="left:50%;top:7%" title={t("dormer.backWidth")}>
-          <input aria-label={t("dormer.backWidth")} type="text" disabled={!sec || sec.back_width === null} use:numeric={{ value: mm(sec?.back_width), step: 0.05, min: 0.01, onchange: (v) => setBackWidth(v) }} /><em>m</em>
+          <input aria-label={t("dormer.backWidth")} type="text" disabled={!sec || sec.back_width === null} use:numeric={{ accepted: stamp, value: mm(sec?.back_width), step: 0.05, min: 0.01, onchange: (v) => setBackWidth(v) }} /><em>m</em>
         </label>
       {/if}
       {#if params.kind === "round"}
         <label class="f" style="left:50%;top:22%" title={t("round.segments")}>
-          <input aria-label={t("round.segments")} type="text" use:numeric={{ value: params.segments, step: 1, integer: true, min: 0, max: MAX_ROUND_SEGMENTS, onchange: (v) => checked({ segments: Math.round(v) }, () => setShape({ segments: Math.round(v) })) }} />
+          <input aria-label={t("round.segments")} type="text" use:numeric={{ accepted: stamp, value: params.segments, step: 1, integer: true, min: 0, max: MAX_ROUND_SEGMENTS, onchange: (v) => checked({ segments: Math.round(v) }, () => setShape({ segments: Math.round(v) })) }} />
         </label>
       {:else}
         <label class="f" style="left:50%;top:{params.kind === "trapezoid" ? 40 : 22}%" title={params.kind === "shed" ? t("dormer.frontPitch") : params.kind === "trapezoid" ? t("dormer.cheekPitch") : t("edge.pitch")}>
           {#if params.kind === "shed"}
-            <input aria-label={t("dormer.frontPitch")} type="text" use:numeric={{ value: params.front_pitch_deg, step: 1, min: PITCH.min, max: PITCH.max, onchange: (v) => checked({ front_pitch_deg: v }, () => setShape({ front_pitch_deg: v })) }} /><em>°</em>
+            <input aria-label={t("dormer.frontPitch")} type="text" use:numeric={{ accepted: stamp, value: params.front_pitch_deg, step: 1, min: PITCH.min, max: PITCH.max, onchange: (v) => checked({ front_pitch_deg: v }, () => setShape({ front_pitch_deg: v })) }} /><em>°</em>
           {:else}
-            <input aria-label={params.kind === "trapezoid" ? t("dormer.cheekPitch") : t("edge.pitch")} type="text" use:numeric={{ value: params.pitch_deg, step: 1, min: PITCH.min, max: PITCH.max, onchange: (v) => checked({ pitch_deg: v }, () => setShape({ pitch_deg: v })) }} /><em>°</em>
+            <input aria-label={params.kind === "trapezoid" ? t("dormer.cheekPitch") : t("edge.pitch")} type="text" use:numeric={{ accepted: stamp, value: params.pitch_deg, step: 1, min: PITCH.min, max: PITCH.max, onchange: (v) => checked({ pitch_deg: v }, () => setShape({ pitch_deg: v })) }} /><em>°</em>
           {/if}
         </label>
       {/if}
       {#if params.kind === "trapezoid"}
         <label class="f" style="left:50%;top:62%" title={t("dormer.frontPitch")}>
-          <input aria-label={t("dormer.frontPitch")} type="text" use:numeric={{ value: params.front_pitch_deg, step: 1, min: PITCH.min, max: PITCH.max, onchange: (v) => checked({ front_pitch_deg: v }, () => setShape({ front_pitch_deg: v })) }} /><em>°</em>
+          <input aria-label={t("dormer.frontPitch")} type="text" use:numeric={{ accepted: stamp, value: params.front_pitch_deg, step: 1, min: PITCH.min, max: PITCH.max, onchange: (v) => checked({ front_pitch_deg: v }, () => setShape({ front_pitch_deg: v })) }} /><em>°</em>
         </label>
       {/if}
       {#if params.kind === "half_hip"}
         <label class="f" style="left:36%;top:64%" title={t("dormer.halfHipHeight")}>
-          <input aria-label={t("dormer.halfHipHeight")} type="text" use:numeric={{ value: params.half_hip_height, step: 0.05, min: 0.05, onchange: (v) => setShape({ half_hip_height: v }) }} /><em>m</em>
+          <input aria-label={t("dormer.halfHipHeight")} type="text" use:numeric={{ accepted: stamp, value: params.half_hip_height, step: 0.05, min: 0.05, max: halfHipMax(params), onchange: (v) => setShape({ half_hip_height: v }) }} /><em>m</em>
         </label>
         <label class="f" style="left:64%;top:64%" title={t("edge.halfHipPitch")}>
-          <input aria-label={t("edge.halfHipPitch")} type="text" use:numeric={{ value: params.half_hip_pitch_deg, step: 1, min: PITCH.min, max: PITCH.max, onchange: (v) => checked({ half_hip_pitch_deg: v }, () => setShape({ half_hip_pitch_deg: v })) }} /><em>°</em>
+          <input aria-label={t("edge.halfHipPitch")} type="text" use:numeric={{ accepted: stamp, value: params.half_hip_pitch_deg, step: 1, min: PITCH.min, max: PITCH.max, onchange: (v) => checked({ half_hip_pitch_deg: v }, () => setShape({ half_hip_pitch_deg: v })) }} /><em>°</em>
         </label>
       {/if}
     </figure>
@@ -416,14 +464,14 @@
         <path class="dim arc" d="M48 205A30 30 0 0 0 46 186" />
       </svg>
       <label class="f" style="left:13%;top:36%" title={t("dormer.frontOverhang")}>
-        <input aria-label={t("dormer.frontOverhang")} type="text" use:numeric={{ value: params.overhang, step: 0.05, min: 0, onchange: (v) => setShape({ overhang: v }) }} /><em>m</em>
+        <input aria-label={t("dormer.frontOverhang")} type="text" use:numeric={{ accepted: stamp, value: params.overhang, step: 0.05, min: DORMER_OVERHANG.min, max: DORMER_OVERHANG.max, onchange: (v) => setShape({ overhang: v }) }} /><em>m</em>
       </label>
       <label class="f" style="left:22%;top:63%" title={t("dormer.wallHeight")}>
-        <input aria-label={t("dormer.wallHeight")} type="text" disabled={!host || params.kind === "pointed"} use:numeric={{ value: mm(sec?.wall_height), step: 0.05, min: 0, onchange: (v) => setBy({ wall_height: v }) }} /><em>m</em>
+        <input aria-label={t("dormer.wallHeight")} type="text" disabled={!host || params.kind === "pointed"} use:numeric={{ accepted: stamp, value: mm(sec?.wall_height), step: 0.05, min: 0, onchange: (v) => setBy({ wall_height: v }) }} /><em>m</em>
       </label>
       {#if hasRidge}
         <label class="f" style="left:56%;top:25%" title={t("dormer.ridgeLength")}>
-          <input aria-label={t("dormer.ridgeLength")} type="text" disabled={!sec?.ridge_length && sec?.ridge_length !== 0} use:numeric={{ value: mm(sec?.ridge_length), step: 0.05, min: 0.01, onchange: (v) => setBy({ ridge_length: v }) }} /><em>m</em>
+          <input aria-label={t("dormer.ridgeLength")} type="text" disabled={!sec?.ridge_length && sec?.ridge_length !== 0} use:numeric={{ accepted: stamp, value: mm(sec?.ridge_length), step: 0.05, min: 0.01, onchange: (v) => setBy({ ridge_length: v }) }} /><em>m</em>
         </label>
       {/if}
       <output class="ro" style="left:55%;top:91%" title={t("dormer.depth")}>{fmt(sec?.depth)} m</output>
@@ -479,7 +527,7 @@
       <div class="row">
         <label>
           <span>{t("dormer.eaveAbs")}</span>
-          <div class="unit"><input type="text" disabled={params.kind === "pointed" && !!host} use:numeric={{ value: params.eave_height, step: 0.05, onchange: (v) => checked({ eave_height: v }, () => set({ eave_height: v })) }} /><em>m</em></div>
+          <div class="unit"><input type="text" disabled={params.kind === "pointed" && !!host} use:numeric={{ accepted: stamp, value: params.eave_height, step: 0.05, onchange: (v) => checked({ eave_height: v }, () => set({ eave_height: v })) }} /><em>m</em></div>
         </label>
         <label>
           <span>{t("edge.material")}</span>
@@ -496,15 +544,15 @@
       <div class="row">
         <label>
           <span>X</span>
-          <div class="unit"><input type="text" use:numeric={{ value: params.start.x, step: 0.05, onchange: (v) => set({ start: { ...params.start, x: v } }) }} /><em>m</em></div>
+          <div class="unit"><input type="text" use:numeric={{ accepted: stamp, value: params.start.x, step: 0.05, onchange: (v) => set({ start: { ...params.start, x: v } }) }} /><em>m</em></div>
         </label>
         <label>
           <span>Y</span>
-          <div class="unit"><input type="text" use:numeric={{ value: params.start.y, step: 0.05, onchange: (v) => set({ start: { ...params.start, y: v } }) }} /><em>m</em></div>
+          <div class="unit"><input type="text" use:numeric={{ accepted: stamp, value: params.start.y, step: 0.05, onchange: (v) => set({ start: { ...params.start, y: v } }) }} /><em>m</em></div>
         </label>
         <label>
           <span>{t("edge.direction")}</span>
-          <div class="unit"><input type="text" use:numeric={{ value: angleDeg, step: 1, onchange: (v) => set({ angle: (v * Math.PI) / 180 }) }} /><em>°</em></div>
+          <div class="unit"><input type="text" use:numeric={{ accepted: stamp, value: angleDeg, step: 1, onchange: (v) => set({ angle: (v * Math.PI) / 180 }) }} /><em>°</em></div>
         </label>
       </div>
     </section>

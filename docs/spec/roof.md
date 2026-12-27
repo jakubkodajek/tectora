@@ -313,6 +313,104 @@ DACAD's list; every known job had it by the port.
 - Oracle: `crates/tectora-core/tests/face_order.rs::pieces_of_one_plane_stand_along_their_wall`
 - Oracle: `crates/tectora-core/tests/face_order.rs::a_dormers_faces_stand_in_the_order_of_its_walls`
 
+### GEO-012 A hand-drawn line lies on the roof it is drawn on
+
+An end of a hand-drawn line given by a plan point, by a click in the editor
+or as `[x, y]` over MCP, lies
+
+1. on the roof corner within 25 cm of it (an end of a calculated line, a
+   corner of a face),
+2. else on the calculated roof under it, where roofs lie over each other on the
+   highest,
+3. else on the roof edge (eave, verge) within 25 cm of it, along its whole
+   length and however the house is turned: the end moves onto the edge,
+4. and at height 0 only farther from every roof.
+
+The two ends together come before the four steps: a line whose two ends both
+lie along one calculated line, a roof's or a tower's, lies on that line,
+whatever roof is above or under it: the abutment of a low wing under the
+overhang of the house, the eave of a tower over the roof. So a level line
+counts its plan length and a sloped one its true length. Along means each end
+within 5 cm of it in plan, or within 25 cm for an end clicked on the plan's
+grid, and at most 25 cm past its end; of several lines the nearest in plan
+counts. Of several in one place (up to 1 cm apart) the one that fits the type
+of the drawn line best counts, and of those the higher, as the plan is seen from
+above. One end alone on such a line, or a line across it, follows the four
+steps. It is the same on a flat roof.
+
+| a line drawn as | fits best | then |
+| --- | --- | --- |
+| eave `T`, pitch break `c` | a line of its own code | the other one of the two |
+| ridge `F`, shed top edge `P` | a line of its own code | the other one of the two |
+| valley `K`, horizontal valley `S` | a line of its own code | the other one of the two |
+| hip `G` | `G` | none |
+| verge `OL`, `OR`, `OS` | a line of its own code | any verge |
+| abutment `WV`, `WH`, `WS` | a line of its own code | any abutment |
+| `M`, `X` | none: the higher | |
+
+So at a tower without overhang, whose foot and eave are one line in plan, an
+abutment lies on the foot and an eave on the eave. In the editor the type is
+chosen after the line is drawn: a line that lies on a calculated line then moves
+onto the one in the same place that fits its new type better
+(`edit::probe::ends_for_code`). A line at other heights stays. Where the line of
+its kind bends between the two ends, as the foot of a tower over a ridge does,
+the ends lie on that one by the four steps, not on a straight line of another
+kind above it.
+
+So a line along 3.5 m of a ridge counts 3.5 m, and one from the eave to the
+ridge the length of the rafter: on a gable roof of 40 degrees over 8 m,
+`4/cos 40` = 5.222 m. A job too complex to calculate has no roof to lie on:
+height 0.
+
+The plan's grid does not take an end off the roof: a click lies on the roof
+corner, else on the line of the roof (ridge, hip, valley, eave, verge) within
+25 cm of the pointer, before the grid. Farther from every line the grid holds,
+but it pulls no click off the roof and none onto it. Two clicks along one
+calculated line in plan, the foot or the eave of a tower too and also where it
+bends, lie on it: on an end of it within 25 cm, else at the point nearest to the
+click, whatever the grid drew. With Alt there is no grid:
+the end lies as one given by `[x, y]`, by the four steps and, with the other
+end, along a line within 5 cm.
+
+A corner of a hand-drawn face lies where a click lies: on the roof corner or
+roof line within 25 cm of it, so a face drawn along an eave and a ridge reaches
+both. Each corner is laid by itself, as the plan is seen from above, and the
+face keeps only the plan of its corners, so the two ends of a line above do not
+bear on it. A corner clicked with Alt follows the four steps. Over MCP too, where the answer
+lists the faces it changed (`faces_on_roof`), with two exceptions: a corner the
+job already holds stays, and a face the move would fold is kept as given, in the
+editor too once it is closed: one that would no longer be a face, that would have
+two corners on one point, or less than three quarters or more than twice its plan
+area. A strip narrower than the radius folds so along a line of the roof, and past
+the end of that line, where only one end of it moves.
+
+A counted line with one end on the roof and the other at height 0, drawn so or
+stored before this rule, is told: `line_not_level` with `code` `on_ground`
+(`INP-007`). One with a typed length counts that and is not told.
+
+A line keeps its ends when the pitch, the eave or the outline of the roof is
+changed afterwards, and so its length. The edit that leaves an end that lay on
+the roof more than 5 cm above or under it, still over the roof, tells the line:
+`line_off_roof` (`INP-007`). The roofs of dormers and towers count as the roof,
+and an end that lay on the roof of a tower is told also where no roof is under
+it any more (`beside_roof`). No figure changes; drawn again, the line lies on
+the new roof. A line with a typed length counts that and is not told.
+
+A departure from DACAD, which puts an end beside the roof points at height 0
+(measured 2026-10-29): 3.5 m of that ridge from its end counted 7.63 m, silently
+(`UI-02`). An end given with its height, `[x, y, z]`, and a line stored before
+the rule stay as they are.
+
+- Status: enforced
+- Kind: decision
+- Source: Fable decision 2026-12-26 on the nonsense hunt (UI-02); derived by hand
+- Oracle: `crates/tectora-core/tests/manual_line_ends.rs`
+- Oracle: `crates/tectora-core/tests/hand_lines.rs`
+- Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::a_line_end_given_in_plan_lies_on_the_roof`
+- Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::a_line_end_a_hair_outside_the_eave_lies_on_it`
+- Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::a_face_given_beside_an_eave_and_a_ridge_reaches_them`
+- Oracle: `app/e2e/editor-honest.e2e.ts`
+
 ## DEP: Tectora's departures from DACAD
 
 ### DEP-001 A roof the core calculates is not replaced

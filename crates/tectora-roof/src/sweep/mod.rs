@@ -18,7 +18,7 @@ mod normalize;
 mod record;
 
 use crate::Refusal;
-use crate::predicates::{HEIGHT_EPS, POINT_EPS, RATE_EPS, V2, height_above, meet};
+use crate::predicates::{HEIGHT_EPS, POINT_EPS, RATE_EPS, V2, height_above, meet, same_height};
 use crate::profile::Profile;
 
 use normalize::joined;
@@ -287,6 +287,7 @@ pub fn sweep_with(
         end: z_end,
         waiting,
         fresh: Vec::new(),
+        glued: Vec::new(),
         woke: Vec::new(),
         out: Sweep {
             edges: edges
@@ -398,6 +399,11 @@ struct State {
     /// and the waiting edge, which touch there along a stretch and part
     /// above it. That touch parts no loop.
     fresh: Vec<(usize, usize, f64)>,
+    /// The points where the front round a courtyard and the roof's have been
+    /// made one ([`normalize::joined`]), and the height. The corners there
+    /// part from each other above it: that touch parts no loop and is no
+    /// event.
+    glued: Vec<(V2, f64)>,
     /// Where several waiting edges came in on their own line at one point
     /// and height ([`State::wake`]): the side of no length between two of
     /// them that grows from there, which stays in the front at that
@@ -417,9 +423,11 @@ impl State {
     /// Cleans the loops up at height `z` and returns their topology.
     fn settle(&mut self, loops: Vec<Vec<Node>>, z: f64) -> Result<Front, SweepError> {
         let (loops, glued) = joined(loops);
+        self.glued.retain(|(_, at)| same_height(*at, z));
+        self.glued.extend(glued.into_iter().map(|p| (p, z)));
         let mut done = Vec::new();
         for l in loops {
-            done.extend(self.normalize(l, z, &glued)?);
+            done.extend(self.normalize(l, z)?);
         }
         let front: Front = done
             .iter()

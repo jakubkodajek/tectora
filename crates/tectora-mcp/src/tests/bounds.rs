@@ -342,6 +342,7 @@ fn every_roof_calculation_of_a_tool_is_bounded() {
                 // The delete cascade and a building's transform read the
                 // faces of the objects (review ARCH-001, TEST-007).
                 "removed_by_delete(",
+                "removed_with_dormers(",
                 "delete_parts(",
                 "window_alongs(",
                 "transform_part(",
@@ -379,6 +380,7 @@ fn every_roof_calculation_of_a_tool_is_bounded() {
                     | "check_windows("
                     | "check_windows_write("
                     | "removed_by_delete("
+                    | "removed_with_dormers("
                     | "delete_parts("
                     | "window_alongs("
                     | "transform_part("

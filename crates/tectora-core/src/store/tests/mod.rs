@@ -11,6 +11,7 @@ mod fsio;
 mod ids;
 mod recalc;
 mod revert;
+mod revert_special;
 mod review;
 mod review_baseline;
 mod review_outside;

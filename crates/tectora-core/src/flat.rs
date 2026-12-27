@@ -61,6 +61,13 @@ fn inside(poly: &[Point2], q: Point2) -> bool {
     c
 }
 
+/// Whether the flat roof of `part` takes an object with these corners (a
+/// window: its one) off: all of them lie inside its outline.
+pub(crate) fn takes(part: &RoofPart, corners: &[Point2]) -> bool {
+    let poly = overhang_outline(part);
+    !corners.is_empty() && corners.iter().all(|&q| inside(&poly, q))
+}
+
 fn part(project: &Project, part: &RoofPart) -> RoofGeometry {
     let z = part
         .edges

@@ -215,6 +215,21 @@ impl Project {
 /// metres, far above any building and far below where f64 geometry breaks.
 pub const MAX_ABS_VALUE: f64 = 1.0e5;
 
+/// Greatest height of an eave, a building or the foot of a tower's roof, m:
+/// a write that sets a greater one is refused (`INP-007`), as the settings
+/// and the editor's fields do. A stored one opens and calculates.
+pub const MAX_HEIGHT: f64 = 1000.0;
+/// Greatest overhang of a wall, m (`INP-007`), in the settings and the
+/// fields too. A tower's own is `tower::MAX_OVERHANG`.
+pub const MAX_WALL_OVERHANG: f64 = 20.0;
+/// Narrowest building, piece of a building or gap in one, m (`INP-007`).
+pub const MIN_THICKNESS: f64 = 0.05;
+/// Above this a pitch is unusual, degrees: the notice `unusual_pitch`.
+pub const UNUSUAL_PITCH_DEG: f64 = 75.0;
+/// From this the pitch of an eave without a pitch break is steep, degrees:
+/// the notice `steep_pitch` (70 % typed as 70 degrees). A mansard has a break.
+pub const STEEP_PITCH_DEG: f64 = 60.0;
+
 /// Most bytes the unknown top-level keys of a file may hold together
 /// ([`Project::extra`]).
 pub const MAX_EXTRA_BYTES: usize = 64 * 1024;
@@ -240,6 +255,31 @@ pub const MAX_WALL_BREAKS: usize = 64;
 /// Most pitch breaks of all walls together (ARCH-053: the core's time grows
 /// faster than linearly with the breaks of a wall, 36 000 took 15 s).
 pub const MAX_BREAKS: usize = 2000;
+
+/// Shortest side of a chimney, roof window or roof opening an edit may
+/// make, m (`INP-007`; the object bar's fields, `limits.ts OBJECT_SIDE`).
+pub const MIN_OBJECT_SIDE: f64 = 0.05;
+/// Narrowest front of a dormer an edit may make, m (`INP-007`).
+pub const MIN_DORMER_WIDTH: f64 = 0.1;
+/// Largest front or side overhang of a dormer an edit may set, m
+/// (`INP-007`): 50 typed for 0,50.
+pub const MAX_DORMER_OVERHANG: f64 = 3.0;
+/// How far a dormer's front may be turned off the fall line of the roof
+/// under it, degrees (`INP-007`).
+pub const MAX_DORMER_TURN_DEG: f64 = 45.0;
+/// How far a dormer's top may stand above the highest point of its
+/// building's roof, m (`INP-007`): up to it the roof warns
+/// (`dormer_above_roof`, `MODEL-020`).
+pub const MAX_DORMER_ABOVE_ROOF: f64 = 2.0;
+/// How far a chimney's top may stand above the roof under it, m
+/// (`INP-007`).
+pub const MAX_CHIMNEY_ABOVE_ROOF: f64 = 20.0;
+/// Above this a side of a roof window or chimney is unusual, m (a notice,
+/// `INP-007`).
+pub const UNUSUAL_OBJECT_SIDE: f64 = 3.0;
+/// A roof window, chimney or opening that takes more than this share of the
+/// face it lies on is unusual (a notice, `INP-007`).
+pub const UNUSUAL_OBJECT_SHARE: f64 = 0.5;
 
 /// Why a design is refused before it is calculated (see
 /// [`Project::check_input`]).

@@ -12,7 +12,7 @@
 //! 1. no panic: a kernel panic answered as "roof calculation failed" fails;
 //! 2. a refused write saves nothing: the job on disk is the job before;
 //! 3. an accepted write keeps the editor's write rules
-//!    ([`tectora_core::commands::check_write`]): what MCP saves, the editor
+//!    ([`tectora_core::edit::check_written`]): what MCP saves, the editor
 //!    would have saved too (the lesson of the four write routes, see
 //!    `memory/lessons-learned.md`);
 //! 4. an accepted write adds no input problem ([`Project::problems`]) the
@@ -83,10 +83,6 @@ const PROBLEMS_A_WRITE_MAY_ADD: &[(&str, &str)] = &[
         "zero_length_wall",
         "accepted with a warning (hunt 2026-12-26)",
     ),
-    // Known findings that hunt's branch refuses on every write route
-    // (`edit::check_written`): remove these lines when it lands on main.
-    ("walls_cross", "WALL-02, refused by edit::check_written"),
-    ("eave_negative", "dormer package of the 2026-12-26 hunt"),
 ];
 
 /// Tools that put something on the roof: chosen more often in the first
@@ -397,7 +393,7 @@ fn run(
                     continue;
                 }
                 accepted += 1;
-                if let Err(e) = tectora_core::commands::check_write(Some(&before), &after) {
+                if let Err(e) = tectora_core::edit::check_written(Some(&before), &after) {
                     return Err(fail(format!(
                         "{} saved a job the editor refuses to save: {} ({})",
                         step.tool, e.code, e.detail

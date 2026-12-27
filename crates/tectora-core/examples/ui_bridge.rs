@@ -26,10 +26,9 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use serde_json::{Value, json};
-use tectora_core::examples::{StandardRoof, standard_roof};
 use tectora_core::settings::Settings;
-use tectora_core::store::{self, Store, USER_ACTOR, card_outlines};
-use tectora_core::{Project, assistants, bundle, examples};
+use tectora_core::store::{self, Store, USER_ACTOR};
+use tectora_core::{Project, assistants, bundle, examples, jobcommands};
 
 /// AI apps "connected" in the preview besides Claude Desktop, which always
 /// shows as connected (see `ai_assistants` below).
@@ -175,6 +174,12 @@ impl From<tectora_core::checksession::CheckError> for Fail {
     }
 }
 
+impl From<jobcommands::JobError> for Fail {
+    fn from(e: jobcommands::JobError) -> Self {
+        Fail(to_json(e).unwrap_or(Value::Null))
+    }
+}
+
 fn coded(code: &str, detail: impl std::fmt::Display) -> Fail {
     Fail(json!({ "code": code, "detail": detail.to_string() }))
 }
@@ -198,7 +203,11 @@ fn calc_command(cmd: &str, a: &Value) -> Option<Result<Value, Value>> {
                 .map_err(err)
                 .map(|s| to_json(s).unwrap_or(Value::Null))
         }),
-        "check_windows" => project().and_then(|p| commands::check_windows(&p).map_err(err)),
+        "check_windows" => project().and_then(|p| {
+            let before = arg::<Project>(a, "before")
+                .map_err(|Fail(e)| json!({ "code": "invalid_input", "detail": e }))?;
+            commands::check_window_edit(&before, &p).map_err(err)
+        }),
         "check_wall_rules" => project().and_then(|p| {
             let before = arg::<Project>(a, "before")
                 .map_err(|Fail(e)| json!({ "code": "invalid_input", "detail": e }))?;
@@ -208,6 +217,11 @@ fn calc_command(cmd: &str, a: &Value) -> Option<Result<Value, Value>> {
             let before = arg::<Project>(a, "before")
                 .map_err(|Fail(e)| json!({ "code": "invalid_input", "detail": e }))?;
             commands::object_off_roof(&before, &p).map_err(err)
+        }),
+        "object_bad_value" => project().and_then(|p| {
+            let before = arg::<Project>(a, "before")
+                .map_err(|Fail(e)| json!({ "code": "invalid_input", "detail": e }))?;
+            commands::object_bad_value(&before, &p).map_err(err)
         }),
         "carry_dormer" => project().and_then(|p| {
             let bad = |Fail(e): Fail| json!({ "code": "invalid_input", "detail": e });
@@ -308,16 +322,10 @@ fn calc_command(cmd: &str, a: &Value) -> Option<Result<Value, Value>> {
     })
 }
 
-/// Loading and saving a job, with the library's own error (see `serve`).
+/// What reading a job left out, and its reverts, with the library's own error (see `serve`).
 fn store_command(store: &Store, cmd: &str, a: &Value) -> Option<Result<Value, Fail>> {
     let id = arg::<String>(a, "id").ok()?;
     match cmd {
-        "load_project" => Some(
-            store
-                .load(&id)
-                .map(|p| to_json(p).unwrap_or(Value::Null))
-                .map_err(Fail::from),
-        ),
         // As the app: what reading the job left out of it; empty when it
         // cannot be read (load_project says why).
         "load_warnings" => Some(Ok(store
@@ -334,45 +342,6 @@ fn store_command(store: &Store, cmd: &str, a: &Value) -> Option<Result<Value, Fa
                 Value::Null
             }
         })),
-        "save_project" => {
-            let project = arg::<Project>(a, "project").ok()?;
-            let before = store.load(&id).ok();
-            let restored = arg::<Option<tectora_core::commands::RestoredObjects>>(a, "restored")
-                .ok()
-                .flatten()
-                .unwrap_or_default();
-            if let Err(e) =
-                tectora_core::commands::check_write_restoring(before.as_ref(), &project, &restored)
-            {
-                return Some(Err(Fail(to_json(e).unwrap_or(Value::Null))));
-            }
-            Some(
-                store
-                    .save(Some(id), &project)
-                    .map(Value::String)
-                    .map_err(Fail::from),
-            )
-        }
-        // As the app: saved, or `conflict` with the current file.
-        "save_project_checked" => {
-            let project = arg::<Project>(a, "project").ok()?;
-            let base = arg::<Project>(a, "base").ok()?;
-            let restored = arg::<Option<tectora_core::commands::RestoredObjects>>(a, "restored")
-                .ok()
-                .flatten()
-                .unwrap_or_default();
-            if let Err(e) =
-                tectora_core::commands::check_write_restoring(Some(&base), &project, &restored)
-            {
-                return Some(Err(Fail(to_json(e).unwrap_or(Value::Null))));
-            }
-            Some(
-                store
-                    .save_checked(&id, &project, &base)
-                    .map(|r| to_json(r).unwrap_or(Value::Null))
-                    .map_err(Fail::from),
-            )
-        }
         // Reverts with their codes too (`revert_conflict`, ERR-001).
         // `expectTs`: the entry the button was drawn on (`revert_stale`
         // when another change is the latest by now, ERR-801).
@@ -394,25 +363,6 @@ fn store_command(store: &Store, cmd: &str, a: &Value) -> Option<Result<Value, Fa
                     .restore_offer_result(&id, ts, USER_ACTOR, None)
                     .map(|p| to_json(p).unwrap_or(Value::Null))
                     .map_err(Fail::from),
-            )
-        }
-        // With the number of entries undone, as the app (ERR-1002).
-        // `seenTs`: the newest entry the editor has applied, for its Undo
-        // (`revert_stale` when a newer one is there, ERR-1704).
-        "revert_changes" => {
-            let ts = arg::<u64>(a, "tsMs").ok()?;
-            let seen = arg::<Option<u64>>(a, "seenTs").ok()?;
-            // `review`: the banner's Revert all of the review starting at
-            // `tsMs` (ADR 0007, ERR-1905), as the app.
-            let review = arg::<Option<bool>>(a, "review").ok().flatten() == Some(true);
-            Some(
-                if review {
-                    store.revert_review(&id, ts, USER_ACTOR, None)
-                } else {
-                    store.revert_to_counted_seen(&id, ts, seen, USER_ACTOR, None)
-                }
-                .map(|r| to_json(r).unwrap_or(Value::Null))
-                .map_err(Fail::from),
             )
         }
         // The editor's Undo / Redo of a review revert, logged (UX-1601).
@@ -439,14 +389,8 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
             let foreign = store.foreign_entries();
             Ok(json!({ "projects": projects, "broken": broken, "foreign": foreign }))
         }
-        // As the app: a damaged settings file is reported (ERR-005).
-        "startup_warnings" => Ok(json!(
-            Settings::load_checked()
-                .1
-                .map(|d| json!({ "code": "settings_unreadable", "detail": d }))
-                .into_iter()
-                .collect::<Vec<_>>()
-        )),
+        // As the app (its watcher's failure aside: the preview has none).
+        "startup_warnings" => to_json(jobcommands::settings_warnings()),
         // TECTORA_PREVIEW_UPDATE=0.2.0 shows the update offer in the library.
         "update_check" => Ok(std::env::var("TECTORA_PREVIEW_UPDATE").map_or(
             Value::Null,
@@ -521,10 +465,29 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
             }))
         }
         "load_project" => to_json(store.load(&id()?)?),
-        "save_project" => {
-            let project: Project = arg(a, "project")?;
-            to_json(store.save(arg(a, "id")?, &project)?)
-        }
+        "save_project" => to_json(jobcommands::save_project(
+            store,
+            arg(a, "id")?,
+            &arg(a, "project")?,
+            arg(a, "restored")?,
+        )?),
+        // Saved, or `conflict` with the current file.
+        "save_project_checked" => to_json(jobcommands::save_project_checked(
+            store,
+            &id()?,
+            &arg(a, "project")?,
+            &arg(a, "base")?,
+            arg(a, "restored")?,
+        )?),
+        // `seenTs`: the newest entry the editor has applied, for its Undo;
+        // `review`: the banner's Revert all (ERR-1704, ERR-1905).
+        "revert_changes" => to_json(jobcommands::revert_changes(
+            store,
+            &id()?,
+            arg(a, "tsMs")?,
+            arg(a, "seenTs")?,
+            arg(a, "review")?,
+        )?),
         "normalize_project" => to_json(arg::<Project>(a, "project")?),
         "delete_project" => to_json(store.delete(&id()?, USER_ACTOR, "Deleted in the app")?),
         "list_deleted" => to_json(store.trash()),
@@ -534,15 +497,13 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
             let seeded = std::mem::take(&mut *SEEDED.lock().unwrap_or_else(|e| e.into_inner()));
             to_json(examples::rename_seeded(store, &seeded, &names)?)
         }
-        "duplicate_project" => {
-            let source = id()?;
-            let mut project = store.load(&source)?;
-            let name: String = arg(a, "name")?;
-            tectora_core::edit::check_job_name(&name).map_err(|d| coded("out_of_range", d))?;
-            tectora_core::library::prepare_copy(&mut project, &name, arg(a, "job")?);
-            let with_files = arg::<Option<bool>>(a, "withFiles")?.unwrap_or(true);
-            to_json(store.copy_job(&source, &project, with_files, None)?)
-        }
+        "duplicate_project" => to_json(jobcommands::duplicate_project(
+            store,
+            &id()?,
+            &arg::<String>(a, "name")?,
+            arg(a, "job")?,
+            arg(a, "withFiles")?,
+        )?),
         "list_attachments" => to_json(store.attachments(&id()?)),
         // The app's roof check: the editor's project, the job's files.
         "roof_check" => {
@@ -574,11 +535,11 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
             Ok(Value::Null)
         }
         "open_attachment" => Err("open_attachment is not available in the browser preview".into()),
-        "export_job" => {
-            let dest = bundle::with_extension(&PathBuf::from(arg::<String>(a, "path")?));
-            bundle::export(store, &id()?, &dest)?;
-            Ok(Value::Null)
-        }
+        "export_job" => to_json(jobcommands::export_job(
+            store,
+            &id()?,
+            &arg::<PathBuf>(a, "path")?,
+        )?),
         "export_preview" => {
             let project = arg::<Project>(a, "project")?;
             let names =
@@ -592,113 +553,70 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
             .map_err(|e| coded(e.code, e.detail))
         }
         "export_plan_file" => {
-            let path = PathBuf::from(arg::<String>(a, "path")?);
-            let ext = path
-                .extension()
-                .and_then(|e| e.to_str())
-                .unwrap_or_default()
-                .to_ascii_lowercase();
-            let names =
-                arg::<Option<BTreeMap<String, String>>>(a, "lineNames")?.unwrap_or_default();
-            let bytes = tectora_core::export::checked_sheet_file_named(
-                &arg::<Project>(a, "project")?,
+            let names = arg::<Option<BTreeMap<String, String>>>(a, "lineNames")?;
+            to_json(jobcommands::export_plan_file(
+                &arg(a, "project")?,
                 &arg::<String>(a, "stamp")?,
-                &ext,
-                &names,
-            )
-            .map_err(|d| coded("out_of_range", d))?;
-            std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
-            Ok(Value::Null)
+                &arg::<PathBuf>(a, "path")?,
+                &names.unwrap_or_default(),
+            )?)
         }
-        "save_png" => {
-            let bytes = arg::<Vec<u8>>(a, "bytes")?;
-            std::fs::write(PathBuf::from(arg::<String>(a, "path")?), bytes)
-                .map_err(|e| e.to_string())?;
-            Ok(Value::Null)
-        }
+        "save_png" => to_json(jobcommands::save_png(
+            &arg::<PathBuf>(a, "path")?,
+            &arg::<Vec<u8>>(a, "bytes")?,
+        )?),
         "import_job" => to_json(bundle::open_path_named(
             store,
             &PathBuf::from(arg::<String>(a, "path")?),
         )?),
         "take_pending_open" => Ok(Value::Null),
         "take_open_errors" => Ok(serde_json::json!([])),
-        "create_standard" | "standard_part" => {
-            let kind: StandardRoof = arg(a, "kind")?;
-            let pitch: f64 = arg(a, "pitchDeg")?;
-            let name = arg::<Option<String>>(a, "name")?;
-            tectora_core::commands::check_standard_roof(
-                name.as_deref().filter(|_| cmd == "create_standard"),
-                arg(a, "length")?,
-                arg(a, "width")?,
-                pitch,
-                arg(a, "eaveHeight")?,
-                arg(a, "overhang")?,
-            )
-            .map_err(|e| Fail(to_json(e).unwrap_or(Value::Null)))?;
-            let part = standard_roof(
-                kind,
-                arg(a, "length")?,
-                arg(a, "width")?,
-                pitch,
-                arg(a, "eaveHeight")?,
-                arg(a, "overhang")?,
-            );
-            if cmd == "standard_part" {
-                return to_json(part);
-            }
-            let mut project = Project::new(arg::<String>(a, "name")?);
-            project.parts.push(part);
-            to_json(store.save(None, &project)?)
+        "create_standard" => {
+            let input = jobcommands::StandardInput {
+                kind: arg(a, "kind")?,
+                length: arg(a, "length")?,
+                width: arg(a, "width")?,
+                pitch_deg: arg(a, "pitchDeg")?,
+                eave_height: arg(a, "eaveHeight")?,
+                overhang: arg(a, "overhang")?,
+            };
+            to_json(jobcommands::create_standard(
+                store,
+                &arg::<String>(a, "name")?,
+                &input,
+            )?)
         }
-        "list_examples" => Ok(Value::Array(
-            examples::EXAMPLES
-                .iter()
-                .map(|e| {
-                    json!({
-                        "id": e.id,
-                        "name": e.name,
-                        "description": e.description,
-                        "outlines": card_outlines(&e.project()),
-                        "lines": store::roof_lines(&e.project()),
-                    })
-                })
-                .collect(),
-        )),
-        "create_from_example" => {
-            let example_id: String = arg(a, "exampleId")?;
-            let example = examples::find(&example_id)
-                .ok_or_else(|| format!("unknown example {example_id}"))?;
-            let mut project = example.project();
-            if let Some(name) = arg::<Option<String>>(a, "name")?.filter(|n| !n.trim().is_empty()) {
-                project.name = name;
-            }
-            to_json(store.save(None, &project)?)
+        "standard_part" => {
+            let input = jobcommands::StandardInput {
+                kind: arg(a, "kind")?,
+                length: arg(a, "length")?,
+                width: arg(a, "width")?,
+                pitch_deg: arg(a, "pitchDeg")?,
+                eave_height: arg(a, "eaveHeight")?,
+                overhang: arg(a, "overhang")?,
+            };
+            to_json(jobcommands::standard_part(&input)?)
         }
-        "new_project" => {
-            let mut project = examples::find("gable").expect("built-in example").project();
-            let name: String = arg(a, "name")?;
-            tectora_core::edit::check_job_name(&name).map_err(|d| coded("out_of_range", d))?;
-            project.name = name;
-            to_json(store.save(None, &project)?)
-        }
+        "list_examples" => to_json(jobcommands::list_examples()),
+        "create_from_example" => to_json(jobcommands::create_from_example(
+            store,
+            &arg::<String>(a, "exampleId")?,
+            arg(a, "name")?,
+        )?),
+        "new_project" => to_json(jobcommands::new_project(store, arg(a, "name")?)?),
         "item_geometry" => {
             let request: tectora_core::commands::GeometryRequest = arg(a, "request")?;
             tectora_core::commands::item_geometry(&request)
                 .map_err(|e| Fail(to_json(e).unwrap_or(Value::Null)))
         }
-        "face_to_part" => {
-            let mut project = arg::<Project>(a, "project")?;
-            tectora_core::edit::face_to_part(
-                &mut project,
-                arg(a, "index")?,
-                &arg::<String>(a, "name")?,
-                arg(a, "pitchDeg")?,
-                arg(a, "eaveHeight")?,
-                arg(a, "overhang")?,
-            )
-            .map_err(|d| coded("refused", d))?;
-            to_json(project)
-        }
+        "face_to_part" => to_json(jobcommands::face_to_part(
+            arg(a, "project")?,
+            arg(a, "index")?,
+            &arg::<String>(a, "name")?,
+            arg(a, "pitchDeg")?,
+            arg(a, "eaveHeight")?,
+            arg(a, "overhang")?,
+        )?),
         // Bounded like `calc` (`tectora_core::commands`, HUNT-2001).
         "item_placement" => {
             let project = arg::<Project>(a, "project")?;
@@ -726,19 +644,11 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
             .map_err(|e| coded(e.code, e.detail))?;
             to_json(moved)
         }
-        "set_part_height" => {
-            let mut project = arg::<Project>(a, "project")?;
-            project
-                .check_input()
-                .map_err(|e| coded(e.code, e.message))?;
-            tectora_core::edit::height::set_part_height(
-                &mut project,
-                arg(a, "part")?,
-                arg(a, "height")?,
-            )
-            .map_err(|d| coded("refused", d))?;
-            to_json(project)
-        }
+        "set_part_height" => to_json(jobcommands::set_part_height(
+            arg(a, "project")?,
+            arg(a, "part")?,
+            arg(a, "height")?,
+        )?),
         // Settings live in `target/ui-preview-config` (see `main`). A new
         // projects folder set through the bridge is served from then on
         // (`serve`); one set by another process (MCP) is not.

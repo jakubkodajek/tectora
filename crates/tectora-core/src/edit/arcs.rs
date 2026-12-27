@@ -95,6 +95,12 @@ pub const MIN_ARC_WALL: f64 = 0.15;
 /// and 15°; the round dormer refuses segments under 2° alike.
 pub const MIN_ARC_TURN_DEG: f64 = 2.0;
 
+/// Corners rounded to millimetres leave half a wall's length this much short
+/// of what was drawn, m: each end is up to 0.71 mm off. A bend of half the wall
+/// as drawn is a semicircle, and the refusal, which names the half to the
+/// millimetre, never names the bend it refuses.
+const HALF_WALL_SLACK: f64 = 7.1e-4;
+
 /// The walls of an arc of `sweep` radians on radius `r`: the given count,
 /// or DACAD's steps with fewer walls where they would be shorter than
 /// [`MIN_ARC_WALL`]; refused when even that leaves a wall too short.
@@ -162,7 +168,8 @@ fn to_segment(p: Point2, a: Point2, b: Point2) -> f64 {
     p.distance(Point2::new(a.x + dx * s, a.y + dy * s))
 }
 
-fn p3(p: Point2) -> Point2 {
+/// An arc's corner as it is stored, to 0.1 mm.
+pub(super) fn p3(p: Point2) -> Point2 {
     Point2::new(round_to(p.x, 4), round_to(p.y, 4))
 }
 
@@ -200,7 +207,7 @@ fn bent(
     if !(l > 0.01) {
         return Err(format!("the wall has no length ({ARC_NO_LENGTH})"));
     }
-    if !(bulge.is_finite() && bulge.abs() >= 0.005 && bulge.abs() <= l / 2.0 + 1e-9) {
+    if !(bulge.is_finite() && bulge.abs() >= 0.005 && bulge.abs() <= l / 2.0 + HALF_WALL_SLACK) {
         return Err(format!(
             "the bend must be at least 0.005 m and at most half the wall ({:.3} m) ({ARC_BULGE})",
             l / 2.0
@@ -410,8 +417,11 @@ pub struct ArcRun {
 }
 
 /// The fewest walls a run must have to be taken as an arc: two equal walls
-/// at a corner are any isosceles corner.
+/// at a corner are any isosceles corner, unless they round one off
+/// ([`rounded_by_two`]).
 pub const MIN_RUN_WALLS: usize = 3;
+/// The fewest walls [`round_corner`] makes an arc of.
+const MIN_CORNER_WALLS: usize = 2;
 /// The most an arc's corners may turn, degrees: three walls of a
 /// semicircle turn by 60°; a rectangle's 90° corners are no arc.
 const MAX_RUN_TURN_DEG: f64 = 60.0;
@@ -435,7 +445,39 @@ fn signed_turn_deg(pts: &[Point2], k: usize) -> f64 {
 /// wall's length whose corners inside the run turn alike (between
 /// [`MIN_ARC_TURN_DEG`] and 60°), leaving at least three other walls'
 /// worth of outline (a regular polygon is a building, not an arc).
+///
+/// Two walls are one too where they round a corner off ([`rounded_by_two`]):
+/// that is how [`round_corner`] makes a small one.
 pub fn arc_run(part: &RoofPart, wall: usize) -> Option<ArcRun> {
+    run_within(part, wall, |_| (RUN_LENGTH_TOL, RUN_TURN_TOL_DEG))
+        .or_else(|| run_within(part, wall, rounded_tols).filter(|run| run.walls < MIN_RUN_WALLS))
+}
+
+/// Whether the two walls `run` round a corner off: they meet the walls beside
+/// them at half the angle they meet each other at, and those run on to one
+/// corner. A pointed end does not. So short walls (0.15 to 0.4 m as a rule)
+/// lose their direction to the rounding of a turned house, so they are judged
+/// with its tolerances.
+fn rounded_by_two(part: &RoofPart, run: &ArcRun) -> bool {
+    run.walls == MIN_CORNER_WALLS && corner_as_stored(part, run).is_some()
+}
+
+/// How much the walls of an arc of a building that was moved or turned, its
+/// corners rounded to millimetres, may differ in length, m, and their turns,
+/// degrees, for walls of the length `l`: each corner is up to 0.71 mm off,
+/// so a wall's length by 1.42 mm, a corner's turn by 2.83 mm / `l`, and two
+/// of either by twice that.
+fn rounded_tols(l: f64) -> (f64, f64) {
+    let turn = (5.7e-3 / l).to_degrees();
+    (3e-3, turn.clamp(RUN_TURN_TOL_DEG, MAX_TURN_OFF_DEG))
+}
+
+/// No arc's corner is taken for one that turns alike farther off than this,
+/// degrees: half of the least half step of an arc as drawn.
+const MAX_TURN_OFF_DEG: f64 = 2.8;
+
+/// [`arc_run`] with the tolerances `tols` gives for the length of the wall.
+fn run_within(part: &RoofPart, wall: usize, tols: fn(f64) -> (f64, f64)) -> Option<ArcRun> {
     let n = part.edges.len();
     if wall >= n || n < MIN_RUN_WALLS + 2 {
         return None;
@@ -449,11 +491,11 @@ pub fn arc_run(part: &RoofPart, wall: usize) -> Option<ArcRun> {
     if !(l > 0.01) || part.edges[wall].direction_rad.is_some() {
         return None;
     }
-    let same = |k: usize| (len(k) - l).abs() <= RUN_LENGTH_TOL;
+    let (length_tol, turn_tol) = tols(l);
+    let same = |k: usize| (len(k) - l).abs() <= length_tol;
     // The run grown both ways from `wall` with corners turning by `turn`.
     let grow = |turn: f64| -> (usize, usize) {
-        let fits =
-            |corner: usize| (signed_turn_deg(&pts, corner % n) - turn).abs() <= RUN_TURN_TOL_DEG;
+        let fits = |corner: usize| (signed_turn_deg(&pts, corner % n) - turn).abs() <= turn_tol;
         let (mut start, mut walls) = (wall, 1usize);
         // Back: wall start-1 joins when it has the length and the corner at
         // `start` turns alike.
@@ -485,16 +527,13 @@ pub fn arc_run(part: &RoofPart, wall: usize) -> Option<ArcRun> {
         // Both bounds with the tolerance: a three-wall semicircle turns by
         // 60° a few thousandths over or under once stored (audit r3
         // ARCH-001).
-        .filter(|t| {
-            (MIN_ARC_TURN_DEG - RUN_TURN_TOL_DEG..=MAX_RUN_TURN_DEG + RUN_TURN_TOL_DEG)
-                .contains(&t.abs())
-        })
+        .filter(|t| (MIN_ARC_TURN_DEG - turn_tol..=MAX_RUN_TURN_DEG + turn_tol).contains(&t.abs()))
         .map(|t| {
             let (s, w) = grow(t);
             (s, w, t)
         })
         .max_by_key(|&(_, w, _)| w)?;
-    if walls < MIN_RUN_WALLS {
+    if walls < MIN_CORNER_WALLS {
         return None;
     }
     let (a, b) = (pts[start], pts[(start + walls) % n]);
@@ -515,12 +554,40 @@ pub fn arc_run(part: &RoofPart, wall: usize) -> Option<ArcRun> {
     let s = (r - (r * r - chord * chord / 4.0).max(0.0).sqrt()).min(chord / 2.0);
     let ccw = crate::geom::signed_area(&pts) >= 0.0;
     let bulge = if (turn > 0.0) == ccw { s } else { -s };
-    (bulge.is_finite() && chord > 0.01).then_some(ArcRun {
+    let run = ArcRun {
         start,
         walls,
         bulge: round_to(bulge, 4),
         chord,
-    })
+    };
+    let is_arc = walls >= MIN_RUN_WALLS || rounded_by_two(part, &run);
+    (bulge.is_finite() && chord > 0.01 && is_arc).then_some(run)
+}
+
+/// The arc that wall `wall` of `part` runs on into at its end `corner`
+/// without a corner of its own there: an arc's end, where the outline turns
+/// by half the arc's step. None for an arc that meets the wall at an angle,
+/// as a bent wall beside a square corner does.
+pub(super) fn runs_into(part: &RoofPart, wall: usize, corner: usize) -> Option<ArcRun> {
+    let n = part.edges.len();
+    let beside = if corner == wall {
+        (wall + n - 1) % n
+    } else {
+        corner
+    };
+    let run = run_within(part, beside, rounded_tols)?;
+    let end = if corner == wall {
+        (run.start + run.walls) % n
+    } else {
+        run.start
+    };
+    if end != corner {
+        return None;
+    }
+    let pts = part.outline();
+    let step = signed_turn_deg(&pts, (run.start + 1) % n);
+    let (_, tol) = rounded_tols(pts[beside].distance(pts[(beside + 1) % n]));
+    ((signed_turn_deg(&pts, corner) - step / 2.0).abs() <= tol).then_some(run)
 }
 
 /// The sharp corner a rounded corner replaced: when the arc `run` of
@@ -529,14 +596,30 @@ pub fn arc_run(part: &RoofPart, wall: usize) -> Option<ArcRun> {
 /// run on, meet ahead of both, the point where they meet. `None` for any
 /// other arc (a bent wall, or a semicircle between parallel walls).
 pub fn rounded_corner(part: &RoofPart, run: &ArcRun) -> Option<Point2> {
+    if run.walls < MIN_RUN_WALLS {
+        return corner_as_stored(part, run);
+    }
+    corner_within(part, run, RUN_TURN_TOL_DEG)
+}
+
+/// [`rounded_corner`] of an arc that [`runs_into`] found.
+pub(super) fn corner_as_stored(part: &RoofPart, run: &ArcRun) -> Option<Point2> {
+    let (a, b) = (
+        part.edges.get(run.start)?,
+        part.edges.get((run.start + 1) % part.edges.len())?,
+    );
+    corner_within(part, run, rounded_tols(a.start.distance(b.start)).1)
+}
+
+fn corner_within(part: &RoofPart, run: &ArcRun, tol: f64) -> Option<Point2> {
     let n = part.edges.len();
-    if run.walls < MIN_RUN_WALLS || run.walls + 2 > n {
+    if run.walls < MIN_CORNER_WALLS || run.walls + 2 > n {
         return None;
     }
     let pts = part.outline();
     let (first, last) = (run.start, (run.start + run.walls) % n);
     let step = signed_turn_deg(&pts, (run.start + 1) % n);
-    let tangent = |k: usize| (signed_turn_deg(&pts, k) - step / 2.0).abs() <= RUN_TURN_TOL_DEG;
+    let tangent = |k: usize| (signed_turn_deg(&pts, k) - step / 2.0).abs() <= tol;
     if !(tangent(first) && tangent(last)) {
         return None;
     }

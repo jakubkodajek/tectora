@@ -77,7 +77,14 @@ app, restart the AI app, and try again.
    (the answer's `removed_with_parts`; a `removed_with_parts_note` means
    the roof could not be calculated and they were judged by the plan:
    check them; `transform_part` takes the same objects along and says so
-   in `objects_note`); put back those that belong elsewhere. `add_shape_part` with `replace_part` and no `at` puts a
+   in `objects_note`); put back those that belong elsewhere. A dormer
+   takes what lies on its own roof (`removed_with_dormers`). What a deleted
+   or shortened building leaves is told: `manual_without_building`,
+   `tower_without_building`, `lines_off_roof` in the answer (drawn lines the roof, a dormer or a tower moved
+   away from: set them again), and `stays_without_building` in the answer when no
+   building is left. A footprint read again goes in with `set_outline`: the
+   walls keep their roofs, and `new_walls` in the answer lists those that are
+   new and got a plain eave: check them. `add_shape_part` with `replace_part` and no `at` puts a
    standard roof in the replaced part's place.
    A turret, spire or tower through the roof is one `set_tower` (shaft
    shape and width from the plan, `base_height` and one tier per change of
@@ -96,11 +103,14 @@ app, restart the AI app, and try again.
    at the shaft: draw the eave as a flatter first tier there).
    After a tower, check `calc`: `shaft.base_below_roof` and the warning
    `tower_base_below_roof` (base under the roof), `shaft.eave_below_roof`
-   and `tower_eave_below_roof` (the overhang's eave under it), `line_length_negative`
+   and `tower_eave_below_roof` (the overhang's eave under it), `tower_roof_blocked`
+   (its roof runs into another shaft or the house beside it), `unusual_tower_size`
+   (over 3 m beyond the shaft: m or cm?), `line_length_negative`
    (an object a few mm longer than the ridge it stands on; check its size), `shaft.roof_failed` (the
    building under it has no roof) and a roof error whose `towers` names its
    shaft. A refused tower or arc ends with its code (`tower_tiers_limit`:
-   at most 120 tiers in all towers; `arc_flat` / `arc_too_short`: fewer
+   at most 120 tiers in all towers; `tower_tier_size` also for a tier over
+   20 m out from the shaft; `arc_flat` / `arc_too_short`: fewer
    walls or a larger radius); read the guide's limits before retrying.
    Where a drawing dimensions a dormer, chimney or window from the eave and
    from a roof edge, place it with `place_item` (`from_eave` along the
@@ -116,10 +126,20 @@ app, restart the AI app, and try again.
    off the roof or inside a tower's shaft is refused with `object_off_roof`,
    and `roof_at` answers null there. No two objects share one place: one put
    on another (or into a dormer) is refused with `objects_overlap` naming
-   both; delete or move one of them first. What lies wholly on a dormer's
+   both; delete or move one of them first. A dormer looks down the slope
+   (`dormer_direction`: at most 45° aside; without `angle_deg` a new one looks straight down; turning, moving over the ridge and
+   copying are judged too), stands on the roof (`dormer_below_roof`), at most 2 m above its
+   building's highest point (`dormer_too_high`; a shed dormer flatter than its roof, as it is when you leave out `front_pitch_deg`; a new kind or pitch keeps the front wall, and `eave_height` follows), and has
+   overhangs up to 3 m; a chimney's `height` is its top above ground, at
+   most 20 m above the roof (`chimney_height`; set it above the roof); no side is under
+   5 cm. What lies wholly on a dormer's
    own roof is the dormer's and goes with the dormer when you move, turn or copy it (`carried`).
-   Before you finish, read `input_notices` from `calc`: an unusually large
-   value is usually a lost decimal comma.
+   Read `input_notices` in every write's answer (and in `calc` before you
+   finish): an unusually large value is usually a lost decimal comma,
+   `steep_pitch` percent typed as degrees, `unusual_size` metres typed as
+   centimetres, and a wall edit can leave a dormer or chimney under the roof
+   or a dormer looking across the slope. An outline that crosses itself or is thinner than 5 cm and
+   heights over 1000 m are refused (codes in the guide).
    Each `summary` is one sentence (at most 500 characters, plain text) in
    the user's language naming the sheet, e.g. "Sklon uliční strany 42° podle řezu A-A".
    A refused call saved nothing; answers with `stored_result`,

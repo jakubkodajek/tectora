@@ -186,7 +186,8 @@ pub fn check_tower_counts(project: &Project) -> Result<(), String> {
 }
 
 /// Adds `tower` (`index` `None`) or replaces tower `index`; refuses a
-/// tower with problems, with the first one's English message. Returns the
+/// tower with problems, with the first one's English message, and one no
+/// tower has (`edit::special`). Returns the
 /// tower's index. Every refusal ends with its code in parentheses (a
 /// problem's, [`TOWER_LIMIT`], [`TOWER_TIERS_LIMIT`], [`TOWER_LABEL`] or
 /// [`TOWER_MISSING`]), which the app translates by.
@@ -196,6 +197,14 @@ pub fn set_tower(
     tower: Tower,
 ) -> Result<usize, String> {
     if let Some((code, msg)) = tower.problems().first() {
+        return Err(format!("{msg} ({code})"));
+    }
+    // What no tower has (`INP-007`), unless this one had it already.
+    let own: Vec<&Tower> = index
+        .and_then(|i| project.towers.get(i))
+        .into_iter()
+        .collect();
+    if let Some((code, msg)) = super::special::tower_faults(&own, &tower) {
         return Err(format!("{msg} ({code})"));
     }
     // A label the tower already had stays (a job received with one is

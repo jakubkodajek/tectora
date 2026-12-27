@@ -166,6 +166,10 @@ pub const MAX_WIDTH: f64 = 100.0;
 pub const MAX_RISE: f64 = 100.0;
 /// Largest eave overhang of a tower's roof, m.
 pub const MAX_OVERHANG: f64 = 10.0;
+/// How far a tier an edit makes may reach out from the shaft, m (`INP-007`,
+/// [`Tower::reach`]): the bound of a wall's overhang. An onion bulges by a
+/// fraction of its shaft; a stored tower of any reach is calculated.
+pub const MAX_REACH: f64 = 20.0;
 /// The steepest a first tier may start at the shaft, on any side, under an
 /// overhang, degrees: the roof runs on at that pitch to the eave, so a
 /// dome or an ogee starting near vertical would hang its eave metres down
@@ -191,6 +195,9 @@ pub const DRAW_ARC_SUBSTEPS: usize = 12;
 pub const MIN_SHAFT_EDGE: f64 = 0.1;
 /// The most corners of the shaft's cut in the roof.
 pub const MAX_SHAFT_CORNERS: usize = 32;
+
+/// The widest knob or finial that stands on the point of a tower's roof, m.
+pub const KNOB: f64 = 0.5;
 
 /// Heights and widths closer than this are the same, m.
 const EPS: f64 = 1e-9;

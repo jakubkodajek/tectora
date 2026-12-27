@@ -779,7 +779,7 @@ pub(super) fn edges_of(
             } else {
                 LineKind::Eave
             }
-        } else if d.dot(b.u).abs() <= PARALLEL_EPS.sqrt() {
+        } else if square_as_drawn(d, b.u) {
             if inward.dot(b.u) > 0.0 {
                 LineKind::VergeLeft
             } else {

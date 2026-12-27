@@ -474,7 +474,7 @@ fn side_against(
                         .find(|g| w.lead.get(g.lead) == Some(&p.wall))
                         .map(|g| g.u)
                     {
-                        Some(gu) if t.dot(gu).abs() <= PARALLEL_EPS.sqrt() => {
+                        Some(gu) if square_as_drawn(t, gu) => {
                             if into.dot(gu) > 0.0 {
                                 LineKind::VergeLeft
                             } else {
@@ -1030,7 +1030,7 @@ fn edge_kind(s: &Sides<'_>, side: &FaceSide<'_>, inward: V2, level: bool) -> Lin
         };
     }
     match dir_of(s.groups, s.w, f.wall) {
-        Some(u) if t.dot(u).abs() <= PARALLEL_EPS.sqrt() => {
+        Some(u) if square_as_drawn(t, u) => {
             if inward.dot(u) > 0.0 {
                 LineKind::VergeLeft
             } else {

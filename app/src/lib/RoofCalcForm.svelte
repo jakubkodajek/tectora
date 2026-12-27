@@ -9,11 +9,12 @@
   import { onDestroy } from "svelte";
   import { api } from "./api";
   import { num } from "./format";
-  import { t } from "./i18n.svelte";
+  import { numberLocale, t } from "./i18n.svelte";
   import { latest } from "./latest";
+  import { OVERHANG, WALL_HEIGHT, within } from "./limits";
   import { notifyError } from "./notify.svelte";
   import { tabIds, tablist } from "./tabs";
-  import { numeric } from "./numeric.svelte";
+  import { formatNumber, numeric } from "./numeric.svelte";
   import { emptyProject } from "./types";
   import type { BuildUpEave, CalcTarget, EdgeDef, HelperContext, HelperPreview, HelperRequest, ParallelField, Project, RoofPart } from "./types";
 
@@ -80,6 +81,8 @@
     void parWithOv;
     parEdits = [];
   });
+  /** Every value typed: the others follow from it, an emptied field too. */
+  const parStamp = $derived(String(parEdits.length));
   const parSet = (f: ParallelField, v: number) => {
     parEdits = [...parEdits, [f, v]];
   };
@@ -164,8 +167,20 @@
   const patches = $derived(res && typed && !res.refused ? res.patches : null);
   const unchanged = $derived(!!res && typed && res.unchanged);
   const parRefused = $derived(!!res?.refused);
+  /** A result the wall's own fields would not take: its field and their range (R2-UI-12). */
+  const outside = $derived.by((): string | null => {
+    for (const [k, patch] of patches ?? []) {
+      for (const [field, bounds] of [["eave_height", WALL_HEIGHT], ["overhang", OVERHANG]] as const) {
+        const v = patch[field];
+        const ok = typeof v === "number" ? within(v, bounds) : true;
+        // A wall stored outside the range may be brought nearer to it.
+        if (ok !== true && within(es[k][field], bounds) === true) return `${label(field)}: ${ok}`;
+      }
+    }
+    return null;
+  });
   $effect(() => {
-    request = settled?.res && typed && !settled.res.refused && settled.res.patches.size ? settled.req : null;
+    request = settled?.res && typed && !settled.res.refused && settled.res.patches.size && !outside ? settled.req : null;
   });
   /** The values on screen have no answer yet. */
   const pending = $derived(!!req && !settled);
@@ -179,6 +194,7 @@
       (tool === "hip" && hipLen !== null && raf1 !== null && raf2 !== null),
   );
 
+  const num3 = (v: number | null) => formatNumber(v, numberLocale());
   const fmt = (k: string, v: unknown) =>
     k === "start"
       ? `X ${num((v as { x: number }).x)} · Y ${num((v as { y: number }).y)}`
@@ -236,12 +252,12 @@
     {@const ovA = parWithOv && st ? st.a.overhang : 0}
     {@const ovB = parWithOv && st ? st.b.overhang : 0}
     <div class="grid">
-      <label><span>{t("calc.widthA")}</span><div class="unit"><input type="text" use:numeric={{ value: st ? +(st.w_a + ovA).toFixed(3) : null, step: 0.05, onchange: (v) => parSet("width_a", v) }} /><em>m</em></div></label>
-      <label><span>{t("calc.widthB")}</span><div class="unit"><input type="text" use:numeric={{ value: st ? +(st.w_b + ovB).toFixed(3) : null, step: 0.05, onchange: (v) => parSet("width_b", v) }} /><em>m</em></div></label>
-      <label><span>{t("calc.ridge")}</span><div class="unit"><input type="text" use:numeric={{ value: st ? +st.h.toFixed(3) : null, step: 0.05, onchange: (v) => parSet("ridge", v) }} /><em>m</em></div></label>
-      <label><span>{t("calc.rafterA")}</span><div class="unit"><input type="text" use:numeric={{ value: st && res?.rafters ? +res.rafters[0].toFixed(3) : null, step: 0.05, onchange: (v) => parSet("rafter_a", v) }} /><em>m</em></div></label>
-      <label><span>{t("calc.rafterB")}</span><div class="unit"><input type="text" use:numeric={{ value: st && res?.rafters ? +res.rafters[1].toFixed(3) : null, step: 0.05, onchange: (v) => parSet("rafter_b", v) }} /><em>m</em></div></label>
-      <label><span>{t("calc.top")}</span><div class="unit"><input type="text" use:numeric={{ value: st ? +st.top.toFixed(3) : null, step: 0.05, min: 0, onchange: (v) => parSet("top", v) }} /><em>m</em></div></label>
+      <label><span>{t("calc.widthA")}</span><div class="unit"><input type="text" use:numeric={{ accepted: parStamp, value: st ? +(st.w_a + ovA).toFixed(3) : null, step: 0.05, onchange: (v) => parSet("width_a", v) }} /><em>m</em></div></label>
+      <label><span>{t("calc.widthB")}</span><div class="unit"><input type="text" use:numeric={{ accepted: parStamp, value: st ? +(st.w_b + ovB).toFixed(3) : null, step: 0.05, onchange: (v) => parSet("width_b", v) }} /><em>m</em></div></label>
+      <label><span>{t("calc.ridge")}</span><div class="unit"><input type="text" use:numeric={{ accepted: parStamp, value: st ? +st.h.toFixed(3) : null, step: 0.05, onchange: (v) => parSet("ridge", v) }} /><em>m</em></div></label>
+      <label><span>{t("calc.rafterA")}</span><div class="unit"><input type="text" use:numeric={{ accepted: parStamp, value: st && res?.rafters ? +res.rafters[0].toFixed(3) : null, step: 0.05, onchange: (v) => parSet("rafter_a", v) }} /><em>m</em></div></label>
+      <label><span>{t("calc.rafterB")}</span><div class="unit"><input type="text" use:numeric={{ accepted: parStamp, value: st && res?.rafters ? +res.rafters[1].toFixed(3) : null, step: 0.05, onchange: (v) => parSet("rafter_b", v) }} /><em>m</em></div></label>
+      <label><span>{t("calc.top")}</span><div class="unit"><input type="text" use:numeric={{ accepted: parStamp, value: st ? +st.top.toFixed(3) : null, step: 0.05, min: 0, onchange: (v) => parSet("top", v) }} /><em>m</em></div></label>
       <label class="check wide"><input type="checkbox" bind:checked={parWithOv} />{t("calc.withOverhang")}</label>
     </div>
     <p class="tip">{t("round.span", { s: num(span) })}</p>
@@ -257,9 +273,9 @@
           {/each}
         </select>
       </label>
-      <label><span>X</span><div class="unit"><input type="text" use:numeric={{ value: point ? +point.x.toFixed(3) : null, step: 0.05, onchange: (v) => (px = v) }} /><em>m</em></div></label>
-      <label><span>Y</span><div class="unit"><input type="text" use:numeric={{ value: point ? +point.y.toFixed(3) : null, step: 0.05, onchange: (v) => (py = v) }} /><em>m</em></div></label>
-      <label><span>Z</span><div class="unit"><input type="text" use:numeric={{ value: point ? +point.z.toFixed(3) : null, step: 0.05, onchange: (v) => (pz = v) }} /><em>m</em></div></label>
+      <label><span>X</span><div class="unit"><input type="text" use:numeric={{ key: pick, value: point ? +point.x.toFixed(3) : null, step: 0.05, onchange: (v) => (px = v) }} /><em>m</em></div></label>
+      <label><span>Y</span><div class="unit"><input type="text" use:numeric={{ key: pick, value: point ? +point.y.toFixed(3) : null, step: 0.05, onchange: (v) => (py = v) }} /><em>m</em></div></label>
+      <label><span>Z</span><div class="unit"><input type="text" use:numeric={{ key: pick, value: point ? +point.z.toFixed(3) : null, step: 0.05, onchange: (v) => (pz = v) }} /><em>m</em></div></label>
     </div>
   {:else if tool === "merge"}
     {#if mates.length}
@@ -291,13 +307,13 @@
           <option value="eaves">{t("calc.hipByEaves")}</option>
         </select>
       </label>
-      <label><span>{t("calc.hipLength")}</span><div class="unit"><input type="text" use:numeric={{ value: hipLen, step: 0.05, live: true, onchange: (v) => (hipLen = v), onclear: () => (hipLen = null) }} /><em>m</em></div></label>
-      <label><span>{t(hipBy === "rafters" ? "calc.rafterThis" : "calc.eaveThis")}</span><div class="unit"><input type="text" use:numeric={{ value: raf1, step: 0.05, live: true, onchange: (v) => (raf1 = v), onclear: () => (raf1 = null) }} /><em>m</em></div></label>
-      <label><span>{t(hipBy === "rafters" ? "calc.rafterOther" : "calc.eaveOther")}</span><div class="unit"><input type="text" use:numeric={{ value: raf2, step: 0.05, live: true, onchange: (v) => (raf2 = v), onclear: () => (raf2 = null) }} /><em>m</em></div></label>
+      <label><span>{t("calc.hipLength")}</span><div class="unit"><input type="text" use:numeric={{ value: hipLen, min: 0.01, step: 0.05, live: true, onchange: (v) => (hipLen = v), onclear: () => (hipLen = null) }} /><em>m</em></div></label>
+      <label><span>{t(hipBy === "rafters" ? "calc.rafterThis" : "calc.eaveThis")}</span><div class="unit"><input type="text" use:numeric={{ value: raf1, min: 0.01, step: 0.05, live: true, onchange: (v) => (raf1 = v), onclear: () => (raf1 = null) }} /><em>m</em></div></label>
+      <label><span>{t(hipBy === "rafters" ? "calc.rafterOther" : "calc.eaveOther")}</span><div class="unit"><input type="text" use:numeric={{ value: raf2, min: 0.01, step: 0.05, live: true, onchange: (v) => (raf2 = v), onclear: () => (raf2 = null) }} /><em>m</em></div></label>
     </div>
   {:else if tool === "buildup"}
     <div class="grid">
-      <label><span>{t("calc.thickness")}</span><div class="unit"><input type="text" use:numeric={{ value: thick, step: 0.01, live: true, onchange: (v) => (thick = v), onclear: () => (thick = null) }} /><em>m</em></div></label>
+      <label class:outside={!!outside}><span>{t("calc.thickness")}</span><div class="unit"><input type="text" use:numeric={{ value: thick, step: 0.01, live: true, onchange: (v) => (thick = v), onclear: () => (thick = null) }} /><em>m</em></div></label>
       <label class="wide">
         <span>{t("calc.eaveForm")}</span>
         <select bind:value={eaveForm}>
@@ -307,7 +323,9 @@
     </div>
   {/if}
 
-  {#if (patches && patches.size) || (touched && !pending)}
+  {#if tool === "triangle" && res?.refused && res.triangle}
+    <p class="err" role="alert" data-testid="calc-refused">{t("calc.rafterDisagrees", { fits: num3(res.triangle.rafter), given: num3(triRafter) })}</p>
+  {:else if (patches && patches.size) || (touched && !pending)}
   <div class="result">
     {#if patches && patches.size}
       {#each [...patches] as [k, patch]}
@@ -318,6 +336,7 @@
           {/each}
         </div>
       {/each}
+      {#if outside}<p class="err" role="alert" data-testid="calc-outside">{outside}</p>{/if}
     {:else if unchanged}
       <p class="tip">{t("calc.noChange")}</p>
     {:else}
@@ -383,6 +402,9 @@
   .unit input {
     width: 100%;
     padding-right: 24px;
+  }
+  .outside .unit input {
+    border-color: var(--danger);
   }
   .unit em {
     position: absolute;

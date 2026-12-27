@@ -3,15 +3,16 @@
 //! the same code the app's dialogs use.
 
 use serde_json::{Value, json};
-use tectora_core::RoofPart;
 use tectora_core::edit::corners::corner_group;
+use tectora_core::edit::outline::{default_wall, keep_walls};
 use tectora_core::edit::plain_edge;
 use tectora_core::edit::transform::{
-    MAX_COPIES, MAX_POLYGON_SIDES, PlanMap, offset_wall, part_centre, regular_polygon,
+    MAX_COPIES, MAX_POLYGON_SIDES, PlanMap, part_centre, regular_polygon, shift_wall,
     transform_part_judged,
 };
 use tectora_core::examples::{StandardRoof, standard_roof};
 use tectora_core::geom::Point2;
+use tectora_core::model::{EdgeDef, RoofPart};
 use tectora_core::settings::Settings;
 
 use crate::Server;
@@ -20,7 +21,7 @@ use crate::args::{
     edge_index, edge_indices, opt, parse_part, parse_points, part_arg, part_index, point, req,
 };
 use crate::present::round;
-use crate::server::{ROOF_TOO_LONG, ToolResult, refuse_new_problems};
+use crate::server::{ROOF_TOO_LONG, ToolResult};
 use crate::tools::{edge_change_props, edge_props, id_prop, part_prop, schema, summary_prop};
 
 pub(crate) fn update_edges_tool() -> Value {
@@ -46,7 +47,7 @@ pub(crate) fn set_outline_tool() -> Value {
     let part_schema = part_schema();
     json!({
         "name": "set_outline",
-        "description": "Replace the footprint points of a part. Edge definitions are kept by index; new edges copy the previous last edge or `defaults`. Towers of the part left standing on no building are deleted with the old outline.",
+        "description": "Replace the footprint points of a part. Each wall keeps its roof definition and direction changes, from whichever corner and whichever way round `points` starts, when the outline is the old one moved, turned, scaled, mirrored or corrected a little; the same corners change nothing. A rectangle turned by exactly 180° cannot be told from one that was moved: turn a building with `transform_part`. Any other outline (corners added or left out, walls in new directions) keeps the definition of each wall it still has: the one between the same two corners, along the same line, from one of its corners, or the nearest that runs the same way; its direction changes are dropped (`edit_walls` `insert_direction_change` sets them again). A wall that is no old one is listed in the answer's `new_walls` (edge indices) and gets the building's most common eave, never a gable, or `defaults`: set its roof with `update_edges`. Towers of the part left standing on no building are deleted with the old outline (`removed_with_outline`).",
         "inputSchema": schema(json!({
             "id": { "type": "string" },
             "part": { "type": "integer" },
@@ -75,7 +76,7 @@ pub(crate) fn edit_walls_tool() -> Value {
     let part = part_prop();
     json!({
         "name": "edit_walls",
-        "description": "Edit the walls of a part step by step, as in the plan editor. Operations, applied in order: move_point {index, x, y}; insert_point {after, x, y} (new corner on wall `after`, which keeps its roof definition); delete_point {index} (a part keeps at least 3 walls); set_length {index, length} (the angles stay: the end corner and the corners after it up to the next parallel wall move along the wall, so a rectangle stays a rectangle; with no parallel wall only the end corner moves); insert_direction_change {index} (a zero-length marker wall at the wall's start that turns the roof); shift_wall {index, distance} (moves the wall parallel, + outward, its neighbours stretched); round_corner {index, radius, segments?} (rounds the corner at the start of wall `index` into an arc of short walls tangent to both walls; the arc walls carry the roof definition of the wall before the corner); bend_wall {index, bulge, segments?} (bends wall `index` into an arc whose middle stands `bulge` m off the wall, + outward, at most half the wall; the arc walls keep its roof definition, but a gable becomes eaves like its neighbour: an apse). Arcs get 11.25° steps, 15° where a step would be under 0.4 m, unless `segments` (2-64) is given; the roof is calculated on the walls as for any polygon. An arc is refused (the reason ends with its code) when its walls would be under 0.15 m (`arc_too_short`), its corners turn under 2° (`arc_flat`: too many walls or too slight a bend; a tangent arc meets its walls at half a step), it would touch another wall (`arc_touches`), the bend is under 0.005 m or over half the wall (`arc_bulge`) or the radius under 0.01 m or too large for the walls (`arc_radius_min`, `arc_radius_max`). Wall indices after an arc shift by the walls it added. straighten_arc {index} (the arc wall `index` belongs to, found by its shape: at least 3 consecutive walls of one length whose corners turn alike by 2° to 60°; a rounded corner, an arc meeting both walls beside it tangentially where those walls run on to meet, becomes that sharp corner again, each wall keeping its roof definition; any other arc becomes one straight wall from its start to its end with the roof definition of its first wall, so a gable bent into an apse comes back as that eave: set the gable again; refused with `arc_none` when the wall is no part of an arc; an arc of 2 walls is not recognised); reshape_arc {index, bulge, segments?} (change an arc: straighten_arc, then bend_wall on the straight wall with the new bulge; the arc's first wall keeps its index; get_project's walls do not mark arcs); change_corner_radius {index, radius, segments?} (give the rounded corner wall `index` belongs to a new radius: the sharp corner restored, then round_corner with the new radius; refused with `arc_none` when the wall is no part of a rounded corner). rename {name}. A point moved onto a neighbouring corner merges into it, as a corner dragged there in the plan (the walls after it move down by one index).",
+        "description": "Edit the walls of a part step by step, as in the plan editor. Operations, applied in order: move_point {index, x, y}; insert_point {after, x, y} (new corner on wall `after`, which keeps its roof definition); delete_point {index} (a part keeps at least 3 walls); set_length {index, length} (the angles stay: the end corner and the corners after it up to the next parallel wall move along the wall, so a rectangle stays a rectangle; with no parallel wall only the end corner moves); insert_direction_change {index} (a zero-length marker wall at the wall's start that turns the roof); shift_wall {index, distance} (moves the wall parallel, + outward, its neighbours stretched; a rounded corner at its end goes along; refused with `shift_in_line` when the wall beside it runs in line with it, with `shift_arc` when it runs on into another arc); round_corner {index, radius, segments?} (rounds the corner at the start of wall `index` into an arc of short walls tangent to both walls; the arc walls carry the roof definition of the wall before the corner); bend_wall {index, bulge, segments?} (bends wall `index` into an arc whose middle stands `bulge` m off the wall, + outward, at most half the wall; the arc walls keep its roof definition, but a gable becomes eaves like its neighbour: an apse). Arcs get 11.25° steps, 15° where a step would be under 0.4 m, unless `segments` (2-64) is given; the roof is calculated on the walls as for any polygon. An arc is refused (the reason ends with its code) when its walls would be under 0.15 m (`arc_too_short`), its corners turn under 2° (`arc_flat`: too many walls or too slight a bend; a tangent arc meets its walls at half a step), it would touch another wall (`arc_touches`), the bend is under 0.005 m or over half the wall (`arc_bulge`) or the radius under 0.01 m or too large for the walls (`arc_radius_min`, `arc_radius_max`). Wall indices after an arc shift by the walls it added. straighten_arc {index} (the arc wall `index` belongs to, found by its shape: at least 3 consecutive walls of one length whose corners turn alike by 2° to 60°; a rounded corner, an arc meeting both walls beside it tangentially where those walls run on to meet, becomes that sharp corner again, each wall keeping its roof definition; any other arc becomes one straight wall from its start to its end with the roof definition of its first wall, so a gable bent into an apse comes back as that eave: set the gable again; refused with `arc_none` when the wall is no part of an arc; an arc of 2 walls is recognised only as a rounded corner); reshape_arc {index, bulge, segments?} (change an arc: straighten_arc, then bend_wall on the straight wall with the new bulge; the arc's first wall keeps its index; get_project's walls do not mark arcs); change_corner_radius {index, radius, segments?} (give the rounded corner wall `index` belongs to a new radius: the sharp corner restored, then round_corner with the new radius; refused with `arc_none` when the wall is no part of a rounded corner). rename {name}. A point moved onto a neighbouring corner merges into it, as a corner dragged there in the plan (the walls after it move down by one index).",
         "inputSchema": schema(json!({
             "id": id, "part": part,
             "operations": { "type": "array", "items": { "type": "object", "properties": {
@@ -95,7 +96,7 @@ pub(crate) fn transform_part_tool() -> Value {
     let part = part_prop();
     json!({
         "name": "transform_part",
-        "description": "Move, rotate or mirror a part together with the dormers, chimneys, roof windows, openings, towers and hand-drawn lines and faces on it; with `copies` > 0 the part stays and that many copies are added, each one the transform applied once more (copy, copy-rotate, copy-mirror). The dormers, chimneys, roof windows and roof openings that go with the part are those delete_items would remove with it (the face they stand on; no object goes with two parts), the towers those on it and no other part, the hand-drawn lines and faces those within its walls and no other part's; a mirror puts each window on the mirror image of its outline. On a job too complex to calculate here a mirror is refused; where the plan decided for an object because the roof could not be calculated, `objects_note` says so.",
+        "description": "Move, rotate or mirror a part together with the dormers, chimneys, roof windows, openings, towers and hand-drawn lines and faces on it; with `copies` > 0 the part stays and that many copies are added, each one the transform applied once more (copy, copy-rotate, copy-mirror). The dormers, chimneys, roof windows and roof openings that go with the part are those delete_items would remove with it (the face they stand on; no object goes with two parts), the towers those on it and no other part, the hand-drawn lines and faces those on its roof, along its eaves and verges too, and on no other part's; a mirror turns `OL` lines into `OR` and back and puts each window on the mirror image of its outline. On a job too complex to calculate here a mirror is refused; where the plan decided for an object because the roof could not be calculated, `objects_note` says so.",
         "inputSchema": schema(json!({
             "id": id, "part": part,
             "op": { "type": "string", "enum": ["move", "rotate", "mirror"] },
@@ -133,7 +134,7 @@ pub(crate) fn set_part_height_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "set_part_height",
-        "description": "Set the height of a building (part) in one change, as the editor's \"Building height\" and \"Eave height\" fields. Give `height` for the building height (top of the walls, m above ground): the roof moves with it, every wall's eave height, pitch breaks and half-hips shift by the change, and so do the dormers, chimneys, towers (their base_height) and hand-drawn lines on it; each wall keeps its own eave below or above the wall top. The building height itself changes no roof figure (the roof is calculated from the eave heights; an eave is measured at the overhang line and is usually lower than the building). Give `eave_height` instead to put every wall of the part at that eave height (breaks, half-hips and objects move with them) and keep the building height. Where buildings of different heights meet, the roofs are joined by their eave heights, so use it to make a wing lower or higher than the main roof. To change only some walls, use update_edges.",
+        "description": "Set the height of a building (part) in one change, as the editor's \"Building height\" and \"Eave height\" fields. Give `height` for the building height (top of the walls, m above ground): the roof moves with it, every wall's eave height, pitch breaks and half-hips shift by the change, and so do the dormers, chimneys, towers (their base_height) and hand-drawn lines on it, along its eaves and verges too; each wall keeps its own eave below or above the wall top. A height that would put a dormer, chimney or line below the ground is refused (`below_ground`, naming it). The building height itself changes no roof figure (the roof is calculated from the eave heights; an eave is measured at the overhang line and is usually lower than the building). Give `eave_height` instead to put every wall of the part at that eave height (breaks, half-hips and objects move with them) and keep the building height. Where buildings of different heights meet, the roofs are joined by their eave heights, so use it to make a wing lower or higher than the main roof. To change only some walls, use update_edges.",
         "inputSchema": schema(json!({
             "id": id,
             "part": { "type": "integer", "minimum": 0, "description": "Part index (as get_project lists them)." },
@@ -165,6 +166,9 @@ pub(crate) fn part_schema() -> Value {
     "required": ["points"]
     })
 }
+
+/// The most states of a building a list of operations is judged against.
+const MAX_STAGES: usize = 32;
 
 impl Server {
     pub(crate) fn update_edges(&self, args: &Value) -> ToolResult {
@@ -222,41 +226,53 @@ impl Server {
         let points = parse_points(arg(args, "points")?)?;
         // A part stored without walls (ERR-010) takes the new-roof
         // defaults, as `add_part` does.
-        let mut template = match old.edges.last() {
-            Some(e) => e.clone(),
-            None => default_edge(&json!({}))?,
+        // A wall that is no old one gets the building's usual eave.
+        let mut template = match (default_wall(&old), old.edges.first()) {
+            (Some(eave), _) => eave,
+            (None, Some(gable)) => EdgeDef {
+                eave_height: gable.eave_height,
+                overhang: gable.overhang,
+                ..default_edge(&json!({}))?
+            },
+            (None, None) => default_edge(&json!({}))?,
         };
-        template.half_hip = None;
-        template.direction_rad = None;
         if let Some(d) = args.get("defaults") {
             apply_edge_fields(&mut template, d)?;
         }
         let edges = points
             .iter()
-            .enumerate()
-            .map(|(i, pt)| {
-                let mut e = old
-                    .edges
-                    .get(i)
-                    .cloned()
-                    .unwrap_or_else(|| template.clone());
-                e.start = *pt;
-                e.direction_rad = None;
-                e
+            .map(|&start| EdgeDef {
+                start,
+                ..template.clone()
             })
             .collect();
         let mut part = RoofPart {
             // A new outline keeps the building's height (review ARCH-001).
             height: old.height,
             drawn_to: 0.0,
-            name: old.name,
+            name: old.name.clone(),
             edges,
         };
         part.normalize_ccw();
+        // Each wall that is an old one keeps its definitions, whatever corner
+        // the outline starts from (INP-007).
+        let mut new_walls = keep_walls(&old, &mut part, &template);
+        if old.edges.is_empty() {
+            new_walls.clear();
+        }
         // Towers left standing on no building go with the old
         // outline (audit r2 UX-003).
-        tectora_core::edit::transform::replace_part(&mut p, pi, part)?;
-        self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)
+        let gone = tectora_core::edit::transform::replace_part(&mut p, pi, part)?;
+        let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        if let Some(o) = out.as_object_mut() {
+            if !gone.is_empty() {
+                o.insert("removed_with_outline".into(), json!({ "towers": gone }));
+            }
+            if !new_walls.is_empty() {
+                o.insert("new_walls".into(), json!(new_walls));
+            }
+        }
+        Ok(out)
     }
 
     pub(crate) fn add_part(&self, args: &Value) -> ToolResult {
@@ -288,7 +304,7 @@ impl Server {
                 return Err("give one of `height` (building) or `eave_height` (every wall)".into());
             }
         }
-        refuse_new_problems(&before, &p)?;
+        tectora_core::edit::buildable::check_new_problems(&before, &p)?;
         self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)
     }
 
@@ -299,9 +315,19 @@ impl Server {
         let ops = arg(args, "operations")?
             .as_array()
             .ok_or("`operations` must be a list")?;
+        // The building before each run of shifted walls: none of them may
+        // go through it (`INP-007`).
+        let mut stages: Vec<RoofPart> = Vec::new();
+        let mut shifting = false;
         for (k, op) in ops.iter().enumerate() {
             let at = |m: String| format!("operation {k}: {m}");
             let part = &mut p.parts[pi];
+            let shifts = op.get("op").and_then(Value::as_str) == Some("shift_wall");
+            if shifts && !shifting && stages.len() < MAX_STAGES {
+                let sound = tectora_core::edit::buildable::check_stages(&stages, pi, part);
+                stages.extend(sound.is_ok().then(|| part.clone()));
+            }
+            shifting = shifts;
             let n = part.edges.len();
             let xy = || -> Result<Point2, String> {
                 Ok(Point2::new(
@@ -367,11 +393,7 @@ impl Server {
                     let i = edge_index(op, "index", n).map_err(at)?;
                     let d =
                         arg_f64(op, "distance")?.ok_or_else(|| at("missing `distance`".into()))?;
-                    if !offset_wall(part, i, d) {
-                        return Err(at(
-                            "a neighbouring wall runs parallel; no corner can be found".into(),
-                        ));
-                    }
+                    shift_wall(part, i, d).map_err(at)?;
                 }
                 "rename" => part.name = arg_str(op, "name").map_err(at)?.to_string(),
                 "round_corner" => {
@@ -405,6 +427,7 @@ impl Server {
                 other => return Err(at(format!("unknown op `{other}`"))),
             }
         }
+        tectora_core::edit::buildable::check_stages(&stages, pi, &p.parts[pi])?;
         // An arc that makes the outline invalid is refused, as in the
         // editor (audit ARCH-005).
         let arcs = ops.iter().any(|o| {
@@ -572,7 +595,7 @@ impl Server {
             None => p.parts.push(part),
         }
         // As every other creating tool: no new input problem (HUNTC-007).
-        refuse_new_problems(&before, &p)?;
+        tectora_core::edit::buildable::check_new_problems(&before, &p)?;
         self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)
     }
 }

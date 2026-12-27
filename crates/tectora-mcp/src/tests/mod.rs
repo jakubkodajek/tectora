@@ -1,6 +1,7 @@
 //! The MCP server's tests, one file per subject, and what they share.
 
 mod bounds;
+mod buildable;
 mod check;
 mod check_mode;
 mod check_panel;
@@ -11,15 +12,21 @@ mod editor_tools;
 mod export_lock;
 mod guide;
 mod input;
+mod job_answers;
 mod material_names;
+mod object_edits;
+mod object_shapes;
+mod object_values;
 mod own_consumers;
 mod parity;
 mod present;
 mod relay;
 mod same_place;
 mod session;
+mod special_roofs;
 mod tool_coverage;
 mod towers_and_arcs;
+mod write_answers;
 
 /// Tests that read or write the settings file (through
 /// `TECTORA_CONFIG_DIR`) run one at a time, so one never sees the

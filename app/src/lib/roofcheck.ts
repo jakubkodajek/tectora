@@ -3,6 +3,7 @@
 // logic here: every status, number and tolerance comes from the core
 // (`tectora_core::roofcheck`, the same answer as MCP `check_roof`).
 
+import { objectNoticeText } from "./badvalues";
 import { num, roundTo } from "./format";
 import { DICTS, i18n, numberLocale, t } from "./i18n.svelte";
 import { lineName } from "./linecodes";
@@ -137,6 +138,11 @@ export function itemText(raw: Partial<CheckItem>, project: Project | null = null
       return s && !s.includes("{") ? s : t(`chk.status.${item.status}`);
     }
     case "input_notice": {
+      if (tg.object && tg.object.kind !== "manual_line") {
+        const o = { kind: tg.object.kind, index: tg.object.index };
+        const said = Number.isFinite(item.actual) && objectNoticeText({ kind: item.detail ?? "", object: o, part: tg.part ?? undefined, value: item.actual as number });
+        return said || t("chk.status.ok");
+      }
       const key = `res.warn.${item.detail ?? ""}`;
       if (!has(key)) return t("chk.status.ok");
       // As the Results tab (`plausible.ts` `inputWarnings`): wall and break from 1.

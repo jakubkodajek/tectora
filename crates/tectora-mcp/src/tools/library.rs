@@ -10,7 +10,7 @@ use tectora_core::{JobStatus, Project, snapshot};
 use crate::Server;
 use crate::args::{arg, arg_f64, arg_str, parse_part, parse_status, text_arg};
 use crate::present::{describe_part, placements_with_facts, quantities_of, round};
-use crate::server::{ROOF_TOO_LONG, ToolResult, refuse_new_problems};
+use crate::server::{ROOF_TOO_LONG, ToolResult};
 use crate::tools::objects::describe_dormer;
 use crate::tools::walls::part_schema;
 use crate::tools::{id_prop, schema, summary_prop};
@@ -151,7 +151,7 @@ pub(crate) fn duplicate_project_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "duplicate_project",
-        "description": "Copy a design under a new name as a new draft (no stored offer result). Pass `job` to start a new job for another customer from a past roof; attached files are copied unless `with_files` is false.",
+        "description": "Copy a design under a new name as a new draft (no stored offer result). Pass `job` to start a new job for another customer from a past roof; attached files are copied unless `with_files` is false. `roof_trouble`, `warnings` and `input_notices` say what calc would about the copy.",
         "inputSchema": schema(json!({
             "id": id,
             "name": { "type": "string" },
@@ -188,7 +188,7 @@ pub(crate) fn list_deleted_tool() -> Value {
 pub(crate) fn restore_project_tool() -> Value {
     json!({
         "name": "restore_project",
-        "description": "Bring a deleted job (with its history and files) or a removed attached file back from the trash. A job whose id is taken by now comes back under a new id; returns the id.",
+        "description": "Bring a deleted job (with its history and files) or a removed attached file back from the trash. A job whose id is taken by now comes back under a new id; returns the id, with `roof_trouble`, `warnings` and `input_notices` as calc would give them.",
         "inputSchema": schema(json!({ "entry": { "type": "string", "description": "`entry` from list_deleted or from the delete_project / remove_file reply." }, "summary": summary_prop() }), &["entry", "summary"]),
     })
 }
@@ -285,7 +285,10 @@ impl Server {
             };
             let geos = tectora_core::calc::generate_project(&p);
             (
-                host,
+                (
+                    host,
+                    tectora_core::edit::dormers::above_in(&geos, p.dormers.len()),
+                ),
                 // Each object's distances from the eave and the sides
                 // of its face, as place_item takes them, with the
                 // facts the object editor shows beside them.
@@ -295,7 +298,11 @@ impl Server {
                         || !p.roof_openings.is_empty()
                         || !p.windows.is_empty();
                     if any {
-                        placements_with_facts(&p, &tectora_core::edit::position::bare_roof(&p))
+                        placements_with_facts(
+                            &p,
+                            &tectora_core::edit::position::bare_roof(&p),
+                            &geos,
+                        )
                     } else {
                         json!(tectora_core::edit::position::Placements::default())
                     }
@@ -305,22 +312,23 @@ impl Server {
                 tectora_core::notices::input_notices(&p, &geos),
             )
         });
-        let (host, placements, stored_result, quantities, notices, refusal) = match calculated {
-            Ok((h, pl, st, q, n)) => (h, pl, st, q, n, None),
-            Err(r) => (
-                Vec::new(),
-                Value::Null,
-                Value::Null,
-                Value::Null,
-                tectora_core::notices::unusual_input(&p),
-                Some(r),
-            ),
-        };
+        let ((host, above), placements, stored_result, quantities, notices, refusal) =
+            match calculated {
+                Ok((h, pl, st, q, n)) => (h, pl, st, q, n, None),
+                Err(r) => (
+                    Default::default(),
+                    Value::Null,
+                    Value::Null,
+                    Value::Null,
+                    tectora_core::notices::unusual_input(&p),
+                    Some(r),
+                ),
+            };
         let dormers: Vec<Value> = p
             .dormers
             .iter()
             .enumerate()
-            .map(|(i, d)| describe_dormer(i, d, &host))
+            .map(|(i, d)| describe_dormer(i, d, &host, above.get(i).copied().flatten()))
             .collect();
         let mut v = json!({
             "id": id,
@@ -403,7 +411,7 @@ impl Server {
             .push(standard_roof(kind, length, width, pitch, eave, overhang));
         // The New job dialog's job data with the roof, in one change.
         apply_new_job_args(&mut p, args)?;
-        refuse_new_problems(&empty, &p)?;
+        tectora_core::edit::buildable::check_new_problems(&empty, &p)?;
         self.commit(None, None, &p, arg_str(args, "summary")?)
     }
 
@@ -448,24 +456,38 @@ impl Server {
         if let Some(s) = text("status")? {
             let s = s.as_str();
             let status = parse_status(s)?;
-            // Leaving the draft stores the result as the offer's
-            // figures: refused for a roof that cannot be calculated,
-            // with the app's check (JobPanel `takeSnapshot`), also
-            // when the job keeps a result stored for an earlier
-            // offer, which is not of this roof (HUNT-504, ERR-303).
-            // The kept result stays the offer's.
-            if p.job.status == JobStatus::Draft && status != JobStatus::Draft {
-                // Within the bound of a heavy job too (HUNT-1903).
-                let q = p.clone();
-                let fresh = self
-                    .bounded(&p, move || tectora_core::snapshot::take_checked(&q))
-                    .ok_or(ROOF_TOO_LONG)?
-                    .map_err(|e| e.to_string())?;
+            let mut next = p.clone();
+            next.job.status = status;
+            if let Some(fresh) = self.status_step(&p, &next)? {
                 p.result_snapshot.get_or_insert(fresh);
             }
             p.set_status(status);
         }
         self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)
+    }
+
+    /// The figures of `next` when it steps from another status to an offer, an
+    /// order or a job done, which is only of a roof that is whole (DATA-006),
+    /// also when an offer is ordered after its roof was cleared or broken;
+    /// `None` when it does not. Leaving the draft stores them as the offer's:
+    /// refused for a roof that cannot be calculated, with the app's check
+    /// (JobPanel `takeSnapshot`), also when the job keeps a result stored for
+    /// an earlier offer, which is not of this roof (HUNT-504, ERR-303). The
+    /// kept result stays the offer's.
+    pub(crate) fn status_step(
+        &self,
+        before: &Project,
+        next: &Project,
+    ) -> Result<Option<tectora_core::snapshot::ResultSnapshot>, String> {
+        if next.job.status == before.job.status || next.job.status == JobStatus::Draft {
+            return Ok(None);
+        }
+        // Within the bound of a heavy job too (HUNT-1903).
+        let q = next.clone();
+        self.bounded(next, move || tectora_core::snapshot::take_checked(&q))
+            .ok_or(ROOF_TOO_LONG)?
+            .map(Some)
+            .map_err(|e| e.to_string())
     }
 
     pub(crate) fn show_project(&self, args: &Value) -> ToolResult {
@@ -532,7 +554,9 @@ impl Server {
             format!("Copied “{}”", p.name),
             &new_id,
         );
-        Ok(json!({ "id": new_id }))
+        let mut out = json!({ "id": new_id });
+        self.stored_notes_into(&mut out, &new_id);
+        Ok(out)
     }
 
     pub(crate) fn delete_project(&self, args: &Value) -> ToolResult {
@@ -570,7 +594,9 @@ impl Server {
             format!("Restored “{name}”: {summary}"),
             &id,
         );
-        Ok(json!({ "id": id, "restored": true }))
+        let mut out = json!({ "id": id, "restored": true });
+        self.stored_notes_into(&mut out, &id);
+        Ok(out)
     }
 
     pub(crate) fn store_result(&self, args: &Value) -> ToolResult {

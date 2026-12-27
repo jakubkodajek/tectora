@@ -100,7 +100,13 @@ pub fn calc_breakdown(project: &Project) -> Result<Value, CommandError> {
 /// The current result, to store as the job's result.
 pub fn take_snapshot(project: &Project) -> Result<snapshot::ResultSnapshot, CommandError> {
     check_input(project)?;
-    calculating(|| snapshot::take_checked(project))?.map_err(|e| match e {
+    calculating(|| snapshot::take_checked(project))?.map_err(no_figures)
+}
+
+/// Why a job's figures cannot be stored or exported (`DATA-006`), with its
+/// code.
+fn no_figures(e: snapshot::Refused) -> CommandError {
+    match e {
         snapshot::Refused::OutOfRange(d) => CommandError::out_of_range(d),
         snapshot::Refused::Internal(d) => CommandError::internal(d),
         snapshot::Refused::NotCalculated(detail) => CommandError {
@@ -112,11 +118,15 @@ pub fn take_snapshot(project: &Project) -> Result<snapshot::ResultSnapshot, Comm
             detail: snapshot::Refused::NoBuilding.to_string(),
         },
         snapshot::Refused::TooComplex => CommandError::refusal(crate::work::Refusal::TooComplex),
+        snapshot::Refused::CutExceedsFace(detail) => CommandError {
+            code: "cut_exceeds_face",
+            detail,
+        },
         e @ snapshot::Refused::TooLarge(_) => CommandError {
             code: "figures_too_large",
             detail: e.to_string(),
         },
-    })
+    }
 }
 
 /// The roof windows that do not fit their roof face (`edit::check_windows`),
@@ -124,6 +134,16 @@ pub fn take_snapshot(project: &Project) -> Result<snapshot::ResultSnapshot, Comm
 pub fn check_windows(project: &Project) -> Result<Value, CommandError> {
     check_input(project)?;
     let bad = calculating(|| crate::edit::check_windows(project).err())?;
+    Ok(serde_json::to_value(bad).unwrap_or(Value::Null))
+}
+
+/// [`check_windows`] of the edit from `before` to `after`
+/// (`edit::check_new_oversize_windows`): a window the job held too large
+/// stands in the way of no other one.
+pub fn check_window_edit(before: &Project, after: &Project) -> Result<Value, CommandError> {
+    check_input(before)?;
+    check_input(after)?;
+    let bad = calculating(|| crate::edit::check_new_oversize_windows(Some(before), after).err())?;
     Ok(serde_json::to_value(bad).unwrap_or(Value::Null))
 }
 
@@ -138,6 +158,18 @@ pub fn object_off_roof(before: &Project, after: &Project) -> Result<Value, Comma
     check_input(after)?;
     let off = calculating(|| crate::edit::onroof::misplaced(Some(before), after))?;
     Ok(serde_json::to_value(off).unwrap_or(Value::Null))
+}
+
+/// The first dormer, chimney or opening the edit from `before` to `after`
+/// gives a value no roof has (`edit::values::bad_value`, `INP-007`), as
+/// `{kind, index, code, why}`, `null` when none, with the same guards as
+/// [`calc`]. The editor asks before it stores a moved, turned, copied or
+/// typed object, and while one is dragged, as with [`object_off_roof`].
+pub fn object_bad_value(before: &Project, after: &Project) -> Result<Value, CommandError> {
+    check_input(before)?;
+    check_input(after)?;
+    let bad = calculating(|| crate::edit::values::bad_value(&[before], after))?;
+    Ok(serde_json::to_value(bad).unwrap_or(Value::Null))
 }
 
 /// The roof under dormer `index` (`edit::dormers::host_slope`): height and
@@ -192,9 +224,10 @@ pub fn roof_check_listed(
 }
 
 /// Whether dormer `index` of `project` can be saved as it is
-/// (`edit::dormers::check_params` on the roof under its front): `Ok` or the
-/// code `dormer_pitch` / `dormer_segments` / `dormer_below_roof` /
-/// `dormer_in_tower`, or what the save of the edit would refuse
+/// (`edit::dormers::check_edit` on the roof under its front): `Ok` or the
+/// code `dormer_pitch` / `dormer_segments` / `dormer_width` /
+/// `dormer_overhang` / `dormer_half_hip` / `dormer_below_roof` /
+/// `dormer_direction` / `dormer_too_high` / `dormer_in_tower`, or what the save of the edit would refuse
 /// (`objects_overlap`, `object_off_roof`, …), with the English reason. The
 /// editor's dormer bar and dialog ask it before they store a value, as MCP
 /// `add_dormer` / `update_dormer` do (MATH-001, MATH-003).
@@ -220,10 +253,14 @@ pub fn check_dormer_edit(
         )));
     };
     let params = crate::edit::dormers::parse_dormer(d);
+    // One it was already is judged by what the edit does to it (`INP-007`).
+    let was = before.and_then(|b| b.dormers.get(index));
     // A whole-job calculation, bounded as in `dormer_host` (ARCH-106).
-    let host = calculating(|| crate::edit::dormers::host_slope(project, index))?;
-    crate::edit::dormers::check_params(&params, host)
-        .map_err(|(code, detail)| CommandError { code, detail })?;
+    calculating(|| {
+        let geos = crate::edit::dormers::host_roof(project);
+        crate::edit::dormers::check_edit((project, &geos), was, (d, &params))
+    })?
+    .map_err(|(code, detail)| CommandError { code, detail })?;
     // A dormer running into a tower's shaft is refused (Jakub, 2026-11-30,
     // audit r22 UX-2102), as the save and MCP writes refuse it.
     if let Some((tower, area)) =
@@ -247,7 +284,19 @@ pub fn check_dormer_edit(
     });
     check_write(before.or(without.as_ref()), project).map_err(|e| {
         // The object rules name themselves in the reason.
-        let named = ["objects_overlap", "object_off_roof", "tower_over_object"];
+        let named = [
+            "objects_overlap",
+            "object_off_roof",
+            "tower_over_object",
+            "dormer_below_roof",
+            "dormer_direction",
+            "dormer_too_high",
+            "dormer_overhang",
+            "dormer_width",
+            "dormer_half_hip",
+            "dormer_pitch",
+            "dormer_segments",
+        ];
         let code = named.into_iter().find(|c| e.detail.starts_with(c));
         CommandError {
             code: code.unwrap_or(e.code),
@@ -455,8 +504,60 @@ pub enum GeometryRequest {
     FaceArea { face: crate::model::ManualFace },
     /// Whether a new hand-drawn face may be added (`edit::check_manual_face`):
     /// `{ "refused": null }`, or the reason's code (`face_corners`,
-    /// `pitch_range`, `face_crosses`), which the editor localizes.
-    CheckFace { face: crate::model::ManualFace },
+    /// `pitch_range`, `face_crosses`), which the editor localizes. With the
+    /// `project` the face is drawn in, its corners are laid first, `clicked`
+    /// as for `face_corners`, and returned as `points`.
+    CheckFace {
+        face: crate::model::ManualFace,
+        #[serde(default)]
+        project: Option<Box<Project>>,
+        #[serde(default)]
+        clicked: Vec<Option<crate::geom::Point2>>,
+    },
+    /// Which walls of a footprint being drawn cross or run back over an
+    /// earlier one (`model::draft_faults`): `{walls: [{wall, code}]}`.
+    CheckDraft { points: Vec<crate::geom::Point2> },
+    /// Where the ends of a hand-drawn line or the corners of a hand-drawn
+    /// face clicked at `points` lie
+    /// (`edit::probe::line_end_at`, as MCP `set_manual` takes an end given
+    /// as `[x, y]`): `{ends: [[x, y, z]]}`. A job too complex to calculate
+    /// has no roof to lie on: height 0. `clicked`: where the pointer was for
+    /// each point the plan's grid moved (`edit::probe::clicked_line_end`),
+    /// null for a point placed without the grid. Two points are the ends of
+    /// one line (`edit::probe::line_ends_at`), of code `code` where it is known.
+    LineEnds {
+        project: Box<Project>,
+        points: Vec<crate::geom::Point2>,
+        #[serde(default)]
+        clicked: Vec<Option<crate::geom::Point2>>,
+        #[serde(default)]
+        code: String,
+    },
+    /// The corners of a hand-drawn face drawn at `points`, `clicked` as for
+    /// `line_ends`, once it is closed (`edit::probe::face_corners_at`, as MCP
+    /// `set_manual` lays a face): `{points}`. As drawn where the job is too
+    /// complex to calculate.
+    FaceCorners {
+        project: Box<Project>,
+        points: Vec<crate::geom::Point2>,
+        #[serde(default)]
+        clicked: Vec<Option<crate::geom::Point2>>,
+    },
+    /// The eave of the dormer `params` where its kind puts it
+    /// (`edit::dormers::kind_eave`, as MCP `update_dormer` gives a dormer made
+    /// that kind): `{eave_height}`, null where the eave stays as it is.
+    DormerKindEave {
+        project: Box<Project>,
+        params: crate::edit::dormers::DormerParams,
+    },
+    /// Where a hand-drawn line of `project` lies once it is given the code
+    /// `code` (`edit::probe::ends_for_code`): `{ends: [a, b]}`, null where it
+    /// stays as it is.
+    EndsForCode {
+        project: Box<Project>,
+        line: crate::model::ManualLine,
+        code: String,
+    },
     /// The corners of a regular polygon (`edit::transform::regular_polygon`).
     RegularPolygon {
         centre: crate::geom::Point2,
@@ -510,8 +611,63 @@ pub enum GeometryRequest {
         pitch_deg: f64,
     },
     /// What deleting part `part` would remove ([`towers_removed_by`]):
-    /// `{towers_removed, removed, objects_by_plan}`.
+    /// `{towers_removed, removed, objects_by_plan, stays}`.
     TowersRemovedBy { project: Box<Project>, part: usize },
+    /// What deleting dormer `dormer` would remove ([`removed_with_dormer`]):
+    /// `{removed}`.
+    RemovedWithDormer {
+        project: Box<Project>,
+        dormer: usize,
+    },
+    /// The front pitch the shed or trapezoid dormer `params` gets on `project`
+    /// when none is typed ([`dormer_front_pitch`]): `{front_pitch_deg}`. `had`:
+    /// the one it had as the other of the two kinds, kept where it can be.
+    DormerFrontPitch {
+        project: Box<Project>,
+        params: crate::edit::dormers::DormerParams,
+        #[serde(default)]
+        had: Option<f64>,
+        #[serde(default)]
+        wall_height: Option<f64>,
+    },
+    /// The dormer `was` given the shape of `params` (kind, pitches, overhangs),
+    /// whose eave is still its own (`edit::dormers::reshaped`, as MCP
+    /// `update_dormer`): `{eave_height, front_pitch_deg}`. `front_given`: the
+    /// front pitch of `params` was typed.
+    DormerShape {
+        project: Box<Project>,
+        was: crate::edit::dormers::DormerParams,
+        params: crate::edit::dormers::DormerParams,
+        #[serde(default)]
+        front_given: bool,
+    },
+    /// The top a chimney with `corners` gets on `project` when none is given
+    /// (`edit::facts::default_top`, as MCP `add_object`): `{height}`, or null
+    /// off the roof.
+    ChimneyTop {
+        project: Box<Project>,
+        corners: Vec<crate::geom::Point2>,
+    },
+    /// The direction the new dormer `params` gets on `project` when none is
+    /// given (`edit::dormers::default_angle`, as MCP `add_dormer`): `{angle}`,
+    /// radians.
+    DormerAngle {
+        project: Box<Project>,
+        params: crate::edit::dormers::DormerParams,
+    },
+    /// The host wall of dormer `now`, which an edit made of `was`
+    /// (`edit::dormers::host_wall_after`, as MCP `update_dormer`): `{host_wall}`.
+    HostWallAfter {
+        was: crate::model::Dormer,
+        now: crate::model::Dormer,
+    },
+    /// The hand-drawn lines the edit from `before` to `project` took the roof
+    /// away from ([`crate::check::lines_off_roof`]): `{lines}`; none where one
+    /// of the two is too complex to calculate.
+    LinesOffRoof {
+        before: Box<Project>,
+        project: Box<Project>,
+    },
     /// `part` moved so that the lowest x and y of its corners land on
     /// those of `old` (`edit::transform::put_in_place_of`): where the
     /// editor's "Replace the selected building" and MCP `add_shape_part`
@@ -533,6 +689,25 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
     };
     let bad = || {
         CommandError::out_of_range("a coordinate or the number of corners is out of range".into())
+    };
+    // The corners of a face drawn in `project` at `points`, laid on its roof.
+    let laid_corners = |project: &Project,
+                        points: &[crate::geom::Point2],
+                        clicked: &[Option<crate::geom::Point2>]| {
+        let paired = clicked.is_empty() || clicked.len() == points.len();
+        let pressed: Vec<_> = clicked.iter().flatten().copied().collect();
+        if !points_ok(points) || !points_ok(&pressed) || !paired {
+            return Err(bad());
+        }
+        check_input(project)?;
+        let laid = crate::work::calculate(|| {
+            let geos = crate::calc::generate_project(project);
+            crate::edit::probe::face_corners_at(&geos, points, clicked)
+        });
+        match laid {
+            Err(crate::work::Refusal::TooComplex) => Ok(points.to_vec()),
+            laid => laid.map_err(CommandError::refusal),
+        }
     };
     match req {
         GeometryRequest::ReshapeOpening { corners, to } => {
@@ -652,7 +827,182 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
                 crate::edit::towers::rise_for_pitch(bottom, top, *pitch_deg).map_err(refused)?;
             Ok(serde_json::json!({ "rise": rise }))
         }
+        GeometryRequest::CheckDraft { points } => {
+            if !points_ok(points) {
+                return Err(bad());
+            }
+            let walls: Vec<Value> = crate::model::draft_faults(points)
+                .into_iter()
+                .map(|(wall, code)| serde_json::json!({ "wall": wall, "code": code }))
+                .collect();
+            Ok(serde_json::json!({ "walls": walls }))
+        }
+        GeometryRequest::LineEnds {
+            project,
+            points,
+            clicked,
+            code,
+        } => {
+            let paired = clicked.is_empty() || clicked.len() == points.len();
+            let pressed: Vec<_> = clicked.iter().flatten().copied().collect();
+            if !points_ok(points) || !points_ok(&pressed) || !paired {
+                return Err(bad());
+            }
+            check_input(project)?;
+            let geos = match crate::work::calculate(|| crate::calc::generate_project(project)) {
+                Ok(geos) => geos,
+                Err(crate::work::Refusal::TooComplex) => Vec::new(),
+                Err(r) => return Err(CommandError::refusal(r)),
+            };
+            // The two ends of one line (`edit::probe::line_ends_at`).
+            if let &[a, b] = &points[..]
+                && (!geos.is_empty() || project.parts.is_empty())
+            {
+                let lines = crate::edit::probe::calculated_lines(project, &geos);
+                let clicked = [0, 1].map(|i| clicked.get(i).copied().flatten());
+                let ends = crate::edit::probe::line_ends_at(&geos, &lines, [a, b], clicked, code);
+                return Ok(serde_json::json!({ "ends": ends }));
+            }
+            let ends: Vec<[f64; 3]> = points
+                .iter()
+                .enumerate()
+                .map(|(i, &p)| match clicked.get(i).copied().flatten() {
+                    Some(c) => crate::edit::probe::clicked_line_end(&geos, c, p),
+                    None => crate::edit::probe::line_end_at(&geos, p),
+                })
+                .collect();
+            Ok(serde_json::json!({ "ends": ends }))
+        }
+        GeometryRequest::FaceCorners {
+            project,
+            points,
+            clicked,
+        } => {
+            let points = laid_corners(project, points, clicked)?;
+            Ok(serde_json::json!({ "points": points }))
+        }
+        GeometryRequest::DormerKindEave { project, params } => {
+            let mut with = project.clone();
+            with.dormers = vec![crate::edit::dormers::build_dormer(params)];
+            check_input(&with)?;
+            let eave = crate::work::calculate(|| {
+                let geos = crate::edit::dormers::host_roof(project);
+                crate::edit::dormers::kind_eave(&geos, params)
+            });
+            match eave {
+                Ok(eave) => Ok(serde_json::json!({ "eave_height": eave })),
+                Err(crate::work::Refusal::TooComplex) => {
+                    Ok(serde_json::json!({ "eave_height": null }))
+                }
+                Err(r) => Err(CommandError::refusal(r)),
+            }
+        }
+        GeometryRequest::EndsForCode {
+            project,
+            line,
+            code,
+        } => {
+            if !line.a.iter().chain(&line.b).all(|v| in_range(*v)) {
+                return Err(bad());
+            }
+            check_input(project)?;
+            let ends = crate::work::calculate(|| {
+                let geos = crate::calc::generate_project(project);
+                let lines = crate::edit::probe::calculated_lines(project, &geos);
+                crate::edit::probe::ends_for_code(&geos, &lines, line, code)
+            });
+            match ends {
+                Ok(ends) => Ok(serde_json::json!({ "ends": ends })),
+                Err(crate::work::Refusal::TooComplex) => Ok(serde_json::json!({ "ends": null })),
+                Err(r) => Err(CommandError::refusal(r)),
+            }
+        }
         GeometryRequest::TowersRemovedBy { project, part } => towers_removed_by(project, *part),
+        GeometryRequest::LinesOffRoof { before, project } => {
+            check_input(before)?;
+            check_input(project)?;
+            let lines = crate::work::calculate(|| {
+                let roof = crate::calc::generate_project;
+                let (was, is) = (roof(before), roof(project));
+                crate::check::lines_off_roof(before, &was, project, &is)
+            });
+            match lines {
+                Ok(lines) => Ok(serde_json::json!({ "lines": lines })),
+                Err(crate::work::Refusal::TooComplex) => Ok(serde_json::json!({ "lines": [] })),
+                Err(crate::work::Refusal::Failed(d)) => Err(CommandError::internal(d)),
+            }
+        }
+        GeometryRequest::RemovedWithDormer { project, dormer } => {
+            removed_with_dormer(project, *dormer)
+        }
+        GeometryRequest::DormerFrontPitch {
+            project,
+            params,
+            had,
+            wall_height,
+        } => dormer_front_pitch(project, params, *had, *wall_height),
+        GeometryRequest::DormerShape {
+            project,
+            was,
+            params,
+            front_given,
+        } => {
+            use crate::edit::dormers::{build_dormer, host_roof, reshaped};
+            let mut with = project.clone();
+            with.dormers = vec![build_dormer(was), build_dormer(params)];
+            check_input(&with)?;
+            let d = match crate::work::calculate(|| {
+                reshaped((project, &host_roof(project)), was, params, *front_given)
+            }) {
+                Ok(d) => d,
+                Err(crate::work::Refusal::TooComplex) => params.clone(),
+                Err(crate::work::Refusal::Failed(d)) => return Err(CommandError::internal(d)),
+            };
+            Ok(serde_json::json!({
+                "eave_height": d.eave_height,
+                "front_pitch_deg": d.front_pitch_deg,
+            }))
+        }
+        GeometryRequest::ChimneyTop { project, corners } => {
+            if !points_ok(corners) {
+                return Err(bad());
+            }
+            check_input(project)?;
+            let height = match crate::work::calculate(|| {
+                let geos = crate::calc::generate_project(project);
+                crate::edit::facts::default_top(&geos, corners)
+            }) {
+                Ok(h) => h,
+                Err(crate::work::Refusal::TooComplex) => None,
+                Err(crate::work::Refusal::Failed(d)) => return Err(CommandError::internal(d)),
+            };
+            Ok(serde_json::json!({ "height": height }))
+        }
+        GeometryRequest::DormerAngle { project, params } => {
+            use crate::edit::dormers::{
+                build_dormer, default_angle, host_roof, nearest_wall_angle,
+            };
+            let mut with = project.clone();
+            with.dormers = vec![build_dormer(params)];
+            check_input(&with)?;
+            let angle = match crate::work::calculate(|| {
+                default_angle((&project.parts, &host_roof(project)), params)
+            }) {
+                Ok(a) => a,
+                Err(crate::work::Refusal::TooComplex) => {
+                    nearest_wall_angle(&project.parts, params.start)
+                }
+                Err(crate::work::Refusal::Failed(d)) => return Err(CommandError::internal(d)),
+            };
+            Ok(serde_json::json!({ "angle": angle }))
+        }
+        GeometryRequest::HostWallAfter { was, now } => {
+            let mut p = Project::new("");
+            p.dormers = vec![was.clone(), now.clone()];
+            check_input(&p)?;
+            let wall = crate::edit::dormers::host_wall_after(was, now);
+            Ok(serde_json::json!({ "host_wall": wall }))
+        }
         GeometryRequest::PutInPlaceOf { part, old } => {
             if !points_ok(&part.outline()) || !points_ok(&old.outline()) {
                 return Err(bad());
@@ -713,14 +1063,25 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
             }
             Ok(serde_json::json!({ "area": face.area() }))
         }
-        GeometryRequest::CheckFace { face } => {
+        GeometryRequest::CheckFace {
+            face,
+            project,
+            clicked,
+        } => {
             if !points_ok(&face.points) || !face.pitch_deg.is_finite() {
                 return Err(bad());
             }
-            let refused = crate::edit::check_manual_face(face)
-                .err()
-                .map(|(code, _)| code);
-            Ok(serde_json::json!({ "refused": refused }))
+            let refused = |face: &crate::model::ManualFace| {
+                crate::edit::check_manual_face(face)
+                    .err()
+                    .map(|(code, _)| code)
+            };
+            let Some(project) = project else {
+                return Ok(serde_json::json!({ "refused": refused(face) }));
+            };
+            let mut laid = face.clone();
+            laid.points = laid_corners(project, &face.points, clicked)?;
+            Ok(serde_json::json!({ "refused": refused(&laid), "points": laid.points }))
         }
     }
 }
@@ -829,8 +1190,8 @@ fn objects_of(project: &Project) -> usize {
 }
 
 /// Wall `edge` of part `part` moved parallel by `dist` m outward, its
-/// neighbours stretched to meet it (`edit::transform::offset_wall`); `refused`
-/// where a neighbour runs parallel.
+/// neighbours stretched to meet it (`edit::transform::shift_wall`); `refused`
+/// with its reason and code where there is no corner to move.
 pub fn offset_wall(
     project: &Project,
     part: usize,
@@ -844,19 +1205,23 @@ pub fn offset_wall(
         ));
     }
     let mut next = project.clone();
-    let done = crate::model::guarded(|| {
-        next.parts
-            .get_mut(part)
-            .is_some_and(|p| crate::edit::transform::offset_wall(p, edge, dist))
+    crate::model::guarded(|| match next.parts.get_mut(part) {
+        Some(p) => crate::edit::transform::shift_wall(p, edge, dist),
+        None => Err(format!("building {part} does not exist")),
     })
-    .map_err(CommandError::internal)?;
-    if !done {
-        return Err(refused(
-            "no corner can be found: the wall does not exist or a neighbour runs parallel to it"
-                .into(),
-        ));
-    }
+    .map_err(CommandError::internal)?
+    .map_err(refused)?;
     check_input(&next)?;
+    // The save's own rule, before the editor takes the job over.
+    let not_buildable = |detail| CommandError {
+        code: "not_buildable",
+        detail,
+    };
+    if let Some(r) = crate::edit::buildable::first_unbuildable(&[project], None, &next) {
+        return Err(not_buildable(r.text()));
+    }
+    let was = &project.parts[part..=part];
+    crate::edit::buildable::check_stages(was, part, &next.parts[part]).map_err(not_buildable)?;
     Ok(next)
 }
 
@@ -943,15 +1308,75 @@ pub fn delete_part(project: &Project, part: usize) -> Result<Value, CommandError
 /// is (`edit::transform::removed_by_delete`): what the editor's "Delete
 /// building" question names (audit r3 ARCH-003, toolbar check C2).
 /// `{towers_removed, removed, objects_by_plan}` as [`delete_part`] gives
-/// them; `refused` for a part the job does not have.
+/// them, and `stays`: what is left in the job without a building
+/// (`edit::transform::Stays`), or null; `refused` for a part the job does not have.
 pub fn towers_removed_by(project: &Project, part: usize) -> Result<Value, CommandError> {
     check_input(project)?;
     let (removed, by_plan) = removal(project, &[part])?;
+    let mut next = project.clone();
+    crate::edit::transform::apply_removal(&mut next, &[part], &removed).map_err(refused)?;
     Ok(serde_json::json!({
         "towers_removed": removed.towers,
         "removed": removed,
         "objects_by_plan": by_plan,
+        "stays": crate::edit::transform::stays_without_building(project, &next),
     }))
+}
+
+/// The front pitch a shed or trapezoid dormer like `params` gets on the roof of
+/// `project` when none is typed (`edit::dormers::front_pitch_of_kind`, as MCP
+/// `add_dormer` and `update_dormer` give it), its eave kept or, with
+/// `wall_height`, solved for that front wall: `{front_pitch_deg}`. The usual
+/// one where the job is too complex to calculate.
+fn dormer_front_pitch(
+    project: &Project,
+    params: &crate::edit::dormers::DormerParams,
+    had: Option<f64>,
+    wall_height: Option<f64>,
+) -> Result<Value, CommandError> {
+    use crate::edit::dormers::{
+        SectionTarget, build_dormer, default_params, front_pitch_of_kind, host_roof, host_slope_in,
+        solve,
+    };
+    let had = had.filter(|v| (crate::model::MIN_PITCH_DEG..90.0).contains(v));
+    let mut with = project.clone();
+    with.dormers = vec![build_dormer(params)];
+    check_input(&with)?;
+    let pitch = crate::work::calculate(|| {
+        let geos = host_roof(project);
+        let host = host_slope_in(&geos, params);
+        front_pitch_of_kind((project, &geos), params, had, |d| {
+            match (host, wall_height) {
+                (Some(h), Some(w)) => solve(d, h, Some(SectionTarget::WallHeight(w)), None).ok(),
+                _ => Some(d.clone()),
+            }
+        })
+    });
+    let pitch = match pitch {
+        Ok(deg) => deg,
+        Err(crate::work::Refusal::TooComplex) => had.unwrap_or_else(|| {
+            default_params(params.kind, params.start, params.angle, 0.0).front_pitch_deg
+        }),
+        Err(crate::work::Refusal::Failed(d)) => return Err(CommandError::internal(d)),
+    };
+    Ok(serde_json::json!({ "front_pitch_deg": pitch }))
+}
+
+/// What goes with dormer `dormer` when it is deleted, the job left as it is
+/// (`edit::transform::removed_with_dormers`, MCP `delete_items`): what the
+/// editor's question names and its edit removes, `{removed}` as
+/// [`delete_part`] gives it. Nothing where the job is too complex to
+/// calculate, so that a dormer can always be deleted; `refused` for one the
+/// job does not have.
+pub fn removed_with_dormer(project: &Project, dormer: usize) -> Result<Value, CommandError> {
+    use crate::edit::transform::{Removal, removed_with_dormers};
+    check_input(project)?;
+    let removed = match crate::work::calculate(|| removed_with_dormers(project, &[dormer])) {
+        Ok(r) => r.map_err(refused)?,
+        Err(crate::work::Refusal::TooComplex) => Removal::default(),
+        Err(crate::work::Refusal::Failed(d)) => return Err(CommandError::internal(d)),
+    };
+    Ok(serde_json::json!({ "removed": removed }))
 }
 
 /// The editor's "Replace the selected building" (`edit::transform::
@@ -1103,17 +1528,22 @@ pub fn check_walls(
 /// The wall rule `after` newly breaks against `before`, for the editor to
 /// name the wall before it changes anything (Tauri `check_wall_rules`: the
 /// wall bar's "apply height and overhang to all", audit r25 HUNT-2402), as
-/// `{owner: "part" | "dormer", index, edge, code}`; `null` when the change
-/// keeps every rule. Checked within the limits; no calculation.
+/// `{owner: "part" | "dormer", index, edge, code}`; else the rule of
+/// `INP-007` it newly breaks (`edit::buildable`, owner `tower` too, `edge`
+/// and `other` where there is one); `null` when the change keeps every rule. Checked within the limits; no calculation.
 pub fn check_wall_rules(before: &Project, after: &Project) -> Result<Value, CommandError> {
     check_input(before)?;
     check_input(after)?;
-    let r = crate::edit::wallrules::first_new_wall_break(Some(before), after, &[]);
+    if let Some(r) = crate::edit::wallrules::first_new_wall_break(Some(before), after, &[]) {
+        return Ok(serde_json::to_value(r).unwrap_or(Value::Null));
+    }
+    let r = crate::edit::buildable::first_unbuildable(&[before], None, after);
     Ok(serde_json::to_value(r).unwrap_or(Value::Null))
 }
 
 /// The checks of a save from the editor (HUNTC-003): the limits, the wall
-/// rules ([`check_walls`], [`check_wall_rules`]), and no roof
+/// rules ([`check_walls`], [`check_wall_rules`]), nothing that cannot be a
+/// roof (`edit::buildable`, `edit::special`, `INP-007`), the job data (`store::jobrules`), and no roof
 /// window the write makes unusable or larger than its face
 /// (`edit::check_windows_write`), and no window, chimney or roof opening the
 /// write puts off the roof (`edit::onroof`); `before` is the job as it was.
@@ -1136,12 +1566,8 @@ fn check_write_with(
         detail,
     })?;
     check_input(after)?;
-    // A wall Undo or Redo put back is the job's own too.
-    let walls: Vec<crate::model::EdgeDef> = (own.parts.iter().flat_map(|p| &p.edges))
-        .chain(own.dormers.iter().flat_map(|d| &d.edges))
-        .cloned()
-        .collect();
-    check_walls(walls_before, after, &walls)?;
+    crate::store::jobrules::check_job_write(walls_before, after, &own.jobs)
+        .map_err(|(code, detail)| CommandError { code, detail })?;
     // What the restored objects shared they shared with each other, on their
     // own buildings (each alone: those of several states would stand in each
     // other) or on the job's. Restored objects without buildings are no whole
@@ -1154,18 +1580,37 @@ fn check_write_with(
         })
         .collect();
     let states: Vec<&Project> = (whole.or(before).into_iter()).chain(&restored).collect();
-    // The rules calculate the roof: inside the work bound, and a job too
+    let put_back = own.state(own.parts.clone());
+    let w = crate::edit::Written {
+        before: walls_before,
+        restored: Some(&put_back),
+        ..Default::default()
+    };
+    // The object rules calculate the roof: inside the work bound, and a job too
     // complex to calculate skips them, as MCP `commit` does (ERR-003).
-    match crate::work::calculate(|| crate::edit::check_object_from(before, &states, after)) {
-        Ok(r) => r.map_err(CommandError::out_of_range),
-        Err(crate::work::Refusal::TooComplex) => Ok(()),
-        Err(crate::work::Refusal::Failed(d)) => Err(CommandError::internal(d)),
+    let mut failed = None;
+    let r = crate::edit::check_written_from(w, after, || {
+        match crate::work::calculate(|| crate::edit::check_object_from(before, &states, after)) {
+            Ok(r) => r.map(|()| true),
+            Err(crate::work::Refusal::TooComplex) => Ok(false),
+            Err(crate::work::Refusal::Failed(d)) => {
+                failed = Some(d);
+                Ok(false)
+            }
+        }
+    });
+    if let Some(d) = failed {
+        return Err(CommandError::internal(d));
     }
+    r.map(|_| ()).map_err(|e| CommandError {
+        code: e.code,
+        detail: e.detail,
+    })
 }
 
-/// Windows, chimneys, roof openings, dormers and towers of a state the
-/// editor put back with Undo or Redo: the job's own earlier state, not a
-/// new placement, so a save does not judge them against the roof or the
+/// Windows, chimneys, roof openings, dormers, towers and hand-drawn lines and
+/// faces of a state the editor put back with Undo or Redo: the job's own
+/// earlier state, not a new placement, so a save does not judge them against the roof or the
 /// towers' shafts again (review 2026-11-28 ERR-001; a job saved before the
 /// on-roof rule may hold such an object; audit r23 ARCH-2201: Undo is
 /// never refused, also for a dormer under a tower).
@@ -1177,10 +1622,16 @@ pub struct RestoredObjects {
     pub roof_openings: Vec<crate::model::Chimney>,
     pub dormers: Vec<crate::model::Dormer>,
     pub towers: Vec<crate::tower::Tower>,
+    /// Hand-drawn lines and faces: a stored one may have a length or a pitch
+    /// no write gives one (`INP-007`).
+    pub manual_lines: Vec<crate::model::ManualLine>,
+    pub manual_faces: Vec<crate::model::ManualFace>,
     /// The buildings of those states: their walls count as the job's own
     /// for the wall rules (`edit::wallrules`, audit r25), and an overlap
     /// they were stored with is measured on them (`INP-005`).
     pub parts: Vec<crate::model::RoofPart>,
+    /// The name, status and stored result of those states (`DATA-006`).
+    pub jobs: Vec<crate::store::jobrules::JobState>,
 }
 
 impl RestoredObjects {
@@ -1193,6 +1644,8 @@ impl RestoredObjects {
             roof_openings: self.roof_openings.clone(),
             dormers: self.dormers.clone(),
             towers: self.towers.clone(),
+            manual_lines: self.manual_lines.clone(),
+            manual_faces: self.manual_faces.clone(),
             ..Project::new("")
         }
     }
@@ -1252,7 +1705,9 @@ pub fn check_standard_roof(
 }
 
 /// The Export dialog's list, sheet and summary (`export::preview`) with the
-/// guards of [`calc`]; `line_names` label the sheet's line codes.
+/// guards of [`calc`]; `line_names` label the sheet's line codes. A job
+/// whose figures are not whole is refused (`export::ready`, `DATA-006`), as
+/// MCP `export_list` refuses it.
 pub fn export_preview(
     project: &Project,
     title: String,
@@ -1261,7 +1716,7 @@ pub fn export_preview(
 ) -> Result<Value, CommandError> {
     check_input(project)?;
     let opts = crate::export::ListOptions::new(title, stamp);
-    let p = crate::export::preview(project, &opts, line_names).map_err(CommandError::refusal)?;
+    let p = crate::export::preview(project, &opts, line_names).map_err(no_figures)?;
     Ok(serde_json::to_value(p).unwrap_or(Value::Null))
 }
 
@@ -1437,6 +1892,29 @@ mod tests {
             height: 1.18,
         });
         p
+    }
+
+    /// `INP-007`: a dormer of a job too complex to calculate is deleted
+    /// alone, and one that does not exist is refused.
+    #[test]
+    fn a_dormer_of_a_job_too_complex_can_be_deleted() {
+        use crate::edit::dormers::{DormerKind, build_dormer, default_params};
+        let mut p = two_with_objects();
+        let c = p.parts[0].outline()[0];
+        let at = Point2::new(c.x + 4.0, c.y + 1.0);
+        p.dormers.push(build_dormer(&default_params(
+            DormerKind::Gable,
+            at,
+            0.0,
+            5.0,
+        )));
+        let r = crate::work::with_limit(1, || removed_with_dormer(&p, 0)).unwrap();
+        assert_eq!(r["removed"]["chimneys"], serde_json::json!([]));
+        let request = GeometryRequest::RemovedWithDormer {
+            project: Box::new(p),
+            dormer: 1,
+        };
+        assert_eq!(item_geometry(&request).unwrap_err().code, "refused");
     }
 
     /// Review ERR-002 / ARCH-001: Delete building and its question

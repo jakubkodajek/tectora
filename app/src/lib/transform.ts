@@ -153,10 +153,17 @@ export function mapWindow(w: RoofWindow, m: PlanMap, along: Point2 | null = null
   return { ...w, x: p.x, y: p.y };
 }
 
+/** The codes of the left and the right side, which a mirror turns over (tectora-core `map_line`). */
+const OTHER_SIDE = new Map([
+  ["OL", "OR"],
+  ["OR", "OL"],
+]);
+
 export function mapManualLine(l: ManualLine, m: PlanMap): ManualLine {
   const a = m.apply({ x: l.a[0], y: l.a[1] });
   const b = m.apply({ x: l.b[0], y: l.b[1] });
-  return { ...clone(l), a: [a.x, a.y, l.a[2]], b: [b.x, b.y, l.b[2]] };
+  const code = (m.flips && OTHER_SIDE.get(l.code)) || l.code;
+  return { ...clone(l), code, a: [a.x, a.y, l.a[2]], b: [b.x, b.y, l.b[2]] };
 }
 
 export function mapManualFace(f: ManualFace, m: PlanMap): ManualFace {
@@ -174,13 +181,81 @@ function uniqueName(project: Project, base: string): string {
 
 /** Even-odd point-in-polygon test on the part's wall outline. */
 export function insideOutline(part: RoofPart, p: Point2): boolean {
-  const o = part.edges.map((e) => e.start);
+  return insidePolygon(part.edges.map((e) => e.start), p);
+}
+
+function insidePolygon(o: Point2[], p: Point2): boolean {
   let inside = false;
   for (let i = 0, j = o.length - 1; i < o.length; j = i++) {
     const [a, b] = [o[i], o[j]];
     if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
   }
   return inside;
+}
+
+/** How far beside a wall a tower's centre may lie and still be on it, m (tectora-core `ON_WALL`). */
+const ON_WALL = 0.05;
+
+/** How far `p` lies from the side from `a` to `b`, m. */
+function offSide(a: Point2, b: Point2, p: Point2): number {
+  const [x, y] = [b.x - a.x, b.y - a.y];
+  const t = Math.min(1, Math.max(0, ((p.x - a.x) * x + (p.y - a.y) * y) / (x * x + y * y || 1)));
+  return Math.hypot(p.x - a.x - t * x, p.y - a.y - t * y);
+}
+
+/** Whether `p` lies on a side of the polygon `o`, up to a grid step beside it. */
+const besideOutline = (o: Point2[], p: Point2) => o.some((a, i) => offSide(a, o[(i + 1) % o.length], p) <= ON_WALL + 1e-3);
+
+/** Whether a tower with its centre at `p` stands on `part`: within its walls or on them, a corner included (tectora-core `tower_on`). */
+export function towerOn(part: RoofPart, p: Point2): boolean {
+  return insideOutline(part, p) || besideOutline(part.edges.map((e) => e.start), p);
+}
+
+/** A building's walls and, for every wall, the strip under its overhang (its outer side third to fourth corner): tectora-core `check::eave_outline`. */
+function eaveStrips(part: RoofPart): { walls: Point2[]; strips: Point2[][] } {
+  const walls = part.edges.map((e) => e.start);
+  const area = walls.reduce((s, a, i) => s + a.x * walls[(i + 1) % walls.length].y - walls[(i + 1) % walls.length].x * a.y, 0);
+  const side = area < 0 ? -1 : 1;
+  const lines = part.edges.flatMap((e, i) => {
+    const [a, b] = [e.start, walls[(i + 1) % walls.length]];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (!(len > 1e-6)) return [];
+    const u = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+    return [{ a, b, u, o: { x: a.x + side * u.y * e.overhang, y: a.y - side * u.x * e.overhang } }];
+  });
+  if (lines.length < 3) return { walls, strips: [] };
+  // Where the eave of one wall meets the next one's, or its own foot of the corner `at` between two in line.
+  const meet = (l: (typeof lines)[0], n: (typeof lines)[0], at: Point2): Point2 => {
+    const den = l.u.x * n.u.y - l.u.y * n.u.x;
+    const t = Math.abs(den) < 1e-9 ? (at.x - l.o.x) * l.u.x + (at.y - l.o.y) * l.u.y : ((n.o.x - l.o.x) * n.u.y - (n.o.y - l.o.y) * n.u.x) / den;
+    return { x: l.o.x + l.u.x * t, y: l.o.y + l.u.y * t };
+  };
+  const n = lines.length;
+  return { walls, strips: lines.map((l, i) => [l.a, l.b, meet(l, lines[(i + 1) % n], l.b), meet(l, lines[(i + n - 1) % n], l.a)]) };
+}
+
+/**
+ * Whether a hand-drawn line or face with the corners `points` belongs to
+ * building `pi`: the first rule that holds for any building says which, none
+ * where it holds for more than one (tectora-core `edit::transform::DrawnOn`).
+ */
+export function drawnOn(parts: RoofPart[]): (points: Point2[], pi: number) => boolean {
+  const eaves = parts.map(eaveStrips);
+  type Eaves = (typeof eaves)[0];
+  return (points, pi) => {
+    if (!points.length) return false;
+    const mid = centre(points);
+    const rules: ((e: Eaves) => boolean)[] = [
+      (e) => points.every((p) => e.strips.some((s) => offSide(s[3], s[2], p) <= ON_WALL + 1e-3)),
+      (e) => insidePolygon(e.walls, mid) && !besideOutline(e.walls, mid),
+      (e) => [e.walls, ...e.strips].some((o) => insidePolygon(o, mid) || besideOutline(o, mid)),
+    ];
+    for (const on of rules) {
+      const hosts = eaves.flatMap((e, i) => (on(e) ? [i] : []));
+      if (hosts.length) return hosts.length === 1 && hosts[0] === pi;
+    }
+    return false;
+  };
 }
 
 /**
@@ -191,7 +266,7 @@ export function insideOutline(part: RoofPart, p: Point2): boolean {
 export function towersOnPart(project: Project, pi: number): number[] {
   const part = project.parts[pi];
   if (!part) return [];
-  return (project.towers ?? []).flatMap((t, i) => (insideOutline(part, t.center) ? [i] : []));
+  return (project.towers ?? []).flatMap((t, i) => (towerOn(part, t.center) ? [i] : []));
 }
 
 /** Removes the towers with indices `idx` from the job (any order, duplicates ignored). */
@@ -228,10 +303,11 @@ export function transformPart(project: Project, pi: number, m: PlanMap, copies =
   if (!part) return [];
   // Within this building's walls and no other building's (tectora-core
   // `only_within`): no object goes with two buildings (review fix80 MATH-001).
-  const on = (p: Point2) => {
-    const hosts = project.parts.flatMap((q, j) => (insideOutline(q, p) ? [j] : []));
+  const onlyHere = (p: Point2, holds: (q: RoofPart, at: Point2) => boolean) => {
+    const hosts = project.parts.flatMap((q, j) => (holds(q, p) ? [j] : []));
     return hosts.includes(pi) && hosts.length === 1;
   };
+  const on = (p: Point2) => onlyHere(p, insideOutline);
   // Each window's direction by its object (the lists below hold the objects);
   // none: the window is on no sloped face.
   const alongOf = new Map((project.windows ?? []).map((w, i) => [w, along[i] ?? null]));
@@ -245,9 +321,10 @@ export function transformPart(project: Project, pi: number, m: PlanMap, copies =
   const chimneys = pick(project.chimneys, objectsWith?.chimneys, (c) => centre(c.corners));
   const holes = pick(project.roof_openings ?? [], objectsWith?.roof_openings, (c) => centre(c.corners));
   const windows = pick(project.windows ?? [], objectsWith?.windows, (w) => ({ x: w.x, y: w.y }));
-  const lines = (project.manual_lines ?? []).filter((l) => on({ x: (l.a[0] + l.b[0]) / 2, y: (l.a[1] + l.b[1]) / 2 }));
-  const faces = (project.manual_faces ?? []).filter((f) => on(centre(f.points)));
-  const towers = (project.towers ?? []).filter((t) => on(t.center));
+  const drawn = project.manual_lines?.length || project.manual_faces?.length ? drawnOn(project.parts) : () => false;
+  const lines = (project.manual_lines ?? []).filter((l) => drawn([l.a, l.b].map(([x, y]) => ({ x, y })), pi));
+  const faces = (project.manual_faces ?? []).filter((f) => drawn(f.points, pi));
+  const towers = (project.towers ?? []).filter((t) => onlyHere(t.center, towerOn));
 
   if (copies <= 0) {
     project.parts[pi] = mapPart(part, m);

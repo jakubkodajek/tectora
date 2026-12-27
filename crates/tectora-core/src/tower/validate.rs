@@ -140,6 +140,39 @@ impl Tower {
         out
     }
 
+    /// How far the widest place of the tiers reaches out from the shaft, m
+    /// (the overhang aside, which has its own bound); 0 for a tower whose
+    /// tiers have no profile. A write may not introduce more than
+    /// [`MAX_REACH`] (`INP-007`, `edit::special`).
+    pub fn reach(&self) -> f64 {
+        if !(self.width > 0.0) {
+            return 0.0;
+        }
+        // The plan grows about the axis: the longer side by more.
+        (self.widest() / self.width - 1.0) * self.width.max(self.depth_or_width()) / 2.0
+    }
+
+    /// The widest its tiers get, measured as the shaft's `width`, m.
+    pub fn widest(&self) -> f64 {
+        let profiles = self.bare_profiles(DRAW_ARC_SUBSTEPS);
+        (profiles.iter().flatten().flatten())
+            .map(|p| 2.0 * p.0)
+            .fold(self.width, f64::max)
+    }
+
+    /// How wide the widest thing is that stands on a point of the roof, m:
+    /// a tier that ends 0 wide carries nothing but a spike or a knob.
+    /// `None` up to [`KNOB`] (`INP-007`,
+    /// `check::WarningKind::TowerTierOnPoint`).
+    pub fn wide_on_a_point(&self) -> Option<f64> {
+        let first = self.tiers.iter().position(|t| t.top_width <= EPS)?;
+        let above = self.bare_profiles(DRAW_ARC_SUBSTEPS)?;
+        let wide = (above.iter().skip(first + 1).flatten())
+            .map(|p| 2.0 * p.0)
+            .fold(0.0, f64::max);
+        (wide > KNOB + EPS).then_some(wide)
+    }
+
     /// The slope (tangent of the pitch) of the first tier at the shaft on
     /// the sides at half the width; `None` when it does not slope down
     /// outward from the shaft.

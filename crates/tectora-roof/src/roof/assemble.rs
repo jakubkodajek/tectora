@@ -53,7 +53,7 @@ pub(super) fn assemble(roof: &mut Roof, layer: &Layer) {
             b.profile.slope_after(c.z0) > 0.0,
         );
         // A verge on a face that leans runs out with it (MODEL-023).
-        let square = a.u.dot(b.u).abs() <= PARALLEL_EPS.sqrt()
+        let square = square_as_drawn(a.u, b.u)
             && a.profile.slope_after(c.z0) >= -SEAM_EPS
             && b.profile.slope_after(c.z0) >= -SEAM_EPS;
         let kind = match (sa, sb, c.convex) {

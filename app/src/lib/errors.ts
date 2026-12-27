@@ -1,7 +1,9 @@
 // Turns errors from the Rust commands (and anything else that throws) into
 // a translated message for the user plus the original text for "Details".
 
+import { badValueFromDetail, badValueReason, badValueText } from "./badvalues";
 import { KNOWN_ERRORS } from "./bugreport";
+import { parseWallRefusal, wallRuleText } from "./wallrules";
 import { numberLocale, t } from "./i18n.svelte";
 import { num } from "./format";
 import { isDefaultPartName } from "./partname";
@@ -80,6 +82,7 @@ const KNOWN = new Set([
   "invalid_id",
   "dormer_in_tower",
   "wall_rule",
+  "not_buildable",
   "not_found",
   "unreadable",
   "newer_format",
@@ -134,9 +137,11 @@ const KNOWN = new Set([
   "too_many",
   "too_complex",
   "not_calculated",
+  "cut_exceeds_face",
   "no_building",
   "figures_too_large",
   "settings_unreadable",
+  "inbox_not_allowed",
   "result_dropped",
   "labels_cut",
   "tower_over_object",
@@ -145,7 +150,7 @@ const KNOWN = new Set([
 ]);
 
 /** Codes of the settings commands, with their messages under `settings.err.<code>`. */
-const SETTINGS_CODES = new Set(["not_absolute", "not_a_folder", "not_writable", "invalid_value", "io", "settings_unreadable"]);
+const SETTINGS_CODES = new Set(["not_absolute", "not_a_folder", "not_writable", "folder_not_allowed", "invalid_value", "io", "settings_unreadable"]);
 
 /** The core's detail says a file is not UTF-8 text (store/fsio.rs `read_text`), not that it is damaged. */
 export function notUtf8(detail: string | null | undefined): boolean {
@@ -180,6 +185,15 @@ export function describeError(e: unknown, action?: Action): Described {
   if (named && (named.over || named.by_tower || named.kind === "dormer")) {
     return { code: err.code, title, message: offRoofReason(named), detail: err.detail };
   }
+  // An object with a value no roof has (`edit::values`), also on a revert.
+  const bad = badValueFromDetail(err.detail);
+  if (bad) return { code: err.code, title, message: badValueReason(bad), detail: err.detail };
+  // An outline or value that cannot be a roof (core `edit::buildable`): which building and why.
+  const build = err.code === "not_buildable" ? parseWallRefusal(err.detail ?? "") : null;
+  if (build) return { code: err.code, title, message: `${wallRuleText(build, null)}.`, detail: err.detail };
+  // A tower or a flat roof's dormer no roof has (core `edit::special`): which and why.
+  const special = err.code === "not_buildable" ? specialReason(err.detail ?? "") : null;
+  if (special) return { code: err.code, title, message: special, detail: err.detail };
   // A dormer in a tower's shaft is no window, chimney or opening (review 2026-11-30 ERR-001).
   const dormerShaft = offRoof && /^object_off_roof: dormer \d+ would run/.test(err.detail ?? "");
   return {
@@ -225,14 +239,25 @@ export function removesObjects(r: PartRemoval): boolean {
  */
 export function deletePartQuestion(name: string, r: PartRemoval, project?: Pick<Project, "towers"> | null): string {
   if (!removesObjects(r)) return r.towers.length ? t("editor.confirmDeletePartTowers", { name, towers: towerNames(r.towers, project) }) : t("editor.confirmDeletePart", { name });
-  const what = [
+  return t("editor.confirmDeletePartObjects", { name, what: removalText(r, project) });
+}
+
+/** What a removal takes along, as "Label: n", the towers by name. */
+function removalText(r: PartRemoval, project?: Pick<Project, "towers"> | null): string {
+  return [
     r.dormers.length ? t("res.obj.dormers", { n: r.dormers.length }) : "",
     r.windows.length ? t("res.obj.windows", { n: r.windows.length }) : "",
     r.chimneys.length ? t("res.obj.chimneys", { n: r.chimneys.length }) : "",
     r.roof_openings.length ? t("res.obj.holes", { n: r.roof_openings.length }) : "",
     r.towers.length ? towerNames(r.towers, project) : "",
-  ].filter(Boolean);
-  return t("editor.confirmDeletePartObjects", { name, what: what.join(", ") });
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** The question before dormer `index` (from 0) is deleted, with the objects on its own roof that go with it (`INP-005`). */
+export function deleteDormerQuestion(index: number, r: PartRemoval): string {
+  return removesObjects(r) ? t("dormer.confirmDeleteObjects", { n: index + 1, what: removalText(r) }) : t("dormer.confirmDelete", { n: index + 1 });
 }
 
 export function describeCalcError(
@@ -329,12 +354,16 @@ export function refusalReason(detail: string | undefined, project?: Pick<Project
     if (spoiled) return t("refuse.heightTower", { name: towerNames([+spoiled[1]], project), why });
     return why;
   }
+  const item = belowGroundReason(d);
+  if (item) return item;
   if (/below the ground/.test(d)) return t("refuse.belowGround");
   if (/leave its roof face/.test(d)) return t("place.refused");
   if (/stands on no roof face/.test(d)) return t("refuse.noFace");
   if (/the helper gives values a wall does not take/.test(d)) return t("refuse.helperRange");
   const arc = arcReason(d);
   if (arc) return arc;
+  const shift = d.match(/\((shift_[a-z_]+)\)\s*$/)?.[1];
+  if (shift && SHIFT_KEYS.has(shift)) return t(SHIFT_KEYS.get(shift)!);
   const range = d.match(/out of range \((-?[\d.]+) to (-?[\d.]+) m/);
   if (range) {
     const f = (x: string) => new Intl.NumberFormat(numberLocale(), { useGrouping: false, maximumFractionDigits: 3 }).format(+x);
@@ -378,7 +407,7 @@ export function transformRefusal(e: unknown): DialogRefusal | null {
   const err = toAppError(e);
   // A mirror on a job too complex to calculate: the windows' faces are not known (core `transform_part`).
   if (err.code === "too_complex") return { text: t("xf.tooComplex"), detail: err.code };
-  const objects = err.code === "tower_over_object" || err.code === "objects_overlap" || (err.code === "out_of_range" && /^(object_off_roof|tower_over_object|objects_overlap)/.test(err.detail ?? ""));
+  const objects = err.code === "not_buildable" || err.code === "tower_over_object" || err.code === "objects_overlap" || (err.code === "out_of_range" && /^(object_off_roof|tower_over_object|objects_overlap)/.test(err.detail ?? ""));
   if (!objects) return null;
   return { text: describeError(err).message, detail: err.code };
 }
@@ -418,7 +447,29 @@ function towerProblemText(code: string, d: string): string {
     const why = overhangWhy(d);
     if (why) return `${t("prob.tower_overhang")}: ${why}`;
   }
+  // Wider than its shaft allows (core `edit::special`), not a value out of the fields' range.
+  if (code === "tower_tier_size" && /out from the shaft/.test(d)) return t("prob.tower_tier_reach");
   return t(`prob.${code}`);
+}
+
+/**
+ * What a write was refused for because no flat roof or tower has it (core
+ * `edit::special`, `INP-007`), in the user's language; null for another text.
+ */
+function specialReason(detail: string): string | null {
+  const m = detail.match(/\b(tower_tier_size|flat_roof_dormer): (?:tower|dormer) (\d+):/);
+  if (!m) return null;
+  if (m[1] === "flat_roof_dormer") return t("refuse.flatDormer");
+  return `${t("tower.n", { n: +m[2] + 1 })}: ${towerProblemText(m[1], detail)}.`;
+}
+
+/** The object a lower building would put under the ground (core `edit::height`), by name; null for another text. */
+function belowGroundReason(detail: string): string | null {
+  const m = detail.match(/would put (dormer|chimney|line) index (\d+) at (-?[\d.]+) m/);
+  if (!m) return null;
+  const n = +m[2] + 1;
+  const what = m[1] === "dormer" ? t("dormer.n", { n }) : m[1] === "line" ? t("ck.obj.manualLine", { n }) : `${t("opening.chimney")} ${n}`;
+  return t("refuse.belowGroundItem", { what, z: num(+m[3]) });
 }
 
 /** Which condition of an overhang failed, in the user's language; null when the core did not say. */
@@ -453,6 +504,13 @@ const ARC_KEYS = new Map<string, string>([
   ["arc_touches", "arc.err.touches"],
   ["arc_invalid", "arc.err.invalid"],
   ["arc_none", "arc.err.none"],
+]);
+
+/** The text of each code a shifted wall is refused with (core `edit::transform::SHIFT_CODES`). */
+const SHIFT_KEYS = new Map<string, string>([
+  ["shift_in_line", "xf.err.inLine"],
+  ["shift_arc", "xf.err.arc"],
+  ["shift_no_length", "xf.err.noLength"],
 ]);
 
 /**
@@ -503,17 +561,21 @@ export function describeRefusal(e: unknown, action: RefusedAction, project?: Pic
 
 /**
  * A dormer the core refused to store (`check_dormer`: `dormer_below_roof`,
- * `dormer_pitch`, `dormer_segments`, `dormer_in_tower`), as the dormer field's reason in the user's language;
+ * `dormer_pitch`, `dormer_direction`, `dormer_in_tower`, …), as the dormer field's reason in the user's language;
  * null for any other error (MATH-001, MATH-003).
  */
 export function dormerRefusal(e: unknown): string | null {
   const code = toAppError(e).code;
-  if (code === "dormer_below_roof") return t("dormer.err.eave_below_roof");
-  if (code === "dormer_pitch") return t("dormer.err.bad_pitch");
-  if (code === "dormer_segments") return t("dormer.err.segments");
+  const bad = badValueText(code);
+  if (bad) return bad;
   // Into a tower's shaft (r22 UX-2102, refused by Jakub's decision 2026-11-30).
   if (code === "dormer_in_tower") return t("err.dormer_in_tower");
   const detail = toAppError(e).detail;
+  // On a flat roof, which has no dormers (`INP-007`).
+  if (/\bflat_roof_dormer: dormer \d+:/.test(detail ?? "")) return t("refuse.flatDormer");
+  // Another object the edit gives a value no roof has (`INP-007`): named.
+  const other = badValueFromDetail(detail);
+  if (other) return badValueReason(other);
   // On a chimney, window or opening of the roof (`INP-005`): which one.
   const two = code === "objects_overlap" ? offRoofFromDetail(detail) : null;
   if (two?.over && [two.kind, two.over.kind].includes("dormer")) return takenBy(two.kind === "dormer" ? two.over : two);

@@ -10,9 +10,11 @@ use tectora_core::settings::Settings;
 use tectora_core::store::{CheckedSave, LiveStatus, Store, StoreError, now_ms};
 
 use crate::args::{arg_str, schema_mismatch, unknown_keys};
-use crate::present::{describe_part, quantities_of, roof_trouble_of, round};
+use crate::present::{
+    describe_part, lines_off_roof, quantities_of, roof_notes_into, stored_differs_into,
+};
 use crate::tools::tools;
-use crate::{warning, worker};
+use crate::worker;
 
 pub struct Server {
     pub(crate) store: Store,
@@ -75,22 +77,10 @@ pub(crate) type ToolResult = Result<Value, String>;
 /// calculate within the bound of a write (HUNT-1802).
 pub(crate) const ROOF_TOO_LONG: &str = "the roof of this job takes too long to calculate here, so this tool cannot use it; nothing was saved. Call calc on the job (it has its own limit), tell the user and simplify the job (remove copies of buildings that lie on top of each other)";
 
-/// Refuses an edit that adds an input problem (`Project::validate`) the
-/// job did not have before. A problem already there (a zero-length wall
-/// from `edit_walls`, which saves, leaving only that building out) does not
-/// block edits of other items (HUNTC-005); indices in the messages are from
-/// 0, as in every tool argument.
-pub(crate) fn refuse_new_problems(before: &Project, after: &Project) -> Result<(), String> {
-    let Err(now) = after.validate() else {
-        return Ok(());
-    };
-    let was = before.validate().err().unwrap_or_default();
-    let new: Vec<String> = now.into_iter().filter(|m| !was.contains(m)).collect();
-    if new.is_empty() {
-        Ok(())
-    } else {
-        Err(new.join("; "))
-    }
+/// `store::jobrules` as a tool's refusal, which begins with its code.
+fn check_job(before: Option<&Project>, after: &Project) -> Result<(), String> {
+    tectora_core::store::jobrules::check_job_write(before, after, &[])
+        .map_err(|(code, detail)| format!("{code}: {detail}"))
 }
 
 /// One folder, also when spelled differently (a relative path, a link).
@@ -309,15 +299,21 @@ impl Server {
         }
     }
 
-    /// [`tectora_core::edit::check_windows`] on `project`: no roof window
-    /// larger than what is left of its face. It calculates the roof, so it
+    /// [`tectora_core::edit::check_new_oversize_windows`]: the edit from
+    /// `before` to `project` makes no roof window larger than what is left of
+    /// its face. It calculates the roof, so it
     /// runs like [`Server::roof_of`]: inside the work bound, and a job too
     /// complex to calculate here skips the rule (ERR-003).
-    pub(crate) fn check_windows_bounded(&self, project: &Project) -> Result<(), String> {
-        let p = project.clone();
+    pub(crate) fn check_windows_bounded(
+        &self,
+        before: &Project,
+        project: &Project,
+    ) -> Result<(), String> {
+        let (b, p) = (before.clone(), project.clone());
         let check = move || {
             tectora_core::work::calculate(|| {
-                tectora_core::edit::check_windows(&p).map_err(|e| e.to_string())
+                tectora_core::edit::check_new_oversize_windows(Some(&b), &p)
+                    .map_err(|e| e.to_string())
             })
         };
         match self.bounded(project, check) {
@@ -406,21 +402,35 @@ impl Server {
         let started = std::thread::Builder::new()
             .name("commit calculation".into())
             .spawn(move || {
-                // Cleared also when `f` panics.
+                // Cleared also when `f` panics, and before the answer is
+                // sent: the caller's next calculation finds it free.
                 struct Clear(std::sync::Arc<std::sync::atomic::AtomicBool>);
                 impl Drop for Clear {
                     fn drop(&mut self) {
                         self.0.store(false, SeqCst);
                     }
                 }
-                let _clear = Clear(busy);
-                let _ = tx.send(f());
+                let answer = {
+                    let _clear = Clear(busy);
+                    f()
+                };
+                let _ = tx.send(answer);
             });
         if started.is_err() {
             self.calc_busy.store(false, SeqCst);
             return None;
         }
         rx.recv_timeout(self.commit_timeout).ok()
+    }
+
+    /// Waits for a calculation still running to end, at most the commit timeout.
+    fn wait_until_free(&self) {
+        let until = std::time::Instant::now() + self.commit_timeout;
+        while self.calc_busy.load(std::sync::atomic::Ordering::SeqCst)
+            && std::time::Instant::now() < until
+        {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
     }
 
     /// Tells the app what the agent does now: `kind` (one of
@@ -571,15 +581,12 @@ impl Server {
         // (ARCH-104, ARCH-202); one the job already had stays editable
         // around it (TEST-206).
         tectora_core::edit::check_texts_change(before, project)?;
-        // The wall rules (audit r25 design a): no pitch break on a plain
-        // gable, below the eave or the half-hip, none twice at one height,
-        // no half-hip below the eave, unless the wall had it already.
-        tectora_core::edit::wallrules::check_walls_write(before, project)?;
-        // Every write: no window of no size or larger than its face
-        // (HUNTC-003), not only `set_openings`, and no window, chimney or
-        // roof opening put off the roof, no dormer into a tower's shaft
-        // (edit::onroof).
-        let skipped_check = self.check_objects(before, project)?;
+        // No job without figures past the draft, as the app's save (DATA-006).
+        check_job(before, project)?;
+        // The wall rules (audit r25 design a), nothing that cannot be a roof
+        // (INP-007), and for the objects: no window of no size or larger than
+        // its face (HUNTC-003), none put off the roof or on another one.
+        let skipped_check = self.check_written(before, project)?;
         if let (Some(id), Some(b)) = (id, before)
             && b == project
         {
@@ -616,56 +623,30 @@ impl Server {
             "changes": changes,
             "parts": project.parts.iter().map(describe_part).collect::<Vec<_>>(),
         });
+        roof_notes_into(&mut out, geos.as_deref(), project);
+        // Hand-drawn lines this write took the roof away from (GEO-012).
+        if let (Some(b), Some(is)) = (before.as_ref(), geos.as_deref())
+            && !project.manual_lines.is_empty()
+            && (b.parts != project.parts
+                || b.flat_roof != project.flat_roof
+                || b.dormers != project.dormers
+                || b.towers != project.towers)
+            && let Some(was) = self.roof_of(b)
+        {
+            let off = tectora_core::check::lines_off_roof(b, &was, project, is);
+            if !off.is_empty() {
+                out["lines_off_roof"] = lines_off_roof(&off);
+            }
+        }
         match geos {
             Some(geos) => {
                 out["quantities"] = quantities_of(&geos, project);
-                if let Some(t) = roof_trouble_of(&geos, project) {
-                    out["roof_trouble"] = t;
-                }
-                // The roof's warnings, as calc gives them, so an AI hears
-                // about a roof that looks wrong at the write that made it
-                // (HUNT-106).
-                let warnings: Vec<Value> = geos
-                    .iter()
-                    .enumerate()
-                    .flat_map(|(i, g)| {
-                        g.warnings.iter().map(move |w| {
-                            let mut v = warning(w);
-                            v["part"] = json!(i);
-                            v
-                        })
-                    })
-                    .collect();
-                if !warnings.is_empty() {
-                    out["warnings"] = Value::Array(warnings);
-                }
                 // A job past the draft keeps the figures its offer was made
                 // with: say at once when this write makes them differ
                 // (ERR-006), not only in a later calc.
-                if let Some(st) = tectora_core::snapshot::status_of(&geos, project)
-                    && !st.differences.is_empty()
-                {
-                    let status = serde_json::to_value(project.job.status)
-                        .ok()
-                        .and_then(|v| v.as_str().map(str::to_string))
-                        .unwrap_or_default();
-                    let area = st.differences.iter().find(|d| d.key == "roof_area");
-                    let figures = match area {
-                        Some(d) => format!(
-                            " (roof area stored {} m², now {} m²)",
-                            round(d.stored, 2),
-                            round(d.current, 2)
-                        ),
-                        None => String::new(),
-                    };
-                    out["note"] = json!(format!(
-                        "{} The job is `{status}` and its stored offer figures differ from the roof now{figures}: tell the user, and call store_result only if they want the offer figures replaced.",
-                        self.saved_note()
-                    ));
-                    out["stored_result"] = json!({
-                        "status": status,
-                        "differences": st.differences,
-                    });
+                if let Some(differs) = stored_differs_into(&mut out, &geos, project) {
+                    let saved = out["note"].as_str().unwrap_or_default();
+                    out["note"] = json!(format!("{saved} {differs}"));
                 }
             }
             None => {
@@ -714,6 +695,24 @@ impl Server {
         Ok(out)
     }
 
+    /// [`tectora_core::edit::check_written`] of a write from `before` to
+    /// `project`, the object rules within this server's bound
+    /// ([`Server::check_objects`]). `Ok(true)` when those were skipped.
+    pub(crate) fn check_written(
+        &self,
+        before: Option<&Project>,
+        project: &Project,
+    ) -> Result<bool, String> {
+        let w = tectora_core::edit::Written {
+            before,
+            ..Default::default()
+        };
+        let judged = || self.check_objects(before, project).map(|skipped| !skipped);
+        tectora_core::edit::check_written_from(w, project, judged)
+            .map(|judged| !judged)
+            .map_err(|e| e.detail)
+    }
+
     /// The object rules of a write from `before` to `project`
     /// (`edit::check_object_write`): no window of no size or larger than
     /// its face (HUNTC-003), no window, chimney or roof opening put off the
@@ -729,7 +728,7 @@ impl Server {
         if project.windows.is_empty()
             && project.chimneys.is_empty()
             && project.roof_openings.is_empty()
-            && (project.dormers.is_empty() || project.towers.is_empty())
+            && project.dormers.is_empty()
             && project.towers.len() < 2
         {
             return Ok(false);
@@ -742,6 +741,10 @@ impl Server {
                 tectora_core::edit::check_object_write(before.as_ref(), &after)
             })
         };
+        // One still running is waited for: no rule is skipped for it.
+        if project.parts.len() >= Self::HEAVY_PARTS {
+            self.wait_until_free();
+        }
         match self.bounded(project, check) {
             Some(Ok(r)) => r.map(|()| false),
             Some(Err(tectora_core::work::Refusal::Failed(d))) => Err(d),
@@ -802,11 +805,10 @@ impl Server {
                     })?;
                     next = serde_json::from_value(merged).map_err(|e| e.to_string())?;
                     next.check_limits()?;
-                    // The merged job meets the wall rules (audit r25
-                    // HUNT-2401: breaks set here and `gable: true` set by
-                    // the other writer on the same wall), judged against
-                    // that writer's version.
-                    tectora_core::edit::wallrules::check_walls_write(Some(&*current), &next)
+                    // The job rules: the status set here, the roof
+                    // cleared or broken by the other writer meanwhile.
+                    check_job(Some(&*current), &next)
+                        .and_then(|()| self.status_step(&current, &next).map(|_| ()))
                         .map_err(|refusal| {
                             format!(
                                 "design `{id}` was changed in the app while this change was made, \
@@ -814,11 +816,11 @@ impl Server {
                              (get_project) and repeat the change."
                             )
                         })?;
-                    // The merged job meets the object rules too (audit r24
-                    // HUNT-2308): a tower set here over a chimney the other
-                    // writer placed meanwhile is refused, judged against
-                    // that writer's version.
-                    self.check_objects(Some(&*current), &next)
+                    // The merged job meets every rule of a write (audits r24
+                    // HUNT-2308, r25 HUNT-2401; INP-007), judged against
+                    // that writer's version: a tower set here over a chimney
+                    // placed there, two walls each moved towards the other.
+                    self.check_written(Some(&*current), &next)
                         .map_err(|refusal| {
                             format!(
                                 "design `{id}` was changed in the app while this change was made, \

@@ -3,8 +3,8 @@
 //! `manual.ts`, `roofcalc.ts`).
 
 use crate::geom::Point2;
-use crate::model::Chimney;
-use crate::result::{LineKind, RoofGeometry};
+use crate::model::{Chimney, ManualFace, ManualLine};
+use crate::result::{LineKind, RoofFace, RoofGeometry};
 
 use super::round_to;
 
@@ -93,6 +93,79 @@ pub fn roof_height_at(geos: &[RoofGeometry], p: Point2) -> Option<f64> {
         .reduce(f64::max)
 }
 
+/// The face of the calculated roof seen from above at a plan point, the
+/// dormers' own included.
+pub(crate) fn top_face_at(geos: &[RoofGeometry], p: Point2) -> Option<&crate::result::RoofFace> {
+    geos.iter()
+        .flat_map(|g| g.faces.iter().filter(|f| over(&f.polygon, p)))
+        .filter_map(|f| Some((f, plane_z(&f.polygon, p)?)))
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(f, _)| f)
+}
+
+/// How far the point `q` lies over or under the calculated roof, m; `None`
+/// where no roof lies under it. Any roof at its plan point counts, not the
+/// highest alone, and so do an upright face and the lines of the roof, which
+/// bound faces of more than one height there.
+pub fn height_off_roof(geos: &[RoofGeometry], q: [f64; 3]) -> Option<f64> {
+    roof_height_at(geos, Point2::new(q[0], q[1]))?;
+    height_off_faces(geos, q)
+}
+
+/// [`height_off_roof`], for a point a rounding beside the outermost side of a
+/// face too.
+pub fn height_off_faces(geos: &[RoofGeometry], q: [f64; 3]) -> Option<f64> {
+    (heights_near(geos, q).into_iter())
+        .map(|z| (z - q[2]).abs())
+        .reduce(f64::min)
+}
+
+/// For each calculated face at the plan point of `q`, a rounding beside its
+/// sides included, the heights of it there that are nearest to `q`: its plane's
+/// and that of its sides.
+pub(crate) fn heights_near(geos: &[RoofGeometry], q: [f64; 3]) -> Vec<f64> {
+    /// In plan, m: the rounding of a corner to millimetres.
+    const BESIDE: f64 = 5e-3;
+    let p = Point2::new(q[0], q[1]);
+    let mut out = Vec::new();
+    for f in geos.iter().flat_map(|g| &g.faces) {
+        if over(&f.polygon, p)
+            && let Some(z) = plane_z(&f.polygon, p)
+        {
+            out.push(z);
+        }
+        // The heights a side of the face runs through at that point.
+        let n = f.polygon.len();
+        let mut span: Option<(f64, f64)> = None;
+        for i in 0..n {
+            let (a, b) = (f.polygon[i], f.polygon[(i + 1) % n]);
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let len2 = dx * dx + dy * dy;
+            let upright = len2.sqrt() <= BESIDE;
+            let t = if upright {
+                0.0
+            } else {
+                (((p.x - a[0]) * dx + (p.y - a[1]) * dy) / len2).clamp(0.0, 1.0)
+            };
+            if (a[0] + t * dx - p.x).hypot(a[1] + t * dy - p.y) > BESIDE {
+                continue;
+            }
+            let z = a[2] + t * (b[2] - a[2]);
+            let (low, high) = if upright {
+                (a[2].min(b[2]), a[2].max(b[2]))
+            } else {
+                (z, z)
+            };
+            let seen = span.get_or_insert((low, high));
+            *seen = (seen.0.min(low), seen.1.max(high));
+        }
+        if let Some((low, high)) = span {
+            out.push(q[2].max(low).min(high));
+        }
+    }
+    out
+}
+
 /// The shafts of the project's towers in plan, with the tower's index:
 /// where there is no roof to read a height from, however the buildings'
 /// faces run under it ([`tower_at`]).
@@ -130,22 +203,6 @@ pub fn host_height_at(geos: &[RoofGeometry], p: Point2) -> Option<f64> {
         .flat_map(|g| g.faces.iter().filter(|f| over(&f.polygon, p)))
         .filter(|f| f.edge != usize::MAX)
         .filter_map(|f| plane_z(&f.polygon, p))
-        .reduce(f64::max)
-}
-
-/// The highest point of the building roof (no dormer faces) whose faces
-/// hold plan point `p`: what a dormer standing there is compared with
-/// ([`crate::check`]'s `dormer_above_roof`). `None` off the roof.
-pub fn building_top_at(geos: &[RoofGeometry], p: Point2) -> Option<f64> {
-    geos.iter()
-        .filter(|g| {
-            g.faces
-                .iter()
-                .any(|f| f.edge != usize::MAX && over(&f.polygon, p))
-        })
-        .flat_map(|g| g.faces.iter().filter(|f| f.edge != usize::MAX))
-        .flat_map(|f| f.polygon.iter().map(|q| q[2]))
-        .filter(|z| z.is_finite())
         .reduce(f64::max)
 }
 
@@ -201,6 +258,481 @@ pub fn snap_to_roof(geos: &[RoofGeometry], p: Point2, tol: f64) -> [f64; 3] {
     best.unwrap_or([p.x, p.y, 0.0])
 }
 
+/// How near a click must be to a roof point to take it, m (the editor's and
+/// MCP `set_manual`'s hand-drawn lines). [no source: picked to match a few
+/// pixels at the usual plan zoom]
+pub const ROOF_SNAP: f64 = 0.25;
+
+/// Two roof heights this near are one, m: the roof seen from above at a line
+/// two faces share.
+const SAME_ROOF: f64 = 0.01;
+
+/// Whether the roof point `q` is seen from above: no roof lies over it.
+fn seen(geos: &[RoofGeometry], q: [f64; 3]) -> bool {
+    roof_height_at(geos, Point2::new(q[0], q[1])).is_none_or(|z| z <= q[2] + SAME_ROOF)
+}
+
+/// The nearest of `points` to `p` in plan within [`ROOF_SNAP`] that is seen
+/// from above.
+fn nearest_seen(
+    geos: &[RoofGeometry],
+    points: impl Iterator<Item = [f64; 3]>,
+    p: Point2,
+) -> Option<[f64; 3]> {
+    let off = |q: &[f64; 3]| (q[0] - p.x).hypot(q[1] - p.y);
+    points
+        .filter(|q| off(q) <= ROOF_SNAP && seen(geos, *q))
+        .min_by(|a, b| off(a).total_cmp(&off(b)))
+}
+
+/// The roof corner (an end of a calculated line, a corner of a face) `p`
+/// lies at.
+fn corner_near(geos: &[RoofGeometry], p: Point2) -> Option<[f64; 3]> {
+    nearest_seen(geos, roof_point_list(geos).into_iter(), p)
+}
+
+/// The plan of a point laid on a line, to a nanometre: one that lay on it
+/// keeps its number (4, not 3.999999999999999).
+fn on_nanometre(q: [f64; 3]) -> [f64; 3] {
+    let plan = |v| super::round_to(v, 9);
+    [plan(q[0]), plan(q[1]), q[2]]
+}
+
+/// The point nearest to `p` on a side of a roof face (an eave, a verge, a
+/// ridge, a hip, a valley), along its whole length.
+fn side_near(geos: &[RoofGeometry], p: Point2) -> Option<[f64; 3]> {
+    let sides = (geos.iter().flat_map(|g| &g.faces)).flat_map(|f| {
+        let n = f.polygon.len();
+        (0..n).map(move |i| (f.polygon[i], f.polygon[(i + 1) % n]))
+    });
+    let points = sides.map(|(a, b)| {
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let len2 = dx * dx + dy * dy;
+        if len2 <= 0.0 {
+            return if a[2] > b[2] { a } else { b };
+        }
+        let t = (((p.x - a[0]) * dx + (p.y - a[1]) * dy) / len2).clamp(0.0, 1.0);
+        [a[0] + t * dx, a[1] + t * dy, a[2] + t * (b[2] - a[2])]
+    });
+    nearest_seen(geos, points, p).map(on_nanometre)
+}
+
+/// Where a hand-drawn line's end given by a plan point lies (`GEO-012`): on
+/// the roof corner within [`ROOF_SNAP`], else on the calculated roof under it
+/// ([`roof_height_at`]), else, beside the roofs, on the roof edge within
+/// [`ROOF_SNAP`], and at height 0 farther from every roof. The plan is seen
+/// from above, so where roofs lie over each other it is the highest.
+pub fn line_end_at(geos: &[RoofGeometry], p: Point2) -> [f64; 3] {
+    corner_near(geos, p)
+        .or_else(|| roof_height_at(geos, p).map(|z| [p.x, p.y, z]))
+        .or_else(|| side_near(geos, p))
+        .unwrap_or([p.x, p.y, 0.0])
+}
+
+/// [`line_end_at`] for a click (a line's end, a face's corner) at `clicked` that the plan's grid draws at
+/// `drawn`: a roof corner or a line of the roof within [`ROOF_SNAP`] of the
+/// click wins over the grid, and the grid pulls no end off the roof it was
+/// clicked on, nor onto one.
+pub fn clicked_line_end(geos: &[RoofGeometry], clicked: Point2, drawn: Point2) -> [f64; 3] {
+    if let Some(q) = corner_near(geos, clicked).or_else(|| side_near(geos, clicked)) {
+        return q;
+    }
+    let height = |p| roof_height_at(geos, p);
+    match (height(clicked), height(drawn)) {
+        (Some(_), Some(z)) => [drawn.x, drawn.y, z],
+        (Some(z), None) => [clicked.x, clicked.y, z],
+        (None, Some(_)) => [clicked.x, clicked.y, 0.0],
+        (None, None) => [drawn.x, drawn.y, 0.0],
+    }
+}
+
+/// A hand-drawn face given by its corners as it lies on the roof (`GEO-012`):
+/// each corner within [`ROOF_SNAP`] of a roof corner or a line of the roof
+/// moves onto it, as a click there does ([`clicked_line_end`]). A corner of
+/// one of the `stored` faces stays as it is stored, and a face the move would
+/// fold ([`folds`]) is kept as given.
+pub fn face_on_roof(geos: &[RoofGeometry], face: ManualFace, stored: &[ManualFace]) -> ManualFace {
+    let kept = |p: &Point2| stored.iter().any(|f| f.points.contains(p));
+    let laid = |&p: &Point2| {
+        if kept(&p) {
+            return p;
+        }
+        let [x, y, _] = clicked_line_end(geos, p, p);
+        Point2::new(x, y)
+    };
+    let mut on = face.clone();
+    on.points = face.points.iter().map(laid).collect();
+    if folds(&face, &on) { face } else { on }
+}
+
+/// The corners of a face drawn at `points`, `clicked` where the pointer was
+/// (`None` for one placed without the grid), as they lie on the roof
+/// ([`clicked_line_end`], [`line_end_at`]); as drawn where that would fold the
+/// face ([`folds`]).
+pub fn face_corners_at(
+    geos: &[RoofGeometry],
+    points: &[Point2],
+    clicked: &[Option<Point2>],
+) -> Vec<Point2> {
+    let laid = points.iter().enumerate().map(|(i, &p)| {
+        let [x, y, _] = match clicked.get(i).copied().flatten() {
+            Some(c) => clicked_line_end(geos, c, p),
+            None => line_end_at(geos, p),
+        };
+        Point2::new(x, y)
+    });
+    let face = |points: Vec<Point2>| ManualFace {
+        points,
+        pitch_deg: 0.0,
+        label: String::new(),
+    };
+    let (drawn, on) = (face(points.to_vec()), face(laid.collect()));
+    if folds(&drawn, &on) {
+        drawn.points
+    } else {
+        on.points
+    }
+}
+
+/// Whether laying the corners of `given` on the roof, at `on`, makes another
+/// face of it: none at all, two corners on one point, or less than three
+/// quarters or more than twice its plan area. A strip narrower than
+/// [`ROOF_SNAP`] does so where one of its two sides, or an end of it, moves
+/// and the rest does not.
+fn folds(given: &ManualFace, on: &ManualFace) -> bool {
+    if super::check_manual_face(on).is_err() {
+        // One that was no face before is refused as it was given.
+        return true;
+    }
+    let near = |a: &Point2, b: &Point2| a.distance(*b) < crate::model::MIN_WALL_LENGTH;
+    let n = given.points.len();
+    let merged = (0..n).any(|i| {
+        (i + 1..n).any(|j| {
+            near(&on.points[i], &on.points[j]) && !near(&given.points[i], &given.points[j])
+        })
+    });
+    let area = |f: &ManualFace| crate::geom::signed_area(&f.points).abs();
+    let (was, is) = (area(given), area(on));
+    merged || is < 0.75 * was || is > 2.0 * was
+}
+
+/// How near an exact end must be to a calculated line to lie along it, m: a
+/// step of the plan's grid, with the rounding of both to millimetres.
+pub const ON_LINE: f64 = 0.05 + 1e-3;
+
+/// A calculated line: its code and its ends.
+pub type CalculatedLine = (&'static str, ([f64; 3], [f64; 3]));
+
+/// The roof surfaces of the towers of `project`, one roof per tower: the
+/// sides of its roof tiers with the overhang and its flat top, no lines.
+/// Their corners are those the towers are drawn with.
+pub fn tower_roofs(project: &crate::model::Project) -> Vec<RoofGeometry> {
+    let face = |polygon: Vec<[f64; 3]>, material: u8| RoofFace {
+        edge: usize::MAX,
+        pitch_deg: 0.0,
+        polygon,
+        area: 0.0,
+        deducted: 0.0,
+        material,
+    };
+    let roof = |r: crate::tower::TowerResult| {
+        let mut faces = Vec::new();
+        for t in &r.tiers {
+            if t.kind != crate::tower::TierKind::Roof {
+                continue;
+            }
+            for w in t.rings.windows(2) {
+                let n = w[0].len().min(w[1].len());
+                faces.extend((0..n).map(|i| {
+                    let j = (i + 1) % n;
+                    face(vec![w[0][i], w[0][j], w[1][j], w[1][i]], t.material)
+                }));
+            }
+        }
+        faces.extend(r.cap.map(|c| face(c.ring, c.material)));
+        crate::work::tick(faces.len());
+        RoofGeometry {
+            faces,
+            ..RoofGeometry::default()
+        }
+    };
+    (crate::tower::results(project).into_iter().flatten())
+        .map(roof)
+        .collect()
+}
+
+/// Every line of the calculated roofs and of the towers of `project`.
+pub fn calculated_lines(
+    project: &crate::model::Project,
+    geos: &[RoofGeometry],
+) -> Vec<CalculatedLine> {
+    let mut out: Vec<CalculatedLine> = (geos.iter().filter(|g| g.error.is_none()))
+        .flat_map(|g| &g.lines)
+        .map(|l| (l.dacad_code(), (l.a, l.b)))
+        .collect();
+    let towers = crate::tower::results(project);
+    for l in towers.iter().flatten().flat_map(|r| &r.lines) {
+        let n = l.points.len();
+        let sides = if l.closed { n } else { n.saturating_sub(1) };
+        out.extend((0..sides).map(|i| (l.code, (l.points[i], l.points[(i + 1) % n]))));
+    }
+    out
+}
+
+/// How well a calculated line of code `line` fits a hand-drawn one of code
+/// `drawn` where both lie in one place in plan (`GEO-012`, its table): 2 for
+/// the same code, 1 for the same kind of line, 0 for another one.
+fn fits(drawn: &str, line: &str) -> u8 {
+    const KINDS: [&[&str]; 6] = [
+        &["T", "c"],
+        &["F", "P"],
+        &["G"],
+        &["K", "S"],
+        &["O", "OL", "OR", "OS"],
+        &["W", "WV", "WH", "WS"],
+    ];
+    if drawn == line {
+        return 2;
+    }
+    u8::from((KINDS.iter()).any(|k| k.contains(&drawn) && k.contains(&line)))
+}
+
+/// The two ends of a hand-drawn line of code `code` given by the plan points `points`
+/// (`GEO-012`), `clicked` where the pointer was (`None` for an end given
+/// exactly, over MCP or without the grid): along one of `lines`
+/// ([`calculated_lines`]) both ends lie on it, also where it runs under a
+/// higher roof or over the roof (a tower's); else each lies where
+/// [`line_end_at`] or [`clicked_line_end`] lays it.
+pub fn line_ends_at(
+    geos: &[RoofGeometry],
+    lines: &[CalculatedLine],
+    points: [Point2; 2],
+    clicked: [Option<Point2>; 2],
+    code: &str,
+) -> [[f64; 3]; 2] {
+    let beside = clicked.map(|c| if c.is_some() { ROOF_SNAP } else { ON_LINE });
+    let at = [0, 1].map(|i| clicked[i].unwrap_or(points[i]));
+    // Along a line the grid moves no end: the foot and the eave of a tower are
+    // no side of a face, on which a click lies before the grid.
+    let on_line = plan_points_along(lines, at, beside);
+    let ends = [0, 1].map(|i| match clicked[i] {
+        Some(c) => clicked_line_end(geos, c, on_line.map_or(points[i], |q| q[i])),
+        None => line_end_at(geos, points[i]),
+    });
+    let mut along = ends_along(lines, at, beside);
+    // Nor does it go to a line farther off than the one it runs along, which
+    // may bend.
+    if let Some(on) = on_line.filter(|_| clicked.iter().all(Option::is_some)) {
+        let off = at[0].distance(on[0]).max(at[1].distance(on[1]));
+        along.retain(|a| a.off <= off + SAME_ROOF);
+    }
+    // A line of the drawn kind that bends there (the foot of a tower over a
+    // ridge) is no one line: its ends lie on the roof, as the four steps say.
+    let along = best_along(&along, code)
+        .filter(|a| fits(code, a.code) > 0 || !on_kind(lines, ends, code))
+        .map(|a| a.ends);
+    // Where the ends lie on that line already the corner rules above hold.
+    let off = |a: &[[f64; 3]; 2], q: [f64; 3]| {
+        let (dx, dy) = (a[1][0] - a[0][0], a[1][1] - a[0][1]);
+        ((q[1] - a[0][1]) * dx - (q[0] - a[0][0]) * dy).abs() / dx.hypot(dy)
+    };
+    along
+        .filter(|a| {
+            (0..2).any(|i| (a[i][2] - ends[i][2]).abs() > SAME_ROOF || off(a, ends[i]) > SAME_ROOF)
+        })
+        .map_or(ends, |a| a.map(on_nanometre))
+}
+
+/// Where in plan the two points `at` lie on the line that both run along, each
+/// at most its `beside` off it, whatever its heights (the foot of a tower over a
+/// ridge bends): on an end of one of its pieces within [`ROOF_SNAP`], else at
+/// the point nearest to it. `None` where they run along no line.
+fn plan_points_along(
+    lines: &[CalculatedLine],
+    at: [Point2; 2],
+    beside: [f64; 2],
+) -> Option<[Point2; 2]> {
+    if at[0].distance(at[1]) <= 2.0 * beside[0].max(beside[1]) {
+        return None;
+    }
+    let plan = |q: [f64; 3]| Point2::new(q[0], q[1]);
+    let drawn: Vec<[Point2; 2]> = (lines.iter())
+        .map(|(_, (a, b))| [plan(*a), plan(*b)])
+        .filter(|[a, b]| a.distance(*b) > SAME_ROOF)
+        .collect();
+    crate::work::tick(drawn.len());
+    let off = |[a, b]: [Point2; 2], p: Point2| {
+        ((p.y - a.y) * (b.x - a.x) - (p.x - a.x) * (b.y - a.y)).abs() / a.distance(b)
+    };
+    let nearest = |[a, b]: [Point2; 2], p: Point2| {
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy);
+        let t = t.clamp(0.0, 1.0);
+        Point2::new(a.x + t * dx, a.y + t * dy)
+    };
+    let by_distance =
+        |p: Point2| move |a: &Point2, b: &Point2| p.distance(*a).total_cmp(&p.distance(*b));
+    let mut along: Vec<_> = (drawn.iter())
+        .map(|l| ([0, 1].map(|i| off(*l, at[i])), l))
+        .filter(|(o, _)| o[0] <= beside[0] && o[1] <= beside[1])
+        .collect();
+    along.sort_by(|(a, _), (b, _)| a[0].max(a[1]).total_cmp(&b[0].max(b[1])));
+    // The nearest that lies there, not one that only points this way.
+    along.into_iter().find_map(|(_, l)| {
+        crate::work::tick(drawn.len());
+        let pieces = || {
+            drawn
+                .iter()
+                .filter(|o| o.iter().all(|q| off(*l, *q) <= SAME_ROOF))
+        };
+        let [a, b] = at.map(|p| {
+            let corner = (pieces().flatten().copied())
+                .filter(|q| p.distance(*q) <= ROOF_SNAP)
+                .min_by(by_distance(p));
+            let on = || pieces().map(|o| nearest(*o, p)).min_by(by_distance(p));
+            (corner.or_else(on)).filter(|q| p.distance(*q) <= ROOF_SNAP * std::f64::consts::SQRT_2)
+        });
+        Some([a?, b?].map(|q| Point2::new(round_to(q.x, 9), round_to(q.y, 9))))
+    })
+}
+
+/// The ends of a hand-drawn line where they lie on a calculated one.
+struct Along {
+    /// The code of the calculated line.
+    code: &'static str,
+    /// How far off it in plan the farther end was, m.
+    off: f64,
+    ends: [[f64; 3]; 2],
+}
+
+/// Of the lines in `along` the nearest in plan; of those in one place the one
+/// whose kind fits `code` best ([`fits`]), then the higher, as the plan is
+/// seen from above.
+fn best_along<'a>(along: &'a [Along], code: &str) -> Option<&'a Along> {
+    let nearest = along.iter().map(|a| a.off).fold(f64::INFINITY, f64::min);
+    let height = |a: &Along| a.ends[0][2] + a.ends[1][2];
+    (along.iter())
+        .filter(|a| a.off <= nearest + SAME_ROOF)
+        .max_by(|a, b| {
+            let fit = fits(code, a.code).cmp(&fits(code, b.code));
+            fit.then(height(a).total_cmp(&height(b)))
+        })
+}
+
+/// Whether each of `ends` lies on one of `lines` that fits `code` and runs, in
+/// plan, through both of them.
+fn on_kind(lines: &[CalculatedLine], ends: [[f64; 3]; 2], code: &str) -> bool {
+    crate::work::tick(2 * lines.len());
+    ends.iter().all(|q| {
+        lines.iter().any(|&(kind, (a, b))| {
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let long = dx.hypot(dy);
+            let off = |q: &[f64; 3]| ((q[1] - a[1]) * dx - (q[0] - a[0]) * dy).abs() / long;
+            let s = ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / long;
+            fits(code, kind) > 0
+                && long > SAME_ROOF
+                && ends.iter().all(|e| off(e) <= SAME_ROOF)
+                && (-SAME_ROOF..=long + SAME_ROOF).contains(&s)
+                && (a[2] + s / long * (b[2] - a[2]) - q[2]).abs() <= SAME_ROOF
+        })
+    })
+}
+
+/// The ends of `line` once it is given the code `code` (the editor asks for
+/// the type after the line is drawn): one that lies on a calculated line moves
+/// onto the one of `lines` in the same place in plan that fits the code
+/// better. `None` where it stays: no better one there, or a line at heights
+/// of its own.
+pub fn ends_for_code(
+    geos: &[RoofGeometry],
+    lines: &[CalculatedLine],
+    line: &ManualLine,
+    code: &str,
+) -> Option<[[f64; 3]; 2]> {
+    let points = [line.a, line.b].map(|q| Point2::new(q[0], q[1]));
+    let along = ends_along(lines, points, [SAME_ROOF; 2]);
+    let on = |a: &&Along| {
+        (a.ends.iter().zip([line.a, line.b])).all(|(e, q)| (e[2] - q[2]).abs() <= SAME_ROOF)
+    };
+    let now = (along.iter().filter(on))
+        .map(|a| fits(code, a.code))
+        .max()?;
+    if let Some(best) = best_along(&along, code).filter(|a| fits(code, a.code) > now) {
+        return Some(best.ends.map(on_nanometre));
+    }
+    let laid = points.map(|p| line_end_at(geos, p));
+    (now == 0 && on_kind(lines, laid, code)).then_some(laid)
+}
+
+/// Both ends on each calculated line that `points` run along, each at most its
+/// `beside` off it and [`ROOF_SNAP`] past its ends. A line in several pieces is
+/// one.
+fn ends_along(lines: &[CalculatedLine], points: [Point2; 2], beside: [f64; 2]) -> Vec<Along> {
+    let widest = beside[0].max(beside[1]);
+    let run = points[0].distance(points[1]);
+    if run.is_nan() || run <= 2.0 * widest {
+        return Vec::new();
+    }
+    // Where on the line through `l`, given by its plan length and ends, `p`
+    // lies: the point there, how far off it is, and how far past its ends.
+    let on = |(a, b): ([f64; 3], [f64; 3]), p: Point2| {
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let long = dx.hypot(dy);
+        let (ux, uy) = (dx / long, dy / long);
+        let (x, y) = (p.x - a[0], p.y - a[1]);
+        let s = x * ux + y * uy;
+        let at = |s: f64| {
+            let t = s / long;
+            [a[0] + t * dx, a[1] + t * dy, a[2] + t * (b[2] - a[2])]
+        };
+        let within = s.clamp(0.0, long);
+        (
+            at(s),
+            at(within),
+            (y * ux - x * uy).abs(),
+            (s - within).abs(),
+        )
+    };
+    let drawn: Vec<_> = (lines.iter().copied())
+        .filter(|(_, (a, b))| (b[0] - a[0]).hypot(b[1] - a[1]) > widest)
+        .collect();
+    crate::work::tick(2 * drawn.len());
+    let mut along = Vec::new();
+    for &(code, l) in &drawn {
+        let mut off = 0.0f64;
+        let ends = [0, 1].map(|i| {
+            let p = points[i];
+            let (through, end, beside_it, past) = on(l, p);
+            off = off.max(beside_it);
+            if beside_it > beside[i] {
+                return None;
+            }
+            if past <= ROOF_SNAP {
+                return Some(end);
+            }
+            // On another piece of the same line.
+            drawn.iter().find_map(|&(_, o)| {
+                let (_, end, beside_it, past) = on(o, p);
+                let (goes_on, _, _, _) = on(l, Point2::new(end[0], end[1]));
+                let same = (goes_on[2] - end[2]).abs() <= SAME_ROOF
+                    && (goes_on[0] - end[0]).hypot(goes_on[1] - end[1]) <= SAME_ROOF
+                    && (through[2] - end[2]).abs() <= ROOF_SNAP;
+                (beside_it <= beside[i] && past <= ROOF_SNAP && same).then_some(end)
+            })
+        });
+        let [Some(a), Some(b)] = ends else { continue };
+        if (a[0] - b[0]).hypot(a[1] - b[1]) < run / 2.0 {
+            continue;
+        }
+        along.push(Along {
+            code,
+            off,
+            ends: [a, b],
+        });
+    }
+    along
+}
+
 /// End points of the roof lines other than eaves (ridge, hip and valley
 /// corners), highest first: the points the "point in space" helper offers.
 pub fn roof_corner_points(geos: &[RoofGeometry]) -> Vec<[f64; 3]> {
@@ -240,6 +772,26 @@ pub fn chimney_default_base(geos: &[RoofGeometry], corners: &[Point2]) -> Option
         corners.iter().map(|p| p.y).sum::<f64>() / n,
     );
     roof_height_at(geos, c)
+}
+
+/// Refuses the size and turn of a rectangle a chimney or opening is to be
+/// made of where [`chimney_from_rect`] would make another one: a negative
+/// side turns it over onto the other side of its corner (OBJ-10), a turn of
+/// billions of degrees loses its digits. A side of 0 has no plan area, which
+/// the callers say.
+pub fn check_rect(width: f64, depth: f64, rotation_deg: f64) -> Result<(), String> {
+    for (name, v) in [("width", width), ("depth", depth)] {
+        if !v.is_finite() || v < 0.0 {
+            return Err(format!(
+                "{name} {v} must be a positive number of metres, at least {} m",
+                crate::model::MIN_OBJECT_SIDE
+            ));
+        }
+    }
+    if !(rotation_deg.is_finite() && rotation_deg.abs() < crate::model::MAX_COORD) {
+        return Err("rotation_deg must be a finite number in range".into());
+    }
+    Ok(())
 }
 
 /// A rectangular chimney from a corner, size and rotation in degrees.

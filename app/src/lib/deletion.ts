@@ -4,7 +4,7 @@
 // then not remove more than the question named (review ERR-003). These
 // helpers say what a question named and whether the core's answer removes
 // the same; the editor asks again when it does not.
-import type { PartRemoval } from "./api";
+import type { PartRemoval, Stays } from "./api";
 import { deletePartQuestion, towerNames } from "./errors";
 import { t } from "./i18n.svelte";
 import type { Project } from "./types";
@@ -34,8 +34,14 @@ export function sameNamed(asked: Named, now: Named): boolean {
   return asked.dormers === now.dormers && asked.windows === now.windows && asked.chimneys === now.chimneys && asked.roof_openings === now.roof_openings && asked.towers === now.towers;
 }
 
-/** The whole question: `deletePartQuestion`'s, with a note under it when the objects were judged by the plan (a job too complex to calculate). */
-export function deleteQuestion(name: string, r: PartRemoval, byPlan: boolean, project?: Pick<Project, "towers"> | null): string {
-  const q = deletePartQuestion(name, r, project);
-  return byPlan ? `${q}\n\n${t("editor.objectsByPlan")}` : q;
+/** The whole question: `deletePartQuestion`'s, with a note under it for what stays in the job when its last building goes (`INP-007`), and one when the objects were judged by the plan (a job too complex to calculate). */
+export function deleteQuestion(name: string, r: PartRemoval, byPlan: boolean, project?: Pick<Project, "towers"> | null, stays: Stays | null = null): string {
+  const left = stays
+    ? [
+        stays.manual_lines ? t("editor.staysLines", { n: stays.manual_lines }) : "",
+        stays.manual_faces ? t("editor.staysFaces", { n: stays.manual_faces }) : "",
+        stays.towers ? t("editor.staysTowers", { n: stays.towers }) : "",
+      ].filter(Boolean)
+    : [];
+  return [deletePartQuestion(name, r, project), left.length ? t("editor.stays", { what: left.join(", ") }) : "", byPlan ? t("editor.objectsByPlan") : ""].filter(Boolean).join("\n\n");
 }
