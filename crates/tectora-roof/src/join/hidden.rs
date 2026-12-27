@@ -5,7 +5,8 @@ use crate::geom::boxes::{apart, boxed};
 use crate::geom::grid::Grid;
 use crate::geom::poly::{Convex, Plane, Poly, Scratch, Where, locate};
 use crate::predicates::{
-    BESIDE_EPS, DRAWN_EPS, FLAT_GRADE, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2,
+    BESIDE_EPS, DRAWN_EPS, FLAT_GRADE, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2, segment_distance,
+    segment_within,
 };
 use crate::predicates::{POINT_EPS_X4, POINT_EPS_X8, POINT_EPS_X16};
 use crate::roof::{Line, LineKind};
@@ -52,7 +53,7 @@ pub(super) fn on_a_roof(
         .filter(|(b, pb)| {
             *b != a
                 && (pb.above.is_some() == pa.above.is_some() || pb.above.is_none())
-                && !apart(&m, &pb.around, POINT_EPS)
+                && !apart(&m, &pb.around, DRAWN_EPS + POINT_EPS)
         })
         .map(|(_, pb)| (pb, pb.above.is_some() == pa.above.is_some()))
         .collect();
@@ -124,15 +125,30 @@ pub(super) fn on_a_roof(
                     })
         });
         // Or the line lies on a wall of another building that stands
-        // above it: just outside the eave is inside those walls, and the
+        // above it, on it or short of it by no more than is drawn: just
+        // outside the eave is inside those walls, and the
         // roof there is higher than the line, measured on the line (so
         // that its pitch does not count). The plane ends at its bottom on that
         // wall.
         let wall = !gutter
             && rises.unit().is_some()
             && near.iter().any(|(pb, _)| {
-                locate(&pb.walls, mid) == Where::OnSide
-                    && locate(&pb.walls, below) == Where::Inside
+                if locate(&pb.walls, mid) == Where::Inside {
+                    return false;
+                }
+                let on_wall = |i: usize| {
+                    let (a, b) = (pb.walls[i], pb.walls[(i + 1) % pb.walls.len()]);
+                    [at(u), at(v)]
+                        .iter()
+                        .all(|q| segment_within(*q, a, b, DRAWN_EPS + POINT_EPS))
+                };
+                crate::work::tick(pb.walls.len());
+                let Some(i) = (0..pb.walls.len()).find(|&i| on_wall(i)) else {
+                    return false;
+                };
+                let short = segment_distance(mid, pb.walls[i], pb.walls[(i + 1) % pb.walls.len()]);
+                let below = below - (mid - below) * (short / BESIDE_EPS);
+                locate(&pb.walls, below) == Where::Inside
                     && pb
                         .faces
                         .iter()

@@ -350,3 +350,112 @@ fn two_buildings_that_share_a_corner_share_it_in_every_pose() {
     alike("one corner", &job(vec![house.clone(), wing.clone()]), 0.02);
     alike("the other way round", &job(vec![wing, house]), 0.02);
 }
+
+fn rect(x: f64, y: f64, w: f64, d: f64) -> [(f64, f64); 4] {
+    [(x, y), (x + w, y), (x + w, y + d), (x, y + d)]
+}
+
+/// MODEL-018, MODEL-026: a garage beside a house, their fronts in one line, all
+/// eaves level. The garage's hipped side touches the house's front plane along
+/// its hip only, so its eave runs on under the house's verge, and the
+/// corner the two fronts share is one plane. Rounded corners made the
+/// two overhangs cross by a millimetre, and 2.3 m2 and 4.8 m of eave went.
+#[test]
+fn a_garage_beside_a_house_keeps_its_eave_in_every_pose() {
+    for (gap, overhang) in [(1.2, 0.8), (1.5, 1.0), (1.0, 0.6)] {
+        let mut house = building(&RECT, 40.0, overhang);
+        gables(&mut house, &[1, 3]);
+        let garage = building(&rect(12.0 + gap, 0.0, 5.8, 4.0), 40.0, overhang);
+        let p = job(vec![house, garage]);
+        let o = 2.0 * overhang;
+        // The overhangs lie over each other by `o - gap`; what of it is one
+        // plane is half its square.
+        let twice = (o - gap).powi(2) / 2.0;
+        let plan = (12.0 + o) * (8.0 + o) + (5.8 + o) * (4.0 + o) - twice;
+        let want = plan / 40f64.to_radians().cos();
+        let got = figures(&p).unwrap().area;
+        assert!((got - want).abs() < 1e-6, "{gap}: {got} {want}");
+        alike(&format!("garage {gap} m beside"), &p, 0.03);
+    }
+}
+
+/// MODEL-018: an eave that comes to the wall of a building standing above it is
+/// a rear abutment, also where it ends up to 5 mm short of that wall.
+#[test]
+fn an_eave_on_the_wall_of_a_higher_building_is_an_abutment_in_every_pose() {
+    let pair = |gap: f64| {
+        let house = building(&RECT, 35.0, 0.5);
+        let mut tower = building(&rect(12.0 + gap, 2.0, 4.0, 3.0), 35.0, 0.5);
+        tower.edges.iter_mut().for_each(|e| e.eave_height = 3.5);
+        job(vec![house, tower])
+    };
+    for (gap, on) in [(0.5, 3.0), (0.504, 3.0), (0.506, 0.0)] {
+        let lines = figures(&pair(gap)).unwrap().lines;
+        let length = lines.get("WH").copied().unwrap_or(0.0);
+        assert!((length - on).abs() < 1e-6, "{gap}: {lines:?}");
+    }
+    alike("eave on a wall", &pair(0.5), 0.03);
+}
+
+/// MODEL-018: where the roof that starts from a wall meets the one that ends on
+/// it no wall shows: a gutter, also a millimetre either way.
+#[test]
+fn a_gutter_on_a_wall_is_a_gutter_in_every_pose() {
+    let pair = |gap: f64| {
+        let house = building(&RECT, 40.0, 0.8);
+        let wing = building(&rect(12.0 + gap, 1.0, 8.0, 3.2), 40.0, 0.2);
+        job(vec![house, wing])
+    };
+    for gap in [0.596, 0.599, 0.6, 0.601, 0.604] {
+        let f = figures(&pair(gap)).unwrap();
+        assert!((f.lines["S"] - 3.2).abs() < 0.011, "{gap}: {:?}", f.lines);
+        assert!((f.area - 208.92).abs() < 0.02, "{gap}: {}", f.area);
+    }
+    alike("gutter on a wall", &pair(0.6), 0.03);
+}
+
+/// MODEL-018: two buildings that share a corner have one roof however the last
+/// millimetres of the corner are drawn.
+#[test]
+fn a_shared_corner_drawn_a_millimetre_off_has_the_same_roof() {
+    let area = |dx: f64, dy: f64| {
+        let mut house = building(&RECT, 35.0, 0.5);
+        gables(&mut house, &[1, 3]);
+        let wing = building(&rect(12.0 + dx, 8.0 + dy, 6.0, 5.0), 35.0, 0.5);
+        figures(&job(vec![house, wing])).unwrap().area
+    };
+    let drawn = area(0.0, 0.0);
+    for by in [0.0003, 0.001, 0.004] {
+        for (dx, dy) in [(by, 0.0), (0.0, by), (by, by), (-by, 0.0), (0.0, -by)] {
+            let got = area(dx, dy);
+            assert!((got - drawn).abs() < 0.02, "{dx} {dy}: {got} {drawn}");
+        }
+    }
+}
+
+/// MODEL-002, MODEL-026: a courtyard whose corner lies on the corner of its slit
+/// touches itself in more than one point: no roof, in every pose.
+#[test]
+fn a_courtyard_that_touches_its_slit_has_no_roof_in_any_pose() {
+    let points = [
+        (0.0, 0.0),
+        (20.0, 0.0),
+        (20.0, 20.0),
+        (0.0, 20.0),
+        (0.0, 10.1),
+        (6.0, 10.1),
+        (6.0, 10.0),
+        (14.5, 6.0),
+        (6.0, 6.0),
+        (6.0, 10.0),
+        (0.0, 10.0),
+    ];
+    let p = job(vec![building(&points, 50.0, 0.5)]);
+    for step in 0..72 {
+        let deg = 5.0 * f64::from(step) + if step % 9 == 0 { 0.0 } else { 0.37 };
+        for (mirrored, rounded) in [(false, false), (false, true), (true, true)] {
+            let got = figures(&posed(&p, deg, mirrored, rounded)).map(|f| f.area);
+            assert!(got.is_err(), "{deg}, {mirrored}, {rounded}: {got:?}");
+        }
+    }
+}

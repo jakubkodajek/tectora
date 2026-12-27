@@ -917,6 +917,25 @@ fn cutters_of(
             let (p, q) = (pb.walls[i], pb.walls[(i + 1) % w]);
             (n.dot(p) - c).abs() <= POINT_EPS && (n.dot(q) - c).abs() <= POINT_EPS
         });
+        // Nor does a wall of another building show where its roof, going on
+        // over the wall, is there no more than `DRAWN_EPS` above this one: the
+        // two planes meet in that wall. (Where the other roof has its
+        // eave on the wall, that eave is the line.)
+        let drawn = DRAWN_EPS + SURFACE_EPS;
+        let buildings = pa.above.is_none() && pb.above.is_none();
+        let meets = |q: V2| {
+            let z = gplane.at(q);
+            (z - plane.at(q)).abs() <= drawn && z > pb.eave[gi] + drawn
+        };
+        let no_wall = |mut s: Poly| -> Poly {
+            for i in 0..if buildings { s.len() } else { 0 } {
+                let (p, q) = (s[i], s[(i + 1) % s.len()]);
+                if matches!(p.1, Tag::Wall(..)) && meets(p.0) && meets(q.0) {
+                    s[i].1 = Tag::Plane(b, gi);
+                }
+            }
+            s
+        };
         over(pb)
             .iter()
             .map(|s| {
@@ -927,6 +946,7 @@ fn cutters_of(
                 }
             })
             .filter(|s| !s.is_empty())
+            .map(no_wall)
             .collect()
     }
 }

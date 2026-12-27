@@ -48,7 +48,7 @@ pub(super) struct Part {
     /// Its place among the parts.
     k: usize,
     /// For every face the height of its wall's eave.
-    eave: Vec<f64>,
+    pub(super) eave: Vec<f64>,
     /// For every face the lowest eave its own is level with as drawn, of the
     /// eaves of buildings side by side ([`on_one_level`]).
     level: Vec<f64>,
@@ -291,7 +291,9 @@ fn has_roof_as_drawn(part: &Part) -> Result<bool, RoofError> {
 
 /// The overhangs of face `fi` of `pa` and face `gi` of `pb` cross each
 /// other: over the plan they have in common each is the higher one
-/// somewhere.
+/// somewhere, by more than `DRAWN_EPS` measured square to the steeper one.
+/// Nearer they lie on each other as drawn: two that only touch along a line
+/// cross by a millimetre once their corners are rounded.
 fn crosses(pa: &Part, fi: usize, pb: &Part, gi: usize) -> bool {
     let (plane, gplane) = (&pa.faces[fi].1, &pb.faces[gi].1);
     let (mut lo, mut hi) = (f64::MAX, f64::MIN);
@@ -304,7 +306,9 @@ fn crosses(pa: &Part, fi: usize, pb: &Part, gi: usize) -> bool {
             }
         }
     }
-    lo < -SURFACE_EPS && hi > SURFACE_EPS
+    let steep = plane.g.dot(plane.g).max(gplane.g.dot(gplane.g));
+    let drawn = DRAWN_EPS * (1.0 + steep).sqrt();
+    lo < -drawn && hi > drawn
 }
 
 /// The eave walls of the buildings `pa` and `pb` whose overhangs cross and
