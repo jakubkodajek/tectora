@@ -2,6 +2,8 @@
 // label and weight, the checker line's mark, and whether the checker file
 // is one Tectora keeps (with its path and the next step). Kept here so a
 // table test covers every entry state x checker state (aiconnect.test.ts).
+import { t } from "./i18n.svelte";
+import { notify } from "./notify.svelte";
 import type { AiAssistant, AiAssistantId, AiConnected } from "./types";
 
 /** The row button's label key. */
@@ -42,4 +44,15 @@ export function afterConnect(id: AiAssistantId, r: AiConnected | null | undefine
 } {
   const p = r?.checker_problem;
   return { done: id, agentFailed: p ? { id, file: p.file, detail: p.detail } : null };
+}
+
+/** Copies the settings text; a clipboard that refuses is said in a notice, as the button would seem dead. Whether it was copied. */
+export async function copySettings(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (e) {
+    notify({ kind: "error", title: t("conn.copyFailed"), detail: String(e) });
+    return false;
+  }
 }
