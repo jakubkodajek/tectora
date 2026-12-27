@@ -154,12 +154,15 @@ export function mapWindow(w: RoofWindow, m: PlanMap, along: Point2 | null = null
 }
 
 /** The codes of the left and the right side, which a mirror turns over (tectora-core `map_line`). */
-const OTHER_SIDE: Record<string, string> = { OL: "OR", OR: "OL" };
+const OTHER_SIDE = new Map([
+  ["OL", "OR"],
+  ["OR", "OL"],
+]);
 
 export function mapManualLine(l: ManualLine, m: PlanMap): ManualLine {
   const a = m.apply({ x: l.a[0], y: l.a[1] });
   const b = m.apply({ x: l.b[0], y: l.b[1] });
-  const code = (m.flips && OTHER_SIDE[l.code]) || l.code;
+  const code = (m.flips && OTHER_SIDE.get(l.code)) || l.code;
   return { ...clone(l), code, a: [a.x, a.y, l.a[2]], b: [b.x, b.y, l.b[2]] };
 }
 
