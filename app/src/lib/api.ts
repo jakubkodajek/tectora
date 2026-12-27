@@ -329,6 +329,9 @@ export const api = {
   /** The front pitch a shed or trapezoid dormer `params` gets when none is typed (core `edit::dormers::default_front_pitch`, as MCP add_dormer gives it): one its roof carries, its eave kept or solved for `wallHeight`. */
   dormerFrontPitch: (project: Project, params: DormerParams, wallHeight: number | null) =>
     invoke<{ front_pitch_deg: number }>("item_geometry", { request: { op: "dormer_front_pitch", project, params, wall_height: wallHeight } }).then((r) => r.front_pitch_deg),
+  /** The top a chimney with `corners` gets when none is typed (core `edit::facts::default_top`, as MCP add_object gives it); null off the roof. */
+  chimneyTop: (project: Project, corners: Point2[]) =>
+    invoke<{ height: number | null }>("item_geometry", { request: { op: "chimney_top", project, corners } }).then((r) => r.height),
   /** The hand-drawn lines the edit from `before` to `project` took the roof away from (core `check::lines_off_roof`): each line's index and how far its farther end lies off the roof now, m. */
   linesOffRoof: (before: Project, project: Project) =>
     invoke<{ lines: { line: number; value: number }[] }>("item_geometry", { request: { op: "lines_off_roof", before, project } }).then((r) => r.lines),

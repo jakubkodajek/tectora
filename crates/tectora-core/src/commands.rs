@@ -592,6 +592,13 @@ pub enum GeometryRequest {
         #[serde(default)]
         wall_height: Option<f64>,
     },
+    /// The top a chimney with `corners` gets on `project` when none is given
+    /// (`edit::facts::default_top`, as MCP `add_object`): `{height}`, or null
+    /// off the roof.
+    ChimneyTop {
+        project: Box<Project>,
+        corners: Vec<crate::geom::Point2>,
+    },
     /// The hand-drawn lines the edit from `before` to `project` took the roof
     /// away from ([`crate::check::lines_off_roof`]): `{lines}`; none where one
     /// of the two is too complex to calculate.
@@ -807,6 +814,21 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
             params,
             wall_height,
         } => dormer_front_pitch(project, params, *wall_height),
+        GeometryRequest::ChimneyTop { project, corners } => {
+            if !points_ok(corners) {
+                return Err(bad());
+            }
+            check_input(project)?;
+            let height = match crate::work::calculate(|| {
+                let geos = crate::calc::generate_project(project);
+                crate::edit::facts::default_top(&geos, corners)
+            }) {
+                Ok(h) => h,
+                Err(crate::work::Refusal::TooComplex) => None,
+                Err(crate::work::Refusal::Failed(d)) => return Err(CommandError::internal(d)),
+            };
+            Ok(serde_json::json!({ "height": height }))
+        }
         GeometryRequest::PutInPlaceOf { part, old } => {
             if !points_ok(&part.outline()) || !points_ok(&old.outline()) {
                 return Err(bad());

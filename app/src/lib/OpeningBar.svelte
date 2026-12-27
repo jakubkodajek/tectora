@@ -18,7 +18,7 @@
   import PlaceFields, { type PlaceKey } from "./PlaceFields.svelte";
   import PlaceSketch from "./PlaceSketch.svelte";
   import { pageStep, stepIndex } from "./itemstep";
-  import { aboveRoof, planArea, planLength } from "./objectfacts";
+  import { planArea, planLength } from "./objectfacts";
   import { tick } from "svelte";
   import { prefs, savePrefs } from "./settings.svelte";
 
@@ -155,8 +155,8 @@
 
   const fmt = (v: number, digits: number) => formatNumber(v, numberLocale(), digits);
 
-  /** How far the chimney's top stands above the roof (upper and lower side); null off the roof. */
-  const above = $derived(chimney && sel?.kind === "chimney" ? aboveRoof(result, chimney.corners, chimney.height) : null);
+  /** How far the chimney's top stands above the roof (upper and lower side), from the core; null off the roof. */
+  const above = $derived(chimney && sel?.kind === "chimney" ? (result?.chimney_tops?.[sel.index] ?? null) : null);
   // A distance field that goes away (the object left the roof) leaves no line highlighted.
   $effect(() => {
     if (!placement) active = null;
@@ -184,7 +184,7 @@
 
 {#snippet factsOfSize()}
   {#if chimney && sel?.kind === "chimney" && above}
-    <p class="obj-fact" data-testid="object-above">{t("opening.aboveRoof", { up: fmt(above.up, 2), down: fmt(above.down, 2) })}</p>
+    <p class="obj-fact" data-testid="object-above">{t("opening.aboveRoof", { up: fmt(above.upper, 2), down: fmt(above.lower, 2) })}</p>
   {/if}
   {#if chimney && box}
     {@const plan = planArea(chimney.corners)}
@@ -230,7 +230,7 @@
       {#if !box}<p class="obj-note" role="status">{t("opening.noArea")}</p>
       {:else if chimney.corners.length !== 4}<p class="obj-note info" role="status">{t("opening.polygon", { n: chimney.corners.length })}</p>{/if}
       {#if sel && outlineCrosses(result, sel.kind, sel.index)}<p class="obj-note" role="status">{t(sel.kind === "hole" ? "prob.item.opening" : "prob.item.chimney", { n: sel.index + 1 })}: {t("prob.outline_crosses")}</p>{/if}
-      {#if above && above.up < 0}<p class="obj-note" role="status" data-testid="object-top-below">{t("opening.topBelow")}</p>{/if}
+      {#if above && above.upper <= 0}<p class="obj-note" role="status" data-testid="object-top-below">{t("opening.topBelow")}</p>{/if}
     {/if}
     {#if dialog}
       {@render factsOfSize()}

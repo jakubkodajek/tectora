@@ -50,7 +50,6 @@
   import { dismiss, info, notify, notifyError, notifyRefusal, notifyWarning, toasts } from "./notify.svelte";
   import { openingList, windowOutline, type OpeningSel } from "./openings";
   import { roundTo } from "./rounding";
-  import { aboveRoof } from "./objectfacts";
   import { buildDormer, defaultParams, nearestWallAngle, parseDormer, roofHeightAt, type DormerParams } from "./dormers";
   import Roof3D from "./Roof3D.svelte";
   import StandardRoofForm from "./StandardRoofForm.svelte";
@@ -3595,12 +3594,7 @@
    */
   async function newChimney(x: number, y: number): Promise<Chimney> {
     const chimney = await squareAt(x, y, 0.6);
-    const c = chimney.corners;
-    const mid = { x: c.reduce((a, p) => a + p.x, 0) / c.length, y: c.reduce((a, p) => a + p.y, 0) / c.length };
-    chimney.height = roundTo((roofHeightAt(result, mid) ?? presets.eave_height) + 1, 2);
-    // On a very steep roof the upper side still stands out of it (core `edit::facts::default_top`).
-    const up = aboveRoof(result, c, chimney.height)?.up ?? 1;
-    if (up < 0.1) chimney.height = roundTo(chimney.height - up + 0.1, 2);
+    chimney.height = roundTo((await api.chimneyTop(JSON.parse(snapshot()) as Project, chimney.corners)) ?? presets.eave_height + 1, 2);
     return chimney;
   }
   /** 0.78 x 1.18 m, a common skylight size [no source: common size]. */
@@ -4027,7 +4021,7 @@
         (next.windows ??= []).push(w);
         outline = windowOutline(result, w);
       } else {
-        const c = await (kind === "chimney" ? newChimney(x, y) : newHole(x, y));
+        const c = await squareAt(x, y, kind === "chimney" ? 0.6 : 1);
         (kind === "chimney" ? next.chimneys : (next.roof_openings ??= [])).push(c);
         outline = c.corners;
       }
