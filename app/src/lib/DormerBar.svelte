@@ -87,8 +87,8 @@
       async (job, at) => {
         const cur = parseDormer($state.snapshot(job.dormers[at]) as Dormer);
         // Made a kind with a front pitch, it gets the one the core says its roof carries, as in MCP update_dormer.
-        const made = patch.kind && fronted(patch.kind) && !fronted(cur.kind) ? defaultParams(patch.kind, cur.start, cur.angle, cur.eave_height) : null;
-        const front = made ? { front_pitch_deg: await api.dormerFrontPitch($state.snapshot(job) as Project, { ...cur, ...patch, front_pitch_deg: made.front_pitch_deg }, null) } : {};
+        const made = patch.kind && fronted(patch.kind) && patch.kind !== cur.kind ? defaultParams(patch.kind, cur.start, cur.angle, cur.eave_height) : null;
+        const front = made ? { front_pitch_deg: await api.dormerFrontPitch($state.snapshot(job) as Project, { ...cur, ...patch, front_pitch_deg: made.front_pitch_deg }, fronted(cur.kind) ? cur.front_pitch_deg : null, null) } : {};
         const d = patched(cur, { ...front, ...patch });
         if (!d) return null;
         d.host_wall = await api.hostWallAfter($state.snapshot(job.dormers[at]) as Dormer, d);
@@ -115,7 +115,7 @@
       return why;
     });
   };
-  /** A front pitch carries over only between kinds that have one. */
+  /** The kinds with a front pitch: between them it carries over where the core says it can. */
   const fronted = (k: DormerKind) => k === "shed" || k === "trapezoid";
   /** Dormer `cur` with `patch`: the kind's own defaults follow a kind change. */
   function patched(cur: DormerParams, patch: Partial<DormerParams>): Dormer | null {

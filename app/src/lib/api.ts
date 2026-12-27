@@ -326,9 +326,9 @@ export const api = {
   /** What goes with dormer `dormer` when it is deleted (core `edit::transform::removed_with_dormers`): the chimneys, windows and openings wholly on its own roof, by their indices, the job unchanged. */
   removedWithDormer: (project: Project, dormer: number) =>
     invoke<{ removed: PartRemoval }>("item_geometry", { request: { op: "removed_with_dormer", project, dormer } }).then((r) => r.removed),
-  /** The front pitch a shed or trapezoid dormer `params` gets when none is typed (core `edit::dormers::default_front_pitch`, as MCP add_dormer gives it): one its roof carries, its eave kept or solved for `wallHeight`. */
-  dormerFrontPitch: (project: Project, params: DormerParams, wallHeight: number | null) =>
-    invoke<{ front_pitch_deg: number }>("item_geometry", { request: { op: "dormer_front_pitch", project, params, wall_height: wallHeight } }).then((r) => r.front_pitch_deg),
+  /** The front pitch a shed or trapezoid dormer `params` gets when none is typed (core `edit::dormers::front_pitch_of_kind`, as MCP add_dormer and update_dormer give it): `had`, the one it had as the other of the two kinds, where that can stay, else one its roof carries; its eave kept or solved for `wallHeight`. */
+  dormerFrontPitch: (project: Project, params: DormerParams, had: number | null, wallHeight: number | null) =>
+    invoke<{ front_pitch_deg: number }>("item_geometry", { request: { op: "dormer_front_pitch", project, params, had, wall_height: wallHeight } }).then((r) => r.front_pitch_deg),
   /** The direction the new dormer `params` gets when none is typed (core `edit::dormers::default_angle`, as MCP add_dormer gives it), radians: down the face under its start. */
   dormerAngle: (project: Project, params: DormerParams) =>
     invoke<{ angle: number }>("item_geometry", { request: { op: "dormer_angle", project, params } }).then((r) => r.angle),

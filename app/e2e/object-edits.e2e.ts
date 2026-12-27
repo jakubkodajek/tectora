@@ -10,7 +10,7 @@ import { bar, clickPlan, dormerDialog, openEditor, planMap, selectWall, setField
 import { LIBRARY_DIR } from "./env";
 import { bridge, createExample, expect, loadProject, test } from "./fixtures";
 import { cs } from "./i18n";
-import { buildDormer, defaultParams } from "../src/lib/dormers";
+import { buildDormer, defaultParams, parseDormer } from "../src/lib/dormers";
 import type { Project } from "../src/lib/types";
 
 async function shot(page: Page, name: string) {
@@ -175,5 +175,46 @@ for (const [where, y] of [["another bad place", 6.7], ["a good place", 1.9]] as 
     expect(over(), "after redo").toBe(false);
     // The autosave that ran before the answer was refused; the next one was not.
     app.errors.splice(0, app.errors.length, ...app.errors.filter((e) => !/save: .*dormer_direction/.test(e)));
+  });
+}
+
+for (const pitch of [10, 18]) {
+  test(`a trapezoid dormer made a shed one on a ${pitch} degree roof gets a pitch the roof carries, in the window and in the bar`, async ({ app, page }) => {
+    const id = await job("Lichoběžník na pultový", (p) => {
+      for (const e of p.parts[0].edges) if (e.pitch_deg < 90) e.pitch_deg = pitch;
+      p.dormers = [];
+    });
+    // Two trapezoids as they are made: 15 degrees; and one whose pitch suits a shed dormer.
+    const p = await loadProject(id);
+    const trapezoid = (x: number, front: number) =>
+      buildDormer({ ...defaultParams("trapezoid", { x, y: 1 }, 0, +(3 + 1.51 * Math.tan((pitch * Math.PI) / 180) + 1).toFixed(2)), width: 2.4, front_pitch_deg: front });
+    p.dormers = [trapezoid(1, 15), trapezoid(4.5, 15), trapezoid(8, 4)];
+    await bridge("save_project", { id, project: p });
+    const front = async (i: number) => (await loadProject(id)).dormers[i].edges[1].pitch_deg;
+    const kindOf = async (i: number) => parseDormer((await loadProject(id)).dormers[i]).kind;
+    await openEditor(app, "Lichoběžník na pultový");
+
+    await clickPlan(page, 2.2, 1.3);
+    await bar(page, "dormer.title").getByLabel(cs("dormer.kind")).first().selectOption("shed");
+    await expect.poll(() => kindOf(0)).toBe("shed");
+    expect(await front(0)).toBeLessThan(15);
+
+    await clickPlan(page, 5.7, 1.3);
+    await bar(page, "dormer.title").getByRole("button", { name: cs("dormer.edit") }).click();
+    const dlg = page.getByRole("dialog");
+    await dlg.getByRole("radio", { name: cs("dormer.shed") }).click();
+    await expect(dlg.getByLabel(cs("dormer.frontPitch"))).not.toHaveValue("15");
+    await shot(page, `trapezoid-to-shed-${pitch}`);
+    await dlg.getByRole("button", { name: cs("common.ok"), exact: true }).click();
+    await expect(dlg).toBeHidden();
+    await expect.poll(() => kindOf(1)).toBe("shed");
+    // The same roof, the same answer.
+    expect(await front(1)).toBe(await front(0));
+
+    await clickPlan(page, 9.2, 1.3);
+    await bar(page, "dormer.title").getByLabel(cs("dormer.kind")).first().selectOption("shed");
+    await expect.poll(() => kindOf(2)).toBe("shed");
+    expect(await front(2)).toBe(4);
+    await expect(app.toasts()).toHaveCount(0);
   });
 }

@@ -585,10 +585,13 @@ pub enum GeometryRequest {
         dormer: usize,
     },
     /// The front pitch the shed or trapezoid dormer `params` gets on `project`
-    /// when none is typed ([`dormer_front_pitch`]): `{front_pitch_deg}`.
+    /// when none is typed ([`dormer_front_pitch`]): `{front_pitch_deg}`. `had`:
+    /// the one it had as the other of the two kinds, kept where it can be.
     DormerFrontPitch {
         project: Box<Project>,
         params: crate::edit::dormers::DormerParams,
+        #[serde(default)]
+        had: Option<f64>,
         #[serde(default)]
         wall_height: Option<f64>,
     },
@@ -825,8 +828,9 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
         GeometryRequest::DormerFrontPitch {
             project,
             params,
+            had,
             wall_height,
-        } => dormer_front_pitch(project, params, *wall_height),
+        } => dormer_front_pitch(project, params, *had, *wall_height),
         GeometryRequest::ChimneyTop { project, corners } => {
             if !points_ok(corners) {
                 return Err(bad());
@@ -1183,35 +1187,39 @@ pub fn towers_removed_by(project: &Project, part: usize) -> Result<Value, Comman
 }
 
 /// The front pitch a shed or trapezoid dormer like `params` gets on the roof of
-/// `project` when none is typed (`edit::dormers::default_front_pitch`, as MCP
+/// `project` when none is typed (`edit::dormers::front_pitch_of_kind`, as MCP
 /// `add_dormer` and `update_dormer` give it), its eave kept or, with
 /// `wall_height`, solved for that front wall: `{front_pitch_deg}`. The usual
 /// one where the job is too complex to calculate.
 fn dormer_front_pitch(
     project: &Project,
     params: &crate::edit::dormers::DormerParams,
+    had: Option<f64>,
     wall_height: Option<f64>,
 ) -> Result<Value, CommandError> {
     use crate::edit::dormers::{
-        SectionTarget, build_dormer, default_front_pitch, default_params, host_roof, host_slope_in,
+        SectionTarget, build_dormer, default_params, front_pitch_of_kind, host_roof, host_slope_in,
         solve,
     };
+    let had = had.filter(|v| (crate::model::MIN_PITCH_DEG..90.0).contains(v));
     let mut with = project.clone();
     with.dormers = vec![build_dormer(params)];
     check_input(&with)?;
     let pitch = crate::work::calculate(|| {
         let geos = host_roof(project);
         let host = host_slope_in(&geos, params);
-        default_front_pitch((project, &geos), params, |d| match (host, wall_height) {
-            (Some(h), Some(w)) => solve(d, h, Some(SectionTarget::WallHeight(w)), None).ok(),
-            _ => Some(d.clone()),
+        front_pitch_of_kind((project, &geos), params, had, |d| {
+            match (host, wall_height) {
+                (Some(h), Some(w)) => solve(d, h, Some(SectionTarget::WallHeight(w)), None).ok(),
+                _ => Some(d.clone()),
+            }
         })
     });
     let pitch = match pitch {
         Ok(deg) => deg,
-        Err(crate::work::Refusal::TooComplex) => {
+        Err(crate::work::Refusal::TooComplex) => had.unwrap_or_else(|| {
             default_params(params.kind, params.start, params.angle, 0.0).front_pitch_deg
-        }
+        }),
         Err(crate::work::Refusal::Failed(d)) => return Err(CommandError::internal(d)),
     };
     Ok(serde_json::json!({ "front_pitch_deg": pitch }))

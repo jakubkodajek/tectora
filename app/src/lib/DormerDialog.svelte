@@ -265,22 +265,23 @@
   /** Keeps the front wall height when the shape changes, as the dialog does. */
   function setShape(patch: Partial<DormerParams>) {
     const wall = sec?.wall_height;
-    const made = !!patch.kind && fronted(patch.kind) && !fronted(params.kind);
+    const made = !!patch.kind && fronted(patch.kind) && patch.kind !== params.kind;
+    const had = fronted(params.kind) ? params.front_pitch_deg : null;
     set(patch);
     if (host && wall !== undefined && params.kind !== "pointed") {
       const e = eaveFor(params, host, { wall_height: Math.max(0, wall) });
       if (typeof e === "number") params = { ...params, eave_height: e };
     }
-    if (made) void track(suitFront());
+    if (made) void track(suitFront(had));
   }
 
   let frontAsked = 0;
   /** The usual front pitch of a kind just chosen gives way to the one the core says the roof carries (MCP add_dormer), the front wall kept. */
-  async function suitFront() {
+  async function suitFront(had: number | null = null) {
     const n = ++frontAsked;
     const { kind, front_pitch_deg } = params;
     try {
-      const deg = await api.dormerFrontPitch($state.snapshot(project) as Project, $state.snapshot(params) as DormerParams, sec ? Math.max(0, sec.wall_height) : null);
+      const deg = await api.dormerFrontPitch($state.snapshot(project) as Project, $state.snapshot(params) as DormerParams, had, sec ? Math.max(0, sec.wall_height) : null);
       if (closed || n !== frontAsked || params.kind !== kind || deg === front_pitch_deg) return;
       setShape({ front_pitch_deg: deg });
     } catch (e) {

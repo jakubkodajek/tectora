@@ -117,7 +117,7 @@ pub(crate) fn dormer_props() -> Value {
         "depth": { "type": "number", "description": "Horizontal distance from the front to where the dormer's ridge (shed: its roof) runs into the roof, m; sets eave_height." },
         "ridge_length": { "type": "number", "description": "Ridge length from its front end to the roof, m (not for shed); sets eave_height." },
         "pitch_deg": { "type": "number", "description": "Pitch of the cheek planes (gable, pointed, hip, half_hip, trapezoid), default 45." },
-        "front_pitch_deg": { "type": "number", "description": "Pitch of the front plane (shed, trapezoid). Default 15; where a shed dormer would then not be flatter than the roof, or a dormer too high (`dormer_too_high`), half the roof's pitch or less." },
+        "front_pitch_deg": { "type": "number", "description": "Pitch of the front plane (shed, trapezoid). Default 15; where a shed dormer would then not be flatter than the roof, or a dormer too high (`dormer_too_high`), half the roof's pitch or less. A trapezoid made a shed dormer (or the other way) keeps its own where that is accepted." },
         "overhang": { "type": "number", "description": "Overhang of the front and the cheeks together, m, 0 to 3 (default 0); front_overhang and side_overhang set them apart." },
         "front_overhang": { "type": "number", "description": "Overhang of the front only, m (the dialog's front overhang)." },
         "side_overhang": { "type": "number", "description": "Overhang of the cheeks only, m; the dormer roof is width + 2 × side_overhang wide." },
@@ -1348,9 +1348,12 @@ impl Server {
         apply_dormer_fields(&mut params, args)?;
         // A shed or trapezoid dormer added, or made one, without a front pitch
         // gets one its roof can carry, as in the editor, not the 45 degrees it
-        // had no use for.
+        // had no use for; a trapezoid made a shed dormer keeps the one it had
+        // where the shed dormer is accepted with it (R2-UI-10).
+        let had_front =
+            (!add && dormers::has_front_pitch(was_kind)).then_some(params.front_pitch_deg);
         let front_of_its_own = dormers::has_front_pitch(params.kind)
-            && (add || !dormers::has_front_pitch(was_kind))
+            && (add || params.kind != was_kind)
             && args.get("front_pitch_deg").is_none_or(Value::is_null);
         let targets: Vec<SectionTarget> = [
             (
@@ -1424,9 +1427,11 @@ impl Server {
                 .bounded(&p, move || {
                     tectora_core::work::calculate(|| {
                         let host = dormers::host_slope_in(&geos, &like);
-                        dormers::default_front_pitch((&walls, &geos), &like, |d| match host {
-                            Some(h) => dormers::solve(d, h, target, back_width).ok(),
-                            None => Some(d.clone()),
+                        dormers::front_pitch_of_kind((&walls, &geos), &like, had_front, |d| {
+                            match host {
+                                Some(h) => dormers::solve(d, h, target, back_width).ok(),
+                                None => Some(d.clone()),
+                            }
                         })
                     })
                     .ok()

@@ -304,3 +304,47 @@ fn what_lies_on_a_dormer_is_measured_on_the_dormer() {
     .unwrap();
     assert!(kinds(&r).iter().any(|k| k == "chimney_below_roof"), "{r}");
 }
+
+/// R2-UI-10: a dormer made a shed one from any kind is never refused for the
+/// pitch it had: a trapezoid's is kept where the shed dormer is accepted with
+/// it, else the roof's default is taken; one typed is taken as typed.
+#[test]
+fn a_dormer_made_a_shed_dormer_gets_a_front_its_roof_carries() {
+    let mut s = server();
+    let mut made_of_trapezoids = 0;
+    for pitch in [10, 18] {
+        let more = json!({ "length": 14, "width": 10, "pitch_deg": pitch });
+        let id = house(&mut s, more);
+        let base = s.store.load(&id).unwrap();
+        for width in [1.0, 2.4, 4.0] {
+            for kind in ["trapezoid", "gable", "hip", "half_hip", "round"] {
+                let at = json!({ "kind": kind, "start": [5, 2], "width": width });
+                if call(&mut s, &id, "add_dormer", at).is_err() {
+                    continue;
+                }
+                let made = json!({ "index": 0, "kind": "shed" });
+                let r = call(&mut s, &id, "update_dormer", made);
+                let r = r.unwrap_or_else(|e| panic!("{kind} {width} on {pitch}: {e}"));
+                let front = r["dormer"]["front_pitch_deg"].as_f64().unwrap();
+                assert!(front <= 15.0, "{kind} {width} on {pitch}: {front}");
+                made_of_trapezoids += usize::from(kind == "trapezoid");
+                keep(&s, &id, &base);
+            }
+        }
+        // One the shed dormer is accepted with is kept, one typed is judged.
+        let at =
+            json!({ "kind": "trapezoid", "start": [5, 2], "width": 2.4, "front_pitch_deg": 4 });
+        call(&mut s, &id, "add_dormer", at).unwrap();
+        let typed = json!({ "index": 0, "kind": "shed", "front_pitch_deg": 40 });
+        let e = call(&mut s, &id, "update_dormer", typed).unwrap_err();
+        assert!(e.starts_with("dormer_too_high"), "{e}");
+        let r = call(
+            &mut s,
+            &id,
+            "update_dormer",
+            json!({ "index": 0, "kind": "shed" }),
+        );
+        assert_eq!(r.unwrap()["dormer"]["front_pitch_deg"], json!(4.0));
+    }
+    assert!(made_of_trapezoids >= 4, "{made_of_trapezoids}");
+}

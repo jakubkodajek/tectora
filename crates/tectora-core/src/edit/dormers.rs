@@ -1115,6 +1115,27 @@ pub fn default_front_pitch(
     deg
 }
 
+/// The front pitch a dormer made the kind of `p` gets when none is given: the
+/// one it had, `had` (a trapezoid made a shed dormer), where the dormer is not
+/// too high with it, else [`default_front_pitch`], whose arguments the others
+/// are (`INP-007`, for the editor and MCP alike).
+pub fn front_pitch_of_kind(
+    (walls, geos): (&crate::Project, &[crate::result::RoofGeometry]),
+    p: &DormerParams,
+    had: Option<f64>,
+    settle: impl Fn(&DormerParams) -> Option<DormerParams>,
+) -> f64 {
+    let suits = |deg: &f64| {
+        let tried = DormerParams {
+            front_pitch_deg: *deg,
+            ..p.clone()
+        };
+        settle(&tried).is_some_and(|d| too_high(heights_of(walls, &build_dormer(&d)).1).is_none())
+    };
+    had.filter(suits)
+        .unwrap_or_else(|| default_front_pitch((walls, geos), p, settle))
+}
+
 /// Sets the half-hip a dormer just made `HalfHip` starts with below its
 /// ridge: the usual 0.6 m stands above the ridge of a narrow or flat one.
 pub fn fit_half_hip(p: &mut DormerParams) {
