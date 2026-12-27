@@ -2,13 +2,15 @@
 //! counted twice is told as long as it is, a line lies on the calculated line
 //! of its kind, and a tower that goes names the lines it leaves behind.
 
+use serde_json::{Value, json};
 use tectora_core::calc::generate_project;
 use tectora_core::check::WarningKind as K;
+use tectora_core::commands::item_geometry;
 use tectora_core::edit::height::set_part_height;
 use tectora_core::edit::plain_edge;
-use tectora_core::edit::probe::calculated_lines;
+use tectora_core::edit::probe::{calculated_lines, face_on_roof};
 use tectora_core::geom::Point2;
-use tectora_core::model::ManualLine;
+use tectora_core::model::{ManualFace, ManualLine};
 use tectora_core::tower::Tower;
 use tectora_core::{Project, RoofPart};
 
@@ -55,6 +57,10 @@ fn doubled(p: &Project) -> f64 {
 
 fn near(got: f64, want: f64) {
     assert!((got - want).abs() < 0.011, "{got} for {want}");
+}
+
+fn ask(request: Value) -> Value {
+    item_geometry(&serde_json::from_value(request).unwrap()).unwrap()
 }
 
 fn tan(deg: f64) -> f64 {
@@ -156,4 +162,212 @@ fn a_line_on_another_roof_over_or_under_a_line_is_not_doubled() {
     // 1 m under that top it lies on nothing: the ridge once more.
     p.manual_lines = vec![line("F", [2.1, 4.0, 5.5], [3.9, 4.0, 5.5])];
     near(doubled(&p), 1.8);
+}
+
+/// The ends the core gives a line of `code` between two plan points, given
+/// exactly and clicked.
+fn laid(p: &Project, code: &str, a: [f64; 2], b: [f64; 2]) -> [Vec<[f64; 3]>; 2] {
+    let at = [a, b].map(|q| json!({ "x": q[0], "y": q[1] }));
+    [json!([]), json!(at)].map(|clicked| {
+        let v = ask(json!({
+            "op": "line_ends", "project": p, "points": at, "clicked": clicked, "code": code,
+        }));
+        serde_json::from_value(v["ends"].clone()).unwrap()
+    })
+}
+
+/// R2-UI-02: at a tower without overhang its foot and its eave are one line in
+/// plan. An abutment lies on the foot, an eave on the eave, whatever the
+/// overhang and the roof; what lies there already is told.
+#[test]
+fn a_line_lies_on_the_line_of_its_kind() {
+    for flat in [false, true] {
+        for y in [4.0, 2.0] {
+            let mut p = with_tower(35.0, y, 8.0, 0.0);
+            p.flat_roof = flat;
+            let lines = calculated_lines(&p, &generate_project(&p));
+            let mut looked = 0;
+            for (code, (a, b)) in lines {
+                let long = (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>().sqrt();
+                let run = (a[0] - b[0]).hypot(a[1] - b[1]);
+                let inside = |q: [f64; 3]| (q[0] - 5.0).abs() < 1.01 && (q[1] - y).abs() < 1.01;
+                if run < 0.9 || !inside(a) || !inside(b) {
+                    continue;
+                }
+                looked += 1;
+                for ends in laid(&p, code, [a[0], a[1]], [b[0], b[1]]) {
+                    for (got, want) in ends.iter().zip([a, b]) {
+                        assert!((got[2] - want[2]).abs() < 0.011, "{code} {want:?} {got:?}");
+                    }
+                    let mut q = p.clone();
+                    q.manual_lines = vec![line(code, ends[0], ends[1])];
+                    near(q.manual_lines[0].length(), long);
+                    near(doubled(&q), long);
+                }
+            }
+            assert!(looked >= 8, "{looked}");
+        }
+    }
+}
+
+/// Of kinds that fit alike the higher line counts, as before; an abutment of
+/// another side is nearer in kind than an eave.
+#[test]
+fn a_line_of_no_kind_lies_on_the_higher_line() {
+    let p = with_tower(35.0, 2.0, 8.0, 0.0);
+    let foot = 3.0 + 1.5 * tan(35.0);
+    let height = |code: &str| laid(&p, code, [4.0, 1.0], [6.0, 1.0]).map(|e| e[0][2]);
+    for (code, want) in [
+        ("M", 8.0),
+        ("X", 8.0),
+        ("G", 8.0),
+        ("T", 8.0),
+        ("c", 8.0),
+        ("WV", foot),
+        ("WH", foot),
+        ("WS", foot),
+    ] {
+        for got in height(code) {
+            near(got, want);
+        }
+    }
+}
+
+/// In the editor the type is chosen after the line is drawn: then it lies on
+/// the line of its kind. A line at heights of its own stays.
+#[test]
+fn a_line_given_its_type_moves_to_the_line_of_its_kind() {
+    let p = with_tower(35.0, 2.0, 8.0, 0.0);
+    let foot = 3.0 + 1.5 * tan(35.0);
+    let ends = |l: &ManualLine, code: &str| {
+        let v = ask(json!({ "op": "ends_for_code", "project": p, "line": l, "code": code }));
+        serde_json::from_value::<Option<[[f64; 3]; 2]>>(v["ends"].clone()).unwrap()
+    };
+    let at = |z: f64| line("M", [4.0, 1.0, z], [6.0, 1.0, z]);
+    let on_foot = ends(&at(8.0), "WV").unwrap();
+    near(on_foot[0][2], foot);
+    near(on_foot[1][2], foot);
+    let on_eave = ends(&line("WV", on_foot[0], on_foot[1]), "T").unwrap();
+    assert_eq!(on_eave, [[4.0, 1.0, 8.0], [6.0, 1.0, 8.0]]);
+    assert_eq!(ends(&at(8.0), "T"), None);
+    assert_eq!(ends(&at(8.0), "K"), None);
+    assert_eq!(ends(&at(12.0), "WV"), None);
+    assert_eq!(
+        ends(&line("M", [1.0, 1.0, 4.0], [2.0, 1.0, 4.0]), "WV"),
+        None
+    );
+}
+
+/// R2-UI-11: beside the foot of a tower a click is laid on it on a flat roof
+/// as on a pitched one.
+#[test]
+fn a_click_beside_a_towers_foot_lies_on_it_on_a_flat_roof_too() {
+    for flat in [true, false] {
+        let mut p = with_tower(35.0, 4.0, 8.0, 0.3);
+        p.flat_roof = flat;
+        for y in [3.05, 3.1, 3.2] {
+            let [given, clicked] = laid(&p, "WV", [4.4, y], [5.5, y]);
+            assert!(
+                clicked.iter().all(|q| (q[1] - 3.0).abs() < 1e-6),
+                "{clicked:?}"
+            );
+            let mut q = p.clone();
+            q.manual_lines = vec![line("WV", clicked[0], clicked[1])];
+            near(doubled(&q), 1.1);
+            // Given exactly it is laid from 5 cm only.
+            let on = given.iter().all(|q| (q[1] - 3.0).abs() < 1e-6);
+            assert_eq!(on, y < 3.06, "{flat} {given:?}");
+        }
+    }
+}
+
+/// R2-UI-09: strips along the eave of a house, upright and turned, that end
+/// before its corner or run on past it: none is folded, neither given by its
+/// corners nor clicked.
+#[test]
+fn a_strip_past_a_house_corner_keeps_its_corners() {
+    let area = |points: &[Point2]| tectora_core::geom::signed_area(points).abs();
+    let mut looked = 0;
+    for deg in [0.0f64, 30.0] {
+        let (sin, cos) = deg.to_radians().sin_cos();
+        let turn = |x: f64, y: f64| Point2::new(cos * x - sin * y, sin * x + cos * y);
+        let mut p = house(35.0);
+        for e in &mut p.parts[0].edges {
+            e.start = turn(e.start.x, e.start.y);
+        }
+        let geos = generate_project(&p);
+        for x in [-3.0, -0.5, 2.0, 8.0] {
+            for w in [1.0, 2.0, 3.0, 6.0, 11.0, 14.0] {
+                for y in [-0.5, -0.55, -0.6] {
+                    for d in [0.15, 0.2, 0.24, 0.3, 0.4, 0.6] {
+                        let points = vec![
+                            turn(x, y - d),
+                            turn(x + w, y - d),
+                            turn(x + w, y),
+                            turn(x, y),
+                        ];
+                        let given = ManualFace {
+                            points: points.clone(),
+                            pitch_deg: 0.0,
+                            label: String::new(),
+                        };
+                        let clicked = ask(json!({
+                            "op": "face_corners", "project": p, "points": points, "clicked": points,
+                        }));
+                        let clicked: Vec<Point2> =
+                            serde_json::from_value(clicked["points"].clone()).unwrap();
+                        let laid = face_on_roof(&geos, given, &[]).points;
+                        assert_eq!(laid, clicked);
+                        let name = format!("{deg} {x} {w} {y} {d}: {laid:?}");
+                        let (was, is) = (area(&points), area(&laid));
+                        assert!(is >= 0.75 * was && is <= 2.0 * was, "{name}");
+                        for i in 0..4 {
+                            assert!(laid[i].distance(laid[(i + 1) % 4]) > 0.05, "{name}");
+                        }
+                        looked += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(looked, 864);
+    // The strip found: 14 x 0.24 m along the eave and 5.5 m past its end.
+    let at = |x, y| Point2::new(x, y);
+    let strip = ManualFace {
+        points: vec![
+            at(2.0, -0.74),
+            at(16.0, -0.74),
+            at(16.0, -0.5),
+            at(2.0, -0.5),
+        ],
+        pitch_deg: 0.0,
+        label: String::new(),
+    };
+    let geos = generate_project(&house(35.0));
+    assert_eq!(face_on_roof(&geos, strip.clone(), &[]), strip);
+}
+
+/// R2-UI-08: a dormer made pointed has its eave on the roof it stands on, not
+/// on its own.
+#[test]
+fn a_dormer_made_pointed_has_its_eave_on_the_house() {
+    use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
+    for kind in [DormerKind::Shed, DormerKind::Hip, DormerKind::Round] {
+        let mut p = house(40.0);
+        let mut d = default_params(kind, Point2::new(5.0, 1.0), 0.0, 5.2);
+        if kind == DormerKind::Shed {
+            d.front_pitch_deg = 15.0;
+        }
+        p.dormers.push(build_dormer(&d));
+        let mut eave = |kind| {
+            d.kind = kind;
+            ask(json!({ "op": "dormer_kind_eave", "project": p, "params": d }))["eave_height"]
+                .as_f64()
+        };
+        near(eave(DormerKind::Pointed).unwrap(), 3.0 + 1.5 * tan(40.0));
+        assert_eq!(eave(DormerKind::Gable), None);
+        d.start = Point2::new(50.0, 1.0);
+        let v = ask(json!({ "op": "dormer_kind_eave", "project": p, "params": d }));
+        assert!(v["eave_height"].is_null(), "{v}");
+    }
 }

@@ -516,12 +516,39 @@ pub enum GeometryRequest {
     /// has no roof to lie on: height 0. `clicked`: where the pointer was for
     /// each point the plan's grid moved (`edit::probe::clicked_line_end`),
     /// null for a point placed without the grid. Two points are the ends of
-    /// one line (`edit::probe::line_ends_at`).
+    /// one line (`edit::probe::line_ends_at`), of code `code` where it is known.
     LineEnds {
         project: Box<Project>,
         points: Vec<crate::geom::Point2>,
         #[serde(default)]
         clicked: Vec<Option<crate::geom::Point2>>,
+        #[serde(default)]
+        code: String,
+    },
+    /// The corners of a hand-drawn face drawn at `points`, `clicked` as for
+    /// `line_ends`, once it is closed (`edit::probe::face_corners_at`, as MCP
+    /// `set_manual` lays a face): `{points}`. As drawn where the job is too
+    /// complex to calculate.
+    FaceCorners {
+        project: Box<Project>,
+        points: Vec<crate::geom::Point2>,
+        #[serde(default)]
+        clicked: Vec<Option<crate::geom::Point2>>,
+    },
+    /// The eave of the dormer `params` where its kind puts it
+    /// (`edit::dormers::kind_eave`, as MCP `update_dormer` gives a dormer made
+    /// that kind): `{eave_height}`, null where the eave stays as it is.
+    DormerKindEave {
+        project: Box<Project>,
+        params: crate::edit::dormers::DormerParams,
+    },
+    /// Where a hand-drawn line of `project` lies once it is given the code
+    /// `code` (`edit::probe::ends_for_code`): `{ends: [a, b]}`, null where it
+    /// stays as it is.
+    EndsForCode {
+        project: Box<Project>,
+        line: crate::model::ManualLine,
+        code: String,
     },
     /// The corners of a regular polygon (`edit::transform::regular_polygon`).
     RegularPolygon {
@@ -753,6 +780,7 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
             project,
             points,
             clicked,
+            code,
         } => {
             let paired = clicked.is_empty() || clicked.len() == points.len();
             let pressed: Vec<_> = clicked.iter().flatten().copied().collect();
@@ -771,7 +799,7 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
             {
                 let lines = crate::edit::probe::calculated_lines(project, &geos);
                 let clicked = [0, 1].map(|i| clicked.get(i).copied().flatten());
-                let ends = crate::edit::probe::line_ends_at(&geos, &lines, [a, b], clicked);
+                let ends = crate::edit::probe::line_ends_at(&geos, &lines, [a, b], clicked, code);
                 return Ok(serde_json::json!({ "ends": ends }));
             }
             let ends: Vec<[f64; 3]> = points
@@ -783,6 +811,65 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
                 })
                 .collect();
             Ok(serde_json::json!({ "ends": ends }))
+        }
+        GeometryRequest::FaceCorners {
+            project,
+            points,
+            clicked,
+        } => {
+            let paired = clicked.is_empty() || clicked.len() == points.len();
+            let pressed: Vec<_> = clicked.iter().flatten().copied().collect();
+            if !points_ok(points) || !points_ok(&pressed) || !paired {
+                return Err(bad());
+            }
+            check_input(project)?;
+            let laid = crate::work::calculate(|| {
+                let geos = crate::calc::generate_project(project);
+                crate::edit::probe::face_corners_at(&geos, points, clicked)
+            });
+            match laid {
+                Ok(points) => Ok(serde_json::json!({ "points": points })),
+                Err(crate::work::Refusal::TooComplex) => {
+                    Ok(serde_json::json!({ "points": points }))
+                }
+                Err(r) => Err(CommandError::refusal(r)),
+            }
+        }
+        GeometryRequest::DormerKindEave { project, params } => {
+            let mut with = project.clone();
+            with.dormers = vec![crate::edit::dormers::build_dormer(params)];
+            check_input(&with)?;
+            let eave = crate::work::calculate(|| {
+                let geos = crate::edit::dormers::host_roof(project);
+                crate::edit::dormers::kind_eave(&geos, params)
+            });
+            match eave {
+                Ok(eave) => Ok(serde_json::json!({ "eave_height": eave })),
+                Err(crate::work::Refusal::TooComplex) => {
+                    Ok(serde_json::json!({ "eave_height": null }))
+                }
+                Err(r) => Err(CommandError::refusal(r)),
+            }
+        }
+        GeometryRequest::EndsForCode {
+            project,
+            line,
+            code,
+        } => {
+            if !line.a.iter().chain(&line.b).all(|v| in_range(*v)) {
+                return Err(bad());
+            }
+            check_input(project)?;
+            let ends = crate::work::calculate(|| {
+                let geos = crate::calc::generate_project(project);
+                let lines = crate::edit::probe::calculated_lines(project, &geos);
+                crate::edit::probe::ends_for_code(&lines, line, code)
+            });
+            match ends {
+                Ok(ends) => Ok(serde_json::json!({ "ends": ends })),
+                Err(crate::work::Refusal::TooComplex) => Ok(serde_json::json!({ "ends": null })),
+                Err(r) => Err(CommandError::refusal(r)),
+            }
         }
         GeometryRequest::TowersRemovedBy { project, part } => towers_removed_by(project, *part),
         GeometryRequest::LinesOffRoof { before, project } => {

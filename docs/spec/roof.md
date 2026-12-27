@@ -333,8 +333,26 @@ overhang of the house, the eave of a tower over the roof. So a level line
 counts its plan length and a sloped one its true length. Along means each end
 within 5 cm of it in plan, or within 25 cm for an end clicked on the plan's
 grid, and at most 25 cm past its end; of several lines the nearest in plan
-counts, and of two in one place the higher, as the plan is seen from above. One
-end alone on such a line, or a line across it, follows the four steps.
+counts. Of several in one place (up to 1 cm apart) the one that fits the type
+of the drawn line best counts, and of those the higher, as the plan is seen from
+above. One end alone on such a line, or a line across it, follows the four
+steps. It is the same on a flat roof.
+
+| a line drawn as | fits best | then |
+| --- | --- | --- |
+| eave `T`, pitch break `c` | a line of its own code | the other one of the two |
+| ridge `F`, shed top edge `P` | a line of its own code | the other one of the two |
+| valley `K`, horizontal valley `S` | a line of its own code | the other one of the two |
+| hip `G` | `G` | none |
+| verge `OL`, `OR`, `OS` | a line of its own code | any verge |
+| abutment `WV`, `WH`, `WS` | a line of its own code | any abutment |
+| `M`, `X` | none: the higher | |
+
+So at a tower without overhang, whose foot and eave are one line in plan, an
+abutment lies on the foot and an eave on the eave. In the editor the type is
+chosen after the line is drawn: a line that lies on a calculated line then moves
+onto the one in the same place that fits its new type better
+(`edit::probe::ends_for_code`). A line at other heights stays.
 
 So a line along 3.5 m of a ridge counts 3.5 m, and one from the eave to the
 ridge the length of the rafter: on a gable roof of 40 degrees over 8 m,
@@ -354,8 +372,11 @@ both. Each corner is laid by itself, as the plan is seen from above, and the
 face keeps only the plan of its corners, so the two ends of a line above do not
 bear on it. A corner clicked with Alt follows the four steps. Over MCP too, where the answer
 lists the faces it changed (`faces_on_roof`), with two exceptions: a corner the
-job already holds stays, and a face that would no longer be one (a strip
-narrower than the radius) is kept as given.
+job already holds stays, and a face the move would fold is kept as given, in the
+editor too once it is closed: one that would no longer be a face, that would have
+two corners on one point, or less than three quarters or more than twice its plan
+area. A strip narrower than the radius folds so along a line of the roof, and past
+the end of that line, where only one end of it moves.
 
 A counted line with one end on the roof and the other at height 0, drawn so or
 stored before this rule, is told: `line_not_level` with `code` `on_ground`
@@ -376,6 +397,7 @@ the rule stay as they are.
 - Kind: decision
 - Source: Fable decision 2026-12-26 on the nonsense hunt (UI-02); derived by hand
 - Oracle: `crates/tectora-core/tests/manual_line_ends.rs`
+- Oracle: `crates/tectora-core/tests/hand_lines.rs`
 - Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::a_line_end_given_in_plan_lies_on_the_roof`
 - Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::a_line_end_a_hair_outside_the_eave_lies_on_it`
 - Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::a_face_given_beside_an_eave_and_a_ridge_reaches_them`

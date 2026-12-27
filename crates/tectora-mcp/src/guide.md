@@ -228,14 +228,16 @@ The tools cover every operation of the Tectora editor:
   the height `roof_at` gives, else on the eave or verge within 0.25 m), and at
   height 0 only farther from every roof; with both ends so along one
   calculated line (within 5 cm; a tower's too, or one under a higher roof) it
-  lies on that line; the
+  lies on that line, where several lie over each other on the one of its
+  `code` (an abutment on the foot of a tower, an eave on its eave); the
   line counts its true length on the slope. A line counting over 200 m (typed, else
   drawn) gets the `unusual_line_length` input notice (`line`): usually a
   lost decimal comma. A face's corner within 0.25 m of a
   roof corner or a line of the calculated roof (eave, verge, ridge, hip,
   valley) is moved onto it, and `faces_on_roof` in the answer lists the faces
   this changed; a corner the job already holds stays, and so does a face that
-  would fold (a strip narrower than that). Give a face's corners in order
+  would fold (a strip narrower than that: two corners on one point, or an area
+  under three quarters or over twice the given one). Give a face's corners in order
   around it, each corner once: an outline that crosses itself (a bow tie),
   touches itself at a corner or folds back along an edge is refused, and a
   stored one gets the `manual_face_crosses` warning (its `face` index).

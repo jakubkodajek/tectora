@@ -817,6 +817,16 @@ pub fn default_eave(geos: &[crate::result::RoofGeometry], p: &DormerParams) -> f
     round_to(host_slope_in(geos, p).map_or(3.0, |h| h.height) + 1.0, 2)
 }
 
+/// The eave height of the dormer `p` on `geos`, the roof without dormers, where
+/// its kind has a place of its own for it ([`default_target`]): what a dormer
+/// made pointed gets in the editor and over MCP. `None` for the other kinds and
+/// off the roof.
+pub fn kind_eave(geos: &[crate::result::RoofGeometry], p: &DormerParams) -> Option<f64> {
+    let target = default_target(p.kind)?;
+    let solved = solve(p, host_slope_in(geos, p)?, Some(target), None);
+    solved.ok().map(|q| q.eave_height)
+}
+
 /// The front pitch a shed or trapezoid dormer `p` gets when none is given
 /// (`INP-007`, OBJ-14), for the editor and MCP alike: the usual 15 degrees
 /// where the dormer, taken alone, is then flatter than the roof under its

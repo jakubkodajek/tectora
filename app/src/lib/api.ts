@@ -21,6 +21,7 @@ import type {
   RoofWindow,
   EdgeDef,
   ManualFace,
+  ManualLine,
   Point2,
   CalcBreakdown,
   CalcResult,
@@ -329,7 +330,16 @@ export const api = {
   /** The front pitch a shed or trapezoid dormer `params` gets when none is typed (core `edit::dormers::default_front_pitch`, as MCP add_dormer gives it): one its roof carries, its eave kept or solved for `wallHeight`. */
   dormerFrontPitch: (project: Project, params: DormerParams, wallHeight: number | null) =>
     invoke<{ front_pitch_deg: number }>("item_geometry", { request: { op: "dormer_front_pitch", project, params, wall_height: wallHeight } }).then((r) => r.front_pitch_deg),
-  /** The hand-drawn lines the edit from `before` to `project` took the roof away from (core `check::lines_off_roof`): each line's index and how far its farther end lies off the roof now, m. */
+  /** The corners of a hand-drawn face once it is closed, `clicked` as for `lineEnds` (core `edit::probe::face_corners_at`): on the roof, as drawn where that would fold a narrow strip. */
+  faceCorners: (project: Project, points: Point2[], clicked: (Point2 | null)[]) =>
+    invoke<{ points: Point2[] }>("item_geometry", { request: { op: "face_corners", project, points, clicked } }).then((r) => r.points),
+  /** Where a hand-drawn line of `project` lies once it is given the type `code` (core `edit::probe::ends_for_code`): on the calculated line of that kind in the same place, null where it stays. */
+  endsForCode: (project: Project, line: ManualLine, code: string) =>
+    invoke<{ ends: [ManualLine["a"], ManualLine["b"]] | null }>("item_geometry", { request: { op: "ends_for_code", project, line, code } }).then((r) => r.ends),
+  /** The eave the dormer `params` gets once it is made its kind, when that kind's eave has its own place (core `edit::dormers::kind_eave`, as MCP update_dormer gives it): a pointed dormer's lies on the roof. Null for the others and off the roof: the eave stays. */
+  dormerKindEave: (project: Project, params: DormerParams) =>
+    invoke<{ eave_height: number | null }>("item_geometry", { request: { op: "dormer_kind_eave", project, params } }).then((r) => r.eave_height),
+  /** The hand-drawn lines the edit from `before` to `project` took the roof away from (core `check::lines_off_roof`): each line's index and how far its farther end lies off the roof now, m (`beside_roof`: it lay on a tower's roof and no roof is under it now). */
   linesOffRoof: (before: Project, project: Project) =>
     invoke<{ lines: { line: number; value: number }[] }>("item_geometry", { request: { op: "lines_off_roof", before, project } }).then((r) => r.lines),
   /** `part` moved so that the lowest x and y of its corners land on those of `old` (core `edit::transform::put_in_place_of`): where "Replace the selected building" puts the new roof, as MCP add_shape_part with replace_part. */

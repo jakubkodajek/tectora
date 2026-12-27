@@ -3351,9 +3351,14 @@
       closeFace();
       return;
     }
-    const laid = addDraftPoint({ at: { x, y }, pointer });
+    const click = { at: { x, y }, pointer };
+    // The corners taken back meanwhile are gone from the end of the draft.
+    faceClicks = [...faceClicks.slice(0, manualDraft.length), click];
+    const laid = addDraftPoint(click);
     cornersLaid = Promise.all([cornersLaid, laid]).then(() => {});
   }
+  /** Where each corner of the face being drawn was clicked. */
+  let faceClicks: LineClick[] = [];
   /** Settles once every corner of the face drawn lies where the core put it. */
   let cornersLaid: Promise<void> = Promise.resolve();
 
@@ -3371,9 +3376,15 @@
     if (!project || placing !== "face" || manualDraft.length !== corners) return;
     const drawn = JSON.stringify($state.snapshot(manualDraft));
     // DACAD asks for the pitch with 30° filled in.
-    const face: ManualFace = { points: manualDraft.map((q) => ({ x: q[0], y: q[1] })), pitch_deg: 30 };
+    let face: ManualFace = { points: manualDraft.map((q) => ({ x: q[0], y: q[1] })), pitch_deg: 30 };
+    const clicks = faceClicks.slice(0, corners);
     let refused: Awaited<ReturnType<typeof api.checkFace>>;
     try {
+      // All corners together: a strip narrower than the snap would fold onto its line (GEO-012).
+      if (clicks.length === corners) {
+        const at = await api.faceCorners(plain(project), clicks.map((c) => c.at), clicks.map((c) => c.pointer));
+        face = { ...face, points: at };
+      }
       refused = await api.checkFace(face);
     } catch (e) {
       notifyError(e, "calc");
@@ -3413,8 +3424,26 @@
 
   function setManualLine(l: ManualLine) {
     if (!project || manualSel?.kind !== "line" || !project.manual_lines) return;
+    if (l.code !== project.manual_lines[manualSel.index]?.code) {
+      void pendingEdits.track(setLineCode(jobEdits.hold("manual_lines", manualSel.index), l.code));
+      return;
+    }
     project.manual_lines[manualSel.index] = l;
     commit();
+  }
+
+  /** Gives a line its type; one that lies on a calculated line then lies on the one of its kind there (GEO-012). */
+  async function setLineCode(hold: Hold, code: string) {
+    const ask = (job: Project, i: number) =>
+      // A job the core cannot calculate has no line to lie on: the type alone changes.
+      api.endsForCode(plain(job), $state.snapshot(job.manual_lines![i]) as ManualLine, code).catch(() => null);
+    await jobEdits.run(hold, ask, (ends, i) => {
+      const line = project?.manual_lines?.[i];
+      if (!line) return;
+      line.code = code;
+      if (ends) [line.a, line.b] = ends;
+      commit();
+    });
   }
 
   function setManualFace(f: ManualFace) {
