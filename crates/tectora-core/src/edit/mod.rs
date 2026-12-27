@@ -352,6 +352,12 @@ pub fn check_new_oversize_windows(
     before: Option<&Project>,
     after: &Project,
 ) -> Result<(), OversizeWindow> {
+    let found = new_oversize_windows(before, after);
+    found.into_iter().next().map_or(Ok(()), Err)
+}
+
+/// Every window [`check_new_oversize_windows`] refuses.
+fn new_oversize_windows(before: Option<&Project>, after: &Project) -> Vec<OversizeWindow> {
     let mut found = oversize_windows(after, false);
     if let Some(before) = before.filter(|_| !found.is_empty()) {
         let all = oversize_windows(before, true);
@@ -373,7 +379,7 @@ pub fn check_new_oversize_windows(
             had.iter().position(same).map(|k| had.remove(k)).is_none()
         });
     }
-    found.into_iter().next().map_or(Ok(()), Err)
+    found
 }
 
 /// Smallest and largest side of a roof window, m (`width` and `height`).
@@ -417,6 +423,17 @@ fn check_new_window_sizes(before: Option<&Project>, after: &Project) -> Result<(
 /// carries such a window stays editable, and a write that leaves the
 /// windows and the roof as they were is not calculated again.
 pub fn check_windows_write(before: Option<&Project>, after: &Project) -> Result<(), String> {
+    check_windows_from(before, &[], after)
+}
+
+/// [`check_windows_write`] with the states Undo or Redo went back to: a window
+/// one of them held at the same place, too large there already, is put back as
+/// it was. It excuses no other window.
+fn check_windows_from(
+    before: Option<&Project>,
+    states: &[&Project],
+    after: &Project,
+) -> Result<(), String> {
     if after.windows.is_empty() {
         return Ok(());
     }
@@ -434,8 +451,30 @@ pub fn check_windows_write(before: Option<&Project>, after: &Project) -> Result<
         }
     }
     check_new_window_sizes(before, after)?;
-    check_new_oversize_windows(before, after).map_err(|e| e.to_string())?;
-    Ok(())
+    let mut found = new_oversize_windows(before, after);
+    let put_back = (states.iter()).filter(|s| !before.is_some_and(|b| std::ptr::eq(b, **s)));
+    for s in put_back {
+        if found.is_empty() {
+            break;
+        }
+        // Whether the roof was flat is not sent with what Undo puts back.
+        let state = Project {
+            flat_roof: after.flat_roof,
+            ..(*s).clone()
+        };
+        let had = oversize_windows(&state, true);
+        crate::work::tick(found.len() * (had.len() + state.windows.len() + after.windows.len()));
+        found.retain(|o| {
+            let w = &after.windows[o.index];
+            let count = |p: &Project| p.windows.iter().filter(|x| *x == w).count();
+            let was = had.iter().any(|h| state.windows[h.index] == *w);
+            !(was && count(after) <= count(&state))
+        });
+    }
+    found
+        .into_iter()
+        .next()
+        .map_or(Ok(()), |e| Err(e.to_string()))
 }
 
 /// Every object rule of a write: [`check_windows_write`], then
@@ -446,14 +485,15 @@ pub fn check_object_write(before: Option<&Project>, after: &Project) -> Result<(
     check_object_from(before, before.as_slice(), after)
 }
 
-/// [`check_object_write`] with the overlaps and values judged against
-/// `states`: the job before the write and the states Undo or Redo went back to.
+/// [`check_object_write`] with the windows' sizes, the overlaps and the values
+/// judged against `states`: the job before the write and the states Undo or
+/// Redo went back to.
 pub fn check_object_from(
     before: Option<&Project>,
     states: &[&Project],
     after: &Project,
 ) -> Result<(), String> {
-    check_windows_write(before, after)?;
+    check_windows_from(before, states, after)?;
     onroof::check_objects_from(before, states, after)?;
     values::check_values_from(states, after)
 }

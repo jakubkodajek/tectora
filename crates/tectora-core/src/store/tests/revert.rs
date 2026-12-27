@@ -1280,3 +1280,104 @@ fn a_revert_leaves_no_material_without_its_name() {
         let _ = fs::remove_dir_all(&store.dir);
     }
 }
+
+/// HUNT-003 of the review 2026-12-27: walls and tiers stored with a number
+/// that has no name come back by every way of reverting, as they were
+/// (`INP-007`), also onto a later edit of another wall. A number that neither
+/// the job nor the recorded version held there without a name does not.
+#[test]
+fn a_revert_brings_back_a_stored_number_without_a_name() {
+    type Change = fn(&mut Project);
+    let name = |p: &mut Project, m: usize| {
+        p.material_names = vec![String::new(); m - 1];
+        p.material_names.push("Zinc".into());
+    };
+    let mut stored = examples::find("gable").unwrap().project();
+    stored.parts[0]
+        .edges
+        .iter_mut()
+        .for_each(|e| e.material = 7);
+    stored.towers = vec![crate::edit::towers::preset(
+        crate::edit::towers::TowerPreset::Pyramid,
+        Point2::new(100.0, 100.0),
+        4.0,
+        7.0,
+    )];
+    stored.towers[0].tiers[0].material = 7;
+    let none: Change = |_| {};
+    let by_ai: [(&str, Change, Change); 6] = [
+        ("building deleted", |p| p.parts.clear(), none),
+        (
+            "one wall to tiles",
+            |p| p.parts[0].edges[0].material = 1,
+            none,
+        ),
+        (
+            "every wall to tiles",
+            |p| p.parts[0].edges.iter_mut().for_each(|e| e.material = 1),
+            none,
+        ),
+        ("tower deleted", |p| p.towers.clear(), none),
+        ("tier to tiles", |p| p.towers[0].tiers[0].material = 1, none),
+        (
+            "one wall to tiles, another edited by the user",
+            |p| p.parts[0].edges[0].material = 1,
+            |p| p.parts[0].edges[2].overhang = 0.8,
+        ),
+    ];
+    let run = |what: &str, ai: &Project, mine: &Project, want: Option<&Project>| {
+        type Back = fn(&Store, &str, u64) -> Result<Project, StoreError>;
+        let ways: [(&str, Back); 3] = [
+            ("last", |s, id, _| s.revert_last(id, "claude", None)),
+            ("to", |s, id, ts| s.revert_to(id, ts, USER_ACTOR, None)),
+            ("review", |s, id, ts| {
+                s.revert_review(id, ts, USER_ACTOR, None).map(|r| r.project)
+            }),
+        ];
+        for (way, back) in ways {
+            let store = temp_store("revert-stored-number");
+            let id = store.save_as(None, &stored, USER_ACTOR, "create").unwrap();
+            store
+                .save_as(Some(id.clone()), ai, "claude", "Edit")
+                .unwrap();
+            let step = store.activity(&id).last().unwrap().ts_ms;
+            if mine != ai {
+                store.save_checked(&id, mine, ai).unwrap();
+            }
+            let got = back(&store, &id, step);
+            match want {
+                Some(want) => assert_eq!(got.as_ref(), Ok(want), "{what}, {way}"),
+                None => {
+                    let e = got.unwrap_err();
+                    let d = e.detail().unwrap_or_default();
+                    assert!(d.starts_with("material_unknown"), "{what}, {way}: {e}");
+                    assert_eq!(&store.load(&id).unwrap(), mine, "{what}, {way}");
+                }
+            }
+            let _ = fs::remove_dir_all(&store.dir);
+        }
+    };
+    for (what, ai, mine) in by_ai {
+        let mut want = stored.clone();
+        mine(&mut want);
+        let mut ai_job = stored.clone();
+        ai(&mut ai_job);
+        let mut my_job = ai_job.clone();
+        mine(&mut my_job);
+        run(what, &ai_job, &my_job, Some(&want));
+    }
+    // The AI named the number; without the name the walls are as recorded.
+    let mut named = stored.clone();
+    name(&mut named, 7);
+    run("number named", &named, &named, Some(&stored));
+    // The AI named 8 and the user gave it to a wall and a tier that held 7:
+    // nobody stored 8 there without its name.
+    let mut named = stored.clone();
+    name(&mut named, 8);
+    let mut wall = named.clone();
+    wall.parts[0].edges[0].material = 8;
+    run("8 on a wall", &named, &wall, None);
+    let mut tier = named.clone();
+    tier.towers[0].tiers[0].material = 8;
+    run("8 on a tier", &named, &tier, None);
+}

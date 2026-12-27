@@ -800,3 +800,69 @@ fn undo_brings_back_a_stored_hand_drawn_item() {
     let e = commands::check_write_restoring(Some(&bare), &p, &RestoredObjects::default());
     assert_eq!(e.unwrap_err().code, "not_buildable");
 }
+
+/// HUNT-004 of the review 2026-12-27: Undo of deleted buildings is saved when
+/// the job held a roof window larger than its face (`INP-007`), on a flat roof
+/// too, and whether the last building or one of several was deleted. The
+/// window stays an excuse for itself only.
+#[test]
+fn undo_brings_back_buildings_with_a_window_larger_than_its_face() {
+    let sent = |p: &Project| RestoredObjects {
+        windows: p.windows.clone(),
+        parts: p.parts.clone(),
+        ..Default::default()
+    };
+    let big = |x: f64| RoofWindow {
+        x,
+        y: 0.5,
+        width: 12.0,
+        height: 9.0,
+    };
+    for flat in [false, true] {
+        let mut stored = house();
+        stored.flat_roof = flat;
+        let mut second = stored.parts[0].clone();
+        for e in &mut second.edges {
+            e.start.x += 40.0;
+        }
+        stored.parts.push(second);
+        stored.windows = vec![big(1.0), big(41.0)];
+        // Each alone, both, and the first with the second left.
+        for gone in [vec![0], vec![1], vec![0, 1]] {
+            let mut bare = stored.clone();
+            for &k in gone.iter().rev() {
+                bare.parts.remove(k);
+                bare.windows.remove(k);
+            }
+            commands::check_write(Some(&stored), &bare).expect("deleting them");
+            commands::check_write_restoring(Some(&bare), &stored, &sent(&stored))
+                .unwrap_or_else(|e| panic!("flat {flat}, Undo of {gone:?}: {e:?}"));
+            // Another one beside them is a new one, of the same size or not.
+            for w in [
+                big(2.0),
+                RoofWindow {
+                    width: 12.5,
+                    ..big(1.0)
+                },
+            ] {
+                let mut more = stored.clone();
+                more.windows.push(w);
+                let e = commands::check_write_restoring(Some(&bare), &more, &sent(&stored))
+                    .unwrap_err();
+                assert!(e.detail.contains("roof window 2"), "{gone:?}: {e:?}");
+            }
+        }
+        // Without its building the window put back has no excuse.
+        let bare = Project {
+            parts: Vec::new(),
+            windows: Vec::new(),
+            ..stored.clone()
+        };
+        let only = RestoredObjects {
+            windows: stored.windows.clone(),
+            ..Default::default()
+        };
+        let e = commands::check_write_restoring(Some(&bare), &stored, &only).unwrap_err();
+        assert!(e.detail.contains("roof window 0"), "{e:?}");
+    }
+}
