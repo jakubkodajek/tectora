@@ -543,9 +543,24 @@ fn turned_over(
         })
 }
 
+/// Whether `now` is `was` with corners deleted and none moved or added. The
+/// wall that closes the gap may run through a corner that stays, as across
+/// the notch of an L: a step on the way that the user goes on from, told by
+/// the calculation.
+fn corners_deleted(was: &RoofPart, now: &RoofPart) -> bool {
+    let (a, b) = (&was.edges, &now.edges);
+    let n = a.len();
+    b.len() < n
+        && (0..n).any(|from| {
+            let mut old = (0..n).map(|i| a[(from + i) % n].start);
+            b.iter().all(|e| old.any(|c| c == e.start))
+        })
+}
+
 /// The first building of `after` whose walls touch where the calculation has
 /// no roof for it, by its own test ([`crate::calc::touching`]), and that no
-/// building of `own` which the write changed or deleted excuses, one for one.
+/// building of `own` which the write changed or deleted excuses, one for one:
+/// one that had no roof itself, or one that only lost corners.
 fn touching(own: &[&Project], after: &Project) -> Option<BuildRefusal> {
     let (same, _) = unchanged(&all(own, |s| &s.parts), &after.parts);
     if same.iter().all(|s| *s) {
@@ -557,20 +572,29 @@ fn touching(own: &[&Project], after: &Project) -> Option<BuildRefusal> {
     if news.is_empty() {
         return None;
     }
-    // Two states of one building are one excuse; one that crossed itself had
-    // no roof either and is on its way to one.
-    let had = |s: &&Project| {
+    // What `s` leaves refused. One that crossed itself had no roof either and
+    // is on its way to one.
+    let refused = |s: &&Project| {
         let touch = crate::calc::touching(s);
-        (s.parts.iter().enumerate())
-            .filter(|(k, p)| {
-                !after.parts.contains(p)
-                    && (touch.iter().any(|t| t.0 == *k)
-                        || !crate::model::crossing_walls(p).is_empty())
+        let mut had: Vec<(bool, &RoofPart)> = (s.parts.iter().enumerate())
+            .filter(|(_, p)| !after.parts.contains(p))
+            .map(|(k, p)| {
+                let bad = touch.iter().any(|t| t.0 == k);
+                (bad || !crate::model::crossing_walls(p).is_empty(), p)
             })
-            .count()
+            .collect();
+        let mut left = news.clone();
+        left.retain(|(k, _)| {
+            let from = |(_, p): &(bool, &RoofPart)| corners_deleted(p, &after.parts[*k]);
+            let at = had.iter().position(from);
+            at.map(|i| had.remove(i)).is_none()
+        });
+        let excused = had.iter().filter(|(bad, _)| *bad).count();
+        left.get(excused).copied()
     };
-    let excused = own.iter().map(had).max().unwrap_or(0);
-    let (index, edge) = *news.get(excused)?;
+    // Two states of one building are one excuse: one state has to do.
+    let left: Vec<(usize, usize)> = own.iter().map(refused).collect::<Option<_>>()?;
+    let (index, edge) = left.first().copied().unwrap_or(news[0]);
     Some(BuildRefusal {
         owner: ProblemItem::Part,
         index,

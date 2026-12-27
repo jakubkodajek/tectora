@@ -417,3 +417,53 @@ fn a_corner_on_another_wall_is_saved_just_where_it_has_a_roof() {
     assert_eq!(code(None, &crossing), Some("walls_cross"));
     assert_eq!(code(Some(&crossing), &was), None);
 }
+
+/// Deleting the outer corner of an L with equal wings leaves a closing wall
+/// through the corner of its notch. There is no roof for it, but it is a step
+/// on the way and ordinary: it is taken, over any number of deletions, and
+/// the calculation tells it. Nothing else gets in with it.
+#[test]
+fn a_deleted_corner_is_taken_though_the_closing_wall_touches_another() {
+    let l = [
+        (0.0, 0.0),
+        (14.0, 0.0),
+        (14.0, 7.0),
+        (7.0, 7.0),
+        (7.0, 14.0),
+        (0.0, 14.0),
+    ];
+    let was = job(&[&l]);
+    for i in 0..l.len() {
+        let mut p = was.clone();
+        p.parts[0].edges.remove(i);
+        assert_eq!(code(Some(&was), &p), None, "corner {i}");
+        assert!(commands::check_write(Some(&was), &p).is_ok(), "corner {i}");
+    }
+    let touch = Some("walls_touch");
+    let mut cut = was.clone();
+    cut.parts[0].edges.remove(0);
+    assert!(generate_project(&cut)[0].error.is_some());
+    assert_eq!(code(None, &cut), touch, "given as an outline");
+    // The building with its corners on either side of an extra one.
+    let mut more = l.to_vec();
+    more.insert(1, (3.0, -2.0));
+    more.insert(0, (-2.0, 3.0));
+    assert_eq!(code(Some(&job(&[&more])), &cut), None, "three at once");
+    // A copy beside the L, a second one, a wall moved in the same write.
+    let mut copy = was.clone();
+    copy.parts.push(cut.parts[0].clone());
+    assert_eq!(code(Some(&was), &copy), touch, "beside it");
+    let mut two = cut.clone();
+    two.parts.push(cut.parts[0].clone());
+    assert_eq!(code(Some(&was), &two), touch, "two of one");
+    let mut moved = cut.clone();
+    moved.parts[0].edges[4].start = Point2::new(0.0, 15.0);
+    moved.parts[0].edges[0].start = Point2::new(13.125, 0.0);
+    assert!(generate_project(&moved)[0].error.is_some());
+    assert_eq!(code(Some(&was), &moved), touch, "moved as well");
+    // The deletion is gone on from, and undone.
+    let mut healed = cut.clone();
+    healed.parts[0].edges[2].start = Point2::new(8.0, 8.0);
+    assert_eq!(code(Some(&cut), &healed), None);
+    assert_eq!(code(Some(&cut), &was), None);
+}
