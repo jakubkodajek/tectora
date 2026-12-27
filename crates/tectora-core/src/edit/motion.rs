@@ -5,6 +5,7 @@
 
 use std::f64::consts::PI;
 
+use super::round_to;
 use super::transform::{ItemKind, ItemRef};
 use crate::check::same_place::Places;
 use crate::geom::Point2;
@@ -196,12 +197,68 @@ fn building_body(
     })
 }
 
-/// Whether the chimney or dormer `a` of `before` was taken to where `b`
-/// stands in `after` by one motion with one of the buildings `on`, moved or
-/// copied: then nothing about it and its building is new.
+/// Whether the chimney, opening or dormer `a` of `before` was taken to where
+/// `b` stands in `after` by one motion with one of the buildings `on`, moved
+/// or copied: then nothing about it and its building is new.
 pub(super) fn moved_with_building(
     (before, a, on): (&Project, ItemRef, &[usize]),
     (after, b): (&Project, ItemRef),
+) -> bool {
+    with_building((before, on), after, |mirrored| {
+        plan_body((before, a), (after, b), mirrored)
+    })
+}
+
+/// [`moved_with_building`] of a roof window, whose eave runs `along` in
+/// `before` (`edit::transform::window_alongs_on`). Only its place is stored:
+/// the face it lands on turns it, and on no sloped face its sides stay along
+/// the axes. So one point says whether it went along: its corner or, in a
+/// mirror image, the other end of its eave or, level, its middle.
+pub(super) fn window_with_building(
+    (before, a, on): (&Project, usize, &[usize]),
+    (after, b): (&Project, usize),
+    along: Option<Point2>,
+) -> bool {
+    let (Some(was), Some(now)) = (before.windows.get(a), after.windows.get(b)) else {
+        return false;
+    };
+    let went = |body: &dyn Fn(bool) -> Option<Body>| with_building((before, on), after, body);
+    let point = |from, to| {
+        Some(Body {
+            points: vec![(from, to)],
+            turned: None,
+        })
+    };
+    let to = Point2::new(now.x, now.y);
+    let (w, h) = (was.width, was.height);
+    if (w, h) != (now.width, now.height) {
+        return false;
+    }
+    if went(&|mirrored| match (mirrored, along) {
+        (false, _) => point(Point2::new(was.x, was.y), to),
+        (true, Some(u)) => point(Point2::new(was.x + w * u.x, was.y + w * u.y), to),
+        (true, None) => None,
+    }) {
+        return true;
+    }
+    // Its middle may lie half a step off the grid its corner was rounded to.
+    let mid = Point2::new(was.x + w / 2.0, was.y + h / 2.0);
+    let near = |v: f64, side: f64| round_to(v + side * GRID / 4.0, 3);
+    along.is_none()
+        && [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)]
+            .into_iter()
+            .any(|(sx, sy)| {
+                let to = Point2::new(near(to.x + w / 2.0, sx), near(to.y + h / 2.0, sy));
+                went(&|mirrored| mirrored.then(|| point(mid, to)).flatten())
+            })
+}
+
+/// Whether the object `body` gives, as it is or mirrored, went by one motion
+/// with one of the buildings `on` of `before`.
+fn with_building(
+    (before, on): (&Project, &[usize]),
+    after: &Project,
+    body: impl Fn(bool) -> Option<Body>,
 ) -> bool {
     let first = |o: &Body| o.points.first().copied();
     // A building that stands where one stood is not the one moved there.
@@ -213,10 +270,7 @@ pub(super) fn moved_with_building(
         })
         .collect();
     [false, true].into_iter().any(|mirrored| {
-        let Some(object) = plan_body((before, a), (after, b), mirrored) else {
-            return false;
-        };
-        let Some((from, to)) = first(&object) else {
+        let Some((from, to)) = body(mirrored).as_ref().and_then(first) else {
             return false;
         };
         crate::work::tick(on.len() * after.parts.len());
@@ -234,10 +288,7 @@ pub(super) fn moved_with_building(
                 // A motion keeps how far they are apart: most are none.
                 let near = first(&house)
                     .is_some_and(|(p, q)| (from.distance(p) - to.distance(q)).abs() < 4.0 * GRID);
-                near && as_one(
-                    [plan_body((before, a), (after, b), mirrored), Some(house)],
-                    mirrored,
-                )
+                near && as_one([body(mirrored), Some(house)], mirrored)
             })
         })
     })

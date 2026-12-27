@@ -279,8 +279,11 @@ nor the version it goes back to had.
 A building moved, turned, mirrored or copied with its dormers and chimneys (one
 motion of both, as `INP-005` takes it) changes nothing between them: where they
 face, how high they stand and how deep they lie is not judged anew, also when
-the building comes under a higher roof, which is told. Only an edit of the
-dormer or chimney itself is refused. A chimney that lies under the roof keeps
+the building comes under a higher roof, which is told. So does a chimney,
+opening or window a wall edit left partly off the roof: as far off as it was, it
+is no new `object_off_roof`. A window stores no direction, and on a flat roof
+its sides stay along the axes, so that one at the edge may stand over it once
+the building is turned. Only an edit of the object itself is refused. A chimney that lies under the roof keeps
 its depth when it follows the slope, so its height may become less than 0. What
 the rounding of corners to millimetres does, times the slope of the roof in
 height, is no fault.
@@ -410,6 +413,11 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/object_values.rs::a_dormer_of_no_standard_kind_is_too_high_too`
 - Oracle: `crates/tectora-core/tests/object_values.rs::a_window_larger_than_its_face_excuses_no_other`
 - Oracle: `crates/tectora-core/tests/object_values.rs::a_building_goes_down_with_a_chimney_without_a_height`
+- Oracle: `crates/tectora-core/tests/object_values.rs::an_object_partly_off_the_roof_goes_with_its_building`
+- Oracle: `crates/tectora-core/tests/object_values.rs::an_object_of_another_building_does_not_go_with_the_one_moved`
+- Oracle: `crates/tectora-core/tests/object_values.rs::a_flat_roof_turns_with_a_window_at_its_edge`
+- Oracle: `crates/tectora-core/tests/object_values.rs::a_dormer_partly_beside_the_roof_goes_with_its_building`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::an_object_at_the_roofs_edge_goes_with_its_building`
 - Oracle: `crates/tectora-core/tests/object_values_sweep.rs::a_rule_says_of_a_dormer_what_the_calculation_builds`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_stored_fault_is_judged_by_itself`
 - Oracle: `crates/tectora-core/tests/object_values_sweep.rs::a_job_with_any_object_moves_with_its_building`

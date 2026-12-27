@@ -27,14 +27,17 @@
 //! editable (moves, turns and copies of its building, heights, materials).
 //! Only what a write introduces is judged:
 //! an object that the job already had as it is stays, even when a later
-//! change of the walls leaves it off the roof (the warning says so), and a
-//! roof that is not calculated, or calculated with an error, judges nothing.
+//! change of the walls leaves it off the roof (the warning says so) or it is
+//! moved, turned or copied as one with its building, and a roof that is not
+//! calculated, or calculated with an error, judges nothing.
 
 use geo::{Area, BooleanOps, MultiPolygon};
 use serde::Serialize;
 
+use super::motion::{moved_with_building, window_with_building};
 use super::position::{bare_roof, outline};
-use super::transform::{ItemKind, ItemRef};
+use super::transform::{ItemKind, ItemRef, window_alongs_on};
+use super::values::buildings_at;
 use crate::check::same_place::{Places, SamePlace};
 use crate::check::to_geo;
 use crate::model::Project;
@@ -502,7 +505,9 @@ fn objects_off(a: &Side, b: Option<&Side>, judged: &[ItemRef]) -> Option<OffRoof
         };
         let off = obj.difference(if into_shaft { &cut } else { &roof });
         let off_area = solid_area(&off);
-        (off_area > SLACK).then(|| OffRoof {
+        // Taken along by its building it lies as far off as it did.
+        let taken = || !into_shaft && b.is_some_and(|b| went_along(b, a, item));
+        (off_area > SLACK && !taken()).then(|| OffRoof {
             item,
             off_area,
             tower: into_shaft
@@ -514,6 +519,35 @@ fn objects_off(a: &Side, b: Option<&Side>, judged: &[ItemRef]) -> Option<OffRoof
                 .flatten(),
             by_tower: false,
         })
+    })
+}
+
+/// Whether `item` of `a` is one of `b` moved as one with the building it
+/// stands on ([`moved_with_building`]); one that stands on none goes with any.
+fn went_along(b: &Side, a: &Side, item: ItemRef) -> bool {
+    (0..b.count(item.kind)).any(|index| {
+        let was = ItemRef { index, ..item };
+        let Some(pts) = outline(b.p, b.bare(), was) else {
+            return false;
+        };
+        let n = pts.len() as f64;
+        let mid = crate::geom::Point2::new(
+            pts.iter().map(|p| p.x).sum::<f64>() / n,
+            pts.iter().map(|p| p.y).sum::<f64>() / n,
+        );
+        let mut on = buildings_at(b.p, b.bare(), mid);
+        if on.is_empty() {
+            on = (0..b.p.parts.len()).collect();
+        }
+        if item.kind == ItemKind::Window {
+            let along = window_alongs_on(b.p, b.bare())
+                .get(index)
+                .copied()
+                .flatten();
+            window_with_building((b.p, index, &on), (a.p, item.index), along)
+        } else {
+            moved_with_building((b.p, was, &on), (a.p, item))
+        }
     })
 }
 

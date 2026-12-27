@@ -97,19 +97,24 @@ impl<'a> State<'a> {
             }
             _ => mid,
         };
-        crate::work::tick(self.p.parts.iter().map(|p| p.edges.len()).sum());
-        (0..self.p.parts.len())
-            .filter(|&i| {
-                let of = |g: &RoofGeometry| host_height_at(std::slice::from_ref(g), at).is_some();
-                inside(&self.p.parts[i].outline(), at) || self.bare().get(i).is_some_and(of)
-            })
-            .collect()
+        buildings_at(self.p, self.bare(), at)
     }
 
     /// Whether its object `it` is `now` of `after`, moved with its building.
     fn took(&self, it: ItemRef, after: &State, now: ItemRef) -> bool {
         moved_with_building((self.p, it, &self.under(it)), (after.p, now))
     }
+}
+
+/// The buildings of `p`, whose roof is `bare`, that `at` lies on or within.
+pub(super) fn buildings_at(p: &Project, bare: &[RoofGeometry], at: Point2) -> Vec<usize> {
+    crate::work::tick(p.parts.iter().map(|p| p.edges.len()).sum());
+    (0..p.parts.len())
+        .filter(|&i| {
+            let of = |g: &RoofGeometry| host_height_at(std::slice::from_ref(g), at).is_some();
+            inside(&p.parts[i].outline(), at) || bare.get(i).is_some_and(of)
+        })
+        .collect()
 }
 
 /// The first object the edit to `after` gives a value no roof has or an input

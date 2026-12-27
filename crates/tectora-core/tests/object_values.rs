@@ -1310,3 +1310,137 @@ fn a_building_goes_down_with_a_chimney_without_a_height() {
         assert!(e.starts_with("below_ground"), "{e}");
     }
 }
+
+fn narrow_eaves(p: &Project) -> Project {
+    let mut q = p.clone();
+    for e in &mut q.parts[0].edges {
+        e.overhang = 0.1;
+    }
+    q
+}
+
+/// SEQ-06, NEW2-OBJ-03: an object a wall edit left partly off the roof goes
+/// with its building; put further off by itself it is refused.
+#[test]
+fn an_object_partly_off_the_roof_goes_with_its_building() {
+    let mut wide = house();
+    wide.chimneys.push(chimney(3.0, -0.4, 0.6, 0.6, 6.0));
+    wide.roof_openings.push(chimney(6.0, -0.4, 0.6, 0.6, 0.0));
+    wide.windows.push(RoofWindow {
+        x: 9.0,
+        y: -0.4,
+        width: 0.78,
+        height: 1.18,
+    });
+    let p = narrow_eaves(&wide);
+    taken(Some(&wide), &p);
+    moves_with_its_building(&p, "partly off");
+    // Each by itself further off, also while the building moves.
+    let off = |q: &mut Project, k: usize, d: f64| match k {
+        0 => q.chimneys[0].corners.iter_mut().for_each(|c| c.y -= d),
+        1 => (q.roof_openings[0].corners.iter_mut()).for_each(|c| c.y -= d),
+        _ => q.windows[0].y -= d,
+    };
+    for k in 0..3 {
+        let mut alone = p.clone();
+        off(&mut alone, k, 0.1);
+        refused(Some(&p), &alone, "object_off_roof");
+        let mut both = p.clone();
+        transform_part(&mut both, 0, PlanMap::Move { dx: 30.0, dy: 0.0 }, 0);
+        off(&mut both, k, 0.1);
+        refused(Some(&p), &both, "object_off_roof");
+    }
+    // One that stood on the roof and one of another size are not excused.
+    let mut good = house();
+    good.chimneys.push(chimney(3.0, 1.0, 0.6, 0.6, 6.0));
+    let mut q = good.clone();
+    transform_part(&mut q, 0, PlanMap::Move { dx: 30.0, dy: 0.0 }, 0);
+    q.chimneys[0] = chimney(33.0, -0.8, 0.6, 0.6, 6.0);
+    refused(Some(&good), &q, "object_off_roof");
+    let mut wider = p.clone();
+    transform_part(&mut wider, 0, PlanMap::Move { dx: 30.0, dy: 0.0 }, 0);
+    wider.windows[0].width = 1.2;
+    refused(Some(&p), &wider, "object_off_roof");
+}
+
+/// A building that moves takes only what stands on it.
+#[test]
+fn an_object_of_another_building_does_not_go_with_the_one_moved() {
+    let mut p = house();
+    p.parts.push(building(20.0, 0.0, 12.0, 8.0, 40.0, 3.0));
+    p.chimneys.push(chimney(3.0, 1.0, 0.6, 0.6, 6.0));
+    let mut q = p.clone();
+    transform_part(&mut q, 1, PlanMap::Move { dx: 0.0, dy: -2.0 }, 0);
+    q.chimneys[0] = chimney(3.0, -1.0, 0.6, 0.6, 6.0);
+    refused(Some(&p), &q, "object_off_roof");
+}
+
+/// NEW2-OBJ-03: a window at the edge of a flat roof, whose sides always run
+/// along the axes there, does not keep its building from being turned.
+#[test]
+fn a_flat_roof_turns_with_a_window_at_its_edge() {
+    for (x, y, width, height) in [
+        (0.0, 0.0, 0.78, 1.18),
+        (0.3, 0.3, 0.78, 1.18),
+        (11.2, 6.8, 0.78, 1.18),
+        (-0.48, -0.45, 0.785, 1.183),
+    ] {
+        let mut p = house();
+        p.flat_roof = true;
+        p.windows.push(RoofWindow {
+            x,
+            y,
+            width,
+            height,
+        });
+        taken(None, &p);
+        for k in 0..36 {
+            for mirrored in [false, true] {
+                let (centre, deg) = (Point2::new(6.0, 4.0), f64::from(k) * 10.0 + 1.0);
+                let m = if mirrored {
+                    PlanMap::Mirror { centre, deg }
+                } else {
+                    PlanMap::Rotate { centre, deg }
+                };
+                let mut q = p.clone();
+                transform_part(&mut q, 0, m, 0);
+                assert_eq!(code(Some(&p), &q), None, "{x} {y} {m:?}");
+            }
+        }
+        let mut alone = p.clone();
+        alone.windows[0].x = -1.0;
+        refused(Some(&p), &alone, "object_off_roof");
+    }
+}
+
+/// A dormer a wall edit left partly beside the roof goes with its building,
+/// and nothing new is told of it.
+#[test]
+fn a_dormer_partly_beside_the_roof_goes_with_its_building() {
+    let mut d = dormer();
+    d.start = Point2::new(-0.4, 1.0);
+    let wide = with(&d);
+    let p = narrow_eaves(&wide);
+    taken(Some(&wide), &p);
+    let told = |q: &Project| {
+        let geos = generate_project(q);
+        let mut k: Vec<String> = (geos.iter().flat_map(|g| &g.warnings))
+            .map(|w| format!("{:?} {:.2}", w.kind, w.value))
+            .chain(
+                input_notices(q, &geos)
+                    .into_iter()
+                    .map(|n| n.kind.to_string()),
+            )
+            .collect();
+        k.sort();
+        k
+    };
+    let had = told(&p);
+    assert!(!had.is_empty());
+    moves_with_its_building(&p, "beside");
+    for m in poses() {
+        let mut q = p.clone();
+        transform_part(&mut q, 0, m, 0);
+        assert_eq!(told(&q), had, "{m:?}");
+    }
+}

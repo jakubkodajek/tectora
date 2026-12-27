@@ -734,3 +734,48 @@ fn a_write_that_leaves_an_odd_object_answers_as_calc_does() {
         assert_eq!(r["input_notices"], c["input_notices"], "{tool}");
     }
 }
+
+/// SEQ-06, NEW2-OBJ-03: a chimney the narrower eaves left partly off the roof
+/// and a window at the edge of a flat roof go with their building.
+#[test]
+fn an_object_at_the_roofs_edge_goes_with_its_building() {
+    let mut s = server();
+    let id = house(&mut s);
+    let args =
+        json!({ "kind": "chimney", "x": 3, "y": -0.4, "width": 0.6, "depth": 0.6, "height": 6 });
+    call(&mut s, &id, "add_object", args).unwrap();
+    let mut p = s.store.load(&id).unwrap();
+    for e in &mut p.parts[0].edges {
+        e.overhang = 0.1;
+    }
+    s.store.save(Some(id.clone()), &p).unwrap();
+    for op in [
+        json!({ "op": "move", "part": 0, "dx": 30, "dy": 0 }),
+        json!({ "op": "rotate", "part": 0, "deg": 5 }),
+    ] {
+        call(&mut s, &id, "transform_part", op).unwrap();
+    }
+    let further = json!({ "kind": "chimney", "index": 0, "x": 60, "y": 60 });
+    all_refused(
+        &mut s,
+        &id,
+        &[("object_off_roof", "update_opening", further)],
+    );
+    let flat = house(&mut s);
+    call(
+        &mut s,
+        &flat,
+        "set_roof_options",
+        json!({ "flat_roof": true }),
+    )
+    .unwrap();
+    call(
+        &mut s,
+        &flat,
+        "add_object",
+        json!({ "kind": "window", "x": 0, "y": 0 }),
+    )
+    .unwrap();
+    let turn = json!({ "op": "rotate", "part": 0, "deg": 61 });
+    call(&mut s, &flat, "transform_part", turn).unwrap();
+}
