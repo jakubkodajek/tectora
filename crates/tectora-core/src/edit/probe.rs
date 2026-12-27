@@ -3,8 +3,8 @@
 //! `manual.ts`, `roofcalc.ts`).
 
 use crate::geom::Point2;
-use crate::model::{Chimney, ManualFace};
-use crate::result::{LineKind, RoofGeometry};
+use crate::model::{Chimney, ManualFace, ManualLine};
+use crate::result::{LineKind, RoofFace, RoofGeometry};
 
 use super::round_to;
 
@@ -98,10 +98,16 @@ pub fn roof_height_at(geos: &[RoofGeometry], p: Point2) -> Option<f64> {
 /// highest alone, and so do an upright face and the lines of the roof, which
 /// bound faces of more than one height there.
 pub fn height_off_roof(geos: &[RoofGeometry], q: [f64; 3]) -> Option<f64> {
+    roof_height_at(geos, Point2::new(q[0], q[1]))?;
+    height_off_faces(geos, q)
+}
+
+/// [`height_off_roof`], for a point a rounding beside the outermost side of a
+/// face too.
+pub fn height_off_faces(geos: &[RoofGeometry], q: [f64; 3]) -> Option<f64> {
     /// In plan, m: the rounding of a corner to millimetres.
     const BESIDE: f64 = 5e-3;
     let p = Point2::new(q[0], q[1]);
-    roof_height_at(geos, p)?;
     let mut least = f64::INFINITY;
     for f in geos.iter().flat_map(|g| &g.faces) {
         if over(&f.polygon, p)
@@ -351,6 +357,44 @@ pub const ON_LINE: f64 = 0.05 + 1e-3;
 
 /// A calculated line: its code and its ends.
 pub type CalculatedLine = (&'static str, ([f64; 3], [f64; 3]));
+
+/// The roof surfaces of the towers of `project`, one roof per tower: the
+/// sides of its roof tiers with the overhang and its flat top, no lines.
+/// Their corners are those the towers are drawn with.
+pub fn tower_roofs(project: &crate::model::Project) -> Vec<RoofGeometry> {
+    let face = |polygon: Vec<[f64; 3]>, material: u8| RoofFace {
+        edge: usize::MAX,
+        pitch_deg: 0.0,
+        polygon,
+        area: 0.0,
+        deducted: 0.0,
+        material,
+    };
+    let roof = |r: crate::tower::TowerResult| {
+        let mut faces = Vec::new();
+        for t in &r.tiers {
+            if t.kind != crate::tower::TierKind::Roof {
+                continue;
+            }
+            for w in t.rings.windows(2) {
+                let n = w[0].len().min(w[1].len());
+                faces.extend((0..n).map(|i| {
+                    let j = (i + 1) % n;
+                    face(vec![w[0][i], w[0][j], w[1][j], w[1][i]], t.material)
+                }));
+            }
+        }
+        faces.extend(r.cap.map(|c| face(c.ring, c.material)));
+        crate::work::tick(faces.len());
+        RoofGeometry {
+            faces,
+            ..RoofGeometry::default()
+        }
+    };
+    (crate::tower::results(project).into_iter().flatten())
+        .map(roof)
+        .collect()
+}
 
 /// Every line of the calculated roofs and of the towers of `project`.
 pub fn calculated_lines(

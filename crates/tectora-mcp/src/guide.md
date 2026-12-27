@@ -846,7 +846,9 @@ any; `value` m that one or this building is higher there): the tower's roof
 runs through what stands beside it and is counted in full. Narrow its tiers
 or overhang, or raise its `base_height`.
 `doubled_line` with `line`: a line drawn by hand lies on a calculated line of
-its code or on another hand-drawn one. If it only traces that line, remove it.
+its code or on another hand-drawn one, also after the pitch or the eaves changed
+under it (not a line on another roof, nor one 1 m or more above the calculated
+line). If it only traces that line, remove it.
 Notices about odd values, which may be meant: `unusual_face_size` (`face`;
 over 10 000 m², or with `code` `distance` over 1000 m from every building),
 `unusual_face_pitch` (`face`; over 75°), `line_not_level` (`line`: an eave or a

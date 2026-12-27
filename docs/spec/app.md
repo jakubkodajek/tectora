@@ -336,9 +336,10 @@ takes it whole), `tower_roof_blocked` (a
 tower's roof through another tower's shaft or a higher building beside it),
 `doubled_line` with `line` (a hand-drawn line on a calculated line of its code,
 a tower's too, or on another hand-drawn line; up to 5 cm beside it, a step of
-the plan's grid. A line at the heights `GEO-012` gives a line drawn in plan, or at height 0, is
-compared in plan with the calculated ones; one at heights of its own is another line when it lies over 10 cm
-above or under). Notices: `unusual_face_size` (over 10 000 m²,
+the plan's grid. It is compared in plan with the calculated ones, whatever its heights: a pitch, an eave or a
+building height changed afterwards leaves it inside the roof or in the air, and it still counts twice. It is a
+line of its own only where at its heights, within 10 cm, it lies on another calculated roof, a tower's too, or
+1 m or more above the calculated line; one from the roof down to height 0 has its notice (`on_ground`) already. Two hand-drawn lines are the same within 10 cm of height). Notices: `unusual_face_size` (over 10 000 m²,
 or over 1000 m from every building), `unusual_face_pitch` (over 75 degrees),
 `line_not_level` (an eave or ridge whose ends differ by over 50 cm and 0.1 of
 its plan length, and that lies on no eave or ridge of the roof; with `code` `on_ground` a line of
@@ -449,6 +450,7 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::a_tower_merged_onto_another_writers_is_judged_again`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::a_dormer_is_not_copied_on_a_flat_roof`
 - Oracle: `crates/tectora-core/tests/left_behind.rs`
+- Oracle: `crates/tectora-core/tests/hand_lines.rs`
 - Oracle: `crates/tectora-core/src/store/tests/revert_special.rs::a_revert_brings_a_dormer_back_onto_a_flat_roof_and_says_so`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::what_a_shortened_house_leaves_behind_is_told`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_keeps_the_walls_by_their_corners`
