@@ -323,7 +323,6 @@ fn walls_in_line_with_two_materials_split_the_plane_per_wall() {
     let base = generate_project(&p);
     let all = roof_totals_of(&base, &p);
     assert_eq!(merged_warnings(&base), 0);
-    // The core reads the walls as float32: closed forms agree to 1e-4.
     let sec = 1.0 / 35f64.to_radians().cos();
     let (left, right) = (6.125 * sec, 32.125 * sec);
 

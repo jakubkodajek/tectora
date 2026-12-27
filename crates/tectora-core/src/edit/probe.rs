@@ -1,6 +1,6 @@
 //! Reading the calculated roof at plan points: heights for placing dormers,
 //! roof points to snap hand-drawn lines to (editor: `dormers.ts`,
-//! `manual.ts`, `roofcalc.ts`).
+//! `manual.ts`).
 
 use crate::geom::Point2;
 use crate::model::{Chimney, ManualFace, ManualLine};

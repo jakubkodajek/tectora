@@ -39,8 +39,9 @@ app, restart the AI app, and try again.
    sheet whose text is outlined, `measure_drawing` measures between points
    you read off the grid.
    The guide's "Turning a technical drawing into a roof" section lists what tripped earlier
-   builds: the gutter strip is not overhang, nearly straight corners break
-   the calculation, metal decks in a tiled slope are shed dormers, and gaps
+   builds: the gutter strip is not overhang, a nearly straight inward
+   corner between overhanging walls of different pitches may get no roof,
+   metal decks in a tiled slope are shed dormers, and gaps
    in the drawings go to the user as questions, not guesses. Its "Roof
    form from the elevations" and "Pitch breaks" paragraphs say how to read
    wings whose ridges are level and eaves with a flatter strip; "Heights"

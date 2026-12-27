@@ -67,7 +67,7 @@ fn height((g, c): &Slope, p: V2) -> f64 {
 }
 
 /// The plan box of a face, `2 * SURFACE_EPS` wider all round: a point off
-/// it is within `SURFACE_EPS` of none of the face's sides and [`face_over`]
+/// it is within `SURFACE_EPS` of none of the face's sides and `face_over`
 /// finds it inside none of them (no side straddles it, or it is left of all
 /// that do, an even number). Everywhere for a face with a number that is
 /// not finite.

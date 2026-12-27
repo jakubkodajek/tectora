@@ -86,13 +86,10 @@ pub fn default_segments(r: f64, sweep: f64) -> usize {
 /// warning). DACAD's own round roof never makes a step under 0.4 m.
 pub const MIN_ARC_WALL: f64 = 0.15;
 
-/// The least an arc's corners may turn, degrees: the roof core fails on
-/// walls meeting nearly in line, or takes those under its 0.5° angle
-/// tolerance as one wall with the area off (audit r2 MATH-002: a
-/// semicircle of 54 walls, corners of 1.67° where it meets the walls,
-/// had no roof; MATH-004: a 5 cm bow of a 10 m wall, 1.15°, went to the
-/// fallback, a 2 cm one was 0.11 m² off). DACAD's own steps are 11.25°
-/// and 15°; the round dormer refuses segments under 2° alike.
+/// The least an arc's corners may turn, degrees: an inward corner
+/// nearly in line, between walls of different pitches with an overhang, may
+/// get no roof (`not_covered`, reason `overhang`). DACAD's own steps
+/// are 11.25° and 15°; the round dormer refuses segments under 2° alike.
 pub const MIN_ARC_TURN_DEG: f64 = 2.0;
 
 /// Corners rounded to millimetres leave half a wall's length this much short

@@ -92,7 +92,7 @@ fn verdict(
         return Err(TestCaseError::reject(format!("DACAD error {e:?}")));
     }
     // Since 2026-11-14 a roof DACAD's core stops on may be calculated by
-    // Tectora's own engine, with this notice (`calc::departure::depart`). These
+    // Tectora's own engine, with this notice. These
     // properties are about the standard result, so such a case is
     // rejected exactly as it was while it ended with DACAD's error; the
     // roofs calculated that way are checked in `roof_cases.rs`.
@@ -296,7 +296,7 @@ fn envelope_region(edges: &[EdgeDef], eaves: &[Point2], i: usize) -> Vec<Point2>
 /// apart in plan, and either at one height or at least 3 cm apart. DACAD's
 /// core merges points within 2 cm (POINT_EPS) and takes events within
 /// 1 cm of height (VALUE_EPS) as one sweep level, which moves faces by
-/// that much; the engine does the same on purpose.
+/// that much.
 fn well_conditioned(edges: &[EdgeDef], eaves: &[Point2]) -> bool {
     let mut pts: Vec<(Point2, f64)> = Vec::new();
     for i in 0..edges.len() {
@@ -330,7 +330,7 @@ enum Overhangs {
     Uniform,
     /// Any overhang and pitch per edge. DACAD keeps an overhanging wall
     /// vertical up to its wall top (eave + overhang·tan pitch) before its
-    /// plane moves in (dcore `s1::hidden_height`), so with wall tops at
+    /// plane moves in, so with wall tops at
     /// different heights its roof is not the lower envelope of the planes.
     Mixed,
 }
@@ -393,7 +393,7 @@ fn convex_roof(min_pitch: f64, mode: Overhangs) -> impl Strategy<Value = (Projec
 }
 
 /// Largest relative error of the reported roof area against the exact
-/// geometry allowed on random roofs (see `census_of_area_artefacts`).
+/// geometry allowed on random roofs.
 const AREA_ARTEFACT: f64 = 5e-3;
 
 /// How far DACAD's core may move a roof corner in plan: it merges points
@@ -420,7 +420,7 @@ proptest! {
     /// pitch and overhang): the roof is the lower envelope of the edge
     /// planes. Pitches start at 25°: DACAD's sweep resolves
     /// heights to VALUE_EPS = 1 cm, which is 1 cm/tan(pitch) in plan, and
-    /// shallower roofs show that (see `census_of_area_artefacts`).
+    /// shallower roofs show that.
     #[test]
     fn convex_roof_is_lower_envelope((p, eaves) in prop_oneof![
         3 => convex_roof(25.0, Overhangs::Zero),
@@ -550,8 +550,8 @@ proptest! {
     /// DACAD's roof can leave its building: with mixed overhangs and
     /// pitches about 1 roof in 3000 gets hips outside the eave outline and
     /// overlapping faces (C1: 60.35 m2 on a 35.2 m2 roof; confirmed in the
-    /// DACAD core emulator, SO2 byte-identical to DACAD's). The engine keeps
-    /// DACAD's result, and `tectora_core::check` must flag every such roof
+    /// DACAD core emulator, SO2 byte-identical to DACAD's).
+    /// `tectora_core::check` must flag every such roof
     /// and no other. The reference here is the convex eave outline's own
     /// half-planes, independent of the check's outline.
     #[test]

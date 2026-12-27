@@ -211,7 +211,7 @@ pub(crate) fn locate(
     if measured <= 0.0 || !measured.is_finite() {
         return None;
     }
-    // The pitch as entered (the core's points are single precision).
+    // The pitch as entered, not as measured from the points.
     let tan = exact_tan(face, measured);
     let along = Point2::new(up.y, -up.x);
     let poly: Vec<Point2> = face
@@ -717,7 +717,7 @@ mod tests {
         p
     }
 
-    /// 0.01 mm: the core writes its points in single precision.
+    /// 0.01 mm.
     fn near(a: f64, b: f64) {
         assert!((a - b).abs() < 1e-5, "{a} vs {b}");
     }

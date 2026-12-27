@@ -21,7 +21,7 @@ pub enum LineKind {
     /// Horizontal valley where two roofs meet (DACAD: Schlucht).
     Gorge,
     /// Roof meeting the wall of another building (DACAD: Wandanschluss).
-    /// Not generated yet: within one part DACAD reports verges instead.
+    /// Not generated yet.
     Abutment,
     /// Wall abutment on the downhill side, e.g. below a chimney (WV).
     AbutmentFront,
@@ -138,8 +138,7 @@ pub struct RoofGeometry {
     /// (for the list export, which names each one after its face).
     #[serde(skip)]
     pub window_cuts: Vec<WindowCut>,
-    /// Set when DACAD's calculation ends with an error for this project:
-    /// DACAD then gives no roof, and neither does the geometry.
+    /// Set when the core gives this building no roof; it then has no faces.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<CalcError>,
     /// What looks wrong with the calculated roof ([`crate::check`]): the
@@ -147,7 +146,7 @@ pub struct RoofGeometry {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<crate::check::RoofWarning>,
     /// The other parts (indices into `project.parts`) this roof is joined
-    /// with in DACAD's Modellverschnitt: a face of one of the two is cut by
+    /// with: a face of one of the two is cut by
     /// a face of the other. Empty for a roof on its own and where the
     /// calculation did not join roofs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

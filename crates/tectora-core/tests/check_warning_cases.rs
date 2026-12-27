@@ -144,10 +144,8 @@ fn a_roof_line_lying_on_another_line_is_warned() {
 
 // ------------------------------------------------------------ MATHC-002
 
-/// MATHC-002: the calculation works in single precision on the plan's own
-/// coordinates. A 10 × 8 m hip roof (99 / cos 40° = 129.24 m²) comes out
-/// 129.37 m² at 30 km and 2855.85 m² at 70 km from the origin. The result
-/// stays; from 2.5 km on the building says that it stands far out.
+/// MATHC-002: from 2.5 km on the building says that it stands far out. The
+/// area stays exact (MODEL-012).
 #[test]
 fn a_building_far_from_the_origin_is_warned() {
     for d in [2500.0, 30_000.0, 70_000.0] {
@@ -173,10 +171,9 @@ fn a_building_far_from_the_origin_is_warned() {
 
 // ------------------------------------------------- MATHC-003, HUNTC-004
 
-/// MATHC-003: every eave at 100 m, the calculation's own top level: it
-/// closes every face empty and reports success with 0 m². The result
-/// stays; the building says that its roof has no area. The own core has no
-/// top level: 11 x 9 m at 40 degrees at every eave height (MODEL-012).
+/// MATHC-003: every eave at 100 m, the former core's top level, where it
+/// gave 0 m². The own core has none: 11 x 9 m at 40 degrees at
+/// every eave height (MODEL-012).
 #[test]
 fn a_roof_the_calculation_closes_empty_is_warned() {
     for eave in [100.0, 99.995, 100.006] {

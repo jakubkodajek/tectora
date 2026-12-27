@@ -177,43 +177,6 @@ pub fn export_path_with(
     ))
 }
 
-/// Writes `bytes` as a new file `<name>.<ext>` in the library's exports
-/// folder ([`export_path_with`]) and returns its path. The file is created
-/// only where nothing is (`create_new`), so a link put at the name between
-/// the pick and the write is never written through (ARCH-603).
-pub fn write_export(
-    store: &Store,
-    name: &str,
-    ext: &str,
-    bytes: &[u8],
-) -> Result<std::path::PathBuf, FileError> {
-    for _ in 0..8 {
-        let path = export_path_with(store, name, ext)?;
-        match fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-        {
-            Ok(mut f) => {
-                let written = f.write_all(bytes).and_then(|()| f.sync_all());
-                if let Err(e) = written {
-                    drop(f);
-                    let _ = fs::remove_file(&path);
-                    return Err(FileError::io(&path, e));
-                }
-                return Ok(path);
-            }
-            // Taken meanwhile: the next free name.
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(FileError::io(&path, e)),
-        }
-    }
-    Err(FileError::new(
-        "invalid_name",
-        format!("`{name}.{ext}`: the exports folder keeps changing"),
-    ))
-}
-
 /// Writes job `id` of `store` to `dest` as a bundle. Nothing is written
 /// to `dest` unless the whole bundle was: it is built beside it and moved
 /// there at the end, so a failed export neither leaves a bundle that lacks

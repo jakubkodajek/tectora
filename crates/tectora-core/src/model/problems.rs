@@ -224,13 +224,9 @@ pub struct Problem {
 /// point (a corner clicked twice while drawing, the closing corner drawn
 /// onto the first one) give a wall of no length and no direction. DACAD
 /// has no such wall: every DACAD wall record carries its own direction,
-/// and a zero-length one is a direction change (`direction_rad`). The core
-/// takes the missing direction as east and ends with a cut error, which
-/// stopped the roof of every building in the job; so such a part is
-/// reported as invalid and left out on its own, like any other invalid
-/// input. The limit is the core's own: a wall record shorter than 0.01 m
-/// is a point, and walls of 1 to 10 mm ended
-/// with the same cut error (review ERR-001, 2026-11-14).
+/// and a zero-length one is a direction change (`direction_rad`). Such a
+/// part is reported as invalid and left out on its own, like any other
+/// invalid input.
 pub const MIN_WALL_LENGTH: f64 = 0.01;
 
 /// The edges of `part` that are walls of no length (see
@@ -646,8 +642,8 @@ pub(super) fn loop_crossings(pts: &[Point2]) -> Vec<usize> {
         .collect()
 }
 
-/// A direction marker shorter than this is a point to the core
-/// (`roof::snap_markers`), m.
+/// A direction marker shorter than this is a point to the check of
+/// walls on each other, m (the core's own limit is [`MARKER_LEN`]).
 pub(crate) const MARKER_SNAP: f64 = 0.005;
 
 /// The later wall of each pair of walls of `part` that lie on each other
@@ -667,8 +663,7 @@ pub fn overlapping_walls(part: &RoofPart) -> Vec<usize> {
     if n < 4 || part.edges.iter().any(|e| !finite_point(e.start)) {
         return Vec::new();
     }
-    // A marker a few millimetres long is a point to the core, which moves
-    // the next corner onto it (`roof::snap_markers`): so here too, or the
+    // A marker a few millimetres long is taken as a point, or the
     // wall after it runs those millimetres back over the wall before it
     // (sample HPS01 without its wall records, HUNT-304).
     let mut pts: Vec<Point2> = part.edges.iter().map(|e| e.start).collect();

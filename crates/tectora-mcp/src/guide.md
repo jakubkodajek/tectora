@@ -88,11 +88,9 @@ slope) and chimneys (plan `corners` in order; an inward corner is cut out as
 drawn). A window deducts
 width × height and adds no lines; a chimney deducts its plan area / cos(pitch)
 and adds WV (downhill), WH (uphill) and WS (sloped sides) abutment lines.
-Chimneys and roof openings must be convex (no inward corner, not
-self-crossing): one that is not, anywhere in the job, stops the whole job's
-calculation (`non_convex_opening` on every building, also on those far
-from it; `calc` names it in `non_convex_openings`). Split it into convex
-pieces. Corners within 1 mm of the one before are taken as one corner.
+Chimneys and roof openings may have inward corners; their outline must not
+cross itself. Draw one object as one outline, not as pieces. Corners within
+1 mm of the one before are taken as one corner.
 A window larger than what is left of its roof face is refused: check the
 units (cm read as m) and whether width and height are swapped. The same
 check runs on every write (moving a window, changing a wall or the flat
@@ -307,8 +305,8 @@ The tools cover every operation of the Tectora editor:
   `dormer_below_roof`, `dormer_direction`, and `object_on_taller_building` (a
   window or opening within the walls of the lower building `part` that is cut
   out of the taller one's roof over it)),
-  `calc` adds `manual_faces` areas, `objects` on and off the roof or left out and
-  `non_convex_openings` (only where the calculation stopped on them); `get_history` entries carry their `changes`,
+  `calc` adds `manual_faces` areas and `objects` on and off the roof or left
+  out; `get_history` entries carry their `changes`,
   `refreshed` figures and `reason`; `get_review.pending.changes` lists
   every field changed since the state the user approved;
   `list_projects` gives the library card's offer area, "differs" mark,
@@ -790,8 +788,9 @@ a look; the result stands, so never "fix" it by
 bending the input, tell the user. `outside_outline`, `overlapping_faces`
 and `area_mismatch`: the roof looks geometrically wrong; check pitches and
 overhangs. `doubled_line` (joined roofs: a line lies on another one, `value` m
-counted twice), `no_roof_area` (a chimney or opening took the whole roof, or
-the outline is only centimetres in size), `objects_overlap` (`value` pairs of windows, chimneys,
+counted twice), `no_roof_area` (the roof has no area, as where a chimney or
+opening took all of it: check their size, the outline's size and the eave
+heights), `objects_overlap` (`value` pairs of windows, chimneys,
 openings, towers or dormers on top of each other, `objects` the first two of
 them; a roof window is still deducted whole, chimneys, openings and shafts
 that overlap are cut out once),
@@ -842,8 +841,9 @@ half-hip, so the first break is calculated as a half-hip and the gable is
 hipped above it; the figures are kept. Tell the user and remove the breaks
 (`update_edges` `breaks: null`) or set the half-hip that was meant.
 `break_below_half_hip` (`edges`): those gables have a pitch break at or
-below their half-hip; the break is not used, and a new one like it is
-refused. Tell the user; move the break above the half-hip or remove it.
+below their half-hip; the calculation takes it too, so the roof is not the
+half-hip's; and a new one like it is refused. Tell the user; move the break
+above the half-hip or remove it.
 `no_eave_wall` beside a building's `error`: every wall is a gable without a
 half-hip, so no roof plane rises and the roof cannot close; the `error`
 says the same. Make the walls the roof rises from eaves (`gable: false`).
@@ -1154,9 +1154,10 @@ other way round: a second thick line about half a metre inside the roof
 edge; the roof edge is the outer line, where the hips start.
 
 **Outline corners.** Leave out corners where the wall turns by only a
-degree or two (plot noise, a wall slightly out of line): nearly straight
-neighbouring eaves make the roof calculation fail. `trace_outline` warns
-about them. Wings at an angle to each other are easier as separate parts,
+degree or two (plot noise, a wall slightly out of line): where the walls
+have an overhang and different pitches, an inward corner this small may get
+no roof. `trace_outline` warns about them. Wings at an angle to
+each other are easier as separate parts,
 each a clean rectangle, the second running into the first.
 
 **Heights.** Tectora's eave height is the height of the roof plane at the

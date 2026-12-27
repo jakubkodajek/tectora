@@ -1,6 +1,6 @@
-//! Reader for DACAD V1 `.DAD` sample files, used only by the developer
-//! regression tool `engine_check` to run DACAD's own samples through the
-//! engine. It is not part of the product: Tectora does not import DACAD files.
+//! Reader for DACAD V1 `.DAD` sample files, used only by developer
+//! tools to run DACAD's own samples through the engine. It is not part
+//! of the product: Tectora does not import DACAD files.
 //!
 //! Only the V1.x format (files starting with `DACAD\x1a`) is decoded so far.
 //! It is a flat stream of records `[sub: u8][tag: u8][len: u16 LE][payload]`

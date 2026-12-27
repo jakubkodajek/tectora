@@ -1,8 +1,7 @@
 //! The write rules of a wall's roof definition, one place for every write
 //! path (audit r25 design a): the wall bar's save and "apply to all"
-//! (`commands::check_write`, `commands::check_walls`), every MCP write
-//! (`commit`) and the job an MCP write merged onto the app's save
-//! (`save_onto_current` after `merge3`).
+//! (`commands::check_write`), every MCP write (`commit`) and the job an MCP
+//! write merged onto the app's save (`save_onto_current` after `merge3`).
 //!
 //! Tectora's own rules, judged before a write; none changes what the
 //! calculation gets for a stored job. A rule a wall already broke in the
@@ -16,8 +15,8 @@
 //! - `break_below_eave`, `break_duplicate`, `half_hip_below_eave`: the
 //!   core's input limits of [`EdgeDef::problems`].
 //! - `break_below_half_hip`: a pitch break at or below the gable's
-//!   half-hip (owner decision 2 of audit r25, M-HHB): what the standard
-//!   calculation makes of it is unverified, so a new one is refused and a
+//!   half-hip (owner decision 2 of audit r25, M-HHB): the calculation
+//!   would start the roof at the break, so a new one is refused and a
 //!   stored one gets the warning `break_below_half_hip`.
 
 use crate::model::{EdgeDef, GABLE_PITCH_DEG, Project};

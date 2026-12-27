@@ -100,7 +100,7 @@ pub struct ReviewStatus {
 }
 
 /// Whether the revert logged at `ts_ms` in `log` only put changes back
-/// (its stored sentence, [`revert_summary`], is `Put back: …`): the live
+/// (its stored sentence, `revert_summary`, is `Put back: …`): the live
 /// status then says so, not "reverted" (audit 2026-11-24 UX-1903).
 pub fn only_put_back(log: &[ActivityEntry], ts_ms: Option<u64>) -> bool {
     ts_ms

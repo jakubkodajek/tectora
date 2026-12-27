@@ -656,7 +656,8 @@ impl EdgeDef {
     /// the record after the gable's, record for record a half-hip; audit
     /// r25 MATH-2401, owner decision 4). Breaks at or below the previous
     /// plane's start are ignored; a vertical break ends the planes (the
-    /// wall is a gable above it). Used only by Tectora's own engine.
+    /// wall is a gable above it). Used only by a test; the core builds its
+    /// profile in `own::walls` and does not ignore such breaks.
     pub fn planes(&self) -> Vec<(f64, f64)> {
         let mut out: Vec<(f64, f64)> = Vec::new();
         let mut breaks = self.breaks.clone();
