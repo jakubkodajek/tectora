@@ -1592,7 +1592,9 @@ fn calc_warns_about_a_window_on_no_roof_face() {
 
 /// Audit 2026-11-23 HUNT-1502: a window on no roof face beside a
 /// building that calculated is named while another building of the
-/// job has no roof; one over the failing building is not.
+/// job has no roof; one over the failing building is not. Since `INP-006`
+/// no tool places the first one (the failing building no longer switches
+/// the rule off for the others); a job saved with it still carries it.
 #[test]
 fn set_openings_names_a_window_off_the_roof_while_another_building_fails() {
     let mut s = server();
@@ -1610,7 +1612,7 @@ fn set_openings_names_a_window_off_the_roof_while_another_building_fails() {
     }
     p.parts.push(b);
     s.store.save(Some(id.clone()), &p).unwrap();
-    let r = s
+    let e = s
         .call_tool(
             "set_openings",
             &json!({ "id": id, "summary": "Windows", "windows": [
@@ -1618,8 +1620,24 @@ fn set_openings_names_a_window_off_the_roof_while_another_building_fails() {
                 { "x": 43, "y": 3, "width": 0.78, "height": 1.18 }
             ] }),
         )
-        .unwrap();
-    assert!(r.to_string().contains("window_off_roof"), "{r}");
+        .unwrap_err();
+    assert!(e.starts_with("object_off_roof: roof window 0"), "{e}");
+    // Over the failing building alone: not judged, so placed.
+    let over = json!({ "id": id, "summary": "Window", "windows": [
+        { "x": 43, "y": 3, "width": 0.78, "height": 1.18 }
+    ] });
+    s.call_tool("set_openings", &over).unwrap();
+    let mut p = s.store.load(&id).unwrap();
+    p.windows.insert(
+        0,
+        tectora_core::model::RoofWindow {
+            x: 6.0,
+            y: -5.0,
+            width: 0.78,
+            height: 1.18,
+        },
+    );
+    s.store.save(Some(id.clone()), &p).unwrap();
     let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
     assert!(r["parts"][1]["error"].is_object(), "B has no roof: {r}");
     let warned: Vec<&Value> = r["parts"]

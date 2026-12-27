@@ -580,6 +580,38 @@ too complex to calculate the dormer goes alone.
 
 ## DATA: job files and the library
 
+### INP-006 No edit puts a roof object off the roof
+
+A roof window, chimney or roof opening lies wholly on the calculated roof: its
+plan (a window's as it is drawn on its face) lies within the plan of the faces
+of the roof without dormers, chimneys, openings and windows, overhangs
+included, up to 1 cm² for rounding and up to slivers narrower than 2 cm (the
+gaps between the facets of a curved roof). A tower's shaft is no roof. A
+dormer stands on its building's roof: no part of its front wider than 2 cm
+lies beside the building, where the dormer has no roof (`DormerBesideBuilding`),
+and it does not stand wholly off the roof (`DormerOffRoof`).
+
+An edit that puts an object off the roof, or a dormer further beside its
+building than the job had it, is refused with `object_off_roof`
+(`edit::onroof`): in the editor (the place under the pointer is drawn in the
+danger colour with the reason, the drop goes back, the dialog's field says
+why), at its save and in every MCP write. Only what a write introduces is
+judged: a job stored with an object off the roof opens as it is, the
+calculation keeps its warnings, and the object stays editable. An object or
+dormer moved, turned, mirrored or copied as one with its building is not judged
+anew: it lies as far off the roof as it did (`edit::motion`). A job none of
+whose roofs is calculated (no building yet) judges nothing. A building
+whose roof failed has no roof to judge against: an object within its walls or
+its overhang is not judged, while the objects of the other buildings are. A
+window across a ridge, hip or valley lies on the roof and is not refused
+(owner decision 2026-12-22: the text export counts it whole).
+
+- Status: enforced
+- Kind: decision
+- Source: owner decisions 2026-11-28 (objects stay on the roof), 2026-12-24 (the core refuses any placement that makes no real-world sense) and 2026-12-26 (a window could be placed partly off the roof)
+- Oracle: `crates/tectora-core/tests/off_roof_edits.rs`
+- Oracle: `crates/tectora-core/tests/off_roof_with_building.rs`
+
 ### DATA-001 Every model change raises the format version and migrates
 
 Older files open and save in the current format; a file from a newer Tectora

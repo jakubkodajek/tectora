@@ -605,6 +605,8 @@ export interface OffRoofInfo {
   tower?: number;
   /** A tower set over the object, not the object into a shaft. */
   by_tower?: boolean;
+  /** A dormer (partly) beside its building's roof: how wide that part of its front is, m (`INP-006`). */
+  beside?: number;
 }
 
 /** Below this the overlap reads 0,00 m²: said as "touches" instead (r23 UX-2204), m². */
@@ -623,6 +625,7 @@ function takenBy(it: CoreItem): string {
 export function offRoofShort(off: OffRoofInfo): string {
   if (off.over) return takenBy(off.over);
   if (off.by_tower) return takenBy(off);
+  if (off.beside !== undefined) return t("opening.dormerOffRoof.short");
   return off.tower !== undefined ? takenBy({ kind: "tower", index: off.tower }) : t("opening.offRoof.title");
 }
 
@@ -640,6 +643,7 @@ export function offRoofReason(off: OffRoofInfo): string {
     const what = t(`tower.over.${off.kind}`);
     return touch ? t("tower.overObjectTouch", { tower, what, n }) : t("tower.overObject", { tower, what, n, a: num(area) });
   }
+  if (off.beside !== undefined) return t("opening.dormerOffRoof", { n, a: num(off.beside) });
   if (off.kind === "dormer") return touch ? t("opening.dormerTouchesShaft", { n, tower }) : t("opening.dormerInShaft", { n, a: num(area), tower });
   const what = t(off.kind === "window" ? "opening.window" : off.kind === "chimney" ? "opening.chimney" : "opening.hole");
   return t("opening.offRoof", { what, n, a: num(area) });
@@ -654,6 +658,8 @@ export function offRoofFromDetail(detail: string | null | undefined): OffRoofInf
   if (two) return { kind: kind(two[1]), index: +two[2], over: { kind: kind(two[3]), index: +two[4] } };
   let m = d.match(/^tower_over_object: tower (\d+) would stand over (roof window|chimney|roof opening|dormer) (\d+) \(([\d.]+) m²\)/);
   if (m) return { kind: kind(m[2]), index: +m[3], off_area: +m[4], tower: +m[1], by_tower: true };
+  m = d.match(/^object_off_roof: dormer (\d+) would stand ([\d.]+) m beside its building's roof/);
+  if (m) return { kind: "dormer", index: +m[1], beside: +m[2] };
   m = d.match(/^object_off_roof: dormer (\d+) would run ([\d.]+) m² into the shaft of tower (\d+)/);
   if (m) return { kind: "dormer", index: +m[1], off_area: +m[2], tower: +m[3] };
   return null;

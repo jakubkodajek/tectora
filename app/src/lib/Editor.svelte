@@ -3616,14 +3616,15 @@
     }
   }
   const notifyBadValue = (b: BadValueInfo) => notify({ kind: "error", code: b.code, title: badValueTitle(b), message: badValueReason(b) });
-  /** Where the windows, chimneys and openings of `p` lie (and its dormers beside towers): an edit that leaves it as it was needs no off-roof check. */
+  /** Where the windows, chimneys and openings of `p` lie and its dormers: an edit that leaves it as it was needs no off-roof check. */
   // Dormers too where the job has towers: a dormer must not run into a shaft (r22 UX-2102).
   // Towers' shafts too where the job has objects: a tower must not stand over one (r23 UX-2201).
   // Two towers, and a dormer beside any other object: no two in one place (`INP-005`).
+  // Every dormer: none may stand beside its building's roof (`INP-006`).
   const objectPlan = (p: Project) => {
     const others = !!(p.windows?.length || p.chimneys.length || p.roof_openings?.length || p.towers?.length);
     const shafts = others || p.dormers.length ? (p.towers ?? []).map((w) => [w.center, w.rotation_deg ?? 0, w.shape, w.width, w.depth ?? null, w.sides ?? null, w.corner_radius ?? 0]) : [];
-    return JSON.stringify([p.windows ?? [], p.chimneys.map((c) => c.corners), (p.roof_openings ?? []).map((c) => c.corners), others ? p.dormers : [], shafts]);
+    return JSON.stringify([p.windows ?? [], p.chimneys.map((c) => c.corners), (p.roof_openings ?? []).map((c) => c.corners), p.dormers, shafts]);
   };
   /** A dormer an edit moved or copied: its number before and after. */
   type DormerMove = { from: number; to: number };

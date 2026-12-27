@@ -87,7 +87,8 @@ test.describe("round-2 audit: dormers", () => {
     const { id, dlg, ok } = await newDormer(app, page, "Široký vikýř");
     await typeInto(page, dlg.getByLabel(cs("dormer.width")), "70");
     await ok.click();
-    await expect(page.getByTestId("dormer-ok-blocked")).toHaveText(cs("dormer.offRoof"));
+    // Since INP-006 the core refuses the width typed: the dormer would stand beside its building's roof.
+    await expect(page.getByTestId("dormer-ok-blocked")).toHaveText(cs("opening.dormerOffRoof", { n: 1, a: "70,00" }));
     await expect(dlg).toBeVisible();
     await expect(ok).toBeDisabled();
     expect((await loadProject(id)).dormers).toHaveLength(0);

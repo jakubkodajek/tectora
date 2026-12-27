@@ -288,10 +288,14 @@ test.describe("round-6 audit: no autosave during a drag (TEST-601 G11)", () => {
     await page.waitForTimeout(600);
     const p3 = await dormerAt(page, 2);
     const p1 = await dormerAt(page, 0);
-    // Drag 1 drops dormer 3: its save is due 500 ms later.
+    // Drag 1 drops dormer 3: its save is due 500 ms later. Since INP-006 the
+    // drop asks the core whether the dormer stays on its roof, and a press
+    // while that answer is out starts no drag (as for a chimney): drag 2
+    // starts at once after the drop settled (the job is marked unsaved).
     await dragDown(page, p3, 30);
-    // Drag 2 starts at once on dormer 1 (the three inputs sent in one go).
-    await Promise.all([page.mouse.up(), page.mouse.move(p1.x, p1.y), page.mouse.down()]);
+    await page.mouse.up();
+    await expect(page.locator(".statusbar .save")).toHaveText(cs("editor.dirty"), { timeout: 2000 });
+    await Promise.all([page.mouse.move(p1.x, p1.y), page.mouse.down()]);
     const down = Date.now();
     await page.waitForTimeout(150);
     // The first drop is not saved yet: its save is the one that must wait.
