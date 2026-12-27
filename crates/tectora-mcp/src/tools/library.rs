@@ -9,7 +9,7 @@ use tectora_core::{JobStatus, Project, snapshot};
 
 use crate::Server;
 use crate::args::{arg, arg_f64, arg_str, parse_part, parse_status, text_arg};
-use crate::present::{describe_part, placements_with_facts, quantities_of, round};
+use crate::present::{describe_part, placements_with_facts, quantities_of, roof_notes_into, round};
 use crate::server::{ROOF_TOO_LONG, ToolResult};
 use crate::tools::objects::describe_dormer;
 use crate::tools::walls::part_schema;
@@ -546,7 +546,13 @@ impl Server {
             format!("Copied “{}”", p.name),
             &new_id,
         );
-        Ok(json!({ "id": new_id }))
+        // The copy has the original's notices and warnings: said as by every
+        // write.
+        let mut out = json!({ "id": new_id });
+        if p.check_limits().is_ok() {
+            roof_notes_into(&mut out, self.roof_of(&p).as_deref(), &p);
+        }
+        Ok(out)
     }
 
     pub(crate) fn delete_project(&self, args: &Value) -> ToolResult {

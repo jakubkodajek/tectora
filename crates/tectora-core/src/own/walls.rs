@@ -4,20 +4,14 @@
 use tectora_roof::{Knot, LineKind as K, Profile, Roof, RoofError, V2, Wall};
 
 use crate::check::{RoofWarning, WarningKind};
-use crate::geom::{Point2, signed_area};
-use crate::model::{EdgeDef, RoofPart};
+use crate::geom::signed_area;
+use crate::model::{EdgeDef, RoofPart, taken_outline as outline};
 use crate::result::{LineKind, RoofFace, RoofGeometry, RoofLine, VergeSide};
 
 use super::dormer::piece_plane;
 use super::one_plane::one_face_per_plane;
 use super::part::clad_gables;
 use super::{GABLE_EPS, Gap, MARKER_EPS, OwnError};
-
-/// A wall that says its direction and is no longer than this is drawn as
-/// a point: points are typed to the centimetre, so the mark and the corner
-/// it belongs to can lie 7 mm apart (MODEL-021). The model's check of
-/// walls on each other keeps its 5 mm (`model::MARKER_SNAP`).
-const MARKER_LEN: f64 = 1e-2;
 
 fn slope(pitch_deg: f64) -> Result<f64, OwnError> {
     if !pitch_deg.is_finite() || pitch_deg <= 0.0 {
@@ -90,35 +84,6 @@ fn outward(pitch_deg: f64) -> bool {
 /// above a plane ([`leans`]).
 pub(super) fn leans_anywhere(e: &EdgeDef) -> bool {
     outward(e.pitch_deg) || leans(std::slice::from_ref(e))
-}
-
-/// The corners of `part` the kernel takes, wall by wall.
-///
-/// A wall that says which way it runs and is drawn shorter than walls
-/// are drawn apart is a wall without length at its start: the wall
-/// after it starts there (MODEL-021). Each is judged by its length as
-/// drawn, and after several in a row the next wall starts where the
-/// first of them does, wherever the outline begins.
-pub(super) fn outline(part: &RoofPart) -> Vec<Point2> {
-    let n = part.edges.len();
-    let drawn: Vec<Point2> = part.edges.iter().map(|e| e.start).collect();
-    let mark = |i: usize| {
-        let (a, b) = (drawn[i], drawn[(i + 1) % n]);
-        part.edges[i].direction_rad.is_some() && (a.x - b.x).hypot(a.y - b.y) <= MARKER_LEN
-    };
-    (0..n)
-        .map(|i| {
-            let mut j = i;
-            for _ in 0..n {
-                let before = (j + n - 1) % n;
-                if !mark(before) {
-                    break;
-                }
-                j = before;
-            }
-            drawn[j]
-        })
-        .collect()
 }
 
 /// One building as the kernel takes it: its walls, counter-clockwise, and

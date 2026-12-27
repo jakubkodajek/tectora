@@ -8,12 +8,11 @@ use tectora_roof::predicates::DRAWN_EPS;
 
 use crate::check::{EAVE_HEIGHT, RoofWarning, WarningKind};
 use crate::geom::Point2;
-use crate::model::{Dormer, Project};
+use crate::model::{Dormer, Project, taken_outline as outline};
 use crate::result::RoofGeometry;
 
 use super::left_out::{EMPTY, PlanBox, grown, meet};
 use super::near_level::near_level;
-use super::walls::outline;
 
 /// Buildings nearer than this may share a wall line and are put on common
 /// lines together, m: two corners rounded to centimetres that were one are

@@ -55,6 +55,23 @@ describe("steep pitches and odd building sizes (INP-007)", () => {
     expect(said({ pitch_deg: 90, half_hip: { height: 5, pitch_deg: 80 } })).toEqual([["pitch", 80, undefined]]);
   });
 
+  it("tells a half-hip of 90 degrees, which changes nothing", () => {
+    const gable = rect((i) => (i === 0 ? { pitch_deg: 90, half_hip: { height: 5, pitch_deg: 90 } } : {}));
+    expect(unusualValues(gable).map((u) => [u.field, u.value])).toEqual([["pitch", 90]]);
+  });
+
+  it("tells a direction change what it does not share with the wall after it", () => {
+    const p = rect((i) => (i === 0 ? { pitch_deg: 85, overhang: 5 } : {}));
+    const es = p.parts[0].edges;
+    es.unshift({ ...es[0], direction_rad: 1 });
+    const said = () => unusualValues(p).map((u) => [u.edge, u.field, u.value]);
+    const wall = [[1, "overhang", 5], [1, "pitch", 85]];
+    expect(said()).toEqual(wall);
+    es[0].pitch_deg = 80;
+    es[0].overhang = 4;
+    expect(said()).toEqual([[0, "overhang", 4], [0, "pitch", 80], ...wall]);
+  });
+
   it("says each in the Results in every language, the size without a wall", () => {
     const tiny = rect();
     for (const e of tiny.parts[0].edges) e.start = { x: e.start.x / 100, y: e.start.y / 100 };

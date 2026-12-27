@@ -6,7 +6,7 @@ use geo::{Area, ConvexHull, Coord, LineString, MultiPoint, Point, Polygon};
 
 use super::{MOSTLY_COVERED, clip};
 use crate::geom::{Point2, signed_area};
-use crate::model::{MIN_THICKNESS, MIN_WALL_LENGTH, RoofPart};
+use crate::model::{MIN_THICKNESS, MIN_WALL_LENGTH, RoofPart, taken_outline};
 
 /// Walls whose directions are further than this from opposite do not run
 /// against each other: the cosine of 10 degrees.
@@ -17,43 +17,101 @@ const AGAINST: f64 = 0.984_807_753;
 /// that length, with a piece of the building or a gap between them. Its wall
 /// (none for the whole) and its width, m. Two neighbours are judged at the
 /// far end of the shorter one: any corner is narrow at its point. Walls that
-/// run the same way are a jog, however small. A part with a direction marker
-/// or imported wall records is not judged, as by `model::crossing_walls`.
+/// run the same way are a jog, however small. Judged on the outline the
+/// calculation takes, so a direction change is no wall, and pieces of one
+/// straight wall are one.
 pub(crate) fn too_thin(part: &RoofPart) -> Option<(Option<usize>, f64)> {
     let n = part.edges.len();
-    let odd = (part.edges.iter()).any(|e| {
-        e.direction_rad.is_some()
-            || e.source.is_some()
-            || !(e.start.x.is_finite() && e.start.y.is_finite())
-    });
-    if n < 3 || odd {
+    if n < 3
+        || !part
+            .edges
+            .iter()
+            .all(|e| e.start.x.is_finite() && e.start.y.is_finite())
+    {
         return None;
     }
-    let pts = part.outline();
-    let width = narrowest(&pts);
+    let width = narrowest(&taken_outline(part));
     if width < MIN_THICKNESS {
         return Some((None, width));
     }
-    let walls: Vec<(usize, Point2, Point2)> = (0..n)
-        .map(|i| (i, pts[i], pts[(i + 1) % n]))
-        .filter(|(_, a, b)| a.distance(*b) >= MIN_WALL_LENGTH)
-        .collect();
+    let walls = straight_walls(part);
     let mut found: Option<(Option<usize>, f64)> = None;
     for (k, a) in walls.iter().enumerate() {
         for b in &walls[k + 1..] {
             if let Some(gap) = near(a, b)
                 && found.is_none_or(|(_, g)| gap < g)
             {
-                found = Some((Some(a.0), gap));
+                found = Some((Some(a.edge), gap));
             }
         }
     }
     found
 }
 
+/// A straight wall of an outline and the first edge it is of.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Side {
+    pub edge: usize,
+    pub a: Point2,
+    pub b: Point2,
+}
+
+/// A corner this near the line of its neighbours is none, m: corners are
+/// rounded to millimetres.
+const IN_LINE: f64 = 1e-3;
+
+/// The walls of `part` as the calculation takes its outline (a direction
+/// change is no wall), those of no length left out and those that go on in
+/// one line as one.
+pub(crate) fn straight_walls(part: &RoofPart) -> Vec<Side> {
+    let pts = taken_outline(part);
+    let n = pts.len();
+    let mut walls: Vec<Side> = (0..n)
+        .map(|i| Side {
+            edge: i,
+            a: pts[i],
+            b: pts[(i + 1) % n],
+        })
+        .filter(|w| w.a.distance(w.b) >= MIN_WALL_LENGTH)
+        .collect();
+    // Whether the corners `mid` between `a` and `b` lie on that line.
+    let straight = |a: Point2, mid: &[Side], b: Point2| {
+        let len = a.distance(b);
+        len >= MIN_WALL_LENGTH
+            && mid.iter().all(|w| {
+                let (x, y) = (w.a.x - a.x, w.a.y - a.y);
+                let (u, v) = ((b.x - a.x) / len, (b.y - a.y) / len);
+                (x * v - y * u).abs() <= IN_LINE && (0.0..=len).contains(&(x * u + y * v))
+            })
+    };
+    // From a corner that is one, or a wall would be cut where the list ends.
+    let m = walls.len();
+    let corner = (0..m).find(|&i| {
+        let before = walls[(i + m - 1) % m];
+        before.b != walls[i].a || !straight(before.a, &walls[i..=i], walls[i].b)
+    });
+    walls.rotate_left(corner.unwrap_or(0));
+    let mut out: Vec<Side> = Vec::with_capacity(m);
+    let mut from = 0;
+    for k in 0..m {
+        if k > from
+            && walls[k - 1].b == walls[k].a
+            && straight(walls[from].a, &walls[from + 1..=k], walls[k].b)
+            && let Some(last) = out.last_mut()
+        {
+            last.b = walls[k].b;
+        } else {
+            from = k;
+            out.push(walls[k]);
+        }
+    }
+    out
+}
+
 /// How near two walls that run against each other come, where that is under
 /// [`MIN_THICKNESS`] along more than that length.
-fn near(a: &(usize, Point2, Point2), b: &(usize, Point2, Point2)) -> Option<f64> {
+fn near(a: &Side, b: &Side) -> Option<f64> {
+    let (a, b) = ((a.edge, a.a, a.b), (b.edge, b.a, b.b));
     let (la, lb) = (a.1.distance(a.2), b.1.distance(b.2));
     let u = Point2::new((a.2.x - a.1.x) / la, (a.2.y - a.1.y) / la);
     let v = Point2::new((b.2.x - b.1.x) / lb, (b.2.y - b.1.y) / lb);

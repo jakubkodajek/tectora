@@ -111,7 +111,7 @@
   const unusualEave = $derived(!!edge && isUnusual("height", edge.eave_height));
   const unusualHeight = $derived(isUnusual("height", buildingHeight));
   const unusualPitch = $derived(!!edge && !gable && (steepPitch(edge.pitch_deg) || maybePercent(edge)));
-  const unusualHalfHip = $derived(steepPitch(edge?.half_hip?.pitch_deg));
+  const unusualHalfHip = $derived(isUnusual("pitch", edge?.half_hip?.pitch_deg));
   const unusualLength = $derived(isUnusual("length", length));
 
   /** Stores a wall value inside `b`, else refuses it with the range (UX-001). */
