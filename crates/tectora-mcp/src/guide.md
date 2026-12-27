@@ -133,7 +133,8 @@ overhang and an empty job name; a write that changes nothing answers
 `saved: false`.
 No write introduces what cannot be a roof, and a revert or a write merged onto
 another change is judged the same: `walls_cross`, `walls_touch` (a corner on another wall, or a
-courtyard at the outline: move it off by 1 cm or more, or join the shapes), `outline_too_thin` (a
+courtyard at the outline: move it off by 1 cm or more, or join the shapes; only deleting corners is
+let through, and `calc` then says that the building has no roof), `outline_too_thin` (a
 building, spike or slit narrower than 5 cm), `wall_past_opposite` (a wall moved beyond the opposite one or
 the opposite corner), `eave_range` and
 `height_range` (above 1000 m), `overhang_range` (above 20 m),

@@ -522,3 +522,20 @@ fn a_building_is_turned_and_moved_wherever_it_may_stand() {
     let far = calc(&mut s)["roof_area_m2"].as_f64().unwrap();
     assert!((near - far).abs() < 0.02, "{near} {far}");
 }
+
+/// The outer corner of the L example is deleted, though the closing wall runs
+/// through the corner of the notch; `calc` tells that it has no roof.
+#[test]
+fn every_corner_of_the_l_example_can_be_deleted() {
+    let mut s = server();
+    for index in 0..6 {
+        let args = json!({ "example_id": "l-shape", "summary": "start" });
+        let made = s.call_tool("create_from_example", &args).unwrap();
+        let id = made["id"].as_str().unwrap().to_string();
+        let ops = json!([{ "op": "delete_point", "index": index }]);
+        s.call_tool("edit_walls", &walls(&id, ops)).unwrap();
+        assert_eq!(s.store.load(&id).unwrap().parts[0].edges.len(), 5);
+        let calc = s.call_tool("calc", &json!({ "id": id })).unwrap();
+        assert_eq!(calc.to_string().contains("not_covered"), index == 0);
+    }
+}
