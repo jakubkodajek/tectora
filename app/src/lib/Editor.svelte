@@ -2456,6 +2456,8 @@
 
   /** The wall values the core's wall rules judge (breaks, half-hip, eave height). */
   const WALL_RULED = new Set(["eave_height", "breaks", "half_hip"]);
+  /** Whether a change of a wall can put two objects in one place (`INP-005`): a flatter roof makes a dormer on it longer. */
+  const mayOverlap = (p: Project) => p.dormers.length + p.chimneys.length + (p.windows?.length ?? 0) + (p.roof_openings?.length ?? 0) + (p.towers?.length ?? 0) > 1;
   /**
    * A change of the selected wall: the values, or a function that works
    * them out from the wall as it is at the edit's turn (a break or the
@@ -2489,7 +2491,7 @@
     if (!part?.edges[selection.edge]) return;
     // A value the wall rules judge is asked of the core first, so the field
     // refuses what the save would refuse (audit r25, design a).
-    if (typeof patch === "function" || Object.keys(patch).some((k) => WALL_RULED.has(k))) {
+    if (typeof patch === "function" || Object.keys(patch).some((k) => WALL_RULED.has(k) || (k !== "material" && mayOverlap(project!)))) {
       const edit = pendingEdits.track(patchEdgeChecked(jobEdits.hold("parts", selection.part), wallAt(part, selection.edge), patch));
       lastWallEdit = edit;
       return edit;
@@ -2523,6 +2525,8 @@
             // A check that fails lets it through: the save checks again.
             const wall = await checkWalls(before, next);
             if (wall) throw { wallRule: wall, eave: "eave_height" in values };
+            const off = mayOverlap(next) ? await offRoof(before, next) : null;
+            if (off) throw { offRoof: off };
             return part;
           },
           (part, pi) => {
@@ -2533,7 +2537,12 @@
         ),
       );
     } catch (e) {
-      const why = e as { wallRule?: WallRefusal; eave?: boolean; gone?: boolean; removed?: boolean; nothing?: boolean } | null;
+      const why = e as { wallRule?: WallRefusal; offRoof?: OffRoof; eave?: boolean; gone?: boolean; removed?: boolean; nothing?: boolean } | null;
+      if (why?.offRoof) {
+        eaveRefused = { part: hold.index, start: at.start, at: performance.now() };
+        notifyOffRoof(why.offRoof);
+        return offRoofNote(why.offRoof);
+      }
       if (why?.wallRule) {
         if (why.eave) eaveRefused = { part: hold.index, start: at.start, at: performance.now() };
         const text = wallRuleText(why.wallRule, project);
@@ -2556,7 +2565,7 @@
     // A new eave height may put a wall's pitch break or half-hip below the
     // eave: the core judges it first, as MCP update_edges does (audit r25
     // HUNT-2402, owner decision 1).
-    if ("eave_height" in patch) {
+    if ("eave_height" in patch || mayOverlap(project)) {
       void pendingEdits.track(applyHeightAll(jobEdits.hold("parts", selection.part), wallAt(part, selection.edge), patch, pressAt));
       return;
     }
@@ -2602,6 +2611,8 @@
           // A check that fails lets it through: the save checks again.
           const wall = await checkWalls(before, next);
           if (wall) throw { wallRule: wall };
+          const off = mayOverlap(next) ? await offRoof(before, next) : null;
+          if (off) throw { offRoof: off };
           return next.parts[pi];
         },
         (part, pi) => {
@@ -2612,6 +2623,8 @@
       );
     } catch (e) {
       if ((e as { removed?: boolean } | null)?.removed) return;
+      const off = (e as { offRoof?: OffRoof } | null)?.offRoof;
+      if (off) return notifyOffRoof(off);
       const wall = (e as { wallRule?: WallRefusal } | null)?.wallRule;
       if (wall) {
         notify({ kind: "warning", code: wall.code, title: t("edge.heightAllRefused"), message: `${wallRuleText(wall, project)}. ${t("edge.heightAllRefusedHint")}` });
