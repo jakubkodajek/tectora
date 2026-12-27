@@ -10,7 +10,7 @@
   import { safeFileName } from "./filename";
   import Icon from "./Icon.svelte";
   import { api, type ListSummary } from "./api";
-  import { exportPreview, stampNow } from "./exportlist";
+  import { exportPreview, listsTilesOnly, stampNow } from "./exportlist";
   import { sequence } from "./latest";
   import { numberLocale, t } from "./i18n.svelte";
   import { lineName, lineNames } from "./linecodes";
@@ -157,6 +157,7 @@
       </button>
     </div>
     <p class="muted">{t("export.listHint")}</p>
+    {#if listsTilesOnly(summary)}<p class="obj-note info tiles-only" data-testid="export-tiles-only">{t("export.tilesOnly")}</p>{/if}
     {#if summary}
       <!-- What the copied text says, in the UI language; the text itself
            keeps the price sheet's words (UX-003). -->
@@ -300,6 +301,10 @@
     color: var(--text-2);
     font-size: 12px;
     margin: 0 0 6px;
+  }
+  .tiles-only {
+    margin: 0 0 8px;
+    font-size: 12px;
   }
   .sum {
     display: grid;

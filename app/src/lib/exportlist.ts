@@ -3,7 +3,7 @@
 // the Results tab's "Copy for Excel" both get it here, from the same
 // command with the same title and stamp, so the two copies are byte for
 // byte the same text (UX-004).
-import { api } from "./api";
+import { api, type ListSummary } from "./api";
 import { lineNames } from "./linecodes";
 import type { Project } from "./types";
 
@@ -20,4 +20,14 @@ export const exportTitle = (project: Project, id: string) => project.name || id;
 /** The list and the plan sheet (SVG) for `project`, as the Export dialog shows them. */
 export function exportPreview(project: Project, title: string, stamp = stampNow()) {
   return api.exportPreview(project, title, stamp, lineNames());
+}
+
+/**
+ * Whether the core left the faces and lines of other coverings out of the
+ * list (`export::list::tiles_only`), read from its area rows, which hold
+ * every covering: material 1 is the tiles (UX-002).
+ */
+export function listsTilesOnly(summary: ListSummary | null): boolean {
+  const rows = summary?.materials ?? [];
+  return rows.some((r) => r.material === 1) && rows.some((r) => r.material !== 1);
 }
