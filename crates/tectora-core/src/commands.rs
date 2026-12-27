@@ -564,6 +564,12 @@ pub enum GeometryRequest {
     /// What deleting part `part` would remove ([`towers_removed_by`]):
     /// `{towers_removed, removed, objects_by_plan}`.
     TowersRemovedBy { project: Box<Project>, part: usize },
+    /// What deleting dormer `dormer` would remove ([`removed_with_dormer`]):
+    /// `{removed}`.
+    RemovedWithDormer {
+        project: Box<Project>,
+        dormer: usize,
+    },
     /// `part` moved so that the lowest x and y of its corners land on
     /// those of `old` (`edit::transform::put_in_place_of`): where the
     /// editor's "Replace the selected building" and MCP `add_shape_part`
@@ -731,6 +737,9 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
             Ok(serde_json::json!({ "ends": ends }))
         }
         GeometryRequest::TowersRemovedBy { project, part } => towers_removed_by(project, *part),
+        GeometryRequest::RemovedWithDormer { project, dormer } => {
+            removed_with_dormer(project, *dormer)
+        }
         GeometryRequest::PutInPlaceOf { part, old } => {
             if !points_ok(&part.outline()) || !points_ok(&old.outline()) {
                 return Err(bad());
@@ -1037,6 +1046,23 @@ pub fn towers_removed_by(project: &Project, part: usize) -> Result<Value, Comman
         "removed": removed,
         "objects_by_plan": by_plan,
     }))
+}
+
+/// What goes with dormer `dormer` when it is deleted, the job left as it is
+/// (`edit::transform::removed_with_dormers`, MCP `delete_items`): what the
+/// editor's question names and its edit removes, `{removed}` as
+/// [`delete_part`] gives it. Nothing where the job is too complex to
+/// calculate, so that a dormer can always be deleted; `refused` for one the
+/// job does not have.
+pub fn removed_with_dormer(project: &Project, dormer: usize) -> Result<Value, CommandError> {
+    use crate::edit::transform::{Removal, removed_with_dormers};
+    check_input(project)?;
+    let removed = match crate::work::calculate(|| removed_with_dormers(project, &[dormer])) {
+        Ok(r) => r.map_err(refused)?,
+        Err(crate::work::Refusal::TooComplex) => Removal::default(),
+        Err(crate::work::Refusal::Failed(d)) => return Err(CommandError::internal(d)),
+    };
+    Ok(serde_json::json!({ "removed": removed }))
 }
 
 /// The editor's "Replace the selected building" (`edit::transform::
@@ -1546,6 +1572,29 @@ mod tests {
             height: 1.18,
         });
         p
+    }
+
+    /// `INP-007`: a dormer of a job too complex to calculate is deleted
+    /// alone, and one that does not exist is refused.
+    #[test]
+    fn a_dormer_of_a_job_too_complex_can_be_deleted() {
+        use crate::edit::dormers::{DormerKind, build_dormer, default_params};
+        let mut p = two_with_objects();
+        let c = p.parts[0].outline()[0];
+        let at = Point2::new(c.x + 4.0, c.y + 1.0);
+        p.dormers.push(build_dormer(&default_params(
+            DormerKind::Gable,
+            at,
+            0.0,
+            5.0,
+        )));
+        let r = crate::work::with_limit(1, || removed_with_dormer(&p, 0)).unwrap();
+        assert_eq!(r["removed"]["chimneys"], serde_json::json!([]));
+        let request = GeometryRequest::RemovedWithDormer {
+            project: Box::new(p),
+            dormer: 1,
+        };
+        assert_eq!(item_geometry(&request).unwrap_err().code, "refused");
     }
 
     /// Review ERR-002 / ARCH-001: Delete building and its question

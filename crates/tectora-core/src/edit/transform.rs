@@ -429,6 +429,42 @@ pub fn removal_judged(
     Ok((r, owners.by_plan()))
 }
 
+/// What deleting dormers `dormers` removes with them, the project unchanged:
+/// the chimneys, roof windows and openings that lie wholly on the own roof of
+/// one of them and so belong to it (`INP-005`, `INP-007`), one rule for the
+/// editor's question, its edit and MCP `delete_items`. Nothing on a flat
+/// roof, whose dormers have no roof. Calculates the roof: an entry point runs
+/// it inside the work bound ([`crate::work::calculate`]); on a job too
+/// complex to calculate only the dormers go.
+pub fn removed_with_dormers(project: &Project, dormers: &[usize]) -> Result<Removal, String> {
+    if let Some(d) = dormers.iter().find(|&&d| d >= project.dormers.len()) {
+        return Err(format!("dormer {d} does not exist"));
+    }
+    let mut out = Removal::default();
+    let objects = project.chimneys.len() + project.windows.len() + project.roof_openings.len();
+    if project.flat_roof || objects == 0 {
+        return Ok(out);
+    }
+    let places = crate::check::same_place::Places::new(project);
+    let mut own: Vec<ItemRef> = (dormers.iter())
+        .flat_map(|&k| places.on_dormer(k))
+        .collect();
+    own.sort_unstable_by_key(|it| it.index);
+    own.dedup();
+    for it in own {
+        let list = match it.kind {
+            ItemKind::Chimney => &mut out.chimneys,
+            ItemKind::Window => &mut out.windows,
+            ItemKind::RoofOpening => &mut out.roof_openings,
+            _ => continue,
+        };
+        if !list.contains(&it.index) {
+            list.push(it.index);
+        }
+    }
+    Ok(out)
+}
+
 /// The towers standing on the buildings `parts`: their centre within the
 /// walls of one of them and of no other building.
 fn towers_on(project: &Project, parts: &[usize]) -> Vec<usize> {
@@ -563,7 +599,8 @@ pub fn put_in_place_of(new: &mut RoofPart, old: &RoofPart) {
 /// Replaces building `part` by `new`; the towers that stood on the old
 /// building and stand on no building now are removed with it (audit r2
 /// UX-003). The editor's "Replace the selected building" and MCP's
-/// standard roof with `replace_part` and `set_outline` go through it.
+/// standard roof with `replace_part` and `set_outline` go through it (the
+/// walls of the latter: [`super::outline::keep_walls`]).
 /// Returns the indices the removed towers had.
 pub fn replace_part(
     project: &mut Project,
