@@ -46,7 +46,7 @@ pub(crate) fn set_outline_tool() -> Value {
     let part_schema = part_schema();
     json!({
         "name": "set_outline",
-        "description": "Replace the footprint points of a part. Edge definitions are kept by index; new edges copy the previous last edge or `defaults`. Towers of the part left standing on no building are deleted with the old outline.",
+        "description": "Replace the footprint points of a part. A wall between the same two corners as before keeps its definitions, from whichever corner and whichever way round `points` starts; so does one with only one corner moved. If no wall stays, they are kept by index. New edges copy the previous last edge or `defaults`. Towers of the part left standing on no building are deleted with the old outline (`removed_with_outline`).",
         "inputSchema": schema(json!({
             "id": { "type": "string" },
             "part": { "type": "integer" },
@@ -253,10 +253,17 @@ impl Server {
             edges,
         };
         part.normalize_ccw();
+        // Each wall between two old corners keeps its definitions, whatever
+        // corner the outline starts from (INP-007).
+        tectora_core::edit::outline::keep_walls(&before.parts[pi], &mut part, &template);
         // Towers left standing on no building go with the old
         // outline (audit r2 UX-003).
-        tectora_core::edit::transform::replace_part(&mut p, pi, part)?;
-        self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)
+        let gone = tectora_core::edit::transform::replace_part(&mut p, pi, part)?;
+        let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        if let Some(o) = out.as_object_mut().filter(|_| !gone.is_empty()) {
+            o.insert("removed_with_outline".into(), json!({ "towers": gone }));
+        }
+        Ok(out)
     }
 
     pub(crate) fn add_part(&self, args: &Value) -> ToolResult {
