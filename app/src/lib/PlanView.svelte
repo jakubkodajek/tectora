@@ -293,12 +293,11 @@
     return { x: +(Math.round(wx(px) / snap) * snap).toFixed(3), y: +(Math.round(wy(py) / snap) * snap).toFixed(3) };
   };
 
-  // Pitch and area of every calculated face, written at its centre.
-  // Joined roofs: stretches of a line under a higher roof are drawn dashed.
   // The highest roof over a plan point, built once per result from a plain
   // copy (a job of 200 buildings froze the plan when every sample read every
   // face through the reactive result, UI-501).
   const topAt = $derived(hostIndex(result));
+  // Joined roofs: stretches of a line under a higher roof are drawn dashed.
   const linePieces = $derived(result ? coveredPieces(result, topAt) : []);
   /** Faces of a material other than tiles, tinted in its colour (sheet metal grey, …). */
   const materialFaces = $derived(
@@ -309,6 +308,7 @@
     lineMarks.map((m) => result?.parts[m.part]?.geometry.lines[m.index]).filter((l) => !!l),
   );
   const hovering = () => !drag && !objDrag && !pan && !placing && !drawing;
+  // Pitch and area of every calculated face, written at its centre.
   // A face under another building's higher roof gets no label: it would be
   // written over the roof that covers it (UX-012).
   const tags = $derived(result ? visibleFaceTags(result, topAt) : []);
@@ -371,7 +371,6 @@
     }
     return out;
   });
-  /** A closed ring of [x, y, z] points as a screen path. */
   /** A tower's name in the plan, cut to 24 characters. */
   const towerTagText = (tw: Tower, ti: number) => {
     const name = tw.label || t("tower.n", { n: ti + 1 });
@@ -641,15 +640,15 @@
     /** A check mark: `key` is its row's (fix-m1 UI-001). */
     | { on: "mark"; key: string };
 
+  /** The last press on the plan was a finger or a pen: the hint names long press first (UX-805). */
+  let touchHint = $state(false);
+
   /**
    * Every press in the plan. Its first check is the other pointer: a second
    * finger, the pen or a mouse button beside the press under way does
    * nothing, wherever it lands. While the editor is closed (the last drop
    * is with the core) a new press does nothing either.
    */
-  /** The last press on the plan was a finger or a pen: the hint names long press first (UX-805). */
-  let touchHint = $state(false);
-
   function press(e: PointerEvent, at: PressOn) {
     if (otherPointer(e) || locked) {
       if (at.on !== "plan") e.stopPropagation();
@@ -1004,11 +1003,6 @@
     return along > textPx(areaText(tag.area), 12.5) && across > 44 ? "full" : "pitch";
   }
 
-  /**
-   * Which wall dimensions and face labels are drawn: none may overlap one
-   * drawn before it (wall lengths first, part by part, then the faces), so
-   * buildings drawn into each other keep a readable plan (UX-012).
-   */
   /** The hint line's size (it sits at the plan's bottom left), so the AI's change notes keep clear of it (audit r25 UI-2407). */
   let hintW = $state(0);
   let hintH = $state(0);
@@ -1019,6 +1013,11 @@
     const [x1, y0] = [x0 + hintW, y1 - hintH];
     return b.x1 > x0 && b.x0 < x1 && b.y1 > y0 && b.y0 < y1;
   }
+  /**
+   * Which wall dimensions and face labels are drawn: none may overlap one
+   * drawn before it (wall lengths first, part by part, then the faces), so
+   * buildings drawn into each other keep a readable plan (UX-012).
+   */
   const labels = $derived.by(() => {
     // The selected object's distances come first: they are what the user
     // is placing by; the other labels keep clear of them (UI-209).

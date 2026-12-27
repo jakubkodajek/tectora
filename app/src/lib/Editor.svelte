@@ -237,8 +237,7 @@
   /** A field of the tower dialog holds text it refuses: OK stops with this reason (audit ERR-003). */
   let towerTyping = $state<string | null>(null);
   let towerDialog = $state<ReturnType<typeof TowerDialog> | undefined>();
-  /** The curved-wall dialog: wall `index` bent by `value` m, or corner `index` rounded with radius `value` m. */
-  /** `run`: a bend of a wall of an arc changes that arc (`reshape_arc`, UX-007). */
+  /** The curved-wall dialog: wall `index` bent by `value` m, or corner `index` rounded with radius `value` m. `run`: a bend of a wall of an arc changes that arc (`reshape_arc`, UX-007). */
   let arcDlg = $state<{ part: number; index: number; mode: "bend" | "round" | "radius"; value: number; segments: number | null; max: number | null; refused: string | null; detail: string | null; typing: string | null; run?: (import("./types").ArcRun & { n: number }) | null } | null>(null);
   // Hand-drawn roof lines and faces (DACAD: Dachlinieneingabe, Neue Dachfläche).
   let manualSel = $state<ManualSel>(null);
@@ -448,9 +447,9 @@
   /** Outside saves merged in a row before a save gives up (`save_conflict`). */
   const SAVE_TRIES = 5;
   let calcSeq = 0;
-  /** Field handlers that ask the core before they change the job: leaving waits for them (ERR-004). */
   /** Edits with the core (`pendingEdits`): the status bar says "saving" meanwhile, the file does not have them yet (UX-502). */
   let editsWaiting = $state(0);
+  /** Field handlers that ask the core before they change the job: leaving waits for them (ERR-004). */
   const pendingEdits = new PendingEdits((n) => (editsWaiting = n));
 
   const snapshot = () => JSON.stringify(project);
@@ -534,10 +533,10 @@
   const pending = $derived(pendingList.length ? pendingList[0] : null);
   /** The steps Revert all takes out: the AI's creation of the job stays (HUNT-1601, ERR-1705). */
   const revertSteps = $derived(pendingList.filter((a) => !a.created).length);
-  /** The core gave no roof for a part: its figures
-      are zero, so no export and no offer or order from it (ERR-003). */
   /** The warning strip above the plan as it was when a drag was pressed. */
   let heldWarnings = $state.raw<{ error: typeof roofError; problems: NonNullable<CalcResult["problems"]> } | null>(null);
+  /** The core gave no roof for a part: its figures
+      are zero, so no export and no offer or order from it (ERR-003). */
   const roofError = $derived(result?.parts.find((p) => p.geometry.error)?.geometry.error ?? null);
   // No result at all: the calculation failed as a whole (too many breaks,
   // a value out of range, an internal error) or has not come back yet (DR-002).
@@ -690,12 +689,6 @@
   /** `taken_ms` of the stored result on disk that `recalculation` was asked for (`undefined`: not asked yet). */
   let recalcFor: number | null | undefined;
 
-  /**
-   * Reads the history, the review and the recalculation. `hold`: asked once
-   * they are read; when it says so nothing is shown and the answer is
-   * `false` (a reload that a drag overtook: the AI's review banner must not
-   * appear in the middle of the drag, jobedits.ts rule 7).
-   */
   /** The last read of the history went through: `activity` is the log as it is (for `seenTs`, design B). */
   let activityOk = false;
   /** The last read of the review status succeeded (a failed one keeps the banner as it was, ERR-1903). */
@@ -790,6 +783,12 @@
     hover: (key: string | null) => (checkFocus = key),
   };
 
+  /**
+   * Reads the history, the review and the recalculation. `hold`: asked once
+   * they are read; when it says so nothing is shown and the answer is
+   * `false` (a reload that a drag overtook: the AI's review banner must not
+   * appear in the middle of the drag, jobedits.ts rule 7).
+   */
   function refreshActivity(hold?: () => boolean, opts: ActivityOptions = {}): Promise<boolean> {
     void readCheck();
     const k = activityReads.next();
@@ -1900,28 +1899,6 @@
    */
   const prepareMs = (): number => (import.meta.env.DEV && Number((globalThis as { __e2e?: { prepareMs?: unknown } }).__e2e?.prepareMs)) || PREPARE_MS;
 
-  /**
-   * Revert, Revert all and the put-back of the offer's figures: a short
-   * transaction like a drag (dragsession.ts `CoreAction`), in two phases
-   * (round 12 fix design 1).
-   * 1. Prepare, input still open, at most PREPARE_MS: the value being
-   *    typed at the press is stored, the edits still with the core are
-   *    waited for (a status change, Store, a finished footprint:
-   *    HUNT-1101) and the job saved, again until, checked at one moment,
-   *    the editor is quiet (`quiet`: nothing with the core, the file has
-   *    every edit, no text typed and not stored, no question, menu or
-   *    dialog open; round 13 design A). Past the deadline the press says
-   *    `busy_edits` under its own title and changes nothing; a save still
-   *    under way lands as the user's own edit. A failed save stops it (it
-   *    said why). Leaving waits for the whole press (`reviewPress`).
-   * 2. In the same tick the call goes out: until the answer is in, keys,
-   *    fields, bar buttons, plan presses, window keys and toast actions are
-   *    refused (`anyWriterOpen`), the core's answers to earlier edits wait,
-   *    and the status bar says so. The core waits for the job's lock a few
-   *    seconds at most and answers `busy`, having changed nothing: the
-   *    button stays and a note says why, naming the job (it may have been
-   *    left meanwhile, ERR-1105).
-   */
   /** The running press of Revert or the put-back, prepare phase and call; leaving waits for it (ERR-1203). */
   let reviewPress: Promise<void> | null = null;
   /** Questions (async confirm under Tauri) open now whose answer ends in an edit (HUNT-1204). */
@@ -1945,6 +1922,28 @@
 
   /** What a press is, for its notices: Revert of several steps has its own (plural) title (UI-1301). */
 
+  /**
+   * Revert, Revert all and the put-back of the offer's figures: a short
+   * transaction like a drag (dragsession.ts `CoreAction`), in two phases
+   * (round 12 fix design 1).
+   * 1. Prepare, input still open, at most PREPARE_MS: the value being
+   *    typed at the press is stored, the edits still with the core are
+   *    waited for (a status change, Store, a finished footprint:
+   *    HUNT-1101) and the job saved, again until, checked at one moment,
+   *    the editor is quiet (`quiet`: nothing with the core, the file has
+   *    every edit, no text typed and not stored, no question, menu or
+   *    dialog open; round 13 design A). Past the deadline the press says
+   *    `busy_edits` under its own title and changes nothing; a save still
+   *    under way lands as the user's own edit. A failed save stops it (it
+   *    said why). Leaving waits for the whole press (`reviewPress`).
+   * 2. In the same tick the call goes out: until the answer is in, keys,
+   *    fields, bar buttons, plan presses, window keys and toast actions are
+   *    refused (`anyWriterOpen`), the core's answers to earlier edits wait,
+   *    and the status bar says so. The core waits for the job's lock a few
+   *    seconds at most and answers `busy`, having changed nothing: the
+   *    button stays and a note says why, naming the job (it may have been
+   *    left meanwhile, ERR-1105).
+   */
   function reviewTransaction(what: ReviewPress, call: () => Promise<Project>, after: (p: Project) => void | Promise<void>, place?: () => void): Promise<void> {
     if (reviewing.active || reviewPress) return Promise.resolve();
     const press: Promise<void> = prepareReview(what, call, after, place).finally(() => {
@@ -2748,7 +2747,6 @@
     }
   }
 
-  /** Changes an edge length by moving its end vertex along the edge. */
   /**
    * A typed wall length: the core moves the end corner and the corners after
    * it along the wall, so the angles stay and a rectangle stays a rectangle
@@ -4966,8 +4964,8 @@
    * Stops drawing the footprint. `ask` (a key or a second press of the
    * Building button, easy to hit by accident) asks first once two or more
    * corners would be lost; the bar's Cancel button stops at once.
+   * Resolves to whether no footprint is being drawn any more.
    */
-  /** Resolves to whether no footprint is being drawn any more. */
   async function cancelDraw(ask: boolean): Promise<boolean> {
     const pts = drawing;
     if (!pts) return true;

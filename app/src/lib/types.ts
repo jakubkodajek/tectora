@@ -990,7 +990,6 @@ export interface UpdateProgress {
   total: number | null;
 }
 
-/** How the roof's quantities were calculated (core `breakdown`). */
 /** Decimals the detailed steps show (core `breakdown::DECIMALS`). */
 export interface BreakdownDecimals {
   coord: number;
@@ -1006,6 +1005,7 @@ export interface BreakdownDecimals {
   sum_max: number;
 }
 
+/** How the roof's quantities were calculated (core `breakdown`). */
 export interface CalcBreakdown {
   decimals: BreakdownDecimals;
   parts: {

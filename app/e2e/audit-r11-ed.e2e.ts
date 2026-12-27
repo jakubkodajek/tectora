@@ -89,14 +89,14 @@ async function states(page: Page, id: string, t: Target) {
   return { screen, file };
 }
 
+/** Samples the status watcher must have taken to tell anything. */
+const MIN_SAMPLES = 5;
+
 /**
  * Samples the status every 50 ms and records every sample that says
  * "Uloženo" while the screen and the file differ (TEST-1003: the guard of
  * round 10 passed at its first poll).
  */
-/** Samples the status watcher must have taken to tell anything. */
-const MIN_SAMPLES = 5;
-
 function watchSaved(page: Page, id: string, t: Target) {
   let on = true;
   let samples = 0;
