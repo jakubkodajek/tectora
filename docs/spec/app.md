@@ -291,6 +291,29 @@ merged onto and a revert.
 | `object_too_small` | a side under 0.05 m; a negative size is refused, not turned over |
 | `chimney_height` | a top under the ground, or more than 20 m above the roof under it (one measure, below). One under the roof (0: no height given) is stored and told |
 
+A dormer added without a height gets a front wall of 1 m; where its top would
+then be too high, its eave comes down by as much, as far as the front wall
+allows (`edit::dormers::fit_default_eave`): it is not refused for a height
+nobody gave. A shed or trapezoid dormer comes down by the rounding of its
+defaults only, up to 3 cm: beyond that its front pitch is the reason.
+
+A dormer given another kind or pitch keeps its front wall, and its eave, at the
+edge of the overhang, follows; a pointed one has no front wall and its eave
+stays on the roof. One core function says so for MCP `update_dormer`, the
+editor's dormer bar and its dormer window (`edit::dormers::reshaped`). An eave
+given with the change is taken as given.
+
+An edit of the walls that is refused (a length, a corner typed or dragged, a
+corner deleted, a direction change), also for what it does to the objects,
+leaves the editor's plan as it was before it, with the reason, and the edits
+after it are saved.
+
+A mirrored building keeps each roof window at its place on the mirrored face.
+One whose foot hangs over the edge of the roof belongs to the face beside it and
+hangs over the mirrored edge as far
+(`edit::transform::window_alongs_on`), so no figure changes and a second mirror
+gives the job back.
+
 How far a chimney stands above the roof is measured in one place
 (`edit::facts::above_roof`) for the refusal, the notices, the default top, the
 object bar and `get_project`: from the highest point of the roof as built under
@@ -491,6 +514,7 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/object_measures.rs`
 - Oracle: `crates/tectora-core/src/edit/dormers.rs::suits_every_place_of_a_roof`
 - Oracle: `crates/tectora-mcp/src/tests/object_edits.rs`
+- Oracle: `crates/tectora-mcp/src/tests/object_shapes.rs`
 - Oracle: `crates/tectora-core/tests/object_values.rs::a_window_larger_than_its_face_excuses_no_other`
 - Oracle: `crates/tectora-core/tests/object_values.rs::a_building_goes_down_with_a_chimney_without_a_height`
 - Oracle: `crates/tectora-core/tests/object_values.rs::an_object_partly_off_the_roof_goes_with_its_building`

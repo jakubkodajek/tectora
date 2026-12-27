@@ -726,14 +726,13 @@ pub(crate) fn faults(
             );
         }
     }
-    if let Some((turn, down)) = turn.filter(|t| t.0 > MAX_DORMER_TURN_DEG + turned) {
-        let down = round_to(down.to_degrees().rem_euclid(360.0), 1) % 360.0;
+    if let Some((turn, _)) = turn.filter(|t| t.0 > MAX_DORMER_TURN_DEG + turned) {
         let shown = past(turn, MAX_DORMER_TURN_DEG, 1);
         add(
             "dormer_direction",
             turn - MAX_DORMER_TURN_DEG,
             format!(
-                "the dormer's front is turned {shown} degrees off the fall line of the roof under it (at most {MAX_DORMER_TURN_DEG}): it must look down the slope, straight down it with angle_deg {down}"
+                "the dormer's front is turned {shown} degrees off the fall line of the roof under it (at most {MAX_DORMER_TURN_DEG}): it must look down the slope"
             ),
         );
     }
@@ -1002,6 +1001,15 @@ pub fn check_edit(
         }
     }
     match found.into_iter().find(|f| !excused(f, &had)) {
+        // The direction to give, of the tools that take one.
+        Some(f) if f.code == "dormer_direction" => {
+            let down = turn_in(geos, p).map_or(p.angle, |(_, down)| down);
+            let down = round_to(down.to_degrees().rem_euclid(360.0), 1) % 360.0 + 0.0;
+            Err((
+                f.code,
+                format!("{}, straight down it with angle_deg {down}", f.why),
+            ))
+        }
         Some(f) => Err((f.code, f.why)),
         None => Ok(above),
     }
@@ -1068,6 +1076,36 @@ pub(crate) fn turn_in(
 /// a height its caller never gave (OBJ-14). Off the roof 1 m above 3 m.
 pub fn default_eave(geos: &[crate::result::RoofGeometry], p: &DormerParams) -> f64 {
     round_to(host_slope_in(geos, p).map_or(3.0, |h| h.height) + 1.0, 2)
+}
+
+/// Lets the new dormer `p`, whose eave is [`default_eave`], down by what it is
+/// too high ([`too_high`]), as far as its front wall allows: a usual dormer on
+/// the ridge is 2 m high there, the most it may be, and nobody gave its height
+/// (`INP-007`, R3-OBJ-02). A shed or trapezoid one that is higher by more than
+/// the rounding of its defaults is so by its front pitch and stays as it is,
+/// to be refused. `walls` and `geos` as in [`check_edit`]; it calculates the
+/// roof with the dormer.
+pub fn fit_default_eave(
+    (walls, geos): (&crate::Project, &[crate::result::RoofGeometry]),
+    p: &mut DormerParams,
+) {
+    /// Heights to the centimetre, and a front a centimetre past the ridge of a
+    /// roof of 60 degrees, m [no source: editor choice].
+    const ROUNDING: f64 = 0.03;
+    let Some(host) = host_slope_in(geos, p) else {
+        return;
+    };
+    let Some(fault) = too_high(heights_of(walls, &build_dormer(p)).1) else {
+        return;
+    };
+    let down = (fault.by * 1000.0 - 1e-6).ceil() / 1000.0;
+    let mut most = section(p, host).wall_height;
+    if has_front_pitch(p.kind) {
+        most = most.min(ROUNDING);
+    }
+    if down <= most {
+        p.eave_height = round_to(p.eave_height - down, 3);
+    }
 }
 
 /// The eave height of the dormer `p` on `geos`, the roof without dormers, where
@@ -1144,6 +1182,64 @@ pub fn front_pitch_of_kind(
     };
     had.filter(suits)
         .unwrap_or_else(|| default_front_pitch((walls, geos), p, settle))
+}
+
+/// The eave of the dormer `was` once it has the shape of `p` (its kind, its
+/// pitches, its overhangs), both with the eave it has: the front wall keeps its
+/// height and the eave, at the edge of the overhang, follows (`INP-007`). A
+/// dormer made pointed has its eave on the roof ([`kind_eave`]), and one whose
+/// eave lies there keeps it there.
+fn eave_keeping_wall(
+    geos: &[crate::result::RoofGeometry],
+    was: &DormerParams,
+    p: &DormerParams,
+) -> f64 {
+    if let Some(eave) = kind_eave(geos, p) {
+        return eave;
+    }
+    if was.kind == DormerKind::General || !pitches_ok(was) || !pitches_ok(p) {
+        return p.eave_height;
+    }
+    let (from, to) = (wall_rise(was), wall_rise(p));
+    if (from - to).abs() < 1e-9 {
+        return p.eave_height;
+    }
+    let on_roof = host_slope_in(geos, was)
+        .filter(|h| (was.eave_height + from - h.height).abs() < 1.5 * WALL_HEIGHT_EPS)
+        .map(|h| h.height);
+    let eave = round_to(on_roof.unwrap_or(p.eave_height + from) - to, 3);
+    if eave.is_finite() {
+        eave
+    } else {
+        p.eave_height
+    }
+}
+
+/// The dormer `was` given the shape of `p`, whose eave is still its own: what
+/// follows from a new kind or pitch that is not given with it, for MCP
+/// `update_dormer`, the editor's bar and its dormer window alike (`INP-007`).
+/// The eave follows the front wall ([`eave_keeping_wall`]); one made a shed or
+/// trapezoid dormer gets its front pitch ([`front_pitch_of_kind`]) unless
+/// `front_given`. `walls` and `geos` as in [`check_edit`].
+pub fn reshaped(
+    (walls, geos): (&crate::Project, &[crate::result::RoofGeometry]),
+    was: &DormerParams,
+    p: &DormerParams,
+    front_given: bool,
+) -> DormerParams {
+    let settle = |d: &DormerParams| {
+        let eave_height = eave_keeping_wall(geos, was, d);
+        DormerParams {
+            eave_height,
+            ..d.clone()
+        }
+    };
+    let mut q = p.clone();
+    if has_front_pitch(q.kind) && q.kind != was.kind && !front_given {
+        let had = has_front_pitch(was.kind).then_some(was.front_pitch_deg);
+        q.front_pitch_deg = front_pitch_of_kind((walls, geos), &q, had, |d| Some(settle(d)));
+    }
+    settle(&q)
 }
 
 /// Sets the half-hip a dormer just made `HalfHip` starts with below its

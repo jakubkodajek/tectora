@@ -7,6 +7,7 @@
   import { onDestroy } from "svelte";
   import { api } from "./api";
   import { carryAlong } from "./carry";
+  import { fronted, reshaped } from "./dormershape";
   import { numberLocale, t } from "./i18n.svelte";
   import { radiogroup } from "./tabs";
   import { materialIds, materialName } from "./materials";
@@ -156,7 +157,6 @@
   let problem = $state<SectionProblem | null>(null);
 
   const angleDeg = $derived(+(((params.angle * 180) / Math.PI + 360) % 360).toFixed(2));
-  const fronted = (k: DormerKind) => k === "shed" || k === "trapezoid";
   /** A shed dormer, or a trapezoid whose shed roof meets the roof before its cheeks close. */
   const shedTop = $derived(params.kind === "shed" || (params.kind === "trapezoid" && (sec?.back_width ?? 0) > 0));
   const hasRidge = $derived(!shedTop);
@@ -165,6 +165,7 @@
     edited = true;
     // A pitch typed is never changed by an answer still out.
     if (patch.front_pitch_deg !== undefined) frontAsked++;
+    if (patch.eave_height !== undefined) forgetShape();
     const next = { ...params, ...patch };
     if (patch.kind && fronted(patch.kind) && !fronted(params.kind)) {
       next.front_pitch_deg = defaultParams(patch.kind, next.start, next.angle, next.eave_height).front_pitch_deg;
@@ -220,13 +221,16 @@
     return p;
   }
   async function checkedNow(patch: Partial<DormerParams>, apply: () => void): Promise<true | string | false> {
-    const next = { ...$state.snapshot(params), ...patch } as DormerParams;
+    const now = $state.snapshot(params) as DormerParams;
+    let next: DormerParams = { ...now, ...patch };
     // The whole job, as the save judges it: a new dormer comes last.
     const before = $state.snapshot(project) as Project;
     const at = index ?? before.dormers.length;
-    const d = buildDormer(next);
-    const probe = { ...before, dormers: [...before.dormers.slice(0, at), d, ...before.dormers.slice(at + 1)] };
     try {
+      // Judged with the eave it will have (R3-OBJ-03).
+      if (patch.pitch_deg !== undefined || patch.front_pitch_deg !== undefined) next = await reshaped(before, shapeWas ?? now, next, shapeFront || patch.front_pitch_deg !== undefined);
+      const d = buildDormer(next);
+      const probe = { ...before, dormers: [...before.dormers.slice(0, at), d, ...before.dormers.slice(at + 1)] };
       if (index !== null && before.dormers[at]) d.host_wall = await api.hostWallAfter(before.dormers[at], d);
       if (index !== null) await carryAlong(before, probe, at);
       await api.checkDormer(probe, at, index === null ? null : before);
@@ -262,26 +266,44 @@
     if (refusal !== null) refusal = null;
   }
 
-  /** Keeps the front wall height when the shape changes, as the dialog does. */
+  /** The dormer before the shape edits the core has not answered yet, and whether one of them was its front pitch. */
+  let shapeWas: DormerParams | null = null;
+  let shapeFront = false;
+  let shapeAsked = 0;
+  function forgetShape() {
+    shapeAsked++;
+    shapeWas = null;
+    shapeFront = false;
+  }
+  /** Changes the shape; the front wall keeps its height, and the core says which eave and front pitch follow, as in the bar and MCP update_dormer. */
   function setShape(patch: Partial<DormerParams>) {
-    const wall = sec?.wall_height;
-    const made = !!patch.kind && fronted(patch.kind) && patch.kind !== params.kind;
-    const had = fronted(params.kind) ? params.front_pitch_deg : null;
+    shapeWas ??= $state.snapshot(params) as DormerParams;
+    if (patch.front_pitch_deg !== undefined) shapeFront = true;
+    else if (patch.kind) shapeFront = false;
     set(patch);
-    if (host && wall !== undefined && params.kind !== "pointed") {
-      const e = eaveFor(params, host, { wall_height: Math.max(0, wall) });
-      if (typeof e === "number") params = { ...params, eave_height: e };
+    void track(followShape(shapeWas));
+  }
+  async function followShape(was: DormerParams) {
+    const n = ++shapeAsked;
+    try {
+      const { eave_height, front_pitch_deg } = await reshaped($state.snapshot(project) as Project, was, $state.snapshot(params) as DormerParams, shapeFront);
+      if (closed || n !== shapeAsked) return;
+      params = { ...params, eave_height, front_pitch_deg };
+      forgetShape();
+    } catch (e) {
+      if (closed || n !== shapeAsked) return;
+      forgetShape();
+      notifyError(e, "calc");
     }
-    if (made) void track(suitFront(had));
   }
 
   let frontAsked = 0;
   /** The usual front pitch of a kind just chosen gives way to the one the core says the roof carries (MCP add_dormer), the front wall kept. */
-  async function suitFront(had: number | null = null) {
+  async function suitFront() {
     const n = ++frontAsked;
     const { kind, front_pitch_deg } = params;
     try {
-      const deg = await api.dormerFrontPitch($state.snapshot(project) as Project, $state.snapshot(params) as DormerParams, had, sec ? Math.max(0, sec.wall_height) : null);
+      const deg = await api.dormerFrontPitch($state.snapshot(project) as Project, $state.snapshot(params) as DormerParams, null, sec ? Math.max(0, sec.wall_height) : null);
       if (closed || n !== frontAsked || params.kind !== kind || deg === front_pitch_deg) return;
       setShape({ front_pitch_deg: deg });
     } catch (e) {
@@ -295,6 +317,7 @@
     if (typeof e === "number") {
       edited = true;
       problem = null;
+      forgetShape();
       params = { ...params, eave_height: e };
     } else {
       problem = e;
@@ -315,6 +338,7 @@
 
   function reset() {
     const d = defaultParams(params.kind, params.start, params.angle, params.eave_height);
+    forgetShape();
     params = { ...d, material: params.material };
     problem = null;
     if (host && params.kind !== "pointed") setBy({ wall_height: 1 });

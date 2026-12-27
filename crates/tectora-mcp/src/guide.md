@@ -219,7 +219,10 @@ The tools cover every operation of the Tectora editor:
   edit is saved and the dormer it buries or leaves looking across the slope is
   told in `input_notices` (`dormer_below_roof`, `dormer_direction`): raise,
   turn or move the dormer then. Without `eave_height` the front wall is 1 m
-  high at its middle.
+  high at its middle, less where the dormer would be too high with it. A new
+  `kind`, `pitch_deg` or `front_pitch_deg` in `update_dormer` keeps the front
+  wall as high as it is, and `eave_height` follows (the answer's `dormer` has
+  it), unless you give one.
 - Windows, chimneys (also as a rectangle) and roof openings: `set_openings`.
 - Change one chimney, roof opening or window in place (position, width,
   depth, rotation, chimney top) as the object bar does: `update_opening`.
