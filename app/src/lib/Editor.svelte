@@ -3622,10 +3622,12 @@
   // Two towers, and a dormer beside any other object: no two in one place (`INP-005`).
   // Every dormer: none may stand beside its building's roof (`INP-006`).
   const objectPlan = (p: Project) => {
-    const others = !!(p.windows?.length || p.chimneys.length || p.roof_openings?.length || p.towers?.length);
+    const others = besideDormers(p);
     const shafts = others || p.dormers.length ? (p.towers ?? []).map((w) => [w.center, w.rotation_deg ?? 0, w.shape, w.width, w.depth ?? null, w.sides ?? null, w.corner_radius ?? 0]) : [];
     return JSON.stringify([p.windows ?? [], p.chimneys.map((c) => c.corners), (p.roof_openings ?? []).map((c) => c.corners), p.dormers, shafts]);
   };
+  /** Whether `p` has anything but dormers on or in its roof: what a dormer could carry, cover or run into. */
+  const besideDormers = (p: Project) => !!(p.windows?.length || p.chimneys.length || p.roof_openings?.length || p.towers?.length);
   /** A dormer an edit moved or copied: its number before and after. */
   type DormerMove = { from: number; to: number };
   const dormerMove = (it: ItemRef, now: ItemRef = it): DormerMove | undefined => (it.kind === "dormer" ? { from: it.index, to: now.index } : undefined);
@@ -4220,10 +4222,11 @@
     moveItem(base, it, to.x, to.y);
     const from = dragStart.from;
     if (from) followRoof(base, it, from, { x: from.x + to.x, y: from.y + to.y }, dragStart.result);
-    // A dormer or a hand-drawn line or face lands at once: the next drag may
-    // begin right after it. A dormer no roof has goes back when the core said so.
+    // A dormer with nothing else on the roof and a hand-drawn line or face land
+    // at once: the next drag may begin right after it. A dormer no roof has, or
+    // beside its roof, goes back when the core said so.
     const was = JSON.parse(d.base) as Project;
-    if (objectPlan(base) === objectPlan(was)) {
+    if (it.kind === "dormer" ? !besideDormers(was) : objectPlan(base) === objectPlan(was)) {
       project = base;
       selectItem(it);
       commit();
@@ -4239,7 +4242,7 @@
 
   /**
    * A dormer landed, moved in `dropped` from its place in `was`: back where it
-   * stood when the core refuses it there (`INP-007`), whatever was done since.
+   * stood when the core refuses it there (`INP-006`, `INP-007`), whatever was done since.
    * A drop made while the one before is still judged goes back to the last
    * place the core allowed, not to one it was refused in.
    */
@@ -4249,13 +4252,15 @@
     const hold = jobEdits.hold("dormers", index);
     const judged = before.then(async (good) => {
       const with_ = { ...landed, dormers: landed.dormers.map((d, i) => (i === index ? good : d)) };
-      return { good, bad: await badValue(with_, landed) };
+      const off = await offRoof(with_, landed);
+      return { good, off, bad: off ? null : await badValue(with_, landed) };
     });
-    const mine: Landing = { hold, step: at, good: judged.then((r) => (r.bad ? r.good : landed.dormers[index])) };
+    const mine: Landing = { hold, step: at, good: judged.then((r) => (r.off || r.bad ? r.good : landed.dormers[index])) };
     landings.push(mine);
-    return judged.then(async ({ good, bad }) => {
-      if (bad) await takeBackDormer(mine, landed.dormers[index], good);
-      if (bad) notifyBadValue(bad);
+    return judged.then(async ({ good, off, bad }) => {
+      if (off || bad) await takeBackDormer(mine, landed.dormers[index], good);
+      if (off) notifyOffRoof(off);
+      else if (bad) notifyBadValue(bad);
       landings = landings.filter((l) => l !== mine);
     });
   }

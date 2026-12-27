@@ -178,6 +178,51 @@ for (const [where, y] of [["another bad place", 6.7], ["a good place", 1.9]] as 
   });
 }
 
+/** INP-006 beside INP-007: the drop past the verge is judged while the next drag goes on. */
+test("a dormer dropped past the verge and dragged on to a good place before the answer comes stays there", async ({ app, page }) => {
+  test.setTimeout(90_000);
+  const id = await job("Pomalý okraj", (p) => {
+    p.dormers = [buildDormer(defaultParams("gable", { x: 4, y: 1 }, 0, 5.3))];
+  });
+  const start = async () => (await loadProject(id)).dormers[0].edges[1].start;
+  await openEditor(app, "Pomalý okraj");
+  let asked = 0;
+  let answered = 0;
+  for (const op of ["object_off_roof", "object_bad_value"]) {
+    await page.route(`**/${op}`, async (r) => {
+      asked++;
+      await new Promise((f) => setTimeout(f, 2500));
+      await r.continue();
+      answered++;
+    });
+  }
+  const drag = async (a: { x: number; y: number }, b: { x: number; y: number }) => {
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(a.x + 6, a.y, { steps: 2 });
+    await page.mouse.move(b.x, b.y, { steps: 3 });
+    await page.mouse.up();
+  };
+  let at = await planMap(page);
+  await drag(at(5, 1.6), at(12.5, 1.6));
+  at = await planMap(page);
+  await drag(at(12.5, 1.6), at(6.5, 1.6));
+  expect(answered, "the first answer came too early for this test").toBe(0);
+  await expect.poll(async () => (await start()).x, { timeout: 20_000 }).toBeGreaterThan(4.5);
+  await expect.poll(() => asked > 1 && answered === asked, { timeout: 20_000 }).toBe(true);
+  const title = app.toasts().filter({ hasText: cs("dormer.refusedTitle") });
+  await expect(title.first()).toBeVisible();
+  expect((await start()).x).toBeLessThan(7);
+  // No step back stores the refused place.
+  for (let k = 0; k < 3; k++) {
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.waitForTimeout(3500);
+    expect((await start()).x, `after undo ${k + 1}`).toBeLessThan(7);
+  }
+  await expect.poll(async () => (await start()).x).toBe(4);
+  app.errors.splice(0, app.errors.length, ...app.errors.filter((e) => !/save: .*object_off_roof/.test(e)));
+});
+
 for (const pitch of [10, 18]) {
   test(`a trapezoid dormer made a shed one on a ${pitch} degree roof gets a pitch the roof carries, in the window and in the bar`, async ({ app, page }) => {
     const id = await job("Lichoběžník na pultový", (p) => {
