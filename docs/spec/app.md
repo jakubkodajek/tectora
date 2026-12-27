@@ -353,6 +353,7 @@ roof.
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_shed_dormer_as_steep_as_its_roof_is_refused_and_measured_as_built`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_stored_fault_goes_with_its_building_and_its_slope`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::what_no_roof_has_is_told_on_every_roof`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_dormer_made_a_shed_one_gets_a_usual_front_pitch`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_chimney_or_opening_no_roof_has_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_dormer_with_a_new_input_problem_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_merged_job_is_judged_too`

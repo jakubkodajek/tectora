@@ -612,3 +612,37 @@ fn what_no_roof_has_is_told_on_every_roof() {
     .unwrap();
     assert_eq!(kinds(&r), ["chimney_too_high"]);
 }
+
+/// A dormer made a shed or trapezoid one gets the front pitch of a new one, as
+/// in the editor; a pitch given is taken as given.
+#[test]
+fn a_dormer_made_a_shed_one_gets_a_usual_front_pitch() {
+    let mut s = server();
+    let id = house(&mut s);
+    call(
+        &mut s,
+        &id,
+        "add_dormer",
+        json!({ "kind": "hip", "start": [4, 1], "width": 2 }),
+    )
+    .unwrap();
+    for kind in ["trapezoid", "hip", "shed"] {
+        let args = json!({ "index": 0, "kind": kind });
+        let r = call(&mut s, &id, "update_dormer", args).unwrap();
+        if kind != "hip" {
+            assert_eq!(r["dormer"]["front_pitch_deg"], 15.0, "{kind}");
+        }
+    }
+    let given = json!({ "index": 0, "kind": "trapezoid", "front_pitch_deg": 20 });
+    let r = call(&mut s, &id, "update_dormer", given).unwrap();
+    assert_eq!(r["dormer"]["front_pitch_deg"], 20.0);
+    // From one to the other it keeps its own.
+    let r = call(
+        &mut s,
+        &id,
+        "update_dormer",
+        json!({ "index": 0, "kind": "shed" }),
+    )
+    .unwrap();
+    assert_eq!(r["dormer"]["front_pitch_deg"], 20.0);
+}

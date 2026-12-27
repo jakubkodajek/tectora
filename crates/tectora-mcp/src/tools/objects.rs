@@ -1287,7 +1287,20 @@ impl Server {
             }
             (i, params)
         };
+        let was_kind = params.kind;
         apply_dormer_fields(&mut params, args)?;
+        // Made a shed or trapezoid dormer, its front plane starts at the usual
+        // pitch, as in the editor, not at the 45 degrees it had no use for: as
+        // steep as the roof it would never meet it.
+        let front = |k| matches!(k, DormerKind::Shed | DormerKind::Trapezoid);
+        if front(params.kind)
+            && !front(was_kind)
+            && args.get("front_pitch_deg").is_none_or(Value::is_null)
+        {
+            params.front_pitch_deg =
+                dormers::default_params(params.kind, params.start, params.angle, 0.0)
+                    .front_pitch_deg;
+        }
         let targets: Vec<SectionTarget> = [
             (
                 "wall_height",
