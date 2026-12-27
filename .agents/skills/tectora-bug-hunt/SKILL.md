@@ -25,4 +25,6 @@ Target: $ARGUMENTS
    failing regression test for each.
 6. Report the confirmed bugs, most severe first, each with its reproduction
    command and the new test name. Ask whether to fix them now (then
-   `tectora-implementer`) or to open issues.
+   `tectora-implementer`) or to open issues. To fix them with the full
+   loop (decisions, fixers, verifiers, rounds until nothing new), run
+   `tectora-hunt <area>`: it starts with this same finding step.

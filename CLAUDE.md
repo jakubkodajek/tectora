@@ -6,7 +6,7 @@
 ## Claude Code
 
 - Workflows are skills (`tectora-feature`, `tectora-review`, `tectora-test`,
-  `tectora-bug-hunt`, `tectora-dacad-parity`, `tectora-ui-preview`,
+  `tectora-hunt`, `tectora-bug-hunt`, `tectora-dacad-parity`, `tectora-ui-preview`,
   `tectora-handoff`, …); roles are agents in `.claude/agents/`. A subagent
   starts with an empty context, so pass it the slug, the files, the
   acceptance criteria and the case names.

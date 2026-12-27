@@ -31,3 +31,10 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: python3 scripts/check_expected.py --base "origin/$BASE_REF"
+      # memory/hunts: statuses only move forward, `verified` names its
+      # verifier, and the regression test of every fixed finding still
+      # exists (tectora-hunt skill).
+      - name: Hunt ledgers
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 scripts/hunt_ledger.py ${BASE_REF:+--base "origin/$BASE_REF"}

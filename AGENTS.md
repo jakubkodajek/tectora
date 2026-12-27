@@ -85,6 +85,9 @@ is not affiliated with DACAD or COIN GmbH.
   review in a fresh context (`tectora-feature` skill). A small change is
   reviewed by the `tectora-code-reviewer` agent before it is called done; the
   agent that wrote the code does not approve it.
+- Bugs are hunted and fixed in rounds with the `tectora-hunt` skill; its
+  ledger (`memory/hunts/`) keeps every fixed bug's regression test in
+  place, and the edit fuzzer runs in every test run.
 - Roof logic needs a DACAD fixture, a spec rule's test or a closed-form test;
   UI work needs a preview screenshot (`tectora-ui-preview` skill).
 - Small commits, imperative subject saying what changes for the user.
