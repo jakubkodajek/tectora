@@ -340,7 +340,7 @@
   // Last JSON written by us, to tell our own saves from external edits.
   let lastSaved = "";
   /**
-   * The windows, chimneys, openings, dormers and towers of the states Undo and Redo put back
+   * The objects and hand-drawn items of the states Undo and Redo put back
    * since the last save: the job's own earlier states, so the save does not
    * judge them against the roof as new placements (a job saved before that
    * rule may hold one off the roof; ERR-001). Cleared by the save that
@@ -348,7 +348,7 @@
    */
   let restoredObjects: RestoredObjects | null = null;
   function rememberRestored(p: Project) {
-    const seen = restoredObjects ?? { windows: [], chimneys: [], roof_openings: [], dormers: [], towers: [], parts: [], jobs: [] };
+    const seen = restoredObjects ?? { windows: [], chimneys: [], roof_openings: [], dormers: [], towers: [], manual_lines: [], manual_faces: [], parts: [], jobs: [] };
     const add = <T,>(list: T[], more: T[] | undefined) => {
       const have = new Set(list.map((v) => JSON.stringify(v)));
       return [...list, ...(more ?? []).filter((v) => !have.has(JSON.stringify(v)))];
@@ -360,6 +360,9 @@
       roof_openings: add(seen.roof_openings, p.roof_openings),
       dormers: add(seen.dormers, p.dormers),
       towers: add(seen.towers, p.towers),
+      // A stored line or face may have a value no edit gives one (INP-007).
+      manual_lines: add(seen.manual_lines, p.manual_lines),
+      manual_faces: add(seen.manual_faces, p.manual_faces),
       // The buildings too: Undo back to a stored wall-rule state must save (audit r25).
       parts: add(seen.parts, p.parts),
       // Name, status and stored result: Undo back to a stored state must save.

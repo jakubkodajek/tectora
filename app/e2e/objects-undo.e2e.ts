@@ -61,4 +61,32 @@ test.describe("Undo across an object that stood off the roof", () => {
     await app.saved();
     await expect(offToast(app)).toHaveCount(0);
   });
+
+  // CODE-001: a length and a pitch no edit gives, as an older job may hold.
+  for (const k of [
+    { name: "line", list: "manual_lines", hit: "g.manual-line line.hit", bar: "manual.line", item: { a: [1, 20, 3], b: [5, 20, 3], code: "F", length: -5 } },
+    { name: "face", list: "manual_faces", hit: "path.manual-face", bar: "manual.face", item: { points: [{ x: 1, y: 14 }, { x: 5, y: 14 }, { x: 5, y: 18 }, { x: 1, y: 18 }], pitch_deg: 95 } },
+  ] as const) {
+    test(`hand-drawn ${k.name}: Undo of its deletion and the edits after it save`, async ({ app, page }) => {
+      const id = await createExample("gable", `Undo ručně ${k.name}`);
+      const p = await loadProject(id);
+      p[k.list] = [k.item];
+      writeOldJob(id, p);
+      await openEditor(app, `Undo ručně ${k.name}`);
+      await page.locator(k.hit).first().dispatchEvent("pointerdown", { button: 0 });
+      await expect(bar(page, k.bar)).toBeVisible();
+      await page.locator("body").press("Delete");
+      await waitForProject(id, (p) => !p[k.list]?.length);
+      await app.saved();
+      await page.locator("body").press("ControlOrMeta+z");
+      await waitForProject(id, (p) => p[k.list]?.length === 1);
+      await app.saved();
+      expect((await loadProject(id))[k.list][0]).toMatchObject(k.item as object);
+      await selectWall(page, 0);
+      await setField(bar(page, "def.title").getByLabel(cs("edge.pitch")), 35);
+      await waitForProject(id, (p) => p.parts[0].edges[0].pitch_deg === 35);
+      await app.saved();
+      await expect(app.toasts()).toHaveCount(0);
+    });
+  }
 });
