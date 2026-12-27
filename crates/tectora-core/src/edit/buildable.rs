@@ -8,7 +8,7 @@
 //! a rule no worse than the one it was. Pure: no roof is calculated.
 
 use super::turned;
-use crate::check::coincide::too_thin;
+use crate::check::coincide::{WIDTH_NOISE, too_thin};
 use crate::model::{
     DACAD_MATERIALS, Dormer, EdgeDef, MAX_HEIGHT, MAX_WALL_OVERHANG, Problem, ProblemItem, Project,
     RoofPart,
@@ -182,13 +182,20 @@ fn broken_part(part: &RoofPart) -> Vec<Broken> {
     if let Some(&i) = crossing.first() {
         add("walls_cross", Some(i), crossing.len() as f64);
     }
-    if let Some((edge, width)) = too_thin(part) {
+    if let Some((edge, width)) = too_thin(part, WIDTH_NOISE) {
         add("outline_too_thin", edge, -width);
     }
     if let Some(by) = part.height.filter(|h| *h > MAX_HEIGHT) {
         add("height_range", None, by);
     }
     out
+}
+
+/// Whether `part` is one of `own` moved, turned or mirrored whose corners were
+/// rounded to millimetres there: too thin by no more than that, it is as
+/// wide as it was.
+fn turned_thin(part: &RoofPart, own: &[&RoofPart]) -> bool {
+    too_thin(part, ROUNDING).is_none() && own.iter().any(|o| turned::congruent(o, part))
 }
 
 fn broken_tower(tower: &Tower) -> Vec<Broken> {
@@ -235,7 +242,7 @@ fn unnamed_tier(
 
 /// Which of `after` stand as one of `had` stood, one for one, and which of
 /// `had` are left.
-fn unchanged<T: PartialEq>(had: &[&T], after: &[T]) -> (Vec<bool>, Vec<bool>) {
+pub(super) fn unchanged<T: PartialEq>(had: &[&T], after: &[T]) -> (Vec<bool>, Vec<bool>) {
     let mut left = vec![true; had.len()];
     let same = (after.iter())
         .map(|a| {
@@ -338,7 +345,8 @@ fn same_value(a: &Broken, b: &Broken) -> bool {
 /// The first wall value that breaks a rule and that `after` introduces, of
 /// the rule `only` where one is given.
 /// Each wall counts for itself: a value is the job's own where a wall that
-/// was changed had the very same or a worse one, one for one. It goes along
+/// was changed had the very same or a worse one, one for one: a wall of its
+/// own building before one of another. It goes along
 /// with its wall: to the pieces of one that was split, which follow each
 /// other round the building, and with a building that was copied
 /// ([`copied`]). A new building or wall has no value of the job for a reason.
@@ -381,38 +389,72 @@ fn first_wall<T: PartialEq>(
     if news.is_empty() {
         return None;
     }
-    // What the changed ones had: what two states share is one.
-    let mut old: Vec<Broken> = Vec::new();
+    // What the changed ones had, each with its state and building: what two
+    // states share is one.
+    type Origin = (usize, usize);
+    let mut old: Vec<(Origin, Broken)> = Vec::new();
     let mut gone = 0;
-    for s in own {
+    let mut changed: Vec<(Origin, &T)> = Vec::new();
+    for (k, s) in own.iter().enumerate() {
         let mut left = old.clone();
         let mut count = 0;
-        for t in of(s).iter().filter(|t| !of(after).contains(t)) {
+        let gone_of = (of(s).iter().enumerate()).filter(|(_, t)| !of(after).contains(t));
+        for (i, t) in gone_of {
             count += walls(t).len();
+            changed.push(((k, i), t));
             for b in broken(s, t) {
-                match left.iter().position(|o| same_value(o, &b)) {
+                match left.iter().position(|(_, o)| same_value(o, &b)) {
                     Some(i) => drop(left.remove(i)),
-                    None => old.push(b),
+                    None => old.push(((k, i), b)),
                 }
             }
         }
         gone = gone.max(count);
     }
+    // The buildings each changed one was: of every state the one it shares
+    // the most walls with, else the one at its place.
+    let origins = |k: usize| -> Vec<Origin> {
+        let now = walls(&of(after)[k]);
+        (0..own.len())
+            .filter_map(|s| {
+                (changed.iter().filter(|((state, _), _)| *state == s))
+                    .map(|(at, t)| {
+                        crate::work::tick(now.len() * walls(t).len());
+                        let shared = now.iter().filter(|e| walls(t).contains(e)).count();
+                        (*at, shared)
+                    })
+                    .max_by_key(|((_, i), shared)| (*shared, *i == k))
+                    .map(|(at, _)| at)
+            })
+            .collect()
+    };
+    let mut was: std::collections::BTreeMap<usize, Vec<Origin>> = Default::default();
+    for (k, _) in &news {
+        was.entry(*k).or_insert_with(|| origins(*k));
+    }
     // The walls whose value is the job's own.
     let mut kept: Vec<(usize, Broken)> = Vec::new();
-    news.retain(|(k, b)| match old.iter().position(|o| same_value(o, b)) {
-        Some(i) => {
-            old.remove(i);
-            kept.push((*k, b.clone()));
-            false
-        }
-        None => true,
-    });
+    for own_building in [true, false] {
+        news.retain(|(k, b)| {
+            let from = was.get(k).filter(|_| own_building);
+            let same = |(at, o): &(Origin, Broken)| {
+                from.is_none_or(|from| from.contains(at)) && same_value(o, b)
+            };
+            match old.iter().position(same) {
+                Some(i) => {
+                    old.remove(i);
+                    kept.push((*k, b.clone()));
+                    false
+                }
+                None => true,
+            }
+        });
+    }
     news.sort_by(|a, b| b.1.by.total_cmp(&a.1.by));
-    old.sort_by(|a, b| b.by.total_cmp(&a.by));
+    old.sort_by(|a, b| b.1.by.total_cmp(&a.1.by));
     news.retain(|(_, b)| {
         let worse = (old.iter())
-            .position(|o| o.code == b.code && b.by.is_finite() && b.by <= o.by + ROUNDING);
+            .position(|(_, o)| o.code == b.code && b.by.is_finite() && b.by <= o.by + ROUNDING);
         worse.map(|i| old.remove(i)).is_none()
     });
     // The pieces of a split wall: next to one that has the value, or next to
@@ -517,6 +559,19 @@ pub fn check_stages(stages: &[RoofPart], index: usize, part: &RoofPart) -> Resul
     }
 }
 
+/// The items `of` of all `states`: what two states share is one.
+pub(super) fn all<'a, T: PartialEq>(
+    states: &[&'a Project],
+    of: impl Fn(&'a Project) -> &'a [T],
+) -> Vec<&'a T> {
+    let mut out: Vec<&T> = Vec::new();
+    for s in states {
+        let new: Vec<&T> = of(s).iter().filter(|t| !out.contains(t)).collect();
+        out.extend(new);
+    }
+    out
+}
+
 /// The first rule of this module `after` breaks and none of `states` did:
 /// the job before the write and, for a revert, the version it goes back to;
 /// none for a new job, where every rule counts. `restored` holds the
@@ -527,18 +582,6 @@ pub fn first_unbuildable(
     restored: Option<&Project>,
     after: &Project,
 ) -> Option<BuildRefusal> {
-    fn all<'a, T: PartialEq>(
-        states: &[&'a Project],
-        of: impl Fn(&'a Project) -> &'a [T],
-    ) -> Vec<&'a T> {
-        let mut out: Vec<&T> = Vec::new();
-        for s in states {
-            // What two states share is one.
-            let new: Vec<&T> = of(s).iter().filter(|t| !out.contains(t)).collect();
-            out.extend(new);
-        }
-        out
-    }
     let own: Vec<&Project> = states.iter().copied().chain(restored).collect();
     let parts = all(&own, |s| &s.parts);
     let towers = all::<Tower>(&own, |s| &s.towers);
@@ -578,12 +621,17 @@ pub fn first_unbuildable(
             code: "material_unknown",
         })
     };
+    let broken_now = |part: &RoofPart| {
+        let mut out = broken_part(part);
+        out.retain(|b| b.code != "outline_too_thin" || !turned_thin(part, &parts));
+        out
+    };
     first_of(
         ProblemItem::Part,
         &parts,
         &after.parts,
         broken_part,
-        broken_part,
+        broken_now,
     )
     .or_else(|| wall(&own, None))
     .or_else(|| wall(&left, Some("material_unknown")).filter(|_| states.len() > 1))

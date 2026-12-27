@@ -187,8 +187,8 @@ Walls, outline and bounds (`edit::buildable`; the app answers
 | Code | Refused |
 |---|---|
 | `walls_cross`, `too_few_edges`, `pitch_range`, `eave_negative`, `overhang_negative` and the values that are no numbers | the model's own problems (`Project::problems`) |
-| `outline_too_thin` | a building narrower than 5 cm, or two of its walls that run against each other nearer than 5 cm over more than 5 cm (a spike, a slit). A step between two walls in one direction is fine. Pieces of one straight wall count as one |
-| `wall_past_opposite` | a building turned over: a wall moved beyond the opposite one or the opposite corner (`edit::turned`), named by the wall that was moved. The end counts, whatever corners were put in, deleted or turned into direction changes in the same write: an outline that ran counter-clockwise, as every tool stores it, and now runs clockwise, or a triangle whose sides run back along their own lines. A building turned, mirrored or drawn anew is none, nor a triangle whose corner is dragged over the opposite wall. One stored clockwise is not judged: it may be the one that is put right |
+| `outline_too_thin` | a building narrower than 5 cm, or two of its walls that run against each other nearer than 5 cm over more than 5 cm (a spike, a slit). A step between two walls in one direction is fine. Pieces of one straight wall count as one. 5 cm itself is enough, and a length of 5 cm too short, in every pose and anywhere in the range of coordinates: widths and lengths are compared with a slack of 1e-6 m for the arithmetic (`WIDTH_NOISE`) |
+| `wall_past_opposite` | a building turned over: a wall moved beyond the opposite one or the opposite corner (`edit::turned`), named by the wall that was moved. The end counts, whatever corners were put in, deleted or turned into direction changes in the same write: an outline that ran counter-clockwise, as every tool stores it, and now runs clockwise, or a triangle whose sides run back along their own lines. A building turned, mirrored or drawn anew is none, nor a triangle whose corner is dragged over the opposite wall. One stored clockwise is not judged: it may be the one that is put right; nor is one whose outline crossed itself, which runs round neither way |
 | `eave_range`, `height_range` | an eave, a building's height or a tower's base above 1000 m |
 | `overhang_range` | an overhang above 20 m |
 | `material_unknown` | a material that is neither one of the five nor named in the job; also a name taken off the job's list while a wall, dormer or tower has its number |
@@ -208,10 +208,27 @@ rooms that meet at a corner are a roof (`MODEL-002`).
 An outline is judged as the calculation takes it: a direction change is no
 wall, and imported wall records do not count (`model::taken_outline`).
 
+A building of the job that is moved, turned, mirrored or copied is as wide as
+it was: its corners are rounded to millimetres there, which may take up to 2 mm
+off its width, and it is not refused for that. An outline given with corners
+rounded to millimetres is judged by these corners.
+
+A wall is shifted parallel to itself (`edit::transform::shift_wall`, the editor
+and MCP `edit_walls`), its neighbours stretched to meet it. A rounded corner at
+its end goes along whole, along the wall behind it: the outline is that of the
+sharp corners shifted and rounded then. The shift is refused, in every pose
+alike, where there is no corner that could move: `shift_in_line`, the wall
+beside it runs in line with it (within 0.01 as the sine of the angle, more for a
+wall so short that corners rounded to millimetres turn it farther; one wall
+drawn in two pieces); `shift_arc`, it runs on, without a corner, into an arc that is
+no rounded corner (a semicircular end); `shift_no_length`, the wall or the one
+beside it has no length.
+
 Only what the write introduces counts. A wall, building or tower that is as it
 was is not judged; one that is changed may be no worse than it was. Each wall
 counts for itself: a wall with such a value gives no other one the right to
-it. The value goes along with its wall, to the pieces of a wall that is split
+it, and its own building's walls come before another's. A tower that reaches too far excuses itself and its copies, one for
+one, and no other. The value goes along with its wall, to the pieces of a wall that is split
 and to a copy of its building or tower; a building, wall or tier made anew has
 no excuse in it. A revert is judged by the names of its result: a number they
 do not cover is refused, unless the job it starts from held it without a name
@@ -395,6 +412,9 @@ too complex to calculate the dormer goes alone.
 - Kind: decision
 - Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world)
 - Oracle: `crates/tectora-core/tests/buildable.rs`
+- Oracle: `crates/tectora-core/tests/shapes_in_every_pose.rs`
+- Oracle: `crates/tectora-mcp/src/tests/buildable.rs::a_wall_is_shifted_parallel_to_itself_or_not_at_all`
+- Oracle: `crates/tectora-mcp/src/tests/buildable.rs::a_building_is_turned_and_moved_wherever_it_may_stand`
 - Oracle: `crates/tectora-core/src/notices.rs::a_pitch_that_may_be_percent_is_a_notice`
 - Oracle: `crates/tectora-core/src/notices.rs::an_upright_half_hip_is_a_notice`
 - Oracle: `crates/tectora-core/src/notices.rs::an_unusual_direction_change_is_a_notice`

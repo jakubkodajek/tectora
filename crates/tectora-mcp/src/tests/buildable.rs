@@ -431,3 +431,82 @@ fn a_wall_past_the_opposite_one_is_named_itself() {
         assert!(e.starts_with(&want), "{e}");
     }
 }
+
+/// R2-WALL-02, R2-WALL-05: half of a straight wall is shifted in no pose, and
+/// the refusal names the wall in line with it; a wall that ends in a rounded
+/// corner takes the arc along.
+#[test]
+fn a_wall_is_shifted_parallel_to_itself_or_not_at_all() {
+    let mut s = server();
+    for deg in [0.0f64, 30.0, 45.0, 137.0] {
+        let (sin, cos) = deg.to_radians().sin_cos();
+        let mm = |v: f64| (v * 1000.0).round() / 1000.0;
+        let at = |x: f64, y: f64| [mm(x * cos - y * sin), mm(x * sin + y * cos)];
+        let points = [(0., 0.), (5., 0.), (10., 0.), (10., 8.), (0., 8.)].map(|(x, y)| at(x, y));
+        let job = json!({ "name": "Turned", "summary": "x", "parts": [{ "points": points,
+            "defaults": { "pitch_deg": 35, "eave_height": 3, "overhang": 0.5 } }] });
+        let id = s.call_tool("create_project", &job).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let before = s.store.load(&id).unwrap();
+        for d in [0.1, 2.0, -0.5] {
+            let shift = json!([{ "op": "shift_wall", "index": 1, "distance": d }]);
+            let e = s.call_tool("edit_walls", &walls(&id, shift)).unwrap_err();
+            assert!(
+                e.contains("wall 0 beside it runs in line"),
+                "{deg} {d}: {e}"
+            );
+            assert!(e.ends_with("(shift_in_line)"), "{deg} {d}: {e}");
+            assert_eq!(s.store.load(&id).unwrap(), before);
+        }
+    }
+    let id = house(&mut s);
+    let round = json!({ "op": "round_corner", "index": 0, "radius": 1 });
+    s.call_tool("edit_walls", &walls(&id, json!([round.clone()])))
+        .unwrap();
+    // The wall after the arc starts at (1, 0).
+    let wall = (s.store.load(&id).unwrap().parts[0].edges.iter())
+        .position(|e| (e.start.x, e.start.y) == (1.0, 0.0))
+        .unwrap();
+    let area = |s: &mut Server, id: &str| {
+        let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
+        r["total"]["roof_area_m2"].as_f64().unwrap()
+    };
+    let shift = json!([{ "op": "shift_wall", "index": wall, "distance": 0.5 }]);
+    s.call_tool("edit_walls", &walls(&id, shift)).unwrap();
+    assert!((area(&mut s, &id) - 126.97).abs() < 0.015);
+    let back = json!([{ "op": "shift_wall", "index": wall, "distance": -1.0 }]);
+    s.call_tool("edit_walls", &walls(&id, back)).unwrap();
+    let shallow = house(&mut s);
+    let first = json!({ "op": "shift_wall", "index": 0, "distance": -0.5 });
+    s.call_tool("edit_walls", &walls(&shallow, json!([first, round])))
+        .unwrap();
+    let (a, b) = (area(&mut s, &id), area(&mut s, &shallow));
+    assert!((a - b).abs() < 0.015, "{a} {b}");
+}
+
+/// MATH-004, MATH-006: a building of just 5 cm may be turned, and a house
+/// 50 km out has its roof.
+#[test]
+fn a_building_is_turned_and_moved_wherever_it_may_stand() {
+    let mut s = server();
+    let thin = json!({ "name": "Thin", "summary": "x",
+        "parts": [{ "points": [[0, 0], [10, 0], [10, 0.05], [0, 0.05]] }] });
+    let id = s.call_tool("create_project", &thin).unwrap()["id"].clone();
+    for angle in [33, 10, 45] {
+        let turn = json!({ "id": id, "part": 0, "op": "rotate", "deg": angle, "summary": "x" });
+        s.call_tool("transform_part", &turn).unwrap();
+    }
+    let id = house(&mut s);
+    let calc = |s: &mut Server| s.call_tool("calc", &json!({ "id": id })).unwrap()["total"].clone();
+    let near = calc(&mut s)["roof_area_m2"].as_f64().unwrap();
+    for op in [
+        json!({ "id": id, "part": 0, "op": "move", "dx": 50000, "dy": -50000, "summary": "x" }),
+        json!({ "id": id, "part": 0, "op": "rotate", "deg": 33, "summary": "x" }),
+    ] {
+        s.call_tool("transform_part", &op).unwrap();
+    }
+    let far = calc(&mut s)["roof_area_m2"].as_f64().unwrap();
+    assert!((near - far).abs() < 0.02, "{near} {far}");
+}
