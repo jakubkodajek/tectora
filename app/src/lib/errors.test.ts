@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deletePartQuestion, describeBroken, describeCalcError, describeError, describeProblem, describeRefusal, refusalReason, toAppError, transformRefusal } from "./errors";
+import { deletePartQuestion, deleteDormerQuestion, describeBroken, describeCalcError, describeError, describeProblem, describeRefusal, dormerRefusal, refusalReason, toAppError, transformRefusal } from "./errors";
 import { DICTS, i18n, t, type Locale } from "./i18n.svelte";
 
 const setLocale = (l: Locale) => (i18n.locale = l);
@@ -532,6 +532,21 @@ describe("the Delete building question names what goes with the building (toolba
   });
 });
 
+describe("the question before a dormer is deleted (INP-007)", () => {
+  const none = { towers: [], dormers: [], chimneys: [], windows: [], roof_openings: [] };
+  it("names what lies on the dormer, and only then", () => {
+    for (const loc of ["cs", "sk", "en", "de"] as const) {
+      setLocale(loc);
+      expect(deleteDormerQuestion(1, none), loc).toBe(t("dormer.confirmDelete", { n: 2 }));
+      const q = deleteDormerQuestion(1, { ...none, windows: [0, 2], chimneys: [1] });
+      expect(q, loc).toContain(t("res.obj.windows", { n: 2 }));
+      expect(q, loc).toContain(t("res.obj.chimneys", { n: 1 }));
+      expect(q, loc).toContain(" 2 ");
+    }
+    setLocale("cs");
+  });
+});
+
 describe("what no flat roof or tower has is refused in the user's words (INP-007)", () => {
   const refusal = (detail: string) => describeError({ code: "not_buildable", detail });
   it("names the tower or says that a flat roof has no dormers, in every language", () => {
@@ -539,8 +554,9 @@ describe("what no flat roof or tower has is refused in the user's words (INP-007
       setLocale(loc);
       const wide = refusal("tower_tier_size: tower 1: a tier reaches at most 20 m out from the shaft; check m against cm or mm");
       expect(wide.message, loc).toBe(`${t("tower.n", { n: 2 })}: ${t("prob.tower_tier_reach")}.`);
-      expect(refusal("tower_tier_on_point: tower 0: a tier that ends in a point (top_width 0) is the last one").message, loc).toContain(t("prob.tower_tier_on_point"));
       expect(refusal("flat_roof_dormer: dormer 0: a flat roof has no dormers").message, loc).toBe(t("refuse.flatDormer"));
+      // In the dormer's window and bar it is the dormer's reason, not a failed calculation.
+      expect(dormerRefusal({ code: "not_buildable", detail: "flat_roof_dormer: dormer 0: a flat roof has no dormers" }), loc).toBe(t("refuse.flatDormer"));
       expect(refusal("another reason").message, loc).toBe(t("err.not_buildable"));
     }
     setLocale("cs");

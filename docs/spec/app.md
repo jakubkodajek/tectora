@@ -308,9 +308,8 @@ the item it is on, when it introduces one of these (`edit::special`):
 | Code | Refused |
 |---|---|
 | `tower_tier_size` | a tier that reaches more than 20 m out from the shaft, its curve included. On every write (`edit::check_written`) |
-| `tower_tier_on_point` | a tier on one that ends in a point (top width 0), by the AI tool `set_tower` only: the tower dialog keeps tiers in any order while they are edited |
-| `flat_roof_dormer` | a dormer added to a job with a flat roof, which has none, by the AI tool `add_dormer` only. A job written whole keeps such a dormer, left out of the figures and the counts |
-| `below_ground` | a building height that would put a dormer, chimney, tower or hand-drawn line of the building below the ground (`edit::height`). Nothing is clamped. A chimney at height 0 (none given) or below goes down with its roof. The end of a line at height 0 lies on no roof (`GEO-012`) and stays there |
+| `flat_roof_dormer` | a dormer added to a job whose roof is flat and stays so, on every write, a copy of a dormer too. A building is copied with its own; one the job has may be moved, changed and deleted |
+| `below_ground` | a building height that would put a dormer, chimney, tower or hand-drawn line of the building below the ground (`edit::height`). Nothing is clamped. A chimney at height 0 (none given) or below goes down with its roof. A hand-drawn line moves whole, so that its length stays; an end at height 0 lies on no roof (`GEO-012`) and refuses nothing: `line_below_ground` says where it went |
 
 A hip helper with a hip of 0 or less gives no pitch.
 
@@ -325,18 +324,60 @@ What stands in a stored job, or an edit of the walls leaves behind, is told by
 the calculation and never refused. Warnings: `object_partly_off_roof` (a
 window, chimney or opening with a part of its plan beside the roof),
 `window_past_face` (a window deducted only in part, because it runs past its
-face, while the price-sheet list takes it whole), `tower_roof_blocked` (a
+face, or not at all, its foot on the ridge itself, while the price-sheet list
+takes it whole), `tower_roof_blocked` (a
 tower's roof through another tower's shaft or a higher building beside it),
-`doubled_line` with `line` (a hand-drawn line on a calculated line of its code
-or on another hand-drawn line). Notices: `unusual_face_size` (over 10 000 m²,
+`doubled_line` with `line` (a hand-drawn line on a calculated line of its code,
+a tower's too, or on another hand-drawn line; up to 5 cm beside it, a step of
+the plan's grid). Notices: `unusual_face_size` (over 10 000 m²,
 or over 1000 m from every building), `unusual_face_pitch` (over 75 degrees),
 `line_not_level` (an eave or ridge whose ends differ by over 50 cm and 0.1 of
 its plan length, and that lies on no eave or ridge of the roof; with `code` `on_ground` a line of
 any counted code from the roof down to height 0, `GEO-012`), `line_below_ground`, `line_typed_length` (over ten times the
-drawn length), `unusual_tower_height` (a base or a roof over 30 m). No figure
+drawn length), `unusual_tower_height` (a base or a roof over 30 m), `unusual_tower_size` (a
+roof that reaches over 3 m beyond its shaft, its overhang included, or is over
+three times as wide), `tower_tier_on_point` (a tier wider than 0.5 m on one that
+ends in a point: it calculates, but nothing carries it; a narrower one is a
+finial). No figure
 changes for any of them. One fact is told once: a window over a covered house
 is `object_on_taller_building` alone, unless it also runs past its face or the
-roof.
+roof. An object on a flat roof with a side on its very edge, for which nothing
+is deducted, counts and is told as off the roof.
+
+What an edit leaves behind: no edit is refused for what stays without its
+building or its roof; the job says it until it is deleted. Warnings:
+`flat_roof_dormer` (a dormer on a roof made flat, or brought back onto one by a
+revert: kept, left out of the figures and the counts), `manual_without_building`
+(the hand-drawn faces and lines that count and lie farther from the eaves of
+every building of the job than they are large; one warning for all of them, none
+in a job without a building, which may be of hand-drawn faces alone; a face told as `unusual_face_size` for its distance is not told again),
+`tower_without_building` (a shaft over 1 m farther from the eaves of every
+building than its own overhang, but within 20 m of one; farther off, or in a job
+without a building, it stands free, `MODEL-019`). A wall made shorter leaves its towers where they are; an outline given
+anew (MCP `set_outline`) deletes those that stood on the old one and stand on no
+building, and names them (`removed_with_outline`). A hand-drawn line that lay on
+the roof and does not after an edit of the walls (a pitch, an eave, the outline, a roof made flat)
+is told by that edit, `line_off_roof` (`GEO-012`): in the editor and in the
+answer of the MCP write (`lines_off_roof`). It is no warning of the job: a line
+may be drawn off the roof on purpose, and the job does not say which it was. When the last building of a
+job is deleted and hand-drawn lines, faces or towers stay, the question of the
+editor and the answer of `delete_items` (`stays_without_building`) say how many
+of each.
+
+A hand-drawn line with a negative typed length (`line_length`) and a face with a
+pitch outside 0 to 89.9 degrees (`face_pitch`) are problems of the job
+(`Project::problems`): no write adds one, a stored one opens, stays editable, is
+left out of the figures and makes the job partial.
+
+An outline given anew keeps the definitions of each wall whose two corners were
+the corners of one, whichever corner it starts at and whichever way round it
+goes; a wall with one corner moved is the old one at its other corner. Without
+such a wall they go by number (`edit::outline`).
+
+A dormer is deleted with the chimneys, windows and openings that belong to it
+(`INP-005`: wholly on its own roof), in the editor, whose question names them,
+and over MCP (`removed_with_dormers`); one Undo brings all of it back. In a job
+too complex to calculate the dormer goes alone.
 
 - Status: enforced
 - Kind: decision
@@ -384,6 +425,12 @@ roof.
 - Oracle: `crates/tectora-core/src/store/tests/revert_special.rs::a_revert_sets_no_wide_roof_on_a_narrow_tower`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::what_no_flat_roof_or_tower_has_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::a_tower_merged_onto_another_writers_is_judged_again`
+- Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::a_dormer_is_not_copied_on_a_flat_roof`
+- Oracle: `crates/tectora-core/tests/left_behind.rs`
+- Oracle: `crates/tectora-core/src/store/tests/revert_special.rs::a_revert_brings_a_dormer_back_onto_a_flat_roof_and_says_so`
+- Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::what_a_shortened_house_leaves_behind_is_told`
+- Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_keeps_the_walls_by_their_corners`
+- Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::deleting_a_dormer_deletes_what_lies_on_it`
 
 ## DATA: job files and the library
 

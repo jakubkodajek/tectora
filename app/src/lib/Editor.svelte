@@ -46,7 +46,7 @@
   import { keptSelection } from "./selection";
   import { fitlabels } from "./fitlabels";
   import { badValueReason, badValueShort, badValueTitle, type BadValueInfo } from "./badvalues";
-  import { describeCalcError, describeError, describeProblem, describeRefusal, dialogRefusal, offRoofReason, offRoofShort, toAppError, towerNames, towerRefusal, transformRefusal, type AppError, type Described, type OffRoofInfo } from "./errors";
+  import { deleteDormerQuestion, describeCalcError, describeError, describeProblem, describeRefusal, dialogRefusal, offRoofReason, offRoofShort, toAppError, towerNames, towerRefusal, transformRefusal, type AppError, type Described, type OffRoofInfo } from "./errors";
   import { dismiss, info, notify, notifyError, notifyRefusal, notifyWarning, toasts } from "./notify.svelte";
   import { openingList, windowOutline, type OpeningSel } from "./openings";
   import { roundTo } from "./rounding";
@@ -61,7 +61,7 @@
   import { adoptLists } from "./adopt";
   import { following, latest, sequence } from "./latest";
   import { dialogFieldEmpty } from "./numeric.svelte";
-  import { api, onCheckChanged, onProjectsChanged, type PartRemoval, type RestoredObjects } from "./api";
+  import { api, onCheckChanged, onProjectsChanged, type PartRemoval, type RestoredObjects, type Stays } from "./api";
   import { handOverDeleted } from "./deleted";
   import { changedEdges, changedItems, describeChanges, describeFigure, ghostOf } from "./changes";
   import { wallNotes } from "./wallnotes";
@@ -1173,6 +1173,20 @@
     if (project && prev) jobEdits.own(() => JSON.parse(prev) as Project, project);
     recalc();
     scheduleSave();
+    if (prev) tellLinesOffRoof(prev);
+  }
+
+  /** Says which hand-drawn lines the edit from step `prev` took the roof away from (GEO-012): only the edit knows that they lay on it. */
+  async function tellLinesOffRoof(prev: string) {
+    if (!project?.manual_lines?.length) return;
+    const before = JSON.parse(prev) as Project;
+    const now = plain(project);
+    if (before.flat_roof === now.flat_roof && JSON.stringify(before.parts) === JSON.stringify(now.parts)) return;
+    try {
+      for (const l of await api.linesOffRoof(before, now)) notify({ kind: "warning", code: "line_off_roof", title: t("res.warn.title"), message: t("editor.lineOffRoof", { n: l.line + 1, v: num(l.value) }) });
+    } catch {
+      // A job that cannot be calculated: the calculation of the edit says so.
+    }
   }
 
   /** Goes to undo step `i`; false when it was refused (a core action is out). */
@@ -4549,20 +4563,64 @@
     return asking(async () => {
       if (!project || dormerSel === null) return;
       const hold = jobEdits.hold("dormers", dormerSel);
-      // Tauri's dialog plugin makes confirm asynchronous: always await it.
-      if (!(await confirm(t("dormer.confirmDelete", { n: dormerSel + 1 })))) return;
-      if (!project) return;
-      // An AI save while the question was open: the dormer asked about is
-      // removed where it is now; one the save changed or removed is not (jobedits.ts).
-      if (hold.gone) {
-        if (!hold.removed) notMadeNote("gone", hold);
+      // What lies wholly on the dormer's own roof goes with it (INP-005): the
+      // question names it, and asks again when an outside save changed it
+      // meanwhile, as Delete building does.
+      let going: PartRemoval;
+      try {
+        going = await api.removedWithDormer(plain(project), hold.index);
+      } catch (e) {
+        notifyError(e);
         return;
       }
-      const index = hold.index;
-      project.dormers.splice(index, 1);
-      if (dormerSel === index) dormerSel = null;
-      else if (dormerSel !== null && dormerSel > index) dormerSel--;
-      commit();
+      for (let round = 0; ; round++) {
+        if (!project) return;
+        // An AI save meanwhile: the dormer asked about is removed where it is
+        // now; one the save changed or removed is not (jobedits.ts).
+        if (hold.gone) {
+          if (!hold.removed) notMadeNote("gone", hold);
+          return;
+        }
+        const asked = named(going);
+        // Tauri's dialog plugin makes confirm asynchronous: always await it.
+        if (!(await confirm(deleteDormerQuestion(hold.index, going)))) return;
+        if (!project) return;
+        if (hold.gone) {
+          if (!hold.removed) notMadeNote("gone", hold);
+          return;
+        }
+        let changed = null as PartRemoval | null;
+        try {
+          await pendingEdits.track(
+            jobEdits.run(hold, (job, i) => api.removedWithDormer(plain(job), i), (r) => {
+              if (!project) return;
+              if (!sameNamed(asked, named(r))) {
+                changed = r;
+                return;
+              }
+              // One edit: Undo brings all of it back together.
+              const index = hold.index;
+              project.dormers.splice(index, 1);
+              project.chimneys = project.chimneys.filter((_, i) => !r.chimneys.includes(i));
+              project.windows = (project.windows ?? []).filter((_, i) => !r.windows.includes(i));
+              project.roof_openings = (project.roof_openings ?? []).filter((_, i) => !r.roof_openings.includes(i));
+              if (dormerSel === index) dormerSel = null;
+              else if (dormerSel !== null && dormerSel > index) dormerSel--;
+              if (openSel && { chimney: r.chimneys, window: r.windows, hole: r.roof_openings }[openSel.kind].length) openSel = null;
+              commit();
+            }),
+          );
+        } catch (e) {
+          notifyError(e);
+          return;
+        }
+        if (!changed) return;
+        if (round + 1 >= TRIES) {
+          notMadeNote("restless", hold);
+          return;
+        }
+        going = changed;
+      }
     });
   }
 
@@ -4648,8 +4706,9 @@
       // r3 ARCH-003); a tower that also stands on another building stays.
       let removing: PartRemoval;
       let byPlan: boolean;
+      let stays: Stays | null;
       try {
-        ({ removed: removing, objects_by_plan: byPlan } = await api.removedByDelete(plain(project), pi));
+        ({ removed: removing, objects_by_plan: byPlan, stays } = await api.removedByDelete(plain(project), pi));
       } catch (e) {
         notifyError(e);
         return;
@@ -4672,7 +4731,7 @@
         // (a Promise is always truthy), so the answer must be awaited.
         const name = partLabel(project.parts[hold.index]?.name, hold.index);
         const asked = named(removing, project);
-        if (!(await confirm(deleteQuestion(name, removing, byPlan, project)))) return;
+        if (!(await confirm(deleteQuestion(name, removing, byPlan, project, stays)))) return;
         if (!project) return;
         // An AI save while the question was open: the building asked about is
         // removed where it is now; one the save changed or removed is not (jobedits.ts).

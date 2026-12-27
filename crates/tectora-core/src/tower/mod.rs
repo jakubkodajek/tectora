@@ -196,6 +196,9 @@ pub const MIN_SHAFT_EDGE: f64 = 0.1;
 /// The most corners of the shaft's cut in the roof.
 pub const MAX_SHAFT_CORNERS: usize = 32;
 
+/// The widest knob or finial that stands on the point of a tower's roof, m.
+pub const KNOB: f64 = 0.5;
+
 /// Heights and widths closer than this are the same, m.
 const EPS: f64 = 1e-9;
 

@@ -85,7 +85,12 @@ fn warning_kinds() -> Vec<String> {
         | W::LineNotLevel
         | W::LineBelowGround
         | W::LineTypedLength
-        | W::UnusualTowerHeight => k,
+        | W::UnusualTowerHeight
+        | W::TowerTierOnPoint
+        | W::UnusualTowerSize
+        | W::FlatRoofDormer
+        | W::ManualWithoutBuilding
+        | W::TowerWithoutBuilding => k,
     };
     [
         W::OutsideOutline,
@@ -135,6 +140,11 @@ fn warning_kinds() -> Vec<String> {
         W::LineBelowGround,
         W::LineTypedLength,
         W::UnusualTowerHeight,
+        W::TowerTierOnPoint,
+        W::UnusualTowerSize,
+        W::FlatRoofDormer,
+        W::ManualWithoutBuilding,
+        W::TowerWithoutBuilding,
     ]
     .into_iter()
     .map(|k| name(all(k)))
@@ -199,7 +209,14 @@ fn not_covered_reasons() -> Vec<String> {
 fn problem_items() -> Vec<String> {
     use ProblemItem as I;
     let all = |k: I| match k {
-        I::Part | I::Dormer | I::Chimney | I::Opening | I::Window | I::Tower => k,
+        I::Part
+        | I::Dormer
+        | I::Chimney
+        | I::Opening
+        | I::Window
+        | I::Tower
+        | I::ManualLine
+        | I::ManualFace => k,
     };
     [
         I::Part,
@@ -208,6 +225,8 @@ fn problem_items() -> Vec<String> {
         I::Opening,
         I::Window,
         I::Tower,
+        I::ManualLine,
+        I::ManualFace,
     ]
     .into_iter()
     .map(|k| name(all(k)))

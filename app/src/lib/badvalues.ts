@@ -9,7 +9,7 @@ import type { ObjectNotice } from "./types";
 
 /** What the core refuses (Tauri `object_bad_value`), also read back from a refusal's text. */
 export interface BadValueInfo {
-  kind: "dormer" | "chimney" | "roof_opening" | "window";
+  kind: "dormer" | "chimney" | "roof_opening" | "window" | "manual_line" | "manual_face";
   index: number;
   code: string;
 }
@@ -54,11 +54,13 @@ const KINDS = new Map<string, BadValueInfo["kind"]>([
   ["chimney", "chimney"],
   ["roof opening", "roof_opening"],
   ["roof window", "window"],
+  ["hand-drawn line", "manual_line"],
+  ["hand-drawn face", "manual_face"],
 ]);
 
 /** The refusal a save or a revert gives as text (`edit::values::BadValue::message`). */
 export function badValueFromDetail(detail: string | null | undefined): BadValueInfo | null {
-  const m = (detail ?? "").match(/^([a-z_]+): (dormer|chimney|roof opening|roof window) (\d+): /);
+  const m = (detail ?? "").match(/^([a-z_]+): (dormer|chimney|roof opening|roof window|hand-drawn line|hand-drawn face) (\d+): /);
   const kind = m && KINDS.get(m[2]);
   if (!m || !kind || !badValueText(m[1])) return null;
   return { code: m[1], kind, index: +m[3] };

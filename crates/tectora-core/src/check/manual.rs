@@ -216,8 +216,16 @@ pub const ON_GROUND: &str = "on_ground";
 const BELOW_GROUND: f64 = 0.005;
 /// A typed length this many times the drawn one is told.
 const TYPED_TIMES: f64 = 10.0;
+/// How far beside another line a hand-drawn one may lie in plan and be the
+/// same, m: a step of the plan's grid, on which the roof's own lines need not
+/// lie, with the rounding of both to millimetres.
+const SAME_LINE: f64 = 0.05 + 1e-3;
 /// Height a hand-drawn line may lie off another one and be the same, m.
 const SAME_HEIGHT: f64 = 0.1;
+/// From this far beyond its shaft a tower's roof is told, m.
+const UNUSUAL_REACH: f64 = 3.0;
+/// From this many times the width of its shaft a tower's roof is told.
+const UNUSUAL_TIMES: f64 = 3.0;
 /// Pairs of lines compared for [`WarningKind::DoubledLine`] at most, as
 /// [`MANUAL_CLIP_BUDGET`].
 const LINE_PAIRS: usize = 50_000_000;
@@ -226,7 +234,7 @@ const LINE_PAIRS: usize = 50_000_000;
 /// `project` by themselves (`INP-007`), each with the plan point it is at: a
 /// face of unusual size, place or pitch, a line that is not level, under the
 /// ground or typed far longer than drawn, one that is counted twice, and a
-/// tower of unusual height.
+/// tower of unusual height or with a wide tier on the point of the one under it.
 fn odd_items(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<(Point2, RoofWarning)> {
     let mut out = Vec::new();
     let boxes: Vec<[f64; 4]> = project.parts.iter().map(|p| bbox(&p.outline())).collect();
@@ -250,11 +258,7 @@ fn odd_items(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<(Point2, Ro
         // Between the boxes: never more than the distance itself.
         let own = bbox(&f.points);
         let away = (boxes.iter())
-            .map(|b| {
-                let x = (b[0] - own[2]).max(own[0] - b[2]).max(0.0);
-                let y = (b[1] - own[3]).max(own[1] - b[3]).max(0.0);
-                x.hypot(y)
-            })
+            .map(|b| boxes_away(b, &own))
             .fold(f64::INFINITY, f64::min);
         if away.is_finite() && away > FAR_FACE {
             say(WarningKind::UnusualFaceSize, away, Some(FAR));
@@ -312,6 +316,25 @@ fn odd_items(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<(Point2, Ro
             };
             out.push((t.center, w));
         }
+        // Wider than any tower's roof by a slip of the point or by meaning:
+        // the overhang too, which carries the roof out as a tier does.
+        let out_by = t.reach().max(t.overhang);
+        if (out_by > UNUSUAL_REACH + 1e-9 || t.widest() > UNUSUAL_TIMES * t.width + 1e-9)
+            && t.problems().is_empty()
+        {
+            let w = RoofWarning {
+                towers: vec![k],
+                ..RoofWarning::new(WarningKind::UnusualTowerSize, out_by)
+            };
+            out.push((t.center, w));
+        }
+        if let Some(wide) = t.wide_on_a_point().filter(|_| t.problems().is_empty()) {
+            let w = RoofWarning {
+                towers: vec![k],
+                ..RoofWarning::new(WarningKind::TowerTierOnPoint, wide)
+            };
+            out.push((t.center, w));
+        }
     }
     out
 }
@@ -351,7 +374,8 @@ pub(super) fn odd_items_alone(project: &crate::Project) -> Vec<RoofWarning> {
 }
 
 /// For each hand-drawn line, how much of its counted length lies on a
-/// calculated line of its code or on a hand-drawn line before it, m
+/// calculated line of its code, of a roof or a tower, or on a hand-drawn line
+/// before it, m
 /// ([`WarningKind::DoubledLine`] with `line`).
 fn doubled_by_hand(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<f64> {
     type Line = ([f64; 3], [f64; 3]);
@@ -360,10 +384,17 @@ fn doubled_by_hand(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<f64> 
     if hand.is_empty() {
         return out;
     }
-    let roof: Vec<(&str, Line)> = (geos.iter().filter(|g| g.error.is_none()))
+    let mut roof: Vec<(&str, Line)> = (geos.iter().filter(|g| g.error.is_none()))
         .flat_map(|g| &g.lines)
         .map(|l| (l.dacad_code(), (l.a, l.b)))
         .collect();
+    // The towers' lines count with the roof's.
+    let towers = crate::tower::results(project);
+    for l in towers.iter().flatten().flat_map(|r| &r.lines) {
+        let n = l.points.len();
+        let sides = if l.closed { n } else { n.saturating_sub(1) };
+        roof.extend((0..sides).map(|i| (l.code, (l.points[i], l.points[(i + 1) % n]))));
+    }
     let mut left = LINE_PAIRS;
     for (i, l) in hand.iter().enumerate() {
         let run = (l.b[0] - l.a[0]).hypot(l.b[1] - l.a[1]);
@@ -403,14 +434,17 @@ fn shared_share(l: ([f64; 3], [f64; 3]), run: f64, o: ([f64; 3], [f64; 3])) -> O
     // Along `l` and off it, m.
     let at = |p: [f64; 3]| {
         let (x, y) = (p[0] - a[0], p[1] - a[1]);
-        (x * u[0] + y * u[1], (y * u[0] - x * u[1]).abs())
+        (x * u[0] + y * u[1], y * u[0] - x * u[1])
     };
     let ((c, off_c), (d, off_d)) = (at(o.0), at(o.1));
-    if !(off_c <= NEAR && off_d <= NEAR) {
+    let (from, to) = (c.min(d).max(0.0), c.max(d).min(run));
+    let shared = to - from;
+    if shared <= DOUBLED_TOL || shared.is_nan() {
         return None;
     }
-    let (from, to) = (c.min(d).max(0.0), c.max(d).min(run));
-    if to - from <= DOUBLED_TOL {
+    // Beside each other where both run, not where one goes on alone.
+    let off = |s: f64| (off_c + (off_d - off_c) * (s - c) / (d - c)).abs();
+    if !(off(from) <= SAME_LINE && off(to) <= SAME_LINE) {
         return None;
     }
     let flat = |l: ([f64; 3], [f64; 3])| l.0[2] == 0.0 && l.1[2] == 0.0;

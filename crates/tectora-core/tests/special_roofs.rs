@@ -104,9 +104,10 @@ fn kinds(p: &Project) -> Vec<K> {
     warned(p).iter().map(|(_, w)| w.kind).collect()
 }
 
-/// The one warning of the job.
+/// The one warning of the job, a tower of unusual size aside.
 fn only(p: &Project) -> RoofWarning {
-    let all = warned(p);
+    let mut all = warned(p);
+    all.retain(|(_, w)| w.kind != K::UnusualTowerSize);
     assert_eq!(all.len(), 1, "{all:?}");
     all[0].1.clone()
 }
@@ -221,7 +222,12 @@ fn objects_beside_a_flat_roof_and_its_dormers_do_not_count_as_on_it() {
     p.chimneys.push(block(19.0, 5.0, 0.6, 0.6, 5.0));
     p.chimneys.push(block(4.0, 5.0, 0.6, 0.6, 5.0));
     p.roof_openings.push(block(17.0, 5.0, 0.6, 0.6, 0.0));
-    let off = [K::WindowOffRoof, K::ChimneyOffRoof, K::OpeningOffRoof];
+    let off = [
+        K::WindowOffRoof,
+        K::ChimneyOffRoof,
+        K::OpeningOffRoof,
+        K::FlatRoofDormer,
+    ];
     assert_eq!(kinds(&p), off);
     let c = object_counts(&p, &tectora_core::calc::generate_project(&p));
     assert_eq!(
@@ -244,19 +250,38 @@ fn objects_beside_a_flat_roof_and_its_dormers_do_not_count_as_on_it() {
     assert_eq!(warned(&p).iter().find_map(chimney), Some(Some(1)));
 }
 
-/// OBJ-13: a dormer in a job with a flat roof is stored by a write of the whole
-/// job (`object_values.rs::a_dormer_looks_down_the_slope`) and is never counted
-/// as on the roof; the tool that adds one refuses (MCP `special_roofs.rs`).
+/// OBJ-13: refused where the write adds it, not where the job becomes flat,
+/// is edited, or has its building copied.
 #[test]
-fn a_dormer_stored_on_a_flat_roof_is_left_out() {
+fn no_write_puts_a_dormer_on_a_flat_roof() {
     let was = flat(house());
     let mut with = was.clone();
     dormer(&mut with, 4.0);
-    assert_eq!(check_written(Some(&was), &with), Ok(()));
-    let geos = tectora_core::calc::generate_project(&with);
-    let n = object_counts(&with, &geos).dormers;
-    assert_eq!((n.on_roof, n.left_out), (0, vec![0]));
-    near(roof_totals(&with).roof_area, 99.0);
+    assert!(refused(&was, &with).starts_with("flat_roof_dormer: dormer 0: "));
+    let pitched = Project {
+        flat_roof: false,
+        ..with.clone()
+    };
+    assert_eq!(check_written(Some(&pitched), &with), Ok(()));
+    let mut moved = with.clone();
+    moved.dormers.clear();
+    dormer(&mut moved, 5.0);
+    assert_eq!(check_written(Some(&with), &moved), Ok(()));
+    let mut two = with.clone();
+    dormer(&mut two, 1.0);
+    assert!(refused(&with, &two).starts_with("flat_roof_dormer: dormer 1: "));
+    two.parts.push(building(30.0, 0.0, 10.0, 8.0, 3.0, 0.5));
+    assert_eq!(check_written(Some(&with), &two), Ok(()));
+    // A building beside another dormer is no copy of it.
+    let d = default_params(DormerKind::Hip, Point2::new(1.0, 1.0), 0.0, 5.0);
+    two.dormers[1] = build_dormer(&d);
+    assert!(refused(&with, &two).starts_with("flat_roof_dormer: dormer 1: "));
+    // Undo of its deletion.
+    let own = RestoredObjects {
+        dormers: with.dormers.clone(),
+        ..Default::default()
+    };
+    commands::check_write_restoring(Some(&was), &with, &own).unwrap();
 }
 
 // Towers.
@@ -303,22 +328,38 @@ fn no_write_makes_a_tower_far_wider_than_its_shaft() {
     commands::check_write_restoring(Some(&was), &stored, &own).unwrap();
 }
 
-/// SPEC-16: said by the tool that makes a tower; the dialog moves tiers in any
-/// order (`app/e2e/towers.e2e.ts`).
+/// SPEC-16: the 1 m wide pyramid upside down on a spire's tip calculates and
+/// stands on nothing; a knob or a spike on the tip is a finial.
 #[test]
-fn a_tier_on_a_point_is_named_for_the_tool() {
-    use tectora_core::edit::special::tier_on_point;
-    let on_point = tower(
-        5.0,
-        4.0,
-        7.0,
-        vec![tier(2.0, 0.0), tier(2.0, 3.0), tier(1.0, 0.0)],
+fn a_wide_tier_on_a_point_is_a_notice_and_a_finial_is_not() {
+    let mut p = house();
+    p.towers
+        .push(tower(5.0, 4.0, 7.0, vec![tier(2.0, 0.0), tier(1.0, 1.0)]));
+    assert_eq!(check_written(Some(&house()), &p), Ok(()));
+    let w = only(&p);
+    assert_eq!(
+        (w.kind, w.towers.as_slice()),
+        (K::TowerTierOnPoint, &[0][..])
     );
-    let e = tier_on_point(None, &on_point).unwrap();
-    assert!(e.ends_with("(tower_tier_on_point)"), "{e}");
-    assert_eq!(tier_on_point(Some(&on_point), &on_point), None);
-    let sound = tower(5.0, 4.0, 7.0, vec![tier(2.0, 1.0), tier(1.0, 0.0)]);
-    assert_eq!(tier_on_point(None, &sound), None);
+    near(w.value, 1.0);
+    assert!(w.kind.is_notice());
+    for fine in [
+        // A diamond of 0.4 m, a ball of 0.3 m, a spike, and no point at all.
+        vec![tier(2.0, 0.0), tier(0.2, 0.4), tier(0.2, 0.0)],
+        vec![
+            tier(2.0, 0.0),
+            TowerTier {
+                bulge: 0.15,
+                ..tier(0.3, 0.0)
+            },
+        ],
+        vec![tier(2.0, 0.0), tier(1.0, 0.0)],
+        vec![tier(2.0, 1.0), tier(1.0, 0.0)],
+    ] {
+        p.towers[0].tiers = fine;
+        assert!(p.towers[0].problems().is_empty());
+        assert_eq!(kinds(&p), []);
+    }
 }
 
 /// No preset comes near the two rules, at any width a tower may have.
@@ -371,7 +412,7 @@ fn a_tower_roof_through_the_house_beside_it_is_told() {
     near(w.value, RIDGE - 2.0);
     // Above the house, and beside it with a roof of its own size.
     p.towers[0].base_height = 7.0;
-    assert_eq!(kinds(&p), []);
+    assert_eq!(kinds(&p), [K::UnusualTowerSize]);
     p.towers[0] = tower(-1.6, 4.0, 1.0, vec![tier(1.0, 0.0)]);
     assert_eq!(kinds(&p), []);
 }
@@ -412,11 +453,9 @@ fn lowering_a_building_puts_nothing_under_the_ground() {
     p.manual_lines
         .push(line([2.0, 2.0, 1.0], [4.0, 2.0, 1.0], "F"));
     refused(&p, "line index 0");
-    // One drawn in plan has no height to lose, and keeps none.
+    // One drawn in plan has no height to lose: it refuses nothing.
     p.manual_lines[0] = line([2.0, 2.0, 0.0], [4.0, 2.0, 0.0], "F");
-    let was = p.clone();
     assert!(set_part_height(&mut p, 0, 0.0).unwrap());
-    assert_eq!(p.manual_lines, was.manual_lines);
     // Down and up again is where it was.
     p.towers.push(tower(5.0, 4.0, 5.0, vec![tier(2.0, 0.0)]));
     p.chimneys.push(block(2.0, 2.0, 0.6, 0.6, 5.0));
@@ -462,8 +501,8 @@ fn a_hand_drawn_face_of_unusual_size_place_or_pitch_is_a_notice() {
     let (kind, value, code) = told(face(1510.0, 0.0, 5.0, 5.0, 0.0));
     assert_eq!((kind, value), (K::UnusualFaceSize, 1500.0));
     assert_eq!(code.as_deref(), Some(FAR));
-    assert_eq!(kinds(&with(face(20.0, 0.0, 2.0, 2.0, 75.0))), []);
-    let (kind, value, _) = told(face(20.0, 0.0, 2.0, 2.0, 89.9));
+    assert_eq!(kinds(&with(face(11.0, 0.0, 2.0, 2.0, 75.0))), []);
+    let (kind, value, _) = told(face(11.0, 0.0, 2.0, 2.0, 89.9));
     assert_eq!((kind, value), (K::UnusualFacePitch, 89.9));
     // A job without a building has them of its own.
     let mut alone = with(face(0.0, 0.0, 2.0, 2.0, 89.9));
@@ -553,6 +592,118 @@ fn a_hand_drawn_line_that_cannot_be_true_is_a_notice() {
     assert_eq!(told(typed(250.0)), []);
 }
 
+/// NEW-SPEC-01: down to the ground and up again a sloping line is as long as
+/// it was, and stands where it stood.
+#[test]
+fn a_line_goes_down_and_up_with_its_building() {
+    let mut p = house();
+    p.manual_lines = vec![
+        line([2.0, 0.0, 3.0], [6.0, 4.0, 6.0], "K"),
+        line([2.0, 1.0, 0.0], [6.0, 1.0, 0.0], "K"),
+        line([2.0, 1.0, 0.0], [6.0, 4.0, 5.0], "K"),
+    ];
+    let was = p.clone();
+    let long = |p: &Project| -> Vec<f64> { p.manual_lines.iter().map(|l| l.length()).collect() };
+    for f in [set_part_height, set_part_eave_height] {
+        assert!(f(&mut p, 0, 0.0).unwrap());
+        for (now, then) in long(&p).iter().zip(long(&was)) {
+            assert!((now - then).abs() < 1e-9, "{now} for {then}");
+        }
+        assert!(f(&mut p, 0, 3.0).unwrap());
+        assert_eq!(p.manual_lines, was.manual_lines);
+    }
+}
+
+/// SPEC-06 again: a step of the plan's 5 cm grid off the ridge, on either
+/// side, and a line of a tower.
+#[test]
+fn a_line_a_grid_step_beside_another_is_on_it() {
+    let told = |depth: f64, y: f64| {
+        let mut p = Project::new("House");
+        p.parts.push(building(0.0, 0.0, 10.0, depth, 3.0, 0.5));
+        p.manual_lines = vec![line([0.0, y, 0.0], [10.0, y, 0.0], "F")];
+        kinds(&p).contains(&K::DoubledLine)
+    };
+    // The ridge lies in the middle of the depth.
+    for (depth, y) in [
+        (8.05, 4.0),
+        (8.05, 4.05),
+        (8.15, 4.05),
+        (8.25, 4.15),
+        (9.05, 4.5),
+        (8.0, 4.05),
+        (8.0, 3.95),
+    ] {
+        assert!(told(depth, y), "{depth} {y}");
+    }
+    for y in [4.06, 3.94, 4.1, 3.9] {
+        assert!(!told(8.0, y), "{y}");
+    }
+    // Askew past the ends of the ridge: the piece along it.
+    let mut p = house();
+    p.manual_lines = vec![line([1.0, 4.0, 0.0], [9.0, 4.05, 0.0], "F")];
+    near(only(&p).value, 8.0);
+    // The eave of a tower of 2 m with 0.3 m of overhang.
+    let mut p = house();
+    p.towers.push(Tower {
+        overhang: 0.3,
+        ..tower(5.0, 4.0, 7.0, vec![tier(2.0, 0.0)])
+    });
+    p.manual_lines = vec![line([3.7, 2.7, 0.0], [6.3, 2.7, 0.0], "T")];
+    near(only(&p).value, 2.6);
+    p.manual_lines[0].code = "K".into();
+    assert_eq!(kinds(&p), []);
+    // Its hips, on a flat roof and in a job without a building too.
+    p.towers[0].overhang = 0.0;
+    p.manual_lines[0] = line([4.0, 3.0, 0.0], [5.0, 4.0, 0.0], "G");
+    assert_eq!(kinds(&p), [K::DoubledLine]);
+    p.flat_roof = true;
+    assert_eq!(kinds(&p), [K::DoubledLine]);
+    p.parts.clear();
+    let alone = job_warnings(&p, &[]);
+    assert!(alone.iter().any(|w| w.kind == K::DoubledLine), "{alone:?}");
+}
+
+/// SPEC-04 again: between a tower's usual size and the bound of 20 m.
+#[test]
+fn an_unusually_wide_tower_is_a_notice() {
+    let with = |t: Tower| Project {
+        towers: vec![t],
+        ..house()
+    };
+    let wide = |w: f64| tower(5.0, 4.0, 7.0, vec![tier(1.0, w), tier(1.0, 0.0)]);
+    let told = |t: Tower| {
+        let all = warned(&with(t));
+        (all.into_iter().map(|(_, w)| w)).find(|w| w.kind == K::UnusualTowerSize)
+    };
+    // 2 m wide: 3 m beyond it is 8 m, three times it is 6 m.
+    assert_eq!(told(wide(6.0)), None);
+    let w = told(wide(6.1)).unwrap();
+    assert!(w.kind.is_notice());
+    assert_eq!(w.towers, [0]);
+    near(w.value, 2.05);
+    near(told(wide(41.9)).unwrap().value, 19.95);
+    // Stored beyond the bound; a wide shaft; its curve and its overhang.
+    near(told(wide(200.0)).unwrap().value, 99.0);
+    let shaft = |w: f64, t: Tower| Tower { width: w, ..t };
+    assert_eq!(told(shaft(10.0, wide(16.0))), None);
+    assert!(told(shaft(10.0, wide(16.1))).is_some());
+    let out = |overhang| Tower {
+        overhang,
+        ..tower(5.0, 4.0, 60.0, vec![tier(1.0, 0.0)])
+    };
+    assert_eq!(told(out(3.0)), None);
+    near(told(out(3.5)).unwrap().value, 3.5);
+    // No preset of a usual size.
+    use TowerPreset::*;
+    for kind in [Pyramid, Octagon, Cone, Helm, Onion, Baroque] {
+        for w in [0.5, 1.0, 2.0, 4.0, 8.0] {
+            let t = preset(kind, Point2::new(5.0, 4.0), w, 9.0);
+            assert_eq!(told(t), None, "{kind:?} {w}");
+        }
+    }
+}
+
 // Windows and objects past the roof.
 
 /// JOB-02: at 5 degrees the 4 m of plan above the window's foot are a slope of
@@ -591,6 +742,80 @@ fn a_window_placed_under_the_ridge_is_told_by_its_number() {
     let w = only(&p);
     assert_eq!((w.kind, w.item), (K::WindowPastFace, Some(1)));
     near(w.value, 1.12 - 0.8 * 0.01 / 35f64.to_radians().cos());
+}
+
+/// SEQ-08 again: with its foot on the very ridge nothing is deducted for the
+/// window, however it came there; the other one of its size is not named.
+#[test]
+fn a_window_on_the_ridge_is_told_with_its_whole_area() {
+    let window = |x, y| RoofWindow {
+        x,
+        y,
+        width: 0.8,
+        height: 1.4,
+    };
+    let bare = roof_totals(&house()).roof_area;
+    for others in [vec![], vec![window(6.0, 1.0)], vec![window(6.0, 7.0)]] {
+        for first in [true, false] {
+            let mut p = house();
+            p.windows = others.clone();
+            let i = if first { 0 } else { others.len() };
+            p.windows.insert(i, window(3.0, 4.0));
+            let w = only(&p);
+            assert_eq!((w.kind, w.item), (K::WindowPastFace, Some(i)), "{others:?}");
+            near(w.value, 1.12);
+            near(roof_totals(&p).roof_area, bare - 1.12 * others.len() as f64);
+        }
+    }
+    // The house 10 x 6 m round a window at 3 m.
+    let mut p = Project::new("House");
+    p.parts.push(building(0.0, 0.0, 10.0, 6.0, 3.0, 0.5));
+    p.windows.push(window(3.0, 3.0));
+    assert_eq!(only(&p).kind, K::WindowPastFace);
+    // Turned with its house by 30 degrees.
+    let mut p = house();
+    p.windows.push(window(3.0, 4.0));
+    let turn = tectora_core::edit::transform::PlanMap::Rotate {
+        centre: Point2::new(0.0, 0.0),
+        deg: 30.0,
+    };
+    tectora_core::edit::transform::transform_part(&mut p, 0, turn, 0);
+    assert!(kinds(&p).contains(&K::WindowPastFace), "{:?}", kinds(&p));
+}
+
+/// No object on a roof is silently left out of the figures: whatever lies on
+/// a grid of 0.5 m, its edges on the eaves and the ridge, is deducted or told.
+#[test]
+fn what_is_not_deducted_is_told_wherever_it_lies() {
+    for base in [house(), flat(house())] {
+        let bare = roof_totals(&base).roof_area;
+        for i in 0..=26 {
+            for j in 0..=22 {
+                let (x, y) = (-1.5 + 0.5 * f64::from(i), -1.5 + 0.5 * f64::from(j));
+                for kind in [ItemKind::Window, ItemKind::Chimney, ItemKind::RoofOpening] {
+                    let mut p = base.clone();
+                    match kind {
+                        ItemKind::Window => p.windows.push(RoofWindow {
+                            x,
+                            y,
+                            width: 1.0,
+                            height: 1.0,
+                        }),
+                        ItemKind::Chimney => p.chimneys.push(block(x, y, 1.0, 1.0, 7.0)),
+                        _ => p.roof_openings.push(block(x, y, 1.0, 1.0, 0.0)),
+                    }
+                    let off = bare - roof_totals(&p).roof_area;
+                    // The plan of 1 m2, or a window as large, is off.
+                    let whole = off > 0.99;
+                    assert!(
+                        whole || !kinds(&p).is_empty(),
+                        "{kind:?} at {x} {y}, flat {}: {off} m2 off, silent",
+                        p.flat_roof
+                    );
+                }
+            }
+        }
+    }
 }
 
 /// Addendum 4: stored so, or left so by an edit of the walls.
@@ -656,15 +881,18 @@ fn a_line_laid_on_the_roof_is_told_as_it_lies() {
     assert_eq!(told((9.0, 4.0), (12.0, 4.0)), [K::LineNotLevel]);
 }
 
-/// GEO-012 and SPEC-11: an end beside every roof lies at height 0 and stays
-/// there, whatever the height of the building.
+/// GEO-012 and SPEC-11: an end beside every roof lies at height 0 and goes
+/// with its line, whose length stays; the notice says where it is.
 #[test]
-fn the_end_of_a_line_beside_the_roof_does_not_move_with_the_building() {
+fn the_end_of_a_line_beside_the_roof_moves_with_its_line() {
     let mut p = house();
     p.manual_lines = vec![line([8.0, 4.0, 5.0], [11.0, 4.0, 0.0], "K")];
+    let long = p.manual_lines[0].length();
     assert!(set_part_height(&mut p, 0, 2.0).unwrap());
     assert_eq!(p.manual_lines[0].a[2], 4.0);
-    assert_eq!(p.manual_lines[0].b[2], 0.0);
+    assert_eq!(p.manual_lines[0].b[2], -1.0);
+    near(p.manual_lines[0].length(), long);
+    assert_eq!(kinds(&p), [K::LineBelowGround]);
 }
 
 /// SEQ-05 beside JOB-02: one fact about a window is told once.

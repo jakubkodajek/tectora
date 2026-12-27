@@ -166,7 +166,8 @@ The tools cover every operation of the Tectora editor:
   part's eaves and no other part's, and says so in `objects_note`),
   `delete_items` (a part goes with the towers standing on it and the
   dormers, chimneys, roof windows and roof openings on its roof; hand-drawn
-  lines and faces stay; the answer's `removed_with_parts` lists what went
+  lines and faces stay, and when the last building goes the answer's
+  `stays_without_building` counts what is left; `removed_with_parts` lists what went
   with it, by the indices before the delete; where the roof could not be
   calculated the objects are judged by the plan as for a move and
   `removed_with_parts_note` says so; every item is checked before anything
@@ -585,8 +586,7 @@ The tools cover every operation of the Tectora editor:
   stays).
 - Limits: shaft `width` and `depth` 0.1-100 m, 3-64 `sides`, a tier rises
   0-100 m and ends 0-200 m wide, `overhang` 0-10 m; no tier reaches more
-  than 20 m out from the shaft (`tower_tier_size`) and none stands on one
-  that ends in a point (`tower_tier_on_point`); at most 24 tiers a
+  than 20 m out from the shaft (`tower_tier_size`); at most 24 tiers a
   tower, 50 towers and 120 tiers of all towers in a job.
 - Every refusal of `set_tower` and of an arc ends with its code in
   parentheses. Towers: a problem's code (`tower_size`, `tower_tier_size`,
@@ -842,12 +842,31 @@ over 10 000 m², or with `code` `distance` over 1000 m from every building),
 `unusual_face_pitch` (`face`; over 75°), `line_not_level` (`line`: an eave or a
 ridge with ends `value` m apart in height, or with `code` `on_ground` a line
 of any counted code from the roof down to an end at height 0), `line_below_ground` (`line`),
-`line_typed_length` (`line`; over ten times the drawn length) and
-`unusual_tower_height` (`towers`; base over 30 m, or a roof over 30 m tall).
+`line_typed_length` (`line`; over ten times the drawn length),
+`unusual_tower_height` (`towers`; base over 30 m, or a roof over 30 m tall),
+`tower_tier_on_point` (`towers`; a tier `value` m wide on the point of the one
+under it, where nothing carries it; a knob up to 0.5 m wide is not told) and
+`unusual_tower_size` (`towers`; its roof reaches over 3 m beyond the shaft, or
+is over three times as wide).
 Check the value against the drawing (cm or mm typed as m).
 A flat roof is checked too: buildings that lie on each other
 (`overlapping_faces`), objects off the roof or on each other, and dormers,
-which it does not have. `add_dormer` on it is refused (`flat_roof_dormer`).
+which it does not have. A write that adds one is refused (`flat_roof_dormer`);
+one that was there when the roof was made flat stays in the job, out of the
+figures, with a warning of that name (`dormer`).
+What an edit leaves behind counts until it is deleted: `manual_without_building`
+(`value` hand-drawn items at no building, `face` and `line` the first of each)
+after a building was deleted or moved, `tower_without_building` (`towers`)
+after a wall moved away from a tower. Move or delete them, or tell the user.
+Deleting a dormer deletes the windows, chimneys and openings that lie wholly on
+its own roof; `delete_items` names them in `removed_with_dormers`.
+A hand-drawn line keeps its ends when the pitch, an eave or the outline changes:
+the answer of a write that took the roof away from one lists it in
+`lines_off_roof` (`line`, `value` m off). Its length counts as drawn; set it
+again with `set_manual`. Only that answer says so, `calc` does not.
+A hand-drawn line with a negative typed length (`line_length`) or a face with a
+pitch outside 0-89.9 degrees (`face_pitch`) in an older job is left out and
+listed in `problems`; set it again with `set_manual`.
 `set_part_height` that would put a dormer, chimney or line below the ground
 is refused (`below_ground`).
 `manual_face_too_few_corners` (`face`, `value` its corners): a stored

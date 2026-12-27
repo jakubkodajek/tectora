@@ -233,11 +233,12 @@ fn a_dormer_looks_down_the_slope() {
     for deg in [47.0, 90.0, 180.0, 270.0, -90.0] {
         refused(Some(&none), &at(deg), "dormer_direction");
     }
-    // A level roof has no slope to look down.
+    // A level roof has no slope to look down: the dormer a roof made flat
+    // has may be turned any way.
+    let mut before = at(0.0);
+    before.flat_roof = true;
     let mut flat = at(180.0);
     flat.flat_roof = true;
-    let mut before = none.clone();
-    before.flat_roof = true;
     taken(Some(&before), &flat);
 }
 

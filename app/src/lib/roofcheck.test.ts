@@ -388,8 +388,13 @@ describe("a calculation warning's row says what the Results tab says (ERR-002)",
     line_below_ground: { kind: "line_below_ground", value: -50, line: 1 },
     line_typed_length: { kind: "line_typed_length", value: 150, line: 1 },
     unusual_tower_height: { kind: "unusual_tower_height", value: 500, towers: [1] },
+    tower_tier_on_point: { kind: "tower_tier_on_point", value: 1, towers: [1] },
+    unusual_tower_size: { kind: "unusual_tower_size", value: 8, towers: [1] },
+    flat_roof_dormer: { kind: "flat_roof_dormer", value: 0, dormer: 1 },
+    manual_without_building: { kind: "manual_without_building", value: 3, face: 0, line: 1 },
+    tower_without_building: { kind: "tower_without_building", value: 3.5, towers: [1] },
   };
-  const notices = new Set(["plane_over_wall", "merged_planes", "far_from_origin", "manual_face_over_roof", "overhang_left_out", "walls_near_line", "unusual_face_size", "unusual_face_pitch", "line_not_level", "line_below_ground", "line_typed_length", "unusual_tower_height"]);
+  const notices = new Set(["plane_over_wall", "merged_planes", "far_from_origin", "manual_face_over_roof", "overhang_left_out", "walls_near_line", "unusual_face_size", "unusual_face_pitch", "line_not_level", "line_below_ground", "line_typed_length", "unusual_tower_height", "unusual_tower_size", "tower_tier_on_point"]);
   /** The item the core makes of `w` (`roofcheck/calc.rs` `warning_item`). */
   const asItem = (w: RoofWarning): Item => {
     const object =

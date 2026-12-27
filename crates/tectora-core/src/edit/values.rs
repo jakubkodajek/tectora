@@ -24,7 +24,8 @@ use super::probe::{host_height_at, host_plane_at};
 use super::transform::{ItemKind, ItemRef, item_centre};
 use crate::geom::Point2;
 use crate::model::{
-    Chimney, Dormer, MAX_CHIMNEY_ABOVE_ROOF, MIN_OBJECT_SIDE, Problem, ProblemItem, Project,
+    Chimney, Dormer, MAX_CHIMNEY_ABOVE_ROOF, MIN_OBJECT_SIDE, ManualLine, Problem, ProblemItem,
+    Project,
 };
 use crate::result::RoofGeometry;
 
@@ -49,7 +50,11 @@ pub struct BadValue {
 impl BadValue {
     /// The refusal as the MCP tools and the save say it.
     pub fn message(&self) -> String {
-        let what = kind_name(self.item.kind);
+        let what = match self.item.kind {
+            ItemKind::ManualLine => "hand-drawn line",
+            ItemKind::ManualFace => "hand-drawn face",
+            kind => kind_name(kind),
+        };
         format!("{}: {what} {}: {}", self.code, self.item.index, self.why)
     }
 }
@@ -153,7 +158,8 @@ fn same_outline(a: &Chimney, b: &Chimney) -> bool {
     a.len() == b.len() && a.iter().zip(&b).all(|(x, y)| (x - y).abs() <= SAME_SIZE)
 }
 
-/// The first object (window, chimney, opening, a dormer's end) of `after`
+/// The first object (window, chimney, opening, a dormer's end, a hand-drawn
+/// line or face) of `after`
 /// with an input problem ([`Project::problems`]) that none of `known` had
 /// ([`buildable::new_problems`]) and that it was not moved or copied with.
 /// The walls of a dormer are [`buildable::first_unbuildable`]'s; a tower the
@@ -179,6 +185,15 @@ pub(super) fn broken_object(known: &[&Project], after: &Project) -> Option<BadVa
         ProblemItem::Window => {
             let (a, b) = (&s.windows[i], &after.windows[k]);
             a.width == b.width && a.height == b.height
+        }
+        ProblemItem::ManualLine => {
+            // A length that is no number is the same one again.
+            let bits = |l: &ManualLine| l.length.map(f64::to_bits);
+            bits(&s.manual_lines[i]) == bits(&after.manual_lines[k])
+        }
+        ProblemItem::ManualFace => {
+            let pitch = |p: &Project, i: usize| p.manual_faces[i].pitch_deg.to_bits();
+            pitch(s, i) == pitch(after, k)
         }
         ProblemItem::Part | ProblemItem::Tower => false,
     };
@@ -223,13 +238,15 @@ fn kind_of(item: ProblemItem) -> Option<ItemKind> {
         ProblemItem::Chimney => Some(ItemKind::Chimney),
         ProblemItem::Opening => Some(ItemKind::RoofOpening),
         ProblemItem::Window => Some(ItemKind::Window),
+        ProblemItem::ManualLine => Some(ItemKind::ManualLine),
+        ProblemItem::ManualFace => Some(ItemKind::ManualFace),
         ProblemItem::Part | ProblemItem::Tower => None,
     }
 }
 
 /// Whether two dormers are one that was moved, turned, mirrored or lifted
 /// with its building: a copy of a stored dormer keeps what it broke.
-fn same_dormer(a: &DormerParams, b: &DormerParams) -> bool {
+pub(super) fn same_dormer(a: &DormerParams, b: &DormerParams) -> bool {
     let same = |x: f64, y: f64| (x - y).abs() <= SAME_SIZE;
     a.kind == b.kind
         && same(a.width, b.width)

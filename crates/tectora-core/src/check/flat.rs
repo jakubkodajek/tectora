@@ -33,10 +33,64 @@ pub(crate) fn flat_roof(
         out.retain(|(k, g)| *k != i || g.kind != w.kind);
         out.push((i, w));
     }
-    out.extend(off_roof(&without, geos));
+    let lying = off_roof(&without, geos);
+    out.extend(not_taken(&without, geos, &lying));
+    out.extend(lying);
     out.extend(overlapping_objects(&without, geos));
     out.extend(towers_below_roof(&without, geos));
     out.extend(tower_roofs_blocked(&without, geos));
+    out
+}
+
+/// The objects a flat roof takes nothing off for though they lie on it: with
+/// a side on its very edge. They are not in the result, as one off the roof;
+/// one partly off it, or wholly, is in `told`.
+fn not_taken(
+    project: &crate::Project,
+    geos: &[RoofGeometry],
+    told: &[(usize, RoofWarning)],
+) -> Vec<(usize, RoofWarning)> {
+    use crate::edit::transform::{ItemKind, ItemRef};
+    let mut out = Vec::new();
+    let mut ask = |kind, index: usize, corners: &[Point2]| {
+        let off = match kind {
+            ItemKind::Window => WarningKind::WindowOffRoof,
+            ItemKind::Chimney => WarningKind::ChimneyOffRoof,
+            _ => WarningKind::OpeningOffRoof,
+        };
+        let it = ItemRef { kind, index };
+        let known = |w: &RoofWarning| {
+            (w.kind == off && w.item == Some(index))
+                || (w.kind == WarningKind::ObjectPartlyOffRoof && w.objects.contains(&it))
+        };
+        crate::work::tick(project.parts.iter().map(|p| p.edges.len()).sum());
+        if (project.parts.iter()).any(|p| crate::flat::takes(p, corners))
+            || told.iter().any(|(_, w)| known(w))
+        {
+            return;
+        }
+        if let Some(part) = corners
+            .first()
+            .and_then(|&q| nearest_part(project, geos, q))
+        {
+            let w = RoofWarning {
+                item: Some(index),
+                ..RoofWarning::new(off, 0.0)
+            };
+            out.push((part, w));
+        }
+    };
+    for (i, w) in project.windows.iter().enumerate() {
+        ask(ItemKind::Window, i, &[Point2::new(w.x, w.y)]);
+    }
+    for (kind, list) in [
+        (ItemKind::Chimney, &project.chimneys),
+        (ItemKind::RoofOpening, &project.roof_openings),
+    ] {
+        for (i, c) in list.iter().enumerate() {
+            ask(kind, i, &c.corners);
+        }
+    }
     out
 }
 

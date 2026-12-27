@@ -55,7 +55,6 @@ import type {
 } from "./types";
 
 /** What a checked save did (`Store::save_checked`). */
-/** The price-sheet list as numbers (`tectora_core::export::ListSummary`). */
 /** What deleting a building removes with it, by index before the delete (core `edit::transform::Removal`). */
 export interface PartRemoval {
   towers: number[];
@@ -65,6 +64,14 @@ export interface PartRemoval {
   roof_openings: number[];
 }
 
+/** What the delete of the last building leaves in the job, how many of each (core `edit::transform::Stays`). */
+export interface Stays {
+  manual_lines: number;
+  manual_faces: number;
+  towers: number;
+}
+
+/** The price-sheet list as numbers (`tectora_core::export::ListSummary`). */
 export interface ListSummary {
   decimals: number;
   windows: { face: string; width: number; height: number }[];
@@ -309,11 +316,19 @@ export const api = {
   deletePart: (project: Project, part: number) => invoke<{ project: Project; towers_removed: number[]; removed: PartRemoval; objects_by_plan: boolean }>("delete_part", { project, part }),
   /** Everything "Delete building" would remove with part `part` (core `edit::transform::removed_by_delete`), the job unchanged: what its question names, and whether the plan judged an object (`objects_by_plan`: the roof could not be calculated, too complex or failed). */
   removedByDelete: (project: Project, part: number) =>
-    invoke<{ towers_removed: number[]; removed: PartRemoval; objects_by_plan?: boolean }>("item_geometry", { request: { op: "towers_removed_by", project, part } }).then((r) => ({
+    invoke<{ towers_removed: number[]; removed: PartRemoval; objects_by_plan?: boolean; stays?: Stays | null }>("item_geometry", { request: { op: "towers_removed_by", project, part } }).then((r) => ({
       removed: r.removed,
       // The roof could not be calculated: the plan judged the objects.
       objects_by_plan: r.objects_by_plan === true,
+      // The last building goes: the hand-drawn lines and faces and the towers left without one.
+      stays: r.stays ?? null,
     })),
+  /** What goes with dormer `dormer` when it is deleted (core `edit::transform::removed_with_dormers`): the chimneys, windows and openings wholly on its own roof, by their indices, the job unchanged. */
+  removedWithDormer: (project: Project, dormer: number) =>
+    invoke<{ removed: PartRemoval }>("item_geometry", { request: { op: "removed_with_dormer", project, dormer } }).then((r) => r.removed),
+  /** The hand-drawn lines the edit from `before` to `project` took the roof away from (core `check::lines_off_roof`): each line's index and how far its farther end lies off the roof now, m. */
+  linesOffRoof: (before: Project, project: Project) =>
+    invoke<{ lines: { line: number; value: number }[] }>("item_geometry", { request: { op: "lines_off_roof", before, project } }).then((r) => r.lines),
   /** `part` moved so that the lowest x and y of its corners land on those of `old` (core `edit::transform::put_in_place_of`): where "Replace the selected building" puts the new roof, as MCP add_shape_part with replace_part. */
   putInPlaceOf: (part: RoofPart, old: RoofPart) =>
     invoke<{ part: RoofPart }>("item_geometry", { request: { op: "put_in_place_of", part, old } }).then((r) => r.part),

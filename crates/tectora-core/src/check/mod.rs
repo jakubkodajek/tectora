@@ -21,6 +21,7 @@ mod clip;
 pub(crate) mod coincide;
 mod flat;
 mod joins;
+mod left;
 mod manual;
 mod objects;
 mod outline;
@@ -32,6 +33,9 @@ mod sound;
 pub use flat::FLAT_ROOF;
 pub(crate) use flat::flat_roof;
 use joins::*;
+use left::left_behind;
+pub(crate) use left::left_behind_by_part;
+pub use left::{LineOffRoof, lines_off_roof};
 use manual::*;
 pub use manual::{FAR, FAR_FACE, ON_GROUND, UNUSUAL_FACE_AREA};
 pub use objects::*;
@@ -352,6 +356,28 @@ pub enum WarningKind {
     /// ground or is taller than that itself (`INP-007`). A notice. `towers`:
     /// the tower. `value`: that height, m.
     UnusualTowerHeight,
+    /// A tier wider than `tower::KNOB` stands on the point of the one under
+    /// it (`INP-007`): it calculates, but nothing carries it. A knob or a
+    /// spike there is a finial. A notice. `towers`: the tower. `value`: how
+    /// wide it is, m.
+    TowerTierOnPoint,
+    /// A tower's roof reaches more than 3 m beyond its shaft, or is more than
+    /// three times as wide (`INP-007`): usually a slip of the decimal point. A
+    /// notice. `towers`: the tower. `value`: how far beyond the shaft, m.
+    UnusualTowerSize,
+    /// The job has a flat roof and this dormer (`INP-007`): it is kept, and
+    /// left out of the figures and the counts. `dormer`: its index. `value`: 0.
+    FlatRoofDormer,
+    /// Hand-drawn faces or lines that count and lie at no building
+    /// (`INP-007`): each is farther from every one of the job than it is large
+    /// itself. A job without a building says nothing. One warning for all of them. `face`, `line`: the
+    /// first of each. `value`: how many they are.
+    ManualWithoutBuilding,
+    /// A tower whose shaft stands on no building of the job and at none
+    /// (`INP-007`), but near one: its figures count all the same. Over 20 m
+    /// away it stands free. `towers`: the tower. `value`: how far the nearest
+    /// building is, m.
+    TowerWithoutBuilding,
 }
 
 /// Plan area two hand-drawn faces may share (or a hand-drawn face and the
@@ -405,6 +431,8 @@ impl WarningKind {
                 | WarningKind::LineBelowGround
                 | WarningKind::LineTypedLength
                 | WarningKind::UnusualTowerHeight
+                | WarningKind::TowerTierOnPoint
+                | WarningKind::UnusualTowerSize
         )
     }
 }
@@ -529,6 +557,7 @@ pub fn job_warnings(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<Roof
     out.append(&mut manual_faces_overlap(&manual_plans(project, &crossing)));
     out.extend(manual_faces_too_few(project).into_iter().map(|(_, w)| w));
     out.extend(odd_items_alone(project));
+    out.extend(left_behind(project).into_iter().map(|(_, w)| w));
     out
 }
 
@@ -644,6 +673,13 @@ pub(crate) fn plan_box(pts: impl Iterator<Item = (f64, f64)>) -> [f64; 4] {
 pub(crate) fn boxes_apart(a: &[f64; 4], b: &[f64; 4]) -> bool {
     const APART: f64 = 1e-3;
     a[0] > b[2] + APART || b[0] > a[2] + APART || a[1] > b[3] + APART || b[1] > a[3] + APART
+}
+
+/// How far apart two boxes are, m: never more than what is in them.
+fn boxes_away(a: &[f64; 4], b: &[f64; 4]) -> f64 {
+    let x = (a[0] - b[2]).max(b[0] - a[2]).max(0.0);
+    let y = (a[1] - b[3]).max(b[1] - a[3]).max(0.0);
+    x.hypot(y)
 }
 
 /// The roof faces of a calculated roof with their plans and, of every two

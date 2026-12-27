@@ -93,6 +93,54 @@ pub fn roof_height_at(geos: &[RoofGeometry], p: Point2) -> Option<f64> {
         .reduce(f64::max)
 }
 
+/// How far the point `q` lies over or under the calculated roof, m; `None`
+/// where no roof lies under it. Any roof at its plan point counts, not the
+/// highest alone, and so do an upright face and the lines of the roof, which
+/// bound faces of more than one height there.
+pub fn height_off_roof(geos: &[RoofGeometry], q: [f64; 3]) -> Option<f64> {
+    /// In plan, m: the rounding of a corner to millimetres.
+    const BESIDE: f64 = 5e-3;
+    let p = Point2::new(q[0], q[1]);
+    roof_height_at(geos, p)?;
+    let mut least = f64::INFINITY;
+    for f in geos.iter().flat_map(|g| &g.faces) {
+        if over(&f.polygon, p)
+            && let Some(z) = plane_z(&f.polygon, p)
+        {
+            least = least.min((z - q[2]).abs());
+        }
+        // The heights a side of the face runs through at that point.
+        let n = f.polygon.len();
+        let mut span: Option<(f64, f64)> = None;
+        for i in 0..n {
+            let (a, b) = (f.polygon[i], f.polygon[(i + 1) % n]);
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let len2 = dx * dx + dy * dy;
+            let upright = len2.sqrt() <= BESIDE;
+            let t = if upright {
+                0.0
+            } else {
+                (((p.x - a[0]) * dx + (p.y - a[1]) * dy) / len2).clamp(0.0, 1.0)
+            };
+            if (a[0] + t * dx - p.x).hypot(a[1] + t * dy - p.y) > BESIDE {
+                continue;
+            }
+            let z = a[2] + t * (b[2] - a[2]);
+            let (low, high) = if upright {
+                (a[2].min(b[2]), a[2].max(b[2]))
+            } else {
+                (z, z)
+            };
+            let seen = span.get_or_insert((low, high));
+            *seen = (seen.0.min(low), seen.1.max(high));
+        }
+        if let Some((low, high)) = span {
+            least = least.min((low - q[2]).max(q[2] - high).max(0.0));
+        }
+    }
+    least.is_finite().then_some(least)
+}
+
 /// The shafts of the project's towers in plan, with the tower's index:
 /// where there is no roof to read a height from, however the buildings'
 /// faces run under it ([`tower_at`]).

@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { bar, clickPlan, openEditor, planMap, setField } from "./editor";
+import { bar, clickPlan, dormerDialog, openEditor, planMap, selectWall, setField } from "./editor";
 import { LIBRARY_DIR } from "./env";
 import { bridge, createExample, expect, loadProject, test } from "./fixtures";
 import { cs } from "./i18n";
@@ -103,4 +103,84 @@ test("a stored window larger than its face does not lock the one beside it", asy
   await setField(width, "80");
   await expect(width).toHaveValue("0,9");
   expect((await loadProject(id)).windows[1].width).toBe(0.9);
+});
+
+test("a dormer is deleted with the window on its roof, named in the question, and Undo brings both back", async ({ app, page }) => {
+  const id = await createExample("gable", "Vikýř s oknem");
+  const p = await loadProject(id);
+  p.dormers = [];
+  p.windows = [];
+  await bridge("save_project", { id, project: p });
+  p.dormers = [buildDormer({ ...defaultParams("gable", { x: 3, y: 1 }, 0, 6), width: 4 })];
+  p.windows = [{ x: 1, y: 2, width: 0.4, height: 0.4 }, { x: 3.6, y: 1.6, width: 0.4, height: 0.4 }];
+  await bridge("save_project", { id, project: p });
+  await openEditor(app, "Vikýř s oknem");
+  await clickPlan(page, 5, 1.6);
+  const del = bar(page, "dormer.title").getByRole("button", { name: cs("dormer.delete"), exact: true });
+  const question = cs("dormer.confirmDeleteObjects", { n: 1, what: cs("res.obj.windows", { n: 1 }) });
+  await app.answerConfirm(false);
+  await del.click();
+  await expect.poll(async () => (await app.dialogs()).map((d) => d.message)).toContain(question);
+  await app.answerConfirm(true);
+  await del.click();
+  await expect.poll(async () => (await loadProject(id)).dormers.length).toBe(0);
+  expect((await loadProject(id)).windows).toEqual([p.windows[0]]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await loadProject(id)).dormers.length).toBe(1);
+  expect((await loadProject(id)).windows).toEqual(p.windows);
+});
+
+test("a dormer set on a flat roof is refused with the reason and the next edit is saved", async ({ app, page }) => {
+  const id = await createExample("gable", "Plochá bez vikýře");
+  const p = await loadProject(id);
+  p.dormers = [];
+  p.flat_roof = true;
+  await bridge("save_project", { id, project: p });
+  await openEditor(app, "Plochá bez vikýře");
+  await page.getByRole("toolbar").first().getByRole("button", { name: cs("tool.dormer"), exact: true }).click();
+  await clickPlan(page, 5, 1.6);
+  const dlg = dormerDialog(page);
+  await dlg.getByRole("button", { name: cs("common.ok"), exact: true }).click();
+  await expect(page.getByTestId("dormer-refusal")).toHaveText(cs("refuse.flatDormer"));
+  await shot(page, "flat-dormer-refused");
+  // The window stays open with what was typed; closing it sets no dormer.
+  await dlg.getByRole("button", { name: cs("common.close"), exact: true }).first().click();
+  await expect(dlg).toBeHidden();
+  expect((await loadProject(id)).dormers).toHaveLength(0);
+  // The next edit is saved: the refused dormer does not hold the job.
+  await selectWall(page, 0);
+  await setField(bar(page, "def.title").getByLabel(cs("edge.eaveHeight")), "3.5");
+  await expect.poll(async () => (await loadProject(id)).parts[0].edges[0].eave_height).toBe(3.5);
+});
+
+test("a line drawn on the roof is named when a new pitch takes the roof away from it", async ({ app, page }) => {
+  const id = await createExample("gable", "Čára na střeše");
+  const p = await loadProject(id);
+  p.dormers = [];
+  await bridge("save_project", { id, project: p });
+  // Up the slope from the wall, on the roof of 40 degrees.
+  const { pitch_deg, eave_height, overhang } = p.parts[0].edges[0];
+  const z = (y: number) => eave_height + (y + overhang) * Math.tan((pitch_deg * Math.PI) / 180);
+  p.manual_lines = [{ a: [2, 0, z(0)], b: [5, 3, z(3)], code: "K" }];
+  await bridge("save_project", { id, project: p });
+  await openEditor(app, "Čára na střeše");
+  await selectWall(page, 0);
+  await setField(bar(page, "def.title").getByLabel(cs("edge.pitch")), "25");
+  await expect(app.toasts().filter({ hasText: "Střešní čára 1: jeden konec leží" }).first()).toBeVisible();
+  await shot(page, "line-off-roof");
+  await expect.poll(async () => (await loadProject(id)).parts[0].edges[0].pitch_deg).toBe(25);
+});
+
+test("deleting the only building says which hand-drawn faces stay", async ({ app, page }) => {
+  const id = await createExample("gable", "Zůstane plocha");
+  const p = await loadProject(id);
+  p.manual_faces = [{ points: [{ x: 14, y: 0 }, { x: 18, y: 0 }, { x: 18, y: 4 }, { x: 14, y: 4 }], pitch_deg: 20 }];
+  await bridge("save_project", { id, project: p });
+  await openEditor(app, "Zůstane plocha");
+  await selectWall(page, 0);
+  await app.answerConfirm(true);
+  await page.getByRole("button", { name: cs("tool.deletePart") }).first().click();
+  await expect.poll(async () => (await loadProject(id)).parts.length).toBe(0);
+  expect((await app.dialogs()).map((d) => d.message).join("\n")).toContain(cs("editor.stays", { what: cs("editor.staysFaces", { n: 1 }) }));
+  expect((await loadProject(id)).manual_faces).toHaveLength(1);
 });
