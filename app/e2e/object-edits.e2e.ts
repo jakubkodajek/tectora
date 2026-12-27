@@ -226,15 +226,21 @@ const reaching = (p: Project) => {
 };
 const outline = async (id: string) => (await loadProject(id)).parts[0].edges.map((e) => [e.start.x, e.start.y]);
 
-for (const how of ["typed length", "typed start", "dragged corner"] as const) {
-  test(`a ${how} that makes a dormer reach a window goes back with the reason, and the next edit is saved`, async ({ app, page }) => {
-    const id = await job("Obrys pod oknem", reaching);
+for (const how of ["typed length", "typed start", "dragged corner", "deleted corner"] as const) {
+  test(`a ${how} that pushes a dormer and a window together goes back with the reason, and the next edit is saved`, async ({ app, page }) => {
+    const id = await job("Obrys pod oknem", (p) => {
+      reaching(p);
+      // A corner on the right gable wall: without the one before it the eave runs slanted towards the dormer.
+      const es = p.parts[0].edges;
+      if (how === "deleted corner") es.splice(2, 0, { ...es[1], start: { x: 12, y: 2 } });
+    });
+    const far = how === "deleted corner" ? 3 : 2;
     const was = await outline(id);
     await openEditor(app, "Obrys pod oknem");
     const area = page.locator(".results .hero strong");
     await expect(area).not.toHaveText("–");
     const shown = await area.textContent();
-    await selectWall(page, how === "typed length" ? 3 : 0);
+    await selectWall(page, how === "typed length" ? 3 : how === "deleted corner" ? 1 : 0);
     const b = bar(page, "def.title");
     const more = b.getByRole("button", { name: cs("bar.more") }).first();
     if ((await b.getByLabel(cs("edge.length")).count()) === 0) await more.click();
@@ -246,6 +252,8 @@ for (const how of ["typed length", "typed start", "dragged corner"] as const) {
       await page.mouse.move(from.x, (from.y + to.y) / 2, { steps: 4 });
       await page.mouse.move(to.x, to.y, { steps: 4 });
       await page.mouse.up();
+    } else if (how === "deleted corner") {
+      await b.getByRole("button", { name: cs("edge.deleteVertex"), exact: true }).click();
     } else {
       const field = b.getByLabel(cs(how === "typed length" ? "edge.length" : "edge.startY")).first();
       const stored = await field.inputValue();
@@ -258,9 +266,9 @@ for (const how of ["typed length", "typed start", "dragged corner"] as const) {
     await expect(area).toHaveText(shown!);
     expect(await outline(id)).toEqual(was);
     // A sound edit made next is stored, without the refused one.
-    await selectWall(page, 2);
+    await selectWall(page, far);
     await setField(bar(page, "def.title").getByLabel(cs("edge.pitch")).first(), "41");
-    await expect.poll(async () => (await loadProject(id)).parts[0].edges[2].pitch_deg).toBe(41);
+    await expect.poll(async () => (await loadProject(id)).parts[0].edges[far].pitch_deg).toBe(41);
     expect(await outline(id)).toEqual(was);
   });
 }

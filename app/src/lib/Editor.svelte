@@ -2788,6 +2788,9 @@
   async function refusedOutline(before: Project, next: Project): Promise<OutlineRefusal | null> {
     const wall = await checkWalls(before, next);
     if (wall) return { wallRule: wall };
+    return refusedObjects(before, next);
+  }
+  async function refusedObjects(before: Project, next: Project): Promise<OutlineRefusal | null> {
     const off = mayOverlap(next) ? await offRoof(before, next) : null;
     return off && { offRoof: off };
   }
@@ -2813,13 +2816,18 @@
   function deleteVertexAt(part: number, edge: number) {
     const es = project?.parts[part]?.edges;
     if (!es?.[edge] || (!isMarker(es[edge]) && es.filter((e) => !isMarker(e)).length <= 3)) return;
-    // No answer of the core lands between the edit and its check.
-    const resume = jobEdits.pause();
     const from = snapshot();
     es.splice(edge, 1);
     selection = null;
+    // A deleted corner breaks no wall rule (INP-007); only objects it pushes together or off the roof refuse it.
+    if (!mayOverlap(project!)) {
+      commit();
+      return;
+    }
+    // No answer of the core lands between the edit and its check.
+    const resume = jobEdits.pause();
     recalc();
-    void pendingEdits.track(settleOutline(from, { part, edge }).finally(resume));
+    void pendingEdits.track(settleOutline(from, { part, edge }, refusedObjects).finally(resume));
   }
 
   /**
@@ -2897,9 +2905,9 @@
    * object would lie off the roof or on another one, the job goes back to
    * `from` with the reason, which it resolves to.
    */
-  async function settleOutline(from: string, at: Selection): Promise<true | string> {
+  async function settleOutline(from: string, at: Selection, ask = refusedOutline): Promise<true | string> {
     const made = snapshot();
-    const refused = await refusedOutline(JSON.parse(from) as Project, JSON.parse(made) as Project);
+    const refused = await ask(JSON.parse(from) as Project, JSON.parse(made) as Project);
     // Only the job as the edit left it goes back: an AI save in between stays.
     if (refused && project && snapshot() === made) {
       drag.write(() => {
