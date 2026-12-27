@@ -202,9 +202,10 @@ fn a_chimney_or_opening_no_roof_has_is_refused_and_saves_nothing() {
     );
 }
 
-/// OBJ-14: a wide dormer whose first corner lies off the roof gets its
-/// height from the middle of its front, and a narrow half-hipped one a
-/// half-hip below its ridge.
+/// OBJ-14: a wide dormer whose first corner lies on the roof's very edge
+/// gets its height from the middle of its front, and a narrow half-hipped
+/// one a half-hip below its ridge. (A start beside the roof is refused,
+/// INP-006.)
 #[test]
 fn a_dormer_gets_defaults_that_fit_it() {
     let mut s = server();
@@ -213,7 +214,7 @@ fn a_dormer_gets_defaults_that_fit_it() {
         &mut s,
         &id,
         "add_dormer",
-        json!({ "kind": "shed", "start": [-1, 1], "width": 10 }),
+        json!({ "kind": "shed", "start": [-0.5, 1], "width": 10 }),
     )
     .unwrap();
     let roof = 3.0 + 1.5 * 40f64.to_radians().tan();
