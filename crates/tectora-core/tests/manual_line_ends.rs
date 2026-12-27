@@ -543,3 +543,31 @@ fn a_click_without_the_grid_stays_beside_a_ridge() {
     );
     same(h.own(ends[1]), [6.0, W / 2.0, Turned::z(W / 2.0)], "grid");
 }
+
+/// A corner clicked on the ridge stays the number it was clicked at.
+#[test]
+fn a_corner_on_a_roof_line_carries_no_rounding_noise() {
+    // 10 x 8 m, its overhangs put the ends of the ridge off the grid.
+    let house = tectora_core::examples::find("gable").unwrap().project();
+    let geos = generate_project(&house);
+    for x in 1..=9 {
+        let x = f64::from(x);
+        let given = face(
+            [(x, 1.0), (x + 0.5, 1.0), (x, 4.0)]
+                .map(|(x, y)| Point2::new(x, y))
+                .to_vec(),
+        );
+        assert_eq!(face_on_roof(&geos, given.clone(), &[]), given, "{x}");
+        // From beside the ridge as well.
+        assert_eq!(line_end_at(&geos, Point2::new(x, 4.0))[1], 4.0);
+        let beside = face(
+            [(x, 1.0), (x + 0.5, 1.0), (x, 3.9)]
+                .map(|(x, y)| Point2::new(x, y))
+                .to_vec(),
+        );
+        assert_eq!(
+            face_on_roof(&geos, beside, &[]).points[2],
+            Point2::new(x, 4.0)
+        );
+    }
+}

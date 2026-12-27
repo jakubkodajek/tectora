@@ -298,7 +298,9 @@ fn side_near(geos: &[RoofGeometry], p: Point2) -> Option<[f64; 3]> {
         let t = (((p.x - a[0]) * dx + (p.y - a[1]) * dy) / len2).clamp(0.0, 1.0);
         [a[0] + t * dx, a[1] + t * dy, a[2] + t * (b[2] - a[2])]
     });
-    nearest_seen(geos, points, p)
+    // To a nanometre: a point on the line keeps its number (4, not 3.999999999999999).
+    let plan = |v| super::round_to(v, 9);
+    nearest_seen(geos, points, p).map(|q| [plan(q[0]), plan(q[1]), q[2]])
 }
 
 /// Where a hand-drawn line's end given by a plan point lies (`GEO-012`): on
