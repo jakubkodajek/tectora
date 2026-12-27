@@ -245,10 +245,11 @@ export function transformPart(project: Project, pi: number, m: PlanMap, copies =
   if (!part) return [];
   // Within this building's walls and no other building's (tectora-core
   // `only_within`): no object goes with two buildings (review fix80 MATH-001).
-  const on = (p: Point2, holds = insideOutline) => {
+  const onlyHere = (p: Point2, holds: (q: RoofPart, at: Point2) => boolean) => {
     const hosts = project.parts.flatMap((q, j) => (holds(q, p) ? [j] : []));
     return hosts.includes(pi) && hosts.length === 1;
   };
+  const on = (p: Point2) => onlyHere(p, insideOutline);
   // Each window's direction by its object (the lists below hold the objects);
   // none: the window is on no sloped face.
   const alongOf = new Map((project.windows ?? []).map((w, i) => [w, along[i] ?? null]));
@@ -264,7 +265,7 @@ export function transformPart(project: Project, pi: number, m: PlanMap, copies =
   const windows = pick(project.windows ?? [], objectsWith?.windows, (w) => ({ x: w.x, y: w.y }));
   const lines = (project.manual_lines ?? []).filter((l) => on({ x: (l.a[0] + l.b[0]) / 2, y: (l.a[1] + l.b[1]) / 2 }));
   const faces = (project.manual_faces ?? []).filter((f) => on(centre(f.points)));
-  const towers = (project.towers ?? []).filter((t) => on(t.center, towerOn));
+  const towers = (project.towers ?? []).filter((t) => onlyHere(t.center, towerOn));
 
   if (copies <= 0) {
     project.parts[pi] = mapPart(part, m);
