@@ -649,8 +649,9 @@ The tools cover every operation of the Tectora editor:
   0.01 m up to what the walls at the corner allow.
 - The project stores no arcs, only walls. `straighten_arc {index}` finds
   the arc wall `index` belongs to by its shape (at least 3 consecutive
-  walls of one length whose corners turn alike by 2° to 60°; an arc of 2
-  walls is not recognised) and takes it back. A rounded corner (an arc
+  walls of one length whose corners turn alike by 2° to 60°; 2 walls only
+  where they round a corner off, as `round_corner` makes a small one) and
+  takes it back. A rounded corner (an arc
   meeting both walls beside it tangentially, those walls running on to
   meet) becomes the sharp corner again, each wall keeping its roof
   definition. Any other arc becomes one straight wall from its start to its

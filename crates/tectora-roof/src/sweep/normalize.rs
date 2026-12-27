@@ -144,14 +144,9 @@ impl State {
         }
     }
 
-    /// `glued`: the points where `joined` has made one front of the roof's
-    /// and a courtyard's; there the front is not parted into those two again.
-    pub(super) fn normalize(
-        &mut self,
-        l: Vec<Node>,
-        z: f64,
-        glued: &[V2],
-    ) -> Result<Vec<Vec<Node>>, SweepError> {
+    /// Where `joined` has made one front of the roof's and a courtyard's
+    /// ([`State::glued`]) it is not parted into those two again.
+    pub(super) fn normalize(&mut self, l: Vec<Node>, z: f64) -> Result<Vec<Vec<Node>>, SweepError> {
         let mut work = vec![l];
         let mut done = Vec::new();
         let mut rounds = 0usize;
@@ -192,7 +187,7 @@ impl State {
                     b.push(l[x]);
                     x = (x + 1) % n;
                 }
-                let undone = glued.iter().any(|g| same_point(*g, q)) && round_each_other(&a, &b);
+                let undone = self.glued_at(q, z) && round_each_other(&a, &b);
                 (!undone).then_some((a, b))
             });
             if let Some((a, b)) = parted {
@@ -212,6 +207,11 @@ impl State {
             done.push(l);
         }
         Ok(done)
+    }
+
+    /// Whether two fronts were made one at the point `p` at height `z`.
+    pub(super) fn glued_at(&self, p: V2, z: f64) -> bool {
+        (self.glued.iter()).any(|&(q, at)| same_height(at, z) && same_point(p, q))
     }
 
     /// Where planes have caught up with parallel ones and lie in one line
@@ -698,23 +698,23 @@ pub(super) fn clusters(l: &[Node]) -> Vec<usize> {
     id
 }
 
-/// One loop runs round a courtyard and the other round the roof: they
-/// run opposite ways, and neither has closed to a line (a loop without
-/// area runs no way round).
+/// One loop runs round a courtyard and the other round the roof, the region
+/// between the two: they run opposite ways, neither has closed to a line (a
+/// loop without area runs no way round), and the courtyard's is not the
+/// larger (they are alike where the two fronts meet in a ridge all round).
+/// Where the eave outline is made the region is the plan outside it: a recess
+/// the overhangs close parts from it into a loop of its own, which touches the
+/// outline there, and no region lies between the two (MODEL-002).
 pub(super) fn round_each_other(a: &[Node], b: &[Node]) -> bool {
-    let way = |l: &[Node]| {
+    let turned = |l: &[Node]| {
         let pts: Vec<V2> = l.iter().map(|n| n.p).collect();
         let around: f64 = (0..pts.len())
             .map(|i| (pts[(i + 1) % pts.len()] - pts[i]).len())
             .sum();
-        let area = signed_area(&pts);
-        if area.abs() <= POINT_EPS * around {
-            0.0
-        } else {
-            area.signum()
-        }
+        (signed_area(&pts), POINT_EPS * around)
     };
-    way(a) * way(b) < 0.0
+    let ((a, eps_a), (b, eps_b)) = (turned(a), turned(b));
+    a.abs() > eps_a && b.abs() > eps_b && a * b < 0.0 && a + b >= -(eps_a + eps_b)
 }
 
 /// A loop round a courtyard and the loop round it are one loop through
