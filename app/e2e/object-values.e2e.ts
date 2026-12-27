@@ -1,7 +1,7 @@
 // A dormer or chimney no roof has is refused in the editor with the reason
 // (`INP-007`): typed in the bar, or dragged over the ridge.
 import type { Page } from "@playwright/test";
-import { bar, clickPlan, openEditor, planMap, setField } from "./editor";
+import { bar, clickPlan, dormerDialog, openEditor, planMap, selectWall, setField } from "./editor";
 import { bridge, createExample, expect, loadProject, test } from "./fixtures";
 import { cs } from "./i18n";
 import { buildDormer, defaultParams } from "../src/lib/dormers";
@@ -48,4 +48,52 @@ test("a dormer dragged over the ridge goes back and says why", async ({ app, pag
   await page.mouse.up();
   await expect(app.toasts().filter({ hasText: cs("dormer.err.direction") }).first()).toBeVisible();
   expect((await loadProject(id)).dormers[0].edges[0].start).toMatchObject({ x: 4, y: 1 });
+});
+
+test("a dormer is deleted with the window on its roof, named in the question, and Undo brings both back", async ({ app, page }) => {
+  const id = await createExample("gable", "Vikýř s oknem");
+  const p = await loadProject(id);
+  p.dormers = [];
+  p.windows = [];
+  await bridge("save_project", { id, project: p });
+  p.dormers = [buildDormer({ ...defaultParams("gable", { x: 3, y: 1 }, 0, 6), width: 4 })];
+  p.windows = [{ x: 1, y: 2, width: 0.4, height: 0.4 }, { x: 3.6, y: 1.6, width: 0.4, height: 0.4 }];
+  await bridge("save_project", { id, project: p });
+  await openEditor(app, "Vikýř s oknem");
+  await clickPlan(page, 5, 1.6);
+  const del = bar(page, "dormer.title").getByRole("button", { name: cs("dormer.delete"), exact: true });
+  const question = cs("dormer.confirmDeleteObjects", { n: 1, what: cs("res.obj.windows", { n: 1 }) });
+  await app.answerConfirm(false);
+  await del.click();
+  await expect.poll(async () => (await app.dialogs()).map((d) => d.message)).toContain(question);
+  await app.answerConfirm(true);
+  await del.click();
+  await expect.poll(async () => (await loadProject(id)).dormers.length).toBe(0);
+  expect((await loadProject(id)).windows).toEqual([p.windows[0]]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await loadProject(id)).dormers.length).toBe(1);
+  expect((await loadProject(id)).windows).toEqual(p.windows);
+});
+
+test("a dormer set on a flat roof is refused with the reason and the next edit is saved", async ({ app, page }) => {
+  const id = await createExample("gable", "Plochá bez vikýře");
+  const p = await loadProject(id);
+  p.dormers = [];
+  p.flat_roof = true;
+  await bridge("save_project", { id, project: p });
+  await openEditor(app, "Plochá bez vikýře");
+  await page.getByRole("toolbar").first().getByRole("button", { name: cs("tool.dormer"), exact: true }).click();
+  await clickPlan(page, 5, 1.6);
+  const dlg = dormerDialog(page);
+  await dlg.getByRole("button", { name: cs("common.ok"), exact: true }).click();
+  await expect(page.getByTestId("dormer-refusal")).toHaveText(cs("refuse.flatDormer"));
+  await shot(page, "flat-dormer-refused");
+  // The window stays open with what was typed; closing it sets no dormer.
+  await dlg.getByRole("button", { name: cs("common.close"), exact: true }).first().click();
+  await expect(dlg).toBeHidden();
+  expect((await loadProject(id)).dormers).toHaveLength(0);
+  // The next edit is saved: the refused dormer does not hold the job.
+  await selectWall(page, 0);
+  await setField(bar(page, "def.title").getByLabel(cs("edge.eaveHeight")), "3.5");
+  await expect.poll(async () => (await loadProject(id)).parts[0].edges[0].eave_height).toBe(3.5);
 });

@@ -46,7 +46,7 @@
   import { keptSelection } from "./selection";
   import { fitlabels } from "./fitlabels";
   import { badValueReason, badValueShort, badValueTitle, type BadValueInfo } from "./badvalues";
-  import { describeCalcError, describeError, describeProblem, describeRefusal, dialogRefusal, offRoofReason, offRoofShort, toAppError, towerNames, towerRefusal, transformRefusal, type AppError, type Described, type OffRoofInfo } from "./errors";
+  import { deleteDormerQuestion, describeCalcError, describeError, describeProblem, describeRefusal, dialogRefusal, offRoofReason, offRoofShort, toAppError, towerNames, towerRefusal, transformRefusal, type AppError, type Described, type OffRoofInfo } from "./errors";
   import { dismiss, info, notify, notifyError, notifyRefusal, notifyWarning, toasts } from "./notify.svelte";
   import { openingList, windowOutline, type OpeningSel } from "./openings";
   import { roundTo } from "./rounding";
@@ -4518,20 +4518,64 @@
     return asking(async () => {
       if (!project || dormerSel === null) return;
       const hold = jobEdits.hold("dormers", dormerSel);
-      // Tauri's dialog plugin makes confirm asynchronous: always await it.
-      if (!(await confirm(t("dormer.confirmDelete", { n: dormerSel + 1 })))) return;
-      if (!project) return;
-      // An AI save while the question was open: the dormer asked about is
-      // removed where it is now; one the save changed or removed is not (jobedits.ts).
-      if (hold.gone) {
-        if (!hold.removed) notMadeNote("gone", hold);
+      // What lies wholly on the dormer's own roof goes with it (INP-005): the
+      // question names it, and asks again when an outside save changed it
+      // meanwhile, as Delete building does.
+      let going: PartRemoval;
+      try {
+        going = await api.removedWithDormer(plain(project), hold.index);
+      } catch (e) {
+        notifyError(e);
         return;
       }
-      const index = hold.index;
-      project.dormers.splice(index, 1);
-      if (dormerSel === index) dormerSel = null;
-      else if (dormerSel !== null && dormerSel > index) dormerSel--;
-      commit();
+      for (let round = 0; ; round++) {
+        if (!project) return;
+        // An AI save meanwhile: the dormer asked about is removed where it is
+        // now; one the save changed or removed is not (jobedits.ts).
+        if (hold.gone) {
+          if (!hold.removed) notMadeNote("gone", hold);
+          return;
+        }
+        const asked = named(going);
+        // Tauri's dialog plugin makes confirm asynchronous: always await it.
+        if (!(await confirm(deleteDormerQuestion(hold.index, going)))) return;
+        if (!project) return;
+        if (hold.gone) {
+          if (!hold.removed) notMadeNote("gone", hold);
+          return;
+        }
+        let changed = null as PartRemoval | null;
+        try {
+          await pendingEdits.track(
+            jobEdits.run(hold, (job, i) => api.removedWithDormer(plain(job), i), (r) => {
+              if (!project) return;
+              if (!sameNamed(asked, named(r))) {
+                changed = r;
+                return;
+              }
+              // One edit: Undo brings all of it back together.
+              const index = hold.index;
+              project.dormers.splice(index, 1);
+              project.chimneys = project.chimneys.filter((_, i) => !r.chimneys.includes(i));
+              project.windows = (project.windows ?? []).filter((_, i) => !r.windows.includes(i));
+              project.roof_openings = (project.roof_openings ?? []).filter((_, i) => !r.roof_openings.includes(i));
+              if (dormerSel === index) dormerSel = null;
+              else if (dormerSel !== null && dormerSel > index) dormerSel--;
+              if (openSel && { chimney: r.chimneys, window: r.windows, hole: r.roof_openings }[openSel.kind].length) openSel = null;
+              commit();
+            }),
+          );
+        } catch (e) {
+          notifyError(e);
+          return;
+        }
+        if (!changed) return;
+        if (round + 1 >= TRIES) {
+          notMadeNote("restless", hold);
+          return;
+        }
+        going = changed;
+      }
     });
   }
 

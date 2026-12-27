@@ -314,6 +314,9 @@ export const api = {
       // The roof could not be calculated: the plan judged the objects.
       objects_by_plan: r.objects_by_plan === true,
     })),
+  /** What goes with dormer `dormer` when it is deleted (core `edit::transform::removed_with_dormers`): the chimneys, windows and openings wholly on its own roof, by their indices, the job unchanged. */
+  removedWithDormer: (project: Project, dormer: number) =>
+    invoke<{ removed: PartRemoval }>("item_geometry", { request: { op: "removed_with_dormer", project, dormer } }).then((r) => r.removed),
   /** `part` moved so that the lowest x and y of its corners land on those of `old` (core `edit::transform::put_in_place_of`): where "Replace the selected building" puts the new roof, as MCP add_shape_part with replace_part. */
   putInPlaceOf: (part: RoofPart, old: RoofPart) =>
     invoke<{ part: RoofPart }>("item_geometry", { request: { op: "put_in_place_of", part, old } }).then((r) => r.part),

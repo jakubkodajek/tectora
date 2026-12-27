@@ -30,6 +30,8 @@ describe("a value no roof has (INP-007)", () => {
     const b = badValueFromDetail("eave_negative: dormer 0: edge index 1: eave height must be zero or positive")!;
     expect(badValueReason(b)).toBe(`${t("prob.item.dormer", { n: 1 })}: ${t("prob.eave_negative")}`);
     expect(badValueFromDetail("bad_size: roof window 2: x")).toEqual({ code: "bad_size", kind: "window", index: 2 });
+    expect(badValueFromDetail("line_length: hand-drawn line 0: x")).toEqual({ code: "line_length", kind: "manual_line", index: 0 });
+    expect(badValueReason(badValueFromDetail("face_pitch: hand-drawn face 1: x")!)).toBe(`${t("prob.item.manual_face", { n: 2 })}: ${t("prob.face_pitch")}`);
   });
 
   it("is one short sentence beside the pointer", () => {
