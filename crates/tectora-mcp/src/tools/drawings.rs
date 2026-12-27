@@ -711,7 +711,7 @@ impl Server {
         let shallow = shallow_corners(&t.points, SHALLOW_CORNER_DEG);
         if !shallow.is_empty() {
             warnings.push(format!(
-                "corners {shallow:?} turn by less than {SHALLOW_CORNER_DEG}°: leave them out (straight edge) unless the walls really kink there; nearly straight neighbouring eaves make the roof calculation fail"
+                "corners {shallow:?} turn by less than {SHALLOW_CORNER_DEG}°: leave them out (straight edge) unless the walls really kink there; where the walls have an overhang and different pitches, an inward corner this small may get no roof"
             ));
         }
         if !warnings.is_empty() {
@@ -822,9 +822,9 @@ pub(crate) fn select_texts<'a>(
     texts
 }
 
-/// Corners whose walls turn by less than this are reported: the core fails
-/// on nearly collinear neighbouring eaves (job 4 of the drawings set, a 1.2°
-/// kink, gave E00002).
+/// Corners whose walls turn by less than this are reported: an inward
+/// corner this small between walls of different pitches with an overhang may
+/// get no roof (`not_covered`, reason `overhang`).
 pub(crate) const SHALLOW_CORNER_DEG: f64 = 3.0;
 
 /// Indices of the corners of a closed polygon where the direction changes by

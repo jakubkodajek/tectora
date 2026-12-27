@@ -1153,9 +1153,10 @@ other way round: a second thick line about half a metre inside the roof
 edge; the roof edge is the outer line, where the hips start.
 
 **Outline corners.** Leave out corners where the wall turns by only a
-degree or two (plot noise, a wall slightly out of line): nearly straight
-neighbouring eaves make the roof calculation fail. `trace_outline` warns
-about them. Wings at an angle to each other are easier as separate parts,
+degree or two (plot noise, a wall slightly out of line): where the walls
+have an overhang and different pitches, an inward corner this small may get
+no roof. `trace_outline` warns about them. Wings at an angle to
+each other are easier as separate parts,
 each a clean rectangle, the second running into the first.
 
 **Heights.** Tectora's eave height is the height of the roof plane at the
