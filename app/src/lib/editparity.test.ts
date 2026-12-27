@@ -100,6 +100,8 @@ function run(op: string, a: any): any {
       return planMap(a.map).apply(a.p);
     case "inside_outline":
       return tf.insideOutline(a.part, a.p);
+    case "tower_on":
+      return tf.towerOn(a.part, a.p);
     case "default_params":
       return dm.defaultParams(a.kind, a.start, a.angle, a.eave);
     case "build_dormer":

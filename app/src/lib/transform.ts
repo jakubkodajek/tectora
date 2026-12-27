@@ -183,6 +183,23 @@ export function insideOutline(part: RoofPart, p: Point2): boolean {
   return inside;
 }
 
+/** How far beside a wall a tower's centre may lie and still be on it, m (tectora-core `ON_WALL`). */
+const ON_WALL = 0.05;
+
+/** Whether a tower with its centre at `p` stands on `part`: within its walls or on them, a corner included (tectora-core `tower_on`). */
+export function towerOn(part: RoofPart, p: Point2): boolean {
+  const o = part.edges.map((e) => e.start);
+  return (
+    insideOutline(part, p) ||
+    o.some((a, i) => {
+      const b = o[(i + 1) % o.length];
+      const [x, y] = [b.x - a.x, b.y - a.y];
+      const t = Math.min(1, Math.max(0, ((p.x - a.x) * x + (p.y - a.y) * y) / (x * x + y * y || 1)));
+      return Math.hypot(p.x - a.x - t * x, p.y - a.y - t * y) <= ON_WALL + 1e-3;
+    })
+  );
+}
+
 /**
  * The towers standing on part `pi` (by their centre, the rule move and copy
  * use): deleting the building deletes them with it (UX-003). Indices in the
@@ -191,7 +208,7 @@ export function insideOutline(part: RoofPart, p: Point2): boolean {
 export function towersOnPart(project: Project, pi: number): number[] {
   const part = project.parts[pi];
   if (!part) return [];
-  return (project.towers ?? []).flatMap((t, i) => (insideOutline(part, t.center) ? [i] : []));
+  return (project.towers ?? []).flatMap((t, i) => (towerOn(part, t.center) ? [i] : []));
 }
 
 /** Removes the towers with indices `idx` from the job (any order, duplicates ignored). */
@@ -228,8 +245,8 @@ export function transformPart(project: Project, pi: number, m: PlanMap, copies =
   if (!part) return [];
   // Within this building's walls and no other building's (tectora-core
   // `only_within`): no object goes with two buildings (review fix80 MATH-001).
-  const on = (p: Point2) => {
-    const hosts = project.parts.flatMap((q, j) => (insideOutline(q, p) ? [j] : []));
+  const on = (p: Point2, holds = insideOutline) => {
+    const hosts = project.parts.flatMap((q, j) => (holds(q, p) ? [j] : []));
     return hosts.includes(pi) && hosts.length === 1;
   };
   // Each window's direction by its object (the lists below hold the objects);
@@ -247,7 +264,7 @@ export function transformPart(project: Project, pi: number, m: PlanMap, copies =
   const windows = pick(project.windows ?? [], objectsWith?.windows, (w) => ({ x: w.x, y: w.y }));
   const lines = (project.manual_lines ?? []).filter((l) => on({ x: (l.a[0] + l.b[0]) / 2, y: (l.a[1] + l.b[1]) / 2 }));
   const faces = (project.manual_faces ?? []).filter((f) => on(centre(f.points)));
-  const towers = (project.towers ?? []).filter((t) => on(t.center));
+  const towers = (project.towers ?? []).filter((t) => on(t.center, towerOn));
 
   if (copies <= 0) {
     project.parts[pi] = mapPart(part, m);

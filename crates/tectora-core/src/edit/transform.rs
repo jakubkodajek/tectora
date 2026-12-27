@@ -487,21 +487,26 @@ pub fn removed_with_dormers(project: &Project, dormers: &[usize]) -> Result<Remo
     Ok(out)
 }
 
-/// The towers standing on the buildings `parts`: their centre within the
-/// walls of one of them and of no other building.
+/// The towers standing on the buildings `parts` ([`tower_on`]) and on no
+/// other building.
 fn towers_on(project: &Project, parts: &[usize]) -> Vec<usize> {
     (project.towers.iter().enumerate())
-        .filter(|(_, t)| only_within(project, parts, t.center))
+        .filter(|(_, t)| only(project, parts, |q| tower_on(q, t.center)))
         .map(|(k, _)| k)
         .collect()
 }
 
 /// Whether `p` lies within the walls of one of the buildings `parts` and
-/// of no other building: the plan rule of the towers and of the hand-drawn
-/// lines and faces a building takes along.
+/// of no other building: the plan rule of the hand-drawn lines and faces a
+/// building takes along.
 fn only_within(project: &Project, parts: &[usize], p: Point2) -> bool {
+    only(project, parts, |q| inside_outline(q, p))
+}
+
+/// Whether something is `on` one of the buildings `parts` and on no other.
+fn only(project: &Project, parts: &[usize], on: impl Fn(&RoofPart) -> bool) -> bool {
     let hosts: Vec<usize> = (0..project.parts.len())
-        .filter(|&j| inside_outline(&project.parts[j], p))
+        .filter(|&j| on(&project.parts[j]))
         .collect();
     hosts.iter().any(|j| parts.contains(j)) && hosts.iter().all(|j| parts.contains(j))
 }
@@ -636,7 +641,7 @@ pub fn replace_part(
     Ok(drop_towers_left(project, &old))
 }
 
-/// Removes the towers whose centre lies in `old`'s walls and in no
+/// Removes the towers that stood on `old` and stand on no
 /// building of `project`; returns their indices.
 fn drop_towers_left(project: &mut Project, old: &RoofPart) -> Vec<usize> {
     let gone: Vec<usize> = project
@@ -644,8 +649,7 @@ fn drop_towers_left(project: &mut Project, old: &RoofPart) -> Vec<usize> {
         .iter()
         .enumerate()
         .filter(|(_, t)| {
-            inside_outline(old, t.center)
-                && !project.parts.iter().any(|q| inside_outline(q, t.center))
+            tower_on(old, t.center) && !project.parts.iter().any(|q| tower_on(q, t.center))
         })
         .map(|(k, _)| k)
         .collect();
@@ -653,6 +657,27 @@ fn drop_towers_left(project: &mut Project, old: &RoofPart) -> Vec<usize> {
         project.towers.remove(k);
     }
     gone
+}
+
+/// How far beside a wall a tower's centre may lie and still be on it, m: a
+/// step of the plan's grid.
+const ON_WALL: f64 = 0.05;
+
+/// Whether a tower with its centre at `p` stands on the building `part`: the
+/// centre within its walls or on them, a corner included, however the
+/// building is turned (`INP-007`). The one rule for the towers that move,
+/// turn, rise and go with a building.
+pub fn tower_on(part: &RoofPart, p: Point2) -> bool {
+    let o = part.outline();
+    let near = |(a, b): (Point2, Point2)| {
+        let (x, y) = (b.x - a.x, b.y - a.y);
+        let long = x * x + y * y;
+        let t = ((p.x - a.x) * x + (p.y - a.y) * y) / if long > 0.0 { long } else { 1.0 };
+        let t = t.clamp(0.0, 1.0);
+        // A hair more, so that 5 cm typed are 5 cm in every pose.
+        (p.x - a.x - t * x).hypot(p.y - a.y - t * y) <= ON_WALL + 1e-3
+    };
+    inside_polygon(&o, p) || (0..o.len()).any(|i| near((o[i], o[(i + 1) % o.len()])))
 }
 
 /// Even-odd point-in-polygon test on the part's wall outline.

@@ -57,7 +57,7 @@
   import RoundRoofForm from "./RoundRoofForm.svelte";
   import RoofCalcForm from "./RoofCalcForm.svelte";
   import TransformForm from "./TransformForm.svelte";
-  import { insideOutline, towersOnPart, transformPart, translation, type ObjectsWith, type TransformMode, type TransformOp } from "./transform";
+  import { towerOn, towersOnPart, transformPart, translation, type ObjectsWith, type TransformMode, type TransformOp } from "./transform";
   import { adoptLists } from "./adopt";
   import { following, latest, sequence } from "./latest";
   import { dialogFieldEmpty } from "./numeric.svelte";
@@ -4943,7 +4943,7 @@
         // Towers of the old building the new one does not carry are deleted
         // with it, after a question that names them (UX-003).
         // Which towers go is the core's rule (on the old building, on no building now); this only names them in the question.
-        const stays = (c: Point2) => insideOutline(part, c) || project!.parts.some((q, j) => j !== pi && insideOutline(q, c));
+        const stays = (c: Point2) => towerOn(part, c) || project!.parts.some((q, j) => j !== pi && towerOn(q, c));
         const lost = towersOnPart(project, pi).filter((i) => !stays(project!.towers![i].center));
         if (lost.length) {
           const name = partLabel(project.parts[pi].name, pi);

@@ -109,6 +109,12 @@ describe("a tower roof below the roof around it (UX-002)", () => {
 });
 
 describe("towers deleted with their building (UX-003)", () => {
+  it("counts a tower on every corner of the building, not one beside it (R2-WALL-03)", () => {
+    const at = (x: number, y: number) => ({ ...base, center: { x, y } });
+    const towers = [at(0, 0), at(10, 0), at(10, 8), at(0, 8), at(5, 0), at(10.2, 8)];
+    const p = { parts: [square(0)], towers } as unknown as Project;
+    expect(towersOnPart(p, 0)).toEqual([0, 1, 2, 3, 4]);
+  });
   const square = (x0: number) => ({ name: "", edges: [[x0, 0], [x0 + 10, 0], [x0 + 10, 8], [x0, 8]].map(([x, y]) => ({ start: { x, y }, pitch_deg: 30, eave_height: 3, overhang: 0.5 })) });
   it("finds the towers whose centre is inside the building and removes them", () => {
     const p = { parts: [square(0), square(20)], towers: [{ ...base, center: { x: 5, y: 4 } }, { ...base, center: { x: 25, y: 4 } }, { ...base, center: { x: 6, y: 1 } }] } as unknown as Project;
