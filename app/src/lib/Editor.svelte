@@ -619,6 +619,12 @@
    * (ERR-204). Set only after a moment, so a quick calculation does not flicker.
    */
   let calcPending = $state(false);
+  /**
+   * A calculation is out, from the edit until the newest one answered or
+   * failed, without the wait of `calcPending`: Results and Workings ask for
+   * their breakdown when it ends, once per edit instead of twice (PERF-002).
+   */
+  let calculating = $state(false);
   let pendingTimer: ReturnType<typeof setTimeout> | undefined;
   /** How long a calculation runs before it is marked as pending, ms [no source: editor choice]. */
   const PENDING_MS = 250;
@@ -663,6 +669,7 @@
   async function recalc() {
     if (!project) return;
     const seq = ++calcSeq;
+    calculating = true;
     clearTimeout(pendingTimer);
     pendingTimer = setTimeout(() => seq === calcSeq && (calcPending = true), PENDING_MS);
     try {
@@ -676,6 +683,7 @@
       if (seq === calcSeq) {
         clearTimeout(pendingTimer);
         calcPending = false;
+        calculating = false;
       }
     }
   }
@@ -5567,9 +5575,9 @@
         <div class="dock" role="tabpanel" id={dockIds.panel} aria-labelledby={dockIds.tab(dock)} bind:this={dockEl}>
           <button class="icon-btn dock-close" onclick={() => (dockOpen = false)} aria-label={t("common.close")} title={t("common.close")}><Icon name="x" size={16} /></button>
           {#if dock === "results"}
-            <Results {result} {project} {id} bind:check={roofCheck} onselect={showWall} recalculated={recalculatedResult} received={receivedResult} onrestore={restoreOffer} restoring={reviewBusy} onstore={storeResult} storing={acting.store} blocked={blockedReason} failure={calcFailure} pending={calcPending} />
+            <Results {result} {project} {id} bind:check={roofCheck} onselect={showWall} recalculated={recalculatedResult} received={receivedResult} onrestore={restoreOffer} restoring={reviewBusy} onstore={storeResult} storing={acting.store} blocked={blockedReason} failure={calcFailure} pending={calcPending} {calculating} />
           {:else if dock === "breakdown"}
-            <Breakdown {project} {result} bind:data={breakdown} bind:pending={breakdownPending} onmark={(mk) => (planMark = mk)} />
+            <Breakdown {project} {result} {calculating} bind:data={breakdown} bind:pending={breakdownPending} onmark={(mk) => (planMark = mk)} />
           {:else if dock === "ai"}
             <AiPanel {id} {project} {activity} recalculation={recalculatedResult} bind:shown={shownEntry} onrevert={(ts) => revert(false, ts)} onrestore={restoreOffer} busy={reviewBusy} {onconnect} onfocus={(c) => (focusChange = c)} check={checkState} {checkError} {checkBusy} {checkPick} oncheck={checkHandlers} />
           {:else}

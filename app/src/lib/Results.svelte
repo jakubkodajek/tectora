@@ -25,6 +25,7 @@
     blocked = null,
     failure = null,
     pending = false,
+    calculating = false,
     recalculated = null,
     onrestore,
     restoring = false,
@@ -44,6 +45,8 @@
     failure?: Described | null;
     /** A recalculation is on its way: the figures are of the roof before the last edit (ERR-204). */
     pending?: boolean;
+    /** A calculation is out: the breakdown is asked for once it ends (PERF-002). */
+    calculating?: boolean;
     /** The engine recalculated the stored result (when: `at`, its entry: `entry_ts_ms`) and nothing stored one since (UX-702b). */
     recalculated?: (ResultRefresh & { at: number; entry_ts_ms?: number }) | null;
     /** Puts the offer's own figures back in place of the recalculation logged at `ts` (HUNT-902: also once the history no longer lists the entry). */
@@ -84,18 +87,21 @@
   let seq = 0;
   $effect(() => {
     void result;
+    const mine = ++seq;
     if (!hasObjects || !project) {
       breakdown = null;
       return;
     }
-    const snapshot = $state.snapshot(project) as Project;
-    const mine = ++seq;
     // The line keeps its place while the new deduction is out, marked as
     // waiting, so the panel does not jump at every edit (audit r25 UI-2404).
     const before = untrack(() => deductedTotal);
     if (before >= 0.005) lastDeducted = before;
     // No deduction of the roof before this edit while its own is out (audit r24 ERR-2302).
     breakdown = null;
+    // Asked when the calculation of this edit ends (PERF-002). A job that
+    // changed with no calculation out asks now, or the line would never return.
+    if (calculating) return;
+    const snapshot = $state.snapshot(project) as Project;
     api
       .calcBreakdown(snapshot)
       .then((b) => mine === seq && (breakdown = b))
