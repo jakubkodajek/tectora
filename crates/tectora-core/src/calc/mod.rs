@@ -41,6 +41,7 @@ pub fn generate_project(project: &Project) -> Vec<RoofGeometry> {
     if project.flat_roof {
         let mut geos = crate::flat::generate_project(&with_tower_shafts(project));
         say_flat(project, &mut geos);
+        say_left_behind(project, &mut geos);
         return geos;
     }
     // The roof is that of the straightened walls, and the checks around it
@@ -50,6 +51,14 @@ pub fn generate_project(project: &Project) -> Vec<RoofGeometry> {
     straight.say_doubts(&mut geos);
     say_left_out(project, &straight.job, &mut geos);
     geos
+}
+
+/// Adds what stands without its building or its roof (`check::left_behind`)
+/// to the building nearest to it.
+fn say_left_behind(project: &Project, geos: &mut [RoofGeometry]) {
+    for (part, w) in crate::check::left_behind_by_part(project, geos) {
+        geos[part].warnings.push(w);
+    }
 }
 
 /// Adds the warnings of a flat roof (`check::flat_roof`) to `geos`: an object
@@ -188,7 +197,7 @@ pub(crate) fn generate_project_by(
         let w = crate::check::negative_lines(g);
         g.warnings.extend(w);
     }
-    slots
+    let mut geos: Vec<RoofGeometry> = slots
         .into_iter()
         .map(|slot| match slot {
             None => RoofGeometry::default(),
@@ -238,7 +247,9 @@ pub(crate) fn generate_project_by(
                 g
             }
         })
-        .collect()
+        .collect();
+    say_left_behind(project, &mut geos);
+    geos
 }
 
 /// `project` with the shaft of every tower without problems added after

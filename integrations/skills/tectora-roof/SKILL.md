@@ -77,7 +77,10 @@ app, restart the AI app, and try again.
    (the answer's `removed_with_parts`; a `removed_with_parts_note` means
    the roof could not be calculated and they were judged by the plan:
    check them; `transform_part` takes the same objects along and says so
-   in `objects_note`); put back those that belong elsewhere. `add_shape_part` with `replace_part` and no `at` puts a
+   in `objects_note`); put back those that belong elsewhere. A dormer
+   takes what lies on its own roof (`removed_with_dormers`). What a deleted
+   or shortened building leaves is told: `manual_without_building`,
+   `tower_without_building`. `add_shape_part` with `replace_part` and no `at` puts a
    standard roof in the replaced part's place.
    A turret, spire or tower through the roof is one `set_tower` (shaft
    shape and width from the plan, `base_height` and one tier per change of
@@ -97,7 +100,8 @@ app, restart the AI app, and try again.
    After a tower, check `calc`: `shaft.base_below_roof` and the warning
    `tower_base_below_roof` (base under the roof), `shaft.eave_below_roof`
    and `tower_eave_below_roof` (the overhang's eave under it), `tower_roof_blocked`
-   (its roof runs into another shaft or the house beside it), `line_length_negative`
+   (its roof runs into another shaft or the house beside it), `unusual_tower_size`
+   (over 3 m beyond the shaft: m or cm?), `line_length_negative`
    (an object a few mm longer than the ridge it stands on; check its size), `shaft.roof_failed` (the
    building under it has no roof) and a roof error whose `towers` names its
    shaft. A refused tower or arc ends with its code (`tower_tiers_limit`:

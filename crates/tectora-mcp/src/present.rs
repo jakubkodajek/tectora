@@ -242,6 +242,34 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
             towers_named(&w.towers),
             w.value
         ),
+        WarningKind::TowerTierOnPoint => format!(
+            "note: a tier up to {:.2} m wide stands on the point of the one under it on {} (`top_width` 0 there), where nothing carries it; the figures count it. Give the lower tier a width, or delete what is above it",
+            w.value,
+            towers_named(&w.towers)
+        ),
+        WarningKind::UnusualTowerSize => format!(
+            "note: the roof of {} reaches {:.2} m beyond its shaft or is over three times as wide, which is unusual; check the `top_width`, `bulge` and `overhang` of its tiers (m against cm)",
+            towers_named(&w.towers),
+            w.value
+        ),
+        WarningKind::FlatRoofDormer => format!(
+            "dormer {} (0-based) stands on a flat roof, which has no dormers: it stays in the job and is left out of the figures. Make the roof pitched (set_roof_options) or delete it",
+            w.dormer.unwrap_or(0)
+        ),
+        WarningKind::ManualWithoutBuilding => format!(
+            "{:.0} hand-drawn item(s) that count lie at no building (first: {}): each is farther from every one than it is large. Usually what was left when a building was deleted or moved; delete them if so (set_manual, delete_items)",
+            w.value,
+            [w.face.map(|i| format!("face {i}")), w.line.map(|i| format!("line {i}"))]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        WarningKind::TowerWithoutBuilding => format!(
+            "{} stands on no building and at none (the nearest is {:.2} m away), and its roof counts in full. Move it to its building (set_tower) or delete it; a tower that stands free is right as it is",
+            towers_named(&w.towers),
+            w.value
+        ),
         WarningKind::DoubledLine => format!(
             "roof lines of the joined roofs lie on top of each other, so {:.2} m is counted twice and one of the two lines usually has a code the roof does not have (a hip reported once more as an oblique verge where two hip roofs with different eave heights touch); the result is kept as calculated. Tell the user to check the line lengths at the join",
             w.value
