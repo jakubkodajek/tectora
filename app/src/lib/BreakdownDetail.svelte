@@ -109,7 +109,7 @@
         {#if Math.abs(diff3d) < 0.0005}
           <p class="check"><i class="ok">✓</i>{t("bdd.check3d", { v: f(ff.area_3d, d) })}</p>
         {:else if ff.off_plane < 0.001 && Math.abs(diff3d) <= 1e-4 * ff.gross}
-          <!-- Corners in one plane; the core's single-precision coordinates tilt it slightly. -->
+          <!-- Corners in one plane; the areas differ only by rounding. -->
           <p class="check"><i class="ok">✓</i>{t("bdd.check3dRound", { v: f(ff.area_3d, 3), d: f(diff3d, 3) })}</p>
         {:else}
           <p class="check"><i class="warn"></i>{t("bdd.check3dOff", { v: f(ff.area_3d, 3), mm: tr(ff.off_plane * 1000, 1) })}</p>
