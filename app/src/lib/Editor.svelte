@@ -14,6 +14,7 @@
   import { checkItemRef, checkMarks as checkMarksOf, type RowSelect } from "./checkpanel";
   import { createCheckFlow, rereadAtExpiry, vouched } from "./checkflow";
   import { deleteKeyHint, drawKeyHint, editorTakesUndo, isDrawKey, isMacPlatform, shortcut, undoKey, zoomKey, draftKey } from "./keys";
+  import { lastGood, type Landing } from "./landings";
   import Icon from "./Icon.svelte";
   import JobPanel from "./JobPanel.svelte";
   import LanguagePicker from "./LanguagePicker.svelte";
@@ -973,10 +974,14 @@
   /**
    * The timer's save: not while a drag runs, which would write the half
    * dragged job (without the roof follow of the drop) for the AI and the
-   * change detection to read; the drop saves anyway (TEST-505).
+   * change detection to read; the drop saves anyway (TEST-505). Nor while
+   * the core judges where a dormer was dropped: a refused place would fail
+   * the save beside the drop's own refusal. It looks again soon, so the job
+   * is saved as soon as the drop is judged.
    */
   function autosave() {
     if (inputClosed()) saveTimer = setTimeout(autosave, 500);
+    else if (landings.length) saveTimer = setTimeout(autosave, 50);
     else void save();
   }
 
@@ -4233,42 +4238,44 @@
     return finishItemDrag(d.base, base, it);
   }
 
-  /** A dormer's drop the core judges now (a next drag may begin before the answer): its undo step, and where the dormer stands once it is judged. */
-  type Landing = { hold: Hold; step: number; good: Promise<Dormer> };
+  /** The dormers' drops the core judges now (a next drag may begin before the answer). */
   let landings: Landing[] = [];
 
   /**
    * A dormer landed, moved in `dropped` from its place in `was`: back where it
    * stood when the core refuses it there (`INP-006`, `INP-007`), whatever was done since.
    * A drop made while the one before is still judged goes back to the last
-   * place the core allowed, not to one it was refused in.
+   * place the core allowed, not to one it was refused in (`lastGood`).
    */
   function dormerLanded(was: Project, dropped: Project, index: number): Promise<void> {
     const landed = JSON.parse(JSON.stringify(dropped)) as Project;
-    const before = landings.filter((l) => !l.hold.gone && l.hold.index === index).at(-1)?.good ?? Promise.resolve(was.dormers[index]);
+    const place = landed.dormers[index];
+    const before = lastGood(landings, index, was.dormers[index]);
     const hold = jobEdits.hold("dormers", index);
     const judged = before.then(async (good) => {
       const with_ = { ...landed, dormers: landed.dormers.map((d, i) => (i === index ? good : d)) };
       const off = await offRoof(with_, landed);
       return { good, off, bad: off ? null : await badValue(with_, landed) };
     });
-    const mine: Landing = { hold, step: at, good: judged.then((r) => (r.off || r.bad ? r.good : landed.dormers[index])) };
+    const mine: Landing = { hold, place, step: at, good: judged.then((r) => (r.off || r.bad ? r.good : place)) };
     landings.push(mine);
     return judged.then(async ({ good, off, bad }) => {
-      if (off || bad) await takeBackDormer(mine, landed.dormers[index], good);
+      if (off || bad) await takeBackDormer(mine, good);
       if (off) notifyOffRoof(off);
       else if (bad) notifyBadValue(bad);
+    }).finally(() => {
+      // Whatever became of it: the autosave waits for the list to empty.
       landings = landings.filter((l) => l !== mine);
     });
   }
 
-  /** The dormer of `mine` back from the refused place `bad` to `good`, in the job and in every step from its own on, so that no Undo or Redo brings it there. */
-  async function takeBackDormer(mine: Landing, bad: Dormer, good: Dormer) {
+  /** The dormer of `mine` back from its refused place to `good`, in the job and in every step from its own on, so that no Undo or Redo brings it there. */
+  async function takeBackDormer(mine: Landing, good: Dormer) {
     await drag.settled();
     if (!project || dropForeign(reviewing, "undo step", () => {}, refusedDuringAction)) return;
-    const { hold, step } = mine;
+    const { hold, place, step } = mine;
     const prev = plain(project);
-    const there = JSON.stringify(bad);
+    const there = JSON.stringify(place);
     const back = JSON.stringify(good);
     if (!hold.gone && JSON.stringify(prev.dormers[hold.index]) === there) project.dormers[hold.index] = JSON.parse(back) as Dormer;
     for (let i = history.length - 1; i >= step && i > 0; i--) history[i] = history[i].replace(there, () => back);
