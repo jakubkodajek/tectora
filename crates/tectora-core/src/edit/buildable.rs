@@ -534,6 +534,8 @@ pub(super) fn new_problems(known: &[&Project], after: &Project) -> Vec<Problem> 
                 ProblemItem::Opening => same(&after.roof_openings, i, &k.roof_openings, j),
                 ProblemItem::Window => same(&after.windows, i, &k.windows, j),
                 ProblemItem::Tower => same(&after.towers, i, &k.towers, j),
+                ProblemItem::ManualLine => same(&after.manual_lines, i, &k.manual_lines, j),
+                ProblemItem::ManualFace => same(&after.manual_faces, i, &k.manual_faces, j),
             }
     };
     let mut now = after.problems();

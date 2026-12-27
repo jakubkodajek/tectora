@@ -10,7 +10,9 @@ use tectora_core::settings::Settings;
 use tectora_core::store::{CheckedSave, LiveStatus, Store, StoreError, now_ms};
 
 use crate::args::{arg_str, schema_mismatch, unknown_keys};
-use crate::present::{describe_part, quantities_of, roof_notes_into, stored_differs_into};
+use crate::present::{
+    describe_part, lines_off_roof, quantities_of, roof_notes_into, stored_differs_into,
+};
 use crate::tools::tools;
 use crate::worker;
 
@@ -602,6 +604,17 @@ impl Server {
             "parts": project.parts.iter().map(describe_part).collect::<Vec<_>>(),
         });
         roof_notes_into(&mut out, geos.as_deref(), project);
+        // Hand-drawn lines this write took the roof away from (GEO-012).
+        if let (Some(b), Some(is)) = (before.as_ref(), geos.as_deref())
+            && !project.manual_lines.is_empty()
+            && (b.parts != project.parts || b.flat_roof != project.flat_roof)
+            && let Some(was) = self.roof_of(b)
+        {
+            let off = tectora_core::check::lines_off_roof(b, &was, project, is);
+            if !off.is_empty() {
+                out["lines_off_roof"] = lines_off_roof(&off);
+            }
+        }
         match geos {
             Some(geos) => {
                 out["quantities"] = quantities_of(&geos, project);

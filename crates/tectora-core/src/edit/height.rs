@@ -104,7 +104,8 @@ fn walls(project: &Project, part: usize) -> Result<&RoofPart, String> {
 /// code, so the app's command and MCP answer alike (audit r3 ARCH-002), and
 /// when a dormer's eave, a chimney's top or a line would go under the
 /// ground: moved back up it would else stand elsewhere (`INP-007`). The end of
-/// a line at height 0 lies on no roof (`GEO-012`) and stays there.
+/// a line at height 0 lies on no roof (`GEO-012`): it moves with the line, so
+/// that its length stays, and refuses nothing.
 fn move_objects(project: &mut Project, part: usize, d: f64) -> Result<bool, String> {
     if d == 0.0 {
         return Ok(false);
@@ -163,11 +164,12 @@ fn move_objects(project: &mut Project, part: usize, d: f64) -> Result<bool, Stri
             continue;
         }
         for q in [&mut l.a, &mut l.b] {
-            if q[2] != 0.0 {
-                q[2] = round_to(q[2] + d, 3);
+            let was = q[2];
+            q[2] = round_to(was + d, 3);
+            if was != 0.0 {
                 above("line", k, q[2])?;
-                changed = true;
             }
+            changed = true;
         }
     }
     Ok(changed)

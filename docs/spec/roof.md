@@ -348,6 +348,12 @@ A counted line with one end on the roof and the other at height 0, drawn so or
 stored before this rule, is told: `line_not_level` with `code` `on_ground`
 (`INP-007`). One with a typed length counts that and is not told.
 
+A line keeps its ends when the pitch, the eave or the outline of the roof is
+changed afterwards, and so its length. The edit that leaves an end that lay on
+the roof more than 5 cm above or under it, still over the roof, tells the line:
+`line_off_roof` (`INP-007`). No figure changes; drawn again, the line lies on
+the new roof. A line with a typed length counts that and is not told.
+
 A departure from DACAD, which puts an end beside the roof points at height 0
 (measured 2026-10-29): 3.5 m of that ridge from its end counted 7.63 m, silently
 (`UI-02`). An end given with its height, `[x, y, z]`, and a line stored before

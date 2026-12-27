@@ -17,6 +17,9 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
     case "tower_base_below_roof":
     case "tower_eave_below_roof":
     case "unusual_tower_height":
+    case "unusual_tower_size":
+    case "tower_tier_on_point":
+    case "tower_without_building":
       // The core's warnings for a tower roof sunk into the roof (UX-002) or its eave under it (r3 MATH-005), by the tower's name.
       return t(`res.warn.${w.kind}`, { name: (w.towers ?? []).map((i) => result?.towers?.[i]?.label || t("tower.n", { n: i + 1 })).join(", "), v: num(w.value) });
     case "tower_roof_blocked": {
@@ -64,6 +67,7 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
     }
     case "dormer_off_roof":
     case "dormer_not_calculated":
+    case "flat_roof_dormer":
       return t(`res.warn.${w.kind}`, { n: (w.dormer ?? 0) + 1 });
     case "window_off_roof":
     case "chimney_off_roof":
@@ -133,6 +137,8 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
       return t("res.warn.manual_faces_overlap", { a: (w.face ?? 0) + 1, b: (w.other_face ?? 0) + 1, v: num(w.value) });
     case "manual_face_over_roof":
       return t("res.warn.manual_face_over_roof", { n: (w.face ?? 0) + 1, v: num(w.value) });
+    case "manual_without_building":
+      return t("res.warn.manual_without_building", { v: Math.round(w.value) });
     case "area_mismatch":
       return t("res.warn.area_mismatch", { v: num(w.value * 100) });
     case "far_from_origin":
@@ -159,7 +165,7 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
  * with it, not a sign that the roof is wrong (core
  * `WarningKind::is_notice`).
  */
-const NOTICES = new Set<RoofWarning["kind"]>(["plane_over_wall", "merged_planes", "far_from_origin", "manual_face_over_roof", "overhang_left_out", "walls_near_line", "unusual_face_size", "unusual_face_pitch", "line_not_level", "line_below_ground", "line_typed_length", "unusual_tower_height"]);
+const NOTICES = new Set<RoofWarning["kind"]>(["plane_over_wall", "merged_planes", "far_from_origin", "manual_face_over_roof", "overhang_left_out", "walls_near_line", "unusual_face_size", "unusual_face_pitch", "line_not_level", "line_below_ground", "line_typed_length", "unusual_tower_height", "unusual_tower_size", "tower_tier_on_point"]);
 
 /**
  * Whether the calculation holds a warning that is not a notice: the Results tab is marked (UX-1401). Also the

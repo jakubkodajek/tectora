@@ -28,6 +28,19 @@ describe("what the Delete building question named against what the delete remove
   });
 });
 
+describe("the question says what stays when the last building goes (INP-007)", () => {
+  it("counts each kind that stays, in every language, and leaves the rest out", () => {
+    for (const loc of ["cs", "sk", "en", "de"] as const) {
+      i18n.locale = loc;
+      const q = deleteQuestion("Garáž", none, false, null, { manual_lines: 2, manual_faces: 0, towers: 1 });
+      const what = `${t("editor.staysLines", { n: 2 })}, ${t("editor.staysTowers", { n: 1 })}`;
+      expect(q, loc).toBe(`${deletePartQuestion("Garáž", none)}\n\n${t("editor.stays", { what })}`);
+      expect(deleteQuestion("Garáž", none, false, null, null), loc).toBe(deletePartQuestion("Garáž", none));
+    }
+    i18n.locale = "cs";
+  });
+});
+
 describe("the question notes a job too complex to calculate (objects judged by the plan)", () => {
   it("adds the note in every language, and only then", () => {
     for (const loc of ["cs", "sk", "en", "de"] as const) {

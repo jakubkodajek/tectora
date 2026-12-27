@@ -239,14 +239,25 @@ export function removesObjects(r: PartRemoval): boolean {
  */
 export function deletePartQuestion(name: string, r: PartRemoval, project?: Pick<Project, "towers"> | null): string {
   if (!removesObjects(r)) return r.towers.length ? t("editor.confirmDeletePartTowers", { name, towers: towerNames(r.towers, project) }) : t("editor.confirmDeletePart", { name });
-  const what = [
+  return t("editor.confirmDeletePartObjects", { name, what: removalText(r, project) });
+}
+
+/** What a removal takes along, as "Label: n", the towers by name. */
+function removalText(r: PartRemoval, project?: Pick<Project, "towers"> | null): string {
+  return [
     r.dormers.length ? t("res.obj.dormers", { n: r.dormers.length }) : "",
     r.windows.length ? t("res.obj.windows", { n: r.windows.length }) : "",
     r.chimneys.length ? t("res.obj.chimneys", { n: r.chimneys.length }) : "",
     r.roof_openings.length ? t("res.obj.holes", { n: r.roof_openings.length }) : "",
     r.towers.length ? towerNames(r.towers, project) : "",
-  ].filter(Boolean);
-  return t("editor.confirmDeletePartObjects", { name, what: what.join(", ") });
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** The question before dormer `index` (from 0) is deleted, with the objects on its own roof that go with it (`INP-005`). */
+export function deleteDormerQuestion(index: number, r: PartRemoval): string {
+  return removesObjects(r) ? t("dormer.confirmDeleteObjects", { n: index + 1, what: removalText(r) }) : t("dormer.confirmDelete", { n: index + 1 });
 }
 
 export function describeCalcError(
@@ -444,7 +455,7 @@ function towerProblemText(code: string, d: string): string {
  * `edit::special`, `INP-007`), in the user's language; null for another text.
  */
 function specialReason(detail: string): string | null {
-  const m = detail.match(/\b(tower_tier_size|tower_tier_on_point|flat_roof_dormer): (?:tower|dormer) (\d+):/);
+  const m = detail.match(/\b(tower_tier_size|flat_roof_dormer): (?:tower|dormer) (\d+):/);
   if (!m) return null;
   if (m[1] === "flat_roof_dormer") return t("refuse.flatDormer");
   return `${t("tower.n", { n: +m[2] + 1 })}: ${towerProblemText(m[1], detail)}.`;
@@ -473,7 +484,7 @@ function overhangWhy(d: string): string | null {
   return null;
 }
 
-const TOWER_CODES = new Set(["tower_limit", "tower_missing", "tower_not_calculated", "tower_nan", "tower_size", "tower_sides", "tower_corner_radius", "tower_base", "tower_no_tiers", "tower_tiers", "tower_tier_size", "tower_tier_on_point", "tower_flat_bulge", "tower_bulge", "tower_overhang", "tower_tiers_limit", "tower_label", "tower_tier_pitch"]);
+const TOWER_CODES = new Set(["tower_limit", "tower_missing", "tower_not_calculated", "tower_nan", "tower_size", "tower_sides", "tower_corner_radius", "tower_base", "tower_no_tiers", "tower_tiers", "tower_tier_size", "tower_flat_bulge", "tower_bulge", "tower_overhang", "tower_tiers_limit", "tower_label", "tower_tier_pitch"]);
 
 /** The text of each arc refusal code of the core (`edit::arcs::ARC_CODES`). */
 const ARC_KEYS = new Map<string, string>([
@@ -551,6 +562,8 @@ export function dormerRefusal(e: unknown): string | null {
   // Into a tower's shaft (r22 UX-2102, refused by Jakub's decision 2026-11-30).
   if (code === "dormer_in_tower") return t("err.dormer_in_tower");
   const detail = toAppError(e).detail;
+  // On a flat roof, which has no dormers (`INP-007`).
+  if (/\bflat_roof_dormer: dormer \d+:/.test(detail ?? "")) return t("refuse.flatDormer");
   // Another object the edit gives a value no roof has (`INP-007`): named.
   const other = badValueFromDetail(detail);
   if (other) return badValueReason(other);

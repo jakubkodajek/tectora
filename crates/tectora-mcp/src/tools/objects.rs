@@ -356,7 +356,7 @@ pub(crate) fn delete_items_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "delete_items",
-        "description": "Delete parts, dormers, chimneys, roof windows, roof openings, hand-drawn lines or faces, or towers by index (indices as get_project lists them, all before the delete). A part goes with the towers standing on it (their centre in its walls and in no other building's) and with the dormers, chimneys, roof windows and roof openings on its roof (the face they stand on belongs to it; where no calculated face holds one, by the plan: a roof window by its corner, any other object by its centre, within the part's walls plus overhang and no other part's); hand-drawn lines and faces stay. The answer's `removed_with_parts` lists what went with the parts, by their indices before the delete, as the editor's Delete building question names them; where the roof could not be calculated (too complex here, or failed) and the plan decided for an object, `removed_with_parts_note` says so. Every item is checked before anything is calculated.",
+        "description": "Delete parts, dormers, chimneys, roof windows, roof openings, hand-drawn lines or faces, or towers by index (indices as get_project lists them, all before the delete). A part goes with the towers standing on it (their centre in its walls and in no other building's) and with the dormers, chimneys, roof windows and roof openings on its roof (the face they stand on belongs to it; where no calculated face holds one, by the plan: a roof window by its corner, any other object by its centre, within the part's walls plus overhang and no other part's); hand-drawn lines and faces stay. The answer's `removed_with_parts` lists what went with the parts, by their indices before the delete, as the editor's Delete building question names them; where the roof could not be calculated (too complex here, or failed) and the plan decided for an object, `removed_with_parts_note` says so. A dormer goes with the chimneys, roof windows and roof openings that lie wholly on its own roof; `removed_with_dormers` lists them by their indices before the delete. When the last building goes and hand-drawn lines, faces or towers stay, `stays_without_building` says how many of each: they still count; tell the user or delete them too. Every item is checked before anything is calculated.",
         "inputSchema": schema(json!({
             "id": id,
             "items": { "type": "array", "items": { "type": "object", "properties": {
@@ -401,7 +401,7 @@ pub(crate) fn set_tower_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "set_tower",
-        "description": "Add a tower or turret standing through the roof, or change one (`index`). A tower is a shaft of a plan `shape` (rectangle `width` × `depth`, regular `polygon` with `sides` and `width` across the flats, or `circle` of diameter `width`; rectangles and polygons may have rounded corners `corner_radius`) around `center`, turned by `rotation_deg`, whose own roof starts at `base_height` (m above ground, like eave heights) and is a stack of `tiers` from the bottom up. Each tier rises `rise` m and ends `top_width` wide (measured like `width`; 0 = a point); the plan at every height is the base shape scaled about the centre. `bulge` (m, at most half the tier's chord) curves the tier's profile: positive outward (onion), negative inward (bell). A tier with the same width at bottom and top is a vertical wall (a lantern): listed as wall area, not roof area. `material` per tier as on walls (default 2, sheet metal). The shaft is cut out of the roofs it stands in like a chimney (deduction and abutment lines WV/WH/WS), and the tower's roof adds its area, eaves (T), pitch breaks (c), Pult lines (P) and hips (G) to the totals; calc lists every tower's tiers. Without `tiers`, `preset` gives a profile in proportion to the width: pyramid, octagon, cone, helm (bell-shaped), onion, baroque (helm, onion, lantern, small onion, spire). Read heights from the section drawing: base_height is where the shaft's walls end and the tower's roof begins (over the wall line); `overhang` carries the roof on beyond the shaft to its eave. Limits: shaft width and depth 0.1-100 m, 3-64 sides, a tier rises 0-100 m and ends 0-200 m wide but reaches at most 20 m out from the shaft, no tier stands on one that ends in a point, at most 24 tiers a tower, 50 towers and 120 tiers of all towers in a job; each refusal ends with its code in parentheses (`tower_size`, `tower_tier_size`, `tower_tier_on_point`, `tower_overhang`, `tower_limit`, `tower_tiers_limit`, `tower_label`, …). A tower moves, is copied and is deleted with the building its centre stands in, and rises with it when the building's height changes. A new or moved tower whose shaft would stand over a chimney, roof window, opening or dormer of the job is refused with `tower_over_object: tower T would stand over <object> N (… m²)`: place it clear of them, or move the object first.",
+        "description": "Add a tower or turret standing through the roof, or change one (`index`). A tower is a shaft of a plan `shape` (rectangle `width` × `depth`, regular `polygon` with `sides` and `width` across the flats, or `circle` of diameter `width`; rectangles and polygons may have rounded corners `corner_radius`) around `center`, turned by `rotation_deg`, whose own roof starts at `base_height` (m above ground, like eave heights) and is a stack of `tiers` from the bottom up. Each tier rises `rise` m and ends `top_width` wide (measured like `width`; 0 = a point); the plan at every height is the base shape scaled about the centre. `bulge` (m, at most half the tier's chord) curves the tier's profile: positive outward (onion), negative inward (bell). A tier with the same width at bottom and top is a vertical wall (a lantern): listed as wall area, not roof area. `material` per tier as on walls (default 2, sheet metal). The shaft is cut out of the roofs it stands in like a chimney (deduction and abutment lines WV/WH/WS), and the tower's roof adds its area, eaves (T), pitch breaks (c), Pult lines (P) and hips (G) to the totals; calc lists every tower's tiers. Without `tiers`, `preset` gives a profile in proportion to the width: pyramid, octagon, cone, helm (bell-shaped), onion, baroque (helm, onion, lantern, small onion, spire). Read heights from the section drawing: base_height is where the shaft's walls end and the tower's roof begins (over the wall line); `overhang` carries the roof on beyond the shaft to its eave. Limits: shaft width and depth 0.1-100 m, 3-64 sides, a tier rises 0-100 m and ends 0-200 m wide but reaches at most 20 m out from the shaft, at most 24 tiers a tower, 50 towers and 120 tiers of all towers in a job; each refusal ends with its code in parentheses (`tower_size`, `tower_tier_size`, `tower_overhang`, `tower_limit`, `tower_tiers_limit`, `tower_label`, …). A tower moves, is copied and is deleted with the building its centre stands in, and rises with it when the building's height changes. A new or moved tower whose shaft would stand over a chimney, roof window, opening or dormer of the job is refused with `tower_over_object: tower T would stand over <object> N (… m²)`: place it clear of them, or move the object first.",
         "inputSchema": schema(json!({
             "id": id,
             "index": { "type": "integer", "minimum": 0, "description": "Tower to change; omit to add one." },
@@ -428,7 +428,7 @@ pub(crate) fn add_dormer_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "add_dormer",
-        "description": "Place a dormer on the roof. The front's left corner is `start`; get_project lists dormers with these parameters. Refused on a flat roof (`flat_roof_dormer`), which has no dormers.",
+        "description": "Place a dormer on the roof. The front's left corner is `start`; get_project lists dormers with these parameters. Refused on a flat roof (`flat_roof_dormer`), which has no dormers; one a job has when its roof is made flat stays stored, out of the figures.",
         "inputSchema": schema({
             let mut p = dormer_props();
             p["id"] = id.clone();
@@ -1134,10 +1134,6 @@ impl Server {
                 .collect::<Result<_, String>>()?;
         }
         let i = set_tower(&mut p, index, t)?;
-        let had = index.and_then(|i| before.towers.get(i));
-        if let Some(e) = tectora_core::edit::special::tier_on_point(had, &p.towers[i]) {
-            return Err(e);
-        }
         let r = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
         let calc = p.towers[i].calculate();
         Ok(json!({
@@ -1207,6 +1203,23 @@ impl Server {
             by_plan = plan;
             Some(r)
         };
+        // What lies wholly on a deleted dormer's own roof belongs to it
+        // (INP-005, INP-007); too complex to calculate, only the dormer goes.
+        let dormers: Vec<usize> = (gone.get("dormer").into_iter().flatten().copied()).collect();
+        let on_dormers = if dormers.is_empty() {
+            Default::default()
+        } else {
+            let job = p.clone();
+            self.bounded(&p, move || {
+                tectora_core::work::calculate(|| {
+                    tectora_core::edit::transform::removed_with_dormers(&job, &dormers)
+                })
+                .ok()
+            })
+            .flatten()
+            .transpose()?
+            .unwrap_or_default()
+        };
         let listed = |kind: &str| -> Vec<usize> {
             gone.get(kind)
                 .map(|s| s.iter().copied().collect())
@@ -1218,13 +1231,27 @@ impl Server {
             v
         };
         // One removal with the editor's Delete building (ARCH-003).
-        let all = tectora_core::edit::transform::Removal {
+        let mut all = tectora_core::edit::transform::Removal {
             towers: joined("tower", with.as_ref().map(|w| &w.towers)),
             dormers: joined("dormer", with.as_ref().map(|w| &w.dormers)),
             chimneys: joined("chimney", with.as_ref().map(|w| &w.chimneys)),
             windows: joined("window", with.as_ref().map(|w| &w.windows)),
             roof_openings: joined("roof_opening", with.as_ref().map(|w| &w.roof_openings)),
         };
+        // Named are those no argument and no building names.
+        let own = |mut v: Vec<usize>, known: &[usize]| {
+            v.retain(|i| !known.contains(i));
+            v
+        };
+        let on_dormers = tectora_core::edit::transform::Removal {
+            chimneys: own(on_dormers.chimneys, &all.chimneys),
+            windows: own(on_dormers.windows, &all.windows),
+            roof_openings: own(on_dormers.roof_openings, &all.roof_openings),
+            ..Default::default()
+        };
+        all.chimneys.extend(&on_dormers.chimneys);
+        all.windows.extend(&on_dormers.windows);
+        all.roof_openings.extend(&on_dormers.roof_openings);
         tectora_core::edit::transform::apply_removal(&mut p, &parts, &all)?;
         fn take<T>(v: &mut Vec<T>, idx: Option<&std::collections::BTreeSet<usize>>) {
             // Highest index first, so the others keep theirs.
@@ -1237,6 +1264,23 @@ impl Server {
         take(&mut p.manual_lines, gone.get("manual_line"));
         take(&mut p.manual_faces, gone.get("manual_face"));
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        if let Some(o) = out
+            .as_object_mut()
+            .filter(|_| on_dormers != Default::default())
+        {
+            o.insert(
+                "removed_with_dormers".into(),
+                serde_json::to_value(&on_dormers).map_err(|e| e.to_string())?,
+            );
+        }
+        // Of the last building's delete: what is left without one (INP-007).
+        let stays = tectora_core::edit::transform::stays_without_building(&before, &p);
+        if let (Some(stays), Some(o)) = (stays, out.as_object_mut()) {
+            o.insert(
+                "stays_without_building".into(),
+                serde_json::to_value(stays).map_err(|e| e.to_string())?,
+            );
+        }
         if let (Some(w), Some(o)) = (with, out.as_object_mut()) {
             o.insert(
                 "removed_with_parts".into(),

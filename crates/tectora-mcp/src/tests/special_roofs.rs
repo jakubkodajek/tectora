@@ -64,15 +64,7 @@ fn what_no_flat_roof_or_tower_has_is_refused_and_saves_nothing() {
     let mut s = server();
     let id = house(&mut s);
     let wide = json!([{ "rise": 1, "top_width": 100 }, { "rise": 1, "top_width": 0 }]);
-    let on_point = json!([{ "rise": 2, "top_width": 0 }, { "rise": 2, "top_width": 3 }, { "rise": 1, "top_width": 0 }]);
     refused(&mut s, &id, "set_tower", tower(wide), "tower_tier_size");
-    refused(
-        &mut s,
-        &id,
-        "set_tower",
-        tower(on_point),
-        "tower_tier_on_point",
-    );
     ok(
         &mut s,
         &id,
@@ -154,6 +146,183 @@ fn a_tower_merged_onto_another_writers_is_judged_again() {
     assert_eq!(s.store.load(&id).unwrap(), theirs);
 }
 
+/// The other writer makes the roof flat while a dormer is being added: the
+/// dormer is judged on the job as it is by then.
+#[test]
+fn a_change_merged_onto_a_roof_made_flat_is_judged_again() {
+    let mut s = server();
+    let id = house(&mut s);
+    let base = s.store.load(&id).unwrap();
+    ok(&mut s, &id, "add_dormer", dormer());
+    let mine = s.store.load(&id).unwrap();
+    let mut flat = base.clone();
+    flat.flat_roof = true;
+    s.store
+        .save_as(Some(id.clone()), &flat, "app", "Flat roof")
+        .unwrap();
+    let e = s
+        .commit(Some(&id), Some(&base), &mine, "Dormer")
+        .unwrap_err();
+    assert!(e.contains("flat_roof_dormer: dormer 0"), "{e}");
+    assert_eq!(s.store.load(&id).unwrap(), flat);
+}
+
+/// SPEC-16: taken over MCP as from the tower dialog, and told by the answer
+/// of the write and by `calc`.
+#[test]
+fn a_tier_on_a_point_is_taken_and_told() {
+    let mut s = server();
+    let id = house(&mut s);
+    let on_point = json!([{ "rise": 2, "top_width": 0 }, { "rise": 1, "top_width": 1 }]);
+    let r = ok(&mut s, &id, "set_tower", tower(on_point));
+    assert!(r.to_string().contains("tower_tier_on_point"), "{r}");
+    let w = told(&mut s, &id, "tower_tier_on_point");
+    assert_eq!((w.len(), &w[0]["towers"]), (1, &json!([0])), "{w:?}");
+}
+
+/// SEQ-03 and SEQ-04: a house shortened by its wall leaves a porch face and a
+/// tower where they were.
+#[test]
+fn what_a_shortened_house_leaves_behind_is_told() {
+    let mut s = server();
+    let id = house(&mut s);
+    ok(
+        &mut s,
+        &id,
+        "set_manual",
+        json!({ "faces": [{ "points": [[10.5, 1], [13, 1], [13, 3], [10.5, 3]], "pitch_deg": 20 }] }),
+    );
+    ok(
+        &mut s,
+        &id,
+        "set_tower",
+        json!({ "center": [10, 6], "width": 2, "base_height": 7 }),
+    );
+    let kinds = ["manual_without_building", "tower_without_building"];
+    for k in kinds {
+        assert!(told(&mut s, &id, k).is_empty(), "{k}");
+    }
+    let r = ok(
+        &mut s,
+        &id,
+        "edit_walls",
+        json!({ "part": 0, "operations": [{ "op": "set_length", "index": 0, "length": 4 }] }),
+    );
+    for k in kinds {
+        assert!(r.to_string().contains(k), "{k}: {r}");
+        assert_eq!(told(&mut s, &id, k).len(), 1, "{k}");
+    }
+    assert_eq!(s.store.load(&id).unwrap().towers.len(), 1);
+}
+
+/// SEQ-16: the outline from another corner, and the other way round.
+#[test]
+fn set_outline_keeps_the_walls_by_their_corners() {
+    let mut s = server();
+    let id = house(&mut s);
+    let ridge = |s: &mut Server| {
+        let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
+        r["total"]["ridge_height_m"].as_f64().unwrap()
+    };
+    let was = ridge(&mut s);
+    let c = s.store.load(&id).unwrap().parts[0].outline();
+    let p = |i: usize| json!([c[i].x, c[i].y]);
+    for order in [[1, 2, 3, 0], [0, 3, 2, 1], [2, 1, 0, 3]] {
+        let points: Vec<Value> = order.iter().map(|&i| p(i)).collect();
+        ok(
+            &mut s,
+            &id,
+            "set_outline",
+            json!({ "part": 0, "points": points }),
+        );
+        assert_eq!(ridge(&mut s), was, "{order:?}");
+    }
+}
+
+/// SEQ-17: the window on the dormer's own roof goes with it and is named; the
+/// one on the house stays.
+#[test]
+fn deleting_a_dormer_deletes_what_lies_on_it() {
+    let mut s = server();
+    let id = house(&mut s);
+    ok(
+        &mut s,
+        &id,
+        "add_dormer",
+        json!({ "kind": "gable", "start": [3, 0.5], "width": 4, "wall_height": 1.5 }),
+    );
+    for (x, y) in [(1.0, 2.0), (3.6, 1.2)] {
+        ok(
+            &mut s,
+            &id,
+            "add_object",
+            json!({ "kind": "window", "x": x, "y": y, "width": 0.4, "height": 0.4 }),
+        );
+    }
+    let before = s.store.load(&id).unwrap();
+    let r = ok(
+        &mut s,
+        &id,
+        "delete_items",
+        json!({ "items": [{ "kind": "dormer", "index": 0 }] }),
+    );
+    assert_eq!(r["removed_with_dormers"]["windows"], json!([1]), "{r}");
+    let after = s.store.load(&id).unwrap();
+    assert!(after.dormers.is_empty());
+    assert_eq!(after.windows, before.windows[..1]);
+    // One step back brings all of it.
+    ok(&mut s, &id, "revert_last_change", json!({}));
+    assert_eq!(s.store.load(&id).unwrap().windows, before.windows);
+}
+
+/// OBJ-13: a copy of a dormer is a dormer more on the flat roof; a move is
+/// not, and the building goes with its own.
+#[test]
+fn a_dormer_is_not_copied_on_a_flat_roof() {
+    let mut s = server();
+    let id = house(&mut s);
+    ok(&mut s, &id, "add_dormer", dormer());
+    ok(
+        &mut s,
+        &id,
+        "set_roof_options",
+        json!({ "flat_roof": true }),
+    );
+    let by = |copies: u32| json!({ "items": [{ "kind": "dormer", "index": 0 }], "op": "move", "dx": 3, "dy": 0, "copies": copies });
+    refused(&mut s, &id, "transform_items", by(1), "flat_roof_dormer");
+    ok(&mut s, &id, "transform_items", by(0));
+    ok(
+        &mut s,
+        &id,
+        "transform_part",
+        json!({ "part": 0, "op": "move", "dx": 20, "dy": 0, "copies": 1 }),
+    );
+    assert_eq!(s.store.load(&id).unwrap().dormers.len(), 2);
+    assert_eq!(told(&mut s, &id, "flat_roof_dormer").len(), 2);
+}
+
+/// SEQ-08: the finding's three steps up the slope, the last onto the ridge.
+#[test]
+fn a_window_moved_onto_the_ridge_is_told() {
+    let mut s = server();
+    let id = house(&mut s);
+    ok(
+        &mut s,
+        &id,
+        "add_object",
+        json!({ "kind": "window", "x": 3, "y": 1, "width": 0.8, "height": 1.4 }),
+    );
+    let step =
+        json!({ "items": [{ "kind": "window", "index": 0 }], "op": "move", "dx": 0, "dy": 1 });
+    let mut last = Value::Null;
+    for _ in 0..3 {
+        last = ok(&mut s, &id, "transform_items", step.clone());
+    }
+    assert!(last.to_string().contains("window_past_face"), "{last}");
+    let w = told(&mut s, &id, "window_past_face");
+    assert_eq!((w.len(), &w[0]["item"]), (1, &json!(0)), "{w:?}");
+}
+
 #[test]
 fn the_tools_tell_what_is_odd_on_flat_roofs_towers_and_hand_drawn_items() {
     let mut s = server();
@@ -218,4 +387,50 @@ fn the_tools_tell_what_is_odd_on_flat_roofs_towers_and_hand_drawn_items() {
     let one = told(&mut s, &id, "merged_materials");
     assert_eq!(one[0]["code"], "flat_roof", "{one:?}");
     assert_eq!(one[0]["edges"], json!([0, 2]));
+}
+
+/// SEQ-03, SEQ-04: the last building goes and what stays is counted in the
+/// answer; with a building left, or nothing left, there is no such word.
+#[test]
+fn deleting_the_last_building_says_what_stays() {
+    let mut s = server();
+    let part = json!({ "items": [{ "kind": "part", "index": 0 }] });
+    let id = house(&mut s);
+    let r = ok(&mut s, &id, "delete_items", part.clone());
+    assert!(r["stays_without_building"].is_null(), "{r}");
+    let id = house(&mut s);
+    let face = json!({ "points": [[14, 0], [18, 0], [18, 4], [14, 4]], "pitch_deg": 20 });
+    ok(&mut s, &id, "set_manual", json!({ "faces": [face] }));
+    let r = ok(&mut s, &id, "delete_items", part);
+    assert_eq!(
+        r["stays_without_building"],
+        json!({ "manual_lines": 0, "manual_faces": 1, "towers": 0 }),
+        "{r}"
+    );
+    assert!(told(&mut s, &id, "manual_without_building").is_empty());
+}
+
+/// GEO-012: the write whose pitch takes the roof away from a line laid on it
+/// says so, and the next one does not again.
+#[test]
+fn a_line_the_pitch_moved_away_from_is_told() {
+    let mut s = server();
+    let id = house(&mut s);
+    let line = json!({ "a": [2, 0], "b": [5, 3], "code": "K" });
+    let r = ok(&mut s, &id, "set_manual", json!({ "lines": [line] }));
+    assert!(r["lines_off_roof"].is_null(), "{r}");
+    let to = |deg: u32| json!({ "part": 0, "changes": [{ "indices": [0, 2], "pitch_deg": deg }] });
+    let r = ok(&mut s, &id, "update_edges", to(20));
+    let off = r["lines_off_roof"].as_array().unwrap();
+    assert_eq!(off.len(), 1, "{r}");
+    assert_eq!(
+        (&off[0]["line"], &off[0]["kind"]),
+        (&json!(0), &json!("line_off_roof"))
+    );
+    assert!(off[0]["message"].as_str().unwrap().starts_with("note: "));
+    let r = ok(&mut s, &id, "update_edges", to(25));
+    assert!(r["lines_off_roof"].is_null(), "{r}");
+    // Back to the pitch it was drawn at, it lies on the roof again.
+    let r = ok(&mut s, &id, "update_edges", to(35));
+    assert!(r["lines_off_roof"].is_null(), "{r}");
 }

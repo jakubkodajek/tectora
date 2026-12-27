@@ -28,6 +28,7 @@ pub mod helper;
 mod motion;
 pub mod onroof;
 pub mod openings;
+pub mod outline;
 pub mod overlap;
 pub mod position;
 pub mod probe;
