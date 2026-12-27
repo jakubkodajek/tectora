@@ -55,9 +55,9 @@
     onchange: (patch: Partial<EdgeDef> | ((wall: EdgeDef) => Partial<EdgeDef>)) => unknown;
     /** Applies the selected wall's values to all walls; `pressAt` is when the button was pressed (`performance.now()`). */
     onapplyall: (patch: Partial<EdgeDef>, pressAt?: number) => void;
-    onlength: (len: number) => void;
+    onlength: (len: number) => unknown;
     /** Moves the wall's start point to typed coordinates (DACAD: Punkt verschieben). */
-    onpoint?: (x: number, y: number) => void;
+    onpoint?: (x: number, y: number) => unknown;
     ondelete: () => void;
     onmarker: () => void;
     /** Opens the round-roof helper; absent when the wall has no opposite wall. */

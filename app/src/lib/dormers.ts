@@ -362,7 +362,7 @@ function cheekOf(p: DormerParams): EdgeDef | null {
 
 /** Height of the dormer's wall top above its eave (the eave is at the overhang's
  *  edge): a shed dormer's front wall, the other kinds' cheek walls. */
-function wallRise(p: DormerParams): number {
+export function wallRise(p: DormerParams): number {
   const c = cheekOf(p);
   return c ? profile(c, p.side_overhang)[0] : p.overhang * tanDeg(p.front_pitch_deg);
 }

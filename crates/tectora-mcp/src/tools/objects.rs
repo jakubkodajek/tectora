@@ -112,7 +112,7 @@ pub(crate) fn dormer_props() -> Value {
         "start": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "Plan point [x, y] of the front's left corner seen from outside, on the roof." },
         "width": { "type": "number", "description": "Front width, m, at least 0.1 (default 2)." },
         "angle_deg": { "type": "number", "description": "Direction of the front wall, degrees; the dormer roof rises to its left. Default: straight down the slope of the roof face under `start`, along its eave. A front turned more than 45 degrees off the fall line of the roof under it is refused (`dormer_direction`)." },
-        "eave_height": { "type": "number", "description": "Dormer eave height above ground, m. Default: the roof's height under the middle of the front + 1 m; a `pointed` dormer's eave lies on the roof (front wall height 0, as the editor places it). Instead give one of wall_height, depth or ridge_length." },
+        "eave_height": { "type": "number", "description": "Dormer eave height above ground, m. Default: the roof's height under the middle of the front + 1 m, less where the dormer would be too high (`dormer_too_high`); a `pointed` dormer's eave lies on the roof (front wall height 0, as the editor places it). Instead give one of wall_height, depth or ridge_length." },
         "wall_height": { "type": "number", "description": "Front wall height above the roof at the middle of the front, m (as the dormer dialog); sets eave_height." },
         "depth": { "type": "number", "description": "Horizontal distance from the front to where the dormer's ridge (shed: its roof) runs into the roof, m; sets eave_height." },
         "ridge_length": { "type": "number", "description": "Ridge length from its front end to the roof, m (not for shed); sets eave_height." },
@@ -453,7 +453,7 @@ pub(crate) fn update_dormer_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "update_dormer",
-        "description": "Change a dormer: any of the add_dormer parameters; the rest is kept. Changing `kind` converts it. A new `start` or direction takes the chimneys, windows and openings on the dormer's own roof along (`carried` in the reply).",
+        "description": "Change a dormer: any of the add_dormer parameters; the rest is kept. Changing `kind` converts it; a new kind or pitch keeps the front wall's height and `eave_height` follows, unless you give it. A new `start` or direction takes the chimneys, windows and openings on the dormer's own roof along (`carried` in the reply).",
         "inputSchema": schema({
             let mut p = dormer_props();
             p["id"] = id.clone();
@@ -1415,13 +1415,43 @@ impl Server {
             }
             t => t,
         };
-        if params.eave_height.is_nan() {
+        let default_eave = params.eave_height.is_nan();
+        if default_eave {
             params.eave_height = dormers::default_eave(&host_roof, &params);
         }
+        // A new kind or pitch keeps the front wall, and the eave follows, as
+        // in the editor (R3-OBJ-03, R3-OBJ-04); a back width sets the pitch.
+        let given = |key: &str| args.get(key).is_some_and(|v| !v.is_null());
+        let shaped = !add
+            && target.is_none()
+            && !given("eave_height")
+            && ["kind", "pitch_deg", "front_pitch_deg", "back_width"]
+                .into_iter()
+                .any(given);
+        let target = match (&was, back_width) {
+            (Some(w), Some(_)) if shaped && w.kind != DormerKind::General => {
+                dormers::host_slope_in(&host_roof, w)
+                    .map(|h| dormers::section(w, h).wall_height)
+                    .filter(|h| h.is_finite() && *h >= 0.0)
+                    .map(SectionTarget::WallHeight)
+            }
+            _ => target,
+        };
         if made_half_hip && args.get("half_hip_height").is_none_or(Value::is_null) {
             dormers::fit_half_hip(&mut params);
         }
-        if front_of_its_own {
+        if let Some(w) = was.clone().filter(|_| shaped && back_width.is_none()) {
+            let (walls, geos, like) = (p.clone(), host_roof.clone(), params.clone());
+            params = self
+                .bounded(&p, move || {
+                    tectora_core::work::calculate(|| {
+                        dormers::reshaped((&walls, &geos), &w, &like, !front_of_its_own)
+                    })
+                    .ok()
+                })
+                .flatten()
+                .ok_or(crate::server::ROOF_TOO_LONG)?;
+        } else if front_of_its_own {
             let (walls, geos, like) = (p.clone(), host_roof.clone(), params.clone());
             params.front_pitch_deg = self
                 .bounded(&p, move || {
@@ -1443,6 +1473,20 @@ impl Server {
             let host = dormers::host_slope_in(&host_roof, &params)
                 .ok_or("the dormer's front is not on the roof, so wall_height, depth, ridge_length and back_width cannot be used; give eave_height and pitch_deg")?;
             params = dormers::solve(&params, host, target, back_width)?;
+        }
+        // Nobody gave its height: it is let down where it is too high (R3-OBJ-02).
+        if add && default_eave && target.is_none() {
+            let (walls, geos, mut like) = (p.clone(), host_roof.clone(), params.clone());
+            params = self
+                .bounded(&p, move || {
+                    tectora_core::work::calculate(|| {
+                        dormers::fit_default_eave((&walls, &geos), &mut like);
+                        like
+                    })
+                    .ok()
+                })
+                .flatten()
+                .ok_or(crate::server::ROOF_TOO_LONG)?;
         }
         // The rules of the editor's dormer bar (MATH-001, MATH-003,
         // INP-007): a dormer flatter than 2° or below the roof is left out

@@ -7,7 +7,7 @@
   import { numberLocale, t } from "./i18n.svelte";
   import type { CalcResult, Dormer, Project } from "./types";
   import { materialIds, materialName } from "./materials";
-  import { DORMER_KINDS, buildDormer, defaultParams, fitHalfHip, halfHipMax, hostHeightAt, parseDormer, type DormerKind, type DormerParams } from "./dormers";
+  import { DORMER_KINDS, buildDormer, fitHalfHip, halfHipMax, hostHeightAt, parseDormer, wallRise, type DormerKind, type DormerParams } from "./dormers";
   import { MAX_ROUND_SEGMENTS } from "./roundroof";
   import { formatNumber, numeric } from "./numeric.svelte";
   import { hscroll } from "./hscroll";
@@ -17,6 +17,7 @@
   import { placementOf } from "./items";
   import { api } from "./api";
   import { carryAlong } from "./carry";
+  import { reshaped } from "./dormershape";
   import { dormerRefusal, toAppError } from "./errors";
   import { notify, notifyError } from "./notify.svelte";
   import type { BarEdit } from "./jobedits";
@@ -53,7 +54,7 @@
   /** What the stored dormer is now: an accepted edit clears the marks of refused fields (UI-08). */
   const stamp = $derived(JSON.stringify(dormer ?? null));
   const params = $derived(dormer ? parseDormer(dormer) : null);
-  /** Host roof height at the middle of the front of a dormer, its own roof left out: the hint of the eave field, and whether a gable's eave lies on the roof. */
+  /** Host roof height at the middle of the front of a dormer, its own roof left out: the hint of the eave field, and whether a gable has no front wall. */
   function hostOf(p: DormerParams | null): number | null {
     if (!p) return null;
     const m = {
@@ -66,7 +67,7 @@
   }
   const host = $derived(hostOf(params));
   const kind = $derived<DormerKind | null>(
-    params && params.kind === "gable" && host !== null && Math.abs(params.eave_height - host) < 0.01 ? "pointed" : (params?.kind ?? null),
+    params && params.kind === "gable" && host !== null && Math.abs(params.eave_height + wallRise(params) - host) < 0.01 ? "pointed" : (params?.kind ?? null),
   );
   const angleDeg = $derived(params ? +(((params.angle * 180) / Math.PI + 360) % 360).toFixed(2) : 0);
 
@@ -87,12 +88,10 @@
       index,
       async (job, at) => {
         const cur = parseDormer($state.snapshot(job.dormers[at]) as Dormer);
-        // Made a kind with a front pitch, it gets the one the core says its roof carries, as in MCP update_dormer.
-        const made = patch.kind && fronted(patch.kind) && patch.kind !== cur.kind ? defaultParams(patch.kind, cur.start, cur.angle, cur.eave_height) : null;
-        const front = made ? { front_pitch_deg: await api.dormerFrontPitch($state.snapshot(job) as Project, { ...cur, ...patch, front_pitch_deg: made.front_pitch_deg }, fronted(cur.kind) ? cur.front_pitch_deg : null, null) } : {};
-        // One made pointed gets its eave from the core, as in MCP update_dormer (R2-UI-08).
-        const eave = patch.kind ? await api.dormerKindEave($state.snapshot(job) as Project, { ...cur, ...front, ...patch }) : null;
-        const d = patched(cur, { ...front, ...patch, ...(eave === null ? {} : { eave_height: eave }) });
+        // A new kind or pitch keeps the front wall; the core says which eave and front pitch follow, as in the dormer window and MCP update_dormer.
+        const shaped = patch.kind !== undefined || patch.pitch_deg !== undefined || patch.front_pitch_deg !== undefined;
+        const shape = shaped && cur.kind !== "general" ? await reshaped($state.snapshot(job) as Project, cur, { ...cur, ...patch }, patch.front_pitch_deg !== undefined) : null;
+        const d = patched(cur, shape ? { ...patch, eave_height: shape.eave_height, front_pitch_deg: shape.front_pitch_deg } : patch);
         if (!d) return null;
         d.host_wall = await api.hostWallAfter($state.snapshot(job.dormers[at]) as Dormer, d);
         // The core says whether the dormer can stand there (an eave below the
@@ -124,8 +123,6 @@
     await tick();
     if (kind) list.value = kind;
   }
-  /** The kinds with a front pitch: between them it carries over where the core says it can. */
-  const fronted = (k: DormerKind) => k === "shed" || k === "trapezoid";
   /** Dormer `cur` with `patch`: the kind's own defaults follow a kind change. */
   function patched(cur: DormerParams, patch: Partial<DormerParams>): Dormer | null {
     const next = { ...cur, ...patch };

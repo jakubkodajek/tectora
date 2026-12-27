@@ -198,7 +198,9 @@ pub const LEVEL_ALONG: Point2 = Point2 { x: 1.0, y: 0.0 };
 
 /// The plan direction (unit) each roof window's width runs in, level along
 /// the eave of the sloped face it sits on in the roof without objects, as
-/// [`crate::planar::window_outline`] draws it; `None` for a window on no
+/// [`crate::planar::window_outline`] draws it; of one whose foot hangs over
+/// the edge of the roof the nearest face ([`face_beside`]), so that a mirrored
+/// one hangs over the mirrored edge as far (R3-OBJ-05). `None` for a window on no
 /// sloped face (a flat roof, off every roof), which is drawn level
 /// ([`LEVEL_ALONG`]). A mirror needs it: the window's anchor is its lower
 /// corner at the start of the eave. Calculates the roof: an entry point
@@ -219,12 +221,65 @@ pub fn window_alongs_on(project: &Project, bare: &[RoofGeometry]) -> Vec<Option<
         .map(|w| {
             crate::planar::window_face(bare, w)
                 .and_then(|(g, k)| bare.get(g)?.faces.get(k))
+                .or_else(|| face_beside(bare, w))
                 .map(|f| crate::planar::slope(f).0)
                 .filter(|up| up.x.hypot(up.y) > 0.5 && up.x.is_finite() && up.y.is_finite())
                 // `+ 0.0`: no "-0" in an answer (toolbar check C6).
                 .map(|up| Point2::new(up.y + 0.0, -up.x + 0.0))
         })
         .collect()
+}
+
+/// The face of the roof seen in plan nearest to the corner of the window `w`,
+/// which lies on none, within the window's own reach; past a corner of the roof
+/// the face whose slope runs down towards it. `None` farther off, and where two
+/// faces have the same claim.
+fn face_beside<'a>(
+    bare: &'a [RoofGeometry],
+    w: &RoofWindow,
+) -> Option<&'a crate::result::RoofFace> {
+    const SAME: f64 = 1e-6;
+    let at = Point2::new(w.x, w.y);
+    let mut best: Option<(f64, f64, &crate::result::RoofFace)> = None;
+    let mut tie = false;
+    for f in bare.iter().flat_map(|g| &g.faces) {
+        let n = f.polygon.len();
+        crate::work::tick(n);
+        let plan = |i: usize| Point2::new(f.polygon[i % n][0], f.polygon[i % n][1]);
+        let near = (0..n)
+            .map(|i| {
+                let (a, b) = (plan(i), plan(i + 1));
+                let (dx, dy) = (b.x - a.x, b.y - a.y);
+                let len = dx * dx + dy * dy;
+                let t = if len > 0.0 {
+                    (((at.x - a.x) * dx + (at.y - a.y) * dy) / len).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                Point2::new(a.x + t * dx, a.y + t * dy)
+            })
+            .min_by(|a, b| at.distance(*a).total_cmp(&at.distance(*b)));
+        let Some(near) = near else { continue };
+        let far = at.distance(near);
+        let up = crate::planar::slope(f).0;
+        let down = -((at.x - near.x) * up.x + (at.y - near.y) * up.y);
+        if !(far <= w.width.hypot(w.height) && down.is_finite()) {
+            continue;
+        }
+        let (closer, same) = best.map_or((true, false), |(d, s, _)| {
+            let level = (far - d).abs() <= SAME;
+            (
+                far < d - SAME || (level && down > s + SAME),
+                level && (down - s).abs() <= SAME,
+            )
+        });
+        if closer {
+            (best, tie) = (Some((far, down, f)), false);
+        } else {
+            tie |= same;
+        }
+    }
+    best.filter(|_| !tie).map(|(.., f)| f)
 }
 
 /// A roof window is placed by its lower corner at the start of the eave
@@ -675,7 +730,19 @@ impl<'a> Owners<'a> {
                 if crate::planar::window_face(self.bare, w).is_some() {
                     centre(crate::planar::window_outline(self.bare, w))
                 } else {
-                    Point2::new(w.x, w.y)
+                    let corner = Point2::new(w.x, w.y);
+                    // Its foot hangs over the eave: its middle, as the face
+                    // beside it lays it (R3-OBJ-05).
+                    match face_beside(self.bare, w).map(crate::planar::slope) {
+                        Some((up, tan)) if !in_plan(corner) && up.x.hypot(up.y) > 0.5 => {
+                            let (across, run) = (w.width / 2.0, w.height / 2.0 / tan.hypot(1.0));
+                            Point2::new(
+                                corner.x + across * up.y + run * up.x,
+                                corner.y - across * up.x + run * up.y,
+                            )
+                        }
+                        _ => corner,
+                    }
                 }
             }),
             _ => super::position::outline(self.project, self.bare, it)

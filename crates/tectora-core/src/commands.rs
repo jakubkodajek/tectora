@@ -622,6 +622,17 @@ pub enum GeometryRequest {
         #[serde(default)]
         wall_height: Option<f64>,
     },
+    /// The dormer `was` given the shape of `params` (kind, pitches, overhangs),
+    /// whose eave is still its own (`edit::dormers::reshaped`, as MCP
+    /// `update_dormer`): `{eave_height, front_pitch_deg}`. `front_given`: the
+    /// front pitch of `params` was typed.
+    DormerShape {
+        project: Box<Project>,
+        was: crate::edit::dormers::DormerParams,
+        params: crate::edit::dormers::DormerParams,
+        #[serde(default)]
+        front_given: bool,
+    },
     /// The top a chimney with `corners` gets on `project` when none is given
     /// (`edit::facts::default_top`, as MCP `add_object`): `{height}`, or null
     /// off the roof.
@@ -918,6 +929,28 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
             had,
             wall_height,
         } => dormer_front_pitch(project, params, *had, *wall_height),
+        GeometryRequest::DormerShape {
+            project,
+            was,
+            params,
+            front_given,
+        } => {
+            use crate::edit::dormers::{build_dormer, host_roof, reshaped};
+            let mut with = project.clone();
+            with.dormers = vec![build_dormer(was), build_dormer(params)];
+            check_input(&with)?;
+            let d = match crate::work::calculate(|| {
+                reshaped((project, &host_roof(project)), was, params, *front_given)
+            }) {
+                Ok(d) => d,
+                Err(crate::work::Refusal::TooComplex) => params.clone(),
+                Err(crate::work::Refusal::Failed(d)) => return Err(CommandError::internal(d)),
+            };
+            Ok(serde_json::json!({
+                "eave_height": d.eave_height,
+                "front_pitch_deg": d.front_pitch_deg,
+            }))
+        }
         GeometryRequest::ChimneyTop { project, corners } => {
             if !points_ok(corners) {
                 return Err(bad());
