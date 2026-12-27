@@ -351,13 +351,43 @@ fn building_below(project: &Project, host: usize, at: Point2) -> Option<(usize, 
     None
 }
 
+/// The dormer's roof face the middle of `outline` lies on, where all of the
+/// outline is on a dormer's roof (seen from above on the calculated roof).
+fn on_a_dormer<'a>(
+    built: &'a [RoofGeometry],
+    outline: &[Point2],
+) -> Option<&'a crate::result::RoofFace> {
+    if outline.len() < 3
+        || !built
+            .iter()
+            .flat_map(|g| &g.faces)
+            .any(|f| f.edge == usize::MAX)
+    {
+        return None;
+    }
+    let n = outline.len() as f64;
+    let mid = Point2::new(
+        outline.iter().map(|p| p.x).sum::<f64>() / n,
+        outline.iter().map(|p| p.y).sum::<f64>() / n,
+    );
+    crate::work::tick(built.iter().map(|g| g.faces.len()).sum::<usize>() * (outline.len() + 1));
+    let its =
+        |p: Point2| crate::edit::probe::top_face_at(built, p).filter(|f| f.edge == usize::MAX);
+    let inner = |p: &Point2| Point2::new(p.x + (mid.x - p.x) * 1e-3, p.y + (mid.y - p.y) * 1e-3);
+    let face = its(mid)?;
+    outline
+        .iter()
+        .all(|p| its(inner(p)).is_some())
+        .then_some(face)
+}
+
 /// The notices of the dormers, chimneys, roof windows and openings
 /// (`INP-007`), on the roof of the walls alone (`bare`,
-/// `edit::position::bare_roof`) and, for a chimney's height, on the calculated
-/// one with its dormers (`built`), in the order dormers, chimneys, windows,
+/// `edit::position::bare_roof`) and, for a chimney's height and what lies on a dormer, on the
+/// calculated one with its dormers (`built`), in the order dormers, chimneys, windows,
 /// openings:
 /// - `unusual_object_size`: a window, chimney or opening that takes more
-///   than half of the face it lies on, or a window or chimney with a side
+///   than half of the face it lies on (a dormer's own too), or a window or chimney with a side
 ///   over 3 m (6 m typed for 0.6), with the area it takes, m²;
 /// - `chimney_below_roof`: its top is not above the roof under its whole
 ///   plan, with how far it is buried, m;
@@ -423,10 +453,27 @@ pub fn object_notices(
         ..project.clone()
     };
     let facts = facts_on(&asked, bare, built);
-    // The area an object takes of its face, where that or a side is unusual.
-    let unusual = |fact: &crate::edit::facts::ObjectFacts, side: f64| {
-        let took = fact.slope_area?;
-        let face = bare.get(fact.part)?.faces.get(fact.face)?.area;
+    // The area an object takes of the face it lies on, a dormer's own where it
+    // is all on one, where that or a side is unusual.
+    let unusual = |fact: &crate::edit::facts::ObjectFacts, outline: &[Point2], side: f64| {
+        let (took, face) = match on_a_dormer(built, outline) {
+            Some(f) => {
+                let slope = f.pitch_deg.to_radians().cos().max(1e-9);
+                let plan: Vec<Point2> = (f.polygon.iter())
+                    .map(|q| Point2::new(q[0], q[1]))
+                    .collect();
+                // A window's size is that on its face.
+                let took = match fact.plan_area {
+                    Some(plan) if fact.outline.is_empty() => plan / slope,
+                    _ => fact.slope_area?,
+                };
+                (took, plan_area(&plan) / slope)
+            }
+            None => (
+                fact.slope_area?,
+                bare.get(fact.part)?.faces.get(fact.face)?.area,
+            ),
+        };
         (side > UNUSUAL_OBJECT_SIDE || took > face * UNUSUAL_OBJECT_SHARE).then_some(took)
     };
     // On a flat roof nothing has a place on a slope; its face is level.
@@ -451,7 +498,7 @@ pub fn object_notices(
         if project.flat_roof {
             unusual_flat(&c.corners, side)
         } else {
-            unusual(fact?, side)
+            unusual(fact?, &c.corners, side)
         }
     };
     let side = |c: &Chimney| opening_box(&c.corners).map_or(0.0, |b| b.width.max(b.depth));
@@ -500,7 +547,7 @@ pub fn object_notices(
         let took = if project.flat_roof {
             unusual_flat(&crate::planar::window_outline(bare, w), side)
         } else {
-            fact.and_then(|f| unusual(f, side))
+            fact.and_then(|f| unusual(f, &f.outline, side))
         };
         if let Some(took) = took {
             add!("unusual_object_size", ItemKind::Window, i, took);
