@@ -245,12 +245,12 @@
    * range, as in the core's `edit::check_eave_pitch`; one already in a file
    * keeps its mark (UX-010).
    */
-  function setPitch(v: number): boolean | string {
+  function setPitch(v: number): unknown {
     // 90° is a gable, chosen with the Eave / Gable switch.
     if (Math.abs(v - GABLE_PITCH) <= 0.001) return t("edge.pitch90");
     if (!(v > 0 && v < GABLE_PITCH)) return false;
-    onchange({ pitch_deg: v });
-    return true;
+    // Refused by the core (an overlap, INP-005): its reason, for the field.
+    return onchange({ pitch_deg: v }) ?? true;
   }
 
   /** Break `i` changed, on the wall's breaks as they are at the edit's turn: a height typed just before stays (audit r26 ERR-2501). */

@@ -298,7 +298,11 @@ impl Server {
                         || !p.roof_openings.is_empty()
                         || !p.windows.is_empty();
                     if any {
-                        placements_with_facts(&p, &tectora_core::edit::position::bare_roof(&p))
+                        placements_with_facts(
+                            &p,
+                            &tectora_core::edit::position::bare_roof(&p),
+                            &geos,
+                        )
                     } else {
                         json!(tectora_core::edit::position::Placements::default())
                     }

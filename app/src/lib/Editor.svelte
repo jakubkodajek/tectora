@@ -50,14 +50,13 @@
   import { dismiss, info, notify, notifyError, notifyRefusal, notifyWarning, toasts } from "./notify.svelte";
   import { openingList, windowOutline, type OpeningSel } from "./openings";
   import { roundTo } from "./rounding";
-  import { aboveRoof } from "./objectfacts";
   import { buildDormer, defaultParams, nearestWallAngle, parseDormer, roofHeightAt, type DormerParams } from "./dormers";
   import Roof3D from "./Roof3D.svelte";
   import StandardRoofForm from "./StandardRoofForm.svelte";
   import RoundRoofForm from "./RoundRoofForm.svelte";
   import RoofCalcForm from "./RoofCalcForm.svelte";
   import TransformForm from "./TransformForm.svelte";
-  import { insideOutline, towersOnPart, transformPart, translation, type ObjectsWith, type TransformMode, type TransformOp } from "./transform";
+  import { towerOn, towersOnPart, transformPart, translation, type ObjectsWith, type TransformMode, type TransformOp } from "./transform";
   import { adoptLists } from "./adopt";
   import { following, latest, sequence } from "./latest";
   import { dialogFieldEmpty } from "./numeric.svelte";
@@ -340,7 +339,7 @@
   // Last JSON written by us, to tell our own saves from external edits.
   let lastSaved = "";
   /**
-   * The windows, chimneys, openings, dormers and towers of the states Undo and Redo put back
+   * The objects and hand-drawn items of the states Undo and Redo put back
    * since the last save: the job's own earlier states, so the save does not
    * judge them against the roof as new placements (a job saved before that
    * rule may hold one off the roof; ERR-001). Cleared by the save that
@@ -348,7 +347,7 @@
    */
   let restoredObjects: RestoredObjects | null = null;
   function rememberRestored(p: Project) {
-    const seen = restoredObjects ?? { windows: [], chimneys: [], roof_openings: [], dormers: [], towers: [], parts: [], jobs: [] };
+    const seen = restoredObjects ?? { windows: [], chimneys: [], roof_openings: [], dormers: [], towers: [], manual_lines: [], manual_faces: [], parts: [], jobs: [] };
     const add = <T,>(list: T[], more: T[] | undefined) => {
       const have = new Set(list.map((v) => JSON.stringify(v)));
       return [...list, ...(more ?? []).filter((v) => !have.has(JSON.stringify(v)))];
@@ -360,6 +359,9 @@
       roof_openings: add(seen.roof_openings, p.roof_openings),
       dormers: add(seen.dormers, p.dormers),
       towers: add(seen.towers, p.towers),
+      // A stored line or face may have a value no edit gives one (INP-007).
+      manual_lines: add(seen.manual_lines, p.manual_lines),
+      manual_faces: add(seen.manual_faces, p.manual_faces),
       // The buildings too: Undo back to a stored wall-rule state must save (audit r25).
       parts: add(seen.parts, p.parts),
       // Name, status and stored result: Undo back to a stored state must save.
@@ -2458,6 +2460,8 @@
 
   /** The wall values the core's wall rules judge (breaks, half-hip, eave height). */
   const WALL_RULED = new Set(["eave_height", "breaks", "half_hip"]);
+  /** Whether a change of a wall can put two objects in one place (`INP-005`): a flatter roof makes a dormer on it longer. */
+  const mayOverlap = (p: Project) => p.dormers.length + p.chimneys.length + (p.windows?.length ?? 0) + (p.roof_openings?.length ?? 0) + (p.towers?.length ?? 0) > 1;
   /**
    * A change of the selected wall: the values, or a function that works
    * them out from the wall as it is at the edit's turn (a break or the
@@ -2491,7 +2495,7 @@
     if (!part?.edges[selection.edge]) return;
     // A value the wall rules judge is asked of the core first, so the field
     // refuses what the save would refuse (audit r25, design a).
-    if (typeof patch === "function" || Object.keys(patch).some((k) => WALL_RULED.has(k))) {
+    if (typeof patch === "function" || Object.keys(patch).some((k) => WALL_RULED.has(k) || (k !== "material" && mayOverlap(project!)))) {
       const edit = pendingEdits.track(patchEdgeChecked(jobEdits.hold("parts", selection.part), wallAt(part, selection.edge), patch));
       lastWallEdit = edit;
       return edit;
@@ -2525,6 +2529,8 @@
             // A check that fails lets it through: the save checks again.
             const wall = await checkWalls(before, next);
             if (wall) throw { wallRule: wall, eave: "eave_height" in values };
+            const off = mayOverlap(next) ? await offRoof(before, next) : null;
+            if (off) throw { offRoof: off };
             return part;
           },
           (part, pi) => {
@@ -2535,7 +2541,12 @@
         ),
       );
     } catch (e) {
-      const why = e as { wallRule?: WallRefusal; eave?: boolean; gone?: boolean; removed?: boolean; nothing?: boolean } | null;
+      const why = e as { wallRule?: WallRefusal; offRoof?: OffRoof; eave?: boolean; gone?: boolean; removed?: boolean; nothing?: boolean } | null;
+      if (why?.offRoof) {
+        eaveRefused = { part: hold.index, start: at.start, at: performance.now() };
+        notifyOffRoof(why.offRoof);
+        return offRoofNote(why.offRoof);
+      }
       if (why?.wallRule) {
         if (why.eave) eaveRefused = { part: hold.index, start: at.start, at: performance.now() };
         const text = wallRuleText(why.wallRule, project);
@@ -2558,7 +2569,7 @@
     // A new eave height may put a wall's pitch break or half-hip below the
     // eave: the core judges it first, as MCP update_edges does (audit r25
     // HUNT-2402, owner decision 1).
-    if ("eave_height" in patch) {
+    if ("eave_height" in patch || mayOverlap(project)) {
       void pendingEdits.track(applyHeightAll(jobEdits.hold("parts", selection.part), wallAt(part, selection.edge), patch, pressAt));
       return;
     }
@@ -2604,6 +2615,8 @@
           // A check that fails lets it through: the save checks again.
           const wall = await checkWalls(before, next);
           if (wall) throw { wallRule: wall };
+          const off = mayOverlap(next) ? await offRoof(before, next) : null;
+          if (off) throw { offRoof: off };
           return next.parts[pi];
         },
         (part, pi) => {
@@ -2614,6 +2627,8 @@
       );
     } catch (e) {
       if ((e as { removed?: boolean } | null)?.removed) return;
+      const off = (e as { offRoof?: OffRoof } | null)?.offRoof;
+      if (off) return notifyOffRoof(off);
       const wall = (e as { wallRule?: WallRefusal } | null)?.wallRule;
       if (wall) {
         notify({ kind: "warning", code: wall.code, title: t("edge.heightAllRefused"), message: `${wallRuleText(wall, project)}. ${t("edge.heightAllRefusedHint")}` });
@@ -2906,10 +2921,18 @@
   }
 
   /** Places a gable dormer with its front's left corner at the click (DACAD: Gaube plazieren). */
-  function placeDormer(x: number, y: number) {
+  const placeDormer = (x: number, y: number) => pendingEdits.track(placeDormerNow(x, y));
+  async function placeDormerNow(x: number, y: number) {
     if (!project) return;
     placing = false;
-    const angle = nearestWallAngle(project.parts, { x, y });
+    let angle = nearestWallAngle(project.parts, { x, y });
+    try {
+      // Down the face it stands on, from the core as MCP add_dormer; a refusal leaves the nearest wall's.
+      angle = await api.dormerAngle(plain(project), defaultParams("gable", { x, y }, angle, presets.eave_height));
+    } catch (e) {
+      console.warn("[tectora] dormer_angle:", e);
+    }
+    if (!project) return;
     const host = roofHeightAt(result, { x: x - Math.sin(angle) * 0.01, y: y + Math.cos(angle) * 0.01 });
     const eave = +((host ?? presets.eave_height) + 1).toFixed(2);
     // As DACAD's dormer dialog: the dormer is placed when its window says OK.
@@ -2951,7 +2974,18 @@
     }
     const d = buildDormer($state.snapshot(dormerDlg.params) as DormerParams);
     const i = dormerDlg.index === null ? null : dialogHolds.dormer!.index;
-    // Moved or turned, it takes what lies on its own roof along.
+    // Moved or turned, it takes its host wall and what lies on its own roof along.
+    if (i !== null && project.dormers[i]?.host_wall) {
+      const was = snapshot();
+      try {
+        d.host_wall = await api.hostWallAfter(plain(project).dormers[i], d);
+      } catch (e) {
+        notifyError(e, "calc");
+        return;
+      }
+      if (!project || !dormerDlg) return;
+      if (snapshot() !== was) return applyDormerDialogNow();
+    }
     if (i !== null && i < project.dormers.length && carriesAny(project)) {
       const was = snapshot();
       const next = JSON.parse(was) as Project;
@@ -2966,7 +3000,6 @@
       project.dormers.push(d);
       dormerSel = project.dormers.length - 1;
     } else {
-      d.host_wall = project.dormers[i].host_wall;
       project.dormers[i] = d;
       dormerSel = i;
     }
@@ -3625,12 +3658,7 @@
    */
   async function newChimney(x: number, y: number): Promise<Chimney> {
     const chimney = await squareAt(x, y, 0.6);
-    const c = chimney.corners;
-    const mid = { x: c.reduce((a, p) => a + p.x, 0) / c.length, y: c.reduce((a, p) => a + p.y, 0) / c.length };
-    chimney.height = roundTo((roofHeightAt(result, mid) ?? presets.eave_height) + 1, 2);
-    // On a very steep roof the upper side still stands out of it (core `edit::facts::default_top`).
-    const up = aboveRoof(result, c, chimney.height)?.up ?? 1;
-    if (up < 0.1) chimney.height = roundTo(chimney.height - up + 0.1, 2);
+    chimney.height = roundTo((await api.chimneyTop(JSON.parse(snapshot()) as Project, chimney.corners)) ?? presets.eave_height + 1, 2);
     return chimney;
   }
   /** 0.78 x 1.18 m, a common skylight size [no source: common size]. */
@@ -4057,7 +4085,7 @@
         (next.windows ??= []).push(w);
         outline = windowOutline(result, w);
       } else {
-        const c = await (kind === "chimney" ? newChimney(x, y) : newHole(x, y));
+        const c = await squareAt(x, y, kind === "chimney" ? 0.6 : 1);
         (kind === "chimney" ? next.chimneys : (next.roof_openings ??= [])).push(c);
         outline = c.corners;
       }
@@ -4155,31 +4183,68 @@
       project = base;
       selectItem(it);
       commit();
-      if (it.kind === "dormer") void pendingEdits.track(takeBackDormer(was, base, it.index));
+      if (it.kind === "dormer") void pendingEdits.track(dormerLanded(was, base, it.index));
       return;
     }
     return finishItemDrag(d.base, base, it);
   }
 
-  /** A dormer landed: back where it was dragged from when the core refuses it there (`INP-007`), out of the history if nothing came after it. */
-  async function takeBackDormer(was: Project, landed: Project, index: number) {
-    const step = at;
-    const bad = await badValue(was, landed);
-    if (!bad) return;
+  /** A dormer's drop the core judges now (a next drag may begin before the answer): its undo step, and where the dormer stands once it is judged. */
+  type Landing = { hold: Hold; step: number; good: Promise<Dormer> };
+  let landings: Landing[] = [];
+
+  /**
+   * A dormer landed, moved in `dropped` from its place in `was`: back where it
+   * stood when the core refuses it there (`INP-007`), whatever was done since.
+   * A drop made while the one before is still judged goes back to the last
+   * place the core allowed, not to one it was refused in.
+   */
+  function dormerLanded(was: Project, dropped: Project, index: number): Promise<void> {
+    const landed = JSON.parse(JSON.stringify(dropped)) as Project;
+    const before = landings.filter((l) => !l.hold.gone && l.hold.index === index).at(-1)?.good ?? Promise.resolve(was.dormers[index]);
+    const hold = jobEdits.hold("dormers", index);
+    const judged = before.then(async (good) => {
+      const with_ = { ...landed, dormers: landed.dormers.map((d, i) => (i === index ? good : d)) };
+      return { good, bad: await badValue(with_, landed) };
+    });
+    const mine: Landing = { hold, step: at, good: judged.then((r) => (r.bad ? r.good : landed.dormers[index])) };
+    landings.push(mine);
+    return judged.then(async ({ good, bad }) => {
+      if (bad) await takeBackDormer(mine, landed.dormers[index], good);
+      if (bad) notifyBadValue(bad);
+      landings = landings.filter((l) => l !== mine);
+    });
+  }
+
+  /** The dormer of `mine` back from the refused place `bad` to `good`, in the job and in every step from its own on, so that no Undo or Redo brings it there. */
+  async function takeBackDormer(mine: Landing, bad: Dormer, good: Dormer) {
     await drag.settled();
-    if (!project) return;
-    if (at === step && step > 0 && snapshot() === history[step]) {
-      if (!restore(step - 1)) return;
-      history = history.slice(0, step);
-      historyLen = history.length;
-    } else {
-      const there = JSON.stringify(landed.dormers[index]);
-      const i = project.dormers.findIndex((d) => JSON.stringify($state.snapshot(d)) === there);
-      if (i < 0) return;
-      project.dormers[i] = was.dormers[index];
-      commit();
+    if (!project || dropForeign(reviewing, "undo step", () => {}, refusedDuringAction)) return;
+    const { hold, step } = mine;
+    const prev = plain(project);
+    const there = JSON.stringify(bad);
+    const back = JSON.stringify(good);
+    if (!hold.gone && JSON.stringify(prev.dormers[hold.index]) === there) project.dormers[hold.index] = JSON.parse(back) as Dormer;
+    for (let i = history.length - 1; i >= step && i > 0; i--) history[i] = history[i].replace(there, () => back);
+    // A step that changed nothing else is none.
+    for (let i = history.length - 1; i >= step && i > 0; i--) {
+      if (history[i] !== history[i - 1]) continue;
+      history.splice(i, 1);
+      undoVia.splice(i, 1);
+      redoVia.splice(i - 1, 1);
+      if (at >= i) at--;
+      for (const l of landings) if (l.step >= i) l.step--;
     }
-    notifyBadValue(bad);
+    historyLen = history.length;
+    // Nor does an Undo made meanwhile let the save take it.
+    if (restoredObjects) {
+      restoredObjects.dormers = restoredObjects.dormers.filter((d) => JSON.stringify(d) !== there);
+      restoredObjects.jobs = restoredObjects.jobs.filter((j) => !JSON.stringify(j).includes(there));
+    }
+    if (snapshot() === JSON.stringify(prev)) return;
+    jobEdits.own(() => prev, project);
+    recalc();
+    scheduleSave();
   }
 
   /** An object dropped: stored when it stays on the roof, otherwise back where the drag began, with the reason (core edit::onroof). */
@@ -4970,7 +5035,7 @@
         // Towers of the old building the new one does not carry are deleted
         // with it, after a question that names them (UX-003).
         // Which towers go is the core's rule (on the old building, on no building now); this only names them in the question.
-        const stays = (c: Point2) => insideOutline(part, c) || project!.parts.some((q, j) => j !== pi && insideOutline(q, c));
+        const stays = (c: Point2) => towerOn(part, c) || project!.parts.some((q, j) => j !== pi && towerOn(q, c));
         const lost = towersOnPart(project, pi).filter((i) => !stays(project!.towers![i].center));
         if (lost.length) {
           const name = partLabel(project.parts[pi].name, pi);

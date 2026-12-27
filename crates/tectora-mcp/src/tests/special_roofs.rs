@@ -518,3 +518,153 @@ fn deleting_a_dormer_names_the_lines_drawn_on_it() {
     assert_eq!(r["lines_off_roof"][0]["line"], 0, "{r}");
     assert_eq!(s.store.load(&id).unwrap().manual_lines.len(), 1);
 }
+
+/// R2-WALL-01: an L house with two gables given 5 m further on, turned by a
+/// right angle, enlarged: the roof of the house, nothing new and nothing lost.
+#[test]
+fn set_outline_moves_a_house_with_its_roofs() {
+    let mut s = server();
+    let l = [
+        [0.0, 0.0],
+        [12.0, 0.0],
+        [12.0, 5.0],
+        [5.0, 5.0],
+        [5.0, 12.0],
+        [0.0, 12.0],
+    ];
+    let gables = json!([{}, { "gable": true }, {}, {}, { "gable": true }, {}]);
+    let make = |s: &mut Server, points: &[[f64; 2]]| {
+        let r = s
+            .call_tool(
+                "create_project",
+                &json!({ "name": "L", "summary": "x", "parts": [{ "points": points, "edges": gables,
+                    "defaults": { "pitch_deg": 35, "eave_height": 3, "overhang": 0.5 } }] }),
+            )
+            .unwrap();
+        r["id"].as_str().unwrap().to_string()
+    };
+    let figures = |s: &mut Server, id: &str| {
+        let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
+        let t = &r["total"];
+        json!([
+            t["roof_area_m2"],
+            t["ridge_height_m"],
+            t["lines_by_dacad_code_m"]
+        ])
+    };
+    let big = l.map(|[x, y]| [1.5 * x, 1.5 * y]);
+    let built = make(&mut s, &big);
+    let grown = figures(&mut s, &built);
+    let id = make(&mut s, &l);
+    let was = figures(&mut s, &id);
+    for (points, want) in [
+        (l.map(|[x, y]| [x + 5.0, y + 5.0]), &was),
+        (l.map(|[x, y]| [-y, x]), &was),
+        (l.map(|[x, y]| [-x, -y]), &was),
+        (l, &was),
+        (big, &grown),
+    ] {
+        let r = ok(&mut s, &id, "set_outline", json!({ "points": points }));
+        assert!(r.get("new_walls").is_none(), "{r}");
+        assert_eq!(&figures(&mut s, &id), want, "{points:?}");
+    }
+}
+
+/// R2-WALL-06: the same corners change nothing, a direction change included.
+#[test]
+fn set_outline_with_the_same_corners_changes_nothing() {
+    let mut s = server();
+    let id = house(&mut s);
+    let c = s.store.load(&id).unwrap().parts[0].outline();
+    ok(
+        &mut s,
+        &id,
+        "edit_walls",
+        json!({ "operations": [{ "op": "insert_direction_change", "index": 0 }] }),
+    );
+    let was = s.store.load(&id).unwrap();
+    assert_eq!(was.parts[0].edges.len(), 5);
+    let points: Vec<Value> = c.iter().map(|p| json!([p.x, p.y])).collect();
+    let _ = s.call_tool(
+        "set_outline",
+        &json!({ "id": id, "summary": "x", "points": points }),
+    );
+    assert_eq!(s.store.load(&id).unwrap().parts, was.parts);
+}
+
+/// GAP-MATH-002: the walls of a bay get the eave of the house, not the gable
+/// that was stored last, and the answer names them.
+#[test]
+fn set_outline_gives_a_new_wall_an_eave_and_names_it() {
+    let mut s = server();
+    let id = house(&mut s);
+    let last = s.store.load(&id).unwrap().parts[0].edges[3].clone();
+    assert!(last.is_gable());
+    let bay = json!([
+        [0, 0],
+        [3, 0],
+        [3, -2],
+        [6, -2],
+        [6, 0],
+        [10, 0],
+        [10, 8],
+        [0, 8]
+    ]);
+    let r = ok(&mut s, &id, "set_outline", json!({ "points": bay }));
+    // The longer piece of the front wall (6 to 10) is the old one.
+    assert_eq!(r["new_walls"], json!([0, 1, 2, 3]), "{r}");
+    let e = s.store.load(&id).unwrap().parts[0].edges.clone();
+    for new in &e[..4] {
+        assert_eq!((new.pitch_deg, new.overhang), (35.0, 0.5));
+    }
+    assert!(e[5].is_gable() && e[7].is_gable());
+    // `defaults` say otherwise.
+    let id = house(&mut s);
+    let r = ok(
+        &mut s,
+        &id,
+        "set_outline",
+        json!({ "points": bay, "defaults": { "pitch_deg": 20 } }),
+    );
+    assert_eq!(r["new_walls"], json!([0, 1, 2, 3]), "{r}");
+    let e = s.store.load(&id).unwrap().parts[0].edges.clone();
+    assert_eq!((e[0].pitch_deg, e[4].pitch_deg), (20.0, 35.0));
+}
+
+/// R2-WALL-03: a turret on any corner of the house moves, rises and is
+/// deleted with it.
+#[test]
+fn a_corner_turret_goes_with_its_house() {
+    let mut s = server();
+    for k in 0..4 {
+        let id = house(&mut s);
+        let c = s.store.load(&id).unwrap().parts[0].edges[k].start;
+        ok(
+            &mut s,
+            &id,
+            "set_tower",
+            json!({ "preset": "pyramid", "center": [c.x, c.y], "width": 3, "base_height": 4.5 }),
+        );
+        ok(
+            &mut s,
+            &id,
+            "transform_part",
+            json!({ "part": 0, "op": "move", "dx": 30, "dy": 0 }),
+        );
+        ok(
+            &mut s,
+            &id,
+            "set_part_height",
+            json!({ "part": 0, "height": 6 }),
+        );
+        let t = s.store.load(&id).unwrap().towers[0].clone();
+        assert_eq!((t.center.x, t.base_height), (c.x + 30.0, 7.5), "corner {k}");
+        let r = ok(
+            &mut s,
+            &id,
+            "delete_items",
+            json!({ "items": [{ "kind": "part", "index": 0 }] }),
+        );
+        assert_eq!(r["removed_with_parts"]["towers"], json!([0]), "{r}");
+    }
+}

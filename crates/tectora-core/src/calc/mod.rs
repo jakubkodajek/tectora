@@ -53,6 +53,26 @@ pub fn generate_project(project: &Project) -> Vec<RoofGeometry> {
     geos
 }
 
+/// The buildings of a pitched `project` whose walls touch so that the
+/// calculation has no roof for them, each with its wall that does
+/// (`INP-007`): judged on the walls the calculation takes, by its own test.
+/// Walls on each other and walls without length are told by their own names
+/// (`Project::problems`).
+pub(crate) fn touching(project: &Project) -> Vec<(usize, usize)> {
+    if project.flat_roof {
+        return Vec::new();
+    }
+    let straight = crate::own::straighten(project).job;
+    let (clean, slots, ids) = cleaned(&straight);
+    (crate::own::touching(&clean).into_iter())
+        .filter_map(|(k, wall)| {
+            let part = *ids.parts.get(k)?;
+            let turned = slots.get(part).copied().flatten().and_then(|(_, n)| n);
+            Some((part, turned.map_or(wall, |n| n - 1 - wall)))
+        })
+        .collect()
+}
+
 /// Adds what stands without its building or its roof (`check::left_behind`)
 /// to the building nearest to it.
 fn say_left_behind(project: &Project, geos: &mut [RoofGeometry]) {

@@ -93,6 +93,16 @@ pub fn roof_height_at(geos: &[RoofGeometry], p: Point2) -> Option<f64> {
         .reduce(f64::max)
 }
 
+/// The face of the calculated roof seen from above at a plan point, the
+/// dormers' own included.
+pub(crate) fn top_face_at(geos: &[RoofGeometry], p: Point2) -> Option<&crate::result::RoofFace> {
+    geos.iter()
+        .flat_map(|g| g.faces.iter().filter(|f| over(&f.polygon, p)))
+        .filter_map(|f| Some((f, plane_z(&f.polygon, p)?)))
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(f, _)| f)
+}
+
 /// How far the point `q` lies over or under the calculated roof, m; `None`
 /// where no roof lies under it. Any roof at its plan point counts, not the
 /// highest alone, and so do an upright face and the lines of the roof, which

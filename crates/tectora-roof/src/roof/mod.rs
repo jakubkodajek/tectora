@@ -38,6 +38,7 @@ use assemble::*;
 use check::*;
 use eaves::*;
 use goes_on::*;
+pub use groups::meets_itself;
 use groups::*;
 use layers::*;
 use mouth::*;

@@ -84,8 +84,8 @@ export interface ListSummary {
 
 /** `repaired`: the file could not be read (another program damaged it) and was written over (audit 2026-11-23 ERR-1502). */
 /** The windows, chimneys and openings of a state Undo or Redo put back: the save does not judge them against the roof again (ERR-001). */
-/** What Undo / Redo put back since the last save: never judged again by the save (r23 ARCH-2201: dormers and towers too). */
-export type RestoredObjects = { windows: RoofWindow[]; chimneys: Chimney[]; roof_openings: Chimney[]; dormers: Dormer[]; towers: Tower[]; parts: RoofPart[]; jobs: { name: string; status: JobStatus; result_snapshot: ResultSnapshot | null }[] };
+/** What Undo / Redo put back since the last save: never judged again by the save (r23 ARCH-2201: dormers and towers too; hand-drawn lines and faces, INP-007). */
+export type RestoredObjects = { windows: RoofWindow[]; chimneys: Chimney[]; roof_openings: Chimney[]; dormers: Dormer[]; towers: Tower[]; manual_lines: ManualLine[]; manual_faces: ManualFace[]; parts: RoofPart[]; jobs: { name: string; status: JobStatus; result_snapshot: ResultSnapshot | null }[] };
 export type CheckedSave = { status: "saved"; id: string; repaired?: boolean } | { status: "conflict"; current: Project };
 /** What Revert all did (`Store::revert_to_counted`): the job as it is now and how many recorded changes it undid. */
 export interface RevertedChanges {
@@ -327,9 +327,18 @@ export const api = {
   /** What goes with dormer `dormer` when it is deleted (core `edit::transform::removed_with_dormers`): the chimneys, windows and openings wholly on its own roof, by their indices, the job unchanged. */
   removedWithDormer: (project: Project, dormer: number) =>
     invoke<{ removed: PartRemoval }>("item_geometry", { request: { op: "removed_with_dormer", project, dormer } }).then((r) => r.removed),
-  /** The front pitch a shed or trapezoid dormer `params` gets when none is typed (core `edit::dormers::default_front_pitch`, as MCP add_dormer gives it): one its roof carries, its eave kept or solved for `wallHeight`. */
-  dormerFrontPitch: (project: Project, params: DormerParams, wallHeight: number | null) =>
-    invoke<{ front_pitch_deg: number }>("item_geometry", { request: { op: "dormer_front_pitch", project, params, wall_height: wallHeight } }).then((r) => r.front_pitch_deg),
+  /** The front pitch a shed or trapezoid dormer `params` gets when none is typed (core `edit::dormers::front_pitch_of_kind`, as MCP add_dormer and update_dormer give it): `had`, the one it had as the other of the two kinds, where that can stay, else one its roof carries; its eave kept or solved for `wallHeight`. */
+  dormerFrontPitch: (project: Project, params: DormerParams, had: number | null, wallHeight: number | null) =>
+    invoke<{ front_pitch_deg: number }>("item_geometry", { request: { op: "dormer_front_pitch", project, params, had, wall_height: wallHeight } }).then((r) => r.front_pitch_deg),
+  /** The direction the new dormer `params` gets when none is typed (core `edit::dormers::default_angle`, as MCP add_dormer gives it), radians: down the face under its start. */
+  dormerAngle: (project: Project, params: DormerParams) =>
+    invoke<{ angle: number }>("item_geometry", { request: { op: "dormer_angle", project, params } }).then((r) => r.angle),
+  /** The host wall of dormer `now`, which an edit made of `was` (core `edit::dormers::host_wall_after`, as MCP update_dormer keeps it): moved along with its front. */
+  hostWallAfter: async (was: Dormer, now: Dormer): Promise<Dormer["host_wall"]> =>
+    was.host_wall ? (await invoke<{ host_wall: Dormer["host_wall"] }>("item_geometry", { request: { op: "host_wall_after", was, now } })).host_wall : undefined,
+  /** The top a chimney with `corners` gets when none is typed (core `edit::facts::default_top`, as MCP add_object gives it); null off the roof. */
+  chimneyTop: (project: Project, corners: Point2[]) =>
+    invoke<{ height: number | null }>("item_geometry", { request: { op: "chimney_top", project, corners } }).then((r) => r.height),
   /** The corners of a hand-drawn face once it is closed, `clicked` as for `lineEnds` (core `edit::probe::face_corners_at`): on the roof, as drawn where that would fold a narrow strip. */
   faceCorners: (project: Project, points: Point2[], clicked: (Point2 | null)[]) =>
     invoke<{ points: Point2[] }>("item_geometry", { request: { op: "face_corners", project, points, clicked } }).then((r) => r.points),

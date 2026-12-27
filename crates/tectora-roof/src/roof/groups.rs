@@ -258,10 +258,17 @@ const CROSSES: &str = "the walls cross or touch each other";
 /// come within `POINT_EPS` of each other: the outline is then no single
 /// region, and its eave outline could part into two (MODEL-002).
 pub(super) fn crosses_itself(walls: &[Wall]) -> bool {
-    let sides: Vec<(V2, V2)> = walls
-        .iter()
-        .filter(|w| (w.b - w.a).len() > POINT_EPS)
-        .map(|w| (w.a, w.b))
+    let sides: Vec<(V2, V2)> = walls.iter().map(|w| (w.a, w.b)).collect();
+    meets_itself(&sides).is_some()
+}
+
+/// The first of the walls `sides` of a closed outline that crosses or comes
+/// within `POINT_EPS` of one that is not next to it: [`roof`] refuses such an
+/// outline (MODEL-002). Those without length do not count.
+pub fn meets_itself(sides: &[(V2, V2)]) -> Option<usize> {
+    let sides: Vec<(usize, V2, V2)> = (sides.iter().enumerate())
+        .filter(|(_, (a, b))| (*b - *a).len() > POINT_EPS)
+        .map(|(i, &(a, b))| (i, a, b))
         .collect();
     let n = sides.len();
     // On which side of the wall `a b` the point `p` lies; on its line within
@@ -281,7 +288,7 @@ pub(super) fn crosses_itself(walls: &[Wall]) -> bool {
             if i == 0 && j == n - 1 {
                 continue;
             }
-            let ((a, b), (c, d)) = (sides[i], sides[j]);
+            let ((wall, a, b), (_, c, d)) = (sides[i], sides[j]);
             let proper = side(a, b, c) * side(a, b, d) < 0.0 && side(c, d, a) * side(c, d, b) < 0.0;
             let near = [
                 segment_distance(c, a, b),
@@ -292,11 +299,11 @@ pub(super) fn crosses_itself(walls: &[Wall]) -> bool {
             .into_iter()
             .any(|x| x <= POINT_EPS);
             if proper || near {
-                return true;
+                return Some(wall);
             }
         }
     }
-    false
+    None
 }
 
 /// The `walls` without the overhangs no longer than `BESIDE_EPS`: the last

@@ -132,7 +132,8 @@ Creating tools refuse a pitch under 2 degrees, a negative eave height or
 overhang and an empty job name; a write that changes nothing answers
 `saved: false`.
 No write introduces what cannot be a roof, and a revert or a write merged onto
-another change is judged the same: `walls_cross`, `outline_too_thin` (a
+another change is judged the same: `walls_cross`, `walls_touch` (a corner on another wall, or a
+courtyard at the outline: move it off by 1 cm or more, or join the shapes), `outline_too_thin` (a
 building, spike or slit narrower than 5 cm), `wall_past_opposite` (a wall moved beyond the opposite one or
 the opposite corner), `eave_range` and
 `height_range` (above 1000 m), `overhang_range` (above 20 m),
@@ -149,7 +150,11 @@ The tools cover every operation of the Tectora editor:
 
 - Walls: `edit_walls` (move, insert or delete a corner, set a wall length,
   insert a direction change, shift a wall in parallel, rename the part;
-  a moved corner takes its direction changes along), `set_outline`,
+  a moved corner takes its direction changes along), `set_outline` (each wall
+  keeps its roof when the footprint is moved, turned, scaled or corrected; the
+  same corners change nothing; with corners added or left out direction
+  changes are dropped, and walls that are new get the building's usual eave
+  and are listed in `new_walls`: set their roof with `update_edges`),
   `update_edges` (also `clad` for a clad gable and `direction_deg` to turn
   or flip a direction change; with `all` a pitch leaves gables alone).
 - Parts: `add_part`, `add_shape_part` (standard roofs and regular polygons;
@@ -199,7 +204,8 @@ The tools cover every operation of the Tectora editor:
   an overhang over 3 m (`dormer_overhang`), a half-hip that does not start
   between the dormer's eave and ridge (`dormer_half_hip`), and a front turned
   more than 45° off the fall line of the roof under it (`dormer_direction`:
-  it looks down the slope; leave out `angle_deg` for the nearest eave wall),
+  it looks down the slope; leave out `angle_deg` in `add_dormer` and it looks
+  straight down the face under `start`),
   and a top more than 2 m above the highest point of its building's roof
   (`dormer_too_high`; up to 2 m it is saved with the warning
   `dormer_above_roof`),
@@ -262,8 +268,9 @@ The tools cover every operation of the Tectora editor:
   `deducted_m2` (what the calculated roof really loses to it, summed over
   every face it cuts: on a ridge between two pitches it differs from
   `slope_area`; quote this one), for a chimney `above_roof`
-  {`upper`, `lower`} (its top above the roof on the upper and lower side;
-  `top_below_roof` when the top is under the roof), for chimneys and
+  {`upper`, `lower`} (its top above the highest and the lowest point of the
+  roof under its plan, the ridge it stands across and a dormer's roof
+  included; `top_below_roof` when the top is under the highest), for chimneys and
   openings `box` (as `update_opening` takes it), for windows `outline` in
   plan. A dormer's `section.above_roof` says how far it rises above the
   roof it stands on. `place_item` moves one object to such distances:
@@ -590,7 +597,7 @@ The tools cover every operation of the Tectora editor:
   it in `towers` (indices), not as a chimney. A rectangular tower's tier
   lists the other pair of sides as `depth_sides` (pitch, area).
 - A tower moves, rotates and is copied with the building its centre stands
-  in (`transform_part`), rises with it (`set_part_height`; a height that
+  in or on, its walls and corners included (`transform_part`), rises with it (`set_part_height`; a height that
   would put its overhang's eave under the ground is refused with
   `(tower_overhang)`, nothing saved), and is deleted with it
   (`delete_items` of the part, or a part replaced so that the tower stands
@@ -789,8 +796,8 @@ material): give it the pitch and eave height of the roof around it; a
 building in the other roof's planes is not reported. `buildings_coincide`:
 this building and another cover each other by `value` percent and both count;
 probably a copy left on its original, move or delete one. `far_from_origin`: the building stands 2.5 km or more from
-the plan's origin, where the area loses precision; move the plan to the
-origin. Sheet metal over only part of a
+the plan's origin, usually a slip in a coordinate; the figures are right all
+the same. Sheet metal over only part of a
 wall: split the wall with a corner and set the material on that part, the
 plane is then split per wall, and `merged_materials` means that split could
 not be made (`edges`: the wall whose material the joined plane took, then
@@ -1231,8 +1238,9 @@ terraces cut into a tiled slope (a low 3–8° roof from the eave inward, with
 a step up to the tiled roof behind) are wide shed dormers with material 2:
 `kind: shed`, `front_pitch_deg` the deck's pitch, and `depth` the drawn
 depth (the eave height then follows from the roof under the front). A dormer's front must run exactly along its eave: leave
-`angle_deg` out on a wall parallel to the axes, otherwise give the eave's
-direction from `trace_outline` (`edge_directions_deg`); a front a fraction
+`angle_deg` out and it takes the direction of the wall whose face is under
+`start`, or give the eave's direction from `trace_outline`
+(`edge_directions_deg`); a front a fraction
 of a degree off the eave makes the calculation fail. A roof that runs under
 another roof's overhang up to its wall loses the part under the overhang
 (the roof core hides it); other calculators may count it, so mention it

@@ -82,7 +82,9 @@ app, restart the AI app, and try again.
    or shortened building leaves is told: `manual_without_building`,
    `tower_without_building`, `lines_off_roof` in the answer (drawn lines the roof, a dormer or a tower moved
    away from: set them again), and `stays_without_building` in the answer when no
-   building is left. `add_shape_part` with `replace_part` and no `at` puts a
+   building is left. A footprint read again goes in with `set_outline`: the
+   walls keep their roofs, and `new_walls` in the answer lists those that are
+   new and got a plain eave: check them. `add_shape_part` with `replace_part` and no `at` puts a
    standard roof in the replaced part's place.
    A turret, spire or tower through the roof is one `set_tower` (shaft
    shape and width from the plan, `base_height` and one tier per change of
@@ -124,7 +126,7 @@ app, restart the AI app, and try again.
    and `roof_at` answers null there. No two objects share one place: one put
    on another (or into a dormer) is refused with `objects_overlap` naming
    both; delete or move one of them first. A dormer looks down the slope
-   (`dormer_direction`: at most 45° aside; turning, moving over the ridge and
+   (`dormer_direction`: at most 45° aside; without `angle_deg` a new one looks straight down; turning, moving over the ridge and
    copying are judged too), stands on the roof (`dormer_below_roof`), at most 2 m above its
    building's highest point (`dormer_too_high`; a shed dormer flatter than its roof, as it is when you leave out `front_pitch_deg`), and has
    overhangs up to 3 m; a chimney's `height` is its top above ground, at

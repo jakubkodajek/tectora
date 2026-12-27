@@ -809,10 +809,11 @@ fn a_stored_eave_out_of_range_can_be_put_right() {
 }
 
 /// An outline that crosses itself at one of its corners is no building; one
-/// that touches itself there and turns back is (`MODEL-002`). In every pose,
+/// whose two rooms meet there is (`MODEL-002`); one that touches itself
+/// anywhere else has no roof and is refused by that name. In every pose,
 /// drawn either way round and from every corner.
 #[test]
-fn an_outline_that_crosses_itself_at_a_corner_is_refused_and_one_that_touches_is_not() {
+fn an_outline_that_crosses_or_touches_itself_is_refused_but_for_two_rooms() {
     let crossing: [&[(f64, f64)]; 5] = [
         // Bow ties with the crossing as a corner of both walls and of one.
         &[(0., 0.), (10., 0.), (5., 4.), (0., 8.), (10., 8.), (5., 4.)],
@@ -850,7 +851,7 @@ fn an_outline_that_crosses_itself_at_a_corner_is_refused_and_one_that_touches_is
             (5.0008, 4.0004),
         ],
     ];
-    let touching: [&[(f64, f64)]; 5] = [
+    let rooms: [&[(f64, f64)]; 3] = [
         // Two rooms that meet at a corner, exactly and 0.9 mm over.
         &[
             (0., 0.),
@@ -874,6 +875,8 @@ fn an_outline_that_crosses_itself_at_a_corner_is_refused_and_one_that_touches_is
         ],
         // Two triangles, point to point, one outline round both.
         &[(0., 0.), (5., 4.), (10., 0.), (10., 8.), (5., 4.), (0., 8.)],
+    ];
+    let touching: [&[(f64, f64)]; 2] = [
         // A courtyard whose corner lies on the corner of the building.
         &[
             (0., 0.),
@@ -926,13 +929,22 @@ fn an_outline_that_crosses_itself_at_a_corner_is_refused_and_one_that_touches_is
     }
     for (k, o) in touching.iter().enumerate() {
         poses(o, &|p, pose| {
+            // It opens: a job stored with it is named by the calculation.
+            assert!(p.validate().is_ok(), "{k}: {pose}: {:?}", p.validate());
+            assert_eq!(code(None, p), Some("walls_touch"), "{k}: {pose}");
+            assert_eq!(code(Some(&was), p), Some("walls_touch"), "{k}: {pose}");
+            assert!(generate_project(p)[0].error.is_some(), "{k}: {pose}");
+        });
+    }
+    for (k, o) in rooms.iter().enumerate() {
+        poses(o, &|p, pose| {
             assert!(p.validate().is_ok(), "{k}: {pose}: {:?}", p.validate());
             let found = first_unbuildable(&[], None, p).map(|r| r.code);
             assert_eq!(found, None, "{k}: {pose}");
         });
     }
     // The two rooms are calculated: 71 m2 of plan (MODEL-002).
-    let rooms = area(&job(&[touching[0]]));
+    let rooms = area(&job(&[rooms[0]]));
     assert!((rooms - 71.0 / 35f64.to_radians().cos()).abs() < 1e-6);
     // The shift that gets there, by the editor's own command and the save.
     let u = [

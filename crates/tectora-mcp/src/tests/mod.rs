@@ -13,6 +13,7 @@ mod guide;
 mod input;
 mod job_answers;
 mod material_names;
+mod object_edits;
 mod object_values;
 mod own_consumers;
 mod parity;

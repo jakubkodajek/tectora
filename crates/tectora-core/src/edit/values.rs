@@ -12,14 +12,14 @@ use serde::Serialize;
 
 use super::buildable;
 use super::dormers::{
-    DormerKind, DormerParams, FAULT_ROUNDING, Fault, PLAN_ROUNDING, above_building, above_on,
-    excused, faults, faults_on, parse_dormer, too_high,
+    DormerKind, DormerParams, FAULT_ROUNDING, Fault, PLAN_ROUNDING, excused, faults, faults_on,
+    judged_above, parse_dormer, past, too_high,
 };
-use super::facts::above_plan;
+use super::facts::above_roof;
 use super::motion::moved_with_building;
 use super::onroof::kind_name;
 use super::openings::opening_box;
-use super::position::{bare_roof, inside};
+use super::position::{bare_roof, inside, roof_with_dormers};
 use super::probe::{host_height_at, host_plane_at};
 use super::transform::{ItemKind, ItemRef, item_centre};
 use crate::geom::Point2;
@@ -63,6 +63,7 @@ impl BadValue {
 struct State<'a> {
     p: &'a Project,
     bare: std::cell::OnceCell<Vec<RoofGeometry>>,
+    built: std::cell::OnceCell<Vec<RoofGeometry>>,
     above: std::cell::OnceCell<Vec<Option<f64>>>,
 }
 
@@ -71,6 +72,7 @@ impl<'a> State<'a> {
         State {
             p,
             bare: std::cell::OnceCell::new(),
+            built: std::cell::OnceCell::new(),
             above: std::cell::OnceCell::new(),
         }
     }
@@ -79,9 +81,20 @@ impl<'a> State<'a> {
         self.bare.get_or_init(|| bare_roof(self.p))
     }
 
+    /// Its roof with the dormers: what a chimney's height is measured from.
+    fn built(&self) -> &[RoofGeometry] {
+        if self.p.dormers.is_empty() || self.p.flat_roof {
+            return self.bare();
+        }
+        self.built.get_or_init(|| roof_with_dormers(self.p))
+    }
+
     /// How far the top of its dormer `k` stands above the building.
     fn above(&self, k: usize) -> Option<f64> {
-        *self.above.get_or_init(|| above_building(self.p)).get(k)?
+        *(self
+            .above
+            .get_or_init(|| judged_above(self.p, &self.p.dormers)))
+        .get(k)?
     }
 
     /// The buildings the object `it` stands on or within.
@@ -333,7 +346,7 @@ fn bad_dormer(states: &[State], after: &State) -> Option<BadValue> {
                     had.extend(of(after, &was));
                     if high {
                         had.extend(too_high(s.above(k)));
-                        let on = on_after.get_or_init(|| above_on(after.p, &s.p.dormers));
+                        let on = on_after.get_or_init(|| judged_above(after.p, &s.p.dormers));
                         had.extend(too_high(on.get(k).copied().flatten()));
                     }
                 }
@@ -429,13 +442,14 @@ fn bad_top(states: &[State], after: &State) -> Option<BadValue> {
     // The two ways are two faults, so one too high does not excuse one
     // in the ground.
     let too_high = |s: &State, c: &Chimney| {
-        let above = above_plan(s.bare(), &c.corners, c.height)?;
+        let above = above_roof(s.built(), &c.corners, c.height)?.upper;
+        let shown = past(above, MAX_CHIMNEY_ABOVE_ROOF, 2);
         (above > MAX_CHIMNEY_ABOVE_ROOF).then(|| Fault {
             code: "too_high",
             by: above_middle(s, c).unwrap_or(above),
             give: give(s, c),
             why: format!(
-                "its top at {} m stands {above:.2} m above the roof under it (at most {MAX_CHIMNEY_ABOVE_ROOF} m); height is the top above ground, m",
+                "its top at {} m stands {shown} m above the roof under it (at most {MAX_CHIMNEY_ABOVE_ROOF} m); height is the top above ground, m",
                 c.height
             ),
         })

@@ -12,6 +12,11 @@ use crate::model::{MIN_THICKNESS, MIN_WALL_LENGTH, RoofPart, taken_outline};
 /// against each other: the cosine of 10 degrees.
 const AGAINST: f64 = 0.984_807_753;
 
+/// What the arithmetic leaves on a width of a turned building anywhere in
+/// the range of coordinates, m, and far more: [`MIN_THICKNESS`] is enough in
+/// every pose.
+pub(crate) const WIDTH_NOISE: f64 = 1e-6;
+
 /// The narrowest place of a building under [`MIN_THICKNESS`]: the whole of
 /// it, or where two walls run against each other that near along more than
 /// that length, with a piece of the building or a gap between them. Its wall
@@ -19,8 +24,10 @@ const AGAINST: f64 = 0.984_807_753;
 /// far end of the shorter one: any corner is narrow at its point. Walls that
 /// run the same way are a jog, however small. Judged on the outline the
 /// calculation takes, so a direction change is no wall, and pieces of one
-/// straight wall are one.
-pub(crate) fn too_thin(part: &RoofPart) -> Option<(Option<usize>, f64)> {
+/// straight wall are one. A width counts, and a length does not, up to
+/// `slack` beyond the limit: [`WIDTH_NOISE`], or what rounding moved corners
+/// may take off it.
+pub(crate) fn too_thin(part: &RoofPart, slack: f64) -> Option<(Option<usize>, f64)> {
     let n = part.edges.len();
     if n < 3
         || !part
@@ -31,14 +38,14 @@ pub(crate) fn too_thin(part: &RoofPart) -> Option<(Option<usize>, f64)> {
         return None;
     }
     let width = narrowest(&taken_outline(part));
-    if width < MIN_THICKNESS {
+    if width < MIN_THICKNESS - slack {
         return Some((None, width));
     }
     let walls = straight_walls(part);
     let mut found: Option<(Option<usize>, f64)> = None;
     for (k, a) in walls.iter().enumerate() {
         for b in &walls[k + 1..] {
-            if let Some(gap) = near(a, b)
+            if let Some(gap) = near(a, b, slack)
                 && found.is_none_or(|(_, g)| gap < g)
             {
                 found = Some((Some(a.edge), gap));
@@ -109,8 +116,9 @@ pub(crate) fn straight_walls(part: &RoofPart) -> Vec<Side> {
 }
 
 /// How near two walls that run against each other come, where that is under
-/// [`MIN_THICKNESS`] along more than that length.
-fn near(a: &Side, b: &Side) -> Option<f64> {
+/// [`MIN_THICKNESS`] along more than that length, by `slack` ([`too_thin`]).
+fn near(a: &Side, b: &Side, slack: f64) -> Option<f64> {
+    let (narrow, long) = (MIN_THICKNESS - slack, MIN_THICKNESS + slack);
     let (a, b) = ((a.edge, a.a, a.b), (b.edge, b.a, b.b));
     let (la, lb) = (a.1.distance(a.2), b.1.distance(b.2));
     let u = Point2::new((a.2.x - a.1.x) / la, (a.2.y - a.1.y) / la);
@@ -128,19 +136,19 @@ fn near(a: &Side, b: &Side) -> Option<f64> {
     let slope = (h1 - h0) / (s1 - s0);
     let off = |s: f64| h0 + (s - s0) * slope;
     let (mut lo, mut hi) = (s0.max(0.0), s1.min(la));
-    if hi - lo <= MIN_THICKNESS {
+    if hi - lo <= long {
         return None;
     }
     // Neighbours: the corner they share is no narrow place, its far end is.
     if a.2 == b.1 || a.1 == b.2 {
         let far = off(if a.2 == b.1 { lo } else { hi }).abs();
-        return (far < MIN_THICKNESS).then_some(far);
+        return (far < narrow).then_some(far);
     }
     if slope != 0.0 {
-        let ends = [MIN_THICKNESS, -MIN_THICKNESS].map(|h| s0 + (h - h0) / slope);
+        let ends = [narrow, -narrow].map(|h| s0 + (h - h0) / slope);
         lo = lo.max(ends[0].min(ends[1]));
         hi = hi.min(ends[0].max(ends[1]));
-    } else if h0.abs() >= MIN_THICKNESS {
+    } else if h0.abs() >= narrow {
         return None;
     }
     let (g, h) = (off(lo), off(hi));
@@ -149,7 +157,7 @@ fn near(a: &Side, b: &Side) -> Option<f64> {
     } else {
         g.abs().min(h.abs())
     };
-    (hi - lo > MIN_THICKNESS).then_some(least)
+    (hi - lo > long).then_some(least)
 }
 
 /// The width of the narrowest strip that holds all `pts`.

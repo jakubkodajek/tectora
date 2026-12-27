@@ -555,3 +555,18 @@ fn the_check_session_refusals_are_store_codes_with_texts() {
         assert!(gaps.is_empty(), "no text: {gaps:?}");
     }
 }
+
+/// Every code a shifted wall is refused with (`edit::transform::SHIFT_CODES`)
+/// has its text in `SHIFT_KEYS` of errors.ts, in every language.
+#[test]
+fn the_ui_knows_every_refusal_of_a_shifted_wall() {
+    let errors = read("app/src/lib/errors.ts");
+    let at = errors.find("const SHIFT_KEYS").expect("SHIFT_KEYS");
+    let end = at + errors[at..].find("]);").expect("end of SHIFT_KEYS");
+    let dicts = dictionaries();
+    for code in tectora_core::edit::transform::SHIFT_CODES {
+        let line = errors[at..end].lines().find(|l| l.contains(code));
+        let key = line.and_then(|l| l.split('"').nth(3)).expect(code);
+        assert_eq!(missing(&dicts, &[key.to_string()]).len(), 0, "{code}");
+    }
+}

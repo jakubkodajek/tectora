@@ -35,12 +35,16 @@ pub(crate) fn object_counts(
 /// Every object's placement (`edit::position`) merged with its facts
 /// (`edit::facts`: host face, measured from eave or pitch break, plan and
 /// slope area, a chimney's height above the roof, a window's outline, a
-/// chimney's or opening's box), both on one roof without objects. `null`
-/// for an object on no face.
-pub(crate) fn placements_with_facts(p: &tectora_core::Project, bare: &[RoofGeometry]) -> Value {
+/// chimney's or opening's box), on one roof without objects (`bare`) and the
+/// calculated one (`geos`). `null` for an object on no face.
+pub(crate) fn placements_with_facts(
+    p: &tectora_core::Project,
+    bare: &[RoofGeometry],
+    geos: &[RoofGeometry],
+) -> Value {
     use tectora_core::edit::{facts, position};
     let pl = position::placements_on(p, bare);
-    let fa = facts::facts_on(p, bare);
+    let fa = facts::facts_on(p, bare, geos);
     let merge = |a: &[Option<position::Placement>], b: &[Option<facts::ObjectFacts>]| -> Value {
         a.iter()
             .enumerate()
@@ -280,7 +284,7 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
             w.value
         ),
         WarningKind::FarFromOrigin => format!(
-            "the building stands {:.1} km from the plan's origin; the calculation works in single precision on plan coordinates, so that far out the roof area can be wrong (about 1 % at 2.5 km, far more beyond 60 km). Move the whole plan close to the origin (transform_part) and calculate again",
+            "the building stands {:.1} km from the origin of the drawing, which is usually a slip in a typed coordinate; the figures are not affected. Check the corners with the user, and move the building if it is one (transform_part)",
             w.value / 1000.0
         ),
         WarningKind::NoRoofArea if !w.towers.is_empty() => format!(

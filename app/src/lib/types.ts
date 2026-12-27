@@ -716,6 +716,8 @@ export interface CalcResult {
   objects?: Record<"dormers" | "chimneys" | "windows" | "roof_openings", KindCount>;
   /** Each object's distances on its roof face (core `edit::position`), by index; null off the roof. */
   placements?: Placements;
+  /** How far each chimney's top stands above the highest and the lowest point of the roof under its plan, m (core `edit::facts::above_roof`), by index; null off the roof. */
+  chimney_tops?: ({ upper: number; lower: number } | null)[];
   /** What of the objects on the roof is unusual or lies under it (core `notices::object_notices`). */
   object_notices?: ObjectNotice[];
   /** Every roof line's heights, slope and faces, part by part in line order. */

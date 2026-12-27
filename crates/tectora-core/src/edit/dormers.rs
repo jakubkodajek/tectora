@@ -243,7 +243,100 @@ pub fn parse_dormer(d: &Dormer) -> DormerParams {
     p
 }
 
-/// Direction of the outline wall nearest to `p` (a dormer's front runs along it).
+/// The direction a new dormer like `p` gets when none is given (`INP-007`), for
+/// the editor and MCP alike: down the slope of the roof face under its start,
+/// on `geos`, the roof of the buildings `parts` without dormers
+/// ([`host_roof`]). Where the middle of the front then lies on another face
+/// (its start stands by a hip or a valley), the direction of the first face that
+/// suits the middle of its own front, else the one between them that suits best.
+/// Along the nearest eave wall ([`nearest_wall_angle`]) off the roof and on a
+/// level one.
+pub fn default_angle(
+    (parts, geos): (&[RoofPart], &[crate::result::RoofGeometry]),
+    p: &DormerParams,
+) -> f64 {
+    use crate::model::MAX_DORMER_TURN_DEG;
+    let nearest = nearest_wall_angle(parts, p.start);
+    let with = |angle: f64| DormerParams { angle, ..p.clone() };
+    // Of the dormer as it is stored, its corners rounded.
+    let turn = |angle: f64| {
+        let stored = parse_dormer(&build_dormer(&with(angle)));
+        turn_in(geos, &stored).map(|(turn, _)| turn)
+    };
+    let mut tried: Vec<f64> = Vec::new();
+    for first in [down_the_slope(parts, geos, p.start), Some(nearest)] {
+        let Some(first) = first else { continue };
+        let middle = down_the_slope(parts, geos, front_middle(&with(first)));
+        tried.extend([Some(first), middle].into_iter().flatten());
+    }
+    let suits = |a: &&f64| turn(**a).is_some_and(|t| t <= MAX_DORMER_TURN_DEG);
+    if let Some(a) = tried.iter().find(suits) {
+        return *a;
+    }
+    let first = tried.first().copied().unwrap_or(nearest);
+    (0..72)
+        .map(|k| first + f64::to_radians(5.0 * f64::from(k)))
+        .filter_map(|a| Some((a, turn(a)?)))
+        .filter(|(_, t)| *t <= MAX_DORMER_TURN_DEG)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map_or(first, |(a, _)| a.sin().atan2(a.cos()))
+}
+
+/// The direction of a front that looks straight down the roof under `at`, the
+/// wall's own where a wall of `parts` runs that way; `None` off the roof and
+/// on a level one.
+fn down_the_slope(
+    parts: &[RoofPart],
+    geos: &[crate::result::RoofGeometry],
+    at: Point2,
+) -> Option<f64> {
+    let (_, g) = super::probe::host_plane_at(geos, at)?;
+    if g[0].hypot(g[1]) <= LEVEL_TAN {
+        return None;
+    }
+    let angle = (-g[0]).atan2(g[1]);
+    let walls = parts.iter().flat_map(|part| {
+        let es = &part.edges;
+        (0..es.len()).map(|i| (es[i].start, es[(i + 1) % es.len()].start))
+    });
+    let along = walls
+        .filter(|(a, b)| a.distance(*b) > 1e-6)
+        .map(|(a, b)| (b.y - a.y).atan2(b.x - a.x))
+        .find(|a| (a - angle).sin().abs() < 1e-3 && (a - angle).cos() > 0.0);
+    Some(along.unwrap_or(angle))
+}
+
+/// The middle of the front of `p`.
+fn front_middle(p: &DormerParams) -> Point2 {
+    let (sin, cos) = p.angle.sin_cos();
+    Point2::new(
+        p.start.x + cos * p.width / 2.0,
+        p.start.y + sin * p.width / 2.0,
+    )
+}
+
+/// The host wall the dormer `now` has that an edit made of `was`: the record
+/// `was` has, moved and turned as its front was, as `edit::transform` moves it
+/// with the dormer. So a dormer put on another slope names the wall of that
+/// slope where the roof is the same there, and none otherwise: it then stands
+/// on the face under its front (`MODEL-020`).
+pub fn host_wall_after(was: &Dormer, now: &Dormer) -> Option<[Point2; 2]> {
+    let wall = was.host_wall?;
+    let (a, b) = (parse_dormer(was), parse_dormer(now));
+    if a.start == b.start && (a.angle - b.angle).abs() < 1e-9 {
+        return Some(wall);
+    }
+    let (sin, cos) = (b.angle - a.angle).sin_cos();
+    Some(wall.map(|p| {
+        let (x, y) = (p.x - a.start.x, p.y - a.start.y);
+        Point2::new(
+            round_to(b.start.x + x * cos - y * sin, 3) + 0.0,
+            round_to(b.start.y + x * sin + y * cos, 3) + 0.0,
+        )
+    }))
+}
+
+/// Direction of the outline wall nearest to `p`.
 pub fn nearest_wall_angle(parts: &[RoofPart], p: Point2) -> f64 {
     let mut best = (f64::INFINITY, 0.0);
     for part in parts {
@@ -489,10 +582,6 @@ const WALL_HEIGHT_EPS: f64 = 1e-3;
 /// plan, m: on a steep roof that is as many times more in height.
 pub(super) const PLAN_ROUNDING: f64 = 1e-3;
 
-/// How far past [`crate::model::MAX_DORMER_TURN_DEG`] a front's direction
-/// may read, degrees: its ends are rounded to millimetres.
-const TURN_EPS: f64 = 0.5;
-
 /// Slopes below this have no fall line a front could face [no source:
 /// editor choice, ~0.06°].
 const LEVEL_TAN: f64 = 1e-3;
@@ -512,9 +601,13 @@ pub(crate) struct Fault {
 
 /// Every rule dormer `p` breaks, the one a refusal names first (see
 /// [`check_params`]). `host`: the roof under its front; `turn`: how far the
-/// front is turned off its fall line ([`turn_in`]). Each is left out where
-/// it is not known.
-pub(crate) fn faults(p: &DormerParams, host: Option<HostSlope>, turn: Option<f64>) -> Vec<Fault> {
+/// front is turned off its fall line and the direction that is not
+/// ([`turn_in`]). Each is left out where it is not known.
+pub(crate) fn faults(
+    p: &DormerParams,
+    host: Option<HostSlope>,
+    turn: Option<(f64, f64)>,
+) -> Vec<Fault> {
     use crate::model::{MAX_DORMER_OVERHANG, MAX_DORMER_TURN_DEG, MIN_DORMER_WIDTH, MIN_PITCH_DEG};
     let mut out = Vec::new();
     let give = match host {
@@ -633,12 +726,14 @@ pub(crate) fn faults(p: &DormerParams, host: Option<HostSlope>, turn: Option<f64
             );
         }
     }
-    if let Some(turn) = turn.filter(|t| *t > MAX_DORMER_TURN_DEG + TURN_EPS) {
+    if let Some((turn, down)) = turn.filter(|t| t.0 > MAX_DORMER_TURN_DEG + turned) {
+        let down = round_to(down.to_degrees().rem_euclid(360.0), 1) % 360.0;
+        let shown = past(turn, MAX_DORMER_TURN_DEG, 1);
         add(
             "dormer_direction",
             turn - MAX_DORMER_TURN_DEG,
             format!(
-                "the dormer's front is turned {turn:.1} degrees off the fall line of the roof under it (at most {MAX_DORMER_TURN_DEG}): it must look down the slope; leave out angle_deg to set it along the nearest eave wall"
+                "the dormer's front is turned {shown} degrees off the fall line of the roof under it (at most {MAX_DORMER_TURN_DEG}): it must look down the slope, straight down it with angle_deg {down}"
             ),
         );
     }
@@ -681,16 +776,17 @@ pub(crate) fn faults_on(geos: &[crate::result::RoofGeometry], p: &DormerParams) 
 }
 
 /// The fault `dormer_too_high` of a dormer that stands `above` its building's
-/// roof ([`above_building`]).
+/// roof ([`judged_above`]).
 pub(crate) fn too_high(above: Option<f64>) -> Option<Fault> {
     use crate::model::MAX_DORMER_ABOVE_ROOF;
     let above = above.filter(|a| *a > MAX_DORMER_ABOVE_ROOF + WALL_HEIGHT_EPS)?;
+    let shown = past(above, MAX_DORMER_ABOVE_ROOF, 2);
     Some(Fault {
         code: "dormer_too_high",
         by: above - MAX_DORMER_ABOVE_ROOF,
         give: FAULT_ROUNDING,
         why: format!(
-            "the dormer's top stands {above:.2} m above the highest point of its building's roof (at most {MAX_DORMER_ABOVE_ROOF} m): lower eave_height or its pitch"
+            "the dormer's top stands {shown} m above the highest point of its building's roof (at most {MAX_DORMER_ABOVE_ROOF} m): lower eave_height or its pitch"
         ),
     })
 }
@@ -704,21 +800,165 @@ pub fn above_building(project: &crate::Project) -> Vec<Option<f64>> {
     above_on(project, &project.dormers)
 }
 
-/// [`above_building`] of the one dormer `d` on the buildings of `walls`.
-fn above_one(walls: &crate::Project, d: &Dormer) -> Option<f64> {
-    above_on(walls, std::slice::from_ref(d)).pop().flatten()
-}
-
 /// [`above_building`] of `dormers` on the buildings of `walls`.
-pub(crate) fn above_on(walls: &crate::Project, dormers: &[Dormer]) -> Vec<Option<f64>> {
+fn above_on(walls: &crate::Project, dormers: &[Dormer]) -> Vec<Option<f64>> {
     if dormers.is_empty() || walls.flat_roof {
         return vec![None; dormers.len()];
     }
+    above_in(&with_dormers(walls, dormers), dormers.len())
+}
+
+/// The calculated roof of the buildings of `walls` with `dormers` and nothing
+/// else on it.
+fn with_dormers(walls: &crate::Project, dormers: &[Dormer]) -> Vec<crate::result::RoofGeometry> {
     let mut p = crate::calc::without_objects(walls);
     p.towers.clear();
     p.dormers = dormers.to_vec();
-    let geos = crate::model::guarded(|| crate::calc::generate_project(&p)).unwrap_or_default();
-    above_in(&geos, dormers.len())
+    crate::model::guarded(|| crate::calc::generate_project(&p)).unwrap_or_default()
+}
+
+/// The height [`too_high`] judges each of `dormers` on the buildings of
+/// `walls` by: [`above_building`], and for one the calculation leaves out where
+/// its building lies the height it is calculated with near the origin, or by
+/// its own values ([`top_above`]): how high a dormer stands is no matter of
+/// where the building was drawn. `None` as in [`above_building`], and for one
+/// of no standard kind the calculation leaves out there too.
+pub(crate) fn judged_above(walls: &crate::Project, dormers: &[Dormer]) -> Vec<Option<f64>> {
+    built_and_judged(walls, dormers).1
+}
+
+/// [`above_on`] and [`judged_above`] of the one dormer `d`.
+fn heights_of(walls: &crate::Project, d: &Dormer) -> (Option<f64>, Option<f64>) {
+    let (built, judged) = built_and_judged(walls, std::slice::from_ref(d));
+    let one = |v: Vec<Option<f64>>| v.first().copied().flatten();
+    (one(built), one(judged))
+}
+
+/// [`above_on`] and [`judged_above`].
+fn built_and_judged(
+    walls: &crate::Project,
+    dormers: &[Dormer],
+) -> (Vec<Option<f64>>, Vec<Option<f64>>) {
+    let n = dormers.len();
+    if n == 0 || walls.flat_roof {
+        return (vec![None; n], vec![None; n]);
+    }
+    let geos = with_dormers(walls, dormers);
+    let built = above_in(&geos, n);
+    let mut judged = built.clone();
+    let left = left_out(&geos, n);
+    let Some(first) = left.first().and_then(|&k| dormers[k].edges.first()) else {
+        return (built, judged);
+    };
+    // Whole metres, so that the corners keep their digits.
+    let by = Point2::new(-first.start.x.round(), -first.start.y.round());
+    let mut near = crate::calc::without_objects(walls);
+    for e in near.parts.iter_mut().flat_map(|p| &mut p.edges) {
+        shift(&mut e.start, by);
+    }
+    let mut moved: Vec<Dormer> = left.iter().map(|&k| dormers[k].clone()).collect();
+    for d in &mut moved {
+        (d.edges.iter_mut().map(|e| &mut e.start))
+            .chain([&mut d.end])
+            .chain(d.host_wall.iter_mut().flatten())
+            .for_each(|p| shift(p, by));
+    }
+    let geos = with_dormers(&near, &moved);
+    let again = above_in(&geos, moved.len());
+    let still = left_out(&geos, moved.len());
+    let bare = if still.is_empty() {
+        Vec::new()
+    } else {
+        host_roof(&near)
+    };
+    for (i, &k) in left.iter().enumerate() {
+        judged[k] = if still.contains(&i) {
+            top_above(&bare, &parse_dormer(&moved[i]))
+        } else {
+            again[i]
+        };
+    }
+    (built, judged)
+}
+
+fn shift(p: &mut Point2, by: Point2) {
+    p.x += by.x;
+    p.y += by.y;
+}
+
+/// Those of the `count` dormers the calculated roof `geos` was made without
+/// though they stand on a building: named by it, or all where a building has
+/// no roof.
+fn left_out(geos: &[crate::result::RoofGeometry], count: usize) -> Vec<usize> {
+    if geos.is_empty() || geos.iter().any(|g| g.error.is_some()) {
+        return (0..count).collect();
+    }
+    let mut out: Vec<usize> = (geos.iter().flat_map(|g| &g.warnings))
+        .filter(|w| w.kind == crate::check::WarningKind::DormerNotCalculated)
+        .filter_map(|w| w.dormer.filter(|d| *d < count))
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// How far the top of the dormer `p` stands above the highest point of the
+/// building under its front on the roof `bare` without dormers, m, from its own
+/// values: its ridge, or its front plane where that meets the roof's plane
+/// (`MODEL-020`), at the latest over the far edge of the roof. `None` off the
+/// roof and for a dormer of no standard kind.
+fn top_above(bare: &[crate::result::RoofGeometry], p: &DormerParams) -> Option<f64> {
+    if p.kind == DormerKind::General {
+        return None;
+    }
+    let (g, host) = (bare.iter())
+        .filter_map(|g| Some((g, host_slope_in(std::slice::from_ref(g), p)?)))
+        .max_by(|a, b| a.1.height.total_cmp(&b.1.height))?;
+    let ridge = ridge_rise(p).map(|(rise, _)| rise);
+    let front = || {
+        let tf = tan_deg(p.front_pitch_deg);
+        let wall = (p.eave_height + p.overhang * tf - host.height).max(0.0);
+        let meets = Some(host.tan - tf).filter(|k| *k > 0.0).map(|k| wall / k);
+        let run = meets.unwrap_or(f64::INFINITY).min(far_edge(g, p)?);
+        Some((run + p.overhang) * tf)
+    };
+    let rise = match p.kind {
+        DormerKind::Shed => front()?,
+        DormerKind::Trapezoid => ridge?.min(front()?),
+        _ => ridge?,
+    };
+    let top = (g.faces.iter().flat_map(|f| &f.polygon))
+        .map(|q| q[2])
+        .reduce(f64::max)?;
+    Some(p.eave_height + rise - top).filter(|v| v.is_finite())
+}
+
+/// How far behind the front of `p`, over its width, the roof `g` ends, m.
+fn far_edge(g: &crate::result::RoofGeometry, p: &DormerParams) -> Option<f64> {
+    let (sin, cos) = p.angle.sin_cos();
+    // Along the front and behind it, from its start.
+    let at = |q: &[f64; 3]| {
+        let (x, y) = (q[0] - p.start.x, q[1] - p.start.y);
+        (x * cos + y * sin, y * cos - x * sin)
+    };
+    let (lo, hi) = (-p.side_overhang, p.width + p.side_overhang);
+    let mut far: Option<f64> = None;
+    for f in &g.faces {
+        let n = f.polygon.len();
+        crate::work::tick(n);
+        for i in 0..n {
+            let ((u0, v0), (u1, v1)) = (at(&f.polygon[i]), at(&f.polygon[(i + 1) % n]));
+            let on = |u: f64| {
+                let t = (u - u0) / (u1 - u0);
+                (0.0..=1.0).contains(&t).then_some(v0 + t * (v1 - v0))
+            };
+            let corner = (lo..=hi).contains(&u0).then_some(v0);
+            for v in [corner, on(lo), on(hi)].into_iter().flatten() {
+                far = Some(far.map_or(v, |w| w.max(v)));
+            }
+        }
+    }
+    far.filter(|v| *v > 0.0)
 }
 
 /// [`above_building`] read from the calculated roof `geos` of a job with
@@ -749,8 +989,8 @@ pub fn check_edit(
     (d, p): (&Dormer, &DormerParams),
 ) -> Result<Option<f64>, (&'static str, String)> {
     let mut found = faults_on(geos, p);
-    let above = above_one(walls, d);
-    found.extend(too_high(above));
+    let (above, judged) = heights_of(walls, d);
+    found.extend(too_high(judged));
     if found.is_empty() {
         return Ok(above);
     }
@@ -758,13 +998,22 @@ pub fn check_edit(
     if let Some(w) = was {
         had = faults_on(geos, &parse_dormer(w));
         if found.iter().any(|f| f.code == "dormer_too_high") {
-            had.extend(too_high(above_one(walls, w)));
+            had.extend(too_high(heights_of(walls, w).1));
         }
     }
     match found.into_iter().find(|f| !excused(f, &had)) {
         Some(f) => Err((f.code, f.why)),
         None => Ok(above),
     }
+}
+
+/// `value` as a refusal shows it, with `digits` decimals and as many more as it
+/// takes to read past its bound `most`: never "2.00 m (at most 2 m)".
+pub(crate) fn past(value: f64, most: f64, digits: usize) -> String {
+    (digits..9)
+        .map(|n| format!("{value:.n$}"))
+        .find(|s| s.parse().is_ok_and(|v: f64| v > most))
+        .unwrap_or_else(|| value.to_string())
 }
 
 /// By how much more a fault may read after its dormer or chimney was moved: a
@@ -778,21 +1027,22 @@ pub(crate) fn excused(f: &Fault, had: &[Fault]) -> bool {
 }
 
 /// How far the front of `p` is turned off the fall line of the roof under
-/// it, degrees: 0 looks straight down the slope, 180 up it. The roof is read
+/// it, degrees: 0 looks straight down the slope, 180 up it; and the direction
+/// that looks straight down, radians. The roof is read
 /// at the middle of the front and 1 cm before and behind it, and the front
 /// has to suit one of the faces there: one that stands on a ridge or a
 /// valley belongs to the face it looks down. `None` off the roof, 0 on a
 /// level one.
-pub(crate) fn turn_in(geos: &[crate::result::RoofGeometry], p: &DormerParams) -> Option<f64> {
+pub(crate) fn turn_in(
+    geos: &[crate::result::RoofGeometry],
+    p: &DormerParams,
+) -> Option<(f64, f64)> {
     if p.kind == DormerKind::General {
         return None;
     }
     let (sin, cos) = p.angle.sin_cos();
     let axis = (-sin, cos);
-    let mid = Point2::new(
-        p.start.x + cos * p.width / 2.0,
-        p.start.y + sin * p.width / 2.0,
-    );
+    let mid = front_middle(p);
     [0.01, 0.0, -0.01]
         .into_iter()
         .filter_map(|d| {
@@ -800,13 +1050,16 @@ pub(crate) fn turn_in(geos: &[crate::result::RoofGeometry], p: &DormerParams) ->
             let (_, g) = super::probe::host_plane_at(geos, at)?;
             let steep = g[0].hypot(g[1]);
             if steep <= LEVEL_TAN {
-                return Some(0.0);
+                return Some((0.0, p.angle));
             }
             let along = (g[0] * axis.0 + g[1] * axis.1) / steep;
-            Some(along.clamp(-1.0, 1.0).acos().to_degrees())
+            Some((
+                along.clamp(-1.0, 1.0).acos().to_degrees(),
+                (-g[0]).atan2(g[1]),
+            ))
         })
-        .filter(|t| t.is_finite())
-        .reduce(f64::min)
+        .filter(|(t, _)| t.is_finite())
+        .min_by(|a, b| a.0.total_cmp(&b.0))
 }
 
 /// The eave height a new dormer `p` gets when none is given (MCP
@@ -855,7 +1108,7 @@ pub fn default_front_pitch(
         };
         (!must_meet || flatter(deg))
             && settle(&tried)
-                .is_some_and(|d| too_high(above_one(walls, &build_dormer(&d))).is_none())
+                .is_some_and(|d| too_high(heights_of(walls, &build_dormer(&d)).1).is_none())
     };
     if suits(USUAL_FRONT_PITCH) {
         return USUAL_FRONT_PITCH;
@@ -870,6 +1123,27 @@ pub fn default_front_pitch(
         deg = round_to(deg / 2.0, 1).max(lowest);
     }
     deg
+}
+
+/// The front pitch a dormer made the kind of `p` gets when none is given: the
+/// one it had, `had` (a trapezoid made a shed dormer), where the dormer is not
+/// too high with it, else [`default_front_pitch`], whose arguments the others
+/// are (`INP-007`, for the editor and MCP alike).
+pub fn front_pitch_of_kind(
+    (walls, geos): (&crate::Project, &[crate::result::RoofGeometry]),
+    p: &DormerParams,
+    had: Option<f64>,
+    settle: impl Fn(&DormerParams) -> Option<DormerParams>,
+) -> f64 {
+    let suits = |deg: &f64| {
+        let tried = DormerParams {
+            front_pitch_deg: *deg,
+            ..p.clone()
+        };
+        settle(&tried).is_some_and(|d| too_high(heights_of(walls, &build_dormer(&d)).1).is_none())
+    };
+    had.filter(suits)
+        .unwrap_or_else(|| default_front_pitch((walls, geos), p, settle))
 }
 
 /// Sets the half-hip a dormer just made `HalfHip` starts with below its
@@ -1040,10 +1314,7 @@ pub fn host_roof(project: &crate::Project) -> Vec<crate::result::RoofGeometry> {
 /// [`host_slope`] on a calculated roof that leaves the dormer out.
 pub fn host_slope_in(geos: &[crate::result::RoofGeometry], p: &DormerParams) -> Option<HostSlope> {
     let (sin, cos) = p.angle.sin_cos();
-    let mid = Point2::new(
-        p.start.x + cos * p.width / 2.0,
-        p.start.y + sin * p.width / 2.0,
-    );
+    let mid = front_middle(p);
     let axis = (-sin, cos);
     // Just inside the front, so a front standing on a ridge or a valley
     // takes the face the dormer stands on.
@@ -1403,5 +1674,145 @@ mod tests {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod default_direction {
+    use super::*;
+    use crate::Project;
+
+    /// A building with the corners `at`, turned by `turn` degrees, each wall
+    /// with its pitch.
+    fn roof(at: &[(f64, f64, f64)], turn: f64) -> Project {
+        let (sin, cos) = turn.to_radians().sin_cos();
+        let walls = at.iter().map(|&(x, y, pitch)| {
+            let q = Point2::new(
+                round_to(x * cos - y * sin, 3),
+                round_to(x * sin + y * cos, 3),
+            );
+            crate::edit::plain_edge(q, pitch, 3.0, 0.5)
+        });
+        let mut p = Project::new("House");
+        p.parts.push(RoofPart::new("House", walls.collect()));
+        p
+    }
+
+    /// R2-OBJ-01: over the whole roof the default direction is within the 45
+    /// degrees of the rule, wherever the middle of the front lies then, and
+    /// on the open face it is the direction of the wall whose face it is.
+    #[test]
+    fn suits_every_place_of_a_roof() {
+        use crate::model::MAX_DORMER_TURN_DEG;
+        let rect = |a, b, c, d| vec![(0., 0., a), (12., 0., b), (12., 8., c), (0., 8., d)];
+        let l = |p: [f64; 6]| {
+            let at = [
+                (0., 0.),
+                (12., 0.),
+                (12., 6.),
+                (6., 6.),
+                (6., 12.),
+                (0., 12.),
+            ];
+            at.iter().zip(p).map(|(&(x, y), p)| (x, y, p)).collect()
+        };
+        let shapes: Vec<Vec<(f64, f64, f64)>> = vec![
+            rect(40., 90., 40., 90.),
+            rect(20., 90., 60., 90.),
+            rect(45., 45., 45., 45.),
+            rect(20., 60., 20., 60.),
+            rect(60., 20., 35., 50.),
+            l([40.; 6]),
+            l([30., 45., 35., 50., 25., 40.]),
+        ];
+        let (mut on, mut bad) = (0, Vec::new());
+        for (k, shape) in shapes.iter().enumerate() {
+            for turn in [0.0, 33.0, 137.0] {
+                let p = roof(shape, turn);
+                let geos = host_roof(&p);
+                let (sin, cos) = f64::to_radians(turn).sin_cos();
+                for (i, j) in (0..51).flat_map(|i| (0..51).map(move |j| (i, j))) {
+                    let (x, y) = (-0.4 + 0.25 * f64::from(i), -0.4 + 0.25 * f64::from(j));
+                    let start = Point2::new(x * cos - y * sin, x * sin + y * cos);
+                    for width in [0.6, 1.2, 3.0] {
+                        let mut d = default_params(DormerKind::Gable, start, 0.0, 6.0);
+                        d.width = width;
+                        d.angle = default_angle((&p.parts, &geos), &d);
+                        // Off the roof nothing is said of a direction.
+                        let start_on = super::super::probe::host_plane_at(&geos, start).is_some();
+                        let Some((by, _)) =
+                            turn_in(&geos, &parse_dormer(&build_dormer(&d))).filter(|_| start_on)
+                        else {
+                            continue;
+                        };
+                        on += 1;
+                        if by > MAX_DORMER_TURN_DEG {
+                            bad.push((k, turn, x, y, width, by));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(on > 50_000, "{on}");
+        assert!(
+            bad.is_empty(),
+            "{} of {on}: {:?}",
+            bad.len(),
+            &bad[..bad.len().min(12)]
+        );
+        let p = roof(&shapes[1], 0.0);
+        let d = default_params(DormerKind::Gable, Point2::new(3.0, 5.0), 0.0, 6.0);
+        // 5 m up, nearer to the steep side's wall, on the shallow one's face.
+        let shallow = default_angle((&p.parts, &host_roof(&p)), &d);
+        assert_eq!(shallow, 0.0);
+    }
+}
+
+#[cfg(test)]
+mod closed_form {
+    use super::*;
+
+    /// MATH-003: how high a dormer the calculation leaves out stands, from its
+    /// own values, is what the calculation gives one it builds: every kind,
+    /// a shed roof that meets the house's and one that runs to the far eave.
+    #[test]
+    fn a_dormers_top_by_its_values_is_the_calculated_one() {
+        let walls = [
+            (0.0, 0.0, 40.0),
+            (10.0, 0.0, 90.0),
+            (10.0, 8.0, 40.0),
+            (0.0, 8.0, 90.0),
+        ]
+        .map(|(x, y, pitch)| plain_edge(Point2::new(x, y), pitch, 3.0, 0.5));
+        let mut p = crate::Project::new("House");
+        p.parts.push(RoofPart::new("House", walls.to_vec()));
+        let geos = host_roof(&p);
+        let mut compared = 0;
+        for kind in [
+            DormerKind::Gable,
+            DormerKind::Hip,
+            DormerKind::HalfHip,
+            DormerKind::Shed,
+            DormerKind::Trapezoid,
+            DormerKind::Round,
+        ] {
+            for eave in [6.0, 7.5, 9.0, 11.0] {
+                for width in [1.0, 2.0, 3.0] {
+                    for front in [5.0, 15.0, 30.0] {
+                        let mut d = default_params(kind, Point2::new(3.0, 1.0), 0.0, eave);
+                        (d.width, d.front_pitch_deg) = (width, front);
+                        fit_half_hip(&mut d);
+                        let Some(built) = heights_of(&p, &build_dormer(&d)).0 else {
+                            continue;
+                        };
+                        let own = top_above(&geos, &d).unwrap();
+                        compared += 1;
+                        let at = format!("{kind:?} {eave} {width} {front}");
+                        assert!((own - built).abs() < 0.02, "{at}: {own} for {built}");
+                    }
+                }
+            }
+        }
+        assert!(compared > 100, "{compared}");
     }
 }

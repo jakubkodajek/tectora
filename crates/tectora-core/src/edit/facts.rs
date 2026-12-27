@@ -13,8 +13,8 @@
 use serde::Serialize;
 
 use super::openings::{OpeningBox, opening_box};
-use super::position::{bare_roof, locate};
-use super::probe::host_height_at;
+use super::position::{bare_roof, locate, roof_with_dormers};
+use super::probe::roof_height_at;
 use super::transform::{ItemKind, ItemRef};
 use crate::geom::Point2;
 use crate::model::Project;
@@ -51,7 +51,8 @@ pub struct ObjectFacts {
     /// Chimneys only: how far the top stands above the roof.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub above_roof: Option<AboveRoof>,
-    /// Chimneys only: the top is below the roof on its upper side.
+    /// Chimneys only: the top is not above the roof on its upper side, as the
+    /// notice `chimney_below_roof` says.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub top_below_roof: bool,
     /// Roof windows only: the outline in plan (width level along the face,
@@ -88,10 +89,13 @@ fn finite(v: f64) -> Option<f64> {
     v.is_finite().then_some(v)
 }
 
-/// A chimney's height above the roof (see [`AboveRoof`]): the roof under
-/// each corner, taken 1 mm inside towards the centre. `None` when a corner
-/// is off the roof.
-fn above_roof(bare: &[RoofGeometry], corners: &[Point2], top: f64) -> Option<AboveRoof> {
+/// How far a chimney's top at `top` stands above the roof as built (`roof`,
+/// dormers included) under its whole plan: the one measure of `INP-007` for
+/// the notices, the refusal, the default top and what the editor and
+/// `get_project` show. `upper` counts from the highest point, a ridge or a
+/// dormer it stands across included (0 or less: under the roof), `lower` from
+/// the lowest. `None` where no roof is under it.
+pub fn above_roof(roof: &[RoofGeometry], corners: &[Point2], top: f64) -> Option<AboveRoof> {
     let n = corners.len();
     if n < 3 || !top.is_finite() {
         return None;
@@ -100,47 +104,14 @@ fn above_roof(bare: &[RoofGeometry], corners: &[Point2], top: f64) -> Option<Abo
         corners.iter().map(|p| p.x).sum::<f64>() / n as f64,
         corners.iter().map(|p| p.y).sum::<f64>() / n as f64,
     );
-    let mut lo = f64::INFINITY;
-    let mut hi = f64::NEG_INFINITY;
-    for &p in corners {
-        let d = (c.x - p.x).hypot(c.y - p.y);
-        let k = if d > 1e-6 { 1e-3 / d } else { 0.0 };
-        let z = host_height_at(
-            bare,
-            Point2::new(p.x + (c.x - p.x) * k, p.y + (c.y - p.y) * k),
-        )?;
-        if !z.is_finite() {
-            return None;
-        }
-        lo = lo.min(z);
-        hi = hi.max(z);
-    }
-    Some(AboveRoof {
-        upper: finite(top - hi)?,
-        lower: finite(top - lo)?,
-    })
-}
-
-/// How far a chimney's top at `top` stands above the highest point of the
-/// roof under its whole plan, m, a ridge it stands across included (below 0
-/// it is buried); `None` where no roof is under it.
-pub(crate) fn above_plan(bare: &[RoofGeometry], corners: &[Point2], top: f64) -> Option<f64> {
-    let n = corners.len();
-    if n < 3 || !top.is_finite() {
-        return None;
-    }
-    let c = Point2::new(
-        corners.iter().map(|p| p.x).sum::<f64>() / n as f64,
-        corners.iter().map(|p| p.y).sum::<f64>() / n as f64,
-    );
-    // Over its plan the roof is highest at a corner of the plan, at a corner
-    // of a face inside it or where a line of the roof crosses its side.
+    // Over its plan the roof is highest, and lowest, at a corner of the plan, at
+    // a corner of a face inside it or where a line of the roof crosses its side.
     let mut at: Vec<Point2> = corners
         .iter()
         .map(|p| Point2::new(p.x + (c.x - p.x) * 1e-3, p.y + (c.y - p.y) * 1e-3))
         .chain([c])
         .collect();
-    for f in bare.iter().flat_map(|g| &g.faces) {
+    for f in roof.iter().flat_map(|g| &g.faces) {
         let m = f.polygon.len();
         crate::work::tick(m * n);
         for i in 0..m {
@@ -164,13 +135,18 @@ pub(crate) fn above_plan(bare: &[RoofGeometry], corners: &[Point2], top: f64) ->
             }
         }
     }
-    let faces: usize = bare.iter().map(|g| g.faces.len()).sum();
+    let faces: usize = roof.iter().map(|g| g.faces.len()).sum();
     crate::work::tick(faces * at.len());
-    let high = (at.into_iter())
-        .filter_map(|q| host_height_at(bare, q))
+    let (low, high) = (at.into_iter())
+        .filter_map(|q| roof_height_at(roof, q))
         .filter(|z| z.is_finite())
-        .reduce(f64::max)?;
-    finite(top - high)
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), z| {
+            (low.min(z), high.max(z))
+        });
+    Some(AboveRoof {
+        upper: finite(top - high)?,
+        lower: finite(top - low)?,
+    })
 }
 
 /// The top a chimney gets when none is given: 1 m above the roof at its
@@ -179,11 +155,15 @@ pub(crate) fn above_plan(bare: &[RoofGeometry], corners: &[Point2], top: f64) ->
 /// highest point.
 pub fn default_top(geos: &[RoofGeometry], corners: &[Point2]) -> Option<f64> {
     let top = super::probe::chimney_default_base(geos, corners)? + 1.0;
-    let above = above_plan(geos, corners, top).unwrap_or(1.0);
+    let above = above_roof(geos, corners, top).map_or(1.0, |a| a.upper);
     Some(if above < 0.1 { top - above + 0.1 } else { top })
 }
 
-fn facts_of(project: &Project, bare: &[RoofGeometry], it: ItemRef) -> Option<ObjectFacts> {
+fn facts_of(
+    project: &Project,
+    (bare, built): (&[RoofGeometry], &[RoofGeometry]),
+    it: ItemRef,
+) -> Option<ObjectFacts> {
     let (pl, face) = locate(project, bare, it)?;
     let faces = &bare.get(pl.part)?.faces;
     let low =
@@ -218,8 +198,8 @@ fn facts_of(project: &Project, bare: &[RoofGeometry], it: ItemRef) -> Option<Obj
             let a = plan_area(&c.corners);
             f.plan_area = finite(a);
             f.slope_area = on_slope(a);
-            f.above_roof = above_roof(bare, &c.corners, c.height);
-            f.top_below_roof = f.above_roof.is_some_and(|h| h.upper < 0.0);
+            f.above_roof = above_roof(built, &c.corners, c.height);
+            f.top_below_roof = f.above_roof.is_some_and(|h| h.upper <= 0.0);
             f.frame = opening_box(&c.corners);
         }
         ItemKind::RoofOpening => {
@@ -250,14 +230,15 @@ pub fn facts(project: &Project) -> Facts {
     if !any {
         return Facts::default();
     }
-    facts_on(project, &bare_roof(project))
+    facts_on(project, &bare_roof(project), &roof_with_dormers(project))
 }
 
-/// [`facts`] on a given bare roof ([`bare_roof`] of the project).
-pub fn facts_on(project: &Project, bare: &[RoofGeometry]) -> Facts {
+/// [`facts`] on a given bare roof ([`bare_roof`] of the project) and the roof
+/// as built (its calculated one).
+pub fn facts_on(project: &Project, bare: &[RoofGeometry], built: &[RoofGeometry]) -> Facts {
     let all = |kind: ItemKind, n: usize| -> Vec<Option<ObjectFacts>> {
         (0..n)
-            .map(|index| facts_of(project, bare, ItemRef { kind, index }))
+            .map(|index| facts_of(project, (bare, built), ItemRef { kind, index }))
             .collect()
     };
     Facts {
