@@ -106,15 +106,20 @@ test("a strip drawn along the eave and on past the house keeps its corners (R2-U
 
 test("the grid moves no end of a line along the foot of a tower (R3-UI-03)", async ({ app, page }) => {
   const id = await withTower("Pata mřížka");
+  // A second house behind it makes the plan so small that the grid reaches farther than the 25 cm of the roof.
+  // The tower's eave lies 30 cm out, so that the foot is a line of its own.
+  const { parts, towers, ...rest } = await loadProject(id);
+  const behind = { ...parts[0], name: "Behind", edges: parts[0].edges.map((e: any) => ({ ...e, start: { x: e.start.x, y: e.start.y + 12 } })) };
+  await bridge("save_project", { id, project: { ...rest, parts: [...parts, behind], towers: [{ ...towers[0], overhang: 0.3 }] } });
   await openEditor(app, "Pata mřížka");
   await firstArea(page);
   await manualTool(page, "line");
-  // The corners of the foot, x = 5 and 7, are what the grid draws to.
-  await clickPlan(page, 5.3, 1);
+  // The grid draws the first click to x = 5, a corner of the foot.
+  await clickPlan(page, 5.35, 1);
   await clickPlan(page, 6.65, 1);
   const p = await waitForProject(id, (q) => q.manual_lines?.length === 1);
   const [a, b] = [p.manual_lines[0].a, p.manual_lines[0].b];
-  expect(a[0]).toBeCloseTo(5.3, 1);
+  expect(a[0]).toBeCloseTo(5.35, 1);
   expect(b[0]).toBeCloseTo(6.65, 1);
   expect(a[1]).toBeCloseTo(1, 6);
 });
