@@ -263,15 +263,100 @@ pub(crate) fn taken_outline(part: &RoofPart) -> Vec<Point2> {
 /// A wall loop that crosses itself (a bow tie, a corner dragged over the
 /// opposite wall) is not a building: the core still returned a roof for it,
 /// with faces of one corner and areas of no meaning, and nothing warned
-/// (audit 2026-11-15 HUNTC-002, HUNTIO-009). Only a proper crossing counts:
-/// walls that touch at a corner or run along each other are left alone.
+/// (audit 2026-11-15 HUNTC-002, HUNTIO-009). Only a real crossing counts,
+/// between corners or at one ([`corner_crossings`]): an outline that touches
+/// itself and turns back, two rooms that meet at a corner (`MODEL-002`), and
+/// walls that run along each other are left alone.
 /// Judged on the outline the calculation takes: a direction change is no
 /// wall of its own (`INP-007`).
 pub fn crossing_walls(part: &RoofPart) -> Vec<usize> {
     if part.edges.len() < 4 || part.edges.iter().any(|e| !finite_point(e.start)) {
         return Vec::new();
     }
-    loop_crossings(&taken_outline(part))
+    let pts = taken_outline(part);
+    let mut out = loop_crossings(&pts);
+    out.extend(corner_crossings(&pts).iter().map(|c| c.0));
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// Where the closed outline `pts` crosses itself at one of its corners, as
+/// the two walls there, the earlier first: a corner on another one, or on
+/// another wall, where the outline goes on to the other side. No pair where
+/// it turns back to the side it came from, and none where a wall of the one
+/// lies on a wall of the other. O(n²).
+fn corner_crossings(pts: &[Point2]) -> Vec<(usize, usize)> {
+    // Corners as near as this are one: each within `CROSSING_EPS` of the
+    // other's walls.
+    const NEAR: f64 = 2.0 * CROSSING_EPS;
+    let mut at: Vec<usize> = Vec::with_capacity(pts.len());
+    for i in 0..pts.len() {
+        if at.last().is_none_or(|&k| pts[k].distance(pts[i]) > NEAR) {
+            at.push(i);
+        }
+    }
+    while at.len() > 1 && pts[at[0]].distance(pts[at[at.len() - 1]]) <= NEAR {
+        at.pop();
+    }
+    let n = at.len();
+    if n < 4 {
+        return Vec::new();
+    }
+    let p = |k: usize| pts[at[k % n]];
+    // How far `q` lies to the left of the line from `a` to `b`, and along it.
+    let off = |a: Point2, b: Point2, q: Point2| {
+        let len = a.distance(b);
+        let (u, v) = ((b.x - a.x) / len, (b.y - a.y) / len);
+        let (x, y) = (q.x - a.x, q.y - a.y);
+        (u * y - v * x, u * x + v * y)
+    };
+    let mut out = Vec::new();
+    for j in 0..n {
+        let (from, c, to) = (p(j + n - 1), p(j), p(j + 1));
+        for i in 0..n {
+            let next = (i + 1) % n;
+            if i == j || next == j {
+                continue;
+            }
+            // Corner `j` between the ends of wall `i`.
+            let (a, b) = (p(i), p(next));
+            let (side, along) = off(a, b, c);
+            let between = along > NEAR && along < a.distance(b) - NEAR && c.distance(a) > NEAR;
+            if between && side.abs() <= CROSSING_EPS && c.distance(b) > NEAR {
+                let (s, t) = (off(a, b, from).0, off(a, b, to).0);
+                if s.abs() > CROSSING_EPS && t.abs() > CROSSING_EPS && s * t < 0.0 {
+                    out.push((at[i].min(at[j]), at[i].max(at[j])));
+                }
+            }
+            // Corner `j` on corner `i`.
+            if i > j && c.distance(a) <= NEAR {
+                let ends = [p(i + n - 1), b];
+                let on = |e: Point2, q: Point2| {
+                    // The shorter of two walls lies on the longer one.
+                    let (e, q) = if c.distance(e) < a.distance(q) {
+                        (e, q)
+                    } else {
+                        (q, e)
+                    };
+                    let (side, along) = off(c, q, e);
+                    along > 0.0 && side.abs() <= NEAR
+                };
+                if [from, to].iter().any(|&e| ends.iter().any(|&q| on(e, q))) {
+                    continue;
+                }
+                // Whether `q` lies in the angle from `to` on, turning left, to
+                // `from`: the inside of the outline there.
+                let angle = |o: Point2, q: Point2| (q.y - o.y).atan2(q.x - o.x);
+                let turn = |q: f64| (q - angle(c, to)).rem_euclid(std::f64::consts::TAU);
+                let inside = |q: Point2| turn(angle(a, q)) < turn(angle(c, from));
+                if inside(ends[0]) != inside(ends[1]) {
+                    out.push((at[j], at[i]));
+                }
+            }
+        }
+    }
+    out
 }
 
 /// The first edge of each pair of edges of the closed point loop `points`
@@ -458,6 +543,7 @@ pub fn draft_faults(points: &[Point2]) -> Vec<(usize, &'static str)> {
     }
     let wall = |i: usize| (points[i], points[(i + 1) % n]);
     let long = |(a, b): (Point2, Point2)| a.distance(b) >= MIN_WALL_LENGTH;
+    let at_corners = corner_crossings(points);
     let mut out = Vec::new();
     for j in 1..n {
         let closing = j == n - 1;
@@ -467,7 +553,7 @@ pub fn draft_faults(points: &[Point2]) -> Vec<(usize, &'static str)> {
         let earlier = |test: fn((Point2, Point2), (Point2, Point2)) -> bool| {
             (0..j).any(|i| long(wall(i)) && test(wall(i), wall(j)))
         };
-        if earlier(walls_cross) {
+        if earlier(walls_cross) || at_corners.iter().any(|c| c.1 == j) {
             out.push((j, "walls_cross"));
         } else if (!closing || n > 3) && earlier(walls_overlap) {
             out.push((j, "walls_overlap"));
