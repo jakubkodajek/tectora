@@ -11,6 +11,7 @@ survives between sessions, tools (Claude Code, Codex, Copilot) and people.
 | `decisions.md` | One-line log of decisions, links to ADRs in `docs/adr/` | `tectora-docs-keeper`, `tectora-adr` | On demand |
 | `progress.md` | Append-only session log and handoff notes | `tectora-docs-keeper`, `tectora-handoff` | Last entries at session start |
 | `audit-rounds.md` | One line per audit round: rule violations, spec gaps, rejections | `tectora-review` (step 5) | Before starting another audit round |
+| `hunts/` | One JSON ledger per nonsense hunt: findings, decisions, verdicts, commits | `tectora-docs-keeper` | Before another hunt |
 | `features.json` | Backlog: done and next, with a `passes` flag | Jakub adds items; agents only flip `passes` | On demand |
 
 ## Rules
