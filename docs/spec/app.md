@@ -188,6 +188,7 @@ Walls, outline and bounds (`edit::buildable`; the app answers
 |---|---|
 | `walls_cross`, `too_few_edges`, `pitch_range`, `eave_negative`, `overhang_negative` and the values that are no numbers | the model's own problems (`Project::problems`) |
 | `outline_too_thin` | a building narrower than 5 cm, or two of its walls that run against each other nearer than 5 cm over more than 5 cm (a spike, a slit). A step between two walls in one direction is fine. Pieces of one straight wall count as one. 5 cm itself is enough, and a length of 5 cm too short, in every pose and anywhere in the range of coordinates: widths and lengths are compared with a slack of 1e-6 m for the arithmetic (`WIDTH_NOISE`) |
+| `walls_touch` | a building whose walls touch so that the calculation has no roof for it: a corner on another wall, a courtyard at a corner or wall of the outline. The calculation's own test on the walls it takes (`MODEL-002`, within 1e-7 m, after they are put on common lines, `MODEL-026`), so what is saved has a roof there. Not walls on each other nor a wall of no length, which are told. One stored with it, or crossing itself, may stay so when it is edited |
 | `wall_past_opposite` | a building turned over: a wall moved beyond the opposite one or the opposite corner (`edit::turned`), named by the wall that was moved. The end counts, whatever corners were put in, deleted or turned into direction changes in the same write: an outline that ran counter-clockwise, as every tool stores it, and now runs clockwise, or a triangle whose sides run back along their own lines. A building turned, mirrored or drawn anew is none, nor a triangle whose corner is dragged over the opposite wall. One stored clockwise is not judged: it may be the one that is put right; nor is one whose outline crossed itself, which runs round neither way |
 | `eave_range`, `height_range` | an eave, a building's height or a tower's base above 1000 m |
 | `overhang_range` | an overhang above 20 m |
@@ -203,7 +204,8 @@ cannot calculate is refused by the tower tools and dialog only.
 An outline crosses itself also where it does so exactly at one of its corners:
 a corner on another corner, or on another wall, from which it goes on to the
 other side. One that only touches there and turns back is no crossing: two
-rooms that meet at a corner are a roof (`MODEL-002`).
+rooms that meet at a corner are a roof (`MODEL-002`), any other touch is
+`walls_touch`.
 
 An outline is judged as the calculation takes it: a direction change is no
 wall, and imported wall records do not count (`model::taken_outline`).

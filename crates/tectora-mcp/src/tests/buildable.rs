@@ -37,6 +37,8 @@ fn an_outline_no_building_has_is_refused_and_saves_nothing() {
     let mut s = server();
     let id = house(&mut s);
     let bow_tie = json!([[0, 0], [10, 0], [0, 8], [10, 8]]);
+    // A corner of the notch on the middle of the wall across from it.
+    let notch = json!([[0, 0], [12, 0], [12, 8], [8, 8], [6, 0], [4, 8], [0, 8]]);
     let needle = json!([
         { "op": "insert_point", "after": 0, "x": 5, "y": 0 },
         { "op": "insert_point", "after": 1, "x": 5.01, "y": -40 },
@@ -53,6 +55,16 @@ fn an_outline_no_building_has_is_refused_and_saves_nothing() {
             "add_part",
             json!({ "id": id, "part": { "points": bow_tie }, "summary": "x" }),
             "walls_cross",
+        ),
+        (
+            "set_outline",
+            json!({ "id": id, "part": 0, "points": notch, "summary": "x" }),
+            "walls_touch",
+        ),
+        (
+            "add_part",
+            json!({ "id": id, "part": { "points": notch }, "summary": "x" }),
+            "walls_touch",
         ),
         ("edit_walls", walls(&id, needle), "outline_too_thin"),
         ("edit_walls", walls(&id, shift(-8.0)), "outline_too_thin"),

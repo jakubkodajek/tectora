@@ -22,7 +22,7 @@ pub(crate) mod rooms;
 mod straight;
 mod walls;
 
-use tectora_roof::RoofError;
+use tectora_roof::{RoofError, V2};
 
 use crate::check::{RoofWarning, WarningKind};
 use crate::model::{Dormer, EdgeDef, Project};
@@ -105,6 +105,26 @@ pub fn generate_project(project: &Project) -> Result<Vec<RoofGeometry>, OwnError
     let mut geos = generate_without_towers(&meant)?;
     say(&mut geos, notices);
     Ok(geos)
+}
+
+/// The buildings of `project`, a straightened and cleaned job, whose walls
+/// touch where the core has no roof for it (`MODEL-002`), each with the first
+/// wall that does: a corner on another wall, or two corners on each other
+/// that are not the one corner two rooms share.
+pub(crate) fn touching(project: &Project) -> Vec<(usize, usize)> {
+    let (meant, _) = wings_in_the_house_plane(project);
+    (meant.parts.iter().enumerate())
+        .filter(|(_, part)| rooms::room_eaves(part).is_none())
+        .filter_map(|(k, part)| {
+            let pts: Vec<V2> = (crate::model::taken_outline(part).iter())
+                .map(|c| V2::new(c.x, c.y))
+                .collect();
+            let sides: Vec<(V2, V2)> = (0..pts.len())
+                .map(|i| (pts[i], pts[(i + 1) % pts.len()]))
+                .collect();
+            Some((k, tectora_roof::meets_itself(&sides)?))
+        })
+        .collect()
 }
 
 /// Gives every building that has its roof the notices about its walls.

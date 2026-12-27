@@ -887,7 +887,8 @@ group that touches, where the job is spread over 5 km or more) are calculated wi
 the origin at the middle between them, to whole metres, and the roof is put back
 (`own::far`), from the distance on at which the notice `FarFromOrigin` is told
 (`FAR_ORIGIN`, 2500 m along x or y). Nearer nothing is moved: the last digits
-of every figure stay as they were.
+of every figure stay as they were. The notice is about the input, a coordinate
+probably mistyped, not about the figures.
 
 Move, turn, mirror and start corner are exact invariances; scaling holds when no
 drawn difference crosses a tolerance. The tolerances of `MODEL-013` are lengths

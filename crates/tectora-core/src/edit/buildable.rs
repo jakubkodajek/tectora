@@ -5,7 +5,7 @@
 //!
 //! Only what the write introduces is refused. A building, dormer or tower
 //! that stands as it stood is not looked at; one the write changes may break
-//! a rule no worse than the one it was. Pure: no roof is calculated.
+//! a rule no worse than the one it was. No roof is calculated.
 
 use super::turned;
 use crate::check::coincide::{WIDTH_NOISE, too_thin};
@@ -20,10 +20,14 @@ use crate::tower::Tower;
 const ROUNDING: f64 = 2e-3;
 
 /// The rule codes of this module with their English texts.
-pub const BUILD_RULES: [(&str, &str); 7] = [
+pub const BUILD_RULES: [(&str, &str); 8] = [
     (
         "outline_too_thin",
         "the building, or a piece or gap of it, would be narrower than 5 cm between two walls; move or delete a corner",
+    ),
+    (
+        "walls_touch",
+        "a corner lies on another wall of the building, or a courtyard touches the outline, and such an outline has no roof; move the corner off by at least 1 cm or join the shapes",
     ),
     (
         "wall_past_opposite",
@@ -539,6 +543,42 @@ fn turned_over(
         })
 }
 
+/// The first building of `after` whose walls touch where the calculation has
+/// no roof for it, by its own test ([`crate::calc::touching`]), and that no
+/// building of `own` which the write changed or deleted excuses, one for one.
+fn touching(own: &[&Project], after: &Project) -> Option<BuildRefusal> {
+    let (same, _) = unchanged(&all(own, |s| &s.parts), &after.parts);
+    if same.iter().all(|s| *s) {
+        return None;
+    }
+    let news: Vec<(usize, usize)> = (crate::calc::touching(after).into_iter())
+        .filter(|(k, _)| !same[*k])
+        .collect();
+    if news.is_empty() {
+        return None;
+    }
+    // Two states of one building are one excuse; one that crossed itself had
+    // no roof either and is on its way to one.
+    let had = |s: &&Project| {
+        let touch = crate::calc::touching(s);
+        (s.parts.iter().enumerate())
+            .filter(|(k, p)| {
+                !after.parts.contains(p)
+                    && (touch.iter().any(|t| t.0 == *k)
+                        || !crate::model::crossing_walls(p).is_empty())
+            })
+            .count()
+    };
+    let excused = own.iter().map(had).max().unwrap_or(0);
+    let (index, edge) = *news.get(excused)?;
+    Some(BuildRefusal {
+        owner: ProblemItem::Part,
+        index,
+        edge: Some(edge),
+        code: "walls_touch",
+    })
+}
+
 fn past(index: usize, edge: Option<usize>) -> BuildRefusal {
     BuildRefusal {
         owner: ProblemItem::Part,
@@ -646,6 +686,7 @@ pub fn first_unbuildable(
     })
     .or_else(|| tier().filter(|_| !undone))
     .or_else(|| before.filter(|_| !undone).and_then(|b| unnamed(b, after)))
+    .or_else(|| touching(&own, after))
     .or_else(|| turned_over(states, restored, after))
 }
 

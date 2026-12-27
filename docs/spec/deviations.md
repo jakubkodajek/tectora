@@ -46,7 +46,8 @@ An L roof loses 0.05 % of area at (−120, 260) and 1.3 % at (0, −2500).
 Tectora's core works in double precision, near the building itself from 2 500 m on
 (`MODEL-012`), and loses nothing there. From
 2 500 m along x or y a building still carries the notice `FarFromOrigin`
-(`check::FAR_ORIGIN`); whether it is still needed is not decided.
+(`check::FAR_ORIGIN`): so far out it is usually a slip in a typed coordinate; the
+figures are not affected (orchestrator decision 2026-12-27).
 
 - Status: retired (by `MODEL-012`)
 - Source: `docs/core-verification.md` finding 4

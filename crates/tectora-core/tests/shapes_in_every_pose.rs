@@ -358,3 +358,62 @@ fn a_wall_that_runs_into_a_bent_end_is_not_shifted() {
         }
     }
 }
+
+/// GAP-MATH-001: a corner on another wall, a hair in front of it or behind,
+/// as rounding to millimetres leaves it: what the write takes has a roof, and
+/// what it refuses as touching has none (one over a millimetre behind the wall
+/// as drawn crosses it). A job stored with it is edited and healed.
+#[test]
+fn a_corner_on_another_wall_is_saved_just_where_it_has_a_roof() {
+    let notch = |y: f64| {
+        [
+            (0.0, 0.0),
+            (12.0, 0.0),
+            (12.0, 8.0),
+            (8.0, 8.0),
+            (6.0, y),
+            (4.0, 8.0),
+            (0.0, 8.0),
+        ]
+    };
+    let (mut taken, mut refused) = (0, 0);
+    for y in [0.0, 0.0004, -0.0004, 0.01] {
+        for deg in 0..360 {
+            let p = job(&[&stored(&notch(y), f64::from(deg), (20.0, -7.0))]);
+            let roofed = generate_project(&p)[0].error.is_none();
+            let got = code(None, &p);
+            if got != Some("walls_cross") {
+                let want = (!roofed).then_some("walls_touch");
+                assert_eq!(got, want, "{y} m, {deg} deg");
+            }
+            if y == 0.01 {
+                assert!(roofed, "1 cm off the wall, {deg} deg");
+            }
+            *(if roofed { &mut taken } else { &mut refused }) += 1;
+        }
+    }
+    assert!(taken > 360 && refused > 360, "{taken} {refused}");
+    let was = job(&[&notch(0.0)]);
+    let edit = |f: &dyn Fn(&mut Project)| {
+        let mut p = was.clone();
+        f(&mut p);
+        code(Some(&was), &p)
+    };
+    let corner = |p: &mut Project, y: f64| p.parts[0].edges[4].start.y = y;
+    assert_eq!(edit(&|p| p.name = "New".into()), None);
+    assert_eq!(edit(&|p| p.parts[0].edges[0].overhang = 0.7), None);
+    assert_eq!(edit(&|p| corner(p, 1.0)), None, "healed");
+    let touch = Some("walls_touch");
+    // It excuses no second one, and a sound house does not become one.
+    assert_eq!(edit(&|p| p.parts.push(part(&notch(0.0)))), touch);
+    let mut sound = was.clone();
+    corner(&mut sound, 1.0);
+    assert_eq!(code(None, &sound), None);
+    assert_eq!(code(Some(&sound), &was), touch);
+    commands::check_write(Some(&sound), &was).unwrap_err();
+    // One that crossed itself may come to touch on its way.
+    let mut crossing = was.clone();
+    corner(&mut crossing, -1.0);
+    assert_eq!(code(None, &crossing), Some("walls_cross"));
+    assert_eq!(code(Some(&crossing), &was), None);
+}

@@ -132,7 +132,8 @@ Creating tools refuse a pitch under 2 degrees, a negative eave height or
 overhang and an empty job name; a write that changes nothing answers
 `saved: false`.
 No write introduces what cannot be a roof, and a revert or a write merged onto
-another change is judged the same: `walls_cross`, `outline_too_thin` (a
+another change is judged the same: `walls_cross`, `walls_touch` (a corner on another wall, or a
+courtyard at the outline: move it off by 1 cm or more, or join the shapes), `outline_too_thin` (a
 building, spike or slit narrower than 5 cm), `wall_past_opposite` (a wall moved beyond the opposite one or
 the opposite corner), `eave_range` and
 `height_range` (above 1000 m), `overhang_range` (above 20 m),
@@ -787,8 +788,8 @@ material): give it the pitch and eave height of the roof around it; a
 building in the other roof's planes is not reported. `buildings_coincide`:
 this building and another cover each other by `value` percent and both count;
 probably a copy left on its original, move or delete one. `far_from_origin`: the building stands 2.5 km or more from
-the plan's origin, where the area loses precision; move the plan to the
-origin. Sheet metal over only part of a
+the plan's origin, usually a slip in a coordinate; the figures are right all
+the same. Sheet metal over only part of a
 wall: split the wall with a corner and set the material on that part, the
 plane is then split per wall, and `merged_materials` means that split could
 not be made (`edges`: the wall whose material the joined plane took, then

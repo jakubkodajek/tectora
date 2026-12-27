@@ -139,7 +139,8 @@ over the roof's other faces outside its own overhang strip, and
 (both: a pitch break at the ridge height, audit MATH-001).
 
 `far_from_origin` (`value` = m) is a notice about the input: a building
-2.5 km or more from the plan's origin.
+2.5 km or more from the plan's origin, usually a slip in a typed coordinate;
+the figures are not affected.
 
 Two more kinds are notices, not faults. `plane_over_wall` (`value` = m
 higher, `edges` = outer wall, inner wall) is a hint about the input: a wall's
