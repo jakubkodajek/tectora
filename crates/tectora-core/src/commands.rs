@@ -599,6 +599,19 @@ pub enum GeometryRequest {
         project: Box<Project>,
         corners: Vec<crate::geom::Point2>,
     },
+    /// The direction the new dormer `params` gets on `project` when none is
+    /// given (`edit::dormers::default_angle`, as MCP `add_dormer`): `{angle}`,
+    /// radians.
+    DormerAngle {
+        project: Box<Project>,
+        params: crate::edit::dormers::DormerParams,
+    },
+    /// The host wall of dormer `now`, which an edit made of `was`
+    /// (`edit::dormers::host_wall_after`, as MCP `update_dormer`): `{host_wall}`.
+    HostWallAfter {
+        was: crate::model::Dormer,
+        now: crate::model::Dormer,
+    },
     /// The hand-drawn lines the edit from `before` to `project` took the roof
     /// away from ([`crate::check::lines_off_roof`]): `{lines}`; none where one
     /// of the two is too complex to calculate.
@@ -828,6 +841,31 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
                 Err(crate::work::Refusal::Failed(d)) => return Err(CommandError::internal(d)),
             };
             Ok(serde_json::json!({ "height": height }))
+        }
+        GeometryRequest::DormerAngle { project, params } => {
+            use crate::edit::dormers::{
+                build_dormer, default_angle, host_roof, nearest_wall_angle,
+            };
+            let mut with = project.clone();
+            with.dormers = vec![build_dormer(params)];
+            check_input(&with)?;
+            let angle = match crate::work::calculate(|| {
+                default_angle((&project.parts, &host_roof(project)), params)
+            }) {
+                Ok(a) => a,
+                Err(crate::work::Refusal::TooComplex) => {
+                    nearest_wall_angle(&project.parts, params.start)
+                }
+                Err(crate::work::Refusal::Failed(d)) => return Err(CommandError::internal(d)),
+            };
+            Ok(serde_json::json!({ "angle": angle }))
+        }
+        GeometryRequest::HostWallAfter { was, now } => {
+            let mut p = Project::new("");
+            p.dormers = vec![was.clone(), now.clone()];
+            check_input(&p)?;
+            let wall = crate::edit::dormers::host_wall_after(was, now);
+            Ok(serde_json::json!({ "host_wall": wall }))
         }
         GeometryRequest::PutInPlaceOf { part, old } => {
             if !points_ok(&part.outline()) || !points_ok(&old.outline()) {

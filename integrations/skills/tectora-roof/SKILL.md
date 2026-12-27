@@ -124,7 +124,7 @@ app, restart the AI app, and try again.
    and `roof_at` answers null there. No two objects share one place: one put
    on another (or into a dormer) is refused with `objects_overlap` naming
    both; delete or move one of them first. A dormer looks down the slope
-   (`dormer_direction`: at most 45° aside; turning, moving over the ridge and
+   (`dormer_direction`: at most 45° aside; without `angle_deg` a new one looks straight down; turning, moving over the ridge and
    copying are judged too), stands on the roof (`dormer_below_roof`), at most 2 m above its
    building's highest point (`dormer_too_high`; a shed dormer flatter than its roof, as it is when you leave out `front_pitch_deg`), and has
    overhangs up to 3 m; a chimney's `height` is its top above ground, at

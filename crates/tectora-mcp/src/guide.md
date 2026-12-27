@@ -199,7 +199,8 @@ The tools cover every operation of the Tectora editor:
   an overhang over 3 m (`dormer_overhang`), a half-hip that does not start
   between the dormer's eave and ridge (`dormer_half_hip`), and a front turned
   more than 45° off the fall line of the roof under it (`dormer_direction`:
-  it looks down the slope; leave out `angle_deg` for the nearest eave wall),
+  it looks down the slope; leave out `angle_deg` in `add_dormer` and it looks
+  straight down the face under `start`),
   and a top more than 2 m above the highest point of its building's roof
   (`dormer_too_high`; up to 2 m it is saved with the warning
   `dormer_above_roof`),
@@ -1227,8 +1228,9 @@ terraces cut into a tiled slope (a low 3–8° roof from the eave inward, with
 a step up to the tiled roof behind) are wide shed dormers with material 2:
 `kind: shed`, `front_pitch_deg` the deck's pitch, and `depth` the drawn
 depth (the eave height then follows from the roof under the front). A dormer's front must run exactly along its eave: leave
-`angle_deg` out on a wall parallel to the axes, otherwise give the eave's
-direction from `trace_outline` (`edge_directions_deg`); a front a fraction
+`angle_deg` out and it takes the direction of the wall whose face is under
+`start`, or give the eave's direction from `trace_outline`
+(`edge_directions_deg`); a front a fraction
 of a degree off the eave makes the calculation fail. A roof that runs under
 another roof's overhang up to its wall loses the part under the overhang
 (the roof core hides it); other calculators may count it, so mention it
