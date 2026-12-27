@@ -144,7 +144,12 @@ impl ManualLine {
 
     /// Whether the line counts in the line totals of its code.
     pub fn counted(&self) -> bool {
-        COUNTED_LINE_CODES.contains(&self.code.as_str())
+        COUNTED_LINE_CODES.contains(&self.code.as_str()) && self.length_counts()
+    }
+
+    /// Whether the typed length, if there is one, is a length.
+    pub fn length_counts(&self) -> bool {
+        self.length.is_none_or(|l| l.is_finite() && l >= 0.0)
     }
 }
 
@@ -160,9 +165,8 @@ pub struct ManualFace {
 }
 
 impl ManualFace {
-    /// Sloped area, m². 0 for fewer than 3 corners or a pitch outside
-    /// 0°..90°, and for a (near) vertical pitch, whose cosine (below 1e-6,
-    /// about 89.99994°) would blow a small plan area up to millions of m².
+    /// Sloped area, m². 0 for fewer than 3 corners or a pitch that does not
+    /// count ([`ManualFace::pitch_counts`]).
     pub fn area(&self) -> f64 {
         let n = self.points.len();
         if n < 3 || !self.pitch_counts() {
@@ -189,9 +193,12 @@ impl ManualFace {
         !crossing_edges(&self.points).is_empty() || folded_loop(&self.points)
     }
 
-    /// Whether the pitch gives the face an area (see [`ManualFace::area`]).
+    /// Whether the pitch is one a write takes
+    /// ([`crate::edit::MAX_MANUAL_FACE_PITCH_DEG`]): nearer to the vertical
+    /// the cosine would blow a small plan area up to millions of m². Another
+    /// one is a problem of the face, which has no area (`INP-007`).
     pub fn pitch_counts(&self) -> bool {
-        self.pitch_deg >= 0.0 && self.pitch_deg < 90.0 && self.pitch_deg.to_radians().cos() > 1e-6
+        (0.0..=crate::edit::MAX_MANUAL_FACE_PITCH_DEG).contains(&self.pitch_deg)
     }
 }
 

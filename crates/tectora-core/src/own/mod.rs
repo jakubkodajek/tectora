@@ -125,7 +125,7 @@ fn generate_without_towers(project: &Project) -> Result<Vec<RoofGeometry>, OwnEr
 
 /// [`generate_without_towers`] inside the work bound.
 fn generate_metered(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
-    if project.validate().is_err() {
+    if !project.roofs_sound() {
         return Err(OwnError::NotCovered(Gap::NotValid));
     }
     if let Some(rooms) = rooms::parted(project) {

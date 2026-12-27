@@ -49,6 +49,8 @@ pub(super) fn items(
                         ProblemItem::Chimney => "chimney",
                         ProblemItem::Opening => "opening",
                         ProblemItem::Window => "window",
+                        ProblemItem::ManualLine => "manual_line",
+                        ProblemItem::ManualFace => "manual_face",
                         _ => "tower",
                     },
                     index: p.index,

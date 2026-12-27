@@ -16,6 +16,16 @@ impl Project {
         }
     }
 
+    /// Whether nothing the roofs are calculated from has a problem: a
+    /// hand-drawn item has figures of its own.
+    pub(crate) fn roofs_sound(&self) -> bool {
+        use ProblemItem::{ManualFace, ManualLine};
+        let problems = self.problems();
+        problems
+            .iter()
+            .all(|p| matches!(p.item, ManualLine | ManualFace))
+    }
+
     /// The problems [`Project::validate`] reports, as data (for a
     /// translated message in the app).
     pub fn problems(&self) -> Vec<Problem> {
@@ -103,6 +113,16 @@ impl Project {
                 out.push(Problem::of(ProblemItem::Tower, ti, code));
             }
         }
+        for (li, l) in self.manual_lines.iter().enumerate() {
+            if !l.length_counts() {
+                out.push(Problem::of(ProblemItem::ManualLine, li, "line_length"));
+            }
+        }
+        for (fi, f) in self.manual_faces.iter().enumerate() {
+            if !f.pitch_counts() {
+                out.push(Problem::of(ProblemItem::ManualFace, fi, "face_pitch"));
+            }
+        }
         out.sort_by_key(|p| (p.item, p.index, p.edge));
         out
     }
@@ -124,6 +144,8 @@ impl Project {
             ProblemItem::Opening => format!("roof opening index {n}"),
             ProblemItem::Window => format!("window index {n}"),
             ProblemItem::Tower => format!("tower index {n}"),
+            ProblemItem::ManualLine => format!("hand-drawn line index {n}"),
+            ProblemItem::ManualFace => format!("hand-drawn face index {n}"),
         };
         let what = EdgeDef::PROBLEMS
             .iter()
@@ -150,6 +172,12 @@ impl Project {
                 "outline_crosses" => {
                     "the outline crosses itself, so it encloses no one area and is left out of the roof; give the corners in order round it"
                 }
+                "line_length" => {
+                    "its typed length must be a number of 0 or more; it is left out of the lines"
+                }
+                "face_pitch" => {
+                    "its pitch must be between 0 and 89.9 degrees; it is left out of the area"
+                }
                 other => other,
             });
         match p.edge {
@@ -169,13 +197,15 @@ pub enum ProblemItem {
     Opening,
     Window,
     Tower,
+    ManualLine,
+    ManualFace,
 }
 
 /// One input the roof engine cannot work with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Problem {
     pub item: ProblemItem,
-    /// Index of the part, dormer, chimney, opening or window (from 0).
+    /// Index of the part, object, tower or hand-drawn item (from 0).
     pub index: usize,
     /// Index of the edge within the part or dormer (from 0), if any.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -186,7 +216,7 @@ pub struct Problem {
     /// `stacked_nan`, `break_below_eave`, `break_duplicate`,
     /// `half_hip_below_eave`, `end_nan`,
     /// `bad_corners`, `bad_size`, `outline_crosses`, `zero_length_wall`,
-    /// `walls_cross` or `walls_overlap`.
+    /// `walls_cross`, `walls_overlap`, `line_length` or `face_pitch`.
     pub code: &'static str,
 }
 
