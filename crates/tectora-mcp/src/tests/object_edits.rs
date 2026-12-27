@@ -103,7 +103,7 @@ fn a_dormer_with_the_default_direction_is_never_refused_for_it() {
                     ) {
                         Ok(_) => {
                             taken += 1;
-                            keep(&s, &id, &base);
+                            keep(&s, id, &base);
                         }
                         Err(e) => assert!(
                             !e.contains("dormer_direction"),

@@ -950,7 +950,7 @@ fn far_edge(g: &crate::result::RoofGeometry, p: &DormerParams) -> Option<f64> {
             let ((u0, v0), (u1, v1)) = (at(&f.polygon[i]), at(&f.polygon[(i + 1) % n]));
             let on = |u: f64| {
                 let t = (u - u0) / (u1 - u0);
-                (0.0..=1.0).contains(&t).then(|| v0 + t * (v1 - v0))
+                (0.0..=1.0).contains(&t).then_some(v0 + t * (v1 - v0))
             };
             let corner = (lo..=hi).contains(&u0).then_some(v0);
             for v in [corner, on(lo), on(hi)].into_iter().flatten() {
