@@ -402,21 +402,35 @@ impl Server {
         let started = std::thread::Builder::new()
             .name("commit calculation".into())
             .spawn(move || {
-                // Cleared also when `f` panics.
+                // Cleared also when `f` panics, and before the answer is
+                // sent: the caller's next calculation finds it free.
                 struct Clear(std::sync::Arc<std::sync::atomic::AtomicBool>);
                 impl Drop for Clear {
                     fn drop(&mut self) {
                         self.0.store(false, SeqCst);
                     }
                 }
-                let _clear = Clear(busy);
-                let _ = tx.send(f());
+                let answer = {
+                    let _clear = Clear(busy);
+                    f()
+                };
+                let _ = tx.send(answer);
             });
         if started.is_err() {
             self.calc_busy.store(false, SeqCst);
             return None;
         }
         rx.recv_timeout(self.commit_timeout).ok()
+    }
+
+    /// Waits for a calculation still running to end, at most the commit timeout.
+    fn wait_until_free(&self) {
+        let until = std::time::Instant::now() + self.commit_timeout;
+        while self.calc_busy.load(std::sync::atomic::Ordering::SeqCst)
+            && std::time::Instant::now() < until
+        {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
     }
 
     /// Tells the app what the agent does now: `kind` (one of
@@ -726,6 +740,10 @@ impl Server {
                 tectora_core::edit::check_object_write(before.as_ref(), &after)
             })
         };
+        // One still running is waited for: no rule is skipped for it.
+        if project.parts.len() >= Self::HEAVY_PARTS {
+            self.wait_until_free();
+        }
         match self.bounded(project, check) {
             Some(Ok(r)) => r.map(|()| false),
             Some(Err(tectora_core::work::Refusal::Failed(d))) => Err(d),
