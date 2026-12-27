@@ -394,9 +394,8 @@ fn boxes_meet(a: &[crate::geom::Point2], b: &[crate::geom::Point2], margin: f64)
 }
 
 /// The plan points whose box holds dormer `d` wherever its roof runs: the
-/// eave outline of its host building (the one nearest to its start, as the
-/// calculation's departures take it), and its own wall points. A dormer's
-/// roof runs from its front walls up the slope to the main roof, often
+/// eave outline of its host building (the one nearest to its start), and
+/// its own wall points. A dormer's roof runs from its front walls up the slope to the main roof, often
 /// several metres, so its walls alone miss a tower over its back (audit
 /// r24 HUNT-2301); the host's box still keeps a tower on another house
 /// from calculating every dormer.

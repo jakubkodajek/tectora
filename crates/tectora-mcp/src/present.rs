@@ -934,7 +934,7 @@ impl Server {
     }
 }
 
-/// [`quantities`] of roofs already calculated: one request calculates the
+/// `quantities` of roofs already calculated: one request calculates the
 /// roof once and hands it to every total (review ARCH-006).
 pub(crate) fn quantities_of(geos: &[RoofGeometry], project: &Project) -> Value {
     let t = roof_totals_of(geos, project);

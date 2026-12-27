@@ -15,7 +15,7 @@ type Range = Option<(usize, bool)>;
 /// in time order, `log_times_always_increase`).
 const OUT_OF_ORDER_SCAN: usize = 4;
 
-/// Counts `n` entries looked at ([`LOG_WORK`]; nothing outside tests).
+/// Counts `n` entries looked at (`LOG_WORK`; nothing outside tests).
 #[inline]
 pub(in crate::store) fn work(n: usize) {
     #[cfg(test)]

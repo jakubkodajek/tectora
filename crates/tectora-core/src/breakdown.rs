@@ -282,7 +282,7 @@ pub struct TowerTierStep {
     pub list_row: Option<String>,
 }
 
-/// One object's deduction (`PartStep::cutouts`).
+/// One object's deduction ([`PartBreakdown::cutouts`]).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct CutoutStep {
     /// `chimney`, `hole` (a roof opening) or `tower` (its shaft).

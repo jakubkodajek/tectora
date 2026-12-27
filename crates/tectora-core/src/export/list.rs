@@ -640,7 +640,7 @@ pub fn dacad_list(project: &Project, opts: &ListOptions) -> String {
 }
 
 /// [`dacad_list`] of roofs already calculated
-/// (`openings::generate_project(project)`).
+/// (`calc::generate_project(project)`).
 pub fn dacad_list_of(project: &Project, geos: &[RoofGeometry], opts: &ListOptions) -> String {
     let d = opts.decimals.min(6);
     let len = |v: f64| format!("{}m", num(v, d));

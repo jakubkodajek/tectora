@@ -1709,8 +1709,8 @@ mod tests {
 
     /// Audit r25 HUNT-2402 (owner decision 1): the eave raised over a
     /// wall's pitch break, as "apply height and overhang to all" did, is
-    /// refused on the app's save and by `wall_refusal`, naming the wall; a
-    /// break the file already had below the eave saves around it, also
+    /// refused on the app's save and by `check_wall_rules`, naming the
+    /// wall; a break the file already had below the eave saves around it, also
     /// after Undo put it back.
     #[test]
     fn a_save_that_puts_a_break_below_the_eave_is_refused() {

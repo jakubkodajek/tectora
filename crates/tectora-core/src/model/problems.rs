@@ -642,8 +642,8 @@ pub(super) fn loop_crossings(pts: &[Point2]) -> Vec<usize> {
         .collect()
 }
 
-/// A direction marker shorter than this is a point to the core
-/// (`roof::snap_markers`), m.
+/// A direction marker shorter than this is a point to the check of
+/// walls on each other, m (the core's own limit is [`MARKER_LEN`]).
 pub(crate) const MARKER_SNAP: f64 = 0.005;
 
 /// The later wall of each pair of walls of `part` that lie on each other
@@ -663,8 +663,7 @@ pub fn overlapping_walls(part: &RoofPart) -> Vec<usize> {
     if n < 4 || part.edges.iter().any(|e| !finite_point(e.start)) {
         return Vec::new();
     }
-    // A marker a few millimetres long is a point to the core, which moves
-    // the next corner onto it (`roof::snap_markers`): so here too, or the
+    // A marker a few millimetres long is taken as a point, or the
     // wall after it runs those millimetres back over the wall before it
     // (sample HPS01 without its wall records, HUNT-304).
     let mut pts: Vec<Point2> = part.edges.iter().map(|e| e.start).collect();
